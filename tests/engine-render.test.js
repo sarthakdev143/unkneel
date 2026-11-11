@@ -1,0 +1,325 @@
+// Pure logic of the engine (client/src/render): the quality table, the GPU
+// heuristic, the pixel-ratio governor, screen-effect envelopes, the shadow
+// rig's texel snapping, the light pools and the guards on the three.js shader
+// text the engine patches. No WebGL context is needed for any of it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { MAP_ACTIVE_LIGHTS } from '../shared/constants.js';
+import { QUALITY, DETAIL, classifyGpu, createGovernor, pixelRatioCap, PIXEL_RATIO_MIN } from '../client/src/render/quality.js';
+import { createScreenFx } from '../client/src/render/screenFx.js';
+import { createShadowRig, SHADOW_EXTENT } from '../client/src/render/shadowRig.js';
+import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/src/render/lightPool.js';
+import { applyShaderPatches, restoreShaderPatches } from '../client/src/render/shaderPatches.js';
+import { skyShaderPatchable } from '../client/src/render/sky.js';
+import { createEngine, QUALITY as EXPORTED_QUALITY } from '../client/src/render/index.js';
+
+const run = (governor, seconds, frameMs) => {
+  let changes = 0;
+  for (let t = 0; t < seconds; t += frameMs / 1000) if (governor.update(frameMs / 1000)) changes += 1;
+  return changes;
+};
+
+test('QUALITY is the table of CONTRACT 9.4', () => {
+  assert.deepEqual(Object.keys(QUALITY), ['low', 'medium', 'high', 'ultra']);
+  assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 3, dynamicLights: 1, aoBakeSamples: 8 });
+  assert.deepEqual(QUALITY.medium, { pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 });
+  assert.deepEqual(QUALITY.high, { pixelRatioMax: 1.5, shadowMapSize: 2048, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 8, particleScale: 1.0, decalMax: 256, staticLights: 6, dynamicLights: 3, aoBakeSamples: 16 });
+  assert.deepEqual(QUALITY.ultra, { pixelRatioMax: 2.0, shadowMapSize: 4096, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 16, particleScale: 1.3, decalMax: 512, staticLights: 6, dynamicLights: 3, aoBakeSamples: 24 });
+  for (const name of Object.keys(QUALITY)) {
+    assert.ok(Object.isFrozen(QUALITY[name]), `${name} is frozen`);
+    assert.ok(DETAIL[name], `${name} has engine detail`);
+    assert.equal(DETAIL[name].bloomMips > 0, QUALITY[name].bloom, `${name}: bloom levels match the bloom flag`);
+    assert.equal(DETAIL[name].aoSlices > 0, QUALITY[name].ao, `${name}: AO slices match the ao flag`);
+  }
+});
+
+test('auto: software and unknown GPUs are low, integrated medium, discrete high', () => {
+  const cases = {
+    '': 'low',
+    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)': 'low',
+    'llvmpipe (LLVM 15.0.7, 256 bits)': 'low',
+    'Microsoft Basic Render Driver': 'low',
+    'Generic Renderer': 'low',
+    'ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)': 'medium',
+    'Mesa Intel(R) Xe Graphics (TGL GT2)': 'medium',
+    'Apple M1': 'medium',
+    'ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)': 'medium',
+    'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)': 'high',
+    'GeForce GTX 980, or similar': 'high',
+    'ANGLE (AMD, AMD Radeon RX 6600 XT Direct3D11 vs_5_0 ps_5_0, D3D11)': 'high',
+    'ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)': 'high',
+  };
+  for (const [gpu, expected] of Object.entries(cases)) assert.equal(classifyGpu(gpu), expected, gpu || '(empty)');
+});
+
+test('governor: down 10% after 2 s above 20 ms, never below the floor', () => {
+  const g = createGovernor();
+  g.reset(1.5);
+  assert.equal(run(g, 1.5, 30), 0, 'not yet after 1.5 s');
+  assert.equal(run(g, 1.0, 30), 1, 'one step once 2 s have passed');
+  assert.ok(Math.abs(g.ratio - 1.35) < 1e-9);
+  run(g, 120, 30);
+  assert.equal(g.ratio, PIXEL_RATIO_MIN);
+});
+
+test('governor: up 5% after 5 s under 12 ms, never above the cap', () => {
+  const g = createGovernor();
+  g.reset(1.0);
+  run(g, 5, 30);
+  const low = g.ratio;
+  assert.ok(low < 1);
+  // The smoothed frame time needs a moment to come down, then 5 s under 12 ms.
+  assert.equal(run(g, 4, 8), 0);
+  assert.ok(run(g, 4, 8) >= 1);
+  assert.ok(g.ratio > low);
+  run(g, 120, 8);
+  assert.equal(g.ratio, 1.0);
+});
+
+test('governor: a vsync-locked display is probed upward, and a failed probe backs off', () => {
+  const g = createGovernor();
+  g.reset(1.0);
+  run(g, 3, 30);
+  const low = g.ratio;
+  assert.ok(low < 1);
+  // 16.7 ms can never read "under 12 ms": the ratio must still recover.
+  run(g, 12, 16.7);
+  assert.ok(g.ratio > low, 'probed up after a steady stretch');
+  const probed = g.ratio;
+  run(g, 2.6, 30);
+  assert.ok(g.ratio < probed, 'the probe is taken back when it costs frames');
+  const after = g.ratio;
+  run(g, 12, 16.7);
+  assert.equal(g.ratio, after, 'the next probe waits twice as long');
+  run(g, 12, 16.7);
+  assert.ok(g.ratio > after);
+});
+
+test('governor: hitches and the grace period are not counted', () => {
+  const g = createGovernor();
+  g.reset(1.0);
+  for (let i = 0; i < 40; i++) g.update(0.5);
+  assert.equal(g.ratio, 1.0, 'half-second frames are hitches');
+  g.pause(3);
+  run(g, 2.9, 30);
+  assert.equal(g.ratio, 1.0);
+});
+
+test('pixelRatioCap: display, preset and a 4K ceiling', () => {
+  assert.equal(pixelRatioCap(1, 1.5, 1920, 1080), 1);
+  assert.equal(pixelRatioCap(2, 1.5, 1920, 1080), 1.5);
+  assert.equal(pixelRatioCap(2, 2, 1280, 720), 2);
+  assert.ok(pixelRatioCap(3, 2, 3840, 2160) <= 1 + 1e-9, 'a 4K canvas is not supersampled');
+  assert.ok(pixelRatioCap(0, 2, 800, 600) > 0);
+});
+
+test('screenFx: pulse decays in 0.6 s, levels follow their targets, reset keeps the blur', () => {
+  const fx = createScreenFx();
+  fx.api.pulseDamage(1);
+  fx.update(0.016);
+  assert.ok(fx.out.damage > 0.9);
+  for (let i = 0; i < 40; i++) fx.update(0.016);
+  assert.ok(fx.out.damage < 1e-6, 'gone after 0.6 s');
+  fx.api.setDamage(1);
+  fx.api.setDesaturation(1);
+  fx.api.setBlur(1);
+  fx.api.suppress(1);
+  for (let i = 0; i < 60; i++) fx.update(0.016);
+  assert.ok(fx.out.damage > 0.7 && fx.out.damage <= 0.72 + 1e-6, 'persistent damage tops out below a full cover');
+  assert.ok(fx.out.desaturation > 0.99);
+  assert.equal(fx.out.blur, 1);
+  fx.api.reset();
+  fx.update(0.016);
+  assert.equal(fx.out.damage, 0);
+  assert.equal(fx.out.desaturation, 0);
+  assert.equal(fx.out.suppression, 0);
+  assert.equal(fx.out.blur, 1, 'the pause backdrop is not a gameplay effect');
+  for (const bad of [NaN, undefined, -3, 'x']) fx.api.setDamage(bad);
+  fx.update(0.016);
+  assert.equal(fx.out.damage, 0);
+});
+
+test('screenFx: flash is white first, afterimage after, both gone by the duration', () => {
+  const fx = createScreenFx();
+  fx.api.flash(1, 2);
+  fx.update(0.016);
+  assert.equal(fx.out.capture, true, 'the frame of the flash is captured');
+  assert.equal(fx.out.flash, 1);
+  fx.update(0.016);
+  assert.equal(fx.out.capture, false);
+  let peakAfter = 0;
+  for (let t = 0; t < 1.0; t += 0.02) {
+    fx.update(0.02);
+    peakAfter = Math.max(peakAfter, fx.out.afterimage);
+  }
+  assert.ok(peakAfter > 0.8, 'the burned-in frame shows under the white');
+  assert.ok(fx.out.flash > 0.2 && fx.out.flash < 1, 'white is fading at half time');
+  fx.api.flash(0.1, 2);
+  fx.update(0.02);
+  assert.equal(fx.out.capture, false, 'a weaker flash does not cut a stronger one short');
+  for (let t = 0; t < 1.1; t += 0.02) fx.update(0.02);
+  assert.equal(fx.out.flash, 0);
+  assert.equal(fx.out.afterimage, 0);
+  fx.api.shock(1, 0.5);
+  fx.update(0.016);
+  assert.ok(fx.out.shock > 0.9);
+  for (let t = 0; t < 0.6; t += 0.02) fx.update(0.02);
+  assert.equal(fx.out.shock, 0);
+});
+
+test('shadow rig: the box follows the camera in whole texels and always contains it', () => {
+  const rig = createShadowRig();
+  rig.setSun([0.35, 0.8, 0.45], 0xfff1dc, 4.2);
+  rig.setQuality(2048, 1.3);
+  const texel = SHADOW_EXTENT / 2048;
+  const camera = new THREE.PerspectiveCamera();
+  const light = rig.sun.shadow.camera;
+  const right = new THREE.Vector3(0, 1, 0).cross(rig.direction).normalize();
+  const up = new THREE.Vector3().crossVectors(rig.direction, right);
+  const seen = new Set();
+  for (let i = 0; i < 400; i++) {
+    camera.position.set(i * 0.0113, 1.6 + Math.sin(i) * 0.4, -i * 0.0071);
+    camera.rotation.set(0, i * 0.05, 0);
+    camera.updateMatrixWorld();
+    rig.follow(camera);
+    const lx = rig.sun.target.position.dot(right) / texel;
+    const ly = rig.sun.target.position.dot(up) / texel;
+    assert.ok(Math.abs(lx - Math.round(lx)) < 1e-6 && Math.abs(ly - Math.round(ly)) < 1e-6, 'centre sits on the texel grid');
+    seen.add(`${Math.round(lx)},${Math.round(ly)}`);
+    // The camera stays well inside the square (it only leads, by a third of the half size).
+    const dx = camera.position.dot(right) - rig.sun.target.position.dot(right);
+    const dy = camera.position.dot(up) - rig.sun.target.position.dot(up);
+    assert.ok(Math.abs(dx) < SHADOW_EXTENT * 0.25 && Math.abs(dy) < SHADOW_EXTENT * 0.25);
+    // Direction never changes: only the position does.
+    const d = rig.sun.position.clone().sub(rig.sun.target.position).normalize();
+    assert.ok(d.distanceTo(rig.direction) < 1e-6);
+  }
+  assert.ok(seen.size > 20, 'and it does move');
+  assert.ok(light.left > light.right, 'projection is mirrored: sun-facing faces are the occluders');
+  assert.equal(Math.abs(light.right - light.left), SHADOW_EXTENT);
+  assert.ok(rig.sun.shadow.normalBias > 0 && rig.sun.shadow.normalBias < 0.1, 'the offset stays under a 0.1 m wall');
+  assert.ok(rig.sun.shadow.bias < 0);
+  for (const size of [1024, 2048, 4096]) {
+    rig.setQuality(size, 1.3);
+    assert.equal(rig.sun.shadow.mapSize.x, size);
+    assert.ok(rig.sun.shadow.radius >= 1 && rig.sun.shadow.radius <= 2.5);
+  }
+  // A low sun needs a deeper box, not a different one.
+  rig.setSun([0.74, 0.25, 0.52], 0xffc38a, 3.4);
+  assert.ok(light.far > 150 && light.far <= 840);
+});
+
+test('light pools: constant light counts, nearest lights live, the oldest flash is reused', () => {
+  const scene = new THREE.Scene();
+  const viewScene = new THREE.Scene();
+  const pool = createLightPool(scene, viewScene);
+  const count = (root) => {
+    let n = 0;
+    root.traverse((o) => {
+      if (o.isLight) {
+        n += 1;
+        assert.ok(o.isSpotLight, 'every pooled light is a spot light, so the shader light counts never change');
+      }
+    });
+    return n;
+  };
+  assert.equal(count(scene), MAP_ACTIVE_LIGHTS + DYNAMIC_LIGHTS);
+  const defs = [];
+  for (let i = 0; i < 12; i++) defs.push({ kind: i % 3 === 0 ? 'spot' : 'point', pos: [i * 10, 3, 0], color: 0xffe2b8, intensity: 40, range: 10, dir: [0, -1, 0], angle: 0.7, flicker: 0, fixture: 'bulb' });
+  pool.setStaticLights(defs);
+  pool.setLimits(4, 2);
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(52, 1.6, 0);
+  for (let i = 0; i < 60; i++) pool.update(0.05, i * 0.05, camera);
+  let live = pool.info().live;
+  assert.equal(live.length, 4, 'QualityParams.staticLights are live');
+  assert.deepEqual(live.map((l) => l.def).sort((a, b) => a - b), [4, 5, 6, 7], 'the nearest ones');
+  for (const l of live) assert.ok(Math.abs(l.intensity - 40 * STATIC_LIGHT_SCALE) < 0.01, 'faded fully in');
+  assert.equal(count(scene), MAP_ACTIVE_LIGHTS + DYNAMIC_LIGHTS, 'no light was added or removed');
+  camera.position.set(2, 1.6, 0);
+  pool.update(0.05, 3.05, camera);
+  assert.ok(pool.info().live.some((l) => l.fade < 1 && l.fade > 0), 'slots fade, they do not pop');
+  for (let i = 0; i < 80; i++) pool.update(0.05, 4 + i * 0.05, camera);
+  live = pool.info().live;
+  assert.deepEqual(live.map((l) => l.def).sort((a, b) => a - b), [0, 1, 2, 3]);
+
+  pool.flash(1, 1, 1, 0xffaa55, 30, 8, 1);
+  pool.update(0.1, 0, camera);
+  pool.flash(2, 1, 1, 0xffaa55, 30, 8, 1);
+  pool.update(0.1, 0, camera);
+  assert.equal(pool.info().dynamic, 2);
+  pool.flash(3, 1, 1, 0xffaa55, 30, 8, 1);
+  assert.equal(pool.info().dynamic, 2, 'the limit of the preset holds: the oldest is reused');
+  assert.equal(pool.dynamics[0].light.position.x, 3);
+  assert.equal(pool.dynamics[0].mirror.position.x, 3, 'the first-person scene mirrors it');
+  for (let i = 0; i < 12; i++) pool.update(0.1, 0, camera);
+  assert.equal(pool.info().dynamic, 0);
+  for (const d of pool.dynamics) assert.equal(d.light.intensity, 0);
+  pool.setStaticLights([]);
+  pool.update(0.05, 0, camera);
+  assert.equal(pool.info().live.length, 0);
+  for (const s of pool.statics) assert.equal(s.light.intensity, 0);
+});
+
+test('the three.js shader text the engine patches is still there', () => {
+  const lights = THREE.ShaderChunk.lights_fragment_begin;
+  const shadows = THREE.ShaderChunk.shadowmap_pars_fragment;
+  assert.deepEqual(applyShaderPatches(), [], 'every patch applies to the installed three');
+  assert.ok(THREE.ShaderChunk.lights_fragment_begin.includes('if ( directLight.visible ) RE_Direct'));
+  assert.equal(THREE.ShaderChunk.lights_fragment_begin.split('if ( directLight.visible ) RE_Direct').length, 2, 'only the spot loop is touched');
+  assert.ok(THREE.ShaderChunk.shadowmap_pars_fragment.includes('engineShadowEdge'));
+  assert.deepEqual(applyShaderPatches(), [], 'applying twice is a no-op');
+  restoreShaderPatches();
+  assert.equal(THREE.ShaderChunk.lights_fragment_begin, lights);
+  assert.equal(THREE.ShaderChunk.shadowmap_pars_fragment, shadows);
+  assert.ok(skyShaderPatchable(new Sky().material.fragmentShader), 'the Sky addon shader has the lines sky.js rewrites');
+});
+
+test('createEngine exposes every member of CONTRACT 9.4 before init', () => {
+  assert.equal(EXPORTED_QUALITY, QUALITY, 'render/index.js re-exports QUALITY');
+  const engine = createEngine();
+  assert.equal(engine.renderer, null, 'no GPU resource before init');
+  for (const key of ['scene', 'viewScene']) assert.ok(engine[key].isScene, key);
+  assert.ok(engine.camera.isPerspectiveCamera && engine.viewCamera.isPerspectiveCamera);
+  assert.deepEqual([engine.camera.near, engine.camera.far, engine.camera.rotation.order], [0.05, 800, 'YXZ']);
+  assert.deepEqual([engine.viewCamera.near, engine.viewCamera.far], [0.01, 10]);
+  assert.equal(engine.viewCamera.parent, engine.viewScene, 'viewCamera is a child of viewScene');
+  assert.ok(engine.sun.isDirectionalLight && engine.sun.castShadow);
+  assert.ok(engine.uniforms.windDir.value.isVector2 && 'value' in engine.uniforms.time && 'value' in engine.uniforms.windStrength);
+  for (const name of ['init', 'setLighting', 'setStaticLights', 'flashLight', 'setViewLight', 'setQuality', 'getQuality', 'resize', 'update', 'render', 'precompile', 'getStats', 'getMaxAnisotropy', 'project', 'setPreview', 'dispose']) {
+    assert.equal(typeof engine[name], 'function', name);
+  }
+  for (const name of ['pulseDamage', 'setDamage', 'setDesaturation', 'flash', 'shock', 'setBlur', 'reset']) assert.equal(typeof engine.screenFx[name], 'function', `screenFx.${name}`);
+  assert.deepEqual(Object.keys(engine.getStats()), ['drawCalls', 'triangles', 'shadowCalls', 'shadowTriangles', 'textures', 'geometries', 'programs', 'pixelRatio']);
+  const quality = engine.getQuality();
+  assert.deepEqual(Object.keys(quality), ['preset', 'auto', 'pixelRatio', 'params']);
+  // The light counts of both scenes are fixed from construction on: nothing recompiles when a light is used.
+  const kinds = (root) => {
+    const n = { dir: 0, spot: 0, other: 0 };
+    root.traverse((o) => {
+      if (o.isDirectionalLight) n.dir += 1;
+      else if (o.isSpotLight) n.spot += 1;
+      else if (o.isLight) n.other += 1;
+    });
+    return n;
+  };
+  assert.deepEqual(kinds(engine.scene), { dir: 1, spot: 9, other: 0 }, '1 sun + 6 static + 3 dynamic');
+  assert.deepEqual(kinds(engine.viewScene), { dir: 1, spot: 5, other: 0 });
+  // Calls that peers may make before or without a renderer never throw.
+  engine.setStaticLights([]);
+  engine.flashLight(0, 1, 0, 0xffffff, 10, 5, 0.1);
+  engine.setViewLight(0.5, 0.5);
+  engine.screenFx.reset();
+  engine.setPreview(null);
+  engine.resize(800, 600);
+  engine.update(0.016, { time: 0 });
+  engine.render(0.016, { time: 0 });
+  const out = engine.project(0, 0, -5, { x: 0, y: 0, behind: false });
+  assert.equal(out.behind, false);
+  assert.ok(Math.abs(out.x - 400) < 1e-6 && Math.abs(out.y - 300) < 1e-6, 'a point straight ahead projects to the canvas centre');
+  assert.equal(engine.project(0, 0, 5, out).behind, true);
+  assert.equal(engine.getMaxAnisotropy(), 1);
+  return engine.precompile(engine.scene);
+});

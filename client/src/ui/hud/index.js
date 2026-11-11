@@ -1,0 +1,318 @@
+// ctx.hud (CONTRACT 9.13): everything in #layer-hud during a match. This file
+// owns the root element, the per-frame sample every widget reads, visibility
+// and scaling; each widget lives in its own file and writes to the DOM only
+// when the value it shows has changed.
+
+import './hud.css';
+import './hudVitals.css';
+import './hudCombat.css';
+import './hudStatus.css';
+import './hudPanels.css';
+import './hudBoard.css';
+import { EV } from '../../../../shared/events.js';
+import { PHASE, TEAM } from '../../../../shared/constants.js';
+import { WEAPONS } from '../../../../shared/weapons.js';
+import { h, flag, opacityCell } from './util.js';
+import { createScope } from './scope.js';
+import { createDamage } from './damage.js';
+import { createCrosshair } from './crosshair.js';
+import { createHints } from './hints.js';
+import { createPopups } from './popups.js';
+import { createStatus } from './status.js';
+import { createHeader } from './header.js';
+import { createCompass } from './compass.js';
+import { createMinimap } from './minimap.js';
+import { createFeed } from './feed.js';
+import { createNetstat } from './netstat.js';
+import { createVitals } from './vitals.js';
+import { createWeapon } from './weapon.js';
+import { createChat } from './chat.js';
+import { createDeathCard } from './deathCard.js';
+import { createScoreboard } from './scoreboard.js';
+import { registerHudCommands } from './commands.js';
+
+const DEG2RAD = Math.PI / 180;
+/** The layout is drawn for 900 px of height; it holds its size down to 720p and grows to 4K. */
+const DESIGN_HEIGHT = 900;
+const DESIGN_WIDTH = 1500;
+const MIN_SCALE = 1;
+const MAX_SCALE = 2.4;
+/** A flashbang takes the HUD with it: this much of the HUD is gone at full intensity. */
+const FLASH_HIDE = 0.94;
+const ERROR_GAP_MS = 2000;
+
+const isDead = (S) => S.view.active && !S.view.alive;
+
+export function createHud() {
+  /** @type {any} */
+  let ctx = null;
+  /** @type {HTMLElement|null} */
+  let root = null;
+  let allowed = true;
+  let shown = false;
+  let setHidden = null;
+  let setFade = null;
+  let setTopFade = null;
+  let setDead = null;
+  let observer = null;
+  let sizeDirty = true;
+  let flashUntil = 0;
+  let flashFrom = 0;
+  let flashLevel = 0;
+  const offs = [];
+  /** @type {Array<{name: string, widget: any, failedAt: number}>} */
+  const widgets = [];
+  const named = {};
+
+  /** The per-frame sample: filled once in update(), read by every widget. */
+  const S = {
+    now: 0, dt: 0, k: 1, dpr: 1, w: 1280, h: 720,
+    /** @type {any} */ game: null,
+    /** @type {any} */ view: null,
+    /** @type {any} */ state: null,
+    /** @type {any} */ def: null,
+    alive: false, phase: -1, mode: 'ui', localId: 0, team: TEAM.NONE,
+    sinYaw: 0, cosYaw: 1, tanHalfFov: 0.57, focal: 600, scope: 0, chatOpen: false,
+  };
+
+  const hud = {
+    /** @type {any} */ ctx: null,
+    S,
+    /** @type {HTMLElement} */ root: /** @type {any} */ (null),
+    /** @type {HTMLElement} */ fade: /** @type {any} */ (null),
+    /** @type {HTMLElement} */ top: /** @type {any} */ (null),
+    on(name, fn) {
+      offs.push(ctx.events.on(name, fn));
+    },
+    emit(name, payload) {
+      ctx.events.emit(name, payload);
+    },
+    isShown: () => shown,
+    /** Frame time for event handlers: events arrive during game.update, before this frame's hud.update. */
+    now: () => (ctx.debug && ctx.debug.frame && ctx.debug.frame.now) || performance.now(),
+  };
+
+  function add(name, factory) {
+    try {
+      const widget = factory(hud);
+      widgets.push({ name, widget, failedAt: -Infinity });
+      named[name] = widget;
+    } catch (err) {
+      // One broken widget must not take the rest of the HUD with it.
+      ctx.debug?.reportError(`hud.${name}`, err);
+    }
+  }
+
+  function measure() {
+    sizeDirty = false;
+    const canvas = ctx.dom.canvas;
+    const w = (canvas && canvas.clientWidth) || window.innerWidth || 1280;
+    const hh = (canvas && canvas.clientHeight) || window.innerHeight || 720;
+    const k = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.min(hh / DESIGN_HEIGHT, w / DESIGN_WIDTH)));
+    const rounded = Math.round(k * 100) / 100;
+    S.w = w;
+    S.h = hh;
+    S.dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    if (rounded !== S.k || !root.style.getPropertyValue('--hud-k')) {
+      S.k = rounded;
+      root.style.setProperty('--hud-k', String(rounded));
+      // Thin marks keep an even pixel weight: 2 px up to 1440p, 4 px at 4K.
+      root.style.setProperty('--hud-line', rounded >= 2 ? '4px' : '2px');
+    }
+  }
+
+  function resetAll() {
+    for (const entry of widgets) {
+      try {
+        entry.widget.reset?.();
+      } catch (err) {
+        ctx.debug?.reportError(`hud.${entry.name}`, err);
+      }
+    }
+    flashUntil = 0;
+  }
+
+  function sample(dt, frame) {
+    const game = ctx.game;
+    const view = game.getLocalView();
+    const state = game.getLocalState();
+    S.now = frame && frame.now ? frame.now : performance.now();
+    S.dt = dt > 0 ? dt : 0;
+    S.game = game;
+    S.view = view;
+    S.state = state;
+    S.alive = view.active && view.alive;
+    S.def = (state && WEAPONS[state.weapons[state.slot]]) || WEAPONS[view.weaponId] || null;
+    S.phase = game.getPhase();
+    S.mode = ctx.input ? ctx.input.getMode() : 'game';
+    S.localId = game.getLocalId();
+    S.team = game.getTeamOf(S.localId);
+    S.sinYaw = Math.sin(view.yaw);
+    S.cosYaw = Math.cos(view.yaw);
+    S.tanHalfFov = Math.tan((view.fov || 60) * 0.5 * DEG2RAD);
+    S.focal = S.h / 2 / S.tanHalfFov;
+    S.scope = S.alive ? game.getScopeOverlay() : 0;
+    S.chatOpen = !!named.chat && named.chat.isOpen();
+  }
+
+  function update(dt, frame) {
+    if (!root) return;
+    const state = ctx.app.getState();
+    const game = ctx.game;
+    const show = allowed && !!game && (state === 'preround' || state === 'live');
+    if (show !== shown) {
+      shown = show;
+      setHidden(!show);
+      // Leaving the match (the end banner belongs to the shell): let go of everything modal.
+      if (!show) {
+        for (const entry of widgets) {
+          try {
+            entry.widget.hidden?.();
+          } catch (err) {
+            ctx.debug?.reportError(`hud.${entry.name}`, err);
+          }
+        }
+      }
+    }
+    if (!show) return;
+    if (sizeDirty) measure();
+    sample(dt, frame);
+
+    // Flashbang: the HUD goes with the player's sight and returns as it clears.
+    if (flashUntil !== 0) {
+      const span = flashUntil - flashFrom;
+      const t = span > 0 ? (S.now - flashFrom) / span : 1;
+      if (t >= 1) {
+        flashUntil = 0;
+        setFade(1);
+      } else {
+        // Hold for the first 40%, then ease back.
+        const u = t < 0.4 ? 0 : (t - 0.4) / 0.6;
+        setFade(1 - flashLevel * FLASH_HIDE * (1 - u * u * (3 - 2 * u)));
+      }
+    }
+
+    // Through the scope the top of the lens is clear glass: the header and compass step aside.
+    setTopFade(1 - S.scope);
+    // Dead: the score popups move up into the space the crosshair left (the death card has theirs).
+    setDead(isDead(S));
+
+    for (let i = 0; i < widgets.length; i++) {
+      const entry = widgets[i];
+      try {
+        entry.widget.update(S);
+      } catch (err) {
+        if (S.now - entry.failedAt > ERROR_GAP_MS) {
+          entry.failedAt = S.now;
+          ctx.debug?.reportError(`hud.${entry.name}`, err);
+        }
+      }
+    }
+  }
+
+  return {
+    init(context) {
+      ctx = context;
+      hud.ctx = ctx;
+      root = h('div', 'hud-root is-hidden');
+      hud.root = root;
+      hud.fade = h('div', 'hud-fade', root);
+      hud.top = h('div', 'hud-top', hud.fade);
+      setHidden = flag(root, 'is-hidden', true);
+      setFade = opacityCell(hud.fade, 1);
+      setTopFade = opacityCell(hud.top, 1);
+      setDead = flag(root, 'is-dead');
+      ctx.dom.hud.append(root);
+
+      add('scope', createScope);
+      add('damage', createDamage);
+      add('crosshair', createCrosshair);
+      add('hints', createHints);
+      add('popups', createPopups);
+      add('status', createStatus);
+      add('header', createHeader);
+      add('compass', createCompass);
+      add('minimap', createMinimap);
+      add('feed', createFeed);
+      add('netstat', createNetstat);
+      add('vitals', createVitals);
+      add('weapon', createWeapon);
+      add('chat', createChat);
+      add('deathCard', createDeathCard);
+      add('scoreboard', createScoreboard);
+
+      hud.on(EV.RESIZE, () => {
+        sizeDirty = true;
+      });
+      if (typeof ResizeObserver === 'function') {
+        observer = new ResizeObserver(() => {
+          sizeDirty = true;
+        });
+        observer.observe(root);
+      }
+      hud.on(EV.FLASHED, (p) => {
+        flashLevel = Math.max(0, Math.min(1, p.intensity || 0));
+        flashFrom = hud.now();
+        flashUntil = flashFrom + Math.max(0.2, p.duration || 0) * 1000;
+      });
+      hud.on(EV.LOCAL_SPAWNED, () => {
+        flashUntil = 0;
+        setFade(1);
+      });
+      hud.on(EV.QUALITY_CHANGED, (p) => {
+        // Backdrop blur re-samples the 3D frame every frame: the low preset does without it.
+        root.classList.toggle('is-lite', !!p && p.preset === 'low');
+      });
+      // The HUD is the single owner of the loadout key (CONTRACT 9.13).
+      hud.on(EV.INPUT_ACTION, (p) => {
+        if (p.action !== 'loadout' || !p.down || !shown) return;
+        const game = ctx.game;
+        if (!game) return;
+        const phase = game.getPhase();
+        const view = game.getLocalView();
+        const dead = view.active && !view.alive;
+        if (dead || phase === PHASE.LOADING || phase === PHASE.PREROUND) ctx.events.emit(EV.UI_OPEN_PANEL, { panel: 'loadout' });
+      });
+      hud.on(EV.MATCH_END, () => {
+        named.chat?.close();
+      });
+
+      try {
+        root.classList.toggle('is-lite', ctx.engine?.getQuality?.()?.preset === 'low' || ctx.params?.quality === 'low');
+      } catch {
+        // A peer without getQuality: keep the default look.
+      }
+      registerHudCommands(hud, named);
+      if (ctx.params?.nohud) allowed = false;
+    },
+    onMatchStart() {
+      resetAll();
+      sizeDirty = true;
+    },
+    update,
+    onMatchEnd() {
+      named.chat?.close();
+      resetAll();
+    },
+    setVisible(visible) {
+      allowed = !!visible;
+    },
+    dispose() {
+      for (const entry of widgets) {
+        try {
+          entry.widget.dispose?.();
+        } catch (err) {
+          ctx.debug?.reportError(`hud.${entry.name}`, err);
+        }
+      }
+      widgets.length = 0;
+      for (const off of offs) off();
+      offs.length = 0;
+      observer?.disconnect();
+      observer = null;
+      root?.remove();
+      root = null;
+      shown = false;
+    },
+  };
+}

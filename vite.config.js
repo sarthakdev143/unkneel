@@ -1,0 +1,34 @@
+import { defineConfig } from 'vite';
+import { resolve } from 'node:path';
+
+const SERVER_PORT = Number(process.env.PORT || 3000);
+
+// Client lives in ./client, shared simulation code in ./shared (imported by
+// both the browser bundle and the Node server), production bundle in ./dist.
+export default defineConfig({
+  root: 'client',
+  publicDir: 'public',
+  // One dependency cache per dev-server port: several dev servers run side by
+  // side on this machine, and a shared cache is rewritten under a running
+  // server whenever another one discovers a new three/addons import.
+  cacheDir: resolve(import.meta.dirname, `node_modules/.vite-${process.env.VITE_PORT || 'dev'}`),
+  build: {
+    outDir: '../dist',
+    emptyOutDir: true,
+    target: 'es2022',
+    chunkSizeWarningLimit: 2500,
+    rollupOptions: {
+      input: { main: resolve(import.meta.dirname, 'client/index.html') },
+    },
+  },
+  server: {
+    host: true,
+    port: Number(process.env.VITE_PORT || 5173),
+    strictPort: false,
+    fs: { allow: [resolve(import.meta.dirname)] },
+    proxy: {
+      '/ws': { target: `ws://localhost:${SERVER_PORT}`, ws: true },
+      '/api': { target: `http://localhost:${SERVER_PORT}` },
+    },
+  },
+});

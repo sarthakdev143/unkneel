@@ -1,0 +1,101 @@
+// app.loadWorld (CONTRACT 7.4): world builds are slow, time-sliced and often
+// requested while another one is still running, so they are serialised with
+// "latest wins" semantics. Pure of DOM so the rules are unit-tested.
+
+import { EV } from '../../../shared/events.js';
+
+/**
+ * @param {any} ctx the app context: events, debug, engine, environment are read; world / mapDef are written
+ * @param {{createWorld: (mapDef: any) => any}} deps
+ */
+export function createWorldLoader(ctx, { createWorld }) {
+  /** @type {{mapId: string, cancelled: boolean, promise: Promise<boolean>}|null} */
+  let inFlight = null;
+  /** @type {string|null} id of the last world WORLD_LOADED was emitted for */
+  let loadedMapId = null;
+  let latest = 0;
+  const progressPayload = { progress: 0, label: '' };
+
+  function guarded(source, fn) {
+    try {
+      return fn();
+    } catch (err) {
+      ctx.debug.reportError(source, err);
+      return undefined;
+    }
+  }
+
+  async function run(record, mapDef, onProgress) {
+    if (loadedMapId !== null) {
+      loadedMapId = null;
+      ctx.events.emit(EV.WORLD_UNLOADED, {});
+      guarded('environment.dispose', () => ctx.environment?.current?.dispose());
+    }
+    ctx.world = createWorld(mapDef);
+    ctx.mapDef = mapDef;
+    guarded('engine.setLighting', () => ctx.engine?.setLighting(mapDef.lighting));
+    guarded('engine.setStaticLights', () => ctx.engine?.setStaticLights(mapDef.lights));
+    const report = (fraction, label) => {
+      if (record.cancelled) return;
+      progressPayload.progress = Math.min(1, Math.max(0, Number(fraction) || 0));
+      progressPayload.label = typeof label === 'string' ? label : '';
+      ctx.events.emit(EV.LOAD_PROGRESS, progressPayload);
+      if (onProgress) guarded('loadWorld.onProgress', () => onProgress(progressPayload.progress, progressPayload.label));
+    };
+    report(0, 'Preparing');
+    try {
+      await ctx.environment?.buildMap(mapDef, { onProgress: report, isCancelled: () => record.cancelled });
+    } catch (err) {
+      // A broken environment must not strand a match in the loading screen:
+      // the collision world exists, so play goes on without its visuals.
+      ctx.debug.reportError('environment.buildMap', err);
+    }
+    if (record.cancelled) {
+      // The cancel arrived after the build's last yield: nothing of it may stay.
+      if (ctx.environment?.current?.mapDef === mapDef) guarded('environment.dispose', () => ctx.environment.current.dispose());
+      return false;
+    }
+    report(1, 'Ready');
+    loadedMapId = mapDef.id;
+    ctx.events.emit(EV.WORLD_LOADED, { mapDef });
+    return true;
+  }
+
+  /**
+   * @param {any} mapDef
+   * @param {(fraction: number, label: string) => void} [onProgress]
+   * @returns {Promise<boolean>} true only when THIS map is the loaded world
+   */
+  function loadWorld(mapDef, onProgress) {
+    if (inFlight && !inFlight.cancelled && inFlight.mapId === mapDef.id) return inFlight.promise;
+    if (!inFlight && loadedMapId === mapDef.id) return Promise.resolve(true);
+    const token = ++latest;
+    const previous = inFlight;
+    if (previous) previous.cancelled = true;
+    /** @type {any} */
+    const record = { mapId: mapDef.id, cancelled: false, promise: null };
+    record.promise = (async () => {
+      if (previous) await previous.promise.catch(() => false);
+      // Several calls can queue up behind one build; only the newest runs.
+      if (token !== latest || record.cancelled) return false;
+      // The build that just finished may already be the wanted world.
+      if (loadedMapId === mapDef.id) return true;
+      try {
+        return await run(record, mapDef, onProgress);
+      } catch (err) {
+        ctx.debug.reportError('loadWorld', err);
+        return false;
+      }
+    })().finally(() => {
+      if (inFlight === record) inFlight = null;
+    });
+    inFlight = record;
+    return record.promise;
+  }
+
+  return {
+    loadWorld,
+    getLoadedMapId: () => loadedMapId,
+    isLoading: () => inFlight !== null,
+  };
+}

@@ -1,0 +1,236 @@
+// Weapon models (CONTRACT 9.6): every weapon and equipment model, both LODs.
+// Runs the real builders under Node (three needs no DOM for geometry).
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
+
+const EQUIPMENT = ['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_44'];
+const DIR = new URL('../client/src/models/weapons/', import.meta.url);
+const MOTION = { mag: ['drop'], bolt: ['travel'], slide: ['travel'], pump: ['travel'], cylinder: ['swing'], hammer: ['cock'], trigger: ['pull'] };
+
+let mod = null;
+let skip = false;
+try {
+  mod = await import('../client/src/models/weapons/index.js');
+} catch (err) {
+  skip = `weapon model builders do not import under Node: ${err && err.message}`;
+}
+const models = mod ? mod.createWeaponModels() : null;
+const errors = [];
+if (models) {
+  await models.init({ materials: null, debug: { reportError: (source, err) => errors.push(`${source}: ${err && err.message}`) } });
+}
+
+const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+const triple = (a) => Array.isArray(a) && a.length === 3 && a.every(finite);
+
+function measure(object) {
+  let triangles = 0;
+  let meshes = 0;
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  object.updateMatrixWorld(true);
+  object.traverse((o) => {
+    if (!o.isMesh) return;
+    meshes++;
+    triangles += o.geometry.index.count / 3;
+    const p = o.geometry.attributes.position;
+    const e = o.matrixWorld.elements;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const y = p.getY(i);
+      const z = p.getZ(i);
+      const w = [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]];
+      for (let a = 0; a < 3; a++) {
+        assert.ok(Number.isFinite(w[a]), `${object.name}: non-finite vertex in ${o.name}`);
+        if (w[a] < min[a]) min[a] = w[a];
+        if (w[a] > max[a]) max[a] = w[a];
+      }
+    }
+    const n = o.geometry.attributes.normal;
+    for (let i = 0; i < n.count; i++) {
+      const len = Math.hypot(n.getX(i), n.getY(i), n.getZ(i));
+      assert.ok(Math.abs(len - 1) < 1e-3, `${object.name}: normal of length ${len} in ${o.name}`);
+    }
+  });
+  return { triangles, meshes, min, max };
+}
+
+test('the registry loads without reporting an error', { skip }, () => {
+  assert.deepEqual(errors, []);
+  assert.deepEqual(models.listModels(), [...WEAPON_IDS, ...EQUIPMENT]);
+});
+
+for (const id of WEAPON_IDS) {
+  for (const lod of [0, 1]) {
+    test(`weapon ${id} lod ${lod}: anchors, parts, budgets, length`, { skip }, () => {
+      const def = WEAPONS[id];
+      const model = models.buildWeaponModel(id, { lod });
+      const u = model.userData;
+      assert.equal(u.weaponId, id);
+      assert.equal(u.lod, lod);
+      assert.equal(u.length, def.length);
+      for (const name of def.anchors) {
+        const node = model.getObjectByName(name);
+        assert.ok(node, `anchor ${name} missing`);
+        assert.equal(u.anchors[name], node, `userData.anchors.${name} is not the node`);
+        assert.ok(triple(node.position.toArray()), `anchor ${name} position`);
+      }
+      assert.deepEqual(model.getObjectByName('gripR').position.toArray(), [0, 0, 0]);
+      for (const name of def.parts) {
+        const node = model.getObjectByName(name);
+        assert.ok(node, `part ${name} missing`);
+        assert.equal(u.parts[name], node, `userData.parts.${name} is not the node`);
+        assert.ok(triple(node.userData.grab), `part ${name} has no finite userData.grab`);
+        for (const key of MOTION[name] || []) {
+          const v = node.userData[key];
+          assert.ok(finite(v) || triple(v), `part ${name} lacks userData.${key}`);
+        }
+      }
+      if (def.action === 'bolt_manual') assert.ok(finite(model.getObjectByName('bolt').userData.lift), 'manual bolt lacks userData.lift');
+      const optic = def.optic === 'reddot' || def.optic === 'holo' || def.optic === 'scope3x';
+      if (optic) assert.ok(model.getObjectByName('reticle'), 'optic has no reticle child');
+      const stats = models.statsFor(id, lod);
+      assert.deepEqual(stats.missing, [], 'the model left contract nodes to the defaults');
+      const m = measure(model);
+      const limit = lod === 0 ? { triangles: 14000, meshes: 10 } : { triangles: 1800, meshes: 2 };
+      assert.ok(m.triangles <= limit.triangles, `${m.triangles} triangles (limit ${limit.triangles})`);
+      assert.ok(m.meshes <= limit.meshes, `${m.meshes} draw calls (limit ${limit.meshes})`);
+      assert.ok(m.triangles > 60, 'model is empty');
+      const length = m.max[2] - m.min[2];
+      assert.ok(Math.abs(length - def.length) <= def.length * 0.05, `length ${length.toFixed(3)} m, WeaponDef.length ${def.length} m`);
+      // The muzzle is the front-most point on the bore, the sight is behind and above the grip.
+      const muzzle = model.getObjectByName('muzzle').position;
+      assert.ok(Math.abs(muzzle.z - m.min[2]) < 0.012, `muzzle anchor z ${muzzle.z.toFixed(3)} is not at the front (${m.min[2].toFixed(3)})`);
+      assert.ok(Math.abs(muzzle.x) < 1e-6);
+      const sight = model.getObjectByName('sight').position;
+      assert.ok(sight.y > muzzle.y && sight.z > muzzle.z, 'sight anchor must sit above the bore, behind the muzzle');
+      assert.ok(model.getObjectByName('ejection').position.x > 0, 'ejection port is on the right (+X)');
+    });
+  }
+
+  test(`weapon ${id}: instances share geometry and materials, not nodes`, { skip }, () => {
+    const a = models.buildWeaponModel(id);
+    const b = models.buildWeaponModel(id);
+    assert.notEqual(a, b);
+    const meshesA = [];
+    const meshesB = [];
+    a.traverse((o) => o.isMesh && meshesA.push(o));
+    b.traverse((o) => o.isMesh && meshesB.push(o));
+    assert.equal(meshesA.length, meshesB.length);
+    for (let i = 0; i < meshesA.length; i++) {
+      assert.notEqual(meshesA[i], meshesB[i]);
+      assert.equal(meshesA[i].geometry, meshesB[i].geometry);
+      assert.equal(meshesA[i].material, meshesB[i].material);
+    }
+    assert.notEqual(a.userData.parts, b.userData.parts);
+    for (const name of WEAPONS[id].parts) {
+      assert.notEqual(a.userData.parts[name], b.userData.parts[name]);
+      assert.notEqual(a.userData.parts[name].userData.grab, b.userData.parts[name].userData.grab);
+    }
+  });
+}
+
+for (const id of EQUIPMENT) {
+  for (const lod of [0, 1]) {
+    test(`equipment ${id} lod ${lod}`, { skip }, () => {
+      const model = models.buildEquipmentModel(id, { lod });
+      assert.equal(model.userData.equipmentId, id);
+      assert.equal(model.userData.lod, lod);
+      const m = measure(model);
+      assert.ok(m.triangles > 20, 'model is empty');
+      assert.ok(m.triangles <= (lod === 0 ? 4000 : 600), `${m.triangles} triangles`);
+      assert.ok(m.meshes <= (lod === 0 ? 5 : 2), `${m.meshes} draw calls`);
+      const size = [m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2]];
+      assert.ok(Math.max(...size) < 0.34 && Math.max(...size) > 0.03, `size ${size.map((s) => s.toFixed(3))}`);
+      if (id === 'shell_12g') assert.ok(Math.abs(size[2] - 0.07) < 0.004, `shell is ${size[2].toFixed(3)} m long`);
+    });
+  }
+}
+
+test('a model file that is absent, broken or throwing falls back to a stand-in', { skip }, async () => {
+  const reported = [];
+  const custom = mod.createWeaponModels({
+    loaders: {
+      './kr7.js': async () => ({ model: { id: 'kr7', kind: 'weapon', build() { throw new Error('half written'); } } }),
+      './p9.js': async () => { throw new SyntaxError('unexpected token'); },
+      './vesper.js': async () => ({ model: { id: 'vesper', kind: 'weapon', build() {} } }),
+    },
+  });
+  await custom.init({ materials: null, debug: { reportError: (source, err) => reported.push(err.message) } });
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    for (const id of WEAPON_IDS) {
+      for (const lod of [0, 1]) {
+        const model = custom.buildWeaponModel(id, { lod });
+        for (const name of [...WEAPONS[id].anchors, ...WEAPONS[id].parts]) assert.ok(model.getObjectByName(name), `${id}: ${name}`);
+      }
+    }
+    assert.equal(custom.statsFor('kr7').standin, true);
+    assert.equal(custom.statsFor('p9').standin, true);
+    // An empty builder is not a stand-in, but the contract nodes are filled in.
+    assert.equal(custom.statsFor('vesper').standin, false);
+    assert.ok(custom.statsFor('vesper').missing.length > 0);
+  } finally {
+    console.warn = warn;
+  }
+  assert.ok(reported.some((m) => m.includes('kr7')) && reported.some((m) => m.includes('p9')));
+  assert.throws(() => custom.buildWeaponModel('nope'), /unknown weapon/);
+  assert.ok(custom.buildEquipmentModel('nope').isGroup);
+  custom.dispose();
+});
+
+test('the models this owner ships are real files, not stand-ins', { skip }, () => {
+  for (const id of ['kr7', 'vesper', 'p9']) {
+    assert.ok(existsSync(fileURLToPath(new URL(`${id}.js`, DIR))), `${id}.js exists`);
+    assert.equal(models.statsFor(id, 0).standin, false, `${id} lod 0 is a stand-in`);
+    assert.equal(models.statsFor(id, 1).standin, false, `${id} lod 1 is a stand-in`);
+  }
+});
+
+test('magazine wells are real openings once the magazine is out', { skip }, async () => {
+  const THREE = await import('three');
+  // [id, a point below the well mouth, the direction up the well, the least depth of the opening]
+  const cases = [
+    ['kr7', [0, -0.3, -0.147], [0, 1, 0], 0.03],
+    ['vesper', [0, -0.3, -0.123], [0, 1, 0], 0.04],
+    ['p9', [0, -0.25, 0.0039 + (0.25 - 0.0898) * Math.tan(0.3) + 0.0012], [0, 1, -Math.tan(0.3)], 0.05],
+  ];
+  for (const [id, origin, dir, depth] of cases) {
+    const model = models.buildWeaponModel(id);
+    model.getObjectByName('mag').removeFromParent();
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model);
+    const ray = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...dir).normalize());
+    const hits = ray.intersectObject(model, true);
+    assert.ok(hits.length > 0, `${id}: the probe missed the weapon`);
+    // Where the ray enters the weapon's bounds vs the first surface it meets.
+    const entry = (box.min.y - origin[1]) / ray.ray.direction.y;
+    assert.ok(hits[0].distance - entry > depth, `${id}: the well is only ${((hits[0].distance - entry) * 1000).toFixed(1)} mm deep`);
+  }
+});
+
+test('optics carry a shader reticle at lod 0 and a plain node at lod 1', { skip }, () => {
+  for (const id of ['kr7', 'vesper']) {
+    const near = models.buildWeaponModel(id, { lod: 0 }).getObjectByName('reticle');
+    assert.ok(near.isMesh && near.material.isShaderMaterial && near.material.depthWrite === false);
+    const sight = models.buildWeaponModel(id, { lod: 0 }).getObjectByName('sight');
+    assert.ok(Math.abs(near.position.x) < 1e-9 && Math.abs(near.position.y - sight.position.y) < 1e-6, `${id}: reticle is not on the sight axis`);
+    assert.ok(sight.position.z > near.position.z, `${id}: the eye point is behind the reticle`);
+    assert.equal(models.buildWeaponModel(id, { lod: 1 }).getObjectByName('reticle').isMesh, undefined);
+  }
+});
+
+test('builds stay inside the time budget once warm', { skip }, () => {
+  for (const id of WEAPON_IDS) {
+    models.buildWeaponModel(id);
+    const t0 = performance.now();
+    for (let i = 0; i < 20; i++) models.buildWeaponModel(id);
+    const each = (performance.now() - t0) / 20;
+    assert.ok(each < 2, `${id}: ${each.toFixed(2)} ms per cached instance (budget 2 ms)`);
+  }
+});

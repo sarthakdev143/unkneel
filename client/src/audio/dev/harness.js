@@ -1,0 +1,48 @@
+// Dev only: exposes offline renders of the audio engine to a driver script
+// (client/src/audio/dev/render.mjs) as window.__audio.
+//
+//   __audio.sound(id, { distance, indoor, dry })   one sound as the game plays it
+//   __audio.scene(name, { indoor })                a named scene of offline.js
+// Both resolve to { sampleRate, channels, frames, peak, rms, voices, b64 } where
+// b64 is the interleaved 32-bit float PCM and voices what the voice allocator
+// did (requested, started, dropped, stolen, peak in use).
+
+import { createBank } from '../bank.js';
+import { renderSound, renderScene } from '../offline.js';
+
+const log = document.getElementById('log');
+const bank = createBank({ useWorker: false });
+
+function pack(r) {
+  const nch = r.channels.length;
+  const frames = r.channels[0].length;
+  const inter = new Float32Array(frames * nch);
+  let peak = 0;
+  let sq = 0;
+  for (let i = 0; i < frames; i++) {
+    for (let c = 0; c < nch; c++) {
+      const v = r.channels[c][i];
+      inter[i * nch + c] = v;
+      const a = Math.abs(v);
+      if (a > peak) peak = a;
+      sq += v * v;
+    }
+  }
+  const bytes = new Uint8Array(inter.buffer);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return { sampleRate: r.sampleRate, channels: nch, frames, peak, rms: Math.sqrt(sq / Math.max(1, frames * nch)), voices: r.voices || null, b64: btoa(bin) };
+}
+
+window.__audio = {
+  ready: true,
+  ids: bank.ids(),
+  async sound(id, o = {}) {
+    const r = o.dry ? bank.renderData(id, o.variant || 0) : await renderSound(bank, id, o);
+    return pack(r);
+  },
+  async scene(name, o = {}) {
+    return pack(await renderScene(bank, name, o));
+  },
+};
+log.textContent = `ready: ${bank.ids().length} sound ids\nwindow.__audio.sound(id, { distance, indoor, dry }) / .scene(name)`;

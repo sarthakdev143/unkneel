@@ -1,0 +1,283 @@
+#!/usr/bin/env node
+// Two real browsers through the human path: menu -> Create Room -> invite link
+// -> lobby -> Start match -> live -> forfeit -> post-match -> lobby -> second
+// match with bots and kills. Both players are driven by ?botplay=1, so no
+// pointer lock is needed; everything else goes through the real UI.
+//
+//   node tools/twoplayer.mjs --url=http://localhost:3300 [--out=.shots/two] [--map=drydock]
+//
+// Prints one line per step, "twoplayer: OK" at the end, exit 1 on failure.
+// Software WebGL on a GPU-less box: expect very low frame rates, timeouts are generous.
+import { chromium } from 'playwright-core';
+import { spawn } from 'node:child_process';
+import { existsSync, readdirSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
+  const i = a.indexOf('=');
+  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
+}));
+const BASE = String(flags.url || 'http://localhost:3300').replace(/\/$/, '');
+const OUT = resolve(String(flags.out || '.shots/two'));
+const MAP = flags.map ? String(flags.map) : '';
+const W = Number(flags.width || 800);
+const H = Number(flags.height || 450);
+const Q = `quality=low&mute=1&botplay=1`;
+mkdirSync(OUT, { recursive: true });
+
+// --spawn-server: this script runs the server itself, so it can restart it mid-match.
+let server = null;
+async function startServer() {
+  const port = new URL(BASE).port || '80';
+  server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: port, HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  server.stdout.on('data', (d) => process.stdout.write(`  ${String(d).trim()}\n`));
+  server.stderr.on('data', (d) => process.stdout.write(`  [server stderr] ${String(d).trim()}\n`));
+  for (let i = 0; i < 60; i++) {
+    try { if ((await fetch(`${BASE}/healthz`)).ok) return; } catch { /* not yet */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error('server did not come up');
+}
+async function stopServer() {
+  if (!server) return;
+  const s = server;
+  server = null;
+  const gone = new Promise((r) => s.once('exit', r));
+  s.kill('SIGTERM');
+  await gone;
+}
+if (flags['spawn-server']) await startServer();
+
+function findChrome() {
+  if (process.env.CHROME_BIN && existsSync(process.env.CHROME_BIN)) return process.env.CHROME_BIN;
+  const root = join(homedir(), '.cache', 'ms-playwright');
+  for (const d of readdirSync(root).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse()) {
+    const p = join(root, d, 'chrome-linux64/chrome');
+    if (existsSync(p)) return p;
+  }
+  throw new Error('No Chromium found');
+}
+
+const t0 = Date.now();
+const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s]`, ...a);
+let failed = false;
+function check(cond, msg) {
+  if (cond) log('PASS', msg);
+  else { failed = true; log('FAIL', msg); }
+  return cond;
+}
+
+const browser = await chromium.launch({
+  executablePath: findChrome(),
+  headless: true,
+  args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+    '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+});
+
+async function openPlayer(tag, path) {
+  const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') log(`[${tag} console.${m.type()}]`, m.text().slice(0, 300)); });
+  page.on('pageerror', (e) => { failed = true; log(`[${tag} pageerror]`, (e.stack || e.message).slice(0, 600)); });
+  await page.goto(`${BASE}${path}`, { waitUntil: 'load', timeout: 120000 });
+  await page.waitForFunction(() => window.__bl && window.__bl.state && window.__bl.state() !== 'boot', null, { timeout: 180000, polling: 250 });
+  return { tag, page, context };
+}
+const state = (p) => p.page.evaluate(() => window.__bl.state());
+async function waitState(p, states, timeout = 240000) {
+  try {
+    await p.page.waitForFunction((s) => s.includes(window.__bl.state()), states, { timeout, polling: 500 });
+  } catch (err) {
+    const diag = await p.page.evaluate(() => ({
+      state: window.__bl.state(),
+      net: window.__bl.ctx.net?.getStatus?.(),
+      netStats: (() => { try { return window.__bl.exec('net.stats'); } catch { return null; } })(),
+      room: window.__bl.ctx.game?.getRoom?.()?.code || null,
+      panel: window.__bl.ctx.shell?.getPanel?.() || null,
+      toasts: [...document.querySelectorAll('[class*="toast"]')].map((e) => e.innerText.trim()).filter(Boolean).slice(-5),
+      errors: window.__bl.errors.map((e) => `${e.source || ''}: ${e.message || e}`.slice(0, 200)),
+      dialog: document.querySelector('[role="dialog"]')?.innerText?.replace(/\s+/g, ' ').slice(0, 300) || null,
+    })).catch((e) => ({ evalFailed: e.message }));
+    log(`[${p.tag}] waiting for ${states.join('|')} failed:`, JSON.stringify(diag));
+    await shot(p, `stuck-${states.join('-')}`);
+    throw err;
+  }
+}
+const shot = async (p, name) => {
+  try { await p.page.screenshot({ path: join(OUT, `${p.tag}-${name}.png`), timeout: 60000 }); } catch (e) { log(`shot ${p.tag}-${name} failed: ${e.message}`); }
+};
+const errors = (p) => p.page.evaluate(() => window.__bl.errors.map((e) => `${e.source || ''}: ${e.message || e}`.slice(0, 200)));
+const modules = (p) => p.page.evaluate(() => {
+  const keys = ['net', 'game', 'engine', 'materials', 'environment', 'weaponModels', 'viewmodel', 'characters', 'fx', 'audio', 'shell', 'hud', 'input', 'settings'];
+  return keys.filter((k) => !window.__bl.ctx[k]);
+});
+
+async function fillCallsign(p, name, inDialog = false) {
+  const scope = inDialog ? p.page.getByRole('dialog') : p.page;
+  const field = scope.getByPlaceholder('Enter a callsign').first();
+  await field.waitFor({ timeout: 60000 });
+  await field.fill(name);
+  await field.press('Tab');
+}
+
+try {
+  // ---------------------------------------------------------------- host ---
+  const A = await openPlayer('A', `/?${Q}`);
+  await waitState(A, ['menu'], 180000);
+  await A.page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000, polling: 250 });
+  check((await modules(A)).length === 0, `A: every ctx module present (missing: ${(await modules(A)).join(',') || 'none'})`);
+  await shot(A, '01-menu');
+  await fillCallsign(A, 'ALPHA');
+  await A.page.getByRole('button', { name: /Create Room/ }).click();
+  await waitState(A, ['lobby'], 60000);
+  const code = await A.page.evaluate(() => window.__bl.ctx.game.getRoom()?.code);
+  check(/^[A-Z0-9]{5}$/.test(code || ''), `A: lobby with room code ${code}`);
+
+  // Stepper spam: press up to the max and down to 0 as fast as the page takes it; the
+  // server's rate limit must not trip.
+  const bots = A.page.getByRole('group', { name: 'Bots' });
+  const botsStart = await A.page.evaluate(() => window.__bl.ctx.game.getRoom().settings.botCount);
+  const up = bots.getByRole('button', { name: 'Increase' });
+  const down = bots.getByRole('button', { name: 'Decrease' });
+  let presses = 0;
+  while (await up.isEnabled() && presses < 30) { await up.click({ delay: 0 }); presses++; }
+  while (await down.isEnabled() && presses < 60) { await down.click({ delay: 0 }); presses++; }
+  await A.page.waitForTimeout(2500);
+  check(await A.page.evaluate(() => window.__bl.ctx.net.getStatus() === 'open' && window.__bl.state() === 'lobby'),
+    `A: still connected and in the lobby after ${presses} rapid stepper presses (bots started at ${botsStart})`);
+  const botsAfter = await A.page.evaluate(() => window.__bl.ctx.game.getRoom().settings.botCount);
+  check(botsAfter === 0, `A: bot count settled at 0 (got ${botsAfter})`);
+  if (MAP) {
+    await A.page.evaluate((m) => window.__bl.ctx.events.emit('ui:roomsettings', { settings: { mapId: m } }), MAP).catch(() => {});
+  }
+  // Shortest time limit through the real control.
+  await A.page.getByRole('radiogroup', { name: 'Time limit' }).getByText('5 min').click().catch(async () => {
+    await A.page.getByText('5 min', { exact: true }).first().click();
+  });
+
+  // ---------------------------------------------------------------- join ---
+  const B = await openPlayer('B', `/?room=${code}&${Q}`);
+  await fillCallsign(B, 'BRAVO', true);
+  await B.page.getByRole('button', { name: /Join room/ }).click();
+  await waitState(B, ['lobby'], 60000);
+  await A.page.waitForFunction(() => window.__bl.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: 30000, polling: 250 });
+  check(true, 'A sees B in the lobby roster');
+  await shot(A, '02-lobby');
+  await shot(B, '02-lobby');
+  check((await modules(B)).length === 0, `B: every ctx module present (missing: ${(await modules(B)).join(',') || 'none'})`);
+
+  // --------------------------------------------------------------- match 1 ---
+  await A.page.getByRole('button', { name: /Start match/ }).click();
+  await Promise.all([waitState(A, ['preround', 'live']), waitState(B, ['preround', 'live'])]);
+  log('both in match; waiting for live');
+  await Promise.all([waitState(A, ['live']), waitState(B, ['live'])]);
+  const ids = await Promise.all([A, B].map((p) => p.page.evaluate(() => window.__bl.ctx.game.getLocalId())));
+  await A.page.waitForTimeout(8000);
+  const seeA = await A.page.evaluate((id) => !!window.__bl.ctx.game.getRemotePlayer(id), ids[1]);
+  const seeB = await B.page.evaluate((id) => !!window.__bl.ctx.game.getRemotePlayer(id), ids[0]);
+  check(seeA && seeB, `each player has the other as a remote (A sees B: ${seeA}, B sees A: ${seeB})`);
+  const mapId = await A.page.evaluate(() => window.__bl.ctx.app.getLoadedMapId?.());
+  log('map', mapId, 'ids', ids.join(','));
+  await shot(A, '03-live');
+  await shot(B, '03-live');
+
+  // ---------------------------------------------------------- forfeit ---
+  await B.context.close();
+  log('B closed its tab; expecting forfeit');
+  await waitState(A, ['postmatch'], 90000);
+  const result = await A.page.evaluate(() => window.__bl.ctx.game.getResult());
+  check(result && result.reason === 'forfeit', `A: match ended by ${result && result.reason}`);
+  await A.page.waitForTimeout(1500);
+  await shot(A, '04-postmatch-forfeit');
+  const postText = await A.page.evaluate(() => document.getElementById('layer-shell')?.innerText || document.body.innerText);
+  log('post-match text:', postText.replace(/\s+/g, ' ').slice(0, 300));
+  await waitState(A, ['lobby'], 120000);
+  check(true, 'A returned to the lobby after the post-match screen');
+
+  // --------------------------------------------------------------- match 2 ---
+  for (let i = 0; i < 4; i++) await bots.getByRole('button', { name: 'Increase' }).click();
+  // Room for a late joiner on this slow machine.
+  await A.page.getByRole('radiogroup', { name: 'Time limit' }).getByText('10 min').click();
+  const B2 = await openPlayer('B2', `/?room=${code}&${Q}`);
+  await fillCallsign(B2, 'BRAVO', true);
+  await B2.page.getByRole('button', { name: /Join room/ }).click();
+  await waitState(B2, ['lobby'], 60000);
+  await A.page.waitForFunction(() => window.__bl.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: 30000, polling: 250 });
+  await A.page.getByRole('button', { name: /Start match/ }).click();
+  await Promise.all([waitState(A, ['live']), waitState(B2, ['live'])]);
+  log('match 2 live; waiting for kills');
+  const killDeadline = Date.now() + 150000;
+  let kills = 0;
+  while (Date.now() < killDeadline) {
+    kills = await A.page.evaluate(() => (window.__bl.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0));
+    if (kills >= 2) break;
+    await A.page.waitForTimeout(3000);
+  }
+  check(kills >= 1, `match 2: ${kills} kills scored`);
+  const feeds = await Promise.all([A, B2].map((p) => p.page.evaluate(() => document.querySelector('.hud-feed')?.innerText?.trim() || '')));
+  log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));
+  const scoresB = await B2.page.evaluate(() => (window.__bl.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0));
+  check(kills >= 1 && scoresB >= 1, `both clients count kills (A ${kills}, B ${scoresB})`);
+  await shot(A, '05-match2');
+  await shot(B2, '05-match2');
+
+  for (const p of [A, B2]) {
+    const errs = await errors(p);
+    check(errs.length === 0, `${p.tag}: __bl.errors empty${errs.length ? ` -> ${errs.join(' | ')}` : ''}`);
+  }
+  const net = await A.page.evaluate(() => window.__bl.exec('game.netstats'));
+  log('A netstats', JSON.stringify(net).slice(0, 300));
+
+  // ------------------------------------------------- late join, mid-match ---
+  const C = await openPlayer('C', `/?room=${code}&${Q}`);
+  await fillCallsign(C, 'CHARLIE', true);
+  await C.page.getByRole('button', { name: /Join room/ }).click();
+  await waitState(C, ['live'], 300000);
+  const cSees = await C.page.evaluate(() => window.__bl.ctx.game.getRemotePlayers().length);
+  check(cSees > 0, `C joined the running match by link and is live (sees ${cSees} others)`);
+  await shot(C, '06-latejoin');
+  const cErr = await errors(C);
+  check(cErr.length === 0, `C: __bl.errors empty${cErr.length ? ` -> ${cErr.join(' | ')}` : ''}`);
+  await C.context.close();
+
+  // ----------------------------------------------- server restart mid-match ---
+  if (flags['spawn-server']) {
+    await stopServer();
+    log('server stopped mid-match');
+    await Promise.all([waitState(A, ['disconnected'], 60000), waitState(B2, ['disconnected'], 60000)]);
+    check(true, 'both players see the connection-lost screen');
+    await shot(A, '07-disconnected');
+    await startServer();
+    log('server restarted');
+    for (const p of [A, B2]) {
+      await p.page.getByRole('button', { name: /Return to menu/ }).click();
+      await waitState(p, ['menu'], 60000);
+      await p.page.waitForFunction(() => window.__bl.ctx.net.getStatus() === 'open', null, { timeout: 60000, polling: 500 });
+    }
+    check(true, 'both returned to the menu and reconnected');
+    await A.page.getByRole('button', { name: /Create Room/ }).click();
+    await waitState(A, ['lobby'], 60000);
+    const code2 = await A.page.evaluate(() => window.__bl.ctx.game.getRoom()?.code);
+    await B2.page.goto(`${BASE}/?room=${code2}&${Q}`);
+    await B2.page.waitForFunction(() => window.__bl?.state?.() && window.__bl.state() !== 'boot', null, { timeout: 180000, polling: 250 });
+    await fillCallsign(B2, 'BRAVO', true);
+    await B2.page.getByRole('button', { name: /Join room/ }).click();
+    await waitState(B2, ['lobby'], 300000);
+    await A.page.waitForFunction(() => window.__bl.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: 30000, polling: 250 });
+    check(true, `after the restart A hosts room ${code2} and B rejoined it by link`);
+    for (const p of [A, B2]) {
+      const errs = await errors(p);
+      check(errs.length === 0, `${p.tag}: __bl.errors empty after restart${errs.length ? ` -> ${errs.join(' | ')}` : ''}`);
+    }
+  }
+} catch (err) {
+  failed = true;
+  log('FAIL exception', err.stack || err.message);
+} finally {
+  await browser.close();
+  await stopServer();
+}
+console.log(failed ? 'twoplayer: FAIL' : 'twoplayer: OK');
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,759 @@
+// ctx.hud end to end against a counting fake DOM and a mock ctx.game: the real
+// createHud() is initialised and driven frame by frame, bus events are emitted
+// with their contract payloads, and the tests read back what the HUD wrote.
+// The headline check is the budget rule of CONTRACT 9.13: a steady state
+// writes nothing to the DOM, and a change writes only what changed.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as nodeModule from 'node:module';
+import { EV, createEventBus } from '../shared/events.js';
+import { PHASE, TEAM, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE } from '../shared/constants.js';
+import { WEAPONS, CAUSE_IDS, causeName } from '../shared/weapons.js';
+import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
+import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
+import { loadMap } from '../shared/maps/index.js';
+import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+
+// index.js imports its style sheets; under Node they are empty modules.
+const canStubCss = typeof nodeModule.registerHooks === 'function';
+if (canStubCss) {
+  nodeModule.registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      return nextLoad(url, context);
+    },
+  });
+}
+const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+const { createHud } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null };
+const mapDef = await loadMap('testrange');
+
+const NAMES = ['', 'Vasquez', 'Okafor', 'Reyes', 'Marlow', 'Lindqvist', 'Tanaka'];
+
+/** A mock of the ctx.game getters the HUD reads (CONTRACT 9.3), with plain fields the tests poke. */
+function mockGame() {
+  const state = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, DEFAULT_LOADOUT);
+  state.spawnProt = 0;
+  state.switchTimer = 0;
+  state.team = TEAM.ALPHA;
+  const g = {
+    state,
+    view: { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 74, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: state.weapons[0], health: 100 },
+    phase: PHASE.LIVE,
+    timeLeft: 432000,
+    match: { matchId: 7, mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimitMs: 600000, phase: PHASE.LIVE, phaseEndsAt: 0, teamScores: [12, 9], scores: [], sweeps: [] },
+    room: {
+      code: 'BRAVO', hostId: 1, phase: 'match', settings: {}, maxPlayers: 12,
+      players: [1, 2, 3, 4, 5, 6].map((id) => ({ id, name: NAMES[id], team: id <= 3 ? TEAM.ALPHA : TEAM.BRAVO, isBot: id !== 1, isHost: id === 1, loadout: DEFAULT_LOADOUT, ping: id === 1 ? 31 : 0, loaded: true })),
+    },
+    scores: [4, 1, 5, 2, 6, 3].map((id, i) => ({ id, kills: 12 - i * 2, deaths: i, assists: i % 2, score: (12 - i * 2) * 100, ping: id === 1 ? 31 : 0, streak: 0 })),
+    remotes: [2, 3, 4, 5, 6].map((id, i) => ({ id, name: NAMES[id], team: id <= 3 ? TEAM.ALPHA : TEAM.BRAVO, isBot: true, enemy: id > 3, alive: true, x: 4 + i * 3, y: 0, z: -6 - i, vx: 0, vy: 0, vz: 0, yaw: 0.4 * i, pitch: 0, flags: 0, weaponId: 'kr7', health: 100 })),
+    spread: 0.02,
+    scope: 0,
+    target: null,
+    sweep: false,
+    death: null,
+    serverTime: 500000,
+    ffa: false,
+  };
+  const teamOf = (id) => (g.ffa ? TEAM.NONE : g.room.players.find((p) => p.id === id)?.team || TEAM.NONE);
+  return Object.assign(g, {
+    getRoom: () => g.room,
+    getLocalId: () => 1,
+    getPlayer: (id) => g.room.players.find((p) => p.id === id) || null,
+    getPlayerName: (id) => NAMES[id] || '',
+    getTeamOf: teamOf,
+    isEnemy: (id) => id !== 1 && (g.ffa || teamOf(id) !== TEAM.ALPHA),
+    getLoadout: () => DEFAULT_LOADOUT,
+    getMatch: () => g.match,
+    getPhase: () => g.phase,
+    getPhaseTimeLeft: () => g.timeLeft,
+    getTeamScores: () => g.match.teamScores,
+    getScores: () => g.scores,
+    getScore: (id) => g.scores.find((s) => s.id === id) || null,
+    isSweepActive: () => g.sweep,
+    getServerTime: () => g.serverTime,
+    getLocalState: () => g.state,
+    getLocalView: () => g.view,
+    getSpread: () => g.spread,
+    getScopeOverlay: () => g.scope,
+    getCrosshairTarget: () => g.target,
+    getDeathInfo: () => g.death,
+    getRemotePlayers: () => g.remotes,
+    getRemotePlayer: (id) => g.remotes.find((r) => r.id === id) || null,
+  });
+}
+
+function harness({ params = {}, settings = {} } = {}) {
+  const dom = createFakeDom();
+  globalThis.document = dom.document;
+  globalThis.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1 };
+  const events = createEventBus();
+  const errors = [];
+  const commands = {};
+  const emitted = [];
+  for (const name of [EV.UI_CHAT_OPEN, EV.UI_CHAT_SEND, EV.UI_OPEN_PANEL, EV.UI_REQUEST_POINTER_LOCK, EV.UI_SOUND]) events.on(name, (p) => emitted.push([name, { ...p }]));
+  const game = mockGame();
+  const layer = dom.document.createElement('div');
+  const values = { showPing: true, showFps: false, fov: 90, ...settings };
+  const env = { appState: 'live', mode: 'game', panel: null, sway: null };
+  const ctx = {
+    events,
+    game,
+    mapDef,
+    params,
+    debug: { frame: { now: 10000, dt: 0.016, time: 10 }, reportError: (source, err) => errors.push(`${source}: ${err && err.stack ? err.stack : err}`), registerCommand: (name, fn) => (commands[name] = fn), stats: () => ({ fps: 144 }) },
+    dom: { hud: layer, canvas: { clientWidth: 1280, clientHeight: 720 } },
+    app: { getState: () => env.appState },
+    input: { getMode: () => env.mode, isPointerLocked: () => true },
+    settings: { get: (key) => values[key] },
+    net: { getPing: () => 31 },
+    shell: { getPanel: () => env.panel },
+    viewmodel: { getSway: (out) => (env.sway ? Object.assign(out, env.sway) : out) },
+    engine: null,
+  };
+  const hud = createHud();
+  hud.init(ctx);
+  hud.onMatchStart(game.match, mapDef);
+  const root = layer.children[0];
+  const api = {
+    dom, ctx, events, game, hud, env, errors, emitted, commands, root, layer,
+    emit: (name, payload) => events.emit(name, payload),
+    /** Run `n` frames of `ms` each. */
+    frames(n = 1, ms = 16) {
+      for (let i = 0; i < n; i++) {
+        ctx.debug.frame.now += ms;
+        game.serverTime += ms;
+        hud.update(ms / 1000, ctx.debug.frame);
+      }
+    },
+    el: (cls) => dom.byClass(root, cls),
+    text: (cls) => dom.textOf(dom.byClass(root, cls)),
+    has: (cls, state) => dom.byClass(root, cls).classList.contains(state),
+    ok: () => assert.deepEqual(errors, [], 'the HUD reported errors'),
+  };
+  api.frames(3);
+  return api;
+}
+
+const kill = (over = {}) => ({ killerId: 4, victimId: 2, cause: 'kr7', headshot: false, assists: [], distance: 20, medals: 0, streak: 1, killerName: 'Marlow', victimName: 'Okafor', killerRelation: 'hostile', victimRelation: 'friendly', ...over });
+
+test('mounts one hidden root in the HUD layer and shows it only in preround and live', opts, () => {
+  const h = harness();
+  assert.equal(h.layer.children.length, 1);
+  assert.ok(h.root.classList.contains('hud-root'));
+  assert.ok(h.root.children[0].classList.contains('hud-scope'), 'the scope overlay is the first child');
+  assert.equal(h.root.classList.contains('is-hidden'), false, 'live: shown');
+  for (const state of ['menu', 'lobby', 'loading', 'postmatch', 'disconnected']) {
+    h.env.appState = state;
+    h.frames(1);
+    assert.equal(h.root.classList.contains('is-hidden'), true, `${state}: hidden`);
+  }
+  h.env.appState = 'preround';
+  h.frames(1);
+  assert.equal(h.root.classList.contains('is-hidden'), false, 'preround: shown');
+  h.hud.setVisible(false);
+  h.frames(1);
+  assert.equal(h.root.classList.contains('is-hidden'), true, 'setVisible(false) hides it');
+  h.ok();
+});
+
+test('?nohud=1 keeps the HUD hidden from init', opts, () => {
+  const h = harness({ params: { nohud: true } });
+  assert.equal(h.root.classList.contains('is-hidden'), true);
+  h.hud.setVisible(true);
+  h.frames(1);
+  assert.equal(h.root.classList.contains('is-hidden'), false);
+  h.ok();
+});
+
+test('a steady state writes nothing to the DOM or the canvases', opts, () => {
+  const h = harness();
+  h.frames(120);
+  const before = { ...h.dom.writes };
+  h.frames(600);
+  assert.deepEqual(h.dom.writes, before, 'ten seconds of an unchanged game must not touch the DOM');
+  h.ok();
+});
+
+test('one shot fired writes a handful of nodes, not the HUD', opts, () => {
+  const h = harness();
+  h.frames(60);
+  const before = h.dom.total();
+  h.game.state.ammo[0] -= 1;
+  h.frames(1);
+  const cost = h.dom.total() - before;
+  assert.ok(cost >= 1 && cost <= 4, `a magazine count change cost ${cost} writes`);
+  assert.equal(h.text('hud-weapon__mag'), String(WEAPONS[DEFAULT_LOADOUT.primary].magSize - 1));
+  const again = h.dom.total();
+  h.frames(30);
+  assert.equal(h.dom.total(), again);
+  h.ok();
+});
+
+test('weapon cluster: name, fire mode, magazine, reserve, equipment and the other weapon', opts, () => {
+  const h = harness();
+  const primary = WEAPONS[DEFAULT_LOADOUT.primary];
+  const secondary = WEAPONS[DEFAULT_LOADOUT.secondary];
+  assert.equal(h.text('hud-weapon__name'), primary.name);
+  assert.equal(h.text('hud-weapon__mode'), primary.fireModeLabel);
+  assert.equal(h.text('hud-weapon__mag'), String(primary.magSize));
+  assert.equal(h.text('hud-weapon__res'), String(primary.reserve));
+  assert.equal(h.text('hud-weapon__altname'), secondary.name);
+  const counts = h.el('hud-weapon__kit').querySelectorAll('.hud-equip__count').map((n) => h.dom.textOf(n));
+  assert.deepEqual(counts, [String(h.game.state.lethalCount), String(h.game.state.tacticalCount)]);
+  // Low and empty magazine states, then the swap to the secondary.
+  h.game.state.ammo[0] = 3;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-low'));
+  h.game.state.ammo[0] = 0;
+  h.game.state.reserve[0] = 0;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-empty') && !h.has('hud-weapon', 'is-low'));
+  assert.ok(h.has('hud-weapon__res', 'is-empty'));
+  h.game.state.slot = 1;
+  h.frames(1);
+  assert.equal(h.text('hud-weapon__name'), secondary.name);
+  assert.equal(h.text('hud-weapon__altname'), primary.name);
+  assert.equal(h.text('hud-weapon__mag'), String(secondary.magSize));
+  h.ok();
+});
+
+test('health: numeral, low state, and hidden while dead', opts, () => {
+  const h = harness();
+  assert.equal(h.text('hud-vitals__num'), '100');
+  assert.equal(h.text('hud-vitals__name'), 'Vasquez');
+  assert.equal(h.text('hud-vitals__team'), 'ALPHA');
+  h.game.view.health = 23.2;
+  h.emit(EV.LOCAL_DAMAGED, { attackerId: 4, damage: 77, health: 23, cause: 'kr7', zone: 1, sx: 10, sy: 1.5, sz: 0 });
+  h.frames(1);
+  assert.equal(h.text('hud-vitals__num'), '24', 'rounded up: never shows 0 while alive');
+  assert.ok(h.has('hud-vitals', 'is-low'));
+  h.game.view.alive = false;
+  h.frames(1);
+  assert.ok(h.has('hud-vitals', 'is-hidden') && h.has('hud-weapon', 'is-hidden'));
+  h.ok();
+});
+
+test('score header: own team on the left by relationship, clock, and the FFA variant', opts, () => {
+  const h = harness();
+  const nums = () => h.el('hud-score').querySelectorAll('.hud-score__num').map((n) => h.dom.textOf(n));
+  const labels = () => h.el('hud-score').querySelectorAll('.hud-score__label').map((n) => h.dom.textOf(n));
+  assert.deepEqual(labels(), ['ALPHA', 'BRAVO']);
+  assert.deepEqual(nums(), ['12', '9']);
+  assert.equal(h.text('hud-score__time'), '7:12');
+  assert.equal(h.text('hud-score__limit'), 'First to 50');
+  // The local player on BRAVO: their team still reads on the left.
+  h.game.room.players[0].team = TEAM.BRAVO;
+  h.frames(1);
+  assert.deepEqual(labels(), ['BRAVO', 'ALPHA']);
+  assert.deepEqual(nums(), ['9', '12']);
+  // Free-for-all: own kills against the best other player.
+  h.game.ffa = true;
+  h.game.match = { ...h.game.match, mode: 'ffa', scoreLimit: 25 };
+  h.frames(1);
+  assert.deepEqual(labels(), ['You', 'Marlow']);
+  assert.deepEqual(nums(), ['10', '12']);
+  assert.ok(h.has('hud-score', 'is-ffa'));
+  // Final seconds, then an open-ended phase without a clock.
+  h.game.timeLeft = 9000;
+  h.frames(1);
+  assert.ok(h.has('hud-score__clock', 'is-final'));
+  assert.equal(h.text('hud-score__time'), '0:09');
+  h.game.timeLeft = 0;
+  h.frames(1);
+  assert.ok(h.has('hud-score__clock', 'is-open'));
+  h.ok();
+});
+
+test('compass bearing is (-yaw in degrees) mod 360', opts, () => {
+  const h = harness();
+  assert.equal(h.text('hud-compass__read'), '000');
+  for (const [yaw, want] of [[-Math.PI / 2, '090'], [Math.PI / 2, '270'], [Math.PI, '180'], [-0.0001, '000'], [-(359.6 * Math.PI) / 180, '000']]) {
+    h.game.view.yaw = yaw;
+    h.frames(1);
+    assert.equal(h.text('hud-compass__read'), want, `yaw ${yaw}`);
+  }
+  h.ok();
+});
+
+test('crosshair: gap is the projected spread; hidden while aiming, sprinting, scoped or dead; red on an enemy', opts, () => {
+  const h = harness();
+  const cross = h.el('hud-cross');
+  const arm = cross.querySelectorAll('.hud-cross__arm > i')[0];
+  h.game.spread = 0.05;
+  h.frames(40);
+  const focal = 720 / 2 / Math.tan((h.game.view.fov * Math.PI) / 360);
+  const px = Math.round(Math.tan(0.05) * focal);
+  assert.equal(arm.style.transform, `translate3d(${px}px,0,0)`);
+  assert.equal(cross.style.opacity, '1');
+  h.game.target = { id: 4, enemy: true, distance: 12 };
+  h.frames(1);
+  assert.ok(cross.classList.contains('is-hostile'));
+  h.game.target = { id: 2, enemy: false, distance: 12 };
+  h.frames(1);
+  assert.ok(!cross.classList.contains('is-hostile'));
+  for (const hide of [(g) => (g.view.adsProgress = 1), (g) => (g.view.sprinting = true), (g) => (g.scope = 1), (g) => (g.view.alive = false)]) {
+    hide(h.game);
+    h.frames(20);
+    assert.equal(cross.style.opacity, '0');
+    Object.assign(h.game.view, { adsProgress: 0, sprinting: false, alive: true });
+    h.game.scope = 0;
+    h.frames(20);
+    assert.equal(cross.style.opacity, '1');
+  }
+  // One figure per weapon class.
+  const figures = new Set();
+  for (const id of Object.keys(WEAPONS)) {
+    h.game.state.weapons[0] = id;
+    h.frames(1);
+    figures.add(['is-cross', 'is-heavy', 'is-fine', 'is-tri', 'is-short', 'is-ring'].find((c) => cross.classList.contains(c)));
+  }
+  assert.ok(!figures.has(undefined) && figures.size >= 5, `crosshair figures: ${[...figures]}`);
+  h.ok();
+});
+
+test('hitmarker tells a hit, a headshot and a kill apart', opts, () => {
+  const h = harness();
+  const hit = h.el('hud-hit');
+  const state = () => ['is-head', 'is-kill', 'is-killhead'].filter((c) => hit.classList.contains(c)).join(',');
+  const dealt = (headshot, fatal) => h.emit(EV.HIT_DEALT, { victimId: 4, damage: 30, zone: headshot ? 0 : 1, headshot, fatal, x: 0, y: 0, z: 0 });
+  dealt(false, false);
+  assert.equal(state(), '');
+  dealt(true, false);
+  assert.equal(state(), 'is-head');
+  dealt(false, true);
+  assert.equal(state(), 'is-kill');
+  dealt(true, true);
+  assert.equal(state(), 'is-killhead');
+  h.ok();
+});
+
+test('damage arcs point at the source relative to the current view and follow a turn', opts, () => {
+  const h = harness();
+  const arcs = h.el('hud-dmg').querySelectorAll('.hud-dmg__arc');
+  assert.equal(arcs.length, 4);
+  // Yaw 0 looks toward -Z; +X is to the right: a hit from (10, 0) arrives from 90 degrees.
+  h.emit(EV.LOCAL_DAMAGED, { attackerId: 4, damage: 20, health: 80, cause: 'kr7', zone: 1, sx: 10, sy: 1.5, sz: 0 });
+  h.frames(1);
+  assert.equal(arcs[0].style.transform, 'rotate(90deg)');
+  // Turning right by 90 degrees (yaw decreases) puts the source dead ahead.
+  h.game.view.yaw = -Math.PI / 2;
+  h.frames(1);
+  assert.ok(['rotate(0deg)', 'rotate(360deg)'].includes(arcs[0].style.transform), arcs[0].style.transform);
+  // A second attacker gets its own arc; a heavy hit is marked; the same attacker reuses its arc.
+  h.emit(EV.LOCAL_DAMAGED, { attackerId: 5, damage: 60, health: 20, cause: 'longbow', zone: 0, sx: 0, sy: 1.5, sz: 10 });
+  h.frames(1);
+  const second = arcs.find((a) => a !== arcs[0] && a.style.transform !== '');
+  assert.ok(second && second.classList.contains('is-heavy'));
+  assert.equal(second.style.transform, 'rotate(90deg)', 'facing east (+X) after the turn, south (+Z) is to the right');
+  // Damage without a direction (a fall) draws nothing new, and after 1.5 s the arcs stop updating.
+  const used = arcs.filter((a) => a.style.transform !== '').length;
+  h.emit(EV.LOCAL_DAMAGED, { attackerId: 0, damage: 30, health: 10, cause: 'fall', zone: 1, sx: 0, sy: 0, sz: 0 });
+  h.frames(1);
+  assert.equal(arcs.filter((a) => a.style.transform !== '').length, used);
+  h.frames(100);
+  const before = h.dom.total();
+  const held = arcs.map((a) => a.style.transform);
+  h.game.view.yaw = 1;
+  h.frames(1);
+  assert.ok(h.dom.total() > before, 'the compass and minimap follow the turn');
+  assert.deepEqual(arcs.map((a) => a.style.transform), held, 'expired arcs are left alone');
+  h.ok();
+});
+
+test('killfeed: every cause renders, six rows at most, lines expire, joins and leaves are noted', opts, () => {
+  const h = harness();
+  const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 4, victimName: 'Marlow', victimRelation: 'hostile', headshot: true }));
+  h.frames(1);
+  assert.equal(rows().length, 1);
+  assert.equal(h.dom.textOf(rows()[0]), 'Vasquez Marlow');
+  const names = rows()[0].querySelectorAll('.hud-feed__name');
+  assert.ok(names[0].classList.contains('is-self') && names[1].classList.contains('is-hostile'));
+  assert.ok(h.dom.byClass(rows()[0], 'hud-feed__box').classList.contains('is-own'));
+  assert.ok(h.dom.byClass(rows()[0], 'hud-feed__head').classList.contains('is-on'));
+  for (const cause of CAUSE_IDS) {
+    const world = cause === 'fall' || cause === 'world';
+    h.emit(EV.KILL, kill({ cause, killerId: world ? 0 : 4, killerName: world ? '' : 'Marlow' }));
+    h.frames(1);
+    const last = rows().at(-1);
+    assert.equal(h.dom.textOf(last), world ? 'Okafor' : 'Marlow Okafor', cause);
+    assert.ok(h.dom.byClass(last, 'hud-feed__glyph').firstChild.getAttribute('d').length > 20, `${cause} glyph`);
+  }
+  assert.equal(rows().length, 6);
+  h.emit(EV.PLAYER_JOINED, { id: 9, name: 'Brandt', team: 1, isBot: false });
+  h.emit(EV.PLAYER_LEFT, { id: 9, name: 'Brandt', isBot: false });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Brandt left');
+  assert.equal(h.dom.textOf(rows().at(-2)), 'Brandt joined');
+  h.frames(700);
+  assert.equal(rows().length, 0, 'every line has expired after eleven seconds');
+  h.ok();
+});
+
+test('score popups add up within a flurry; medals take the line one after another', opts, () => {
+  const h = harness();
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL + SCORE.HEADSHOT, label: 'HEADSHOT', medals: ['headshot', 'double_kill'] });
+  h.emit(EV.SCORE_POPUP, { points: SCORE.ASSIST, label: 'ASSIST', medals: [] });
+  h.frames(1);
+  assert.equal(h.text('hud-pop__total'), `+ ${SCORE.KILL + SCORE.HEADSHOT + SCORE.ASSIST}`);
+  const live = h.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
+  assert.deepEqual(live.map((r) => h.dom.textOf(r)), [`Assist + ${SCORE.ASSIST}`, `Headshot kill + ${SCORE.KILL + SCORE.HEADSHOT}`], 'newest on top');
+
+  const medal = h.el('hud-medal');
+  const name = (id) => MEDALS.find((m) => m.id === id).name;
+  for (const id of ['headshot', 'double_kill', 'first_blood']) h.emit(EV.MEDAL, { id, name: name(id) });
+  h.frames(1);
+  assert.ok(medal.classList.contains('is-on'));
+  assert.equal(h.text('hud-medal__name'), name('headshot'));
+  const seen = [];
+  for (let i = 0; i < 400; i++) {
+    h.frames(1);
+    const shown = medal.classList.contains('is-on') ? h.text('hud-medal__name') : '';
+    if (shown && seen.at(-1) !== shown) seen.push(shown);
+  }
+  assert.deepEqual(seen, ['headshot', 'double_kill', 'first_blood'].map(name), 'each queued medal had its turn, in order');
+  assert.ok(!medal.classList.contains('is-on'), 'and the line is clear afterwards');
+  assert.ok(!h.has('hud-pop__total', 'is-on'), 'the total has timed out too');
+  h.ok();
+});
+
+test('status line: waiting, announcements, sweeps; pre-round splash and countdown', opts, () => {
+  const h = harness();
+  const title = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
+  assert.equal(title(), '');
+  h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 1, id: 0, relation: 'friendly' });
+  assert.equal(title(), 'Your team has taken the lead');
+  assert.ok(h.has('hud-status', 'is-friendly') && h.has('hud-status', 'is-plain'));
+  h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 2, id: 0, relation: 'hostile' });
+  assert.equal(title(), 'Enemy team has taken the lead');
+  h.emit(EV.ANNOUNCE, { code: ANNOUNCE.ONE_MINUTE, team: 0, id: 0, relation: 'neutral' });
+  assert.equal(title(), 'One minute remaining');
+  h.emit(EV.SWEEP, { playerId: 4, team: 2, until: 0, friendly: false });
+  assert.equal(title(), 'Enemy recon sweep');
+  assert.ok(h.has('hud-status', 'is-hostile') && !h.has('hud-status', 'is-plain'));
+  h.frames(300);
+  assert.equal(title(), '', 'a line times out');
+
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.LOADING;
+  h.game.timeLeft = 0;
+  h.frames(2);
+  assert.equal(title(), 'Waiting for players');
+  h.frames(600);
+  assert.equal(title(), 'Waiting for players', 'held for as long as the phase is LOADING');
+  h.game.phase = PHASE.PREROUND;
+  h.game.timeLeft = 4200;
+  h.frames(1);
+  assert.equal(title(), '');
+  assert.ok(h.has('hud-pre__upper', 'is-on') && h.has('hud-pre__lower', 'is-on'));
+  assert.equal(h.text('hud-pre__team'), 'Team ALPHA');
+  assert.match(h.text('hud-pre__kicker'), /Team Deathmatch/);
+  assert.match(h.text('hud-pre__terms'), /First to 50 kills/);
+  assert.equal(h.text('hud-pre__num'), '5');
+  h.game.timeLeft = 900;
+  h.frames(1);
+  assert.equal(h.text('hud-pre__num'), '1');
+  h.game.phase = PHASE.LIVE;
+  h.game.timeLeft = 600000;
+  h.env.appState = 'live';
+  h.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  h.frames(1);
+  assert.ok(!h.has('hud-pre__upper', 'is-on'));
+  assert.equal(title(), 'Match live');
+  h.ok();
+});
+
+test('hints: one line at a time by priority', opts, () => {
+  const h = harness();
+  const active = () => h.el('hud-hints').querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
+  assert.deepEqual(active(), []);
+  const s = h.game.state;
+  const mag = WEAPONS[DEFAULT_LOADOUT.primary].magSize;
+  s.ammo[0] = Math.ceil(mag * 0.25);
+  h.frames(1);
+  assert.deepEqual(active(), ['low']);
+  s.ammo[0] = 0;
+  h.frames(1);
+  assert.deepEqual(active(), ['reload']);
+  s.reserve[0] = 0;
+  h.frames(1);
+  assert.deepEqual(active(), ['empty']);
+  s.reserve[0] = 90;
+  s.reloadPhase = RELOAD.MAG;
+  s.reloadTimer = 1;
+  h.frames(1);
+  assert.deepEqual(active(), ['reloading']);
+  s.spawnProt = 1;
+  h.frames(1);
+  assert.deepEqual(active(), ['protect']);
+  s.equipPhase = EQUIP_PHASE.COOK;
+  s.equipKind = EQUIP_KIND.LETHAL;
+  s.cookTimer = 1;
+  h.frames(1);
+  assert.deepEqual(active(), ['cook']);
+  h.game.view.alive = false;
+  h.frames(1);
+  assert.deepEqual(active(), []);
+  h.ok();
+});
+
+test('death card: killer, weapon, their health, respawn countdown; the loadout key', opts, () => {
+  const h = harness();
+  const panels = () => h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length;
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 0, 'alive in a live match: the key is ignored');
+  h.game.view.alive = false;
+  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'warden', causeName: causeName('warden'), headshot: true, killerHp: 45.2, respawnAt: h.game.serverTime + 3300 };
+  h.frames(1);
+  assert.ok(h.has('hud-death', 'is-on'));
+  assert.equal(h.text('hud-death__name'), 'Marlow');
+  assert.equal(h.text('hud-death__cause'), causeName('warden'));
+  assert.ok(h.has('hud-death__head', 'is-on'));
+  assert.equal(h.text('hud-death__hpnum'), '46');
+  assert.equal(h.text('hud-death__spawnnum'), '4');
+  h.frames(100);
+  assert.equal(h.text('hud-death__spawnnum'), '2');
+  assert.match(h.text('hud-death__next'), new RegExp(WEAPONS[DEFAULT_LOADOUT.primary].name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 1, 'dead: L opens the loadout panel');
+  h.el('hud-death__loadout').fire('click');
+  assert.equal(panels(), 2, 'and so does the button');
+  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'loadout' });
+  // A death with no killer names the cause and hides the health column.
+  h.game.death = { killerId: 0, killerName: '', cause: 'fall', causeName: causeName('fall'), headshot: false, killerHp: 0, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
+  h.frames(1);
+  assert.equal(h.text('hud-death__name'), causeName('fall'));
+  assert.ok(h.has('hud-death__panel', 'is-world'));
+  // Respawn.
+  h.game.view.alive = true;
+  h.game.death = null;
+  h.frames(1);
+  assert.ok(!h.has('hud-death', 'is-on'));
+  // Before the round the key works for the living too.
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 3);
+  h.ok();
+});
+
+test('chat: Enter opens all, Y opens team; Enter sends, Esc cancels, keys never reach core', opts, () => {
+  const h = harness();
+  const input = h.el('hud-chat__input');
+  const sent = () => h.emitted.filter(([name]) => name === EV.UI_CHAT_SEND).map(([, p]) => p);
+  const opens = () => h.emitted.filter(([name]) => name === EV.UI_CHAT_OPEN).map(([, p]) => p);
+  h.emit(EV.INPUT_ACTION, { action: 'chat_team', down: true });
+  assert.ok(h.has('hud-chat', 'is-open'));
+  assert.deepEqual(opens().at(-1), { open: true, team: true });
+  assert.equal(h.dom.document.activeElement, input);
+  assert.equal(h.text('hud-chat__channel'), 'Team');
+  input.value = '  two  on   the stairs ';
+  const typed = input.fire('keydown', { key: 'a', code: 'KeyA' });
+  assert.ok(typed.stopped && !typed.defaultPrevented, 'typing is stopped from bubbling but not cancelled');
+  const enter = input.fire('keydown', { key: 'Enter', code: 'Enter' });
+  assert.ok(enter.stopped && enter.defaultPrevented);
+  assert.deepEqual(sent(), [{ text: 'two on the stairs', team: true }]);
+  assert.deepEqual(opens().at(-1), { open: false, team: true });
+  assert.ok(!h.has('hud-chat', 'is-open'));
+  assert.equal(input.value, '');
+
+  h.emit(EV.INPUT_ACTION, { action: 'chat_all', down: true });
+  assert.deepEqual(opens().at(-1), { open: true, team: false });
+  input.fire('keydown', { key: 'Tab', code: 'Tab' });
+  assert.equal(h.text('hud-chat__channel'), 'Team', 'Tab switches channel');
+  input.fire('keydown', { key: 'Tab', code: 'Tab' });
+  input.value = 'never sent';
+  const esc = input.fire('keydown', { key: 'Escape', code: 'Escape' });
+  assert.ok(esc.stopped && esc.defaultPrevented);
+  assert.equal(sent().length, 1);
+  assert.ok(!h.has('hud-chat', 'is-open'));
+  // A held Enter repeats into the field it just opened: that must not send or close anything.
+  h.emit(EV.INPUT_ACTION, { action: 'chat_all', down: true });
+  const repeat = input.fire('keydown', { key: 'Enter', code: 'Enter', repeat: true });
+  assert.ok(repeat.defaultPrevented && h.has('hud-chat', 'is-open'));
+  // Losing the pointer lock while typing cancels the field on the next frame.
+  h.emit(EV.POINTER_LOCK, { locked: false });
+  h.frames(1);
+  assert.ok(!h.has('hud-chat', 'is-open'));
+
+  h.emit(EV.CHAT, { from: 3, name: 'Reyes', text: 'Two pushing east stairs', teamOnly: true, relation: 'friendly' });
+  h.emit(EV.CHAT, { from: 0, name: '', text: 'Brandt joined the match', teamOnly: false, relation: 'system' });
+  const lines = h.el('hud-chat__log').querySelectorAll('.hud-chat__line').filter((n) => n.classList.contains('is-on'));
+  assert.deepEqual(lines.map((n) => h.dom.textOf(n)), ['Brandt joined the match', 'Team Reyes Two pushing east stairs'], 'newest first in the reversed column');
+  h.frames(700);
+  assert.ok(lines.every((n) => n.classList.contains('is-faded')), 'history fades after a few seconds');
+  h.emit(EV.INPUT_ACTION, { action: 'chat_all', down: true });
+  h.frames(1);
+  assert.ok(lines.every((n) => !n.classList.contains('is-faded')), 'and returns while the field is open');
+  h.ok();
+});
+
+test('scoreboard: shown while Tab is held, teams by relationship, FFA as one table', opts, () => {
+  const h = harness();
+  assert.ok(!h.has('hud-board', 'is-on'));
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  assert.ok(h.has('hud-board', 'is-on'));
+  const tables = h.el('hud-board').querySelectorAll('.hud-board__table');
+  const names = (t) => t.querySelectorAll('.hud-board__row').filter((r) => !r.classList.contains('is-free')).map((r) => h.dom.textOf(h.dom.byClass(r, 'hud-board__name')));
+  assert.deepEqual(names(tables[0]), ['Vasquez', 'Okafor', 'Reyes'], 'own team, by score');
+  assert.deepEqual(names(tables[1]), ['Marlow', 'Lindqvist', 'Tanaka']);
+  assert.equal(h.dom.textOf(h.dom.byClass(tables[0], 'hud-board__teamscore')), '12');
+  assert.equal(h.dom.textOf(h.dom.byClass(tables[1], 'hud-board__teamscore')), '9');
+  const self = tables[0].querySelectorAll('.hud-board__row').find((r) => r.classList.contains('is-self'));
+  assert.equal(h.dom.textOf(self), '1 Vasquez Host 10 1 1 1000 31');
+  assert.equal(h.text('hud-board__map'), mapDef.name);
+  assert.equal(h.text('hud-board__room'), 'Room BRAVO');
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
+  h.frames(1);
+  assert.ok(!h.has('hud-board', 'is-on'));
+  // Hidden: no refresh work at all (once the rest of the HUD has settled).
+  h.frames(60);
+  const before = h.dom.total();
+  h.game.scores[0].kills += 1;
+  h.frames(30);
+  assert.equal(h.dom.total(), before);
+
+  h.game.ffa = true;
+  h.game.match = { ...h.game.match, mode: 'ffa' };
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  assert.ok(h.has('hud-board', 'is-solo'));
+  assert.deepEqual(names(tables[0]), ['Marlow', 'Vasquez', 'Lindqvist', 'Okafor', 'Tanaka', 'Reyes']);
+  assert.ok(tables[1].classList.contains('is-hidden'));
+  h.ok();
+});
+
+test('click to resume: derived from input mode and panel, asks for the pointer inside the click', opts, () => {
+  const h = harness();
+  const resume = h.el('hud-resume');
+  assert.ok(!resume.classList.contains('is-on'));
+  h.env.mode = 'ui';
+  h.frames(1);
+  assert.ok(resume.classList.contains('is-on'));
+  h.env.panel = 'pause';
+  h.frames(1);
+  assert.ok(!resume.classList.contains('is-on'), 'a shell panel is up: not ours to prompt');
+  h.env.panel = null;
+  h.frames(1);
+  resume.fire('click');
+  assert.equal(h.emitted.filter(([name]) => name === EV.UI_REQUEST_POINTER_LOCK).length, 1);
+  // The match ends while the prompt is up: an invisible HUD must not keep a live button.
+  h.env.appState = 'postmatch';
+  h.frames(1);
+  assert.ok(!resume.classList.contains('is-on'));
+  h.ok();
+});
+
+test('scope: opacity is getScopeOverlay(); only the tube follows the sway, clamped to 4% of the height', opts, () => {
+  const h = harness();
+  const scope = h.el('hud-scope');
+  const drift = scope.querySelectorAll('.hud-scope__drift');
+  const reticle = h.el('hud-scope__reticle');
+  assert.equal(scope.style.opacity, '0');
+  h.game.view.fov = 9.4;
+  h.game.scope = 0.5;
+  h.frames(1);
+  assert.equal(scope.style.opacity, '0.5');
+  assert.ok(scope.classList.contains('is-on'));
+  h.game.scope = 1;
+  h.env.sway = { x: 0.001, y: -0.0005 };
+  h.frames(1);
+  const focal = 720 / 2 / Math.tan((9.4 * Math.PI) / 360);
+  const q = (rad) => Math.round(-Math.tan(rad) * focal * 4) / 4;
+  assert.equal(drift[0].style.transform, `translate3d(${q(0.001)}px,0,0)`);
+  assert.equal(drift[1].style.transform, `translate3d(0,${q(-0.0005)}px,0)`);
+  h.env.sway = { x: 0.5, y: -0.5 };
+  h.frames(1);
+  // 4% of 720 px, on the quarter-pixel grid the transform strings are cached on.
+  const limit = Math.round(720 * 0.04 * 4) / 4;
+  assert.equal(drift[0].style.transform, `translate3d(${-limit}px,0,0)`);
+  assert.equal(drift[1].style.transform, `translate3d(0,${limit}px,0)`);
+  assert.equal(reticle.style.transform, '', 'the reticle never leaves the centre');
+  assert.equal(h.el('hud-top').style.opacity, '0', 'header and compass step aside at full zoom');
+  h.game.scope = 0;
+  h.frames(1);
+  assert.equal(h.el('hud-top').style.opacity, '1');
+  h.ok();
+});
+
+test('minimap: redraws on movement, pings enemies for MINIMAP_FIRE_PING seconds, sleeps otherwise', opts, () => {
+  const h = harness();
+  h.frames(30);
+  const canvas = () => h.dom.writes.canvas;
+  let before = canvas();
+  h.frames(30);
+  assert.equal(canvas(), before, 'idle: no drawing');
+  h.game.view.x += 1;
+  h.frames(2);
+  assert.ok(canvas() > before, 'the player moved');
+  h.frames(5);
+  before = canvas();
+  // A teammate firing is not a ping; an enemy is, and it animates until it has faded.
+  h.emit(EV.REMOTE_FIRE, { playerId: 2, ox: 3, oy: 1.5, oz: -4 });
+  h.frames(5);
+  assert.equal(canvas(), before);
+  h.emit(EV.REMOTE_FIRE, { playerId: 4, ox: 10, oy: 1.5, oz: -7 });
+  h.frames(5);
+  assert.ok(canvas() > before);
+  h.frames(Math.ceil((MINIMAP_FIRE_PING * 1000) / 16) + 10);
+  before = canvas();
+  h.frames(60);
+  assert.equal(canvas(), before, 'the ping is gone and the dial is still again');
+  assert.equal(h.text('hud-map__zone').length > 0, true);
+  h.game.sweep = true;
+  h.frames(3);
+  assert.ok(h.has('hud-map', 'is-sweep') && canvas() > before, 'a sweep animates the dial');
+  h.ok();
+});
+
+test('a flashbang fades the HUD out and back; ping and FPS follow their settings', opts, () => {
+  const h = harness();
+  const fade = h.el('hud-fade');
+  assert.equal(fade.style.opacity || '1', '1');
+  h.emit(EV.FLASHED, { intensity: 1, duration: 2 });
+  h.frames(10);
+  assert.ok(Number(fade.style.opacity) < 0.1, `opacity ${fade.style.opacity}`);
+  h.frames(130);
+  assert.equal(fade.style.opacity, '1');
+
+  const stats = h.el('hud-net').querySelectorAll('.hud-net__stat');
+  assert.ok(!stats[0].classList.contains('is-hidden') && stats[1].classList.contains('is-hidden'));
+  assert.equal(h.dom.textOf(stats[0]), '31 ms');
+  h.emit(EV.SETTINGS_CHANGED, { key: 'showFps', value: true, prev: false });
+  h.emit(EV.SETTINGS_CHANGED, { key: 'showPing', value: false, prev: true });
+  h.frames(1);
+  assert.ok(stats[0].classList.contains('is-hidden') && !stats[1].classList.contains('is-hidden'));
+  assert.equal(h.dom.textOf(stats[1]), '144 fps');
+  h.ok();
+});
+
+test('survives a missing peer and a full match cycle without reporting an error', opts, () => {
+  const h = harness();
+  h.ctx.net = null;
+  h.ctx.shell = null;
+  h.ctx.viewmodel = null;
+  h.ctx.input = null;
+  h.game.scope = 1;
+  h.frames(20);
+  h.emit(EV.WORLD_UNLOADED, {});
+  h.frames(5);
+  h.emit(EV.WORLD_LOADED, { mapDef });
+  h.frames(5);
+  h.emit(EV.MATCH_END, { result: {}, outcome: 'victory' });
+  h.env.appState = 'postmatch';
+  h.frames(3);
+  h.hud.onMatchEnd();
+  h.env.appState = 'live';
+  h.hud.onMatchStart(h.game.match, mapDef);
+  h.frames(3);
+  for (const name of Object.keys(h.commands)) assert.match(name, /^hud\./);
+  assert.ok(Object.keys(h.commands).includes('hud.killfeed'));
+  h.hud.dispose();
+  assert.equal(h.layer.children.length, 0, 'dispose removes the root');
+  h.emit(EV.KILL, kill());
+  h.ok();
+});

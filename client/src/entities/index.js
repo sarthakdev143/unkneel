@@ -1,0 +1,223 @@
+// ctx.characters (CONTRACT 9.9): third-person soldiers for every remote
+// player, their corpses (and the local player's), name tags and the grenades
+// in flight; emits the derived movement events of remote players.
+//
+//   models/character/*   the soldier: skeleton, one skinned mesh, material, animator
+//   remotePlayers.js     one soldier per interpolated view, LOD, tags, derived events
+//   corpses.js           death falls, linger, fade
+//   grenades.js          pooled equipment models along getProjectiles()
+//   nameTags.js          sprites, rasterised once per name
+
+import * as THREE from 'three';
+import { EV } from '../../../shared/events.js';
+import { PFLAG } from '../../../shared/constants.js';
+import { createSoldier } from '../models/character/soldier.js';
+import { createKitMaterials } from '../models/character/kitMaterial.js';
+import { createWeaponRack } from '../models/character/weaponRack.js';
+import { disposeSoldierGeometry, soldierGeometry } from '../models/character/soldierMesh.js';
+import { createRemotePlayers } from './remotePlayers.js';
+import { createCorpses } from './corpses.js';
+import { createGrenades } from './grenades.js';
+import { createNameTags } from './nameTags.js';
+
+/** Full-detail range in metres per quality preset, and how many soldiers may use it at once. */
+const LOD_NEAR = Object.freeze({ low: 9, medium: 16, high: 24, ultra: 34 });
+const LOD_MAX = Object.freeze({ low: 2, medium: 4, high: 6, ultra: 11 });
+const POOL_MAX = 10;
+const _m = new THREE.Vector3();
+
+export function createCharacters() {
+  /** @type {any} */
+  let ctx = null;
+  /** @type {any} */
+  let env = null;
+  /** @type {ReturnType<typeof createRemotePlayers>|null} */
+  let players = null;
+  /** @type {ReturnType<typeof createCorpses>|null} */
+  let corpses = null;
+  /** @type {ReturnType<typeof createGrenades>|null} */
+  let grenades = null;
+  const offs = [];
+  /** @type {any[]} */
+  const free = [];
+  const lodBudget = { budget: 6 };
+  let lodMax = 6;
+  /** A view-shaped object for building the local player's corpse. */
+  const localPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: 0, weaponId: 'kr7' };
+
+  const pool = {
+    acquire(team, weaponId, lod) {
+      env.materials.sync();
+      const soldier = free.pop();
+      if (soldier) {
+        soldier.setTeam(team);
+        soldier.setLod(lod);
+        if (weaponId) soldier.animator.setWeapon(weaponId);
+        return soldier;
+      }
+      return createSoldier(env, { team, lod, weaponId });
+    },
+    release(soldier) {
+      soldier.object.removeFromParent();
+      soldier.object.visible = true;
+      soldier.setFade(1);
+      if (free.length >= POOL_MAX) soldier.dispose();
+      else {
+        soldier.animator.reset();
+        free.push(soldier);
+      }
+    },
+  };
+
+  function applyQuality() {
+    const preset = ctx.engine?.getQuality?.()?.preset || 'high';
+    players?.setLodNear(LOD_NEAR[preset] || LOD_NEAR.high);
+    lodMax = LOD_MAX[preset] || LOD_MAX.high;
+    env?.materials.sync();
+  }
+
+  function clearWorld() {
+    players?.clear();
+    corpses?.clear();
+    grenades?.clear();
+  }
+
+  /** PLAYER_DIED: the soldier becomes the corpse; the local player gets one built from the predicted state. */
+  function onDied(p) {
+    if (!players || !corpses || !ctx.engine?.scene) return;
+    let soldier = null;
+    if (p.local) {
+      const game = ctx.game;
+      const state = game?.getLocalState?.();
+      const view = game?.getLocalView?.();
+      localPose.x = state ? state.x : p.x;
+      localPose.y = state ? state.y : p.y;
+      localPose.z = state ? state.z : p.z;
+      localPose.yaw = view ? view.yaw : state ? state.yaw : 0;
+      localPose.pitch = view ? view.pitch : 0;
+      localPose.vx = state ? state.vx : 0;
+      localPose.vy = state ? state.vy : 0;
+      localPose.vz = state ? state.vz : 0;
+      const crouched = state ? state.crouchT > 0.5 : false;
+      localPose.flags = PFLAG.ALIVE | (!state || state.onGround ? PFLAG.ON_GROUND : 0) | (crouched ? PFLAG.CROUCHED : 0) | (state && state.sliding ? PFLAG.SLIDING : 0);
+      localPose.weaponId = view?.weaponId || 'kr7';
+      soldier = pool.acquire(game?.getTeamOf?.(p.playerId) || 0, localPose.weaponId, 0);
+      soldier.animator.setPose(localPose);
+      soldier.animator.reset();
+      ctx.engine.scene.add(soldier.object);
+    } else {
+      const view = ctx.game?.getRemotePlayer?.(p.playerId);
+      soldier = players.take(p.playerId);
+      if (!soldier || !soldier.userData) {
+        // Never drawn (just joined, hidden since its last life): pose one from the frozen view.
+        if (!view) {
+          if (soldier) pool.release(soldier);
+          return;
+        }
+        if (!soldier) soldier = pool.acquire(view.team, view.weaponId, 1);
+        soldier.animator.setPose(view);
+        soldier.animator.reset();
+        ctx.engine.scene.add(soldier.object);
+      }
+    }
+    soldier.object.visible = true;
+    corpses.add(soldier, p.dx || 0, p.dz || 0, !!p.headshot);
+  }
+
+  function anchorWorld(playerId, which, out) {
+    const e = players?.get(playerId);
+    if (!e || !e.soldier || !e.shown) return null;
+    const node = which === 'muzzle' ? e.soldier.animator.getMuzzle() : e.soldier.anchors.head;
+    node.updateWorldMatrix(true, false);
+    _m.setFromMatrixPosition(node.matrixWorld);
+    out.x = _m.x;
+    out.y = _m.y;
+    out.z = _m.z;
+    return out;
+  }
+
+  return {
+    async init(context) {
+      ctx = context;
+      env = { ctx, materials: createKitMaterials(ctx), weapons: createWeaponRack(ctx), pool, tags: createNameTags() };
+      players = createRemotePlayers(env);
+      corpses = createCorpses(env);
+      grenades = createGrenades(env);
+      const on = (name, fn) => offs.push(ctx.events.on(name, fn));
+      const soldierOf = (id) => players?.get(id)?.soldier || null;
+      on(EV.PLAYER_LEFT, (p) => players?.remove(p.id));
+      on(EV.WORLD_UNLOADED, clearWorld);
+      on(EV.WORLD_LOADED, () => env.materials.sync());
+      on(EV.QUALITY_CHANGED, applyQuality);
+      on(EV.REMOTE_FIRE, (p) => soldierOf(p.playerId)?.animator.fire());
+      on(EV.REMOTE_RELOAD, (p) => soldierOf(p.playerId)?.animator.reload(!!p.empty));
+      on(EV.MELEE, (p) => {
+        if (!p.local) soldierOf(p.playerId)?.animator.melee();
+      });
+      on(EV.THROW, (p) => {
+        if (!p.local) soldierOf(p.playerId)?.animator.throwEquip(p.kind);
+      });
+      on(EV.HIT, (p) => {
+        if (!p.victimLocal && !p.fatal) soldierOf(p.victimId)?.animator.flinch(p.x - p.sx, p.z - p.sz);
+      });
+      on(EV.PLAYER_DIED, onDied);
+      on(EV.PLAYER_SPAWNED, (p) => {
+        if (!p.local) players?.respawn(p.playerId, p.primary);
+      });
+      applyQuality();
+      // Generate the cloth finish, build both meshes and compile the soldier's shader now,
+      // not when the first enemy comes into view.
+      await env.materials.warmup();
+      for (const lod of [0, 1]) soldierGeometry(lod, 0);
+      try {
+        const first = createSoldier(env, { team: 0, lod: 0, weaponId: 'kr7' });
+        await ctx.engine?.precompile?.(first.object);
+        pool.release(first);
+      } catch (err) {
+        ctx.debug?.reportError?.('characters', err);
+      }
+    },
+    onMatchStart() {
+      clearWorld();
+      applyQuality();
+    },
+    onMatchEnd() {
+      clearWorld();
+    },
+    update(dt) {
+      if (!players) return;
+      lodBudget.budget = lodMax;
+      players.update(dt, lodBudget);
+      corpses.update(dt);
+      grenades.update(dt);
+    },
+    getMuzzleWorld: (playerId, out) => anchorWorld(playerId, 'muzzle', out),
+    getHeadWorld: (playerId, out) => anchorWorld(playerId, 'head', out),
+    /**
+     * @param {{team: 0|1|2, lod?: 0|1, weaponId?: string}} opts
+     * @returns {{object: THREE.Group, animator: any}}
+     */
+    buildSoldier(opts) {
+      if (!env) env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null), pool, tags: createNameTags() };
+      env.materials.sync();
+      const soldier = createSoldier(env, opts || { team: 0 });
+      return { object: soldier.object, animator: soldier.animator };
+    },
+    dispose() {
+      for (const off of offs) off();
+      offs.length = 0;
+      clearWorld();
+      grenades?.dispose();
+      for (const soldier of free) soldier.dispose();
+      free.length = 0;
+      env?.tags.dispose();
+      env?.materials.dispose();
+      env?.weapons.dispose();
+      disposeSoldierGeometry();
+      players = null;
+      corpses = null;
+      grenades = null;
+      env = null;
+    },
+  };
+}

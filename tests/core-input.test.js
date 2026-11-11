@@ -1,0 +1,228 @@
+// ctx.input against fake window / document objects: button mapping, the press
+// latch, toggle options, input modes and which UI actions fire in which mode.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createInput } from '../client/src/core/input.js';
+import { EV, createEventBus } from '../shared/events.js';
+import { BUTTON } from '../shared/constants.js';
+
+function target() {
+  const handlers = {};
+  return {
+    addEventListener: (type, fn) => (handlers[type] = handlers[type] || []).push(fn),
+    removeEventListener: (type, fn) => (handlers[type] = (handlers[type] || []).filter((f) => f !== fn)),
+    fire(type, event = {}) {
+      const e = { type, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, ...event };
+      for (const fn of handlers[type] || []) fn(e);
+      return e;
+    },
+  };
+}
+
+function harness({ state = 'live', autoplay = false, settings = {} } = {}) {
+  const win = target();
+  const doc = Object.assign(target(), { pointerLockElement: null, exitPointerLock() { doc.pointerLockElement = null; doc.fire('pointerlockchange'); } });
+  const canvas = Object.assign(target(), { requests: 0, requestPointerLock() { canvas.requests++; } });
+  const events = createEventBus();
+  const values = { adsToggle: false, crouchToggle: false, muted: false, ...settings };
+  const ctx = {
+    events,
+    params: { autoplay },
+    dom: { canvas },
+    app: { state, getState: () => ctx.app.state },
+    settings: { get: (k) => values[k], set: (k, v) => (values[k] = v) },
+  };
+  const actions = [];
+  const locks = [];
+  events.on(EV.INPUT_ACTION, (p) => actions.push(`${p.action}:${p.down}`));
+  events.on(EV.POINTER_LOCK, (p) => locks.push(p.locked));
+  const input = createInput({ ctx, win, doc });
+  const lock = () => {
+    doc.pointerLockElement = canvas;
+    doc.fire('pointerlockchange');
+  };
+  const key = (code, extra) => win.fire('keydown', { code, target: {}, ...extra });
+  const up = (code) => win.fire('keyup', { code, target: {} });
+  return { win, doc, canvas, ctx, events, input, actions, locks, lock, key, up, values };
+}
+
+test('the mode is game only in a match with the pointer locked (or autoplay) and no panel or chat', () => {
+  const h = harness();
+  assert.equal(h.input.getMode(), 'ui');
+  h.lock();
+  assert.equal(h.input.getMode(), 'game');
+  assert.deepEqual(h.locks, [true]);
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+  assert.equal(h.input.getMode(), 'ui', 'a blocking panel takes the input');
+  assert.equal(h.doc.pointerLockElement, null, 'and releases the pointer');
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+  h.lock();
+  h.events.emit(EV.UI_CHAT_OPEN, { open: true, team: false });
+  assert.equal(h.input.getMode(), 'chat');
+  h.events.emit(EV.UI_CHAT_OPEN, { open: false, team: false });
+  h.ctx.app.state = 'lobby';
+  h.input.update({});
+  assert.equal(h.input.getMode(), 'ui');
+  const auto = harness({ autoplay: true });
+  auto.input.update({});
+  assert.equal(auto.input.getMode(), 'game', 'autoplay needs no pointer lock');
+});
+
+test('keys and mouse buttons map to BUTTON bits and are prevented in game mode', () => {
+  const h = harness();
+  h.lock();
+  const e = h.key('KeyW');
+  assert.equal(e.defaultPrevented, true);
+  h.key('ShiftLeft');
+  h.key('Space');
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  assert.equal(h.input.getButtons(), BUTTON.FORWARD | BUTTON.SPRINT | BUTTON.JUMP | BUTTON.FIRE);
+  h.up('KeyW');
+  h.up('Space');
+  h.win.fire('mouseup', { button: 0 });
+  assert.equal(h.input.getButtons(), BUTTON.SPRINT);
+  h.key('KeyC');
+  h.key('KeyR');
+  h.key('KeyG');
+  h.key('KeyF');
+  h.key('KeyV');
+  assert.equal(h.input.getButtons(), BUTTON.SPRINT | BUTTON.CROUCH | BUTTON.RELOAD | BUTTON.LETHAL | BUTTON.TACTICAL | BUTTON.MELEE);
+});
+
+test('a tap shorter than a frame is latched for exactly one read', () => {
+  const h = harness();
+  h.lock();
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  h.win.fire('mouseup', { button: 0 });
+  assert.equal(h.input.getButtons(), BUTTON.FIRE, 'the click is not lost');
+  assert.equal(h.input.getButtons(), 0, 'and the next cmd sees it released');
+});
+
+test('outside game mode nothing is reported and nothing is prevented', () => {
+  const h = harness();
+  const e = h.key('KeyW');
+  assert.equal(e.defaultPrevented, false);
+  h.key('Tab');
+  h.key('Escape');
+  assert.equal(h.input.getButtons(), 0);
+  assert.deepEqual(h.input.consumeLook({ dx: 1, dy: 1 }), { dx: 0, dy: 0 });
+  assert.deepEqual(h.actions, []);
+});
+
+test('key events from text fields or already handled by the UI are ignored', () => {
+  const h = harness();
+  h.lock();
+  h.key('KeyW', { target: { tagName: 'INPUT' } });
+  h.key('KeyA', { defaultPrevented: true });
+  h.key('KeyD', { target: { tagName: 'div', isContentEditable: true } });
+  assert.equal(h.input.getButtons(), 0);
+});
+
+test('UI actions: down edges in game mode, the scoreboard release always', () => {
+  const h = harness();
+  h.lock();
+  h.key('Tab');
+  h.key('Tab', { repeat: true });
+  assert.equal(h.input.isDown('scoreboard'), true);
+  h.key('Enter');
+  h.key('KeyY');
+  h.key('KeyL');
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'loadout', blocking: true });
+  h.up('Tab');
+  assert.deepEqual(h.actions, ['scoreboard:true', 'chat_all:true', 'chat_team:true', 'loadout:true', 'scoreboard:false']);
+  assert.equal(h.input.isDown('scoreboard'), false);
+});
+
+test('Esc opens pause only when the browser is not about to drop the pointer lock', () => {
+  const locked = harness();
+  locked.lock();
+  locked.key('Escape');
+  assert.deepEqual(locked.actions, [], 'the pointerlockchange path owns this case');
+  const auto = harness({ autoplay: true });
+  auto.input.update({});
+  auto.key('Escape');
+  assert.deepEqual(auto.actions, ['pause:true']);
+});
+
+test('weapon slot: 1, 2, Q and the wheel; game code can reset it', () => {
+  const h = harness();
+  h.lock();
+  h.key('Digit2');
+  assert.equal(h.input.getDesiredSlot(), 1);
+  h.key('KeyQ');
+  assert.equal(h.input.getDesiredSlot(), 0);
+  h.canvas.fire('wheel', { deltaY: 100, target: h.canvas });
+  assert.equal(h.input.getDesiredSlot(), 1);
+  h.input.setDesiredSlot(0);
+  assert.equal(h.input.getDesiredSlot(), 0);
+});
+
+test('toggle aim and crouch are latches that sprint, death and leaving game mode clear', () => {
+  const h = harness({ settings: { adsToggle: true, crouchToggle: true } });
+  h.lock();
+  h.win.fire('mousedown', { button: 2, target: h.canvas });
+  h.win.fire('mouseup', { button: 2 });
+  h.key('KeyC');
+  h.up('KeyC');
+  assert.equal(h.input.getButtons(), BUTTON.ADS | BUTTON.CROUCH, 'both stay on after release');
+  h.win.fire('mousedown', { button: 2, target: h.canvas });
+  h.win.fire('mouseup', { button: 2 });
+  assert.equal(h.input.getButtons(), BUTTON.CROUCH, 'a second press toggles aim off');
+  h.key('ShiftLeft');
+  assert.equal(h.input.getButtons(), BUTTON.SPRINT, 'sprint clears the latches');
+  h.up('ShiftLeft');
+  h.key('KeyC');
+  h.up('KeyC');
+  h.events.emit(EV.LOCAL_DIED, {});
+  assert.equal(h.input.getButtons(), 0);
+});
+
+test('mouse look is reported in counts only while locked', () => {
+  const h = harness();
+  h.doc.fire('mousemove', { movementX: 5, movementY: 3 });
+  h.lock();
+  h.doc.fire('mousemove', { movementX: 10, movementY: -4 });
+  h.doc.fire('mousemove', { movementX: 2, movementY: 1 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 12, dy: -3 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0 });
+});
+
+test('a click on the canvas in a match captures the pointer and is not a shot', () => {
+  const h = harness();
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  assert.equal(h.canvas.requests, 1);
+  h.lock();
+  assert.equal(h.input.getButtons(), 0);
+  h.ctx.app.state = 'menu';
+  h.doc.exitPointerLock();
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  assert.equal(h.canvas.requests, 1, 'no capture outside a match');
+});
+
+test('M toggles the muted setting; the dev override replaces the devices', () => {
+  const h = harness();
+  h.lock();
+  h.key('KeyM');
+  assert.equal(h.values.muted, true);
+  h.input.setOverride(() => ({ buttons: BUTTON.FORWARD | BUTTON.FIRE, dx: 7, dy: 0, slot: 1 }));
+  h.input.update({});
+  assert.equal(h.input.getButtons(), BUTTON.FORWARD | BUTTON.FIRE);
+  assert.equal(h.input.getDesiredSlot(), 1);
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 7, dy: 0 });
+  assert.ok(h.input.getBindings().some((b) => b.action === 'fire' && b.keys.includes('LMB')));
+});
+
+test('POINTER_LOCK is emitted only when the lock state really changes', () => {
+  const h = harness();
+  h.doc.fire('pointerlockerror');
+  assert.deepEqual(h.locks, [], 'a refused request while unlocked is not a lost lock');
+  h.lock();
+  h.doc.fire('pointerlockchange');
+  assert.deepEqual(h.locks, [true], 'a repeated change event is not announced twice');
+  h.doc.exitPointerLock();
+  assert.deepEqual(h.locks, [true, false]);
+  h.doc.fire('pointerlockerror');
+  assert.deepEqual(h.locks, [true, false], 'the refused re-lock after Resume must not look like another loss');
+  assert.equal(h.input.isPointerLocked(), false);
+  h.input.dispose();
+});

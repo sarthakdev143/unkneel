@@ -1,0 +1,212 @@
+/* BREACHLINE HUD: centre-screen text. The status line (announcements), the
+   pre-round block (team splash, terms, countdown) and the click-to-resume
+   prompt. */
+
+/* ------------------------------------------------------------ status line --- */
+.hud-status {
+  position: absolute;
+  left: 50%;
+  top: 18.5%;
+  width: calc(var(--hud-px) * 760);
+  margin-left: calc(var(--hud-px) * -380);
+  padding: calc(var(--hud-px) * 11) 0 calc(var(--hud-px) * 10);
+  background: var(--hud-band);
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--bl-dur-slow) var(--bl-ease), visibility 0s linear var(--bl-dur-slow);
+}
+.hud-status.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.hud-status__title {
+  font-size: var(--hud-xl);
+  font-weight: var(--bl-weight-bold);
+  letter-spacing: var(--bl-tracking-wider);
+  margin-right: calc(var(--bl-tracking-wider) * -1);
+}
+.hud-status__rule {
+  display: block;
+  width: calc(var(--hud-px) * 56);
+  height: var(--hud-line);
+  margin: calc(var(--hud-px) * 8) auto calc(var(--hud-px) * 7);
+  background: var(--bl-color-text);
+  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
+}
+.hud-status__sub {
+  min-height: var(--hud-sm);
+  font-size: var(--hud-sm);
+  font-weight: var(--bl-weight-medium);
+  letter-spacing: var(--bl-tracking-wider);
+  color: var(--bl-color-text);
+}
+/* A title on its own: the rule closes the block, no empty line under it. */
+.hud-status.is-plain .hud-status__sub {
+  display: none;
+}
+.hud-status.is-plain .hud-status__rule {
+  margin-bottom: calc(var(--hud-px) * 1);
+}
+.hud-status.is-accent .hud-status__rule {
+  background: var(--bl-color-accent);
+}
+.hud-status.is-friendly .hud-status__title {
+  color: var(--bl-color-friendly);
+}
+.hud-status.is-friendly .hud-status__rule {
+  background: var(--bl-color-friendly);
+}
+.hud-status.is-hostile .hud-status__title {
+  color: var(--bl-color-hostile);
+}
+.hud-status.is-hostile .hud-status__rule {
+  background: var(--bl-color-hostile);
+}
+
+/* -------------------------------------------------------------- pre-round --- */
+.hud-pre__upper,
+.hud-pre__lower {
+  position: absolute;
+  left: 50%;
+  width: calc(var(--hud-px) * 760);
+  margin-left: calc(var(--hud-px) * -380);
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--bl-dur-slow) var(--bl-ease), visibility 0s linear var(--bl-dur-slow);
+}
+.hud-pre__upper {
+  top: 21%;
+  padding: calc(var(--hud-px) * 16) 0 calc(var(--hud-px) * 14);
+  background: var(--hud-band-strong);
+}
+.hud-pre__lower {
+  top: calc(50% + var(--hud-px) * 64);
+}
+.hud-pre__upper.is-on,
+.hud-pre__lower.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--bl-dur-slow) var(--bl-ease);
+}
+.hud-pre__kicker,
+.hud-pre__terms {
+  font-size: var(--hud-sm);
+  font-weight: var(--bl-weight-medium);
+  letter-spacing: var(--bl-tracking-wider);
+  margin-right: calc(var(--bl-tracking-wider) * -1);
+}
+.hud-pre__team {
+  margin-top: calc(var(--hud-px) * 14);
+  font-size: var(--hud-3xl);
+  font-weight: var(--bl-weight-bold);
+  letter-spacing: var(--bl-tracking-wider);
+  margin-right: calc(var(--bl-tracking-wider) * -1);
+  line-height: 0.9;
+}
+.hud-pre__team.is-alpha {
+  color: var(--bl-color-alpha);
+}
+.hud-pre__team.is-bravo {
+  color: var(--bl-color-bravo);
+}
+.hud-pre__team.is-solo {
+  font-size: var(--hud-2xl);
+}
+.hud-pre__rule {
+  display: block;
+  width: calc(var(--hud-px) * 72);
+  height: var(--hud-line);
+  margin: calc(var(--hud-px) * 16) auto calc(var(--hud-px) * 13);
+  background: var(--bl-color-accent);
+  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
+}
+.hud-pre__count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--hud-px) * 10);
+  height: calc(var(--hud-px) * 92);
+  padding-top: calc(var(--hud-px) * 10);
+  background: var(--hud-band-strong);
+  opacity: 0;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.hud-pre__count.is-on {
+  opacity: 1;
+}
+.hud-pre__countlabel {
+  font-size: var(--hud-xs);
+  letter-spacing: var(--bl-tracking-wider);
+  margin-right: calc(var(--bl-tracking-wider) * -1);
+}
+.hud-pre__num {
+  font-size: var(--hud-3xl);
+  font-weight: var(--bl-weight-bold);
+  letter-spacing: 0;
+  line-height: 0.9;
+  color: var(--bl-color-accent);
+}
+.hud-pre__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 9);
+  height: calc(var(--hud-px) * 26);
+  margin-top: calc(var(--hud-px) * 8);
+  padding: 0 calc(var(--hud-px) * 11);
+  background: var(--hud-backing);
+  font-size: var(--hud-sm);
+  letter-spacing: var(--bl-tracking-wider);
+  text-shadow: none;
+}
+
+/* ---------------------------------------------------------------- resume --- */
+.hud-resume {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(6, 8, 10, 0.3);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--bl-dur-base) var(--bl-ease), visibility 0s linear var(--bl-dur-base);
+}
+.hud-resume.is-on {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.hud-resume:focus {
+  outline: 0;
+}
+.hud-resume__box {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 14);
+  margin-top: 22vh;
+  padding: calc(var(--hud-px) * 13) calc(var(--hud-px) * 22) calc(var(--hud-px) * 12);
+  border: 1px solid var(--bl-color-rule-strong);
+  border-radius: var(--bl-radius-2);
+  background: var(--bl-color-panel);
+  font-size: var(--hud-md);
+  letter-spacing: var(--bl-tracking-wider);
+  text-shadow: none;
+}
+.hud-resume__glyph {
+  --hud-glyph-h: calc(var(--hud-px) * 22);
+  color: var(--bl-color-accent);
+  filter: none;
+}

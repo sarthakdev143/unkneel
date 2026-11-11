@@ -1,0 +1,322 @@
+// ctx.materials (CONTRACT 9.5): the cached library of procedural PBR materials
+// for world surfaces and shared finishes.
+//
+//   getMaterial / getFinish  synchronous, one cached object per key for the
+//                            life of the app; cold textures generate on the spot
+//   warmup                   generates ahead, time-sliced, with progress, and
+//                            honours a changed texture size by swapping textures
+//                            in place on the existing materials
+//
+// Layout of this module: texkit/ (the texture toolkit), surfaces/<id>.js (one
+// generator per surface, picked up by a lazy glob; README-FORMAT.js is the
+// authoring guide), generic.js (fallback generator + catalogue defaults),
+// bake.js (maps to texture bytes), library.js / finishes.js (stores),
+// shader.js (material class and shader extensions), scheduler.js (time slicing).
+
+import * as THREE from 'three';
+import { EV } from '../../../shared/events.js';
+import { SURFACE_IDS, DEFAULT_SURFACE_ID, getSurface, isSurfaceId, resolveTint } from '../../../shared/materials.js';
+import { createFieldPool, createToolkit } from './texkit/index.js';
+import { bakeRgba } from './bake.js';
+import { createJob, createScheduler } from './scheduler.js';
+import { createSurfaceStore, makeDataTexture, textureBytes } from './library.js';
+import { createFinishStore, FINISH_IDS } from './finishes.js';
+import { LibraryMaterial } from './shader.js';
+
+const MACRO_SIZE = 256;
+/** A generation job usually takes about this many scheduler steps; only used to shape progress. */
+const EXPECTED_STEPS = 70;
+
+/** Debris colour per impact class: what the surface colour is pulled toward, and how far. */
+const DEBRIS = {
+  stone: [0xd6d0c4, 0.4],
+  plaster: [0xe6dfd2, 0.5],
+  dirt: [0xa89878, 0.3],
+  sand: [0xe0d0a8, 0.3],
+  metal: [0xa4a7aa, 0.5],
+  wood: [0xcdb088, 0.45],
+  glass: [0xe2eeee, 0.65],
+  rubber: [0x4a4a48, 0.35],
+  soft: [0xb8b09c, 0.3],
+};
+
+function mixHex(a, b, t) {
+  const ch = (shift) => Math.round(((a >> shift) & 255) + (((b >> shift) & 255) - ((a >> shift) & 255)) * t);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+/**
+ * @param {{loaders?: Record<string, () => Promise<any>>, textureSize?: number, anisotropy?: number}} [options]
+ *   dev / test overrides: surface module loaders instead of the Vite glob, and
+ *   the quality values used when no engine is present
+ */
+export function createMaterials(options = {}) {
+  /** @type {any} */
+  let ctx = null;
+  /** @type {Map<string, THREE.Material>} */
+  const cache = new Map();
+  const pool = createFieldPool();
+  const scheduler = createScheduler();
+  /** @type {Array<() => void>} */
+  const subscriptions = [];
+  /** @type {THREE.DataTexture | null} */
+  let macroTexture = null;
+  const reported = new Set();
+
+  const report = (source, err) => {
+    if (ctx?.debug?.reportError) ctx.debug.reportError(source, err);
+    else console.error(source, err);
+  };
+
+  const quality = () => {
+    try {
+      return ctx?.engine?.getQuality?.()?.params || null;
+    } catch {
+      return null;
+    }
+  };
+  const textureSize = () => quality()?.textureSize ?? options.textureSize ?? 1024;
+  const anisotropy = () => {
+    const want = quality()?.anisotropy ?? options.anisotropy ?? 8;
+    let max = 16;
+    try {
+      max = ctx?.engine?.getMaxAnisotropy?.() ?? 16;
+    } catch {
+      max = 16;
+    }
+    return Math.max(1, Math.min(want, max || 1));
+  };
+
+  // Wind uniforms for `sway`: the engine's own objects once init has run.
+  const swayUniforms = { blTime: { value: 0 }, blWindDir: { value: new THREE.Vector2(1, 0) }, blWindStrength: { value: 0.3 } };
+  const macroUniform = { value: null };
+
+  const surfaces = createSurfaceStore({ textureSize, anisotropy, pool, report, loaders: options.loaders });
+  const finishes = createFinishStore({ textureSize, anisotropy, pool, report, swayUniforms });
+
+  /** Four independent low-frequency noises (RGBA), sampled in world space by `world` materials. */
+  function macro() {
+    if (macroTexture) return macroTexture;
+    const kit = createToolkit({ size: MACRO_SIZE, tile: 1, seed: 'macro', pool });
+    function* run() {
+      const tk = kit.tk;
+      const layers = [
+        { freq: 3, octaves: 5, gain: 0.55 },
+        { freq: 5, octaves: 5, gain: 0.5 },
+        { freq: 2, octaves: 3, gain: 0.5 },
+        { freq: 6, octaves: 4, gain: 0.6 },
+      ];
+      const fields = [];
+      for (let i = 0; i < layers.length; i++) {
+        const f = tk.field();
+        yield* tk.fbm(f, { ...layers[i], seed: i + 1, amp: 1.25, bias: 0.5 });
+        fields.push(f);
+      }
+      return yield* bakeRgba(tk, fields);
+    }
+    const job = createJob('macro', run(), kit.assertStarted).finish();
+    kit.release();
+    const bytes = job.error ? new Uint8Array(MACRO_SIZE * MACRO_SIZE * 4).fill(128) : job.result;
+    if (job.error) report('materials: macro noise', job.error);
+    macroTexture = makeDataTexture(bytes, MACRO_SIZE, 4, false, 1, 'macro');
+    macroUniform.value = macroTexture;
+    return macroTexture;
+  }
+
+  function getMaterial(surfaceId, opts = {}) {
+    const id = isSurfaceId(surfaceId) ? surfaceId : DEFAULT_SURFACE_ID;
+    if (id !== surfaceId && !reported.has(surfaceId)) {
+      reported.add(surfaceId);
+      report('materials', new Error(`unknown surface "${surfaceId}", using ${DEFAULT_SURFACE_ID}`));
+    }
+    const key = `s:${id}:${opts.vertexColors ? 1 : 0}:${opts.world ? 1 : 0}:${opts.tint ?? ''}:${opts.side ?? ''}:${opts.sway ? 1 : 0}`;
+    let mat = cache.get(key);
+    if (mat) return mat;
+    const rec = surfaces.ensure(id);
+    if (scheduler.idle()) pool.clear();
+    const meta = rec.def.meta;
+    const uniforms = { ...rec.uniforms };
+    if (opts.world) {
+      macro();
+      uniforms.blMacro = macroUniform;
+    }
+    if (opts.sway) Object.assign(uniforms, swayUniforms);
+    mat = new LibraryMaterial(
+      {
+        color: opts.vertexColors ? 0xffffff : new THREE.Color().setHex(resolveTint(id, opts.tint)),
+        vertexColors: !!opts.vertexColors,
+        side: opts.side ?? THREE.FrontSide,
+        roughness: 1,
+        metalness: meta.metal ? 1 : 0,
+        ...(meta.material || {}),
+      },
+      { kind: 'surface', world: !!opts.world, sway: !!opts.sway, coatMetal: (meta.coatMetal || 0) > 0 },
+      uniforms,
+    );
+    mat.name = `surface:${id}`;
+    rec.materials.push(mat);
+    surfaces.point(mat, rec);
+    cache.set(key, mat);
+    return mat;
+  }
+
+  function getFinish(finishId, opts = {}) {
+    const key = `f:${finishId}:${opts.tint ?? ''}:${opts.wear ?? ''}:${opts.roughness ?? ''}:${opts.intensity ?? ''}:${opts.sway ? 1 : 0}`;
+    let mat = cache.get(key);
+    if (mat) return mat;
+    if (!FINISH_IDS.includes(finishId) && !reported.has(`finish:${finishId}`)) {
+      reported.add(`finish:${finishId}`);
+      report('materials', new Error(`unknown finish "${finishId}", using paint`));
+    }
+    mat = finishes.create(finishId, opts);
+    if (scheduler.idle()) pool.clear();
+    cache.set(key, mat);
+    return mat;
+  }
+
+  /** Upload fresh textures now, one per step, so the first frame that shows them does not hitch. */
+  function uploadJob(textures) {
+    const renderer = ctx?.engine?.renderer;
+    if (!renderer || typeof renderer.initTexture !== 'function') return null;
+    function* run() {
+      for (const tex of textures) {
+        try {
+          renderer.initTexture(tex);
+        } catch {
+          return; // the renderer will upload on first use instead
+        }
+        yield;
+      }
+    }
+    return createJob('upload', run());
+  }
+
+  /** Generate one stale record through the scheduler; a failing surface file falls back to the generic generator. */
+  async function generate(store, rec, onFraction) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (!store.isStale(rec)) return;
+      const job = rec.job || store.startJob(rec);
+      await scheduler.run(job, () => onFraction(Math.min(0.92, job.steps / EXPECTED_STEPS)));
+      if (store.complete(rec, job) !== false) break;
+    }
+    if (rec.textures) {
+      const upload = uploadJob(Object.values(rec.textures));
+      if (upload) await scheduler.run(upload);
+    }
+  }
+
+  async function warmup(ids, onProgress) {
+    /** @type {Map<object, object>} record -> its store */
+    const work = new Map();
+    for (const raw of Array.isArray(ids) ? ids : []) {
+      if (typeof raw !== 'string') continue;
+      if (raw.startsWith('finish:')) {
+        const pack = finishes.packOf(raw.slice(7));
+        if (pack) work.set(finishes.packRecord(pack), finishes);
+      } else {
+        work.set(surfaces.record(raw), surfaces);
+      }
+    }
+    const total = work.size;
+    let done = 0;
+    const tell = (fraction) => {
+      try {
+        onProgress?.(fraction);
+      } catch (err) {
+        report('materials: warmup onProgress', err);
+      }
+    };
+    tell(0);
+    for (const [rec, store] of work) {
+      try {
+        await generate(store, rec, (f) => tell((done + f) / total));
+      } catch (err) {
+        report('materials: warmup', err);
+      }
+      done++;
+      tell(done / total);
+    }
+    tell(1);
+    // The scratch fields are only worth keeping while more generation is queued.
+    if (scheduler.idle()) pool.clear();
+  }
+
+  function applyAnisotropy() {
+    const value = anisotropy();
+    const touch = (tex) => {
+      if (tex && tex.image && tex.image.width > 1 && tex.anisotropy !== value) {
+        tex.anisotropy = value;
+        tex.needsUpdate = true;
+      }
+    };
+    for (const rec of surfaces.records.values()) if (rec.textures) Object.values(rec.textures).forEach(touch);
+    for (const rec of finishes.packs.values()) if (rec.textures) Object.values(rec.textures).forEach(touch);
+  }
+
+  function stats() {
+    const rows = [];
+    let bytes = macroTexture ? textureBytes(MACRO_SIZE, 4) : 0;
+    for (const rec of surfaces.records.values()) {
+      if (!rec.textures) continue;
+      bytes += rec.bytes;
+      rows.push({ id: rec.id, size: rec.size, source: rec.def.source, ms: Math.round(rec.genMs), longestStep: Math.round(rec.longestStep * 10) / 10, mb: Math.round(rec.bytes / 104857.6) / 10 });
+    }
+    const packs = [];
+    for (const rec of finishes.packs.values()) {
+      if (!rec.textures) continue;
+      bytes += rec.bytes;
+      packs.push({ id: rec.name, size: rec.size, ms: Math.round(rec.genMs), mb: Math.round(rec.bytes / 104857.6) / 10 });
+    }
+    return { textureSize: textureSize(), anisotropy: anisotropy(), materials: cache.size, textureMB: Math.round(bytes / 104857.6) / 10, surfaces: rows, packs };
+  }
+
+  return {
+    async init(context) {
+      ctx = context;
+      const wind = ctx?.engine?.uniforms;
+      if (wind?.time && wind?.windDir && wind?.windStrength) {
+        swayUniforms.blTime = wind.time;
+        swayUniforms.blWindDir = wind.windDir;
+        swayUniforms.blWindStrength = wind.windStrength;
+      }
+      // Every surface module is tiny; loading them all here keeps getMaterial() synchronous.
+      await surfaces.loadDefs();
+      if (ctx?.events?.on) subscriptions.push(ctx.events.on(EV.QUALITY_CHANGED, applyAnisotropy));
+      ctx?.debug?.registerCommand?.('materials.stats', stats);
+    },
+    getMaterial,
+    getFinish,
+    getTileSize: (surfaceId) => surfaces.meta(surfaceId).tile,
+    getImpactColor(surfaceId, tint) {
+      const surface = getSurface(surfaceId);
+      const meta = surfaces.meta(surfaceId);
+      if (tint === undefined && typeof meta.impact === 'number') return meta.impact;
+      const [dust, amount] = DEBRIS[surface.impact] || DEBRIS.stone;
+      return mixHex(resolveTint(surface.id, tint), dust, amount);
+    },
+    warmup,
+    listSurfaces: () => [...SURFACE_IDS],
+    listFinishes: () => [...FINISH_IDS],
+    /** Private to this module's preview and tests (CONTRACT I7): peers never call it. */
+    dev: {
+      stats,
+      surface: (id) => surfaces.ensure(id),
+      pack: (name) => finishes.ensure(name),
+      source: (id) => surfaces.source(id),
+      meta: (id) => surfaces.meta(id),
+      macro,
+    },
+    dispose() {
+      for (const off of subscriptions.splice(0)) off?.();
+      scheduler.dispose();
+      for (const mat of cache.values()) mat.dispose();
+      cache.clear();
+      surfaces.dispose();
+      finishes.dispose();
+      if (macroTexture) macroTexture.dispose();
+      macroTexture = null;
+      macroUniform.value = null;
+      pool.clear();
+    },
+  };
+}

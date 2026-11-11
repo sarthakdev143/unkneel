@@ -1,0 +1,78 @@
+/* BREACHLINE design tokens. Architect-owned; the values are pinned by
+   docs/CONTRACT.md section 10.2 (tests/shared-contract.test.js keeps the two
+   identical). Imported by client/src/main.js, client/dev/viewer.js and any
+   private UI harness BEFORE every other style sheet. Never imported by
+   shared JavaScript or the server. Only add tokens through the architect. */
+:root {
+  /* colour */
+  --bl-color-bg: #0b0d0f;
+  --bl-color-panel: rgba(18, 21, 24, 0.82);
+  --bl-color-panel-solid: #14181b;
+  --bl-color-panel-raised: rgba(30, 35, 39, 0.88);
+  --bl-color-rule: rgba(230, 232, 234, 0.14);
+  --bl-color-rule-strong: rgba(230, 232, 234, 0.28);
+  --bl-color-text: #e6e8ea;
+  --bl-color-text-dim: #9aa1a7;
+  --bl-color-text-faint: #646b71;
+  --bl-color-accent: #e8a33d;
+  --bl-color-accent-dim: rgba(232, 163, 61, 0.18);
+  --bl-color-accent-ink: #1a1206;
+  --bl-color-friendly: #5aa9e6;
+  --bl-color-hostile: #e5533c;
+  --bl-color-alpha: #b7a66a;
+  --bl-color-bravo: #6f86a8;
+  --bl-color-good: #7fb069;
+  --bl-color-warn: #e8a33d;
+  --bl-color-danger: #e5533c;
+  --bl-color-scrim: rgba(6, 8, 10, 0.6);
+  --bl-color-hud-shadow: rgba(0, 0, 0, 0.55);
+  /* spacing: 8 px grid */
+  --bl-space-1: 4px;
+  --bl-space-2: 8px;
+  --bl-space-3: 12px;
+  --bl-space-4: 16px;
+  --bl-space-5: 24px;
+  --bl-space-6: 32px;
+  --bl-space-7: 48px;
+  --bl-space-8: 64px;
+  /* type */
+  --bl-font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --bl-font-body: 'Barlow', system-ui, sans-serif;
+  --bl-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --bl-text-xs: 11px;
+  --bl-text-sm: 13px;
+  --bl-text-md: 15px;
+  --bl-text-lg: 18px;
+  --bl-text-xl: 24px;
+  --bl-text-2xl: 36px;
+  --bl-text-3xl: 56px;
+  --bl-text-4xl: 88px;
+  /* loaded faces: Barlow (body) 400 500 600; Barlow Condensed (display) 500 600 700 */
+  --bl-weight-regular: 400;
+  --bl-weight-medium: 500;
+  --bl-weight-semibold: 600;
+  --bl-weight-bold: 700;
+  --bl-tracking-wide: 0.14em;
+  --bl-tracking-wider: 0.24em;
+  --bl-leading: 1.4;
+  /* shape */
+  --bl-radius-0: 0;
+  --bl-radius-1: 2px;
+  --bl-radius-2: 4px;
+  --bl-rule: 1px;
+  --bl-control-h: 40px;
+  --bl-panel-pad: 24px;
+  --bl-hud-margin: 32px;
+  --bl-blur: 12px;
+  /* motion */
+  --bl-dur-fast: 120ms;
+  --bl-dur-base: 180ms;
+  --bl-dur-slow: 220ms;
+  --bl-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --bl-ease-in: cubic-bezier(0.5, 0, 0.9, 0.4);
+  /* layers */
+  --bl-z-hud: 10;
+  --bl-z-shell: 20;
+  --bl-z-overlay: 30;
+  --bl-z-dev: 40;
+}

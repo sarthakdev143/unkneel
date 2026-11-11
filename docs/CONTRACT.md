@@ -1,0 +1,4857 @@
+# BREACHLINE — Engineering Contract
+
+This file pins every cross-module API, data shape, event and catalogue. `docs/SPEC.md` says *what*
+the game is; this file says *exactly how the pieces fit*. If the two disagree, this file wins for
+API shape and SPEC.md wins for intent (the few deliberate deviations from SPEC wording are listed
+in 1.4). If this file and the code in `shared/` disagree, **the code in `shared/` wins** (section
+3, the wire tables in 4.5, the `EV` table in 8 and section 13 mirror it;
+`tests/shared-contract.test.js` fails when they drift).
+
+Reading guide: everyone needs 1 (including 1.4: **the tree already runs end to end**, and what
+that means for you), 2, the determinism rule at the top of 5, 7.2–7.5 and the rules at the top of
+8; then the sections that name your module (your API in 6 or 9, the events you emit or consume in
+8, your recipe and the test rules in 12, your part in the walkthroughs of 14). Sections 3 and 13
+are reference material.
+
+Normative words: **MUST** / **MUST NOT** are hard requirements; **SHOULD** is the expected default.
+
+Contents: 1 Ownership · 2 Conventions · 3 Data shapes · 4 Protocol · 5 Shared sim API ·
+6 Server · 7 Client architecture · 8 Event bus · 9 Client module APIs · 10 UI contract ·
+11 Dev and test hooks · 12 Verification recipes · 13 Catalogues · 14 Trace walkthroughs
+
+---
+
+## 1. Ownership map
+
+Every file has exactly one owner. You MUST NOT create or edit files outside your paths. When you
+need something from another module, use its public API from this contract; if the API is missing
+something, work around it inside your own module and report the gap in your final output.
+
+### 1.1 Global import rules
+
+| # | Rule |
+|---|---|
+| I1 | `shared/**` JavaScript imports only `shared/**`. No DOM, no `three`, no Node built-ins. (`shared/ui/*.css` are static style sheets: imported by client entry points only, never by shared JavaScript or the server.) |
+| I2 | `server/**` imports `shared/**`, Node built-ins and `ws`. Nothing from `client/`. |
+| I3 | `server/*.js` and `server/modes/*` never statically import `server/bots/*`: `server/index.js` loads the module **once at boot** with `await import('./bots/index.js')` inside `try/catch` and keeps the result (the server MUST run without bots). `server/bots/**` imports only `shared/**` and its own files; it talks to the match only through the `BotMatchApi` object (6.6). |
+| I4 | A client module imports only: files in its **own** paths, `shared/**` (this is where `EV` lives: `shared/events.js`), `three`, `three/addons/**`. UI owners additionally import the style sheets in `shared/ui/` and `client/src/ui/styles/`. |
+| I5 | Client modules reach each other **only at runtime through `ctx`** (7.2), never by import, and always guard optional peers (`ctx.audio?.play(...)`). A missing or broken peer MUST NOT throw. |
+| I6 | Only `client/src/app.js` imports module entry points, and only lazily, in `try/catch`. Only `client/dev/viewer.js` imports `preview.js` files, the same way. Both go through a lazy `import.meta.glob([...literal paths])`, not a literal `import('./x/index.js')`: the Vite dev server answers 500 for the *importing* file when a literal dynamic import names a file that does not exist, so one absent module would take the whole app (or every preview) down. A glob has no entry for a missing file; for an existing one it is the same lazy `() => import(path)`, one chunk per module. |
+| I7 | Each client module's public surface is exactly: `index.js` exporting one factory `create<Name>()` (section 9; `render/index.js` also exports `QUALITY`), and `preview.js` exporting `previews` (11.3). Everything else is private: other files, and any member of the module object that section 9 does not list (peers MUST NOT call it). |
+| I8 | Named exports only, no default exports, no top-level side effects other than constant tables (creating GPU / audio / DOM resources happens in `init`). |
+
+### 1.2 Owners
+
+`ctx` key = the name under which the module instance is published to every other module.
+
+| Owner id | Paths | `ctx` key | Entry point (factory) |
+|---|---|---|---|
+| `core` | `client/index.html`, `client/public/*`, `client/src/main.js`, `client/src/app.js`, `client/src/core/*`, `client/dev/*`, `tools/dev.mjs`, `tools/simparity.mjs` (`tools/shot.mjs` exists; do not rewrite it) | `app`, `events`, `settings`, `input`, `debug`, `params`, `dom` | `client/src/app.js` → `createApp()` |
+| `sim` | `shared/sim/*` (bodies; signatures are fixed by section 5; `grid.js` and `boxMove.js` are internal to `world.js`) | — | — |
+| `server` | `server/*` except `server/bots`; `tools/botclient.mjs`; `README.md`, `Dockerfile`, `.dockerignore`; `tests/integration-botmatch.test.js` | — | `server/index.js` |
+| `bots` | `server/bots/*` | — | `server/bots/index.js` |
+| `netplay` | `client/src/net/*`, `client/src/game/*` | `net`, `game` | `net/index.js` → `createNet()`, `game/index.js` → `createGame()` |
+| `engine` | `client/src/render/*` | `engine` | `render/index.js` → `createEngine()` |
+| `materials` | `client/src/materials/*` | `materials` | `materials/index.js` → `createMaterials()` |
+| `environment` | `client/src/world/*` | `environment` | `world/index.js` → `createEnvironment()` |
+| `weaponmodels` | `client/src/models/weapons/*` | `weaponModels` | `models/weapons/index.js` → `createWeaponModels()` |
+| `viewmodel` | `client/src/view/*` | `viewmodel` | `view/index.js` → `createViewmodel()` |
+| `characters` | `client/src/models/character/*`, `client/src/entities/*` | `characters` | `entities/index.js` → `createCharacters()` |
+| `fx` | `client/src/fx/*` | `fx` | `fx/index.js` → `createFx()` |
+| `audio` | `client/src/audio/*` | `audio` | `audio/index.js` → `createAudio()` |
+| `uishell` | `client/src/ui/shell/*`, `client/src/ui/styles/*` (`base.css`, `components.css`) | `shell` | `ui/shell/index.js` → `createShell()` |
+| `hud` | `client/src/ui/hud/*` | `hud` | `ui/hud/index.js` → `createHud()` |
+| `map-drydock` | `shared/maps/drydock.js` | — | `export function build()` |
+| `map-sandhaven` | `shared/maps/sandhaven.js` | — | `export function build()` |
+| architect | `docs/CONTRACT.md`, `vite.config.js`, `shared/**` except `shared/sim/*` bodies and the two map files. This includes `shared/events.js` (`EV` + the bus), `shared/simEvents.js`, `shared/simStatus.js`, `shared/build.js`, `shared/cmdQueue.js`, `shared/simProbe.js`, `shared/maps/reach.js`, `shared/maps/plan.js`, `shared/ui/tokens.css`, `shared/ui/layers.css` and `tests/shared-*.test.js` | — | — |
+
+Tests: every owner may add `tests/<owner>-*.test.js` (flat, no sub-folders; `npm test` runs
+`node --test tests/*.test.js`; rules in section 12, block T). Screenshots go to `.shots/<owner>/`.
+Any owner may add private dev harness pages under its own source folder in a `dev/` sub-folder
+(e.g. `client/src/fx/dev/harness.html`); production code MUST NOT reference them.
+
+### 1.3 Responsibilities and limits
+
+**core** — Boot (including the static boot splash in `index.html` and the favicon in
+`client/public/`), the `App` state machine, the main loop and frame order, building `ctx`
+(`ctx.events = createEventBus()` from `shared/events.js`), loading and supervising subsystems,
+persisted settings, keyboard / mouse / pointer-lock input and its mapping to `BUTTON` bits, URL
+params, `window.__bl`, the asset viewer, `mockGame` and dev harness pages, `tools/dev.mjs`. Loads
+fonts and style sheets in `main.js` (10.3). MUST NOT: contain gameplay rules, touch three.js scene
+content (one exception: the fallback camera of 7.6 when `ctx.game` is null), open sockets, render
+UI other than the boot splash and the dev overlay (`#layer-dev`), or edit `shared/events.js`.
+
+**sim** — Implements the bodies of `shared/sim/world.js`, `movement.js`, `weaponSim.js`,
+`playerSim.js`, `hitboxes.js` to the semantics of section 5, and owns `shared/sim/projectiles.js`
+(already a complete reference implementation of 5.8; keep its semantics). Order of work:
+`world.js` and `hitboxes.js` first (every other owner's checks depend on real collision; see
+`simStatus()` in 12), then movement and weapons. MUST NOT: change any exported
+signature, add fields to `PlayerState` / `SimOut` (ask the architect file `shared/playerState.js`
+to change instead and report it), allocate in step functions, use `Math.random`, `Date`, any
+engine-dependent `Math` function (the determinism rule at the top of section 5), or any
+state outside its arguments (module-level scratch objects are fine).
+
+**server** — HTTP static hosting of `dist/`, the `/ws` endpoint, rooms, lobby rules, bots'
+lifecycle (not their brains), the authoritative match loop, lag compensation, combat resolution,
+projectiles (through `shared/sim/projectiles.js`), spawning, scoring, modes, snapshot building,
+connection liveness. Also: `tools/botclient.mjs`, the bot-match integration test, and the hosting
+deliverables of SPEC 13 (`README.md` covering LAN play, a VPS and tunnelling; `Dockerfile`;
+`.dockerignore`). MUST NOT: implement movement, weapon or grenade rules itself (always through
+`stepPlayer` / `stepProjectile`; the single exception is the movement-only idle step of 6.3),
+trust any client-supplied position / health / ammo, import client code.
+
+**bots** — Navigation grid + path-finding built from the `CollisionWorld`, perception, aiming,
+tactics; produces `InputCmd` fields each tick. MUST NOT: read or write match internals outside
+`BotMatchApi`, teleport, modify any `PlayerState`, see through walls or smoke, block the tick for
+more than 0.3 ms per bot on average (path-finding is time-sliced).
+
+**netplay** — `net`: the WebSocket, hello / welcome, ping / pong clock sync, send / receive queue.
+`game`: room and match state mirror, local prediction and reconciliation, turning `SimOut` into
+local-predicted events (through `shared/simEvents.js`, never a private copy of that mapping),
+decoding server events into bus events, remote interpolation, the camera
+rig (the ONLY writer of the world camera), view angles and recoil, near-miss detection, flash
+computation, offline / dummy dev modes. MUST NOT: create meshes, sounds or DOM; let UI talk to the
+socket directly.
+
+**engine** — Renderer, scene, cameras (objects only), sky / sun / fog / IBL, the shadow rig, the
+static and dynamic light pools, the post chain and screen-effect uniforms, quality presets and the
+adaptive governor, resize, the preview viewport. MUST NOT: know about gameplay, subscribe to
+gameplay events (only `SETTINGS_CHANGED`, `RESIZE`), move the world camera.
+
+**materials** — Procedural PBR textures and the cached material library for world surfaces and
+shared finishes; texel density; world-space macro variation; disposal. MUST NOT: build geometry,
+depend on any module except `ctx.engine` (anisotropy, quality).
+
+**environment** — Turns a `MapDef` into visuals: merged static world with baked vertex AO, ramps,
+opening trim, every catalogue prop, static decals, cables, light fixtures, water, backdrop beyond
+the walls. Owns the prop visual registry. MUST NOT: change collision, add gameplay-relevant
+geometry that has no solid, create lights (it passes `mapDef.lights` handling to the engine via
+`ctx.engine.setStaticLights`, which `app` already calls; environment only builds the fixtures).
+
+**weaponmodels** — Procedural models for the 8 weapons at two LODs plus grenades and the knife,
+with the anchors and animatable parts of 9.6. MUST NOT: animate (no per-frame code), add models to
+any scene itself, own first-person arms.
+
+**viewmodel** — The first-person rig: arms + weapon in `ctx.engine.viewScene`, all layered
+procedural animation driven by the predicted `PlayerState` and local events; exposes muzzle and
+ejection points; coordinates the scope overlay hide. MUST NOT: change gameplay state, write the
+world camera, spawn particles itself (fx does, using the points it exposes).
+
+**characters** — The soldier model and animator, the `RemotePlayers` manager fed by interpolated
+views, corpses, name tags, thrown-grenade visuals; emits derived movement events for remote
+players. MUST NOT: read snapshots directly (only `ctx.game` getters), render the local first-person
+body.
+
+**fx** — Pooled particles, tracers, muzzle flashes, impact effects and bullet-hole decals, blood,
+shells, explosions, smoke clouds, dust; drives `ctx.engine.screenFx` and `flashLight` from events.
+MUST NOT: play audio, allocate per event (pools only), exceed the budgets in 9.10.
+
+**audio** — The Web Audio engine: synthesised sounds, buses, 3D emitters, reverb, ambience,
+event-driven playback, volume settings. MUST NOT: require any audio file, start before a user
+gesture, depend on any module other than through `ctx` getters.
+
+**uishell** — Menu, lobby, loadout, settings, controls, loading, post-match, pause, join prompt,
+disconnected overlay, toasts; `base.css` and `components.css` (the tokens and the page skeleton
+are the architect's `shared/ui/tokens.css` and `shared/ui/layers.css`). MUST NOT: touch the
+socket, mutate settings directly, render anything in `#layer-hud`, style `html` / `body` / `#app`
+/ `#gl` / `.bl-layer`.
+
+**hud** — Everything in `#layer-hud` during a match: health, ammo, crosshair, hitmarkers, damage
+arcs, minimap, compass, score header, killfeed, popups and medals, status line, hints, chat,
+scoreboard, death card, scope overlay, the click-to-resume prompt. MUST NOT: open shell
+panels itself (emit `UI_OPEN_PANEL`), write settings, compute gameplay values that a getter
+already provides.
+
+**map-drydock / map-sandhaven** — One file each, built only with `MapBuilder` (5.6), returning a
+valid `MapDef` from `build()`. MUST NOT: bypass `finish()` validation options (`sealed`,
+spawn minimums stay at their defaults), use props or surfaces that are not in section 13, place
+visible geometry that is coplanar with another visible face.
+
+### 1.4 What already exists, and deliberate deviations from SPEC
+
+**The tree is a walking skeleton that already plays a match.** `npm test` and `vite build` are
+green, and `/?autoplay=1&map=testrange&bots=5&botplay=1` runs menu → lobby → loading →
+pre-round → live play against bots → death and respawn → post-match → lobby. Nobody starts from
+an empty folder:
+
+- **`shared/` is complete and real**, including the simulation (`simStatus().all` is `true`).
+  Import it, never re-create or stub any of it: everything listed in 5.7, including
+  `shared/events.js` (`EV` and `createEventBus`), `shared/simEvents.js`, `shared/cmdQueue.js`,
+  `shared/simStatus.js`, `shared/simProbe.js`, `shared/build.js`, `shared/sim/*`,
+  `shared/maps/reach.js`, `shared/maps/plan.js`, `shared/ui/tokens.css`, `shared/ui/layers.css`.
+- **`core` is complete, not a skeleton**: `client/index.html`, `main.js`, `app.js`, `core/*`,
+  the viewer in `client/dev/*` (`viewer.js`, the pinned `stage.js`, `mockGame.js`),
+  `tools/dev.mjs`, `tools/simparity.mjs`.
+- **Every other module of 1.2 exists at its final path as a skeleton**: a thin implementation
+  whose files start with the line `// SKELETON: to be replaced by owner <id>`. A skeleton already
+  exposes **every member of its API in section 6 or 9** (many are no-ops) and a `preview.js` for
+  its viewer kinds, so every `ctx.<peer>` call and every recipe of section 12 works today.
+- **If you own a skeleton, you replace it.** Its internals are not a specification and not a
+  starting design: this contract is. Rewrite, split, rename or delete the files inside your
+  paths freely; keep only the entry points (`index.js` with its factory, `preview.js`) and the
+  public API. Remove the `SKELETON` header from every file you have made final. Read your
+  skeleton once before you start: it shows the calls and events your peers already rely on.
+- **Your peers are being rewritten while you work.** At any moment a peer is its skeleton, its
+  owner's half-finished work, or broken. Guard exactly as rule I5 and section 12 say (`?.` on
+  every peer, private harness for anything a peer cannot show yet), and never fix or stub a file
+  you do not own: report it.
+
+What the skeletons do **not** do yet (so you know what a peer can show you today):
+
+| Module | Skeleton state |
+|---|---|
+| server | Complete protocol, rooms, match loop, lag compensation, combat, scoring and return to lobby. Missing: idle kick, lead / near-victory announcements, `README.md`, `Dockerfile`, `.dockerignore`, `tests/integration-botmatch.test.js`; `match.js` is over the 500-line target |
+| bots | No navigation: wander, turn at walls, loosely aimed bursts while closing in or side-stepping. `prepareBots` does nothing; hearing and events are ignored |
+| netplay | Prediction, reconciliation, interpolation, events and offline mode work. Missing: the predicted own grenade, tracer clipping on enemies, Catmull-Rom cinematic, camera shake / flinch / punch; `?offline=1` has no local grenades, damage or respawn |
+| engine | A plain renderer with one sun: no sky, PMREM, shadows, post chain or pixel-ratio governor. `setStaticLights`, `flashLight`, `screenFx.*`, `setPreview`, `setViewLight` are accepted no-ops |
+| materials | One flat untextured `MeshStandardMaterial` per surface or finish; `warmup` resolves at once |
+| environment | Merged boxes per surface, props drawn as their collision boxes, ramp wedges. No AO bake or `bake` attribute (so it does not request `world: true`), no trim, decals, cables, fixtures, water, backdrop or instancing |
+| weaponmodels | Box block-outs with every anchor and part of `WeaponDef` and `userData.grab`; both LODs identical |
+| characters | Box soldier with the four anchors, shown by `view.alive`, pitch and crouch only. No walk cycle, corpses, name tags, derived `FOOTSTEP` / `JUMP` / `LAND` / `SLIDE` events; grenades are spheres |
+| viewmodel | The weapon model at a hip / ADS offset with a small recoil kick. No arms, no choreography; `getSway` returns zeros |
+| fx | Pooled tracer lines only; every other spawn function and the smoke calls are no-ops; `screenFx` is not driven |
+| audio | API-complete and silent; creates no `AudioContext` |
+| uishell | Functional menu, lobby, loading, post-match, disconnected, panels and toasts with minimal styling. No transitions, tips, stat bars, 3D weapon preview or UI sounds |
+| hud | Plain text for health, ammo, score, timer, killfeed, death line, scoreboard, crosshair from the real spread, `CLICK TO RESUME`. No minimap, compass, hitmarkers, damage arcs, medals, scope overlay or chat field |
+| maps | Only `testrange` (dev map) exists; `drydock.js` and `sandhaven.js` are not written. Until one of them builds, `selectableMaps()` offers `testrange` |
+
+**Deviations from SPEC wording** (this file wins for these):
+
+| SPEC | Contract | Why |
+|---|---|---|
+| 4: "repeat last movement for ≤ 6 ticks when starved" | 6.3: wait up to `CMD_STARVE_GRACE_TICKS` (6) stepping nothing, then coast with movement-only idle steps | A repeated step is one the client never predicted: every routine one-tick starve became a visible correction, cancelled held actions and forced later cmds to be dropped. |
+| 4: cmd rate "implied by running the shared sim" | 6.3: explicit step credit (`CMD_CREDIT_PER_TICK`, `CMD_CREDIT_MAX`) | Sim time advances per cmd, so nothing bounded cmds per second. |
+| 4: render at `serverTime − 100 ms` | 7.5: 100 ms is the minimum; the delay widens with measured downstream lag up to `INTERP_DELAY_MAX_MS` | With a fixed 100 ms a client above about 130 ms RTT never has two snapshots to interpolate between. |
+| 1 / 8: `client/src/core/events.js` | `shared/events.js` | Every client module needs `EV` without depending on `core`'s files. |
+| 1: `ui/styles/tokens.css` | `shared/ui/tokens.css` + `shared/ui/layers.css` | The canvas and layers must be laid out whatever state `uishell` is in. |
+| 12: `tools/botclient.mjs` under tools | owned by `server` | Only the server owner needs it. |
+| 3.1: jump apex ≈ 1.09 m | 5.2: 1.034 m | `vy −= g·dt` is applied before the move in each tick. It still clears 1.0 m cover from any take-off distance and never 1.3 m, which is what maps and `reach.js` (jump 1.0) rely on. |
+| 3.2: `bloom` = sustained-fire spread (no rule given) | 5.3 rule 1: bloom holds for the whole burst and decays only after `recoil.resetTime` | With a decay between shots the catalogue numbers erase bloom before the next round on all 8 weapons. |
+| 7: "PCF soft shadow map" | 9.4: `THREE.PCFShadowMap` | three r187 removed `PCFSoftShadowMap` (it warns and falls back); `PCFShadowMap` is the soft filter now. |
+| 7: `Sky` addon + PMREM for image-based lighting | 9.4: the PMREM is captured from a desaturated, scaled copy of the sky | The raw addon is about eleven times too bright as a light source and so blue that every shadow turns navy. |
+| 3: "Determinism: same state + cmd + world ⇒ same result" | 5 (top): additionally no engine-dependent `Math` function on the simulation path | `Math.sin` / `cos` / `atan2` / `hypot` / `exp` differ in the last bit between Node and Chrome, so "same result" was not true across machines. |
+
+---
+
+## 2. Conventions
+
+### 2.1 Space, units, angles
+
+- Metres, seconds, radians. Right-handed, **Y up** (three.js). Map "north" is **-Z**, "east" is **+X**.
+- **Yaw 0 looks toward -Z; yaw increases turning LEFT** (counter-clockwise seen from above; equals
+  `camera.rotation.y` with rotation order `'YXZ'`). **Pitch positive looks up**, clamped to
+  ±`PITCH_LIMIT` (89°).
+  `forward = (-sin(yaw)·cos(pitch), sin(pitch), -cos(yaw)·cos(pitch))`, `right = (cos(yaw), 0, -sin(yaw))`.
+  Use `dirFromAngles`, `rightFromYaw`, `forwardFromYaw`, `yawFromDir`, `pitchFromDir` from
+  `shared/math.js`; never re-derive. The first three are built on the engine-independent
+  `detSinCos` (section 5, determinism), so the server, the prediction and the camera agree bit
+  for bit on what "forward" is.
+- Compass bearing (HUD) = `(-yaw in degrees) mod 360`: 0 = N (-Z), 90 = E (+X).
+- A player's position is the **centre of the feet** (bottom centre of the hull). Eye =
+  `y + eyeHeight(crouchT)` (`shared/pose.js`): 1.62 standing, 1.05 crouched.
+- Vectors in code are `{x, y, z}` objects (THREE.Vector3 compatible). Map data uses `[x, y, z]`
+  tuples; 2D map points are `[x, z]`.
+- Colours in data are **sRGB `0xRRGGBB` integers**. Rendering is linear-workflow: convert with
+  `new THREE.Color().setHex(hex)` (three converts sRGB → linear) before using as a material or
+  vertex colour. Renderer output is sRGB with ACES filmic tone mapping.
+
+### 2.2 Identity
+
+- Teams: `TEAM.NONE = 0` (FFA / unassigned), `TEAM.ALPHA = 1`, `TEAM.BRAVO = 2`.
+  ALPHA kit is olive / tan (`--bl-color-alpha`), BRAVO dark navy / grey (`--bl-color-bravo`).
+  3D models (third-person soldiers and first-person sleeves / gloves) take their kit colours from
+  `TEAM_KIT[team]` in `shared/constants.js` (`fabric`, `gear`, `glove`, `armband`; `TEAM_KIT[0]`
+  is the neutral FFA kit), never from private values.
+  UI always colours by **relationship**: friendly `#5AA9E6`, hostile `#E5533C` (in FFA everyone
+  else is hostile).
+- Player ids are integers 1..255, unique in a room, never reused within a room's lifetime. Id 0
+  means "nobody / the world". Bots are ordinary players with `isBot`.
+- Weapons, equipment, surfaces and kill causes have a string id and a numeric **wire index**
+  (their position in `WEAPON_IDS`, `EQUIPMENT_IDS`, `SURFACE_IDS`, `CAUSE_IDS`). Code and bus
+  events use string ids; only wire formats and `SimOut` / trace records use indices.
+
+### 2.3 Time bases
+
+| Clock | Unit | Source | Used for |
+|---|---|---|---|
+| **Server time** | integer ms, monotonic from process start | ONE process-wide clock: `serverNow()` in `server/clock.js` = `Math.round(performance.now())`. `pong.serverTime`, `welcome.serverTime`, `MatchInfo.serverTime` are `serverNow()`; `Match.time` (the `time` of every snapshot) is driven by the same clock and never lags it by more than 2 ticks (6.1) | `rt` in cmds, `until` / `returnAt` / `phaseEndsAt` stamps, interpolation, event times |
+| **Tick** | integer per match, +1 per simulated step (60 per second; a stalled server skips time, never ticks) | `Match.tick` | snapshot ordering, event `age` |
+| **Client frame time** | `performance.now()` ms | `FrameInfo.now` | local timing only; never sent except in `ping` |
+| **Estimated server time** | ms | `ctx.net.serverNow()` = `performance.now() + offset` (min-RTT filtered) | converting server stamps to "seconds from now", `renderTime` |
+| **Animation time** | seconds | `FrameInfo.time` (pinned by `?time=`) | wind, water, idle sway, flicker |
+| **Sim timers** | seconds (floats) inside `PlayerState` | `stepPlayer` with `dt = DT` | all weapon / movement timers |
+
+Rule: a stamp named `…At`, `until` or `time` is server ms; a field named `…Timer`, `…Time`,
+`…Delay`, `duration`, `dt` is seconds; anything ending `_MS` / `Ms` is milliseconds.
+
+### 2.4 Model authoring
+
+- All procedural models are authored **facing -Z with +Y up**, in metres, at real-world scale.
+- **Weapon model origin = the pistol grip** (where the web of the firing hand meets the back of
+  the grip, directly under the receiver). Barrel points along -Z; +X is the shooter's right
+  (ejection side).
+- **Character model origin = the centre of the feet on the ground.** A standing soldier is 1.80 m
+  to the top of the helmet; eyes at 1.62 m.
+- **Prop origin = centre of the footprint at ground level.** Elongated static props run along
+  local X; vehicles run along local Z with the front toward -Z (see `shared/props.js`).
+- Anchors are empty `THREE.Object3D` children found with `getObjectByName(name)`. Their
+  **orientation semantics are fixed**:
+
+| Anchor | On | Position | Orientation |
+|---|---|---|---|
+| `muzzle` | weapon | muzzle crown, on the bore axis | local -Z = bullet direction, +Y up |
+| `ejection` | weapon | centre of the ejection port | local +X = direction casings leave, +Y up |
+| `sight` | weapon | the ADS eye point: 6–10 cm behind the rear sight / ocular, on the sight line | local -Z = line of sight, +Y up. The viewmodel aligns this to the view camera when aiming. |
+| `gripR` | weapon | the origin | identity (right hand) |
+| `gripL` | weapon | support-hand point under the handguard / fore-end (pistols: front of the trigger guard) | -Z along the barrel, +Y toward the bore axis |
+| `port` | `hammer` only | centre of the loading gate under the receiver | local -Z = the direction a shell is pushed in, +Y toward the bore axis |
+| `load` | `judge` only | chamber mouth of the cylinder in its swung-out pose | local -Z = into the chambers |
+| `handR` | character | right palm centre | -Z = direction a held weapon's barrel points, +Y = weapon up. A weapon model parented here with identity transform is held correctly. |
+| `handL` | character | left palm centre | same axes as `handR` |
+| `head` | character | centre of the skull | -Z = facing |
+| `chest` | character | sternum | -Z = facing |
+
+- The anchors a weapon must expose are `WeaponDef.anchors` (the five common ones, plus `port` /
+  `load` where listed). Names of animatable weapon parts, their origins and grab points are in
+  9.6. Never rename an anchor or part.
+
+### 2.5 Code conventions
+
+- ESM, JSDoc typedefs (import shapes from `shared/types.js`), 2-space indent, single quotes,
+  semicolons, named exports, files under ~500 lines.
+- Naming: files `camelCase.js`; factories `createX`; constants `UPPER_SNAKE`; events `EV.UPPER_SNAKE`
+  with string values `'domain:name'`; CSS classes per 10.3; ids of game content `snake_case`.
+- **No per-frame allocation** in: `stepPlayer` and everything under it, any `update(dt, frame)`,
+  event handlers of hot events (`LOCAL_FIRE`, `REMOTE_FIRE`, `FOOTSTEP`, `HIT`). Reuse scratch
+  objects. Two V8 facts worth knowing: an object filled through computed keys
+  (`obj[name] = …` in a loop) stays in dictionary mode and boxes every float written to it
+  (build hot objects as literals, or copy them once with `{ ...obj }` as `createPlayerState`
+  does); and a function that *returns* a float boxes it unless the call is inlined (hot helpers
+  write into a module-level `Float64Array` or an out-object instead, like `detSinCos`).
+- **Determinism:** anything that runs on both the server and a client and must agree (the
+  simulation, map files, catalogue tables) uses only `+ − × ÷`, `Math.sqrt` and the `det*`
+  functions of `shared/math.js`; never `Math.sin` / `cos` / `tan` / `atan2` / `hypot` / `exp` /
+  `pow` / `log` or `**` (section 5).
+- **Pooled payloads:** objects handed to you by `ctx.game` getters or as the payload of a bus
+  event may be reused by their producer after your handler returns. Copy the numbers you need;
+  never keep the reference.
+- Errors: a subsystem method that throws is caught by `app`, logged to `window.__bl.errors`, and
+  the app keeps running. Do not swallow your own errors silently; do not `alert`.
+- Player-visible text is English, upper-case for labels, no emoji, no placeholder copy.
+
+---
+
+## 3. Data shapes
+
+The canonical copy is `shared/types.js` (typedefs only, no runtime exports), reproduced verbatim
+below. Import a type with
+`/** @typedef {import('../../shared/types.js').PlayerState} PlayerState */` (adjust the relative
+path).
+
+Runtime companions (all fully implemented, see 5.7):
+`shared/playerState.js` (`PLAYER_STATE_FIELDS`, `createPlayerState`, `copyPlayerState`,
+`clonePlayerState`, `playerStatesEqual`, `resetForSpawn`, `killPlayerState`, `playerFlags`,
+`activeWeapon`, `createInputCmd`, `copyInputCmd`, `createSimOut`, `resetSimOut`),
+`shared/constants.js` (every enum and tuning constant; digest in 13.1).
+
+```js
+// BREACHLINE canonical data shapes. Typedefs only: this module has no runtime
+// exports. Import a type with:
+//   /** @typedef {import('../shared/types.js').PlayerState} PlayerState */
+// docs/CONTRACT.md section 3 mirrors this file; if they ever differ, this file wins.
+
+// ============================================================ primitives ===
+
+/**
+ * Any object with numeric x, y, z (plain object or THREE.Vector3).
+ * @typedef {{x:number, y:number, z:number}} Vec3Like
+ */
+/** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
+/** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
+/** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
+/** @typedef {'tdm'|'ffa'} ModeId */
+/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'} WeaponId */
+/** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
+/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
+
+// ================================================================ loadout ===
+
+/**
+ * @typedef {Object} Loadout
+ * @property {WeaponId} primary    one of PRIMARY_IDS
+ * @property {WeaponId} secondary  one of SECONDARY_IDS
+ * @property {'flash'|'smoke'} tactical
+ */
+/**
+ * @typedef {Object} LoadoutPreset
+ * @property {string} id   'assault'|'cqb'|'breacher'|'marksman'|'recon'|'support'
+ * @property {string} name
+ * @property {string} desc
+ * @property {Loadout} loadout
+ */
+
+// ================================================================ weapons ===
+
+/**
+ * Client view recoil parameters (radians).
+ * @typedef {Object} RecoilDef
+ * @property {number} vertical    upward kick per shot
+ * @property {number} horizontal  horizontal amplitude
+ * @property {number[]} climb     vertical multiplier per burst index (last value repeats)
+ * @property {number[]} pattern   horizontal bias per burst index, -1..1 (loops)
+ * @property {number} adsMult     kick multiplier at full ADS
+ * @property {number} crouchMult  kick multiplier while crouched
+ * @property {number} recovery    rad/s the view returns toward the pre-burst aim
+ * @property {number} resetTime   seconds without firing after which burstShots resets to 0
+ * @property {number} punch       visual-only camera punch per shot (does not move the aim)
+ */
+/**
+ * @typedef {Object} WeaponDef
+ * @property {WeaponId} id
+ * @property {number} index           wire index (position in WEAPON_IDS)
+ * @property {string} name            display name
+ * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'|'revolver'} class
+ * @property {string} classLabel      e.g. 'ASSAULT RIFLE'
+ * @property {'primary'|'secondary'} slotType
+ * @property {string} desc            one-line loadout description
+ * @property {string} caliber         flavour label
+ * @property {'auto'|'semi'|'bolt'|'pump'} fireMode
+ * @property {string} fireModeLabel   'AUTO'|'SEMI'|'BOLT'|'PUMP'
+ * @property {number} magSize
+ * @property {number} reserve         reserve ammo at spawn
+ * @property {number} rpm
+ * @property {number} fireInterval    60 / rpm seconds
+ * @property {number} pellets         projectiles per shot
+ * @property {number} pelletSpread    extra cone half-angle for multi-pellet weapons (rad)
+ * @property {number} dmgNear         damage per pellet up to rangeNear
+ * @property {number} dmgFar          damage per pellet from rangeFar
+ * @property {number} rangeNear       metres
+ * @property {number} rangeFar        metres
+ * @property {number} maxRange        metres; bullets vanish beyond
+ * @property {number} headMult
+ * @property {number} limbMult
+ * @property {number} penPower        penetration power (see ballistics.penetrationCost)
+ * @property {number} adsTime         seconds hip -> full ADS (same back)
+ * @property {number} adsZoom         optical magnification at full ADS
+ * @property {number} adsMoveMult     move speed multiplier at full ADS
+ * @property {'irons'|'bead'|'reddot'|'holo'|'scope3x'|'scope8x'} optic
+ * @property {boolean} scopeOverlay   true: full-screen scope overlay replaces the model at full ADS
+ * @property {number} mobility        move speed multiplier
+ * @property {number} sprintOutTime   seconds after sprint before the weapon can fire
+ * @property {number} drawTime        seconds to raise
+ * @property {number} holsterTime     seconds to lower
+ * @property {'mag'|'shell'} reloadType
+ * @property {number} reloadTime          mag: total seconds with a round chambered
+ * @property {number} reloadAmmoAt        mag: time the ammo is added (cancel before = nothing happens)
+ * @property {number} reloadEmptyTime     mag: total seconds from empty
+ * @property {number} reloadEmptyAmmoAt   mag: ammo-in time from empty
+ * @property {number} reloadStartTime     shell: seconds before the first shell cycle
+ * @property {number} shellTime           shell: seconds per shell cycle
+ * @property {number} shellAmmoAt         shell: time within a cycle the shell is added
+ * @property {number} reloadEndTime       shell: seconds to finish
+ * @property {number} reloadEndEmptyTime  shell: finish time when the reload began empty (includes the pump)
+ * @property {number} cycleTime       bolt / pump: seconds of the manual cycle (0 for others)
+ * @property {number} cycleDelay      bolt / pump: seconds between the shot and the cycle starting
+ * @property {number} hipSpread       cone half-angle, hip, standing still (rad)
+ * @property {number} adsSpread       at full ADS (rad)
+ * @property {number} moveSpread      added at full walk speed, hip (rad)
+ * @property {number} adsMoveSpread   added at full walk speed, ADS (rad)
+ * @property {number} airSpread       added while airborne (rad)
+ * @property {number} crouchSpreadMult multiplier on hipSpread while crouched
+ * @property {number} bloomPerShot    added to PlayerState.bloom per shot (rad)
+ * @property {number} bloomMax        (rad)
+ * @property {number} bloomDecay      rad/s
+ * @property {number} adsBloomMult    bloom multiplier at full ADS
+ * @property {RecoilDef} recoil
+ * @property {number} tracerEvery     draw a tracer every Nth shot (1 = all, 0 = never)
+ * @property {'rifle'|'pistol'|'shotgun'|'none'} shell   ejected casing type
+ * @property {'fire'|'cycle'|'none'} ejectOn             when the casing leaves
+ * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'|'revolver'} soundClass
+ * @property {number} loudness        metres at which bots hear the shot
+ * @property {'rifle'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'} holdPose  third-person hold
+ * @property {'mag_rifle'|'mag_smg'|'shell'|'mag_bolt'|'belt_box'|'mag_pistol'|'cylinder'} reloadStyle  choreography id
+ * @property {'bolt'|'slide'|'pump'|'bolt_manual'|'cylinder'} action  the part that cycles when firing
+ * @property {string[]} parts         animatable named parts the weapon model must expose
+ * @property {string[]} anchors       anchor nodes the weapon model must expose (the five common ones + 'port' / 'load' on hand-loaded weapons)
+ * @property {number} length          overall model length in metres
+ * @property {number} weight          kg (viewmodel inertia)
+ * @property {{damage:number, range:number, fireRate:number, mobility:number, control:number}} ui  stat bars 0..100
+ */
+/**
+ * @typedef {Object} EquipmentDef
+ * @property {EquipmentId} id
+ * @property {number} index           wire index (position in EQUIPMENT_IDS)
+ * @property {string} name
+ * @property {'lethal'|'tactical'} slot
+ * @property {string} desc
+ * @property {number} count           carried at spawn
+ * @property {boolean} cookable
+ * @property {number} fuse            seconds from release (frag: from cook start) to detonation
+ * @property {number} radius          frag: damage radius; flash: max effect distance; smoke: cloud radius
+ * @property {number} innerRadius     frag: full damage inside
+ * @property {number} maxDamage
+ * @property {number} minDamage       frag: damage at the edge of radius
+ * @property {number} throwSpeed      m/s
+ * @property {number} throwLoft       radians added to the aim pitch
+ * @property {number} inheritVelocity fraction of the thrower's horizontal velocity added
+ * @property {number} gravity         m/s^2
+ * @property {number} restitution     bounce factor (multiplied with the surface bounce)
+ * @property {number} rollFriction    1/s horizontal damping while rolling
+ * @property {number} duration        smoke: cloud lifetime seconds
+ * @property {number} growTime        smoke: seconds to reach full radius
+ * @property {number} fadeTime        smoke: seconds of final fade
+ * @property {number} fullRadius      flash: full effect inside this distance
+ * @property {number} maxDuration     flash: seconds at intensity 1
+ * @property {number} minDuration     flash: seconds at the weakest effect
+ * @property {number} behindMult      flash: intensity multiplier when facing away
+ * @property {number} loudness        metres at which bots hear the detonation
+ */
+/**
+ * @typedef {Object} MeleeDef
+ * @property {'knife'} id
+ * @property {string} name
+ * @property {string} desc
+ * @property {number} reach        metres from the eye
+ * @property {number} halfAngle    cone half-angle (rad)
+ * @property {number} damage
+ * @property {number} cooldown     seconds between swings
+ * @property {number} swingTime    seconds the swing occupies the hands (no fire / ADS / reload / throw)
+ * @property {number} strikeDelay  seconds from swing start to the hit test
+ * @property {number} loudness
+ */
+
+// ================================================================== world ===
+
+/**
+ * @typedef {Object} SurfaceDef
+ * @property {string} id
+ * @property {number} index     wire index (position in SURFACE_IDS)
+ * @property {string} name
+ * @property {'concrete'|'dirt'|'sand'|'gravel'|'metal'|'wood'|'tile'|'soft'} footstep
+ * @property {'stone'|'plaster'|'dirt'|'sand'|'metal'|'wood'|'glass'|'rubber'|'soft'} impact
+ * @property {number} penCost   penetration cost per metre (Infinity = impenetrable)
+ * @property {number} bounce    grenade restitution 0..1
+ * @property {number[]} tints   sRGB 0xRRGGBB palette, entry 0 is the default
+ */
+/**
+ * @typedef {Object} PropBox  collision box in prop-local space
+ * @property {Vec3Tuple} min
+ * @property {Vec3Tuple} max
+ * @property {string} surface  surface id
+ * @property {number} pen      fixed penetration cost (Infinity = impenetrable)
+ * @property {boolean} decals  the visible faces coincide with this box (within 2 cm): bullet-hole decals may be placed on it
+ */
+/**
+ * @typedef {Object} PropDef
+ * @property {string} id
+ * @property {number} index
+ * @property {string} name
+ * @property {'container'|'crate'|'barrier'|'vehicle'|'industrial'|'street'|'furniture'|'nature'} category
+ * @property {Vec3Tuple} size        visual bounding size [x, y, z] in local space
+ * @property {string} surface        default surface id of its collision boxes
+ * @property {boolean} collide       false: purely decorative, no collision solids at all
+ * @property {boolean} bulletPass    true: its solids block players but not bullets / sight
+ * @property {boolean} penetrable    true: at least one box has a finite pen cost
+ * @property {number} pen            default fixed penetration cost of its boxes (Infinity = impenetrable)
+ * @property {PropBox[]} boxes       empty when collide is false
+ * @property {string[]} variants     visual variants; ['default'] when there is only one
+ * @property {boolean} anyYaw        true: may be placed at any yaw (only non-colliding props)
+ * @property {string|null} emitter   looping audio emitter id: 'generator'|'ac'|'fire'|null
+ * @property {{offset:Vec3Tuple, color:number, intensity:number, range:number, flicker:number}|null} light  auto-added LightDef
+ * @property {boolean} sway          has wind-animated parts
+ * @property {boolean} decals        at least one box takes bullet-hole decals (see PropBox.decals)
+ * @property {string} desc           one-line visual description (the visual brief)
+ */
+/** @typedef {'floor'|'wall'|'roof'|'block'|'step'|'trim'|'barrier'|'prop'} SolidKind */
+/**
+ * Axis-aligned box. ALL collision in the game is made of these.
+ * @typedef {Object} Solid
+ * @property {Vec3Tuple} min
+ * @property {Vec3Tuple} max
+ * @property {string} surface        surface id
+ * @property {number} surfaceIndex   SURFACES[surface].index
+ * @property {number} tint           resolved sRGB 0xRRGGBB
+ * @property {number} flags          SOLID.* bits (NO_DECAL is set by the builder on ramp steps, barriers and prop boxes without `decals`)
+ * @property {number} pen            -1: cost derived from surface and path length; >= 0: fixed cost (Infinity = never)
+ * @property {SolidKind} kind
+ * @property {number} prop           index into MapDef.props for kind 'prop', else -1
+ */
+/**
+ * @typedef {Object} PropInstance
+ * @property {string} type     prop id
+ * @property {number} x
+ * @property {number} y        height of the prop origin (its bottom)
+ * @property {number} z
+ * @property {number} yaw      radians; a multiple of PI/2 unless PropDef.anyYaw
+ * @property {string} variant  one of PropDef.variants
+ * @property {string} text     lettering for sign-like props ('' if none)
+ * @property {number} seed     uint32 for deterministic visual variation
+ */
+/**
+ * A static decal. In-plane basis: v ("height", the up direction of lettering) is +Y
+ * for the four wall normals and -Z (north) for normals +Y / -Y; u ("width") =
+ * cross(v, normal), so text reads left to right when seen from the side the normal
+ * points to (floor decal: u = +X; wall facing +Z: u = +X; wall facing +X: u = -Z).
+ * `rot` turns the (u, v) frame counter-clockwise about the normal, seen from that side.
+ * `arrow` points along +u; `tyre_marks`, `road_line` and `road_dash` run along u.
+ * @typedef {Object} Decal
+ * @property {string} kind     one of DECAL_KINDS
+ * @property {Vec3Tuple} pos   centre, on the surface
+ * @property {Vec3Tuple} normal axis-aligned unit normal of the surface it lies on
+ * @property {[number, number]} size  [width along u, height along v] metres
+ * @property {number} rot      radians about the normal (the builder takes degrees)
+ * @property {number} color    sRGB 0xRRGGBB, or -1 for the kind's default
+ * @property {string} text     for stencil_text / poster ('' otherwise)
+ * @property {number} opacity  0..1
+ * @property {number} seed     uint32
+ */
+/**
+ * @typedef {Object} LightDef
+ * @property {'point'|'spot'} kind
+ * @property {Vec3Tuple} pos
+ * @property {number} color      sRGB 0xRRGGBB
+ * @property {number} intensity  three.js light intensity (candela, physically based units)
+ * @property {number} range      metres (light distance cutoff)
+ * @property {Vec3Tuple} dir     spot direction, unit (point lights: [0,-1,0])
+ * @property {number} angle      spot cone half-angle (rad)
+ * @property {number} flicker    0 steady .. 1 strong flicker
+ * @property {'none'|'bulb'|'tube'|'flood'|'lantern'|'fire'} fixture  visible fitting the environment builds at pos
+ *   (a tube runs along world X, or along Z when |dir.z| > |dir.x|)
+ */
+/**
+ * @typedef {Object} Spawn
+ * @property {number} x
+ * @property {number} y   feet height
+ * @property {number} z
+ * @property {number} yaw radians
+ */
+/**
+ * @typedef {Object} Zone  named area for callouts and the minimap
+ * @property {string} id
+ * @property {string} name  shown in the HUD, e.g. 'WAREHOUSE'
+ * @property {Vec2Tuple} min [x, z]
+ * @property {Vec2Tuple} max [x, z]
+ */
+/**
+ * @typedef {Object} Opening  a door or window cut into a wall (visual trim hint)
+ * @property {'door'|'window'} kind
+ * @property {'x'|'z'} axis     axis the wall runs along
+ * @property {number} x         centre of the hole
+ * @property {number} y         centre height of the hole
+ * @property {number} z
+ * @property {number} width     along `axis`
+ * @property {number} height
+ * @property {number} thickness wall thickness
+ * @property {string} surface   wall surface id
+ * @property {string} frame     frame surface id ('' = no frame)
+ */
+/**
+ * @typedef {Object} RampVisual  smooth wedge drawn instead of the hidden collision steps
+ * @property {Vec3Tuple} min
+ * @property {Vec3Tuple} max
+ * @property {'+x'|'-x'|'+z'|'-z'} dir  uphill direction (rises from min.y to max.y)
+ * @property {string} surface
+ * @property {number} tint      resolved sRGB colour
+ */
+/**
+ * @typedef {Object} Cable  hanging wire between two points (visual only)
+ * @property {Vec3Tuple} a
+ * @property {Vec3Tuple} b
+ * @property {number} sag        metres at mid span
+ * @property {number} thickness  metres
+ */
+/**
+ * @typedef {Object} CameraShot  one key of the menu / loading cinematic path
+ * @property {Vec3Tuple} pos
+ * @property {Vec3Tuple} look
+ */
+/**
+ * @typedef {Object} LightingPreset
+ * @property {string} timeOfDay      label, e.g. 'golden hour'
+ * @property {Vec3Tuple} sunDir      unit vector pointing from the ground TOWARD the sun
+ * @property {number} sunColor       sRGB 0xRRGGBB
+ * @property {number} sunIntensity   DirectionalLight intensity
+ * @property {number} skyTurbidity   three Sky addon
+ * @property {number} skyRayleigh
+ * @property {number} skyMie         mieCoefficient
+ * @property {number} skyMieG        mieDirectionalG
+ * @property {number} ambientIntensity  image-based lighting multiplier
+ * @property {number} fogColor       sRGB 0xRRGGBB
+ * @property {number} fogDensity     exponential fog density
+ * @property {number} exposure       tone mapping exposure
+ * @property {{temperature:number, tint:number, contrast:number, saturation:number, splitTone:number, vignette:number}} grade
+ * @property {Vec2Tuple} windDir     unit horizontal [x, z]
+ * @property {number} windStrength   0..1
+ * @property {number} dust           0..1 airborne dust density
+ * @property {'harbour'|'desert'|'range'} ambience  audio ambience bed
+ * @property {'harbour'|'desert'|'range'} backdrop  what the environment builds beyond the walls
+ */
+/**
+ * @typedef {Object} MapDef
+ * @property {string} id
+ * @property {string} name
+ * @property {string} blurb                 one-line description for the lobby
+ * @property {{min:Vec3Tuple, max:Vec3Tuple}} bounds  playable volume
+ * @property {Solid[]} solids               authored solids first, then prop solids
+ * @property {number} worldSolidCount       solids[0 .. worldSolidCount-1] are authored
+ * @property {PropInstance[]} props
+ * @property {Decal[]} decals
+ * @property {LightDef[]} lights            at most MAP_MAX_LIGHTS
+ * @property {{alpha:Spawn[], bravo:Spawn[], ffa:Spawn[]}} spawns
+ * @property {Zone[]} zones
+ * @property {LightingPreset} lighting
+ * @property {{minX:number, minZ:number, maxX:number, maxZ:number}} minimap
+ * @property {Opening[]} openings
+ * @property {RampVisual[]} ramps
+ * @property {Cable[]} cables
+ * @property {{y:number, min:Vec2Tuple, max:Vec2Tuple}|null} water  water plane (level y) or null
+ * @property {CameraShot[]} cinematic       at least 2 shots
+ * @property {number} hash                  uint32 of the collision data and spawns; the server sends it as MatchInfo.mapHash and the client refuses to play on a mismatch
+ */
+/**
+ * @typedef {Object} MapMeta  registry entry (see shared/maps/index.js)
+ * @property {string} id
+ * @property {string} name
+ * @property {string} blurb
+ * @property {boolean} devOnly    not offered in the lobby unless nothing else is available
+ * @property {boolean} available  its file loaded and built without error
+ */
+
+// ============================================================= simulation ===
+
+/**
+ * One tick of player input. Sent as [seq, buttons, yaw, pitch, slot, rt].
+ * @typedef {Object} InputCmd
+ * @property {number} seq      strictly increasing per client, starts at 1
+ * @property {number} buttons  BUTTON.* bits
+ * @property {number} yaw      radians, rounded to ANGLE_DECIMALS, wrapped to (-PI, PI]
+ * @property {number} pitch    radians, rounded, clamped to +-PITCH_LIMIT
+ * @property {0|1} slot        weapon slot the player wants active
+ * @property {number} rt       server time (integer ms) remote players were rendered at
+ */
+/**
+ * The complete simulated state of one player. Field list and order are
+ * defined by PLAYER_STATE_FIELDS in shared/playerState.js. Timers are seconds.
+ * @typedef {Object} PlayerState
+ * @property {number} id
+ * @property {TeamId} team
+ * @property {boolean} alive
+ * @property {number} health          0..100 (float while regenerating)
+ * @property {number} spawnProt       seconds of spawn protection left
+ * @property {number} x               feet centre
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} yaw             copied from the last cmd
+ * @property {number} pitch
+ * @property {boolean} onGround
+ * @property {boolean} crouched       hull is at crouch height (true while sliding)
+ * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
+ * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
+ * @property {boolean} sliding
+ * @property {number} slideTimer      seconds left in the slide
+ * @property {number} slideCooldown   seconds until another slide may start
+ * @property {number} slideDirX       unit XZ slide direction
+ * @property {number} slideDirZ
+ * @property {number} fallPeakY       highest y since last on ground (fall damage)
+ * @property {number} stepDist        metres walked since the last footstep
+ * @property {number} groundSurface   surface index under the feet, -1 airborne
+ * @property {number} prevButtons     buttons of the previous cmd (edge detection)
+ * @property {number} lastSeq         seq of the last cmd applied
+ * @property {[WeaponId, WeaponId]} weapons  slot 0 primary, slot 1 secondary
+ * @property {'flash'|'smoke'} tactical
+ * @property {0|1} slot               weapon currently in the hands
+ * @property {-1|0|1} nextSlot        slot being switched to while holstering, else -1
+ * @property {number} switchTimer     seconds left of the holster (nextSlot >= 0) or draw (nextSlot < 0)
+ * @property {[number, number]} ammo      rounds in the magazine per slot
+ * @property {[number, number]} reserve   reserve rounds per slot
+ * @property {number} fireCooldown    seconds until the next shot is allowed, counted down at the START of each tick (may dip to -DT to keep the average rate exact)
+ * @property {number} fireBuffer      seconds a buffered trigger press stays valid (any fire mode; frozen during sprint-out and SHELL_END)
+ * @property {number} sprintOutTimer  seconds until firing is allowed after sprinting
+ * @property {number} adsProgress     0 hip .. 1 aimed
+ * @property {boolean} aiming         ADS was wanted on the last tick (adsProgress is moving toward 1); pairs adsIn / adsOut
+ * @property {number} bloom           radians of accumulated spread: grows per shot, holds while burstTimer > 0, then decays
+ * @property {number} burstShots      shots in the current burst (recoil pattern index)
+ * @property {number} burstTimer      seconds until burstShots resets
+ * @property {number} cycleTimer      seconds left of cycleDelay + cycleTime (bolt / pump)
+ * @property {number} reloadPhase     RELOAD.*
+ * @property {number} reloadTimer     seconds ELAPSED in the current reload phase
+ * @property {boolean} reloadEmpty    the reload started with an empty magazine
+ * @property {boolean} reloadInserted ammo already added in this phase / shell cycle
+ * @property {number} lethalCount
+ * @property {number} tacticalCount
+ * @property {number} equipPhase      EQUIP_PHASE.*
+ * @property {number} equipKind       EQUIP_KIND.* being cooked / thrown
+ * @property {number} equipTimer      seconds ELAPSED in the current equip phase
+ * @property {number} cookTimer       seconds the frag has been cooking
+ * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > 0)
+ */
+/**
+ * @typedef {Object} ShotAction  one trigger pull (all pellets)
+ * @property {WeaponId} weapon
+ * @property {number} weaponIndex
+ * @property {number} seq         cmd seq that fired
+ * @property {number} seed        shotSeed(playerId, seq)
+ * @property {number} ox          eye position at the shot
+ * @property {number} oy
+ * @property {number} oz
+ * @property {number} yaw         cmd aim
+ * @property {number} pitch
+ * @property {number} spread      cone half-angle used for every pellet (rad)
+ * @property {number} pellets
+ * @property {number} burstIndex  burstShots before this shot
+ * @property {number} subTick     seconds (0 .. DT) the weapon had already been ready before this tick: -fireCooldown at the moment of firing. Presenting the shot DT - subTick late puts a burst on the exact fireInterval grid.
+ */
+/**
+ * @typedef {Object} ThrowAction
+ * @property {EquipmentId} kind
+ * @property {number} ox          launch point: throwOrigin(eye, yaw) clamped into the thrower's own hull (the eye itself for a frag cooked to the end)
+ * @property {number} oy
+ * @property {number} oz
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} fuse  seconds left (frag: fuse minus cook time; <= 0 means it detonates in the hand)
+ */
+/**
+ * Discrete actions produced by ONE stepPlayer call. Reset with resetSimOut
+ * before each call. At most one shot / throw per tick.
+ * @typedef {Object} SimOut
+ * @property {boolean} jumped
+ * @property {boolean} landed          airborne -> grounded this tick (never set by a ground snap down stairs)
+ * @property {number} landSpeed       downward speed at touchdown (m/s)
+ * @property {number} fallDamage      damage the server must apply (0 = none)
+ * @property {boolean} slideStart
+ * @property {boolean} slideEnd
+ * @property {boolean} footstep
+ * @property {number} footstepSurface surface index
+ * @property {number} footstepKind    STEP_KIND.*
+ * @property {number} stepY           signed metres the feet were snapped this tick without leaving the ground: + step-up, - step-down (camera smoothing)
+ * @property {boolean} fired
+ * @property {ShotAction} shot        valid when fired
+ * @property {boolean} dryFire        FIRE press edge on an empty, idle weapon (hands free, not reloading)
+ * @property {boolean} cycleStart     bolt / pump cycle begins this tick
+ * @property {boolean} reloadStart
+ * @property {boolean} reloadInsert   magazine ammo added, or one shell inserted
+ * @property {boolean} reloadEnd      reload finished normally
+ * @property {boolean} reloadCancel   reload aborted (switch, melee, throw, shell reload interrupted by fire)
+ * @property {boolean} switchStart    holster began
+ * @property {number} switchTo        slot being switched to (valid with switchStart)
+ * @property {boolean} switchEnd      new weapon is up and ready
+ * @property {boolean} adsIn          aiming began (state.aiming false -> true); always followed by exactly one adsOut
+ * @property {boolean} adsOut         aiming ended (state.aiming true -> false), whatever adsProgress had reached
+ * @property {boolean} meleeStart     swing began
+ * @property {boolean} meleeStrike    hit test moment (strikeDelay after the start)
+ * @property {number} equipStart      EQUIP_KIND.* that began cooking / winding up this tick, else 0
+ * @property {boolean} thrown
+ * @property {ThrowAction} throwAction valid when thrown
+ */
+/**
+ * @typedef {Object} MoveResult  written by CollisionWorld.moveBox
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {boolean} hitX       movement was blocked along X
+ * @property {boolean} hitY       blocked along Y (floor or ceiling)
+ * @property {boolean} hitZ
+ * @property {boolean} onGround   standing on a solid after the move
+ * @property {number} groundSolid index of the solid stood on, -1
+ * @property {number} stepped     signed metres the box was snapped vertically by the step logic: + onto an obstacle, - down onto a lower surface (the snap only, not the ordinary fall of the same call)
+ */
+/**
+ * @typedef {Object} RayHit  written by CollisionWorld.raycast
+ * @property {number} t        distance along the ray
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} nx       axis-aligned unit normal of the face hit
+ * @property {number} ny
+ * @property {number} nz
+ * @property {number} solid    index into the world's solids
+ * @property {number} surface  surface index
+ */
+/**
+ * @typedef {Object} BulletImpact
+ * @property {number} t
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} nx       normal of the face (pointing out of the solid)
+ * @property {number} ny
+ * @property {number} nz
+ * @property {number} solid
+ * @property {number} surface  surface index
+ * @property {boolean} exit    false: entry hole; true: exit hole after a penetration
+ * @property {number} mul      damage multiplier of the bullet AFTER this impact
+ */
+/**
+ * @typedef {Object} BulletTrace  written by CollisionWorld.traceBullet
+ * @property {number} count          number of valid entries in impacts
+ * @property {BulletImpact[]} impacts preallocated, entry and exit records in order of t
+ * @property {number} endT           distance at which the bullet stopped (== maxDist if it never did)
+ * @property {boolean} stopped       true: it ended inside a solid; false: flew to maxDist
+ */
+/**
+ * A grenade in flight as simulated by shared/sim/projectiles.js (server, client prediction, viewer).
+ * @typedef {Object} SimProjectile
+ * @property {number} id        unique per match (negative for a not yet confirmed client prediction)
+ * @property {EquipmentId} kind
+ * @property {number} kindIndex equipment wire index
+ * @property {number} owner     thrower player id
+ * @property {number} x         centre
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} fuse      seconds left
+ * @property {boolean} resting  lying / rolling on a floor
+ * @property {number} bounceCooldown seconds until the next bounce may be reported
+ * @property {boolean} alive    false once it exploded or left the world
+ */
+/**
+ * @typedef {Object} ProjectileStepOut  written by stepProjectile
+ * @property {boolean} bounced  a bounce worth a sound happened this tick
+ * @property {number} speed     speed before that impact (m/s)
+ * @property {number} surface   surface index hit
+ * @property {number} x         bounce contact point
+ * @property {number} y
+ * @property {number} z
+ * @property {boolean} exploded the fuse ran out this tick (the explosion centre is the projectile's x, y, z)
+ * @property {boolean} lost     it fell out of the world (no explosion)
+ */
+/**
+ * @typedef {Object} PlayerHit  written by rayVsPlayer
+ * @property {number} t
+ * @property {number} zone  ZONE.*
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ */
+
+// ============================================================== rooms/match ===
+
+/**
+ * @typedef {Object} RoomSettings
+ * @property {string} mapId
+ * @property {ModeId} mode
+ * @property {number} scoreLimit     one of SCORE_LIMITS[mode]
+ * @property {number} timeLimit      minutes, one of TIME_LIMITS
+ * @property {number} botCount       0..MAX_BOTS bots wanted (capped so the room never exceeds MAX_PLAYERS)
+ * @property {'recruit'|'regular'|'veteran'} botDifficulty
+ * @property {boolean} isPublic      joinable through Quick Play
+ */
+/**
+ * @typedef {Object} LobbyPlayer
+ * @property {number} id        1..255, unique in the room
+ * @property {string} name
+ * @property {TeamId} team      0 in FFA
+ * @property {boolean} isBot
+ * @property {boolean} isHost
+ * @property {Loadout} loadout
+ * @property {number} ping      ms (0 for bots)
+ * @property {boolean} loaded   in a running match and finished loading the map
+ */
+/**
+ * @typedef {Object} RoomState  full lobby state, re-sent on every change
+ * @property {string} code      5 character room code
+ * @property {number} hostId
+ * @property {'lobby'|'match'} phase
+ * @property {RoomSettings} settings
+ * @property {LobbyPlayer[]} players  humans and bots, ascending id
+ * @property {number} maxPlayers
+ */
+/**
+ * @typedef {Object} ScoreRow
+ * @property {number} id
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} score
+ * @property {number} ping    ms
+ * @property {number} streak  current kill streak
+ */
+/**
+ * @typedef {Object} SweepInfo  an active Recon Sweep
+ * @property {TeamId} team  team that sees enemies (0 in FFA)
+ * @property {number} id    player who earned it (the only viewer in FFA)
+ * @property {number} until server ms
+ */
+/**
+ * @typedef {Object} MatchInfo  sent with matchStart (also to a mid-match joiner)
+ * @property {number} matchId
+ * @property {string} mapId
+ * @property {number} mapHash      MapDef.hash of the server's map; the client compares it with its own build of the map
+ * @property {ModeId} mode
+ * @property {number} scoreLimit
+ * @property {number} timeLimitMs
+ * @property {number} phase        PHASE.*
+ * @property {number} phaseEndsAt  server ms the current phase ends (0 = open ended)
+ * @property {number} serverTime   server ms when the message was built
+ * @property {number} tick
+ * @property {[number, number]} teamScores  [ALPHA, BRAVO]
+ * @property {ScoreRow[]} scores
+ * @property {SweepInfo[]} sweeps
+ */
+/**
+ * @typedef {Object} ResultRow  final scoreboard row (self-contained: survives players leaving)
+ * @property {number} id
+ * @property {string} name
+ * @property {TeamId} team
+ * @property {boolean} isBot
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} score
+ * @property {number} headshots
+ * @property {number} bestStreak
+ */
+/**
+ * @typedef {Object} MatchResult
+ * @property {number} matchId
+ * @property {ModeId} mode
+ * @property {string} mapId
+ * @property {'score'|'time'|'forfeit'} reason
+ * @property {boolean} draw
+ * @property {TeamId} winnerTeam   0 in FFA or on a draw
+ * @property {number} winnerId     FFA winner id, else 0
+ * @property {[number, number]} teamScores
+ * @property {ResultRow[]} rows    sorted by score descending
+ * @property {number} mvpId        highest score (0 if nobody scored)
+ * @property {number} durationMs
+ * @property {number} returnAt     server ms at which everyone returns to the lobby
+ */
+
+// =============================================================== snapshot ===
+
+/**
+ * What everyone else sees of a player. Wire: [id, flags, x, y, z, yaw, pitch, weapon, health]
+ * with positions in cm and angles in mrad.
+ * @typedef {Object} PublicPlayerState
+ * @property {number} id
+ * @property {number} flags   PFLAG.* bits: alive, crouched, sprinting, sliding, ads, reloading, firing, onGround, spawnProt, switching, equip, melee
+ * @property {number} x       feet centre
+ * @property {number} y
+ * @property {number} z
+ * @property {number} yaw
+ * @property {number} pitch
+ * @property {number} weapon  wire index of the weapon in the hands
+ * @property {number} health  integer 0..100
+ */
+/**
+ * @typedef {Object} ProjectileState  a grenade in flight
+ * @property {number} id     unique per match
+ * @property {number} kind   equipment wire index
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} owner  thrower player id
+ */
+/**
+ * @typedef {Object} SmokeState  an active smoke cloud
+ * @property {number} id     the projId that created it
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} radius full radius in metres
+ * @property {number} until  server ms when it is gone (started at until - duration)
+ */
+/**
+ * Decoded snapshot.
+ * @typedef {Object} Snapshot
+ * @property {number} tick
+ * @property {number} time        server ms of this tick
+ * @property {number} ack         last cmd seq applied for the recipient
+ * @property {number} phase       PHASE.*
+ * @property {number} timeLeft    ms left in the current phase (0 = open ended)
+ * @property {[number, number]} teamScores
+ * @property {PlayerState|null} self  the recipient's full state after `ack` (null until it has an entity)
+ * @property {PublicPlayerState[]} players  every OTHER player that has an entity (alive or dead)
+ * @property {ProjectileState[]} projectiles
+ * @property {SmokeState[]} smokes
+ * @property {GameEvent[]} events  everything that happened since the previous snapshot, in order
+ * @property {ScoreRow[]|null} scores  present only when the scoreboard changed (and once a second for pings)
+ */
+
+// ================================================================= events ===
+// Authoritative events carried in snapshots. `type` is the discriminator.
+// Every event also carries an EventStamp: the server stamps `tick` in
+// Match.emit, the wire carries it as an age relative to the snapshot, and
+// unpackEvent restores `tick` and `time`.
+
+/**
+ * @typedef {Object} EventStamp
+ * @property {number} tick  server tick the event happened on
+ * @property {number} time  server ms of that tick (filled by unpackEvent; the server may leave it unset)
+ */
+
+/**
+ * A weapon fired. `ends` holds one record per pellet: x, y, z of where the
+ * pellet stopped (metres) followed by its HIT_KIND.
+ * @typedef {Object} FireEvent
+ * @property {'fire'} type
+ * @property {number} id     shooter
+ * @property {number} w      weapon wire index
+ * @property {number} seq    cmd seq (lets the shooter match its prediction)
+ * @property {number} ox     eye origin
+ * @property {number} oy
+ * @property {number} oz
+ * @property {number[]} ends flat [x, y, z, kind] * pellets
+ */
+/**
+ * @typedef {Object} HitEvent
+ * @property {'hit'} type
+ * @property {number} victim
+ * @property {number} attacker  0 for fall / world damage
+ * @property {number} dmg       integer damage applied (summed over the pellets of one shot)
+ * @property {number} zone      ZONE.* of the most damaging pellet (ZONE.NONE for explosions, falls)
+ * @property {number} x         hit point
+ * @property {number} y
+ * @property {number} z
+ * @property {number} hp        victim health after the hit (integer)
+ * @property {boolean} fatal
+ * @property {number} cause     index into CAUSE_IDS
+ * @property {number} sx        source position (attacker eye or explosion centre)
+ * @property {number} sy
+ * @property {number} sz
+ */
+/**
+ * @typedef {Object} KillEvent
+ * @property {'kill'} type
+ * @property {number} killer    0 for fall / world; equals victim for suicide
+ * @property {number} victim
+ * @property {number} cause     index into CAUSE_IDS
+ * @property {boolean} headshot
+ * @property {number[]} assists player ids
+ * @property {number} dist      metres between killer and victim
+ * @property {number} medals    MEDAL.* bits earned by the killer
+ * @property {number} streak    killer's streak after this kill
+ * @property {number} score     points awarded to the killer (kill + bonuses)
+ * @property {number} killerHp  killer health at that moment
+ * @property {number} x         victim feet position at death
+ * @property {number} y
+ * @property {number} z
+ * @property {number} dx        unit horizontal direction of the killing force
+ * @property {number} dz
+ */
+/**
+ * @typedef {Object} SpawnEvent
+ * @property {'spawn'} type
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} yaw
+ * @property {number} w0   primary wire index
+ * @property {number} w1   secondary wire index
+ * @property {number} tac  tactical equipment wire index
+ */
+/**
+ * A grenade left a hand. Carries the full launch state so a client can show or
+ * simulate the flight (shared/sim/projectiles.js) without waiting for snapshots.
+ * @typedef {Object} ThrowEvent
+ * @property {'throw'} type
+ * @property {number} id      thrower
+ * @property {number} kind    equipment wire index
+ * @property {number} projId
+ * @property {number} x       launch position
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx      launch velocity (m/s)
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} fuse    seconds left at launch
+ */
+/**
+ * A grenade went off. For smoke this is the pop; the cloud itself is in Snapshot.smokes.
+ * @typedef {Object} ExplodeEvent
+ * @property {'explode'} type
+ * @property {number} kind    equipment wire index
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} owner
+ * @property {number} projId
+ */
+/**
+ * @typedef {Object} MeleeEvent
+ * @property {'melee'} type
+ * @property {number} id
+ * @property {number} hit      HIT_KIND.*
+ * @property {number} x        strike point (end of reach on a miss)
+ * @property {number} y
+ * @property {number} z
+ * @property {number} surface  surface index for a world hit, else -1
+ * @property {number} victim   player id for a player hit, else 0
+ */
+/**
+ * @typedef {Object} ReloadEvent
+ * @property {'reload'} type
+ * @property {number} id
+ * @property {number} w      weapon wire index
+ * @property {boolean} empty
+ */
+/**
+ * @typedef {Object} AnnounceEvent
+ * @property {'announce'} type
+ * @property {number} code  ANNOUNCE.*
+ * @property {number} team  subject team or 0
+ * @property {number} id    subject player or 0
+ */
+/**
+ * A kill streak milestone (every SWEEP_EVERY_KILLS kills grants a Recon Sweep).
+ * @typedef {Object} StreakEvent
+ * @property {'streak'} type
+ * @property {number} id
+ * @property {number} count
+ * @property {number} team
+ * @property {number} sweepUntil  server ms the sweep lasts until, 0 if this milestone grants none
+ */
+/**
+ * @typedef {Object} BounceEvent  a grenade bounced
+ * @property {'bounce'} type
+ * @property {number} projId
+ * @property {number} kind
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} speed    impact speed m/s
+ * @property {number} surface  surface index
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent) & EventStamp} GameEvent */
+
+// ================================================================= client ===
+
+/**
+ * Persisted user settings (localStorage key 'breachline.settings.v1').
+ * @typedef {Object} Settings
+ * @property {string} callsign          '' until the player enters one
+ * @property {Loadout} loadout
+ * @property {number} sensitivity       0.1..10, default 1 (1 = 0.0022 rad per mouse count)
+ * @property {number} adsSensitivity    0.2..2 multiplier while aiming, default 1
+ * @property {boolean} invertY          default false
+ * @property {number} fov               70..110 horizontal degrees at 16:9, default 90
+ * @property {number} volMaster         0..1, default 0.8
+ * @property {number} volEffects        0..1, default 1
+ * @property {number} volAmbience       0..1 ambience + music, default 0.7
+ * @property {number} volUi             0..1, default 0.8
+ * @property {boolean} muted            default false
+ * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
+ * @property {boolean} adsToggle        false = hold to aim (default)
+ * @property {boolean} crouchToggle     false = hold to crouch (default)
+ * @property {boolean} showFps          default false
+ * @property {boolean} showPing         default true
+ */
+/** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
+/**
+ * Passed to every subsystem update.
+ * @typedef {Object} FrameInfo
+ * @property {number} now         performance.now() ms at the start of the frame
+ * @property {number} dt          seconds since the previous frame, clamped to 0.1
+ * @property {number} time        seconds since the app started
+ * @property {number} frame       frame counter
+ * @property {number} alpha       0..1 position inside the current fixed step (written by game)
+ * @property {number} serverTime  estimated server ms now (written by game; 0 offline)
+ * @property {number} renderTime  server ms remote entities are drawn at: serverTime - interpDelay, where interpDelay adapts between INTERP_DELAY_MS and INTERP_DELAY_MAX_MS (CONTRACT 7.5)
+ * @property {AppState} state
+ */
+/**
+ * A remote player as rendered this frame (interpolated). Objects are reused
+ * between frames: never keep a reference.
+ * @typedef {Object} RemotePlayerView
+ * @property {number} id
+ * @property {string} name
+ * @property {TeamId} team
+ * @property {boolean} isBot
+ * @property {boolean} enemy     relative to the local player (always true in FFA)
+ * @property {boolean} alive     THE visibility flag for the soldier: false from the moment the kill event is drained until renderTime reaches the respawn (CONTRACT 7.5)
+ * @property {number} x          feet centre
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx         m/s, derived from the snapshots
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} yaw
+ * @property {number} pitch
+ * @property {number} flags      PFLAG.* bits
+ * @property {WeaponId} weaponId weapon in the hands
+ * @property {number} health
+ */
+/**
+ * The local camera / player as rendered this frame.
+ * @typedef {Object} LocalView
+ * @property {boolean} active      a local player entity exists
+ * @property {boolean} alive
+ * @property {boolean} firstPerson true while the camera is in the player's eyes
+ * @property {number} x            eye position (render interpolated, error smoothed)
+ * @property {number} y
+ * @property {number} z
+ * @property {number} yaw          view yaw including recoil
+ * @property {number} pitch
+ * @property {number} fov          current vertical FOV in degrees
+ * @property {number} speed        horizontal speed m/s
+ * @property {number} adsProgress
+ * @property {number} crouchT
+ * @property {boolean} onGround
+ * @property {boolean} sprinting
+ * @property {boolean} sliding
+ * @property {WeaponId} weaponId
+ * @property {number} health
+ */
+/**
+ * One pellet as traced on the client (prediction for local shots, re-traced
+ * from the server end point for remote shots). Pooled: never keep a reference.
+ * @typedef {Object} PelletTrace
+ * @property {number} dx       unit direction
+ * @property {number} dy
+ * @property {number} dz
+ * @property {number} ex       end point
+ * @property {number} ey
+ * @property {number} ez
+ * @property {number} hit      HIT_KIND.* at the end point
+ * @property {number} count    valid entries in impacts
+ * @property {BulletImpact[]} impacts  world entry / exit impacts along the pellet
+ */
+/**
+ * Payload of EV.LOCAL_FIRE and EV.REMOTE_FIRE.
+ * @typedef {Object} ShotEvent
+ * @property {boolean} local
+ * @property {number} playerId
+ * @property {WeaponId} weaponId
+ * @property {number} seq
+ * @property {number} burstIndex   0 for remote shots
+ * @property {boolean} ads         shooter was aiming (local: adsProgress > 0.5; remote: PFLAG.ADS)
+ * @property {number} delay        seconds (0 .. DT) audio should hold the shot back so bursts keep an even cadence (pass to ctx.audio.play as `delay`); visuals may ignore it
+ * @property {number} ox           eye origin
+ * @property {number} oy
+ * @property {number} oz
+ * @property {number} pelletCount
+ * @property {PelletTrace[]} pellets  valid up to pelletCount
+ */
+
+/**
+ * Parsed URL parameters (ctx.params; CONTRACT 11.1). Absent parameters are null / false / 0.
+ * @typedef {Object} Params
+ * @property {string|null} room      normalised room code from ?room= (cleared by core once that room was left)
+ * @property {boolean} autoplay
+ * @property {string|null} map       a MAP_IDS id
+ * @property {ModeId|null} mode
+ * @property {number|null} bots      0..11
+ * @property {boolean} botplay
+ * @property {{x:number, y:number, z:number, yaw:number, pitch:number}|null} cam  free camera pose, angles already converted to RADIANS
+ * @property {'low'|'medium'|'high'|'ultra'|null} quality
+ * @property {boolean} mute
+ * @property {boolean} nohud
+ * @property {number|null} time      seconds; pins FrameInfo.time
+ * @property {boolean} offline
+ * @property {number} dummies        0 when absent
+ * @property {boolean} debug
+ */
+/**
+ * Render quality parameters (the `params` of EV.QUALITY_CHANGED; table in CONTRACT 9.4).
+ * textureSize and aoBakeSamples only take effect at the next world load; all others apply live.
+ * @typedef {Object} QualityParams
+ * @property {number} pixelRatioMax
+ * @property {number} shadowMapSize
+ * @property {boolean} ao
+ * @property {boolean} bloom
+ * @property {'fxaa'|'smaa'} aa
+ * @property {boolean} grain
+ * @property {number} textureSize     512 or 1024
+ * @property {number} anisotropy
+ * @property {number} particleScale   multiplier on particle counts
+ * @property {number} decalMax        bullet-hole pool size
+ * @property {number} staticLights    live map lights
+ * @property {number} dynamicLights   live flash lights
+ * @property {number} aoBakeSamples   rays per vertex for the world AO bake
+ */
+
+// ============================================================ server / bots ===
+
+/**
+ * What a bot brain returns every tick. The server builds the InputCmd from it.
+ * @typedef {Object} BotInput
+ * @property {number} buttons  BUTTON.* bits
+ * @property {number} yaw      radians, any real (the server wraps and rounds)
+ * @property {number} pitch    radians (the server clamps and rounds)
+ * @property {0|1} slot
+ */
+/**
+ * @typedef {Object} BotBrain
+ * @property {(dt: number) => BotInput} think      called exactly once per tick, also while dead
+ * @property {(ev: GameEvent) => void} onEvent     every match event, in emission order
+ * @property {() => void} dispose
+ */
+/**
+ * @typedef {Object} BotPlayerView  one entity as seen through BotMatchApi.players()
+ * @property {number} id
+ * @property {TeamId} team
+ * @property {boolean} alive
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} yaw
+ * @property {number} pitch
+ * @property {number} crouchT
+ * @property {number} health
+ * @property {WeaponId} weaponId
+ * @property {boolean} protected  spawn protection is active: immune to every damage except fall / world, and bullets pass through
+ * @property {boolean} firing     fired within FIRING_FLAG_MS
+ */
+/**
+ * @typedef {Object} HeardSound
+ * @property {'gunfire'|'explosion'|'footstep'|'reload'|'bounce'} kind
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} sourceId  player id that made it (0 unknown)
+ * @property {TeamId} team      team of the source
+ * @property {number} time      server ms
+ * @property {number} loudness  metres at which it can be heard
+ */
+/**
+ * The only view of a match a bot brain may use (CONTRACT 6.6). Arrays returned
+ * by players(), projectiles(), smokes(), heard() are reused: never retain them.
+ * @typedef {Object} BotMatchApi
+ * @property {import('./sim/world.js').CollisionWorld} world
+ * @property {MapDef} mapDef
+ * @property {ModeId} mode
+ * @property {() => number} time            server ms
+ * @property {() => number} tick
+ * @property {() => number} phase           PHASE.*
+ * @property {(id: number) => PlayerState} self   the bot's OWN full state, read-only
+ * @property {() => BotPlayerView[]} players
+ * @property {(idA: number, idB: number) => boolean} isEnemy
+ * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} lineOfSight   world and smoke
+ * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} smokeBlocked  segmentBlockedBySmoke (shared/ballistics.js) with the live clouds
+ * @property {(fromId: number, toId: number) => boolean} canSee   eye to head or chest, no FOV test
+ * @property {(id: number) => HeardSound[]} heard   drained on call
+ * @property {() => Array<{id:number, kind:number, x:number, y:number, z:number, vx:number, vy:number, vz:number, owner:number, team:number, fuseLeft:number}>} projectiles
+ * @property {() => SmokeState[]} smokes
+ * @property {(id: number) => number} flashedUntil  server ms
+ * @property {(team: number) => Spawn[]} spawns     0 = FFA list
+ * @property {() => number} random                  match-seeded [0, 1)
+ */
+
+export {};
+```
+
+---
+
+## 4. Protocol
+
+One WebSocket per client at `ws(s)://<location.host>/ws`. Text frames only, JSON, reliable and
+ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
+
+### 4.1 Framing and versioning
+
+- **Cold messages** are objects `{"t": "<type>", ...fields}` — encode with `encode(type, fields)`.
+- **Hot messages** are arrays whose first element is a numeric code: `HOT.INPUT = 1`,
+  `HOT.PING = 2`, `HOT.SNAPSHOT = 3`, `HOT.PONG = 4` — encode with `encodeInput`, `encodePing`,
+  `encodeSnapshot` / `encodeSnapshotPacked`, `encodePong`.
+- `decode(raw)` accepts a string or Buffer and returns `{t, ...}` for both kinds, or `null` for
+  anything malformed (never throws). Hot messages decode to `{t:'input', cmds}`,
+  `{t:'ping', clientTime}`, `{t:'pong', clientTime, serverTime}`, `{t:'snapshot', snap}`.
+  **The four hot types exist only in array form**: an object frame whose `t` is `input`, `ping`,
+  `pong` or `snapshot` decodes to `null`, so every cmd the server ever sees has passed `readCmd`
+  (finite numbers, wrapped / clamped angles, `slot` 0 or 1, `seq` an integer 1..`MAX_SEQ`) and no
+  input message carries more than `MAX_CMDS_PER_MESSAGE` cmds.
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **2**) and
+  `build: BUILD_ID` (`shared/build.js`: `GAME_VERSION` + a hash of every gameplay table, e.g.
+  `1.0.0+3fa94c1d`). If either differs from the server's (a missing `build` counts as different)
+  the server replies `error {code:'VERSION'}` and closes the socket with code 4001; the client
+  shows "Game updated — reload the page" on the disconnected overlay and does not reconnect.
+  Bump `PROTOCOL_VERSION` whenever any wire layout or `PLAYER_STATE_FIELDS` changes; `BUILD_ID`
+  changes by itself whenever a constant, weapon, equipment, surface or prop value changes. The
+  hash cannot see *code*, so a change to how the simulation behaves (anything in `shared/sim`,
+  the `det*` functions, `ballistics.js`, `pose.js`) that leaves every table alone MUST bump
+  `SIM_REVISION` in `shared/constants.js`: it is one of the hashed constants, which makes a
+  client that still runs the older simulation reload instead of mispredicting. Map geometry is
+  covered by `MatchInfo.mapHash` (7.1).
+- The server calls `validateClientMessage(msg)` on every decoded message; a non-null result →
+  `error {code:'BAD_MESSAGE'}` (message dropped). Unknown `t` is `BAD_MESSAGE` too. A frame that
+  `decode` rejects is dropped the same way.
+- Frame size: the server creates its `WebSocketServer` with
+  `maxPayload: MAX_CLIENT_FRAME_BYTES` (4096); `ws` closes a socket that sends more.
+- Rate limits (server): `input` ≤ 120 messages/s, `chat` ≤ 4 per 3 s, everything else ≤ 20/s.
+  Excess messages are dropped with `error {code:'RATE_LIMIT'}`; 5 violations within 10 s close the
+  socket (code 4008). A sequence gap in `input` (4.5) counts as one violation.
+- Close codes (`WS_CLOSE`): 4001 version, 4008 abuse, 4009 server shutting down, 1000 normal. The
+  client never auto-reconnects after 4001 or 4008 (9.2).
+
+### 4.2 Client → server
+
+| `t` (constant) | Fields | When / rules | Replies |
+|---|---|---|---|
+| `hello` (`C2S.HELLO`) | `v: number`, `build: string` | First message after the socket opens. | `welcome`, or `error VERSION` + close 4001 |
+| `createRoom` | `name: string`, `loadout?: Loadout`, `settings?: Partial<RoomSettings>` | Not in a room. Name is cleaned with `sanitizeName` (null → `error NAME_INVALID`). Loadout through `sanitizeLoadout`. Settings through `applyRoomSettings(defaultRoomSettings(defaultMapId()), settings, availableMapIds())`: **any available map is accepted, dev maps included** (`?autoplay=1&map=testrange` must keep working after the real maps land); only the lobby picker is limited to `selectableMaps()`. Sender becomes host. | `roomState`; errors `ALREADY_IN_ROOM`, `NAME_INVALID`, `BAD_SETTINGS`, `SERVER_FULL` |
+| `joinRoom` | `code: string`, `name: string`, `loadout?: Loadout` | Code through `normalizeRoomCode`. Allowed in lobby and mid-match. If the room is full of bots, one bot leaves; full of humans → `ROOM_FULL`. Duplicate names get a ` 2`, ` 3` … suffix. | `roomState` to everyone; if a match is running in phase `LOADING`, `PREROUND` or `LIVE` also `matchStart` to the joiner. **While the match is in `PHASE.POST`** the joiner is added to the room only (no `matchStart`, no `Match.addPlayer`): it waits on the lobby screen for the `roomState` with phase `lobby`. Errors `ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`, `ALREADY_IN_ROOM` |
+| `quickPlay` | `name: string`, `loadout?: Loadout` | Joins the public room with the most humans that has a free human slot; otherwise creates a public room (default settings, `botCount: 7`) **and starts its match immediately**. | as `joinRoom` / `createRoom` (+ `matchStart`) |
+| `leaveRoom` | — | Leaves the room (and its match). No reply: the client returns to the menu at once. | `roomState` to the others |
+| `setTeam` | `team: 0\|1\|2` | Lobby only, TDM only (`0` = auto: smaller team). During a match → `NOT_ALLOWED`. | `roomState` |
+| `setLoadout` | `loadout: Loadout` | Any time in a room. Sanitised. Takes effect at the sender's **next spawn**, with one exception: if the sender has a living entity and the match phase is `PREROUND`, the server re-equips it at once: `resetForSpawn(state, state.x, state.y, state.z, state.yaw, loadout)` in place plus a `spawn` event (SPEC: the loadout can be changed during the pre-round). | `roomState` (+ `spawn` in snapshots in the pre-round case) |
+| `updateSettings` | `settings: Partial<RoomSettings>` | Host only, lobby only. `applyRoomSettings(current, settings, availableMapIds())`. Changing `mode` to `ffa` sets every team to 0; to `tdm` re-assigns teams alternately. Bot roster is re-synced. | `roomState`; errors `NOT_HOST`, `NOT_ALLOWED`, `BAD_SETTINGS`, `MAP_UNAVAILABLE` |
+| `startMatch` | — | Host only, lobby only. | `matchStart` to every human; errors `NOT_HOST`, `NOT_ALLOWED`, `MAP_UNAVAILABLE` |
+| `kick` | `id: number` | Host only, any phase, human or bot target (kicking a bot lowers `botCount` by one). | `kicked` to the target, `roomState`; errors `NOT_HOST`, `NOT_ALLOWED` |
+| `chat` | `text: string`, `team?: boolean` | In a room. `sanitizeChat` (null → dropped). `team: true` reaches only the sender's team (ignored in FFA). | `chat` to the recipients |
+| `loaded` | — | Sent once per match when the client has built the map and is ready to play. Until then the player has no entity. | spawn follows in snapshots |
+| `input` (hot) | `[1, cmd, cmd, ...]`, each cmd `[seq, buttons, yaw, pitch, slot, rt]` | While the client has an entity (alive or dead): at the end of every frame in which the fixed step produced at least one cmd, ONE message with all of them (1..`MAX_CMDS_PER_MESSAGE` = 8), oldest first. Never an empty message. While dead every cmd has `buttons = 0` and `slot = 0` (7.5). | acknowledged by `ack` in snapshots |
+| `ping` (hot) | `[2, clientTime]` | Every `PING_INTERVAL_MS` (1 s) while connected. `clientTime` = `performance.now()` rounded. | `pong` |
+
+### 4.3 Server → client
+
+| `t` (constant) | Fields | When |
+|---|---|---|
+| `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId` | Reply to `hello`. |
+| `roomState` | `room: RoomState`, `you: number` (recipient's player id) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags. Also sent during a match. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
+| `matchStart` | `match: MatchInfo` (with `mapHash`) | To every human when the host starts; to a joiner right after their `roomState` when a match is running and not yet in `PHASE.POST`. |
+| `snapshot` (hot) | see 4.5 | Every `SNAPSHOT_EVERY` (2) ticks to every human in the match, from `matchStart` until the room returns to the lobby (including while the recipient is still loading: `self` is then `0`). One extra snapshot is forced on the tick the match enters `PHASE.POST` (6.3). |
+| `matchEnd` | `result: MatchResult` | Once, when the match enters `PHASE.POST`, **after** that tick's forced snapshot, so the deciding kill is always presented before the end screen. |
+| `chat` | `from: number` (0 = system), `name: string`, `team: boolean`, `text: string`, `time: number` | Player chat and system lines (`"Rook joined"`, `"Rook left"`, `"Vik is now the host"`). |
+| `pong` (hot) | `[4, clientTime, serverTime]` | Immediately on `ping` (in the socket handler, not on the next tick). `serverTime` = `serverNow()` (2.3). |
+| `error` | `code: string` (one of `ERR`), `message: string` (plain English, shown in a toast) | Any rejected request. Never fatal by itself. |
+| `kicked` | `reason: 'host'\|'idle'\|'server'` | The recipient was removed from its room (the socket stays open). Idle = no input change for 180 s during `LIVE`. The client handles it exactly like its own `leaveRoom` (8.6). |
+
+Return to lobby: `POSTMATCH_MS` (12 s) after `matchEnd` the server sets `room.phase = 'lobby'`
+and broadcasts `roomState`. A client that is in a match and receives a `roomState` with
+`phase === 'lobby'` returns to the lobby (`EV.MATCH_CLOSED`).
+
+Disconnects: socket close = `leaveRoom`. If the host left, the human with the lowest id becomes
+host. A room is destroyed (match stopped, timers cleared) when its last human leaves. A
+connection that stops answering the server's liveness pings (6.1) is terminated and treated the
+same way, so a vanished client never lingers as a ghost.
+
+### 4.4 Error codes (`ERR`)
+
+| Code | Meaning (default `message`) |
+|---|---|
+| `VERSION` | Client and server builds differ. Reload the page. |
+| `BAD_MESSAGE` | Malformed or unknown message. |
+| `RATE_LIMIT` | Too many messages. |
+| `NAME_INVALID` | Callsign must be 2–16 letters, digits or `_ - . [ ]`. |
+| `NOT_IN_ROOM` | That needs a room. |
+| `ALREADY_IN_ROOM` | Leave the current room first. |
+| `ROOM_NOT_FOUND` | No room with that code. |
+| `ROOM_FULL` | That room is full. |
+| `NOT_HOST` | Only the host can do that. |
+| `BAD_SETTINGS` | Invalid room settings (message names the field). |
+| `MAP_UNAVAILABLE` | That map is not available on this server. |
+| `NOT_ALLOWED` | Not possible right now (message says why). |
+| `SERVER_FULL` | The server has reached its room limit (64 rooms). |
+
+### 4.5 Hot message layouts
+
+**Input** — `[1, [seq, buttons, yaw, pitch, slot, rt], ...]`
+
+- `seq`: integer 1..`MAX_SEQ`, **exactly +1 per cmd**, never reset during a connection. The
+  server queues a cmd only when `seq === lastQueuedSeq + 1` (the first cmd it sees for a match
+  entity may have any `seq`). A lower or equal `seq` is ignored. A larger one is a gap: the rest
+  of that message is dropped, `lastQueuedSeq` is re-based to the offending `seq` (so an honest
+  client recovers with its next message) and one rate-limit violation is counted (so a client
+  that skips numbers to pick favourable spread seeds is disconnected). Implemented once, as
+  `pushCmds` in `shared/cmdQueue.js`.
+- `buttons`: `BUTTON` bits (13 bits, `BUTTON_MASK` = 8191).
+- `yaw`, `pitch`: radians, **rounded to `ANGLE_DECIMALS` (5) decimals by the client before it
+  predicts with them** (`roundTo(wrapAngle(yaw), 5)`, `roundTo(clamp(pitch, ±PITCH_LIMIT), 5)`), so
+  both sides step with bit-identical numbers. The server re-wraps / clamps (`readCmd`), which
+  leaves in-range values unchanged.
+- `slot`: 0 or 1. `rt`: integer server ms the client rendered remote players at
+  (`FrameInfo.renderTime`); 0 or negative = unknown (no rewind).
+
+**Snapshot** — one array, 14 elements:
+
+```
+[ 3, tick, time, ack, phase, timeLeft, scoreAlpha, scoreBravo,
+  self | 0,            // packPlayerState(state): full precision, PLAYER_STATE_FIELDS order
+  players,             // [[id, flags, x, y, z, yaw, pitch, weapon, health], ...]   every OTHER entity
+  projectiles,         // [[id, kind, x, y, z, owner], ...]
+  smokes,              // [[id, x, y, z, radius*10, until], ...]
+  events,              // [[code, age, ...fields], ...] in emission order
+  scores | 0 ]         // [[id, kills, deaths, assists, score, ping, streak], ...] when changed
+```
+
+- Positions are integers in **centimetres**, angles integers in **milliradians** (except inside
+  `self`, which is exact). `health` in `players` is `ceil(health)`.
+- `ack` = `state.lastSeq` of the recipient (the last cmd applied). `self` is that state.
+- `players` contains every other player that currently has an entity, alive or dead (dead = no
+  `PFLAG.ALIVE`; position = where the body fell). A player with no entity (still loading) is absent.
+- `timeLeft`: ms left in the current phase; 0 when open-ended (`LOADING`).
+- In FFA `scoreAlpha` is the leader's kill count and `scoreBravo` is 0.
+- `scores` is sent when any row changed since the last snapshot to that client and at least once
+  per second (ping refresh); otherwise `0`.
+- Every event is delivered to every recipient exactly once (snapshots are reliable).
+- Every event starts with `[code, age]`: `age` = the snapshot's `tick` minus the tick the event
+  happened on (0..`SNAPSHOT_EVERY` − 1). `Match.emit` stamps `ev.tick`; the server packs with
+  `packEvent(ev, snapshotTick)`; `decodeSnapshot` restores `ev.tick` and
+  `ev.time = round(snapshot.time − age · TICK_MS)`. Receivers use it to present events on the
+  server timeline instead of at snapshot arrival (7.5 "Event timing").
+
+`self` wire order (`PLAYER_STATE_FIELDS`; `b` = 0/1, `n2` = two numbers, `w2` = two weapon indices,
+`e` = equipment index):
+
+| # | field | kind | # | field | kind | # | field | kind |
+|---|---|---|---|---|---|---|---|---|
+| 0 | `id` | `n` | 18 | `slideTimer` | `n` | 39 | `sprintOutTimer` | `n` |
+| 1 | `team` | `n` | 19 | `slideCooldown` | `n` | 40 | `adsProgress` | `n` |
+| 2 | `alive` | `b` | 20 | `slideDirX` | `n` | 41 | `aiming` | `b` |
+| 3 | `health` | `n` | 21 | `slideDirZ` | `n` | 42 | `bloom` | `n` |
+| 4 | `spawnProt` | `n` | 22 | `fallPeakY` | `n` | 43 | `burstShots` | `n` |
+| 5 | `x` | `n` | 23 | `stepDist` | `n` | 44 | `burstTimer` | `n` |
+| 6 | `y` | `n` | 24 | `groundSurface` | `n` | 45 | `cycleTimer` | `n` |
+| 7 | `z` | `n` | 25 | `prevButtons` | `n` | 46 | `reloadPhase` | `n` |
+| 8 | `vx` | `n` | 26 | `lastSeq` | `n` | 47 | `reloadTimer` | `n` |
+| 9 | `vy` | `n` | 27–28 | `weapons` | `w2` | 48 | `reloadEmpty` | `b` |
+| 10 | `vz` | `n` | 29 | `tactical` | `e` | 49 | `reloadInserted` | `b` |
+| 11 | `yaw` | `n` | 30 | `slot` | `n` | 50 | `lethalCount` | `n` |
+| 12 | `pitch` | `n` | 31 | `nextSlot` | `n` | 51 | `tacticalCount` | `n` |
+| 13 | `onGround` | `b` | 32 | `switchTimer` | `n` | 52 | `equipPhase` | `n` |
+| 14 | `crouched` | `b` | 33–34 | `ammo` | `n2` | 53 | `equipKind` | `n` |
+| 15 | `crouchT` | `n` | 35–36 | `reserve` | `n2` | 54 | `equipTimer` | `n` |
+| 16 | `sprinting` | `b` | 37 | `fireCooldown` | `n` | 55 | `cookTimer` | `n` |
+| 17 | `sliding` | `b` | 38 | `fireBuffer` | `n` | 56 | `meleeTimer` | `n` |
+
+Total wire length: 57 elements.
+
+Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
+angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
+pellet with positions in cm). The table lists the fields after `age`:
+
+| Event `type` | Code | Fields in order (`name:kind`) |
+|---|---|---|
+| `fire` | 1 | `id:i` `w:i` `seq:i` `ox:p` `oy:p` `oz:p` `ends:E` |
+| `hit` | 2 | `victim:i` `attacker:i` `dmg:i` `zone:i` `x:p` `y:p` `z:p` `hp:i` `fatal:b` `cause:i` `sx:p` `sy:p` `sz:p` |
+| `kill` | 3 | `killer:i` `victim:i` `cause:i` `headshot:b` `assists:a` `dist:d` `medals:i` `streak:i` `score:i` `killerHp:i` `x:p` `y:p` `z:p` `dx:u` `dz:u` |
+| `spawn` | 4 | `id:i` `x:p` `y:p` `z:p` `yaw:r` `w0:i` `w1:i` `tac:i` |
+| `throw` | 5 | `id:i` `kind:i` `projId:i` `x:p` `y:p` `z:p` `vx:u` `vy:u` `vz:u` `fuse:u` |
+| `explode` | 6 | `kind:i` `x:p` `y:p` `z:p` `owner:i` `projId:i` |
+| `melee` | 7 | `id:i` `hit:i` `x:p` `y:p` `z:p` `surface:i` `victim:i` |
+| `reload` | 8 | `id:i` `w:i` `empty:b` |
+| `announce` | 9 | `code:i` `team:i` `id:i` |
+| `streak` | 10 | `id:i` `count:i` `team:i` `sweepUntil:i` |
+| `bounce` | 11 | `projId:i` `kind:i` `x:p` `y:p` `z:p` `speed:d` `surface:i` |
+
+### 4.6 `shared/protocol.js` API
+
+```js
+export const PROTOCOL_VERSION, C2S, S2C, HOT;
+export function encode(type, fields?) -> string                      // cold messages
+export function decode(raw) -> {t, ...} | null                        // everything
+export function encodePing(clientTime) -> string
+export function encodePong(clientTime, serverTime) -> string
+export function encodeInput(cmds, count = cmds.length) -> string
+export function readCmd(arr, out: InputCmd) -> boolean                // validate + clamp one wire cmd (seq 1..MAX_SEQ)
+export function packPlayerState(state) -> any[]                       // exact
+export function unpackPlayerState(arr, out = createPlayerState()) -> PlayerState
+export const PLAYER_STATE_WIRE_LENGTH
+export function packPublicPlayer(pub) -> number[]
+export function packPublicFromState(state, flags) -> number[]         // flags = playerFlags(state, firing)
+export function unpackPublicPlayer(arr, out = {}) -> PublicPlayerState
+export function packProjectile(p) / unpackProjectile(arr)
+export function packSmoke(s) / unpackSmoke(arr)
+export function packScoreRow(r) / unpackScoreRow(arr)
+export function packEvent(ev: GameEvent, snapTick = ev.tick) -> any[]  // [code, age, ...fields]; throws on unknown type
+export function unpackEvent(arr, snapTick = 0, snapTime = 0) -> GameEvent   // fills ev.tick and ev.time; throws on unknown code
+export const EVENT_TYPES, EVENT_CODES, EVENT_WIRE, EVENT_HEADER_LENGTH
+export function encodeSnapshot(snap: Snapshot) -> string
+export function encodeSnapshotPacked(tick, time, ack, phase, timeLeft, scoreA, scoreB,
+                                     self, players, projectiles, smokes, events, scores) -> string
+export function decodeSnapshot(arr) -> Snapshot                       // fresh objects
+export function sanitizeName(raw) -> string | null
+export function sanitizeChat(raw) -> string | null
+export function normalizeRoomCode(raw) -> string | null
+export function generateRoomCode(rng = Math.random) -> string
+export function inviteUrl(origin, code) -> `${origin}/?room=${code}`
+export function defaultRoomSettings(mapId) -> RoomSettings
+export function applyRoomSettings(base, patch, allowedMapIds?) -> {ok:true, settings} | {ok:false, error}   // server passes availableMapIds()
+export function validateClientMessage(msg) -> string | null           // null = valid
+```
+
+Server snapshot tip: pack `players`, `projectiles`, `smokes`, `events` once per snapshot
+(`packEvent(ev, match.tick)`), then for each recipient filter out its own row from `players` and
+call `encodeSnapshotPacked`. `shared/build.js` exports `BUILD_ID` and `RULES_HASH`.
+
+---
+
+## 5. Shared simulation API
+
+All gameplay state changes of a player happen in `stepPlayer`. It runs on the server (authority)
+and on the client (prediction of the local player only) with the same `PlayerState`, `InputCmd`,
+`CollisionWorld` and `dt = DT`, and MUST produce bit-identical results on both: no `Math.random`,
+no clocks, no reads outside the arguments, no reliance on object key order.
+
+The simulation is implemented and tested (`world.js` with its internal `grid.js` and
+`boxMove.js`, `movement.js`, `weaponSim.js`, `playerSim.js`, `hitboxes.js`, `projectiles.js`); the
+exported signatures below are final. `shared/simStatus.js` still exports
+`simStatus() -> { world, hitboxes, movement, weapons, all, placeholders: string[] }` (probed by
+behaviour; `all` is `true` today), and tests keep reading it as section 12 says, so a regression
+to a placeholder can never make a suite pass trivially.
+
+**Determinism across engines (hard rule).** "Bit-identical" has to hold between a Node server
+and every browser, and the JavaScript `Math` library is not the same everywhere: `Math.sin`,
+`cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `hypot`, `exp`, `pow`, `log*`, `cbrt` and the `**`
+operator are implementation-defined in their last bit. Measured on this project: Node 24 (V8
+13.6) and Chrome 151 return different `sin` / `cos` for about one angle in twenty, which made
+every such tick of a walking player a prediction miss. Therefore:
+
+- On the **simulation path** only `+ − × ÷ %`, `Math.sqrt`, `Math.abs / min / max / floor / ceil
+  / round / trunc / sign / imul` and the functions below are allowed. The path is: `shared/sim/*`,
+  `shared/pose.js`, `shared/playerState.js`, `shared/cmdQueue.js`, `shared/simEvents.js`,
+  `shared/simProbe.js`, the catalogue tables (`constants.js`, `weapons.js`, `materials.js`,
+  `props.js`, `loadouts.js`), the map builder (`shared/maps/builder.js`, `shapes.js`,
+  `validate.js`) and **every map file** (their solids are simulated on both sides and hashed
+  into `mapHash`), plus everything in `shared/ballistics.js`
+  and `shared/math.js` except the helpers named in the last bullet.
+- `shared/math.js` provides the engine-independent trigonometry (fdlibm kernels, built from
+  basic arithmetic only, within 1 ulp of the true value for `|x| ≤ 1e5`):
+  `detSinCos(x, out: Float64Array | number[]) -> out` writes `[sin, cos]` and allocates nothing
+  (THE primitive for hot paths), and the scalar conveniences `detSin(x)`, `detCos(x)`,
+  `detTan(x)`. `dirFromAngles`, `rightFromYaw`, `forwardFromYaw`, `spreadDirection`,
+  `throwVelocity` and `throwOrigin` are built on it. `roundTo(v, decimals)` uses a table of exact
+  powers of ten (`decimals` 0..12).
+- Engine functions stay legal where the result never has to match another machine: client view
+  and camera maths (`verticalFov`, `zoomedFov`, `zoomSensitivityScale`, `damp`, `dampAngle`, all
+  of `client/`), and server-only code such as bot aiming (`yawFromDir`, `pitchFromDir` use
+  `Math.atan2`; a bot's angles are rounded to `ANGLE_DECIMALS` before they become a cmd, like a
+  human's).
+- Enforced three ways: `tests/shared-determinism.test.js` scans the path for forbidden calls and
+  pins the bit pattern of `detSinCos`; `shared/simProbe.js` exports
+  `simProbe(mapDef, { ticks = 3000, seed }) -> { hash, ticks, shots, throws, map }`, a scripted
+  two-player run (movement, every weapon action, pellet traces, grenade flights) folded into one
+  uint32 that MUST be equal on every engine; and `node tools/simparity.mjs --url=<running client>`
+  compares that hash between Node and a headless browser (the client exposes the probe as the
+  dev command `core.simprobe`). Changing the `det*` algorithm changes what every client
+  predicts: bump `PROTOCOL_VERSION` if you ever do.
+
+### 5.1 `shared/sim/world.js`
+
+```js
+export class CollisionWorld {
+  constructor(mapDef)                 // indexes mapDef.solids (uniform grid, 4 m cells suggested); never mutates them
+  mapDef; solids; bounds;             // solids[i] is what every `solid` index in results refers to
+  moveBox(x, y, z, halfWidth, height, dx, dy, dz, stepUp, out: MoveResult) -> MoveResult
+  overlapBox(minX, minY, minZ, maxX, maxY, maxZ, mask = RAY.PLAYER) -> boolean
+  raycast(ox, oy, oz, dx, dy, dz, maxDist, mask, out: RayHit) -> boolean
+  traceBullet(ox, oy, oz, dx, dy, dz, maxDist, penPower, out: BulletTrace) -> BulletTrace
+  lineOfSight(ax, ay, az, bx, by, bz, mask = RAY.BULLET) -> boolean
+  groundAt(x, y, z, maxDrop, out: RayHit) -> boolean
+  isCovered(x, y, z, maxDist = 30) -> boolean
+}
+export function createWorld(mapDef) -> CollisionWorld
+export function createMoveResult() -> MoveResult
+export function createRayHit() -> RayHit
+export function createBulletTrace() -> BulletTrace      // MAX_PENETRATIONS * 2 + 1 preallocated impacts
+export function traceDamageMul(trace, t) -> number      // damage multiplier of the bullet at distance t
+```
+
+Semantics:
+
+- **Masks.** A query skips every solid with `(solid.flags & mask) !== 0`. `RAY.PLAYER`
+  (= `SOLID.PLAYER_PASS`) for movement, grenades, camera collision; `RAY.BULLET`
+  (= `SOLID.BULLET_PASS`) for bullets, vision, explosions, AO, audio occlusion; `RAY.ALL` (0) hits
+  everything. `NO_RENDER` solids collide like any other.
+- **Directions are unit vectors**; `t` and `maxDist` are metres. Rays starting inside a solid
+  report that solid at `t = 0` with the normal opposing the ray.
+- **`moveBox`** sweeps an upright box (square footprint `2·halfWidth`, height `height`, bottom
+  centre at `x, y, z`) by `(dx, dy, dz)`, sliding along surfaces, axis by axis (horizontal axes
+  first, then vertical). With `stepUp > 0`, a horizontal block by an obstacle whose top is within
+  `stepUp` above the box bottom lifts the box onto it if the lifted box fits (`out.stepped` = the
+  lift, positive). `out.onGround` is true when a solid lies within 0.02 m under the box after the
+  move and the box is not moving up; `out.groundSolid` is that solid. **Ground snap:** with
+  `stepUp > 0`, when the vertical displacement is not upward and no solid lies within 0.02 m under
+  the box after the move, the box is swept straight down by up to `stepUp`; if it meets a solid
+  it is lowered onto it (`out.onGround = true`, `out.groundSolid` set, `out.stepped` = the
+  negative distance); if not, it stays where it was (airborne). Without this a player walking
+  down stairs (0.2 m steps) or a ramp (hidden steps ≤ 0.12 m) would be airborne most of the way.
+  Results MUST be free of tunnelling for displacements up to 1 m per call and never leave the box
+  overlapping a solid. A skin of 0.001 m is kept from surfaces. Three details of the
+  implementation that callers may rely on: a step-up is accepted only if the lifted move ends on
+  something **higher than where the box stood** (one oversized move cannot hop over a thin low
+  obstacle and land beyond it); `out.stepped` of a ground snap is the snap distance only, not the
+  few millimetres of ordinary fall in the same call; and a box that starts touching, or up to
+  0.1 m inside, a surface never sinks deeper but can always back out.
+- **`overlapBox`**: strict overlap (touching faces do not count).
+- **`raycast`**: nearest hit; fills `out` (point, axis-aligned face normal pointing against the
+  ray, solid index, surface index) only when it returns true.
+- **`traceBullet`** (mask `RAY.BULLET`): repeat from the current point: find the nearest solid on
+  the ray; compute the path length inside it (entry to exit along the ray) and
+  `cost = penetrationCost(getSurfaceByIndex(solid.surfaceIndex), pathLength, solid.pen)`
+  (`shared/ballistics.js`). If `cost <= powerLeft` and fewer than `MAX_PENETRATIONS` (3) solids
+  were pierced: record an **entry** impact (`exit: false`) and an **exit** impact (`exit: true`,
+  at the far face, normal pointing out of the solid along the ray), set `powerLeft -= cost`, both
+  impacts get `mul = penetrationDamageMul(powerLeft, penPower)`, continue from the exit point.
+  Otherwise record the entry impact with `mul = 0`, set `out.stopped = true`,
+  `out.endT = thatImpact.t` and stop. If nothing more is hit: `out.endT = maxDist`,
+  `out.stopped = false`. Overlapping / nested solids: treat each solid independently in order of
+  entry `t`. `penPower <= 0` never penetrates.
+- **`traceDamageMul(trace, t)`**: the `mul` of the last impact with `impact.t <= t`, or 1.
+- **`lineOfSight`**: true when no solid (per mask) intersects the open segment.
+- **`groundAt`**: ray straight down with `RAY.PLAYER`; `out.y` is the standing height.
+- **`isCovered`**: ray straight up with `RAY.BULLET`; true if something is within `maxDist`.
+
+Cost targets: `raycast` ≤ 3 µs typical on an 1800-solid map, `moveBox` ≤ 8 µs.
+
+### 5.2 `shared/sim/movement.js`
+
+```js
+export function stepMovement(state, cmd, world, dt, out) -> void
+export function canStand(state, world) -> boolean      // head clearance for the standing hull here
+```
+
+Rules (constants are `MOVE.*`; `def` = the active weapon):
+
+1. **Wish direction** from FORWARD/BACK/LEFT/RIGHT relative to `cmd.yaw`, normalised. Target
+   speed = `moveSpeed(def, sprinting, crouched, adsProgress)` (`shared/ballistics.js`), times
+   `BACK_MULT` when moving backward (no forward component), times `STRAFE_MULT` for a pure strafe.
+2. **Sprint** is active while: SPRINT and FORWARD held, BACK not held, on the ground (at the
+   start of the tick), not crouched, not sliding, FIRE and ADS not held, `fireBuffer <= 0` (a
+   buffered trigger press keeps the player out of sprint until its shot has been released, 5.3
+   rule 7), `reloadPhase === RELOAD.NONE`, `equipPhase === EQUIP_PHASE.NONE`, no melee swing
+   (`isMeleeSwinging`). Sprinting never blocks on `switchTimer`. **Sprint is a ground state:**
+   `state.sprinting` is cleared at the end of the tick in which the player leaves the ground
+   (jump or ledge), so the flag is never true while airborne (`PFLAG.SPRINTING`, the HUD and the
+   viewmodel never see a "sprinting" jump); the acceleration of that tick still used sprint speed.
+3. **Acceleration**: on the ground the velocity moves in a straight line toward the wish velocity
+   by at most `ACCEL_GROUND·dt` (`DECEL_GROUND·dt` when there is no input or when the wish
+   opposes the current velocity) and lands exactly on it when within reach (a stop ends at
+   exactly 0). In the air the wish direction adds `ACCEL_AIR·dt` and the horizontal speed is then
+   capped at `max(speed before, target speed)`: air control can turn or brake a jump but never
+   adds speed. The wish direction comes from `detSinCos(cmd.yaw)` (determinism rule above).
+4. **Crouch**: CROUCH held → `crouched = true` (hull `HULL_CROUCH`), also in the air. Released →
+   stand only if `canStand`. `crouchT` moves toward `crouched ? 1 : 0` at `1 / CROUCH_TIME` per
+   second.
+5. **Slide**: on a CROUCH press edge while not crouched, `slideCooldown <= 0`, horizontal speed
+   ≥ `SLIDE_MIN_SPEED`, and **this tick's sprint conditions hold** (everything in rule 2 except
+   the stance, judged on this tick's cmd, not on last tick's `sprinting` flag: the flag is down
+   while airborne, so a slide pressed on the first grounded tick after a sprint-jump would
+   otherwise silently become a crouch): `sliding = true`, `slideTimer = SLIDE_TIME`, slide
+   direction = current horizontal velocity direction, `crouched = true`, `sprinting = false`,
+   `out.slideStart`. While sliding the velocity is the slide direction ×
+   `lerp(SLIDE_END_SPEED, SLIDE_SPEED, slideTimer / SLIDE_TIME)` with no steering. The slide ends
+   (`out.slideEnd`, `slideCooldown = SLIDE_COOLDOWN`) when the timer runs out, on a JUMP press
+   (which jumps), when the player leaves the ground, or when blocked to under 1 m/s. Afterwards
+   the player stays crouched while CROUCH is held, else stands if `canStand`. A slide is exactly
+   45 ticks. A jump out of a slide carries the slide's velocity into the air unchanged (no
+   acceleration step on that tick).
+6. **Jump**: on a JUMP press edge while on the ground (and, if crouched, `canStand`):
+   `vy = JUMP_VELOCITY`, `out.jumped`. There is **no coyote time and no jump buffer**: a press
+   while airborne is lost (neither has a `PlayerState` field).
+7. **Gravity**: `vy -= GRAVITY·dt`, clamped to `-TERMINAL_VELOCITY`, applied before the move of
+   the same tick. A standing jump therefore peaks at **1.034 m**: it clears 1.0 m cover from any
+   take-off distance and never 1.3 m.
+8. **Collision**: `world.moveBox(..., MOVE.HULL_HALF, hullHeight(crouched), v·dt, stepUp, move)` with
+   `stepUp = MOVE.STEP_UP` when the player was on the ground before this move **and did not jump
+   this tick**, else 0 (so step-up and the ground snap of 5.1 only act on a walking player; an
+   airborne player is stopped by a riser until it lands on a step, and there is no mantling).
+   Blocked axes zero that velocity component; a ground snap sets `vy = 0`.
+   `out.stepY = move.stepped` (signed; the camera rig smooths it, 7.5).
+9. **Landing**: only on a true airborne → grounded transition (the player was not on the ground
+   before the move): `out.landed`, `out.landSpeed` = downward speed before impact,
+   `out.fallDamage = fallDamage(fallPeakY - y)`. A player kept on the ground by step-up or the
+   ground snap never lands, never loses `onGround` (so sprint, slide, jump, footsteps and hip
+   spread keep working on stairs and ramps). `fallPeakY` tracks the highest `y` while airborne and
+   equals `y` while grounded.
+10. **Footsteps**: while grounded, not sliding and moving faster than 1 m/s, `stepDist`
+    accumulates horizontal distance; each time it passes the stride (`STRIDE_WALK`,
+    `STRIDE_SPRINT`, `STRIDE_CROUCH`) emit `out.footstep` with `footstepSurface = groundSurface`
+    and `footstepKind` (`STEP_KIND.*`).
+11. `groundSurface` = surface index of the solid stood on, -1 airborne.
+
+Dead players are never passed to `stepMovement`. The server also calls `stepMovement` **alone**
+(no `stepWeapons`, `prevButtons` and `lastSeq` untouched) for the idle steps of a stalled player
+(6.3); it therefore MUST NOT depend on `stepWeapons` running in the same tick.
+
+**Exact tick counts.** Every timer in `movement.js` and `weaponSim.js` is compared with a
+tolerance of 1e-9, so a duration is exactly `ceil(seconds × 60)` ticks whatever float residue
+has accumulated: a 0.75 s slide is 45 ticks, a 0.3 s holster 18, the 0.14 s knife strike delay 9.
+The viewmodel, audio and HUD may key choreography to those counts.
+
+### 5.3 `shared/sim/weaponSim.js`
+
+```js
+export function stepWeapons(state, cmd, dt, out) -> void
+export function currentSpread(state) -> number      // radians; exactly what the next shot would use
+export function canFire(state) -> boolean           // a trigger pull this tick would fire
+export function reloadProgress(state) -> number     // 0..1
+export function isMeleeSwinging(state) -> boolean   // meleeTimer > MELEE.cooldown - MELEE.swingTime
+```
+
+`def = WEAPONS[state.weapons[state.slot]]`. "Press edge" of button B means
+`(cmd.buttons & B) && !(state.prevButtons & B)`. "Hands busy" = `switchTimer > 0` or
+`equipPhase !== NONE` or melee swing. Timings below are the contract the viewmodel, audio and HUD
+animate against; the order of evaluation inside one tick is the order of this list.
+`stepWeapons` runs after `stepMovement` of the same tick and needs no world.
+
+`canFire(state)` and `reloadProgress(state)` read the state **as stored**, i.e. before the timers
+of the next tick are counted down: `canFire` is conservative (`fireCooldown <= 0`, `switchTimer
+<= 0`, …) and can still be `false` on the tick before a shot becomes possible. Use them for UI
+hints and bot decisions, never to predict the cadence of fire. `currentSpread(state)` is exactly
+what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
+
+1. **Timers**: `fireCooldown = max(fireCooldown - dt, -dt)`; `cycleTimer`, `burstTimer`,
+   `meleeTimer`, `switchTimer` count down to 0; when `burstTimer` reaches 0,
+   `burstShots = 0`. **Bloom is the spread of sustained fire:** it holds its value while the
+   burst is alive (`burstTimer > 0`, i.e. for `def.recoil.resetTime` after the last shot) and
+   only then decays, `bloom = max(0, bloom - def.bloomDecay·dt)`. (A decay between the shots of a
+   burst would erase it before the next round on every weapon: the KR-7 adds 0.22° per shot and
+   would lose 0.5° per fire interval.) So the crosshair opens over a burst up to `bloomMax`,
+   stays open for `resetTime` after the trigger is released, then closes in a fraction of a
+   second.
+   `sprintOutTimer = sprinting ? def.sprintOutTime : max(0, sprintOutTimer - dt)`.
+   `fireBuffer` counts down to 0 **except while `sprintOutTimer > 0` or
+   `reloadPhase === RELOAD.SHELL_END`**, when it keeps its value (those two delays always end in
+   the buffered shot; every other delay only gets the plain `FIRE_BUFFER` window).
+   `out.cycleStart` on the tick `cycleTimer` crosses from above `def.cycleTime` to at or below it.
+2. **Weapon switch**. Request = `cmd.slot !== state.slot` while `nextSlot < 0`,
+   `equipPhase === NONE`, no melee swing. On request: abort any reload (`out.reloadCancel`),
+   `nextSlot = cmd.slot`, `switchTimer = def.holsterTime`, `out.switchStart`,
+   `out.switchTo = cmd.slot`. A holster cannot be cancelled. When a holster ends
+   (`nextSlot >= 0`, timer 0): `slot = nextSlot`, `nextSlot = -1`,
+   `switchTimer = newDef.drawTime`, and `fireCooldown`, `cycleTimer`, `bloom`, `burstShots`,
+   `adsProgress`, `fireBuffer` reset to 0. When a draw ends: `out.switchEnd`. The weapon is usable
+   only while `switchTimer <= 0`. (After a spawn the primary is being drawn.)
+3. **Melee**. MELEE press edge with `meleeTimer <= 0`, `equipPhase === NONE`, `nextSlot < 0`:
+   `meleeTimer = MELEE.cooldown`, `out.meleeStart`, abort any reload (`out.reloadCancel`).
+   `out.meleeStrike` on the tick `meleeTimer` crosses `MELEE.cooldown - MELEE.strikeDelay`.
+   While swinging (`isMeleeSwinging`): no fire, ADS, reload, throw or switch.
+4. **Equipment**.
+   - LETHAL press edge, `lethalCount > 0`, hands not busy: `equipPhase = COOK`,
+     `equipKind = LETHAL`, `equipTimer = 0`, `cookTimer = 0`, `out.equipStart = EQUIP_KIND.LETHAL`,
+     abort any reload. While `COOK`: `cookTimer += dt`; when LETHAL is released →
+     `equipPhase = WINDUP`, `equipTimer = 0`. If `cookTimer >= fuse` while still held: throw
+     immediately with `fuse = 0` and zero velocity from the eye (it detonates in the hand).
+   - TACTICAL press edge, `tacticalCount > 0`, hands not busy: `equipPhase = WINDUP`,
+     `equipKind = TACTICAL`, `equipTimer = 0`, `out.equipStart = EQUIP_KIND.TACTICAL`, abort any
+     reload.
+   - `WINDUP`: `equipTimer += dt` (a cooking frag keeps cooking). At `THROW_WINDUP`: `out.thrown`,
+     `out.throwAction = { kind, origin, velocity = throwVelocity(yaw, pitch, eq, vx, vz), fuse }`
+     where `fuse = eq.fuse - cookTimer` for the frag (≥ 0) and `eq.fuse` otherwise; the count
+     drops by one; `equipPhase = RECOVER`, `equipTimer = 0`. **`origin` is
+     `throwOrigin(eye, yaw)` clamped into the thrower's own hull**: `x` and `z` to within
+     `MOVE.HULL_HALF − (PROJECTILE_RADIUS + 0.01)` = 0.28 m of the feet axis, `y` to at most
+     0.07 m under the hull top. Unclamped, the hand point is up to 0.39 m from the axis, and a
+     grenade thrown while leaning on a wall would start inside the wall and be swallowed; the
+     shift is at most 0.11 m. (The viewmodel animates the hand; the grenade model simply appears
+     at the launch point.)
+   - `RECOVER`: at `THROW_RECOVER` → `equipPhase = NONE`, `equipKind = NONE`, `cookTimer = 0`.
+5. **ADS**. Wanted when ADS is held, hands not busy, not sprinting, `reloadPhase === NONE`.
+   `out.adsIn = wanted && !state.aiming`; `out.adsOut = !wanted && state.aiming`; then
+   `state.aiming = wanted`. `adsProgress` moves toward 1 (wanted) or 0 at `1 / def.adsTime` per
+   second. Because the events follow the stored `aiming` flag, every `adsIn` is followed by
+   exactly one `adsOut`, however short or interrupted the aim was (`killPlayerState` and
+   `resetForSpawn` clear `aiming` without an event: consumers reset on `LOCAL_DIED` /
+   `LOCAL_SPAWNED`).
+6. **Reload**. May start when `reloadPhase === NONE`, hands not busy, `cycleTimer <= 0`,
+   `ammo < magSize`, `reserve > 0`, and one of: RELOAD press edge; the magazine is empty and FIRE
+   is not held; the magazine is empty and FIRE has a press edge. `out.dryFire` is set on a FIRE
+   press edge with an empty magazine **only when the weapon is idle** (hands not busy and
+   `reloadPhase === NONE` at that moment), whether or not a reload can start; a press with an
+   empty magazine during `SHELL_START` / `SHELL_LOOP` does nothing at all (no click, no
+   interrupt, no buffer). Start:
+   `reloadEmpty = (ammo === 0)`, `reloadTimer = 0`, `reloadInserted = false`,
+   `reloadPhase = MAG` or `SHELL_START`, `out.reloadStart`.
+   - `MAG`: at `reloadAmmoAt` (`reloadEmptyAmmoAt` if `reloadEmpty`) move
+     `min(magSize - ammo, reserve)` rounds, `reloadInserted = true`, `out.reloadInsert`. At
+     `reloadTime` (`reloadEmptyTime`) → `NONE`, `out.reloadEnd`. A FIRE press edge **after** the
+     insert ends the reload at once (`out.reloadEnd`). Before the insert, aborting loses nothing.
+   - `SHELL_START` (lasts `reloadStartTime`) → `SHELL_LOOP`. Each loop lasts `shellTime`; at
+     `shellAmmoAt` one shell moves (`out.reloadInsert`). After a loop: another loop if
+     `ammo < magSize` and `reserve > 0`, else `SHELL_END`. A FIRE press edge during
+     `SHELL_START` / `SHELL_LOOP` with `ammo > 0` jumps to `SHELL_END` (`out.reloadCancel`).
+     `SHELL_END` lasts `reloadEndTime` (`reloadEndEmptyTime` if `reloadEmpty`) → `NONE`,
+     `out.reloadEnd`.
+   - Aborted by switch, melee, equipment: `reloadPhase = NONE`, `out.reloadCancel`.
+7. **Fire**. The trigger is active when: FIRE is held (`auto` only), or FIRE has a press edge, or
+   a press is buffered (`fireBuffer > 0`) — the last two for **every** fire mode, so a tap is
+   never lost on an automatic weapon either. A press edge that cannot fire on this tick for any
+   reason except an empty magazine sets `fireBuffer = FIRE_BUFFER` (0.1 s; rule 1 freezes the
+   countdown during sprint-out and `SHELL_END`). Consequences that MUST hold: one FIRE tap while
+   sprinting with any weapon produces exactly one shot `def.sprintOutTime` later (the buffer keeps
+   the player out of sprint meanwhile, 5.2 rule 2); one press that interrupts a shell reload
+   produces exactly one shot when `SHELL_END` finishes. A shot happens when the trigger is
+   active and: hands not busy, `reloadPhase === NONE`, not sprinting, `sprintOutTimer <= 0`,
+   `fireCooldown <= 0`, `cycleTimer <= 0`, `ammo > 0`. Then, in this order:
+   `out.fired = true`; `out.shot = { weapon, weaponIndex, seq: cmd.seq, seed: shotSeed(state.id, cmd.seq), ox/oy/oz = getEyePos(state) (after this tick's movement), yaw: cmd.yaw, pitch: cmd.pitch, spread: currentSpread(state), pellets: def.pellets, burstIndex: burstShots, subTick: min(dt, max(0, -fireCooldown)) }`
+   (`subTick` = how long the weapon had already been ready when this tick fired it. Presenting a
+   shot `dt − subTick` after its tick puts every round of a burst on the exact `fireInterval`
+   grid; the first shot after a pause has `subTick = dt`, i.e. no delay at all. In whole ticks
+   the gaps of a burst are uneven and the first one can be a tick short: a KR-7 fires on ticks
+   0, 4, 9, 14, … Only the presentation time `tick·dt + dt − subTick` is even, which is why
+   `ShotEvent.delay` exists and audio MUST apply it);
+   `ammo -= 1`; `fireCooldown += def.fireInterval`; `bloom = min(bloomMax, bloom + bloomPerShot)`;
+   `burstShots += 1`; `burstTimer = def.recoil.resetTime`; `fireBuffer = 0`; if
+   `def.cycleTime > 0` and `ammo > 0`: `cycleTimer = def.cycleDelay + def.cycleTime`.
+   A FIRE press edge with an empty magazine never buffers; it clicks per rule 6.
+
+At most one shot and one throw per tick. Recoil is **not** in the sim: the client kicks its view
+angles with `recoilKick` after each predicted shot and the next cmds carry the kicked angles.
+
+### 5.4 `shared/sim/playerSim.js`
+
+```js
+export function stepPlayer(state, cmd, world, dt, out) -> void
+// re-exports from shared/playerState.js:
+export { PLAYER_STATE_FIELDS, createPlayerState, copyPlayerState, clonePlayerState, playerStatesEqual,
+         resetForSpawn, killPlayerState, activeWeapon, activeWeaponId, playerFlags,
+         createInputCmd, copyInputCmd, createSimOut, resetSimOut };
+// re-exports from shared/pose.js, for callers that already import the sim:
+export { getEyePos, eyeHeight };
+```
+
+`stepPlayer` order (fixed): (1) `state.yaw / pitch = cmd.yaw / pitch`; if `!state.alive` skip to
+5; (2) `stepMovement`; (3) `stepWeapons`; (4) `spawnProt` counts down, and is set to 0 at once
+when `out.fired`, `out.meleeStart` or `out.thrown`; (5) `state.prevButtons = cmd.buttons`,
+`state.lastSeq = cmd.seq`. The caller calls `resetSimOut(out)` first.
+
+Not in `stepPlayer`: health regeneration and all damage (server writes `state.health`), spawning
+(`resetForSpawn`), death (`killPlayerState`). Phase gating: while the match phase is not
+`PHASE.LIVE`, **both** server and client set `cmd.buttons = 0` before stepping (look stays free).
+
+### 5.5 `shared/sim/hitboxes.js`
+
+```js
+export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out: PlayerHit) -> boolean
+export function rayNearPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, radius = 1.0) -> boolean
+export function createPlayerHit() -> PlayerHit
+```
+
+Body model (`HITBOX` in `shared/constants.js`, heights interpolated by `crouchT` with
+`hitboxLayout` from `shared/pose.js`), all centred on the vertical axis through the feet, **not
+rotated by yaw**: legs = cylinder radius 0.24 from 0 to `legsTop` → `ZONE.LIMB`; torso = cylinder
+radius 0.30 from `legsTop` to `torsoTop` → `ZONE.TORSO`; head = sphere radius 0.16 at `headY` →
+`ZONE.HEAD`. The nearest entry point wins, except that a head entry within 0.05 m behind a torso
+entry counts as the head. `rayNearPlayer` is a conservative broad phase (false = certain miss).
+
+### 5.6 `shared/maps/` — builder and registry
+
+**Map file contract.** `shared/maps/<id>.js` exports `build()` which constructs a `MapBuilder`
+with the catalogue id / name, authors the map and returns `b.finish()`. Nothing else is required;
+the registry finds the file by id. `build()` MUST be deterministic and side-effect free.
+
+**Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `testrange`
+(dev-only). Files are loaded lazily inside `try/catch`, so a missing or broken map file just
+leaves that map unavailable and nobody edits the registry when a map lands. Under Vite the
+loader is an `import.meta.glob` over the three literal file names (one lazy chunk per map file
+that exists, no request and no 404 for one that does not); under Node and esbuild it is a
+variable dynamic import. `loadMap(id)` may be called at any time, also while `initMaps()` is
+still running: concurrent callers share one import. A map file added while a Vite dev server is
+running is picked up on the next page load (restart the dev server if it is not).
+
+```js
+export const MAP_IDS
+export async function initMaps({ build = false } = {}) -> MapMeta[]   // import all; build:true also builds + validates (server boot)
+export function listMaps({ includeDev = false } = {}) -> MapMeta[]
+export function selectableMaps() -> MapMeta[]      // the lobby picker: available non-dev maps, or the dev maps if there are none
+export function availableMapIds() -> string[]      // every map a room may run (dev maps included): what the server validates mapId against
+export function defaultMapId() -> string
+export function isMapId(id), isMapAvailable(id), getMapMeta(id), getMapError(id)
+export async function loadMap(id) -> MapDef        // import if needed, build once, cache
+export function getMap(id) -> MapDef               // sync; only after initMaps()/loadMap()
+export function registerMap(meta, build)           // tests / dev tools
+```
+
+**MapBuilder** (`shared/maps/builder.js`). 2D points are `[x, z]`, 3D points `[x, y, z]`; **yaw
+arguments are degrees** (0 faces -Z / north, +90 faces -X / west, 180 +Z, -90 +X). Tints are a
+palette index 0..15 or a `0xRRGGBB` colour (13.4).
+
+| Method | Purpose |
+|---|---|
+| `new MapBuilder({id, name, blurb})` | |
+| `bounds(min3, max3)` | The sealed playable volume. Call first. |
+| `ground(surface, {y = 0, tint})` | Ground slab under the whole map (top at `y`, 1 m below the bounds, 2 m beyond them). |
+| `seal()` | Invisible barriers just outside all four sides and above the bounds. |
+| `perimeter({height = 5, thickness = 0.6, surface, tint, sides = 'nsew', y = 0})` | Visible boundary walls with inner faces on the bounds, plus `seal()`. |
+| `box(min3, max3, surface, {tint, flags, kind = 'block', pen})` → index | One solid. |
+| `floor(min2, max2, y, surface, {thickness = 0.3, tint, hole})` | Slab with its **top** at `y`. |
+| `roof(min2, max2, y, surface, {thickness = 0.25, tint, hole})` | Slab with its **bottom** at `y`. |
+| `wall(from2, to2, {y = 0, height = 3, thickness = 0.2, surface, tint, pen, openings})` | Axis-aligned wall centred on the line. Opening: `{at, width, sill = 0, head, kind, frame}`; `at` = distance from `from` to the opening centre; default head 2.1 (door) or `sill + 1.1` (window). Records an `Opening`. |
+| `room(min2, max2, {y, height, thickness, wall, wallTint, sides, floor, floorTint, floorThickness = 0.08, ceiling, ceilingTint, ceilingThickness = 0.2, floorHole, ceilingHole, openings: {n, s, w, e}})` → `{floorY, topY}` | Four walls whose outer faces are the rectangle; n = -Z edge, s = +Z, w = -X, e = +X; `at` measured from the west end (n / s) or north end (w / e). |
+| `building(min2, max2, {y, storeys = 2, storeyHeight = 3.2, thickness = 0.25, wall, wallTint, floor = 'concrete', floorTint, floorLift = 0.08, slab, slabTint, slabThickness = 0.25, roof, roofTint, parapet = 0.9, stairHole, roofHole, openings: [perStorey]})` → `{floors: number[], roofY}` | Stacked rooms sharing slabs. Storey `i` is walked on at `y + i·storeyHeight` (storey 0 at `y + floorLift`). |
+| `stairs({at3, dir, rise, run, width = 1.2, steps, surface, tint, fill = true})` → `{topY, top: [x, z]}` | `at` = centre of the bottom edge; `dir` ∈ `'+x' '-x' '+z' '-z'` = direction of travel going up. Steps ≤ 0.2 m by default. |
+| `ramp({...same})` | Hidden fine steps (≤ 0.12 m) for collision + a `RampVisual` wedge for rendering. |
+| `barrier(min3, max3)` | Invisible, blocks players only. |
+| `trim(min3, max3, surface, {tint})` | Visible detail nothing collides with. |
+| `prop(type, x, y, z, yawDeg = 0, {variant, text, light})` → index | Catalogue prop. Colliding props rotate in 90° steps only. Default variant is a deterministic pick by position. Props with a `light` add a `LightDef` unless `light: false`. |
+| `decal(kind, pos3, {normal = [0,1,0], size = [1,1], rot, color, text, opacity})` | Static decal (`DECAL_KINDS`). `rot` in **degrees** (stored in radians). In-plane basis, pinned by the `Decal` typedef: `v` (up of lettering) = +Y on walls, −Z (north) on floors and ceilings; `u` (width) = `cross(v, normal)`; `rot` turns counter-clockwise seen from the side the normal points to; `arrow` points along +u. |
+| `light(pos3, {kind, color, intensity, range, dir, angle, flicker, fixture})` | Static fill light (≤ `MAP_MAX_LIGHTS` = 16 per map). |
+| `cable(a3, b3, {sag = 0.5, thickness = 0.03})` | Hanging wire. |
+| `water(y, min2, max2)` | Water plane (visual). |
+| `spawn(team, x, y, z, yawDeg = 0, {ffa})` | `team` ∈ `'alpha' 'bravo' 'ffa'`. |
+| `zone(id, name, min2, max2)` | Callout area. Zones SHOULD partition the map without overlap. |
+| `lighting(partialPreset)` | Merged over `DEFAULT_LIGHTING`. |
+| `minimap(minX, minZ, maxX, maxZ)` | Defaults to the bounds. |
+| `cinematic([{pos, look}, ...])` | Menu / loading camera path (auto-generated if omitted). |
+| `mirror(mode, fn(b, mirrored), {cx = 0, cz = 0, swapTeams = true})` | Runs `fn` twice, the second time reflected: `'point'` (180° rotation, exact for every prop — prefer it), `'x'`, `'z'`. alpha / bravo spawns swap in the mirrored pass. |
+| `finish({minTeamSpawns, minFfaSpawns, sealed})` → `MapDef` | Expands prop collision, validates, throws an `Error` listing every problem. |
+
+Also exported from `builder.js`: `validateMap(mapDef, opts) -> string[]`, `computeMapHash(mapDef)`,
+`DEFAULT_LIGHTING`. (The implementation is split over `shapes.js` and `validate.js`; always import
+from `builder.js`.)
+
+`finish()` appends one solid per prop collision box after the authored ones
+(`kind: 'prop'`, `flags: PROP | NO_RENDER | (BULLET_PASS if the prop is bulletPass) | (NO_DECAL
+unless the box has decals: true)`, `pen` = the box's fixed cost, `prop` = instance index).
+`SOLID.NO_DECAL` is also set on hidden ramp steps and barriers: it marks every solid whose faces
+are not what the player sees (9.10). `validateMap` checks: ids, bounds, every
+solid, prop ids / variants / yaw, decal kinds and normals, light count, zones, spawn counts
+(≥ 8 per team, ≥ 16 FFA), every spawn inside the bounds, clear of solids and standing on
+something, and **sealing**: every face of the bounds box (sampled every 0.5 m) must lie inside a
+player-blocking solid.
+
+Authoring rules for map owners:
+
+- Call `bounds` → `ground` → `perimeter` or `seal` first. Put `bounds.min.y` inside the ground slab
+  (e.g. -0.5) and `bounds.max.y` above the highest reachable point + 3 m.
+- Never leave two **visible** faces coplanar and overlapping (z-fighting): raise overlays by 0.02 m.
+- A spawn's `y` is the height of the surface it stands on.
+- Every interior needs at least one `light()`; stay within 16 lights.
+- Target ≤ 1800 solids (including prop solids) and ≤ 450 prop instances per map.
+- Every doorway, alley and gap a player is meant to pass is at least **1.0 m** wide (the hull is
+  0.7 m; the reachability grid guarantees detection from 0.95 m).
+- Map tests live in `tests/map-<id>-*.test.js` and MUST assert `validateMap(def)` is empty **and**
+  `spawnReachability(def).ok` (below).
+- **No engine-dependent maths in a map file** (determinism rule, top of this section): never
+  `Math.sin` / `cos` / `tan` / `atan2` / `hypot` / `exp` / `pow` / `log`, `**`, `Math.random`
+  or a clock. The browser and the server each build the map from this file, and a coordinate
+  that differs in its last bit gives them different collision worlds (or, at a rounding
+  boundary, different `mapHash` values and a client that refuses to play). Positions on a
+  circle or along an angle use `detSinCos` from `shared/math.js`; `Math.sqrt`, `Math.PI` and
+  plain arithmetic are fine. `tests/shared-determinism.test.js` scans every map file for this.
+
+**Reachability** (`shared/maps/reach.js`, works straight from the solids, independent of
+`shared/sim`): `spawnReachability(mapDef, opts?) -> { ok, nodes, spawns, unplaced: string[],
+unreachable: Array<[from, to]> }` proves that every spawn can walk, step, jump (≤ 1.0 m) or drop
+(≤ 6 m) to every other spawn and back; labels look like `alpha[3]`. `buildReachGrid(mapDef, opts?)`
+exposes the underlying grid (`nodeAt`, `canMove`, `flood`, `nodePos`) for the bots owner to reuse
+or to compare its nav grid against. What the grid models, precisely: columns of 0.25 m; a node
+is a height where the **crouched** hull fits (so a node may require crouching); moves go to the
+four neighbouring columns, up by at most 1.0 m (step or jump) or down by at most 6 m, and a
+drop needs the whole shaft above the landing to be empty (it never passes through a roof or a
+floor slab to a node underneath); jumps across gaps are not modelled. Its hull is 5 mm narrower
+than `MOVE.HULL_HALF` (float-proof detection of 0.95 m gaps), so a node centre can lie up to
+5 mm closer to a wall than the sim lets a player stand: consumers treat a node as reached within
+a few centimetres, never by exact position.
+
+**Plan view** (`shared/maps/plan.js`): `mapPlanSvg(mapDef, { y = 0, height = 3, scale = 14, grid
+= 5, labels = true, title }) -> string` draws one storey as a standalone SVG (north up): floors
+by tint, obstacles coloured by height above the storey floor (low ≤ 0.6 m, half cover ≤ 1.3 m,
+full cover), steps and ramps, props with ids, bullet-pass solids, barriers, overhead slabs,
+doors and windows, zones, lights, spawns with facing. It is the map author's view of lanes, cover
+spacing and sight lines before any 3D exists (recipe P in section 12).
+
+### 5.7 Other shared modules (fully implemented)
+
+| Module | Exports |
+|---|---|
+| `shared/constants.js` | every constant and enum (digest in 13.1) + `medalIds(bits)` |
+| `shared/events.js` | `EV`, `EVENT_NAMES`, `isEventName(name)`, `createEventBus({ onError? })` (section 8) |
+| `shared/simEvents.js` | `createSimEventEmitter(emit) -> { emitStep(out, prev, state, world), shotEvent }`, `createShotEvent()`, `createPelletTrace()`, `fillLocalShot(ev, shot, state, world)`, `fillRemoteShot(ev, fireEvent, world, ads, delay)`, `MAX_PELLETS` — THE translation of a `SimOut` into the events of 8.4 and of a server `fire` into a `ShotEvent`; `game` and the viewer's `mockGame` MUST use it |
+| `shared/simStatus.js` | `simStatus()` (see the top of this section) |
+| `shared/simProbe.js` | `simProbe(mapDef, { ticks = 3000, seed }?) -> { hash, ticks, shots, throws, map }` — the cross-engine determinism probe (top of this section) |
+| `shared/cmdQueue.js` | `createCmdQueue()`, `pushCmds(q, cmds) -> accepted \| -1`, `planTick(q) -> n \| TICK_WAIT \| TICK_IDLE`, `shiftCmd(q)`, `flushCmdQueue(q)`, `TICK_WAIT`, `TICK_IDLE`, `CMD_CREDIT_START` — THE server input-queue policy of 4.5 and 6.3 step 3 (sequence rule, catch-up, step credit, starve grace), unit-tested; `server/match.js` MUST use it for every human player |
+| `shared/build.js` | `BUILD_ID`, `RULES_HASH` (4.1) |
+| `shared/maps/reach.js`, `shared/maps/plan.js` | `spawnReachability`, `buildReachGrid`, `mapPlanSvg` (5.6) |
+| `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
+| `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
+| `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress)`, `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)` |
+| `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)`, `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone)` |
+| `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE CAUSE_IDS causeIndex causeName` |
+| `shared/loadouts.js` | `LOADOUT_PRESETS DEFAULT_LOADOUT validateLoadout sanitizeLoadout loadoutsEqual matchPreset getPreset loadoutLabel botLoadout` |
+| `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
+| `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
+| `shared/playerState.js` | see section 3 intro + `equipmentForKind(state, kind)` |
+
+Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
+`pitchFromDir` in `math.js`; `verticalFov`, `zoomedFov`, `zoomSensitivityScale` in
+`ballistics.js`. Everything else in those two files is bit-identical on every engine.
+
+**The one way to turn a shot into pellets** (client prediction, client re-trace, server truth):
+
+```js
+const seed = shot.seed;                               // = shotSeed(playerId, seq)
+for (let i = 0; i < shot.pellets; i++) {
+  spreadDirection(dir, shot.yaw, shot.pitch, shot.spread, seed, i);
+  world.traceBullet(shot.ox, shot.oy, shot.oz, dir.x, dir.y, dir.z, def.maxRange, def.penPower, trace);
+  // server: test players with rayVsPlayer up to trace.endT; damage uses traceDamageMul(trace, tHit)
+}
+```
+
+(`fillLocalShot` in `shared/simEvents.js` is exactly this loop for the client.)
+
+**The one smoke-vision test.** `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes,
+serverTimeMs)`: a cloud is a sphere of its current radius (`smokeRadiusNow`) around the
+`SmokeState` position; a sight line is blocked when it passes within `SMOKE_BLOCK_FRACTION` (0.85)
+of that radius of the centre. The server (`BotMatchApi.smokeBlocked`, `lineOfSight`, `canSee`)
+and the client (`ctx.game.getCrosshairTarget()`, hence the red crosshair and enemy name tags)
+MUST both use it, and `fx` MUST draw the cloud dense enough to hide a soldier inside that 85%.
+
+### 5.8 `shared/sim/projectiles.js` — grenade flight
+
+```js
+export function createProjectile() -> SimProjectile            // inactive pool entry
+export function launchProjectile(p, id, ownerId, throwAction) -> p
+export function createProjectileOut() -> ProjectileStepOut
+export function stepProjectile(p, world, dt, out: ProjectileStepOut) -> out
+export const BOUNCE_REPORT_INTERVAL                            // 0.1 s
+```
+
+THE one implementation of grenade physics. `server/combat.js stepProjectiles`, the client's own
+predicted grenade, `?offline=1` and the viewer's `mockGame` all call `stepProjectile`; nobody
+re-implements it. One tick, in order (`eq` = the equipment def):
+
+1. `fuse <= 0` on entry (cooked to the end) → `out.exploded`, no movement.
+2. Resting: horizontal velocity × `max(0, 1 − eq.rollFriction·dt)`, `vy = 0`; it stops resting
+   when no ground lies within `PROJECTILE_RADIUS + 0.05` m below. Flying: `vy −= eq.gravity·dt`.
+3. Move along the velocity. A `RAY.PLAYER` ray of length `|step| + PROJECTILE_RADIUS` finds the
+   first surface; on a hit the projectile stops one radius short and the velocity is reflected:
+   normal part reversed × `eq.restitution × surface.bounce`, tangential part ×
+   `PROJECTILE_BOUNCE_FRICTION` (0.8). `out.bounced` (+ `speed` before the impact, `surface`
+   index, contact point `x, y, z`) when the speed into the surface exceeds
+   `PROJECTILE_BOUNCE_MIN_SPEED` (1.5 m/s), at most once per 100 ms. Touching a face with
+   `normal.y > 0.7` with less than `PROJECTILE_REST_SPEED` (0.9 m/s) of vertical speed left →
+   resting.
+4. `fuse −= dt`; at ≤ 0 → `out.exploded`, `alive = false`; the explosion centre is the
+   projectile's own `x, y, z`.
+5. Below `bounds.min.y − KILL_PLANE_MARGIN` → `out.lost`, `alive = false` (no explosion).
+
+Deterministic and allocation-free: the same `ThrowAction` in the same world gives the same flight
+on the server and on every client.
+
+---
+
+## 6. Server architecture
+
+Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/index.js`.
+
+### 6.1 Files and public surface
+
+| File | Exports |
+|---|---|
+| `server/index.js` | `async function startServer({ port, distDir, quiet }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`), `GET /healthz` → `200 ok`, upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
+| `server/clock.js` | `export function serverNow() -> number` = `Math.round(performance.now())`. THE server clock (2.3): nothing else on the server reads a clock for game purposes. |
+| `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
+| `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null }), create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
+| `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
+| `server/match.js` | `class Match` — 6.2 |
+| `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
+| `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks) |
+| `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (LOS to head) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
+| `server/modes/tdm.js`, `server/modes/ffa.js` | `export const tdm` / `export const ffa` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim) (two `MatchPlayer`s; updates `match.teamScores`), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }` |
+
+Room rules: max `MAX_PLAYERS` (12) including bots. Bot roster target =
+`min(settings.botCount, MAX_PLAYERS - humans)`; `syncBots()` adds / removes bots to hit it after
+every join, leave, settings change (also mid-match: a joining human evicts a bot, a leaving human
+is back-filled). Bots take names from `BOT_NAMES` of the bots module loaded at boot (so lobby
+bots have real callsigns from the first `roomState`; fallback `"Unit 7"` style only when the
+module failed to load), a loadout from `botLoadout(id)`, and in TDM always join the smaller team.
+Human team default: the smaller team (ties → ALPHA). The map id of a room is validated against
+`availableMapIds()` (4.2).
+
+### 6.2 `Match`
+
+```js
+class Match {
+  constructor(room, { mapDef, settings, seed, startTime, bots })   // bots = the preloaded bots module or null
+  // state readable by other server files
+  mapDef; world;            // CollisionWorld
+  mode;                     // mode object
+  time; tick; phase; phaseEndsAt;
+  players;                  // Map<id, MatchPlayer>
+  projectiles; smokes;      // arrays
+  teamScores;               // [alpha, bravo]
+  // lifecycle
+  step(time)                // one tick at server time `time` (order in 6.3); called only by RoomManager.pump
+  addPlayer(roomPlayer)     // human or bot; humans get an entity only after onLoaded
+  removePlayer(id)
+  onInput(id, cmds) -> boolean   // pushCmds(player.cmdQueue, cmds); false = sequence gap (the caller counts a rate-limit violation)
+  onLoaded(id)
+  getInfo() -> MatchInfo    // includes mapHash = mapDef.hash and serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one)
+  emit(ev: GameEvent)       // stamp ev.tick = this.tick, append to this snapshot interval's event list, forward to bot brains
+  random() -> number        // mulberry32(seed)
+  dispose()
+  // also used by other server files
+  matchId; settings; sweeps; result; ended; history;        // History of 6.1
+  api;                      // the BotMatchApi object handed to the bots module (6.6)
+  hear(kind, x, y, z, sourceId, team, loudness)             // queue a HeardSound for every bot within earshot
+  emitSpawn(matchPlayer)    // the `spawn` event for that player's current state (respawn, pre-round re-equip)
+}
+```
+
+`MatchPlayer`: `{ id, room (the Room's player record: name, team, isBot, loadout, conn),
+state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQueue.js`: waiting cmds,
+`lastQueuedSeq`, `credit`, `starveTicks`), lastCmd, brain, respawnAt, lastDamageAt,
+damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, bestStreak, firingUntil,
+lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt }`.
+
+### 6.3 Tick order
+
+1. `this.time = time` (the argument; rounded when stamped into messages), `tick += 1`. Time
+   normally advances by `TICK_MS` per tick and jumps forward after a server stall (6.1); every
+   duration below is measured on `time`, never by counting ticks.
+2. **Phase machine.** `LOADING` → `PREROUND` when every human has reported `loaded` or after
+   `LOAD_WAIT_MS`; entities are created and spawned at that moment (bots always count as loaded;
+   a human who reports `loaded` later gets its entity then, in whatever phase the match is).
+   `PREROUND` (`PREROUND_MS`) → `LIVE` (emit `announce MATCH_LIVE`). `LIVE` → `POST` when
+   `mode.getWinner(match).done` (score limit, or time limit: higher score wins, equal = draw).
+   On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a
+   snapshot is built and sent whatever `SNAPSHOT_EVERY` says) and only then `matchEnd` is sent, so
+   every client has drained the deciding kill before it sees the result.
+   `POST` (`POSTMATCH_MS`) → `room.onMatchEnded()`.
+   Announcements during `LIVE`: `ONE_MINUTE` at 60 s left, `LEAD_TAKEN` / `LEAD_LOST` / `TIED` on
+   lead changes (TDM, at most one per 5 s), `NEAR_VICTORY` at 90% of the limit.
+3. **Players**, in ascending id order starting from a start index that rotates every tick:
+   - Bot: `fields = brain.think(DT)` → cmd `{ seq: lastSeq + 1, buttons, yaw: roundTo(wrapAngle(yaw), 5), pitch: roundTo(clamp(pitch), 5), slot, rt: time }`.
+   - Human: the policy below is implemented and tested in `shared/cmdQueue.js`; the server keeps
+     one `CmdQueue` per human (`MatchPlayer.cmdQueue`), feeds messages through `pushCmds` and
+     calls `planTick(queue)` once per tick: a positive result = shift that many cmds and step
+     each, `TICK_WAIT` = step nothing, `TICK_IDLE` = one idle step. In words:
+     `stepCredit = min(stepCredit + CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX)` (1.05 per tick,
+     at most 8 banked; it starts at 2 when the entity is created). With `n` cmds waiting:
+     - `n > 0`: `take = min(n, n > 2 ? CMD_CATCHUP_PER_TICK : 1, floor(stepCredit))`;
+       `stepCredit −= take`; `starveTicks = 0`; each taken cmd goes through the full path below.
+       (One cmd per tick normally; up to 3 when more than 2 are waiting; never more steps than
+       credit. Long-run a player is simulated at most 1.05 steps per tick, with a burst of 8 that
+       covers a 130 ms hitch, so flooding cmds cannot speed up movement, fire rate or reloads. The
+       5% headroom drains a backlog deeper than two cmds and absorbs clock drift; one waiting cmd
+       may remain as a 17 ms jitter buffer.)
+     - `n = 0` (starved): `starveTicks += 1`. For the first `CMD_STARVE_GRACE_TICKS` (6) ticks
+       **nothing at all** is stepped for this player: state, `ack` and every timer stay as they
+       are, credit keeps accruing, and the late cmds are simulated when they arrive. This keeps
+       server steps and client cmds one-to-one, so ordinary arrival jitter and client frame
+       hitches cause no misprediction, no cancelled cook / ADS and no phantom press edges.
+     - Starved beyond the grace (the client has stalled: hidden tab, long hitch, dying link) and
+       alive: one **idle step** per tick, `stepCredit −= 1`: `idleCmd` = the last applied cmd
+       with `buttons = 0` (same angles); `resetSimOut(out); stepMovement(state, idleCmd, world,
+       DT, out)` **only**; apply `out.fallDamage`; `state.spawnProt = max(0, state.spawnProt −
+       DT)`. An idle step never calls `stepWeapons` and never writes `prevButtons` or `lastSeq`,
+       so the body decelerates, falls and loses its spawn protection instead of hanging in the
+       air, and nothing looks like a button edge when real cmds resume.
+     - The queue is capped at `CMD_QUEUE_MAX` (30): `onInput` discards the oldest cmds beyond it
+       unsimulated (the next applied cmd's `seq` acknowledges past them; the client then simply
+       reconciles).
+   - If `phase !== LIVE`: `cmd.buttons = 0`.
+   - `resetSimOut(out); stepPlayer(state, cmd, world, DT, out)` then apply `out`:
+     `fired` → `resolveShot` (6.4) → `fire` event, `firingUntil = time + FIRING_FLAG_MS`;
+     `reloadStart` → `reload` event; `meleeStrike` → `resolveMelee` (same rewind as a shot) →
+     `melee` event; `thrown` → `spawnProjectile` → `throw` event (with the launch position,
+     velocity and fuse of `out.throwAction`); `fallDamage > 0` → `applyDamage(cause 'fall')`.
+     Feed bot hearing from `fired`, `footstep`, `landed`, `reloadStart`.
+   - Below `bounds.min.y - KILL_PLANE_MARGIN` → killed by `'world'`.
+4. **Projectiles**: `stepProjectile(p, world, DT, out)` (5.8) for each; `out.bounced` → `bounce`
+   event; `out.lost` → drop it silently; `out.exploded` → `explode` event at the projectile's
+   position, then: frag → `explosionDamage` through `applyDamage` to every living non-teammate
+   and to the thrower (exposure = fraction of 3 `lineOfSight` rays to feet + 0.2 / chest / head;
+   spawn-protected players are immune, 6.4); smoke → add a `SmokeState`
+   (`until = time + duration·1000`); flash → `flashEffect` per bot → `flashedUntil`.
+5. **Smokes** past `until` are removed.
+6. **Regeneration**: living, `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
+   (cap `HEALTH_MAX`).
+7. **Respawn**: dead, has entity, `time ≥ respawnAt`, phase `PREROUND` or `LIVE` → `pickSpawn`,
+   `resetForSpawn(state, x, y, z, yaw, sanitizeLoadout(room.loadout))`, `flushCmdQueue` (queued
+   cmds are dropped, `lastQueuedSeq` is kept), `spawn` event. The cmds applied around a respawn are harmless by
+   construction: a client sends `buttons = 0, slot = 0` for as long as it believes it is dead
+   (7.5), so they neither move the fresh body nor start a weapon switch.
+8. `history.record(time, players)`.
+9. Every `SNAPSHOT_EVERY` ticks (and on the tick that enters `POST`): build and send one snapshot
+   per human (4.5; events packed with `packEvent(ev, tick)`), then clear the event list.
+
+Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
+
+### 6.4 Combat rules
+
+- **Lag compensation.** For a human shooter `rewind = clamp(cmd.rt, time - LAG_COMP_MAX_MS, time)`
+  (`rt <= 0` = unknown → `time`); for a bot `rewind = time`. `cmd` is the cmd whose step produced
+  the shot or the melee strike. Each candidate target is tested at
+  `history.sample(target, rewind)` (linear interpolation between recorded ticks). The shooter's
+  own origin is the un-rewound `out.shot.o*`. Favour the shooter: no further validation.
+- **Targets** of a bullet / knife: living players with an entity, not the shooter, an enemy per
+  `mode.isEnemy`, `spawnProt <= 0`. Teammates and protected players do not block bullets.
+- **Spawn protection** is enforced in ONE place, `applyDamage`: it returns without any effect
+  (no `hit` event) when `victim.state.spawnProt > 0` and the cause is not `fall` or `world`. A
+  protected player therefore cannot be shot, knifed or killed by a grenade thrown into a spawn.
+- **Per pellet**: direction and world trace per 5.7; nearest `rayVsPlayer` hit with
+  `t < trace.endT` wins; `damage = computeDamage(def, t, zone, traceDamageMul(trace, t))`. Pellet
+  end = the player hit point (`HIT_KIND.PLAYER`), else the trace end if `stopped`
+  (`HIT_KIND.WORLD`), else `origin + dir·maxRange` (`HIT_KIND.NONE`).
+- **Per shot**: sum pellet damage per victim, `Math.round`, `applyDamage` once per victim with the
+  zone and point of the most damaging pellet. Then emit **`fire` first, then `hit` / `kill`**.
+- **Melee** (`meleeStrike`): nearest target whose chest (`zoneCenter(..., ZONE.TORSO)`), taken
+  at `history.sample(target, rewind)` exactly like a shot (a target strafing at 5 m/s moves a
+  metre in the 150–200 ms between what the attacker saw and now), is within `MELEE.reach` of the
+  attacker's eye, inside `MELEE.halfAngle` of the aim direction, with `lineOfSight`; damage
+  `MELEE.damage`, zone `TORSO`. Otherwise a world ray of `reach` decides `HIT_KIND.WORLD` (with
+  `surface`) or `NONE`.
+- **`applyDamage`**: (after the spawn-protection check above) `health -= amount`; `lastDamageAt = time`; log for assists; emit `hit`
+  (`hp = ceil(max(health, 0))`, `fatal`). If `health <= 0`: `killPlayerState`, `respawnAt =
+  time + RESPAWN_DELAY·1000`, emit `kill`.
+- **Kill bookkeeping**: killer `kills + 1`, `score += SCORE.KILL (+ SCORE.HEADSHOT)`, streak + 1;
+  victim `deaths + 1`, streak 0; assists = other attackers with ≥ `ASSIST_MIN_DAMAGE` within
+  `ASSIST_WINDOW` → `assists + 1`, `score += SCORE.ASSIST`. Suicide / fall / world: no kill
+  credit, `killer = 0` (suicide by own frag: `killer = victim`), team score unchanged. TDM team
+  score = kills by that team. Medals (`MEDAL` bits in the `kill` event): `FIRST_BLOOD` first kill
+  of the match; `HEADSHOT`; `DOUBLE_KILL` / `TRIPLE_KILL` second / third kill each within
+  `MULTIKILL_WINDOW` of the previous; `LONGSHOT` `dist > LONGSHOT_DISTANCE`; `REVENGE` victim was
+  the killer's last killer; `STREAK_5` / `STREAK_10` on reaching 5 / 10.
+- **Recon Sweep**: when a killer's streak reaches a multiple of `SWEEP_EVERY_KILLS` emit `streak`
+  with `sweepUntil = time + SWEEP_DURATION·1000` (FFA: `team = 0`, only that player benefits).
+  Other streak milestones emit nothing.
+- **`kill.dx, dz`**: unit horizontal direction from the damage source to the victim (0, 0 for
+  falls).
+
+### 6.5 Bots: lifecycle on the server
+
+The bots module was imported once at server boot (6.1; on failure it is `null` and bots stand
+still: the `think` substitute returns zero input). Match creation is therefore synchronous: the
+server calls `bots.prepareBots(api)` once, then for every bot player `brain =
+bots.createBotBrain(api, id, settings.botDifficulty)`. Each tick it calls `brain.think(DT)` exactly once per bot (also while
+dead), forwards every emitted `GameEvent` through `brain.onEvent(ev)` in emission order, and calls
+`brain.dispose()` when the bot leaves or the match ends. A brain that throws is replaced by the
+idle substitute and the error is logged once.
+
+### 6.6 Bot module contract (`server/bots/index.js`)
+
+```js
+export const BOT_NAMES: string[]                 // >= 32 fictional callsigns, 3-12 chars, no real people or games
+export function prepareBots(api: BotMatchApi): void            // starts the warm-up (nav grid). MUST return within 2 ms
+export function createBotBrain(api: BotMatchApi, playerId: number, difficulty: 'recruit'|'regular'|'veteran'): BotBrain
+
+BotBrain = {
+  think(dt: number): { buttons: number, yaw: number, pitch: number, slot: 0|1 },   // may return the same object every call
+  onEvent(ev: GameEvent): void,
+  dispose(): void,
+}
+```
+
+`BotMatchApi` — the ONLY view of the match a brain may use (methods are allocation-free; arrays
+are reused each tick, do not retain them):
+
+| Member | Meaning |
+|---|---|
+| `world: CollisionWorld`, `mapDef: MapDef`, `mode: 'tdm'\|'ffa'` | read-only |
+| `time(): number`, `tick(): number`, `phase(): number` | server ms, tick, `PHASE.*` |
+| `self(id): PlayerState` | the bot's OWN full state (read-only): ammo, timers, health, position |
+| `players(): BotPlayerView[]` | every entity incl. the bot itself: `{ id, team, alive, x, y, z, vx, vy, vz, yaw, pitch, crouchT, health, weaponId, protected, firing }` |
+| `isEnemy(idA, idB): boolean` | per mode |
+| `lineOfSight(ax, ay, az, bx, by, bz): boolean` | world (`RAY.BULLET`) **and** not `smokeBlocked` |
+| `smokeBlocked(ax, ay, az, bx, by, bz): boolean` | `segmentBlockedBySmoke(..., match.smokes, match.time)` from `shared/ballistics.js` (5.7): the same test the client uses for the crosshair and name tags |
+| `canSee(fromId, toId): boolean` | eye → head or eye → chest has `lineOfSight`; no field-of-view test (the brain applies its own FOV cone) |
+| `heard(id): HeardSound[]` | drained on call: sounds within earshot since the last call: `{ kind: 'gunfire'\|'explosion'\|'footstep'\|'reload'\|'bounce', x, y, z, sourceId, team, time, loudness }` (audible when distance ≤ `loudness`; gunfire uses `WeaponDef.loudness`, sprint steps 14 m, walk steps 8 m, crouch steps 0, reload 6 m, bounce 12 m, explosions `EquipmentDef.loudness`) |
+| `projectiles(): Array<{ id, kind, x, y, z, vx, vy, vz, owner, team, fuseLeft }>` | live grenades |
+| `smokes(): SmokeState[]` | active clouds |
+| `flashedUntil(id): number` | server ms until which that bot is blind |
+| `spawns(team): Spawn[]` | map spawn list (`0` = FFA) |
+| `random(): number` | match-seeded `[0, 1)`; brains MUST NOT use `Math.random` |
+
+Bots act through input only: aim by returning `yaw` / `pitch`, shoot with `BUTTON.FIRE`, etc. The
+server applies `recoilKick`-free cmds; a brain SHOULD add its own aim error and recoil
+compensation lag so it is never perfectly accurate.
+
+Warm-up never blocks the shared loop: `prepareBots` only starts the work. The nav grid is built in
+slices of at most 2 ms, driven from the brains' `think()` calls (or a `setTimeout` chain), cached
+per `mapDef.hash` so a second match on the same map costs nothing, and until it is ready a brain
+runs a degraded mode (steer straight at its goal, stop at walls) instead of standing still.
+
+---
+
+## 7. Client architecture
+
+### 7.1 App state machine (`core`)
+
+`AppState`: `'boot' | 'menu' | 'lobby' | 'loading' | 'preround' | 'live' | 'postmatch' | 'disconnected'`.
+"Dead" is a **sub-state of `live`** (`!ctx.game.getLocalView().alive`), not an app state.
+
+| From | Trigger | To | What `app` does after the state change |
+|---|---|---|---|
+| `boot` | all subsystems initialised (boot sequence below) | `menu` | start the backdrop world load, unawaited (below) |
+| `menu` | `EV.ROOM_JOINED` | `lobby` | set the address bar to `/?room=CODE` (`history.replaceState`). The address bar is never rewritten while `params.autoplay` or `params.offline` is set, so reloading a dev URL repeats the run |
+| `lobby` | `EV.ROOM_LEFT` with reason `left` or `kicked` | `menu` | address bar back to `/`; `ctx.params.room = null` |
+| `lobby`, `menu`, `postmatch`, `loading` | `EV.MATCH_INCOMING` | `loading` | the match load sequence (below), which ends by emitting `EV.MATCH_READY`. Coming from `postmatch`, `onMatchEnd()` runs first. In `loading` it **restarts** the sequence for the newer match: the load in progress goes stale on its `matchId` check, so ignoring the event would strand the client on the loading screen |
+| `loading` | `EV.MATCH_READY` | by `ctx.game.getPhase()` **at that moment**: `LOADING` / `PREROUND` → `preround`, `LIVE` → `live`, `POST` → `postmatch` | |
+| `preround` | `EV.PHASE_CHANGED` to `LIVE` | `live` | |
+| `preround`, `live` | `EV.MATCH_END` | `postmatch` | release pointer lock |
+| `loading`, `preround`, `live`, `postmatch` | `EV.MATCH_CLOSED` | `lobby` if `ctx.game.getRoom()` is non-null, else `menu` | `onMatchEnd()` on every subsystem in reverse init order (only if `onMatchStart` ran for this match); release pointer lock; the world stays loaded as the backdrop; when going to `menu`: address bar back to `/`, `ctx.params.room = null` |
+| `lobby`, `loading`, `preround`, `live`, `postmatch` | `EV.NET_STATUS {status:'closed', intentional:false}` | `disconnected` | if a match was active: `onMatchEnd()` first; release pointer lock. (In `menu` a lost connection only changes the status line; `net` keeps retrying.) |
+| any | `EV.NET_ERROR {code:'VERSION'}` | `disconnected` | as above; the overlay shows the reload message |
+| `disconnected` | `EV.UI_RETURN_TO_MENU` | `menu` | `ctx.net?.connect()` (the app is the ONLY caller of `connect`) |
+
+Anything not in the table is ignored: in particular `EV.ROOM_LEFT` is a no-op for the state
+machine in every state except `lobby` (leaving or being kicked during a match arrives as
+`MATCH_CLOSED` with `getRoom() === null`, see 8.6), `ROOM_LEFT {reason:'disconnected'}` is
+always ignored (the `NET_STATUS` row owns that path), and `MATCH_CLOSED` / `MATCH_READY` are
+ignored in `disconnected`.
+
+**`APP_STATE` timing.** A transition first changes the state and emits `EV.APP_STATE {state,
+prev}`, then does the work of the last column (asynchronously for `boot` → `menu` and for
+`loading`). So the loading screen is up while the world builds, and the menu is interactive while
+its backdrop builds.
+
+**Boot sequence** (`main.js` then `createApp()`):
+
+1. `main.js`: import the fonts and `shared/ui/tokens.css`, `shared/ui/layers.css` statically;
+   load `ui/styles/base.css` and `ui/styles/components.css` with guarded dynamic imports;
+   `await` the six font faces (`document.fonts.load`, 3 s timeout) so every `init` can rasterise
+   text to canvas safely (10.3); then create the app.
+2. Parse `ctx.params`, build `ctx` (`events = createEventBus()` from `shared/events.js`),
+   `await initMaps()` (imports the map modules only, so `selectableMaps()` / `isMapAvailable()`
+   are meaningful on the client), then initialise the subsystems in the order of 7.3.
+3. Emit `EV.RESIZE` once (a canvas read before layout is 300 × 150), call `ctx.net?.connect()`
+   unless `params.offline`, enter `menu` (`APP_STATE`), remove `#boot-splash`.
+4. Backdrop: unless `params.autoplay` or `params.offline` (a match load follows at once), start
+   `loadWorld` for `params.map` if `isMapAvailable(params.map)`, else `selectableMaps()[0]`, else
+   nothing. It is not awaited: the menu sits on `--bl-color-bg` until `WORLD_LOADED`, and a failed
+   build (reported, not thrown) leaves the menu fully usable.
+
+`client/index.html` carries a static, inline-styled `#boot-splash` (the wordmark and a thin
+indeterminate progress rule, using the literal token values) so the page is never blank while
+modules download and initialise.
+
+**Match load sequence** (on `MATCH_INCOMING {match}`; tagged with `match.matchId`; after every
+`await` it stops silently if the app state is no longer `loading` or `ctx.game.getMatch()?.matchId`
+differs):
+
+1. `mapDef = await loadMap(match.mapId)`. If it rejects, or `mapDef.hash !== match.mapHash` (this
+   client was built from different map data than the server): emit
+   `EV.NET_ERROR {code:'VERSION', message}` and stop; `loaded` is never sent.
+2. `await ctx.app.loadWorld(mapDef, onProgress)` (7.4); stop if it resolved `false` (superseded).
+3. `onMatchStart(ctx.game.getMatch(), mapDef)` on every subsystem in init order.
+4. Emit `EV.MATCH_READY {match: ctx.game.getMatch(), mapDef}`.
+
+The `MatchInfo` handed out in steps 3 and 4 is the **live** object `ctx.game` keeps current from
+the snapshots that arrived during loading (7.3), never the stale copy of `MATCH_INCOMING`; that is
+why the next state is read from `ctx.game.getPhase()`. A client that needs longer than
+`LOAD_WAIT_MS + PREROUND_MS` to load therefore lands directly in `live` (or `postmatch`, where
+the shell reads `ctx.game.getResult()`).
+
+`ctx.app` API: `getState()`, `getPrevState()`, `isInMatch()` (`loading`…`postmatch`),
+`loadWorld(mapDef, onProgress?) -> Promise<boolean>`, `getLoadedMapId() -> string | null`,
+`version` (`GAME_VERSION`). The object also carries `ctx`, `boot()`, `dispose()` and
+`frame(now, hidden)`, which belong to `main.js` and the core tests only.
+
+**Closing the tab by accident.** Crouch + forward is Ctrl+W, which closes a browser tab and
+cannot be cancelled from script. While the app state is `preround` or `live` (and neither
+`params.autoplay` nor `params.offline` is set) `app` answers `beforeunload` with
+`preventDefault()`, so the browser asks before the match is lost. `C` is the crouch key that
+has no such conflict; the Controls screen lists both.
+
+### 7.2 `ctx`
+
+One object, created by `app` before any subsystem and passed to every `init`. Fields never get
+reassigned after boot except `world` / `mapDef` (replaced on world load) and a subsystem slot that
+is `null` because its module failed to load.
+
+| Field | Type | Owner | Notes |
+|---|---|---|---|
+| `app` | `App` | core | 7.1 |
+| `events` | `EventBus` | core (the implementation is `createEventBus` from `shared/events.js`) | `on(name, fn) -> off()`, `once(name, fn) -> off()`, `off(name, fn)`, `emit(name, payload)` — synchronous, in subscription order, handler errors are caught and reported to `ctx.debug`; an unknown name throws in `on`, `once` and `emit`. (`listenerCount(name)` and `clear()` exist for core and tests only.) |
+| `settings` | `SettingsStore` | core | `get(key)`, `getAll()` (copy), `defaults`; writes only via `EV.UI_SET_SETTING` (core and netplay may call `set(key, value)` directly). (`flush()` and `dispose()` are core's.) |
+| `input` | `Input` | core | 9.1 |
+| `debug` | `Debug` | core | `errors`, `reportError(source, err)`, `stats()`, `registerCommand(name, fn)`, `log(...)`, `frame` (THE `FrameInfo` object of the current frame, the one every `update` receives; read-only for everyone but `core` and `game`). (`exec`, `beginFrame`, `endFrame`, `setReady`, `install`, `bl` are core's.) |
+| `params` | `Params` | core | parsed URL, typed by the `Params` typedef (section 3): `{ room, autoplay, map, mode, bots, botplay, cam, quality, mute, nohud, time, offline, dummies, debug }`; `cam` angles are already radians (11.1) |
+| `dom` | `{ app, canvas, hud, shell, overlay, dev }` | core | the elements of 10.1 |
+| `net` | `Net \| null` | netplay | 9.2 |
+| `game` | `Game \| null` | netplay | 9.3 — all gameplay state getters |
+| `engine` | `Engine \| null` | engine | 9.4 |
+| `materials` | `Materials \| null` | materials | 9.5 |
+| `weaponModels` | `WeaponModels \| null` | weaponmodels | 9.6 |
+| `environment` | `Environment \| null` | environment | 9.7 |
+| `characters` | `Characters \| null` | characters | 9.9 |
+| `viewmodel` | `Viewmodel \| null` | viewmodel | 9.8 |
+| `fx` | `Fx \| null` | fx | 9.10 |
+| `audio` | `Audio \| null` | audio | 9.11 |
+| `hud` | `Hud \| null` | hud | 9.13 |
+| `shell` | `Shell \| null` | uishell | 9.12 |
+| `world` | `CollisionWorld \| null` | core (set in `loadWorld`) | the collision world of the loaded map (backdrop or match) |
+| `mapDef` | `MapDef \| null` | core (set in `loadWorld`) | |
+
+### 7.3 Subsystem lifecycle
+
+Every object returned by a `create<Name>()` factory implements (all optional except `init`):
+
+```js
+{
+  init(ctx): void | Promise<void>,        // create resources; keep ctx. May only CALL peers that precede it in the init order.
+  onMatchStart(matchInfo, mapDef): void,  // a match begins for this client (world already loaded). Reset match-scoped state (exception for `game`: below).
+  update(dt, frame): void,                // every rendered frame, see 7.5. frame is a reused FrameInfo.
+  onMatchEnd(): void,                     // the match is over or was left. Release match-scoped resources.
+  dispose(): void,                        // app teardown (dev hot reload)
+}
+```
+
+**Init order** (also the `onMatchStart` order; `onMatchEnd` runs in reverse):
+`net, engine, materials, weaponModels, environment, characters, viewmodel, fx, audio, game, hud, shell`.
+
+`app` loads each through its lazy glob entry (rule I6): `const mod = await entryPoints[path]();
+ctx[key] = mod.create<Name>(); await ctx[key].init(ctx);` inside `try/catch`. On failure (the
+file is missing, the import throws, `init` throws or rejects) `ctx[key] = null`, the error goes
+to `ctx.debug.reportError`, boot continues. After `init`, any module may use any peer through `ctx`
+at any time (guarded).
+
+World-scoped work (ambience, prop audio emitters, minimap bake, decal reset) keys off
+`EV.WORLD_LOADED {mapDef}` / `EV.WORLD_UNLOADED`, which fire for the menu backdrop as well as for
+matches and always **before** `onMatchStart`. `WORLD_LOADED` means: `ctx.world` and `ctx.mapDef`
+are this map's, and the environment build has finished and was not superseded (7.4). It is
+never emitted for a cancelled build; it IS emitted when `buildMap` threw (the error is
+reported), so consumers rely on `ctx.world` / `ctx.mapDef`, not on any mesh being present.
+
+**`game` and match state.** From the moment it receives `matchStart`, `game` keeps the object
+returned by `getMatch()` current (phase, `phaseEndsAt`, `teamScores`, `scores`, `sweeps`) and
+applies every snapshot to its state: scores, smokes, sweeps, the result of a `matchEnd`, the
+roster. It MUST NOT clear any of that snapshot-derived state in its own `onMatchStart` (which
+runs seconds later, after the world was built); it resets match-scoped state when the *next*
+`matchStart` arrives and when the match closes. `matchInfo` passed to every `onMatchStart` is
+that live object.
+
+### 7.4 `app.loadWorld(mapDef, onProgress) -> Promise<boolean>`
+
+World builds take seconds and are time-sliced, and normal flows start a second one while the
+first is still running (the menu backdrop is building when `?autoplay`, a share-link join or
+Quick Play delivers a match on another map). `loadWorld` is therefore **serialised, latest
+wins**, and resolves `true` only when *this* map is the loaded world:
+
+- `app` keeps one in-flight record `{ mapId, promise, cancelled }` and `loadedMapId` = the id of
+  the last world for which `WORLD_LOADED` was emitted (`ctx.app.getLoadedMapId()`; `null` while
+  none is, including during a build).
+- A call for the id that is **in flight** returns that same promise. A call for the id that is
+  **loaded** (and nothing is in flight) resolves `true` at once: the backdrop is reused.
+- Any other call sets `cancelled` on the in-flight record (if any), awaits its promise (which
+  resolves `false`), and then runs the steps. If several calls queue up meanwhile, only the most
+  recent one runs; the others resolve `false`.
+
+Steps of one load:
+
+1. If a world is loaded: emit `EV.WORLD_UNLOADED`, `ctx.environment?.current?.dispose()`,
+   `loadedMapId = null`.
+2. `ctx.world = createWorld(mapDef)`, `ctx.mapDef = mapDef`.
+3. `ctx.engine?.setLighting(mapDef.lighting)`; `ctx.engine?.setStaticLights(mapDef.lights)`.
+4. `await ctx.environment?.buildMap(mapDef, { onProgress, isCancelled })` — progress is forwarded
+   as `EV.LOAD_PROGRESS {progress: 0..1, label}`; `isCancelled()` is polled by the environment at
+   every yield (9.7), which then disposes its partial output and resolves `null`.
+5. If cancelled: resolve `false` (no `WORLD_LOADED`; the superseding load does its own step 1 –
+   nothing of the cancelled build is left in the scene). Otherwise `loadedMapId = mapDef.id`,
+   emit `EV.WORLD_LOADED {mapDef}`, resolve `true`.
+
+**A failing environment does not strand a match.** If `buildMap` throws or rejects, `app`
+reports the error and carries on with step 5 as if the build had finished: the collision world
+exists, so the match is playable (without its visuals) instead of stuck on the loading screen.
+A missing `ctx.environment` behaves the same way. `loadWorld` itself never rejects.
+
+### 7.5 Frame order (`app`, on `requestAnimationFrame`)
+
+```
+ 1. debug.beginFrame(now)            dt = min((now - last) / 1000, 0.1); fill FrameInfo (now, dt, time, frame, state)
+ 2. input.update(frame)              latch devices, emit INPUT_ACTION edges
+ 3. game.update(dt, frame)           a) frame.serverTime and frame.renderTime for this frame (interpDelay, below), then
+                                        drain the net queue in arrival order: room / match messages, snapshots
+                                        (buffer, reconcile, decode events -> bus events, server-confirmed)
+                                     b) apply mouse look + recoil recovery to the view angles
+                                     c) fixed steps: acc += dt; while (acc >= DT && n < MAX_STEPS_PER_FRAME) fixedStep()
+                                        (build cmd, predict with stepPlayer, emit local-predicted events); send ONE input message
+                                     d) frame.alpha = acc / DT
+                                     e) interpolate the local render state and the remote views
+                                     f) camera rig writes ctx.engine.camera (position, quaternion, fov)
+ 4. engine.update(dt, frame)         quality governor, shadow rig follow, sky, light pools, shared uniforms,
+                                     copy the world camera pose into viewCamera (7.6)
+ 5. environment.update(dt, frame)
+ 6. characters.update(dt, frame)
+ 7. viewmodel.update(dt, frame)
+ 8. fx.update(dt, frame)
+ 9. audio.update(dt, frame)
+10. hud.update(dt, frame)
+11. shell.update(dt, frame)
+12. engine.render(dt, frame)
+13. debug.endFrame()
+```
+
+Each call is wrapped in `try/catch` (errors are reported at most once per second per hook; a
+hook that has thrown on 240 consecutive rendered frames is switched off and reported once more,
+so a module that never recovers cannot starve the rest of the frame).
+While `document.hidden`, a 100 ms timer runs steps 1–3 only, so the connection, prediction and
+match state stay alive. Browsers clamp timers of hidden pages to about one per second, so a
+hidden client produces only a few cmds per second; that is fine, because the server coasts a
+stalled body by itself (6.3 idle steps) and the client reconciles when it returns.
+
+**Fixed step and interpolation.** `fixedStep` (only while a local entity exists and the app state
+is `preround` or `live`): `prev ← cur`; build the cmd (`seq + 1`, quantised view angles,
+`rt = round(frame.renderTime)`, and
+`buttons` / `slot` = `input.getButtons()` / `input.getDesiredSlot()` while the predicted state is
+alive and the phase is `LIVE`; `buttons = 0` when the phase is not `LIVE`; **`buttons = 0` and
+`slot = 0` while the predicted state is dead** — look stays free); `resetSimOut(out)`;
+`stepPlayer(cur, cmd, ctx.world, DT, out)`; remember the cmd (ring of 120); translate `out` into
+events with the `emitStep(out, prev, cur, ctx.world)` of `shared/simEvents.js`. If more than `DT`
+remains after `MAX_STEPS_PER_FRAME` (5) steps the backlog is dropped. Rendering uses
+`lerp(prev, cur, frame.alpha)` plus the reconciliation error, which decays exponentially with a
+100 ms time constant and is snapped away if larger than 2 m. Vertical snaps of the step logic
+(`out.stepY`: positive for a step-up, negative for the ground snap down stairs and ramps) are
+not part of that error: the camera rig adds `−stepY` to an eye-height offset that decays with a
+90 ms time constant, so the view glides over steps in both directions.
+
+Why dead cmds are neutral: the server respawns a player before the client knows (one-way latency
++ up to 33 ms + a frame). Every cmd sent in that window was built while the client still
+believed it was dead; with `buttons = 0, slot = 0` those cmds cannot walk the fresh body along the
+death-camera yaw or start a switch to the weapon the player died with (which would cost a second
+of unarmed swapping inside the spawn protection). `game` also calls `input.setDesiredSlot(0)`
+when it drains the local player's `kill` event, and again on its `spawn`.
+
+**Reconciliation.** On a snapshot with `self`: discard remembered cmds with `seq <= ack`; copy
+`self` into a scratch state; re-run the remaining cmds with a scratch `SimOut` (**no events are
+emitted during a replay**); first copy `health` and `team` from the result into `cur` (they are
+the server's alone: damage and regeneration are never predicted, so they must not count as a
+divergence); if the result then differs from `cur` (`playerStatesEqual`), `cur ← result` and the
+positional difference is added to the render error. Because the simulation is bit-identical on
+both sides (section 5), a correction on a healthy connection means something real: a death, a
+respawn, or the server having coasted a starved player (6.3). `game` registers the dev command
+`game.netstats` → `{ reconciles, corrections, fields: {name: count}, last, interpDelay, ping }`
+(`fields` counts the `PlayerState` fields that differed, `last` is the latest difference as
+`field predicted -> server`); integration checks read it, so the netplay owner keeps it.
+
+**Remote interpolation.** `renderTime = serverTime − interpDelay`. Each remote player is
+interpolated between the two snapshots around `renderTime` (position linear, angles shortest-arc,
+flags / weapon / health from the older one), extrapolated at most `MAX_EXTRAPOLATE_MS` when
+starved, then held. Velocity is the finite difference of the two snapshots.
+
+`interpDelay` adapts to the connection so that interpolation always has data:
+`target = clamp(downLag + 2 × (1000 / SNAPSHOT_RATE), INTERP_DELAY_MS, INTERP_DELAY_MAX_MS)` where
+`downLag` is an exponentially smoothed `ctx.net.serverNow() − snapshot.time` measured when each
+snapshot arrives (time constant ≈ 1 s); `interpDelay` starts at `INTERP_DELAY_MS` and moves
+toward `target` by at most 5% of real time (50 ms per second), so remote motion never jumps. On
+a LAN it stays at 100 ms; at 200 ms RTT it settles near 170 ms. `cmd.rt` is always
+`round(frame.renderTime)`, i.e. exactly what was drawn, so lag compensation needs no change
+(the server still clamps the rewind to `LAG_COMP_MAX_MS`).
+
+**Two timelines, reconciled.** Snapshot *events* are applied when a snapshot is drained (now);
+remote *poses* are drawn `interpDelay` in the past. `game` MUST bridge them so no consumer sees a
+contradiction:
+
+- **Death.** The moment `game` drains a `kill` event it sets that player's
+  `RemotePlayerView.alive = false` and clears `PFLAG.ALIVE` in `view.flags`, whatever the
+  interpolated snapshots say, and freezes the view at its last rendered pose.
+- **Respawn.** After a `spawn` event the view stays `alive = false` until `renderTime` reaches the
+  time of the snapshot that carried the spawn; from then on it is `alive = true` at the spawn
+  position and yaw, interpolating only between snapshots at or after the spawn (never a lerp
+  across the teleport from the corpse).
+- **Projectiles.** `getProjectiles()` drops a projectile the moment its `explode` event is
+  drained (9.3), so no grenade model keeps flying after its own explosion.
+
+**Event timing.** Every decoded event carries `tick` and `time` (4.5). `game` emits bus events
+while draining, in order, and gives the ones whose rhythm is audible an explicit delay instead of
+quantising them to snapshot arrival: `REMOTE_FIRE` carries
+`delay = (SNAPSHOT_EVERY − 1 − age) × DT` seconds (`age = snapshot.tick − ev.tick`), which
+restores the true spacing of automatic fire (without it a 720 rpm rifle is heard as alternating
+66 / 100 ms gaps); `LOCAL_FIRE` carries `delay = DT − shot.subTick` (5.3 rule 7). `audio` passes
+`delay` to `play()`; visual consumers may ignore it (≤ 17 ms).
+
+### 7.6 Camera ownership
+
+`ctx.engine` creates `engine.camera` (world, `PerspectiveCamera`, near 0.05, far 800) and
+`engine.viewCamera` (first-person layer, near 0.01, far 10). **`game/cameraRig.js` is the only
+writer of `engine.camera`** (position, quaternion with order `'YXZ'`, `fov`, then
+`updateProjectionMatrix()`), in every app state. One fallback: when `ctx.game` is `null` (the
+netplay module is missing or failed) `app` itself writes `engine.camera` once per frame from
+`ctx.params.cam`, else from `ctx.mapDef.cinematic[0]`, so `/?map=<id>&cam=…` still shows a world
+for the engine, environment and map owners.
+
+**First-person layer frame.** `engine.viewScene` uses **world coordinates**. `engine` adds
+`viewCamera` to `viewScene` in `init` and, in `engine.update` (frame step 4, after the camera rig
+ran), copies `engine.camera`'s world position and quaternion into `viewCamera` (and updates its
+world matrix); `viewCamera` keeps its own `fov`, `near` and `far`. The viewmodel rig is a child of
+`viewCamera`, so it follows the view while the sun direction, the environment map and any
+world-space light in `viewScene` stay correct without per-frame counter-rotation. Nobody else
+writes `viewCamera`'s transform. Modes of the world camera:
+
+| Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
+|---|---|---|
+| `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
+| `'first'` | local player alive | eye position + view angles + step smoothing, landing dip, recoil punch, damage flinch, explosion shake; `fov = adsFov(verticalFov(settings.fov), def, adsProgress)` |
+| `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.PLAYER)` |
+| `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
+
+`engine` only updates `aspect` on resize (both cameras). The `viewmodel` is the only writer of
+`engine.viewCamera.fov`. `game.init` applies `ctx.params.cam` through `setFreeCamera`.
+
+### 7.7 Input modes and pointer lock (`core/input.js`)
+
+`input.getMode()` is `'game'` only when: app state is `preround` or `live`, the pointer is locked
+(or `params.autoplay`, or a dev override is installed with `setOverride`, i.e. `?botplay=1`), no
+shell panel is blocking (`EV.UI_PANEL_CHANGED {blocking}`) and chat is closed
+(`EV.UI_CHAT_OPEN`). Otherwise `'ui'` (or `'chat'`), in which `getButtons()` returns 0 and
+`consumeLook` returns zeros.
+
+**Listeners.** `core/input` registers its key listeners on `window` in the **bubble** phase and
+ignores every key event that (a) has `event.defaultPrevented`, or (b) targets an `input`,
+`textarea`, `select` or `[contenteditable]` element: no button bits, no `INPUT_ACTION`, no mute
+toggle, no `preventDefault`. A UI handler that consumes a key (Esc closing a panel, Enter
+sending chat) MUST call `preventDefault()` and `stopPropagation()` on it; because UI layers sit
+below `window` in the bubble order, the same key press can then never reach `core` as well.
+
+**`INPUT_ACTION` by mode.** Down-edges of `scoreboard`, `chat_all`, `chat_team`, `loadout` and
+`pause` are emitted only while the mode is `'game'`; the release edge of `scoreboard`
+(`down: false`) is always delivered so it can never stick. In `'ui'` and `'chat'` mode `core`
+emits no `INPUT_ACTION` at all and prevents no default: keys belong to the UI.
+
+**Pointer lock and pause.**
+
+- Clicking the canvas in a match requests pointer lock. Shell buttons that resume play emit
+  `EV.UI_REQUEST_POINTER_LOCK` from inside their click handler (a user gesture).
+- `core` listens to `pointerlockchange` and `pointerlockerror` and emits
+  `EV.POINTER_LOCK {locked}` **only when the lock state really changed**. A refused request (the
+  pointer was not locked and still is not) emits nothing: it is not a lost lock. So
+  `POINTER_LOCK {locked:false}` always means "a lock that was held is gone", and no consumer has
+  to remember the previous state.
+- Esc has exactly one handler per situation. Pointer locked: the browser consumes Esc and drops
+  the lock → `POINTER_LOCK {locked:false}` → the shell opens `pause`. Mode `'game'` without a
+  lock (`?autoplay`): `core` emits `INPUT_ACTION {action:'pause', down:true}` → the shell opens
+  `pause`. A panel is open (mode `'ui'`): the shell's own key handler closes the top panel and
+  consumes the event. `pause` only ever means **open** (idempotent), never toggle.
+- The shell opens `pause` on `POINTER_LOCK {locked:false}` only when the app state is `preround`
+  or `live`, `getPanel() === null`, chat is closed, and neither `params.nohud` nor
+  `params.autoplay` is set. The match keeps running.
+- A blocking panel opening → `input` exits pointer lock.
+- Re-locking can fail (Chrome refuses `requestPointerLock` for about a second after an Esc
+  exit; a panel may close without a user gesture, e.g. the loadout panel on respawn). No event
+  is emitted for the refusal (above), so the pause menu the player just left does not reopen.
+  The app is then live, unlocked and panel-less: the HUD shows `CLICK TO RESUME` (9.13) and a
+  click on the canvas locks again. `core` asks for raw mouse input
+  (`requestPointerLock({ unadjustedMovement: true })`) and falls back to a plain lock where
+  that is refused.
+
+**Latches.** Toggle settings (`adsToggle`, `crouchToggle`) are resolved inside `input`; the sim
+only ever sees held bits. `input` clears both toggle latches on `LOCAL_DIED`, on `LOCAL_SPAWNED`
+and whenever its mode leaves `'game'`; a SPRINT press clears them too (so a toggled aim or crouch
+never blocks sprinting). `getDesiredSlot()` reflects 1 / 2 / wheel / Q (last weapon) and is reset
+to 0 by `game` when the local player dies and again on every local spawn (`setDesiredSlot(0)`).
+
+---
+
+## 8. Event bus
+
+`ctx.events` is the only channel between client modules besides `ctx` getters. Names are exported
+as `EV` from **`shared/events.js`**, which already exists (architect-owned; it also exports
+`createEventBus()`, which `core` uses for `ctx.events`): `import { EV } from
+'../../../shared/events.js'` (adjust the depth). Nobody creates, copies or stubs an event-name
+file. Subscribing to or emitting a name that is not in `EV` throws a `TypeError` in every build,
+so a typo can never become a subscription that silently never fires. The tables below document
+that file; `tests/shared-contract.test.js` keeps the two identical.
+
+Kinds: **SYS** app / system · **NET** connection and room (server-confirmed) · **FLOW** match flow
+(server-confirmed) · **PRED** local-predicted, emitted inside the fixed step the instant the local
+sim produces the action (never re-emitted on replay) · **SRV** server-confirmed, emitted while
+snapshots are drained · **DER** derived on the client from interpolated remote motion ·
+**UI** intent emitted by `uishell` / `hud`.
+
+Rules: payloads may be pooled (2.5). `playerId` fields are player ids; `local: true` means the
+subject is the local player. Weapon / equipment / surface / cause fields are **string ids** on the
+bus. **Loading is silent:** while the app state is `loading`, `game` applies everything it
+receives to its own state (7.3) but emits none of the FLOW, PRED, SRV events of 8.3–8.5, with
+the single exception of `MATCH_CLOSED` (NET events of 8.2 are always emitted); it starts
+emitting once the app has left `loading`
+(`APP_STATE`), beginning with the events of the next snapshot it drains. Nothing is replayed:
+modules read the current state from the getters in their `onMatchStart`.
+
+### 8.1 System
+
+| `EV.` | String | Payload | Emitter | Consumers | Kind |
+|---|---|---|---|---|---|
+| `APP_STATE` | `app:state` | `{ state: AppState, prev: AppState }` | core | all | SYS |
+| `RESIZE` | `app:resize` | `{ width, height }` CSS px of the canvas; emitted once at the end of boot (after every `init`) and on every window resize | core | engine, viewmodel, hud, shell | SYS |
+| `VISIBILITY` | `app:visibility` | `{ hidden: boolean }` | core | audio, game | SYS |
+| `FIRST_GESTURE` | `input:gesture` | `{}` first key / pointer press of the session | core | audio (unlock) | SYS |
+| `POINTER_LOCK` | `input:pointerlock` | `{ locked: boolean }` when the pointer-lock state really changed (never for a refused request, 7.7) | core | shell (opens pause on `locked: false` under the conditions of 7.7) | SYS |
+| `INPUT_ACTION` | `input:action` | `{ action: 'scoreboard'\|'chat_all'\|'chat_team'\|'pause'\|'loadout', down: boolean }`; emitted only in input mode `'game'` (7.7) | core | hud (`scoreboard`, `chat_*`, `loadout`), shell (`pause` only) | SYS |
+| `SETTINGS_CHANGED` | `settings:changed` | `{ key, value, prev }` | core | all | SYS |
+| `QUALITY_CHANGED` | `quality:changed` | `{ preset: 'low'\|'medium'\|'high'\|'ultra', auto: boolean, params: QualityParams }`; which params apply live is pinned in 9.4 | engine | materials, environment, characters, fx, hud | SYS |
+| `WORLD_LOADED` | `world:loaded` | `{ mapDef }` | core | game, audio, fx, hud, characters | SYS |
+| `WORLD_UNLOADED` | `world:unloaded` | `{}` | core | game, audio, fx, hud, characters | SYS |
+| `LOAD_PROGRESS` | `load:progress` | `{ progress: 0..1, label: string }` | core | shell (loading screen) | SYS |
+| `TOAST` | `ui:toast` | `{ text, kind: 'info'\|'warn'\|'error', ms?: number }` | any | shell | SYS |
+| `APP_ERROR` | `app:error` | `{ source: string, message: string }` | core (debug) | shell (only shown when `params.debug`) | SYS |
+
+### 8.2 Connection and room
+
+| `EV.` | String | Payload | Emitter | Consumers | Kind |
+|---|---|---|---|---|---|
+| `NET_STATUS` | `net:status` | `{ status: 'connecting'\|'open'\|'closed', attempt: number, intentional: boolean }`; `'open'` is emitted when `welcome` has arrived (not on socket open), so `getWelcome()` and the map list are valid in every handler | net | core (app), shell, hud | NET |
+| `NET_ERROR` | `net:error` | `{ code, message }` (a server `error` message; `core` emits `VERSION` itself on a map hash mismatch, 7.1) | game, core | shell (toast), core | NET |
+| `ROOM_JOINED` | `room:joined` | `{ room: RoomState, you: number }` | game | core (app), shell | NET |
+| `ROOM_STATE` | `room:state` | `{ room: RoomState, you: number }` every `roomState` | game | shell, hud | NET |
+| `ROOM_LEFT` | `room:left` | `{ reason: 'left'\|'kicked'\|'disconnected' }`; always emitted AFTER `MATCH_CLOSED` when a match was active (8.6) | game | core (app, only in `lobby`), shell | NET |
+| `PLAYER_JOINED` | `room:playerjoined` | `{ id, name, team, isBot }` | game (roster diff) | hud, shell | NET |
+| `PLAYER_LEFT` | `room:playerleft` | `{ id, name, isBot }` | game (roster diff) | hud, shell, characters | NET |
+| `HOST_CHANGED` | `room:host` | `{ id, name, isYou }` | game | shell (toast + host controls) | NET |
+| `CHAT` | `chat:message` | `{ from, name, text, teamOnly: boolean, relation: 'self'\|'friendly'\|'hostile'\|'system' }` | game | hud (in match), shell (lobby) | NET |
+| `LOADOUT_CHANGED` | `loadout:changed` | `{ loadout: Loadout, pending: boolean }` pending = takes effect at the next spawn (true only while the local player is alive in a `LIVE` match, or dead) | game | shell, hud | NET |
+
+### 8.3 Match flow
+
+| `EV.` | String | Payload | Emitter | Consumers | Kind |
+|---|---|---|---|---|---|
+| `MATCH_INCOMING` | `match:incoming` | `{ match: MatchInfo }` | game | core (app → loading) | FLOW |
+| `MATCH_READY` | `match:ready` | `{ match: MatchInfo, mapDef }` world built, every `onMatchStart` done; `match` is the live object of `ctx.game.getMatch()` | core | game (sends `loaded`), shell, hud | FLOW |
+| `MATCH_CLOSED` | `match:closed` | `{}` the match no longer exists for this client (returned to the lobby, left, kicked); `ctx.game.getRoom()` already tells whether a room remains | game | core (app) | FLOW |
+| `PHASE_CHANGED` | `match:phase` | `{ phase, prev, endsAt }` (`PHASE.*`, server ms or 0) | game | core (app), hud, audio, shell | FLOW |
+| `COUNTDOWN` | `match:countdown` | `{ seconds: number, final: boolean }` 5…1 before `LIVE` (`final: false`); 10…1 before the time limit (`final: true`) | game | hud, audio | FLOW |
+| `MATCH_END` | `match:end` | `{ result: MatchResult, outcome: 'victory'\|'defeat'\|'draw' }` | game | core (app), shell (end screen), audio, hud | FLOW |
+| `SCORE_CHANGED` | `match:score` | `{ teamScores: [a, b], scores: ScoreRow[] }` | game | hud | FLOW |
+| `ANNOUNCE` | `match:announce` | `{ code (ANNOUNCE.*), team, id, relation: 'friendly'\|'hostile'\|'neutral' }` | game | hud (status line), audio | FLOW |
+| `SWEEP` | `match:sweep` | `{ playerId, team, until, friendly: boolean }` a Recon Sweep started | game | hud (minimap + banner), audio | FLOW |
+
+### 8.4 Local player — predicted
+
+| `EV.` | String | Payload | Emitter | Consumers | Kind |
+|---|---|---|---|---|---|
+| `LOCAL_FIRE` | `local:fire` | `ShotEvent` (`local: true`, predicted pellet rays and world impacts) | game | viewmodel, fx, audio, hud | PRED |
+| `LOCAL_DRY_FIRE` | `local:dryfire` | `{ weaponId }` | game | audio, viewmodel, hud | PRED |
+| `LOCAL_RELOAD` | `local:reload` | `{ stage: 'start'\|'insert'\|'end'\|'cancel', weaponId, empty: boolean, shell: boolean }` | game | viewmodel, audio, hud | PRED |
+| `LOCAL_ADS` | `local:ads` | `{ on: boolean, weaponId }` | game | audio, viewmodel, hud | PRED |
+| `LOCAL_SWITCH` | `local:switch` | `{ stage: 'holster'\|'draw'\|'ready', fromId, toId, slot }` | game | viewmodel, audio, hud | PRED |
+| `LOCAL_CYCLE` | `local:cycle` | `{ weaponId, action: 'bolt_manual'\|'pump' }` | game | viewmodel, audio, fx (casing) | PRED |
+| `LOCAL_MELEE` | `local:melee` | `{ stage: 'start'\|'strike' }` | game | viewmodel, audio | PRED |
+| `LOCAL_EQUIP` | `local:equip` | `{ stage: 'cook'\|'windup'\|'throw', kind: EquipmentId }` | game | viewmodel, audio, hud | PRED |
+| `FOOTSTEP` | `move:footstep` | `{ playerId, local, x, y, z, surface: string, kind: 'walk'\|'sprint'\|'crouch' }` | game (local) / characters (remote) | audio, fx | PRED / DER |
+| `JUMP` | `move:jump` | `{ playerId, local, x, y, z }` | game / characters | audio, viewmodel (local) | PRED / DER |
+| `LAND` | `move:land` | `{ playerId, local, x, y, z, speed, hard: boolean, surface: string }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
+| `SLIDE` | `move:slide` | `{ playerId, local, stage: 'start'\|'end', x, y, z }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
+
+`stage` mapping from `SimOut`: `reloadStart` → `start`; `reloadInsert` → `insert`; `reloadEnd` →
+`end`; `reloadCancel` → `cancel`; `switchStart` → `holster`; the tick `state.slot` changes →
+`draw`; `switchEnd` → `ready`; `equipStart LETHAL` → `cook`; `equipStart TACTICAL` or leaving
+`COOK` for `WINDUP` → `windup`; `thrown` → `throw`; `adsIn` / `adsOut` → `on: true / false`
+(always paired, 5.3 rule 5); `cycleStart` → `LOCAL_CYCLE`; `meleeStart` / `meleeStrike` → `start`
+/ `strike`. This mapping is implemented once, in `shared/simEvents.js`
+(`createSimEventEmitter(ctx.events.emit).emitStep(out, prev, state, world)`): `game` and the
+viewer's `mockGame` MUST call it and MUST NOT re-implement it. Order within one tick: `JUMP`,
+`LAND`, `SLIDE`, `FOOTSTEP`, then switch, melee, equipment, ADS, reload, fire, dry fire, cycle.
+
+### 8.5 Combat — server-confirmed
+
+| `EV.` | String | Payload | Emitter | Consumers | Kind |
+|---|---|---|---|---|---|
+| `REMOTE_FIRE` | `remote:fire` | `ShotEvent` (`local: false`; pellets re-traced from the server end points with `fillRemoteShot`; `delay` per 7.5) | game | fx, audio, characters, hud (minimap ping) | SRV |
+| `REMOTE_RELOAD` | `remote:reload` | `{ playerId, weaponId, empty, x, y, z }` | game | characters, audio | SRV |
+| `HIT` | `combat:hit` | `{ victimId, attackerId, damage, zone, x, y, z, fatal, cause, victimHp, sx, sy, sz, victimLocal, attackerLocal }` | game | fx (blood), characters (flinch) | SRV |
+| `HIT_DEALT` | `combat:hitdealt` | `{ victimId, damage, zone, headshot, fatal, x, y, z }` the local player hit someone | game | hud (hitmarker), audio | SRV |
+| `LOCAL_DAMAGED` | `combat:damaged` | `{ attackerId, damage, health, cause, zone, sx, sy, sz }` | game | hud (direction arc, health flash), fx (screen), audio | SRV |
+| `KILL` | `combat:kill` | `{ killerId, victimId, cause, headshot, assists: number[], distance, medals: number, streak, killerName, victimName, killerRelation, victimRelation }` relations: `'self'\|'friendly'\|'hostile'` (`killerId 0` → `killerName ''`) | game | hud (killfeed), audio | SRV |
+| `PLAYER_DIED` | `player:died` | `{ playerId, local, killerId, cause, headshot, x, y, z, dx, dz }`; the player's `RemotePlayerView.alive` is already `false` when this is emitted (7.5) | game | characters (corpse), audio, fx | SRV |
+| `PLAYER_SPAWNED` | `player:spawned` | `{ playerId, local, x, y, z, yaw, primary, secondary, tactical }`; for a remote player the soldier becomes visible later, when its view turns `alive` (7.5) | game | characters, audio, fx | SRV |
+| `LOCAL_DIED` | `local:died` | `{ killerId, killerName, cause, headshot, killerHp, respawnAt }` | game | hud (death card), viewmodel, audio, shell, core (input clears its toggle latches) | SRV |
+| `LOCAL_SPAWNED` | `local:spawned` | `{ x, y, z, yaw, loadout: Loadout }`; also emitted for a pre-round re-equip of the living local player (4.2 `setLoadout`) | game | viewmodel (rebuilds the weapons), hud, audio, fx, shell (closes `loadout`), core (input clears its toggle latches) | SRV |
+| `SCORE_POPUP` | `score:popup` | `{ points, label: 'KILL'\|'HEADSHOT'\|'ASSIST', medals: string[] }` for the local player | game | hud | SRV |
+| `MEDAL` | `score:medal` | `{ id, name }` one per medal earned by the local player | game | hud, audio | SRV |
+| `MELEE` | `combat:melee` | `{ playerId, local, hit (HIT_KIND.*), x, y, z, surface: string, victimId }` | game | characters, audio, fx | SRV |
+| `THROW` | `combat:throw` | `{ playerId, local, kind: EquipmentId, projId, x, y, z, vx, vy, vz, fuse }` (launch position, velocity, seconds of fuse left: the wire `throw` event) | game | characters, audio | SRV |
+| `PROJECTILE_BOUNCE` | `proj:bounce` | `{ projId, kind, x, y, z, speed, surface: string }` | game | audio, fx | SRV |
+| `EXPLOSION` | `combat:explosion` | `{ kind: EquipmentId, x, y, z, ownerId, projId, distance }` distance from the world camera | game | fx, audio | SRV |
+| `FLASHED` | `local:flashed` | `{ intensity: 0..1, duration }` (seconds) the local player is blinded | game | fx (screen), audio, hud | SRV |
+| `SMOKE_START` | `smoke:start` | `{ id, x, y, z, radius, until, age }` age = seconds already elapsed (late join) | game | fx | SRV |
+| `SMOKE_END` | `smoke:end` | `{ id }` | game | fx | SRV |
+| `NEAR_MISS` | `combat:nearmiss` | `{ x, y, z, distance, weaponId, shooterId, ix, iy, iz, impact: boolean }` an enemy pellet passed within 2.5 m of the camera; `x, y, z` = the closest point on its path, `ix, iy, iz` = where that pellet hit the world (valid when `impact`) | game | audio (crack), fx (dust kick at the impact) | SRV |
+
+World impacts are not separate events: they are `ShotEvent.pellets[i].impacts[0..count-1]` of
+`LOCAL_FIRE` / `REMOTE_FIRE`; `fx` and `audio` iterate them. Remote weapon switches have no event:
+`RemotePlayerView.weaponId` changes. The local player's own `fire` server event is swallowed by
+`game` (already predicted); its `melee` and `throw` events are emitted with `local: true` so
+consumers that predicted them can skip.
+
+### 8.6 UI intents
+
+| `EV.` | String | Payload | Emitter | Handler | Kind |
+|---|---|---|---|---|---|
+| `UI_CREATE_ROOM` | `ui:createroom` | `{ name, settings?: Partial<RoomSettings> }` | shell; core (`?autoplay`) | game → `createRoom` | UI |
+| `UI_JOIN_ROOM` | `ui:joinroom` | `{ name, code }` | shell | game: save the `callsign` setting, → `joinRoom` (same for create / quick play) | UI |
+| `UI_QUICK_PLAY` | `ui:quickplay` | `{ name }` | shell | game → `quickPlay` | UI |
+| `UI_LEAVE_ROOM` | `ui:leaveroom` | `{}` | shell | game → `leaveRoom`, then the leave sequence below | UI |
+| `UI_SET_TEAM` | `ui:setteam` | `{ team: 0\|1\|2 }` | shell | game → `setTeam` | UI |
+| `UI_SET_LOADOUT` | `ui:setloadout` | `{ loadout }` | shell | game: sanitise, save setting `loadout`, send `setLoadout` when in a room, emit `LOADOUT_CHANGED`. This is the ONLY way the loadout changes | UI |
+| `UI_UPDATE_ROOM_SETTINGS` | `ui:roomsettings` | `{ settings: Partial<RoomSettings> }` | shell | game → `updateSettings` | UI |
+| `UI_START_MATCH` | `ui:startmatch` | `{}` | shell; core (`?autoplay`) | game → `startMatch` | UI |
+| `UI_KICK` | `ui:kick` | `{ id }` | shell | game → `kick` | UI |
+| `UI_CHAT_SEND` | `ui:chatsend` | `{ text, team: boolean }` | hud, shell | game → `chat` | UI |
+| `UI_CHAT_OPEN` | `ui:chatopen` | `{ open: boolean, team: boolean }` | hud | core (input mode) | UI |
+| `UI_SET_SETTING` | `ui:setsetting` | `{ key: keyof Settings, value }` | shell, hud | core (settings) → `SETTINGS_CHANGED` | UI |
+| `UI_RESET_SETTINGS` | `ui:resetsettings` | `{}` | shell | core: `settings.reset()` restores every key **except `callsign` and `loadout`** and emits one `SETTINGS_CHANGED` per key that changed | UI |
+| `UI_OPEN_PANEL` | `ui:openpanel` | `{ panel: 'loadout'\|'settings'\|'controls'\|'pause'\|null }` | hud (`loadout`, from `INPUT_ACTION loadout` or the death card button), core | shell | UI |
+| `UI_PANEL_CHANGED` | `ui:panelchanged` | `{ panel: string\|null, blocking: boolean }` | shell | core (input mode, pointer lock), hud | UI |
+| `UI_REQUEST_POINTER_LOCK` | `ui:pointerlock` | `{}` (emit only inside a user-gesture handler) | shell, hud | core | UI |
+| `UI_RETURN_TO_MENU` | `ui:returntomenu` | `{}` | shell | core (app: → `menu`, `ctx.net.connect()`) | UI |
+| `UI_SOUND` | `ui:sound` | `{ id: 'hover'\|'click'\|'back'\|'confirm'\|'error'\|'toggle'\|'tick' }` | shell, hud | audio | UI |
+
+**Leaving a room** (the local player stops being in a room: `UI_LEAVE_ROOM`, or a `kicked`
+message). `game` does, in this order: (1) clear its room and match state, so `getRoom()` and
+`getMatch()` return `null`; (2) if a match was active (app state `loading` … `postmatch`) emit
+`MATCH_CLOSED`; (3) emit `ROOM_LEFT {reason: 'left' | 'kicked'}`. The app then goes to `menu`
+through the `MATCH_CLOSED` row of 7.1 (or the `lobby` + `ROOM_LEFT` row when no match was
+active); the shell toasts a kick. On a **lost connection** `game` clears the same state and emits
+only `ROOM_LEFT {reason:'disconnected'}` (no `MATCH_CLOSED`): the `NET_STATUS` row of 7.1 owns
+that transition.
+
+How `game` derives the local-only SRV events while draining a snapshot (in event order):
+
+- `fire`: shooter is local → drop. Otherwise build a `ShotEvent` with `fillRemoteShot`
+  (`shared/simEvents.js`: re-trace every pellet from `(ox, oy, oz)` toward its end with
+  `maxDist = |end - origin| + 0.05` and the weapon's `penPower`; `hit` = the pellet's wire kind;
+  `delay` per 7.5) → `REMOTE_FIRE`; for enemies, every pellet whose segment passes within 2.5 m
+  of the camera without ending there → one `NEAR_MISS` per shot (for the closest such pellet,
+  with its world impact point when it ended on the world).
+- `hit` → `HIT`; attacker local → `HIT_DEALT`; victim local → `LOCAL_DAMAGED`.
+- `kill` → mark the victim's view dead (7.5), then `KILL`, `PLAYER_DIED`; victim local →
+  `input.setDesiredSlot(0)`, `LOCAL_DIED` (`respawnAt = ev.time + RESPAWN_DELAY·1000`); killer
+  local → `SCORE_POPUP {points: ev.score, label: headshot ? 'HEADSHOT' : 'KILL', medals: medalIds(ev.medals)}`
+  and one `MEDAL` per id; local id in `assists` → `SCORE_POPUP {points: SCORE.ASSIST, label: 'ASSIST', medals: []}`.
+- `spawn` → `PLAYER_SPAWNED`; local → adopt `snapshot.self`, `input.setDesiredSlot(0)`,
+  `LOCAL_SPAWNED`; if the local player was dead (a real respawn) also set the view yaw to the
+  spawn yaw and the pitch to 0. A `spawn` for a player who is already alive is a pre-round
+  re-equip (4.2 `setLoadout`): the view angles stay as they are.
+- `throw` → `THROW`; `melee` → `MELEE`; `reload` (not local) → `REMOTE_RELOAD`; `bounce` →
+  `PROJECTILE_BOUNCE`; `announce` → `ANNOUNCE`; `streak` with `sweepUntil > 0` → `SWEEP`.
+- `explode` → drop that projectile from `getProjectiles()`, then `EXPLOSION`; if
+  `kind === 'flash'` and the local player is alive:
+  `flashEffect(out, EQUIPMENT.flash, dist, dot(viewDir, dirToFlash), ctx.world.lineOfSight(eye, flash))`
+  and, when `intensity > 0`, `FLASHED`.
+- After the events: diff `snapshot.smokes` against the known set → `SMOKE_START` / `SMOKE_END`;
+  `scores` or `teamScores` changed → `SCORE_CHANGED`; `phase` changed → `PHASE_CHANGED`.
+
+---
+
+## 9. Client module APIs
+
+Every factory returns one object that implements the lifecycle of 7.3 **plus** the members listed
+here. "Reads" lists the `ctx` members a module is expected to use; anything else it needs from a
+peer is a contract gap to report. A module object may carry further members for its own files
+(the shell's panels call back into the shell, for example); they are private, and a peer MUST
+NOT call anything that is not listed in this section. Budgets are for the `high` preset on a
+mid-range discrete GPU. Every skeleton in the tree already exposes every member listed here
+(1.4), and the integration check compares the live `ctx` objects against these lists.
+
+### 9.1 core — `ctx.input`, `ctx.settings`, `ctx.debug`
+
+```js
+// ctx.input
+update(frame)
+getMode() -> 'game' | 'ui' | 'chat'                       // 7.7
+getButtons() -> number                                     // BUTTON bits held now OR pressed since the previous call (press latch, below); 0 unless mode is 'game'
+consumeLook(out: {dx, dy}) -> out                          // mouse counts since the last call (dy > 0 = moved down); zeros unless 'game'
+getDesiredSlot() -> 0 | 1 ;  setDesiredSlot(slot)
+isPointerLocked() -> boolean ;  requestPointerLock() ;  exitPointerLock()
+isDown(action) -> boolean                                  // held UI actions, e.g. 'scoreboard'
+getBindings() -> Array<{ action, label, keys: string[] }>  // display order, for the Controls screen
+setOverride(fn | null)                                     // dev: fn(frame) -> { buttons, dx, dy, slot } replaces the devices (botplay)
+```
+
+Bindings (fixed): `W A S D` move · mouse look · `LMB` fire · `RMB` aim · `Shift` sprint ·
+`Ctrl` / `C` crouch (slide while sprinting) · `Space` jump · `R` reload · `1` / `2` / wheel switch ·
+`Q` last weapon · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
+`Enter` chat (all) · `Y` chat (team) · `L` loadout (while dead or before the round) · `Esc` pause ·
+`M` mute (core toggles the `muted` setting itself). In `'game'` mode `preventDefault` is applied to
+every bound key. Listener phase, editable targets and which actions fire in which mode are pinned
+in 7.7.
+
+**Press latch.** `getButtons()` is read once per fixed step, and at low frame rates a whole click
+can begin and end between two reads. `input` therefore latches every bit that goes down:
+`getButtons()` returns the bits held now OR'ed with every bit pressed since the previous call,
+then clears the latch. A tap shorter than a frame yields exactly one cmd with the bit set (the
+next cmd has it clear, so the sim sees a clean press edge), and two fast clicks stay two. Outside
+`'game'` mode it returns 0 and clears the latch.
+
+```js
+// ctx.settings  (keys and ranges: the Settings typedef)
+get(key) -> value ;  getAll() -> Settings (copy) ;  defaults: Settings
+set(key, value)            // core and netplay only; clamps / validates; persists (debounced); emits SETTINGS_CHANGED
+reset()                    // every key back to its default EXCEPT callsign and loadout; one SETTINGS_CHANGED per key that changed
+```
+
+Storage key `breachline.settings.v1`. `loadout` is always stored sanitised; `callsign` is stored
+through `sanitizeName` ('' if invalid). URL params `quality` and `mute` override without persisting.
+Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `showPing: true`,
+`quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
+whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
+their range, anything else invalid becomes the default.
+
+```js
+// ctx.debug
+errors: Array<{ time, source, message, stack }>
+reportError(source: string, err)
+stats() -> { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players }
+registerCommand(name: string, fn: (...args) => any)        // callable as window.__bl.exec(name, ...args)
+log(...args)                                               // console.debug unless params.debug
+frame: FrameInfo                                           // the reused object of the current frame (7.2)
+```
+
+### 9.2 netplay — `ctx.net`
+
+```js
+connect() ;  disconnect()                 // connect: no-op while connecting or open. disconnect is "intentional" (no overlay, no auto-reconnect)
+getStatus() -> 'idle' | 'connecting' | 'open' | 'closed'
+send(str: string) -> boolean              // false when not open
+poll() -> ({t, ...} | null)               // next queued decoded message; game drains this in update
+getPing() -> number                       // ms, smoothed RTT
+serverNow() -> number                     // estimated server ms (0 before the first pong)
+getWelcome() -> welcome payload | null
+```
+
+`net` sends `hello {v: PROTOCOL_VERSION, build: BUILD_ID}` on open, handles `welcome`, `ping` /
+`pong` (offset = server time at the lowest-RTT sample of the last 10) and auto-reconnects with
+back-off 1, 2, 4, 8, 8… s after an unintentional close, emitting `NET_STATUS` each time.
+**The status is `'open'` only once `welcome` has arrived** (between socket open and `welcome` it
+is still `'connecting'`), so `getWelcome()` is non-null whenever the status is `'open'`, and
+`send()` returns `false` until then.
+Everything else is queued untouched for `game`. UI modules may read `getStatus()` and `getPing()`
+only.
+
+- **Who connects.** `net.init()` does not open a socket. `app` calls `ctx.net.connect()` exactly
+  once at the end of boot (unless `params.offline`), when every `NET_STATUS` subscriber exists,
+  and again on `UI_RETURN_TO_MENU`. Nobody else calls it; `connect()` is idempotent anyway.
+- **No reconnect loop.** After a close with code `WS_CLOSE.VERSION` (4001) or `WS_CLOSE.ABUSE`
+  (4008), or after `disconnect()`, `net` emits `NET_STATUS {status:'closed'}` once and stays
+  closed until an explicit `connect()` (a stale tab must not hammer the server with `hello`s).
+- `getPing()` is the client's own smoothed RTT (HUD). The ping shown for other players comes
+  from the server (`LobbyPlayer.ping`, `ScoreRow.ping`), which measures it itself (6.1).
+
+### 9.3 netplay — `ctx.game`
+
+Read-only getters; returned objects are owned by `game` (2.5). Before a room / match exists the
+"nothing" value in brackets is returned.
+
+```js
+// room
+getRoom() -> RoomState | null
+getLocalId() -> number [0]
+isHost() -> boolean
+getPlayer(id) -> LobbyPlayer | null
+getPlayerName(id) -> string ['' ; id 0 -> '']
+getTeamOf(id) -> TeamId [0]
+isEnemy(id) -> boolean                    // relative to the local player; FFA: everyone else
+getSelectableMaps() -> Array<{ id, name, blurb }>   // from welcome (the lobby picker; offline: selectableMaps())
+getLoadout() -> Loadout                   // the saved loadout (what the next spawn will use)
+
+// match
+getMatch() -> MatchInfo | null
+getPhase() -> number [-1]                 // PHASE.*
+getPhaseTimeLeft() -> number              // ms, advanced locally between snapshots (0 = open ended)
+getTeamScores() -> [number, number]
+getScores() -> ScoreRow[]                 // sorted by score desc, then id
+getScore(id) -> ScoreRow | null
+getResult() -> MatchResult | null
+isSweepActive() -> boolean                // enemies currently revealed to the local player
+getServerTime() -> number                 // same as ctx.net.serverNow()
+
+// local player
+getLocalState() -> PlayerState | null     // predicted, latest tick. READ-ONLY.
+getLocalView() -> LocalView               // always an object (active:false when there is no entity)
+getSpread() -> number                     // radians; currentSpread(local state), 0 without entity
+getScopeOverlay() -> number               // 0..1: scopeOverlay weapons only, smoothstep(0.85, 1, adsProgress)
+getCrosshairTarget() -> { id, enemy, distance } | null   // first living player on the aim ray, not through walls and not through smoke
+                                          // (segmentBlockedBySmoke with getSmokes() and getServerTime()), max 150 m
+getAimRay(outOrigin, outDir) -> boolean   // eye position and view direction
+getDeathInfo() -> { killerId, killerName, cause, causeName, headshot, killerHp, respawnAt } | null   // while dead
+getCameraMode() -> 'cinematic' | 'first' | 'death' | 'free'
+
+// remote entities (interpolated at frame.renderTime; `alive` reconciled with events per 7.5)
+getRemotePlayers() -> RemotePlayerView[]  // every other entity, alive or dead; array and objects reused each frame
+getRemotePlayer(id) -> RemotePlayerView | null
+getProjectiles() -> Array<{ id, kind: EquipmentId, x, y, z, vx, vy, vz, owner }>   // every grenade to draw this frame (below)
+getSmokes() -> Array<{ id, x, y, z, radius, until }>     // SmokeState list as the server sent it (radius = full radius; use smokeRadiusNow for the current one)
+getInterpDelay() -> number                // ms, the current interpolation delay (7.5)
+
+// dev
+setFreeCamera(pose: { x, y, z, yaw, pitch } | null)       // radians
+teleport(x, y, z, yaw, pitch)                             // offline mode: moves the local player; online: free camera
+```
+
+Behaviour summary (details in 7.5, 7.6, 8): owns view angles (mouse look:
+`yaw -= dx·0.0022·sensitivity·k`, `pitch -= dy·0.0022·sensitivity·k·(invertY ? -1 : 1)` with
+`k = lerp(1, zoomSensitivityScale(vfov, fovNow)·adsSensitivity, adsProgress)`), applies
+`recoilKick` to them on every predicted shot and recovers toward the pre-burst aim at
+`def.recoil.recovery` rad/s while not firing (never beyond what the player has already pulled
+down), builds cmds, predicts, reconciles, emits events, interpolates, runs the camera rig.
+Cosmetic tracer clipping: for local shots it tests each pellet against the interpolated enemy
+views with `rayVsPlayer` and, on a hit before `trace.endT`, ends the `PelletTrace` there with
+`hit = HIT_KIND.PLAYER` (no blood, no hitmarker: those wait for the server).
+
+**Grenades in `getProjectiles()`.**
+
+- *Other players' grenades*: positions interpolated from `snapshot.projectiles` at `renderTime`,
+  velocity from the finite difference; removed the moment their `explode` event is drained.
+- *The local player's own grenades*: simulated on the client with `stepProjectile` (5.8) from the
+  predicted `out.throwAction`, starting on the tick `LOCAL_EQUIP {stage:'throw'}` is emitted, so
+  the grenade leaves the hand with the throw animation instead of `RTT/2 + interpDelay` later and
+  metres behind. It carries a negative temporary id until the `throw` event with
+  `local: true` arrives (matched by kind, oldest first), then the server's `projId`; the
+  `snapshot.projectiles` entry with that id is ignored. When the local fuse ends the grenade is
+  kept at its last position until the matching `explode` event is drained (at most 500 ms), then
+  released. A predicted grenade that is not confirmed by a `throw` event within 500 ms is
+  removed (the throw was rejected by the server).
+
+Budget: `game.update` ≤ 1.0 ms per frame with 11 remote players (snapshot decode included).
+
+Dev modes: `?offline=1` — no socket; on the first `APP_STATE` with state `menu`, `game`
+fabricates a room (`ROOM_JOINED`) and a `LIVE` match (`MATCH_INCOMING`, with `mapHash` taken
+from its own `loadMap`) on `params.map` (default `defaultMapId()`), and when `MATCH_READY`
+arrives spawns the local player at ALPHA spawn 0 and acts as its
+own authority (shots become `LOCAL_FIRE` only; `G`/`F` grenades fly with `stepProjectile` and
+explode locally via the same `THROW` / `PROJECTILE_BOUNCE` / `EXPLOSION` / `SMOKE_*` events).
+`&dummies=n` adds `n` motionless, invulnerable `RemotePlayerView`s standing on FFA
+spawns (alternating teams) so characters, name tags and tracers can be seen without a server.
+
+### 9.4 engine — `ctx.engine`
+
+```js
+renderer: THREE.WebGLRenderer      // created on ctx.dom.canvas (never appends its own canvas)
+scene: THREE.Scene                 // the world. Modules add / remove their own Object3Ds directly.
+camera: THREE.PerspectiveCamera    // world camera (written only by game/cameraRig; fallback in 7.6)
+viewScene: THREE.Scene             // first-person layer in WORLD coordinates: drawn after the world with depth cleared, before post
+viewCamera: THREE.PerspectiveCamera   // child of viewScene; engine.update copies the world camera's pose into it (7.6)
+sun: THREE.DirectionalLight        // read-only
+uniforms: { time: {value}, windDir: {value: THREE.Vector2}, windStrength: {value} }   // share these objects in sway shaders
+
+setLighting(preset: LightingPreset)                 // sun, sky, PMREM environment, fog, exposure, grade, wind
+setStaticLights(lights: LightDef[])                 // [] clears. The nearest MAP_ACTIVE_LIGHTS (6) to the camera are live, faded in / out
+flashLight(x, y, z, colorHex, intensity, range, duration)   // pooled dynamic point light (<= 3 live; reuses the oldest)
+setViewLight(sun: number, sky: number)              // 0..1 multipliers for the first-person layer's sun and image-based light (viewmodel calls each frame)
+screenFx: {
+  pulseDamage(amount)            // 0..1 red vignette pulse, decays in ~0.6 s
+  setDamage(level)               // 0..1 persistent vignette (low health)
+  setDesaturation(level)         // 0..1
+  flash(intensity, duration)     // white-out at `intensity`, fading out over `duration` seconds
+  shock(strength, duration)      // 0..1 radial blur + chromatic split pulse
+  setBlur(level)                 // 0..1 soft blur + dim (pause / end screen backdrop)
+  reset()
+}
+setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { preset, auto, pixelRatio, params: QualityParams }
+resize(width, height)                               // engine subscribes to EV.RESIZE and calls this itself; public for the viewer
+update(dt, frame) ;  render(dt, frame)
+precompile(object3d) -> Promise<void>               // compile shaders off the critical path
+getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio }
+     // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately
+getMaxAnisotropy() -> number
+project(x, y, z, out: {x, y, behind}) -> out        // world -> CSS pixels of the canvas
+setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
+     // draws `object` on a neutral lit stage into the screen rectangle of the DOM element (a
+     // transparent hole in a shell panel), scissored on the main canvas; null turns it off
+```
+
+`QualityParams` per preset (`engine` exports `QUALITY`; `auto` picks one from the GPU string —
+software renderers and unknown GPUs → `low`, integrated → `medium`, else `high` — then scales
+`pixelRatio` between 0.6 and `pixelRatioMax` to hold the frame time under 16.7 ms: down 10% after
+2 s above 20 ms, up 5% after 5 s under 12 ms):
+
+| Param | low | medium | high | ultra |
+|---|---|---|---|---|
+| `pixelRatioMax` | 1.0 | 1.25 | 1.5 | 2.0 |
+| `shadowMapSize` | 1024 | 2048 | 2048 | 4096 |
+| `ao` (GTAO) | false | false | true | true |
+| `bloom` | false | true | true | true |
+| `aa` | `'fxaa'` | `'fxaa'` | `'smaa'` | `'smaa'` |
+| `grain` + chromatic aberration | false | true | true | true |
+| `textureSize` | 512 | 512 | 1024 | 1024 |
+| `anisotropy` | 2 | 4 | 8 | 16 |
+| `particleScale` | 0.4 | 0.7 | 1.0 | 1.3 |
+| `decalMax` | 64 | 128 | 256 | 512 |
+| `staticLights` | 3 | 4 | 6 | 6 |
+| `dynamicLights` | 1 | 2 | 3 | 3 |
+| `aoBakeSamples` | 8 | 12 | 16 | 24 |
+
+Rendering contract: sRGB output, ACES filmic, `physicallyCorrectLights` semantics (three r187
+default), one shadow-casting sun (`renderer.shadowMap.type = THREE.PCFShadowMap`: three r187
+removed `PCFSoftShadowMap`, which now only warns and falls back; frustum ≈ 70 m, follows
+`camera` with texel snapping), `scene.environment` = PMREM of the lighting sky below (so every
+`MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → GTAO → bloom → grade
+(+ screenFx, vignette, grain, CA) → AA → output. The number of lights in `scene` never changes
+after `init` (1 sun + 6 static + 3 dynamic, unused ones at intensity 0) so shaders never
+recompile mid-match. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`quality`), `RESIZE`.
+
+- **Canvas.** The renderer is created on `ctx.dom.canvas` (`#gl`, laid out by
+  `shared/ui/layers.css`) and sized with `renderer.setSize(width, height, false)` (never writes
+  CSS) from `RESIZE`, which `core` emits once at the end of boot and on every window resize.
+- **The sky as a light source.** The three `Sky` addon is a picture of a sky, not a calibrated
+  light: used raw as `scene.environment` it is about eleven times too bright at exposure 1 and
+  its irradiance is 0.19 : 0.47 : 1 in linear RGB (real skylight is near 0.6 : 0.75 : 1), which
+  blows everything out and turns every shadow navy. `setLighting(preset)` therefore builds two
+  things from the preset's `skyTurbidity`, `skyRayleigh`, `skyMie`, `skyMieG` and `sunDir`:
+  1. the **visible sky** (dome or background): the addon as it is, with `cloudCoverage = 0`
+     (r187 draws clouds by default and `LightingPreset` has no cloud fields);
+  2. the **lighting sky**, a second `Sky` instance captured into the PMREM, with
+     `cloudCoverage = 0`, `showSunDisc = 0` (the `DirectionalLight` is the sun; the disc would
+     count it twice) and its output desaturated to 30%:
+     `mix(vec3(dot(colour, vec3(0.2126, 0.7152, 0.0722))), colour, 0.3)`, which moves the
+     irradiance to 0.60 : 0.74 : 1 and leaves its luminance unchanged;
+  3. `scene.environmentIntensity = preset.ambientIntensity × 0.19 × preset.sunIntensity / E`,
+     where `E` is the luminance-weighted irradiance of that lighting sky on an upward surface,
+     measured once per `setLighting` by rendering it into a small float target (8.834 for
+     `DEFAULT_LIGHTING`; use that constant where float read-back is unavailable). With
+     `ambientIntensity` 1 the sky then lights an upward surface with 19% of the sun's
+     irradiance, a clear-day ratio.
+  The same texture and intensity serve `viewScene` (scaled by `setViewLight`). The reference
+  implementation is `client/dev/stage.js` (`desaturateSky`, `measureSkyIrradiance`): the viewer
+  stage of 11.3 is this recipe for `DEFAULT_LIGHTING`, so an asset tuned in the viewer looks the
+  same in the game. The engine owner ports those functions (modules cannot import each other).
+- **First-person layer.** `viewScene` is in world coordinates (7.6): its `environment` is the
+  same PMREM texture as the world's and it holds a non-shadow-casting directional light with the
+  sun's direction and colour (re-set by `setLighting`), both scaled by `setViewLight`. `engine`
+  adds `viewCamera` to `viewScene` and copies the world camera's position and quaternion into it
+  every `update`.
+- **Shadows** (who sets `castShadow` / `receiveShadow` for the one sun shadow map):
+
+| Meshes | Owner | cast | receive |
+|---|---|---|---|
+| static world, ramps, opening trim | environment | yes | yes |
+| props (except the two rows below) | environment | yes | yes |
+| alpha-card foliage (bush, palm crowns, awnings / cloth with `sway`) and props whose largest size is under 0.5 m | environment | no | yes |
+| static decals, water, backdrop, cables, light fixtures | environment | no | decals and water: yes; others: no |
+| soldiers, their held weapons, corpses, grenades in flight | characters | yes | yes |
+| viewmodel (arms, weapon), everything in `viewScene` | viewmodel, fx | no | no |
+| particles, tracers, smoke, muzzle flashes, fx decals, name tags | fx, characters | no | no (fx decals: yes) |
+
+- **Budgets** (preset `high`). Main colour pass of `scene` + `viewScene`: ≤ 250 draw calls,
+  ≤ 700k triangles, split as environment 170 (static world 60 + props 110, including decals,
+  water, cables, fixtures and backdrop), characters 50 (soldiers, held weapons, corpses, name
+  tags, grenades), viewmodel 12, fx 10, engine 6 (sky dome and its own helpers; post passes are
+  not counted), 2 spare. Sun shadow pass: ≤ 150 draw calls, ≤ 350k triangles (only the casters of
+  the table). Post chain ≤ 4 ms. `getStats()` reports the two passes separately, so the numbers
+  can be checked against these budgets.
+- **Quality changes at run time.** `QualityParams` that apply live, the moment
+  `QUALITY_CHANGED` fires: `pixelRatioMax`, `shadowMapSize`, `ao`, `bloom`, `aa`, `grain`,
+  `anisotropy`, `particleScale`, `decalMax`, `staticLights`, `dynamicLights`. **`textureSize` and
+  `aoBakeSamples` are only read at the next world load** (`materials.warmup` / `buildMap`):
+  nobody regenerates textures or re-bakes light while a world is loaded (it would freeze a
+  running match for seconds). The settings panel says so next to the quality control.
+
+### 9.5 materials — `ctx.materials`
+
+```js
+getMaterial(surfaceId, opts?) -> THREE.MeshStandardMaterial        // cached per (surfaceId, opts)
+   // opts: { vertexColors = false, world = false, tint?: 0xRRGGBB, side?, sway = false }
+getFinish(finishId, opts?) -> THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial   // cached
+   // opts: { tint?: 0xRRGGBB, wear = 0.3 (0..1), roughness?, intensity? (emissive), sway = false }
+getTileSize(surfaceId) -> number          // metres covered by one texture repeat
+getImpactColor(surfaceId, tint?) -> number   // sRGB hex for dust / debris of that surface
+warmup(ids: string[], onProgress?: (fraction) => void) -> Promise<void>   // generate ahead, time-sliced; ids are surface ids and 'finish:<id>'
+listSurfaces() -> string[] ;  listFinishes() -> string[]
+```
+
+- **Surfaces**: all 20 ids of 13.4. Albedo + normal + roughness (metalness / AO where it matters),
+  generated once on canvas at `QualityParams.textureSize` (detail maps may be half size),
+  mip-mapped, anisotropic, `RepeatWrapping`.
+- **Identity and timing.** `getMaterial` / `getFinish` are synchronous and always return **the
+  same cached object** for the same key for the life of the app. If its textures were not warmed
+  up they are generated synchronously on that first call (a hitch of up to 120 ms per surface:
+  callers on a hot path warm up first). `environment.buildMap` awaits
+  `ctx.materials?.warmup(<surfaces the map uses>)` as its first stage (the `'Generating
+  materials'` progress label); `weaponModels` and `characters` warm the finishes they use in
+  their `init`. A changed `QualityParams.textureSize` is honoured by the next `warmup()` call,
+  which regenerates the listed textures and swaps them **in place** on the existing material
+  objects (`map`, `normalMap`, `roughnessMap`, …, `needsUpdate`), so meshes never hold a stale
+  material; nothing is regenerated on the `QUALITY_CHANGED` event itself (9.4). `anisotropy`
+  applies live.
+- **Tint**: albedo textures are authored *tint-ready* (neutral, average luminance ≈ 0.75) and are
+  multiplied by a tint. `vertexColors: true` → the tint comes from the mesh's `color` attribute
+  (linear RGB, the tint ONLY: the environment does not multiply light into it); otherwise
+  `opts.tint` (default: the surface's palette entry 0) is set as `material.color`.
+- **Texel density**: `getTileSize` is chosen so near surfaces have ≈ 256 px/m (e.g. a 1024 px
+  concrete texture repeats every 4 m). World UVs (generated by the environment) are
+  `position / tileSize`: faces with normal ±Y use `(x, z)`, ±X use `(z, y)`, ±Z use `(x, y)`.
+- **`world: true`** adds world-space macro variation in the shader (low-frequency albedo /
+  roughness noise, grime darkening near floors, edge wear) to break tiling, and applies the baked
+  light. It may only be used on geometry that carries the **static-world attributes** below
+  (a missing attribute reads as zeros in WebGL, i.e. a black, fully occluded surface):
+
+| Attribute | Type | Written by | Meaning |
+|---|---|---|---|
+| `position`, `normal` | Float32 × 3 | environment | world space (the static world is not transformed) |
+| `uv` | Float32 × 2 | environment | world UVs as defined above (`position / tileSize` per face axis) |
+| `color` | Float32 × 3 | environment | linear RGB tint of the solid, nothing else |
+| `bake` | Float32 × 2 | environment | `x` = baked sky visibility / ambient occlusion, 0 (sealed) .. 1 (open sky); `y` = metres above the nearest walkable surface below the vertex, clamped to 0..4 |
+
+  The `world` material uses `bake.x` exactly like an `aoMap` sample (it scales indirect diffuse
+  and indirect specular light; direct sun and the static lights are not darkened by it) and MAY
+  additionally darken albedo by at most 25% for contact grounding; it derives edge wear from
+  `bake.x` (occluded creases collect dirt, exposed edges wear) and grime from `bake.y < 0.6`.
+- **`sway: true`** displaces vertices by the mesh attribute `sway` (float, 0 pinned … 1 free)
+  using `ctx.engine.uniforms` (wind).
+- **Finishes** (`finishId`): `gunmetal`, `steel_worn`, `steel_bright`, `anodized`, `polymer`,
+  `rubber`, `brass`, `wood_stock`, `glass_lens`, `emissive`, `fabric`, `webbing`, `leather`,
+  `skin`, `paint`, `plastic`, `foliage`. Tintable ones honour `opts.tint`.
+- Peers MUST fall back to a plain `MeshStandardMaterial` of a sensible colour when
+  `ctx.materials` is null.
+- Budgets: ≤ 120 ms CPU per 1024² surface, never more than 12 ms without yielding; ≤ 120 MB of
+  textures on `high`. `dispose()` frees every texture and material.
+
+### 9.6 weaponmodels — `ctx.weaponModels`
+
+```js
+buildWeaponModel(id: WeaponId, opts?: { lod?: 0 | 1 }) -> THREE.Group      // a fresh instance; geometry and materials are shared
+buildEquipmentModel(id: 'frag' | 'flash' | 'smoke' | 'knife' | 'shell_12g' | 'speedloader_44', opts?: { lod?: 0 | 1 }) -> THREE.Group
+listModels() -> string[]
+```
+
+- `lod 0` = first person (≤ 14k triangles, bevelled edges, rails, pins, sights, wear); `lod 1` =
+  third person / world (≤ 1.8k triangles, ≤ 2 draw calls).
+- Authoring per 2.4; the model's overall length matches `WeaponDef.length` (± 5%). Grenades are
+  centred on their origin; the knife's origin is the grip, blade toward -Z. `shell_12g` (one 12
+  gauge shell, brass toward +Z, 70 mm long) and `speedloader_44` (six .44 rounds in a ring,
+  bullets toward -Z) are the loose props the viewmodel moves into the `port` / `load` anchor
+  during the shotgun and revolver reloads; both are centred on their origin.
+- Anchors (both LODs) = `WeaponDef.anchors`: `muzzle`, `ejection`, `sight`, `gripR`, `gripL` on
+  every weapon, plus `port` on the `hammer` and `load` on the `judge` (2.4).
+- Animatable parts = `WeaponDef.parts`, each a named child `Object3D` whose **rest transform is
+  its closed / inserted pose**. **The part's local origin is its attachment point on the weapon**
+  (so the viewmodel can move, rotate and re-parent it predictably): `mag` — centre of the top of
+  the magazine, inside the well; `bolt`, `slide`, `pump` — on the bore axis at their rest
+  position; `cylinder` — on its rotation axis at the crane; `hammer`, `trigger` — on their pivot
+  pin. Every part also carries **`userData.grab: [x, y, z]`**, the point in the part's own space
+  where a hand holds it (charging-handle knob, bolt knob, rear slide serrations, underside of the
+  pump, lower third of the magazine body, cylinder flutes); the viewmodel places the hand there
+  and never guesses. `userData` also describes the motion:
+
+| Part | On | Motion (in the part's parent frame) | `userData` |
+|---|---|---|---|
+| `mag` | kr7, warden, vesper, longbow, p9; bulwark (ammo box) | free: the viewmodel translates / rotates it for mag-out, mag-in | `{ drop: [x, y, z] }` unit direction it leaves the well |
+| `bolt` | kr7, warden, vesper, bulwark | translate +Z by `travel` (reciprocates when firing; pulled on an empty reload) | `{ travel }` metres |
+| `bolt` | longbow | rotate about local Z by `lift`, then translate +Z by `travel` | `{ lift, travel }` |
+| `slide` | p9 | translate +Z by `travel`; stays back when empty | `{ travel }` |
+| `pump` | hammer | translate +Z by `travel` and back | `{ travel }` |
+| `cylinder` | judge | rotate about local Z by 60° per shot; translate by `swing` for reloading | `{ swing: [x, y, z] }` |
+| `hammer` | judge | rotate about local X by `cock` | `{ cock }` radians |
+| `trigger` | all | rotate about local X by up to `pull` | `{ pull }` radians |
+
+- `model.userData = { weaponId, lod, length, anchors: {name: Object3D}, parts: {name: Object3D} }`.
+  `tests/weaponmodels-*.test.js` assert, for every weapon and both LODs, that every name of
+  `WeaponDef.anchors` and `WeaponDef.parts` is present and that every part has a finite
+  `userData.grab` triple.
+- Red-dot / holo / 3× optics include a child named `reticle` (emissive, additive, depth-tested
+  off against the lens) placed so it sits on the `sight` axis. The 8× scope needs no reticle mesh
+  (the HUD overlay draws it).
+- Materials through `ctx.materials.getFinish` when available. Reads: `ctx.materials`. No events.
+- Budget: building any model ≤ 30 ms the first time, ≤ 2 ms afterwards.
+
+### 9.7 environment — `ctx.environment`
+
+```js
+buildMap(mapDef, opts?: { onProgress?: (fraction, label) => void, isCancelled?: () => boolean }) -> Promise<MapHandle | null>
+     // disposes the previous map. isCancelled() is checked at every yield: when it returns true the
+     // build stops, disposes everything it created so far (nothing stays in the scene, `current`
+     // stays null) and resolves null (7.4)
+current: MapHandle | null
+buildProp(propId, opts?: { variant?, text?, seed? }) -> THREE.Object3D     // the prop visual registry
+listProps() -> string[]
+getSkyVisibility(x, y, z) -> number          // 0 (deep interior) .. 1 (open sky); cheap, cached per metre cell
+// MapHandle = { mapDef, group: THREE.Group (already in ctx.engine.scene), stats: { meshes, triangles, instances, buildMs }, dispose() }
+```
+
+`buildMap` produces, time-sliced (never more than 12 ms without yielding) and reporting labelled
+progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'Placing props'`,
+`'Dressing the set'`):
+
+0. **Materials**: `await ctx.materials?.warmup(<every surface id the map uses>)` (label
+   `'Generating materials'`).
+1. **Static world**: every solid without `SOLID.NO_RENDER`, merged into one mesh per surface
+   (`getMaterial(surface, { vertexColors: true, world: true })`), faces hidden by adjacent solids
+   culled, large faces subdivided to ≤ 2 m quads, with exactly the vertex attributes of the 9.5
+   table: world UVs, `color` = the solid's linear tint, `bake.x` = sky visibility / AO
+   (hemisphere rays against `ctx.world` with `RAY.BULLET`, `QualityParams.aoBakeSamples` rays per
+   vertex, read once at the start of the build), `bake.y` = height above the nearest walkable
+   surface below (`ctx.world.groundAt`, clamped to 0..4).
+2. **Ramps** from `mapDef.ramps` as wedges; **opening trim** from `mapDef.openings` (frames,
+   sills, lintels in the `frame` surface; no glass); **cables**; **water**.
+3. **Props**: one visual per `PropInstance` (`buildProp`), instanced per type + variant where
+   possible, matching `PropDef.desc`. Fit to collision: for every box with `decals: true`
+   (13.5; containers, crates, HESCOs, concrete block, lockers, …) the visible faces MUST
+   coincide with the collision box within **2 cm**, because bullet holes are placed on that box;
+   for every other colliding prop the solid parts of the visual MUST stay inside its boxes and
+   fill them as far as the silhouette allows (bodies and bullets stop at the box; `fx` shows
+   debris but no hole there).
+4. **Static decals** from `mapDef.decals` (all `DECAL_KINDS`), oriented by the basis of the
+   `Decal` typedef (`v` = +Y on walls, −Z on floors / ceilings; `u = cross(v, normal)`; `rot`
+   counter-clockwise seen from the normal side; lettering reads left to right along `u`), offset
+   `DECAL_OFFSET.STATIC` (5 mm) along the normal, `polygonOffset(-1, -1)`, `depthWrite: false`,
+   `renderOrder = RENDER_ORDER.STATIC_DECAL`.
+5. **Light fixtures** for `mapDef.lights` per `fixture` (emissive; the light itself is the
+   engine's). A `tube` runs along world X, or along Z when `|dir.z| > |dir.x|`.
+6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`): geometry beyond the walls
+   out to the fog so no void is ever visible from any reachable point, plus distant life (smoke
+   plumes, haze).
+
+Every prop id of 13.5 MUST have a builder; an unknown id renders nothing and reports an error.
+Transparent layers use the shared `RENDER_ORDER` (water `WATER`; static decals `STATIC_DECAL`) and
+shadow flags follow the table in 9.4. Reads: `ctx.engine`, `ctx.materials`, `ctx.world`. Consumes
+`QUALITY_CHANGED` for live parameters only (nothing is re-baked or regenerated while a map is
+loaded, 9.4). Budgets: static world ≤ 60 draw calls, props (with decals, water, cables, fixtures,
+backdrop) ≤ 110, ≤ 450k triangles in total, build ≤ 6 s on a mid-range CPU for a full map (AO
+bake ≤ 2.5 s).
+
+### 9.8 viewmodel — `ctx.viewmodel`
+
+```js
+getMuzzleView(outPos: Vec3Like, outDir: Vec3Like) -> boolean      // TRUE pose of the muzzle anchor in viewScene (world coordinates): for things drawn IN viewScene
+getMuzzleWorld(out: Vec3Like) -> out | null          // FOV-corrected point for things drawn in the WORLD scene (tracers, flash light, smoke wisps)
+getEjectionWorld(outPos: Vec3Like, outDir: Vec3Like) -> boolean   // FOV-corrected port position and casing direction for the world scene
+getSway(out: {x, y}) -> out                          // cosmetic weapon sway in radians (yaw, pitch): moves the scope tube image only, never the aim (9.13)
+isVisible() -> boolean
+```
+
+Two frames, two getters. `viewScene` is in world coordinates and is drawn with `viewCamera`'s own
+(narrower) FOV, so a point of the weapon does not project to the same screen position as the
+same world point drawn with the world camera. Therefore: **`getMuzzleView`** returns the anchor's
+real pose for objects that live in `viewScene` (the first-person muzzle flash, 9.10);
+**`getMuzzleWorld` / `getEjectionWorld`** project the anchor through `viewCamera` to NDC and back
+through `engine.camera` at 1.2 m depth, giving the world-scene point that coincides on screen
+with the muzzle / port, for objects that live in the world scene (tracers, the dynamic flash
+light, casings). All three return `false` / `null` while the viewmodel is hidden.
+
+- Lives in `ctx.engine.viewScene` as a child of `ctx.engine.viewCamera` (whose transform
+  `engine` writes, 7.6; the viewmodel only writes its `fov`). Owns the arms (sleeves and gloves
+  coloured from `TEAM_KIT[team]`) and one `lod 0` model per loadout weapon (built on
+  `LOCAL_SPAWNED`, cached by id), the frag / flash / smoke and knife models, and the loose
+  `shell_12g` / `speedloader_44` props of the hand-loaded reloads. Hands are placed on a part's
+  `userData.grab` point and on the `gripR` / `gripL` / `port` / `load` anchors (9.6).
+- **Pose is a pure function of the predicted `PlayerState` wherever a timer exists**:
+  `switchTimer` / `nextSlot` (holster, draw), `reloadPhase` / `reloadTimer` / `reloadEmpty`
+  (choreography keyed by absolute time: mag-out before `reloadAmmoAt`, mag seated exactly at it,
+  bolt / charging handle between `reloadEmptyAmmoAt` and `reloadEmptyTime`; shell loop per
+  `shellTime` with the shell entering at `shellAmmoAt`), `cycleTimer` (bolt lift-pull-push /
+  pump), `adsProgress` (blend to the `sight` anchor), `equipPhase` / `equipTimer` / `cookTimer`,
+  `meleeTimer`, `sprinting`, `sliding`, `crouchT`, `onGround`. A reconciliation therefore can
+  never leave the animation out of step.
+- **Event-driven layers** (springs): recoil per `LOCAL_FIRE` (kick back, muzzle rise, roll, from
+  `def.recoil` and `def.weight`), bolt / slide reciprocation per shot, `LAND` dip, `JUMP` lift,
+  `LOCAL_DRY_FIRE` click, look-lag sway from view angle deltas, walk bob from
+  `LocalView.speed`, idle breathing.
+- Hidden when `!LocalView.firstPerson` or `ctx.game.getScopeOverlay() > 0.5`.
+- Lighting: calls `ctx.engine.setViewLight(sun, sky)` each frame using
+  `ctx.environment?.getSkyVisibility(eye)` so the weapon darkens indoors.
+- Own FOV: 55° vertical at the hip, blending per weapon while aiming so the sight picture matches
+  `adsFov`.
+- Reads: `ctx.game.getLocalState()`, `getLocalView()`, `getScopeOverlay()`, `ctx.weaponModels`,
+  `ctx.materials`, `ctx.engine`, `ctx.settings` (`fov`). Consumes: `LOCAL_FIRE`, `LOCAL_DRY_FIRE`,
+  `LOCAL_RELOAD`, `LOCAL_SWITCH`, `LOCAL_CYCLE`, `LOCAL_MELEE`, `LOCAL_EQUIP`, `LOCAL_ADS`, `JUMP`,
+  `LAND`, `SLIDE` (local only), `LOCAL_SPAWNED`, `LOCAL_DIED`, `RESIZE`. Emits nothing.
+- Budget: ≤ 12 draw calls, ≤ 30k triangles, ≤ 0.3 ms per frame.
+
+### 9.9 characters — `ctx.characters`
+
+```js
+getMuzzleWorld(playerId, out: Vec3Like) -> out | null     // third-person muzzle of that player's weapon
+getHeadWorld(playerId, out: Vec3Like) -> out | null
+buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId }) -> { object: THREE.Group, animator: SoldierAnimator }
+
+// SoldierAnimator
+setPose(view)        // any object with RemotePlayerView's x..flags fields + weaponId; call every frame
+update(dt)
+fire() ; reload(empty) ; melee() ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, dz, headshot) ; setWeapon(weaponId)
+```
+
+- **Soldier**: procedural, proportioned to a 1.80 m human (helmet, plate carrier with pouches,
+  fatigues, gloves, boots, knee pads), one rigid-skinned mesh (≤ 2 draw calls, ≤ 6k triangles at
+  `lod 0`), anchors `handR`, `handL`, `head`, `chest` (2.4). Kit colours from `TEAM_KIT[team]`
+  (`shared/constants.js`: ALPHA olive / tan, BRAVO navy / grey, neutral for FFA), plus the
+  `armband` colour. The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1})`
+  parented to `handR`.
+- **RemotePlayers manager** (in `update`): one soldier per entry of
+  `ctx.game.getRemotePlayers()` (created on first sight, removed when the id disappears or on
+  `PLAYER_LEFT`), posed from the view each frame: position / yaw directly, pitch through the
+  spine, locomotion from `vx, vz` relative to yaw (walk / run cycle phase advanced by distance so
+  feet do not slide), stance from `PFLAG` bits (crouched, sprinting, sliding, airborne = no
+  `ON_GROUND`, ADS, reloading, switching, equip, melee), weapon from `weaponId` (`holdPose`).
+- **Visibility has one source: `view.alive`.** A remote soldier is shown exactly while its
+  `RemotePlayerView.alive` is true (`game` reconciles that flag with the event timeline, 7.5).
+  `PLAYER_DIED` never hides and `PLAYER_SPAWNED` never un-hides: by the time `PLAYER_DIED`
+  arrives `alive` is already false, and after `PLAYER_SPAWNED` it turns true by itself at the
+  spawn position (no slide from the corpse).
+- **Events consumed**: `REMOTE_FIRE` (recoil twitch), `REMOTE_RELOAD`, `MELEE` and `THROW` (remote
+  only), `HIT` (flinch on a remote victim), `PLAYER_DIED` (spawn a corpse posed from the
+  soldier's last rendered pose and thrown along `dx, dz`; **also for the local player**, built
+  from `getLocalView()` / `getLocalState()`, so the death camera has a body), `PLAYER_SPAWNED`
+  (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`,
+  `QUALITY_CHANGED`. Corpses linger `CORPSE_LINGER` (10 s) then fade.
+- **Events emitted** (DER, `local: false`): `FOOTSTEP` (stride by accumulated distance, surface
+  from `ctx.world.groundAt`), `JUMP` / `LAND` (`ON_GROUND` flag edges), `SLIDE` (`SLIDING` flag
+  edges). Only for players within 40 m of the camera.
+- **Name tags** (sprites in the world scene, `renderOrder = RENDER_ORDER.NAME_TAG`): teammates
+  always (name + small friendly-blue marker, drawn through walls with `depthTest: false`, faded
+  with distance); an enemy only while it is `ctx.game.getCrosshairTarget()` (+ 0.4 s),
+  depth-tested. Because that getter already excludes targets behind walls and smoke, a tag can
+  never reveal an enemy inside a cloud. Dead players have none. Text is rasterised once per
+  name; the fonts are guaranteed loaded before `init` (10.3).
+- **Grenades in flight**: one pooled `buildEquipmentModel` per entry of
+  `ctx.game.getProjectiles()`, spinning along its velocity; an entry that disappears from the
+  list is released at once (the list already accounts for explosions and for the local player's
+  predicted grenades, 9.3).
+- Reads: `ctx.game` getters above, `ctx.world`, `ctx.weaponModels`, `ctx.materials`, `ctx.engine`.
+- Budget: ≤ 4 draw calls and ≤ 0.15 ms per visible soldier; 11 remote players ≤ 50 draw calls.
+
+### 9.10 fx — `ctx.fx`
+
+```js
+spawnMuzzleFlash(x, y, z, dx, dy, dz, weaponId, firstPerson: boolean)   // firstPerson: the flash is added to engine.viewScene (pose from getMuzzleView)
+spawnTracer(ax, ay, az, bx, by, bz, weaponId)
+spawnImpact(impact: BulletImpact, weaponId)          // debris by impact class + bullet-hole decal (entry, unless the solid has SOLID.NO_DECAL) or exit burst
+spawnBlood(x, y, z, dx, dy, dz)
+spawnShell(x, y, z, dx, dy, dz, shellType: 'rifle' | 'pistol' | 'shotgun')
+spawnExplosion(kind: EquipmentId, x, y, z)
+spawnDust(x, y, z, strength: number, surfaceId?: string)
+addSmoke(id, x, y, z, radius, until, age = 0) ;  removeSmoke(id)
+clear()
+```
+
+Event-driven behaviour (the functions above exist so the viewer and other modules can trigger
+effects directly; normal gameplay needs no calls):
+
+| On | Does |
+|---|---|
+| `LOCAL_FIRE` | first-person muzzle flash: an object in `ctx.engine.viewScene` (`renderOrder = RENDER_ORDER.VIEW_FLASH`) at `ctx.viewmodel?.getMuzzleView(pos, dir)`, re-read every frame while the flash lives so it stays on the muzzle as the view turns (no flash when the viewmodel is hidden or missing: scoped rifles show none). From `ctx.viewmodel?.getMuzzleWorld()` (fallback: 0.5 m ahead of the eye, 0.12 m below), in the world scene: `ctx.engine.flashLight`, the smoke wisp, a tracer on every `tracerEvery`-th shot (per-weapon counter) to each pellet end. `spawnImpact` for every pellet impact; a casing from `getEjectionWorld` when `def.ejectOn === 'fire'` |
+| `LOCAL_CYCLE` | the casing for `ejectOn === 'cycle'` weapons |
+| `REMOTE_FIRE` | in the world scene, from `ctx.characters?.getMuzzleWorld(playerId)` (fallback: the shot origin pushed 0.6 m along the first pellet): muzzle flash (`firstPerson: false`), `flashLight`, tracers, `spawnImpact` per pellet impact; casing at the muzzle offset back 0.3 m; for `cycle` weapons the casing is delayed by `def.cycleDelay` |
+| `HIT` | blood mist at the point, directed along (point − source); none for `cause` `fall` / `world` |
+| `EXPLOSION` | `spawnExplosion`; frag: scorch decal on the ground, `flashLight`, `screenFx.shock(strength, 0.5)` with `strength = clamp01(1 − distance / 14)`; flash: white burst + `flashLight`; smoke: pop puff |
+| `FLASHED` | `screenFx.flash(intensity, duration)` |
+| `LOCAL_DAMAGED` | `screenFx.pulseDamage(clamp01(damage / 50))` |
+| every frame | `screenFx.setDesaturation` and `setDamage` from `LocalView.health` (start below 40 hp); 0 when dead or no entity |
+| `SMOKE_START` / `SMOKE_END` | `addSmoke` / `removeSmoke` |
+| `FOOTSTEP`, `LAND`, `SLIDE` | dust on `dirt`, `sand`, `gravel` footstep classes (stronger for `hard` landings and slides), within 30 m |
+| `NEAR_MISS` | when `impact` is true and the impact point `ix, iy, iz` is within 6 m of the camera: a sharp dust / debris kick there (SPEC "near-miss dust kick"), in addition to the normal impact effect of that pellet |
+| `MELEE` (world hit), `PROJECTILE_BOUNCE` | small impact puff |
+| `LOCAL_DIED`, `LOCAL_SPAWNED`, `WORLD_UNLOADED` | `screenFx.reset()`; on world unload also `clear()` |
+| ambient | drifting dust motes around the camera scaled by `mapDef.lighting.dust`; heat shimmer + embers above props with `emitter: 'fire'` |
+
+Impact classes → effect: `stone` / `plaster` dust puff + chips + hole; `metal` sparks + dent;
+`wood` splinters + hole; `glass` shards; `dirt` / `sand` kick-up; `rubber` / `soft` small puff.
+Debris colour from `ctx.materials?.getImpactColor(surface, mapDef.solids[impact.solid]?.tint)`.
+
+**Where a bullet-hole decal may go.** Debris and sparks are spawned for every entry impact, but
+the hole decal only when `(mapDef.solids[impact.solid].flags & SOLID.NO_DECAL) === 0`. The map
+builder sets `NO_DECAL` on every solid whose faces are not the surface the player sees: hidden
+ramp steps (up to 0.12 m off the drawn wedge) and every prop box whose visual does not coincide
+with it (barrels, vehicles, rubble, tables, …; 13.5 lists the props that do take decals). So a
+hole never floats in the air beside a round or irregular prop.
+
+**Layering.** fx decals: offset `DECAL_OFFSET.FX` (10 mm, above the 5 mm static decals) along the
+normal, `polygonOffset(-1, -1)`, `depthWrite: false`, `renderOrder = RENDER_ORDER.FX_DECAL`.
+Particles and tracers `RENDER_ORDER.PARTICLES`, smoke `RENDER_ORDER.SMOKE`, the first-person
+flash `RENDER_ORDER.VIEW_FLASH`. Nothing fx draws casts a shadow (9.4).
+
+Smoke clouds are soft lit billboards; radius from `smokeRadiusNow(smoke, serverTime)` /
+`smokeRadiusAt(EQUIPMENT.smoke, age)`. They MUST be dense enough to completely hide a soldier
+anywhere within `SMOKE_BLOCK_FRACTION` (85%) of the current radius, because that sphere is
+exactly what `segmentBlockedBySmoke` treats as opaque for bots, the crosshair and name tags
+(5.7); the outer 15% may be wispy.
+
+Everything is pooled and preallocated in `init`; counts scale with `QualityParams.particleScale`
+and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles, ≤ 2 for decals,
+≤ 0.6 ms per frame with 2000 live particles. Reads: `ctx.engine`, `ctx.viewmodel`,
+`ctx.characters`, `ctx.game.getLocalView()`, `ctx.materials`, `ctx.mapDef`, `ctx.world`.
+
+### 9.11 audio — `ctx.audio`
+
+```js
+play(soundId: string, opts?: { x?, y?, z?, volume = 1, pitch = 1, bus?, delay = 0 })    // positional when x, y, z are given
+playUi(id: 'hover' | 'click' | 'back' | 'confirm' | 'error' | 'toggle' | 'tick')
+setMuffle(amount: number, seconds: number)       // master low-pass 0 (open) .. 1 (closed), eased over `seconds`
+isUnlocked() -> boolean
+getSoundIds() -> string[]
+```
+
+- Graph: sources → bus (`weapons`, `foley`, `impacts`, `ambience`, `ui`, `music`) → compressor /
+  limiter → master. Volumes: `volMaster` × (`volEffects` for weapons / foley / impacts,
+  `volAmbience` for ambience / music, `volUi` for ui); `muted` silences the master. 3D sources use
+  HRTF panners (≤ 12, the rest equal-power), distance low-pass (air absorption), and for gunfire
+  beyond 60 m a delayed (distance / 343 s), duller "distant report". Reverb send to one of two
+  generated impulse responses: outdoor slap or interior room, chosen by
+  `ctx.world?.isCovered(listener)`.
+- Listener = `ctx.engine.camera` every frame. The context is created suspended and resumed on
+  `FIRST_GESTURE`. `VISIBILITY {hidden}` ducks the master.
+- Everything is synthesised (no files). Each weapon `soundClass` is a distinct layered recipe
+  (crack, body, thump, mechanism, tail) with per-shot variation.
+
+| On | Plays |
+|---|---|
+| `LOCAL_FIRE` / `REMOTE_FIRE` | the weapon's shot (local: non-positional, full; remote: 3D at the shot origin), **scheduled `ShotEvent.delay` seconds ahead** (`play(id, { delay })`) so bursts keep the exact `fireInterval` cadence instead of the tick / snapshot grid (7.5) + up to 3 impact sounds per shot at `pellets[].impacts` by impact class |
+| 0.45–0.7 s after `LOCAL_FIRE` (`ejectOn: 'fire'`), `LOCAL_CYCLE` (`ejectOn: 'cycle'`), or a `REMOTE_FIRE` within 15 m | for weapons with `def.shell !== 'none'`: a casing tink for the shell type on the footstep class of the ground under the shooter (`ctx.world.groundAt`; soft surfaces: a dull thud or nothing), positional at the shooter's feet, at most 4 per second |
+| `NEAR_MISS` | supersonic crack / whizz at the closest point |
+| `LOCAL_RELOAD`, `REMOTE_RELOAD` | reload foley for `def.reloadStyle`: local follows the `stage` events (`start`, each `insert`, `end`); remote schedules the whole timeline from the weapon def at the given position |
+| `LOCAL_SWITCH`, `LOCAL_ADS`, `LOCAL_CYCLE`, `LOCAL_DRY_FIRE`, `LOCAL_MELEE`, `LOCAL_EQUIP` | holster / draw, ADS rattle, bolt or pump, dry click, knife swing, pin pull and throw whoosh |
+| `MELEE`, `THROW` (remote) | swing / hit, throw whoosh at the position |
+| `PROJECTILE_BOUNCE`, `EXPLOSION` | grenade clink by surface; frag blast with debris tail (delayed by distance), flashbang crack, smoke hiss |
+| `FLASHED` | tinnitus tone + `setMuffle(intensity, duration)` |
+| `FOOTSTEP`, `JUMP`, `LAND`, `SLIDE` | per surface footstep class and kind; the local player's at 50% volume, non-positional |
+| `HIT_DEALT`, `LOCAL_DAMAGED`, `KILL`, `LOCAL_DIED`, `LOCAL_SPAWNED` | hitmarker tick (distinct headshot ding, kill confirm when `fatal`), hit-taken thud, death and respawn cues |
+| `MEDAL`, `SCORE_POPUP`, `SWEEP`, `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `MATCH_END` | stings and beeps (victory / defeat by `outcome`) |
+| `UI_SOUND` | `playUi(id)` |
+| `APP_STATE` | low tense drone in `menu` / `lobby`, faded out in a match |
+| `WORLD_LOADED` / `WORLD_UNLOADED` | ambience bed for `mapDef.lighting.ambience` + looping 3D emitters at props with `PropDef.emitter` (`generator`, `ac`, `fire`) |
+| every frame | heartbeat + master muffling below 35 hp from `LocalView.health` |
+| `SETTINGS_CHANGED` | volumes, mute |
+
+Budgets: ≤ 32 voices (steal the quietest), `init` ≤ 200 ms, `update` ≤ 0.2 ms. Reads:
+`ctx.engine.camera`, `ctx.game.getLocalView()`, `ctx.game.getRemotePlayer(id)`, `ctx.world`,
+`ctx.mapDef`, `ctx.settings`.
+
+### 9.12 uishell — `ctx.shell`
+
+```js
+openPanel(name: 'loadout' | 'settings' | 'controls' | 'pause' | 'join' | null)
+getPanel() -> string | null
+isBlocking() -> boolean            // a panel that needs the cursor is open
+toast(text, kind = 'info', ms = 4000)
+```
+
+Root screens (exactly one, chosen by `APP_STATE`), mounted in `#layer-shell`:
+
+| Screen | App state | Content and actions |
+|---|---|---|
+| `menu` | `menu` | wordmark `BREACHLINE`, callsign field, QUICK PLAY, CREATE ROOM, JOIN WITH CODE (5-char field), LOADOUT, SETTINGS, CONTROLS, version tag (`GAME_VERSION`), connection status (`NET_STATUS` + ping). With `params.room` set it opens the `join` prompt for that code. Buttons that need the server are disabled while not `open`. |
+| `lobby` | `lobby` | room code + COPY INVITE LINK (`inviteUrl(location.origin, code)` to the clipboard), player list by team with host / bot / ping / loadout label, team switch (TDM), host controls (map from `getSelectableMaps()`, mode, score limit, time limit, bots 0–11, bot difficulty, public / private, kick, START MATCH), non-hosts see the settings read-only, LOADOUT, SETTINGS, chat, LEAVE. |
+| `loading` | `loading` | map name, mode, progress bar (`LOAD_PROGRESS`), rotating tips. |
+| (none) | `preround`, `live` | shell shows nothing unless a panel is open. |
+| `postmatch` | `postmatch` | VICTORY / DEFEAT / DRAW banner (`MATCH_END.outcome`), final scoreboard from `result.rows`, MVP, countdown to `result.returnAt`, LEAVE. |
+| `disconnected` | `disconnected` | "CONNECTION LOST" (or the version message), RETURN TO MENU (`UI_RETURN_TO_MENU`); mounted in `#layer-overlay`. |
+
+Panels (modal, over the current screen; open one at a time): `loadout` (weapon lists with stat
+bars from `WeaponDef.ui`, presets, tactical choice, live 3D preview through
+`ctx.engine.setPreview` with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings`,
+`controls` (from `ctx.input.getBindings()`), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
+MATCH), `join`. Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
+closes `loadout` if it was opened while dead. Closing the last panel during a match emits
+`UI_REQUEST_POINTER_LOCK` when the close came from a click or key press and, while a panel is
+open over a match, `ctx.engine.screenFx.setBlur(1)` is allowed (the one engine call besides
+`setPreview`).
+
+Keys and pause (the rules of 7.7, from the shell's side):
+
+- `pause` is **opened** by `POINTER_LOCK {locked:false}` (only when the app state is `preround` /
+  `live`, no panel is open, chat is closed, and neither `params.nohud` nor `params.autoplay` is
+  set) and by `INPUT_ACTION {action:'pause', down:true}`. Opening is idempotent; neither event
+  ever closes anything. `core` emits `POINTER_LOCK` only for a real change of the lock (7.7), so
+  the shell keeps no "was locked" state of its own, and a re-lock that the browser refuses right
+  after RESUME does not bring the pause menu back.
+- Panels are **closed** by the shell's own `keydown` handler for Esc (registered on its layers
+  while a screen or panel is shown): it closes the top panel and calls `preventDefault()` +
+  `stopPropagation()`, so `core` never sees that key. It ignores an Esc that arrives within
+  150 ms after `pause` was opened by a `POINTER_LOCK` event (some browsers deliver the Esc that
+  released the lock as a key event too; it must not close the menu it just opened). The shell
+  does not react to `INPUT_ACTION` other than `pause` (`loadout` belongs to the HUD, which emits
+  `UI_OPEN_PANEL`).
+- Text fields call `stopPropagation()` on `keydown` / `keyup` after handling Enter / Esc
+  themselves (10.4).
+- `LEAVE MATCH` (pause) and `LEAVE` (post-match, lobby) emit `UI_LEAVE_ROOM`; the app then goes to
+  the menu through `MATCH_CLOSED` / `ROOM_LEFT` (8.6).
+- The lobby screen shows `MATCH ENDING` instead of the START / settings controls while
+  `getRoom().phase === 'match'` and `getMatch() === null` (the player joined during the
+  post-match phase and waits for the next lobby, 4.2).
+- The settings panel notes next to the quality control that texture and baked-light detail
+  apply at the next map load (9.4), and its RESET button keeps the callsign and loadout (8.6).
+
+Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `ROOM_LEFT {reason:'kicked'}`.
+
+Reads: `ctx.game` getters (room, match, result, loadout), `ctx.settings.get`,
+`ctx.net.getStatus/getPing`, `ctx.input.getBindings`, `ctx.app.getState`, `ctx.params` (`room`,
+`nohud`, `autoplay`, `debug`), `ctx.engine.setPreview`, `ctx.weaponModels`. Emits: every `UI_*` except `UI_CHAT_OPEN`. Fully keyboard navigable (Tab /
+Shift+Tab / Enter / Esc / arrows in lists), focus ring visible, `UI_SOUND` on hover / click.
+
+### 9.13 hud — `ctx.hud`
+
+```js
+setVisible(visible: boolean)       // false with ?nohud=1
+```
+
+Mounted in `#layer-hud`, shown only in `preround` and `live`. DOM writes happen only when a value
+changes. Elements and their sources:
+
+| Element | Source |
+|---|---|
+| Scope overlay (first child of the layer): two stacked parts. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). **Scope tube / lens vignette**: the only part that moves, translated by `px = tan(sway) / tan(LocalView.fov / 2) × canvasHeight / 2` per axis, clamped to ±4% of the canvas height | `getScopeOverlay()` as opacity; `ctx.viewmodel?.getSway()` (radians) and `LocalView.fov` for the tube offset |
+| Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
+| Ammo `mag / reserve`, weapon name, fire mode | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `WEAPONS[id].name / fireModeLabel` |
+| Equipment counts | `lethalCount`, `tacticalCount`, `tactical` |
+| Crosshair (gap from spread; hidden while aiming, sprinting, dead, or scoped; red on an enemy) | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()` |
+| Hitmarker (white; red when `fatal`; distinct for `headshot`) | `HIT_DEALT` |
+| Damage direction arcs | `LOCAL_DAMAGED` (`sx, sz` vs. the current view yaw, re-evaluated each frame for 1.5 s) |
+| Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()` |
+| Compass strip + bearing | `LocalView.yaw` (2.1) |
+| Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA: own kills vs. leader |
+| Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`) | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
+| Score popups and medals | `SCORE_POPUP`, `MEDAL` |
+| Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING` |
+| Hints: `RELOAD`, low ammo, spawn protection, grenade cook meter | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
+| `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots) |
+| Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
+| Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND`; lines from `CHAT` |
+| Scoreboard (hold Tab) | `INPUT_ACTION scoreboard`, `getScores()`, `getRoom().players` |
+| Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [L]`) | `getDeathInfo()`, `getServerTime()` |
+| Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [L]`), and ignores the key otherwise |
+| Flash fade of HUD elements | `FLASHED` |
+
+Reads only the getters named above, plus `ctx.input.getMode()`, `ctx.shell?.getPanel()`,
+`ctx.app.getState()` and `ctx.params.nohud` (`hud.init` applies it: `setVisible(false)`). Emits:
+`UI_CHAT_OPEN`, `UI_CHAT_SEND`, `UI_OPEN_PANEL`, `UI_REQUEST_POINTER_LOCK`, `UI_SOUND`. The chat
+field's Enter / Esc handler calls `preventDefault()` + `stopPropagation()` (7.7). Budget: `update` ≤ 0.4 ms, no layout thrash (transform /
+opacity animations only), minimap redraw ≤ 0.3 ms.
+
+---
+
+## 10. UI contract
+
+### 10.1 DOM layers (`client/index.html`, owned by `core`)
+
+```html
+<body>
+  <div id="app">
+    <canvas id="gl"></canvas>                         <!-- z 0, fills the viewport -->
+    <div id="layer-hud" class="bl-layer"></div>       <!-- z 10  hud only -->
+    <div id="layer-shell" class="bl-layer"></div>     <!-- z 20  shell screens and panels -->
+    <div id="layer-overlay" class="bl-layer"></div>   <!-- z 30  toasts, disconnected -->
+    <div id="layer-dev" class="bl-layer"></div>       <!-- z 40  core dev overlay -->
+    <div id="boot-splash"> … </div>                   <!-- inline-styled; removed on the first APP_STATE menu (7.1) -->
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+```
+
+`.bl-layer` = `position: fixed; inset: 0; pointer-events: none;` — interactive children opt back
+in with `pointer-events: auto`. `ctx.dom = { app, canvas, hud, shell, overlay, dev }`. A module
+only ever creates DOM inside its own layer(s): hud → `#layer-hud`; shell → `#layer-shell` and
+`#layer-overlay`; core → `#layer-dev`. `html`, `body`, `#app`, `#gl` and `.bl-layer` are styled
+by **`shared/ui/layers.css` only** (architect-owned, already in the tree): it makes the canvas
+and every layer fill the viewport and sets the layer z-indices, so layout is correct before any
+other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
+
+### 10.2 Design tokens — `shared/ui/tokens.css` (architect-owned, already in the tree, values fixed here)
+
+```css
+:root {
+  /* colour */
+  --bl-color-bg: #0b0d0f;
+  --bl-color-panel: rgba(18, 21, 24, 0.82);
+  --bl-color-panel-solid: #14181b;
+  --bl-color-panel-raised: rgba(30, 35, 39, 0.88);
+  --bl-color-rule: rgba(230, 232, 234, 0.14);
+  --bl-color-rule-strong: rgba(230, 232, 234, 0.28);
+  --bl-color-text: #e6e8ea;
+  --bl-color-text-dim: #9aa1a7;
+  --bl-color-text-faint: #646b71;
+  --bl-color-accent: #e8a33d;
+  --bl-color-accent-dim: rgba(232, 163, 61, 0.18);
+  --bl-color-accent-ink: #1a1206;
+  --bl-color-friendly: #5aa9e6;
+  --bl-color-hostile: #e5533c;
+  --bl-color-alpha: #b7a66a;
+  --bl-color-bravo: #6f86a8;
+  --bl-color-good: #7fb069;
+  --bl-color-warn: #e8a33d;
+  --bl-color-danger: #e5533c;
+  --bl-color-scrim: rgba(6, 8, 10, 0.6);
+  --bl-color-hud-shadow: rgba(0, 0, 0, 0.55);
+  /* spacing: 8 px grid */
+  --bl-space-1: 4px;
+  --bl-space-2: 8px;
+  --bl-space-3: 12px;
+  --bl-space-4: 16px;
+  --bl-space-5: 24px;
+  --bl-space-6: 32px;
+  --bl-space-7: 48px;
+  --bl-space-8: 64px;
+  /* type */
+  --bl-font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --bl-font-body: 'Barlow', system-ui, sans-serif;
+  --bl-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --bl-text-xs: 11px;
+  --bl-text-sm: 13px;
+  --bl-text-md: 15px;
+  --bl-text-lg: 18px;
+  --bl-text-xl: 24px;
+  --bl-text-2xl: 36px;
+  --bl-text-3xl: 56px;
+  --bl-text-4xl: 88px;
+  /* loaded faces: Barlow (body) 400 500 600; Barlow Condensed (display) 500 600 700 */
+  --bl-weight-regular: 400;
+  --bl-weight-medium: 500;
+  --bl-weight-semibold: 600;
+  --bl-weight-bold: 700;
+  --bl-tracking-wide: 0.14em;
+  --bl-tracking-wider: 0.24em;
+  --bl-leading: 1.4;
+  /* shape */
+  --bl-radius-0: 0;
+  --bl-radius-1: 2px;
+  --bl-radius-2: 4px;
+  --bl-rule: 1px;
+  --bl-control-h: 40px;
+  --bl-panel-pad: 24px;
+  --bl-hud-margin: 32px;
+  --bl-blur: 12px;
+  /* motion */
+  --bl-dur-fast: 120ms;
+  --bl-dur-base: 180ms;
+  --bl-dur-slow: 220ms;
+  --bl-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --bl-ease-in: cubic-bezier(0.5, 0, 0.9, 0.4);
+  /* layers */
+  --bl-z-hud: 10;
+  --bl-z-shell: 20;
+  --bl-z-overlay: 30;
+  --bl-z-dev: 40;
+}
+```
+
+Usage rules: labels and headings are `--bl-font-display`, upper-case, `--bl-tracking-wide` (big
+titles `--bl-tracking-wider`); body copy and inputs `--bl-font-body`. **Only loaded faces may be
+used** (anything else is a synthesised, smeared face): `--bl-font-display` with weights 500 / 600
+/ 700 only, `--bl-font-body` with weights 400 / 500 / 600 only. Numbers that tick (ammo,
+timers, scores) use `font-variant-numeric: tabular-nums`. Panels: `--bl-color-panel` +
+`backdrop-filter: blur(var(--bl-blur))` + a 1 px `--bl-color-rule` border, radius ≤
+`--bl-radius-2`. Accent amber is for the primary action and the current selection only. No
+gradients as decoration, no drop shadows on panels (HUD text gets a 1 px `--bl-color-hud-shadow`
+text-shadow for legibility), no emoji, no default browser controls (inputs, selects, range,
+checkbox and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms,
+`--bl-ease`; honour `prefers-reduced-motion`. Minimum supported viewport 1280 × 720; layouts
+scale with `clamp()` up to 4K.
+
+### 10.3 Style sheets, fonts, class names
+
+- Style sheets and who owns them:
+
+| File | Owner | Content | Loaded by `main.js` / `viewer.js` |
+|---|---|---|---|
+| `shared/ui/tokens.css` | architect (exists) | exactly 10.2 | static `import`, first |
+| `shared/ui/layers.css` | architect (exists) | `html`, `body`, `#app`, `#gl`, `.bl-layer`, layer z-indices | static `import`, second |
+| `client/src/ui/styles/base.css` | uishell | element reset for UI content, focus ring, scrollbars, selection, form control resets (never `html` / `body` / `#app` / `#gl` / `.bl-layer`) | lazy glob entry, `.catch(report)` |
+| `client/src/ui/styles/components.css` | uishell | the shared `bl-` components below | lazy glob entry, `.catch(report)` |
+
+  The two uishell sheets are loaded with **guarded lazy imports** (`import.meta.glob`, rule I6): a missing or broken file
+  is reported to `ctx.debug` and the app still boots with a laid-out canvas and layers. Because
+  the glob lists literal paths, a bundler still includes each file when it exists; when it does
+  not, the owner testing in isolation simply sees unstyled components, not a blank page.
+- Fonts (self-hosted through Vite, statically imported by `main.js` and `viewer.js`):
+  `@fontsource/barlow/400.css`, `/500.css`, `/600.css`, `@fontsource/barlow-condensed/500.css`,
+  `/600.css`, `/700.css`. Before creating the app (or the viewer stage) the entry point awaits
+  `document.fonts.load('<weight> 16px "<family>"')` for the six faces, with a 3 s timeout. Every
+  `init` may therefore rasterise text to a canvas (name tags, sign and stencil lettering,
+  minimap labels) without baking in a fallback font.
+- Module CSS is a plain `.css` file imported by that module's JS (`ui/shell/*.css`,
+  `ui/hud/*.css`). No CSS-in-JS, no frameworks, no preprocessors.
+- Class prefixes: `bl-` shared components (only in `components.css`), `sh-` shell, `hud-` HUD,
+  `dev-` core dev overlay. BEM-style: `sh-lobby`, `sh-lobby__row`, `sh-lobby__row--host`. State
+  classes are un-prefixed adjectives: `is-active`, `is-disabled`, `is-hidden`, `is-friendly`,
+  `is-hostile`, `is-entering`, `is-leaving`. A state class is **only ever styled in a compound
+  selector with its owner's prefixed class** (`.hud-ammo.is-hidden`, `.sh-panel.is-entering`); a
+  bare `.is-hidden { … }` rule is forbidden everywhere, because shell and HUD rules for the same
+  state would override each other.
+- Shared components the HUD may also use: `.bl-panel`, `.bl-label`, `.bl-title`, `.bl-btn`
+  (+ `--primary`, `--ghost`, `--danger`), `.bl-input`, `.bl-select`, `.bl-slider`, `.bl-toggle`,
+  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd`, `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`.
+- A UI owner's private `dev/` harness imports `shared/ui/tokens.css` and `shared/ui/layers.css`
+  (both exist) and the fonts exactly as `main.js` does; nobody keeps a private copy of the
+  tokens.
+
+### 10.4 Screens: mounting and behaviour
+
+- Vanilla DOM. A screen / panel / HUD element is a module exporting
+  `create<Thing>(ctx) -> { el: HTMLElement, show(params?), hide(), update?(dt, frame), dispose() }`.
+- The shell appends `el` to its layer on `show` with class `is-entering` (removed next frame to
+  trigger the transition) and removes it from the DOM `--bl-dur-base` after `hide` adds
+  `is-leaving`. Hidden screens are not in the DOM. The HUD keeps its elements mounted and toggles
+  `is-hidden`.
+- Listeners registered in `show` are removed in `hide`; bus subscriptions made in `init` are
+  removed in `dispose`.
+- **UI talks to the app only by emitting `UI_*` events and reads state only through the getters
+  listed in 9.12 / 9.13.** It never calls `ctx.net.send`, never calls `ctx.settings.set`, never
+  touches cameras or scenes (exceptions: `ctx.engine.setPreview`, `ctx.engine.screenFx.setBlur`).
+- Text fields stop key events from reaching `core/input` (`stopPropagation` on `keydown` /
+  `keyup`); this is the second line of defence, since `core/input` already ignores key events
+  whose target is an editable element or that were `defaultPrevented` (7.7). A UI handler that
+  consumes Esc or Enter calls `preventDefault()` and `stopPropagation()`.
+- All copy is final English; numbers come from getters, never hard-coded.
+
+---
+
+## 11. Dev and test hooks
+
+### 11.1 URL parameters (parsed by `core` into `ctx.params`)
+
+`ctx.params` has the shape of the `Params` typedef (section 3): absent parameters are `null`
+(`room`, `map`, `mode`, `bots`, `cam`, `quality`, `time`), `false` (flags) or `0` (`dummies`);
+invalid values are treated as absent. "Applied by" names the one module that acts on a parameter.
+
+| Param | Effect | Applied by |
+|---|---|---|
+| `room=CODE` | Share link: the menu opens the join prompt for that room. Stored normalised (`normalizeRoomCode`); `core` sets it to `null` once that room was left, so returning to the menu does not reopen the prompt. | shell (reads), core (clears) |
+| `autoplay=1` | Skip menus: once connected, emit `UI_CREATE_ROOM` (private, callsign from settings or `Operator`) with `map`, `mode`, `bots`, then `UI_START_MATCH` after `ROOM_JOINED`. Input mode is `'game'` without pointer lock; no pause-on-unlock; no menu backdrop load. | core |
+| `map=<id>` | Map for `autoplay` / `offline` (any id of `MAP_IDS`, including `testrange`; the server accepts every available map, 4.2). Without them it selects the **menu backdrop**, which with `cam=` gives a world-only preview of any map: `/?map=<id>&cam=…&mute=1`. | core, game |
+| `mode=tdm\|ffa` | Mode for `autoplay`. | core |
+| `bots=<n>` | Bot count 0–11 for `autoplay`. | core |
+| `botplay=1` | Drive the local player with a simple wander-and-shoot script (`ctx.input.setOverride`). | core |
+| `cam=x,y,z,yawDeg,pitchDeg` | Freeze a free camera at that pose. The URL is in degrees; `ctx.params.cam` is `{x, y, z, yaw, pitch}` in **radians**. | game (`init`: `setFreeCamera(params.cam)`); if `ctx.game` is null, app (7.6) |
+| `quality=low\|medium\|high\|ultra` | Lock a preset for this session (not persisted). | core (settings override) → engine |
+| `mute=1` | Silence audio for this session. | core (settings override) → audio |
+| `nohud=1` | `ctx.hud.setVisible(false)`, no pause-on-unlock and no shell panels in a match. | hud (`init`), shell |
+| `time=<s>` | Pin `FrameInfo.time` (wind, water, idle sway, flicker) to that value for reproducible screenshots. | core |
+| `offline=1` | No server: `net` never connects, `game` runs a local match (9.3). | core, game |
+| `dummies=<n>` | With `offline`: `n` static remote players. | game |
+| `debug=1` | Verbose logging, error toasts, dev overlay in `#layer-dev`. | core, shell |
+
+### 11.2 `window.__bl` (installed by `core/debug.js`)
+
+```js
+window.__bl = {
+  app, ctx,
+  ready,                 // true once the app state is 'live' and the first frame of it has rendered
+  state(),               // current AppState
+  errors,                // ctx.debug.errors (uncaught errors, unhandled rejections, subsystem errors)
+  stats(),               // { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players }
+  teleport(x, y, z, yawDeg, pitchDeg),
+  setQuality(preset),
+  exec(name, ...args),   // run a command registered with ctx.debug.registerCommand
+  commands(),            // names of registered commands
+}
+```
+
+Modules SHOULD register commands for manual effect checks, named `<owner>.<verb>` (examples:
+`fx.explode x y z`, `audio.play id`, `hud.killfeed`, `shell.toast text`). Two commands are part
+of the contract because integration checks call them: **`core.simprobe [mapId] [ticks]`**
+(async; `simProbe` of section 5 on that map, default the `map=` param or the first selectable
+map) and **`game.netstats`** (7.5: reconcile and correction counters).
+
+### 11.3 Asset viewer — `client/dev/viewer.html` + `client/dev/viewer.js` (owner `core`)
+
+`http://localhost:<port>/dev/viewer.html?asset=<kind>:<id>` renders one asset on a neutral stage.
+Extra params: `cam=x,y,z,yawDeg,pitchDeg`, `bg=studio|sky|dark`, `spin=0|1`, `ruler=1` (1.8 m
+figure + 1 m grid), `quality=`, `time=<s>`, `anim=<name>` (viewmodel / character / fx previews),
+`weapon=<id>`, `map=<id>`, `list=1` (index of ids for the kind).
+
+`asset` is split at the **first** `:` into `kind` and `id`; the `id` (which may itself contain
+`:`) is passed to `build` unchanged. For the `viewmodel`, `character` and `hud` kinds the viewer
+also derives the mock script: `anim` = the `anim=` param if given, else the part of `id` after
+its first `:` (so `viewmodel:kr7:reload` ≡ `viewmodel:kr7&anim=reload`), else `idle`; and the mock
+weapon = `weapon=` if given, else the part of `id` before the `:` when it is a weapon id.
+
+**The stage is pinned**, so every owner tunes materials and models under the same light as the
+game: `renderer.outputColorSpace = SRGBColorSpace`, `toneMapping = ACESFilmicToneMapping`,
+`toneMappingExposure = 1.0`; one `DirectionalLight(0xfff1dc, 4.2)` along the sun direction of
+`DEFAULT_LIGHTING` (`shared/maps/builder.js`: `[0.35, 0.8, 0.45]` normalised) with a 2048
+`PCFShadowMap` (three r187 removed `PCFSoftShadowMap`) whose frustum is fitted to the asset; a
+matte mid-grey ground disc (albedo 0.18) receiving the shadow; and `scene.environment` = the
+**lighting sky of 9.4** for `DEFAULT_LIGHTING` (turbidity 6, rayleigh 1.6, mie 0.005 / 0.8):
+a PMREM of the three `Sky` addon with `showSunDisc = 0`, `cloudCoverage = 0` and its colour
+desaturated to 30%, at `environmentIntensity = 0.19 × 4.2 / 8.834 = 0.0903`, so the sky fills an
+upward surface with 19% of the sun's irradiance at a believable skylight colour (shadows are a
+muted slate, not navy). `?measure=1` re-measures the 8.834 and prints the linear RGB irradiance
+(7.29, 8.96, 12.10 with the desaturation); do that after a three upgrade. `bg=studio` = flat
+`#2a2d30`, `bg=sky` = the addon's sky in its own colour, `bg=dark` = `#0b0d0f`.
+**A private `dev/` harness MUST reproduce exactly this** (the code to copy is
+`client/dev/stage.js`); when the real engine exists, `engine.setLighting(DEFAULT_LIGHTING)`
+gives the same light. The viewer loads the fonts and the style sheets exactly like `main.js`
+(10.3), so `ui` and `hud` previews are styled.
+
+**Framing.** For 3D kinds the viewer adds the returned `object`, frames it from a three-quarter
+angle and fits the shadow to it, unless the preview returns `camera` or the URL gives `cam=`.
+For the `viewmodel` and `hud` kinds the viewer itself looks through the mock player's eyes
+(camera pose and fov from `mockGame.getLocalView()` every frame, orbit controls off) unless
+`cam=` is given; the preview return shape has no field for that and needs none.
+
+The viewer never imports a module eagerly. Kinds map to **dynamic imports**:
+
+| Kind | `preview.js` imported | Example ids |
+|---|---|---|
+| `weapon` | `client/src/models/weapons/preview.js` | `kr7`, `kr7@1` (lod 1), `frag`, `knife` |
+| `character` | `client/src/entities/preview.js` | `alpha`, `bravo`, `alpha:run`, `bravo:crouch` |
+| `prop`, `map` | `client/src/world/preview.js` | `container_20`, `sedan:red`; `testrange` |
+| `material` | `client/src/materials/preview.js` | `concrete`, `plaster:3`, `finish:gunmetal` |
+| `fx` | `client/src/fx/preview.js` | `impact:metal`, `explosion:frag`, `smoke`, `tracer`, `muzzle:kr7` |
+| `viewmodel` | `client/src/view/preview.js` | `kr7`, `kr7:reload`, `longbow:ads`, `hammer:fire` |
+| `audio` | `client/src/audio/preview.js` | `shot:kr7`, `explosion:frag` (draws waveform + spectrogram) |
+| `ui` | `client/src/ui/shell/preview.js` | `menu`, `lobby`, `loadout`, `settings`, `postmatch` |
+| `hud` | `client/src/ui/hud/preview.js` | `full`, `death`, `scoreboard`, `scope` |
+
+Every kind already has a `preview.js` (skeleton or final), so each recipe of section 12 prints
+`VIEWER READY` today; an owner replaces its preview together with its module. Each `preview.js`
+exports:
+
+```js
+/** @type {Record<string, PreviewProvider>} keyed by kind */
+export const previews = {
+  weapon: {
+    list() { return ['kr7', 'warden', /* ... */]; },
+    async build(id, stage) {
+      // create the asset; add 3D things to stage.scene yourself or return them as `object`
+      return {
+        object,                       // optional THREE.Object3D; the viewer adds it, frames it and removes it
+        update(dt, time) {},          // optional per-frame hook
+        dispose() {},                 // optional
+        camera: { pos: [x, y, z], target: [x, y, z] },   // optional default framing
+      };
+    },
+  },
+};
+```
+
+`stage` = `{ THREE, renderer, scene, camera, overlay: HTMLElement, params: URLSearchParams, ctx,
+setCamera(pos, target) }`. `stage.ctx` is a best-effort `ctx`: real `events`, `settings`, `debug`,
+`dom` (with `overlay` as hud / shell layer), a stage `engine` shim (`renderer`, `scene`, `camera`,
+`viewScene`, `viewCamera`, `uniforms`, working `flashLight`, no-op `screenFx`, `setViewLight`,
+`getMaxAnisotropy`, `project`, `getQuality`, `getStats`), `materials` and `weaponModels` if their
+modules load and initialise (else `null`), `world` / `mapDef` when `map=` is given or the kind is
+`map` (otherwise a flat 40 × 40 m concrete pad built with `MapBuilder`), and
+`game` = `client/dev/mockGame.js`: an object with the full 9.3 getter surface that drives a real
+`PlayerState` through the real shared sim (`stepPlayer`, `stepProjectile`) with scripted input and
+emits the local events through `createSimEventEmitter` of `shared/simEvents.js` (never its own
+mapping), so viewmodel / hud / fx / audio previews animate from real timers and real events.
+Scripts (`anim`): `idle`, `walk`, `sprint`, `fire`, `reload`, `ads`, `switch`, `melee`, `throw`,
+`cycle`, `dead`. (Should `simStatus().weapons` ever be false again, the scripts cannot produce
+events: the viewer then prints `VIEWER NOTE sim placeholder` and previews render their static
+pose.)
+
+Besides the getters, `mockGame` exposes a small control surface for previews, as
+`stage.ctx.game.dev` (it exists only on the mock; real code never touches it):
+
+```js
+dev.setWeapon(id: WeaponId)                 // respawn the mock player with this weapon in hand
+dev.setScript(name)                         // one of the anim names above
+dev.setDead(info | null)                    // { killerName, cause, headshot, killerHp, respawnIn } -> getDeathInfo(), alive = false
+dev.setScores(rows: ScoreRow[], teamScores?: [number, number])
+dev.setDummies(n)                           // n static RemotePlayerViews around the origin (alternating teams)
+dev.emit(name, payload)                     // inject any bus event (e.g. HIT_DEALT, KILL) for HUD / audio previews
+```
+
+The viewer sets `window.__viewer = { ready, error, info: { triangles, drawCalls } }` and logs
+`VIEWER READY <kind>:<id> tris=<n> calls=<n>` after the first frame that shows the asset, or
+`VIEWER ERROR <message>` (also shown on the page) if the import, `build` or a frame throws.
+
+### 11.4 Tools
+
+- `tools/shot.mjs` (exists; nobody rewrites it) — `node tools/shot.mjs <url> <out.png> [--wait=ms]
+  [--waitFor=js] [--eval=js] [--shots=N --interval=ms] [--keys=KeyW,Space] [--click] [--width
+  --height --timeout]`. Prints console output, page errors and failed requests; exit code 1 on
+  an uncaught page error. Software WebGL: 1–5 fps, never judge performance. It also renders
+  `file://` URLs, which is how an SVG plan (recipe P) becomes a PNG you can look at.
+- `tools/dev.mjs` (owner `core`) — starts `server/index.js` and `vite` together (`PORT`,
+  `VITE_PORT` env).
+- `tools/simparity.mjs` (owner `core`) — `node tools/simparity.mjs --url=http://localhost:<port>/
+  [--map=testrange] [--ticks=3000]`: runs `simProbe` (section 5) in Node and, through
+  `core.simprobe`, in a headless browser on the given running client (Vite dev server or the
+  built bundle), prints both results and exits 0 only when the hashes are identical. Run by
+  integration for every map; run it yourself after touching anything on the simulation path.
+- `tools/botclient.mjs` (owner `server`) — `node tools/botclient.mjs --url=ws://host:port/ws
+  [--room=CODE] [--n=4] [--seconds=30]`: headless clients that say `hello {v, build}`, join (or
+  create) a room and send valid input with consecutive `seq`s; exits non-zero on any protocol
+  error.
+- `vite.config.js` (architect) keeps one dependency cache per dev-server port
+  (`node_modules/.vite-<VITE_PORT>`): several owners run dev servers side by side, and a shared
+  cache would be rewritten under a running server whenever another one discovers a new
+  `three/addons` import. Always start Vite with `VITE_PORT` set (recipe V).
+
+### 11.5 Ports
+
+Use only the ports your task assigns. If it assigned none, use your row (server `PORT`, vite
+`VITE_PORT`); never use 3000 or 5173 in automated checks. Start servers in the background, and
+always stop them by exact port: `lsof -ti tcp:<port> | xargs -r kill`.
+
+| Owner | PORT / VITE_PORT | Owner | PORT / VITE_PORT |
+|---|---|---|---|
+| core | 4100 / 4101 | viewmodel | 4180 / 4181 |
+| sim | 4105 / 4106 | characters | 4190 / 4191 |
+| server | 4110 / 4111 | fx | 4200 / 4201 |
+| bots | 4120 / 4121 | audio | 4210 / 4211 |
+| netplay | 4130 / 4131 | uishell | 4220 / 4221 |
+| engine | 4140 / 4141 | hud | 4230 / 4231 |
+| materials | 4150 / 4151 | map-drydock | 4240 / 4241 |
+| environment | 4160 / 4161 | map-sandhaven | 4250 / 4251 |
+| weaponmodels | 4170 / 4171 | | |
+
+---
+
+## 12. Verification recipes
+
+Run from the project root. `<port>` = your `VITE_PORT`. A check "passes" only if the command
+exits 0 and prints no `[pageerror]` / `VIEWER ERROR` line. Report the commands you ran and what
+they printed; never claim a check you did not run. Every recipe below works on the tree as it is
+(1.4): the first thing to do with your recipe is to run it once before you change anything.
+
+Lines in `tools/shot.mjs` output that are **not** failures: the Vite dev server reloads every
+open page whenever any owner saves a file under `shared/` or a file your page imports, which
+shows up as `[requestfailed] … net::ERR_ABORTED` and as a repeated `VIEWER READY`. A
+`[pageerror]`, a `VIEWER ERROR`, a non-zero exit code, an `[http 404]` or `[http 500]` line, or
+an entry in `window.__bl.errors` is a failure.
+
+Common building blocks:
+
+```sh
+# S  syntax of every file you own (repeat per directory)
+find <dir> -name '*.js' -print0 | xargs -0 -n1 node --check
+
+# B  bundle your subtree (catches bad imports and exports). CSS and fonts are handled.
+npx esbuild <entry.js> --bundle --format=esm --platform=browser --log-level=warning \
+  --loader:.woff2=file --loader:.woff=file --outdir=.shots/<owner>/bundle
+
+# T  tests: YOUR gate is your own files plus the shared suite
+node --test tests/<owner>-*.test.js tests/shared-*.test.js
+
+# V  viewer screenshot (start vite in the background first, stop it afterwards).
+#    PORT = your server port (so /ws never proxies to 3000), VITE_PORT = your vite port (also selects your own dep cache)
+PORT=<your PORT> VITE_PORT=<port> npx vite --port <port> --strictPort &
+node tools/shot.mjs "http://localhost:<port>/dev/viewer.html?asset=<kind>:<id>" .shots/<owner>/<name>.png \
+  --waitFor="window.__viewer && (window.__viewer.ready || window.__viewer.error)" --timeout=120000
+lsof -ti tcp:<port> | xargs -r kill
+
+# P  plan view of a map storey (no server, no 3D needed): SVG -> PNG
+node --input-type=module -e "import { loadMap } from './shared/maps/index.js'; import { mapPlanSvg } from './shared/maps/plan.js'; import { writeFileSync, mkdirSync } from 'node:fs'; mkdirSync('.shots/<owner>', { recursive: true }); writeFileSync('.shots/<owner>/plan-y0.svg', mapPlanSvg(await loadMap('<id>'), { y: 0, scale: 14 }));"
+node tools/shot.mjs "file://$PWD/.shots/<owner>/plan-y0.svg" .shots/<owner>/plan-y0.png --width=1400 --height=1200 --wait=300
+
+# SIM  which shared/sim files are still placeholders (today: all true, placeholders [])
+node -e "import('./shared/simStatus.js').then(m => console.log(m.simStatus()))"
+
+# PAR  the browser simulates exactly like the server (needs a running client: vite, or the built bundle on your PORT)
+node tools/simparity.mjs --url=http://localhost:<port>/ --map=<id>
+
+# PLAY the whole game end to end against bots, driven by a script: 20 s of play, then the error
+#      list, render stats, netcode counters and score (tools/shot.mjs runs --eval BEFORE --wait,
+#      so the eval itself waits). Start `PORT=<your PORT> node server/index.js &` first; stop
+#      both servers afterwards.
+node tools/shot.mjs "http://localhost:<port>/?autoplay=1&map=testrange&mode=tdm&bots=5&botplay=1&mute=1&quality=low" .shots/<owner>/play.png \
+  --waitFor="window.__bl && window.__bl.ready" --wait=500 --timeout=120000 \
+  --eval="new Promise((done) => setTimeout(() => done(JSON.stringify({ errors: window.__bl.errors, stats: window.__bl.stats(), net: window.__bl.exec('game.netstats'), scores: window.__bl.ctx.game.getTeamScores() })), 20000))"
+```
+
+Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar.
+
+**Rules for tests** (all owners):
+
+- Your gate is block T. The full `npm test` runs every owner's files against whatever state the
+  other fifteen owners are in; it is run and triaged at integration, and a red test in a file you
+  do not own is not yours to fix (report it).
+- A test MUST NOT listen on a fixed TCP port (`startServer({ port: 0 })` and use the returned
+  port), MUST close everything it opens (servers, sockets, timers) so `node --test` exits, and
+  MUST finish in under 20 s per file.
+- A test that needs a peer's module MUST `import()` it dynamically and skip, with the reason,
+  when the file is absent (`{ skip: 'server/bots/index.js not present yet' }`).
+- A test whose outcome depends on real collision, hit zones, movement or weapon rules MUST read
+  `simStatus()` (`shared/simStatus.js`) and **skip with that reason if the part it needs is a
+  placeholder**. The simulation is real today, so nothing skips; the rule keeps a broken or
+  reverted sim file from letting such a test pass on a flat floor without testing anything.
+  Integration runs the suite with `BL_REQUIRE_SIM=1`, which turns any placeholder into a failure.
+- Only the integration step runs `vite build` / `npm run build` / `npm run play`: they empty
+  `dist/`, which another owner's server may be serving.
+- **The integration gate** (what the tree passes today and must still pass with your work in
+  it): `BL_REQUIRE_SIM=1 npm test`; `npx vite build` without warnings; recipe PLAY on the Vite
+  server and on the built bundle with `errors: []` and no `[pageerror]`; recipe PAR printing
+  `simparity: OK` for every available map; `node tools/botclient.mjs --url=ws://localhost:<PORT>/ws
+  --n=2 --seconds=30 --bots=4` ending with `botclient: OK`; and every public member of section
+  6 / 9 still present on its module.
+
+| Owner | S | B entry | T | V / other |
+|---|---|---|---|---|
+| core | `client/src/core client/dev` + `node --check tools/dev.mjs client/src/main.js client/src/app.js` | `client/src/main.js` | `tests/core-*.test.js` (settings validation incl. `reset()` keeping callsign / loadout, params parsing incl. `cam` in radians, the app state machine and `loadWorld` serialisation of 7.1 / 7.4 against fake subsystems) | shot of `/` (menu; works with every peer missing: errors are shown, not thrown) and of `/dev/viewer.html?asset=prop:crate_wood_m`; `/?map=testrange&cam=0,6,14,0,-20&mute=1` shows the world (no netplay needed); `/?offline=1&map=testrange` reaches `window.__bl.ready`; recipes PLAY and PAR |
+| sim | `shared/sim` | — | `tests/sim-*.test.js`: determinism (same cmds → identical states), collision / step-up / **ground snap: walking and sprinting down the testrange stairs and ramp never clears `onGround` and never sets `out.landed`** / slide / fall damage, raycast and `traceBullet` (wood wall passes, concrete stops, crate prop passes for the shotgun), every weapon rule of 5.3 including: one FIRE tap while sprinting gives exactly one shot `sprintOutTime` later for all 8 weapons and sprint resumes afterwards; one press during `SHELL_LOOP` gives exactly one shot after `SHELL_END`; `adsIn` / `adsOut` always pair; `subTick` keeps a held burst on the `fireInterval` grid; `rayVsPlayer` zones; no stray `PlayerState` fields. The existing `tests/shared-*.test.js` must still pass (among them `shared-determinism`: no engine-dependent `Math` on the simulation path), and `simStatus().all` must stay `true` | `node -e "import('./shared/sim/playerSim.js')"`; recipe SIM; recipe PAR after any change |
+| server | `server` (excluding `server/bots`) + `node --check tools/botclient.mjs` | — | `tests/server-*.test.js`: room lifecycle, host promotion, settings validation (a room on `testrange` is accepted after a non-dev map was registered), join during `POST` gets no `matchStart`, an in-process match with stub brains running 60 simulated seconds, **clock**: after a simulated 500 ms stall `pump(t)` leaves `t − match.time < TICK_MS`; **input**: a 3-tick starve while LETHAL / FIRE / ADS are held causes no throw, no second shot and no ADS drop; 180 cmds/s are simulated at ≤ 1.05 steps per tick; a `seq` gap is rejected and re-based; a cold `{"t":"input"}` frame is refused; **respawn**: die on slot 1 → no `switchStart` in the first second after the spawn; spawn protection blocks frag damage; `matchEnd` is sent after the snapshot carrying the last kill; lag-comp history (shot and melee); snapshot encode / decode. Combat tests fabricate a `ShotAction` and call `resolveShot` directly, and skip per `simStatus()`. `tests/integration-botmatch.test.js`: real bots on `testrange`, 60 simulated seconds, at least one kill, no exception, no NaN (skips while `server/bots/index.js` is absent or `simStatus().all` is false) | `PORT=<port> node server/index.js &` then `curl -s localhost:<port>/healthz`; `node tools/botclient.mjs --url=ws://localhost:<port>/ws --n=4 --seconds=10`; kill by port. `README.md` commands are run once as written |
+| bots | `server/bots` | — | `tests/bots-*.test.js`: nav grid on `testrange` connects every spawn pair and agrees with `spawnReachability` (skip per `simStatus().world`), `prepareBots` returns within 2 ms, a brain against a fake `BotMatchApi` never returns NaN and never fires without `canSee`, think time budget | — |
+| netplay | `client/src/net client/src/game` | `client/src/game/index.js` and `client/src/net/index.js` | `tests/netplay-*.test.js`: interpolation buffer incl. the adaptive `interpDelay`, the death / respawn rules for `RemotePlayerView.alive`, reconciliation (replay equals straight run), dead cmds carry `buttons 0 / slot 0`, the leave sequence order of 8.6, clock sync filter, no reconnect after close 4001 / 4008 (pure logic files must import without a DOM) | `/?offline=1&map=testrange&dummies=4&mute=1` → `--waitFor="window.__bl && window.__bl.ready"`; recipe PLAY, where `game.netstats` must show corrections only for the join, deaths and respawns (a healthy local run: about 5 in 1500 reconciles, none naming `x`, `z`, `vx` or `vz` alone); recipe PAR |
+| engine | `client/src/render` | `client/src/render/index.js` | — | own harness `client/src/render/dev/harness.html` (sky, sun shadow, a few test meshes, every `screenFx` call) → shots per quality preset |
+| materials | `client/src/materials` | `client/src/materials/index.js` | `tests/materials-*.test.js` (catalogue coverage: every `SURFACE_IDS` entry and finish id resolves) | V `material:<id>` for all 20 surfaces + finishes (a contact sheet is fine) |
+| environment | `client/src/world` | `client/src/world/index.js` | `tests/environment-*.test.js` (every `PROP_IDS` entry has a builder — pure registry check; a cancelled `buildMap` resolves `null` if the builder imports under Node) | V `prop:<id>` for every prop, `map:testrange` from 3 camera poses (`cam=`) |
+| weaponmodels | `client/src/models/weapons` | `client/src/models/weapons/index.js` | `tests/weaponmodels-*.test.js` (if the builders import under Node: every `WeaponDef.anchors` and `WeaponDef.parts` name present for all ids and both LODs, every part has a finite `userData.grab`) | V `weapon:<id>` for 8 weapons × 2 LODs + `frag`, `flash`, `smoke`, `knife`, `shell_12g`, `speedloader_44` |
+| viewmodel | `client/src/view` | `client/src/view/index.js` | — | V `viewmodel:<id>` and `viewmodel:<id>:<anim>` (`fire`, `reload`, `ads`, `sprint`, `switch`) with `--shots=4 --interval=400` |
+| characters | `client/src/models/character client/src/entities` | `client/src/entities/index.js` | — | V `character:alpha`, `character:bravo`, `:run`, `:crouch`, `:aim`, `:dead` with `ruler=1` |
+| fx | `client/src/fx` | `client/src/fx/index.js` | — | V `fx:<id>` with `--shots=4 --interval=250` for each effect |
+| audio | `client/src/audio` | `client/src/audio/index.js` | `tests/audio-*.test.js` (pure recipe / mix-table logic) | V `audio:<id>` (waveform + spectrogram image) for each weapon class, explosion, footstep classes; the earshot tools may be used on an `OfflineAudioContext` render if you can export one |
+| uishell | `client/src/ui/shell client/src/ui/styles` | `client/src/ui/shell/index.js` | — | V `ui:<screen>` for every screen and panel at 1280×720 and `--width=1920 --height=1080` |
+| hud | `client/src/ui/hud` | `client/src/ui/hud/index.js` | — | V `hud:full`, `hud:death`, `hud:scoreboard`, `hud:scope` |
+| map-drydock / map-sandhaven | `node --check shared/maps/<id>.js` | — | `tests/map-<id>-*.test.js`: `validateMap(def)` is `[]`, ≥ 8 / 8 / 16 spawns, solid and prop budgets, **`spawnReachability(def)` returns `ok: true`** (`shared/maps/reach.js`; do not write your own flood fill), every walkable gap ≥ 1.0 m | `node -e "import('./shared/maps/index.js').then(async m => { const d = await m.loadMap('<id>'); console.log(d.solids.length, d.props.length, d.hash); })"`; **recipe P for every storey** (`y: 0` and the upper floor height) and look at the PNGs: lanes, cover every 5–8 m, sight lines, spawn safety, nothing coplanar; then `/?map=<id>&cam=…&mute=1` (world-only preview, 11.1) or V `map:<id>` from at least 6 `cam=` poses; `node --test tests/shared-determinism.test.js` (it scans your file for engine-dependent maths, 5.6) and recipe PAR with `--map=<id>`; recipe PLAY with `map=<id>` |
+
+The viewer and a skeleton of every peer exist (1.4), so most checks run in the real viewer or
+the real app. When a peer cannot yet show what you need (its skeleton is a no-op there, or its
+owner has it broken at the moment), build a private harness under your own `dev/` folder (1.2)
+that sets up a minimal three.js stage **with the pinned stage values of 11.3** (copy them from
+`client/dev/stage.js`) and a mock `ctx` (`events = createEventBus()` from `shared/events.js`),
+verify there, and say so in your output. Never create or edit a file at a path another owner
+owns, not even to fix it.
+
+---
+
+## 13. Catalogues
+
+Generated from `shared/`. If a number here ever differs from the code, the code wins.
+
+### 13.1 Constants digest (`shared/constants.js`)
+
+```js
+GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
+PROTOCOL_VERSION = 2
+SIM_REVISION = 2                // bump when simulation behaviour changes without a table change (4.1)
+TICK_RATE = 60
+SNAPSHOT_RATE = 30
+SNAPSHOT_EVERY = 2
+INTERP_DELAY_MS = 100           // minimum; adapts up to
+INTERP_DELAY_MAX_MS = 250
+MAX_EXTRAPOLATE_MS = 100
+LAG_COMP_MAX_MS = 300
+HISTORY_MS = 1000
+PING_INTERVAL_MS = 1000
+MAX_STEPS_PER_FRAME = 5
+MAX_PLAYERS = 12
+MAX_BOTS = 11
+TEAM = {NONE: 0, ALPHA: 1, BRAVO: 2}
+TEAM_NAMES = ['', 'ALPHA', 'BRAVO']
+MODE_IDS = ['tdm', 'ffa']
+MODE_NAMES = {tdm: 'Team Deathmatch', ffa: 'Free-For-All'}
+BOT_DIFFICULTIES = ['recruit', 'regular', 'veteran']
+NAME_MIN = 2
+NAME_MAX = 16
+CHAT_MAX = 120
+ROOM_CODE_LENGTH = 5
+ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+BUTTON = {FORWARD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, SPRINT: 64, FIRE: 128, ADS: 256, RELOAD: 512, MELEE: 1024, LETHAL: 2048, TACTICAL: 4096}
+BUTTON_MASK = 8191
+ANGLE_DECIMALS = 5
+CMD_QUEUE_MAX = 30
+CMD_CATCHUP_PER_TICK = 3
+CMD_STARVE_GRACE_TICKS = 6      // ticks the server waits (stepping nothing) before idle steps
+CMD_CREDIT_PER_TICK = 1.05
+CMD_CREDIT_MAX = 8
+MAX_CMDS_PER_MESSAGE = 8
+MAX_SEQ = 2147483647
+MAX_CLIENT_FRAME_BYTES = 4096
+WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
+WS_PING_INTERVAL_MS = 2000
+WS_PING_MISSES = 5
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.75, SLIDE_SPEED: 8.5, SLIDE_END_SPEED: 4.2, SLIDE_COOLDOWN: 1, SLIDE_MIN_SPEED: 5.6, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9}
+HEALTH_MAX = 100
+REGEN_DELAY = 5
+REGEN_RATE = 25
+RESPAWN_DELAY = 4
+SPAWN_PROTECTION = 1.5
+CORPSE_LINGER = 10
+KILL_PLANE_MARGIN = 6
+SCORE = {KILL: 100, HEADSHOT: 25, ASSIST: 50}
+ASSIST_MIN_DAMAGE = 30
+ASSIST_WINDOW = 8
+MULTIKILL_WINDOW = 4
+LONGSHOT_DISTANCE = 45
+SWEEP_EVERY_KILLS = 3
+SWEEP_DURATION = 15
+MINIMAP_FIRE_PING = 2
+MEDAL = {FIRST_BLOOD: 1, HEADSHOT: 2, DOUBLE_KILL: 4, TRIPLE_KILL: 8, LONGSHOT: 16, REVENGE: 32, STREAK_5: 64, STREAK_10: 128}
+PHASE = {LOADING: 0, PREROUND: 1, LIVE: 2, POST: 3}
+PHASE_NAMES = ['loading', 'preround', 'live', 'post']
+LOAD_WAIT_MS = 10000
+PREROUND_MS = 5000
+POSTMATCH_MS = 12000
+ANNOUNCE = {MATCH_LIVE: 1, ONE_MINUTE: 2, LEAD_TAKEN: 3, LEAD_LOST: 4, NEAR_VICTORY: 5, TIED: 6}
+ZONE = {HEAD: 0, TORSO: 1, LIMB: 2, NONE: 3}
+HIT_KIND = {NONE: 0, WORLD: 1, PLAYER: 2}
+MAX_PENETRATIONS = 3
+MAX_PEN_PATH = 0.3
+PEN_MIN_DAMAGE_MUL = 0.4
+HITBOX = {LEGS_RADIUS: 0.24, TORSO_RADIUS: 0.3, HEAD_RADIUS: 0.16, STAND: {legsTop: 0.95, torsoTop: 1.5, headY: 1.64}, CROUCH: {legsTop: 0.5, torsoTop: 0.9, headY: 1.04}}
+SOLID = {NO_RENDER: 1, PLAYER_PASS: 2, BULLET_PASS: 4, PROP: 8, STEP: 16, NO_DECAL: 32}
+RAY = {BULLET: 4, PLAYER: 2, ALL: 0}
+PFLAG = {ALIVE: 1, CROUCHED: 2, SPRINTING: 4, SLIDING: 8, ADS: 16, RELOADING: 32, FIRING: 64, ON_GROUND: 128, SPAWN_PROT: 256, SWITCHING: 512, EQUIP: 1024, MELEE: 2048}
+FIRING_FLAG_MS = 150
+RELOAD = {NONE: 0, MAG: 1, SHELL_START: 2, SHELL_LOOP: 3, SHELL_END: 4}
+EQUIP_PHASE = {NONE: 0, COOK: 1, WINDUP: 2, RECOVER: 3}
+EQUIP_KIND = {NONE: 0, LETHAL: 1, TACTICAL: 2}
+STEP_KIND = {WALK: 0, SPRINT: 1, CROUCH: 2}
+FIRE_BUFFER = 0.1
+THROW_WINDUP = 0.18
+THROW_RECOVER = 0.38
+PROJECTILE_RADIUS = 0.06
+PROJECTILE_BOUNCE_FRICTION = 0.8
+PROJECTILE_BOUNCE_MIN_SPEED = 1.5
+PROJECTILE_REST_SPEED = 0.9
+SMOKE_BLOCK_FRACTION = 0.85
+TEAM_KIT = {0: {fabric: 0x6b6a58, gear: 0x4a4a40, glove: 0x2b2b28, armband: 0x9aa1a7},
+            1: {fabric: 0x6f6a45, gear: 0x8a7a55, glove: 0x3a3426, armband: 0xb7a66a},
+            2: {fabric: 0x2f3a4a, gear: 0x4a5058, glove: 0x1f2328, armband: 0x6f86a8}}
+RENDER_ORDER = {STATIC_DECAL: 1, FX_DECAL: 2, WATER: 3, PARTICLES: 10, SMOKE: 11, NAME_TAG: 20, VIEW_FLASH: 30}
+DECAL_OFFSET = {STATIC: 0.005, FX: 0.01}
+MAP_MAX_LIGHTS = 16
+MAP_ACTIVE_LIGHTS = 6
+MIN_TEAM_SPAWNS = 8
+MIN_FFA_SPAWNS = 16
+SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50]}
+DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25}
+TIME_LIMITS = [5, 10, 15, 20]
+DEFAULT_TIME_LIMIT = 10
+DEFAULT_BOT_COUNT = 5
+DEFAULT_BOT_DIFFICULTY = 'regular'
+PITCH_LIMIT = 1.55334   // 89 degrees
+DT = 1 / 60;  TICK_MS = 1000 / 60
+```
+
+`DECAL_KINDS`: `oil_stain`, `crack`, `tyre_marks`, `road_line`, `road_dash`, `arrow`, `hazard_stripes`, `stencil_text`, `water_stain`, `grime`, `rust_streak`, `scorch`, `manhole`, `drain`, `sand_drift`, `poster`, `graffiti`, `patch`, `puddle`.
+
+`ERR` codes: `VERSION`, `BAD_MESSAGE`, `RATE_LIMIT`, `NAME_INVALID`, `NOT_IN_ROOM`, `ALREADY_IN_ROOM`, `ROOM_NOT_FOUND`, `ROOM_FULL`, `NOT_HOST`, `BAD_SETTINGS`, `MAP_UNAVAILABLE`, `NOT_ALLOWED`, `SERVER_FULL`.
+
+### 13.2 Weapons (`shared/weapons.js`)
+
+Wire index = row order. Angles are shown in **degrees** here; the defs store radians.
+
+**Core stats**
+
+| # | id | name | class | slot | mode | mag | reserve | rpm | pellets | dmg near→far | range near / far / max (m) | head× | limb× | penPower |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | `kr7` | KR-7 | ar | primary | auto | 30 | 120 | 720 | 1 | 30→22 | 25 / 60 / 300 | 1.5 | 0.9 | 1 |
+| 1 | `warden` | Warden-H | br | primary | semi | 20 | 80 | 380 | 1 | 55→44 | 35 / 80 / 400 | 2 | 0.9 | 1.5 |
+| 2 | `vesper` | Vesper-9 | smg | primary | auto | 32 | 160 | 920 | 1 | 24→14 | 10 / 28 / 200 | 1.5 | 0.9 | 0.6 |
+| 3 | `hammer` | Hammer-12 | shotgun | primary | pump | 6 | 30 | 70 | 8 | 17→5 | 7 / 22 / 60 | 1.5 | 0.9 | 0.4 |
+| 4 | `longbow` | Longbow .338 | sniper | primary | bolt | 5 | 25 | 45 | 1 | 110→95 | 60 / 120 / 600 | 2 | 0.8 | 2.2 |
+| 5 | `bulwark` | Bulwark | lmg | primary | auto | 75 | 150 | 640 | 1 | 32→26 | 30 / 70 / 350 | 1.5 | 0.9 | 1.3 |
+| 6 | `p9` | P9 | pistol | secondary | semi | 15 | 60 | 420 | 1 | 34→20 | 12 / 35 / 150 | 1.5 | 0.9 | 0.5 |
+| 7 | `judge` | Judge .44 | revolver | secondary | semi | 6 | 36 | 180 | 1 | 70→45 | 15 / 40 / 200 | 1.5 | 0.9 | 0.9 |
+
+**Handling** (seconds)
+
+| id | adsTime | adsZoom | optic | scopeOverlay | adsMoveMult | mobility | sprintOut | draw | holster | cycleDelay + cycleTime |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `kr7` | 0.24 | 1.25× | reddot | no | 0.8 | 1 | 0.2 | 0.5 | 0.3 | — |
+| `warden` | 0.3 | 3× | scope3x | no | 0.7 | 0.96 | 0.24 | 0.55 | 0.32 | — |
+| `vesper` | 0.17 | 1.15× | holo | no | 0.9 | 1.06 | 0.14 | 0.4 | 0.25 | — |
+| `hammer` | 0.26 | 1.1× | bead | no | 0.8 | 0.98 | 0.22 | 0.5 | 0.3 | 0.12 + 0.62 |
+| `longbow` | 0.4 | 8× | scope8x | yes | 0.45 | 0.92 | 0.3 | 0.65 | 0.38 | 0.22 + 1.1 |
+| `bulwark` | 0.42 | 1.35× | holo | no | 0.55 | 0.86 | 0.34 | 0.75 | 0.42 | — |
+| `p9` | 0.14 | 1.1× | irons | no | 0.95 | 1.08 | 0.1 | 0.28 | 0.2 | — |
+| `judge` | 0.18 | 1.15× | irons | no | 0.9 | 1.06 | 0.12 | 0.32 | 0.22 | — |
+
+**Reload** (seconds; "ammoAt" = the ammo-in point)
+
+| id | reloadType | reloadTime | reloadAmmoAt | reloadEmptyTime | reloadEmptyAmmoAt | shell: start / per shell / ammoAt / end / endEmpty |
+|---|---|---|---|---|---|---|
+| `kr7` | mag | 2.1 | 1.45 | 2.6 | 1.5 | — |
+| `warden` | mag | 2.4 | 1.65 | 2.9 | 1.7 | — |
+| `vesper` | mag | 1.9 | 1.3 | 2.35 | 1.35 | — |
+| `hammer` | shell | — | — | — | — | 0.45 / 0.55 / 0.35 / 0.4 / 0.85 |
+| `longbow` | mag | 2.9 | 2 | 3.5 | 2.05 | — |
+| `bulwark` | mag | 4.6 | 3.4 | 5.4 | 3.5 | — |
+| `p9` | mag | 1.5 | 1 | 1.85 | 1.05 | — |
+| `judge` | mag | 2.6 | 1.9 | 2.6 | 1.9 | — |
+
+**Spread** (cone half-angles; `computeSpread` in 5.7)
+
+| id | hip° | ads° | move° | adsMove° | air° | crouch× | pellet° | bloom/shot° | bloomMax° | decay°/s | adsBloom× |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `kr7` | 2.6 | 0.1 | 1.6 | 0.15 | 3 | 0.8 | 0 | 0.22 | 1.6 | 6 | 0.35 |
+| `warden` | 3.2 | 0.04 | 2 | 0.25 | 4 | 0.8 | 0 | 0.6 | 1.8 | 5 | 0.3 |
+| `vesper` | 2.2 | 0.22 | 1 | 0.12 | 2.5 | 0.8 | 0 | 0.2 | 1.8 | 7 | 0.5 |
+| `hammer` | 1.2 | 0.6 | 0.8 | 0.2 | 2 | 0.8 | 3.4 | 0 | 0 | 6 | 1 |
+| `longbow` | 5 | 0 | 3 | 0.6 | 6 | 0.8 | 0 | 0 | 0 | 6 | 1 |
+| `bulwark` | 3.6 | 0.14 | 2.4 | 0.3 | 5 | 0.8 | 0 | 0.18 | 1.5 | 4 | 0.4 |
+| `p9` | 1.8 | 0.25 | 0.8 | 0.12 | 2 | 0.8 | 0 | 0.45 | 1.6 | 6 | 0.45 |
+| `judge` | 2.2 | 0.12 | 1 | 0.15 | 2.5 | 0.8 | 0 | 0.9 | 1.8 | 4 | 0.4 |
+
+**Recoil** (client view kick; `recoilKick`)
+
+| id | vertical° | horizontal° | climb | pattern | adsMult | crouchMult | recovery°/s | resetTime | punch° |
+|---|---|---|---|---|---|---|---|---|---|
+| `kr7` | 0.42 | 0.16 | 1.5 1.25 1.1 1 0.95 0.9 | 0.1 0.35 0.5 0.3 -0.1 -0.45 -0.6 -0.3 0.15 0.5 0.4 -0.2 | 0.75 | 0.85 | 9 | 0.28 | 0.35 |
+| `warden` | 1.15 | 0.3 | 1 1.05 1.1 | 0.3 -0.4 0.5 -0.2 0.1 -0.5 | 0.8 | 0.85 | 10 | 0.45 | 0.7 |
+| `vesper` | 0.36 | 0.22 | 1.4 1.2 1.05 1 0.95 | -0.2 0.3 0.55 0.2 -0.35 -0.6 -0.15 0.4 0.6 -0.1 -0.5 0.25 | 0.8 | 0.85 | 10 | 0.25 | 0.28 |
+| `hammer` | 3.4 | 0.8 | 1 | 0.3 -0.3 0.5 -0.5 | 0.9 | 0.9 | 14 | 0.9 | 1.6 |
+| `longbow` | 4.2 | 0.5 | 1 | 0.4 -0.4 | 0.85 | 0.85 | 12 | 1.4 | 2.2 |
+| `bulwark` | 0.46 | 0.22 | 1.6 1.3 1.1 1 0.9 0.8 0.75 | 0.2 0.5 0.3 -0.2 -0.5 -0.4 0.1 0.45 0.2 -0.35 -0.55 0 0.4 -0.15 | 0.65 | 0.7 | 7 | 0.32 | 0.42 |
+| `p9` | 0.95 | 0.25 | 1 1.05 1.1 | 0.2 -0.3 0.4 -0.2 | 0.85 | 0.9 | 12 | 0.35 | 0.6 |
+| `judge` | 2.6 | 0.5 | 1 | 0.3 -0.4 0.2 -0.3 | 0.9 | 0.9 | 12 | 0.6 | 1.4 |
+
+**Presentation**
+
+| id | tracerEvery | shell | ejectOn | soundClass | loudness (m) | holdPose | reloadStyle | action | parts | length (m) | weight (kg) | caliber |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `kr7` | 3 | rifle | fire | ar | 70 | rifle | mag_rifle | bolt | `mag` `bolt` `trigger` | 0.86 | 3.4 | 5.56 mm |
+| `warden` | 2 | rifle | fire | br | 80 | rifle | mag_rifle | bolt | `mag` `bolt` `trigger` | 1.02 | 4.3 | 7.62 mm |
+| `vesper` | 3 | pistol | fire | smg | 55 | smg | mag_smg | bolt | `mag` `bolt` `trigger` | 0.62 | 2.7 | 9 mm |
+| `hammer` | 0 | shotgun | cycle | shotgun | 75 | shotgun | shell | pump | `pump` `trigger` | 0.98 | 3.5 | 12 gauge |
+| `longbow` | 1 | rifle | cycle | sniper | 110 | sniper | mag_bolt | bolt_manual | `mag` `bolt` `trigger` | 1.22 | 6.1 | .338 |
+| `bulwark` | 1 | rifle | fire | lmg | 80 | lmg | belt_box | bolt | `mag` `bolt` `trigger` | 1.1 | 8.2 | 7.62 mm |
+| `p9` | 3 | pistol | fire | pistol | 50 | pistol | mag_pistol | slide | `mag` `slide` `trigger` | 0.2 | 0.9 | 9 mm |
+| `judge` | 2 | none | none | revolver | 65 | pistol | cylinder | cylinder | `cylinder` `hammer` `trigger` | 0.27 | 1.3 | .44 |
+
+**UI** (stat bars 0–100)
+
+| id | classLabel | fireModeLabel | damage | range | fireRate | mobility | control | desc |
+|---|---|---|---|---|---|---|---|---|
+| `kr7` | ASSAULT RIFLE | AUTO | 55 | 62 | 72 | 68 | 74 | Controllable all-rounder. Reliable at every range a fight usually happens. |
+| `warden` | BATTLE RIFLE | SEMI | 78 | 80 | 42 | 58 | 56 | Heavy semi-automatic with a 3x optic. Two to three well placed rounds end a fight. |
+| `vesper` | SUBMACHINE GUN | AUTO | 42 | 34 | 92 | 86 | 66 | Fast handling and a savage rate of fire. Owns rooms and stairwells, fades in the open. |
+| `hammer` | SHOTGUN | PUMP | 92 | 18 | 20 | 64 | 40 | Pump-action 12 gauge. Eight pellets a shell: decisive inside eight metres. |
+| `longbow` | SNIPER RIFLE | BOLT | 100 | 100 | 12 | 44 | 30 | Bolt-action precision rifle with an 8x scope. One round, chest or higher. |
+| `bulwark` | LIGHT MACHINE GUN | AUTO | 62 | 70 | 64 | 30 | 60 | Seventy-five rounds of sustained fire. Slow to raise, slower to reload, hard to argue with. |
+| `p9` | PISTOL | SEMI | 46 | 30 | 46 | 94 | 72 | Fifteen-round service pistol. Faster to draw than any reload. |
+| `judge` | REVOLVER | SEMI | 80 | 40 | 26 | 90 | 38 | Six heavy rounds. Hits like a rifle, kicks like one too. |
+
+### 13.3 Equipment, melee, kill causes, loadout presets
+
+**Equipment** (`EQUIPMENT_LIST`; lethal slot is always `frag`, tactical is `flash` or `smoke`). Descriptions: `frag` — Hold to cook, release to throw. 3.2 second fuse. · `flash` — Blinds and deafens anyone looking at it. Turn away to soften the hit. · `smoke` — A dense five metre cloud for fourteen seconds. Blocks sight lines, not bullets.
+
+| field | `frag` (#0) | `flash` (#1) | `smoke` (#2) |
+|---|---|---|---|
+| `name` | Frag Grenade | Flashbang | Smoke Grenade |
+| `slot` | lethal | tactical | tactical |
+| `count` | 1 | 2 | 2 |
+| `cookable` | true | false | false |
+| `fuse` | 3.2 | 1.6 | 1.6 |
+| `radius` | 6.5 | 16 | 5 |
+| `innerRadius` | 1.5 | 0 | 0 |
+| `maxDamage` | 160 | 0 | 0 |
+| `minDamage` | 12 | 0 | 0 |
+| `throwSpeed` | 18 | 19 | 17 |
+| `throwLoft` | 0.14 | 0.14 | 0.14 |
+| `inheritVelocity` | 0.6 | 0.6 | 0.6 |
+| `gravity` | 16 | 16 | 16 |
+| `restitution` | 0.38 | 0.42 | 0.3 |
+| `rollFriction` | 2.5 | 2.5 | 3.5 |
+| `duration` | 0 | 0 | 14 |
+| `growTime` | 0 | 0 | 1.6 |
+| `fadeTime` | 0 | 0 | 2.5 |
+| `fullRadius` | 0 | 5 | 0 |
+| `maxDuration` | 0 | 4.2 | 0 |
+| `minDuration` | 0 | 0.6 | 0 |
+| `behindMult` | 0 | 0.3 | 0 |
+| `loudness` | 120 | 90 | 30 |
+
+**Melee** (`MELEE`): Silent, instant, and only two metres long.
+
+| id | name | reach | halfAngle | damage | cooldown | swingTime | strikeDelay | loudness |
+|---|---|---|---|---|---|---|---|---|
+| knife | Combat Knife | 2 | 28° | 150 | 0.9 | 0.55 | 0.14 | 6 |
+
+**Kill causes** (`CAUSE_IDS`, wire index = row)
+
+| # | cause id | display name (`causeName`) |
+|---|---|---|
+| 0 | `kr7` | KR-7 |
+| 1 | `warden` | Warden-H |
+| 2 | `vesper` | Vesper-9 |
+| 3 | `hammer` | Hammer-12 |
+| 4 | `longbow` | Longbow .338 |
+| 5 | `bulwark` | Bulwark |
+| 6 | `p9` | P9 |
+| 7 | `judge` | Judge .44 |
+| 8 | `knife` | Combat Knife |
+| 9 | `frag` | Frag Grenade |
+| 10 | `fall` | Fall |
+| 11 | `world` | Out of Bounds |
+
+**Loadout presets** (`LOADOUT_PRESETS`; default loadout = `assault`). A loadout is valid when `primary` ∈ `PRIMARY_IDS` (kr7, warden, vesper, hammer, longbow, bulwark), `secondary` ∈ `SECONDARY_IDS` (p9, judge), `tactical` ∈ `TACTICAL_IDS` (flash, smoke).
+
+| preset id | name | primary | secondary | tactical | desc |
+|---|---|---|---|---|---|
+| `assault` | Assault | `kr7` | `p9` | `flash` | Balanced rifleman for any lane. |
+| `cqb` | CQB | `vesper` | `p9` | `flash` | Fast and loud, built for interiors. |
+| `breacher` | Breacher | `hammer` | `judge` | `flash` | Opens rooms and closes arguments. |
+| `marksman` | Marksman | `warden` | `p9` | `smoke` | Holds long sight lines from cover. |
+| `recon` | Recon | `longbow` | `judge` | `smoke` | One round at a time, from far away. |
+| `support` | Support | `bulwark` | `p9` | `smoke` | Sustained fire to pin a lane down. |
+
+### 13.4 Surfaces (`shared/materials.js`)
+
+Wire index = row order. `penCost` is per metre of path (∞ = never penetrated). Tint palette
+entries are sRGB; palette index 0 is the default. A map tint argument 0–15 picks a palette entry,
+anything larger is an explicit colour (`resolveTint`).
+
+Penetration rule: a bullet with remaining power `P` passes a solid when
+`cost = solid.pen >= 0 ? solid.pen : surface.penCost × pathLength` is ≤ `P` (and the geometric
+path is ≤ `MAX_PEN_PATH` = 0.3 m when the cost is geometric); afterwards its damage is multiplied
+by `0.4 + 0.6 × powerLeft / penPower`. Examples: 0.10 m planks cost 0.30 (every weapon passes);
+0.05 m corrugated sheet 0.30; 0.20 m plaster 0.50 (not shotgun pellets); 0.25 m planks 0.75 (not
+SMG / pistol / shotgun); concrete, brick, sandstone, sandbags never.
+
+| # | id | name | footstep | impact | penCost /m | bounce | tint palette (index 0 first) |
+|---|---|---|---|---|---|---|---|
+| 0 | `concrete` | Concrete | concrete | stone | ∞ | 0.42 | `#a9a7a0` `#8f8e88` `#b8b2a4` `#7c7e80` |
+| 1 | `concrete_dark` | Dark Concrete | concrete | stone | ∞ | 0.42 | `#5e5f60` `#4b4c4e` `#6a6660` |
+| 2 | `asphalt` | Asphalt | concrete | stone | ∞ | 0.38 | `#3b3c3e` `#2e2f31` `#4a4946` |
+| 3 | `dirt` | Packed Dirt | dirt | dirt | ∞ | 0.2 | `#6b5a45` `#5a4a38` `#7a6a52` |
+| 4 | `sand` | Sand | sand | sand | ∞ | 0.1 | `#c9b48a` `#d6c39c` `#b59e74` |
+| 5 | `gravel` | Gravel | gravel | dirt | ∞ | 0.22 | `#8a857c` `#756f66` `#9b968c` |
+| 6 | `brick` | Brick | concrete | stone | ∞ | 0.4 | `#8e4f3c` `#7a4636` `#a26450` `#6e5a50` |
+| 7 | `plaster` | Plaster | concrete | plaster | 2.5 | 0.36 | `#d8cdb8` `#c9b79a` `#e4ded0` `#b9a58a` `#a8b0a8` `#c4a088` |
+| 8 | `sandstone` | Sandstone | concrete | stone | ∞ | 0.4 | `#c8ae84` `#b89a70` `#d4be98` |
+| 9 | `metal_plate` | Steel Plate | metal | metal | 40 | 0.45 | `#6e7276` `#54585c` `#868a8e` |
+| 10 | `metal_corrugated` | Corrugated Steel | metal | metal | 6 | 0.45 | `#7c8288` `#8b3a2e` `#2f5d7c` `#3f6b4a` `#b8b4a8` `#c29a2e` `#b5622a` |
+| 11 | `metal_rust` | Rusted Steel | metal | metal | 8 | 0.42 | `#7a4a30` `#8c5a3a` `#5e3b28` |
+| 12 | `wood_planks` | Wood Planks | wood | wood | 3 | 0.34 | `#8a6b48` `#6f5438` `#a58560` `#5a4632` |
+| 13 | `wood_crate` | Crate Wood | wood | wood | 3 | 0.34 | `#a68555` `#8c6e44` `#b89a6a` |
+| 14 | `tile` | Ceramic Tile | tile | stone | ∞ | 0.44 | `#b8b4aa` `#9aa3a6` `#c8bfa8` `#7e8a8c` |
+| 15 | `glass` | Glass | tile | glass | 0.5 | 0.4 | `#9fb6bc` |
+| 16 | `rubber` | Rubber | soft | rubber | 4 | 0.55 | `#242424` `#303030` |
+| 17 | `fabric` | Fabric | soft | soft | 0.3 | 0.08 | `#6b6f4e` `#a58e63` `#7a2e2a` `#3e5870` `#d8d0bc` |
+| 18 | `sandbag` | Sandbag | soft | soft | ∞ | 0.06 | `#9c8a66` `#86785a` `#77805a` |
+| 19 | `painted_metal` | Painted Steel | metal | metal | 8 | 0.44 | `#4f6a4a` `#2e4a66` `#b8b8b0` `#8a2f28` `#c29a2e` `#3a3c3e` `#b5622a` |
+
+Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
+
+### 13.5 Props (`shared/props.js`)
+
+Local space: origin = centre of the footprint at ground level; elongated props run along X;
+vehicles run along Z, front toward -Z. `size` is the visual bounding size `x × y × z`. Collision
+boxes are `[minX, minY, minZ] → [maxX, maxY, maxZ]` in local metres. Flags: **collide** (blocks
+players), **bulletPass** (bullets and sight pass), **pen** = fixed penetration cost of a box
+(∞ = impenetrable; a weapon passes when its `penPower` ≥ pen). Props with `collide: no` have no
+solids at all and may use any yaw; all others rotate in 90° steps.
+
+**decals** (`PropDef.decals` / `PropBox.decals`): the visible faces coincide with the collision
+box within 2 cm, so bullet-hole decals may be placed on it. True for: `container_20`,
+`container_40`, `container_20_open`, `crate_wood_s`, `crate_wood_m`, `crate_wood_l`, `ammo_crate`,
+`hesco`, `hesco_row`, `concrete_block`, `fence_metal`, `generator`, `ac_unit`, `dumpster`,
+`locker_row`, and the cargo-body box (second box) of `cargo_truck`. Every other prop box becomes
+a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy shapes.
+
+55 props.
+
+**container**
+
+| id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
+|---|---|---|---|---|---|---|---|
+| `container_20` | 6.06 × 2.59 × 2.44 | yes | no | no | [-3.03, 0, -1.22] → [3.03, 2.59, 1.22] metal_corrugated | variants: red, blue, green, grey, white, yellow, orange | 20 ft ISO shipping container: corrugated steel sides, double doors with lock rods on the +X end, corner castings, faded paint, stencilled ID codes, rust at the seams. |
+| `container_40` | 12.19 × 2.59 × 2.44 | yes | no | no | [-6.095, 0, -1.22] → [6.095, 2.59, 1.22] metal_corrugated | variants: red, blue, green, grey, white, yellow, orange | 40 ft ISO shipping container, same detailing as the 20 ft unit, doors on the +X end. |
+| `container_20_open` | 6.06 × 2.59 × 2.44 | yes | no | no | [-3.03, 0, -1.22] → [3.03, 0.16, 1.22] wood_planks<br>[-3.03, 0.16, -1.22] → [3.03, 2.51, -1.14] metal_corrugated<br>[-3.03, 0.16, 1.14] → [3.03, 2.51, 1.22] metal_corrugated<br>[-3.03, 0.16, -1.14] → [-2.95, 2.51, 1.14] metal_corrugated<br>[-3.03, 2.51, -1.22] → [3.03, 2.59, 1.22] metal_corrugated | variants: red, blue, green, grey, white, yellow, orange | Enterable 20 ft container: plywood floor, both doors swung fully open and pinned flat against the sides at the +X end, dark ribbed interior. |
+
+**crate**
+
+| id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
+|---|---|---|---|---|---|---|---|
+| `crate_wood_s` | 0.8 × 0.8 × 0.8 | yes | no | yes | [-0.4, 0, -0.4] → [0.4, 0.8, 0.4] wood_crate pen 0.3 | — | Nailed pine crate with corner battens and a stencilled lot number. |
+| `crate_wood_m` | 1.1 × 1 × 1.1 | yes | no | yes | [-0.55, 0, -0.55] → [0.55, 1, 0.55] wood_crate pen 0.3 | — | Waist-high slatted shipping crate with diagonal bracing; exactly jumpable (1.0 m). |
+| `crate_wood_l` | 1.5 × 1.5 × 1.5 | yes | no | yes | [-0.75, 0, -0.75] → [0.75, 1.5, 0.75] wood_crate pen 0.35 | — | Chest-high plywood export crate on skids with steel banding and handling marks. |
+| `ammo_crate` | 0.9 × 0.4 × 0.45 | yes | no | no | [-0.45, 0, -0.225] → [0.45, 0.4, 0.225] painted_metal | variants: olive, tan | Low steel ammunition can with latches, rope handles and yellow stencil text. |
+| `cardboard_boxes` | 0.9 × 0.7 × 0.9 | yes | no | yes | [-0.45, 0, -0.45] → [0.45, 0.7, 0.45] fabric pen 0.1 | — | Untidy stack of taped cardboard cartons, some crushed at the corners. |
+| `pallet` | 1.2 × 0.15 × 1 | yes | no | yes | [-0.6, 0, -0.5] → [0.6, 0.15, 0.5] wood_planks pen 0.15 | — | Single weathered wooden pallet lying flat. |
+| `pallet_stack` | 1.2 × 1.05 × 1 | yes | no | yes | [-0.6, 0, -0.5] → [0.6, 1.05, 0.5] wood_planks pen 0.5 | — | Seven pallets stacked slightly askew. |
+| `barrel` | 0.6 × 0.9 × 0.6 | yes | no | yes | [-0.3, 0, -0.3] → [0.3, 0.9, 0.3] painted_metal pen 0.7 | variants: blue, red, rust, olive | 200 litre steel drum with rolling hoops, bung caps and dented, chipped paint. |
+| `tyre_stack` | 0.8 × 0.9 × 0.8 | yes | no | yes | [-0.4, 0, -0.4] → [0.4, 0.9, 0.4] rubber pen 0.8 | — | Four worn truck tyres stacked, tread visible. |
+| `cable_spool` | 1 × 1.5 × 1.5 | yes | no | yes | [-0.5, 0, -0.75] → [0.5, 1.5, 0.75] wood_planks pen 0.5 | — | Large wooden cable reel standing on its rims (axle along X), half wound with black cable. |
+| `sack_pile` | 1.4 × 0.7 × 1 | yes | no | no | [-0.7, 0, -0.5] → [0.7, 0.7, 0.5] sandbag | — | Heaped burlap grain sacks, three layers, sagging. |
+
+**barrier**
+
+| id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
+|---|---|---|---|---|---|---|---|
+| `jersey_barrier` | 3 × 0.82 × 0.6 | yes | no | no | [-1.5, 0, -0.3] → [1.5, 0.82, 0.3] concrete | — | Precast concrete road barrier with the classic flared base, lifting slots, chipped edges. |
+| `sandbag_wall` | 2.4 × 1 × 0.6 | yes | no | no | [-1.2, 0, -0.3] → [1.2, 1, 0.3] sandbag | — | Five courses of staggered sandbags, crouch-height cover. |
+| `hesco` | 1.1 × 1.4 × 1.1 | yes | no | no | [-0.55, 0, -0.55] → [0.55, 1.4, 0.55] sandbag | — | Wire-mesh gabion lined with tan fabric and filled with earth. |
+| `hesco_row` | 3.3 × 1.4 × 1.1 | yes | no | no | [-1.65, 0, -0.55] → [1.65, 1.4, 0.55] sandbag | — | Three joined HESCO cells. |
+| `concrete_block` | 1.6 × 0.8 × 0.8 | yes | no | no | [-0.8, 0, -0.4] → [0.8, 0.8, 0.4] concrete | — | Interlocking cast concrete block with lifting lugs on top. |
+| `bollard` | 0.25 × 0.9 × 0.25 | yes | no | no | [-0.125, 0, -0.125] → [0.125, 0.9, 0.125] concrete | — | Short concrete-filled steel bollard with a reflective band. |
+| `fence_chainlink` | 3 × 2.2 × 0.08 | yes | yes | no | [-1.5, 0, -0.04] → [1.5, 2.2, 0.04] metal_plate | — | Galvanised chain-link span between two posts with a top rail. Blocks players, not bullets or sight. |
+| `fence_metal` | 2.5 × 2 × 0.06 | yes | no | yes | [-1.25, 0, -0.03] → [1.25, 2, 0.03] metal_corrugated pen 0.3 | — | Corrugated sheet-metal hoarding panel on a steel frame. Blocks sight; rifle rounds punch through. |
+| `railing` | 2 × 1.05 × 0.06 | yes | yes | no | [-1, 0, -0.03] → [1, 1.05, 0.03] metal_plate | — | Tubular steel handrail with mid rail and kick plate, painted safety yellow. |
+
+**vehicle**
+
+| id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
+|---|---|---|---|---|---|---|---|
+| `sedan` | 1.8 × 1.45 × 4.5 | yes | no | yes | [-0.9, 0, -2.25] → [0.9, 0.92, 2.25] painted_metal<br>[-0.8, 0.92, -0.55] → [0.8, 1.45, 1.25] glass pen 0.35 | variants: white, grey, blue, red | Dusty four-door saloon, front toward -Z, flat tyres, one cracked window. Bonnet and boot are jumpable; the cabin glass is penetrable. |
+| `pickup` | 1.9 × 1.8 × 5.3 | yes | no | yes | [-0.95, 0, -2.65] → [0.95, 1.02, 2.65] painted_metal<br>[-0.88, 1.02, -1.15] → [0.88, 1.8, 0.5] glass pen 0.35 | variants: white, tan, green | Single-cab utility pickup, front toward -Z, open load bed with a tarp roll and jerry cans. |
+| `cargo_truck` | 2.5 × 3.2 × 7.6 | yes | no | no | [-1.2, 0, -3.8] → [1.2, 2.7, -1.9] painted_metal<br>[-1.25, 0, -1.9] → [1.25, 3.2, 3.8] painted_metal | variants: olive, white, blue | Two-axle box truck, cab toward -Z, ribbed cargo body with roll-up rear door, side skirts down to the wheels. |
+| `forklift` | 1.2 × 2.15 × 2.6 | yes | no | no | [-0.6, 0, -0.5] → [0.6, 1.25, 1.3] painted_metal<br>[-0.5, 0, -0.8] → [0.5, 2.15, -0.5] painted_metal | variants: yellow, orange | Counterbalance forklift, mast and lowered forks toward -Z, overhead guard, worn hazard paint. |
+
+**industrial**
+
+| id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
+|---|---|---|---|---|---|---|---|
+| `generator` | 1.8 × 1.2 × 0.9 | yes | no | no | [-0.9, 0, -0.45] → [0.9, 1.2, 0.45] painted_metal | emitter: generator | Skid-mounted diesel generator in a louvred enclosure with exhaust stack and control panel. |
+| `ac_unit` | 1 × 0.85 × 0.5 | yes | no | yes | [-0.5, 0, -0.25] → [0.5, 0.85, 0.25] painted_metal pen 0.6 | emitter: ac | Condenser unit with a round fan grille on the -Z face and conduit stub. |
+| `dumpster` | 1.9 × 1.3 × 1.1 | yes | no | no | [-0.95, 0, -0.55] → [0.95, 1.3, 0.55] painted_metal | variants: green, blue | Steel waste skip with sloped twin lids, fork pockets, streaked grime. |
+| `water_tank` | 1.7 × 2.3 × 1.7 | yes | no | no | [-0.85, 0, -0.85] → [0.85, 2.3, 0.85] painted_metal | — | Vertical cylindrical water tank on a short steel stand with a fill hatch and outlet pipe. |
+| `shelf_rack` | 2.7 × 3 × 1 | yes | no | yes | [-1.35, 0, -0.5] → [1.35, 3, 0.5] metal_plate pen 0.6 | — | Warehouse pallet racking bay: blue uprights, orange beams, three levels loaded with cartons and shrink-wrapped pallets. |
+| `pipe_run` | 4 × 0.45 × 0.35 | no | yes | no | — | — | Three parallel service pipes on wall brackets with a valve wheel and flanged joints. Decorative; origin at the wall face, pipes hang toward -Z. |
+| `gantry_crane` | 16 × 14 × 9 | yes | no | no | [-8, 0, -4.5] → [-7, 11, -3.5] painted_metal<br>[7, 0, -4.5] → [8, 11, -3.5] painted_metal<br>[-8, 0, 3.5] → [-7, 11, 4.5] painted_metal<br>[7, 0, 3.5] → [8, 11, 4.5] painted_metal | — | Rail-mounted container gantry: four lattice legs on bogies, twin box girders 11-13 m up spanning X, trolley with spreader and hanging cables. Only the legs collide. |
+| `mooring_bollard` | 0.5 × 0.55 × 0.5 | yes | no | no | [-0.25, 0, -0.25] → [0.25, 0.55, 0.25] metal_rust | — | Cast-iron quay bollard with a mushroom head and a turn of frayed rope. |
+
+**street**
+
+| id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
+|---|---|---|---|---|---|---|---|
+| `street_light` | 0.24 × 6.5 × 0.24 | yes | no | no | [-0.12, 0, -0.12] → [0.12, 6.5, 0.12] metal_plate | — | Tapered steel lamp post with a 1.6 m arm and lantern head reaching toward -Z. |
+| `power_pole` | 0.3 × 8.5 × 0.3 | yes | no | no | [-0.15, 0, -0.15] → [0.15, 8.5, 0.15] wood_planks | — | Timber utility pole with a crossarm along X, ceramic insulators and a pole-mounted transformer. |
+| `traffic_cone` | 0.36 × 0.7 × 0.36 | no | yes | no | — | any yaw | Orange cone with a grubby white reflective collar. Decorative. |
+| `sign_board` | 1.8 × 2.4 × 0.12 | no | yes | no | — | any yaw | Freestanding sign: two steel posts carrying a 1.8 x 0.9 m panel (1.5-2.4 m up) facing -Z, lettered with the instance `text` in a fictional utility typeface. |
+| `flag_pole` | 0.16 × 7 × 0.16 | yes | no | no | [-0.08, 0, -0.08] → [0.08, 7, 0.08] metal_plate | sway | Slim steel pole with a plain weathered pennant that sways in the wind (no real-world emblem). |
+| `bench` | 1.6 × 0.45 × 0.5 | yes | no | yes | [-0.8, 0, -0.25] → [0.8, 0.45, 0.25] wood_planks pen 0.2 | — | Backless slatted timber bench on cast legs. |
+
+**furniture**
+
+| id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
+|---|---|---|---|---|---|---|---|
+| `market_stall` | 2.4 × 2.4 × 1.6 | yes | no | yes | [-1.2, 0, -0.8] → [1.2, 0.9, -0.2] wood_planks pen 0.3 | variants: red, blue, canvas, olive; sway | Timber stall: plank counter along the -Z edge stacked with crates and baskets, four posts, striped fabric canopy at 2.1-2.4 m that sways. Only the counter collides. |
+| `table` | 1.6 × 0.78 × 0.8 | yes | no | yes | [-0.8, 0, -0.4] → [0.8, 0.78, 0.4] wood_planks pen 0.2 | — | Plain heavy work table with scattered papers and a mug. |
+| `desk` | 1.5 × 0.76 × 0.75 | yes | no | yes | [-0.75, 0, -0.375] → [0.75, 0.76, 0.375] wood_planks pen 0.25 | — | Laminate office desk with a modesty panel, drawer pedestal, dead monitor and keyboard. |
+| `locker_row` | 1.8 × 1.9 × 0.5 | yes | no | yes | [-0.9, 0, -0.25] → [0.9, 1.9, 0.25] painted_metal pen 0.5 | — | Six narrow steel lockers, doors facing -Z, one ajar, vents and number plates. |
+| `awning` | 3 × 0.7 × 1.4 | no | yes | no | — | variants: red, blue, canvas, olive; sway | Wall-mounted fabric awning on two iron stays. Origin at the centre of the wall attachment line; cloth slopes down 0.7 m while reaching 1.4 m toward -Z. Decorative. |
+| `tarp` | 2 × 1.1 × 1.4 | yes | no | no | [-1, 0, -0.7] → [1, 1.1, 0.7] fabric | variants: olive, blue, tan | Cargo pile lashed under a heavy tarpaulin with rope and eyelets, folds hinting at boxes beneath. |
+| `clothesline` | 5 × 0.9 × 0.1 | no | yes | no | — | sway | Sagging line along X with faded cloths and sheets that sway. Origin at the centre of the line; cloth hangs below it. Decorative. |
+| `fountain` | 3.6 × 1.5 × 3.6 | yes | no | no | [-1.8, 0, -1.8] → [1.8, 0.55, 1.8] sandstone<br>[-0.45, 0.55, -0.45] → [0.45, 1.5, 0.45] sandstone | — | Octagonal sandstone basin, dry and drifted with sand, with a carved central pillar and bowl. |
+| `antenna` | 0.3 × 5 × 0.3 | no | yes | no | — | any yaw; sway | Guyed rooftop lattice mast with a whip aerial and a small dish. Decorative. |
+
+**nature**
+
+| id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
+|---|---|---|---|---|---|---|---|
+| `bush` | 1.4 × 1.1 × 1.4 | no | yes | no | — | any yaw; sway | Dry scrub bush: dense crossed leaf cards in dusty greens. Conceals but stops nothing. |
+| `palm_tree` | 0.44 × 6 × 0.44 | yes | no | no | [-0.22, 0, -0.22] → [0.22, 6, 0.22] wood_planks | sway | Date palm: ringed, slightly curved trunk 6 m tall topped by a 2.5 m radius crown of drooping fronds that sway. Only the trunk collides. |
+| `dead_tree` | 0.5 × 3 × 0.5 | yes | no | no | [-0.25, 0, -0.25] → [0.25, 3, 0.25] wood_planks | — | Leafless grey tree, forked bare branches reaching to about 5 m. Only the lower trunk collides. |
+| `rubble_pile` | 2.4 × 0.7 × 2 | yes | no | no | [-1.2, 0, -1] → [1.2, 0.35, 1] concrete<br>[-0.7, 0.35, -0.6] → [0.7, 0.7, 0.6] concrete | — | Mound of broken masonry, bent rebar and dust. Two walkable tiers (0.35 m steps). |
+| `burning_barrel` | 0.6 × 0.9 × 0.6 | yes | no | yes | [-0.3, 0, -0.3] → [0.3, 0.9, 0.3] metal_rust pen 0.7 | emitter: fire; light: `#ff9a4a` ×14, 9 m | Scorched, perforated oil drum with a low flame, embers and heat shimmer above the rim. |
+
+### 13.6 Medals, room settings, maps
+
+**Medals** (display priority order)
+
+| medal id | bit | name | awarded when |
+|---|---|---|---|
+| `first_blood` | 1 | FIRST BLOOD | First kill of the match |
+| `triple_kill` | 8 | TRIPLE KILL | Three kills within 4 s of each other |
+| `double_kill` | 4 | DOUBLE KILL | Two kills within 4 s |
+| `streak_10` | 128 | STREAK x10 | Ten kills without dying |
+| `streak_5` | 64 | STREAK x5 | Five kills without dying |
+| `revenge` | 32 | REVENGE | Killed the player who last killed you |
+| `longshot` | 16 | LONGSHOT | Kill from beyond 45 m |
+| `headshot` | 2 | HEADSHOT | Killing blow to the head |
+
+**Room settings**
+
+| RoomSettings field | allowed values | default |
+|---|---|---|
+| `mapId` | the server accepts every id of `availableMapIds()` (all maps that built, dev maps included); the lobby picker offers `selectableMaps()` (sent in `welcome.maps`) | `defaultMapId()` |
+| `mode` | `tdm`, `ffa` | `tdm` |
+| `scoreLimit` | tdm: 25, 50, 75, 100 · ffa: 15, 25, 35, 50 | tdm 50, ffa 25 (reset to the mode default when the mode changes) |
+| `timeLimit` (minutes) | 5, 10, 15, 20 | 10 |
+| `botCount` | 0–11 | 5 (Quick Play rooms: 7) |
+| `botDifficulty` | `recruit`, `regular`, `veteran` | `regular` |
+| `isPublic` | true, false | false |
+
+**Maps** (`MAP_IDS`)
+
+| map id | name | devOnly | file | blurb |
+|---|---|---|---|---|
+| `drydock` | Drydock | no | `shared/maps/drydock.js` | Container port at golden hour. A long quay sight line, a tight container maze and a warehouse interior. |
+| `sandhaven` | Sandhaven | no | `shared/maps/sandhaven.js` | Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard. |
+| `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
+
+Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock), `desert` (Sandhaven), `range` (Proving Ground). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+
+---
+
+## 14. Trace walkthroughs
+
+Each line is *producer → datum → consumer*. If you own a producer or consumer named here, your
+module MUST play that part.
+
+**(a) Local player fires three KR-7 rounds at a wall, then at an enemy and kills them.**
+`core/input` LMB → `getButtons()` FIRE → `game.fixedStep` cmd `{seq, buttons, yaw, pitch, slot, rt}`
+→ `stepPlayer` → `out.fired`, `out.shot` (5.3 rule 7) → `game`: `emitStep` (`shared/simEvents.js`:
+`spreadDirection` + `ctx.world.traceBullet`) → `ShotEvent` → `LOCAL_FIRE` → viewmodel (recoil
+spring, bolt), fx (first-person flash in `viewScene` at `viewmodel.getMuzzleView`; tracer on the
+3rd shot from `getMuzzleWorld`; concrete dust + hole from `pellets[0].impacts`, the hole only
+because that wall has no `SOLID.NO_DECAL`), audio (shot scheduled `delay` ahead + impact), hud
+(ammo from `getLocalState()`, crosshair from `getSpread()`); `game`
+applies `recoilKick` to the view; the cmd goes out in this frame's `input` message → server
+`Match.onInput` (seq is `lastQueuedSeq + 1`) → tick: one step of credit, same `stepPlayer` →
+`resolveShot` → `fire` event (stamped with its tick) → snapshots → other clients `REMOTE_FIRE`
+(re-traced with `fillRemoteShot`, `delay` from the event's age so the burst keeps its cadence) →
+their fx / audio / characters / minimap ping; the shooter's
+client drops its own `fire`. Round on the enemy: client clips the tracer on the interpolated
+enemy (`rayVsPlayer`); server rewinds the enemy to `cmd.rt` (`History.sample`), `rayVsPlayer` →
+zone, `computeDamage` → `applyDamage` → `hit {dmg: 30, hp: 70}` → shooter: `HIT`, `HIT_DEALT` →
+hud hitmarker + audio tick, fx blood, characters flinch; victim: `LOCAL_DAMAGED` → hud arc, fx
+vignette, audio thud, and `snapshot.self.health`. Fourth hit: `hit {fatal}` + `kill {medals,
+score, killerHp, x, y, z, dx, dz}` → shooter: red hitmarker, `KILL` (killfeed), `SCORE_POPUP`,
+`MEDAL`, `PLAYER_DIED` (the victim's view is already `alive: false`, so the soldier is hidden
+and characters spawns the corpse from its last pose), `SCORE_CHANGED`; victim: `KILL`,
+`PLAYER_DIED {local}`, `LOCAL_DIED {respawnAt}` → death card + death camera; from now on its
+cmds carry `buttons 0, slot 0`.
+
+**(b) A remote enemy reloads, then throws a frag that kills two players.**
+Server `out.reloadStart` → `reload` event → `REMOTE_RELOAD` → characters `animator.reload`, audio
+timeline at the player; `PFLAG.RELOADING` keeps late observers consistent. Cooking: `PFLAG.EQUIP`
+→ arm-back pose. Release → `out.thrown` → `spawnProjectile` (`launchProjectile`) → `throw` event
+(with position, velocity, fuse) → `THROW` → throw animation + whoosh; server
+`stepProjectile` each tick; `snapshot.projectiles` → `game.getProjectiles()` (interpolated) →
+characters draws the grenade; `bounce` events → `PROJECTILE_BOUNCE` → clink + dust. Fuse →
+`explode` + per-victim `explosionDamage` through `applyDamage` (a spawn-protected player nearby
+takes nothing) → `hit`, `kill`, `hit`, `kill` (second kill carries `MEDAL.DOUBLE_KILL`) → on
+drain `game` first drops the projectile from `getProjectiles()` (its model is released that
+frame, not 100 ms later), then `EXPLOSION` → fx fireball / scorch / light / `screenFx.shock`,
+audio blast, camera shake; `KILL` ×2 → killfeed (frag glyph); `PLAYER_DIED` ×2 with `dx, dz` away
+from the blast → corpses thrown; a local victim also gets `LOCAL_DAMAGED` and `LOCAL_DIED`. (The
+thrower's own client simulated the same flight locally from its predicted `throwAction`, 9.3.)
+
+**(c) A player joins mid-match by share link.**
+`/?room=CODE` → `ctx.params.room` → shell `join` prompt (callsign) → `UI_JOIN_ROOM` → `game` →
+`joinRoom {code, name, loadout}` → server `Room.addHuman` (evicts a bot if full, smaller team) →
+`roomState` to all (others: `PLAYER_JOINED`) and to the joiner (`ROOM_JOINED`, `ROOM_STATE`) +
+`matchStart {match}` (the match is `LIVE`; had it been in `POST` there would be no `matchStart`
+and the joiner would wait in the lobby showing `MATCH ENDING`) → `MATCH_INCOMING` → app `loading`
+(`APP_STATE` at once: loading screen) → `loadMap` → `mapDef.hash === match.mapHash` →
+`loadWorld` (cancels the menu backdrop build if one is running; `WORLD_LOADED`) → every
+`onMatchStart(ctx.game.getMatch(), mapDef)` → `MATCH_READY` → app reads `ctx.game.getPhase()`
+(`LIVE`) → app state `live`; `game` sends `loaded` → server gives the player an entity and spawns
+it → `spawn` event + `snapshot.self` → `PLAYER_SPAWNED`, `LOCAL_SPAWNED`. Already-running state arrives through `MatchInfo` (scores,
+sweeps), `snapshot.players` (everyone, with weapons), `snapshot.smokes` (→ `SMOKE_START` with
+`age`), `RoomState` (names, teams).
+
+**(d) A flashbang detonates near the local player while they look away.**
+Server fuse → `explode {kind: flash}` → `game`: `EXPLOSION` (fx burst + light, audio bang) and
+`flashEffect(out, EQUIPMENT.flash, dist, dot(viewDir, dirToFlash), lineOfSight)` (the fourth
+argument is the dot product itself, negative when looking away) → intensity scaled toward
+`behindMult` → `FLASHED {intensity, duration}` → fx `screenFx.flash`, audio tinnitus +
+`setMuffle`, hud fade. Server-side the same helper sets `flashedUntil` for bots.
+
+**(e) The match ends by score limit and everyone returns to the lobby.**
+`mode.getWinner` → phase `POST` → that tick's snapshot is forced out first (it carries the
+deciding `kill`: hitmarker, killfeed line and medal are shown) → `matchEnd {result}` →
+`MATCH_END {result, outcome}` → app
+`postmatch`, shell end screen (rows, MVP, countdown to `returnAt`), audio sting, hud hidden,
+camera `'cinematic'`; snapshots continue with `phase: POST`. After `POSTMATCH_MS` the server sets
+the room to `lobby` → `roomState` → `game`: `ROOM_STATE` + `MATCH_CLOSED` → app runs every
+`onMatchEnd()` and enters `lobby`; the shell shows the lobby over the still-loaded world.
+
+**(f) The host leaves mid-match.**
+Socket closes → `RoomManager.leave` → `Room.removePlayer` + `Match.removePlayer` (the entity
+vanishes from `snapshot.players` → `getRemotePlayers()` → characters removes the soldier) → new
+host = lowest-id human → `roomState` + system `chat` lines → clients: `PLAYER_LEFT`,
+`HOST_CHANGED {isYou}` (toast), `CHAT`. `syncBots()` back-fills a bot (`PLAYER_JOINED`, later
+`spawn`). The match never pauses. If no human remains the room is destroyed.
+
+**(g) Shotgun pellets penetrate a wooden crate and hit a bot.**
+`out.shot.pellets = 8`, `spread` includes `pelletSpread` → per pellet `spreadDirection(seed, i)`
+→ `traceBullet(penPower 0.4)`: the crate's prop solid (`pen 0.3`, surface `wood_crate`) →
+entry + exit impacts with `mul = penetrationDamageMul(0.1, 0.4) = 0.55`, then the next solid
+stops it. Client: `LOCAL_FIRE` with those impacts → fx splinters at the entry, burst at the
+exit; `LOCAL_CYCLE` after `cycleDelay` → pump animation, casing, pump sound. Server: same traces;
+bot hit at `t < endT` → `computeDamage(def, t, zone, traceDamageMul(trace, t))` summed over the
+pellets that hit → one `hit`; `fire.ends` carries each pellet's end and kind → other clients
+re-trace → identical impacts. The bot's brain gets `onEvent(hit)`.
+
+**(h) The local player dies, watches the death camera, changes loadout, respawns.**
+`kill` → `input.setDesiredSlot(0)`, `LOCAL_DIED` → camera `'death'` (looks at the killer from
+`getRemotePlayer(killerId)`), viewmodel hidden, hud death card from `getDeathInfo()`; cmds keep
+flowing with `buttons 0, slot 0` and the sim idle.
+`L` → `INPUT_ACTION loadout` (mode is still `'game'`) → hud (the only handler; the player is
+dead) → `UI_OPEN_PANEL {panel:'loadout'}` → shell opens it →
+`UI_PANEL_CHANGED {blocking:true}` → input releases the pointer. Pick → `UI_SET_LOADOUT` →
+`game` saves the setting, sends `setLoadout` → server stores it → `roomState` →
+`LOADOUT_CHANGED {pending:true}`. At `respawnAt` the server runs `resetForSpawn` with the new
+loadout → `spawn {w0, w1, tac}` + `snapshot.self` → `LOCAL_SPAWNED {loadout}` → `game` adopts the
+state and spawn yaw (the cmds that reached the server in between were neutral, so the fresh body
+has not moved or started a weapon switch), viewmodel builds the new weapons, shell closes the
+panel (no user gesture, so no pointer lock) → the app is live, unlocked and panel-less →
+`input.getMode()` is `'ui'` and `shell.getPanel()` is `null` → the hud shows `CLICK TO RESUME`
+until a click on the canvas locks the pointer again.
+
+**(i) The local player leaves mid-match from the pause menu.**
+Esc with the pointer locked → the browser drops the lock → `POINTER_LOCK {locked:false}` → shell
+opens `pause` (`UI_PANEL_CHANGED {blocking:true}`). LEAVE MATCH → `UI_LEAVE_ROOM` → `game` sends
+`leaveRoom`, clears its room and match state, emits `MATCH_CLOSED` then
+`ROOM_LEFT {reason:'left'}` → app (state `live`, `getRoom() === null`): `onMatchEnd()` on every
+subsystem in reverse order, state `menu`, address bar `/`; the `ROOM_LEFT` that follows is a
+no-op for the app (it is no longer in `lobby`); shell shows the menu over the still-loaded world.
+A `kicked` message takes the same path with `reason:'kicked'` plus a toast.
+
+**(j) A client hitches for 50 ms, then a player stalls completely.**
+Hitch: three server ticks find the queue empty → nothing is stepped (grace), credit accrues →
+the client's next frame runs three fixed steps and sends three cmds in one message → the server
+sees more than two waiting, takes all three in one tick (credit allows) → state and `ack` are
+exactly what the client predicted: no correction, a cooked frag stays cooked, ADS stays up.
+Stall (tab hidden): after `CMD_STARVE_GRACE_TICKS` the server coasts the body with movement-only
+idle steps (decelerate, fall, spawn protection runs out); other clients see it standing; when
+the tab returns its cmds resume and the client reconciles to the server state.

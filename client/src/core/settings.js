@@ -1,0 +1,159 @@
+// Persisted user settings (ctx.settings, CONTRACT 9.1). Every value is
+// validated on the way in, whether it comes from the UI, from another module
+// or from an old / hand-edited localStorage entry.
+
+import { EV } from '../../../shared/events.js';
+import { sanitizeName } from '../../../shared/protocol.js';
+import { sanitizeLoadout, loadoutsEqual, DEFAULT_LOADOUT } from '../../../shared/loadouts.js';
+
+/** @typedef {import('../../../shared/types.js').Settings} Settings */
+
+export const SETTINGS_KEY = 'breachline.settings.v1';
+const SAVE_DELAY_MS = 250;
+/** `reset()` never touches these: they are identity, not preferences. */
+const KEEP_ON_RESET = new Set(['callsign', 'loadout']);
+
+const num = (min, max, def) => ({
+  def,
+  clean(v) {
+    // Range inputs hand over strings; accept anything that is a finite number.
+    const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    return typeof n === 'number' && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+  },
+});
+const bool = (def) => ({ def, clean: (v) => (typeof v === 'boolean' ? v : def) });
+const oneOf = (list, def) => ({ def, clean: (v) => (list.includes(v) ? v : def) });
+
+/** key -> { def, clean(value) -> valid value }. The key order is the Settings typedef's. */
+const SCHEMA = {
+  callsign: { def: '', clean: (v) => sanitizeName(v) || '' },
+  loadout: { def: { ...DEFAULT_LOADOUT }, clean: (v) => sanitizeLoadout(v) },
+  sensitivity: num(0.1, 10, 1),
+  adsSensitivity: num(0.2, 2, 1),
+  invertY: bool(false),
+  fov: num(70, 110, 90),
+  volMaster: num(0, 1, 0.8),
+  volEffects: num(0, 1, 1),
+  volAmbience: num(0, 1, 0.7),
+  volUi: num(0, 1, 0.8),
+  muted: bool(false),
+  quality: oneOf(['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
+  adsToggle: bool(false),
+  crouchToggle: bool(false),
+  showFps: bool(false),
+  showPing: bool(true),
+};
+
+export const SETTING_KEYS = Object.freeze(Object.keys(SCHEMA));
+
+const same = (a, b) => (a && typeof a === 'object' ? loadoutsEqual(a, b) : a === b);
+const copy = (v) => (v && typeof v === 'object' ? { ...v } : v);
+
+/**
+ * @param {object} opts
+ * @param {{getItem(k: string): string|null, setItem(k: string, v: string): void}|null} [opts.storage]
+ * @param {import('../../../shared/events.js').EventBus} [opts.events]
+ * @param {{quality?: string|null, mute?: boolean}} [opts.params] URL overrides (never persisted)
+ * @param {(source: string, err: any) => void} [opts.reportError]
+ */
+export function createSettings({ storage = null, events = null, params = null, reportError = () => {} } = {}) {
+  /** @type {Record<string, any>} */
+  const defaults = {};
+  for (const key of SETTING_KEYS) defaults[key] = copy(SCHEMA[key].def);
+  Object.freeze(defaults);
+
+  /** @type {Record<string, any>} what is persisted */
+  const values = {};
+  let stored = null;
+  try {
+    const raw = storage ? storage.getItem(SETTINGS_KEY) : null;
+    stored = raw ? JSON.parse(raw) : null;
+  } catch (err) {
+    reportError('settings', err);
+  }
+  for (const key of SETTING_KEYS) {
+    const has = stored && typeof stored === 'object' && Object.prototype.hasOwnProperty.call(stored, key);
+    values[key] = has ? SCHEMA[key].clean(stored[key]) : copy(SCHEMA[key].def);
+  }
+
+  /** Session-only values from the URL; an explicit set() of the same key ends the override. */
+  const overrides = {};
+  if (params && params.quality) overrides.quality = SCHEMA.quality.clean(params.quality);
+  if (params && params.mute) overrides.muted = true;
+
+  let saveTimer = null;
+  function flush() {
+    if (saveTimer !== null) clearTimeout(saveTimer);
+    saveTimer = null;
+    if (!storage) return;
+    try {
+      storage.setItem(SETTINGS_KEY, JSON.stringify(values));
+    } catch (err) {
+      // Private mode / quota: settings then simply last for the session.
+      reportError('settings', err);
+    }
+  }
+  function scheduleSave() {
+    if (saveTimer !== null) return;
+    saveTimer = setTimeout(flush, SAVE_DELAY_MS);
+    saveTimer.unref?.();
+  }
+
+  const effective = (key) => (Object.prototype.hasOwnProperty.call(overrides, key) ? overrides[key] : values[key]);
+
+  function get(key) {
+    return copy(effective(key));
+  }
+
+  function getAll() {
+    /** @type {any} */
+    const out = {};
+    for (const key of SETTING_KEYS) out[key] = copy(effective(key));
+    return out;
+  }
+
+  function write(key, value, dropOverride) {
+    const prev = copy(effective(key));
+    values[key] = value;
+    if (dropOverride) delete overrides[key];
+    scheduleSave();
+    const now = effective(key);
+    if (!same(prev, now)) events?.emit(EV.SETTINGS_CHANGED, { key, value: copy(now), prev });
+  }
+
+  /** Validates / clamps, persists (debounced) and emits SETTINGS_CHANGED when the value changed. */
+  function set(key, value) {
+    if (!Object.prototype.hasOwnProperty.call(SCHEMA, key)) {
+      reportError('settings', new Error(`unknown setting "${key}"`));
+      return;
+    }
+    write(key, SCHEMA[key].clean(value), true);
+  }
+
+  /** Every key back to its default except callsign and loadout. URL overrides stay in force. */
+  function reset() {
+    for (const key of SETTING_KEYS) {
+      if (KEEP_ON_RESET.has(key)) continue;
+      write(key, copy(SCHEMA[key].def), false);
+    }
+  }
+
+  const offs = [];
+  if (events) {
+    offs.push(events.on(EV.UI_SET_SETTING, (p) => p && set(p.key, p.value)));
+    offs.push(events.on(EV.UI_RESET_SETTINGS, () => reset()));
+  }
+
+  return {
+    defaults: /** @type {Settings} */ (defaults),
+    get,
+    getAll,
+    set,
+    reset,
+    flush,
+    dispose() {
+      flush();
+      for (const off of offs) off();
+    },
+  };
+}

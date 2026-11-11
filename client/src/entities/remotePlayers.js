@@ -1,0 +1,277 @@
+// RemotePlayers (CONTRACT 9.9): one soldier per entry of
+// ctx.game.getRemotePlayers(), posed from the interpolated view every frame.
+// Visibility has one source, `view.alive`. Also here: distance LOD, name tags
+// and the movement events derived for remote players (FOOTSTEP from the
+// animated footfalls, JUMP / LAND / SLIDE from flag edges), within 40 m only.
+
+import * as THREE from 'three';
+import { EV } from '../../../shared/events.js';
+import { PFLAG, MOVE, STEP_KIND_NAMES, STEP_KIND } from '../../../shared/constants.js';
+import { SURFACE_IDS } from '../../../shared/materials.js';
+import { createRayHit } from '../../../shared/sim/world.js';
+
+const EVENT_RANGE = 40;
+/** Beyond this the animation runs every other frame. */
+const HALF_RATE_RANGE = 45;
+const TAG_RANGE = 120;
+const _v = new THREE.Vector3();
+const NO_VIEWS = Object.freeze([]);
+
+/**
+ * @param {{ctx: any, pool: {acquire: (team: number, weaponId: string, lod: number) => any, release: (soldier: any) => void}, tags: ReturnType<import('./nameTags.js').createNameTags>}} env
+ */
+export function createRemotePlayers(env) {
+  const ctx = env.ctx;
+  /** @type {Map<number, any>} */
+  const entries = new Map();
+  /** The same entries as an array: iterated every frame without allocating. */
+  const list = [];
+  const hit = createRayHit();
+  let frameNo = 0;
+  /** Distance below which the full-detail mesh is used (set from the quality preset). */
+  let lodNear = 22;
+  // Pooled payloads (CONTRACT 2.5: consumers copy what they need).
+  const stepEv = { playerId: 0, local: false, x: 0, y: 0, z: 0, surface: 'concrete', kind: 'walk' };
+  const jumpEv = { playerId: 0, local: false, x: 0, y: 0, z: 0 };
+  const landEv = { playerId: 0, local: false, x: 0, y: 0, z: 0, speed: 0, hard: false, surface: 'concrete' };
+  const slideEv = { playerId: 0, local: false, stage: 'start', x: 0, y: 0, z: 0 };
+
+  function surfaceAt(x, y, z) {
+    try {
+      if (ctx.world && ctx.world.groundAt(x, y + 0.4, z, 2, hit)) return SURFACE_IDS[hit.surface] || 'concrete';
+    } catch (err) {
+      ctx.debug?.reportError?.('characters', err);
+    }
+    return 'concrete';
+  }
+
+  function makeEntry(id) {
+    const tag = env.tags.create();
+    return {
+      id,
+      /** @type {any} */
+      soldier: null,
+      tag,
+      seen: 0,
+      shown: false,
+      // Motion tracking for the derived events.
+      plants: 0,
+      ground: true,
+      sliding: false,
+      airTime: 0,
+      fall: 0,
+      // Half-rate animation accumulates the skipped time.
+      owed: 0,
+      /** The primary weapon announced by PLAYER_SPAWNED, applied when the soldier appears. */
+      spawnWeapon: '',
+      x: 0,
+      y: 0,
+      z: 0,
+    };
+  }
+
+  function hide(e) {
+    if (e.soldier) e.soldier.object.visible = false;
+    e.shown = false;
+    e.tag.hide();
+  }
+
+  function remove(id) {
+    const e = entries.get(id);
+    if (!e) return;
+    if (e.soldier) env.pool.release(e.soldier);
+    e.tag.dispose();
+    entries.delete(id);
+    const at = list.indexOf(e);
+    if (at >= 0) list.splice(at, 1);
+  }
+
+  function motionEvents(e, view, dt, near) {
+    const flags = view.flags;
+    const onGround = (flags & PFLAG.ON_GROUND) !== 0;
+    const sliding = (flags & PFLAG.SLIDING) !== 0;
+    const loco = e.soldier.animator.loco;
+    if (!e.shown) {
+      // First frame on screen: no edges from stale state.
+      e.plants = loco.plants;
+      e.ground = onGround;
+      e.sliding = sliding;
+      e.airTime = 0;
+      e.fall = 0;
+      return;
+    }
+    if (!onGround) {
+      e.airTime += dt;
+      if (-view.vy > e.fall) e.fall = -view.vy;
+    }
+    if (near) {
+      if (loco.plants !== e.plants && onGround && !sliding) {
+        const crouched = (flags & PFLAG.CROUCHED) !== 0;
+        // Crouched, the legs take two short steps per footstep of the simulation's stride.
+        if (!crouched || (loco.plants & 1) === 0) {
+          stepEv.playerId = e.id;
+          stepEv.x = view.x;
+          stepEv.y = view.y;
+          stepEv.z = view.z;
+          stepEv.surface = surfaceAt(view.x, view.y, view.z);
+          stepEv.kind = STEP_KIND_NAMES[crouched ? STEP_KIND.CROUCH : flags & PFLAG.SPRINTING ? STEP_KIND.SPRINT : STEP_KIND.WALK];
+          ctx.events.emit(EV.FOOTSTEP, stepEv);
+        }
+      }
+      if (e.ground && !onGround && view.vy > 2 && !sliding) {
+        jumpEv.playerId = e.id;
+        jumpEv.x = view.x;
+        jumpEv.y = view.y;
+        jumpEv.z = view.z;
+        ctx.events.emit(EV.JUMP, jumpEv);
+      }
+      if (!e.ground && onGround && e.airTime > 0.14) {
+        landEv.playerId = e.id;
+        landEv.x = view.x;
+        landEv.y = view.y;
+        landEv.z = view.z;
+        landEv.speed = e.fall;
+        landEv.hard = e.fall > MOVE.HARD_LANDING_SPEED;
+        landEv.surface = surfaceAt(view.x, view.y, view.z);
+        ctx.events.emit(EV.LAND, landEv);
+      }
+      if (sliding !== e.sliding) {
+        slideEv.playerId = e.id;
+        slideEv.stage = sliding ? 'start' : 'end';
+        slideEv.x = view.x;
+        slideEv.y = view.y;
+        slideEv.z = view.z;
+        ctx.events.emit(EV.SLIDE, slideEv);
+      }
+    }
+    e.plants = loco.plants;
+    if (onGround) {
+      e.airTime = 0;
+      e.fall = 0;
+    }
+    e.ground = onGround;
+    e.sliding = sliding;
+  }
+
+  /**
+   * @param {number} dt
+   * @param {{budget: number}} lodBudget how many more soldiers may use the detailed mesh this frame
+   */
+  function update(dt, lodBudget) {
+    const game = ctx.game;
+    const scene = ctx.engine?.scene;
+    if (!game || !scene) return;
+    frameNo++;
+    const views = game.getRemotePlayers?.() || NO_VIEWS;
+    const cam = ctx.engine.camera?.position;
+    const target = game.getCrosshairTarget?.() || null;
+    const targetId = target ? target.id : 0;
+    for (let i = 0; i < views.length; i++) {
+      const view = views[i];
+      let e = entries.get(view.id);
+      if (!e) {
+        e = makeEntry(view.id);
+        entries.set(view.id, e);
+        list.push(e);
+        scene.add(e.tag.sprite);
+      }
+      e.seen = frameNo;
+      if (!view.alive) {
+        // Dead: the corpse (if any) is its own object; the living soldier waits for the respawn.
+        hide(e);
+        continue;
+      }
+      let dist = 0;
+      if (cam) {
+        const dx = view.x - cam.x;
+        const dy = view.y + 1 - cam.y;
+        const dz = view.z - cam.z;
+        dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      }
+      // Detail by distance, with hysteresis, and never more detailed meshes than the budget allows.
+      const wantNear = dist < (e.soldier && e.soldier.lod === 0 ? lodNear * 1.15 : lodNear) && lodBudget.budget > 0;
+      if (wantNear) lodBudget.budget--;
+      const lod = wantNear ? 0 : 1;
+      if (!e.soldier) {
+        e.soldier = env.pool.acquire(view.team, e.spawnWeapon || view.weaponId, lod);
+        e.soldier.object.visible = false;
+        e.shown = false;
+        scene.add(e.soldier.object);
+      }
+      const soldier = e.soldier;
+      if (soldier.team !== view.team) soldier.setTeam(view.team);
+      if (soldier.lod !== lod) soldier.setLod(lod);
+      const animator = soldier.animator;
+      animator.setPose(view);
+      if (!e.shown) {
+        // (Re)appearing: start from the view, not from where the animation was left.
+        animator.reset();
+        e.owed = 0;
+      }
+      // Far away, pose every other frame (staggered by id) with the time of both.
+      if (dist >= HALF_RATE_RANGE && e.shown && ((frameNo + view.id) & 1) !== 0) e.owed += dt;
+      else if (e.owed > 0) {
+        animator.update(dt + e.owed);
+        e.owed = 0;
+      } else animator.update(dt);
+      motionEvents(e, view, dt, dist < EVENT_RANGE);
+      soldier.object.visible = true;
+      e.shown = true;
+      e.x = view.x;
+      e.y = view.y;
+      e.z = view.z;
+
+      // Name tag above the helmet.
+      if (dist < TAG_RANGE) {
+        e.tag.set(view.name || game.getPlayerName?.(view.id) || '', !view.enemy);
+        animator.headModel(_v);
+        const c = Math.cos(view.yaw);
+        const s = Math.sin(view.yaw);
+        const tag = e.tag;
+        tag.x = view.x + _v.x * c + _v.z * s;
+        tag.y = view.y + _v.y + 0.16;
+        tag.z = view.z - _v.x * s + _v.z * c;
+        tag.dist = dist;
+        tag.update(dt, view.id === targetId, true);
+      } else e.tag.hide();
+    }
+    for (let i = list.length - 1; i >= 0; i--) if (list[i].seen !== frameNo) remove(list[i].id);
+  }
+
+  return {
+    update,
+    get: (id) => entries.get(id) || null,
+    remove,
+    /** Hand the living soldier of `id` over (to become its corpse); the entry builds a new one on respawn. */
+    take(id) {
+      const e = entries.get(id);
+      if (!e || !e.soldier) return null;
+      const soldier = e.soldier;
+      // A soldier that was not on screen has no pose worth keeping: the caller poses it from the view.
+      soldier.userData = e.shown;
+      e.soldier = null;
+      e.shown = false;
+      e.tag.hide();
+      return soldier;
+    },
+    /** PLAYER_SPAWNED: restart the animation on the next visible frame with the announced weapon. */
+    respawn(id, weaponId) {
+      const e = entries.get(id);
+      if (!e) return;
+      e.spawnWeapon = weaponId || '';
+      e.shown = false;
+      if (e.soldier) {
+        e.soldier.object.visible = false;
+        if (weaponId) e.soldier.animator.setWeapon(weaponId);
+      }
+    },
+    setLodNear(metres) {
+      lodNear = metres;
+    },
+    clear() {
+      for (const id of [...entries.keys()]) remove(id);
+    },
+    count: () => entries.size,
+    list,
+  };
+}

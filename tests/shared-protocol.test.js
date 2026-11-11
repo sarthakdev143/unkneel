@@ -1,0 +1,298 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  PROTOCOL_VERSION, C2S, S2C, HOT, encode, decode, encodePing, encodePong, encodeInput, readCmd,
+  packPlayerState, unpackPlayerState, PLAYER_STATE_WIRE_LENGTH, packPublicPlayer, unpackPublicPlayer, packPublicFromState,
+  packEvent, unpackEvent, EVENT_TYPES, EVENT_CODES, EVENT_WIRE, EVENT_HEADER_LENGTH, encodeSnapshot, encodeSnapshotPacked, decodeSnapshot,
+  sanitizeName, sanitizeChat, normalizeRoomCode, generateRoomCode, inviteUrl, defaultRoomSettings, applyRoomSettings, validateClientMessage,
+} from '../shared/protocol.js';
+import { BUTTON, BUTTON_MASK, PITCH_LIMIT, PFLAG, PHASE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, MAX_CMDS_PER_MESSAGE, MAX_SEQ, ANGLE_DECIMALS, TICK_MS, SNAPSHOT_EVERY } from '../shared/constants.js';
+import { PLAYER_STATE_FIELDS, createPlayerState, playerStatesEqual, resetForSpawn, playerFlags } from '../shared/playerState.js';
+import { mulberry32, roundTo } from '../shared/math.js';
+import { WEAPON_IDS } from '../shared/weapons.js';
+
+function randomState(seed) {
+  const rng = mulberry32(seed);
+  const s = createPlayerState(1 + (seed % 200));
+  for (const [name, kind] of PLAYER_STATE_FIELDS) {
+    if (kind === 'n') s[name] = (rng() - 0.5) * 200;
+    else if (kind === 'b') s[name] = rng() > 0.5;
+    else if (kind === 'n2') s[name] = [Math.floor(rng() * 100), Math.floor(rng() * 300)];
+    else if (kind === 'w2') s[name] = [WEAPON_IDS[Math.floor(rng() * 6)], WEAPON_IDS[6 + Math.floor(rng() * 2)]];
+    else if (kind === 'e') s[name] = rng() > 0.5 ? 'flash' : 'smoke';
+  }
+  return s;
+}
+
+test('cold messages round trip and malformed frames decode to null', () => {
+  const raw = encode(C2S.JOIN_ROOM, { code: 'ABCDE', name: 'Rook' });
+  assert.deepEqual(decode(raw), { t: 'joinRoom', code: 'ABCDE', name: 'Rook' });
+  assert.deepEqual(decode(encode(C2S.LEAVE_ROOM)), { t: 'leaveRoom' });
+  assert.deepEqual(decode(Buffer.from(encode(S2C.ERROR, { code: 'ROOM_FULL', message: 'x' }))), { t: 'error', code: 'ROOM_FULL', message: 'x' });
+  for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
+    assert.equal(decode(bad), null, `should reject ${bad}`);
+  }
+  assert.equal(PROTOCOL_VERSION, 2);
+});
+
+test('hot message types are rejected in object form (every cmd must pass readCmd)', () => {
+  // A cold frame may not smuggle unvalidated cmds, an oversized batch or fake hot messages.
+  const hostile = [
+    '{"t":"input","cmds":[{"seq":"x","yaw":null,"slot":7},5,null]}',
+    JSON.stringify({ t: 'input', cmds: new Array(5000).fill({ seq: 1, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 }) }),
+    '{"t":"ping","clientTime":1}',
+    '{"t":"pong","clientTime":1,"serverTime":2}',
+    '{"t":"snapshot","snap":{}}',
+  ];
+  for (const raw of hostile) assert.equal(decode(raw), null, raw.slice(0, 60));
+  // Even if such an object reached the validator directly, it is refused.
+  assert.notEqual(validateClientMessage({ t: 'input', cmds: [] }), null);
+  assert.notEqual(validateClientMessage({ t: 'input', cmds: new Array(9).fill({}) }), null);
+});
+
+test('ping / pong', () => {
+  assert.deepEqual(decode(encodePing(1234.6)), { t: 'ping', clientTime: 1235 });
+  assert.deepEqual(decode(encodePong(1235, 99887.2)), { t: 'pong', clientTime: 1235, serverTime: 99887 });
+});
+
+test('input round trip is exact for quantised angles and clamps hostile values', () => {
+  const cmds = [];
+  for (let i = 0; i < 4; i++) {
+    cmds.push({ seq: 10 + i, buttons: BUTTON.FORWARD | BUTTON.FIRE | (i % 2 ? BUTTON.ADS : 0), yaw: roundTo(-3.1 + i * 1.7, ANGLE_DECIMALS), pitch: roundTo(-0.5 + i * 0.3, ANGLE_DECIMALS), slot: i % 2, rt: 500000 + i * 16 });
+  }
+  const msg = decode(encodeInput(cmds));
+  assert.equal(msg.t, 'input');
+  assert.deepEqual(msg.cmds, cmds);
+  assert.equal(decode(encodeInput(cmds, 2)).cmds.length, 2);
+  // hostile
+  const out = { seq: 0, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 };
+  assert.equal(readCmd([5, 0xfffff, 100, 9, 7, 12.6], out), true);
+  assert.equal(out.buttons, BUTTON_MASK);
+  assert.ok(out.yaw > -Math.PI && out.yaw <= Math.PI);
+  assert.equal(out.pitch, PITCH_LIMIT);
+  assert.equal(out.slot, 0);
+  assert.equal(out.rt, 13);
+  assert.equal(readCmd([0, 0, 0, 0, 0, 0], out), false, 'seq must be >= 1');
+  assert.equal(readCmd([1.5, 0, 0, 0, 0, 0], out), false);
+  assert.equal(readCmd([MAX_SEQ, 0, 0, 0, 0, 0], out), true);
+  assert.equal(readCmd([MAX_SEQ + 1, 0, 0, 0, 0, 0], out), false, 'seq is a positive int32');
+  assert.equal(readCmd([1e300, 0, 0, 0, 0, 0], out), false);
+  assert.equal(readCmd([1, 0, NaN, 0, 0, 0], out), false);
+  assert.equal(readCmd([1, 0, 0], out), false);
+  assert.equal(readCmd('x', out), false);
+  const many = [];
+  for (let i = 0; i < MAX_CMDS_PER_MESSAGE + 1; i++) many.push(cmds[0]);
+  assert.equal(decode(encodeInput(many)), null, 'too many cmds');
+});
+
+test('PlayerState packing is exact (reconciliation depends on it)', () => {
+  for (let seed = 1; seed <= 50; seed++) {
+    const s = randomState(seed);
+    const packed = packPlayerState(s);
+    assert.equal(packed.length, PLAYER_STATE_WIRE_LENGTH);
+    const back = unpackPlayerState(JSON.parse(JSON.stringify(packed)));
+    assert.ok(playerStatesEqual(s, back), `seed ${seed}`);
+    assert.deepEqual(Object.keys(back), Object.keys(s));
+  }
+  // reuse path
+  const a = randomState(7);
+  const reuse = createPlayerState();
+  assert.equal(unpackPlayerState(packPlayerState(a), reuse), reuse);
+  assert.ok(playerStatesEqual(a, reuse));
+  // every state field is on the wire
+  assert.deepEqual(Object.keys(createPlayerState()), PLAYER_STATE_FIELDS.map((f) => f[0]));
+});
+
+test('public player packing quantises to cm / mrad', () => {
+  const p = { id: 7, flags: PFLAG.ALIVE | PFLAG.ADS | PFLAG.FIRING, x: 12.3456, y: 3.2, z: -40.004, yaw: -2.12345, pitch: 0.4567, weapon: 3, health: 62 };
+  const back = unpackPublicPlayer(JSON.parse(JSON.stringify(packPublicPlayer(p))));
+  assert.equal(back.id, 7);
+  assert.equal(back.flags, p.flags);
+  assert.equal(back.weapon, 3);
+  assert.equal(back.health, 62);
+  for (const k of ['x', 'y', 'z']) assert.ok(Math.abs(back[k] - p[k]) <= 0.005 + 1e-9, k);
+  for (const k of ['yaw', 'pitch']) assert.ok(Math.abs(back[k] - p[k]) <= 0.0005 + 1e-9, k);
+  const s = resetForSpawn(createPlayerState(9), 1, 2, 3, 0.5, { primary: 'hammer', secondary: 'judge', tactical: 'smoke' });
+  s.health = 40.2;
+  const arr = packPublicFromState(s, playerFlags(s, true));
+  const pub = unpackPublicPlayer(arr);
+  assert.equal(pub.id, 9);
+  assert.equal(pub.weapon, WEAPON_IDS.indexOf('hammer'));
+  assert.equal(pub.health, 41, 'health is rounded up so a living player never shows 0');
+  assert.ok(pub.flags & PFLAG.ALIVE && pub.flags & PFLAG.FIRING && pub.flags & PFLAG.SPAWN_PROT && pub.flags & PFLAG.SWITCHING);
+});
+
+// Events as the server holds them: stamped with the tick they happened on.
+const SNAP_TICK = 1200;
+const SNAP_TIME = 20000;
+const SAMPLE_EVENTS = [
+  { type: 'fire', id: 3, w: 3, seq: 991, ox: 1.234, oy: 1.62, oz: -7.891, ends: [10.123, 0, -20.456, 1, 9.5, 1.2, -19.75, 2] },
+  { type: 'hit', victim: 4, attacker: 3, dmg: 34, zone: 0, x: 9.5, y: 1.2, z: -19.75, hp: 66, fatal: false, cause: 3, sx: 1.23, sy: 1.62, sz: -7.89 },
+  { type: 'kill', killer: 3, victim: 4, cause: 9, headshot: true, assists: [5, 6], dist: 23.4, medals: 2 | 16, streak: 3, score: 125, killerHp: 80, x: 9.5, y: 0, z: -19.75, dx: 0.6, dz: -0.8 },
+  { type: 'spawn', id: 4, x: -20.5, y: 0, z: 6.5, yaw: -1.571, w0: 0, w1: 6, tac: 1 },
+  { type: 'throw', id: 3, kind: 0, projId: 17, x: 1.1, y: 1.5, z: -2.25, vx: -12.34, vy: 4.5, vz: 9.87, fuse: 2.45 },
+  { type: 'explode', kind: 0, x: 2.5, y: 0.06, z: 3.5, owner: 3, projId: 17 },
+  { type: 'melee', id: 3, hit: 2, x: 1, y: 1.4, z: 2, surface: -1, victim: 9 },
+  { type: 'reload', id: 3, w: 0, empty: true },
+  { type: 'announce', code: 2, team: 0, id: 0 },
+  { type: 'streak', id: 3, count: 3, team: 1, sweepUntil: 123456 },
+  { type: 'bounce', projId: 17, kind: 0, x: 2.5, y: 0.06, z: 3.5, speed: 6.3, surface: 2 },
+].map((ev, i) => ({ ...ev, tick: SNAP_TICK - (i % SNAPSHOT_EVERY) }));
+
+test('every event type packs, unpacks and re-packs identically', () => {
+  assert.deepEqual(SAMPLE_EVENTS.map((e) => e.type), EVENT_TYPES);
+  for (const ev of SAMPLE_EVENTS) {
+    const packed = packEvent(ev, SNAP_TICK);
+    assert.equal(packed[0], EVENT_CODES[ev.type]);
+    assert.equal(packed[1], SNAP_TICK - ev.tick, 'second element is the age in ticks');
+    assert.equal(packed.length, EVENT_HEADER_LENGTH + EVENT_WIRE.find((d) => d[0] === ev.type)[2].length);
+    const back = unpackEvent(JSON.parse(JSON.stringify(packed)), SNAP_TICK, SNAP_TIME);
+    assert.equal(back.type, ev.type);
+    assert.equal(back.tick, ev.tick, 'the tick survives the wire');
+    assert.equal(back.time, Math.round(SNAP_TIME - (SNAP_TICK - ev.tick) * TICK_MS), 'time is derived from the snapshot time');
+    assert.deepEqual(Object.keys(back).sort(), [...Object.keys(ev), 'time'].sort(), ev.type);
+    assert.deepEqual(packEvent(back, SNAP_TICK), packed, `${ev.type} is stable under re-packing`);
+    for (const k of Object.keys(ev)) {
+      if (typeof ev[k] === 'number') assert.ok(Math.abs(back[k] - ev[k]) <= 0.051, `${ev.type}.${k}: ${back[k]} vs ${ev[k]}`);
+      else if (typeof ev[k] === 'boolean' || typeof ev[k] === 'string') assert.equal(back[k], ev[k]);
+    }
+  }
+  // No snapshot tick given (tests, offline): age 0.
+  assert.equal(packEvent(SAMPLE_EVENTS[1])[1], 0);
+  assert.equal(packEvent({ ...SAMPLE_EVENTS[1], tick: 5 }, 900)[1], 255, 'age is clamped');
+  assert.equal(packEvent({ ...SAMPLE_EVENTS[1], tick: 905 }, 900)[1], 0);
+  const fire = unpackEvent(packEvent(SAMPLE_EVENTS[0]));
+  assert.equal(fire.ends.length, 8);
+  assert.equal(fire.ends[3], 1);
+  assert.equal(fire.ends[7], 2);
+  assert.ok(Math.abs(fire.ends[0] - 10.12) < 1e-9);
+  assert.deepEqual(unpackEvent(packEvent(SAMPLE_EVENTS[2])).assists, [5, 6]);
+  assert.throws(() => packEvent({ type: 'nope' }));
+  assert.throws(() => unpackEvent([999]));
+});
+
+test('snapshot round trip', () => {
+  const self = randomState(11);
+  const snap = {
+    tick: 1200,
+    time: 20000,
+    ack: 345,
+    phase: PHASE.LIVE,
+    timeLeft: 412000,
+    teamScores: [12, 9],
+    self,
+    players: [
+      { id: 2, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, x: 1.5, y: 0, z: -3.25, yaw: 0.5, pitch: -0.1, weapon: 0, health: 100 },
+      { id: 5, flags: 0, x: -8, y: 3.2, z: 4, yaw: 3.1, pitch: 0, weapon: 6, health: 0 },
+    ],
+    projectiles: [{ id: 17, kind: 0, x: 1, y: 2.5, z: 3, owner: 2 }],
+    smokes: [{ id: 12, x: 4, y: 0.1, z: -6, radius: 5, until: 31000 }],
+    events: SAMPLE_EVENTS,
+    scores: [{ id: 1, kills: 3, deaths: 1, assists: 2, score: 400, ping: 23, streak: 2 }],
+  };
+  const msg = decode(encodeSnapshot(snap));
+  assert.equal(msg.t, 'snapshot');
+  const d = msg.snap;
+  assert.equal(d.tick, 1200);
+  assert.equal(d.time, 20000);
+  assert.equal(d.ack, 345);
+  assert.equal(d.phase, PHASE.LIVE);
+  assert.equal(d.timeLeft, 412000);
+  assert.deepEqual(d.teamScores, [12, 9]);
+  assert.ok(playerStatesEqual(d.self, self));
+  assert.deepEqual(d.players, snap.players);
+  assert.deepEqual(d.projectiles, snap.projectiles);
+  assert.deepEqual(d.smokes, snap.smokes);
+  assert.deepEqual(d.scores, snap.scores);
+  assert.equal(d.events.length, SAMPLE_EVENTS.length);
+  assert.deepEqual(d.events.map((e) => e.type), EVENT_TYPES);
+  assert.deepEqual(d.events.map((e) => e.tick), SAMPLE_EVENTS.map((e) => e.tick), 'events keep their own tick inside a snapshot');
+  assert.ok(d.events.every((e) => e.time === Math.round(20000 - (1200 - e.tick) * TICK_MS)));
+  // spectator / not-yet-loaded form
+  const bare = decode(encodeSnapshot({ ...snap, self: null, scores: null, events: [], players: [], projectiles: [], smokes: [] })).snap;
+  assert.equal(bare.self, null);
+  assert.equal(bare.scores, null);
+  assert.deepEqual(bare.events, []);
+  // pre-packed path produces the same bytes
+  const a = encodeSnapshot(snap);
+  const b = encodeSnapshotPacked(1200, 20000, 345, PHASE.LIVE, 412000, 12, 9, packPlayerState(self), snap.players.map(packPublicPlayer), [[17, 0, 100, 250, 300, 2]], [[12, 400, 10, -600, 50, 31000]], SAMPLE_EVENTS.map((e) => packEvent(e, 1200)), [[1, 3, 1, 2, 400, 23, 2]]);
+  assert.equal(a, b);
+  assert.equal(decodeSnapshot(JSON.parse(a)).tick, 1200);
+  assert.equal(decode(`[${HOT.SNAPSHOT},1,2,3]`), null, 'truncated snapshot');
+});
+
+test('name, chat and room code sanitising', () => {
+  assert.equal(sanitizeName('  Rook  '), 'Rook');
+  assert.equal(sanitizeName('<b>Vik</b>'), 'bVikb');
+  assert.equal(sanitizeName('a'), null);
+  assert.equal(sanitizeName(42), null);
+  assert.equal(sanitizeName('x'.repeat(40)).length, 16);
+  assert.equal(sanitizeName('Ghost   of   Tsu'), 'Ghost of Tsu');
+  assert.equal(sanitizeName('Zoë_[7]-.'), 'Zoë_[7]-.');
+  assert.equal(sanitizeChat('  hello\n\tworld  '), 'hello world');
+  assert.equal(sanitizeChat('   '), null);
+  assert.equal(sanitizeChat('y'.repeat(500)).length, 120);
+  assert.equal(normalizeRoomCode(' abcde '), 'ABCDE');
+  assert.equal(normalizeRoomCode('ABCD'), null);
+  assert.equal(normalizeRoomCode('ABCD0'), null, '0 is not in the alphabet');
+  assert.equal(normalizeRoomCode('ABCDI'), null, 'I is not in the alphabet');
+  const rng = mulberry32(5);
+  for (let i = 0; i < 50; i++) {
+    const code = generateRoomCode(rng);
+    assert.equal(code.length, ROOM_CODE_LENGTH);
+    assert.equal(normalizeRoomCode(code), code);
+    for (const ch of code) assert.ok(ROOM_CODE_ALPHABET.includes(ch));
+  }
+  assert.equal(inviteUrl('http://host:3000', 'ABCDE'), 'http://host:3000/?room=ABCDE');
+});
+
+test('room settings patches', () => {
+  const base = defaultRoomSettings('testrange');
+  assert.deepEqual(base, { mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimit: 10, botCount: 5, botDifficulty: 'regular', isPublic: false });
+  let r = applyRoomSettings(base, { mode: 'ffa' });
+  assert.ok(r.ok);
+  assert.equal(r.settings.mode, 'ffa');
+  assert.equal(r.settings.scoreLimit, 25, 'changing mode resets the score limit to the new default');
+  r = applyRoomSettings(base, { mode: 'ffa', scoreLimit: 50 });
+  assert.equal(r.settings.scoreLimit, 50, 'an explicit limit wins');
+  r = applyRoomSettings(r.settings, { mode: 'tdm' });
+  assert.equal(r.settings.scoreLimit, 50);
+  r = applyRoomSettings(base, { mode: 'tdm' });
+  assert.equal(r.settings.scoreLimit, 50, 'same mode keeps the limit');
+  r = applyRoomSettings(base, { botCount: 11, botDifficulty: 'veteran', isPublic: true, timeLimit: 15, scoreLimit: 100, junk: 1 });
+  assert.ok(r.ok);
+  assert.deepEqual(r.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 100, timeLimit: 15, botCount: 11, botDifficulty: 'veteran', isPublic: true });
+  assert.equal(base.botCount, 5, 'base is not mutated');
+  for (const bad of [{ botCount: 12 }, { botCount: -1 }, { botCount: 1.5 }, { mode: 'ctf' }, { scoreLimit: 33 }, { timeLimit: 7 }, { botDifficulty: 'god' }, { isPublic: 'yes' }, { mapId: 5 }]) {
+    assert.equal(applyRoomSettings(base, bad).ok, false, JSON.stringify(bad));
+  }
+  assert.equal(applyRoomSettings(base, { mapId: 'drydock' }, ['testrange']).ok, false);
+  assert.equal(applyRoomSettings(base, { mapId: 'drydock' }, ['testrange', 'drydock']).ok, true);
+  assert.equal(applyRoomSettings(base, null).ok, false);
+});
+
+test('validateClientMessage accepts every well-formed client message and rejects the rest', () => {
+  const good = [
+    { t: 'hello', v: 2, build: '1.0.0+abcdef01' },
+    { t: 'hello', v: 1 },
+    { t: 'createRoom', name: 'Rook', loadout: {}, settings: {} },
+    { t: 'createRoom', name: 'Rook' },
+    { t: 'joinRoom', name: 'Rook', code: 'ABCDE' },
+    { t: 'quickPlay', name: 'Rook' },
+    { t: 'leaveRoom' },
+    { t: 'setTeam', team: 2 },
+    { t: 'setLoadout', loadout: { primary: 'kr7' } },
+    { t: 'updateSettings', settings: { botCount: 2 } },
+    { t: 'startMatch' },
+    { t: 'kick', id: 4 },
+    { t: 'chat', text: 'hi', team: true },
+    { t: 'chat', text: 'hi' },
+    { t: 'loaded' },
+    decode(encodePing(5)),
+    decode(encodeInput([{ seq: 1, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 }])),
+  ];
+  for (const m of good) assert.equal(validateClientMessage(m), null, JSON.stringify(m));
+  assert.deepEqual(good.map((m) => m.t).filter((t, i, a) => a.indexOf(t) === i).sort(), Object.values(C2S).sort(), 'every C2S type is covered');
+  const bad = [null, {}, { t: 'welcome' }, { t: 'hello' }, { t: 'hello', v: 2, build: 7 }, { t: 'createRoom' }, { t: 'createRoom', name: 'a', settings: 5 }, { t: 'joinRoom', name: 'a' }, { t: 'setTeam', team: 3 }, { t: 'setLoadout' }, { t: 'updateSettings', settings: [] }, { t: 'kick', id: 'x' }, { t: 'chat' }, { t: 'chat', text: 'a', team: 1 }, { t: 'toString' }];
+  for (const m of bad) assert.notEqual(validateClientMessage(m), null, JSON.stringify(m));
+});

@@ -1,0 +1,235 @@
+// ctx.weaponModels (CONTRACT 9.6): procedural models of the 8 weapons, the
+// grenades, the knife and the loose reload props, at two LODs.
+//
+// This file is only the registry. Each model lives in its own file
+// `<id>.js` next to this one (authoring guide: the top of `parts.js`) and is
+// discovered through a lazy glob, so adding a model never means editing this
+// file. A model that is missing, fails to import or throws while building is
+// replaced by a shaped stand-in (`lib/standin.js`); building never throws for
+// a known id.
+//
+// Built models are cached as templates per (id, lod): `build*Model` returns a
+// fresh node tree that shares the template's geometry and materials.
+
+import { WEAPONS, WEAPON_IDS } from '../../../../shared/weapons.js';
+import { Kit, instantiate, BUDGET } from './lib/kit.js';
+import { createFinishes, WEAPON_FINISHES } from './lib/finishes.js';
+import { standinWeapon, standinEquipment } from './lib/standin.js';
+
+const EQUIPMENT_MODELS = Object.freeze(['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_44']);
+const WARMUP_TIMEOUT_MS = 8000;
+
+/**
+ * Lazy importers of the model files, keyed by path. Under Vite this is a
+ * glob (one chunk per model, no entry for a file that does not exist). Under
+ * plain Node (the tests) `import.meta.glob` does not exist and the known ids
+ * are tried one by one instead.
+ * @returns {Record<string, () => Promise<any>>}
+ */
+function modelLoaders() {
+  try {
+    return import.meta.glob(['./*.js', '!./index.js', '!./preview.js', '!./parts.js']);
+  } catch {
+    const here = import.meta.url;
+    const dir = here.slice(0, here.lastIndexOf('/') + 1);
+    const loaders = {};
+    for (const id of [...WEAPON_IDS, ...EQUIPMENT_MODELS]) {
+      const url = `${dir}${id}.js`;
+      loaders[`./${id}.js`] = () => import(/* @vite-ignore */ url);
+    }
+    return loaders;
+  }
+}
+
+/** Absent files are the normal case for the per-id fallback: only real failures are worth reporting. */
+function isMissingModule(err) {
+  const code = err && err.code;
+  return code === 'ERR_MODULE_NOT_FOUND' || code === 'ENOENT';
+}
+
+/**
+ * @param {{loaders?: Record<string, () => Promise<any>>, localFinishes?: boolean, prewarm?: boolean}} [options] dev / test
+ *   overrides: the model importers, forcing the local stand-in finishes, skipping the background warm-up
+ */
+export function createWeaponModels(options = {}) {
+  /** @type {any} */
+  let ctx = null;
+  const finishes = createFinishes();
+  /** @type {Map<string, import('./parts.js').ModelSpec>} */
+  const specs = new Map();
+  /** @type {Map<string, {object: any, triangles: number, drawCalls: number, geometries: any[], missing: string[], standin: boolean, ms: number}>} */
+  const templates = new Map();
+  /** @type {Promise<void>|null} */
+  let loading = null;
+  const warned = new Set();
+  /** @type {ReturnType<typeof setTimeout>|0} */
+  let warmTimer = 0;
+
+  function report(err) {
+    if (ctx?.debug?.reportError) ctx.debug.reportError('weaponModels', err);
+    else console.error('weaponModels', err);
+  }
+
+  function note(key, text) {
+    if (warned.has(key)) return;
+    warned.add(key);
+    console.warn(`weaponModels: ${text}`);
+  }
+
+  function register(spec, path) {
+    if (!spec || typeof spec.id !== 'string' || typeof spec.build !== 'function') {
+      note(`bad:${path}`, `${path} exports no valid model spec ({ id, kind, build })`);
+      return;
+    }
+    specs.set(spec.id, spec);
+  }
+
+  function dropTemplates() {
+    for (const t of templates.values()) for (const g of t.geometries) g.dispose();
+    templates.clear();
+  }
+
+  /** Import every model file once; failures are reported and leave that id on its stand-in. */
+  function load() {
+    if (loading) return loading;
+    const loaders = options.loaders || modelLoaders();
+    loading = Promise.all(
+      Object.entries(loaders).map(async ([path, loader]) => {
+        try {
+          const mod = await loader();
+          if (mod.model) register(mod.model, path);
+          if (Array.isArray(mod.models)) for (const spec of mod.models) register(spec, path);
+          if (!mod.model && !Array.isArray(mod.models)) note(`empty:${path}`, `${path} exports neither \`model\` nor \`models\``);
+        } catch (err) {
+          if (!isMissingModule(err)) report(new Error(`model file ${path} failed to load: ${err && err.message}`));
+        }
+      }),
+    ).then(() => {
+      // Anything built before the files arrived was a stand-in.
+      dropTemplates();
+    });
+    return loading;
+  }
+
+  function template(id, kind, lod) {
+    const key = `${kind}:${id}@${lod}`;
+    let t = templates.get(key);
+    if (t) return t;
+    const t0 = globalThis.performance ? performance.now() : 0;
+    const def = kind === 'weapon' ? WEAPONS[id] : null;
+    const spec = specs.get(id);
+    let built = null;
+    if (spec && (spec.kind || 'weapon') === kind) {
+      try {
+        const kit = new Kit({ id, kind, lod, def, finishes });
+        spec.build(kit);
+        built = kit.assemble();
+        if (built.missing.length) note(`missing:${key}`, `model "${id}" lod ${lod} lacks ${built.missing.join(', ')} (filled with defaults)`);
+      } catch (err) {
+        report(new Error(`model "${id}" failed to build (stand-in used): ${err && err.message}`));
+        built = null;
+      }
+    }
+    const standin = !built;
+    if (!built) {
+      const kit = new Kit({ id, kind, lod, def, finishes });
+      if (kind === 'weapon') standinWeapon(kit);
+      else standinEquipment(kit);
+      built = kit.assemble();
+    }
+    const budget = BUDGET[lod];
+    if (built.triangles > budget.triangles || built.drawCalls > budget.drawCalls) {
+      note(`budget:${key}`, `model "${id}" lod ${lod} is over budget: ${built.triangles} triangles / ${built.drawCalls} draw calls (limit ${budget.triangles} / ${budget.drawCalls})`);
+    }
+    t = { ...built, standin, ms: globalThis.performance ? performance.now() - t0 : 0 };
+    templates.set(key, t);
+    return t;
+  }
+
+  /**
+   * Build every template in the background, one per timer tick, cheapest
+   * first: the code is JIT-warm before the big models come, and the first
+   * spawn (two first-person weapons) or the first sight of an enemy weapon
+   * only instantiates. Not an animation: it runs once and stops.
+   */
+  function warmUp() {
+    clearTimeout(warmTimer);
+    const queue = [];
+    for (const lod of [1, 0]) for (const id of EQUIPMENT_MODELS) queue.push([id, 'equipment', lod]);
+    const byWeight = [...WEAPON_IDS].sort((a, b) => WEAPONS[a].length - WEAPONS[b].length);
+    for (const lod of [1, 0]) for (const id of byWeight) queue.push([id, 'weapon', lod]);
+    const step = () => {
+      warmTimer = 0;
+      const job = queue.shift();
+      if (!job) return;
+      try {
+        template(job[0], job[1], job[2]);
+      } catch (err) {
+        report(err);
+      }
+      warmTimer = setTimeout(step, 0);
+    };
+    warmTimer = setTimeout(step, 0);
+  }
+
+  /**
+   * @param {import('../../../../shared/types.js').WeaponId} id
+   * @param {{lod?: 0|1}} [opts]
+   * @returns {import('three').Group} a fresh instance; geometry and materials are shared
+   */
+  function buildWeaponModel(id, opts = {}) {
+    if (!WEAPONS[id]) throw new Error(`unknown weapon "${id}"`);
+    return instantiate(template(id, 'weapon', opts.lod === 1 ? 1 : 0).object);
+  }
+
+  /**
+   * @param {'frag'|'flash'|'smoke'|'knife'|'shell_12g'|'speedloader_44'} id
+   * @param {{lod?: 0|1}} [opts]
+   * @returns {import('three').Group}
+   */
+  function buildEquipmentModel(id, opts = {}) {
+    return instantiate(template(String(id), 'equipment', opts.lod === 1 ? 1 : 0).object);
+  }
+
+  return {
+    async init(context) {
+      ctx = context;
+      finishes.setContext(ctx, { forceLocal: !!options.localFinishes });
+      await load();
+      // Generate the finish textures now instead of on the first weapon the player sees (CONTRACT 9.5).
+      const materials = options.localFinishes ? null : ctx?.materials;
+      if (materials && typeof materials.warmup === 'function') {
+        try {
+          let timer = 0;
+          const timeout = new Promise((resolve) => {
+            timer = setTimeout(resolve, WARMUP_TIMEOUT_MS);
+          });
+          await Promise.race([materials.warmup(WEAPON_FINISHES.map((f) => `finish:${f}`)), timeout]);
+          clearTimeout(timer);
+        } catch (err) {
+          report(err);
+        }
+      }
+      if (options.prewarm !== false) warmUp();
+    },
+    buildWeaponModel,
+    buildEquipmentModel,
+    listModels: () => [...WEAPON_IDS, ...EQUIPMENT_MODELS],
+    /**
+     * Private (tests and the dev preview): build statistics of one model.
+     * @returns {{triangles: number, drawCalls: number, standin: boolean, missing: string[], ms: number}}
+     */
+    statsFor(id, lod = 0) {
+      const t = template(id, WEAPONS[id] ? 'weapon' : 'equipment', lod === 1 ? 1 : 0);
+      return { triangles: t.triangles, drawCalls: t.drawCalls, standin: t.standin, missing: t.missing, ms: t.ms };
+    },
+    dispose() {
+      clearTimeout(warmTimer);
+      warmTimer = 0;
+      dropTemplates();
+      finishes.dispose();
+      specs.clear();
+      loading = null;
+    },
+  };
+}

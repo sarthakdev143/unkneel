@@ -1,0 +1,1084 @@
+// BREACHLINE canonical data shapes. Typedefs only: this module has no runtime
+// exports. Import a type with:
+//   /** @typedef {import('../shared/types.js').PlayerState} PlayerState */
+// docs/CONTRACT.md section 3 mirrors this file; if they ever differ, this file wins.
+
+// ============================================================ primitives ===
+
+/**
+ * Any object with numeric x, y, z (plain object or THREE.Vector3).
+ * @typedef {{x:number, y:number, z:number}} Vec3Like
+ */
+/** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
+/** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
+/** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
+/** @typedef {'tdm'|'ffa'} ModeId */
+/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'} WeaponId */
+/** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
+/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
+
+// ================================================================ loadout ===
+
+/**
+ * @typedef {Object} Loadout
+ * @property {WeaponId} primary    one of PRIMARY_IDS
+ * @property {WeaponId} secondary  one of SECONDARY_IDS
+ * @property {'flash'|'smoke'} tactical
+ */
+/**
+ * @typedef {Object} LoadoutPreset
+ * @property {string} id   'assault'|'cqb'|'breacher'|'marksman'|'recon'|'support'
+ * @property {string} name
+ * @property {string} desc
+ * @property {Loadout} loadout
+ */
+
+// ================================================================ weapons ===
+
+/**
+ * Client view recoil parameters (radians).
+ * @typedef {Object} RecoilDef
+ * @property {number} vertical    upward kick per shot
+ * @property {number} horizontal  horizontal amplitude
+ * @property {number[]} climb     vertical multiplier per burst index (last value repeats)
+ * @property {number[]} pattern   horizontal bias per burst index, -1..1 (loops)
+ * @property {number} adsMult     kick multiplier at full ADS
+ * @property {number} crouchMult  kick multiplier while crouched
+ * @property {number} recovery    rad/s the view returns toward the pre-burst aim
+ * @property {number} resetTime   seconds without firing after which burstShots resets to 0
+ * @property {number} punch       visual-only camera punch per shot (does not move the aim)
+ */
+/**
+ * @typedef {Object} WeaponDef
+ * @property {WeaponId} id
+ * @property {number} index           wire index (position in WEAPON_IDS)
+ * @property {string} name            display name
+ * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'|'revolver'} class
+ * @property {string} classLabel      e.g. 'ASSAULT RIFLE'
+ * @property {'primary'|'secondary'} slotType
+ * @property {string} desc            one-line loadout description
+ * @property {string} caliber         flavour label
+ * @property {'auto'|'semi'|'bolt'|'pump'} fireMode
+ * @property {string} fireModeLabel   'AUTO'|'SEMI'|'BOLT'|'PUMP'
+ * @property {number} magSize
+ * @property {number} reserve         reserve ammo at spawn
+ * @property {number} rpm
+ * @property {number} fireInterval    60 / rpm seconds
+ * @property {number} pellets         projectiles per shot
+ * @property {number} pelletSpread    extra cone half-angle for multi-pellet weapons (rad)
+ * @property {number} dmgNear         damage per pellet up to rangeNear
+ * @property {number} dmgFar          damage per pellet from rangeFar
+ * @property {number} rangeNear       metres
+ * @property {number} rangeFar        metres
+ * @property {number} maxRange        metres; bullets vanish beyond
+ * @property {number} headMult
+ * @property {number} limbMult
+ * @property {number} penPower        penetration power (see ballistics.penetrationCost)
+ * @property {number} adsTime         seconds hip -> full ADS (same back)
+ * @property {number} adsZoom         optical magnification at full ADS
+ * @property {number} adsMoveMult     move speed multiplier at full ADS
+ * @property {'irons'|'bead'|'reddot'|'holo'|'scope3x'|'scope8x'} optic
+ * @property {boolean} scopeOverlay   true: full-screen scope overlay replaces the model at full ADS
+ * @property {number} mobility        move speed multiplier
+ * @property {number} sprintOutTime   seconds after sprint before the weapon can fire
+ * @property {number} drawTime        seconds to raise
+ * @property {number} holsterTime     seconds to lower
+ * @property {'mag'|'shell'} reloadType
+ * @property {number} reloadTime          mag: total seconds with a round chambered
+ * @property {number} reloadAmmoAt        mag: time the ammo is added (cancel before = nothing happens)
+ * @property {number} reloadEmptyTime     mag: total seconds from empty
+ * @property {number} reloadEmptyAmmoAt   mag: ammo-in time from empty
+ * @property {number} reloadStartTime     shell: seconds before the first shell cycle
+ * @property {number} shellTime           shell: seconds per shell cycle
+ * @property {number} shellAmmoAt         shell: time within a cycle the shell is added
+ * @property {number} reloadEndTime       shell: seconds to finish
+ * @property {number} reloadEndEmptyTime  shell: finish time when the reload began empty (includes the pump)
+ * @property {number} cycleTime       bolt / pump: seconds of the manual cycle (0 for others)
+ * @property {number} cycleDelay      bolt / pump: seconds between the shot and the cycle starting
+ * @property {number} hipSpread       cone half-angle, hip, standing still (rad)
+ * @property {number} adsSpread       at full ADS (rad)
+ * @property {number} moveSpread      added at full walk speed, hip (rad)
+ * @property {number} adsMoveSpread   added at full walk speed, ADS (rad)
+ * @property {number} airSpread       added while airborne (rad)
+ * @property {number} crouchSpreadMult multiplier on hipSpread while crouched
+ * @property {number} bloomPerShot    added to PlayerState.bloom per shot (rad)
+ * @property {number} bloomMax        (rad)
+ * @property {number} bloomDecay      rad/s
+ * @property {number} adsBloomMult    bloom multiplier at full ADS
+ * @property {RecoilDef} recoil
+ * @property {number} tracerEvery     draw a tracer every Nth shot (1 = all, 0 = never)
+ * @property {'rifle'|'pistol'|'shotgun'|'none'} shell   ejected casing type
+ * @property {'fire'|'cycle'|'none'} ejectOn             when the casing leaves
+ * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'|'revolver'} soundClass
+ * @property {number} loudness        metres at which bots hear the shot
+ * @property {'rifle'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'} holdPose  third-person hold
+ * @property {'mag_rifle'|'mag_smg'|'shell'|'mag_bolt'|'belt_box'|'mag_pistol'|'cylinder'} reloadStyle  choreography id
+ * @property {'bolt'|'slide'|'pump'|'bolt_manual'|'cylinder'} action  the part that cycles when firing
+ * @property {string[]} parts         animatable named parts the weapon model must expose
+ * @property {string[]} anchors       anchor nodes the weapon model must expose (the five common ones + 'port' / 'load' on hand-loaded weapons)
+ * @property {number} length          overall model length in metres
+ * @property {number} weight          kg (viewmodel inertia)
+ * @property {{damage:number, range:number, fireRate:number, mobility:number, control:number}} ui  stat bars 0..100
+ */
+/**
+ * @typedef {Object} EquipmentDef
+ * @property {EquipmentId} id
+ * @property {number} index           wire index (position in EQUIPMENT_IDS)
+ * @property {string} name
+ * @property {'lethal'|'tactical'} slot
+ * @property {string} desc
+ * @property {number} count           carried at spawn
+ * @property {boolean} cookable
+ * @property {number} fuse            seconds from release (frag: from cook start) to detonation
+ * @property {number} radius          frag: damage radius; flash: max effect distance; smoke: cloud radius
+ * @property {number} innerRadius     frag: full damage inside
+ * @property {number} maxDamage
+ * @property {number} minDamage       frag: damage at the edge of radius
+ * @property {number} throwSpeed      m/s
+ * @property {number} throwLoft       radians added to the aim pitch
+ * @property {number} inheritVelocity fraction of the thrower's horizontal velocity added
+ * @property {number} gravity         m/s^2
+ * @property {number} restitution     bounce factor (multiplied with the surface bounce)
+ * @property {number} rollFriction    1/s horizontal damping while rolling
+ * @property {number} duration        smoke: cloud lifetime seconds
+ * @property {number} growTime        smoke: seconds to reach full radius
+ * @property {number} fadeTime        smoke: seconds of final fade
+ * @property {number} fullRadius      flash: full effect inside this distance
+ * @property {number} maxDuration     flash: seconds at intensity 1
+ * @property {number} minDuration     flash: seconds at the weakest effect
+ * @property {number} behindMult      flash: intensity multiplier when facing away
+ * @property {number} loudness        metres at which bots hear the detonation
+ */
+/**
+ * @typedef {Object} MeleeDef
+ * @property {'knife'} id
+ * @property {string} name
+ * @property {string} desc
+ * @property {number} reach        metres from the eye
+ * @property {number} halfAngle    cone half-angle (rad)
+ * @property {number} damage
+ * @property {number} cooldown     seconds between swings
+ * @property {number} swingTime    seconds the swing occupies the hands (no fire / ADS / reload / throw)
+ * @property {number} strikeDelay  seconds from swing start to the hit test
+ * @property {number} loudness
+ */
+
+// ================================================================== world ===
+
+/**
+ * @typedef {Object} SurfaceDef
+ * @property {string} id
+ * @property {number} index     wire index (position in SURFACE_IDS)
+ * @property {string} name
+ * @property {'concrete'|'dirt'|'sand'|'gravel'|'metal'|'wood'|'tile'|'soft'} footstep
+ * @property {'stone'|'plaster'|'dirt'|'sand'|'metal'|'wood'|'glass'|'rubber'|'soft'} impact
+ * @property {number} penCost   penetration cost per metre (Infinity = impenetrable)
+ * @property {number} bounce    grenade restitution 0..1
+ * @property {number[]} tints   sRGB 0xRRGGBB palette, entry 0 is the default
+ */
+/**
+ * @typedef {Object} PropBox  collision box in prop-local space
+ * @property {Vec3Tuple} min
+ * @property {Vec3Tuple} max
+ * @property {string} surface  surface id
+ * @property {number} pen      fixed penetration cost (Infinity = impenetrable)
+ * @property {boolean} decals  the visible faces coincide with this box (within 2 cm): bullet-hole decals may be placed on it
+ */
+/**
+ * @typedef {Object} PropDef
+ * @property {string} id
+ * @property {number} index
+ * @property {string} name
+ * @property {'container'|'crate'|'barrier'|'vehicle'|'industrial'|'street'|'furniture'|'nature'} category
+ * @property {Vec3Tuple} size        visual bounding size [x, y, z] in local space
+ * @property {string} surface        default surface id of its collision boxes
+ * @property {boolean} collide       false: purely decorative, no collision solids at all
+ * @property {boolean} bulletPass    true: its solids block players but not bullets / sight
+ * @property {boolean} penetrable    true: at least one box has a finite pen cost
+ * @property {number} pen            default fixed penetration cost of its boxes (Infinity = impenetrable)
+ * @property {PropBox[]} boxes       empty when collide is false
+ * @property {string[]} variants     visual variants; ['default'] when there is only one
+ * @property {boolean} anyYaw        true: may be placed at any yaw (only non-colliding props)
+ * @property {string|null} emitter   looping audio emitter id: 'generator'|'ac'|'fire'|null
+ * @property {{offset:Vec3Tuple, color:number, intensity:number, range:number, flicker:number}|null} light  auto-added LightDef
+ * @property {boolean} sway          has wind-animated parts
+ * @property {boolean} decals        at least one box takes bullet-hole decals (see PropBox.decals)
+ * @property {string} desc           one-line visual description (the visual brief)
+ */
+/** @typedef {'floor'|'wall'|'roof'|'block'|'step'|'trim'|'barrier'|'prop'} SolidKind */
+/**
+ * Axis-aligned box. ALL collision in the game is made of these.
+ * @typedef {Object} Solid
+ * @property {Vec3Tuple} min
+ * @property {Vec3Tuple} max
+ * @property {string} surface        surface id
+ * @property {number} surfaceIndex   SURFACES[surface].index
+ * @property {number} tint           resolved sRGB 0xRRGGBB
+ * @property {number} flags          SOLID.* bits (NO_DECAL is set by the builder on ramp steps, barriers and prop boxes without `decals`)
+ * @property {number} pen            -1: cost derived from surface and path length; >= 0: fixed cost (Infinity = never)
+ * @property {SolidKind} kind
+ * @property {number} prop           index into MapDef.props for kind 'prop', else -1
+ */
+/**
+ * @typedef {Object} PropInstance
+ * @property {string} type     prop id
+ * @property {number} x
+ * @property {number} y        height of the prop origin (its bottom)
+ * @property {number} z
+ * @property {number} yaw      radians; a multiple of PI/2 unless PropDef.anyYaw
+ * @property {string} variant  one of PropDef.variants
+ * @property {string} text     lettering for sign-like props ('' if none)
+ * @property {number} seed     uint32 for deterministic visual variation
+ */
+/**
+ * A static decal. In-plane basis: v ("height", the up direction of lettering) is +Y
+ * for the four wall normals and -Z (north) for normals +Y / -Y; u ("width") =
+ * cross(v, normal), so text reads left to right when seen from the side the normal
+ * points to (floor decal: u = +X; wall facing +Z: u = +X; wall facing +X: u = -Z).
+ * `rot` turns the (u, v) frame counter-clockwise about the normal, seen from that side.
+ * `arrow` points along +u; `tyre_marks`, `road_line` and `road_dash` run along u.
+ * @typedef {Object} Decal
+ * @property {string} kind     one of DECAL_KINDS
+ * @property {Vec3Tuple} pos   centre, on the surface
+ * @property {Vec3Tuple} normal axis-aligned unit normal of the surface it lies on
+ * @property {[number, number]} size  [width along u, height along v] metres
+ * @property {number} rot      radians about the normal (the builder takes degrees)
+ * @property {number} color    sRGB 0xRRGGBB, or -1 for the kind's default
+ * @property {string} text     for stencil_text / poster ('' otherwise)
+ * @property {number} opacity  0..1
+ * @property {number} seed     uint32
+ */
+/**
+ * @typedef {Object} LightDef
+ * @property {'point'|'spot'} kind
+ * @property {Vec3Tuple} pos
+ * @property {number} color      sRGB 0xRRGGBB
+ * @property {number} intensity  three.js light intensity (candela, physically based units)
+ * @property {number} range      metres (light distance cutoff)
+ * @property {Vec3Tuple} dir     spot direction, unit (point lights: [0,-1,0])
+ * @property {number} angle      spot cone half-angle (rad)
+ * @property {number} flicker    0 steady .. 1 strong flicker
+ * @property {'none'|'bulb'|'tube'|'flood'|'lantern'|'fire'} fixture  visible fitting the environment builds at pos
+ *   (a tube runs along world X, or along Z when |dir.z| > |dir.x|)
+ */
+/**
+ * @typedef {Object} Spawn
+ * @property {number} x
+ * @property {number} y   feet height
+ * @property {number} z
+ * @property {number} yaw radians
+ */
+/**
+ * @typedef {Object} Zone  named area for callouts and the minimap
+ * @property {string} id
+ * @property {string} name  shown in the HUD, e.g. 'WAREHOUSE'
+ * @property {Vec2Tuple} min [x, z]
+ * @property {Vec2Tuple} max [x, z]
+ */
+/**
+ * @typedef {Object} Opening  a door or window cut into a wall (visual trim hint)
+ * @property {'door'|'window'} kind
+ * @property {'x'|'z'} axis     axis the wall runs along
+ * @property {number} x         centre of the hole
+ * @property {number} y         centre height of the hole
+ * @property {number} z
+ * @property {number} width     along `axis`
+ * @property {number} height
+ * @property {number} thickness wall thickness
+ * @property {string} surface   wall surface id
+ * @property {string} frame     frame surface id ('' = no frame)
+ */
+/**
+ * @typedef {Object} RampVisual  smooth wedge drawn instead of the hidden collision steps
+ * @property {Vec3Tuple} min
+ * @property {Vec3Tuple} max
+ * @property {'+x'|'-x'|'+z'|'-z'} dir  uphill direction (rises from min.y to max.y)
+ * @property {string} surface
+ * @property {number} tint      resolved sRGB colour
+ */
+/**
+ * @typedef {Object} Cable  hanging wire between two points (visual only)
+ * @property {Vec3Tuple} a
+ * @property {Vec3Tuple} b
+ * @property {number} sag        metres at mid span
+ * @property {number} thickness  metres
+ */
+/**
+ * @typedef {Object} CameraShot  one key of the menu / loading cinematic path
+ * @property {Vec3Tuple} pos
+ * @property {Vec3Tuple} look
+ */
+/**
+ * @typedef {Object} LightingPreset
+ * @property {string} timeOfDay      label, e.g. 'golden hour'
+ * @property {Vec3Tuple} sunDir      unit vector pointing from the ground TOWARD the sun
+ * @property {number} sunColor       sRGB 0xRRGGBB
+ * @property {number} sunIntensity   DirectionalLight intensity
+ * @property {number} skyTurbidity   three Sky addon
+ * @property {number} skyRayleigh
+ * @property {number} skyMie         mieCoefficient
+ * @property {number} skyMieG        mieDirectionalG
+ * @property {number} ambientIntensity  image-based lighting multiplier
+ * @property {number} fogColor       sRGB 0xRRGGBB
+ * @property {number} fogDensity     exponential fog density
+ * @property {number} exposure       tone mapping exposure
+ * @property {{temperature:number, tint:number, contrast:number, saturation:number, splitTone:number, vignette:number}} grade
+ * @property {Vec2Tuple} windDir     unit horizontal [x, z]
+ * @property {number} windStrength   0..1
+ * @property {number} dust           0..1 airborne dust density
+ * @property {'harbour'|'desert'|'range'} ambience  audio ambience bed
+ * @property {'harbour'|'desert'|'range'} backdrop  what the environment builds beyond the walls
+ */
+/**
+ * @typedef {Object} MapDef
+ * @property {string} id
+ * @property {string} name
+ * @property {string} blurb                 one-line description for the lobby
+ * @property {{min:Vec3Tuple, max:Vec3Tuple}} bounds  playable volume
+ * @property {Solid[]} solids               authored solids first, then prop solids
+ * @property {number} worldSolidCount       solids[0 .. worldSolidCount-1] are authored
+ * @property {PropInstance[]} props
+ * @property {Decal[]} decals
+ * @property {LightDef[]} lights            at most MAP_MAX_LIGHTS
+ * @property {{alpha:Spawn[], bravo:Spawn[], ffa:Spawn[]}} spawns
+ * @property {Zone[]} zones
+ * @property {LightingPreset} lighting
+ * @property {{minX:number, minZ:number, maxX:number, maxZ:number}} minimap
+ * @property {Opening[]} openings
+ * @property {RampVisual[]} ramps
+ * @property {Cable[]} cables
+ * @property {{y:number, min:Vec2Tuple, max:Vec2Tuple}|null} water  water plane (level y) or null
+ * @property {CameraShot[]} cinematic       at least 2 shots
+ * @property {number} hash                  uint32 of the collision data and spawns; the server sends it as MatchInfo.mapHash and the client refuses to play on a mismatch
+ */
+/**
+ * @typedef {Object} MapMeta  registry entry (see shared/maps/index.js)
+ * @property {string} id
+ * @property {string} name
+ * @property {string} blurb
+ * @property {boolean} devOnly    not offered in the lobby unless nothing else is available
+ * @property {boolean} available  its file loaded and built without error
+ */
+
+// ============================================================= simulation ===
+
+/**
+ * One tick of player input. Sent as [seq, buttons, yaw, pitch, slot, rt].
+ * @typedef {Object} InputCmd
+ * @property {number} seq      strictly increasing per client, starts at 1
+ * @property {number} buttons  BUTTON.* bits
+ * @property {number} yaw      radians, rounded to ANGLE_DECIMALS, wrapped to (-PI, PI]
+ * @property {number} pitch    radians, rounded, clamped to +-PITCH_LIMIT
+ * @property {0|1} slot        weapon slot the player wants active
+ * @property {number} rt       server time (integer ms) remote players were rendered at
+ */
+/**
+ * The complete simulated state of one player. Field list and order are
+ * defined by PLAYER_STATE_FIELDS in shared/playerState.js. Timers are seconds.
+ * @typedef {Object} PlayerState
+ * @property {number} id
+ * @property {TeamId} team
+ * @property {boolean} alive
+ * @property {number} health          0..100 (float while regenerating)
+ * @property {number} spawnProt       seconds of spawn protection left
+ * @property {number} x               feet centre
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} yaw             copied from the last cmd
+ * @property {number} pitch
+ * @property {boolean} onGround
+ * @property {boolean} crouched       hull is at crouch height (true while sliding)
+ * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
+ * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
+ * @property {boolean} sliding
+ * @property {number} slideTimer      seconds left in the slide
+ * @property {number} slideCooldown   seconds until another slide may start
+ * @property {number} slideDirX       unit XZ slide direction
+ * @property {number} slideDirZ
+ * @property {number} fallPeakY       highest y since last on ground (fall damage)
+ * @property {number} stepDist        metres walked since the last footstep
+ * @property {number} groundSurface   surface index under the feet, -1 airborne
+ * @property {number} prevButtons     buttons of the previous cmd (edge detection)
+ * @property {number} lastSeq         seq of the last cmd applied
+ * @property {[WeaponId, WeaponId]} weapons  slot 0 primary, slot 1 secondary
+ * @property {'flash'|'smoke'} tactical
+ * @property {0|1} slot               weapon currently in the hands
+ * @property {-1|0|1} nextSlot        slot being switched to while holstering, else -1
+ * @property {number} switchTimer     seconds left of the holster (nextSlot >= 0) or draw (nextSlot < 0)
+ * @property {[number, number]} ammo      rounds in the magazine per slot
+ * @property {[number, number]} reserve   reserve rounds per slot
+ * @property {number} fireCooldown    seconds until the next shot is allowed, counted down at the START of each tick (may dip to -DT to keep the average rate exact)
+ * @property {number} fireBuffer      seconds a buffered trigger press stays valid (any fire mode; frozen during sprint-out and SHELL_END)
+ * @property {number} sprintOutTimer  seconds until firing is allowed after sprinting
+ * @property {number} adsProgress     0 hip .. 1 aimed
+ * @property {boolean} aiming         ADS was wanted on the last tick (adsProgress is moving toward 1); pairs adsIn / adsOut
+ * @property {number} bloom           radians of accumulated spread: grows per shot, holds while burstTimer > 0, then decays
+ * @property {number} burstShots      shots in the current burst (recoil pattern index)
+ * @property {number} burstTimer      seconds until burstShots resets
+ * @property {number} cycleTimer      seconds left of cycleDelay + cycleTime (bolt / pump)
+ * @property {number} reloadPhase     RELOAD.*
+ * @property {number} reloadTimer     seconds ELAPSED in the current reload phase
+ * @property {boolean} reloadEmpty    the reload started with an empty magazine
+ * @property {boolean} reloadInserted ammo already added in this phase / shell cycle
+ * @property {number} lethalCount
+ * @property {number} tacticalCount
+ * @property {number} equipPhase      EQUIP_PHASE.*
+ * @property {number} equipKind       EQUIP_KIND.* being cooked / thrown
+ * @property {number} equipTimer      seconds ELAPSED in the current equip phase
+ * @property {number} cookTimer       seconds the frag has been cooking
+ * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > 0)
+ */
+/**
+ * @typedef {Object} ShotAction  one trigger pull (all pellets)
+ * @property {WeaponId} weapon
+ * @property {number} weaponIndex
+ * @property {number} seq         cmd seq that fired
+ * @property {number} seed        shotSeed(playerId, seq)
+ * @property {number} ox          eye position at the shot
+ * @property {number} oy
+ * @property {number} oz
+ * @property {number} yaw         cmd aim
+ * @property {number} pitch
+ * @property {number} spread      cone half-angle used for every pellet (rad)
+ * @property {number} pellets
+ * @property {number} burstIndex  burstShots before this shot
+ * @property {number} subTick     seconds (0 .. DT) the weapon had already been ready before this tick: -fireCooldown at the moment of firing. Presenting the shot DT - subTick late puts a burst on the exact fireInterval grid.
+ */
+/**
+ * @typedef {Object} ThrowAction
+ * @property {EquipmentId} kind
+ * @property {number} ox          launch point: throwOrigin(eye, yaw) clamped into the thrower's own hull (the eye itself for a frag cooked to the end)
+ * @property {number} oy
+ * @property {number} oz
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} fuse  seconds left (frag: fuse minus cook time; <= 0 means it detonates in the hand)
+ */
+/**
+ * Discrete actions produced by ONE stepPlayer call. Reset with resetSimOut
+ * before each call. At most one shot / throw per tick.
+ * @typedef {Object} SimOut
+ * @property {boolean} jumped
+ * @property {boolean} landed          airborne -> grounded this tick (never set by a ground snap down stairs)
+ * @property {number} landSpeed       downward speed at touchdown (m/s)
+ * @property {number} fallDamage      damage the server must apply (0 = none)
+ * @property {boolean} slideStart
+ * @property {boolean} slideEnd
+ * @property {boolean} footstep
+ * @property {number} footstepSurface surface index
+ * @property {number} footstepKind    STEP_KIND.*
+ * @property {number} stepY           signed metres the feet were snapped this tick without leaving the ground: + step-up, - step-down (camera smoothing)
+ * @property {boolean} fired
+ * @property {ShotAction} shot        valid when fired
+ * @property {boolean} dryFire        FIRE press edge on an empty, idle weapon (hands free, not reloading)
+ * @property {boolean} cycleStart     bolt / pump cycle begins this tick
+ * @property {boolean} reloadStart
+ * @property {boolean} reloadInsert   magazine ammo added, or one shell inserted
+ * @property {boolean} reloadEnd      reload finished normally
+ * @property {boolean} reloadCancel   reload aborted (switch, melee, throw, shell reload interrupted by fire)
+ * @property {boolean} switchStart    holster began
+ * @property {number} switchTo        slot being switched to (valid with switchStart)
+ * @property {boolean} switchEnd      new weapon is up and ready
+ * @property {boolean} adsIn          aiming began (state.aiming false -> true); always followed by exactly one adsOut
+ * @property {boolean} adsOut         aiming ended (state.aiming true -> false), whatever adsProgress had reached
+ * @property {boolean} meleeStart     swing began
+ * @property {boolean} meleeStrike    hit test moment (strikeDelay after the start)
+ * @property {number} equipStart      EQUIP_KIND.* that began cooking / winding up this tick, else 0
+ * @property {boolean} thrown
+ * @property {ThrowAction} throwAction valid when thrown
+ */
+/**
+ * @typedef {Object} MoveResult  written by CollisionWorld.moveBox
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {boolean} hitX       movement was blocked along X
+ * @property {boolean} hitY       blocked along Y (floor or ceiling)
+ * @property {boolean} hitZ
+ * @property {boolean} onGround   standing on a solid after the move
+ * @property {number} groundSolid index of the solid stood on, -1
+ * @property {number} stepped     signed metres the box was snapped vertically by the step logic: + onto an obstacle, - down onto a lower surface (the snap only, not the ordinary fall of the same call)
+ */
+/**
+ * @typedef {Object} RayHit  written by CollisionWorld.raycast
+ * @property {number} t        distance along the ray
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} nx       axis-aligned unit normal of the face hit
+ * @property {number} ny
+ * @property {number} nz
+ * @property {number} solid    index into the world's solids
+ * @property {number} surface  surface index
+ */
+/**
+ * @typedef {Object} BulletImpact
+ * @property {number} t
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} nx       normal of the face (pointing out of the solid)
+ * @property {number} ny
+ * @property {number} nz
+ * @property {number} solid
+ * @property {number} surface  surface index
+ * @property {boolean} exit    false: entry hole; true: exit hole after a penetration
+ * @property {number} mul      damage multiplier of the bullet AFTER this impact
+ */
+/**
+ * @typedef {Object} BulletTrace  written by CollisionWorld.traceBullet
+ * @property {number} count          number of valid entries in impacts
+ * @property {BulletImpact[]} impacts preallocated, entry and exit records in order of t
+ * @property {number} endT           distance at which the bullet stopped (== maxDist if it never did)
+ * @property {boolean} stopped       true: it ended inside a solid; false: flew to maxDist
+ */
+/**
+ * A grenade in flight as simulated by shared/sim/projectiles.js (server, client prediction, viewer).
+ * @typedef {Object} SimProjectile
+ * @property {number} id        unique per match (negative for a not yet confirmed client prediction)
+ * @property {EquipmentId} kind
+ * @property {number} kindIndex equipment wire index
+ * @property {number} owner     thrower player id
+ * @property {number} x         centre
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} fuse      seconds left
+ * @property {boolean} resting  lying / rolling on a floor
+ * @property {number} bounceCooldown seconds until the next bounce may be reported
+ * @property {boolean} alive    false once it exploded or left the world
+ */
+/**
+ * @typedef {Object} ProjectileStepOut  written by stepProjectile
+ * @property {boolean} bounced  a bounce worth a sound happened this tick
+ * @property {number} speed     speed before that impact (m/s)
+ * @property {number} surface   surface index hit
+ * @property {number} x         bounce contact point
+ * @property {number} y
+ * @property {number} z
+ * @property {boolean} exploded the fuse ran out this tick (the explosion centre is the projectile's x, y, z)
+ * @property {boolean} lost     it fell out of the world (no explosion)
+ */
+/**
+ * @typedef {Object} PlayerHit  written by rayVsPlayer
+ * @property {number} t
+ * @property {number} zone  ZONE.*
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ */
+
+// ============================================================== rooms/match ===
+
+/**
+ * @typedef {Object} RoomSettings
+ * @property {string} mapId
+ * @property {ModeId} mode
+ * @property {number} scoreLimit     one of SCORE_LIMITS[mode]
+ * @property {number} timeLimit      minutes, one of TIME_LIMITS
+ * @property {number} botCount       0..MAX_BOTS bots wanted (capped so the room never exceeds MAX_PLAYERS)
+ * @property {'recruit'|'regular'|'veteran'} botDifficulty
+ * @property {boolean} isPublic      joinable through Quick Play
+ */
+/**
+ * @typedef {Object} LobbyPlayer
+ * @property {number} id        1..255, unique in the room
+ * @property {string} name
+ * @property {TeamId} team      0 in FFA
+ * @property {boolean} isBot
+ * @property {boolean} isHost
+ * @property {Loadout} loadout
+ * @property {number} ping      ms (0 for bots)
+ * @property {boolean} loaded   in a running match and finished loading the map
+ */
+/**
+ * @typedef {Object} RoomState  full lobby state, re-sent on every change
+ * @property {string} code      5 character room code
+ * @property {number} hostId
+ * @property {'lobby'|'match'} phase
+ * @property {RoomSettings} settings
+ * @property {LobbyPlayer[]} players  humans and bots, ascending id
+ * @property {number} maxPlayers
+ */
+/**
+ * @typedef {Object} ScoreRow
+ * @property {number} id
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} score
+ * @property {number} ping    ms
+ * @property {number} streak  current kill streak
+ */
+/**
+ * @typedef {Object} SweepInfo  an active Recon Sweep
+ * @property {TeamId} team  team that sees enemies (0 in FFA)
+ * @property {number} id    player who earned it (the only viewer in FFA)
+ * @property {number} until server ms
+ */
+/**
+ * @typedef {Object} MatchInfo  sent with matchStart (also to a mid-match joiner)
+ * @property {number} matchId
+ * @property {string} mapId
+ * @property {number} mapHash      MapDef.hash of the server's map; the client compares it with its own build of the map
+ * @property {ModeId} mode
+ * @property {number} scoreLimit
+ * @property {number} timeLimitMs
+ * @property {number} phase        PHASE.*
+ * @property {number} phaseEndsAt  server ms the current phase ends (0 = open ended)
+ * @property {number} serverTime   server ms when the message was built
+ * @property {number} tick
+ * @property {[number, number]} teamScores  [ALPHA, BRAVO]
+ * @property {ScoreRow[]} scores
+ * @property {SweepInfo[]} sweeps
+ */
+/**
+ * @typedef {Object} ResultRow  final scoreboard row (self-contained: survives players leaving)
+ * @property {number} id
+ * @property {string} name
+ * @property {TeamId} team
+ * @property {boolean} isBot
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} score
+ * @property {number} headshots
+ * @property {number} bestStreak
+ */
+/**
+ * @typedef {Object} MatchResult
+ * @property {number} matchId
+ * @property {ModeId} mode
+ * @property {string} mapId
+ * @property {'score'|'time'|'forfeit'} reason
+ * @property {boolean} draw
+ * @property {TeamId} winnerTeam   0 in FFA or on a draw
+ * @property {number} winnerId     FFA winner id, else 0
+ * @property {[number, number]} teamScores
+ * @property {ResultRow[]} rows    sorted by score descending
+ * @property {number} mvpId        highest score (0 if nobody scored)
+ * @property {number} durationMs
+ * @property {number} returnAt     server ms at which everyone returns to the lobby
+ */
+
+// =============================================================== snapshot ===
+
+/**
+ * What everyone else sees of a player. Wire: [id, flags, x, y, z, yaw, pitch, weapon, health]
+ * with positions in cm and angles in mrad.
+ * @typedef {Object} PublicPlayerState
+ * @property {number} id
+ * @property {number} flags   PFLAG.* bits: alive, crouched, sprinting, sliding, ads, reloading, firing, onGround, spawnProt, switching, equip, melee
+ * @property {number} x       feet centre
+ * @property {number} y
+ * @property {number} z
+ * @property {number} yaw
+ * @property {number} pitch
+ * @property {number} weapon  wire index of the weapon in the hands
+ * @property {number} health  integer 0..100
+ */
+/**
+ * @typedef {Object} ProjectileState  a grenade in flight
+ * @property {number} id     unique per match
+ * @property {number} kind   equipment wire index
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} owner  thrower player id
+ */
+/**
+ * @typedef {Object} SmokeState  an active smoke cloud
+ * @property {number} id     the projId that created it
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} radius full radius in metres
+ * @property {number} until  server ms when it is gone (started at until - duration)
+ */
+/**
+ * Decoded snapshot.
+ * @typedef {Object} Snapshot
+ * @property {number} tick
+ * @property {number} time        server ms of this tick
+ * @property {number} ack         last cmd seq applied for the recipient
+ * @property {number} phase       PHASE.*
+ * @property {number} timeLeft    ms left in the current phase (0 = open ended)
+ * @property {[number, number]} teamScores
+ * @property {PlayerState|null} self  the recipient's full state after `ack` (null until it has an entity)
+ * @property {PublicPlayerState[]} players  every OTHER player that has an entity (alive or dead)
+ * @property {ProjectileState[]} projectiles
+ * @property {SmokeState[]} smokes
+ * @property {GameEvent[]} events  everything that happened since the previous snapshot, in order
+ * @property {ScoreRow[]|null} scores  present only when the scoreboard changed (and once a second for pings)
+ */
+
+// ================================================================= events ===
+// Authoritative events carried in snapshots. `type` is the discriminator.
+// Every event also carries an EventStamp: the server stamps `tick` in
+// Match.emit, the wire carries it as an age relative to the snapshot, and
+// unpackEvent restores `tick` and `time`.
+
+/**
+ * @typedef {Object} EventStamp
+ * @property {number} tick  server tick the event happened on
+ * @property {number} time  server ms of that tick (filled by unpackEvent; the server may leave it unset)
+ */
+
+/**
+ * A weapon fired. `ends` holds one record per pellet: x, y, z of where the
+ * pellet stopped (metres) followed by its HIT_KIND.
+ * @typedef {Object} FireEvent
+ * @property {'fire'} type
+ * @property {number} id     shooter
+ * @property {number} w      weapon wire index
+ * @property {number} seq    cmd seq (lets the shooter match its prediction)
+ * @property {number} ox     eye origin
+ * @property {number} oy
+ * @property {number} oz
+ * @property {number[]} ends flat [x, y, z, kind] * pellets
+ */
+/**
+ * @typedef {Object} HitEvent
+ * @property {'hit'} type
+ * @property {number} victim
+ * @property {number} attacker  0 for fall / world damage
+ * @property {number} dmg       integer damage applied (summed over the pellets of one shot)
+ * @property {number} zone      ZONE.* of the most damaging pellet (ZONE.NONE for explosions, falls)
+ * @property {number} x         hit point
+ * @property {number} y
+ * @property {number} z
+ * @property {number} hp        victim health after the hit (integer)
+ * @property {boolean} fatal
+ * @property {number} cause     index into CAUSE_IDS
+ * @property {number} sx        source position (attacker eye or explosion centre)
+ * @property {number} sy
+ * @property {number} sz
+ */
+/**
+ * @typedef {Object} KillEvent
+ * @property {'kill'} type
+ * @property {number} killer    0 for fall / world; equals victim for suicide
+ * @property {number} victim
+ * @property {number} cause     index into CAUSE_IDS
+ * @property {boolean} headshot
+ * @property {number[]} assists player ids
+ * @property {number} dist      metres between killer and victim
+ * @property {number} medals    MEDAL.* bits earned by the killer
+ * @property {number} streak    killer's streak after this kill
+ * @property {number} score     points awarded to the killer (kill + bonuses)
+ * @property {number} killerHp  killer health at that moment
+ * @property {number} x         victim feet position at death
+ * @property {number} y
+ * @property {number} z
+ * @property {number} dx        unit horizontal direction of the killing force
+ * @property {number} dz
+ */
+/**
+ * @typedef {Object} SpawnEvent
+ * @property {'spawn'} type
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} yaw
+ * @property {number} w0   primary wire index
+ * @property {number} w1   secondary wire index
+ * @property {number} tac  tactical equipment wire index
+ */
+/**
+ * A grenade left a hand. Carries the full launch state so a client can show or
+ * simulate the flight (shared/sim/projectiles.js) without waiting for snapshots.
+ * @typedef {Object} ThrowEvent
+ * @property {'throw'} type
+ * @property {number} id      thrower
+ * @property {number} kind    equipment wire index
+ * @property {number} projId
+ * @property {number} x       launch position
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx      launch velocity (m/s)
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} fuse    seconds left at launch
+ */
+/**
+ * A grenade went off. For smoke this is the pop; the cloud itself is in Snapshot.smokes.
+ * @typedef {Object} ExplodeEvent
+ * @property {'explode'} type
+ * @property {number} kind    equipment wire index
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} owner
+ * @property {number} projId
+ */
+/**
+ * @typedef {Object} MeleeEvent
+ * @property {'melee'} type
+ * @property {number} id
+ * @property {number} hit      HIT_KIND.*
+ * @property {number} x        strike point (end of reach on a miss)
+ * @property {number} y
+ * @property {number} z
+ * @property {number} surface  surface index for a world hit, else -1
+ * @property {number} victim   player id for a player hit, else 0
+ */
+/**
+ * @typedef {Object} ReloadEvent
+ * @property {'reload'} type
+ * @property {number} id
+ * @property {number} w      weapon wire index
+ * @property {boolean} empty
+ */
+/**
+ * @typedef {Object} AnnounceEvent
+ * @property {'announce'} type
+ * @property {number} code  ANNOUNCE.*
+ * @property {number} team  subject team or 0
+ * @property {number} id    subject player or 0
+ */
+/**
+ * A kill streak milestone (every SWEEP_EVERY_KILLS kills grants a Recon Sweep).
+ * @typedef {Object} StreakEvent
+ * @property {'streak'} type
+ * @property {number} id
+ * @property {number} count
+ * @property {number} team
+ * @property {number} sweepUntil  server ms the sweep lasts until, 0 if this milestone grants none
+ */
+/**
+ * @typedef {Object} BounceEvent  a grenade bounced
+ * @property {'bounce'} type
+ * @property {number} projId
+ * @property {number} kind
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} speed    impact speed m/s
+ * @property {number} surface  surface index
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent) & EventStamp} GameEvent */
+
+// ================================================================= client ===
+
+/**
+ * Persisted user settings (localStorage key 'breachline.settings.v1').
+ * @typedef {Object} Settings
+ * @property {string} callsign          '' until the player enters one
+ * @property {Loadout} loadout
+ * @property {number} sensitivity       0.1..10, default 1 (1 = 0.0022 rad per mouse count)
+ * @property {number} adsSensitivity    0.2..2 multiplier while aiming, default 1
+ * @property {boolean} invertY          default false
+ * @property {number} fov               70..110 horizontal degrees at 16:9, default 90
+ * @property {number} volMaster         0..1, default 0.8
+ * @property {number} volEffects        0..1, default 1
+ * @property {number} volAmbience       0..1 ambience + music, default 0.7
+ * @property {number} volUi             0..1, default 0.8
+ * @property {boolean} muted            default false
+ * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
+ * @property {boolean} adsToggle        false = hold to aim (default)
+ * @property {boolean} crouchToggle     false = hold to crouch (default)
+ * @property {boolean} showFps          default false
+ * @property {boolean} showPing         default true
+ */
+/** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
+/**
+ * Passed to every subsystem update.
+ * @typedef {Object} FrameInfo
+ * @property {number} now         performance.now() ms at the start of the frame
+ * @property {number} dt          seconds since the previous frame, clamped to 0.1
+ * @property {number} time        seconds since the app started
+ * @property {number} frame       frame counter
+ * @property {number} alpha       0..1 position inside the current fixed step (written by game)
+ * @property {number} serverTime  estimated server ms now (written by game; 0 offline)
+ * @property {number} renderTime  server ms remote entities are drawn at: serverTime - interpDelay, where interpDelay adapts between INTERP_DELAY_MS and INTERP_DELAY_MAX_MS (CONTRACT 7.5)
+ * @property {AppState} state
+ */
+/**
+ * A remote player as rendered this frame (interpolated). Objects are reused
+ * between frames: never keep a reference.
+ * @typedef {Object} RemotePlayerView
+ * @property {number} id
+ * @property {string} name
+ * @property {TeamId} team
+ * @property {boolean} isBot
+ * @property {boolean} enemy     relative to the local player (always true in FFA)
+ * @property {boolean} alive     THE visibility flag for the soldier: false from the moment the kill event is drained until renderTime reaches the respawn (CONTRACT 7.5)
+ * @property {number} x          feet centre
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx         m/s, derived from the snapshots
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} yaw
+ * @property {number} pitch
+ * @property {number} flags      PFLAG.* bits
+ * @property {WeaponId} weaponId weapon in the hands
+ * @property {number} health
+ */
+/**
+ * The local camera / player as rendered this frame.
+ * @typedef {Object} LocalView
+ * @property {boolean} active      a local player entity exists
+ * @property {boolean} alive
+ * @property {boolean} firstPerson true while the camera is in the player's eyes
+ * @property {number} x            eye position (render interpolated, error smoothed)
+ * @property {number} y
+ * @property {number} z
+ * @property {number} yaw          view yaw including recoil
+ * @property {number} pitch
+ * @property {number} fov          current vertical FOV in degrees
+ * @property {number} speed        horizontal speed m/s
+ * @property {number} adsProgress
+ * @property {number} crouchT
+ * @property {boolean} onGround
+ * @property {boolean} sprinting
+ * @property {boolean} sliding
+ * @property {WeaponId} weaponId
+ * @property {number} health
+ */
+/**
+ * One pellet as traced on the client (prediction for local shots, re-traced
+ * from the server end point for remote shots). Pooled: never keep a reference.
+ * @typedef {Object} PelletTrace
+ * @property {number} dx       unit direction
+ * @property {number} dy
+ * @property {number} dz
+ * @property {number} ex       end point
+ * @property {number} ey
+ * @property {number} ez
+ * @property {number} hit      HIT_KIND.* at the end point
+ * @property {number} count    valid entries in impacts
+ * @property {BulletImpact[]} impacts  world entry / exit impacts along the pellet
+ */
+/**
+ * Payload of EV.LOCAL_FIRE and EV.REMOTE_FIRE.
+ * @typedef {Object} ShotEvent
+ * @property {boolean} local
+ * @property {number} playerId
+ * @property {WeaponId} weaponId
+ * @property {number} seq
+ * @property {number} burstIndex   0 for remote shots
+ * @property {boolean} ads         shooter was aiming (local: adsProgress > 0.5; remote: PFLAG.ADS)
+ * @property {number} delay        seconds (0 .. DT) audio should hold the shot back so bursts keep an even cadence (pass to ctx.audio.play as `delay`); visuals may ignore it
+ * @property {number} ox           eye origin
+ * @property {number} oy
+ * @property {number} oz
+ * @property {number} pelletCount
+ * @property {PelletTrace[]} pellets  valid up to pelletCount
+ */
+
+/**
+ * Parsed URL parameters (ctx.params; CONTRACT 11.1). Absent parameters are null / false / 0.
+ * @typedef {Object} Params
+ * @property {string|null} room      normalised room code from ?room= (cleared by core once that room was left)
+ * @property {boolean} autoplay
+ * @property {string|null} map       a MAP_IDS id
+ * @property {ModeId|null} mode
+ * @property {number|null} bots      0..11
+ * @property {boolean} botplay
+ * @property {{x:number, y:number, z:number, yaw:number, pitch:number}|null} cam  free camera pose, angles already converted to RADIANS
+ * @property {'low'|'medium'|'high'|'ultra'|null} quality
+ * @property {boolean} mute
+ * @property {boolean} nohud
+ * @property {number|null} time      seconds; pins FrameInfo.time
+ * @property {boolean} offline
+ * @property {number} dummies        0 when absent
+ * @property {boolean} debug
+ */
+/**
+ * Render quality parameters (the `params` of EV.QUALITY_CHANGED; table in CONTRACT 9.4).
+ * textureSize and aoBakeSamples only take effect at the next world load; all others apply live.
+ * @typedef {Object} QualityParams
+ * @property {number} pixelRatioMax
+ * @property {number} shadowMapSize
+ * @property {boolean} ao
+ * @property {boolean} bloom
+ * @property {'fxaa'|'smaa'} aa
+ * @property {boolean} grain
+ * @property {number} textureSize     512 or 1024
+ * @property {number} anisotropy
+ * @property {number} particleScale   multiplier on particle counts
+ * @property {number} decalMax        bullet-hole pool size
+ * @property {number} staticLights    live map lights
+ * @property {number} dynamicLights   live flash lights
+ * @property {number} aoBakeSamples   rays per vertex for the world AO bake
+ */
+
+// ============================================================ server / bots ===
+
+/**
+ * What a bot brain returns every tick. The server builds the InputCmd from it.
+ * @typedef {Object} BotInput
+ * @property {number} buttons  BUTTON.* bits
+ * @property {number} yaw      radians, any real (the server wraps and rounds)
+ * @property {number} pitch    radians (the server clamps and rounds)
+ * @property {0|1} slot
+ */
+/**
+ * @typedef {Object} BotBrain
+ * @property {(dt: number) => BotInput} think      called exactly once per tick, also while dead
+ * @property {(ev: GameEvent) => void} onEvent     every match event, in emission order
+ * @property {() => void} dispose
+ */
+/**
+ * @typedef {Object} BotPlayerView  one entity as seen through BotMatchApi.players()
+ * @property {number} id
+ * @property {TeamId} team
+ * @property {boolean} alive
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} yaw
+ * @property {number} pitch
+ * @property {number} crouchT
+ * @property {number} health
+ * @property {WeaponId} weaponId
+ * @property {boolean} protected  spawn protection is active: immune to every damage except fall / world, and bullets pass through
+ * @property {boolean} firing     fired within FIRING_FLAG_MS
+ */
+/**
+ * @typedef {Object} HeardSound
+ * @property {'gunfire'|'explosion'|'footstep'|'reload'|'bounce'} kind
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} sourceId  player id that made it (0 unknown)
+ * @property {TeamId} team      team of the source
+ * @property {number} time      server ms
+ * @property {number} loudness  metres at which it can be heard
+ */
+/**
+ * The only view of a match a bot brain may use (CONTRACT 6.6). Arrays returned
+ * by players(), projectiles(), smokes(), heard() are reused: never retain them.
+ * @typedef {Object} BotMatchApi
+ * @property {import('./sim/world.js').CollisionWorld} world
+ * @property {MapDef} mapDef
+ * @property {ModeId} mode
+ * @property {() => number} time            server ms
+ * @property {() => number} tick
+ * @property {() => number} phase           PHASE.*
+ * @property {(id: number) => PlayerState} self   the bot's OWN full state, read-only
+ * @property {() => BotPlayerView[]} players
+ * @property {(idA: number, idB: number) => boolean} isEnemy
+ * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} lineOfSight   world and smoke
+ * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} smokeBlocked  segmentBlockedBySmoke (shared/ballistics.js) with the live clouds
+ * @property {(fromId: number, toId: number) => boolean} canSee   eye to head or chest, no FOV test
+ * @property {(id: number) => HeardSound[]} heard   drained on call
+ * @property {() => Array<{id:number, kind:number, x:number, y:number, z:number, vx:number, vy:number, vz:number, owner:number, team:number, fuseLeft:number}>} projectiles
+ * @property {() => SmokeState[]} smokes
+ * @property {(id: number) => number} flashedUntil  server ms
+ * @property {(team: number) => Spawn[]} spawns     0 = FFA list
+ * @property {() => number} random                  match-seeded [0, 1)
+ */
+
+export {};

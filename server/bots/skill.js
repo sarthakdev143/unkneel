@@ -1,0 +1,102 @@
+// What makes the three difficulties and the eight weapons play differently.
+// Every number here was tuned against the measurement harness
+// (server/bots/dev/harness.js, which prints its verdict against these): shots
+// that hit somebody are 6-12 % of the shots fired for recruits, 12-22 % for
+// regulars, 22-35 % for veterans, on every map; eight regulars in a team
+// deathmatch make 6-14 kills a minute.
+
+const D = Math.PI / 180;
+
+/**
+ * @typedef {Object} Skill
+ * @property {number} reaction        seconds an enemy close by, in the middle of the view, has to be in sight before it is noticed (senses.js)
+ * @property {number} fovCos          cosine of half the field of view
+ * @property {number} viewRange       metres beyond which nobody is noticed
+ * @property {number} spotRange       metres at which picking a figure out takes two and a half reaction times (it grows with the square)
+ * @property {number} aimFreq         natural frequency of the aim spring (rad/s): how fast the crosshair closes
+ * @property {number} aimDamp         damping ratio (< 1 overshoots a flick)
+ * @property {number} turnRate        hard cap on turn speed (rad/s)
+ * @property {number} pursuit         0..1 how well the hand matches a moving target's speed (the rest is trailing behind it)
+ * @property {number} aimNoise        radians of unsteadiness of the sights at rest (the angular part; aim.js)
+ * @property {number} slop            metres of unsteadiness at the target (the part that does not shrink up close)
+ * @property {number} noiseSpeed      extra unsteadiness per rad/s of target motion across the view
+ * @property {number} noiseRange      extra unsteadiness, as a fraction, per 50 m of distance
+ * @property {number} lag             seconds the bot's idea of a target trails the truth
+ * @property {number} lead            0..1 how much of that lag it compensates by leading
+ * @property {number} recoilComp      0..1 share of each recoil kick it pulls down at once
+ * @property {number} trigger         fires when the crosshair is within this many target radii
+ * @property {number} burstScale      burst length multiplier (> 1 sprays)
+ * @property {number} pauseScale      pause between bursts multiplier
+ * @property {number} tapScale        multiplier on the time between semi-auto shots
+ * @property {number} headAim         chance to aim for the head when it can see it
+ * @property {number} strafe          0..1 how much it moves in a gunfight
+ * @property {number} crouch          chance to fight crouched at range
+ * @property {number} coverHealth     seeks cover below this health
+ * @property {number} coverUse        chance to actually break off for cover when it should
+ * @property {number} grenade         chance to use a grenade when the moment is right
+ * @property {number} memory          seconds a lost enemy is hunted
+ * @property {number} hearing         0..1 chance to react to a sound it could hear
+ * @property {number} flinch          radians its aim jumps when hit
+ * @property {number} sprint          0..1 how readily it sprints between fights
+ */
+
+/** @type {Record<'recruit'|'regular'|'veteran', Skill>} */
+export const SKILLS = Object.freeze({
+  recruit: Object.freeze({
+    reaction: 0.52, fovCos: Math.cos(52 * D), viewRange: 60, spotRange: 24,
+    aimFreq: 4.6, aimDamp: 0.9, turnRate: 3.4, pursuit: 0.35,
+    aimNoise: 2.5 * D, slop: 0.5, noiseSpeed: 0.16, noiseRange: 0.55, lag: 0.3, lead: 0.2, recoilComp: 0.1,
+    trigger: 2.4, burstScale: 1.9, pauseScale: 1.5, tapScale: 1.7, headAim: 0,
+    strafe: 0.35, crouch: 0.1, coverHealth: 22, coverUse: 0.3, grenade: 0.1, memory: 4, hearing: 0.45, flinch: 3.2 * D, sprint: 0.6,
+  }),
+  regular: Object.freeze({
+    reaction: 0.34, fovCos: Math.cos(58 * D), viewRange: 80, spotRange: 32,
+    aimFreq: 7.4, aimDamp: 0.72, turnRate: 5.6, pursuit: 0.7,
+    aimNoise: 1.1 * D, slop: 0.27, noiseSpeed: 0.1, noiseRange: 0.4, lag: 0.19, lead: 0.5, recoilComp: 0.4,
+    trigger: 1.5, burstScale: 1.15, pauseScale: 1.5, tapScale: 1.5, headAim: 0.08,
+    strafe: 0.7, crouch: 0.3, coverHealth: 38, coverUse: 0.8, grenade: 0.3, memory: 7, hearing: 0.75, flinch: 1.8 * D, sprint: 0.85,
+  }),
+  veteran: Object.freeze({
+    reaction: 0.22, fovCos: Math.cos(64 * D), viewRange: 95, spotRange: 42,
+    aimFreq: 10.5, aimDamp: 0.64, turnRate: 8.2, pursuit: 0.9,
+    aimNoise: 0.54 * D, slop: 0.125, noiseSpeed: 0.055, noiseRange: 0.28, lag: 0.12, lead: 0.78, recoilComp: 0.7,
+    trigger: 1.05, burstScale: 0.9, pauseScale: 0.85, tapScale: 1.0, headAim: 0.22,
+    strafe: 0.95, crouch: 0.45, coverHealth: 48, coverUse: 0.9, grenade: 0.5, memory: 10, hearing: 0.95, flinch: 0.9 * D, sprint: 1,
+  }),
+});
+
+/** @param {string} difficulty @returns {Skill} */
+export function getSkill(difficulty) {
+  return SKILLS[difficulty] || SKILLS.regular;
+}
+
+/**
+ * How a weapon wants to be fought with.
+ * @typedef {Object} WeaponRole
+ * @property {number} near      closer than this the bot backs off (or draws its sidearm)
+ * @property {number} ideal     the distance it tries to fight at
+ * @property {number} far       beyond this it closes in instead of shooting
+ * @property {number} adsFrom   aims down sights from this distance
+ * @property {number[]} burst   rounds per burst at short / medium / long range (automatic weapons)
+ * @property {number} hold      chance that its next errand is holding a vantage point
+ * @property {number} push      chance that it is hunting toward the enemy side
+ * @property {boolean} scoped   only shoots properly through the scope: stands still, waits for the sights
+ * @property {number} sidearmBelow  switches to the secondary under this distance (0 = never by choice)
+ */
+
+/** @type {Record<string, WeaponRole>} */
+export const ROLES = Object.freeze({
+  kr7: Object.freeze({ near: 3, ideal: 18, far: 55, adsFrom: 9, burst: [9, 5, 3], hold: 0.25, push: 0.5, scoped: false, sidearmBelow: 0 }),
+  warden: Object.freeze({ near: 6, ideal: 30, far: 80, adsFrom: 7, burst: [2, 2, 1], hold: 0.45, push: 0.3, scoped: false, sidearmBelow: 0 }),
+  vesper: Object.freeze({ near: 2, ideal: 9, far: 28, adsFrom: 11, burst: [12, 6, 4], hold: 0.1, push: 0.7, scoped: false, sidearmBelow: 0 }),
+  hammer: Object.freeze({ near: 0, ideal: 5, far: 14, adsFrom: 99, burst: [1, 1, 1], hold: 0.08, push: 0.8, scoped: false, sidearmBelow: 0 }),
+  longbow: Object.freeze({ near: 12, ideal: 45, far: 110, adsFrom: 0, burst: [1, 1, 1], hold: 0.75, push: 0.1, scoped: true, sidearmBelow: 10 }),
+  bulwark: Object.freeze({ near: 5, ideal: 22, far: 60, adsFrom: 8, burst: [14, 8, 5], hold: 0.5, push: 0.3, scoped: false, sidearmBelow: 0 }),
+  p9: Object.freeze({ near: 2, ideal: 9, far: 26, adsFrom: 10, burst: [3, 2, 1], hold: 0.15, push: 0.5, scoped: false, sidearmBelow: 0 }),
+  judge: Object.freeze({ near: 2, ideal: 11, far: 30, adsFrom: 9, burst: [2, 1, 1], hold: 0.15, push: 0.5, scoped: false, sidearmBelow: 0 }),
+});
+
+/** @param {string} weaponId @returns {WeaponRole} */
+export function getRole(weaponId) {
+  return ROLES[weaponId] || ROLES.kr7;
+}

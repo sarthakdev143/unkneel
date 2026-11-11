@@ -1,0 +1,338 @@
+// Combat resolution (CONTRACT 6.4): hitscan and melee against lag-compensated
+// targets, grenades through the shared projectile sim, explosions and the one
+// place health changes. Nothing here allocates per shot except the event
+// records that travel in the next snapshot.
+
+import { ZONE, HIT_KIND, RAY, PROJECTILE_RADIUS, MAX_PLAYERS, PHASE } from '../shared/constants.js';
+import { WEAPONS, EQUIPMENT, MELEE, causeIndex } from '../shared/weapons.js';
+import { spreadDirection, computeDamage, explosionDamage, flashEffect } from '../shared/ballistics.js';
+import { createBulletTrace, createRayHit, traceDamageMul } from '../shared/sim/world.js';
+import { rayVsPlayer, rayNearPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
+import { createProjectile, launchProjectile, createProjectileOut, stepProjectile } from '../shared/sim/projectiles.js';
+import { zoneCenter, getEyePos, chestHeight, headHeight } from '../shared/pose.js';
+import { dirFromAngles, detCos } from '../shared/math.js';
+import { killPlayer, logDamage } from './scoring.js';
+import { BLAST_AVOID_MS } from './spawns.js';
+
+const _dir = { x: 0, y: 0, z: -1 };
+const _trace = createBulletTrace();
+const _hit = createPlayerHit();
+const _ray = createRayHit();
+const _pose = { x: 0, y: 0, z: 0, crouchT: 0, alive: false };
+const _eye = { x: 0, y: 0, z: 0 };
+const _chest = { x: 0, y: 0, z: 0 };
+const _flash = { intensity: 0, duration: 0 };
+const _projOut = createProjectileOut();
+const MELEE_COS = detCos(MELEE.halfAngle);
+
+// Targets of the shot being resolved, each at its rewound pose, with the
+// damage the pellets have dealt it so far. Index-aligned scratch arrays.
+const SLOTS = MAX_PLAYERS + 4;
+/** @type {any[]} */
+const _targets = new Array(SLOTS).fill(null);
+const _tx = new Float64Array(SLOTS);
+const _ty = new Float64Array(SLOTS);
+const _tz = new Float64Array(SLOTS);
+const _tCrouch = new Float64Array(SLOTS);
+const _dmg = new Float64Array(SLOTS);
+const _bestDmg = new Float64Array(SLOTS);
+const _zone = new Int8Array(SLOTS);
+const _hx = new Float64Array(SLOTS);
+const _hy = new Float64Array(SLOTS);
+const _hz = new Float64Array(SLOTS);
+let _targetCount = 0;
+
+/**
+ * Living enemies of `shooter` that can be damaged, each where the shooter saw
+ * it (history at `rewindTime`). Teammates and spawn-protected players are not
+ * targets and do not block bullets; after the result (PHASE.POST) nobody is.
+ */
+function gatherTargets(match, shooter, rewindTime) {
+  let n = 0;
+  // Once the match is decided nobody is a target: a burst or a knife swing that was already
+  // under way passes through for show instead of reporting a hit that deals no damage.
+  if (match.phase === PHASE.POST) {
+    _targetCount = 0;
+    return;
+  }
+  for (const target of match.players.values()) {
+    if (target === shooter || !target.hasEntity || n >= SLOTS) continue;
+    const t = target.state;
+    if (!t.alive || t.spawnProt > 0 || !match.mode.isEnemy(shooter.state, t)) continue;
+    if (match.history.sample(target.id, rewindTime, _pose)) {
+      _tx[n] = _pose.x;
+      _ty[n] = _pose.y;
+      _tz[n] = _pose.z;
+      _tCrouch[n] = _pose.crouchT;
+    } else {
+      _tx[n] = t.x;
+      _ty[n] = t.y;
+      _tz[n] = t.z;
+      _tCrouch[n] = t.crouchT;
+    }
+    _targets[n] = target;
+    _dmg[n] = 0;
+    _bestDmg[n] = -1;
+    _zone[n] = ZONE.NONE;
+    n++;
+  }
+  _targetCount = n;
+}
+
+function releaseTargets() {
+  for (let i = 0; i < _targetCount; i++) _targets[i] = null;
+  _targetCount = 0;
+}
+
+/**
+ * Resolve one trigger pull: `fire` event first, then `hit` / `kill`.
+ * @param {import('./match.js').Match} match
+ * @param {any} shooter MatchPlayer
+ * @param {import('../shared/types.js').ShotAction} shot
+ * @param {number} rewindTime server ms the targets are rewound to
+ */
+export function resolveShot(match, shooter, shot, rewindTime) {
+  const def = WEAPONS[shot.weapon];
+  if (!def) return;
+  const world = match.world;
+  const ox = shot.ox;
+  const oy = shot.oy;
+  const oz = shot.oz;
+  gatherTargets(match, shooter, rewindTime);
+  const count = _targetCount;
+  const ends = new Array(shot.pellets * 4);
+  for (let i = 0; i < shot.pellets; i++) {
+    spreadDirection(_dir, shot.yaw, shot.pitch, shot.spread, shot.seed, i);
+    const dx = _dir.x;
+    const dy = _dir.y;
+    const dz = _dir.z;
+    world.traceBullet(ox, oy, oz, dx, dy, dz, def.maxRange, def.penPower, _trace);
+    let bestT = _trace.endT;
+    let best = -1;
+    let bestZone = ZONE.NONE;
+    for (let k = 0; k < count; k++) {
+      if (!rayNearPlayer(ox, oy, oz, dx, dy, dz, bestT, _tx[k], _ty[k], _tz[k])) continue;
+      if (rayVsPlayer(ox, oy, oz, dx, dy, dz, bestT, _tx[k], _ty[k], _tz[k], _tCrouch[k], _hit) && _hit.t < bestT) {
+        bestT = _hit.t;
+        best = k;
+        bestZone = _hit.zone;
+      }
+    }
+    const ex = ox + dx * bestT;
+    const ey = oy + dy * bestT;
+    const ez = oz + dz * bestT;
+    const e = i * 4;
+    ends[e] = ex;
+    ends[e + 1] = ey;
+    ends[e + 2] = ez;
+    if (best >= 0) {
+      const dmg = computeDamage(def, bestT, bestZone, traceDamageMul(_trace, bestT));
+      _dmg[best] += dmg;
+      if (dmg > _bestDmg[best]) {
+        _bestDmg[best] = dmg;
+        _zone[best] = bestZone;
+        _hx[best] = ex;
+        _hy[best] = ey;
+        _hz[best] = ez;
+      }
+      ends[e + 3] = HIT_KIND.PLAYER;
+    } else {
+      ends[e + 3] = _trace.stopped ? HIT_KIND.WORLD : HIT_KIND.NONE;
+    }
+  }
+  match.emit({ type: 'fire', id: shooter.id, w: def.index, seq: shot.seq, ox, oy, oz, ends });
+  for (let k = 0; k < count; k++) {
+    const amount = Math.round(_dmg[k]);
+    if (amount > 0) applyDamage(match, _targets[k], shooter.id, amount, def.id, _zone[k], _hx[k], _hy[k], _hz[k], ox, oy, oz);
+  }
+  releaseTargets();
+}
+
+/**
+ * Knife strike: the nearest enemy chest inside reach and cone with a clear
+ * line, at its rewound pose; otherwise a short world ray decides the sound.
+ * @param {import('./match.js').Match} match @param {any} attacker MatchPlayer @param {number} rewindTime server ms
+ */
+export function resolveMelee(match, attacker, rewindTime) {
+  const s = attacker.state;
+  const world = match.world;
+  getEyePos(_eye, s);
+  dirFromAngles(_dir, s.yaw, s.pitch);
+  const ax = _dir.x;
+  const ay = _dir.y;
+  const az = _dir.z;
+  const ex = _eye.x;
+  const ey = _eye.y;
+  const ez = _eye.z;
+  gatherTargets(match, attacker, rewindTime);
+  let best = null;
+  let bestD = MELEE.reach;
+  let bx = 0;
+  let by = 0;
+  let bz = 0;
+  for (let k = 0; k < _targetCount; k++) {
+    zoneCenter(_chest, _tx[k], _ty[k], _tz[k], _tCrouch[k], ZONE.TORSO);
+    const vx = _chest.x - ex;
+    const vy = _chest.y - ey;
+    const vz = _chest.z - ez;
+    const d = Math.sqrt(vx * vx + vy * vy + vz * vz);
+    if (d > bestD) continue;
+    if (d > 1e-4 && (vx * ax + vy * ay + vz * az) / d < MELEE_COS) continue;
+    if (!world.lineOfSight(ex, ey, ez, _chest.x, _chest.y, _chest.z)) continue;
+    best = _targets[k];
+    bestD = d;
+    bx = _chest.x;
+    by = _chest.y;
+    bz = _chest.z;
+  }
+  releaseTargets();
+  if (best) {
+    match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.PLAYER, x: bx, y: by, z: bz, surface: -1, victim: best.id });
+    applyDamage(match, best, attacker.id, MELEE.damage, 'knife', ZONE.TORSO, bx, by, bz, ex, ey, ez);
+    return;
+  }
+  if (world.raycast(ex, ey, ez, ax, ay, az, MELEE.reach, RAY.BULLET, _ray)) {
+    match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.WORLD, x: _ray.x, y: _ray.y, z: _ray.z, surface: _ray.surface, victim: 0 });
+  } else {
+    match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.NONE, x: ex + ax * MELEE.reach, y: ey + ay * MELEE.reach, z: ez + az * MELEE.reach, surface: -1, victim: 0 });
+  }
+}
+
+/**
+ * A grenade leaves a hand: launch it and tell everyone.
+ * @param {import('./match.js').Match} match @param {any} thrower MatchPlayer
+ * @param {import('../shared/types.js').ThrowAction} throwAction
+ */
+export function spawnProjectile(match, thrower, throwAction) {
+  const p = launchProjectile(match.projectilePool.pop() || createProjectile(), match.nextProjectileId++, thrower.id, throwAction);
+  p.team = thrower.state.team;
+  match.projectiles.push(p);
+  match.emit({
+    type: 'throw', id: thrower.id, kind: p.kindIndex, projId: p.id,
+    x: throwAction.ox, y: throwAction.oy, z: throwAction.oz, vx: throwAction.vx, vy: throwAction.vy, vz: throwAction.vz, fuse: throwAction.fuse,
+  });
+  return p;
+}
+
+/** What one frag does to one player: scaled by distance and by how much of the body the blast can reach. */
+function fragOne(match, p, eq, target, cy) {
+  if (!target.hasEntity) return;
+  const t = target.state;
+  if (!t.alive) return;
+  const world = match.world;
+  const chestY = t.y + chestHeight(t.crouchT);
+  const ddx = t.x - p.x;
+  const ddy = chestY - cy;
+  const ddz = t.z - p.z;
+  const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+  if (dist >= eq.radius) return;
+  let open = 0;
+  if (world.lineOfSight(p.x, cy, p.z, t.x, t.y + 0.2, t.z)) open++;
+  if (world.lineOfSight(p.x, cy, p.z, t.x, chestY, t.z)) open++;
+  if (world.lineOfSight(p.x, cy, p.z, t.x, t.y + headHeight(t.crouchT), t.z)) open++;
+  const amount = Math.round(explosionDamage(eq, dist, open / 3));
+  if (amount > 0) applyDamage(match, target, p.owner, amount, 'frag', ZONE.NONE, t.x, chestY, t.z, p.x, cy, p.z);
+}
+
+/**
+ * Frag: every living non-teammate, then the thrower. The thrower comes last
+ * so that what its own grenade earns it never depends on the order players
+ * happen to be stored in: kills by the blast are scored by a thrower who is
+ * still alive, and only then does the blast reach the thrower itself.
+ */
+function fragDamage(match, p, eq) {
+  const cy = p.y + PROJECTILE_RADIUS;
+  const teams = match.mode.hasTeams;
+  for (const target of match.players.values()) {
+    if (target.id === p.owner || (teams && target.state.team === p.team)) continue;
+    fragOne(match, p, eq, target, cy);
+  }
+  const thrower = match.players.get(p.owner);
+  if (thrower) fragOne(match, p, eq, thrower, cy);
+}
+
+/** Flash: humans work out their own blindness client-side; the server does it for bots. */
+function flashBots(match, p, eq) {
+  for (const target of match.players.values()) {
+    if (!target.brain || !target.hasEntity || !target.state.alive) continue;
+    const t = target.state;
+    getEyePos(_eye, t);
+    const vx = p.x - _eye.x;
+    const vy = p.y - _eye.y;
+    const vz = p.z - _eye.z;
+    const dist = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1e-4;
+    dirFromAngles(_dir, t.yaw, t.pitch);
+    const facing = (vx * _dir.x + vy * _dir.y + vz * _dir.z) / dist;
+    flashEffect(_flash, eq, dist, facing, match.world.lineOfSight(_eye.x, _eye.y, _eye.z, p.x, p.y, p.z));
+    if (_flash.intensity > 0) target.flashedUntil = Math.max(target.flashedUntil, match.time + _flash.duration * 1000);
+  }
+}
+
+function explode(match, p) {
+  const eq = EQUIPMENT[p.kind];
+  match.emit({ type: 'explode', kind: p.kindIndex, x: p.x, y: p.y, z: p.z, owner: p.owner, projId: p.id });
+  match.hear('explosion', p.x, p.y, p.z, p.owner, p.team || 0, eq.loudness);
+  if (p.kind === 'frag') {
+    match.addBlast(p.x, p.y, p.z, eq.radius, match.time + BLAST_AVOID_MS);
+    fragDamage(match, p, eq);
+  } else if (p.kind === 'smoke') {
+    match.smokes.push({ id: p.id, x: p.x, y: p.y, z: p.z, radius: eq.radius, until: Math.round(match.time + eq.duration * 1000) });
+    match.smokesDirty = true;
+  } else if (p.kind === 'flash') {
+    flashBots(match, p, eq);
+  }
+}
+
+/**
+ * Advance every grenade one tick (CONTRACT 6.3 step 4).
+ * @param {import('./match.js').Match} match @param {number} dt seconds
+ */
+export function stepProjectiles(match, dt) {
+  const list = match.projectiles;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const p = list[i];
+    stepProjectile(p, match.world, dt, _projOut);
+    if (_projOut.bounced) {
+      match.emit({ type: 'bounce', projId: p.id, kind: p.kindIndex, x: _projOut.x, y: _projOut.y, z: _projOut.z, speed: _projOut.speed, surface: _projOut.surface });
+      match.hear('bounce', _projOut.x, _projOut.y, _projOut.z, p.owner, p.team || 0, 12);
+    }
+    const exploded = _projOut.exploded;
+    if (exploded || _projOut.lost || !p.alive) {
+      list.splice(i, 1);
+      if (exploded) explode(match, p);
+      match.projectilePool.push(p);
+    }
+  }
+}
+
+/**
+ * The one place health changes. Spawn protection blocks everything except
+ * fall / world damage (no `hit` event either). Once the match is decided
+ * (PHASE.POST) nothing is hurt any more: grenades still in the air go off
+ * for show, and the scores stay what the result said.
+ * @param {import('./match.js').Match} match
+ * @param {any} victim MatchPlayer
+ * @param {number} attackerId 0 = the world
+ * @param {number} amount
+ * @param {string} cause a CAUSE_IDS id
+ * @param {number} zone ZONE.*
+ * @param {number} px hit point @param {number} py @param {number} pz
+ * @param {number} sx source (attacker eye, blast centre) @param {number} sy @param {number} sz
+ */
+export function applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz) {
+  const s = victim.state;
+  if (!victim.hasEntity || !s.alive || !(amount > 0) || match.phase === PHASE.POST) return;
+  const environmental = cause === 'fall' || cause === 'world';
+  if (s.spawnProt > 0 && !environmental) return;
+  const time = match.time;
+  s.health -= amount;
+  victim.lastDamageAt = time;
+  if (attackerId && attackerId !== victim.id && !environmental) logDamage(victim, attackerId, amount, time);
+  const fatal = s.health <= 0;
+  const source = environmental ? 0 : attackerId;
+  match.emit({
+    type: 'hit', victim: victim.id, attacker: source, dmg: Math.round(amount), zone,
+    x: px, y: py, z: pz, hp: Math.ceil(Math.max(s.health, 0)), fatal, cause: causeIndex(cause), sx, sy, sz,
+  });
+  if (fatal) killPlayer(match, victim, source, cause, zone === ZONE.HEAD, sx, sy, sz);
+}

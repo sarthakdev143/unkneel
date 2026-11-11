@@ -1,0 +1,316 @@
+# BREACHLINE
+
+BREACHLINE is a multiplayer tactical first-person shooter that runs in a desktop browser. One
+person starts the server, shares a link, and 2 to 12 players (optionally padded with bots) are in a
+match a few seconds later: Team Deathmatch or Free-For-All, eight weapons, grenades, loadouts,
+killstreaks, a lobby with chat, and an end-of-match scoreboard.
+
+Everything is original and generated in code at load time: models, textures, sounds, maps. There
+are no accounts, no database, no telemetry and no requests to anyone but your own server.
+
+## Requirements
+
+- **To host:** Node.js 20 or newer and npm. Any OS. One TCP port (3000 by default).
+- **To play:** a desktop browser with WebGL 2 (current Chrome, Edge or Firefox), keyboard and
+  mouse. A discrete GPU is recommended; integrated graphics work on the `low` preset, and the
+  quality adapts by itself when set to `auto`.
+
+## Quick start
+
+```sh
+npm install
+npm run play
+```
+
+Then open <http://localhost:3000>. `npm run play` builds the client into `dist/` and starts the
+server; it is the same as:
+
+```sh
+npm run build   # build the client once
+npm start       # start the server (node server/index.js)
+```
+
+The server prints one line when it is up, including the address other machines on your network
+can use:
+
+```
+[server] 18:04:11 BREACHLINE 1.0.0+a8e3a05b listening on http://localhost:3000 (maps: ...; bots: on)
+[server] 18:04:11 on your network: http://192.168.1.20:3000
+```
+
+Stop it with Ctrl+C: rooms are closed and every player is told the server is going away.
+
+## Playing with friends
+
+1. Enter a callsign and choose **Create Room** (or **Quick Play** to be dropped into a public
+   match straight away: one that is already running if there is one, otherwise a new one with
+   bots).
+2. In the lobby, press **Copy invite link** and send it. The link looks like
+   `http://<host>:3000/?room=K7QXM`. Friends can also choose **Join with Code** and type the five
+   characters.
+3. The host picks the map, mode, score limit, time limit, number of bots (0 to 11) and their
+   difficulty, then presses **Start**. Friends who arrive later join the running match.
+
+A room holds 12 players including bots. Bots make room when humans join and fill the seats again
+when humans leave. If the host leaves, the player who has been in the room longest becomes host.
+The host can remove a player from the lobby list; a removed player cannot rejoin that room for
+ten minutes.
+
+### On the same network (LAN)
+
+Start the server on one machine and give the others the "on your network" address it printed, for
+example `http://192.168.1.20:3000/?room=K7QXM`. If they cannot connect, allow inbound TCP 3000 in
+the host's firewall:
+
+- Windows: accept the "Allow access" prompt the first time Node listens, or add an inbound rule
+  for TCP 3000 in *Windows Defender Firewall*.
+- Linux with ufw: `sudo ufw allow 3000/tcp`
+- macOS: *System Settings > Network > Firewall*, allow incoming connections for `node`.
+
+### On a VPS
+
+Any small Linux server is enough (one match of 12 costs well under one percent of a core).
+
+```sh
+# on the server, in the project folder
+npm ci
+npm run build
+PORT=3000 npm start
+```
+
+Open the port (`sudo ufw allow 3000/tcp`) and share `http://<server-ip>:3000`. The same port
+carries the web page and the game's WebSocket (`/ws`), so there is nothing else to open.
+
+To keep it running after you log out, a systemd unit works well
+(`/etc/systemd/system/breachline.service`):
+
+```ini
+[Unit]
+Description=BREACHLINE game server
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/breachline
+Environment=PORT=3000
+ExecStart=/usr/bin/node server/index.js
+Restart=on-failure
+User=breachline
+
+[Install]
+WantedBy=multi-user.target
+```
+
+#### Behind a reverse proxy, with HTTPS
+
+Put a reverse proxy in front for a domain name and TLS. The proxy must pass WebSocket upgrades
+for `/ws`; the client always connects to `ws(s)://<the page's host>/ws`, so it follows whatever
+address and scheme the page was loaded from.
+
+Caddy fetches and renews the certificate by itself. `Caddyfile`:
+
+```
+play.example.com {
+	reverse_proxy localhost:3000
+}
+```
+
+For a quick check without a config file: `caddy reverse-proxy --from :8080 --to localhost:3000`.
+
+nginx:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name play.example.com;
+    ssl_certificate     /etc/letsencrypt/live/play.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/play.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+Notes:
+
+- With the proxy on the same machine, close port 3000 to the outside:
+  `HOST=127.0.0.1 TRUST_PROXY=1 npm start` binds the server to loopback only and lets it read
+  the players' addresses from the proxy.
+- Plain `http://` is fine for LAN play. Over the internet use HTTPS: an `https://` page can only
+  open a secure WebSocket (the client does this automatically), and browsers offer the
+  one-click **Copy invite link** only on `https://` or `localhost` (elsewhere, copy the address
+  bar).
+- `TRUST_PROXY` is what makes the per-address limits (connections, rooms, joins, a host's kick)
+  apply to each player instead of to the proxy. The server believes `X-Forwarded-For` only from
+  the proxies you name, and takes the entry the proxy itself appended (the last one), so a player
+  cannot pick an address by sending the header:
+  - `TRUST_PROXY=1`: a proxy or tunnel on the same machine. Caddy and the nginx block above set
+    the header; so do cloudflared and ngrok.
+  - `TRUST_PROXY=10.0.0.5` (comma-separated for several): a proxy on another machine, by the
+    address it connects from. Keep port 3000 reachable from that proxy only.
+  - `PROXY_HOPS=2`: two proxies in a row in front of the server (for example a CDN in front of
+    your nginx). The default is 1.
+
+  Without `TRUST_PROXY` the header is ignored: connections from the machine itself (a local proxy
+  or tunnel) are then not counted per address at all, and everything else is counted by the
+  address the socket comes from. The log says so once when players start arriving through a
+  local proxy or tunnel that way.
+
+### Through a tunnel
+
+No port forwarding and no server of your own: run the game on your PC and let a tunnel give it a
+public HTTPS address. Start the game (`npm run play`), then one of:
+
+```sh
+cloudflared tunnel --url http://localhost:3000     # Cloudflare quick tunnel
+ngrok http 3000                                    # ngrok
+tailscale funnel 3000                              # Tailscale Funnel
+```
+
+Each prints a public `https://...` address; share `https://<that address>/?room=CODE`. All three
+carry WebSockets. Expect the extra hop to add some latency compared with a direct connection.
+For a game that is open to strangers, start the server with `TRUST_PROXY=1` (see the notes above)
+so the limits and kicks apply per player.
+
+### Docker
+
+```sh
+docker build -t breachline .
+docker run --rm -p 3000:3000 breachline
+```
+
+The image builds the client in one stage and ships only Node, the server, the shared rules and
+the built client in the second. Use `-p 8080:3000` to publish it on another port, and
+`docker stop` for a clean shutdown. The address to share is the one of the machine running
+Docker with the published port (the left side of `-p`), for example `http://192.168.1.20:8080`:
+a container cannot know either, so its log does not print an "on your network" line. Docker
+Compose:
+
+```yaml
+services:
+  breachline:
+    build: .
+    ports: ["3000:3000"]
+    restart: unless-stopped
+```
+
+## Server options
+
+Set through environment variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `3000` | TCP port for the page and the WebSocket. |
+| `HOST` | all interfaces | Address to bind, e.g. `127.0.0.1` behind a local reverse proxy. |
+| `MAX_CONNECTIONS` | `512` | Sockets accepted at once. |
+| `TRUST_PROXY` | off | `1`: believe `X-Forwarded-For` from a proxy or tunnel on this machine. A list of addresses: also from those proxies. See the reverse proxy notes. |
+| `PROXY_HOPS` | `1` | How many proxies stand in front of the server (which entry of `X-Forwarded-For` is the player). |
+
+Fixed limits: 64 rooms, 12 players per room; per remote address 32 connections, 4 open rooms,
+12 new rooms and 16 joins a minute (connections from the machine itself are not counted unless
+`TRUST_PROXY` tells the server who is behind them). `GET /healthz` answers `200 ok` for
+monitoring. The log has one line per event (rooms opening and closing, players joining and
+leaving, matches starting and ending) and nothing per tick.
+
+A player whose input has not changed for three minutes of live play is removed from the room. A
+lobby nobody has touched for fifteen minutes is closed; on a full server, a lobby that has been
+quiet for two minutes makes way for a new room. A Quick Play room starts its next match by
+itself eight seconds after the previous one ends.
+
+## Controls
+
+| Action | Keys |
+|---|---|
+| Move | `W` `A` `S` `D` |
+| Look | Mouse |
+| Fire | Left mouse button |
+| Aim down sights | Right mouse button |
+| Sprint | `Shift` |
+| Crouch (slide while sprinting) | `Ctrl` or `C` |
+| Jump | `Space` |
+| Reload | `R` |
+| Switch weapon | `1`, `2` or mouse wheel |
+| Last weapon | `Q` |
+| Frag grenade (hold to cook) | `G` |
+| Tactical grenade (flash or smoke) | `F` |
+| Melee | `V` |
+| Scoreboard | `Tab` (hold) |
+| Chat to everyone / to the team | `Enter` / `Y` |
+| Loadout (while dead or before the round) | `L` |
+| Pause menu | `Esc` |
+| Mute | `M` |
+
+Click the game to capture the mouse. Pressing `Esc` releases it and opens the pause menu; the
+match keeps running.
+
+## Settings
+
+In **Settings** (main menu or pause menu), stored in the browser:
+
+| Setting | Range |
+|---|---|
+| Mouse sensitivity | 0.1 to 10 |
+| Aim (ADS) sensitivity multiplier | 0.2 to 2 |
+| Invert Y | on / off |
+| Field of view | 70 to 110 degrees |
+| Master, effects, ambience and interface volume | 0 to 100% each |
+| Quality | auto, low, medium, high, ultra |
+| Aim: hold or toggle | |
+| Crouch: hold or toggle | |
+| Show FPS, show ping | on / off |
+
+Room settings, chosen by the host in the lobby:
+
+| Setting | Values |
+|---|---|
+| Map | every map the server offers |
+| Mode | Team Deathmatch, Free-For-All |
+| Score limit | Team Deathmatch 25, 50, 75, 100 kills; Free-For-All 15, 25, 35, 50 |
+| Time limit | 5, 10, 15 or 20 minutes |
+| Bots | 0 to 11, difficulty recruit / regular / veteran |
+| Visibility | private (join by code or link) or public (also reachable through Quick Play) |
+
+## Development
+
+```sh
+npm run dev                           # game server on :3000, Vite dev server with hot reload on :5173
+PORT=3101 VITE_PORT=5201 npm run dev  # the same on other ports
+npm test                              # the node:test suites (rules, simulation, protocol, server)
+```
+
+`tools/botclient.mjs` drives headless clients against a running server, which is handy for load
+and protocol checks. It exits non-zero on any protocol error:
+
+```sh
+node tools/botclient.mjs --url=ws://localhost:3000/ws --n=8 --seconds=60 --bots=4
+```
+
+Useful address parameters: `/?autoplay=1&map=<id>&mode=tdm&bots=5` skips the menus and starts a
+private match, `&botplay=1` lets a script play for you, `&quality=low` and `&mute=1` do what they
+say. Layout: `shared/` holds the rules and simulation used by both sides, `server/` the
+authoritative game server, `client/` the browser game, `docs/` the specification.
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| The page says the client has not been built | Run `npm run build` (or `npm run play`), then reload. |
+| `port 3000 is already in use` at start | Another program has the port. Stop it, or start with `PORT=3001 npm start`. |
+| "Game updated — reload the page" | The server was restarted with a newer build. Reload (Ctrl+F5 if needed). |
+| Friends cannot open the link | They need an address they can reach: the "on your network" address on a LAN, the public address or a tunnel otherwise. Check the firewall for TCP 3000. |
+| The page loads but stays on "connecting" behind a proxy | The proxy is not passing WebSocket upgrades for `/ws`. See the nginx block above. |
+| "No room with that code" | The room closed when its last player left. Create a new one and share the new link. |
+| "That room is full" | Twelve humans are in it. Bots leave for humans, humans do not. |
+| "The host removed you from this room" | A kick lasts ten minutes for that room. Any other room is open to you. |
+| Removed for inactivity | Three minutes without any input during a live round, or a lobby left untouched for fifteen. Join again with the same link, or open a new room. |
+| Disconnected right after "Too many messages" | The server limits how fast a client may send (and how many rooms it may open or join per minute); a macro or a modified client trips it. Wait half a minute, then reload the page. |
+| Everyone behind the proxy is refused together ("Too Many Requests") | The server sees the proxy's address for all of them. Start it with `TRUST_PROXY` (reverse proxy notes above). |
+| Low frame rate | Settings > Quality > low, close other GPU-heavy tabs, and make sure the browser uses the discrete GPU. |
+| No sound | Click the page once (browsers start audio only after a gesture) and check `M` (mute). |
+| The mouse is not captured | Click the game view. Some browsers ask for a second click after `Esc`. |

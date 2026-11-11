@@ -1,0 +1,421 @@
+// The soldier model and its procedural animator (CONTRACT 9.9, 2.4). Pure
+// three.js maths: no DOM, no WebGL, no peer module (stand-in weapons and the
+// fallback material are used).
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { PFLAG, MOVE, TEAM } from '../shared/constants.js';
+import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
+import { createSoldier } from '../client/src/models/character/soldier.js';
+import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
+import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
+import { soldierGeometry, soldierStats } from '../client/src/models/character/soldierMesh.js';
+import { B, BONE_NAMES, BONE_COUNT, FOOT } from '../client/src/models/character/rig.js';
+import { strideFor } from '../client/src/models/character/gait.js';
+import { DEATH_VARIANTS } from '../client/src/models/character/death.js';
+import { ANG, BASIS, BLEND, quatYXZ, quatZXY, quatFromBasis, slerpBy } from '../client/src/models/character/pose.js';
+
+const DT = 1 / 60;
+const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
+const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
+const v = new THREE.Vector3();
+const q = new THREE.Quaternion();
+
+function makeView(over = {}) {
+  return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: BASE, weaponId: 'kr7', ...over };
+}
+
+/** Run `seconds` of a view moving at its own velocity; `each` sees every frame after the pose is written. */
+function run(soldier, view, seconds, each) {
+  const frames = Math.round(seconds / DT);
+  for (let i = 0; i < frames; i++) {
+    view.x += view.vx * DT;
+    view.z += view.vz * DT;
+    soldier.animator.setPose(view);
+    soldier.animator.update(DT);
+    soldier.object.updateMatrixWorld(true);
+    each?.(i);
+  }
+}
+
+function worldPoint(node, x, y, z) {
+  return v.set(x, y, z).applyMatrix4(node.matrixWorld).clone();
+}
+
+test('mesh: one rigid-skinned stream inside the triangle budget, 1.80 m tall', () => {
+  const lod0 = soldierStats(0);
+  const lod1 = soldierStats(1);
+  assert.ok(lod0.triangles <= 6000, `lod 0 has ${lod0.triangles} triangles`);
+  assert.ok(lod1.triangles < lod0.triangles * 0.6, `lod 1 has ${lod1.triangles} triangles`);
+  for (const lod of [0, 1]) {
+    const g = soldierGeometry(lod, TEAM.ALPHA);
+    const pos = g.attributes.position;
+    const weight = g.attributes.skinWeight;
+    const index = g.attributes.skinIndex;
+    let top = -Infinity;
+    let bottom = Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      assert.ok(Number.isFinite(pos.getX(i) + pos.getY(i) + pos.getZ(i)));
+      top = Math.max(top, pos.getY(i));
+      bottom = Math.min(bottom, pos.getY(i));
+      // Rigid skinning: exactly one bone at full weight.
+      assert.equal(weight.getX(i), 1);
+      assert.equal(weight.getY(i) + weight.getZ(i) + weight.getW(i), 0);
+      assert.ok(index.getX(i) < BONE_COUNT);
+    }
+    assert.ok(Math.abs(top - 1.8) < 0.005, `top of the helmet at ${top}`);
+    assert.ok(bottom > -0.001 && bottom < 0.02, `soles at ${bottom}`);
+    assert.equal(g.groups.length, 0, 'one draw call');
+  }
+});
+
+test('kits share geometry and differ only in colour', () => {
+  const a = soldierGeometry(0, TEAM.ALPHA);
+  const b = soldierGeometry(0, TEAM.BRAVO);
+  assert.equal(a.attributes.position, b.attributes.position);
+  assert.equal(a.index, b.index);
+  assert.notEqual(a.attributes.color, b.attributes.color);
+  assert.notDeepEqual(Array.from(a.attributes.color.array.slice(0, 30)), Array.from(b.attributes.color.array.slice(0, 30)));
+});
+
+test('skeleton and anchors of CONTRACT 2.4', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  for (const name of ['pelvis', 'spine1', 'spine2', 'spine3', 'neck', 'head', 'clavicleL', 'clavicleR', 'upperArmL', 'lowerArmL', 'handL', 'upperArmR', 'lowerArmR', 'handR', 'upperLegL', 'lowerLegL', 'footL', 'upperLegR', 'lowerLegR', 'footR']) {
+    assert.ok(BONE_NAMES.includes(name), name);
+    assert.ok(s.object.getObjectByName(name), `bone ${name} in the tree`);
+  }
+  for (const name of ['handR', 'handL', 'head', 'chest']) assert.ok(s.object.getObjectByName(name), `anchor ${name}`);
+  for (const fn of ['setPose', 'update', 'fire', 'reload', 'melee', 'throwEquip', 'flinch', 'die', 'setWeapon']) assert.equal(typeof s.animator[fn], 'function', fn);
+  // Standing idle: head anchor near the 1.64 m head hit zone, eyes about 1.62 m.
+  run(s, makeView(), 1);
+  const head = worldPoint(s.anchors.head, 0, 0, 0);
+  assert.ok(Math.abs(head.y - 1.64) < 0.06, `head centre at ${head.y}`);
+  s.dispose();
+});
+
+for (const [name, vx, vz, flags] of [
+  ['run', 0, -MOVE.WALK_SPEED, 0],
+  ['sprint', 0, -MOVE.SPRINT_SPEED, PFLAG.SPRINTING],
+  ['strafe', MOVE.WALK_SPEED * MOVE.STRAFE_MULT, 0, 0],
+  ['backpedal', 0, MOVE.WALK_SPEED * MOVE.BACK_MULT, 0],
+  ['diagonal', 3.1, -3.1, 0],
+  ['crouch-walk', 0, -MOVE.CROUCH_SPEED, PFLAG.CROUCHED],
+  ['slow walk', 0, -1.6, 0],
+]) {
+  test(`locomotion: planted feet do not slide (${name})`, () => {
+    const s = createSoldier(env, { team: TEAM.BRAVO, weaponId: 'kr7' });
+    const view = makeView({ vx, vz, flags: BASE | flags });
+    const feet = s.animator.loco.feet;
+    const last = [null, null];
+    let worst = 0;
+    let lowest = Infinity;
+    let stanceFrames = 0;
+    run(s, view, 6, (i) => {
+      for (const [k, bone] of [[0, B.FOOT_L], [1, B.FOOT_R]]) {
+        const ball = worldPoint(s.bones[bone], 0, -FOOT.ankle, -FOOT.ball);
+        assert.ok(Number.isFinite(ball.x + ball.y + ball.z), 'finite pose');
+        if (i > 90) {
+          lowest = Math.min(lowest, ball.y);
+          // Fully planted (not rolling onto the toe): the ball of the foot stays put in the world.
+          const planted = feet[k].planted && feet[k].pitch > -0.05;
+          if (planted && last[k] && last[k].planted) {
+            worst = Math.max(worst, Math.hypot(ball.x - last[k].p.x, ball.z - last[k].p.z));
+            stanceFrames++;
+          }
+          last[k] = { p: ball, planted };
+        }
+      }
+    });
+    assert.ok(stanceFrames > 20, `the gait has stance phases (${stanceFrames} frames)`);
+    assert.ok(worst < 0.004, `stance foot moved ${(worst * 1000).toFixed(2)} mm in one frame`);
+    assert.ok(lowest > -0.02, `foot ${lowest.toFixed(3)} m under the ground`);
+    s.dispose();
+  });
+}
+
+test('locomotion: stride matches the footstep strides of the simulation at full speed', () => {
+  assert.ok(Math.abs(strideFor(MOVE.WALK_SPEED, false, false) - MOVE.STRIDE_WALK) < 0.01);
+  assert.ok(Math.abs(strideFor(MOVE.SPRINT_SPEED, false, true) - MOVE.STRIDE_SPRINT) < 0.01);
+  assert.ok(Math.abs(strideFor(MOVE.CROUCH_SPEED, true, false) * 2 - MOVE.STRIDE_CROUCH) < 0.01);
+  // Footfalls counted by the animator: one per stride of ground covered.
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const view = makeView({ vz: -MOVE.WALK_SPEED });
+  run(s, view, 2);
+  const before = s.animator.loco.plants;
+  const z0 = view.z;
+  run(s, view, 10);
+  const perStep = Math.abs(view.z - z0) / (s.animator.loco.plants - before);
+  assert.ok(Math.abs(perStep - MOVE.STRIDE_WALK) < 0.06, `one footfall every ${perStep.toFixed(3)} m`);
+  s.dispose();
+});
+
+test('crouch brings the head down to the crouched hit zone', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  run(s, makeView({ flags: BASE | PFLAG.CROUCHED }), 1.5);
+  const head = worldPoint(s.anchors.head, 0, 0, 0);
+  assert.ok(head.y > 0.9 && head.y < 1.22, `crouched head centre at ${head.y.toFixed(3)} (hit zone 1.04)`);
+  s.dispose();
+});
+
+for (const id of WEAPON_IDS) {
+  test(`hold: both hands on the ${id} and the muzzle along the view`, () => {
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
+    const muzzle = s.animator.getMuzzle();
+    const weapon = s.animator.getWeaponObject();
+    const gripL = weapon.getObjectByName('gripL');
+    for (const pitch of [-0.9, -0.4, 0, 0.5, 1.0]) {
+      const view = makeView({ pitch, weaponId: id, flags: BASE | PFLAG.ADS });
+      run(s, view, 0.8);
+      // Barrel direction = the muzzle anchor's -Z; it must equal the view direction.
+      muzzle.getWorldQuaternion(q);
+      const dir = v.set(0, 0, -1).applyQuaternion(q).clone();
+      const want = new THREE.Vector3(0, Math.sin(pitch), -Math.cos(pitch));
+      assert.ok(dir.angleTo(want) < 0.01, `${id} pitch ${pitch}: barrel off by ${dir.angleTo(want).toFixed(4)} rad`);
+      // Right hand: the handR anchor sits on the weapon origin.
+      const grip = worldPoint(weapon, 0, 0, 0);
+      const hand = worldPoint(s.anchors.handR, 0, 0, 0);
+      assert.ok(grip.distanceTo(hand) < 0.03, `${id} pitch ${pitch}: grip ${grip.distanceTo(hand).toFixed(3)} m from the right hand`);
+      // Left hand: the palm is on the weapon, on the line of the fore-end behind gripL (or wrapped round the grip).
+      const palm = worldPoint(s.bones[B.HAND_L], 0.014, -0.072, 0.004);
+      const support = worldPoint(gripL, 0, 0, 0);
+      const local = weapon.worldToLocal(palm.clone());
+      const off = WEAPONS[id].holdPose === 'pistol' ? palm.distanceTo(grip) : Math.hypot(local.x - gripL.position.x, local.y - gripL.position.y);
+      assert.ok(off < 0.08, `${id} pitch ${pitch}: left palm ${off.toFixed(3)} m off the weapon`);
+      assert.ok(palm.distanceTo(support) < 0.3, `${id} pitch ${pitch}: left palm ${palm.distanceTo(support).toFixed(3)} m from gripL`);
+    }
+    s.dispose();
+  });
+}
+
+test('gestures run without breaking the pose', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const a = s.animator;
+  const view = makeView({ vz: -2 });
+  const calls = [() => a.fire(), () => a.reload(true), () => a.melee(), () => a.throwEquip('frag'), () => a.flinch(1, 0), () => a.setWeapon('p9'), () => a.setWeapon('hammer'), () => a.fire(), () => a.reload(false), () => a.setWeapon('longbow'), () => a.fire()];
+  for (const call of calls) {
+    call();
+    run(s, view, 0.7, () => {
+      for (let i = 0; i < BONE_COUNT; i++) {
+        const e = s.bones[i].matrixWorld.elements;
+        assert.ok(Number.isFinite(e[12] + e[13] + e[14] + e[0] + e[5] + e[10]), `bone ${BONE_NAMES[i]} is finite`);
+      }
+    });
+  }
+  // Airborne and sliding states.
+  run(s, makeView({ flags: PFLAG.ALIVE, vy: 4, vz: -4 }), 0.4);
+  run(s, makeView({ flags: BASE | PFLAG.SLIDING | PFLAG.CROUCHED, vz: -8 }), 0.5);
+  const pelvis = worldPoint(s.bones[B.PELVIS], 0, 0, 0);
+  assert.ok(pelvis.y < 0.5, `sliding pelvis at ${pelvis.y.toFixed(2)}`);
+  s.dispose();
+});
+
+for (const variant of DEATH_VARIANTS) {
+  for (const mirror of [false, true]) {
+    test(`death: ${variant}${mirror ? ' (mirrored)' : ''} ends in a body lying on the ground`, () => {
+      const s = createSoldier(env, { team: TEAM.BRAVO, weaponId: 'kr7' });
+      const view = makeView({ x: 3, z: -2, yaw: 0.7 });
+      run(s, view, 0.5);
+      s.animator.die(0, 1, false, { variant, mirror });
+      s.animator.setGround(0, 0);
+      run(s, view, 3);
+      assert.ok(s.animator.deathDone);
+      let highest = 0;
+      for (let i = 0; i < BONE_COUNT; i++) {
+        const p = worldPoint(s.bones[i], 0, 0, 0);
+        assert.ok(Number.isFinite(p.x + p.y + p.z));
+        assert.ok(p.y > 0.02, `${BONE_NAMES[i]} at ${p.y.toFixed(3)} is in the ground`);
+        highest = Math.max(highest, p.y);
+      }
+      assert.ok(highest < 0.62, `highest joint ${highest.toFixed(2)} m: the body is not lying down`);
+      assert.ok(worldPoint(s.bones[B.PELVIS], 0, 0, 0).y < 0.3);
+      assert.ok(worldPoint(s.bones[B.HEAD], 0, 0, 0).y < 0.4);
+      // The root stays where the soldier died.
+      assert.ok(Math.abs(s.object.position.x - 3) < 1e-6 && Math.abs(s.object.position.z + 2) < 1e-6);
+      // reset() brings the same instance back to life (pooled reuse).
+      s.animator.reset();
+      run(s, makeView(), 0.5);
+      assert.ok(worldPoint(s.anchors.head, 0, 0, 0).y > 1.5);
+      assert.equal(s.animator.dead, false);
+      s.dispose();
+    });
+  }
+}
+
+// Stance changes arrive as flag flips while the velocity is still changing. Whatever the
+// order, no joint may teleport: the limit below is a sprinting foot in mid-swing (about 12 m/s
+// relative to the body) with a margin, far below the 0.5 - 0.8 m of a foot or knee that pops.
+test('continuity: no joint jumps through any change of stance', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const joints = [B.HEAD, B.PELVIS, B.HAND_L, B.HAND_R, B.LOARM_L, B.LOARM_R, B.SHIN_L, B.SHIN_R, B.FOOT_L, B.FOOT_R];
+  const prev = joints.map(() => new THREE.Vector3());
+  const air = (2 * MOVE.JUMP_VELOCITY) / MOVE.GRAVITY;
+  /** [flags, forward speed, strafe speed] */
+  const STATES = {
+    idle: [0, 0, 0],
+    walk: [0, 1.8, 0],
+    run: [0, MOVE.WALK_SPEED, 0],
+    sprint: [PFLAG.SPRINTING, MOVE.SPRINT_SPEED, 0],
+    strafe: [0, 0, 3.8],
+    back: [0, -3.4, 0],
+    crouch: [PFLAG.CROUCHED, 0, 0],
+    crouchwalk: [PFLAG.CROUCHED, MOVE.CROUCH_SPEED, 0],
+    slide: [PFLAG.SLIDING | PFLAG.CROUCHED, 6, 0],
+    jump: [0, 4, 0],
+    ads: [PFLAG.ADS, 2.5, 1],
+  };
+  const names = Object.keys(STATES);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const view = makeView();
+  let fwd = 0;
+  let side = 0;
+  let worst = 0;
+  let where = '';
+  let last = 'idle';
+  for (let n = 0; n < 220; n++) {
+    let name = n < names.length * 2 ? names[(n * 5) % names.length] : names[Math.floor(rnd() * names.length)];
+    // (The simulation only starts a slide out of a sprint.)
+    if (name === 'slide' && last !== 'sprint') name = 'sprint';
+    const [flags, f, sd] = STATES[name];
+    const frames = 12 + Math.floor(rnd() * 70);
+    const turn = rnd() < 0.3 ? (rnd() - 0.5) * 5 : 0;
+    for (let i = 0; i < frames; i++) {
+      const t = i * DT;
+      fwd += (f - fwd) * Math.min(1, DT * 10);
+      side += (sd - side) * Math.min(1, DT * 10);
+      view.yaw += turn * DT;
+      const c = Math.cos(view.yaw);
+      const sn = Math.sin(view.yaw);
+      view.vx = side * c - fwd * sn;
+      view.vz = -side * sn - fwd * c;
+      view.x += view.vx * DT;
+      view.z += view.vz * DT;
+      view.flags = BASE | flags;
+      view.vy = 0;
+      view.y = 0;
+      if (name === 'jump' && t < air) {
+        view.flags &= ~PFLAG.ON_GROUND;
+        view.vy = MOVE.JUMP_VELOCITY - MOVE.GRAVITY * t;
+        view.y = MOVE.JUMP_VELOCITY * t - 0.5 * MOVE.GRAVITY * t * t;
+      }
+      s.animator.setPose(view);
+      s.animator.update(DT);
+      for (let j = 0; j < joints.length; j++) {
+        const p = s.animator.pose.mp[joints[j]];
+        assert.ok(Number.isFinite(p.x + p.y + p.z), `${BONE_NAMES[joints[j]]} is not finite in ${name}`);
+        const d = p.distanceTo(prev[j]);
+        if (n > 0 && d > worst) {
+          worst = d;
+          where = `${BONE_NAMES[joints[j]]} ${last} -> ${name} after ${t.toFixed(2)} s`;
+        }
+        prev[j].copy(p);
+      }
+    }
+    last = name;
+  }
+  assert.ok(worst < 0.33, `largest move in one frame: ${(worst * 100).toFixed(1)} cm (${where})`);
+  s.dispose();
+});
+
+test('a soldier that appears crouched and still is already down on one knee', () => {
+  const s = createSoldier(env, { team: TEAM.BRAVO, weaponId: 'kr7' });
+  const view = makeView({ flags: BASE | PFLAG.CROUCHED });
+  s.animator.setPose(view);
+  s.animator.reset();
+  run(s, view, DT);
+  const first = worldPoint(s.bones[B.PELVIS], 0, 0, 0).y;
+  run(s, view, 1.5);
+  const settled = worldPoint(s.bones[B.PELVIS], 0, 0, 0).y;
+  assert.ok(first < 0.45, `pelvis at ${first.toFixed(2)} m on the first frame`);
+  assert.ok(Math.abs(first - settled) < 0.03, `it settles from ${first.toFixed(3)} to ${settled.toFixed(3)}`);
+  // Rear foot behind the hips, on its toes; front foot flat.
+  const rear = worldPoint(s.bones[B.FOOT_R], 0, 0, 0);
+  const front = worldPoint(s.bones[B.FOOT_L], 0, 0, 0);
+  assert.ok(rear.z > 0.15 && rear.y > 0.14 && front.z < -0.1 && front.y < 0.13, `ankles at ${front.z.toFixed(2)}, ${front.y.toFixed(2)} / ${rear.z.toFixed(2)}, ${rear.y.toFixed(2)}`);
+  s.dispose();
+});
+
+test('the support arm keeps a bend in the elbow on long guns', () => {
+  for (const id of WEAPON_IDS) {
+    const def = WEAPONS[id];
+    if (def.holdPose === 'pistol' || def.action === 'pump') continue;
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
+    run(s, makeView({ weaponId: id, flags: BASE | PFLAG.ADS }), 1);
+    const P = s.animator.pose;
+    const reach = P.mp[B.HAND_L].distanceTo(P.mp[B.UPARM_L]);
+    assert.ok(reach < 0.53, `${id}: support arm stretched to ${reach.toFixed(3)} m of 0.545`);
+    s.dispose();
+  }
+});
+
+// pose.js writes Quaternion components directly (no float may pass through a call that is not
+// inlined) and the animator writes the root's quaternion and euler side by side. Both lean on
+// how three.js stores them; this is the check that an upgrade has not changed that.
+test('quaternion helpers and the root orientation agree with three.js', () => {
+  const e = new THREE.Euler();
+  const m = new THREE.Matrix4();
+  const a = new THREE.Quaternion();
+  const b = new THREE.Quaternion();
+  const same = (x, y, what) => assert.ok(Math.abs(x.dot(y)) > 1 - 1e-9, `${what}: ${x.toArray()} vs ${y.toArray()}`);
+  let seed = 3;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296) * 2 - 1;
+  for (let i = 0; i < 200; i++) {
+    ANG[0] = rnd() * 3;
+    ANG[1] = rnd() * 3;
+    ANG[2] = rnd() * 3;
+    same(quatYXZ(a), b.setFromEuler(e.set(ANG[0], ANG[1], ANG[2], 'YXZ')), 'YXZ');
+    same(quatZXY(a), b.setFromEuler(e.set(ANG[0], ANG[1], ANG[2], 'ZXY')), 'ZXY');
+    m.makeRotationFromEuler(e.set(rnd() * 3, rnd() * 3, rnd() * 3));
+    for (let k = 0; k < 9; k++) BASIS[k] = m.elements[Math.floor(k / 3) * 4 + (k % 3)];
+    same(quatFromBasis(a), b.setFromRotationMatrix(m), 'basis');
+    a.setFromEuler(e.set(rnd(), rnd(), rnd()));
+    b.setFromEuler(e.set(rnd(), rnd(), rnd()));
+    const t = rnd() * 0.5 + 0.5;
+    const want = a.clone().slerp(b, t);
+    BLEND[0] = t;
+    same(slerpBy(a, b), want, 'slerp');
+  }
+  // The onChange hook still runs: an Object3D's euler follows a quaternion written by a helper.
+  const node = new THREE.Object3D();
+  node.rotation.order = 'YXZ';
+  ANG[0] = 0;
+  ANG[1] = 0.8;
+  ANG[2] = 0;
+  quatYXZ(node.quaternion);
+  assert.ok(Math.abs(node.rotation.y - 0.8) < 1e-9);
+
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  for (const yaw of [0, 0.7, -2.4, 3.1]) {
+    s.animator.setPose(makeView({ yaw, x: 2, z: -3 }));
+    s.animator.update(DT);
+    assert.ok(Math.abs(s.object.rotation.y - yaw) < 1e-9 && s.object.rotation.x === 0 && s.object.rotation.z === 0);
+    same(s.object.quaternion, b.setFromEuler(e.set(0, yaw, 0, 'YXZ')), 'root');
+    s.object.updateMatrixWorld(true);
+    const fwd = v.set(0, 0, -1).transformDirection(s.object.matrixWorld);
+    assert.ok(Math.abs(fwd.x + Math.sin(yaw)) < 1e-6 && Math.abs(fwd.z + Math.cos(yaw)) < 1e-6, 'yaw 0 faces -Z, positive yaw turns left');
+  }
+  s.dispose();
+});
+
+test('kneeling: turning on the spot shuffles the feet without bobbing the body', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const view = makeView({ flags: BASE | PFLAG.CROUCHED });
+  run(s, view, 1.5);
+  let low = Infinity;
+  let high = -Infinity;
+  let steps = 0;
+  let wasDown = true;
+  run(s, view, 4, () => {
+    view.yaw += 1.6 * DT;
+    const y = s.animator.pose.pelvis.y;
+    low = Math.min(low, y);
+    high = Math.max(high, y);
+    const down = s.animator.loco.feet[1].planted;
+    if (wasDown && !down) steps++;
+    wasDown = down;
+  });
+  assert.ok(steps >= 3, `the rear foot re-placed itself ${steps} times in a full turn`);
+  assert.ok(high - low < 0.05, `pelvis between ${low.toFixed(3)} and ${high.toFixed(3)} m`);
+  s.dispose();
+});

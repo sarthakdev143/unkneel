@@ -1,0 +1,119 @@
+// docs/CONTRACT.md mirrors parts of shared/. These checks fail when the two
+// drift apart, so "the text and the code agree" is enforced, not hoped for.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { EV } from '../shared/events.js';
+import { EVENT_WIRE, PLAYER_STATE_WIRE_LENGTH } from '../shared/protocol.js';
+import { PLAYER_STATE_FIELDS } from '../shared/playerState.js';
+import * as constants from '../shared/constants.js';
+import { PROP_LIST } from '../shared/props.js';
+import { WEAPON_LIST } from '../shared/weapons.js';
+
+const root = new URL('..', import.meta.url);
+const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
+const doc = read('docs/CONTRACT.md');
+
+function section(startHeading, endHeading) {
+  const a = doc.indexOf(startHeading);
+  assert.ok(a >= 0, `heading "${startHeading}" exists`);
+  const b = endHeading ? doc.indexOf(endHeading, a + startHeading.length) : doc.length;
+  assert.ok(b > a, `heading "${endHeading}" follows`);
+  return doc.slice(a, b);
+}
+
+test('section 3 reproduces shared/types.js verbatim', () => {
+  const part = section('## 3. Data shapes', '## 4. Protocol');
+  const m = part.match(/```js\n([\s\S]*?)\n```/);
+  assert.ok(m, 'section 3 has a js block');
+  assert.equal(m[1].trimEnd(), read('shared/types.js').trimEnd());
+});
+
+test('the EV tables of section 8 and shared/events.js list the same names and strings', () => {
+  const part = section('## 8. Event bus', '## 9. Client module APIs');
+  const rows = new Map();
+  for (const m of part.matchAll(/^\| `([A-Z][A-Z0-9_]*)` \| `([a-z]+:[a-z]+)` \|/gm)) {
+    assert.ok(!rows.has(m[1]), `${m[1]} is documented once`);
+    rows.set(m[1], m[2]);
+  }
+  assert.deepEqual(Object.fromEntries([...rows].sort()), Object.fromEntries(Object.entries(EV).sort()));
+  // Every EV.NAME mentioned anywhere in the contract exists.
+  for (const m of doc.matchAll(/\bEV\.([A-Z][A-Z0-9_]*)\b/g)) {
+    if (m[1] === 'UPPER_SNAKE') continue; // the naming rule in 2.5
+    assert.ok(m[1] in EV, `EV.${m[1]} (mentioned in the contract) exists`);
+  }
+});
+
+test('the event wire table of 4.5 matches EVENT_WIRE', () => {
+  const part = section('### 4.5 Hot message layouts', '### 4.6');
+  for (const [type, code, fields] of EVENT_WIRE) {
+    const want = `| \`${type}\` | ${code} | ${fields.map(([n, k]) => `\`${n}:${k}\``).join(' ')} |`;
+    assert.ok(part.includes(want), `row for ${type}: ${want}`);
+  }
+  const documented = [...part.matchAll(/^\| `([a-z]+)` \| (\d+) \| `/gm)].map((m) => m[1]);
+  assert.deepEqual(documented, EVENT_WIRE.map((d) => d[0]));
+});
+
+test('the self wire table of 4.5 matches PLAYER_STATE_FIELDS', () => {
+  const part = section('### 4.5 Hot message layouts', '### 4.6');
+  let k = 0;
+  for (const [name, kind] of PLAYER_STATE_FIELDS) {
+    const width = kind === 'n2' || kind === 'w2' ? 2 : 1;
+    const index = width === 2 ? `${k}–${k + 1}` : `${k}`;
+    assert.ok(part.includes(`| ${index} | \`${name}\` | \`${kind}\` |`) || part.includes(` ${index} | \`${name}\` | \`${kind}\` |`), `${index} ${name} ${kind}`);
+    k += width;
+  }
+  assert.equal(k, PLAYER_STATE_WIRE_LENGTH);
+  assert.ok(part.includes(`Total wire length: ${PLAYER_STATE_WIRE_LENGTH} elements.`));
+});
+
+test('the design tokens of 10.2 are exactly shared/ui/tokens.css', () => {
+  const part = section('### 10.2 Design tokens', '### 10.3');
+  const m = part.match(/```css\n([\s\S]*?)\n```/);
+  assert.ok(m);
+  const css = read('shared/ui/tokens.css');
+  assert.equal(css.slice(css.indexOf(':root {')).trimEnd(), m[1].trimEnd());
+  // layers.css sizes exactly the elements of 10.1 and nothing a UI owner styles.
+  const layers = read('shared/ui/layers.css');
+  for (const sel of ['#app', '#gl', '.bl-layer', '#layer-hud', '#layer-shell', '#layer-overlay', '#layer-dev']) assert.ok(layers.includes(`${sel} {`), sel);
+  for (const sel of ['#gl', '#layer-hud', '#layer-shell', '#layer-overlay', '#layer-dev']) assert.ok(section('### 10.1 DOM layers', '### 10.2').includes(`id="${sel.slice(1)}"`), `10.1 declares ${sel}`);
+});
+
+test('the constants digest of 13.1 quotes the real values', () => {
+  const part = section('### 13.1 Constants digest', '### 13.2');
+  const block = part.match(/```js\n([\s\S]*?)\n```/)[1];
+  let checked = 0;
+  for (const line of block.split('\n')) {
+    const m = line.match(/^([A-Z][A-Z0-9_]*) = ([^/]+?)\s*(\/\/.*)?$/);
+    if (!m || !(m[1] in constants)) continue;
+    const actual = constants[m[1]];
+    const text = m[2].trim();
+    if (typeof actual === 'number') {
+      const quoted = Number(text);
+      if (Number.isNaN(quoted)) continue; // expressions such as 1 / 60
+      assert.ok(Math.abs(quoted - actual) < 1e-4, `${m[1]}: contract says ${text}, code has ${actual}`);
+      checked++;
+    } else if (typeof actual === 'string') {
+      assert.equal(text.replace(/^'|'$/g, ''), actual, m[1]);
+      checked++;
+    } else if (actual && typeof actual === 'object' && !Array.isArray(actual) && Object.values(actual).every((v) => typeof v === 'number')) {
+      const quoted = Object.fromEntries([...text.matchAll(/([A-Za-z_][A-Za-z0-9_]*): (-?[0-9.]+)/g)].map((x) => [x[1], Number(x[2])]));
+      assert.deepEqual(quoted, { ...actual }, m[1]);
+      checked++;
+    }
+  }
+  assert.ok(checked >= 60, `enough constants were compared (${checked})`);
+});
+
+test('catalogue facts quoted in prose stay true', () => {
+  const props = section('### 13.5 Props', '### 13.6');
+  assert.ok(props.includes(`${PROP_LIST.length} props.`));
+  for (const p of PROP_LIST) {
+    assert.ok(props.includes(`| \`${p.id}\` |`), `prop ${p.id} has a row`);
+    if (p.decals) assert.ok(props.split('**decals**')[1].split('\n\n')[0].includes(`\`${p.id}\``), `${p.id} is listed as taking decals`);
+  }
+  const weapons = section('### 13.2 Weapons', '### 13.3');
+  for (const w of WEAPON_LIST) assert.ok(weapons.includes(`| ${w.index} | \`${w.id}\` | ${w.name} |`), `weapon ${w.id}`);
+  // Renamed or removed things must not linger in the text.
+  for (const stale of ['CMD_STARVE_REPEAT_TICKS', 'client/src/core/events.js`,', 'ui/styles/tokens.css` (exactly']) assert.ok(!doc.includes(stale), `stale reference: ${stale}`);
+});

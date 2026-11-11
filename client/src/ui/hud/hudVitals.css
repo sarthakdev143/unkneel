@@ -1,0 +1,274 @@
+/* BREACHLINE HUD: the two bottom clusters. Health and identity on the left,
+   weapon, ammunition and equipment on the right. */
+
+/* ----------------------------------------------------------------- vitals --- */
+.hud-vitals {
+  position: absolute;
+  left: var(--hud-m);
+  bottom: var(--hud-m);
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--hud-px) * 12);
+  padding: calc(var(--hud-px) * 12) calc(var(--hud-px) * 16) calc(var(--hud-px) * 12) calc(var(--hud-px) * 14);
+  opacity: 1;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.hud-vitals.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+/* Damage flash: a red wash over the plate that the hit handler pulses. */
+.hud-vitals__flash {
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--bl-color-hostile);
+  background: rgba(229, 83, 60, 0.3);
+  opacity: 0;
+  pointer-events: none;
+}
+/* Each bottom plate carries a keyline on its screen-edge side: it anchors the cluster to its
+   corner and takes the state colour (red at low health, amber on a low magazine). */
+.hud-vitals::before,
+.hud-weapon::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: var(--hud-line);
+  background: var(--bl-color-text);
+  opacity: 0.55;
+  transition: background-color var(--bl-dur-base) var(--bl-ease), opacity var(--bl-dur-base) var(--bl-ease);
+}
+.hud-vitals::before {
+  left: -1px;
+}
+.hud-weapon::before {
+  right: -1px;
+}
+.hud-vitals.is-low {
+  border-color: rgba(229, 83, 60, 0.5);
+}
+.hud-vitals.is-low::before {
+  background: var(--bl-color-hostile);
+  opacity: 1;
+}
+.hud-weapon.is-low::before {
+  background: var(--bl-color-warn);
+  opacity: 1;
+}
+.hud-weapon.is-empty::before {
+  background: var(--bl-color-danger);
+  opacity: 1;
+}
+.hud-vitals__icon {
+  --hud-glyph-h: calc(var(--hud-px) * 16);
+  margin-bottom: calc(var(--hud-px) * 6);
+}
+.hud-vitals__num {
+  min-width: calc(var(--hud-px) * 60);
+  font-size: var(--hud-2xl);
+  font-weight: var(--bl-weight-bold);
+  letter-spacing: 0.01em;
+  line-height: 0.8;
+  transform-origin: left bottom;
+}
+.hud-vitals__col {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hud-px) * 8);
+  padding-bottom: calc(var(--hud-px) * 1);
+}
+.hud-vitals__meta {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 7);
+  font-size: var(--hud-xs);
+  letter-spacing: var(--bl-tracking-wider);
+  white-space: nowrap;
+}
+.hud-vitals__chip {
+  width: calc(var(--hud-px) * 7);
+  height: calc(var(--hud-px) * 7);
+  background: var(--bl-color-text-dim);
+  box-shadow: 0 0 0 1px var(--hud-ink);
+}
+.hud-vitals__chip.is-alpha {
+  background: var(--bl-color-alpha);
+}
+.hud-vitals__chip.is-bravo {
+  background: var(--bl-color-bravo);
+}
+.hud-vitals__name {
+  max-width: calc(var(--hud-px) * 128);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-vitals__team {
+  color: var(--bl-color-text-dim);
+}
+.hud-vitals__bar {
+  width: calc(var(--hud-px) * 200);
+  height: calc(var(--hud-px) * 5);
+}
+.hud-vitals__bar > .hud-vitals__ghost {
+  background: var(--bl-color-hostile);
+}
+/* Quarter notches: a functional scale, not decoration. */
+.hud-vitals__notches {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--hud-ink), var(--hud-ink)) 25% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--hud-ink), var(--hud-ink)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--hud-ink), var(--hud-ink)) 75% 0 / 1px 100% no-repeat;
+}
+.hud-vitals.is-low .hud-vitals__num,
+.hud-vitals.is-low .hud-vitals__icon {
+  color: var(--bl-color-hostile);
+}
+.hud-vitals.is-low .hud-vitals__bar > .hud-vitals__fill {
+  background: var(--bl-color-hostile);
+}
+.hud-vitals.is-low .hud-vitals__bar > .hud-vitals__ghost {
+  background: rgba(230, 232, 234, 0.42);
+}
+.hud-vitals.is-low .hud-vitals__icon {
+  animation: hud-beat 900ms var(--bl-ease) infinite;
+}
+@keyframes hud-beat {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ----------------------------------------------------------------- weapon --- */
+.hud-weapon {
+  position: absolute;
+  right: var(--hud-m);
+  bottom: var(--hud-m);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(var(--hud-px) * 9);
+  padding: calc(var(--hud-px) * 12) calc(var(--hud-px) * 14) calc(var(--hud-px) * 11) calc(var(--hud-px) * 16);
+  opacity: 1;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.hud-weapon.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+.hud-weapon__title {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 9);
+  font-size: var(--hud-md);
+  white-space: nowrap;
+}
+.hud-weapon__main {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--hud-px) * 18);
+}
+.hud-weapon__glyph {
+  --hud-glyph-h: calc(var(--hud-px) * 30);
+  margin-bottom: calc(var(--hud-px) * 1);
+  opacity: 0.94;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.hud-weapon.is-switching .hud-weapon__glyph {
+  opacity: 0.4;
+}
+.hud-weapon__ammo {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--hud-px) * 9);
+  transform-origin: right bottom;
+}
+.hud-weapon__mag {
+  min-width: 2ch;
+  text-align: right;
+  font-size: var(--hud-2xl);
+  font-weight: var(--bl-weight-bold);
+  letter-spacing: 0.01em;
+  line-height: 0.8;
+}
+.hud-weapon__slash {
+  align-self: center;
+  width: var(--hud-line);
+  height: calc(var(--hud-px) * 18);
+  background: var(--bl-color-text-dim);
+  transform: skewX(-16deg);
+}
+.hud-weapon__res {
+  min-width: 3ch;
+  font-size: var(--hud-lg);
+  color: var(--bl-color-text-dim);
+  letter-spacing: 0.04em;
+}
+.hud-weapon__res.is-empty {
+  color: var(--bl-color-danger);
+}
+.hud-weapon.is-low .hud-weapon__mag {
+  color: var(--bl-color-warn);
+}
+.hud-weapon.is-empty .hud-weapon__mag {
+  color: var(--bl-color-danger);
+}
+.hud-weapon__gauge {
+  width: calc(var(--hud-px) * 236);
+  height: calc(var(--hud-px) * 4);
+}
+.hud-weapon__gauge > .hud-weapon__gaugefill {
+  transform-origin: right center;
+}
+.hud-weapon.is-low .hud-weapon__gaugefill {
+  background: var(--bl-color-warn);
+}
+/* One cell per round for a small magazine, an even split of a large one (--hud-cell, set per weapon). */
+.hud-weapon__gauge {
+  --hud-cell: 10%;
+}
+.hud-weapon__gaugecuts {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to right, transparent 0, transparent calc(var(--hud-cell) - 1px), var(--hud-ink) calc(var(--hud-cell) - 1px), var(--hud-ink) var(--hud-cell));
+}
+.hud-weapon__kit {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 14);
+  font-size: var(--hud-sm);
+}
+.hud-equip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 6);
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.hud-equip.is-empty {
+  opacity: 0.4;
+}
+.hud-equip__glyph {
+  --hud-glyph-h: calc(var(--hud-px) * 17);
+}
+.hud-equip__count {
+  min-width: 1ch;
+  font-size: var(--hud-md);
+}
+.hud-weapon__alt {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 7);
+  padding-left: calc(var(--hud-px) * 14);
+  border-left: 1px solid var(--bl-color-rule-strong);
+  color: var(--bl-color-text-dim);
+  white-space: nowrap;
+}
+.hud-weapon__altglyph {
+  --hud-glyph-h: calc(var(--hud-px) * 13);
+}

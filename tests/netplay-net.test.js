@@ -1,0 +1,377 @@
+// ctx.net against a fake WebSocket and manual timers (CONTRACT 9.2): hello /
+// welcome, the status events, ping / pong, the receive queue, reconnect
+// back-off, the closes that are final, liveness and the dev latency simulator.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createNet } from '../client/src/net/index.js';
+import { createEventBus, EV } from '../shared/events.js';
+import { PROTOCOL_VERSION, S2C, C2S, encode, decode, encodePong } from '../shared/protocol.js';
+import { BUILD_ID } from '../shared/build.js';
+import { WS_CLOSE, PING_INTERVAL_MS } from '../shared/constants.js';
+
+/** `devTools: 'default'` leaves the option out, as the app does. */
+function harness({ search = '', devTools = true } = {}) {
+  const t = { now: 0, list: [], next: 1 };
+  const timers = {
+    setTimeout(fn, ms) {
+      const id = t.next++;
+      t.list.push({ id, at: t.now + Math.max(0, ms), fn });
+      return id;
+    },
+    clearTimeout(id) {
+      t.list = t.list.filter((x) => x.id !== id);
+    },
+  };
+  const advance = (ms) => {
+    const end = t.now + ms;
+    for (;;) {
+      t.list.sort((a, b) => a.at - b.at || a.id - b.id);
+      const due = t.list[0];
+      if (!due || due.at > end) break;
+      t.list.shift();
+      // A timer that is overdue (the clock was moved on without running timers) fires late, at the current time.
+      t.now = Math.max(t.now, due.at);
+      due.fn();
+    }
+    t.now = end;
+  };
+  /** The page is not running for `ms`: the clock moves on, no timer fires until the next advance(). */
+  const sleep = (ms) => {
+    t.now += ms;
+  };
+  /** @type {any[]} */
+  const sockets = [];
+  class FakeSocket {
+    constructor(url) {
+      this.url = url;
+      this.readyState = 0;
+      this.sent = [];
+      this.closed = null;
+      sockets.push(this);
+    }
+    send(data) {
+      this.sent.push(data);
+    }
+    close(code) {
+      this.closed = code === undefined ? 1005 : code;
+      this.readyState = 3;
+    }
+    // --- test side ---
+    open() {
+      this.readyState = 1;
+      this.onopen?.();
+    }
+    receive(data) {
+      this.onmessage?.({ data });
+    }
+    drop(code = 1006) {
+      this.readyState = 3;
+      this.onclose?.({ code });
+    }
+    messages() {
+      return this.sent.map((s) => decode(s));
+    }
+  }
+  const events = createEventBus();
+  const statuses = [];
+  events.on(EV.NET_STATUS, (p) => statuses.push(`${p.status}:${p.attempt}:${p.intentional}`));
+  const errors = [];
+  const commands = new Map();
+  const options = { WebSocket: FakeSocket, location: { protocol: 'https:', host: 'play.example:8443', search }, now: () => t.now, timers, random: () => 0.5 };
+  if (devTools !== 'default') options.devTools = devTools;
+  const net = createNet(options);
+  net.init({ events, debug: { reportError: (s, e) => errors.push(e), registerCommand: (name, fn) => commands.set(name, fn) } });
+  const welcome = () => encode(S2C.WELCOME, { v: PROTOCOL_VERSION, build: BUILD_ID, serverTime: 123456, tickRate: 60, snapshotRate: 30, maxPlayers: 12, maps: [{ id: 'testrange', name: 'Test Range', blurb: '' }], defaultMapId: 'testrange' });
+  /** Bring the connection to `open`. */
+  const establish = () => {
+    net.connect();
+    const s = sockets[sockets.length - 1];
+    s.open();
+    s.receive(welcome());
+    return s;
+  };
+  return { net, t, advance, sleep, sockets, statuses, errors, commands, welcome, establish, events };
+}
+
+test('net: connect says hello, is open only once welcome arrived, and queues everything else', () => {
+  const h = harness();
+  assert.equal(h.net.getStatus(), 'idle');
+  assert.equal(h.net.send('x'), false);
+  h.net.connect();
+  h.net.connect(); // no-op while connecting
+  assert.equal(h.sockets.length, 1);
+  const s = h.sockets[0];
+  assert.equal(s.url, 'wss://play.example:8443/ws');
+  assert.equal(h.net.getStatus(), 'connecting');
+  s.open();
+  const first = s.messages();
+  assert.deepEqual(first[0], { t: C2S.HELLO, v: PROTOCOL_VERSION, build: BUILD_ID });
+  assert.equal(first[1].t, C2S.PING, 'the first ping goes out with the hello');
+  assert.equal(h.net.getStatus(), 'connecting', 'socket open is not `open`');
+  assert.equal(h.net.send('early'), false, 'send is refused until welcome');
+  assert.equal(h.net.getWelcome(), null);
+  s.receive(h.welcome());
+  assert.equal(h.net.getStatus(), 'open');
+  assert.equal(h.net.getWelcome().maps[0].id, 'testrange');
+  assert.deepEqual(h.statuses, ['connecting:0:false', 'open:0:false']);
+  h.net.connect(); // no-op while open
+  assert.equal(h.sockets.length, 1);
+
+  assert.equal(h.net.send(encode(C2S.LEAVE_ROOM)), true);
+  assert.equal(s.messages().at(-1).t, C2S.LEAVE_ROOM);
+  s.receive(encode(S2C.ERROR, { code: 'ROOM_FULL', message: 'That room is full.' }));
+  s.receive('not json');
+  s.receive(encode(S2C.KICKED, { reason: 'host' }));
+  assert.equal(h.net.poll().code, 'ROOM_FULL');
+  assert.equal(h.net.poll().t, S2C.KICKED);
+  assert.equal(h.net.poll(), null);
+  assert.equal(h.net.poll(), null);
+});
+
+test('net: pings burst at first, then once a second; pongs drive the clock and the ping', () => {
+  const h = harness();
+  assert.equal(h.net.serverNow(), 0, '0 before the first pong');
+  const s = h.establish();
+  const pings = () => s.messages().filter((m) => m.t === C2S.PING);
+  assert.equal(pings().length, 1);
+  h.advance(999);
+  assert.equal(pings().length, 5, 'a burst of five in the first second');
+  h.advance(PING_INTERVAL_MS * 3);
+  assert.equal(pings().length, 8, 'then one per PING_INTERVAL_MS');
+  // Answer the next ping 30 ms after it left: server clock = client clock + 5000 at the midpoint.
+  h.advance(PING_INTERVAL_MS - 199);
+  const sentAt = pings().at(-1).clientTime;
+  assert.equal(sentAt, h.t.now, 'a ping just left');
+  h.advance(30);
+  s.receive(encodePong(sentAt, sentAt + 15 + 5000));
+  assert.ok(Math.abs(h.net.getPing() - (h.t.now - sentAt)) < 1.01);
+  assert.ok(Math.abs(h.net.serverNow() - (h.t.now + 5000)) < 1.01, `server time follows (${h.net.serverNow()} vs ${h.t.now + 5000})`);
+  h.advance(500);
+  assert.ok(Math.abs(h.net.serverNow() - (h.t.now + 5000)) < 1.01, 'and keeps running between pongs');
+  assert.ok(Math.abs(h.net.serverTimeAt(h.t.now - 12) - (h.net.serverNow() - 12)) < 1e-6, 'a frame timestamp maps onto the same clock');
+});
+
+test('net: an unintentional close retries with back-off 1, 2, 4, 8, 8 s', () => {
+  const h = harness();
+  const s = h.establish();
+  s.drop(1006);
+  assert.equal(h.net.getStatus(), 'closed');
+  assert.equal(h.net.send('x'), false);
+  const waits = [1000, 2000, 4000, 8000, 8000];
+  for (let i = 0; i < waits.length; i++) {
+    h.advance(waits[i] - 1);
+    assert.equal(h.sockets.length, i + 1, `no attempt before ${waits[i]} ms`);
+    h.advance(1);
+    assert.equal(h.sockets.length, i + 2, `attempt ${i + 1} after ${waits[i]} ms`);
+    assert.equal(h.net.getStatus(), 'connecting');
+    h.sockets.at(-1).drop(1006);
+  }
+  assert.deepEqual(h.statuses.slice(2, 8), ['closed:0:false', 'connecting:1:false', 'closed:1:false', 'connecting:2:false', 'closed:2:false', 'connecting:3:false']);
+  // A successful welcome resets the attempt counter.
+  h.advance(8000);
+  const again = h.sockets.at(-1);
+  again.open();
+  again.receive(h.welcome());
+  assert.equal(h.statuses.at(-1), 'open:0:false');
+  again.drop(WS_CLOSE.SHUTDOWN);
+  h.advance(1000);
+  assert.equal(h.net.getStatus(), 'connecting', 'a restarting server is retried from 1 s again');
+});
+
+for (const [name, code] of [['VERSION (4001)', WS_CLOSE.VERSION], ['ABUSE (4008)', WS_CLOSE.ABUSE]]) {
+  test(`net: no reconnect after close ${name}`, () => {
+    const h = harness();
+    const s = h.establish();
+    s.receive(encode(S2C.ERROR, { code: 'VERSION', message: 'Client and server builds differ. Reload the page.' }));
+    s.drop(code);
+    assert.equal(h.net.getStatus(), 'closed');
+    assert.equal(h.statuses.filter((x) => x.startsWith('closed')).length, 1, 'closed is announced once');
+    assert.equal(h.statuses.at(-1), 'closed:0:false', 'not intentional: the app shows the overlay');
+    h.advance(60000);
+    assert.equal(h.sockets.length, 1, 'stays closed');
+    assert.equal(h.net.poll().code, 'VERSION', 'what arrived before the close is still delivered to the game');
+    // Only an explicit connect() tries again.
+    h.net.connect();
+    assert.equal(h.sockets.length, 2);
+    assert.equal(h.net.getStatus(), 'connecting');
+  });
+}
+
+test('net: disconnect() is intentional, final, and closes the socket normally', () => {
+  const h = harness();
+  const s = h.establish();
+  h.net.disconnect();
+  assert.equal(s.closed, WS_CLOSE.NORMAL);
+  assert.equal(h.net.getStatus(), 'closed');
+  assert.equal(h.statuses.at(-1), 'closed:0:true');
+  h.advance(60000);
+  assert.equal(h.sockets.length, 1);
+  assert.equal(h.t.list.length, 0, 'no timer is left armed');
+  s.receive(encode(S2C.KICKED, { reason: 'host' }));
+  assert.equal(h.net.poll(), null, 'a detached socket delivers nothing');
+});
+
+test('net: a manual connect() during the back-off starts over at once', () => {
+  const h = harness();
+  const s = h.establish();
+  s.drop(1006);
+  h.advance(1000);
+  h.sockets.at(-1).drop(1006); // attempt 1 failed; next retry in 2 s
+  h.net.connect();
+  assert.equal(h.sockets.length, 3);
+  assert.equal(h.statuses.at(-1), 'connecting:0:false', 'the attempt counter starts over');
+  h.advance(5000);
+  assert.equal(h.sockets.length, 3, 'the pending retry was cancelled');
+});
+
+test('net: liveness: no welcome for 10 s, or silence while open, counts as a lost connection', () => {
+  const h = harness();
+  h.net.connect();
+  h.sockets[0].open();
+  h.advance(9999);
+  assert.equal(h.net.getStatus(), 'connecting');
+  h.advance(1);
+  assert.equal(h.net.getStatus(), 'closed', 'connect timeout');
+  assert.equal(h.sockets[0].readyState, 3, 'the dead socket was closed');
+  h.advance(1000);
+  const s = h.sockets.at(-1);
+  s.open();
+  s.receive(h.welcome());
+  assert.equal(h.net.getStatus(), 'open');
+  // Pongs keep it alive...
+  for (let i = 0; i < 12; i++) {
+    h.advance(1000);
+    s.receive(encodePong(0, 1));
+  }
+  assert.equal(h.net.getStatus(), 'open');
+  // ...and without any frame it is dropped and retried.
+  h.advance(11000);
+  assert.notEqual(h.sockets.at(-1), s, 'a new attempt was made');
+  assert.ok(h.statuses.includes('closed:0:false'));
+});
+
+/** Answer every ping the socket has sent and not yet had answered. */
+function answerPings(h, s, state) {
+  const pings = s.messages().filter((m) => m.t === C2S.PING);
+  for (; state.answered < pings.length; state.answered++) s.receive(encodePong(pings[state.answered].clientTime, pings[state.answered].clientTime + 5000));
+}
+
+test('net: liveness: a ping timer that wakes up late on a healthy link sends a ping and waits; it never hangs up', () => {
+  const h = harness();
+  const s = h.establish();
+  const state = { answered: 0 };
+  for (let i = 0; i < 8; i++) {
+    h.advance(1000);
+    answerPings(h, s, state);
+  }
+  assert.equal(h.net.getStatus(), 'open');
+  // A hidden tab: the browser wakes the chained timer once a minute. The server answers every ping at once.
+  for (let minute = 0; minute < 5; minute++) {
+    h.sleep(60000);
+    h.advance(0);
+    assert.equal(h.net.getStatus(), 'open', `still open after ${minute + 1} throttled minute(s)`);
+    answerPings(h, s, state);
+  }
+  // A suspended laptop: the pong to the last ping is still queued behind the timer that wakes first.
+  h.advance(1000);
+  h.sleep(45000);
+  h.advance(0);
+  assert.equal(h.net.getStatus(), 'open', 'silence measured across a sleep proves nothing');
+  answerPings(h, s, state);
+  for (let i = 0; i < 12; i++) {
+    h.advance(1000);
+    answerPings(h, s, state);
+  }
+  assert.equal(h.net.getStatus(), 'open');
+  assert.equal(h.sockets.length, 1, 'one socket all along');
+  assert.equal(h.commands.get('net.stats')().timeouts, 0);
+
+  // A link that really is dead is still found: nine seconds of pings on time with nothing coming back.
+  h.advance(8999);
+  assert.equal(h.net.getStatus(), 'open');
+  h.advance(1001);
+  assert.equal(h.net.getStatus(), 'closed');
+  assert.equal(s.readyState, 3, 'the dead socket was closed by the client');
+  assert.equal(h.commands.get('net.stats')().timeouts, 1);
+
+  // Dead while the tab is throttled: undecided as long as the timer only wakes once a minute, found as soon as it runs on time.
+  h.advance(1000);
+  const again = h.sockets.at(-1);
+  again.open();
+  again.receive(h.welcome());
+  for (let minute = 0; minute < 3; minute++) {
+    h.sleep(60000);
+    h.advance(0);
+  }
+  assert.equal(h.net.getStatus(), 'open');
+  h.advance(10000);
+  assert.equal(h.net.getStatus(), 'closed');
+});
+
+test('net: the latency simulator and its commands exist in development builds only', () => {
+  // What a shipped build does: createNet() without the dev switch (no import.meta.env.DEV under Node either).
+  const shipped = harness({ search: '?lag=1500&jitter=200&loss=20', devTools: 'default' });
+  assert.deepEqual([...shipped.commands.keys()], ['net.stats'], 'no net.lag, no net.drop');
+  assert.deepEqual(shipped.commands.get('net.stats')().sim, { lag: 0, jitter: 0, loss: 0 }, '?lag= is ignored');
+  shipped.net.connect();
+  shipped.sockets[0].open();
+  assert.equal(shipped.sockets[0].messages()[0].t, C2S.HELLO, 'frames leave at once');
+  shipped.sockets[0].receive(shipped.welcome());
+  assert.equal(shipped.net.getStatus(), 'open');
+  const dev = harness({ search: '?lag=80' });
+  assert.deepEqual([...dev.commands.keys()].sort(), ['net.drop', 'net.lag', 'net.stats']);
+  assert.equal(dev.commands.get('net.stats')().sim.lag, 80);
+});
+
+test('net: snapshots are stamped with their arrival time; a socket that fails to construct retries', () => {
+  const h = harness();
+  const s = h.establish();
+  const ping = s.messages().find((m) => m.t === C2S.PING);
+  s.receive(encodePong(ping.clientTime, 70000));
+  h.advance(40);
+  s.receive(JSON.stringify([3, 10, 70030, 0, 2, 0, 0, 0, 0, [], [], [], [], 0]));
+  const msg = h.net.poll();
+  assert.equal(msg.t, S2C.SNAPSHOT);
+  assert.ok(Math.abs(msg.recvAt - h.net.serverNow()) < 1e-6, 'recvAt is the estimated server time of arrival');
+
+  const events = createEventBus();
+  const seen = [];
+  events.on(EV.NET_STATUS, (p) => seen.push(p.status));
+  class Broken {
+    constructor() {
+      throw new Error('blocked');
+    }
+  }
+  const errors = [];
+  const net = createNet({ WebSocket: Broken, location: { protocol: 'http:', host: 'x', search: '' }, now: () => 0, timers: { setTimeout: () => 1, clearTimeout() {} } });
+  net.init({ events, debug: { reportError: (src, e) => errors.push(e), registerCommand() {} } });
+  net.connect();
+  assert.deepEqual(seen, ['connecting', 'closed']);
+  assert.equal(errors.length, 1);
+});
+
+test('net: ?lag= delays both directions and is measured as ping', () => {
+  const h = harness({ search: '?lag=100&jitter=0' });
+  assert.deepEqual(h.commands.get('net.stats')().sim, { lag: 100, jitter: 0, loss: 0 });
+  h.net.connect();
+  const s = h.sockets[0];
+  s.open();
+  assert.equal(s.sent.length, 0, 'the hello is still on its way');
+  h.advance(50);
+  assert.equal(s.messages()[0].t, C2S.HELLO);
+  s.receive(h.welcome());
+  assert.equal(h.net.getStatus(), 'connecting', 'the welcome is still on its way');
+  h.advance(50);
+  assert.equal(h.net.getStatus(), 'open');
+  // Pings answered instantly by the server still take the simulated round trip.
+  let answered = s.messages().filter((m) => m.t === C2S.PING).length;
+  for (let i = 0; i < 400; i++) {
+    h.advance(10);
+    const pings = s.messages().filter((m) => m.t === C2S.PING);
+    for (; answered < pings.length; answered++) s.receive(encodePong(pings[answered].clientTime, pings[answered].clientTime + 50 + 9000));
+  }
+  assert.ok(Math.abs(h.net.getPing() - 100) < 1.5, `measured ${h.net.getPing()}`);
+  assert.ok(Math.abs(h.net.serverNow() - (h.t.now + 9000)) < 1.5, 'and the clock is centred on the round trip');
+  // The dev command changes it at run time.
+  assert.deepEqual(h.commands.get('net.lag')(0, 0, 0), { lag: 0, jitter: 0, loss: 0 });
+});

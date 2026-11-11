@@ -1,0 +1,208 @@
+// The phase machine of a match (CONTRACT 6.3 step 2): loading -> pre-round ->
+// live -> post -> back to the lobby, with the announcements, the end
+// conditions (score, time, forfeit) and the idle kick that hang off it.
+
+import { PHASE, ANNOUNCE, PREROUND_MS, POSTMATCH_MS, TEAM, TICK_RATE } from '../shared/constants.js';
+
+/** A human whose input has not changed for this long while the round is live is removed. */
+export const IDLE_KICK_MS = 180000;
+/** Lead announcements are at least this far apart. */
+export const LEAD_ANNOUNCE_GAP_MS = 5000;
+/** NEAR_VICTORY fires at this fraction of the score limit. */
+export const NEAR_VICTORY_FRACTION = 0.9;
+/** A side left without opponents wins by forfeit after this long. */
+export const FORFEIT_GRACE_MS = 15000;
+/** Roster checks (idle, forfeit) run once a second, not every tick. */
+const HOUSEKEEPING_TICKS = TICK_RATE;
+
+/** Per-match bookkeeping of the flow. */
+export function createFlowState() {
+  return {
+    minuteWarned: false,
+    /** Lead as last announced: 0 level, else the leading team. */
+    leader: 0,
+    lastLeadAt: -Infinity,
+    /** Bit per team that already had its NEAR_VICTORY. */
+    nearMask: 0,
+    hadOpposition: false,
+    aloneSince: 0,
+  };
+}
+
+function announce(match, code, team, id) {
+  match.emit({ type: 'announce', code, team, id });
+}
+
+/** Final scoreboard: self-contained rows, so it survives players leaving during the end screen. */
+function buildResult(match, reason, draw, winnerTeam, winnerId) {
+  const rows = [];
+  for (const p of match.players.values()) {
+    rows.push({
+      id: p.id, name: p.room.name, team: p.room.team, isBot: !!p.room.isBot, kills: p.score.kills, deaths: p.score.deaths,
+      assists: p.score.assists, score: p.score.score, headshots: p.headshots, bestStreak: p.bestStreak,
+    });
+  }
+  rows.sort((a, b) => b.score - a.score || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);
+  return {
+    matchId: match.matchId,
+    mode: match.mode.id,
+    mapId: match.mapDef.id,
+    reason,
+    draw,
+    winnerTeam,
+    winnerId,
+    teamScores: [match.teamScores[0], match.teamScores[1]],
+    rows,
+    mvpId: rows.length > 0 && rows[0].score > 0 ? rows[0].id : 0,
+    durationMs: Math.max(0, Math.round(match.time - match.liveStartedAt)),
+    returnAt: Math.round(match.time + POSTMATCH_MS),
+  };
+}
+
+function enterPost(match, reason, draw, winnerTeam, winnerId) {
+  match.result = buildResult(match, reason, draw, winnerTeam, winnerId);
+  match.phase = PHASE.POST;
+  match.phaseEndsAt = match.time + POSTMATCH_MS;
+  const r = match.result;
+  const outcome = r.draw ? 'draw' : r.winnerTeam ? `${r.winnerTeam === TEAM.ALPHA ? 'ALPHA' : 'BRAVO'} wins` : `player ${r.winnerId} wins`;
+  match.room?.log?.(`match #${match.matchId} over by ${reason}: ${outcome} ${r.teamScores[0]}-${r.teamScores[1]} after ${Math.round(r.durationMs / 1000)} s`);
+}
+
+/** LEAD_TAKEN / LEAD_LOST / TIED for team modes, at most one per LEAD_ANNOUNCE_GAP_MS. */
+function announceLead(match, flow) {
+  const a = match.teamScores[0];
+  const b = match.teamScores[1];
+  const current = a > b ? TEAM.ALPHA : b > a ? TEAM.BRAVO : 0;
+  if (current === flow.leader || match.time - flow.lastLeadAt < LEAD_ANNOUNCE_GAP_MS) return;
+  if (current === 0) announce(match, ANNOUNCE.TIED, 0, 0);
+  else if (flow.leader === 0) announce(match, ANNOUNCE.LEAD_TAKEN, current, 0);
+  // The lead went straight from one side to the other: the side that held it is the subject.
+  else announce(match, ANNOUNCE.LEAD_LOST, flow.leader, 0);
+  flow.leader = current;
+  flow.lastLeadAt = match.time;
+}
+
+/** NEAR_VICTORY once per team (or, without teams, per player) at 90% of the limit. */
+function announceNearVictory(match, flow) {
+  const limit = match.settings.scoreLimit;
+  const threshold = Math.ceil(limit * NEAR_VICTORY_FRACTION);
+  if (match.mode.hasTeams) {
+    for (let t = 0; t < 2; t++) {
+      const bit = 1 << t;
+      if ((flow.nearMask & bit) !== 0 || match.teamScores[t] < threshold || match.teamScores[t] >= limit) continue;
+      flow.nearMask |= bit;
+      announce(match, ANNOUNCE.NEAR_VICTORY, t + 1, 0);
+    }
+    return;
+  }
+  if (match.teamScores[0] < threshold) return;
+  for (const p of match.players.values()) {
+    if (p.nearVictory || p.score.kills < threshold || p.score.kills >= limit) continue;
+    p.nearVictory = true;
+    announce(match, ANNOUNCE.NEAR_VICTORY, 0, p.id);
+  }
+}
+
+/**
+ * A match that had two sides and is left with one ends by forfeit after a
+ * grace period (a friend may be rejoining). A room that never had opponents
+ * (one player exploring a map) simply runs.
+ * @returns {boolean} true when the match entered POST
+ */
+function checkForfeit(match, flow) {
+  let alpha = 0;
+  let bravo = 0;
+  let last = 0;
+  for (const p of match.players.values()) {
+    if (p.room.team === TEAM.BRAVO) bravo++;
+    else alpha++;
+    last = p.id;
+  }
+  const total = alpha + bravo;
+  const opposed = match.mode.hasTeams ? alpha > 0 && bravo > 0 : total >= 2;
+  if (opposed) {
+    flow.hadOpposition = true;
+    flow.aloneSince = 0;
+    return false;
+  }
+  if (!flow.hadOpposition || total === 0) return false;
+  if (!flow.aloneSince) {
+    flow.aloneSince = match.time;
+    return false;
+  }
+  if (match.time - flow.aloneSince < FORFEIT_GRACE_MS) return false;
+  if (match.mode.hasTeams) enterPost(match, 'forfeit', false, alpha > 0 ? TEAM.ALPHA : TEAM.BRAVO, 0);
+  else enterPost(match, 'forfeit', false, TEAM.NONE, last);
+  return true;
+}
+
+/** The human who has been idle longest past the limit, or 0. */
+function findIdle(match) {
+  const time = match.time;
+  let id = 0;
+  let longest = IDLE_KICK_MS;
+  for (const p of match.players.values()) {
+    if (!p.room.conn) continue;
+    const idle = time - p.lastInputChangeAt;
+    if (idle >= longest) {
+      longest = idle;
+      id = p.id;
+    }
+  }
+  return id;
+}
+
+/**
+ * Advance the phase machine by one tick.
+ * @param {import('./match.js').Match} match
+ * @returns {boolean} true on the tick that enters PHASE.POST (the caller forces a snapshot, then sends matchEnd)
+ */
+export function stepPhase(match) {
+  const time = match.time;
+  const flow = match.flow;
+  switch (match.phase) {
+    case PHASE.LOADING: {
+      let waiting = false;
+      for (const p of match.players.values()) if (!p.loaded) waiting = true;
+      if (waiting && time < match.loadDeadline) return false;
+      match.phase = PHASE.PREROUND;
+      match.phaseEndsAt = time + PREROUND_MS;
+      for (const p of match.players.values()) if (p.loaded) match.createEntity(p);
+      return false;
+    }
+    case PHASE.PREROUND:
+      if (time < match.phaseEndsAt) return false;
+      match.phase = PHASE.LIVE;
+      match.liveStartedAt = time;
+      match.phaseEndsAt = time + match.settings.timeLimit * 60000;
+      // The idle clock only runs while the round is live.
+      for (const p of match.players.values()) p.lastInputChangeAt = time;
+      announce(match, ANNOUNCE.MATCH_LIVE, 0, 0);
+      return false;
+    case PHASE.LIVE: {
+      const w = match.mode.getWinner(match);
+      if (w.done) {
+        enterPost(match, w.reason, w.draw, w.winnerTeam, w.winnerId);
+        return true;
+      }
+      if (!flow.minuteWarned && match.phaseEndsAt - time <= 60000) {
+        flow.minuteWarned = true;
+        if (match.settings.timeLimit > 1) announce(match, ANNOUNCE.ONE_MINUTE, 0, 0);
+      }
+      if (match.mode.hasTeams) announceLead(match, flow);
+      announceNearVictory(match, flow);
+      if (match.tick % HOUSEKEEPING_TICKS !== 0) return false;
+      if (checkForfeit(match, flow)) return true;
+      const idle = findIdle(match);
+      // May destroy the room when it was the last human: the caller checks match.ended.
+      if (idle) match.room?.removePlayer(idle, 'idle');
+      return false;
+    }
+    default:
+      if (time >= match.phaseEndsAt) {
+        match.ended = true;
+        match.room?.onMatchEnded();
+      }
+      return false;
+  }
+}

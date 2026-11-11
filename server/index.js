@@ -1,0 +1,149 @@
+// Process entry: static hosting of dist/, the /ws endpoint and the room loop.
+//
+//   PORT=3000 node server/index.js
+//
+// Environment: PORT (default 3000), HOST (bind address, default all
+// interfaces), MAX_CONNECTIONS (default 512), TRUST_PROXY (1 = believe the
+// X-Forwarded-For of a proxy or tunnel on this machine; a list of addresses =
+// also of those proxies), PROXY_HOPS (proxies in front, default 1).
+
+import { createServer } from 'node:http';
+import { existsSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BUILD_ID } from '../shared/build.js';
+import { GAME_NAME } from '../shared/constants.js';
+import { initMaps, availableMapIds } from '../shared/maps/index.js';
+import { createLogger } from './log.js';
+import { createStaticHandler } from './static.js';
+import { createGateway } from './gateway.js';
+import { parseProxyTrust } from './address.js';
+import { RoomManager } from './roomManager.js';
+
+const DEFAULT_DIST = resolve(fileURLToPath(new URL('..', import.meta.url)), 'dist');
+
+function lanAddresses() {
+  const out = [];
+  for (const list of Object.values(networkInterfaces())) {
+    for (const net of list || []) if (net.family === 'IPv4' && !net.internal) out.push(net.address);
+  }
+  return out;
+}
+
+/** Inside a container the interfaces and the port are the container's own: nobody outside can use them. */
+function inContainer() {
+  return process.env.BREACHLINE_CONTAINER === '1' || existsSync('/.dockerenv') || existsSync('/run/.containerenv');
+}
+
+/**
+ * @param {{port?: number, distDir?: string, quiet?: boolean, host?: string, trustProxy?: string, proxyHops?: string}} [opts]
+ *   port 0 picks a free port; trustProxy / proxyHops default to the TRUST_PROXY / PROXY_HOPS environment (address.js)
+ * @returns {Promise<{port: number, close: () => Promise<void>, rooms: RoomManager}>}
+ */
+export async function startServer({
+  port = Number(process.env.PORT || 3000), distDir = DEFAULT_DIST, quiet = false, host = process.env.HOST || undefined,
+  trustProxy = process.env.TRUST_PROXY, proxyHops = process.env.PROXY_HOPS,
+} = {}) {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`PORT must be an integer 0..65535 (got "${process.env.PORT}")`);
+  const log = createLogger({ quiet });
+  await initMaps({ build: true });
+  // Rule I3: the bots module is optional and loaded exactly once, here.
+  let bots = null;
+  try {
+    bots = await import('./bots/index.js');
+  } catch (err) {
+    log.warn(`bots module unavailable (${err && err.message}); bots will stand still`);
+  }
+  const rooms = new RoomManager({ bots, log });
+  const serveStatic = createStaticHandler(distDir);
+  const http = createServer((req, res) => {
+    serveStatic(req, res).catch((err) => {
+      log.error(`http ${req.method} ${req.url} failed`, err);
+      if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end();
+    });
+  });
+  // Slow or stuck HTTP peers must not hold sockets open for long.
+  http.headersTimeout = 15000;
+  http.requestTimeout = 30000;
+  http.keepAliveTimeout = 5000;
+  const gateway = createGateway({
+    rooms,
+    log,
+    maxConnections: Math.max(1, Number(process.env.MAX_CONNECTIONS) || 512),
+    proxyTrust: parseProxyTrust(trustProxy, proxyHops),
+  });
+  http.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => {});
+    gateway.handleUpgrade(req, socket, head);
+  });
+  http.on('clientError', (err, socket) => {
+    if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+    else socket.destroy();
+  });
+  await new Promise((done, fail) => {
+    http.once('error', fail);
+    http.listen(port, host, () => {
+      http.off('error', fail);
+      done(undefined);
+    });
+  });
+  rooms.start();
+  const actualPort = /** @type {any} */ (http.address()).port;
+  const maps = availableMapIds();
+  log.info(`${GAME_NAME} ${BUILD_ID} listening on http://localhost:${actualPort} (maps: ${maps.join(', ') || 'none'}; bots: ${bots ? 'on' : 'off'})`);
+  if (inContainer()) {
+    // The bridge address and the inner port mean nothing outside the container.
+    log.info('running in a container: share http://<address of the host machine>:<published port> (the left side of -p)');
+  } else {
+    const lan = lanAddresses();
+    if (lan.length > 0 && !host) log.info(`on your network: ${lan.map((a) => `http://${a}:${actualPort}`).join('  ')}`);
+  }
+  if (!existsSync(join(distDir, 'index.html'))) log.warn(`no built client in ${distDir}: run "npm run build" (the game server itself is up)`);
+  let closed = null;
+  return {
+    port: actualPort,
+    rooms,
+    close() {
+      if (!closed) {
+        closed = (async () => {
+          rooms.stop();
+          await gateway.close();
+          rooms.destroyAll();
+          http.closeAllConnections?.();
+          await new Promise((done) => http.close(() => done(undefined)));
+          log.info('stopped');
+        })();
+      }
+      return closed;
+    },
+  };
+}
+
+async function main() {
+  const log = createLogger();
+  let server;
+  try {
+    server = await startServer();
+  } catch (err) {
+    if (err && err.code === 'EADDRINUSE') log.error(`port ${process.env.PORT || 3000} is already in use: stop the other process or start with PORT=<free port>`);
+    else log.error('could not start', err);
+    process.exit(1);
+  }
+  let stopping = false;
+  const shutdown = (signal) => {
+    if (stopping) process.exit(1); // a second signal: stop waiting
+    stopping = true;
+    log.info(`${signal} received, closing ${server.rooms.size} room${server.rooms.size === 1 ? '' : 's'}`);
+    setTimeout(() => process.exit(0), 3000).unref();
+    server.close().then(() => process.exit(0), () => process.exit(1));
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  // A bug in one handler must not end everybody's match.
+  process.on('uncaughtException', (err) => log.error('uncaught exception (still running)', err));
+  process.on('unhandledRejection', (err) => log.error('unhandled rejection (still running)', err));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

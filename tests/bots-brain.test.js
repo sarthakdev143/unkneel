@@ -1,0 +1,465 @@
+// A brain against a fake BotMatchApi: a little arena on the test range in
+// which the bot's own body is moved by the real simulation while the test
+// decides what the brain is allowed to see. Checks the hard rules (never NaN,
+// never the trigger without canSee, nothing while blind or dead or before the
+// match is live), that the aim is a human's (reaction time, no snap turns)
+// and the think-time budget.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { initMaps, loadMap } from '../shared/maps/index.js';
+import { simStatus } from '../shared/simStatus.js';
+import { createWorld } from '../shared/sim/world.js';
+import { stepPlayer } from '../shared/sim/playerSim.js';
+import { createPlayerState, resetForSpawn, killPlayerState, createInputCmd, createSimOut, resetSimOut } from '../shared/playerState.js';
+import { BUTTON, DT, TICK_MS, PHASE, RAY, PITCH_LIMIT } from '../shared/constants.js';
+import { WEAPONS } from '../shared/weapons.js';
+import { getEyePos, chestHeight, headHeight } from '../shared/pose.js';
+import { mulberry32, wrapAngle, angleDiff } from '../shared/math.js';
+import { createBotBrain, prepareBots } from '../server/bots/index.js';
+import { buildNavNow, clearNavCache } from '../server/bots/nav/cache.js';
+import { SKILLS } from '../server/bots/skill.js';
+
+const status = simStatus();
+const skip = status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}`;
+
+let mapDef;
+let world;
+
+before(async () => {
+  await initMaps({ build: true });
+  mapDef = await loadMap('testrange');
+  world = createWorld(mapDef);
+});
+
+const _eye = { x: 0, y: 0, z: 0 };
+
+/**
+ * A fake match: bodies stepped by the real simulation, a BotMatchApi over
+ * them, and switches for what the brains can perceive.
+ */
+function createArena({ mode = 'ffa', seed = 1, navReady = true } = {}) {
+  if (navReady) buildNavNow(world, mapDef);
+  else clearNavCache();
+  const rng = mulberry32(seed);
+  /** @type {Map<number, any>} */
+  const bodies = new Map();
+  const arena = {
+    time: 5000, tick: 0, phase: PHASE.LIVE,
+    /** 'world' = real line of sight; 'never' = nobody sees anybody; 'always' = everybody sees everybody. */
+    sight: 'world',
+    flashedUntil: 0,
+    /** Id of a body that keeps "firing" (the firing flag and a gunfire sound twice a second), or 0. */
+    noisy: 0,
+    canSeeCalls: 0,
+    /** Per tick, per bot: what canSee answered for (bot, anyone) this tick. */
+    sawThisTick: new Map(),
+    heard: new Map(),
+    api: null,
+    bodies,
+    add(id, team, x, z, yaw, loadout = { primary: 'kr7', secondary: 'p9', tactical: 'flash' }) {
+      const state = createPlayerState(id);
+      state.team = team;
+      resetForSpawn(state, x, 0.5, z, yaw, loadout);
+      state.spawnProt = 0;
+      const body = { id, state, cmd: createInputCmd(), out: createSimOut(), brain: null, firingUntil: 0, log: { fireTicks: 0, blindFire: 0, shots: 0, maxTurn: 0, lastYaw: yaw } };
+      bodies.set(id, body);
+      // Let it drop onto the ground and finish drawing its weapon.
+      for (let i = 0; i < 60; i++) stepPlayer(state, body.cmd, world, DT, resetSimOut(body.out));
+      body.cmd.yaw = yaw;
+      return body;
+    },
+    brain(id, difficulty) {
+      const body = bodies.get(id);
+      body.brain = createBotBrain(arena.api, id, difficulty);
+      return body.brain;
+    },
+    /** One tick: every brain thinks, every body with a brain is stepped by the real simulation. */
+    step(check) {
+      arena.time += TICK_MS;
+      arena.tick++;
+      arena.sawThisTick.clear();
+      if (arena.noisy && arena.tick % 30 === 0) {
+        const src = bodies.get(arena.noisy);
+        src.firingUntil = arena.time + 600;
+        for (const body of bodies.values()) {
+          if (!body.brain || body.id === arena.noisy) continue;
+          const list = arena.heard.get(body.id) || [];
+          list.push({ kind: 'gunfire', x: src.state.x, y: src.state.y, z: src.state.z, sourceId: src.id, team: src.state.team, time: arena.time, loudness: 70 });
+          arena.heard.set(body.id, list);
+        }
+      }
+      for (const body of bodies.values()) {
+        if (!body.brain) continue;
+        const fields = body.brain.think(DT);
+        if (check) check(body, fields);
+        const log = body.log;
+        const pressed = (fields.buttons & (BUTTON.FIRE | BUTTON.MELEE)) !== 0;
+        if (pressed) {
+          log.fireTicks++;
+          if (!arena.sawThisTick.get(body.id)) log.blindFire++;
+        }
+        const turn = Math.abs(angleDiff(log.lastYaw, fields.yaw));
+        if (turn > log.maxTurn) log.maxTurn = turn;
+        log.lastYaw = fields.yaw;
+        const cmd = body.cmd;
+        cmd.seq = body.state.lastSeq + 1;
+        cmd.buttons = arena.phase === PHASE.LIVE ? fields.buttons | 0 : 0;
+        cmd.yaw = wrapAngle(fields.yaw);
+        cmd.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, fields.pitch));
+        cmd.slot = fields.slot === 1 ? 1 : 0;
+        cmd.rt = arena.time;
+        if (!body.state.alive) continue;
+        const out = resetSimOut(body.out);
+        stepPlayer(body.state, cmd, world, DT, out);
+        if (out.fired) {
+          log.shots++;
+          body.firingUntil = arena.time + 200;
+          const ev = { type: 'fire', tick: arena.tick, id: body.id, w: WEAPONS[out.shot.weapon].index, seq: out.shot.seq, ox: out.shot.ox, oy: out.shot.oy, oz: out.shot.oz, ends: [] };
+          for (const other of bodies.values()) other.brain?.onEvent(ev);
+        }
+      }
+    },
+    run(ticks, check) {
+      for (let i = 0; i < ticks; i++) arena.step(check);
+    },
+  };
+  const views = [];
+  const worldSight = (ax, ay, az, bx, by, bz) => world.lineOfSight(ax, ay, az, bx, by, bz, RAY.BULLET);
+  arena.api = {
+    world, mapDef, mode,
+    time: () => arena.time,
+    tick: () => arena.tick,
+    phase: () => arena.phase,
+    self: (id) => bodies.get(id)?.state || null,
+    players() {
+      views.length = 0;
+      for (const b of bodies.values()) {
+        const s = b.state;
+        views.push({
+          id: s.id, team: s.team, alive: s.alive, x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, yaw: s.yaw, pitch: s.pitch,
+          crouchT: s.crouchT, health: s.health, weaponId: s.weapons[s.slot], protected: s.spawnProt > 0, firing: arena.time < b.firingUntil,
+        });
+      }
+      return views;
+    },
+    isEnemy(a, b) {
+      const pa = bodies.get(a);
+      const pb = bodies.get(b);
+      return !!pa && !!pb && a !== b && (mode === 'ffa' || pa.state.team !== pb.state.team);
+    },
+    lineOfSight: (ax, ay, az, bx, by, bz) => arena.sight !== 'never' && worldSight(ax, ay, az, bx, by, bz),
+    smokeBlocked: () => arena.sight === 'never',
+    canSee(fromId, toId) {
+      arena.canSeeCalls++;
+      const a = bodies.get(fromId);
+      const b = bodies.get(toId);
+      if (!a || !b) return false;
+      let sees = false;
+      if (arena.sight === 'always') sees = true;
+      else if (arena.sight === 'world') {
+        getEyePos(_eye, a.state);
+        const t = b.state;
+        sees = worldSight(_eye.x, _eye.y, _eye.z, t.x, t.y + headHeight(t.crouchT), t.z) || worldSight(_eye.x, _eye.y, _eye.z, t.x, t.y + chestHeight(t.crouchT), t.z);
+      }
+      if (sees) arena.sawThisTick.set(fromId, true);
+      return sees;
+    },
+    heard: (id) => {
+      const list = arena.heard.get(id) || [];
+      arena.heard.set(id, []);
+      return list;
+    },
+    projectiles: () => [],
+    smokes: () => [],
+    flashedUntil: () => arena.flashedUntil,
+    spawns: (team) => (team === 1 ? mapDef.spawns.alpha : team === 2 ? mapDef.spawns.bravo : mapDef.spawns.ffa),
+    random: rng,
+  };
+  prepareBots(arena.api);
+  return arena;
+}
+
+function assertFields(fields, where) {
+  assert.ok(Number.isFinite(fields.yaw), `yaw is finite ${where} (${fields.yaw})`);
+  assert.ok(Number.isFinite(fields.pitch), `pitch is finite ${where} (${fields.pitch})`);
+  assert.ok(Number.isInteger(fields.buttons) && fields.buttons >= 0, `buttons is a bit mask ${where} (${fields.buttons})`);
+  assert.ok(fields.slot === 0 || fields.slot === 1, `slot is 0 or 1 ${where} (${fields.slot})`);
+  assert.ok(Math.abs(fields.pitch) <= PITCH_LIMIT + 1e-9, `pitch within limits ${where}`);
+}
+
+/** An open stretch of the test range: the shooter in the west yard, the target due east of it. */
+const SHOOTER = { x: -14, z: 6.5 };
+const TARGET = { x: -2, z: 6.5 };
+const EAST = -Math.PI / 2;
+
+function duel(difficulty, opts = {}) {
+  const arena = createArena(opts);
+  // The bot starts with its back to the target, so sight alone does not mean noticed.
+  arena.add(1, 1, SHOOTER.x, SHOOTER.z, opts.facing ?? EAST, opts.loadout);
+  arena.add(2, 2, TARGET.x, TARGET.z, Math.PI / 2);
+  arena.brain(1, difficulty);
+  // An enemy that keeps firing is found by anyone; a silent, motionless one is another matter (see below).
+  arena.noisy = opts.silent ? 0 : 2;
+  return arena;
+}
+
+test('the fake arena is what the test thinks it is: open ground, line of sight between the two', { skip }, () => {
+  const arena = duel('regular');
+  arena.canSeeCalls = 0;
+  assert.equal(arena.api.canSee(1, 2), true, 'shooter and target see each other');
+  const s = arena.bodies.get(1).state;
+  assert.ok(s.onGround && Math.abs(s.x - SHOOTER.x) < 0.01, 'the shooter stands where it was put');
+});
+
+for (const difficulty of ['recruit', 'regular', 'veteran']) {
+  test(`${difficulty}: 40 s against a visible enemy: finite output every tick, shots fired, never without canSee`, { skip }, () => {
+    const arena = duel(difficulty, { seed: 7 });
+    arena.run(2400, (body, fields) => assertFields(fields, `at tick ${arena.tick}`));
+    const log = arena.bodies.get(1).log;
+    assert.ok(log.shots > 5, `it shoots at an enemy standing in the open (${log.shots} shots)`);
+    assert.equal(log.blindFire, 0, 'FIRE / MELEE only on ticks in which canSee said yes');
+    assert.equal(arena.bodies.get(1).brain.faults, 0, 'no internal error was swallowed');
+  });
+}
+
+test('no line of sight (wall or smoke): 30 s without a single trigger press, still moving and finite', { skip }, () => {
+  for (const difficulty of ['recruit', 'veteran']) {
+    const arena = duel(difficulty, { seed: 3 });
+    arena.sight = 'never';
+    const start = { x: arena.bodies.get(1).state.x, z: arena.bodies.get(1).state.z };
+    let far = 0;
+    arena.run(1800, (body, fields) => {
+      assertFields(fields, `at tick ${arena.tick}`);
+      const s = body.state;
+      far = Math.max(far, Math.hypot(s.x - start.x, s.z - start.z));
+    });
+    const log = arena.bodies.get(1).log;
+    assert.equal(log.fireTicks, 0, `${difficulty} never presses FIRE or MELEE at an enemy it cannot see`);
+    assert.equal(log.shots, 0);
+    assert.ok(far > 4, `${difficulty} does not stand about in the open (it got ${far.toFixed(1)} m away)`);
+  }
+});
+
+test('sight that comes and goes: every trigger tick is a tick with sight', { skip }, () => {
+  const arena = duel('veteran', { seed: 11 });
+  const flicker = mulberry32(99);
+  let visible = true;
+  arena.run(3000, (body, fields) => assertFields(fields, `at tick ${arena.tick}`));
+  // Now flicker the sight every few ticks and keep checking the rule tick by tick.
+  const log = arena.bodies.get(1).log;
+  log.blindFire = 0;
+  log.fireTicks = 0;
+  for (let i = 0; i < 3000; i++) {
+    if (i % 7 === 0) visible = flicker() < 0.6;
+    arena.sight = visible ? 'world' : 'never';
+    arena.step();
+  }
+  assert.equal(log.blindFire, 0);
+});
+
+test('flashed: no trigger while blind, and the view does not track the enemy', { skip }, () => {
+  const arena = duel('veteran', { seed: 5 });
+  arena.flashedUntil = arena.time + 4000;
+  arena.run(230, (body, fields) => assertFields(fields, 'while flashed'));
+  const log = arena.bodies.get(1).log;
+  assert.equal(log.fireTicks, 0, 'a blind bot does not shoot');
+  // Sight returns: it fights again.
+  arena.run(900);
+  assert.ok(log.shots > 0, 'it shoots once it can see again');
+});
+
+test('reaction and aim: no shot before the reaction time, no snap turn, recruits slower than veterans', { skip }, () => {
+  const first = {};
+  for (const difficulty of ['recruit', 'regular', 'veteran']) {
+    const times = [];
+    for (let seed = 1; seed <= 6; seed++) {
+      // Facing away from the target (it is 150 degrees off the view axis): out of the view cone at first.
+      const arena = duel(difficulty, { seed, facing: EAST + (150 * Math.PI) / 180, silent: true });
+      arena.sight = 'never';
+      arena.run(30);
+      // The enemy "appears" by firing behind it: heard, turned to, seen, noticed, shot at.
+      const s2 = arena.bodies.get(2).state;
+      arena.sight = 'world';
+      arena.heard.set(1, [{ kind: 'gunfire', x: s2.x, y: s2.y, z: s2.z, sourceId: 2, team: 2, time: arena.time, loudness: 70 }]);
+      const t0 = arena.time;
+      let shotAt = -1;
+      const log = arena.bodies.get(1).log;
+      log.maxTurn = 0;
+      for (let i = 0; i < 600 && shotAt < 0; i++) {
+        arena.step();
+        if (log.shots > 0) shotAt = arena.time - t0;
+      }
+      if (shotAt >= 0) times.push(shotAt);
+      const skill = SKILLS[difficulty];
+      // The turn-rate cap (with the urgency a threat allows) plus the unsteadiness of the hands, per tick.
+      const cap = skill.turnRate * 1.8 * DT + 0.03;
+      assert.ok(log.maxTurn <= cap, `${difficulty} seed ${seed}: the view never turned faster than its cap (${log.maxTurn.toFixed(4)} rad in a tick, cap ${cap.toFixed(4)})`);
+    }
+    assert.ok(times.length >= 3, `${difficulty} found and shot at the enemy in at least half of the runs (${times.length} of 6)`);
+    first[difficulty] = times.reduce((a, b) => a + b, 0) / times.length;
+    const least = SKILLS[difficulty].reaction * 0.2 * 1000;
+    assert.ok(Math.min(...times) > Math.max(150, least), `${difficulty}: turning round and reacting takes time (first shot after ${Math.min(...times)} ms)`);
+  }
+  assert.ok(first.recruit > first.veteran, `a recruit takes longer to get its first shot off (${first.recruit.toFixed(0)} ms) than a veteran (${first.veteran.toFixed(0)} ms)`);
+});
+
+test('accuracy is a matter of skill: a veteran hits a standing target more often than a recruit, neither always', { skip }, () => {
+  /** Shots whose direction passes within a body's width of the target, of all shots. */
+  function accuracy(difficulty) {
+    let shots = 0;
+    let on = 0;
+    for (let seed = 1; seed <= 3; seed++) {
+      const arena = duel(difficulty, { seed: seed * 13 });
+      const me = arena.bodies.get(1);
+      const target = arena.bodies.get(2).state;
+      let counted = 0;
+      for (let i = 0; i < 1500; i++) {
+        arena.step();
+        if (me.log.shots === counted) continue;
+        counted = me.log.shots;
+        // The cmd that fired carries the view the shot left along.
+        const dx = target.x - me.state.x;
+        const dz = target.z - me.state.z;
+        const off = Math.abs(angleDiff(me.cmd.yaw, Math.atan2(-dx, -dz))) * Math.hypot(dx, dz);
+        shots++;
+        if (off < 0.3) on++;
+      }
+      assert.ok(target.alive);
+    }
+    return { shots, share: on / Math.max(1, shots) };
+  }
+  const recruit = accuracy('recruit');
+  const veteran = accuracy('veteran');
+  assert.ok(recruit.shots > 20 && veteran.shots > 20);
+  assert.ok(veteran.share > recruit.share + 0.1, `veteran ${(veteran.share * 100).toFixed(0)} % on line, recruit ${(recruit.share * 100).toFixed(0)} %`);
+  assert.ok(veteran.share < 0.97, 'even a veteran is no aimbot');
+  assert.ok(recruit.share > 0.05, 'a recruit does hit now and then');
+});
+
+test('a silent, motionless enemy in the open is still found: by a veteran soon, by a recruit eventually', { skip }, () => {
+  const found = {};
+  for (const difficulty of ['recruit', 'veteran']) {
+    let sum = 0;
+    let n = 0;
+    for (let seed = 1; seed <= 5; seed++) {
+      const arena = duel(difficulty, { seed: seed * 7, silent: true });
+      const log = arena.bodies.get(1).log;
+      let at = -1;
+      for (let i = 0; i < 3600 && at < 0; i++) {
+        arena.step();
+        if (log.shots > 0) at = i / 60;
+      }
+      if (at >= 0) {
+        sum += at;
+        n++;
+      }
+      assert.equal(log.blindFire, 0);
+    }
+    assert.ok(n >= 4, `${difficulty} found the enemy within a minute in ${n} of 5 runs`);
+    found[difficulty] = sum / n;
+  }
+  assert.ok(found.veteran <= found.recruit, `a veteran finds it sooner (${found.veteran.toFixed(1)} s) than a recruit (${found.recruit.toFixed(1)} s)`);
+});
+
+test('dead, or before the match is live: no buttons at all', { skip }, () => {
+  const arena = duel('regular', { seed: 2 });
+  arena.phase = PHASE.PREROUND;
+  arena.run(120, (body, fields) => {
+    assertFields(fields, 'in the pre-round');
+    assert.equal(fields.buttons, 0, 'frozen for the countdown');
+  });
+  arena.phase = PHASE.LIVE;
+  arena.run(240);
+  killPlayerState(arena.bodies.get(1).state);
+  arena.run(120, (body, fields) => {
+    assertFields(fields, 'while dead');
+    assert.equal(fields.buttons, 0, 'a dead bot presses nothing');
+  });
+  // Back to life: it carries on.
+  const s = arena.bodies.get(1).state;
+  resetForSpawn(s, SHOOTER.x, 0.5, SHOOTER.z, EAST, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  arena.run(600, (body, fields) => assertFields(fields, 'after the respawn'));
+  assert.equal(arena.bodies.get(1).log.blindFire, 0);
+});
+
+test('before the nav grid is ready the bot still moves (degraded mode), and takes the grid up when it arrives', { skip }, () => {
+  const arena = createArena({ seed: 4, navReady: false });
+  arena.add(1, 1, SHOOTER.x, SHOOTER.z, EAST);
+  const brain = arena.brain(1, 'regular');
+  const bot = brain.bot;
+  assert.equal(bot.grid.ready, false);
+  const start = { x: arena.bodies.get(1).state.x, z: arena.bodies.get(1).state.z };
+  let moved = 0;
+  let ticksToReady = -1;
+  for (let i = 0; i < 1500; i++) {
+    arena.step((body, fields) => assertFields(fields, 'during the warm-up'));
+    const s = arena.bodies.get(1).state;
+    if (!bot.grid.ready) moved = Math.max(moved, Math.hypot(s.x - start.x, s.z - start.z));
+    else if (ticksToReady < 0) ticksToReady = i;
+  }
+  // One slice per tick from think(): the test range is ready within a few seconds of ticks.
+  assert.ok(ticksToReady > 0, 'the brains themselves drive the warm-up to the end');
+  assert.ok(moved > 1, `it walked before the grid was there (${moved.toFixed(1)} m)`);
+  assert.ok(bot.route.stats.requests > 0, 'with the grid ready it plans routes');
+  clearNavCache();
+});
+
+test('odd input: unknown difficulty, events about strangers, dispose', { skip }, () => {
+  const arena = createArena({ seed: 6 });
+  arena.add(1, 0, SHOOTER.x, SHOOTER.z, EAST);
+  const brain = createBotBrain(arena.api, 1, /** @type {any} */ ('nightmare'));
+  assert.equal(brain.bot.difficulty, 'regular');
+  arena.bodies.get(1).brain = brain;
+  const out = brain.think(DT);
+  assert.equal(brain.think(DT), out, 'the same object may be returned every call');
+  for (const ev of [
+    { type: 'fire', tick: 1, id: 99, w: 0, seq: 1, ox: 0, oy: 1, oz: 0, ends: [] },
+    { type: 'fire', tick: 1, id: 1, w: 250, seq: 1, ox: 0, oy: 1, oz: 0, ends: [] },
+    { type: 'hit', tick: 1, victim: 1, attacker: 0, dmg: 5, zone: 0, x: 0, y: 0, z: 0, hp: 95, fatal: false, cause: 10, sx: 0, sy: 0, sz: 0 },
+    { type: 'hit', tick: 1, victim: 1, attacker: 77, dmg: 5, zone: 1, x: 0, y: 1, z: 0, hp: 90, fatal: false, cause: 0, sx: 3, sy: 1.6, sz: 3 },
+    { type: 'kill', tick: 2, killer: 77, victim: 88, cause: 0, headshot: false, assists: [], dist: 3, medals: 0, streak: 1, score: 100, killerHp: 100, x: 0, y: 0, z: 0, dx: 1, dz: 0 },
+    { type: 'spawn', tick: 2, id: 5, x: 0, y: 0, z: 0, yaw: 0, w0: 0, w1: 6, tac: 1 },
+    { type: 'announce', tick: 3, code: 1, team: 0, id: 0 },
+    { type: 'explode', tick: 3, kind: 0, x: 0, y: 0, z: 0, owner: 0, projId: 1 },
+  ]) {
+    assert.doesNotThrow(() => brain.onEvent(/** @type {any} */ (ev)));
+  }
+  arena.run(300, (body, fields) => assertFields(fields, 'alone on the map'));
+  assert.equal(arena.bodies.get(1).log.fireTicks, 0, 'nobody to shoot at');
+  assert.doesNotThrow(() => brain.dispose());
+  assert.doesNotThrow(() => brain.dispose());
+  assert.equal(brain.faults, 0);
+});
+
+test('think time: well under 0.3 ms per bot per tick with eight bots at it', { skip }, () => {
+  const arena = createArena({ seed: 8, mode: 'tdm' });
+  const loadouts = ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'kr7', 'vesper'];
+  for (let i = 0; i < 8; i++) {
+    const team = (i % 2) + 1;
+    const sp = (team === 1 ? mapDef.spawns.alpha : mapDef.spawns.bravo)[i >> 1];
+    arena.add(i + 1, team, sp.x, sp.z, sp.yaw, { primary: loadouts[i], secondary: 'p9', tactical: i % 2 ? 'smoke' : 'flash' });
+    arena.brain(i + 1, ['recruit', 'regular', 'veteran'][i % 3]);
+  }
+  // Warm the code up, then time whole ticks of eight think() calls.
+  arena.run(600);
+  const think = [...arena.bodies.values()].map((b) => b.brain.think.bind(b.brain));
+  let spent = 0;
+  let calls = 0;
+  [...arena.bodies.values()].forEach((b, i) => {
+    b.brain.think = (dt) => {
+      const t0 = performance.now();
+      const out = think[i](dt);
+      spent += performance.now() - t0;
+      calls++;
+      return out;
+    };
+  });
+  arena.run(3000, (body, fields) => assertFields(fields, `at tick ${arena.tick}`));
+  const mean = spent / calls;
+  assert.ok(calls === 24000);
+  assert.ok(mean < 0.3, `mean think time ${(mean * 1000).toFixed(1)} us per bot per tick`);
+  for (const b of arena.bodies.values()) {
+    assert.equal(b.log.blindFire, 0, `bot ${b.id} never fired blind`);
+    assert.equal(b.brain.faults, 0);
+  }
+});

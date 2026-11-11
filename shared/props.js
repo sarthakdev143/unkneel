@@ -1,0 +1,401 @@
+// Prop catalogue: collision boxes + gameplay flags for every prop type.
+// The client `environment` module owns the visual builder for each id; this
+// file is the collision truth and must match those visuals.
+//
+// LOCAL SPACE: origin = centre of the footprint at ground level (y = 0 is the
+// bottom). Elongated static props run along local X. Vehicles run along local
+// Z with the front toward -Z. `yaw` rotates about +Y, counter-clockwise seen
+// from above (same sense as player yaw); props with collision boxes only
+// rotate in quarter turns.
+
+/** @typedef {import('./types.js').PropDef} PropDef */
+/** @typedef {import('./types.js').PropBox} PropBox */
+
+const INF = Infinity;
+
+/** Centred box sx * sy * sz sitting on y0. @returns {PropBox} */
+function bx(sx, sy, sz, y0 = 0) {
+  return { min: [-sx / 2, y0, -sz / 2], max: [sx / 2, y0 + sy, sz / 2] };
+}
+/** @returns {PropBox} */
+function box(x0, y0, z0, x1, y1, z1, extra) {
+  return { min: [x0, y0, z0], max: [x1, y1, z1], ...extra };
+}
+
+const PAINT = ['red', 'blue', 'green', 'grey', 'white', 'yellow', 'orange'];
+
+/**
+ * Raw rows. Omitted fields default to: collide true, bulletPass false,
+ * pen Infinity (impenetrable), variants ['default'], anyYaw false,
+ * emitter null, light null, sway false, decals false, boxes = one box of `size`.
+ *
+ * `decals: true` is a promise by the visual: the faces the player sees
+ * coincide with the collision box (within 2 cm), so a bullet-hole decal placed
+ * on the box lands on the model. Round, sloped, open or lumpy props leave it
+ * false and get impact debris only. A box may override its prop's value.
+ */
+const RAW = [
+  // ------------------------------------------------------- containers ----
+  {
+    id: 'container_20', decals: true, name: '20 ft Container', category: 'container', size: [6.06, 2.59, 2.44], surface: 'metal_corrugated', variants: PAINT,
+    desc: '20 ft ISO shipping container: corrugated steel sides, double doors with lock rods on the +X end, corner castings, faded paint, stencilled ID codes, rust at the seams.',
+  },
+  {
+    id: 'container_40', decals: true, name: '40 ft Container', category: 'container', size: [12.19, 2.59, 2.44], surface: 'metal_corrugated', variants: PAINT,
+    desc: '40 ft ISO shipping container, same detailing as the 20 ft unit, doors on the +X end.',
+  },
+  {
+    id: 'container_20_open', decals: true, name: 'Open 20 ft Container', category: 'container', size: [6.06, 2.59, 2.44], surface: 'metal_corrugated', variants: PAINT,
+    boxes: [
+      box(-3.03, 0, -1.22, 3.03, 0.16, 1.22, { surface: 'wood_planks' }),
+      box(-3.03, 0.16, -1.22, 3.03, 2.51, -1.14),
+      box(-3.03, 0.16, 1.14, 3.03, 2.51, 1.22),
+      box(-3.03, 0.16, -1.14, -2.95, 2.51, 1.14),
+      box(-3.03, 2.51, -1.22, 3.03, 2.59, 1.22),
+    ],
+    desc: 'Enterable 20 ft container: plywood floor, both doors swung fully open and pinned flat against the sides at the +X end, dark ribbed interior.',
+  },
+  // ----------------------------------------------------------- crates ----
+  {
+    id: 'crate_wood_s', decals: true, name: 'Small Wood Crate', category: 'crate', size: [0.8, 0.8, 0.8], surface: 'wood_crate', pen: 0.3,
+    desc: 'Nailed pine crate with corner battens and a stencilled lot number.',
+  },
+  {
+    id: 'crate_wood_m', decals: true, name: 'Wood Crate', category: 'crate', size: [1.1, 1.0, 1.1], surface: 'wood_crate', pen: 0.3,
+    desc: 'Waist-high slatted shipping crate with diagonal bracing; exactly jumpable (1.0 m).',
+  },
+  {
+    id: 'crate_wood_l', decals: true, name: 'Large Wood Crate', category: 'crate', size: [1.5, 1.5, 1.5], surface: 'wood_crate', pen: 0.35,
+    desc: 'Chest-high plywood export crate on skids with steel banding and handling marks.',
+  },
+  {
+    id: 'ammo_crate', decals: true, name: 'Ammo Crate', category: 'crate', size: [0.9, 0.4, 0.45], surface: 'painted_metal', variants: ['olive', 'tan'],
+    desc: 'Low steel ammunition can with latches, rope handles and yellow stencil text.',
+  },
+  {
+    id: 'cardboard_boxes', name: 'Cardboard Boxes', category: 'crate', size: [0.9, 0.7, 0.9], surface: 'fabric', pen: 0.1,
+    desc: 'Untidy stack of taped cardboard cartons, some crushed at the corners.',
+  },
+  {
+    id: 'pallet', name: 'Pallet', category: 'crate', size: [1.2, 0.15, 1.0], surface: 'wood_planks', pen: 0.15,
+    desc: 'Single weathered wooden pallet lying flat.',
+  },
+  {
+    id: 'pallet_stack', name: 'Pallet Stack', category: 'crate', size: [1.2, 1.05, 1.0], surface: 'wood_planks', pen: 0.5,
+    desc: 'Seven pallets stacked slightly askew.',
+  },
+  {
+    id: 'barrel', name: 'Oil Barrel', category: 'crate', size: [0.6, 0.9, 0.6], surface: 'painted_metal', pen: 0.7, variants: ['blue', 'red', 'rust', 'olive'],
+    desc: '200 litre steel drum with rolling hoops, bung caps and dented, chipped paint.',
+  },
+  {
+    id: 'tyre_stack', name: 'Tyre Stack', category: 'crate', size: [0.8, 0.9, 0.8], surface: 'rubber', pen: 0.8,
+    desc: 'Four worn truck tyres stacked, tread visible.',
+  },
+  {
+    id: 'cable_spool', name: 'Cable Spool', category: 'crate', size: [1.0, 1.5, 1.5], surface: 'wood_planks', pen: 0.5,
+    desc: 'Large wooden cable reel standing on its rims (axle along X), half wound with black cable.',
+  },
+  {
+    id: 'sack_pile', name: 'Sack Pile', category: 'crate', size: [1.4, 0.7, 1.0], surface: 'sandbag',
+    desc: 'Heaped burlap grain sacks, three layers, sagging.',
+  },
+  // --------------------------------------------------------- barriers ----
+  {
+    id: 'jersey_barrier', name: 'Jersey Barrier', category: 'barrier', size: [3.0, 0.82, 0.6], surface: 'concrete',
+    desc: 'Precast concrete road barrier with the classic flared base, lifting slots, chipped edges.',
+  },
+  {
+    id: 'sandbag_wall', name: 'Sandbag Wall', category: 'barrier', size: [2.4, 1.0, 0.6], surface: 'sandbag',
+    desc: 'Five courses of staggered sandbags, crouch-height cover.',
+  },
+  {
+    id: 'hesco', decals: true, name: 'HESCO Cell', category: 'barrier', size: [1.1, 1.4, 1.1], surface: 'sandbag',
+    desc: 'Wire-mesh gabion lined with tan fabric and filled with earth.',
+  },
+  {
+    id: 'hesco_row', decals: true, name: 'HESCO Row', category: 'barrier', size: [3.3, 1.4, 1.1], surface: 'sandbag',
+    desc: 'Three joined HESCO cells.',
+  },
+  {
+    id: 'concrete_block', decals: true, name: 'Concrete Block', category: 'barrier', size: [1.6, 0.8, 0.8], surface: 'concrete',
+    desc: 'Interlocking cast concrete block with lifting lugs on top.',
+  },
+  {
+    id: 'bollard', name: 'Bollard', category: 'barrier', size: [0.25, 0.9, 0.25], surface: 'concrete',
+    desc: 'Short concrete-filled steel bollard with a reflective band.',
+  },
+  {
+    id: 'fence_chainlink', name: 'Chain-link Fence', category: 'barrier', size: [3.0, 2.2, 0.08], surface: 'metal_plate', bulletPass: true,
+    desc: 'Galvanised chain-link span between two posts with a top rail. Blocks players, not bullets or sight.',
+  },
+  {
+    id: 'fence_metal', decals: true, name: 'Sheet Fence Panel', category: 'barrier', size: [2.5, 2.0, 0.06], surface: 'metal_corrugated', pen: 0.3,
+    desc: 'Corrugated sheet-metal hoarding panel on a steel frame. Blocks sight; rifle rounds punch through.',
+  },
+  {
+    id: 'railing', name: 'Safety Railing', category: 'barrier', size: [2.0, 1.05, 0.06], surface: 'metal_plate', bulletPass: true,
+    desc: 'Tubular steel handrail with mid rail and kick plate, painted safety yellow.',
+  },
+  // --------------------------------------------------------- vehicles ----
+  {
+    id: 'sedan', name: 'Sedan', category: 'vehicle', size: [1.8, 1.45, 4.5], surface: 'painted_metal', variants: ['white', 'grey', 'blue', 'red'],
+    boxes: [box(-0.9, 0, -2.25, 0.9, 0.92, 2.25), box(-0.8, 0.92, -0.55, 0.8, 1.45, 1.25, { surface: 'glass', pen: 0.35 })],
+    desc: 'Dusty four-door saloon, front toward -Z, flat tyres, one cracked window. Bonnet and boot are jumpable; the cabin glass is penetrable.',
+  },
+  {
+    id: 'pickup', name: 'Pickup Truck', category: 'vehicle', size: [1.9, 1.8, 5.3], surface: 'painted_metal', variants: ['white', 'tan', 'green'],
+    boxes: [box(-0.95, 0, -2.65, 0.95, 1.02, 2.65), box(-0.88, 1.02, -1.15, 0.88, 1.8, 0.5, { surface: 'glass', pen: 0.35 })],
+    desc: 'Single-cab utility pickup, front toward -Z, open load bed with a tarp roll and jerry cans.',
+  },
+  {
+    id: 'cargo_truck', name: 'Cargo Truck', category: 'vehicle', size: [2.5, 3.2, 7.6], surface: 'painted_metal', variants: ['olive', 'white', 'blue'],
+    boxes: [box(-1.2, 0, -3.8, 1.2, 2.7, -1.9), box(-1.25, 0, -1.9, 1.25, 3.2, 3.8, { decals: true })],
+    desc: 'Two-axle box truck, cab toward -Z, ribbed cargo body with roll-up rear door, side skirts down to the wheels.',
+  },
+  {
+    id: 'forklift', name: 'Forklift', category: 'vehicle', size: [1.2, 2.15, 2.6], surface: 'painted_metal', variants: ['yellow', 'orange'],
+    boxes: [box(-0.6, 0, -0.5, 0.6, 1.25, 1.3), box(-0.5, 0, -0.8, 0.5, 2.15, -0.5)],
+    desc: 'Counterbalance forklift, mast and lowered forks toward -Z, overhead guard, worn hazard paint.',
+  },
+  // ------------------------------------------------------- industrial ----
+  {
+    id: 'generator', decals: true, name: 'Generator', category: 'industrial', size: [1.8, 1.2, 0.9], surface: 'painted_metal', emitter: 'generator',
+    desc: 'Skid-mounted diesel generator in a louvred enclosure with exhaust stack and control panel.',
+  },
+  {
+    id: 'ac_unit', decals: true, name: 'AC Unit', category: 'industrial', size: [1.0, 0.85, 0.5], surface: 'painted_metal', pen: 0.6, emitter: 'ac',
+    desc: 'Condenser unit with a round fan grille on the -Z face and conduit stub.',
+  },
+  {
+    id: 'dumpster', decals: true, name: 'Dumpster', category: 'industrial', size: [1.9, 1.3, 1.1], surface: 'painted_metal', variants: ['green', 'blue'],
+    desc: 'Steel waste skip with sloped twin lids, fork pockets, streaked grime.',
+  },
+  {
+    id: 'water_tank', name: 'Water Tank', category: 'industrial', size: [1.7, 2.3, 1.7], surface: 'painted_metal',
+    desc: 'Vertical cylindrical water tank on a short steel stand with a fill hatch and outlet pipe.',
+  },
+  {
+    id: 'shelf_rack', name: 'Racking Bay', category: 'industrial', size: [2.7, 3.0, 1.0], surface: 'metal_plate', pen: 0.6,
+    desc: 'Warehouse pallet racking bay: blue uprights, orange beams, three levels loaded with cartons and shrink-wrapped pallets.',
+  },
+  {
+    id: 'pipe_run', name: 'Pipe Run', category: 'industrial', size: [4.0, 0.45, 0.35], surface: 'metal_plate', collide: false, bulletPass: true,
+    desc: 'Three parallel service pipes on wall brackets with a valve wheel and flanged joints. Decorative; origin at the wall face, pipes hang toward -Z.',
+  },
+  {
+    id: 'gantry_crane', name: 'Gantry Crane', category: 'industrial', size: [16, 14, 9], surface: 'painted_metal',
+    boxes: [box(-8, 0, -4.5, -7, 11, -3.5), box(7, 0, -4.5, 8, 11, -3.5), box(-8, 0, 3.5, -7, 11, 4.5), box(7, 0, 3.5, 8, 11, 4.5)],
+    desc: 'Rail-mounted container gantry: four lattice legs on bogies, twin box girders 11-13 m up spanning X, trolley with spreader and hanging cables. Only the legs collide.',
+  },
+  {
+    id: 'mooring_bollard', name: 'Mooring Bollard', category: 'industrial', size: [0.5, 0.55, 0.5], surface: 'metal_rust',
+    desc: 'Cast-iron quay bollard with a mushroom head and a turn of frayed rope.',
+  },
+  // ----------------------------------------------------------- street ----
+  {
+    id: 'street_light', name: 'Street Light', category: 'street', size: [0.24, 6.5, 0.24], surface: 'metal_plate',
+    desc: 'Tapered steel lamp post with a 1.6 m arm and lantern head reaching toward -Z.',
+  },
+  {
+    id: 'power_pole', name: 'Power Pole', category: 'street', size: [0.3, 8.5, 0.3], surface: 'wood_planks',
+    desc: 'Timber utility pole with a crossarm along X, ceramic insulators and a pole-mounted transformer.',
+  },
+  {
+    id: 'traffic_cone', name: 'Traffic Cone', category: 'street', size: [0.36, 0.7, 0.36], surface: 'rubber', collide: false, bulletPass: true, anyYaw: true,
+    desc: 'Orange cone with a grubby white reflective collar. Decorative.',
+  },
+  {
+    id: 'sign_board', name: 'Sign Board', category: 'street', size: [1.8, 2.4, 0.12], surface: 'painted_metal', collide: false, bulletPass: true, anyYaw: true,
+    desc: 'Freestanding sign: two steel posts carrying a 1.8 x 0.9 m panel (1.5-2.4 m up) facing -Z, lettered with the instance `text` in a fictional utility typeface.',
+  },
+  {
+    id: 'flag_pole', name: 'Flag Pole', category: 'street', size: [0.16, 7, 0.16], surface: 'metal_plate', sway: true,
+    desc: 'Slim steel pole with a plain weathered pennant that sways in the wind (no real-world emblem).',
+  },
+  {
+    id: 'bench', name: 'Bench', category: 'street', size: [1.6, 0.45, 0.5], surface: 'wood_planks', pen: 0.2,
+    desc: 'Backless slatted timber bench on cast legs.',
+  },
+  // -------------------------------------------- structures / furniture ----
+  {
+    id: 'market_stall', name: 'Market Stall', category: 'furniture', size: [2.4, 2.4, 1.6], surface: 'wood_planks', pen: 0.3, sway: true, variants: ['red', 'blue', 'canvas', 'olive'],
+    boxes: [box(-1.2, 0, -0.8, 1.2, 0.9, -0.2)],
+    desc: 'Timber stall: plank counter along the -Z edge stacked with crates and baskets, four posts, striped fabric canopy at 2.1-2.4 m that sways. Only the counter collides.',
+  },
+  {
+    id: 'table', name: 'Table', category: 'furniture', size: [1.6, 0.78, 0.8], surface: 'wood_planks', pen: 0.2,
+    desc: 'Plain heavy work table with scattered papers and a mug.',
+  },
+  {
+    id: 'desk', name: 'Office Desk', category: 'furniture', size: [1.5, 0.76, 0.75], surface: 'wood_planks', pen: 0.25,
+    desc: 'Laminate office desk with a modesty panel, drawer pedestal, dead monitor and keyboard.',
+  },
+  {
+    id: 'locker_row', decals: true, name: 'Locker Row', category: 'furniture', size: [1.8, 1.9, 0.5], surface: 'painted_metal', pen: 0.5,
+    desc: 'Six narrow steel lockers, doors facing -Z, one ajar, vents and number plates.',
+  },
+  {
+    id: 'awning', name: 'Awning', category: 'furniture', size: [3.0, 0.7, 1.4], surface: 'fabric', collide: false, bulletPass: true, sway: true, variants: ['red', 'blue', 'canvas', 'olive'],
+    desc: 'Wall-mounted fabric awning on two iron stays. Origin at the centre of the wall attachment line; cloth slopes down 0.7 m while reaching 1.4 m toward -Z. Decorative.',
+  },
+  {
+    id: 'tarp', name: 'Tarped Cargo', category: 'furniture', size: [2.0, 1.1, 1.4], surface: 'fabric', variants: ['olive', 'blue', 'tan'],
+    desc: 'Cargo pile lashed under a heavy tarpaulin with rope and eyelets, folds hinting at boxes beneath.',
+  },
+  {
+    id: 'clothesline', name: 'Clothesline', category: 'furniture', size: [5.0, 0.9, 0.1], surface: 'fabric', collide: false, bulletPass: true, sway: true,
+    desc: 'Sagging line along X with faded cloths and sheets that sway. Origin at the centre of the line; cloth hangs below it. Decorative.',
+  },
+  {
+    id: 'fountain', name: 'Dry Fountain', category: 'furniture', size: [3.6, 1.5, 3.6], surface: 'sandstone',
+    boxes: [box(-1.8, 0, -1.8, 1.8, 0.55, 1.8), box(-0.45, 0.55, -0.45, 0.45, 1.5, 0.45)],
+    desc: 'Octagonal sandstone basin, dry and drifted with sand, with a carved central pillar and bowl.',
+  },
+  {
+    id: 'antenna', name: 'Antenna Mast', category: 'furniture', size: [0.3, 5, 0.3], surface: 'metal_plate', collide: false, bulletPass: true, anyYaw: true, sway: true,
+    desc: 'Guyed rooftop lattice mast with a whip aerial and a small dish. Decorative.',
+  },
+  // ----------------------------------------------------------- nature ----
+  {
+    id: 'bush', name: 'Bush', category: 'nature', size: [1.4, 1.1, 1.4], surface: 'fabric', collide: false, bulletPass: true, anyYaw: true, sway: true,
+    desc: 'Dry scrub bush: dense crossed leaf cards in dusty greens. Conceals but stops nothing.',
+  },
+  {
+    id: 'palm_tree', name: 'Palm Tree', category: 'nature', size: [0.44, 6.0, 0.44], surface: 'wood_planks', anyYaw: false, sway: true,
+    desc: 'Date palm: ringed, slightly curved trunk 6 m tall topped by a 2.5 m radius crown of drooping fronds that sway. Only the trunk collides.',
+  },
+  {
+    id: 'dead_tree', name: 'Dead Tree', category: 'nature', size: [0.5, 3.0, 0.5], surface: 'wood_planks',
+    desc: 'Leafless grey tree, forked bare branches reaching to about 5 m. Only the lower trunk collides.',
+  },
+  {
+    id: 'rubble_pile', name: 'Rubble Pile', category: 'nature', size: [2.4, 0.7, 2.0], surface: 'concrete',
+    boxes: [box(-1.2, 0, -1.0, 1.2, 0.35, 1.0), box(-0.7, 0.35, -0.6, 0.7, 0.7, 0.6)],
+    desc: 'Mound of broken masonry, bent rebar and dust. Two walkable tiers (0.35 m steps).',
+  },
+  {
+    id: 'burning_barrel', name: 'Burning Barrel', category: 'nature', size: [0.6, 0.9, 0.6], surface: 'metal_rust', pen: 0.7, emitter: 'fire',
+    light: { offset: [0, 1.2, 0], color: 0xff9a4a, intensity: 14, range: 9, flicker: 0.6 },
+    desc: 'Scorched, perforated oil drum with a low flame, embers and heat shimmer above the rim.',
+  },
+];
+
+function freezeBox(b, def) {
+  return Object.freeze({
+    min: Object.freeze(b.min.slice()),
+    max: Object.freeze(b.max.slice()),
+    surface: b.surface || def.surface,
+    pen: b.pen !== undefined ? b.pen : def.pen,
+    decals: b.decals !== undefined ? b.decals === true : def.decals,
+  });
+}
+
+/** @type {ReadonlyArray<PropDef>} */
+export const PROP_LIST = Object.freeze(
+  RAW.map((raw, index) => {
+    const collide = raw.collide !== false;
+    const def = {
+      id: raw.id,
+      index,
+      name: raw.name,
+      category: raw.category,
+      size: Object.freeze(raw.size.slice()),
+      surface: raw.surface,
+      collide,
+      bulletPass: raw.bulletPass === true,
+      pen: raw.pen !== undefined ? raw.pen : INF,
+      penetrable: false,
+      variants: Object.freeze((raw.variants || ['default']).slice()),
+      anyYaw: raw.anyYaw === true,
+      emitter: raw.emitter || null,
+      light: raw.light ? Object.freeze({ ...raw.light, offset: Object.freeze(raw.light.offset.slice()) }) : null,
+      sway: raw.sway === true,
+      decals: raw.decals === true,
+      desc: raw.desc,
+      boxes: /** @type {any} */ (null),
+    };
+    const rawBoxes = collide ? raw.boxes || [bx(raw.size[0], raw.size[1], raw.size[2])] : [];
+    def.boxes = Object.freeze(rawBoxes.map((b) => freezeBox(b, def)));
+    def.penetrable = def.boxes.some((b) => Number.isFinite(b.pen));
+    def.decals = def.boxes.some((b) => b.decals);
+    return Object.freeze(def);
+  }),
+);
+export const PROP_IDS = Object.freeze(PROP_LIST.map((p) => p.id));
+/** @type {Readonly<Record<string, PropDef>>} */
+export const PROPS = Object.freeze(Object.fromEntries(PROP_LIST.map((p) => [p.id, p])));
+export const PROP_CATEGORIES = Object.freeze(['container', 'crate', 'barrier', 'vehicle', 'industrial', 'street', 'furniture', 'nature']);
+
+/** @param {string} id @returns {PropDef|null} */
+export function getProp(id) {
+  return PROPS[id] || null;
+}
+export function isPropId(id) {
+  return Object.prototype.hasOwnProperty.call(PROPS, id);
+}
+
+/**
+ * Rotate a local XZ point by `quarter` quarter turns of yaw.
+ * yaw = quarter * PI/2, counter-clockwise from above: local -Z (front) turns toward -X.
+ * @param {number} x @param {number} z @param {number} quarter integer (any sign)
+ * @param {number[]} out receives [x', z']
+ */
+export function rotateQuarter(x, z, quarter, out) {
+  switch (((quarter % 4) + 4) % 4) {
+    case 0:
+      out[0] = x;
+      out[1] = z;
+      break;
+    case 1:
+      out[0] = z;
+      out[1] = -x;
+      break;
+    case 2:
+      out[0] = -x;
+      out[1] = -z;
+      break;
+    default:
+      out[0] = -z;
+      out[1] = x;
+  }
+  return out;
+}
+
+const _a = [0, 0];
+const _b = [0, 0];
+
+/**
+ * World-space collision boxes of one placed prop.
+ * @param {PropDef} def
+ * @param {number} x @param {number} y @param {number} z world position of the prop origin
+ * @param {number} quarter yaw in quarter turns
+ * @returns {Array<{min:number[], max:number[], surface:string, pen:number, decals:boolean}>} fresh array of fresh boxes
+ */
+export function propWorldBoxes(def, x, y, z, quarter) {
+  const out = [];
+  for (const b of def.boxes) {
+    rotateQuarter(b.min[0], b.min[2], quarter, _a);
+    rotateQuarter(b.max[0], b.max[2], quarter, _b);
+    out.push({
+      min: [x + Math.min(_a[0], _b[0]), y + b.min[1], z + Math.min(_a[1], _b[1])],
+      max: [x + Math.max(_a[0], _b[0]), y + b.max[1], z + Math.max(_a[1], _b[1])],
+      surface: b.surface,
+      pen: b.pen,
+      decals: b.decals,
+    });
+  }
+  return out;
+}
+
+/**
+ * Convert a yaw in radians to quarter turns, or null if it is not a multiple
+ * of 90 degrees (within 0.001 rad).
+ * @param {number} yaw @returns {number|null} 0..3
+ */
+export function yawToQuarter(yaw) {
+  const q = yaw / (Math.PI / 2);
+  const r = Math.round(q);
+  if (Math.abs(q - r) > 0.001) return null;
+  return ((r % 4) + 4) % 4;
+}

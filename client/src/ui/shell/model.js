@@ -1,0 +1,227 @@
+// Pure presentation logic of the shell: no DOM, no ctx. Everything here is
+// unit-tested under Node (tests/uishell-model.test.js).
+
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES } from '../../../../shared/constants.js';
+
+/**
+ * UI scale for a viewport: 1 up to the 1440 x 960 design canvas, then
+ * proportional to the smaller axis ratio, capped at 3 (CONTRACT 10.2: 1280 x 720 up to 4K).
+ * @param {number} width @param {number} height CSS px
+ */
+export function uiScale(width, height) {
+  if (!(width > 0) || !(height > 0)) return 1;
+  const k = Math.min(height / 960, width / 1440);
+  return Math.round(Math.min(3, Math.max(1, k)) * 1000) / 1000;
+}
+
+/** Keeps only room-code characters, upper-cased, at most ROOM_CODE_LENGTH. @param {string} raw */
+export function cleanRoomCode(raw) {
+  let out = '';
+  for (const ch of String(raw || '').toUpperCase()) {
+    if (ROOM_CODE_ALPHABET.includes(ch)) out += ch;
+    if (out.length === ROOM_CODE_LENGTH) break;
+  }
+  return out;
+}
+
+/** `m:ss` for a duration in milliseconds (never negative). @param {number} ms */
+export function formatClock(ms) {
+  const total = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  const s = total % 60;
+  return `${Math.floor(total / 60)}:${s < 10 ? '0' : ''}${s}`;
+}
+
+/** Kill / death ratio with two decimals; deaths of 0 count as 1. */
+export function kdRatio(kills, deaths) {
+  return (kills / Math.max(1, deaths)).toFixed(2);
+}
+
+/**
+ * The rules of a match in one line.
+ * @param {'tdm'|'ffa'} mode @param {number} scoreLimit @param {number} minutes
+ */
+export function rulesLine(mode, scoreLimit, minutes) {
+  return `First to ${scoreLimit} kills  /  ${minutes} minute limit`;
+}
+
+/** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'} mode */
+export function modeBrief(mode) {
+  return mode === 'ffa'
+    ? 'Every operator for themselves. The first to reach the kill limit wins; if time runs out, the highest score takes it.'
+    : 'Alpha against Bravo. The first team to reach the kill limit wins; if time runs out, the team ahead takes it.';
+}
+
+export function modeName(mode) {
+  return MODE_NAMES[mode] || String(mode || '');
+}
+
+/**
+ * The local player's outcome from a MatchResult (used when MATCH_END was missed
+ * because the client finished loading after the match ended).
+ * @param {{draw: boolean, mode: string, winnerId: number, winnerTeam: number}} result
+ * @param {number} localId @param {number} localTeam
+ * @returns {'victory'|'defeat'|'draw'}
+ */
+export function outcomeOf(result, localId, localTeam) {
+  if (!result || result.draw) return 'draw';
+  if (result.mode === 'ffa') return result.winnerId !== 0 && result.winnerId === localId ? 'victory' : 'defeat';
+  return result.winnerTeam !== TEAM.NONE && result.winnerTeam === localTeam ? 'victory' : 'defeat';
+}
+
+/** Why the match ended, as a short label. @param {'score'|'time'|'forfeit'|string} reason */
+export function reasonLabel(reason) {
+  if (reason === 'score') return 'Score limit reached';
+  if (reason === 'time') return 'Time expired';
+  if (reason === 'forfeit') return 'Opposition withdrew';
+  return 'Match complete';
+}
+
+/**
+ * Headline under the end-of-match banner.
+ * @param {{mode: string, draw: boolean, winnerTeam: number, winnerId: number, rows: Array<{id: number, name: string}>}} result
+ */
+export function winnerLine(result) {
+  if (!result) return '';
+  if (result.draw) return 'Scores level at the whistle';
+  if (result.mode === 'ffa') {
+    const row = result.rows.find((r) => r.id === result.winnerId);
+    return row ? `${row.name} takes the match` : 'Match complete';
+  }
+  return `${TEAM_NAMES[result.winnerTeam] || 'Nobody'} wins the match`;
+}
+
+/**
+ * Connection status line for the menu.
+ * @param {{status: string, attempt?: number, offline?: boolean, available?: boolean, ping?: number}} s
+ * @returns {{text: string, detail: string, tone: 'good'|'warn'|'danger'|'idle', online: boolean}}
+ */
+export function netStatusView(s) {
+  if (s.offline) return { text: 'Offline mode', detail: 'Local simulation', tone: 'idle', online: false };
+  if (s.available === false) return { text: 'Network unavailable', detail: 'Reload the page to retry', tone: 'danger', online: false };
+  if (s.status === 'open') return { text: 'Online', detail: `${Math.max(0, Math.round(s.ping || 0))} ms`, tone: 'good', online: true };
+  if (s.status === 'connecting') {
+    const n = s.attempt || 0;
+    return { text: n > 1 ? 'Reconnecting' : 'Connecting', detail: n > 1 ? `Attempt ${n}` : 'Reaching the server', tone: 'warn', online: false };
+  }
+  if (s.status === 'closed') return { text: 'No connection', detail: 'Retrying shortly', tone: 'danger', online: false };
+  return { text: 'Standing by', detail: 'Not connected', tone: 'idle', online: false };
+}
+
+/**
+ * Splits lobby players into the groups the roster shows.
+ * @template {{team: number}} P
+ * @param {P[]} players @param {'tdm'|'ffa'} mode
+ * @returns {Array<{team: number, name: string, players: P[]}>}
+ */
+export function rosterGroups(players, mode) {
+  if (mode !== 'tdm') return [{ team: TEAM.NONE, name: 'No teams', players: players.slice() }];
+  return [TEAM.ALPHA, TEAM.BRAVO].map((team) => ({ team, name: TEAM_NAMES[team], players: players.filter((p) => p.team === team) }));
+}
+
+/**
+ * Individual honours of a finished match: who led each column. A column
+ * nobody scored in is left out; ties go to the higher-placed row.
+ * @param {Array<{id: number, name: string, team: number, kills: number, assists: number, headshots: number, bestStreak: number}>} rows sorted by score
+ * @returns {Array<{key: string, label: string, id: number, name: string, team: number, value: number}>}
+ */
+export function matchHonours(rows) {
+  const out = [];
+  for (const [key, label] of [['kills', 'Most kills'], ['headshots', 'Most headshots'], ['bestStreak', 'Longest streak'], ['assists', 'Most assists']]) {
+    let best = null;
+    for (const row of rows || []) if (row[key] > 0 && (!best || row[key] > best[key])) best = row;
+    if (best) out.push({ key, label, id: best.id, name: best.name, team: best.team, value: best[key] });
+  }
+  return out;
+}
+
+/** 0..4 signal bars for a ping in ms (bots and unknown: 0). @param {number} ping */
+export function pingBars(ping) {
+  if (!(ping > 0)) return 0;
+  if (ping < 50) return 4;
+  if (ping < 90) return 3;
+  if (ping < 150) return 2;
+  return 1;
+}
+
+/** 1 -> '1st', 2 -> '2nd', 11 -> '11th'. @param {number} n */
+export function ordinal(n) {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+}
+
+/** `1` / `2`: plural helper. */
+export function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/**
+ * Picks the next tip index: never the one just shown.
+ * @param {number} count @param {number} last -1 for none @param {() => number} [rnd]
+ */
+export function nextTipIndex(count, last, rnd = Math.random) {
+  if (count <= 1) return 0;
+  let i = Math.floor(rnd() * count) % count;
+  if (i === last) i = (i + 1) % count;
+  return i;
+}
+
+/**
+ * Display rows for one weapon's handling specs.
+ * @param {import('../../../../shared/types.js').WeaponDef} def
+ * @returns {Array<[string, string]>} label, value
+ */
+export function weaponSpecs(def) {
+  const reload = def.reloadType === 'shell' ? `${def.shellTime.toFixed(2)} s / shell` : `${def.reloadTime.toFixed(1)} s`;
+  const damage = def.pellets > 1 ? `${def.dmgNear} x ${def.pellets}` : `${def.dmgNear} - ${def.dmgFar}`;
+  return [
+    ['Magazine', `${def.magSize} / ${def.reserve}`],
+    ['Rate of fire', `${def.rpm} rpm`],
+    ['Damage', damage],
+    ['Effective range', `${def.rangeNear} - ${def.rangeFar} m`],
+    ['Aim time', `${Math.round(def.adsTime * 1000)} ms`],
+    ['Reload', reload],
+  ];
+}
+
+/**
+ * Display rows for a piece of equipment.
+ * @param {import('../../../../shared/types.js').EquipmentDef} def
+ * @returns {Array<[string, string]>}
+ */
+export function equipmentSpecs(def) {
+  const rows = [
+    ['Carried', `x ${def.count}`],
+    ['Fuse', `${def.fuse.toFixed(1)} s`],
+  ];
+  if (def.id === 'frag') rows.push(['Blast radius', `${def.radius} m`], ['Damage', `${def.maxDamage} - ${def.minDamage}`]);
+  if (def.id === 'flash') rows.push(['Effect range', `${def.radius} m`], ['Blind time', `up to ${def.maxDuration.toFixed(1)} s`]);
+  if (def.id === 'smoke') rows.push(['Cloud radius', `${def.radius} m`], ['Duration', `${def.duration} s`]);
+  return rows;
+}
+
+/**
+ * How a tactical grenade behaves, in sentences built from its numbers.
+ * @param {import('../../../../shared/types.js').EquipmentDef} def
+ * @returns {string[]}
+ */
+export function equipmentNotes(def) {
+  if (def.id === 'flash') {
+    return [
+      `Full strength inside ${def.fullRadius} m, fading out to nothing at ${def.radius} m.`,
+      `Blinds for ${def.minDuration.toFixed(1)} to ${def.maxDuration.toFixed(1)} s, by distance and by where the target is looking.`,
+      'Needs a clear line to the eyes, and blinds friend and foe alike. That includes you.',
+    ];
+  }
+  if (def.id === 'smoke') {
+    return [
+      `Reaches full size ${def.growTime.toFixed(1)} s after it pops and thins out over its last ${def.fadeTime.toFixed(1)} s.`,
+      'Nobody sees through the cloud, bots included. Bullets pass straight through it.',
+      'Thrown with F. Your frag grenade stays on G.',
+    ];
+  }
+  return [];
+}
+
+/** Optic names for the loadout tags. */
+export const OPTIC_NAMES = Object.freeze({ irons: 'Iron sights', bead: 'Bead sight', reddot: 'Red dot', holo: 'Holographic', scope3x: '3x scope', scope8x: '8x scope' });

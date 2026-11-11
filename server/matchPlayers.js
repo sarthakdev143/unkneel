@@ -1,0 +1,244 @@
+// The per-player half of a tick (CONTRACT 6.3 steps 3, 6 and 7): bot and
+// human input through the shared sim, the outcomes of each step (shots,
+// reloads, melee, throws, falls), regeneration and respawns. The server never
+// implements movement or weapon rules itself: everything goes through
+// stepPlayer, with the movement-only idle step as the single exception.
+
+import {
+  DT, PHASE, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, KILL_PLANE_MARGIN, FIRING_FLAG_MS, LAG_COMP_MAX_MS, PITCH_LIMIT,
+  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION,
+} from '../shared/constants.js';
+import { clamp, roundTo, wrapAngle } from '../shared/math.js';
+import { stepPlayer } from '../shared/sim/playerSim.js';
+import { stepMovement } from '../shared/sim/movement.js';
+import { createPlayerState, resetForSpawn, createInputCmd, copyInputCmd, createSimOut, resetSimOut } from '../shared/playerState.js';
+import { createCmdQueue, planTick, shiftCmd, flushCmdQueue, TICK_IDLE, CMD_CREDIT_START } from '../shared/cmdQueue.js';
+import { WEAPONS, weaponIndex, equipmentIndex } from '../shared/weapons.js';
+import { sanitizeLoadout } from '../shared/loadouts.js';
+import { pickSpawn } from './spawns.js';
+import { resolveShot, resolveMelee, spawnProjectile, applyDamage } from './combat.js';
+import { clearDamageLog } from './scoring.js';
+import { IDLE_INPUT } from './botApi.js';
+
+// How far each sound carries to a bot's ears (CONTRACT 6.6).
+const HEAR_SPRINT_STEP = 14;
+const HEAR_WALK_STEP = 8;
+const HEAR_LANDING = 10;
+const HEAR_RELOAD = 6;
+/**
+ * Spawn protection counts down inside the simulation, one step per cmd, so a
+ * client that sends its cmds slowly would keep it for many times the intended
+ * 1.5 s. The server therefore also ends it by its own clock: this long after
+ * the spawn it is over whatever the client did (the slack covers an honest
+ * client's worst arrival jitter, which the starve grace bounds at 100 ms).
+ */
+export const SPAWN_PROTECTION_CAP_MS = SPAWN_PROTECTION * 1000 + 250;
+
+const _out = createSimOut();
+const _idleCmd = createInputCmd();
+
+/**
+ * @param {import('./match.js').Match} match
+ * @param {any} roomPlayer the Room's record: { id, name, team, isBot, loadout, conn, loaded }
+ * @returns {any} MatchPlayer (CONTRACT 6.2)
+ */
+export function createMatchPlayer(match, roomPlayer) {
+  const isBot = !!roomPlayer.isBot;
+  return {
+    id: roomPlayer.id,
+    room: roomPlayer,
+    state: createPlayerState(roomPlayer.id),
+    hasEntity: false,
+    loaded: isBot,
+    cmdQueue: createCmdQueue(),
+    lastCmd: createInputCmd(),
+    brain: null,
+    respawnAt: 0,
+    lastDamageAt: -1e9,
+    damageLog: [],
+    damageLogHead: 0,
+    score: { id: roomPlayer.id, kills: 0, deaths: 0, assists: 0, score: 0, ping: 0, streak: 0 },
+    headshots: 0,
+    bestStreak: 0,
+    firingUntil: 0,
+    lastKillAt: -1e9,
+    chainKills: 0,
+    lastKilledBy: 0,
+    flashedUntil: 0,
+    lastInputChangeAt: match.time,
+    /** Server ms of the last (re)spawn or pre-round re-equip: the start of the spawn protection. */
+    spawnedAt: match.time,
+    lastDeathAt: 0,
+    lastDeathX: 0,
+    lastDeathY: 0,
+    lastDeathZ: 0,
+    lastSpawn: null,
+    nearVictory: false,
+    heard: isBot ? [] : null,
+    heardOut: isBot ? [] : null,
+    heardPool: isBot ? [] : null,
+  };
+}
+
+/** Put a player (back) into the world at the best spawn (step 7). */
+export function spawnPlayer(match, p) {
+  const s = p.state;
+  s.team = p.room.team;
+  const sp = pickSpawn(match, p);
+  resetForSpawn(s, sp.x, sp.y, sp.z, sp.yaw, sanitizeLoadout(p.room.loadout));
+  p.spawnedAt = match.time;
+  flushCmdQueue(p.cmdQueue);
+  clearDamageLog(p);
+  p.lastDamageAt = -1e9;
+  emitSpawn(match, p);
+}
+
+/** The `spawn` event for a player's current state (respawn, pre-round re-equip). */
+export function emitSpawn(match, p) {
+  const s = p.state;
+  match.emit({
+    type: 'spawn', id: p.id, x: s.x, y: s.y, z: s.z, yaw: s.yaw,
+    w0: weaponIndex(s.weapons[0]), w1: weaponIndex(s.weapons[1]), tac: equipmentIndex(s.tactical),
+  });
+}
+
+/** Give a loaded player its body. */
+export function createEntity(match, p) {
+  if (p.hasEntity) return;
+  p.hasEntity = true;
+  p.state.team = p.room.team;
+  p.cmdQueue.credit = CMD_CREDIT_START;
+  spawnPlayer(match, p);
+}
+
+function fall(match, p, amount) {
+  const s = p.state;
+  applyDamage(match, p, 0, Math.round(amount), 'fall', ZONE.NONE, s.x, s.y, s.z, s.x, s.y, s.z);
+}
+
+/** One full simulation step for a cmd, then everything the step produced. */
+function runCmd(match, p, cmd) {
+  const time = match.time;
+  if (match.phase !== PHASE.LIVE) cmd.buttons = 0;
+  const s = p.state;
+  const out = resetSimOut(_out);
+  stepPlayer(s, cmd, match.world, DT, out);
+  if (!s.alive) return;
+  // Read what this step produced before combat code can touch the shared SimOut.
+  const fallDamage = out.fallDamage;
+  const reloadStart = out.reloadStart;
+  const meleeStrike = out.meleeStrike;
+  const thrown = out.thrown;
+  const footstep = out.footstep;
+  const footstepKind = out.footstepKind;
+  const landed = out.landed;
+  const team = s.team;
+  // Bots shoot at what is there now; humans at what they saw (lag compensation, 6.4).
+  const rewind = p.brain || cmd.rt <= 0 ? time : clamp(cmd.rt, time - LAG_COMP_MAX_MS, time);
+  if (out.fired) {
+    p.firingUntil = time + FIRING_FLAG_MS;
+    match.hear('gunfire', s.x, s.y, s.z, p.id, team, WEAPONS[out.shot.weapon].loudness);
+    resolveShot(match, p, out.shot, rewind);
+  }
+  if (reloadStart) {
+    match.emit({ type: 'reload', id: p.id, w: weaponIndex(s.weapons[s.slot]), empty: s.reloadEmpty });
+    match.hear('reload', s.x, s.y, s.z, p.id, team, HEAR_RELOAD);
+  }
+  if (meleeStrike) resolveMelee(match, p, rewind);
+  if (thrown) spawnProjectile(match, p, out.throwAction);
+  if (footstep && footstepKind !== STEP_KIND.CROUCH) {
+    match.hear('footstep', s.x, s.y, s.z, p.id, team, footstepKind === STEP_KIND.SPRINT ? HEAR_SPRINT_STEP : HEAR_WALK_STEP);
+  }
+  if (landed) match.hear('footstep', s.x, s.y, s.z, p.id, team, HEAR_LANDING);
+  if (fallDamage > 0) fall(match, p, fallDamage);
+}
+
+/** A stalled client: the body coasts (decelerates, falls, loses its protection); no weapon step, no ack. */
+function idleStep(match, p) {
+  const s = p.state;
+  copyInputCmd(_idleCmd, p.lastCmd);
+  _idleCmd.buttons = 0;
+  const out = resetSimOut(_out);
+  stepMovement(s, _idleCmd, match.world, DT, out);
+  s.spawnProt = Math.max(0, s.spawnProt - DT);
+  if (out.fallDamage > 0) fall(match, p, out.fallDamage);
+}
+
+function stepBot(match, p) {
+  let fields = IDLE_INPUT;
+  try {
+    fields = p.brain.think(DT) || IDLE_INPUT;
+  } catch (err) {
+    match.brainFailed(p, err);
+  }
+  const cmd = p.lastCmd;
+  cmd.seq = p.state.lastSeq + 1;
+  cmd.buttons = fields.buttons | 0;
+  cmd.yaw = roundTo(wrapAngle(Number.isFinite(fields.yaw) ? fields.yaw : 0), ANGLE_DECIMALS);
+  cmd.pitch = roundTo(clamp(Number.isFinite(fields.pitch) ? fields.pitch : 0, -PITCH_LIMIT, PITCH_LIMIT), ANGLE_DECIMALS);
+  cmd.slot = fields.slot === 1 ? 1 : 0;
+  cmd.rt = match.time;
+  runCmd(match, p, cmd);
+}
+
+function stepHuman(match, p) {
+  const queue = p.cmdQueue;
+  const plan = planTick(queue);
+  if (plan > 0) {
+    const last = p.lastCmd;
+    for (let i = 0; i < plan; i++) {
+      const cmd = shiftCmd(queue);
+      if (!cmd) break;
+      if (cmd.buttons !== last.buttons || cmd.yaw !== last.yaw || cmd.pitch !== last.pitch) p.lastInputChangeAt = match.time;
+      copyInputCmd(last, cmd);
+      runCmd(match, p, last);
+    }
+  } else if (plan === TICK_IDLE && p.state.alive) {
+    idleStep(match, p);
+  }
+}
+
+/**
+ * Step 3: every player with a body, in ascending id order from a start index
+ * that rotates each tick so nobody always shoots first.
+ * @param {import('./match.js').Match} match
+ */
+export function stepPlayers(match) {
+  const order = match.order;
+  const n = order.length;
+  if (n === 0) return;
+  // Before anyone shoots this tick: protection that has outlived its wall-clock cap is over
+  // for every reader (combat, bots, the next snapshot, which also corrects the owner's prediction).
+  const time = match.time;
+  for (let i = 0; i < n; i++) {
+    const p = order[i];
+    if (p.state.spawnProt > 0 && time - p.spawnedAt >= SPAWN_PROTECTION_CAP_MS) p.state.spawnProt = 0;
+  }
+  match.rotate = (match.rotate + 1) % n;
+  const floor = match.mapDef.bounds.min[1] - KILL_PLANE_MARGIN;
+  for (let k = 0; k < n; k++) {
+    const p = order[(k + match.rotate) % n];
+    if (!p.hasEntity) continue;
+    if (p.brain) stepBot(match, p);
+    else stepHuman(match, p);
+    const s = p.state;
+    if (s.alive && s.y < floor) applyDamage(match, p, 0, 1000, 'world', ZONE.NONE, s.x, s.y, s.z, s.x, s.y, s.z);
+  }
+}
+
+/** Steps 6 and 7: health regeneration for the living, respawn for the dead. */
+export function stepRegenAndRespawn(match) {
+  const time = match.time;
+  const canSpawn = match.phase === PHASE.PREROUND || match.phase === PHASE.LIVE;
+  const order = match.order;
+  for (let i = 0; i < order.length; i++) {
+    const p = order[i];
+    if (!p.hasEntity) continue;
+    const s = p.state;
+    if (s.alive) {
+      if (s.health < HEALTH_MAX && time - p.lastDamageAt >= REGEN_DELAY * 1000) s.health = Math.min(HEALTH_MAX, s.health + REGEN_RATE * DT);
+    } else if (canSpawn && time >= p.respawnAt) {
+      spawnPlayer(match, p);
+    }
+  }
+}

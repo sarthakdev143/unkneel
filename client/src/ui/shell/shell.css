@@ -1,0 +1,261 @@
+/* Shell core: the scaled root, the screen and panel hosts, the modal scrim,
+   dialogs, toasts and the small layout helpers every screen shares. Each
+   screen and panel has its own sheet next to its module. */
+
+/* The shell is laid out for a 1440 x 960 canvas. On larger viewports the root
+   carries a scale factor (--sh-k, written by index.js) and re-declares the size
+   tokens with it, so every token-based size and every `calc(n * var(--u))`
+   grows together while hairlines stay hairlines. At --sh-k: 1 the tokens are
+   exactly those of shared/ui/tokens.css. */
+.sh-root {
+  --sh-k: 1;
+  --sh-rule: 1px;
+  --u: calc(1px * var(--sh-k));
+  --bl-ui-scale: var(--sh-k);
+  --bl-space-1: calc(4px * var(--sh-k));
+  --bl-space-2: calc(8px * var(--sh-k));
+  --bl-space-3: calc(12px * var(--sh-k));
+  --bl-space-4: calc(16px * var(--sh-k));
+  --bl-space-5: calc(24px * var(--sh-k));
+  --bl-space-6: calc(32px * var(--sh-k));
+  --bl-space-7: calc(48px * var(--sh-k));
+  --bl-space-8: calc(64px * var(--sh-k));
+  --bl-text-xs: calc(11px * var(--sh-k));
+  --bl-text-sm: calc(13px * var(--sh-k));
+  --bl-text-md: calc(15px * var(--sh-k));
+  --bl-text-lg: calc(18px * var(--sh-k));
+  --bl-text-xl: calc(24px * var(--sh-k));
+  --bl-text-2xl: calc(36px * var(--sh-k));
+  --bl-text-3xl: calc(56px * var(--sh-k));
+  --bl-text-4xl: calc(88px * var(--sh-k));
+  --bl-control-h: calc(40px * var(--sh-k));
+  --bl-panel-pad: calc(24px * var(--sh-k));
+  --bl-blur: calc(12px * var(--sh-k));
+  --bl-rule: var(--sh-rule);
+  position: absolute;
+  inset: 0;
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-regular);
+  font-size: var(--bl-text-md);
+  line-height: var(--bl-leading);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------------------------------------------------- hosts and motion -- */
+.sh-screens,
+.sh-panels {
+  position: absolute;
+  inset: 0;
+}
+.sh-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--bl-color-scrim);
+  opacity: 0;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.sh-scrim.is-active {
+  opacity: 1;
+}
+.sh-screen {
+  position: absolute;
+  inset: 0;
+}
+.sh-modal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--bl-space-6);
+  pointer-events: auto;
+}
+/* A view fades block by block, never as a whole: an ancestor with opacity
+   below 1 would switch off the backdrop blur of the panels inside it. */
+.sh-block {
+  transition:
+    opacity var(--bl-dur-base) var(--bl-ease),
+    transform var(--bl-dur-slow) var(--bl-ease);
+  transition-delay: calc(var(--sh-i, 0) * 28ms);
+}
+.sh-screen.is-entering .sh-block,
+.sh-modal.is-entering .sh-block {
+  opacity: 0;
+  transform: translateY(calc(10 * var(--u)));
+}
+.sh-screen.is-leaving .sh-block,
+.sh-modal.is-leaving .sh-block,
+.sh-screens.is-covered .sh-block {
+  opacity: 0;
+  transition-delay: 0ms;
+  transition-timing-function: var(--bl-ease-in);
+}
+
+/* -------------------------------------------------------------- dialog -- */
+.sh-modal .sh-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, calc(var(--sh-dialog-w, 560) * var(--u)));
+  max-height: 100%;
+  padding: 0;
+}
+.sh-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--bl-space-5);
+  padding: var(--bl-panel-pad) var(--bl-panel-pad) var(--bl-space-4);
+}
+.sh-dialog__titles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-2);
+  min-width: 0;
+}
+.sh-dialog__sub {
+  max-width: calc(520 * var(--u));
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+}
+.sh-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 var(--bl-panel-pad);
+  overflow-y: auto;
+}
+.sh-dialog__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bl-space-4);
+  margin-top: var(--bl-space-5);
+  padding: var(--bl-space-4) var(--bl-panel-pad);
+  border-top: var(--bl-rule) solid var(--bl-color-rule);
+}
+.sh-dialog__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-3);
+  margin-left: auto;
+}
+
+/* ------------------------------------------------------------- helpers -- */
+.sh-icon {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+}
+/* Section kicker: a short tick, then a tracked label. */
+.sh-kicker {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-2);
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xs);
+  letter-spacing: var(--bl-tracking-wider);
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-kicker::before {
+  content: '';
+  flex: none;
+  width: calc(12 * var(--u));
+  height: calc(2 * var(--u));
+  background: var(--bl-color-text-dim);
+}
+.sh-kicker--plain::before {
+  display: none;
+}
+.sh-num {
+  font-variant-numeric: tabular-nums;
+}
+.sh-note {
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+  line-height: 1.45;
+}
+.sh-note--faint {
+  color: var(--bl-color-text-faint);
+}
+.sh-hints {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-4);
+}
+.sh-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bl-space-2);
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-sm);
+  letter-spacing: var(--bl-tracking-wide);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(56 * var(--u));
+  align-items: center;
+  gap: var(--bl-space-4);
+}
+.sh-slider__value {
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-lg);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-align: right;
+}
+
+/* -------------------------------------------------------------- toasts -- */
+.sh-toasts {
+  position: absolute;
+  top: var(--bl-space-6);
+  right: var(--bl-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-2);
+  width: calc(340 * var(--u));
+  z-index: 2;
+}
+.sh-toast {
+  cursor: pointer;
+}
+.sh-toast__kind {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xs);
+  letter-spacing: var(--bl-tracking-wider);
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.sh-toast.bl-toast--warn .sh-toast__kind {
+  color: var(--bl-color-warn);
+}
+.sh-toast.bl-toast--error .sh-toast__kind {
+  color: var(--bl-color-danger);
+}
+.sh-toast__text {
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-scrim,
+  .sh-block {
+    transition-duration: 1ms;
+    transition-delay: 0ms;
+  }
+  .sh-screen.is-entering .sh-block,
+  .sh-modal.is-entering .sh-block {
+    transform: none;
+  }
+}

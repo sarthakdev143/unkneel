@@ -1,0 +1,401 @@
+// ?offline=1: a match without a server (CONTRACT 9.3 "Dev modes"). The client
+// is its own authority: it fabricates the room and a LIVE match, spawns the
+// local player, resolves its shots, knife and grenades against the dummies and
+// against itself, and respawns whoever died. Everything it decides is phrased
+// as the authoritative events a server would send and goes through
+// serverEvents.js, so every other module sees exactly what it sees online.
+
+import {
+  DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, MEDAL, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY,
+  SPAWN_PROTECTION, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, SWEEP_EVERY_KILLS, SWEEP_DURATION,
+} from '../../../shared/constants.js';
+import { defaultRoomSettings } from '../../../shared/protocol.js';
+import { WEAPONS, EQUIPMENT, MELEE, weaponIndex, equipmentIndex, causeIndex } from '../../../shared/weapons.js';
+import { computeDamage, explosionDamage } from '../../../shared/ballistics.js';
+import { resetForSpawn, killPlayerState, createPlayerState } from '../../../shared/playerState.js';
+import { chestHeight, headHeight, eyeHeight } from '../../../shared/pose.js';
+import { dirFromAngles } from '../../../shared/math.js';
+import { createRayHit } from '../../../shared/sim/world.js';
+import { loadMap, defaultMapId } from '../../../shared/maps/index.js';
+
+const LOCAL_ID = 1;
+/** Dummies never stand on (or right next to) the local player's own spawn. */
+const DUMMY_CLEARANCE = 3;
+
+/** @param {any} g shared game state */
+export function createOfflineAuthority(g) {
+  const ctx = g.ctx;
+  /** RemotePlayerViews with private bookkeeping (`home`, `respawnAt`, `prot`, `hurtAt`). */
+  const dummies = [];
+  /** @type {Map<number, import('../../../shared/types.js').ScoreRow>} */
+  const rows = new Map();
+  const smokes = [];
+  const stamp = { tick: 0, time: 0 };
+  const dir = { x: 0, y: 0, z: -1 };
+  const ray = createRayHit();
+  /** Per-shot damage tally: [dummy, damage, best pellet damage, zone, x, y, z]. */
+  const tally = [];
+  let started = false;
+  let nextProjId = 1;
+  let spawnIndex = 0;
+  let respawnAt = 0;
+  let hurtAt = -1e9;
+  let firstBlood = false;
+  let lastKillAt = -1e9;
+  let chain = 0;
+
+  const now = () => g.now();
+  const local = () => g.local.cur;
+  const loadout = () => g.getLoadout();
+
+  /** Hand one authoritative event to the same decoder a snapshot's events go through. */
+  function emit(ev) {
+    stamp.time = Math.round(now());
+    ev.tick = stamp.tick;
+    ev.time = stamp.time;
+    g.handleServerEvent(ev, stamp);
+  }
+
+  function publishScores() {
+    const list = [...rows.values()];
+    const alpha = list.filter((r) => g.getTeamOf(r.id) === TEAM.ALPHA).reduce((n, r) => n + r.kills, 0);
+    const bravo = list.filter((r) => g.getTeamOf(r.id) === TEAM.BRAVO).reduce((n, r) => n + r.kills, 0);
+    g.setScores(list.map((r) => ({ ...r })), [alpha, bravo]);
+  }
+
+  // ----------------------------------------------------------------- start ---
+  /** Fabricate the room and a LIVE match on `params.map` (first APP_STATE 'menu'). */
+  async function start() {
+    if (started) return;
+    started = true;
+    const mapId = ctx.params.map || defaultMapId();
+    const mapDef = await loadMap(mapId);
+    const own = mapDef.spawns.alpha[0] || mapDef.spawns.ffa[0];
+    const spots = mapDef.spawns.ffa.filter((sp) => Math.hypot(sp.x - own.x, sp.z - own.z) > DUMMY_CLEARANCE);
+    const count = Math.min(ctx.params.dummies || 0, MAX_PLAYERS - 1, spots.length);
+    const kit = loadout();
+    const players = [{ id: LOCAL_ID, name: ctx.settings.get('callsign') || 'Operator', team: TEAM.ALPHA, isBot: false, isHost: true, loadout: kit, ping: 0, loaded: true }];
+    dummies.length = 0;
+    rows.clear();
+    rows.set(LOCAL_ID, { id: LOCAL_ID, kills: 0, deaths: 0, assists: 0, score: 0, ping: 0, streak: 0 });
+    for (let i = 0; i < count; i++) {
+      const sp = spots[i];
+      const id = i + 2;
+      const team = i % 2 === 0 ? TEAM.BRAVO : TEAM.ALPHA;
+      players.push({ id, name: `Target ${i + 1}`, team, isBot: true, isHost: false, loadout: kit, ping: 0, loaded: true });
+      rows.set(id, { id, kills: 0, deaths: 0, assists: 0, score: 0, ping: 0, streak: 0 });
+      dummies.push({
+        id, name: `Target ${i + 1}`, team, isBot: true, enemy: team !== TEAM.ALPHA, alive: true, x: sp.x, y: sp.y, z: sp.z, vx: 0, vy: 0, vz: 0,
+        yaw: sp.yaw, pitch: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, weaponId: kit.primary, health: HEALTH_MAX,
+        home: sp, respawnAt: 0, prot: 0, hurtAt: -1e9,
+      });
+    }
+    const settings = defaultRoomSettings(mapId);
+    const room = { code: 'LOCAL', hostId: LOCAL_ID, phase: 'match', settings, players, maxPlayers: MAX_PLAYERS };
+    const match = {
+      matchId: 1, mapId, mapHash: mapDef.hash, mode: settings.mode, scoreLimit: settings.scoreLimit, timeLimitMs: settings.timeLimit * 60000,
+      phase: PHASE.LIVE, phaseEndsAt: 0, serverTime: Math.round(now()), tick: 0, teamScores: [0, 0], scores: [...rows.values()].map((r) => ({ ...r })), sweeps: [],
+    };
+    g.beginOffline(room, LOCAL_ID, match);
+  }
+
+  /** Put the local player into the world (MATCH_READY, a respawn, or an immediate re-equip). */
+  function spawnLocal(inPlace) {
+    const mapDef = ctx.mapDef;
+    if (!mapDef) return;
+    const s = local();
+    const list = mapDef.spawns.alpha.length > 0 ? mapDef.spawns.alpha : mapDef.spawns.ffa;
+    const kit = loadout();
+    if (!g.local.hasEntity()) {
+      const fresh = createPlayerState(LOCAL_ID);
+      fresh.team = TEAM.ALPHA;
+      g.local.adopt(fresh);
+    }
+    if (inPlace && s.alive) {
+      resetForSpawn(s, s.x, s.y, s.z, s.yaw, kit);
+    } else {
+      const sp = list[spawnIndex % list.length];
+      spawnIndex += 1;
+      resetForSpawn(s, sp.x, sp.y, sp.z, sp.yaw, kit);
+    }
+    g.local.resetRender();
+    hurtAt = -1e9;
+    emit({ type: 'spawn', id: LOCAL_ID, x: s.x, y: s.y, z: s.z, yaw: s.yaw, w0: weaponIndex(s.weapons[0]), w1: weaponIndex(s.weapons[1]), tac: equipmentIndex(s.tactical) });
+  }
+
+  // ---------------------------------------------------------------- damage ---
+  function killVector(x, z, sx, sz, cause) {
+    let dx = x - sx;
+    let dz = z - sz;
+    const len = Math.hypot(dx, dz);
+    if (len > 1e-4 && cause !== 'fall') {
+      dx /= len;
+      dz /= len;
+    } else {
+      dx = 0;
+      dz = 0;
+    }
+    dir.x = dx;
+    dir.z = dz;
+  }
+
+  /** The one place a dummy loses health. */
+  function damageDummy(d, amount, cause, zone, px, py, pz, sx, sy, sz) {
+    if (!d.alive || d.prot > 0 || amount <= 0) return;
+    d.health -= amount;
+    d.hurtAt = now();
+    const fatal = d.health <= 0;
+    if (fatal) d.health = 0;
+    emit({ type: 'hit', victim: d.id, attacker: LOCAL_ID, dmg: amount, zone, x: px, y: py, z: pz, hp: Math.ceil(d.health), fatal, cause: causeIndex(cause), sx, sy, sz });
+    if (!fatal) return;
+    const s = local();
+    const time = now();
+    d.alive = false;
+    d.flags &= ~(PFLAG.ALIVE | PFLAG.SPAWN_PROT);
+    d.respawnAt = time + RESPAWN_DELAY * 1000;
+    const headshot = zone === ZONE.HEAD;
+    const row = rows.get(LOCAL_ID);
+    const points = SCORE.KILL + (headshot ? SCORE.HEADSHOT : 0);
+    row.kills += 1;
+    row.score += points;
+    row.streak += 1;
+    rows.get(d.id).deaths += 1;
+    const dist = Math.hypot(s.x - d.x, s.y - d.y, s.z - d.z);
+    let medals = headshot ? MEDAL.HEADSHOT : 0;
+    if (!firstBlood) {
+      firstBlood = true;
+      medals |= MEDAL.FIRST_BLOOD;
+    }
+    chain = time - lastKillAt <= MULTIKILL_WINDOW * 1000 ? chain + 1 : 1;
+    lastKillAt = time;
+    if (chain === 2) medals |= MEDAL.DOUBLE_KILL;
+    else if (chain >= 3) medals |= MEDAL.TRIPLE_KILL;
+    if (dist > LONGSHOT_DISTANCE) medals |= MEDAL.LONGSHOT;
+    if (row.streak === 5) medals |= MEDAL.STREAK_5;
+    if (row.streak === 10) medals |= MEDAL.STREAK_10;
+    killVector(d.x, d.z, sx, sz, cause);
+    emit({
+      type: 'kill', killer: LOCAL_ID, victim: d.id, cause: causeIndex(cause), headshot, assists: [], dist, medals, streak: row.streak, score: points,
+      killerHp: Math.ceil(Math.max(s.health, 0)), x: d.x, y: d.y, z: d.z, dx: dir.x, dz: dir.z,
+    });
+    if (row.streak % SWEEP_EVERY_KILLS === 0) emit({ type: 'streak', id: LOCAL_ID, count: row.streak, team: TEAM.ALPHA, sweepUntil: Math.round(time + SWEEP_DURATION * 1000) });
+    publishScores();
+  }
+
+  /** The one place the local player loses health. `attacker` is 0 for the environment. */
+  function damageLocal(amount, attacker, cause, px, py, pz, sx, sy, sz) {
+    const s = local();
+    if (!g.local.hasEntity() || !s.alive || amount <= 0) return;
+    const environmental = cause === 'fall' || cause === 'world';
+    if (s.spawnProt > 0 && !environmental) return;
+    s.health -= amount;
+    hurtAt = now();
+    const fatal = s.health <= 0;
+    emit({
+      type: 'hit', victim: LOCAL_ID, attacker: environmental ? 0 : attacker, dmg: Math.round(amount), zone: ZONE.NONE, x: px, y: py, z: pz,
+      hp: Math.ceil(Math.max(s.health, 0)), fatal, cause: causeIndex(cause), sx, sy, sz,
+    });
+    if (!fatal) return;
+    killVector(s.x, s.z, sx, sz, cause);
+    killPlayerState(s);
+    respawnAt = now() + RESPAWN_DELAY * 1000;
+    const row = rows.get(LOCAL_ID);
+    row.deaths += 1;
+    row.streak = 0;
+    chain = 0;
+    emit({
+      type: 'kill', killer: environmental ? 0 : attacker, victim: LOCAL_ID, cause: causeIndex(cause), headshot: false, assists: [], dist: 0, medals: 0, streak: 0,
+      score: 0, killerHp: 0, x: s.x, y: s.y, z: s.z, dx: dir.x, dz: dir.z,
+    });
+    publishScores();
+  }
+
+  // ---------------------------------------------------------------- combat ---
+  /** Sum the pellets of one shot per dummy, then apply once per victim (CONTRACT 6.4). */
+  function resolveShot(shot, clip) {
+    const def = WEAPONS[shot.weapon];
+    tally.length = 0;
+    for (let i = 0; i < shot.pellets && i < clip.length; i++) {
+      const r = clip[i];
+      if (r.id === 0) continue;
+      const d = dummies.find((x) => x.id === r.id);
+      if (!d) continue;
+      const dmg = computeDamage(def, r.t, r.zone, r.mul);
+      let entry = tally.find((e) => e.d === d);
+      if (!entry) {
+        entry = { d, dmg: 0, best: -1, zone: ZONE.NONE, x: 0, y: 0, z: 0 };
+        tally.push(entry);
+      }
+      entry.dmg += dmg;
+      if (dmg > entry.best) {
+        entry.best = dmg;
+        entry.zone = r.zone;
+        entry.x = r.x;
+        entry.y = r.y;
+        entry.z = r.z;
+      }
+    }
+    for (const e of tally) damageDummy(e.d, Math.round(e.dmg), def.id, e.zone, e.x, e.y, e.z, shot.ox, shot.oy, shot.oz);
+  }
+
+  function resolveMelee() {
+    const s = local();
+    const ex = s.x;
+    const ey = s.y + eyeHeight(s.crouchT);
+    const ez = s.z;
+    dirFromAngles(dir, s.yaw, s.pitch);
+    const ax = dir.x;
+    const ay = dir.y;
+    const az = dir.z;
+    const cosCone = Math.cos(MELEE.halfAngle);
+    let best = null;
+    let bestD = MELEE.reach;
+    for (const d of dummies) {
+      if (!d.alive || !d.enemy || d.prot > 0) continue;
+      const cy = d.y + chestHeight(0);
+      const vx = d.x - ex;
+      const vy = cy - ey;
+      const vz = d.z - ez;
+      const dist = Math.hypot(vx, vy, vz);
+      if (dist > bestD) continue;
+      if (dist > 1e-4 && (vx * ax + vy * ay + vz * az) / dist < cosCone) continue;
+      if (!ctx.world.lineOfSight(ex, ey, ez, d.x, cy, d.z)) continue;
+      best = d;
+      bestD = dist;
+    }
+    if (best) {
+      const cy = best.y + chestHeight(0);
+      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.PLAYER, x: best.x, y: cy, z: best.z, surface: -1, victim: best.id });
+      damageDummy(best, MELEE.damage, 'knife', ZONE.TORSO, best.x, cy, best.z, ex, ey, ez);
+    } else if (ctx.world.raycast(ex, ey, ez, ax, ay, az, MELEE.reach, RAY.BULLET, ray)) {
+      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.WORLD, x: ray.x, y: ray.y, z: ray.z, surface: ray.surface, victim: 0 });
+    } else {
+      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.NONE, x: ex + ax * MELEE.reach, y: ey + ay * MELEE.reach, z: ez + az * MELEE.reach, surface: -1, victim: 0 });
+    }
+  }
+
+  /** Fraction of a body visible from a blast: feet, chest, head. */
+  function exposure(cx, cy, cz, x, y, z, crouchT) {
+    const world = ctx.world;
+    let open = 0;
+    if (world.lineOfSight(cx, cy, cz, x, y + 0.2, z)) open++;
+    if (world.lineOfSight(cx, cy, cz, x, y + chestHeight(crouchT), z)) open++;
+    if (world.lineOfSight(cx, cy, cz, x, y + headHeight(crouchT), z)) open++;
+    return open / 3;
+  }
+
+  const projectileHandlers = {
+    bounce(p, out) {
+      emit({ type: 'bounce', projId: p.id, kind: p.kindIndex, x: out.x, y: out.y, z: out.z, speed: out.speed, surface: out.surface });
+    },
+    explode(p) {
+      const eq = EQUIPMENT[p.kind];
+      emit({ type: 'explode', kind: p.kindIndex, x: p.x, y: p.y, z: p.z, owner: p.owner, projId: p.id });
+      if (p.kind === 'frag') {
+        const cy = p.y + PROJECTILE_RADIUS;
+        // Everyone who is not a teammate of the thrower, and the thrower.
+        for (const d of dummies) {
+          if (!d.alive || !d.enemy) continue;
+          const chest = d.y + chestHeight(0);
+          const dist = Math.hypot(d.x - p.x, chest - cy, d.z - p.z);
+          if (dist >= eq.radius) continue;
+          damageDummy(d, Math.round(explosionDamage(eq, dist, exposure(p.x, cy, p.z, d.x, d.y, d.z, 0))), 'frag', ZONE.NONE, d.x, chest, d.z, p.x, cy, p.z);
+        }
+        const s = local();
+        if (g.local.hasEntity() && s.alive) {
+          const chest = s.y + chestHeight(s.crouchT);
+          const dist = Math.hypot(s.x - p.x, chest - cy, s.z - p.z);
+          if (dist < eq.radius) {
+            damageLocal(Math.round(explosionDamage(eq, dist, exposure(p.x, cy, p.z, s.x, s.y, s.z, s.crouchT))), LOCAL_ID, 'frag', s.x, chest, s.z, p.x, cy, p.z);
+          }
+        }
+      } else if (p.kind === 'smoke') {
+        smokes.push({ id: p.id, x: p.x, y: p.y, z: p.z, radius: eq.radius, until: Math.round(now() + eq.duration * 1000) });
+        g.applySmokes(smokes.slice(), now());
+      }
+    },
+  };
+
+  // ------------------------------------------------------------------ tick ---
+  /**
+   * One authoritative tick, right after the local player's predicted step.
+   * @param {import('../../../shared/types.js').SimOut} out what that step produced
+   * @param {ReturnType<import('./tracerClip.js').createClipResults>} clip per-pellet player hits of `out.shot`
+   * @param {number} frameNow client ms
+   */
+  function afterStep(out, clip, frameNow) {
+    stamp.tick += 1;
+    const s = local();
+    const time = now();
+    const world = ctx.world;
+    if (s.alive) {
+      if (out.fired) resolveShot(out.shot, clip);
+      if (out.meleeStrike) resolveMelee();
+      if (out.thrown) {
+        const a = out.throwAction;
+        const id = nextProjId++;
+        g.grenades.launchAuthority(a, LOCAL_ID, id, frameNow);
+        emit({ type: 'throw', id: LOCAL_ID, kind: equipmentIndex(a.kind), projId: id, x: a.ox, y: a.oy, z: a.oz, vx: a.vx, vy: a.vy, vz: a.vz, fuse: a.fuse });
+      }
+      if (out.fallDamage > 0) damageLocal(Math.round(out.fallDamage), 0, 'fall', s.x, s.y, s.z, s.x, s.y, s.z);
+      if (s.alive && s.y < world.bounds.min[1] - KILL_PLANE_MARGIN) {
+        s.spawnProt = 0;
+        damageLocal(1000, 0, 'world', s.x, s.y, s.z, s.x, s.y, s.z);
+      }
+    }
+    g.grenades.step(world, frameNow, projectileHandlers);
+    // Smokes run out, wounds heal, the dead come back.
+    let expired = false;
+    for (let i = smokes.length - 1; i >= 0; i--) {
+      if (smokes[i].until <= time) {
+        smokes.splice(i, 1);
+        expired = true;
+      }
+    }
+    if (expired) g.applySmokes(smokes.slice(), time);
+    if (s.alive) {
+      if (s.health < HEALTH_MAX && time - hurtAt >= REGEN_DELAY * 1000) s.health = Math.min(HEALTH_MAX, s.health + REGEN_RATE * DT);
+    } else if (g.local.hasEntity() && time >= respawnAt) {
+      spawnLocal(false);
+    }
+    for (const d of dummies) {
+      if (d.alive) {
+        if (d.prot > 0) {
+          d.prot = Math.max(0, d.prot - DT);
+          if (d.prot === 0) d.flags &= ~PFLAG.SPAWN_PROT;
+        }
+        if (d.health < HEALTH_MAX && time - d.hurtAt >= REGEN_DELAY * 1000) d.health = Math.min(HEALTH_MAX, d.health + REGEN_RATE * DT);
+      } else if (time >= d.respawnAt) {
+        d.alive = true;
+        d.health = HEALTH_MAX;
+        d.prot = SPAWN_PROTECTION;
+        d.flags = PFLAG.ALIVE | PFLAG.ON_GROUND | PFLAG.SPAWN_PROT;
+        const kit = loadout();
+        d.weaponId = kit.primary;
+        emit({ type: 'spawn', id: d.id, x: d.x, y: d.y, z: d.z, yaw: d.yaw, w0: weaponIndex(kit.primary), w1: weaponIndex(kit.secondary), tac: equipmentIndex(kit.tactical) });
+      }
+    }
+  }
+
+  return {
+    dummies,
+    start,
+    spawnLocal,
+    afterStep,
+    /** Dev commands (`game.hurt`, `game.kill`, `game.respawn`): poke the local player. */
+    hurt(amount) {
+      const s = local();
+      dirFromAngles(dir, s.yaw, 0);
+      const sx = s.x - dir.x * 4;
+      const sz = s.z - dir.z * 4;
+      damageLocal(Math.max(1, Number(amount) || 25), 0, 'world', s.x, s.y + 1.2, s.z, sx, s.y + 1.4, sz);
+    },
+    respawn() {
+      const s = local();
+      if (g.local.hasEntity() && s.alive) killPlayerState(s);
+      spawnLocal(false);
+      g.local.setAngles(s.yaw, 0);
+    },
+    getDummy: (id) => dummies.find((d) => d.id === id) || null,
+  };
+}

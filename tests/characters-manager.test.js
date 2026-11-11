@@ -1,0 +1,311 @@
+// ctx.characters (CONTRACT 9.9) against a fake ctx: soldiers per remote view,
+// visibility from `alive`, corpses, derived movement events, anchors, grenades,
+// the draw-call budget. No DOM and no WebGL: name tags stay empty, weapons are
+// the stand-ins, the material is the fallback.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { EV, createEventBus } from '../shared/events.js';
+import { PFLAG, MOVE, TEAM, CORPSE_LINGER } from '../shared/constants.js';
+import { MapBuilder } from '../shared/maps/builder.js';
+import { createWorld } from '../shared/sim/world.js';
+import { simStatus } from '../shared/simStatus.js';
+import { createCharacters } from '../client/src/entities/index.js';
+
+const DT = 1 / 60;
+const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
+
+function pad() {
+  const b = new MapBuilder({ id: 'characters_pad', name: 'Pad', blurb: 'Flat pad for the characters tests.' });
+  b.bounds([-60, -0.5, -60], [60, 12, 60]);
+  b.ground('concrete');
+  b.seal();
+  return b.finish({ minTeamSpawns: 0, minFfaSpawns: 0 });
+}
+
+function remote(id, over = {}) {
+  return { id, name: `Player ${id}`, team: id % 2 ? TEAM.ALPHA : TEAM.BRAVO, isBot: true, enemy: id % 2 === 0, alive: true, x: id * 2, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: BASE, weaponId: 'kr7', health: 100, ...over };
+}
+
+async function setup(views) {
+  const events = createEventBus();
+  const errors = [];
+  const scene = new THREE.Scene();
+  const state = { views, projectiles: [], target: null, local: null };
+  const game = {
+    getRemotePlayers: () => state.views,
+    getRemotePlayer: (id) => state.views.find((v) => v.id === id) || null,
+    getProjectiles: () => state.projectiles,
+    getCrosshairTarget: () => state.target,
+    getPlayerName: (id) => `Player ${id}`,
+    getTeamOf: () => TEAM.ALPHA,
+    getLocalState: () => state.local,
+    getLocalView: () => ({ active: true, alive: false, yaw: 0.4, pitch: 0, weaponId: 'vesper' }),
+  };
+  const ctx = {
+    events,
+    game,
+    engine: { scene, camera: { position: new THREE.Vector3(0, 1.6, 6) }, getQuality: () => ({ preset: 'high' }) },
+    world: createWorld(pad()),
+    debug: { reportError: (source, err) => errors.push(err) },
+    materials: null,
+    weaponModels: null,
+  };
+  const characters = createCharacters();
+  await characters.init(ctx);
+  const frame = (n = 1, each) => {
+    for (let i = 0; i < n; i++) {
+      each?.(i);
+      characters.update(DT);
+    }
+  };
+  return { ctx, characters, events, scene, state, errors, frame };
+}
+
+const soldiersIn = (scene) => scene.children.filter((o) => o.name === 'soldier');
+const visibleSoldiers = (scene) => soldiersIn(scene).filter((o) => o.visible);
+
+test('public surface of CONTRACT 9.9', async () => {
+  const c = createCharacters();
+  for (const name of ['init', 'update', 'getMuzzleWorld', 'getHeadWorld', 'buildSoldier', 'dispose']) assert.equal(typeof c[name], 'function', name);
+  // buildSoldier works without a ctx (previews, the shell's loadout stage).
+  const built = c.buildSoldier({ team: TEAM.BRAVO, lod: 1, weaponId: 'p9' });
+  assert.ok(built.object.isGroup);
+  for (const fn of ['setPose', 'update', 'fire', 'reload', 'melee', 'throwEquip', 'flinch', 'die', 'setWeapon']) assert.equal(typeof built.animator[fn], 'function', fn);
+  for (const name of ['handR', 'handL', 'head', 'chest']) assert.ok(built.object.getObjectByName(name), name);
+});
+
+test('one soldier per remote view, shown exactly while the view is alive', async () => {
+  const views = [remote(2), remote(3), remote(4)];
+  const t = await setup(views);
+  t.frame(3);
+  assert.equal(visibleSoldiers(t.scene).length, 3);
+  // PLAYER_DIED never hides and PLAYER_SPAWNED never un-hides: only `alive` does.
+  views[0].alive = false;
+  t.frame(2);
+  assert.equal(visibleSoldiers(t.scene).length, 2);
+  t.events.emit(EV.PLAYER_SPAWNED, { playerId: 2, local: false, x: 0, y: 0, z: 0, yaw: 0, primary: 'hammer', secondary: 'p9', tactical: 'flash' });
+  t.frame(2);
+  assert.equal(visibleSoldiers(t.scene).length, 2, 'still hidden until the view turns alive');
+  views[0].alive = true;
+  views[0].weaponId = 'hammer';
+  t.frame(2);
+  assert.equal(visibleSoldiers(t.scene).length, 3);
+  // The id disappears from the list, another leaves the room.
+  views.pop();
+  t.frame(1);
+  assert.equal(soldiersIn(t.scene).length, 2);
+  t.events.emit(EV.PLAYER_LEFT, { id: 3, name: 'Player 3', isBot: true });
+  assert.equal(soldiersIn(t.scene).length, 1);
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
+
+test('anchors: muzzle and head of a visible remote soldier', async () => {
+  const views = [remote(2, { x: 5, z: -3, yaw: Math.PI / 2 })];
+  const t = await setup(views);
+  t.frame(30);
+  const out = { x: 0, y: 0, z: 0 };
+  assert.equal(t.characters.getHeadWorld(2, out), out);
+  assert.ok(Math.hypot(out.x - 5, out.z + 3) < 0.4 && out.y > 1.5 && out.y < 1.8, JSON.stringify(out));
+  assert.ok(t.characters.getMuzzleWorld(2, out));
+  // Yaw +90 degrees looks toward -X: the muzzle is ahead of the body on that side, at shoulder height.
+  assert.ok(out.x < 4.6 && out.y > 1.2 && out.y < 1.75, JSON.stringify(out));
+  assert.equal(t.characters.getMuzzleWorld(99, out), null);
+  views[0].alive = false;
+  t.frame(1);
+  assert.equal(t.characters.getHeadWorld(2, out), null);
+  t.characters.dispose();
+});
+
+test('derived movement events for remote players', { skip: simStatus().world ? false : 'shared/sim/world.js is a placeholder' }, async () => {
+  const views = [remote(2, { x: 0, z: 0, vz: -MOVE.WALK_SPEED })];
+  const t = await setup(views);
+  const got = { step: [], jump: 0, land: [], slide: [] };
+  t.events.on(EV.FOOTSTEP, (p) => got.step.push({ ...p }));
+  t.events.on(EV.JUMP, () => got.jump++);
+  t.events.on(EV.LAND, (p) => got.land.push({ ...p }));
+  t.events.on(EV.SLIDE, (p) => got.slide.push(p.stage));
+  const v = views[0];
+  const move = () => {
+    v.x += v.vx * DT;
+    v.z += v.vz * DT;
+    // Keep the camera within earshot.
+    t.ctx.engine.camera.position.set(v.x, 1.6, v.z + 6);
+  };
+  t.frame(60, move);
+  got.step.length = 0;
+  const z0 = v.z;
+  t.frame(600, move);
+  const per = Math.abs(v.z - z0) / got.step.length;
+  assert.ok(Math.abs(per - MOVE.STRIDE_WALK) < 0.1, `a footstep every ${per.toFixed(2)} m at walk speed`);
+  assert.deepEqual({ playerId: got.step[0].playerId, local: got.step[0].local, kind: got.step[0].kind, surface: got.step[0].surface }, { playerId: 2, local: false, kind: 'walk', surface: 'concrete' });
+
+  // Sprint, then crouch: the kinds and strides of the simulation.
+  v.flags = BASE | PFLAG.SPRINTING;
+  v.vz = -MOVE.SPRINT_SPEED;
+  t.frame(60, move);
+  got.step.length = 0;
+  let from = v.z;
+  t.frame(600, move);
+  assert.equal(got.step[got.step.length - 1].kind, 'sprint');
+  assert.ok(Math.abs(Math.abs(v.z - from) / got.step.length - MOVE.STRIDE_SPRINT) < 0.15);
+  v.flags = BASE | PFLAG.CROUCHED;
+  v.vz = -MOVE.CROUCH_SPEED;
+  t.frame(60, move);
+  got.step.length = 0;
+  from = v.z;
+  t.frame(600, move);
+  assert.equal(got.step[got.step.length - 1].kind, 'crouch');
+  assert.ok(Math.abs(Math.abs(v.z - from) / got.step.length - MOVE.STRIDE_CROUCH) < 0.15, `crouch footstep every ${(Math.abs(v.z - from) / got.step.length).toFixed(2)} m`);
+
+  // Jump and land: ON_GROUND edges.
+  v.flags = PFLAG.ALIVE;
+  v.vy = MOVE.JUMP_VELOCITY;
+  t.frame(1, move);
+  assert.equal(got.jump, 1);
+  v.vy = -6;
+  t.frame(30, move);
+  v.flags = BASE;
+  v.vy = 0;
+  t.frame(1, move);
+  assert.equal(got.land.length, 1);
+  assert.equal(got.land[0].hard, false);
+  assert.ok(Math.abs(got.land[0].speed - 6) < 1e-6);
+  // Slide: SLIDING edges.
+  v.flags = BASE | PFLAG.SLIDING | PFLAG.CROUCHED;
+  t.frame(5, move);
+  v.flags = BASE;
+  t.frame(5, move);
+  assert.deepEqual(got.slide, ['start', 'end']);
+
+  // Out of range (40 m): silence.
+  got.step.length = 0;
+  v.vz = -MOVE.WALK_SPEED;
+  t.frame(300, () => {
+    v.z += v.vz * DT;
+    t.ctx.engine.camera.position.set(v.x, 1.6, v.z + 60);
+  });
+  assert.equal(got.step.length, 0);
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
+
+test('death: the soldier becomes a corpse that lingers, fades and is released', async () => {
+  const views = [remote(2, { x: 1, z: 1 }), remote(3)];
+  const t = await setup(views);
+  t.frame(10);
+  views[0].alive = false;
+  views[0].flags = 0;
+  t.events.emit(EV.PLAYER_DIED, { playerId: 2, local: false, killerId: 3, cause: 'kr7', headshot: false, x: 1, y: 0, z: 1, dx: 0, dz: 1 });
+  t.frame(1);
+  // The body is still there (as the corpse); the living soldier of id 3 too.
+  assert.equal(visibleSoldiers(t.scene).length, 2);
+  t.frame(Math.round(3 / DT));
+  const corpse = soldiersIn(t.scene).find((o) => Math.abs(o.position.x - 1) < 1e-6 && Math.abs(o.position.z - 1) < 1e-6);
+  assert.ok(corpse, 'the corpse stays where the player died');
+  const pelvis = new THREE.Vector3();
+  corpse.updateMatrixWorld(true);
+  corpse.getObjectByName('pelvis').getWorldPosition(pelvis);
+  assert.ok(pelvis.y < 0.35, `corpse pelvis at ${pelvis.y.toFixed(2)}`);
+  // Respawn elsewhere while the corpse is still lying there.
+  views[0].alive = true;
+  views[0].flags = BASE;
+  views[0].x = 20;
+  t.frame(2);
+  assert.equal(visibleSoldiers(t.scene).length, 3);
+  // The local player's death leaves a body too.
+  t.state.local = { x: -4, y: 0, z: 2, vx: 0, vy: 0, vz: 0, yaw: 0.4, crouchT: 1, onGround: true, sliding: false };
+  t.events.emit(EV.PLAYER_DIED, { playerId: 1, local: true, killerId: 3, cause: 'frag', headshot: false, x: -4, y: 0, z: 2, dx: 1, dz: 0 });
+  t.frame(1);
+  assert.equal(visibleSoldiers(t.scene).length, 4);
+  t.frame(Math.round((CORPSE_LINGER + 2.5) / DT));
+  assert.equal(soldiersIn(t.scene).length, 2, 'both corpses are gone, the two living soldiers remain');
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
+
+test('one-shot events reach the right soldier and nothing throws', async () => {
+  const views = [remote(2), remote(3)];
+  const t = await setup(views);
+  t.frame(5);
+  t.events.emit(EV.REMOTE_FIRE, { playerId: 2, local: false, weaponId: 'kr7', pellets: [] });
+  t.events.emit(EV.REMOTE_RELOAD, { playerId: 2, weaponId: 'kr7', empty: true, x: 0, y: 0, z: 0 });
+  t.events.emit(EV.MELEE, { playerId: 3, local: false, hit: 0, x: 0, y: 0, z: 0, surface: 'concrete', victimId: 0 });
+  t.events.emit(EV.THROW, { playerId: 3, local: false, kind: 'smoke', projId: 7, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: -10, fuse: 1 });
+  t.events.emit(EV.HIT, { victimId: 2, attackerId: 3, damage: 20, zone: 1, x: 4, y: 1.2, z: 0, fatal: false, cause: 'kr7', victimHp: 80, sx: 6, sy: 1.5, sz: 0, victimLocal: false, attackerLocal: false });
+  t.events.emit(EV.REMOTE_FIRE, { playerId: 42, local: false, weaponId: 'kr7', pellets: [] });
+  t.frame(120);
+  // Grenades: one model per projectile, released as soon as it leaves the list.
+  t.state.projectiles = [{ id: 7, kind: 'smoke', x: 0, y: 1, z: -2, vx: 0, vy: 1, vz: -9, owner: 3 }, { id: -1, kind: 'frag', x: 1, y: 1, z: -2, vx: 2, vy: 1, vz: -9, owner: 1 }];
+  t.frame(3);
+  assert.equal(t.scene.children.filter((o) => o.name.startsWith('grenade-')).length, 2);
+  t.state.projectiles = [t.state.projectiles[1]];
+  t.frame(1);
+  assert.equal(t.scene.children.filter((o) => o.name.startsWith('grenade-')).length, 1);
+  t.events.emit(EV.WORLD_UNLOADED, {});
+  assert.equal(soldiersIn(t.scene).length, 0);
+  assert.equal(t.scene.children.filter((o) => o.name.startsWith('grenade-')).length, 0);
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
+
+test('budget: 11 remote soldiers within 50 draw calls and 0.15 ms each', async () => {
+  const views = [];
+  for (let i = 0; i < 11; i++) views.push(remote(i + 2, { x: (i % 4) * 2 - 3, z: -Math.floor(i / 4) * 3, vz: -MOVE.WALK_SPEED, pitch: 0.1 }));
+  const t = await setup(views);
+  const advance = () => {
+    for (const v of views) v.z += v.vz * DT;
+    t.ctx.engine.camera.position.z = views[0].z + 8;
+  };
+  t.frame(400, advance);
+  let calls = 0;
+  let triangles = 0;
+  t.scene.traverseVisible((o) => {
+    if (o.isMesh || o.isSprite) {
+      calls += Array.isArray(o.material) ? o.material.length : 1;
+      if (o.isMesh) triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+    }
+  });
+  // Soldier 1 + stand-in weapon 1 here; real LOD 1 weapons are at most 2, tags 1: 11 x 4 = 44.
+  assert.ok(calls <= 22 + 11, `${calls} draw calls`);
+  assert.ok(triangles < 11 * 6200, `${triangles} triangles`);
+  const t0 = performance.now();
+  const frames = 600;
+  t.frame(frames, advance);
+  const perSoldier = (performance.now() - t0) / frames / views.length;
+  console.log(`characters: ${perSoldier.toFixed(4)} ms per soldier per frame, ${calls} draw calls, ${triangles} triangles for 11 soldiers`);
+  assert.ok(perSoldier < 0.15, `${perSoldier.toFixed(3)} ms per soldier`);
+  t.characters.dispose();
+});
+
+test('feet find the real ground: a step under one foot', { skip: simStatus().world ? false : 'shared/sim/world.js is a placeholder' }, async () => {
+  // A 0.2 m platform covering everything in front of z = -0.08: the leading (left) foot of the idle stance stands on it.
+  const b = new MapBuilder({ id: 'characters_step', name: 'Step', blurb: 'One step for the foot placement test.' });
+  b.bounds([-20, -0.5, -20], [20, 12, 20]);
+  b.ground('concrete');
+  b.box([-5, 0, -5], [5, 0.2, -0.08], 'concrete');
+  b.seal();
+  const events = createEventBus();
+  const scene = new THREE.Scene();
+  const views = [remote(2, { x: 0, z: 0 })];
+  const ctx = {
+    events,
+    game: { getRemotePlayers: () => views, getRemotePlayer: () => views[0], getProjectiles: () => [], getCrosshairTarget: () => null, getPlayerName: () => 'Two' },
+    engine: { scene, camera: { position: new THREE.Vector3(0, 1.6, 5) }, getQuality: () => ({ preset: 'high' }) },
+    world: createWorld(b.finish({ minTeamSpawns: 0, minFfaSpawns: 0 })),
+    debug: { reportError: (source, err) => assert.fail(err) },
+  };
+  const characters = createCharacters();
+  await characters.init(ctx);
+  for (let i = 0; i < 90; i++) characters.update(DT);
+  const soldier = scene.children.find((o) => o.name === 'soldier');
+  soldier.updateMatrixWorld(true);
+  const sole = (name) => new THREE.Vector3(0, -0.1, -0.125).applyMatrix4(soldier.getObjectByName(name).matrixWorld);
+  const left = sole('footL');
+  const right = sole('footR');
+  assert.ok(left.z < -0.08 && Math.abs(left.y - 0.2) < 0.03, `leading foot on the step: ${left.y.toFixed(3)} at z ${left.z.toFixed(2)}`);
+  assert.ok(right.z > -0.08 && Math.abs(right.y) < 0.03, `rear foot on the floor: ${right.y.toFixed(3)} at z ${right.z.toFixed(2)}`);
+  characters.dispose();
+});

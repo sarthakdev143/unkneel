@@ -1,0 +1,445 @@
+// Lower body: pelvis motion and both legs.
+//
+// Feet are tracked as contact points in the soldier's own frame. A planted
+// foot is moved against the body's velocity and yaw every frame, so it is
+// fixed in the world: it cannot slide, whatever the speed or direction does.
+// While running, a gait phase that advances with DISTANCE decides when a foot
+// lifts and lands (stride and duty factor follow the ground speed); the swing
+// is a Hermite arc whose end velocities equal the ground speed, which gives the
+// follow-through behind the body and the paw-back before the strike. Standing,
+// feet stay where they are until they are too far from their mark (turning on
+// the spot, the end of a run) and then step back one at a time.
+
+import * as THREE from 'three';
+import { MOVE } from '../../../../shared/constants.js';
+import { B, FOOT } from './rig.js';
+import { GAIT_ON, GAIT_OFF, STANCE_LEN, STANCE_LEN_CROUCH, LEG_REACH, HOME, KNEEL, makeFoot, strideFor } from './gait.js';
+import { startGait, stopGait, touchDown, cycleFoot, idleFoot } from './footwork.js';
+import { solveLimb, ikResult, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, smooth, decay } from './pose.js';
+
+const TAU = Math.PI * 2;
+/** Ball of the foot to the ankle, in the foot's frame (module constants: never boxed when passed on). */
+const ANKLE_UP = FOOT.ankle;
+const BALL_AHEAD = FOOT.ball;
+const _v = new THREE.Vector3();
+const _w = new THREE.Vector3();
+const _w2 = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+/** Foot attitudes of the slide: the trailing foot turned out, the leading foot toes-up. */
+const Q_SLIDE_R = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1, -0.5, 0, 'YXZ'));
+const Q_SLIDE_L = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0.12, 0, 'YXZ'));
+
+export class Locomotion {
+  constructor() {
+    this.feet = [makeFoot(0), makeFoot(1)];
+    this.phase = 0;
+    this.gait = false;
+    this.back = false;
+    this.gaitYaw = 0;
+    this.hipYaw = 0;
+    this.tx = 0;
+    this.tz = -1;
+    this.stride = 1;
+    this.duty = 0.5;
+    /** Footfalls since reset: the manager turns them into FOOTSTEP events. */
+    this.plants = 0;
+    this.lastPlant = 0;
+    this.kneel = 0;
+    this.grounded = true;
+    this.bob = 0;
+    this.lean = 0;
+    this.roll = 0;
+    this.twist = 0;
+    this.sway = 0;
+    this.height = 0.95;
+    this.hipZ = 0.045;
+    this.landDip = 0;
+    this.landVel = 0;
+    this.idleStepCool = 0;
+    this.reachDrop = 0;
+    this.dt = 0;
+    /** Advance of the gait phase this frame. */
+    this.dphase = 0;
+    /** After reset(): the first frame takes its pose at once instead of easing into it. */
+    this.snap = true;
+    /** 0..1: the rear foot is behind the hips, so the body may come down onto that knee. */
+    this.kneelDown = 0;
+    /** (loco) reads loco.probeX / probeZ and writes loco.ground; set by the animator. */
+    this.probe = null;
+    this.probeX = 0;
+    this.probeZ = 0;
+    this.ground = 0;
+    this.markYaw = 0;
+    /** 0..1: how much the legs are in the running cycle (drives upper-body bob). */
+    this.run = 0;
+  }
+
+  /** @param {boolean} [kneeling] start down on one knee (a soldier that appears crouched and still) */
+  reset(kneeling) {
+    const marks = kneeling ? KNEEL : HOME;
+    for (const f of this.feet) {
+      f.planted = true;
+      f.timed = false;
+      f.pos.set(marks[f.index].x, 0, marks[f.index].z);
+      f.yaw = marks[f.index].yaw;
+      f.pitch = 0;
+      f.gy = 0;
+      f.groundY = NaN;
+      f.ball.copy(f.pos);
+      f.lift = 0;
+      f.tilt = 0;
+      f.free = 0;
+      f.w = 0;
+      f.k = 0;
+      f.s0 = 0;
+    }
+    this.snap = true;
+    this.phase = 0;
+    this.gait = false;
+    this.back = false;
+    this.gaitYaw = 0;
+    this.hipYaw = 0;
+    this.kneel = kneeling ? 1 : 0;
+    this.kneelDown = this.kneel;
+    this.grounded = true;
+    this.height = kneeling ? 0.375 : 0.95;
+    this.hipZ = kneeling ? 0.13 : 0.045;
+    this.landDip = 0;
+    this.landVel = 0;
+    this.run = 0;
+    this.lean = kneeling ? 0.2 : 0.12;
+    this.reachDrop = 0;
+    this.idleStepCool = 0;
+  }
+
+  /** A landing compresses the legs by `speed` (m/s of vertical speed at touchdown). */
+  land(speed) {
+    this.landVel -= Math.min(2.2, 0.35 + speed * 0.16);
+  }
+
+  /**
+   * Height of the ground at the model-space spot (this.probeX, this.probeZ) relative to the
+   * soldier's origin, into `this.ground` (0 without a world).
+   */
+  groundAt() {
+    this.ground = 0;
+    if (this.probe) this.probe(this);
+  }
+
+  /** Where foot `f` wants to stand when not in a stride. */
+  mark(f, out) {
+    const k = this.kneel;
+    const h = HOME[f.index];
+    const n = KNEEL[f.index];
+    out.x = lerp(h.x, n.x, k);
+    out.y = 0;
+    out.z = lerp(h.z, n.z, k);
+    this.markYaw = lerp(h.yaw, n.yaw, k);
+  }
+
+  /**
+   * @param {number} dt
+   * @param {any} S animator state (mvx, mvz, speed, dyaw, crouch, sprint, slide, sliding, air, airborne, vy, time)
+   * @param {import('./pose.js').Pose} pose pelvis is written, legs are solved
+   */
+  update(dt, S, pose) {
+    // Four short steps rather than one long function: each stays small enough for
+    // the optimiser to inline its helpers, so no intermediate float is boxed.
+    this.updateGait(dt, S);
+    this.updateFeet(dt, S);
+    this.updatePelvis(dt, S, pose);
+    this.updateLegs(dt, pose);
+    this.snap = false;
+  }
+
+  /** Stride, duty factor and the lower body's facing for the current velocity. */
+  updateGait(dt, S) {
+    const speed = S.speed;
+    // Leaving the ground is taken up at once (the feet ease out of their pose); coming back waits for the blend.
+    const grounded = S.air < (S.airborne ? 0.15 : 0.5) && S.slide < (S.sliding ? 0.15 : 0.5);
+    const stride = strideFor(speed, S.crouch, S.sprint);
+    this.stride = stride;
+    this.duty = Math.min(0.65, lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) / (2 * stride));
+    if (speed > 0.08) {
+      this.tx = S.mvx / speed;
+      this.tz = S.mvz / speed;
+    }
+    // Toward the travel direction, or away from it when backing up.
+    const ahead = -this.tz;
+    if (!this.back && ahead < -0.42) this.back = true;
+    else if (this.back && ahead > -0.26) this.back = false;
+    const moveW = smooth((speed - 0.3) / 0.9);
+    const gx = this.back ? -this.tx : this.tx;
+    const gz = this.back ? -this.tz : this.tz;
+    const gaitTarget = Math.atan2(-gx, -gz) * moveW * (1 - S.slide);
+    this.gaitYaw = lerp(gaitTarget, this.gaitYaw, decay(12, dt));
+    this.hipYaw = lerp(Math.max(-0.85, Math.min(0.85, this.gaitYaw * 0.55)), this.hipYaw, decay(10, dt));
+    this.kneel = lerp(S.crouch * (1 - smooth((speed - 0.25) / 0.5)) * (grounded ? 1 : 0), this.kneel, decay(9, dt));
+    this.run = lerp(this.gait ? 1 : 0, this.run, decay(10, dt));
+    if (grounded && !this.grounded) touchDown(this);
+    this.grounded = grounded;
+    if (grounded) {
+      if (!this.gait && speed > GAIT_ON) startGait(this);
+      else if (this.gait && speed < GAIT_OFF) stopGait(this);
+    } else if (this.gait) this.gait = false;
+  }
+
+  /** Which feet are down, and where every foot is this frame. */
+  updateFeet(dt, S) {
+    this.dt = dt;
+    if (!this.grounded) return;
+    const fl = this.feet[0];
+    const fr = this.feet[1];
+    this.carry(fl, dt, S);
+    this.carry(fr, dt, S);
+    if (this.gait) {
+      this.dphase = (S.speed * dt) / (2 * this.stride);
+      this.phase = (this.phase + this.dphase) % 1;
+      fl.u = this.phase;
+      fr.u = (this.phase + 0.5) % 1;
+      cycleFoot(this, fl, S);
+      cycleFoot(this, fr, S);
+    } else {
+      this.idleStepCool -= dt;
+      idleFoot(this, fl, fr, dt, S);
+      idleFoot(this, fr, fl, dt, S);
+    }
+  }
+
+  /** A planted foot is fixed in the world: undo the body's translation, turn and climb. */
+  carry(f, dt, S) {
+    if (!f.planted) return;
+    const c = Math.cos(S.dyaw);
+    const s = Math.sin(S.dyaw);
+    const x = f.pos.x - S.mvx * dt;
+    const z = f.pos.z - S.mvz * dt;
+    f.pos.x = x * c - z * s;
+    f.pos.z = x * s + z * c;
+    f.yaw -= S.dyaw;
+    // It also stays on the step it landed on while the body climbs or descends.
+    if (f.groundY !== f.groundY) {
+      this.probeX = f.pos.x;
+      this.probeZ = f.pos.z;
+      this.groundAt();
+      f.groundY = S.y + this.ground;
+    }
+    const gy = f.groundY - S.y;
+    f.gy = gy > 0.45 ? 0.45 : gy < -0.45 ? -0.45 : gy;
+  }
+
+  /** Pelvis height, sway, lean and twist for the stride. */
+  updatePelvis(dt, S, pose) {
+    const duty = this.duty;
+    const runAmt = smooth(S.speed / MOVE.WALK_SPEED) * this.run;
+    const sprintAmt = S.sprint * this.run;
+    const cyc = this.phase * TAU;
+    // Lowest in the middle of each stance, twice per cycle.
+    const bob = -Math.cos(cyc * 2 - duty * TAU) * lerp(0.02 + 0.016 * runAmt, 0.012, S.crouch) * this.run;
+    // The body drops on a landing and springs back.
+    this.landVel += (-this.landDip * 160 - this.landVel * 17) * dt;
+    this.landDip += this.landVel * dt;
+    const standH = lerp(0.95, 0.935 - 0.012 * sprintAmt, runAmt);
+    // The body only comes down onto the knee once the rear foot has stepped back behind the hips.
+    const rear = this.feet[1];
+    const behind = smooth((rear.pos.z - 0.06) / 0.16);
+    this.kneelDown = lerp(this.kneel * behind, this.kneelDown, decay(behind > this.kneelDown ? 9 : 16, dt));
+    const crouchH = lerp(0.53, 0.375, this.kneelDown);
+    let h = lerp(standH, crouchH, S.crouch);
+    h = lerp(h, 1.0, S.air * 0.6);
+    h = lerp(h, 0.27, S.slide);
+    this.height = h + bob + Math.max(-0.22, this.landDip) * (1 - S.slide);
+    const idleSway = Math.sin(S.time * 0.55) * 0.012 * (1 - this.run) * (1 - S.crouch);
+    // Weight moves over the stance foot.
+    this.sway = Math.sin(cyc + duty * Math.PI) * -0.018 * this.run * (1 - sprintAmt * 0.4) + idleSway;
+    const fwdSpeed = -S.mvz;
+    const leanTarget =
+      0.12 * (1 - this.run) * (1 - S.crouch) +
+      (runAmt * 0.14 + sprintAmt * 0.17) * (fwdSpeed < 0 ? -1 : 1) * Math.min(1, Math.abs(fwdSpeed) / 3) +
+      S.crouch * lerp(0.42, 0.2, this.kneelDown);
+    this.lean = lerp(leanTarget, this.lean, decay(9, dt));
+    this.twist = Math.sin(cyc - 0.4 * Math.PI) * (0.07 + 0.07 * runAmt) * this.run;
+    // The hip of the swinging leg drops a little.
+    this.roll = -Math.sin(cyc + duty * Math.PI) * 0.035 * this.run;
+    const hipZ = lerp(lerp(0.045, 0.02 - 0.04 * runAmt, this.run), lerp(0.0, 0.13, this.kneelDown), S.crouch);
+    this.hipZ = lerp(lerp(hipZ, 0.06, S.slide), this.hipZ, decay(12, dt));
+    const sideLean = (S.mvx / Math.max(S.speed, 1)) * 0.05 * this.run;
+    pose.pelvis.x = this.sway;
+    pose.pelvis.y = this.height;
+    pose.pelvis.z = this.hipZ;
+    // Sliding: sat back on the right hip.
+    ANG[0] = -this.lean * (1 - S.slide) + 0.55 * S.slide + S.air * 0.06;
+    ANG[1] = this.hipYaw + this.twist;
+    ANG[2] = this.roll - sideLean - 0.22 * S.slide;
+    quatYXZ(pose.lq[B.PELVIS]);
+    pose.fk(B.PELVIS);
+    this.footTarget(this.feet[0], S);
+    this.footTarget(this.feet[1], S);
+  }
+
+  /**
+   * Lower the hips until every planted foot is within the leg's length (long
+   * sideways and backward strides), then solve both legs: the foot stays on its
+   * spot instead of being dragged off it.
+   */
+  updateLegs(dt, pose) {
+    let drop = 0;
+    if (this.grounded) {
+      for (let i = 0; i < 2; i++) {
+        const f = this.feet[i];
+        if (f.stance < 0.5) continue;
+        const thigh = i === 0 ? B.THIGH_L : B.THIGH_R;
+        pose.place(thigh);
+        const hip = pose.mp[thigh];
+        const dx = f.ankle.x - hip.x;
+        const dz = f.ankle.z - hip.z;
+        const dy = hip.y - f.ankle.y;
+        const flat = dx * dx + dz * dz;
+        if (flat + dy * dy > LEG_REACH * LEG_REACH) {
+          const need = dy - (flat < LEG_REACH * LEG_REACH ? Math.sqrt(LEG_REACH * LEG_REACH - flat) : 0);
+          if (need > drop) drop = need;
+        }
+      }
+      if (drop > 0.2) drop = 0.2;
+    }
+    this.reachDrop = drop > this.reachDrop ? drop : lerp(drop, this.reachDrop, decay(10, dt));
+    if (this.reachDrop > 1e-4) {
+      pose.pelvis.y -= this.reachDrop;
+      pose.fk(B.PELVIS);
+    }
+    this.solveLeg(this.feet[0], pose, B.THIGH_L, B.KNEE_L, B.SHIN_L, B.FOOT_L);
+    this.solveLeg(this.feet[1], pose, B.THIGH_R, B.KNEE_R, B.SHIN_R, B.FOOT_R);
+  }
+
+  /**
+   * Ankle position, foot attitude and knee direction of one foot for this frame (model space).
+   * On the ground they follow the contact point. In the air and in a slide the foot leaves the
+   * ground pose it had and eases toward the pose of that state; back on the ground the pose
+   * it arrived with fades into the landing step. Either way it starts from where it was drawn.
+   */
+  footTarget(f, S) {
+    const right = f.side > 0;
+    if (!this.grounded) {
+      let w = 0;
+      if (S.slide >= S.air) {
+        // Slide: left leg out in front, right leg folded with the knee up.
+        if (right) {
+          _v.set(0.16, 0.1, -0.24);
+          _w.set(0.55, 0.9, -0.5);
+        } else {
+          _v.set(-0.07, 0.14, -0.76);
+          _w.set(-0.1, 1, -0.3);
+        }
+        _q.copy(right ? Q_SLIDE_R : Q_SLIDE_L);
+        w = S.slide;
+      } else {
+        // Airborne: the lead knee drives up while rising, both legs reach down when falling.
+        const rise = Math.max(0, Math.min(1, S.vy / 4));
+        const fall = Math.max(0, Math.min(1, -S.vy / 6));
+        const lead = right ? 0 : 1;
+        _v.x = f.side * 0.115 + this.sway;
+        _v.y = this.height - 0.05 - lerp(0.74, lerp(0.7, 0.5, lead), rise) + 0.04 * fall;
+        _v.z = this.hipZ + lerp(right ? 0.1 : -0.12, right ? 0.24 : -0.26, rise) - 0.05 * fall;
+        ANG[0] = -0.45 + 0.25 * fall;
+        ANG[1] = this.hipYaw - f.side * 0.08;
+        ANG[2] = 0;
+        quatYXZ(_q);
+        _w.x = f.side * 0.12;
+        _w.y = 0.1;
+        _w.z = -1;
+        w = S.air;
+      }
+      // The same share of the way as the hips take this frame (they are blended by the same
+      // weight), so the leg never folds up under a body that drops faster than its feet.
+      BLEND[0] = this.snap || w >= 0.999 ? 1 : w > f.w ? (w - f.w) / (1 - f.w) : 0;
+      if (w < f.w) {
+        // Coming out of it (getting up from a slide, the last of a fall): the feet gather under
+        // the hips at the same rate, ready for the step that takes the weight.
+        _v.x = f.side * 0.1 + this.sway;
+        _v.y = ANKLE_UP;
+        _v.z = this.hipZ + (right ? 0.1 : -0.16);
+        ANG[0] = 0;
+        ANG[1] = this.hipYaw;
+        ANG[2] = 0;
+        quatYXZ(_q);
+        _w.x = f.side * 0.14;
+        _w.y = 0.12;
+        _w.z = -1;
+        BLEND[0] = (f.w - w) / f.w;
+      }
+      f.w = w;
+      lerpBy(f.ankle, _v);
+      slerpBy(f.quat, _q);
+      lerpBy(f.pole, _w);
+      f.free = 1;
+      return;
+    }
+    f.w = S.slide > S.air ? S.slide : S.air;
+    // Ground result: ankle from the contact point and the foot's attitude.
+    let pitch = f.pitch;
+    const yaw = f.yaw;
+    let by = f.ball.y + f.gy;
+    if (right) {
+      // Kneeling: the rear foot is up on its toes.
+      pitch = lerp(pitch, -1.25, this.kneelDown);
+      by += 0.02 * this.kneelDown;
+    }
+    f.footPitch = pitch;
+    ANG[0] = pitch;
+    ANG[1] = yaw;
+    ANG[2] = 0;
+    const free = f.free;
+    if (free > 0) {
+      // Just landed: keep what was drawn last frame and let go of it over a few frames.
+      _v.copy(f.ankle);
+      _q.copy(f.quat);
+      _w.copy(f.pole);
+    }
+    quatYXZ(f.quat);
+    f.ankle.set(0, ANKLE_UP, BALL_AHEAD).applyQuaternion(f.quat);
+    f.ankle.x += f.ball.x;
+    f.ankle.y += by;
+    f.ankle.z += f.ball.z;
+    // Knee direction: where the foot and the hips point, opened outward a little.
+    const ky = (yaw + this.hipYaw) * 0.5;
+    f.pole.x = -Math.sin(ky) + f.side * 0.14 * Math.cos(ky);
+    f.pole.y = 0.12;
+    f.pole.z = -Math.cos(ky) - f.side * 0.14 * Math.sin(ky);
+    if (this.kneelDown > 0.01) {
+      BLEND[0] = this.kneelDown;
+      if (right) lerpBy(f.pole, _w2.set(0.12, -0.62, -1));
+      else lerpBy(f.pole, _w2.set(-0.16, 0.7, -1));
+    }
+    if (free > 0) {
+      const left = free * Math.exp(-20 * this.dt);
+      f.free = left < 0.02 ? 0 : left;
+      BLEND[0] = f.free;
+      lerpBy(f.ankle, _v);
+      slerpBy(f.quat, _q);
+      lerpBy(f.pole, _w);
+    }
+  }
+
+  solveLeg(f, pose, thigh, knee, shin, foot) {
+    pose.place(thigh);
+    solveLimb(pose, thigh, knee, shin, foot, f.ankle, f.pole, false);
+    const miss = ikResult.miss;
+    pose.mq[foot].copy(f.quat);
+    if (miss > 0.002 && this.grounded && f.stance > 0.5 && f.footPitch > -1) {
+      // Still at full stretch (the hips are as low as they go): let the heel peel off instead of the toe dragging.
+      ANG[0] = f.footPitch - Math.min(0.5, miss * 5);
+      ANG[1] = f.yaw;
+      ANG[2] = 0;
+      quatYXZ(pose.mq[foot]);
+    }
+    pose.toLocal(thigh);
+    pose.toLocal(knee);
+    pose.toLocal(shin);
+    pose.toLocal(foot);
+    if (!this.grounded) {
+      // In the air the ground pose stays as it was at take-off (it only fades out); the landing
+      // step starts under the foot as it hangs then (touchDown).
+      f.planted = false;
+      f.groundY = NaN;
+    }
+  }
+}

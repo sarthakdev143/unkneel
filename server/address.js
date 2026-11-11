@@ -1,0 +1,88 @@
+// Which remote address a socket is counted under for the per-address limits,
+// with and without a reverse proxy in front (TRUST_PROXY / PROXY_HOPS).
+//
+// X-Forwarded-For is only as honest as whoever wrote it. Each proxy appends
+// the address it saw, so the entries a client can make up are on the left and
+// the ones our own proxies wrote are on the right. The header is therefore
+// read from the right, and only when the socket itself comes from a proxy we
+// were told to trust: a client that reaches the port directly cannot choose
+// its own address.
+
+const LOOPBACK = new Set(['127.0.0.1', '::1']);
+const ADDRESS_MAX = 64;
+const HOPS_MAX = 8;
+
+/** '::ffff:10.0.0.5' and '10.0.0.5' are the same peer. */
+export function normalizeAddress(address) {
+  const a = String(address || '').trim().toLowerCase();
+  return a.startsWith('::ffff:') && a.includes('.') ? a.slice(7) : a;
+}
+
+/** @param {string} address a normalised address */
+export function isLoopback(address) {
+  return LOOPBACK.has(address);
+}
+
+/**
+ * @typedef {Object} ProxyTrust
+ * @property {boolean} enabled      read X-Forwarded-For at all
+ * @property {Set<string>} proxies  peers besides loopback whose header is believed
+ * @property {number} hops          proxies between the players and this server (which entry from the right is the player)
+ */
+
+/**
+ * Read the TRUST_PROXY and PROXY_HOPS settings.
+ * - unset, empty, `0`, `off`, `false`: the header is never read;
+ * - `1`, `on`, `true`: believed from a proxy or tunnel on this machine (loopback);
+ * - a comma-separated list of addresses: believed from loopback and from those proxies.
+ * @param {string|undefined} trust @param {string|undefined} [hops]
+ * @returns {ProxyTrust}
+ */
+export function parseProxyTrust(trust, hops) {
+  const value = String(trust || '').trim().toLowerCase();
+  const n = Number(hops);
+  const out = { enabled: false, proxies: new Set(), hops: Number.isInteger(n) && n >= 1 && n <= HOPS_MAX ? n : 1 };
+  if (!value || value === '0' || value === 'off' || value === 'false') return out;
+  out.enabled = true;
+  if (value === '1' || value === 'on' || value === 'true') return out;
+  for (const part of value.split(',')) {
+    const address = normalizeAddress(part);
+    if (address) out.proxies.add(address);
+  }
+  return out;
+}
+
+/**
+ * The address a connection is counted under.
+ * @param {string|undefined} peer the socket's remote address
+ * @param {string|string[]|undefined} forwardedFor the X-Forwarded-For header
+ * @param {ProxyTrust} trust
+ * @returns {{ip: string, ignoredHeader: boolean, localProxy: boolean}} ip '' = not counted (the machine itself);
+ *   ignoredHeader = a header was present but its sender is not a trusted proxy;
+ *   localProxy = a proxy or tunnel on this machine sent the header while TRUST_PROXY is off
+ *   (its players are then all "this machine": the operator is told once how to count them)
+ */
+export function clientAddress(peer, forwardedFor, trust) {
+  const from = normalizeAddress(peer);
+  let ip = from;
+  let ignoredHeader = false;
+  let localProxy = false;
+  const header = Array.isArray(forwardedFor) ? forwardedFor.join(',') : String(forwardedFor || '');
+  if (header) {
+    if (!trust.enabled) {
+      localProxy = isLoopback(from);
+    } else if (isLoopback(from) || trust.proxies.has(from)) {
+      const list = [];
+      for (const part of header.split(',')) {
+        const entry = normalizeAddress(part);
+        if (entry) list.push(entry);
+      }
+      // The hops-th entry from the right is the last one a trusted proxy wrote; a shorter list is used whole.
+      if (list.length > 0) ip = list[Math.max(0, list.length - trust.hops)].slice(0, ADDRESS_MAX);
+    } else {
+      ignoredHeader = true;
+    }
+  }
+  // Loopback is this machine: a local proxy without the header, a tunnel, the dev server. Never counted.
+  return { ip: isLoopback(ip) ? '' : ip, ignoredHeader, localProxy };
+}

@@ -1,0 +1,160 @@
+/* Loading screen: briefing on the left, the map plan on the right, the field
+   note and progress along the bottom. The world is being built behind it, so
+   the background is nearly opaque. */
+
+.sh-loading {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: var(--bl-space-7);
+  padding: var(--bl-space-8) var(--bl-space-8) var(--bl-space-6);
+}
+/* A load that is over at once (the menu backdrop already is this map) never
+   flashes the screen up: it only starts to appear after a short beat. */
+.sh-loading .sh-block {
+  transition-delay: calc(140ms + var(--sh-i, 0) * 28ms);
+}
+.sh-loading.is-leaving .sh-block {
+  transition-delay: 0ms;
+}
+.sh-loading__bg {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--bl-color-bg) 95%, transparent);
+}
+.sh-loading__main {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-3);
+  max-width: calc(560 * var(--u));
+}
+.sh-loading__map {
+  margin-top: var(--bl-space-1);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-4xl);
+  letter-spacing: 0.12em;
+  line-height: 0.95;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.sh-loading__modeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-1);
+  padding: var(--bl-space-3) 0;
+  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
+  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
+}
+.sh-loading__mode {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xl);
+  letter-spacing: var(--bl-tracking-wider);
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+.sh-loading__rules {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-sm);
+  letter-spacing: var(--bl-tracking-wide);
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.sh-loading__blurb {
+  margin-top: var(--bl-space-2);
+  color: var(--bl-color-text);
+  font-size: var(--bl-text-md);
+  line-height: 1.5;
+}
+.sh-loading__brief {
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+  line-height: 1.5;
+}
+.sh-loading__planwrap {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 0;
+  margin-bottom: var(--bl-space-5);
+}
+.sh-loading__plan {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity var(--bl-dur-slow) var(--bl-ease);
+}
+.sh-loading__plan.is-active {
+  opacity: 1;
+}
+.sh-loading__bottom {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-5);
+}
+.sh-loading__tip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-2);
+  min-height: calc(68 * var(--u));
+  max-width: calc(720 * var(--u));
+}
+.sh-loading__tiptext {
+  font-size: var(--bl-text-lg);
+  line-height: 1.4;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.sh-loading__tiptext.is-leaving {
+  opacity: 0;
+}
+.sh-loading__progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-2);
+}
+.sh-loading__progresshead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bl-space-4);
+  font-family: var(--bl-font-display);
+  letter-spacing: var(--bl-tracking-wide);
+  line-height: 1;
+  text-transform: uppercase;
+}
+.sh-loading__stage {
+  color: var(--bl-color-text-dim);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-sm);
+}
+.sh-loading__percent {
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-lg);
+}
+.sh-loading .sh-loading__bar {
+  height: calc(2 * var(--u));
+}
+.sh-loading .sh-loading__bar > span {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-loading__plan,
+  .sh-loading__tiptext {
+    transition-duration: 1ms;
+  }
+  .sh-loading .sh-block {
+    transition-delay: 140ms;
+  }
+}

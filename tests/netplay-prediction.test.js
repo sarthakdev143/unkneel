@@ -1,0 +1,353 @@
+// Prediction and reconciliation (CONTRACT 7.5): the cmd rules, replay equals a
+// straight run, and the whole loop against a miniature authority at several
+// latencies and frame rates.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createPrediction, RECONCILE, CMD_RING, diffStateFields } from '../client/src/game/prediction.js';
+import { createGame } from '../client/src/game/index.js';
+import { connectClient } from '../client/src/game/dev/harness.js';
+import { EV } from '../shared/events.js';
+import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE } from '../shared/constants.js';
+import { stepPlayer } from '../shared/sim/playerSim.js';
+import { createPlayerState, clonePlayerState, resetForSpawn, playerStatesEqual, createSimOut, resetSimOut, killPlayerState } from '../shared/playerState.js';
+import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
+import { loadMap } from '../shared/maps/index.js';
+import { createWorld } from '../shared/sim/world.js';
+import { simStatus } from '../shared/simStatus.js';
+import { mulberry32 } from '../shared/math.js';
+
+const sim = simStatus();
+const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
+
+let mapDef = null;
+let world = null;
+before(async () => {
+  mapDef = await loadMap('testrange');
+  world = createWorld(mapDef);
+});
+
+/** A busy input script: every kind of action the sim knows, deterministic. */
+function script(i) {
+  const t = i / 60;
+  let buttons = 0;
+  let slot = 0;
+  const phase = Math.floor(t / 2) % 6;
+  if (phase !== 5) buttons |= BUTTON.FORWARD;
+  if (phase === 1) buttons |= BUTTON.SPRINT;
+  if (phase === 2) buttons |= BUTTON.LEFT | BUTTON.FIRE;
+  if (phase === 3) buttons |= BUTTON.ADS | (i % 20 < 10 ? BUTTON.FIRE : 0);
+  if (phase === 4) buttons |= BUTTON.RIGHT | BUTTON.CROUCH;
+  if (i % 97 === 0) buttons |= BUTTON.JUMP;
+  if (i % 211 === 5) buttons |= BUTTON.RELOAD;
+  if (i % 301 === 150) buttons |= BUTTON.MELEE;
+  if (phase === 1 && i % 120 === 60) buttons |= BUTTON.CROUCH; // slide
+  if (Math.floor(t / 7) % 2 === 1) slot = 1;
+  const yaw = -Math.PI / 2 + Math.sin(t * 0.7) * 1.2;
+  const pitch = Math.sin(t * 1.3) * 0.3;
+  return { buttons, slot, yaw, pitch };
+}
+
+function spawned(id = 1) {
+  const s = createPlayerState(id);
+  s.team = TEAM.ALPHA;
+  const sp = mapDef.spawns.alpha[0];
+  resetForSpawn(s, sp.x, sp.y, sp.z, sp.yaw, DEFAULT_LOADOUT);
+  return s;
+}
+
+test('cmds: seq +1, quantised angles, neutral while dead, no buttons outside LIVE', { skip: needSim }, () => {
+  const pred = createPrediction();
+  pred.adopt(spawned());
+  let cmd = pred.step(world, 7.123456789, 9, 1234.6, BUTTON.FORWARD | BUTTON.FIRE, 1, true);
+  assert.equal(cmd.seq, 1);
+  assert.equal(cmd.buttons, BUTTON.FORWARD | BUTTON.FIRE);
+  assert.equal(cmd.slot, 1);
+  assert.equal(cmd.rt, 1235, 'rt = round(renderTime)');
+  assert.equal(cmd.pitch, Math.round(PITCH_LIMIT * 1e5) / 1e5, 'pitch clamped then rounded to 5 decimals');
+  assert.ok(cmd.yaw > -Math.PI && cmd.yaw <= Math.PI, 'yaw wrapped');
+  assert.equal(cmd.yaw, Math.round(cmd.yaw * 1e5) / 1e5);
+  assert.equal(pred.cur.yaw, cmd.yaw, 'predicted with exactly the numbers that are sent');
+  cmd = pred.step(world, 0, 0, 0, BUTTON.FIRE, 1, false);
+  assert.equal(cmd.seq, 2);
+  assert.deepEqual([cmd.buttons, cmd.slot, cmd.rt], [0, 1, 0], 'not LIVE: buttons cleared, slot kept, unknown render time is 0');
+  killPlayerState(pred.cur);
+  for (let i = 0; i < 5; i++) {
+    cmd = pred.step(world, 1 + i * 0.1, 0.2, 5000, BUTTON.FORWARD | BUTTON.FIRE | BUTTON.JUMP, 1, true);
+    assert.deepEqual([cmd.buttons, cmd.slot], [0, 0], 'dead cmds carry buttons 0 and slot 0');
+    assert.equal(cmd.seq, 3 + i);
+    assert.ok(Math.abs(cmd.yaw - (1 + i * 0.1)) < 1e-5, 'look stays free');
+  }
+  assert.equal(pred.getSeq(), 7);
+});
+
+test('reconcile: a replay on top of the server state equals the straight run', { skip: needSim }, () => {
+  const pred = createPrediction();
+  const start = spawned();
+  pred.adopt(start);
+  // The server: the same cmds, stepped straight through, remembered after every cmd.
+  const server = clonePlayerState(start);
+  const out = createSimOut();
+  const truth = [];
+  const N = 900;
+  for (let i = 0; i < N; i++) {
+    const s = script(i);
+    const cmd = pred.step(world, s.yaw, s.pitch, 1000 + i, s.buttons, s.slot, true);
+    resetSimOut(out);
+    stepPlayer(server, cmd, world, DT, out);
+    truth.push(clonePlayerState(server));
+    assert.ok(playerStatesEqual(pred.cur, server), `prediction equals the authority at cmd ${cmd.seq}`);
+    // Every other tick a snapshot acknowledges a cmd from 3 to 14 ticks ago.
+    if (i % 2 === 1) {
+      const ack = Math.max(1, cmd.seq - 3 - (i % 12));
+      const self = clonePlayerState(truth[ack - 1]);
+      self.health = 100 - (i % 40); // damage and regeneration are the server's alone
+      server.health = self.health;
+      assert.equal(pred.reconcile(self, ack, world), RECONCILE.IN_SYNC);
+      assert.equal(pred.cur.health, self.health, 'health is taken from the server without counting as a divergence');
+    }
+  }
+  assert.equal(pred.stats.corrections, 0);
+  assert.equal(pred.stats.replays, 0, 'a matching ack needs no replay at all');
+  assert.ok(pred.stats.reconciles > 400);
+  assert.ok(Math.hypot(pred.cur.x - start.x, pred.cur.z - start.z) > 3, 'the script really moved the player');
+
+  // Now the server disagrees about cmd N - 20: the replay must land exactly where a
+  // straight run from that state with the same remaining cmds lands.
+  const ack = N - 20;
+  const self = clonePlayerState(truth[ack - 1]);
+  self.x += 0.4;
+  self.vz = 0;
+  const expected = clonePlayerState(self);
+  for (let seq = ack + 1; seq <= N; seq++) {
+    resetSimOut(out);
+    stepPlayer(expected, pred.cmds[seq % CMD_RING], world, DT, out);
+  }
+  const before = clonePlayerState(pred.cur);
+  assert.equal(pred.reconcile(self, ack, world), RECONCILE.CORRECTED);
+  assert.ok(playerStatesEqual(pred.cur, expected), `replay equals straight run (differs in ${diffStateFields(pred.cur, expected)})`);
+  assert.equal(pred.stats.corrections, 1);
+  assert.equal(pred.stats.replays, 1);
+  assert.ok(pred.stats.fields.x >= 1 && /x .* -> /.test(pred.stats.last), 'the difference is recorded as `field predicted -> server`');
+  assert.ok(Math.abs(pred.correction.dx - (before.x - expected.x)) < 1e-12, 'the positional difference is handed to the render error');
+  // The corrected timeline is the new baseline: the next matching ack is in sync again without a replay.
+  const again = clonePlayerState(self);
+  resetSimOut(out);
+  stepPlayer(again, pred.cmds[(ack + 1) % CMD_RING], world, DT, out);
+  assert.equal(pred.reconcile(again, ack + 1, world), RECONCILE.IN_SYNC);
+  assert.equal(pred.stats.replays, 1);
+});
+
+test('reconcile: adoption, stale cmds of an earlier entity, deaths and respawns', { skip: needSim }, () => {
+  const pred = createPrediction();
+  assert.equal(pred.hasEntity(), false);
+  assert.equal(pred.reconcile(spawned(), 0, world), RECONCILE.ADOPTED, 'the first self is simply taken');
+  for (let i = 0; i < 200; i++) pred.step(world, 0, 0, 0, BUTTON.FORWARD, 0, true);
+  // A new match on the same connection: seq keeps counting, the server's fresh entity acks 0.
+  pred.drop();
+  const fresh = spawned();
+  assert.equal(pred.reconcile(fresh, 0, world), RECONCILE.ADOPTED);
+  for (let i = 0; i < 4; i++) pred.step(world, 0, 0, 0, 0, 0, true);
+  const expected = clonePlayerState(pred.cur);
+  // The server has applied nothing yet: only the 4 cmds of THIS entity may be replayed, not the 200 before it.
+  assert.equal(pred.reconcile(clonePlayerState(fresh), 0, world), RECONCILE.IN_SYNC);
+  assert.ok(playerStatesEqual(pred.cur, expected), 'no stale cmd moved the fresh body');
+  assert.equal(pred.stats.corrections, 0);
+
+  // Death: the server says dead at an acked cmd.
+  const dead = clonePlayerState(pred.cur);
+  killPlayerState(dead);
+  dead.lastSeq = pred.getSeq();
+  assert.equal(pred.reconcile(dead, pred.getSeq(), world), RECONCILE.CORRECTED);
+  assert.deepEqual([pred.correction.died, pred.correction.respawned, pred.cur.alive], [true, false, false]);
+  // Respawn somewhere else while the client still sends dead cmds.
+  for (let i = 0; i < 6; i++) pred.step(world, 0.5, 0, 0, BUTTON.FORWARD, 1, true);
+  const alive = clonePlayerState(dead);
+  const sp = mapDef.spawns.alpha[5];
+  resetForSpawn(alive, sp.x, sp.y, sp.z, sp.yaw, DEFAULT_LOADOUT);
+  assert.equal(pred.reconcile(alive, alive.lastSeq, world), RECONCILE.CORRECTED);
+  assert.deepEqual([pred.correction.died, pred.correction.respawned, pred.cur.alive], [false, true, true]);
+  assert.ok(Math.hypot(pred.cur.x - sp.x, pred.cur.z - sp.z) < 1e-9, 'the neutral cmds sent while dead did not walk the new body');
+  assert.equal(pred.cur.slot, 0, 'nor start a weapon switch');
+  assert.equal(pred.cur.nextSlot, -1);
+
+  // Outside a running prediction (post-match) the server state is taken over quietly.
+  const corrections = pred.stats.corrections;
+  const moved = clonePlayerState(pred.cur);
+  moved.x += 1;
+  assert.equal(pred.reconcile(moved, moved.lastSeq, world, false), RECONCILE.CORRECTED);
+  assert.equal(pred.stats.corrections, corrections, 'not counted as a misprediction');
+  assert.equal(pred.cur.x, moved.x);
+});
+
+// ------------------------------------------------------- the whole loop ---
+/** A client (real createGame) joined to a mini server through a link, spawned and live. */
+function connect(opts = {}) {
+  const c = connectClient({ createGame, world, mapDef, ...opts });
+  assert.equal(c.game.getLocalView().alive, true, 'spawned');
+  assert.equal(c.link.sent.some((m) => m.t === 'loaded'), true, '`loaded` was sent once the world was built');
+  // The join itself may be corrected: above ~100 ms the server coasts the fresh body (spawn
+  // protection ticking) before the first cmds reach it. That is settled by now; tests measure from here.
+  assert.ok(c.joined.corrections <= 8, `join corrections: ${c.joined.corrections}`);
+  for (const name of Object.keys(c.joined.fields)) assert.ok(name === 'spawnProt', `the join only disagrees about spawn protection, not ${name}`);
+  return c;
+}
+
+for (const [label, opts, frameMs] of [
+  ['LAN, 60 Hz', { up: 1, down: 1 }, 1000 / 60],
+  ['80 ms round trip, 144 Hz', { up: 40, down: 40 }, 1000 / 144],
+  ['200 ms round trip with jitter, 30 fps', { up: 100, down: 100, jitter: (() => { const r = mulberry32(5); return () => r() * 30; })() }, 1000 / 30],
+  ['200 ms round trip, uneven frames', { up: 100, down: 100 }, 0],
+]) {
+  test(`loop: ${label}: the prediction is never corrected and every cmd is simulated once`, { skip: needSim }, () => {
+    const c = connect(opts);
+    const rng = mulberry32(99);
+    const base = c.stats();
+    let i = 0;
+    let maxJump = 0;
+    let last = null;
+    for (let t = 0; t < 12000; ) {
+      const ms = frameMs || 4 + rng() * 22;
+      t += ms;
+      const s = script(i++);
+      c.h.input.buttons = s.buttons;
+      c.h.input.slot = s.slot;
+      c.h.input.dx = Math.sin(i * 0.05) * 6;
+      c.h.input.dy = Math.cos(i * 0.031) * 2;
+      c.frame(ms);
+      const v = c.game.getLocalView();
+      if (last) maxJump = Math.max(maxJump, Math.hypot(v.x - last.x, v.z - last.z) - 12 * (ms / 1000));
+      last = { x: v.x, z: v.z };
+    }
+    const st = c.stats();
+    assert.equal(c.h.errors.length, 0);
+    assert.equal(st.corrections - base.corrections, 0, `corrections: ${st.last}`);
+    assert.equal(c.server.idleSteps, c.idleAtJoin, 'the server never had to coast the body');
+    assert.equal(st.errorSnaps, 0);
+    assert.ok(st.reconciles - base.reconciles > 300, 'snapshots kept reconciling');
+    assert.ok(st.cmds > 600 && st.shots > 10, `the script played (${st.cmds} cmds, ${st.shots} shots)`);
+    assert.ok(maxJump < 0.02, `the rendered position never steps (excess ${maxJump} m)`);
+    assert.equal(st.starves, 0, 'remote interpolation always had data');
+    const me = c.server.players.get(1);
+    assert.ok(c.game.getLocalState().lastSeq - me.state.lastSeq < (opts.up + opts.down) / TICK_MS + 12, 'the server is only the round trip behind');
+    assert.ok(st.interpDelay >= 100 && st.interpDelay <= 100 + opts.down + 70, `interpDelay ${st.interpDelay}`);
+  });
+}
+
+test('loop: death and respawn are the only corrections; the view cuts to the spawn', { skip: needSim }, () => {
+  const c = connect({ up: 40, down: 40 });
+  const run = (frames, buttons = BUTTON.FORWARD) => {
+    for (let i = 0; i < frames; i++) {
+      c.h.input.buttons = buttons;
+      c.frame();
+    }
+  };
+  run(120);
+  const base = c.stats().corrections;
+  assert.equal(base, c.joined.corrections, 'walking is never corrected');
+  c.server.kill(1, 2);
+  run(30);
+  assert.equal(c.game.getLocalView().alive, false);
+  assert.equal(c.game.getCameraMode(), 'death');
+  assert.equal(c.stats().corrections, base + 1, 'the death is a correction (the client had walked on)');
+  assert.ok(c.stats().fields.alive === 1);
+  assert.equal(c.h.count(EV.LOCAL_DIED), 1);
+  assert.equal(c.game.getDeathInfo().killerName, 'Rook');
+  // While dead: every cmd that goes out is neutral.
+  const sentBefore = c.link.sent.length;
+  run(60, BUTTON.FORWARD | BUTTON.FIRE);
+  const deadCmds = c.link.sent.slice(sentBefore).filter((m) => m.t === 'input').flatMap((m) => m.cmds);
+  assert.ok(deadCmds.length > 50);
+  assert.ok(deadCmds.every((cmd) => cmd.buttons === 0 && cmd.slot === 0), 'dead cmds carry buttons 0 / slot 0');
+  // Respawn at another spawn.
+  c.server.players.get(1).spawn = mapDef.spawns.alpha[6];
+  c.server.players.get(1).respawnAt = c.server.time;
+  let maxStep = 0;
+  let prev = { ...c.game.getLocalView() };
+  let spawnedAt = -1;
+  for (let i = 0; i < 90; i++) {
+    c.h.input.buttons = 0;
+    c.frame();
+    const v = c.game.getLocalView();
+    if (v.alive && spawnedAt < 0) spawnedAt = i;
+    else if (spawnedAt >= 0) maxStep = Math.max(maxStep, Math.hypot(v.x - prev.x, v.y - prev.y, v.z - prev.z));
+    prev = { x: v.x, y: v.y, z: v.z };
+  }
+  const v = c.game.getLocalView();
+  const sp = mapDef.spawns.alpha[6];
+  assert.ok(spawnedAt >= 0);
+  assert.equal(c.game.getCameraMode(), 'first');
+  assert.ok(Math.hypot(v.x - sp.x, v.z - sp.z) < 1e-6, 'standing on the spawn');
+  assert.ok(maxStep < 1e-6, 'a respawn is a cut, not a slide from the corpse');
+  assert.ok(Math.abs(v.yaw - sp.yaw) < 1e-3 && v.pitch === 0, 'looking along the spawn yaw (the event carries it in milliradians)');
+  assert.equal(c.h.count(EV.LOCAL_SPAWNED), 2);
+  assert.equal(c.game.getDeathInfo(), null);
+  const st = c.stats();
+  assert.ok(st.corrections - base <= 4, `death + respawn only (${st.corrections - base}: ${JSON.stringify(st.fields)})`);
+  assert.ok(!st.fields.x || st.fields.x <= 2, 'position was only corrected by the death and the respawn');
+  run(120);
+  assert.equal(c.stats().corrections, st.corrections, 'and nothing afterwards');
+});
+
+test('loop: a small server disagreement is smoothed away, a large one snaps', { skip: needSim }, () => {
+  const c = connect({ up: 20, down: 20 });
+  const run = (frames, each) => {
+    for (let i = 0; i < frames; i++) {
+      c.h.input.buttons = 0;
+      c.frame(1000 / 120);
+      if (each) each();
+    }
+  };
+  run(60);
+  const me = c.server.players.get(1).state;
+  // The server moves the player 1.2 m sideways (as if it had coasted them).
+  me.z += 1.2;
+  let prev = { ...c.game.getLocalView() };
+  let maxStep = 0;
+  let total = 0;
+  run(120, () => {
+    const v = c.game.getLocalView();
+    const step = Math.hypot(v.x - prev.x, v.z - prev.z);
+    maxStep = Math.max(maxStep, step);
+    total += step;
+    prev = { x: v.x, z: v.z };
+  });
+  assert.ok(Math.abs(c.game.getLocalView().z - me.z) < 0.01, 'the view ends on the server position');
+  assert.ok(Math.abs(total - 1.2) < 0.02, 'having travelled the whole error');
+  assert.ok(maxStep < 0.12, `in small steps (largest ${maxStep} m per 8 ms frame)`);
+  assert.ok(c.stats().maxError > 1.1 && c.stats().errorSnaps === 0);
+  // Above 2 m it is a teleport: no slide across the map.
+  me.z -= 9;
+  run(20);
+  assert.ok(Math.abs(c.game.getLocalView().z - me.z) < 1e-6);
+  assert.equal(c.stats().errorSnaps, 1);
+});
+
+test('loop: a client hitch is absorbed by the starve grace; a stalled client is coasted and reconciles', { skip: needSim }, () => {
+  const c = connect({ up: 30, down: 30 });
+  const walk = (frames, ms = TICK_MS) => {
+    for (let i = 0; i < frames; i++) {
+      c.h.input.buttons = BUTTON.FORWARD;
+      c.frame(ms);
+    }
+  };
+  walk(120);
+  // A 50 ms hitch: one long frame, three cmds in one message.
+  walk(1, 50);
+  walk(60);
+  assert.equal(c.stats().corrections, c.joined.corrections, 'no correction for a hitch');
+  assert.equal(c.server.idleSteps, c.idleAtJoin);
+  // A real stall (hidden tab: frames 400 ms apart): the server coasts the body, the client is corrected when it returns.
+  walk(5, 400);
+  const reconcilesBefore = c.stats().reconciles;
+  walk(1, 400); // a dozen snapshots arrive in this one frame
+  assert.equal(c.stats().reconciles, reconcilesBefore + 1, 'only the newest self of a drained batch is reconciled');
+  walk(120);
+  assert.ok(c.server.idleSteps > c.idleAtJoin + 60, 'the server coasted the body through the stall');
+  const stalled = c.stats().corrections - c.joined.corrections;
+  assert.ok(stalled >= 1 && stalled <= 6 + 6, `about one correction per stalled frame, not one per snapshot (${stalled})`);
+  assert.ok(c.stats().hitches >= 6);
+  const settled = c.stats().corrections;
+  walk(120);
+  assert.equal(c.stats().corrections, settled, 'back in step afterwards');
+  assert.equal(c.game.getPhase(), PHASE.LIVE);
+});

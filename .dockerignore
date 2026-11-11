@@ -1,0 +1,22 @@
+# Keep the build context to what the image needs: package files, vite.config.js,
+# client/, shared/ and server/. Everything else stays out.
+node_modules
+dist
+.git
+.gitignore
+.dockerignore
+Dockerfile
+.shots
+.claude
+.claude-logs
+.vscode
+.idea
+docs
+tests
+tools
+README.md
+*.log
+*.md
+.env
+.env.*
+**/.DS_Store

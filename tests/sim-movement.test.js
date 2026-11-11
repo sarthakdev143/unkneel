@@ -1,0 +1,830 @@
+// Movement rules of CONTRACT 5.2 through stepPlayer: speeds and acceleration,
+// sprint, jump, step-up, stairs and ramps (ground snap), crouch clearance,
+// slide, wall sliding, falls, footsteps, air control.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { stepPlayer, createPlayerState, resetForSpawn, createSimOut, resetSimOut, createInputCmd, clonePlayerState } from '../shared/sim/playerSim.js';
+import { stepMovement, canStand } from '../shared/sim/movement.js';
+import { createWorld } from '../shared/sim/world.js';
+import { MapBuilder } from '../shared/maps/builder.js';
+import { loadMap } from '../shared/maps/index.js';
+import { BUTTON, DT, MOVE, STEP_KIND, RELOAD } from '../shared/constants.js';
+import { WEAPONS } from '../shared/weapons.js';
+import { fallDamage } from '../shared/ballistics.js';
+import { surfaceIndex } from '../shared/materials.js';
+import { buildReachGrid } from '../shared/maps/reach.js';
+import { yawFromDir } from '../shared/math.js';
+import { simStatus } from '../shared/simStatus.js';
+
+const st = simStatus();
+const skip = st.world && st.movement ? false : `placeholder sim: ${st.placeholders.join(', ')}`;
+
+const { FORWARD, BACK, LEFT, RIGHT, JUMP, CROUCH, SPRINT, FIRE, ADS } = BUTTON;
+const EAST = -Math.PI / 2; // forward = +X
+const SOUTH = Math.PI; // forward = +Z
+const NORTH = 0; // forward = -Z
+const WEST = Math.PI / 2; // forward = -X
+const SKIN = 0.001;
+const KR7 = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
+
+function arena(build) {
+  const b = new MapBuilder({ id: 'simtest', name: 'Sim Test' });
+  b.bounds([-40, -0.5, -40], [40, 30, 40]);
+  b.ground('concrete');
+  if (build) build(b);
+  return createWorld(b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false }));
+}
+
+/** A spawned player plus a step function that feeds it cmds and hands every tick to `each`. */
+function actor(world, x, y, z, yaw = EAST, loadout = KR7) {
+  const state = resetForSpawn(createPlayerState(1), x, y, z, yaw, loadout);
+  state.prevButtons = 0; // nothing is held at spawn in these tests
+  state.spawnProt = 0;
+  const out = createSimOut();
+  const cmd = createInputCmd();
+  cmd.yaw = yaw;
+  let seq = 0;
+  return {
+    state,
+    out,
+    cmd,
+    /** @param {number} buttons @param {number} [ticks] @param {(out: any, state: any, i: number) => void} [each] */
+    step(buttons, ticks = 1, each) {
+      for (let i = 0; i < ticks; i++) {
+        cmd.seq = ++seq;
+        cmd.buttons = buttons;
+        stepPlayer(state, cmd, world, DT, resetSimOut(out));
+        if (each) each(out, state, i);
+      }
+      return out;
+    },
+  };
+}
+const hspeed = (s) => Math.hypot(s.vx, s.vz);
+const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
+
+test('walk, strafe, backpedal, sprint and crouch speeds; snappy start and stop', { skip }, () => {
+  const world = arena();
+  // Full walk speed after 4.6 / 40 s (7 ticks), not sooner; straight along the view direction.
+  for (const yaw of [EAST, SOUTH, NORTH, WEST, 0.7, -2.2]) {
+    const a = actor(world, 0, 0, 0, yaw);
+    a.step(FORWARD, 6);
+    assert.ok(hspeed(a.state) < MOVE.WALK_SPEED - 0.1, 'still accelerating after 6 ticks');
+    a.step(FORWARD, 1);
+    assert.ok(near(hspeed(a.state), MOVE.WALK_SPEED), `full speed after 7 ticks (yaw ${yaw})`);
+    const from = clonePlayerState(a.state);
+    a.step(FORWARD, 60);
+    assert.ok(near(a.state.x - from.x, -Math.sin(yaw) * MOVE.WALK_SPEED, 1e-9), `1 s of walking covers 4.6 m (yaw ${yaw})`);
+    assert.ok(near(a.state.z - from.z, -Math.cos(yaw) * MOVE.WALK_SPEED, 1e-9));
+    assert.ok(a.state.onGround && near(a.state.y, 0, SKIN + 1e-12) && a.state.vy === 0);
+    // Stops in 4.6 / 46 s = 6 ticks.
+    a.step(0, 5);
+    assert.ok(hspeed(a.state) > 0);
+    a.step(0, 1);
+    assert.equal(hspeed(a.state), 0);
+    const rest = clonePlayerState(a.state);
+    a.step(0, 30);
+    assert.deepEqual([a.state.x, a.state.y, a.state.z], [rest.x, rest.y, rest.z], 'standing still is exactly still');
+  }
+  const steady = (buttons, loadout = KR7, pre = 0) => {
+    const a = actor(world, 0, 0, 0, EAST, loadout);
+    if (pre) a.step(pre, 40);
+    a.step(buttons, 60);
+    return a.state;
+  };
+  // Directions (facing east: forward +X, right +Z).
+  let s = steady(BACK);
+  assert.ok(near(s.vx, -MOVE.WALK_SPEED * MOVE.BACK_MULT) && near(s.vz, 0));
+  s = steady(RIGHT);
+  assert.ok(near(s.vz, MOVE.WALK_SPEED * MOVE.STRAFE_MULT) && near(s.vx, 0, 1e-12));
+  s = steady(LEFT);
+  assert.ok(near(s.vz, -MOVE.WALK_SPEED * MOVE.STRAFE_MULT));
+  s = steady(FORWARD | RIGHT);
+  assert.ok(near(hspeed(s), MOVE.WALK_SPEED) && near(s.vx, s.vz), 'diagonals are normalised');
+  s = steady(BACK | LEFT);
+  assert.ok(near(hspeed(s), MOVE.WALK_SPEED * MOVE.BACK_MULT) && s.vx < 0 && s.vz < 0);
+  s = steady(FORWARD | BACK | LEFT | RIGHT);
+  assert.equal(hspeed(s), 0, 'opposite keys cancel');
+  // Stances and weapons.
+  s = steady(FORWARD | SPRINT);
+  assert.ok(s.sprinting && near(hspeed(s), MOVE.SPRINT_SPEED));
+  s = steady(FORWARD | CROUCH);
+  assert.ok(s.crouched && near(hspeed(s), MOVE.CROUCH_SPEED));
+  s = steady(FORWARD | ADS, KR7, ADS);
+  assert.equal(s.adsProgress, 1);
+  assert.ok(near(hspeed(s), MOVE.WALK_SPEED * WEAPONS.kr7.adsMoveMult));
+  s = steady(FORWARD | SPRINT, { primary: 'bulwark', secondary: 'p9', tactical: 'flash' });
+  assert.ok(near(hspeed(s), MOVE.SPRINT_SPEED * WEAPONS.bulwark.mobility), 'the LMG is slow');
+  s = steady(FORWARD, { primary: 'vesper', secondary: 'p9', tactical: 'flash' });
+  assert.ok(near(hspeed(s), MOVE.WALK_SPEED * WEAPONS.vesper.mobility), 'the SMG is quick');
+  // Reversing uses the (stronger) deceleration: from +4.6 to -3.91 at 46 m/s^2.
+  const a = actor(world, 0, 0, 0);
+  a.step(FORWARD, 30);
+  a.step(BACK, 1);
+  assert.ok(near(a.state.vx, MOVE.WALK_SPEED - MOVE.DECEL_GROUND * DT));
+});
+
+test('sprint: forward only, on the ground, hands free; it resumes by itself', { skip }, () => {
+  const world = arena();
+  const a = actor(world, 0, 0, 0);
+  a.step(0, 40); // the spawn draw is over
+  // Each check starts from the middle of the yard again so the long run never reaches its edge.
+  const recentre = () => {
+    a.state.x = 0;
+    a.state.z = 0;
+  };
+  const sprinting = (buttons, ticks = 30) => {
+    recentre();
+    a.step(buttons, ticks);
+    return a.state.sprinting;
+  };
+  assert.equal(sprinting(SPRINT | FORWARD), true);
+  assert.equal(sprinting(SPRINT | FORWARD | LEFT), true, 'diagonal sprint is allowed');
+  assert.ok(near(hspeed(a.state), MOVE.SPRINT_SPEED));
+  assert.equal(sprinting(SPRINT), false, 'not without FORWARD');
+  assert.equal(sprinting(SPRINT | LEFT), false);
+  assert.equal(sprinting(SPRINT | BACK), false);
+  assert.equal(sprinting(SPRINT | FORWARD | BACK), false);
+  assert.equal(sprinting(SPRINT | FORWARD | ADS), false, 'aiming walks');
+  assert.ok(hspeed(a.state) < MOVE.WALK_SPEED + 1e-9);
+  assert.equal(sprinting(SPRINT | FORWARD), true, 'and resumes when ADS is released');
+  assert.equal(sprinting(SPRINT | FORWARD | CROUCH, 1), false, 'crouch (here: a slide) ends it');
+  recentre();
+  a.step(0, 120);
+  assert.equal(sprinting(SPRINT | FORWARD), true);
+  // Holding FIRE keeps the player out of sprint (and fires once the sprint-out delay has passed).
+  let shots = 0;
+  a.step(SPRINT | FORWARD | FIRE, 30, (out, s) => {
+    assert.equal(s.sprinting, false);
+    if (out.fired) shots++;
+  });
+  assert.ok(shots >= 3);
+  assert.equal(sprinting(SPRINT | FORWARD), true);
+  // A reload stops the sprint from the next tick on, for as long as it lasts.
+  a.step(SPRINT | FORWARD | BUTTON.RELOAD, 1);
+  assert.equal(a.state.reloadPhase, RELOAD.MAG);
+  a.step(SPRINT | FORWARD, 1);
+  assert.equal(a.state.sprinting, false);
+  recentre();
+  a.step(SPRINT | FORWARD, 200);
+  assert.equal(a.state.reloadPhase, RELOAD.NONE);
+  assert.equal(a.state.sprinting, true);
+  // Leaving the ground ends it on that tick; landing brings it back.
+  recentre();
+  a.step(SPRINT | FORWARD | JUMP, 1);
+  assert.ok(a.out.jumped && !a.state.onGround && !a.state.sprinting);
+  let landed = false;
+  a.step(SPRINT | FORWARD, 60, (out, s) => {
+    if (!s.onGround) assert.equal(s.sprinting, false);
+    if (out.landed) landed = true;
+  });
+  assert.ok(landed && a.state.sprinting);
+});
+
+test('jump: one per press, apex just over a metre, lands where physics says', { skip }, () => {
+  const world = arena();
+  const a = actor(world, 0, 0, 0);
+  a.step(0, 5);
+  a.step(JUMP, 1);
+  assert.ok(a.out.jumped && !a.state.onGround);
+  assert.ok(near(a.state.vy, MOVE.JUMP_VELOCITY - MOVE.GRAVITY * DT));
+  assert.equal(a.out.stepY, 0);
+  let apex = 0;
+  let air = 1;
+  let landedAt = -1;
+  let jumps = 0;
+  // JUMP stays held the whole time: no second jump in the air, no bunny hop on landing.
+  a.step(JUMP, 120, (out, s, i) => {
+    if (s.y > apex) apex = s.y;
+    if (!s.onGround) air++;
+    if (out.jumped) jumps++;
+    if (out.landed) {
+      assert.equal(landedAt, -1, 'lands once');
+      landedAt = i;
+      assert.ok(out.landSpeed > 6 && out.landSpeed < MOVE.JUMP_VELOCITY + 0.4, `land speed ${out.landSpeed}`);
+      assert.equal(out.fallDamage, 0);
+    }
+  });
+  assert.equal(jumps, 0);
+  // A fresh press in mid-air does nothing either.
+  const b = actor(world, 0, 0, 8);
+  b.step(JUMP, 1);
+  b.step(0, 10);
+  const vy = b.state.vy;
+  b.step(JUMP, 1);
+  assert.ok(!b.out.jumped && near(b.state.vy, vy - MOVE.GRAVITY * DT), 'no double jump');
+  assert.ok(apex > 1.02 && apex < 1.1, `apex ${apex}`);
+  assert.ok(air >= 37 && air <= 40, `airtime ${air} ticks (2 * 6.6 / 20 s = 39.6)`);
+  assert.ok(landedAt > 0 && a.state.onGround && a.state.vy === 0 && near(a.state.y, 0, SKIN + 1e-9));
+  assert.equal(a.state.fallPeakY, a.state.y);
+  // Release and press again: jumps again.
+  a.step(0, 1);
+  a.step(JUMP, 1);
+  assert.ok(a.out.jumped);
+  // Under a 2.2 m ceiling the head bumps and the jump is cut short.
+  const low = arena((b) => b.roof([-3, -3], [3, 3], 2.2, 'concrete'));
+  const c = actor(low, 0, 0, 0);
+  c.step(0, 2);
+  let top = 0;
+  let bumped = false;
+  c.step(JUMP, 1);
+  c.step(0, 60, (out, s) => {
+    if (s.y > top) top = s.y;
+    if (!s.onGround && s.vy === 0) bumped = true;
+  });
+  assert.ok(near(top, 2.2 - MOVE.HULL_STAND - SKIN, 1e-9), `head stops under the ceiling (y ${top})`);
+  assert.ok(bumped && c.state.onGround);
+});
+
+test('a jump clears a 1.0 m crate from any take-off distance, and never a 1.3 m one', { skip }, () => {
+  const world = arena((b) => {
+    b.box([5, 0, -1], [7, 1.0, 1], 'wood_crate');
+    b.box([5, 0, 9], [7, 1.3, 11], 'wood_crate');
+  });
+  for (const lead of [0, 0.02, 0.1, 0.3, 0.5, 0.8, 1.0, 1.2, 1.4]) {
+    for (const buttons of [FORWARD, FORWARD | SPRINT]) {
+      // Run up, jump when the hull front is `lead` metres from the crate, keep pushing.
+      const run = (z) => {
+        const a = actor(world, 1, 0, z);
+        let jumped = false;
+        a.step(buttons, 150, (out, s) => {
+          if (!jumped && s.x + MOVE.HULL_HALF >= 5 - lead - SKIN - 1e-9) {
+            jumped = true;
+            a.step(buttons | JUMP, 1);
+          }
+        });
+        assert.ok(jumped);
+        return a.state;
+      };
+      const on = run(0);
+      assert.ok(on.x > 5.5 && (near(on.y, 1.0, SKIN + 1e-9) || on.x > 7), `lead ${lead}, buttons ${buttons}: got onto / over the 1.0 m crate (x ${on.x}, y ${on.y})`);
+      const off = run(10);
+      assert.ok(off.x < 5 - MOVE.HULL_HALF && off.y < 0.01, `lead ${lead}, buttons ${buttons}: the 1.3 m crate blocks (x ${off.x}, y ${off.y})`);
+    }
+  }
+  // Without jumping the 1.0 m crate is a wall.
+  const a = actor(world, 1, 0, 0);
+  a.step(FORWARD, 150);
+  assert.ok(near(a.state.x, 5 - MOVE.HULL_HALF - SKIN) && a.state.vx === 0);
+});
+
+test('step-up through stepPlayer: 0.4 m is walked onto, 0.5 m needs a jump', { skip }, () => {
+  const world = arena((b) => {
+    b.box([3, 0, -1], [6, 0.4, 1], 'concrete');
+    b.box([3, 0, 9], [6, 0.5, 11], 'concrete');
+  });
+  const a = actor(world, 1, 0, 0);
+  let lifts = 0;
+  a.step(FORWARD, 60, (out, s) => {
+    if (out.stepY > 0) {
+      lifts++;
+      assert.ok(near(out.stepY, 0.4, 2 * SKIN));
+    }
+    assert.ok(s.onGround && !out.landed && !out.jumped, 'stepping up is not a jump');
+  });
+  assert.equal(lifts, 1);
+  assert.ok(near(a.state.y, 0.4 + SKIN, 1e-9) && a.state.x > 4, `on the block (x ${a.state.x}, y ${a.state.y})`);
+  assert.ok(near(hspeed(a.state), MOVE.WALK_SPEED), 'without losing speed');
+  // Walking off the far side: the ground snap takes the 0.4 m down in one tick, still grounded.
+  let drops = 0;
+  a.step(FORWARD, 60, (out, s) => {
+    if (out.stepY < 0) drops++;
+    assert.ok(s.onGround && !out.landed);
+  });
+  assert.equal(drops, 1);
+  assert.ok(near(a.state.y, SKIN, 1e-9));
+  const b = actor(world, 1, 0, 10);
+  b.step(FORWARD, 60, (out) => assert.equal(out.stepY, 0));
+  assert.ok(near(b.state.x, 3 - MOVE.HULL_HALF - SKIN) && b.state.y < 0.01, '0.5 m blocks');
+  b.step(FORWARD | JUMP, 1);
+  b.step(FORWARD, 60);
+  assert.ok(near(b.state.y, 0.5, SKIN + 1e-9) && b.state.x > 3, 'a jump gets up there');
+  // Walking off a 0.5 m edge is a (tiny) fall: airborne, then a landing.
+  let airborne = 0;
+  let landed = 0;
+  b.step(FORWARD, 120, (out, s) => {
+    if (!s.onGround) airborne++;
+    if (out.landed) landed++;
+    assert.ok(out.stepY >= 0);
+  });
+  assert.ok(airborne > 5 && landed === 1 && near(b.state.y, 0, SKIN + 1e-9));
+});
+
+test('stairs and ramps of testrange: walking and sprinting up or down never leaves the ground', { skip }, async () => {
+  const world = createWorld(await loadMap('testrange'));
+  const routes = [
+    // [name, start, yaw, target height, direction]
+    ['office stairs up', [8.8, 0.08, -12.1], EAST, 3.2, 1],
+    ['office stairs down', [15, 3.2, -12.1], WEST, 0.08, -1],
+    ['platform stairs up', [16, 0, 4.5], SOUTH, 1.5, 1],
+    ['platform stairs down', [16, 1.5, 9.5], NORTH, 0, -1],
+    ['ramp up', [6, 0, 13.5], EAST, 1.5, 1],
+    ['ramp down', [13.5, 1.5, 13.5], WEST, 0, -1],
+  ];
+  for (const [name, start, yaw, targetY, dir] of routes) {
+    for (const buttons of [FORWARD, FORWARD | SPRINT, FORWARD | CROUCH]) {
+      const a = actor(world, start[0], start[1], start[2], yaw);
+      const label = `${name} (${buttons})`;
+      let lastY = a.state.y;
+      let lifted = 0;
+      let dropped = 0;
+      let footsteps = 0;
+      let arrived = 0;
+      let ticks = 0;
+      const check = (out, s) => {
+        const i = ticks;
+        if (!s.onGround) assert.fail(`${label}: left the ground at tick ${i}, (${s.x}, ${s.y}, ${s.z})`);
+        if (out.landed) assert.fail(`${label}: landed at tick ${i}`);
+        if (out.jumped || out.slideStart) assert.fail(`${label}: unexpected action`);
+        assert.equal(s.vy, 0);
+        // Height only ever changes the way we are going, in steps no taller than a riser.
+        assert.ok((s.y - lastY) * dir >= -1e-9, `${label}: height went the wrong way at tick ${i}`);
+        assert.ok(Math.abs(s.y - lastY) <= 0.2 + 2 * SKIN, `${label}: ${s.y - lastY} m in one tick`);
+        assert.ok(near(out.stepY, s.y - lastY, 0.006), `${label}: stepY ${out.stepY} reports the height change ${s.y - lastY}`);
+        if (out.stepY > 0) lifted++;
+        if (out.stepY < 0) dropped++;
+        if (out.footstep) footsteps++;
+        lastY = s.y;
+      };
+      // Keep going until the far level has been underfoot for a few ticks (never long enough to walk off it).
+      while (arrived < 8 && ticks < 600) {
+        a.step(buttons, 1, check);
+        ticks++;
+        if (near(a.state.y, targetY, 2 * SKIN)) {
+          // Judged on the tick the far level is reached (a wall may be right behind it).
+          if (arrived === 0 && buttons & SPRINT) assert.ok(a.state.sprinting && near(hspeed(a.state), MOVE.SPRINT_SPEED), `${label}: sprint survives the steps`);
+          arrived++;
+        }
+      }
+      assert.ok(arrived >= 8 && near(a.state.y, targetY, 2 * SKIN), `${label}: arrived at y ${a.state.y}, wanted ${targetY} (${ticks} ticks)`);
+      if (dir > 0) assert.ok(lifted >= 8 && dropped === 0, `${label}: ${lifted} step-ups`);
+      else assert.ok(dropped >= 8 && lifted === 0, `${label}: ${dropped} ground snaps`);
+      assert.ok(footsteps >= 1, `${label}: footsteps keep coming on steps`);
+    }
+  }
+  // A slide down the platform steps stays a slide (grounded all the way).
+  const a = actor(world, 16, 1.5, 12, NORTH);
+  a.step(FORWARD | SPRINT, 30);
+  assert.ok(a.state.sprinting && a.state.z < 10 && a.state.z > 8);
+  a.step(FORWARD | SPRINT | CROUCH, 1);
+  assert.ok(a.out.slideStart);
+  let slidTicks = 0;
+  a.step(FORWARD | SPRINT | CROUCH, 40, (out, s) => {
+    if (s.sliding) slidTicks++;
+    assert.ok(s.onGround && !out.landed);
+  });
+  assert.ok(slidTicks >= 40 && a.state.y < 0.01 && a.state.z < 5.6, `slid down the steps (${slidTicks} ticks, z ${a.state.z})`);
+});
+
+test('crouch: fits under a 1.3 m opening, cannot stand or jump inside, stands up again outside', { skip }, () => {
+  const world = arena((b) => {
+    b.box([5, 1.3, -2], [9, 3, 2], 'concrete'); // a 4 m long, 1.3 m high crawl space
+  });
+  // Standing: blocked at the lintel.
+  const tall = actor(world, 2, 0, 0);
+  tall.step(FORWARD, 120);
+  assert.ok(near(tall.state.x, 5 - MOVE.HULL_HALF - SKIN) && !tall.state.crouched);
+  // The blend takes CROUCH_TIME (0.16 s = 10 ticks) each way; the hull changes at once.
+  const a = actor(world, 2, 0, 0);
+  a.step(CROUCH, 1);
+  assert.ok(a.state.crouched && near(a.state.crouchT, DT / MOVE.CROUCH_TIME));
+  a.step(CROUCH, 8);
+  assert.ok(a.state.crouchT < 1);
+  a.step(CROUCH, 1);
+  assert.equal(a.state.crouchT, 1);
+  assert.equal(canStand(a.state, world), true);
+  a.step(0, 1);
+  assert.ok(!a.state.crouched && a.state.crouchT < 1);
+  a.step(0, 9);
+  assert.equal(a.state.crouchT, 0);
+  // Crouch-walk in.
+  a.step(FORWARD | CROUCH, 150);
+  assert.ok(a.state.x > 6 && a.state.x < 8.5, `inside the crawl space (x ${a.state.x})`);
+  assert.equal(canStand(a.state, world), false);
+  // Let go of CROUCH: still crouched, still at crouch speed, cannot sprint or jump.
+  a.step(FORWARD | SPRINT, 5, (out, s) => {
+    assert.ok(s.crouched && !s.sprinting && s.crouchT === 1);
+    assert.ok(near(hspeed(s), MOVE.CROUCH_SPEED));
+  });
+  const before = a.state.y;
+  a.step(JUMP, 1);
+  assert.ok(!a.out.jumped && a.state.onGround && a.state.y === before, 'no jump without head room');
+  a.step(0, 5);
+  assert.ok(a.state.crouched);
+  // Walk out the far side: stands up by itself as soon as the hull is clear.
+  let stoodAt = -1;
+  a.step(FORWARD, 200, (out, s) => {
+    if (stoodAt < 0 && !s.crouched) stoodAt = s.x;
+  });
+  assert.ok(stoodAt >= 9 + MOVE.HULL_HALF - 0.05 && stoodAt < 9 + MOVE.HULL_HALF + 0.1, `stood up at x ${stoodAt}`);
+  assert.equal(a.state.crouchT, 0);
+  // Crouching in the air keeps the feet where they are (the hull shrinks from the top).
+  const j = actor(world, -10, 0, 0);
+  j.step(JUMP, 1);
+  j.step(0, 10);
+  const y = j.state.y;
+  const vy = j.state.vy;
+  j.step(CROUCH, 1);
+  assert.ok(j.state.crouched && near(j.state.y, y + (vy - MOVE.GRAVITY * DT) * DT));
+  // Crouch-jump: allowed with head room, hull stays crouched while the key is held.
+  const k = actor(world, -10, 0, 5);
+  k.step(CROUCH, 12);
+  k.step(CROUCH | JUMP, 1);
+  assert.ok(k.out.jumped && k.state.crouched);
+});
+
+test('slide: sprint + crouch, 0.75 s from 8.5 to 4.2 m/s with no steering, then a 1 s cooldown', { skip }, () => {
+  const world = arena();
+  const a = actor(world, 0, 0, 0);
+  a.step(FORWARD | SPRINT, 30);
+  const from = clonePlayerState(a.state);
+  a.step(FORWARD | SPRINT | CROUCH, 1);
+  assert.ok(a.out.slideStart && a.state.sliding && a.state.crouched && !a.state.sprinting);
+  assert.ok(near(a.state.slideDirX, 1, 1e-12) && near(a.state.slideDirZ, 0, 1e-12));
+  assert.equal(a.state.slideTimer, MOVE.SLIDE_TIME);
+  assert.ok(near(hspeed(a.state), MOVE.SLIDE_SPEED));
+  // 44 more sliding ticks; steering, looking around and other keys change nothing.
+  let ticks = 1;
+  let last = hspeed(a.state);
+  a.cmd.yaw = 2.1;
+  a.step(LEFT | BACK | CROUCH, 44, (out, s, i) => {
+    assert.ok(s.sliding && !out.slideEnd, `still sliding at tick ${i + 1}`);
+    ticks++;
+    const expected = MOVE.SLIDE_END_SPEED + (MOVE.SLIDE_SPEED - MOVE.SLIDE_END_SPEED) * (1 - (i + 1) / 45);
+    assert.ok(near(hspeed(s), expected, 1e-9), `speed profile at tick ${i + 1}: ${hspeed(s)} vs ${expected}`);
+    assert.ok(hspeed(s) < last && near(s.vz, 0, 1e-12) && s.vx > 0);
+    last = hspeed(s);
+    assert.equal(out.footstep, false, 'no footsteps while sliding');
+  });
+  assert.equal(ticks, 45);
+  a.cmd.yaw = EAST;
+  a.step(FORWARD | SPRINT | CROUCH, 1);
+  assert.ok(a.out.slideEnd && !a.state.sliding, 'ends on tick 45 exactly (0.75 s)');
+  assert.equal(a.state.slideCooldown, MOVE.SLIDE_COOLDOWN);
+  assert.ok(a.state.crouched, 'stays crouched while CROUCH is held');
+  const dist = a.state.x - from.x;
+  assert.ok(dist > 4.6 && dist < 5.0, `slide covers about 4.8 m (${dist})`);
+  // Stand up, sprint, try again at once: only a crouch (cooldown), no slide.
+  a.step(FORWARD | SPRINT, 20);
+  assert.ok(a.state.sprinting);
+  a.step(FORWARD | SPRINT | CROUCH, 1);
+  assert.ok(!a.out.slideStart && !a.state.sliding && a.state.crouched);
+  a.step(FORWARD | SPRINT, 45);
+  a.step(FORWARD | SPRINT | CROUCH, 1);
+  assert.ok(a.out.slideStart, 'after the cooldown it works again');
+  // A jump ends the slide and really jumps, keeping the speed.
+  a.step(FORWARD | SPRINT | CROUCH, 10);
+  const speed = hspeed(a.state);
+  a.step(FORWARD | SPRINT | CROUCH | JUMP, 1);
+  assert.ok(a.out.jumped && a.out.slideEnd && !a.state.sliding && !a.state.onGround);
+  assert.equal(hspeed(a.state), speed, 'the slide velocity carries into the jump untouched');
+  a.step(FORWARD | SPRINT | CROUCH, 10, (out, s) => assert.ok(near(hspeed(s), speed) && !s.onGround, 'and through the air'));
+
+  // Slide straight out of a sprint-jump: the press on the first full ground tick after landing counts.
+  const q = actor(world, 0, 0, 30);
+  q.step(FORWARD | SPRINT, 30);
+  q.step(FORWARD | SPRINT | JUMP, 1);
+  let landed = false;
+  let slid = false;
+  q.step(FORWARD | SPRINT, 60, (out) => {
+    if (out.landed && !slid) landed = true;
+    else if (landed && !slid) {
+      // one full tick on the ground has passed since the landing
+      slid = true;
+      q.step(FORWARD | SPRINT | CROUCH, 1);
+      assert.ok(q.out.slideStart && near(hspeed(q.state), MOVE.SLIDE_SPEED), 'jump, land, slide');
+    }
+  });
+  assert.ok(landed && slid);
+  // Fast but not sprinting (SPRINT released on landing): CROUCH is only a crouch.
+  const r = actor(world, 0, 0, 35);
+  r.step(FORWARD | SPRINT, 30);
+  r.step(FORWARD | SPRINT | JUMP, 1);
+  let tried = false;
+  r.step(FORWARD, 60, (out, s) => {
+    if (!tried && s.onGround && !out.landed) {
+      tried = true;
+      assert.ok(hspeed(s) > MOVE.SLIDE_MIN_SPEED, 'still carrying sprint speed');
+      r.step(FORWARD | CROUCH, 1);
+      assert.ok(!r.out.slideStart && !r.state.sliding && r.state.crouched, 'no slide without the sprint key');
+    }
+  });
+  assert.ok(tried);
+
+  // Not from a walk, not from standing, not in the air.
+  const w = actor(world, 0, 0, 10);
+  w.step(FORWARD, 30);
+  w.step(FORWARD | CROUCH, 1);
+  assert.ok(!w.out.slideStart && w.state.crouched && !w.state.sliding);
+  const j = actor(world, 0, 0, 20);
+  j.step(FORWARD | SPRINT, 30);
+  j.step(FORWARD | SPRINT | JUMP, 1);
+  j.step(FORWARD | SPRINT, 3);
+  j.step(FORWARD | SPRINT | CROUCH, 1);
+  assert.ok(!j.out.slideStart && !j.state.sliding);
+});
+
+test('slide: ends against a wall, when the ground ends, and passes under low cover', { skip }, () => {
+  const world = arena((b) => {
+    b.wall([10, -3], [10, 3], { height: 3, thickness: 0.2 });
+    b.box([-10, 0, 10], [3, 2, 14], 'concrete'); // a 2 m high deck ending at x = 3
+    b.box([6, 1.3, 19], [8, 3, 23], 'concrete'); // low cover on a third lane
+  });
+  // Wall: blocked below 1 m/s -> slideEnd, cooldown starts.
+  const a = actor(world, 4, 0, 0);
+  a.step(FORWARD | SPRINT, 20);
+  a.step(FORWARD | SPRINT | CROUCH, 1);
+  assert.ok(a.out.slideStart);
+  let endedAt = -1;
+  a.step(FORWARD | SPRINT | CROUCH, 44, (out, s, i) => {
+    if (out.slideEnd && endedAt < 0) endedAt = i;
+  });
+  assert.ok(endedAt >= 0 && endedAt < 40 && !a.state.sliding, `the wall ended the slide early (tick ${endedAt} of 45)`);
+  assert.equal(a.state.slideCooldown > 0, true);
+  assert.ok(near(a.state.x, 9.9 - MOVE.HULL_HALF - SKIN));
+  // Ledge: the slide ends on the tick the ground is gone; the fall continues crouched or not by the key.
+  const l = actor(world, -3, 2, 12);
+  l.step(FORWARD | SPRINT, 30);
+  l.step(FORWARD | SPRINT | CROUCH, 1);
+  assert.ok(l.out.slideStart);
+  let off = false;
+  l.step(FORWARD | SPRINT | CROUCH, 60, (out, s) => {
+    if (out.slideEnd) {
+      off = true;
+      assert.ok(!s.onGround, 'ended by leaving the ground');
+    }
+    if (!s.onGround) assert.ok(!s.sliding);
+  });
+  assert.ok(off && l.state.onGround && near(l.state.y, 0, SKIN + 1e-9));
+  // Low cover: a slide goes under a 1.3 m edge that stops a sprint.
+  const s1 = actor(world, 1, 0, 21);
+  s1.step(FORWARD | SPRINT, 60);
+  assert.ok(near(s1.state.x, 6 - MOVE.HULL_HALF - SKIN), 'sprinting upright: stopped');
+  const s2 = actor(world, 1, 0, 21);
+  let went = false;
+  s2.step(FORWARD | SPRINT, 200, (out, s) => {
+    if (!went && s.x > 3.5) {
+      went = true;
+      s2.step(FORWARD | SPRINT | CROUCH, 1);
+      assert.ok(s2.out.slideStart);
+    }
+  });
+  assert.ok(s2.state.x > 8.5, `slid under and came out the other side (x ${s2.state.x})`);
+  assert.ok(!s2.state.crouched && s2.state.sprinting, 'back on its feet and sprinting');
+});
+
+test('pressing into a wall at an angle keeps the full tangential speed', { skip }, () => {
+  const world = arena((b) => b.wall([5, -30], [5, 30], { height: 3, thickness: 0.2 }));
+  for (const [yaw, buttons, speed] of [[EAST + 0.6, FORWARD, MOVE.WALK_SPEED], [EAST - 0.9, FORWARD | SPRINT, MOVE.SPRINT_SPEED], [EAST + 0.3, FORWARD | CROUCH, MOVE.CROUCH_SPEED]]) {
+    const a = actor(world, 3, 0, 0, yaw);
+    a.step(buttons, 60);
+    const wallX = 4.9 - MOVE.HULL_HALF - SKIN;
+    assert.ok(near(a.state.x, wallX, 1e-12), 'at the wall');
+    const tangential = -Math.cos(yaw) * speed;
+    let z = a.state.z;
+    a.step(buttons, 120, (out, s) => {
+      assert.equal(s.x, a.state.x);
+      assert.ok(near(s.x, wallX, 1e-12), 'no creep, no bounce');
+      assert.ok(near(s.vz, tangential, 1e-9), `tangential speed ${s.vz} vs ${tangential}`);
+      assert.ok(near(s.z - z, tangential * DT, 1e-12));
+      assert.equal(s.vx, 0);
+      z = s.z;
+    });
+  }
+});
+
+test('falls: no damage below 5 m, linear to lethal at 14 m, measured from the highest point', { skip }, () => {
+  const heights = [2, 4.9, 6, 8, 11, 14.5];
+  const world = arena((b) => {
+    heights.forEach((h, i) => b.box([-10, 0, i * 6 - 1.5], [0, h, i * 6 + 1.5], 'concrete'));
+  });
+  heights.forEach((h, i) => {
+    const a = actor(world, -1.5, h, i * 6);
+    let landings = 0;
+    let peak = 0;
+    a.step(FORWARD, 200, (out, s) => {
+      if (!s.onGround) {
+        peak = Math.max(peak, s.fallPeakY);
+        assert.equal(s.groundSurface, -1);
+      }
+      if (out.landed) {
+        landings++;
+        const expected = fallDamage(h - s.y);
+        assert.ok(near(out.fallDamage, expected, 1e-9), `fall of ${h} m: damage ${out.fallDamage} vs ${expected}`);
+        if (h < MOVE.FALL_SAFE) assert.equal(out.fallDamage, 0);
+        if (h >= MOVE.FALL_LETHAL) assert.equal(out.fallDamage, 100);
+        // v = sqrt(2 g h), within one tick of gravity.
+        assert.ok(Math.abs(out.landSpeed - Math.sqrt(2 * MOVE.GRAVITY * h)) < MOVE.GRAVITY * DT * 1.5, `fall of ${h} m: land speed ${out.landSpeed}`);
+        assert.equal(out.landSpeed > MOVE.HARD_LANDING_SPEED, h > 2.1);
+      } else {
+        assert.equal(out.fallDamage, 0);
+      }
+    });
+    assert.equal(landings, 1);
+    assert.ok(near(peak, h, 1e-9), 'the peak is the ledge height');
+    assert.ok(a.state.onGround && near(a.state.y, 0, SKIN + 1e-9) && a.state.fallPeakY === a.state.y);
+    assert.ok(a.state.x > 0.3, 'kept its forward momentum through the fall');
+  });
+  assert.ok(near(fallDamage(8), 100 / 3, 1e-9));
+  // Jumping off the 4.9 m ledge adds the jump height: now it hurts.
+  const a = actor(world, -1.2, 4.9, 6);
+  a.step(FORWARD, 8);
+  a.step(FORWARD | JUMP, 1);
+  let damage = -1;
+  a.step(FORWARD, 200, (out, s) => {
+    if (out.landed && s.y < 1) damage = out.fallDamage;
+  });
+  assert.ok(damage > 5 && damage < 12, `jumping off 4.9 m: ${damage} damage (about (4.9 + 1.03 - 5) / 9 * 100)`);
+});
+
+test('footsteps: one per stride on the surface underfoot, by gait', { skip }, () => {
+  const world = arena((b) => {
+    b.floor([0, -3], [30, 3], 0.02, 'wood_planks', { thickness: 0.02 });
+    b.floor([30, -3], [60, 3], 0.02, 'metal_plate', { thickness: 0.02 });
+  });
+  const collect = (buttons, ticks, x = 2) => {
+    const a = actor(world, x, 0.02, 0);
+    const steps = [];
+    const from = a.state.x;
+    a.step(buttons, ticks, (out, s) => {
+      if (out.footstep) steps.push({ x: s.x, surface: out.footstepSurface, kind: out.footstepKind });
+      else assert.deepEqual([out.footstepSurface, out.footstepKind], [-1, 0]);
+    });
+    return { steps, dist: a.state.x - from, state: a.state };
+  };
+  const wood = surfaceIndex('wood_planks');
+  const metal = surfaceIndex('metal_plate');
+  let r = collect(FORWARD, 300);
+  assert.equal(r.steps.length, Math.floor(r.dist / MOVE.STRIDE_WALK), `walk: ${r.steps.length} steps over ${r.dist} m`);
+  assert.ok(r.steps.every((s) => s.kind === STEP_KIND.WALK && s.surface === wood));
+  for (let i = 1; i < r.steps.length; i++) assert.ok(near(r.steps[i].x - r.steps[i - 1].x, MOVE.STRIDE_WALK, MOVE.WALK_SPEED * DT + 1e-9), 'evenly spaced');
+  assert.equal(r.state.groundSurface, wood);
+  r = collect(FORWARD | SPRINT, 300);
+  assert.equal(r.steps.length, Math.floor(r.dist / MOVE.STRIDE_SPRINT));
+  assert.ok(r.steps.slice(1).every((s) => s.kind === STEP_KIND.SPRINT));
+  assert.ok(r.steps.some((s) => s.surface === wood) && r.steps.some((s) => s.surface === metal), 'the surface follows the floor');
+  assert.ok(r.steps.every((s) => (s.surface === metal) === s.x > 30 - 0.36), 'each step reports what is under the player');
+  r = collect(FORWARD | CROUCH, 300);
+  assert.equal(r.steps.length, Math.floor(r.dist / MOVE.STRIDE_CROUCH));
+  assert.ok(r.steps.every((s) => s.kind === STEP_KIND.CROUCH));
+  // None while standing, pushing against a wall, or in the air.
+  assert.equal(collect(0, 120).steps.length, 0);
+  const a = actor(world, 2, 0.02, 0);
+  a.step(FORWARD | SPRINT, 20);
+  const stepsBefore = a.state.stepDist;
+  let airSteps = 0;
+  a.step(FORWARD | SPRINT | JUMP, 1);
+  a.step(FORWARD | SPRINT, 30, (out, s) => {
+    if (!s.onGround && out.footstep) airSteps++;
+  });
+  assert.equal(airSteps, 0);
+  assert.ok(a.state.stepDist >= stepsBefore);
+  const wall = arena((b) => b.wall([3, -3], [3, 3], { height: 3 }));
+  const p = actor(wall, 2, 0, 0);
+  let pushing = 0;
+  p.step(FORWARD, 200, (out, s, i) => {
+    if (i > 30 && out.footstep) pushing++;
+  });
+  assert.equal(pushing, 0, 'walking on the spot against a wall is silent');
+});
+
+test('air control: momentum is kept, input only bends or brakes it', { skip }, () => {
+  const world = arena();
+  // No input in the air: horizontal velocity does not change at all.
+  const a = actor(world, 0, 0, 0);
+  a.step(FORWARD | SPRINT, 30);
+  a.step(FORWARD | SPRINT | JUMP, 1);
+  const vx = a.state.vx;
+  assert.ok(near(vx, MOVE.SPRINT_SPEED));
+  const vz = a.state.vz;
+  assert.ok(near(vz, 0, 1e-12));
+  a.step(0, 20, (out, s) => assert.deepEqual([s.vx, s.vz], [vx, vz]));
+  // Holding forward does not push past the speed already carried.
+  const b = actor(world, 0, 0, 5);
+  b.step(FORWARD | SPRINT, 30);
+  b.step(FORWARD | SPRINT | JUMP, 1);
+  b.step(FORWARD | SPRINT, 25, (out, s) => assert.ok(hspeed(s) <= MOVE.SPRINT_SPEED + 1e-9 && hspeed(s) > MOVE.SPRINT_SPEED - 1e-9));
+  // Pulling back brakes at ACCEL_AIR, far weaker than on the ground.
+  const c = actor(world, 0, 0, 10);
+  c.step(FORWARD, 30);
+  c.step(FORWARD | JUMP, 1);
+  c.step(BACK, 10);
+  assert.ok(near(c.state.vx, MOVE.WALK_SPEED - MOVE.ACCEL_AIR * DT * 10, 1e-9));
+  // A standing jump can drift, but only up to walking pace.
+  const d = actor(world, 0, 0, 15);
+  d.step(JUMP, 1);
+  d.step(RIGHT, 30, (out, s) => assert.ok(hspeed(s) <= MOVE.WALK_SPEED * MOVE.STRAFE_MULT + 1e-9));
+  assert.ok(near(d.state.vz, MOVE.ACCEL_AIR * DT * 30, 1e-9) && near(d.state.vx, 0, 1e-12));
+  // Strafing in the air turns the velocity without adding to it.
+  const e = actor(world, 0, 0, 20);
+  e.step(FORWARD | SPRINT, 30);
+  e.step(FORWARD | SPRINT | JUMP, 1);
+  e.step(RIGHT, 20, (out, s) => assert.ok(hspeed(s) <= MOVE.SPRINT_SPEED + 1e-9));
+  assert.ok(e.state.vz > 1.5 && e.state.vx < MOVE.SPRINT_SPEED);
+  // Gravity and terminal velocity.
+  const f = createPlayerState(7);
+  resetForSpawn(f, 0, 25, 0, 0, KR7);
+  f.onGround = false;
+  f.vy = -44.9;
+  const out = createSimOut();
+  stepMovement(f, createInputCmd(), world, DT, out);
+  assert.equal(f.vy, -MOVE.TERMINAL_VELOCITY);
+  assert.ok(near(f.y, 25 - MOVE.TERMINAL_VELOCITY * DT));
+});
+
+test('stepMovement alone (the server idle step) coasts, falls and lands without touching weapon or input state', { skip }, () => {
+  const world = arena((b) => b.box([-10, 0, -2], [3, 2, 2], 'concrete'));
+  const a = actor(world, 2.3, 2, 0);
+  a.step(FORWARD | SPRINT, 12);
+  const s = a.state;
+  assert.ok(s.sprinting && s.onGround);
+  const idle = createInputCmd();
+  idle.yaw = s.yaw;
+  idle.seq = 999;
+  const out = createSimOut();
+  const frozen = clonePlayerState(s);
+  let landed = 0;
+  for (let i = 0; i < 120; i++) {
+    stepMovement(s, idle, world, DT, resetSimOut(out));
+    if (out.landed) landed++;
+    assert.ok(!out.jumped && !out.slideStart && !out.fired);
+  }
+  assert.equal(landed, 1, 'walked off the deck on its momentum and landed');
+  assert.ok(s.onGround && near(s.y, 0, SKIN + 1e-9) && hspeed(s) === 0 && !s.sprinting);
+  for (const k of ['prevButtons', 'lastSeq', 'slot', 'switchTimer', 'fireCooldown', 'sprintOutTimer', 'adsProgress', 'bloom', 'reloadPhase', 'equipPhase', 'meleeTimer', 'spawnProt', 'health']) {
+    assert.equal(s[k], frozen[k], `${k} untouched`);
+  }
+  assert.deepEqual(s.ammo, frozen.ammo);
+});
+
+test('never stuck on walkable ground: the sim performs every flat, step and jump move of the reachability grid', { skip }, async () => {
+  // shared/maps/reach.js is the model map authors and bots trust: a column grid
+  // (0.25 m) whose neighbouring nodes are connected when the height difference
+  // is at most a jump. Whatever it calls a move between two nodes, a player
+  // must be able to do: walk it, step it, or jump it.
+  const map = await loadMap('testrange');
+  const world = createWorld(map);
+  const grid = buildReachGrid(map);
+  const half = MOVE.HULL_HALF;
+  // The grid tests a hull 5 mm narrower than the real one; keep the nodes the real hull fits in.
+  const fits = (p, y) => !world.overlapBox(p[0] - half, y, p[2] - half, p[0] + half, y + MOVE.HULL_CROUCH, p[2] + half);
+  const s = createPlayerState(1);
+  const out = createSimOut();
+  const cmd = createInputCmd();
+  /**
+   * Start on node `pa`, head for node `pb`: push forward until level with it,
+   * then let go (and brake in the air). True once grounded at pb's height
+   * within `reach` of it.
+   */
+  const attempt = (pa, pb, crouch, jump, ticks, reach) => {
+    resetForSpawn(s, pa[0], pa[1], pa[2], 0, KR7);
+    s.prevButtons = 0;
+    s.crouched = crouch;
+    s.crouchT = crouch ? 1 : 0;
+    const dirX = (pb[0] - pa[0]) / grid.cell;
+    const dirZ = (pb[2] - pa[2]) / grid.cell;
+    cmd.yaw = yawFromDir(dirX, dirZ);
+    for (let i = 1; i <= ticks; i++) {
+      const past = (s.x - pb[0]) * dirX + (s.z - pb[2]) * dirZ > 0;
+      cmd.seq = i;
+      cmd.buttons = (past ? (s.onGround ? 0 : BACK) : FORWARD) | (crouch ? CROUCH : 0) | (jump && i === 2 ? JUMP : 0);
+      stepPlayer(s, cmd, world, DT, resetSimOut(out));
+      if (s.onGround && Math.abs(s.y - pb[1]) < 0.03 && Math.hypot(s.x - pb[0], s.z - pb[2]) < reach) return true;
+    }
+    return false;
+  };
+  const counts = { flat: 0, stepUp: 0, stepDown: 0, jump: 0 };
+  const neighbours = [1, -1, grid.nx, -grid.nx];
+  for (let a = 0; a < grid.nodeCount; a++) {
+    const col = grid.nodeCol[a];
+    const pa = grid.nodePos(a);
+    // Every third column on open ground; every node that is not at ground level (stairs, props, floors).
+    if (pa[1] < 0.05 && col % 3 !== 0) continue;
+    if (!fits(pa, pa[1])) continue;
+    for (const d of neighbours) {
+      const to = col + d;
+      if (to < 0 || to >= grid.nx * grid.nz) continue;
+      if (Math.abs(d) === 1 && Math.floor(to / grid.nx) !== Math.floor(col / grid.nx)) continue;
+      for (let b = grid.colStart[to]; b < grid.colStart[to + 1]; b++) {
+        if (!grid.canMove(a, b)) continue;
+        const pb = grid.nodePos(b);
+        const dy = pb[1] - pa[1];
+        // Drops are not checked: the grid lets a move fall to ANY lower node of the next column.
+        if (dy < -MOVE.STEP_UP) continue;
+        if (!fits(pb, pb[1]) || (dy > 0.02 && !fits(pa, pb[1]))) continue;
+        const label = `${JSON.stringify(pa)} -> ${JSON.stringify(pb)}`;
+        if (dy > MOVE.STEP_UP) {
+          counts.jump++;
+          // A jump may carry past the target column (the ledge can be a few centimetres wide there).
+          assert.ok(attempt(pa, pb, false, true, 80, 1.6) || attempt(pa, pb, true, true, 80, 1.6), `jump ${label}`);
+        } else {
+          counts[dy > 0.02 ? 'stepUp' : dy < -0.02 ? 'stepDown' : 'flat']++;
+          // Walk it crouched or upright; a step between two props with a gap under the hull needs a hop.
+          const ok = attempt(pa, pb, true, false, 30, 0.13) || attempt(pa, pb, false, false, 30, 0.13) || (dy > 0.02 && attempt(pa, pb, false, true, 60, 1.6));
+          assert.ok(ok, `walk ${label}`);
+        }
+      }
+    }
+  }
+  assert.ok(counts.flat > 15000 && counts.stepUp > 100 && counts.stepDown > 100 && counts.jump > 200, `coverage ${JSON.stringify(counts)}`);
+});

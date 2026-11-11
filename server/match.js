@@ -1,0 +1,313 @@
+// The authoritative match (CONTRACT 6.2 / 6.3): owns the state, the roster and
+// the tick order. The phases live in matchFlow.js, the per-player step in
+// matchPlayers.js, combat in combat.js / scoring.js, snapshots in snapshot.js
+// and the bots' view of all this in botApi.js.
+
+import { DT, PHASE, SNAPSHOT_EVERY, LOAD_WAIT_MS } from '../shared/constants.js';
+import { mulberry32 } from '../shared/math.js';
+import { createWorld } from '../shared/sim/world.js';
+import { pushCmds } from '../shared/cmdQueue.js';
+import { S2C, encode } from '../shared/protocol.js';
+import { serverNow } from './clock.js';
+import { History } from './history.js';
+import { stepProjectiles } from './combat.js';
+import { createBotApi, hearSound, IDLE_BRAIN } from './botApi.js';
+import { createFlowState, stepPhase } from './matchFlow.js';
+import { createMatchPlayer, createEntity, emitSpawn, stepPlayers, stepRegenAndRespawn } from './matchPlayers.js';
+import { sendSnapshots, scoreRows } from './snapshot.js';
+import { tdm } from './modes/tdm.js';
+import { ffa } from './modes/ffa.js';
+
+/** @typedef {import('../shared/types.js').GameEvent} GameEvent */
+/** @typedef {import('../shared/types.js').MatchInfo} MatchInfo */
+
+const MODES = { tdm, ffa };
+const BLAST_SLOTS = 8;
+let nextMatchId = 1;
+
+// A CollisionWorld is read-only, so every match on a map shares one: a second
+// match on the same map never rebuilds the grid inside the shared loop.
+const WORLDS = new WeakMap();
+function worldFor(mapDef) {
+  let world = WORLDS.get(mapDef);
+  if (!world) {
+    world = createWorld(mapDef);
+    WORLDS.set(mapDef, world);
+  }
+  return world;
+}
+
+const byId = (a, b) => a.id - b.id;
+
+export class Match {
+  /**
+   * @param {import('./room.js').Room|null} room
+   * @param {{mapDef: import('../shared/types.js').MapDef, settings: import('../shared/types.js').RoomSettings, seed: number, startTime: number, bots: any}} opts
+   *   bots = the bots module loaded at boot, or null (bots then stand still)
+   */
+  constructor(room, { mapDef, settings, seed, startTime, bots }) {
+    this.room = room;
+    this.matchId = nextMatchId++;
+    this.mapDef = mapDef;
+    this.world = worldFor(mapDef);
+    this.settings = { ...settings };
+    this.mode = MODES[settings.mode] || tdm;
+    this.bots = bots || null;
+    this.startTime = startTime;
+    this.time = startTime;
+    this.tick = 0;
+    this.phase = PHASE.LOADING;
+    this.phaseEndsAt = 0;
+    this.loadDeadline = startTime + LOAD_WAIT_MS;
+    this.liveStartedAt = startTime;
+    /** @type {Map<number, any>} id -> MatchPlayer */
+    this.players = new Map();
+    /** MatchPlayers in ascending id order (the step order rotates over it). */
+    this.order = [];
+    /** The MatchPlayers that have a brain. */
+    this.botPlayers = [];
+    this.rotate = 0;
+    this.projectiles = [];
+    this.projectilePool = [];
+    this.nextProjectileId = 1;
+    this.smokes = [];
+    this.smokesDirty = true;
+    this.smokesJson = '[]';
+    /** Recent explosions, kept so nobody spawns into one: a ring of reused records. */
+    this.blasts = [];
+    for (let i = 0; i < BLAST_SLOTS; i++) this.blasts.push({ x: 0, y: 0, z: 0, radius: 0, until: -Infinity });
+    this.blastHead = 0;
+    /** @type {import('../shared/types.js').SweepInfo[]} */
+    this.sweeps = [];
+    this.teamScores = [0, 0];
+    /** @type {GameEvent[]} events since the last snapshot */
+    this.events = [];
+    this.history = new History();
+    this.spawnUsedAt = new Map();
+    this.firstBlood = false;
+    this.scoresDirty = true;
+    this.lastScoresTick = 0;
+    this.flow = createFlowState();
+    /** @type {import('../shared/types.js').MatchResult|null} */
+    this.result = null;
+    this.ended = false;
+    this._rng = mulberry32(seed >>> 0);
+    this._brainErrorLogged = false;
+    this.api = createBotApi(this);
+    if (this.bots) {
+      try {
+        this.bots.prepareBots(this.api);
+      } catch (err) {
+        this._logError('prepareBots failed; bots will stand still', err);
+        this.bots = null;
+      }
+    }
+  }
+
+  /** @returns {number} match-seeded [0, 1) */
+  random() {
+    return this._rng();
+  }
+
+  /**
+   * Stamp an event with this tick, queue it for the next snapshot and show it
+   * to the bot brains in emission order.
+   * @param {any} ev a GameEvent without its stamp
+   */
+  emit(ev) {
+    ev.tick = this.tick;
+    this.events.push(ev);
+    const bots = this.botPlayers;
+    for (let i = 0; i < bots.length; i++) {
+      const p = bots[i];
+      try {
+        p.brain.onEvent(ev);
+      } catch (err) {
+        this.brainFailed(p, err);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ roster ---
+  _reindex() {
+    this.order = [...this.players.values()].sort(byId);
+    this.botPlayers = this.order.filter((p) => p.brain);
+    this.scoresDirty = true;
+  }
+
+  /**
+   * Add a human or a bot. A bot is ready at once; a human gets its body after
+   * `loaded` (onLoaded).
+   * @param {any} roomPlayer the Room's player record
+   * @returns {any} the MatchPlayer
+   */
+  addPlayer(roomPlayer) {
+    const existing = this.players.get(roomPlayer.id);
+    if (existing) return existing;
+    const p = createMatchPlayer(this, roomPlayer);
+    this.players.set(p.id, p);
+    if (roomPlayer.isBot) {
+      p.brain = IDLE_BRAIN;
+      if (this.bots) {
+        try {
+          p.brain = this.bots.createBotBrain(this.api, p.id, this.settings.botDifficulty) || IDLE_BRAIN;
+        } catch (err) {
+          this.brainFailed(p, err);
+        }
+      }
+    }
+    this._reindex();
+    if (p.loaded && this.phase !== PHASE.LOADING && this.phase !== PHASE.POST) createEntity(this, p);
+    return p;
+  }
+
+  /** @param {number} id */
+  removePlayer(id) {
+    const p = this.players.get(id);
+    if (!p) return;
+    try {
+      p.brain?.dispose();
+    } catch {
+      // a broken brain must not block the removal
+    }
+    this.players.delete(id);
+    this._reindex();
+    // Once the result is out the header scores stay what it said, whoever leaves the end screen.
+    if (this.phase !== PHASE.POST) this.mode.onRosterChange?.(this);
+  }
+
+  /**
+   * Queue the cmds of one input message.
+   * @param {number} id @param {import('../shared/types.js').InputCmd[]} cmds
+   * @returns {boolean} false on a sequence gap (the caller counts a rate-limit violation)
+   */
+  onInput(id, cmds) {
+    const p = this.players.get(id);
+    if (!p || !p.hasEntity || p.brain) return true;
+    return pushCmds(p.cmdQueue, cmds) >= 0;
+  }
+
+  /** The client has built the map: give the player its body (in whatever phase the match is). */
+  onLoaded(id) {
+    const p = this.players.get(id);
+    if (!p || p.loaded) return;
+    p.loaded = true;
+    p.room.loaded = true;
+    p.lastInputChangeAt = this.time;
+    if (this.phase !== PHASE.LOADING && this.phase !== PHASE.POST) createEntity(this, p);
+  }
+
+  /** Used by matchFlow when the pre-round starts. */
+  createEntity(p) {
+    createEntity(this, p);
+  }
+
+  /** The `spawn` event for that player's current state (pre-round re-equip in Room.setLoadout). */
+  emitSpawn(p) {
+    emitSpawn(this, p);
+  }
+
+  /** @returns {MatchInfo} */
+  getInfo() {
+    return {
+      matchId: this.matchId,
+      mapId: this.mapDef.id,
+      mapHash: this.mapDef.hash,
+      mode: this.mode.id,
+      scoreLimit: this.settings.scoreLimit,
+      timeLimitMs: this.settings.timeLimit * 60000,
+      phase: this.phase,
+      phaseEndsAt: Math.round(this.phaseEndsAt),
+      serverTime: this.room?.now ? this.room.now() : serverNow(),
+      tick: this.tick,
+      teamScores: [this.teamScores[0], this.teamScores[1]],
+      scores: scoreRows(this),
+      sweeps: this.sweeps.map((s) => ({ team: s.team, id: s.id, until: Math.round(s.until) })),
+    };
+  }
+
+  dispose() {
+    for (const p of this.players.values()) {
+      try {
+        p.brain?.dispose();
+      } catch {
+        // ignore: the match is going away
+      }
+    }
+    this.players.clear();
+    this.order = [];
+    this.botPlayers = [];
+    this.projectiles.length = 0;
+    this.events.length = 0;
+    this.ended = true;
+  }
+
+  // -------------------------------------------------------------- tick ---
+  /**
+   * One simulation tick at server time `time` (only RoomManager.pump calls
+   * this). Order: CONTRACT 6.3.
+   * @param {number} time server ms
+   */
+  step(time) {
+    if (this.ended) return;
+    this.time = time;
+    this.tick += 1;
+    const enteredPost = stepPhase(this);
+    if (this.ended) return;
+    stepPlayers(this);
+    stepProjectiles(this, DT);
+    this._expire(time);
+    stepRegenAndRespawn(this);
+    this.history.record(time, this.players);
+    if (enteredPost || this.tick % SNAPSHOT_EVERY === 0) sendSnapshots(this);
+    // After the forced snapshot, so every client has seen the deciding kill first.
+    if (enteredPost) this.room?.broadcast(encode(S2C.MATCH_END, { result: this.result }));
+  }
+
+  /** Step 5: smoke clouds and sweeps that have run out. */
+  _expire(time) {
+    const smokes = this.smokes;
+    for (let i = smokes.length - 1; i >= 0; i--) {
+      if (smokes[i].until <= time) {
+        smokes.splice(i, 1);
+        this.smokesDirty = true;
+      }
+    }
+    const sweeps = this.sweeps;
+    for (let i = sweeps.length - 1; i >= 0; i--) if (sweeps[i].until <= time) sweeps.splice(i, 1);
+  }
+
+  /** Remember an explosion so spawn selection keeps clear of it for a moment. */
+  addBlast(x, y, z, radius, until) {
+    const b = this.blasts[this.blastHead];
+    this.blastHead = (this.blastHead + 1) % this.blasts.length;
+    b.x = x;
+    b.y = y;
+    b.z = z;
+    b.radius = radius;
+    b.until = until;
+  }
+
+  // --------------------------------------------------------------- bots ---
+  /**
+   * Queue a HeardSound for every bot within earshot (BotMatchApi.heard).
+   * @param {'gunfire'|'explosion'|'footstep'|'reload'|'bounce'} kind
+   */
+  hear(kind, x, y, z, sourceId, team, loudness) {
+    hearSound(this, kind, x, y, z, sourceId, team, loudness);
+  }
+
+  /** A brain threw: it is replaced by the idle substitute; the error is logged once per match. */
+  brainFailed(p, err) {
+    if (!this._brainErrorLogged) {
+      this._brainErrorLogged = true;
+      this._logError(`bot brain ${p.id} failed; it now stands still`, err);
+    }
+    p.brain = IDLE_BRAIN;
+  }
+
+  _logError(message, err) {
+    if (this.room?.logError) this.room.logError(`match #${this.matchId}: ${message}`, err);
+    else console.error(`[match ${this.matchId}] ${message}`, err);
+  }
+}

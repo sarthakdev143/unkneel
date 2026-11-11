@@ -1,0 +1,120 @@
+// The eight loop strips: ambience beds, interior room tone, three looping
+// prop emitters (positional), the menu drone and a spare.
+//
+//   source (looping) -> vol -> lp -> [panner] -> ambience bus | music bus
+//
+// A slot changes its sound by fading the old source out and starting the new
+// one on the clean strip afterwards; nothing is ever cut.
+
+import { makePanner, onSourceEnded, stopSource } from './nodes.js';
+
+export const LOOP_SLOTS = Object.freeze(['bed', 'bed2', 'room', 'emit0', 'emit1', 'emit2', 'music', 'aux']);
+const EMITTER_SLOTS = new Set(['emit0', 'emit1', 'emit2']);
+
+/**
+ * @typedef {Object} Loop
+ * @property {string} slot
+ * @property {AudioBufferSourceNode|null} src
+ * @property {any} rec       the SoundRecord playing, or null
+ * @property {GainNode} vol
+ * @property {BiquadFilterNode} lp
+ * @property {PannerNode|null} panner
+ * @property {number} gain
+ */
+
+/**
+ * @param {BaseAudioContext} ac
+ * @param {{ambience: GainNode, music: GainNode}} buses
+ */
+export function createLoops(ac, buses) {
+  /** @type {Record<string, Loop>} */
+  const loops = {};
+  for (const slot of LOOP_SLOTS) {
+    const vol = ac.createGain();
+    vol.gain.value = 0;
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 22000;
+    lp.Q.value = 0.5;
+    vol.connect(lp);
+    let panner = null;
+    if (EMITTER_SLOTS.has(slot)) {
+      panner = makePanner(ac, false);
+      lp.connect(panner);
+      panner.connect(buses.ambience);
+    } else {
+      lp.connect(slot === 'music' ? buses.music : buses.ambience);
+    }
+    loops[slot] = { slot, src: null, rec: null, vol, lp, panner, gain: 0 };
+  }
+
+  function setLoopGain(slot, gain, tc = 0.3) {
+    const l = loops[slot];
+    if (!l || !l.src) return;
+    l.gain = gain;
+    l.vol.gain.setTargetAtTime(gain, ac.currentTime + 0.001, Math.max(0.01, tc));
+  }
+
+  return {
+    loops,
+    setLoopGain,
+
+    /**
+     * Put a looping sound on a slot (or clear it with rec = null), fading.
+     * @param {string} slot @param {any} rec @param {AudioBuffer|null} buffer
+     */
+    setLoop(slot, rec, buffer, gain, fade = 1) {
+      const l = loops[slot];
+      if (!l) return;
+      const t = ac.currentTime;
+      if (l.rec === rec && l.src) {
+        setLoopGain(slot, gain, fade / 3);
+        return;
+      }
+      if (l.src) {
+        // the old source fades with the strip; the new one needs a clean strip,
+        // so the swap waits for the fade when something is playing
+        l.vol.gain.cancelScheduledValues(t);
+        l.vol.gain.setTargetAtTime(0, t, 0.08);
+        stopSource(l.src, t + 0.4);
+        l.src = null;
+      }
+      l.rec = rec && buffer ? rec : null;
+      l.gain = 0;
+      if (!rec || !buffer) return;
+      const startAt = t + 0.42;
+      const src = ac.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      src.onended = onSourceEnded;
+      src.connect(l.vol);
+      // start somewhere inside the loop so two visits never open identically
+      src.start(startAt, (buffer.duration * ((t * 7.31) % 1)) % buffer.duration);
+      l.src = src;
+      l.gain = gain;
+      l.vol.gain.setValueAtTime(0, startAt);
+      l.vol.gain.setTargetAtTime(gain, startAt, Math.max(0.02, fade / 3));
+    },
+
+    setLoopFilter(slot, hz, tc = 0.3) {
+      const l = loops[slot];
+      if (l) l.lp.frequency.setTargetAtTime(hz, ac.currentTime, tc);
+    },
+
+    setLoopPos(slot, x, y, z) {
+      const p = loops[slot]?.panner;
+      if (!p) return;
+      if (p.positionX) {
+        p.positionX.value = x;
+        p.positionY.value = y;
+        p.positionZ.value = z;
+      } else {
+        p.setPosition(x, y, z);
+      }
+    },
+
+    stopAll() {
+      for (const l of Object.values(loops)) stopSource(l.src, 0);
+    },
+  };
+}

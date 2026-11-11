@@ -1,0 +1,186 @@
+// The continuous motion layers of the rig: breathing, look-lag sway and tilt,
+// the stride-locked walk and sprint bob, strafe lean, jump / landing inertia,
+// crouch settle and the slide pose. Everything a timer of the predicted state
+// can define is a pure function of it (crouchT, slide time, stride distance,
+// sprint-out); the springs only add inertia on top of events and view deltas.
+
+import * as THREE from 'three';
+import { MOVE } from '../../../shared/constants.js';
+import { spring, springStep, springReset, smooth, ramp, clamp, angleDelta } from './mathx.js';
+
+const TAU = Math.PI * 2;
+
+export function createLayers() {
+  const swayYaw = spring();
+  const swayPitch = spring();
+  const lift = spring();
+  let lastYaw = 0;
+  let lastPitch = 0;
+  let primed = false;
+  let move = 0;
+  let sprintAmt = 0;
+  let slideAmt = 0;
+  let lean = 0;
+  let push = 0;
+  let bob = 0;
+  let lastFrac = 0;
+  let parity = 0;
+
+  const out = {
+    /** Additive translation of the weapon in camera space, metres. */
+    pos: new THREE.Vector3(),
+    /** Additive rotation: x pitch (up), y yaw (left), z roll (counter-clockwise), radians. */
+    rot: new THREE.Vector3(),
+    /** Stance weights 0..1. */
+    sprint: 0,
+    crouch: 0,
+    slide: 0,
+    /** Rotational sway alone (yaw, pitch), for the scope overlay. */
+    swayYaw: 0,
+    swayPitch: 0,
+
+    reset() {
+      springReset(swayYaw);
+      springReset(swayPitch);
+      springReset(lift);
+      primed = false;
+      move = 0;
+      sprintAmt = 0;
+      slideAmt = 0;
+      lean = 0;
+      push = 0;
+    },
+
+    /** Take-off: the weapon lags behind the body. */
+    onJump() {
+      lift.v -= 0.34;
+    },
+
+    /** Shouldering or lowering the weapon: a little overshoot in the arms. */
+    onAds(on) {
+      swayPitch.v += on ? -0.22 : 0.16;
+    },
+
+    /** Touch-down at `speed` m/s: a dip that the arms absorb. */
+    onLand(speed) {
+      lift.v -= clamp(speed, 2, 14) * 0.05;
+    },
+
+    /**
+     * @param {number} dt
+     * @param {ReturnType<typeof import('./sample.js').createSample>} S
+     * @param {number} time animation clock, seconds
+     * @param {number} weight weapon mass in kg (heavier = lazier sway)
+     */
+    update(dt, S, time, weight) {
+      const ads = smooth(S.ads);
+      const heavy = clamp(weight / 3.4, 0.5, 2.2);
+      const pos = out.pos.set(0, 0, 0);
+      const rot = out.rot.set(0, 0, 0);
+
+      // ---- stance weights -------------------------------------------------
+      // Into the sprint by feel; out of it exactly with the sim's sprint-out timer,
+      // so the weapon is level on the tick it can fire again.
+      if (S.sprinting) sprintAmt = Math.min(1, sprintAmt + dt / 0.24);
+      else sprintAmt = Math.min(sprintAmt, S.sprintOut);
+      out.sprint = smooth(sprintAmt);
+      out.crouch = S.crouchT;
+      const slideTarget = S.slideT >= 0 ? smooth(ramp(S.slideT, 0, 0.14)) : 0;
+      slideAmt = S.slideT >= 0 ? slideTarget : Math.max(0, slideAmt - dt / 0.2);
+      out.slide = S.slideT >= 0 ? slideAmt : smooth(slideAmt);
+
+      // ---- breathing ------------------------------------------------------
+      const calm = 1 - 0.8 * ads;
+      const breathe = 0.55 + 0.45 * Math.min(1, heavy);
+      pos.y += Math.sin(time * 1.3) * 0.0017 * calm;
+      pos.x += Math.sin(time * 0.66 + 1.3) * 0.0011 * calm;
+      const adsSway = 0.3 + 0.08 * heavy;
+      const swayScale = (1 - ads) + ads * adsSway;
+      const breathYaw = (Math.sin(time * 0.71) * 0.003 + Math.sin(time * 1.93 + 0.4) * 0.0009) * breathe * swayScale;
+      const breathPitch = (Math.sin(time * 1.3 + 0.6) * 0.0036 + Math.sin(time * 2.31 + 1.7) * 0.0008) * breathe * swayScale;
+      rot.z += Math.sin(time * 0.9 + 2) * 0.0032 * calm;
+
+      // ---- look lag: the weapon trails the view, then catches up -----------
+      if (!primed) {
+        lastYaw = S.yaw;
+        lastPitch = S.pitch;
+        primed = true;
+      }
+      const dYaw = clamp(angleDelta(lastYaw, S.yaw), -0.35, 0.35);
+      const dPitch = clamp(S.pitch - lastPitch, -0.35, 0.35);
+      lastYaw = S.yaw;
+      lastPitch = S.pitch;
+      const lag = (0.42 + 0.12 * heavy) * (1 - 0.72 * ads);
+      swayYaw.x = clamp(swayYaw.x - dYaw * lag, -0.085, 0.085);
+      swayPitch.x = clamp(swayPitch.x - dPitch * lag, -0.07, 0.07);
+      const k = 150 / heavy;
+      const c = 18 / Math.sqrt(heavy);
+      springStep(swayYaw, 0, k, c, dt);
+      springStep(swayPitch, 0, k, c, dt);
+      rot.z += -swayYaw.x * 0.75;
+      pos.x += -swayYaw.x * 0.045 * calm;
+      pos.y += -swayPitch.x * 0.04 * calm;
+
+      // ---- stride-locked bob ----------------------------------------------
+      const grounded = S.onGround && S.slideT < 0;
+      const target = grounded ? clamp(S.speed / MOVE.WALK_SPEED, 0, 1.5) : 0;
+      move += (target - move) * (1 - Math.exp(-dt * (target > move ? 9 : 7)));
+      const stride = S.sprinting ? MOVE.STRIDE_SPRINT : S.crouchT > 0.5 ? MOVE.STRIDE_CROUCH : MOVE.STRIDE_WALK;
+      const frac = stride > 0 ? (S.stepDist / stride) % 1 : 0;
+      if (frac < lastFrac - 0.4) parity = 1 - parity;
+      lastFrac = frac;
+      // Free-running phase, pulled onto the sim's stride so the low point is the footfall.
+      bob += (S.speed / stride) * Math.PI * dt;
+      if (grounded && S.speed > 1) {
+        let err = (parity + frac) * Math.PI - bob;
+        err -= Math.round(err / TAU) * TAU;
+        bob += err * Math.min(1, dt * 10);
+      }
+      if (bob > TAU * 8) bob -= TAU * 8;
+      const sp = out.sprint;
+      const walkAmp = move * (1 - sp) * (1 - 0.82 * ads) * (1 - 0.3 * S.crouchT);
+      const runAmp = Math.min(1, move) * sp;
+      const s1 = Math.sin(bob);
+      const c2 = Math.cos(bob * 2);
+      pos.x += s1 * (0.0052 * walkAmp + 0.02 * runAmp);
+      pos.y += -c2 * (0.0038 * walkAmp + 0.013 * runAmp) - 0.002 * walkAmp;
+      pos.z += c2 * 0.004 * runAmp;
+      rot.z += s1 * (0.013 * walkAmp + 0.055 * runAmp);
+      const bobYaw = s1 * (0.006 * walkAmp + 0.05 * runAmp);
+      const bobPitch = c2 * (0.006 * walkAmp + 0.028 * runAmp);
+
+      // ---- strafe lean and the push of acceleration -------------------------
+      const leanTarget = clamp(S.strafe / MOVE.WALK_SPEED, -1.2, 1.2);
+      lean += (leanTarget - lean) * (1 - Math.exp(-dt * 8));
+      const pushTarget = clamp(S.forward / MOVE.WALK_SPEED, -1, 1.5);
+      push += (pushTarget - push) * (1 - Math.exp(-dt * 7));
+      const still = (1 - 0.75 * ads) * (1 - sp);
+      rot.z += -lean * 0.04 * still;
+      pos.x += -lean * 0.005 * still;
+      pos.z += push * 0.006 * still;
+      pos.y += -Math.abs(push) * 0.0025 * still;
+
+      // ---- jump, fall and landing ------------------------------------------
+      const air = S.onGround ? 0 : clamp(-S.vy * 0.0026, -0.022, 0.03);
+      springStep(lift, air, 120, 13, dt);
+      lift.x = clamp(lift.x, -0.075, 0.05);
+      const liftScale = 1 - 0.6 * ads;
+      pos.y += lift.x * liftScale;
+      const liftPitch = lift.x * 1.3 * liftScale;
+
+      // ---- crouch settle -----------------------------------------------------
+      const cr = S.crouchT * (1 - ads);
+      pos.x += -0.007 * cr;
+      pos.y += 0.004 * cr - 0.015 * Math.sin(Math.PI * S.crouchT) * (1 - 0.7 * ads);
+      pos.z += 0.012 * cr;
+      rot.z += 0.07 * cr;
+
+      out.swayYaw = swayYaw.x + breathYaw + bobYaw * (1 - ads * 0.5);
+      out.swayPitch = swayPitch.x + breathPitch + bobPitch * (1 - ads * 0.5) + liftPitch;
+      rot.y += out.swayYaw;
+      rot.x += out.swayPitch;
+      return out;
+    },
+  };
+  return out;
+}

@@ -1,0 +1,98 @@
+// Viewer previews for the `ui` kind (CONTRACT 11.3): every shell screen and
+// panel, in its main states, on fixture data.
+//   /dev/viewer.html?asset=ui:<id>            ids: previews.ui.list()
+//   &bg=dark|sky|studio                       backdrop behind the UI
+//   &focus=<css selector>                     focus an element (focus ring checks)
+//   &tab=<video|audio>                        settings: open on that tab
+// The real shell runs against a stand-in ctx (dev/fixtures.js); UI_* events
+// are answered the way the game would, so the previews are interactive.
+
+import { EV } from '../../../../shared/events.js';
+import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
+import { createShell } from './index.js';
+import { createFixture } from './dev/fixtures.js';
+
+/** id -> how to stage it. `state` is the app state, `panel` a panel opened over it. */
+const VIEWS = {
+  menu: { state: 'menu' },
+  'menu:new': { state: 'menu', callsign: '' },
+  'menu:connecting': { state: 'menu', net: 'connecting' },
+  'menu:invalid': { state: 'menu', callsign: '', script: 'invalid' },
+  lobby: { state: 'lobby', chat: true },
+  'lobby:guest': { state: 'lobby', host: false, chat: true },
+  'lobby:ffa': { state: 'lobby', mode: 'ffa' },
+  'lobby:ending': { state: 'lobby', host: false, ending: true },
+  'lobby:map': { state: 'lobby', chat: true, script: 'map' },
+  loading: { state: 'loading', progress: 0.64 },
+  'loading:ffa': { state: 'loading', mode: 'ffa', progress: 0.27 },
+  'loading:testrange': { state: 'loading', map: 'testrange', progress: 0.64 },
+  postmatch: { state: 'postmatch', outcome: 'victory' },
+  'postmatch:defeat': { state: 'postmatch', outcome: 'defeat' },
+  'postmatch:draw': { state: 'postmatch', outcome: 'draw' },
+  'postmatch:ffa': { state: 'postmatch', mode: 'ffa', outcome: 'defeat' },
+  disconnected: { state: 'disconnected' },
+  'disconnected:version': { state: 'disconnected', version: true },
+  loadout: { state: 'menu', panel: 'loadout' },
+  'loadout:match': { state: 'live', panel: 'loadout' },
+  settings: { state: 'menu', panel: 'settings' },
+  'settings:video': { state: 'menu', panel: 'settings', tab: 'video' },
+  'settings:audio': { state: 'menu', panel: 'settings', tab: 'audio' },
+  controls: { state: 'menu', panel: 'controls' },
+  pause: { state: 'live', panel: 'pause' },
+  join: { state: 'menu', panel: 'join', room: 'K7M2Q', callsign: '' },
+  toasts: { state: 'menu', script: 'toasts' },
+};
+
+/** `loadout:<weapon or equipment id>` inspects that item. */
+function resolve(id) {
+  if (VIEWS[id]) return { view: VIEWS[id], item: null };
+  const [head, tail] = id.split(':');
+  if (head === 'loadout' && (WEAPONS[tail] || EQUIPMENT[tail])) return { view: VIEWS.loadout, item: tail };
+  return { view: VIEWS[head] || VIEWS.menu, item: null };
+}
+
+export const previews = {
+  ui: {
+    list: () => [...Object.keys(VIEWS), 'loadout:longbow', 'loadout:hammer', 'loadout:smoke'],
+    async build(id, stage) {
+      const { view, item } = resolve(id);
+      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, net: view.net, room: view.room });
+      const ctx = fixture.ctx;
+      ctx.settings.set('callsign', view.callsign === undefined ? 'Vik' : view.callsign);
+      if (view.map) fixture.room.settings.mapId = view.map;
+      const shell = createShell();
+      ctx.shell = shell;
+      shell.init(ctx);
+      if (view.version) ctx.events.emit(EV.NET_ERROR, { code: 'VERSION', message: 'The game was updated while this tab was open. Reload the page to get the current build.' });
+      if (view.state === 'postmatch' || view.state === 'live') fixture.setState('loading');
+      fixture.setState(view.state);
+      if (view.chat) fixture.seedChat();
+      if (view.progress) ctx.events.emit(EV.LOAD_PROGRESS, { progress: view.progress, label: 'Building the static world' });
+      if (view.panel && view.panel !== 'join') shell.openPanel(view.panel);
+      const tab = stage.params.get('tab') || view.tab;
+      const root = stage.overlay;
+
+      if (tab) for (const el of root.querySelectorAll('.bl-tabs__tab')) if (el.textContent.toLowerCase() === tab) el.click();
+      if (item) root.querySelector(`.sh-arm[data-id="${item}"]`)?.focus();
+      if (view.script === 'invalid') root.querySelector('.sh-action')?.removeAttribute('disabled');
+      if (view.script === 'invalid') root.querySelector('.sh-action')?.click();
+      if (view.script === 'map') root.querySelector('.bl-select__trigger')?.click();
+      if (view.script === 'toasts') {
+        shell.toast('Invite link copied. Anyone who opens it joins this room.', 'info', 600000);
+        shell.toast('Room codes are 5 characters.', 'warn', 600000);
+        shell.toast('That room is full.', 'error', 600000);
+        shell.toast('You are now the host of this room.', 'info', 600000);
+      }
+      const focus = stage.params.get('focus');
+      if (focus) root.querySelector(focus)?.focus();
+
+      return {
+        update: (dt) => shell.update(dt, stage.ctx.debug.frame),
+        dispose() {
+          shell.dispose();
+          fixture.dispose();
+        },
+      };
+    },
+  },
+};

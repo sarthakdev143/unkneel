@@ -1,0 +1,419 @@
+// The mix table and every piece of pure mixing logic: bus routing and volume
+// settings, per-category levels, distance attenuation, air absorption, the
+// distant-report rule, occlusion, muffling, voice stealing and the foley
+// timelines derived from the weapon definitions. No Web Audio in this file:
+// the engine applies what these functions decide, and the unit tests pin them.
+
+import { getSurface, getSurfaceByIndex } from '../../../shared/materials.js';
+import { WEAPONS } from '../../../shared/weapons.js';
+
+export const SPEED_OF_SOUND = 343;
+/** Beyond this, gunfire is heard as a delayed, dull report (CONTRACT 9.11). */
+export const DISTANT_REPORT_M = 60;
+export const MAX_VOICES = 32;
+/** One-shot strips (the rest of the 32 are loop strips: beds, emitters, music). */
+export const ONE_SHOT_VOICES = 24;
+export const HRTF_VOICES = 10;
+export const LOOP_VOICES = MAX_VOICES - ONE_SHOT_VOICES;
+
+export const BUSES = Object.freeze(['weapons', 'foley', 'impacts', 'ambience', 'ui', 'music']);
+/** Which Settings volume key scales each bus. */
+export const BUS_VOLUME_KEY = Object.freeze({
+  weapons: 'volEffects', foley: 'volEffects', impacts: 'volEffects', ambience: 'volAmbience', music: 'volAmbience', ui: 'volUi',
+});
+/** Buses that the master muffle (flash, low health, shell shock) does not touch. */
+export const UNMUFFLED_BUSES = Object.freeze(['ui', 'music']);
+/**
+ * Where each bus joins the master chain: `world` through the muffle filter
+ * into the compressor, `pre` straight into the compressor, `direct` after
+ * the dynamics (never ducked by gunfire). `body` is the player's own body
+ * (heartbeat, tinnitus, hits taken): effects volume, never muffled.
+ */
+export const BUS_PATH = Object.freeze({
+  weapons: 'world', foley: 'world', impacts: 'world', ambience: 'world', music: 'pre', body: 'pre', ui: 'direct',
+});
+
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const smooth = (a, b, v) => {
+  const t = clamp01((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+
+/** Slider position 0..1 -> linear gain (a square law: half way is about -12 dB). */
+export function sliderGain(v) {
+  const c = clamp01(Number(v) || 0);
+  return c * c;
+}
+
+/** Linear gain of one bus for the given settings object. */
+export function busVolume(bus, settings) {
+  const key = BUS_VOLUME_KEY[bus];
+  return key ? sliderGain(settings?.[key] ?? 1) : 1;
+}
+
+/** Linear master gain: `muted` wins, a hidden tab is ducked to silence. */
+export function masterVolume(settings, hidden = false) {
+  if (!settings || settings.muted || hidden) return 0;
+  return sliderGain(settings.volMaster ?? 0.8);
+}
+
+/**
+ * @typedef {Object} Category  how one family of sounds sits in the mix
+ * @property {string} bus
+ * @property {number} gain     linear level at the reference distance
+ * @property {number} ref      metres inside which there is no attenuation
+ * @property {number} max      metres at which the sound is gone
+ * @property {number} rolloff  1 = inverse distance, lower carries further
+ * @property {number} send     reverb send 0..1
+ * @property {number} prio     0..10; higher survives voice stealing longer
+ * @property {number} pitchVar per-play playback-rate jitter (± fraction)
+ * @property {number} gainVar  per-play level jitter (± fraction)
+ * @property {number} air      air-absorption strength (0: none)
+ */
+
+/** @type {Record<string, Category>} */
+export const CATEGORY = Object.freeze({
+  // a shot's reverb send is its tail: the engine's reverb is the one sustained voice every round feeds
+  shot: { bus: 'weapons', gain: 0.8, ref: 8, max: 120, rolloff: 0.45, send: 0.62, prio: 9, pitchVar: 0.018, gainVar: 0.07, air: 1 },
+  distant: { bus: 'weapons', gain: 0.3, ref: 60, max: 420, rolloff: 0.8, send: 0.5, prio: 3, pitchVar: 0.04, gainVar: 0.12, air: 0.25 },
+  mech: { bus: 'foley', gain: 0.28, ref: 1.5, max: 22, rolloff: 1.2, send: 0.1, prio: 5, pitchVar: 0.025, gainVar: 0.1, air: 1 },
+  step: { bus: 'foley', gain: 0.3, ref: 3, max: 32, rolloff: 0.7, send: 0.12, prio: 4, pitchVar: 0.05, gainVar: 0.14, air: 1 },
+  land: { bus: 'foley', gain: 0.35, ref: 3, max: 32, rolloff: 0.7, send: 0.12, prio: 5, pitchVar: 0.04, gainVar: 0.1, air: 1 },
+  foley: { bus: 'foley', gain: 0.35, ref: 2, max: 25, rolloff: 1.1, send: 0.1, prio: 3, pitchVar: 0.05, gainVar: 0.12, air: 1 },
+  impact: { bus: 'impacts', gain: 0.4, ref: 2.5, max: 55, rolloff: 1, send: 0.14, prio: 3, pitchVar: 0.07, gainVar: 0.18, air: 1 },
+  crack: { bus: 'impacts', gain: 0.6, ref: 2.5, max: 40, rolloff: 0.6, send: 0.1, prio: 8, pitchVar: 0.06, gainVar: 0.12, air: 0.3 },
+  shell: { bus: 'foley', gain: 0.3, ref: 1.5, max: 16, rolloff: 1.2, send: 0.1, prio: 1, pitchVar: 0.06, gainVar: 0.2, air: 1 },
+  bounce: { bus: 'impacts', gain: 0.5, ref: 2, max: 35, rolloff: 1, send: 0.14, prio: 6, pitchVar: 0.05, gainVar: 0.1, air: 1 },
+  explosion: { bus: 'weapons', gain: 1.25, ref: 9, max: 130, rolloff: 0.8, send: 0.2, prio: 10, pitchVar: 0.03, gainVar: 0.04, air: 1 },
+  explosion_far: { bus: 'weapons', gain: 1.0, ref: 50, max: 450, rolloff: 1, send: 0.1, prio: 6, pitchVar: 0.05, gainVar: 0.1, air: 0.25 },
+  smoke: { bus: 'impacts', gain: 0.4, ref: 3, max: 40, rolloff: 1, send: 0.1, prio: 4, pitchVar: 0.03, gainVar: 0.05, air: 1 },
+  body: { bus: 'body', gain: 0.5, ref: 1, max: 1, rolloff: 1, send: 0, prio: 9, pitchVar: 0.02, gainVar: 0.05, air: 0 },
+  ui: { bus: 'ui', gain: 1, ref: 1, max: 1, rolloff: 1, send: 0, prio: 8, pitchVar: 0.01, gainVar: 0.03, air: 0 },
+  feedback: { bus: 'ui', gain: 1, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0.02, gainVar: 0.04, air: 0 },
+  // gameplay information (countdown, announcements, recon sweep, medals): interface volume, not music
+  alert: { bus: 'ui', gain: 0.78, ref: 1, max: 1, rolloff: 1, send: 0, prio: 9, pitchVar: 0, gainVar: 0, air: 0 },
+  // mood (match start, victory, defeat, death): music volume
+  sting: { bus: 'music', gain: 1, ref: 1, max: 1, rolloff: 1, send: 0, prio: 9, pitchVar: 0, gainVar: 0, air: 0 },
+  music: { bus: 'music', gain: 0.55, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0, gainVar: 0, air: 0 },
+  bed: { bus: 'ambience', gain: 0.7, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0, gainVar: 0, air: 0 },
+  ambient: { bus: 'ambience', gain: 0.55, ref: 60, max: 1000, rolloff: 0.35, send: 0.05, prio: 1, pitchVar: 0.06, gainVar: 0.2, air: 0 },
+  emitter: { bus: 'ambience', gain: 0.6, ref: 2.5, max: 28, rolloff: 1.1, send: 0.1, prio: 10, pitchVar: 0, gainVar: 0, air: 1 },
+});
+
+/**
+ * Playback level of each weapon sound class. Every shot buffer is rendered to
+ * the same peak, but a long rifle's report carries far more energy under
+ * that peak than a pistol's pop, so these are set from the measured loudness
+ * of the renders (energy with the ear's weighting, tests/audio-synth): the
+ * sniper on top, the shotgun half a decibel under it, battle rifle, LMG and
+ * revolver 2 to 2.5 dB, the assault rifle 3.5 dB, the SMG 6 and the pistol
+ * 7.5 dB under.
+ */
+export const WEAPON_LEVEL = Object.freeze({
+  sniper: 0.65, shotgun: 0.5, br: 0.57, lmg: 0.53, revolver: 0.56, ar: 0.65, smg: 0.57, pistol: 0.5,
+});
+
+/**
+ * How much of the place a weapon class wakes: a multiplier on the shot's
+ * reverb send. A long rifle rolls around the valley; a pistol barely does.
+ */
+export const WEAPON_TAIL = Object.freeze({
+  sniper: 1.3, shotgun: 1.15, br: 1.1, lmg: 1.05, revolver: 1.05, ar: 1, smg: 0.8, pistol: 0.75,
+});
+
+/** Seconds over which a shooter's recent rounds are remembered by tailFeed. */
+export const TAIL_MEMORY = 0.5;
+/**
+ * Sustained fire: every round feeds the one reverb tail, and the tail of a
+ * burst must sit where a single shot's does instead of piling up. Returns
+ * the factor on the reverb send for a round fired when the shooter's recent
+ * rounds add up to `heat` (1 per round, forgotten with TAIL_MEMORY).
+ */
+export function tailFeed(heat) {
+  return 1 / (1 + 0.08 * (heat > 0 ? heat : 0));
+}
+
+/** How much further than an assault rifle a weapon class carries (scales ref / max). */
+export const WEAPON_REACH = Object.freeze({
+  sniper: 1.35, shotgun: 1.05, br: 1.15, lmg: 1.15, revolver: 1, ar: 1, smg: 0.8, pistol: 0.75,
+});
+
+/**
+ * Distance attenuation: flat inside `ref`, inverse-distance beyond it, and a
+ * smooth fade to exactly zero over the last quarter before `max`.
+ */
+export function distanceGain(d, ref, max, rolloff = 1) {
+  if (!(d > ref)) return 1;
+  if (d >= max) return 0;
+  const inv = ref / (ref + rolloff * (d - ref));
+  return inv * (1 - smooth(max * 0.75, max, d));
+}
+
+/**
+ * Air absorption as a low-pass cutoff: open (22 kHz) up close, about 10 kHz
+ * at 30 m, 5 kHz at 60 m, under 3 kHz at 100 m. `strength` 0 disables it.
+ */
+export function airAbsorptionHz(d, strength = 1) {
+  if (!(d > 0) || strength <= 0) return 22000;
+  const hz = 22000 / (1 + Math.pow(d / 28, 1.5) * strength);
+  return hz < 600 ? 600 : hz;
+}
+
+/**
+ * Gunfire by distance: the close layer (crack and body) and the far layer
+ * (the dull report, late by distance / speed of sound). Around the threshold
+ * both are heard: the crack first, then the report.
+ * @param {number} d metres
+ * @param {{near: number, far: number, delay: number}} out
+ */
+export function gunfireLayers(d, out) {
+  out.near = 1 - smooth(DISTANT_REPORT_M, DISTANT_REPORT_M + 25, d);
+  out.far = d > DISTANT_REPORT_M ? 0.35 + 0.65 * smooth(DISTANT_REPORT_M, DISTANT_REPORT_M + 20, d) : 0;
+  out.delay = d > DISTANT_REPORT_M ? d / SPEED_OF_SOUND : 0;
+  return out;
+}
+
+/**
+ * Explosions are always late by distance / speed of sound; the close blast
+ * gives way to the far boom between 35 and 70 m.
+ * @param {{near: number, far: number, delay: number}} out
+ */
+export function explosionLayers(d, out) {
+  out.near = 1 - smooth(35, 70, d);
+  out.far = smooth(30, 60, d);
+  out.delay = d > 0 ? d / SPEED_OF_SOUND : 0;
+  return out;
+}
+
+/** A source behind a wall: quieter and duller. Returns the gain; `out.hz` caps the low-pass. */
+export const OCCLUSION_GAIN = 0.5;
+export const OCCLUSION_HZ = 1700;
+
+/** Master muffle amount 0 (open) .. 1 (closed) -> low-pass cutoff in Hz. */
+export function muffleHz(amount) {
+  const a = clamp01(amount);
+  return 20000 * Math.pow(320 / 20000, a);
+}
+
+export const LOW_HEALTH = 35;
+/** Muffle caused by low health alone: 0 at 35 hp and above, 0.5 at 1 hp. */
+export function healthMuffle(hp) {
+  if (!(hp > 0) || hp >= LOW_HEALTH) return 0;
+  return 0.5 * (1 - hp / LOW_HEALTH);
+}
+/** Heartbeat level 0..1 and seconds between beats for a health value. */
+export function heartbeat(hp, out) {
+  if (!(hp > 0) || hp >= LOW_HEALTH) {
+    out.gain = 0;
+    out.interval = 1;
+    return out;
+  }
+  const k = 1 - hp / LOW_HEALTH;
+  out.gain = 0.35 + 0.65 * Math.pow(k, 0.7);
+  out.interval = 1.02 - 0.42 * k;
+  return out;
+}
+
+/**
+ * Shell shock from a close frag: muffle amount and seconds, or 0 beyond 10 m.
+ * @param {{amount: number, seconds: number}} out
+ */
+export function shellShock(distance, out) {
+  const k = 1 - smooth(2.5, 10, distance);
+  out.amount = 0.85 * k;
+  out.seconds = k > 0 ? 1.2 + 2.6 * k : 0;
+  return out;
+}
+
+/** A sound's fall table: for each of FALL_STEPS thresholds FALL_STEP_DB apart, the time after which it stays below it. */
+export const FALL_STEPS = 10;
+export const FALL_STEP_DB = 6;
+/** Below this linear level (about -54 dBFS before the master volume) a sound is not heard at all. */
+export const HEARD_FLOOR = 0.002;
+/** Nor is it heard more than 34 dB under the loudest voice sounding when it starts ... */
+export const MASK_RATIO = 0.02;
+/** ... unless more than this many seconds of it would be heard again once that voice is over. */
+export const MASK_SPILL = 0.25;
+
+/** Seconds until a sound with fall table `fall`, played at `gain`, has fallen below `floor` for good. 0 = never within the table. */
+function fallsBelow(fall, gain, floor) {
+  if (gain <= floor) return 0.02;
+  // the threshold floor / gain, rounded down to the next step (the later time)
+  const k = Math.ceil((20 * Math.log10(gain / floor)) / FALL_STEP_DB);
+  return k >= FALL_STEPS ? 0 : fall[k] + 0.01;
+}
+
+/**
+ * Seconds for which a sound is heard: until it has fallen below the floor of
+ * hearing, or below what the loudest voice of the moment masks. A far impact
+ * under gunfire needs its strip for a few tens of milliseconds, not for its
+ * whole buffer. Masking only counts while the masking voice lasts: a long
+ * sound that would re-emerge after it (a smoke hiss under a blast, a distant
+ * report under a shot) is left alone. 0 means all of it.
+ * @param {ArrayLike<number>|null} fall  the sound's fall table (seconds per threshold), or null
+ * @param {number} gain     linear gain it is played at
+ * @param {number} loudest  estimated level of the loudest other voice
+ * @param {number} [loudestLeft] seconds that voice still lasts
+ */
+export function heardSeconds(fall, gain, loudest, loudestLeft = Infinity) {
+  if (!fall || !(gain > 0)) return 0;
+  const quiet = fallsBelow(fall, gain, HEARD_FLOOR);
+  const mask = (loudest > 0 ? loudest : 0) * MASK_RATIO;
+  if (mask <= HEARD_FLOOR) return quiet;
+  const masked = fallsBelow(fall, gain, mask);
+  if (masked === 0 || masked > loudestLeft) return quiet;
+  const end = quiet > 0 ? quiet : Infinity;
+  return end - loudestLeft > MASK_SPILL ? quiet : masked;
+}
+
+/**
+ * Voice stealing: the index of the voice to take for a new sound, or -1 when
+ * the new sound itself is the least important thing and should be dropped.
+ * A free voice always wins; otherwise the quietest voice whose priority is
+ * not above the newcomer's (ties: the one that ends first).
+ * @param {ArrayLike<{active: boolean, level: number, prio: number, endTime: number}>} voices
+ * @param {number} level  estimated loudness of the new sound
+ * @param {number} prio   its priority
+ * @param {number} [from] first index to consider
+ * @param {number} [to]   one past the last index
+ */
+export function pickVoice(voices, level, prio, from = 0, to = voices.length) {
+  let best = -1;
+  let bestLevel = Infinity;
+  let bestEnd = Infinity;
+  for (let i = from; i < to; i++) {
+    const v = voices[i];
+    if (!v.active) return i;
+    if (v.prio > prio) continue;
+    if (v.level < bestLevel || (v.level === bestLevel && v.endTime < bestEnd)) {
+      best = i;
+      bestLevel = v.level;
+      bestEnd = v.endTime;
+    }
+  }
+  if (best < 0) return -1;
+  // Equal priority: only steal something quieter than the newcomer.
+  if (voices[best].prio === prio && bestLevel > level) return -1;
+  return best;
+}
+
+// --------------------------------------------------------- surfaces ----
+
+/** Footstep class of a surface id (unknown ids: concrete). */
+export function footstepClass(surfaceId) {
+  return getSurface(surfaceId)?.footstep || 'concrete';
+}
+/** Impact class of a surface wire index. */
+export function impactClassByIndex(index) {
+  return getSurfaceByIndex(index)?.impact || 'stone';
+}
+/** The four kinds of ground a casing or a grenade can land on. */
+export function groundKind(footstep) {
+  if (footstep === 'metal') return 'metal';
+  if (footstep === 'wood') return 'wood';
+  if (footstep === 'concrete' || footstep === 'tile') return 'hard';
+  return 'soft';
+}
+export function groundKindOfSurface(surfaceId) {
+  return groundKind(footstepClass(surfaceId));
+}
+
+/** Level and playback rate of a footstep by movement kind. */
+export const STEP_KIND = Object.freeze({
+  walk: { gain: 0.8, rate: 1 },
+  sprint: { gain: 1.15, rate: 1.06 },
+  crouch: { gain: 0.36, rate: 0.9 },
+});
+
+// ----------------------------------------------------------- weapons ----
+
+/** Which mechanism family a reload style uses for its magazine / charging sounds. */
+const RELOAD_FAMILY = { mag_rifle: 'rifle', mag_smg: 'smg', mag_pistol: 'pistol', mag_bolt: 'bolt', belt_box: 'lmg' };
+
+/**
+ * @typedef {Object} FoleyCue
+ * @property {number} t      seconds from the start of the reload
+ * @property {string} id     sound id
+ * @property {number} gain   0..1
+ * @property {'pre'|'insert'|'post'} phase  before the ammo-in point, at it, or after it
+ */
+
+/**
+ * Reload foley for a weapon as a timeline (CONTRACT 9.8: magazine out before
+ * `reloadAmmoAt`, seated exactly at it, bolt / charging handle between the
+ * ammo-in point and the end of an empty reload). A remote reload plays all
+ * of it; the local player gets the `pre` cues on `start`, the `insert` cue
+ * exactly on the event, and the `post` cues relative to that.
+ * @param {import('../../../shared/types.js').WeaponDef} def
+ * @param {boolean} empty
+ * @param {number} [shells] shell reloads: how many shells to assume (remote)
+ * @returns {FoleyCue[]}
+ */
+export function reloadTimeline(def, empty, shells = 0) {
+  /** @type {FoleyCue[]} */
+  const cues = [];
+  const cue = (t, id, gain, phase) => cues.push({ t, id, gain, phase });
+  cue(0.02, 'gear', 0.8, 'pre');
+  if (def.reloadType === 'shell') {
+    const count = shells > 0 ? shells : empty ? def.magSize : 3;
+    for (let i = 0; i < count; i++) cue(def.reloadStartTime + i * def.shellTime + def.shellAmmoAt, 'shell_insert', 1, 'insert');
+    if (empty) cue(def.reloadStartTime + count * def.shellTime + 0.12, 'cycle:pump', 0.9, 'post');
+    return cues;
+  }
+  const a = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+  const total = empty ? def.reloadEmptyTime : def.reloadTime;
+  const rest = Math.max(0, total - a);
+  const style = def.reloadStyle;
+  if (style === 'belt_box') {
+    cue(a * 0.08, 'belt:open', 1, 'pre');
+    cue(a * 0.3, 'belt:box_off', 1, 'pre');
+    cue(a * 0.62, 'belt:box_on', 1, 'pre');
+    cue(a * 0.82, 'belt:lay', 1, 'pre');
+    cue(a, 'belt:close', 1, 'insert');
+    if (empty) cue(a + rest * 0.4, 'charge:lmg', 1, 'post');
+  } else if (style === 'cylinder') {
+    cue(a * 0.1, 'cyl:open', 1, 'pre');
+    cue(a * 0.3, 'cyl:eject', 1, 'pre');
+    cue(a, 'cyl:load', 1, 'insert');
+    cue(a + rest * 0.5, 'cyl:close', 1, 'post');
+  } else {
+    const fam = RELOAD_FAMILY[style] || 'rifle';
+    cue(a * 0.2, `mag_out:${fam === 'lmg' ? 'rifle' : fam}`, 1, 'pre');
+    cue(a, `mag_in:${fam === 'lmg' ? 'rifle' : fam}`, 1, 'insert');
+    if (empty) {
+      if (style === 'mag_bolt') cue(a + rest * 0.12, 'cycle:bolt_manual', 0.9, 'post');
+      else cue(a + rest * 0.42, `charge:${fam === 'bolt' ? 'rifle' : fam}`, 1, 'post');
+    }
+  }
+  return cues;
+}
+
+/** Dry-fire and draw families by hold pose. */
+export function handlingFamily(def) {
+  return def && def.slotType === 'secondary' ? 'pistol' : 'rifle';
+}
+
+/**
+ * The shot of a weapon heard by its own shooter or at a distance.
+ * @param {string} weaponId
+ * @returns {{level: number, reach: number, tail: number, supersonic: boolean}}
+ */
+export function weaponMix(weaponId) {
+  const def = WEAPONS[weaponId];
+  const cls = def ? def.soundClass : 'ar';
+  return {
+    level: WEAPON_LEVEL[cls] ?? 0.8,
+    reach: WEAPON_REACH[cls] ?? 1,
+    tail: WEAPON_TAIL[cls] ?? 1,
+    supersonic: cls !== 'pistol' && cls !== 'smg' && cls !== 'shotgun',
+  };
+}
+
+/** Casing tinks: at most this many per second (CONTRACT 9.11). */
+export const SHELL_MAX_PER_SECOND = 4;
+/** Remote casings are only heard inside this range. */
+export const SHELL_REMOTE_RANGE = 15;
+/** Seconds between the shot (or the cycle) and the casing landing. */
+export function shellDelay(rnd) {
+  return 0.45 + 0.25 * rnd;
+}

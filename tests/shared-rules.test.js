@@ -1,0 +1,131 @@
+// Cross-module rules added by the contract revision: smoke vision, map id
+// policy, decal flags, build identity, and the state fields the sim relies on.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  SOLID, GAME_VERSION, PROTOCOL_VERSION, TEAM_KIT, RENDER_ORDER, DECAL_OFFSET, SMOKE_BLOCK_FRACTION,
+  CMD_STARVE_GRACE_TICKS, CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX, CMD_QUEUE_MAX, INTERP_DELAY_MS, INTERP_DELAY_MAX_MS, WS_CLOSE,
+} from '../shared/constants.js';
+import { segmentBlockedBySmoke, smokeAge, smokeRadiusNow, smokeRadiusAt } from '../shared/ballistics.js';
+import { EQUIPMENT, WEAPON_LIST, WEAPON_ANCHORS, WEAPONS } from '../shared/weapons.js';
+import { PROPS, PROP_LIST, propWorldBoxes } from '../shared/props.js';
+import { MapBuilder } from '../shared/maps/builder.js';
+import { loadMap, initMaps, registerMap, selectableMaps, availableMapIds, defaultMapId } from '../shared/maps/index.js';
+import { BUILD_ID, RULES_HASH } from '../shared/build.js';
+import { createPlayerState, resetForSpawn, killPlayerState, createSimOut, PLAYER_STATE_FIELDS } from '../shared/playerState.js';
+import { PLAYER_STATE_WIRE_LENGTH, applyRoomSettings, defaultRoomSettings } from '../shared/protocol.js';
+
+test('segmentBlockedBySmoke: one shared smoke-vision rule', () => {
+  const smoke = EQUIPMENT.smoke;
+  const popped = 100000;
+  const cloud = { id: 1, x: 0, y: 0, z: 0, radius: smoke.radius, until: popped + smoke.duration * 1000 };
+  const at = (age) => popped + age * 1000;
+  assert.equal(smokeAge(cloud, at(5)), 5);
+  assert.equal(smokeRadiusNow(cloud, at(5)), smokeRadiusAt(smoke, 5));
+  assert.equal(smokeRadiusNow(cloud, at(5)), smoke.radius, 'full size between growing and fading');
+  // straight through the middle
+  assert.equal(segmentBlockedBySmoke(-10, 1.5, 0, 10, 1.5, 0, [cloud], at(5)), true);
+  // a player standing inside the cloud is hidden from outside
+  assert.equal(segmentBlockedBySmoke(-10, 1.5, 0, 1, 1.5, 0, [cloud], at(5)), true);
+  // grazing the wispy rim does not hide anything
+  const rim = smoke.radius * SMOKE_BLOCK_FRACTION;
+  assert.equal(segmentBlockedBySmoke(-10, 0, rim + 0.05, 10, 0, rim + 0.05, [cloud], at(5)), false);
+  assert.equal(segmentBlockedBySmoke(-10, 0, rim - 0.05, 10, 0, rim - 0.05, [cloud], at(5)), true);
+  // a segment that ends before the cloud is free
+  assert.equal(segmentBlockedBySmoke(-20, 1, 0, -8, 1, 0, [cloud], at(5)), false);
+  // not yet popped, just popped (tiny), and gone
+  assert.equal(segmentBlockedBySmoke(-10, 1, 0, 10, 1, 0, [cloud], at(-1)), false);
+  assert.equal(segmentBlockedBySmoke(-10, 0, 2, 10, 0, 2, [cloud], at(0.2)), false);
+  assert.equal(segmentBlockedBySmoke(-10, 1, 0, 10, 1, 0, [cloud], at(smoke.duration + 0.1)), false);
+  assert.equal(segmentBlockedBySmoke(-10, 1, 0, 10, 1, 0, [], at(5)), false);
+  // several clouds: any one blocks
+  const far = { ...cloud, id: 2, x: 50 };
+  assert.equal(segmentBlockedBySmoke(40, 1, 0, 60, 1, 0, [cloud, far], at(5)), true);
+});
+
+test('room map ids: dev maps stay startable, only the lobby picker hides them', async () => {
+  await initMaps();
+  assert.deepEqual(selectableMaps().map((m) => m.id).includes('testrange'), !selectableMaps().some((m) => !m.devOnly));
+  assert.ok(availableMapIds().includes('testrange'));
+  // The moment a real map exists, testrange leaves the picker but remains valid for createRoom.
+  registerMap({ id: 'arena_real', name: 'Arena', devOnly: false }, () => {
+    const b = new MapBuilder({ id: 'arena_real', name: 'Arena' });
+    b.bounds([-5, -0.5, -5], [5, 6, 5]);
+    b.ground('concrete');
+    b.seal();
+    return b.finish({ minTeamSpawns: 0, minFfaSpawns: 0 });
+  });
+  assert.ok(!selectableMaps().some((m) => m.id === 'testrange'), 'picker: real maps only');
+  assert.ok(selectableMaps().some((m) => m.id === 'arena_real'));
+  assert.notEqual(defaultMapId(), 'testrange');
+  const allowed = availableMapIds();
+  assert.ok(allowed.includes('testrange') && allowed.includes('arena_real'));
+  const r = applyRoomSettings(defaultRoomSettings(defaultMapId()), { mapId: 'testrange' }, allowed);
+  assert.ok(r.ok, '?autoplay=1&map=testrange keeps working');
+  assert.equal(applyRoomSettings(defaultRoomSettings(defaultMapId()), { mapId: 'nowhere' }, allowed).ok, false);
+});
+
+test('bullet-hole decals: NO_DECAL marks every solid whose faces are not what the player sees', async () => {
+  const withDecals = PROP_LIST.filter((p) => p.decals).map((p) => p.id).sort();
+  assert.deepEqual(withDecals, [
+    'ac_unit', 'ammo_crate', 'cargo_truck', 'concrete_block', 'container_20', 'container_20_open', 'container_40', 'crate_wood_l', 'crate_wood_m',
+    'crate_wood_s', 'dumpster', 'fence_metal', 'generator', 'hesco', 'hesco_row', 'locker_row',
+  ]);
+  for (const p of PROP_LIST) {
+    for (const b of p.boxes) assert.equal(typeof b.decals, 'boolean', `${p.id} box.decals`);
+    if (!p.collide) assert.equal(p.decals, false, `${p.id}: no boxes, no decals`);
+  }
+  assert.deepEqual(PROPS.cargo_truck.boxes.map((b) => b.decals), [false, true], 'only the boxy cargo body, not the cab');
+  assert.deepEqual(propWorldBoxes(PROPS.barrel, 0, 0, 0, 0).map((b) => b.decals), [false]);
+  const def = await loadMap('testrange');
+  const flagsOfProp = (type) => def.solids.filter((s) => s.prop >= 0 && def.props[s.prop].type === type).map((s) => s.flags);
+  for (const f of flagsOfProp('crate_wood_m')) assert.equal(f & SOLID.NO_DECAL, 0, 'crate faces take holes');
+  for (const f of flagsOfProp('barrel')) assert.ok(f & SOLID.NO_DECAL, 'round barrel: debris only');
+  for (const f of flagsOfProp('sedan')) assert.ok(f & SOLID.NO_DECAL);
+  const rampSteps = def.solids.filter((s) => s.kind === 'step' && s.flags & SOLID.NO_RENDER);
+  assert.ok(rampSteps.length > 0 && rampSteps.every((s) => s.flags & SOLID.NO_DECAL), 'hidden ramp steps');
+  const stairs = def.solids.filter((s) => s.kind === 'step' && !(s.flags & SOLID.NO_RENDER));
+  assert.ok(stairs.length > 0 && stairs.every((s) => !(s.flags & SOLID.NO_DECAL)), 'visible stairs take holes');
+  assert.ok(def.solids.filter((s) => s.kind === 'barrier').every((s) => s.flags & SOLID.NO_DECAL));
+  assert.ok(def.solids.filter((s) => s.kind === 'wall').every((s) => !(s.flags & SOLID.NO_DECAL)));
+  // Rule for fx: a NO_RENDER solid always carries NO_DECAL unless it is a prop box that promised decals.
+  for (const s of def.solids) {
+    if ((s.flags & SOLID.NO_RENDER) && !(s.flags & SOLID.NO_DECAL)) assert.ok(s.flags & SOLID.PROP, 'only decal-ready prop boxes');
+  }
+});
+
+test('build identity and the state fields the revised rules need', () => {
+  assert.match(BUILD_ID, /^\d+\.\d+\.\d+\+[0-9a-f]{8}$/);
+  assert.ok(BUILD_ID.startsWith(`${GAME_VERSION}+`) && BUILD_ID.endsWith(RULES_HASH));
+  assert.equal(PROTOCOL_VERSION, 2);
+  const names = PLAYER_STATE_FIELDS.map((f) => f[0]);
+  assert.ok(names.includes('aiming') && names.indexOf('aiming') === names.indexOf('adsProgress') + 1);
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 57);
+  const s = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  assert.equal(s.aiming, false);
+  s.aiming = true;
+  assert.equal(killPlayerState(s).aiming, false);
+  const out = createSimOut();
+  assert.equal(out.stepY, 0);
+  assert.equal(out.shot.subTick, 0);
+  for (const w of WEAPON_LIST) {
+    for (const a of WEAPON_ANCHORS) assert.ok(w.anchors.includes(a), `${w.id} anchor ${a}`);
+  }
+  assert.ok(WEAPONS.hammer.anchors.includes('port') && WEAPONS.judge.anchors.includes('load'));
+  assert.equal(WEAPONS.kr7.anchors.length, WEAPON_ANCHORS.length);
+});
+
+test('shared tuning tables used by several owners', () => {
+  for (const team of [0, 1, 2]) {
+    for (const k of ['fabric', 'gear', 'glove', 'armband']) assert.ok(Number.isInteger(TEAM_KIT[team][k]) && TEAM_KIT[team][k] <= 0xffffff, `TEAM_KIT[${team}].${k}`);
+  }
+  const order = [RENDER_ORDER.STATIC_DECAL, RENDER_ORDER.FX_DECAL, RENDER_ORDER.WATER, RENDER_ORDER.PARTICLES, RENDER_ORDER.SMOKE, RENDER_ORDER.NAME_TAG, RENDER_ORDER.VIEW_FLASH];
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), 'strictly layered');
+  assert.equal(new Set(order).size, order.length);
+  assert.ok(DECAL_OFFSET.FX > DECAL_OFFSET.STATIC && DECAL_OFFSET.STATIC > 0);
+  assert.ok(CMD_CREDIT_PER_TICK > 1 && CMD_CREDIT_PER_TICK <= 1.1, 'a little more than one step per tick');
+  assert.ok(CMD_CREDIT_MAX >= 5 && CMD_CREDIT_MAX < CMD_QUEUE_MAX);
+  assert.ok(CMD_STARVE_GRACE_TICKS >= 2);
+  assert.ok(INTERP_DELAY_MAX_MS > INTERP_DELAY_MS);
+  assert.deepEqual([WS_CLOSE.VERSION, WS_CLOSE.ABUSE, WS_CLOSE.SHUTDOWN], [4001, 4008, 4009]);
+});

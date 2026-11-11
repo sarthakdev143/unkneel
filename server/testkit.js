@@ -1,0 +1,187 @@
+// In-process harness for the server tests and benchmarks: a RoomManager on a
+// synthetic clock with stand-in connections, no sockets. Production code never
+// imports this file.
+
+import { RoomManager } from './roomManager.js';
+import { encode, decode, C2S, S2C } from '../shared/protocol.js';
+import { TICK_MS } from '../shared/constants.js';
+import { mulberry32 } from '../shared/math.js';
+
+let nextFakeId = 1;
+
+/**
+ * A Connection stand-in with the public surface rooms use (each with its own
+ * id, like a real one). Everything sent to it is kept; `take()` returns the
+ * decoded messages since the last call.
+ */
+export function fakeConn(ip = '') {
+  const conn = {
+    id: nextFakeId++, ip, name: '', roomCode: null, playerId: 0, rtt: 12, frames: [], errors: [], cursor: 0, closed: 0,
+    send(str) {
+      conn.frames.push(str);
+    },
+    sendMsg(type, fields) {
+      conn.frames.push(encode(type, fields));
+    },
+    error(code, message) {
+      conn.errors.push({ code, message });
+    },
+    close(code) {
+      conn.closed = code || 1000;
+    },
+    take() {
+      const out = [];
+      for (let i = conn.cursor; i < conn.frames.length; i++) out.push(decode(conn.frames[i]));
+      conn.cursor = conn.frames.length;
+      return out;
+    },
+  };
+  return conn;
+}
+
+/**
+ * A scripted client on top of a fakeConn: remembers what the server told it
+ * and produces one cmd per tick from its `buttons` / `yaw` / `pitch` / `slot`.
+ */
+function createClient(manager, name) {
+  const conn = fakeConn();
+  const c = {
+    conn, name, seq: 0, ack: 0, self: null, players: [], events: [], order: [], snapshots: 0, time: 0, tick: 0, phase: -1,
+    scores: null, teamScores: [0, 0], smokes: [], projectiles: [], room: null, match: null, result: null, chat: [], kicked: null,
+    buttons: 0, yaw: 0, pitch: 0, slot: 0, sending: true,
+    get id() {
+      return conn.playerId;
+    },
+    send(type, fields) {
+      return manager.handle(conn, { t: type, ...fields });
+    },
+    /** Take in everything the server sent since the last call. */
+    drain() {
+      for (const msg of conn.take()) {
+        if (!msg) throw new Error('the server sent a frame that does not decode');
+        c.order.push(msg.t);
+        switch (msg.t) {
+          case S2C.SNAPSHOT: {
+            const snap = msg.snap;
+            c.snapshots++;
+            c.self = snap.self;
+            c.ack = snap.ack;
+            c.time = snap.time;
+            c.tick = snap.tick;
+            c.phase = snap.phase;
+            c.players = snap.players;
+            c.smokes = snap.smokes;
+            c.projectiles = snap.projectiles;
+            c.teamScores = snap.teamScores;
+            if (snap.scores) c.scores = snap.scores;
+            for (const ev of snap.events) c.events.push(ev);
+            break;
+          }
+          case S2C.ROOM_STATE:
+            c.room = msg.room;
+            break;
+          case S2C.MATCH_START:
+            c.match = msg.match;
+            break;
+          case S2C.MATCH_END:
+            c.result = msg.result;
+            break;
+          case S2C.CHAT:
+            c.chat.push(msg);
+            break;
+          case S2C.KICKED:
+            c.kicked = msg.reason;
+            break;
+          default:
+        }
+      }
+    },
+  };
+  return c;
+}
+
+/**
+ * @param {Object} [opts]
+ * @param {number} [opts.humans] scripted clients; the first creates the room, the rest join
+ * @param {object} [opts.settings] room settings patch (default: testrange, TDM, no bots)
+ * @param {any} [opts.bots] bots module (null = bots stand still)
+ * @param {boolean} [opts.start] start the match and report everyone loaded (default true)
+ * @param {number} [opts.seed] seeds room codes, bot names and the match: the same seed replays the same match
+ */
+export function createHarness({ humans = 2, settings = {}, bots = null, start = true, seed = 20261111 } = {}) {
+  const clock = { t: 5000 };
+  const manager = new RoomManager({ now: () => clock.t, bots, random: mulberry32(seed) });
+  // Keep the clock a hair ahead of the loop so every simulated tick steps exactly once
+  // (adding 1000 / 60 repeatedly does not land on the same doubles as the loop's own sum).
+  clock.t += 0.01;
+  /** @type {ReturnType<typeof createClient>[]} */
+  const clients = [];
+  const h = {
+    manager, clock, clients,
+    /** @type {import('./room.js').Room} */
+    room: /** @type {any} */ (null),
+    get match() {
+      return h.room.match;
+    },
+    /** MatchPlayer of a client. */
+    player(c) {
+      return h.room.match.players.get(c.id);
+    },
+    drain() {
+      for (const c of clients) c.drain();
+    },
+    /** Add one more scripted client to the room (join in progress when a match runs). */
+    join(name, { loaded = true } = {}) {
+      const c = createClient(manager, name);
+      c.send(C2S.JOIN_ROOM, { code: h.room.code, name });
+      clients.push(c);
+      if (loaded && h.room.match) c.send(C2S.LOADED);
+      c.drain();
+      return c;
+    },
+    /** One server tick: every client with a body sends one cmd, then the loop runs. */
+    tick() {
+      clock.t += TICK_MS;
+      for (let i = 0; i < clients.length; i++) {
+        const c = clients[i];
+        if (!c.sending || !c.conn.roomCode || !c.self) continue;
+        c.seq += 1;
+        manager.handle(c.conn, { t: C2S.INPUT, cmds: [{ seq: c.seq, buttons: c.buttons, yaw: c.yaw, pitch: c.pitch, slot: c.slot, rt: Math.round(c.time) }] });
+      }
+      manager.pump(clock.t);
+      h.drain();
+    },
+    /** Advance simulated time. */
+    run(seconds) {
+      const ticks = Math.round((seconds * 1000) / TICK_MS);
+      for (let i = 0; i < ticks; i++) h.tick();
+    },
+    /** Run until `done()` is true; throws after `limit` simulated seconds. */
+    runUntil(done, limit = 30) {
+      const ticks = Math.round((limit * 1000) / TICK_MS);
+      for (let i = 0; i < ticks; i++) {
+        if (done()) return;
+        h.tick();
+      }
+      if (!done()) throw new Error(`condition not reached within ${limit} simulated seconds`);
+    },
+  };
+
+  const first = createClient(manager, 'Alpha One');
+  clients.push(first);
+  first.send(C2S.CREATE_ROOM, { name: first.name, settings: { mapId: 'testrange', botCount: 0, mode: 'tdm', ...settings } });
+  h.room = /** @type {any} */ (manager.get(first.conn.roomCode));
+  if (!h.room) throw new Error(`the room was not created: ${JSON.stringify(first.conn.errors)}`);
+  const names = ['Bravo One', 'Alpha Two', 'Bravo Two', 'Alpha Three', 'Bravo Three', 'Alpha Four', 'Bravo Four', 'Alpha Five', 'Bravo Five', 'Alpha Six', 'Bravo Six'];
+  for (let i = 1; i < humans; i++) {
+    const c = createClient(manager, names[i - 1]);
+    c.send(C2S.JOIN_ROOM, { code: h.room.code, name: c.name });
+    clients.push(c);
+  }
+  if (start) {
+    first.send(C2S.START_MATCH);
+    for (const c of clients) c.send(C2S.LOADED);
+  }
+  h.drain();
+  return h;
+}

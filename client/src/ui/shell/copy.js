@@ -1,0 +1,49 @@
+// Player-facing copy that is longer than a label: the loading-screen field
+// notes and the explanatory lines of the settings panel. Every statement
+// matches the rules in shared/ (constants, weapons, equipment).
+
+/** Rotating tips of the loading screen. */
+export const TIPS = Object.freeze([
+  'Sprinting lowers your weapon. Allow a beat after you stop before the first shot breaks.',
+  'Crouch while sprinting to slide. A slide clears a doorway faster than a sprint and drops your profile.',
+  'Hold G to cook a frag grenade. The 3.2 second fuse starts the moment the pin is out, not when you let go.',
+  'Three kills without dying calls a Recon Sweep: every enemy shows on your minimap for fifteen seconds.',
+  'Gunfire marks you on the enemy minimap for two seconds. Relocate after a long burst.',
+  'Health starts to return five seconds after the last hit you took. Break contact and wait it out.',
+  'Thin planks, crates and corrugated sheet do not stop rifle rounds. Concrete, brick and sandbags always do.',
+  'Turn away from a flashbang to blunt it. Looking straight at one costs you more than four seconds.',
+  'Smoke blocks sight lines, not bullets. Use it to cross open ground, not to hide in.',
+  'Aiming down sights tightens your spread and slows your stride. Hip fire belongs inside ten metres.',
+  'Spawn protection lasts a second and a half and ends the instant you fire.',
+  'Drawing your sidearm is faster than any reload. Finish the fight first, then reload behind cover.',
+  'The combat knife is silent and kills in one strike. Its reach is two metres.',
+  'A killing shot to the head is worth 25 extra points and often saves a magazine.',
+  'Assists count. Thirty damage on a target a teammate finishes is worth 50 points.',
+  'Press L while you are down or before the round starts to change loadout. It applies on your next spawn.',
+  'Ctrl and W together close a browser tab. Use C to crouch whenever you are moving forward.',
+  'Fire in short bursts. Recoil climbs with every round and settles when you let the weapon rest.',
+  'A drop of more than five metres costs health. Fourteen metres is fatal.',
+  'The Longbow has no usable hip fire. Scope in, hold still, and take one shot.',
+  'Pump and bolt actions cycle between shots. Stay behind cover while the action is open.',
+  'Jumping and moving widen your spread. Plant your feet when the shot has to land.',
+]);
+
+/** Settings panel: one explanatory line per setting key. */
+export const SETTING_NOTES = Object.freeze({
+  sensitivity: 'How far the view turns for a given mouse movement.',
+  adsSensitivity: 'Multiplier applied while aiming down sights. Scoped weapons are also slowed by their zoom.',
+  invertY: 'Moving the mouse forward looks down instead of up.',
+  adsToggle: 'Hold the aim button to aim, or press once to stay aimed.',
+  crouchToggle: 'Hold the crouch key to stay low, or press once to switch stance.',
+  fov: 'Horizontal field of view at 16:9. Wider shows more and makes distant targets smaller.',
+  quality: 'Auto picks a preset for this machine and adjusts resolution to hold the frame rate. Texture and baked-light detail apply at the next map load.',
+  showFps: 'Displays frames per second in the corner of the screen during a match.',
+  showPing: 'Displays your round trip to the server, in milliseconds, during a match.',
+  volMaster: 'Overall level of everything you hear.',
+  volEffects: 'Weapons, footsteps, impacts and explosions.',
+  volAmbience: 'Wind, machinery, room tone and the menu score.',
+  volUi: 'Menu and interface sounds.',
+  muted: 'Silences the game. M toggles this at any time.',
+});
+
+export const CALLSIGN_HELP = '2 to 16 letters, digits, spaces or _ - . [ ]';

@@ -1,0 +1,474 @@
+/* Loadout editor: weapon lists on the left, the 3D preview (a clear window
+   onto the main canvas) and the statistics on the right. */
+
+.sh-modal.sh-loadout {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  justify-content: normal;
+  gap: var(--bl-space-4);
+  padding: var(--bl-space-5) var(--bl-space-7) 0;
+}
+.sh-loadout > * {
+  position: relative;
+  width: 100%;
+  max-width: calc(1520 * var(--u));
+  margin: 0 auto;
+}
+/* Over a match the panel is opaque: the HUD underneath must not read through it. */
+.sh-loadout > .sh-loadout__shade {
+  position: absolute;
+  inset: 0;
+  display: none;
+  max-width: none;
+  background: var(--bl-color-bg);
+}
+.sh-loadout--match > .sh-loadout__shade {
+  display: block;
+}
+
+/* -------------------------------------------------------------- header -- */
+.sh-loadout__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--bl-space-6);
+}
+.sh-loadout__titles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-2);
+}
+.sh-loadout__presetblock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--bl-space-2);
+  min-width: 0;
+}
+.sh-loadout__presetrow {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-4);
+}
+.sh-loadout__presets {
+  display: flex;
+  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  border-radius: var(--bl-radius-1);
+  background: color-mix(in srgb, var(--bl-color-bg) 72%, transparent);
+  pointer-events: auto;
+}
+.sh-preset {
+  position: relative;
+  isolation: isolate;
+  height: calc(32 * var(--u));
+  padding: 0 calc(var(--bl-space-3) - 0.07em) 0 calc(var(--bl-space-3) + 0.07em);
+  border-left: var(--bl-rule) solid var(--bl-color-rule);
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-sm);
+  letter-spacing: var(--bl-tracking-wide);
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-preset:first-child {
+  border-left: 0;
+}
+.sh-preset::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bl-color-text);
+  opacity: 0;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-preset:hover,
+.sh-preset:focus-visible {
+  color: var(--bl-color-text);
+}
+.sh-preset:hover::before,
+.sh-preset:focus-visible::before {
+  opacity: 0.08;
+}
+.sh-preset.is-active {
+  background: var(--bl-color-accent-dim);
+  box-shadow: inset 0 calc(-2 * var(--u)) 0 var(--bl-color-accent);
+  color: var(--bl-color-accent);
+}
+.sh-preset.is-active::before {
+  background: var(--bl-color-accent);
+}
+.sh-loadout__presetnote {
+  min-height: calc(18 * var(--u));
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+  line-height: calc(18 * var(--u));
+  text-align: right;
+}
+
+/* ---------------------------------------------------------------- body -- */
+.sh-loadout__body {
+  display: grid;
+  grid-template-columns: calc(404 * var(--u)) minmax(0, 1fr);
+  gap: var(--bl-space-4);
+  min-height: 0;
+}
+.sh-loadout__body > * {
+  min-height: 0;
+}
+.sh-loadout .sh-loadout__lists {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(calc(12 * var(--u)), 2.4vh, calc(28 * var(--u)));
+  padding: var(--bl-space-3) var(--bl-space-3) var(--bl-space-2);
+  overflow-y: auto;
+}
+.sh-loadout__slot {
+  display: flex;
+  flex-direction: column;
+}
+.sh-loadout__slothead {
+  display: flex;
+  align-items: center;
+  height: calc(26 * var(--u));
+  padding: 0 var(--bl-space-2);
+  border-bottom: var(--bl-rule) solid var(--bl-color-rule-strong);
+}
+.sh-loadout .sh-arm {
+  display: grid;
+  grid-template-columns: calc(76 * var(--u)) minmax(0, 1fr) auto;
+  gap: var(--bl-space-3);
+  min-height: clamp(calc(40 * var(--u)), 5.2vh, calc(54 * var(--u)));
+  padding: 0 var(--bl-space-2) 0 var(--bl-space-3);
+  color: var(--bl-color-text);
+}
+.sh-glyph {
+  width: calc(76 * var(--u));
+  height: calc(24 * var(--u));
+  color: var(--bl-color-text-dim);
+}
+.sh-arm[data-shown='true'] .sh-glyph,
+.sh-arm.is-active .sh-glyph {
+  color: var(--bl-color-text);
+}
+.sh-arm__text {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--u));
+  min-width: 0;
+}
+.sh-arm__name {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-lg);
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-arm__sub {
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-xs);
+  letter-spacing: var(--bl-tracking-wide);
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-arm .sh-arm__tag {
+  visibility: hidden;
+}
+.sh-arm.is-active .sh-arm__tag {
+  visibility: visible;
+}
+/* The ring stays inside the row: the list scrolls and would clip an outer one. */
+.sh-loadout .sh-arm:focus-visible {
+  outline-offset: calc(-2 * var(--u));
+}
+/* The row being inspected (not necessarily the equipped one). */
+.sh-arm[data-shown='true']:not(.is-active)::before {
+  opacity: 0.07;
+}
+
+/* --------------------------------------------------------------- stage -- */
+.sh-loadout__stage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--bl-space-3);
+}
+/* What is being looked at: class and name on the left, the facts on the right. */
+.sh-loadout__item {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--bl-space-6);
+  min-height: calc(62 * var(--u));
+}
+/* The window: no fill of its own, so the engine's preview on the main canvas shows through. */
+.sh-loadout .sh-loadout__viewport {
+  position: relative;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--bl-color-rule-strong);
+  overflow: hidden;
+}
+/* The shell's own stage (no engine preview): the same charcoal pool of light, painted here. */
+.sh-loadout .sh-loadout__viewport.is-fallback,
+.sh-loadout .sh-loadout__viewport.is-empty {
+  background: radial-gradient(ellipse 62% 70% at 50% 54%, #1b1d1f 0%, #121416 46%, #08090a 100%);
+}
+.sh-loadout__canvas {
+  position: absolute;
+  inset: 0;
+  display: none;
+  width: 100%;
+  height: 100%;
+}
+.sh-loadout__viewport.is-fallback .sh-loadout__canvas {
+  display: block;
+}
+.sh-loadout__title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-2);
+  flex: none;
+}
+.sh-loadout__name {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(44 * var(--u));
+  letter-spacing: 0.1em;
+  line-height: 0.9;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-loadout__facts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--bl-space-2);
+  min-width: 0;
+}
+.sh-loadout__tagrow,
+.sh-loadout__tags {
+  display: flex;
+  gap: var(--bl-space-2);
+}
+.sh-loadout__desc {
+  max-width: calc(440 * var(--u));
+  min-height: calc(36 * var(--u));
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+  line-height: calc(18 * var(--u));
+  text-align: right;
+}
+.sh-loadout__unavailable {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bl-space-2);
+  padding: var(--bl-space-6);
+  text-align: center;
+}
+.sh-loadout__viewport.is-empty .sh-loadout__unavailable {
+  display: flex;
+}
+.sh-loadout__unavailable .sh-note {
+  max-width: calc(320 * var(--u));
+}
+
+/* ---------------------------------------------------------------- data -- */
+.sh-loadout .sh-loadout__data {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--bl-space-7);
+  padding: calc(18 * var(--u)) var(--bl-space-5);
+}
+.sh-loadout__stats {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: calc(10 * var(--u));
+}
+/* Equipment has no stat bars: its numbers on the left, how it behaves on the right. */
+.sh-loadout__data.is-equipment {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+}
+.sh-loadout__data.is-equipment .sh-loadout__stats {
+  display: none;
+}
+.sh-loadout__data.is-equipment .sh-loadout__specs {
+  min-height: calc(112 * var(--u));
+  align-content: center;
+  row-gap: var(--bl-space-3);
+}
+.sh-loadout__notes {
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(10 * var(--u));
+  padding-left: var(--bl-space-5);
+  border-left: var(--bl-rule) solid var(--bl-color-rule);
+}
+.sh-loadout__data.is-equipment .sh-loadout__notes {
+  display: flex;
+}
+.sh-loadout__notes > li {
+  position: relative;
+  padding-left: calc(20 * var(--u));
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+  line-height: 1.4;
+}
+.sh-loadout__notes > li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: calc(10 * var(--u));
+  height: calc(2 * var(--u));
+  background: var(--bl-color-accent);
+}
+.sh-statbar {
+  display: grid;
+  grid-template-columns: calc(84 * var(--u)) minmax(0, 1fr) calc(30 * var(--u)) calc(32 * var(--u));
+  align-items: center;
+  gap: var(--bl-space-3);
+  height: calc(14 * var(--u));
+}
+.sh-statbar__label {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-sm);
+  letter-spacing: var(--bl-tracking-wide);
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-statbar__track {
+  position: relative;
+}
+.sh-statbar__track .bl-bar {
+  height: calc(6 * var(--u));
+}
+/* Where the equipped weapon stands, while another one is inspected. */
+.sh-statbar__mark {
+  position: absolute;
+  top: calc(-3 * var(--u));
+  bottom: calc(-3 * var(--u));
+  width: calc(2 * var(--u));
+  margin-left: calc(-1 * var(--u));
+  background: var(--bl-color-accent);
+  opacity: 0;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-statbar__mark.is-active {
+  opacity: 1;
+}
+.sh-statbar__value {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-lg);
+  line-height: 1;
+  text-align: right;
+}
+.sh-statbar__delta {
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-sm);
+  line-height: 1;
+}
+.sh-statbar__delta[data-sign='up'] {
+  color: var(--bl-color-good);
+}
+.sh-statbar__delta[data-sign='down'] {
+  color: var(--bl-color-danger);
+}
+.sh-loadout__specs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--bl-space-5);
+  align-content: space-between;
+}
+.sh-loadout__spec {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--u));
+  padding: calc(5 * var(--u)) 0;
+  border-top: var(--bl-rule) solid var(--bl-color-rule);
+}
+.sh-loadout__spec > dt {
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xs);
+  letter-spacing: var(--bl-tracking-wide);
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-loadout__spec > dd {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-md);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------------------- footer -- */
+.sh-loadout__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bl-space-5);
+  height: calc(76 * var(--u));
+  border-top: var(--bl-rule) solid var(--bl-color-rule);
+}
+.sh-loadout__footnotes {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--u));
+}
+.sh-loadout__carried {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-sm);
+  letter-spacing: var(--bl-tracking-wide);
+  text-transform: uppercase;
+}
+.sh-loadout__pending {
+  display: none;
+  color: var(--bl-color-warn);
+  font-size: var(--bl-text-sm);
+}
+.sh-loadout__pending.is-active {
+  display: block;
+}
+.sh-loadout__footright {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-5);
+}
+.sh-loadout__foot .bl-btn--lg {
+  min-width: calc(180 * var(--u));
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-preset::before,
+  .sh-statbar__mark {
+    transition-duration: 1ms;
+  }
+}

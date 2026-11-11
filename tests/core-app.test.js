@@ -1,0 +1,308 @@
+// The app state machine, boot sequence, match load sequence and frame-loop
+// error isolation (CONTRACT 7.1, 7.3, 7.5) against fake subsystems, under Node.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp, SUBSYSTEMS } from '../client/src/app.js';
+import { EV } from '../shared/events.js';
+import { PHASE } from '../shared/constants.js';
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = async () => {
+  for (let i = 0; i < 6; i++) await tick();
+};
+
+function fakeEnv(search = '') {
+  const element = () => ({ classList: { add() {}, remove() {} }, remove() {}, append() {}, appendChild() {}, addEventListener() {}, removeEventListener() {}, clientWidth: 1280, clientHeight: 720 });
+  const elements = {};
+  const urls = [];
+  const env = {
+    urls,
+    window: { addEventListener() {}, removeEventListener() {}, innerWidth: 1280, innerHeight: 720 },
+    document: {
+      hidden: false, pointerLockElement: null, exitPointerLock() {}, addEventListener() {}, removeEventListener() {},
+      getElementById: (id) => elements[id] || (elements[id] = element()),
+    },
+    location: { search },
+    history: { replaceState: (a, b, url) => urls.push(url) },
+    storage: null,
+    now: () => 0,
+    requestFrame: () => 1,
+    cancelFrame() {},
+  };
+  return env;
+}
+
+const MAP = { id: 'testrange', hash: 77, lighting: {}, lights: [], cinematic: [] };
+
+/** An app with a fake net, game, environment and two recording subsystems. */
+async function harness({ search = '', broken = null, phase = PHASE.PREROUND } = {}) {
+  const env = fakeEnv(search);
+  const calls = [];
+  const state = { room: null, match: null, phase };
+  const record = (key) => ({
+    init() {
+      calls.push(`${key}.init`);
+      if (broken === key) throw new Error(`${key} is broken`);
+    },
+    onMatchStart: (match, mapDef) => calls.push(`${key}.start:${match.matchId}:${mapDef.id}`),
+    onMatchEnd: () => calls.push(`${key}.end`),
+    update: () => calls.push(`${key}.update`),
+  });
+  const fakes = {
+    net: { ...record('net'), connects: 0, connect() { fakes.net.connects++; }, getPing: () => 0 },
+    engine: { ...record('engine'), render: () => calls.push('engine.render'), setLighting() {}, setStaticLights() {}, getStats: () => ({ drawCalls: 0, triangles: 0, textures: 0, geometries: 0 }) },
+    environment: { ...record('environment'), current: null, buildMap: async (mapDef) => (fakes.environment.current = { mapDef, dispose() {} }) },
+    game: { ...record('game'), getRoom: () => state.room, getMatch: () => state.match, getPhase: () => state.phase, getRemotePlayers: () => [], getLocalView: () => ({ active: false }) },
+    hud: record('hud'),
+  };
+  const subsystems = Object.keys(fakes).map((key) => ({ key, factory: 'make', load: async () => ({ make: () => fakes[key] }) }));
+  const app = createApp({
+    env,
+    subsystems,
+    createWorld: (mapDef) => ({ of: mapDef.id }),
+    maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] },
+  });
+  const states = [];
+  app.ctx.events.on(EV.APP_STATE, (p) => states.push(`${p.prev}>${p.state}`));
+  const resizes = [];
+  app.ctx.events.on(EV.RESIZE, (p) => resizes.push(p));
+  await app.boot();
+  await settle();
+  const emit = (name, payload) => app.ctx.events.emit(name, payload);
+  /** Server says: a match on `mapId` begins. */
+  const incoming = async (matchId = 1, mapHash = MAP.hash) => {
+    state.match = { matchId, mapId: 'testrange', mapHash };
+    emit(EV.MATCH_INCOMING, { match: state.match });
+    await settle();
+  };
+  return { app, ctx: app.ctx, env, calls, states, resizes, fakes, state, emit, incoming };
+}
+
+test('the subsystem table lists the twelve modules in the contract init order', () => {
+  assert.deepEqual(SUBSYSTEMS.map((s) => s.key), ['net', 'engine', 'materials', 'weaponModels', 'environment', 'characters', 'viewmodel', 'fx', 'audio', 'game', 'hud', 'shell']);
+  assert.deepEqual(SUBSYSTEMS.map((s) => s.factory), [
+    'createNet', 'createEngine', 'createMaterials', 'createWeaponModels', 'createEnvironment', 'createCharacters', 'createViewmodel',
+    'createFx', 'createAudio', 'createGame', 'createHud', 'createShell',
+  ]);
+});
+
+test('boot initialises in order, resizes once, connects once and enters the menu', async () => {
+  const h = await harness();
+  assert.deepEqual(h.calls.filter((c) => c.endsWith('.init')), ['net.init', 'engine.init', 'environment.init', 'game.init', 'hud.init']);
+  assert.deepEqual(h.states, ['boot>menu']);
+  assert.deepEqual(h.resizes, [{ width: 1280, height: 720 }]);
+  assert.equal(h.fakes.net.connects, 1);
+  assert.equal(h.app.getState(), 'menu');
+  assert.equal(h.app.isInMatch(), false);
+  assert.equal(h.env.window.__bl.app, h.app);
+  assert.equal(h.env.window.__bl.state(), 'menu');
+  assert.equal(h.env.window.__bl.ready, false);
+});
+
+test('a subsystem whose init throws is reported and left out; the app still boots', async () => {
+  const h = await harness({ broken: 'engine' });
+  assert.equal(h.ctx.engine, null);
+  assert.ok(h.ctx.debug.errors.some((e) => e.source === 'engine.init' && /broken/.test(e.message)));
+  assert.equal(h.app.getState(), 'menu');
+  assert.ok(h.ctx.game, 'later subsystems were still initialised');
+  h.app.frame(16);
+  assert.ok(h.calls.includes('game.update'));
+});
+
+test('room join and leave move between menu and lobby and keep the address bar in step', async () => {
+  const h = await harness({ search: '?room=K7M2P' });
+  assert.equal(h.ctx.params.room, 'K7M2P');
+  h.state.room = { code: 'K7M2P' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  assert.equal(h.app.getState(), 'lobby');
+  assert.equal(h.env.urls.at(-1), '/?room=K7M2P');
+  h.emit(EV.ROOM_LEFT, { reason: 'disconnected' });
+  assert.equal(h.app.getState(), 'lobby', 'the NET_STATUS row owns disconnects');
+  h.state.room = null;
+  h.emit(EV.ROOM_LEFT, { reason: 'left' });
+  assert.equal(h.app.getState(), 'menu');
+  assert.equal(h.env.urls.at(-1), '/');
+  assert.equal(h.ctx.params.room, null, 'the share link is not offered again');
+});
+
+test('a match loads, starts every subsystem in order and follows the phases to the lobby', async () => {
+  const h = await harness();
+  h.state.room = { code: 'ABCDE' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  const ready = [];
+  h.ctx.events.on(EV.MATCH_READY, (p) => ready.push(p));
+  const loadedBefore = [];
+  h.ctx.events.on(EV.WORLD_LOADED, () => loadedBefore.push(h.calls.filter((c) => c.includes('.start')).length));
+  await h.incoming(4);
+  assert.deepEqual(loadedBefore, [0], 'WORLD_LOADED fires before any onMatchStart');
+  assert.deepEqual(h.calls.filter((c) => c.includes('.start')), ['net.start:4:testrange', 'engine.start:4:testrange', 'environment.start:4:testrange', 'game.start:4:testrange', 'hud.start:4:testrange']);
+  assert.equal(ready.length, 1);
+  assert.equal(ready[0].match, h.state.match, 'MATCH_READY carries the live match object');
+  assert.equal(h.app.getState(), 'preround');
+  assert.equal(h.app.getLoadedMapId(), 'testrange');
+  assert.deepEqual(h.ctx.world, { of: 'testrange' });
+  assert.equal(h.app.isInMatch(), true);
+
+  h.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  assert.equal(h.app.getState(), 'live');
+  assert.equal(h.env.window.__bl.ready, false, 'not ready before a live frame was rendered');
+  h.app.frame(16);
+  assert.equal(h.env.window.__bl.ready, true);
+  h.emit(EV.MATCH_END, { result: {}, outcome: 'victory' });
+  assert.equal(h.app.getState(), 'postmatch');
+  assert.equal(h.env.window.__bl.ready, false);
+  h.emit(EV.MATCH_CLOSED, {});
+  assert.equal(h.app.getState(), 'lobby');
+  assert.deepEqual(h.calls.filter((c) => c.endsWith('.end')), ['hud.end', 'game.end', 'environment.end', 'engine.end', 'net.end'], 'onMatchEnd runs in reverse init order');
+  assert.deepEqual(h.states, ['boot>menu', 'menu>lobby', 'lobby>loading', 'loading>preround', 'preround>live', 'live>postmatch', 'postmatch>lobby']);
+  assert.equal(h.app.getLoadedMapId(), 'testrange', 'the world stays loaded as the backdrop');
+});
+
+test('the state after loading is read from the game at that moment', async () => {
+  const live = await harness({ phase: PHASE.LIVE });
+  await live.incoming();
+  assert.equal(live.app.getState(), 'live');
+  const post = await harness({ phase: PHASE.POST });
+  await post.incoming();
+  assert.equal(post.app.getState(), 'postmatch');
+});
+
+test('leaving mid-match goes to the menu; without a started match onMatchEnd is not called', async () => {
+  const h = await harness();
+  await h.incoming();
+  h.state.room = null;
+  h.state.match = null;
+  h.emit(EV.MATCH_CLOSED, {});
+  h.emit(EV.ROOM_LEFT, { reason: 'left' });
+  assert.equal(h.app.getState(), 'menu');
+  assert.equal(h.calls.filter((c) => c.endsWith('.end')).length, 5);
+  h.calls.length = 0;
+  h.emit(EV.MATCH_CLOSED, {});
+  assert.equal(h.calls.length, 0, 'MATCH_CLOSED is ignored outside a match');
+});
+
+test('a superseded load never starts the match', async () => {
+  const h = await harness();
+  h.state.match = { matchId: 1, mapId: 'testrange', mapHash: MAP.hash };
+  h.emit(EV.MATCH_INCOMING, { match: h.state.match });
+  // The player leaves before the world is built.
+  h.state.match = null;
+  h.emit(EV.MATCH_CLOSED, {});
+  await settle();
+  assert.equal(h.app.getState(), 'menu');
+  assert.equal(h.calls.filter((c) => c.includes('.start')).length, 0);
+});
+
+test('a map hash mismatch is a version error: disconnected, loaded is never sent', async () => {
+  const h = await harness();
+  const errors = [];
+  h.ctx.events.on(EV.NET_ERROR, (p) => errors.push(p.code));
+  await h.incoming(1, 999);
+  assert.deepEqual(errors, ['VERSION']);
+  assert.equal(h.app.getState(), 'disconnected');
+  assert.equal(h.calls.filter((c) => c.includes('.start')).length, 0);
+});
+
+test('a lost connection shows the disconnected state except in the menu; return reconnects', async () => {
+  const h = await harness();
+  h.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: false });
+  assert.equal(h.app.getState(), 'menu', 'the menu only changes its status line');
+  await h.incoming();
+  h.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: false });
+  assert.equal(h.app.getState(), 'disconnected');
+  assert.equal(h.calls.filter((c) => c.endsWith('.end')).length, 5, 'the running match was ended first');
+  h.emit(EV.MATCH_READY, {});
+  h.emit(EV.MATCH_CLOSED, {});
+  assert.equal(h.app.getState(), 'disconnected', 'match events are ignored while disconnected');
+  h.emit(EV.UI_RETURN_TO_MENU, {});
+  assert.equal(h.app.getState(), 'menu');
+  assert.equal(h.fakes.net.connects, 2);
+  h.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: true });
+  assert.equal(h.app.getState(), 'menu');
+});
+
+test('?autoplay creates a room once connected and starts the match once joined', async () => {
+  const h = await harness({ search: '?autoplay=1&map=testrange&mode=ffa&bots=3' });
+  const sent = [];
+  h.ctx.events.on(EV.UI_CREATE_ROOM, (p) => sent.push(['create', p]));
+  h.ctx.events.on(EV.UI_START_MATCH, () => sent.push(['start']));
+  h.emit(EV.NET_STATUS, { status: 'open', attempt: 0, intentional: false });
+  assert.deepEqual(sent, [['create', { name: 'Operator', settings: { isPublic: false, mapId: 'testrange', mode: 'ffa', botCount: 3 } }]]);
+  h.state.room = { code: 'ABCDE' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  assert.deepEqual(sent[1], ['start']);
+  h.emit(EV.NET_STATUS, { status: 'open', attempt: 0, intentional: false });
+  assert.equal(sent.length, 2, 'only once per page load');
+  assert.deepEqual(h.env.urls, [], 'dev URLs keep their query');
+});
+
+test('the frame runs in contract order and a throwing subsystem cannot stop the others', async () => {
+  const h = await harness();
+  h.calls.length = 0;
+  h.app.frame(1000);
+  assert.deepEqual(h.calls, ['game.update', 'engine.update', 'environment.update', 'hud.update', 'engine.render']);
+  h.fakes.game.update = () => {
+    throw new Error('game exploded');
+  };
+  const before = h.ctx.debug.errors.length;
+  for (let i = 1; i <= 30; i++) h.app.frame(1000 + i * 16);
+  const reports = h.ctx.debug.errors.slice(before).filter((e) => e.source === 'game.update');
+  assert.equal(reports.length, 1, 'errors are reported at most once per second per hook');
+  assert.equal(h.calls.filter((c) => c === 'engine.render').length, 31, 'every frame still rendered');
+  h.app.frame(2600);
+  assert.equal(h.ctx.debug.errors.filter((e) => e.source === 'game.update').length, 2);
+  // While the page is hidden only the simulation side runs.
+  h.calls.length = 0;
+  h.fakes.game.update = () => h.calls.push('game.update');
+  h.app.frame(3000, true);
+  assert.deepEqual(h.calls, ['game.update']);
+});
+
+test('a hook that never recovers is switched off; one that recovers is not', async () => {
+  const h = await harness();
+  let failing = true;
+  let calls = 0;
+  h.fakes.hud.update = () => {
+    calls++;
+    if (failing) throw new Error('hud exploded');
+  };
+  for (let i = 0; i < 100; i++) h.app.frame(i * 16);
+  failing = false;
+  for (let i = 100; i < 200; i++) h.app.frame(i * 16);
+  assert.equal(calls, 200, 'still being called after it recovered');
+  failing = true;
+  for (let i = 200; i < 600; i++) h.app.frame(i * 16);
+  assert.ok(calls < 600, 'a permanently broken hook is disabled');
+  assert.ok(h.ctx.debug.errors.some((e) => /disabled after/.test(e.message)));
+});
+
+test('a state change requested inside an APP_STATE handler is announced in order', async () => {
+  const h = await harness();
+  const seen = [];
+  h.ctx.events.on(EV.APP_STATE, (p) => {
+    if (p.state === 'lobby') h.emit(EV.MATCH_INCOMING, { match: (h.state.match = { matchId: 9, mapId: 'testrange', mapHash: MAP.hash }) });
+  });
+  h.ctx.events.on(EV.APP_STATE, (p) => seen.push(p.state));
+  h.state.room = { code: 'ABCDE' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  await settle();
+  assert.deepEqual(seen.slice(0, 2), ['lobby', 'loading'], 'a later subscriber never sees loading before lobby');
+});
+
+test('with no game module the app parks the world camera itself', async () => {
+  const env = fakeEnv('?cam=1,2,3,90,0');
+  const camera = { position: { set: (...a) => (camera.pos = a) }, rotation: { order: '', set: (...a) => (camera.rot = a) }, updateMatrixWorld() {} };
+  const engine = { init() {}, camera, update() {}, render() {} };
+  const app = createApp({
+    env,
+    subsystems: [{ key: 'engine', factory: 'make', load: async () => ({ make: () => engine }) }, { key: 'game', factory: 'make', load: async () => { throw new Error('missing'); } }],
+    maps: { initMaps: async () => [], loadMap: async () => MAP, isMapAvailable: () => false, selectableMaps: () => [] },
+    createWorld: () => ({}),
+  });
+  await app.boot();
+  app.frame(16);
+  assert.equal(app.ctx.game, null);
+  assert.deepEqual(camera.pos, [1, 2, 3]);
+  assert.equal(camera.rotation.order, 'YXZ');
+  assert.ok(Math.abs(camera.rot[1] - Math.PI / 2) < 1e-9);
+});

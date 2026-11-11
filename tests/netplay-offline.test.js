@@ -1,0 +1,312 @@
+// ?offline=1 (CONTRACT 9.3 "Dev modes"): the client as its own authority.
+// Dummies take damage, die and respawn; grenades fly, bounce and explode;
+// the local player can hurt and kill itself and comes back. Everything is
+// announced through the same bus events as a real match.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame } from '../client/src/game/index.js';
+import { createFakeCtx } from '../client/src/game/dev/harness.js';
+import { EV } from '../shared/events.js';
+import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION } from '../shared/constants.js';
+import { EQUIPMENT, WEAPONS } from '../shared/weapons.js';
+import { loadMap } from '../shared/maps/index.js';
+import { createWorld } from '../shared/sim/world.js';
+import { simStatus } from '../shared/simStatus.js';
+
+const sim = simStatus();
+const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+let mapDef = null;
+let world = null;
+/** A spot in the open (an FFA spawn in the yard): spawns are validated to be clear of solids. */
+const OPEN = { x: -10, y: 0, z: 2 };
+before(async () => {
+  mapDef = await loadMap('testrange');
+  world = createWorld(mapDef);
+  assert.ok(mapDef.spawns.ffa.some((sp) => sp.x === OPEN.x && sp.z === OPEN.z), 'the open spot is a spawn of the test range');
+});
+
+/** Boot an offline game the way the app does: boot -> menu -> (room, match) -> world -> live. */
+async function offline(params = { dummies: 4 }, settings = {}) {
+  const h = createFakeCtx({ params: { offline: true, map: 'testrange', ...params }, settings, state: 'boot' });
+  const game = createGame();
+  h.ctx.game = game;
+  game.init(h.ctx);
+  h.setState('menu');
+  h.frame();
+  for (let i = 0; i < 8 && h.getState() !== 'loading'; i++) await tick();
+  assert.equal(h.getState(), 'loading', 'the fabricated match is incoming');
+  h.finishLoading(world, mapDef);
+  const run = (frames, buttons = 0, dt = DT) => {
+    for (let i = 0; i < frames; i++) {
+      h.input.buttons = buttons;
+      h.frame(dt);
+    }
+  };
+  /** Stand `dist` metres from a target (toward the middle of the map), facing it, aiming at chest height. */
+  const face = (target, dist = 4, aimY = 1.25) => {
+    const side = target.x > 0 ? -1 : 1; // approach from the inside of the map
+    game.teleport(target.x + side * dist, target.y, target.z, side * (Math.PI / 2), Math.atan2(aimY - 1.62, dist));
+    run(2);
+  };
+  run(2);
+  return { h, game, run, face, exec: (name, ...args) => h.commands.get(name)(...args) };
+}
+
+test('offline: a room, a LIVE match and the local player at ALPHA spawn 0, without a socket', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  assert.deepEqual(h.names().filter((n) => [EV.ROOM_JOINED, EV.ROOM_STATE, EV.MATCH_INCOMING, EV.MATCH_READY, EV.PLAYER_SPAWNED, EV.LOCAL_SPAWNED].includes(n)),
+    [EV.ROOM_JOINED, EV.ROOM_STATE, EV.MATCH_INCOMING, EV.MATCH_READY, EV.PLAYER_SPAWNED, EV.LOCAL_SPAWNED]);
+  assert.equal(h.getState(), 'live');
+  assert.equal(game.getPhase(), PHASE.LIVE);
+  assert.equal(game.getMatch().mapHash, mapDef.hash, 'mapHash comes from its own loadMap');
+  assert.equal(game.getMatch().mapId, 'testrange');
+  assert.equal(game.getRoom().code, 'LOCAL');
+  assert.equal(game.getLocalId(), 1);
+  assert.equal(game.isHost(), true);
+  assert.ok(game.getSelectableMaps().length > 0);
+  o.run(2);
+  const sp = mapDef.spawns.alpha[0];
+  const v = game.getLocalView();
+  assert.deepEqual([v.active, v.alive, v.firstPerson], [true, true, true]);
+  assert.ok(Math.hypot(v.x - sp.x, v.z - sp.z) < 1e-9 && Math.abs(v.yaw - sp.yaw) < 1e-9);
+  assert.ok(game.getServerTime() > 0 && h.frameInfo.serverTime > 0, 'the frame clock is the match clock');
+  assert.equal(game.getPhaseTimeLeft(), 0, 'open ended');
+  // Four dummies on FFA spawns, alternating teams, none on the player's own spawn.
+  const dummies = game.getRemotePlayers();
+  assert.equal(dummies.length, 4);
+  assert.deepEqual(dummies.map((d) => d.team), [TEAM.BRAVO, TEAM.ALPHA, TEAM.BRAVO, TEAM.ALPHA]);
+  assert.deepEqual(dummies.map((d) => d.enemy), [true, false, true, false]);
+  for (const d of dummies) {
+    assert.ok(d.alive && d.health === 100 && d.name.length > 0 && (d.flags & PFLAG.ALIVE) !== 0);
+    assert.ok(Math.hypot(d.x - sp.x, d.z - sp.z) > 3);
+    assert.ok(mapDef.spawns.ffa.some((f) => f.x === d.x && f.z === d.z));
+    assert.equal(game.getRemotePlayer(d.id), d);
+    assert.equal(game.getPlayerName(d.id), d.name);
+  }
+  assert.equal(game.getScores().length, 5);
+  assert.equal(h.ctx.net, null);
+  assert.equal(h.errors.length, 0);
+  // Without &dummies there are none; movement works either way.
+  const solo = await offline({ dummies: 0 });
+  assert.equal(solo.game.getRemotePlayers().length, 0);
+  solo.run(60, BUTTON.FORWARD);
+  assert.ok(Math.hypot(solo.game.getLocalView().x - sp.x, solo.game.getLocalView().z - sp.z) > 2);
+});
+
+test('offline: dummies take damage, die, respawn; teammates and the protected are safe', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  const [enemy, friend] = game.getRemotePlayers();
+  o.run(40); // weapon draw
+  o.face(enemy);
+  assert.deepEqual([game.getCrosshairTarget()?.id, game.getCrosshairTarget()?.enemy], [enemy.id, true]);
+  o.run(25, BUTTON.ADS);
+  // One aimed round: a hit, no kill.
+  o.run(1, BUTTON.ADS | BUTTON.FIRE);
+  o.run(3, BUTTON.ADS);
+  assert.equal(h.count(EV.LOCAL_FIRE), 1);
+  const hit = h.last(EV.HIT);
+  assert.deepEqual([hit.victimId, hit.attackerId, hit.attackerLocal, hit.cause, hit.fatal], [enemy.id, 1, true, 'kr7', false]);
+  assert.equal(hit.damage, WEAPONS.kr7.dmgNear);
+  assert.equal(enemy.health, 100 - WEAPONS.kr7.dmgNear);
+  assert.equal(h.last(EV.HIT_DEALT).victimId, enemy.id);
+  assert.equal(h.log.find((e) => e.name === EV.LOCAL_FIRE).payload.pellets[0].hit, HIT_KIND.PLAYER, 'the tracer was clipped on the dummy');
+  // Keep firing: it dies. The view is dead before PLAYER_DIED is announced.
+  let aliveAtDied = null;
+  h.events.on(EV.PLAYER_DIED, (p) => {
+    aliveAtDied = game.getRemotePlayer(p.playerId).alive;
+  });
+  for (let i = 0; i < 80 && enemy.alive; i++) o.run(1, BUTTON.ADS | BUTTON.FIRE);
+  assert.equal(enemy.alive, false);
+  assert.equal(aliveAtDied, false);
+  assert.equal(enemy.flags & PFLAG.ALIVE, 0);
+  const kill = h.last(EV.KILL);
+  assert.deepEqual([kill.killerId, kill.victimId, kill.killerRelation, kill.victimRelation, kill.cause], [1, enemy.id, 'self', 'hostile', 'kr7']);
+  assert.ok((kill.medals & MEDAL.FIRST_BLOOD) !== 0);
+  assert.ok(h.last(EV.SCORE_POPUP).points >= 100);
+  assert.ok(h.count(EV.MEDAL) >= 1);
+  assert.equal(game.getScore(1).kills, 1);
+  assert.equal(game.getScore(enemy.id).deaths, 1);
+  assert.deepEqual(game.getTeamScores(), [1, 0]);
+  assert.equal(h.last(EV.SCORE_CHANGED).teamScores[0], 1);
+  assert.equal(game.getCrosshairTarget(), null, 'a corpse is no crosshair target');
+  // It comes back after RESPAWN_DELAY, protected for a moment.
+  const spawnsBefore = h.count(EV.PLAYER_SPAWNED);
+  o.run(Math.round(RESPAWN_DELAY * 60) - 10);
+  assert.equal(enemy.alive, false);
+  o.run(20);
+  assert.equal(enemy.alive, true);
+  assert.equal(enemy.health, 100);
+  assert.equal(h.count(EV.PLAYER_SPAWNED), spawnsBefore + 1);
+  assert.ok((enemy.flags & PFLAG.SPAWN_PROT) !== 0);
+  o.run(60); // reload time for the emptied magazine is irrelevant: fire what is chambered
+  const hits = h.count(EV.HIT);
+  o.run(Math.round(SPAWN_PROTECTION * 60));
+  assert.equal(enemy.flags & PFLAG.SPAWN_PROT, 0, 'spawn protection runs out');
+  // A teammate cannot be shot.
+  o.face(friend);
+  o.run(30, BUTTON.ADS);
+  o.run(30, BUTTON.ADS | BUTTON.FIRE);
+  assert.equal(friend.health, 100);
+  assert.equal(h.count(EV.HIT), hits);
+  assert.equal(h.errors.length, 0);
+});
+
+test('offline: wounds regenerate; the knife kills in one strike', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  const enemy = game.getRemotePlayers()[0];
+  o.run(40);
+  o.face(enemy);
+  o.run(25, BUTTON.ADS);
+  o.run(1, BUTTON.ADS | BUTTON.FIRE);
+  o.run(5);
+  assert.ok(enemy.health < 100);
+  o.run(Math.round(REGEN_DELAY * 60) + 90);
+  assert.equal(enemy.health, 100, 'health regenerates after REGEN_DELAY');
+  o.face(enemy, 1.2);
+  o.run(1, BUTTON.MELEE);
+  o.run(20);
+  const melee = h.last(EV.MELEE);
+  assert.deepEqual([melee.local, melee.hit, melee.victimId], [true, HIT_KIND.PLAYER, enemy.id]);
+  assert.equal(enemy.alive, false);
+  assert.equal(h.last(EV.KILL).cause, 'knife');
+  // A swing at nothing reports a miss; at a wall, the surface.
+  game.teleport(OPEN.x, OPEN.y, OPEN.z, 0, 0);
+  o.run(60);
+  o.run(1, BUTTON.MELEE);
+  o.run(20);
+  assert.ok([HIT_KIND.NONE, HIT_KIND.WORLD].includes(h.last(EV.MELEE).hit));
+  assert.equal(h.last(EV.MELEE).victimId, 0);
+});
+
+test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at the feet; respawn follows', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  const enemy = game.getRemotePlayers()[0];
+  o.run(40);
+  // Thrown at an enemy 9 m away.
+  o.face(enemy, 9, 2.6);
+  o.run(1, BUTTON.LETHAL);
+  let seen = 0;
+  let maxCount = 0;
+  h.events.on(EV.EXPLOSION, () => assert.equal(game.getProjectiles().length, 0, 'the grenade is gone before its explosion is shown'));
+  for (let i = 0; i < 260; i++) {
+    o.run(1);
+    const list = game.getProjectiles();
+    maxCount = Math.max(maxCount, list.length);
+    if (list.length > 0) {
+      seen += 1;
+      assert.ok(list[0].id > 0 && list[0].kind === 'frag' && list[0].owner === 1);
+    }
+  }
+  assert.ok(seen > 100 && maxCount === 1, `one grenade in flight for ${seen} frames`);
+  assert.deepEqual(h.log.filter((e) => e.name === EV.LOCAL_EQUIP).map((e) => e.payload.stage), ['cook', 'windup', 'throw']);
+  const thrown = h.last(EV.THROW);
+  assert.deepEqual([thrown.local, thrown.kind, thrown.playerId], [true, 'frag', 1]);
+  assert.ok(thrown.fuse > 2.5 && thrown.fuse <= EQUIPMENT.frag.fuse);
+  assert.ok(h.count(EV.PROJECTILE_BOUNCE) >= 1, 'it bounced');
+  assert.equal(h.last(EV.PROJECTILE_BOUNCE).kind, 'frag');
+  const boom = h.last(EV.EXPLOSION);
+  assert.deepEqual([boom.kind, boom.ownerId], ['frag', 1]);
+  assert.ok(boom.distance > 2 && boom.distance < 16);
+  assert.ok(enemy.health < 100 || !enemy.alive, 'the blast reached the dummy');
+  const fragHit = h.log.filter((e) => e.name === EV.HIT).at(-1).payload;
+  assert.equal(fragHit.cause, 'frag');
+  assert.equal(game.getLocalState().lethalCount, 0);
+
+  // Cooked to the end in the hand: self-damage, death, death camera, respawn after RESPAWN_DELAY.
+  const s = await offline();
+  s.run(40);
+  s.game.teleport(OPEN.x, OPEN.y, OPEN.z, 0, 0);
+  s.run(Math.round(EQUIPMENT.frag.fuse * 60) + 20, BUTTON.LETHAL);
+  assert.equal(s.game.getLocalView().alive, false, 'a frag held to the end kills its owner');
+  const damaged = s.h.last(EV.LOCAL_DAMAGED);
+  assert.deepEqual([damaged.cause, damaged.attackerId, damaged.health], ['frag', 1, 0]);
+  const died = s.h.last(EV.LOCAL_DIED);
+  assert.deepEqual([died.killerId, died.cause], [1, 'frag']);
+  assert.equal(s.h.last(EV.KILL).victimRelation, 'self');
+  assert.equal(s.game.getDeathInfo().causeName, 'Frag Grenade');
+  assert.ok(Math.abs(s.game.getDeathInfo().respawnAt - s.game.getServerTime() - RESPAWN_DELAY * 1000) < 400);
+  assert.equal(s.game.getScore(1).deaths, 1);
+  s.run(5);
+  assert.equal(s.game.getCameraMode(), 'death');
+  assert.equal(s.game.getLocalView().firstPerson, false);
+  const spawns = s.h.count(EV.LOCAL_SPAWNED);
+  s.run(Math.round(RESPAWN_DELAY * 60) + 10);
+  assert.equal(s.game.getLocalView().alive, true, 'respawned');
+  assert.equal(s.h.count(EV.LOCAL_SPAWNED), spawns + 1);
+  assert.equal(s.game.getDeathInfo(), null);
+  assert.equal(s.game.getCameraMode(), 'first');
+  assert.equal(s.game.getLocalState().health, 100);
+  assert.equal(s.game.getLocalState().lethalCount, 1, 'with a fresh kit');
+  const sp = mapDef.spawns.alpha[1];
+  assert.ok(Math.hypot(s.game.getLocalView().x - sp.x, s.game.getLocalView().z - sp.z) < 1.5, 'at the next ALPHA spawn');
+  assert.equal(s.h.errors.length, 0);
+});
+
+test('offline: smoke clouds start and end, a flashbang blinds, a fall hurts', { skip: needSim }, async () => {
+  const o = await offline({ dummies: 0 }, { loadout: { primary: 'kr7', secondary: 'p9', tactical: 'smoke' } });
+  const { game, h } = o;
+  o.run(40);
+  game.teleport(OPEN.x, OPEN.y, OPEN.z, 0, 0.2);
+  o.run(1, BUTTON.TACTICAL);
+  o.run(Math.round(EQUIPMENT.smoke.fuse * 60) + 40);
+  assert.equal(h.count(EV.SMOKE_START), 1);
+  const start = h.last(EV.SMOKE_START);
+  assert.equal(start.radius, EQUIPMENT.smoke.radius);
+  assert.equal(game.getSmokes().length, 1);
+  assert.ok(Math.abs(game.getSmokes()[0].until - game.getServerTime() - EQUIPMENT.smoke.duration * 1000) < 1500);
+  o.run(Math.round(EQUIPMENT.smoke.duration * 60) + 30);
+  assert.equal(h.count(EV.SMOKE_END), 1);
+  assert.equal(game.getSmokes().length, 0);
+
+  const f = await offline({ dummies: 0 });
+  f.run(40);
+  f.game.teleport(OPEN.x, OPEN.y, OPEN.z, -Math.PI / 2, -0.6); // thrown at the ground a few metres ahead
+  f.run(1, BUTTON.TACTICAL);
+  f.run(Math.round(EQUIPMENT.flash.fuse * 60) + 40);
+  assert.equal(f.h.last(EV.EXPLOSION).kind, 'flash');
+  const flashed = f.h.last(EV.FLASHED);
+  assert.ok(flashed && flashed.intensity > 0.1 && flashed.duration > 0.5, 'thrown ahead and watched: blinded');
+
+  // Dropped from 9 m: fall damage; from 20 m: death by falling.
+  const d = await offline({ dummies: 0 });
+  d.run(40);
+  d.game.teleport(-12, 9, 0, 0, 0);
+  d.run(120);
+  const fall = d.h.last(EV.LOCAL_DAMAGED);
+  assert.deepEqual([fall.cause, fall.attackerId], ['fall', 0]);
+  assert.ok(d.game.getLocalState().health < 100 && d.game.getLocalView().alive);
+  assert.ok(d.h.last(EV.LAND).hard);
+  d.game.teleport(-12, 9.9, 0, 0, 0);
+  d.exec('game.hurt', 30);
+  assert.equal(d.h.last(EV.LOCAL_DAMAGED).damage, 30);
+  d.exec('game.kill');
+  d.run(1);
+  assert.equal(d.game.getLocalView().alive, false);
+  d.exec('game.respawn');
+  d.run(2);
+  assert.equal(d.game.getLocalView().alive, true, 'the dev respawn is immediate');
+});
+
+test('offline: the loadout applies at once to a living player; leaving returns to the menu', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  o.run(60, BUTTON.FORWARD);
+  const before = { ...game.getLocalView() };
+  h.events.emit(EV.UI_SET_LOADOUT, { loadout: { primary: 'hammer', secondary: 'judge', tactical: 'smoke' } });
+  o.run(2);
+  assert.deepEqual(h.last(EV.LOADOUT_CHANGED), { loadout: { primary: 'hammer', secondary: 'judge', tactical: 'smoke' }, pending: false });
+  assert.deepEqual(h.last(EV.LOCAL_SPAWNED).loadout, { primary: 'hammer', secondary: 'judge', tactical: 'smoke' });
+  assert.equal(game.getLocalView().weaponId, 'hammer');
+  assert.deepEqual(game.getLocalState().weapons, ['hammer', 'judge']);
+  assert.ok(Math.hypot(game.getLocalView().x - before.x, game.getLocalView().z - before.z) < 0.3 && game.getLocalView().yaw === before.yaw, 'on the spot, same view');
+  h.events.emit(EV.UI_LEAVE_ROOM, {});
+  assert.equal(h.getState(), 'menu');
+  o.run(2);
+  assert.deepEqual([game.getRoom(), game.getMatch(), game.getRemotePlayers().length, game.getLocalView().active], [null, null, 0, false]);
+});

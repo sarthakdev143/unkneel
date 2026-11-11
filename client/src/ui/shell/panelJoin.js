@@ -1,0 +1,101 @@
+// Join prompt (CONTRACT 9.12, 14 c): shown on the menu when the page was opened
+// through a share link (/?room=CODE). A callsign is all that is asked.
+
+import { EV } from '../../../../shared/events.js';
+import { NAME_MAX } from '../../../../shared/constants.js';
+import { sanitizeName } from '../../../../shared/protocol.js';
+import { h, setText, setClass, focusEl } from './dom.js';
+import { button, textField } from './controls.js';
+import { dialog } from './frame.js';
+import { CALLSIGN_HELP } from './copy.js';
+
+const PENDING_MS = 3000;
+
+export function createJoinPanel(ctx, shell) {
+  let pendingUntil = 0;
+  let stateKey = '';
+  let invalid = false;
+  const code = h('div.sh-join__code', { 'aria-label': 'Room code' });
+  // One line under the field: what happens next, or what is wrong with the callsign.
+  const note = h('p.sh-note.sh-join__note', { role: 'status' });
+  const field = textField({
+    maxLength: NAME_MAX,
+    placeholder: 'Enter a callsign',
+    label: 'Callsign',
+    onEnter: () => join(),
+    onInput: () => markName(false),
+  });
+  function markName(on) {
+    invalid = on;
+    field.classList.toggle('is-invalid', on);
+    sync();
+  }
+  const joinBtn = button('Join room', { variant: 'primary', sound: 'confirm', iconEnd: 'arrow', onClick: () => join() });
+
+  function cancel() {
+    shell.closePanel(true);
+  }
+  function join() {
+    const room = ctx.params.room;
+    if (!room) return cancel();
+    if (joinBtn.disabled) return undefined;
+    const name = sanitizeName(field.value);
+    if (!name) {
+      markName(true);
+      shell.sound('error');
+      focusEl(field);
+      return undefined;
+    }
+    pendingUntil = performance.now() + PENDING_MS;
+    ctx.events.emit(EV.UI_JOIN_ROOM, { name, code: room });
+    return sync();
+  }
+  function sync() {
+    const online = ctx.params.offline ? false : ctx.net?.getStatus?.() === 'open';
+    const pending = performance.now() < pendingUntil;
+    const key = `${online}|${pending}|${invalid}`;
+    if (key === stateKey) return;
+    stateKey = key;
+    joinBtn.disabled = !online || pending;
+    setClass(note, 'is-invalid', invalid);
+    setText(note, invalid ? `A callsign is ${CALLSIGN_HELP}.` : pending ? 'Asking the room to let you in.' : online ? 'You join the room as soon as you confirm. If a match is running you drop straight into it.' : 'Waiting for the server connection.');
+  }
+
+  const view = dialog({
+    name: 'join',
+    kicker: 'Invitation',
+    title: 'Join room',
+    width: 460,
+    body: [
+      h('div.sh-join__room', null, [h('span.bl-label', { text: 'Room code' }), code]),
+      h('div.sh-join__field', null, [h('label.bl-label', { text: 'Callsign' }), field]),
+      note,
+    ],
+    foot: [button('Not now', { variant: 'ghost', sound: 'back', onClick: cancel }), joinBtn],
+    onClose: cancel,
+  });
+
+  const off = ctx.events.on(EV.NET_ERROR, () => {
+    pendingUntil = 0;
+  });
+
+  return {
+    el: view.el,
+    focusTarget: () => field,
+    show() {
+      pendingUntil = 0;
+      stateKey = '';
+      setText(code, ctx.params.room || '');
+      field.value = ctx.settings.get('callsign') || '';
+      invalid = false;
+      field.classList.remove('is-invalid');
+      sync();
+    },
+    hide() {
+      // Joined or declined: either way the menu does not ask again for this code.
+      shell.dismissJoin(ctx.params.room);
+    },
+    update: sync,
+    dispose: off,
+  };
+}

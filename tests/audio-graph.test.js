@@ -1,0 +1,277 @@
+// audio: the Web Audio graph and the engine's run state, against a context
+// that records what it is asked to do (client/src/audio/dev/fakeContext.mjs):
+// voice stealing fades instead of cutting, a strip is freed when its sound
+// can no longer be heard, bus volumes reach sounding strips, and muting
+// leaves nothing behind to play when sound comes back.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EV, createEventBus } from '../shared/events.js';
+import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
+import { createGraph } from '../client/src/audio/graph.js';
+import { createAudio } from '../client/src/audio/index.js';
+import { ONE_SHOT_VOICES, HRTF_VOICES, MASK_RATIO, HEARD_FLOOR, heardSeconds } from '../client/src/audio/mix.js';
+
+function rig() {
+  const ac = new FakeAudioContext();
+  const graph = createGraph(ac, { reverb: false });
+  const buffer = (seconds) => ac.createBuffer(1, Math.round(seconds * 48000), 48000);
+  return { ac, graph, buffer };
+}
+const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
+
+test('graph: strips are built once and never rewired', () => {
+  const { ac, graph, buffer } = rig();
+  assert.equal(graph.voices.length, ONE_SHOT_VOICES);
+  const nodes = ac.nodes.length;
+  const wiring = () => ac.nodes.filter((n) => n.kind !== 'source').map((n) => n.outputs.length).join(',');
+  const before = wiring();
+  // flat on ui, then spatial on weapons, then flat on music, all on whichever strips are picked
+  graph.start(buffer(0.1), 'ui', 0, 0.5, 1, 22000, 0, 5, false, 0, 0, 0, 0);
+  graph.start(buffer(0.1), 'weapons', 0, 0.5, 1, 4000, 0.3, 9, true, 3, 1, -2, 0);
+  ac.currentTime = 1;
+  graph.start(buffer(0.1), 'music', 1, 0.5, 1, 22000, 0, 9, false, 0, 0, 0, 0);
+  graph.start(buffer(0.1), 'foley', 1, 0.5, 1, 22000, 0, 4, true, 0, 0, -1, 0);
+  assert.equal(wiring(), before, 'no node was connected or disconnected by playing');
+  assert.equal(ac.nodes.length, nodes + 4, 'a play creates its source node and nothing else');
+  assert.ok(graph.voices.slice(0, HRTF_VOICES).every((v) => v.hrtf) && !graph.voices[HRTF_VOICES].hrtf);
+});
+
+test('graph: a sound is routed by scheduled gains: panned or flat, world / pre / direct, at the bus volume', () => {
+  const { graph, buffer } = rig();
+  graph.prime(1, { weapons: 0.9, foley: 0.9, impacts: 0.9, ambience: 0.5, music: 0.49, ui: 0.64, body: 0.9 }, 0);
+  const at = (i, t) => {
+    const v = graph.voices[i];
+    return { flat: v.flat.gain.valueAt(t), pan: v.pan.gain.valueAt(t), world: v.to.world.gain.valueAt(t), pre: v.to.pre.gain.valueAt(t), direct: v.to.direct.gain.valueAt(t) };
+  };
+  const ui = graph.start(buffer(0.1), 'ui', 0, 1, 1, 22000, 0, 5, false, 0, 0, 0, 0);
+  assert.deepEqual(at(ui, 0.01), { flat: 1, pan: 0, world: 0, pre: 0, direct: 0.64 });
+  const shot = graph.start(buffer(0.1), 'weapons', 0, 1, 1, 22000, 0.5, 9, true, 4, 1, -3, 0);
+  assert.deepEqual(at(shot, 0.01), { flat: 0, pan: 1, world: 0.9, pre: 0, direct: 0 });
+  const p = graph.voices[shot].panner;
+  assert.deepEqual([p.positionX.valueAt(0.01), p.positionY.valueAt(0.01), p.positionZ.valueAt(0.01)], [4, 1, -3]);
+  assert.equal(graph.voices[shot].send.gain.valueAt(0.01), 0.5);
+  const sting = graph.start(buffer(0.1), 'music', 0, 1, 1, 22000, 0, 9, false, 0, 0, 0, 0);
+  assert.deepEqual(at(sting, 0.01), { flat: 1, pan: 0, world: 0, pre: 0.49, direct: 0 });
+  const heart = graph.start(buffer(0.1), 'body', 0, 1, 1, 22000, 0, 9, false, 0, 0, 0, 0);
+  assert.deepEqual(at(heart, 0.01), { flat: 1, pan: 0, world: 0, pre: 0.9, direct: 0 });
+  // a volume slider moves while they sound: the strips follow, each on its own path
+  graph.setBus('ui', 0.25);
+  graph.setBus('weapons', 0.36);
+  assert.ok(near(graph.voices[ui].to.direct.gain.valueAt(1), 0.25, 1e-6));
+  assert.ok(near(graph.voices[shot].to.world.gain.valueAt(1), 0.36, 1e-6));
+  assert.equal(graph.voices[shot].to.direct.gain.valueAt(1), 0, 'and only on that path');
+});
+
+test('graph: a stolen voice fades on its untouched strip; the newcomer takes the strip after the fade', () => {
+  const { ac, graph, buffer } = rig();
+  const long = buffer(2);
+  for (let i = 0; i < ONE_SHOT_VOICES; i++) {
+    assert.equal(graph.start(long, 'ui', 0, 0.02 + i * 0.001, 1, 22000, 0, 5, false, 0, 0, 0, 0), ONE_SHOT_VOICES - 1 - i, 'flat sounds fill from the far end');
+  }
+  assert.equal(graph.activeCount(), ONE_SHOT_VOICES);
+  ac.currentTime = 0.5;
+  // the 25th sound is everything the old one was not: spatial, another bus, filtered, with a reverb send
+  const idx = graph.start(buffer(0.3), 'weapons', 0.5, 0.4, 1, 900, 0.6, 9, true, 3, 1.5, -2, 0);
+  const v = graph.voices[idx];
+  assert.equal(idx, ONE_SHOT_VOICES - 1, 'the quietest voice is the one taken');
+  const victim = ac.sources[0];
+  const fresh = ac.sources.at(-1);
+  // the old sound: still connected, fading, stopped a few milliseconds later
+  assert.equal(victim.disconnects, 0, 'the dying source is not cut off its strip');
+  assert.equal(victim.outputs[0], v.vol);
+  assert.ok(victim.stoppedAt > 0.5 + 0.004 && victim.stoppedAt < 0.5 + 0.012, `stopped after the fade (${victim.stoppedAt})`);
+  const g = v.vol.gain;
+  assert.ok(near(g.valueAt(0.5), 0.02, 1e-6), 'the fade starts from the level it had');
+  assert.ok(g.valueAt(0.502) < 0.02 * 0.4 && g.valueAt(0.502) > 0, 'two milliseconds in it is fading, not gone');
+  assert.ok(g.valueAt(victim.stoppedAt) < 0.02 * 0.03, 'more than 30 dB down when the source stops');
+  // the new sound: after the fade, and nothing about the strip changes before that instant
+  assert.ok(fresh.startedAt >= victim.stoppedAt && fresh.startedAt < 0.5 + 0.012, `starts once the old one has stopped (${fresh.startedAt})`);
+  assert.equal(v.startTime, fresh.startedAt);
+  const justBefore = fresh.startedAt - 1e-4;
+  assert.equal(v.lp.frequency.valueAt(justBefore), 22000, 'the fading sound keeps its filter');
+  assert.equal(v.send.gain.valueAt(justBefore), 0, 'its reverb send');
+  assert.equal(v.pan.gain.valueAt(justBefore), 0, 'its place');
+  assert.equal(v.flat.gain.valueAt(justBefore), 1);
+  assert.equal(v.to.direct.gain.valueAt(justBefore), 1, 'and its bus');
+  assert.equal(v.to.world.gain.valueAt(justBefore), 0);
+  assert.equal(v.lp.frequency.valueAt(fresh.startedAt), 900);
+  assert.equal(v.send.gain.valueAt(fresh.startedAt), 0.6);
+  assert.equal(v.pan.gain.valueAt(fresh.startedAt), 1);
+  assert.equal(v.flat.gain.valueAt(fresh.startedAt), 0);
+  assert.equal(v.to.direct.gain.valueAt(fresh.startedAt), 0);
+  assert.equal(v.to.world.gain.valueAt(fresh.startedAt), 1);
+  assert.equal(v.panner.positionX.valueAt(fresh.startedAt), 3);
+  assert.equal(g.valueAt(fresh.startedAt), 0.4);
+  // no parameter of the strip was written directly (a direct write lands under the fading sound)
+  for (const p of [v.lp.frequency, v.send.gain, v.pan.gain, v.flat.gain, v.to.world.gain, v.to.direct.gain]) {
+    assert.ok(p.calls.filter((c) => c[0] === 'setValueAtTime').at(-1)[2] === fresh.startedAt, 'scheduled for the start, not for now');
+  }
+  // a finished source unhooks itself
+  assert.equal(typeof victim.onended, 'function');
+  victim.onended();
+  assert.equal(victim.disconnects, 1);
+  // a sound that is less important than everything playing is dropped, not stolen for
+  assert.equal(graph.start(buffer(0.1), 'impacts', 0.5, 0.001, 1, 22000, 0, 1, true, 0, 0, -5, 0), -1);
+});
+
+test('graph: a strip is freed when its sound can no longer be heard', () => {
+  // fall table: below 0, -6, ... -54 dB of full scale after these seconds
+  const fall = Float32Array.from([0, 0.02, 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.31, 0.325]);
+  assert.equal(heardSeconds(null, 1, 0), 0, 'no table: the whole buffer');
+  assert.equal(heardSeconds(fall, 2, 0), 0, 'louder than the table reaches: the whole buffer');
+  assert.ok(near(heardSeconds(fall, 1, 0), fall[9] + 0.01), 'a loud sound in silence is heard until it is 54 dB down');
+  assert.ok(near(heardSeconds(fall, HEARD_FLOOR * 3.9, 0), fall[2] + 0.01), 'a quiet one until it has fallen 12 dB');
+  assert.ok(heardSeconds(fall, 0.05, 1) < heardSeconds(fall, 0.05, 0), 'a loud voice masks it sooner');
+  assert.ok(near(heardSeconds(fall, MASK_RATIO * 1.9, 1), fall[1] + 0.01), 'under a voice at full level: until it has fallen 6 dB');
+  assert.equal(heardSeconds(fall, HEARD_FLOOR / 2, 0), 0.02, 'below hearing from the start: a token');
+  // masking lasts only as long as the masking voice: what would be heard again after it is left alone
+  assert.ok(near(heardSeconds(fall, 0.05, 1, 0.3), heardSeconds(fall, 0.05, 1)), 'the mask outlasts the sound: cut');
+  assert.equal(heardSeconds(fall, 0.05, 1, 0.01), heardSeconds(fall, 0.05, 0), 'the mask is over before the sound is masked: not cut');
+  const long = Float32Array.from([0, 0.1, 0.3, 0.9, 1.6, 2.2, 2.8, 3.4, 4, 4.4]);
+  assert.equal(heardSeconds(long, 0.1, 1, 0.5), heardSeconds(long, 0.1, 0), 'a long sound that re-emerges after the blast keeps its whole length');
+
+  const { ac, graph, buffer } = rig();
+  const buf = buffer(0.33);
+  // in silence, at full level: plays out
+  const a = graph.start(buf, 'impacts', 0, 0.5, 1, 22000, 0, 3, true, 0, 0, -3, 0, fall);
+  assert.ok(near(graph.voices[a].endTime, 0.33 + 0.005, 1e-6));
+  assert.equal(ac.sources.at(-1).stoppedAt, null);
+  // far away under that voice: heard for a few tens of milliseconds, then faded and freed
+  const b = graph.start(buf, 'impacts', 0, 0.02, 1, 22000, 0, 3, true, 0, 0, -30, 0, fall);
+  const v = graph.voices[b];
+  assert.ok(v.endTime < 0.12, `strip free after ${v.endTime.toFixed(3)} s instead of 0.33`);
+  const src = ac.sources.at(-1);
+  assert.ok(src.stoppedAt > 0 && src.stoppedAt <= v.endTime);
+  assert.ok(v.vol.gain.valueAt(src.stoppedAt) < 0.02 * 0.03, 'faded out, not cut');
+  ac.currentTime = v.endTime + 0.001;
+  assert.equal(graph.activeCount(), 1, 'and it no longer counts as a voice');
+});
+
+test('graph: releasing fades, releaseAll silences every one-shot', () => {
+  const { ac, graph, buffer } = rig();
+  for (let i = 0; i < 5; i++) graph.start(buffer(3), 'foley', 0, 0.3, 1, 22000, 0, 4, false, 0, 0, 0, i < 2 ? 7 : 0);
+  ac.currentTime = 1;
+  graph.releaseGroup(7, 1, 0.06);
+  ac.currentTime = 1.2;
+  assert.equal(graph.activeCount(), 3);
+  graph.releaseAll(0.05);
+  for (const s of ac.sources) assert.ok(s.stoppedAt !== null && s.stoppedAt < 1.4);
+  ac.currentTime = 1.4;
+  assert.equal(graph.activeCount(), 0);
+});
+
+/** A minimal ctx around the real engine, on the fake context. */
+function engine(store = {}) {
+  const events = createEventBus({ onError: (err) => { throw err; } });
+  const commands = {};
+  const errors = [];
+  const settings = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volUi: 0.8, muted: false, ...store };
+  const ctx = {
+    events,
+    settings: { get: (k) => settings[k] },
+    debug: { registerCommand: (name, fn) => (commands[name] = fn), reportError: (who, err) => errors.push(err) },
+    app: { getState: () => 'live', getLoadedMapId: () => null },
+    engine: null, game: null, world: null, mapDef: null,
+  };
+  const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const before = globalThis.window;
+  globalThis.window = { AudioContext: FakeAudioContext };
+  const audio = createAudio();
+  audio.init(ctx);
+  const ac = FakeAudioContext.last;
+  const restore = () => {
+    audio.dispose();
+    if (had) globalThis.window = before;
+    else delete globalThis.window;
+  };
+  const set = (key, value) => {
+    settings[key] = value;
+    events.emit(EV.SETTINGS_CHANGED, { key, value });
+  };
+  return { audio, ac, events, commands, errors, set, restore, stats: () => commands['audio.stats']() };
+}
+
+test('engine: created suspended, runs from the first gesture, and the public API of 9.11 plays', () => {
+  const e = engine();
+  try {
+    assert.equal(e.ac.state, 'suspended');
+    assert.equal(e.audio.isUnlocked(), false);
+    e.audio.playUi('click');
+    assert.equal(e.ac.sources.length, 0, 'nothing before a gesture');
+    e.events.emit(EV.FIRST_GESTURE, {});
+    assert.equal(e.ac.state, 'running');
+    assert.equal(e.audio.isUnlocked(), true);
+    e.audio.playUi('click');
+    assert.equal(e.ac.sources.length, 1);
+    e.audio.play('step:concrete', { x: 2, y: 0, z: -3, volume: 0.5, pitch: 1.1 });
+    assert.equal(e.ac.sources.length, 2);
+    assert.ok(near(e.ac.sources[1].playbackRate.value, 1.1, 0.07));
+    assert.deepEqual(e.errors, []);
+  } finally {
+    e.restore();
+  }
+});
+
+test('engine: play() keeps its bus override when the sound is delayed past the cue queue', () => {
+  const e = engine();
+  try {
+    e.events.emit(EV.FIRST_GESTURE, {});
+    e.audio.play('step:concrete', { delay: 0.6, bus: 'ui' });
+    assert.equal(e.stats().queued, 1);
+    assert.equal(e.ac.sources.length, 0);
+    e.ac.currentTime = 0.57;
+    e.audio.update(0.016, { now: 570 });
+    assert.equal(e.ac.sources.length, 1);
+    const sounding = e.commands['audio.voices']();
+    assert.equal(sounding.length, 1);
+    assert.equal(sounding[0].bus, 'ui', 'the override survived the queue');
+    assert.ok(near(e.ac.sources[0].startedAt, 0.6, 1e-6), 'and it starts at its exact time');
+  } finally {
+    e.restore();
+  }
+});
+
+test('engine: muting forgets what is queued and fades what sounds; nothing stale plays after unmute', () => {
+  const e = engine();
+  try {
+    e.events.emit(EV.FIRST_GESTURE, {});
+    // another player reloads: a timeline of cues is queued; a long sound is playing
+    e.events.emit(EV.REMOTE_RELOAD, { playerId: 4, weaponId: 'kr7', empty: true, x: 2, y: 0, z: -4 });
+    e.audio.play('sting:medal', {});
+    assert.ok(e.stats().queued >= 3, `cues queued: ${e.stats().queued}`);
+    const sounding = e.ac.sources.length;
+    assert.ok(sounding >= 1);
+    e.set('muted', true);
+    assert.equal(e.stats().queued, 0, 'the queue is dropped at the moment of muting');
+    assert.ok(e.ac.sources.every((s) => s.stoppedAt !== null && s.stoppedAt < 0.2), 'and every sounding voice is faded out');
+    e.audio.play('step:concrete', {});
+    e.events.emit(EV.REMOTE_RELOAD, { playerId: 4, weaponId: 'kr7', empty: true, x: 2, y: 0, z: -4 });
+    assert.equal(e.ac.sources.length, sounding, 'nothing starts while muted');
+    assert.equal(e.stats().queued, 0, 'and nothing is queued');
+    // the player waits longer than the reload, then unmutes
+    e.set('muted', false);
+    e.ac.currentTime = 0.1;
+    e.audio.update(0.016, { now: 5000 });
+    assert.equal(e.ac.sources.length, sounding, 'no phantom reload');
+    assert.equal(e.stats().running, true);
+  } finally {
+    e.restore();
+  }
+});
+
+test('engine: starting muted renders nothing on the main thread and plays nothing', async () => {
+  const e = engine({ muted: true });
+  try {
+    e.events.emit(EV.FIRST_GESTURE, {});
+    await new Promise((r) => setTimeout(r, 40));
+    // no Worker in Node: while muted the bank may not fall back to rendering on this thread
+    assert.equal(e.stats().bank.ready, 0);
+    e.audio.playUi('click');
+    assert.equal(e.ac.sources.length, 0);
+    e.set('muted', false);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.ok(e.stats().bank.ready > 0, 'once sound is wanted the bank renders in slices');
+  } finally {
+    e.restore();
+  }
+});

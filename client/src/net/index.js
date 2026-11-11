@@ -1,0 +1,359 @@
+// ctx.net: the WebSocket, hello / welcome, ping / pong clock sync, the receive
+// queue the game module drains, liveness and the reconnect policy
+// (CONTRACT 9.2). Everything that is a rule lives in the pure files next to
+// this one (clockSync.js, reconnect.js, latencySim.js); this file is the
+// socket plumbing around them.
+
+import { EV } from '../../../shared/events.js';
+import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodePing } from '../../../shared/protocol.js';
+import { BUILD_ID } from '../../../shared/build.js';
+import { PING_INTERVAL_MS, WS_CLOSE } from '../../../shared/constants.js';
+import { createClockSync } from './clockSync.js';
+import { isFinalClose, backoffDelayMs } from './reconnect.js';
+import { createLatencySim, parseLatencyParams } from './latencySim.js';
+
+/** The first pings of a connection are sent quickly so the clock converges before a match starts. */
+const PING_BURST = 5;
+const PING_BURST_INTERVAL_MS = 200;
+/** No welcome this long after the socket was created: give up on this attempt. */
+const CONNECT_TIMEOUT_MS = 10000;
+/** A ping left this long ago and nothing at all has come back since (pongs take one round trip): the link is dead. */
+const SILENCE_TIMEOUT_MS = 9000;
+/**
+ * The ping timer fired this much later than it was set for: the page was not running (a hidden
+ * tab whose timers the browser wakes once a minute, a laptop that slept). Whatever the server
+ * sent meanwhile may still be queued behind this very callback, so silence proves nothing yet.
+ */
+const LATE_WAKE_MS = 2000;
+/** The latency simulator and the commands that drive it exist in development builds only: in a shipped build they would be a lag switch. */
+const DEV_BUILD = !!(import.meta.env && import.meta.env.DEV);
+const ABNORMAL_CLOSE = 1006;
+/** "No timestamp" for the liveness bookkeeping (0 is a valid clock reading). */
+const NONE = -1;
+const OPEN = 1;
+
+const realTimers = {
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+  clearTimeout: (id) => clearTimeout(id),
+};
+
+/**
+ * @param {object} [options] injection points for tests; the app calls createNet()
+ * @param {any} [options.WebSocket] constructor (default: the global one)
+ * @param {{protocol:string, host:string, search:string}} [options.location]
+ * @param {() => number} [options.now] ms clock (default performance.now)
+ * @param {{setTimeout: Function, clearTimeout: Function}} [options.timers]
+ * @param {() => number} [options.random]
+ * @param {boolean} [options.devTools] enable ?lag= / ?jitter= / ?loss= and `net.lag` / `net.drop` (default: development builds only)
+ */
+export function createNet(options = {}) {
+  const now = options.now || (() => performance.now());
+  const timers = options.timers || realTimers;
+  const clock = createClockSync();
+  const sim = createLatencySim({ now, setTimer: timers.setTimeout, clearTimer: timers.clearTimeout, random: options.random });
+
+  let ctx = null;
+  /** @type {WebSocket|null} */
+  let ws = null;
+  /** @type {'idle'|'connecting'|'open'|'closed'} */
+  let status = 'idle';
+  const queue = [];
+  let head = 0;
+  let welcome = null;
+  let attempt = 0;
+  let intentional = false;
+  let retryTimer = null;
+  let pingTimer = null;
+  let connectTimer = null;
+  let pingsSent = 0;
+  /** When the oldest ping that nothing has been received after was sent (NONE = no ping is waiting). */
+  let unansweredSince = NONE;
+  /** When the ping timer is meant to fire next. */
+  let wakeDueAt = NONE;
+  const devTools = options.devTools === undefined ? DEV_BUILD : !!options.devTools;
+  /** Exact send time of the pings in flight, keyed by the rounded value on the wire. */
+  const pingTimes = new Map();
+  const statusPayload = { status: 'idle', attempt: 0, intentional: false };
+  const counters = { connects: 0, closes: 0, lastCloseCode: 0, sent: 0, received: 0, timeouts: 0 };
+
+  const getLocation = () => options.location || globalThis.location || { protocol: 'http:', host: 'localhost', search: '' };
+  const getSocketClass = () => options.WebSocket || globalThis.WebSocket;
+
+  function setStatus(next) {
+    status = next;
+    statusPayload.status = next;
+    statusPayload.attempt = attempt;
+    statusPayload.intentional = intentional;
+    ctx?.events.emit(EV.NET_STATUS, statusPayload);
+  }
+
+  function clearTimer(id) {
+    if (id !== null) timers.clearTimeout(id);
+    return null;
+  }
+
+  function stopTimers() {
+    pingTimer = clearTimer(pingTimer);
+    connectTimer = clearTimer(connectTimer);
+    retryTimer = clearTimer(retryTimer);
+  }
+
+  // ---------------------------------------------------------------- frames ---
+  function writeFrame(item) {
+    if (item.socket === ws && item.socket.readyState === OPEN) item.socket.send(item.data);
+  }
+
+  /** Hand one frame to the socket (through the latency simulator). */
+  function transmit(socket, data) {
+    counters.sent += 1;
+    sim.push(sim.UP, writeFrame, { socket, data });
+  }
+
+  function onPong(msg, at) {
+    const sentAt = pingTimes.get(msg.clientTime);
+    pingTimes.delete(msg.clientTime);
+    clock.addSample(sentAt === undefined ? msg.clientTime : sentAt, msg.serverTime, at);
+  }
+
+  /** One frame from the server, at the moment the application sees it. */
+  function deliver(item) {
+    if (item.socket !== ws) return;
+    const at = now();
+    unansweredSince = NONE;
+    counters.received += 1;
+    const msg = decode(typeof item.data === 'string' ? item.data : '');
+    if (!msg) return;
+    if (msg.t === S2C.PONG) {
+      onPong(msg, at);
+    } else if (msg.t === S2C.WELCOME) {
+      welcome = msg;
+      attempt = 0;
+      connectTimer = clearTimer(connectTimer);
+      setStatus('open');
+    } else {
+      // The interpolation delay is measured from the true arrival, not from the frame that drains the queue.
+      if (msg.t === S2C.SNAPSHOT) msg.recvAt = clock.serverNow(at);
+      queue.push(msg);
+    }
+  }
+
+  // ------------------------------------------------------------------ ping ---
+  function sendPing() {
+    const socket = ws;
+    if (!socket || socket.readyState !== OPEN) return;
+    const at = now();
+    if (pingTimes.size > 16) pingTimes.clear();
+    pingTimes.set(Math.round(at), at);
+    pingsSent += 1;
+    if (unansweredSince === NONE) unansweredSince = at;
+    transmit(socket, encodePing(at));
+  }
+
+  /**
+   * Liveness is judged by pings that went unanswered while this loop was running on time,
+   * never by how long ago something was received when the timer happens to wake up: a timer
+   * that fires a minute late on a healthy link must send a ping and wait, not hang up.
+   */
+  function pingLoop() {
+    pingTimer = null;
+    const socket = ws;
+    if (!socket) return;
+    const at = now();
+    if (wakeDueAt !== NONE && at - wakeDueAt > LATE_WAKE_MS) unansweredSince = NONE;
+    if (status === 'open' && unansweredSince !== NONE && at - unansweredSince >= SILENCE_TIMEOUT_MS + sim.getConfig().lag) {
+      counters.timeouts += 1;
+      abort(socket);
+      return;
+    }
+    sendPing();
+    const wait = pingsSent < PING_BURST ? PING_BURST_INTERVAL_MS : PING_INTERVAL_MS;
+    wakeDueAt = at + wait;
+    pingTimer = timers.setTimeout(pingLoop, wait);
+  }
+
+  // ------------------------------------------------------------- lifecycle ---
+  function open(manual) {
+    if (status === 'connecting' || status === 'open') return;
+    stopTimers();
+    if (manual) attempt = 0;
+    intentional = false;
+    welcome = null;
+    clock.reset();
+    sim.clear();
+    pingTimes.clear();
+    pingsSent = 0;
+    unansweredSince = NONE;
+    wakeDueAt = NONE;
+    const loc = getLocation();
+    const url = `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/ws`;
+    setStatus('connecting');
+    let socket;
+    try {
+      const Socket = getSocketClass();
+      socket = new Socket(url);
+    } catch (err) {
+      ctx?.debug?.reportError('net', err);
+      onClose(ABNORMAL_CLOSE, null);
+      return;
+    }
+    ws = socket;
+    counters.connects += 1;
+    socket.onopen = () => {
+      if (ws !== socket) return;
+      transmit(socket, encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID }));
+      pingLoop();
+    };
+    socket.onmessage = (e) => {
+      if (ws === socket) sim.push(sim.DOWN, deliver, { socket, data: e.data });
+    };
+    socket.onclose = (e) => onClose(e && typeof e.code === 'number' ? e.code : ABNORMAL_CLOSE, socket);
+    socket.onerror = () => {}; // a close event always follows
+    // A timer that fires late means the page itself was busy (boot on a slow
+    // machine): the open / welcome events may still be queued behind it, so
+    // the attempt gets one more period instead of being dropped unseen.
+    let extended = false;
+    let dueAt = now() + CONNECT_TIMEOUT_MS;
+    const onConnectTimeout = () => {
+      connectTimer = null;
+      if (ws !== socket || status !== 'connecting') return;
+      if (!extended && now() - dueAt > LATE_WAKE_MS) {
+        extended = true;
+        dueAt = now() + CONNECT_TIMEOUT_MS;
+        connectTimer = timers.setTimeout(onConnectTimeout, CONNECT_TIMEOUT_MS);
+        return;
+      }
+      counters.timeouts += 1;
+      abort(socket);
+    };
+    connectTimer = timers.setTimeout(onConnectTimeout, CONNECT_TIMEOUT_MS);
+  }
+
+  /** Drop a socket that stopped answering and treat it as lost. */
+  function abort(socket) {
+    detach(socket);
+    onClose(ABNORMAL_CLOSE, null);
+  }
+
+  function detach(socket) {
+    socket.onopen = null;
+    socket.onmessage = null;
+    socket.onclose = null;
+    socket.onerror = null;
+    try {
+      socket.close();
+    } catch {
+      // already closed
+    }
+    if (ws === socket) ws = null;
+  }
+
+  function onClose(code, socket) {
+    if (socket && ws !== socket) return;
+    ws = null;
+    stopTimers();
+    sim.clear();
+    counters.closes += 1;
+    counters.lastCloseCode = code;
+    const final = isFinalClose(code, intentional);
+    setStatus('closed');
+    if (final) return;
+    const wait = backoffDelayMs(attempt);
+    attempt += 1;
+    retryTimer = timers.setTimeout(() => {
+      retryTimer = null;
+      if (status === 'closed') open(false);
+    }, wait);
+  }
+
+  function disconnect() {
+    intentional = true;
+    stopTimers();
+    sim.clear();
+    const socket = ws;
+    ws = null;
+    if (socket) {
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onclose = null;
+      socket.onerror = null;
+      try {
+        socket.close(WS_CLOSE.NORMAL);
+      } catch {
+        // never opened
+      }
+    }
+    if (status !== 'closed') setStatus('closed');
+  }
+
+  function stats() {
+    return {
+      status,
+      attempt,
+      ping: Math.round(clock.getPing()),
+      bestRtt: Math.round(clock.getBestRtt()),
+      jitter: Math.round(clock.getJitter() * 10) / 10,
+      offset: Math.round(clock.getOffset()),
+      samples: clock.getSampleCount(),
+      queued: queue.length - head,
+      sim: sim.getConfig(),
+      ...counters,
+    };
+  }
+
+  return {
+    init(context) {
+      ctx = context;
+      const debug = ctx.debug;
+      debug?.registerCommand?.('net.stats', stats);
+      if (!devTools) return;
+      // Development builds only: ?lag= / ?jitter= / ?loss= and the matching commands (see latencySim.js).
+      sim.configure(parseLatencyParams(getLocation().search));
+      debug?.registerCommand?.('net.lag', (lag = 0, jitter = 0, loss = 0) => {
+        sim.configure({ lag, jitter, loss });
+        return sim.getConfig();
+      });
+      debug?.registerCommand?.('net.drop', () => {
+        if (ws) abort(ws);
+        return status;
+      });
+    },
+    /** No-op while connecting or open. */
+    connect() {
+      open(true);
+    },
+    /** Intentional: no overlay, no auto-reconnect. */
+    disconnect,
+    getStatus: () => status,
+    /** @param {string} str an encoded frame @returns {boolean} false when not open */
+    send(str) {
+      const socket = ws;
+      if (!socket || status !== 'open' || socket.readyState !== OPEN) return false;
+      transmit(socket, str);
+      return true;
+    },
+    /** Next queued decoded message, or null. */
+    poll() {
+      if (head >= queue.length) {
+        if (head > 0) {
+          queue.length = 0;
+          head = 0;
+        }
+        return null;
+      }
+      const msg = queue[head];
+      queue[head++] = null;
+      return msg;
+    },
+    getPing: () => clock.getPing(),
+    serverNow: () => clock.serverNow(now()),
+    /**
+     * Private to the game module: the estimated server time at a client timestamp. A frame is
+     * drawn for its requestAnimationFrame time, not for the moment its callback happened to run.
+     */
+    serverTimeAt: (clientMs) => clock.serverNow(clientMs),
+    getWelcome: () => welcome,
+    dispose() {
+      disconnect();
+    },
+  };
+}

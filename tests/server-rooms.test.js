@@ -1,0 +1,486 @@
+// Rooms and lobby rules, in process on a synthetic clock: lifecycle, host
+// promotion, settings validation, teams, the bot roster, Quick Play, kicks,
+// chat, join in progress and the limits on creating rooms.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { RoomManager, MAX_ROOMS } from '../server/roomManager.js';
+import { AUTO_START_MS } from '../server/room.js';
+import { KICK_BAR_MS } from '../server/roomAccess.js';
+import { createHarness, fakeConn } from '../server/testkit.js';
+import { initMaps, getMap, registerMap, selectableMaps, defaultMapId } from '../shared/maps/index.js';
+import { C2S, S2C } from '../shared/protocol.js';
+import { ERR, TEAM, PHASE, MAX_PLAYERS, POSTMATCH_MS, PREROUND_MS, CHAT_MAX, TICK_MS } from '../shared/constants.js';
+import { WEAPON_IDS } from '../shared/weapons.js';
+
+before(async () => {
+  await initMaps({ build: true });
+});
+
+const BOT_NAMES = Array.from({ length: 40 }, (_, i) => `Callsign${i + 1}`);
+/** A bots module whose brains do nothing (rooms only need its names). */
+const stubBots = {
+  BOT_NAMES,
+  prepareBots() {},
+  createBotBrain: () => ({ think: () => ({ buttons: 0, yaw: 0, pitch: 0, slot: 0 }), onEvent() {}, dispose() {} }),
+};
+
+const sizes = (room) => {
+  const out = [0, 0, 0];
+  for (const p of room.players.values()) out[p.team]++;
+  return out;
+};
+const botsOf = (room) => [...room.players.values()].filter((p) => p.isBot);
+const errorCodes = (c) => c.conn.errors.map((e) => e.code);
+
+test('create, join and leave: ids, host promotion to the lowest id, system chat and room destruction', () => {
+  const h = createHarness({ humans: 3, start: false });
+  const [a, b, c] = h.clients;
+  assert.deepEqual([a.id, b.id, c.id], [1, 2, 3]);
+  assert.equal(h.room.hostId, a.id);
+  assert.equal(a.room.code.length, 5);
+  assert.equal(a.room.phase, 'lobby');
+  assert.deepEqual(a.room.players.map((p) => p.isHost), [true, false, false]);
+  assert.ok(a.chat.some((m) => m.from === 0 && m.text === 'Bravo One joined'), 'the others are told about a join');
+  assert.ok(!a.chat.some((m) => m.text === 'Alpha One joined'), 'creating a room is not announced to its creator');
+
+  a.send(C2S.LEAVE_ROOM);
+  h.drain();
+  assert.equal(a.conn.roomCode, null);
+  assert.equal(h.room.hostId, b.id, 'the lowest remaining id is the host');
+  assert.equal(c.room.hostId, b.id);
+  assert.ok(c.chat.some((m) => m.text === 'Alpha One left'));
+  assert.ok(c.chat.some((m) => m.text === 'Bravo One is now the host'));
+  assert.equal(c.room.players.length, 2);
+
+  // Ids are never reused within a room.
+  const d = h.join('Late One');
+  assert.equal(d.id, 4);
+  h.manager.leave(b.conn);
+  assert.equal(h.room.hostId, c.id);
+  h.manager.leave(c.conn);
+  h.manager.leave(d.conn);
+  assert.equal(h.manager.size, 0, 'the room dies with its last human');
+  assert.equal(h.manager.get(a.room.code), null);
+});
+
+test('requests outside a room, bad names, unknown rooms and duplicate names', () => {
+  const manager = new RoomManager({ now: () => 1000 });
+  const a = fakeConn();
+  manager.handle(a, { t: C2S.START_MATCH });
+  manager.handle(a, { t: C2S.CHAT, text: 'hi' });
+  manager.handle(a, { t: C2S.INPUT, cmds: [] });
+  assert.deepEqual(a.errors.map((e) => e.code), [ERR.NOT_IN_ROOM, ERR.NOT_IN_ROOM], 'stray input after leaving is not an error');
+  a.errors.length = 0;
+  manager.handle(a, { t: C2S.CREATE_ROOM, name: '?' });
+  manager.handle(a, { t: C2S.JOIN_ROOM, name: 'Rook', code: 'ZZZZZ' });
+  manager.handle(a, { t: C2S.JOIN_ROOM, name: 'Rook', code: 'not a code' });
+  assert.deepEqual(a.errors.map((e) => e.code), [ERR.NAME_INVALID, ERR.ROOM_NOT_FOUND, ERR.ROOM_NOT_FOUND]);
+  manager.handle(a, { t: C2S.CREATE_ROOM, name: '  Rook  ', settings: { mapId: 'testrange' } });
+  const room = manager.get(a.roomCode);
+  assert.equal(room.players.get(a.playerId).name, 'Rook');
+  a.errors.length = 0;
+  manager.handle(a, { t: C2S.CREATE_ROOM, name: 'Rook' });
+  manager.handle(a, { t: C2S.JOIN_ROOM, name: 'Rook', code: room.code });
+  manager.handle(a, { t: C2S.QUICK_PLAY, name: 'Rook' });
+  assert.deepEqual(a.errors.map((e) => e.code), [ERR.ALREADY_IN_ROOM, ERR.ALREADY_IN_ROOM, ERR.ALREADY_IN_ROOM]);
+  const b = fakeConn();
+  const c = fakeConn();
+  manager.handle(b, { t: C2S.JOIN_ROOM, name: 'rook', code: room.code.toLowerCase() });
+  manager.handle(c, { t: C2S.JOIN_ROOM, name: 'ROOK', code: ` ${room.code} ` });
+  assert.deepEqual(room.humans().map((p) => p.name), ['Rook', 'rook 2', 'ROOK 3']);
+  assert.equal(room.players.size, 8, 'the default room has five bots');
+  assert.ok(botsOf(room).every((p) => /^Unit \d+$/.test(p.name)), 'without a bots module the bots get plain unit names');
+});
+
+test('settings: host only, lobby only, every field validated, mode change re-teams and resets the score limit', () => {
+  const h = createHarness({ humans: 2, start: false });
+  const [a, b] = h.clients;
+  b.send(C2S.UPDATE_SETTINGS, { settings: { botCount: 3 } });
+  assert.deepEqual(errorCodes(b), [ERR.NOT_HOST]);
+  const bad = [
+    [{ scoreLimit: 51 }, ERR.BAD_SETTINGS, /scoreLimit/],
+    [{ timeLimit: 7 }, ERR.BAD_SETTINGS, /timeLimit/],
+    [{ botCount: 12 }, ERR.BAD_SETTINGS, /botCount/],
+    [{ botCount: 2.5 }, ERR.BAD_SETTINGS, /botCount/],
+    [{ botDifficulty: 'godlike' }, ERR.BAD_SETTINGS, /botDifficulty/],
+    [{ mode: 'ctf' }, ERR.BAD_SETTINGS, /mode/],
+    [{ isPublic: 'yes' }, ERR.BAD_SETTINGS, /isPublic/],
+    [{ mapId: 'no_such_map' }, ERR.MAP_UNAVAILABLE, /mapId/],
+  ];
+  for (const [patch, code, field] of bad) {
+    a.conn.errors.length = 0;
+    a.send(C2S.UPDATE_SETTINGS, { settings: patch });
+    assert.equal(a.conn.errors.length, 1, `${JSON.stringify(patch)} is refused`);
+    assert.equal(a.conn.errors[0].code, code);
+    assert.match(a.conn.errors[0].message, field, 'the message names the field');
+  }
+  a.conn.errors.length = 0;
+  a.send(C2S.UPDATE_SETTINGS, { settings: { mode: 'ffa', timeLimit: 5, isPublic: true, junk: 1 } });
+  h.drain();
+  assert.deepEqual(a.conn.errors, []);
+  assert.equal(b.room.settings.mode, 'ffa');
+  assert.equal(b.room.settings.scoreLimit, 25, 'the score limit follows the mode');
+  assert.equal(b.room.settings.timeLimit, 5);
+  assert.equal(b.room.settings.isPublic, true);
+  assert.ok(!('junk' in b.room.settings), 'unknown keys are ignored');
+  assert.deepEqual(b.room.players.map((p) => p.team), [0, 0], 'no teams in FFA');
+  a.send(C2S.SET_TEAM, { team: 1 });
+  assert.equal(a.conn.errors[0].code, ERR.NOT_ALLOWED);
+  a.send(C2S.UPDATE_SETTINGS, { settings: { mode: 'tdm' } });
+  h.drain();
+  assert.deepEqual(b.room.players.map((p) => p.team), [TEAM.ALPHA, TEAM.BRAVO], 'teams alternate in id order');
+  assert.equal(b.room.settings.scoreLimit, 50);
+
+  a.send(C2S.START_MATCH);
+  a.conn.errors.length = 0;
+  a.send(C2S.UPDATE_SETTINGS, { settings: { botCount: 1 } });
+  a.send(C2S.SET_TEAM, { team: 2 });
+  a.send(C2S.START_MATCH);
+  assert.deepEqual(errorCodes(a), [ERR.NOT_ALLOWED, ERR.NOT_ALLOWED, ERR.NOT_ALLOWED], 'locked while a match runs');
+});
+
+test('a room on the dev map is still accepted after a real map was registered', () => {
+  // Whatever real maps this tree already has, one more is registered here, so
+  // the picker is certain to hide the dev map from this point on.
+  registerMap({ id: 'unit_arena', name: 'Unit Arena', blurb: 'test', devOnly: false }, () => ({ ...getMap('testrange'), id: 'unit_arena' }));
+  const picker = selectableMaps().map((m) => m.id);
+  assert.ok(picker.includes('unit_arena'), 'the lobby picker offers the real map');
+  assert.ok(!picker.includes('testrange'), 'and no longer the dev map');
+  assert.ok(picker.includes(defaultMapId()), 'the default map is one the picker offers, never a dev map');
+  const manager = new RoomManager({ now: () => 1000 });
+  const a = fakeConn();
+  manager.handle(a, { t: C2S.CREATE_ROOM, name: 'Dev', settings: { mapId: 'testrange' } });
+  assert.deepEqual(a.errors, []);
+  const room = manager.get(a.roomCode);
+  assert.equal(room.settings.mapId, 'testrange');
+  assert.equal(manager.handle(a, { t: C2S.START_MATCH }), true);
+  assert.equal(room.match.mapDef.id, 'testrange');
+  const b = fakeConn();
+  manager.handle(b, { t: C2S.CREATE_ROOM, name: 'Real' });
+  assert.equal(manager.get(b.roomCode).settings.mapId, defaultMapId(), 'the default follows the selectable maps');
+  manager.handle(b, { t: C2S.UPDATE_SETTINGS, settings: { mapId: 'testrange' } });
+  assert.deepEqual(b.errors, []);
+  assert.equal(manager.get(b.roomCode).settings.mapId, 'testrange', 'a host may still switch to the dev map');
+  // A second room on the real map plays too.
+  const c = fakeConn();
+  manager.handle(c, { t: C2S.CREATE_ROOM, name: 'Arena', settings: { mapId: 'unit_arena' } });
+  assert.deepEqual(c.errors, []);
+  assert.equal(manager.handle(c, { t: C2S.START_MATCH }), true);
+  assert.equal(manager.get(c.roomCode).match.mapDef.id, 'unit_arena');
+});
+
+test('bots fill to botCount, take real callsigns, balance the teams and make room for humans', () => {
+  const h = createHarness({ humans: 1, bots: stubBots, start: false, settings: { botCount: 5 } });
+  const [a] = h.clients;
+  assert.equal(botsOf(h.room).length, 5);
+  assert.ok(botsOf(h.room).every((b) => BOT_NAMES.includes(b.name) && b.conn === null && b.loaded), 'bots carry names from the bots module');
+  assert.equal(new Set(a.room.players.map((p) => p.name)).size, 6, 'names are unique');
+  assert.ok(botsOf(h.room).every((b) => WEAPON_IDS.includes(b.loadout.primary)), 'bots have a loadout');
+  assert.deepEqual(sizes(h.room).slice(1), [3, 3]);
+
+  // The host switches side: a bot moves the other way to keep 3 v 3.
+  a.send(C2S.SET_TEAM, { team: TEAM.BRAVO });
+  assert.equal(h.room.players.get(a.id).team, TEAM.BRAVO);
+  assert.deepEqual(sizes(h.room).slice(1), [3, 3]);
+  a.send(C2S.SET_TEAM, { team: 0 });
+  assert.deepEqual(sizes(h.room).slice(1), [3, 3], 'auto = the smaller team');
+
+  // 11 bots wanted, but never more than 12 players.
+  a.send(C2S.UPDATE_SETTINGS, { settings: { botCount: 11 } });
+  assert.equal(h.room.players.size, MAX_PLAYERS);
+  assert.deepEqual(sizes(h.room).slice(1), [6, 6]);
+  const b = h.join('Bravo One');
+  assert.equal(h.room.players.size, MAX_PLAYERS, 'a bot left for the human');
+  assert.equal(botsOf(h.room).length, 10);
+  assert.deepEqual(sizes(h.room).slice(1), [6, 6], 'and the teams are still even');
+  h.manager.leave(b.conn);
+  assert.equal(botsOf(h.room).length, 11, 'the seat is back-filled when the human leaves');
+  assert.deepEqual(sizes(h.room).slice(1), [6, 6]);
+
+  // Kicking a bot means one bot fewer, not a replacement.
+  const victim = botsOf(h.room)[0];
+  a.send(C2S.KICK, { id: victim.id });
+  h.drain();
+  assert.equal(h.room.settings.botCount, 10);
+  assert.equal(botsOf(h.room).length, 10);
+  assert.ok(!h.room.players.has(victim.id));
+  assert.equal(a.room.settings.botCount, 10, 'the lobby shows the new bot count');
+});
+
+test('a room holds at most twelve humans; the thirteenth gets ROOM_FULL', () => {
+  const h = createHarness({ humans: 12, bots: stubBots, start: false, settings: { botCount: 4 } });
+  assert.equal(h.room.players.size, 12);
+  assert.equal(botsOf(h.room).length, 0, 'the humans pushed every bot out');
+  const extra = fakeConn();
+  h.manager.handle(extra, { t: C2S.JOIN_ROOM, name: 'Thirteen', code: h.room.code });
+  assert.deepEqual(extra.errors.map((e) => e.code), [ERR.ROOM_FULL]);
+  assert.equal(extra.roomCode, null);
+  h.manager.leave(h.clients[11].conn);
+  assert.equal(botsOf(h.room).length, 1, 'a bot returns when a human leaves');
+  h.manager.handle(extra, { t: C2S.JOIN_ROOM, name: 'Thirteen', code: h.room.code });
+  assert.equal(extra.roomCode, h.room.code, 'and makes room again');
+});
+
+test('kick: host only, not yourself, known ids only; the target is told and removed', () => {
+  const h = createHarness({ humans: 3, start: true });
+  const [a, b, c] = h.clients;
+  b.send(C2S.KICK, { id: c.id });
+  a.send(C2S.KICK, { id: a.id });
+  a.send(C2S.KICK, { id: 99 });
+  assert.deepEqual(errorCodes(b), [ERR.NOT_HOST]);
+  assert.deepEqual(errorCodes(a), [ERR.NOT_ALLOWED, ERR.NOT_ALLOWED]);
+  assert.equal(h.room.players.size, 3);
+  a.send(C2S.KICK, { id: c.id });
+  h.drain();
+  assert.equal(c.kicked, 'host');
+  assert.equal(c.conn.roomCode, null);
+  assert.ok(!h.match.players.has(c.id), 'the kicked player left the running match too');
+  assert.equal(a.room.players.length, 2);
+  assert.ok(a.chat.some((m) => m.text === 'Alpha Two was removed by the host'));
+  // The socket stays open, but the removal sticks: no walking straight back in.
+  c.send(C2S.JOIN_ROOM, { code: h.room.code, name: 'Alpha Two' });
+  assert.equal(c.conn.roomCode, null);
+  assert.equal(c.conn.errors.at(-1).code, ERR.NOT_ALLOWED);
+  assert.match(c.conn.errors.at(-1).message, /host removed you/i);
+  assert.equal(h.room.players.size, 2);
+  // Other rooms are open to the kicked player, and so is this one once the bar has run out.
+  h.clock.t += KICK_BAR_MS + 1000;
+  c.send(C2S.JOIN_ROOM, { code: h.room.code, name: 'Alpha Two' });
+  assert.equal(c.conn.roomCode, h.room.code);
+  assert.equal(c.id, 4, 'with a new id');
+});
+
+test('chat is sanitised, capped, and team chat stays inside the team', () => {
+  const h = createHarness({ humans: 4, start: false });
+  const [a, b, c, d] = h.clients;
+  assert.deepEqual(h.clients.map((x) => h.room.players.get(x.id).team), [1, 2, 1, 2]);
+  for (const x of h.clients) x.chat.length = 0;
+  a.send(C2S.CHAT, { text: `  push\tleft \u0007 now ${'x'.repeat(300)}` });
+  a.send(C2S.CHAT, { text: ' \n ' });
+  a.send(C2S.CHAT, { text: 'flank right', team: true });
+  h.drain();
+  assert.equal(b.chat.length, 1, 'the other team only gets the public line; an empty line is dropped');
+  assert.equal(b.chat[0].text.length, CHAT_MAX);
+  assert.ok(b.chat[0].text.startsWith('push left now xxx'));
+  assert.equal(b.chat[0].from, a.id);
+  assert.equal(b.chat[0].name, 'Alpha One');
+  assert.equal(b.chat[0].team, false);
+  assert.deepEqual(c.chat.map((m) => m.team), [false, true]);
+  assert.equal(c.chat[1].text, 'flank right');
+  assert.equal(d.chat.length, 1);
+  assert.equal(a.chat.length, 2, 'the sender sees its own lines');
+});
+
+test('a human who joins a running match gets matchStart, a body after loaded, and the weaker side', () => {
+  const h = createHarness({ humans: 2, bots: stubBots, settings: { botCount: 2 } });
+  const [a] = h.clients;
+  h.run(PREROUND_MS / 1000 + 0.2);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  h.match.teamScores[0] = 7; // ALPHA is ahead, the teams are 2 v 2
+  const late = h.join('Late One', { loaded: false });
+  assert.equal(late.order.filter((t) => t === S2C.MATCH_START).length, 1);
+  assert.ok(late.order.indexOf(S2C.ROOM_STATE) < late.order.indexOf(S2C.MATCH_START), 'roomState first, then matchStart');
+  assert.equal(late.match.phase, PHASE.LIVE);
+  assert.equal(late.match.mapHash, h.match.mapDef.hash);
+  assert.deepEqual(late.match.teamScores, [7, 0]);
+  assert.equal(h.room.players.get(late.id).team, TEAM.BRAVO, 'level teams: the newcomer reinforces the side that is behind');
+  h.run(0.2);
+  assert.ok(late.snapshots > 0, 'snapshots arrive while still loading');
+  assert.equal(late.self, null, 'but without a body');
+  assert.ok(!a.players.some((p) => p.id === late.id));
+  late.send(C2S.LOADED);
+  h.run(0.2);
+  assert.ok(late.self && late.self.alive, 'the body arrives after loaded');
+  assert.equal(late.self.team, TEAM.BRAVO);
+  assert.ok(a.players.some((p) => p.id === late.id), 'everyone else sees it');
+  assert.ok(a.room.players.find((p) => p.id === late.id).loaded);
+});
+
+test('a join during the end screen gets no matchStart and plays the next match', () => {
+  const h = createHarness({ humans: 2 });
+  const [a] = h.clients;
+  h.run(PREROUND_MS / 1000 + 0.2);
+  h.match.phaseEndsAt = h.match.time + 100;
+  h.run(0.5);
+  assert.equal(h.match.phase, PHASE.POST);
+  const late = h.join('Late One');
+  assert.ok(late.room, 'the joiner is in the room');
+  assert.equal(late.room.phase, 'match');
+  assert.ok(!late.order.includes(S2C.MATCH_START), 'no matchStart during PHASE.POST');
+  assert.ok(!h.match.players.has(late.id), 'and no seat in the ending match');
+  h.run(0.3);
+  assert.equal(late.snapshots, 0);
+  h.run(POSTMATCH_MS / 1000);
+  assert.equal(late.room.phase, 'lobby', 'it waits for the lobby');
+  a.send(C2S.START_MATCH);
+  h.drain();
+  assert.ok(late.order.includes(S2C.MATCH_START));
+  for (const c of h.clients) c.send(C2S.LOADED);
+  h.run(0.2);
+  assert.ok(late.self && late.self.alive);
+});
+
+test('the loadout can still be changed during the pre-round and is re-equipped in place', () => {
+  const h = createHarness({ humans: 2 });
+  const [a, b] = h.clients;
+  h.run(0.5);
+  assert.equal(h.match.phase, PHASE.PREROUND);
+  const before = { x: a.self.x, z: a.self.z, yaw: a.self.yaw };
+  b.events.length = 0;
+  a.send(C2S.SET_LOADOUT, { loadout: { primary: 'hammer', secondary: 'judge', tactical: 'smoke' } });
+  h.run(0.1);
+  assert.deepEqual(a.self.weapons, ['hammer', 'judge']);
+  assert.equal(a.self.tactical, 'smoke');
+  assert.deepEqual({ x: a.self.x, z: a.self.z, yaw: a.self.yaw }, before, 'same place');
+  const spawn = b.events.find((e) => e.type === 'spawn' && e.id === a.id);
+  assert.ok(spawn, 'the others get a spawn event with the new weapons');
+  assert.equal(WEAPON_IDS[spawn.w0], 'hammer');
+  // Garbage falls back to the default loadout instead of being stored.
+  a.send(C2S.SET_LOADOUT, { loadout: { primary: 'p9', secondary: 42, tactical: 'frag' } });
+  assert.deepEqual(h.room.players.get(a.id).loadout, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  // Once live, a change waits for the next spawn.
+  h.run(PREROUND_MS / 1000);
+  a.send(C2S.SET_LOADOUT, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
+  h.run(0.1);
+  assert.deepEqual(a.self.weapons, ['kr7', 'p9']);
+  assert.equal(a.room.players.find((p) => p.id === a.id).loadout.primary, 'longbow');
+});
+
+test('Quick Play creates a public room with bots and starts at once; the next player joins it', () => {
+  const clock = { t: 1000 };
+  const manager = new RoomManager({ now: () => clock.t, bots: stubBots });
+  const a = fakeConn();
+  manager.handle(a, { t: C2S.QUICK_PLAY, name: 'Rook' });
+  const room = manager.get(a.roomCode);
+  assert.ok(room);
+  assert.equal(room.settings.isPublic, true);
+  assert.equal(room.settings.botCount, 7);
+  assert.equal(room.players.size, 8);
+  assert.equal(room.phase, 'match', 'the match starts immediately');
+  const types = a.take().map((m) => m.t);
+  assert.ok(types.includes(S2C.ROOM_STATE) && types.includes(S2C.MATCH_START));
+
+  // A private room with more humans is not a Quick Play target.
+  const p1 = fakeConn();
+  const p2 = fakeConn();
+  manager.handle(p1, { t: C2S.CREATE_ROOM, name: 'Private One', settings: { mapId: 'testrange' } });
+  manager.handle(p2, { t: C2S.JOIN_ROOM, name: 'Private Two', code: p1.roomCode });
+  const b = fakeConn();
+  manager.handle(b, { t: C2S.QUICK_PLAY, name: 'Vik' });
+  assert.equal(b.roomCode, room.code, 'the second Quick Play lands in the public room');
+  assert.equal(manager.size, 2);
+  assert.ok(b.take().some((m) => m.t === S2C.MATCH_START), 'and straight into its match');
+
+  // After the match the room goes again by itself, so nobody waits on an absent host.
+  manager.handle(a, { t: C2S.LOADED });
+  manager.handle(b, { t: C2S.LOADED });
+  const pumpFor = (ms) => {
+    for (let t = 0; t < ms; t += TICK_MS) {
+      clock.t += TICK_MS;
+      manager.pump(clock.t);
+    }
+  };
+  pumpFor(PREROUND_MS + 200);
+  room.match.phaseEndsAt = room.match.time + 50;
+  pumpFor(POSTMATCH_MS + 500);
+  assert.equal(room.phase, 'lobby');
+  const lines = b.take().filter((m) => m.t === S2C.CHAT).map((m) => m.text);
+  assert.ok(lines.includes(`Next match starts in ${AUTO_START_MS / 1000} seconds`), 'the lobby is told');
+  // Somebody who arrives during the intermission is told how long is left of it.
+  pumpFor(AUTO_START_MS - 4000);
+  const c = fakeConn();
+  manager.handle(c, { t: C2S.QUICK_PLAY, name: 'Late' });
+  assert.equal(c.roomCode, room.code);
+  const told = c.take().filter((m) => m.t === S2C.CHAT).map((m) => m.text);
+  assert.ok(told.some((t) => /^Next match starts in [45] seconds$/.test(t)), `the newcomer gets the countdown (${JSON.stringify(told)})`);
+  pumpFor(5000);
+  assert.equal(room.phase, 'match', 'the next match started without a host');
+  assert.equal(room.matchesPlayed, 2);
+  assert.ok(c.take().some((m) => m.t === S2C.MATCH_START));
+});
+
+test('Quick Play prefers a room that is playing over one on its end screen', () => {
+  const clock = { t: 1000 };
+  const manager = new RoomManager({ now: () => clock.t, bots: stubBots });
+  const pumpFor = (ms) => {
+    for (let t = 0; t < ms; t += TICK_MS) {
+      clock.t += TICK_MS;
+      manager.pump(clock.t);
+    }
+  };
+  const a = fakeConn();
+  const a2 = fakeConn();
+  manager.handle(a, { t: C2S.QUICK_PLAY, name: 'First' });
+  manager.handle(a2, { t: C2S.QUICK_PLAY, name: 'Second' });
+  const ending = manager.get(a.roomCode);
+  assert.equal(a2.roomCode, ending.code);
+  manager.handle(a, { t: C2S.LOADED });
+  manager.handle(a2, { t: C2S.LOADED });
+  pumpFor(PREROUND_MS + 200);
+  ending.match.phaseEndsAt = ending.match.time + 50;
+  pumpFor(500);
+  assert.equal(ending.match.phase, PHASE.POST);
+
+  // Nothing is playing: the room on its end screen (two humans) is still better than an empty new one.
+  const b = fakeConn();
+  manager.handle(b, { t: C2S.QUICK_PLAY, name: 'Waits' });
+  assert.equal(b.roomCode, ending.code);
+  const got = b.take();
+  assert.ok(!got.some((m) => m.t === S2C.MATCH_START), 'no matchStart during the end screen');
+  const line = got.filter((m) => m.t === S2C.CHAT).map((m) => m.text).find((t) => /next one starts in about \d+ seconds/.test(t));
+  assert.ok(line, 'but it is told when the next match starts');
+  const seconds = Number(/(\d+) seconds/.exec(line)[1]);
+  assert.ok(seconds > AUTO_START_MS / 1000 && seconds <= (POSTMATCH_MS + AUTO_START_MS) / 1000, `end screen plus intermission (${seconds} s)`);
+
+  // A second public room in the middle of its match: one human only, but it plays now.
+  const host = fakeConn();
+  manager.handle(host, { t: C2S.CREATE_ROOM, name: 'Open Host', settings: { mapId: 'testrange', isPublic: true, botCount: 3 } });
+  manager.handle(host, { t: C2S.START_MATCH });
+  const playing = manager.get(host.roomCode);
+  const d = fakeConn();
+  manager.handle(d, { t: C2S.QUICK_PLAY, name: 'Plays Now' });
+  assert.equal(d.roomCode, playing.code, 'the room that is playing wins over the fuller one that is ending');
+  assert.ok(d.take().some((m) => m.t === S2C.MATCH_START));
+});
+
+test('creating rooms is rate limited per connection and the server caps the room count', () => {
+  const clock = { t: 1000 };
+  const manager = new RoomManager({ now: () => clock.t });
+  const a = fakeConn();
+  for (let i = 0; i < 6; i++) {
+    manager.handle(a, { t: C2S.CREATE_ROOM, name: 'Spammer', settings: { mapId: 'testrange' } });
+    manager.handle(a, { t: C2S.LEAVE_ROOM });
+  }
+  assert.deepEqual(a.errors.map((e) => e.code), [ERR.RATE_LIMIT, ERR.RATE_LIMIT], 'four rooms pass, the rest wait');
+  assert.match(a.errors[0].message, /rooms/i);
+  clock.t += 31000;
+  manager.handle(a, { t: C2S.CREATE_ROOM, name: 'Spammer', settings: { mapId: 'testrange' } });
+  assert.ok(a.roomCode, 'allowed again after the window');
+  manager.handle(a, { t: C2S.LEAVE_ROOM });
+
+  // Many connections from one address share a larger budget.
+  let refused = 0;
+  for (let i = 0; i < 14; i++) {
+    const c = fakeConn('203.0.113.9');
+    manager.handle(c, { t: C2S.CREATE_ROOM, name: 'Same Address', settings: { mapId: 'testrange' } });
+    if (c.errors.some((e) => e.code === ERR.RATE_LIMIT)) refused++;
+    manager.handle(c, { t: C2S.LEAVE_ROOM });
+  }
+  assert.equal(refused, 2, 'twelve rooms per address and minute');
+  assert.equal(manager.size, 0);
+
+  clock.t += 120000;
+  const conns = [];
+  while (manager.size < MAX_ROOMS) {
+    const c = fakeConn();
+    manager.handle(c, { t: C2S.CREATE_ROOM, name: 'Filler', settings: { mapId: 'testrange' } });
+    assert.deepEqual(c.errors, []);
+    conns.push(c);
+  }
+  const extra = fakeConn();
+  manager.handle(extra, { t: C2S.CREATE_ROOM, name: 'Too Many', settings: { mapId: 'testrange' } });
+  manager.handle(extra, { t: C2S.QUICK_PLAY, name: 'Too Many' });
+  assert.deepEqual(extra.errors.map((e) => e.code), [ERR.SERVER_FULL, ERR.SERVER_FULL]);
+  for (const c of conns) manager.leave(c);
+  assert.ok(manager.size <= 12);
+});

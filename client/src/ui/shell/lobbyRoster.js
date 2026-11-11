@@ -1,0 +1,123 @@
+// The lobby's player list: grouped by team in TDM, one list in FFA. Rows are
+// rebuilt only when the roster really changed; pings are patched in place, so
+// the two-second ping refresh never disturbs hover or keyboard focus.
+
+import './lobbyRoster.css';
+import { EV } from '../../../../shared/events.js';
+import { TEAM, TEAM_KEYS } from '../../../../shared/constants.js';
+import { loadoutLabel } from '../../../../shared/loadouts.js';
+import { h, icon, setText, focusEl, focusables } from './dom.js';
+import { button } from './controls.js';
+import { kicker } from './frame.js';
+import { rosterGroups, pingBars, plural } from './model.js';
+
+function pingCell() {
+  const bars = h('span.sh-ping__bars', { 'aria-hidden': 'true' }, [h('i'), h('i'), h('i'), h('i')]);
+  const text = h('span.sh-ping__ms.sh-num');
+  return { el: h('span.sh-ping', null, [bars, text]), bars, text };
+}
+
+/** @param {any} ctx */
+export function createRoster(ctx) {
+  const count = h('span.sh-lobby__count.sh-num');
+  const body = h('div.sh-roster', { data: { nav: 'v' } });
+  const el = h('section.sh-lobby__roster.bl-panel.bl-panel--ticks.sh-block', { style: '--sh-i: 1', 'aria-label': 'Roster' }, [
+    h('header.sh-panelhead', null, [kicker('Roster'), count]),
+    body,
+  ]);
+  /** @type {Map<number, {bars: HTMLElement, text: HTMLElement}>} */
+  const pings = new Map();
+  let signature = '';
+
+  function playerRow(p, you, canKick) {
+    const self = p.id === you;
+    const cell = p.isBot ? null : pingCell();
+    if (cell) pings.set(p.id, cell);
+    const kick =
+      canKick && !self
+        ? button('', { variant: 'ghost', size: 'sm', icon: 'close', sound: 'back', cls: 'sh-roster__kick', title: `Remove ${p.name}`, onClick: () => ctx.events.emit(EV.UI_KICK, { id: p.id }) })
+        : null;
+    if (kick) kick.dataset.player = String(p.id);
+    return h(`div.sh-roster__row${self ? '.sh-roster__row--self' : ''}${p.isBot ? '.sh-roster__row--bot' : ''}`, null, [
+      icon(p.isHost ? 'host' : p.isBot ? 'bot' : 'user', 'sh-roster__icon'),
+      h('span.sh-roster__name', null, [
+        h('span.sh-roster__nametext', { text: p.name }),
+        self ? h('span.bl-tag', { text: 'You' }) : null,
+        p.isHost ? h('span.bl-tag', { text: 'Host' }) : null,
+      ]),
+      h('span.sh-roster__kit', { text: loadoutLabel(p.loadout) }),
+      cell ? cell.el : h('span.sh-ping.sh-ping--bot', { text: 'Bot' }),
+      kick || h('span.sh-roster__nokick'),
+    ]);
+  }
+
+  function openRow() {
+    return h('div.sh-roster__row.sh-roster__row--open', null, [icon('user', 'sh-roster__icon'), h('span', { text: 'Open slot' })]);
+  }
+
+  function paintPings(room) {
+    for (const p of room.players) {
+      const cell = pings.get(p.id);
+      if (!cell) continue;
+      const level = String(pingBars(p.ping));
+      if (cell.bars.dataset.level !== level) cell.bars.dataset.level = level;
+      setText(cell.text, p.ping > 0 ? `${Math.round(p.ping)} ms` : '-- ms');
+    }
+  }
+
+  /**
+   * @param {import('../../../../shared/types.js').RoomState} room
+   * @param {{you: number, host: boolean, canSwitch: boolean}} view
+   */
+  function render(room, view) {
+    setText(count, `${room.players.length} / ${room.maxPlayers}`);
+    const tdm = room.settings.mode === 'tdm';
+    const myTeam = room.players.find((p) => p.id === view.you)?.team || TEAM.NONE;
+    const sig = `${view.you}|${view.host}|${view.canSwitch}|${room.settings.mode}|${room.players.map((p) => `${p.id}:${p.name}:${p.team}:${p.isHost ? 1 : 0}:${p.isBot ? 1 : 0}:${p.loadout.primary}:${p.loadout.secondary}`).join(',')}`;
+    if (sig !== signature) {
+      signature = sig;
+      // Keyboard focus survives the rebuild: the same control if it still exists,
+      // else (the player just removed) the control that took its place in the list.
+      const focused = body.contains(document.activeElement) ? document.activeElement : null;
+      const focusKey = focused ? (focused.dataset.player ? `[data-player="${focused.dataset.player}"]` : focused.dataset.team ? `[data-team="${focused.dataset.team}"]` : '') : '';
+      const focusAt = focused ? focusables(body).indexOf(focused) : -1;
+      pings.clear();
+      const groups = rosterGroups(room.players, room.settings.mode);
+      // Free places are shown as open slots, split evenly between the teams.
+      const open = Math.max(0, room.maxPlayers - room.players.length);
+      const slotsPerGroup = Math.ceil(room.maxPlayers / groups.length);
+      body.replaceChildren(
+        ...groups.map((g) => {
+          const canJoin = tdm && view.canSwitch && g.team !== myTeam;
+          const join = canJoin ? button(`Join ${g.name}`, { variant: 'ghost', size: 'sm', icon: 'swap', sound: 'toggle', onClick: () => ctx.events.emit(EV.UI_SET_TEAM, { team: g.team }) }) : null;
+          if (join) join.dataset.team = String(g.team);
+          return h(`div.sh-roster__group.sh-roster__group--${TEAM_KEYS[g.team]}`, null, [
+            h('div.sh-roster__grouphead', null, [
+              h('span.sh-roster__swatch'),
+              h('span.sh-roster__team', { text: g.name }),
+              h('span.sh-roster__teamcount.sh-num', { text: plural(g.players.length, 'operator', 'operators') }),
+              join,
+            ]),
+            ...g.players.map((p) => playerRow(p, view.you, view.host)),
+            ...Array.from({ length: Math.max(0, Math.min(open, slotsPerGroup - g.players.length)) }, openRow),
+          ]);
+        }),
+      );
+      if (focused) {
+        const list = focusables(body);
+        // After a team switch the button to switch back is the natural place to be.
+        const fallback = focused.dataset.team ? body.querySelector('[data-team]') : list[Math.min(focusAt, list.length - 1)];
+        focusEl((focusKey && body.querySelector(focusKey)) || fallback || null);
+      }
+    }
+    paintPings(room);
+  }
+
+  return {
+    el,
+    render,
+    reset() {
+      signature = '';
+    },
+  };
+}

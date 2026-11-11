@@ -1,0 +1,254 @@
+// Pure presentation logic of the shell (client/src/ui/shell/model.js) and the
+// copy tables next to it. No DOM, no ctx: everything here runs under Node.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, SCORE } from '../shared/constants.js';
+import { normalizeRoomCode } from '../shared/protocol.js';
+import { WEAPONS, WEAPON_IDS, EQUIPMENT, TACTICAL_IDS, LETHAL_ID } from '../shared/weapons.js';
+import {
+  uiScale,
+  cleanRoomCode,
+  formatClock,
+  kdRatio,
+  rulesLine,
+  modeBrief,
+  modeName,
+  outcomeOf,
+  reasonLabel,
+  winnerLine,
+  netStatusView,
+  rosterGroups,
+  matchHonours,
+  pingBars,
+  ordinal,
+  plural,
+  nextTipIndex,
+  weaponSpecs,
+  equipmentSpecs,
+  equipmentNotes,
+  OPTIC_NAMES,
+} from '../client/src/ui/shell/model.js';
+import { TIPS, SETTING_NOTES, CALLSIGN_HELP } from '../client/src/ui/shell/copy.js';
+
+test('uiScale: 1 from the minimum viewport up to the design canvas, proportional above, capped', () => {
+  assert.equal(uiScale(1280, 720), 1);
+  assert.equal(uiScale(1440, 960), 1);
+  assert.equal(uiScale(1920, 1080), 1.125);
+  assert.equal(uiScale(2560, 1440), 1.5);
+  assert.equal(uiScale(3840, 2160), 2.25);
+  assert.equal(uiScale(10000, 10000), 3);
+  // An ultra-wide window scales with its height, a tall one with its width.
+  assert.equal(uiScale(3440, 1440), 1.5);
+  assert.equal(uiScale(1920, 2000), 1.333);
+  // Nonsense sizes (a canvas read before layout) never produce NaN or 0.
+  assert.equal(uiScale(0, 0), 1);
+  assert.equal(uiScale(NaN, 720), 1);
+  assert.equal(uiScale(-5, 720), 1);
+});
+
+test('cleanRoomCode keeps only room-code characters and agrees with normalizeRoomCode', () => {
+  assert.equal(cleanRoomCode('k7m2q'), 'K7M2Q');
+  assert.equal(cleanRoomCode(' k7-m2 q!x'), 'K7M2Q');
+  assert.equal(cleanRoomCode('k7m2qzzz').length, ROOM_CODE_LENGTH);
+  assert.equal(cleanRoomCode(''), '');
+  assert.equal(cleanRoomCode(null), '');
+  // A full cleaned code is exactly what the protocol accepts.
+  const full = cleanRoomCode('k7m2q');
+  assert.equal(normalizeRoomCode(full), full);
+  // Characters the alphabet leaves out (they read like others) are dropped while typing.
+  for (const ch of cleanRoomCode('0O1IL')) assert.ok(normalizeRoomCode(`${ch}${ch}${ch}${ch}${ch}`) !== null, `kept a character the protocol rejects: ${ch}`);
+});
+
+test('formatClock and kdRatio', () => {
+  assert.equal(formatClock(0), '0:00');
+  assert.equal(formatClock(-500), '0:00');
+  assert.equal(formatClock(59999), '0:59');
+  assert.equal(formatClock(60000), '1:00');
+  assert.equal(formatClock(512000), '8:32');
+  assert.equal(formatClock(20 * 60000), '20:00');
+  assert.equal(formatClock(undefined), '0:00');
+  assert.equal(kdRatio(27, 11), '2.45');
+  assert.equal(kdRatio(5, 0), '5.00');
+  assert.equal(kdRatio(0, 0), '0.00');
+});
+
+test('mode copy names the real rules', () => {
+  assert.equal(modeName('tdm'), 'Team Deathmatch');
+  assert.equal(modeName('ffa'), 'Free-For-All');
+  assert.equal(modeName('nope'), 'nope');
+  assert.match(rulesLine('tdm', 50, 10), /50 kills/);
+  assert.match(rulesLine('tdm', 50, 10), /10 minute/);
+  assert.match(modeBrief('tdm'), /Alpha against Bravo/);
+  assert.match(modeBrief('ffa'), /themselves/);
+});
+
+test('outcomeOf derives the local outcome from a MatchResult', () => {
+  const tdm = { mode: 'tdm', draw: false, winnerTeam: TEAM.ALPHA, winnerId: 0 };
+  assert.equal(outcomeOf(tdm, 1, TEAM.ALPHA), 'victory');
+  assert.equal(outcomeOf(tdm, 2, TEAM.BRAVO), 'defeat');
+  assert.equal(outcomeOf(tdm, 3, TEAM.NONE), 'defeat');
+  assert.equal(outcomeOf({ ...tdm, draw: true }, 1, TEAM.ALPHA), 'draw');
+  const ffa = { mode: 'ffa', draw: false, winnerTeam: 0, winnerId: 4 };
+  assert.equal(outcomeOf(ffa, 4, 0), 'victory');
+  assert.equal(outcomeOf(ffa, 5, 0), 'defeat');
+  // Nobody won (everyone left): never a victory for player id 0.
+  assert.equal(outcomeOf({ ...ffa, winnerId: 0 }, 0, 0), 'defeat');
+  assert.equal(outcomeOf(null, 1, 1), 'draw');
+});
+
+test('reasonLabel and winnerLine', () => {
+  assert.equal(reasonLabel('score'), 'Score limit reached');
+  assert.equal(reasonLabel('time'), 'Time expired');
+  assert.equal(reasonLabel('forfeit'), 'Opposition withdrew');
+  assert.equal(reasonLabel('anything'), 'Match complete');
+  const rows = [{ id: 4, name: 'Rook' }, { id: 1, name: 'Vik' }];
+  assert.equal(winnerLine({ mode: 'tdm', draw: false, winnerTeam: TEAM.BRAVO, winnerId: 0, rows }), `${TEAM_NAMES[TEAM.BRAVO]} wins the match`);
+  assert.equal(winnerLine({ mode: 'ffa', draw: false, winnerTeam: 0, winnerId: 4, rows }), 'Rook takes the match');
+  assert.equal(winnerLine({ mode: 'ffa', draw: false, winnerTeam: 0, winnerId: 9, rows }), 'Match complete');
+  assert.match(winnerLine({ mode: 'tdm', draw: true, winnerTeam: 0, winnerId: 0, rows }), /level/);
+  assert.equal(winnerLine(null), '');
+});
+
+test('netStatusView: only an open connection is online', () => {
+  const open = netStatusView({ status: 'open', ping: 23.6, available: true });
+  assert.deepEqual([open.online, open.tone, open.text, open.detail], [true, 'good', 'Online', '24 ms']);
+  const first = netStatusView({ status: 'connecting', attempt: 1, available: true });
+  assert.deepEqual([first.online, first.tone, first.text], [false, 'warn', 'Connecting']);
+  const again = netStatusView({ status: 'connecting', attempt: 3, available: true });
+  assert.deepEqual([again.text, again.detail], ['Reconnecting', 'Attempt 3']);
+  assert.equal(netStatusView({ status: 'closed', available: true }).tone, 'danger');
+  assert.equal(netStatusView({ status: 'idle', available: true }).online, false);
+  // Offline mode and a missing net module are never "online", whatever the status says.
+  assert.equal(netStatusView({ status: 'open', offline: true }).online, false);
+  assert.equal(netStatusView({ status: 'open', available: false }).online, false);
+  assert.ok(netStatusView({ status: 'open', ping: -4, available: true }).detail.startsWith('0'));
+});
+
+test('rosterGroups: two teams in TDM, one list in FFA', () => {
+  const players = [
+    { id: 1, team: TEAM.ALPHA },
+    { id: 2, team: TEAM.BRAVO },
+    { id: 3, team: TEAM.ALPHA },
+  ];
+  const tdm = rosterGroups(players, 'tdm');
+  assert.deepEqual(tdm.map((g) => [g.team, g.name, g.players.map((p) => p.id)]), [
+    [TEAM.ALPHA, TEAM_NAMES[TEAM.ALPHA], [1, 3]],
+    [TEAM.BRAVO, TEAM_NAMES[TEAM.BRAVO], [2]],
+  ]);
+  const ffa = rosterGroups(players, 'ffa');
+  assert.equal(ffa.length, 1);
+  assert.equal(ffa[0].team, TEAM.NONE);
+  assert.equal(ffa[0].players.length, 3);
+  assert.notEqual(ffa[0].players, players, 'returns a copy');
+});
+
+test('matchHonours: the leader of each column, ties to the higher-placed row, empty columns left out', () => {
+  const rows = [
+    { id: 1, name: 'Vik', team: 1, kills: 20, assists: 3, headshots: 4, bestStreak: 6 },
+    { id: 2, name: 'Rook', team: 2, kills: 20, assists: 9, headshots: 7, bestStreak: 6 },
+    { id: 3, name: 'Quill', team: 2, kills: 4, assists: 1, headshots: 0, bestStreak: 2 },
+  ];
+  const got = matchHonours(rows);
+  assert.deepEqual(got.map((a) => [a.key, a.id, a.value]), [
+    ['kills', 1, 20],
+    ['headshots', 2, 7],
+    ['bestStreak', 1, 6],
+    ['assists', 2, 9],
+  ]);
+  assert.equal(got[0].label, 'Most kills');
+  assert.equal(got[1].team, 2);
+  const quiet = matchHonours([{ id: 1, name: 'Vik', team: 1, kills: 2, assists: 0, headshots: 0, bestStreak: 1 }]);
+  assert.deepEqual(quiet.map((a) => a.key), ['kills', 'bestStreak']);
+  assert.deepEqual(matchHonours([]), []);
+  assert.deepEqual(matchHonours(undefined), []);
+});
+
+test('pingBars, ordinal, plural', () => {
+  assert.deepEqual([0, -1, 12, 49, 50, 89, 90, 149, 150, 900].map(pingBars), [0, 0, 4, 4, 3, 3, 2, 2, 1, 1]);
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st', '111th']);
+  assert.equal(plural(1, 'bot', 'bots'), '1 bot');
+  assert.equal(plural(0, 'bot', 'bots'), '0 bots');
+  assert.equal(plural(5, 'player', 'players'), '5 players');
+});
+
+test('nextTipIndex never repeats the tip just shown and stays in range', () => {
+  for (const r of [0, 0.2, 0.5, 0.999999]) {
+    for (let last = -1; last < 6; last++) {
+      const i = nextTipIndex(6, last, () => r);
+      assert.ok(i >= 0 && i < 6, `index ${i} out of range`);
+      assert.notEqual(i, last);
+    }
+  }
+  assert.equal(nextTipIndex(1, 0, () => 0.7), 0);
+  assert.equal(nextTipIndex(0, -1, () => 0.7), 0);
+  // A generator that returns exactly 1 must not index past the end.
+  assert.equal(nextTipIndex(4, -1, () => 1), 0);
+});
+
+test('weaponSpecs and equipmentSpecs describe every catalogue entry with finite numbers', () => {
+  for (const id of WEAPON_IDS) {
+    const specs = weaponSpecs(WEAPONS[id]);
+    assert.equal(specs.length, 6, id);
+    for (const [label, value] of specs) {
+      assert.ok(label && value, `${id}: empty spec`);
+      assert.doesNotMatch(value, /NaN|undefined|Infinity/, `${id} ${label}: ${value}`);
+    }
+    assert.ok(OPTIC_NAMES[WEAPONS[id].optic], `${id}: optic "${WEAPONS[id].optic}" has no display name`);
+    for (const key of ['damage', 'range', 'fireRate', 'mobility', 'control']) {
+      const v = WEAPONS[id].ui[key];
+      assert.ok(v >= 0 && v <= 100, `${id}.ui.${key} = ${v} does not fit a 0..100 stat bar`);
+    }
+  }
+  assert.match(weaponSpecs(WEAPONS.hammer).find(([l]) => l === 'Reload')[1], /shell/);
+  assert.match(weaponSpecs(WEAPONS.hammer).find(([l]) => l === 'Damage')[1], / x /);
+  for (const id of [...TACTICAL_IDS, LETHAL_ID]) {
+    for (const [label, value] of equipmentSpecs(EQUIPMENT[id])) {
+      assert.ok(label && value, `${id}: empty spec`);
+      assert.doesNotMatch(value, /NaN|undefined|Infinity/, `${id} ${label}: ${value}`);
+    }
+  }
+  assert.ok(equipmentSpecs(EQUIPMENT.smoke).some(([l]) => l === 'Duration'));
+  assert.ok(equipmentSpecs(EQUIPMENT.flash).some(([l]) => l === 'Blind time'));
+});
+
+test('equipmentNotes: sentences for both tactical grenades, quoting the catalogue numbers', () => {
+  const flash = equipmentNotes(EQUIPMENT.flash);
+  const smoke = equipmentNotes(EQUIPMENT.smoke);
+  for (const lines of [flash, smoke]) {
+    assert.ok(lines.length >= 2);
+    for (const line of lines) {
+      assert.match(line, /[.]$/);
+      assert.doesNotMatch(line, /NaN|undefined|Infinity/);
+    }
+  }
+  assert.ok(flash[0].includes(`${EQUIPMENT.flash.fullRadius} m`) && flash[0].includes(`${EQUIPMENT.flash.radius} m`));
+  assert.ok(flash[1].includes(EQUIPMENT.flash.maxDuration.toFixed(1)));
+  assert.ok(smoke[0].includes(EQUIPMENT.smoke.growTime.toFixed(1)) && smoke[0].includes(EQUIPMENT.smoke.fadeTime.toFixed(1)));
+  // Every tactical choice has notes; the lethal has its own line in the footer instead.
+  for (const id of TACTICAL_IDS) assert.ok(equipmentNotes(EQUIPMENT[id]).length > 0, `${id} has no notes`);
+  assert.deepEqual(equipmentNotes(EQUIPMENT[LETHAL_ID]), []);
+});
+
+test('copy: tips are real sentences that agree with the catalogue, every setting has a note', () => {
+  assert.ok(TIPS.length >= 12, 'enough tips to rotate through a long load');
+  assert.equal(new Set(TIPS).size, TIPS.length, 'no duplicate tips');
+  for (const tip of TIPS) {
+    assert.ok(tip.length >= 30 && tip.length <= 140, `tip length ${tip.length}: ${tip}`);
+    assert.match(tip, /[.]$/, `tip must end a sentence: ${tip}`);
+    assert.doesNotMatch(tip, /TODO|lorem|placeholder/i);
+  }
+  // Numbers the tips quote come from shared/, so a balance change shows up here.
+  const fuse = TIPS.find((t) => /fuse/.test(t));
+  assert.ok(fuse && fuse.includes(String(EQUIPMENT.frag.fuse)), `the frag fuse tip must quote ${EQUIPMENT.frag.fuse} s`);
+  const headshot = TIPS.find((t) => /head is worth/.test(t));
+  assert.ok(headshot && headshot.includes(String(SCORE.HEADSHOT)), `the headshot tip must quote ${SCORE.HEADSHOT} points`);
+  const assist = TIPS.find((t) => /^Assists count/.test(t));
+  assert.ok(assist && assist.includes(String(SCORE.ASSIST)), `the assist tip must quote ${SCORE.ASSIST} points`);
+  for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'adsToggle', 'crouchToggle', 'fov', 'quality', 'showFps', 'showPing', 'volMaster', 'volEffects', 'volAmbience', 'volUi', 'muted']) {
+    assert.ok(SETTING_NOTES[key] && SETTING_NOTES[key].length > 10, `setting "${key}" has no explanatory note`);
+  }
+  // CONTRACT 9.12: the quality control says what only applies at the next map load.
+  assert.match(SETTING_NOTES.quality, /next map load/);
+  assert.match(CALLSIGN_HELP, /2 to 16/);
+});

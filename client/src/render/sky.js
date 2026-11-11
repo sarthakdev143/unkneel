@@ -1,0 +1,302 @@
+// The sky, twice (CONTRACT 9.4 "the sky as a light source"):
+//   - the VISIBLE sky: the three Sky addon in its own colour on a dome that
+//     follows the camera, scaled to the same radiance the lighting uses and
+//     dissolved into the fog colour at the horizon;
+//   - the LIGHTING sky: a second instance without sun disc, desaturated to 30%,
+//     captured into a PMREM and used as scene.environment.
+// desaturateSky() and measureSkyIrradiance() are ports of client/dev/stage.js,
+// so engine.setLighting(DEFAULT_LIGHTING) lights an asset exactly like the viewer.
+
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+
+/** Clear-sky fill relative to direct sun on a horizontal surface (about 1 : 5 outdoors). */
+export const SKY_TO_SUN = 0.19;
+/** measureSkyIrradiance() of the lighting sky for DEFAULT_LIGHTING; the fallback when float read-back is unavailable. */
+export const SKY_IRRADIANCE_DEFAULT = 8.834;
+/** Saturation kept in the lighting copy: moves the addon's 0.19 : 0.47 : 1 irradiance to 0.60 : 0.74 : 1. */
+const SKY_FILL_SATURATION = 0.3;
+const SKY_OUTPUT = 'gl_FragColor = vec4( texColor, 1.0 );';
+const SKY_UNIFORM = 'uniform float showSunDisc;';
+/** Radiance ceiling of the sun disc: inside half-float range, and a bounded source for bloom. */
+const SKY_MAX_RADIANCE = 48;
+/**
+ * Soft shoulder on the visible dome (the disc excepted). Around a low sun the
+ * addon's aureole runs to hundreds of times the dome's level, which would put
+ * a featureless white hole a third of the screen wide into the sky. Above a
+ * knee set relative to the dome's median, radiance rolls off toward
+ * knee + SKY_SHOULDER and keeps its colour: the glow stays a glow and the
+ * disc stays visible inside it.
+ */
+/** The addon's blue is purer than any real sky; the dome that is looked at keeps this much of its saturation. */
+const SKY_VISIBLE_SATURATION = 0.86;
+const SKY_KNEE_MEDIANS = 3.5;
+const SKY_KNEE_MIN = 0.25;
+const SKY_KNEE_MAX = 1.1;
+const SKY_SHOULDER = 1.5;
+const DOME_SIZE = 4000;
+const MEASURE_SIZE = 16;
+/**
+ * Ceiling of the lighting sky's radiance, as a multiple of the dome's median.
+ * A low sun in a hazy sky (golden hour: high turbidity and mie) puts a forward-
+ * scattering aureole around the sun that is a thousand times brighter than
+ * the rest of the dome. That aureole is sunlight, which the DirectionalLight
+ * already delivers; left in, it dominates the measured irradiance, the whole
+ * dome is scaled down to compensate and every shaded surface goes black.
+ * DEFAULT_LIGHTING peaks at 21x its median, so the pinned stage is unchanged.
+ */
+const LIGHT_CAP_MEDIANS = 24;
+
+function configure(sky, preset, sunDir, sunDisc) {
+  const u = sky.material.uniforms;
+  u.turbidity.value = preset.skyTurbidity;
+  u.rayleigh.value = preset.skyRayleigh;
+  u.mieCoefficient.value = preset.skyMie;
+  u.mieDirectionalG.value = preset.skyMieG;
+  u.sunPosition.value.copy(sunDir);
+  // r187 draws clouds by default; LightingPreset has no cloud fields.
+  if (u.cloudCoverage) u.cloudCoverage.value = 0;
+  if (u.showSunDisc) u.showSunDisc.value = sunDisc ? 1 : 0;
+}
+
+/** Identifiers of the addon's fragment shader that the two patches below build on. */
+const SKY_SYMBOLS = ['texColor', 'sundiscColor', 'cosTheta', 'direction', 'vSunDirection'];
+
+/**
+ * True when a Sky addon fragment shader still has the lines and names the
+ * patches rely on (a test runs this against the installed three).
+ * @param {string} fragmentShader
+ */
+export function skyShaderPatchable(fragmentShader) {
+  return fragmentShader.includes(SKY_OUTPUT) && fragmentShader.includes(SKY_UNIFORM) && SKY_SYMBOLS.every((name) => fragmentShader.includes(name));
+}
+
+function patchable(material) {
+  return skyShaderPatchable(material.fragmentShader);
+}
+
+/**
+ * The lighting sky: colour pulled toward its own luminance (luminance unchanged).
+ * @returns {boolean} false when the addon's shader no longer has the expected lines
+ */
+function desaturateSky(sky) {
+  const material = sky.material;
+  material.uniforms.fillSaturation = { value: SKY_FILL_SATURATION };
+  material.uniforms.lightCap = { value: 1e9 };
+  if (!patchable(material)) return false;
+  material.fragmentShader = material.fragmentShader
+    .replace(SKY_UNIFORM, `${SKY_UNIFORM}\n\t\tuniform float fillSaturation;\n\t\tuniform float lightCap;`)
+    .replace(
+      SKY_OUTPUT,
+      `float fillLuminance = dot( texColor, vec3( 0.2126, 0.7152, 0.0722 ) );
+			float fillLimit = min( 1.0, lightCap / max( fillLuminance, 1e-6 ) );
+			gl_FragColor = vec4( mix( vec3( fillLuminance ), texColor, fillSaturation ) * fillLimit, 1.0 );`,
+    );
+  material.needsUpdate = true;
+  return true;
+}
+
+/**
+ * The visible sky: scaled to scene radiance, hazed into the fog colour toward
+ * the horizon (less so around the sun, whose glow belongs to the sky), clamped.
+ */
+function hazeSky(sky) {
+  const material = sky.material;
+  const u = material.uniforms;
+  u.skyScale = { value: 0.09 };
+  u.hazeColor = { value: new THREE.Color(0.5, 0.55, 0.6) };
+  u.hazeFalloff = { value: 10 };
+  u.hazeAmount = { value: 1 };
+  u.skyKnee = { value: SKY_KNEE_MAX };
+  if (!patchable(material)) return false;
+  material.fragmentShader = material.fragmentShader
+    .replace(SKY_UNIFORM, `${SKY_UNIFORM}\n\t\tuniform float skyScale;\n\t\tuniform vec3 hazeColor;\n\t\tuniform float hazeFalloff;\n\t\tuniform float hazeAmount;\n\t\tuniform float skyKnee;`)
+    .replace(
+      SKY_OUTPUT,
+      `vec3 skyDome = ( texColor - sundiscColor ) * skyScale;
+			float domeLuminance = dot( skyDome, vec3( 0.2126, 0.7152, 0.0722 ) );
+			float domeOver = max( domeLuminance - skyKnee, 0.0 );
+			float domeShaped = min( domeLuminance, skyKnee ) + domeOver / ( 1.0 + domeOver / ${SKY_SHOULDER.toFixed(2)} );
+			skyDome = mix( vec3( domeLuminance ), skyDome, ${SKY_VISIBLE_SATURATION.toFixed(2)} ) * ( domeShaped / max( domeLuminance, 1e-6 ) );
+			vec3 skyRadiance = skyDome + min( sundiscColor * skyScale, vec3( ${SKY_MAX_RADIANCE.toFixed(1)} ) );
+			float hazeHeight = max( direction.y, 0.0 );
+			float haze = hazeAmount * exp( - hazeHeight * hazeFalloff );
+			haze *= 1.0 - 0.75 * smoothstep( 0.55, 1.0, cosTheta ) * step( 0.0, vSunDirection.y + 0.05 );
+			skyRadiance = mix( skyRadiance, hazeColor, clamp( haze, 0.0, 1.0 ) );
+			gl_FragColor = vec4( skyRadiance, 1.0 );`,
+    );
+  material.needsUpdate = true;
+  return true;
+}
+
+const measuredRgb = [0, 0, 0];
+/** Luminance of every upper-hemisphere texel of the last measurement (for the median). */
+const measuredLum = new Float32Array(MEASURE_SIZE * MEASURE_SIZE * 5);
+let measuredCount = 0;
+
+function medianLuminance() {
+  if (measuredCount === 0) return 0;
+  const sorted = measuredLum.slice(0, measuredCount).sort();
+  return sorted[measuredCount >> 1];
+}
+
+/**
+ * Luminance-weighted, cosine-weighted irradiance of a sky scene on an
+ * upward-facing surface: rendered once straight up and four times toward the
+ * horizon into a small float target. Returns 0 when float targets cannot be read.
+ */
+function measureSkyIrradiance(renderer, skyScene) {
+  const N = MEASURE_SIZE;
+  let target = null;
+  try {
+    if (!renderer.extensions.has('EXT_color_buffer_float')) return 0;
+    target = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType, depthBuffer: false });
+    const cam = new THREE.PerspectiveCamera(90, 1, 1, DOME_SIZE * 2);
+    const buf = new Float32Array(N * N * 4);
+    const looks = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+    let total = 0;
+    measuredRgb[0] = measuredRgb[1] = measuredRgb[2] = 0;
+    measuredCount = 0;
+    for (let k = 0; k < looks.length; k++) {
+      cam.up.set(0, k === 0 ? 0 : 1, k === 0 ? -1 : 0);
+      cam.lookAt(looks[k][0], looks[k][1], looks[k][2]);
+      cam.updateMatrixWorld();
+      renderer.setRenderTarget(target);
+      renderer.clear();
+      renderer.render(skyScene, cam);
+      renderer.readRenderTargetPixels(target, 0, 0, N, N, buf);
+      for (let j = 0; j < N; j++) {
+        for (let i = 0; i < N; i++) {
+          const a = ((i + 0.5) / N) * 2 - 1;
+          const b = ((j + 0.5) / N) * 2 - 1; // +1 = the top row of the image
+          const len = Math.sqrt(1 + a * a + b * b);
+          // Height of this texel's direction: the view axis for the zenith shot, the image row otherwise.
+          const cos = (k === 0 ? 1 : b) / len;
+          if (cos <= 0) continue;
+          const solidAngle = 4 / (N * N) / (len * len * len);
+          const o = (j * N + i) * 4;
+          const lum = 0.2126 * buf[o] + 0.7152 * buf[o + 1] + 0.0722 * buf[o + 2];
+          if (!Number.isFinite(lum)) continue;
+          measuredLum[measuredCount++] = lum;
+          total += lum * cos * solidAngle;
+          for (let c = 0; c < 3; c++) measuredRgb[c] += buf[o + c] * cos * solidAngle;
+        }
+      }
+    }
+    return total;
+  } catch {
+    return 0;
+  } finally {
+    renderer.setRenderTarget(null);
+    target?.dispose();
+  }
+}
+
+/**
+ * @param {THREE.WebGLRenderer} renderer
+ */
+export function createSky(renderer) {
+  const dome = new Sky();
+  dome.name = 'engine-sky';
+  dome.scale.setScalar(DOME_SIZE);
+  dome.frustumCulled = false;
+  dome.matrixAutoUpdate = false;
+  // Last of the opaque list: only pixels nothing else covered run the scattering shader.
+  dome.renderOrder = 1e6;
+  dome.castShadow = false;
+  dome.receiveShadow = false;
+  dome.material.fog = false;
+  const hazed = hazeSky(dome);
+
+  const lightSky = new Sky();
+  lightSky.scale.setScalar(DOME_SIZE);
+  const desaturated = desaturateSky(lightSky);
+  const lightScene = new THREE.Scene();
+  lightScene.add(lightSky);
+
+  const sunDir = new THREE.Vector3(0, 1, 0);
+  let envTarget = null;
+  const notes = [];
+  if (!hazed || !desaturated) notes.push('the Sky addon shader changed: sky scaling / desaturation is off');
+
+  /** Numbers of the last apply(), for engine.info. */
+  const last = { irradiance: SKY_IRRADIANCE_DEFAULT, median: 0, cap: 0, measured: false, skyScale: 0 };
+
+  return {
+    dome,
+    notes,
+    last,
+    /** Linear RGB irradiance of the last measured lighting sky (the hue of every shadow). */
+    irradianceRgb: measuredRgb,
+
+    /**
+     * Rebuild both skies for a lighting preset.
+     * @param {import('../../../shared/types.js').LightingPreset} preset
+     * @param {THREE.Color} fogColor linear fog colour (the horizon the dome dissolves into)
+     * @returns {{texture: THREE.Texture, intensity: number, irradiance: number, measured: boolean}}
+     */
+    apply(preset, fogColor) {
+      sunDir.set(preset.sunDir[0], preset.sunDir[1], preset.sunDir[2]).normalize();
+      configure(lightSky, preset, sunDir, false);
+      configure(dome, preset, sunDir, true);
+
+      // Measure the dome as the addon draws it, cap the aureole relative to the
+      // dome's median, then measure what is actually captured.
+      const capUniform = lightSky.material.uniforms.lightCap;
+      capUniform.value = 1e9;
+      let measured = measureSkyIrradiance(renderer, lightScene);
+      const median = medianLuminance();
+      if (measured > 1e-3 && median > 1e-6) {
+        capUniform.value = median * LIGHT_CAP_MEDIANS;
+        measured = measureSkyIrradiance(renderer, lightScene);
+      }
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const next = pmrem.fromScene(lightScene, 0, 1, DOME_SIZE * 2);
+      pmrem.dispose();
+      const irradiance = measured > 1e-3 ? measured : SKY_IRRADIANCE_DEFAULT;
+      // With ambientIntensity 1 the sky lights an upward surface with 19% of the sun's irradiance.
+      const physical = (SKY_TO_SUN * preset.sunIntensity) / irradiance;
+      const intensity = preset.ambientIntensity * physical;
+
+      const u = dome.material.uniforms;
+      // The sky that is looked at is as bright as the light it gives (within
+      // reason: a map that all but switches its ambient off still has a sky).
+      u.skyScale.value = physical * Math.min(6, Math.max(0.35, preset.ambientIntensity));
+      u.skyKnee.value = Math.min(SKY_KNEE_MAX, Math.max(SKY_KNEE_MIN, SKY_KNEE_MEDIANS * median * u.skyScale.value));
+      u.hazeColor.value.copy(fogColor);
+      // Denser fog stands taller on the horizon.
+      u.hazeFalloff.value = Math.min(22, Math.max(4.5, 0.06 / Math.max(preset.fogDensity, 1e-4)));
+      u.hazeAmount.value = preset.fogDensity > 0 ? 1 : 0;
+
+      envTarget?.dispose();
+      envTarget = next;
+      last.irradiance = irradiance;
+      last.median = median;
+      last.cap = capUniform.value;
+      last.measured = measured > 1e-3;
+      last.skyScale = u.skyScale.value;
+      return { texture: next.texture, intensity, irradiance, measured: last.measured };
+    },
+
+    /** After a context loss the captured environment no longer exists on the GPU: drop it without deleting. */
+    forget() {
+      envTarget = null;
+    },
+
+    /** Keep the dome centred on the eye (its shader pins depth to the far plane). */
+    follow(camera) {
+      dome.position.copy(camera.position);
+      dome.updateMatrix();
+      dome.updateMatrixWorld(true);
+    },
+
+    dispose() {
+      envTarget?.dispose();
+      envTarget = null;
+      dome.geometry.dispose();
+      dome.material.dispose();
+      lightSky.geometry.dispose();
+      lightSky.material.dispose();
+    },
+  };
+}

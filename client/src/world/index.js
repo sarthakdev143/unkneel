@@ -1,0 +1,454 @@
+// ctx.environment (CONTRACT 9.7): turns a MapDef into what the player sees.
+//
+//   buildMap     static world (one merged, light-baked mesh per surface), ramps,
+//                opening trim and copings, every prop, static decals, cables,
+//                light fixtures, water and the backdrop beyond the walls;
+//                time-sliced, cancellable, with labelled progress
+//   buildProp    one catalogue prop as a stand-alone object (the prop registry)
+//   getSkyVisibility   baked sky visibility at a point, for the viewmodel, fx
+//                and the engine's exposure
+//
+// Layout: staticWorld.js (mesher) + worldTrim.js + lightBake.js; propRegistry.js
+// + propPlacer.js + props/ (toolkit and one file per prop); decals.js with its
+// atlas; cables.js, fixtures.js, water.js, backdrop.js; materialAccess.js is
+// the only place that talks to ctx.materials.
+
+import * as THREE from 'three';
+import { EV } from '../../../shared/events.js';
+import { RENDER_ORDER } from '../../../shared/constants.js';
+import { PROPS, PROP_IDS } from '../../../shared/props.js';
+import { createWorld } from '../../../shared/sim/world.js';
+import { createSlicer } from './util.js';
+import { createMaterialAccess } from './materialAccess.js';
+import { meshStaticWorld, CELL } from './staticWorld.js';
+import { buildTrimSolids, meshRamps } from './worldTrim.js';
+import { bakeSamples, createBaker, createSkyField } from './lightBake.js';
+import { createPropRegistry } from './propRegistry.js';
+import { buildSingleProp, emitMarkings, placeProps } from './propPlacer.js';
+import { createDecalLayer } from './decals.js';
+import { buildCables } from './cables.js';
+import { buildFixtures } from './fixtures.js';
+import { buildWater } from './water.js';
+import { backdropSurfaces, buildBackdrop } from './backdrop.js';
+
+/** Draw calls the contract gives to props, decals, water, cables, fixtures and backdrop together. */
+const DRESSING_DRAW_BUDGET = 110;
+/** CONTRACT 9.7: triangles of everything the environment draws for one map. */
+const TRIANGLE_BUDGET = 450000;
+/** Of those, kept for decals (2), cables (1), fixtures (2), water (1) and the backdrop (terrain, three surfaces, tree cards, plumes: 6). */
+const RESERVED_DRAWS = 12;
+const DEFAULT_BAKE_RAYS = 16;
+
+export function createEnvironment() {
+  /** @type {any} */
+  let ctx = null;
+  let buildToken = 0;
+  /** @type {{world: any, field: ReturnType<typeof createSkyField>}|null} */
+  let sky = null;
+  /** @type {Array<() => void>} */
+  const subscriptions = [];
+  /** Geometries and textures of objects handed out by buildProp(). */
+  const loose = [];
+  /** Used when no engine provides the shared wind uniforms. */
+  const localUniforms = { time: { value: 0 }, windDir: { value: new THREE.Vector2(1, 0) }, windStrength: { value: 0.3 } };
+  const uniforms = () => {
+    const u = ctx?.engine?.uniforms;
+    return u && u.time && u.windDir && u.windStrength ? u : localUniforms;
+  };
+  const report = (source, err) => {
+    if (ctx?.debug?.reportError) ctx.debug.reportError(source, err);
+    else console.error(source, err);
+  };
+  const access = createMaterialAccess(() => ctx);
+  const registry = createPropRegistry({ report, tileSize: access.tileSize, uniforms });
+  /** @type {Promise<void>} resolves when every prop builder file has been tried */
+  let propsReady = Promise.resolve();
+  let lastBuild = null;
+
+  const quality = () => {
+    try {
+      return ctx?.engine?.getQuality?.()?.params || null;
+    } catch {
+      return null;
+    }
+  };
+
+  function skyFor(world) {
+    if (!world) return null;
+    if (!sky || sky.world !== world) sky = { world, field: createSkyField(world) };
+    return sky.field;
+  }
+
+  /**
+   * @param {import('../../../shared/types.js').MapDef} mapDef
+   * @param {{onProgress?: (fraction: number, label: string) => void, isCancelled?: () => boolean}} [opts]
+   * @returns {Promise<any>} MapHandle, or null when cancelled
+   */
+  async function buildMap(mapDef, opts = {}) {
+    const started = performance.now();
+    const token = ++buildToken;
+    const onProgress = (fraction, label) => {
+      try {
+        opts.onProgress?.(fraction, label);
+      } catch (err) {
+        report('environment: onProgress', err);
+      }
+    };
+    const slicer = createSlicer(() => token !== buildToken || !!opts.isCancelled?.());
+    env.current?.dispose();
+    env.current = null;
+
+    const group = new THREE.Group();
+    group.name = `map:${mapDef.id}`;
+    /** Everything this build created and must free: on cancel, on failure and in MapHandle.dispose(). */
+    const owned = { geometries: [], textures: [], materials: [], updates: [] };
+    let disposed = false;
+    const disposeAll = () => {
+      if (disposed) return;
+      disposed = true;
+      group.removeFromParent();
+      for (const g of owned.geometries) g.dispose();
+      for (const t of owned.textures) t.dispose();
+      for (const m of owned.materials) m.dispose();
+      owned.updates.length = 0;
+      group.clear();
+    };
+    const add = (object) => {
+      if (object) group.add(object);
+    };
+    const adopt = (part) => {
+      if (!part) return;
+      for (const o of part.objects || []) add(o);
+      owned.geometries.push(...(part.geometries || []));
+      owned.textures.push(...(part.textures || []));
+      owned.materials.push(...(part.materials || []));
+      if (part.update) owned.updates.push(part.update);
+    };
+
+    try {
+      // ---- 0. materials ------------------------------------------------------
+      onProgress(0, 'Generating materials');
+      slicer.stage = 'materials';
+      slicer.suspend();
+      await propsReady;
+      slicer.resume();
+      if (await slicer.pause()) return null;
+      // The app's collision world when it is this map's; otherwise (previews, tests) a private one for the bake.
+      slicer.stage = 'collision world';
+      const world = ctx?.world && ctx.world.mapDef === mapDef ? ctx.world : createWorld(mapDef);
+      if (await slicer.pause()) return null;
+      slicer.stage = 'trim';
+      const trims = buildTrimSolids(mapDef);
+      if (await slicer.pause()) return null;
+      slicer.stage = 'prop models';
+      const warm = new Set();
+      for (const s of mapDef.solids) warm.add(s.surface);
+      for (const s of trims) warm.add(s.surface);
+      for (const r of mapDef.ramps) warm.add(r.surface);
+      // Prop models are built here too, so the surfaces and finishes they use are known before the warm-up.
+      const used = new Map();
+      for (const inst of mapDef.props) {
+        const def = PROPS[inst.type];
+        if (!def) continue;
+        const meta = registry.meta(inst.type);
+        const shapes = Math.max(1, meta.shapes | 0);
+        const key = `${inst.type}|${meta.variantTint ? def.variants[0] : inst.variant}|${shapes > 1 ? (inst.seed >>> 0) % shapes : 0}`;
+        if (!used.has(key)) used.set(key, { id: inst.type, variant: meta.variantTint ? def.variants[0] : inst.variant, shape: shapes > 1 ? (inst.seed >>> 0) % shapes : 0 });
+      }
+      let n = 0;
+      for (const u of used.values()) {
+        slicer.stage = `prop models: ${u.id}`;
+        const model = await registry.modelSliced(u.id, u.variant, u.shape, slicer);
+        if (slicer.cancelled) return null;
+        for (const part of model?.parts || []) {
+          const id = access.warmId(part.desc);
+          if (id) warm.add(id);
+        }
+        if (slicer.due()) {
+          onProgress(0.08 * (++n / used.size), 'Generating materials');
+          if (await slicer.pause()) return null;
+        }
+      }
+      warm.add('finish:rubber').add('finish:paint').add('finish:steel_worn');
+      for (const id of backdropSurfaces(mapDef)) warm.add(id);
+      slicer.stage = 'materials';
+      slicer.suspend();
+      try {
+        await ctx?.materials?.warmup?.([...warm], (f) => onProgress(0.08 + 0.2 * f, 'Generating materials'));
+      } catch (err) {
+        report('environment: materials.warmup', err);
+      }
+      slicer.resume();
+      access.sync();
+      if (await slicer.pause()) return null;
+
+      // ---- 1. static world -----------------------------------------------------
+      onProgress(0.28, 'Building geometry');
+      slicer.stage = 'mesher';
+      const tileSize = (id) => access.tileSize(id);
+      const mesh = await meshStaticWorld(mapDef, { extraSolids: trims, tileSize, slicer, onProgress: (f) => onProgress(0.28 + 0.14 * f, 'Building geometry') });
+      if (!mesh) return null;
+      if (await slicer.pause()) return null;
+      meshRamps(mapDef, mesh, tileSize, CELL + 0.25);
+      if (await slicer.pause()) return null;
+
+      // ---- 2. baked light ------------------------------------------------------
+      onProgress(0.42, 'Baking light');
+      slicer.stage = 'bake';
+      const rays = quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS;
+      const baker = world ? createBaker(world, /** @type {any} */ (skyFor(world)), rays) : null;
+      let bake = null;
+      const bakeStart = performance.now();
+      if (baker) {
+        bake = await bakeSamples({ baker, samples: mesh.samples, mapHash: mapDef.hash, slicer, onProgress: (f) => onProgress(0.42 + 0.3 * f, 'Baking light') });
+        if (!bake) return null;
+      }
+      const bakeMs = performance.now() - bakeStart;
+      // Without a collision world everything is lit as open ground.
+      const values = bake ? bake.values : new Float32Array(mesh.samples.count * 2).fill(1);
+      let worldTriangles = 0;
+      // The library builds a surface's world material on first request: one slice each, so that
+      // cost is the library's own and not added to a mesh build.
+      if (await slicer.pause()) return null;
+      slicer.stage = 'world materials';
+      const worldMaterials = new Map();
+      for (const batch of mesh.batches.values()) {
+        if (worldMaterials.has(batch.surface)) continue;
+        if (await slicer.pause()) return null;
+        slicer.stage = `world materials: ${batch.surface}`;
+        worldMaterials.set(batch.surface, access.surface(batch.surface, {}));
+      }
+      if (await slicer.pause()) return null;
+      slicer.stage = 'world meshes';
+      for (const [key, batch] of mesh.batches) {
+        const geometry = batch.mesh.build({ bake: values });
+        if (!geometry) continue;
+        owned.geometries.push(geometry);
+        const m = new THREE.Mesh(geometry, worldMaterials.get(batch.surface));
+        m.name = `world:${key}`;
+        m.castShadow = batch.surface !== 'glass';
+        m.receiveShadow = true;
+        m.matrixAutoUpdate = false;
+        worldTriangles += batch.mesh.triangles;
+        group.add(m);
+        if (slicer.due() && (await slicer.pause())) return null;
+      }
+      const worldMeshes = group.children.length;
+
+      // ---- 3. props ------------------------------------------------------------
+      onProgress(0.74, 'Placing props');
+      slicer.stage = 'props';
+      const q = quality();
+      const decals = createDecalLayer({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report });
+      const placed = await placeProps({
+        mapDef,
+        registry,
+        access,
+        decals,
+        baker,
+        slicer,
+        drawBudget: DRESSING_DRAW_BUDGET - RESERVED_DRAWS,
+        report,
+        onProgress: (f) => onProgress(0.74 + 0.1 * f, 'Placing props'),
+      });
+      if (!placed) return null;
+      adopt(placed);
+
+      // ---- 4. dressing -----------------------------------------------------------
+      onProgress(0.85, 'Dressing the set');
+      if (await slicer.pause()) return null;
+      slicer.stage = 'decals';
+      for (const step of decals.addMapDecalsSteps(mapDef.decals)) {
+        void step;
+        if (slicer.due() && (await slicer.pause())) return null;
+      }
+      // Counted before the atlas exists, so the budget below is also checked where nothing can be painted.
+      const decalTriangles = decals.countTriangles();
+      const decalPart = await decals.build(slicer);
+      if (slicer.cancelled) {
+        decalPart?.dispose?.();
+        return null;
+      }
+      adopt(decalPart);
+      onProgress(0.9, 'Dressing the set');
+      if (await slicer.pause()) return null;
+      slicer.stage = 'cables';
+      const cables = await buildCables(mapDef, access, slicer);
+      if (slicer.cancelled) {
+        cables?.geometries.forEach((g) => g.dispose());
+        return null;
+      }
+      adopt(cables);
+      if (await slicer.pause()) return null;
+      slicer.stage = 'fixtures';
+      adopt(await buildFixtures(mapDef, access, world, baker, slicer));
+      if (await slicer.pause()) return null;
+      slicer.stage = 'water';
+      const water = await buildWater(mapDef, { uniforms: uniforms(), renderOrder: RENDER_ORDER.WATER, slicer });
+      if (slicer.cancelled) return null;
+      adopt(water);
+      if (await slicer.pause()) return null;
+      slicer.stage = 'backdrop';
+      const backdrop = await buildBackdrop(mapDef, { uniforms: uniforms(), slicer, access });
+      if (slicer.cancelled) {
+        backdrop?.geometries?.forEach((g) => g.dispose());
+        backdrop?.materials?.forEach((m) => m.dispose());
+        backdrop?.textures?.forEach((t) => t.dispose());
+        return null;
+      }
+      adopt(backdrop);
+      onProgress(0.96, 'Dressing the set');
+
+      // ---- in the scene ----------------------------------------------------------
+      let triangles = 0;
+      let meshes = 0;
+      group.traverse((o) => {
+        if (!(/** @type {any} */ (o).isMesh)) return;
+        meshes++;
+        const g = /** @type {any} */ (o).geometry;
+        const count = g.index ? g.index.count : g.getAttribute('position').count;
+        triangles += (count / 3) * (/** @type {any} */ (o).isInstancedMesh ? /** @type {any} */ (o).count : 1);
+      });
+      if (slicer.cancelled || token !== buildToken) return null;
+      // The budget counts the decals even where they could not be painted (no DOM), so the number
+      // a test sees in Node is the number a browser draws.
+      const budgetTriangles = Math.round(triangles) + (decalPart ? 0 : decalTriangles);
+      if (budgetTriangles > TRIANGLE_BUDGET) {
+        report('environment', new Error(`map "${mapDef.id}" draws ${budgetTriangles} triangles, over the budget of ${TRIANGLE_BUDGET} (world ${worldTriangles}, props ${placed.stats.triangles})`));
+      }
+      slicer.stage = 'scene';
+      slicer.suspend();
+      ctx?.engine?.scene?.add(group);
+      try {
+        // Compile off the critical path; never worth failing or stalling a load for.
+        const compiling = ctx?.engine?.precompile?.(group);
+        if (compiling) await Promise.race([compiling.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 4000))]);
+      } catch (err) {
+        report('environment: precompile', err);
+      }
+      if (token !== buildToken || opts.isCancelled?.()) return null;
+
+      const handle = {
+        mapDef,
+        group,
+        stats: { meshes, triangles: Math.round(triangles), instances: placed.stats.instances, buildMs: Math.round(performance.now() - started) },
+        dispose() {
+          disposeAll();
+          if (env.current === handle) env.current = null;
+        },
+        /** Private (preview, tests): per-frame hooks of the animated parts. */
+        updates: owned.updates,
+      };
+      lastBuild = {
+        map: mapDef.id,
+        ...handle.stats,
+        worldMeshes,
+        worldTriangles,
+        dressingMeshes: meshes - worldMeshes,
+        samples: mesh.samples.count,
+        bakeMs: Math.round(bakeMs),
+        bakeCached: !!bake?.cached,
+        bakeRays: bake?.rays ?? 0,
+        budgetTriangles,
+        longestSliceMs: Math.round(slicer.longest * 10) / 10,
+        longestSliceIn: slicer.longestStage,
+        /** Slices that ran past the 12 ms of CONTRACT 9.7, with the stage they were in. */
+        overruns: slicer.overruns.slice(),
+        mesher: mesh.stats,
+        props: placed.stats,
+        decals: decalPart?.stats ?? null,
+      };
+      env.current = handle;
+      onProgress(1, 'Dressing the set');
+      return handle;
+    } finally {
+      // Cancelled, superseded or failed: nothing of this build may stay.
+      if (!env.current || env.current.group !== group) disposeAll();
+    }
+  }
+
+  /**
+   * The prop visual registry: one prop in its local frame (origin = centre of
+   * the footprint on the ground). An unknown id renders nothing and reports.
+   * @param {string} propId
+   * @param {{variant?: string, text?: string, seed?: number}} [opts]
+   * @returns {THREE.Object3D}
+   */
+  function buildProp(propId, opts = {}) {
+    if (!PROPS[propId]) {
+      report('environment', new Error(`unknown prop "${propId}"`));
+      const empty = new THREE.Group();
+      empty.name = `prop:${propId}`;
+      return empty;
+    }
+    const built = buildSingleProp(registry, access, propId, opts);
+    loose.push(...built.geometries);
+    // Lettering and stains: a small atlas of this prop's own.
+    if (built.model && (built.model.labels.length > 0 || built.model.marks.length > 0)) {
+      const q = quality();
+      const layer = createDecalLayer({ textureSize: Math.min(q?.textureSize ?? 1024, 1024), anisotropy: q?.anisotropy ?? 8, baker: null, report });
+      emitMarkings(built.model, built.inst, new THREE.Matrix4(), layer);
+      const part = layer.buildNow();
+      if (part) {
+        for (const o of part.objects) built.group.add(o);
+        loose.push(...part.geometries, ...part.textures, ...part.materials);
+      }
+    }
+    return built.group;
+  }
+
+  const env = {
+    /** @type {any} MapHandle | null */
+    current: null,
+    init(context) {
+      ctx = context;
+      // Builder files load in the background; buildMap waits for them, buildProp uses what is there.
+      propsReady = registry.preload();
+      if (ctx?.events?.on) {
+        try {
+          subscriptions.push(ctx.events.on(EV.QUALITY_CHANGED, () => access.sync()));
+        } catch (err) {
+          report('environment: subscribe', err);
+        }
+      }
+      ctx?.debug?.registerCommand?.('environment.stats', () => lastBuild);
+      ctx?.debug?.registerCommand?.('environment.fit', () => registry.fitReport().filter((f) => !f.ok));
+      ctx?.debug?.registerCommand?.('environment.props', () => PROP_IDS.map((id) => `${id}:${registry.source(id)}`));
+    },
+    buildMap,
+    buildProp,
+    listProps: () => [...PROP_IDS],
+    /** 0 (deep interior) .. 1 (open sky). */
+    getSkyVisibility(x, y, z) {
+      try {
+        const field = skyFor(ctx?.world);
+        if (!field) return 1;
+        const v = field.smooth(x, y, z);
+        return v < 0 ? 0 : v > 1 ? 1 : v;
+      } catch {
+        return 1;
+      }
+    },
+    update(dt, frame) {
+      if (uniforms() === localUniforms) localUniforms.time.value = frame?.time ?? localUniforms.time.value + dt;
+      const updates = env.current?.updates;
+      if (updates) for (let i = 0; i < updates.length; i++) updates[i](dt, frame);
+    },
+    dispose() {
+      buildToken++;
+      env.current?.dispose();
+      for (const off of subscriptions.splice(0)) off?.();
+      for (const item of loose.splice(0)) item.dispose();
+      registry.dispose();
+      access.dispose();
+      sky = null;
+    },
+    /** Private to this module's preview and tests (CONTRACT I7): peers never call it. */
+    dev: {
+      ready: () => propsReady,
+      registry,
+      stats: () => lastBuild,
+    },
+  };
+  return env;
+}

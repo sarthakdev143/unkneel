@@ -1,0 +1,284 @@
+// Turns "play this sound here" into a voice: picks a variant, applies the mix
+// table (level, distance, air absorption, occlusion, jitter), and hands the
+// result to the graph. Also owns the small cue queue for sounds that are due
+// later (reload timelines, casings, distant reports), so a strip is only
+// taken shortly before a sound is actually heard, and the per-shooter memory
+// that keeps the reverb tail of sustained fire where a single shot's sits.
+
+import { WEAPON_LIST } from '../../../shared/weapons.js';
+import {
+  BUSES, CATEGORY, OCCLUSION_GAIN, OCCLUSION_HZ, TAIL_MEMORY, airAbsorptionHz, distanceGain, gunfireLayers, tailFeed, weaponMix,
+} from './mix.js';
+
+/** Voice groups (0 = none). A group can be faded or cancelled as one. */
+export const GROUP = Object.freeze({ RELOAD_LOCAL: 2000, RELOAD_REMOTE: 2100, SLIDE: 2400, TINNITUS: 2700 });
+
+const QUEUE = 96;
+/** Cues due later than this go through the queue instead of holding a strip. */
+const DIRECT_MAX = 0.1;
+const LOOKAHEAD = 0.06;
+/** A queued cue that is this late (the tab slept, the context stood still) is dropped, not replayed. */
+const STALE = 0.25;
+/** Tail memory slots: one per remote player id (low byte) and one for the local player. */
+const LOCAL_SLOT = 256;
+const BUS_INDEX = Object.freeze(['', ...BUSES]);
+
+/**
+ * @param {{
+ *   graph: ReturnType<typeof import('./graph.js').createGraph>,
+ *   bank: ReturnType<typeof import('./bank.js').createBank>,
+ *   isRunning: () => boolean,
+ *   getWorld: () => any,
+ *   random?: () => number,
+ *   wallClock?: () => number,
+ *   force?: boolean,
+ * }} deps  `wallClock`: real seconds (default performance.now); `force`: render even heavy sounds on demand (offline renders)
+ */
+export function createPlayer(deps) {
+  const { graph, bank } = deps;
+  const ac = graph.ac;
+  const rnd = deps.random || Math.random;
+  const wall = deps.wallClock || (() => (typeof performance !== 'undefined' ? performance.now() / 1000 : 0));
+  const L = graph.listenerPos;
+  const layers = { near: 1, far: 0, delay: 0 };
+
+  // ---- cue queue (struct of arrays, no allocation per cue) ----
+  const qRec = new Array(QUEUE).fill(null);
+  const qTime = new Float64Array(QUEUE); // context time the cue is due
+  const qWall = new Float64Array(QUEUE); // the same instant on the wall clock
+  const qX = new Float32Array(QUEUE);
+  const qY = new Float32Array(QUEUE);
+  const qZ = new Float32Array(QUEUE);
+  const qGain = new Float32Array(QUEUE);
+  const qRate = new Float32Array(QUEUE);
+  const qReach = new Float32Array(QUEUE);
+  const qSend = new Float32Array(QUEUE);
+  const qGroup = new Int32Array(QUEUE);
+  const qBus = new Uint8Array(QUEUE); // index into BUS_INDEX (0: the category's own bus)
+  const qFlags = new Uint8Array(QUEUE); // 1 spatial, 2 occlusion already known blocked, 4 occlusion already known clear
+  let qCount = 0;
+
+  // ---- how much each shooter has fed the tail lately ----
+  const heat = new Float32Array(LOCAL_SLOT + 1);
+  const heatAt = new Float64Array(LOCAL_SLOT + 1);
+
+  /** Register one round fired at `when`; returns the factor on its reverb send. */
+  function feedTail(slot, when) {
+    const dt = when - heatAt[slot];
+    const h = dt > 0 ? heat[slot] * Math.exp(-dt / TAIL_MEMORY) : heat[slot];
+    heat[slot] = h + 1;
+    heatAt[slot] = when > heatAt[slot] ? when : heatAt[slot];
+    return tailFeed(h);
+  }
+
+  /** Weapon sound records resolved once. */
+  const weapons = {};
+  for (const w of WEAPON_LIST) {
+    weapons[w.id] = {
+      shot: bank.get(`shot:${w.id}`),
+      distant: bank.get(`distant:${w.id}`),
+      mix: weaponMix(w.id),
+    };
+  }
+
+  /** 1 = something solid between the listener and the point, 0 = clear. */
+  function occluded(x, y, z) {
+    const world = deps.getWorld();
+    if (!world || typeof world.lineOfSight !== 'function') return 0;
+    const dx = x - L.x;
+    const dy = y - L.y;
+    const dz = z - L.z;
+    if (dx * dx + dy * dy + dz * dz < 9) return 0;
+    try {
+      return world.lineOfSight(L.x, L.y, L.z, x, y, z) ? 0 : 1;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * The one place a voice is started.
+   * @param {import('./bank.js').SoundRecord} rec
+   * @param {boolean} spatial
+   * @param {number} gain   multiplier on the category level
+   * @param {number} rate   multiplier on the playback rate
+   * @param {number} delay  seconds from now
+   * @param {number} group
+   * @param {number} reach  scales the category's reference / maximum distance
+   * @param {number} occ    -1: test occlusion, 0: known clear, 1: known blocked
+   * @param {string|null} bus bus override
+   * @param {number} [send] multiplier on the category's reverb send
+   * @returns {number} voice index, -2 when queued, -1 when dropped
+   */
+  function emit(rec, spatial, x, y, z, gain, rate, delay, group, reach, occ, bus, send = 1) {
+    if (!rec || !deps.isRunning()) return -1;
+    if (delay > DIRECT_MAX) {
+      if (qCount >= QUEUE) return -1;
+      const i = qCount++;
+      qRec[i] = rec;
+      qTime[i] = ac.currentTime + delay;
+      qWall[i] = wall() + delay;
+      qX[i] = x;
+      qY[i] = y;
+      qZ[i] = z;
+      qGain[i] = gain;
+      qRate[i] = rate;
+      qReach[i] = reach;
+      qSend[i] = send;
+      qGroup[i] = group;
+      const b = bus ? BUS_INDEX.indexOf(bus) : 0;
+      qBus[i] = b > 0 ? b : 0;
+      qFlags[i] = (spatial ? 1 : 0) | (occ === 1 ? 2 : 0) | (occ === 0 ? 4 : 0);
+      return -2;
+    }
+    const cat = rec.cat;
+    let g = gain * cat.gain * (1 + (rnd() * 2 - 1) * cat.gainVar);
+    const r = rate * (1 + (rnd() * 2 - 1) * cat.pitchVar);
+    let lpHz = 22000;
+    if (spatial) {
+      const dx = x - L.x;
+      const dy = y - L.y;
+      const dz = z - L.z;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      g *= distanceGain(d, cat.ref * reach, cat.max * reach, cat.rolloff);
+      if (g < 0.004) return -1;
+      lpHz = airAbsorptionHz(d, cat.air);
+      const blocked = occ < 0 ? occluded(x, y, z) : occ;
+      if (blocked) {
+        g *= OCCLUSION_GAIN;
+        if (lpHz > OCCLUSION_HZ) lpHz = OCCLUSION_HZ;
+      }
+    }
+    if (g < 0.004) return -1;
+    const variant = bank.pickVariant(rec, rnd());
+    const buffer = bank.buffer(rec, variant, ac, !!deps.force);
+    if (!buffer) return -1;
+    return graph.start(buffer, bus || cat.bus, ac.currentTime + (delay > 0 ? delay : 0), g, r, lpHz, cat.send * send, cat.prio, spatial, x, y, z, group, rec.fall[variant]);
+  }
+
+  const api = {
+    weapons,
+    emit,
+    occluded,
+
+    /** Non-positional. */
+    flat(rec, gain = 1, rate = 1, delay = 0, group = 0, bus = null) {
+      return emit(rec, false, 0, 0, 0, gain, rate, delay, group, 1, 0, bus);
+    },
+    /** Positional at x, y, z. */
+    at(rec, x, y, z, gain = 1, rate = 1, delay = 0, group = 0, reach = 1, occ = -1) {
+      return emit(rec, true, x, y, z, gain, rate, delay, group, reach, occ, null);
+    },
+    flatId(id, gain = 1, rate = 1, delay = 0, group = 0) {
+      return emit(bank.get(id), false, 0, 0, 0, gain, rate, delay, group, 1, 0, null);
+    },
+    atId(id, x, y, z, gain = 1, rate = 1, delay = 0, group = 0) {
+      return emit(bank.get(id), true, x, y, z, gain, rate, delay, group, 1, -1, null);
+    },
+
+    /**
+     * The local player's own shot: full level, not positional. Its tail is
+     * the reverb every round feeds (open ground or room, by where the
+     * listener stands): one voice per round, one sustained tail per burst.
+     * @param {string} weaponId @param {number} delay
+     */
+    shotLocal(weaponId, delay) {
+      const w = weapons[weaponId];
+      if (!w || !deps.isRunning()) return;
+      const feed = w.mix.tail * feedTail(LOCAL_SLOT, ac.currentTime + delay);
+      emit(w.shot, false, 0, 0, 0, w.mix.level, 1, delay, 0, 1, 0, null, feed);
+    },
+
+    /**
+     * Another player's shot at its origin. Up to DISTANT_REPORT_M it is the
+     * shot itself, filtered by distance; beyond, the late, dull report.
+     * @param {string} weaponId @param {number} playerId
+     * @param {number} x @param {number} y @param {number} z
+     * @param {number} delay
+     */
+    shotRemote(weaponId, playerId, x, y, z, delay) {
+      const w = weapons[weaponId];
+      if (!w || !deps.isRunning()) return;
+      const dx = x - L.x;
+      const dy = y - L.y;
+      const dz = z - L.z;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      gunfireLayers(d, layers);
+      const occ = occluded(x, y, z);
+      const feed = w.mix.tail * feedTail(playerId & 255, ac.currentTime + delay);
+      if (layers.near > 0.01) emit(w.shot, true, x, y, z, w.mix.level * layers.near, 1, delay, 0, w.mix.reach, occ, null, feed);
+      if (layers.far > 0.01) emit(w.distant, true, x, y, z, w.mix.level * layers.far, 1, delay + layers.delay, 0, w.mix.reach, occ, null, feed);
+    },
+
+    /** Drop queued cues of a group and fade its sounding voices. */
+    cancelGroup(group, fade = 0.06, queuedOnly = false) {
+      for (let i = qCount - 1; i >= 0; i--) {
+        if (qGroup[i] === group) this.dropQueued(i);
+      }
+      if (!queuedOnly) graph.releaseGroup(group, ac.currentTime, fade);
+    },
+
+    dropQueued(i) {
+      const last = --qCount;
+      if (i !== last) {
+        qRec[i] = qRec[last];
+        qTime[i] = qTime[last];
+        qWall[i] = qWall[last];
+        qX[i] = qX[last];
+        qY[i] = qY[last];
+        qZ[i] = qZ[last];
+        qGain[i] = qGain[last];
+        qRate[i] = qRate[last];
+        qReach[i] = qReach[last];
+        qSend[i] = qSend[last];
+        qGroup[i] = qGroup[last];
+        qBus[i] = qBus[last];
+        qFlags[i] = qFlags[last];
+      }
+      qRec[last] = null;
+    },
+
+    /** Start every queued cue that is due within the look-ahead. Call once per frame. */
+    update() {
+      if (qCount === 0) return;
+      const now = ac.currentTime;
+      const real = wall();
+      for (let i = qCount - 1; i >= 0; i--) {
+        const dt = qTime[i] - now;
+        // Late on either clock means nobody was listening when it was due (the tab slept, the
+        // context was suspended and its clock stood still): the moment has passed.
+        const stale = dt < -STALE || real - qWall[i] > STALE;
+        if (dt > LOOKAHEAD && !stale) continue;
+        const rec = qRec[i];
+        const f = qFlags[i];
+        const x = qX[i];
+        const y = qY[i];
+        const z = qZ[i];
+        const gain = qGain[i];
+        const rate = qRate[i];
+        const group = qGroup[i];
+        const reach = qReach[i];
+        const send = qSend[i];
+        const bus = qBus[i] ? BUS_INDEX[qBus[i]] : null;
+        this.dropQueued(i);
+        if (!stale) emit(rec, (f & 1) !== 0, x, y, z, gain, rate, dt > 0 ? dt : 0, group, reach, f & 2 ? 1 : f & 4 ? 0 : -1, bus, send);
+      }
+    },
+
+    /** Forget every queued cue. */
+    clear() {
+      for (let i = 0; i < qCount; i++) qRec[i] = null;
+      qCount = 0;
+    },
+
+    /** Silence: forget what is queued and fade what is sounding (mute, leaving a match). */
+    stopAll(fade = 0.05) {
+      this.clear();
+      graph.releaseAll(fade);
+    },
+
+    queued: () => qCount,
+    categoryOf: (id) => bank.get(id)?.cat || CATEGORY.foley,
+  };
+  return api;
+}

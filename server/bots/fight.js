@@ -1,0 +1,333 @@
+// A tick with an enemy in contact: track it, work the weapon, and move like
+// someone who wants to live. The stance is chosen by weapon and range: a
+// shotgun or an SMG closes in, a rifle side-steps at its own distance, a
+// scoped rifle stops and steadies, anything backs off from a muzzle in its
+// face. A hurt bot, or one caught with an empty weapon, breaks for cover and
+// comes back when it is fit.
+//
+// "In contact" outlasts sight by a moment (senses.js): when the enemy steps
+// behind something the bot keeps its sights on the spot it vanished at, and
+// everything here then works from that remembered spot, never from where the
+// enemy really is.
+
+import { BUTTON, RELOAD } from '../../shared/constants.js';
+import { WEAPONS } from '../../shared/weapons.js';
+import { eyeHeight, chestHeight, headHeight } from '../../shared/pose.js';
+import { getRole } from './skill.js';
+import { ROUTE } from './nav/route.js';
+import { NODE } from './nav/grid.js';
+import { ERRAND, COVER, endErrand } from './errands.js';
+import { settleInCover, popUp } from './roam.js';
+import { seekCover, pumpCover } from './cover.js';
+import { considerGrenade } from './grenade.js';
+import { canStep } from './motion.js';
+
+const STYLE = Object.freeze({ STRAFE: 0, ADVANCE: 1, BACKOFF: 2, STAND: 3 });
+/** Cover nearer than this is backed into, guns still on the enemy; further off, it is run for. */
+const FLEE_MIN = 3.5;
+
+/** The enemy as the bot knows it this tick: the real thing while in sight, the memory of it otherwise. */
+const _seen = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, crouchT: 0, protected: false };
+
+/** The nearest noticed enemy other than `exceptId`, or 0. */
+function otherThreat(bot, me, exceptId) {
+  const senses = bot.senses;
+  if (senses.contacts < 2) return 0;
+  const players = senses.players;
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < players.length; i++) {
+    const pid = players[i].id;
+    if (pid === exceptId || pid >= 256 || !senses.noticed[pid]) continue;
+    const dx = senses.lastX[pid] - me.x;
+    const dz = senses.lastZ[pid] - me.z;
+    const d = dx * dx + dz * dz;
+    if (d < bestD) {
+      bestD = d;
+      best = pid;
+    }
+  }
+  return best;
+}
+
+/** Should the bot leave this fight for cover? Starts the search. */
+function considerCover(bot, me, seen, dist, now) {
+  if (bot.errand === ERRAND.COVER || bot.cover.active || !bot.grid.ready) return;
+  const skill = bot.skill;
+  const senses = bot.senses;
+  const eyeY = seen.y + eyeHeight(seen.crouchT);
+  // Hit from somewhere else while busy with this one: a crossfire is no place to stand.
+  if (senses.attackerId !== 0 && senses.attackerId !== seen.id && senses.hurtAt !== bot.crossfireAt && now - senses.hurtAt < 500) {
+    bot.crossfireAt = senses.hurtAt;
+    if (bot.api.random() < skill.coverUse && seekCover(bot, me, senses.alertX, senses.alertY, senses.alertZ, COVER.AMBUSH)) {
+      bot.cover.alsoFrom(seen.x, eyeY, seen.z);
+      return;
+    }
+  }
+  if (now < bot.coverRetryAt) return;
+  const def = WEAPONS[me.weapons[me.slot]];
+  let why = COVER.NONE;
+  // Up close a fight is finished one way or the other; at range there is time to think better of it.
+  if (me.health < skill.coverHealth + (dist > 14 ? 24 : 0) && now - senses.hurtAt < 2500) why = COVER.HURT;
+  else if (bot.gun.slot === me.slot && dist > 7 && me.reserve[me.slot] > 0) {
+    // Nothing in the weapon (or a long reload under way) and nothing else worth drawing:
+    // not a thing to do standing in the open, unless the knife can finish it.
+    const dry = me.ammo[me.slot] === 0 && def.reloadTime + def.shellTime > 1.2;
+    const loading = me.reloadPhase !== RELOAD.NONE && def.reloadType === 'mag' && (me.reloadEmpty ? def.reloadEmptyTime : def.reloadTime) - me.reloadTimer > 0.9;
+    if (dry || loading) why = COVER.RELOAD;
+  }
+  const other = otherThreat(bot, me, seen.id);
+  // Two of them and one of me: fall back rather than trade.
+  if (why === COVER.NONE && other !== 0 && dist > 6) why = COVER.AMBUSH;
+  if (why === COVER.NONE) {
+    // Nothing forces it off the spot. At range, though, a fight is better had from behind something.
+    if (dist < 11 || now < bot.postRetryAt || bot.style === STYLE.ADVANCE || bot.style === STYLE.BACKOFF) return;
+    bot.postRetryAt = now + 3000;
+    if (bot.api.random() > skill.coverUse) return;
+    seekCover(bot, me, seen.x, eyeY, seen.z, COVER.POST);
+    return;
+  }
+  bot.coverRetryAt = now + 2500;
+  if (bot.api.random() > skill.coverUse) return;
+  if (seekCover(bot, me, seen.x, eyeY, seen.z, why) && other !== 0) {
+    bot.cover.alsoFrom(senses.lastX[other], senses.lastY[other] + eyeHeight(0), senses.lastZ[other]);
+  }
+}
+
+/**
+ * Run for the cover the bot is heading to with its back to the enemy (a sprint
+ * needs the eyes on the way). Only while the cover is more than a few steps off.
+ * @returns {boolean} true when this tick was a tick of running
+ */
+function flee(bot, me, now, dt) {
+  const route = bot.route;
+  const dx = bot.goalX - me.x;
+  const dz = bot.goalZ - me.z;
+  if (dx * dx + dz * dz < FLEE_MIN * FLEE_MIN) return false;
+  const state = route.follow(me, dt);
+  if (state !== ROUTE.FOLLOWING || !route.active) return false;
+  bot.wishX = route.dirX;
+  bot.wishZ = route.dirZ;
+  bot.routeDriven = true;
+  if (route.wantJump) bot.jump = true;
+  if (route.wantCrouch) bot.crouch = true;
+  bot.sprint = route.canSprint;
+  bot.aim.look(Math.atan2(-route.dirX, -route.dirZ), 0, dt, 1.6);
+  bot.buttons |= bot.gun.idle(me, now, dt, true);
+  return true;
+}
+
+/**
+ * @param {any} bot the Bot (brain.js)
+ * @param {import('../../shared/types.js').PlayerState} me
+ * @param {import('../../shared/types.js').BotPlayerView} target
+ * @param {number} now @param {number} dt
+ */
+export function fight(bot, me, target, now, dt) {
+  const api = bot.api;
+  const skill = bot.skill;
+  const aim = bot.aim;
+  const senses = bot.senses;
+  const rnd = api.random;
+  const ex = me.x;
+  const ey = me.y + eyeHeight(me.crouchT);
+  const ez = me.z;
+  const id = target.id;
+  // Asked once a tick: the senses have usually just asked about this very enemy.
+  const sees = senses.focusSeen >= 0 && senses.focusId === id ? senses.focusSeen === 1 : api.canSee(bot.id, id);
+
+  // Hurt, with cover some way off: no more trading shots, turn and run for it.
+  if (bot.errand === ERRAND.COVER && bot.coverWhy === COVER.HURT && !bot.holding && id === bot.fightId && flee(bot, me, now, dt)) {
+    if (sees) bot.lostAt = now;
+    return;
+  }
+
+  if (id !== bot.fightId) {
+    // A new opponent: new habits for this exchange.
+    bot.fightId = id;
+    bot.fightSince = now;
+    bot.aimHead = rnd() < skill.headAim;
+    bot.fightCrouch = rnd() < skill.crouch;
+    bot.fightStill = rnd() > skill.strafe;
+    bot.styleAt = 0;
+    bot.chestClear = true;
+    bot.nadeAt = now + 1500 + rnd() * 2500;
+  }
+
+  const seen = _seen;
+  seen.id = id;
+  seen.protected = target.protected;
+  if (sees) {
+    seen.x = target.x;
+    seen.y = target.y;
+    seen.z = target.z;
+    seen.vx = target.vx;
+    seen.vz = target.vz;
+    seen.crouchT = target.crouchT;
+    // The bot has turned to keep it in sight: what it knows is fresh, cone or no cone.
+    senses.lastX[id] = target.x;
+    senses.lastY[id] = target.y;
+    senses.lastZ[id] = target.z;
+    senses.lastVx[id] = target.vx;
+    senses.lastVz[id] = target.vz;
+  } else {
+    seen.x = senses.lastX[id];
+    seen.y = senses.lastY[id];
+    seen.z = senses.lastZ[id];
+    seen.vx = 0;
+    seen.vz = 0;
+    seen.crouchT = 0;
+  }
+
+  // Aim point: the chest, the head for those who try, and the head whenever cover hides the chest.
+  if (sees && ((api.tick() + bot.id) & 3) === 0) {
+    bot.chestClear = api.lineOfSight(ex, ey, ez, seen.x, seen.y + chestHeight(seen.crouchT), seen.z);
+  }
+  const ty = seen.y + (sees && (bot.aimHead || !bot.chestClear) ? headHeight(seen.crouchT) : chestHeight(seen.crouchT));
+  const speed = Math.sqrt(me.vx * me.vx + me.vz * me.vz);
+  const dist = aim.track(id, ex, ey, ez, seen.x, ty, seen.z, speed, dt);
+  bot.buttons |= bot.gun.fight(me, dist, aim.error, sees, !target.protected, now, dt);
+  bot.fightDist = dist;
+
+  if (sees) {
+    bot.lostAt = now;
+    bot.peekNode = bot.grid.ready ? bot.grid.nodeAt(me.x, me.y, me.z, 0.6, 2, true) : -1;
+    if (bot.side) bot.side.callOut(id, seen.x, seen.y, seen.z, now);
+  }
+
+  // ---- breaking off -------------------------------------------------------
+  considerCover(bot, me, seen, dist, now);
+  pumpCover(bot, me, now);
+  if (bot.errand === ERRAND.COVER) {
+    // Fall back along the route, still shooting at whatever it can see.
+    if (bot.holding) {
+      if (bot.coverLow) bot.holdCrouch = !popUp(bot, me, now);
+      bot.crouch = bot.holdCrouch;
+      if (sees && me.crouchT > 0.9 && bot.holdCrouch) {
+        // Seen while down: the enemy has come round the cover. It is no cover any more.
+        bot.exposed += dt;
+        if (bot.exposed > 0.35) {
+          endErrand(bot);
+          bot.coverRetryAt = now + 900;
+        }
+      } else bot.exposed = 0;
+      // Fit again in full cover with the enemy still in view: back into the fight on its feet.
+      if (bot.errand === ERRAND.COVER && !bot.coverLow && now >= bot.holdUntil && me.health >= 70) endErrand(bot);
+      return;
+    }
+    const state = bot.route.follow(me, dt);
+    if (state === ROUTE.ARRIVED) {
+      settleInCover(bot, me, now);
+    } else if (state === ROUTE.FAILED) {
+      endErrand(bot);
+    } else if (bot.route.active) {
+      bot.wishX = bot.route.dirX;
+      bot.wishZ = bot.route.dirZ;
+      bot.routeDriven = true;
+      if (bot.route.wantJump) bot.jump = true;
+      if (bot.route.wantCrouch) bot.crouch = true;
+    }
+    return;
+  }
+
+  if (considerGrenade(bot, me, seen, dist, sees, now)) return;
+
+  // ---- stance ----------------------------------------------------------------
+  const def = WEAPONS[me.weapons[me.slot]];
+  const role = getRole(def.id);
+  if (now >= bot.styleAt) {
+    bot.styleAt = now + 260 + rnd() * 240;
+    const reloading = me.reloadPhase !== RELOAD.NONE;
+    let style = STYLE.STRAFE;
+    // Not a round left anywhere: the knife it is.
+    if (me.ammo[0] + me.reserve[0] + me.ammo[1] + me.reserve[1] === 0) style = STYLE.ADVANCE;
+    else if (role.scoped && dist >= role.near && !reloading) style = STYLE.STAND;
+    else if (dist < role.near && !reloading) style = STYLE.BACKOFF;
+    else if (sees && (bot.gun.outranged || dist > role.ideal * 1.7)) style = STYLE.ADVANCE;
+    else if (bot.fightStill && dist > 10 && !reloading) style = STYLE.STAND;
+    if (style !== bot.style) {
+      bot.style = style;
+      if (style !== STYLE.ADVANCE && bot.errand === ERRAND.NONE) bot.route.clear();
+    }
+    // Side-step in bursts of irregular length; never off a ledge or into a wall.
+    if (now >= bot.strafeUntil) {
+      bot.strafeDir = rnd() < 0.5 ? 1 : -1;
+      bot.strafeUntil = now + 350 + rnd() * 900;
+    }
+  }
+
+  const dx = seen.x - me.x;
+  const dz = seen.z - me.z;
+  const flat = Math.sqrt(dx * dx + dz * dz) + 1e-3;
+  const tx = dx / flat;
+  const tz = dz / flat;
+  let wx = 0;
+  let wz = 0;
+  switch (bot.style) {
+    case STYLE.ADVANCE: {
+      // Close the distance along a real route (the straight line may cross a drop or a fence).
+      const grid = bot.grid;
+      if (grid.ready) {
+        if (now >= bot.advanceAt) {
+          bot.advanceAt = now + 700;
+          const node = grid.nodeAt(seen.x, seen.y, seen.z, 1.0, 3, true);
+          if (node >= 0 && (grid.flags[node] & NODE.MAIN) !== 0 && node !== bot.route.goalNode) {
+            bot.route.request(me, node, { seed: (bot.id * 7919 + (now | 0)) >>> 0, noise: 0.1 });
+          }
+        }
+        const state = bot.route.follow(me, dt);
+        if (bot.route.active && state !== ROUTE.FAILED && state !== ROUTE.ARRIVED) {
+          wx = bot.route.dirX;
+          wz = bot.route.dirZ;
+          bot.routeDriven = true;
+          if (bot.route.wantJump) bot.jump = true;
+          if (bot.route.wantCrouch) bot.crouch = true;
+          // Out of effective range and not shooting: run.
+          if (bot.gun.outranged && (bot.buttons & BUTTON.FIRE) === 0 && dist > role.far) {
+            bot.sprint = bot.route.canSprint;
+            bot.buttons &= ~BUTTON.ADS;
+          }
+          break;
+        }
+      }
+      if (canStep(bot, me, tx, tz, 1.0)) {
+        wx = tx;
+        wz = tz;
+      }
+      break;
+    }
+    case STYLE.BACKOFF:
+      if (canStep(bot, me, -tx, -tz, 1.0)) {
+        wx = -tx;
+        wz = -tz;
+      } else {
+        wx = -tz * bot.strafeDir;
+        wz = tx * bot.strafeDir;
+      }
+      break;
+    case STYLE.STAND:
+      bot.crouch = bot.fightCrouch || role.scoped;
+      break;
+    default: {
+      // Sideways across the enemy's view, drifting toward the weapon's own distance.
+      let sx = -tz * bot.strafeDir;
+      let sz = tx * bot.strafeDir;
+      if (((api.tick() + bot.id) & 7) === 0 && !canStep(bot, me, sx, sz, 0.9)) {
+        bot.strafeDir = -bot.strafeDir;
+        sx = -sx;
+        sz = -sz;
+        bot.strafeBlocked = !canStep(bot, me, sx, sz, 0.9);
+      }
+      if (bot.strafeBlocked) {
+        if (now >= bot.strafeUntil) bot.strafeBlocked = false;
+        break;
+      }
+      const drift = dist > role.ideal * 1.25 ? 0.55 : dist < role.ideal * 0.55 ? -0.55 : 0;
+      wx = sx + tx * drift;
+      wz = sz + tz * drift;
+      bot.crouch = bot.fightCrouch && dist > 12;
+    }
+  }
+  bot.wishX = wx;
+  bot.wishZ = wz;
+}

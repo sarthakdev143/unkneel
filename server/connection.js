@@ -1,0 +1,233 @@
+// One client socket: framing helpers, the rate limits of CONTRACT 4.1, and
+// the protocol-level liveness pings that measure RTT and reap dead peers.
+
+import { randomFillSync } from 'node:crypto';
+import { encode, S2C } from '../shared/protocol.js';
+import { ERR, WS_CLOSE, WS_PING_INTERVAL_MS, WS_PING_MISSES } from '../shared/constants.js';
+import { SlidingWindow } from './limits.js';
+
+const DEFAULT_MESSAGES = {
+  [ERR.VERSION]: 'Client and server builds differ. Reload the page.',
+  [ERR.BAD_MESSAGE]: 'Malformed or unknown message.',
+  [ERR.RATE_LIMIT]: 'Too many messages.',
+  [ERR.NAME_INVALID]: 'Callsign must be 2-16 letters, digits or _ - . [ ].',
+  [ERR.NOT_IN_ROOM]: 'That needs a room.',
+  [ERR.ALREADY_IN_ROOM]: 'Leave the current room first.',
+  [ERR.ROOM_NOT_FOUND]: 'No room with that code.',
+  [ERR.ROOM_FULL]: 'That room is full.',
+  [ERR.NOT_HOST]: 'Only the host can do that.',
+  [ERR.BAD_SETTINGS]: 'Invalid room settings.',
+  [ERR.MAP_UNAVAILABLE]: 'That map is not available on this server.',
+  [ERR.NOT_ALLOWED]: 'Not possible right now.',
+  [ERR.SERVER_FULL]: 'The server has reached its room limit (64 rooms).',
+};
+
+// [max messages, window ms] per message class (CONTRACT 4.1). `control` counts the
+// WebSocket ping frames a peer sends and the pong frames nobody asked it for:
+// a browser never sends either, so a stream of them is a flood like any other.
+const LIMITS = { input: [120, 1000], chat: [4, 3000], other: [20, 1000], control: [20, 1000] };
+const VIOLATION_WINDOW_MS = 10000;
+const VIOLATION_MAX = 5;
+/** A client that stops reading is cut off once this much is queued for it. */
+const MAX_BUFFERED_BYTES = 2 * 1024 * 1024;
+/** After our close frame the peer has this long to finish the handshake; then the socket is destroyed. */
+const CLOSE_GRACE_MS = 1000;
+/** A peer closed for abuse is not read any more and is destroyed this soon (long enough for the close frame to leave). */
+const ABUSE_GRACE_MS = 250;
+const PING_BYTES = 8;
+
+let nextConnectionId = 1;
+
+export class Connection {
+  /**
+   * @param {import('ws').WebSocket} ws
+   * @param {string} [ip] remote address used for per-address limits ('' = exempt)
+   * @param {() => number} [clock] ms, the time base of `heartbeat(now)` (tests inject one)
+   */
+  constructor(ws, ip = '', clock = () => performance.now()) {
+    this.ws = ws;
+    this.id = nextConnectionId++;
+    this.ip = ip;
+    this.clock = clock;
+    this.name = '';
+    /** @type {string|null} */
+    this.roomCode = null;
+    this.playerId = 0;
+    /** Why the server dropped this socket without a close handshake ('' when it did not). */
+    this.dropReason = '';
+    /**
+     * Set by the room: how many unanswered pings in a row this player is
+     * allowed. A browser that is loading a map, compiling shaders on its first
+     * frames or simply on a slow machine can stop answering for many seconds
+     * without being gone; only sockets outside a room keep the short default.
+     * @type {(() => number) | null}
+     */
+    this.pingGrace = null;
+    /** Smoothed server-measured round trip in ms. */
+    this.rtt = 0;
+    this.greeted = false;
+    this.createdAt = clock();
+    this._limits = {
+      input: new SlidingWindow(LIMITS.input[0], LIMITS.input[1]),
+      chat: new SlidingWindow(LIMITS.chat[0], LIMITS.chat[1]),
+      other: new SlidingWindow(LIMITS.other[0], LIMITS.other[1]),
+      control: new SlidingWindow(LIMITS.control[0], LIMITS.control[1]),
+    };
+    this._violations = new Float64Array(VIOLATION_MAX).fill(-Infinity);
+    this._violationHead = 0;
+    /**
+     * The pings that are out and unanswered, oldest first: the random payload and the send time of each
+     * (at most WS_PING_MISSES; a link slower than the ping interval has several in flight at once).
+     * @type {{payload: Buffer, sentAt: number}[]}
+     */
+    this._pings = [];
+    this._lastPingAt = this.createdAt;
+    this._misses = 0;
+    this._closed = false;
+    this._closeTimer = null;
+    ws.on('close', () => {
+      this._closed = true;
+      if (this._closeTimer) clearTimeout(this._closeTimer);
+      this._closeTimer = null;
+    });
+  }
+
+  /** True once the server has closed (or is closing) this socket: nothing it still sends is handled. */
+  get closed() {
+    return this._closed;
+  }
+
+  /** @param {string} str an already encoded frame */
+  send(str) {
+    const ws = this.ws;
+    if (ws.readyState !== 1) return;
+    if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+      // The peer is not reading: drop it instead of queueing without bound.
+      this.dropReason = `not reading (${Math.round(ws.bufferedAmount / 1024)} KB queued)`;
+      this.terminate();
+      return;
+    }
+    ws.send(str);
+  }
+
+  /** @param {string} type one of S2C @param {object} [fields] */
+  sendMsg(type, fields) {
+    this.send(encode(type, fields));
+  }
+
+  /** @param {string} code one of ERR @param {string} [message] plain English, shown in a toast */
+  error(code, message) {
+    this.sendMsg(S2C.ERROR, { code, message: message || DEFAULT_MESSAGES[code] || code });
+  }
+
+  /**
+   * Close with a code the client can read. The closing handshake is not left
+   * to the peer's goodwill: whoever does not answer the close frame is
+   * destroyed after a short grace, and a peer closed for abuse is not even
+   * read any more in the meantime.
+   * @param {number} [code] a WS_CLOSE code
+   */
+  close(code = WS_CLOSE.NORMAL) {
+    if (this._closed) return;
+    this._closed = true;
+    const abuse = code === WS_CLOSE.ABUSE;
+    try {
+      this.ws.close(code);
+      if (abuse) this.ws.pause?.();
+    } catch {
+      // already closing
+    }
+    this._closeTimer = setTimeout(() => this.terminate(), abuse ? ABUSE_GRACE_MS : CLOSE_GRACE_MS);
+    this._closeTimer.unref?.();
+  }
+
+  /** Drop the socket without a closing handshake (dead or hostile peer). */
+  terminate() {
+    this._closed = true;
+    if (this._closeTimer) clearTimeout(this._closeTimer);
+    this._closeTimer = null;
+    try {
+      this.ws.terminate();
+    } catch {
+      // already gone
+    }
+  }
+
+  /**
+   * True when a message of this class may pass (CONTRACT 4.1).
+   * @param {'input'|'chat'|'other'|'control'} kind @param {number} now ms
+   */
+  allow(kind, now) {
+    return this._limits[kind].allow(now);
+  }
+
+  /**
+   * Count one abuse violation. The fifth within ten seconds closes the socket
+   * with 4008.
+   * @param {number} now ms
+   * @returns {boolean} true when the socket was closed for abuse
+   */
+  violation(now) {
+    const v = this._violations;
+    v[this._violationHead] = now;
+    this._violationHead = (this._violationHead + 1) % v.length;
+    // The slot the head now points at holds the oldest of the last five.
+    if (now - v[this._violationHead] >= VIOLATION_WINDOW_MS) return false;
+    this.close(WS_CLOSE.ABUSE);
+    return true;
+  }
+
+  /**
+   * Liveness and RTT (CONTRACT 6.1), driven by the gateway's sweep timer: a
+   * protocol-level ping every WS_PING_INTERVAL_MS; WS_PING_MISSES unanswered
+   * pings in a row mean the peer is gone. Each ping carries fresh random
+   * bytes, so only a peer that really received it can answer it.
+   * @param {number} now ms on this connection's clock (performance.now())
+   * @returns {boolean} false when the connection is dead and was terminated
+   */
+  heartbeat(now) {
+    if (now - this._lastPingAt < WS_PING_INTERVAL_MS) return true;
+    const limit = this.pingGrace ? Math.max(WS_PING_MISSES, this.pingGrace()) : WS_PING_MISSES;
+    if (this._misses >= limit) {
+      this.dropReason = `${this._misses} pings unanswered`;
+      this.terminate();
+      return false;
+    }
+    this._lastPingAt = now;
+    this._misses++;
+    if (this.ws.readyState !== 1) return true;
+    const payload = randomFillSync(Buffer.allocUnsafe(PING_BYTES));
+    if (this._pings.length >= WS_PING_MISSES) this._pings.shift();
+    this._pings.push({ payload, sentAt: now });
+    try {
+      this.ws.ping(payload);
+    } catch {
+      // socket already gone; the close handler cleans up
+    }
+    return true;
+  }
+
+  /**
+   * A pong frame arrived. It counts only as the answer to a ping that is out,
+   * and only once: the round trip is measured from when the server sent that
+   * ping, never from anything the peer wrote, and a pong nobody asked for
+   * neither refreshes liveness nor moves the displayed ping. An answer to an
+   * older ping (a link slower than the ping interval) still counts: it settles
+   * that ping and every one before it.
+   * @param {Buffer} data the pong's payload
+   * @returns {boolean} false for an unsolicited pong (the gateway counts it as a control frame)
+   */
+  pong(data) {
+    if (!Buffer.isBuffer(data) || data.length !== PING_BYTES) return false;
+    const pings = this._pings;
+    let i = pings.length - 1;
+    while (i >= 0 && !pings[i].payload.equals(data)) i--;
+    if (i < 0) return false;
+    const sample = this.clock() - pings[i].sentAt;
+    pings.splice(0, i + 1);
+    // What is still out was sent after the one just answered: those are the misses so far.
+    this._misses = pings.length;
+    if (sample >= 0 && sample <= WS_PING_INTERVAL_MS * WS_PING_MISSES) this.rtt = this.rtt === 0 ? sample : this.rtt + (sample - this.rtt) * 0.25;
+    return true;
+  }
+}

@@ -1,0 +1,312 @@
+// ctx.audio (CONTRACT 9.11): the Web Audio engine. Everything heard is
+// synthesised at run time (synth/), mixed through buses into a compressor and
+// a limiter (graph.js), placed with HRTF panners, distance attenuation, air
+// absorption and occlusion (player.js, mix.js), and driven by the event bus
+// (wiring.js). The context is created suspended and starts on the first user
+// gesture. While muted the context is suspended and nothing is queued or
+// left sounding, so nothing stale can play when sound comes back; the sound
+// bank keeps rendering in its worker so that it is ready when it does.
+
+import { EV } from '../../../shared/events.js';
+import { BUSES, busVolume, masterVolume } from './mix.js';
+import { soundIds } from './synth/catalogue.js';
+import { createBank } from './bank.js';
+import { createGraph } from './graph.js';
+import { createPlayer } from './player.js';
+import { createScene } from './scene.js';
+import { createVitals } from './vitals.js';
+import { createWiring } from './wiring.js';
+
+const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick']);
+const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volUi', 'muted'];
+const NO_OPTS = Object.freeze({});
+
+export function createAudio() {
+  /** @type {any} */
+  let ctx = null;
+  /** @type {AudioContext|null} */
+  let ac = null;
+  /** @type {ReturnType<typeof createGraph>|null} */
+  let graph = null;
+  /** @type {ReturnType<typeof createBank>|null} */
+  let bank = null;
+  /** @type {ReturnType<typeof createPlayer>|null} */
+  let player = null;
+  /** @type {ReturnType<typeof createScene>|null} */
+  let scene = null;
+  /** @type {ReturnType<typeof createVitals>|null} */
+  let vitals = null;
+  /** @type {ReturnType<typeof createWiring>|null} */
+  let wiring = null;
+  /** @type {string[]|null} */
+  let idCache = null;
+  const offs = [];
+  const settings = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volUi: 0.8, muted: false };
+  let unlocked = false;
+  let hidden = false;
+  let suspendTimer = 0;
+  let lastHoverAt = 0;
+  let clock = 0; // seconds, for rate limits
+  let resumeAskedAt = -1e9; // wall-clock ms of the last resume() request
+
+  const wallMs = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  /**
+   * Sound is wanted and the context is turning (or was asked to a moment ago:
+   * the click that unlocks audio must still be heard). A context the browser
+   * holds suspended has a frozen clock; anything started on it would all
+   * play at once when it is let go, so nothing is.
+   */
+  const isRunning = () => unlocked && !settings.muted && !!ac && (ac.state === 'running' || (ac.state !== 'closed' && wallMs() - resumeAskedAt < 1000));
+  const report = (err) => ctx?.debug?.reportError?.('audio', err);
+
+  function readSettings() {
+    const s = ctx?.settings;
+    if (!s || typeof s.get !== 'function') return;
+    for (const k of VOLUME_KEYS) {
+      const v = s.get(k);
+      if (v !== undefined && v !== null) settings[k] = v;
+    }
+  }
+
+  function applyVolumes() {
+    if (!graph) return;
+    graph.setMaster(masterVolume(settings, hidden), hidden ? 0.3 : 0.08);
+    for (const bus of BUSES) graph.setBus(bus, busVolume(bus, settings));
+    graph.setBus('body', busVolume('weapons', settings));
+  }
+
+  /** Bring the context in line with "unlocked and not muted". */
+  function syncRunState() {
+    if (!ac || ac.state === 'closed') return;
+    clearTimeout(suspendTimer);
+    const wanted = unlocked && !settings.muted;
+    // the bank renders from the first gesture on, muted or not; on the main thread only when sound is wanted
+    if (unlocked) bank.warm(wanted);
+    if (wanted) {
+      if (ac.state !== 'running') {
+        resumeAskedAt = wallMs();
+        ac.resume().catch(() => {});
+      }
+      scene.refresh();
+    } else {
+      // Muted: forget what is queued and fade what is sounding now, so that
+      // nothing is left to finish (or to start) when sound comes back.
+      player.stopAll(0.05);
+      if (ac.state === 'running') {
+        // let the fades finish, then stop pulling audio frames at all
+        suspendTimer = setTimeout(() => {
+          if (ac && (!unlocked || settings.muted) && ac.state === 'running') ac.suspend().catch(() => {});
+        }, 400);
+      }
+    }
+  }
+
+  function unlock() {
+    if (unlocked) return;
+    unlocked = true;
+    syncRunState();
+    applyVolumes();
+  }
+
+  /** Listener pose from the world camera (or the local view when there is no engine). */
+  function updateListener() {
+    const cam = ctx.engine?.camera;
+    if (cam && cam.position && cam.quaternion) {
+      const p = cam.position;
+      const q = cam.quaternion;
+      const x = q.x;
+      const y = q.y;
+      const z = q.z;
+      const w = q.w;
+      graph.setListener(
+        p.x, p.y, p.z,
+        -2 * (x * z + w * y), -2 * (y * z - w * x), -(1 - 2 * (x * x + y * y)),
+        2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x),
+      );
+      return;
+    }
+    const v = ctx.game?.getLocalView?.();
+    if (v && v.active) {
+      const cp = Math.cos(v.pitch);
+      graph.setListener(v.x, v.y, v.z, -Math.sin(v.yaw) * cp, Math.sin(v.pitch), -Math.cos(v.yaw) * cp, 0, 1, 0);
+    }
+  }
+
+  const api = {
+    /** @param {any} c */
+    init(c) {
+      ctx = c;
+      bank = createBank({ onError: report });
+      readSettings();
+      const AC = typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
+      if (!AC) return; // no Web Audio: the API stays, silently
+      ac = new AC({ latencyHint: 'interactive' });
+      // Created suspended: nothing runs before a user gesture.
+      if (ac.state === 'running') ac.suspend().catch(() => {});
+      graph = createGraph(ac);
+      const deps = { graph, bank, isRunning, getWorld: () => ctx.world };
+      player = createPlayer(deps);
+      scene = createScene({ ...deps, player });
+      vitals = createVitals({ ...deps, player });
+      wiring = createWiring({ ctx, bank, player, vitals, graph, playUi: (id) => api.playUi(id), now: () => clock });
+      applyVolumes();
+
+      const on = (name, fn) => offs.push(ctx.events.on(name, fn));
+      on(EV.FIRST_GESTURE, unlock);
+      on(EV.VISIBILITY, (e) => {
+        hidden = !!e.hidden;
+        applyVolumes();
+      });
+      on(EV.SETTINGS_CHANGED, (e) => {
+        if (!VOLUME_KEYS.includes(e.key)) return;
+        readSettings();
+        applyVolumes();
+        if (e.key === 'muted') syncRunState();
+      });
+      on(EV.APP_STATE, (e) => {
+        scene.setMenu(e.state === 'menu' || e.state === 'lobby');
+        const playing = e.state === 'preround' || e.state === 'live';
+        scene.setInMatch(playing);
+        if (!playing && e.state !== 'postmatch') {
+          vitals.reset();
+          vitals.setMuffle(0, 0.3);
+        }
+      });
+      on(EV.WORLD_LOADED, (e) => scene.setWorld(e.mapDef || ctx.mapDef || null));
+      on(EV.WORLD_UNLOADED, () => {
+        scene.setWorld(null);
+        player.clear();
+      });
+
+      const state = ctx.app?.getState?.();
+      scene.setMenu(state === 'menu' || state === 'lobby');
+      if (ctx.mapDef && ctx.app?.getLoadedMapId?.()) scene.setWorld(ctx.mapDef);
+      // A gesture may already have happened (a click on the boot splash).
+      if (typeof navigator !== 'undefined' && navigator.userActivation?.hasBeenActive) unlock();
+
+      const reg = ctx.debug?.registerCommand?.bind(ctx.debug);
+      if (reg) {
+        reg('audio.play', (id, x, y, z) => api.play(String(id), x === undefined ? undefined : { x: Number(x), y: Number(y), z: Number(z) }));
+        reg('audio.ids', () => api.getSoundIds());
+        reg('audio.unlock', () => unlock());
+        reg('audio.voices', () => graph.voices.filter((v) => v.active).map((v) => ({ bus: v.bus, spatial: v.spatial, prio: v.prio, group: v.group, start: v.startTime, end: v.endTime })));
+        reg('audio.stats', () => ({
+          unlocked,
+          running: isRunning(),
+          state: ac ? ac.state : 'none',
+          sampleRate: ac ? ac.sampleRate : 0,
+          voices: graph.activeCount(),
+          queued: player.queued(),
+          bank: bank.stats(),
+          cover: scene.cover(),
+          muffle: vitals.muffle(),
+          loops: Object.fromEntries(Object.values(graph.loops).filter((l) => l.rec).map((l) => [l.slot, `${l.rec.id} @ ${l.gain.toFixed(3)}`])),
+        }));
+      }
+    },
+
+    /** @param {any} matchInfo @param {any} mapDef */
+    onMatchStart(matchInfo, mapDef) {
+      if (!player) return;
+      void matchInfo;
+      void mapDef;
+      player.clear();
+      vitals.reset();
+      vitals.setMuffle(0, 0.2);
+      const l = ctx.game?.getLoadout?.();
+      if (l && bank) {
+        const ids = [];
+        for (const w of [l.primary, l.secondary]) if (w) ids.push(`shot:${w}`);
+        bank.prioritise(ids);
+      }
+    },
+
+    onMatchEnd() {
+      if (!player) return;
+      vitals.reset();
+      vitals.setMuffle(0, 0.5);
+    },
+
+    /** @param {number} dt @param {any} frame */
+    update(dt, frame) {
+      if (!graph) return;
+      // wall-clock seconds (FrameInfo.time can be pinned by ?time= for screenshots)
+      clock = frame && typeof frame.now === 'number' ? frame.now / 1000 : clock + dt;
+      updateListener();
+      const v = ctx.game?.getLocalView?.();
+      const hp = v && v.active && v.alive ? v.health : 100;
+      vitals.update(dt, hp);
+      if (!isRunning()) return;
+      player.update();
+      scene.update(dt);
+      wiring.update(dt);
+    },
+
+    /**
+     * Play a sound of the catalogue. Positional when x, y and z are given.
+     * @param {string} soundId
+     * @param {{x?: number, y?: number, z?: number, volume?: number, pitch?: number, bus?: string, delay?: number}} [opts]
+     */
+    play(soundId, opts) {
+      if (!player || !bank) return;
+      const rec = bank.get(soundId);
+      if (!rec) return;
+      const o = opts || NO_OPTS;
+      const spatial = typeof o.x === 'number' && typeof o.y === 'number' && typeof o.z === 'number';
+      const volume = typeof o.volume === 'number' ? o.volume : 1;
+      const pitch = typeof o.pitch === 'number' && o.pitch > 0 ? o.pitch : 1;
+      const delay = typeof o.delay === 'number' && o.delay > 0 ? o.delay : 0;
+      const bus = o.bus && BUSES.includes(o.bus) ? o.bus : null;
+      player.emit(rec, spatial, spatial ? o.x : 0, spatial ? o.y : 0, spatial ? o.z : 0, volume, pitch, delay, 0, 1, spatial ? -1 : 0, bus);
+    },
+
+    /** @param {'hover'|'click'|'back'|'confirm'|'error'|'toggle'|'tick'} id */
+    playUi(id) {
+      if (!player || !UI_IDS.has(id)) return;
+      if (id === 'hover' || id === 'tick') {
+        // a pointer raking across a list must not machine-gun the hover tick
+        const t = typeof performance !== 'undefined' ? performance.now() : 0;
+        if (t - lastHoverAt < 45) return;
+        lastHoverAt = t;
+      }
+      player.flatId(`ui:${id}`);
+    },
+
+    /**
+     * Master low-pass, 0 (open) .. 1 (closed). A positive amount closes the
+     * filter and lets it ease back open over `seconds`; 0 opens it over `seconds`.
+     * @param {number} amount @param {number} seconds
+     */
+    setMuffle(amount, seconds) {
+      if (vitals) vitals.setMuffle(amount, seconds);
+    },
+
+    /** True once a user gesture has unlocked audio (it may still be muted by the settings). */
+    isUnlocked: () => unlocked && !!ac && ac.state !== 'closed',
+
+    getSoundIds() {
+      if (!idCache) idCache = bank ? bank.ids() : soundIds();
+      return idCache.slice();
+    },
+
+    dispose() {
+      clearTimeout(suspendTimer);
+      for (const off of offs) off();
+      offs.length = 0;
+      wiring?.dispose();
+      scene?.dispose();
+      graph?.dispose();
+      bank?.dispose();
+      if (ac && ac.state !== 'closed') ac.close().catch(() => {});
+      ac = null;
+      graph = null;
+      player = null;
+      scene = null;
+      vitals = null;
+      wiring = null;
+      bank = null;
+      unlocked = false;
+    },
+  };
+  return api;
+}

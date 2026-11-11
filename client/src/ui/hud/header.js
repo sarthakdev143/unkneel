@@ -1,0 +1,134 @@
+// Score header: own side on the left, the opposition on the right, the match
+// clock between them. Team Deathmatch shows the two team scores; Free-For-All
+// shows the local player's kills against the best other player. Colours follow
+// the relationship (friendly blue, hostile red), never the team.
+
+import { EV } from '../../../../shared/events.js';
+import { TEAM, TEAM_NAMES, PHASE } from '../../../../shared/constants.js';
+import { h, textCell, intCell, flag, scaleCell, pulse, clockStr } from './util.js';
+
+const BUMP = [{ transform: 'scale(1.28)' }, { transform: 'scale(1)' }];
+
+function side(parent, modifier, tone) {
+  const el = h('div', `hud-score__side hud-score__side--${modifier} ${tone}`, parent);
+  const label = h('span', 'hud-score__label', el);
+  const num = h('span', 'hud-score__num', el);
+  const bar = h('div', 'hud-bar hud-score__bar', el);
+  const fill = h('i', null, bar);
+  return {
+    setLabel: textCell(label),
+    setNum: intCell(num, 0),
+    setFill: scaleCell(fill),
+    bump: pulse(num, BUMP, { duration: 220 }),
+    value: 0,
+  };
+}
+
+export function createHeader(hud) {
+  const el = h('div', 'hud-score hud-plate', hud.top);
+  const own = side(el, 'own', 'is-friendly');
+  const clock = h('div', 'hud-score__clock', el);
+  const timeEl = h('span', 'hud-score__time', clock);
+  const limitEl = h('span', 'hud-score__limit', clock);
+  const foe = side(el, 'foe', 'is-hostile');
+
+  const setTime = textCell(timeEl, '');
+  const setLimit = textCell(limitEl, '');
+  const setOpen = flag(clock, 'is-open');
+  const setFinal = flag(clock, 'is-final');
+  const setFfa = flag(el, 'is-ffa');
+  const tick = pulse(timeEl, [{ transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 200 });
+
+  let mode = '';
+  let limit = 0;
+  let team = -1;
+  /** FFA: the best other player, refreshed when scores change. */
+  let rival = { id: 0, kills: 0, name: '' };
+  let scoresDirty = true;
+  let finalUntil = 0;
+
+  hud.on(EV.SCORE_CHANGED, () => {
+    scoresDirty = true;
+  });
+  hud.on(EV.ROOM_STATE, () => {
+    scoresDirty = true;
+  });
+  hud.on(EV.COUNTDOWN, (p) => {
+    if (!p.final) return;
+    finalUntil = hud.now() + 1500;
+    tick.play();
+  });
+
+  function show(sideCell, value, announce) {
+    if (value !== sideCell.value) {
+      if (announce && value > sideCell.value) sideCell.bump.play();
+      sideCell.value = value;
+    }
+    sideCell.setNum(value);
+    sideCell.setFill(limit > 0 ? value / limit : 0);
+  }
+
+  function refreshRival(game, localId) {
+    const rows = game.getScores();
+    let best = null;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (r.id === localId) continue;
+      if (!best || r.kills > best.kills) best = r;
+    }
+    rival.id = best ? best.id : 0;
+    rival.kills = best ? best.kills : 0;
+    rival.name = best ? game.getPlayerName(best.id) : '';
+  }
+
+  return {
+    update(S) {
+      const game = S.game;
+      const match = game.getMatch();
+      if (!match) return;
+      const fresh = match.mode !== mode || match.scoreLimit !== limit || S.team !== team;
+      if (fresh) {
+        mode = match.mode;
+        limit = match.scoreLimit;
+        team = S.team;
+        scoresDirty = true;
+        setLimit(`First to ${limit}`);
+        setFfa(mode === 'ffa');
+      }
+      if (mode === 'ffa') {
+        if (scoresDirty) {
+          scoresDirty = false;
+          refreshRival(game, S.localId);
+          const mine = game.getScore(S.localId);
+          const kills = mine ? mine.kills : 0;
+          own.setLabel('You');
+          foe.setLabel(rival.id === 0 ? 'Leader' : rival.name || 'Leader');
+          show(own, kills, !fresh);
+          show(foe, rival.id === 0 ? game.getTeamScores()[0] : rival.kills, !fresh);
+        }
+      } else {
+        const scores = game.getTeamScores();
+        const ownIndex = S.team === TEAM.BRAVO ? 1 : 0;
+        if (fresh) {
+          own.setLabel(TEAM_NAMES[ownIndex + 1]);
+          foe.setLabel(TEAM_NAMES[2 - ownIndex]);
+        }
+        show(own, scores[ownIndex], !fresh);
+        show(foe, scores[1 - ownIndex], !fresh);
+      }
+
+      const left = game.getPhaseTimeLeft();
+      // An open-ended phase (waiting for players, offline play) has no clock to run down.
+      const open = !(left > 0);
+      setOpen(open);
+      if (!open) setTime(clockStr(left));
+      setFinal(S.phase === PHASE.LIVE && !open && (left <= 10000 || S.now < finalUntil));
+    },
+    reset() {
+      mode = '';
+      scoresDirty = true;
+      own.value = 0;
+      foe.value = 0;
+    },
+  };
+}

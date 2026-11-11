@@ -1,0 +1,360 @@
+/* Lobby: header, three columns (roster / match setup / loadout + chat), footer. */
+
+.sh-lobby {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--bl-space-4);
+  width: 100%;
+  padding: var(--bl-space-5) var(--bl-space-7) 0;
+}
+.sh-lobby > * {
+  position: relative;
+  width: 100%;
+  max-width: calc(1520 * var(--u));
+  margin: 0 auto;
+}
+.sh-lobby > .sh-lobby__shade {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  background: color-mix(in srgb, var(--bl-color-bg) 62%, transparent);
+}
+
+/* -------------------------------------------------------------- header -- */
+.sh-lobby__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--bl-space-6);
+}
+.sh-lobby__id,
+.sh-lobby__next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-2);
+}
+.sh-lobby__next {
+  align-items: flex-end;
+  text-align: right;
+}
+.sh-lobby__next .sh-kicker {
+  flex-direction: row-reverse;
+}
+.sh-lobby__coderow {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-4);
+}
+.sh-lobby__code {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-3xl);
+  letter-spacing: 0.2em;
+  line-height: calc(48 * var(--u));
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sh-lobby__nextmap {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-xl);
+  letter-spacing: var(--bl-tracking-wide);
+  line-height: 1.1;
+  margin-right: calc(-1 * var(--bl-tracking-wide));
+  text-transform: uppercase;
+}
+.sh-lobby__nextrules {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-sm);
+  letter-spacing: var(--bl-tracking-wide);
+  line-height: 1.2;
+  margin-right: calc(-1 * var(--bl-tracking-wide));
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------------- grid -- */
+.sh-lobby__grid {
+  display: grid;
+  grid-template-columns: minmax(calc(400 * var(--u)), 1.25fr) minmax(calc(388 * var(--u)), 1fr) minmax(calc(300 * var(--u)), 0.85fr);
+  gap: var(--bl-space-4);
+  min-height: 0;
+}
+.sh-lobby__grid > * {
+  min-height: 0;
+}
+.sh-lobby .sh-lobby__roster,
+.sh-lobby .sh-lobby__setup,
+.sh-lobby .sh-lobby__kit,
+.sh-lobby .sh-lobby__chat {
+  display: flex;
+  flex-direction: column;
+  padding: calc(20 * var(--u));
+}
+.sh-lobby__side {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--bl-space-4);
+}
+.sh-panelhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bl-space-3);
+  min-height: calc(28 * var(--u));
+  margin-bottom: var(--bl-space-3);
+}
+.sh-lobby__count {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-sm);
+  letter-spacing: var(--bl-tracking-wide);
+}
+
+/* --------------------------------------------------------------- setup -- */
+.sh-lobby__fields {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(calc(10 * var(--u)), 1.5vh, calc(20 * var(--u)));
+}
+.sh-lobby__visnote {
+  display: none;
+}
+/* The mode in a sentence: only where the panel has room for it. */
+.sh-lobby__brief {
+  display: none;
+  flex-direction: column;
+  gap: var(--bl-space-2);
+  margin-top: auto;
+  padding-top: var(--bl-space-4);
+  border-top: var(--bl-rule) solid var(--bl-color-rule);
+}
+@media (min-height: 860px) {
+  .sh-lobby__visnote {
+    display: block;
+  }
+  .sh-lobby__brief {
+    display: flex;
+  }
+  .sh-lobby__setup.is-ending .sh-lobby__brief {
+    display: none;
+  }
+}
+.sh-field {
+  display: grid;
+  grid-template-columns: calc(92 * var(--u)) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--bl-space-3);
+}
+.sh-field--stack {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--bl-space-2);
+}
+.sh-field > .bl-seg,
+.sh-field > .bl-stepper {
+  width: 100%;
+}
+.sh-lobby__blurb {
+  margin-top: calc(-4 * var(--u));
+  min-height: calc(38 * var(--u));
+}
+.sh-lobby__fields .bl-seg,
+.sh-lobby__fields .bl-stepper,
+.sh-lobby__fields .bl-select__trigger {
+  height: calc(36 * var(--u));
+}
+.sh-lobby__setup.is-readonly .bl-select__trigger {
+  border-color: var(--bl-color-rule);
+}
+.sh-lobby__ending {
+  display: none;
+  flex-direction: column;
+  gap: var(--bl-space-3);
+  margin: auto 0;
+}
+.sh-lobby__setup.is-ending .sh-lobby__fields {
+  display: none;
+}
+.sh-lobby__setup.is-ending .sh-lobby__ending {
+  display: flex;
+}
+.sh-lobby__endingtitle {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-2xl);
+  letter-spacing: var(--bl-tracking-wider);
+  line-height: 1;
+  text-transform: uppercase;
+}
+.sh-lobby__endingbar {
+  position: relative;
+  height: calc(2 * var(--u));
+  margin-top: var(--bl-space-2);
+  overflow: hidden;
+  background: var(--bl-color-rule);
+}
+.sh-lobby__endingbar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: var(--bl-color-text-dim);
+  animation: sh-sweep 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+@keyframes sh-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(334%);
+  }
+}
+
+/* -------------------------------------------------------- kit and chat -- */
+.sh-kit {
+  display: flex;
+  flex-direction: column;
+}
+.sh-kit__row {
+  display: grid;
+  grid-template-columns: calc(72 * var(--u)) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--bl-space-3);
+  padding: calc(7 * var(--u)) 0;
+  border-top: var(--bl-rule) solid var(--bl-color-rule);
+}
+.sh-kit__row > dt {
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xs);
+  letter-spacing: var(--bl-tracking-wide);
+  text-transform: uppercase;
+}
+.sh-kit__row > dd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bl-space-3);
+  min-width: 0;
+}
+.sh-kit__value {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-lg);
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-kit__class {
+  overflow: hidden;
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-xs);
+  letter-spacing: var(--bl-tracking-wide);
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-chat__log {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 calc(-8 * var(--u)) var(--bl-space-3) 0;
+  padding-right: calc(8 * var(--u));
+  overflow-y: auto;
+  font-size: var(--bl-text-sm);
+  line-height: 1.5;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sh-chat__log:focus-visible {
+  outline-offset: calc(4 * var(--u));
+}
+.sh-chat__empty {
+  color: var(--bl-color-text-faint);
+}
+.sh-chat__line {
+  overflow-wrap: anywhere;
+}
+.sh-chat__line + .sh-chat__line {
+  margin-top: calc(3 * var(--u));
+}
+.sh-chat__line--system {
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-xs);
+  letter-spacing: var(--bl-tracking-wide);
+  line-height: 1.7;
+  text-transform: uppercase;
+}
+.sh-chat__name {
+  margin-right: var(--bl-space-2);
+  font-weight: var(--bl-weight-semibold);
+}
+.sh-chat__line--friendly .sh-chat__name {
+  color: var(--bl-color-friendly);
+}
+.sh-chat__line--hostile .sh-chat__name {
+  color: var(--bl-color-hostile);
+}
+.sh-chat__text {
+  color: var(--bl-color-text);
+}
+.sh-chat__entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--bl-space-2);
+}
+.sh-chat__entry .bl-input,
+.sh-chat__entry .bl-btn {
+  height: calc(36 * var(--u));
+}
+.sh-chat__entry .bl-btn {
+  width: calc(36 * var(--u));
+}
+
+/* -------------------------------------------------------------- footer -- */
+.sh-lobby__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bl-space-5);
+  height: calc(76 * var(--u));
+  border-top: var(--bl-rule) solid var(--bl-color-rule);
+}
+.sh-lobby__footleft,
+.sh-lobby__footright {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-3);
+}
+.sh-lobby__footright {
+  gap: var(--bl-space-5);
+}
+.sh-lobby__status {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-sm);
+  letter-spacing: var(--bl-tracking-wide);
+  text-align: right;
+  text-transform: uppercase;
+}
+.sh-lobby__foot .bl-btn.is-hidden {
+  display: none;
+}
+.sh-lobby__foot .bl-btn--lg {
+  min-width: calc(220 * var(--u));
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-lobby__endingbar > span {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+}

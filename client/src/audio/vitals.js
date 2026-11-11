@@ -1,0 +1,104 @@
+// What the player's own body does to the mix: the master muffle (flashbang,
+// shell shock, low health), the heartbeat below 35 hp and tinnitus.
+
+import { heartbeat, healthMuffle, muffleHz } from './mix.js';
+import { GROUP } from './player.js';
+
+/**
+ * @param {{
+ *   graph: ReturnType<typeof import('./graph.js').createGraph>,
+ *   bank: ReturnType<typeof import('./bank.js').createBank>,
+ *   player: ReturnType<typeof import('./player.js').createPlayer>,
+ *   isRunning: () => boolean,
+ * }} deps
+ */
+export function createVitals(deps) {
+  const { graph, bank, player } = deps;
+  const beat = { gain: 0, interval: 1 };
+  const heartRec = bank.get('heartbeat');
+  const tinnitusRec = bank.get('tinnitus');
+  // setMuffle impulse: `amount` at t0, held for a while, eased back to open by t0 + dur
+  let impulse = 0;
+  let impulseT = 0;
+  let impulseDur = 0;
+  let applied = -1;
+  let beatTimer = 0;
+
+  function impulseNow() {
+    if (impulse <= 0 || impulseDur <= 0) return 0;
+    const u = impulseT / impulseDur;
+    if (u >= 1) return 0;
+    if (u < 0.3) return impulse;
+    const k = (u - 0.3) / 0.7;
+    return impulse * (1 - k * k * (3 - 2 * k));
+  }
+
+  return {
+    /**
+     * Master low-pass 0 (open) .. 1 (closed). A positive amount closes the
+     * filter at once and lets it ease back open over `seconds`; 0 opens it
+     * over `seconds`.
+     */
+    setMuffle(amount, seconds) {
+      const a = Math.min(1, Math.max(0, Number(amount) || 0));
+      const s = Math.max(0.05, Number(seconds) || 0);
+      if (a <= 0) {
+        // ease whatever is closed back open over `s`
+        impulse = impulseNow();
+        impulseT = 0.3 * s;
+        impulseDur = s;
+        return;
+      }
+      if (a < impulseNow()) return; // already more closed than that
+      impulse = a;
+      impulseT = 0;
+      impulseDur = s;
+    },
+
+    /** Ringing in the ears: `level` 0..1 for `seconds`. */
+    tinnitus(level, seconds) {
+      if (!tinnitusRec || level <= 0.02) return;
+      player.cancelGroup(GROUP.TINNITUS, 0.2);
+      const idx = player.emit(tinnitusRec, false, 0, 0, 0, Math.min(1, level), 1, 0, GROUP.TINNITUS, 1, 0, null);
+      if (idx >= 0) graph.release(idx, graph.ac.currentTime + Math.max(0.3, seconds * 0.55), Math.max(0.4, seconds * 0.45));
+    },
+
+    reset() {
+      impulse = 0;
+      impulseDur = 0;
+      beatTimer = 0;
+    },
+
+    /**
+     * @param {number} dt
+     * @param {number} hp  the local player's health, or 100 when there is nobody alive to have a pulse
+     */
+    update(dt, hp) {
+      if (impulseDur > 0) {
+        impulseT += dt;
+        if (impulseT >= impulseDur) {
+          impulse = 0;
+          impulseDur = 0;
+        }
+      }
+      if (!deps.isRunning()) return;
+      const m = Math.max(impulseNow(), healthMuffle(hp));
+      if (Math.abs(m - applied) > 0.012 || (m === 0 && applied !== 0)) {
+        applied = m;
+        graph.setMuffleHz(muffleHz(m), 0.06);
+      }
+      heartbeat(hp, beat);
+      if (beat.gain > 0) {
+        beatTimer -= dt;
+        if (beatTimer <= 0) {
+          beatTimer = beat.interval;
+          player.emit(heartRec, false, 0, 0, 0, beat.gain, 1, 0, 0, 1, 0, null);
+        }
+      } else {
+        beatTimer = 0;
+      }
+    },
+
+    muffle: () => applied,
+  };
+}

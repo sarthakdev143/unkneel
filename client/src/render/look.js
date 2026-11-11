@@ -1,0 +1,69 @@
+// Exposure and grade: what the final pass needs from a LightingPreset, plus
+// the eye adaptation that opens the exposure up indoors.
+
+import * as THREE from 'three';
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+/**
+ * Photographic calibration of the final exposure. LightingPreset.exposure 1.0
+ * with the sun at 4.2 puts an 18% grey card that faces the sun at sRGB 165
+ * under plain ACES: a stop too hot for a scene whose brightest surfaces are
+ * sunlit concrete and plaster. This factor lands that card on mid-grey (about
+ * sRGB 135) and a white wall in full sun near 215, bright but not clipped.
+ */
+export const EXPOSURE_CALIBRATION = 0.66;
+/**
+ * The eye opens up indoors: exposure rises by up to this factor as the sky
+ * visibility at the camera falls to 0, so a roofed room is dark but readable
+ * and the street outside its door burns out a little, as it would on film.
+ */
+const ADAPT_MAX = 1.6;
+const ADAPT_OPEN_SECONDS = 1.1;
+const ADAPT_CLOSE_SECONDS = 0.45;
+
+const DEFAULT_GRADE = Object.freeze({ temperature: 0, tint: 0, contrast: 1.05, saturation: 1, splitTone: 0.25, vignette: 0.3 });
+
+export function createLook() {
+  /** Read by post.render every frame. */
+  const values = { exposure: EXPOSURE_CALIBRATION, balance: new THREE.Vector3(1, 1, 1), contrast: 1.05, saturation: 1, splitTone: 0.25, vignette: 0.3 };
+  let base = EXPOSURE_CALIBRATION;
+  let adaptation = 1;
+
+  return {
+    values,
+    get adaptation() {
+      return adaptation;
+    },
+
+    /** @param {import('../../../shared/types.js').LightingPreset} preset */
+    setPreset(preset) {
+      base = Math.max(0.01, Number(preset.exposure) || 1) * EXPOSURE_CALIBRATION;
+      const g = { ...DEFAULT_GRADE, ...(preset.grade || {}) };
+      const temperature = clamp(Number(g.temperature) || 0, -1, 1);
+      const tint = clamp(Number(g.tint) || 0, -1, 1);
+      // White balance as linear gains (warm = more red, less blue; tint + = magenta),
+      // normalised so it never changes brightness.
+      const b = values.balance.set(1 + 0.1 * temperature + 0.03 * tint, 1 - 0.07 * tint, 1 - 0.1 * temperature + 0.03 * tint);
+      b.multiplyScalar(1 / (0.2126 * b.x + 0.7152 * b.y + 0.0722 * b.z));
+      values.contrast = clamp(Number(g.contrast) || 1, 0.8, 1.35);
+      values.saturation = clamp(Number.isFinite(Number(g.saturation)) ? Number(g.saturation) : 1, 0, 1.6);
+      values.splitTone = clamp(Number(g.splitTone) || 0, 0, 1);
+      values.vignette = clamp(Number(g.vignette) || 0, 0, 1);
+      values.exposure = base * adaptation;
+    },
+
+    /**
+     * @param {number} dt seconds
+     * @param {number} visibility baked sky visibility at the camera, 0 (deep interior) .. 1 (open sky)
+     */
+    update(dt, visibility) {
+      const closed = 1 - clamp(visibility, 0, 1);
+      const target = 1 + (ADAPT_MAX - 1) * closed * closed * (3 - 2 * closed);
+      // Eyes take longer to open up in the dark than to stop down in the light.
+      const seconds = target > adaptation ? ADAPT_OPEN_SECONDS : ADAPT_CLOSE_SECONDS;
+      adaptation += (target - adaptation) * (1 - Math.exp(-dt / seconds));
+      values.exposure = base * adaptation;
+    },
+  };
+}

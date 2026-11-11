@@ -1,0 +1,177 @@
+// Map validation and hashing. Used by MapBuilder.finish() and by map tests.
+
+import { SOLID, MOVE, MAP_MAX_LIGHTS, MIN_TEAM_SPAWNS, MIN_FFA_SPAWNS, DECAL_KINDS } from '../constants.js';
+import { hash2, hash32 } from '../math.js';
+import { SURFACES } from '../materials.js';
+import { PROPS, yawToQuarter } from '../props.js';
+
+/** @typedef {import('../types.js').MapDef} MapDef */
+
+/** Every value Solid.kind may take. */
+export const SOLID_KINDS = Object.freeze(['floor', 'wall', 'roof', 'block', 'step', 'trim', 'barrier', 'prop']);
+
+/** @param {MapDef} def @returns {number} uint32 over everything that affects collision and spawning */
+export function computeMapHash(def) {
+  let h = hash32(def.solids.length + 1);
+  const mix = (v) => {
+    h = hash2(h, Math.round(v * 1000) | 0);
+  };
+  for (const s of def.solids) {
+    for (let i = 0; i < 3; i++) {
+      mix(s.min[i]);
+      mix(s.max[i]);
+    }
+    h = hash2(h, s.flags);
+    h = hash2(h, s.surfaceIndex + 1);
+  }
+  for (const key of ['alpha', 'bravo', 'ffa']) {
+    for (const sp of def.spawns[key]) {
+      mix(sp.x);
+      mix(sp.y);
+      mix(sp.z);
+    }
+  }
+  return h >>> 0;
+}
+
+function blocksPlayers(s) {
+  return (s.flags & SOLID.PLAYER_PASS) === 0;
+}
+function pointInSolid(s, x, y, z) {
+  return x >= s.min[0] - 1e-4 && x <= s.max[0] + 1e-4 && y >= s.min[1] - 1e-4 && y <= s.max[1] + 1e-4 && z >= s.min[2] - 1e-4 && z <= s.max[2] + 1e-4;
+}
+
+/**
+ * Check a MapDef. Returns a list of human readable problems (empty = valid).
+ * Checks: ids, bounds, every solid (size, surface, sane position), props,
+ * decals, light count, zones, spawn counts, every spawn inside the bounds,
+ * standing on something and clear of solids, and (when `sealed`) that every
+ * face of the bounds is covered by player-blocking solids.
+ * @param {MapDef} def
+ * @param {{minTeamSpawns?: number, minFfaSpawns?: number, sealed?: boolean}} [opts]
+ *   defaults: MIN_TEAM_SPAWNS, MIN_FFA_SPAWNS, sealed true
+ * @returns {string[]}
+ */
+export function validateMap(def, opts = {}) {
+  const problems = [];
+  const minTeam = opts.minTeamSpawns !== undefined ? opts.minTeamSpawns : MIN_TEAM_SPAWNS;
+  const minFfa = opts.minFfaSpawns !== undefined ? opts.minFfaSpawns : MIN_FFA_SPAWNS;
+  const sealed = opts.sealed !== false;
+  if (!def.id || typeof def.id !== 'string') problems.push('id missing');
+  if (!def.name || typeof def.name !== 'string') problems.push('name missing');
+  const b = def.bounds;
+  if (!b || !(b.max[0] > b.min[0] && b.max[1] > b.min[1] && b.max[2] > b.min[2])) {
+    problems.push('bounds missing or degenerate');
+    return problems;
+  }
+  def.solids.forEach((s, i) => {
+    if (!SURFACES[s.surface]) problems.push(`solid ${i}: unknown surface "${s.surface}"`);
+    for (let a = 0; a < 3; a++) {
+      if (!(s.max[a] - s.min[a] > 0.001)) problems.push(`solid ${i}: degenerate on axis ${a}`);
+      if (s.max[a] < b.min[a] - 12 || s.min[a] > b.max[a] + 12) problems.push(`solid ${i}: far outside the bounds (axis ${a})`);
+    }
+    if (!SOLID_KINDS.includes(s.kind)) problems.push(`solid ${i}: unknown kind "${s.kind}"`);
+  });
+  def.props.forEach((p, i) => {
+    const pd = PROPS[p.type];
+    if (!pd) {
+      problems.push(`prop ${i}: unknown type "${p.type}"`);
+      return;
+    }
+    if (!pd.variants.includes(p.variant)) problems.push(`prop ${i} (${p.type}): unknown variant "${p.variant}"`);
+    if ((pd.collide || !pd.anyYaw) && yawToQuarter(p.yaw) === null) problems.push(`prop ${i} (${p.type}): yaw must be a multiple of 90 degrees`);
+  });
+  def.decals.forEach((d, i) => {
+    if (!DECAL_KINDS.includes(d.kind)) problems.push(`decal ${i}: unknown kind "${d.kind}"`);
+    const n = d.normal;
+    if (Math.abs(Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]) - 1) > 1e-6) problems.push(`decal ${i}: normal must be an axis-aligned unit vector`);
+  });
+  if (def.lights.length > MAP_MAX_LIGHTS) problems.push(`too many lights: ${def.lights.length} > ${MAP_MAX_LIGHTS}`);
+  def.lights.forEach((l, i) => {
+    if (!(l.range > 0) || !(l.intensity >= 0)) problems.push(`light ${i}: bad range / intensity`);
+  });
+  const zoneIds = new Set();
+  def.zones.forEach((z, i) => {
+    if (!(z.max[0] > z.min[0] && z.max[1] > z.min[1])) problems.push(`zone ${i} (${z.id}): degenerate`);
+    if (zoneIds.has(z.id)) problems.push(`zone ${i}: duplicate id "${z.id}"`);
+    zoneIds.add(z.id);
+  });
+  if (!def.cinematic || def.cinematic.length < 2) problems.push('cinematic needs at least 2 shots');
+
+  // Spawns.
+  const blockers = def.solids.filter(blocksPlayers);
+  const hw = MOVE.HULL_HALF;
+  for (const key of ['alpha', 'bravo', 'ffa']) {
+    const list = def.spawns[key];
+    const need = key === 'ffa' ? minFfa : minTeam;
+    if (list.length < need) problems.push(`spawns.${key}: ${list.length} < ${need}`);
+    list.forEach((sp, i) => {
+      const tag = `spawn ${key}[${i}] (${sp.x}, ${sp.y}, ${sp.z})`;
+      if (sp.x - hw < b.min[0] || sp.x + hw > b.max[0] || sp.z - hw < b.min[2] || sp.z + hw > b.max[2] || sp.y < b.min[1] || sp.y + MOVE.HULL_STAND > b.max[1]) {
+        problems.push(`${tag}: outside the bounds`);
+        return;
+      }
+      let grounded = false;
+      for (const s of blockers) {
+        const overlapXZ = sp.x + hw > s.min[0] + 1e-4 && sp.x - hw < s.max[0] - 1e-4 && sp.z + hw > s.min[2] + 1e-4 && sp.z - hw < s.max[2] - 1e-4;
+        if (!overlapXZ) continue;
+        if (sp.y + MOVE.HULL_STAND > s.min[1] + 1e-4 && sp.y + 0.02 < s.max[1] - 1e-4) {
+          problems.push(`${tag}: inside a solid (${s.kind}, ${s.surface})`);
+          return;
+        }
+        if (sp.x >= s.min[0] && sp.x <= s.max[0] && sp.z >= s.min[2] && sp.z <= s.max[2] && s.max[1] <= sp.y + 0.02 && s.max[1] >= sp.y - 0.3) grounded = true;
+      }
+      if (!grounded) problems.push(`${tag}: nothing to stand on within 0.3 m below`);
+    });
+  }
+
+  // Sealing: sample every face of the bounds; each sample must be inside a blocker.
+  if (sealed) {
+    const faces = [];
+    const covered = (x, y, z, list) => {
+      for (let i = 0; i < list.length; i++) if (pointInSolid(list[i], x, y, z)) return true;
+      return false;
+    };
+    const near = (axis, v) => blockers.filter((s) => s.min[axis] - 1e-4 <= v && s.max[axis] + 1e-4 >= v);
+    const stepH = 0.5;
+    const stepV = 0.6;
+    const sides = [
+      ['north (z min)', 2, b.min[2], 0],
+      ['south (z max)', 2, b.max[2], 0],
+      ['west (x min)', 0, b.min[0], 2],
+      ['east (x max)', 0, b.max[0], 2],
+    ];
+    for (const [label, axis, v, along] of sides) {
+      const list = near(axis, v);
+      let holes = 0;
+      let first = null;
+      for (let a = b.min[along] + 0.25; a < b.max[along]; a += stepH) {
+        for (let y = b.min[1] + 0.3; y < b.max[1]; y += stepV) {
+          const x = axis === 0 ? v : a;
+          const z = axis === 2 ? v : a;
+          if (!covered(x, y, z, list)) {
+            holes++;
+            if (!first) first = [x, y, z];
+          }
+        }
+      }
+      if (holes > 0) faces.push(`${label}: ${holes} open samples, first at (${first.map((n) => n.toFixed(2)).join(', ')})`);
+    }
+    for (const [label, v] of [['floor (y min)', b.min[1]], ['ceiling (y max)', b.max[1]]]) {
+      const list = near(1, v);
+      let holes = 0;
+      let first = null;
+      for (let x = b.min[0] + 0.5; x < b.max[0]; x += 1) {
+        for (let z = b.min[2] + 0.5; z < b.max[2]; z += 1) {
+          if (!covered(x, v, z, list)) {
+            holes++;
+            if (!first) first = [x, v, z];
+          }
+        }
+      }
+      if (holes > 0) faces.push(`${label}: ${holes} open samples, first at (${first.map((n) => n.toFixed(2)).join(', ')})`);
+    }
+    for (const f of faces) problems.push(`bounds not sealed, ${f}`);
+  }
+  return problems;
+}

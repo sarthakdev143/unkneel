@@ -1,0 +1,414 @@
+// Event-driven playback: the table of CONTRACT 9.11 as bus subscriptions.
+// Handlers of hot events (fire, footsteps) allocate nothing: every sound
+// record they need is resolved once, here, at creation.
+
+import { EV } from '../../../shared/events.js';
+import { ANNOUNCE, HIT_KIND, PHASE, RELOAD } from '../../../shared/constants.js';
+import { WEAPONS, WEAPON_LIST } from '../../../shared/weapons.js';
+import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/materials.js';
+import { createRayHit } from '../../../shared/sim/world.js';
+import {
+  SHELL_MAX_PER_SECOND, SHELL_REMOTE_RANGE, SPEED_OF_SOUND, STEP_KIND, explosionLayers, footstepClass, groundKind,
+  groundKindOfSurface, handlingFamily, reloadTimeline, shellDelay, shellShock,
+} from './mix.js';
+import { GROUP } from './player.js';
+
+const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
+const MAX_IMPACTS_PER_SHOT = 3;
+const EYE_TO_FEET = 1.55;
+
+/**
+ * @param {{
+ *   ctx: any,
+ *   bank: ReturnType<typeof import('./bank.js').createBank>,
+ *   player: ReturnType<typeof import('./player.js').createPlayer>,
+ *   vitals: ReturnType<typeof import('./vitals.js').createVitals>,
+ *   graph: ReturnType<typeof import('./graph.js').createGraph>,
+ *   playUi: (id: string) => void,
+ *   now: () => number,
+ *   random?: () => number,
+ * }} deps
+ * @returns {{update: (dt: number) => void, dispose: () => void}}
+ */
+export function createWiring(deps) {
+  const { ctx, bank, player, vitals, graph } = deps;
+  const rnd = deps.random || Math.random;
+  const offs = [];
+  const on = (name, fn) => offs.push(ctx.events.on(name, fn));
+  const rec = (id) => bank.get(id);
+  const L = graph.listenerPos;
+  const hit = createRayHit();
+  const layers = { near: 1, far: 0, delay: 0 };
+  const shock = { amount: 0, seconds: 0 };
+
+  // ---- records resolved once ----
+  const step = {};
+  const land = {};
+  for (const c of FOOTSTEP_CLASSES) {
+    step[c] = rec(`step:${c}`);
+    land[c] = rec(`land:${c}`);
+  }
+  /** impact record per surface wire index */
+  const impactBySurface = SURFACE_LIST.map((s) => rec(`impact:${IMPACT_CLASSES.includes(s.impact) ? s.impact : 'stone'}`));
+  const hardSurface = SURFACE_LIST.map((s) => s.impact === 'stone' || s.impact === 'metal');
+  const flesh = rec('impact:flesh');
+  const ricochet = rec('ricochet');
+  const crack = rec('crack');
+  const whizz = rec('whizz');
+  const gear = rec('gear');
+  const shell = {};
+  for (const type of ['rifle', 'pistol', 'shotgun']) {
+    shell[type] = {};
+    for (const g of ['hard', 'metal', 'wood', 'soft']) shell[type][g] = rec(`shell:${type}:${g}`);
+  }
+  const bounce = { hard: rec('bounce:hard'), metal: rec('bounce:metal'), wood: rec('bounce:wood'), soft: rec('bounce:soft') };
+  /** Per weapon: handling records and both reload timelines, with records attached. */
+  const handling = {};
+  const withRecs = (cues) => cues.map((c) => ({ ...c, rec: rec(c.id) }));
+  for (const w of WEAPON_LIST) {
+    const fam = handlingFamily(w);
+    handling[w.id] = {
+      def: w,
+      dry: rec(`dry:${fam}`),
+      draw: rec(`draw:${fam}`),
+      cycle: w.cycleTime > 0 ? rec(`cycle:${w.action}`) : null,
+      reload: withRecs(reloadTimeline(w, false)),
+      reloadEmpty: withRecs(reloadTimeline(w, true)),
+      shell: w.shell !== 'none' ? shell[w.shell] : null,
+    };
+  }
+  const sounds = {
+    holster: rec('holster'), adsIn: rec('ads:in'), adsOut: rec('ads:out'), swing: rec('knife:swing'), knifeFlesh: rec('knife:flesh'),
+    knifeWorld: rec('knife:world'), pin: rec('pin_pull'), throw: rec('throw'), jump: rec('jump'), slide: rec('slide'),
+    marker: rec('hit:marker'), head: rec('hit:head'), kill: rec('hit:kill'), taken: rec('hit:taken'), bodyFall: rec('body_fall'),
+    respawn: rec('respawn'), frag: rec('explosion:frag'), fragFar: rec('explosion:frag_far'), flash: rec('explosion:flash'),
+    smoke: rec('explosion:smoke'), pump: rec('cycle:pump'), shellInsert: rec('shell_insert'),
+  };
+  const sting = (name) => rec(`sting:${name}`);
+
+  let lastShellAt = 0;
+  let lastKillAt = -10;
+  let nextMedalAt = 0;
+  let localStepCount = 0;
+  let insertAt = 0; // seconds into the local reload at which the ammo went in
+  let wasShellEnd = false;
+
+  const localView = () => ctx.game?.getLocalView?.() || null;
+
+  /** Footstep class of the ground under a point (x, y at about eye / chest height, z). */
+  function groundUnder(x, y, z) {
+    const world = ctx.world;
+    if (world && typeof world.groundAt === 'function') {
+      try {
+        if (world.groundAt(x, y, z, 6, hit)) return groundKind(SURFACE_LIST[hit.surface]?.footstep || 'concrete');
+      } catch {
+        // fall through to the default
+      }
+    }
+    return 'hard';
+  }
+
+  /** A casing landing near the shooter, rate limited (CONTRACT 9.11: at most 4 per second). */
+  function casing(h, x, eyeY, z, delay, local) {
+    if (!h.shell) return;
+    const due = deps.now() + delay;
+    if (due - lastShellAt < 1 / SHELL_MAX_PER_SECOND) return;
+    lastShellAt = due;
+    const r = h.shell[groundUnder(x, eyeY, z)];
+    // a pace to the shooter's right-rear, on the ground
+    player.emit(r, true, x + (rnd() - 0.5) * 1.2, eyeY - EYE_TO_FEET, z + (rnd() - 0.5) * 1.2, local ? 0.8 : 1, 1, delay, 0, 1, 0, null);
+  }
+
+  /** Up to three world or flesh impacts of one shot. */
+  function impacts(ev) {
+    let n = 0;
+    for (let i = 0; i < ev.pelletCount && n < MAX_IMPACTS_PER_SHOT; i++) {
+      const p = ev.pellets[i];
+      if (p.count > 0) {
+        const im = p.impacts[0];
+        const dx = im.x - ev.ox;
+        const dy = im.y - ev.oy;
+        const dz = im.z - ev.oz;
+        const travel = Math.sqrt(dx * dx + dy * dy + dz * dz) / 600; // the round takes this long to get there
+        player.emit(impactBySurface[im.surface] || impactBySurface[0], true, im.x, im.y, im.z, 1, 1, ev.delay + travel, 0, 1, 0, null);
+        n++;
+        if (hardSurface[im.surface] && im.mul === 0 && rnd() < 0.14) player.emit(ricochet, true, im.x, im.y, im.z, 1, 1, ev.delay + travel + 0.01, 0, 1, 0, null);
+      } else if (p.hit === HIT_KIND.PLAYER) {
+        player.emit(flesh, true, p.ex, p.ey, p.ez, 1, 1, ev.delay, 0, 1, 0, null);
+        n++;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ firing ----
+  on(EV.LOCAL_FIRE, (ev) => {
+    const h = handling[ev.weaponId];
+    if (!h) return;
+    player.shotLocal(ev.weaponId, ev.delay);
+    impacts(ev);
+    if (h.def.ejectOn === 'fire') casing(h, ev.ox, ev.oy, ev.oz, ev.delay + shellDelay(rnd()), true);
+  });
+
+  on(EV.REMOTE_FIRE, (ev) => {
+    const h = handling[ev.weaponId];
+    if (!h) return;
+    player.shotRemote(ev.weaponId, ev.playerId, ev.ox, ev.oy, ev.oz, ev.delay);
+    impacts(ev);
+    // a shot ends that player's reload foley
+    player.cancelGroup(GROUP.RELOAD_REMOTE + (ev.playerId & 255), 0.05);
+    const dx = ev.ox - L.x;
+    const dy = ev.oy - L.y;
+    const dz = ev.oz - L.z;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 < SHELL_REMOTE_RANGE * SHELL_REMOTE_RANGE) {
+      if (h.def.ejectOn === 'fire') casing(h, ev.ox, ev.oy, ev.oz, ev.delay + shellDelay(rnd()), false);
+      else if (h.cycle) {
+        // manual actions are heard being worked, and drop their casing then
+        player.emit(h.cycle, true, ev.ox, ev.oy - 0.25, ev.oz, 1, 1, ev.delay + h.def.cycleDelay, 0, 1, -1, null);
+        if (h.def.ejectOn === 'cycle') casing(h, ev.ox, ev.oy, ev.oz, ev.delay + h.def.cycleDelay + shellDelay(rnd()), false);
+      }
+    }
+  });
+
+  on(EV.NEAR_MISS, (ev) => {
+    const supersonic = player.weapons[ev.weaponId]?.mix.supersonic;
+    const close = 1 - Math.min(1, (ev.distance || 0) / 2.5) * 0.5;
+    if (supersonic) player.emit(crack, true, ev.x, ev.y, ev.z, close, 1, 0, 0, 1, 0, null);
+    player.emit(whizz, true, ev.x, ev.y, ev.z, close * (supersonic ? 0.6 : 1), 1, supersonic ? 0.012 : 0, 0, 1, 0, null);
+  });
+
+  on(EV.LOCAL_DRY_FIRE, (ev) => player.flat(handling[ev.weaponId]?.dry));
+
+  on(EV.LOCAL_CYCLE, (ev) => {
+    const h = handling[ev.weaponId];
+    if (!h) return;
+    player.flat(h.cycle || rec(`cycle:${ev.action}`));
+    const v = localView();
+    if (h.def.ejectOn === 'cycle' && v) casing(h, v.x, v.y, v.z, shellDelay(rnd()), true);
+  });
+
+  // ------------------------------------------------------------ reload ----
+  on(EV.LOCAL_RELOAD, (ev) => {
+    const h = handling[ev.weaponId];
+    if (!h) return;
+    const cues = ev.empty ? h.reloadEmpty : h.reload;
+    if (ev.stage === 'start') {
+      player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05);
+      insertAt = 0;
+      for (const c of cues) {
+        if (c.phase === 'pre') player.emit(c.rec, false, 0, 0, 0, c.gain, 1, c.t, GROUP.RELOAD_LOCAL, 1, 0, null);
+        else if (c.phase === 'insert' && insertAt === 0) insertAt = c.t;
+      }
+    } else if (ev.stage === 'insert') {
+      if (ev.shell) {
+        player.flat(sounds.shellInsert);
+      } else {
+        for (const c of cues) {
+          if (c.phase === 'insert') player.emit(c.rec, false, 0, 0, 0, c.gain, 1, 0, GROUP.RELOAD_LOCAL, 1, 0, null);
+          else if (c.phase === 'post') player.emit(c.rec, false, 0, 0, 0, c.gain, 1, Math.max(0, c.t - insertAt), GROUP.RELOAD_LOCAL, 1, 0, null);
+        }
+      }
+    } else if (ev.stage === 'end') {
+      // a reload ended early by the trigger: what has not started yet never plays
+      player.cancelGroup(GROUP.RELOAD_LOCAL, 0, true);
+    } else if (ev.stage === 'cancel') {
+      player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05, ev.shell);
+    }
+  });
+
+  on(EV.REMOTE_RELOAD, (ev) => {
+    const h = handling[ev.weaponId];
+    if (!h) return;
+    const group = GROUP.RELOAD_REMOTE + (ev.playerId & 255);
+    player.cancelGroup(group, 0.05);
+    const cues = ev.empty ? h.reloadEmpty : h.reload;
+    for (const c of cues) player.emit(c.rec, true, ev.x, ev.y + 1.2, ev.z, c.gain, 1, c.t, group, 1, -1, null);
+  });
+
+  // ---------------------------------------------------------- handling ----
+  on(EV.LOCAL_SWITCH, (ev) => {
+    if (ev.stage === 'holster') {
+      player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05);
+      player.flat(sounds.holster);
+    } else if (ev.stage === 'draw') {
+      player.flat(handling[ev.toId]?.draw);
+    }
+  });
+  on(EV.LOCAL_ADS, (ev) => player.flat(ev.on ? sounds.adsIn : sounds.adsOut));
+  on(EV.LOCAL_MELEE, (ev) => {
+    if (ev.stage === 'start') player.flat(sounds.swing);
+  });
+  on(EV.LOCAL_EQUIP, (ev) => {
+    if (ev.stage === 'cook') player.flat(sounds.pin);
+    else if (ev.stage === 'windup') player.flat(ev.kind === 'frag' ? gear : sounds.pin, ev.kind === 'frag' ? 1.6 : 1);
+    else if (ev.stage === 'throw') player.flat(sounds.throw);
+  });
+  on(EV.MELEE, (ev) => {
+    const hitRec = ev.hit === HIT_KIND.PLAYER ? sounds.knifeFlesh : ev.hit === HIT_KIND.WORLD ? sounds.knifeWorld : null;
+    if (ev.local) {
+      player.flat(hitRec);
+    } else {
+      player.at(sounds.swing, ev.x, ev.y, ev.z);
+      if (hitRec) player.at(hitRec, ev.x, ev.y, ev.z, 1, 1, 0.06);
+    }
+  });
+  on(EV.THROW, (ev) => {
+    if (!ev.local) player.at(sounds.throw, ev.x, ev.y, ev.z);
+  });
+
+  // ---------------------------------------------------------- grenades ----
+  on(EV.PROJECTILE_BOUNCE, (ev) => {
+    const g = Math.min(1, Math.max(0.2, (ev.speed || 0) / 9));
+    player.at(bounce[groundKindOfSurface(ev.surface)] || bounce.hard, ev.x, ev.y, ev.z, g, ev.kind === 'frag' ? 1 : 1.12);
+  });
+
+  on(EV.EXPLOSION, (ev) => {
+    const dx = ev.x - L.x;
+    const dy = ev.y - L.y;
+    const dz = ev.z - L.z;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const late = d / SPEED_OF_SOUND;
+    const y = ev.y + 0.4;
+    if (ev.kind === 'frag') {
+      explosionLayers(d, layers);
+      const occ = player.occluded(ev.x, y, ev.z);
+      if (layers.near > 0.01) player.emit(sounds.frag, true, ev.x, y, ev.z, layers.near, 1, late, 0, 1, occ, null);
+      if (layers.far > 0.01) player.emit(sounds.fragFar, true, ev.x, y, ev.z, layers.far, 1, late, 0, 1, occ, null);
+      const v = localView();
+      shellShock(d, shock);
+      if (shock.amount > 0.05 && v && v.active && v.alive) {
+        vitals.setMuffle(shock.amount * (occ ? 0.5 : 1), shock.seconds);
+        vitals.tinnitus(shock.amount * 0.35, shock.seconds);
+      }
+    } else if (ev.kind === 'flash') {
+      player.emit(sounds.flash, true, ev.x, y, ev.z, 1, 1, late, 0, 1, -1, null);
+    } else {
+      player.emit(sounds.smoke, true, ev.x, y, ev.z, 1, 1, late, 0, 1, -1, null);
+    }
+  });
+
+  on(EV.FLASHED, (ev) => {
+    const k = Math.min(1, Math.max(0, ev.intensity || 0));
+    vitals.setMuffle(k, ev.duration || 1);
+    vitals.tinnitus(0.25 + 0.75 * k, ev.duration || 1);
+  });
+
+  // ---------------------------------------------------------- movement ----
+  on(EV.FOOTSTEP, (ev) => {
+    const r = step[footstepClass(ev.surface)] || step.concrete;
+    const k = STEP_KIND[ev.kind] || STEP_KIND.walk;
+    if (ev.local) {
+      // the player's own steps: half level, not positional
+      player.emit(r, false, 0, 0, 0, k.gain * 0.5, k.rate, 0, 0, 1, 0, null);
+      if (ev.kind === 'sprint' && (++localStepCount & 1) === 0) player.emit(gear, false, 0, 0, 0, 0.7, 1, 0.04, 0, 1, 0, null);
+    } else {
+      player.emit(r, true, ev.x, ev.y + 0.1, ev.z, k.gain, k.rate, 0, 0, 1, -1, null);
+      if (ev.kind === 'sprint' && rnd() < 0.5) player.emit(gear, true, ev.x, ev.y + 1, ev.z, 1.6, 1, 0.04, 0, 1, 0, null);
+    }
+  });
+  on(EV.JUMP, (ev) => {
+    if (ev.local) player.flat(sounds.jump, 0.5);
+    else player.at(sounds.jump, ev.x, ev.y + 0.3, ev.z);
+  });
+  on(EV.LAND, (ev) => {
+    const r = land[footstepClass(ev.surface)] || land.concrete;
+    const g = Math.min(1.25, Math.max(0.35, (ev.speed || 0) / 9)) * (ev.hard ? 1.2 : 1);
+    if (ev.local) player.flat(r, g * 0.5);
+    else player.at(r, ev.x, ev.y + 0.1, ev.z, g);
+  });
+  on(EV.SLIDE, (ev) => {
+    const group = GROUP.SLIDE + (ev.local ? 0 : 1 + (ev.playerId & 255));
+    if (ev.stage === 'start') {
+      if (ev.local) player.emit(sounds.slide, false, 0, 0, 0, 0.5, 1, 0, group, 1, 0, null);
+      else player.emit(sounds.slide, true, ev.x, ev.y + 0.2, ev.z, 1, 1, 0, group, 1, -1, null);
+    } else {
+      player.cancelGroup(group, 0.14);
+    }
+  });
+
+  // ------------------------------------------------------------ combat ----
+  on(EV.HIT_DEALT, (ev) => {
+    if (ev.fatal) {
+      lastKillAt = deps.now();
+      if (ev.headshot) player.flat(sounds.head, 0.8);
+      player.flat(sounds.kill, 1, 1, ev.headshot ? 0.03 : 0);
+    } else {
+      player.flat(ev.headshot ? sounds.head : sounds.marker);
+    }
+  });
+  on(EV.LOCAL_DAMAGED, (ev) => player.flat(sounds.taken, Math.min(1.2, 0.55 + (ev.damage || 0) / 90)));
+  on(EV.KILL, (ev) => {
+    // kills that produced no hit event for us (the tick it lands on, a cooked frag)
+    if (ev.killerRelation === 'self' && ev.victimRelation !== 'self' && deps.now() - lastKillAt > 0.3) {
+      lastKillAt = deps.now();
+      player.flat(sounds.kill);
+    }
+  });
+  on(EV.PLAYER_DIED, (ev) => {
+    if (!ev.local) player.at(sounds.bodyFall, ev.x, ev.y + 0.3, ev.z);
+    player.cancelGroup(GROUP.RELOAD_REMOTE + (ev.playerId & 255), 0.05);
+  });
+  on(EV.PLAYER_SPAWNED, (ev) => {
+    if (!ev.local) player.at(sounds.respawn, ev.x, ev.y + 1, ev.z, 0.6);
+  });
+  on(EV.LOCAL_DIED, () => {
+    player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05);
+    player.cancelGroup(GROUP.SLIDE, 0.1);
+    player.flat(sounds.bodyFall, 0.9, 1, 0.1);
+    player.flat(sting('death'));
+    vitals.setMuffle(0.75, 3);
+  });
+  on(EV.LOCAL_SPAWNED, () => {
+    vitals.reset();
+    vitals.setMuffle(0, 0.25);
+    player.cancelGroup(GROUP.TINNITUS, 0.2);
+    player.flat(sounds.respawn);
+    wasShellEnd = false;
+  });
+
+  // -------------------------------------------------------- match flow ----
+  on(EV.MEDAL, (ev) => {
+    // medals earned on one kill are heard one after another, not as a chord
+    const t = deps.now();
+    const delay = Math.max(0.25, nextMedalAt - t);
+    nextMedalAt = t + delay + 0.42;
+    player.flat(sting(BIG_MEDALS.has(ev.id) ? 'medal_big' : 'medal'), 1, 1, delay);
+  });
+  on(EV.SCORE_POPUP, (ev) => {
+    if (ev.label === 'ASSIST') player.flat(sting('score'));
+  });
+  on(EV.SWEEP, (ev) => player.flat(sting(ev.friendly ? 'sweep' : 'sweep_enemy')));
+  on(EV.ANNOUNCE, (ev) => {
+    const ours = ev.relation === 'friendly';
+    const theirs = ev.relation === 'hostile';
+    if (ev.code === ANNOUNCE.LEAD_TAKEN || ev.code === ANNOUNCE.NEAR_VICTORY) player.flat(sting(ours ? 'announce_good' : theirs ? 'announce_bad' : 'announce'));
+    else if (ev.code === ANNOUNCE.LEAD_LOST) player.flat(sting(ours ? 'announce_bad' : theirs ? 'announce_good' : 'announce'));
+    else if (ev.code === ANNOUNCE.ONE_MINUTE || ev.code === ANNOUNCE.TIED) player.flat(sting('announce'));
+  });
+  on(EV.COUNTDOWN, (ev) => player.flat(sting(ev.final ? 'countdown_final' : 'countdown')));
+  on(EV.PHASE_CHANGED, (ev) => {
+    if (ev.phase === PHASE.LIVE && ev.prev === PHASE.PREROUND) player.flat(sting('match_start'));
+  });
+  on(EV.MATCH_END, (ev) => {
+    player.clear();
+    player.flat(sting(ev.outcome === 'victory' ? 'victory' : ev.outcome === 'defeat' ? 'defeat' : 'draw'), 1, 1, 0.25);
+  });
+  on(EV.UI_SOUND, (ev) => deps.playUi(ev.id));
+
+  return {
+    /** Per-frame polling for the one thing no event announces: the pump that ends an empty shell reload. */
+    update() {
+      const st = ctx.game?.getLocalState?.();
+      const shellEnd = !!st && st.reloadPhase === RELOAD.SHELL_END && !!st.reloadEmpty;
+      if (shellEnd && !wasShellEnd) {
+        const def = WEAPONS[st.weapons?.[st.slot]];
+        if (def && def.reloadType === 'shell') player.emit(sounds.pump, false, 0, 0, 0, 0.9, 1, 0.12, GROUP.RELOAD_LOCAL, 1, 0, null);
+      }
+      wasShellEnd = shellEnd;
+    },
+    dispose() {
+      for (const off of offs) off();
+      offs.length = 0;
+    },
+  };
+}

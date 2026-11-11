@@ -1,0 +1,291 @@
+// Static hosting and process lifecycle: a temporary dist/ served by the real
+// server (MIME types, cache policy, compression, conditional requests, path
+// traversal), graceful shutdown in process and through SIGTERM on the CLI.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { request } from 'node:http';
+import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import WebSocket from 'ws';
+import { startServer } from '../server/index.js';
+import { PROTOCOL_VERSION, C2S, S2C, encode, decode } from '../shared/protocol.js';
+import { BUILD_ID } from '../shared/build.js';
+import { WS_CLOSE } from '../shared/constants.js';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const INDEX = '<!doctype html><html><head><title>BREACHLINE</title></head><body><div id="app"></div></body></html>\n';
+const SCRIPT = `export const answer = 42;\n${'// padding so the file is worth compressing\n'.repeat(120)}`;
+const SECRET = 'TOP SECRET: this file lives outside dist';
+
+let dir;
+let dist;
+let server;
+let base;
+const children = [];
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'breachline-static-'));
+  dist = join(dir, 'dist');
+  await mkdir(join(dist, 'assets'), { recursive: true });
+  await writeFile(join(dist, 'index.html'), INDEX);
+  await writeFile(join(dist, 'assets', 'main-C0ffee12.js'), SCRIPT);
+  await writeFile(join(dist, 'assets', 'main-C0ffee12.css'), 'body{margin:0}');
+  await writeFile(join(dist, 'assets', 'font-AbCd1234.woff2'), Buffer.alloc(2048, 7));
+  await writeFile(join(dist, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  await writeFile(join(dist, '.env'), 'HIDDEN=1');
+  await writeFile(join(dir, 'secret.txt'), SECRET);
+  await symlink(join(dir, 'secret.txt'), join(dist, 'leak.txt'));
+  server = await startServer({ port: 0, distDir: dist, quiet: true });
+  base = `http://127.0.0.1:${server.port}`;
+});
+after(async () => {
+  for (const child of children) child.kill('SIGKILL');
+  await server.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+/** A request whose path goes out exactly as written (fetch would normalise dot segments). */
+function raw(path, { method = 'GET', headers = {} } = {}) {
+  return new Promise((done, fail) => {
+    const req = request({ host: '127.0.0.1', port: server.port, path, method, headers }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => done({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('error', fail);
+    req.end();
+  });
+}
+
+test('index.html is revalidated, hashed assets are immutable, types are right', async () => {
+  const page = await raw('/');
+  assert.equal(page.status, 200);
+  assert.equal(page.headers['content-type'], 'text/html; charset=utf-8');
+  assert.equal(page.headers['cache-control'], 'no-cache');
+  assert.equal(page.headers['x-content-type-options'], 'nosniff');
+  assert.equal(page.body.toString(), INDEX);
+  assert.equal((await raw('/index.html')).headers['cache-control'], 'no-cache');
+
+  const js = await raw('/assets/main-C0ffee12.js');
+  assert.equal(js.status, 200);
+  assert.equal(js.headers['content-type'], 'text/javascript; charset=utf-8');
+  assert.equal(js.headers['cache-control'], 'public, max-age=31536000, immutable');
+  assert.equal(js.headers['content-encoding'], undefined, 'no encoding unless the client asks');
+  assert.equal(Number(js.headers['content-length']), Buffer.byteLength(SCRIPT));
+  assert.equal(js.body.toString(), SCRIPT);
+  assert.equal((await raw('/assets/main-C0ffee12.css')).headers['content-type'], 'text/css; charset=utf-8');
+  const font = await raw('/assets/font-AbCd1234.woff2', { headers: { 'accept-encoding': 'gzip, br' } });
+  assert.equal(font.headers['content-type'], 'font/woff2');
+  assert.equal(font.headers['content-encoding'], undefined, 'fonts are already compressed');
+  assert.equal(font.body.length, 2048);
+  const icon = await raw('/favicon.svg');
+  assert.equal(icon.headers['content-type'], 'image/svg+xml');
+  assert.equal(icon.headers['cache-control'], 'public, max-age=3600');
+
+  // Deep links and the invite link are the app; a missing asset is a real 404.
+  for (const path of ['/?room=ABCDE', '/lobby/ABCDE', '/assets/']) {
+    const res = await raw(path);
+    assert.equal(res.status, 200, path);
+    assert.equal(res.body.toString(), INDEX);
+    assert.equal(res.headers['cache-control'], 'no-cache');
+  }
+  const missing = await raw('/assets/main-0ldHash.js');
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers['content-type'], 'text/plain; charset=utf-8');
+  assert.equal(missing.headers['cache-control'], 'no-store', 'an old hash must not be cached as missing');
+});
+
+test('text responses are compressed on request and decompress to the file', async () => {
+  const br = await raw('/assets/main-C0ffee12.js', { headers: { 'accept-encoding': 'gzip, deflate, br' } });
+  assert.equal(br.headers['content-encoding'], 'br');
+  assert.equal(br.headers.vary, 'Accept-Encoding');
+  assert.equal(Number(br.headers['content-length']), br.body.length);
+  assert.ok(br.body.length < Buffer.byteLength(SCRIPT) / 4, `brotli is much smaller (${br.body.length} of ${Buffer.byteLength(SCRIPT)} bytes)`);
+  assert.equal(brotliDecompressSync(br.body).toString(), SCRIPT);
+  const gz = await raw('/assets/main-C0ffee12.js', { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(gz.headers['content-encoding'], 'gzip');
+  assert.equal(gunzipSync(gz.body).toString(), SCRIPT);
+  const refused = await raw('/assets/main-C0ffee12.js', { headers: { 'accept-encoding': 'br;q=0, gzip;q=0, identity' } });
+  assert.equal(refused.headers['content-encoding'], undefined, 'q=0 means no');
+  assert.equal(refused.body.toString(), SCRIPT);
+  const tiny = await raw('/assets/main-C0ffee12.css', { headers: { 'accept-encoding': 'br' } });
+  assert.equal(tiny.headers['content-encoding'], undefined, 'not worth it for a few bytes');
+  // The second request is served from the cached copy and is identical.
+  const again = await raw('/assets/main-C0ffee12.js', { headers: { 'accept-encoding': 'br' } });
+  assert.ok(again.body.equals(br.body));
+  assert.equal(again.headers.etag, br.headers.etag);
+});
+
+test('HEAD, conditional requests and other methods', async () => {
+  const head = await raw('/assets/main-C0ffee12.js', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.body.length, 0);
+  assert.equal(Number(head.headers['content-length']), Buffer.byteLength(SCRIPT));
+  const page = await raw('/');
+  assert.ok(page.headers.etag);
+  const fresh = await raw('/', { headers: { 'if-none-match': page.headers.etag } });
+  assert.equal(fresh.status, 304);
+  assert.equal(fresh.body.length, 0);
+  assert.equal(fresh.headers['cache-control'], 'no-cache');
+  assert.equal((await raw('/', { headers: { 'if-none-match': '"something-else"' } })).status, 200);
+  for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
+    const res = await raw('/', { method });
+    assert.equal(res.status, 405, method);
+    assert.equal(res.headers.allow, 'GET, HEAD');
+  }
+  const plainWs = await raw('/ws');
+  assert.equal(plainWs.status, 426, 'the socket endpoint does not serve pages');
+  assert.equal(plainWs.headers.upgrade, 'websocket');
+  const health = await raw('/healthz');
+  assert.equal(health.status, 200);
+  assert.equal(health.body.toString(), 'ok');
+  assert.equal(health.headers['cache-control'], 'no-store');
+  assert.equal((await raw('/healthz', { method: 'HEAD' })).body.length, 0);
+});
+
+test('nothing outside dist can be read: dot segments, encodings, dotfiles, symlinks', async () => {
+  const attempts = [
+    '/../secret.txt',
+    '/assets/../../secret.txt',
+    '/%2e%2e/secret.txt',
+    '/%2e%2e%2fsecret.txt',
+    '/..%2fsecret.txt',
+    '/assets/..%2f..%2fsecret.txt',
+    '/assets/%2e%2e/%2e%2e/secret.txt',
+    '/..%5csecret.txt',
+    '/....//secret.txt',
+    '/%252e%252e/secret.txt',
+    '//secret.txt',
+    `/${'../'.repeat(12)}etc/passwd`,
+    '/assets/..%2f..%2f..%2f..%2f..%2f..%2fetc%2fpasswd',
+    '/leak.txt',
+    '/.env',
+    '/assets/%00',
+    '/secret.txt%00.js',
+    '/%E0%A4%A',
+  ];
+  for (const path of attempts) {
+    const res = await raw(path);
+    const text = res.body.toString();
+    assert.ok(!text.includes('TOP SECRET') && !text.includes('root:') && !text.includes('HIDDEN'), `${path} leaked a file`);
+    assert.ok([400, 403, 404].includes(res.status), `${path} -> ${res.status}`);
+  }
+  // A request for something that is not a WebSocket endpoint cannot upgrade.
+  const upgrade = await new Promise((done) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${server.port}/assets/main-C0ffee12.js`);
+    ws.on('unexpected-response', (req, res) => done(res.statusCode));
+    ws.on('error', () => done(0));
+    ws.on('open', () => done(101));
+  });
+  assert.equal(upgrade, 404);
+});
+
+test('a server without a built client says so and still serves the game socket', async () => {
+  const empty = await startServer({ port: 0, distDir: join(dir, 'no-such-dist'), quiet: true });
+  try {
+    const res = await fetch(`http://127.0.0.1:${empty.port}/`);
+    assert.equal(res.status, 503);
+    assert.match(await res.text(), /npm run build/);
+    assert.equal((await fetch(`http://127.0.0.1:${empty.port}/healthz`)).status, 200);
+    const ws = new WebSocket(`ws://127.0.0.1:${empty.port}/ws`);
+    const welcome = await new Promise((done, fail) => {
+      ws.on('open', () => ws.send(encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID })));
+      ws.on('message', (data) => done(decode(data.toString())));
+      ws.on('error', fail);
+    });
+    assert.equal(welcome.t, S2C.WELCOME);
+    ws.terminate();
+  } finally {
+    await empty.close();
+  }
+});
+
+test('close() tells clients the server is going away (4009), ends their rooms and frees the port', async () => {
+  const temp = await startServer({ port: 0, distDir: dist, quiet: true });
+  const ws = new WebSocket(`ws://127.0.0.1:${temp.port}/ws`);
+  const closed = new Promise((done) => ws.on('close', (code) => done(code)));
+  await new Promise((done, fail) => {
+    ws.on('open', done);
+    ws.on('error', fail);
+  });
+  ws.send(encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID }));
+  ws.send(encode(C2S.CREATE_ROOM, { name: 'Last One', settings: { mapId: 'testrange', botCount: 3 } }));
+  ws.send(encode(C2S.START_MATCH));
+  await new Promise((done) => {
+    ws.on('message', (data) => decode(data.toString()).t === S2C.MATCH_START && done(undefined));
+  });
+  assert.equal(temp.rooms.size, 1);
+  const match = [...temp.rooms.rooms.values()][0].match;
+  await temp.close();
+  assert.equal(await closed, WS_CLOSE.SHUTDOWN);
+  assert.equal(temp.rooms.size, 0);
+  assert.equal(match.ended, true);
+  await assert.rejects(fetch(`http://127.0.0.1:${temp.port}/healthz`), 'the port is closed');
+  await temp.close(); // idempotent
+});
+
+/** Start `node server/index.js` on a free port; resolves once it is listening. */
+function startCli(env) {
+  const child = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  children.push(child);
+  const proc = { child, out: '', err: '', port: 0, exited: new Promise((done) => child.on('exit', (code, signal) => done({ code, signal }))) };
+  child.stderr.on('data', (d) => {
+    proc.err += d;
+  });
+  proc.listening = new Promise((done, fail) => {
+    child.stdout.on('data', (d) => {
+      proc.out += d;
+      const m = /listening on http:\/\/localhost:(\d+)/.exec(proc.out);
+      if (m && !proc.port) {
+        proc.port = Number(m[1]);
+        done(proc.port);
+      }
+    });
+    child.on('exit', () => fail(new Error(`the server exited before listening: ${proc.err}`)));
+  });
+  return proc;
+}
+
+test('the CLI logs one line per lifecycle event, refuses a busy port and stops cleanly on SIGTERM', async () => {
+  const proc = startCli({ PORT: '0' });
+  const port = await proc.listening;
+  assert.match(proc.out, /^\[server\] \d\d:\d\d:\d\d BREACHLINE \S+ listening on http:\/\/localhost:\d+ \(maps: .*testrange.*; bots: (on|off)\)$/m);
+
+  const busy = startCli({ PORT: String(port) });
+  busy.listening.catch(() => {});
+  const refused = await busy.exited;
+  assert.equal(refused.code, 1);
+  assert.match(busy.err, /already in use/);
+  assert.ok(!/at .*\(.*:\d+:\d+\)/.test(busy.err), 'a readable message, not a stack trace');
+
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  const closed = new Promise((done) => ws.on('close', (code) => done(code)));
+  await new Promise((done, fail) => {
+    ws.on('open', done);
+    ws.on('error', fail);
+  });
+  ws.send(encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID }));
+  ws.send(encode(C2S.CREATE_ROOM, { name: 'Operator', settings: { mapId: 'testrange', botCount: 2 } }));
+  ws.send(encode(C2S.START_MATCH));
+  await new Promise((done) => {
+    ws.on('message', (data) => decode(data.toString()).t === S2C.MATCH_START && done(undefined));
+  });
+  await new Promise((done) => setTimeout(done, 400));
+  proc.child.kill('SIGTERM');
+  const exit = await proc.exited;
+  assert.equal(exit.code, 0, `a clean exit (stderr: ${proc.err})`);
+  assert.equal(await closed, WS_CLOSE.SHUTDOWN);
+  const lines = proc.out.trim().split('\n');
+  assert.ok(lines.every((l) => /^\[server\] \d\d:\d\d:\d\d \S/.test(l)), 'every line is tagged and stamped');
+  assert.ok(lines.some((l) => /room [A-Z0-9]{5} opened by "Operator"/.test(l)));
+  assert.ok(lines.some((l) => /match #\d+ started \(tdm on testrange, 1 human, 2 bots\)/.test(l)));
+  assert.ok(lines.some((l) => /SIGTERM received, closing 1 room/.test(l)));
+  assert.ok(lines.some((l) => /room [A-Z0-9]{5} closed/.test(l)));
+  assert.match(lines[lines.length - 1], /stopped$/);
+  assert.ok(lines.length <= 12, `lifecycle only, nothing per tick (${lines.length} lines for a match that ran 24 ticks or more)`);
+  assert.equal(proc.err, '');
+});

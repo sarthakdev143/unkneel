@@ -1,0 +1,199 @@
+/* BREACHLINE HUD: the scoreboard (hold Tab). A panel in the shared recipe:
+   --bl-color-panel, a 1 px rule, radius <= --bl-radius-2. */
+
+/* ------------------------------------------------------------- scoreboard --- */
+.hud-board {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease), visibility 0s linear var(--bl-dur-fast);
+}
+.hud-board.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+/* While the board is up, whatever would sit under it steps aside. */
+.hud-root.is-board .hud-death,
+.hud-root.is-board .hud-status,
+.hud-root.is-board .hud-medal,
+.hud-root.is-board .hud-pop,
+.hud-root.is-board .hud-hint,
+.hud-root.is-board .hud-pre__upper,
+.hud-root.is-board .hud-pre__lower,
+.hud-root.is-board .hud-compass,
+.hud-root.is-board .hud-cross,
+.hud-root.is-board .hud-hit,
+.hud-root.is-board .hud-dmg {
+  visibility: hidden;
+}
+.hud-board__panel {
+  width: min(calc(var(--hud-px) * 1060), 92%);
+  padding: calc(var(--hud-px) * 20) calc(var(--bl-panel-pad) * var(--hud-k)) calc(var(--hud-px) * 14);
+  border: 1px solid var(--bl-color-rule);
+  border-radius: var(--bl-radius-2);
+  background: var(--bl-color-panel);
+  -webkit-backdrop-filter: blur(var(--bl-blur));
+  backdrop-filter: blur(var(--bl-blur));
+  text-shadow: none;
+}
+.hud-root.is-lite .hud-board__panel,
+.hud-root.is-lite .hud-death__panel {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(18, 21, 24, 0.93);
+}
+.hud-board.is-solo .hud-board__panel {
+  width: min(calc(var(--hud-px) * 620), 92%);
+}
+.hud-board__top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding-bottom: calc(var(--hud-px) * 13);
+  border-bottom: 1px solid var(--bl-color-rule);
+}
+.hud-board__map {
+  margin-right: calc(var(--hud-px) * 14);
+  font-size: var(--hud-xl);
+  font-weight: var(--bl-weight-bold);
+  letter-spacing: var(--bl-tracking-wider);
+}
+.hud-board__mode,
+.hud-board__limit {
+  font-size: var(--hud-sm);
+  font-weight: var(--bl-weight-medium);
+  color: var(--bl-color-text-dim);
+}
+.hud-board__info {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--hud-px) * 16);
+}
+.hud-board__clock {
+  min-width: 4ch;
+  text-align: right;
+  font-size: var(--hud-lg);
+}
+.hud-board__body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: calc(var(--hud-px) * 24);
+  padding: calc(var(--hud-px) * 16) 0 calc(var(--hud-px) * 12);
+  /* Tall enough for six a side, so the panel does not jump as players come and go. */
+  min-height: calc(var(--hud-px) * 240);
+}
+.hud-board.is-solo .hud-board__body {
+  grid-template-columns: 1fr;
+}
+.hud-board__table.is-hidden {
+  display: none;
+}
+.hud-board__teamhead {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--hud-px) * 10);
+  padding: 0 calc(var(--hud-px) * 8) calc(var(--hud-px) * 8);
+  border-bottom: 2px solid var(--bl-color-rule-strong);
+}
+.hud-board__table.is-friendly .hud-board__teamhead {
+  border-bottom-color: var(--bl-color-friendly);
+  color: var(--bl-color-friendly);
+}
+.hud-board__table.is-hostile .hud-board__teamhead {
+  border-bottom-color: var(--bl-color-hostile);
+  color: var(--bl-color-hostile);
+}
+.hud-board__teamname {
+  font-size: var(--hud-lg);
+  font-weight: var(--bl-weight-bold);
+  letter-spacing: var(--bl-tracking-wider);
+}
+.hud-board__teamcount {
+  flex: 1;
+  font-size: var(--hud-xs);
+  font-weight: var(--bl-weight-medium);
+  color: var(--bl-color-text-dim);
+}
+.hud-board__teamscore {
+  font-size: var(--hud-xl);
+  font-weight: var(--bl-weight-bold);
+  color: var(--bl-color-text);
+  letter-spacing: 0.02em;
+}
+.hud-board__cols,
+.hud-board__row {
+  display: grid;
+  grid-template-columns:
+    calc(var(--hud-px) * 22) minmax(0, 1fr) calc(var(--hud-px) * 34) calc(var(--hud-px) * 34) calc(var(--hud-px) * 34)
+    calc(var(--hud-px) * 58) calc(var(--hud-px) * 46);
+  align-items: center;
+  column-gap: calc(var(--hud-px) * 4);
+  height: calc(var(--hud-px) * 28);
+  padding: 0 calc(var(--hud-px) * 8);
+}
+.hud-board__cols {
+  height: calc(var(--hud-px) * 26);
+  font-size: var(--hud-xs);
+  font-weight: var(--bl-weight-medium);
+  color: var(--bl-color-text-dim);
+}
+.hud-board__row {
+  border-top: 1px solid rgba(230, 232, 234, 0.07);
+  font-size: var(--hud-sm);
+}
+.hud-board__row.is-free {
+  display: none;
+}
+.hud-board__row.is-self {
+  background: var(--bl-color-accent-dim);
+  box-shadow: inset 2px 0 0 var(--bl-color-accent);
+}
+.hud-board__rank {
+  font-size: var(--hud-xs);
+  color: var(--bl-color-text-dim);
+}
+.hud-board__player {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 8);
+  min-width: 0;
+}
+.hud-board__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-board__row.is-dead .hud-board__name {
+  color: var(--bl-color-text-faint);
+}
+.hud-board__tag {
+  flex: none;
+  padding: calc(var(--hud-px) * 2) calc(var(--hud-px) * 4) calc(var(--hud-px) * 1) calc(var(--hud-px) * 5);
+  border: 1px solid var(--bl-color-rule-strong);
+  font-size: var(--hud-xs);
+  font-weight: var(--bl-weight-medium);
+  color: var(--bl-color-text-dim);
+}
+.hud-board__tag:empty {
+  display: none;
+}
+.hud-board__stat {
+  text-align: right;
+}
+.hud-board__row .hud-board__stat--ping {
+  color: var(--bl-color-text-dim);
+}
+.hud-board__foot {
+  display: flex;
+  justify-content: space-between;
+  padding-top: calc(var(--hud-px) * 11);
+  border-top: 1px solid var(--bl-color-rule);
+  font-size: var(--hud-xs);
+  font-weight: var(--bl-weight-medium);
+  color: var(--bl-color-text-dim);
+}

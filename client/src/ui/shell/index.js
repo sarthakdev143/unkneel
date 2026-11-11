@@ -1,0 +1,438 @@
+// ctx.shell (CONTRACT 9.12): everything the player sees outside a match, and
+// the modal panels over it. Exactly one root screen per app state, a stack of
+// panels of which the top one is mounted, and the toasts. The shell talks to
+// the rest of the game only through UI_* events and the getters of 9.12.
+
+import './shell.css';
+import './panels.css';
+import { EV } from '../../../../shared/events.js';
+import { h, focusEl } from './dom.js';
+import { createSounds } from './sounds.js';
+import { createKeys } from './keys.js';
+import { createToasts } from './toasts.js';
+import { uiScale } from './model.js';
+import { createMenuScreen } from './screenMenu.js';
+import { createLobbyScreen } from './screenLobby.js';
+import { createLoadingScreen } from './screenLoading.js';
+import { createPostmatchScreen } from './screenPostmatch.js';
+import { createDisconnectedScreen } from './screenDisconnected.js';
+import { createLoadoutPanel } from './panelLoadout.js';
+import { createSettingsPanel } from './panelSettings.js';
+import { createControlsPanel } from './panelControls.js';
+import { createPausePanel } from './panelPause.js';
+import { createJoinPanel } from './panelJoin.js';
+
+const SCREEN_FACTORIES = {
+  menu: createMenuScreen,
+  lobby: createLobbyScreen,
+  loading: createLoadingScreen,
+  postmatch: createPostmatchScreen,
+  disconnected: createDisconnectedScreen,
+};
+const PANEL_FACTORIES = {
+  loadout: createLoadoutPanel,
+  settings: createSettingsPanel,
+  controls: createControlsPanel,
+  pause: createPausePanel,
+  join: createJoinPanel,
+};
+/** App states in which each panel may open. */
+const PANEL_STATES = {
+  loadout: ['menu', 'lobby', 'preround', 'live'],
+  settings: ['menu', 'lobby', 'preround', 'live'],
+  controls: ['menu', 'lobby', 'preround', 'live'],
+  pause: ['preround', 'live'],
+  join: ['menu'],
+};
+const PAUSE_ESC_GUARD_MS = 150;
+/** --bl-dur-base: a hidden view leaves the DOM this long after `hide` (CONTRACT 10.4). */
+const LEAVE_MS = 180;
+
+export function createShell() {
+  let ctx = null;
+  const screens = {};
+  const panels = {};
+  /** @type {string[]} open panels, top last; only the top one is mounted */
+  const stack = [];
+  let screen = null;
+  let root = null;
+  let overlayRoot = null;
+  let screenHost = null;
+  let panelHost = null;
+  let scrim = null;
+  let toasts = null;
+  let sounds = null;
+  let keys = null;
+  let resizeObserver = null;
+  let chatOpen = false;
+  let pauseOpenedAt = -Infinity;
+  let loadoutOpenedDead = false;
+  let blurOn = false;
+  let returnFocus = null;
+  let holeEl = null;
+  let holeKey = '';
+  let dismissedJoin = null;
+  const leaving = new Map();
+  const offs = [];
+
+  const state = () => ctx.app.getState();
+  const inMatch = () => {
+    const s = state();
+    return s === 'preround' || s === 'live';
+  };
+  const top = () => (stack.length > 0 ? stack[stack.length - 1] : null);
+  const report = (source, err) => ctx.debug?.reportError?.(`shell:${source}`, err);
+
+  // ------------------------------------------------------------ mounting ---
+  function mount(view, host, params) {
+    const pending = leaving.get(view);
+    if (pending) {
+      clearTimeout(pending);
+      leaving.delete(view);
+    }
+    view.el.inert = false;
+    view.el.classList.remove('is-leaving');
+    view.el.classList.add('is-entering');
+    host.append(view.el);
+    try {
+      view.show(params);
+    } catch (err) {
+      report('show', err);
+    }
+    // Commit the entering style, then release it: that is what starts the transition.
+    void view.el.offsetWidth;
+    view.el.classList.remove('is-entering');
+  }
+
+  function unmount(view) {
+    if (!view.el.isConnected || leaving.has(view)) return;
+    try {
+      view.hide();
+    } catch (err) {
+      report('hide', err);
+    }
+    view.el.inert = true;
+    view.el.classList.add('is-leaving');
+    leaving.set(
+      view,
+      setTimeout(() => {
+        leaving.delete(view);
+        view.el.remove();
+        view.el.classList.remove('is-leaving');
+      }, LEAVE_MS),
+    );
+  }
+
+  function getScreen(name) {
+    if (!SCREEN_FACTORIES[name]) return null;
+    if (!screens[name]) screens[name] = SCREEN_FACTORIES[name](ctx, api);
+    return screens[name];
+  }
+  function getPanelView(name) {
+    if (!panels[name]) panels[name] = PANEL_FACTORIES[name](ctx, api);
+    return panels[name];
+  }
+
+  function showScreen(name) {
+    let next = null;
+    try {
+      next = getScreen(name);
+    } catch (err) {
+      report(`screen:${name}`, err);
+    }
+    if (next === screen) return;
+    if (screen) unmount(screen);
+    screen = next;
+    if (screen) mount(screen, name === 'disconnected' ? overlayRoot : screenHost);
+    syncKeys();
+  }
+
+  /**
+   * The engine's backdrop blur (soft blur + dim of the world, CONTRACT 9.4) is
+   * on while the player reads something that is not the world: any open panel,
+   * the end-of-match screen and the disconnected overlay. The shell is its only
+   * user, so it also always switches it off again.
+   */
+  function syncBlur() {
+    const s = state();
+    const want = stack.length > 0 || s === 'postmatch' || s === 'disconnected';
+    if (want === blurOn) return;
+    blurOn = want;
+    ctx.engine?.screenFx?.setBlur?.(want ? 1 : 0);
+  }
+
+  // -------------------------------------------------------------- panels ---
+  /** Everything that depends on which panel is on top. */
+  function announce() {
+    const name = top();
+    const open = name !== null;
+    scrim.classList.toggle('is-active', open);
+    screenHost.classList.toggle('is-covered', open);
+    screenHost.inert = open;
+    if (!open) setHole(null);
+    syncBlur();
+    syncKeys();
+    ctx.events.emit(EV.UI_PANEL_CHANGED, { panel: name, blocking: open });
+  }
+
+  function openPanel(name) {
+    if (name === null || name === undefined) return closeAll();
+    if (!PANEL_FACTORIES[name] || !ctx) return undefined;
+    if (!PANEL_STATES[name].includes(state())) return undefined;
+    if (ctx.params.nohud && ctx.app.isInMatch()) return undefined;
+    if (top() === name) return undefined;
+    let view = null;
+    try {
+      view = getPanelView(name);
+    } catch (err) {
+      report(`panel:${name}`, err);
+      return undefined;
+    }
+    const current = top();
+    if (current) unmount(panels[current]);
+    else returnFocus = root.contains(document.activeElement) ? document.activeElement : null;
+    // Re-opening a panel that is lower in the stack returns to it.
+    const at = stack.indexOf(name);
+    if (at >= 0) stack.length = at;
+    stack.push(name);
+    if (name === 'loadout') loadoutOpenedDead = inMatch() && ctx.game?.getLocalView?.()?.alive === false;
+    mount(view, panelHost);
+    announce();
+    focusEl(view.focusTarget?.() || view.el.querySelector('[data-autofocus]') || view.el.querySelector('.sh-dialog') || view.el);
+    return undefined;
+  }
+
+  /** @param {boolean} byUser the close came from a click or key press */
+  function closePanel(byUser) {
+    const name = stack.pop();
+    if (!name) return;
+    unmount(panels[name]);
+    const below = top();
+    if (below) {
+      mount(panels[below], panelHost);
+      announce();
+      focusEl(panels[below].focusTarget?.() || panels[below].el.querySelector('.sh-dialog') || panels[below].el);
+      return;
+    }
+    announce();
+    afterLastPanel(byUser);
+  }
+
+  function closeAll() {
+    if (stack.length === 0) return;
+    unmount(panels[top()]);
+    stack.length = 0;
+    announce();
+    afterLastPanel(false);
+  }
+
+  function afterLastPanel(byUser) {
+    if (inMatch()) {
+      // Nothing of the shell may keep the keyboard during play.
+      if (root.contains(document.activeElement)) document.activeElement.blur();
+      if (byUser) ctx.events.emit(EV.UI_REQUEST_POINTER_LOCK, {});
+    } else if (returnFocus && returnFocus.isConnected) {
+      focusEl(returnFocus);
+    }
+    returnFocus = null;
+  }
+
+  function openPause(fromPointerLock) {
+    if (!inMatch() || stack.length > 0 || chatOpen || ctx.params.nohud) return;
+    if (fromPointerLock) {
+      if (ctx.params.autoplay) return;
+      pauseOpenedAt = performance.now();
+    }
+    openPanel('pause');
+  }
+
+  // ---------------------------------------------------------------- keys ---
+  function syncKeys() {
+    keys?.setActive(!!screen || stack.length > 0);
+  }
+
+  /** Esc: close the top panel, else let the screen decide. @returns {boolean} consumed */
+  function onEscape() {
+    if (stack.length > 0) {
+      // Some browsers also deliver the Esc that released the pointer lock (CONTRACT 9.12).
+      if (top() === 'pause' && performance.now() - pauseOpenedAt < PAUSE_ESC_GUARD_MS) return true;
+      sounds.play('back');
+      closePanel(true);
+      return true;
+    }
+    return !!screen?.onEscape?.();
+  }
+
+  // --------------------------------------------------------- scrim, scale ---
+  /** The scrim leaves this element's rectangle open (the 3D preview behind a panel). */
+  function setHole(el) {
+    holeEl = el || null;
+    if (!holeEl) {
+      holeKey = '';
+      scrim.style.clipPath = '';
+    }
+  }
+
+  function updateHole() {
+    if (!holeEl || !holeEl.isConnected) return;
+    const r = holeEl.getBoundingClientRect();
+    const o = scrim.getBoundingClientRect();
+    const l = Math.round(r.left - o.left);
+    const t = Math.round(r.top - o.top);
+    const rr = Math.round(r.right - o.left);
+    const b = Math.round(r.bottom - o.top);
+    const key = `${l},${t},${rr},${b}`;
+    if (key === holeKey) return;
+    holeKey = key;
+    scrim.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${l}px ${t}px, ${l}px ${b}px, ${rr}px ${b}px, ${rr}px ${t}px, ${l}px ${t}px)`;
+  }
+
+  function applyScale(width, height) {
+    if (!(width > 0) || !(height > 0)) return;
+    const k = uiScale(width, height);
+    const rule = `${Math.max(1, Math.round(k * 0.75))}px`;
+    for (const el of [root, overlayRoot]) {
+      el.style.setProperty('--sh-k', String(k));
+      el.style.setProperty('--sh-rule', rule);
+    }
+  }
+
+  // ------------------------------------------------------------- the API ---
+  const api = {
+    init(context) {
+      ctx = context;
+      screenHost = h('div.sh-screens');
+      scrim = h('div.sh-scrim');
+      panelHost = h('div.sh-panels');
+      root = h('div.sh-root', null, [screenHost, scrim, panelHost]);
+      overlayRoot = h('div.sh-root.sh-root--overlay');
+      ctx.dom.shell.append(root);
+      ctx.dom.overlay.append(overlayRoot);
+      toasts = createToasts(overlayRoot);
+      sounds = createSounds(ctx, [root, overlayRoot]);
+      keys = createKeys({
+        roots: [root, overlayRoot],
+        scope: () => (stack.length > 0 ? panels[top()].el : screen ? screen.el : null),
+        onEscape,
+        onMove: () => sounds.play('hover'),
+      });
+
+      applyScale(root.clientWidth || window.innerWidth, root.clientHeight || window.innerHeight);
+      if (typeof ResizeObserver === 'function') {
+        resizeObserver = new ResizeObserver(() => applyScale(root.clientWidth, root.clientHeight));
+        resizeObserver.observe(root);
+      }
+
+      const on = (name, fn) => offs.push(ctx.events.on(name, fn));
+      on(EV.RESIZE, (p) => applyScale(p.width, p.height));
+      on(EV.APP_STATE, (p) => {
+        // Panels belong to the screen they were opened over; only a running match keeps them.
+        const stays = (p.state === 'preround' || p.state === 'live') && (p.prev === 'preround' || p.prev === 'live');
+        if (stack.length > 0 && !stays) closeAll();
+        showScreen(p.state);
+        syncBlur();
+      });
+      on(EV.POINTER_LOCK, (p) => {
+        // core emits this only for a real change, so locked:false is a lost lock (CONTRACT 7.7).
+        if (!p.locked) openPause(true);
+      });
+      on(EV.INPUT_ACTION, (p) => {
+        if (p.action === 'pause' && p.down) openPause(false);
+      });
+      on(EV.UI_OPEN_PANEL, (p) => openPanel(p ? p.panel : null));
+      on(EV.UI_CHAT_OPEN, (p) => {
+        chatOpen = !!p.open;
+      });
+      on(EV.LOCAL_SPAWNED, () => {
+        if (top() === 'loadout' && loadoutOpenedDead && inMatch()) closePanel(false);
+      });
+      on(EV.TOAST, (p) => toasts.push(p.text, p.kind, p.ms));
+      on(EV.NET_ERROR, (p) => {
+        // A version mismatch gets the full-screen overlay instead of a toast.
+        if (p.code !== 'VERSION') toasts.push(p.message || 'The server refused that request.', 'error');
+        if (p.code === 'NAME_INVALID' || p.code === 'ROOM_NOT_FOUND' || p.code === 'ROOM_FULL') sounds.play('error');
+      });
+      on(EV.HOST_CHANGED, (p) => {
+        if (p.isYou) toasts.push('You are now the host of this room.', 'info');
+      });
+      on(EV.ROOM_LEFT, (p) => {
+        if (p.reason === 'kicked') toasts.push('You were removed from the room.', 'warn');
+      });
+      on(EV.APP_ERROR, (p) => {
+        if (ctx.params.debug) toasts.push(`${p.source}: ${p.message}`, 'error', 8000);
+      });
+      // The disconnected overlay listens for the version error from the start (it
+      // usually arrives in the same breath as the state change that shows it).
+      try {
+        getScreen('disconnected');
+      } catch (err) {
+        report('screen:disconnected', err);
+      }
+      ctx.debug?.registerCommand?.('shell.toast', (text = 'Test notification', kind = 'info') => toasts.push(String(text), kind));
+      ctx.debug?.registerCommand?.('shell.panel', (name = null) => openPanel(name || null));
+      showScreen(state());
+    },
+
+    update(dt, frame) {
+      if (!screen && stack.length === 0) return;
+      screen?.update?.(dt, frame);
+      const name = top();
+      if (name) {
+        panels[name].update?.(dt, frame);
+        updateHole();
+      }
+    },
+
+    onMatchEnd() {
+      try {
+        panels.loadout?.release?.();
+      } catch (err) {
+        report('release', err);
+      }
+    },
+
+    openPanel,
+    getPanel: top,
+    isBlocking: () => stack.length > 0,
+    toast: (text, kind = 'info', ms = 4000) => toasts?.push(text, kind, ms),
+
+    // Private to the shell's own screens and panels (CONTRACT 9, intro).
+    closePanel,
+    closeAll,
+    setHole,
+    sound: (id) => sounds?.play(id),
+    /** The join prompt for a share link is offered once per code. */
+    dismissJoin(code) {
+      dismissedJoin = code || null;
+    },
+    isJoinDismissed: (code) => !!code && code === dismissedJoin,
+
+    dispose() {
+      if (!ctx) return;
+      for (const off of offs) off();
+      offs.length = 0;
+      stack.length = 0;
+      if (blurOn) ctx.engine?.screenFx?.setBlur?.(0);
+      blurOn = false;
+      for (const timer of leaving.values()) clearTimeout(timer);
+      leaving.clear();
+      for (const view of [...Object.values(screens), ...Object.values(panels)]) {
+        try {
+          if (view.el.isConnected) view.hide();
+          view.dispose?.();
+        } catch (err) {
+          report('dispose', err);
+        }
+      }
+      screen = null;
+      resizeObserver?.disconnect();
+      keys?.dispose();
+      sounds?.dispose();
+      toasts?.dispose();
+      root?.remove();
+      overlayRoot?.remove();
+      ctx = null;
+    },
+  };
+  return api;
+}

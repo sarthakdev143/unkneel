@@ -1,0 +1,266 @@
+// Foot state machine of the lower body (see locomotion.js): when a foot lifts,
+// where it swings and where it lands. Plain functions over the Locomotion
+// instance `L`, kept apart from the pelvis and leg solving.
+//
+//   cycleFoot   one foot of the running cycle, driven by its phase `f.u`
+//   idleFoot    a standing foot: planted, or stepping back to its mark
+//   startGait / stopGait / touchDown   transitions between the two
+
+import * as THREE from 'three';
+import { MOVE } from '../../../../shared/constants.js';
+import { FOOT } from './rig.js';
+import { STANCE_LEN, STANCE_LEN_CROUCH, HOME } from './gait.js';
+
+const _v = new THREE.Vector3();
+
+export function startGait(L) {
+  L.gait = true;
+  const fl = L.feet[0];
+  const fr = L.feet[1];
+  // The foot that trails along the direction of travel swings first.
+  const leftBehind = fl.pos.x * L.tx + fl.pos.z * L.tz < fr.pos.x * L.tx + fr.pos.z * L.tz;
+  L.phase = leftBehind ? 0.5 + L.duty / 2 : L.duty / 2;
+  for (const f of L.feet) {
+    const u = (L.phase + (f.index === 0 ? 0 : 0.5)) % 1;
+    if (u >= L.duty) {
+      f.planted = false;
+      f.timed = false;
+      f.from.copy(f.pos);
+      f.fromYaw = f.yaw;
+      f.gyFrom = f.gy;
+      f.gyTo = f.gy;
+      f.s0 = Math.min(0.9, (u - L.duty) / (1 - L.duty));
+      f.k = 0;
+    } else if (!f.planted) {
+      f.planted = true;
+      f.timed = false;
+    }
+  }
+}
+
+export function stopGait(L) {
+  L.gait = false;
+  for (const f of L.feet) {
+    if (f.planted) continue;
+    f.timed = true;
+    f.from.copy(f.pos);
+    f.fromYaw = f.yaw;
+    f.gyFrom = f.gy;
+    f.gyTo = f.gy;
+    f.t = 0;
+    f.dur = 0.16;
+  }
+  L.idleStepCool = 0.1;
+}
+
+/** Back on the ground after a jump, fall or slide: both feet step to where the stride wants them. */
+export function touchDown(L) {
+  for (const f of L.feet) {
+    f.planted = false;
+    f.timed = true;
+    // The step starts under the foot as it hangs now (the ball is ahead of the ankle).
+    f.from.set(f.ankle.x, 0, f.ankle.z - 0.1);
+    f.pos.copy(f.from);
+    f.ball.copy(f.from);
+    f.yaw = L.hipYaw;
+    f.fromYaw = f.yaw;
+    f.pitch = 0;
+    f.lift = 0;
+    f.tilt = 0;
+    f.gy = 0;
+    f.gyFrom = 0;
+    L.probeX = f.from.x;
+    L.probeZ = f.from.z;
+    L.groundAt();
+    f.gyTo = L.ground;
+    f.t = 0;
+    f.dur = 0.07 + f.index * 0.03;
+  }
+  L.gait = false;
+  L.idleStepCool = 0;
+}
+
+/** One foot of the running cycle; `f.u` is its own phase (0 = touchdown). */
+export function cycleFoot(L, f, S) {
+  const u = f.u;
+  const d = L.duty;
+  const stride = L.stride;
+  // Every stance parameter is blended by the crouch weight: a foot in mid-swing never jumps.
+  const crouch = S.crouch;
+  const runAmt = Math.min(1, S.speed / MOVE.WALK_SPEED);
+  const sprint = S.sprint;
+  // (Blends are written out in this function: it is too long for every helper call to be inlined,
+  // and a call that is not inlined boxes its float arguments.)
+  const halfUp = 0.1 - 0.04 * runAmt - 0.015 * sprint;
+  const half = halfUp + (0.125 - halfUp) * crouch;
+  const cg = Math.cos(L.gaitYaw);
+  const sg = Math.sin(L.gaitYaw);
+  // Mark under the hip: to the side of the gait's facing, a little ahead of it.
+  const hx = cg * f.side * half - sg * 0.1;
+  const hz = -sg * f.side * half - cg * 0.1;
+  const lead = (STANCE_LEN + (STANCE_LEN_CROUCH - STANCE_LEN) * crouch) * (L.back ? 0.5 : 0.42);
+  const tx = hx + L.tx * lead;
+  const tz = hz + L.tz * lead;
+  const yawTarget = L.gaitYaw * 0.8 - f.side * 0.07;
+  const off = (0.5 + 0.2 * runAmt + 0.12 * sprint) * (L.back ? 0.35 : 1) * (1 - 0.4 * crouch);
+  const strike = L.back ? -0.2 : (0.26 - 0.2 * sprint) * (1 - 0.6 * crouch);
+
+  if (u < d) {
+    const sigma = u / d;
+    // (Smoothsteps are written out here: this function is too long for every helper call to be inlined.)
+    const roll = sigma > 0.5 ? (sigma - 0.5) * 2 : 0;
+    const pitch = sigma < 0.2 ? strike * (1 - sigma / 0.2) : -off * roll * roll * (3 - 2 * roll);
+    const rise = pitch > 0 ? Math.sin(pitch) * (FOOT.ball + FOOT.heel) : Math.sin(-pitch) * (FOOT.toe - FOOT.ball);
+    if (!f.planted) {
+      f.planted = true;
+      f.timed = false;
+      // Touchdown happened `u` of a cycle ago: put the foot where that contact is now.
+      const since = u * 2 * stride;
+      const px = tx - L.tx * since;
+      const pz = tz - L.tz * since;
+      const ex = px - f.pos.x;
+      const ez = pz - f.pos.z;
+      // (A swing that ended normally is one frame of travel short of this spot.)
+      const reach = 0.04 + S.speed * L.dt * 1.6;
+      if (ex * ex + ez * ez <= reach * reach) {
+        f.pos.x = px;
+        f.pos.z = pz;
+        f.yaw = yawTarget;
+        f.lift = 0;
+        f.tilt = 0;
+      } else {
+        // The stride changed under a foot in mid-swing (a sudden stop): it comes down where it is.
+        f.lift = f.ball.y - rise;
+        f.tilt = f.pitch - pitch;
+      }
+      L.probeX = f.pos.x;
+      L.probeZ = f.pos.z;
+      L.groundAt();
+      f.gy = L.ground;
+      f.groundY = S.y + f.gy;
+      L.plants++;
+    }
+    if (f.lift !== 0 || f.tilt !== 0) {
+      const keep = Math.exp(-26 * L.dt);
+      f.lift = Math.abs(f.lift) < 1e-3 ? 0 : f.lift * keep;
+      f.tilt = Math.abs(f.tilt) < 1e-3 ? 0 : f.tilt * keep;
+    }
+    f.pitch = pitch + f.tilt;
+    f.ball.copy(f.pos);
+    f.ball.y = rise + f.lift;
+    f.stance = 1;
+    return;
+  }
+  let lifted = false;
+  if (f.planted) {
+    f.planted = false;
+    f.timed = false;
+    f.from.copy(f.pos);
+    f.fromYaw = f.yaw;
+    // The swing starts here even when the stride changed and the cycle is already past lift-off.
+    const late = (u - d) / (1 - d);
+    f.s0 = late > 0.9 ? 0.9 : late;
+    f.k = 0;
+    lifted = true;
+    // Aim the swing at the height of the ground where the foot will come down.
+    f.gyFrom = f.gy;
+    L.probeX = tx;
+    L.probeZ = tz;
+    L.groundAt();
+    f.gyTo = L.ground;
+  }
+  // Progress of the swing is integrated, not read off the cycle: when the stride or the duty
+  // factor changes under it (a sudden stop, a crouch) the foot carries on from where it is.
+  // Each frame it takes the share of what is left that the cycle takes of its own remainder, so
+  // it lands exactly when the cycle comes round. (On the frame of the lift-off the foot has
+  // already been carried as a planted foot.)
+  if (!lifted) {
+    const rest = 1 - u + L.dphase;
+    const share = rest > 1e-6 ? L.dphase / rest : 1;
+    f.k += (1 - f.k) * (share > 1 ? 1 : share);
+  }
+  const k = f.k;
+  const k2 = k * k;
+  const k3 = k2 * k;
+  const h01 = -2 * k3 + 3 * k2;
+  // Both end tangents are the foot's velocity relative to the body while it is planted.
+  const tan = (2 * k3 - 3 * k2 + k) * -2 * stride * (1 - d) * (1 - f.s0);
+  f.pos.x = f.from.x + (tx - f.from.x) * h01 + L.tx * tan;
+  f.pos.z = f.from.z + (tz - f.from.z) * h01 + L.tz * tan;
+  const ks = k * k * (3 - 2 * k);
+  f.yaw = f.fromYaw + (yawTarget - f.fromYaw) * ks;
+  f.gy = f.gyFrom + (f.gyTo - f.gyFrom) * ks;
+  const liftUp = 0.07 + 0.12 * runAmt + 0.16 * sprint;
+  const liftH = liftUp + (0.09 - liftUp) * crouch;
+  const bump = Math.sin(Math.PI * k ** 0.8) ** 1.4;
+  const late = k < 0.3 ? 0 : k > 0.9 ? 1 : (k - 0.3) / 0.6;
+  f.pitch = k < 0.3 ? -off * (1 + (0.35 * k) / 0.3) : -off * 1.35 + (strike + off * 1.35) * (late * late * (3 - 2 * late));
+  f.ball.copy(f.pos);
+  f.ball.y =
+    liftH * bump * (1 - f.s0) +
+    (f.pitch < 0 ? Math.sin(-f.pitch) * (FOOT.toe - FOOT.ball) * Math.max(0, 1 - k * 3) : Math.sin(f.pitch) * (FOOT.ball + FOOT.heel));
+  f.stance = 0;
+}
+
+/** A foot that is not in the running cycle: stay planted, or step back to its mark. */
+export function idleFoot(L, f, other, dt, S) {
+  L.mark(f, _v);
+  const yawMark = L.markYaw;
+  // Lead the mark a little when drifting, so slow movement becomes a shuffle of real steps.
+  _v.x += S.mvx * 0.16;
+  _v.z += S.mvz * 0.16;
+  if (f.planted) {
+    const dx = f.pos.x - _v.x;
+    const dz = f.pos.z - _v.z;
+    const far = Math.sqrt(dx * dx + dz * dz);
+    const turned = Math.abs(f.yaw - yawMark);
+    const otherDown = other.planted;
+    if (otherDown && L.idleStepCool <= 0 && (far > 0.13 || turned > 0.45)) {
+      const ox = other.pos.x - HOME[other.index].x;
+      const oz = other.pos.z - HOME[other.index].z;
+      const otherFar = Math.sqrt(ox * ox + oz * oz);
+      // Worst foot first when both are off their marks.
+      if (far + turned * 0.3 >= otherFar * 0.6 || !other.planted) {
+        f.planted = false;
+        f.timed = true;
+        f.from.copy(f.pos);
+        f.fromYaw = f.yaw;
+        f.gyFrom = f.gy;
+        L.probeX = _v.x;
+        L.probeZ = _v.z;
+        L.groundAt();
+        f.gyTo = L.ground;
+        f.t = 0;
+        f.dur = 0.17 + Math.min(0.14, far * 0.3);
+        L.idleStepCool = f.dur + 0.04;
+      }
+    }
+  }
+  if (f.planted) {
+    f.ball.copy(f.pos);
+    f.ball.y = 0;
+    f.pitch *= Math.exp(-20 * dt);
+    f.stance = 1;
+    return;
+  }
+  f.t += dt;
+  const k = Math.min(1, f.t / f.dur);
+  const e = k * k * (3 - 2 * k);
+  f.pos.x = f.from.x + (_v.x - f.from.x) * e;
+  f.pos.z = f.from.z + (_v.z - f.from.z) * e;
+  f.yaw = f.fromYaw + (yawMark - f.fromYaw) * e;
+  f.gy = f.gyFrom + (f.gyTo - f.gyFrom) * e;
+  const sx = _v.x - f.from.x;
+  const sz = _v.z - f.from.z;
+  const dist = Math.sqrt(sx * sx + sz * sz);
+  f.ball.copy(f.pos);
+  f.ball.y = Math.sin(Math.PI * k) * Math.min(0.09, 0.03 + dist * 0.25);
+  f.pitch = -Math.sin(Math.PI * k) * 0.22;
+  f.stance = 0;
+  if (k >= 1) {
+    f.planted = true;
+    f.timed = false;
+    f.groundY = S.y + f.gy;
+    if (dist > 0.1 && S.speed > 0.2) L.plants++;
+  }
+}

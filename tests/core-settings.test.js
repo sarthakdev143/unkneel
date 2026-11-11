@@ -1,0 +1,123 @@
+// ctx.settings: validation, persistence, change events, reset, URL overrides.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSettings, SETTINGS_KEY, SETTING_KEYS } from '../client/src/core/settings.js';
+import { EV, createEventBus } from '../shared/events.js';
+import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
+
+function memoryStorage(initial) {
+  const map = new Map(initial ? [[SETTINGS_KEY, JSON.stringify(initial)]] : []);
+  return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, v), read: () => JSON.parse(map.get(SETTINGS_KEY) || 'null') };
+}
+
+function make(opts = {}) {
+  const events = createEventBus();
+  const changes = [];
+  events.on(EV.SETTINGS_CHANGED, (p) => changes.push({ ...p }));
+  const storage = opts.storage || memoryStorage(opts.stored);
+  const settings = createSettings({ storage, events, params: opts.params || null });
+  return { settings, events, changes, storage };
+}
+
+test('defaults cover every key of the Settings typedef', () => {
+  const { settings } = make();
+  assert.deepEqual(SETTING_KEYS, [
+    'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volUi',
+    'muted', 'quality', 'adsToggle', 'crouchToggle', 'showFps', 'showPing',
+  ]);
+  const all = settings.getAll();
+  assert.equal(all.callsign, '');
+  assert.deepEqual(all.loadout, { ...DEFAULT_LOADOUT });
+  assert.equal(all.sensitivity, 1);
+  assert.equal(all.fov, 90);
+  assert.equal(all.volMaster, 0.8);
+  assert.equal(all.quality, 'auto');
+  assert.equal(all.muted, false);
+  assert.deepEqual(settings.defaults.loadout, { ...DEFAULT_LOADOUT });
+});
+
+test('set clamps and validates, and emits only real changes', () => {
+  const { settings, changes } = make();
+  settings.set('fov', 500);
+  assert.equal(settings.get('fov'), 110);
+  settings.set('sensitivity', -1);
+  assert.equal(settings.get('sensitivity'), 0.1);
+  settings.set('sensitivity', '2.5');
+  assert.equal(settings.get('sensitivity'), 2.5);
+  settings.set('quality', 'potato');
+  assert.equal(settings.get('quality'), 'auto');
+  settings.set('callsign', '  <Rook>  ');
+  assert.equal(settings.get('callsign'), 'Rook');
+  settings.set('callsign', '!');
+  assert.equal(settings.get('callsign'), '');
+  settings.set('loadout', { primary: 'p9', secondary: 'judge', tactical: 'smoke' });
+  assert.deepEqual(settings.get('loadout'), { primary: DEFAULT_LOADOUT.primary, secondary: 'judge', tactical: 'smoke' });
+  settings.set('fov', 110);
+  assert.deepEqual(changes.map((c) => c.key), ['fov', 'sensitivity', 'sensitivity', 'callsign', 'callsign', 'loadout']);
+  assert.deepEqual(changes[0], { key: 'fov', value: 110, prev: 90 });
+});
+
+test('getters hand out copies', () => {
+  const { settings } = make();
+  settings.get('loadout').primary = 'longbow';
+  settings.getAll().loadout.primary = 'longbow';
+  assert.equal(settings.get('loadout').primary, DEFAULT_LOADOUT.primary);
+});
+
+test('values persist and stored garbage is cleaned on load', () => {
+  const first = make();
+  first.settings.set('fov', 100);
+  first.settings.set('invertY', true);
+  first.settings.flush();
+  assert.equal(first.storage.read().fov, 100);
+  const second = make({ storage: first.storage });
+  assert.equal(second.settings.get('fov'), 100);
+  assert.equal(second.settings.get('invertY'), true);
+
+  const dirty = make({ stored: { fov: 'wide', volMaster: 7, loadout: { primary: 'nuke' }, callsign: 'x', unknown: 1, muted: 'yes' } });
+  assert.equal(dirty.settings.get('fov'), 90);
+  assert.equal(dirty.settings.get('volMaster'), 1);
+  assert.equal(dirty.settings.get('loadout').primary, DEFAULT_LOADOUT.primary);
+  assert.equal(dirty.settings.get('callsign'), '');
+  assert.equal(dirty.settings.get('muted'), false);
+  const broken = createSettings({ storage: { getItem: () => '{not json', setItem() {} } });
+  assert.equal(broken.get('fov'), 90);
+});
+
+test('reset restores everything except callsign and loadout, one event per changed key', () => {
+  const { settings, changes } = make();
+  settings.set('callsign', 'Rook');
+  settings.set('loadout', { primary: 'hammer', secondary: 'judge', tactical: 'smoke' });
+  settings.set('fov', 100);
+  settings.set('muted', true);
+  changes.length = 0;
+  settings.reset();
+  assert.equal(settings.get('callsign'), 'Rook');
+  assert.equal(settings.get('loadout').primary, 'hammer');
+  assert.equal(settings.get('fov'), 90);
+  assert.equal(settings.get('muted'), false);
+  assert.deepEqual(changes.map((c) => c.key).sort(), ['fov', 'muted']);
+});
+
+test('UI events write settings', () => {
+  const { settings, events } = make();
+  events.emit(EV.UI_SET_SETTING, { key: 'volMaster', value: 0.25 });
+  assert.equal(settings.get('volMaster'), 0.25);
+  events.emit(EV.UI_RESET_SETTINGS, {});
+  assert.equal(settings.get('volMaster'), 0.8);
+});
+
+test('URL overrides apply for the session and are never persisted', () => {
+  const { settings, storage } = make({ stored: { quality: 'high', muted: false }, params: { quality: 'low', mute: true } });
+  assert.equal(settings.get('quality'), 'low');
+  assert.equal(settings.get('muted'), true);
+  settings.set('fov', 95);
+  settings.flush();
+  assert.equal(storage.read().quality, 'high');
+  assert.equal(storage.read().muted, false);
+  // An explicit choice by the player ends the override and is saved.
+  settings.set('quality', 'ultra');
+  settings.flush();
+  assert.equal(settings.get('quality'), 'ultra');
+  assert.equal(storage.read().quality, 'ultra');
+});

@@ -1,0 +1,119 @@
+/* Element reset for UI content inside the layers (CONTRACT 10.3). Every rule is
+   wrapped in :where() so it carries no specificity: any component or module
+   class wins over it. html, body, #app, #gl and .bl-layer themselves are laid
+   out by shared/ui/layers.css and are never styled here. */
+
+:where(.bl-layer) :where(button, input, select, textarea) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+}
+:where(.bl-layer) :where(button, [role='button'], [role='tab'], [role='radio'], [role='option'], label) {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+:where(.bl-layer) :where(button:disabled, [aria-disabled='true']) {
+  cursor: default;
+}
+:where(.bl-layer) :where(h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote) {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+:where(.bl-layer) :where(ul, ol) {
+  list-style: none;
+}
+:where(.bl-layer) :where(table) {
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+:where(.bl-layer) :where(th, td) {
+  padding: 0;
+  font-weight: inherit;
+  text-align: left;
+}
+:where(.bl-layer) :where(svg) {
+  display: block;
+  flex: none;
+}
+:where(.bl-layer) :where(a) {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Text fields: no native decorations of any kind. */
+:where(.bl-layer) :where(input)::placeholder {
+  color: var(--bl-color-text-faint);
+  opacity: 1;
+}
+:where(.bl-layer) :where(input)::-webkit-outer-spin-button,
+:where(.bl-layer) :where(input)::-webkit-inner-spin-button,
+:where(.bl-layer) :where(input)::-webkit-search-cancel-button,
+:where(.bl-layer) :where(input)::-webkit-clear-button {
+  display: none;
+  -webkit-appearance: none;
+}
+:where(.bl-layer) :where(input[type='number']) {
+  -moz-appearance: textfield;
+}
+:where(.bl-layer) :where(input):-webkit-autofill {
+  -webkit-text-fill-color: var(--bl-color-text);
+  transition: background-color 100000s;
+}
+
+/* Focus: never the browser's ring, always ours, and only for keyboard focus. */
+:where(.bl-layer) :where(:focus) {
+  outline: none;
+}
+:where(.bl-layer) :where(:focus-visible) {
+  outline: 2px solid var(--bl-color-accent);
+  outline-offset: 2px;
+}
+:where(.bl-layer) :where(::-moz-focus-inner) {
+  border: 0;
+}
+
+:where(.bl-layer) ::selection {
+  background: var(--bl-color-accent);
+  color: var(--bl-color-accent-ink);
+}
+
+/* Scrollbars: a thin square thumb on a transparent track. */
+@supports not selector(::-webkit-scrollbar) {
+  :where(.bl-layer) :where(*) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--bl-color-rule-strong) transparent;
+  }
+}
+:where(.bl-layer) ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:where(.bl-layer) ::-webkit-scrollbar-track,
+:where(.bl-layer) ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+:where(.bl-layer) ::-webkit-scrollbar-thumb {
+  background: var(--bl-color-rule-strong);
+  background-clip: content-box;
+  border: 3px solid transparent;
+  border-radius: 0;
+}
+:where(.bl-layer) ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--bl-color-text-dim);
+}
+:where(.bl-layer) ::-webkit-scrollbar-button {
+  display: none;
+}

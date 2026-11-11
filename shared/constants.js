@@ -1,0 +1,376 @@
+// BREACHLINE shared constants. Imported by the server (Node) and the client
+// (browser): no DOM, no three.js, no Node APIs in this file.
+// Units everywhere: metres, seconds, radians (unless a name ends in _MS or _DEG).
+
+export const GAME_NAME = 'BREACHLINE';
+export const GAME_VERSION = '1.0.0';
+/** Bumped whenever a wire layout or PLAYER_STATE_FIELDS changes; checked on `hello`. */
+export const PROTOCOL_VERSION = 2;
+/**
+ * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
+ * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
+ * part of BUILD_ID, so a client still running older simulation code is told to
+ * reload instead of mispredicting against the server.
+ * 2: engine-independent trigonometry (detSinCos) on the whole simulation path.
+ */
+export const SIM_REVISION = 2;
+
+// ---------------------------------------------------------------- time ----
+export const TICK_RATE = 60;
+export const DT = 1 / TICK_RATE;
+export const TICK_MS = 1000 / TICK_RATE;
+export const SNAPSHOT_RATE = 30;
+/** A snapshot is sent every SNAPSHOT_EVERY simulation ticks. */
+export const SNAPSHOT_EVERY = TICK_RATE / SNAPSHOT_RATE;
+/**
+ * Remote entities are rendered at least this far in the past. The client
+ * widens the delay with its measured downstream lag, up to INTERP_DELAY_MAX_MS
+ * (CONTRACT 7.5), so interpolation always has two snapshots to work with.
+ */
+export const INTERP_DELAY_MS = 100;
+export const INTERP_DELAY_MAX_MS = 250;
+export const MAX_EXTRAPOLATE_MS = 100;
+/** Lag compensation rewinds at most this far. */
+export const LAG_COMP_MAX_MS = 300;
+/** Length of the per-tick hitbox history kept by the server. */
+export const HISTORY_MS = 1000;
+export const PING_INTERVAL_MS = 1000;
+/** Client fixed-step loop never runs more than this many steps in one frame. */
+export const MAX_STEPS_PER_FRAME = 5;
+
+// ------------------------------------------------------------ identity ----
+export const MAX_PLAYERS = 12;
+export const MAX_BOTS = 11;
+export const TEAM = Object.freeze({ NONE: 0, ALPHA: 1, BRAVO: 2 });
+export const TEAM_NAMES = Object.freeze(['', 'ALPHA', 'BRAVO']);
+export const TEAM_KEYS = Object.freeze(['ffa', 'alpha', 'bravo']);
+export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa' });
+export const MODE_IDS = Object.freeze(['tdm', 'ffa']);
+export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All' });
+export const BOT_DIFFICULTIES = Object.freeze(['recruit', 'regular', 'veteran']);
+export const NAME_MIN = 2;
+export const NAME_MAX = 16;
+export const CHAT_MAX = 120;
+export const ROOM_CODE_LENGTH = 5;
+/** No I, L, O, 0, 1: codes survive being read out loud. */
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+// --------------------------------------------------------------- input ----
+/** InputCmd.buttons bit values. */
+export const BUTTON = Object.freeze({
+  FORWARD: 1,
+  BACK: 2,
+  LEFT: 4,
+  RIGHT: 8,
+  JUMP: 16,
+  CROUCH: 32,
+  SPRINT: 64,
+  FIRE: 128,
+  ADS: 256,
+  RELOAD: 512,
+  MELEE: 1024,
+  LETHAL: 2048,
+  TACTICAL: 4096,
+});
+export const BUTTON_MASK = 8191;
+export const PITCH_LIMIT = (89 * Math.PI) / 180;
+/** Angles in an InputCmd are rounded to this many decimals BEFORE prediction. */
+export const ANGLE_DECIMALS = 5;
+/** Server-side input queue policy (CONTRACT 6.3 step 3). */
+export const CMD_QUEUE_MAX = 30;
+export const CMD_CATCHUP_PER_TICK = 3;
+/**
+ * Ticks the server WAITS for a late cmd (stepping nothing) before it starts
+ * coasting the body with server-only idle movement steps.
+ */
+export const CMD_STARVE_GRACE_TICKS = 6;
+/** Simulation steps a player earns per server tick (5% headroom absorbs clock drift). */
+export const CMD_CREDIT_PER_TICK = 1.05;
+/** Largest burst of banked steps (covers a 130 ms client hitch). */
+export const CMD_CREDIT_MAX = 8;
+export const MAX_CMDS_PER_MESSAGE = 8;
+/** InputCmd.seq is a positive int32. */
+export const MAX_SEQ = 0x7fffffff;
+/** Largest frame a client may send; `new WebSocketServer({ maxPayload })`. */
+export const MAX_CLIENT_FRAME_BYTES = 4096;
+/** WebSocket close codes used by the game. */
+export const WS_CLOSE = Object.freeze({ NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009 });
+/** Server liveness / RTT probe: a protocol-level ws ping every interval; this many misses = dead. */
+export const WS_PING_INTERVAL_MS = 2000;
+export const WS_PING_MISSES = 5;
+
+// ------------------------------------------------------------ movement ----
+export const MOVE = Object.freeze({
+  HULL_HALF: 0.35, // half of the 0.7 m square footprint
+  HULL_STAND: 1.8,
+  HULL_CROUCH: 1.2,
+  EYE_STAND: 1.62,
+  EYE_CROUCH: 1.05,
+  CROUCH_TIME: 0.16, // seconds for crouchT to travel 0..1
+  WALK_SPEED: 4.6,
+  SPRINT_SPEED: 6.9,
+  CROUCH_SPEED: 2.4,
+  BACK_MULT: 0.85, // backpedal speed factor
+  STRAFE_MULT: 0.92,
+  ACCEL_GROUND: 40, // m/s^2: full walk speed in ~0.12 s
+  DECEL_GROUND: 46, // m/s^2: stop in ~0.10 s
+  ACCEL_AIR: 6, // ~15% of ground accel
+  GRAVITY: 20,
+  JUMP_VELOCITY: 6.6,
+  TERMINAL_VELOCITY: 45,
+  STEP_UP: 0.45,
+  SLIDE_TIME: 0.75,
+  SLIDE_SPEED: 8.5,
+  SLIDE_END_SPEED: 4.2,
+  SLIDE_COOLDOWN: 1.0,
+  SLIDE_MIN_SPEED: 5.6, // must be sprinting at least this fast to start a slide
+  FALL_SAFE: 5, // metres fallen without damage
+  FALL_LETHAL: 14,
+  STRIDE_WALK: 1.55, // metres between footsteps
+  STRIDE_SPRINT: 2.05,
+  STRIDE_CROUCH: 1.25,
+  HARD_LANDING_SPEED: 9, // landSpeed above this is a "hard" landing (heavier FX)
+});
+
+// -------------------------------------------------------------- health ----
+export const HEALTH_MAX = 100;
+export const REGEN_DELAY = 5;
+export const REGEN_RATE = 25;
+export const RESPAWN_DELAY = 4;
+export const SPAWN_PROTECTION = 1.5;
+export const CORPSE_LINGER = 10;
+export const KILL_PLANE_MARGIN = 6; // below bounds.min.y - this => death by 'world'
+
+// ------------------------------------------------------------- scoring ----
+export const SCORE = Object.freeze({ KILL: 100, HEADSHOT: 25, ASSIST: 50 });
+export const ASSIST_MIN_DAMAGE = 30;
+export const ASSIST_WINDOW = 8;
+export const MULTIKILL_WINDOW = 4;
+export const LONGSHOT_DISTANCE = 45;
+export const SWEEP_EVERY_KILLS = 3;
+export const SWEEP_DURATION = 15;
+export const MINIMAP_FIRE_PING = 2;
+
+/** Medal bit flags carried in `kill` events. */
+export const MEDAL = Object.freeze({
+  FIRST_BLOOD: 1,
+  HEADSHOT: 2,
+  DOUBLE_KILL: 4,
+  TRIPLE_KILL: 8,
+  LONGSHOT: 16,
+  REVENGE: 32,
+  STREAK_5: 64,
+  STREAK_10: 128,
+});
+/** Medal catalogue in display priority order. */
+export const MEDALS = Object.freeze([
+  Object.freeze({ id: 'first_blood', bit: 1, name: 'FIRST BLOOD', desc: 'First kill of the match' }),
+  Object.freeze({ id: 'triple_kill', bit: 8, name: 'TRIPLE KILL', desc: 'Three kills within 4 s of each other' }),
+  Object.freeze({ id: 'double_kill', bit: 4, name: 'DOUBLE KILL', desc: 'Two kills within 4 s' }),
+  Object.freeze({ id: 'streak_10', bit: 128, name: 'STREAK x10', desc: 'Ten kills without dying' }),
+  Object.freeze({ id: 'streak_5', bit: 64, name: 'STREAK x5', desc: 'Five kills without dying' }),
+  Object.freeze({ id: 'revenge', bit: 32, name: 'REVENGE', desc: 'Killed the player who last killed you' }),
+  Object.freeze({ id: 'longshot', bit: 16, name: 'LONGSHOT', desc: 'Kill from beyond 45 m' }),
+  Object.freeze({ id: 'headshot', bit: 2, name: 'HEADSHOT', desc: 'Killing blow to the head' }),
+]);
+
+/** @param {number} bits @returns {string[]} medal ids set in `bits`, display order */
+export function medalIds(bits) {
+  const out = [];
+  for (const m of MEDALS) if (bits & m.bit) out.push(m.id);
+  return out;
+}
+
+// --------------------------------------------------------------- match ----
+export const PHASE = Object.freeze({ LOADING: 0, PREROUND: 1, LIVE: 2, POST: 3 });
+export const PHASE_NAMES = Object.freeze(['loading', 'preround', 'live', 'post']);
+/** Max time the server waits in LOADING for humans to report `loaded`. */
+export const LOAD_WAIT_MS = 10000;
+export const PREROUND_MS = 5000;
+export const POSTMATCH_MS = 12000;
+
+/** Announcement codes carried by `announce` events. */
+export const ANNOUNCE = Object.freeze({
+  MATCH_LIVE: 1,
+  ONE_MINUTE: 2,
+  LEAD_TAKEN: 3, // team/id took the lead
+  LEAD_LOST: 4,
+  NEAR_VICTORY: 5, // team/id is within 10% of the score limit
+  TIED: 6,
+});
+
+// ------------------------------------------------------------- hitting ----
+export const ZONE = Object.freeze({ HEAD: 0, TORSO: 1, LIMB: 2, NONE: 3 });
+export const ZONE_NAMES = Object.freeze(['head', 'torso', 'limb', 'none']);
+/** What a bullet / melee swing ended on. */
+export const HIT_KIND = Object.freeze({ NONE: 0, WORLD: 1, PLAYER: 2 });
+export const MAX_PENETRATIONS = 3;
+/** Geometric path longer than this through one solid is never penetrated. */
+export const MAX_PEN_PATH = 0.3;
+/** Damage multiplier left after spending ALL of a weapon's penetration power. */
+export const PEN_MIN_DAMAGE_MUL = 0.4;
+
+/**
+ * Hit zone layout, all relative to the feet position. Zones are vertical
+ * cylinders (legs, torso) plus a head sphere; they do NOT rotate with yaw.
+ * Values for crouchT = 0 (standing) and crouchT = 1 (crouched / sliding);
+ * interpolate linearly by crouchT.
+ */
+export const HITBOX = Object.freeze({
+  LEGS_RADIUS: 0.24,
+  TORSO_RADIUS: 0.3,
+  HEAD_RADIUS: 0.16,
+  STAND: Object.freeze({ legsTop: 0.95, torsoTop: 1.5, headY: 1.64 }),
+  CROUCH: Object.freeze({ legsTop: 0.5, torsoTop: 0.9, headY: 1.04 }),
+});
+
+// --------------------------------------------------------- world flags ----
+/** Solid.flags bit values. */
+export const SOLID = Object.freeze({
+  NO_RENDER: 1, // environment does not draw it (invisible barrier / prop collision / ramp steps)
+  PLAYER_PASS: 2, // movement ignores it
+  BULLET_PASS: 4, // bullets, line-of-sight, AO and audio occlusion rays ignore it
+  PROP: 8, // generated from a prop instance by MapBuilder.finish()
+  STEP: 16, // stair / ramp step
+  NO_DECAL: 32, // its faces are not the visible surface: fx spawns debris but never a bullet-hole decal on it
+});
+/** Ray masks for CollisionWorld queries: a solid is skipped if (solid.flags & mask) != 0. */
+export const RAY = Object.freeze({
+  BULLET: SOLID.BULLET_PASS, // bullets, vision, explosions
+  PLAYER: SOLID.PLAYER_PASS, // movement, grenades, camera collision
+  ALL: 0, // hit everything
+});
+
+/** PublicPlayerState.flags bit values. */
+export const PFLAG = Object.freeze({
+  ALIVE: 1,
+  CROUCHED: 2,
+  SPRINTING: 4,
+  SLIDING: 8,
+  ADS: 16, // adsProgress > 0.5
+  RELOADING: 32,
+  FIRING: 64, // fired within the last 150 ms
+  ON_GROUND: 128,
+  SPAWN_PROT: 256,
+  SWITCHING: 512,
+  EQUIP: 1024, // cooking or winding up a grenade
+  MELEE: 2048, // knife swing in progress
+});
+export const FIRING_FLAG_MS = 150;
+
+/** PlayerState.reloadPhase values. */
+export const RELOAD = Object.freeze({ NONE: 0, MAG: 1, SHELL_START: 2, SHELL_LOOP: 3, SHELL_END: 4 });
+/** PlayerState.equipPhase values. */
+export const EQUIP_PHASE = Object.freeze({ NONE: 0, COOK: 1, WINDUP: 2, RECOVER: 3 });
+/** PlayerState.equipKind values. */
+export const EQUIP_KIND = Object.freeze({ NONE: 0, LETHAL: 1, TACTICAL: 2 });
+/** SimOut.footstepKind values. */
+export const STEP_KIND = Object.freeze({ WALK: 0, SPRINT: 1, CROUCH: 2 });
+export const STEP_KIND_NAMES = Object.freeze(['walk', 'sprint', 'crouch']);
+
+/**
+ * Seconds a trigger press is remembered when the weapon cannot fire yet (any
+ * fire mode). The countdown is frozen during sprint-out and the shotgun's
+ * SHELL_END phase, so those delays always end in the shot (CONTRACT 5.3).
+ */
+export const FIRE_BUFFER = 0.1;
+
+// ------------------------------------------------------------ equipment ---
+/** Seconds between a throw command and the projectile leaving the hand. */
+export const THROW_WINDUP = 0.18;
+/** Seconds after release before the weapon can fire again. */
+export const THROW_RECOVER = 0.38;
+/** Collision radius of a thrown grenade. */
+export const PROJECTILE_RADIUS = 0.06;
+/** Fraction of the tangential speed a grenade keeps through a bounce. */
+export const PROJECTILE_BOUNCE_FRICTION = 0.8;
+/** Impact speed (m/s) above which a bounce is reported (sound / dust). */
+export const PROJECTILE_BOUNCE_MIN_SPEED = 1.5;
+/** Speed (m/s) under which a grenade on a floor stops bouncing and rolls. */
+export const PROJECTILE_REST_SPEED = 0.9;
+/**
+ * A smoke cloud hides whatever lies behind a sight line that passes within
+ * this fraction of its current radius (the wispy rim hides nothing).
+ */
+export const SMOKE_BLOCK_FRACTION = 0.85;
+
+// ------------------------------------------------------------ rendering ---
+/**
+ * Team kit colours for 3D models (sRGB 0xRRGGBB), shared by the third-person
+ * soldier and the first-person sleeves / gloves so both agree.
+ */
+export const TEAM_KIT = Object.freeze({
+  0: Object.freeze({ fabric: 0x6b6a58, gear: 0x4a4a40, glove: 0x2b2b28, armband: 0x9aa1a7 }),
+  1: Object.freeze({ fabric: 0x6f6a45, gear: 0x8a7a55, glove: 0x3a3426, armband: 0xb7a66a }),
+  2: Object.freeze({ fabric: 0x2f3a4a, gear: 0x4a5058, glove: 0x1f2328, armband: 0x6f86a8 }),
+});
+/** three.js renderOrder of every transparent layer, so three owners never fight over sorting. */
+export const RENDER_ORDER = Object.freeze({
+  STATIC_DECAL: 1, // environment decals from MapDef.decals
+  FX_DECAL: 2, // bullet holes, scorch marks
+  WATER: 3,
+  PARTICLES: 10, // particles and tracers
+  SMOKE: 11,
+  NAME_TAG: 20,
+  VIEW_FLASH: 30, // first-person muzzle flash (in viewScene)
+});
+/** Metres a decal floats off its surface (both also use polygonOffset(-1, -1), depthWrite false). */
+export const DECAL_OFFSET = Object.freeze({ STATIC: 0.005, FX: 0.01 });
+
+// ---------------------------------------------------------- map limits ----
+export const MAP_MAX_LIGHTS = 16;
+export const MAP_ACTIVE_LIGHTS = 6;
+export const MIN_TEAM_SPAWNS = 8;
+export const MIN_FFA_SPAWNS = 16;
+
+/** Static decal kinds a map may place (environment owner draws them). */
+export const DECAL_KINDS = Object.freeze([
+  'oil_stain', // dark irregular blotch, ground
+  'crack', // branching crack lines, ground or wall
+  'tyre_marks', // twin skid marks, ground; long axis = size[0]
+  'road_line', // solid painted line filling the rect; colour from `color`
+  'road_dash', // dashed painted line along size[0]
+  'arrow', // painted direction arrow pointing along local +X
+  'hazard_stripes', // yellow/black diagonal stripes filling the rect
+  'stencil_text', // sprayed stencil lettering, uses `text`
+  'water_stain', // vertical streaks, walls
+  'grime', // soft dark gradient where walls meet ground
+  'rust_streak', // orange-brown vertical streak, walls
+  'scorch', // radial soot mark
+  'manhole', // round iron cover, ground
+  'drain', // rectangular grate, ground
+  'sand_drift', // pale sand accumulation, ground
+  'poster', // weathered paper poster with fictional lettering, uses `text`
+  'graffiti', // abstract spray scribble (no real-world symbols), walls
+  'patch', // rectangular repair patch of different-toned material
+  'puddle', // glossy dark water film, ground
+]);
+
+// ------------------------------------------------------ room settings -----
+export const SCORE_LIMITS = Object.freeze({
+  tdm: Object.freeze([25, 50, 75, 100]),
+  ffa: Object.freeze([15, 25, 35, 50]),
+});
+export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25 });
+/** Minutes. */
+export const TIME_LIMITS = Object.freeze([5, 10, 15, 20]);
+export const DEFAULT_TIME_LIMIT = 10;
+export const DEFAULT_BOT_COUNT = 5;
+export const DEFAULT_BOT_DIFFICULTY = 'regular';
+
+/** Error codes carried by the `error` message. */
+export const ERR = Object.freeze({
+  VERSION: 'VERSION',
+  BAD_MESSAGE: 'BAD_MESSAGE',
+  RATE_LIMIT: 'RATE_LIMIT',
+  NAME_INVALID: 'NAME_INVALID',
+  NOT_IN_ROOM: 'NOT_IN_ROOM',
+  ALREADY_IN_ROOM: 'ALREADY_IN_ROOM',
+  ROOM_NOT_FOUND: 'ROOM_NOT_FOUND',
+  ROOM_FULL: 'ROOM_FULL',
+  NOT_HOST: 'NOT_HOST',
+  BAD_SETTINGS: 'BAD_SETTINGS',
+  MAP_UNAVAILABLE: 'MAP_UNAVAILABLE',
+  NOT_ALLOWED: 'NOT_ALLOWED',
+  SERVER_FULL: 'SERVER_FULL',
+});

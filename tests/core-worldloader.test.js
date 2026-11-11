@@ -1,0 +1,151 @@
+// app.loadWorld serialisation (CONTRACT 7.4): latest wins, the loaded map is
+// reused, a superseded build resolves false and never announces itself.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorldLoader } from '../client/src/core/worldLoader.js';
+import { EV, createEventBus } from '../shared/events.js';
+
+const map = (id) => ({ id, lighting: { id }, lights: [] });
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A ctx with an environment whose builds finish only when the test says so. */
+function harness() {
+  const events = createEventBus();
+  const log = [];
+  const builds = [];
+  events.on(EV.WORLD_LOADED, (p) => log.push(`loaded:${p.mapDef.id}`));
+  events.on(EV.WORLD_UNLOADED, () => log.push('unloaded'));
+  const environment = {
+    current: null,
+    buildMap(mapDef, opts) {
+      return new Promise((resolve) => {
+        builds.push({
+          id: mapDef.id,
+          opts,
+          /** Finish the build the way a real environment does: null when cancelled. */
+          finish() {
+            if (opts.isCancelled()) return resolve(null);
+            const handle = { mapDef, dispose: () => log.push(`disposed:${mapDef.id}`) };
+            environment.current = handle;
+            return resolve(handle);
+          },
+        });
+      });
+    },
+  };
+  const ctx = {
+    events,
+    environment,
+    engine: { setLighting: (l) => log.push(`lighting:${l.id}`), setStaticLights() {} },
+    debug: { errors: [], reportError: (source, err) => ctx.debug.errors.push(`${source}: ${err.message}`) },
+    world: null,
+    mapDef: null,
+  };
+  const loader = createWorldLoader(ctx, { createWorld: (mapDef) => ({ world: mapDef.id }) });
+  return { ctx, loader, log, builds };
+}
+
+test('a load builds the world, sets ctx and announces it', async () => {
+  const { ctx, loader, log, builds } = harness();
+  const progress = [];
+  ctx.events.on(EV.LOAD_PROGRESS, (p) => progress.push([p.progress, p.label]));
+  const p = loader.loadWorld(map('a'));
+  await tick();
+  assert.equal(loader.getLoadedMapId(), null, 'nothing is loaded during a build');
+  assert.deepEqual(ctx.world, { world: 'a' });
+  builds[0].opts.onProgress(0.5, 'Building geometry');
+  builds[0].finish();
+  assert.equal(await p, true);
+  assert.equal(loader.getLoadedMapId(), 'a');
+  assert.equal(ctx.mapDef.id, 'a');
+  assert.deepEqual(log, ['lighting:a', 'loaded:a']);
+  assert.deepEqual(progress.find((x) => x[0] === 0.5), [0.5, 'Building geometry']);
+  assert.equal(progress[progress.length - 1][0], 1);
+});
+
+test('the in-flight map returns the same promise; the loaded map resolves at once', async () => {
+  const { loader, builds } = harness();
+  const p1 = loader.loadWorld(map('a'));
+  const p2 = loader.loadWorld(map('a'));
+  assert.equal(p1, p2);
+  await tick();
+  builds[0].finish();
+  assert.equal(await p1, true);
+  assert.equal(await loader.loadWorld(map('a')), true);
+  assert.equal(builds.length, 1, 'the backdrop is reused, not rebuilt');
+});
+
+test('a newer load cancels the running one: it resolves false and is never announced', async () => {
+  const { loader, log, builds } = harness();
+  const first = loader.loadWorld(map('a'));
+  await tick();
+  const second = loader.loadWorld(map('b'));
+  assert.equal(builds[0].opts.isCancelled(), true);
+  builds[0].finish();
+  assert.equal(await first, false);
+  await tick();
+  assert.equal(builds[1].id, 'b');
+  builds[1].finish();
+  assert.equal(await second, true);
+  assert.equal(loader.getLoadedMapId(), 'b');
+  assert.deepEqual(log.filter((l) => l.startsWith('loaded') || l === 'unloaded'), ['loaded:b'], 'no WORLD_LOADED for a, no unload of a world that never loaded');
+});
+
+test('of several queued loads only the newest runs', async () => {
+  const { loader, builds } = harness();
+  const a = loader.loadWorld(map('a'));
+  await tick();
+  const b = loader.loadWorld(map('b'));
+  const c = loader.loadWorld(map('c'));
+  builds[0].finish();
+  assert.equal(await a, false);
+  assert.equal(await b, false);
+  await tick();
+  assert.deepEqual(builds.map((x) => x.id), ['a', 'c'], 'b was never built');
+  builds[1].finish();
+  assert.equal(await c, true);
+  assert.equal(loader.getLoadedMapId(), 'c');
+});
+
+test('replacing a loaded world unloads and disposes it first', async () => {
+  const { loader, log, builds } = harness();
+  const a = loader.loadWorld(map('a'));
+  await tick();
+  builds[0].finish();
+  await a;
+  log.length = 0;
+  const b = loader.loadWorld(map('b'));
+  await tick();
+  assert.deepEqual(log.slice(0, 2), ['unloaded', 'disposed:a']);
+  assert.equal(loader.getLoadedMapId(), null);
+  builds[1].finish();
+  assert.equal(await b, true);
+  assert.equal(log[log.length - 1], 'loaded:b');
+});
+
+test('a cancel that arrives after the build finished still leaves nothing behind', async () => {
+  const { ctx, loader, log, builds } = harness();
+  const a = loader.loadWorld(map('a'));
+  await tick();
+  // The environment misses the cancel and returns a complete map.
+  const handle = { mapDef: ctx.mapDef, dispose: () => log.push('disposed:a') };
+  ctx.environment.current = handle;
+  const b = loader.loadWorld(map('b'));
+  builds[0].opts.isCancelled = () => false;
+  builds[0].finish();
+  assert.equal(await a, false);
+  assert.ok(log.includes('disposed:a'));
+  await tick();
+  builds[1].finish();
+  assert.equal(await b, true);
+});
+
+test('a missing or failing environment does not block the load', async () => {
+  const { ctx, loader } = harness();
+  ctx.environment = null;
+  assert.equal(await loader.loadWorld(map('a')), true);
+  ctx.environment = { current: null, buildMap: () => Promise.reject(new Error('boom')) };
+  assert.equal(await loader.loadWorld(map('b')), true, 'play goes on without visuals');
+  assert.ok(ctx.debug.errors.some((e) => e.includes('boom')));
+  assert.equal(loader.getLoadedMapId(), 'b');
+});

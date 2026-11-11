@@ -1,0 +1,657 @@
+// MapBuilder: the DSL every map file uses to produce a validated MapDef.
+// All collision is axis-aligned boxes. Authoring conventions:
+//   - metres, Y up, -Z is "north", +X is "east";
+//   - 2D points are [x, z]; 3D points are [x, y, z];
+//   - yaw arguments are DEGREES (converted to radians in the output);
+//   - yaw 0 faces -Z (north), +90 faces -X (west), 180 faces +Z, -90 faces +X.
+// See docs/CONTRACT.md section 5.6 for the full reference.
+// Compound shapes live in shapes.js, validation and hashing in validate.js.
+
+import { SOLID, DECAL_KINDS } from '../constants.js';
+import { DEG2RAD, wrapAngle, hash2 } from '../math.js';
+import { isSurfaceId, resolveTint, surfaceIndex } from '../materials.js';
+import { PROPS, propWorldBoxes, yawToQuarter } from '../props.js';
+import { buildWall, buildRoom, buildBuilding, buildSteps, r3 } from './shapes.js';
+import { validateMap, computeMapHash, SOLID_KINDS } from './validate.js';
+
+export { validateMap, computeMapHash };
+
+/** @typedef {import('../types.js').MapDef} MapDef */
+/** @typedef {import('../types.js').Solid} Solid */
+/** @typedef {import('../types.js').LightingPreset} LightingPreset */
+
+/** @type {Readonly<LightingPreset>} neutral overcast-noon defaults; maps override what they need */
+export const DEFAULT_LIGHTING = Object.freeze({
+  timeOfDay: 'midday',
+  sunDir: [0.35, 0.8, 0.45],
+  sunColor: 0xfff1dc,
+  sunIntensity: 4.2,
+  skyTurbidity: 6,
+  skyRayleigh: 1.6,
+  skyMie: 0.005,
+  skyMieG: 0.8,
+  ambientIntensity: 1.0,
+  fogColor: 0xb9c2c8,
+  fogDensity: 0.006,
+  exposure: 1.0,
+  grade: Object.freeze({ temperature: 0, tint: 0, contrast: 1.05, saturation: 1.0, splitTone: 0.25, vignette: 0.3 }),
+  windDir: [1, 0],
+  windStrength: 0.3,
+  dust: 0.3,
+  ambience: 'range',
+  backdrop: 'range',
+});
+
+const FIXTURES = ['none', 'bulb', 'tube', 'flood', 'lantern', 'fire'];
+
+function normalize3(v) {
+  const l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1; // sqrt, not hypot: identical on every engine
+  return [v[0] / l, v[1] / l, v[2] / l];
+}
+
+export class MapBuilder {
+  /**
+   * @param {{id: string, name: string, blurb?: string}} info
+   */
+  constructor(info) {
+    this.id = info.id;
+    this.name = info.name;
+    this.blurb = info.blurb || '';
+    /** @type {Solid[]} */
+    this._solids = [];
+    this._props = [];
+    this._decals = [];
+    this._lights = [];
+    this._spawns = { alpha: [], bravo: [], ffa: [] };
+    this._zones = [];
+    this._openings = [];
+    this._ramps = [];
+    this._cables = [];
+    this._cinematic = [];
+    this._bounds = null;
+    this._minimap = null;
+    this._water = null;
+    this._lighting = { ...DEFAULT_LIGHTING, grade: { ...DEFAULT_LIGHTING.grade } };
+    /** @type {{mode:'x'|'z'|'point', cx:number, cz:number, swapTeams:boolean}|null} */
+    this._mirror = null;
+    this._finished = false;
+  }
+
+  /** True while the second (mirrored) pass of mirror() is running. */
+  get isMirrored() {
+    return this._mirror !== null;
+  }
+
+  // ------------------------------------------------- mirror transforms ----
+  _fx() {
+    const m = this._mirror;
+    return !!m && (m.mode === 'x' || m.mode === 'point');
+  }
+  _fz() {
+    const m = this._mirror;
+    return !!m && (m.mode === 'z' || m.mode === 'point');
+  }
+  _tx(x) {
+    return this._fx() ? 2 * this._mirror.cx - x : x;
+  }
+  _tz(z) {
+    return this._fz() ? 2 * this._mirror.cz - z : z;
+  }
+  _tyaw(yaw) {
+    const m = this._mirror;
+    if (!m) return yaw;
+    if (m.mode === 'point') return wrapAngle(yaw + Math.PI);
+    if (m.mode === 'x') return wrapAngle(-yaw);
+    return wrapAngle(Math.PI - yaw);
+  }
+  _tdir(dir) {
+    if (this._fx() && dir[1] === 'x') return (dir[0] === '+' ? '-' : '+') + 'x';
+    if (this._fz() && dir[1] === 'z') return (dir[0] === '+' ? '-' : '+') + 'z';
+    return dir;
+  }
+  _tvec(v) {
+    return [this._fx() ? -v[0] : v[0], v[1], this._fz() ? -v[2] : v[2]];
+  }
+  _tpos(p) {
+    return [r3(this._tx(p[0])), r3(p[1]), r3(this._tz(p[2]))];
+  }
+  _tbox(min, max) {
+    const ax = this._tx(min[0]);
+    const bxx = this._tx(max[0]);
+    const az = this._tz(min[2]);
+    const bz = this._tz(max[2]);
+    return {
+      min: [r3(Math.min(ax, bxx)), r3(Math.min(min[1], max[1])), r3(Math.min(az, bz))],
+      max: [r3(Math.max(ax, bxx)), r3(Math.max(min[1], max[1])), r3(Math.max(az, bz))],
+    };
+  }
+
+  /**
+   * Run `fn` twice: once as written and once mirrored, so one half of a
+   * symmetric map is authored once. Inside the mirrored pass every position,
+   * box, yaw, direction and normal is reflected and alpha/bravo spawns swap.
+   *   'point' = 180 degree rotation about (cx, cz): exact for every prop. Prefer it.
+   *   'x'     = reflect across the plane x = cx;  'z' = reflect across z = cz.
+   *             Axis mirrors keep a prop's front by reflecting its yaw, which is
+   *             only exact for props that are symmetric left-to-right.
+   * @param {'x'|'z'|'point'} mode
+   * @param {(b: MapBuilder, mirrored: boolean) => void} fn
+   * @param {{cx?: number, cz?: number, swapTeams?: boolean}} [opts]
+   */
+  mirror(mode, fn, opts = {}) {
+    if (this._mirror) throw new Error('MapBuilder.mirror: nesting is not supported');
+    if (mode !== 'x' && mode !== 'z' && mode !== 'point') throw new Error(`MapBuilder.mirror: bad mode ${mode}`);
+    fn(this, false);
+    this._mirror = { mode, cx: opts.cx || 0, cz: opts.cz || 0, swapTeams: opts.swapTeams !== false };
+    try {
+      fn(this, true);
+    } finally {
+      this._mirror = null;
+    }
+    return this;
+  }
+
+  // -------------------------------------------------------- primitives ----
+  /**
+   * Add one solid box.
+   * @param {number[]} min [x, y, z]
+   * @param {number[]} max [x, y, z]
+   * @param {string} surface surface id
+   * @param {{tint?: number, flags?: number, kind?: string, pen?: number}} [opts]
+   *   tint: palette index 0..15 or 0xRRGGBB; pen: fixed penetration cost (default -1 = from surface and thickness)
+   * @returns {number} solid index
+   */
+  box(min, max, surface, opts = {}) {
+    if (!isSurfaceId(surface)) throw new Error(`MapBuilder.box: unknown surface "${surface}"`);
+    const kind = opts.kind || 'block';
+    if (!SOLID_KINDS.includes(kind)) throw new Error(`MapBuilder.box: unknown kind "${kind}"`);
+    const b = this._tbox(min, max);
+    for (let i = 0; i < 3; i++) {
+      if (!(b.max[i] - b.min[i] > 0.001)) throw new Error(`MapBuilder.box: degenerate box ${JSON.stringify(min)} .. ${JSON.stringify(max)}`);
+    }
+    this._solids.push({
+      min: b.min,
+      max: b.max,
+      surface,
+      surfaceIndex: surfaceIndex(surface),
+      tint: resolveTint(surface, opts.tint),
+      flags: opts.flags || 0,
+      pen: opts.pen !== undefined ? opts.pen : -1,
+      kind,
+      prop: -1,
+    });
+    return this._solids.length - 1;
+  }
+
+  /** Invisible wall: blocks players and grenades, not bullets or sight. */
+  barrier(min, max) {
+    return this.box(min, max, 'concrete', { flags: SOLID.NO_RENDER | SOLID.BULLET_PASS | SOLID.NO_DECAL, kind: 'barrier' });
+  }
+
+  /** Decorative detail: drawn, but neither players nor bullets collide with it. */
+  trim(min, max, surface, opts = {}) {
+    return this.box(min, max, surface, { ...opts, flags: SOLID.PLAYER_PASS | SOLID.BULLET_PASS, kind: 'trim' });
+  }
+
+  /**
+   * Horizontal slab whose TOP face is at `y` (something to stand on).
+   * @param {number[]} min [x, z] @param {number[]} max [x, z] @param {number} y
+   * @param {string} surface
+   * @param {{thickness?: number, tint?: number, hole?: {min:number[], max:number[]}}} [opts] thickness default 0.3
+   */
+  floor(min, max, y, surface, opts = {}) {
+    const t = opts.thickness !== undefined ? opts.thickness : 0.3;
+    this._slab(min, max, y - t, y, surface, opts.tint, 'floor', opts.hole || null);
+    return this;
+  }
+
+  /**
+   * Horizontal slab whose BOTTOM face is at `y` (a ceiling / roof).
+   * @param {{thickness?: number, tint?: number, hole?: {min:number[], max:number[]}}} [opts] thickness default 0.25
+   */
+  roof(min, max, y, surface, opts = {}) {
+    const t = opts.thickness !== undefined ? opts.thickness : 0.25;
+    this._slab(min, max, y, y + t, surface, opts.tint, 'roof', opts.hole || null);
+    return this;
+  }
+
+  _slab(min, max, y0, y1, surface, tint, kind, hole) {
+    const [x0, z0] = min;
+    const [x1, z1] = max;
+    const o = { tint, kind };
+    if (!hole) {
+      this.box([x0, y0, z0], [x1, y1, z1], surface, o);
+      return;
+    }
+    const hx0 = Math.max(x0, hole.min[0]);
+    const hz0 = Math.max(z0, hole.min[1]);
+    const hx1 = Math.min(x1, hole.max[0]);
+    const hz1 = Math.min(z1, hole.max[1]);
+    if (hx0 - x0 > 0.001) this.box([x0, y0, z0], [hx0, y1, z1], surface, o);
+    if (x1 - hx1 > 0.001) this.box([hx1, y0, z0], [x1, y1, z1], surface, o);
+    if (hz0 - z0 > 0.001) this.box([hx0, y0, z0], [hx1, y1, hz0], surface, o);
+    if (z1 - hz1 > 0.001) this.box([hx0, y0, hz1], [hx1, y1, z1], surface, o);
+  }
+
+  /**
+   * Ground slab under the whole map: from 1 m below bounds.min.y up to `y`,
+   * extending 2 m past the bounds on every side. Requires bounds().
+   * @param {string} surface @param {{y?: number, tint?: number}} [opts]
+   */
+  ground(surface, opts = {}) {
+    const b = this._needBounds('ground');
+    const y = opts.y !== undefined ? opts.y : 0;
+    this.box([b.min[0] - 2, b.min[1] - 1, b.min[2] - 2], [b.max[0] + 2, y, b.max[2] + 2], surface, { tint: opts.tint, kind: 'floor' });
+    return this;
+  }
+
+  /**
+   * Axis-aligned wall between two [x, z] points, centred on that line, with
+   * rectangular openings.
+   * @param {number[]} from [x, z] @param {number[]} to [x, z] (must share x or z)
+   * @param {Object} [opts]
+   * @param {number} [opts.y] base height, default 0
+   * @param {number} [opts.height] default 3
+   * @param {number} [opts.thickness] default 0.2
+   * @param {string} [opts.surface] default 'concrete'
+   * @param {number} [opts.tint]
+   * @param {number} [opts.pen] fixed penetration cost override
+   * @param {Array<{at:number, width:number, sill?:number, head?:number, kind?:'door'|'window', frame?:string}>} [opts.openings]
+   *   at = distance from `from` to the CENTRE of the opening; sill / head = bottom / top of the hole above the wall base
+   *   (defaults: door sill 0 head 2.1; window head = sill + 1.1); frame = frame surface id ('' for none, default 'wood_planks')
+   */
+  wall(from, to, opts = {}) {
+    return buildWall(this, from, to, opts);
+  }
+
+  /**
+   * Four walls (+ optional floor and ceiling) around the rectangle min..max.
+   * Outer wall faces lie exactly on the rectangle. Sides: n = -Z edge,
+   * s = +Z edge, w = -X edge, e = +X edge. Opening `at` is measured from the
+   * WEST end for n / s walls and from the NORTH end for w / e walls, along
+   * the outer rectangle.
+   * @param {number[]} min [x, z] @param {number[]} max [x, z]
+   * @param {Object} [opts]
+   * @param {number} [opts.y] base, default 0
+   * @param {number} [opts.height] wall height, default 3
+   * @param {number} [opts.thickness] default 0.2
+   * @param {string} [opts.wall] wall surface, default 'plaster'
+   * @param {number} [opts.wallTint]
+   * @param {string} [opts.sides] which walls to build, default 'nsew'
+   * @param {string|null} [opts.floor] floor surface: a thin raised slab from y to y + floorThickness (default none)
+   * @param {number} [opts.floorTint]
+   * @param {number} [opts.floorThickness] default 0.08
+   * @param {string|null} [opts.ceiling] ceiling surface: slab from y + height up (default none)
+   * @param {number} [opts.ceilingTint]
+   * @param {number} [opts.ceilingThickness] default 0.2
+   * @param {{min:number[], max:number[]}} [opts.floorHole] [x,z] rectangle left open in the floor
+   * @param {{min:number[], max:number[]}} [opts.ceilingHole]
+   * @param {{n?:any[], s?:any[], w?:any[], e?:any[]}} [opts.openings] per-side opening lists (see wall())
+   * @returns {{floorY: number, topY: number}} walkable floor height and the top of the ceiling slab
+   */
+  room(min, max, opts = {}) {
+    return buildRoom(this, min, max, opts);
+  }
+
+  /**
+   * Multi-storey building: stacked rooms sharing slabs, flat roof, parapet.
+   * Storey i stands on height y + i * storeyHeight (storey 0 on y + floorLift
+   * when it has a floor). Connect storeys with stairs() through `stairHole`.
+   * @param {number[]} min [x, z] @param {number[]} max [x, z]
+   * @param {Object} [opts]
+   * @param {number} [opts.y] default 0
+   * @param {number} [opts.storeys] default 2
+   * @param {number} [opts.storeyHeight] floor-to-floor, default 3.2
+   * @param {number} [opts.thickness] wall thickness, default 0.25
+   * @param {string} [opts.wall] default 'plaster'
+   * @param {number} [opts.wallTint]
+   * @param {string|null} [opts.floor] ground floor surface, default 'concrete' (null = bare ground)
+   * @param {number} [opts.floorTint]
+   * @param {number} [opts.floorLift] ground floor slab thickness, default 0.08
+   * @param {string} [opts.slab] intermediate floor slab surface, default 'concrete'
+   * @param {number} [opts.slabTint]
+   * @param {number} [opts.slabThickness] default 0.25
+   * @param {string} [opts.roof] roof slab surface, default = slab
+   * @param {number} [opts.roofTint]
+   * @param {number} [opts.parapet] parapet height on the roof, default 0.9 (0 = none)
+   * @param {{min:number[], max:number[]}} [opts.stairHole] opening left in every intermediate slab
+   * @param {{min:number[], max:number[]}} [opts.roofHole] opening left in the roof slab (roof access)
+   * @param {Array<{n?:any[], s?:any[], w?:any[], e?:any[]}>} [opts.openings] one entry per storey
+   * @returns {{floors: number[], roofY: number}} walkable height of each storey and of the roof
+   */
+  building(min, max, opts = {}) {
+    return buildBuilding(this, min, max, opts);
+  }
+
+  /**
+   * Straight flight of steps.
+   * @param {Object} opts
+   * @param {number[]} opts.at [x, y, z] centre of the BOTTOM edge (where you step on)
+   * @param {'+x'|'-x'|'+z'|'-z'} opts.dir direction of travel going UP
+   * @param {number} opts.rise total height
+   * @param {number} opts.run total horizontal length
+   * @param {number} [opts.width] default 1.2
+   * @param {number} [opts.steps] default ceil(rise / 0.2)
+   * @param {string} [opts.surface] default 'concrete'
+   * @param {number} [opts.tint]
+   * @param {boolean} [opts.fill] true (default): solid underneath; false: open treads you can walk under
+   * @returns {{topY: number, top: number[]}} height reached and the [x, z] centre of the top edge
+   */
+  stairs(opts) {
+    return this._steps(opts, false);
+  }
+
+  /**
+   * Smooth-looking ramp: collision is hidden fine steps (<= 0.12 m), the
+   * environment draws a wedge from the RampVisual record. Same options as stairs().
+   */
+  ramp(opts) {
+    return this._steps(opts, true);
+  }
+
+  _steps(opts, isRamp) {
+    return buildSteps(this, opts, isRamp);
+  }
+
+  // -------------------------------------------------- props and dressing ---
+  /**
+   * Place a catalogue prop.
+   * @param {string} type prop id (shared/props.js)
+   * @param {number} x @param {number} y height of its base @param {number} z
+   * @param {number} [yawDeg] default 0; colliding props: multiples of 90 only
+   * @param {{variant?: string, text?: string, light?: boolean}} [opts]
+   *   variant default: a deterministic pick from PropDef.variants based on position;
+   *   light: false suppresses the automatic LightDef of props that carry one
+   * @returns {number} prop instance index
+   */
+  prop(type, x, y, z, yawDeg = 0, opts = {}) {
+    const def = PROPS[type];
+    if (!def) throw new Error(`MapBuilder.prop: unknown prop "${type}"`);
+    const px = r3(this._tx(x));
+    const pz = r3(this._tz(z));
+    let yaw = this._tyaw(yawDeg * DEG2RAD);
+    if (def.collide || !def.anyYaw) {
+      const q = yawToQuarter(yaw);
+      if (q === null) throw new Error(`MapBuilder.prop: "${type}" only rotates in 90 degree steps (got ${yawDeg})`);
+      yaw = q * (Math.PI / 2);
+    }
+    const seed = hash2(hash2(def.index + 1, Math.round(px * 100)), hash2(Math.round(pz * 100), Math.round(y * 100)));
+    let variant = opts.variant;
+    if (variant === undefined) variant = def.variants[seed % def.variants.length];
+    else if (!def.variants.includes(variant)) throw new Error(`MapBuilder.prop: "${type}" has no variant "${variant}" (${def.variants.join(', ')})`);
+    this._props.push({ type, x: px, y: r3(y), z: pz, yaw, variant, text: opts.text || '', seed });
+    if (def.light && opts.light !== false) {
+      const q = yawToQuarter(yaw) || 0;
+      const o = def.light.offset;
+      const rx = q === 0 ? o[0] : q === 1 ? o[2] : q === 2 ? -o[0] : -o[2];
+      const rz = q === 0 ? o[2] : q === 1 ? -o[0] : q === 2 ? -o[2] : o[0];
+      this._lights.push({
+        kind: 'point',
+        pos: [r3(px + rx), r3(y + o[1]), r3(pz + rz)],
+        color: def.light.color,
+        intensity: def.light.intensity,
+        range: def.light.range,
+        dir: [0, -1, 0],
+        angle: 0,
+        flicker: def.light.flicker,
+        fixture: 'fire',
+      });
+    }
+    return this._props.length - 1;
+  }
+
+  /**
+   * Static decal lying on a surface.
+   * @param {string} kind one of DECAL_KINDS
+   * @param {number[]} pos [x, y, z] on the surface
+   * @param {{normal?: number[], size?: number[], rot?: number, color?: number, text?: string, opacity?: number}} [opts]
+   *   normal default [0,1,0] (ground); size [w, h] default [1,1]; rot in DEGREES about the normal.
+   *   In-plane basis (the Decal typedef pins it): v (height) = +Y on walls, -Z (north) on floors
+   *   and ceilings; u (width) = cross(v, normal), so lettering reads left to right when seen from
+   *   the side the normal points to; rot turns counter-clockwise seen from that side.
+   */
+  decal(kind, pos, opts = {}) {
+    if (!DECAL_KINDS.includes(kind)) throw new Error(`MapBuilder.decal: unknown kind "${kind}"`);
+    const normal = this._tvec(opts.normal || [0, 1, 0]);
+    let rot = (opts.rot || 0) * DEG2RAD;
+    if (Math.abs(normal[1]) > 0.5) rot = this._tyaw(rot);
+    const p = this._tpos(pos);
+    this._decals.push({
+      kind,
+      pos: p,
+      normal,
+      size: (opts.size || [1, 1]).slice(0, 2),
+      rot,
+      color: opts.color !== undefined ? opts.color : -1,
+      text: opts.text || '',
+      opacity: opts.opacity !== undefined ? opts.opacity : 1,
+      seed: hash2(hash2(Math.round(p[0] * 100), Math.round(p[2] * 100)), this._decals.length + 1),
+    });
+    return this;
+  }
+
+  /**
+   * Static fill light (never casts shadows). At most MAP_MAX_LIGHTS per map.
+   * @param {number[]} pos [x, y, z]
+   * @param {{kind?: 'point'|'spot', color?: number, intensity?: number, range?: number, dir?: number[], angle?: number, flicker?: number, fixture?: string}} [opts]
+   *   defaults: point, 0xffe2b8, intensity 40, range 10, dir straight down, angle 0.7 rad, flicker 0, fixture 'bulb'
+   */
+  light(pos, opts = {}) {
+    const fixture = opts.fixture || 'bulb';
+    if (!FIXTURES.includes(fixture)) throw new Error(`MapBuilder.light: unknown fixture "${fixture}"`);
+    this._lights.push({
+      kind: opts.kind === 'spot' ? 'spot' : 'point',
+      pos: this._tpos(pos),
+      color: opts.color !== undefined ? opts.color : 0xffe2b8,
+      intensity: opts.intensity !== undefined ? opts.intensity : 40,
+      range: opts.range !== undefined ? opts.range : 10,
+      dir: normalize3(this._tvec(opts.dir || [0, -1, 0])),
+      angle: opts.angle !== undefined ? opts.angle : 0.7,
+      flicker: opts.flicker || 0,
+      fixture,
+    });
+    return this;
+  }
+
+  /** Hanging cable between two [x, y, z] points (visual only). */
+  cable(a, b, opts = {}) {
+    this._cables.push({ a: this._tpos(a), b: this._tpos(b), sag: opts.sag !== undefined ? opts.sag : 0.5, thickness: opts.thickness || 0.03 });
+    return this;
+  }
+
+  /** Water plane at height y over the [x, z] rectangle (visual only; block access with solids / barriers). */
+  water(y, min, max) {
+    this._water = { y, min: [Math.min(min[0], max[0]), Math.min(min[1], max[1])], max: [Math.max(min[0], max[0]), Math.max(min[1], max[1])] };
+    return this;
+  }
+
+  // ------------------------------------------------------------ gameplay ---
+  /**
+   * @param {'alpha'|'bravo'|'ffa'} team
+   * @param {number} x @param {number} y feet height @param {number} z
+   * @param {number} [yawDeg] facing, default 0 (north, -Z)
+   * @param {{ffa?: boolean}} [opts] ffa: true also registers a team spawn as an FFA spawn
+   */
+  spawn(team, x, y, z, yawDeg = 0, opts = {}) {
+    if (team !== 'alpha' && team !== 'bravo' && team !== 'ffa') throw new Error(`MapBuilder.spawn: bad team "${team}"`);
+    let t = team;
+    if (this._mirror && this._mirror.swapTeams && t !== 'ffa') t = t === 'alpha' ? 'bravo' : 'alpha';
+    const s = { x: r3(this._tx(x)), y: r3(y), z: r3(this._tz(z)), yaw: this._tyaw(yawDeg * DEG2RAD) };
+    this._spawns[t].push(s);
+    if (opts.ffa && t !== 'ffa') this._spawns.ffa.push({ ...s });
+    return this;
+  }
+
+  /**
+   * Named area for HUD callouts and the minimap.
+   * @param {string} id unique @param {string} name display name @param {number[]} min [x, z] @param {number[]} max [x, z]
+   */
+  zone(id, name, min, max) {
+    const ax = this._tx(min[0]);
+    const bxx = this._tx(max[0]);
+    const az = this._tz(min[1]);
+    const bz = this._tz(max[1]);
+    this._zones.push({ id, name, min: [r3(Math.min(ax, bxx)), r3(Math.min(az, bz))], max: [r3(Math.max(ax, bxx)), r3(Math.max(az, bz))] });
+    return this;
+  }
+
+  /**
+   * The sealed playable volume. Every face of this box must end up covered by
+   * player-blocking solids (see seal() / perimeter()), and nothing a player
+   * can reach may lie outside it.
+   * @param {number[]} min [x, y, z] @param {number[]} max [x, y, z]
+   */
+  bounds(min, max) {
+    this._bounds = { min: min.slice(0, 3), max: max.slice(0, 3) };
+    return this;
+  }
+
+  /**
+   * Invisible shell just outside all four sides and the top of the bounds, so
+   * the map is sealed whatever the visible geometry does. The floor is the
+   * author's job (ground()).
+   */
+  seal() {
+    const b = this._needBounds('seal');
+    const t = 1;
+    const [x0, y0, z0] = b.min;
+    const [x1, y1, z1] = b.max;
+    const save = this._mirror;
+    this._mirror = null;
+    this.barrier([x0 - t, y0, z0 - t], [x1 + t, y1 + t, z0]);
+    this.barrier([x0 - t, y0, z1], [x1 + t, y1 + t, z1 + t]);
+    this.barrier([x0 - t, y0, z0], [x0, y1 + t, z1]);
+    this.barrier([x1, y0, z0], [x1 + t, y1 + t, z1]);
+    this.barrier([x0, y1, z0], [x1, y1 + t, z1]);
+    this._mirror = save;
+    return this;
+  }
+
+  /**
+   * Visible boundary walls whose inner faces lie on the bounds, plus seal().
+   * @param {{height?: number, thickness?: number, surface?: string, tint?: number, sides?: string, y?: number}} [opts]
+   *   height default 5 (above y, default 0); thickness 0.6; sides default 'nsew'
+   */
+  perimeter(opts = {}) {
+    const b = this._needBounds('perimeter');
+    const t = opts.thickness !== undefined ? opts.thickness : 0.6;
+    const y = opts.y || 0;
+    const top = y + (opts.height !== undefined ? opts.height : 5);
+    const surface = opts.surface || 'concrete';
+    const sides = opts.sides || 'nsew';
+    const o = { tint: opts.tint, kind: 'wall' };
+    const [x0, y0, z0] = b.min;
+    const [x1, , z1] = b.max;
+    const save = this._mirror;
+    this._mirror = null;
+    if (sides.includes('n')) this.box([x0 - t, y0, z0 - t], [x1 + t, top, z0], surface, o);
+    if (sides.includes('s')) this.box([x0 - t, y0, z1], [x1 + t, top, z1 + t], surface, o);
+    if (sides.includes('w')) this.box([x0 - t, y0, z0], [x0, top, z1], surface, o);
+    if (sides.includes('e')) this.box([x1, y0, z0], [x1 + t, top, z1], surface, o);
+    this._mirror = save;
+    return this.seal();
+  }
+
+  /** Merge fields into the lighting preset (see LightingPreset; unspecified fields keep DEFAULT_LIGHTING). */
+  lighting(preset) {
+    const grade = { ...this._lighting.grade, ...(preset.grade || {}) };
+    this._lighting = { ...this._lighting, ...preset, grade };
+    return this;
+  }
+
+  /** Minimap extents; defaults to the bounds. */
+  minimap(minX, minZ, maxX, maxZ) {
+    this._minimap = { minX, minZ, maxX, maxZ };
+    return this;
+  }
+
+  /**
+   * Camera keys for the menu backdrop / loading fly-through.
+   * @param {Array<{pos: number[], look: number[]}>} shots at least 2
+   */
+  cinematic(shots) {
+    this._cinematic = shots.map((s) => ({ pos: s.pos.slice(0, 3), look: s.look.slice(0, 3) }));
+    return this;
+  }
+
+  _needBounds(who) {
+    if (!this._bounds) throw new Error(`MapBuilder.${who}: call bounds() first`);
+    return this._bounds;
+  }
+
+  // -------------------------------------------------------------- finish ---
+  /**
+   * Validate and return the MapDef. Prop collision boxes are appended to
+   * `solids` (flags PROP | NO_RENDER, plus BULLET_PASS for bulletPass props and
+   * NO_DECAL unless the box promises `decals`; kind 'prop'). Throws an Error
+   * listing every problem when the map is invalid.
+   * @param {{minTeamSpawns?: number, minFfaSpawns?: number, sealed?: boolean}} [opts] see validateMap
+   * @returns {MapDef}
+   */
+  finish(opts = {}) {
+    if (this._finished) throw new Error('MapBuilder.finish: already finished');
+    const b = this._needBounds('finish');
+    const solids = this._solids.slice();
+    const worldSolidCount = solids.length;
+    this._props.forEach((p, i) => {
+      const def = PROPS[p.type];
+      if (def.boxes.length === 0) return;
+      const q = yawToQuarter(p.yaw) || 0;
+      for (const wb of propWorldBoxes(def, p.x, p.y, p.z, q)) {
+        solids.push({
+          min: wb.min.map(r3),
+          max: wb.max.map(r3),
+          surface: wb.surface,
+          surfaceIndex: surfaceIndex(wb.surface),
+          tint: resolveTint(wb.surface),
+          flags: SOLID.PROP | SOLID.NO_RENDER | (def.bulletPass ? SOLID.BULLET_PASS : 0) | (wb.decals ? 0 : SOLID.NO_DECAL),
+          pen: wb.pen,
+          kind: 'prop',
+          prop: i,
+        });
+      }
+    });
+    const lighting = { ...this._lighting, sunDir: normalize3(this._lighting.sunDir) };
+    const wl = Math.sqrt(lighting.windDir[0] * lighting.windDir[0] + lighting.windDir[1] * lighting.windDir[1]) || 1;
+    lighting.windDir = [lighting.windDir[0] / wl, lighting.windDir[1] / wl];
+    let cinematic = this._cinematic;
+    if (cinematic.length < 2) {
+      const cx = (b.min[0] + b.max[0]) / 2;
+      const cz = (b.min[2] + b.max[2]) / 2;
+      const h = Math.min(b.max[1] - 1, 9);
+      cinematic = [
+        { pos: [b.min[0] + 4, h, b.min[2] + 4], look: [cx, 1.5, cz] },
+        { pos: [b.max[0] - 4, h, b.min[2] + 4], look: [cx, 1.5, cz] },
+        { pos: [b.max[0] - 4, h, b.max[2] - 4], look: [cx, 1.5, cz] },
+        { pos: [b.min[0] + 4, h, b.max[2] - 4], look: [cx, 1.5, cz] },
+      ];
+    }
+    /** @type {MapDef} */
+    const def = {
+      id: this.id,
+      name: this.name,
+      blurb: this.blurb,
+      bounds: { min: b.min.slice(), max: b.max.slice() },
+      solids,
+      worldSolidCount,
+      props: this._props,
+      decals: this._decals,
+      lights: this._lights,
+      spawns: this._spawns,
+      zones: this._zones,
+      lighting,
+      minimap: this._minimap || { minX: b.min[0], minZ: b.min[2], maxX: b.max[0], maxZ: b.max[2] },
+      openings: this._openings,
+      ramps: this._ramps,
+      cables: this._cables,
+      water: this._water,
+      cinematic,
+      hash: 0,
+    };
+    def.hash = computeMapHash(def);
+    const problems = validateMap(def, opts);
+    if (problems.length > 0) throw new Error(`Map "${this.id}" is invalid:\n - ${problems.join('\n - ')}`);
+    this._finished = true;
+    return def;
+  }
+}

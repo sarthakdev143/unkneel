@@ -1,0 +1,68 @@
+// Strict server-side checks of a decoded client message, on top of the shape
+// check in shared/protocol.js: every field is tested for type, range and
+// length before any room code sees it. Unknown extra keys are ignored.
+
+import { validateClientMessage, C2S } from '../shared/protocol.js';
+import { NAME_MAX, CHAT_MAX, ROOM_CODE_LENGTH } from '../shared/constants.js';
+
+/** Raw callsigns may carry characters sanitizeName strips; anything longer is not a callsign. */
+const RAW_NAME_MAX = NAME_MAX * 4;
+/** Raw chat is collapsed and cut to CHAT_MAX by sanitizeChat; refuse walls of text outright. */
+const RAW_CHAT_MAX = CHAT_MAX * 4;
+/** A pasted invite link is not a code, but it deserves "no such room", not "malformed". */
+const RAW_CODE_MAX = Math.max(64, ROOM_CODE_LENGTH);
+const ID_MAX = 64;
+
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const isStr = (v, max) => typeof v === 'string' && v.length <= max;
+const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+function checkName(m) {
+  return isStr(m.name, RAW_NAME_MAX) ? null : 'name: too long';
+}
+
+function checkLoadout(l) {
+  if (l === undefined) return null;
+  if (!isObj(l)) return 'loadout: object expected';
+  for (const key of ['primary', 'secondary', 'tactical']) {
+    if (has(l, key) && !isStr(l[key], ID_MAX)) return `loadout.${key}: id expected`;
+  }
+  return null;
+}
+
+function checkSettings(s) {
+  if (s === undefined) return null;
+  if (!isObj(s)) return 'settings: object expected';
+  if (has(s, 'mapId') && !isStr(s.mapId, ID_MAX)) return 'settings.mapId: id expected';
+  if (has(s, 'mode') && !isStr(s.mode, ID_MAX)) return 'settings.mode: id expected';
+  if (has(s, 'botDifficulty') && !isStr(s.botDifficulty, ID_MAX)) return 'settings.botDifficulty: id expected';
+  // Ranges are the business of applyRoomSettings (BAD_SETTINGS names the field); only the type is checked here.
+  for (const key of ['scoreLimit', 'timeLimit', 'botCount']) {
+    if (has(s, key) && !Number.isFinite(s[key])) return `settings.${key}: number expected`;
+  }
+  if (has(s, 'isPublic') && typeof s.isPublic !== 'boolean') return 'settings.isPublic: boolean expected';
+  return null;
+}
+
+const CHECKS = {
+  [C2S.HELLO]: (m) => (!isInt(m.v, 0, 1e6) ? 'v: out of range' : m.build !== undefined && !isStr(m.build, ID_MAX) ? 'build: too long' : null),
+  [C2S.CREATE_ROOM]: (m) => checkName(m) || checkLoadout(m.loadout) || checkSettings(m.settings),
+  [C2S.JOIN_ROOM]: (m) => checkName(m) || (isStr(m.code, RAW_CODE_MAX) ? null : 'code: too long') || checkLoadout(m.loadout),
+  [C2S.QUICK_PLAY]: (m) => checkName(m) || checkLoadout(m.loadout),
+  [C2S.SET_LOADOUT]: (m) => checkLoadout(m.loadout),
+  [C2S.UPDATE_SETTINGS]: (m) => checkSettings(m.settings),
+  [C2S.KICK]: (m) => (isInt(m.id, 1, 255) ? null : 'id: 1..255 expected'),
+  [C2S.CHAT]: (m) => (isStr(m.text, RAW_CHAT_MAX) ? null : 'text: too long'),
+};
+
+/**
+ * @param {any} msg result of decode()
+ * @returns {string|null} null when the message may be handled, else a short reason
+ */
+export function validateMessage(msg) {
+  const shape = validateClientMessage(msg);
+  if (shape) return shape;
+  const check = has(CHECKS, msg.t) ? CHECKS[msg.t] : null;
+  return check ? check(msg) : null;
+}

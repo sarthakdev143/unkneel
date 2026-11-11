@@ -1,0 +1,128 @@
+// Death card, lower centre while the local player is dead: who did it and with
+// what, how much health they had left, the respawn countdown, and the way to
+// change loadout for the next life. Everything comes from getDeathInfo().
+
+import { EV } from '../../../../shared/events.js';
+import { HEALTH_MAX, RESPAWN_DELAY } from '../../../../shared/constants.js';
+import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
+import { h, textCell, intCell, flag, scaleCell, pulse } from './util.js';
+import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
+
+const RESPAWN_MS = RESPAWN_DELAY * 1000;
+
+export function createDeathCard(hud) {
+  const el = h('div', 'hud-death', hud.fade);
+  const panel = h('div', 'hud-death__panel', el);
+
+  const who = h('div', 'hud-death__who', panel);
+  const kickerEl = h('div', 'hud-death__kicker', who);
+  const nameEl = h('div', 'hud-death__name', who);
+  const how = h('div', 'hud-death__how', who);
+  const glyph = createGlyph('kr7', 'hud-death__glyph');
+  how.append(glyph);
+  const causeEl = h('span', 'hud-death__cause', how);
+  const headEl = h('span', 'hud-tag hud-death__head', how, 'Headshot');
+
+  const hp = h('div', 'hud-death__hp', panel);
+  h('div', 'hud-death__hplabel', hp, 'Their health');
+  const hpNum = h('div', 'hud-death__hpnum', hp);
+  const hpBar = h('div', 'hud-bar hud-death__hpbar', hp);
+  const hpFill = h('i', null, hpBar);
+
+  const spawn = h('div', 'hud-death__spawn', panel);
+  h('div', 'hud-death__spawnlabel', spawn, 'Respawn in');
+  const spawnNum = h('div', 'hud-death__spawnnum', spawn);
+  const spawnBar = h('div', 'hud-bar hud-death__spawnbar', spawn);
+  const spawnFill = h('i', null, spawnBar);
+
+  const foot = h('div', 'hud-death__foot', panel);
+  const button = h('button', 'hud-death__loadout', foot);
+  button.type = 'button';
+  button.tabIndex = -1;
+  h('span', 'hud-key', button, 'L');
+  h('span', null, button, 'Change loadout');
+  const nextEl = h('span', 'hud-death__next', foot);
+
+  const setOn = flag(el, 'is-on');
+  const setKicker = textCell(kickerEl);
+  const setName = textCell(nameEl);
+  const setCause = textCell(causeEl);
+  const setHead = flag(headEl, 'is-on');
+  const setWorld = flag(panel, 'is-world');
+  const setHp = intCell(hpNum, -1);
+  const setHpFill = scaleCell(hpFill);
+  const setSpawn = intCell(spawnNum, -1);
+  const setSpawnFill = scaleCell(spawnFill);
+  const setNext = textCell(nextEl);
+  const enter = pulse(panel, [{ opacity: 0, transform: 'translate3d(0,14px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: 220, delay: 350, fill: 'backwards' });
+
+  let lastRespawnAt = -1;
+  let nextPrimary = '';
+  let nextSecondary = '';
+  let nextTactical = '';
+
+  button.addEventListener('click', () => {
+    hud.emit(EV.UI_SOUND, { id: 'click' });
+    hud.emit(EV.UI_OPEN_PANEL, { panel: 'loadout' });
+  });
+  button.addEventListener('mouseenter', () => hud.emit(EV.UI_SOUND, { id: 'hover' }));
+
+  function describe(S, info) {
+    const self = info.killerId === S.localId;
+    const world = !info.killerId || self;
+    setWorld(world);
+    if (world) {
+      setKicker(self ? 'Killed by your own' : 'Killed by');
+      setName(info.causeName || 'The world');
+    } else {
+      setKicker('Killed by');
+      setName(info.killerName || 'Unknown');
+    }
+    setCause(world ? '' : info.causeName || '');
+    setGlyph(glyph, GLYPHS[info.cause] ? info.cause : 'world');
+    setHead(!world && !!info.headshot);
+    const health = Math.max(0, Math.min(HEALTH_MAX, Math.ceil(info.killerHp || 0)));
+    setHp(health);
+    setHpFill(health / HEALTH_MAX);
+  }
+
+  function describeLoadout(game) {
+    const l = game.getLoadout();
+    if (!l) return;
+    if (l.primary === nextPrimary && l.secondary === nextSecondary && l.tactical === nextTactical) return;
+    nextPrimary = l.primary;
+    nextSecondary = l.secondary;
+    nextTactical = l.tactical;
+    const p = WEAPONS[l.primary];
+    const s = WEAPONS[l.secondary];
+    const t = EQUIPMENT[l.tactical];
+    setNext(`Next life  ·  ${p ? p.name : l.primary}  /  ${s ? s.name : l.secondary}  /  ${t ? t.name : l.tactical}`);
+  }
+
+  return {
+    update(S) {
+      const info = S.alive ? null : S.game.getDeathInfo();
+      const on = !!info && S.view.active;
+      if (setOn(on) && on) enter.play();
+      if (!on) {
+        lastRespawnAt = -1;
+        return;
+      }
+      if (info.respawnAt !== lastRespawnAt) {
+        lastRespawnAt = info.respawnAt;
+        describe(S, info);
+      }
+      describeLoadout(S.game);
+      const left = Math.max(0, info.respawnAt - S.game.getServerTime());
+      setSpawn(Math.ceil(left / 1000));
+      setSpawnFill(1 - Math.min(1, left / RESPAWN_MS));
+    },
+    hidden() {
+      setOn(false);
+    },
+    reset() {
+      lastRespawnAt = -1;
+      nextPrimary = '';
+    },
+  };
+}

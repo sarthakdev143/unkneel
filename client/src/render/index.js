@@ -1,0 +1,474 @@
+// ctx.engine (CONTRACT 9.4): the renderer, both scenes and cameras, sky / sun /
+// fog / image-based light, the sun shadow rig, the fixed light pools, the post
+// chain with its screen effects, quality presets with the adaptive pixel-ratio
+// governor, resize, context loss and the preview viewport.
+//
+// Frame: [sun shadow map] -> world -> first-person layer (own FOV, front 10%
+// of the depth range) into one HDR target -> post chain (post.js) -> canvas
+// -> preview viewport on top.
+
+import * as THREE from 'three';
+import { EV } from '../../../shared/events.js';
+import { DEFAULT_LIGHTING } from '../../../shared/maps/builder.js';
+import { QUALITY, DETAIL, QUALITY_PRESETS, classifyGpu, createGovernor, pixelRatioCap } from './quality.js';
+import { createSky } from './sky.js';
+import { createShadowRig } from './shadowRig.js';
+import { createLightPool } from './lightPool.js';
+import { createPost } from './post.js';
+import { createScreenFx } from './screenFx.js';
+import { createLook } from './look.js';
+import { createPreviewStage } from './previewStage.js';
+import { createFullscreen } from './fullscreen.js';
+import { applyShaderPatches, restoreShaderPatches } from './shaderPatches.js';
+import { VIEW_DEPTH_RANGE } from './postShaders.js';
+import { registerEngineCommands } from './commands.js';
+
+export { QUALITY };
+
+const noop = () => {};
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+/** Frames of a fresh world or preset say nothing about steady load: the governor waits this long. */
+const GOVERNOR_GRACE_SECONDS = 3;
+const DPR_POLL_SECONDS = 1;
+/**
+ * Fraction of direct sun that reaches shadowed surfaces: a stand-in for the
+ * first bounce off sunlit ground and walls. It warms the sky-blue fill toward
+ * neutral and keeps open shade from sinking into the tone curve's toe.
+ */
+const SUN_BOUNCE = 0.07;
+
+export function createEngine() {
+  let ctx = null;
+  /** @type {THREE.WebGLRenderer|null} */
+  let renderer = null;
+  let gl = null;
+  let sky = null;
+  let post = null;
+  let preview = null;
+  let previewQuad = null;
+  let presetName = 'low';
+  let auto = true;
+  let pixelRatio = 1;
+  let width = 1;
+  let height = 1;
+  let contextLost = false;
+  let restorePending = false;
+  let frameCount = 0;
+  let shadowThisFrame = true;
+  let dprPoll = 0;
+  let lastDpr = 1;
+  let gpuName = '';
+  let disposed = false;
+
+  const scene = new THREE.Scene();
+  scene.name = 'world';
+  const viewScene = new THREE.Scene();
+  viewScene.name = 'first-person';
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 800);
+  camera.rotation.order = 'YXZ';
+  const viewCamera = new THREE.PerspectiveCamera(55, 16 / 9, 0.01, 10);
+  viewScene.add(viewCamera);
+  scene.fog = new THREE.FogExp2(0xb9c2c8, 0.006);
+
+  const shadowRig = createShadowRig();
+  const sun = shadowRig.sun;
+  sun.shadow.intensity = 1 - SUN_BOUNCE;
+  scene.add(sun, sun.target);
+  const viewSun = new THREE.DirectionalLight(0xfff1dc, 4.2);
+  viewSun.name = 'engine-view-sun';
+  viewSun.castShadow = false;
+  viewScene.add(viewSun, viewSun.target);
+  const lights = createLightPool(scene, viewScene);
+  const fx = createScreenFx();
+  const governor = createGovernor();
+
+  const uniforms = { time: { value: 0 }, windDir: { value: new THREE.Vector2(1, 0) }, windStrength: { value: 0.3 } };
+  const stats = { drawCalls: 0, triangles: 0, shadowCalls: 0, shadowTriangles: 0, textures: 0, geometries: 0, programs: 0, pixelRatio: 1 };
+  const look = createLook();
+  let lighting = DEFAULT_LIGHTING;
+  let sunBase = 4.2;
+  let envBase = 0.09;
+  let viewSunAmount = 1;
+  let viewSkyAmount = 1;
+  const fogColor = new THREE.Color();
+  const v = new THREE.Vector3();
+  const bufferSize = new THREE.Vector2();
+  const offs = [];
+
+  // Draws nothing (empty draw range). As the first object of the world's
+  // opaque list its onBeforeRender runs right after the shadow pass, which is
+  // the only place the two passes can be told apart in renderer.info.
+  const probe = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, fog: false }));
+  probe.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+  probe.geometry.setDrawRange(0, -1);
+  probe.name = 'engine-pass-probe';
+  probe.frustumCulled = false;
+  probe.renderOrder = -1e9;
+  let probed = false;
+  let probeCalls = 0;
+  let probeTriangles = 0;
+  probe.onBeforeRender = () => {
+    if (probed || !renderer) return;
+    probed = true;
+    probeCalls = renderer.info.render.calls;
+    probeTriangles = renderer.info.render.triangles;
+  };
+  scene.add(probe);
+
+  function applyViewLight() {
+    viewSun.intensity = sunBase * viewSunAmount;
+    viewScene.environmentIntensity = envBase * viewSkyAmount;
+  }
+
+  function applyPixelRatio() {
+    if (!renderer) return;
+    lastDpr = globalThis.devicePixelRatio || 1;
+    const cap = pixelRatioCap(lastDpr, QUALITY[presetName].pixelRatioMax, width, height, renderer.capabilities.maxTextureSize || 8192);
+    governor.setCap(cap);
+    pixelRatio = auto ? governor.ratio : cap;
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(width, height, false);
+    renderer.getDrawingBufferSize(bufferSize);
+    post?.setSize(bufferSize.x, bufferSize.y);
+    stats.pixelRatio = pixelRatio;
+  }
+
+  function resize(w, h) {
+    width = Math.max(1, Math.floor(w));
+    height = Math.max(1, Math.floor(h));
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    viewCamera.aspect = width / height;
+    viewCamera.updateProjectionMatrix();
+    applyPixelRatio();
+  }
+
+  function applyQuality(emit) {
+    const params = QUALITY[presetName];
+    const detail = DETAIL[presetName];
+    governor.reset(pixelRatioCap(globalThis.devicePixelRatio || 1, params.pixelRatioMax, width, height));
+    governor.pause(GOVERNOR_GRACE_SECONDS);
+    applyPixelRatio();
+    shadowRig.setQuality(params.shadowMapSize, detail.shadowSoftness);
+    lights.setLimits(params.staticLights, params.dynamicLights);
+    post?.configure(params, detail);
+    if (renderer) renderer.shadowMap.needsUpdate = true;
+    if (emit) ctx?.events.emit(EV.QUALITY_CHANGED, { preset: presetName, auto, params });
+  }
+
+  function setQuality(next) {
+    auto = !QUALITY_PRESETS.includes(next);
+    presetName = auto ? classifyGpu(gpuName) : next;
+    applyQuality(true);
+  }
+
+  /** @param {import('../../../shared/types.js').LightingPreset} preset */
+  function setLighting(preset) {
+    const p = preset || DEFAULT_LIGHTING;
+    lighting = p;
+    fogColor.setHex(p.fogColor);
+    scene.fog.color.copy(fogColor);
+    scene.fog.density = Math.max(0, p.fogDensity);
+    shadowRig.setSun(p.sunDir, p.sunColor, p.sunIntensity);
+    shadowRig.setBounds(ctx?.mapDef?.bounds);
+    sunBase = p.sunIntensity;
+    viewSun.color.copy(sun.color);
+    viewSun.position.copy(shadowRig.direction);
+    viewSun.target.position.set(0, 0, 0);
+    viewSun.target.updateMatrixWorld();
+
+    look.setPreset(p);
+    uniforms.windDir.value.set(p.windDir[0], p.windDir[1]);
+    uniforms.windStrength.value = p.windStrength;
+
+    if (renderer && sky && !contextLost) {
+      renderer.toneMappingExposure = look.values.exposure;
+      const env = sky.apply(p, fogColor);
+      scene.environment = env.texture;
+      scene.environmentIntensity = env.intensity;
+      viewScene.environment = env.texture;
+      envBase = env.intensity;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    applyViewLight();
+    governor.pause(GOVERNOR_GRACE_SECONDS);
+  }
+
+  /** Baked sky visibility at the camera: 1 outdoors, and whenever no map can say otherwise. */
+  function skyVisibility() {
+    try {
+      const p = camera.position;
+      const value = ctx?.environment?.getSkyVisibility?.(p.x, p.y, p.z);
+      return Number.isFinite(value) ? value : 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  function readGpuName() {
+    try {
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      return String((info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '');
+    } catch {
+      return '';
+    }
+  }
+
+  /** Everything that lived only on the GPU is rebuilt; three re-uploads the rest by itself. */
+  function restoreContext() {
+    restorePending = false;
+    sky?.forget();
+    preview?.onContextRestored();
+    setLighting(lighting);
+    renderer.shadowMap.needsUpdate = true;
+    post?.precompile();
+  }
+
+  function inScene(object, root) {
+    for (let o = object; o; o = o.parent) if (o === root) return true;
+    return false;
+  }
+
+  const engine = {
+    get renderer() {
+      return renderer;
+    },
+    scene,
+    camera,
+    viewScene,
+    viewCamera,
+    sun,
+    uniforms,
+
+    init(context) {
+      ctx = context;
+      disposed = false;
+      const canvas = ctx.dom.canvas;
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+      gl = renderer.getContext();
+      gpuName = readGpuName();
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      // The post chain tone-maps; these only govern what is ever drawn straight to the canvas.
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1;
+      renderer.shadowMap.enabled = true;
+      // three r187 folded the soft filter into PCFShadowMap.
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.autoClear = false;
+      renderer.info.autoReset = false;
+      renderer.setClearColor(0x000000, 1);
+
+      const failed = applyShaderPatches();
+      if (failed.length > 0) ctx.debug?.log?.(`engine: shader patches not applied (${failed.join(', ')})`);
+
+      sky = createSky(renderer);
+      for (const note of sky.notes) ctx.debug?.log?.(`engine: ${note}`);
+      scene.add(sky.dome);
+      post = createPost(renderer);
+      previewQuad = createFullscreen(renderer);
+      preview = createPreviewStage(renderer, previewQuad);
+
+      const onLost = () => {
+        contextLost = true;
+      };
+      const onRestored = () => {
+        contextLost = false;
+        restorePending = true;
+      };
+      canvas.addEventListener('webglcontextlost', onLost);
+      canvas.addEventListener('webglcontextrestored', onRestored);
+      offs.push(() => {
+        canvas.removeEventListener('webglcontextlost', onLost);
+        canvas.removeEventListener('webglcontextrestored', onRestored);
+      });
+      offs.push(ctx.events.on(EV.RESIZE, (p) => resize(p.width, p.height)));
+      offs.push(
+        ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
+          if (p.key === 'quality') setQuality(p.value);
+        }),
+      );
+
+      // A canvas read before layout is 300 x 150; RESIZE follows at the end of boot.
+      width = Math.max(1, canvas.clientWidth || canvas.width || 1);
+      height = Math.max(1, canvas.clientHeight || canvas.height || 1);
+      camera.aspect = viewCamera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      viewCamera.updateProjectionMatrix();
+
+      setQuality(ctx.settings?.get?.('quality') ?? 'auto');
+      // An environment map and a fog exist from the first frame on, so no
+      // material ever compiles for a state the match will not use.
+      setLighting(DEFAULT_LIGHTING);
+      post.precompile();
+      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor });
+    },
+
+    setLighting,
+    setStaticLights(list) {
+      lights.setStaticLights(list);
+    },
+    flashLight(x, y, z, colorHex, intensity, range, duration) {
+      lights.flash(x, y, z, colorHex, intensity, range, duration);
+    },
+    setViewLight(sunAmount, skyAmount) {
+      // A value that is not a number leaves the layer fully lit rather than black.
+      viewSunAmount = Number.isFinite(sunAmount) ? clamp(sunAmount, 0, 1) : 1;
+      viewSkyAmount = Number.isFinite(skyAmount) ? clamp(skyAmount, 0, 1) : 1;
+      applyViewLight();
+    },
+    screenFx: fx.api,
+    setQuality,
+    getQuality: () => ({ preset: presetName, auto, pixelRatio, params: QUALITY[presetName] }),
+    resize,
+
+    update(dt, frame) {
+      if (!renderer) return;
+      const time = frame ? frame.time : 0;
+      uniforms.time.value = time;
+      if (restorePending && !contextLost) restoreContext();
+
+      dprPoll -= dt;
+      if (dprPoll <= 0) {
+        dprPoll = DPR_POLL_SECONDS;
+        // Dragging the window to another monitor or zooming changes this without a resize.
+        if ((globalThis.devicePixelRatio || 1) !== lastDpr) applyPixelRatio();
+      }
+      if (auto) {
+        // While a world is building (the loading screen, or the menu backdrop)
+        // frames are slow for reasons the pixel ratio cannot fix: do not count them.
+        const building = frame?.state === 'loading' || ctx.app?.getLoadedMapId?.() === null;
+        if (building) governor.pause(GOVERNOR_GRACE_SECONDS);
+        else if (governor.update(dt)) applyPixelRatio();
+      }
+
+      // The camera rig has written the world camera (frame step 3): everything
+      // below, and project() until the end of the frame, sees this frame's pose.
+      camera.updateMatrixWorld();
+      sky.follow(camera);
+      frameCount += 1;
+      shadowThisFrame = frameCount % DETAIL[presetName].shadowEvery === 0 || renderer.shadowMap.needsUpdate;
+      if (shadowThisFrame) {
+        shadowRig.follow(camera);
+        renderer.shadowMap.needsUpdate = true;
+      }
+      lights.update(dt, time, camera);
+      look.update(dt, skyVisibility());
+      fx.update(dt);
+      preview.update(dt);
+
+      // The first-person layer shares the world camera's pose (CONTRACT 7.6).
+      viewCamera.position.copy(camera.position);
+      viewCamera.quaternion.copy(camera.quaternion);
+      viewCamera.updateMatrixWorld();
+    },
+
+    render(dt, frame) {
+      if (!renderer || contextLost || gl.isContextLost()) return;
+      const info = renderer.info;
+      info.reset();
+      probed = false;
+      const shadowPass = renderer.shadowMap.needsUpdate;
+
+      renderer.setRenderTarget(post.sceneTarget);
+      renderer.clear(true, true, false);
+      renderer.render(scene, camera);
+      // The first-person layer owns the front slice of the depth range: it can
+      // never sink into a wall, and the world's depth survives for the post chain.
+      gl.depthRange(0, VIEW_DEPTH_RANGE);
+      try {
+        renderer.render(viewScene, viewCamera);
+      } finally {
+        // three never touches the depth range: a throw here must not leave the world squeezed into the front slice.
+        gl.depthRange(0, 1);
+      }
+
+      if (!probed) {
+        probeCalls = 0;
+        probeTriangles = 0;
+      }
+      if (shadowPass) {
+        stats.shadowCalls = probeCalls;
+        stats.shadowTriangles = probeTriangles;
+      }
+      stats.drawCalls = info.render.calls - probeCalls;
+      stats.triangles = info.render.triangles - probeTriangles;
+
+      post.render(camera, look.values, fx.out, frame ? frame.time : 0);
+      preview.render(ctx.dom.canvas, width, height, pixelRatio, frame ? frame.time : 0);
+
+      stats.textures = info.memory.textures;
+      stats.geometries = info.memory.geometries;
+      stats.programs = info.programs ? info.programs.length : 0;
+      stats.pixelRatio = pixelRatio;
+    },
+
+    /**
+     * Compile an object's shaders for the scene it will be drawn in, off the
+     * critical path. An object that already sits under viewScene is compiled
+     * for the first-person layer; anything else for the world.
+     */
+    precompile(object3d) {
+      if (!renderer || !object3d || contextLost) return Promise.resolve();
+      const first = inScene(object3d, viewScene);
+      const previous = renderer.getRenderTarget();
+      let pending;
+      try {
+        // The program depends on the output: compile for the HDR target, not the canvas.
+        renderer.setRenderTarget(post.sceneTarget);
+        pending = renderer.compileAsync(object3d, first ? viewCamera : camera, first ? viewScene : scene);
+      } catch (err) {
+        pending = Promise.reject(err);
+      }
+      renderer.setRenderTarget(previous);
+      return pending.then(noop, (err) => {
+        ctx?.debug?.reportError?.('engine.precompile', err);
+      });
+    },
+
+    getStats: () => stats,
+    getMaxAnisotropy: () => (renderer ? renderer.capabilities.getMaxAnisotropy() : 1),
+
+    /** World point -> CSS pixels of the canvas. `behind` is true for points behind the eye plane. */
+    project(x, y, z, out) {
+      v.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+      out.behind = v.z > -1e-4;
+      v.applyMatrix4(camera.projectionMatrix);
+      out.x = (v.x * 0.5 + 0.5) * width;
+      out.y = (-v.y * 0.5 + 0.5) * height;
+      return out;
+    },
+
+    setPreview(opts) {
+      preview?.set(opts || null);
+    },
+
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const off of offs) off();
+      offs.length = 0;
+      preview?.dispose();
+      previewQuad?.dispose();
+      post?.dispose();
+      if (sky) {
+        scene.remove(sky.dome);
+        sky.dispose();
+      }
+      scene.environment = null;
+      viewScene.environment = null;
+      lights.dispose();
+      scene.remove(sun, sun.target, probe);
+      shadowRig.dispose();
+      probe.geometry.dispose();
+      probe.material.dispose();
+      viewScene.remove(viewSun, viewSun.target);
+      viewSun.dispose();
+      restoreShaderPatches();
+      renderer?.dispose();
+      renderer = null;
+      sky = post = preview = previewQuad = null;
+    },
+  };
+  return engine;
+}

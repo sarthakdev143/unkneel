@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b0d0f" />
+    <meta name="description" content="BREACHLINE: a multiplayer tactical first-person shooter that runs in the browser." />
+    <title>BREACHLINE</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      /* Only the boot splash is styled here (literal token values): it must look
+         right before any style sheet or script has loaded. */
+      html, body { margin: 0; height: 100%; background: #0b0d0f; }
+      #boot-splash {
+        position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 24px; background: #0b0d0f; color: #e6e8ea;
+        font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase;
+        transition: opacity 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      }
+      #boot-splash.is-leaving { opacity: 0; pointer-events: none; }
+      #boot-splash .boot-mark { font-size: 56px; font-weight: 700; letter-spacing: 0.24em; margin-right: -0.24em; line-height: 1; }
+      #boot-splash .boot-mark span { color: #e8a33d; }
+      #boot-splash .boot-rule { position: relative; width: 240px; height: 1px; background: rgba(230, 232, 234, 0.14); overflow: hidden; }
+      #boot-splash .boot-rule::after {
+        content: ''; position: absolute; top: 0; left: 0; width: 80px; height: 1px; background: #e8a33d;
+        animation: boot-slide 1.3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+      }
+      #boot-splash .boot-note { font-size: 13px; font-weight: 500; letter-spacing: 0.24em; margin-right: -0.24em; color: #9aa1a7; }
+      @keyframes boot-slide { from { transform: translateX(-80px); } to { transform: translateX(240px); } }
+      @media (prefers-reduced-motion: reduce) { #boot-splash .boot-rule::after { animation: none; width: 100%; opacity: 0.5; } }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="gl" tabindex="-1"></canvas>
+      <div id="layer-hud" class="bl-layer"></div>
+      <div id="layer-shell" class="bl-layer"></div>
+      <div id="layer-overlay" class="bl-layer"></div>
+      <div id="layer-dev" class="bl-layer"></div>
+      <div id="boot-splash" role="status" aria-live="polite">
+        <div class="boot-mark">BREACH<span>LINE</span></div>
+        <div class="boot-rule"></div>
+        <div class="boot-note" id="boot-note">Preparing</div>
+      </div>
+    </div>
+    <noscript>BREACHLINE needs JavaScript and WebGL 2.</noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

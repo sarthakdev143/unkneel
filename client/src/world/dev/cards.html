@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Private dev harness of the environment owner: the backdrop tree atlas, drawn over a sky. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>environment: backdrop cards</title>
+    <style>
+      body { margin: 0; background: linear-gradient(#8fb0c8, #d8d6c4 70%, #6e6a52 70%); }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c" width="1024" height="1024"></canvas>
+    <script type="module">
+      import { createCardAtlas } from '../backdropCards.js';
+      import { createSlicer } from '../util.js';
+      const seed = Number(new URLSearchParams(location.search).get('seed') || 1234);
+      const slicer = createSlicer(() => false);
+      const t0 = performance.now();
+      const atlas = await createCardAtlas(seed, slicer, ['conifer', 'broadleaf', 'scrub', 'palm', 'dead', 'treeline']);
+      const image = atlas.texture.image;
+      // Alpha-test the way the material does, so the page shows what the cards show.
+      const data = new Uint8ClampedArray(image.data);
+      for (let o = 0; o < data.length; o += 4) data[o + 3] = data[o + 3] > 107 ? 255 : 0;
+      document.getElementById('c').getContext('2d').putImageData(new ImageData(data, image.width, image.height), 0, 0);
+      console.log(`CARDS painted in ${Math.round(performance.now() - t0)} ms, longest slice ${slicer.longest.toFixed(1)} ms, overruns ${JSON.stringify(slicer.overruns)}`);
+      window.__ready = true;
+    </script>
+  </body>
+</html>
