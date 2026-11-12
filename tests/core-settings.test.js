@@ -1,7 +1,7 @@
 // ctx.settings: validation, persistence, change events, reset, URL overrides.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSettings, SETTINGS_KEY, SETTING_KEYS } from '../client/src/core/settings.js';
+import { createSettings, SETTINGS_KEY, SETTING_KEYS, SETTINGS_VERSION, DEFAULT_FOV } from '../client/src/core/settings.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 
@@ -29,7 +29,7 @@ test('defaults cover every key of the Settings typedef', () => {
   assert.equal(all.callsign, '');
   assert.deepEqual(all.loadout, { ...DEFAULT_LOADOUT });
   assert.equal(all.sensitivity, 1);
-  assert.equal(all.fov, 90);
+  assert.equal(all.fov, 103);
   assert.equal(all.volMaster, 0.8);
   assert.equal(all.quality, 'auto');
   assert.equal(all.muted, false);
@@ -54,7 +54,19 @@ test('set clamps and validates, and emits only real changes', () => {
   assert.deepEqual(settings.get('loadout'), { primary: DEFAULT_LOADOUT.primary, secondary: 'judge', tactical: 'smoke' });
   settings.set('fov', 110);
   assert.deepEqual(changes.map((c) => c.key), ['fov', 'sensitivity', 'sensitivity', 'callsign', 'callsign', 'loadout']);
-  assert.deepEqual(changes[0], { key: 'fov', value: 110, prev: 90 });
+  assert.deepEqual(changes[0], { key: 'fov', value: 110, prev: 103 });
+});
+
+test('migration: a stored FOV still on the old default of 90 moves to the new default, a chosen one stays', () => {
+  assert.equal(make({ stored: { fov: 90, invertY: true } }).settings.get('fov'), DEFAULT_FOV, 'an old record with the old default');
+  assert.equal(make({ stored: { fov: 95 } }).settings.get('fov'), 95, 'a value the player picked');
+  assert.equal(make({ stored: { fov: 90, _v: SETTINGS_VERSION } }).settings.get('fov'), 90, 'a new record where 90 was chosen on purpose');
+  const { settings, storage } = make({ stored: { fov: 90 } });
+  settings.set('invertY', true);
+  settings.flush();
+  assert.equal(storage.read()._v, SETTINGS_VERSION, 'records are written with their version');
+  assert.equal(storage.read().fov, DEFAULT_FOV);
+  assert.equal(DEFAULT_FOV, 103);
 });
 
 test('getters hand out copies', () => {
@@ -75,13 +87,13 @@ test('values persist and stored garbage is cleaned on load', () => {
   assert.equal(second.settings.get('invertY'), true);
 
   const dirty = make({ stored: { fov: 'wide', volMaster: 7, loadout: { primary: 'nuke' }, callsign: 'x', unknown: 1, muted: 'yes' } });
-  assert.equal(dirty.settings.get('fov'), 90);
+  assert.equal(dirty.settings.get('fov'), 103);
   assert.equal(dirty.settings.get('volMaster'), 1);
   assert.equal(dirty.settings.get('loadout').primary, DEFAULT_LOADOUT.primary);
   assert.equal(dirty.settings.get('callsign'), '');
   assert.equal(dirty.settings.get('muted'), false);
   const broken = createSettings({ storage: { getItem: () => '{not json', setItem() {} } });
-  assert.equal(broken.get('fov'), 90);
+  assert.equal(broken.get('fov'), 103);
 });
 
 test('reset restores everything except callsign and loadout, one event per changed key', () => {
@@ -94,7 +106,7 @@ test('reset restores everything except callsign and loadout, one event per chang
   settings.reset();
   assert.equal(settings.get('callsign'), 'Rook');
   assert.equal(settings.get('loadout').primary, 'hammer');
-  assert.equal(settings.get('fov'), 90);
+  assert.equal(settings.get('fov'), 103);
   assert.equal(settings.get('muted'), false);
   assert.deepEqual(changes.map((c) => c.key).sort(), ['fov', 'muted']);
 });

@@ -47,36 +47,46 @@ export function menuTheme() {
   const R = new Float32Array(n + over);
   const len = (s) => Math.ceil(s * B);
 
-  for (let pass = 0; pass < 2; pass++) {
-    const p0 = pass * 8 * BAR;
-    CHORDS.forEach((c, k) => {
-      const at = p0 + k * 2 * BAR;
-      // pad: each note slightly different left and right for width
-      c.pad.forEach((m, i) => {
-        const nn = len(2 * BAR + 8);
-        const l = pad(nn, midi(m), 1.1, 2 * BAR - 1.1, 1.3, B, { bright: 0.55, voices: [-0.0035, 0.002], phase: i });
-        const r = pad(nn, midi(m), 1.1, 2 * BAR - 1.1, 1.3, B, { bright: 0.55, voices: [-0.002, 0.0038], phase: i + 2 });
+  // Both passes share their chords, bass and plucks: each distinct note is rendered once and
+  // placed as often as it sounds (the render runs in the sound worker at start-up; keep it quick).
+  const pluckCache = new Map();
+  const pluckOf = (m) => {
+    if (!pluckCache.has(m)) pluckCache.set(m, fm(len(1.2), midi(m), { ratio: 1, index: 0.9, indexTau: 0.025, tau: 0.22, attack: 0.003 }, B));
+    return pluckCache.get(m);
+  };
+  CHORDS.forEach((c, k) => {
+    const starts = [k * 2 * BAR, 8 * BAR + k * 2 * BAR];
+    // pad: each note slightly different left and right for width
+    c.pad.forEach((m, i) => {
+      const nn = len(2 * BAR + 8);
+      const l = pad(nn, midi(m), 1.1, 2 * BAR - 1.1, 1.3, B, { bright: 0.55, voices: [-0.0035, 0.002], phase: i });
+      const r = pad(nn, midi(m), 1.1, 2 * BAR - 1.1, 1.3, B, { bright: 0.55, voices: [-0.002, 0.0038], phase: i + 2 });
+      for (const at of starts) {
         mixInto(L, l, 0.11, at, B);
         mixInto(R, r, 0.11, at, B);
-      });
-      // bass: one long sine-like note (pad with a single voice, very dark)
-      const bass = pad(len(2 * BAR + 4), midi(c.bass), 0.08, 2 * BAR - 0.4, 0.5, B, { bright: 0.15, voices: [0] });
-      place(L, R, bass, 0.13, at, 0, B);
-      // pulse: eighth-note plucks, quieter on the off-beats, in from bar 2 of the first pass
-      for (let e = 0; e < 16; e++) {
-        if (pass === 0 && k === 0 && e < 8) continue;
-        const m = c.arp[ARP[e % 8]];
-        const accent = e % 4 === 0 ? 1 : e % 2 === 0 ? 0.75 : 0.55;
-        const pluck = fm(len(1.2), midi(m), { ratio: 1, index: 0.9, indexTau: 0.025, tau: 0.22, attack: 0.003 }, B);
-        place(L, R, pluck, 0.1 * accent, at + (e * BEAT) / 2, e % 2 ? 0.45 : -0.45, B);
       }
     });
-    // melody
-    for (const [beat, m, tau] of pass === 0 ? MELODY_A : MELODY_B) {
-      const bell = glass(len(tau * 7), midi(m), tau, B, 0.55);
-      place(L, R, bell, 0.2, p0 + beat * BEAT, ((m % 5) - 2) * 0.15, B);
+    // bass: one long sine-like note (pad with a single voice, very dark)
+    const bass = pad(len(2 * BAR + 4), midi(c.bass), 0.08, 2 * BAR - 0.4, 0.5, B, { bright: 0.15, voices: [0] });
+    for (const at of starts) place(L, R, bass, 0.13, at, 0, B);
+    // pulse: eighth-note plucks, quieter on the off-beats, in from bar 2 of the first pass
+    starts.forEach((at, pass) => {
+      for (let e = 0; e < 16; e++) {
+        if (pass === 0 && k === 0 && e < 8) continue;
+        const accent = e % 4 === 0 ? 1 : e % 2 === 0 ? 0.75 : 0.55;
+        place(L, R, pluckOf(c.arp[ARP[e % 8]]), 0.1 * accent, at + (e * BEAT) / 2, e % 2 ? 0.45 : -0.45, B);
+      }
+    });
+  });
+  // melody: the first pass, then the answer an octave-ish up
+  const bellCache = new Map();
+  [MELODY_A, MELODY_B].forEach((line, pass) => {
+    for (const [beat, m, tau] of line) {
+      const key = `${m}:${tau}`;
+      if (!bellCache.has(key)) bellCache.set(key, glass(len(tau * 7), midi(m), tau, B, 0.55));
+      place(L, R, bellCache.get(key), 0.2, pass * 8 * BAR + beat * BEAT, ((m % 5) - 2) * 0.15, B);
     }
-  }
+  });
 
   // fold the overhang back onto the head: the loop now carries its own tails
   for (let i = 0; i < over; i++) {

@@ -1232,7 +1232,7 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {number} sensitivity       0.1..10, default 1 (1 = 0.0022 rad per mouse count)
  * @property {number} adsSensitivity    0.2..2 multiplier while aiming, default 1
  * @property {boolean} invertY          default false
- * @property {number} fov               70..110 horizontal degrees at 16:9, default 90
+ * @property {number} fov               70..110 horizontal degrees at 16:9, default 103
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
  * @property {number} volAmbience       0..1 ambience (wind, machinery, room tone), default 0.7

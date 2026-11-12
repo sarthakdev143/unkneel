@@ -11,6 +11,13 @@ import { cleanBindings, defaultBindings } from './bindings.js';
 
 export const SETTINGS_KEY = 'breachline.settings.v1';
 const SAVE_DELAY_MS = 250;
+/**
+ * Version of the stored record (`_v`). Version 2 moved the default FOV from 90 to 103: a stored
+ * fov that is still exactly the old default was never chosen by the player, so it follows.
+ */
+export const SETTINGS_VERSION = 2;
+export const DEFAULT_FOV = 103;
+const OLD_DEFAULT_FOV = 90;
 /** `reset()` never touches these: they are identity, not preferences. */
 const KEEP_ON_RESET = new Set(['callsign', 'loadout']);
 
@@ -32,7 +39,7 @@ const SCHEMA = {
   sensitivity: num(0.1, 10, 1),
   adsSensitivity: num(0.2, 2, 1),
   invertY: bool(false),
-  fov: num(70, 110, 90),
+  fov: num(70, 110, DEFAULT_FOV),
   volMaster: num(0, 1, 0.8),
   volEffects: num(0, 1, 1),
   volAmbience: num(0, 1, 0.7),
@@ -85,6 +92,9 @@ export function createSettings({ storage = null, events = null, params = null, r
     const has = stored && typeof stored === 'object' && Object.prototype.hasOwnProperty.call(stored, key);
     values[key] = has ? SCHEMA[key].clean(stored[key]) : copy(SCHEMA[key].def);
   }
+  // migrations of records written by older builds
+  const storedVersion = stored && typeof stored === 'object' && Number.isInteger(stored._v) ? stored._v : 1;
+  if (storedVersion < 2 && values.fov === OLD_DEFAULT_FOV) values.fov = DEFAULT_FOV;
 
   /** Session-only values from the URL; an explicit set() of the same key ends the override. */
   const overrides = {};
@@ -97,7 +107,7 @@ export function createSettings({ storage = null, events = null, params = null, r
     saveTimer = null;
     if (!storage) return;
     try {
-      storage.setItem(SETTINGS_KEY, JSON.stringify(values));
+      storage.setItem(SETTINGS_KEY, JSON.stringify({ ...values, _v: SETTINGS_VERSION }));
     } catch (err) {
       // Private mode / quota: settings then simply last for the session.
       reportError('settings', err);
