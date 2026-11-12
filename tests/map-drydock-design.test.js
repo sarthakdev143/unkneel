@@ -252,8 +252,11 @@ test('the quay carries the long sight line; the maze, docks and warehouse stay s
     }
     if (far) over45++;
   }
-  assert.ok(longest < 56, `longest sight line off the quay is ${longest.toFixed(1)} m`);
-  assert.ok(over45 / cells.length < 0.06, `${over45} of ${cells.length} cells off the quay see further than 45 m`);
+  // The yard was opened up (playtest: "too congested"): the crossing is a
+  // plaza and the paths are clear, so lines across the yard are longer, but
+  // most ground still sees less than 45 m.
+  assert.ok(longest < 70, `longest sight line off the quay is ${longest.toFixed(1)} m`);
+  assert.ok(over45 / cells.length < 0.15, `${over45} of ${cells.length} cells off the quay see further than 45 m`);
 });
 
 test('open ground has cover within reach everywhere', { skip: needWorld }, () => {
@@ -275,6 +278,7 @@ test('open ground has cover within reach everywhere', { skip: needWorld }, () =>
       if (best > worst) { worst = best; where = [x, z]; }
     }
   }
-  // Cover every 5 to 8 m: nobody stands further than 4 m from the nearest piece.
-  assert.ok(worst <= 4.0, `${worst.toFixed(1)} m to the nearest cover at ${where}`);
+  // Open ground is meant to exist now (the crossing plaza), but nowhere is a
+  // player more than a short sprint from something to hide behind.
+  assert.ok(worst <= 7.5, `${worst.toFixed(1)} m to the nearest cover at ${where}`);
 });

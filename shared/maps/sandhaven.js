@@ -965,40 +965,21 @@ function ruinHalf(b, east) {
 /** West half of the market: every piece of cover here has a twin on the east side. */
 function squareHalf(b, east) {
   const y = 0.03;
-  // Stall against the tea house, and the island of two stalls back to back.
+  // The square is open ground (playtest: "too congested"): stalls stand at
+  // its edges, the middle is crossed under fire with a planter, a car and a
+  // bench as the only cover.
   b.prop('market_stall', -8.4, y, -11.9, 180, { variant: east ? 'blue' : 'red' });
-  b.prop('market_stall', -9.2, y, -4, 0, { variant: east ? 'canvas' : 'olive' });
-  b.prop('market_stall', -9.2, y, -2.2, 180, { variant: east ? 'red' : 'canvas' });
-  b.prop('crate_wood_l', -11.25, y, -3.1);
-  b.prop('crate_wood_s', -11.2, y, -1.8);
-  b.prop(east ? 'barrel' : 'sack_pile', east ? -7.5 : -7.3, y, -3.1, 90, east ? { variant: 'blue' } : {});
   b.prop('market_stall', -13.6, y, 9.4, 0, { variant: east ? 'olive' : 'blue' });
-  b.prop('sack_pile', -8.8, y, 3.4);
-  b.prop('crate_wood_m', -7.5, y, 3.6);
-  b.prop(east ? 'barrel' : 'crate_wood_s', -7.6, y, 2.5, 0, east ? { variant: 'red' } : {});
   b.prop(east ? 'sedan' : 'pickup', -6.6, y, 8.6, 90, { variant: east ? 'white' : 'green' });
   planter(b, -13, 2.2, 2.2, 2.2);
-  // Lamp pier on the gate-to-gate axis: one door cannot see the other.
-  b.box([-6.1, 0, -1.75], [-4.7, 2.5, -0.25], 'sandstone', { tint: STONE, kind: 'block' });
-  b.trim([-6.17, 2.5, -1.82], [-4.63, 2.62, -0.18], 'sandstone', { tint: STONE_PALE });
-  b.trim([-5.6, 2.62, -1.2], [-5.2, 3.1, -0.8], 'painted_metal', { tint: IRON });
-  b.trim([-6.16, 0, -1.81], [-4.64, 0.3, -0.19], 'sandstone', { tint: STONE_DARK });
-  facade(b, 'w', -6.1, [['poster', -1, 1.5, east ? 'FAIR ON FRIDAY' : 'NO CARTS HERE']]);
-  facade(b, 's', -0.25, [['text', -5.4, 1.9, 1, east ? 'EAST' : 'WEST', INK, 0.6]]);
   b.prop('bench', -3.3, y, -1, 90);
   b.prop('street_light', -12.9, y, -4.6, 180);
   b.prop('street_light', -14.6, y, 10.6, 0);
-  b.prop('crate_wood_s', -6.9, y, -12.3);
-  b.prop(east ? 'cardboard_boxes' : 'crate_wood_m', -14.75, 0, -6.6);
-  b.prop('barrel', -16.4, 0, 0.5, 0, { variant: east ? 'olive' : 'red' });
   b.prop('bush', -16.6, 0, -3.4, 30);
   b.prop('bush', -17.2, 0, -6.4, 250);
   b.prop('sign_board', -16.1, 0, 10.55, 0, { text: east ? 'SOUK EAST SIDE' : 'SOUK WEST SIDE' });
-  b.prop('traffic_cone', -3.6, y, 9.9, 40);
-  // Wires from house to house over the stalls.
+  // Wires from house to house over the square.
   b.cable([-18, 5.6, -5.8], [-12.9, 6.3, -4.48], { sag: 0.5 });
-  b.cable([-12.9, 6.3, -4.48], [-9.2, 2.45, -3.1], { sag: 0.6, thickness: 0.02 });
-  b.cable([-14.6, 6.3, 10.48], [-9.2, 2.45, -3.1], { sag: 1.1, thickness: 0.02 });
   b.cable([-14.6, 6.3, 10.48], [-18, 5.5, 4.4], { sag: 0.5 });
   // Ground: the wear of a working market.
   gd(b, 'sand_drift', -13.6, -5, [2.6, 7], { y, rot: 90, opacity: 0.8 });
@@ -1018,19 +999,10 @@ function streetHalf(b, east) {
   const y = 0.03;
   // Delivery truck on the kerb by the loading door: with the ruin it breaks the street line.
   b.prop('cargo_truck', -15.7, y, 18.3, 90, { variant: east ? 'blue' : 'white' });
-  b.prop('dumpster', -27.4, y, 17.75, 0, { variant: east ? 'blue' : 'green' });
-  b.prop('jersey_barrier', -27.2, y, 23, 0);
-  b.prop(east ? 'tyre_stack' : 'barrel', -29.3, y, 23.1, 0, east ? {} : { variant: 'red' });
   b.prop('sandbag_wall', -30.6, y, 19.2, 90);
-  b.prop('concrete_block', -12.4, y, 23.9);
-  b.prop(east ? 'barrel' : 'crate_wood_s', -11.2, y, 24.2, 0, east ? { variant: 'olive' } : {});
   b.prop('power_pole', -30.6, y, 24.75);
   b.prop('power_pole', -11.6, y, 24.75, 0);
   b.prop('street_light', -22, y, 17.3, 180);
-  b.prop('traffic_cone', -20.4, y, 20.2, 10);
-  b.prop('traffic_cone', -11.2, y, 20.1, 55);
-  b.prop('pallet', -9.9, y, 17.9);
-  b.prop('cardboard_boxes', -9.9, y + 0.15, 17.9);
   b.cable([-33.3, 8.2, 15.6], [-30.6, 8.2, 24.75], { sag: 0.7 });
   b.cable([-30.6, 8.2, 24.75], [-11.6, 8.2, 24.75], { sag: 1.3 });
   b.cable([-30.6, 7.9, 24.75], [-29.5, 6.3, 17], { sag: 0.4, thickness: 0.02 });

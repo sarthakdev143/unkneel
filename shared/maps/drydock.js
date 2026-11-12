@@ -624,11 +624,10 @@ function warehouseHalf(b, m) {
 // ------------------------------------------------------------------ centre ---
 function centre(b) {
   put(b, [
-    // The T of boxes in the crossing: it cuts every straight line between the two halves of the maze.
-    ['container_40', 0, 1.28, 0, 'blue'],
-    ['container_40', 0, 1.28, 180, 'grey', CH],
+    // The crossing is an open plaza between the two halves of the yard: one
+    // box in the middle as the only hard cover, so it is fought across, not
+    // through a maze.
     ['container_20', 0, -3, 90, 'red'],
-    ['container_20', 0, -5.44, 270, 'white', CH], // pushed back until it bridges the passage to the office wall
     // Centre dock: a box set down in front of the middle loading door.
     ['container_20', 0, 8.3, 270, 'green'],
     // Cargo on the apron in front of the office.
@@ -722,24 +721,13 @@ function gate(b, m) {
   wallDecal(b, 'water_stain', [-31.8, 2.4, 11.2], [1, 0, 0], [1.4, 1.6], { opacity: 0.4 });
   b.prop('ac_unit', -33.6, 3.46, 12, 0);
   b.cable([-42.35, 8.1, 9.9], [-33.25, 4.3, 17.35], { sag: 0.8 });
-  // Cross blocks that split the gate road into four yards.
-  cont(b, m, 20, -39.9, -13.5, 'x', [8]);
-  cont(b, m, 20, -37.3, -0.5, 'x', [9]);
-  cont(b, m, 20, -39.75, 12.5, 'x', [10]);
-  // Parked vehicles and yard clutter.
+  // The gate road is one open yard (no cross blocks): spawns spread out and
+  // move off quickly. Parked vehicles along the wall are the only cover.
   put(b, [
     ['pickup', -36.3, -30.2, 0, m ? 'white' : 'tan'],
     [m ? 'pickup' : 'sedan', -41.6, -22.6, 180, m ? 'green' : 'grey'],
     ['cargo_truck', -41.4, 26.3, 0, m ? 'blue' : 'olive'],
-    ['dumpster', -42.2, -18.9, 90, m ? 'blue' : 'green'],
-    ['tyre_stack', -42.3, 2.6],
-    ['pallet_stack', -42.2, 7.2, 90],
-    ['barrel', -35, 3.2, 0, 'blue'],
-    ['barrel', -34.9, 4, 0, m ? 'olive' : 'rust'],
-    ['jersey_barrier', -36.2, 21.4],
     ['burning_barrel', -42.5, 15.2],
-    ['crate_wood_m', -42.2, 19.2],
-    ['rubble_pile', -41.6, -33.4],
     ['street_light', -42.6, -25.5, 270],
     ['street_light', -42.6, 21.5, 270],
     ['sign_board', -35.4, -20.6, 90, 0, 0, m ? 'EAST GATE QUAY ACCESS' : 'WEST GATE QUAY ACCESS'],
@@ -865,7 +853,6 @@ function stacksHalf(b, m) {
   cont(b, m, 40, -23.2, -17.2, 'x', [2, 0]);
   cont(b, m, 20, -26.2, -14.76, 'x', [4, 8]);
   openCont(b, m, -20.14, -14.76, 'e', 1);
-  cont(b, m, 20, -13.6, -15.4, 'z', [5, 3]);
   // The deck: a 40 ft box across the mid band with an open box on its west end
   // (the nest); a steel stair on the north side, a crate climb on the south.
   cont(b, m, 20, -28, -7.64, 'z', [7, 2]);
@@ -878,13 +865,10 @@ function stacksHalf(b, m) {
   cont(b, m, 40, -23.2, 3.72, 'x', [1, 4]);
   cont(b, m, 20, -26.2, 1.28, 'x', [0]);
   openCont(b, m, -20.14, 1.28, 'e', 8);
+  // Keeps the docks gate out of sight of the crossing (spawn safety).
   cont(b, m, 20, -13.3, 1.91, 'z', [9, 6]);
-  cont(b, m, 20, -10.86, 2.4, 'z', [10, 5]);
-  // Baffles in the service road and at its quay mouth (double pallet stacks, staggered).
-  for (const [x, z, yaw] of [[-29.8, -18.8, 90], [-31.15, -13.6, 0], [-29.9, -11.2, 0], [-29.82, -4.11, 0], [-31.15, 1.1, 0], [-29.9, 3.9, 0]]) {
-    b.prop('pallet_stack', x, 0, z, yaw);
-    b.prop('pallet_stack', x, 1.05, z, yaw);
-  }
+  // The service road behind the stacks is an open lane (no baffles), and the
+  // paths are kept clear: a few pieces of hard cover, not a junk maze.
   put(b, [
     // The crate climb and what is kept on the deck.
     ['crate_wood_m', -15.3, -5.87],
@@ -892,23 +876,11 @@ function stacksHalf(b, m) {
     ['crate_wood_m', -16.5, -5.87, 0, 0, 1],
     ['sandbag_wall', -15.1, -7.64, 90, 0, CH],
     ['crate_wood_s', -19.4, -6.9, 0, 0, CH],
-    // Cover in the paths and the crossing.
+    // Cover in the paths and at the edge of the crossing plaza.
     ['forklift', -22.2, -11.4, 270, m ? 'orange' : 'yellow'],
-    ['barrel', -25.4, -13.15, 0, 'blue'],
-    ['barrel', -24.7, -13.1, 0, m ? 'rust' : 'red'],
-    ['pallet', -19.6, -12.9],
-    ['cardboard_boxes', -22.6, -15.3, 0, 0, 0.16],
     ['crate_wood_l', -24.4, -2.4],
     ['crate_wood_s', -24.4, -2.4, 0, 0, 1.5],
-    ['cable_spool', -20.6, -0.9],
-    ['tyre_stack', -18.4, -4.3],
-    ['sack_pile', -11.2, -3.3, 90],
-    ['pallet', -21.4, 1.3, 0, 0, 0.16],
-    ['forklift', -5.8, -2.9, 180, m ? 'yellow' : 'orange'],
-    ['fence_metal', -9.65, -8, 0], // hoarding across the alley mouth: no line from the quay into the docks
-    ['pallet_stack', -9.3, -5.6],
-    ['crate_wood_m', -3.4, -1.0],
-    ['barrel', -9.5, -8.55, 0, 'olive'],
+    ['jersey_barrier', -8.6, -6.4, 90],
     ['street_light', -12, -10.4, 90],
     ['street_light', -30, -2.6, 270],
     ['sign_board', -29.4, -19.6, 180, 0, 0, m ? 'STACK D  ROWS 7 TO 12' : 'STACK A  ROWS 1 TO 6'],
@@ -948,27 +920,16 @@ function stacksHalf(b, m) {
 function dockHalf(b, m) {
   cont(b, m, 20, -28, 7.97, 'z', [3, 8]);
   put(b, [
-    // A truck backed half across the west loading door; a pickup, pallets and a skip.
+    // A truck backed half across the west loading door; the rest of the apron is open.
     ['cargo_truck', -14.2, 10.9, 0, m ? 'olive' : 'white'],
-    ['pickup', -21.6, 7.6, 90, m ? 'tan' : 'green'],
-    ['dumpster', -23.5, 14.2, 0, m ? 'green' : 'blue'],
-    ['pallet_stack', -19.4, 14.2],
-    ['pallet_stack', -20.7, 13.9, 90],
     ['crate_wood_l', -6.6, 13.6],
     ['crate_wood_m', -8, 13.9],
     ['forklift', -4.6, 9.6, 180, 'yellow'],
-    ['jersey_barrier', -9.4, 8.3],
-    ['barrel', -10.5, 14.4, 0, m ? 'red' : 'blue'],
-    ['barrel', -11.2, 14.5, 0, 'rust'],
-    ['tyre_stack', -24.9, 12.4],
     ['street_light', -26.4, 12.2, 90],
     // Side yard along the warehouse end wall.
     ['generator', -27.66, 21.3, 90],
     ['water_tank', -28.1, 32.6],
-    ['dumpster', -30.6, 33.9, 0, 'green'],
-    ['rubble_pile', -30.4, 30.4, 90],
-    ['pallet_stack', -31, 13.4, 90],
-    ['fence_metal', -30.5, 17.5], // hoarding that hides the docks from the gate exit
+    ['fence_metal', -30.5, 17.5], // hoarding that hides the docks from the gate exit (spawn safety)
     ['crate_wood_m', -30.9, 25.4],
     ['pipe_run', -WX - 0.11, 23.4, 90, 0, 2.2],
     ['sign_board', -27.9, 12.4, 0, 0, 0, m ? 'DOCKS 2 AND 3  GOODS IN' : 'DOCKS 1 AND 2  GOODS OUT'],

@@ -443,27 +443,29 @@ test('slide: sprint + crouch, 0.75 s from 8.5 to 4.2 m/s with no steering, then 
   assert.ok(near(a.state.slideDirX, 1, 1e-12) && near(a.state.slideDirZ, 0, 1e-12));
   assert.equal(a.state.slideTimer, MOVE.SLIDE_TIME);
   assert.ok(near(hspeed(a.state), MOVE.SLIDE_SPEED));
-  // 44 more sliding ticks; steering, looking around and other keys change nothing.
+  // The rest of the slide; steering, looking around and other keys change nothing.
+  const total = Math.round(MOVE.SLIDE_TIME * 60);
   let ticks = 1;
   let last = hspeed(a.state);
   a.cmd.yaw = 2.1;
-  a.step(LEFT | BACK | CROUCH, 44, (out, s, i) => {
+  a.step(LEFT | BACK | CROUCH, total - 1, (out, s, i) => {
     assert.ok(s.sliding && !out.slideEnd, `still sliding at tick ${i + 1}`);
     ticks++;
-    const expected = MOVE.SLIDE_END_SPEED + (MOVE.SLIDE_SPEED - MOVE.SLIDE_END_SPEED) * (1 - (i + 1) / 45);
+    const expected = MOVE.SLIDE_END_SPEED + (MOVE.SLIDE_SPEED - MOVE.SLIDE_END_SPEED) * (1 - (i + 1) / total);
     assert.ok(near(hspeed(s), expected, 1e-9), `speed profile at tick ${i + 1}: ${hspeed(s)} vs ${expected}`);
     assert.ok(hspeed(s) < last && near(s.vz, 0, 1e-12) && s.vx > 0);
     last = hspeed(s);
     assert.equal(out.footstep, false, 'no footsteps while sliding');
   });
-  assert.equal(ticks, 45);
+  assert.equal(ticks, total);
   a.cmd.yaw = EAST;
   a.step(FORWARD | SPRINT | CROUCH, 1);
-  assert.ok(a.out.slideEnd && !a.state.sliding, 'ends on tick 45 exactly (0.75 s)');
+  assert.ok(a.out.slideEnd && !a.state.sliding, `ends on tick ${total} exactly (${MOVE.SLIDE_TIME} s)`);
   assert.equal(a.state.slideCooldown, MOVE.SLIDE_COOLDOWN);
   assert.ok(a.state.crouched, 'stays crouched while CROUCH is held');
   const dist = a.state.x - from.x;
-  assert.ok(dist > 4.6 && dist < 5.0, `slide covers about 4.8 m (${dist})`);
+  const expectedDist = ((MOVE.SLIDE_SPEED + MOVE.SLIDE_END_SPEED) / 2) * MOVE.SLIDE_TIME;
+  assert.ok(Math.abs(dist - expectedDist) < 0.3, `slide covers about ${expectedDist.toFixed(1)} m (${dist})`);
   // Stand up, sprint, try again at once: only a crouch (cooldown), no slide.
   a.step(FORWARD | SPRINT, 20);
   assert.ok(a.state.sprinting);

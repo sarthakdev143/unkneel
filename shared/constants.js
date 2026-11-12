@@ -119,11 +119,11 @@ export const MOVE = Object.freeze({
   JUMP_VELOCITY: 6.6,
   TERMINAL_VELOCITY: 45,
   STEP_UP: 0.45,
-  SLIDE_TIME: 0.75,
-  SLIDE_SPEED: 8.5,
-  SLIDE_END_SPEED: 4.2,
-  SLIDE_COOLDOWN: 1.0,
-  SLIDE_MIN_SPEED: 5.6, // must be sprinting at least this fast to start a slide
+  SLIDE_TIME: 0.9, // 54 ticks: a long, committed slide (~6 m)
+  SLIDE_SPEED: 9.0,
+  SLIDE_END_SPEED: 4.4,
+  SLIDE_COOLDOWN: 0.8,
+  SLIDE_MIN_SPEED: 5.0, // must be sprinting at least this fast to start a slide (every weapon's sprint qualifies)
   FALL_SAFE: 5, // metres fallen without damage
   FALL_LETHAL: 14,
   STRIDE_WALK: 1.55, // metres between footsteps
