@@ -182,9 +182,13 @@ export class RoomManager {
     let bestRank = -1;
     for (const room of this.rooms.values()) {
       if (!room.settings.isPublic || !room.hasHumanSlot() || room.joinError(conn)) continue;
-      // Playing now beats a Quick Play room that goes again in a few seconds, which beats a host's open lobby.
-      const playing = !!room.match && !room.match.ended && room.match.phase !== PHASE.POST;
-      const rank = (playing ? 200 : room.autoStart ? 100 : 0) + room.humanCount();
+      // A room sitting in its lobby waits for its host (rooms never start by
+      // themselves): Quick Play must never park a player there, it opens a
+      // fresh room that plays at once instead.
+      if (!room.match) continue;
+      // Playing now beats a room on its end screen (the newcomer plays the next match).
+      const playing = !room.match.ended && room.match.phase !== PHASE.POST;
+      const rank = (playing ? 200 : 100) + room.humanCount();
       if (rank > bestRank) {
         best = room;
         bestRank = rank;

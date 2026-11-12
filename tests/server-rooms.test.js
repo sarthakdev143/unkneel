@@ -388,13 +388,18 @@ test('Quick Play creates a public room with bots and starts at once; the next pl
   pumpFor(AUTO_START_MS + 5000);
   assert.equal(room.phase, 'lobby', 'no automatic restart');
   assert.equal(room.matchesPlayed, 1);
-  const c = fakeConn();
-  manager.handle(c, { t: C2S.QUICK_PLAY, name: 'Late' });
-  assert.equal(c.roomCode, room.code);
-  // The host starts the next one.
+  // Quick Play never parks a newcomer in a lobby that waits for its host: it opens a room that plays now.
+  const idle = fakeConn();
+  manager.handle(idle, { t: C2S.QUICK_PLAY, name: 'Impatient' });
+  assert.notEqual(idle.roomCode, room.code);
+  assert.equal(manager.get(idle.roomCode).phase, 'match');
+  // The host starts the next one; a newcomer then joins it straight away.
   manager.handle(a, { t: C2S.START_MATCH });
   assert.equal(room.phase, 'match');
   assert.equal(room.matchesPlayed, 2);
+  const c = fakeConn();
+  manager.handle(c, { t: C2S.JOIN_ROOM, name: 'Late', code: room.code });
+  assert.equal(c.roomCode, room.code);
   assert.ok(c.take().some((m) => m.t === S2C.MATCH_START));
 
   // Play Again: the host may start the next match straight from the end screen.
