@@ -91,9 +91,9 @@ const VERT_END = /* glsl */ `
 `;
 
 const FRAG_PARS = /* glsl */ `
-// Lite path for weak GPUs: the low preset leaves at most two spot lights in a
-// scene, and three writes that count into the source as a literal.
-#if NUM_SPOT_LIGHTS < 3
+// Lite path for weak GPUs: the low preset leaves at most three spot lights in
+// a scene, and three writes that count into the source as a literal.
+#if NUM_SPOT_LIGHTS < 4
 	#define BL_LITE
 #endif
 #ifdef BL_SURFACE

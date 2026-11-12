@@ -262,15 +262,11 @@ export function createLightPool(scene, viewScene) {
         if (!on) release(statics[i]);
         statics[i].light.visible = on;
       }
-      for (let i = 0; i < dynamics.length; i++) {
-        const on = i < dynamicLimit;
-        dynamics[i].light.visible = on;
-        dynamics[i].mirror.visible = on;
-      }
-      // The first-person scene keeps both static mirrors whatever the preset:
-      // it stays above the lite threshold, so the weapon in hand always gets
-      // its full finish (it covers a large part of the screen, but only one
-      // object's worth of draw calls).
+      for (let i = 0; i < dynamics.length; i++) dynamics[i].light.visible = i < dynamicLimit;
+      // The first-person scene keeps all of its mirrors whatever the preset
+      // (unused ones sit at intensity 0): it stays above the lite threshold,
+      // so the weapon in hand always gets its full finish. It covers a large
+      // part of the screen, but only one object's worth of draw calls.
       rankIn = 0;
     },
 
