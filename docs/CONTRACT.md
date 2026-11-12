@@ -1243,6 +1243,8 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {boolean} crouchToggle     false = hold to crouch (default)
  * @property {boolean} showFps          default false
  * @property {boolean} showPing         default true
+ * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
+ * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'Wheel' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
 /**
@@ -1517,7 +1519,9 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 | `error` | `code: string` (one of `ERR`), `message: string` (plain English, shown in a toast) | Any rejected request. Never fatal by itself. |
 | `kicked` | `reason: 'host'\|'idle'\|'server'` | The recipient was removed from its room (the socket stays open). Idle = no input change for 180 s during `LIVE`. The client handles it exactly like its own `leaveRoom` (8.6). |
 
-Return to lobby: `POSTMATCH_MS` (12 s) after `matchEnd` the server sets `room.phase = 'lobby'`
+Return to lobby: `POSTMATCH_MS` (10 s) after `matchEnd` the server sets `room.phase = 'lobby'`
+(the host may start the next match sooner: `startMatch` during `POST` closes the finished match
+and starts a new one; no room ever starts a match by itself)
 and broadcasts `roomState`. A client that is in a match and receives a `roomState` with
 `phase === 'lobby'` returns to the lobby (`EV.MATCH_CLOSED`).
 
@@ -4314,7 +4318,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.75, SLIDE_SPEED: 8.5, SLIDE_END_SPEED: 4.2, SLIDE_COOLDOWN: 1, SLIDE_MIN_SPEED: 5.6, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25
@@ -4335,7 +4339,7 @@ PHASE = {LOADING: 0, PREROUND: 1, LIVE: 2, POST: 3}
 PHASE_NAMES = ['loading', 'preround', 'live', 'post']
 LOAD_WAIT_MS = 10000
 PREROUND_MS = 5000
-POSTMATCH_MS = 12000
+POSTMATCH_MS = 10000
 ANNOUNCE = {MATCH_LIVE: 1, ONE_MINUTE: 2, LEAD_TAKEN: 3, LEAD_LOST: 4, NEAR_VICTORY: 5, TIED: 6}
 ZONE = {HEAD: 0, TORSO: 1, LIMB: 2, NONE: 3}
 HIT_KIND = {NONE: 0, WORLD: 1, PLAYER: 2}

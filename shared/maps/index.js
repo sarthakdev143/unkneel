@@ -16,8 +16,8 @@
 
 /** Static facts about every map the game can offer, in lobby order. */
 const CATALOGUE = [
-  { id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour. A long quay sight line, a tight container maze and a warehouse interior.', devOnly: false },
-  { id: 'sandhaven', name: 'Sandhaven', blurb: 'Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard.', devOnly: false },
+  { id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour. A long quay sight line, an open crossing between the stacks and a warehouse interior.', devOnly: false },
+  { id: 'sandhaven', name: 'Sandhaven', blurb: 'Sun-bleached desert town. An open market square, narrow alleys, rooftops and a walled courtyard.', devOnly: false },
   { id: 'testrange', name: 'Proving Ground', blurb: 'Compact training yard with a two-storey office, cover lanes and a vehicle ramp.', devOnly: true },
 ];
 

@@ -66,9 +66,12 @@
 /* ----------------------------------------------------------------- atoms --- */
 /* A plate: the soft dark backing that keeps a cluster readable on sunlit concrete or open sky. */
 .hud-plate {
-  border: 1px solid var(--bl-color-rule);
-  background: var(--hud-backing);
-  text-shadow: none;
+  /* No full frame: a top hairline and a backing that thins toward its outer
+     edge, so the clusters read as part of the view rather than boxes on it. */
+  border: 0;
+  border-top: 1px solid rgba(230, 232, 234, 0.2);
+  background: linear-gradient(to bottom, rgba(11, 13, 15, 0.66), rgba(11, 13, 15, 0.5));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 .hud-bar {
   position: relative;

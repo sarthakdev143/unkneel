@@ -72,7 +72,7 @@ export function build() {
   const b = new MapBuilder({
     id: 'drydock',
     name: 'Drydock',
-    blurb: 'Container port at golden hour. A long quay sight line, a tight container maze and a warehouse interior.',
+    blurb: 'Container port at golden hour. A long quay sight line, an open crossing between the stacks and a warehouse interior.',
   });
   b.bounds([-43, -0.5, -35], [43, 16, 35]);
   b.lighting({

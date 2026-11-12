@@ -8,7 +8,7 @@ import { applyRoomSettings } from '../../../../../shared/protocol.js';
 import { sanitizeLoadout, botLoadout } from '../../../../../shared/loadouts.js';
 
 const MAPS = [
-  { id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour. A long quay sight line, a tight container maze and a warehouse interior.' },
+  { id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour. A long quay sight line, an open crossing between the stacks and a warehouse interior.' },
   { id: 'sandhaven', name: 'Sandhaven', blurb: 'Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard.' },
 ];
 

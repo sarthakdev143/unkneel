@@ -38,7 +38,13 @@ before(async () => {
   await writeFile(join(dist, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   await writeFile(join(dist, '.env'), 'HIDDEN=1');
   await writeFile(join(dir, 'secret.txt'), SECRET);
-  await symlink(join(dir, 'secret.txt'), join(dist, 'leak.txt'));
+  try {
+    await symlink(join(dir, 'secret.txt'), join(dist, 'leak.txt'));
+  } catch (err) {
+    // Windows refuses symlinks without admin rights or developer mode; the
+    // /leak.txt probe then simply finds nothing, which is still the right answer.
+    if (err.code !== 'EPERM') throw err;
+  }
   server = await startServer({ port: 0, distDir: dist, quiet: true });
   base = `http://127.0.0.1:${server.port}`;
 });
@@ -250,7 +256,9 @@ function startCli(env) {
   return proc;
 }
 
-test('the CLI logs one line per lifecycle event, refuses a busy port and stops cleanly on SIGTERM', async () => {
+test('the CLI logs one line per lifecycle event, refuses a busy port and stops cleanly on SIGTERM', {
+  skip: process.platform === 'win32' ? 'Windows delivers no SIGTERM: kill() ends the process outright' : false,
+}, async () => {
   const proc = startCli({ PORT: '0' });
   const port = await proc.listening;
   assert.match(proc.out, /^\[server\] \d\d:\d\d:\d\d BREACHLINE \S+ listening on http:\/\/localhost:\d+ \(maps: .*testrange.*; bots: (on|off)\)$/m);

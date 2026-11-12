@@ -219,7 +219,7 @@ export function build() {
   const b = new MapBuilder({
     id: 'sandhaven',
     name: 'Sandhaven',
-    blurb: 'Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard.',
+    blurb: 'Sun-bleached desert town. An open market square, narrow alleys, rooftops and a walled courtyard.',
   });
 
   b.bounds([-43, -0.5, -35], [43, TOP, 35]);
