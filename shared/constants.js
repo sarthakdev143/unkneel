@@ -187,7 +187,8 @@ export const PHASE_NAMES = Object.freeze(['loading', 'preround', 'live', 'post']
 /** Max time the server waits in LOADING for humans to report `loaded`. */
 export const LOAD_WAIT_MS = 10000;
 export const PREROUND_MS = 5000;
-export const POSTMATCH_MS = 12000;
+/** End screen before the room returns to its lobby (the host can Play Again sooner). */
+export const POSTMATCH_MS = 10000;
 
 /** Announcement codes carried by `announce` events. */
 export const ANNOUNCE = Object.freeze({

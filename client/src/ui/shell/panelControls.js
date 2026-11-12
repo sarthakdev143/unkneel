@@ -1,71 +1,197 @@
-// Controls reference (CONTRACT 9.12): the fixed bindings from
-// ctx.input.getBindings(), grouped by what they are for.
+// Controls (CONTRACT 9.12): every action with its two key slots, rebindable.
+// Click a slot, then press a key, a mouse button or turn the wheel; Esc
+// cancels, Backspace / Delete clears the slot. A key taken from another
+// action is said so in a toast. Bindings live in the `bindings` setting and
+// are applied by ctx.input at once.
 
+import { EV } from '../../../../shared/events.js';
 import { h } from './dom.js';
 import { button } from './controls.js';
 import { dialog, kicker } from './frame.js';
 
 const GROUPS = [
-  ['Movement', ['move', 'look', 'sprint', 'crouch', 'jump']],
-  ['Combat', ['fire', 'ads', 'reload', 'switch', 'last', 'lethal', 'tactical', 'melee']],
-  ['Interface', ['scoreboard', 'chat_all', 'chat_team', 'loadout', 'pause', 'mute']],
+  ['move', 'Movement'],
+  ['combat', 'Combat'],
+  ['ui', 'Interface'],
 ];
-
-/** "Lethal (hold to cook)" -> ["Lethal", "hold to cook"]; "Crouch / slide ..." -> ["Crouch", "slide ..."]. */
-function splitLabel(label) {
-  const paren = /^(.*?)\s*\((.*)\)\s*$/.exec(label);
-  if (paren) return [paren[1], paren[2]];
-  const slash = label.indexOf(' / ');
-  if (slash > 0) return [label.slice(0, slash), label.slice(slash + 3)];
-  return [label, ''];
-}
-
-function bindingRow(binding) {
-  const [main, note] = splitLabel(String(binding.label || binding.action));
-  return h('div.sh-keys__row', null, [
-    h('div.sh-keys__label', null, [h('span.sh-keys__name', { text: main }), note ? h('span.sh-keys__note', { text: note }) : null]),
-    h('div.sh-keys__caps', null, (binding.keys || []).map((key) => h('span.bl-kbd', { text: key }))),
-  ]);
-}
 
 export function createControlsPanel(ctx, shell) {
   const columns = h('div.sh-keys');
+  const status = h('p.sh-note.sh-keys__status', { 'aria-live': 'polite' });
   const done = button('Done', { variant: 'primary', sound: 'back', onClick: () => shell.closePanel(true) });
+  const reset = button('Reset to defaults', { variant: 'ghost', icon: 'reload', sound: 'click', onClick: () => {
+    stopCapture();
+    ctx.input?.resetBindings?.();
+    say('Controls reset to the defaults.');
+    render();
+  } });
   const view = dialog({
     name: 'controls',
-    kicker: 'Reference',
+    kicker: 'Settings',
     title: 'Controls',
-    width: 980,
-    body: [columns],
-    footNote: h('p.sh-note', { text: 'Ctrl and W together close a browser tab. Crouch with C whenever you are moving forward.' }),
-    foot: [done],
+    sub: 'Click a key to change it, then press the new key, mouse button or wheel. Backspace clears it.',
+    width: 1080,
+    body: [columns, status],
+    foot: [reset, done],
     onClose: () => shell.closePanel(true),
   });
 
+  /** @type {null | {action: string, index: number, el: HTMLElement}} */
+  let capture = null;
+  let captureFrom = 0;
+  let statusTimer = 0;
+
+  function say(text) {
+    status.textContent = text;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => {
+      status.textContent = '';
+    }, 4000);
+  }
+
+  function labelOf(action) {
+    const row = (ctx.input?.getBindings?.() || []).find((b) => b.action === action);
+    return row ? row.label : action;
+  }
+
+  function bind(code) {
+    if (!capture) return;
+    const { action, index } = capture;
+    stopCapture();
+    if (!ctx.input?.isBindableCode?.(code)) {
+      say('That key is reserved.');
+      render();
+      return;
+    }
+    const taken = ctx.input.setBinding(action, index, code) || [];
+    const key = ctx.input.keyLabel(code);
+    if (taken.length > 0) say(`${key} now does ${labelOf(action)} (removed from ${taken.map(labelOf).join(', ')}).`);
+    else say(`${labelOf(action)}: ${key}.`);
+    if (code === 'ControlLeft' || code === 'ControlRight') say(`${key} bound. Careful: Ctrl + W closes the browser tab.`);
+    render();
+  }
+
+  function onKey(e) {
+    if (!capture) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.code === 'Escape') {
+      stopCapture();
+      render();
+      return;
+    }
+    if (e.code === 'Backspace' || e.code === 'Delete') {
+      const { action, index } = capture;
+      stopCapture();
+      ctx.input?.clearBinding?.(action, index);
+      say(`${labelOf(action)} cleared.`);
+      render();
+      return;
+    }
+    bind(e.code);
+  }
+
+  function onMouse(e) {
+    if (!capture || performance.now() - captureFrom < 120) return;
+    e.preventDefault();
+    e.stopPropagation();
+    bind(`Mouse${e.button | 0}`);
+  }
+
+  function onWheel(e) {
+    if (!capture) return;
+    e.preventDefault();
+    bind('Wheel');
+  }
+
+  function onContext(e) {
+    if (capture) e.preventDefault();
+  }
+
+  function startCapture(action, index, el) {
+    stopCapture();
+    capture = { action, index, el };
+    captureFrom = performance.now();
+    el.classList.add('is-capturing');
+    el.textContent = 'Press a key';
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('mousedown', onMouse, true);
+    window.addEventListener('wheel', onWheel, { capture: true, passive: false });
+    window.addEventListener('contextmenu', onContext, true);
+  }
+
+  function stopCapture() {
+    if (!capture) return;
+    capture.el.classList.remove('is-capturing');
+    capture = null;
+    window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('mousedown', onMouse, true);
+    window.removeEventListener('wheel', onWheel, { capture: true });
+    window.removeEventListener('contextmenu', onContext, true);
+  }
+
+  function slot(row, index) {
+    const code = row.codes[index];
+    const text = code ? row.keys[index] : '—';
+    if (!row.rebindable) return h('span.bl-kbd.sh-keys__fixed', { text: row.keys[index] || '' });
+    const el = h(`button.sh-keys__slot${code ? '' : '.is-empty'}`, {
+      type: 'button',
+      title: code ? `Change ${row.label} (${text})` : `Add a key for ${row.label}`,
+      text,
+      data: { sound: 'click' },
+    });
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      startCapture(row.action, index, el);
+    });
+    return el;
+  }
+
+  function rowEl(row) {
+    return h('div.sh-keys__row', null, [
+      h('div.sh-keys__label', null, [h('span.sh-keys__name', { text: row.label }), row.note ? h('span.sh-keys__note', { text: row.note }) : null]),
+      h('div.sh-keys__caps', null, row.rebindable ? [slot(row, 0), slot(row, 1)] : [slot(row, 0)]),
+    ]);
+  }
+
   function render() {
-    const bindings = ctx.input?.getBindings?.() || [];
-    if (bindings.length === 0) {
+    const rows = ctx.input?.getBindings?.() || [];
+    if (rows.length === 0) {
       columns.replaceChildren(h('p.sh-note', { text: 'Key bindings are not available right now.' }));
       return;
     }
-    const byAction = new Map(bindings.map((b) => [b.action, b]));
-    const used = new Set();
-    const groups = GROUPS.map(([title, actions]) => {
-      const rows = actions.filter((a) => byAction.has(a)).map((a) => (used.add(a), byAction.get(a)));
-      return [title, rows];
-    });
-    // A binding this list does not know yet still shows up.
-    for (const b of bindings) if (!used.has(b.action)) groups[groups.length - 1][1].push(b);
     columns.replaceChildren(
-      ...groups.filter(([, rows]) => rows.length > 0).map(([title, rows]) => h('section.sh-keys__group', null, [kicker(title), h('div.sh-keys__list', null, rows.map(bindingRow))])),
+      ...GROUPS.map(([group, title]) =>
+        h('section.sh-keys__group', null, [kicker(title), h('div.sh-keys__list', null, rows.filter((r) => r.group === group).map(rowEl))]),
+      ),
     );
   }
+
+  const off = ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
+    if (p && p.key === 'bindings' && view.el.isConnected && !capture) render();
+  });
 
   return {
     el: view.el,
     focusTarget: () => done,
-    show: render,
-    hide() {},
-    dispose() {},
+    show() {
+      status.textContent = '';
+      render();
+    },
+    hide() {
+      stopCapture();
+    },
+    /** Esc while waiting for a key cancels the wait instead of closing the panel. */
+    onEscape() {
+      if (!capture) return false;
+      stopCapture();
+      render();
+      return true;
+    },
+    dispose() {
+      stopCapture();
+      clearTimeout(statusTimer);
+      off();
+    },
   };
 }

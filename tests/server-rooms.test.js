@@ -371,7 +371,8 @@ test('Quick Play creates a public room with bots and starts at once; the next pl
   assert.equal(manager.size, 2);
   assert.ok(b.take().some((m) => m.t === S2C.MATCH_START), 'and straight into its match');
 
-  // After the match the room goes again by itself, so nobody waits on an absent host.
+  // After the match the room returns to the lobby and waits: a new match
+  // never starts by itself.
   manager.handle(a, { t: C2S.LOADED });
   manager.handle(b, { t: C2S.LOADED });
   const pumpFor = (ms) => {
@@ -384,19 +385,30 @@ test('Quick Play creates a public room with bots and starts at once; the next pl
   room.match.phaseEndsAt = room.match.time + 50;
   pumpFor(POSTMATCH_MS + 500);
   assert.equal(room.phase, 'lobby');
-  const lines = b.take().filter((m) => m.t === S2C.CHAT).map((m) => m.text);
-  assert.ok(lines.includes(`Next match starts in ${AUTO_START_MS / 1000} seconds`), 'the lobby is told');
-  // Somebody who arrives during the intermission is told how long is left of it.
-  pumpFor(AUTO_START_MS - 4000);
+  pumpFor(AUTO_START_MS + 5000);
+  assert.equal(room.phase, 'lobby', 'no automatic restart');
+  assert.equal(room.matchesPlayed, 1);
   const c = fakeConn();
   manager.handle(c, { t: C2S.QUICK_PLAY, name: 'Late' });
   assert.equal(c.roomCode, room.code);
-  const told = c.take().filter((m) => m.t === S2C.CHAT).map((m) => m.text);
-  assert.ok(told.some((t) => /^Next match starts in [45] seconds$/.test(t)), `the newcomer gets the countdown (${JSON.stringify(told)})`);
-  pumpFor(5000);
-  assert.equal(room.phase, 'match', 'the next match started without a host');
+  // The host starts the next one.
+  manager.handle(a, { t: C2S.START_MATCH });
+  assert.equal(room.phase, 'match');
   assert.equal(room.matchesPlayed, 2);
   assert.ok(c.take().some((m) => m.t === S2C.MATCH_START));
+
+  // Play Again: the host may start the next match straight from the end screen.
+  for (const conn of [a, b, c]) manager.handle(conn, { t: C2S.LOADED });
+  pumpFor(PREROUND_MS + 200);
+  room.match.phaseEndsAt = room.match.time + 50;
+  pumpFor(500);
+  assert.equal(room.match.phase, PHASE.POST);
+  b.take();
+  manager.handle(a, { t: C2S.START_MATCH });
+  assert.equal(room.phase, 'match');
+  assert.notEqual(room.match.phase, PHASE.POST, 'a fresh match replaced the finished one');
+  assert.equal(room.matchesPlayed, 3);
+  assert.ok(b.take().some((m) => m.t === S2C.MATCH_START), 'everyone goes into it');
 });
 
 test('Quick Play prefers a room that is playing over one on its end screen', () => {
@@ -427,10 +439,10 @@ test('Quick Play prefers a room that is playing over one on its end screen', () 
   assert.equal(b.roomCode, ending.code);
   const got = b.take();
   assert.ok(!got.some((m) => m.t === S2C.MATCH_START), 'no matchStart during the end screen');
-  const line = got.filter((m) => m.t === S2C.CHAT).map((m) => m.text).find((t) => /next one starts in about \d+ seconds/.test(t));
-  assert.ok(line, 'but it is told when the next match starts');
-  const seconds = Number(/(\d+) seconds/.exec(line)[1]);
-  assert.ok(seconds > AUTO_START_MS / 1000 && seconds <= (POSTMATCH_MS + AUTO_START_MS) / 1000, `end screen plus intermission (${seconds} s)`);
+  const line = got.filter((m) => m.t === S2C.CHAT).map((m) => m.text).find((t) => /match is ending \(\d+ s\): you will play the next one/.test(t));
+  assert.ok(line, 'but it is told that it plays the next match');
+  const seconds = Number(/\((\d+) s\)/.exec(line)[1]);
+  assert.ok(seconds >= 1 && seconds <= POSTMATCH_MS / 1000, `what is left of the end screen (${seconds} s)`);
 
   // A second public room in the middle of its match: one human only, but it plays now.
   const host = fakeConn();

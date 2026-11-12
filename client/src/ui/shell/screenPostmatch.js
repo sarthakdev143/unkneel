@@ -12,6 +12,8 @@ import { kicker } from './frame.js';
 import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ordinal, matchHonours } from './model.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
+/** How long the full-screen outcome holds before the results take over. */
+const SLAM_MS = 1900;
 const COLUMNS = [
   ['K', 'Kills', 'kills'],
   ['D', 'Deaths', 'deaths'],
@@ -82,6 +84,8 @@ export function createPostmatchScreen(ctx) {
     el.dataset.outcome = result;
     setText(banner, BANNER[result] || BANNER.draw);
     setText(line, winnerLine(r));
+    setText(slamWord, BANNER[result] || BANNER.draw);
+    setText(slamLine, r.mode === 'tdm' ? `${r.teamScores[0]}  —  ${r.teamScores[1]}` : winnerLine(r));
     setText(context, `${reasonLabel(r.reason)}  /  ${getMapMeta(r.mapId)?.name || r.mapId}  /  ${modeName(r.mode)}  /  ${formatClock(r.durationMs)}`);
 
     if (r.mode === 'tdm') {
@@ -155,18 +159,46 @@ export function createPostmatchScreen(ctx) {
     fitHonours();
   }
 
+  // The outcome lands first, full screen and at once (the "slam"), then
+  // gives way to the results. A click or any key skips it.
+  const slamWord = h('div.sh-post__slamword');
+  const slamLine = h('div.sh-post__slamline');
+  const slam = h('div.sh-post__slam', { 'aria-hidden': 'true' }, [h('div.sh-post__slambar'), slamWord, slamLine]);
+  const playAgain = button('Play again', { variant: 'primary', size: 'lg', icon: 'reload', sound: 'confirm', onClick: () => ctx.events.emit(EV.UI_START_MATCH, {}) });
+  const waitNote = h('span.sh-post__wait', { text: 'Waiting for the host' });
+  let slamTimer = 0;
+  const endSlam = () => {
+    clearTimeout(slamTimer);
+    slamTimer = 0;
+    el.classList.remove('is-slam');
+  };
+
   const el = h('div.sh-screen.sh-post', null, [
     h('div.sh-post__shade.sh-block'),
     h('header.sh-post__head.sh-block', { style: '--sh-i: 0' }, [h('div.sh-post__titles', null, [context, banner, line]), tally]),
     h('div.sh-post__body', null, [h('div.sh-post__left', null, [mvp, yours]), right]),
     h('footer.sh-post__foot.sh-block', { style: '--sh-i: 4' }, [
       button('Leave room', { variant: 'danger', icon: 'exit', sound: 'back', onClick: () => ctx.events.emit(EV.UI_LEAVE_ROOM, {}) }),
-      h('div.sh-post__return', null, [
-        h('div.sh-post__returntext', null, [h('span', { text: 'Returning to the lobby in' }), countdown]),
-        h('div.bl-bar.bl-bar--neutral.sh-post__returnbar', null, [countFill]),
+      h('div.sh-post__actions', null, [
+        h('div.sh-post__return', null, [
+          h('div.sh-post__returntext', null, [h('span', { text: 'Lobby in' }), countdown]),
+          h('div.bl-bar.bl-bar--neutral.sh-post__returnbar', null, [countFill]),
+        ]),
+        waitNote,
+        playAgain,
       ]),
     ]),
+    slam,
   ]);
+  el.addEventListener('pointerdown', () => {
+    if (slamTimer) endSlam();
+  });
+
+  function syncHost() {
+    const host = !!ctx.game?.isHost?.();
+    playAgain.classList.toggle('is-hidden', !host);
+    waitNote.classList.toggle('is-hidden', host);
+  }
 
   const offs = [
     ctx.events.on(EV.MATCH_END, (p) => {
@@ -174,7 +206,13 @@ export function createPostmatchScreen(ctx) {
       if (el.isConnected) render();
     }),
     ctx.events.on(EV.RESIZE, fitHonours),
+    ctx.events.on(EV.HOST_CHANGED, syncHost),
   ];
+  const onKey = () => {
+    if (slamTimer) endSlam();
+  };
+  window.addEventListener('keydown', onKey);
+  offs.push(() => window.removeEventListener('keydown', onKey));
 
   return {
     el,
@@ -183,10 +221,15 @@ export function createPostmatchScreen(ctx) {
       shownSeconds = -1;
       setText(countdown, '');
       countFill.style.transform = 'scaleX(1)';
+      syncHost();
       render();
+      el.classList.add('is-slam');
+      clearTimeout(slamTimer);
+      slamTimer = setTimeout(endSlam, SLAM_MS);
     },
     hide() {
       outcome = '';
+      endSlam();
     },
     update() {
       const r = ctx.game?.getResult?.();
@@ -202,6 +245,7 @@ export function createPostmatchScreen(ctx) {
       }
     },
     dispose() {
+      clearTimeout(slamTimer);
       for (const off of offs) off();
     },
   };

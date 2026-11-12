@@ -19,17 +19,44 @@ export function gaugeCells(magSize) {
 }
 const cellStr = strCache((n) => `${100 / n}%`);
 
-function equipCell(parent, key) {
+/** The inventory strip stays bright this long after a weapon change, then settles. */
+const INV_HOT_MS = 1800;
+
+function equipCell(parent) {
   const el = h('span', 'hud-equip', parent);
   const glyph = createGlyph(LETHAL_ID, 'hud-equip__glyph');
   el.append(glyph);
   const count = h('span', 'hud-equip__count', el);
-  h('span', 'hud-key', el, key);
-  return { el, glyph, setCount: intCell(count, 0), setEmpty: flag(el, 'is-empty') };
+  const key = h('span', 'hud-key', el);
+  return { el, glyph, setCount: intCell(count, 0), setEmpty: flag(el, 'is-empty'), setKey: textCell(key) };
+}
+
+/** One carried weapon in the inventory strip: key, silhouette, name, magazine / reserve. */
+function invRow(parent) {
+  const row = h('div', 'hud-inv__row', parent);
+  const key = h('span', 'hud-key hud-inv__key', row);
+  const glyph = createGlyph('kr7', 'hud-inv__glyph');
+  row.append(glyph);
+  const name = h('span', 'hud-inv__name', row);
+  const ammo = h('span', 'hud-inv__ammo', row);
+  return {
+    id: '',
+    ammoKey: -1,
+    glyph,
+    setKey: textCell(key),
+    setName: textCell(name),
+    setAmmo: textCell(ammo),
+    setActive: flag(row, 'is-active'),
+    setDry: flag(row, 'is-dry'),
+  };
 }
 
 export function createWeapon(hud) {
   const el = h('div', 'hud-weapon hud-plate is-hidden', hud.fade);
+  // Inventory: both weapons, always on screen, the one in hand (or coming up) lit.
+  const inv = h('div', 'hud-inv', el);
+  const rows = [invRow(inv), invRow(inv)];
+  const setInvHot = flag(inv, 'is-hot');
   const title = h('div', 'hud-weapon__title', el);
   const nameEl = h('span', 'hud-weapon__name', title);
   const modeEl = h('span', 'hud-tag hud-weapon__mode', title);
@@ -44,13 +71,10 @@ export function createWeapon(hud) {
   const gaugeFill = h('i', 'hud-weapon__gaugefill', gauge);
   h('b', 'hud-weapon__gaugecuts', gauge);
   const kit = h('div', 'hud-weapon__kit', el);
-  const lethal = equipCell(kit, 'G');
-  const tactical = equipCell(kit, 'F');
-  const alt = h('span', 'hud-weapon__alt', kit);
-  const altKey = h('span', 'hud-key', alt);
-  const altGlyph = createGlyph('p9', 'hud-weapon__altglyph');
-  alt.append(altGlyph);
-  const altName = h('span', 'hud-weapon__altname', alt);
+  const lethal = equipCell(kit);
+  const tactical = equipCell(kit);
+  /** Key labels follow the player's bindings. */
+  const keyOf = (action, fallback) => hud.ctx?.input?.keyFor?.(action) || fallback;
 
   const setHidden = flag(el, 'is-hidden', true);
   const setName = textCell(nameEl);
@@ -62,16 +86,15 @@ export function createWeapon(hud) {
   const setDry = flag(resEl, 'is-empty');
   const setSwitching = flag(el, 'is-switching');
   const setGauge = scaleCell(gaugeFill);
-  const setAltKey = textCell(altKey);
-  const setAltName = textCell(altName);
   const shotTick = pulse(magEl, [{ transform: 'translate3d(0,2px,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: 90 });
   const refill = pulse(ammo, [{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 200 });
   const swap = pulse(title, [{ opacity: 0, transform: 'translate3d(8px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: 180 });
 
   let weaponId = '';
-  let altId = '';
   let tacticalId = '';
   let lastMag = -1;
+  let lastWanted = -1;
+  let hotUntil = 0;
 
   return {
     update(S) {
@@ -89,14 +112,35 @@ export function createWeapon(hud) {
         lastMag = -1;
         swap.play();
       }
-      const other = s.weapons[s.slot === 0 ? 1 : 0];
-      if (other !== altId) {
-        altId = other;
-        setGlyph(altGlyph, other);
-        setAltName(WEAPONS[other] ? WEAPONS[other].name : '');
-      }
-      setAltKey(s.slot === 0 ? '2' : '1');
       setSwitching(s.nextSlot >= 0);
+
+      // Inventory strip: the weapon coming up is lit as soon as the switch starts.
+      const wanted = s.nextSlot >= 0 ? s.nextSlot : s.slot;
+      const now = typeof performance !== 'undefined' ? performance.now() : 0;
+      if (wanted !== lastWanted) {
+        if (lastWanted >= 0) hotUntil = now + INV_HOT_MS;
+        lastWanted = wanted;
+      }
+      setInvHot(now < hotUntil);
+      for (let i = 0; i < 2; i++) {
+        const r = rows[i];
+        const id = s.weapons[i];
+        if (id !== r.id) {
+          r.id = id;
+          setGlyph(r.glyph, id);
+          r.setName(WEAPONS[id] ? WEAPONS[id].name : '');
+        }
+        r.setKey(keyOf(i === 0 ? 'weapon1' : 'weapon2', String(i + 1)));
+        const ammoKey = s.ammo[i] * 100000 + s.reserve[i];
+        if (ammoKey !== r.ammoKey) {
+          r.ammoKey = ammoKey;
+          r.setAmmo(`${s.ammo[i]} / ${s.reserve[i]}`);
+        }
+        r.setActive(i === wanted);
+        r.setDry(s.ammo[i] === 0 && s.reserve[i] === 0);
+      }
+      lethal.setKey(keyOf('lethal', 'G'));
+      tactical.setKey(keyOf('tactical', 'F'));
 
       const mag = s.ammo[s.slot];
       const reserve = s.reserve[s.slot];
@@ -125,6 +169,8 @@ export function createWeapon(hud) {
     reset() {
       weaponId = '';
       lastMag = -1;
+      lastWanted = -1;
+      hotUntil = 0;
     },
   };
 }

@@ -256,6 +256,8 @@ export function createShell() {
     if (stack.length > 0) {
       // Some browsers also deliver the Esc that released the pointer lock (CONTRACT 9.12).
       if (top() === 'pause' && performance.now() - pauseOpenedAt < PAUSE_ESC_GUARD_MS) return true;
+      // A panel in the middle of something (the Controls panel waiting for a key) takes the Esc itself.
+      if (panels[top()]?.onEscape?.()) return true;
       sounds.play('back');
       closePanel(true);
       return true;

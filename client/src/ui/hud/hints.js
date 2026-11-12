@@ -48,13 +48,20 @@ export function createHints(hud) {
   const setReloading = meter(reloading.el);
 
   const reload = row(el, 'reload');
-  h('span', 'hud-key', reload.el, 'R');
+  const reloadKey = h('span', 'hud-key', reload.el, 'R');
   h('span', 'hud-hint__text', reload.el, 'Reload');
 
   const empty = row(el, 'empty');
   h('span', 'hud-hint__text', empty.el, 'No ammo');
-  h('span', 'hud-key', empty.el, 'Q');
+  const swapKey = h('span', 'hud-key', empty.el, 'Q');
   h('span', 'hud-hint__sub', empty.el, 'Swap weapon');
+  /** The key chips follow the player's bindings (read when a hint appears, not every frame). */
+  const syncKeys = () => {
+    const input = hud.ctx?.input;
+    if (!input?.keyFor) return;
+    reloadKey.textContent = input.keyFor('reload') || '—';
+    swapKey.textContent = input.keyFor('swap') || input.keyFor('weapon2') || '—';
+  };
 
   const low = row(el, 'low');
   h('span', 'hud-hint__text', low.el, 'Low ammo');
@@ -86,6 +93,7 @@ export function createHints(hud) {
     update(S) {
       const next = pick(S);
       if (next !== active) {
+        if (next === RELOAD_HINT || next === NO_AMMO) syncKeys();
         if (rows[active]) rows[active].show(false);
         if (rows[next]) rows[next].show(true);
         active = next;

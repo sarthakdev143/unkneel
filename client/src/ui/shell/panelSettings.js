@@ -22,11 +22,13 @@ const TABS = [
 /** Every row: the Settings key, its label and the control that edits it. */
 const ROWS = {
   controls: [
+    { key: 'bindings', label: 'Key bindings', type: 'link', action: 'Customise keys' },
     { key: 'sensitivity', label: 'Mouse sensitivity', type: 'slider', min: 0.1, max: 10, step: 0.05, format: (n) => n.toFixed(2) },
     { key: 'adsSensitivity', label: 'Aim sensitivity', type: 'slider', min: 0.2, max: 2, step: 0.05, format: (n) => `${n.toFixed(2)}x` },
     { key: 'invertY', label: 'Invert vertical look', type: 'toggle' },
     { key: 'adsToggle', label: 'Aim', type: 'choice', options: HOLD_TOGGLE },
     { key: 'crouchToggle', label: 'Crouch', type: 'choice', options: HOLD_TOGGLE },
+    { key: 'sprintToggle', label: 'Sprint', type: 'choice', options: [{ value: false, label: 'Hold' }, { value: true, label: 'Tap' }] },
   ],
   video: [
     { key: 'quality', label: 'Graphics quality', type: 'choice', wide: true, options: ['auto', 'low', 'medium', 'high', 'ultra'].map((q) => ({ value: q, label: q })) },
@@ -54,6 +56,14 @@ export function createSettingsPanel(ctx, shell) {
   function buildRow(row) {
     let control;
     let state = null;
+    if (row.type === 'link') {
+      // Opens another panel on top of this one; Done there comes back here.
+      const btn = button(row.action, { size: 'sm', iconEnd: 'chevron', sound: 'click', onClick: () => ctx.events.emit(EV.UI_OPEN_PANEL, { panel: 'controls' }) });
+      return h('div.sh-settings__row', null, [
+        h('div.sh-settings__text', null, [h('span.sh-settings__label', { text: row.label }), h('span.sh-settings__note', { text: SETTING_NOTES[row.key] || '' })]),
+        h('div.sh-settings__control', null, [btn]),
+      ]);
+    }
     if (row.type === 'slider') {
       control = slider({ min: row.min, max: row.max, step: row.step, value: ctx.settings.get(row.key), label: row.label, format: row.format, onInput: (n) => set(row.key, n) });
     } else if (row.type === 'toggle') {

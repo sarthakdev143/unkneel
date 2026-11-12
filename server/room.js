@@ -18,7 +18,10 @@ const ROOM_PING_MISSES = 15;
 const LOADING_PING_MISSES = 30;
 
 const MODES = { tdm, ffa };
-/** A Quick Play room starts its next match by itself this long after returning to the lobby. */
+/**
+ * Kept for callers that schedule a start themselves; rooms no longer start a
+ * match on their own after one ends (players found that surprising).
+ */
 export const AUTO_START_MS = 8000;
 /** A lobby nobody has touched for this long is closed and its players sent back to the menu. */
 export const LOBBY_IDLE_MS = 15 * 60000;
@@ -207,9 +210,7 @@ export class Room {
     let text = '';
     if (this.match && this.match.phase === PHASE.POST) {
       const left = Math.max(0, this.match.phaseEndsAt - this.match.time);
-      text = this.autoStart && this.settings.isPublic
-        ? `The match is ending: the next one starts in about ${Math.ceil((left + AUTO_START_MS) / 1000)} seconds`
-        : 'The match is ending: you will play the next one';
+      text = `The match is ending (${Math.max(1, Math.ceil(left / 1000))} s): you will play the next one`;
     } else if (!this.match && this.autoStartAt > now) {
       text = `Next match starts in ${Math.max(1, Math.ceil((this.autoStartAt - now) / 1000))} seconds`;
     }
@@ -304,8 +305,22 @@ export class Room {
 
   startMatch(id) {
     if (id !== this.hostId) return fail(ERR.NOT_HOST);
+    // "Play again" from the end screen: the finished match is closed at once
+    // and the next one starts, instead of waiting out the results countdown.
+    if (this.phase === 'match' && this.match && this.match.phase === PHASE.POST) {
+      this._toLobby();
+      this._rotateQuickPlayMap();
+      return this._begin();
+    }
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'A match is already running.');
     return this._begin();
+  }
+
+  /** Quick Play rooms move on to the next map between matches. */
+  _rotateQuickPlayMap() {
+    if (!this.autoStart || !this.settings.isPublic) return;
+    const maps = selectableMaps().map((m) => m.id);
+    if (maps.length > 1) this.settings = { ...this.settings, mapId: maps[(maps.indexOf(this.settings.mapId) + 1) % maps.length] };
   }
 
   /** Create the match and send everyone into it. */
@@ -422,13 +437,10 @@ export class Room {
   /** Called by the match when its post-match time is over. */
   onMatchEnded() {
     this._toLobby();
-    if (this.autoStart && this.settings.isPublic) {
-      // Quick Play rooms rotate through the maps and go again without waiting for a host.
-      const maps = selectableMaps().map((m) => m.id);
-      if (maps.length > 1) this.settings = { ...this.settings, mapId: maps[(maps.indexOf(this.settings.mapId) + 1) % maps.length] };
-      this.autoStartAt = this.now() + AUTO_START_MS;
-      this.systemChat(`Next match starts in ${Math.round(AUTO_START_MS / 1000)} seconds`);
-    }
+    // Quick Play rooms rotate through the maps, but the next match never
+    // starts by itself: players come back to the lobby and the host starts
+    // it (or uses Play Again on the end screen).
+    this._rotateQuickPlayMap();
     this.broadcastState();
   }
 

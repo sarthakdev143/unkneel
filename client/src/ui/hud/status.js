@@ -24,6 +24,7 @@ export function createStatus(hud) {
   const lineEnter = pulse(line, ENTER, { duration: 200 });
   let lineUntil = 0;
   let waiting = false;
+  let lastKeyPhase = -1;
 
   function show(title, sub, tone, ms) {
     setTitle(title);
@@ -49,7 +50,7 @@ export function createStatus(hud) {
   h('span', 'hud-pre__countlabel', countWrap, 'Match begins in');
   const countEl = h('span', 'hud-pre__num', countWrap);
   const loadout = h('div', 'hud-pre__hint', lower);
-  h('span', 'hud-key', loadout, 'L');
+  const loadoutKey = h('span', 'hud-key', loadout, 'L');
   h('span', null, loadout, 'Change loadout');
   const setKicker = textCell(kicker);
   const setTeam = textCell(teamEl);
@@ -163,6 +164,10 @@ export function createStatus(hud) {
     /** Dev / preview entry: show any line. */
     show,
     update(S) {
+      if (S.phase !== lastKeyPhase) {
+        lastKeyPhase = S.phase;
+        loadoutKey.textContent = hud.ctx?.input?.keyFor?.('loadout') || 'L';
+      }
       // Status line: WAITING FOR PLAYERS holds while the phase is LOADING; anything else times out.
       if (S.phase === PHASE.LOADING) {
         if (!waiting) {

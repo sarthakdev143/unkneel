@@ -446,6 +446,121 @@ td.sh-board__score {
 .sh-post .sh-post__returnbar > span {
   transition: transform 1s linear;
 }
+.sh-post__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-5);
+}
+.sh-post__actions .sh-post__return {
+  width: calc(180 * var(--u));
+}
+.sh-post__wait {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-sm);
+  letter-spacing: var(--bl-tracking-wider);
+  text-transform: uppercase;
+}
+.sh-post__actions .is-hidden {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- slam -- */
+/* The outcome, full screen, the instant the match ends; the results follow. */
+.sh-post__slam {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(14 * var(--u));
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--bl-color-bg) 55%, transparent) 0%, color-mix(in srgb, var(--bl-color-bg) 85%, transparent) 70%);
+  transition: opacity 220ms var(--bl-ease-in);
+}
+.sh-post.is-slam .sh-post__slam {
+  opacity: 1;
+  transition: none;
+}
+.sh-post.is-slam > .sh-block {
+  opacity: 0;
+  transition: none;
+}
+.sh-post__slambar {
+  width: calc(120 * var(--u));
+  height: calc(4 * var(--u));
+  background: var(--sh-outcome);
+}
+.sh-post__slamword {
+  color: var(--sh-outcome);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(150 * var(--u));
+  letter-spacing: 0.22em;
+  line-height: 0.9;
+  padding-left: 0.22em; /* optical centring of the tracked word */
+  text-transform: uppercase;
+  text-shadow: 0 calc(6 * var(--u)) calc(40 * var(--u)) rgba(0, 0, 0, 0.6);
+}
+.sh-post__slamline {
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-2xl);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.sh-post.is-slam .sh-post__slamword {
+  animation: sh-slam-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.sh-post.is-slam .sh-post__slambar {
+  animation: sh-slam-bar 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.sh-post.is-slam .sh-post__slamline {
+  animation: sh-slam-line 420ms 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes sh-slam-in {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+    letter-spacing: 0.5em;
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    letter-spacing: 0.22em;
+  }
+}
+@keyframes sh-slam-bar {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes sh-slam-line {
+  from {
+    opacity: 0;
+    transform: translateY(calc(12 * var(--u)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-post.is-slam .sh-post__slamword,
+  .sh-post.is-slam .sh-post__slambar,
+  .sh-post.is-slam .sh-post__slamline {
+    animation: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .sh-post .sh-post__returnbar > span {
     transition: none;

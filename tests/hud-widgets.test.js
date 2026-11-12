@@ -199,7 +199,11 @@ test('weapon cluster: name, fire mode, magazine, reserve, equipment and the othe
   assert.equal(h.text('hud-weapon__mode'), primary.fireModeLabel);
   assert.equal(h.text('hud-weapon__mag'), String(primary.magSize));
   assert.equal(h.text('hud-weapon__res'), String(primary.reserve));
-  assert.equal(h.text('hud-weapon__altname'), secondary.name);
+  // The inventory strip lists both weapons and lights the one in hand.
+  const names = h.el('hud-inv').querySelectorAll('.hud-inv__name').map((n) => h.dom.textOf(n));
+  assert.deepEqual(names, [primary.name, secondary.name]);
+  const lit = () => h.el('hud-inv').querySelectorAll('.hud-inv__row').map((n) => n.classList.contains('is-active'));
+  assert.deepEqual(lit(), [true, false]);
   const counts = h.el('hud-weapon__kit').querySelectorAll('.hud-equip__count').map((n) => h.dom.textOf(n));
   assert.deepEqual(counts, [String(h.game.state.lethalCount), String(h.game.state.tacticalCount)]);
   // Low and empty magazine states, then the swap to the secondary.
@@ -214,7 +218,7 @@ test('weapon cluster: name, fire mode, magazine, reserve, equipment and the othe
   h.game.state.slot = 1;
   h.frames(1);
   assert.equal(h.text('hud-weapon__name'), secondary.name);
-  assert.equal(h.text('hud-weapon__altname'), primary.name);
+  assert.deepEqual(lit(), [false, true]);
   assert.equal(h.text('hud-weapon__mag'), String(secondary.magSize));
   h.ok();
 });

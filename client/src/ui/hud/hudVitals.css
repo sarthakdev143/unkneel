@@ -260,15 +260,75 @@
   min-width: 1ch;
   font-size: var(--hud-md);
 }
-.hud-weapon__alt {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--hud-px) * 7);
-  padding-left: calc(var(--hud-px) * 14);
-  border-left: 1px solid var(--bl-color-rule-strong);
-  color: var(--bl-color-text-dim);
-  white-space: nowrap;
+/* ---------------------------------------------------------- inventory -- */
+/* Both carried weapons, always visible: the one in hand (or coming up) is
+   lit with an accent edge, the other sits back. A weapon change lights the
+   whole strip for a moment so the swap reads at a glance. */
+.hud-inv {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: calc(var(--hud-px) * 3);
+  padding-bottom: calc(var(--hud-px) * 8);
+  border-bottom: 1px solid var(--bl-color-rule);
+  opacity: 0.78;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
 }
-.hud-weapon__altglyph {
+.hud-inv.is-hot {
+  opacity: 1;
+}
+.hud-inv__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: calc(var(--hud-px) * 9);
+  height: calc(var(--hud-px) * 24);
+  padding: 0 calc(var(--hud-px) * 8) 0 calc(var(--hud-px) * 10);
+  color: var(--bl-color-text-dim);
+  font-size: var(--hud-sm);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: color var(--bl-dur-fast) var(--bl-ease), background var(--bl-dur-fast) var(--bl-ease);
+}
+.hud-inv__row::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: calc(var(--hud-px) * 3);
+  bottom: calc(var(--hud-px) * 3);
+  width: calc(var(--hud-px) * 3);
+  background: transparent;
+  transition: background var(--bl-dur-fast) var(--bl-ease);
+}
+.hud-inv__row.is-active {
+  color: var(--bl-color-text);
+  background: linear-gradient(to right, rgba(232, 163, 61, 0.16), rgba(232, 163, 61, 0));
+}
+.hud-inv__row.is-active::before {
+  background: var(--bl-color-accent);
+}
+.hud-inv__row.is-dry .hud-inv__ammo {
+  color: var(--bl-color-danger);
+}
+.hud-inv__key {
+  min-width: calc(var(--hud-px) * 16);
+  height: calc(var(--hud-px) * 16);
+  font-size: calc(var(--hud-px) * 10);
+}
+.hud-inv__row.is-active .hud-inv__key {
+  border-color: var(--bl-color-accent);
+  color: var(--bl-color-accent);
+}
+.hud-inv__glyph {
   --hud-glyph-h: calc(var(--hud-px) * 13);
+}
+.hud-inv__name {
+  font-weight: var(--bl-weight-semibold);
+}
+.hud-inv__ammo {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }

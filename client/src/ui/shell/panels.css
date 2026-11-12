@@ -128,6 +128,57 @@
   flex: none;
   gap: var(--bl-space-1);
 }
+/* A rebindable key slot: reads as a keycap, behaves as a button. */
+.sh-keys__slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(64 * var(--u));
+  height: calc(28 * var(--u));
+  padding: 0 calc(8 * var(--u));
+  background: var(--bl-color-panel-raised);
+  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  border-bottom-width: calc(2 * var(--u));
+  border-radius: var(--bl-radius-2);
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-sm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color var(--bl-dur-fast) var(--bl-ease), background var(--bl-dur-fast) var(--bl-ease), color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-keys__slot:hover,
+.sh-keys__slot:focus-visible {
+  border-color: var(--bl-color-accent);
+  outline: none;
+}
+.sh-keys__slot.is-empty {
+  color: var(--bl-color-text-faint);
+  border-style: dashed;
+}
+.sh-keys__slot.is-capturing {
+  background: var(--bl-color-accent);
+  border-color: var(--bl-color-accent);
+  color: var(--bl-color-accent-ink);
+  animation: sh-keys-blink 0.9s steps(2, jump-none) infinite;
+}
+@keyframes sh-keys-blink {
+  50% {
+    background: var(--bl-color-accent-dim);
+    color: var(--bl-color-text);
+  }
+}
+.sh-keys__fixed {
+  min-width: calc(64 * var(--u));
+  opacity: 0.7;
+}
+.sh-keys__status {
+  min-height: 1.4em;
+  margin-top: var(--bl-space-3);
+  color: var(--bl-color-accent);
+}
 
 /* --------------------------------------------------------------- pause -- */
 .sh-pause__info {

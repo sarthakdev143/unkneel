@@ -39,7 +39,7 @@ export function createDeathCard(hud) {
   const button = h('button', 'hud-death__loadout', foot);
   button.type = 'button';
   button.tabIndex = -1;
-  h('span', 'hud-key', button, 'L');
+  const loadoutKey = h('span', 'hud-key', button, 'L');
   h('span', null, button, 'Change loadout');
   const nextEl = h('span', 'hud-death__next', foot);
 
@@ -103,7 +103,10 @@ export function createDeathCard(hud) {
     update(S) {
       const info = S.alive ? null : S.game.getDeathInfo();
       const on = !!info && S.view.active;
-      if (setOn(on) && on) enter.play();
+      if (setOn(on) && on) {
+        enter.play();
+        loadoutKey.textContent = hud.ctx?.input?.keyFor?.('loadout') || 'L';
+      }
       if (!on) {
         lastRespawnAt = -1;
         return;

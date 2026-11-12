@@ -5,6 +5,7 @@
 import { EV } from '../../../shared/events.js';
 import { sanitizeName } from '../../../shared/protocol.js';
 import { sanitizeLoadout, loadoutsEqual, DEFAULT_LOADOUT } from '../../../shared/loadouts.js';
+import { cleanBindings, defaultBindings } from './bindings.js';
 
 /** @typedef {import('../../../shared/types.js').Settings} Settings */
 
@@ -42,12 +43,20 @@ const SCHEMA = {
   crouchToggle: bool(false),
   showFps: bool(false),
   showPing: bool(true),
+  // Tap sprint once and keep sprinting while moving forward (the PC shooter default); false = hold.
+  sprintToggle: bool(true),
+  bindings: { def: defaultBindings(), clean: (v) => cleanBindings(v) },
 };
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SCHEMA));
 
-const same = (a, b) => (a && typeof a === 'object' ? loadoutsEqual(a, b) : a === b);
-const copy = (v) => (v && typeof v === 'object' ? { ...v } : v);
+const same = (a, b) => {
+  if (!a || typeof a !== 'object') return a === b;
+  if (Object.prototype.hasOwnProperty.call(a, 'primary')) return loadoutsEqual(a, b);
+  return JSON.stringify(a) === JSON.stringify(b);
+};
+/** Values are plain data: objects (loadout, bindings with their arrays) are copied deeply. */
+const copy = (v) => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
 
 /**
  * @param {object} opts

@@ -1,57 +1,17 @@
 // ctx.input: keyboard, mouse and pointer lock mapped to BUTTON bits and UI
 // actions (CONTRACT 7.7, 9.1). The simulation only ever sees held bits: toggle
-// options, the press latch and the input mode are all resolved here.
+// options, the sprint latch, the press latch, the player's own key bindings
+// (bindings.js, the `bindings` setting) and the input mode are all resolved
+// here.
 
 import { EV } from '../../../shared/events.js';
 import { BUTTON } from '../../../shared/constants.js';
+import { ACTIONS, actionDef, cleanBindings, defaultBindings, keyLabel, isBindableCode, MAX_KEYS_PER_ACTION } from './bindings.js';
 
-/** Physical key (KeyboardEvent.code) -> BUTTON bit. */
-const KEY_BUTTONS = {
-  KeyW: BUTTON.FORWARD,
-  KeyS: BUTTON.BACK,
-  KeyA: BUTTON.LEFT,
-  KeyD: BUTTON.RIGHT,
-  Space: BUTTON.JUMP,
-  ControlLeft: BUTTON.CROUCH,
-  ControlRight: BUTTON.CROUCH,
-  KeyC: BUTTON.CROUCH,
-  ShiftLeft: BUTTON.SPRINT,
-  ShiftRight: BUTTON.SPRINT,
-  KeyR: BUTTON.RELOAD,
-  KeyV: BUTTON.MELEE,
-  KeyG: BUTTON.LETHAL,
-  KeyF: BUTTON.TACTICAL,
-};
-/** Physical key -> UI action carried by INPUT_ACTION. */
-const KEY_ACTIONS = { Tab: 'scoreboard', Enter: 'chat_all', NumpadEnter: 'chat_all', KeyY: 'chat_team', KeyL: 'loadout', Escape: 'pause' };
-const OTHER_BOUND = new Set(['Digit1', 'Digit2', 'KeyQ', 'KeyM']);
-const MOUSE_FIRE = 0;
-const MOUSE_ADS = 2;
-
-/** Display order for the Controls screen. */
-const BINDINGS = Object.freeze(
-  [
-    ['move', 'Move', ['W', 'A', 'S', 'D']],
-    ['look', 'Look', ['Mouse']],
-    ['fire', 'Fire', ['LMB']],
-    ['ads', 'Aim', ['RMB']],
-    ['sprint', 'Sprint', ['Shift']],
-    ['crouch', 'Crouch / slide while sprinting', ['Ctrl', 'C']],
-    ['jump', 'Jump', ['Space']],
-    ['reload', 'Reload', ['R']],
-    ['switch', 'Switch weapon', ['1', '2', 'Wheel']],
-    ['last', 'Last weapon', ['Q']],
-    ['lethal', 'Lethal (hold to cook)', ['G']],
-    ['tactical', 'Tactical', ['F']],
-    ['melee', 'Melee', ['V']],
-    ['scoreboard', 'Scoreboard', ['Tab']],
-    ['chat_all', 'Chat (all)', ['Enter']],
-    ['chat_team', 'Chat (team)', ['Y']],
-    ['loadout', 'Loadout (while dead or before the round)', ['L']],
-    ['pause', 'Pause', ['Esc']],
-    ['mute', 'Mute', ['M']],
-  ].map(([action, label, keys]) => Object.freeze({ action, label, keys: Object.freeze(keys) })),
-);
+/** UI actions carried by INPUT_ACTION. */
+const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'loadout']);
+/** A trackpad or a free-spinning wheel sends bursts: one weapon change per this many ms. */
+const WHEEL_GAP_MS = 140;
 
 function isEditable(target) {
   if (!target || typeof target !== 'object') return false;
@@ -68,12 +28,16 @@ function isEditable(target) {
 export function createInput({ ctx, win, doc }) {
   const { events, params } = ctx;
   const canvas = ctx.dom.canvas;
+  /** Codes held right now: keyboard codes and 'Mouse0'..'Mouse4'. */
   /** @type {Set<string>} */
-  const heldKeys = new Set();
-  let mouseFire = false;
-  let mouseAds = false;
+  const heldCodes = new Set();
+  /** @type {Record<string, string[]>} */
+  let bindings = defaultBindings();
+  /** @type {Map<string, string[]>} code -> actions bound to it */
+  let byCode = new Map();
   let adsLatched = false;
   let crouchLatched = false;
+  let sprintLatched = false;
   let pressLatch = 0;
   let lookX = 0;
   let lookY = 0;
@@ -83,6 +47,7 @@ export function createInput({ ctx, win, doc }) {
   let chatOpen = false;
   let gestureSeen = false;
   let scoreboardDown = false;
+  let lastWheelAt = -1e9;
   /** @type {'game'|'ui'|'chat'} */
   let mode = 'ui';
   /** @type {null|((frame: any) => {buttons:number, dx:number, dy:number, slot:number})} */
@@ -90,6 +55,26 @@ export function createInput({ ctx, win, doc }) {
   let overrideButtons = 0;
   const actionPayload = { action: 'pause', down: false };
   const lockPayload = { locked: false };
+
+  function rebuild() {
+    bindings = cleanBindings(ctx.settings?.get?.('bindings'));
+    byCode = new Map();
+    for (const def of ACTIONS) {
+      for (const code of bindings[def.action] || []) {
+        const list = byCode.get(code);
+        if (list) list.push(def.action);
+        else byCode.set(code, [def.action]);
+      }
+    }
+  }
+  rebuild();
+
+  const actionsOf = (code) => byCode.get(code) || null;
+  const isHeld = (action) => {
+    for (const code of bindings[action] || []) if (heldCodes.has(code)) return true;
+    return false;
+  };
+  const sprintToggle = () => ctx.settings.get('sprintToggle') !== false;
 
   const inMatchState = () => {
     const state = ctx.app?.getState?.();
@@ -113,6 +98,7 @@ export function createInput({ ctx, win, doc }) {
       if (wasGame) {
         // Nothing pressed for the game may leak into (or back out of) the UI.
         clearLatches();
+        sprintLatched = false;
         pressLatch = 0;
         lookX = 0;
         lookY = 0;
@@ -123,17 +109,31 @@ export function createInput({ ctx, win, doc }) {
 
   function heldBits() {
     let bits = 0;
-    for (const code of heldKeys) bits |= KEY_BUTTONS[code] || 0;
-    if (mouseFire) bits |= BUTTON.FIRE;
+    for (const code of heldCodes) {
+      const list = byCode.get(code);
+      if (!list) continue;
+      for (const action of list) bits |= actionDef(action)?.bit || 0;
+    }
     const adsToggle = ctx.settings.get('adsToggle');
     const crouchToggle = ctx.settings.get('crouchToggle');
-    if (adsToggle ? adsLatched : mouseAds) bits |= BUTTON.ADS;
+    bits &= ~BUTTON.ADS;
+    if (adsToggle ? adsLatched : isHeld('ads')) bits |= BUTTON.ADS;
     if (crouchToggle) bits = crouchLatched ? bits | BUTTON.CROUCH : bits & ~BUTTON.CROUCH;
+    // Tap-to-sprint: one press keeps the sprint going for as long as the
+    // player keeps moving forward; stopping, aiming or firing ends it.
+    if (sprintLatched) {
+      if ((bits & BUTTON.FORWARD) === 0) sprintLatched = false;
+      else bits |= BUTTON.SPRINT;
+    }
     return bits;
   }
 
   function pressBit(bit) {
-    if (bit === BUTTON.SPRINT) clearLatches(); // a toggled aim or crouch must never block sprinting
+    if (bit === BUTTON.SPRINT) {
+      clearLatches(); // a toggled aim or crouch must never block sprinting
+      if (sprintToggle()) sprintLatched = true;
+    }
+    if (bit === BUTTON.ADS || bit === BUTTON.FIRE) sprintLatched = false;
     if (bit === BUTTON.CROUCH && ctx.settings.get('crouchToggle')) {
       crouchLatched = !crouchLatched;
       if (!crouchLatched) return;
@@ -157,40 +157,64 @@ export function createInput({ ctx, win, doc }) {
     events.emit(EV.FIRST_GESTURE, {});
   }
 
+  /** A fresh press of an action in game mode. */
+  function press(action) {
+    const def = actionDef(action);
+    if (def?.bit) {
+      pressBit(def.bit);
+      return;
+    }
+    switch (action) {
+      case 'weapon1':
+        desiredSlot = 0;
+        break;
+      case 'weapon2':
+        desiredSlot = 1;
+        break;
+      case 'swap':
+        desiredSlot = desiredSlot === 0 ? 1 : 0;
+        break;
+      case 'mute':
+        ctx.settings.set('muted', !ctx.settings.get('muted'));
+        break;
+      default:
+        if (UI_ACTIONS.has(action)) {
+          if (action === 'scoreboard') scoreboardDown = true;
+          emitAction(action, true);
+        }
+    }
+  }
+
   function onKeyDown(e) {
     gesture();
     if (e.defaultPrevented || isEditable(e.target)) return;
     const code = e.code;
-    const bit = KEY_BUTTONS[code] || 0;
-    const fresh = !e.repeat && !heldKeys.has(code);
-    if (bit) heldKeys.add(code);
+    const list = actionsOf(code);
+    const fresh = !e.repeat && !heldCodes.has(code);
+    if (list) heldCodes.add(code);
     if (refreshMode() !== 'game') return;
-    const action = KEY_ACTIONS[code];
-    if (bit || action || OTHER_BOUND.has(code)) e.preventDefault?.();
+    if (list || code === 'Escape') e.preventDefault?.();
     if (!fresh) return;
-    if (bit) pressBit(bit);
-    else if (code === 'Digit1') desiredSlot = 0;
-    else if (code === 'Digit2') desiredSlot = 1;
-    else if (code === 'KeyQ') desiredSlot = desiredSlot === 0 ? 1 : 0;
-    else if (code === 'KeyM') ctx.settings.set('muted', !ctx.settings.get('muted'));
-    else if (action === 'pause') {
+    if (code === 'Escape') {
       // With the pointer locked the browser consumes Esc and drops the lock;
       // POINTER_LOCK then opens the pause menu. Only the unlocked case is ours.
       if (!locked) emitAction('pause', true);
-    } else if (action) {
-      if (action === 'scoreboard') scoreboardDown = true;
-      emitAction(action, true);
+      return;
     }
+    if (list) for (const action of list) press(action);
+  }
+
+  function releaseScoreboard() {
+    if (!scoreboardDown) return;
+    scoreboardDown = false;
+    emitAction('scoreboard', false);
   }
 
   function onKeyUp(e) {
     const code = e.code;
-    heldKeys.delete(code);
+    heldCodes.delete(code);
     // The release of the scoreboard is always delivered so it can never stick.
-    if (code === 'Tab' && scoreboardDown) {
-      scoreboardDown = false;
-      emitAction('scoreboard', false);
-    }
+    if (scoreboardDown && actionsOf(code)?.includes('scoreboard') && !isHeld('scoreboard')) releaseScoreboard();
   }
 
   function onMouseDown(e) {
@@ -202,18 +226,22 @@ export function createInput({ ctx, win, doc }) {
       return;
     }
     e.preventDefault?.();
-    if (e.button === MOUSE_FIRE) {
-      mouseFire = true;
-      pressBit(BUTTON.FIRE);
-    } else if (e.button === MOUSE_ADS) {
-      mouseAds = true;
-      pressBit(BUTTON.ADS);
-    }
+    const code = `Mouse${e.button | 0}`;
+    const list = actionsOf(code);
+    if (!list) return;
+    const fresh = !heldCodes.has(code);
+    heldCodes.add(code);
+    if (fresh) for (const action of list) press(action);
   }
 
   function onMouseUp(e) {
-    if (e.button === MOUSE_FIRE) mouseFire = false;
-    else if (e.button === MOUSE_ADS) mouseAds = false;
+    const code = `Mouse${e.button | 0}`;
+    heldCodes.delete(code);
+    if (scoreboardDown && actionsOf(code)?.includes('scoreboard') && !isHeld('scoreboard')) releaseScoreboard();
+  }
+
+  function dropMouseButtons() {
+    for (const code of [...heldCodes]) if (code.startsWith('Mouse')) heldCodes.delete(code);
   }
 
   function onMouseMove(e) {
@@ -225,8 +253,12 @@ export function createInput({ ctx, win, doc }) {
   function onWheel(e) {
     if (mode !== 'game' || e.target !== canvas) return;
     e.preventDefault?.();
-    if (e.deltaY > 0) desiredSlot = 1;
-    else if (e.deltaY < 0) desiredSlot = 0;
+    if (!e.deltaY) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastWheelAt < WHEEL_GAP_MS) return;
+    lastWheelAt = now;
+    const list = actionsOf('Wheel');
+    if (list) for (const action of list) press(action);
   }
 
   function onContextMenu(e) {
@@ -241,11 +273,8 @@ export function createInput({ ctx, win, doc }) {
    */
   function onLockChange() {
     const now = doc.pointerLockElement === canvas;
-    if (!now) {
-      // Browsers swallow the mouse-up of buttons held while the lock drops.
-      mouseFire = false;
-      mouseAds = false;
-    }
+    // Browsers swallow the mouse-up of buttons held while the lock drops.
+    if (!now) dropMouseButtons();
     const changed = now !== locked;
     locked = now;
     refreshMode();
@@ -255,14 +284,10 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function onBlur() {
-    heldKeys.clear();
-    mouseFire = false;
-    mouseAds = false;
+    heldCodes.clear();
     pressLatch = 0;
-    if (scoreboardDown) {
-      scoreboardDown = false;
-      emitAction('scoreboard', false);
-    }
+    sprintLatched = false;
+    releaseScoreboard();
   }
 
   function requestPointerLock() {
@@ -313,12 +338,30 @@ export function createInput({ ctx, win, doc }) {
     events.on(EV.UI_REQUEST_POINTER_LOCK, () => {
       if (inMatchState()) requestPointerLock();
     }),
-    events.on(EV.LOCAL_DIED, clearLatches),
-    events.on(EV.LOCAL_SPAWNED, clearLatches),
+    events.on(EV.LOCAL_DIED, () => {
+      clearLatches();
+      sprintLatched = false;
+    }),
+    events.on(EV.LOCAL_SPAWNED, () => {
+      clearLatches();
+      sprintLatched = false;
+    }),
     events.on(EV.APP_STATE, () => {
       refreshMode();
     }),
+    events.on(EV.SETTINGS_CHANGED, (p) => {
+      if (p && p.key === 'bindings') {
+        rebuild();
+        heldCodes.clear();
+      }
+    }),
   ];
+
+  /** Write a new bindings object through the settings (validated, persisted, announced). */
+  function commit(next) {
+    ctx.settings.set('bindings', next);
+    rebuild();
+  }
 
   return {
     /** Step 2 of the frame: settle the mode and run the dev override, if any. */
@@ -362,7 +405,66 @@ export function createInput({ ctx, win, doc }) {
     requestPointerLock,
     exitPointerLock,
     isDown: (action) => (action === 'scoreboard' ? scoreboardDown : false),
-    getBindings: () => BINDINGS,
+    /**
+     * Every action with its current keys, in display order, plus the two
+     * fixed ones (look, pause). `keys` are labels, `codes` the raw codes.
+     */
+    getBindings() {
+      const rows = ACTIONS.map((def) => ({
+        action: def.action,
+        label: def.label,
+        note: def.note || '',
+        group: def.group,
+        rebindable: true,
+        codes: (bindings[def.action] || []).slice(),
+        keys: (bindings[def.action] || []).map(keyLabel),
+      }));
+      rows.splice(4, 0, { action: 'look', label: 'Look', note: '', group: 'move', rebindable: false, codes: [], keys: ['Mouse'] });
+      rows.push({ action: 'pause', label: 'Pause', note: '', group: 'ui', rebindable: false, codes: ['Escape'], keys: ['Esc'] });
+      return rows;
+    },
+    /** Label of the first key bound to an action ('' when unbound): HUD hints. */
+    keyFor(action) {
+      if (action === 'pause') return 'Esc';
+      const code = (bindings[action] || [])[0];
+      return code ? keyLabel(code) : '';
+    },
+    keyLabel,
+    isBindableCode,
+    /**
+     * Bind `code` to `action` in slot `index` (0 or 1). The code leaves any
+     * other action that had it, so one key never does two things.
+     * @returns {string[]} the actions the code was taken from
+     */
+    setBinding(action, index, code) {
+      if (!actionDef(action) || !isBindableCode(code)) return [];
+      const next = cleanBindings(bindings);
+      const taken = [];
+      for (const id of Object.keys(next)) {
+        if (id === action) continue;
+        const at = next[id].indexOf(code);
+        if (at >= 0) {
+          next[id].splice(at, 1);
+          taken.push(id);
+        }
+      }
+      const list = next[action].filter((c) => c !== code);
+      const slot = Math.max(0, Math.min(MAX_KEYS_PER_ACTION - 1, index | 0));
+      if (slot < list.length) list[slot] = code;
+      else list.push(code);
+      next[action] = list.slice(0, MAX_KEYS_PER_ACTION);
+      commit(next);
+      return taken;
+    },
+    clearBinding(action, index) {
+      if (!actionDef(action)) return;
+      const next = cleanBindings(bindings);
+      next[action].splice(index | 0, 1);
+      commit(next);
+    },
+    resetBindings() {
+      commit(defaultBindings());
+    },
     /** Dev: fn(frame) -> { buttons, dx, dy, slot } replaces the devices (botplay). */
     setOverride(fn) {
       override = typeof fn === 'function' ? fn : null;

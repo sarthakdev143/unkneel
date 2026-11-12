@@ -226,3 +226,59 @@ test('POINTER_LOCK is emitted only when the lock state really changes', () => {
   assert.equal(h.input.isPointerLocked(), false);
   h.input.dispose();
 });
+
+test('tap to sprint: one press holds sprint while moving forward; stopping, aiming or firing ends it', () => {
+  const h = harness();
+  h.lock();
+  h.key('KeyW');
+  h.key('ShiftLeft');
+  h.up('ShiftLeft');
+  h.input.getButtons();
+  assert.equal(h.input.getButtons() & BUTTON.SPRINT, BUTTON.SPRINT, 'still sprinting after the key is released');
+  h.win.fire('mousedown', { button: 2, target: h.canvas });
+  h.win.fire('mouseup', { button: 2 });
+  h.input.getButtons();
+  assert.equal(h.input.getButtons() & BUTTON.SPRINT, 0, 'aiming ends it');
+  h.key('ShiftLeft');
+  h.up('ShiftLeft');
+  h.up('KeyW');
+  h.input.getButtons();
+  h.key('KeyW');
+  assert.equal(h.input.getButtons() & BUTTON.SPRINT, 0, 'stopping ends it');
+  const hold = harness({ settings: { sprintToggle: false } });
+  hold.lock();
+  hold.key('KeyW');
+  hold.key('ShiftLeft');
+  hold.up('ShiftLeft');
+  hold.input.getButtons();
+  assert.equal(hold.input.getButtons() & BUTTON.SPRINT, 0, 'hold mode: released means walking');
+});
+
+test('rebinding: a key moves to its new action, the wheel cycles weapons, defaults come back', () => {
+  const h = harness();
+  h.ctx.settings.set = (k, v) => {
+    h.values[k] = v;
+    h.events.emit(EV.SETTINGS_CHANGED, { key: k, value: v });
+  };
+  h.lock();
+  // The wheel toggles between the two weapons, in either direction.
+  h.canvas.fire('wheel', { deltaY: 100, target: h.canvas });
+  assert.equal(h.input.getDesiredSlot(), 1);
+  const taken = h.input.setBinding('jump', 0, 'KeyC');
+  assert.deepEqual(taken, ['crouch'], 'C left crouch');
+  assert.equal(h.input.keyFor('jump'), 'C');
+  assert.equal(h.input.keyFor('crouch'), '');
+  h.key('KeyC');
+  assert.equal(h.input.getButtons(), BUTTON.JUMP);
+  h.up('KeyC');
+  h.input.setBinding('melee', 1, 'Mouse3');
+  h.win.fire('mousedown', { button: 3, target: h.canvas });
+  assert.equal(h.input.getButtons() & BUTTON.MELEE, BUTTON.MELEE, 'a side mouse button can melee');
+  h.win.fire('mouseup', { button: 3 });
+  assert.equal(h.input.setBinding('jump', 0, 'Escape').length, 0, 'Esc stays the pause key');
+  assert.equal(h.input.keyFor('jump'), 'C');
+  h.input.resetBindings();
+  assert.equal(h.input.keyFor('crouch'), 'C');
+  assert.equal(h.input.keyFor('jump'), 'Space');
+  assert.ok(!h.input.getBindings().some((b) => b.codes.includes('ControlLeft')), 'Ctrl is never a default (Ctrl+W closes the tab)');
+});
