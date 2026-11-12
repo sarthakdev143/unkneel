@@ -34,13 +34,14 @@ import { registerHudCommands } from './commands.js';
 const DEG2RAD = Math.PI / 180;
 /**
  * The layout is drawn for 900 px of height and grows to 4K. It holds its drawn size down to a
- * 1366 x 768 laptop screen; in a smaller window it shrinks with the window (to MIN_SCALE) so the
- * minimap, the weapon panel and the vitals never crowd the view or run into each other.
+ * 1024 x 600 viewport (a 1366 x 768 laptop browser window, chrome and all, is about 1366 x 650);
+ * in a smaller window it shrinks with the window (to MIN_SCALE) so the minimap, the weapon panel
+ * and the vitals never run into each other.
  */
 const DESIGN_HEIGHT = 900;
 const DESIGN_WIDTH = 1500;
-const HOLD_HEIGHT = 768;
-const HOLD_WIDTH = 1366;
+const HOLD_HEIGHT = 600;
+const HOLD_WIDTH = 1024;
 const MIN_SCALE = 0.55;
 const MAX_SCALE = 2.4;
 

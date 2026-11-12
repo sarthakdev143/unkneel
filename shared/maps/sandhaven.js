@@ -656,7 +656,8 @@ function overlook(b, east) {
   // The shop front.
   const shopShut = east ? P_BROWN : P_OCHRE;
   facade(b, 's', -9.6, [
-    ['bd', -15.7, shopShut, 1.2], ['bw', -12.7, 1.1, shopShut, 0.9, 1.1], ['bw', -11.4, 1.1, shopShut, 0.9, 1.1],
+    // (the door and its stone surround stay wholly west of the x = -15 stretch seam)
+    ['bd', -15.85, shopShut, 1.0], ['bw', -12.7, 1.1, shopShut, 0.9, 1.1], ['bw', -11.4, 1.1, shopShut, 0.9, 1.1],
     ['aw', -12.05, 2.95, east ? 'olive' : 'red'], ['band', -14.95, -14, 0, 0.45], ['band', -13.6, -10.5, 0, 0.45], ['lamp', -14.7, 2.2, 0.6],
   ]);
   facade(b, 'w', -14, [['poster', -7.6, 1.5, east ? 'DATES FIGS OIL' : 'LOAVES AT DAWN'], ['stain', -8.8, 1.5, 0.7, 1.6]]);

@@ -28,12 +28,13 @@ const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not availab
 const { createHud, hudScaleFor } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null, hudScaleFor: null };
 const mapDef = await loadMap('testrange');
 
-test('the HUD keeps its drawn size down to a 1366 x 768 screen and shrinks in smaller windows', opts, () => {
+test('the HUD keeps its drawn size in a laptop browser window and shrinks in smaller ones', opts, () => {
   assert.equal(hudScaleFor(1366, 768), 1);
+  assert.equal(hudScaleFor(1366, 650), 1, 'a 1366 x 768 screen minus the browser chrome');
   assert.equal(hudScaleFor(1500, 900), 1);
   assert.ok(Math.abs(hudScaleFor(1920, 1080) - 1.2) < 1e-9, 'grows above the design size');
-  const small = hudScaleFor(1024, 576);
-  assert.ok(small > 0.74 && small < 0.76, `a 1024 x 576 window: ${small}`);
+  const small = hudScaleFor(800, 450);
+  assert.ok(small > 0.74 && small < 0.76, `an 800 x 450 window: ${small}`);
   assert.equal(hudScaleFor(560, 315), 0.55, 'never below the floor');
   assert.equal(hudScaleFor(7680, 4320), 2.4, 'nor above the ceiling');
 });

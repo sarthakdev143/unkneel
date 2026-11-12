@@ -19,22 +19,26 @@ export const MUSIC_EXTENSIONS = Object.freeze(['.ogg', '.opus', '.m4a', '.mp3', 
 export const MUSIC_FILE_GAIN = Object.freeze({ menu: 0.42, match: 0.2, victory: 0.5, defeat: 0.5 });
 
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,79}$/;
+const SAFE_STAMP = /^[a-z0-9]{1,24}$/;
 
 /**
- * Keep only known slots whose value is a plain file name with a known extension.
+ * Keep only known slots whose value is a plain file name with a known extension; their version
+ * stamps (`v`) go along as a URL query, so a replaced file is never served from the cache.
  * @param {any} raw
- * @returns {Record<string, string>}
+ * @returns {Record<string, string>} slot -> 'file.ext' or 'file.ext?v=stamp'
  */
 export function parseManifest(raw) {
   /** @type {Record<string, string>} */
   const out = {};
   if (!raw || typeof raw !== 'object') return out;
+  const stamps = raw.v && typeof raw.v === 'object' ? raw.v : {};
   for (const slot of MUSIC_SLOTS) {
     const name = raw[slot];
     if (typeof name !== 'string' || !SAFE_NAME.test(name)) continue;
     const lower = name.toLowerCase();
     if (!MUSIC_EXTENSIONS.some((e) => lower.endsWith(e))) continue;
-    out[slot] = name;
+    const stamp = stamps[slot];
+    out[slot] = typeof stamp === 'string' && SAFE_STAMP.test(stamp) ? `${encodeURIComponent(name)}?v=${stamp}` : encodeURIComponent(name);
   }
   return out;
 }
@@ -130,7 +134,7 @@ export function createMusicFiles(deps) {
         const el = makeEl();
         el.preload = 'auto';
         el.loop = true;
-        el.src = base + encodeURIComponent(manifest[slot]);
+        el.src = base + manifest[slot];
         const src = ac.createMediaElementSource(el);
         const gain = ac.createGain();
         gain.gain.value = 0;

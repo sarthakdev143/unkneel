@@ -13,7 +13,14 @@ test('the manifest lists one file per known slot, preferring the better codec', 
   try {
     assert.deepEqual(scanMusic(join(dir, 'missing')), {}, 'no folder, no music');
     for (const f of ['Menu.MP3', 'menu.ogg', 'victory.m4a', 'defeat.wav', 'lobby.mp3', 'match.txt', 'notes.md']) await writeFile(join(dir, f), 'x');
-    assert.deepEqual(scanMusic(dir), { menu: 'menu.ogg', victory: 'victory.m4a', defeat: 'defeat.wav' });
+    const found = scanMusic(dir);
+    assert.deepEqual({ menu: found.menu, victory: found.victory, defeat: found.defeat, match: found.match }, { menu: 'menu.ogg', victory: 'victory.m4a', defeat: 'defeat.wav', match: undefined });
+    assert.deepEqual(Object.keys(found.v).sort(), ['defeat', 'menu', 'victory'], 'each file carries a version stamp');
+    // a new take under the same name gets a new stamp (size and time), so no browser keeps the old one
+    const before = found.v.menu;
+    await new Promise((r) => setTimeout(r, 20));
+    await writeFile(join(dir, 'menu.ogg'), 'a longer take');
+    assert.notEqual(scanMusic(dir).v.menu, before);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -26,6 +33,8 @@ test('a manifest from the network is trusted only for plain file names of known 
     parseManifest({ menu: 'menu.mp3', match: '../../etc/passwd.mp3', victory: 'https://x.test/a.mp3', defeat: 'defeat.exe', extra: 'x.mp3' }),
     { menu: 'menu.mp3' },
   );
+  assert.deepEqual(parseManifest({ menu: 'menu theme.mp3', v: { menu: 'k2x9' } }), { menu: 'menu%20theme.mp3?v=k2x9' }, 'stamped and URL-safe');
+  assert.deepEqual(parseManifest({ menu: 'menu.mp3', v: { menu: '../x' } }), { menu: 'menu.mp3' }, 'a bad stamp is dropped');
   assert.deepEqual(MUSIC_SLOTS, ['menu', 'match', 'victory', 'defeat']);
   for (const s of MUSIC_SLOTS) assert.ok(MUSIC_FILE_GAIN[s] > 0 && MUSIC_FILE_GAIN[s] <= 1, s);
   assert.ok(MUSIC_FILE_GAIN.match < MUSIC_FILE_GAIN.menu, 'music under a match sits below the menu level');

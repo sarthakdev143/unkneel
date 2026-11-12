@@ -7,30 +7,41 @@
 // The Vite plugin serves the manifest in dev and writes music/manifest.json
 // into the production build.
 
-import { existsSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { MUSIC_SLOTS, MUSIC_EXTENSIONS } from '../client/src/audio/musicFiles.js';
 
 export const MUSIC_DIR = resolve(import.meta.dirname, '..', 'client', 'public', 'music');
 
 /**
  * @param {string} [dir]
- * @returns {Record<string, string>} slot -> file name (first match in MUSIC_EXTENSIONS order)
+ * @returns {Record<string, any>} slot -> file name (first match in MUSIC_EXTENSIONS order), plus
+ *   `v`: slot -> a stamp of the file's size and time, so a new take under the same name is fetched
+ *   fresh instead of from the browser cache.
  */
 export function scanMusic(dir = MUSIC_DIR) {
-  /** @type {Record<string, string>} */
+  /** @type {Record<string, any>} */
   const out = {};
   if (!existsSync(dir)) return out;
   const files = readdirSync(dir);
+  /** @type {Record<string, string>} */
+  const v = {};
   for (const slot of MUSIC_SLOTS) {
     for (const ext of MUSIC_EXTENSIONS) {
       const hit = files.find((f) => f.toLowerCase() === slot + ext);
       if (hit) {
         out[slot] = hit;
+        try {
+          const st = statSync(join(dir, hit));
+          v[slot] = `${st.size.toString(36)}${Math.round(st.mtimeMs).toString(36)}`;
+        } catch {
+          // unreadable: no stamp
+        }
         break;
       }
     }
   }
+  if (Object.keys(v).length) out.v = v;
   return out;
 }
 

@@ -211,6 +211,7 @@ export function createAudio() {
           cover: scene.cover(),
           muffle: vitals.muffle(),
           loops: Object.fromEntries(Object.values(graph.loops).filter((l) => l.rec).map((l) => [l.slot, `${l.rec.id} @ ${l.gain.toFixed(3)}`])),
+          musicFile: music ? music.playing() : null,
         }));
       }
     },
