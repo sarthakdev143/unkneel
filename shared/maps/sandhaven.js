@@ -523,8 +523,16 @@ function alleyHouse(b, east) {
   b.stairs({ at: [-28, 0, -12.4], dir: '+x', rise: SH, run: 4.8, width: 1.2, surface: 'sandstone', tint: STONE });
   b.box([-23.2, 0, -13], [-22, SH, -11.8], 'sandstone', { tint: STONE });
   b.light([-23.5, 2.62, -17], { color: 0xffd9a6, intensity: 42, range: 10, fixture: 'bulb' });
-  // The plank from the terrace into the overlook house.
+  // The plank from the terrace into the overlook house. It spans the x = -15 stretch seam and grows
+  // with the alley under it, so a timber trestle carries it in the middle (laid out in world space).
   b.box([-18.6, SH, -21.6], [-13.9, SH + 0.07, -20.4], 'wood_planks', { tint: 1 });
+  b.world(() => {
+    const [x0, z0] = planToWorld(-18.6, -21.6);
+    const [x1, z1] = planToWorld(-13.9, -20.4);
+    const mx = (x0 + x1) / 2;
+    for (const z of [z0 + 0.1, z1 - 0.1]) b.box([mx - 0.09, 0, z - 0.09], [mx + 0.09, SH - 0.2, z + 0.09], 'wood_planks', { tint: 3 });
+    b.box([mx - 0.12, SH - 0.2, z0], [mx + 0.12, SH, z1], 'wood_planks', { tint: 3 });
+  });
 
   facade(b, 'n', -26.5, [
     ['sh', -26.5, 1, 1.2, shut],

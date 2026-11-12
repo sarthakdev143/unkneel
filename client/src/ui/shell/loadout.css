@@ -124,6 +124,7 @@
   flex-direction: column;
   gap: clamp(calc(12 * var(--u)), 2.4vh, calc(28 * var(--u)));
   padding: var(--bl-space-3) var(--bl-space-3) var(--bl-space-2);
+  overflow-x: hidden;
   overflow-y: auto;
 }
 .sh-loadout__slot {

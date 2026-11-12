@@ -179,3 +179,16 @@ export function pixelRatioCap(devicePixelRatio, pixelRatioMax, cssWidth, cssHeig
   cap = Math.min(cap, maxEdge / Math.max(w, h), Math.sqrt(maxPixels / (w * h)));
   return Math.max(0.25, cap);
 }
+
+/**
+ * How hard the final pass sharpens, from the render scale (drawing-buffer pixels per physical
+ * screen pixel). At full resolution nothing; the further below it, the more the browser's
+ * bilinear upscale softens edges and the more is restored: 0.8 at half resolution. (The final
+ * pass clamps the result to each pixel's neighbourhood, so a strong setting cannot ring.)
+ * @param {number} renderScale
+ */
+export function sharpenFor(renderScale) {
+  const s = Number.isFinite(renderScale) ? renderScale : 1;
+  if (s >= 0.95) return 0;
+  return Math.min(0.85, (1 - s) * 1.6);
+}

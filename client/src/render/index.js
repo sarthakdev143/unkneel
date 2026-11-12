@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { DEFAULT_LIGHTING } from '../../../shared/maps/builder.js';
-import { QUALITY, DETAIL, QUALITY_PRESETS, classifyGpu, createGovernor, pixelRatioCap } from './quality.js';
+import { QUALITY, DETAIL, QUALITY_PRESETS, classifyGpu, createGovernor, pixelRatioCap, sharpenFor } from './quality.js';
 import { createSky } from './sky.js';
 import { createShadowRig } from './shadowRig.js';
 import { createLightPool } from './lightPool.js';
@@ -135,6 +135,7 @@ export function createEngine() {
     renderer.setSize(width, height, false);
     renderer.getDrawingBufferSize(bufferSize);
     post?.setSize(bufferSize.x, bufferSize.y);
+    post?.setSharpen(sharpenFor(pixelRatio / lastDpr));
     stats.pixelRatio = pixelRatio;
   }
 

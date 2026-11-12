@@ -26,6 +26,19 @@
     linear-gradient(180deg, color-mix(in srgb, var(--bl-color-bg) 62%, transparent) 0%, transparent calc(250 * var(--u))),
     linear-gradient(0deg, color-mix(in srgb, var(--bl-color-bg) 82%, transparent) 0%, transparent calc(230 * var(--u)));
 }
+/* Covers the backdrop until its map is built (only the bare sky would show), then fades out. */
+.sh-menu__veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(90% 75% at 72% 46%, color-mix(in srgb, var(--bl-color-bg) 78%, #2a2d31) 0%, var(--bl-color-bg) 72%);
+  opacity: 1;
+  transition: opacity 1.6s ease-out 0.2s;
+  pointer-events: none;
+}
+.sh-menu__veil.is-lifted {
+  opacity: 0;
+}
 .sh-menu__col {
   position: relative;
   grid-column: 1;

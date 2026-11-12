@@ -82,6 +82,13 @@ export function registerEngineCommands(ctx, parts) {
     return mode === 'ao' ? 'ao' : 'off';
   });
 
+  // engine.sharpen [amount] -> override the upscale sharpening (A/B checks); no argument reads it
+  register('engine.sharpen', (amount) => {
+    const post = parts.getPost();
+    if (post && amount !== undefined) post.setSharpen(num(amount, 0));
+    return post?.describe?.().sharpen ?? null;
+  });
+
   register('engine.quality', (preset) => {
     if (preset !== undefined) engine.setQuality(String(preset));
     return engine.getQuality();

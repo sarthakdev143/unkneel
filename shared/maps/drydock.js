@@ -653,9 +653,6 @@ function warehouseHalf(b, m) {
 
 // ------------------------------------------------------------------ centre ---
 function centre(b) {
-  // The middle box straddles a stretch seam and moves whole; a blast wall along its side stretches
-  // with the seam, so the crossing keeps its one piece of hard cover across the full band it held.
-  b.wall([1.42, -6], [1.42, 0], { height: 2.6, thickness: 0.36, surface: 'concrete', tint: 1 });
   put(b, [
     // The crossing is an open plaza between the two halves of the yard: one
     // box in the middle as the only hard cover, so it is fought across, not
@@ -739,8 +736,9 @@ function gate(b, m) {
   cont(b, m, 20, X, -12.27, 'z', [2, 5]);
   cont(b, m, 40, X, 0.06, 'z', [4, 1]);
   cont(b, m, 40, X, 28.9, 'z', [6, 7]);
-  // Hoardings on the road side of the three boxes that a stretch seam crosses: they stretch with
-  // the seam and keep the screen closed, so the gate exits stay the 3 m gaps of the plan.
+  // Hoardings on the road side of the screen: the outer two stretch with the z = +-24 seam and keep
+  // the screen closed (the gate exits stay the 3 m gaps of the plan); the middle one closes the
+  // diagonal past the corner of the middle box that the deeper yard opened toward the stacks.
   for (const [z0, z1] of [[-30.7, -18.5], [-6, 6.2], [22.8, 35]]) b.wall([X - 1.42, z0], [X - 1.42, z1], { height: 2.6, thickness: 0.36, surface: 'concrete', tint: 1 });
   // Steel baffles inside the gate exits: the opened-up yard gives long diagonals out of the exits
   // (onto the gallery and the office balcony), and a spawn must never be a sniper's target. Two long
@@ -962,9 +960,6 @@ function stacksHalf(b, m) {
 // ------------------------------------------------------------------- docks ---
 function dockHalf(b, m) {
   cont(b, m, 20, -28, 7.97, 'z', [3, 8]);
-  // Steel hoarding that hides the docks from the gate exit (spawn safety). It crosses a stretch
-  // seam, so it is a wall that stretches with it rather than a fixed-length fence prop.
-  b.wall([-31.8, 17.5], [-29.3, 17.5], { height: 2.2, thickness: 0.12, surface: 'painted_metal', tint: 1 });
   put(b, [
     // A truck backed half across the west loading door; the rest of the apron is open.
     ['cargo_truck', -14.2, 10.9, 0, m ? 'olive' : 'white'],
@@ -975,6 +970,7 @@ function dockHalf(b, m) {
     // Side yard along the warehouse end wall.
     ['generator', -27.66, 21.3, 90],
     ['water_tank', -28.1, 32.6],
+    ['fence_metal', -30.5, 17.5], // hoarding that hides the docks from the gate exit (spawn safety)
     ['crate_wood_m', -30.9, 25.4],
     ['pipe_run', -WX - 0.11, 23.4, 90, 0, 2.2],
     ['sign_board', -27.9, 12.4, 0, 0, 0, m ? 'DOCKS 2 AND 3  GOODS IN' : 'DOCKS 1 AND 2  GOODS OUT'],

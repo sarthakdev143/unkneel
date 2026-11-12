@@ -241,9 +241,24 @@ uniform float uBloom;
 uniform float uAo;
 uniform vec4 uFxA;
 uniform vec4 uFxB;
+uniform float uSharpen;
 varying vec2 vUv;
 
 vec3 fetch( vec2 uv ) { return textureLod( tScene, uv, 0.0 ).rgb; }
+
+// Below full resolution the browser stretches this image to the screen with a bilinear filter.
+// A clamped unsharp mask restores the edges first: the four axis neighbours give the local blur
+// and the local range, and the result never leaves that range (no halos, no ringing).
+vec3 sharpen( vec2 uv, vec3 col, vec3 centre ) {
+  vec3 n = fetch( uv + vec2( 0.0, - uTexel.y ) );
+  vec3 s = fetch( uv + vec2( 0.0, uTexel.y ) );
+  vec3 e = fetch( uv + vec2( uTexel.x, 0.0 ) );
+  vec3 w = fetch( uv + vec2( - uTexel.x, 0.0 ) );
+  vec3 lo = min( min( min( n, s ), min( e, w ) ), centre );
+  vec3 hi = max( max( max( n, s ), max( e, w ) ), centre );
+  vec3 blurred = ( n + s + e + w ) * 0.25;
+  return clamp( col + ( col - blurred ) * uSharpen, lo, hi );
+}
 
 // Same curve and constants as THREE.ACESFilmicToneMapping, so a neutral grade
 // reproduces the pinned viewer stage exactly.
@@ -334,6 +349,7 @@ void main() {
       centre = fetch( uv );
       col = centre;
     #endif
+    if ( uSharpen > 0.0 ) col = sharpen( uv, col, centre );
     #ifdef USE_GRAIN
       // Lens fringe: only the difference to the raw centre tap is added, so the
       // anti-aliased base survives and the screen centre is untouched.

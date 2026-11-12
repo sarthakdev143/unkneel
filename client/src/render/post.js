@@ -112,6 +112,7 @@ export function createPost(renderer) {
     uAo: { value: 0 },
     uFxA: { value: new THREE.Vector4(0, 0, 0, 0) },
     uFxB: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uSharpen: { value: 0 },
   };
   const aoUniforms = {
     tDepth: u.tDepth,
@@ -197,6 +198,11 @@ export function createPost(renderer) {
     /** World and first-person layers render into this (colour + depth texture). */
     sceneTarget: scene,
     hdr,
+
+    /** Edge restoration before the browser's upscale: 0 at full resolution (see sharpenFor). */
+    setSharpen(amount) {
+      u.uSharpen.value = Math.max(0, Math.min(1, Number(amount) || 0));
+    },
 
     setSize(width, height) {
       const w = Math.max(1, Math.floor(width));
@@ -328,9 +334,10 @@ export function createPost(renderer) {
       const passes = [];
       if (cfg.ao) passes.push(`gtao ${cfg.aoSlices}x${cfg.aoSteps} @1/2`, 'ao-blur x2 @1/2');
       if (cfg.bloom) passes.push(`bloom ${cfg.bloomMips} down + ${cfg.bloomMips - 1} up`);
-      passes.push(`final${cfg.smaa ? '' : '+fxaa'}${cfg.ao ? '+ao' : ''}${cfg.bloom ? '+bloom' : ''}${cfg.grain ? '+grain+ca' : ''}`);
+      const sharp = u.uSharpen.value;
+      passes.push(`final${cfg.smaa ? '' : '+fxaa'}${sharp > 0 ? '+sharpen' : ''}${cfg.ao ? '+ao' : ''}${cfg.bloom ? '+bloom' : ''}${cfg.grain ? '+grain+ca' : ''}`);
       if (cfg.smaa) passes.push('smaa x3');
-      return { hdr, width: size.x, height: size.y, passes };
+      return { hdr, width: size.x, height: size.y, passes, sharpen: Math.round(sharp * 100) / 100 };
     },
 
     dispose() {

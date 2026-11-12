@@ -32,11 +32,24 @@ import { createScoreboard } from './scoreboard.js';
 import { registerHudCommands } from './commands.js';
 
 const DEG2RAD = Math.PI / 180;
-/** The layout is drawn for 900 px of height; it holds its size down to 720p and grows to 4K. */
+/**
+ * The layout is drawn for 900 px of height and grows to 4K. It holds its drawn size down to a
+ * 1366 x 768 laptop screen; in a smaller window it shrinks with the window (to MIN_SCALE) so the
+ * minimap, the weapon panel and the vitals never crowd the view or run into each other.
+ */
 const DESIGN_HEIGHT = 900;
 const DESIGN_WIDTH = 1500;
-const MIN_SCALE = 1;
+const HOLD_HEIGHT = 768;
+const HOLD_WIDTH = 1366;
+const MIN_SCALE = 0.55;
 const MAX_SCALE = 2.4;
+
+/** The HUD scale for a canvas of w x h CSS pixels. */
+export function hudScaleFor(w, h) {
+  const below = Math.min(h / HOLD_HEIGHT, w / HOLD_WIDTH);
+  if (below < 1) return Math.max(MIN_SCALE, below);
+  return Math.min(MAX_SCALE, Math.max(1, Math.min(h / DESIGN_HEIGHT, w / DESIGN_WIDTH)));
+}
 /** A flashbang takes the HUD with it: this much of the HUD is gone at full intensity. */
 const FLASH_HIDE = 0.94;
 const ERROR_GAP_MS = 2000;
@@ -108,8 +121,7 @@ export function createHud() {
     const canvas = ctx.dom.canvas;
     const w = (canvas && canvas.clientWidth) || window.innerWidth || 1280;
     const hh = (canvas && canvas.clientHeight) || window.innerHeight || 720;
-    const k = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.min(hh / DESIGN_HEIGHT, w / DESIGN_WIDTH)));
-    const rounded = Math.round(k * 100) / 100;
+    const rounded = Math.round(hudScaleFor(w, hh) * 100) / 100;
     S.w = w;
     S.h = hh;
     S.dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));

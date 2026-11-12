@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { MAP_ACTIVE_LIGHTS } from '../shared/constants.js';
-import { QUALITY, DETAIL, classifyGpu, createGovernor, pixelRatioCap, PIXEL_RATIO_MIN } from '../client/src/render/quality.js';
+import { QUALITY, DETAIL, classifyGpu, createGovernor, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor } from '../client/src/render/quality.js';
 import { createScreenFx } from '../client/src/render/screenFx.js';
 import { createShadowRig, SHADOW_EXTENT } from '../client/src/render/shadowRig.js';
 import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/src/render/lightPool.js';
@@ -110,6 +110,13 @@ test('governor: hitches and the grace period are not counted', () => {
 });
 
 test('pixelRatioCap: display, preset and a 4K ceiling', () => {
+  // below full resolution the final pass restores edges before the browser's upscale
+  assert.equal(sharpenFor(1), 0);
+  assert.equal(sharpenFor(0.96), 0);
+  assert.ok(Math.abs(sharpenFor(0.5) - 0.8) < 1e-9);
+  assert.ok(sharpenFor(0.75) > 0.2 && sharpenFor(0.75) < sharpenFor(0.5));
+  assert.equal(sharpenFor(0.25), 0.85, 'capped');
+  assert.equal(sharpenFor(NaN), 0);
   assert.equal(pixelRatioCap(1, 1.5, 1920, 1080), 1);
   assert.equal(pixelRatioCap(2, 1.5, 1920, 1080), 1.5);
   assert.equal(pixelRatioCap(2, 2, 1280, 720), 2);

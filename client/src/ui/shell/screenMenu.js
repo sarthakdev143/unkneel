@@ -124,10 +124,14 @@ export function createMenuScreen(ctx, shell) {
   const placeName = h('div.sh-menu__place-name');
   const placeBlurb = h('p.sh-menu__place-blurb');
   const place = h('div.sh-menu__place.sh-block', { style: '--sh-i: 5' }, [kicker('On location'), placeName, placeBlurb]);
+  // Until the backdrop map is built the engine draws only its sky, a bright smear behind the menu:
+  // a dark veil covers it and lifts once the world is there.
+  const veil = h('div.sh-menu__veil', { 'aria-hidden': 'true' });
 
   function paintPlace(mapDef) {
     const def = mapDef === undefined ? ctx.mapDef : mapDef;
     setClass(place, 'is-hidden', !def);
+    setClass(veil, 'is-lifted', !!def);
     if (!def) return;
     setText(placeName, def.name || '');
     setText(placeBlurb, def.blurb || '');
@@ -186,6 +190,7 @@ export function createMenuScreen(ctx, shell) {
     ]),
   ]);
   const el = h('div.sh-screen.sh-menu', null, [
+    veil,
     h('div.sh-menu__shade.sh-block'),
     column,
     place,
