@@ -14,6 +14,17 @@ const HOLD_TOGGLE = [
   { value: true, label: 'Toggle' },
 ];
 
+/** Sound check buttons: label and catalogue id, heard exactly as in a match (flat, through its bus). */
+const SOUND_CHECK = [
+  { label: 'Hit', id: 'hit:marker' },
+  { label: 'Headshot', id: 'hit:head' },
+  { label: 'Kill', id: 'hit:kill' },
+  { label: 'Medal', id: 'sting:medal_big' },
+  { label: 'Match start', id: 'sting:match_start' },
+  { label: 'Victory', id: 'sting:victory' },
+  { label: 'Defeat', id: 'sting:defeat' },
+];
+
 const TABS = [
   { id: 'controls', label: 'Controls' },
   { id: 'video', label: 'Video' },
@@ -39,9 +50,11 @@ const ROWS = {
   audio: [
     { key: 'volMaster', label: 'Master volume', type: 'slider', min: 0, max: 1, step: 0.01, format: percent },
     { key: 'volEffects', label: 'Effects', type: 'slider', min: 0, max: 1, step: 0.01, format: percent },
-    { key: 'volAmbience', label: 'Ambience and music', type: 'slider', min: 0, max: 1, step: 0.01, format: percent },
+    { key: 'volAmbience', label: 'Ambience', type: 'slider', min: 0, max: 1, step: 0.01, format: percent },
+    { key: 'volMusic', label: 'Music', type: 'slider', min: 0, max: 1, step: 0.01, format: percent },
     { key: 'volUi', label: 'Interface', type: 'slider', min: 0, max: 1, step: 0.01, format: percent },
     { key: 'muted', label: 'Mute all sound', type: 'toggle' },
+    { key: 'soundCheck', label: 'Sound check', type: 'preview', sounds: SOUND_CHECK },
   ],
 };
 const RESET_ARM_MS = 5000;
@@ -62,6 +75,14 @@ export function createSettingsPanel(ctx, shell) {
       return h('div.sh-settings__row', null, [
         h('div.sh-settings__text', null, [h('span.sh-settings__label', { text: row.label }), h('span.sh-settings__note', { text: SETTING_NOTES[row.key] || '' })]),
         h('div.sh-settings__control', null, [btn]),
+      ]);
+    }
+    if (row.type === 'preview') {
+      // Not a setting: buttons that play the sounds at the current levels (no click on top of them).
+      const list = row.sounds.map((s) => button(s.label, { size: 'sm', sound: 'none', onClick: () => ctx.audio?.play?.(s.id) }));
+      return h('div.sh-settings__row.sh-settings__row--stack', null, [
+        h('div.sh-settings__text', null, [h('span.sh-settings__label', { text: row.label }), h('span.sh-settings__note', { text: SETTING_NOTES[row.key] || '' })]),
+        h('div.sh-settings__control.sh-settings__previews', null, list),
       ]);
     }
     if (row.type === 'slider') {

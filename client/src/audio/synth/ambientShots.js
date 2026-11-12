@@ -1,5 +1,5 @@
 // Ambience one-shots: the sporadic, far-away sounds that make a place feel
-// inhabited (gulls, a ship's horn, a dog, a loose shutter ...). Each is a dry
+// inhabited (gulls, a buoy bell, a dog, a loose shutter ...). Each is a dry
 // source put at a distance: darkened and given open air.
 
 import {
@@ -82,23 +82,6 @@ const ONE_SHOTS = {
     mixInto(mix, normalize(a, 1), 1);
     mixInto(mix, normalize(b, 1), 0.6);
     return far(mix, 2600, 0.6, 0.32, 1.8);
-  },
-  /** A ship's horn a long way down the channel. */
-  horn(rnd) {
-    const dur = rr(rnd, 2.2, 3.2);
-    const n = len(dur);
-    const x = new Float32Array(n);
-    const f = rr(rnd, 98, 124);
-    for (const det of [1, 1.004, 1.5]) {
-      for (let h = 1; h <= 9; h++) {
-        const w = (TAU * f * det * h) / SR;
-        const a = (det === 1.5 ? 0.3 : 1) / h;
-        for (let i = 0; i < n; i++) x[i] += a * Math.sin(w * i + h);
-      }
-    }
-    swell(x, 0.18, dur - 0.7, 0.2);
-    fadeOut(x, 0.3);
-    return far(x, 700, 0.8, 0.3, 2);
   },
   /** A channel buoy's bell rolling in the swell. */
   buoy(rnd) {

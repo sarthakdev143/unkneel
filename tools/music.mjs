@@ -1,0 +1,52 @@
+// Drop-in music manifest (client/src/audio/musicFiles.js). Lists the tracks
+// found in client/public/music/ by slot name, so the game knows what to play
+// without probing for files (no 404s in the console):
+//
+//   client/public/music/menu.mp3      ->  { "menu": "menu.mp3", ... }
+//
+// The Vite plugin serves the manifest in dev and writes music/manifest.json
+// into the production build.
+
+import { existsSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { MUSIC_SLOTS, MUSIC_EXTENSIONS } from '../client/src/audio/musicFiles.js';
+
+export const MUSIC_DIR = resolve(import.meta.dirname, '..', 'client', 'public', 'music');
+
+/**
+ * @param {string} [dir]
+ * @returns {Record<string, string>} slot -> file name (first match in MUSIC_EXTENSIONS order)
+ */
+export function scanMusic(dir = MUSIC_DIR) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  if (!existsSync(dir)) return out;
+  const files = readdirSync(dir);
+  for (const slot of MUSIC_SLOTS) {
+    for (const ext of MUSIC_EXTENSIONS) {
+      const hit = files.find((f) => f.toLowerCase() === slot + ext);
+      if (hit) {
+        out[slot] = hit;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** Vite plugin: /music/manifest.json in dev, music/manifest.json in the build. */
+export function musicManifest(dir = MUSIC_DIR) {
+  return {
+    name: 'breachline-music-manifest',
+    configureServer(server) {
+      server.middlewares.use('/music/manifest.json', (_req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.end(JSON.stringify(scanMusic(dir)));
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'music/manifest.json', source: `${JSON.stringify(scanMusic(dir), null, 2)}\n` });
+    },
+  };
+}

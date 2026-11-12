@@ -1,6 +1,7 @@
 // Static hosting of the built client (dist/): safe path resolution, MIME
 // types, cache policy (hashed assets immutable, index.html revalidated),
-// conditional requests, and cached gzip / brotli for text responses.
+// conditional requests, cached gzip / brotli for text responses, and single
+// byte ranges for everything else (music streams through <audio>).
 
 import { createReadStream } from 'node:fs';
 import { stat, readFile, realpath } from 'node:fs/promises';
@@ -32,7 +33,43 @@ const MIME = {
   '.ttf': 'font/ttf',
   '.txt': 'text/plain; charset=utf-8',
   '.wasm': 'application/wasm',
+  // drop-in music (client/public/music)
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.webm': 'audio/webm',
+  '.flac': 'audio/flac',
+  '.wav': 'audio/wav',
 };
+
+/**
+ * One byte range of a `Range: bytes=...` header, clamped to the file, or
+ * null when the header asks for something this server does not serve (several
+ * ranges, another unit) and the whole file should go out instead; 'bad' when
+ * the range lies outside the file.
+ * @param {string|undefined} header @param {number} size
+ * @returns {{start: number, end: number}|null|'bad'}
+ */
+export function parseRange(header, size) {
+  if (!header) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === '' && m[2] === '')) return null;
+  let start;
+  let end;
+  if (m[1] === '') {
+    // suffix: the last N bytes
+    const n = Number(m[2]);
+    if (n === 0) return 'bad';
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) return 'bad';
+  return { start, end };
+}
 /** Types worth compressing; fonts and images already are. */
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.map', '.webmanifest', '.svg', '.txt', '.wasm']);
 const COMPRESS_MIN_BYTES = 1024;
@@ -215,6 +252,23 @@ export function createStaticHandler(distDir) {
       }
     }
 
+    // Byte ranges for uncompressed files: an <audio> element streams and loops music with them.
+    headers['Accept-Ranges'] = 'bytes';
+    const range = canCompress ? null : parseRange(/** @type {string|undefined} */ (req.headers.range), info.size);
+    if (range === 'bad') return plain(res, 416, 'Range not satisfiable', { 'Content-Range': `bytes */${info.size}` });
+    if (range) {
+      headers['Content-Range'] = `bytes ${range.start}-${range.end}/${info.size}`;
+      headers['Content-Length'] = range.end - range.start + 1;
+      res.writeHead(206, headers);
+      if (method === 'HEAD') {
+        res.end();
+        return undefined;
+      }
+      const part = createReadStream(file, { start: range.start, end: range.end });
+      part.on('error', () => res.destroy());
+      part.pipe(res);
+      return undefined;
+    }
     headers['Content-Length'] = info.size;
     res.writeHead(200, headers);
     if (method === 'HEAD') {

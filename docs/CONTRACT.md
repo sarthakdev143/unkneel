@@ -1235,7 +1235,8 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {number} fov               70..110 horizontal degrees at 16:9, default 90
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
- * @property {number} volAmbience       0..1 ambience + music, default 0.7
+ * @property {number} volAmbience       0..1 ambience (wind, machinery, room tone), default 0.7
+ * @property {number} volMusic          0..1 menu music and match stings, default 0.7
  * @property {number} volUi             0..1, default 0.8
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
@@ -3659,7 +3660,10 @@ getSoundIds() -> string[]
 
 - Graph: sources → bus (`weapons`, `foley`, `impacts`, `ambience`, `ui`, `music`) → compressor /
   limiter → master. Volumes: `volMaster` × (`volEffects` for weapons / foley / impacts,
-  `volAmbience` for ambience / music, `volUi` for ui); `muted` silences the master. 3D sources use
+  `volAmbience` for ambience, `volMusic` for music, `volUi` for ui); `muted` silences the master.
+  Drop-in tracks (`client/public/music/<menu|match|victory|defeat>.<ext>`, listed by the build in
+  `music/manifest.json`, see docs/MUSIC.md) stream through the music bus in place of the synthesised
+  menu theme and end-of-match stings. 3D sources use
   HRTF panners (≤ 12, the rest equal-power), distance low-pass (air absorption), and for gunfire
   beyond 60 m a delayed (distance / 343 s), duller "distant report". Reverb send to one of two
   generated impulse responses: outdoor slap or interior room, chosen by

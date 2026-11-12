@@ -61,6 +61,15 @@
 .sh-settings__control > .bl-seg {
   width: 100%;
 }
+.sh-settings__row--stack {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--bl-space-3);
+}
+.sh-settings__previews {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--bl-space-2);
+}
 .sh-settings__switch {
   display: inline-flex;
   align-items: center;

@@ -19,7 +19,7 @@ export const LOOP_VOICES = MAX_VOICES - ONE_SHOT_VOICES;
 export const BUSES = Object.freeze(['weapons', 'foley', 'impacts', 'ambience', 'ui', 'music']);
 /** Which Settings volume key scales each bus. */
 export const BUS_VOLUME_KEY = Object.freeze({
-  weapons: 'volEffects', foley: 'volEffects', impacts: 'volEffects', ambience: 'volAmbience', music: 'volAmbience', ui: 'volUi',
+  weapons: 'volEffects', foley: 'volEffects', impacts: 'volEffects', ambience: 'volAmbience', music: 'volMusic', ui: 'volUi',
 });
 /** Buses that the master muffle (flash, low health, shell shock) does not touch. */
 export const UNMUFFLED_BUSES = Object.freeze(['ui', 'music']);

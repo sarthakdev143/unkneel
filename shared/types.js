@@ -878,7 +878,8 @@
  * @property {number} fov               70..110 horizontal degrees at 16:9, default 90
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
- * @property {number} volAmbience       0..1 ambience + music, default 0.7
+ * @property {number} volAmbience       0..1 ambience (wind, machinery, room tone), default 0.7
+ * @property {number} volMusic          0..1 menu music and match stings, default 0.7
  * @property {number} volUi             0..1, default 0.8
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'

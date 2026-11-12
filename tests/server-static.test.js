@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
+import { parseRange } from '../server/static.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE } from '../shared/constants.js';
@@ -36,6 +37,8 @@ before(async () => {
   await writeFile(join(dist, 'assets', 'main-C0ffee12.css'), 'body{margin:0}');
   await writeFile(join(dist, 'assets', 'font-AbCd1234.woff2'), Buffer.alloc(2048, 7));
   await writeFile(join(dist, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  await mkdir(join(dist, 'music'), { recursive: true });
+  await writeFile(join(dist, 'music', 'menu.mp3'), Buffer.from(Array.from({ length: 4096 }, (_, i) => i & 255)));
   await writeFile(join(dist, '.env'), 'HIDDEN=1');
   await writeFile(join(dir, 'secret.txt'), SECRET);
   try {
@@ -124,6 +127,40 @@ test('text responses are compressed on request and decompress to the file', asyn
   const again = await raw('/assets/main-C0ffee12.js', { headers: { 'accept-encoding': 'br' } });
   assert.ok(again.body.equals(br.body));
   assert.equal(again.headers.etag, br.headers.etag);
+});
+
+test('music streams in byte ranges with an audio type', async () => {
+  const full = await fetch(`${base}/music/menu.mp3`);
+  assert.equal(full.status, 200);
+  assert.equal(full.headers.get('content-type'), 'audio/mpeg');
+  assert.equal(full.headers.get('accept-ranges'), 'bytes');
+  assert.equal((await full.arrayBuffer()).byteLength, 4096);
+  const part = await fetch(`${base}/music/menu.mp3`, { headers: { Range: 'bytes=100-199' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), 'bytes 100-199/4096');
+  const body = Buffer.from(await part.arrayBuffer());
+  assert.equal(body.length, 100);
+  assert.equal(body[0], 100);
+  assert.equal(body[99], 199);
+  const tail = await fetch(`${base}/music/menu.mp3`, { headers: { Range: 'bytes=-10' } });
+  assert.equal(tail.status, 206);
+  assert.equal(tail.headers.get('content-range'), 'bytes 4086-4095/4096');
+  await tail.arrayBuffer();
+  const open = await fetch(`${base}/music/menu.mp3`, { headers: { Range: 'bytes=4000-' } });
+  assert.equal(open.status, 206);
+  assert.equal((await open.arrayBuffer()).byteLength, 96);
+  const bad = await fetch(`${base}/music/menu.mp3`, { headers: { Range: 'bytes=5000-' } });
+  assert.equal(bad.status, 416);
+  assert.equal(bad.headers.get('content-range'), 'bytes */4096');
+  await bad.arrayBuffer();
+  // several ranges are not served piecemeal: the whole file goes out
+  const multi = await fetch(`${base}/music/menu.mp3`, { headers: { Range: 'bytes=0-1,5-6' } });
+  assert.equal(multi.status, 200);
+  await multi.arrayBuffer();
+  assert.deepEqual(parseRange('bytes=0-0', 10), { start: 0, end: 0 });
+  assert.deepEqual(parseRange('bytes=8-100', 10), { start: 8, end: 9 });
+  assert.equal(parseRange('bytes=-0', 10), 'bad');
+  assert.equal(parseRange('items=0-1', 10), null);
 });
 
 test('HEAD, conditional requests and other methods', async () => {

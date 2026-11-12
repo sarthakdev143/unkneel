@@ -36,6 +36,7 @@ const SCHEMA = {
   volMaster: num(0, 1, 0.8),
   volEffects: num(0, 1, 1),
   volAmbience: num(0, 1, 0.7),
+  volMusic: num(0, 1, 0.7),
   volUi: num(0, 1, 0.8),
   muted: bool(false),
   quality: oneOf(['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),

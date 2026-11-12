@@ -91,7 +91,7 @@ test('every sound renders: finite, within full scale, audible, ends on silence',
     assert.ok(r.sampleRate === SR || r.sampleRate === SR_BED, `${e.id}: sample rate`);
     assert.ok(r.channels.length === 1 || r.channels.length === 2, `${e.id}: mono or stereo`);
     const n = r.channels[0].length;
-    assert.ok(n > 0 && n / r.sampleRate <= 20, `${e.id}: ${(n / r.sampleRate).toFixed(2)} s`);
+    assert.ok(n > 0 && n / r.sampleRate <= (e.cat === 'music' ? 45 : 20), `${e.id}: ${(n / r.sampleRate).toFixed(2)} s`);
     for (const c of r.channels) {
       assert.equal(c.length, n, `${e.id}: channel lengths`);
       let bad = 0;
@@ -421,7 +421,23 @@ test('distant reports and impulse responses', () => {
   assert.ok(top5 / total > 0.5, `slap-backs stand out of the scatter (${((top5 / total) * 100).toFixed(0)}% of the energy in 5 of ${e10.length} windows)`);
 });
 
-test('what small speakers and a busy mix need: heartbeat body, drone presence, debris that dies away', () => {
+test('stings and the menu theme stay musical: no low horn, energy where laptop speakers play it', () => {
+  // the old stings stacked saw-like "low brass" partials around 70-130 Hz and read as a car horn
+  for (const id of ['sting:match_start', 'sting:victory', 'sting:defeat', 'sting:draw', 'sting:death', 'sting:sweep_enemy', 'sting:medal_big']) {
+    const x = toMono(byId.get(id).render(0));
+    const spec = averageSpectrum(x, SR, 4096);
+    assert.ok(bandShare(spec, 0, 150) <= 0.65, `${id}: ${(bandShare(spec, 0, 150) * 100).toFixed(0)}% below 150 Hz`);
+    assert.ok(bandShare(spec, 150, 3000) >= 0.3, `${id}: ${(bandShare(spec, 150, 3000) * 100).toFixed(0)}% in the speaker band`);
+    assert.ok(bandShare(spec, 3000, SR / 2) <= 0.15, `${id}: not shrill`);
+  }
+  const theme = toMono(byId.get('music:menu').render(0));
+  const ts = averageSpectrum(theme, SR_BED, 4096);
+  assert.ok(bandShare(ts, 150, 3000) >= 0.5, `menu theme: ${(bandShare(ts, 150, 3000) * 100).toFixed(0)}% between 150 Hz and 3 kHz`);
+  assert.ok(bandShare(ts, 0, 150) <= 0.45, `menu theme: ${(bandShare(ts, 0, 150) * 100).toFixed(0)}% below 150 Hz, not a drone`);
+  assert.ok(theme.length / SR_BED >= 30, 'long enough not to repeat every few seconds');
+});
+
+test('what small speakers and a busy mix need: heartbeat body, debris that dies away', () => {
   for (let v = 0; v < 3; v++) {
     const hb = byId.get('heartbeat').render(v).channels[0];
     const spec = averageSpectrum(hb, SR, 4096);
@@ -429,10 +445,6 @@ test('what small speakers and a busy mix need: heartbeat body, drone presence, d
     assert.ok(bandShare(spec, 0, 120) <= 0.45, `heartbeat ${v}: ${(bandShare(spec, 0, 120) * 100).toFixed(0)}% below 120 Hz`);
     assert.ok(peak(hb) <= 0.5, 'and it does not peak like a rifle');
   }
-  const drone = toMono(byId.get('music:menu').render(0));
-  const ds = averageSpectrum(drone, SR_BED, 4096);
-  assert.ok(bandShare(ds, 250, SR_BED / 2) >= 0.25, `menu drone: ${(bandShare(ds, 250, SR_BED / 2) * 100).toFixed(0)}% of its energy above 250 Hz`);
-  assert.ok(bandShare(ds, 0, 250) >= 0.4, 'and it is still a low drone');
   for (const cls of ['stone', 'plaster', 'dirt', 'sand']) {
     const e = byId.get(`impact:${cls}`);
     for (let v = 0; v < e.variants; v++) {

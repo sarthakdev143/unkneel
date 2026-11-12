@@ -165,7 +165,7 @@ function engine(store = {}) {
   const events = createEventBus({ onError: (err) => { throw err; } });
   const commands = {};
   const errors = [];
-  const settings = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volUi: 0.8, muted: false, ...store };
+  const settings = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.7, volUi: 0.8, muted: false, ...store };
   const ctx = {
     events,
     settings: { get: (k) => settings[k] },

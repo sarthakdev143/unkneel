@@ -391,7 +391,10 @@ export function createWiring(deps) {
   });
   on(EV.MATCH_END, (ev) => {
     player.clear();
-    player.flat(sting(ev.outcome === 'victory' ? 'victory' : ev.outcome === 'defeat' ? 'defeat' : 'draw'), 1, 1, 0.25);
+    const name = ev.outcome === 'victory' ? 'victory' : ev.outcome === 'defeat' ? 'defeat' : 'draw';
+    // a drop-in victory / defeat track takes over from the sting (scene.js plays it)
+    if (deps.music && deps.music.has(name)) return;
+    player.flat(sting(name), 1, 1, 0.25);
   });
   on(EV.UI_SOUND, (ev) => deps.playUi(ev.id));
 

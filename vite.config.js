@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
+import { musicManifest } from './tools/music.mjs';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
 
@@ -8,6 +9,8 @@ const SERVER_PORT = Number(process.env.PORT || 3000);
 export default defineConfig({
   root: 'client',
   publicDir: 'public',
+  // drop-in music: client/public/music/<slot>.<ext> -> music/manifest.json
+  plugins: [musicManifest()],
   // One dependency cache per dev-server port: several dev servers run side by
   // side on this machine, and a shared cache is rewritten under a running
   // server whenever another one discovers a new three/addons import.

@@ -1,6 +1,6 @@
 // Ambience: the looping beds of each map (wind, water, dry gusts, interior
-// room tone), the looping prop emitters (generator, condenser, barrel fire)
-// and the menu drone. Beds and loops are rendered at SR_BED and are exactly
+// room tone) and the looping prop emitters (generator, condenser, barrel fire).
+// The menu theme lives in music.js. Beds and loops are rendered at SR_BED and are exactly
 // periodic or cross-faded, so they loop without a seam. The far-away
 // one-shots live in ambientShots.js.
 
@@ -9,6 +9,7 @@ import {
   rendered, swell, makeLoop, fadeIn,
 } from './dsp.js';
 import { ambientShotSounds } from './ambientShots.js';
+import { menuTheme } from './music.js';
 
 const TAU = Math.PI * 2;
 const B = SR_BED;
@@ -225,71 +226,6 @@ function barrelFire(seed) {
   return rendered(normalize(makeLoop(roar, 0.6, B), 0.5), B, true);
 }
 
-// ---------------------------------------------------------------- menu ----
-
-/**
- * Menu drone: a low D with a slowly beating fifth, a cold shimmer between
- * 300 Hz and 1.5 kHz that swells in and out, and a breath of noise. The low
- * D carries it on headphones; the shimmer and the breath (a good quarter of
- * the energy lies above 250 Hz) are what is left of it on laptop speakers.
- * Exactly periodic over 16 s.
- */
-function menuDrone() {
-  const rnd = makeRng(0xd205e);
-  const loop = 16;
-  const n = lenB(loop);
-  const chans = [];
-  const q = (f) => Math.round(f * loop) / loop; // whole cycles per loop
-  for (let ch = 0; ch < 2; ch++) {
-    const x = new Float32Array(n);
-    const add = (f, a, lfoCycles = 0, lfoDepth = 0) => {
-      // recurrence oscillator; the slow tremolo is evaluated every 64 samples
-      const w = (TAU * q(f)) / B;
-      const k = 2 * Math.cos(w);
-      const ph = rnd() * TAU;
-      const lph = rnd() * TAU;
-      let y1 = Math.sin(ph - w);
-      let y2 = Math.sin(ph - 2 * w);
-      const lfo = (i) => (lfoCycles ? 1 - lfoDepth * (0.5 + 0.5 * Math.sin((TAU * lfoCycles * i) / n + lph)) : 1);
-      let m0 = lfo(0);
-      for (let start = 0; start < n; start += 64) {
-        const m1 = lfo(start + 64);
-        const end = Math.min(n, start + 64);
-        for (let i = start; i < end; i++) {
-          const y = k * y1 - y2;
-          y2 = y1;
-          y1 = y;
-          x[i] += a * (m0 + ((m1 - m0) * (i - start)) / 64) * y;
-        }
-        m0 = m1;
-      }
-    };
-    // root D1 / D2 with harmonics, detuned a hair between the channels
-    const d = 73.42 * (ch ? 1.0015 : 0.9985);
-    add(d / 2, 0.22, 1, 0.3);
-    add(d, 0.62, 1, 0.25);
-    add(d * 2, 0.5, 1, 0.25);
-    for (let h = 3; h <= 14; h++) add(d * h, 0.9 / Math.pow(h, 0.72), 2 + (h % 5), 0.75);
-    for (let h = 1; h <= 8; h++) add(d * 2.003 * h, 0.62 / Math.pow(h, 0.85), 3, 0.5);
-    // the fifth, quiet and beating
-    for (let h = 1; h <= 5; h++) add(d * 3 * (ch ? 1.002 : 0.998) * h, 0.34 / Math.pow(h, 1.1), 2, 0.8);
-    // minor seconds high up: unease
-    add(d * 8, 0.2, 3, 1);
-    add(d * 8.5, 0.17, 5, 1);
-    add(d * 12.05, 0.13, 4, 1);
-    add(d * 16.9, 0.07, 7, 1);
-    lp1Loop(x, 2200, B);
-    normalize(x, 1);
-    const air = pink(lenB(loop + 1.5), rnd);
-    biquad(air, 'bp', 560, 0.6, 0, B);
-    const breath = makeLoop(normalize(air, 1), 1.5, B);
-    const sw = drift(n, rnd, 0.15, 1, [1, 2]);
-    for (let i = 0; i < n; i++) x[i] += breath[i] * 0.34 * sw[i];
-    chans.push(x);
-  }
-  return rendered(normalize(chans, 0.5), B, true);
-}
-
 /** @returns {Array<{id: string, cat: string, variants: number, heavy?: boolean, render: (variant: number) => import('./dsp.js').Rendered}>} */
 export function ambienceSounds() {
   const list = [
@@ -301,7 +237,7 @@ export function ambienceSounds() {
     { id: 'emit:generator', cat: 'emitter', variants: 1, heavy: true, render: () => generator(0x6e4) },
     { id: 'emit:ac', cat: 'emitter', variants: 1, heavy: true, render: () => condenser(0xac) },
     { id: 'emit:fire', cat: 'emitter', variants: 1, heavy: true, render: () => barrelFire(0xf12e) },
-    { id: 'music:menu', cat: 'music', variants: 1, heavy: true, render: menuDrone },
+    { id: 'music:menu', cat: 'music', variants: 1, heavy: true, render: menuTheme },
   ];
   for (const e of ambientShotSounds()) list.push(e);
   return list;

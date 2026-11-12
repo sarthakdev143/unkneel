@@ -12,13 +12,14 @@ import { BUSES, busVolume, masterVolume } from './mix.js';
 import { soundIds } from './synth/catalogue.js';
 import { createBank } from './bank.js';
 import { createGraph } from './graph.js';
+import { createMusicFiles } from './musicFiles.js';
 import { createPlayer } from './player.js';
 import { createScene } from './scene.js';
 import { createVitals } from './vitals.js';
 import { createWiring } from './wiring.js';
 
 const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick']);
-const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volUi', 'muted'];
+const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted'];
 const NO_OPTS = Object.freeze({});
 
 export function createAudio() {
@@ -38,10 +39,12 @@ export function createAudio() {
   let vitals = null;
   /** @type {ReturnType<typeof createWiring>|null} */
   let wiring = null;
+  /** @type {ReturnType<typeof createMusicFiles>|null} drop-in music files (browser only) */
+  let music = null;
   /** @type {string[]|null} */
   let idCache = null;
   const offs = [];
-  const settings = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volUi: 0.8, muted: false };
+  const settings = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.7, volUi: 0.8, muted: false };
   let unlocked = false;
   let hidden = false;
   let suspendTimer = 0;
@@ -87,11 +90,13 @@ export function createAudio() {
         resumeAskedAt = wallMs();
         ac.resume().catch(() => {});
       }
+      if (music) music.start();
       scene.refresh();
     } else {
       // Muted: forget what is queued and fade what is sounding now, so that
       // nothing is left to finish (or to start) when sound comes back.
       player.stopAll(0.05);
+      if (music) music.stop(0.05);
       if (ac.state === 'running') {
         // let the fades finish, then stop pulling audio frames at all
         suspendTimer = setTimeout(() => {
@@ -144,11 +149,14 @@ export function createAudio() {
       // Created suspended: nothing runs before a user gesture.
       if (ac.state === 'running') ac.suspend().catch(() => {});
       graph = createGraph(ac);
+      if (typeof document !== 'undefined' && typeof Audio !== 'undefined' && graph.buses?.music) {
+        music = createMusicFiles({ ac, bus: graph.buses.music, onError: report });
+      }
       const deps = { graph, bank, isRunning, getWorld: () => ctx.world };
       player = createPlayer(deps);
-      scene = createScene({ ...deps, player });
+      scene = createScene({ ...deps, player, music });
       vitals = createVitals({ ...deps, player });
-      wiring = createWiring({ ctx, bank, player, vitals, graph, playUi: (id) => api.playUi(id), now: () => clock });
+      wiring = createWiring({ ctx, bank, player, vitals, graph, music, playUi: (id) => api.playUi(id), now: () => clock });
       applyVolumes();
 
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
@@ -167,11 +175,13 @@ export function createAudio() {
         scene.setMenu(e.state === 'menu' || e.state === 'lobby');
         const playing = e.state === 'preround' || e.state === 'live';
         scene.setInMatch(playing);
+        if (e.state !== 'postmatch') scene.setOutcome(null);
         if (!playing && e.state !== 'postmatch') {
           vitals.reset();
           vitals.setMuffle(0, 0.3);
         }
       });
+      on(EV.MATCH_END, (e) => scene.setOutcome(e.outcome));
       on(EV.WORLD_LOADED, (e) => scene.setWorld(e.mapDef || ctx.mapDef || null));
       on(EV.WORLD_UNLOADED, () => {
         scene.setWorld(null);

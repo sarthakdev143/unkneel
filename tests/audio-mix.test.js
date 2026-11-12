@@ -17,9 +17,10 @@ const ids = new Set(catalogue.map((e) => e.id));
 test('volume settings map to the buses of CONTRACT 9.11', () => {
   assert.deepEqual([...BUSES], ['weapons', 'foley', 'impacts', 'ambience', 'ui', 'music']);
   for (const b of ['weapons', 'foley', 'impacts']) assert.equal(BUS_VOLUME_KEY[b], 'volEffects');
-  for (const b of ['ambience', 'music']) assert.equal(BUS_VOLUME_KEY[b], 'volAmbience');
+  assert.equal(BUS_VOLUME_KEY.ambience, 'volAmbience');
+  assert.equal(BUS_VOLUME_KEY.music, 'volMusic', 'music has its own slider');
   assert.equal(BUS_VOLUME_KEY.ui, 'volUi');
-  const s = { volMaster: 0.8, volEffects: 0.5, volAmbience: 0.25, volUi: 1, muted: false };
+  const s = { volMaster: 0.8, volEffects: 0.5, volAmbience: 0.25, volMusic: 0.25, volUi: 1, muted: false };
   assert.equal(busVolume('weapons', s), 0.25);
   assert.equal(busVolume('music', s), 0.0625);
   assert.equal(busVolume('ui', s), 1);
@@ -57,11 +58,12 @@ test('gameplay information follows the interface volume, mood follows the music 
     assert.equal(busOf(id), 'ui', `${id} must survive an ambience slider at zero`);
   }
   for (const id of ['sting:match_start', 'sting:victory', 'sting:defeat', 'sting:draw', 'sting:death', 'music:menu']) assert.equal(busOf(id), 'music', id);
-  const s = { volMaster: 0.8, volEffects: 1, volAmbience: 0, volUi: 0.8, muted: false };
+  const s = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0, volUi: 0.8, muted: false };
   assert.equal(busVolume(busOf('sting:victory'), s), 0);
   assert.ok(busVolume(busOf('sting:sweep_enemy'), s) > 0.5);
+  assert.ok(busVolume('ambience', s) > 0.4, 'music at zero leaves the ambience alone');
   // at the default sliders an alert is as loud as it was on the music bus (0.7^2 there, 0.8^2 here)
-  const d = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volUi: 0.8, muted: false };
+  const d = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.7, volUi: 0.8, muted: false };
   assert.ok(Math.abs(CATEGORY.alert.gain * busVolume('ui', d) - CATEGORY.sting.gain * busVolume('music', d)) < 0.02);
 });
 

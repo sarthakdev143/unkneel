@@ -1,6 +1,7 @@
 // The sound of the place: the map's ambience bed, interior room tone, random
 // far-away one-shots and sporadic distant battle, the looping emitters at
-// props, the menu drone, and the cover test that picks the reverb.
+// props, the music (drop-in files or the synthesised menu theme), and the
+// cover test that picks the reverb.
 
 import { PROPS } from '../../../shared/props.js';
 import { WEAPON_IDS } from '../../../shared/weapons.js';
@@ -14,7 +15,7 @@ export const AMBIENCE = Object.freeze({
   harbour: {
     beds: [['amb:harbour', 1], ['amb:wind', 0.55]],
     every: [5, 13],
-    shots: [['amb:gull', 5, 1], ['amb:creak', 3, 0.9], ['amb:buoy', 2, 0.8], ['amb:horn', 1, 0.9], ['amb:halyard', 2, 0.8], ['amb:gust', 2, 1]],
+    shots: [['amb:gull', 5, 1], ['amb:creak', 3, 0.9], ['amb:buoy', 2, 0.8], ['amb:halyard', 2, 0.8], ['amb:gust', 2, 1]],
   },
   desert: {
     beds: [['amb:desert', 1]],
@@ -42,6 +43,7 @@ const BATTLE_WEAPONS = WEAPON_IDS.filter((id) => id === 'kr7' || id === 'warden'
  *   isRunning: () => boolean,
  *   getWorld: () => any,
  *   random?: () => number,
+ *   music?: ReturnType<typeof import('./musicFiles.js').createMusicFiles>|null,
  * }} deps
  */
 export function createScene(deps) {
@@ -54,6 +56,8 @@ export function createScene(deps) {
   let preset = null;
   let menu = false;
   let inMatch = false;
+  /** @type {'victory'|'defeat'|null} */
+  let outcome = null;
   let cover = 0; // smoothed 0 (open sky) .. 1 (under a roof)
   let coverTarget = 0;
   let coverTimer = 0;
@@ -101,7 +105,30 @@ export function createScene(deps) {
       loop(bedSlots[i], bed ? bed[0] : null, bed ? bed[1] * duck * (1 - 0.6 * cover) : 0, 2.5);
     }
     loop('room', preset ? 'amb:room' : null, cover * 0.9, 1.5);
-    loop('music', menu ? 'music:menu' : null, 1, menu ? 3 : 2.5);
+    applyMusic();
+  }
+
+  /**
+   * Music: a drop-in file for the moment (musicFiles.js) when there is one, the synthesised
+   * menu theme otherwise. While the file list is still unknown, nothing starts.
+   */
+  function applyMusic() {
+    const mode = outcome || (menu ? 'menu' : inMatch ? 'match' : null);
+    const fade = menu ? 3 : 2.5;
+    const files = deps.music;
+    if (files && !files.known()) {
+      files.onKnown(() => {
+        loopsDirty = true;
+      });
+      return;
+    }
+    if (files && mode && files.has(mode)) {
+      graph.setLoop('music', null, null, 0, fade);
+      files.play(mode, fade);
+      return;
+    }
+    if (files) files.stop(fade);
+    loop('music', mode === 'menu' ? 'music:menu' : null, 1, fade);
   }
 
   function nearestEmitters() {
@@ -239,7 +266,19 @@ export function createScene(deps) {
     },
 
     setInMatch(on) {
-      inMatch = on;
+      if (inMatch !== on) {
+        inMatch = on;
+        loopsDirty = true;
+      }
+    },
+
+    /** The end screen's outcome ('victory' | 'defeat'), or null when it closes. */
+    setOutcome(o) {
+      const v = o === 'victory' || o === 'defeat' ? o : null;
+      if (outcome !== v) {
+        outcome = v;
+        loopsDirty = true;
+      }
     },
 
     /** Call when the context starts running or the mute state changes. */

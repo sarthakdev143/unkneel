@@ -88,8 +88,9 @@ export function createLoops(ac, buses) {
       src.loop = true;
       src.onended = onSourceEnded;
       src.connect(l.vol);
-      // start somewhere inside the loop so two visits never open identically
-      src.start(startAt, (buffer.duration * ((t * 7.31) % 1)) % buffer.duration);
+      // beds start somewhere inside the loop so two visits never open identically;
+      // music starts on its downbeat, a piece heard from the middle sounds broken
+      src.start(startAt, slot === 'music' ? 0 : (buffer.duration * ((t * 7.31) % 1)) % buffer.duration);
       l.src = src;
       l.gain = gain;
       l.vol.gain.setValueAtTime(0, startAt);

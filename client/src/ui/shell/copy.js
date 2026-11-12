@@ -43,7 +43,9 @@ export const SETTING_NOTES = Object.freeze({
   showPing: 'Displays your round trip to the server, in milliseconds, during a match.',
   volMaster: 'Overall level of everything you hear.',
   volEffects: 'Weapons, footsteps, impacts and explosions.',
-  volAmbience: 'Wind, machinery, room tone and the menu score.',
+  volAmbience: 'Wind, water, machinery and room tone.',
+  volMusic: 'Menu music and the match start, victory and defeat themes.',
+  soundCheck: 'Play the feedback sounds at your current levels.',
   volUi: 'Menu and interface sounds.',
   muted: 'Silences the game. M toggles this at any time.',
 });
