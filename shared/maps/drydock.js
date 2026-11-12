@@ -1,4 +1,8 @@
-// Drydock: the Port of Halvern container terminal at golden hour, 86 x 70 m.
+// Drydock: the Port of Halvern container terminal at golden hour. Authored as the
+// 86 x 70 m plan drawn below and built 106 x 86 m: MapBuilder.stretch() opens
+// the alleys, the gate yards, the quay apron and the warehouse along seams that
+// cross only ground, long walls and roofs (see STRETCH; planToWorld() maps
+// the plan's coordinates into the built map).
 // Three lanes run east-west between the team gates; north is -Z, east is +X.
 //
 //            W gate                      water, barge                     E gate
@@ -32,7 +36,7 @@
 // warehouse front are lit, shadows run south-east down the yard, and neither
 // team looks into it.
 
-import { MapBuilder } from './builder.js';
+import { MapBuilder, stretchCoord, unstretchCoord } from './builder.js';
 
 /** ISO container height: the walkable height of a container roof. */
 const CH = 2.59;
@@ -67,6 +71,22 @@ const APRON_A = 0xa9a59b;
 const APRON_B = 0x9d9a92;
 const PAINT = ['grey', 'blue', 'red', 'green', 'white', 'blue', 'grey', 'orange', 'red', 'green', 'white', 'yellow'];
 
+/**
+ * Seams of MapBuilder.stretch(): beside the container maze, not through it (the alleys and the
+ * gate yards behind the screens in x; the crossing and the quay apron / warehouse depth in z).
+ */
+export const STRETCH = Object.freeze({ x: [[11.5, 6], [38, 4]], z: [[24, 8]] });
+
+/** Where a point of the plan (the coordinates written in this file) lies in the built map. */
+export function planToWorld(x, z) {
+  return [stretchCoord(STRETCH.x, x), stretchCoord(STRETCH.z, z)];
+}
+
+/** The plan point of a world point (inside a seam's new space: the seam line). */
+export function worldToPlan(x, z) {
+  return [unstretchCoord(STRETCH.x, x), unstretchCoord(STRETCH.z, z)];
+}
+
 /** @returns {import('../types.js').MapDef} */
 export function build() {
   const b = new MapBuilder({
@@ -74,6 +94,10 @@ export function build() {
     name: 'Drydock',
     blurb: 'Container port at golden hour. A long quay sight line, an open crossing between the stacks and a warehouse interior.',
   });
+  // Opened up from the 86 x 70 m plan to 110 x 90 m along seams that cross only ground, long walls,
+  // rails and roofs (MapBuilder.stretch): wider alleys and crossing, roomier stacks, a deeper quay
+  // apron and warehouse. Every prop, stair and door keeps its size; coordinates below are the plan's.
+  b.stretch(STRETCH);
   b.bounds([-43, -0.5, -35], [43, 16, 35]);
   b.lighting({
     timeOfDay: 'golden hour',
@@ -546,7 +570,13 @@ function warehouseHalf(b, m) {
   }
   b.stairs({ at: [-21.2, 0, 23.5], dir: '-z', rise: F1, run: 5, width: 1.4, surface: 'metal_plate', tint: 1, fill: false });
   for (const x of [-21.96, -20.44]) b.box([x - 0.04, 0, 18.58], [x + 0.04, F1 - 0.3, 18.66], 'metal_plate', { tint: 1 });
-  for (let i = 0; i < 9; i++) b.prop('railing', -19.4 + i * 2.1, F1, 18.47);
+  // the gallery runs across a stretch seam: its rail is laid out in world space, end to end
+  b.world(() => {
+    const [r0, rz] = planToWorld(-20.45, 18.47);
+    const [r1] = planToWorld(-1.55, 18.47);
+    const n = Math.round((r1 - r0) / 2.1);
+    for (let i = 0; i < n; i++) b.prop('railing', r0 + ((r1 - r0) * (i + 0.5)) / n, F1, rz);
+  });
   b.prop('railing', -21.97, F1, 17.4, 90);
   // Tally office under the gallery: a plywood crib one frame bay long.
   const ply = { height: F1 - 0.25, thickness: 0.1, surface: 'wood_planks', tint: 2 };
@@ -623,6 +653,9 @@ function warehouseHalf(b, m) {
 
 // ------------------------------------------------------------------ centre ---
 function centre(b) {
+  // The middle box straddles a stretch seam and moves whole; a blast wall along its side stretches
+  // with the seam, so the crossing keeps its one piece of hard cover across the full band it held.
+  b.wall([1.42, -6], [1.42, 0], { height: 2.6, thickness: 0.36, surface: 'concrete', tint: 1 });
   put(b, [
     // The crossing is an open plaza between the two halves of the yard: one
     // box in the middle as the only hard cover, so it is fought across, not
@@ -706,6 +739,15 @@ function gate(b, m) {
   cont(b, m, 20, X, -12.27, 'z', [2, 5]);
   cont(b, m, 40, X, 0.06, 'z', [4, 1]);
   cont(b, m, 40, X, 28.9, 'z', [6, 7]);
+  // Hoardings on the road side of the three boxes that a stretch seam crosses: they stretch with
+  // the seam and keep the screen closed, so the gate exits stay the 3 m gaps of the plan.
+  for (const [z0, z1] of [[-30.7, -18.5], [-6, 6.2], [22.8, 35]]) b.wall([X - 1.42, z0], [X - 1.42, z1], { height: 2.6, thickness: 0.36, surface: 'concrete', tint: 1 });
+  // Steel baffles inside the gate exits: the opened-up yard gives long diagonals out of the exits
+  // (onto the gallery and the office balcony), and a spawn must never be a sniper's target. Two long
+  // runs leave a walkway behind the screen; the yard reaches it at the ends and through the middle
+  // gap, which faces the solid middle box of the screen.
+  // (the south run stands further back: the substation reaches deeper into the yard than the boxes)
+  for (const [z0, z1, dx] of [[-20.9, -3.6, 3.4], [3.8, 24.4, 4.2]]) b.wall([X - dx, z0], [X - dx, z1], { height: 2.6, thickness: 0.2, surface: 'painted_metal', tint: 1 });
   // Substation: a blind brick block under a concrete roof slab.
   b.box([-35.5, 0, 9.4], [-31.8, 3.3, 19.6], 'brick', { tint: 3 });
   b.box([-35.7, 3.3, 9.2], [-31.6, 3.46, 19.8], 'concrete', { kind: 'roof', tint: 1 });
@@ -763,10 +805,11 @@ function gate(b, m) {
 function spawns(b) {
   const E = -90;
   const team = [
+    // behind the baffles a spawn stands well back and faces the way out (a run's end or the middle gap)
     [-40, -30.4, E, true], [-37.4, -25.6, E], [-39.2, -20.6, -60],
-    [-38.2, -10.8, E], [-37.2, -4.8, E], [-40.6, -3.4, -110],
-    [-38, 2.9, E], [-39.4, 5.4, -60], [-38.4, 9.4, E],
-    [-40, 17, E], [-37.4, 25.4, -70], [-37.6, 31.6, E, true],
+    [-40.2, -10.8, -150], [-42.2, -27.6, -60], [-40.6, -3.4, -110],
+    [-38, 2.9, E], [-39.4, 5.4, -60], [-40.6, 9.4, -50],
+    [-40, 17, -130], [-37.4, 25.4, -70], [-37.6, 31.6, E, true],
   ];
   for (const [x, z, yaw, ffa] of team) b.spawn('alpha', x, 0, z, yaw, { ffa: !!ffa });
   const ffa = [
@@ -919,6 +962,9 @@ function stacksHalf(b, m) {
 // ------------------------------------------------------------------- docks ---
 function dockHalf(b, m) {
   cont(b, m, 20, -28, 7.97, 'z', [3, 8]);
+  // Steel hoarding that hides the docks from the gate exit (spawn safety). It crosses a stretch
+  // seam, so it is a wall that stretches with it rather than a fixed-length fence prop.
+  b.wall([-31.8, 17.5], [-29.3, 17.5], { height: 2.2, thickness: 0.12, surface: 'painted_metal', tint: 1 });
   put(b, [
     // A truck backed half across the west loading door; the rest of the apron is open.
     ['cargo_truck', -14.2, 10.9, 0, m ? 'olive' : 'white'],
@@ -929,7 +975,6 @@ function dockHalf(b, m) {
     // Side yard along the warehouse end wall.
     ['generator', -27.66, 21.3, 90],
     ['water_tank', -28.1, 32.6],
-    ['fence_metal', -30.5, 17.5], // hoarding that hides the docks from the gate exit (spawn safety)
     ['crate_wood_m', -30.9, 25.4],
     ['pipe_run', -WX - 0.11, 23.4, 90, 0, 2.2],
     ['sign_board', -27.9, 12.4, 0, 0, 0, m ? 'DOCKS 2 AND 3  GOODS IN' : 'DOCKS 1 AND 2  GOODS OUT'],

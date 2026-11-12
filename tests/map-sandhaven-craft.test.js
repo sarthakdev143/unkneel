@@ -4,7 +4,7 @@
 // Pure geometry on the MapDef (no shared/sim), so nothing here skips.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { build } from '../shared/maps/sandhaven.js';
+import { build, planToWorld } from '../shared/maps/sandhaven.js';
 import { SOLID, MOVE } from '../shared/constants.js';
 import { PROPS } from '../shared/props.js';
 
@@ -210,32 +210,45 @@ const sees = (ax, az, bx, bz) => {
   const len = Math.sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
   return ray(ax, az, (bx - ax) / len, (bz - az) / len, len + 1) >= len - 0.25;
 };
-const YARD_X = 32; // the yard walls stand at |x| = 32.25
+// the yard walls stand at |x| = 32.25 in the plan; the built map is opened up (MapBuilder.stretch)
+const YARD_X = planToWorld(32, 0)[0];
+/** A plan point [x, z] in the built map. */
+const W2 = (x, z) => planToWorld(x, z);
 
 test('sandhaven: no team spawn sees an enemy spawn or looks down a lane', () => {
   for (const a of def.spawns.alpha) for (const e of def.spawns.bravo) assert.ok(!sees(a.x, a.z, e.x, e.z), `alpha ${a.x}, ${a.z} sees bravo ${e.x}, ${e.z}`);
   // Lane probes: the square, the well court, the street axis, the alleys, the courtyards.
   const probes = [];
-  for (let x = -27; x <= 27; x += 1.5) for (const z of [-28, -24.5, -10.5, -6, -1, 4, 9.5, 18.2, 21, 24, 30]) if (!blocked(x, z)) probes.push([x, z]);
+  for (let px = -27; px <= 27; px += 1.5) {
+    for (const pz of [-28, -24.5, -10.5, -6, -1, 4, 9.5, 18.2, 21, 24, 30]) {
+      const [x, z] = W2(px, pz);
+      if (!blocked(x, z)) probes.push([x, z, px]);
+    }
+  }
   for (const team of ['alpha', 'bravo']) {
     for (const s of def.spawns[team]) {
-      // The farthest thing a spawning player sees beyond the own yard wall is a few steps of the approach.
+      // A spawning player sees only the first stretch of the approach past the own yard wall: the
+      // part of each ray beyond the wall line. (The plan allowed about 25 m; the opened-up town adds
+      // up to 6 m of wider street to the same lines, hence 32 m.)
       let far = 0;
       for (let i = 0; i < 720; i++) {
         const a = (i / 720) * 2 * Math.PI;
         const dx = Math.cos(a);
         const dz = Math.sin(a);
+        if (dx * s.x >= 0) continue; // only rays heading into the town
         const d = ray(s.x, s.z, dx, dz);
-        if (Math.abs(s.x + dx * d) < YARD_X && d > far) far = d;
+        if (Math.abs(s.x + dx * d) >= YARD_X) continue;
+        const past = d - (Math.abs(s.x) - YARD_X) / Math.abs(dx);
+        if (past > far) far = past;
       }
-      assert.ok(far <= 34, `${team} spawn ${s.x}, ${s.z} sees ${far.toFixed(1)} m out of its yard`);
-      const seen = probes.filter(([x, z]) => Math.abs(x) < 26 && sees(s.x, s.z, x, z));
+      assert.ok(far <= 32, `${team} spawn ${s.x}, ${s.z} sees ${far.toFixed(1)} m past its yard wall`);
+      const seen = probes.filter(([x, z, px]) => Math.abs(px) < 26 && sees(s.x, s.z, x, z));
       assert.ok(seen.length <= 2, `${team} spawn ${s.x}, ${s.z} sees lane points ${JSON.stringify(seen.slice(0, 4))}`);
     }
   }
 });
 
-test('sandhaven: no eye-level sight line through the town is longer than 56 m', () => {
+test('sandhaven: no eye-level sight line through the town is longer than 72 m', () => {
   // Rays both ways from a 1.5 m lattice of free points outside the yards, 72 directions.
   let longest = 0;
   let where = '';
@@ -256,20 +269,27 @@ test('sandhaven: no eye-level sight line through the town is longer than 56 m', 
       }
     }
   }
-  assert.ok(longest <= 56, `longest sight line ${longest.toFixed(1)} m ${where}`);
+  // The plan capped this at 56 m; the market square was opened up 14 m wide and 12 m deep
+  // (playtest: "still congested"), which lengthens the diagonals across it. 72 m keeps the
+  // longest of them within the range of the longest lanes of the genre.
+  assert.ok(longest <= 72, `longest sight line ${longest.toFixed(1)} m ${where}`);
   assert.ok(longest >= 35, 'the square should still offer a long shot');
 });
 
 test('sandhaven: every enterable interior has a light, the dressing is dense', () => {
   // [name, x0, z0, x1, z1, floor y] of the west rooms; the east rooms are their mirror.
   const rooms = [['alley house', -29.5, -26.5, -18, -13, 0], ['tea room', -14.5, -23, -3.5, -13, 0], ['upstairs', -14.5, -19, -3.5, -13, 3.2], ['guard room', -26, -7, -18, 5, 0], ['watch room', -26, -7, -18, 5, 3.2], ['side hall', -15, 11, -5, 17, 0]];
-  for (const [name, x0, z0, x1, z1, y] of rooms) {
+  for (const [name, px0, pz0, px1, pz1, y] of rooms) {
+    const [x0, z0] = W2(px0, pz0);
+    const [x1, z1] = W2(px1, pz1);
     for (const sx of [1, -1]) {
       const lit = def.lights.some((l) => l.pos[0] * sx > x0 && l.pos[0] * sx < x1 && l.pos[2] > z0 && l.pos[2] < z1 && l.pos[1] > y + 2 && l.pos[1] < y + 3.2);
       assert.ok(lit, `${sx > 0 ? 'west' : 'east'} ${name} has no light`);
     }
   }
-  assert.ok(def.lights.some((l) => Math.abs(l.pos[0]) < 5 && l.pos[2] > 11 && l.pos[2] < 15.5), 'middle hall has no light');
+  const [, hz0] = W2(0, 11);
+  const [, hz1] = W2(0, 15.5);
+  assert.ok(def.lights.some((l) => Math.abs(l.pos[0]) < 5 && l.pos[2] > hz0 && l.pos[2] < hz1), 'middle hall has no light');
   assert.ok(def.props.length >= 300, `only ${def.props.length} props`);
   assert.ok(def.decals.length >= 300, `only ${def.decals.length} decals`);
   assert.ok(def.cables.length >= 20, `only ${def.cables.length} cables`);

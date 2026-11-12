@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { build } from '../shared/maps/drydock.js';
+import { build, planToWorld } from '../shared/maps/drydock.js';
 import { validateMap, computeMapHash } from '../shared/maps/builder.js';
 import { spawnReachability, buildReachGrid } from '../shared/maps/reach.js';
 import { loadMap, getMapMeta } from '../shared/maps/index.js';
@@ -16,6 +16,8 @@ const def = build();
 const world = def.solids.slice(0, def.worldSolidCount);
 const f = (v) => Math.round(v * 1000) / 1000;
 const box = (s) => `[${s.min.map(f)}]..[${s.max.map(f)}]`;
+/** A plan rectangle (the coordinates written in drydock.js) in world space. */
+const rect = (x0, z0, x1, z1) => [...planToWorld(x0, z0), ...planToWorld(x1, z1)];
 const tag = (s) => (s.prop >= 0 ? `prop:${def.props[s.prop].type}` : `${s.kind}/${s.surface}`);
 
 test('drydock builds, validates and is registered under its catalogue entry', async () => {
@@ -31,10 +33,10 @@ test('drydock builds, validates and is registered under its catalogue entry', as
   assert.equal(def.lighting.timeOfDay, 'golden hour');
 });
 
-test('the map is about 85 x 70 m and the file is final', () => {
+test('the map is 106 x 86 m (the 86 x 70 m plan, opened up) and the file is final', () => {
   const b = def.bounds;
-  assert.equal(b.max[0] - b.min[0], 86);
-  assert.equal(b.max[2] - b.min[2], 70);
+  assert.equal(b.max[0] - b.min[0], 106);
+  assert.equal(b.max[2] - b.min[2], 86);
   const source = readFileSync(new URL('../shared/maps/drydock.js', import.meta.url), 'utf8');
   assert.ok(!/SKELETON/.test(source), 'skeleton header removed');
   assert.ok(!/\bTODO\b|\bFIXME\b|lorem/i.test(source), 'no placeholder text');
@@ -53,7 +55,7 @@ test('spawn counts: 12 per team (>= 8) and 26 FFA (>= 16), mirrored east / west'
   assert.equal(def.spawns.ffa.length, 26);
   def.spawns.alpha.forEach((a, i) => {
     const c = def.spawns.bravo[i];
-    assert.ok(a.x < -33.5 && c.x > 33.5, 'teams start behind their own screen');
+    assert.ok(a.x < planToWorld(-33.5, 0)[0] && c.x > planToWorld(33.5, 0)[0], 'teams start behind their own screen');
     assert.equal(c.x, -a.x);
     assert.equal(c.z, a.z);
     assert.equal(c.y, a.y);
@@ -98,7 +100,8 @@ test('zones tile the map without overlap and carry upper-case callouts', () => {
       assert.ok(!(ox > 1e-6 && oz > 1e-6), `${z[i].id} overlaps ${z[j].id}`);
     }
   }
-  assert.ok(Math.abs(area - 86 * 70) < 1e-6, `zones cover ${area} of ${86 * 70} m2`);
+  const total = (def.bounds.max[0] - def.bounds.min[0]) * (def.bounds.max[2] - def.bounds.min[2]);
+  assert.ok(Math.abs(area - total) < 1e-6, `zones cover ${area} of ${total} m2`);
   for (const key of ['alpha', 'bravo', 'ffa']) {
     for (const s of def.spawns[key]) assert.ok(z.some((q) => s.x >= q.min[0] && s.x <= q.max[0] && s.z >= q.min[1] && s.z <= q.max[1]));
   }
@@ -223,7 +226,7 @@ test('decals lie on a surface, use catalogue kinds and carry only finished lette
 });
 
 test('every interior has a light, and the water lies beyond the quay edge only', () => {
-  const lit = (x0, z0, x1, z1, y0, y1) => def.lights.some((l) => l.pos[0] >= x0 && l.pos[0] <= x1 && l.pos[2] >= z0 && l.pos[2] <= z1 && l.pos[1] >= y0 && l.pos[1] <= y1);
+  const lit = (px0, pz0, px1, pz1, y0, y1) => { const [x0, z0, x1, z1] = rect(px0, pz0, px1, pz1); return def.lights.some((l) => l.pos[0] >= x0 && l.pos[0] <= x1 && l.pos[2] >= z0 && l.pos[2] <= z1 && l.pos[1] >= y0 && l.pos[1] <= y1); };
   assert.ok(lit(-7, -17, 7, -8.5, 0, 3.2), 'office ground floor');
   assert.ok(lit(-7, -17, 7, -8.5, 3.2, 6.4), 'office first floor');
   assert.ok(lit(-27, 18.5, 27, 35, 3.2, 9), 'warehouse hall');

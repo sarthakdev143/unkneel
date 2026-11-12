@@ -2066,7 +2066,8 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | Method | Purpose |
 |---|---|
 | `new MapBuilder({id, name, blurb})` | |
-| `bounds(min3, max3)` | The sealed playable volume. Call first. |
+| `stretch({x: [[a, gap], ...], z: [...]})` | Optional, before `bounds()`: opens the map up along seam lines. Every coordinate beyond `+a` moves `+gap` (beyond `-a`, `-gap`), applied after `mirror()` to final positions, so a mirrored map stays fair. Boxes across a seam stretch (ground, long walls, roofs, slabs); props, lights, spawns, decals, cables and openings move whole. Throws when a seam would cross a flight of stairs, a ramp, a door or a window. `stretchCoord(seams, v)` / `unstretchCoord(seams, w)` map one coordinate between the authored plan and the built map; `world(fn)` runs `fn` with coordinates taken as already stretched (for what must fill a seam's new space). |
+| `bounds(min3, max3)` | The sealed playable volume. Call first (after `stretch()`, if any). |
 | `ground(surface, {y = 0, tint})` | Ground slab under the whole map (top at `y`, 1 m below the bounds, 2 m beyond them). |
 | `seal()` | Invisible barriers just outside all four sides and above the bounds. |
 | `perimeter({height = 5, thickness = 0.6, surface, tint, sides = 'nsew', y = 0})` | Visible boundary walls with inner faces on the bounds, plus `seal()`. |

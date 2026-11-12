@@ -1,4 +1,8 @@
-// Sandhaven: a sun-bleached walled desert town at late morning, 86 x 70 m.
+// Sandhaven: a sun-bleached walled desert town at late morning. Authored as the
+// 86 x 70 m plan below and built 100 x 82 m: MapBuilder.stretch() opens the
+// market square 14 m wider and 12 m deeper along seams that cross only house
+// walls, roofs and loose dressing (see STRETCH; planToWorld() maps the plan's
+// coordinates into the built map).
 //
 // Plan (north is -Z, east is +X). The teams start in walled yards behind the
 // west and east gates; three lanes run between them:
@@ -18,7 +22,7 @@
 // never line up through a house and every lane mouth is a dog-leg, so no
 // sight line runs from one half of the town into the other.
 
-import { MapBuilder } from './builder.js';
+import { MapBuilder, stretchCoord, unstretchCoord } from './builder.js';
 
 const SH = 3.2; // storey height = the upper walk level
 const TOP = 12; // top of the playable volume
@@ -215,6 +219,24 @@ function planter(b, x, z, w, d, h = 0.85) {
 }
 
 /** @returns {import('../types.js').MapDef} */
+/**
+ * Seams of MapBuilder.stretch(): the market square grows both ways (x = +-15 runs down its east and
+ * west sides, z = +-9 along its north and south edges). The gate yards keep the plan's shape, so
+ * every spawn's view through its gate is exactly the one the plan was tuned for. Each line crosses
+ * only house walls, roofs, the plank and loose dressing: no stair, door or window.
+ */
+export const STRETCH = Object.freeze({ x: [[15, 7]], z: [[9, 6]] });
+
+/** Where a point of the plan (the coordinates written in this file) lies in the built map. */
+export function planToWorld(x, z) {
+  return [stretchCoord(STRETCH.x, x), stretchCoord(STRETCH.z, z)];
+}
+
+/** The plan point of a world point (inside a seam's new space: the seam line). */
+export function worldToPlan(x, z) {
+  return [unstretchCoord(STRETCH.x, x), unstretchCoord(STRETCH.z, z)];
+}
+
 export function build() {
   const b = new MapBuilder({
     id: 'sandhaven',
@@ -222,6 +244,7 @@ export function build() {
     blurb: 'Sun-bleached desert town. An open market square, narrow alleys, rooftops and a walled courtyard.',
   });
 
+  b.stretch(STRETCH);
   b.bounds([-43, -0.5, -35], [43, TOP, 35]);
   // A high sun a little east of south: shadows are short and fall north, so the
   // square's north side blazes, the alleys keep a hard edge of shade and neither
@@ -284,7 +307,9 @@ function ground(b) {
   b.perimeter({ height: 5.6, thickness: 0.7, surface: 'sandstone', tint: STONE });
   const thin = { thickness: 0.03 };
   // Paving: the square, the threshold of the north arch, the tarmac road.
-  b.floor([-15, -13], [15, 11], 0.03, 'concrete', { ...thin, tint: 0x968d7b });
+  // (a hair past x = +-15 so the paving straddles the stretch seam and spreads over the new ground;
+  // its north edge tucks 2 cm under the house fronts instead of sharing their face)
+  b.floor([-15.05, -12.98], [15.05, 11], 0.03, 'concrete', { ...thin, tint: 0x968d7b });
   b.floor([-2.4, -14], [2.4, -13], 0.03, 'sandstone', { ...thin, tint: STONE_DARK });
   b.floor([-9.5, 17], [9.5, 19.4], 0.03, 'asphalt', { ...thin, tint: 2 });
   // Old tiles in what is left of the ruin's front room.
@@ -1106,6 +1131,9 @@ function centre(b) {
   b.prop('crate_wood_m', -1.9, y, -8.5);
   b.prop('sack_pile', 2, y, -8.4, 90);
   planter(b, 0, 6.2, 2.6, 1.8);
+  // The square's water point: two tanks either side of the fountain. The opened-up square gave a
+  // gate-to-gate diagonal; they cut it (and its mirror) and give the middle cover at head height.
+  for (const sx of [-1, 1]) b.prop('water_tank', sx * 7.3, y, -0.7);
   gd(b, 'water_stain', 0, -1, [5.2, 5.2], { y, opacity: 0.3 });
   gd(b, 'sand_drift', 0.6, 1.6, [4, 1.2], { y, opacity: 0.7 });
   gd(b, 'crack', 2.6, -5, [2.8, 2.8], { y, rot: 110, opacity: 0.5 });

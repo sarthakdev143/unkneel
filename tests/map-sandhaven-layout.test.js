@@ -1,7 +1,7 @@
 // Sandhaven: validity, budgets, reachability, gap widths, mirrored fairness.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { build } from '../shared/maps/sandhaven.js';
+import { build, planToWorld } from '../shared/maps/sandhaven.js';
 import { loadMap } from '../shared/maps/index.js';
 import { validateMap, computeMapHash } from '../shared/maps/builder.js';
 import { spawnReachability, buildReachGrid } from '../shared/maps/reach.js';
@@ -10,8 +10,8 @@ import { SOLID, MAP_MAX_LIGHTS } from '../shared/constants.js';
 const def = build();
 const SH = 3.2;
 
-/** Positions a round is fought over, on both walk levels: [x, y, z]. `E` names are the mirror of `W`. */
-const KEY = {
+/** Positions a round is fought over, on both walk levels, in plan coordinates (as written in sandhaven.js): [x, y, z]. `E` names are the mirror of `W`. */
+const KEY_PLAN = {
   fountain: [0, 0.03, -4], arch: [0, 0.03, -13.5], well: [0, 0, -21], hall: [0, 0.08, 13], ruinBack: [0, 0, 34], ruinSlab: [0, SH, 28],
   squareW: [-12, 0.03, 0], squareE: [12, 0.03, 0],
   terraceW: [-24, SH, -20], terraceE: [24, SH, -20],
@@ -21,6 +21,8 @@ const KEY = {
   courtW: [-20, 0.03, 31], courtE: [20, 0.03, 31],
   streetW: [-22, 0.03, 21], streetE: [22, 0.03, 21],
 };
+/** The same positions in the built (opened-up) map. */
+const KEY = Object.fromEntries(Object.entries(KEY_PLAN).map(([k, p]) => { const [x, z] = planToWorld(p[0], p[2]); return [k, [x, p[1], z]]; }));
 
 /** Walking distance (grid steps * cell) from one node to every other node. */
 function distances(grid, start) {
@@ -91,9 +93,9 @@ test('sandhaven spawn counts and budgets', () => {
   assert.ok(def.solids.length <= 1800, `solids ${def.solids.length} > 1800`);
   assert.ok(def.props.length <= 450, `props ${def.props.length} > 450`);
   assert.ok(def.lights.length <= MAP_MAX_LIGHTS, `lights ${def.lights.length}`);
-  // About 85 x 70 m, two walk levels.
-  assert.equal(def.bounds.max[0] - def.bounds.min[0], 86);
-  assert.equal(def.bounds.max[2] - def.bounds.min[2], 70);
+  // The 86 x 70 m plan with its market square opened up: 100 x 82 m (MapBuilder.stretch), two walk levels.
+  assert.equal(def.bounds.max[0] - def.bounds.min[0], 100);
+  assert.equal(def.bounds.max[2] - def.bounds.min[2], 82);
 });
 
 test('sandhaven: every spawn reaches every other spawn (spawnReachability)', () => {

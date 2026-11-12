@@ -44,6 +44,38 @@ export const DEFAULT_LIGHTING = Object.freeze({
 
 const FIXTURES = ['none', 'bulb', 'tube', 'flood', 'lantern', 'fire'];
 
+/**
+ * One coordinate through the seams of MapBuilder.stretch() (pairs [a, gap]: beyond +a moves +gap,
+ * beyond -a moves -gap). Map files export their seams so tests can place plan points in the world.
+ * @param {ReadonlyArray<readonly [number, number]>} seams @param {number} v
+ */
+export function stretchCoord(seams, v) {
+  let out = v;
+  for (const [a, g] of seams) {
+    if (v > a) out += g;
+    else if (v < -a) out -= g;
+  }
+  return out;
+}
+
+/**
+ * The inverse of stretchCoord: the plan coordinate of a world coordinate. A point inside a seam's
+ * new space has no plan coordinate; it maps onto the seam line.
+ * @param {ReadonlyArray<readonly [number, number]>} seams @param {number} w
+ */
+export function unstretchCoord(seams, w) {
+  const side = w < 0 ? -1 : 1;
+  const a0 = Math.abs(w);
+  const sorted = seams.slice().sort((p, q) => p[0] - q[0]);
+  let shift = 0;
+  for (const [a, g] of sorted) {
+    if (a0 <= a + shift) break;
+    if (a0 < a + shift + g) return side * a;
+    shift += g;
+  }
+  return side * (a0 - shift);
+}
+
 function normalize3(v) {
   const l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1; // sqrt, not hypot: identical on every engine
   return [v[0] / l, v[1] / l, v[2] / l];
@@ -74,7 +106,75 @@ export class MapBuilder {
     this._lighting = { ...DEFAULT_LIGHTING, grade: { ...DEFAULT_LIGHTING.grade } };
     /** @type {{mode:'x'|'z'|'point', cx:number, cz:number, swapTeams:boolean}|null} */
     this._mirror = null;
+    /** @type {{x: Array<[number, number]>, z: Array<[number, number]>}|null} seams of stretch() */
+    this._stretch = null;
+    /** True while emitting geometry from coordinates that are already stretched (bounds-derived). */
+    this._raw = false;
     this._finished = false;
+  }
+
+  // ------------------------------------------------------------ stretch ----
+  /**
+   * Open the map up along seam lines without moving anything by hand: every
+   * coordinate beyond x = +a moves +gap in x, beyond x = -a moves -gap (same
+   * for z). Boxes that straddle a seam (ground, long walls, roofs, slabs)
+   * stretch across the new space; props, lights, spawns, decals, cables and
+   * openings move whole, so nothing changes size or shape. Symmetric about the
+   * origin, so a mirrored map stays fair. Stairs and ramps must not cross a
+   * seam (they would tear); the builder throws when one does. Applied after
+   * mirror(), to final world coordinates. Call it before bounds() and any geometry.
+   * @param {{x?: Array<[number, number]>, z?: Array<[number, number]>}} spec [seam distance a > 0, gap >= 0] pairs
+   */
+  stretch(spec) {
+    if (this._bounds || this._solids.length || this._props.length || this._spawns.alpha.length) {
+      throw new Error('MapBuilder.stretch: call it before bounds() and any geometry');
+    }
+    const norm = (list, axis) => (list || []).map(([a, g]) => {
+      if (!(a > 0) || !(g >= 0)) throw new Error(`MapBuilder.stretch: bad ${axis} seam [${a}, ${g}]`);
+      return /** @type {[number, number]} */ ([a, g]);
+    }).sort((p, q) => p[0] - q[0]);
+    this._stretch = { x: norm(spec.x, 'x'), z: norm(spec.z, 'z') };
+    return this;
+  }
+
+  /**
+   * Run `fn` with its coordinates taken as world coordinates (already stretched); mirroring still
+   * applies. For the few things that must fill a seam's new space, such as a rail along a gallery.
+   * @param {(b: MapBuilder) => void} fn
+   */
+  world(fn) {
+    const raw = this._raw;
+    this._raw = true;
+    try {
+      fn(this);
+    } finally {
+      this._raw = raw;
+    }
+    return this;
+  }
+
+  /** Stretch one world coordinate along `axis` ('x' | 'z'). */
+  _st(v, axis) {
+    const s = this._stretch;
+    if (!s || this._raw) return v;
+    return stretchCoord(s[axis], v);
+  }
+
+  /**
+   * Throw when the world-space rectangle (after mirroring, before stretching)
+   * straddles a seam: used by stairs and ramps, which cannot be stretched.
+   */
+  _assertNoSeam(x0, x1, z0, z1, what) {
+    const s = this._stretch;
+    if (!s || this._raw) return;
+    const lo = (p, q) => Math.min(p, q);
+    const hi = (p, q) => Math.max(p, q);
+    for (const [a] of s.x) {
+      for (const at of [a, -a]) if (lo(x0, x1) < at - 1e-6 && hi(x0, x1) > at + 1e-6) throw new Error(`MapBuilder.stretch: ${what} crosses the seam x = ${at}`);
+    }
+    for (const [a] of s.z) {
+      for (const at of [a, -a]) if (lo(z0, z1) < at - 1e-6 && hi(z0, z1) > at + 1e-6) throw new Error(`MapBuilder.stretch: ${what} crosses the seam z = ${at}`);
+    }
   }
 
   /** True while the second (mirrored) pass of mirror() is running. */
@@ -91,11 +191,18 @@ export class MapBuilder {
     const m = this._mirror;
     return !!m && (m.mode === 'z' || m.mode === 'point');
   }
-  _tx(x) {
+  /** Mirror only (no stretch): where an authored x lands before the seams act. */
+  _mx(x) {
     return this._fx() ? 2 * this._mirror.cx - x : x;
   }
-  _tz(z) {
+  _mz(z) {
     return this._fz() ? 2 * this._mirror.cz - z : z;
+  }
+  _tx(x) {
+    return this._st(this._mx(x), 'x');
+  }
+  _tz(z) {
+    return this._st(this._mz(z), 'z');
   }
   _tyaw(yaw) {
     const m = this._mirror;
@@ -241,7 +348,16 @@ export class MapBuilder {
   ground(surface, opts = {}) {
     const b = this._needBounds('ground');
     const y = opts.y !== undefined ? opts.y : 0;
-    this.box([b.min[0] - 2, b.min[1] - 1, b.min[2] - 2], [b.max[0] + 2, y, b.max[2] + 2], surface, { tint: opts.tint, kind: 'floor' });
+    const save = this._mirror;
+    const raw = this._raw;
+    this._mirror = null;
+    this._raw = true; // the bounds are stretched already
+    try {
+      this.box([b.min[0] - 2, b.min[1] - 1, b.min[2] - 2], [b.max[0] + 2, y, b.max[2] + 2], surface, { tint: opts.tint, kind: 'floor' });
+    } finally {
+      this._mirror = save;
+      this._raw = raw;
+    }
     return this;
   }
 
@@ -461,7 +577,11 @@ export class MapBuilder {
 
   /** Water plane at height y over the [x, z] rectangle (visual only; block access with solids / barriers). */
   water(y, min, max) {
-    this._water = { y, min: [Math.min(min[0], max[0]), Math.min(min[1], max[1])], max: [Math.max(min[0], max[0]), Math.max(min[1], max[1])] };
+    const x0 = this._st(min[0], 'x');
+    const x1 = this._st(max[0], 'x');
+    const z0 = this._st(min[1], 'z');
+    const z1 = this._st(max[1], 'z');
+    this._water = { y, min: [Math.min(x0, x1), Math.min(z0, z1)], max: [Math.max(x0, x1), Math.max(z0, z1)] };
     return this;
   }
 
@@ -502,7 +622,11 @@ export class MapBuilder {
    * @param {number[]} min [x, y, z] @param {number[]} max [x, y, z]
    */
   bounds(min, max) {
-    this._bounds = { min: min.slice(0, 3), max: max.slice(0, 3) };
+    // stored stretched: everything derived from the bounds (ground, seal, perimeter) is already in place
+    this._bounds = {
+      min: [r3(this._st(min[0], 'x')), min[1], r3(this._st(min[2], 'z'))],
+      max: [r3(this._st(max[0], 'x')), max[1], r3(this._st(max[2], 'z'))],
+    };
     return this;
   }
 
@@ -517,13 +641,16 @@ export class MapBuilder {
     const [x0, y0, z0] = b.min;
     const [x1, y1, z1] = b.max;
     const save = this._mirror;
+    const raw = this._raw;
     this._mirror = null;
+    this._raw = true;
     this.barrier([x0 - t, y0, z0 - t], [x1 + t, y1 + t, z0]);
     this.barrier([x0 - t, y0, z1], [x1 + t, y1 + t, z1 + t]);
     this.barrier([x0 - t, y0, z0], [x0, y1 + t, z1]);
     this.barrier([x1, y0, z0], [x1 + t, y1 + t, z1]);
     this.barrier([x0, y1, z0], [x1, y1 + t, z1]);
     this._mirror = save;
+    this._raw = raw;
     return this;
   }
 
@@ -543,12 +670,15 @@ export class MapBuilder {
     const [x0, y0, z0] = b.min;
     const [x1, , z1] = b.max;
     const save = this._mirror;
+    const raw = this._raw;
     this._mirror = null;
+    this._raw = true;
     if (sides.includes('n')) this.box([x0 - t, y0, z0 - t], [x1 + t, top, z0], surface, o);
     if (sides.includes('s')) this.box([x0 - t, y0, z1], [x1 + t, top, z1 + t], surface, o);
     if (sides.includes('w')) this.box([x0 - t, y0, z0], [x0, top, z1], surface, o);
     if (sides.includes('e')) this.box([x1, y0, z0], [x1 + t, top, z1], surface, o);
     this._mirror = save;
+    this._raw = raw;
     return this.seal();
   }
 
@@ -561,7 +691,7 @@ export class MapBuilder {
 
   /** Minimap extents; defaults to the bounds. */
   minimap(minX, minZ, maxX, maxZ) {
-    this._minimap = { minX, minZ, maxX, maxZ };
+    this._minimap = { minX: this._st(minX, 'x'), minZ: this._st(minZ, 'z'), maxX: this._st(maxX, 'x'), maxZ: this._st(maxZ, 'z') };
     return this;
   }
 
@@ -570,7 +700,8 @@ export class MapBuilder {
    * @param {Array<{pos: number[], look: number[]}>} shots at least 2
    */
   cinematic(shots) {
-    this._cinematic = shots.map((s) => ({ pos: s.pos.slice(0, 3), look: s.look.slice(0, 3) }));
+    const at = (p) => [r3(this._st(p[0], 'x')), p[1], r3(this._st(p[2], 'z'))];
+    this._cinematic = shots.map((s) => ({ pos: at(s.pos), look: at(s.look) }));
     return this;
   }
 

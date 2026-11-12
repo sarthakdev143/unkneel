@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MapBuilder, validateMap, computeMapHash, DEFAULT_LIGHTING } from '../shared/maps/builder.js';
+import { MapBuilder, validateMap, computeMapHash, DEFAULT_LIGHTING, stretchCoord, unstretchCoord } from '../shared/maps/builder.js';
 import { build as buildTestrange } from '../shared/maps/testrange.js';
 import { initMaps, listMaps, selectableMaps, defaultMapId, isMapAvailable, isMapId, getMap, loadMap, getMapMeta, getMapError, registerMap, MAP_IDS } from '../shared/maps/index.js';
 import { SOLID, MOVE, MIN_TEAM_SPAWNS, MIN_FFA_SPAWNS, MAP_MAX_LIGHTS, DECAL_KINDS } from '../shared/constants.js';
@@ -374,6 +374,53 @@ test('mirror(): axis modes', () => {
   const steps = mz.solids.filter((s) => s.kind === 'step');
   assert.equal(steps.length, 4);
   assert.ok(steps.some((s) => s.max[2] <= -2 + 1e-9));
+});
+
+test('stretch(): seams open space, boxes across them stretch, everything else moves whole', () => {
+  const seams = [[3, 2]];
+  assert.equal(stretchCoord(seams, 1), 1);
+  assert.equal(stretchCoord(seams, 4), 6);
+  assert.equal(stretchCoord(seams, -4), -6);
+  assert.equal(unstretchCoord(seams, 6), 4);
+  assert.equal(unstretchCoord(seams, 4), 3, 'inside the new space: on the seam');
+  assert.equal(unstretchCoord(seams, -1), -1);
+
+  const b = new MapBuilder({ id: 's', name: 'S' });
+  b.stretch({ x: [[3, 2]], z: [[4, 1]] });
+  b.bounds([-10, -0.5, -10], [10, 8, 10]);
+  b.ground('concrete');
+  b.seal();
+  b.mirror('x', (m) => {
+    m.box([1, 0, -1], [5, 1, 1], 'brick'); // across x = 3: stretches
+    m.prop('crate_wood_m', 6, 0, 0); // beyond the seam: moves whole
+    m.spawn('alpha', 8, 0, 6, 90);
+  });
+  b.light([0, 3, 7]);
+  b.zone('all', 'ALL', [-10, -10], [10, 10]);
+  b.world((w) => w.box([3.5, 0, 6], [4.5, 1, 6.5], 'concrete')); // placed in the new space directly
+  const map = b.finish(LOOSE);
+  assert.deepEqual(map.bounds.min, [-12, -0.5, -11]);
+  assert.deepEqual(map.bounds.max, [12, 8, 11]);
+  const bricks = map.solids.filter((s) => s.surface === 'brick').map((s) => [s.min[0], s.max[0]]).sort((p, q) => p[0] - q[0]);
+  assert.deepEqual(bricks, [[-7, -1], [1, 7]], 'a box across the seam grows by the gap, its twin too');
+  const crates = map.props.filter((p) => p.type === 'crate_wood_m').map((p) => p.x).sort((p, q) => p - q);
+  assert.deepEqual(crates, [-8, 8]);
+  near(map.spawns.alpha[0].x, 10);
+  near(map.spawns.alpha[0].z, 7);
+  near(map.lights[0].pos[2], 8);
+  assert.deepEqual([map.zones[0].min, map.zones[0].max], [[-12, -11], [12, 11]]);
+  assert.ok(map.solids.some((s) => s.surface === 'concrete' && s.min[0] === 3.5 && s.max[2] === 6.5), 'world() takes coordinates as they are');
+  const ground = map.solids.find((s) => s.kind === 'floor');
+  assert.deepEqual([ground.min[0], ground.max[0]], [-14, 14], 'the ground follows the stretched bounds once');
+
+  // Stairs, ramps, doors and windows cannot be stretched: the builder refuses a seam through one.
+  const stair = new MapBuilder({ id: 't', name: 'T' });
+  stair.stretch({ x: [[3, 2]] });
+  stair.bounds([-10, -0.5, -10], [10, 8, 10]);
+  assert.throws(() => stair.stairs({ at: [2, 0, 0], dir: '+x', rise: 1, run: 2 }), /crosses the seam x = 3/);
+  assert.throws(() => stair.wall([0, 5], [6, 5], { openings: [{ at: 3, width: 1.2 }] }), /a door crosses the seam/);
+  stair.stairs({ at: [3.5, 0, 0], dir: '+x', rise: 1, run: 2 }); // clear of the seam: fine
+  assert.throws(() => new MapBuilder({ id: 'u', name: 'U' }).bounds([-1, 0, -1], [1, 1, 1]).stretch({ x: [[1, 1]] }), /before bounds/);
 });
 
 test('perimeter() builds visible walls on the bounds and seals the map', () => {

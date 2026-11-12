@@ -55,6 +55,11 @@ export function buildWall(b, from, to, opts) {
     cursor = s1;
     const centre = a0 + sgn * o.at;
     const kind = o.kind || (sill > 0 ? 'window' : 'door');
+    // a stretch seam through an opening would widen the door or window by the gap
+    const e0 = a0 + sgn * s0;
+    const e1 = a0 + sgn * s1;
+    if (alongX) b._assertNoSeam(b._mx(e0), b._mx(e1), b._mz(c), b._mz(c), `a ${kind}`);
+    else b._assertNoSeam(b._mx(c), b._mx(c), b._mz(e0), b._mz(e1), `a ${kind}`);
     b._openings.push({
       kind,
       axis: alongX ? 'x' : 'z',
@@ -159,6 +164,8 @@ export function buildSteps(b, opts, isRamp) {
     if (sx !== 0) return { min: [Math.min(ax + sx * d0, ax + sx * d1), 0, az - hw], max: [Math.max(ax + sx * d0, ax + sx * d1), 0, az + hw] };
     return { min: [ax - hw, 0, Math.min(az + sz * d0, az + sz * d1)], max: [ax + hw, 0, Math.max(az + sz * d0, az + sz * d1)] };
   };
+  const whole = span(0, run);
+  b._assertNoSeam(b._mx(whole.min[0]), b._mx(whole.max[0]), b._mz(whole.min[2]), b._mz(whole.max[2]), isRamp ? 'a ramp' : 'a flight of stairs');
   for (let i = 0; i < n; i++) {
     const top = ay + (i + 1) * sr;
     const bottom = fill ? ay : top - Math.max(sr, 0.1);

@@ -5,7 +5,7 @@
 // questions use the real collision world and skip while it is a placeholder.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { build } from '../shared/maps/drydock.js';
+import { build, planToWorld, worldToPlan } from '../shared/maps/drydock.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -19,7 +19,11 @@ const sim = simStatus();
 const needWorld = sim.world ? false : `shared/sim/world.js is a placeholder (${sim.placeholders.join(', ')})`;
 const world = sim.world ? createWorld(def) : null;
 
-const nodeOf = (p) => grid.nodeAt(p[0], p[1], p[2], 0.6);
+/** A plan point [x, y, z] (the coordinates written in drydock.js) in the built, opened-up map. */
+const W = (p) => { const [x, z] = planToWorld(p[0], p[2]); return [x, p[1], z]; };
+/** A region test written in plan coordinates, applied to a world point. */
+const inPlan = (pred) => (x, y, z) => { const [px, pz] = worldToPlan(x, z); return pred(px, y, pz); };
+const nodeOf = (p) => grid.nodeAt(...W(p), 0.6);
 const root = grid.nodeAt(def.spawns.alpha[0].x, 0, def.spawns.alpha[0].z);
 const reach = grid.flood(root);
 
@@ -121,7 +125,8 @@ test('both teams need the same time to every contested point (mirrored fairness)
     const a = seconds(fromAlpha[nodeOf(p)]);
     const c = seconds(fromBravo[nodeOf([-p[0], p[1], p[2]])]);
     assert.ok(Math.abs(a - c) <= 0.25, `${name}: alpha ${a.toFixed(2)} s, bravo ${c.toFixed(2)} s`);
-    assert.ok(a > 3.5 && a < 9, `${name} is ${a.toFixed(1)} s from spawn`);
+    // the opened-up map (106 x 90 m) puts the middle a little further out: still under 12 s at a sprint
+    assert.ok(a > 3.5 && a < 12, `${name} is ${a.toFixed(1)} s from spawn`);
   }
   const sides = { 'crane leg': [-18, 0, -30.5], 'north path': [-20, 0, -12.6], 'container deck': [-17.5, 2.59, -7.6], 'south path': [-18, 0, -3], 'dock door': [-16.3, 0, 13], 'gallery end': [-18, 3.2, 17], 'racks': [-18, 0, 28], 'forecourt': [-4, 0, -7] };
   for (const [name, p] of Object.entries(sides)) {
@@ -188,10 +193,10 @@ test('every strong position has at least two approaches, every interior two entr
     'east tool crib': (x, y, z) => y < 1 && x < 11.95 && x > 6.05 && z > 15.44 && z < 18.29,
   };
   for (const [name, inside] of Object.entries(regions)) {
-    const ways = approaches(inside);
+    const ways = approaches(inPlan(inside));
     assert.ok(ways.length >= 2, `${name}: ${ways.length} approach(es) ${JSON.stringify(ways)}`);
   }
-  assert.ok(approaches(regions.warehouse).length >= 6, 'the warehouse has three loading doors and doors at both ends');
+  assert.ok(approaches(inPlan(regions.warehouse)).length >= 6, 'the warehouse has three loading doors and doors at both ends');
 });
 
 test('no spawn sees an enemy spawn, and none sees deep into a lane', { skip: needWorld }, () => {
@@ -207,7 +212,7 @@ test('no spawn sees an enemy spawn, and none sees deep into a lane', { skip: nee
   for (let n = 0; n < grid.nodeCount; n += 3) {
     if (!reach[n]) continue;
     grid.nodePos(n, pos);
-    if (Math.abs(pos[0]) > 31.7) continue;
+    if (Math.abs(worldToPlan(pos[0], pos[2])[0]) > 31.7) continue;
     for (const s of [...def.spawns.alpha, ...def.spawns.bravo]) {
       const d = Math.sqrt((s.x - pos[0]) ** 2 + (s.z - pos[2]) ** 2);
       if (d <= deepest || d < 12) continue;
@@ -219,13 +224,14 @@ test('no spawn sees an enemy spawn, and none sees deep into a lane', { skip: nee
 
 test('the quay carries the long sight line; the maze, docks and warehouse stay short', { skip: needWorld }, () => {
   const los = (p, q) => world.lineOfSight(p[0], p[1] + EYE, p[2], q[0], q[1] + EYE, q[2], RAY.BULLET);
+  const plos = (p, q) => los(W(p), W(q));
   // Edge walk, end to end.
-  assert.ok(los([-30, 0, -32.4], [30, 0, -32.4]), 'the edge walk is one 60 m sight line');
+  assert.ok(plos([-30, 0, -32.4], [30, 0, -32.4]), 'the edge walk is one long sight line');
   // ...with the crane legs and the cargo on the apron breaking the truck lane beside it.
-  assert.ok(!los([-30, 0, -22], [30, 0, -22]));
+  assert.ok(!plos([-30, 0, -22], [30, 0, -22]));
   // No straight shot through the other two lanes.
   for (const z of [-11.5, -7.3, -3, 6, 12.8, 17, 20, 23, 28, 33.5]) {
-    for (const [x0, x1] of [[-30.5, 30.5], [-26, 26], [-30.5, 12], [-12, 30.5]]) assert.ok(!los([x0, 0, z], [x1, 0, z]), `open from x ${x0} to ${x1} at z ${z}`);
+    for (const [x0, x1] of [[-30.5, 30.5], [-26, 26], [-30.5, 12], [-12, 30.5]]) assert.ok(!plos([x0, 0, z], [x1, 0, z]), `open from x ${x0} to ${x1} at z ${z} (plan)`);
   }
   // Ground cells outside the quay: how far can a standing player see another one?
   const zoneOf = (x, z) => (def.zones.find((q) => x >= q.min[0] && x < q.max[0] && z >= q.min[1] && z < q.max[1]) || { id: '' }).id;
@@ -252,11 +258,31 @@ test('the quay carries the long sight line; the maze, docks and warehouse stay s
     }
     if (far) over45++;
   }
-  // The yard was opened up (playtest: "too congested"): the crossing is a
-  // plaza and the paths are clear, so lines across the yard are longer, but
-  // most ground still sees less than 45 m.
-  assert.ok(longest < 70, `longest sight line off the quay is ${longest.toFixed(1)} m`);
-  assert.ok(over45 / cells.length < 0.15, `${over45} of ${cells.length} cells off the quay see further than 45 m`);
+  // Second playtest ("still congested, make it bigger, with areas like CS / Valorant maps"): the
+  // plan was opened up to 106 x 86 m with wide alleys, so lines across the yard are long by design
+  // (about 44% of open ground sees 45 m or more). Capped so no lane becomes a 100 m firing range.
+  assert.ok(longest < 80, `longest sight line off the quay is ${longest.toFixed(1)} m`);
+  assert.ok(over45 / cells.length < 0.5, `${over45} of ${cells.length} cells off the quay see further than 45 m`);
+});
+
+test('the middle is open ground: wide alleys either side of the office', () => {
+  // Wall-to-wall width across each alley at chest height, at three points along it.
+  const blockers = def.solids.filter((s) => (s.flags & SOLID.PLAYER_PASS) === 0 && !['floor', 'roof', 'barrier', 'step'].includes(s.kind) && s.min[1] < 1.6 && s.max[1] > 0.6);
+  for (const id of ['alley_w', 'alley_e']) {
+    const zone = def.zones.find((q) => q.id === id);
+    const cx = (zone.min[0] + zone.max[0]) / 2;
+    for (const t of [0.25, 0.5, 0.75]) {
+      const z = zone.min[1] + (zone.max[1] - zone.min[1]) * t;
+      let left = -Infinity;
+      let right = Infinity;
+      for (const s of blockers) {
+        if (s.min[2] > z || s.max[2] < z) continue;
+        if (s.max[0] <= cx) left = Math.max(left, s.max[0]);
+        else if (s.min[0] >= cx) right = Math.min(right, s.min[0]);
+      }
+      assert.ok(right - left >= 8, `${id} at z ${z.toFixed(1)}: ${(right - left).toFixed(1)} m wall to wall`);
+    }
+  }
 });
 
 test('open ground has cover within reach everywhere', { skip: needWorld }, () => {
@@ -264,7 +290,7 @@ test('open ground has cover within reach everywhere', { skip: needWorld }, () =>
   let worst = 0;
   let where = null;
   for (let z = b.min[2] + 0.5; z < b.max[2]; z += 1) {
-    for (let x = -31.2; x < 31.7; x += 1) {
+    for (let x = W([-31.2, 0, 0])[0]; x < W([31.7, 0, 0])[0]; x += 1) {
       const n = grid.nodeAt(x, 0, z, 0.2);
       if (n < 0 || !reach[n] || grid.nodeY[n] > 0.3) continue;
       let best = Infinity;
@@ -278,7 +304,7 @@ test('open ground has cover within reach everywhere', { skip: needWorld }, () =>
       if (best > worst) { worst = best; where = [x, z]; }
     }
   }
-  // Open ground is meant to exist now (the crossing plaza), but nowhere is a
-  // player more than a short sprint from something to hide behind.
-  assert.ok(worst <= 7.5, `${worst.toFixed(1)} m to the nearest cover at ${where}`);
+  // Open ground is meant to exist now (the crossing plaza, the wide alleys), but nowhere is a
+  // player more than a short sprint (about 1.5 s) from something to hide behind.
+  assert.ok(worst <= 9, `${worst.toFixed(1)} m to the nearest cover at ${where}`);
 });
