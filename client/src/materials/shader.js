@@ -91,6 +91,11 @@ const VERT_END = /* glsl */ `
 `;
 
 const FRAG_PARS = /* glsl */ `
+// Lite path for weak GPUs: the low preset leaves at most two spot lights in a
+// scene, and three writes that count into the source as a literal.
+#if NUM_SPOT_LIGHTS < 3
+	#define BL_LITE
+#endif
 #ifdef BL_SURFACE
 	uniform float blGain;
 	uniform float blCoatMetal;
@@ -161,7 +166,14 @@ float metalnessFactor = metalness;
 		metalnessFactor = max( metalnessFactor, blCoatMetal * blTexel.a * ( 1.0 - smoothstep( 0.28, 0.5, blSat ) ) );
 	}
 #endif
-#ifdef BL_WORLD
+#if defined( BL_WORLD ) && defined( BL_LITE )
+	{
+		// Lite: only the baked crease dirt (no macro texture fetches).
+		float blDirt = 1.0 - smoothstep( 0.2, 0.75, vBlBake.x );
+		diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.8, 0.785, 0.77 ), blDirt );
+		roughnessFactor = mix( roughnessFactor, max( roughnessFactor, 0.9 ), blDirt * 0.5 );
+	}
+#elif defined( BL_WORLD )
 	{
 		vec3 blWn = normalize( vBlWNormal );
 		float blUp = abs( blWn.y );
@@ -204,6 +216,18 @@ const FRAG_WORLD_AO = /* glsl */ `
 
 /** Replaces roughnessmap_fragment for finishes: triplanar mask, curvature wear, cavity dirt. */
 const FRAG_FINISH_ROUGH = /* glsl */ `
+#ifdef BL_LITE
+float roughnessFactor = roughness;
+vec3 blAn = abs( vBlObjNormal );
+// Lite: one projection along the dominant axis, no curvature derivatives.
+vec2 blUx = ( blAn.x >= blAn.y && blAn.x >= blAn.z ? vBlObjPos.zy : ( blAn.y >= blAn.z ? vBlObjPos.zx : vBlObjPos.xy ) ) * blDetail.x;
+vec4 blMask = texture2D( roughnessMap, blUx );
+float blCav = 0.0;
+float blWorn = clamp( ( blMask.b - 1.0 + blWear.x * 0.3 ) * 5.0, 0.0, 1.0 );
+diffuseColor.rgb *= 1.0 + ( blMask.r - 0.75 ) * blDetail.y * 1.3333;
+diffuseColor.rgb = mix( diffuseColor.rgb, mix( blWearColor.rgb, diffuseColor.rgb * blWearColor.rgb, blWearColor.a ), blWorn );
+roughnessFactor = mix( roughnessFactor, blWear.z, blWorn ) * blMask.g;
+#else
 float roughnessFactor = roughness;
 vec3 blOn = normalize( vBlObjNormal );
 vec3 blTw = max( abs( blOn ) - 0.18, 0.0 );
@@ -231,6 +255,7 @@ diffuseColor.rgb *= 1.0 - blCav * blDetail.z;
 diffuseColor.rgb = mix( diffuseColor.rgb, mix( blWearColor.rgb, diffuseColor.rgb * blWearColor.rgb, blWearColor.a ), blWorn );
 roughnessFactor = mix( roughnessFactor, blWear.z, blWorn ) * blMask.g;
 roughnessFactor = min( 1.0, roughnessFactor + blCav * 0.25 );
+#endif
 `;
 
 const FRAG_FINISH_METAL = /* glsl */ `
@@ -239,6 +264,7 @@ metalnessFactor = mix( metalnessFactor, blWear.w, blWorn ) * ( 1.0 - blCav * 0.5
 
 /** Replaces normal_fragment_maps for finishes: triplanar normal, carried to view space through the pixel's own derivatives. */
 const FRAG_FINISH_NORMAL = /* glsl */ `
+#ifndef BL_LITE
 {
 	vec2 blNx = texture2D( normalMap, blUx ).xy * 2.0 - 1.0;
 	vec2 blNy = texture2D( normalMap, blUy ).xy * 2.0 - 1.0;
@@ -259,6 +285,7 @@ const FRAG_FINISH_NORMAL = /* glsl */ `
 		normal = normalize( normal + blTiltView * inversesqrt( max( blS2, 1e-12 ) ) );
 	}
 }
+#endif
 `;
 
 function replaceOnce(source, needle, replacement, where) {

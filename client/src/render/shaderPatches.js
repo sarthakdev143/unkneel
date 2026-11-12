@@ -55,6 +55,31 @@ function fadeShadowEdge() {
 }
 
 /**
+ * The lite path for weak GPUs. The low preset keeps at most two spot lights
+ * in a scene (lightPool.setLimits), and three writes the light count into
+ * every lit shader as a literal number, so "NUM_SPOT_LIGHTS < 3" is a
+ * compile-time switch that needs no extra define on any material: the sun
+ * shadow is then one hardware-filtered tap instead of five rotated ones.
+ */
+function liteShadowTaps() {
+  const src = ShaderChunk.shadowmap_pars_fragment;
+  const begin = src.indexOf('shadow = (');
+  if (begin < 0) return false;
+  const endMark = ') * 0.2;';
+  const end = src.indexOf(endMark, begin);
+  if (end < 0 || !src.slice(0, begin).includes('SHADOWMAP_TYPE_PCF')) return false;
+  const stop = end + endMark.length;
+  const full = src.slice(begin, stop);
+  const lite = `#if NUM_SPOT_LIGHTS < 3
+				shadow = texture( shadowMap, shadowCoord.xyz );
+				#else
+				${full}
+				#endif`;
+  replaceChunk('shadowmap_pars_fragment', src.slice(0, begin) + lite + src.slice(stop));
+  return true;
+}
+
+/**
  * @returns {string[]} names of the patches that could not be applied
  */
 export function applyShaderPatches() {
@@ -62,6 +87,7 @@ export function applyShaderPatches() {
   const failed = [];
   if (!skipDarkSpotLights()) failed.push('skipDarkSpotLights');
   if (!fadeShadowEdge()) failed.push('fadeShadowEdge');
+  if (!liteShadowTaps()) failed.push('liteShadowTaps');
   return failed;
 }
 

@@ -30,6 +30,9 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 /** Frames of a fresh world or preset say nothing about steady load: the governor waits this long. */
 const GOVERNOR_GRACE_SECONDS = 3;
 const DPR_POLL_SECONDS = 1;
+/** Auto quality: a preset whose frames stay above this at the lowest pixel ratio for PRESET_STEP_SECONDS steps down. */
+const PRESET_STEP_MS = 24;
+const PRESET_STEP_SECONDS = 4;
 /**
  * Fraction of direct sun that reaches shadowed surfaces: a stand-in for the
  * first bounce off sunlit ground and walls. It warms the sky-blue fill toward
@@ -59,6 +62,8 @@ export function createEngine() {
   let lastDpr = 1;
   let gpuName = '';
   let disposed = false;
+  /** Seconds spent at the pixel-ratio floor while still over budget (auto preset step-down). */
+  let overBudget = 0;
 
   const scene = new THREE.Scene();
   scene.name = 'world';
@@ -338,8 +343,20 @@ export function createEngine() {
         // While a world is building (the loading screen, or the menu backdrop)
         // frames are slow for reasons the pixel ratio cannot fix: do not count them.
         const building = frame?.state === 'loading' || ctx.app?.getLoadedMapId?.() === null;
-        if (building) governor.pause(GOVERNOR_GRACE_SECONDS);
-        else if (governor.update(dt)) applyPixelRatio();
+        if (building) {
+          governor.pause(GOVERNOR_GRACE_SECONDS);
+          overBudget = 0;
+        } else {
+          if (governor.update(dt)) applyPixelRatio();
+          // The pixel ratio is at its floor and frames are still slow: only a
+          // cheaper preset helps. Step down one level (auto only, never up).
+          overBudget = governor.atFloor && governor.frameMs > PRESET_STEP_MS ? overBudget + dt : 0;
+          if (overBudget >= PRESET_STEP_SECONDS && presetName !== QUALITY_PRESETS[0]) {
+            overBudget = 0;
+            presetName = QUALITY_PRESETS[Math.max(0, QUALITY_PRESETS.indexOf(presetName) - 1)];
+            applyQuality(true);
+          }
+        }
       }
 
       // The camera rig has written the world camera (frame step 3): everything

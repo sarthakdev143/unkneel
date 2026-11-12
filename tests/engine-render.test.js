@@ -23,7 +23,7 @@ const run = (governor, seconds, frameMs) => {
 
 test('QUALITY is the table of CONTRACT 9.4', () => {
   assert.deepEqual(Object.keys(QUALITY), ['low', 'medium', 'high', 'ultra']);
-  assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 3, dynamicLights: 1, aoBakeSamples: 8 });
+  assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 });
   assert.deepEqual(QUALITY.medium, { pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 });
   assert.deepEqual(QUALITY.high, { pixelRatioMax: 1.5, shadowMapSize: 2048, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 8, particleScale: 1.0, decalMax: 256, staticLights: 6, dynamicLights: 3, aoBakeSamples: 16 });
   assert.deepEqual(QUALITY.ultra, { pixelRatioMax: 2.0, shadowMapSize: 4096, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 16, particleScale: 1.3, decalMax: 512, staticLights: 6, dynamicLights: 3, aoBakeSamples: 24 });
@@ -35,14 +35,16 @@ test('QUALITY is the table of CONTRACT 9.4', () => {
   }
 });
 
-test('auto: software and unknown GPUs are low, integrated medium, discrete high', () => {
+test('auto: software, unknown and weak integrated GPUs are low, strong integrated medium, discrete high', () => {
   const cases = {
     '': 'low',
     'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)': 'low',
     'llvmpipe (LLVM 15.0.7, 256 bits)': 'low',
     'Microsoft Basic Render Driver': 'low',
     'Generic Renderer': 'low',
-    'ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)': 'medium',
+    'ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)': 'low',
+    'ANGLE (Intel, Intel(R) HD Graphics 4000 (0x00000166) Direct3D11 vs_5_0 ps_5_0, D3D11)': 'low',
+    'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)': 'medium',
     'Mesa Intel(R) Xe Graphics (TGL GT2)': 'medium',
     'Apple M1': 'medium',
     'ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)': 'medium',
@@ -54,11 +56,11 @@ test('auto: software and unknown GPUs are low, integrated medium, discrete high'
   for (const [gpu, expected] of Object.entries(cases)) assert.equal(classifyGpu(gpu), expected, gpu || '(empty)');
 });
 
-test('governor: down 10% after 2 s above 20 ms, never below the floor', () => {
+test('governor: down 10% after 1.5 s above 20 ms, never below the floor', () => {
   const g = createGovernor();
   g.reset(1.5);
-  assert.equal(run(g, 1.5, 30), 0, 'not yet after 1.5 s');
-  assert.equal(run(g, 1.0, 30), 1, 'one step once 2 s have passed');
+  assert.equal(run(g, 1.2, 30), 0, 'not yet after 1.2 s');
+  assert.equal(run(g, 1.0, 30), 1, 'one step once 1.5 s have passed');
   assert.ok(Math.abs(g.ratio - 1.35) < 1e-9);
   run(g, 120, 30);
   assert.equal(g.ratio, PIXEL_RATIO_MIN);
@@ -81,14 +83,14 @@ test('governor: up 5% after 5 s under 12 ms, never above the cap', () => {
 test('governor: a vsync-locked display is probed upward, and a failed probe backs off', () => {
   const g = createGovernor();
   g.reset(1.0);
-  run(g, 3, 30);
+  run(g, 2, 30);
   const low = g.ratio;
   assert.ok(low < 1);
   // 16.7 ms can never read "under 12 ms": the ratio must still recover.
   run(g, 12, 16.7);
   assert.ok(g.ratio > low, 'probed up after a steady stretch');
   const probed = g.ratio;
-  run(g, 2.6, 30);
+  run(g, 2.0, 30);
   assert.ok(g.ratio < probed, 'the probe is taken back when it costs frames');
   const after = g.ratio;
   run(g, 12, 16.7);

@@ -156,7 +156,7 @@ export function createLightPool(scene, viewScene) {
     for (let k = 0; k < live; k++) {
       const index = order[k];
       if (defs[index].slot >= 0) continue;
-      for (let i = 0; i < statics.length; i++) {
+      for (let i = 0; i < staticLimit && i < statics.length; i++) {
         if (statics[i].def < 0) {
           assign(statics[i], index);
           break;
@@ -252,6 +252,25 @@ export function createLightPool(scene, viewScene) {
         dynamics[i].light.intensity = 0;
         dynamics[i].mirror.intensity = 0;
       }
+      // Slots above the limit leave the scene altogether (visible = false):
+      // three then compiles the light loop for the lights that are really in
+      // use instead of evaluating dark ones for every pixel. This recompiles
+      // once per quality change, never during play. With 2 or fewer spot
+      // lights the shaders also take their lite path (shaderPatches.js).
+      for (let i = 0; i < statics.length; i++) {
+        const on = i < staticLimit;
+        if (!on) release(statics[i]);
+        statics[i].light.visible = on;
+      }
+      for (let i = 0; i < dynamics.length; i++) {
+        const on = i < dynamicLimit;
+        dynamics[i].light.visible = on;
+        dynamics[i].mirror.visible = on;
+      }
+      // The first-person scene keeps both static mirrors whatever the preset:
+      // it stays above the lite threshold, so the weapon in hand always gets
+      // its full finish (it covers a large part of the screen, but only one
+      // object's worth of draw calls).
       rankIn = 0;
     },
 

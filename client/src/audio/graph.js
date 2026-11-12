@@ -39,6 +39,36 @@ function toBuffer(ac, rendered) {
 }
 
 /**
+ * A ConvolverNode only accepts a buffer at the context's own sample rate
+ * (Chrome throws otherwise), and output devices run at 44.1 kHz as often as
+ * at 48 kHz. Impulse responses are synthesised at 48 kHz, so they are
+ * resampled (linearly: they are shaped noise) to the context's rate.
+ */
+function toContextRateBuffer(ac, rendered) {
+  const from = rendered.sampleRate;
+  const to = ac.sampleRate;
+  if (!to || from === to) return toBuffer(ac, rendered);
+  const ratio = from / to;
+  const inLen = rendered.channels[0].length;
+  const outLen = Math.max(1, Math.floor(inLen / ratio));
+  const buf = ac.createBuffer(rendered.channels.length, outLen, to);
+  for (let c = 0; c < rendered.channels.length; c++) {
+    const src = rendered.channels[c];
+    const dst = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const pos = i * ratio;
+      const k = Math.floor(pos);
+      const f = pos - k;
+      const a = src[k] || 0;
+      const b = k + 1 < inLen ? src[k + 1] : 0;
+      dst[i] = a + (b - a) * f;
+    }
+    buf.copyToChannel(dst, c);
+  }
+  return buf;
+}
+
+/**
  * @param {BaseAudioContext} ac
  * @param {{reverb?: boolean}} [opts]
  */
@@ -116,14 +146,19 @@ export function createGraph(ac, opts = {}) {
   reverbOut.connect(buses.weapons); // the wet signal follows the effects volume
   indoorIn.gain.value = 0;
   if (opts.reverb !== false) {
-    const convOut = ac.createConvolver();
-    convOut.normalize = false;
-    convOut.buffer = toBuffer(ac, outdoorIr());
-    const convIn = ac.createConvolver();
-    convIn.normalize = false;
-    convIn.buffer = toBuffer(ac, indoorIr());
-    reverbIn.connect(outdoorIn).connect(convOut).connect(reverbOut);
-    reverbIn.connect(indoorIn).connect(convIn).connect(reverbOut);
+    // Reverb is a nicety: if the platform refuses it, the dry mix still plays.
+    try {
+      const convOut = ac.createConvolver();
+      convOut.normalize = false;
+      convOut.buffer = toContextRateBuffer(ac, outdoorIr());
+      const convIn = ac.createConvolver();
+      convIn.normalize = false;
+      convIn.buffer = toContextRateBuffer(ac, indoorIr());
+      reverbIn.connect(outdoorIn).connect(convOut).connect(reverbOut);
+      reverbIn.connect(indoorIn).connect(convIn).connect(reverbOut);
+    } catch (err) {
+      if (typeof console !== 'undefined') console.warn('[audio] reverb unavailable:', err && err.message);
+    }
   }
 
   // ---- one-shot strips ----

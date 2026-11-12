@@ -8,7 +8,9 @@ const preset = (p) => Object.freeze(p);
 
 /** @type {Readonly<Record<'low'|'medium'|'high'|'ultra', Readonly<QualityParams>>>} */
 export const QUALITY = Object.freeze({
-  low: preset({ pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 3, dynamicLights: 1, aoBakeSamples: 8 }),
+  // low keeps one static + one dynamic light in the world: 2 spot lights or
+  // fewer switch every world shader to its lite path (shaderPatches.js, materials/shader.js).
+  low: preset({ pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 }),
   medium: preset({ pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 }),
   high: preset({ pixelRatioMax: 1.5, shadowMapSize: 2048, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 8, particleScale: 1.0, decalMax: 256, staticLights: 6, dynamicLights: 3, aoBakeSamples: 16 }),
   ultra: preset({ pixelRatioMax: 2.0, shadowMapSize: 4096, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 16, particleScale: 1.3, decalMax: 512, staticLights: 6, dynamicLights: 3, aoBakeSamples: 24 }),
@@ -23,7 +25,7 @@ export const QUALITY_PRESETS = Object.freeze(['low', 'medium', 'high', 'ultra'])
 export const DETAIL = Object.freeze({
   // bloomMips: levels of the bloom pyramid below half resolution. aoSlices x aoSteps: horizon
   // searches per pixel at half resolution. shadowEvery: render the sun shadow map every n-th frame.
-  low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 2, shadowSoftness: 1.0 }),
+  low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 3, shadowSoftness: 1.0 }),
   medium: preset({ bloomMips: 4, aoSlices: 0, aoSteps: 0, shadowEvery: 1, shadowSoftness: 1.3 }),
   high: preset({ bloomMips: 5, aoSlices: 2, aoSteps: 4, shadowEvery: 1, shadowSoftness: 1.3 }),
   ultra: preset({ bloomMips: 6, aoSlices: 3, aoSteps: 5, shadowEvery: 1, shadowSoftness: 1.0 }),
@@ -32,10 +34,18 @@ export const DETAIL = Object.freeze({
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/;
 const DISCRETE = /geforce|nvidia|quadro|rtx|gtx|titan|radeon\s*(rx|pro|r9|r7 [23]|hd [5-9]\d{3})|radeon\(tm\)\s*(rx|pro)|\barc\b|firepro|tesla/;
 const INTEGRATED = /intel|iris|uhd|hd graphics|radeon|vega|adreno|mali|powervr|apple|videocore|tegra/;
+/**
+ * Integrated GPUs strong enough for the medium preset: Intel Iris Xe, Apple
+ * silicon and AMD's RDNA iGPUs. Every other integrated chip (Intel HD / UHD,
+ * older Vega, mobile parts) is fill-rate bound long before 1080p with full
+ * PBR lighting, and starts on low (measured: an HD 4000 spends ~65 ms on one
+ * medium frame at 1034x557).
+ */
+const STRONG_INTEGRATED = /iris\(r\)? xe|iris xe|\bxe graphics|apple (m\d|gpu)|radeon(\(tm\))? (680|780|880|890)m|radeon\(tm\) graphics/;
 
 /**
- * The preset `auto` starts from (CONTRACT 9.4): software renderers and
- * unknown GPUs -> low, integrated -> medium, anything else -> high.
+ * The preset `auto` starts from (CONTRACT 9.4): software renderers, unknown
+ * GPUs and weak integrated ones -> low, strong integrated -> medium, discrete -> high.
  * @param {string} gpu the unmasked WebGL renderer string ('' when unavailable)
  * @returns {'low'|'medium'|'high'}
  */
@@ -43,17 +53,19 @@ export function classifyGpu(gpu) {
   const name = String(gpu || '').toLowerCase().trim();
   if (!name || SOFTWARE.test(name)) return 'low';
   if (DISCRETE.test(name)) return 'high';
-  if (INTEGRATED.test(name)) return 'medium';
+  if (STRONG_INTEGRATED.test(name)) return 'medium';
+  if (INTEGRATED.test(name)) return 'low';
   // A string that names nothing we know (a browser's sanitised placeholder) is "unknown".
   return 'low';
 }
 
-export const PIXEL_RATIO_MIN = 0.6;
+export const PIXEL_RATIO_MIN = 0.5;
 const OVER_MS = 20;
-const OVER_SECONDS = 2;
+const OVER_SECONDS = 1.5;
 const UNDER_MS = 12;
 const UNDER_SECONDS = 5;
 const STEP_DOWN = 0.9;
+const STEP_DOWN_FAST = 0.8;
 const STEP_UP = 1.05;
 /** A frame this long is a hitch (tab switch, shader compile, GC), not load: it is not counted. */
 const HITCH_MS = 250;
@@ -96,6 +108,10 @@ export function createGovernor() {
     get frameMs() {
       return ema;
     },
+    /** At the lowest ratio it may use: only a cheaper preset can help now. */
+    get atFloor() {
+      return ratio <= floor() + 1e-9;
+    },
     /** Start over at the cap (preset change, auto switched on). */
     reset(maxRatio) {
       cap = maxRatio;
@@ -133,7 +149,9 @@ export function createGovernor() {
       steady = ema <= STEADY_MAX_MS && ratio < cap ? steady + dt : 0;
 
       if (above >= OVER_SECONDS) {
-        ratio = Math.max(floor(), ratio * STEP_DOWN);
+        // Far over budget (under 30 fps): take bigger steps, so a weak GPU
+        // reaches a playable ratio in a few seconds instead of ten.
+        ratio = Math.max(floor(), ratio * (ema > 33 ? STEP_DOWN_FAST : STEP_DOWN));
         if (probeWatch > 0) probeWait = Math.min(PROBE_MAX_SECONDS, probeWait * 2);
         above = below = steady = probeWatch = 0;
       } else if (below >= UNDER_SECONDS) {
