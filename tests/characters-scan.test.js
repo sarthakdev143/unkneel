@@ -1,0 +1,167 @@
+// The realistic soldier (CONTRACT 9.9): the baked, re-rigged scan in client/public/models/soldier/
+// (tools/assets/soldier builds it) and how a soldier wears it. Pure three.js maths, no WebGL.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import * as THREE from 'three';
+import { parseScanAsset, setScanSoldier, clearScanSoldier, scanSoldier, loadScanSoldier } from '../client/src/models/character/scanSoldier.js';
+import { createSoldier } from '../client/src/models/character/soldier.js';
+import { soldierGeometry } from '../client/src/models/character/soldierMesh.js';
+import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
+import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
+import { B, BONE_COUNT, BONE_NAMES, BIND } from '../client/src/models/character/rig.js';
+import { PFLAG } from '../shared/constants.js';
+
+const DIR = new URL('../client/public/models/soldier/', import.meta.url);
+const bytes = readFileSync(new URL('soldier.bin', DIR));
+const asset = parseScanAsset(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+const HELPERS = [B.ELBOW_L, B.ELBOW_R, B.KNEE_L, B.KNEE_R];
+const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
+const bind = (b) => new THREE.Vector3(BIND[b * 3], BIND[b * 3 + 1], BIND[b * 3 + 2]);
+
+/** Rest (bind-pose) position of every vertex of a LOD on our skeleton. */
+function restPositions(lod) {
+  const inv = [];
+  for (let b = 0; b < BONE_COUNT; b++) inv.push(new THREE.Matrix4().fromArray(asset.boneInverses, b * 16).premultiply(new THREE.Matrix4().makeTranslation(BIND[b * 3], BIND[b * 3 + 1], BIND[b * 3 + 2])));
+  const out = new Float32Array(lod.position.length);
+  const p = new THREE.Vector3();
+  const r = new THREE.Vector3();
+  for (let i = 0; i < lod.vertices; i++) {
+    r.set(0, 0, 0);
+    for (let k = 0; k < 4; k++) {
+      const w = lod.skinWeight[i * 4 + k];
+      if (w > 0) r.addScaledVector(p.fromArray(lod.position, i * 3).applyMatrix4(inv[lod.skinIndex[i * 4 + k]]), w);
+    }
+    r.toArray(out, i * 3);
+  }
+  return out;
+}
+
+test('the soldier asset: two LODs inside the triangle budget, a valid skin on our 24 bones, CC0 provenance', () => {
+  assert.equal(asset.bones, BONE_COUNT);
+  assert.equal(asset.boneInverses.length, BONE_COUNT * 16);
+  assert.equal(asset.lods.length, 2);
+  const [l0, l1] = asset.lods;
+  assert.ok(l0.triangles <= 6000, `lod 0: ${l0.triangles} triangles`);
+  assert.ok(l1.triangles < l0.triangles * 0.6, `lod 1: ${l1.triangles} triangles`);
+  for (const [i, l] of asset.lods.entries()) {
+    assert.equal(l.index.length, l.triangles * 3);
+    assert.ok(l.index.every((v) => v < l.vertices), `lod ${i}: indices in range`);
+    for (const k of ['position', 'normal']) assert.equal(l[k].length, l.vertices * 3);
+    assert.equal(l.uv.length, l.vertices * 2);
+    for (let v = 0; v < l.vertices; v++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = l.skinWeight[v * 4 + k];
+        assert.ok(w >= 0, 'weights are not negative');
+        if (w > 0) {
+          const bone = l.skinIndex[v * 4 + k];
+          assert.ok(bone < BONE_COUNT && !HELPERS.includes(bone), `lod ${i} vertex ${v}: bone ${bone} carries skin`);
+        }
+        sum += w;
+      }
+      assert.ok(Math.abs(sum - 1) < 1e-4, `lod ${i} vertex ${v}: weights sum to ${sum}`);
+    }
+    for (const k of ['color', 'normal', 'orm']) assert.ok(existsSync(new URL(l.textures[k], DIR)), `lod ${i}: ${l.textures[k]}`);
+  }
+  assert.equal(asset.source.license, 'CC0-1.0');
+  assert.match(asset.source.url, /^https:\/\/grab3d\.com\//);
+  assert.match(asset.source.sha256, /^[0-9a-f]{64}$/);
+  assert.match(asset.source.origin, /AI-assisted/, 'the AI disclosure travels with the asset');
+  assert.match(readFileSync(new URL('LICENSE.txt', DIR), 'utf8'), /CC0 1\.0/);
+});
+
+test('on our skeleton at rest the scan stands where the rig does: each bone skins its own limb, left on the left, toes forward', () => {
+  for (const [li, lod] of asset.lods.entries()) {
+    const rest = restPositions(lod);
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let i = 1; i < rest.length; i += 3) {
+      lo = Math.min(lo, rest[i]);
+      hi = Math.max(hi, rest[i]);
+    }
+    assert.ok(lo > -0.03 && lo < 0.03, `lod ${li}: soles on the ground (${lo.toFixed(3)})`);
+    assert.ok(hi > 1.75 && hi < 1.86, `lod ${li}: 1.8 m tall (${hi.toFixed(3)})`);
+    // Segment of every skinned bone in our bind pose.
+    const END = {
+      [B.PELVIS]: bind(B.SPINE1), [B.SPINE1]: bind(B.SPINE2), [B.SPINE2]: bind(B.SPINE3), [B.SPINE3]: bind(B.NECK), [B.NECK]: bind(B.HEAD),
+      [B.HEAD]: bind(B.HEAD).add(new THREE.Vector3(0, 0.22, 0)),
+      [B.CLAV_L]: bind(B.UPARM_L), [B.UPARM_L]: bind(B.LOARM_L), [B.LOARM_L]: bind(B.HAND_L), [B.HAND_L]: bind(B.HAND_L).add(new THREE.Vector3(0, -0.18, 0)),
+      [B.CLAV_R]: bind(B.UPARM_R), [B.UPARM_R]: bind(B.LOARM_R), [B.LOARM_R]: bind(B.HAND_R), [B.HAND_R]: bind(B.HAND_R).add(new THREE.Vector3(0, -0.18, 0)),
+      [B.THIGH_L]: bind(B.SHIN_L), [B.SHIN_L]: bind(B.FOOT_L), [B.FOOT_L]: bind(B.FOOT_L).add(new THREE.Vector3(0, -0.1, -0.16)),
+      [B.THIGH_R]: bind(B.SHIN_R), [B.SHIN_R]: bind(B.FOOT_R), [B.FOOT_R]: bind(B.FOOT_R).add(new THREE.Vector3(0, -0.1, -0.16)),
+    };
+    const reach = (b) => ([B.PELVIS, B.SPINE1, B.SPINE2, B.SPINE3].includes(b) ? 0.3 : [B.CLAV_L, B.CLAV_R].includes(b) ? 0.22 : 0.17);
+    const seg = new THREE.Line3();
+    const p = new THREE.Vector3();
+    const q = new THREE.Vector3();
+    const sideX = new Map();
+    for (let i = 0; i < lod.vertices; i++) {
+      let best = 0;
+      let bone = -1;
+      for (let k = 0; k < 4; k++) if (lod.skinWeight[i * 4 + k] > best) [best, bone] = [lod.skinWeight[i * 4 + k], lod.skinIndex[i * 4 + k]];
+      if (best < 0.7) continue;
+      p.fromArray(rest, i * 3);
+      seg.set(bind(bone), END[bone]);
+      seg.closestPointToPoint(p, true, q);
+      assert.ok(p.distanceTo(q) < reach(bone), `lod ${li}: a ${BONE_NAMES[bone]} vertex ${p.distanceTo(q).toFixed(3)} m from its bone at ${p.toArray().map((v) => v.toFixed(2))}`);
+      const s = sideX.get(bone) || { x: 0, z: 0, n: 0 };
+      s.x += p.x;
+      s.z += p.z;
+      s.n++;
+      sideX.set(bone, s);
+    }
+    for (const [bone, s] of sideX) {
+      if (BONE_NAMES[bone].endsWith('L')) assert.ok(s.x / s.n < 0, `${BONE_NAMES[bone]} skin is on the left (-X)`);
+      if (BONE_NAMES[bone].endsWith('R')) assert.ok(s.x / s.n > 0, `${BONE_NAMES[bone]} skin is on the right (+X)`);
+    }
+    for (const foot of [B.FOOT_L, B.FOOT_R]) assert.ok(sideX.get(foot).z / sideX.get(foot).n < bind(foot).z, `${BONE_NAMES[foot]}: the boot points forward (-Z)`);
+  }
+});
+
+test('with the scan loaded a soldier wears it: its mesh and skeleton, LOD and team switches, highlight and fade', () => {
+  const tex = () => ({ color: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() });
+  const textures = [tex(), tex()];
+  setScanSoldier(asset, textures);
+  try {
+    const scan = scanSoldier();
+    const s = createSoldier(env, { team: 1, lod: 0, weaponId: 'kr7' });
+    assert.equal(s.mesh.geometry, scan.geometries[0]);
+    assert.ok(s.mesh.geometry.getAttribute('tangent'), 'tangents for the baked normal map');
+    assert.deepEqual(s.mesh.skeleton.boneInverses[B.HAND_R].toArray(), Array.from(asset.boneInverses.slice(B.HAND_R * 16, B.HAND_R * 16 + 16)));
+    assert.equal(s.material.map, textures[0].color);
+    assert.equal(s.material.normalMap, textures[0].normal);
+    assert.equal(s.material.roughnessMap, textures[0].orm);
+    assert.equal(s.material.metalnessMap, textures[0].orm);
+    s.setLod(1);
+    assert.equal(s.mesh.geometry, scan.geometries[1]);
+    assert.equal(s.material.map, textures[1].color, 'each LOD has its own atlas');
+    assert.equal(s.material.userData.kitTeam.value, 0, 'alpha: the woodland print');
+    s.setTeam(2);
+    assert.equal(s.material.userData.kitTeam.value, 1, 'bravo: shifted to desert tan');
+    assert.equal(s.mesh.geometry, scan.geometries[1], 'a team change keeps the mesh');
+    s.setHighlight(1, 0.2, 0.1, 0.8);
+    assert.deepEqual(s.material.userData.kitRim.value.toArray(), [1, 0.2, 0.1, 0.8]);
+    s.setFade(0.4);
+    assert.equal(s.material.userData.kitFade.value, 0.4);
+    // The procedural animator drives it like the built-in soldier.
+    s.animator.setPose({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0.2, vx: 2, vy: 0, vz: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, weaponId: 'kr7' });
+    for (let i = 0; i < 30; i++) s.animator.update(1 / 60);
+    s.object.updateMatrixWorld(true);
+    s.mesh.skeleton.update();
+    assert.ok(s.mesh.skeleton.boneMatrices.every(Number.isFinite));
+    s.dispose();
+  } finally {
+    clearScanSoldier();
+  }
+  const fallback = createSoldier(env, { team: 1, lod: 0 });
+  assert.equal(fallback.mesh.geometry, soldierGeometry(0, 1), 'without the scan: the procedural soldier');
+  fallback.dispose();
+});
+
+test('a failed load leaves the procedural soldier in place', async () => {
+  const ok = await loadScanSoldier({ base: '/nowhere/', fetchImpl: async () => ({ ok: false, status: 404 }) });
+  assert.equal(ok, false);
+  assert.equal(scanSoldier(), null);
+});

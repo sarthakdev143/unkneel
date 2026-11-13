@@ -117,6 +117,9 @@ if ( kitRim.a > 0.0 ) {
 }
 `;
 
+/** The rim, shared with the scan soldier's material (scanMaterial.js). */
+export const KIT_RIM_GLSL = FRAG_RIM;
+
 const ANCHOR_VERT_PARS = '#include <common>';
 const ANCHOR_VERT_MAIN = '#include <begin_vertex>';
 const ANCHOR_FRAG_MAIN = '#include <clearcoat_normal_fragment_begin>';

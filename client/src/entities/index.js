@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { PFLAG } from '../../../shared/constants.js';
 import { createSoldier } from '../models/character/soldier.js';
+import { loadScanSoldier, clearScanSoldier } from '../models/character/scanSoldier.js';
 import { createKitMaterials } from '../models/character/kitMaterial.js';
 import { createWeaponRack } from '../models/character/weaponRack.js';
 import { disposeSoldierGeometry, soldierGeometry } from '../models/character/soldierMesh.js';
@@ -166,6 +167,11 @@ export function createCharacters() {
         if (!p.local) players?.respawn(p.playerId, p.primary);
       });
       applyQuality();
+      // The realistic soldier (scanSoldier.js); the procedural one stays if it does not load.
+      if (!ctx.params?.classicSoldier) {
+        const scan = await loadScanSoldier();
+        if (!scan && typeof window !== 'undefined') ctx.debug?.log?.('characters: the scan soldier did not load, using the procedural one');
+      }
       // Generate the cloth finish, build both meshes and compile the soldier's shader now,
       // not when the first enemy comes into view.
       await env.materials.warmup();
@@ -215,6 +221,7 @@ export function createCharacters() {
       env?.materials.dispose();
       env?.weapons.dispose();
       disposeSoldierGeometry();
+      clearScanSoldier();
       players = null;
       corpses = null;
       grenades = null;
