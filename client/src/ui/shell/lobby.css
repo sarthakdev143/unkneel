@@ -17,7 +17,17 @@
   position: absolute;
   inset: 0;
   max-width: none;
+  overflow: hidden;
   background: color-mix(in srgb, var(--bl-color-bg) 62%, transparent);
+}
+/* The map's still (keyart.js) under a veil: the picture reads at the top, where the room code
+   and the next match sit, and fades into the dark the panels stand on. */
+.sh-lobby__veil {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgba(7, 8, 10, 0.38) 0%, rgba(7, 8, 10, 0.7) 34%, rgba(7, 8, 10, 0.86) 100%),
+    radial-gradient(ellipse at 50% 0%, rgba(7, 8, 10, 0) 30%, rgba(7, 8, 10, 0.4) 100%);
 }
 
 /* -------------------------------------------------------------- header -- */

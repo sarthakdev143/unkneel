@@ -653,7 +653,13 @@ test('click to resume: derived from input mode and panel, asks for the pointer i
   h.frames(1);
   assert.ok(!resume.classList.contains('is-on'), 'a shell panel is up: not ours to prompt');
   h.env.panel = null;
+  // Dead: the death card owns the screen (and its loadout button must take the click).
+  h.game.view.alive = false;
   h.frames(1);
+  assert.ok(!resume.classList.contains('is-on'), 'no prompt over the death card');
+  h.game.view.alive = true;
+  h.frames(1);
+  assert.ok(resume.classList.contains('is-on'), 'back on at the respawn');
   resume.fire('click');
   assert.equal(h.emitted.filter(([name]) => name === EV.UI_REQUEST_POINTER_LOCK).length, 1);
   // The match ends while the prompt is up: an invisible HUD must not keep a live button.

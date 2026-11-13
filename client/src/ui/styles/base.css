@@ -3,6 +3,20 @@
    class wins over it. html, body, #app, #gl and .bl-layer themselves are laid
    out by shared/ui/layers.css and are never styled here. */
 
+/* Team colours by relationship. The shell (shell/index.js) names the local player's team on the
+   root; from then on every surface that paints a team in --bl-color-alpha / --bl-color-bravo
+   (lobby roster, loading plan, pre-round splash, post-match) shows your team in friendly blue
+   and the other in hostile red, as the HUD does. Without a team (menu, Free-For-All) the two
+   keep their own identity colours. */
+:root[data-own-team='alpha'] {
+  --bl-color-alpha: var(--bl-color-friendly);
+  --bl-color-bravo: var(--bl-color-hostile);
+}
+:root[data-own-team='bravo'] {
+  --bl-color-alpha: var(--bl-color-hostile);
+  --bl-color-bravo: var(--bl-color-friendly);
+}
+
 :where(.bl-layer) :where(button, input, select, textarea) {
   margin: 0;
   padding: 0;

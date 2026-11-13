@@ -33,8 +33,57 @@ import {
   refreshCap,
   refreshHintDue,
   practiceUrl,
+  ownTeamKey,
+  openSlots,
 } from '../client/src/ui/shell/model.js';
 import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
+import { readFileSync, statSync } from 'node:fs';
+import { MAP_IDS } from '../shared/maps/index.js';
+import { keyArtUrl, KEY_ART_MAX_BYTES } from '../client/src/ui/shell/keyart.js';
+
+test('key art: every map has a still under client/public/keyart, small enough never to hold up a screen', () => {
+  for (const id of MAP_IDS) {
+    const url = keyArtUrl(id);
+    assert.equal(url, `keyart/${id}.webp`, id);
+    const bytes = readFileSync(new URL(`../client/public/${url}`, import.meta.url));
+    assert.equal(bytes.toString('latin1', 0, 4), 'RIFF', `${id}: a RIFF container`);
+    assert.equal(bytes.toString('latin1', 8, 12), 'WEBP', `${id}: a WebP`);
+    assert.ok(statSync(new URL(`../client/public/${url}`, import.meta.url)).size <= KEY_ART_MAX_BYTES, `${id}: over budget`);
+  }
+  assert.equal(keyArtUrl('nowhere'), null, 'an unknown map has no art (the flat background stays)');
+  assert.equal(keyArtUrl(''), null);
+});
+
+test('openSlots: free places split evenly between the groups, one count per group (shown as one line)', () => {
+  // 12 places, two teams of 5 and 4: six each, so 1 and 2 open.
+  assert.equal(openSlots(12, 2, 5, 3), 1);
+  assert.equal(openSlots(12, 2, 4, 3), 2);
+  // A lopsided room never shows more open places than the room has.
+  assert.equal(openSlots(12, 2, 0, 1), 1);
+  assert.equal(openSlots(12, 2, 7, 1), 0, 'a team over its half has none');
+  // FFA: one group holds every place.
+  assert.equal(openSlots(12, 1, 9, 3), 3);
+  assert.equal(openSlots(12, 2, 6, 0), 0, 'a full room');
+});
+
+test('ownTeamKey: the local player\'s team names the colour remap; none in FFA or out of a room', () => {
+  const room = { mode: 'tdm', players: [{ id: 3, team: TEAM.ALPHA }, { id: 7, team: TEAM.BRAVO }] };
+  assert.equal(ownTeamKey(room, 3), 'alpha');
+  assert.equal(ownTeamKey(room, 7), 'bravo');
+  assert.equal(ownTeamKey(room, 99), null, 'not in the roster');
+  assert.equal(ownTeamKey({ mode: 'ffa', players: [{ id: 3, team: TEAM.NONE }] }, 3), null);
+  assert.equal(ownTeamKey(null, 3), null);
+  assert.equal(ownTeamKey({ players: null }, 3), null);
+});
+
+test('team colours follow the relationship: the remap sends your team to friendly and the other to hostile', () => {
+  const css = readFileSync(new URL('../client/src/ui/styles/base.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const rule = (team) => css.match(new RegExp(`:root\\[data-own-team='${team}'\\] \\{([^}]*)\\}`))?.[1] || '';
+  assert.match(rule('alpha'), /--bl-color-alpha: var\(--bl-color-friendly\)/);
+  assert.match(rule('alpha'), /--bl-color-bravo: var\(--bl-color-hostile\)/);
+  assert.match(rule('bravo'), /--bl-color-bravo: var\(--bl-color-friendly\)/);
+  assert.match(rule('bravo'), /--bl-color-alpha: var\(--bl-color-hostile\)/);
+});
 
 test('practiceUrl: the practice range is this page, offline, on the test range with targets', () => {
   assert.equal(practiceUrl('/'), '/?offline=1&map=testrange&dummies=5&moving=1&hostile=1');

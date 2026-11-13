@@ -72,7 +72,7 @@
   text-overflow: ellipsis;
 }
 .hud-vitals__team {
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
 }
 .hud-vitals__bar {
   width: calc(var(--hud-px) * 168);
@@ -175,7 +175,7 @@
 .hud-weapon__res {
   min-width: 3ch;
   font-size: var(--hud-lg);
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
   letter-spacing: 0.04em;
 }
 .hud-weapon__res.is-empty {
@@ -256,7 +256,7 @@
   gap: calc(var(--hud-px) * 9);
   height: calc(var(--hud-px) * 24);
   padding: 0 calc(var(--hud-px) * 8) 0 calc(var(--hud-px) * 10);
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
   font-size: var(--hud-sm);
   letter-spacing: 0.06em;
   text-transform: uppercase;

@@ -201,8 +201,10 @@ export function createStatus(hud) {
         setCounting(false);
       }
 
-      // Unlocked, no panel, match running: one click resumes (CONTRACT 7.7).
-      setResumeOn(S.mode === 'ui' && hud.ctx.shell?.getPanel?.() == null && !S.chatOpen);
+      // Unlocked, no panel, match running: one click resumes (CONTRACT 7.7). Not while dead: the
+      // death card owns the screen then, and its loadout button must take the click; the prompt
+      // is back at the respawn.
+      setResumeOn(S.mode === 'ui' && S.alive && hud.ctx.shell?.getPanel?.() == null && !S.chatOpen);
     },
     hidden() {
       setResumeOn(false);

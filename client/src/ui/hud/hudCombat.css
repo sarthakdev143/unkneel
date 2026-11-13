@@ -258,7 +258,7 @@
   height: calc(var(--hud-px) * 3);
 }
 .hud-hint__sub {
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
 }
 .hud-hint--reload .hud-hint__text {
   color: var(--bl-color-accent);

@@ -9,7 +9,7 @@ import { loadoutLabel } from '../../../../shared/loadouts.js';
 import { h, icon, setText, focusEl, focusables } from './dom.js';
 import { button } from './controls.js';
 import { kicker } from './frame.js';
-import { rosterGroups, pingBars, plural } from './model.js';
+import { rosterGroups, pingBars, plural, openSlots } from './model.js';
 
 function pingCell() {
   const bars = h('span.sh-ping__bars', { 'aria-hidden': 'true' }, [h('i'), h('i'), h('i'), h('i')]);
@@ -51,8 +51,9 @@ export function createRoster(ctx) {
     ]);
   }
 
-  function openRow() {
-    return h('div.sh-roster__row.sh-roster__row--open', null, [icon('user', 'sh-roster__icon'), h('span', { text: 'Open slot' })]);
+  /** The free places of a group as one quiet line, not a row each. @param {number} n */
+  function openRow(n) {
+    return h('div.sh-roster__row.sh-roster__row--open', null, [icon('user', 'sh-roster__icon'), h('span', { text: n === 1 ? '1 open slot' : `${n} open slots` })]);
   }
 
   function paintPings(room) {
@@ -84,10 +85,10 @@ export function createRoster(ctx) {
       pings.clear();
       const groups = rosterGroups(room.players, room.settings.mode);
       // Free places are shown as open slots, split evenly between the teams.
-      const open = Math.max(0, room.maxPlayers - room.players.length);
-      const slotsPerGroup = Math.ceil(room.maxPlayers / groups.length);
+      const free = Math.max(0, room.maxPlayers - room.players.length);
       body.replaceChildren(
         ...groups.map((g) => {
+          const open = openSlots(room.maxPlayers, groups.length, g.players.length, free);
           const canJoin = tdm && view.canSwitch && g.team !== myTeam;
           const join = canJoin ? button(`Join ${g.name}`, { variant: 'ghost', size: 'sm', icon: 'swap', sound: 'toggle', onClick: () => ctx.events.emit(EV.UI_SET_TEAM, { team: g.team }) }) : null;
           if (join) join.dataset.team = String(g.team);
@@ -99,7 +100,7 @@ export function createRoster(ctx) {
               join,
             ]),
             ...g.players.map((p) => playerRow(p, view.you, view.host)),
-            ...Array.from({ length: Math.max(0, Math.min(open, slotsPerGroup - g.players.length)) }, openRow),
+            open > 0 ? openRow(open) : null,
           ]);
         }),
       );

@@ -8,6 +8,7 @@ import { getMapMeta, loadMap } from '../../../../shared/maps/index.js';
 import { h, setText, pad2 } from './dom.js';
 import { kicker } from './frame.js';
 import { drawBlueprint } from './blueprint.js';
+import { createKeyArt } from './keyart.js';
 import { modeName, modeBrief, rulesLine, nextTipIndex } from './model.js';
 import { TIPS } from './copy.js';
 
@@ -26,6 +27,8 @@ export function createLoadingScreen(ctx) {
   const stage = h('span.sh-loading__stage');
   const percent = h('span.sh-loading__percent.sh-num');
   const fill = h('span');
+  // The map's still behind the briefing, drifting slowly while the world builds.
+  const art = createKeyArt({ drift: true });
 
   let shown = false;
   let target = 0;
@@ -77,6 +80,7 @@ export function createLoadingScreen(ctx) {
     setText(rules, match ? rulesLine(match.mode, match.scoreLimit, Math.round(match.timeLimitMs / 60000)) : '');
     setText(blurb, meta?.blurb || '');
     setText(brief, match ? modeBrief(match.mode) : '');
+    art.set(match?.mapId);
     // The plan is a bonus: the map is the one the app is loading anyway (cached), and a failure just leaves it out.
     planMap = null;
     planKey = '';
@@ -94,7 +98,7 @@ export function createLoadingScreen(ctx) {
   }
 
   const el = h('div.sh-screen.sh-loading', null, [
-    h('div.sh-loading__bg.sh-block'),
+    h('div.sh-loading__bg.sh-block', null, [art.el, h('div.sh-loading__veil')]),
     h('div.sh-loading__planwrap.sh-block', { style: '--sh-i: 2' }, [plan]),
     h('div.sh-loading__main.sh-block', { style: '--sh-i: 1' }, [kicker('Deploying to'), mapName, h('div.sh-loading__modeline', null, [mode, rules]), blurb, brief]),
     h('div.sh-loading__bottom.sh-block', { style: '--sh-i: 3' }, [

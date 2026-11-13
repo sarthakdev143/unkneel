@@ -10,7 +10,7 @@ import { h, focusEl } from './dom.js';
 import { createSounds } from './sounds.js';
 import { createKeys } from './keys.js';
 import { createToasts } from './toasts.js';
-import { uiScale } from './model.js';
+import { uiScale, ownTeamKey } from './model.js';
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
 import { createLoadingScreen } from './screenLoading.js';
@@ -299,6 +299,14 @@ export function createShell() {
     }
   }
 
+  /** Names the local player's team on the document root, or clears it. @param {'alpha'|'bravo'|null} key */
+  function setOwnTeam(key) {
+    const docRoot = typeof document !== 'undefined' ? document.documentElement : null;
+    if (!docRoot?.dataset) return;
+    if (key) docRoot.dataset.ownTeam = key;
+    else delete docRoot.dataset.ownTeam;
+  }
+
   // ------------------------------------------------------------- the API ---
   const api = {
     init(context) {
@@ -331,6 +339,9 @@ export function createShell() {
         // Panels belong to the screen they were opened over; only a running match keeps them.
         const stays = (p.state === 'preround' || p.state === 'live') && (p.prev === 'preround' || p.prev === 'live');
         if (stack.length > 0 && !stays) closeAll();
+        // The room as it stands now, not only as the last ROOM_STATE said (a screen can come up
+        // on a room this shell never heard announced).
+        setOwnTeam(p.state === 'menu' ? null : ownTeamKey(ctx.game?.getRoom?.(), ctx.game?.getLocalId?.()));
         showScreen(p.state);
         syncBlur();
       });
@@ -357,7 +368,10 @@ export function createShell() {
       on(EV.HOST_CHANGED, (p) => {
         if (p.isYou) toasts.push('You are now the host of this room.', 'info');
       });
+      // Team colours by relationship (base.css): the room says which team is ours.
+      on(EV.ROOM_STATE, (p) => setOwnTeam(ownTeamKey(p.room, p.you)));
       on(EV.ROOM_LEFT, (p) => {
+        setOwnTeam(null);
         if (p.reason === 'kicked') toasts.push('You were removed from the room.', 'warn');
       });
       on(EV.APP_ERROR, (p) => {
@@ -416,6 +430,7 @@ export function createShell() {
       stack.length = 0;
       if (blurOn) ctx.engine?.screenFx?.setBlur?.(0);
       blurOn = false;
+      setOwnTeam(null);
       for (const timer of leaving.values()) clearTimeout(timer);
       leaving.clear();
       for (const view of [...Object.values(screens), ...Object.values(panels)]) {

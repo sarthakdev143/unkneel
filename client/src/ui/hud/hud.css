@@ -13,7 +13,8 @@
      screen stays crisp; index.js raises it to 4px from scale 2 (4K). */
   --hud-line: 2px;
   --hud-m: calc(var(--bl-hud-margin) * var(--hud-k));
-  --hud-xs: calc(var(--bl-text-xs) * var(--hud-k));
+  /* The smallest HUD type sits one step above the shell's: it reads over a moving scene, not a panel. */
+  --hud-xs: calc((var(--bl-text-xs) + 1px) * var(--hud-k));
   --hud-sm: calc(var(--bl-text-sm) * var(--hud-k));
   --hud-md: calc(var(--bl-text-md) * var(--hud-k));
   --hud-lg: calc(var(--bl-text-lg) * var(--hud-k));
@@ -27,7 +28,10 @@
   --hud-band: linear-gradient(to right, rgba(6, 8, 10, 0), rgba(6, 8, 10, 0.36) 30%, rgba(6, 8, 10, 0.36) 70%, rgba(6, 8, 10, 0));
   --hud-band-strong: linear-gradient(to right, rgba(6, 8, 10, 0), rgba(6, 8, 10, 0.6) 26%, rgba(6, 8, 10, 0.6) 74%, rgba(6, 8, 10, 0));
   /* No plates: type carries its own shadow, a tight edge for crispness and a soft halo for sunlit scenes. */
-  --hud-shadow: 0 0 1px rgba(0, 0, 0, 0.85), 0 1px 2px var(--bl-color-hud-shadow), 0 0 calc(var(--hud-px) * 10) rgba(0, 0, 0, 0.42);
+  --hud-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 2px var(--bl-color-hud-shadow), 0 0 calc(var(--hud-px) * 12) rgba(0, 0, 0, 0.5);
+  /* Secondary type over the scene: hierarchy comes from size and weight, so it stays near-white.
+     The shell's grey (--bl-color-text-dim) is for panels; on sky or sandstone it disappears. */
+  --hud-dim: rgba(236, 239, 243, 0.84);
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -117,12 +121,12 @@
   font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--bl-tracking-wide);
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
 }
 .hud-weapon__mode.hud-tag {
   padding: 0;
   background: none;
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
 }
 .hud-glyph {
   --hud-glyph-h: 1em;
@@ -208,14 +212,10 @@
 .hud-score__side--foe .hud-score__bar > i {
   transform-origin: right center;
 }
-.hud-score__side.is-friendly .hud-score__label {
-  color: var(--bl-color-friendly);
-}
+/* The side is told by its bar (and own-left, foe-right), never by coloured small type: blue
+   letters on a blue sky vanish. */
 .hud-score__side.is-friendly .hud-score__bar > i {
   background: var(--bl-color-friendly);
-}
-.hud-score__side.is-hostile .hud-score__label {
-  color: var(--bl-color-hostile);
 }
 .hud-score__side.is-hostile .hud-score__bar > i {
   background: var(--bl-color-hostile);
@@ -239,8 +239,8 @@
   display: block;
   margin-top: calc(var(--hud-px) * 5);
   font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-medium);
-  color: var(--bl-color-text-dim);
+  font-weight: var(--bl-weight-semibold);
+  color: var(--hud-dim);
   white-space: nowrap;
 }
 .hud-score__clock.is-open .hud-score__time {
@@ -336,7 +336,7 @@
   font-size: var(--hud-xs);
   letter-spacing: var(--bl-tracking-wider);
   white-space: nowrap;
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
 }
 
 /* ------------------------------------------------- killfeed and net stats --- */
@@ -347,8 +347,8 @@
   display: flex;
   gap: calc(var(--hud-px) * 4);
   font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-medium);
-  color: var(--bl-color-text-dim);
+  font-weight: var(--bl-weight-semibold);
+  color: var(--hud-dim);
 }
 .hud-net__stat {
   padding: calc(var(--hud-px) * 4) calc(var(--hud-px) * 4) calc(var(--hud-px) * 3);
@@ -375,10 +375,10 @@
   left: var(--hud-m);
   top: calc(var(--hud-m) + var(--hud-px) * 228);
   display: flex;
-  gap: calc(var(--hud-px) * 14);
+  gap: calc(var(--hud-px) * 16);
   font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-medium);
-  color: var(--bl-color-text-dim);
+  font-weight: var(--bl-weight-semibold);
+  color: var(--hud-dim);
 }
 .hud-practice.is-hidden {
   display: none;
@@ -386,7 +386,6 @@
 .hud-practice__stat {
   display: flex;
   flex-direction: column;
-  align-items: center;
   align-items: flex-start;
   gap: calc(var(--hud-px) * 3);
 }

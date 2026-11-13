@@ -263,7 +263,11 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
   `TEAM_KIT[team]` in `shared/constants.js` (`fabric`, `gear`, `glove`, `armband`; `TEAM_KIT[0]`
   is the neutral FFA kit), never from private values.
   UI always colours by **relationship**: friendly `#5AA9E6`, hostile `#E5533C` (in FFA everyone
-  else is hostile).
+  else is hostile). Surfaces that paint a team with `--bl-color-alpha` / `--bl-color-bravo` (lobby
+  roster, loading plan, pre-round splash, post-match) follow it too: the shell names the local
+  player's team on the document root (`data-own-team="alpha|bravo"`, from `ROOM_STATE` and on every
+  screen change; cleared on the menu and on `ROOM_LEFT`), and `ui/styles/base.css` remaps the two
+  tokens to friendly / hostile. Without a team the identity colours stand.
 - Player ids are integers 1..255, unique in a room, never reused within a room's lifetime. Id 0
   means "nobody / the world". Bots are ordinary players with `isBot`.
 - Weapons, equipment, surfaces and kill causes have a string id and a numeric **wire index**
@@ -3802,10 +3806,15 @@ Root screens (exactly one, chosen by `APP_STATE`), mounted in `#layer-shell`:
 |---|---|---|
 | `menu` | `menu` | wordmark `BREACHLINE`, callsign field, QUICK PLAY, CREATE ROOM, JOIN WITH CODE (5-char field), LOADOUT, SETTINGS, CONTROLS, version tag (`GAME_VERSION`), connection status (`NET_STATUS` + ping). With `params.room` set it opens the `join` prompt for that code. Buttons that need the server are disabled while not `open`. |
 | `lobby` | `lobby` | room code + COPY INVITE LINK (`inviteUrl(origin, code)` to the clipboard, where `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only), player list by team with host / bot / ping / loadout label, team switch (TDM), host controls (map from `getSelectableMaps()`, mode, score limit, time limit, bots 0–11, bot difficulty, public / private, kick, START MATCH), non-hosts see the settings read-only, LOADOUT, SETTINGS, chat, LEAVE. |
-| `loading` | `loading` | map name, mode, progress bar (`LOAD_PROGRESS`), rotating tips. |
+| `loading` | `loading` | map name, mode, progress bar (`LOAD_PROGRESS`), rotating tips, over the map's key art. |
 | (none) | `preround`, `live` | shell shows nothing unless a panel is open. |
 | `postmatch` | `postmatch` | VICTORY / DEFEAT / DRAW banner (`MATCH_END.outcome`), final scoreboard from `result.rows`, MVP, countdown to `result.returnAt`, LEAVE. |
 | `disconnected` | `disconnected` | "CONNECTION LOST" (or the version message), RETURN TO MENU (`UI_RETURN_TO_MENU`); mounted in `#layer-overlay`. |
+
+Key art: one in-engine still per map, `client/public/keyart/<mapId>.webp` (1600 x 900, at most
+160 KB; `shell/keyart.js`, checked by tests/uishell-model for every `MAP_IDS` entry). It is behind
+the loading screen (drifting slowly) and the lobby (still, since the lobby's glass panels blur what
+is under them). It loads on its own and fades in; a screen without it keeps its flat background.
 
 Panels (modal, over the current screen; open one at a time): `loadout` (weapon lists with stat
 bars from `WeaponDef.ui`, presets, tactical choice, live 3D preview through

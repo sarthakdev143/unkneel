@@ -139,6 +139,30 @@ export function outcomeOf(result, localId, localTeam) {
   return result.winnerTeam !== TEAM.NONE && result.winnerTeam === localTeam ? 'victory' : 'defeat';
 }
 
+/**
+ * Open places to show under one roster group: the room's places split evenly between the
+ * groups, never more than the room has free.
+ * @param {number} maxPlayers @param {number} groupCount @param {number} groupSize
+ * @param {number} free places left in the whole room
+ */
+export function openSlots(maxPlayers, groupCount, groupSize, free) {
+  const share = Math.ceil(maxPlayers / Math.max(1, groupCount));
+  return Math.max(0, Math.min(free, share - groupSize));
+}
+
+/**
+ * The local player's team as the key the colour remap uses (base.css, :root[data-own-team]):
+ * every surface then shows your team in friendly blue and the other in hostile red, the way
+ * the HUD always has. Null outside a team (Free-For-All, not in the roster, no room).
+ * @param {{ players?: Array<{ id: number, team: number }> | null } | null | undefined} room
+ * @param {number} you
+ * @returns {'alpha'|'bravo'|null}
+ */
+export function ownTeamKey(room, you) {
+  const team = room?.players?.find((p) => p.id === you)?.team;
+  return team === TEAM.ALPHA ? 'alpha' : team === TEAM.BRAVO ? 'bravo' : null;
+}
+
 /** Why the match ended, as a short label. @param {'score'|'time'|'forfeit'|string} reason */
 export function reasonLabel(reason) {
   if (reason === 'score') return 'Score limit reached';

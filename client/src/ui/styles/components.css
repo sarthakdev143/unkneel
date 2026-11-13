@@ -167,9 +167,14 @@
 .bl-btn--primary::before {
   background: #000;
 }
-.bl-btn--primary:hover:not(:disabled)::before,
-.bl-btn--primary:focus-visible::before {
+.bl-btn--primary:hover:not(:disabled)::before {
   opacity: 0.1;
+}
+/* Keyboard focus on the white button (panels focus it on open): a light ring a little further
+   out, the fill left white. Greying it as well read as a disabled, double-framed button. */
+.bl-btn--primary:focus-visible {
+  outline-color: rgba(255, 255, 255, 0.38);
+  outline-offset: 3px;
 }
 .bl-btn--primary:active:not(:disabled)::before {
   opacity: 0.18;

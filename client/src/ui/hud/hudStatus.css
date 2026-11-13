@@ -40,7 +40,7 @@
   font-size: var(--hud-sm);
   font-weight: var(--bl-weight-medium);
   letter-spacing: var(--bl-tracking-wide);
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
 }
 /* A title on its own: the rule closes the block, no empty line under it. */
 .hud-status.is-plain .hud-status__sub {
@@ -97,7 +97,7 @@
   font-weight: var(--bl-weight-medium);
   letter-spacing: var(--bl-tracking-wide);
   margin-right: calc(var(--bl-tracking-wide) * -1);
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
 }
 .hud-pre__team {
   margin-top: calc(var(--hud-px) * 12);
@@ -142,7 +142,7 @@
   font-size: var(--hud-xs);
   letter-spacing: var(--bl-tracking-wider);
   margin-right: calc(var(--bl-tracking-wider) * -1);
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
 }
 .hud-pre__num {
   font-size: var(--hud-3xl);

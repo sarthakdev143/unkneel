@@ -66,7 +66,7 @@
   color: var(--bl-color-hostile);
 }
 .hud-chat__line.is-system .hud-chat__text {
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
 }
 .hud-chat__form {
   display: none;
@@ -123,7 +123,7 @@
   margin-top: calc(var(--hud-px) * 2);
   padding: 0 calc(var(--hud-px) * 6) 0 calc(var(--hud-px) * 3);
   background: var(--hud-backing);
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
   line-height: 1;
 }
 .hud-chat__hint > span:not(.hud-key) {
@@ -167,18 +167,7 @@
   backdrop-filter: blur(var(--bl-blur));
   text-shadow: none;
 }
-.hud-death__panel::before {
-  content: '';
-  position: absolute;
-  left: -1px;
-  top: -1px;
-  bottom: -1px;
-  width: 3px;
-  background: var(--bl-color-hostile);
-}
-.hud-death__panel.is-world::before {
-  background: var(--bl-color-text-dim);
-}
+/* No edge stripe: the killer's name carries the red. */
 .hud-death__who {
   grid-area: who;
   min-width: 0;
@@ -188,9 +177,9 @@
 .hud-death__hplabel,
 .hud-death__spawnlabel {
   font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-medium);
+  font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--bl-tracking-wide);
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
   white-space: nowrap;
 }
 .hud-death__name {
@@ -236,7 +225,6 @@
   align-items: flex-start;
   width: calc(var(--hud-px) * 122);
   padding-left: calc(var(--hud-px) * 20);
-  border-left: 1px solid var(--bl-color-rule);
 }
 .hud-death__hp {
   grid-area: hp;
@@ -275,9 +263,11 @@
   align-items: center;
   justify-content: space-between;
   gap: calc(var(--hud-px) * 16);
-  margin-top: calc(var(--hud-px) * 16);
-  padding: calc(var(--hud-px) * 10) 0;
-  border-top: 1px solid var(--bl-color-rule);
+  /* A fill out to the panel's edges, not a ruled line. */
+  margin: calc(var(--hud-px) * 18) calc(var(--hud-px) * -22) 0 calc(var(--hud-px) * -24);
+  padding: calc(var(--hud-px) * 10) calc(var(--hud-px) * 22) calc(var(--hud-px) * 10) calc(var(--hud-px) * 24);
+  border-radius: 0 0 var(--bl-radius-2) var(--bl-radius-2);
+  background: var(--bl-color-fill);
 }
 .hud-death__loadout {
   display: inline-flex;
@@ -307,7 +297,7 @@
   white-space: nowrap;
   font-size: var(--hud-xs);
   font-weight: var(--bl-weight-medium);
-  color: var(--bl-color-text-dim);
+  color: var(--hud-dim);
 }
 
 /* ----------------------------------------------------------------- scope --- */

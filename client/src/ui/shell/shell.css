@@ -244,7 +244,43 @@
   overflow-wrap: anywhere;
 }
 
+/* Map key art (keyart.js): a still of the map behind a screen, faded in once it has loaded. */
+.sh-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sh-art__img {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  opacity: 0;
+  transition: opacity 700ms var(--bl-ease);
+}
+.sh-art__img.is-on {
+  opacity: 1;
+}
+/* A slow push-in, compositor only (transform). Only where nothing above re-blurs the backdrop. */
+.sh-art--drift .sh-art__img {
+  animation: sh-art-drift 46s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes sh-art-drift {
+  from {
+    transform: scale(1.04) translate3d(-0.8%, 0, 0);
+  }
+  to {
+    transform: scale(1.1) translate3d(0.8%, -0.6%, 0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .sh-art--drift .sh-art__img {
+    animation: none;
+    transform: scale(1.04);
+  }
   .sh-scrim,
   .sh-block {
     transition-duration: 1ms;

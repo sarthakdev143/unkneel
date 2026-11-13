@@ -12,6 +12,7 @@ import { h, icon, setText, setClass } from './dom.js';
 import { button, textField, segmented, stepper, select } from './controls.js';
 import { kicker } from './frame.js';
 import { createRoster } from './lobbyRoster.js';
+import { createKeyArt } from './keyart.js';
 import { modeName, modeBrief, rulesLine, plural, inviteTarget, isLoopbackHost } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
@@ -54,6 +55,8 @@ export function createLobbyScreen(ctx, shell) {
   const copyLabel = h('span', { text: 'Copy invite link' });
   const copyBtn = h('button.bl-btn.bl-btn--ghost', { type: 'button', data: { sound: 'confirm' }, onclick: copyInvite }, [icon('link'), copyLabel]);
   const nextMap = h('div.sh-lobby__nextmap');
+  // The chosen map's still behind the room, held still: the glass panels blur what is under them.
+  const art = createKeyArt();
   const nextRules = h('div.sh-lobby__nextrules');
 
   // Opened at localhost, the page's own address is no use to anyone else: ask the server (once,
@@ -227,6 +230,7 @@ export function createLobbyScreen(ctx, shell) {
     setText(code, room.code);
     setText(visibility, s.isPublic ? 'Public' : 'Private');
     setText(nextMap, `${getMapMeta(s.mapId)?.name || s.mapId}  /  ${modeName(s.mode)}`);
+    art.set(s.mapId);
     setText(nextRules, rulesLine(s.mode, s.scoreLimit, s.timeLimit));
     roster.render(room, { you, host, canSwitch: !isEnding });
     syncSetup(room, host, isEnding);
@@ -238,7 +242,7 @@ export function createLobbyScreen(ctx, shell) {
   }
 
   const el = h('div.sh-screen.sh-lobby', null, [
-    h('div.sh-lobby__shade.sh-block'),
+    h('div.sh-lobby__shade.sh-block', null, [art.el, h('div.sh-lobby__veil')]),
     h('header.sh-lobby__head.sh-block', { style: '--sh-i: 0' }, [
       h('div.sh-lobby__id', null, [kicker('Room code'), h('div.sh-lobby__coderow', null, [code, visibility, copyBtn])]),
       h('div.sh-lobby__next', null, [kicker('Next match'), nextMap, nextRules]),

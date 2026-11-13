@@ -1,6 +1,6 @@
 /* Loading screen: briefing on the left, the map plan on the right, the field
    note and progress along the bottom. The world is being built behind it, so
-   the background is nearly opaque. */
+   the background is opaque: the map's key art (keyart.js) under a veil. */
 
 .sh-loading {
   display: grid;
@@ -20,7 +20,18 @@
 .sh-loading__bg {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--bl-color-bg) 95%, transparent);
+  overflow: hidden;
+  background: var(--bl-color-bg);
+}
+/* Over the map's still: dark where the briefing and the progress sit, the picture open in the
+   middle and upper right, a soft edge all round. */
+.sh-loading__veil {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to top, rgba(7, 8, 10, 0.94) 0%, rgba(7, 8, 10, 0.6) 22%, rgba(7, 8, 10, 0) 48%),
+    linear-gradient(to right, rgba(7, 8, 10, 0.9) 0%, rgba(7, 8, 10, 0.72) 30%, rgba(7, 8, 10, 0.25) 62%, rgba(7, 8, 10, 0.45) 100%),
+    radial-gradient(ellipse at 60% 40%, rgba(7, 8, 10, 0) 40%, rgba(7, 8, 10, 0.5) 100%);
 }
 .sh-loading__main {
   position: relative;
@@ -84,12 +95,17 @@
   grid-row: 1;
   min-height: 0;
   margin-bottom: var(--bl-space-5);
+  /* A dark sheet under the plan so its lines read over the picture. No backdrop blur: the
+     still drifts, and a moving layer under backdrop-filter is re-blurred every frame. */
+  border-radius: var(--bl-radius-2);
+  background: rgba(7, 8, 10, 0.62);
+  box-shadow: var(--bl-shadow-panel);
 }
 .sh-loading__plan {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: var(--bl-space-4);
+  width: calc(100% - 2 * var(--bl-space-4));
+  height: calc(100% - 2 * var(--bl-space-4));
   opacity: 0;
   transition: opacity var(--bl-dur-slow) var(--bl-ease);
 }

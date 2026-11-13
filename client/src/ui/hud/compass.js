@@ -41,8 +41,8 @@ export function createCompass(hud) {
     s.textBaseline = 'alphabetic';
     // No band behind the scale: every tick and label carries its own soft shadow (the CSS mask
     // fades the tape out at both ends).
-    s.shadowColor = 'rgba(0, 0, 0, 0.75)';
-    s.shadowBlur = 3 * unit;
+    s.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    s.shadowBlur = 4 * unit;
     s.shadowOffsetY = Math.max(1, Math.round(unit));
     const base = hh - Math.round(2 * unit);
     const line = Math.max(1, Math.round(unit));
@@ -52,14 +52,14 @@ export function createCompass(hud) {
       const major = deg % 45 === 0;
       const mid = deg % 15 === 0;
       const tall = (major ? 8 : mid ? 6 : 3.5) * unit;
-      s.fillStyle = major ? '#f2f3f5' : mid ? 'rgba(242, 243, 245, 0.8)' : 'rgba(242, 243, 245, 0.5)';
+      s.fillStyle = major ? '#f2f3f5' : mid ? 'rgba(242, 243, 245, 0.88)' : 'rgba(242, 243, 245, 0.62)';
       s.fillRect(x, base - tall, line, tall);
       if (!mid) continue;
       const name = major ? NAMES[deg / 45] : String(deg);
       const cardinal = major && deg % 90 === 0;
-      s.font = `${cardinal ? 700 : 600} ${Math.round((cardinal ? 14 : major ? 12 : 10) * unit)}px ${FONT}`;
+      s.font = `${cardinal ? 700 : 600} ${Math.round((cardinal ? 14 : major ? 12 : 11) * unit)}px ${FONT}`;
       const y = base - 10.5 * unit;
-      s.fillStyle = deg === 0 ? '#f2b84b' : cardinal ? '#f2f3f5' : major ? 'rgba(242, 243, 245, 0.9)' : 'rgba(242, 243, 245, 0.68)';
+      s.fillStyle = deg === 0 ? '#f2b84b' : cardinal ? '#f2f3f5' : major ? 'rgba(242, 243, 245, 0.94)' : 'rgba(242, 243, 245, 0.84)';
       s.fillText(name, x, y);
     }
     lastKey = -1;
