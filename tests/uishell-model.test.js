@@ -28,8 +28,23 @@ import {
   equipmentSpecs,
   equipmentNotes,
   OPTIC_NAMES,
+  inviteTarget,
+  isLoopbackHost,
 } from '../client/src/ui/shell/model.js';
-import { TIPS, SETTING_NOTES, CALLSIGN_HELP } from '../client/src/ui/shell/copy.js';
+import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES } from '../client/src/ui/shell/copy.js';
+
+test('inviteTarget: a localhost page invites by its network address and says who can open it', () => {
+  const lan = ['http://192.168.1.6:3000', 'http://10.0.0.4:3000'];
+  assert.deepEqual(inviteTarget('http://localhost:3000', 'localhost', lan), { origin: 'http://192.168.1.6:3000', reach: 'network' });
+  assert.deepEqual(inviteTarget('http://127.0.0.1:3000', '127.0.0.1', []), { origin: 'http://127.0.0.1:3000', reach: 'machine' });
+  assert.deepEqual(inviteTarget('http://localhost:3000', 'localhost', null), { origin: 'http://localhost:3000', reach: 'machine' }, 'not known yet');
+  assert.equal(inviteTarget('http://192.168.1.6:3000', '192.168.1.6', null).reach, 'network');
+  assert.equal(inviteTarget('http://172.20.0.3:3000', '172.20.0.3', null).reach, 'network');
+  assert.equal(inviteTarget('http://172.40.0.3:3000', '172.40.0.3', null).reach, 'anyone', 'not a private range');
+  assert.deepEqual(inviteTarget('https://abc.trycloudflare.com', 'abc.trycloudflare.com', null), { origin: 'https://abc.trycloudflare.com', reach: 'anyone' });
+  assert.ok(isLoopbackHost('LOCALHOST') && isLoopbackHost('[::1]') && !isLoopbackHost('example.com'));
+  for (const reach of ['anyone', 'network', 'machine']) assert.ok(INVITE_NOTES[reach].length > 20, reach);
+});
 
 test('uiScale: 1 from the minimum viewport up to the design canvas, proportional above, capped', () => {
   assert.equal(uiScale(1280, 720), 1);

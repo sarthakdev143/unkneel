@@ -190,6 +190,19 @@ test('HEAD, conditional requests and other methods', async () => {
   assert.equal((await raw('/healthz', { method: 'HEAD' })).body.length, 0);
 });
 
+test('/lan.json tells a browser on this machine where the network reaches the game, and nobody else', async () => {
+  const local = await raw('/lan.json', { headers: { host: `localhost:${server.port}` } });
+  assert.equal(local.status, 200);
+  assert.equal(local.headers['content-type'], 'application/json; charset=utf-8');
+  assert.equal(local.headers['cache-control'], 'no-store');
+  const { lan } = JSON.parse(local.body.toString());
+  assert.ok(Array.isArray(lan));
+  for (const link of lan) assert.match(link, new RegExp(`^http://[\\d.]+:${server.port}$`));
+  // Through a proxy or tunnel (also from loopback), or asked for by another name: not answered.
+  assert.equal((await raw('/lan.json', { headers: { host: `localhost:${server.port}`, 'x-forwarded-for': '203.0.113.9' } })).status, 404);
+  assert.equal((await raw('/lan.json', { headers: { host: 'game.example.com' } })).status, 404);
+});
+
 test('nothing outside dist can be read: dot segments, encodings, dotfiles, symlinks', async () => {
   const attempts = [
     '/../secret.txt',

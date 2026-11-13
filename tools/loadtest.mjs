@@ -16,7 +16,7 @@ import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
-import { TICK_MS } from '../shared/constants.js';
+import { TICK_MS, SNAPSHOT_EVERY } from '../shared/constants.js';
 
 const flags = Object.fromEntries(
   process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
@@ -36,10 +36,20 @@ const WARMUP = 8;
 let bytesOut = 0;
 let bytesIn = 0;
 let framesOut = 0;
+/** ms between consecutive snapshots to the same player: how evenly the world reaches them. */
+const snapGaps = [];
+const lastSnap = new WeakMap();
 const send = WebSocket.prototype.send;
 WebSocket.prototype.send = function (data, ...rest) {
   bytesOut += typeof data === 'string' ? Buffer.byteLength(data) : data.byteLength || data.length || 0;
   framesOut++;
+  // Hot messages are JSON arrays tagged by their first element (shared/protocol.js HOT.SNAPSHOT = 3).
+  if (measuring && typeof data === 'string' && data.startsWith('[3,')) {
+    const now = performance.now();
+    const last = lastSnap.get(this);
+    if (last !== undefined) snapGaps.push(now - last);
+    lastSnap.set(this, now);
+  }
   return send.call(this, data, ...rest);
 };
 const emit = WebSocket.prototype.emit;
@@ -111,6 +121,9 @@ console.log('');
 console.log(`simulation    ${pct(0.5).toFixed(3)} ms per tick (p50), ${pct(0.99).toFixed(3)} p99, ${sorted.at(-1)?.toFixed(3)} max; budget ${TICK_MS.toFixed(2)} ms -> ${((pct(0.5) / TICK_MS) * 100).toFixed(1)}% of one core`);
 console.log(`server CPU    ${(cpuShare * 100).toFixed(1)}% of one core (simulation + encoding + sockets)`);
 console.log(`event loop    delay p99 ${(loop.percentile(99) / 1e6).toFixed(1)} ms, max ${(loop.max / 1e6).toFixed(1)} ms`);
+const gaps = snapGaps.slice().sort((a, b) => a - b);
+const gap = (p) => gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))] || 0;
+console.log(`snapshots     every ${gap(0.5).toFixed(1)} ms (p50); p1 ${gap(0.01).toFixed(1)}, p99 ${gap(0.99).toFixed(1)}, max ${(gaps.at(-1) || 0).toFixed(1)} (nominal ${(TICK_MS * SNAPSHOT_EVERY).toFixed(1)})`);
 console.log(`to a player   ${kb(outPerPlayer)} (${kbit(outPerPlayer)}), ${((framesOut - frames0) / wall / n).toFixed(0)} frames/s`);
 console.log(`from a player ${kb(inPerPlayer)} (${kbit(inPerPlayer)})`);
 console.log(`host upload   ${kbit(outPerPlayer * n)} for all ${n} (${kbit(outPerPlayer * (n - 1))} if the host also plays on this machine)`);

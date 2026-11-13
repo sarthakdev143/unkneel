@@ -24,6 +24,30 @@ export function cleanRoomCode(raw) {
   return out;
 }
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+const PRIVATE_IPV4 = /^(10\.\d+|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+$/;
+
+/** True when an address in the browser's bar only works on this machine. @param {string} hostname */
+export function isLoopbackHost(hostname) {
+  return LOOPBACK_HOSTS.has(String(hostname || '').toLowerCase());
+}
+
+/**
+ * Where an invite should point, and who can open it: the page's own address, unless that
+ * only works on this machine, then the first network address the server reported.
+ * @param {string} origin location.origin @param {string} hostname location.hostname
+ * @param {string[]|null} lan the server's `/lan.json` links (null while unknown)
+ * @returns {{origin: string, reach: 'anyone'|'network'|'machine'}}
+ */
+export function inviteTarget(origin, hostname, lan) {
+  if (isLoopbackHost(hostname)) {
+    if (lan && lan.length > 0) return { origin: lan[0], reach: 'network' };
+    return { origin, reach: 'machine' };
+  }
+  if (PRIVATE_IPV4.test(hostname) || /\.local$/i.test(hostname)) return { origin, reach: 'network' };
+  return { origin, reach: 'anyone' };
+}
+
 /** `m:ss` for a duration in milliseconds (never negative). @param {number} ms */
 export function formatClock(ms) {
   const total = Math.max(0, Math.floor((Number(ms) || 0) / 1000));

@@ -56,7 +56,12 @@ export async function startServer({
     log.warn(`bots module unavailable (${err && err.message}); bots will stand still`);
   }
   const rooms = new RoomManager({ bots, log });
-  const serveStatic = createStaticHandler(distDir);
+  let listeningPort = port;
+  const serveStatic = createStaticHandler(distDir, {
+    // Inside a container the interfaces are the container's own: no address worth sharing.
+    // Bound to one address (HOST, e.g. loopback behind a proxy): only that one is reachable.
+    lanLinks: () => (inContainer() || (host && host !== '0.0.0.0' && host !== '::') ? [] : lanAddresses().map((a) => `http://${a}:${listeningPort}`)),
+  });
   const http = createServer((req, res) => {
     serveStatic(req, res).catch((err) => {
       log.error(`http ${req.method} ${req.url} failed`, err);
@@ -91,6 +96,7 @@ export async function startServer({
   });
   rooms.start();
   const actualPort = /** @type {any} */ (http.address()).port;
+  listeningPort = actualPort;
   const maps = availableMapIds();
   log.info(`${GAME_NAME} ${BUILD_ID} listening on http://localhost:${actualPort} (maps: ${maps.join(', ') || 'none'}; bots: ${bots ? 'on' : 'off'})`);
   if (inContainer()) {

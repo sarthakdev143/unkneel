@@ -52,3 +52,10 @@ export const SETTING_NOTES = Object.freeze({
 });
 
 export const CALLSIGN_HELP = '2 to 16 letters, digits, spaces or _ - . [ ]';
+
+/** What the copied invite link reaches (model.inviteTarget). */
+export const INVITE_NOTES = Object.freeze({
+  anyone: 'Invite link copied. Anyone who opens it joins this room.',
+  network: 'Invite link copied. It works for players on your network (same Wi-Fi or LAN). For friends elsewhere, run a tunnel or a server: see "Playing with friends" in the README.',
+  machine: 'This link only opens on this computer. For friends, run a tunnel or a server: see "Playing with friends" in the README.',
+});

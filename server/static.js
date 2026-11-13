@@ -81,6 +81,21 @@ const IMMUTABLE = 'public, max-age=31536000, immutable';
 const REVALIDATE = 'no-cache';
 const SHORT = 'public, max-age=3600';
 
+const LOOPBACK_PEERS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * A browser on this machine that opened the game by a loopback address, not through a proxy or
+ * tunnel (those connect from loopback too, but name the public host and add X-Forwarded-For).
+ * @param {import('node:http').IncomingMessage} req
+ */
+export function fromThisMachine(req) {
+  if (!LOOPBACK_PEERS.has(req.socket?.remoteAddress || '')) return false;
+  if (req.headers['x-forwarded-for'] || req.headers.forwarded) return false;
+  const host = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+  return LOOPBACK_HOSTS.has(host);
+}
+
 function plain(res, status, text, extra) {
   const body = Buffer.from(text, 'utf8');
   res.writeHead(status, {
@@ -140,9 +155,11 @@ async function statFile(file) {
 
 /**
  * @param {string} distDir folder that holds index.html and assets/
+ * @param {{lanLinks?: () => string[]}} [opts] lanLinks: the addresses other machines on the
+ *   network can open the game at (`/lan.json`, answered only to a browser on this machine)
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>}
  */
-export function createStaticHandler(distDir) {
+export function createStaticHandler(distDir, { lanLinks } = {}) {
   const root = resolve(distDir);
   let realRoot = '';
   /** @type {Map<string, {tag: string, br: Promise<Buffer>|null, gz: Promise<Buffer>|null, bytes: number}>} */
@@ -193,6 +210,11 @@ export function createStaticHandler(distDir) {
     const method = req.method || 'GET';
     if (method !== 'GET' && method !== 'HEAD') return plain(res, 405, 'Method not allowed', { Allow: 'GET, HEAD' });
     if (pathname === '/healthz') return plain(res, 200, 'ok');
+    // The host's invite link: a page opened at localhost would otherwise hand out a localhost link.
+    if (pathname === '/lan.json') {
+      if (!lanLinks || !fromThisMachine(req)) return plain(res, 404, 'Not found');
+      return plain(res, 200, JSON.stringify({ lan: lanLinks() }), { 'Content-Type': 'application/json; charset=utf-8' });
+    }
     // The game socket lives here; a plain request for it is a client that did not upgrade.
     if (pathname === '/ws') return plain(res, 426, 'This endpoint speaks WebSocket only', { Upgrade: 'websocket', Connection: 'Upgrade' });
     // No NUL bytes, no backslashes, no dot-segments or dotfiles: nothing in dist/ needs them.

@@ -71,18 +71,22 @@ are predicted on your machine and confirmed afterwards), hits are judged where y
 (lag compensation up to 300 ms), and the other players are drawn about 100 ms in the past so they
 move smoothly, more when the connection is uneven (up to 250 ms). Under 100 ms it plays like a LAN
 game; up to about 200 ms it stays playable. A dropped packet on the link holds the next updates
-back for a moment (the game runs over WebSockets, which are TCP); the client covers that by
-extrapolating the other players for a few frames.
+back for a moment (the game runs over WebSockets, which are TCP): the other players carry on along
+their last motion for up to 100 ms, then hold still until the updates arrive. Measured in a
+40-second bot match through 120 ms of added round trip, 30 ms of jitter and a stall on 2% of
+messages (a rough mobile link): 231 ms ping, other players drawn 190 ms in the past and moving on
+extrapolation for 3% of frames, and 34 small corrections to your own position, the largest 14 cm.
 
 What a full room costs, measured with `node tools/loadtest.mjs` (12 players on Drydock, server
 on a laptop CPU):
 
 | | |
 | --- | --- |
-| Server CPU | about 3% of one core (0.5 ms per 60 Hz tick, 1.7 ms at p99) |
+| Server CPU | 3 to 6% of one core (0.5 to 0.8 ms per 60 Hz tick; under 5 ms at p99) |
 | Download per player | about 180 kbit/s |
 | Upload per player | about 17 kbit/s |
 | Host's upload | about 2 Mbit/s for 11 friends while the host also plays on that machine |
+| World updates | 30 a second; on a Windows host 17 to 50 ms apart instead of an even 33 (the system timer ticks every 16 ms), which the 100 ms of interpolation absorbs |
 
 So any connection that streams video can play, and a home connection can host a full room if its
 upload is a few Mbit/s. On a weak laptop the game itself, not the server, is what needs the CPU.
@@ -246,7 +250,9 @@ Set through environment variables:
 Fixed limits: 64 rooms, 12 players per room; per remote address 32 connections, 4 open rooms,
 12 new rooms and 16 joins a minute (connections from the machine itself are not counted unless
 `TRUST_PROXY` tells the server who is behind them). `GET /healthz` answers `200 ok` for
-monitoring. The log has one line per event (rooms opening and closing, players joining and
+monitoring. `GET /lan.json` lists the server's network addresses, and answers only a browser on
+the server's own machine (at `localhost`, not through a proxy or tunnel): the lobby's invite
+link uses it so a host playing at `localhost` hands out an address friends can open. The log has one line per event (rooms opening and closing, players joining and
 leaving, matches starting and ending) and nothing per tick.
 
 A player whose input has not changed for three minutes of live play is removed from the room. A

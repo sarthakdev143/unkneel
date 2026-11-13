@@ -12,7 +12,8 @@ import { h, icon, setText, setClass } from './dom.js';
 import { button, textField, segmented, stepper, select } from './controls.js';
 import { kicker } from './frame.js';
 import { createRoster } from './lobbyRoster.js';
-import { modeName, modeBrief, rulesLine, plural } from './model.js';
+import { modeName, modeBrief, rulesLine, plural, inviteTarget, isLoopbackHost } from './model.js';
+import { INVITE_NOTES } from './copy.js';
 
 const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All' };
 const CHAT_KEEP = 80;
@@ -55,17 +56,34 @@ export function createLobbyScreen(ctx, shell) {
   const nextMap = h('div.sh-lobby__nextmap');
   const nextRules = h('div.sh-lobby__nextrules');
 
+  // Opened at localhost, the page's own address is no use to anyone else: ask the server (once,
+  // ahead of the click, so copying stays inside the click) where the network can reach it.
+  /** @type {string[]|null} */
+  let lanLinks = null;
+  if (isLoopbackHost(location.hostname) && typeof fetch === 'function') {
+    fetch('/lan.json', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => {
+        lanLinks = Array.isArray(body?.lan) ? body.lan.filter((s) => typeof s === 'string') : [];
+      })
+      .catch(() => {
+        lanLinks = [];
+      });
+  }
+
   function copyInvite() {
     const room = ctx.game?.getRoom?.();
     if (!room) return;
-    const url = inviteUrl(location.origin, room.code);
+    const target = inviteTarget(location.origin, location.hostname, lanLinks);
+    const url = inviteUrl(target.origin, room.code);
+    const wide = target.reach === 'anyone';
     const done = () => {
       setText(copyLabel, 'Link copied');
       clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => setText(copyLabel, 'Copy invite link'), 1800);
-      shell.toast('Invite link copied. Anyone who opens it joins this room.', 'info');
+      shell.toast(INVITE_NOTES[target.reach], target.reach === 'machine' ? 'warn' : 'info', wide ? undefined : 10000);
     };
-    const manual = () => shell.toast(`Share this link: ${url}`, 'info', 12000);
+    const manual = () => shell.toast(`Share this link: ${url}${wide ? '' : ` (${INVITE_NOTES[target.reach]})`}`, 'info', 12000);
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(done, manual);
     else manual();
   }
