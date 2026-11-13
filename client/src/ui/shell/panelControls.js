@@ -1,8 +1,9 @@
 // Controls (CONTRACT 9.12): every action with its two key slots, rebindable.
 // Click a slot, then press a key, a mouse button or turn the wheel; Esc
-// cancels, Backspace / Delete clears the slot. A key taken from another
-// action is said so in a toast. Bindings live in the `bindings` setting and
-// are applied by ctx.input at once.
+// cancels, Backspace / Delete clears the slot. A key that already serves
+// another action is allowed: both rows warn, and each key cap has a remove
+// button. Bindings live in the `bindings` setting and are applied by
+// ctx.input at once.
 
 import { EV } from '../../../../shared/events.js';
 import { h } from './dom.js';
@@ -63,9 +64,9 @@ export function createControlsPanel(ctx, shell) {
       render();
       return;
     }
-    const taken = ctx.input.setBinding(action, index, code) || [];
+    const also = ctx.input.setBinding(action, index, code) || [];
     const key = ctx.input.keyLabel(code);
-    if (taken.length > 0) say(`${key} now does ${labelOf(action)} (removed from ${taken.map(labelOf).join(', ')}).`);
+    if (also.length > 0) say(`${key} now also triggers ${also.map(labelOf).join(', ')}.`);
     else say(`${labelOf(action)}: ${key}.`);
     if (code === 'ControlLeft' || code === 'ControlRight') say(`${key} bound. Careful: Ctrl + W closes the browser tab.`);
     render();
@@ -144,12 +145,32 @@ export function createControlsPanel(ctx, shell) {
       e.preventDefault();
       startCapture(row.action, index, el);
     });
-    return el;
+    if (!code) return el;
+    const remove = h('button.sh-keys__remove', {
+      type: 'button',
+      'aria-label': `Remove ${text} from ${row.label}`,
+      title: `Remove ${text} from ${row.label}`,
+      text: '×',
+      data: { sound: 'click' },
+    });
+    remove.addEventListener('click', (e) => {
+      e.preventDefault();
+      stopCapture();
+      ctx.input?.clearBinding?.(row.action, index);
+      say(`${text} removed from ${row.label}.`);
+      render();
+    });
+    return h('span.sh-keys__cap', null, [el, remove]);
   }
 
   function rowEl(row) {
     return h('div.sh-keys__row', null, [
-      h('div.sh-keys__label', null, [h('span.sh-keys__name', { text: row.label }), row.note ? h('span.sh-keys__note', { text: row.note }) : null]),
+      h('div.sh-keys__label', null, [
+        h('span.sh-keys__name', { text: row.label }),
+        row.note ? h('span.sh-keys__note', { text: row.note }) : null,
+        row.alsoOn && row.alsoOn.length > 0 ? h('span.sh-keys__warn', { text: `Also bound to ${row.alsoOn.join(', ')}` }) : null,
+        row.rebindable && row.codes.length === 0 ? h('span.sh-keys__none', { text: 'Not bound' }) : null,
+      ]),
       h('div.sh-keys__caps', null, row.rebindable ? [slot(row, 0), slot(row, 1)] : [slot(row, 0)]),
     ]);
   }

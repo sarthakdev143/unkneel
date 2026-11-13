@@ -116,6 +116,25 @@ export function cleanBindings(value) {
   return out;
 }
 
+/**
+ * Which actions share a key. Maps each action to the other actions that hold
+ * at least one of its keys (ACTIONS order); actions without a conflict are
+ * left out.
+ * @param {Record<string, string[]>} bindings
+ * @returns {Record<string, string[]>}
+ */
+export function bindingConflicts(bindings) {
+  /** @type {Record<string, string[]>} */
+  const out = {};
+  for (const a of ACTION_IDS) {
+    const mine = (bindings && bindings[a]) || [];
+    if (mine.length === 0) continue;
+    const others = ACTION_IDS.filter((b) => b !== a && ((bindings[b]) || []).some((c) => mine.includes(c)));
+    if (others.length > 0) out[a] = others;
+  }
+  return out;
+}
+
 const NAMED = {
   Space: 'Space',
   ShiftLeft: 'Shift',

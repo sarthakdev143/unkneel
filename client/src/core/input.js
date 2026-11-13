@@ -6,7 +6,7 @@
 
 import { EV } from '../../../shared/events.js';
 import { BUTTON, MOVE } from '../../../shared/constants.js';
-import { ACTIONS, actionDef, cleanBindings, defaultBindings, keyLabel, isBindableCode, MAX_KEYS_PER_ACTION } from './bindings.js';
+import { ACTIONS, actionDef, bindingConflicts, cleanBindings, defaultBindings, keyLabel, isBindableCode, MAX_KEYS_PER_ACTION } from './bindings.js';
 
 /** UI actions carried by INPUT_ACTION. */
 const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'loadout']);
@@ -479,6 +479,7 @@ export function createInput({ ctx, win, doc }) {
      * fixed ones (look, pause). `keys` are labels, `codes` the raw codes.
      */
     getBindings() {
+      const conflicts = bindingConflicts(bindings);
       const rows = ACTIONS.map((def) => ({
         action: def.action,
         label: def.label,
@@ -487,9 +488,10 @@ export function createInput({ ctx, win, doc }) {
         rebindable: true,
         codes: (bindings[def.action] || []).slice(),
         keys: (bindings[def.action] || []).map(keyLabel),
+        alsoOn: (conflicts[def.action] || []).map((id) => actionDef(id).label),
       }));
-      rows.splice(4, 0, { action: 'look', label: 'Look', note: '', group: 'move', rebindable: false, codes: [], keys: ['Mouse'] });
-      rows.push({ action: 'pause', label: 'Pause', note: '', group: 'ui', rebindable: false, codes: ['Escape'], keys: ['Esc'] });
+      rows.splice(4, 0, { action: 'look', label: 'Look', note: '', group: 'move', rebindable: false, codes: [], keys: ['Mouse'], alsoOn: [] });
+      rows.push({ action: 'pause', label: 'Pause', note: '', group: 'ui', rebindable: false, codes: ['Escape'], keys: ['Esc'], alsoOn: [] });
       return rows;
     },
     /** Label of the first key bound to an action ('' when unbound): HUD hints. */
@@ -501,29 +503,21 @@ export function createInput({ ctx, win, doc }) {
     keyLabel,
     isBindableCode,
     /**
-     * Bind `code` to `action` in slot `index` (0 or 1). The code leaves any
-     * other action that had it, so one key never does two things.
-     * @returns {string[]} the actions the code was taken from
+     * Bind `code` to `action` in slot `index` (0 or 1). Other actions keep
+     * the code: one key may serve two actions (the panel warns about it).
+     * @returns {string[]} the other actions that also have the code
      */
     setBinding(action, index, code) {
       if (!actionDef(action) || !isBindableCode(code)) return [];
       const next = cleanBindings(bindings);
-      const taken = [];
-      for (const id of Object.keys(next)) {
-        if (id === action) continue;
-        const at = next[id].indexOf(code);
-        if (at >= 0) {
-          next[id].splice(at, 1);
-          taken.push(id);
-        }
-      }
+      const alsoOn = Object.keys(next).filter((id) => id !== action && next[id].includes(code));
       const list = next[action].filter((c) => c !== code);
       const slot = Math.max(0, Math.min(MAX_KEYS_PER_ACTION - 1, index | 0));
       if (slot < list.length) list[slot] = code;
       else list.push(code);
       next[action] = list.slice(0, MAX_KEYS_PER_ACTION);
       commit(next);
-      return taken;
+      return alsoOn;
     },
     clearBinding(action, index) {
       if (!actionDef(action)) return;

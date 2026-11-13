@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput } from '../client/src/core/input.js';
+import { bindingConflicts } from '../client/src/core/bindings.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { BUTTON } from '../shared/constants.js';
 
@@ -373,7 +374,7 @@ test('tactical sprint follows the predicted state: no cut while it runs, a lost 
   h.input.dispose?.();
 });
 
-test('rebinding: a key moves to its new action, the wheel cycles weapons, defaults come back', () => {
+test('rebinding: keys, the wheel and defaults', () => {
   const h = harness();
   h.ctx.settings.set = (k, v) => {
     h.values[k] = v;
@@ -384,11 +385,11 @@ test('rebinding: a key moves to its new action, the wheel cycles weapons, defaul
   h.canvas.fire('wheel', { deltaY: 100, target: h.canvas });
   assert.equal(h.input.getDesiredSlot(), 1);
   const taken = h.input.setBinding('jump', 0, 'KeyC');
-  assert.deepEqual(taken, ['crouch'], 'C left crouch');
+  assert.deepEqual(taken, ['crouch'], 'C is also on crouch');
   assert.equal(h.input.keyFor('jump'), 'C');
-  assert.equal(h.input.keyFor('crouch'), '');
+  assert.equal(h.input.keyFor('crouch'), 'C', 'crouch keeps C');
   h.key('KeyC');
-  assert.equal(h.input.getButtons(), BUTTON.JUMP);
+  assert.equal(h.input.getButtons(), BUTTON.JUMP | BUTTON.CROUCH);
   h.up('KeyC');
   h.input.setBinding('melee', 1, 'Mouse3');
   h.win.fire('mousedown', { button: 3, target: h.canvas });
@@ -400,4 +401,33 @@ test('rebinding: a key moves to its new action, the wheel cycles weapons, defaul
   assert.equal(h.input.keyFor('crouch'), 'C');
   assert.equal(h.input.keyFor('jump'), 'Space');
   assert.ok(!h.input.getBindings().some((b) => b.codes.includes('ControlLeft')), 'Ctrl is never a default (Ctrl+W closes the tab)');
+});
+
+test('rebinding: a key may serve two actions; both fire, both rows warn', () => {
+  const h = harness();
+  h.lock();
+  const also = h.input.setBinding('jump', 1, 'KeyR');
+  assert.deepEqual(also, ['reload']);
+  const rows = h.input.getBindings();
+  assert.ok(rows.find((b) => b.action === 'reload').codes.includes('KeyR'));
+  assert.ok(rows.find((b) => b.action === 'jump').codes.includes('KeyR'));
+  assert.deepEqual(rows.find((b) => b.action === 'jump').alsoOn, ['Reload']);
+  assert.deepEqual(rows.find((b) => b.action === 'reload').alsoOn, ['Jump']);
+  assert.deepEqual(rows.find((b) => b.action === 'fire').alsoOn, []);
+  h.key('KeyR');
+  const b = h.input.getButtons();
+  assert.equal(b & BUTTON.RELOAD, BUTTON.RELOAD);
+  assert.equal(b & BUTTON.JUMP, BUTTON.JUMP);
+  const current = Object.fromEntries(rows.filter((r) => r.rebindable).map((r) => [r.action, r.codes]));
+  assert.deepEqual(bindingConflicts(current), { jump: ['reload'], reload: ['jump'] });
+});
+
+test('clearBinding leaves an action with no key; its row says so', () => {
+  const h = harness();
+  h.input.clearBinding('melee', 0);
+  h.input.clearBinding('melee', 0);
+  const row = h.input.getBindings().find((r) => r.action === 'melee');
+  assert.deepEqual(row.codes, []);
+  assert.deepEqual(row.keys, []);
+  assert.equal(h.input.keyFor('melee'), '');
 });

@@ -132,6 +132,45 @@
   font-size: var(--bl-text-xs);
   line-height: 1.3;
 }
+.sh-keys__warn {
+  color: var(--bl-color-accent);
+  font-size: var(--bl-text-xs);
+  line-height: 1.3;
+}
+.sh-keys__none {
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-xs);
+  line-height: 1.3;
+}
+/* A key cap with its remove button. */
+.sh-keys__cap {
+  position: relative;
+  display: inline-flex;
+}
+.sh-keys__remove {
+  position: absolute;
+  top: calc(-6 * var(--u));
+  right: calc(-6 * var(--u));
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bl-color-fill-active);
+  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  border-radius: 50%;
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-xs);
+  line-height: 1;
+  cursor: pointer;
+}
+.sh-keys__remove:hover,
+.sh-keys__remove:focus-visible {
+  color: var(--bl-color-accent);
+  border-color: var(--bl-color-accent);
+  outline: none;
+}
 .sh-keys__caps {
   display: flex;
   flex: none;
