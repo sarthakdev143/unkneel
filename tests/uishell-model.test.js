@@ -36,9 +36,9 @@ import {
 import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
 
 test('practiceUrl: the practice range is this page, offline, on the test range with targets', () => {
-  assert.equal(practiceUrl('/'), '/?offline=1&map=testrange&dummies=5');
-  assert.equal(practiceUrl('/game/'), '/game/?offline=1&map=testrange&dummies=5', 'served under a path: stays there');
-  assert.equal(practiceUrl(''), '/?offline=1&map=testrange&dummies=5');
+  assert.equal(practiceUrl('/'), '/?offline=1&map=testrange&dummies=5&moving=1');
+  assert.equal(practiceUrl('/game/'), '/game/?offline=1&map=testrange&dummies=5&moving=1', 'served under a path: stays there');
+  assert.equal(practiceUrl(''), '/?offline=1&map=testrange&dummies=5&moving=1');
 });
 
 test('refreshCap: a steady 25 ms frame clock is a 40 Hz screen; anything a 60 Hz or faster screen can produce is not', () => {

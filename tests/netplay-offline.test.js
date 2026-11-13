@@ -96,6 +96,31 @@ test('offline: a room, a LIVE match and the local player at ALPHA spawn 0, witho
   assert.ok(Math.hypot(solo.game.getLocalView().x - sp.x, solo.game.getLocalView().z - sp.z) > 2);
 });
 
+test('offline &moving: enemy targets strafe side to side near their spawn, through real collision; teammates stand', { skip: needSim }, async () => {
+  const o = await offline({ dummies: 4, moving: true });
+  const views = o.game.getRemotePlayers();
+  const start = views.map((d) => ({ id: d.id, x: d.x, z: d.z, enemy: d.enemy }));
+  const reach = new Map(start.map((s) => [s.id, 0]));
+  let moving = 0;
+  for (let i = 0; i < 240; i++) {
+    o.run(1);
+    for (const d of o.game.getRemotePlayers()) {
+      const s = start.find((p) => p.id === d.id);
+      const off = Math.hypot(d.x - s.x, d.z - s.z);
+      reach.set(d.id, Math.max(reach.get(d.id), off));
+      if (Math.hypot(d.vx, d.vz) > 0.5) moving++;
+      const h = 0.35 - 1e-6;
+      assert.ok(!world.overlapBox(d.x - h, d.y + 1e-3, d.z - h, d.x + h, d.y + 1.8, d.z + h), `target ${d.id} never stands in a wall`);
+      assert.ok(Math.hypot(d.vx, d.vz) <= 4.6 + 1e-9, 'no faster than a walk');
+    }
+  }
+  for (const s of start) {
+    if (s.enemy) assert.ok(reach.get(s.id) > 0.8 && reach.get(s.id) < 2.6, `enemy ${s.id} strafes about its spot (${reach.get(s.id).toFixed(2)} m)`);
+    else assert.equal(reach.get(s.id), 0, `teammate ${s.id} stands still`);
+  }
+  assert.ok(moving > 0, 'the views carry the velocity (the soldiers animate a walk)');
+});
+
 test('offline: dummies take damage, die, respawn; teammates and the protected are safe', { skip: needSim }, async () => {
   const o = await offline();
   const { game, h } = o;

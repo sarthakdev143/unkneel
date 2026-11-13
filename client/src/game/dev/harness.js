@@ -70,7 +70,7 @@ export function createFakeCtx(opts = {}) {
       reportError(source, err) { errors.push({ source, err }); },
       registerCommand(name, fn) { commands.set(name, fn); },
     },
-    params: { room: null, autoplay: false, map: null, mode: null, bots: null, botplay: false, cam: null, quality: null, mute: false, nohud: false, time: null, offline: false, dummies: 0, debug: false, ...opts.params },
+    params: { room: null, autoplay: false, map: null, mode: null, bots: null, botplay: false, cam: null, quality: null, mute: false, nohud: false, time: null, offline: false, dummies: 0, moving: false, debug: false, ...opts.params },
     dom: {},
     net: opts.net || null,
     engine: { camera: createFakeCamera() },

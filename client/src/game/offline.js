@@ -7,7 +7,7 @@
 
 import {
   DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, MEDAL, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY,
-  SPAWN_PROTECTION, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, SWEEP_EVERY_KILLS, SWEEP_DURATION,
+  SPAWN_PROTECTION, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
 } from '../../../shared/constants.js';
 import { defaultRoomSettings } from '../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT, MELEE, weaponIndex, equipmentIndex, causeIndex } from '../../../shared/weapons.js';
@@ -15,12 +15,17 @@ import { computeDamage, explosionDamage } from '../../../shared/ballistics.js';
 import { resetForSpawn, killPlayerState, createPlayerState } from '../../../shared/playerState.js';
 import { chestHeight, headHeight, eyeHeight } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
-import { createRayHit } from '../../../shared/sim/world.js';
+import { createRayHit, createMoveResult } from '../../../shared/sim/world.js';
 import { loadMap, defaultMapId } from '../../../shared/maps/index.js';
 
 const LOCAL_ID = 1;
 /** Dummies never stand on (or right next to) the local player's own spawn. */
 const DUMMY_CLEARANCE = 3;
+/** &moving (practice): enemy dummies strafe this far either side of their spot, over this period, at most this fast. */
+const STRAFE_AMP = 1.6;
+const STRAFE_PERIOD = 3.4;
+const STRAFE_SPEED = 3.6;
+const _strafe = createMoveResult();
 
 /** @param {any} g shared game state */
 export function createOfflineAuthority(g) {
@@ -323,6 +328,31 @@ export function createOfflineAuthority(g) {
    * @param {ReturnType<import('./tracerClip.js').createClipResults>} clip per-pellet player hits of `out.shot`
    * @param {number} frameNow client ms
    */
+  /**
+   * A practice target side-stepping about its spawn (across the way it faces), through the
+   * world's collision like a player, with its velocity on the view so the soldier walks.
+   */
+  function strafe(d, time, world) {
+    const phase = ((time / 1000) * Math.PI * 2) / STRAFE_PERIOD + d.id * 1.7;
+    const rx = Math.cos(d.yaw);
+    const rz = -Math.sin(d.yaw);
+    const side = STRAFE_AMP * Math.sin(phase);
+    let dx = d.home.x + rx * side - d.x;
+    let dz = d.home.z + rz * side - d.z;
+    const len = Math.hypot(dx, dz);
+    const max = STRAFE_SPEED * DT;
+    if (len > max) {
+      dx *= max / len;
+      dz *= max / len;
+    }
+    world.moveBox(d.x, d.y, d.z, MOVE.HULL_HALF, MOVE.HULL_STAND, dx, 0, dz, MOVE.STEP_UP, _strafe);
+    d.vx = (_strafe.x - d.x) / DT;
+    d.vz = (_strafe.z - d.z) / DT;
+    d.x = _strafe.x;
+    d.y = _strafe.y;
+    d.z = _strafe.z;
+  }
+
   function afterStep(out, clip, frameNow) {
     stamp.tick += 1;
     const s = local();
@@ -360,12 +390,19 @@ export function createOfflineAuthority(g) {
     }
     for (const d of dummies) {
       if (d.alive) {
+        if (ctx.params.moving && d.enemy) strafe(d, time, world);
         if (d.prot > 0) {
           d.prot = Math.max(0, d.prot - DT);
           if (d.prot === 0) d.flags &= ~PFLAG.SPAWN_PROT;
         }
         if (d.health < HEALTH_MAX && time - d.hurtAt >= REGEN_DELAY * 1000) d.health = Math.min(HEALTH_MAX, d.health + REGEN_RATE * DT);
       } else if (time >= d.respawnAt) {
+        // Back on its own spot (a strafing target may have died off it).
+        d.x = d.home.x;
+        d.y = d.home.y;
+        d.z = d.home.z;
+        d.vx = 0;
+        d.vz = 0;
         d.alive = true;
         d.health = HEALTH_MAX;
         d.prot = SPAWN_PROTECTION;

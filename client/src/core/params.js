@@ -68,6 +68,7 @@ export function parseParams(search) {
     time: Number.isFinite(time) && time >= 0 ? time : null,
     offline: flag(q, 'offline'),
     dummies: integer(q, 'dummies', 0, MAX_PLAYERS - 1) ?? 0,
+    moving: flag(q, 'moving'),
     debug: flag(q, 'debug'),
   };
 }

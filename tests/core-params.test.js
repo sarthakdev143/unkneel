@@ -6,8 +6,13 @@ import { parseParams, parseCam } from '../client/src/core/params.js';
 test('absent parameters are null, false or 0', () => {
   assert.deepEqual(parseParams(''), {
     room: null, autoplay: false, map: null, mode: null, bots: null, botplay: false, cam: null, quality: null,
-    mute: false, nohud: false, time: null, offline: false, dummies: 0, debug: false,
+    mute: false, nohud: false, time: null, offline: false, dummies: 0, moving: false, debug: false,
   });
+});
+
+test('the practice recipe parses: offline, the range, targets that move', () => {
+  const p = parseParams('?offline=1&map=testrange&dummies=5&moving=1');
+  assert.deepEqual([p.offline, p.map, p.dummies, p.moving], [true, 'testrange', 5, true]);
 });
 
 test('the autoplay recipe parses', () => {

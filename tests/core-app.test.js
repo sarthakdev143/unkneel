@@ -184,7 +184,7 @@ test('leaving mid-match goes to the menu; without a started match onMatchEnd is 
 });
 
 test('practice (an offline session): leaving goes back to the menu page, without the practice query', async () => {
-  const h = await harness({ search: '?offline=1&map=testrange&dummies=5' });
+  const h = await harness({ search: '?offline=1&map=testrange&dummies=5&moving=1' });
   h.emit(EV.UI_LEAVE_ROOM, {});
   assert.deepEqual(h.env.assigned, ['/game/'], 'the same page without its query');
   // Online, leaving is the session's business: no page load.

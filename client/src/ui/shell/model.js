@@ -26,11 +26,11 @@ export function cleanRoomCode(raw) {
 
 /**
  * The practice range: this page as an offline session (no server, the client is its own
- * authority) on the test range, with practice targets.
+ * authority) on the test range, with practice targets that strafe.
  * @param {string} pathname location.pathname
  */
 export function practiceUrl(pathname) {
-  return `${pathname || '/'}?offline=1&map=testrange&dummies=5`;
+  return `${pathname || '/'}?offline=1&map=testrange&dummies=5&moving=1`;
 }
 
 /** Frames sampled before refreshCap makes any claim. */

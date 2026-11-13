@@ -1005,6 +1005,7 @@
  * @property {number|null} time      seconds; pins FrameInfo.time
  * @property {boolean} offline
  * @property {number} dummies        0 when absent
+ * @property {boolean} moving       offline: the enemy dummies strafe about their spot (practice)
  * @property {boolean} debug
  */
 /**
