@@ -29,9 +29,9 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(to top, rgba(7, 8, 10, 0.94) 0%, rgba(7, 8, 10, 0.6) 22%, rgba(7, 8, 10, 0) 48%),
-    linear-gradient(to right, rgba(7, 8, 10, 0.9) 0%, rgba(7, 8, 10, 0.72) 30%, rgba(7, 8, 10, 0.25) 62%, rgba(7, 8, 10, 0.45) 100%),
-    radial-gradient(ellipse at 60% 40%, rgba(7, 8, 10, 0) 40%, rgba(7, 8, 10, 0.5) 100%);
+    linear-gradient(to top, rgba(7, 8, 10, 0.92) 0%, rgba(7, 8, 10, 0.5) 22%, rgba(7, 8, 10, 0) 46%),
+    linear-gradient(to right, rgba(7, 8, 10, 0.84) 0%, rgba(7, 8, 10, 0.6) 30%, rgba(7, 8, 10, 0.12) 62%, rgba(7, 8, 10, 0.3) 100%),
+    radial-gradient(ellipse at 60% 40%, rgba(7, 8, 10, 0) 45%, rgba(7, 8, 10, 0.4) 100%);
 }
 .sh-loading__main {
   position: relative;
@@ -98,7 +98,7 @@
   /* A dark sheet under the plan so its lines read over the picture. No backdrop blur: the
      still drifts, and a moving layer under backdrop-filter is re-blurred every frame. */
   border-radius: var(--bl-radius-2);
-  background: rgba(7, 8, 10, 0.62);
+  background: rgba(7, 8, 10, 0.8);
   box-shadow: var(--bl-shadow-panel);
 }
 .sh-loading__plan {
