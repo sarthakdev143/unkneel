@@ -130,6 +130,16 @@ test('the page names the origin it was opened at: canonical address, link previe
   assert.equal((html.match(/<h1\b/g) || []).length, 1, 'one h1 (in the no-JavaScript notice)');
 });
 
+test('the page under another spelling of its name never goes out raw (a case-insensitive disk)', async () => {
+  for (const path of ['/INDEX.HTML', '/Index.html', '/index.html.', '/index.html%20', '/index.html::$DATA']) {
+    const res = await raw(open, path);
+    const body = res.body.toString('utf8');
+    assert.ok(!body.includes('__SITE_ORIGIN__'), `${path}: no raw placeholder (status ${res.status})`);
+    if (res.status === 200) assert.equal(head(body).link('canonical'), `${ORIGIN}/`, `${path}: the filled-in page`);
+    else assert.equal(res.status, 404, path);
+  }
+});
+
 test('an invite link and a deep link carry the root canonical address; the query never reaches the page', async () => {
   for (const path of ['/?room=K7QXM', '/lobby/K7QXM', '/index.html?room=K7QXM']) {
     const res = await raw(open, path);

@@ -334,7 +334,9 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
     // No NUL bytes, no backslashes, no dot-segments or dotfiles: nothing in dist/ needs them.
     if (pathname.includes('\0') || pathname.includes('\\')) return plain(res, 400, 'Bad request');
     const segments = pathname.split('/');
-    for (let i = 0; i < segments.length; i++) if (segments[i].startsWith('.')) return plain(res, 404, 'Not found');
+    // Hidden files, and names Windows would read as another file: an alternate data stream
+    // ("index.html::$DATA") or a trailing dot or space ("index.html.").
+    for (let i = 0; i < segments.length; i++) if (/^\.|:|[. ]$/.test(segments[i])) return plain(res, 404, 'Not found');
 
     let file = join(root, pathname);
     if (file !== root && !file.startsWith(root + sep)) return plain(res, 403, 'Forbidden');
@@ -359,7 +361,8 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
       info = await statFile(file);
       isIndex = true;
       if (!info) return plain(res, 503, 'The client has not been built yet. Run "npm run build" and reload.');
-    } else if (file === join(root, 'index.html')) {
+    } else if (file.toLowerCase() === join(root, 'index.html').toLowerCase()) {
+      // Any spelling a case-insensitive disk accepts ("/INDEX.HTML") gets the filled-in page.
       isIndex = true;
     }
     if (!(await contained(file))) return plain(res, 403, 'Forbidden');

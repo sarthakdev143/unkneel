@@ -10,7 +10,7 @@ import { loadoutLabel } from '../../../../shared/loadouts.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
 import { button, textField } from './controls.js';
 import { kicker, hint } from './frame.js';
-import { cleanRoomCode, netStatusView, refreshCap, practiceUrl } from './model.js';
+import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl } from './model.js';
 import { CALLSIGN_HELP, REFRESH_HINT } from './copy.js';
 
 const PENDING_MS = 2500;
@@ -20,7 +20,6 @@ const KEY_ART_URL = 'keyart.webp';
 const REFRESH_SAMPLES = 90;
 const REFRESH_DELAY_MS = 6000;
 const REFRESH_HINT_KEY = 'bl.refreshHintShown';
-const REFRESH_HINT_EVERY_MS = 7 * 24 * 3600 * 1000;
 const CALLSIGN_HINT = 'Shown to every player';
 
 /** The BREACHLINE wordmark: a hairline cuts through the letters and runs on past them. */
@@ -251,6 +250,7 @@ export function createMenuScreen(ctx, shell) {
   // A laptop screen left in a 40 Hz power-saving mode caps the game at 40 fps without anyone
   // knowing: measure the frame clock once, while the menu is up, and say so (once a week at most).
   let refreshChecked = false;
+  let menuShown = false;
   function checkRefresh() {
     if (refreshChecked || typeof requestAnimationFrame !== 'function') return;
     refreshChecked = true;
@@ -263,13 +263,18 @@ export function createMenuScreen(ctx, shell) {
         requestAnimationFrame(step);
         return;
       }
-      if (refreshCap(intervals) !== 40 || document.hidden) return;
+      let lastShown = 0;
       try {
-        const shown = Number(localStorage.getItem(REFRESH_HINT_KEY)) || 0;
-        if (Date.now() - shown < REFRESH_HINT_EVERY_MS) return;
-        localStorage.setItem(REFRESH_HINT_KEY, String(Date.now()));
+        lastShown = Number(localStorage.getItem(REFRESH_HINT_KEY)) || 0;
       } catch {
         // No storage: show it this once anyway.
+      }
+      const now = Date.now();
+      if (!refreshHintDue({ intervals, hidden: document.hidden, onMenu: menuShown, lastShown, now })) return;
+      try {
+        localStorage.setItem(REFRESH_HINT_KEY, String(now));
+      } catch {
+        // As above.
       }
       shell.toast(REFRESH_HINT, 'info', 15000);
     };
@@ -280,6 +285,7 @@ export function createMenuScreen(ctx, shell) {
   return {
     el,
     show() {
+      menuShown = true;
       checkRefresh();
       pendingUntil = 0;
       const saved = ctx.settings.get('callsign') || '';
@@ -291,7 +297,9 @@ export function createMenuScreen(ctx, shell) {
       if (ctx.params.room && !shell.isJoinDismissed(ctx.params.room)) shell.openPanel('join');
       else if (!sanitizeName(callsign.value)) focusEl(callsign);
     },
-    hide() {},
+    hide() {
+      menuShown = false;
+    },
     update() {
       syncEnabled(false);
     },

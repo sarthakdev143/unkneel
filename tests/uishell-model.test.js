@@ -31,6 +31,7 @@ import {
   inviteTarget,
   isLoopbackHost,
   refreshCap,
+  refreshHintDue,
   practiceUrl,
 } from '../client/src/ui/shell/model.js';
 import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
@@ -53,6 +54,26 @@ test('refreshCap: a steady 25 ms frame clock is a 40 Hz screen; anything a 60 Hz
   assert.equal(refreshCap(steady(25, 20)), null);
   assert.equal(refreshCap(Array.from({ length: 120 }, (_, i) => (i % 2 ? 25 : 50))), null, 'half the frames missed');
   assert.ok(REFRESH_HINT.includes('40 Hz') && REFRESH_HINT.includes('60 Hz'));
+  // A 120 Hz screen drawing every third vsync is also 25 ms apart, but now and then a frame comes
+  // a vsync early; a 40 Hz panel can never deliver a frame faster than 25 ms.
+  const fast = Array.from({ length: 120 }, (_, i) => (i % 17 === 5 ? 16.67 : 25));
+  assert.equal(refreshCap(fast), null, '120 Hz at a third of its rate');
+  assert.equal(refreshCap(Array.from({ length: 120 }, (_, i) => (i === 40 ? 8.33 : 25))), null, 'one 120 Hz frame gives it away');
+  // A 40 Hz panel with a hitch (a frame that missed one refresh) is still a 40 Hz panel.
+  assert.equal(refreshCap(Array.from({ length: 120 }, (_, i) => (i % 30 === 3 ? 50 : 25))), 40, 'hitches are whole refreshes');
+});
+
+test('refreshHintDue: only on the menu, in a visible tab, at 40 Hz, at most once a week', () => {
+  const intervals = Array.from({ length: 90 }, () => 25);
+  const now = 1_000_000_000_000;
+  const week = 7 * 24 * 3600 * 1000;
+  const base = { intervals, hidden: false, onMenu: true, lastShown: 0, now };
+  assert.equal(refreshHintDue(base), true);
+  assert.equal(refreshHintDue({ ...base, onMenu: false }), false, 'the player left the menu while it measured');
+  assert.equal(refreshHintDue({ ...base, hidden: true }), false);
+  assert.equal(refreshHintDue({ ...base, intervals: intervals.map(() => 16.67) }), false);
+  assert.equal(refreshHintDue({ ...base, lastShown: now - week + 1000 }), false, 'shown this week');
+  assert.equal(refreshHintDue({ ...base, lastShown: now - week - 1000 }), true);
 });
 
 test('inviteTarget: a localhost page invites by its network address and says who can open it', () => {

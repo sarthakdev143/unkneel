@@ -35,6 +35,8 @@ export function practiceUrl(pathname) {
 
 /** Frames sampled before refreshCap makes any claim. */
 const REFRESH_MIN_SAMPLES = 60;
+/** Frame clock jitter allowed around 25 ms. */
+const REFRESH_SLACK_MS = 0.6;
 
 /**
  * A display stuck in a low-refresh power-saving mode, from the browser's frame clock: 40 when
@@ -48,8 +50,25 @@ const REFRESH_MIN_SAMPLES = 60;
 export function refreshCap(intervals) {
   if (!Array.isArray(intervals) || intervals.length < REFRESH_MIN_SAMPLES) return null;
   let near = 0;
-  for (const ms of intervals) if (Math.abs(ms - 25) <= 0.6) near++;
-  return near >= intervals.length * 0.7 ? 40 : null;
+  for (const ms of intervals) {
+    // A 40 Hz panel never delivers a frame faster than 25 ms; a 120 Hz screen drawing every
+    // third vsync (also 25 ms apart) now and then does.
+    if (ms < 25 - REFRESH_SLACK_MS) return null;
+    if (ms <= 25 + REFRESH_SLACK_MS) near++;
+  }
+  return near >= intervals.length * 0.8 ? 40 : null;
+}
+
+/** The 40 Hz hint repeats at most this often. */
+export const REFRESH_HINT_EVERY_MS = 7 * 24 * 3600 * 1000;
+
+/**
+ * Whether to show the 40 Hz hint now: measured at 40 Hz (refreshCap) while the menu is still up in
+ * a visible tab, and not shown in the last week.
+ * @param {{intervals: number[], hidden: boolean, onMenu: boolean, lastShown: number, now: number}} p
+ */
+export function refreshHintDue({ intervals, hidden, onMenu, lastShown, now }) {
+  return onMenu && !hidden && refreshCap(intervals) === 40 && !(now - lastShown < REFRESH_HINT_EVERY_MS);
 }
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
