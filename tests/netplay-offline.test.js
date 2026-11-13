@@ -89,6 +89,9 @@ test('offline: a room, a LIVE match and the local player at ALPHA spawn 0, witho
   assert.equal(game.getScores().length, 5);
   assert.equal(h.ctx.net, null);
   assert.equal(h.errors.length, 0);
+  // &hostile (the Practice range): every target is an enemy, none wears the player's colours.
+  const range = await offline({ dummies: 4, hostile: true });
+  assert.deepEqual(range.game.getRemotePlayers().map((d) => [d.team, d.enemy]), [[TEAM.BRAVO, true], [TEAM.BRAVO, true], [TEAM.BRAVO, true], [TEAM.BRAVO, true]]);
   // Without &dummies there are none; movement works either way.
   const solo = await offline({ dummies: 0 });
   assert.equal(solo.game.getRemotePlayers().length, 0);

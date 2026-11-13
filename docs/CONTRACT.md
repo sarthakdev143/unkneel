@@ -1364,6 +1364,7 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {boolean} offline
  * @property {number} dummies        0 when absent
  * @property {boolean} moving       offline: the enemy dummies strafe about their spot (practice)
+ * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
  * @property {boolean} debug
  */
 /**
@@ -3262,8 +3263,9 @@ explode locally via the same `THROW` / `PROJECTILE_BOUNCE` / `EXPLOSION` / `SMOK
 `&dummies=n` adds `n` `RemotePlayerView`s standing on FFA spawns (alternating teams) that take
 damage, die and respawn on their spot, so characters, name tags, tracers and hits can be seen
 without a server; with `&moving=1` the enemy ones side-step about their spot through the world's
-collision (velocity on the view). The main menu's **Practice** tab is this mode for players:
-`?offline=1&map=testrange&dummies=5&moving=1` (`practiceUrl`); in an offline session
+collision (velocity on the view), and with `&hostile=1` every dummy is an enemy (BRAVO). The main
+menu's **Practice** tab is this mode for players:
+`?offline=1&map=testrange&dummies=5&moving=1&hostile=1` (`practiceUrl`); in an offline session
 `UI_LEAVE_ROOM` loads the page again without its query (the app, `location.assign`).
 
 ### 9.4 engine — `ctx.engine`

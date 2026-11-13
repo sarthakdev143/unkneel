@@ -1007,6 +1007,7 @@
  * @property {boolean} offline
  * @property {number} dummies        0 when absent
  * @property {boolean} moving       offline: the enemy dummies strafe about their spot (practice)
+ * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
  * @property {boolean} debug
  */
 /**

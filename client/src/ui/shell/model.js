@@ -30,7 +30,7 @@ export function cleanRoomCode(raw) {
  * @param {string} pathname location.pathname
  */
 export function practiceUrl(pathname) {
-  return `${pathname || '/'}?offline=1&map=testrange&dummies=5&moving=1`;
+  return `${pathname || '/'}?offline=1&map=testrange&dummies=5&moving=1&hostile=1`;
 }
 
 /** Frames sampled before refreshCap makes any claim. */

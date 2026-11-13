@@ -69,6 +69,7 @@ export function parseParams(search) {
     offline: flag(q, 'offline'),
     dummies: integer(q, 'dummies', 0, MAX_PLAYERS - 1) ?? 0,
     moving: flag(q, 'moving'),
+    hostile: flag(q, 'hostile'),
     debug: flag(q, 'debug'),
   };
 }

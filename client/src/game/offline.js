@@ -86,7 +86,8 @@ export function createOfflineAuthority(g) {
     for (let i = 0; i < count; i++) {
       const sp = spots[i];
       const id = i + 2;
-      const team = i % 2 === 0 ? TEAM.BRAVO : TEAM.ALPHA;
+      // Alternating teams show both kinds of soldier; on the Practice range (&hostile) all are targets.
+      const team = ctx.params.hostile || i % 2 === 0 ? TEAM.BRAVO : TEAM.ALPHA;
       players.push({ id, name: `Target ${i + 1}`, team, isBot: true, isHost: false, loadout: kit, ping: 0, loaded: true });
       rows.set(id, { id, kills: 0, deaths: 0, assists: 0, score: 0, ping: 0, streak: 0 });
       dummies.push({
