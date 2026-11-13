@@ -1,0 +1,50 @@
+// The practice range's tally, under the ping and FPS in the top right corner: shots fired, the
+// shots that hit (a shotgun's pellets or a second hit of the same round count once), accuracy and
+// headshots. Shown only in an offline session (?offline: the menu's Practice tab).
+
+import { EV } from '../../../../shared/events.js';
+import { h, intCell, textCell, flag } from './util.js';
+
+function stat(parent, label, cls) {
+  const el = h('span', 'hud-practice__stat', parent);
+  const value = h('span', `hud-practice__num ${cls}`, el);
+  h('span', 'hud-practice__label', el, label);
+  return value;
+}
+
+export function createPractice(hud) {
+  const el = h('div', 'hud-practice', hud.fade);
+  const setShots = intCell(stat(el, 'shots', 'hud-practice__shots'), 0);
+  const setHits = intCell(stat(el, 'hits', 'hud-practice__hits'), 0);
+  const setAcc = textCell(stat(el, 'accuracy', 'hud-practice__acc'), '0%');
+  const setHeads = intCell(stat(el, 'heads', 'hud-practice__heads'), 0);
+  const setHidden = flag(el, 'is-hidden', true);
+  setHidden(!hud.ctx.params?.offline);
+  let shots = 0;
+  let hits = 0;
+  let heads = 0;
+  /** Whether the latest shot has already been counted as a hit. */
+  let landed = true;
+
+  hud.on(EV.LOCAL_FIRE, () => {
+    shots++;
+    landed = false;
+  });
+  hud.on(EV.HIT_DEALT, (p) => {
+    if (!landed && shots > 0) {
+      hits++;
+      landed = true;
+    }
+    if (p && p.headshot) heads++;
+  });
+
+  return {
+    update() {
+      setShots(shots);
+      setHits(hits);
+      setAcc(`${shots > 0 ? Math.round((100 * hits) / shots) : 0}%`);
+      setHeads(heads);
+    },
+    reset() {},
+  };
+}

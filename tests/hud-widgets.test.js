@@ -725,6 +725,30 @@ test('minimap: redraws on movement, pings enemies for MINIMAP_FIRE_PING seconds,
   h.ok();
 });
 
+test('practice tally: only in an offline session; shots, the shots that hit, accuracy and headshots', opts, () => {
+  const online = harness();
+  online.emit(EV.LOCAL_FIRE, { local: true, weaponId: 'kr7' });
+  online.frames(20);
+  assert.ok(online.has('hud-practice', 'is-hidden'), 'not in a real match');
+  const h = harness({ params: { offline: true } });
+  assert.ok(!h.has('hud-practice', 'is-hidden'));
+  const shot = () => h.emit(EV.LOCAL_FIRE, { local: true, weaponId: 'kr7' });
+  const hit = (headshot = false) => h.emit(EV.HIT_DEALT, { victimId: 2, damage: 30, zone: headshot ? 0 : 1, headshot, fatal: false, x: 0, y: 1, z: 0 });
+  shot();
+  hit(true);
+  shot();
+  shot();
+  hit();
+  hit(); // a second pellet of the same shot: still one shot that hit
+  shot();
+  h.frames(20);
+  assert.equal(h.text('hud-practice__shots'), '4');
+  assert.equal(h.text('hud-practice__hits'), '2');
+  assert.equal(h.text('hud-practice__acc'), '50%');
+  assert.equal(h.text('hud-practice__heads'), '1');
+  h.ok();
+});
+
 test('a flashbang fades the HUD out and back; ping and FPS follow their settings', opts, () => {
   const h = harness();
   const fade = h.el('hud-fade');

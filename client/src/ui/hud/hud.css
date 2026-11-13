@@ -363,6 +363,40 @@
   color: var(--bl-color-danger);
 }
 
+/* Practice tally: under the minimap, where a match would show nothing else. */
+.hud-practice {
+  position: absolute;
+  left: var(--hud-m);
+  top: calc(var(--hud-m) + var(--hud-px) * 228);
+  display: flex;
+  gap: calc(var(--hud-px) * 4);
+  font-size: var(--hud-xs);
+  font-weight: var(--bl-weight-medium);
+  color: var(--bl-color-text-dim);
+}
+.hud-practice.is-hidden {
+  display: none;
+}
+.hud-practice__stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: calc(var(--hud-px) * 46);
+  padding: calc(var(--hud-px) * 4) calc(var(--hud-px) * 7) calc(var(--hud-px) * 3);
+  background: var(--hud-backing);
+  text-shadow: none;
+}
+.hud-practice__num {
+  color: var(--bl-color-text);
+  font-size: var(--hud-md);
+  font-weight: var(--bl-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.hud-practice__label {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .hud-feed {
   --hud-feed-row: calc(var(--hud-px) * 29);
   position: absolute;

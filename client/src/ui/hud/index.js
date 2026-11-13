@@ -24,6 +24,7 @@ import { createCompass } from './compass.js';
 import { createMinimap } from './minimap.js';
 import { createFeed } from './feed.js';
 import { createNetstat } from './netstat.js';
+import { createPractice } from './practice.js';
 import { createVitals } from './vitals.js';
 import { createWeapon } from './weapon.js';
 import { createChat } from './chat.js';
@@ -248,6 +249,7 @@ export function createHud() {
       add('minimap', createMinimap);
       add('feed', createFeed);
       add('netstat', createNetstat);
+      add('practice', createPractice);
       add('vitals', createVitals);
       add('weapon', createWeapon);
       add('chat', createChat);
