@@ -70,6 +70,7 @@ export function parseParams(search) {
     dummies: integer(q, 'dummies', 0, MAX_PLAYERS - 1) ?? 0,
     moving: flag(q, 'moving'),
     hostile: flag(q, 'hostile'),
+    classicSoldier: flag(q, 'classicsoldier'),
     debug: flag(q, 'debug'),
   };
 }

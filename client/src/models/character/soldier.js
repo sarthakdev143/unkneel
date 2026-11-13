@@ -14,6 +14,8 @@ import * as THREE from 'three';
 import { BONE_COUNT, BONE_NAMES, BONE_PARENT, BIND, REST, ANCHORS } from './rig.js';
 import { soldierGeometry, SOLDIER_BOX } from './soldierMesh.js';
 import { createAnimator } from './animator.js';
+import { scanSoldier } from './scanSoldier.js';
+import { createScanMaterial, setScanTextures, setScanTeam } from './scanMaterial.js';
 
 const IDENTITY = new THREE.Matrix4();
 
@@ -36,6 +38,10 @@ export function createSoldier(env, opts) {
   const object = new THREE.Group();
   object.name = 'soldier';
 
+  // The realistic scan when it is loaded (scanSoldier.js), else the procedural mesh. They need
+  // different inverse bind matrices, so skeleton, mesh and material are chosen together.
+  const scan = scanSoldier();
+
   /** @type {THREE.Bone[]} */
   const bones = [];
   const inverses = [];
@@ -47,7 +53,7 @@ export function createSoldier(env, opts) {
     // The animator writes bone.matrix itself, once per frame.
     bone.matrixAutoUpdate = false;
     bones.push(bone);
-    inverses.push(new THREE.Matrix4().makeTranslation(-BIND[i * 3], -BIND[i * 3 + 1], -BIND[i * 3 + 2]));
+    inverses.push(scan ? scan.inverses[i].clone() : new THREE.Matrix4().makeTranslation(-BIND[i * 3], -BIND[i * 3 + 1], -BIND[i * 3 + 2]));
     if (BONE_PARENT[i] >= 0) bones[BONE_PARENT[i]].add(bone);
   }
   object.add(bones[0]);
@@ -65,8 +71,9 @@ export function createSoldier(env, opts) {
     anchors[name] = a;
   }
 
-  const material = env.materials.create();
-  const mesh = new THREE.SkinnedMesh(soldierGeometry(lod, team), material);
+  const material = scan ? createScanMaterial(scan.textures[lod], team) : env.materials.create();
+  const geometryFor = () => (scan ? scan.geometries[lod] : soldierGeometry(lod, team));
+  const mesh = new THREE.SkinnedMesh(geometryFor(), material);
   mesh.name = 'soldier-body';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -94,17 +101,21 @@ export function createSoldier(env, opts) {
     get lod() {
       return lod;
     },
+    /** Is this soldier wearing the scan (true) or the procedural mesh? */
+    scan: !!scan,
     setTeam(next) {
       const t = next === 1 || next === 2 ? next : 0;
       if (t === team) return;
       team = t;
-      mesh.geometry = soldierGeometry(lod, team);
+      if (scan) setScanTeam(material, team);
+      else mesh.geometry = geometryFor();
     },
     setLod(next) {
       const l = next === 1 ? 1 : 0;
       if (l === lod) return;
       lod = l;
-      mesh.geometry = soldierGeometry(lod, team);
+      mesh.geometry = geometryFor();
+      if (scan) setScanTextures(material, scan.textures[lod]);
     },
     /** Enemy highlight (kitMaterial.js): an edge glow of this colour; strength 0 turns it off. */
     setHighlight(r, g, b, strength) {
@@ -119,7 +130,8 @@ export function createSoldier(env, opts) {
       soldier.animator?.dispose();
       object.removeFromParent();
       mesh.skeleton.dispose();
-      env.materials.release(material);
+      if (scan) material.dispose();
+      else env.materials.release(material);
     },
   };
   soldier.animator = createAnimator(soldier);

@@ -6,7 +6,7 @@ import { parseParams, parseCam } from '../client/src/core/params.js';
 test('absent parameters are null, false or 0', () => {
   assert.deepEqual(parseParams(''), {
     room: null, autoplay: false, map: null, mode: null, bots: null, botplay: false, cam: null, quality: null,
-    mute: false, nohud: false, time: null, offline: false, dummies: 0, moving: false, hostile: false, debug: false,
+    mute: false, nohud: false, time: null, offline: false, dummies: 0, moving: false, hostile: false, classicSoldier: false, debug: false,
   });
 });
 
@@ -53,4 +53,9 @@ test('room codes are normalised, flags accept bare and explicit forms', () => {
   assert.equal(parseParams('?offline=1&dummies=4&time=2.5').dummies, 4);
   assert.equal(parseParams('?time=2.5').time, 2.5);
   assert.equal(parseParams('?bots=0').bots, 0);
+});
+
+test('classicsoldier: the procedural soldier instead of the scan (comparisons, a weak machine)', () => {
+  assert.equal(parseParams('?classicsoldier=1').classicSoldier, true);
+  assert.equal(parseParams('').classicSoldier, false);
 });

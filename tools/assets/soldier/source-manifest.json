@@ -1,0 +1,37 @@
+{
+ "slug": "soldier-rigged",
+ "triangles": 278969,
+ "texture_px": 2048,
+ "triangles_light": null,
+ "texture_px_light": null,
+ "files": {
+  "glb": {
+   "name": "soldier-rigged.glb",
+   "bytes": 13566236
+  },
+  "fbx": {
+   "name": "soldier-rigged.fbx",
+   "bytes": 20492860
+  },
+  "blend": {
+   "name": "soldier-rigged.blend",
+   "bytes": 14392311
+  }
+ },
+ "extras": {
+  "license": "CC0-1.0",
+  "source": "grab3d.com",
+  "generator": "Created by grab3d",
+  "created": "2026-09-28",
+  "variant": "download",
+  "dimensions_m": "1.276 x 0.462 x 1.800",
+  "triangles": 278969,
+  "notes": "rigged soldier (Meshy auto-rig, 24 humanoid bones) with two animation clips: walk, run",
+  "animations": "walk, run"
+ },
+ "origin": {
+  "method": "ai-assisted",
+  "detail": "Base mesh and textures generated with an AI image-to-3D tool (Meshy), then cleaned up, scaled, textured and checked in Blender. Skeleton, skinning and the walk and run clips were added automatically with Meshy Auto-Rig.",
+  "ai_content": true
+ }
+}

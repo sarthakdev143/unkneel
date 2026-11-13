@@ -1365,6 +1365,7 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {number} dummies        0 when absent
  * @property {boolean} moving       offline: the enemy dummies strafe about their spot (practice)
  * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
+ * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
  */
 /**
@@ -3626,12 +3627,24 @@ update(dt)
 fire() ; reload(empty) ; melee() ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, dz, headshot) ; setWeapon(weaponId)
 ```
 
-- **Soldier**: procedural, proportioned to a 1.80 m human (helmet, plate carrier with pouches,
-  fatigues, gloves, boots, knee pads), one rigid-skinned mesh (≤ 2 draw calls, ≤ 6k triangles at
-  `lod 0`), anchors `handR`, `handL`, `head`, `chest` (2.4). Kit colours from `TEAM_KIT[team]`
-  (`shared/constants.js`: ALPHA olive / tan, BRAVO navy / grey, neutral for FFA), plus the
-  `armband` colour. The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1})`
-  parented to `handR`.
+- **Soldier**: a realistic scan when it has loaded, else the procedural soldier; both on the same
+  24-bone skeleton and procedural animator, anchors `handR`, `handL`, `head`, `chest` (2.4), one
+  skinned mesh (≤ 2 draw calls, ≤ 6k triangles at `lod 0`, `lod 1` under 60 % of that).
+  - **Scan** (`client/public/models/soldier/`, built by `tools/assets/soldier`): a CC0 soldier
+    from Grab3D (AI-assisted: Meshy image-to-3D, see its LICENSE.txt), decimated, its colour,
+    normal and roughness / metal maps re-baked onto a fresh atlas per LOD, the fingers curled to
+    grip, and bound to our skeleton: vertices stay in the source's bind pose and each bone's
+    inverse bind matrix carries its part onto our joint (snap, direction, stretch along the bone).
+    `characters.init` loads it (`soldier.bin` + JPEG maps) before the shader warm-up; any failure,
+    Node, or `?classicsoldier=1` keeps the procedural soldier. Its material is the standard one on
+    the baked maps with the same `kitRim` (enemy edge glow) and `kitFade` (corpse dissolve); team
+    BRAVO's print is shifted to desert tan (only where green leads: cloth, webbing, helmet, boots;
+    never skin), ALPHA and FFA keep the woodland print.
+  - **Procedural**: proportioned to a 1.80 m human (helmet, plate carrier with pouches, fatigues,
+    gloves, boots, knee pads), rigid-skinned. Kit colours from `TEAM_KIT[team]`
+    (`shared/constants.js`: ALPHA olive / tan, BRAVO navy / grey, neutral for FFA), plus the
+    `armband` colour.
+  The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1})` parented to `handR`.
 - **RemotePlayers manager** (in `update`): one soldier per entry of
   `ctx.game.getRemotePlayers()` (created on first sight, removed when the id disappears or on
   `PLAYER_LEFT`), posed from the view each frame: position / yaw directly, pitch through the
