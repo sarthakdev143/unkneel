@@ -144,11 +144,12 @@ test('no two visible faces are coplanar and overlapping (z-fighting)', () => {
 });
 
 test('props neither interpenetrate nor float, and trims never stand in a walkway', () => {
-  const blockers = def.solids.filter((s) => (s.flags & SOLID.PLAYER_PASS) === 0 && s.kind !== 'barrier');
+  // Player clips are invisible movement volumes: they may cut through anything, and hold nothing up.
+  const blockers = def.solids.filter((s) => (s.flags & (SOLID.PLAYER_PASS | SOLID.CLIP)) === 0 && s.kind !== 'barrier');
   const pen = [];
   for (let i = def.worldSolidCount; i < def.solids.length; i++) {
     const A = def.solids[i];
-    if (A.flags & SOLID.PLAYER_PASS) continue;
+    if (A.flags & (SOLID.PLAYER_PASS | SOLID.CLIP)) continue;
     for (const B of blockers) {
       if (B === A || (B.prop >= 0 && B.prop <= A.prop)) continue;
       const d = [0, 1, 2].map((k) => Math.min(A.max[k], B.max[k]) - Math.max(A.min[k], B.min[k]));

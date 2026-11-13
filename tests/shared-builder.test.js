@@ -176,6 +176,39 @@ test('wall(): openings cut exact holes and record Opening hints', () => {
   assert.throws(() => arena().wall([0, 0], [4, 0], { openings: [{ at: 1, width: 1 }, { at: 1.5, width: 1 }] }), /overlaps/);
 });
 
+test('clips: clip() boxes, a window opening with clip, a wall topClip; movement-only flags', () => {
+  const b = new MapBuilder({ id: 'clips', name: 'Clips' });
+  b.bounds([-10, -0.5, -10], [10, 8, 10]);
+  b.ground('concrete');
+  const CLIP_FLAGS = SOLID.NO_RENDER | SOLID.BULLET_PASS | SOLID.NO_DECAL | SOLID.CLIP;
+  const i = b.clip([0, 0, 0], [1, 2, 1]);
+  b.wall([-5, 3], [5, 3], { height: 2.6, thickness: 0.2, topClip: 1.0, openings: [{ at: 2, width: 1.2, sill: 1.0, head: 2.2, clip: true }, { at: 6, width: 1.0 }] });
+  const def = b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false });
+  const clips = def.solids.filter((s) => (s.flags & SOLID.CLIP) !== 0);
+  assert.equal(def.solids[i].flags, CLIP_FLAGS);
+  for (const c of clips) assert.equal(c.flags, CLIP_FLAGS, 'every clip: never drawn, no bullets or decals stopped, movement only');
+  const near = (a, e) => a.every((v, k) => Math.abs(v - e[k]) < 1e-9);
+  assert.ok(clips.some((c) => near(c.min, [-3.6, 1.0, 2.9]) && near(c.max, [-2.4, 2.2, 3.1])), 'the window is filled');
+  assert.ok(clips.some((c) => near(c.min, [-5, 2.6, 2.9]) && near(c.max, [5, 3.6, 3.1])), 'the wall top is capped');
+  assert.equal(clips.length, 3, 'the door stays open');
+});
+
+test('a prop clip ends at the ceiling over it, and is dropped when there is no room for one', () => {
+  const b = new MapBuilder({ id: 'clipcap', name: 'Clip cap' });
+  b.bounds([-10, -0.5, -10], [10, 12, 10]);
+  b.ground('concrete');
+  b.box([-4, 3.2, -1], [-1, 3.45, 1], 'concrete', { kind: 'roof' }); // a slab over the first rack
+  b.box([1, 3.0, -1], [4, 3.3, 1], 'concrete', { kind: 'roof' }); // a slab resting on the second
+  b.prop('shelf_rack', -2.5, 0, 0);
+  b.prop('shelf_rack', 2.5, 0, 0);
+  b.prop('shelf_rack', 0, 0, 6);
+  const def = b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false });
+  const clipOf = (i) => def.solids.filter((s) => s.prop === i && (s.flags & SOLID.CLIP) !== 0);
+  assert.deepEqual(clipOf(0).map((s) => s.max[1]), [3.2], 'stops under the slab: no pillar in the room above');
+  assert.deepEqual(clipOf(1), [], 'no room left: no clip');
+  assert.deepEqual(clipOf(2).map((s) => s.max[1]), [5.5], 'in the open: full height');
+});
+
 test('room() and building(): shells, slabs, holes and floor heights', () => {
   const b = arena();
   const r = b.room([-6, -6], [-2, -1], { height: 2.8, thickness: 0.2, wall: 'plaster', floor: 'tile', ceiling: 'concrete', openings: { s: [{ at: 2, width: 1 }], w: [{ at: 2.5, width: 1.2, sill: 1 }] } });

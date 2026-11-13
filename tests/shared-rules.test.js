@@ -75,7 +75,7 @@ test('bullet-hole decals: NO_DECAL marks every solid whose faces are not what th
     for (const b of p.boxes) assert.equal(typeof b.decals, 'boolean', `${p.id} box.decals`);
     if (!p.collide) assert.equal(p.decals, false, `${p.id}: no boxes, no decals`);
   }
-  assert.deepEqual(PROPS.cargo_truck.boxes.map((b) => b.decals), [false, true], 'only the boxy cargo body, not the cab');
+  assert.deepEqual(PROPS.cargo_truck.boxes.filter((b) => !b.clip).map((b) => b.decals), [false, true], 'only the boxy cargo body, not the cab');
   assert.deepEqual(propWorldBoxes(PROPS.barrel, 0, 0, 0, 0).map((b) => b.decals), [false]);
   const def = await loadMap('testrange');
   const flagsOfProp = (type) => def.solids.filter((s) => s.prop >= 0 && def.props[s.prop].type === type).map((s) => s.flags);

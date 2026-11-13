@@ -180,6 +180,54 @@ test('maps: no jump or drop from the ground players walk to lands on a player cl
   }
 });
 
+/**
+ * Highest surface a gap jump may add to the ground players walk (and climb) to, per map: the
+ * containment a map designer signs off. Drydock: the container tops at deck height beside the deck.
+ * null: not contained yet (a todo, reported but not failing).
+ */
+const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: null };
+
+/** Nodes of `seen` with a neighbouring column that has no node at the same height: where a jump can start. */
+function edgeNodes(grid, seen) {
+  const { nx, nz, colStart, nodeCol, nodeY } = grid;
+  const out = [];
+  for (let n = 0; n < grid.nodeCount; n++) {
+    if (!seen[n]) continue;
+    const col = nodeCol[n];
+    const ix = col % nx;
+    for (const c2 of [ix > 0 ? col - 1 : -1, ix < nx - 1 ? col + 1 : -1, col >= nx ? col - nx : -1, col + nx < nx * nz ? col + nx : -1]) {
+      let same = false;
+      if (c2 >= 0) for (let m = colStart[c2]; m < colStart[c2 + 1] && !same; m++) same = Math.abs(nodeY[m] - nodeY[n]) < 0.03;
+      if (!same) {
+        out.push(n);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+test('maps: gap jumps from the ground players walk to open no high ground (roofs, wall tops, stacks)', async (t) => {
+  await initMaps({ build: true });
+  for (const id of MAP_IDS) {
+    const limit = GAP_TOP[id];
+    await t.test(id, limit === null || limit === undefined ? { todo: `${id}: rooftops and wall tops not contained yet` } : {}, async () => {
+      const def = await loadMap(id);
+      const sp = def.spawns.alpha[0] || def.spawns.ffa[0];
+      const grid = buildReachGrid(def, { jump: JUMP_APEX, mantle: MANTLE });
+      const seen = grid.flood(grid.nodeAt(sp.x, sp.y, sp.z));
+      const added = jumpClosure(def, grid, seen, edgeNodes(grid, seen));
+      const pos = [];
+      const high = [];
+      for (const n of added) {
+        grid.nodePos(n, pos);
+        if (pos[1] > (limit ?? 0) + 0.05) high.push(pos.map((v) => v.toFixed(2)).join(', '));
+      }
+      assert.deepEqual(high.slice(0, 5), [], `${id}: ${high.length} spots above ${limit} m opened by gap jumps`);
+    });
+  }
+});
+
 test('a gap jump from mantled cover is found: crate, gap, high shelf', () => {
   const def = arena((b) => {
     b.box([2, 0, 2], [3.5, 1.3, 3.5], 'concrete'); // mantled cover

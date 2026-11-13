@@ -88,6 +88,7 @@ export function mapPlanSvg(mapDef, opts = {}) {
     const playerPass = (s.flags & SOLID.PLAYER_PASS) !== 0;
     const bulletPass = (s.flags & SOLID.BULLET_PASS) !== 0;
     if (playerPass) return; // trim: nothing collides with it
+    if (s.flags & SOLID.CLIP) return; // player clip: over wall tops and in windows, not a wall of its own
     if (s.kind === 'barrier') {
       if (s.min[1] < sliceTop && s.max[1] > base && s.min[0] >= b.min[0] - 0.01 && s.max[0] <= b.max[0] + 0.01 && s.min[2] >= b.min[2] - 0.01 && s.max[2] <= b.max[2] + 0.01) outlines.push(rect(s, 'barrier'));
       return;

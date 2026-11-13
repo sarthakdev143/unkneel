@@ -2139,12 +2139,13 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | `box(min3, max3, surface, {tint, flags, kind = 'block', pen})` → index | One solid. |
 | `floor(min2, max2, y, surface, {thickness = 0.3, tint, hole})` | Slab with its **top** at `y`. |
 | `roof(min2, max2, y, surface, {thickness = 0.25, tint, hole})` | Slab with its **bottom** at `y`. |
-| `wall(from2, to2, {y = 0, height = 3, thickness = 0.2, surface, tint, pen, openings})` | Axis-aligned wall centred on the line. Opening: `{at, width, sill = 0, head, kind, frame}`; `at` = distance from `from` to the opening centre; default head 2.1 (door) or `sill + 1.1` (window). Records an `Opening`. |
+| `wall(from2, to2, {y = 0, height = 3, thickness = 0.2, surface, tint, pen, openings, topClip})` | Axis-aligned wall centred on the line. Opening: `{at, width, sill = 0, head, kind, frame, clip}`; `at` = distance from `from` to the opening centre; default head 2.1 (door) or `sill + 1.1` (window); `clip: true` fills the hole with a player clip (shot through, never climbed through). `topClip` = height of a player clip over the whole top (nobody walks along it). Records an `Opening`. |
 | `room(min2, max2, {y, height, thickness, wall, wallTint, sides, floor, floorTint, floorThickness = 0.08, ceiling, ceilingTint, ceilingThickness = 0.2, floorHole, ceilingHole, openings: {n, s, w, e}})` → `{floorY, topY}` | Four walls whose outer faces are the rectangle; n = -Z edge, s = +Z, w = -X, e = +X; `at` measured from the west end (n / s) or north end (w / e). |
 | `building(min2, max2, {y, storeys = 2, storeyHeight = 3.2, thickness = 0.25, wall, wallTint, floor = 'concrete', floorTint, floorLift = 0.08, slab, slabTint, slabThickness = 0.25, roof, roofTint, parapet = 0.9, stairHole, roofHole, openings: [perStorey]})` → `{floors: number[], roofY}` | Stacked rooms sharing slabs. Storey `i` is walked on at `y + i·storeyHeight` (storey 0 at `y + floorLift`). |
 | `stairs({at3, dir, rise, run, width = 1.2, steps, surface, tint, fill = true})` → `{topY, top: [x, z]}` | `at` = centre of the bottom edge; `dir` ∈ `'+x' '-x' '+z' '-z'` = direction of travel going up. Steps ≤ 0.2 m by default. |
 | `ramp({...same})` | Hidden fine steps (≤ 0.12 m) for collision + a `RampVisual` wedge for rendering. |
-| `barrier(min3, max3)` | Invisible, blocks players only. |
+| `barrier(min3, max3)` | Invisible, blocks players and grenades (not bullets or sight). |
+| `clip(min3, max3)` | Player clip: invisible, only the movement of players and bots collides with it (`SOLID.CLIP`; kind `barrier`). |
 | `trim(min3, max3, surface, {tint})` | Visible detail nothing collides with. |
 | `prop(type, x, y, z, yawDeg = 0, {variant, text, light})` → index | Catalogue prop. Colliding props rotate in 90° steps only. Default variant is a deterministic pick by position. Props with a `light` add a `LightDef` unless `light: false`. |
 | `decal(kind, pos3, {normal = [0,1,0], size = [1,1], rot, color, text, opacity})` | Static decal (`DECAL_KINDS`). `rot` in **degrees** (stored in radians). In-plane basis, pinned by the `Decal` typedef: `v` (up of lettering) = +Y on walls, −Z (north) on floors and ceilings; `u` (width) = `cross(v, normal)`; `rot` turns counter-clockwise seen from the side the normal points to; `arrow` points along +u. |
@@ -2157,7 +2158,7 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | `minimap(minX, minZ, maxX, maxZ)` | Defaults to the bounds. |
 | `cinematic([{pos, look}, ...])` | Menu / loading camera path (auto-generated if omitted). |
 | `mirror(mode, fn(b, mirrored), {cx = 0, cz = 0, swapTeams = true})` | Runs `fn` twice, the second time reflected: `'point'` (180° rotation, exact for every prop — prefer it), `'x'`, `'z'`. alpha / bravo spawns swap in the mirrored pass. |
-| `finish({minTeamSpawns, minFfaSpawns, sealed})` → `MapDef` | Expands prop collision, validates, throws an `Error` listing every problem. |
+| `finish({minTeamSpawns, minFfaSpawns, sealed})` → `MapDef` | Expands prop collision (a prop's clip box ends under the first authored solid over it, and is dropped when none fits: never a pillar in the room above), validates, throws an `Error` listing every problem. |
 
 Also exported from `builder.js`: `validateMap(mapDef, opts) -> string[]`, `computeMapHash(mapDef)`,
 `DEFAULT_LIGHTING`. (The implementation is split over `shapes.js` and `validate.js`; always import
@@ -2278,7 +2279,7 @@ re-implements it. One tick, in order (`eq` = the equipment def):
 1. `fuse <= 0` on entry (cooked to the end) → `out.exploded`, no movement.
 2. Resting: horizontal velocity × `max(0, 1 − eq.rollFriction·dt)`, `vy = 0`; it stops resting
    when no ground lies within `PROJECTILE_RADIUS + 0.05` m below. Flying: `vy −= eq.gravity·dt`.
-3. Move along the velocity. A `RAY.PLAYER` ray of length `|step| + PROJECTILE_RADIUS` finds the
+3. Move along the velocity. A `RAY.OBJECT` ray of length `|step| + PROJECTILE_RADIUS` finds the
    first surface; on a hit the projectile stops one radius short and the velocity is reflected:
    normal part reversed × `eq.restitution × surface.bounce`, tangential part ×
    `PROJECTILE_BOUNCE_FRICTION` (0.8). `out.bounced` (+ `speed` before the impact, `surface`
@@ -2842,7 +2843,7 @@ writes `viewCamera`'s transform. Modes of the world camera:
 |---|---|---|
 | `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
 | `'first'` | local player alive | eye position + view angles + step smoothing, landing dip, recoil punch, damage flinch, explosion shake; `fov = adsFov(verticalFov(settings.fov), def, adsProgress)` |
-| `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.PLAYER)` |
+| `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
 
 `engine` only updates `aspect` on resize (both cameras). The `viewmodel` is the only writer of
@@ -4674,9 +4675,11 @@ solids at all and may use any yaw; all others rotate in 90° steps. A **clip** b
 is a player clip: only the movement of players and bots collides with it (`SOLID.CLIP`, which
 `RAY.OBJECT` skips, plus BULLET_PASS, no decals, pen ∞), and it may rise above the model. The
 `forklift` has one up to 6 m so that neither its body nor its mast is a stepping stone from
-mantled cover to the racks and container tops (5.2 rule 12), and the `railing` one 1.2 m over its
-rail so that no rail top is walked along; both are tall enough that no jump or drop from ground
-players walk to lands on them (tests/shared-reach).
+mantled cover to the racks and container tops (5.2 rule 12); railings, fences, racks, cargo truck
+roofs and the dead tree's trunk have one so that no rail, fence top, rack or truck roof is walked
+along. Each is tall enough that no jump or drop from ground players walk to lands on it, and
+gap jumps from that ground open no high ground beyond a per-map allowance (tests/shared-reach:
+Drydock the container tops at deck height; Sandhaven not yet contained).
 
 **decals** (`PropDef.decals` / `PropBox.decals`): the visible faces coincide with the collision
 box within 2 cm, so bullet-hole decals may be placed on it. True for: `container_20`,
@@ -4721,8 +4724,8 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 | `hesco_row` | 3.3 × 1.4 × 1.1 | yes | no | no | [-1.65, 0, -0.55] → [1.65, 1.4, 0.55] sandbag | — | Three joined HESCO cells. |
 | `concrete_block` | 1.6 × 0.8 × 0.8 | yes | no | no | [-0.8, 0, -0.4] → [0.8, 0.8, 0.4] concrete | — | Interlocking cast concrete block with lifting lugs on top. |
 | `bollard` | 0.25 × 0.9 × 0.25 | yes | no | no | [-0.125, 0, -0.125] → [0.125, 0.9, 0.125] concrete | — | Short concrete-filled steel bollard with a reflective band. |
-| `fence_chainlink` | 3 × 2.2 × 0.08 | yes | yes | no | [-1.5, 0, -0.04] → [1.5, 2.2, 0.04] metal_plate | — | Galvanised chain-link span between two posts with a top rail. Blocks players, not bullets or sight. |
-| `fence_metal` | 2.5 × 2 × 0.06 | yes | no | yes | [-1.25, 0, -0.03] → [1.25, 2, 0.03] metal_corrugated pen 0.3 | — | Corrugated sheet-metal hoarding panel on a steel frame. Blocks sight; rifle rounds punch through. |
+| `fence_chainlink` | 3 × 2.2 × 0.08 | yes | yes | no | [-1.5, 0, -0.04] → [1.5, 2.2, 0.04] metal_plate<br>[-1.5, 2.2, -0.04] → [1.5, 4, 0.04] clip | — | Galvanised chain-link span between two posts with a top rail. Blocks players, not bullets or sight. |
+| `fence_metal` | 2.5 × 2 × 0.06 | yes | no | yes | [-1.25, 0, -0.03] → [1.25, 2, 0.03] metal_corrugated pen 0.3<br>[-1.25, 2, -0.03] → [1.25, 4, 0.03] clip | — | Corrugated sheet-metal hoarding panel on a steel frame. Blocks sight; rifle rounds punch through. |
 | `railing` | 2 × 1.05 × 0.06 | yes | yes | no | [-1, 0, -0.03] → [1, 1.05, 0.03] metal_plate<br>[-1, 1.05, -0.03] → [1, 4.05, 0.03] clip | — | Tubular steel handrail with mid rail and kick plate, painted safety yellow. |
 
 **vehicle**
@@ -4731,7 +4734,7 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 |---|---|---|---|---|---|---|---|
 | `sedan` | 1.8 × 1.45 × 4.5 | yes | no | yes | [-0.9, 0, -2.25] → [0.9, 0.92, 2.25] painted_metal<br>[-0.8, 0.92, -0.55] → [0.8, 1.45, 1.25] glass pen 0.35 | variants: white, grey, blue, red | Dusty four-door saloon, front toward -Z, flat tyres, one cracked window. Bonnet and boot are jumpable; the cabin glass is penetrable. |
 | `pickup` | 1.9 × 1.8 × 5.3 | yes | no | yes | [-0.95, 0, -2.65] → [0.95, 1.02, 2.65] painted_metal<br>[-0.88, 1.02, -1.15] → [0.88, 1.8, 0.5] glass pen 0.35 | variants: white, tan, green | Single-cab utility pickup, front toward -Z, open load bed with a tarp roll and jerry cans. |
-| `cargo_truck` | 2.5 × 3.2 × 7.6 | yes | no | no | [-1.2, 0, -3.8] → [1.2, 2.7, -1.9] painted_metal<br>[-1.25, 0, -1.9] → [1.25, 3.2, 3.8] painted_metal | variants: olive, white, blue | Two-axle box truck, cab toward -Z, ribbed cargo body with roll-up rear door, side skirts down to the wheels. |
+| `cargo_truck` | 2.5 × 3.2 × 7.6 | yes | no | no | [-1.2, 0, -3.8] → [1.2, 2.7, -1.9] painted_metal<br>[-1.25, 0, -1.9] → [1.25, 3.2, 3.8] painted_metal<br>[-1.2, 2.7, -3.8] → [1.2, 3.9, -1.9] clip<br>[-1.25, 3.2, -1.9] → [1.25, 4.4, 3.8] clip | variants: olive, white, blue | Two-axle box truck, cab toward -Z, ribbed cargo body with roll-up rear door, side skirts down to the wheels. |
 | `forklift` | 1.2 × 2.15 × 2.6 | yes | no | no | [-0.6, 0, -0.5] → [0.6, 1.25, 1.3] painted_metal<br>[-0.5, 0, -0.8] → [0.5, 2.15, -0.5] painted_metal<br>[-0.6, 1.25, -0.8] → [0.6, 6, 1.3] clip | variants: yellow, orange | Counterbalance forklift, mast and lowered forks toward -Z, overhead guard, worn hazard paint. |
 
 **industrial**
@@ -4742,7 +4745,7 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 | `ac_unit` | 1 × 0.85 × 0.5 | yes | no | yes | [-0.5, 0, -0.25] → [0.5, 0.85, 0.25] painted_metal pen 0.6 | emitter: ac | Condenser unit with a round fan grille on the -Z face and conduit stub. |
 | `dumpster` | 1.9 × 1.3 × 1.1 | yes | no | no | [-0.95, 0, -0.55] → [0.95, 1.3, 0.55] painted_metal | variants: green, blue | Steel waste skip with sloped twin lids, fork pockets, streaked grime. |
 | `water_tank` | 1.7 × 2.3 × 1.7 | yes | no | no | [-0.85, 0, -0.85] → [0.85, 2.3, 0.85] painted_metal | — | Vertical cylindrical water tank on a short steel stand with a fill hatch and outlet pipe. |
-| `shelf_rack` | 2.7 × 3 × 1 | yes | no | yes | [-1.35, 0, -0.5] → [1.35, 3, 0.5] metal_plate pen 0.6 | — | Warehouse pallet racking bay: blue uprights, orange beams, three levels loaded with cartons and shrink-wrapped pallets. |
+| `shelf_rack` | 2.7 × 3 × 1 | yes | no | yes | [-1.35, 0, -0.5] → [1.35, 3, 0.5] metal_plate pen 0.6<br>[-1.35, 3, -0.5] → [1.35, 5.5, 0.5] clip | — | Warehouse pallet racking bay: blue uprights, orange beams, three levels loaded with cartons and shrink-wrapped pallets. |
 | `pipe_run` | 4 × 0.45 × 0.35 | no | yes | no | — | — | Three parallel service pipes on wall brackets with a valve wheel and flanged joints. Decorative; origin at the wall face, pipes hang toward -Z. |
 | `gantry_crane` | 16 × 14 × 9 | yes | no | no | [-8, 0, -4.5] → [-7, 11, -3.5] painted_metal<br>[7, 0, -4.5] → [8, 11, -3.5] painted_metal<br>[-8, 0, 3.5] → [-7, 11, 4.5] painted_metal<br>[7, 0, 3.5] → [8, 11, 4.5] painted_metal | — | Rail-mounted container gantry: four lattice legs on bogies, twin box girders 11-13 m up spanning X, trolley with spreader and hanging cables. Only the legs collide. |
 | `mooring_bollard` | 0.5 × 0.55 × 0.5 | yes | no | no | [-0.25, 0, -0.25] → [0.25, 0.55, 0.25] metal_rust | — | Cast-iron quay bollard with a mushroom head and a turn of frayed rope. |
@@ -4778,7 +4781,7 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 |---|---|---|---|---|---|---|---|
 | `bush` | 1.4 × 1.1 × 1.4 | no | yes | no | — | any yaw; sway | Dry scrub bush: dense crossed leaf cards in dusty greens. Conceals but stops nothing. |
 | `palm_tree` | 0.44 × 6 × 0.44 | yes | no | no | [-0.22, 0, -0.22] → [0.22, 6, 0.22] wood_planks | sway | Date palm: ringed, slightly curved trunk 6 m tall topped by a 2.5 m radius crown of drooping fronds that sway. Only the trunk collides. |
-| `dead_tree` | 0.5 × 3 × 0.5 | yes | no | no | [-0.25, 0, -0.25] → [0.25, 3, 0.25] wood_planks | — | Leafless grey tree, forked bare branches reaching to about 5 m. Only the lower trunk collides. |
+| `dead_tree` | 0.5 × 3 × 0.5 | yes | no | no | [-0.25, 0, -0.25] → [0.25, 3, 0.25] wood_planks<br>[-0.25, 3, -0.25] → [0.25, 5, 0.25] clip | — | Leafless grey tree, forked bare branches reaching to about 5 m. Only the lower trunk collides. |
 | `rubble_pile` | 2.4 × 0.7 × 2 | yes | no | no | [-1.2, 0, -1] → [1.2, 0.35, 1] concrete<br>[-0.7, 0.35, -0.6] → [0.7, 0.7, 0.6] concrete | — | Mound of broken masonry, bent rebar and dust. Two walkable tiers (0.35 m steps). |
 | `burning_barrel` | 0.6 × 0.9 × 0.6 | yes | no | yes | [-0.3, 0, -0.3] → [0.3, 0.9, 0.3] metal_rust pen 0.7 | emitter: fire; light: `#ff9a4a` ×14, 9 m | Scorched, perforated oil drum with a low flame, embers and heat shimmer above the rim. |
 

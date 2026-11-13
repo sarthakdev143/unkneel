@@ -90,7 +90,8 @@ test('sandhaven: thin wall panels are fully backed by their wall (no overhang ov
 
 test('sandhaven: props stand on a surface and are not sunk into walls or each other', () => {
   const authored = S.slice(0, def.worldSolidCount).filter((s) => (s.flags & SOLID.PLAYER_PASS) === 0 && s.kind !== 'barrier');
-  const propSolids = S.slice(def.worldSolidCount);
+  // Player clips are invisible movement volumes: they may cut through ceilings and each other.
+  const propSolids = S.slice(def.worldSolidCount).filter((s) => (s.flags & SOLID.CLIP) === 0);
   const overlap = (p, q, e) => [0, 1, 2].every((a) => Math.min(p.max[a], q.max[a]) - Math.max(p.min[a], q.min[a]) > e[a]);
   const problems = [];
   for (const ps of propSolids) {

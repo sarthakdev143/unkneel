@@ -127,10 +127,13 @@ const RAW = [
   },
   {
     id: 'fence_chainlink', name: 'Chain-link Fence', category: 'barrier', size: [3.0, 2.2, 0.08], surface: 'metal_plate', bulletPass: true,
+    boxes: [box(-1.5, 0, -0.04, 1.5, 2.2, 0.04), box(-1.5, 2.2, -0.04, 1.5, 4.0, 0.04, { clip: true })],
     desc: 'Galvanised chain-link span between two posts with a top rail. Blocks players, not bullets or sight.',
   },
   {
     id: 'fence_metal', decals: true, name: 'Sheet Fence Panel', category: 'barrier', size: [2.5, 2.0, 0.06], surface: 'metal_corrugated', pen: 0.3,
+    // Nobody walks along the top of a fence (a clip over it; tests/shared-reach).
+    boxes: [box(-1.25, 0, -0.03, 1.25, 2.0, 0.03), box(-1.25, 2.0, -0.03, 1.25, 4.0, 0.03, { clip: true })],
     desc: 'Corrugated sheet-metal hoarding panel on a steel frame. Blocks sight; rifle rounds punch through.',
   },
   {
@@ -153,7 +156,13 @@ const RAW = [
   },
   {
     id: 'cargo_truck', name: 'Cargo Truck', category: 'vehicle', size: [2.5, 3.2, 7.6], surface: 'painted_metal', variants: ['olive', 'white', 'blue'],
-    boxes: [box(-1.2, 0, -3.8, 1.2, 2.7, -1.9), box(-1.25, 0, -1.9, 1.25, 3.2, 3.8, { decals: true })],
+    // Its roofs are no vantage point: clips over the cab and the cargo body (tests/shared-reach).
+    boxes: [
+      box(-1.2, 0, -3.8, 1.2, 2.7, -1.9),
+      box(-1.25, 0, -1.9, 1.25, 3.2, 3.8, { decals: true }),
+      box(-1.2, 2.7, -3.8, 1.2, 3.9, -1.9, { clip: true }),
+      box(-1.25, 3.2, -1.9, 1.25, 4.4, 3.8, { clip: true }),
+    ],
     desc: 'Two-axle box truck, cab toward -Z, ribbed cargo body with roll-up rear door, side skirts down to the wheels.',
   },
   {
@@ -183,6 +192,9 @@ const RAW = [
   },
   {
     id: 'shelf_rack', name: 'Racking Bay', category: 'industrial', size: [2.7, 3.0, 1.0], surface: 'metal_plate', pen: 0.6,
+    // Racks are climbed by forklifts, not players: a clip over the top, clear of any jump from the
+    // warehouse stair and gallery (tests/shared-reach).
+    boxes: [box(-1.35, 0, -0.5, 1.35, 3.0, 0.5), box(-1.35, 3.0, -0.5, 1.35, 5.5, 0.5, { clip: true })],
     desc: 'Warehouse pallet racking bay: blue uprights, orange beams, three levels loaded with cartons and shrink-wrapped pallets.',
   },
   {
@@ -273,6 +285,8 @@ const RAW = [
   },
   {
     id: 'dead_tree', name: 'Dead Tree', category: 'nature', size: [0.5, 3.0, 0.5], surface: 'wood_planks',
+    // The branches reach about 5 m: nobody stands on the trunk's top.
+    boxes: [box(-0.25, 0, -0.25, 0.25, 3.0, 0.25), box(-0.25, 3.0, -0.25, 0.25, 5.0, 0.25, { clip: true })],
     desc: 'Leafless grey tree, forked bare branches reaching to about 5 m. Only the lower trunk collides.',
   },
   {

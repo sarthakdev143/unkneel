@@ -40,6 +40,12 @@ export function buildWall(b, from, to, opts) {
     if (alongX) b.box([lo, y0, c - h], [hi, y1, c + h], surface, boxOpts);
     else b.box([c - h, y0, lo], [c + h, y1, hi], surface, boxOpts);
   };
+  const emitClip = (s0, s1, y0, y1) => {
+    const lo = Math.min(a0 + sgn * s0, a0 + sgn * s1);
+    const hi = Math.max(a0 + sgn * s0, a0 + sgn * s1);
+    if (alongX) b.clip([lo, y0, c - h], [hi, y1, c + h]);
+    else b.clip([c - h, y0, lo], [c + h, y1, hi]);
+  };
   const list = (opts.openings || []).slice().sort((p, q) => p.at - q.at);
   let cursor = 0;
   for (const o of list) {
@@ -52,6 +58,7 @@ export function buildWall(b, from, to, opts) {
     emit(cursor, s0, y, y + height);
     emit(s0, s1, y, y + sill);
     emit(s0, s1, y + head, y + height);
+    if (o.clip) emitClip(s0, s1, y + sill, y + head);
     cursor = s1;
     const centre = a0 + sgn * o.at;
     const kind = o.kind || (sill > 0 ? 'window' : 'door');
@@ -74,6 +81,7 @@ export function buildWall(b, from, to, opts) {
     });
   }
   emit(cursor, len, y, y + height);
+  if (opts.topClip > 0) emitClip(0, len, y + height, y + height + opts.topClip);
   return b;
 }
 

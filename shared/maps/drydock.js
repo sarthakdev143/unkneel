@@ -358,7 +358,9 @@ function office(b) {
   });
   b.floor([-OX + t, OZ0 + t], [OX - t, OZ1 - t], 0.08, 'tile', { thickness: 0.08, tint: 1 });
   b.box([-0.8, 0, OZ0 - 0.07], [0.8, 0.08, OZ0 + t], 'concrete_dark', { kind: 'floor', tint: 2 });
-  // First floor: plaster, a control gallery along the north windows and two back rooms.
+  // First floor: plaster, a control gallery along the north windows and two back rooms. The
+  // windows are shot through, never climbed through: a sill 0.9 m up is a step out onto the roofs.
+  const pane = { sill: 0.9, head: 2.1, clip: true };
   b.room([-OX, OZ0], [OX, OZ1], {
     y: F1,
     height: h,
@@ -368,10 +370,10 @@ function office(b) {
     ceiling: 'concrete_dark',
     ceilingThickness: 0.25,
     openings: {
-      n: [{ at: 2, width: 1.1 }, { at: 5.4, width: 2.2, sill: 0.9, head: 2.1 }, { at: 8.6, width: 2.2, sill: 0.9, head: 2.1 }, { at: 12, width: 1.1 }],
-      s: [{ at: 2.8, width: 1.8, sill: 0.9, head: 2.1 }, { at: 11.2, width: 1.8, sill: 0.9, head: 2.1 }],
-      w: [{ at: 3.6, width: 1.4, sill: 0.9, head: 2.1 }],
-      e: [{ at: 3.6, width: 1.4, sill: 0.9, head: 2.1 }],
+      n: [{ at: 2, width: 1.1 }, { at: 5.4, width: 2.2, ...pane }, { at: 8.6, width: 2.2, ...pane }, { at: 12, width: 1.1 }],
+      s: [{ at: 2.8, width: 1.8, ...pane }, { at: 11.2, width: 1.8, ...pane }],
+      w: [{ at: 3.6, width: 1.4, ...pane }],
+      e: [{ at: 3.6, width: 1.4, ...pane }],
     },
   });
   // Parapet with its coping, the plinth and string course on the street faces.
@@ -474,7 +476,8 @@ function warehouseShell(b) {
     ...clad,
     y: F1,
     height: EAVE - F1,
-    openings: [-21, -15, -9, -3, 3, 9, 15, 21].map((x) => ({ at: x + WX, width: 3, sill: 1.0, head: 2.4, frame: 'metal_plate' })),
+    // Gallery windows: shot through, never climbed out of onto the dock canopy.
+    openings: [-21, -15, -9, -3, 3, 9, 15, 21].map((x) => ({ at: x + WX, width: 3, sill: 1.0, head: 2.4, frame: 'metal_plate', clip: true })),
   });
   // The centre door's roller shutter is stuck a third of the way down.
   b.box([-2, 2.1, WZ0 + 0.04], [2, 2.9, WZ0 + 0.16], 'metal_corrugated', { kind: 'wall', tint: 0, pen: 0.6 });
@@ -739,13 +742,14 @@ function gate(b, m) {
   // Hoardings on the road side of the screen: the outer two stretch with the z = +-24 seam and keep
   // the screen closed (the gate exits stay the 3 m gaps of the plan); the middle one closes the
   // diagonal past the corner of the middle box that the deeper yard opened toward the stacks.
-  for (const [z0, z1] of [[-30.7, -18.5], [-6, 6.2], [22.8, 35]]) b.wall([X - 1.42, z0], [X - 1.42, z1], { height: 2.6, thickness: 0.36, surface: 'concrete', tint: 1 });
+  // (Capped by a clip: from a parked pickup's cab the top is a step, and it runs to the roofs.)
+  for (const [z0, z1] of [[-30.7, -18.5], [-6, 6.2], [22.8, 35]]) b.wall([X - 1.42, z0], [X - 1.42, z1], { height: 2.6, thickness: 0.36, surface: 'concrete', tint: 1, topClip: 1.0 });
   // Steel baffles inside the gate exits: the opened-up yard gives long diagonals out of the exits
   // (onto the gallery and the office balcony), and a spawn must never be a sniper's target. Two long
   // runs leave a walkway behind the screen; the yard reaches it at the ends and through the middle
   // gap, which faces the solid middle box of the screen.
   // (the south run stands further back: the substation reaches deeper into the yard than the boxes)
-  for (const [z0, z1, dx] of [[-20.9, -3.6, 3.4], [3.8, 24.4, 4.2]]) b.wall([X - dx, z0], [X - dx, z1], { height: 2.6, thickness: 0.2, surface: 'painted_metal', tint: 1 });
+  for (const [z0, z1, dx] of [[-20.9, -3.6, 3.4], [3.8, 24.4, 4.2]]) b.wall([X - dx, z0], [X - dx, z1], { height: 2.6, thickness: 0.2, surface: 'painted_metal', tint: 1, topClip: 1.0 });
   // Substation: a blind brick block under a concrete roof slab.
   b.box([-35.5, 0, 9.4], [-31.8, 3.3, 19.6], 'brick', { tint: 3 });
   b.box([-35.7, 3.3, 9.2], [-31.6, 3.46, 19.8], 'concrete', { kind: 'roof', tint: 1 });

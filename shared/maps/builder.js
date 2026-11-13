@@ -81,6 +81,23 @@ function normalize3(v) {
   return [v[0] / l, v[1] / l, v[2] / l];
 }
 
+/**
+ * Top of a prop clip box: its own top, or the bottom of the lowest authored solid that overlaps it
+ * (at its own bottom when that solid already reaches into the clip from below: no room for one).
+ * Movement-blocking solids only; trims and clips do not count.
+ */
+function clipCeiling(solids, count, box) {
+  let top = box.max[1];
+  for (let i = 0; i < count; i++) {
+    const s = solids[i];
+    if (s.flags & (SOLID.PLAYER_PASS | SOLID.CLIP)) continue;
+    if (s.max[1] <= box.min[1] + 0.01 || s.min[1] >= top) continue;
+    if (s.max[0] <= box.min[0] || s.min[0] >= box.max[0] || s.max[2] <= box.min[2] || s.min[2] >= box.max[2]) continue;
+    top = s.min[1] > box.min[1] ? s.min[1] : box.min[1];
+  }
+  return top;
+}
+
 export class MapBuilder {
   /**
    * @param {{id: string, name: string, blurb?: string}} info
@@ -295,6 +312,14 @@ export class MapBuilder {
     return this.box(min, max, 'concrete', { flags: SOLID.NO_RENDER | SOLID.BULLET_PASS | SOLID.NO_DECAL, kind: 'barrier' });
   }
 
+  /**
+   * Player clip: an invisible box only the movement of players and bots collides with (grenades,
+   * bullets, sight, bodies and the camera pass it). Keeps players off wall tops and out of windows.
+   */
+  clip(min, max) {
+    return this.box(min, max, 'concrete', { flags: SOLID.NO_RENDER | SOLID.BULLET_PASS | SOLID.NO_DECAL | SOLID.CLIP, kind: 'barrier' });
+  }
+
   /** Decorative detail: drawn, but neither players nor bullets collide with it. */
   trim(min, max, surface, opts = {}) {
     return this.box(min, max, surface, { ...opts, flags: SOLID.PLAYER_PASS | SOLID.BULLET_PASS, kind: 'trim' });
@@ -372,9 +397,11 @@ export class MapBuilder {
    * @param {string} [opts.surface] default 'concrete'
    * @param {number} [opts.tint]
    * @param {number} [opts.pen] fixed penetration cost override
-   * @param {Array<{at:number, width:number, sill?:number, head?:number, kind?:'door'|'window', frame?:string}>} [opts.openings]
+   * @param {Array<{at:number, width:number, sill?:number, head?:number, kind?:'door'|'window', frame?:string, clip?:boolean}>} [opts.openings]
    *   at = distance from `from` to the CENTRE of the opening; sill / head = bottom / top of the hole above the wall base
-   *   (defaults: door sill 0 head 2.1; window head = sill + 1.1); frame = frame surface id ('' for none, default 'wood_planks')
+   *   (defaults: door sill 0 head 2.1; window head = sill + 1.1); frame = frame surface id ('' for none, default 'wood_planks');
+   *   clip: fill the hole with a player clip (shots pass, players do not)
+   * @param {number} [opts.topClip] a player clip this tall over the whole top of the wall (nobody walks along it)
    */
   wall(from, to, opts = {}) {
     return buildWall(this, from, to, opts);
@@ -729,6 +756,11 @@ export class MapBuilder {
       if (def.boxes.length === 0) return;
       const q = yawToQuarter(p.yaw) || 0;
       for (const wb of propWorldBoxes(def, p.x, p.y, p.z, q)) {
+        // A clip ends under the first authored solid over it (a ceiling): never a pillar in the room above.
+        if (wb.clip) {
+          wb.max[1] = clipCeiling(solids, worldSolidCount, wb);
+          if (wb.max[1] - wb.min[1] < 0.05) continue;
+        }
         solids.push({
           min: wb.min.map(r3),
           max: wb.max.map(r3),
