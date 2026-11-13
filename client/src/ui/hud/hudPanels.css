@@ -299,6 +299,20 @@
   font-weight: var(--bl-weight-medium);
   color: var(--hud-dim);
 }
+/* Unlocked while dead: the cue to click back in takes the next-life line's place. */
+.hud-death__resume {
+  display: none;
+  font-size: var(--hud-xs);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: var(--bl-tracking-wide);
+  color: var(--bl-color-accent);
+}
+.hud-death__panel.is-unlocked .hud-death__next {
+  display: none;
+}
+.hud-death__panel.is-unlocked .hud-death__resume {
+  display: inline;
+}
 
 /* ----------------------------------------------------------------- scope --- */
 .hud-scope {

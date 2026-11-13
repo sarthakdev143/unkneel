@@ -25,42 +25,55 @@ export function createKeyArt(opts = {}) {
   const el = document.createElement('div');
   el.className = `sh-art${opts.drift ? ' sh-art--drift' : ''}`;
   el.setAttribute('aria-hidden', 'true');
-  let current = '';
+  /** The still asked for last ('' for none, or after a failed load so the same map can retry). */
+  let want = '';
+  /** The layer showing or fading in; null while nothing is (or a new still is loading). */
   let layer = null;
   let ticket = 0;
 
-  function show(url) {
+  /** Fades a layer out and drops it (with its drift animation) once the fade is over. */
+  function retire(old) {
+    if (!old) return;
+    old.classList.remove('is-on');
+    setTimeout(() => old.remove(), 900);
+  }
+
+  function show(src) {
     const next = document.createElement('div');
     next.className = 'sh-art__img';
-    next.style.backgroundImage = `url("${url}")`;
+    next.style.backgroundImage = `url("${src}")`;
     el.append(next);
-    const old = layer;
     layer = next;
-    // Two frames, so the fade runs from the new layer's transparent first paint.
-    requestAnimationFrame(() => requestAnimationFrame(() => next.classList.add('is-on')));
-    if (old) {
-      old.classList.remove('is-on');
-      setTimeout(() => old.remove(), 900);
-    }
+    // Two frames, so the fade runs from the new layer's transparent first paint; not if it was
+    // retired in between.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (layer === next) next.classList.add('is-on');
+      }),
+    );
   }
 
   return {
     el,
     /** @param {string|null|undefined} mapId */
     set(mapId) {
-      const url = keyArtUrl(mapId || '');
-      if (url === current) return;
-      current = url || '';
+      const url = keyArtUrl(mapId || '') || '';
+      if (url === want) return;
+      want = url;
       const mine = ++ticket;
-      if (!url) {
-        layer?.classList.remove('is-on');
-        return;
-      }
+      // The old map's still never stands under the new map's name, not even while the new one
+      // downloads (a cached one is there at once, so the change reads as a crossfade).
+      retire(layer);
+      layer = null;
+      if (!url) return;
       const src = BASE + url;
       const img = new Image();
       img.decoding = 'async';
       img.onload = () => {
         if (mine === ticket) show(src);
+      };
+      img.onerror = () => {
+        if (mine === ticket) want = '';
       };
       img.src = src;
     },

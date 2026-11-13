@@ -657,6 +657,7 @@ test('click to resume: derived from input mode and panel, asks for the pointer i
   h.game.view.alive = false;
   h.frames(1);
   assert.ok(!resume.classList.contains('is-on'), 'no prompt over the death card');
+  assert.ok(h.el('hud-death__panel').classList.contains('is-unlocked'), 'the card itself says a click resumes');
   h.game.view.alive = true;
   h.frames(1);
   assert.ok(resume.classList.contains('is-on'), 'back on at the respawn');

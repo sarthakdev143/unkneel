@@ -176,6 +176,9 @@
   outline-color: rgba(255, 255, 255, 0.38);
   outline-offset: 3px;
 }
+.bl-btn--primary:focus-visible:not(:hover)::before {
+  opacity: 0;
+}
 .bl-btn--primary:active:not(:disabled)::before {
   opacity: 0.18;
 }

@@ -42,6 +42,9 @@ export function createDeathCard(hud) {
   const loadoutKey = h('span', 'hud-key', button, 'L');
   h('span', null, button, 'Change loadout');
   const nextEl = h('span', 'hud-death__next', foot);
+  // Unlocked while dead: the full-screen resume prompt stays off (it would cover the card), so
+  // the card says it instead, where the next-life line was.
+  h('span', 'hud-death__resume', foot, 'Click to resume');
 
   const setOn = flag(el, 'is-on');
   const setKicker = textCell(kickerEl);
@@ -49,6 +52,7 @@ export function createDeathCard(hud) {
   const setCause = textCell(causeEl);
   const setHead = flag(headEl, 'is-on');
   const setWorld = flag(panel, 'is-world');
+  const setUnlocked = flag(panel, 'is-unlocked');
   const setHp = intCell(hpNum, -1);
   const setHpFill = scaleCell(hpFill);
   const setSpawn = intCell(spawnNum, -1);
@@ -103,6 +107,7 @@ export function createDeathCard(hud) {
     update(S) {
       const info = S.alive ? null : S.game.getDeathInfo();
       const on = !!info && S.view.active;
+      setUnlocked(!S.alive && S.mode === 'ui');
       if (setOn(on) && on) {
         enter.play();
         loadoutKey.textContent = hud.ctx?.input?.keyFor?.('loadout') || 'L';
