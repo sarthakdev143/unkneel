@@ -753,6 +753,11 @@ test('practice: the header and the opening line say practice range, not a score 
   const h = harness({ params: { offline: true } });
   h.frames(2);
   assert.equal(h.text('hud-score__limit'), 'Practice range');
+  // No teams to race: the targets the player has dropped, and no opposing side at all.
+  const own = h.el('hud-score').querySelector('.hud-score__side--own');
+  assert.equal(h.dom.textOf(own.querySelector('.hud-score__label')), 'Targets down');
+  assert.equal(h.dom.textOf(own.querySelector('.hud-score__num')), '10');
+  assert.ok(h.has('hud-score', 'is-practice'));
   h.game.phase = PHASE.LIVE;
   h.emit(EV.MATCH_READY, {});
   h.frames(2);

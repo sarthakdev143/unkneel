@@ -180,6 +180,20 @@
 .hud-score.is-ffa .hud-score__label {
   width: calc(var(--hud-px) * 112);
 }
+/* Practice: the targets dropped next to the mode name; no race to a limit, no opposing side. */
+.hud-score.is-practice {
+  grid-template-columns: auto auto;
+}
+.hud-score.is-practice .hud-score__label {
+  width: auto;
+}
+.hud-score.is-practice .hud-score__bar,
+.hud-score.is-practice .hud-score__side--foe {
+  display: none;
+}
+.hud-score.is-practice .hud-score__clock {
+  border-right: 0;
+}
 .hud-score__num {
   min-width: calc(var(--hud-px) * 36);
   text-align: center;

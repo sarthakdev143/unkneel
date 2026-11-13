@@ -37,6 +37,7 @@ export function createHeader(hud) {
   const setOpen = flag(clock, 'is-open');
   const setFinal = flag(clock, 'is-final');
   const setFfa = flag(el, 'is-ffa');
+  const setPractice = flag(el, 'is-practice');
   const tick = pulse(timeEl, [{ transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 200 });
 
   let mode = '';
@@ -84,6 +85,7 @@ export function createHeader(hud) {
   return {
     update(S) {
       const game = S.game;
+      const practice = hud.ctx.params?.offline === true;
       const match = game.getMatch();
       if (!match) return;
       const fresh = match.mode !== mode || match.scoreLimit !== limit || S.team !== team;
@@ -93,10 +95,20 @@ export function createHeader(hud) {
         team = S.team;
         scoresDirty = true;
         // The practice range (an offline session) is not a race to a score.
-        setLimit(hud.ctx.params?.offline ? 'Practice range' : `First to ${limit}`);
+        setLimit(practice ? 'Practice range' : `First to ${limit}`);
         setFfa(mode === 'ffa');
+        setPractice(practice);
       }
-      if (mode === 'ffa') {
+      if (practice) {
+        // No sides to compare: the targets dropped so far (the opposing side is hidden).
+        if (scoresDirty) {
+          scoresDirty = false;
+          const mine = game.getScore(S.localId);
+          own.setLabel('Targets down');
+          own.value = mine ? mine.kills : 0;
+          own.setNum(own.value);
+        }
+      } else if (mode === 'ffa') {
         if (scoresDirty) {
           scoresDirty = false;
           refreshRival(game, S.localId);
