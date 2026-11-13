@@ -186,7 +186,7 @@ export function createSimEventEmitter(emit) {
   const pMelee = { stage: 'start' };
   const pEquip = { stage: 'cook', kind: LETHAL_ID };
   const pStep = { playerId: 0, local: true, x: 0, y: 0, z: 0, surface: DEFAULT_SURFACE_ID, kind: 'walk' };
-  const pJump = { playerId: 0, local: true, x: 0, y: 0, z: 0 };
+  const pJump = { playerId: 0, local: true, x: 0, y: 0, z: 0, mantle: false };
   const pLand = { playerId: 0, local: true, x: 0, y: 0, z: 0, speed: 0, hard: false, surface: DEFAULT_SURFACE_ID };
   const pSlide = { playerId: 0, local: true, stage: 'start', x: 0, y: 0, z: 0 };
 
@@ -227,7 +227,11 @@ export function createSimEventEmitter(emit) {
     emitStep(out, prev, state, world) {
       const def = WEAPONS[state.weapons[state.slot]];
       // ---- movement -------------------------------------------------------
-      if (out.jumped) emit(EV.JUMP, at(pJump, state));
+      if (out.jumped) {
+        // A jump press that became a mantle (CONTRACT 5.2 rule 12): heard as a vault.
+        at(pJump, state).mantle = state.mantleTimer > 0;
+        emit(EV.JUMP, pJump);
+      }
       if (out.landed) {
         at(pLand, state);
         pLand.speed = out.landSpeed;

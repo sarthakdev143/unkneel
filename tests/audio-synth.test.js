@@ -75,7 +75,7 @@ test('catalogue: ids are unique and cover everything the game plays', () => {
     'explosion:frag', 'explosion:frag_far', 'explosion:flash', 'explosion:smoke', 'tinnitus', 'heartbeat', 'hit:marker', 'hit:head', 'hit:kill', 'hit:taken',
     'crack', 'whizz', 'ricochet', 'bounce:hard', 'shell:rifle:hard', 'shell:pistol:metal', 'shell:shotgun:wood', 'shell:rifle:soft', 'cycle:pump', 'cycle:bolt_manual',
     'shell_insert', 'dry:rifle', 'dry:pistol', 'holster', 'draw:rifle', 'draw:pistol', 'ads:in', 'ads:out', 'pin_pull', 'throw', 'knife:swing', 'knife:flesh', 'knife:world',
-    'jump', 'slide', 'body_fall', 'respawn', 'music:menu', 'amb:harbour', 'amb:desert', 'amb:range', 'amb:room', 'emit:generator', 'emit:ac', 'emit:fire',
+    'jump', 'vault', 'slide', 'body_fall', 'respawn', 'music:menu', 'amb:harbour', 'amb:desert', 'amb:range', 'amb:room', 'emit:generator', 'emit:ac', 'emit:fire',
     'sting:match_start', 'sting:victory', 'sting:defeat', 'sting:draw', 'sting:medal', 'sting:countdown', 'sting:sweep', 'sting:death',
   ]) assert.ok(byId.has(id), id);
   for (const w of Object.values(WEAPONS)) {

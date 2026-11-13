@@ -79,7 +79,7 @@ export function createWiring(deps) {
   }
   const sounds = {
     holster: rec('holster'), adsIn: rec('ads:in'), adsOut: rec('ads:out'), swing: rec('knife:swing'), knifeFlesh: rec('knife:flesh'),
-    knifeWorld: rec('knife:world'), pin: rec('pin_pull'), throw: rec('throw'), jump: rec('jump'), slide: rec('slide'),
+    knifeWorld: rec('knife:world'), pin: rec('pin_pull'), throw: rec('throw'), jump: rec('jump'), vault: rec('vault'), slide: rec('slide'),
     marker: rec('hit:marker'), head: rec('hit:head'), kill: rec('hit:kill'), taken: rec('hit:taken'), bodyFall: rec('body_fall'),
     respawn: rec('respawn'), frag: rec('explosion:frag'), fragFar: rec('explosion:frag_far'), flash: rec('explosion:flash'),
     smoke: rec('explosion:smoke'), pump: rec('cycle:pump'), shellInsert: rec('shell_insert'),
@@ -307,8 +307,9 @@ export function createWiring(deps) {
     }
   });
   on(EV.JUMP, (ev) => {
-    if (ev.local) player.flat(sounds.jump, 0.5);
-    else player.at(sounds.jump, ev.x, ev.y + 0.3, ev.z);
+    const s = ev.mantle ? sounds.vault : sounds.jump;
+    if (ev.local) player.flat(s, 0.5);
+    else player.at(s, ev.x, ev.y + 0.3, ev.z);
   });
   on(EV.LAND, (ev) => {
     const r = land[footstepClass(ev.surface)] || land.concrete;

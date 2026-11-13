@@ -287,6 +287,14 @@ test('wiring: LOCAL_FIRE plays the shot ShotEvent.delay ahead, impacts by class 
   assert.equal(w.player.queued(), before);
 });
 
+test('wiring: a jump is a jump, a mantle is a vault (hands on the ledge, kit against it)', () => {
+  const w = wire();
+  w.events.emit(EV.JUMP, { playerId: 1, local: true, x: 0, y: 0, z: 0, mantle: false });
+  w.events.emit(EV.JUMP, { playerId: 1, local: true, x: 0, y: 0, z: 0, mantle: true });
+  w.events.emit(EV.JUMP, { playerId: 2, local: false, x: 4, y: 0, z: 0, mantle: true });
+  assert.deepEqual(w.graph.started.map((s) => idOf(w.bank, s)), ['jump', 'vault', 'vault']);
+});
+
 test('wiring: at most three impacts per shot, and at most four casings a second', () => {
   const w = wire();
   const ev = createShotEvent();

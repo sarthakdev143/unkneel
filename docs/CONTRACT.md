@@ -2964,7 +2964,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `LOCAL_MELEE` | `local:melee` | `{ stage: 'start'\|'strike' }` | game | viewmodel, audio | PRED |
 | `LOCAL_EQUIP` | `local:equip` | `{ stage: 'cook'\|'windup'\|'throw', kind: EquipmentId }` | game | viewmodel, audio, hud | PRED |
 | `FOOTSTEP` | `move:footstep` | `{ playerId, local, x, y, z, surface: string, kind: 'walk'\|'sprint'\|'crouch' }` | game (local) / characters (remote) | audio, fx | PRED / DER |
-| `JUMP` | `move:jump` | `{ playerId, local, x, y, z }` | game / characters | audio, viewmodel (local) | PRED / DER |
+| `JUMP` | `move:jump` | `{ playerId, local, x, y, z, mantle }` (`mantle`: the press started a mantle, 5.2 rule 12; derived remote jumps leave it out) | game / characters | audio, viewmodel (local) | PRED / DER |
 | `LAND` | `move:land` | `{ playerId, local, x, y, z, speed, hard: boolean, surface: string }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
 | `SLIDE` | `move:slide` | `{ playerId, local, stage: 'start'\|'end', x, y, z }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
 

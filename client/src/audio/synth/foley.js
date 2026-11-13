@@ -168,6 +168,18 @@ function jump(rnd) {
   ]);
 }
 
+/** A mantle: both hands slap onto the ledge, the body is hauled up, the kit scrapes over the edge. */
+function vault(rnd) {
+  return assemble(0.6, [
+    [contact(rnd, 1250, 0.7, 0.012, 0.002), 0, 0.75],
+    [contact(rnd, 1100, 0.7, 0.012, 0.002), 0.035 * jit(rnd, 0.3), 0.65],
+    [weight(rnd, 190, 0.03), 0.01, 0.55],
+    [cloth(rnd, 0.32, 750), 0.06, 0.85],
+    [scrape(rnd, 0.14, 1400, 700, 0.75, 0.8), 0.16, 0.3],
+    [rattle(rnd, 0.14, 4, 2500, 0.004), 0.2, 0.22],
+  ]);
+}
+
 /** Sliding on the hip: a long gritty scrape that slows down, with fabric over it. */
 function slide(rnd) {
   const dur = 0.9;
@@ -243,6 +255,7 @@ export function foleySounds() {
     add(`land:${cls}`, 'land', 2, 0.85, (rnd) => land(cls, rnd));
   }
   add('jump', 'foley', 2, 0.4, jump);
+  add('vault', 'foley', 2, 0.45, vault);
   add('slide', 'foley', 2, 0.55, slide);
   add('gear', 'foley', 4, 0.22, gear);
   add('body_fall', 'foley', 2, 0.7, bodyFall);
