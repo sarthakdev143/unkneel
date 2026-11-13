@@ -254,6 +254,42 @@ test('tap to sprint: one press holds sprint while moving forward; stopping, aimi
   assert.equal(hold.input.getButtons() & BUTTON.SPRINT, 0, 'hold mode: released means walking');
 });
 
+test('tactical sprint: a second sprint press while sprinting, or a double tap held in hold mode, adds TAC_SPRINT', () => {
+  const RUN = BUTTON.SPRINT | BUTTON.TAC_SPRINT;
+  const h = harness();
+  h.lock();
+  h.key('KeyW');
+  h.key('ShiftLeft');
+  h.up('ShiftLeft');
+  h.input.getButtons();
+  assert.equal(h.input.getButtons() & RUN, BUTTON.SPRINT, 'one press: a plain sprint');
+  h.key('ShiftLeft');
+  h.up('ShiftLeft');
+  h.input.getButtons();
+  assert.equal(h.input.getButtons() & RUN, RUN, 'a second press: tactical');
+  h.win.fire('mousedown', { button: 2, target: h.canvas });
+  h.win.fire('mouseup', { button: 2 });
+  h.input.getButtons();
+  assert.equal(h.input.getButtons() & RUN, 0, 'aiming ends both');
+  h.key('ShiftLeft');
+  h.up('ShiftLeft');
+  h.input.getButtons();
+  assert.equal(h.input.getButtons() & RUN, BUTTON.SPRINT, 'the next sprint starts plain again');
+  const hold = harness({ settings: { sprintToggle: false } });
+  hold.lock();
+  hold.key('KeyW');
+  hold.key('ShiftLeft');
+  hold.input.getButtons();
+  assert.equal(hold.input.getButtons() & RUN, BUTTON.SPRINT, 'hold mode: held is a sprint');
+  hold.up('ShiftLeft');
+  hold.key('ShiftLeft');
+  hold.input.getButtons();
+  assert.equal(hold.input.getButtons() & RUN, RUN, 'hold mode: a double tap, held, is tactical');
+  hold.up('ShiftLeft');
+  hold.input.getButtons();
+  assert.equal(hold.input.getButtons() & RUN, 0, 'released: walking');
+});
+
 test('rebinding: a key moves to its new action, the wheel cycles weapons, defaults come back', () => {
   const h = harness();
   h.ctx.settings.set = (k, v) => {

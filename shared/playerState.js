@@ -4,7 +4,7 @@
 // field added here is automatically created, copied and networked.
 // RULE: the sim never stores anything on a PlayerState that is not listed here.
 
-import { BUTTON_MASK, HEALTH_MAX, SPAWN_PROTECTION, PFLAG, RELOAD, EQUIP_PHASE, EQUIP_KIND } from './constants.js';
+import { BUTTON_MASK, HEALTH_MAX, SPAWN_PROTECTION, PFLAG, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE } from './constants.js';
 import { WEAPONS, EQUIPMENT, LETHAL_ID } from './weapons.js';
 import { DEFAULT_LOADOUT } from './loadouts.js';
 
@@ -40,6 +40,8 @@ export const PLAYER_STATE_FIELDS = Object.freeze([
   ['crouched', 'b', false],
   ['crouchT', 'n', 0],
   ['sprinting', 'b', false],
+  ['tacSprinting', 'b', false],
+  ['tacCharge', 'n', MOVE.TAC_SPRINT_TIME],
   ['sliding', 'b', false],
   ['slideTimer', 'n', 0],
   ['slideCooldown', 'n', 0],
@@ -207,6 +209,7 @@ export function killPlayerState(s) {
   s.sprinting = false;
   s.sliding = false;
   s.slideTimer = 0;
+  s.tacSprinting = false;
   s.mantleTimer = 0;
   s.fireCooldown = 0;
   s.fireBuffer = 0;

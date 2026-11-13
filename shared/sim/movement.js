@@ -131,6 +131,7 @@ function stepMantle(state, cmd, world, dt, out) {
   state.z = nz;
   state.crouched = false;
   state.sprinting = false;
+  state.tacSprinting = false;
   state.fallPeakY = ny;
   out.stepY = 0;
   if (state.mantleTimer > 0) {
@@ -155,6 +156,25 @@ function stepMantle(state, cmd, world, dt, out) {
   out.landed = true;
   out.landSpeed = 0;
   out.fallDamage = 0;
+}
+
+/**
+ * Tactical sprint (CONTRACT 5.2 rule 2): TAC_SPRINT held on a sprint runs TAC_SPRINT_MULT faster
+ * while the charge lasts (starting one needs TAC_SPRINT_MIN of it); the charge refills over
+ * TAC_RECHARGE_TIME whenever the player is not tactical sprinting.
+ * @param {PlayerState} state @param {number} b cmd buttons @param {number} dt
+ */
+function stepTacSprint(state, b, dt) {
+  const wanted = state.sprinting && (b & BUTTON.TAC_SPRINT) !== 0;
+  state.tacSprinting = wanted && state.tacCharge >= (state.tacSprinting ? TIMER_EPS : MOVE.TAC_SPRINT_MIN);
+  if (state.tacSprinting) {
+    const left = state.tacCharge - dt;
+    state.tacCharge = left > TIMER_EPS ? left : 0;
+    if (state.tacCharge <= 0) state.tacSprinting = false;
+  } else if (state.tacCharge < MOVE.TAC_SPRINT_TIME) {
+    const full = state.tacCharge + (dt * MOVE.TAC_SPRINT_TIME) / MOVE.TAC_RECHARGE_TIME;
+    state.tacCharge = full < MOVE.TAC_SPRINT_TIME - TIMER_EPS ? full : MOVE.TAC_SPRINT_TIME;
+  }
 }
 
 /** crouchT moves toward the stance at 1 / CROUCH_TIME per second. */
@@ -280,6 +300,7 @@ export function stepMovement(state, cmd, world, dt, out) {
 
   // ---- sprint -------------------------------------------------------------
   state.sprinting = sprintReady && !state.crouched && !state.sliding;
+  stepTacSprint(state, b, dt);
 
   // ---- horizontal velocity ---------------------------------------------------
   if (state.sliding) {
@@ -304,6 +325,7 @@ export function stepMovement(state, cmd, world, dt, out) {
       wx = (-sy * f + cy * r) * norm;
       wz = (-cy * f - sy * r) * norm;
       target = moveSpeed(def, state.sprinting, state.crouched, state.adsProgress);
+      if (state.tacSprinting) target *= MOVE.TAC_SPRINT_MULT;
       if (f < 0) target *= MOVE.BACK_MULT;
       else if (f === 0) target *= MOVE.STRAFE_MULT;
     }
@@ -376,7 +398,10 @@ export function stepMovement(state, cmd, world, dt, out) {
   }
   state.onGround = _move.onGround;
   // Sprint is a ground state: the tick that leaves the ground (jump, ledge) ends it.
-  if (!state.onGround) state.sprinting = false;
+  if (!state.onGround) {
+    state.sprinting = false;
+    state.tacSprinting = false;
+  }
 
   const speedSq = state.vx * state.vx + state.vz * state.vz;
   if (state.sliding && (!state.onGround || speedSq < SLIDE_STOP_SPEED * SLIDE_STOP_SPEED)) endSlide(state, out);

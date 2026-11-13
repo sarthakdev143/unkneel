@@ -118,7 +118,7 @@ test('constants are self-consistent', () => {
   assert.equal(DT, 1 / 60);
   assert.equal(SNAPSHOT_EVERY, 2);
   const bits = Object.values(BUTTON);
-  assert.equal(bits.length, 13);
+  assert.equal(bits.length, 14, 'the 13 action buttons and TAC_SPRINT');
   assert.equal(bits.reduce((a, b) => a | b, 0), BUTTON_MASK);
   for (const group of [BUTTON, PFLAG, SOLID, MEDAL]) {
     const vals = Object.values(group);

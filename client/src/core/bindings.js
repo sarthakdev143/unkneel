@@ -22,7 +22,7 @@ export const ACTIONS = Object.freeze(
     { action: 'back', label: 'Move back', group: 'move', bit: BUTTON.BACK },
     { action: 'left', label: 'Strafe left', group: 'move', bit: BUTTON.LEFT },
     { action: 'right', label: 'Strafe right', group: 'move', bit: BUTTON.RIGHT },
-    { action: 'sprint', label: 'Sprint', group: 'move', bit: BUTTON.SPRINT, note: 'tap to sprint, or hold (see Settings)' },
+    { action: 'sprint', label: 'Sprint', group: 'move', bit: BUTTON.SPRINT, note: 'press again while sprinting for a tactical sprint' },
     { action: 'crouch', label: 'Crouch / Slide', group: 'move', bit: BUTTON.CROUCH, note: 'press while sprinting to slide' },
     { action: 'jump', label: 'Jump', group: 'move', bit: BUTTON.JUMP },
     { action: 'fire', label: 'Fire', group: 'combat', bit: BUTTON.FIRE },

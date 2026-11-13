@@ -19,6 +19,7 @@ export function createLayers() {
   let primed = false;
   let move = 0;
   let sprintAmt = 0;
+  let tacAmt = 0;
   let slideAmt = 0;
   let lean = 0;
   let push = 0;
@@ -33,6 +34,8 @@ export function createLayers() {
     rot: new THREE.Vector3(),
     /** Stance weights 0..1. */
     sprint: 0,
+    /** 0..1 weight of the tactical sprint pose (on top of the sprint). */
+    tac: 0,
     crouch: 0,
     slide: 0,
     /** Rotational sway alone (yaw, pitch), for the scope overlay. */
@@ -46,6 +49,7 @@ export function createLayers() {
       primed = false;
       move = 0;
       sprintAmt = 0;
+      tacAmt = 0;
       slideAmt = 0;
       lean = 0;
       push = 0;
@@ -84,6 +88,9 @@ export function createLayers() {
       if (S.sprinting) sprintAmt = Math.min(1, sprintAmt + dt / 0.24);
       else sprintAmt = Math.min(sprintAmt, S.sprintOut);
       out.sprint = smooth(sprintAmt);
+      // Tactical sprint carries the weapon high on top of the sprint pose (a weight of it).
+      tacAmt = S.tacSprint ? Math.min(1, tacAmt + dt / 0.2) : Math.max(0, tacAmt - dt / 0.18);
+      out.tac = smooth(tacAmt);
       out.crouch = S.crouchT;
       const slideTarget = S.slideT >= 0 ? smooth(ramp(S.slideT, 0, 0.14)) : 0;
       slideAmt = S.slideT >= 0 ? slideTarget : Math.max(0, slideAmt - dt / 0.2);

@@ -837,6 +837,52 @@ test('never stuck on walkable ground: the sim performs every flat, step and jump
   assert.ok(counts.flat > 15000 && counts.stepUp > 100 && counts.stepDown > 100 && counts.jump > 200, `coverage ${JSON.stringify(counts)}`);
 });
 
+// --------------------------------------------------------- tactical sprint ---
+test('tactical sprint: TAC_SPRINT on a sprint runs TAC_SPRINT_MULT faster until the charge is gone, then a plain sprint', { skip }, () => {
+  const TAC = BUTTON.TAC_SPRINT;
+  const a = actor(arena(), -38, 0, 0);
+  a.step(SPRINT | FORWARD, 20);
+  assert.ok(a.state.sprinting && !a.state.tacSprinting);
+  assert.ok(near(a.state.tacCharge, MOVE.TAC_SPRINT_TIME), 'spawned with a full charge');
+  const sprint = hspeed(a.state);
+  a.step(SPRINT | FORWARD | TAC, 20);
+  assert.ok(a.state.tacSprinting, 'on');
+  assert.ok(near(hspeed(a.state), sprint * MOVE.TAC_SPRINT_MULT, 1e-9), `faster: ${hspeed(a.state)}`);
+  assert.ok(hspeed(a.state) <= MOVE.SLIDE_SPEED, 'never faster than a slide');
+  // The charge runs down while it lasts, then it is a plain sprint even with TAC held.
+  let ticks = 20;
+  while (a.state.tacSprinting && ticks < 400) {
+    a.step(SPRINT | FORWARD | TAC, 1);
+    ticks++;
+  }
+  assert.ok(Math.abs(ticks - MOVE.TAC_SPRINT_TIME / DT) <= 1, `lasted ${ticks} ticks`);
+  a.step(SPRINT | FORWARD | TAC, 20);
+  assert.ok(a.state.sprinting && !a.state.tacSprinting && near(hspeed(a.state), sprint, 1e-9), 'back to a plain sprint');
+  // Too little charge to start again; a full recharge takes TAC_RECHARGE_TIME.
+  a.step(SPRINT | FORWARD, 1);
+  a.step(SPRINT | FORWARD | TAC, 1);
+  assert.equal(a.state.tacSprinting, false, 'an empty charge does not restart it');
+  const b = actor(arena(), -38, 0, 0);
+  b.state.tacCharge = 0;
+  b.step(FORWARD, Math.ceil(MOVE.TAC_RECHARGE_TIME / DT));
+  assert.ok(near(b.state.tacCharge, MOVE.TAC_SPRINT_TIME), `recharged: ${b.state.tacCharge}`);
+});
+
+test('tactical sprint: only on a sprint, and the weapon comes up TAC_SPRINT_OUT_MULT slower after it', { skip }, () => {
+  const TAC = BUTTON.TAC_SPRINT;
+  const a = actor(arena(), -38, 0, 0);
+  a.step(FORWARD | TAC, 20);
+  assert.equal(a.state.tacSprinting, false, 'not without SPRINT');
+  a.step(SPRINT | FORWARD | TAC | ADS, 20);
+  assert.equal(a.state.tacSprinting, false, 'not while aiming');
+  a.step(SPRINT | FORWARD | TAC, 20);
+  assert.ok(a.state.tacSprinting);
+  a.step(FORWARD, 1);
+  const def = WEAPONS[a.state.weapons[a.state.slot]];
+  assert.equal(a.state.tacSprinting, false);
+  assert.ok(near(a.state.sprintOutTimer, def.sprintOutTime * MOVE.TAC_SPRINT_OUT_MULT - DT, 1e-9), `weapon up in ${a.state.sprintOutTimer}`);
+});
+
 // ------------------------------------------------------------------ mantle ---
 const INSET = 1e-6;
 /** The hull of `s` overlaps no solid (a mantle follows a path checked before it starts). */

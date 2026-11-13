@@ -19,7 +19,7 @@ const BINDINGS = [
   ['left', 'Strafe left', 'move', ['KeyA'], ['A']],
   ['right', 'Strafe right', 'move', ['KeyD'], ['D']],
   ['look', 'Look', 'move', [], ['Mouse'], false],
-  ['sprint', 'Sprint', 'move', ['ShiftLeft'], ['Shift'], true, 'tap to sprint, or hold (see Settings)'],
+  ['sprint', 'Sprint', 'move', ['ShiftLeft'], ['Shift'], true, 'press again while sprinting for a tactical sprint'],
   ['crouch', 'Crouch / Slide', 'move', ['KeyC'], ['C'], true, 'press while sprinting to slide'],
   ['jump', 'Jump', 'move', ['Space'], ['Space']],
   ['fire', 'Fire', 'combat', ['Mouse0'], ['LMB']],

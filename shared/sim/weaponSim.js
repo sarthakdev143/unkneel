@@ -279,7 +279,7 @@ export function stepWeapons(state, cmd, dt, out) {
     state.bloom = bloom > EPS ? bloom : 0;
   }
   // A mantle lowers the weapon like a sprint: it fires again sprintOutTime after the climb.
-  if (state.sprinting || state.mantleTimer > 0) state.sprintOutTimer = def.sprintOutTime;
+  if (state.sprinting || state.mantleTimer > 0) state.sprintOutTimer = def.sprintOutTime * (state.tacSprinting ? MOVE.TAC_SPRINT_OUT_MULT : 1);
   else if (state.sprintOutTimer > 0) state.sprintOutTimer = countDown(state.sprintOutTimer, dt);
   // A buffered trigger press outlives the two delays that always end in its shot.
   if (state.fireBuffer > 0 && state.sprintOutTimer <= 0 && state.reloadPhase !== RELOAD.SHELL_END) {

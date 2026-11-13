@@ -23,6 +23,8 @@ export function createSample() {
     crouchT: 0,
     onGround: true,
     sprinting: false,
+    /** Tactical sprint: the weapon is carried high. */
+    tacSprint: false,
     sliding: false,
     // movement extras from the state
     vy: 0,
@@ -92,6 +94,7 @@ export function sampleState(S, st, view, alpha) {
     S.forward = 0;
     S.strafe = 0;
     S.slideT = -1;
+    S.tacSprint = false;
     S.sprintOut = 0;
     S.ammo = def.magSize;
     S.reserve = def.reserve;
@@ -116,6 +119,7 @@ export function sampleState(S, st, view, alpha) {
   // with the same sprint-out clock once the player is on the ledge.
   const climbing = st.mantleTimer > 0;
   if (climbing) S.sprinting = true;
+  S.tacSprint = st.tacSprinting && !climbing;
   S.sprintOut = st.sprinting || climbing ? 1 : def.sprintOutTime > 0 ? Math.min(1, down(st.sprintOutTimer, back) / def.sprintOutTime) : 0;
   S.ammo = st.ammo[st.slot];
   S.reserve = st.reserve[st.slot];

@@ -12,6 +12,8 @@ import { ACTIONS, actionDef, cleanBindings, defaultBindings, keyLabel, isBindabl
 const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'loadout']);
 /** A trackpad or a free-spinning wheel sends bursts: one weapon change per this many ms. */
 const WHEEL_GAP_MS = 140;
+/** Hold-to-sprint mode: two sprint presses this close make a tactical sprint. */
+const DOUBLE_TAP_MS = 300;
 
 function isEditable(target) {
   if (!target || typeof target !== 'object') return false;
@@ -38,6 +40,9 @@ export function createInput({ ctx, win, doc }) {
   let adsLatched = false;
   let crouchLatched = false;
   let sprintLatched = false;
+  /** Tactical sprint (CONTRACT 5.2 rule 2): sends BUTTON.TAC_SPRINT for as long as the sprint goes on. */
+  let tacLatched = false;
+  let lastSprintPress = -Infinity;
   let pressLatch = 0;
   let lookX = 0;
   let lookY = 0;
@@ -99,6 +104,7 @@ export function createInput({ ctx, win, doc }) {
         // Nothing pressed for the game may leak into (or back out of) the UI.
         clearLatches();
         sprintLatched = false;
+        tacLatched = false;
         pressLatch = 0;
         lookX = 0;
         lookY = 0;
@@ -125,15 +131,32 @@ export function createInput({ ctx, win, doc }) {
       if ((bits & BUTTON.FORWARD) === 0) sprintLatched = false;
       else bits |= BUTTON.SPRINT;
     }
+    // Tactical sprint lasts exactly as long as the sprint it was started on.
+    if (tacLatched) {
+      if ((bits & BUTTON.SPRINT) === 0 || (bits & BUTTON.FORWARD) === 0) tacLatched = false;
+      else bits |= BUTTON.TAC_SPRINT;
+    }
     return bits;
   }
 
   function pressBit(bit) {
     if (bit === BUTTON.SPRINT) {
       clearLatches(); // a toggled aim or crouch must never block sprinting
-      if (sprintToggle()) sprintLatched = true;
+      const now = performance.now();
+      if (sprintToggle()) {
+        // Tap mode: a press while the sprint is already on makes it tactical.
+        if (sprintLatched) tacLatched = true;
+        sprintLatched = true;
+      } else if (now - lastSprintPress < DOUBLE_TAP_MS) {
+        // Hold mode: a double tap, held.
+        tacLatched = true;
+      }
+      lastSprintPress = now;
     }
-    if (bit === BUTTON.ADS || bit === BUTTON.FIRE) sprintLatched = false;
+    if (bit === BUTTON.ADS || bit === BUTTON.FIRE) {
+      sprintLatched = false;
+      tacLatched = false;
+    }
     if (bit === BUTTON.CROUCH && ctx.settings.get('crouchToggle')) {
       crouchLatched = !crouchLatched;
       if (!crouchLatched) return;
@@ -287,6 +310,7 @@ export function createInput({ ctx, win, doc }) {
     heldCodes.clear();
     pressLatch = 0;
     sprintLatched = false;
+    tacLatched = false;
     releaseScoreboard();
   }
 
@@ -341,10 +365,12 @@ export function createInput({ ctx, win, doc }) {
     events.on(EV.LOCAL_DIED, () => {
       clearLatches();
       sprintLatched = false;
+      tacLatched = false;
     }),
     events.on(EV.LOCAL_SPAWNED, () => {
       clearLatches();
       sprintLatched = false;
+      tacLatched = false;
     }),
     events.on(EV.APP_STATE, () => {
       refreshMode();

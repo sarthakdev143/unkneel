@@ -71,8 +71,9 @@ export const BUTTON = Object.freeze({
   MELEE: 1024,
   LETHAL: 2048,
   TACTICAL: 4096,
+  TAC_SPRINT: 8192, // tactical sprint: set by the client on a second sprint press (CONTRACT 5.2 rule 2)
 });
-export const BUTTON_MASK = 8191;
+export const BUTTON_MASK = 16383;
 export const PITCH_LIMIT = (89 * Math.PI) / 180;
 /** Angles in an InputCmd are rounded to this many decimals BEFORE prediction. */
 export const ANGLE_DECIMALS = 5;
@@ -130,6 +131,13 @@ export const MOVE = Object.freeze({
   STRIDE_SPRINT: 2.05,
   STRIDE_CROUCH: 1.25,
   HARD_LANDING_SPEED: 9, // landSpeed above this is a "hard" landing (heavier FX)
+  // Tactical sprint: TAC_SPRINT held on a sprint (CONTRACT 5.2 rule 2). The fastest weapon (P9,
+  // mobility 1.08) runs 8.94 m/s: never faster than a slide.
+  TAC_SPRINT_MULT: 1.2,
+  TAC_SPRINT_TIME: 3, // seconds of a full charge
+  TAC_RECHARGE_TIME: 4.5, // seconds from empty to full while not tactical sprinting
+  TAC_SPRINT_MIN: 0.5, // charge needed to start one
+  TAC_SPRINT_OUT_MULT: 1.6, // the weapon comes up this much slower than after a sprint
   // Mantle: JUMP + FORWARD at a ledge climbs onto it (CONTRACT 5.2 rule 12).
   MANTLE_MIN: 0.5, // lowest ledge above the feet a grounded mantle takes (below it: step-up or a jump)
   MANTLE_MAX: 1.6, // highest ledge above the feet, from the ground

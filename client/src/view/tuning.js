@@ -33,6 +33,8 @@ const LONG_GUN = {
   // High enough that the firing hand and the top of the magazine are in the frame; the sights stay under the crosshair.
   hip: { p: [0.125, -0.187, -0.31], r: [3.5, 5.5, -2.5] },
   sprint: { p: [-0.093, 0, 0.07], r: [-5, 45, 19.5] },
+  /** Added to the sprint pose by a tactical sprint: muzzle high, the gun across the chest. */
+  tacSprint: { p: [0.05, 0.075, -0.02], r: [38, -26, -12] },
   slide: { p: [-0.04, -0.03, 0.02], r: [4, 6, 20] },
   /** Gun pose while a magazine is being changed. */
   reload: { p: [-0.035, 0.05, 0.02], r: [13, 4, -26] },
@@ -57,6 +59,8 @@ const LONG_GUN = {
 const HANDGUN = {
   hip: { p: [0.07, -0.105, -0.3], r: [2.5, 3.5, -2] },
   sprint: { p: [-0.01, 0.012, 0.035], r: [-9, 18, 14] },
+  /** Added to the sprint pose by a tactical sprint: the pistol up by the shoulder. */
+  tacSprint: { p: [0.01, 0.06, 0.0], r: [40, -10, -8] },
   slide: { p: [-0.03, -0.02, 0.02], r: [3, 4, 16] },
   reload: { p: [-0.02, 0.1, 0.0], r: [24, 10, -24] },
   adsFov: 42,

@@ -750,6 +750,8 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {boolean} crouched       hull is at crouch height (true while sliding)
  * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
  * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
+ * @property {boolean} tacSprinting    tactical sprint is active (implies sprinting)
+ * @property {number} tacCharge       seconds of tactical sprint left in the charge (full = MOVE.TAC_SPRINT_TIME)
  * @property {boolean} sliding
  * @property {number} slideTimer      seconds left in the slide
  * @property {number} slideCooldown   seconds until another slide may start
@@ -1569,7 +1571,7 @@ same way, so a vanished client never lingers as a ghost.
   client recovers with its next message) and one rate-limit violation is counted (so a client
   that skips numbers to pick favourable spread seeds is disconnected). Implemented once, as
   `pushCmds` in `shared/cmdQueue.js`.
-- `buttons`: `BUTTON` bits (13 bits, `BUTTON_MASK` = 8191).
+- `buttons`: `BUTTON` bits (14 bits, `BUTTON_MASK` = 16383).
 - `yaw`, `pitch`: radians, **rounded to `ANGLE_DECIMALS` (5) decimals by the client before it
   predicts with them** (`roundTo(wrapAngle(yaw), 5)`, `roundTo(clamp(pitch, ±PITCH_LIMIT), 5)`), so
   both sides step with bit-identical numbers. The server re-wraps / clamps (`readCmd`), which
@@ -1610,29 +1612,30 @@ same way, so a vanished client never lingers as a ghost.
 
 | # | field | kind | # | field | kind | # | field | kind |
 |---|---|---|---|---|---|---|---|---|
-| 0 | `id` | `n` | 21 | `slideDirZ` | `n` | 45 | `fireCooldown` | `n` |
-| 1 | `team` | `n` | 22 | `mantleTimer` | `n` | 46 | `fireBuffer` | `n` |
-| 2 | `alive` | `b` | 23 | `mantleTotal` | `n` | 47 | `sprintOutTimer` | `n` |
-| 3 | `health` | `n` | 24 | `mantleX0` | `n` | 48 | `adsProgress` | `n` |
-| 4 | `spawnProt` | `n` | 25 | `mantleY0` | `n` | 49 | `aiming` | `b` |
-| 5 | `x` | `n` | 26 | `mantleZ0` | `n` | 50 | `bloom` | `n` |
-| 6 | `y` | `n` | 27 | `mantleX1` | `n` | 51 | `burstShots` | `n` |
-| 7 | `z` | `n` | 28 | `mantleY1` | `n` | 52 | `burstTimer` | `n` |
-| 8 | `vx` | `n` | 29 | `mantleZ1` | `n` | 53 | `cycleTimer` | `n` |
-| 9 | `vy` | `n` | 30 | `fallPeakY` | `n` | 54 | `reloadPhase` | `n` |
-| 10 | `vz` | `n` | 31 | `stepDist` | `n` | 55 | `reloadTimer` | `n` |
-| 11 | `yaw` | `n` | 32 | `groundSurface` | `n` | 56 | `reloadEmpty` | `b` |
-| 12 | `pitch` | `n` | 33 | `prevButtons` | `n` | 57 | `reloadInserted` | `b` |
-| 13 | `onGround` | `b` | 34 | `lastSeq` | `n` | 58 | `lethalCount` | `n` |
-| 14 | `crouched` | `b` | 35–36 | `weapons` | `w2` | 59 | `tacticalCount` | `n` |
-| 15 | `crouchT` | `n` | 37 | `tactical` | `e` | 60 | `equipPhase` | `n` |
-| 16 | `sprinting` | `b` | 38 | `slot` | `n` | 61 | `equipKind` | `n` |
-| 17 | `sliding` | `b` | 39 | `nextSlot` | `n` | 62 | `equipTimer` | `n` |
-| 18 | `slideTimer` | `n` | 40 | `switchTimer` | `n` | 63 | `cookTimer` | `n` |
-| 19 | `slideCooldown` | `n` | 41–42 | `ammo` | `n2` | 64 | `meleeTimer` | `n` |
-| 20 | `slideDirX` | `n` | 43–44 | `reserve` | `n2` |  |  |  |
+| 0 | `id` | `n` | 22 | `slideDirX` | `n` | 47 | `fireCooldown` | `n` |
+| 1 | `team` | `n` | 23 | `slideDirZ` | `n` | 48 | `fireBuffer` | `n` |
+| 2 | `alive` | `b` | 24 | `mantleTimer` | `n` | 49 | `sprintOutTimer` | `n` |
+| 3 | `health` | `n` | 25 | `mantleTotal` | `n` | 50 | `adsProgress` | `n` |
+| 4 | `spawnProt` | `n` | 26 | `mantleX0` | `n` | 51 | `aiming` | `b` |
+| 5 | `x` | `n` | 27 | `mantleY0` | `n` | 52 | `bloom` | `n` |
+| 6 | `y` | `n` | 28 | `mantleZ0` | `n` | 53 | `burstShots` | `n` |
+| 7 | `z` | `n` | 29 | `mantleX1` | `n` | 54 | `burstTimer` | `n` |
+| 8 | `vx` | `n` | 30 | `mantleY1` | `n` | 55 | `cycleTimer` | `n` |
+| 9 | `vy` | `n` | 31 | `mantleZ1` | `n` | 56 | `reloadPhase` | `n` |
+| 10 | `vz` | `n` | 32 | `fallPeakY` | `n` | 57 | `reloadTimer` | `n` |
+| 11 | `yaw` | `n` | 33 | `stepDist` | `n` | 58 | `reloadEmpty` | `b` |
+| 12 | `pitch` | `n` | 34 | `groundSurface` | `n` | 59 | `reloadInserted` | `b` |
+| 13 | `onGround` | `b` | 35 | `prevButtons` | `n` | 60 | `lethalCount` | `n` |
+| 14 | `crouched` | `b` | 36 | `lastSeq` | `n` | 61 | `tacticalCount` | `n` |
+| 15 | `crouchT` | `n` | 37–38 | `weapons` | `w2` | 62 | `equipPhase` | `n` |
+| 16 | `sprinting` | `b` | 39 | `tactical` | `e` | 63 | `equipKind` | `n` |
+| 17 | `tacSprinting` | `b` | 40 | `slot` | `n` | 64 | `equipTimer` | `n` |
+| 18 | `tacCharge` | `n` | 41 | `nextSlot` | `n` | 65 | `cookTimer` | `n` |
+| 19 | `sliding` | `b` | 42 | `switchTimer` | `n` | 66 | `meleeTimer` | `n` |
+| 20 | `slideTimer` | `n` | 43–44 | `ammo` | `n2` |  |  |  |
+| 21 | `slideCooldown` | `n` | 45–46 | `reserve` | `n2` |  |  |  |
 
-Total wire length: 65 elements.
+Total wire length: 67 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -1832,6 +1835,14 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    `state.sprinting` is cleared at the end of the tick in which the player leaves the ground
    (jump or ledge), so the flag is never true while airborne (`PFLAG.SPRINTING`, the HUD and the
    viewmodel never see a "sprinting" jump); the acceleration of that tick still used sprint speed.
+   **Tactical sprint**: while sprinting with `TAC_SPRINT` held (the client sets it on a second
+   sprint press during a sprint, or a held double tap in hold mode, and keeps it for that
+   sprint), `tacSprinting` is on when `tacCharge >= TAC_SPRINT_MIN` (to start) or `> 0` (to go
+   on); the target speed is × `TAC_SPRINT_MULT` (8.94 m/s at most, never above `SLIDE_SPEED`),
+   `tacCharge` runs down by `dt` and the tactical sprint ends at 0. Off a tactical sprint the
+   charge refills by `dt · TAC_SPRINT_TIME / TAC_RECHARGE_TIME` up to `TAC_SPRINT_TIME` (a spawn
+   starts full). It ends with the sprint (and on leaving the ground or mantling), and the
+   weapon then comes up `TAC_SPRINT_OUT_MULT` times slower (5.3: `sprintOutTimer`).
 3. **Acceleration**: on the ground the velocity moves in a straight line toward the wish velocity
    by at most `ACCEL_GROUND·dt` (`DECEL_GROUND·dt` when there is no input or when the wish
    opposes the current velocity) and lands exactly on it when within reach (a stop ends at
@@ -4341,8 +4352,8 @@ NAME_MAX = 16
 CHAT_MAX = 120
 ROOM_CODE_LENGTH = 5
 ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-BUTTON = {FORWARD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, SPRINT: 64, FIRE: 128, ADS: 256, RELOAD: 512, MELEE: 1024, LETHAL: 2048, TACTICAL: 4096}
-BUTTON_MASK = 8191
+BUTTON = {FORWARD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, SPRINT: 64, FIRE: 128, ADS: 256, RELOAD: 512, MELEE: 1024, LETHAL: 2048, TACTICAL: 4096, TAC_SPRINT: 8192}
+BUTTON_MASK = 16383
 ANGLE_DECIMALS = 5
 CMD_QUEUE_MAX = 30
 CMD_CATCHUP_PER_TICK = 3
@@ -4355,7 +4366,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_TIME: 3, TAC_RECHARGE_TIME: 4.5, TAC_SPRINT_MIN: 0.5, TAC_SPRINT_OUT_MULT: 1.6, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25

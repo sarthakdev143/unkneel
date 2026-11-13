@@ -393,6 +393,8 @@
  * @property {boolean} crouched       hull is at crouch height (true while sliding)
  * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
  * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
+ * @property {boolean} tacSprinting    tactical sprint is active (implies sprinting)
+ * @property {number} tacCharge       seconds of tactical sprint left in the charge (full = MOVE.TAC_SPRINT_TIME)
  * @property {boolean} sliding
  * @property {number} slideTimer      seconds left in the slide
  * @property {number} slideCooldown   seconds until another slide may start

@@ -100,7 +100,7 @@ test('build identity and the state fields the revised rules need', () => {
   assert.equal(PROTOCOL_VERSION, 2);
   const names = PLAYER_STATE_FIELDS.map((f) => f[0]);
   assert.ok(names.includes('aiming') && names.indexOf('aiming') === names.indexOf('adsProgress') + 1);
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 65);
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 67);
   // The mantle (CONTRACT 5.2 rule 12) lives entirely in networked fields, right after the slide's.
   assert.deepEqual(names.slice(names.indexOf('slideDirZ') + 1, names.indexOf('slideDirZ') + 9), ['mantleTimer', 'mantleTotal', 'mantleX0', 'mantleY0', 'mantleZ0', 'mantleX1', 'mantleY1', 'mantleZ1']);
   const s = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });

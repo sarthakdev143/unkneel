@@ -130,16 +130,18 @@ export function createViewmodel() {
     const adsT = smooth(S.ads);
     const sp = layers.sprint * (1 - adsT);
     const sl = layers.slide * (1 - adsT);
+    const tc = layers.tac * sp;
+    const tac = tune.tacSprint;
     gun.p.set(
-      hip.p[0] + tune.sprint.p[0] * sp + tune.slide.p[0] * sl,
-      hip.p[1] + tune.sprint.p[1] * sp + tune.slide.p[1] * sl,
-      hip.p[2] + tune.sprint.p[2] * sp + tune.slide.p[2] * sl,
+      hip.p[0] + tune.sprint.p[0] * sp + tac.p[0] * tc + tune.slide.p[0] * sl,
+      hip.p[1] + tune.sprint.p[1] * sp + tac.p[1] * tc + tune.slide.p[1] * sl,
+      hip.p[2] + tune.sprint.p[2] * sp + tac.p[2] * tc + tune.slide.p[2] * sl,
     );
     quatFromYXZ(
       gun.q,
-      (hip.r[0] + tune.sprint.r[0] * sp + tune.slide.r[0] * sl) * DEG,
-      (hip.r[1] + tune.sprint.r[1] * sp + tune.slide.r[1] * sl) * DEG,
-      (hip.r[2] + tune.sprint.r[2] * sp + tune.slide.r[2] * sl) * DEG,
+      (hip.r[0] + tune.sprint.r[0] * sp + tac.r[0] * tc + tune.slide.r[0] * sl) * DEG,
+      (hip.r[1] + tune.sprint.r[1] * sp + tac.r[1] * tc + tune.slide.r[1] * sl) * DEG,
+      (hip.r[2] + tune.sprint.r[2] * sp + tac.r[2] * tc + tune.slide.r[2] * sl) * DEG,
     );
     if (adsT > 0) {
       // Onto the sight line: the sight anchor ends exactly on the eye, looking down -Z.
