@@ -1245,6 +1245,7 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {boolean} showFps          default false
  * @property {boolean} showPing         default true
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
+ * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'Wheel' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */

@@ -15,11 +15,22 @@ import { applyShaderPatches, restoreShaderPatches } from '../client/src/render/s
 import { skyShaderPatchable } from '../client/src/render/sky.js';
 import { createEngine, QUALITY as EXPORTED_QUALITY } from '../client/src/render/index.js';
 
+/**
+ * Feed the governor `seconds` of frames. `frameMs` is a number or a function of the current ratio
+ * (a fill-bound GPU: fewer pixels, faster frames).
+ */
 const run = (governor, seconds, frameMs) => {
   let changes = 0;
-  for (let t = 0; t < seconds; t += frameMs / 1000) if (governor.update(frameMs / 1000)) changes += 1;
+  const at = (v) => (typeof v === 'function' ? v(governor.ratio) : v);
+  for (let t = 0; t < seconds; ) {
+    const ms = at(frameMs);
+    if (governor.update(ms / 1000)) changes += 1;
+    t += ms / 1000;
+  }
   return changes;
 };
+/** A GPU whose frame time is all pixels: 30 ms at ratio 1.5, a quarter of that at half the ratio. */
+const fillBound = (r) => 30 * (r / 1.5) ** 2;
 
 test('QUALITY is the table of CONTRACT 9.4', () => {
   assert.deepEqual(Object.keys(QUALITY), ['low', 'medium', 'high', 'ultra']);
@@ -59,17 +70,58 @@ test('auto: software, unknown and weak integrated GPUs are low, strong integrate
 test('governor: down 10% after 1.5 s above 20 ms, never below the floor', () => {
   const g = createGovernor();
   g.reset(1.5);
-  assert.equal(run(g, 1.2, 30), 0, 'not yet after 1.2 s');
-  assert.equal(run(g, 1.0, 30), 1, 'one step once 1.5 s have passed');
+  assert.equal(run(g, 1.2, fillBound), 0, 'not yet after 1.2 s');
+  assert.equal(run(g, 1.0, fillBound), 1, 'one step once 1.5 s have passed');
   assert.ok(Math.abs(g.ratio - 1.35) < 1e-9);
-  run(g, 120, 30);
+  // a GPU that is slow at any ratio, but faster with every step down, ends at the floor
+  run(g, 120, (r) => 20 + 60 * r * r);
   assert.equal(g.ratio, PIXEL_RATIO_MIN);
+  // a fill-bound one stops where the budget holds
+  const f = createGovernor();
+  f.reset(1.5);
+  run(f, 60, fillBound);
+  assert.ok(f.ratio < 1.35 && fillBound(f.ratio) <= 20.5, `settled at ${f.ratio.toFixed(2)} (${fillBound(f.ratio).toFixed(1)} ms)`);
+});
+
+test('governor: fewer pixels that do not buy frames are taken back', () => {
+  // A laptop limited by geometry and the CPU: 25 ms a frame at any resolution.
+  const g = createGovernor();
+  g.reset(1.0);
+  run(g, 2, 25);
+  assert.ok(g.ratio < 1, 'one step is tried');
+  run(g, 3, 25);
+  assert.equal(g.ratio, 1, 'and undone: the frames did not get faster');
+  run(g, 60, 25);
+  assert.equal(g.ratio, 1, 'no lower ratio is tried again for a while');
+});
+
+test('governor: after a fight it climbs back to full resolution even when the display never reads under 12 ms', () => {
+  // Heavy smoke: fill-bound, so it steps down. Then the quiet 25 ms frame of a laptop limited elsewhere.
+  const g = createGovernor();
+  g.reset(1.0);
+  run(g, 10, (r) => 45 * r * r);
+  assert.ok(g.ratio < 0.8, `dipped to ${g.ratio.toFixed(2)} in the fight`);
+  run(g, 60, 25);
+  assert.equal(g.ratio, 1, 'probes back up, each one free');
+});
+
+test('governor: a probe that costs frames is taken back, and the next one waits longer', () => {
+  // A GPU at its limit: 20.5 ms at ratio 0.9, under budget one step lower.
+  const g = createGovernor();
+  g.reset(1.0);
+  const ms = (r) => 20.5 * (r / 0.9) ** 2;
+  run(g, 20, ms);
+  const settled = g.ratio;
+  assert.ok(settled < 0.9 && ms(settled) <= 20, `settled at ${settled.toFixed(2)}`);
+  const changes = run(g, 120, ms);
+  assert.ok(changes <= 10, `${changes} changes in two minutes: the back-off spaces the probes out`);
+  assert.ok(Math.abs(g.ratio - settled) < 1e-9, 'and every probe is taken back');
 });
 
 test('governor: up 5% after 5 s under 12 ms, never above the cap', () => {
   const g = createGovernor();
   g.reset(1.0);
-  run(g, 5, 30);
+  run(g, 5, (r) => 30 * r * r);
   const low = g.ratio;
   assert.ok(low < 1);
   // The smoothed frame time needs a moment to come down, then 5 s under 12 ms.
@@ -80,23 +132,17 @@ test('governor: up 5% after 5 s under 12 ms, never above the cap', () => {
   assert.equal(g.ratio, 1.0);
 });
 
-test('governor: a vsync-locked display is probed upward, and a failed probe backs off', () => {
+test('governor: a vsync-locked display is probed upward', () => {
   const g = createGovernor();
   g.reset(1.0);
-  run(g, 2, 30);
+  run(g, 4, (r) => 40 * r * r);
   const low = g.ratio;
   assert.ok(low < 1);
   // 16.7 ms can never read "under 12 ms": the ratio must still recover.
   run(g, 12, 16.7);
-  assert.ok(g.ratio > low, 'probed up after a steady stretch');
-  const probed = g.ratio;
-  run(g, 2.0, 30);
-  assert.ok(g.ratio < probed, 'the probe is taken back when it costs frames');
-  const after = g.ratio;
-  run(g, 12, 16.7);
-  assert.equal(g.ratio, after, 'the next probe waits twice as long');
-  run(g, 12, 16.7);
-  assert.ok(g.ratio > after);
+  assert.ok(g.ratio > low, 'probed up');
+  run(g, 60, 16.7);
+  assert.equal(g.ratio, 1);
 });
 
 test('governor: hitches and the grace period are not counted', () => {

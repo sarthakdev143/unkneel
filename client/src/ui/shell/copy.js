@@ -36,6 +36,7 @@ export const SETTING_NOTES = Object.freeze({
   adsToggle: 'Hold the aim button to aim, or press once to stay aimed.',
   crouchToggle: 'Hold the crouch key to stay low, or press once to switch stance.',
   sprintToggle: 'Tap: press once and keep sprinting while you move forward. Hold: sprint only while the key is down.',
+  enemyHighlight: 'A red edge glow on enemies so they stand out against busy or shaded backgrounds.',
   bindings: 'Rebind every action to a key, mouse button or the wheel.',
   fov: 'Horizontal field of view at 16:9. Wider shows more and makes distant targets smaller.',
   quality: 'Auto picks a preset for this machine and adjusts resolution to hold the frame rate. Texture and baked-light detail apply at the next map load.',

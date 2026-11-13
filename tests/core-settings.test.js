@@ -23,7 +23,7 @@ test('defaults cover every key of the Settings typedef', () => {
   const { settings } = make();
   assert.deepEqual(SETTING_KEYS, [
     'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
-    'muted', 'quality', 'adsToggle', 'crouchToggle', 'showFps', 'showPing', 'sprintToggle', 'bindings',
+    'muted', 'quality', 'adsToggle', 'crouchToggle', 'showFps', 'showPing', 'sprintToggle', 'enemyHighlight', 'bindings',
   ]);
   const all = settings.getAll();
   assert.equal(all.callsign, '');

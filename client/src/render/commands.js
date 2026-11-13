@@ -22,6 +22,7 @@ export function registerEngineCommands(ctx, parts) {
       auto: quality.auto,
       pixelRatio: quality.pixelRatio,
       frameMs: Math.round(governor.frameMs * 10) / 10,
+      trial: governor.trial,
       post: parts.getPost()?.describe() ?? null,
       shadow: shadowRig.info(),
       lights: lights.info(),

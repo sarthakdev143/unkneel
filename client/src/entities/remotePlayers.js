@@ -16,6 +16,9 @@ const HALF_RATE_RANGE = 45;
 const TAG_RANGE = 120;
 const _v = new THREE.Vector3();
 const NO_VIEWS = Object.freeze([]);
+/** Enemy highlight colour (linear light, a warm red) and the strength of each setting. */
+export const ENEMY_RIM = Object.freeze([1.0, 0.16, 0.1]);
+export const HIGHLIGHT_STRENGTH = Object.freeze({ off: 0, subtle: 0.5, strong: 1.1 });
 
 /**
  * @param {{ctx: any, pool: {acquire: (team: number, weaponId: string, lod: number) => any, release: (soldier: any) => void}, tags: ReturnType<import('./nameTags.js').createNameTags>}} env
@@ -28,6 +31,9 @@ export function createRemotePlayers(env) {
   const list = [];
   const hit = createRayHit();
   let frameNo = 0;
+  /** Strength of the enemy highlight from the setting (read once a frame). */
+  let highlightNow = HIGHLIGHT_STRENGTH.subtle;
+  const highlight = () => highlightNow;
   /** Distance below which the full-detail mesh is used (set from the quality preset). */
   let lodNear = 22;
   // Pooled payloads (CONTRACT 2.5: consumers copy what they need).
@@ -162,6 +168,8 @@ export function createRemotePlayers(env) {
     const scene = ctx.engine?.scene;
     if (!game || !scene) return;
     frameNo++;
+    const setting = ctx.settings?.get?.('enemyHighlight');
+    highlightNow = HIGHLIGHT_STRENGTH[setting] ?? HIGHLIGHT_STRENGTH.subtle;
     const views = game.getRemotePlayers?.() || NO_VIEWS;
     const cam = ctx.engine.camera?.position;
     const target = game.getCrosshairTarget?.() || null;
@@ -201,6 +209,9 @@ export function createRemotePlayers(env) {
       const soldier = e.soldier;
       if (soldier.team !== view.team) soldier.setTeam(view.team);
       if (soldier.lod !== lod) soldier.setLod(lod);
+      // Enemy highlight: a little stronger far away, where the silhouette is a few pixels tall.
+      const hi = view.enemy ? highlight() : 0;
+      soldier.setHighlight(ENEMY_RIM[0], ENEMY_RIM[1], ENEMY_RIM[2], hi > 0 ? hi * (0.7 + 0.5 * Math.min(1, Math.max(0, (dist - 8) / 32))) : 0);
       const animator = soldier.animator;
       animator.setPose(view);
       if (!e.shown) {

@@ -22,6 +22,7 @@ const FRAG_PARS = /* glsl */ `
 varying vec4 vSurf;
 varying vec3 vKitPos;
 uniform float kitFade;
+uniform vec4 kitRim;
 float kitHash( vec3 p ) {
 	p = fract( p * 0.3183099 + 0.1 );
 	p *= 17.0;
@@ -102,18 +103,37 @@ const FRAG_MAIN = /* glsl */ `
 }
 `;
 
+/**
+ * Enemy highlight: an edge glow (view-angle rim) added to the emitted light, so an enemy's
+ * silhouette reads against a busy or shaded background at any resolution. kitRim = (rgb, strength);
+ * a strength of 0 (team mates, the setting off) costs one branch.
+ */
+const FRAG_RIM = /* glsl */ `
+if ( kitRim.a > 0.0 ) {
+	float kitFacing = clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
+	float kitEdge = pow( 1.0 - kitFacing, 3.5 );
+	// a whisper of fill so a soldier facing you still reads, the rest on the silhouette edge
+	totalEmissiveRadiance += kitRim.rgb * ( kitRim.a * ( 0.035 + 1.6 * kitEdge ) );
+}
+`;
+
 const ANCHOR_VERT_PARS = '#include <common>';
 const ANCHOR_VERT_MAIN = '#include <begin_vertex>';
 const ANCHOR_FRAG_MAIN = '#include <clearcoat_normal_fragment_begin>';
+const ANCHOR_FRAG_EMISSIVE = '#include <emissivemap_fragment>';
 
 function patch(shader, material) {
   const { vertexShader: vs, fragmentShader: fs } = shader;
-  if (!vs.includes(ANCHOR_VERT_PARS) || !vs.includes(ANCHOR_VERT_MAIN) || !fs.includes(ANCHOR_VERT_PARS) || !fs.includes(ANCHOR_FRAG_MAIN)) {
+  if (!vs.includes(ANCHOR_VERT_PARS) || !vs.includes(ANCHOR_VERT_MAIN) || !fs.includes(ANCHOR_VERT_PARS) || !fs.includes(ANCHOR_FRAG_MAIN) || !fs.includes(ANCHOR_FRAG_EMISSIVE)) {
     throw new Error('characters: the standard shader no longer has the chunks the soldier material extends');
   }
   shader.uniforms.kitFade = material.userData.kitFade;
+  shader.uniforms.kitRim = material.userData.kitRim;
   shader.vertexShader = vs.replace(ANCHOR_VERT_PARS, `${ANCHOR_VERT_PARS}\n${VERT_PARS}`).replace(ANCHOR_VERT_MAIN, `${ANCHOR_VERT_MAIN}\n${VERT_MAIN}`);
-  shader.fragmentShader = fs.replace(ANCHOR_VERT_PARS, `${ANCHOR_VERT_PARS}\n${FRAG_PARS}`).replace(ANCHOR_FRAG_MAIN, `${FRAG_MAIN}\n${ANCHOR_FRAG_MAIN}`);
+  shader.fragmentShader = fs
+    .replace(ANCHOR_VERT_PARS, `${ANCHOR_VERT_PARS}\n${FRAG_PARS}`)
+    .replace(ANCHOR_FRAG_MAIN, `${FRAG_MAIN}\n${ANCHOR_FRAG_MAIN}`)
+    .replace(ANCHOR_FRAG_EMISSIVE, `${ANCHOR_FRAG_EMISSIVE}\n${FRAG_RIM}`);
 }
 
 /**
@@ -146,7 +166,7 @@ export function createKitMaterials(ctx) {
     const mat = src ? src.clone() : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
     mat.name = 'soldier';
     mat.vertexColors = true;
-    mat.userData = { kitFade: { value: 1 }, fromFinish: !!src };
+    mat.userData = { kitFade: { value: 1 }, kitRim: { value: new THREE.Vector4(0, 0, 0, 0) }, fromFinish: !!src };
     const baseCompile = mat.onBeforeCompile;
     const baseKey = mat.customProgramCacheKey;
     mat.onBeforeCompile = function onBeforeCompile(shader, renderer) {

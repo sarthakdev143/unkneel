@@ -106,6 +106,10 @@ export function createSoldier(env, opts) {
       lod = l;
       mesh.geometry = soldierGeometry(lod, team);
     },
+    /** Enemy highlight (kitMaterial.js): an edge glow of this colour; strength 0 turns it off. */
+    setHighlight(r, g, b, strength) {
+      material.userData.kitRim.value.set(r, g, b, strength > 0 ? strength : 0);
+    },
     /** 1 = solid, 0 = gone (screen-space dissolve, see kitMaterial.js). */
     setFade(f) {
       material.userData.kitFade.value = f;
