@@ -183,9 +183,10 @@ test('maps: no jump or drop from the ground players walk to lands on a player cl
 /**
  * Highest surface a gap jump may add to the ground players walk (and climb) to, per map: the
  * containment a map designer signs off. Drydock: the container tops at deck height beside the deck.
- * null: not contained yet (a todo, reported but not failing).
+ * Sandhaven: its rooftop layer (3.2 m terraces, their parapets, the ruin's surviving slab at 4.25 m),
+ * never the town's upper roofs and wall tops. null: not contained yet (a todo, reported but not failing).
  */
-const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: null };
+const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: 4.45 };
 
 /** Nodes of `seen` with a neighbouring column that has no node at the same height: where a jump can start. */
 function edgeNodes(grid, seen) {

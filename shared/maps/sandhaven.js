@@ -956,6 +956,10 @@ function ruinHalf(b, east) {
   b.box([-5.9, 0, 19.4], [-4.6, 1.2, 19.9], S, o);
   b.box([-1.8, 0, 19.4], [0, 2.8, 19.9], S, o);
   b.box([-1.1, 2.8, 19.4], [0, 3.5, 19.9], S, o);
+  // The tall corner is no perch: from the stepped wall and the surviving slab a jump reaches its 5 m
+  // tops, and from there the town's roofs (tests/shared-reach).
+  b.clip([-9.5, 5, 21.2], [-9, 6.2, 23]);
+  b.clip([-8, 5, 19.4], [-6.8, 6.2, 19.9]);
   // Cross wall between the front room and the back, and the wall under the surviving slab.
   b.box([-9, 0, 25.25], [-6.2, 3.4, 25.75], 'brick', brick);
   b.box([-9, 3.4, 25.25], [-7.6, 4, 25.75], 'brick', brick);
