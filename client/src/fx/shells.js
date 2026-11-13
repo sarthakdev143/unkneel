@@ -183,7 +183,7 @@ function createPool(ctx, geometry, material, capacity, name) {
           let moved = false;
           if (world && step > 1e-5) {
             const inv = 1 / speed;
-            if (world.raycast(S[o], S[o + 1], S[o + 2], vx * inv, vy * inv, vz * inv, step + radius, RAY.PLAYER, hit)) {
+            if (world.raycast(S[o], S[o + 1], S[o + 2], vx * inv, vy * inv, vz * inv, step + radius, RAY.OBJECT, hit)) {
               const vn = vx * hit.nx + vy * hit.ny + vz * hit.nz;
               // Reflect, lose energy, scrub along the surface.
               vx = (vx - (1 + RESTITUTION) * vn * hit.nx) * FRICTION;

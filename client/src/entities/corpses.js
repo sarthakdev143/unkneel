@@ -52,7 +52,7 @@ export function createCorpses(env) {
     // A wall or a drop within a body length: collapse on the spot instead of falling through it.
     let blocked = false;
     try {
-      blocked = !!world && (world.raycast(p.x, p.y + 0.75, p.z, ux, 0, uz, BODY_LENGTH, RAY.PLAYER, hit) || world.raycast(p.x, p.y + 0.3, p.z, ux, 0, uz, BODY_LENGTH * 0.6, RAY.PLAYER, hit));
+      blocked = !!world && (world.raycast(p.x, p.y + 0.75, p.z, ux, 0, uz, BODY_LENGTH, RAY.OBJECT, hit) || world.raycast(p.x, p.y + 0.3, p.z, ux, 0, uz, BODY_LENGTH * 0.6, RAY.OBJECT, hit));
     } catch (err) {
       env.ctx.debug?.reportError?.('characters', err);
     }

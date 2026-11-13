@@ -101,9 +101,11 @@ test('a forklift is no stepping stone: a player clip over it, too high to jump o
   mb.ground('concrete');
   mb.prop('forklift', 0, 0, 0, 0);
   const def = mb.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false });
-  const solid = def.solids.find((s) => s.kind === 'prop' && s.max[1] > 2.5);
-  assert.ok(solid, 'the clip is a solid');
+  const solid = def.solids.find((s) => s.kind === 'prop' && (s.flags & SOLID.CLIP) !== 0);
+  assert.ok(solid, 'the clip is a solid, marked as one');
+  assert.equal(def.solids.filter((s) => s.flags & SOLID.CLIP).length, 1, 'only the clip box');
   assert.equal(solid.flags & RAY.PLAYER, 0, 'movement collides with it');
+  assert.notEqual(solid.flags & RAY.OBJECT, 0, 'grenades, shells, bodies and the camera pass it');
   assert.ok(solid.flags & SOLID.BULLET_PASS && solid.flags & SOLID.NO_DECAL && solid.flags & SOLID.NO_RENDER, 'bullets, sight and decals pass, nothing draws it');
 });
 

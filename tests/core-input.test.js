@@ -315,11 +315,52 @@ test('tactical sprint: asking again while TAC_SPRINT is already sent lets go of 
   assert.equal(hold.input.getButtons() & TAC, TAC);
   hold.up('ShiftLeft');
   hold.key('ShiftLeft');
-  hold.input.getButtons(); // released and pressed again between two cmds: the press edge already shows
-  hold.up('ShiftLeft');
-  hold.key('ShiftLeft');
   const again = [hold.input.getButtons(), hold.input.getButtons()].map((b) => b & TAC);
   assert.deepEqual(again, [0, TAC], 'hold mode: a new double tap is a new press');
+  // Asked again right after that gap: the last cmd already let go, so the next one is the press.
+  hold.up('ShiftLeft');
+  hold.key('ShiftLeft');
+  hold.input.getButtons();
+  hold.up('ShiftLeft');
+  hold.key('ShiftLeft');
+  assert.deepEqual([hold.input.getButtons(), hold.input.getButtons()].map((b) => b & TAC), [TAC, TAC]);
+});
+
+test('tactical sprint follows the predicted state: no cut while it runs, a lost request is pressed again, a spent one ends', () => {
+  const TAC = BUTTON.TAC_SPRINT;
+  const h = harness();
+  const st = { sprinting: true, tacSprinting: false, tacCharge: 3 };
+  h.ctx.game = { getLocalState: () => st };
+  h.lock();
+  h.key('KeyW');
+  const tap = () => {
+    h.key('ShiftLeft');
+    h.up('ShiftLeft');
+  };
+  const cmds = (n) => Array.from({ length: n }, () => h.input.getButtons() & TAC);
+  tap();
+  h.input.getButtons();
+  tap(); // tactical
+  assert.deepEqual(cmds(1), [TAC]);
+  st.tacSprinting = true;
+  // (a) A press while it runs: nothing changes (no one-cmd gap that would cut it).
+  tap();
+  assert.deepEqual(cmds(3), [TAC, TAC, TAC], 'no gap mid tactical sprint');
+  // It runs dry: the bit drops and stays down while the sprint goes on.
+  st.tacSprinting = false;
+  st.tacCharge = 0;
+  assert.deepEqual(cmds(1), [0], 'a spent tactical sprint lets go of the bit');
+  st.tacCharge = 3;
+  assert.deepEqual(cmds(4), [0, 0, 0, 0], 'and never presses it again by itself');
+  // (b) Asked for in the air (not a sprinting tick): the press is lost, so it is made again on landing.
+  st.sprinting = false;
+  tap();
+  assert.deepEqual(cmds(3), [TAC, TAC, TAC], 'held while airborne');
+  st.sprinting = true;
+  assert.deepEqual(cmds(2), [0, TAC], 'landed: let go once, then a fresh press');
+  st.tacSprinting = true; // the sim took it
+  assert.deepEqual(cmds(3), [TAC, TAC, TAC]);
+  h.input.dispose?.();
 });
 
 test('rebinding: a key moves to its new action, the wheel cycles weapons, defaults come back', () => {

@@ -4,6 +4,7 @@ import { createProjectile, createProjectileOut, launchProjectile, stepProjectile
 import { createWorld } from '../shared/sim/world.js';
 import { loadMap } from '../shared/maps/index.js';
 import { DT, PROJECTILE_RADIUS } from '../shared/constants.js';
+import { MapBuilder } from '../shared/maps/builder.js';
 import { EQUIPMENT } from '../shared/weapons.js';
 import { throwVelocity, throwOrigin } from '../shared/ballistics.js';
 
@@ -35,6 +36,22 @@ async function fly(kind, yaw, pitch, fuse) {
   }
   return { p, log };
 }
+
+test('a grenade dropped on a forklift lands on the forklift, never on the player clip over it', () => {
+  const b = new MapBuilder({ id: 'clip', name: 'Clip' });
+  b.bounds([-6, -0.5, -6], [6, 8, 6]);
+  b.ground('concrete');
+  b.prop('forklift', 0, 0, 0, 0);
+  const world = createWorld(b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false }));
+  // Dropped from 5 m over the body (top 1.25 m) and over the mast (top 2.15 m).
+  for (const [z, top] of [[0.4, 1.25], [-0.65, 2.15]]) {
+    const p = launchProjectile(createProjectile(), 1, 1, { kind: 'frag', ox: 0, oy: 5, oz: z, vx: 0, vy: 0, vz: 0, fuse: 3 });
+    const out = createProjectileOut();
+    for (let i = 0; i < 150 && !p.resting; i++) stepProjectile(p, world, DT, out);
+    assert.ok(p.resting, `z ${z}: comes to rest`);
+    assert.ok(Math.abs(p.y - (top + PROJECTILE_RADIUS)) < 0.05, `z ${z}: rests on the ${top} m top, not in the air (y ${p.y.toFixed(3)})`);
+  }
+});
 
 test('a frag flies, bounces on the ground, comes to rest and explodes when the fuse runs out', async () => {
   const { p, log } = await fly('frag', EAST, -0.5);

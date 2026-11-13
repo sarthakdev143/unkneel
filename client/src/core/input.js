@@ -5,7 +5,7 @@
 // here.
 
 import { EV } from '../../../shared/events.js';
-import { BUTTON } from '../../../shared/constants.js';
+import { BUTTON, MOVE } from '../../../shared/constants.js';
 import { ACTIONS, actionDef, cleanBindings, defaultBindings, keyLabel, isBindableCode, MAX_KEYS_PER_ACTION } from './bindings.js';
 
 /** UI actions carried by INPUT_ACTION. */
@@ -40,9 +40,15 @@ export function createInput({ ctx, win, doc }) {
   let adsLatched = false;
   let crouchLatched = false;
   let sprintLatched = false;
-  /** Tactical sprint (CONTRACT 5.2 rule 2): sends BUTTON.TAC_SPRINT for as long as the sprint goes on. */
+  /**
+   * Tactical sprint (CONTRACT 5.2 rule 2). The sim starts one on a BUTTON.TAC_SPRINT press made on a
+   * sprinting tick, so the request is held here and checked against the predicted state
+   * (ctx.game.getLocalState): tacLatched = asked for during this sprint, tacSeen = the sim started
+   * it, tacSent = the last cmd carried the bit, tacGap = let go of it for one cmd (a fresh press).
+   */
   let tacLatched = false;
-  /** A tactical sprint asked for while TAC_SPRINT is already sent: the next cmd lets go of it, so the sim sees a fresh press. */
+  let tacSeen = false;
+  let tacSent = false;
   let tacGap = false;
   let lastSprintPress = -Infinity;
   let pressLatch = 0;
@@ -133,19 +139,38 @@ export function createInput({ ctx, win, doc }) {
       if ((bits & BUTTON.FORWARD) === 0) sprintLatched = false;
       else bits |= BUTTON.SPRINT;
     }
-    // Tactical sprint lasts exactly as long as the sprint it was started on.
+    // Tactical sprint lasts at most as long as the sprint it was started on.
+    if (tacLatched && ((bits & BUTTON.SPRINT) === 0 || (bits & BUTTON.FORWARD) === 0)) tacLatched = false;
     if (tacLatched) {
-      if ((bits & BUTTON.SPRINT) === 0 || (bits & BUTTON.FORWARD) === 0) tacLatched = false;
-      else if (tacGap) tacGap = false;
+      const s = localState();
+      if (s) {
+        if (s.tacSprinting) tacSeen = true;
+        // It ran its course (charge, a climb, a stall): the next one takes a new request.
+        else if (tacSeen) tacLatched = false;
+        // Asked for off a sprinting tick (in the air, at the end of a reload): the press was lost.
+        else if (tacSent && s.sprinting && s.tacCharge >= MOVE.TAC_SPRINT_MIN) tacGap = true;
+      }
+    }
+    if (tacLatched) {
+      if (tacGap) tacGap = false;
       else bits |= BUTTON.TAC_SPRINT;
     }
     return bits;
   }
 
+  /** The predicted local player, when there is one. */
+  function localState() {
+    return ctx.game?.getLocalState?.() || null;
+  }
+
   /** The sim starts a tactical sprint on a TAC_SPRINT press edge only (CONTRACT 5.2 rule 2). */
   function requestTac() {
-    tacGap = tacLatched;
+    // One already running: a press changes nothing (letting go of the bit would cut it).
+    if (tacLatched && localState()?.tacSprinting) return;
     tacLatched = true;
+    tacSeen = false;
+    // The bit is still being sent: let go of it for one cmd so the sim sees a press.
+    tacGap = tacSent;
   }
 
   function pressBit(bit) {
@@ -422,6 +447,7 @@ export function createInput({ ctx, win, doc }) {
       if (override) return overrideButtons;
       const bits = heldBits() | pressLatch;
       pressLatch = 0;
+      tacSent = (bits & BUTTON.TAC_SPRINT) !== 0;
       return bits;
     },
     /** @param {{dx:number, dy:number}} out mouse counts since the last call (dy > 0 = moved down) */

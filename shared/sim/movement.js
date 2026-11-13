@@ -7,7 +7,6 @@
 // player).
 
 import { BUTTON, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND, RAY, SOLID } from '../constants.js';
-import { SKIN } from './boxMove.js';
 import { WEAPONS } from '../weapons.js';
 import { moveSpeed, fallDamage } from '../ballistics.js';
 import { hullHeight } from '../pose.js';
@@ -41,10 +40,8 @@ const MANTLE_PROBE_H = MOVE.MANTLE_PROBE_H;
 const MANTLE_MIN_AIR = MOVE.MANTLE_MIN_AIR;
 /** Stair steps are no ledge: the face probe looks past them (a flight is walked, not climbed). */
 const FACE_MASK = RAY.PLAYER | SOLID.STEP;
-/** A ledge top reported by the probe sits SKIN above the surface; MANTLE_TOP is judged on the surface. */
-const TOP_SLACK = 2 * SKIN;
-/** An air mantle needs the ledge this far above where the jump would carry the feet anyway. */
-const AIR_MARGIN = 0.05;
+const TOP_SLACK = MOVE.MANTLE_TOP_SLACK;
+const AIR_MARGIN = MOVE.MANTLE_AIR_MARGIN;
 const _probe = createMoveResult();
 
 function endSlide(state, out) {
@@ -281,7 +278,7 @@ export function stepMovement(state, cmd, world, dt, out) {
     const airMin = stillRising > MANTLE_MIN_AIR ? stillRising : MANTLE_MIN_AIR;
     if (
       (grounded && tryMantle(state, cmd.yaw, world, MOVE.MANTLE_MIN, MOVE.MANTLE_MAX)) ||
-      (airborne && airMin < MOVE.MANTLE_MAX_AIR && tryMantle(state, cmd.yaw, world, airMin, MOVE.MANTLE_MAX_AIR))
+      (airborne && tryMantle(state, cmd.yaw, world, airMin, MOVE.MANTLE_MAX_AIR))
     ) {
       if (state.sliding) endSlide(state, out);
       if (grounded) out.jumped = true;

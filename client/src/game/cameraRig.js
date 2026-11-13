@@ -128,7 +128,7 @@ export function createCameraRig(g) {
     arm.z = oz;
     const world = ctx.world;
     if (!world) return dist;
-    let reach = world.raycast(px, py, pz, ox, oy, oz, dist + DEATH_WALL_GAP, RAY.PLAYER, hit) ? Math.max(0.2, hit.t - DEATH_WALL_GAP) : dist;
+    let reach = world.raycast(px, py, pz, ox, oy, oz, dist + DEATH_WALL_GAP, RAY.OBJECT, hit) ? Math.max(0.2, hit.t - DEATH_WALL_GAP) : dist;
     // The ray only knows what lies ON the line. Whatever is beside it (and the trim only the eye
     // cannot pass) must not end up against the lens either.
     while (reach > DEATH_NEAR) {

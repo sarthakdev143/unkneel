@@ -736,7 +736,7 @@ export class MapBuilder {
           surfaceIndex: surfaceIndex(wb.surface),
           tint: resolveTint(wb.surface),
           // A player clip stops movement only: bullets, sight and decals pass it.
-          flags: SOLID.PROP | SOLID.NO_RENDER | (def.bulletPass || wb.clip ? SOLID.BULLET_PASS : 0) | (wb.decals ? 0 : SOLID.NO_DECAL),
+          flags: SOLID.PROP | SOLID.NO_RENDER | (def.bulletPass || wb.clip ? SOLID.BULLET_PASS : 0) | (wb.decals ? 0 : SOLID.NO_DECAL) | (wb.clip ? SOLID.CLIP : 0),
           pen: wb.pen,
           kind: 'prop',
           prop: i,

@@ -59,7 +59,8 @@ test('testrange solids are well formed and prop collision is expanded', () => {
       const inst = map.props[s.prop];
       assert.ok(inst && PROPS[inst.type].collide);
       // A player clip box stops movement only (13.5).
-      const clip = PROPS[inst.type].boxes.some((q) => q.clip) && s.max[1] - s.min[1] > 0 && (s.flags & SOLID.NO_DECAL) !== 0 && s.min[1] > inst.y + 1e-6;
+      const clip = (s.flags & SOLID.CLIP) !== 0;
+      if (clip) assert.ok(PROPS[inst.type].boxes.some((q) => q.clip), 'only clip boxes are marked as clips');
       assert.equal((s.flags & SOLID.BULLET_PASS) !== 0, PROPS[inst.type].bulletPass || clip);
       assert.ok(s.pen > 0);
     } else {

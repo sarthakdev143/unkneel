@@ -5,23 +5,25 @@ import { loadMap } from '../shared/maps/index.js';
 import { buildReachGrid, spawnReachability } from '../shared/maps/reach.js';
 import { mapPlanSvg } from '../shared/maps/plan.js';
 import { initMaps, MAP_IDS } from '../shared/maps/index.js';
-import { MOVE } from '../shared/constants.js';
+import { MOVE, SOLID } from '../shared/constants.js';
 import { createWorld } from '../shared/sim/world.js';
 
 /** Apex of a standing jump (CONTRACT 5.2 rule 7). */
 const JUMP_APEX = (MOVE.JUMP_VELOCITY * MOVE.JUMP_VELOCITY) / (2 * MOVE.GRAVITY) - 0.055;
 /** A mantle from the ground, or a jump and an air mantle at its top; never onto a ledge above MANTLE_TOP. */
-const MANTLE = Object.freeze({ rise: Math.max(MOVE.MANTLE_MAX, JUMP_APEX + MOVE.MANTLE_MAX_AIR), top: MOVE.MANTLE_TOP + 0.002 });
+const MANTLE = Object.freeze({ rise: Math.max(MOVE.MANTLE_MAX, JUMP_APEX + MOVE.MANTLE_MAX_AIR), top: MOVE.MANTLE_TOP + MOVE.MANTLE_TOP_SLACK });
 /** Lowest container top on the maps: nothing a mantle opens may come near it. */
 const CONTAINER_TOP = 2.59;
 
 /**
  * Grow `seen` (nodes of `grid`) by every gap jump from the nodes in `from`, and by walking from where
- * they land, until nothing new is found. Over-approximates the player: any take-off speed up to
- * SLIDE_SPEED in any direction, a crouched hull, the highest arc; a jump only needs the straight
- * path along that arc to be free of solids. Returns the nodes it added.
+ * they land, until nothing new is found (`once`: one jump from `from`, no further ones). Generous to
+ * the player in speed (any take-off speed up to SLIDE_SPEED, in any direction, from anywhere: no
+ * run-up needed), hull (crouched) and arc (the highest), but a jump is a straight line seen from
+ * above whose path must be free of solids, so a jump that curves round a corner in the air is not
+ * found. Returns the nodes it added.
  */
-function jumpClosure(def, grid, seen, from) {
+function jumpClosure(def, grid, seen, from, { once = false } = {}) {
   const world = createWorld(def);
   const g = MOVE.GRAVITY;
   const v0 = Math.sqrt(2 * g * JUMP_APEX);
@@ -51,7 +53,7 @@ function jumpClosure(def, grid, seen, from) {
     const stack = [start];
     seen[start] = 1;
     added.push(start);
-    frontier.push(start);
+    if (!once) frontier.push(start);
     while (stack.length > 0) {
       const n = stack.pop();
       const col = nodeCol[n];
@@ -62,7 +64,7 @@ function jumpClosure(def, grid, seen, from) {
           if (seen[m] || !grid.canMove(n, m)) continue;
           seen[m] = 1;
           added.push(m);
-          frontier.push(m);
+          if (!once) frontier.push(m);
           stack.push(m);
         }
       }
@@ -147,6 +149,34 @@ test('maps: mantling opens no container tops, roofs or anything else at their he
       }
     }
     assert.ok(highest < CONTAINER_TOP - 0.14, `${id}: nothing a mantle opens is as high as a container (${CONTAINER_TOP} m): highest ${highest.toFixed(2)} m at ${where}`);
+  }
+});
+
+test('maps: no jump or drop from the ground players walk to lands on a player clip', async () => {
+  await initMaps({ build: true });
+  for (const id of MAP_IDS) {
+    const def = await loadMap(id);
+    const clips = def.solids.filter((s) => s.flags & SOLID.CLIP);
+    if (clips.length === 0) continue;
+    const sp = def.spawns.alpha[0] || def.spawns.ffa[0];
+    const grid = buildReachGrid(def, { jump: JUMP_APEX, mantle: MANTLE });
+    const seen = grid.flood(grid.nodeAt(sp.x, sp.y, sp.z));
+    const pos = [];
+    const near = [];
+    const onClip = (n) => {
+      grid.nodePos(n, pos);
+      return clips.some((c) => Math.abs(pos[1] - c.max[1]) < 1e-6 && pos[0] > c.min[0] - MOVE.HULL_HALF && pos[0] < c.max[0] + MOVE.HULL_HALF && pos[2] > c.min[2] - MOVE.HULL_HALF && pos[2] < c.max[2] + MOVE.HULL_HALF);
+    };
+    // Every spot within a long jump of a clip that players walk (and climb) to, and one gap jump from each.
+    for (let n = 0; n < grid.nodeCount; n++) {
+      if (!seen[n]) continue;
+      grid.nodePos(n, pos);
+      if (clips.some((c) => Math.max(c.min[0] - pos[0], pos[0] - c.max[0], c.min[2] - pos[2], pos[2] - c.max[2]) < 12)) near.push(n);
+    }
+    jumpClosure(def, grid, seen, near, { once: true });
+    const on = [];
+    for (let n = 0; n < grid.nodeCount; n++) if (seen[n] && onClip(n)) on.push(grid.nodePos(n, []).map((v) => v.toFixed(2)).join(', '));
+    assert.deepEqual(on.slice(0, 5), [], `${id}: ${on.length} clip-top spots are reachable`);
   }
 });
 

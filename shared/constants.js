@@ -131,8 +131,8 @@ export const MOVE = Object.freeze({
   STRIDE_SPRINT: 2.05,
   STRIDE_CROUCH: 1.25,
   HARD_LANDING_SPEED: 9, // landSpeed above this is a "hard" landing (heavier FX)
-  // Tactical sprint: TAC_SPRINT held on a sprint (CONTRACT 5.2 rule 2). The fastest weapon (P9,
-  // mobility 1.08) runs 8.94 m/s: never faster than a slide.
+  // Tactical sprint: a TAC_SPRINT press on a sprint starts one, held it goes on (CONTRACT 5.2 rule 2).
+  // The fastest weapon (P9, mobility 1.08) runs 8.94 m/s: never faster than a slide.
   TAC_SPRINT_MULT: 1.2,
   TAC_SPRINT_TIME: 3, // seconds of a full charge
   TAC_RECHARGE_TIME: 4.5, // seconds from empty to full while not tactical sprinting
@@ -156,6 +156,8 @@ export const MOVE = Object.freeze({
   MANTLE_AIR_VY: 3, // in the air the hands catch a ledge only below this upward speed (near the top of a jump)...
   MANTLE_CATCH_VY: 8, // ...and above this downward speed (a fall faster than this is a fall)
   MANTLE_PROBE_H: 0.02, // feet clearance above the ledge top, and thickness of the probe that finds it
+  MANTLE_AIR_MARGIN: 0.05, // an air mantle needs the ledge this far above where a rising jump carries the feet anyway
+  MANTLE_TOP_SLACK: 0.002, // the probe reports a ledge top a skin (1 mm) above its surface: MANTLE_TOP allows this much
 });
 
 // -------------------------------------------------------------- health ----
@@ -260,11 +262,13 @@ export const SOLID = Object.freeze({
   PROP: 8, // generated from a prop instance by MapBuilder.finish()
   STEP: 16, // stair / ramp step
   NO_DECAL: 32, // its faces are not the visible surface: fx spawns debris but never a bullet-hole decal on it
+  CLIP: 64, // player clip: only movement (players, bots) collides with it
 });
 /** Ray masks for CollisionWorld queries: a solid is skipped if (solid.flags & mask) != 0. */
 export const RAY = Object.freeze({
   BULLET: SOLID.BULLET_PASS, // bullets, vision, explosions
-  PLAYER: SOLID.PLAYER_PASS, // movement, grenades, camera collision
+  PLAYER: SOLID.PLAYER_PASS, // movement of players and bots (player clips included)
+  OBJECT: SOLID.PLAYER_PASS | SOLID.CLIP, // grenades, shell casings, bodies, camera collision
   ALL: 0, // hit everything
 });
 

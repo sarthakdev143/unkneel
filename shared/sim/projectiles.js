@@ -68,7 +68,7 @@ export function launchProjectile(p, id, ownerId, action) {
  *   2. resting: horizontal speed decays by rollFriction; it leaves the rest
  *      state when no ground lies within PROJECTILE_RADIUS + 0.05 m below.
  *      flying: vy -= gravity * dt.
- *   3. move along the velocity; a RAY.PLAYER ray of length |step| + radius
+ *   3. move along the velocity; a RAY.OBJECT ray of length |step| + radius
  *      finds the first surface. On a hit the projectile stops one radius short
  *      and its velocity is reflected: the normal part is reversed and scaled by
  *      eq.restitution * surface.bounce, the tangential part by
@@ -109,7 +109,7 @@ export function stepProjectile(p, world, dt, out) {
     p.vx *= keep;
     p.vz *= keep;
     p.vy = 0;
-    if (!world.raycast(p.x, p.y, p.z, 0, -1, 0, PROJECTILE_RADIUS + 0.05, RAY.PLAYER, _hit)) p.resting = false;
+    if (!world.raycast(p.x, p.y, p.z, 0, -1, 0, PROJECTILE_RADIUS + 0.05, RAY.OBJECT, _hit)) p.resting = false;
   }
   if (!p.resting) p.vy -= eq.gravity * dt;
 
@@ -121,7 +121,7 @@ export function stepProjectile(p, world, dt, out) {
     const ix = dx / len;
     const iy = dy / len;
     const iz = dz / len;
-    if (world.raycast(p.x, p.y, p.z, ix, iy, iz, len + PROJECTILE_RADIUS, RAY.PLAYER, _hit)) {
+    if (world.raycast(p.x, p.y, p.z, ix, iy, iz, len + PROJECTILE_RADIUS, RAY.OBJECT, _hit)) {
       const travel = Math.max(0, _hit.t - PROJECTILE_RADIUS);
       p.x += ix * travel;
       p.y += iy * travel;

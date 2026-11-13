@@ -1775,7 +1775,9 @@ export function traceDamageMul(trace, t) -> number      // damage multiplier of 
 Semantics:
 
 - **Masks.** A query skips every solid with `(solid.flags & mask) !== 0`. `RAY.PLAYER`
-  (= `SOLID.PLAYER_PASS`) for movement, grenades, camera collision; `RAY.BULLET`
+  (= `SOLID.PLAYER_PASS`) for the movement of players and bots, player clips included;
+  `RAY.OBJECT` (= `PLAYER_PASS | CLIP`) for grenades, shell casings, bodies and camera collision,
+  which pass player clips; `RAY.BULLET`
   (= `SOLID.BULLET_PASS`) for bullets, vision, explosions, AO, audio occlusion; `RAY.ALL` (0) hits
   everything. `NO_RENDER` solids collide like any other.
 - **Directions are unit vectors**; `t` and `maxDist` are metres. Rays starting inside a solid
@@ -1840,18 +1842,22 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    (jump or ledge), so the flag is never true while airborne (`PFLAG.SPRINTING`, the HUD and the
    viewmodel never see a "sprinting" jump); the acceleration of that tick still used sprint speed.
    **Tactical sprint**: a `TAC_SPRINT` press edge on a sprinting tick with `tacCharge >=
-   TAC_SPRINT_MIN` starts one (the client sets the bit on a second sprint press during a sprint,
-   or a held double tap in hold mode, keeps it for that sprint, and lets go of it for one cmd
-   when asked again while it is set, so every request is a press). It goes on while `TAC_SPRINT`
-   stays held, `tacCharge > 0` and the player sprints, or is airborne with FORWARD held (it
-   carries through a jump and goes on after the landing; `sprinting` itself is off in the air);
-   once it ends only a new press starts the next, so a held bit never pulses it back on. While
-   sprinting the target speed is × `TAC_SPRINT_MULT` (8.94 m/s at most, never above
-   `SLIDE_SPEED`; air control is unchanged), and `tacCharge` runs down by `dt` (the tactical
-   sprint ends at 0). Otherwise, mantles included, the charge refills by
+   TAC_SPRINT_MIN` starts one. It goes on while `TAC_SPRINT` stays held, `tacCharge > 0` and the
+   player sprints, or is airborne with FORWARD held (it carries through a jump and goes on after
+   the landing; `sprinting` itself is off in the air); once it ends only a new press starts the
+   next, so a held bit never pulses it back on. While it runs (the airborne carry included)
+   `tacCharge` runs down by `dt` and it ends at 0; while sprinting the target speed is
+   × `TAC_SPRINT_MULT` (8.94 m/s at most, never above `SLIDE_SPEED`; air control is unchanged).
+   Whenever none runs, mantles included, the charge refills by
    `dt · TAC_SPRINT_TIME / TAC_RECHARGE_TIME` up to `TAC_SPRINT_TIME` (a spawn starts full). It
-   ends with the sprint or a mantle, and the weapon then comes up `TAC_SPRINT_OUT_MULT` times
-   slower (5.3: `sprintOutTimer`).
+   ends when the sprint ends on the ground, on a mantle, or when TAC_SPRINT is let go, and the
+   weapon then comes up `TAC_SPRINT_OUT_MULT` times slower (5.3: `sprintOutTimer`).
+   The client (7.7) asks with a second sprint press during a sprint, or a held double tap in
+   hold mode, and keeps the bit for that sprint; it reads the predicted state so that each
+   request is a press on a sprinting tick: a press while one runs changes nothing, a request made
+   off a sprinting tick (in the air) is pressed again (one cmd without the bit) once the
+   predicted player sprints with enough charge, and once one has run its course the bit drops
+   until the next request.
 3. **Acceleration**: on the ground the velocity moves in a straight line toward the wish velocity
    by at most `ACCEL_GROUND·dt` (`DECEL_GROUND·dt` when there is no input or when the wish
    opposes the current velocity) and lands exactly on it when within reach (a stop ends at
@@ -1904,8 +1910,10 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     solids do not count: a stair flight is walked); the hull `MANTLE_REACH` ahead is probed down
     from `MANTLE_PROBE_H` above `min(y + max, MANTLE_TOP)` to find the ledge top, which must be
     `MANTLE_MIN` above the feet on the ground (in the air `MANTLE_MIN_AIR`, or while still rising
-    `vy²/2g + 0.05` if that is more: a jump that clears the ledge by itself stays a jump) to
-    `MANTLE_MAX` (`MANTLE_MAX_AIR` in the air) above the feet and at most `MANTLE_TOP` (+ 2 mm skin)
+    `vy²/2g + MANTLE_AIR_MARGIN` if that is more: a jump that clears the ledge by itself stays a
+    jump) to `MANTLE_MAX` (`MANTLE_MAX_AIR` in the air) above the feet and at most `MANTLE_TOP`
+    (+ `MANTLE_TOP_SLACK`, the probe's skin; stair steps are never a face, from the side of a
+    flight either)
     (world y: low cover at ground level, never container tops or roofs; tests/shared-reach
     proves on every map, gap jumps from mantled cover included, that a mantle opens nothing as
     high as a container; from `MANTLE_TOP` the jump apex stays under 2.59 m). The standing hull
@@ -2157,7 +2165,8 @@ from `builder.js`.)
 
 `finish()` appends one solid per prop collision box after the authored ones
 (`kind: 'prop'`, `flags: PROP | NO_RENDER | (BULLET_PASS if the prop is bulletPass or the box is a
-clip) | (NO_DECAL unless the box has decals: true)`, `pen` = the box's fixed cost, `prop` = instance index).
+clip) | (NO_DECAL unless the box has decals: true) | (CLIP if the box is a clip)`, `pen` = the box's
+fixed cost, `prop` = instance index).
 `SOLID.NO_DECAL` is also set on hidden ramp steps and barriers: it marks every solid whose faces
 are not what the player sees (9.10). `validateMap` checks: ids, bounds, every
 solid, prop ids / variants / yaw, decal kinds and normals, light count, zones, spawn counts
@@ -4389,7 +4398,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_TIME: 3, TAC_RECHARGE_TIME: 4.5, TAC_SPRINT_MIN: 0.5, TAC_SPRINT_OUT_MULT: 1.6, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_TIME: 3, TAC_RECHARGE_TIME: 4.5, TAC_SPRINT_MIN: 0.5, TAC_SPRINT_OUT_MULT: 1.6, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25
@@ -4418,8 +4427,8 @@ MAX_PENETRATIONS = 3
 MAX_PEN_PATH = 0.3
 PEN_MIN_DAMAGE_MUL = 0.4
 HITBOX = {LEGS_RADIUS: 0.24, TORSO_RADIUS: 0.3, HEAD_RADIUS: 0.16, STAND: {legsTop: 0.95, torsoTop: 1.5, headY: 1.64}, CROUCH: {legsTop: 0.5, torsoTop: 0.9, headY: 1.04}}
-SOLID = {NO_RENDER: 1, PLAYER_PASS: 2, BULLET_PASS: 4, PROP: 8, STEP: 16, NO_DECAL: 32}
-RAY = {BULLET: 4, PLAYER: 2, ALL: 0}
+SOLID = {NO_RENDER: 1, PLAYER_PASS: 2, BULLET_PASS: 4, PROP: 8, STEP: 16, NO_DECAL: 32, CLIP: 64}
+RAY = {BULLET: 4, PLAYER: 2, OBJECT: 66, ALL: 0}
 PFLAG = {ALIVE: 1, CROUCHED: 2, SPRINTING: 4, SLIDING: 8, ADS: 16, RELOADING: 32, FIRING: 64, ON_GROUND: 128, SPAWN_PROT: 256, SWITCHING: 512, EQUIP: 1024, MELEE: 2048}
 FIRING_FLAG_MS = 150
 RELOAD = {NONE: 0, MAG: 1, SHELL_START: 2, SHELL_LOOP: 3, SHELL_END: 4}
@@ -4662,9 +4671,12 @@ boxes are `[minX, minY, minZ] → [maxX, maxY, maxZ]` in local metres. Flags: **
 players), **bulletPass** (bullets and sight pass), **pen** = fixed penetration cost of a box
 (∞ = impenetrable; a weapon passes when its `penPower` ≥ pen). Props with `collide: no` have no
 solids at all and may use any yaw; all others rotate in 90° steps. A **clip** box (`PropBox.clip`)
-is a player clip: it stops movement only (BULLET_PASS, no decals, pen ∞) and may rise above the
-model. The `forklift` has one so that neither its body nor its mast is a stepping stone from
-mantled cover to the racks and container tops (5.2 rule 12; tests/shared-reach).
+is a player clip: only the movement of players and bots collides with it (`SOLID.CLIP`, which
+`RAY.OBJECT` skips, plus BULLET_PASS, no decals, pen ∞), and it may rise above the model. The
+`forklift` has one up to 6 m so that neither its body nor its mast is a stepping stone from
+mantled cover to the racks and container tops (5.2 rule 12), and the `railing` one 1.2 m over its
+rail so that no rail top is walked along; both are tall enough that no jump or drop from ground
+players walk to lands on them (tests/shared-reach).
 
 **decals** (`PropDef.decals` / `PropBox.decals`): the visible faces coincide with the collision
 box within 2 cm, so bullet-hole decals may be placed on it. True for: `container_20`,
@@ -4711,7 +4723,7 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 | `bollard` | 0.25 × 0.9 × 0.25 | yes | no | no | [-0.125, 0, -0.125] → [0.125, 0.9, 0.125] concrete | — | Short concrete-filled steel bollard with a reflective band. |
 | `fence_chainlink` | 3 × 2.2 × 0.08 | yes | yes | no | [-1.5, 0, -0.04] → [1.5, 2.2, 0.04] metal_plate | — | Galvanised chain-link span between two posts with a top rail. Blocks players, not bullets or sight. |
 | `fence_metal` | 2.5 × 2 × 0.06 | yes | no | yes | [-1.25, 0, -0.03] → [1.25, 2, 0.03] metal_corrugated pen 0.3 | — | Corrugated sheet-metal hoarding panel on a steel frame. Blocks sight; rifle rounds punch through. |
-| `railing` | 2 × 1.05 × 0.06 | yes | yes | no | [-1, 0, -0.03] → [1, 1.05, 0.03] metal_plate | — | Tubular steel handrail with mid rail and kick plate, painted safety yellow. |
+| `railing` | 2 × 1.05 × 0.06 | yes | yes | no | [-1, 0, -0.03] → [1, 1.05, 0.03] metal_plate<br>[-1, 1.05, -0.03] → [1, 4.05, 0.03] clip | — | Tubular steel handrail with mid rail and kick plate, painted safety yellow. |
 
 **vehicle**
 
@@ -4720,7 +4732,7 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 | `sedan` | 1.8 × 1.45 × 4.5 | yes | no | yes | [-0.9, 0, -2.25] → [0.9, 0.92, 2.25] painted_metal<br>[-0.8, 0.92, -0.55] → [0.8, 1.45, 1.25] glass pen 0.35 | variants: white, grey, blue, red | Dusty four-door saloon, front toward -Z, flat tyres, one cracked window. Bonnet and boot are jumpable; the cabin glass is penetrable. |
 | `pickup` | 1.9 × 1.8 × 5.3 | yes | no | yes | [-0.95, 0, -2.65] → [0.95, 1.02, 2.65] painted_metal<br>[-0.88, 1.02, -1.15] → [0.88, 1.8, 0.5] glass pen 0.35 | variants: white, tan, green | Single-cab utility pickup, front toward -Z, open load bed with a tarp roll and jerry cans. |
 | `cargo_truck` | 2.5 × 3.2 × 7.6 | yes | no | no | [-1.2, 0, -3.8] → [1.2, 2.7, -1.9] painted_metal<br>[-1.25, 0, -1.9] → [1.25, 3.2, 3.8] painted_metal | variants: olive, white, blue | Two-axle box truck, cab toward -Z, ribbed cargo body with roll-up rear door, side skirts down to the wheels. |
-| `forklift` | 1.2 × 2.15 × 2.6 | yes | no | no | [-0.6, 0, -0.5] → [0.6, 1.25, 1.3] painted_metal<br>[-0.5, 0, -0.8] → [0.5, 2.15, -0.5] painted_metal<br>[-0.6, 1.25, -0.8] → [0.6, 2.7, 1.3] clip | variants: yellow, orange | Counterbalance forklift, mast and lowered forks toward -Z, overhead guard, worn hazard paint. |
+| `forklift` | 1.2 × 2.15 × 2.6 | yes | no | no | [-0.6, 0, -0.5] → [0.6, 1.25, 1.3] painted_metal<br>[-0.5, 0, -0.8] → [0.5, 2.15, -0.5] painted_metal<br>[-0.6, 1.25, -0.8] → [0.6, 6, 1.3] clip | variants: yellow, orange | Counterbalance forklift, mast and lowered forks toward -Z, overhead guard, worn hazard paint. |
 
 **industrial**
 

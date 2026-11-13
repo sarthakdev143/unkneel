@@ -1114,13 +1114,17 @@ test('mantle: no knife swing, throw or reload starts mid-climb; the tactical cha
   const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
   const a = actor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
   a.state.tacCharge = 1;
+  // Hands otherwise free: the spawn draw is over and a round is spent (so a reload could start).
+  a.state.switchTimer = 0;
+  a.state.ammo[a.state.slot] -= 1;
   a.step(FORWARD | JUMP, 1);
   a.step(FORWARD, 2);
   const charge = a.state.tacCharge;
+  assert.ok(a.state.lethalCount > 0, 'a grenade to throw');
   for (const press of [BUTTON.MELEE, BUTTON.LETHAL, BUTTON.RELOAD]) {
-    const out = a.step(press, 1);
-    a.step(0, 1);
+    const out = a.step(press, 1); // (the actor reuses one SimOut: read it before the next step)
     assert.equal(out.meleeStart || out.equipStart !== 0 || out.reloadStart, false, `button ${press} mid-climb`);
+    a.step(0, 1);
   }
   assert.ok(a.state.mantleTimer > 0, 'still climbing');
   assert.ok(a.state.tacCharge > charge, 'the charge refills while climbing');

@@ -131,7 +131,7 @@ test('the page names the origin it was opened at: canonical address, link previe
 });
 
 test('the page under another spelling of its name never goes out raw (a case-insensitive disk)', async () => {
-  for (const path of ['/INDEX.HTML', '/Index.html', '/index.html.', '/index.html%20', '/index.html::$DATA']) {
+  for (const path of ['/INDEX.HTML', '/Index.html', '/INDEX~1.HTM', '/index.html.', '/index.html%20', '/index.html::$DATA']) {
     const res = await raw(open, path);
     const body = res.body.toString('utf8');
     assert.ok(!body.includes('__SITE_ORIGIN__'), `${path}: no raw placeholder (status ${res.status})`);

@@ -213,6 +213,8 @@ async function statFile(file) {
 export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxyTrust(undefined) } = {}) {
   const root = resolve(distDir);
   let realRoot = '';
+  /** Real path of root/index.html once it exists. @type {string|null} */
+  let realIndexPath = null;
   /** @type {Map<string, {tag: string, br: Promise<Buffer>|null, gz: Promise<Buffer>|null, bytes: number}>} */
   const compressed = new Map();
   let cachedBytes = 0;
@@ -285,14 +287,20 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
   }
 
   /** True when `file` really lives under dist (a symlink must not lead out of it). */
-  async function contained(file) {
+  /** The real path of `file` when it lies inside the root (symlinks followed), else null. */
+  async function realInside(file) {
     try {
       if (!realRoot) realRoot = await realpath(root);
       const real = await realpath(file);
-      return real === realRoot || real.startsWith(realRoot + sep);
+      return real === realRoot || real.startsWith(realRoot + sep) ? real : null;
     } catch {
-      return false;
+      return null;
     }
+  }
+  /** The real path of the page (null while it has not been built). */
+  async function realIndex() {
+    if (!realIndexPath) realIndexPath = await realInside(join(root, 'index.html'));
+    return realIndexPath;
   }
 
   /** Compressed copy of a file, made once per version and kept in memory. */
@@ -361,11 +369,12 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
       info = await statFile(file);
       isIndex = true;
       if (!info) return plain(res, 503, 'The client has not been built yet. Run "npm run build" and reload.');
-    } else if (file.toLowerCase() === join(root, 'index.html').toLowerCase()) {
-      // Any spelling a case-insensitive disk accepts ("/INDEX.HTML") gets the filled-in page.
-      isIndex = true;
     }
-    if (!(await contained(file))) return plain(res, 403, 'Forbidden');
+    const real = await realInside(file);
+    if (!real) return plain(res, 403, 'Forbidden');
+    // Any other name the disk resolves to the page ("/INDEX.HTML" on a case-insensitive disk,
+    // "/INDEX~1.HTM" as a Windows short name) gets the filled-in page too, never the raw template.
+    if (!isIndex && real === (await realIndex())) isIndex = true;
     if (isIndex) return sendIndex(req, res, file, info);
 
     const ext = extname(file).toLowerCase();
