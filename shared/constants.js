@@ -152,6 +152,10 @@ export const MOVE = Object.freeze({
   MANTLE_TIME_PER_M: 0.2,
   MANTLE_FORWARD_TIME: 0.2,
   MANTLE_EXIT_SPEED: 2.5, // forward speed on the ledge when FORWARD is still held
+  MANTLE_MIN_AIR: 0.1, // in the air a ledge this little above the feet is caught (more if the jump still rises past it)
+  MANTLE_AIR_VY: 3, // in the air the hands catch a ledge only below this upward speed (near the top of a jump)...
+  MANTLE_CATCH_VY: 8, // ...and above this downward speed (a fall faster than this is a fall)
+  MANTLE_PROBE_H: 0.02, // feet clearance above the ledge top, and thickness of the probe that finds it
 });
 
 // -------------------------------------------------------------- health ----

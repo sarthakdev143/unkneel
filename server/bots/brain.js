@@ -4,7 +4,7 @@
 // The bot knows the match only through BotMatchApi and acts only through its
 // buttons and view angles, exactly as a player does.
 
-import { BUTTON, PHASE } from '../../shared/constants.js';
+import { BUTTON, MOVE, PHASE } from '../../shared/constants.js';
 import { WEAPON_IDS, WEAPONS } from '../../shared/weapons.js';
 import { recoilKick, shotSeed } from '../../shared/ballistics.js';
 import { eyeHeight } from '../../shared/pose.js';
@@ -400,8 +400,10 @@ export class Bot {
       b |= BUTTON.CROUCH;
     } else if (this.sprint && isForwardOnly(move) && (b & (BUTTON.FIRE | BUTTON.ADS)) === 0) {
       b |= BUTTON.SPRINT;
-      // A run with nobody in sight: the tactical sprint, if this life has the mood for it.
-      if (this.tacMood && this.targetId === 0) b |= BUTTON.TAC_SPRINT;
+      // A run with nobody in sight: the tactical sprint, if this life has the mood for it. The sim
+      // starts one on a press only (CONTRACT 5.2 rule 2): the bit goes up once the run is a sprint
+      // and the charge is full, stays up while it lasts, and drops when it ends.
+      if (this.tacMood && this.targetId === 0 && (me.tacSprinting || (me.sprinting && me.tacCharge >= MOVE.TAC_SPRINT_TIME))) b |= BUTTON.TAC_SPRINT;
     }
     if (this.jump && (me.prevButtons & BUTTON.JUMP) === 0) b |= BUTTON.JUMP;
     out.buttons = b;

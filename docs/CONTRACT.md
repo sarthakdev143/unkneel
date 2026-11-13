@@ -750,7 +750,7 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {boolean} crouched       hull is at crouch height (true while sliding)
  * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
  * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
- * @property {boolean} tacSprinting    tactical sprint is active (implies sprinting)
+ * @property {boolean} tacSprinting    tactical sprint is active (sprinting, or airborne out of one)
  * @property {number} tacCharge       seconds of tactical sprint left in the charge (full = MOVE.TAC_SPRINT_TIME)
  * @property {boolean} sliding
  * @property {number} slideTimer      seconds left in the slide
@@ -1837,14 +1837,19 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    `state.sprinting` is cleared at the end of the tick in which the player leaves the ground
    (jump or ledge), so the flag is never true while airborne (`PFLAG.SPRINTING`, the HUD and the
    viewmodel never see a "sprinting" jump); the acceleration of that tick still used sprint speed.
-   **Tactical sprint**: while sprinting with `TAC_SPRINT` held (the client sets it on a second
-   sprint press during a sprint, or a held double tap in hold mode, and keeps it for that
-   sprint), `tacSprinting` is on when `tacCharge >= TAC_SPRINT_MIN` (to start) or `> 0` (to go
-   on); the target speed is × `TAC_SPRINT_MULT` (8.94 m/s at most, never above `SLIDE_SPEED`),
-   `tacCharge` runs down by `dt` and the tactical sprint ends at 0. Off a tactical sprint the
-   charge refills by `dt · TAC_SPRINT_TIME / TAC_RECHARGE_TIME` up to `TAC_SPRINT_TIME` (a spawn
-   starts full). It ends with the sprint (and on leaving the ground or mantling), and the
-   weapon then comes up `TAC_SPRINT_OUT_MULT` times slower (5.3: `sprintOutTimer`).
+   **Tactical sprint**: a `TAC_SPRINT` press edge on a sprinting tick with `tacCharge >=
+   TAC_SPRINT_MIN` starts one (the client sets the bit on a second sprint press during a sprint,
+   or a held double tap in hold mode, keeps it for that sprint, and lets go of it for one cmd
+   when asked again while it is set, so every request is a press). It goes on while `TAC_SPRINT`
+   stays held, `tacCharge > 0` and the player sprints, or is airborne with FORWARD held (it
+   carries through a jump and goes on after the landing; `sprinting` itself is off in the air);
+   once it ends only a new press starts the next, so a held bit never pulses it back on. While
+   sprinting the target speed is × `TAC_SPRINT_MULT` (8.94 m/s at most, never above
+   `SLIDE_SPEED`; air control is unchanged), and `tacCharge` runs down by `dt` (the tactical
+   sprint ends at 0). Otherwise, mantles included, the charge refills by
+   `dt · TAC_SPRINT_TIME / TAC_RECHARGE_TIME` up to `TAC_SPRINT_TIME` (a spawn starts full). It
+   ends with the sprint or a mantle, and the weapon then comes up `TAC_SPRINT_OUT_MULT` times
+   slower (5.3: `sprintOutTimer`).
 3. **Acceleration**: on the ground the velocity moves in a straight line toward the wish velocity
    by at most `ACCEL_GROUND·dt` (`DECEL_GROUND·dt` when there is no input or when the wish
    opposes the current velocity) and lands exactly on it when within reach (a stop ends at
@@ -1892,10 +1897,13 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     and `footstepKind` (`STEP_KIND.*`).
 11. `groundSurface` = surface index of the solid stood on, -1 airborne.
 12. **Mantle**: FORWARD held (BACK not) and either a JUMP press on the ground or JUMP held in
-    the air with `vy < 3`. Looking along the cmd yaw: the hull moved `MANTLE_PROBE` ahead must
-    meet a solid above the knees; the hull `MANTLE_REACH` ahead is probed down from just above
-    `min(y + max, MANTLE_TOP)` to find the ledge top, which must be `MANTLE_MIN` (0.1 in the
-    air) to `MANTLE_MAX` (`MANTLE_MAX_AIR` in the air) above the feet and at most `MANTLE_TOP`
+    the air with `-MANTLE_CATCH_VY < vy < MANTLE_AIR_VY` (a faster fall is a fall). Looking along
+    the cmd yaw: the hull moved `MANTLE_PROBE` ahead must meet a solid above the knees (`SOLID.STEP`
+    solids do not count: a stair flight is walked); the hull `MANTLE_REACH` ahead is probed down
+    from `MANTLE_PROBE_H` above `min(y + max, MANTLE_TOP)` to find the ledge top, which must be
+    `MANTLE_MIN` above the feet on the ground (in the air `MANTLE_MIN_AIR`, or while still rising
+    `vy²/2g + 0.05` if that is more: a jump that clears the ledge by itself stays a jump) to
+    `MANTLE_MAX` (`MANTLE_MAX_AIR` in the air) above the feet and at most `MANTLE_TOP` (+ 2 mm skin)
     (world y: low cover at ground level, never container tops or roofs; tests/shared-reach
     proves on every map that a mantle opens nothing as high as a container). The standing hull
     must fit on the ledge, the column above the player must be free up to it, and so must the
@@ -1909,7 +1917,8 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     The last tick settles on the ledge (`onGround`, `groundSurface`), sets the horizontal
     velocity to `MANTLE_EXIT_SPEED` along the climb if FORWARD is held, and emits `out.landed`
     with `landSpeed = 0`, no fall damage. While `mantleTimer > 0` the weapon is held as in a
-    sprint (5.3: `sprintOutTimer = sprintOutTime`, no ADS), so it fires `sprintOutTime` after.
+    sprint (5.3: `sprintOutTimer = sprintOutTime`, no ADS), so it fires `sprintOutTime` after,
+    and the hands are busy: no melee, throw, reload or shot starts mid-climb.
 
 Dead players are never passed to `stepMovement`. The server also calls `stepMovement` **alone**
 (no `stepWeapons`, `prevButtons` and `lastSeq` untouched) for the idle steps of a stalled player
@@ -1932,7 +1941,7 @@ export function isMeleeSwinging(state) -> boolean   // meleeTimer > MELEE.cooldo
 
 `def = WEAPONS[state.weapons[state.slot]]`. "Press edge" of button B means
 `(cmd.buttons & B) && !(state.prevButtons & B)`. "Hands busy" = `switchTimer > 0` or
-`equipPhase !== NONE` or melee swing. Timings below are the contract the viewmodel, audio and HUD
+`equipPhase !== NONE` or melee swing or `mantleTimer > 0` (5.2 rule 12). Timings below are the contract the viewmodel, audio and HUD
 animate against; the order of evaluation inside one tick is the order of this list.
 `stepWeapons` runs after `stepMovement` of the same tick and needs no world.
 
@@ -1964,7 +1973,7 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
    `switchTimer = newDef.drawTime`, and `fireCooldown`, `cycleTimer`, `bloom`, `burstShots`,
    `adsProgress`, `fireBuffer` reset to 0. When a draw ends: `out.switchEnd`. The weapon is usable
    only while `switchTimer <= 0`. (After a spawn the primary is being drawn.)
-3. **Melee**. MELEE press edge with `meleeTimer <= 0`, `equipPhase === NONE`, `nextSlot < 0`:
+3. **Melee**. MELEE press edge with `meleeTimer <= 0`, `equipPhase === NONE`, `nextSlot < 0`, `mantleTimer <= 0`:
    `meleeTimer = MELEE.cooldown`, `out.meleeStart`, abort any reload (`out.reloadCancel`).
    `out.meleeStrike` on the tick `meleeTimer` crosses `MELEE.cooldown - MELEE.strikeDelay`.
    While swinging (`isMeleeSwinging`): no fire, ADS, reload, throw or switch.
@@ -4376,7 +4385,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_TIME: 3, TAC_RECHARGE_TIME: 4.5, TAC_SPRINT_MIN: 0.5, TAC_SPRINT_OUT_MULT: 1.6, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_TIME: 3, TAC_RECHARGE_TIME: 4.5, TAC_SPRINT_MIN: 0.5, TAC_SPRINT_OUT_MULT: 1.6, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25

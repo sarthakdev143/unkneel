@@ -40,6 +40,7 @@ function cmdStream(seed) {
       if (rng() < 0.25) buttons |= BUTTON.JUMP;
       if (rng() < 0.2) buttons |= BUTTON.CROUCH;
       if (rng() < 0.5) buttons |= BUTTON.SPRINT;
+      if (rng() < 0.3) buttons |= BUTTON.TAC_SPRINT;
       if (rng() < 0.2) buttons |= BUTTON.FIRE;
       if (rng() < 0.15) buttons |= BUTTON.ADS;
       if (rng() < 0.06) buttons |= BUTTON.RELOAD;

@@ -6,7 +6,8 @@
 // the same tick (the server calls it alone for the idle steps of a stalled
 // player).
 
-import { BUTTON, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND } from '../constants.js';
+import { BUTTON, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND, RAY, SOLID } from '../constants.js';
+import { SKIN } from './boxMove.js';
 import { WEAPONS } from '../weapons.js';
 import { moveSpeed, fallDamage } from '../ballistics.js';
 import { hullHeight } from '../pose.js';
@@ -36,12 +37,14 @@ const FOOTSTEP_MIN_SPEED = 1;
 /** Sideways inset of the head-clearance test: absorbs float noise on a hull that touches a wall. */
 const CLEARANCE_INSET = 1e-9;
 
-/** Feet clearance above a ledge top and thickness of the probe that finds it. */
-const MANTLE_PROBE_H = 0.02;
-/** In the air a mantle catches a ledge this little above the feet (on the ground MANTLE_MIN). */
-const MANTLE_MIN_AIR = 0.1;
-/** In the air the hands only catch a ledge near the top of the jump or on the way down. */
-const MANTLE_AIR_VY = 3;
+const MANTLE_PROBE_H = MOVE.MANTLE_PROBE_H;
+const MANTLE_MIN_AIR = MOVE.MANTLE_MIN_AIR;
+/** Stair steps are no ledge: the face probe looks past them (a flight is walked, not climbed). */
+const FACE_MASK = RAY.PLAYER | SOLID.STEP;
+/** A ledge top reported by the probe sits SKIN above the surface; MANTLE_TOP is judged on the surface. */
+const TOP_SLACK = 2 * SKIN;
+/** An air mantle needs the ledge this far above where the jump would carry the feet anyway. */
+const AIR_MARGIN = 0.05;
 const _probe = createMoveResult();
 
 function endSlide(state, out) {
@@ -71,7 +74,7 @@ function tryMantle(state, yaw, world, minRise, maxRise) {
   // 1. A face right in front: the hull, moved MANTLE_PROBE ahead, runs into something above the knees.
   const px = x + fx * MOVE.MANTLE_PROBE;
   const pz = z + fz * MOVE.MANTLE_PROBE;
-  if (!world.overlapBox(px - h, y + MANTLE_MIN_AIR, pz - h, px + h, y + maxRise, pz + h)) return false;
+  if (!world.overlapBox(px - h, y + MANTLE_MIN_AIR, pz - h, px + h, y + maxRise, pz + h, FACE_MASK)) return false;
   // 2. Its top: probe down from just above the highest allowed ledge where the hull will stand.
   const tx = x + fx * MOVE.MANTLE_REACH;
   const tz = z + fz * MOVE.MANTLE_REACH;
@@ -84,7 +87,7 @@ function tryMantle(state, yaw, world, minRise, maxRise) {
   if (!_probe.onGround) return false;
   const top = _probe.y;
   const rise = top - y;
-  if (rise < minRise || rise > maxRise || top > MOVE.MANTLE_TOP) return false;
+  if (rise < minRise || rise > maxRise || top > MOVE.MANTLE_TOP + TOP_SLACK) return false;
   // 3. Room: to stand on the ledge, to rise in place to its height, and to move across at it.
   const headTop = top + MOVE.HULL_STAND;
   if (world.overlapBox(tx - h, top + CLEARANCE_INSET, tz - h, tx + h, headTop, tz + h)) return false;
@@ -132,6 +135,7 @@ function stepMantle(state, cmd, world, dt, out) {
   state.crouched = false;
   state.sprinting = false;
   state.tacSprinting = false;
+  rechargeTac(state, dt);
   state.fallPeakY = ny;
   out.stepY = 0;
   if (state.mantleTimer > 0) {
@@ -158,22 +162,35 @@ function stepMantle(state, cmd, world, dt, out) {
   out.fallDamage = 0;
 }
 
+/** The tactical charge refills over TAC_RECHARGE_TIME. */
+function rechargeTac(state, dt) {
+  if (state.tacCharge >= MOVE.TAC_SPRINT_TIME) return;
+  const full = state.tacCharge + (dt * MOVE.TAC_SPRINT_TIME) / MOVE.TAC_RECHARGE_TIME;
+  state.tacCharge = full < MOVE.TAC_SPRINT_TIME - TIMER_EPS ? full : MOVE.TAC_SPRINT_TIME;
+}
+
 /**
- * Tactical sprint (CONTRACT 5.2 rule 2): TAC_SPRINT held on a sprint runs TAC_SPRINT_MULT faster
- * while the charge lasts (starting one needs TAC_SPRINT_MIN of it); the charge refills over
- * TAC_RECHARGE_TIME whenever the player is not tactical sprinting.
- * @param {PlayerState} state @param {number} b cmd buttons @param {number} dt
+ * Tactical sprint (CONTRACT 5.2 rule 2): a TAC_SPRINT press on a sprint starts one (it needs
+ * TAC_SPRINT_MIN of charge); it runs TAC_SPRINT_MULT faster while TAC_SPRINT stays held and the
+ * charge lasts, carries through a jump (FORWARD held), and once it ends only a fresh press starts the
+ * next. The charge refills over TAC_RECHARGE_TIME whenever the player is not tactical sprinting.
+ * @param {PlayerState} state @param {number} b cmd buttons @param {number} pressed press edges
+ * @param {boolean} wasGround @param {number} dt
  */
-function stepTacSprint(state, b, dt) {
-  const wanted = state.sprinting && (b & BUTTON.TAC_SPRINT) !== 0;
-  state.tacSprinting = wanted && state.tacCharge >= (state.tacSprinting ? TIMER_EPS : MOVE.TAC_SPRINT_MIN);
+function stepTacSprint(state, b, pressed, wasGround, dt) {
+  const held = (b & BUTTON.TAC_SPRINT) !== 0;
+  if (state.tacSprinting) {
+    const carried = !wasGround && (b & BUTTON.FORWARD) !== 0;
+    state.tacSprinting = held && (state.sprinting || carried) && state.tacCharge >= TIMER_EPS;
+  } else {
+    state.tacSprinting = (pressed & BUTTON.TAC_SPRINT) !== 0 && state.sprinting && state.tacCharge >= MOVE.TAC_SPRINT_MIN;
+  }
   if (state.tacSprinting) {
     const left = state.tacCharge - dt;
     state.tacCharge = left > TIMER_EPS ? left : 0;
     if (state.tacCharge <= 0) state.tacSprinting = false;
-  } else if (state.tacCharge < MOVE.TAC_SPRINT_TIME) {
-    const full = state.tacCharge + (dt * MOVE.TAC_SPRINT_TIME) / MOVE.TAC_RECHARGE_TIME;
-    state.tacCharge = full < MOVE.TAC_SPRINT_TIME - TIMER_EPS ? full : MOVE.TAC_SPRINT_TIME;
+  } else {
+    rechargeTac(state, dt);
   }
 }
 
@@ -257,10 +274,14 @@ export function stepMovement(state, cmd, world, dt, out) {
   const forwardOnly = (b & BUTTON.FORWARD) !== 0 && (b & BUTTON.BACK) === 0;
   if (forwardOnly) {
     const grounded = (pressed & BUTTON.JUMP) !== 0 && wasGround;
-    const airborne = !wasGround && (b & BUTTON.JUMP) !== 0 && state.vy < MANTLE_AIR_VY;
+    // In the air: near the top of a jump or early in a fall, and only for a ledge above where the
+    // jump carries the feet anyway (holding JUMP through a jump that clears the cover keeps it a jump).
+    const airborne = !wasGround && (b & BUTTON.JUMP) !== 0 && state.vy < MOVE.MANTLE_AIR_VY && state.vy > -MOVE.MANTLE_CATCH_VY;
+    const stillRising = state.vy > 0 ? (state.vy * state.vy) / (2 * MOVE.GRAVITY) + AIR_MARGIN : 0;
+    const airMin = stillRising > MANTLE_MIN_AIR ? stillRising : MANTLE_MIN_AIR;
     if (
       (grounded && tryMantle(state, cmd.yaw, world, MOVE.MANTLE_MIN, MOVE.MANTLE_MAX)) ||
-      (airborne && tryMantle(state, cmd.yaw, world, MANTLE_MIN_AIR, MOVE.MANTLE_MAX_AIR))
+      (airborne && airMin < MOVE.MANTLE_MAX_AIR && tryMantle(state, cmd.yaw, world, airMin, MOVE.MANTLE_MAX_AIR))
     ) {
       if (state.sliding) endSlide(state, out);
       if (grounded) out.jumped = true;
@@ -300,7 +321,7 @@ export function stepMovement(state, cmd, world, dt, out) {
 
   // ---- sprint -------------------------------------------------------------
   state.sprinting = sprintReady && !state.crouched && !state.sliding;
-  stepTacSprint(state, b, dt);
+  stepTacSprint(state, b, pressed, wasGround, dt);
 
   // ---- horizontal velocity ---------------------------------------------------
   if (state.sliding) {
@@ -325,7 +346,7 @@ export function stepMovement(state, cmd, world, dt, out) {
       wx = (-sy * f + cy * r) * norm;
       wz = (-cy * f - sy * r) * norm;
       target = moveSpeed(def, state.sprinting, state.crouched, state.adsProgress);
-      if (state.tacSprinting) target *= MOVE.TAC_SPRINT_MULT;
+      if (state.tacSprinting && state.sprinting) target *= MOVE.TAC_SPRINT_MULT;
       if (f < 0) target *= MOVE.BACK_MULT;
       else if (f === 0) target *= MOVE.STRAFE_MULT;
     }
@@ -397,11 +418,9 @@ export function stepMovement(state, cmd, world, dt, out) {
     state.groundSurface = -1;
   }
   state.onGround = _move.onGround;
-  // Sprint is a ground state: the tick that leaves the ground (jump, ledge) ends it.
-  if (!state.onGround) {
-    state.sprinting = false;
-    state.tacSprinting = false;
-  }
+  // Sprint is a ground state: the tick that leaves the ground (jump, ledge) ends it. A tactical
+  // sprint carries through the air (stepTacSprint) and goes on after the landing.
+  if (!state.onGround) state.sprinting = false;
 
   const speedSq = state.vx * state.vx + state.vz * state.vz;
   if (state.sliding && (!state.onGround || speedSq < SLIDE_STOP_SPEED * SLIDE_STOP_SPEED)) endSlide(state, out);

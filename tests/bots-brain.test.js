@@ -241,18 +241,33 @@ test('no line of sight (wall or smoke): 30 s without a single trigger press, sti
 });
 
 test('tactical sprint: a roaming veteran uses it on its runs, never while it has an enemy in sight', { skip }, () => {
-  const roam = duel('veteran', { seed: 5 });
+  const roam = duel('veteran', { seed: 5, silent: true });
   roam.sight = 'never';
   let tac = 0;
   let sprint = 0;
+  let starts = 0;
+  let wasTac = false;
+  let idle = 0; // TAC_SPRINT held on consecutive ticks that are not tactical sprinting: a dead bit
+  let worstIdle = 0;
   roam.run(1800, (body, fields) => {
     if (fields.buttons & BUTTON.SPRINT) sprint++;
+    if (body.state.tacSprinting) tac++;
+    if (body.state.tacSprinting && !wasTac) starts++;
+    wasTac = body.state.tacSprinting;
+    // A short charge, so it runs dry in the middle of a run.
+    if (body.state.tacSprinting && body.state.tacCharge > 0.25) body.state.tacCharge = 0.25;
     if (fields.buttons & BUTTON.TAC_SPRINT) {
-      tac++;
       assert.ok(fields.buttons & BUTTON.SPRINT, 'only ever on a sprint');
+      idle = body.state.tacSprinting ? 0 : idle + 1;
+      worstIdle = Math.max(worstIdle, idle);
+    } else {
+      idle = 0;
     }
   });
   assert.ok(sprint > 0 && tac > 0, `a veteran on the move tactical-sprints (${tac} of ${sprint} sprint ticks)`);
+  // The sim starts one on a press only, so the bot asks with a fresh press once the charge is back.
+  assert.ok(worstIdle <= 2, `no TAC_SPRINT held to no effect (${worstIdle} ticks in a row)`);
+  assert.ok(starts >= 2, `more than one tactical sprint in 30 s (${starts})`);
   const fight = duel('veteran', { seed: 5 });
   fight.sight = 'always';
   // Seeing is not noticing (reaction time, a back turned): once it has engaged (its first trigger

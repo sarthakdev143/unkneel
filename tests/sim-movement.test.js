@@ -868,6 +868,56 @@ test('tactical sprint: TAC_SPRINT on a sprint runs TAC_SPRINT_MULT faster until 
   assert.ok(near(b.state.tacCharge, MOVE.TAC_SPRINT_TIME), `recharged: ${b.state.tacCharge}`);
 });
 
+test('tactical sprint: one per press; held on after the charge runs out it does not pulse back on', { skip }, () => {
+  const TAC = BUTTON.TAC_SPRINT;
+  const a = actor(arena(), -38, 0, 0);
+  a.step(SPRINT | FORWARD, 10);
+  let transitions = 0;
+  let was = false;
+  a.step(SPRINT | FORWARD | TAC, 600, (out, s) => {
+    if (s.tacSprinting !== was) transitions++;
+    was = s.tacSprinting;
+  });
+  assert.equal(transitions, 2, 'on once, off once, over 10 s held');
+  assert.equal(a.state.tacSprinting, false);
+  // A fresh press (the client lets go of the bit and sets it again) starts the next one.
+  a.step(SPRINT | FORWARD, 1);
+  a.step(SPRINT | FORWARD | TAC, 1);
+  assert.equal(a.state.tacSprinting, true);
+});
+
+test('tactical sprint: carries through a jump and goes on after the landing; air speed is unchanged', { skip }, () => {
+  const TAC = BUTTON.TAC_SPRINT;
+  const run = (tac) => {
+    const a = actor(arena(), -38, 0, 0);
+    a.step(SPRINT | FORWARD, 10);
+    a.step(SPRINT | FORWARD | tac, 10);
+    a.step(SPRINT | FORWARD | tac | JUMP, 1);
+    let airTicks = 0;
+    let topSpeed = 0;
+    a.step(SPRINT | FORWARD | tac, 60, (out, s) => {
+      if (!s.onGround) {
+        airTicks++;
+        topSpeed = Math.max(topSpeed, hspeed(s));
+      }
+    });
+    return { a, airTicks, topSpeed };
+  };
+  const tac = run(BUTTON.TAC_SPRINT);
+  assert.ok(tac.airTicks > 20);
+  assert.equal(tac.a.state.onGround, true);
+  assert.equal(tac.a.state.tacSprinting, true, 'still tactical after the landing');
+  assert.ok(near(hspeed(tac.a.state), MOVE.SPRINT_SPEED * MOVE.TAC_SPRINT_MULT), 'at tactical speed again');
+  assert.ok(tac.topSpeed <= MOVE.SPRINT_SPEED * MOVE.TAC_SPRINT_MULT + 1e-9, 'no extra speed in the air');
+  // Without FORWARD in the air it ends.
+  const a = actor(arena(), -38, 0, 0);
+  a.step(SPRINT | FORWARD, 10);
+  a.step(SPRINT | FORWARD | TAC, 10);
+  a.step(SPRINT | FORWARD | TAC | JUMP, 1);
+  a.step(TAC, 3);
+  assert.equal(a.state.tacSprinting, false);
+});
+
 test('tactical sprint: only on a sprint, and the weapon comes up TAC_SPRINT_OUT_MULT slower after it', { skip }, () => {
   const TAC = BUTTON.TAC_SPRINT;
   const a = actor(arena(), -38, 0, 0);
@@ -875,6 +925,7 @@ test('tactical sprint: only on a sprint, and the weapon comes up TAC_SPRINT_OUT_
   assert.equal(a.state.tacSprinting, false, 'not without SPRINT');
   a.step(SPRINT | FORWARD | TAC | ADS, 20);
   assert.equal(a.state.tacSprinting, false, 'not while aiming');
+  a.step(SPRINT | FORWARD, 2);
   a.step(SPRINT | FORWARD | TAC, 20);
   assert.ok(a.state.tacSprinting);
   a.step(FORWARD, 1);
@@ -976,6 +1027,80 @@ test('mantle: holding jump and forward mid-air pulls up onto a ledge the jump al
   b.step(FORWARD | JUMP, 1);
   b.step(FORWARD, 90);
   assert.ok(b.state.y < 0.01 && b.state.x < 5 - MOVE.HULL_HALF);
+});
+
+test('mantle: a jump at the foot of a stair flight stays a jump (steps are no ledge)', { skip }, () => {
+  const world = arena((b) => b.stairs({ at: [3, 0, 0], dir: '+x', rise: 3.2, run: 5 }));
+  let mantles = 0;
+  for (const startX of [0.2, 0.6, 1.0, 1.4, 1.8, 2.2, 2.6]) {
+    const a = actor(world, startX, 0, 0);
+    a.step(SPRINT | FORWARD, 6);
+    a.step(SPRINT | FORWARD | JUMP, 1);
+    if (a.state.mantleTimer > 0) mantles++;
+    a.step(SPRINT | FORWARD, 60);
+  }
+  assert.equal(mantles, 0, 'no stair jump became a climb');
+});
+
+test('mantle: holding JUMP through a jump that clears the cover keeps it a jump', { skip }, () => {
+  const world = arena((b) => b.box([5, 0, -1], [7, 1.0, 1], 'wood_crate'));
+  for (const lead of [0.5, 0.8, 1.1, 1.5]) {
+    for (const run of [FORWARD, FORWARD | SPRINT]) {
+      const a = actor(world, 1, 0, 0);
+      let jumped = false;
+      let mantled = false;
+      a.step(run, 150, (out, s) => {
+        if (!jumped && s.x + MOVE.HULL_HALF >= 5 - lead) {
+          jumped = true;
+          // the jump key held down from the take-off on
+          for (let i = 0; i < 30; i++) {
+            a.step(run | JUMP, 1);
+            if (a.state.mantleTimer > 0) mantled = true;
+          }
+        }
+      });
+      assert.ok(jumped);
+      assert.equal(mantled, false, `lead ${lead}, run ${run}: the jump made it on its own`);
+      assert.ok(a.state.x > 5.5 && (near(a.state.y, 1.0, SKIN + 1e-9) || a.state.x > 7), `lead ${lead}: on or over the crate`);
+    }
+  }
+});
+
+test('mantle: a fall too fast to catch is not caught, and hurts as a fall', { skip }, () => {
+  // Straight down a 12 m drop beside a 1.4 m ledge, pushing into it (JUMP held) once the feet are under its top.
+  const world = arena((b) => b.box([MOVE.HULL_HALF + 0.05, 0, -1], [3, 1.4, 1], 'wood_crate'));
+  const fall = (fromY) => {
+    const a = actor(world, 0, fromY, 0);
+    let mantled = false;
+    let damage = 0;
+    for (let i = 0; i < 240; i++) {
+      // (Nothing on the first ticks: a spawn counts as grounded, and a JUMP there would be a jump.)
+      const out = a.step(i < 2 ? 0 : a.state.y < 1.3 ? FORWARD | JUMP : JUMP, 1);
+      if (a.state.mantleTimer > 0) mantled = true;
+      damage += out.fallDamage;
+    }
+    return { mantled, damage };
+  };
+  const high = fall(12);
+  assert.equal(high.mantled, false, 'hands do not catch a ledge at that speed');
+  assert.ok(high.damage > 0, 'and the landing hurts');
+  assert.equal(fall(2.2).mantled, true, 'a short drop past the ledge is still caught');
+});
+
+test('mantle: no knife swing, throw or reload starts mid-climb; the tactical charge refills during it', { skip }, () => {
+  const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
+  const a = actor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
+  a.state.tacCharge = 1;
+  a.step(FORWARD | JUMP, 1);
+  a.step(FORWARD, 2);
+  const charge = a.state.tacCharge;
+  for (const press of [BUTTON.MELEE, BUTTON.LETHAL, BUTTON.RELOAD]) {
+    const out = a.step(press, 1);
+    a.step(0, 1);
+    assert.equal(out.meleeStart || out.equipStart !== 0 || out.reloadStart, false, `button ${press} mid-climb`);
+  }
+  assert.ok(a.state.mantleTimer > 0, 'still climbing');
+  assert.ok(a.state.tacCharge > charge, 'the charge refills while climbing');
 });
 
 test('mantle: no shooting or aiming on the way up, the weapon comes up after; replays are exact', { skip }, () => {

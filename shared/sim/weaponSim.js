@@ -55,8 +55,9 @@ function cancelReload(state, out) {
   out.reloadCancel = true;
 }
 
+/** Hands on a ledge (a mantle) are busy too: no reload, throw or shot starts mid-climb. */
 function handsBusy(state) {
-  return state.switchTimer > 0 || state.equipPhase !== EQUIP_PHASE.NONE || isMeleeSwinging(state);
+  return state.switchTimer > 0 || state.equipPhase !== EQUIP_PHASE.NONE || isMeleeSwinging(state) || state.mantleTimer > 0;
 }
 
 /**
@@ -319,7 +320,7 @@ export function stepWeapons(state, cmd, dt, out) {
   }
 
   // ---- 3. melee -----------------------------------------------------------------
-  if ((pressed & BUTTON.MELEE) !== 0 && state.meleeTimer <= 0 && state.equipPhase === EQUIP_PHASE.NONE && state.nextSlot < 0) {
+  if ((pressed & BUTTON.MELEE) !== 0 && state.meleeTimer <= 0 && state.equipPhase === EQUIP_PHASE.NONE && state.nextSlot < 0 && state.mantleTimer <= 0) {
     state.meleeTimer = MELEE.cooldown;
     out.meleeStart = true;
     cancelReload(state, out);

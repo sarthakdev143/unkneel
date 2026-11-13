@@ -42,6 +42,8 @@ export function createInput({ ctx, win, doc }) {
   let sprintLatched = false;
   /** Tactical sprint (CONTRACT 5.2 rule 2): sends BUTTON.TAC_SPRINT for as long as the sprint goes on. */
   let tacLatched = false;
+  /** A tactical sprint asked for while TAC_SPRINT is already sent: the next cmd lets go of it, so the sim sees a fresh press. */
+  let tacGap = false;
   let lastSprintPress = -Infinity;
   let pressLatch = 0;
   let lookX = 0;
@@ -134,9 +136,16 @@ export function createInput({ ctx, win, doc }) {
     // Tactical sprint lasts exactly as long as the sprint it was started on.
     if (tacLatched) {
       if ((bits & BUTTON.SPRINT) === 0 || (bits & BUTTON.FORWARD) === 0) tacLatched = false;
+      else if (tacGap) tacGap = false;
       else bits |= BUTTON.TAC_SPRINT;
     }
     return bits;
+  }
+
+  /** The sim starts a tactical sprint on a TAC_SPRINT press edge only (CONTRACT 5.2 rule 2). */
+  function requestTac() {
+    tacGap = tacLatched;
+    tacLatched = true;
   }
 
   function pressBit(bit) {
@@ -145,11 +154,11 @@ export function createInput({ ctx, win, doc }) {
       const now = performance.now();
       if (sprintToggle()) {
         // Tap mode: a press while the sprint is already on makes it tactical.
-        if (sprintLatched) tacLatched = true;
+        if (sprintLatched) requestTac();
         sprintLatched = true;
       } else if (now - lastSprintPress < DOUBLE_TAP_MS) {
         // Hold mode: a double tap, held.
-        tacLatched = true;
+        requestTac();
       }
       lastSprintPress = now;
     }

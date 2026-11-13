@@ -290,6 +290,38 @@ test('tactical sprint: a second sprint press while sprinting, or a double tap he
   assert.equal(hold.input.getButtons() & RUN, 0, 'released: walking');
 });
 
+test('tactical sprint: asking again while TAC_SPRINT is already sent lets go of it for one cmd (a fresh press)', () => {
+  const TAC = BUTTON.TAC_SPRINT;
+  const h = harness();
+  h.lock();
+  h.key('KeyW');
+  h.key('ShiftLeft');
+  h.up('ShiftLeft');
+  h.key('ShiftLeft');
+  h.up('ShiftLeft');
+  h.input.getButtons();
+  assert.equal(h.input.getButtons() & TAC, TAC, 'tactical');
+  // The charge ran out; the sim needs a new press edge to start the next one.
+  h.key('ShiftLeft');
+  h.up('ShiftLeft');
+  const seen = [h.input.getButtons(), h.input.getButtons(), h.input.getButtons()].map((b) => b & (TAC | BUTTON.SPRINT));
+  assert.deepEqual(seen, [BUTTON.SPRINT, BUTTON.SPRINT | TAC, BUTTON.SPRINT | TAC], 'a one-cmd gap, the sprint held through it');
+  const hold = harness({ settings: { sprintToggle: false } });
+  hold.lock();
+  hold.key('KeyW');
+  hold.key('ShiftLeft');
+  hold.up('ShiftLeft');
+  hold.key('ShiftLeft');
+  assert.equal(hold.input.getButtons() & TAC, TAC);
+  hold.up('ShiftLeft');
+  hold.key('ShiftLeft');
+  hold.input.getButtons(); // released and pressed again between two cmds: the press edge already shows
+  hold.up('ShiftLeft');
+  hold.key('ShiftLeft');
+  const again = [hold.input.getButtons(), hold.input.getButtons()].map((b) => b & TAC);
+  assert.deepEqual(again, [0, TAC], 'hold mode: a new double tap is a new press');
+});
+
 test('rebinding: a key moves to its new action, the wheel cycles weapons, defaults come back', () => {
   const h = harness();
   h.ctx.settings.set = (k, v) => {
