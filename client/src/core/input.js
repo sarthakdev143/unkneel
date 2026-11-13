@@ -147,8 +147,12 @@ export function createInput({ ctx, win, doc }) {
         if (s.tacSprinting) tacSeen = true;
         // It ran its course (charge, a climb, a stall): the next one takes a new request.
         else if (tacSeen) tacLatched = false;
-        // Asked for off a sprinting tick (in the air, at the end of a reload): the press was lost.
-        else if (tacSent && s.sprinting && s.tacCharge >= MOVE.TAC_SPRINT_MIN) tacGap = true;
+        else if (tacSent && s.sprinting) {
+          // Asked for off a sprinting tick (in the air, at the end of a reload): the press was lost, so
+          // it is made again. Refused on a sprinting tick (too little charge): the request is dropped.
+          if (s.tacCharge >= MOVE.TAC_SPRINT_MIN) tacGap = true;
+          else tacLatched = false;
+        }
       }
     }
     if (tacLatched) {
@@ -442,9 +446,13 @@ export function createInput({ ctx, win, doc }) {
     getButtons() {
       if (mode !== 'game') {
         pressLatch = 0;
+        tacSent = false;
         return 0;
       }
-      if (override) return overrideButtons;
+      if (override) {
+        tacSent = (overrideButtons & BUTTON.TAC_SPRINT) !== 0;
+        return overrideButtons;
+      }
       const bits = heldBits() | pressLatch;
       pressLatch = 0;
       tacSent = (bits & BUTTON.TAC_SPRINT) !== 0;

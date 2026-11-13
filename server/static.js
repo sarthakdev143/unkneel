@@ -375,6 +375,8 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
     // Any other name the disk resolves to the page ("/INDEX.HTML" on a case-insensitive disk,
     // "/INDEX~1.HTM" as a Windows short name) gets the filled-in page too, never the raw template.
     if (!isIndex && real === (await realIndex())) isIndex = true;
+    // (Linux on a case-insensitive disk keeps the requested case in realpath: compare spellings too.)
+    if (!isIndex && file.toLowerCase() === join(root, 'index.html').toLowerCase()) isIndex = true;
     if (isIndex) return sendIndex(req, res, file, info);
 
     const ext = extname(file).toLowerCase();

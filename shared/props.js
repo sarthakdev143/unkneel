@@ -168,9 +168,9 @@ const RAW = [
   {
     id: 'forklift', name: 'Forklift', category: 'vehicle', size: [1.2, 2.15, 2.6], surface: 'painted_metal', variants: ['yellow', 'orange'],
     // The clip keeps players off the body and the mast: from mantled cover they would be stepping
-    // stones to the racks and container tops. Tall enough that no ground near a forklift on any map
-    // (container decks, roofs) jumps or drops onto its top (tests/shared-reach).
-    boxes: [box(-0.6, 0, -0.5, 0.6, 1.25, 1.3), box(-0.5, 0, -0.8, 0.5, 2.15, -0.5), box(-0.6, 1.25, -0.8, 0.6, 6, 1.3, { clip: true })],
+    // stones to the racks and container tops. Above a jump from the 5.18 m container stacks, so its
+    // top is never a perch (tests/shared-reach).
+    boxes: [box(-0.6, 0, -0.5, 0.6, 1.25, 1.3), box(-0.5, 0, -0.8, 0.5, 2.15, -0.5), box(-0.6, 1.25, -0.8, 0.6, 6.3, 1.3, { clip: true })],
     desc: 'Counterbalance forklift, mast and lowered forks toward -Z, overhead guard, worn hazard paint.',
   },
   // ------------------------------------------------------- industrial ----

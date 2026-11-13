@@ -1762,7 +1762,7 @@ export class CollisionWorld {
   raycast(ox, oy, oz, dx, dy, dz, maxDist, mask, out: RayHit) -> boolean
   traceBullet(ox, oy, oz, dx, dy, dz, maxDist, penPower, out: BulletTrace) -> BulletTrace
   lineOfSight(ax, ay, az, bx, by, bz, mask = RAY.BULLET) -> boolean
-  groundAt(x, y, z, maxDrop, out: RayHit) -> boolean
+  groundAt(x, y, z, maxDrop, out: RayHit, mask = RAY.PLAYER) -> boolean
   isCovered(x, y, z, maxDist = 30) -> boolean
 }
 export function createWorld(mapDef) -> CollisionWorld
@@ -1816,7 +1816,8 @@ Semantics:
   entry `t`. `penPower <= 0` never penetrates.
 - **`traceDamageMul(trace, t)`**: the `mul` of the last impact with `impact.t <= t`, or 1.
 - **`lineOfSight`**: true when no solid (per mask) intersects the open segment.
-- **`groundAt`**: ray straight down with `RAY.PLAYER`; `out.y` is the standing height.
+- **`groundAt(x, y, z, maxDrop, out, mask = RAY.PLAYER)`**: ray straight down; `out.y` is the
+  standing height. Effects and bodies pass `RAY.OBJECT` (they never rest on a player clip).
 - **`isCovered`**: ray straight up with `RAY.BULLET`; true if something is within `maxDist`.
 
 Cost targets: `raycast` ≤ 3 µs typical on an 1800-solid map, `moveBox` ≤ 8 µs.
@@ -1852,12 +1853,12 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    `dt · TAC_SPRINT_TIME / TAC_RECHARGE_TIME` up to `TAC_SPRINT_TIME` (a spawn starts full). It
    ends when the sprint ends on the ground, on a mantle, or when TAC_SPRINT is let go, and the
    weapon then comes up `TAC_SPRINT_OUT_MULT` times slower (5.3: `sprintOutTimer`).
-   The client (7.7) asks with a second sprint press during a sprint, or a held double tap in
-   hold mode, and keeps the bit for that sprint; it reads the predicted state so that each
-   request is a press on a sprinting tick: a press while one runs changes nothing, a request made
-   off a sprinting tick (in the air) is pressed again (one cmd without the bit) once the
-   predicted player sprints with enough charge, and once one has run its course the bit drops
-   until the next request.
+   The client asks with a second sprint press during a sprint, or a held double tap in hold mode,
+   and keeps the bit for that sprint; it reads the predicted state so that each request is a press
+   on a sprinting tick: a press while one runs changes nothing, a request made off a sprinting
+   tick (in the air) is pressed again (one cmd without the bit) once the predicted player
+   sprints, a request refused on a sprinting tick (too little charge) is dropped, and once one
+   has run its course the bit drops until the next request.
 3. **Acceleration**: on the ground the velocity moves in a straight line toward the wish velocity
    by at most `ACCEL_GROUND·dt` (`DECEL_GROUND·dt` when there is no input or when the wish
    opposes the current velocity) and lands exactly on it when within reach (a stop ends at
@@ -4674,7 +4675,7 @@ players), **bulletPass** (bullets and sight pass), **pen** = fixed penetration c
 solids at all and may use any yaw; all others rotate in 90° steps. A **clip** box (`PropBox.clip`)
 is a player clip: only the movement of players and bots collides with it (`SOLID.CLIP`, which
 `RAY.OBJECT` skips, plus BULLET_PASS, no decals, pen ∞), and it may rise above the model. The
-`forklift` has one up to 6 m so that neither its body nor its mast is a stepping stone from
+`forklift` has one up to 6.3 m (above a jump from the 5.18 m container stacks) so that neither its body nor its mast is a stepping stone from
 mantled cover to the racks and container tops (5.2 rule 12); railings, fences, racks, cargo truck
 roofs and the dead tree's trunk have one so that no rail, fence top, rack or truck roof is walked
 along. Each is tall enough that no jump or drop from ground players walk to lands on it, and
@@ -4727,7 +4728,7 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 | `bollard` | 0.25 × 0.9 × 0.25 | yes | no | no | [-0.125, 0, -0.125] → [0.125, 0.9, 0.125] concrete | — | Short concrete-filled steel bollard with a reflective band. |
 | `fence_chainlink` | 3 × 2.2 × 0.08 | yes | yes | no | [-1.5, 0, -0.04] → [1.5, 2.2, 0.04] metal_plate<br>[-1.5, 2.2, -0.04] → [1.5, 4, 0.04] clip | — | Galvanised chain-link span between two posts with a top rail. Blocks players, not bullets or sight. |
 | `fence_metal` | 2.5 × 2 × 0.06 | yes | no | yes | [-1.25, 0, -0.03] → [1.25, 2, 0.03] metal_corrugated pen 0.3<br>[-1.25, 2, -0.03] → [1.25, 4, 0.03] clip | — | Corrugated sheet-metal hoarding panel on a steel frame. Blocks sight; rifle rounds punch through. |
-| `railing` | 2 × 1.05 × 0.06 | yes | yes | no | [-1, 0, -0.03] → [1, 1.05, 0.03] metal_plate<br>[-1, 1.05, -0.03] → [1, 4.05, 0.03] clip | — | Tubular steel handrail with mid rail and kick plate, painted safety yellow. |
+| `railing` | 2 × 1.05 × 0.06 | yes | yes | no | [-1, 0, -0.03] → [1, 1.05, 0.03] metal_plate<br>[-1, 1.05, -0.03] → [1, 2.25, 0.03] clip | — | Tubular steel handrail with mid rail and kick plate, painted safety yellow. |
 
 **vehicle**
 
@@ -4736,7 +4737,7 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 | `sedan` | 1.8 × 1.45 × 4.5 | yes | no | yes | [-0.9, 0, -2.25] → [0.9, 0.92, 2.25] painted_metal<br>[-0.8, 0.92, -0.55] → [0.8, 1.45, 1.25] glass pen 0.35 | variants: white, grey, blue, red | Dusty four-door saloon, front toward -Z, flat tyres, one cracked window. Bonnet and boot are jumpable; the cabin glass is penetrable. |
 | `pickup` | 1.9 × 1.8 × 5.3 | yes | no | yes | [-0.95, 0, -2.65] → [0.95, 1.02, 2.65] painted_metal<br>[-0.88, 1.02, -1.15] → [0.88, 1.8, 0.5] glass pen 0.35 | variants: white, tan, green | Single-cab utility pickup, front toward -Z, open load bed with a tarp roll and jerry cans. |
 | `cargo_truck` | 2.5 × 3.2 × 7.6 | yes | no | no | [-1.2, 0, -3.8] → [1.2, 2.7, -1.9] painted_metal<br>[-1.25, 0, -1.9] → [1.25, 3.2, 3.8] painted_metal<br>[-1.2, 2.7, -3.8] → [1.2, 3.9, -1.9] clip<br>[-1.25, 3.2, -1.9] → [1.25, 4.4, 3.8] clip | variants: olive, white, blue | Two-axle box truck, cab toward -Z, ribbed cargo body with roll-up rear door, side skirts down to the wheels. |
-| `forklift` | 1.2 × 2.15 × 2.6 | yes | no | no | [-0.6, 0, -0.5] → [0.6, 1.25, 1.3] painted_metal<br>[-0.5, 0, -0.8] → [0.5, 2.15, -0.5] painted_metal<br>[-0.6, 1.25, -0.8] → [0.6, 6, 1.3] clip | variants: yellow, orange | Counterbalance forklift, mast and lowered forks toward -Z, overhead guard, worn hazard paint. |
+| `forklift` | 1.2 × 2.15 × 2.6 | yes | no | no | [-0.6, 0, -0.5] → [0.6, 1.25, 1.3] painted_metal<br>[-0.5, 0, -0.8] → [0.5, 2.15, -0.5] painted_metal<br>[-0.6, 1.25, -0.8] → [0.6, 6.3, 1.3] clip | variants: yellow, orange | Counterbalance forklift, mast and lowered forks toward -Z, overhead guard, worn hazard paint. |
 
 **industrial**
 

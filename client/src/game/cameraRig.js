@@ -3,7 +3,7 @@
 // cosmetic layers of cameraFeel.js), the death camera (eases out of the body
 // to a third-person view, then turns to the killer) and the fixed free camera.
 
-import { RAY, PITCH_LIMIT } from '../../../shared/constants.js';
+import { RAY, SOLID, PITCH_LIMIT } from '../../../shared/constants.js';
 import { lerp, clamp, smoothstep, dampAngle, damp, wrapAngle, yawFromDir, pitchFromDir, forwardFromYaw } from '../../../shared/math.js';
 import { verticalFov } from '../../../shared/ballistics.js';
 import { createRayHit } from '../../../shared/sim/world.js';
@@ -135,7 +135,8 @@ export function createCameraRig(g) {
       const x = px + ox * reach;
       const y = py + oy * reach;
       const z = pz + oz * reach;
-      if (!world.overlapBox(x - DEATH_ELBOW, y - DEATH_ELBOW, z - DEATH_ELBOW, x + DEATH_ELBOW, y + DEATH_ELBOW, z + DEATH_ELBOW, RAY.ALL)) break;
+      // Everything but player clips (invisible: the camera never bumps into them).
+      if (!world.overlapBox(x - DEATH_ELBOW, y - DEATH_ELBOW, z - DEATH_ELBOW, x + DEATH_ELBOW, y + DEATH_ELBOW, z + DEATH_ELBOW, SOLID.CLIP)) break;
       reach = Math.max(DEATH_NEAR, reach - DEATH_PULL_STEP);
     }
     return reach;

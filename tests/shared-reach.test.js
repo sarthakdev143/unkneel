@@ -152,34 +152,6 @@ test('maps: mantling opens no container tops, roofs or anything else at their he
   }
 });
 
-test('maps: no jump or drop from the ground players walk to lands on a player clip', async () => {
-  await initMaps({ build: true });
-  for (const id of MAP_IDS) {
-    const def = await loadMap(id);
-    const clips = def.solids.filter((s) => s.flags & SOLID.CLIP);
-    if (clips.length === 0) continue;
-    const sp = def.spawns.alpha[0] || def.spawns.ffa[0];
-    const grid = buildReachGrid(def, { jump: JUMP_APEX, mantle: MANTLE });
-    const seen = grid.flood(grid.nodeAt(sp.x, sp.y, sp.z));
-    const pos = [];
-    const near = [];
-    const onClip = (n) => {
-      grid.nodePos(n, pos);
-      return clips.some((c) => Math.abs(pos[1] - c.max[1]) < 1e-6 && pos[0] > c.min[0] - MOVE.HULL_HALF && pos[0] < c.max[0] + MOVE.HULL_HALF && pos[2] > c.min[2] - MOVE.HULL_HALF && pos[2] < c.max[2] + MOVE.HULL_HALF);
-    };
-    // Every spot within a long jump of a clip that players walk (and climb) to, and one gap jump from each.
-    for (let n = 0; n < grid.nodeCount; n++) {
-      if (!seen[n]) continue;
-      grid.nodePos(n, pos);
-      if (clips.some((c) => Math.max(c.min[0] - pos[0], pos[0] - c.max[0], c.min[2] - pos[2], pos[2] - c.max[2]) < 12)) near.push(n);
-    }
-    jumpClosure(def, grid, seen, near, { once: true });
-    const on = [];
-    for (let n = 0; n < grid.nodeCount; n++) if (seen[n] && onClip(n)) on.push(grid.nodePos(n, []).map((v) => v.toFixed(2)).join(', '));
-    assert.deepEqual(on.slice(0, 5), [], `${id}: ${on.length} clip-top spots are reachable`);
-  }
-});
-
 /**
  * Highest surface a gap jump may add to the ground players walk (and climb) to, per map: the
  * containment a map designer signs off. Drydock: the container tops at deck height beside the deck.
@@ -208,7 +180,7 @@ function edgeNodes(grid, seen) {
   return out;
 }
 
-test('maps: gap jumps from the ground players walk to open no high ground (roofs, wall tops, stacks)', async (t) => {
+test('maps: gap jumps from the ground players walk to open no high ground (roofs, wall tops, stacks), no clip top, no rail', async (t) => {
   await initMaps({ build: true });
   for (const id of MAP_IDS) {
     const limit = GAP_TOP[id];
@@ -225,6 +197,18 @@ test('maps: gap jumps from the ground players walk to open no high ground (roofs
         if (pos[1] > (limit ?? 0) + 0.05) high.push(pos.map((v) => v.toFixed(2)).join(', '));
       }
       assert.deepEqual(high.slice(0, 5), [], `${id}: ${high.length} spots above ${limit} m opened by gap jumps`);
+      // Nobody stands on a player clip or walks along a rail, whatever the route there.
+      const clips = def.solids.filter((q) => q.flags & SOLID.CLIP);
+      const rails = def.solids.filter((q) => q.kind === 'prop' && def.props[q.prop].type === 'railing' && (q.flags & SOLID.CLIP) === 0);
+      const onTop = (list) => (n) => {
+        grid.nodePos(n, pos);
+        const r = MOVE.HULL_HALF;
+        return list.some((q) => Math.abs(pos[1] - q.max[1]) < 1e-3 && pos[0] > q.min[0] - r && pos[0] < q.max[0] + r && pos[2] > q.min[2] - r && pos[2] < q.max[2] + r);
+      };
+      const reached = [];
+      for (let n = 0; n < grid.nodeCount; n++) if (seen[n]) reached.push(n);
+      assert.equal(reached.filter(onTop(clips)).length, 0, `${id}: someone stands on a player clip`);
+      assert.equal(reached.filter(onTop(rails)).length, 0, `${id}: someone walks along a rail top`);
     });
   }
 });

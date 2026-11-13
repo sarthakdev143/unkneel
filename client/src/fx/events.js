@@ -163,7 +163,7 @@ export function wireEvents(ctx, fx, parts) {
   /** Dusty ground under a point: its strength factor (0: none), with the surface id in `hit`. */
   function dustyGround(x, y, z) {
     const world = ctx.world;
-    if (!world || !world.groundAt(x, y + 0.3, z, 2.5, hit)) return 0;
+    if (!world || !world.groundAt(x, y + 0.3, z, 2.5, hit, RAY.OBJECT)) return 0;
     return DUSTY[getSurfaceByIndex(hit.surface).footstep] || 0;
   }
   on(EV.SLIDE, (ev) => {

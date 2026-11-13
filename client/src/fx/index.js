@@ -8,7 +8,7 @@
 // holes and scorch marks = 1.
 
 import * as THREE from 'three';
-import { RENDER_ORDER, SOLID } from '../../../shared/constants.js';
+import { RENDER_ORDER, SOLID, RAY } from '../../../shared/constants.js';
 import { getSurface, getSurfaceByIndex } from '../../../shared/materials.js';
 import { WEAPONS, EQUIPMENT } from '../../../shared/weapons.js';
 import { createRayHit } from '../../../shared/sim/world.js';
@@ -324,7 +324,7 @@ export function createFx() {
       const world = ctx.world;
       const e = env.sample(x, y + 0.4, z, 3);
       let onGround = false;
-      if (world && world.groundAt(x, y + 0.3, z, 2.2, hit)) {
+      if (world && world.groundAt(x, y + 0.3, z, 2.2, hit, RAY.OBJECT)) {
         onGround = true;
         env.dustColorOfImpact(hit.surface, hit.solid);
       } else {
@@ -362,7 +362,7 @@ export function createFx() {
       if (!ready) return;
       const e = env.sample(x, y + 0.15, z, 2);
       if (surfaceId) env.dustColor(getSurface(surfaceId).id);
-      else if (ctx.world && ctx.world.groundAt(x, y + 0.3, z, 2, hit)) env.dustColorOfImpact(hit.surface, hit.solid);
+      else if (ctx.world && ctx.world.groundAt(x, y + 0.3, z, 2, hit, RAY.OBJECT)) env.dustColorOfImpact(hit.surface, hit.solid);
       else env.dustColor('dirt');
       P.setEnv(e.sun, e.sky, e.ground, e.lamp);
       emit.dust(x, y, z, Math.max(0.05, Number(strength) || 0.3));

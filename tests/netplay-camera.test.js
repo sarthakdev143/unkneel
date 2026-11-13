@@ -834,3 +834,20 @@ test('rig: the death camera eases out of the eye to third person, then turns to 
   assert.equal(w.rig.getMode(), 'first');
   assert.deepEqual([w.camera.position.x, w.camera.position.y, w.camera.position.z], [0, 1.62, 0]);
 });
+
+test('rig: the death camera passes invisible player clips as if they were not there', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
+  const h = rigHarness((b) => b.clip([-3, 0, -4], [3, 4, -0.8])); // a clip filling the space behind the body
+  h.state.app = 'live';
+  h.view.yaw = Math.PI; // facing south: behind is north, into the clip
+  h.step();
+  h.cur.alive = false;
+  for (let i = 0; i < 40; i++) h.step(1 / 60);
+  assert.ok(Math.abs(h.camera.position.z + 3) < 0.05 && Math.abs(h.camera.position.x) < 0.05, `the full 3 m behind (at ${h.camera.position.x.toFixed(2)}, ${h.camera.position.z.toFixed(2)})`);
+});
+
+test('the menu camera only steers clear of what is drawn: never of an invisible player clip', () => {
+  assert.equal(isVisibleSolid({ flags: SOLID.PROP | SOLID.NO_RENDER | SOLID.BULLET_PASS | SOLID.NO_DECAL | SOLID.CLIP }), false, 'a prop clip');
+  assert.equal(isVisibleSolid({ flags: SOLID.NO_RENDER | SOLID.BULLET_PASS | SOLID.NO_DECAL | SOLID.CLIP }), false, 'a world clip');
+  assert.equal(isVisibleSolid({ flags: SOLID.PROP | SOLID.NO_RENDER }), true, 'a prop box is drawn');
+  assert.equal(isVisibleSolid({ flags: 0 }), true, 'a wall');
+});

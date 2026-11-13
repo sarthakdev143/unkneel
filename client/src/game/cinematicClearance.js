@@ -34,6 +34,7 @@ const EPS = 1e-3;
  * @param {{flags:number}} solid
  */
 export function isVisibleSolid(solid) {
+  if (solid.flags & SOLID.CLIP) return false; // a player clip is never drawn
   return (solid.flags & SOLID.NO_RENDER) === 0 || (solid.flags & (SOLID.PROP | SOLID.STEP)) !== 0;
 }
 

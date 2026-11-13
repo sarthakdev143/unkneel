@@ -79,7 +79,7 @@ export function createEnv(ctx, peers) {
         else out.sun = world.lineOfSight(x, y, z, x + sunDir.x * SUN_REACH, y + sunDir.y * SUN_REACH, z + sunDir.z * SUN_REACH, RAY.BULLET) ? 1 : 0;
         const sky = peers.skyVisibility(x, y, z);
         out.sky = Number.isFinite(sky) ? Math.min(1, Math.max(0.12, sky)) : world.isCovered(x, y, z, 30) ? 0.35 : 1;
-        if (world.groundAt(x, y + 0.25, z, maxDrop, hit)) out.ground = hit.y;
+        if (world.groundAt(x, y + 0.25, z, maxDrop, hit, RAY.OBJECT)) out.ground = hit.y;
         if (out.sun < 1 || out.sky < 0.8) out.lamp = lampLight(x, y, z);
       } catch (err) {
         ctx.debug?.reportError?.('fx.env', err);
@@ -90,7 +90,7 @@ export function createEnv(ctx, peers) {
     /** Ground height under a point, or NO_GROUND. */
     groundBelow(x, y, z, maxDrop = 30) {
       const world = ctx.world;
-      if (world && world.groundAt(x, y + 0.25, z, maxDrop, hit)) return hit.y;
+      if (world && world.groundAt(x, y + 0.25, z, maxDrop, hit, RAY.OBJECT)) return hit.y;
       return NO_GROUND;
     },
 

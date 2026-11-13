@@ -360,6 +360,16 @@ test('tactical sprint follows the predicted state: no cut while it runs, a lost 
   assert.deepEqual(cmds(2), [0, TAC], 'landed: let go once, then a fresh press');
   st.tacSprinting = true; // the sim took it
   assert.deepEqual(cmds(3), [TAC, TAC, TAC]);
+  // Asked for with too little charge on a sprinting tick: the sim refuses it, and it is dropped
+  // (not started by itself later when the charge comes back).
+  st.tacSprinting = false;
+  st.tacCharge = 0.2;
+  assert.deepEqual(cmds(1), [0], 'the spent one lets go');
+  tap();
+  assert.deepEqual(cmds(1), [TAC], 'the request is sent');
+  assert.deepEqual(cmds(1), [0], 'refused on a sprinting tick: dropped');
+  st.tacCharge = 3;
+  assert.deepEqual(cmds(4), [0, 0, 0, 0], 'never starts by itself');
   h.input.dispose?.();
 });
 

@@ -22,7 +22,7 @@ export function createCorpses(env) {
   function ground(x, y, z, drop, fallback) {
     const world = env.ctx.world;
     try {
-      if (world && world.groundAt(x, y, z, drop, hit)) return hit.y;
+      if (world && world.groundAt(x, y, z, drop, hit, RAY.OBJECT)) return hit.y;
     } catch (err) {
       env.ctx.debug?.reportError?.('characters', err);
     }

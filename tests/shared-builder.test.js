@@ -67,6 +67,13 @@ test('testrange solids are well formed and prop collision is expanded', () => {
       assert.equal(s.prop, -1);
     }
   });
+  // Every box of a prop became one solid (a clip box one marked CLIP, unless a ceiling left it no room).
+  map.props.forEach((p, i) => {
+    const solids = map.solids.filter((s) => s.kind === 'prop' && s.prop === i);
+    const boxes = PROPS[p.type].boxes;
+    assert.equal(solids.filter((s) => !(s.flags & SOLID.CLIP)).length, boxes.filter((b) => !b.clip).length, `${p.type}: solid boxes`);
+    assert.ok(solids.filter((s) => s.flags & SOLID.CLIP).length <= boxes.filter((b) => b.clip).length, `${p.type}: clip boxes`);
+  });
   const colliding = map.props.filter((p) => PROPS[p.type].collide);
   const withSolids = new Set(map.solids.filter((s) => s.kind === 'prop').map((s) => s.prop));
   assert.equal(withSolids.size, colliding.length, 'every colliding prop produced solids');

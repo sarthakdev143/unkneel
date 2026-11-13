@@ -247,6 +247,18 @@ test('ray edge cases: inside starts, surface starts, zero range, bad input', { s
   assert.equal(world.groundAt(0, 5, 0, 4.9, hit), false);
   assert.ok(world.groundAt(0, 0, 0, 1, hit), 'a point exactly on the ground');
   assert.equal(hit.t, 0);
+  // A player clip is ground for players, not for objects (smoke, bodies, debris: RAY.OBJECT).
+  {
+    const cb = new MapBuilder({ id: 'gclip', name: 'G' });
+    cb.bounds([-5, -0.5, -5], [5, 6, 5]);
+    cb.ground('concrete');
+    cb.clip([-1, 0, -1], [1, 2, 1]);
+    const cw = createWorld(cb.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false }));
+    assert.ok(cw.groundAt(0, 4, 0, 10, hit));
+    assert.equal(hit.y, 2, 'players stand on the clip');
+    assert.ok(cw.groundAt(0, 4, 0, 10, hit, RAY.OBJECT));
+    assert.equal(hit.y, 0, 'objects fall through it to the ground');
+  }
   // An empty world answers every query without solids.
   const empty = createWorld({ solids: [], bounds: { min: [-1, -1, -1], max: [1, 1, 1] } });
   assert.equal(empty.raycast(0, 0, 0, 1, 0, 0, 100, RAY.ALL, hit), false);

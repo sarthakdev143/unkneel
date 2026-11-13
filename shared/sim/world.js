@@ -310,15 +310,17 @@ export class CollisionWorld {
   }
 
   /**
-   * Find the walkable surface under a point (mask RAY.PLAYER): casts straight
-   * down from (x, y, z) up to `maxDrop` metres.
+   * Find the surface under a point: casts straight down from (x, y, z) up to
+   * `maxDrop` metres. The default mask RAY.PLAYER finds what a player stands
+   * on (player clips included); RAY.OBJECT what smoke, bodies and debris rest on.
    * @param {number} x @param {number} y @param {number} z
    * @param {number} maxDrop
    * @param {RayHit} out out.y is the ground height, out.surface its surface index
+   * @param {number} [mask] RAY.PLAYER (default) or RAY.OBJECT
    * @returns {boolean} false when there is no ground within maxDrop
    */
-  groundAt(x, y, z, maxDrop, out) {
-    return this.raycast(x, y, z, 0, -1, 0, maxDrop, RAY.PLAYER, out);
+  groundAt(x, y, z, maxDrop, out, mask = RAY.PLAYER) {
+    return this.raycast(x, y, z, 0, -1, 0, maxDrop, mask, out);
   }
 
   /**

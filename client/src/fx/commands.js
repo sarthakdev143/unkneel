@@ -3,6 +3,7 @@
 
 import { createBulletTrace, createRayHit } from '../../../shared/sim/world.js';
 import { EQUIPMENT } from '../../../shared/weapons.js';
+import { RAY } from '../../../shared/constants.js';
 import { rand } from './rng.js';
 
 /**
@@ -23,7 +24,7 @@ export function registerFxCommands(ctx, fx, stats) {
     if (!cam) return { x: 0, y: 0, z: 0 };
     const e = cam.matrixWorld.elements;
     const p = { x: e[12] - e[8] * ahead, y: e[13] - e[9] * ahead, z: e[14] - e[10] * ahead };
-    if (ctx.world?.groundAt(p.x, p.y + 1, p.z, 30, hit)) p.y = hit.y;
+    if (ctx.world?.groundAt(p.x, p.y + 1, p.z, 30, hit, RAY.OBJECT)) p.y = hit.y;
     return p;
   }
 
