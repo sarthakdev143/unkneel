@@ -4,6 +4,61 @@ import { MapBuilder } from '../shared/maps/builder.js';
 import { loadMap } from '../shared/maps/index.js';
 import { buildReachGrid, spawnReachability } from '../shared/maps/reach.js';
 import { mapPlanSvg } from '../shared/maps/plan.js';
+import { initMaps, MAP_IDS } from '../shared/maps/index.js';
+import { MOVE } from '../shared/constants.js';
+
+const MANTLE = Object.freeze({ rise: MOVE.MANTLE_MAX, top: MOVE.MANTLE_TOP });
+/** Apex of a standing jump (CONTRACT 5.2 rule 7). */
+const JUMP_APEX = (MOVE.JUMP_VELOCITY * MOVE.JUMP_VELOCITY) / (2 * MOVE.GRAVITY) - 0.055;
+
+test('the mantle option climbs low cover only: up to MANTLE_MAX, never past MANTLE_TOP', () => {
+  const reaches = (build) => {
+    const def = arena(build);
+    const grid = buildReachGrid(def, { mantle: MANTLE });
+    const from = grid.nodeAt(-8, 0, -8);
+    const seen = grid.flood(from);
+    return (x, y, z) => {
+      const n = grid.nodeAt(x, y, z, 0.05);
+      return n >= 0 && seen[n] === 1;
+    };
+  };
+  let r = reaches((b) => b.box([2, 0, 2], [5, 1.3, 5], 'concrete'));
+  assert.ok(r(3.5, 1.3, 3.5), '1.3 m cover is mantled');
+  r = reaches((b) => b.box([2, 0, 2], [5, 1.7, 5], 'concrete'));
+  assert.ok(!r(3.5, 1.7, 3.5), '1.7 m is too high');
+  r = reaches((b) => {
+    b.box([-10, 0, 0], [10, 1.0, 10], 'concrete'); // a deck everyone can jump onto
+    b.box([2, 1.0, 2], [5, 2.3, 5], 'concrete'); // a 1.3 m block on it: top above MANTLE_TOP
+  });
+  assert.ok(r(0, 1.0, 1), 'the deck');
+  assert.ok(!r(3.5, 2.3, 3.5), 'cover standing on a deck is not low cover');
+});
+
+test('maps: mantling opens no container tops, roofs or anything else at their height', async () => {
+  await initMaps({ build: true });
+  for (const id of MAP_IDS) {
+    const def = await loadMap(id);
+    const sp = def.spawns.alpha[0] || def.spawns.ffa[0];
+    // What the real jump reaches today, and what a mantle adds to it.
+    const base = buildReachGrid(def, { jump: JUMP_APEX });
+    const seenBase = base.flood(base.nodeAt(sp.x, sp.y, sp.z));
+    const grid = buildReachGrid(def, { jump: JUMP_APEX, mantle: MANTLE });
+    const seen = grid.flood(grid.nodeAt(sp.x, sp.y, sp.z));
+    let added = 0;
+    let highest = 0;
+    const pos = [];
+    for (let n = 0; n < grid.nodeCount; n++) {
+      if (!seen[n]) continue;
+      grid.nodePos(n, pos);
+      const m = base.nodeAt(pos[0], pos[1], pos[2], 0.05);
+      if (m >= 0 && seenBase[m]) continue;
+      added++;
+      if (pos[1] > highest) highest = pos[1];
+    }
+    assert.ok(added > 0, `${id}: mantling reaches some cover a jump does not`);
+    assert.ok(highest < 2.45, `${id}: nothing it adds is as high as a container (2.59 m): highest ${highest.toFixed(2)} m`);
+  }
+});
 
 function arena(extra) {
   const b = new MapBuilder({ id: 'arena', name: 'Arena' });

@@ -45,6 +45,14 @@ export const PLAYER_STATE_FIELDS = Object.freeze([
   ['slideCooldown', 'n', 0],
   ['slideDirX', 'n', 0],
   ['slideDirZ', 'n', 0],
+  ['mantleTimer', 'n', 0],
+  ['mantleTotal', 'n', 0],
+  ['mantleX0', 'n', 0],
+  ['mantleY0', 'n', 0],
+  ['mantleZ0', 'n', 0],
+  ['mantleX1', 'n', 0],
+  ['mantleY1', 'n', 0],
+  ['mantleZ1', 'n', 0],
   ['fallPeakY', 'n', 0],
   ['stepDist', 'n', 0],
   ['groundSurface', 'n', -1],
@@ -199,6 +207,7 @@ export function killPlayerState(s) {
   s.sprinting = false;
   s.sliding = false;
   s.slideTimer = 0;
+  s.mantleTimer = 0;
   s.fireCooldown = 0;
   s.fireBuffer = 0;
   s.sprintOutTimer = 0;

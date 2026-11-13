@@ -123,6 +123,22 @@ test('the state sampler follows the real sim through a reload, a cycle and a kni
   assert.equal(S.switchU, 0);
 });
 
+test('the sampler lowers the weapon into the sprint pose for the whole of a mantle', () => {
+  const st = createPlayerState(1);
+  resetForSpawn(st, 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  st.switchTimer = 0;
+  const S = createSample();
+  sampleState(S, st, view(st), 1);
+  assert.equal(S.sprinting, false);
+  assert.equal(S.sprintOut, 0);
+  // Climbing: hands on the ledge, weapon down, exactly like a sprint (the sim blocks fire and ADS).
+  st.mantleTotal = 0.4;
+  st.mantleTimer = 0.25;
+  sampleState(S, st, view(st), 1);
+  assert.equal(S.sprinting, true, 'sprint pose while climbing');
+  assert.equal(S.sprintOut, 1);
+});
+
 test('arm mesh: budget, weights and bones', () => {
   const lb = buildArm();
   const tris = (lb.tris[0].length + lb.tris[1].length) / 3;

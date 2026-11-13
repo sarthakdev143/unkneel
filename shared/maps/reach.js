@@ -39,9 +39,10 @@ const EPS = 1e-4;
 /**
  * Build the walkability grid of a map.
  * @param {MapDef} mapDef
- * @param {{cell?: number, jump?: number, drop?: number, clearance?: number}} [opts]
+ * @param {{cell?: number, jump?: number, drop?: number, clearance?: number, mantle?: {rise: number, top: number}|null}} [opts]
  *   cell: column size, default 0.25 m (guarantees that every gap >= 0.95 m wide is found);
  *   jump: highest ledge a move may climb, default 1.0 m (a jump clears 1.0 m cover);
+ *   mantle: also climb up to `rise` onto a ledge whose top is at most `top` (world y), default none;
  *   drop: deepest fall a move may take, default 6 m (a little above MOVE.FALL_SAFE);
  *   clearance: head room required, default MOVE.HULL_CROUCH (crouch-walking counts as reachable)
  * @returns {ReachGrid}
@@ -51,6 +52,7 @@ export function buildReachGrid(mapDef, opts = {}) {
   const jump = opts.jump !== undefined ? opts.jump : 1.0;
   const drop = opts.drop !== undefined ? opts.drop : 6;
   const clearance = opts.clearance !== undefined ? opts.clearance : MOVE.HULL_CROUCH;
+  const mantle = opts.mantle || null;
   const hw = MOVE.HULL_HALF - 0.005;
   const b = mapDef.bounds;
   const x0 = b.min[0];
@@ -154,7 +156,9 @@ export function buildReachGrid(mapDef, opts = {}) {
     const y1 = nodeY[from];
     const y2 = nodeY[to];
     const dy = y2 - y1;
-    if (dy > jump + EPS || dy < -drop - EPS) return false;
+    if (dy < -drop - EPS) return false;
+    // Above a jump only a mantle climbs, and only onto low cover (MOVE.MANTLE_TOP).
+    if (dy > jump + EPS && !(mantle && dy <= mantle.rise + EPS && y2 <= mantle.top + EPS)) return false;
     // Going up: there must be room above the start to rise to the target height.
     // Going down: the hull walks out over the target column at the start height
     // and falls, so that whole shaft must be empty down to the landing (a drop

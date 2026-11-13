@@ -236,11 +236,15 @@ test('jump: one per press, apex just over a metre, lands where physics says', { 
   assert.ok(bumped && c.state.onGround);
 });
 
-test('a jump clears a 1.0 m crate from any take-off distance, and never a 1.3 m one', { skip }, () => {
+test('a jump clears a 1.0 m crate from any take-off distance, and never a 1.3 m one (beyond mantle reach)', { skip }, () => {
   const world = arena((b) => {
     b.box([5, 0, -1], [7, 1.0, 1], 'wood_crate');
     b.box([5, 0, 9], [7, 1.3, 11], 'wood_crate');
   });
+  // Pressed with the crate face within MANTLE_PROBE the jump becomes a mantle (rule 12, tested
+  // below) and gets onto either crate; from further away (MANTLE_PROBE plus a sprinting tick) it
+  // is a plain jump, which makes 1.0 m and never 1.3 m.
+  const plainFrom = MOVE.MANTLE_PROBE + MOVE.SPRINT_SPEED * DT + 0.01;
   for (const lead of [0, 0.02, 0.1, 0.3, 0.5, 0.8, 1.0, 1.2, 1.4]) {
     for (const buttons of [FORWARD, FORWARD | SPRINT]) {
       // Run up, jump when the hull front is `lead` metres from the crate, keep pushing.
@@ -259,7 +263,8 @@ test('a jump clears a 1.0 m crate from any take-off distance, and never a 1.3 m 
       const on = run(0);
       assert.ok(on.x > 5.5 && (near(on.y, 1.0, SKIN + 1e-9) || on.x > 7), `lead ${lead}, buttons ${buttons}: got onto / over the 1.0 m crate (x ${on.x}, y ${on.y})`);
       const off = run(10);
-      assert.ok(off.x < 5 - MOVE.HULL_HALF && off.y < 0.01, `lead ${lead}, buttons ${buttons}: the 1.3 m crate blocks (x ${off.x}, y ${off.y})`);
+      if (lead >= plainFrom) assert.ok(off.x < 5 - MOVE.HULL_HALF && off.y < 0.01, `lead ${lead}, buttons ${buttons}: the 1.3 m crate blocks (x ${off.x}, y ${off.y})`);
+      else if (lead <= MOVE.MANTLE_PROBE - 0.05) assert.ok(off.x > 5.5, `lead ${lead}, buttons ${buttons}: a mantle got onto / over the 1.3 m crate (x ${off.x}, y ${off.y})`);
     }
   }
   // Without jumping the 1.0 m crate is a wall.
@@ -296,8 +301,9 @@ test('step-up through stepPlayer: 0.4 m is walked onto, 0.5 m needs a jump', { s
   const b = actor(world, 1, 0, 10);
   b.step(FORWARD, 60, (out) => assert.equal(out.stepY, 0));
   assert.ok(near(b.state.x, 3 - MOVE.HULL_HALF - SKIN) && b.state.y < 0.01, '0.5 m blocks');
+  // Pressed against the face, the jump is a mantle (rule 12); either way the player gets up there.
   b.step(FORWARD | JUMP, 1);
-  b.step(FORWARD, 60);
+  b.step(FORWARD, 30);
   assert.ok(near(b.state.y, 0.5, SKIN + 1e-9) && b.state.x > 3, 'a jump gets up there');
   // Walking off a 0.5 m edge is a (tiny) fall: airborne, then a landing.
   let airborne = 0;
@@ -829,4 +835,128 @@ test('never stuck on walkable ground: the sim performs every flat, step and jump
     }
   }
   assert.ok(counts.flat > 15000 && counts.stepUp > 100 && counts.stepDown > 100 && counts.jump > 200, `coverage ${JSON.stringify(counts)}`);
+});
+
+// ------------------------------------------------------------------ mantle ---
+const INSET = 1e-6;
+/** The hull of `s` overlaps no solid (a mantle follows a path checked before it starts). */
+function hullFree(world, s) {
+  const h = MOVE.HULL_HALF - INSET;
+  const height = s.crouched ? MOVE.HULL_CROUCH : MOVE.HULL_STAND;
+  return !world.overlapBox(s.x - h, s.y + INSET, s.z - h, s.x + h, s.y + height - INSET, s.z + h);
+}
+/** The movement caps every tick keeps (the determinism fuzz checks them too). */
+const withinCaps = (s) => Math.hypot(s.vx, s.vz) <= MOVE.SLIDE_SPEED + 1e-9 && s.vy <= MOVE.JUMP_VELOCITY + 1e-9;
+const mantleTicks = (rise) => Math.ceil((MOVE.MANTLE_TIME + MOVE.MANTLE_TIME_PER_M * rise + MOVE.MANTLE_FORWARD_TIME) / DT - 1e-6);
+
+test('mantle: jump while pushing into chest-high cover climbs onto it along a clear path', { skip }, () => {
+  const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
+  const startX = 5 - MOVE.HULL_HALF - 0.1;
+  const a = actor(world, startX, 0, 0);
+  const first = a.step(FORWARD | JUMP, 1);
+  assert.ok(a.state.mantleTimer > 0, 'the press started a mantle');
+  assert.ok(first.jumped, 'it starts with the jump event (sound, camera)');
+  let ticks = 1;
+  let lastY = a.state.y;
+  let lastX = a.state.x;
+  let landedTicks = 0;
+  while (a.state.mantleTimer > 0 && ticks < 200) {
+    const out = a.step(FORWARD, 1);
+    ticks++;
+    assert.ok(a.state.y >= lastY - 1e-12 && a.state.x >= lastX - 1e-12, 'up, then forward: never back or down');
+    assert.ok(hullFree(world, a.state), `tick ${ticks}: the hull stays clear of the crate`);
+    assert.ok(withinCaps(a.state), `tick ${ticks}: no faster than a slide or a jump (v ${a.state.vx}, ${a.state.vy})`);
+    assert.equal(out.fallDamage, 0);
+    if (out.landed) landedTicks++;
+    lastY = a.state.y;
+    lastX = a.state.x;
+  }
+  assert.equal(ticks, mantleTicks(1.3), 'it takes MANTLE_TIME + MANTLE_TIME_PER_M per metre');
+  assert.equal(landedTicks, 1, 'it ends with one soft landing');
+  assert.ok(a.state.onGround && near(a.state.y, 1.3, SKIN + 1e-9), `standing on top (y ${a.state.y})`);
+  assert.ok(near(a.state.x, startX + MOVE.MANTLE_REACH, 1e-9), `MANTLE_REACH further on (x ${a.state.x})`);
+  assert.ok(a.state.vx > 0 && near(a.state.vy, 0), 'and walks on from there');
+});
+
+test('mantle: refused when too high, under a roof, above MANTLE_TOP or out of reach; a plain jump instead', { skip }, () => {
+  const world = arena((b) => {
+    b.box([5, 0, -1], [7, 1.7, 1], 'concrete'); // too high from the ground
+    b.box([5, 0, 9], [7, 1.2, 11], 'concrete'); // low cover under a roof: no room to stand on it
+    b.box([4.5, 2.6, 8], [8, 3, 12], 'concrete');
+    b.box([-10, 0, 18], [7, 1.0, 22], 'concrete'); // a 1 m deck...
+    b.box([5, 1.0, 19], [7, 2.3, 21], 'concrete'); // ...with a 1.3 m block on it: its top is above MANTLE_TOP
+  });
+  const cases = [
+    ['1.7 m', 5 - MOVE.HULL_HALF - 0.05, 0, 0],
+    ['roofed', 5 - MOVE.HULL_HALF - 0.05, 0, 10],
+    ['above MANTLE_TOP', 5 - MOVE.HULL_HALF - 0.05, 1.0, 20],
+  ];
+  for (const [name, x, y, z] of cases) {
+    const a = actor(world, x, y, z);
+    const out = a.step(FORWARD | JUMP, 1);
+    assert.equal(a.state.mantleTimer, 0, `${name}: no mantle`);
+    assert.ok(out.jumped && a.state.vy > 0, `${name}: a plain jump instead`);
+  }
+  // The face of a climbable crate further than MANTLE_PROBE from the hull: a plain jump.
+  const far = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
+  const a = actor(far, 5 - MOVE.HULL_HALF - MOVE.MANTLE_PROBE - 0.05, 0, 0);
+  const out = a.step(FORWARD | JUMP, 1);
+  assert.equal(a.state.mantleTimer, 0);
+  assert.ok(out.jumped && a.state.vy > 0);
+  // Without FORWARD a jump at the face is a jump.
+  const still = actor(far, 5 - MOVE.HULL_HALF - 0.05, 0, 0);
+  still.step(JUMP, 1);
+  assert.equal(still.state.mantleTimer, 0);
+});
+
+test('mantle: holding jump and forward mid-air pulls up onto a ledge the jump alone cannot make', { skip }, () => {
+  const world = arena((b) => b.box([5, 0, -1], [7, 1.5, 1], 'wood_crate'));
+  // Take off out of mantle reach, keep JUMP held: once the face is near, the hands catch the top.
+  const a = actor(world, 5 - MOVE.HULL_HALF - 1.2, 0, 0);
+  a.step(FORWARD, 8);
+  a.step(FORWARD | JUMP, 1);
+  assert.equal(a.state.mantleTimer, 0, 'out of reach at take-off: a jump');
+  let mantled = false;
+  for (let i = 0; i < 90 && !(mantled && a.state.mantleTimer === 0); i++) {
+    a.step(FORWARD | JUMP, 1);
+    if (a.state.mantleTimer > 0) mantled = true;
+    assert.ok(withinCaps(a.state), `tick ${i}: within the movement caps (v ${a.state.vx}, ${a.state.vy})`);
+  }
+  assert.ok(mantled, 'the held jump became a mantle in the air');
+  assert.ok(a.state.onGround && near(a.state.y, 1.5, SKIN + 1e-9), `on top of the 1.5 m crate (y ${a.state.y})`);
+  // Without holding JUMP the same run-up is stopped by the crate.
+  const b = actor(world, 5 - MOVE.HULL_HALF - 1.2, 0, 0);
+  b.step(FORWARD, 8);
+  b.step(FORWARD | JUMP, 1);
+  b.step(FORWARD, 90);
+  assert.ok(b.state.y < 0.01 && b.state.x < 5 - MOVE.HULL_HALF);
+});
+
+test('mantle: no shooting or aiming on the way up, the weapon comes up after; replays are exact', { skip }, () => {
+  const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
+  const a = actor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
+  a.step(FORWARD | JUMP, 1);
+  const total = mantleTicks(1.3);
+  let fired = 0;
+  let aimed = false;
+  let mid = null;
+  const MID = 5;
+  for (let i = 1; i < total; i++) {
+    const out = a.step(FIRE | ADS, 1);
+    if (out.fired) fired++;
+    if (a.state.aiming && a.state.mantleTimer > 0) aimed = true;
+    if (i === MID) mid = clonePlayerState(a.state);
+  }
+  assert.equal(a.state.mantleTimer, 0);
+  assert.equal(fired, 0, 'no shot while climbing');
+  assert.equal(aimed, false, 'no ADS while climbing');
+  const def = WEAPONS[a.state.weapons[a.state.slot]];
+  assert.ok(a.state.sprintOutTimer > 0 && a.state.sprintOutTimer <= def.sprintOutTime + 1e-9, 'the weapon comes back up like after a sprint');
+  // Everything the mantle needs lives in PlayerState (what a snapshot carries and a replay starts
+  // from): a fresh player given a copy taken mid-climb finishes exactly where the original did.
+  const b = actor(world, 0, 0, 0);
+  Object.assign(b.state, clonePlayerState(mid));
+  b.step(FIRE | ADS, total - 1 - MID);
+  assert.deepEqual({ x: b.state.x, y: b.state.y, z: b.state.z, t: b.state.mantleTimer }, { x: a.state.x, y: a.state.y, z: a.state.z, t: 0 });
+  assert.ok(near(b.state.y, 1.3, SKIN + 1e-9));
 });

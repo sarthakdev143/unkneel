@@ -755,6 +755,14 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {number} slideCooldown   seconds until another slide may start
  * @property {number} slideDirX       unit XZ slide direction
  * @property {number} slideDirZ
+ * @property {number} mantleTimer     seconds left in a mantle (0 = not mantling)
+ * @property {number} mantleTotal     length of the current mantle, seconds
+ * @property {number} mantleX0        feet position where the mantle started
+ * @property {number} mantleY0
+ * @property {number} mantleZ0
+ * @property {number} mantleX1        feet position on the ledge where it ends
+ * @property {number} mantleY1
+ * @property {number} mantleZ1
  * @property {number} fallPeakY       highest y since last on ground (fall damage)
  * @property {number} stepDist        metres walked since the last footstep
  * @property {number} groundSurface   surface index under the feet, -1 airborne
@@ -1602,26 +1610,29 @@ same way, so a vanished client never lingers as a ghost.
 
 | # | field | kind | # | field | kind | # | field | kind |
 |---|---|---|---|---|---|---|---|---|
-| 0 | `id` | `n` | 18 | `slideTimer` | `n` | 39 | `sprintOutTimer` | `n` |
-| 1 | `team` | `n` | 19 | `slideCooldown` | `n` | 40 | `adsProgress` | `n` |
-| 2 | `alive` | `b` | 20 | `slideDirX` | `n` | 41 | `aiming` | `b` |
-| 3 | `health` | `n` | 21 | `slideDirZ` | `n` | 42 | `bloom` | `n` |
-| 4 | `spawnProt` | `n` | 22 | `fallPeakY` | `n` | 43 | `burstShots` | `n` |
-| 5 | `x` | `n` | 23 | `stepDist` | `n` | 44 | `burstTimer` | `n` |
-| 6 | `y` | `n` | 24 | `groundSurface` | `n` | 45 | `cycleTimer` | `n` |
-| 7 | `z` | `n` | 25 | `prevButtons` | `n` | 46 | `reloadPhase` | `n` |
-| 8 | `vx` | `n` | 26 | `lastSeq` | `n` | 47 | `reloadTimer` | `n` |
-| 9 | `vy` | `n` | 27–28 | `weapons` | `w2` | 48 | `reloadEmpty` | `b` |
-| 10 | `vz` | `n` | 29 | `tactical` | `e` | 49 | `reloadInserted` | `b` |
-| 11 | `yaw` | `n` | 30 | `slot` | `n` | 50 | `lethalCount` | `n` |
-| 12 | `pitch` | `n` | 31 | `nextSlot` | `n` | 51 | `tacticalCount` | `n` |
-| 13 | `onGround` | `b` | 32 | `switchTimer` | `n` | 52 | `equipPhase` | `n` |
-| 14 | `crouched` | `b` | 33–34 | `ammo` | `n2` | 53 | `equipKind` | `n` |
-| 15 | `crouchT` | `n` | 35–36 | `reserve` | `n2` | 54 | `equipTimer` | `n` |
-| 16 | `sprinting` | `b` | 37 | `fireCooldown` | `n` | 55 | `cookTimer` | `n` |
-| 17 | `sliding` | `b` | 38 | `fireBuffer` | `n` | 56 | `meleeTimer` | `n` |
+| 0 | `id` | `n` | 21 | `slideDirZ` | `n` | 45 | `fireCooldown` | `n` |
+| 1 | `team` | `n` | 22 | `mantleTimer` | `n` | 46 | `fireBuffer` | `n` |
+| 2 | `alive` | `b` | 23 | `mantleTotal` | `n` | 47 | `sprintOutTimer` | `n` |
+| 3 | `health` | `n` | 24 | `mantleX0` | `n` | 48 | `adsProgress` | `n` |
+| 4 | `spawnProt` | `n` | 25 | `mantleY0` | `n` | 49 | `aiming` | `b` |
+| 5 | `x` | `n` | 26 | `mantleZ0` | `n` | 50 | `bloom` | `n` |
+| 6 | `y` | `n` | 27 | `mantleX1` | `n` | 51 | `burstShots` | `n` |
+| 7 | `z` | `n` | 28 | `mantleY1` | `n` | 52 | `burstTimer` | `n` |
+| 8 | `vx` | `n` | 29 | `mantleZ1` | `n` | 53 | `cycleTimer` | `n` |
+| 9 | `vy` | `n` | 30 | `fallPeakY` | `n` | 54 | `reloadPhase` | `n` |
+| 10 | `vz` | `n` | 31 | `stepDist` | `n` | 55 | `reloadTimer` | `n` |
+| 11 | `yaw` | `n` | 32 | `groundSurface` | `n` | 56 | `reloadEmpty` | `b` |
+| 12 | `pitch` | `n` | 33 | `prevButtons` | `n` | 57 | `reloadInserted` | `b` |
+| 13 | `onGround` | `b` | 34 | `lastSeq` | `n` | 58 | `lethalCount` | `n` |
+| 14 | `crouched` | `b` | 35–36 | `weapons` | `w2` | 59 | `tacticalCount` | `n` |
+| 15 | `crouchT` | `n` | 37 | `tactical` | `e` | 60 | `equipPhase` | `n` |
+| 16 | `sprinting` | `b` | 38 | `slot` | `n` | 61 | `equipKind` | `n` |
+| 17 | `sliding` | `b` | 39 | `nextSlot` | `n` | 62 | `equipTimer` | `n` |
+| 18 | `slideTimer` | `n` | 40 | `switchTimer` | `n` | 63 | `cookTimer` | `n` |
+| 19 | `slideCooldown` | `n` | 41–42 | `ammo` | `n2` | 64 | `meleeTimer` | `n` |
+| 20 | `slideDirX` | `n` | 43–44 | `reserve` | `n2` |  |  |  |
 
-Total wire length: 57 elements.
+Total wire length: 65 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -1845,14 +1856,15 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    acceleration step on that tick).
 6. **Jump**: on a JUMP press edge while on the ground (and, if crouched, `canStand`):
    `vy = JUMP_VELOCITY`, `out.jumped`. There is **no coyote time and no jump buffer**: a press
-   while airborne is lost (neither has a `PlayerState` field).
+   while airborne is lost (neither has a `PlayerState` field). A JUMP press with FORWARD held in
+   front of a climbable ledge is a mantle instead (rule 12), and JUMP held in the air can start one.
 7. **Gravity**: `vy -= GRAVITY·dt`, clamped to `-TERMINAL_VELOCITY`, applied before the move of
    the same tick. A standing jump therefore peaks at **1.034 m**: it clears 1.0 m cover from any
-   take-off distance and never 1.3 m.
+   take-off distance and never 1.3 m (a mantle, rule 12, climbs chest-high cover).
 8. **Collision**: `world.moveBox(..., MOVE.HULL_HALF, hullHeight(crouched), v·dt, stepUp, move)` with
    `stepUp = MOVE.STEP_UP` when the player was on the ground before this move **and did not jump
    this tick**, else 0 (so step-up and the ground snap of 5.1 only act on a walking player; an
-   airborne player is stopped by a riser until it lands on a step, and there is no mantling).
+   airborne player is stopped by a riser until it lands on a step; climbing is the mantle's, rule 12).
    Blocked axes zero that velocity component; a ground snap sets `vy = 0`.
    `out.stepY = move.stepped` (signed; the camera rig smooths it, 7.5).
 9. **Landing**: only on a true airborne → grounded transition (the player was not on the ground
@@ -1866,6 +1878,25 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     `STRIDE_SPRINT`, `STRIDE_CROUCH`) emit `out.footstep` with `footstepSurface = groundSurface`
     and `footstepKind` (`STEP_KIND.*`).
 11. `groundSurface` = surface index of the solid stood on, -1 airborne.
+12. **Mantle**: FORWARD held (BACK not) and either a JUMP press on the ground or JUMP held in
+    the air with `vy < 3`. Looking along the cmd yaw: the hull moved `MANTLE_PROBE` ahead must
+    meet a solid above the knees; the hull `MANTLE_REACH` ahead is probed down from just above
+    `min(y + max, MANTLE_TOP)` to find the ledge top, which must be `MANTLE_MIN` (0.1 in the
+    air) to `MANTLE_MAX` (`MANTLE_MAX_AIR` in the air) above the feet and at most `MANTLE_TOP`
+    (world y: low cover at ground level, never container tops or roofs; tests/shared-reach
+    proves on every map that a mantle opens nothing as high as a container). The standing hull
+    must fit on the ledge, the column above the player must be free up to it, and so must the
+    path across at ledge height. Then (instead of the jump; `out.jumped` on a ground start)
+    `mantleTimer = mantleTotal = MANTLE_TIME + MANTLE_TIME_PER_M·rise + MANTLE_FORWARD_TIME`,
+    start and end feet positions in `mantleX0..Z1`, and the mantle owns every tick until the
+    timer runs out: the feet rise (smoothstep) for the first `mantleTotal − MANTLE_FORWARD_TIME`
+    seconds, then move onto the ledge (smoothstep) for `MANTLE_FORWARD_TIME`, with no collision
+    (the path was checked), velocity = displacement / dt (never above `JUMP_VELOCITY` up or
+    `SLIDE_SPEED` across), `onGround = false`, standing, not sprinting, a running slide ended.
+    The last tick settles on the ledge (`onGround`, `groundSurface`), sets the horizontal
+    velocity to `MANTLE_EXIT_SPEED` along the climb if FORWARD is held, and emits `out.landed`
+    with `landSpeed = 0`, no fall damage. While `mantleTimer > 0` the weapon is held as in a
+    sprint (5.3: `sprintOutTimer = sprintOutTime`, no ADS), so it fires `sprintOutTime` after.
 
 Dead players are never passed to `stepMovement`. The server also calls `stepMovement` **alone**
 (no `stepWeapons`, `prevButtons` and `lastSeq` untouched) for the idle steps of a stalled player
@@ -4324,7 +4355,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25

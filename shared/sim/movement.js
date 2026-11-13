@@ -36,11 +36,135 @@ const FOOTSTEP_MIN_SPEED = 1;
 /** Sideways inset of the head-clearance test: absorbs float noise on a hull that touches a wall. */
 const CLEARANCE_INSET = 1e-9;
 
+/** Feet clearance above a ledge top and thickness of the probe that finds it. */
+const MANTLE_PROBE_H = 0.02;
+/** In the air a mantle catches a ledge this little above the feet (on the ground MANTLE_MIN). */
+const MANTLE_MIN_AIR = 0.1;
+/** In the air the hands only catch a ledge near the top of the jump or on the way down. */
+const MANTLE_AIR_VY = 3;
+const _probe = createMoveResult();
+
 function endSlide(state, out) {
   state.sliding = false;
   state.slideTimer = 0;
   state.slideCooldown = MOVE.SLIDE_COOLDOWN;
   out.slideEnd = true;
+}
+
+const smooth01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+/**
+ * Look for a ledge straight ahead along the cmd yaw and, when there is one the player can climb
+ * onto (CONTRACT 5.2 rule 12), start the mantle: the whole path, up and then forward, is checked
+ * here, so the per-tick motion needs no collision. Returns whether a mantle started.
+ * @param {PlayerState} state @param {number} yaw @param {CollisionWorld} world
+ * @param {number} minRise @param {number} maxRise metres above the feet
+ */
+function tryMantle(state, yaw, world, minRise, maxRise) {
+  detSinCos(yaw, _sc);
+  const fx = -_sc[0];
+  const fz = -_sc[1];
+  const h = MOVE.HULL_HALF - CLEARANCE_INSET;
+  const x = state.x;
+  const y = state.y;
+  const z = state.z;
+  // 1. A face right in front: the hull, moved MANTLE_PROBE ahead, runs into something above the knees.
+  const px = x + fx * MOVE.MANTLE_PROBE;
+  const pz = z + fz * MOVE.MANTLE_PROBE;
+  if (!world.overlapBox(px - h, y + MANTLE_MIN_AIR, pz - h, px + h, y + maxRise, pz + h)) return false;
+  // 2. Its top: probe down from just above the highest allowed ledge where the hull will stand.
+  const tx = x + fx * MOVE.MANTLE_REACH;
+  const tz = z + fz * MOVE.MANTLE_REACH;
+  const limit = y + maxRise < MOVE.MANTLE_TOP ? y + maxRise : MOVE.MANTLE_TOP;
+  const from = limit + MANTLE_PROBE_H;
+  if (from - MANTLE_PROBE_H <= y + minRise) return false;
+  // Something reaching above the limit there: too high, or not a ledge at all.
+  if (world.overlapBox(tx - h, from, tz - h, tx + h, from + MANTLE_PROBE_H, tz + h)) return false;
+  world.moveBox(tx, from, tz, MOVE.HULL_HALF, MANTLE_PROBE_H, 0, y + minRise - from, 0, 0, _probe);
+  if (!_probe.onGround) return false;
+  const top = _probe.y;
+  const rise = top - y;
+  if (rise < minRise || rise > maxRise || top > MOVE.MANTLE_TOP) return false;
+  // 3. Room: to stand on the ledge, to rise in place to its height, and to move across at it.
+  const headTop = top + MOVE.HULL_STAND;
+  if (world.overlapBox(tx - h, top + CLEARANCE_INSET, tz - h, tx + h, headTop, tz + h)) return false;
+  const head = y + hullHeight(state.crouched);
+  if (head < headTop && world.overlapBox(x - h, head, z - h, x + h, headTop, z + h)) return false;
+  const minX = x < tx ? x : tx;
+  const maxX = x < tx ? tx : x;
+  const minZ = z < tz ? z : tz;
+  const maxZ = z < tz ? tz : z;
+  if (world.overlapBox(minX - h, top + CLEARANCE_INSET, minZ - h, maxX + h, headTop, maxZ + h)) return false;
+  state.mantleTotal = MOVE.MANTLE_TIME + MOVE.MANTLE_TIME_PER_M * rise + MOVE.MANTLE_FORWARD_TIME;
+  state.mantleTimer = state.mantleTotal;
+  state.mantleX0 = x;
+  state.mantleY0 = y;
+  state.mantleZ0 = z;
+  state.mantleX1 = tx;
+  state.mantleY1 = top;
+  state.mantleZ1 = tz;
+  return true;
+}
+
+/**
+ * One tick of a mantle: rise to the ledge, then move onto it; on the last tick stand there,
+ * walking on if FORWARD is held.
+ * @param {PlayerState} state @param {InputCmd} cmd @param {CollisionWorld} world @param {number} dt @param {SimOut} out
+ */
+function stepMantle(state, cmd, world, dt, out) {
+  const left = state.mantleTimer - dt;
+  state.mantleTimer = left > TIMER_EPS ? left : 0;
+  // Rise for the first riseTime seconds, then move onto the ledge: sequential, so the hull never
+  // cuts the ledge's edge. Both come from PlayerState fields alone (a replay needs nothing else).
+  const t = state.mantleTotal - state.mantleTimer;
+  const riseTime = state.mantleTotal - MOVE.MANTLE_FORWARD_TIME;
+  const up = smooth01(t / riseTime);
+  const on = smooth01((t - riseTime) / MOVE.MANTLE_FORWARD_TIME);
+  const nx = state.mantleTimer > 0 ? state.mantleX0 + (state.mantleX1 - state.mantleX0) * on : state.mantleX1;
+  const ny = state.mantleTimer > 0 ? state.mantleY0 + (state.mantleY1 - state.mantleY0) * up : state.mantleY1;
+  const nz = state.mantleTimer > 0 ? state.mantleZ0 + (state.mantleZ1 - state.mantleZ0) * on : state.mantleZ1;
+  state.vx = (nx - state.x) / dt;
+  state.vy = (ny - state.y) / dt;
+  state.vz = (nz - state.z) / dt;
+  state.x = nx;
+  state.y = ny;
+  state.z = nz;
+  state.crouched = false;
+  state.sprinting = false;
+  state.fallPeakY = ny;
+  out.stepY = 0;
+  if (state.mantleTimer > 0) {
+    state.onGround = false;
+    state.groundSurface = -1;
+    return;
+  }
+  // On the ledge: settle onto it (for the surface underfoot) and walk on.
+  world.moveBox(nx, ny, nz, MOVE.HULL_HALF, MOVE.HULL_STAND, 0, -MANTLE_PROBE_H, 0, 0, _move);
+  state.y = _move.onGround ? _move.y : ny;
+  const solid = world.solids[_move.groundSolid];
+  state.groundSurface = _move.onGround && solid ? solid.surfaceIndex : 0;
+  state.onGround = true;
+  state.vy = 0;
+  state.fallPeakY = state.y;
+  const dx = state.mantleX1 - state.mantleX0;
+  const dz = state.mantleZ1 - state.mantleZ0;
+  const len = Math.sqrt(dx * dx + dz * dz);
+  const exit = (cmd.buttons & BUTTON.FORWARD) !== 0 && len > 0 ? MOVE.MANTLE_EXIT_SPEED / len : 0;
+  state.vx = dx * exit;
+  state.vz = dz * exit;
+  out.landed = true;
+  out.landSpeed = 0;
+  out.fallDamage = 0;
+}
+
+/** crouchT moves toward the stance at 1 / CROUCH_TIME per second. */
+function blendCrouch(state, dt) {
+  const blend = dt / MOVE.CROUCH_TIME;
+  if (state.crouched) {
+    if (state.crouchT < 1) state.crouchT = state.crouchT + blend < 1 - TIMER_EPS ? state.crouchT + blend : 1;
+  } else if (state.crouchT > 0) {
+    state.crouchT = state.crouchT - blend > TIMER_EPS ? state.crouchT - blend : 0;
+  }
 }
 
 /**
@@ -72,6 +196,12 @@ export function stepMovement(state, cmd, world, dt, out) {
     const left = state.slideCooldown - dt;
     state.slideCooldown = left > TIMER_EPS ? left : 0;
   }
+  // ---- mantle in progress: it owns the tick ------------------------------------
+  if (state.mantleTimer > 0) {
+    stepMantle(state, cmd, world, dt, out);
+    blendCrouch(state, dt);
+    return;
+  }
 
   // Everything sprinting needs except the stance: the keys, the ground, free hands.
   const sprintReady =
@@ -100,6 +230,23 @@ export function stepMovement(state, cmd, world, dt, out) {
       state.slideDirX = state.vx / speed;
       state.slideDirZ = state.vz / speed;
       out.slideStart = true;
+    }
+  }
+
+  // ---- mantle: JUMP + FORWARD at a ledge, on a press from the ground or held in the air ------
+  const forwardOnly = (b & BUTTON.FORWARD) !== 0 && (b & BUTTON.BACK) === 0;
+  if (forwardOnly) {
+    const grounded = (pressed & BUTTON.JUMP) !== 0 && wasGround;
+    const airborne = !wasGround && (b & BUTTON.JUMP) !== 0 && state.vy < MANTLE_AIR_VY;
+    if (
+      (grounded && tryMantle(state, cmd.yaw, world, MOVE.MANTLE_MIN, MOVE.MANTLE_MAX)) ||
+      (airborne && tryMantle(state, cmd.yaw, world, MANTLE_MIN_AIR, MOVE.MANTLE_MAX_AIR))
+    ) {
+      if (state.sliding) endSlide(state, out);
+      if (grounded) out.jumped = true;
+      stepMantle(state, cmd, world, dt, out);
+      blendCrouch(state, dt);
+      return;
     }
   }
 
@@ -251,12 +398,7 @@ export function stepMovement(state, cmd, world, dt, out) {
   }
 
   // ---- crouch blend (eye height, hit zones) ---------------------------------------
-  const blend = dt / MOVE.CROUCH_TIME;
-  if (state.crouched) {
-    if (state.crouchT < 1) state.crouchT = state.crouchT + blend < 1 - TIMER_EPS ? state.crouchT + blend : 1;
-  } else if (state.crouchT > 0) {
-    state.crouchT = state.crouchT - blend > TIMER_EPS ? state.crouchT - blend : 0;
-  }
+  blendCrouch(state, dt);
 }
 
 /**

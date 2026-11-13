@@ -398,6 +398,14 @@
  * @property {number} slideCooldown   seconds until another slide may start
  * @property {number} slideDirX       unit XZ slide direction
  * @property {number} slideDirZ
+ * @property {number} mantleTimer     seconds left in a mantle (0 = not mantling)
+ * @property {number} mantleTotal     length of the current mantle, seconds
+ * @property {number} mantleX0        feet position where the mantle started
+ * @property {number} mantleY0
+ * @property {number} mantleZ0
+ * @property {number} mantleX1        feet position on the ledge where it ends
+ * @property {number} mantleY1
+ * @property {number} mantleZ1
  * @property {number} fallPeakY       highest y since last on ground (fall damage)
  * @property {number} stepDist        metres walked since the last footstep
  * @property {number} groundSurface   surface index under the feet, -1 airborne

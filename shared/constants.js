@@ -130,6 +130,20 @@ export const MOVE = Object.freeze({
   STRIDE_SPRINT: 2.05,
   STRIDE_CROUCH: 1.25,
   HARD_LANDING_SPEED: 9, // landSpeed above this is a "hard" landing (heavier FX)
+  // Mantle: JUMP + FORWARD at a ledge climbs onto it (CONTRACT 5.2 rule 12).
+  MANTLE_MIN: 0.5, // lowest ledge above the feet a grounded mantle takes (below it: step-up or a jump)
+  MANTLE_MAX: 1.6, // highest ledge above the feet, from the ground
+  MANTLE_MAX_AIR: 1.0, // highest ledge above the feet, in the air (JUMP held)
+  MANTLE_TOP: 1.55, // highest ledge top (world y): low cover at ground level, never container tops or roofs
+  MANTLE_PROBE: 0.3, // the ledge's face must be within this of the hull front
+  MANTLE_REACH: 0.85, // hull centre moves this far forward onto the ledge
+  // Duration: the rise takes MANTLE_TIME + MANTLE_TIME_PER_M per metre, then the move onto the ledge
+  // MANTLE_FORWARD_TIME. Chosen so the climb is never faster than a jump going up (6.6 m/s at most)
+  // or a slide going across (9 m/s): 1.0 m takes 0.5 s, chest-high 1.5 m 0.6 s.
+  MANTLE_TIME: 0.1,
+  MANTLE_TIME_PER_M: 0.2,
+  MANTLE_FORWARD_TIME: 0.2,
+  MANTLE_EXIT_SPEED: 2.5, // forward speed on the ledge when FORWARD is still held
 });
 
 // -------------------------------------------------------------- health ----

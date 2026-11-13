@@ -112,7 +112,11 @@ export function sampleState(S, st, view, alpha) {
   S.strafe = st.vx * cos - st.vz * sin;
   S.stepDist = st.stepDist;
   S.slideT = st.sliding ? up(MOVE.SLIDE_TIME - st.slideTimer, back) : -1;
-  S.sprintOut = st.sprinting ? 1 : def.sprintOutTime > 0 ? Math.min(1, down(st.sprintOutTimer, back) / def.sprintOutTime) : 0;
+  // A mantle holds the weapon down like a sprint (the sim blocks fire and ADS) and it comes up
+  // with the same sprint-out clock once the player is on the ledge.
+  const climbing = st.mantleTimer > 0;
+  if (climbing) S.sprinting = true;
+  S.sprintOut = st.sprinting || climbing ? 1 : def.sprintOutTime > 0 ? Math.min(1, down(st.sprintOutTimer, back) / def.sprintOutTime) : 0;
   S.ammo = st.ammo[st.slot];
   S.reserve = st.reserve[st.slot];
   S.reloadPhase = st.reloadPhase;

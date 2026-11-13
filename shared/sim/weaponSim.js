@@ -278,7 +278,8 @@ export function stepWeapons(state, cmd, dt, out) {
     const bloom = state.bloom - def.bloomDecay * dt;
     state.bloom = bloom > EPS ? bloom : 0;
   }
-  if (state.sprinting) state.sprintOutTimer = def.sprintOutTime;
+  // A mantle lowers the weapon like a sprint: it fires again sprintOutTime after the climb.
+  if (state.sprinting || state.mantleTimer > 0) state.sprintOutTimer = def.sprintOutTime;
   else if (state.sprintOutTimer > 0) state.sprintOutTimer = countDown(state.sprintOutTimer, dt);
   // A buffered trigger press outlives the two delays that always end in its shot.
   if (state.fireBuffer > 0 && state.sprintOutTimer <= 0 && state.reloadPhase !== RELOAD.SHELL_END) {
@@ -331,7 +332,7 @@ export function stepWeapons(state, cmd, dt, out) {
 
   // ---- 5. ADS -------------------------------------------------------------------
   const busy = handsBusy(state);
-  const wantAds = (b & BUTTON.ADS) !== 0 && !busy && !state.sprinting && state.reloadPhase === RELOAD.NONE;
+  const wantAds = (b & BUTTON.ADS) !== 0 && !busy && !state.sprinting && state.mantleTimer <= 0 && state.reloadPhase === RELOAD.NONE;
   if (wantAds !== state.aiming) {
     if (wantAds) out.adsIn = true;
     else out.adsOut = true;
