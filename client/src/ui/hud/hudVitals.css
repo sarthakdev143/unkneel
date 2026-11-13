@@ -1,5 +1,6 @@
-/* BREACHLINE HUD: the two bottom clusters. Health and identity on the left,
-   weapon, ammunition and equipment on the right. */
+/* BREACHLINE HUD: the two bottom clusters. Health on the left, weapon,
+   ammunition and equipment on the right. Bare type and thin bars over the
+   view: no plates, no frames. */
 
 /* ----------------------------------------------------------------- vitals --- */
 .hud-vitals {
@@ -17,48 +18,13 @@
   opacity: 0;
   visibility: hidden;
 }
-/* Damage flash: a red wash over the plate that the hit handler pulses. */
+/* Damage flash: a soft red glow from the corner that the hit handler pulses (never a box). */
 .hud-vitals__flash {
   position: absolute;
-  inset: -1px;
-  border: 1px solid var(--bl-color-hostile);
-  background: rgba(229, 83, 60, 0.3);
+  inset: calc(var(--hud-px) * -40) calc(var(--hud-px) * -60) calc(var(--hud-px) * -40) calc(var(--hud-px) * -40);
+  background: radial-gradient(ellipse at 20% 70%, rgba(255, 90, 78, 0.34), rgba(255, 90, 78, 0) 62%);
   opacity: 0;
   pointer-events: none;
-}
-/* Each bottom plate carries a keyline on its screen-edge side: it anchors the cluster to its
-   corner and takes the state colour (red at low health, amber on a low magazine). */
-.hud-vitals::before,
-.hud-weapon::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  bottom: -1px;
-  width: var(--hud-line);
-  background: var(--bl-color-text);
-  opacity: 0.55;
-  transition: background-color var(--bl-dur-base) var(--bl-ease), opacity var(--bl-dur-base) var(--bl-ease);
-}
-.hud-vitals::before {
-  left: -1px;
-}
-.hud-weapon::before {
-  right: -1px;
-}
-.hud-vitals.is-low {
-  border-color: rgba(229, 83, 60, 0.5);
-}
-.hud-vitals.is-low::before {
-  background: var(--bl-color-hostile);
-  opacity: 1;
-}
-.hud-weapon.is-low::before {
-  background: var(--bl-color-warn);
-  opacity: 1;
-}
-.hud-weapon.is-empty::before {
-  background: var(--bl-color-danger);
-  opacity: 1;
 }
 .hud-vitals__icon {
   --hud-glyph-h: calc(var(--hud-px) * 16);
@@ -68,7 +34,7 @@
   min-width: calc(var(--hud-px) * 60);
   font-size: var(--hud-2xl);
   font-weight: var(--bl-weight-bold);
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
   line-height: 0.8;
   transform-origin: left bottom;
 }
@@ -79,7 +45,9 @@
   padding-bottom: calc(var(--hud-px) * 1);
 }
 .hud-vitals__meta {
-  display: flex;
+  /* Who you are is not news to you: the identity line stays in the DOM for the tests and the
+     spectator view, and off screen. */
+  display: none !important;
   align-items: center;
   gap: calc(var(--hud-px) * 7);
   font-size: var(--hud-xs);
@@ -107,20 +75,20 @@
   color: var(--bl-color-text-dim);
 }
 .hud-vitals__bar {
-  width: calc(var(--hud-px) * 200);
-  height: calc(var(--hud-px) * 5);
+  width: calc(var(--hud-px) * 168);
+  height: calc(var(--hud-px) * 4);
 }
 .hud-vitals__bar > .hud-vitals__ghost {
   background: var(--bl-color-hostile);
 }
-/* Quarter notches: a functional scale, not decoration. */
+/* Quarter notches: barely there, a scale to read at a glance, not a ruler. */
 .hud-vitals__notches {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(var(--hud-ink), var(--hud-ink)) 25% 0 / 1px 100% no-repeat,
-    linear-gradient(var(--hud-ink), var(--hud-ink)) 50% 0 / 1px 100% no-repeat,
-    linear-gradient(var(--hud-ink), var(--hud-ink)) 75% 0 / 1px 100% no-repeat;
+    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)) 25% 0 / 1px 100% no-repeat,
+    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)) 75% 0 / 1px 100% no-repeat;
 }
 .hud-vitals.is-low .hud-vitals__num,
 .hud-vitals.is-low .hud-vitals__icon {
@@ -194,7 +162,7 @@
   text-align: right;
   font-size: var(--hud-2xl);
   font-weight: var(--bl-weight-bold);
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
   line-height: 0.8;
 }
 .hud-weapon__slash {
@@ -220,6 +188,8 @@
   color: var(--bl-color-danger);
 }
 .hud-weapon__gauge {
+  /* The numerals say it: no magazine bar. */
+  display: none;
   width: calc(var(--hud-px) * 236);
   height: calc(var(--hud-px) * 4);
 }
@@ -261,21 +231,22 @@
   font-size: var(--hud-md);
 }
 /* ---------------------------------------------------------- inventory -- */
-/* Both carried weapons, always visible: the one in hand (or coming up) is
-   lit with an accent edge, the other sits back. A weapon change lights the
-   whole strip for a moment so the swap reads at a glance. */
+/* Both carried weapons, shown while a weapon change is fresh (is-hot): the
+   one in hand (or coming up) lit with an accent edge, the other sat back.
+   The rest of the time the strip is gone, and the corner is just the ammo. */
 .hud-inv {
   display: flex;
   flex-direction: column;
   align-self: stretch;
   gap: calc(var(--hud-px) * 3);
-  padding-bottom: calc(var(--hud-px) * 8);
-  border-bottom: 1px solid var(--bl-color-rule);
-  opacity: 0.78;
-  transition: opacity var(--bl-dur-base) var(--bl-ease);
+  padding-bottom: calc(var(--hud-px) * 6);
+  opacity: 0;
+  transform: translate3d(0, calc(var(--hud-px) * 4), 0);
+  transition: opacity var(--bl-dur-slow) var(--bl-ease), transform var(--bl-dur-slow) var(--bl-ease);
 }
 .hud-inv.is-hot {
   opacity: 1;
+  transform: none;
 }
 .hud-inv__row {
   position: relative;
@@ -304,7 +275,7 @@
 }
 .hud-inv__row.is-active {
   color: var(--bl-color-text);
-  background: linear-gradient(to right, rgba(232, 163, 61, 0.16), rgba(232, 163, 61, 0));
+  background: linear-gradient(to left, rgba(242, 184, 75, 0.2), rgba(242, 184, 75, 0));
 }
 .hud-inv__row.is-active::before {
   background: var(--bl-color-accent);
@@ -318,8 +289,8 @@
   font-size: calc(var(--hud-px) * 10);
 }
 .hud-inv__row.is-active .hud-inv__key {
-  border-color: var(--bl-color-accent);
-  color: var(--bl-color-accent);
+  background: var(--bl-color-accent);
+  color: var(--bl-color-accent-ink);
 }
 .hud-inv__glyph {
   --hud-glyph-h: calc(var(--hud-px) * 13);

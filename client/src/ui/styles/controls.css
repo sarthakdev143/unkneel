@@ -1,6 +1,9 @@
 /* Form controls of the shared bl- component set (imported by components.css):
    input, select (native and the custom list box), slider, toggle, segmented
-   control, stepper and tabs. No default browser control is ever visible. */
+   control, stepper and tabs. No default browser control is ever visible.
+   Filled, never outlined: a field is a soft fill that brightens on hover and
+   takes an accent ring when focused; the current choice of a set is the
+   brightest fill. */
 
 /* ---------------------------------------------------------------- input -- */
 .bl-input {
@@ -8,9 +11,10 @@
   width: 100%;
   height: var(--bl-control-h);
   padding: 0 var(--bl-space-3);
-  background: color-mix(in srgb, var(--bl-color-bg) 72%, transparent);
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  background: var(--bl-color-fill);
+  border: 0;
   border-radius: var(--bl-radius-1);
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule);
   color: var(--bl-color-text);
   caret-color: var(--bl-color-accent);
   font-family: var(--bl-font-body);
@@ -20,19 +24,18 @@
   pointer-events: auto;
 }
 .bl-input:hover:not(:disabled) {
-  border-color: var(--bl-color-text-dim);
+  background: var(--bl-color-fill-hover);
 }
 .bl-input:focus,
 .bl-input:focus-visible {
   outline: none;
-  border-color: var(--bl-color-accent);
+  background: var(--bl-color-fill-hover);
   box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-accent);
 }
 .bl-input:disabled {
   opacity: 0.38;
 }
 .bl-input.is-invalid {
-  border-color: var(--bl-color-danger);
   box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-danger);
 }
 
@@ -41,10 +44,10 @@
 select.bl-select {
   height: var(--bl-control-h);
   padding: 0 var(--bl-space-6) 0 var(--bl-space-3);
-  background: color-mix(in srgb, var(--bl-color-bg) 72%, transparent)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239aa1a7' stroke-width='1.5'/%3E%3C/svg%3E")
+  background: var(--bl-color-fill)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a3a9b1' stroke-width='1.5'/%3E%3C/svg%3E")
     no-repeat right var(--bl-space-3) center / calc(10px * var(--bl-ui-scale, 1)) auto;
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  border: 0;
   border-radius: var(--bl-radius-1);
   color: var(--bl-color-text);
   font-family: var(--bl-font-body);
@@ -65,8 +68,8 @@ select.bl-select {
   width: 100%;
   height: var(--bl-control-h);
   padding: 0 var(--bl-space-3);
-  background: color-mix(in srgb, var(--bl-color-bg) 72%, transparent);
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  background: var(--bl-color-fill-hover);
+  border: 0;
   border-radius: var(--bl-radius-1);
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
@@ -78,10 +81,11 @@ select.bl-select {
 }
 .bl-select__trigger:hover:not(:disabled),
 .bl-select.is-open .bl-select__trigger {
-  border-color: var(--bl-color-text-dim);
+  background: var(--bl-color-fill-active);
 }
 .bl-select__trigger:disabled {
   cursor: default;
+  background: var(--bl-color-fill);
 }
 .bl-select__trigger:disabled .bl-select__caret {
   visibility: hidden;
@@ -110,9 +114,12 @@ select.bl-select {
   max-height: calc(260px * var(--bl-ui-scale, 1));
   padding: var(--bl-space-1);
   overflow-y: auto;
-  background: var(--bl-color-panel-solid);
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
-  border-radius: var(--bl-radius-1);
+  background: var(--bl-color-panel-raised);
+  -webkit-backdrop-filter: blur(var(--bl-blur));
+  backdrop-filter: blur(var(--bl-blur));
+  border: 0;
+  border-radius: var(--bl-radius-2);
+  box-shadow: var(--bl-shadow-panel);
 }
 .bl-select.is-open .bl-select__menu {
   display: block;
@@ -122,7 +129,7 @@ select.bl-select {
   flex-direction: column;
   gap: calc(2px * var(--bl-ui-scale, 1));
   padding: var(--bl-space-2) var(--bl-space-3);
-  border-left: calc(2px * var(--bl-ui-scale, 1)) solid transparent;
+  border-radius: var(--bl-radius-1);
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
@@ -133,10 +140,9 @@ select.bl-select {
   cursor: pointer;
 }
 .bl-select__option.is-active {
-  background: color-mix(in srgb, var(--bl-color-text) 8%, transparent);
+  background: var(--bl-color-fill-hover);
 }
 .bl-select__option[aria-selected='true'] {
-  border-left-color: var(--bl-color-accent);
   color: var(--bl-color-accent);
 }
 .bl-select__hint {
@@ -153,9 +159,9 @@ select.bl-select {
 .bl-slider {
   /* --bl-f (0..1) is written by the control; the fill ends under the thumb's centre. */
   --bl-f: 0.5;
-  --bl-thumb-w: calc(8px * var(--bl-ui-scale, 1));
-  --bl-thumb-h: calc(18px * var(--bl-ui-scale, 1));
-  --bl-track-h: calc(2px * var(--bl-ui-scale, 1));
+  --bl-thumb-w: calc(14px * var(--bl-ui-scale, 1));
+  --bl-thumb-h: calc(14px * var(--bl-ui-scale, 1));
+  --bl-track-h: calc(3px * var(--bl-ui-scale, 1));
   --bl-fill: calc(var(--bl-thumb-w) / 2 + (100% - var(--bl-thumb-w)) * var(--bl-f));
   display: block;
   width: 100%;
@@ -166,7 +172,8 @@ select.bl-select {
 }
 .bl-slider::-webkit-slider-runnable-track {
   height: var(--bl-track-h);
-  background: linear-gradient(to right, var(--bl-color-accent) 0, var(--bl-color-accent) var(--bl-fill), var(--bl-color-rule-strong) var(--bl-fill), var(--bl-color-rule-strong) 100%);
+  border-radius: var(--bl-track-h);
+  background: linear-gradient(to right, var(--bl-color-text) 0, var(--bl-color-text) var(--bl-fill), var(--bl-color-fill-active) var(--bl-fill), var(--bl-color-fill-active) 100%);
 }
 .bl-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -175,26 +182,31 @@ select.bl-select {
   margin-top: calc((var(--bl-track-h) - var(--bl-thumb-h)) / 2);
   background: var(--bl-color-text);
   border: 0;
-  border-radius: var(--bl-radius-1);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  transition: transform var(--bl-dur-fast) var(--bl-ease);
 }
 .bl-slider::-moz-range-track {
   height: var(--bl-track-h);
-  background: var(--bl-color-rule-strong);
+  border-radius: var(--bl-track-h);
+  background: var(--bl-color-fill-active);
 }
 .bl-slider::-moz-range-progress {
   height: var(--bl-track-h);
-  background: var(--bl-color-accent);
+  border-radius: var(--bl-track-h);
+  background: var(--bl-color-text);
 }
 .bl-slider::-moz-range-thumb {
   width: var(--bl-thumb-w);
   height: var(--bl-thumb-h);
   background: var(--bl-color-text);
   border: 0;
-  border-radius: var(--bl-radius-1);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 .bl-slider:hover::-webkit-slider-thumb,
 .bl-slider:active::-webkit-slider-thumb {
-  background: #fff;
+  transform: scale(1.15);
 }
 .bl-slider:hover::-moz-range-thumb,
 .bl-slider:active::-moz-range-thumb {
@@ -220,36 +232,37 @@ select.bl-select {
 .bl-toggle {
   position: relative;
   flex: none;
-  width: calc(40px * var(--bl-ui-scale, 1));
-  height: calc(20px * var(--bl-ui-scale, 1));
-  background: color-mix(in srgb, var(--bl-color-bg) 72%, transparent);
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
-  border-radius: var(--bl-radius-1);
+  width: calc(38px * var(--bl-ui-scale, 1));
+  height: calc(22px * var(--bl-ui-scale, 1));
+  background: var(--bl-color-fill-active);
+  border: 0;
+  border-radius: calc(11px * var(--bl-ui-scale, 1));
   cursor: pointer;
   pointer-events: auto;
+  transition: background var(--bl-dur-base) var(--bl-ease);
 }
 .bl-toggle::before {
   content: '';
   position: absolute;
-  left: calc(2px * var(--bl-ui-scale, 1));
+  left: calc(3px * var(--bl-ui-scale, 1));
   top: 50%;
-  width: calc(14px * var(--bl-ui-scale, 1));
-  height: calc(14px * var(--bl-ui-scale, 1));
-  margin-top: calc(-7px * var(--bl-ui-scale, 1));
+  width: calc(16px * var(--bl-ui-scale, 1));
+  height: calc(16px * var(--bl-ui-scale, 1));
+  margin-top: calc(-8px * var(--bl-ui-scale, 1));
   background: var(--bl-color-text-dim);
-  border-radius: var(--bl-radius-0);
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   transition: transform var(--bl-dur-base) var(--bl-ease);
 }
-.bl-toggle:hover:not(:disabled) {
-  border-color: var(--bl-color-text-dim);
+.bl-toggle:hover:not(:disabled)::before {
+  background: var(--bl-color-text);
 }
 .bl-toggle:checked {
-  background: var(--bl-color-accent-dim);
-  border-color: var(--bl-color-accent);
+  background: var(--bl-color-accent);
 }
 .bl-toggle:checked::before {
-  background: var(--bl-color-accent);
-  transform: translateX(calc(40px * var(--bl-ui-scale, 1) - 2 * var(--bl-rule) - 18px * var(--bl-ui-scale, 1)));
+  background: var(--bl-color-accent-ink);
+  transform: translateX(calc(16px * var(--bl-ui-scale, 1)));
 }
 .bl-toggle:disabled {
   opacity: 0.38;
@@ -261,9 +274,11 @@ select.bl-select {
   display: inline-grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
+  gap: calc(2px * var(--bl-ui-scale, 1));
   height: var(--bl-control-h);
-  background: color-mix(in srgb, var(--bl-color-bg) 72%, transparent);
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  padding: calc(3px * var(--bl-ui-scale, 1));
+  background: var(--bl-color-fill);
+  border: 0;
   border-radius: var(--bl-radius-1);
   pointer-events: auto;
 }
@@ -274,7 +289,8 @@ select.bl-select {
   align-items: center;
   justify-content: center;
   padding: 0 var(--bl-space-3);
-  border-left: var(--bl-rule) solid var(--bl-color-rule);
+  border: 0;
+  border-radius: calc(2px * var(--bl-ui-scale, 1));
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
@@ -284,14 +300,12 @@ select.bl-select {
   text-transform: uppercase;
   white-space: nowrap;
 }
-.bl-seg__opt:first-child {
-  border-left: 0;
-}
 .bl-seg__opt::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
+  border-radius: inherit;
   background: var(--bl-color-text);
   opacity: 0;
   transition: opacity var(--bl-dur-fast) var(--bl-ease);
@@ -300,29 +314,28 @@ select.bl-select {
   color: var(--bl-color-text);
 }
 .bl-seg__opt:hover:not(:disabled)::before {
-  opacity: 0.08;
+  opacity: 0.06;
 }
-/* The current choice: an amber wash, amber text and a bar along the bottom edge. */
+/* The current choice: the brightest fill and white text. */
 .bl-seg__opt[aria-checked='true'] {
-  background: var(--bl-color-accent-dim);
-  box-shadow: inset 0 calc(-2px * var(--bl-ui-scale, 1)) 0 var(--bl-color-accent);
-  color: var(--bl-color-accent);
+  color: var(--bl-color-text);
 }
 .bl-seg__opt[aria-checked='true']::before {
-  background: var(--bl-color-accent);
+  opacity: 0.16;
 }
 /* Read-only: the value stays legible, the choices recede. */
-.bl-seg.is-disabled {
-  border-color: var(--bl-color-rule);
-}
 .bl-seg.is-disabled .bl-seg__opt {
   color: var(--bl-color-text-faint);
   cursor: default;
 }
+.bl-seg.is-disabled .bl-seg__opt:hover::before {
+  opacity: 0;
+}
 .bl-seg.is-disabled .bl-seg__opt[aria-checked='true'] {
-  background: color-mix(in srgb, var(--bl-color-text) 9%, transparent);
-  box-shadow: inset 0 calc(-2px * var(--bl-ui-scale, 1)) 0 var(--bl-color-text-dim);
   color: var(--bl-color-text);
+}
+.bl-seg.is-disabled .bl-seg__opt[aria-checked='true']::before {
+  opacity: 0.1;
 }
 
 /* -------------------------------------------------------------- stepper -- */
@@ -331,9 +344,10 @@ select.bl-select {
   grid-template-columns: var(--bl-control-h) minmax(0, 1fr) var(--bl-control-h);
   align-items: stretch;
   height: var(--bl-control-h);
-  background: color-mix(in srgb, var(--bl-color-bg) 72%, transparent);
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  background: var(--bl-color-fill);
+  border: 0;
   border-radius: var(--bl-radius-1);
+  overflow: hidden;
   pointer-events: auto;
 }
 .bl-stepper__btn {
@@ -357,7 +371,7 @@ select.bl-select {
   opacity: 0.08;
 }
 .bl-stepper__btn:active:not(:disabled)::before {
-  opacity: 0.16;
+  opacity: 0.14;
 }
 .bl-stepper__btn:disabled {
   color: var(--bl-color-text-faint);
@@ -370,16 +384,12 @@ select.bl-select {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-left: var(--bl-rule) solid var(--bl-color-rule);
-  border-right: var(--bl-rule) solid var(--bl-color-rule);
+  border: 0;
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
   font-size: var(--bl-text-lg);
   font-variant-numeric: tabular-nums;
   line-height: 1;
-}
-.bl-stepper.is-disabled {
-  border-color: var(--bl-color-rule);
 }
 /* Read-only: just the value. */
 .bl-stepper.is-disabled {
@@ -387,9 +397,6 @@ select.bl-select {
 }
 .bl-stepper.is-disabled .bl-stepper__btn {
   display: none;
-}
-.bl-stepper.is-disabled .bl-stepper__value {
-  border: 0;
 }
 
 /* ----------------------------------------------------------------- tabs -- */
@@ -402,7 +409,7 @@ select.bl-select {
 .bl-tabs__tab {
   position: relative;
   height: var(--bl-control-h);
-  color: var(--bl-color-text-dim);
+  color: var(--bl-color-text-faint);
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
   font-size: var(--bl-text-md);
@@ -410,6 +417,7 @@ select.bl-select {
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
 }
 .bl-tabs__tab::after {
   content: '';
@@ -418,13 +426,13 @@ select.bl-select {
   right: var(--bl-tracking-wide);
   bottom: calc(-1 * var(--bl-rule));
   height: calc(2px * var(--bl-ui-scale, 1));
-  background: var(--bl-color-accent);
+  background: var(--bl-color-text);
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform var(--bl-dur-base) var(--bl-ease);
 }
 .bl-tabs__tab:hover {
-  color: var(--bl-color-text);
+  color: var(--bl-color-text-dim);
 }
 .bl-tabs__tab[aria-selected='true'] {
   color: var(--bl-color-text);
@@ -435,10 +443,13 @@ select.bl-select {
 
 @media (prefers-reduced-motion: reduce) {
   .bl-select__caret,
+  .bl-toggle,
   .bl-toggle::before,
   .bl-seg__opt::before,
   .bl-stepper__btn::before,
-  .bl-tabs__tab::after {
+  .bl-tabs__tab,
+  .bl-tabs__tab::after,
+  .bl-slider::-webkit-slider-thumb {
     transition-duration: 1ms;
   }
 }

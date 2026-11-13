@@ -330,16 +330,17 @@
   width: 100%;
   height: calc(64 * var(--u));
   padding: 0 var(--bl-space-4) 0 calc(20 * var(--u));
-  background: color-mix(in srgb, var(--bl-color-panel-solid) 86%, transparent);
+  background: var(--bl-color-panel);
+  -webkit-backdrop-filter: blur(var(--bl-blur));
+  backdrop-filter: blur(var(--bl-blur));
   border: 0;
-  border-left: calc(3 * var(--u)) solid var(--bl-color-rule-strong);
-  border-radius: 0;
+  border-radius: var(--bl-radius-2);
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   color: var(--bl-color-text);
   text-align: left;
   pointer-events: auto;
-  transition:
-    transform var(--bl-dur-fast) var(--bl-ease),
-    border-color var(--bl-dur-fast) var(--bl-ease);
+  transition: transform var(--bl-dur-fast) var(--bl-ease);
 }
 .sh-action::before {
   content: '';
@@ -360,7 +361,7 @@
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-bold);
   font-size: var(--bl-text-xl);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.03em;
   line-height: 1;
   text-transform: uppercase;
 }
@@ -379,10 +380,6 @@
   color: var(--bl-color-text-dim);
   transition: transform var(--bl-dur-base) var(--bl-ease);
 }
-.sh-action:hover:not(:disabled),
-.sh-action:focus-visible {
-  border-left-color: var(--bl-color-accent);
-}
 .sh-action:hover:not(:disabled)::before,
 .sh-action:focus-visible::before {
   opacity: 0.07;
@@ -398,17 +395,19 @@
 .sh-action:disabled {
   opacity: 0.42;
 }
-/* QUICK PLAY: the one thing on the screen that is solid colour. */
+/* QUICK PLAY: the one solid thing on the screen, the call to action of every screen. */
 .sh-action--primary {
-  height: calc(92 * var(--u));
+  height: calc(88 * var(--u));
   padding-left: calc(26 * var(--u));
-  background: var(--bl-color-accent);
-  border-left: 0;
-  color: var(--bl-color-accent-ink);
+  background: var(--bl-color-cta);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  color: var(--bl-color-cta-ink);
 }
 .sh-action--primary .sh-action__label {
   font-size: var(--bl-text-2xl);
-  letter-spacing: 0.05em;
+  letter-spacing: 0.02em;
 }
 .sh-action--primary .sh-action__sub {
   font-size: var(--bl-text-md);
@@ -418,20 +417,20 @@
   height: calc(26 * var(--u));
 }
 .sh-action--primary::before {
-  background: #fff;
+  background: #000;
 }
 .sh-action--primary .sh-action__sub,
 .sh-action--primary .sh-action__arrow,
 .sh-action--primary:hover:not(:disabled) .sh-action__arrow,
 .sh-action--primary:focus-visible .sh-action__arrow {
-  color: var(--bl-color-accent-ink);
+  color: var(--bl-color-cta-ink);
 }
 .sh-action--primary .sh-action__sub {
-  opacity: 0.8;
+  opacity: 0.66;
 }
 .sh-action--primary:hover:not(:disabled)::before,
 .sh-action--primary:focus-visible::before {
-  opacity: 0.18;
+  opacity: 0.08;
 }
 .sh-menu__rooms {
   display: grid;
@@ -444,12 +443,14 @@
   justify-content: space-between;
   height: calc(64 * var(--u));
   padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(8 * var(--u)) calc(14 * var(--u));
-  background: color-mix(in srgb, var(--bl-color-panel-solid) 86%, transparent);
-  border-left: calc(3 * var(--u)) solid var(--bl-color-rule-strong);
-  transition: border-color var(--bl-dur-fast) var(--bl-ease);
+  background: var(--bl-color-panel);
+  -webkit-backdrop-filter: blur(var(--bl-blur));
+  backdrop-filter: blur(var(--bl-blur));
+  border-radius: var(--bl-radius-2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 .sh-menu__join:focus-within {
-  border-left-color: var(--bl-color-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 0 0 1px var(--bl-color-rule-strong);
 }
 .sh-menu__joinrow {
   display: grid;

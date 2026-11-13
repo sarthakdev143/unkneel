@@ -34,8 +34,9 @@
 .hud-board__panel {
   width: min(calc(var(--hud-px) * 1060), 92%);
   padding: calc(var(--hud-px) * 20) calc(var(--bl-panel-pad) * var(--hud-k)) calc(var(--hud-px) * 14);
-  border: 1px solid var(--bl-color-rule);
+  border: 0;
   border-radius: var(--bl-radius-2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), var(--bl-shadow-panel);
   background: var(--bl-color-panel);
   -webkit-backdrop-filter: blur(var(--bl-blur));
   backdrop-filter: blur(var(--bl-blur));
@@ -61,7 +62,7 @@
   margin-right: calc(var(--hud-px) * 14);
   font-size: var(--hud-xl);
   font-weight: var(--bl-weight-bold);
-  letter-spacing: var(--bl-tracking-wider);
+  letter-spacing: var(--bl-tracking-wide);
 }
 .hud-board__mode,
 .hud-board__limit {
@@ -111,7 +112,7 @@
 .hud-board__teamname {
   font-size: var(--hud-lg);
   font-weight: var(--bl-weight-bold);
-  letter-spacing: var(--bl-tracking-wider);
+  letter-spacing: var(--bl-tracking-wide);
 }
 .hud-board__teamcount {
   flex: 1;
@@ -173,8 +174,9 @@
 }
 .hud-board__tag {
   flex: none;
-  padding: calc(var(--hud-px) * 2) calc(var(--hud-px) * 4) calc(var(--hud-px) * 1) calc(var(--hud-px) * 5);
-  border: 1px solid var(--bl-color-rule-strong);
+  padding: calc(var(--hud-px) * 2) calc(var(--hud-px) * 5) calc(var(--hud-px) * 1);
+  border-radius: var(--bl-radius-1);
+  background: rgba(255, 255, 255, 0.08);
   font-size: var(--hud-xs);
   font-weight: var(--bl-weight-medium);
   color: var(--bl-color-text-dim);

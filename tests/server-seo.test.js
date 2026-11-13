@@ -106,7 +106,7 @@ test('the page names the origin it was opened at: canonical address, link previe
   assert.equal(page.link('icon'), '/favicon.svg');
   assert.equal(page.link('manifest'), '/site.webmanifest');
   assert.equal(page.link('apple-touch-icon'), '/apple-touch-icon.png');
-  assert.equal(page.meta('theme-color'), '#0b0d0f');
+  assert.equal(page.meta('theme-color'), '#07080a');
 
   assert.equal(page.meta('og:type'), 'website');
   assert.equal(page.meta('og:site_name'), GAME_NAME);
@@ -325,7 +325,7 @@ test('the share image, icons and web app manifest exist and go out with their ty
   const manifest = JSON.parse(manifestRes.body.toString());
   assert.equal(manifest.name, GAME_NAME);
   assert.equal(manifest.start_url, '/');
-  assert.equal(manifest.theme_color, '#0b0d0f');
+  assert.equal(manifest.theme_color, '#07080a');
   for (const icon of manifest.icons) {
     const res = await raw(open, icon.src);
     assert.equal(res.status, 200, icon.src);

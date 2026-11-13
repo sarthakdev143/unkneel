@@ -53,17 +53,21 @@
 }
 .sh-loadout__presets {
   display: flex;
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  gap: calc(2 * var(--u));
+  padding: calc(3 * var(--u));
+  border: 0;
   border-radius: var(--bl-radius-1);
-  background: color-mix(in srgb, var(--bl-color-bg) 72%, transparent);
+  background: var(--bl-color-fill);
   pointer-events: auto;
 }
 .sh-preset {
   position: relative;
   isolation: isolate;
-  height: calc(32 * var(--u));
-  padding: 0 calc(var(--bl-space-3) - 0.07em) 0 calc(var(--bl-space-3) + 0.07em);
-  border-left: var(--bl-rule) solid var(--bl-color-rule);
+  height: calc(28 * var(--u));
+  padding: 0 calc(var(--bl-space-3) - 0.03em) 0 calc(var(--bl-space-3) + 0.03em);
+  border: 0;
+  border-radius: calc(2 * var(--u));
+  overflow: hidden;
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
@@ -72,9 +76,6 @@
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
-}
-.sh-preset:first-child {
-  border-left: 0;
 }
 .sh-preset::before {
   content: '';
@@ -94,12 +95,10 @@
   opacity: 0.08;
 }
 .sh-preset.is-active {
-  background: var(--bl-color-accent-dim);
-  box-shadow: inset 0 calc(-2 * var(--u)) 0 var(--bl-color-accent);
-  color: var(--bl-color-accent);
+  color: var(--bl-color-text);
 }
 .sh-preset.is-active::before {
-  background: var(--bl-color-accent);
+  opacity: 0.16;
 }
 .sh-loadout__presetnote {
   min-height: calc(18 * var(--u));

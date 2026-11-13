@@ -1,7 +1,10 @@
 /* The shared bl- components (CONTRACT 10.3), used by the shell and the HUD.
    Sizes come from the tokens; raw pixel values are multiplied by
    --bl-ui-scale (1 unless a root sets it) so a scaled root scales everything.
-   Motion is opacity / transform only. The form controls live in controls.css. */
+   Motion is opacity / transform only. The form controls live in controls.css.
+
+   The look: glass panels without frames, filled controls without outlines,
+   one white call to action, the accent kept for state (the current choice). */
 @import './controls.css';
 
 /* ---------------------------------------------------------------- panel -- */
@@ -9,10 +12,13 @@
   position: relative;
   padding: var(--bl-panel-pad);
   background: var(--bl-color-panel);
-  -webkit-backdrop-filter: blur(var(--bl-blur));
-  backdrop-filter: blur(var(--bl-blur));
-  border: var(--bl-rule) solid var(--bl-color-rule);
-  border-radius: var(--bl-radius-0);
+  -webkit-backdrop-filter: blur(var(--bl-blur)) saturate(1.1);
+  backdrop-filter: blur(var(--bl-blur)) saturate(1.1);
+  border: 0;
+  border-radius: var(--bl-radius-2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    var(--bl-shadow-panel);
   pointer-events: auto;
 }
 .bl-panel--raised {
@@ -26,54 +32,41 @@
 .bl-panel--flush {
   padding: 0;
 }
-/* Corner ticks: four short brackets drawn over the border. */
+/* Corner ticks belonged to the framed look: the class stays, the ticks are gone. */
 .bl-panel--ticks::before {
-  --bl-tick: calc(10px * var(--bl-ui-scale, 1));
-  --bl-tick-w: var(--bl-rule);
-  --bl-tick-c: var(--bl-color-text-dim);
-  content: '';
-  position: absolute;
-  inset: calc(-1 * var(--bl-rule));
-  pointer-events: none;
-  background:
-    linear-gradient(var(--bl-tick-c), var(--bl-tick-c)) left top / var(--bl-tick) var(--bl-tick-w) no-repeat,
-    linear-gradient(var(--bl-tick-c), var(--bl-tick-c)) left top / var(--bl-tick-w) var(--bl-tick) no-repeat,
-    linear-gradient(var(--bl-tick-c), var(--bl-tick-c)) right top / var(--bl-tick) var(--bl-tick-w) no-repeat,
-    linear-gradient(var(--bl-tick-c), var(--bl-tick-c)) right top / var(--bl-tick-w) var(--bl-tick) no-repeat,
-    linear-gradient(var(--bl-tick-c), var(--bl-tick-c)) left bottom / var(--bl-tick) var(--bl-tick-w) no-repeat,
-    linear-gradient(var(--bl-tick-c), var(--bl-tick-c)) left bottom / var(--bl-tick-w) var(--bl-tick) no-repeat,
-    linear-gradient(var(--bl-tick-c), var(--bl-tick-c)) right bottom / var(--bl-tick) var(--bl-tick-w) no-repeat,
-    linear-gradient(var(--bl-tick-c), var(--bl-tick-c)) right bottom / var(--bl-tick-w) var(--bl-tick) no-repeat;
+  content: none;
 }
 
 /* ----------------------------------------------------------------- type -- */
 .bl-label {
-  font-family: var(--bl-font-display);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
+  font-size: var(--bl-text-xs);
+  letter-spacing: var(--bl-tracking-wider);
   line-height: 1.2;
   text-transform: uppercase;
-  color: var(--bl-color-text-dim);
+  color: var(--bl-color-text-faint);
 }
 .bl-title {
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-bold);
   font-size: var(--bl-text-2xl);
-  letter-spacing: var(--bl-tracking-wider);
+  letter-spacing: 0.01em;
   line-height: 1;
   text-transform: uppercase;
   color: var(--bl-color-text);
 }
+/* Chips: a soft fill, never a box. */
 .bl-tag {
   display: inline-flex;
   align-items: center;
   gap: var(--bl-space-1);
   height: calc(20px * var(--bl-ui-scale, 1));
-  padding: 0 calc(6px * var(--bl-ui-scale, 1));
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  padding: 0 calc(7px * var(--bl-ui-scale, 1));
+  background: var(--bl-color-fill-hover);
+  border: 0;
   border-radius: var(--bl-radius-1);
-  font-family: var(--bl-font-display);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
   font-size: var(--bl-text-xs);
   letter-spacing: var(--bl-tracking-wide);
@@ -85,29 +78,28 @@
 .bl-tag--plain {
   height: auto;
   padding: 0;
-  border: 0;
+  background: none;
 }
 .bl-tag--accent {
-  border-color: var(--bl-color-accent);
+  background: var(--bl-color-accent-dim);
   color: var(--bl-color-accent);
 }
 .bl-tag--solid {
-  border-color: var(--bl-color-accent);
   background: var(--bl-color-accent);
   color: var(--bl-color-accent-ink);
   font-weight: var(--bl-weight-bold);
 }
 .bl-tag--friendly {
-  border-color: var(--bl-color-friendly);
+  background: color-mix(in srgb, var(--bl-color-friendly) 16%, transparent);
   color: var(--bl-color-friendly);
 }
 .bl-tag--hostile,
 .bl-tag--danger {
-  border-color: var(--bl-color-danger);
+  background: color-mix(in srgb, var(--bl-color-danger) 16%, transparent);
   color: var(--bl-color-danger);
 }
 .bl-tag--good {
-  border-color: var(--bl-color-good);
+  background: color-mix(in srgb, var(--bl-color-good) 16%, transparent);
   color: var(--bl-color-good);
 }
 
@@ -121,10 +113,11 @@
   gap: var(--bl-space-2);
   height: var(--bl-control-h);
   /* The tracking adds a trailing gap after the last letter: shift the label back to centre. */
-  padding: 0 calc(var(--bl-space-5) - 0.07em) 0 calc(var(--bl-space-5) + 0.07em);
-  background: var(--bl-color-panel-raised);
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  padding: 0 calc(var(--bl-space-5) - 0.03em) 0 calc(var(--bl-space-5) + 0.03em);
+  background: var(--bl-color-fill-hover);
+  border: 0;
   border-radius: var(--bl-radius-1);
+  overflow: hidden;
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
@@ -150,10 +143,6 @@
   transition: opacity var(--bl-dur-fast) var(--bl-ease);
   pointer-events: none;
 }
-.bl-btn:hover:not(:disabled),
-.bl-btn:focus-visible {
-  border-color: var(--bl-color-text-dim);
-}
 .bl-btn:hover:not(:disabled)::before,
 .bl-btn:focus-visible::before {
   opacity: 0.08;
@@ -162,47 +151,38 @@
   transform: translateY(1px);
 }
 .bl-btn:active:not(:disabled)::before {
-  opacity: 0.16;
+  opacity: 0.14;
 }
 .bl-btn:disabled,
 .bl-btn.is-disabled {
   opacity: 0.38;
   cursor: default;
 }
+/* The one call to action: white, dark ink. */
 .bl-btn--primary {
-  background: var(--bl-color-accent);
-  border-color: var(--bl-color-accent);
-  color: var(--bl-color-accent-ink);
+  background: var(--bl-color-cta);
+  color: var(--bl-color-cta-ink);
   font-weight: var(--bl-weight-bold);
 }
 .bl-btn--primary::before {
-  background: #fff;
-}
-.bl-btn--primary:hover:not(:disabled),
-.bl-btn--primary:focus-visible {
-  border-color: var(--bl-color-accent);
+  background: #000;
 }
 .bl-btn--primary:hover:not(:disabled)::before,
 .bl-btn--primary:focus-visible::before {
-  opacity: 0.2;
+  opacity: 0.1;
 }
 .bl-btn--primary:active:not(:disabled)::before {
-  opacity: 0.34;
+  opacity: 0.18;
 }
 .bl-btn--ghost {
   background: transparent;
 }
 .bl-btn--danger {
   background: transparent;
-  border-color: color-mix(in srgb, var(--bl-color-danger) 55%, transparent);
   color: var(--bl-color-danger);
 }
 .bl-btn--danger::before {
   background: var(--bl-color-danger);
-}
-.bl-btn--danger:hover:not(:disabled),
-.bl-btn--danger:focus-visible {
-  border-color: var(--bl-color-danger);
 }
 .bl-btn--danger:hover:not(:disabled)::before,
 .bl-btn--danger:focus-visible::before {
@@ -210,12 +190,12 @@
 }
 .bl-btn--lg {
   height: calc(52px * var(--bl-ui-scale, 1));
-  padding: 0 calc(var(--bl-space-6) - 0.07em) 0 calc(var(--bl-space-6) + 0.07em);
+  padding: 0 calc(var(--bl-space-6) - 0.03em) 0 calc(var(--bl-space-6) + 0.03em);
   font-size: var(--bl-text-lg);
 }
 .bl-btn--sm {
   height: calc(28px * var(--bl-ui-scale, 1));
-  padding: 0 calc(var(--bl-space-3) - 0.07em) 0 calc(var(--bl-space-3) + 0.07em);
+  padding: 0 calc(var(--bl-space-3) - 0.03em) 0 calc(var(--bl-space-3) + 0.03em);
   font-size: var(--bl-text-sm);
 }
 .bl-btn--block {
@@ -238,6 +218,7 @@
 .bl-list {
   display: flex;
   flex-direction: column;
+  gap: calc(2px * var(--bl-ui-scale, 1));
   pointer-events: auto;
 }
 .bl-list__row {
@@ -247,16 +228,15 @@
   gap: var(--bl-space-3);
   min-height: calc(36px * var(--bl-ui-scale, 1));
   padding: 0 var(--bl-space-3);
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
+  border: 0;
+  border-radius: var(--bl-radius-1);
   text-align: left;
 }
-.bl-list__row:last-child {
-  border-bottom: 0;
-}
-/* A selectable row: tint on hover, accent bar and wash on the current one. */
+/* A selectable row: tint on hover; the current one filled, with an accent edge. */
 .bl-list__row--action {
   width: 100%;
   isolation: isolate;
+  overflow: hidden;
   cursor: pointer;
 }
 .bl-list__row--action::before {
@@ -271,7 +251,7 @@
 }
 .bl-list__row--action:hover:not(:disabled)::before,
 .bl-list__row--action:focus-visible::before {
-  opacity: 0.07;
+  opacity: 0.06;
 }
 .bl-list__row--action::after {
   content: '';
@@ -286,8 +266,8 @@
   pointer-events: none;
 }
 .bl-list__row.is-active::before {
-  background: var(--bl-color-accent);
-  opacity: 0.14;
+  background: var(--bl-color-text);
+  opacity: 0.1;
 }
 .bl-list__row.is-active::after {
   transform: scaleY(1);
@@ -315,18 +295,18 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: calc(26px * var(--bl-ui-scale, 1));
-  height: calc(24px * var(--bl-ui-scale, 1));
-  padding: 0 calc(7px * var(--bl-ui-scale, 1));
-  background: var(--bl-color-panel-raised);
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
-  border-bottom-width: calc(2px * var(--bl-ui-scale, 1));
-  border-radius: var(--bl-radius-2);
+  min-width: calc(24px * var(--bl-ui-scale, 1));
+  height: calc(22px * var(--bl-ui-scale, 1));
+  padding: 0 calc(6px * var(--bl-ui-scale, 1));
+  background: var(--bl-color-fill-active);
+  border: 0;
+  border-radius: var(--bl-radius-1);
+  box-shadow: inset 0 calc(-1px * var(--bl-ui-scale, 1)) 0 rgba(0, 0, 0, 0.35);
   color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-sm);
-  letter-spacing: 0.06em;
+  font-size: var(--bl-text-xs);
+  letter-spacing: 0.04em;
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
@@ -334,15 +314,16 @@
 .bl-bar {
   position: relative;
   display: block;
-  height: calc(4px * var(--bl-ui-scale, 1));
-  background: var(--bl-color-rule);
+  height: calc(3px * var(--bl-ui-scale, 1));
+  background: var(--bl-color-fill-active);
+  border-radius: calc(2px * var(--bl-ui-scale, 1));
   overflow: hidden;
 }
 .bl-bar > span {
   display: block;
   width: 100%;
   height: 100%;
-  background: var(--bl-color-accent);
+  background: var(--bl-color-text);
   transform-origin: left center;
   transition: transform var(--bl-dur-slow) var(--bl-ease);
 }
@@ -358,10 +339,10 @@
 .bl-bar--hostile > span {
   background: var(--bl-color-hostile);
 }
-/* Ten cells with hairline gaps (stat bars). */
+/* Stat bars were ten cells; one clean continuous bar reads better. The class stays. */
 .bl-bar--segmented {
-  -webkit-mask-image: repeating-linear-gradient(to right, #000 0, #000 calc(10% - 2px), transparent calc(10% - 2px), transparent 10%);
-  mask-image: repeating-linear-gradient(to right, #000 0, #000 calc(10% - 2px), transparent calc(10% - 2px), transparent 10%);
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 .bl-toast {
   position: relative;
@@ -369,9 +350,14 @@
   flex-direction: column;
   gap: var(--bl-space-1);
   padding: var(--bl-space-3) var(--bl-space-4);
-  background: var(--bl-color-panel-solid);
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
-  border-left: calc(2px * var(--bl-ui-scale, 1)) solid var(--bl-color-text-dim);
+  background: var(--bl-color-panel-raised);
+  -webkit-backdrop-filter: blur(var(--bl-blur));
+  backdrop-filter: blur(var(--bl-blur));
+  border: 0;
+  border-radius: var(--bl-radius-2);
+  box-shadow:
+    inset calc(2px * var(--bl-ui-scale, 1)) 0 0 var(--bl-color-text-dim),
+    var(--bl-shadow-panel);
   color: var(--bl-color-text);
   font-family: var(--bl-font-body);
   font-size: var(--bl-text-sm);
@@ -382,10 +368,14 @@
     transform var(--bl-dur-base) var(--bl-ease);
 }
 .bl-toast--warn {
-  border-left-color: var(--bl-color-warn);
+  box-shadow:
+    inset calc(2px * var(--bl-ui-scale, 1)) 0 0 var(--bl-color-warn),
+    var(--bl-shadow-panel);
 }
 .bl-toast--error {
-  border-left-color: var(--bl-color-danger);
+  box-shadow:
+    inset calc(2px * var(--bl-ui-scale, 1)) 0 0 var(--bl-color-danger),
+    var(--bl-shadow-panel);
 }
 .bl-toast.is-entering,
 .bl-toast.is-leaving {

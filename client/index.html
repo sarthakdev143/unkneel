@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>BREACHLINE: Free Multiplayer Tactical FPS in Your Browser</title>
     <meta name="description" content="Free multiplayer FPS in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots. No download, no account: share a link and play." />
-    <meta name="theme-color" content="#0b0d0f" />
+    <meta name="theme-color" content="#07080a" />
     <!-- The origin placeholder below is this page's own scheme://host[:port], filled in per request
          by the game server (server/static.js): the game has no fixed address, and link previews
          need absolute URLs. vite-ignore keeps Vite from treating these values as build assets. -->
@@ -46,33 +46,33 @@
     <style>
       /* Only the boot splash (and the no-JavaScript notice) is styled here (literal token values):
          it must look right before any style sheet or script has loaded. */
-      html, body { margin: 0; height: 100%; background: #0b0d0f; }
+      html, body { margin: 0; height: 100%; background: #07080a; }
       #boot-splash {
         position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 24px; background: #0b0d0f; color: #e6e8ea;
+        align-items: center; justify-content: center; gap: 24px; background: #07080a; color: #f2f3f5;
         font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase;
         transition: opacity 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
       }
       #boot-splash.is-leaving { opacity: 0; pointer-events: none; }
       #boot-splash .boot-mark { font-size: 56px; font-weight: 700; letter-spacing: 0.24em; margin-right: -0.24em; line-height: 1; }
-      #boot-splash .boot-mark span { color: #e8a33d; }
+      #boot-splash .boot-mark span { color: #f2b84b; }
       #boot-splash .boot-rule { position: relative; width: 240px; height: 1px; background: rgba(230, 232, 234, 0.14); overflow: hidden; }
       #boot-splash .boot-rule::after {
-        content: ''; position: absolute; top: 0; left: 0; width: 80px; height: 1px; background: #e8a33d;
+        content: ''; position: absolute; top: 0; left: 0; width: 80px; height: 1px; background: #f2b84b;
         animation: boot-slide 1.3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
       }
-      #boot-splash .boot-note { font-size: 13px; font-weight: 500; letter-spacing: 0.24em; margin-right: -0.24em; color: #9aa1a7; }
+      #boot-splash .boot-note { font-size: 12px; font-weight: 500; letter-spacing: 0.14em; margin-right: -0.14em; color: #a3a9b1; }
       @keyframes boot-slide { from { transform: translateX(-80px); } to { transform: translateX(240px); } }
       @media (prefers-reduced-motion: reduce) { #boot-splash .boot-rule::after { animation: none; width: 100%; opacity: 0.5; } }
       /* Without JavaScript the splash would wait forever: the notice covers it. */
       .noscript {
         position: fixed; inset: 0; z-index: 60; box-sizing: border-box; overflow: auto; padding: 24px 16px;
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
-        background: #0b0d0f; color: #e6e8ea; font-family: Arial, sans-serif; font-size: 16px; line-height: 1.5; text-align: center;
+        background: #07080a; color: #f2f3f5; font-family: Arial, sans-serif; font-size: 16px; line-height: 1.5; text-align: center;
       }
       .noscript h1 { margin: 0 -0.24em 0 0; font-family: 'Arial Narrow', sans-serif; font-size: 48px; font-weight: 700; letter-spacing: 0.24em; line-height: 1; }
-      .noscript h1 span { color: #e8a33d; }
-      .noscript p { margin: 0; max-width: 36em; color: #9aa1a7; }
+      .noscript h1 span { color: #f2b84b; }
+      .noscript p { margin: 0; max-width: 36em; color: #a3a9b1; }
     </style>
   </head>
   <body>

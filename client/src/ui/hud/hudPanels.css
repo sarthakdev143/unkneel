@@ -74,9 +74,10 @@
   height: calc(var(--hud-px) * 32);
   margin-top: calc(var(--hud-px) * 6);
   padding: 0 calc(var(--hud-px) * 9);
-  border: 1px solid var(--bl-color-rule-strong);
+  border: 0;
   border-radius: var(--bl-radius-1);
   background: var(--bl-color-panel);
+  box-shadow: inset 0 0 0 1px var(--bl-color-rule);
   pointer-events: auto;
 }
 .hud-chat.is-open .hud-chat__form {
@@ -87,7 +88,8 @@
   flex: none;
   min-width: calc(var(--hud-px) * 38);
   padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 6) calc(var(--hud-px) * 2);
-  border: 1px solid var(--bl-color-rule-strong);
+  border-radius: var(--bl-radius-1);
+  background: rgba(255, 255, 255, 0.1);
   text-align: center;
   line-height: 1;
 }
@@ -156,8 +158,9 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas: 'who hp spawn' 'foot foot foot';
   padding: calc(var(--hud-px) * 18) calc(var(--hud-px) * 22) 0 calc(var(--hud-px) * 24);
-  border: 1px solid var(--bl-color-rule);
+  border: 0;
   border-radius: var(--bl-radius-2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), var(--bl-shadow-panel);
   background: var(--bl-color-panel);
   -webkit-backdrop-filter: blur(var(--bl-blur));
   backdrop-filter: blur(var(--bl-blur));
@@ -185,7 +188,7 @@
 .hud-death__spawnlabel {
   font-size: var(--hud-xs);
   font-weight: var(--bl-weight-medium);
-  letter-spacing: var(--bl-tracking-wider);
+  letter-spacing: var(--bl-tracking-wide);
   color: var(--bl-color-text-dim);
   white-space: nowrap;
 }

@@ -145,10 +145,10 @@
   min-width: calc(64 * var(--u));
   height: calc(28 * var(--u));
   padding: 0 calc(8 * var(--u));
-  background: var(--bl-color-panel-raised);
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
-  border-bottom-width: calc(2 * var(--u));
-  border-radius: var(--bl-radius-2);
+  background: var(--bl-color-fill-active);
+  border: 0;
+  border-radius: var(--bl-radius-1);
+  box-shadow: inset 0 calc(-1 * var(--u)) 0 rgba(0, 0, 0, 0.35);
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
@@ -323,7 +323,8 @@
   justify-content: center;
   width: calc(56 * var(--u));
   height: calc(56 * var(--u));
-  border: var(--bl-rule) solid color-mix(in srgb, var(--bl-color-danger) 60%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--bl-color-danger) 14%, transparent);
   color: var(--bl-color-danger);
 }
 .sh-lost__mark > svg {

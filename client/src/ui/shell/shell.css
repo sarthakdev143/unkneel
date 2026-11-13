@@ -20,11 +20,8 @@
   --bl-space-6: calc(32px * var(--sh-k));
   --bl-space-7: calc(48px * var(--sh-k));
   --bl-space-8: calc(64px * var(--sh-k));
-  /* Small labels one pixel larger and tracked less than the shared tokens: at 11 px with a
-     quarter-em of spacing they read as texture, not words. */
+  /* Small labels one pixel larger than the shared tokens: they are read, not texture. */
   --bl-text-xs: calc(12px * var(--sh-k));
-  --bl-tracking-wide: 0.1em;
-  --bl-tracking-wider: 0.16em;
   --bl-text-sm: calc(13px * var(--sh-k));
   --bl-text-md: calc(15px * var(--sh-k));
   --bl-text-lg: calc(18px * var(--sh-k));
@@ -34,7 +31,7 @@
   --bl-text-4xl: calc(88px * var(--sh-k));
   --bl-control-h: calc(40px * var(--sh-k));
   --bl-panel-pad: calc(24px * var(--sh-k));
-  --bl-blur: calc(12px * var(--sh-k));
+  --bl-blur: calc(18px * var(--sh-k));
   --bl-rule: var(--sh-rule);
   position: absolute;
   inset: 0;

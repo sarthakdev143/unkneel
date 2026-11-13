@@ -22,25 +22,25 @@
   transition: opacity var(--bl-dur-base) var(--bl-ease);
 }
 .hud-status__title {
-  font-size: var(--hud-xl);
+  font-size: var(--hud-lg);
   font-weight: var(--bl-weight-bold);
-  letter-spacing: var(--bl-tracking-wider);
-  margin-right: calc(var(--bl-tracking-wider) * -1);
+  letter-spacing: var(--bl-tracking-wide);
+  margin-right: calc(var(--bl-tracking-wide) * -1);
 }
 .hud-status__rule {
   display: block;
-  width: calc(var(--hud-px) * 56);
-  height: var(--hud-line);
-  margin: calc(var(--hud-px) * 8) auto calc(var(--hud-px) * 7);
+  width: calc(var(--hud-px) * 36);
+  height: calc(var(--hud-px) * 2);
+  margin: calc(var(--hud-px) * 7) auto calc(var(--hud-px) * 6);
   background: var(--bl-color-text);
-  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
+  border-radius: calc(var(--hud-px) * 1);
 }
 .hud-status__sub {
   min-height: var(--hud-sm);
   font-size: var(--hud-sm);
   font-weight: var(--bl-weight-medium);
-  letter-spacing: var(--bl-tracking-wider);
-  color: var(--bl-color-text);
+  letter-spacing: var(--bl-tracking-wide);
+  color: var(--bl-color-text-dim);
 }
 /* A title on its own: the rule closes the block, no empty line under it. */
 .hud-status.is-plain .hud-status__sub {
@@ -80,7 +80,7 @@
 .hud-pre__upper {
   top: 21%;
   padding: calc(var(--hud-px) * 16) 0 calc(var(--hud-px) * 14);
-  background: var(--hud-band-strong);
+  background: var(--hud-band);
 }
 .hud-pre__lower {
   top: calc(50% + var(--hud-px) * 64);
@@ -95,15 +95,16 @@
 .hud-pre__terms {
   font-size: var(--hud-sm);
   font-weight: var(--bl-weight-medium);
-  letter-spacing: var(--bl-tracking-wider);
-  margin-right: calc(var(--bl-tracking-wider) * -1);
+  letter-spacing: var(--bl-tracking-wide);
+  margin-right: calc(var(--bl-tracking-wide) * -1);
+  color: var(--bl-color-text-dim);
 }
 .hud-pre__team {
-  margin-top: calc(var(--hud-px) * 14);
-  font-size: var(--hud-3xl);
+  margin-top: calc(var(--hud-px) * 12);
+  font-size: calc(var(--hud-2xl) * 1.25);
   font-weight: var(--bl-weight-bold);
-  letter-spacing: var(--bl-tracking-wider);
-  margin-right: calc(var(--bl-tracking-wider) * -1);
+  letter-spacing: 0.04em;
+  margin-right: -0.04em;
   line-height: 0.9;
 }
 .hud-pre__team.is-alpha {
@@ -117,11 +118,12 @@
 }
 .hud-pre__rule {
   display: block;
-  width: calc(var(--hud-px) * 72);
-  height: var(--hud-line);
-  margin: calc(var(--hud-px) * 16) auto calc(var(--hud-px) * 13);
-  background: var(--bl-color-accent);
-  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
+  width: calc(var(--hud-px) * 40);
+  height: calc(var(--hud-px) * 2);
+  margin: calc(var(--hud-px) * 14) auto calc(var(--hud-px) * 12);
+  background: currentColor;
+  border-radius: calc(var(--hud-px) * 1);
+  opacity: 0.7;
 }
 .hud-pre__count {
   display: flex;
@@ -130,7 +132,6 @@
   gap: calc(var(--hud-px) * 10);
   height: calc(var(--hud-px) * 92);
   padding-top: calc(var(--hud-px) * 10);
-  background: var(--hud-band-strong);
   opacity: 0;
   transition: opacity var(--bl-dur-base) var(--bl-ease);
 }
@@ -141,13 +142,14 @@
   font-size: var(--hud-xs);
   letter-spacing: var(--bl-tracking-wider);
   margin-right: calc(var(--bl-tracking-wider) * -1);
+  color: var(--bl-color-text-dim);
 }
 .hud-pre__num {
   font-size: var(--hud-3xl);
   font-weight: var(--bl-weight-bold);
   letter-spacing: 0;
   line-height: 0.9;
-  color: var(--bl-color-accent);
+  color: var(--bl-color-text);
 }
 .hud-pre__hint {
   display: inline-flex;
@@ -156,10 +158,10 @@
   height: calc(var(--hud-px) * 26);
   margin-top: calc(var(--hud-px) * 8);
   padding: 0 calc(var(--hud-px) * 11);
-  background: var(--hud-backing);
+  border-radius: var(--bl-radius-1);
+  background: rgba(8, 10, 12, 0.42);
   font-size: var(--hud-sm);
-  letter-spacing: var(--bl-tracking-wider);
-  text-shadow: none;
+  letter-spacing: var(--bl-tracking-wide);
 }
 
 /* ---------------------------------------------------------------- resume --- */
@@ -198,11 +200,14 @@
   gap: calc(var(--hud-px) * 14);
   margin-top: 22vh;
   padding: calc(var(--hud-px) * 13) calc(var(--hud-px) * 22) calc(var(--hud-px) * 12);
-  border: 1px solid var(--bl-color-rule-strong);
-  border-radius: var(--bl-radius-2);
+  border: 0;
+  border-radius: calc(var(--hud-px) * 999);
   background: var(--bl-color-panel);
+  -webkit-backdrop-filter: blur(var(--bl-blur));
+  backdrop-filter: blur(var(--bl-blur));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0, 0, 0.35);
   font-size: var(--hud-md);
-  letter-spacing: var(--bl-tracking-wider);
+  letter-spacing: var(--bl-tracking-wide);
   text-shadow: none;
 }
 .hud-resume__glyph {

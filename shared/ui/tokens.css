@@ -4,28 +4,33 @@
    private UI harness BEFORE every other style sheet. Never imported by
    shared JavaScript or the server. Only add tokens through the architect. */
 :root {
-  /* colour */
-  --bl-color-bg: #0b0d0f;
-  --bl-color-panel: rgba(18, 21, 24, 0.82);
-  --bl-color-panel-solid: #14181b;
-  --bl-color-panel-raised: rgba(30, 35, 39, 0.88);
-  --bl-color-rule: rgba(230, 232, 234, 0.14);
-  --bl-color-rule-strong: rgba(230, 232, 234, 0.28);
-  --bl-color-text: #e6e8ea;
-  --bl-color-text-dim: #9aa1a7;
-  --bl-color-text-faint: #646b71;
-  --bl-color-accent: #e8a33d;
-  --bl-color-accent-dim: rgba(232, 163, 61, 0.18);
-  --bl-color-accent-ink: #1a1206;
-  --bl-color-friendly: #5aa9e6;
-  --bl-color-hostile: #e5533c;
-  --bl-color-alpha: #b7a66a;
-  --bl-color-bravo: #6f86a8;
-  --bl-color-good: #7fb069;
-  --bl-color-warn: #e8a33d;
-  --bl-color-danger: #e5533c;
-  --bl-color-scrim: rgba(6, 8, 10, 0.6);
-  --bl-color-hud-shadow: rgba(0, 0, 0, 0.55);
+  /* colour: deep neutrals, glass panels, filled controls, one accent used sparingly */
+  --bl-color-bg: #07080a;
+  --bl-color-panel: rgba(12, 14, 17, 0.72);
+  --bl-color-panel-solid: #0e1114;
+  --bl-color-panel-raised: rgba(22, 26, 30, 0.94);
+  --bl-color-rule: rgba(255, 255, 255, 0.07);
+  --bl-color-rule-strong: rgba(255, 255, 255, 0.16);
+  --bl-color-fill: rgba(255, 255, 255, 0.045);
+  --bl-color-fill-hover: rgba(255, 255, 255, 0.085);
+  --bl-color-fill-active: rgba(255, 255, 255, 0.14);
+  --bl-color-text: #f2f3f5;
+  --bl-color-text-dim: #a3a9b1;
+  --bl-color-text-faint: #6c727a;
+  --bl-color-cta: #f2f3f5;
+  --bl-color-cta-ink: #0a0c0e;
+  --bl-color-accent: #f2b84b;
+  --bl-color-accent-dim: rgba(242, 184, 75, 0.16);
+  --bl-color-accent-ink: #15100a;
+  --bl-color-friendly: #4fa8ff;
+  --bl-color-hostile: #ff5a4e;
+  --bl-color-alpha: #d6b36a;
+  --bl-color-bravo: #7d9cc9;
+  --bl-color-good: #6fcf8e;
+  --bl-color-warn: #f2b84b;
+  --bl-color-danger: #ff5a4e;
+  --bl-color-scrim: rgba(5, 6, 8, 0.62);
+  --bl-color-hud-shadow: rgba(0, 0, 0, 0.6);
   /* spacing: 8 px grid */
   --bl-space-1: 4px;
   --bl-space-2: 8px;
@@ -35,7 +40,7 @@
   --bl-space-6: 32px;
   --bl-space-7: 48px;
   --bl-space-8: 64px;
-  /* type */
+  /* type: condensed display for headings and numerals, Barlow for everything people read */
   --bl-font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --bl-font-body: 'Barlow', system-ui, sans-serif;
   --bl-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -52,18 +57,19 @@
   --bl-weight-medium: 500;
   --bl-weight-semibold: 600;
   --bl-weight-bold: 700;
-  --bl-tracking-wide: 0.14em;
-  --bl-tracking-wider: 0.24em;
+  --bl-tracking-wide: 0.06em;
+  --bl-tracking-wider: 0.12em;
   --bl-leading: 1.4;
   /* shape */
   --bl-radius-0: 0;
-  --bl-radius-1: 2px;
-  --bl-radius-2: 4px;
+  --bl-radius-1: 3px;
+  --bl-radius-2: 6px;
   --bl-rule: 1px;
   --bl-control-h: 40px;
   --bl-panel-pad: 24px;
   --bl-hud-margin: 32px;
-  --bl-blur: 12px;
+  --bl-blur: 18px;
+  --bl-shadow-panel: 0 18px 48px rgba(0, 0, 0, 0.45);
   /* motion */
   --bl-dur-fast: 120ms;
   --bl-dur-base: 180ms;
