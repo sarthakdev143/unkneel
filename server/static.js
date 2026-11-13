@@ -2,15 +2,29 @@
 // types, cache policy (hashed assets immutable, index.html revalidated),
 // conditional requests, cached gzip / brotli for text responses, and single
 // byte ranges for everything else (music streams through <audio>).
+//
+// index.html names its own origin (canonical address, link previews), and the
+// game has no fixed address: the page is filled in per request with the origin
+// the browser used (requestOrigin), and robots.txt / sitemap.xml are made the
+// same way unless dist/ carries its own.
 
 import { createReadStream } from 'node:fs';
 import { stat, readFile, realpath } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { brotliCompress, gzip, constants as zlib } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
+import { parseProxyTrust, requestOrigin } from './address.js';
 
 const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
+
+/** Stands for the page's own origin (`scheme://host[:port]`) in index.html; '' when unknown. */
+export const SITE_ORIGIN_TOKEN = '__SITE_ORIGIN__';
+/** Request headers a per-origin response depends on. */
+const VARY_ORIGIN = 'Host, X-Forwarded-Host, X-Forwarded-Proto';
+/** Filled-in pages kept with their compressed copies. Host is the client's choice: never unbounded. */
+const RENDERED_MAX = 8;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -32,6 +46,7 @@ const MIME = {
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.wasm': 'application/wasm',
   // drop-in music (client/public/music)
   '.mp3': 'audio/mpeg',
@@ -71,7 +86,7 @@ export function parseRange(header, size) {
   return { start, end };
 }
 /** Types worth compressing; fonts and images already are. */
-const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.map', '.webmanifest', '.svg', '.txt', '.wasm']);
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.map', '.webmanifest', '.svg', '.txt', '.xml', '.wasm']);
 const COMPRESS_MIN_BYTES = 1024;
 const COMPRESS_MAX_BYTES = 16 * 1024 * 1024;
 /** Upper bound for compressed copies kept in memory. */
@@ -123,6 +138,40 @@ function accepts(header, name) {
   return false;
 }
 
+/** @param {string|string[]|undefined} header Accept-Encoding @returns {'br'|'gzip'|''} */
+function pickEncoding(header) {
+  const accept = Array.isArray(header) ? header.join(',') : header;
+  return accepts(accept, 'br') ? 'br' : accepts(accept, 'gzip') ? 'gzip' : '';
+}
+
+/** @param {Buffer} raw @param {'br'|'gzip'} encoding @returns {Promise<Buffer>} */
+function compress(raw, encoding) {
+  return encoding === 'br'
+    ? brotliAsync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 5, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } })
+    : gzipAsync(raw, { level: 6 });
+}
+
+/** Version of a file on disk, for its ETag. */
+function versionOf(info) {
+  return `${info.size.toString(36)}-${Math.round(info.mtimeMs).toString(36)}`;
+}
+
+/** The generated robots.txt: everything but the endpoints that are not pages, and where the sitemap is. */
+export function robotsTxt(origin) {
+  const lines = ['User-agent: *', 'Disallow: /ws', 'Disallow: /lan.json', 'Disallow: /healthz'];
+  if (origin) lines.push('', `Sitemap: ${origin}/sitemap.xml`);
+  return `${lines.join('\n')}\n`;
+}
+
+/** The generated sitemap.xml: the game is one page. @param {string} origin @param {number} [modifiedMs] */
+export function sitemapXml(origin, modifiedMs) {
+  const lastmod = Number.isFinite(modifiedMs) ? `\n    <lastmod>${new Date(/** @type {number} */ (modifiedMs)).toISOString().slice(0, 10)}</lastmod>` : '';
+  return '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    + `  <url>\n    <loc>${origin}/</loc>${lastmod}\n  </url>\n`
+    + '</urlset>\n';
+}
+
 /**
  * The decoded path of a request target, or null when it is malformed. Parsed
  * by hand: a target such as `//host/x` is a path here, not an authority.
@@ -155,16 +204,85 @@ async function statFile(file) {
 
 /**
  * @param {string} distDir folder that holds index.html and assets/
- * @param {{lanLinks?: () => string[]}} [opts] lanLinks: the addresses other machines on the
- *   network can open the game at (`/lan.json`, answered only to a browser on this machine)
+ * @param {{lanLinks?: () => string[], proxyTrust?: import('./address.js').ProxyTrust}} [opts] lanLinks: the
+ *   addresses other machines on the network can open the game at (`/lan.json`, answered only to a
+ *   browser on this machine); proxyTrust: whose X-Forwarded-Proto / X-Forwarded-Host name the
+ *   page's origin (address.js; default: nobody's)
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>}
  */
-export function createStaticHandler(distDir, { lanLinks } = {}) {
+export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxyTrust(undefined) } = {}) {
   const root = resolve(distDir);
   let realRoot = '';
   /** @type {Map<string, {tag: string, br: Promise<Buffer>|null, gz: Promise<Buffer>|null, bytes: number}>} */
   const compressed = new Map();
   let cachedBytes = 0;
+  /** index.html as read from disk, once per version. @type {{version: string, text: Promise<string>}|null} */
+  let indexSource = null;
+  /** Filled-in index pages by version and origin, least recently used first. Kept apart from `compressed`. */
+  /** @type {Map<string, {body: Buffer, br: Promise<Buffer>|null, gzip: Promise<Buffer>|null}>} */
+  const rendered = new Map();
+
+  /** index.html with the origin filled in. */
+  async function renderIndex(file, version, origin) {
+    const key = `${version} ${origin}`;
+    let page = rendered.get(key);
+    if (page) {
+      rendered.delete(key);
+    } else {
+      if (!indexSource || indexSource.version !== version) {
+        const text = readFile(file, 'utf8');
+        indexSource = { version, text };
+        text.catch(() => {
+          if (indexSource && indexSource.text === text) indexSource = null;
+        });
+      }
+      page = { body: Buffer.from((await indexSource.text).replaceAll(SITE_ORIGIN_TOKEN, origin), 'utf8'), br: null, gzip: null };
+    }
+    rendered.set(key, page);
+    while (rendered.size > RENDERED_MAX) rendered.delete(rendered.keys().next().value);
+    return page;
+  }
+
+  /** The page itself: per origin, revalidated, compressed on request. Never a byte range. */
+  async function sendIndex(req, res, file, info) {
+    const origin = requestOrigin(req, proxyTrust);
+    const version = versionOf(info);
+    const tag = `"${version}-${createHash('sha1').update(origin).digest('base64url').slice(0, 10)}"`;
+    const headers = {
+      'Content-Type': MIME['.html'],
+      'Cache-Control': REVALIDATE,
+      ETag: tag,
+      Vary: `Accept-Encoding, ${VARY_ORIGIN}`,
+      'X-Content-Type-Options': 'nosniff',
+    };
+    if (req.headers['if-none-match'] === tag) {
+      res.writeHead(304, headers);
+      res.end();
+      return undefined;
+    }
+    const page = await renderIndex(file, version, origin);
+    let body = page.body;
+    const encoding = body.length >= COMPRESS_MIN_BYTES ? pickEncoding(req.headers['accept-encoding']) : '';
+    if (encoding) {
+      if (!page[encoding]) {
+        const pending = compress(page.body, encoding);
+        page[encoding] = pending;
+        pending.catch(() => {
+          if (page[encoding] === pending) page[encoding] = null;
+        });
+      }
+      try {
+        body = await page[encoding];
+        headers['Content-Encoding'] = encoding;
+      } catch {
+        body = page.body; // fall back to the uncompressed page
+      }
+    }
+    headers['Content-Length'] = body.length;
+    res.writeHead(200, headers);
+    res.end(req.method === 'HEAD' ? undefined : body);
+    return undefined;
+  }
 
   /** True when `file` really lives under dist (a symlink must not lead out of it). */
   async function contained(file) {
@@ -188,11 +306,7 @@ export function createStaticHandler(distDir, { lanLinks } = {}) {
     const key = encoding === 'br' ? 'br' : 'gz';
     if (!entry[key]) {
       const slot = entry;
-      entry[key] = readFile(file).then((raw) => (
-        key === 'br'
-          ? brotliAsync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 5, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } })
-          : gzipAsync(raw, { level: 6 })
-      )).then((buf) => {
+      entry[key] = readFile(file).then((raw) => compress(raw, key === 'br' ? 'br' : 'gzip')).then((buf) => {
         slot.bytes += buf.length;
         cachedBytes += buf.length;
         return buf;
@@ -227,6 +341,18 @@ export function createStaticHandler(distDir, { lanLinks } = {}) {
     let info = file === root ? null : await statFile(file);
     let isIndex = false;
     if (!info) {
+      // For crawlers, made per origin (a sitemap must hold absolute addresses); a file in dist/ wins.
+      if (pathname === '/robots.txt') {
+        return plain(res, 200, robotsTxt(requestOrigin(req, proxyTrust)), { 'Cache-Control': SHORT, Vary: VARY_ORIGIN });
+      }
+      if (pathname === '/sitemap.xml') {
+        const origin = requestOrigin(req, proxyTrust);
+        if (!origin) return plain(res, 404, 'Not found');
+        const page = await statFile(join(root, 'index.html'));
+        return plain(res, 200, sitemapXml(origin, page ? page.mtimeMs : undefined), {
+          'Content-Type': MIME['.xml'], 'Cache-Control': SHORT, Vary: VARY_ORIGIN,
+        });
+      }
       // Asset-looking paths that do not exist are real 404s; everything else is the app.
       if (extname(pathname) && pathname !== '/index.html') return plain(res, 404, 'Not found');
       file = join(root, 'index.html');
@@ -237,12 +363,13 @@ export function createStaticHandler(distDir, { lanLinks } = {}) {
       isIndex = true;
     }
     if (!(await contained(file))) return plain(res, 403, 'Forbidden');
+    if (isIndex) return sendIndex(req, res, file, info);
 
     const ext = extname(file).toLowerCase();
-    const tag = `"${info.size.toString(36)}-${Math.round(info.mtimeMs).toString(36)}"`;
+    const tag = `"${versionOf(info)}"`;
     const headers = {
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': isIndex ? REVALIDATE : pathname.startsWith('/assets/') ? IMMUTABLE : SHORT,
+      'Cache-Control': pathname.startsWith('/assets/') ? IMMUTABLE : SHORT,
       ETag: tag,
       'X-Content-Type-Options': 'nosniff',
     };
@@ -255,8 +382,7 @@ export function createStaticHandler(distDir, { lanLinks } = {}) {
     }
 
     if (canCompress && cachedBytes < CACHE_MAX_BYTES) {
-      const accept = /** @type {string|undefined} */ (req.headers['accept-encoding']);
-      const encoding = accepts(accept, 'br') ? 'br' : accepts(accept, 'gzip') ? 'gzip' : '';
+      const encoding = pickEncoding(req.headers['accept-encoding']);
       if (encoding) {
         let body = null;
         try {

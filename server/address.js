@@ -1,5 +1,6 @@
 // Which remote address a socket is counted under for the per-address limits,
-// with and without a reverse proxy in front (TRUST_PROXY / PROXY_HOPS).
+// with and without a reverse proxy in front (TRUST_PROXY / PROXY_HOPS), and
+// which origin a page names as its own (requestOrigin) under the same trust.
 //
 // X-Forwarded-For is only as honest as whoever wrote it. Each proxy appends
 // the address it saw, so the entries a client can make up are on the left and
@@ -53,6 +54,16 @@ export function parseProxyTrust(trust, hops) {
 }
 
 /**
+ * Whether the X-Forwarded-* headers of a connection from `peer` are believed: TRUST_PROXY is on and
+ * the peer is this machine or one of the named proxies.
+ * @param {string|undefined} peer the socket's remote address @param {ProxyTrust} trust
+ */
+export function trustsPeer(peer, trust) {
+  const from = normalizeAddress(peer);
+  return trust.enabled && (isLoopback(from) || trust.proxies.has(from));
+}
+
+/**
  * The address a connection is counted under.
  * @param {string|undefined} peer the socket's remote address
  * @param {string|string[]|undefined} forwardedFor the X-Forwarded-For header
@@ -71,7 +82,7 @@ export function clientAddress(peer, forwardedFor, trust) {
   if (header) {
     if (!trust.enabled) {
       localProxy = isLoopback(from);
-    } else if (isLoopback(from) || trust.proxies.has(from)) {
+    } else if (trustsPeer(from, trust)) {
       const list = [];
       for (const part of header.split(',')) {
         const entry = normalizeAddress(part);
@@ -85,4 +96,47 @@ export function clientAddress(peer, forwardedFor, trust) {
   }
   // Loopback is this machine: a local proxy without the header, a tunnel, the dev server. Never counted.
   return { ip: isLoopback(ip) ? '' : ip, ignoredHeader, localProxy };
+}
+
+// A host name or IPv4 address, or a bracketed IPv6 address, then an optional port: nothing that
+// could close an HTML attribute or a JSON string once printed into a page.
+const HOST_RE = /^(?:[a-z0-9_-]+(?:\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])(?::(\d{1,5}))?$/;
+const HOST_MAX = 260;
+
+/**
+ * A Host-style value (`name[:port]`), lowercased, or '' when it is anything else.
+ * @param {string|string[]|undefined} value
+ */
+export function cleanHost(value) {
+  const host = String(value || '').trim().toLowerCase();
+  if (!host || host.length > HOST_MAX) return '';
+  const m = HOST_RE.exec(host);
+  if (!m) return '';
+  if (m[1] !== undefined && (Number(m[1]) < 1 || Number(m[1]) > 65535)) return '';
+  return host;
+}
+
+/** The entry of an X-Forwarded-* list our own outermost proxy wrote (the same position clientAddress reads). */
+function forwardedEntry(header, hops) {
+  const list = (Array.isArray(header) ? header.join(',') : String(header || '')).split(',').map((s) => s.trim()).filter(Boolean);
+  return list.length > 0 ? list[Math.max(0, list.length - hops)] : '';
+}
+
+/**
+ * The origin a browser reached this server at (`scheme://host[:port]`), for the absolute links a
+ * page carries (canonical address, link previews). `http://` and the Host header; a proxy the
+ * server trusts (trustsPeer) may say otherwise with X-Forwarded-Proto (http or https) and
+ * X-Forwarded-Host. '' when no plain host name is available: a header is never echoed as it came.
+ * @param {import('node:http').IncomingMessage} req @param {ProxyTrust} trust
+ */
+export function requestOrigin(req, trust) {
+  let scheme = 'http';
+  let host = cleanHost(req.headers.host);
+  if (trustsPeer(req.socket?.remoteAddress, trust)) {
+    const proto = forwardedEntry(req.headers['x-forwarded-proto'], trust.hops).toLowerCase();
+    if (proto === 'http' || proto === 'https') scheme = proto;
+    const forwardedHost = cleanHost(forwardedEntry(req.headers['x-forwarded-host'], trust.hops));
+    if (forwardedHost) host = forwardedHost;
+  }
+  return host ? `${scheme}://${host}` : '';
 }

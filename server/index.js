@@ -4,8 +4,8 @@
 //
 // Environment: PORT (default 3000), HOST (bind address, default all
 // interfaces), MAX_CONNECTIONS (default 512), TRUST_PROXY (1 = believe the
-// X-Forwarded-For of a proxy or tunnel on this machine; a list of addresses =
-// also of those proxies), PROXY_HOPS (proxies in front, default 1).
+// X-Forwarded-For, -Proto and -Host of a proxy or tunnel on this machine; a list
+// of addresses = also of those proxies), PROXY_HOPS (proxies in front, default 1).
 
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
@@ -84,10 +84,12 @@ export async function startServer({
   }
   const rooms = new RoomManager({ bots, log });
   let listeningPort = port;
+  const proxyTrust = parseProxyTrust(trustProxy, proxyHops);
   const serveStatic = createStaticHandler(distDir, {
     // Inside a container the interfaces are the container's own: no address worth sharing.
     // Bound to one address (HOST, e.g. loopback behind a proxy): only that one is reachable.
     lanLinks: () => (inContainer() || (host && host !== '0.0.0.0' && host !== '::') ? [] : lanAddresses().map((a) => `http://${a}:${listeningPort}`)),
+    proxyTrust,
   });
   const http = createServer((req, res) => {
     serveStatic(req, res).catch((err) => {
@@ -104,7 +106,7 @@ export async function startServer({
     rooms,
     log,
     maxConnections: Math.max(1, Number(process.env.MAX_CONNECTIONS) || 512),
-    proxyTrust: parseProxyTrust(trustProxy, proxyHops),
+    proxyTrust,
   });
   http.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});

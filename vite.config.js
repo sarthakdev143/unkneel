@@ -4,13 +4,22 @@ import { musicManifest } from './tools/music.mjs';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
 
+// index.html names its own origin with a placeholder that the game server fills in per request
+// (SITE_ORIGIN_TOKEN in server/static.js) and the build keeps as it is. The dev server has no
+// such step: there the links stay root-relative.
+const siteOriginInDev = {
+  name: 'breachline-site-origin-dev',
+  apply: 'serve',
+  transformIndexHtml: { order: 'pre', handler: (html) => html.replaceAll('__SITE_ORIGIN__', '') },
+};
+
 // Client lives in ./client, shared simulation code in ./shared (imported by
 // both the browser bundle and the Node server), production bundle in ./dist.
 export default defineConfig({
   root: 'client',
   publicDir: 'public',
   // drop-in music: client/public/music/<slot>.<ext> -> music/manifest.json
-  plugins: [musicManifest()],
+  plugins: [musicManifest(), siteOriginInDev],
   // One dependency cache per dev-server port: several dev servers run side by
   // side on this machine, and a shared cache is rewritten under a running
   // server whenever another one discovers a new three/addons import.
