@@ -14,6 +14,8 @@ Dockerfile
 docs
 tests
 tools
+# ...except the music manifest plugin vite.config.js loads (tests/server-docker.test.js).
+!tools/music.mjs
 README.md
 *.log
 *.md

@@ -1,0 +1,56 @@
+// The Docker image builds the client with `npx vite build` inside its build stage, from only what
+// the Dockerfile copies and .dockerignore lets through. Every local module vite.config.js loads must
+// be both: a config that imports a file the image never receives breaks `docker build` (no Docker
+// is needed to check that).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve, dirname, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
+
+/** Local modules reachable from `entry` through relative imports, as repo-relative paths. */
+function localImports(entry, seen = new Set()) {
+  if (seen.has(entry)) return seen;
+  seen.add(entry);
+  const text = read(entry);
+  for (const m of text.matchAll(/^\s*import\s[^'"]*['"](\.{1,2}\/[^'"]+)['"]/gm)) {
+    const next = relative(ROOT, resolve(ROOT, dirname(entry), m[1])).split('\\').join('/');
+    localImports(next, seen);
+  }
+  return seen;
+}
+
+/** .dockerignore as an ordered list of [negated, pattern] (the last matching line wins). */
+function ignoreRules() {
+  return read('.dockerignore')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#'))
+    .map((l) => (l.startsWith('!') ? [true, l.slice(1)] : [false, l]));
+}
+
+function ignored(path, rules) {
+  let out = false;
+  for (const [negated, pattern] of rules) {
+    const glob = pattern.replace(/^\*\*\//, '');
+    const re = new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}(/.*)?$`);
+    if (re.test(path) || re.test(path.split('/').pop())) out = !negated;
+  }
+  return out;
+}
+
+test('docker: every local module vite.config.js loads reaches the build stage before vite build', () => {
+  const files = [...localImports('vite.config.js')];
+  const rules = ignoreRules();
+  const dockerfile = read('Dockerfile');
+  const build = dockerfile.slice(0, dockerfile.indexOf('RUN npx vite build'));
+  assert.ok(build.length > 0, 'the build stage runs vite build');
+  const copied = [...build.matchAll(/^COPY\s+(?!--from)(\S+)\s+\S+/gm)].map((m) => m[1].replace(/^\.\//, ''));
+  for (const file of files) {
+    assert.equal(ignored(file, rules), false, `${file} is not excluded by .dockerignore`);
+    assert.ok(copied.some((c) => file === c || file.startsWith(`${c.replace(/\/$/, '')}/`)), `${file} is copied before vite build (copied: ${copied.join(', ')})`);
+  }
+});

@@ -13,6 +13,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY vite.config.js ./
+COPY tools/music.mjs ./tools/music.mjs
 COPY shared ./shared
 COPY client ./client
 RUN npx vite build
