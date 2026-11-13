@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "BREACHLINE",
+  "short_name": "BREACHLINE",
+  "description": "Free multiplayer FPS in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots. No download, no account: share a link and play.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0d0f",
+  "theme_color": "#0b0d0f",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

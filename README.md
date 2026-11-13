@@ -167,6 +167,7 @@ server {
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 1h;
     }
 }
@@ -196,6 +197,11 @@ Notes:
   or tunnel) are then not counted per address at all, and everything else is counted by the
   address the socket comes from. The log says so once when players start arriving through a
   local proxy or tunnel that way.
+- The page names its own address for link previews (the picture and title WhatsApp or Discord
+  show under an invite link) and for search engines. It takes the scheme and host from the
+  proxy's `X-Forwarded-Proto` and `X-Forwarded-Host` only under the same `TRUST_PROXY` rule;
+  without it the page says `http://` and the `Host` header, which behind an HTTPS proxy or tunnel
+  is still a working address but not the `https://` one.
 
 ### Through a tunnel
 
@@ -211,7 +217,8 @@ tailscale funnel 3000                              # Tailscale Funnel
 Each prints a public `https://...` address; share `https://<that address>/?room=CODE`. All three
 carry WebSockets. Expect the extra hop to add some latency compared with a direct connection.
 For a game that is open to strangers, start the server with `TRUST_PROXY=1` (see the notes above)
-so the limits and kicks apply per player.
+so the limits and kicks apply per player; it also makes the invite link's preview point at the
+tunnel's `https://` address.
 
 ### Docker
 
@@ -244,7 +251,7 @@ Set through environment variables:
 | `PORT` | `3000` | TCP port for the page and the WebSocket. |
 | `HOST` | all interfaces | Address to bind, e.g. `127.0.0.1` behind a local reverse proxy. |
 | `MAX_CONNECTIONS` | `512` | Sockets accepted at once. |
-| `TRUST_PROXY` | off | `1`: believe `X-Forwarded-For` from a proxy or tunnel on this machine. A list of addresses: also from those proxies. See the reverse proxy notes. |
+| `TRUST_PROXY` | off | `1`: believe `X-Forwarded-For` (and `X-Forwarded-Proto`, `X-Forwarded-Host`) from a proxy or tunnel on this machine. A list of addresses: also from those proxies. See the reverse proxy notes. |
 | `PROXY_HOPS` | `1` | How many proxies stand in front of the server (which entry of `X-Forwarded-For` is the player). |
 
 Fixed limits: 64 rooms, 12 players per room; per remote address 32 connections, 4 open rooms,
@@ -252,7 +259,11 @@ Fixed limits: 64 rooms, 12 players per room; per remote address 32 connections, 
 `TRUST_PROXY` tells the server who is behind them). `GET /healthz` answers `200 ok` for
 monitoring. `GET /lan.json` lists the server's network addresses, and answers only a browser on
 the server's own machine (at `localhost`, not through a proxy or tunnel): the lobby's invite
-link uses it so a host playing at `localhost` hands out an address friends can open. The log has one line per event (rooms opening and closing, players joining and
+link uses it so a host playing at `localhost` hands out an address friends can open.
+`GET /robots.txt` and `GET /sitemap.xml` are written for whatever address the server is reached
+at (the page is open to crawlers, the endpoints that are not pages are not); to keep a server out
+of search engines, put your own `robots.txt` (for example `User-agent: *` and `Disallow: /`) in
+`client/public/` before building, or in `dist/`. The log has one line per event (rooms opening and closing, players joining and
 leaving, matches starting and ending) and nothing per tick.
 
 A player whose input has not changed for three minutes of live play is removed from the room. A

@@ -3,13 +3,49 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BREACHLINE: Free Multiplayer Tactical FPS in Your Browser</title>
+    <meta name="description" content="Free multiplayer FPS in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots. No download, no account: share a link and play." />
     <meta name="theme-color" content="#0b0d0f" />
-    <meta name="description" content="BREACHLINE: a multiplayer tactical first-person shooter that runs in the browser." />
-    <title>BREACHLINE</title>
+    <!-- The origin placeholder below is this page's own scheme://host[:port], filled in per request
+         by the game server (server/static.js): the game has no fixed address, and link previews
+         need absolute URLs. vite-ignore keeps Vite from treating these values as build assets. -->
+    <link rel="canonical" href="__SITE_ORIGIN__/" vite-ignore />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BREACHLINE" />
+    <meta property="og:title" content="BREACHLINE: Free Multiplayer Tactical FPS in Your Browser" />
+    <meta property="og:description" content="Free multiplayer FPS in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots. No download, no account: share a link and play." />
+    <meta property="og:url" content="__SITE_ORIGIN__/" vite-ignore />
+    <meta property="og:image" content="__SITE_ORIGIN__/og-image.jpg" vite-ignore />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Drydock, a container port at golden hour: a freight warehouse, shipping containers and a forklift" />
+    <!-- X takes the title, description and image from the og: tags above. -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "BREACHLINE",
+        "url": "__SITE_ORIGIN__/",
+        "image": "__SITE_ORIGIN__/og-image.jpg",
+        "description": "A free multiplayer tactical first-person shooter that runs in a desktop browser. Up to 12 players per room in Team Deathmatch or Free-For-All, with bots to fill the seats, on the maps Drydock and Sandhaven. No download and no account.",
+        "genre": ["First-person shooter", "Tactical shooter"],
+        "gamePlatform": "Web browser",
+        "applicationCategory": "GameApplication",
+        "playMode": "https://schema.org/MultiPlayer",
+        "numberOfPlayers": { "@type": "QuantitativeValue", "maxValue": 12 },
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
     <style>
-      /* Only the boot splash is styled here (literal token values): it must look
-         right before any style sheet or script has loaded. */
+      /* Only the boot splash (and the no-JavaScript notice) is styled here (literal token values):
+         it must look right before any style sheet or script has loaded. */
       html, body { margin: 0; height: 100%; background: #0b0d0f; }
       #boot-splash {
         position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
@@ -28,6 +64,15 @@
       #boot-splash .boot-note { font-size: 13px; font-weight: 500; letter-spacing: 0.24em; margin-right: -0.24em; color: #9aa1a7; }
       @keyframes boot-slide { from { transform: translateX(-80px); } to { transform: translateX(240px); } }
       @media (prefers-reduced-motion: reduce) { #boot-splash .boot-rule::after { animation: none; width: 100%; opacity: 0.5; } }
+      /* Without JavaScript the splash would wait forever: the notice covers it. */
+      .noscript {
+        position: fixed; inset: 0; z-index: 60; box-sizing: border-box; overflow: auto; padding: 24px 16px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+        background: #0b0d0f; color: #e6e8ea; font-family: Arial, sans-serif; font-size: 16px; line-height: 1.5; text-align: center;
+      }
+      .noscript h1 { margin: 0 -0.24em 0 0; font-family: 'Arial Narrow', sans-serif; font-size: 48px; font-weight: 700; letter-spacing: 0.24em; line-height: 1; }
+      .noscript h1 span { color: #e8a33d; }
+      .noscript p { margin: 0; max-width: 36em; color: #9aa1a7; }
     </style>
   </head>
   <body>
@@ -43,7 +88,13 @@
         <div class="boot-note" id="boot-note">Preparing</div>
       </div>
     </div>
-    <noscript>BREACHLINE needs JavaScript and WebGL 2.</noscript>
+    <noscript>
+      <div class="noscript">
+        <h1>BREACH<span>LINE</span></h1>
+        <p>A free multiplayer tactical first-person shooter that runs in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots, on the maps Drydock and Sandhaven. No download and no account.</p>
+        <p>It needs JavaScript and WebGL 2. Turn JavaScript on and reload the page, in a current Chrome, Edge or Firefox on a computer with a keyboard and mouse.</p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
