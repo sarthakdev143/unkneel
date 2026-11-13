@@ -78,7 +78,7 @@
   outline: none;
 }
 :where(.bl-layer) :where(:focus-visible) {
-  outline: 2px solid var(--bl-color-accent);
+  outline: 2px solid rgba(255, 255, 255, 0.55);
   outline-offset: 2px;
 }
 :where(.bl-layer) :where(::-moz-focus-inner) {

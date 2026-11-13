@@ -25,8 +25,9 @@
 .hud-chat__line {
   display: none;
   max-width: 100%;
-  padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 9);
-  background: var(--hud-backing);
+  padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 28) calc(var(--hud-px) * 3) calc(var(--hud-px) * 9);
+  /* A soft band that fades into the view on the right: no box. */
+  background: linear-gradient(to right, rgba(6, 8, 10, 0.4), rgba(6, 8, 10, 0.24) 65%, rgba(6, 8, 10, 0));
   overflow-wrap: anywhere;
   opacity: 1;
   transition: opacity 500ms linear;
