@@ -3845,7 +3845,7 @@ changes. Elements and their sources:
 | Damage direction arcs | `LOCAL_DAMAGED` (`sx, sz` vs. the current view yaw, re-evaluated each frame for 1.5 s) |
 | Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()` |
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
-| Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA: own kills vs. leader |
+| Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA: own kills vs. leader; offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`) | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
 | Score popups and medals | `SCORE_POPUP`, `MEDAL` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING` |
