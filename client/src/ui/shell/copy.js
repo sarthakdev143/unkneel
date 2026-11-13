@@ -53,6 +53,10 @@ export const SETTING_NOTES = Object.freeze({
 
 export const CALLSIGN_HELP = '2 to 16 letters, digits, spaces or _ - . [ ]';
 
+/** Shown once when the screen runs at 40 Hz (model.refreshCap). */
+export const REFRESH_HINT =
+  'Your screen is running at 40 Hz, which caps the game at 40 fps. For smoother play set it to 60 Hz: Windows Settings > System > Display > Advanced display > Refresh rate, and turn off "Display Power Saving" in the Intel graphics settings.';
+
 /** What the copied invite link reaches (model.inviteTarget). */
 export const INVITE_NOTES = Object.freeze({
   anyone: 'Invite link copied. Anyone who opens it joins this room.',

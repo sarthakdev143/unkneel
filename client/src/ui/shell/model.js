@@ -24,6 +24,25 @@ export function cleanRoomCode(raw) {
   return out;
 }
 
+/** Frames sampled before refreshCap makes any claim. */
+const REFRESH_MIN_SAMPLES = 60;
+
+/**
+ * A display stuck in a low-refresh power-saving mode, from the browser's frame clock: 40 when
+ * the frames come a steady 25 ms apart (Intel's "display power saving" on laptops drops the
+ * panel from 60 to 40 Hz), else null. A 60 Hz or faster screen cannot produce a steady 25 ms
+ * (its frames are whole vsyncs: 16.7, 33.3, ...), so a heavy scene is never mistaken for it;
+ * 30 fps is left alone (a 60 Hz screen missing every other vsync looks the same).
+ * @param {number[]} intervals ms between consecutive animation frames
+ * @returns {40|null}
+ */
+export function refreshCap(intervals) {
+  if (!Array.isArray(intervals) || intervals.length < REFRESH_MIN_SAMPLES) return null;
+  let near = 0;
+  for (const ms of intervals) if (Math.abs(ms - 25) <= 0.6) near++;
+  return near >= intervals.length * 0.7 ? 40 : null;
+}
+
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 const PRIVATE_IPV4 = /^(10\.\d+|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+$/;
 

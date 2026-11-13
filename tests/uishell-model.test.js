@@ -30,8 +30,23 @@ import {
   OPTIC_NAMES,
   inviteTarget,
   isLoopbackHost,
+  refreshCap,
 } from '../client/src/ui/shell/model.js';
-import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES } from '../client/src/ui/shell/copy.js';
+import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
+
+test('refreshCap: a steady 25 ms frame clock is a 40 Hz screen; anything a 60 Hz or faster screen can produce is not', () => {
+  const steady = (ms, n = 120, jitter = 0.1) => Array.from({ length: n }, (_, i) => ms + (i % 2 ? jitter : -jitter));
+  assert.equal(refreshCap(steady(25)), 40, 'a laptop panel in its 40 Hz power-saving mode');
+  assert.equal(refreshCap(steady(16.67)), null, '60 Hz');
+  assert.equal(refreshCap(steady(6.94)), null, '144 Hz');
+  // A 60 Hz screen under a heavy scene: frames of one and two vsyncs, never 25 ms.
+  assert.equal(refreshCap(Array.from({ length: 120 }, (_, i) => (i % 3 ? 16.67 : 33.33))), null, 'dropped frames at 60 Hz');
+  assert.equal(refreshCap(steady(33.33)), null, '30 fps is ambiguous (a 60 Hz screen missing every other vsync): no claim');
+  // Too few samples, or a messy clock (loading, a busy tab): no claim either.
+  assert.equal(refreshCap(steady(25, 20)), null);
+  assert.equal(refreshCap(Array.from({ length: 120 }, (_, i) => (i % 2 ? 25 : 50))), null, 'half the frames missed');
+  assert.ok(REFRESH_HINT.includes('40 Hz') && REFRESH_HINT.includes('60 Hz'));
+});
 
 test('inviteTarget: a localhost page invites by its network address and says who can open it', () => {
   const lan = ['http://192.168.1.6:3000', 'http://10.0.0.4:3000'];

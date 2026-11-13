@@ -10,12 +10,17 @@ import { loadoutLabel } from '../../../../shared/loadouts.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
 import { button, textField } from './controls.js';
 import { kicker, hint } from './frame.js';
-import { cleanRoomCode, netStatusView } from './model.js';
-import { CALLSIGN_HELP } from './copy.js';
+import { cleanRoomCode, netStatusView, refreshCap } from './model.js';
+import { CALLSIGN_HELP, REFRESH_HINT } from './copy.js';
 
 const PENDING_MS = 2500;
 /** A still of the menu backdrop (client/public), shown while the live one is being built. */
 const KEY_ART_URL = 'keyart.webp';
+/** The 40 Hz screen check (model.refreshCap): frames sampled, when, and how often the hint may repeat. */
+const REFRESH_SAMPLES = 90;
+const REFRESH_DELAY_MS = 6000;
+const REFRESH_HINT_KEY = 'bl.refreshHintShown';
+const REFRESH_HINT_EVERY_MS = 7 * 24 * 3600 * 1000;
 const CALLSIGN_HINT = 'Shown to every player';
 
 /** The BREACHLINE wordmark: a hairline cuts through the letters and runs on past them. */
@@ -235,9 +240,39 @@ export function createMenuScreen(ctx, shell) {
     }),
   ];
 
+  // A laptop screen left in a 40 Hz power-saving mode caps the game at 40 fps without anyone
+  // knowing: measure the frame clock once, while the menu is up, and say so (once a week at most).
+  let refreshChecked = false;
+  function checkRefresh() {
+    if (refreshChecked || typeof requestAnimationFrame !== 'function') return;
+    refreshChecked = true;
+    let last = 0;
+    const intervals = [];
+    const step = (t) => {
+      if (last) intervals.push(t - last);
+      last = t;
+      if (intervals.length < REFRESH_SAMPLES) {
+        requestAnimationFrame(step);
+        return;
+      }
+      if (refreshCap(intervals) !== 40 || document.hidden) return;
+      try {
+        const shown = Number(localStorage.getItem(REFRESH_HINT_KEY)) || 0;
+        if (Date.now() - shown < REFRESH_HINT_EVERY_MS) return;
+        localStorage.setItem(REFRESH_HINT_KEY, String(Date.now()));
+      } catch {
+        // No storage: show it this once anyway.
+      }
+      shell.toast(REFRESH_HINT, 'info', 15000);
+    };
+    // Give the backdrop a few seconds to settle before trusting the clock.
+    setTimeout(() => requestAnimationFrame(step), REFRESH_DELAY_MS);
+  }
+
   return {
     el,
     show() {
+      checkRefresh();
       pendingUntil = 0;
       const saved = ctx.settings.get('callsign') || '';
       if (saved && !sanitizeName(callsign.value)) callsign.value = saved;
