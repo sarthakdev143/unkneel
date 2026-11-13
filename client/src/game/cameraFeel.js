@@ -158,16 +158,23 @@ const SLIDE_FOV = 0.075;
 const SPRINT_FOV_FROM = 5.1;
 const SPRINT_FOV_FULL = 6.3;
 const ADS_PUNCH = 0.5;
-/** Firing vibration: trauma per round per radian of the weapon's view punch, its ceilings and decay. */
-const FIRE_TRAUMA_PER_RAD = 22;
-const FIRE_TRAUMA_CAP = 0.35;
-const FIRE_TRAUMA_CAP_ADS = 0.2;
-const FIRE_TRAUMA_DECAY = 2.4;
-/** One round adds at most this much, so a heavy rifle builds toward the cap rather than starting at it. */
-const FIRE_TRAUMA_ROUND_MAX = 0.16;
-/** At full firing vibration: radians of roll, metres of position; faster than the blast shake. */
-const FIRE_SHAKE_ROLL = 0.05;
-const FIRE_SHAKE_POS = 0.02;
+/**
+ * Firing vibration: trauma per round per radian of the weapon's view punch, its ceilings and
+ * decay. A rifle round (0.35 deg of punch) adds about 0.35 and the next one, 83 ms later, finds
+ * 0.25 gone: automatic fire builds toward the cap within half a second and fades as fast.
+ */
+const FIRE_TRAUMA_PER_RAD = 57;
+const FIRE_TRAUMA_CAP = 1;
+const FIRE_TRAUMA_CAP_ADS = 0.5;
+const FIRE_TRAUMA_DECAY = 3;
+/** One round adds at most this much, so a heavy weapon builds toward the cap rather than starting at it. */
+const FIRE_TRAUMA_ROUND_MAX = 0.5;
+/**
+ * At full firing vibration (linear in trauma, unlike the blast shake: a single round must still
+ * register): radians of roll and metres of position, at a buzz faster than the blast shake.
+ */
+const FIRE_SHAKE_ROLL = 0.0055;
+const FIRE_SHAKE_POS = 0.0035;
 const FIRE_SHAKE_FREQ = 22;
 const ADS_SHAKE = 0.7;
 const NEAR_MISS_TRAUMA_CAP = 0.3;
@@ -315,7 +322,7 @@ export function createCameraFeel() {
       shake.sample(time, shakeOut);
       const shakeScale = lerp(1, ADS_SHAKE, ads);
       // Sampled before it decays, so a round is felt on the frame it leaves.
-      const fire = fireTrauma * fireTrauma;
+      const fire = fireTrauma;
       const ft = time * FIRE_SHAKE_FREQ;
       const fireRoll = fire > 0 ? FIRE_SHAKE_ROLL * fire * smoothNoise(606, ft) : 0;
       const fireX = fire > 0 ? FIRE_SHAKE_POS * fire * smoothNoise(707, ft) : 0;

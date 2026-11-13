@@ -148,18 +148,30 @@ test('feel: recoil punch kicks up per shot, is halved while aiming, and returns 
 test('feel: automatic fire vibrates roll and position only, never the aim, and settles', () => {
   // Standing still, nothing but the vibration moves the camera's position, and nothing in a
   // shot (punch or vibration) may turn the view sideways.
-  const punch = 0.35 * (Math.PI / 180);
+  // A second of KR-7 fire at its real cadence and punch.
+  const { punch } = WEAPONS.kr7.recoil;
+  const interval = WEAPONS.kr7.fireInterval;
   const feel = createCameraFeel();
-  let maxPos = 0;
+  let early = 0;
+  let late = 0;
+  let next = 0;
+  let round = 0;
   for (let i = 0; i < 60; i++) {
-    if (i % 6 === 0) feel.onShot(punch, 0, i, 0.1);
-    feel.update(1 / 60, i / 60, still);
-    maxPos = Math.max(maxPos, Math.abs(feel.out.right) + Math.abs(feel.out.up));
+    const t = i / 60;
+    if (t >= next) {
+      feel.onShot(punch, 0, round++, interval);
+      next += interval;
+    }
+    feel.update(1 / 60, t, still);
+    const pos = Math.abs(feel.out.right) + Math.abs(feel.out.up);
+    if (i < 5) early = Math.max(early, pos);
+    if (i >= 40) late = Math.max(late, pos);
     assert.equal(feel.out.yaw, 0, 'the crosshair stays where the bullets go');
   }
-  assert.ok(maxPos > 2e-4, `it does vibrate (position ${maxPos})`);
-  for (let i = 0; i < 90; i++) feel.update(1 / 60, 1 + i / 60, still);
-  assert.ok(Math.abs(feel.out.right) + Math.abs(feel.out.up) < 1e-6, 'and stops once the firing stops');
+  assert.ok(early > 3e-4, `the first round already registers (${(early * 1000).toFixed(2)} mm)`);
+  assert.ok(late > 1.5e-3 && late > early * 1.5, `and sustained fire builds a visible vibration (${(late * 1000).toFixed(2)} mm)`);
+  for (let i = 0; i < 30; i++) feel.update(1 / 60, 1 + i / 60, still);
+  assert.ok(Math.abs(feel.out.right) + Math.abs(feel.out.up) < 1e-6, 'and it stops within half a second of the last round');
 });
 
 test('feel: landing dips in proportion and springs back; a hard landing also shakes', () => {

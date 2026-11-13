@@ -45,7 +45,7 @@ const LONG_GUN = {
   /** Camera-space points the forearms aim at, and where the upper sleeves end. */
   elbows: [[0.3, -0.44, 0.24], [-0.36, -0.5, -0.1]],
   shoulders: [[0.26, -0.4, 0.55], [-0.34, -0.5, 0.4]],
-  kick: { back: 0.014, rise: 1.5, side: 0.5, roll: 1.0, stiff: 1 },
+  kick: { back: 0.022, rise: 2.0, side: 0.6, roll: 1.4, stiff: 1 },
   grips: {
     gripR: { side: R, node: 'gripR', contact: 'palm', at: [0.013, -0.036, 0.006], fingers: [0, -0.3, -0.95], palm: [-0.86, 0, -0.5], pose: 'gripRifle' },
     gripL: { side: L, node: 'gripL', contact: 'palm', at: [-0.005, -0.004, 0], fingers: [0.92, 0.2, -0.34], palm: [0.35, 0.94, 0], pose: 'guard' },
@@ -67,7 +67,7 @@ const HANDGUN = {
   // Arms out behind the gun, as a handgun is presented: the wrists stay nearly straight.
   elbows: [[0.3, -0.27, 0.08], [-0.33, -0.27, 0.06]],
   shoulders: [[0.27, -0.36, 0.5], [-0.3, -0.38, 0.48]],
-  kick: { back: 0.012, rise: 5, side: 0.8, roll: 1.2, stiff: 1.3 },
+  kick: { back: 0.016, rise: 5, side: 0.8, roll: 1.4, stiff: 1.3 },
   grips: {
     gripR: { side: R, node: 'gripR', contact: 'palm', at: [0.012, -0.034, 0.006], fingers: [0, -0.26, -0.96], palm: [-0.86, 0, -0.5], pose: 'gripPistol' },
     gripL: { side: L, node: 'gripR', contact: 'palm', at: [-0.016, -0.05, 0.002], fingers: [0.12, -0.5, -0.86], palm: [1, 0, -0.1], pose: 'support' },
@@ -89,7 +89,7 @@ const WEAPON = {
   vesper: {
     hip: { p: [0.112, -0.168, -0.34], r: [3, 4.5, -2.5] },
     adsFov: 47,
-    kick: { back: 0.01, rise: 1.1, side: 0.6, roll: 1.2, stiff: 1.25 },
+    kick: { back: 0.015, rise: 1.5, side: 0.7, roll: 1.5, stiff: 1.25 },
   },
   hammer: {
     adsFov: 50,
@@ -114,7 +114,7 @@ const WEAPON = {
     reload: { p: [-0.04, 0.07, 0.0], r: [13, 8, -30] },
     adsFov: 46,
     adsArc: { dip: 0.02, roll: -7 },
-    kick: { back: 0.016, rise: 1.3, side: 0.6, roll: 1.3, stiff: 0.7 },
+    kick: { back: 0.024, rise: 1.7, side: 0.7, roll: 1.7, stiff: 0.7 },
     grips: {
       mag: { side: L, node: 'mag', grab: true, contact: 'palm', at: [0, -0.004, 0], fingers: [0.95, 0.15, -0.25], palm: [0, 1, 0], pose: 'guard' },
       // Flat of the hand on the feed cover.
