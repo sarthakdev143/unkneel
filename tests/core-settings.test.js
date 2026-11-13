@@ -23,9 +23,14 @@ test('defaults cover every key of the Settings typedef', () => {
   const { settings } = make();
   assert.deepEqual(SETTING_KEYS, [
     'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
-    'muted', 'quality', 'adsToggle', 'crouchToggle', 'showFps', 'showPing', 'sprintToggle', 'enemyHighlight', 'bindings',
+    'muted', 'quality', 'adsToggle', 'crouchToggle', 'showFps', 'showPing', 'sprintToggle', 'enemyHighlight', 'enemyColor', 'bindings',
   ]);
   const all = settings.getAll();
+  assert.equal(all.enemyColor, 'red', 'the outline is red unless a player picks a colour they can see better');
+  settings.set('enemyColor', 'yellow');
+  assert.equal(settings.get('enemyColor'), 'yellow');
+  settings.set('enemyColor', 'green');
+  assert.equal(settings.get('enemyColor'), 'red', 'an unknown colour falls back to the default, like every choice');
   assert.equal(all.callsign, '');
   assert.deepEqual(all.loadout, { ...DEFAULT_LOADOUT });
   assert.equal(all.sensitivity, 1);

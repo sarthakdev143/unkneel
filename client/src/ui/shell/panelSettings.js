@@ -45,6 +45,7 @@ const ROWS = {
     { key: 'quality', label: 'Graphics quality', type: 'choice', wide: true, options: ['auto', 'low', 'medium', 'high', 'ultra'].map((q) => ({ value: q, label: q })) },
     { key: 'fov', label: 'Field of view', type: 'slider', min: 70, max: 110, step: 1, format: (n) => `${Math.round(n)}°` },
     { key: 'enemyHighlight', label: 'Enemy highlight', type: 'choice', options: [{ value: 'off', label: 'Off' }, { value: 'subtle', label: 'Subtle' }, { value: 'strong', label: 'Strong' }] },
+    { key: 'enemyColor', label: 'Highlight colour', type: 'choice', options: [{ value: 'red', label: 'Red' }, { value: 'yellow', label: 'Yellow' }, { value: 'magenta', label: 'Magenta' }] },
     { key: 'showFps', label: 'Frame rate counter', type: 'toggle' },
     { key: 'showPing', label: 'Latency read-out', type: 'toggle' },
   ],

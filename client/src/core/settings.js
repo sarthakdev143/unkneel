@@ -55,6 +55,7 @@ const SCHEMA = {
   sprintToggle: bool(true),
   // An edge glow on enemy soldiers so they read against busy backgrounds.
   enemyHighlight: oneOf(['off', 'subtle', 'strong'], 'subtle'),
+  enemyColor: oneOf(['red', 'yellow', 'magenta'], 'red'),
   bindings: { def: defaultBindings(), clean: (v) => cleanBindings(v) },
 };
 

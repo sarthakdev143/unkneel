@@ -12,6 +12,20 @@ import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
 import { createCharacters } from '../client/src/entities/index.js';
+import { ENEMY_COLORS, enemyRimColor } from '../client/src/entities/remotePlayers.js';
+
+test('enemy outline colours: red by default, yellow and magenta for colour-blind players, all bright', () => {
+  assert.deepEqual(Object.keys(ENEMY_COLORS), ['red', 'yellow', 'magenta']);
+  assert.equal(enemyRimColor('yellow'), ENEMY_COLORS.yellow);
+  assert.equal(enemyRimColor(undefined), ENEMY_COLORS.red);
+  assert.equal(enemyRimColor('green'), ENEMY_COLORS.red, 'unknown: the default');
+  for (const [name, c] of Object.entries(ENEMY_COLORS)) {
+    assert.equal(c.length, 3);
+    assert.ok(Math.max(...c) === 1, `${name} is at full brightness in its strongest channel`);
+  }
+  // Yellow and magenta must not collapse onto red for a red-green deficient eye: they differ in blue or in green.
+  assert.ok(ENEMY_COLORS.magenta[2] > 0.6 && ENEMY_COLORS.yellow[1] > 0.6);
+});
 
 const DT = 1 / 60;
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;

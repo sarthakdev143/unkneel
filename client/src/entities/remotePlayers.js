@@ -17,7 +17,17 @@ const TAG_RANGE = 120;
 const _v = new THREE.Vector3();
 const NO_VIEWS = Object.freeze([]);
 /** Enemy highlight colour (linear light, a warm red) and the strength of each setting. */
-export const ENEMY_RIM = Object.freeze([1.0, 0.16, 0.1]);
+/** Outline colours (settings.enemyColor): yellow and magenta for players who lose red against the maps' rust and brick. */
+export const ENEMY_COLORS = Object.freeze({
+  red: Object.freeze([1.0, 0.16, 0.1]),
+  yellow: Object.freeze([1.0, 0.86, 0.12]),
+  magenta: Object.freeze([1.0, 0.22, 0.86]),
+});
+export const ENEMY_RIM = ENEMY_COLORS.red;
+/** @param {string|undefined} name @returns {readonly number[]} */
+export function enemyRimColor(name) {
+  return ENEMY_COLORS[name] || ENEMY_COLORS.red;
+}
 export const HIGHLIGHT_STRENGTH = Object.freeze({ off: 0, subtle: 0.5, strong: 1.1 });
 /** The flash on a soldier we hit: peak strength and how fast it fades (1 / seconds). */
 const FLASH_STRENGTH = 1.6;
@@ -36,6 +46,7 @@ export function createRemotePlayers(env) {
   let frameNo = 0;
   /** Strength of the enemy highlight from the setting (read once a frame). */
   let highlightNow = HIGHLIGHT_STRENGTH.subtle;
+  let rimColor = ENEMY_COLORS.red;
   const highlight = () => highlightNow;
   /** Distance below which the full-detail mesh is used (set from the quality preset). */
   let lodNear = 22;
@@ -175,6 +186,7 @@ export function createRemotePlayers(env) {
     frameNo++;
     const setting = ctx.settings?.get?.('enemyHighlight');
     highlightNow = HIGHLIGHT_STRENGTH[setting] ?? HIGHLIGHT_STRENGTH.subtle;
+    rimColor = enemyRimColor(ctx.settings?.get?.('enemyColor'));
     const views = game.getRemotePlayers?.() || NO_VIEWS;
     const cam = ctx.engine.camera?.position;
     const target = game.getCrosshairTarget?.() || null;
@@ -222,9 +234,9 @@ export function createRemotePlayers(env) {
         const f = e.flash;
         e.flash = Math.max(0, f - dt * FLASH_DECAY);
         rim = Math.max(rim, FLASH_STRENGTH * f);
-        soldier.setHighlight(ENEMY_RIM[0] + (1 - ENEMY_RIM[0]) * f, ENEMY_RIM[1] + (1 - ENEMY_RIM[1]) * f, ENEMY_RIM[2] + (1 - ENEMY_RIM[2]) * f, rim);
+        soldier.setHighlight(rimColor[0] + (1 - rimColor[0]) * f, rimColor[1] + (1 - rimColor[1]) * f, rimColor[2] + (1 - rimColor[2]) * f, rim);
       } else {
-        soldier.setHighlight(ENEMY_RIM[0], ENEMY_RIM[1], ENEMY_RIM[2], rim);
+        soldier.setHighlight(rimColor[0], rimColor[1], rimColor[2], rim);
       }
       const animator = soldier.animator;
       animator.setPose(view);
