@@ -37,6 +37,33 @@ function inContainer() {
 }
 
 /**
+ * The answer to a connection the HTTP parser gave up on. A browser opens spare connections
+ * ahead of time and may leave them silent past the header timeout: such a socket is closed
+ * without a word, because a status written onto it would be read as the answer to the next
+ * page load sent down it (Chrome then shows an error page for a plain reload). A request that
+ * did start and stalled gets 408, which browsers retry; a malformed one 400; oversized headers 431.
+ * @param {Error & {code?: string}} err
+ * @param {import('node:net').Socket} socket
+ */
+export function answerClientError(err, socket) {
+  const code = err && err.code;
+  if (code === 'ECONNRESET' || !socket.writable) {
+    socket.destroy();
+    return;
+  }
+  if (code === 'ERR_HTTP_REQUEST_TIMEOUT') {
+    if (socket.bytesRead === 0) socket.destroy();
+    else socket.end('HTTP/1.1 408 Request Timeout\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  if (code === 'HPE_HEADER_OVERFLOW') {
+    socket.end('HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+}
+
+/**
  * @param {{port?: number, distDir?: string, quiet?: boolean, host?: string, trustProxy?: string, proxyHops?: string}} [opts]
  *   port 0 picks a free port; trustProxy / proxyHops default to the TRUST_PROXY / PROXY_HOPS environment (address.js)
  * @returns {Promise<{port: number, close: () => Promise<void>, rooms: RoomManager}>}
@@ -83,10 +110,7 @@ export async function startServer({
     socket.on('error', () => {});
     gateway.handleUpgrade(req, socket, head);
   });
-  http.on('clientError', (err, socket) => {
-    if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
-    else socket.destroy();
-  });
+  http.on('clientError', answerClientError);
   await new Promise((done, fail) => {
     http.once('error', fail);
     http.listen(port, host, () => {

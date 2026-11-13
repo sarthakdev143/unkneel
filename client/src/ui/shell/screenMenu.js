@@ -7,13 +7,15 @@ import { EV } from '../../../../shared/events.js';
 import { GAME_VERSION, NAME_MAX, ROOM_CODE_LENGTH } from '../../../../shared/constants.js';
 import { sanitizeName, normalizeRoomCode } from '../../../../shared/protocol.js';
 import { loadoutLabel } from '../../../../shared/loadouts.js';
-import { h, icon, setText, setClass, focusEl, pad2 } from './dom.js';
+import { h, icon, setText, setClass, focusEl } from './dom.js';
 import { button, textField } from './controls.js';
 import { kicker, hint } from './frame.js';
 import { cleanRoomCode, netStatusView } from './model.js';
 import { CALLSIGN_HELP } from './copy.js';
 
 const PENDING_MS = 2500;
+/** A still of the menu backdrop (client/public), shown while the live one is being built. */
+const KEY_ART_URL = 'keyart.webp';
 const CALLSIGN_HINT = 'Shown to every player';
 
 /** The BREACHLINE wordmark: a hairline cuts through the letters and runs on past them. */
@@ -78,7 +80,7 @@ export function createMenuScreen(ctx, shell) {
 
   // ---------------------------------------------------------------- play ---
   const quick = actionButton('Quick Play', 'Join a public match, or start one against bots.', { primary: true, onClick: () => go(EV.UI_QUICK_PLAY, {}) });
-  const create = actionButton('Create Room', 'Host a private lobby and invite your squad.', { onClick: () => go(EV.UI_CREATE_ROOM, {}) });
+  const create = actionButton('Create Room', 'A private lobby for your squad.', { onClick: () => go(EV.UI_CREATE_ROOM, {}) });
   const code = textField({
     cls: 'sh-menu__code',
     maxLength: ROOM_CODE_LENGTH,
@@ -103,14 +105,9 @@ export function createMenuScreen(ctx, shell) {
   const playNote = h('p.sh-note.sh-menu__note');
 
   // ----------------------------------------------------------------- nav ---
-  const loadoutValue = h('span.sh-navrow__value');
-  function navRow(index, label, panel, value) {
-    return h('button.sh-navrow', { type: 'button', onclick: () => shell.openPanel(panel) }, [
-      h('span.sh-navrow__index.sh-num', { text: pad2(index) }),
-      h('span.sh-navrow__label', { text: label }),
-      value || null,
-      icon('chevron', 'sh-navrow__chevron'),
-    ]);
+  const loadoutValue = h('span.sh-menu__kitvalue');
+  function tab(label, panel) {
+    return h('button.sh-tab', { type: 'button', onclick: () => shell.openPanel(panel) }, [h('span.sh-tab__label', { text: label })]);
   }
   function paintLoadout() {
     setText(loadoutValue, loadoutLabel(ctx.game?.getLoadout?.() || ctx.settings.get('loadout')));
@@ -125,8 +122,19 @@ export function createMenuScreen(ctx, shell) {
   const placeBlurb = h('p.sh-menu__place-blurb');
   const place = h('div.sh-menu__place.sh-block', { style: '--sh-i: 5' }, [kicker('On location'), placeName, placeBlurb]);
   // Until the backdrop map is built the engine draws only its sky, a bright smear behind the menu:
-  // a dark veil covers it and lifts once the world is there.
-  const veil = h('div.sh-menu__veil', { 'aria-hidden': 'true' });
+  // a veil covers it and lifts once the world is there. On a slow machine that takes seconds, so
+  // the veil shows a still of the backdrop (key art rendered from the game) as soon as it loads.
+  const art = h('div.sh-menu__art');
+  const veil = h('div.sh-menu__veil', { 'aria-hidden': 'true' }, [art]);
+  if (typeof Image === 'function') {
+    const still = new Image();
+    still.decoding = 'async';
+    still.onload = () => {
+      art.style.backgroundImage = `url("${still.src}")`;
+      art.classList.add('is-ready');
+    };
+    still.src = KEY_ART_URL;
+  }
 
   function paintPlace(mapDef) {
     const def = mapDef === undefined ? ctx.mapDef : mapDef;
@@ -171,30 +179,40 @@ export function createMenuScreen(ctx, shell) {
     setText(playNote, pending ? 'Contacting the server.' : view.online ? '' : view.tone === 'idle' && ctx.params.offline ? 'Rooms need a server. This session runs offline.' : 'Rooms open as soon as the server answers.');
   }
 
-  const column = h('div.sh-menu__col', { data: { nav: 'v' } }, [
-    h('div.sh-menu__brand.sh-block', { style: '--sh-i: 0' }, [wordmark(), h('div.sh-menu__tagline', { text: 'Multiplayer tactical shooter' })]),
-    h('div.sh-menu__identity.sh-block', { style: '--sh-i: 1' }, [
-      h('div.sh-menu__fieldhead', null, [h('label.bl-label', { text: 'Callsign' }), nameHint]),
-      callsign,
-    ]),
-    h('div.sh-menu__play.sh-block', { style: '--sh-i: 2' }, [
-      quick,
+  // One primary action, big, where the eye lands last (bottom left, as in most shooters); the ways
+  // into a private room under it. First in the document, so Tab starts at QUICK PLAY.
+  const play = h('section.sh-menu__play.sh-block', { style: '--sh-i: 2', 'aria-label': 'Play', data: { nav: 'v' } }, [
+    quick,
+    h('div.sh-menu__rooms', null, [
       create,
-      h('div.sh-menu__join', null, [h('span.bl-label', { text: 'Join with code' }), h('div.sh-menu__joinrow', null, [code, joinBtn])]),
-      playNote,
+      h('div.sh-menu__join', { role: 'group', 'aria-label': 'Join with code' }, [
+        h('span.sh-menu__joinlabel', { text: 'Join with code', 'aria-hidden': 'true' }),
+        h('div.sh-menu__joinrow', null, [code, joinBtn]),
+      ]),
     ]),
-    h('nav.sh-menu__nav.sh-block', { style: '--sh-i: 3', 'aria-label': 'Options' }, [
-      navRow(1, 'Loadout', 'loadout', loadoutValue),
-      navRow(2, 'Settings', 'settings'),
-      navRow(3, 'Controls', 'controls'),
+    playNote,
+  ]);
+  // The top bar: the wordmark, the doors to the panels, and the player's card (callsign and kit).
+  const card = h('div.sh-menu__card', null, [
+    h('div.sh-menu__cardhead', null, [h('span.sh-menu__cardlabel', { text: 'Callsign', 'aria-hidden': 'true' }), nameHint]),
+    h('div.sh-menu__name', null, [callsign, icon('edit', 'sh-menu__nameicon')]),
+    h('button.sh-menu__kit', { type: 'button', title: 'Change loadout', onclick: () => shell.openPanel('loadout') }, [
+      h('span.sh-menu__kitlabel', { text: 'Loadout' }),
+      loadoutValue,
     ]),
+  ]);
+  const top = h('header.sh-menu__top.sh-block', { style: '--sh-i: 0' }, [
+    h('div.sh-menu__brand', null, [wordmark('sh-wordmark--bar')]),
+    h('nav.sh-menu__tabs', { 'aria-label': 'Options', data: { nav: 'h' } }, [tab('Loadout', 'loadout'), tab('Settings', 'settings'), tab('Controls', 'controls')]),
+    card,
   ]);
   const el = h('div.sh-screen.sh-menu', null, [
     veil,
     h('div.sh-menu__shade.sh-block'),
-    column,
+    play,
+    top,
     place,
-    h('footer.sh-menu__foot.sh-block', { style: '--sh-i: 4' }, [
+    h('footer.sh-menu__foot.sh-block', { style: '--sh-i: 3' }, [
       h('div.sh-menu__footleft', null, [status, h('span.sh-menu__version.sh-num', { text: `Version ${GAME_VERSION}` })]),
       h('div.sh-hints', null, [hint('Tab', 'Navigate'), hint('Enter', 'Select'), hint('Esc', 'Back')]),
     ]),

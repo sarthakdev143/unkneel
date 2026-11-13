@@ -20,7 +20,11 @@
   --bl-space-6: calc(32px * var(--sh-k));
   --bl-space-7: calc(48px * var(--sh-k));
   --bl-space-8: calc(64px * var(--sh-k));
-  --bl-text-xs: calc(11px * var(--sh-k));
+  /* Small labels one pixel larger and tracked less than the shared tokens: at 11 px with a
+     quarter-em of spacing they read as texture, not words. */
+  --bl-text-xs: calc(12px * var(--sh-k));
+  --bl-tracking-wide: 0.1em;
+  --bl-tracking-wider: 0.16em;
   --bl-text-sm: calc(13px * var(--sh-k));
   --bl-text-md: calc(15px * var(--sh-k));
   --bl-text-lg: calc(18px * var(--sh-k));
@@ -146,7 +150,12 @@
   width: calc(16 * var(--u));
   height: calc(16 * var(--u));
 }
-/* Section kicker: a short tick, then a tracked label. */
+/* No corner brackets on the shell's panels: they are set apart by fill and rule alone. */
+.sh-root .bl-panel--ticks::before {
+  content: none;
+}
+
+/* Section kicker: a small tracked label over a heading or a group. */
 .sh-kicker {
   display: flex;
   align-items: center;
@@ -155,20 +164,10 @@
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
   font-size: var(--bl-text-xs);
-  letter-spacing: var(--bl-tracking-wider);
+  letter-spacing: 0.14em;
   line-height: 1.2;
   text-transform: uppercase;
   white-space: nowrap;
-}
-.sh-kicker::before {
-  content: '';
-  flex: none;
-  width: calc(12 * var(--u));
-  height: calc(2 * var(--u));
-  background: var(--bl-color-text-dim);
-}
-.sh-kicker--plain::before {
-  display: none;
 }
 .sh-num {
   font-variant-numeric: tabular-nums;

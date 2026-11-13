@@ -1,37 +1,38 @@
-/* Main menu: a single column on the left, the 3D backdrop free on the right. */
+/* Main menu: a top bar (wordmark, the doors to the panels, the player's card),
+   one large primary action at the bottom left, the place card at the bottom
+   right, and the 3D backdrop free in between. Laid out to fit a laptop
+   browser (1366 x 650) without anything overlapping. */
 
 .sh-menu {
   display: grid;
-  grid-template-columns: calc(404 * var(--u)) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, calc(540 * var(--u))) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   column-gap: var(--bl-space-7);
-  padding: clamp(calc(36 * var(--u)), 6.5vh, calc(72 * var(--u))) var(--bl-space-8) 0;
+  padding: clamp(calc(18 * var(--u)), 4vh, calc(40 * var(--u))) var(--bl-space-8) 0;
 }
-/* Legibility shade: near-solid where the column sits, clear where the world
-   shows, with a band along the top for the wordmark and one along the bottom
-   for the footer. The world behind can be a sunlit wall: the column must read
-   on white. */
+/* Legibility shade: a band along the top for the bar, a heavier one along the
+   bottom for the play stack and footer, and a soft fall-off from the left.
+   The world behind can be a sunlit wall: the text must read on white. */
 .sh-menu__shade {
   position: absolute;
   inset: 0;
   background:
+    linear-gradient(180deg, color-mix(in srgb, var(--bl-color-bg) 78%, transparent) 0%, transparent calc(190 * var(--u))),
     linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--bl-color-bg) 94%, transparent) 0%,
-      color-mix(in srgb, var(--bl-color-bg) 88%, transparent) calc(500 * var(--u)),
-      color-mix(in srgb, var(--bl-color-bg) 46%, transparent) calc(760 * var(--u)),
-      color-mix(in srgb, var(--bl-color-bg) 12%, transparent) calc(1040 * var(--u)),
-      transparent calc(1280 * var(--u))
+      0deg,
+      color-mix(in srgb, var(--bl-color-bg) 92%, transparent) 0%,
+      color-mix(in srgb, var(--bl-color-bg) 64%, transparent) calc(240 * var(--u)),
+      transparent calc(470 * var(--u))
     ),
-    linear-gradient(180deg, color-mix(in srgb, var(--bl-color-bg) 62%, transparent) 0%, transparent calc(250 * var(--u))),
-    linear-gradient(0deg, color-mix(in srgb, var(--bl-color-bg) 82%, transparent) 0%, transparent calc(230 * var(--u)));
+    linear-gradient(90deg, color-mix(in srgb, var(--bl-color-bg) 58%, transparent) 0%, transparent calc(820 * var(--u)));
 }
-/* Covers the backdrop until its map is built (only the bare sky would show), then fades out. */
+/* Covers the backdrop until its map is built (only the bare sky would show),
+   then fades out. Until then it shows the key art, slowly drifting. */
 .sh-menu__veil {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(90% 75% at 72% 46%, color-mix(in srgb, var(--bl-color-bg) 78%, #2a2d31) 0%, var(--bl-color-bg) 72%);
+  overflow: hidden;
+  background: var(--bl-color-bg);
   opacity: 1;
   transition: opacity 1.6s ease-out 0.2s;
   pointer-events: none;
@@ -39,13 +40,25 @@
 .sh-menu__veil.is-lifted {
   opacity: 0;
 }
-.sh-menu__col {
-  position: relative;
-  grid-column: 1;
-  grid-row: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+.sh-menu__art {
+  position: absolute;
+  inset: -3%;
+  background: center / cover no-repeat;
+  opacity: 0;
+  transform: scale(1.02);
+  transition: opacity 0.9s ease-out;
+  animation: sh-menu-drift 28s ease-in-out infinite alternate;
+}
+.sh-menu__art.is-ready {
+  opacity: 1;
+}
+@keyframes sh-menu-drift {
+  from {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.06) translate3d(-1.2%, -0.6%, 0);
+  }
 }
 
 /* ------------------------------------------------------------ wordmark -- */
@@ -53,6 +66,8 @@
   /* The cut sits in the lower third of the capitals, clear of every crossbar. */
   --sh-cut-top: 0.672em;
   --sh-cut-h: 0.034em;
+  --sh-mark-track: var(--bl-tracking-wider);
+  --sh-mark-rule: 2.6em;
   position: relative;
   display: block;
   width: max-content;
@@ -61,11 +76,17 @@
   line-height: 1;
   white-space: nowrap;
 }
+.sh-wordmark--bar {
+  --sh-cut-h: 0.05em;
+  --sh-mark-track: 0.16em;
+  --sh-mark-rule: 1.2em;
+  font-size: calc(40 * var(--u));
+}
 .sh-wordmark__type {
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-bold);
-  letter-spacing: var(--bl-tracking-wider);
+  letter-spacing: var(--sh-mark-track);
   line-height: 1;
   text-transform: uppercase;
   -webkit-mask-image: linear-gradient(
@@ -93,7 +114,7 @@
   position: absolute;
   left: calc(100% - 0.1em);
   top: var(--sh-cut-top);
-  width: 2.6em;
+  width: var(--sh-mark-rule);
   height: var(--sh-cut-h);
   background: var(--bl-color-accent);
 }
@@ -106,50 +127,197 @@
   height: calc(0.14em + var(--sh-cut-h));
   background: var(--bl-color-accent);
 }
-.sh-menu__brand {
+
+/* ------------------------------------------------------------- top bar -- */
+.sh-menu__top {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 1;
   display: flex;
-  flex-direction: column;
-  gap: var(--bl-space-2);
+  align-items: flex-start;
+  gap: var(--bl-space-7);
+  min-width: 0;
 }
-.sh-menu__tagline {
+.sh-menu__brand {
+  flex: none;
+  /* The rule runs past the last letter: keep it clear of the first tab. */
+  padding-right: calc(48 * var(--u));
+}
+.sh-menu__tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-1);
+  height: calc(40 * var(--u));
+  min-width: 0;
+}
+.sh-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 calc(14 * var(--u));
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-sm);
-  letter-spacing: 0.42em;
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-lg);
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: auto;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-tab::after {
+  content: '';
+  position: absolute;
+  left: calc(14 * var(--u));
+  right: calc(14 * var(--u));
+  bottom: 0;
+  height: calc(2 * var(--u));
+  background: var(--bl-color-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--bl-dur-base) var(--bl-ease);
+}
+.sh-tab:hover,
+.sh-tab:focus-visible {
+  color: var(--bl-color-text);
+}
+.sh-tab:hover::after,
+.sh-tab:focus-visible::after {
+  transform: scaleX(1);
+}
+
+/* The player's card: callsign (edited in place) and the kit they will spawn with. */
+.sh-menu__card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(2 * var(--u));
+  width: calc(300 * var(--u));
+  margin-left: auto;
+  min-width: 0;
+}
+.sh-menu__cardhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--bl-space-3);
+  width: 100%;
+}
+.sh-menu__cardlabel,
+.sh-menu__kitlabel,
+.sh-menu__joinlabel {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xs);
+  letter-spacing: 0.12em;
   line-height: 1.2;
   text-transform: uppercase;
   white-space: nowrap;
 }
-
-/* ------------------------------------------------------------ identity -- */
-.sh-menu__identity {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bl-space-2);
-  margin-top: auto;
-  padding-top: var(--bl-space-5);
-}
-.sh-menu__fieldhead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
+/* The rule for callsigns shows while editing, or when the name was refused. */
 .sh-menu__fieldhint {
+  display: none;
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
+  font-size: var(--bl-text-xs);
   line-height: 1.2;
+  white-space: nowrap;
+}
+.sh-menu__card:focus-within .sh-menu__fieldhint,
+.sh-menu__fieldhint.is-invalid {
+  display: block;
 }
 .sh-menu__fieldhint.is-invalid {
   color: var(--bl-color-danger);
 }
+.sh-menu__name {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.sh-menu .sh-menu__name .bl-input {
+  width: 100%;
+  height: calc(40 * var(--u));
+  padding: 0 calc(26 * var(--u)) 0 0;
+  background: transparent;
+  border: 0;
+  border-bottom: var(--bl-rule) solid transparent;
+  border-radius: 0;
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(30 * var(--u));
+  letter-spacing: 0.03em;
+  text-align: right;
+  transition: border-color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-menu .sh-menu__name .bl-input:hover {
+  border-bottom-color: var(--bl-color-rule-strong);
+}
+.sh-menu .sh-menu__name .bl-input:focus,
+.sh-menu .sh-menu__name .bl-input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--bl-color-accent);
+}
+.sh-menu .sh-menu__name .bl-input.is-invalid {
+  border-bottom-color: var(--bl-color-danger);
+}
+.sh-menu .sh-menu__name .bl-input::placeholder {
+  color: var(--bl-color-text-faint);
+  font-weight: var(--bl-weight-semibold);
+}
+.sh-menu__nameicon {
+  position: absolute;
+  right: 0;
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  color: var(--bl-color-text-faint);
+  pointer-events: none;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-menu__name:hover .sh-menu__nameicon,
+.sh-menu__name:focus-within .sh-menu__nameicon {
+  color: var(--bl-color-accent);
+}
+.sh-menu__kit {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--bl-space-2);
+  max-width: 100%;
+  padding: calc(2 * var(--u)) 0;
+  pointer-events: auto;
+}
+.sh-menu__kitvalue {
+  overflow: hidden;
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-md);
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-menu__kit:hover .sh-menu__kitvalue,
+.sh-menu__kit:focus-visible .sh-menu__kitvalue {
+  color: var(--bl-color-accent);
+}
 
 /* ---------------------------------------------------------------- play -- */
 .sh-menu__play {
+  position: relative;
+  grid-column: 1;
+  grid-row: 3;
+  align-self: end;
   display: flex;
   flex-direction: column;
   gap: var(--bl-space-2);
-  margin-top: var(--bl-space-5);
+  padding-bottom: clamp(calc(14 * var(--u)), 4.5vh, calc(44 * var(--u)));
 }
 .sh-action {
   position: relative;
@@ -159,17 +327,18 @@
   justify-content: space-between;
   gap: var(--bl-space-4);
   width: 100%;
-  height: calc(60 * var(--u));
+  height: calc(64 * var(--u));
   padding: 0 var(--bl-space-4) 0 calc(20 * var(--u));
-  background: var(--bl-color-panel-raised);
-  -webkit-backdrop-filter: blur(var(--bl-blur));
-  backdrop-filter: blur(var(--bl-blur));
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
-  border-radius: var(--bl-radius-1);
+  background: color-mix(in srgb, var(--bl-color-panel-solid) 86%, transparent);
+  border: 0;
+  border-left: calc(3 * var(--u)) solid var(--bl-color-rule-strong);
+  border-radius: 0;
   color: var(--bl-color-text);
   text-align: left;
   pointer-events: auto;
-  transition: transform var(--bl-dur-fast) var(--bl-ease);
+  transition:
+    transform var(--bl-dur-fast) var(--bl-ease),
+    border-color var(--bl-dur-fast) var(--bl-ease);
 }
 .sh-action::before {
   content: '';
@@ -183,14 +352,14 @@
 .sh-action__text {
   display: flex;
   flex-direction: column;
-  gap: calc(3 * var(--u));
+  gap: calc(4 * var(--u));
   min-width: 0;
 }
 .sh-action__label {
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-bold);
   font-size: var(--bl-text-xl);
-  letter-spacing: var(--bl-tracking-wide);
+  letter-spacing: 0.06em;
   line-height: 1;
   text-transform: uppercase;
 }
@@ -203,6 +372,7 @@
   text-overflow: ellipsis;
 }
 .sh-action__arrow {
+  flex: none;
   width: calc(20 * var(--u));
   height: calc(20 * var(--u));
   color: var(--bl-color-text-dim);
@@ -210,11 +380,11 @@
 }
 .sh-action:hover:not(:disabled),
 .sh-action:focus-visible {
-  border-color: var(--bl-color-text-dim);
+  border-left-color: var(--bl-color-accent);
 }
 .sh-action:hover:not(:disabled)::before,
 .sh-action:focus-visible::before {
-  opacity: 0.08;
+  opacity: 0.07;
 }
 .sh-action:hover:not(:disabled) .sh-action__arrow,
 .sh-action:focus-visible .sh-action__arrow {
@@ -227,12 +397,24 @@
 .sh-action:disabled {
   opacity: 0.42;
 }
+/* QUICK PLAY: the one thing on the screen that is solid colour. */
 .sh-action--primary {
+  height: calc(92 * var(--u));
+  padding-left: calc(26 * var(--u));
   background: var(--bl-color-accent);
-  border-color: var(--bl-color-accent);
+  border-left: 0;
   color: var(--bl-color-accent-ink);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+}
+.sh-action--primary .sh-action__label {
+  font-size: var(--bl-text-2xl);
+  letter-spacing: 0.05em;
+}
+.sh-action--primary .sh-action__sub {
+  font-size: var(--bl-text-md);
+}
+.sh-action--primary .sh-action__arrow {
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
 }
 .sh-action--primary::before {
   background: #fff;
@@ -244,21 +426,29 @@
   color: var(--bl-color-accent-ink);
 }
 .sh-action--primary .sh-action__sub {
-  opacity: 0.78;
-}
-.sh-action--primary:hover:not(:disabled),
-.sh-action--primary:focus-visible {
-  border-color: var(--bl-color-accent);
+  opacity: 0.8;
 }
 .sh-action--primary:hover:not(:disabled)::before,
 .sh-action--primary:focus-visible::before {
-  opacity: 0.2;
+  opacity: 0.18;
+}
+.sh-menu__rooms {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--bl-space-2);
 }
 .sh-menu__join {
   display: flex;
   flex-direction: column;
-  gap: var(--bl-space-2);
-  margin-top: var(--bl-space-3);
+  justify-content: space-between;
+  height: calc(64 * var(--u));
+  padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(8 * var(--u)) calc(14 * var(--u));
+  background: color-mix(in srgb, var(--bl-color-panel-solid) 86%, transparent);
+  border-left: calc(3 * var(--u)) solid var(--bl-color-rule-strong);
+  transition: border-color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-menu__join:focus-within {
+  border-left-color: var(--bl-color-accent);
 }
 .sh-menu__joinrow {
   display: grid;
@@ -266,102 +456,36 @@
   gap: var(--bl-space-2);
 }
 .sh-menu .sh-menu__code {
+  height: calc(30 * var(--u));
+  padding: 0 calc(8 * var(--u));
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
   font-size: var(--bl-text-lg);
-  letter-spacing: 0.36em;
+  letter-spacing: 0.3em;
   text-transform: uppercase;
 }
 .sh-menu .sh-menu__code::placeholder {
   font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
+  letter-spacing: 0.1em;
+}
+.sh-menu__joinrow .bl-btn {
+  height: calc(30 * var(--u));
+  min-height: 0;
+  padding: 0 calc(12 * var(--u));
 }
 .sh-menu__note {
   min-height: calc(18 * var(--u));
   line-height: calc(18 * var(--u));
 }
-
-/* ----------------------------------------------------------------- nav -- */
-.sh-menu__nav {
-  display: flex;
-  flex-direction: column;
-  margin-top: var(--bl-space-3);
-  margin-bottom: clamp(calc(12 * var(--u)), 4vh, calc(44 * var(--u)));
-  border-top: var(--bl-rule) solid var(--bl-color-rule);
-}
-.sh-navrow {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: calc(28 * var(--u)) auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--bl-space-2);
-  height: calc(42 * var(--u));
-  padding: 0 var(--bl-space-2);
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
-  color: var(--bl-color-text);
-  text-align: left;
-  pointer-events: auto;
-}
-.sh-navrow::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--bl-color-text);
-  opacity: 0;
-  transition: opacity var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-navrow__index {
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-sm);
-  letter-spacing: 0.08em;
-}
-.sh-navrow__label {
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-lg);
-  letter-spacing: var(--bl-tracking-wide);
-  line-height: 1;
-  text-transform: uppercase;
-}
-.sh-navrow__value {
-  grid-column: 3;
-  justify-self: end;
-  overflow: hidden;
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.sh-navrow__chevron {
-  grid-column: 4;
-  width: calc(14 * var(--u));
-  height: calc(14 * var(--u));
-  color: var(--bl-color-text-faint);
-  transition: transform var(--bl-dur-base) var(--bl-ease);
-}
-.sh-navrow:hover::before,
-.sh-navrow:focus-visible::before {
-  opacity: 0.07;
-}
-.sh-navrow:hover .sh-navrow__chevron,
-.sh-navrow:focus-visible .sh-navrow__chevron {
-  color: var(--bl-color-text);
-  transform: translateX(calc(3 * var(--u)));
+.sh-menu__note:empty {
+  display: none;
 }
 
 /* ----------------------------------------------------- place and footer -- */
 .sh-menu__place {
   position: relative;
   grid-column: 2;
-  grid-row: 1;
+  grid-row: 3;
   align-self: end;
   justify-self: end;
   display: flex;
@@ -369,22 +493,19 @@
   align-items: flex-end;
   gap: var(--bl-space-2);
   max-width: calc(380 * var(--u));
-  padding-bottom: clamp(calc(12 * var(--u)), 4vh, calc(44 * var(--u)));
+  padding-bottom: clamp(calc(14 * var(--u)), 4.5vh, calc(44 * var(--u)));
   text-align: right;
 }
 .sh-menu__place.is-hidden {
   display: none;
 }
-.sh-menu__place .sh-kicker {
-  flex-direction: row-reverse;
-}
 .sh-menu__place-name {
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-bold);
   font-size: var(--bl-text-2xl);
-  letter-spacing: var(--bl-tracking-wider);
+  letter-spacing: 0.12em;
   line-height: 1;
-  margin-right: calc(-1 * var(--bl-tracking-wider));
+  margin-right: -0.12em;
   text-transform: uppercase;
 }
 .sh-menu__place-blurb {
@@ -395,12 +516,12 @@
 .sh-menu__foot {
   position: relative;
   grid-column: 1 / -1;
-  grid-row: 2;
+  grid-row: 4;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--bl-space-5);
-  height: calc(56 * var(--u));
+  height: calc(48 * var(--u));
   border-top: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-menu__footleft {
@@ -415,7 +536,7 @@
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
   font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
+  letter-spacing: 0.1em;
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
@@ -423,6 +544,7 @@
 .sh-status__dot {
   width: calc(8 * var(--u));
   height: calc(8 * var(--u));
+  border-radius: 50%;
   background: var(--bl-color-text-faint);
 }
 .sh-status[data-tone='good'] .sh-status__dot {
@@ -444,7 +566,7 @@
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-medium);
   font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 @keyframes sh-blink {
@@ -455,15 +577,39 @@
     opacity: 0.25;
   }
 }
+
+/* A short window (a laptop browser with its toolbars): tighter, never overlapping. */
+@media (max-height: 700px) {
+  .sh-action--primary {
+    height: calc(80 * var(--u));
+  }
+  .sh-menu__foot {
+    height: calc(42 * var(--u));
+  }
+}
+/* A narrow one: the tabs give way before anything else does. */
+@media (max-width: 1180px) {
+  .sh-menu__top {
+    gap: var(--bl-space-5);
+  }
+  .sh-tab {
+    padding: 0 calc(9 * var(--u));
+    font-size: var(--bl-text-md);
+  }
+  .sh-menu__card {
+    width: calc(240 * var(--u));
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .sh-status[data-tone='warn'] .sh-status__dot {
+  .sh-status[data-tone='warn'] .sh-status__dot,
+  .sh-menu__art {
     animation: none;
   }
   .sh-action,
   .sh-action::before,
   .sh-action__arrow,
-  .sh-navrow::before,
-  .sh-navrow__chevron {
+  .sh-tab,
+  .sh-tab::after {
     transition-duration: 1ms;
   }
 }

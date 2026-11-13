@@ -53,6 +53,7 @@ export function setClass(el, name, on) {
 const ICONS = {
   arrow: 'M2.5 8h10M9 4.5 12.5 8 9 11.5',
   chevron: 'M6 3.5 10.5 8 6 12.5',
+  edit: 'M10.5 2.5l3 3-8 8h-3v-3zM8.5 4.5l3 3',
   back: 'M13.5 8h-10M7 4.5 3.5 8 7 11.5',
   close: 'M4 4l8 8M12 4l-8 8',
   check: 'M3 8.5 6.5 12 13 4.5',

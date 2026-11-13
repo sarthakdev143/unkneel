@@ -11,7 +11,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import WebSocket from 'ws';
-import { startServer } from '../server/index.js';
+import { connect } from 'node:net';
+import { startServer, answerClientError } from '../server/index.js';
 import { parseRange } from '../server/static.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
@@ -188,6 +189,47 @@ test('HEAD, conditional requests and other methods', async () => {
   assert.equal(health.body.toString(), 'ok');
   assert.equal(health.headers['cache-control'], 'no-store');
   assert.equal((await raw('/healthz', { method: 'HEAD' })).body.length, 0);
+});
+
+test('a spare connection left silent is closed without a status; a stalled request gets 408, garbage 400', async () => {
+  const fake = (bytesRead, writable = true) => {
+    const s = { bytesRead, writable, written: null, destroyed: false };
+    s.end = (text) => {
+      s.written = text;
+    };
+    s.destroy = () => {
+      s.destroyed = true;
+    };
+    return s;
+  };
+  const err = (code) => Object.assign(new Error(code), { code });
+  // Chrome's preconnected socket: a status written on it would answer the next page load (a reload showed "400").
+  const spare = fake(0);
+  answerClientError(err('ERR_HTTP_REQUEST_TIMEOUT'), spare);
+  assert.equal(spare.written, null);
+  assert.ok(spare.destroyed);
+  const stalled = fake(120);
+  answerClientError(err('ERR_HTTP_REQUEST_TIMEOUT'), stalled);
+  assert.match(stalled.written, /^HTTP\/1\.1 408 /);
+  const reset = fake(10);
+  answerClientError(err('ECONNRESET'), reset);
+  assert.ok(reset.destroyed && reset.written === null);
+  const big = fake(9000);
+  answerClientError(err('HPE_HEADER_OVERFLOW'), big);
+  assert.match(big.written, /^HTTP\/1\.1 431 /);
+  const bad = fake(20);
+  answerClientError(err('HPE_INVALID_METHOD'), bad);
+  assert.match(bad.written, /^HTTP\/1\.1 400 /);
+  // And on the real server a malformed request line still gets its 400.
+  const reply = await new Promise((done, fail) => {
+    const s = connect(server.port, '127.0.0.1');
+    let buf = '';
+    s.on('data', (d) => (buf += d));
+    s.on('close', () => done(buf));
+    s.on('error', fail);
+    s.write('NOT A REQUEST\r\n\r\n');
+  });
+  assert.match(reply, /^HTTP\/1\.1 400 /);
 });
 
 test('/lan.json tells a browser on this machine where the network reaches the game, and nobody else', async () => {
