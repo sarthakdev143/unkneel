@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { RENDER_ORDER } from '../../../shared/constants.js';
 
-const FRIENDLY = '#5AA9E6';
-const HOSTILE = '#E5533C';
+const FRIENDLY = '#4fa8ff'; // --bl-color-friendly
+const HOSTILE = '#ff5a4e'; // --bl-color-hostile
 const W = 512;
 const H = 128;
 /** Angular height of a tag (radians) between the near and far clamps. */

@@ -50,9 +50,9 @@ export function createDamage(hud) {
   const gradId = `hud-dmg-fill-${++gradientSeq}`;
   const defsSvg = svg('svg', { class: 'hud-dmg__defs', width: '0', height: '0', 'aria-hidden': 'true' }, el);
   const grad = svg('radialGradient', { id: gradId, gradientUnits: 'userSpaceOnUse', cx: '0', cy: '0', r: String(R_OUT) }, svg('defs', null, defsSvg));
-  svg('stop', { offset: String((R_OUT - DEPTH) / R_OUT), 'stop-color': '#e5533c', 'stop-opacity': '0' }, grad);
-  svg('stop', { offset: String((R_OUT - DEPTH * 0.45) / R_OUT), 'stop-color': '#e5533c', 'stop-opacity': '0.34' }, grad);
-  svg('stop', { offset: '1', 'stop-color': '#e5533c', 'stop-opacity': '0.9' }, grad);
+  svg('stop', { offset: String((R_OUT - DEPTH) / R_OUT), 'stop-color': '#ff5a4e', 'stop-opacity': '0' }, grad);
+  svg('stop', { offset: String((R_OUT - DEPTH * 0.45) / R_OUT), 'stop-color': '#ff5a4e', 'stop-opacity': '0.34' }, grad);
+  svg('stop', { offset: '1', 'stop-color': '#ff5a4e', 'stop-opacity': '0.9' }, grad);
 
   const wedge = wedgePath(HALF_SPAN, DEPTH);
   const edge = arcPath(HALF_SPAN - 0.6, R_OUT);

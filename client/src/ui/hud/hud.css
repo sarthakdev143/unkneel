@@ -199,11 +199,35 @@
   display: none;
 }
 .hud-score__num {
+  position: relative;
   min-width: calc(var(--hud-px) * 36);
   text-align: center;
   font-size: var(--hud-xl);
   font-weight: var(--bl-weight-bold);
   letter-spacing: 0.02em;
+}
+/* The side's colour from the first second, before either bar has any fill: a short mark under
+   each score, keylined so a blue mark still reads on a blue sky. */
+.hud-score__side.is-friendly .hud-score__num::after,
+.hud-score__side.is-hostile .hud-score__num::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--hud-px) * -7);
+  width: calc(var(--hud-px) * 16);
+  height: calc(var(--hud-px) * 3);
+  margin-left: calc(var(--hud-px) * -8);
+  border-radius: calc(var(--hud-px) * 2);
+  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.45);
+}
+.hud-score__side.is-friendly .hud-score__num::after {
+  background: var(--bl-color-friendly);
+}
+.hud-score__side.is-hostile .hud-score__num::after {
+  background: var(--bl-color-hostile);
+}
+.hud-score.is-practice .hud-score__num::after {
+  display: none;
 }
 .hud-score__bar {
   width: calc(var(--hud-px) * 120);

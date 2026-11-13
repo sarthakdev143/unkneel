@@ -16,8 +16,8 @@ const TAU = Math.PI * 2;
 const PING_MS = MINIMAP_FIRE_PING * 1000;
 /** The dial is redrawn at most this often (ms): a turn at 144 Hz does not need 144 blits. */
 const MIN_REDRAW_MS = 14;
-const FRIENDLY = '#5aa9e6';
-const HOSTILE = '#e5533c';
+const FRIENDLY = '#4fa8ff'; // --bl-color-friendly
+const HOSTILE = '#ff5a4e'; // --bl-color-hostile
 const TEXT = '#e6e8ea';
 const INK = 'rgba(6, 8, 10, 0.85)';
 

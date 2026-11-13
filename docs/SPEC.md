@@ -356,7 +356,7 @@ whether the listener is under a roof.
 
 - Visual language: dark, quiet, military-utility. Translucent charcoal panels with thin 1 px
   rules, generous spacing, uppercase Barlow Condensed labels with wide tracking, Barlow for body.
-  Accent amber `#E8A33D`. Friendly `#5AA9E6`, hostile `#E5533C`, neutral text `#E6E8EA`.
+  Accent amber `#f2b84b`. Friendly `#4fa8ff`, hostile `#ff5a4e`, neutral text `#f2f3f5` (the tokens of CONTRACT 10.2 are the source of truth).
   Motion: short eased fades/slides (120–220 ms). No emoji, no gradients-as-decoration, no
   default browser controls showing through. Consistent 8 px grid. Fully keyboard navigable.
 - **Main menu** over a live 3D backdrop (slow cinematic camera drifting through a map with depth

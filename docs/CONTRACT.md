@@ -262,8 +262,9 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
   3D models (third-person soldiers and first-person sleeves / gloves) take their kit colours from
   `TEAM_KIT[team]` in `shared/constants.js` (`fabric`, `gear`, `glove`, `armband`; `TEAM_KIT[0]`
   is the neutral FFA kit), never from private values.
-  UI always colours by **relationship**: friendly `#5AA9E6`, hostile `#E5533C` (in FFA everyone
-  else is hostile). Surfaces that paint a team with `--bl-color-alpha` / `--bl-color-bravo` (lobby
+  UI always colours by **relationship**: friendly `--bl-color-friendly` (`#4fa8ff`), hostile
+  `--bl-color-hostile` (`#ff5a4e`) (in FFA everyone else is hostile). In the HUD's score header
+  the side is shown by a short mark under each score and by its bar, never by coloured small type. Surfaces that paint a team with `--bl-color-alpha` / `--bl-color-bravo` (lobby
   roster, loading plan, pre-round splash, post-match) follow it too: the shell names the local
   player's team on the document root (`data-own-team="alpha|bravo"`, from `ROOM_STATE` and on every
   screen change; cleared on the menu and on `ROOM_LEFT`), and `ui/styles/base.css` remaps the two
