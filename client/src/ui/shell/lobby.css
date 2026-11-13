@@ -114,10 +114,26 @@
 }
 
 /* --------------------------------------------------------------- setup -- */
+.sh-lobby .sh-lobby__setup {
+  min-height: 0;
+}
+/* Every control stays inside the panel: in a short window the list scrolls rather than spill. */
 .sh-lobby__fields {
   display: flex;
   flex-direction: column;
   gap: clamp(calc(10 * var(--u)), 1.5vh, calc(20 * var(--u)));
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  /* Room for the focus ring (2 px out, 2 px offset), which the scroll box would otherwise clip. */
+  margin: -4px;
+  padding: 4px;
+}
+/* A laptop browser: the map's one-line sell goes (the name is in the header), so all fits. */
+@media (max-height: 700px) {
+  .sh-lobby__fields .sh-lobby__blurb {
+    display: none;
+  }
 }
 .sh-lobby__visnote {
   display: none;
