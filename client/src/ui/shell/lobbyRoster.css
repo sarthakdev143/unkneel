@@ -29,11 +29,12 @@
   align-items: center;
   gap: var(--bl-space-2);
   height: calc(30 * var(--u));
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule-strong);
+  margin-bottom: calc(4 * var(--u));
 }
 .sh-roster__swatch {
-  width: calc(4 * var(--u));
-  height: calc(14 * var(--u));
+  width: calc(3 * var(--u));
+  height: calc(12 * var(--u));
+  border-radius: calc(2 * var(--u));
   background: var(--sh-team);
 }
 .sh-roster__team {
@@ -41,7 +42,7 @@
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-bold);
   font-size: var(--bl-text-md);
-  letter-spacing: var(--bl-tracking-wider);
+  letter-spacing: var(--bl-tracking-wide);
   line-height: 1;
   text-transform: uppercase;
 }
@@ -63,10 +64,13 @@
   align-items: center;
   gap: var(--bl-space-3);
   height: var(--sh-row-h);
+  margin-bottom: calc(2 * var(--u));
   padding-left: var(--bl-space-2);
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
+  border-radius: var(--bl-radius-1);
+  background: var(--bl-color-fill);
 }
 .sh-roster__row--open {
+  background: none;
   color: var(--bl-color-text-faint);
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-medium);
@@ -78,7 +82,7 @@
   color: var(--bl-color-rule-strong);
 }
 .sh-roster__row--self {
-  background: color-mix(in srgb, var(--bl-color-text) 6%, transparent);
+  background: var(--bl-color-fill-active);
 }
 .sh-roster__icon {
   color: var(--bl-color-text-dim);
@@ -115,7 +119,6 @@
   align-items: center;
   height: var(--sh-row-h);
   padding-left: var(--bl-space-2);
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
   color: var(--bl-color-text-faint);
   font-size: var(--bl-text-sm);
 }
@@ -171,12 +174,11 @@
 .sh-roster .bl-btn.sh-roster__kick {
   width: calc(24 * var(--u));
   height: calc(24 * var(--u));
-  border-color: transparent;
+  background: transparent;
   color: var(--bl-color-text-faint);
 }
 .sh-roster .bl-btn.sh-roster__kick:hover,
 .sh-roster .bl-btn.sh-roster__kick:focus-visible {
-  border-color: var(--bl-color-danger);
   color: var(--bl-color-danger);
 }
 .sh-roster .bl-btn.sh-roster__kick > svg {
