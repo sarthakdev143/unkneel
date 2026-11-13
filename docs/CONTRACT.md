@@ -3641,7 +3641,11 @@ fire() ; reload(empty) ; melee() ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, d
     grip, and bound to our skeleton: vertices stay in the source's bind pose and each bone's
     inverse bind matrix carries its part onto our joint (snap, direction, stretch along the bone).
     `characters.init` loads it (`soldier.bin` + JPEG maps) before the shader warm-up; any failure,
-    Node, or `?classicsoldier=1` keeps the procedural soldier. Its material is the standard one on
+    a load past 12 s (the boot waits on it; a late scan is dropped, never swapped in), Node, or
+    `?classicsoldier=1` keeps the procedural soldier for the session. `parseScanAsset` refuses a
+    file this build cannot use (format word and header version 1, 24 bones, two LODs, every array
+    the length its counts imply, every index and bone in range, three texture names per LOD), so a
+    stale cached `soldier.bin` falls back at boot instead of throwing in the frame loop. Its material is the standard one on
     the baked maps with the same `kitRim` (enemy edge glow) and `kitFade` (corpse dissolve); team
     BRAVO's print is shifted to desert tan (only where green leads: cloth, webbing, helmet, boots;
     never skin), ALPHA and FFA keep the woodland print.

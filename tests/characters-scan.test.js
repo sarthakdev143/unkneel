@@ -165,3 +165,84 @@ test('a failed load leaves the procedural soldier in place', async () => {
   assert.equal(ok, false);
   assert.equal(scanSoldier(), null);
 });
+
+/**
+ * A copy of soldier.bin with its JSON header changed (and the format word, or one array value,
+ * overwritten); the arrays are carried over byte for byte, still 4-byte aligned.
+ * @param {(header: any) => void} [mutate] @param {{format?: number, poke?: (view: DataView, base: number, header: any) => void}} [opts]
+ */
+function repack(mutate, opts = {}) {
+  const len = bytes.readUInt32LE(8);
+  const header = JSON.parse(bytes.toString('utf8', 12, 12 + len));
+  mutate?.(header);
+  let json = JSON.stringify(header);
+  while ((12 + Buffer.byteLength(json)) % 4) json += ' ';
+  const head = Buffer.from(json, 'utf8');
+  const out = Buffer.alloc(12 + head.length + (bytes.length - 12 - len));
+  out.writeUInt32LE(bytes.readUInt32LE(0), 0);
+  out.writeUInt32LE(opts.format ?? bytes.readUInt32LE(4), 4);
+  out.writeUInt32LE(head.length, 8);
+  head.copy(out, 12);
+  bytes.copy(out, 12 + head.length, 12 + len);
+  const buffer = out.buffer.slice(out.byteOffset, out.byteOffset + out.length);
+  opts.poke?.(new DataView(buffer), 12 + head.length, header);
+  return buffer;
+}
+
+test('soldier.bin: a header this build cannot use is refused at parse, never at first sight', () => {
+  assert.equal(parseScanAsset(repack()).lods.length, 2, 'the untouched copy parses');
+  const refused = {
+    'another format word': repack(null, { format: 2 }),
+    'another header version': repack((h) => (h.version = 99)),
+    'another skeleton': repack((h) => (h.bones = 20)),
+    'one LOD where the soldier switches between two': repack((h) => (h.lods = h.lods.slice(0, 1))),
+    'a position array shorter than its vertices': repack((h) => (h.lods[0].position.length -= 3)),
+    'an index array that is not whole triangles': repack((h) => (h.lods[1].index.length -= 1)),
+    'a triangle pointing past the last vertex': repack(null, { poke: (v, base, h) => v.setUint16(base + h.lods[0].index.offset, 65000, true) }),
+    'a vertex bound to a bone the rig does not have': repack(null, { poke: (v, base, h) => v.setUint8(base + h.lods[1].skinIndex.offset, BONE_COUNT, true) }),
+    'a missing texture name': repack((h) => delete h.lods[0].textures.orm),
+  };
+  for (const [what, buffer] of Object.entries(refused)) assert.throws(() => parseScanAsset(buffer), /soldier\.bin/, what);
+});
+
+const realBin = () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+const okResponse = () => ({ ok: true, status: 200, arrayBuffer: async () => realBin() });
+
+test('a stalled soldier download gives up and boots with the procedural soldier', async () => {
+  const t0 = Date.now();
+  const ok = await loadScanSoldier({ fetchImpl: () => new Promise(() => {}), timeoutMs: 40 });
+  assert.equal(ok, false);
+  assert.ok(Date.now() - t0 < 2000, 'returned on the timeout');
+  assert.equal(scanSoldier(), null);
+});
+
+test('a soldier that arrives after the timeout is not swapped in mid-session', async () => {
+  const late = () => new Promise((resolve) => setTimeout(() => resolve(okResponse()), 60));
+  const ok = await loadScanSoldier({ fetchImpl: late, timeoutMs: 20, loadTexture: async () => new THREE.Texture() });
+  assert.equal(ok, false);
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(scanSoldier(), null, 'still the procedural soldier');
+});
+
+test('a loaded scan sets its textures up, and clearing it frees them', async () => {
+  const made = [];
+  const loadTexture = async () => {
+    const t = new THREE.Texture();
+    t.disposed = false;
+    t.dispose = () => (t.disposed = true);
+    made.push(t);
+    return t;
+  };
+  const ok = await loadScanSoldier({ fetchImpl: async () => okResponse(), loadTexture, timeoutMs: 5000 });
+  try {
+    assert.equal(ok, true);
+    assert.equal(made.length, 6, 'colour, normal and ORM for each of the two LODs');
+    for (const set of scanSoldier().textures) {
+      for (const t of [set.color, set.normal, set.orm]) assert.equal(t.flipY, false);
+      assert.equal(set.color.colorSpace, THREE.SRGBColorSpace);
+    }
+  } finally {
+    clearScanSoldier();
+  }
+  assert.ok(made.every((t) => t.disposed), 'no texture left on the GPU');
+});

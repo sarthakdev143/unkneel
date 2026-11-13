@@ -5,9 +5,21 @@
 // soldier.bin: 'BLSD', version, JSON length, the JSON header (offsets of every array), the arrays.
 
 import * as THREE from 'three';
+import { BONE_COUNT } from './rig.js';
 
 const MAGIC = 0x44534c42;
+/** The one soldier.bin layout this build reads (the format word and the header's version). */
+const FORMAT = 1;
+/** soldier.js switches between exactly two LODs. */
+const LODS = 2;
+/** Past this the boot goes on with the procedural soldier (the scan is in the critical path). */
+const LOAD_TIMEOUT_MS = 12000;
 const TYPES = { Float32Array, Uint8Array, Uint16Array, Uint32Array };
+
+/** Throws, naming soldier.bin, unless `ok`. */
+function need(ok, what) {
+  if (!ok) throw new Error(`soldier.bin: ${what}`);
+}
 
 /**
  * @typedef {object} ScanLod
@@ -28,32 +40,46 @@ const TYPES = { Float32Array, Uint8Array, Uint16Array, Uint32Array };
  */
 export function parseScanAsset(buffer) {
   const view = new DataView(buffer);
-  if (buffer.byteLength < 12 || view.getUint32(0, true) !== MAGIC) throw new Error('soldier.bin: not a soldier asset');
+  need(buffer.byteLength >= 12 && view.getUint32(0, true) === MAGIC, 'not a soldier asset');
+  // Everything a soldier will touch is checked here, so a stale or damaged file (soldier.bin is
+  // not content-hashed, so new code can meet an old cached copy) is refused at boot, where the
+  // procedural soldier takes over, never thrown later from inside the per-frame update.
+  need(view.getUint32(4, true) === FORMAT, `format ${view.getUint32(4, true)}, this build reads ${FORMAT}`);
   const length = view.getUint32(8, true);
+  need(12 + length <= buffer.byteLength, 'header runs past the end');
   const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 12, length)));
+  need(header.version === FORMAT, `header version ${header.version}`);
+  need(header.bones === BONE_COUNT, `${header.bones} bones, the rig has ${BONE_COUNT}`);
+  need(Array.isArray(header.lods) && header.lods.length === LODS, `${header.lods?.length} LODs, the soldier uses ${LODS}`);
   const base = 12 + length;
-  const array = (ref) => {
-    const Type = TYPES[ref.type];
-    if (!Type) throw new Error(`soldier.bin: unknown array type ${ref.type}`);
+  const array = (ref, count) => {
+    const Type = TYPES[ref?.type];
+    need(!!Type, `unknown array type ${ref?.type}`);
+    need(ref.length === count, `an array of ${ref.length} where ${count} belong`);
     return new Type(buffer, base + ref.offset, ref.length);
   };
-  return {
-    version: header.version,
-    bones: header.bones,
-    boneInverses: array(header.boneInverses),
-    lods: header.lods.map((l) => ({
-      vertices: l.vertices,
+  const boneInverses = array(header.boneInverses, BONE_COUNT * 16);
+  const lods = header.lods.map((l, n) => {
+    const v = l.vertices;
+    need(Number.isInteger(v) && v > 0 && Number.isInteger(l.triangles) && l.triangles > 0, `LOD ${n} counts`);
+    const lod = {
+      vertices: v,
       triangles: l.triangles,
-      position: array(l.position),
-      normal: array(l.normal),
-      uv: array(l.uv),
-      skinIndex: array(l.skinIndex),
-      skinWeight: array(l.skinWeight),
-      index: array(l.index),
+      position: array(l.position, v * 3),
+      normal: array(l.normal, v * 3),
+      uv: array(l.uv, v * 2),
+      skinIndex: array(l.skinIndex, v * 4),
+      skinWeight: array(l.skinWeight, v * 4),
+      index: array(l.index, l.triangles * 3),
       textures: l.textures,
-    })),
-    source: header.source,
-  };
+    };
+    for (let i = 0; i < lod.index.length; i++) need(lod.index[i] < v, `LOD ${n}: a triangle past the last vertex`);
+    for (let i = 0; i < lod.skinIndex.length; i++) need(lod.skinIndex[i] < BONE_COUNT, `LOD ${n}: a vertex on bone ${lod.skinIndex[i]}`);
+    const t = l.textures;
+    need(!!t && typeof t.color === 'string' && typeof t.normal === 'string' && typeof t.orm === 'string', `LOD ${n}: texture names`);
+    return lod;
+  });
+  return { version: header.version, bones: header.bones, boneInverses, lods, source: header.source };
 }
 
 /** @type {null | {asset: ReturnType<typeof parseScanAsset>, geometries: THREE.BufferGeometry[], inverses: THREE.Matrix4[], textures: {color: THREE.Texture, normal: THREE.Texture, orm: THREE.Texture}[]}} */
@@ -91,6 +117,7 @@ export function setScanSoldier(asset, textures) {
 export function clearScanSoldier() {
   if (!scan) return;
   for (const g of scan.geometries) g.dispose();
+  for (const set of scan.textures) for (const t of [set.color, set.normal, set.orm]) t?.dispose?.();
   scan = null;
 }
 
@@ -100,22 +127,38 @@ export function scanSoldier() {
 }
 
 /**
- * Fetch soldier.bin and its textures; on any failure the procedural soldier stays.
- * @param {{base?: string, fetchImpl?: typeof fetch, loadTexture?: (url: string) => Promise<THREE.Texture>}} [opts]
+ * Fetch soldier.bin and its textures; on any failure, or if it takes longer than `timeoutMs`
+ * (the boot waits on this), the procedural soldier stays, for the whole session: a scan that
+ * arrives late is dropped, never swapped in under soldiers already built.
+ * @param {{base?: string, fetchImpl?: typeof fetch, loadTexture?: (url: string) => Promise<THREE.Texture>, timeoutMs?: number}} [opts]
  * @returns {Promise<boolean>} whether the scan is in use
  */
 export async function loadScanSoldier(opts = {}) {
   const base = opts.base || 'models/soldier/'; // relative to the page, like the key art
   const fetchImpl = opts.fetchImpl || globalThis.fetch;
-  try {
-    if (typeof fetchImpl !== 'function') return false;
-    const res = await fetchImpl(`${base}soldier.bin`);
+  if (typeof fetchImpl !== 'function') return false;
+  const abort = typeof AbortController === 'function' ? new AbortController() : null;
+  let settled = false;
+  let timer = null;
+  const timedOut = new Promise((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), opts.timeoutMs ?? LOAD_TIMEOUT_MS);
+  });
+  /** @type {THREE.Texture[]} */
+  const loaded = [];
+  const load = (async () => {
+    const res = await fetchImpl(`${base}soldier.bin`, abort ? { signal: abort.signal } : undefined);
     if (!res.ok) return false;
     const asset = parseScanAsset(await res.arrayBuffer());
     const loader = opts.loadTexture || ((url) => new THREE.TextureLoader().loadAsync(url));
     const textures = await Promise.all(
       asset.lods.map(async (l) => {
-        const [color, normal, orm] = await Promise.all([l.textures.color, l.textures.normal, l.textures.orm].map((f) => loader(`${base}${f}`)));
+        const [color, normal, orm] = await Promise.all(
+          [l.textures.color, l.textures.normal, l.textures.orm].map(async (f) => {
+            const t = await loader(`${base}${f}`);
+            loaded.push(t);
+            return t;
+          }),
+        );
         for (const t of [color, normal, orm]) {
           t.flipY = false; // glTF texture convention: the bake writes v = 0 at the top
           t.anisotropy = 4;
@@ -125,10 +168,31 @@ export async function loadScanSoldier(opts = {}) {
         return { color, normal, orm };
       }),
     );
+    if (settled) return false;
     setScanSoldier(asset, textures);
     return true;
+  })();
+  // A load that is abandoned (timed out) or fails frees what it had fetched.
+  const freeLoaded = () => {
+    for (const t of loaded) t.dispose?.();
+  };
+  load.catch(() => {});
+  try {
+    const result = await Promise.race([load, timedOut]);
+    settled = true;
+    if (result === 'timeout') {
+      abort?.abort();
+      load.then((ok) => (ok ? null : freeLoaded()), freeLoaded);
+      return false;
+    }
+    if (!result) freeLoaded();
+    return result;
   } catch {
+    settled = true;
+    freeLoaded();
     clearScanSoldier();
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
