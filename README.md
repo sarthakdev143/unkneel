@@ -56,6 +56,37 @@ when humans leave. If the host leaves, the player who has been in the room longe
 The host can remove a player from the lobby list; a removed player cannot rejoin that room for
 ten minutes.
 
+### Friends in another house: which way to host
+
+Distance does not matter much; the path between the machines does. Pick one:
+
+| Way | When | Ping your friends get |
+| --- | --- | --- |
+| **Tunnel** (below) | Quickest start: no router settings, works even when your internet provider puts you behind carrier-grade NAT (common on home and mobile connections) | Their ping to the tunnel provider's nearest city, plus yours: typically 20 to 60 ms in the same city |
+| **VPS** (below) | Regular play, or a public game: nobody's PC has to stay on, and every player has a short path to a data centre near the group | Each player's ping to the data centre |
+| **Port forwarding** | Only if your connection has a public IPv4 address: forward TCP 3000 on your router to the PC and share `http://<your public IP>:3000/?room=CODE` | Direct, the lowest of all |
+
+What the game does with that ping: your own movement and shots never wait for the server (they
+are predicted on your machine and confirmed afterwards), hits are judged where you saw the target
+(lag compensation up to 300 ms), and the other players are drawn about 100 ms in the past so they
+move smoothly, more when the connection is uneven (up to 250 ms). Under 100 ms it plays like a LAN
+game; up to about 200 ms it stays playable. A dropped packet on the link holds the next updates
+back for a moment (the game runs over WebSockets, which are TCP); the client covers that by
+extrapolating the other players for a few frames.
+
+What a full room costs, measured with `node tools/loadtest.mjs` (12 players on Drydock, server
+on a laptop CPU):
+
+| | |
+| --- | --- |
+| Server CPU | about 3% of one core (0.5 ms per 60 Hz tick, 1.7 ms at p99) |
+| Download per player | about 180 kbit/s |
+| Upload per player | about 17 kbit/s |
+| Host's upload | about 2 Mbit/s for 11 friends while the host also plays on that machine |
+
+So any connection that streams video can play, and a home connection can host a full room if its
+upload is a few Mbit/s. On a weak laptop the game itself, not the server, is what needs the CPU.
+
 ### On the same network (LAN)
 
 Start the server on one machine and give the others the "on your network" address it printed, for
@@ -69,7 +100,7 @@ the host's firewall:
 
 ### On a VPS
 
-Any small Linux server is enough (one match of 12 costs well under one percent of a core).
+Any small Linux server is enough (one match of 12 costs about 3% of a core; see the figures above).
 
 ```sh
 # on the server, in the project folder
@@ -290,6 +321,18 @@ and protocol checks. It exits non-zero on any protocol error:
 ```sh
 node tools/botclient.mjs --url=ws://localhost:3000/ws --n=8 --seconds=60 --bots=4
 ```
+
+`tools/loadtest.mjs` starts its own server, fills a room with those clients and reports what the
+room costs: milliseconds per tick, CPU, event-loop delay and the bandwidth to and from each
+player. It exits non-zero on a protocol error or when a tick at p99 takes over half its budget:
+
+```sh
+node tools/loadtest.mjs --n=12 --seconds=40 --map=drydock
+```
+
+In a development build (`npm run dev`) the address parameters `&lag=<ms>&jitter=<ms>&loss=<pct>`
+put an internet connection between the browser and the server: round-trip delay, random delay per
+message and the chance of a retransmission stall.
 
 Useful address parameters: `/?autoplay=1&map=<id>&mode=tdm&bots=5` skips the menus and starts a
 private match, `&botplay=1` lets a script play for you, `&quality=low` and `&mute=1` do what they
