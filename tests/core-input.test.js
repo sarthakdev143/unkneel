@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput } from '../client/src/core/input.js';
-import { bindingConflicts } from '../client/src/core/bindings.js';
+import { bindingConflicts, cleanBindings, cycleSlot, defaultBindings } from '../client/src/core/bindings.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { BUTTON } from '../shared/constants.js';
 
@@ -430,4 +430,56 @@ test('clearBinding leaves an action with no key; its row says so', () => {
   assert.deepEqual(row.codes, []);
   assert.deepEqual(row.keys, []);
   assert.equal(h.input.keyFor('melee'), '');
+});
+
+test('the wheel: up and down are separate keys', () => {
+  const h = harness();
+  h.lock();
+  const d = defaultBindings();
+  assert.deepEqual([d.nextWeapon, d.prevWeapon, d.swap], [['WheelDown'], ['WheelUp'], ['KeyQ']]);
+  h.canvas.fire('wheel', { deltaY: -120, target: h.canvas });
+  assert.equal(h.input.getDesiredSlot(), 1, 'wheel up is previous: 0 wraps to 1');
+  h.canvas.fire('wheel', { deltaY: -120, target: h.canvas });
+  assert.equal(h.input.getDesiredSlot(), 1, 'a second event inside WHEEL_GAP_MS changes nothing');
+  const d2 = harness();
+  d2.lock();
+  d2.canvas.fire('wheel', { deltaY: 120, target: d2.canvas });
+  assert.equal(d2.input.getDesiredSlot(), 1, 'wheel down is next');
+  // WheelUp and WheelDown are told apart: reading only WheelUp as reload leaves WheelDown on next weapon.
+  const r = harness();
+  r.lock();
+  r.input.setBinding('reload', 1, 'WheelUp');
+  r.canvas.fire('wheel', { deltaY: -120, target: r.canvas });
+  assert.equal(r.input.getButtons() & BUTTON.RELOAD, BUTTON.RELOAD, 'WheelUp can be bound to reload');
+  const r2 = harness();
+  r2.lock();
+  r2.input.setBinding('reload', 1, 'WheelUp');
+  r2.canvas.fire('wheel', { deltaY: 120, target: r2.canvas });
+  assert.equal(r2.input.getDesiredSlot(), 1);
+  assert.equal(r2.input.getButtons() & BUTTON.RELOAD, 0, 'WheelDown does not reload');
+});
+
+test('swap is the last slot used', () => {
+  const h = harness();
+  h.lock();
+  h.key('Digit2');
+  h.key('KeyQ');
+  h.up('KeyQ');
+  assert.equal(h.input.getDesiredSlot(), 0);
+  h.key('KeyQ');
+  assert.equal(h.input.getDesiredSlot(), 1);
+});
+
+test('stored bindings with the old Wheel code migrate', () => {
+  const m = cleanBindings({ swap: ['KeyQ', 'Wheel'] });
+  assert.deepEqual([m.swap, m.nextWeapon, m.prevWeapon], [['KeyQ'], ['WheelDown'], ['WheelUp']]);
+  assert.deepEqual(cleanBindings({ jump: ['Wheel'] }).jump, [], 'a stored Wheel is dropped');
+  assert.deepEqual(cleanBindings({ jump: ['WheelUp'] }).jump, ['WheelUp']);
+});
+
+test('cycleSlot wraps', () => {
+  assert.equal(cycleSlot(0, 1, 2), 1);
+  assert.equal(cycleSlot(1, 1, 2), 0);
+  assert.equal(cycleSlot(0, -1, 2), 1);
+  assert.equal(cycleSlot(0, -1, 3), 2);
 });

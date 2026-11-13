@@ -1,7 +1,7 @@
 // Rebindable controls: the action list, the default keys, labels for key
 // codes and the validation used by settings.js. Keys are KeyboardEvent.code
 // values ('KeyW', 'Digit1', 'ShiftLeft'), mouse buttons are 'Mouse0'..'Mouse4'
-// and 'Wheel' is either wheel direction. Every action holds up to two keys.
+// 'WheelUp' / 'WheelDown' are the two wheel directions. Every action holds up to two keys.
 // Esc (pause) is fixed and never rebindable.
 
 import { BUTTON } from '../../../shared/constants.js';
@@ -30,7 +30,9 @@ export const ACTIONS = Object.freeze(
     { action: 'reload', label: 'Reload', group: 'combat', bit: BUTTON.RELOAD },
     { action: 'weapon1', label: 'Primary weapon', group: 'combat' },
     { action: 'weapon2', label: 'Secondary weapon', group: 'combat' },
-    { action: 'swap', label: 'Switch weapon', group: 'combat' },
+    { action: 'nextWeapon', label: 'Next weapon', group: 'combat' },
+    { action: 'prevWeapon', label: 'Previous weapon', group: 'combat' },
+    { action: 'swap', label: 'Switch weapon', group: 'combat', note: 'back to the weapon you had before' },
     { action: 'lethal', label: 'Lethal', group: 'combat', bit: BUTTON.LETHAL, note: 'hold to cook' },
     { action: 'tactical', label: 'Tactical', group: 'combat', bit: BUTTON.TACTICAL },
     { action: 'melee', label: 'Melee', group: 'combat', bit: BUTTON.MELEE },
@@ -63,7 +65,9 @@ export const DEFAULT_BINDINGS = Object.freeze({
   reload: ['KeyR'],
   weapon1: ['Digit1'],
   weapon2: ['Digit2'],
-  swap: ['KeyQ', 'Wheel'],
+  nextWeapon: ['WheelDown'],
+  prevWeapon: ['WheelUp'],
+  swap: ['KeyQ'],
   lethal: ['KeyG'],
   tactical: ['KeyF'],
   melee: ['KeyV'],
@@ -74,10 +78,15 @@ export const DEFAULT_BINDINGS = Object.freeze({
   mute: ['KeyM'],
 });
 
+/** The slot `step` places on from `current`, wrapping round `count` slots. */
+export function cycleSlot(current, step, count) {
+  return (((current + step) % count) + count) % count;
+}
+
 export const MAX_KEYS_PER_ACTION = 2;
 /** Codes that can never be bound (the pause key, and keys the browser or OS keeps). */
-const RESERVED = new Set(['Escape', 'F5', 'F11', 'F12', 'MetaLeft', 'MetaRight', 'ContextMenu']);
-const CODE_RE = /^(Key[A-Z]|Digit\d|Numpad[0-9A-Za-z]+|F\d{1,2}|Arrow(Up|Down|Left|Right)|Mouse[0-4]|Wheel|[A-Za-z]+(Left|Right)?|Backquote|Minus|Equal|Bracket(Left|Right)|Backslash|Semicolon|Quote|Comma|Period|Slash)$/;
+const RESERVED = new Set(['Escape', 'F5', 'F11', 'F12', 'MetaLeft', 'MetaRight', 'ContextMenu', 'Wheel']); // 'Wheel': the old single wheel code, now WheelUp / WheelDown
+const CODE_RE = /^(Key[A-Z]|Digit\d|Numpad[0-9A-Za-z]+|F\d{1,2}|Arrow(Up|Down|Left|Right)|Mouse[0-4]|Wheel(Up|Down)|[A-Za-z]+(Left|Right)?|Backquote|Minus|Equal|Bracket(Left|Right)|Backslash|Semicolon|Quote|Comma|Period|Slash)$/;
 
 /** @param {unknown} code */
 export function isBindableCode(code) {
@@ -168,7 +177,8 @@ const NAMED = {
   Mouse2: 'RMB',
   Mouse3: 'Mouse 4',
   Mouse4: 'Mouse 5',
-  Wheel: 'Wheel',
+  WheelUp: 'Wheel up',
+  WheelDown: 'Wheel down',
   Insert: 'Ins',
   Delete: 'Del',
   PageUp: 'PgUp',

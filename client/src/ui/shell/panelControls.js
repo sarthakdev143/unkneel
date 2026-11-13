@@ -102,7 +102,7 @@ export function createControlsPanel(ctx, shell) {
   function onWheel(e) {
     if (!capture) return;
     e.preventDefault();
-    bind('Wheel');
+    bind(e.deltaY < 0 ? 'WheelUp' : 'WheelDown');
   }
 
   function onContext(e) {

@@ -6,12 +6,14 @@
 
 import { EV } from '../../../shared/events.js';
 import { BUTTON, MOVE } from '../../../shared/constants.js';
-import { ACTIONS, actionDef, bindingConflicts, cleanBindings, defaultBindings, keyLabel, isBindableCode, MAX_KEYS_PER_ACTION } from './bindings.js';
+import { ACTIONS, actionDef, bindingConflicts, cleanBindings, cycleSlot, defaultBindings, keyLabel, isBindableCode, MAX_KEYS_PER_ACTION } from './bindings.js';
 
 /** UI actions carried by INPUT_ACTION. */
 const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'loadout']);
 /** A trackpad or a free-spinning wheel sends bursts: one weapon change per this many ms. */
 const WHEEL_GAP_MS = 140;
+/** Gun slots the wheel cycles over. */
+const SLOT_COUNT = 2;
 /** Hold-to-sprint mode: two sprint presses this close make a tactical sprint. */
 const DOUBLE_TAP_MS = 300;
 
@@ -55,6 +57,8 @@ export function createInput({ ctx, win, doc }) {
   let lookX = 0;
   let lookY = 0;
   let desiredSlot = 0;
+  /** The slot held before the current one: what 'swap' goes back to. */
+  let lastSlot = 1;
   let locked = false;
   let panelBlocking = false;
   let chatOpen = false;
@@ -218,6 +222,11 @@ export function createInput({ ctx, win, doc }) {
     events.emit(EV.FIRST_GESTURE, {});
   }
 
+  function setSlot(slot) {
+    if (slot !== desiredSlot) lastSlot = desiredSlot;
+    desiredSlot = slot;
+  }
+
   /** A fresh press of an action in game mode. */
   function press(action) {
     const def = actionDef(action);
@@ -227,13 +236,19 @@ export function createInput({ ctx, win, doc }) {
     }
     switch (action) {
       case 'weapon1':
-        desiredSlot = 0;
+        setSlot(0);
         break;
       case 'weapon2':
-        desiredSlot = 1;
+        setSlot(1);
+        break;
+      case 'nextWeapon':
+        setSlot(cycleSlot(desiredSlot, 1, SLOT_COUNT));
+        break;
+      case 'prevWeapon':
+        setSlot(cycleSlot(desiredSlot, -1, SLOT_COUNT));
         break;
       case 'swap':
-        desiredSlot = desiredSlot === 0 ? 1 : 0;
+        setSlot(lastSlot);
         break;
       case 'mute':
         ctx.settings.set('muted', !ctx.settings.get('muted'));
@@ -318,7 +333,7 @@ export function createInput({ ctx, win, doc }) {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - lastWheelAt < WHEEL_GAP_MS) return;
     lastWheelAt = now;
-    const list = actionsOf('Wheel');
+    const list = actionsOf(e.deltaY < 0 ? 'WheelUp' : 'WheelDown');
     if (list) for (const action of list) press(action);
   }
 
@@ -437,7 +452,7 @@ export function createInput({ ctx, win, doc }) {
         if (o && mode === 'game') {
           lookX += o.dx || 0;
           lookY += o.dy || 0;
-          desiredSlot = o.slot === 1 ? 1 : 0;
+          setSlot(o.slot === 1 ? 1 : 0);
         }
       }
     },
@@ -468,7 +483,7 @@ export function createInput({ ctx, win, doc }) {
     },
     getDesiredSlot: () => desiredSlot,
     setDesiredSlot(slot) {
-      desiredSlot = slot === 1 ? 1 : 0;
+      setSlot(slot === 1 ? 1 : 0);
     },
     isPointerLocked: () => locked,
     requestPointerLock,
