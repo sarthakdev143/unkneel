@@ -2159,7 +2159,7 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | `minimap(minX, minZ, maxX, maxZ)` | Defaults to the bounds. |
 | `cinematic([{pos, look}, ...])` | Menu / loading camera path (auto-generated if omitted). |
 | `mirror(mode, fn(b, mirrored), {cx = 0, cz = 0, swapTeams = true})` | Runs `fn` twice, the second time reflected: `'point'` (180° rotation, exact for every prop — prefer it), `'x'`, `'z'`. alpha / bravo spawns swap in the mirrored pass. |
-| `finish({minTeamSpawns, minFfaSpawns, sealed})` → `MapDef` | Expands prop collision (a prop's clip box ends under the first authored solid over it, and is dropped when none fits: never a pillar in the room above), validates, throws an `Error` listing every problem. |
+| `finish({minTeamSpawns, minFfaSpawns, sealed})` → `MapDef` | Expands prop collision (a prop's clip box is cut along the authored solids that reach into it, each piece ending under the ones over it and dropped when none fits: never a pillar in the room above, nor a thin clip under open sky beside a canopy), validates, throws an `Error` listing every problem. |
 
 Also exported from `builder.js`: `validateMap(mapDef, opts) -> string[]`, `computeMapHash(mapDef)`,
 `DEFAULT_LIGHTING`. (The implementation is split over `shapes.js` and `validate.js`; always import
@@ -4680,8 +4680,9 @@ mantled cover to the racks and container tops (5.2 rule 12); railings, fences, r
 roofs and the dead tree's trunk have one so that no rail, fence top, rack or truck roof is walked
 along. Each is tall enough that no jump or drop from ground players walk to lands on it, and
 gap jumps from that ground open no high ground beyond a per-map allowance (tests/shared-reach:
-Drydock the container tops at deck height, Sandhaven its rooftop layer up to the ruin's slab at
-4.25 m, the test range nothing).
+Drydock the container tops at deck height, Sandhaven its first-floor terraces with their parapets
+and the ruin's broken wall tops up to 4.4 m, the test range nothing), and no route ends on a roof
+above first-floor level (3.3 m; Sandhaven's market hall roofs carry clip lids).
 
 **decals** (`PropDef.decals` / `PropBox.decals`): the visible faces coincide with the collision
 box within 2 cm, so bullet-hole decals may be placed on it. True for: `container_20`,

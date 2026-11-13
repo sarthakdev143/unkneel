@@ -21,6 +21,7 @@ export function buildStandin(kit, opts) {
     return;
   }
   for (const b of def.boxes) {
+    if (b.clip) continue; // a player clip is never drawn
     const surface = kit.surface(b.surface);
     const base = paint || resolveTint(b.surface);
     const sx = b.max[0] - b.min[0];

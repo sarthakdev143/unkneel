@@ -847,6 +847,9 @@ function sideHall(b, east) {
   });
   b.box([-5.25, 3.45, 11], [-5, 4.25, 15.5], 'plaster', { tint, kind: 'wall' });
   b.trim([-15, 3.45, 10.94], [-5.25, 3.55, 17.06], 'sandstone', { tint: STONE_PALE });
+  // The market roofs are no vantage point over the square: a clip lid, above a jump from the ruin's
+  // wall tops (4.4 m) next door (tests/shared-reach).
+  b.clip([-15, 3.45, 11], [-5, 5.6, 17]);
   b.light([-10, 2.85, 14], { color: 0xf2ecd8, intensity: 40, range: 10, fixture: 'tube', flicker: 0.12 });
   facade(b, 'n', 11, [
     ['sh', -7.4, 1, 1.4, shut],
@@ -1112,6 +1115,7 @@ function centre(b) {
     openings: { n: [{ at: 5, width: 2.6, head: 2.8 }], s: [{ at: 1.7, width: 1.4 }, { at: 8.3, width: 1.4 }] },
   });
   b.trim([-5.31, 4.25, 10.94], [5.31, 4.36, 15.56], 'sandstone', { tint: STONE_PALE });
+  b.clip([-5, 4.25, 11], [5, 5.6, 15.5]); // a lid, like the side halls'
   b.light([0, 3.55, 13.2], { color: 0xffd08a, intensity: 46, range: 11, fixture: 'lantern' });
   facade(b, 'n', 11, [
     ['sign', 0, 3.1, 3.4, 'MARKET HALL', P_BROWN],

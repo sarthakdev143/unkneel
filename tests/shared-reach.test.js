@@ -155,10 +155,12 @@ test('maps: mantling opens no container tops, roofs or anything else at their he
 /**
  * Highest surface a gap jump may add to the ground players walk (and climb) to, per map: the
  * containment a map designer signs off. Drydock: the container tops at deck height beside the deck.
- * Sandhaven: its rooftop layer (3.2 m terraces, their parapets, the ruin's surviving slab at 4.25 m),
- * never the town's upper roofs and wall tops. null: not contained yet (a todo, reported but not failing).
+ * Sandhaven: its rooftop layer, the first-floor terraces (3.2 m) with their parapets (to 4.1 m), and
+ * the ruin's broken wall tops (to 4.4 m). Every map must be listed.
  */
 const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: 4.45 };
+/** Roofs are play space only at first-floor level (terraces, the office's floor): never above this. */
+const ROOF_TOP = 3.3;
 
 /** Nodes of `seen` with a neighbouring column that has no node at the same height: where a jump can start. */
 function edgeNodes(grid, seen) {
@@ -184,7 +186,8 @@ test('maps: gap jumps from the ground players walk to open no high ground (roofs
   await initMaps({ build: true });
   for (const id of MAP_IDS) {
     const limit = GAP_TOP[id];
-    await t.test(id, limit === null || limit === undefined ? { todo: `${id}: rooftops and wall tops not contained yet` } : {}, async () => {
+    await t.test(id, async () => {
+      assert.equal(typeof limit, 'number', `${id}: no containment allowance in GAP_TOP`);
       const def = await loadMap(id);
       const sp = def.spawns.alpha[0] || def.spawns.ffa[0];
       const grid = buildReachGrid(def, { jump: JUMP_APEX, mantle: MANTLE });
@@ -208,6 +211,9 @@ test('maps: gap jumps from the ground players walk to open no high ground (roofs
       const reached = [];
       for (let n = 0; n < grid.nodeCount; n++) if (seen[n]) reached.push(n);
       assert.equal(reached.filter(onTop(clips)).length, 0, `${id}: someone stands on a player clip`);
+      const roofs = def.solids.filter((q) => q.kind === 'roof' && q.max[1] > ROOF_TOP);
+      const onRoofs = reached.filter(onTop(roofs)).map((n) => grid.nodePos(n, []).map((v) => v.toFixed(2)).join(', '));
+      assert.deepEqual(onRoofs.slice(0, 5), [], `${id}: ${onRoofs.length} spots on roofs above ${ROOF_TOP} m`);
       assert.equal(reached.filter(onTop(rails)).length, 0, `${id}: someone walks along a rail top`);
     });
   }

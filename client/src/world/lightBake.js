@@ -249,7 +249,7 @@ export function createBaker(world, sky, rayCount) {
     height(px, py, pz, nx, ny, nz) {
       if (ny > 0.5) return 0;
       const gy = py + (ny < -0.5 ? -0.05 : 0.03);
-      const h = world.groundAt(px + nx * 0.06, gy, pz + nz * 0.06, 8, hit) ? gy - hit.y : 4;
+      const h = world.groundAt(px + nx * 0.06, gy, pz + nz * 0.06, 8, hit, RAY.OBJECT) ? gy - hit.y : 4;
       return h < 0 ? 0 : h > 4 ? 4 : h;
     },
   };

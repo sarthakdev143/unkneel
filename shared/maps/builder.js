@@ -82,6 +82,36 @@ function normalize3(v) {
 }
 
 /**
+ * A prop clip box cut along the footprints of the authored solids that reach into it, each piece
+ * ending under the solids over that piece (pieces with no room left are dropped).
+ * @returns {{min: number[], max: number[]}[]}
+ */
+function clipCells(solids, count, box) {
+  const xs = [box.min[0], box.max[0]];
+  const zs = [box.min[2], box.max[2]];
+  for (let i = 0; i < count; i++) {
+    const s = solids[i];
+    if (s.flags & (SOLID.PLAYER_PASS | SOLID.CLIP)) continue;
+    if (s.max[1] <= box.min[1] + 0.01 || s.min[1] >= box.max[1]) continue;
+    if (s.max[0] <= box.min[0] || s.min[0] >= box.max[0] || s.max[2] <= box.min[2] || s.min[2] >= box.max[2]) continue;
+    for (const v of [s.min[0], s.max[0]]) if (v > box.min[0] && v < box.max[0]) xs.push(v);
+    for (const v of [s.min[2], s.max[2]]) if (v > box.min[2] && v < box.max[2]) zs.push(v);
+  }
+  const uniq = (list) => [...new Set(list)].sort((a, b) => a - b);
+  const ux = uniq(xs);
+  const uz = uniq(zs);
+  const out = [];
+  for (let a = 0; a + 1 < ux.length; a++) {
+    for (let c = 0; c + 1 < uz.length; c++) {
+      const cell = { min: [ux[a], box.min[1], uz[c]], max: [ux[a + 1], box.max[1], uz[c + 1]] };
+      cell.max[1] = clipCeiling(solids, count, cell);
+      if (cell.max[1] - cell.min[1] >= 0.05 && cell.max[0] - cell.min[0] > 0.001 && cell.max[2] - cell.min[2] > 0.001) out.push(cell);
+    }
+  }
+  return out;
+}
+
+/**
  * Top of a prop clip box: its own top, or the bottom of the lowest authored solid that overlaps it
  * (at its own bottom when that solid already reaches into the clip from below: no room for one).
  * Movement-blocking solids only; trims and clips do not count.
@@ -755,12 +785,14 @@ export class MapBuilder {
       const def = PROPS[p.type];
       if (def.boxes.length === 0) return;
       const q = yawToQuarter(p.yaw) || 0;
+      const boxes = [];
       for (const wb of propWorldBoxes(def, p.x, p.y, p.z, q)) {
-        // A clip ends under the first authored solid over it (a ceiling): never a pillar in the room above.
-        if (wb.clip) {
-          wb.max[1] = clipCeiling(solids, worldSolidCount, wb);
-          if (wb.max[1] - wb.min[1] < 0.05) continue;
-        }
+        // A clip ends under the authored solids over it (a ceiling, a canopy over part of it): never
+        // a pillar in the room above, nor a thin clip under open sky where a canopy covers only part.
+        if (wb.clip) for (const cell of clipCells(solids, worldSolidCount, wb)) boxes.push({ ...wb, min: cell.min, max: cell.max });
+        else boxes.push(wb);
+      }
+      for (const wb of boxes) {
         solids.push({
           min: wb.min.map(r3),
           max: wb.max.map(r3),

@@ -67,12 +67,12 @@ test('testrange solids are well formed and prop collision is expanded', () => {
       assert.equal(s.prop, -1);
     }
   });
-  // Every box of a prop became one solid (a clip box one marked CLIP, unless a ceiling left it no room).
+  // Every solid box of a prop became one solid; clip boxes became CLIP solids (cut or dropped under ceilings).
   map.props.forEach((p, i) => {
     const solids = map.solids.filter((s) => s.kind === 'prop' && s.prop === i);
     const boxes = PROPS[p.type].boxes;
     assert.equal(solids.filter((s) => !(s.flags & SOLID.CLIP)).length, boxes.filter((b) => !b.clip).length, `${p.type}: solid boxes`);
-    assert.ok(solids.filter((s) => s.flags & SOLID.CLIP).length <= boxes.filter((b) => b.clip).length, `${p.type}: clip boxes`);
+    if (!boxes.some((b) => b.clip)) assert.equal(solids.filter((s) => s.flags & SOLID.CLIP).length, 0, `${p.type}: no clip box, no clip`);
   });
   const colliding = map.props.filter((p) => PROPS[p.type].collide);
   const withSolids = new Set(map.solids.filter((s) => s.kind === 'prop').map((s) => s.prop));
@@ -214,6 +214,17 @@ test('a prop clip ends at the ceiling over it, and is dropped when there is no r
   assert.deepEqual(clipOf(0).map((s) => s.max[1]), [3.2], 'stops under the slab: no pillar in the room above');
   assert.deepEqual(clipOf(1), [], 'no room left: no clip');
   assert.deepEqual(clipOf(2).map((s) => s.max[1]), [5.5], 'in the open: full height');
+});
+
+test('a prop clip half under a ceiling is cut there only: the open half keeps its full height', () => {
+  const b = new MapBuilder({ id: 'clippart', name: 'Clip part' });
+  b.bounds([-10, -0.5, -10], [10, 12, 10]);
+  b.ground('concrete');
+  b.box([0, 3.2, -1], [2, 3.45, 1], 'concrete', { kind: 'roof' }); // a canopy over the rack's east half
+  b.prop('shelf_rack', 0, 0, 0); // x -1.35..1.35
+  const def = b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false });
+  const clips = def.solids.filter((s) => s.prop === 0 && (s.flags & SOLID.CLIP) !== 0).map((s) => [s.min[0], s.max[0], s.max[1]]).sort((p, q) => p[0] - q[0]);
+  assert.deepEqual(clips, [[-1.35, 0, 5.5], [0, 1.35, 3.2]]);
 });
 
 test('room() and building(): shells, slabs, holes and floor heights', () => {
