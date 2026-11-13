@@ -112,7 +112,7 @@ test('the page names the origin it was opened at: canonical address, link previe
   assert.equal(page.meta('og:site_name'), GAME_NAME);
   assert.equal(page.meta('og:title'), page.title);
   assert.equal(page.meta('og:description'), description);
-  assert.equal(page.meta('og:url'), `${ORIGIN}/`);
+  assert.equal(page.meta('og:url'), undefined, 'no og:url: a card must link to the invite it was made from');
   assert.equal(page.meta('og:image'), `${ORIGIN}/og-image.jpg`);
   assert.equal(page.meta('og:image:type'), 'image/jpeg');
   assert.equal(page.meta('og:image:width'), '1200');
@@ -136,7 +136,6 @@ test('an invite link and a deep link carry the root canonical address; the query
     assert.equal(res.status, 200, path);
     const html = res.body.toString();
     assert.equal(head(html).link('canonical'), `${ORIGIN}/`, path);
-    assert.equal(head(html).meta('og:url'), `${ORIGIN}/`, path);
     assert.ok(!html.includes('K7QXM'), path);
   }
 });
