@@ -4,3 +4,4 @@ dist/
 .claude-logs/
 *.log
 .playwright-mcp/
+.superpowers/
