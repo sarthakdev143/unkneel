@@ -159,6 +159,7 @@ export function createCharacters() {
       });
       on(EV.HIT, (p) => {
         if (!p.victimLocal && !p.fatal) soldierOf(p.victimId)?.animator.flinch(p.x - p.sx, p.z - p.sz);
+        if (p.attackerLocal && !p.victimLocal && !p.fatal) players?.flash(p.victimId);
       });
       on(EV.PLAYER_DIED, onDied);
       on(EV.PLAYER_SPAWNED, (p) => {

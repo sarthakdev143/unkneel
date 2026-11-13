@@ -145,6 +145,23 @@ test('feel: recoil punch kicks up per shot, is halved while aiming, and returns 
   assert.ok(peak(light, 'pitch', 0.3) < up * 0.4, 'a rifle round punches less than a .44');
 });
 
+test('feel: automatic fire vibrates roll and position only, never the aim, and settles', () => {
+  // Standing still, nothing but the vibration moves the camera's position, and nothing in a
+  // shot (punch or vibration) may turn the view sideways.
+  const punch = 0.35 * (Math.PI / 180);
+  const feel = createCameraFeel();
+  let maxPos = 0;
+  for (let i = 0; i < 60; i++) {
+    if (i % 6 === 0) feel.onShot(punch, 0, i, 0.1);
+    feel.update(1 / 60, i / 60, still);
+    maxPos = Math.max(maxPos, Math.abs(feel.out.right) + Math.abs(feel.out.up));
+    assert.equal(feel.out.yaw, 0, 'the crosshair stays where the bullets go');
+  }
+  assert.ok(maxPos > 2e-4, `it does vibrate (position ${maxPos})`);
+  for (let i = 0; i < 90; i++) feel.update(1 / 60, 1 + i / 60, still);
+  assert.ok(Math.abs(feel.out.right) + Math.abs(feel.out.up) < 1e-6, 'and stops once the firing stops');
+});
+
 test('feel: landing dips in proportion and springs back; a hard landing also shakes', () => {
   const dipOf = (speed) => {
     const feel = createCameraFeel();

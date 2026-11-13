@@ -121,7 +121,7 @@
 
 /* -------------------------------------------------------------- hitmarker --- */
 .hud-hit {
-  --len: calc(var(--hud-px) * 8);
+  --len: calc(var(--hud-px) * 10);
   --gap: calc(var(--hud-px) * 7);
   opacity: 0;
   transform: rotate(45deg);
@@ -137,7 +137,7 @@
 }
 .hud-hit.is-kill,
 .hud-hit.is-killhead {
-  --len: calc(var(--hud-px) * 11);
+  --len: calc(var(--hud-px) * 13);
   --gap: calc(var(--hud-px) * 8);
 }
 .hud-hit.is-kill .hud-hit__arm > i,

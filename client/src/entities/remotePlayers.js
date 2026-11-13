@@ -19,6 +19,9 @@ const NO_VIEWS = Object.freeze([]);
 /** Enemy highlight colour (linear light, a warm red) and the strength of each setting. */
 export const ENEMY_RIM = Object.freeze([1.0, 0.16, 0.1]);
 export const HIGHLIGHT_STRENGTH = Object.freeze({ off: 0, subtle: 0.5, strong: 1.1 });
+/** The flash on a soldier we hit: peak strength and how fast it fades (1 / seconds). */
+const FLASH_STRENGTH = 1.6;
+const FLASH_DECAY = 9;
 
 /**
  * @param {{ctx: any, pool: {acquire: (team: number, weaponId: string, lod: number) => any, release: (soldier: any) => void}, tags: ReturnType<import('./nameTags.js').createNameTags>}} env
@@ -70,6 +73,8 @@ export function createRemotePlayers(env) {
       owed: 0,
       /** The primary weapon announced by PLAYER_SPAWNED, applied when the soldier appears. */
       spawnWeapon: '',
+      /** 1 when we just hit this soldier, fading to 0 (the hit flash). */
+      flash: 0,
       x: 0,
       y: 0,
       z: 0,
@@ -211,7 +216,16 @@ export function createRemotePlayers(env) {
       if (soldier.lod !== lod) soldier.setLod(lod);
       // Enemy highlight: a little stronger far away, where the silhouette is a few pixels tall.
       const hi = view.enemy ? highlight() : 0;
-      soldier.setHighlight(ENEMY_RIM[0], ENEMY_RIM[1], ENEMY_RIM[2], hi > 0 ? hi * (0.7 + 0.5 * Math.min(1, Math.max(0, (dist - 8) / 32))) : 0);
+      let rim = hi > 0 ? hi * (0.7 + 0.5 * Math.min(1, Math.max(0, (dist - 8) / 32))) : 0;
+      // Hit by us: a white flash over the highlight for a tenth of a second (shot confirmation you can see).
+      if (e.flash > 0) {
+        const f = e.flash;
+        e.flash = Math.max(0, f - dt * FLASH_DECAY);
+        rim = Math.max(rim, FLASH_STRENGTH * f);
+        soldier.setHighlight(ENEMY_RIM[0] + (1 - ENEMY_RIM[0]) * f, ENEMY_RIM[1] + (1 - ENEMY_RIM[1]) * f, ENEMY_RIM[2] + (1 - ENEMY_RIM[2]) * f, rim);
+      } else {
+        soldier.setHighlight(ENEMY_RIM[0], ENEMY_RIM[1], ENEMY_RIM[2], rim);
+      }
       const animator = soldier.animator;
       animator.setPose(view);
       if (!e.shown) {
@@ -281,6 +295,11 @@ export function createRemotePlayers(env) {
     },
     clear() {
       for (const id of [...entries.keys()]) remove(id);
+    },
+    /** We hit this player: flash its soldier (the shooter's visual hit confirmation). */
+    flash(id) {
+      const e = entries.get(id);
+      if (e) e.flash = 1;
     },
     count: () => entries.size,
     list,

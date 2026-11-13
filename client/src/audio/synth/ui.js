@@ -5,7 +5,7 @@
 // own room baked in. Nothing here may honk: no saw stacks, no low brass, no
 // neighbouring semitones.
 
-import { SR, makeRng, jit, white, biquad, hp1, decay, modal, mixInto, normalize, dcBlock, trimTail, rendered, reverb, swell } from './dsp.js';
+import { SR, makeRng, jit, white, biquad, lp1, hp1, decay, modal, mixInto, normalize, dcBlock, trimTail, rendered, reverb, swell } from './dsp.js';
 import { click, thunk, thud, assemble } from './parts.js';
 import { midi, glass, fm, pad, sub, air } from './tonal.js';
 
@@ -44,31 +44,46 @@ const UI = {
 
 // ------------------------------------------------------------ feedback ----
 
-/** Hit confirmed: a dry wooden "tk". */
+/**
+ * Hit confirmed: a crisp tick over a short, meaty body thud. Built to cut through the shooter's
+ * own gunfire (the tick sits above the muzzle blast's energy, the thud gives it weight) without
+ * being shrill.
+ */
 function hitMarker(rnd) {
-  const t = white(len(0.03), rnd);
-  biquad(t, 'bp', 2300 * jit(rnd, 0.06), 1.4);
-  decay(t, 0.004);
-  return assemble(0.08, [[normalize(t, 1), 0, 1], [modal(len(0.05), [[1250 * jit(rnd, 0.05), 0.008, 1], [3100, 0.004, 0.5]], SR, rnd), 0, 0.7]]);
-}
-
-/** Headshot: the dry tick with a short, bright "tink" a fifth above itself. */
-function hitHead(rnd) {
-  const f = midi(100) * jit(rnd, 0.01); // E7
-  const tink = glass(len(0.3), f, 0.055, SR, 0.35);
-  mixInto(tink, glass(len(0.3), f * 1.5, 0.035, SR, 0.2), 0.3, 0.004);
-  return assemble(0.4, [[hitMarker(rnd), 0, 0.85], [tink, 0.001, 0.5]]);
-}
-
-/** Kill confirmed: a fuller knock and a two-note chime (a perfect fifth). */
-function hitKill(rnd) {
-  const x = assemble(0.65, [
-    [hitMarker(rnd), 0, 0.75],
-    [thud(rnd, 130, 0.04, 480), 0, 0.8],
-    [glass(len(0.5), midi(81), 0.14, SR, 0.6), 0.002, 0.42],
-    [glass(len(0.5), midi(88), 0.12, SR, 0.5), 0.014, 0.34],
+  const tick = white(len(0.02), rnd);
+  hp1(tick, 2600);
+  biquad(tick, 'bp', 3400 * jit(rnd, 0.05), 1.1);
+  decay(tick, 0.0035);
+  const ring = modal(len(0.05), [[3100 * jit(rnd, 0.03), 0.009, 1], [4700 * jit(rnd, 0.03), 0.006, 0.45]], SR, rnd);
+  const flesh = white(len(0.07), rnd);
+  lp1(flesh, 1400);
+  hp1(flesh, 250);
+  decay(flesh, 0.018);
+  return assemble(0.14, [
+    [normalize(tick, 1), 0, 0.9],
+    [ring, 0, 0.5],
+    [thud(rnd, 190 * jit(rnd, 0.06), 0.045, 1100), 0.002, 0.85],
+    [normalize(flesh, 1), 0.001, 0.32],
   ]);
-  mixInto(x, reverb(x, { size: 0.6, decay: 0.55, damp: 0.5 }), 0.16);
+}
+
+/** Headshot: the hit with the bright, metallic "dink" of a round glancing off a helmet. */
+function hitHead(rnd) {
+  const f = 2650 * jit(rnd, 0.02);
+  const ding = modal(len(0.35), [[f, 0.09, 1], [f * 1.505, 0.07, 0.55], [f * 2.27, 0.045, 0.35], [f * 0.5, 0.05, 0.25]], SR, rnd);
+  hp1(ding, 900);
+  return assemble(0.4, [[hitMarker(rnd), 0, 0.7], [ding, 0.001, 0.72]]);
+}
+
+/** Kill confirmed: the hit, a heavier body drop and a two-note chime (a perfect fifth). */
+function hitKill(rnd) {
+  const x = assemble(0.7, [
+    [hitMarker(rnd), 0, 0.8],
+    [thud(rnd, 120, 0.07, 700), 0, 0.9],
+    [glass(len(0.5), midi(81), 0.14, SR, 0.6), 0.01, 0.38],
+    [glass(len(0.5), midi(88), 0.12, SR, 0.5), 0.03, 0.32],
+  ]);
+  mixInto(x, reverb(x, { size: 0.6, decay: 0.55, damp: 0.5 }), 0.14);
   return x;
 }
 
@@ -247,9 +262,10 @@ export function uiSounds() {
   };
   const uiPeak = { hover: 0.16, click: 0.4, back: 0.38, toggle: 0.36, tick: 0.2, confirm: 0.42, error: 0.45 };
   for (const [name, make] of Object.entries(UI)) add(`ui:${name}`, 'ui', name === 'hover' || name === 'tick' ? 3 : 2, uiPeak[name], make);
-  add('hit:marker', 'feedback', 3, 0.55, hitMarker);
-  add('hit:head', 'feedback', 2, 0.58, hitHead);
-  add('hit:kill', 'feedback', 2, 0.66, hitKill);
+  // Loud enough to read through the shooter's own gunfire: the hit is the most important sound in a fight.
+  add('hit:marker', 'feedback', 4, 0.8, hitMarker);
+  add('hit:head', 'feedback', 2, 0.85, hitHead);
+  add('hit:kill', 'feedback', 2, 0.9, hitKill);
   const peaks = { death: 0.62, match_start: 0.78, victory: 0.8, defeat: 0.72, draw: 0.7, medal: 0.48, medal_big: 0.6, score: 0.25, sweep: 0.48, sweep_enemy: 0.5, announce: 0.4, announce_good: 0.44, announce_bad: 0.46, countdown: 0.4, countdown_final: 0.45 };
   // Mood belongs to the music volume; information (the clock, the lead, the recon sweep, medals) to
   // the interface volume, so turning the ambience down to hear footsteps never silences it.
