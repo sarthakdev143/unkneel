@@ -333,6 +333,12 @@ export function createApp(options = {}) {
       setState('menu');
       guard('net.connect', () => ctx.net?.connect());
     });
+    // Practice (an offline session, ?offline): there is no room to leave, so leaving loads the
+    // page again without the practice query: the menu, connected.
+    events.on(EV.UI_LEAVE_ROOM, () => {
+      if (!params.offline) return;
+      guard('practice.leave', () => env.location.assign(env.location.pathname || '/'));
+    });
   }
 
   function disconnect() {

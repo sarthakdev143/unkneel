@@ -10,7 +10,7 @@ import { loadoutLabel } from '../../../../shared/loadouts.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
 import { button, textField } from './controls.js';
 import { kicker, hint } from './frame.js';
-import { cleanRoomCode, netStatusView, refreshCap } from './model.js';
+import { cleanRoomCode, netStatusView, refreshCap, practiceUrl } from './model.js';
 import { CALLSIGN_HELP, REFRESH_HINT } from './copy.js';
 
 const PENDING_MS = 2500;
@@ -208,7 +208,15 @@ export function createMenuScreen(ctx, shell) {
   ]);
   const top = h('header.sh-menu__top.sh-block', { style: '--sh-i: 0' }, [
     h('div.sh-menu__brand', null, [wordmark('sh-wordmark--bar')]),
-    h('nav.sh-menu__tabs', { 'aria-label': 'Options', data: { nav: 'h' } }, [tab('Loadout', 'loadout'), tab('Settings', 'settings'), tab('Controls', 'controls')]),
+    h('nav.sh-menu__tabs', { 'aria-label': 'Options', data: { nav: 'h' } }, [
+      // The practice range needs no server: weapons, recoil, mantle and tactical sprint against targets.
+      h('button.sh-tab', { type: 'button', title: 'Try weapons and movement against targets, no server needed', onclick: () => location.assign(practiceUrl(location.pathname)) }, [
+        h('span.sh-tab__label', { text: 'Practice' }),
+      ]),
+      tab('Loadout', 'loadout'),
+      tab('Settings', 'settings'),
+      tab('Controls', 'controls'),
+    ]),
     card,
   ]);
   const el = h('div.sh-screen.sh-menu', null, [

@@ -15,6 +15,7 @@ function fakeEnv(search = '') {
   const element = () => ({ classList: { add() {}, remove() {} }, remove() {}, append() {}, appendChild() {}, addEventListener() {}, removeEventListener() {}, clientWidth: 1280, clientHeight: 720 });
   const elements = {};
   const urls = [];
+  const assigned = [];
   const env = {
     urls,
     window: { addEventListener() {}, removeEventListener() {}, innerWidth: 1280, innerHeight: 720 },
@@ -22,7 +23,8 @@ function fakeEnv(search = '') {
       hidden: false, pointerLockElement: null, exitPointerLock() {}, addEventListener() {}, removeEventListener() {},
       getElementById: (id) => elements[id] || (elements[id] = element()),
     },
-    location: { search },
+    location: { search, pathname: '/game/', assign: (url) => assigned.push(url) },
+    assigned,
     history: { replaceState: (a, b, url) => urls.push(url) },
     storage: null,
     now: () => 0,
@@ -179,6 +181,16 @@ test('leaving mid-match goes to the menu; without a started match onMatchEnd is 
   h.calls.length = 0;
   h.emit(EV.MATCH_CLOSED, {});
   assert.equal(h.calls.length, 0, 'MATCH_CLOSED is ignored outside a match');
+});
+
+test('practice (an offline session): leaving goes back to the menu page, without the practice query', async () => {
+  const h = await harness({ search: '?offline=1&map=testrange&dummies=5' });
+  h.emit(EV.UI_LEAVE_ROOM, {});
+  assert.deepEqual(h.env.assigned, ['/game/'], 'the same page without its query');
+  // Online, leaving is the session's business: no page load.
+  const online = await harness();
+  online.emit(EV.UI_LEAVE_ROOM, {});
+  assert.deepEqual(online.env.assigned, []);
 });
 
 test('a superseded load never starts the match', async () => {

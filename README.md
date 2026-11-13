@@ -51,6 +51,10 @@ Stop it with Ctrl+C: rooms are closed and every player is told the server is goi
 3. The host picks the map, mode, score limit, time limit, number of bots (0 to 11) and their
    difficulty, then presses **Start**. Friends who arrive later join the running match.
 
+**Practice** (top of the main menu) opens the test range on its own, no room and no server
+needed: five targets to try weapons, recoil, mantling and tactical sprint on. Leaving it (pause
+menu) returns to the main menu.
+
 A room holds 12 players including bots. Bots make room when humans join and fill the seats again
 when humans leave. If the host leaves, the player who has been in the room longest becomes host.
 The host can remove a player from the lobby list; a removed player cannot rejoin that room for

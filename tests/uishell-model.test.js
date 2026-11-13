@@ -31,8 +31,15 @@ import {
   inviteTarget,
   isLoopbackHost,
   refreshCap,
+  practiceUrl,
 } from '../client/src/ui/shell/model.js';
 import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
+
+test('practiceUrl: the practice range is this page, offline, on the test range with targets', () => {
+  assert.equal(practiceUrl('/'), '/?offline=1&map=testrange&dummies=5');
+  assert.equal(practiceUrl('/game/'), '/game/?offline=1&map=testrange&dummies=5', 'served under a path: stays there');
+  assert.equal(practiceUrl(''), '/?offline=1&map=testrange&dummies=5');
+});
 
 test('refreshCap: a steady 25 ms frame clock is a 40 Hz screen; anything a 60 Hz or faster screen can produce is not', () => {
   const steady = (ms, n = 120, jitter = 0.1) => Array.from({ length: n }, (_, i) => ms + (i % 2 ? jitter : -jitter));
