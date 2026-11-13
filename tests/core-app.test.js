@@ -193,6 +193,21 @@ test('practice (an offline session): leaving goes back to the menu page, without
   assert.deepEqual(online.env.assigned, []);
 });
 
+test('app.profile: off by default; on, it times every frame step and reports the average per frame', async () => {
+  const h = await harness();
+  const profile = (...args) => h.ctx.debug.exec('app.profile', ...args);
+  assert.equal(profile(), null, 'nothing measured until it is switched on');
+  profile('on');
+  for (let i = 0; i < 10; i++) h.app.frame(16);
+  const report = profile();
+  assert.equal(report.frames, 10);
+  for (const name of ['game.update', 'engine.render', 'hud.update']) {
+    assert.ok(Number.isFinite(report.ms[name]) && report.ms[name] >= 0, `${name}: ${report.ms[name]}`);
+  }
+  assert.ok(Number.isFinite(report.total));
+  assert.equal(profile(), null, 'reading it switches it off');
+});
+
 test('a superseded load never starts the match', async () => {
   const h = await harness();
   h.state.match = { matchId: 1, mapId: 'testrange', mapHash: MAP.hash };

@@ -135,8 +135,11 @@ export function createApp(options = {}) {
   let matchStarted = false;
   let autoplayStage = params.autoplay && !params.offline ? 'wait' : 'off';
   /** @type {Array<{name: string, key: string, method: string, failures: number, reportedAt: number, disabled: boolean}>} */
-  const steps = FRAME_STEPS.map(([key, method]) => ({ name: `${key}.${method}`, key, method, failures: 0, reportedAt: -Infinity, disabled: false }));
-  const inputStep = { name: 'input.update', failures: 0, reportedAt: -Infinity, disabled: false };
+  const steps = FRAME_STEPS.map(([key, method]) => ({ name: `${key}.${method}`, key, method, failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 }));
+  const inputStep = { name: 'input.update', failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 };
+  /** app.profile: timing the frame steps, and over how many frames. */
+  let profiling = false;
+  let profiledFrames = 0;
 
   const ctx = {
     app: null,
@@ -353,10 +356,12 @@ export function createApp(options = {}) {
     if (step.disabled || !target) return;
     const fn = target[step.method || 'update'];
     if (typeof fn !== 'function') return;
+    const t0 = profiling ? env.now() : 0;
     try {
       if (step === inputStep) fn.call(target, frame);
       else fn.call(target, frame.dt, frame);
       step.failures = 0;
+      if (profiling) step.ms += env.now() - t0;
     } catch (err) {
       step.failures += 1;
       // At most one report per second per hook; a hook that never recovers is
@@ -391,6 +396,7 @@ export function createApp(options = {}) {
 
   function runFrame(now, hidden) {
     const frame = debug.beginFrame(now, state);
+    if (profiling) profiledFrames++;
     runStep(inputStep, ctx.input, frame, hidden);
     const count = hidden ? HIDDEN_STEPS : steps.length;
     for (let i = 0; i < count; i++) {
@@ -450,6 +456,26 @@ export function createApp(options = {}) {
     debug.install(ctx);
     // Determinism check: this hash must equal the server's for the same map
     // (tools/simparity.mjs compares the two).
+    // Frame cost per step: `app.profile on`, play a while, then `app.profile` for the averages
+    // (ms per frame) and to switch it off. Off, the frame loop does not read the clock for it.
+    debug.registerCommand('app.profile', (arg) => {
+      if (arg === 'on') {
+        profiling = true;
+        profiledFrames = 0;
+        for (const step of [inputStep, ...steps]) step.ms = 0;
+        return 'profiling';
+      }
+      if (!profiling) return null;
+      profiling = false;
+      const frames = Math.max(1, profiledFrames);
+      const ms = {};
+      let total = 0;
+      for (const step of [inputStep, ...steps]) {
+        ms[step.name] = Math.round((step.ms / frames) * 1000) / 1000;
+        total += step.ms;
+      }
+      return { frames: profiledFrames, ms, total: Math.round((total / frames) * 1000) / 1000 };
+    });
     debug.registerCommand('core.simprobe', async (mapId, ticks) =>
       simProbe(await maps.loadMap(mapId || params.map || maps.selectableMaps()[0]?.id), ticks ? { ticks: Number(ticks) } : undefined),
     );

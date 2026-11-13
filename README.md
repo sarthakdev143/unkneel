@@ -360,7 +360,9 @@ message and the chance of a retransmission stall.
 
 Useful address parameters: `/?autoplay=1&map=<id>&mode=tdm&bots=5` skips the menus and starts a
 private match, `&botplay=1` lets a script play for you, `&quality=low` and `&mute=1` do what they
-say. Layout: `shared/` holds the rules and simulation used by both sides, `server/` the
+say. In the browser console, `__bl.exec('app.profile', 'on')`, then a while later
+`__bl.exec('app.profile')`, gives the average milliseconds per frame of each frame step (input,
+game, characters, HUD, render...). Layout: `shared/` holds the rules and simulation used by both sides, `server/` the
 authoritative game server, `client/` the browser game, `docs/` the specification.
 
 ## Troubleshooting
