@@ -222,7 +222,9 @@ test('a Host header that is not a plain host name is never printed into the page
 test('X-Forwarded-Proto and -Host count only from a proxy the server trusts (TRUST_PROXY)', async () => {
   const forwarded = { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'play.example.org', 'x-forwarded-for': '203.0.113.9' };
   const ignored = await raw(open, '/?room=K7QXM', { headers: forwarded });
-  assert.equal(head(ignored.body.toString()).link('canonical'), `${ORIGIN}/`, 'TRUST_PROXY off: the headers are not believed');
+  // TRUST_PROXY off: a tunnel on this machine (cloudflared, ngrok) still names the scheme players
+  // used, so previews of a shared tunnel link say https; its host is not believed.
+  assert.equal(head(ignored.body.toString()).link('canonical'), `https://${HOST}/`, 'TRUST_PROXY off: a local proxy names the scheme only');
   const believed = await raw(trusting, '/?room=K7QXM', { headers: forwarded });
   const page = head(believed.body.toString());
   assert.equal(page.link('canonical'), 'https://play.example.org/');
@@ -245,7 +247,9 @@ test('requestOrigin: which proxy is believed and which list entry it wrote', () 
   const local = parseProxyTrust('1');
   const remote = parseProxyTrust('10.0.0.5', '2');
   const headers = { host: 'internal:3000', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'play.example.com' };
-  assert.equal(requestOrigin(req('127.0.0.1', headers), off), 'http://internal:3000');
+  assert.equal(requestOrigin(req('127.0.0.1', headers), off), 'https://internal:3000', 'TRUST_PROXY off, a local tunnel: its scheme, never its host');
+  assert.equal(requestOrigin(req('203.0.113.7', headers), off), 'http://internal:3000', 'TRUST_PROXY off, a remote client: nothing');
+  assert.equal(requestOrigin(req('127.0.0.1', { ...headers, 'x-forwarded-proto': 'ftp' }), off), 'http://internal:3000', 'only http or https');
   assert.equal(requestOrigin(req('::ffff:127.0.0.1', headers), local), 'https://play.example.com');
   assert.equal(requestOrigin(req('10.0.0.5', headers), local), 'http://internal:3000', 'not a named proxy');
   assert.equal(requestOrigin(req('203.0.113.7', headers), remote), 'http://internal:3000', 'a client straight to the port');

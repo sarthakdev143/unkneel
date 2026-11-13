@@ -132,11 +132,18 @@ function forwardedEntry(header, hops) {
 export function requestOrigin(req, trust) {
   let scheme = 'http';
   let host = cleanHost(req.headers.host);
-  if (trustsPeer(req.socket?.remoteAddress, trust)) {
+  const peer = req.socket?.remoteAddress;
+  if (trustsPeer(peer, trust)) {
     const proto = forwardedEntry(req.headers['x-forwarded-proto'], trust.hops).toLowerCase();
     if (proto === 'http' || proto === 'https') scheme = proto;
     const forwardedHost = cleanHost(forwardedEntry(req.headers['x-forwarded-host'], trust.hops));
     if (forwardedHost) host = forwardedHost;
+  } else if (isLoopback(normalizeAddress(peer))) {
+    // Without TRUST_PROXY a proxy on this machine (the usual friends' setup: npm run play plus a
+    // cloudflared or ngrok tunnel) still names the scheme players used, so a shared link's preview
+    // says https. Only http or https, and never the host: the worst a sender can do is pick one.
+    const proto = forwardedEntry(req.headers['x-forwarded-proto'], 1).toLowerCase();
+    if (proto === 'https') scheme = proto;
   }
   return host ? `${scheme}://${host}` : '';
 }

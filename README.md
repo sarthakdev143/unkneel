@@ -198,10 +198,10 @@ Notes:
   address the socket comes from. The log says so once when players start arriving through a
   local proxy or tunnel that way.
 - The page names its own address for link previews (the picture and title WhatsApp or Discord
-  show under an invite link) and for search engines. It takes the scheme and host from the
-  proxy's `X-Forwarded-Proto` and `X-Forwarded-Host` only under the same `TRUST_PROXY` rule;
-  without it the page says `http://` and the `Host` header, which behind an HTTPS proxy or tunnel
-  is still a working address but not the `https://` one.
+  show under an invite link) and for search engines: the `Host` header, and `https://` when a
+  proxy or tunnel on the same machine says so in `X-Forwarded-Proto`. A proxy may also set the
+  host (`X-Forwarded-Host`), and a proxy on another machine the scheme, only under the same
+  `TRUST_PROXY` rule.
 
 ### Through a tunnel
 
@@ -217,8 +217,8 @@ tailscale funnel 3000                              # Tailscale Funnel
 Each prints a public `https://...` address; share `https://<that address>/?room=CODE`. All three
 carry WebSockets. Expect the extra hop to add some latency compared with a direct connection.
 For a game that is open to strangers, start the server with `TRUST_PROXY=1` (see the notes above)
-so the limits and kicks apply per player; it also makes the invite link's preview point at the
-tunnel's `https://` address.
+so the limits and kicks apply per player. Either way the invite link's preview (picture and
+title in WhatsApp or Discord) points at the tunnel's `https://` address.
 
 ### Docker
 
