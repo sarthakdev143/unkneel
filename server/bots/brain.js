@@ -150,6 +150,7 @@ export class Bot {
     this.glanceUntil = 0;
     this.glanceYaw = 0;
     this.sprintMood = true;
+    this.tacMood = false;
     this.wanderYaw = this.out.yaw;
     this.wanderUntil = 0;
 
@@ -216,6 +217,8 @@ export class Bot {
     this.huntGaveUpAt = -1e9;
     this.glanceAt = now + 1500 + this.api.random() * 3000;
     this.sprintMood = this.api.random() < this.skill.sprint;
+    // Whether this life's runs use the tactical sprint (the sim rations it by its charge).
+    this.tacMood = this.api.random() < (this.skill.tacSprint ?? 0);
     this.wanderYaw = me.yaw;
     this.wanderUntil = 0;
   }
@@ -397,6 +400,8 @@ export class Bot {
       b |= BUTTON.CROUCH;
     } else if (this.sprint && isForwardOnly(move) && (b & (BUTTON.FIRE | BUTTON.ADS)) === 0) {
       b |= BUTTON.SPRINT;
+      // A run with nobody in sight: the tactical sprint, if this life has the mood for it.
+      if (this.tacMood && this.targetId === 0) b |= BUTTON.TAC_SPRINT;
     }
     if (this.jump && (me.prevButtons & BUTTON.JUMP) === 0) b |= BUTTON.JUMP;
     out.buttons = b;

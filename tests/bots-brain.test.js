@@ -240,6 +240,33 @@ test('no line of sight (wall or smoke): 30 s without a single trigger press, sti
   }
 });
 
+test('tactical sprint: a roaming veteran uses it on its runs, never while it has an enemy in sight', { skip }, () => {
+  const roam = duel('veteran', { seed: 5 });
+  roam.sight = 'never';
+  let tac = 0;
+  let sprint = 0;
+  roam.run(1800, (body, fields) => {
+    if (fields.buttons & BUTTON.SPRINT) sprint++;
+    if (fields.buttons & BUTTON.TAC_SPRINT) {
+      tac++;
+      assert.ok(fields.buttons & BUTTON.SPRINT, 'only ever on a sprint');
+    }
+  });
+  assert.ok(sprint > 0 && tac > 0, `a veteran on the move tactical-sprints (${tac} of ${sprint} sprint ticks)`);
+  const fight = duel('veteran', { seed: 5 });
+  fight.sight = 'always';
+  // Seeing is not noticing (reaction time, a back turned): once it has engaged (its first trigger
+  // pull), it never tactical-sprints while the enemy stays in sight.
+  let engaged = false;
+  let fightTac = 0;
+  fight.run(600, (body, fields) => {
+    if (fields.buttons & BUTTON.FIRE) engaged = true;
+    if (engaged && fields.buttons & BUTTON.TAC_SPRINT) fightTac++;
+  });
+  assert.ok(engaged, 'the duel got going');
+  assert.equal(fightTac, 0, 'not while it fights');
+});
+
 test('sight that comes and goes: every trigger tick is a tick with sight', { skip }, () => {
   const arena = duel('veteran', { seed: 11 });
   const flicker = mulberry32(99);
