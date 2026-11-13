@@ -279,9 +279,9 @@ itself eight seconds after the previous one ends.
 | Look | Mouse |
 | Fire | Left mouse button |
 | Aim down sights | Right mouse button |
-| Sprint | `Shift` |
+| Sprint (press again while sprinting for a tactical sprint) | `Shift` |
 | Crouch (slide while sprinting) | `Ctrl` or `C` |
-| Jump | `Space` |
+| Jump (with `W` at waist- to chest-high cover: climb onto it) | `Space` |
 | Reload | `R` |
 | Switch weapon | `1`, `2` or mouse wheel |
 | Last weapon | `Q` |
@@ -307,10 +307,13 @@ In **Settings** (main menu or pause menu), stored in the browser:
 | Aim (ADS) sensitivity multiplier | 0.2 to 2 |
 | Invert Y | on / off |
 | Field of view | 70 to 110 degrees |
-| Master, effects, ambience and interface volume | 0 to 100% each |
+| Master, effects, ambience, music and interface volume | 0 to 100% each |
 | Quality | auto, low, medium, high, ultra |
 | Aim: hold or toggle | |
 | Crouch: hold or toggle | |
+| Sprint: tap or hold | |
+| Enemy highlight | off, subtle, strong |
+| Highlight colour | red, yellow, magenta (for colour blindness) |
 | Show FPS, show ping | on / off |
 
 Room settings, chosen by the host in the lobby:
