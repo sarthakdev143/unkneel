@@ -6,10 +6,92 @@ import { buildReachGrid, spawnReachability } from '../shared/maps/reach.js';
 import { mapPlanSvg } from '../shared/maps/plan.js';
 import { initMaps, MAP_IDS } from '../shared/maps/index.js';
 import { MOVE } from '../shared/constants.js';
+import { createWorld } from '../shared/sim/world.js';
 
-const MANTLE = Object.freeze({ rise: MOVE.MANTLE_MAX, top: MOVE.MANTLE_TOP });
 /** Apex of a standing jump (CONTRACT 5.2 rule 7). */
 const JUMP_APEX = (MOVE.JUMP_VELOCITY * MOVE.JUMP_VELOCITY) / (2 * MOVE.GRAVITY) - 0.055;
+/** A mantle from the ground, or a jump and an air mantle at its top; never onto a ledge above MANTLE_TOP. */
+const MANTLE = Object.freeze({ rise: Math.max(MOVE.MANTLE_MAX, JUMP_APEX + MOVE.MANTLE_MAX_AIR), top: MOVE.MANTLE_TOP + 0.002 });
+/** Lowest container top on the maps: nothing a mantle opens may come near it. */
+const CONTAINER_TOP = 2.59;
+
+/**
+ * Grow `seen` (nodes of `grid`) by every gap jump from the nodes in `from`, and by walking from where
+ * they land, until nothing new is found. Over-approximates the player: any take-off speed up to
+ * SLIDE_SPEED in any direction, a crouched hull, the highest arc; a jump only needs the straight
+ * path along that arc to be free of solids. Returns the nodes it added.
+ */
+function jumpClosure(def, grid, seen, from) {
+  const world = createWorld(def);
+  const g = MOVE.GRAVITY;
+  const v0 = Math.sqrt(2 * g * JUMP_APEX);
+  const vmax = MOVE.SLIDE_SPEED;
+  const drop = 3;
+  const h = MOVE.HULL_HALF - 0.01;
+  const flight = (dy) => (v0 + Math.sqrt(v0 * v0 - 2 * g * dy)) / g;
+  const rc = Math.ceil((vmax * flight(-drop)) / grid.cell) + 1;
+  const { nx, nz, colStart, nodeCol, nodeY } = grid;
+  const a = [0, 0, 0];
+  const p = [0, 0, 0];
+  const added = [];
+  const frontier = from.slice();
+  const arcFree = (T) => {
+    for (let k = 1; k < 16; k++) {
+      const s = k / 16;
+      const t = s * T;
+      const y = a[1] + v0 * t - 0.5 * g * t * t;
+      const x = a[0] + (p[0] - a[0]) * s;
+      const z = a[2] + (p[2] - a[2]) * s;
+      if (world.overlapBox(x - h, y + 0.02, z - h, x + h, y + MOVE.HULL_CROUCH, z + h)) return false;
+    }
+    return true;
+  };
+  // Walk from a newly reached node (the grid's own moves), adding what is new.
+  const walk = (start) => {
+    const stack = [start];
+    seen[start] = 1;
+    added.push(start);
+    frontier.push(start);
+    while (stack.length > 0) {
+      const n = stack.pop();
+      const col = nodeCol[n];
+      const ix = col % nx;
+      for (const c2 of [ix > 0 ? col - 1 : -1, ix < nx - 1 ? col + 1 : -1, col >= nx ? col - nx : -1, col + nx < nx * nz ? col + nx : -1]) {
+        if (c2 < 0) continue;
+        for (let m = colStart[c2]; m < colStart[c2 + 1]; m++) {
+          if (seen[m] || !grid.canMove(n, m)) continue;
+          seen[m] = 1;
+          added.push(m);
+          frontier.push(m);
+          stack.push(m);
+        }
+      }
+    }
+  };
+  while (frontier.length > 0) {
+    const n = frontier.pop();
+    grid.nodePos(n, a);
+    const col = nodeCol[n];
+    const ix0 = col % nx;
+    const iz0 = (col - ix0) / nx;
+    for (let iz = Math.max(0, iz0 - rc); iz <= Math.min(nz - 1, iz0 + rc); iz++) {
+      for (let ix = Math.max(0, ix0 - rc); ix <= Math.min(nx - 1, ix0 + rc); ix++) {
+        const c2 = ix + iz * nx;
+        for (let m = colStart[c2]; m < colStart[c2 + 1]; m++) {
+          if (seen[m]) continue;
+          const dy = nodeY[m] - a[1];
+          if (dy > JUMP_APEX || dy < -drop) continue;
+          grid.nodePos(m, p);
+          const d = Math.hypot(p[0] - a[0], p[2] - a[2]) - grid.cell * 0.71;
+          const T = flight(dy);
+          if (d > vmax * T || !arcFree(T)) continue;
+          walk(m);
+        }
+      }
+    }
+  }
+  return added;
+}
 
 test('the mantle option climbs low cover only: up to MANTLE_MAX, never past MANTLE_TOP', () => {
   const reaches = (build) => {
@@ -34,30 +116,52 @@ test('the mantle option climbs low cover only: up to MANTLE_MAX, never past MANT
   assert.ok(!r(3.5, 2.3, 3.5), 'cover standing on a deck is not low cover');
 });
 
-test('maps: mantling opens no container tops, roofs or anything else at their height', async () => {
+test('maps: mantling opens no container tops, roofs or anything else at their height (gap jumps included)', async () => {
   await initMaps({ build: true });
   for (const id of MAP_IDS) {
     const def = await loadMap(id);
     const sp = def.spawns.alpha[0] || def.spawns.ffa[0];
-    // What the real jump reaches today, and what a mantle adds to it.
+    // What the real jump reaches today, and what a mantle adds to it; then every gap jump on from there.
     const base = buildReachGrid(def, { jump: JUMP_APEX });
     const seenBase = base.flood(base.nodeAt(sp.x, sp.y, sp.z));
     const grid = buildReachGrid(def, { jump: JUMP_APEX, mantle: MANTLE });
     const seen = grid.flood(grid.nodeAt(sp.x, sp.y, sp.z));
-    let added = 0;
-    let highest = 0;
     const pos = [];
-    for (let n = 0; n < grid.nodeCount; n++) {
-      if (!seen[n]) continue;
+    const isNew = (n) => {
       grid.nodePos(n, pos);
       const m = base.nodeAt(pos[0], pos[1], pos[2], 0.05);
-      if (m >= 0 && seenBase[m]) continue;
-      added++;
-      if (pos[1] > highest) highest = pos[1];
+      return !(m >= 0 && seenBase[m]);
+    };
+    const mantled = [];
+    for (let n = 0; n < grid.nodeCount; n++) if (seen[n] && isNew(n)) mantled.push(n);
+    assert.ok(mantled.length > 0, `${id}: mantling reaches some cover a jump does not`);
+    const jumped = jumpClosure(def, grid, seen, mantled);
+    let highest = 0;
+    let where = '';
+    for (const n of mantled.concat(jumped)) {
+      if (!isNew(n)) continue;
+      grid.nodePos(n, pos);
+      if (pos[1] > highest) {
+        highest = pos[1];
+        where = `(${pos[0].toFixed(2)}, ${pos[2].toFixed(2)})`;
+      }
     }
-    assert.ok(added > 0, `${id}: mantling reaches some cover a jump does not`);
-    assert.ok(highest < 2.45, `${id}: nothing it adds is as high as a container (2.59 m): highest ${highest.toFixed(2)} m`);
+    assert.ok(highest < CONTAINER_TOP - 0.14, `${id}: nothing a mantle opens is as high as a container (${CONTAINER_TOP} m): highest ${highest.toFixed(2)} m at ${where}`);
   }
+});
+
+test('a gap jump from mantled cover is found: crate, gap, high shelf', () => {
+  const def = arena((b) => {
+    b.box([2, 0, 2], [3.5, 1.3, 3.5], 'concrete'); // mantled cover
+    b.box([4.5, 0, 2], [6, 2.3, 3.5], 'concrete'); // 1 m on and 1 m higher: only a jump from the cover gets there
+  });
+  const grid = buildReachGrid(def, { jump: JUMP_APEX, mantle: MANTLE });
+  const seen = grid.flood(grid.nodeAt(-8, 0, -8));
+  const cover = grid.nodeAt(2.75, 1.3, 2.75, 0.05);
+  const shelf = grid.nodeAt(5.25, 2.3, 2.75, 0.05);
+  assert.ok(seen[cover] && !seen[shelf], 'the grid alone climbs the cover only');
+  jumpClosure(def, grid, seen, [cover]);
+  assert.equal(seen[shelf], 1, 'the gap jump lands on the shelf');
 });
 
 function arena(extra) {

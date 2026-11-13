@@ -155,7 +155,9 @@ const RAW = [
   },
   {
     id: 'forklift', name: 'Forklift', category: 'vehicle', size: [1.2, 2.15, 2.6], surface: 'painted_metal', variants: ['yellow', 'orange'],
-    boxes: [box(-0.6, 0, -0.5, 0.6, 1.25, 1.3), box(-0.5, 0, -0.8, 0.5, 2.15, -0.5)],
+    // The clip keeps players off the body and the mast: from mantled cover they would be stepping
+    // stones to the racks and container tops (2.7 m clears any jump from MANTLE_TOP).
+    boxes: [box(-0.6, 0, -0.5, 0.6, 1.25, 1.3), box(-0.5, 0, -0.8, 0.5, 2.15, -0.5), box(-0.6, 1.25, -0.8, 0.6, 2.7, 1.3, { clip: true })],
     desc: 'Counterbalance forklift, mast and lowered forks toward -Z, overhead guard, worn hazard paint.',
   },
   // ------------------------------------------------------- industrial ----
@@ -282,12 +284,14 @@ const RAW = [
 ];
 
 function freezeBox(b, def) {
+  const clip = b.clip === true;
   return Object.freeze({
     min: Object.freeze(b.min.slice()),
     max: Object.freeze(b.max.slice()),
     surface: b.surface || def.surface,
-    pen: b.pen !== undefined ? b.pen : def.pen,
-    decals: b.decals !== undefined ? b.decals === true : def.decals,
+    pen: clip ? INF : b.pen !== undefined ? b.pen : def.pen,
+    decals: clip ? false : b.decals !== undefined ? b.decals === true : def.decals,
+    clip,
   });
 }
 
@@ -383,6 +387,7 @@ export function propWorldBoxes(def, x, y, z, quarter) {
       surface: b.surface,
       pen: b.pen,
       decals: b.decals,
+      clip: b.clip,
     });
   }
   return out;

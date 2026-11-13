@@ -62,7 +62,10 @@ test('prop catalogue: every prop is complete and its boxes fit its size', () => 
       assert.ok(isSurfaceId(b.surface));
       assert.ok(b.pen > 0, `${p.id} box pen`);
       for (let a = 0; a < 3; a++) assert.ok(b.max[a] - b.min[a] >= 0.05, `${p.id} box is not degenerate`);
-      assert.ok(b.min[1] >= 0 && b.max[1] <= p.size[1] + 1e-9, `${p.id} box inside its height`);
+      // A player clip may rise above the model (it only keeps players off it).
+      assert.ok(b.min[1] >= 0 && (b.clip || b.max[1] <= p.size[1] + 1e-9), `${p.id} box inside its height`);
+      assert.equal(typeof b.clip, 'boolean', `${p.id} box.clip`);
+      if (b.clip) assert.ok(b.decals === false && b.pen === Infinity, `${p.id}: a clip takes no decals`);
       assert.ok(b.min[0] >= -p.size[0] / 2 - 1e-9 && b.max[0] <= p.size[0] / 2 + 1e-9, `${p.id} box inside its width`);
       assert.ok(b.min[2] >= -p.size[2] / 2 - 1e-9 && b.max[2] <= p.size[2] / 2 + 1e-9, `${p.id} box inside its depth`);
     }
@@ -80,6 +83,28 @@ test('prop catalogue: every prop is complete and its boxes fit its size', () => 
   assert.equal(PROPS.container_20_open.boxes.length, 5);
   assert.equal(PROPS.gantry_crane.boxes.length, 4);
   for (const id of ['pallet', 'ammo_crate']) assert.ok(PROPS[id].size[1] <= MOVE.STEP_UP, `${id} can be walked onto`);
+});
+
+test('a forklift is no stepping stone: a player clip over it, too high to jump onto from mantled cover', async () => {
+  const clips = PROPS.forklift.boxes.filter((b) => b.clip);
+  assert.equal(clips.length, 1);
+  const [clip] = clips;
+  const apex = (MOVE.JUMP_VELOCITY * MOVE.JUMP_VELOCITY) / (2 * MOVE.GRAVITY);
+  assert.ok(clip.max[1] >= MOVE.MANTLE_TOP + apex + 0.05, `clip top ${clip.max[1]} clears a jump from the highest mantled ledge`);
+  for (const b of PROPS.forklift.boxes.filter((q) => !q.clip)) {
+    for (const a of [0, 2]) assert.ok(clip.min[a] <= b.min[a] + 1e-9 && clip.max[a] >= b.max[a] - 1e-9, 'it covers the body and the mast');
+  }
+  // In a map: it stops players only.
+  const { MapBuilder } = await import('../shared/maps/builder.js');
+  const mb = new MapBuilder({ id: 'clip', name: 'Clip' });
+  mb.bounds([-5, -0.5, -5], [5, 5, 5]);
+  mb.ground('concrete');
+  mb.prop('forklift', 0, 0, 0, 0);
+  const def = mb.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false });
+  const solid = def.solids.find((s) => s.kind === 'prop' && s.max[1] > 2.5);
+  assert.ok(solid, 'the clip is a solid');
+  assert.equal(solid.flags & RAY.PLAYER, 0, 'movement collides with it');
+  assert.ok(solid.flags & SOLID.BULLET_PASS && solid.flags & SOLID.NO_DECAL && solid.flags & SOLID.NO_RENDER, 'bullets, sight and decals pass, nothing draws it');
 });
 
 test('quarter-turn rotation matches the yaw convention', () => {

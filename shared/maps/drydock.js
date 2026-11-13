@@ -920,7 +920,9 @@ function stacksHalf(b, m) {
     // Cover in the paths and at the edge of the crossing plaza.
     ['forklift', -22.2, -11.4, 270, m ? 'orange' : 'yellow'],
     ['crate_wood_l', -24.4, -2.4],
-    ['crate_wood_s', -24.4, -2.4, 0, 0, 1.5],
+    // Beside the big crate, never on it: a mantle onto the big crate and a step up would put a
+    // player 2.3 m up, one jump from the container roofs (tests/shared-reach).
+    ['crate_wood_s', -23.25, -2.5, 0],
     ['jersey_barrier', -8.6, -6.4, 90],
     ['street_light', -12, -10.4, 90],
     ['street_light', -30, -2.6, 270],

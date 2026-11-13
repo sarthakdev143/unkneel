@@ -540,6 +540,7 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {string} surface  surface id
  * @property {number} pen      fixed penetration cost (Infinity = impenetrable)
  * @property {boolean} decals  the visible faces coincide with this box (within 2 cm): bullet-hole decals may be placed on it
+ * @property {boolean} clip    player clip: stops movement only (bullets, sight and decals pass); may rise above the model
  */
 /**
  * @typedef {Object} PropDef
@@ -1905,7 +1906,8 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     `vy²/2g + 0.05` if that is more: a jump that clears the ledge by itself stays a jump) to
     `MANTLE_MAX` (`MANTLE_MAX_AIR` in the air) above the feet and at most `MANTLE_TOP` (+ 2 mm skin)
     (world y: low cover at ground level, never container tops or roofs; tests/shared-reach
-    proves on every map that a mantle opens nothing as high as a container). The standing hull
+    proves on every map, gap jumps from mantled cover included, that a mantle opens nothing as
+    high as a container; from `MANTLE_TOP` the jump apex stays under 2.59 m). The standing hull
     must fit on the ledge, the column above the player must be free up to it, and so must the
     path across at ledge height. Then (instead of the jump; `out.jumped` on a ground start)
     `mantleTimer = mantleTotal = MANTLE_TIME + MANTLE_TIME_PER_M·rise + MANTLE_FORWARD_TIME`,
@@ -2153,8 +2155,8 @@ Also exported from `builder.js`: `validateMap(mapDef, opts) -> string[]`, `compu
 from `builder.js`.)
 
 `finish()` appends one solid per prop collision box after the authored ones
-(`kind: 'prop'`, `flags: PROP | NO_RENDER | (BULLET_PASS if the prop is bulletPass) | (NO_DECAL
-unless the box has decals: true)`, `pen` = the box's fixed cost, `prop` = instance index).
+(`kind: 'prop'`, `flags: PROP | NO_RENDER | (BULLET_PASS if the prop is bulletPass or the box is a
+clip) | (NO_DECAL unless the box has decals: true)`, `pen` = the box's fixed cost, `prop` = instance index).
 `SOLID.NO_DECAL` is also set on hidden ramp steps and barriers: it marks every solid whose faces
 are not what the player sees (9.10). `validateMap` checks: ids, bounds, every
 solid, prop ids / variants / yaw, decal kinds and normals, light count, zones, spawn counts
@@ -4657,7 +4659,10 @@ vehicles run along Z, front toward -Z. `size` is the visual bounding size `x × 
 boxes are `[minX, minY, minZ] → [maxX, maxY, maxZ]` in local metres. Flags: **collide** (blocks
 players), **bulletPass** (bullets and sight pass), **pen** = fixed penetration cost of a box
 (∞ = impenetrable; a weapon passes when its `penPower` ≥ pen). Props with `collide: no` have no
-solids at all and may use any yaw; all others rotate in 90° steps.
+solids at all and may use any yaw; all others rotate in 90° steps. A **clip** box (`PropBox.clip`)
+is a player clip: it stops movement only (BULLET_PASS, no decals, pen ∞) and may rise above the
+model. The `forklift` has one so that neither its body nor its mast is a stepping stone from
+mantled cover to the racks and container tops (5.2 rule 12; tests/shared-reach).
 
 **decals** (`PropDef.decals` / `PropBox.decals`): the visible faces coincide with the collision
 box within 2 cm, so bullet-hole decals may be placed on it. True for: `container_20`,
@@ -4713,7 +4718,7 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 | `sedan` | 1.8 × 1.45 × 4.5 | yes | no | yes | [-0.9, 0, -2.25] → [0.9, 0.92, 2.25] painted_metal<br>[-0.8, 0.92, -0.55] → [0.8, 1.45, 1.25] glass pen 0.35 | variants: white, grey, blue, red | Dusty four-door saloon, front toward -Z, flat tyres, one cracked window. Bonnet and boot are jumpable; the cabin glass is penetrable. |
 | `pickup` | 1.9 × 1.8 × 5.3 | yes | no | yes | [-0.95, 0, -2.65] → [0.95, 1.02, 2.65] painted_metal<br>[-0.88, 1.02, -1.15] → [0.88, 1.8, 0.5] glass pen 0.35 | variants: white, tan, green | Single-cab utility pickup, front toward -Z, open load bed with a tarp roll and jerry cans. |
 | `cargo_truck` | 2.5 × 3.2 × 7.6 | yes | no | no | [-1.2, 0, -3.8] → [1.2, 2.7, -1.9] painted_metal<br>[-1.25, 0, -1.9] → [1.25, 3.2, 3.8] painted_metal | variants: olive, white, blue | Two-axle box truck, cab toward -Z, ribbed cargo body with roll-up rear door, side skirts down to the wheels. |
-| `forklift` | 1.2 × 2.15 × 2.6 | yes | no | no | [-0.6, 0, -0.5] → [0.6, 1.25, 1.3] painted_metal<br>[-0.5, 0, -0.8] → [0.5, 2.15, -0.5] painted_metal | variants: yellow, orange | Counterbalance forklift, mast and lowered forks toward -Z, overhead guard, worn hazard paint. |
+| `forklift` | 1.2 × 2.15 × 2.6 | yes | no | no | [-0.6, 0, -0.5] → [0.6, 1.25, 1.3] painted_metal<br>[-0.5, 0, -0.8] → [0.5, 2.15, -0.5] painted_metal<br>[-0.6, 1.25, -0.8] → [0.6, 2.7, 1.3] clip | variants: yellow, orange | Counterbalance forklift, mast and lowered forks toward -Z, overhead guard, worn hazard paint. |
 
 **industrial**
 

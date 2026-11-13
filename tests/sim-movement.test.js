@@ -1029,6 +1029,29 @@ test('mantle: holding jump and forward mid-air pulls up onto a ledge the jump al
   assert.ok(b.state.y < 0.01 && b.state.x < 5 - MOVE.HULL_HALF);
 });
 
+test('mantle: from the highest ledge a mantle takes, no jump (JUMP held) gets onto a container', { skip }, () => {
+  const top = MOVE.MANTLE_TOP;
+  const world = arena((b) => {
+    b.box([-10, 0, -3], [4, top, 3], 'concrete'); // the highest mantleable cover, wide enough to run on
+    b.box([4.6, 0, -3], [12, 2.59, 3], 'metal_corrugated'); // a container side 0.6 m on
+  });
+  for (const lead of [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2]) {
+    for (const run of [FORWARD | SPRINT, FORWARD | SPRINT | BUTTON.TAC_SPRINT]) {
+      const a = actor(world, -6, top, 0);
+      a.step(FORWARD | SPRINT, 2);
+      let jumped = false;
+      a.step(run, 120, (out, s) => {
+        if (!jumped && s.x + MOVE.HULL_HALF >= 4 - lead) {
+          jumped = true;
+          a.step(run | JUMP, 40);
+        }
+      });
+      assert.ok(jumped);
+      assert.ok(a.state.y < 2.0, `lead ${lead}: still below the container top (y ${a.state.y})`);
+    }
+  }
+});
+
 test('mantle: a jump at the foot of a stair flight stays a jump (steps are no ledge)', { skip }, () => {
   const world = arena((b) => b.stairs({ at: [3, 0, 0], dir: '+x', rise: 3.2, run: 5 }));
   let mantles = 0;

@@ -8,7 +8,8 @@
 // Collision (13.5): the body up to 1.25 m and the mast. Everything solid stays
 // inside those two boxes (low-backed seat, bottle lying low on the weight); the
 // fork blades and the tubular overhead guard are the open parts the catalogue
-// leaves without collision and are declared non-solid.
+// leaves without collision and are declared non-solid. A player clip over both
+// (up to 2.7 m, movement only) keeps players off the forklift.
 
 import { PAINT, STENCIL } from './lib/palette.js';
 import { dusty, recolor, marker } from './lib/machine.js';

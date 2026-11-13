@@ -92,10 +92,12 @@ export function build() {
   b.light([16, 5.2, 11.5], { kind: 'spot', color: 0xfff2d8, intensity: 120, range: 14, dir: [0, -1, 0], angle: 0.9, fixture: 'flood' });
 
   // ---- penetration test walls (south-west) ----------------------------------
-  b.wall([-14, 4], [-8, 4], { height: 2.4, thickness: 0.1, surface: 'wood_planks' }); // every weapon passes
-  b.wall([-14, 8], [-8, 8], { height: 2.4, thickness: 0.05, surface: 'metal_corrugated' }); // sheet metal
-  b.wall([-14, 12], [-8, 12], { height: 2.4, thickness: 0.2, surface: 'plaster', tint: 1, openings: [{ at: 3, width: 1.4, sill: 1.0 }] });
-  b.wall([-6, 10], [-1, 10], { height: 2.4, thickness: 0.4, surface: 'concrete' }); // nothing passes
+  // 2.7 m: the tops of thin walls are walkable, and from cover a mantle reaches (1.55 m) no
+  // jump gets up there (tests/shared-reach).
+  b.wall([-14, 4], [-8, 4], { height: 2.7, thickness: 0.1, surface: 'wood_planks' }); // every weapon passes
+  b.wall([-14, 8], [-8, 8], { height: 2.7, thickness: 0.05, surface: 'metal_corrugated' }); // sheet metal
+  b.wall([-14, 12], [-8, 12], { height: 2.7, thickness: 0.2, surface: 'plaster', tint: 1, openings: [{ at: 3, width: 1.4, sill: 1.0 }] });
+  b.wall([-6, 10], [-1, 10], { height: 2.7, thickness: 0.4, surface: 'concrete' }); // nothing passes
 
   // ---- central cover ---------------------------------------------------------
   const A = 0.02; // apron top

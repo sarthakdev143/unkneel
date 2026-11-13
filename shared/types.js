@@ -183,6 +183,7 @@
  * @property {string} surface  surface id
  * @property {number} pen      fixed penetration cost (Infinity = impenetrable)
  * @property {boolean} decals  the visible faces coincide with this box (within 2 cm): bullet-hole decals may be placed on it
+ * @property {boolean} clip    player clip: stops movement only (bullets, sight and decals pass); may rise above the model
  */
 /**
  * @typedef {Object} PropDef
