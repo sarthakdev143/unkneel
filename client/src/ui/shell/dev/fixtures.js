@@ -6,6 +6,7 @@ import { EV } from '../../../../../shared/events.js';
 import { TEAM, PHASE, POSTMATCH_MS } from '../../../../../shared/constants.js';
 import { applyRoomSettings } from '../../../../../shared/protocol.js';
 import { sanitizeLoadout, botLoadout } from '../../../../../shared/loadouts.js';
+import { bindingConflicts } from '../../../core/bindings.js';
 
 const MAPS = [
   { id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour. A long quay sight line, an open crossing between the stacks and a warehouse interior.' },
@@ -38,6 +39,17 @@ const BINDINGS = [
   ['mute', 'Mute sound', 'ui', ['KeyM'], ['M']],
   ['pause', 'Pause', 'ui', ['Escape'], ['Esc'], false],
 ].map(([action, label, group, codes, keys, rebindable = true, note = '']) => ({ action, label, group, codes, keys, rebindable, note }));
+
+/**
+ * The rows ctx.input.getBindings() would give; `dup` also binds R to Jump, so
+ * the "Also bound to" warning shows. `alsoOn` comes from the real bindingConflicts.
+ */
+function bindingRows(dup) {
+  const rows = BINDINGS.map((b) => (dup && b.action === 'jump' ? { ...b, codes: ['Space', 'KeyR'], keys: ['Space', 'R'] } : b));
+  const conflicts = bindingConflicts(Object.fromEntries(rows.filter((r) => r.rebindable).map((r) => [r.action, r.codes])));
+  const label = (id) => rows.find((r) => r.action === id).label;
+  return rows.map((r) => ({ ...r, alsoOn: (conflicts[r.action] || []).map(label) }));
+}
 
 const HUMANS = [
   ['Vik', { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, 24],
@@ -201,6 +213,7 @@ export function createFixture(stage, opts = {}) {
   // loadout panel draws the weapon on its own preview stage instead.
   if (engine) delete engine.setPreview;
 
+  const ROWS = bindingRows(!!opts.dupKeys);
   const ctx = {
     ...base,
     app: { getState: () => appState, getPrevState: () => 'boot', isInMatch: () => ['loading', 'preround', 'live', 'postmatch'].includes(appState), getLoadedMapId: () => 'drydock', loadWorld: () => Promise.resolve(false), version: 'viewer' },
@@ -209,8 +222,8 @@ export function createFixture(stage, opts = {}) {
     input: {
       ...base.input,
       getMode: () => 'ui',
-      getBindings: () => BINDINGS,
-      keyFor: (action) => BINDINGS.find((b) => b.action === action)?.keys[0] || '',
+      getBindings: () => ROWS,
+      keyFor: (action) => ROWS.find((b) => b.action === action)?.keys[0] || '',
       keyLabel: (code) => String(code).replace(/^Key|^Digit/, ''),
       isBindableCode: (code) => typeof code === 'string' && code !== 'Escape',
       setBinding: () => [],

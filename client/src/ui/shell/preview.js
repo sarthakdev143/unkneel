@@ -38,6 +38,7 @@ const VIEWS = {
   'settings:video': { state: 'menu', panel: 'settings', tab: 'video' },
   'settings:audio': { state: 'menu', panel: 'settings', tab: 'audio' },
   controls: { state: 'menu', panel: 'controls' },
+  'controls:dup': { state: 'menu', panel: 'controls', dupKeys: true },
   pause: { state: 'live', panel: 'pause' },
   join: { state: 'menu', panel: 'join', room: 'K7M2Q', callsign: '' },
   toasts: { state: 'menu', script: 'toasts' },
@@ -56,7 +57,7 @@ export const previews = {
     list: () => [...Object.keys(VIEWS), 'loadout:longbow', 'loadout:hammer', 'loadout:smoke'],
     async build(id, stage) {
       const { view, item } = resolve(id);
-      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, net: view.net, room: view.room });
+      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room });
       const ctx = fixture.ctx;
       ctx.settings.set('callsign', view.callsign === undefined ? 'Vik' : view.callsign);
       if (view.map) fixture.room.settings.mapId = view.map;

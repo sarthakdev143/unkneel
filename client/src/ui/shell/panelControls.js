@@ -30,7 +30,7 @@ export function createControlsPanel(ctx, shell) {
     name: 'controls',
     kicker: 'Settings',
     title: 'Controls',
-    sub: 'Click a key to change it, then press the new key, mouse button or wheel. Backspace clears it.',
+    sub: 'Click a key to change it, then press the new key, mouse button or wheel. Hover a key and press × (or Backspace) to remove it.',
     width: 1080,
     body: [columns, status],
     foot: [reset, done],

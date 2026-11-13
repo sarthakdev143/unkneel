@@ -1,0 +1,42 @@
+# Accounts, unlocks and money: decisions so far (owner, 2026-11-14)
+
+These are the inputs for the accounts design doc; nothing here is approved as a design yet.
+
+- **Accounts:** real accounts with login. **Google only** for now (no GitHub or Facebook). Guest play stays.
+- **Persistence:** progress (level, XP, unlocks) lives server-side for accounts. A guest's progress after a match is held, with the hook "Sign in to keep your N XP".
+- **Bait for signing in:**
+  - saved progress
+  - camos and outfits by level
+  - daily and weekly challenges, plus a login streak
+  - ranked mode with a badge
+  - career stats, custom loadout slots, a reserved callsign
+  - a "Founder" badge and skin for early sign-ups
+- **Peek & fire (lean):**
+  - Guests: their first 3 matches.
+  - Signed-in players: their first 30 days.
+  - After that, it unlocks for a month through any of these:
+    - buy the battle pass
+    - watch N ads
+    - referrals
+    - a Buy Me a Coffee support (added 2026-11-14)
+- **Referrals:**
+  - Every player has an invite link.
+  - A friend counts once they sign up with Google and play 3 matches in the same match as the inviter, both signed in.
+  - Every complete set of N qualified friends adds 30 days of peek & fire. N = 3 at launch and rises to 10 later; it is a server setting.
+  - My interpretation of "the more you bring, the more you get": blocks of N friends. This is unconfirmed; the alternative would be days per friend.
+  - Invited friends get 30 days (sign-up) + 7 days (joined via a link) = 37 days.
+  - A friend counts only once, for one inviter.
+- **Money:**
+  - Launch free: ads + referrals.
+  - A "Support the game" Buy Me a Coffee button from day one: Supporter badge + a month of peek & fire, granted automatically through BMC's payment notification, matching the supporter's email to the Google account. Its fee is 5% plus processing.
+  - Paid battle pass later: apply to Xsolla first (UPI and international in one integration, taxes handled). Fallback: Razorpay (India) + Lemon Squeezy (rest of world).
+  - Keep the pass under ₹2,000 (no UPI merchant fee) and at $4.99 or more internationally (so the fixed per-sale fee does not dominate).
+- **Hosting:**
+  - A VPS with Docker and Caddy (HTTPS), plus Postgres.
+  - The owner must provide a domain and the Google OAuth client credentials.
+- **Capacity today:** one process, about 200–300 concurrent players. Beyond that: more processes plus a matchmaker.
+- **Still open:**
+  - battle pass contents and price
+  - the ads network (rewarded ads on the web)
+  - the progression curve
+  - the order relative to the UI overhaul
