@@ -749,6 +749,17 @@ test('practice tally: only in an offline session; shots, the shots that hit, acc
   h.ok();
 });
 
+test('practice: the header and the opening line say practice range, not a score race', opts, () => {
+  const h = harness({ params: { offline: true } });
+  h.frames(2);
+  assert.equal(h.text('hud-score__limit'), 'Practice range');
+  h.game.phase = PHASE.LIVE;
+  h.emit(EV.MATCH_READY, {});
+  h.frames(2);
+  assert.match(h.text('hud-status'), /Practice range/);
+  h.ok();
+});
+
 test('a flashbang fades the HUD out and back; ping and FPS follow their settings', opts, () => {
   const h = harness();
   const fade = h.el('hud-fade');

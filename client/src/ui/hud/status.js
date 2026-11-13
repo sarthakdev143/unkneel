@@ -156,6 +156,10 @@ export function createStatus(hud) {
     if (!game || game.getPhase() !== PHASE.LIVE) return;
     const match = game.getMatch();
     liveShownFor = match ? match.matchId : 0;
+    if (hud.ctx.params?.offline) {
+      show('Practice range', 'Shoot the targets; your tally is under the map', '', 3600);
+      return;
+    }
     const team = game.getTeamOf(game.getLocalId());
     show(team === TEAM.NONE ? 'Free-for-all' : `Team ${TEAM_NAMES[team]}`, 'Match in progress', team === TEAM.NONE ? '' : 'is-friendly', 3200);
   });

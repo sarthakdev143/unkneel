@@ -92,7 +92,8 @@ export function createHeader(hud) {
         limit = match.scoreLimit;
         team = S.team;
         scoresDirty = true;
-        setLimit(`First to ${limit}`);
+        // The practice range (an offline session) is not a race to a score.
+        setLimit(hud.ctx.params?.offline ? 'Practice range' : `First to ${limit}`);
         setFfa(mode === 'ffa');
       }
       if (mode === 'ffa') {
