@@ -150,17 +150,35 @@
  * @property {number} loudness        metres at which bots hear the detonation
  */
 /**
+ * One knife attack (meleeParams(kind) in shared/weapons.js): QUICK (the V
+ * melee, the top-level MeleeDef numbers), SLASH or STAB.
+ * @typedef {Object} MeleeAttackDef
+ * @property {number} damage
+ * @property {number} reach        metres from the eye
+ * @property {number} halfAngle    cone half-angle (rad)
+ * @property {number} cooldown     seconds from this attack's start until any melee may start again
+ * @property {number} swingTime    seconds the swing occupies the hands (no fire / ADS / reload / throw / switch)
+ * @property {number} strikeDelay  seconds from the start to the hit test (meleeStrike)
+ */
+/**
+ * The knife: the quick melee (V, from any weapon) and weapon 3 (KNIFE_SLOT).
  * @typedef {Object} MeleeDef
  * @property {'knife'} id
  * @property {string} name
  * @property {string} desc
- * @property {number} reach        metres from the eye
- * @property {number} halfAngle    cone half-angle (rad)
- * @property {number} damage
- * @property {number} cooldown     seconds between swings
- * @property {number} swingTime    seconds the swing occupies the hands (no fire / ADS / reload / throw)
- * @property {number} strikeDelay  seconds from swing start to the hit test
+ * @property {number} reach        quick melee: metres from the eye
+ * @property {number} halfAngle    quick melee: cone half-angle (rad)
+ * @property {number} damage       quick melee
+ * @property {number} cooldown     quick melee: seconds between swings
+ * @property {number} swingTime    quick melee: seconds the swing occupies the hands (no fire / ADS / reload / throw)
+ * @property {number} strikeDelay  quick melee: seconds from swing start to the hit test
  * @property {number} loudness
+ * @property {number} drawTime     seconds to bring the knife up as weapon 3
+ * @property {number} holsterTime  seconds to put it away for a gun
+ * @property {number} speedMult    movement speed factor while the knife is out (a gun's `mobility`)
+ * @property {number} backstabCos  a slash or stab is a back-stab (lethal) when the attacker's facing and the victim's are closer than this cosine
+ * @property {MeleeAttackDef} slash  fire with the knife out
+ * @property {MeleeAttackDef} stab   ADS with the knife out
  */
 
 // ================================================================== world ===
@@ -370,7 +388,7 @@
  * @property {number} buttons  BUTTON.* bits
  * @property {number} yaw      radians, rounded to ANGLE_DECIMALS, wrapped to (-PI, PI]
  * @property {number} pitch    radians, rounded, clamped to +-PITCH_LIMIT
- * @property {0|1} slot        weapon slot the player wants active
+ * @property {0|1|2} slot      weapon slot the player wants active (2 = KNIFE_SLOT)
  * @property {number} rt       server time (integer ms) remote players were rendered at
  */
 /**
@@ -414,13 +432,13 @@
  * @property {number} groundSurface   surface index under the feet, -1 airborne
  * @property {number} prevButtons     buttons of the previous cmd (edge detection)
  * @property {number} lastSeq         seq of the last cmd applied
- * @property {[WeaponId, WeaponId]} weapons  slot 0 primary, slot 1 secondary
+ * @property {[WeaponId, WeaponId]} weapons  slot 0 primary, slot 1 secondary (the knife, slot 2, has no entry)
  * @property {'flash'|'smoke'} tactical
- * @property {0|1} slot               weapon currently in the hands
- * @property {-1|0|1} nextSlot        slot being switched to while holstering, else -1
+ * @property {0|1|2} slot             weapon currently in the hands: 0 primary, 1 secondary, 2 the knife (KNIFE_SLOT)
+ * @property {-1|0|1|2} nextSlot      slot being switched to while holstering, else -1
  * @property {number} switchTimer     seconds left of the holster (nextSlot >= 0) or draw (nextSlot < 0)
- * @property {[number, number]} ammo      rounds in the magazine per slot
- * @property {[number, number]} reserve   reserve rounds per slot
+ * @property {[number, number]} ammo      rounds in the magazine per gun slot
+ * @property {[number, number]} reserve   reserve rounds per gun slot
  * @property {number} fireCooldown    seconds until the next shot is allowed, counted down at the START of each tick (may dip to -DT to keep the average rate exact)
  * @property {number} fireBuffer      seconds a buffered trigger press stays valid (any fire mode; frozen during sprint-out and SHELL_END)
  * @property {number} sprintOutTimer  seconds until firing is allowed after sprinting
@@ -440,7 +458,8 @@
  * @property {number} equipKind       EQUIP_KIND.* being cooked / thrown
  * @property {number} equipTimer      seconds ELAPSED in the current equip phase
  * @property {number} cookTimer       seconds the frag has been cooking
- * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > 0)
+ * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > cooldown - swingTime of meleeKind)
+ * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -496,8 +515,8 @@
  * @property {boolean} switchEnd      new weapon is up and ready
  * @property {boolean} adsIn          aiming began (state.aiming false -> true); always followed by exactly one adsOut
  * @property {boolean} adsOut         aiming ended (state.aiming true -> false), whatever adsProgress had reached
- * @property {boolean} meleeStart     swing began
- * @property {boolean} meleeStrike    hit test moment (strikeDelay after the start)
+ * @property {boolean} meleeStart     swing began (which attack: state.meleeKind)
+ * @property {boolean} meleeStrike    hit test moment (strikeDelay of state.meleeKind after the start)
  * @property {number} equipStart      EQUIP_KIND.* that began cooking / winding up this tick, else 0
  * @property {boolean} thrown
  * @property {ThrowAction} throwAction valid when thrown

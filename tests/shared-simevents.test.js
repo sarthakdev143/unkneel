@@ -5,7 +5,7 @@ import { EV } from '../shared/events.js';
 import { createPlayerState, resetForSpawn, clonePlayerState, createSimOut, resetSimOut } from '../shared/playerState.js';
 import { createWorld } from '../shared/sim/world.js';
 import { loadMap } from '../shared/maps/index.js';
-import { DT, EQUIP_KIND, EQUIP_PHASE, HIT_KIND, STEP_KIND, RELOAD } from '../shared/constants.js';
+import { DT, EQUIP_KIND, EQUIP_PHASE, HIT_KIND, STEP_KIND, RELOAD, KNIFE_SLOT } from '../shared/constants.js';
 import { WEAPONS, weaponIndex } from '../shared/weapons.js';
 import { shotSeed } from '../shared/ballistics.js';
 import { surfaceIndex } from '../shared/materials.js';
@@ -125,6 +125,66 @@ test('every SimOut flag maps to the event and stage of CONTRACT 8.4', async () =
   events.length = 0;
   emitter.emitStep(resetSimOut(out), prev, state, world);
   assert.deepEqual(events, []);
+});
+
+test('the knife (slot 2): switch events name it, gun-only events skip it, nothing throws', async () => {
+  const world = createWorld(await loadMap('testrange'));
+  const { state, events, emitter, out } = setup();
+  const prev = clonePlayerState(state);
+  // Holster towards the knife.
+  out.switchStart = true;
+  out.switchTo = KNIFE_SLOT;
+  emitter.emitStep(out, prev, state, world);
+  assert.deepEqual(events, [[EV.LOCAL_SWITCH, { stage: 'holster', fromId: 'hammer', toId: 'knife', slot: KNIFE_SLOT }]]);
+  // The draw tick: the hammer's pump cycle (timers rule, before the switch) ends on the same tick.
+  events.length = 0;
+  resetSimOut(out);
+  state.slot = KNIFE_SLOT;
+  out.cycleStart = true;
+  emitter.emitStep(out, prev, state, world);
+  assert.deepEqual(events, [
+    [EV.LOCAL_SWITCH, { stage: 'draw', fromId: 'hammer', toId: 'knife', slot: KNIFE_SLOT }],
+    [EV.LOCAL_CYCLE, { weaponId: 'hammer', action: 'pump' }],
+  ]);
+  events.length = 0;
+  resetSimOut(out);
+  prev.slot = KNIFE_SLOT;
+  out.switchEnd = true;
+  emitter.emitStep(out, prev, state, world);
+  assert.deepEqual(events, [[EV.LOCAL_SWITCH, { stage: 'ready', fromId: 'knife', toId: 'knife', slot: KNIFE_SLOT }]]);
+  // Every weapon flag with the knife in the hands: melee, equipment and ADS are reported
+  // (ADS stays paired), the gun-only reload / dry fire / cycle events have no gun to name.
+  events.length = 0;
+  resetSimOut(out);
+  out.meleeStart = true;
+  out.meleeStrike = true;
+  out.equipStart = EQUIP_KIND.TACTICAL;
+  out.adsOut = true;
+  out.reloadCancel = true;
+  out.reloadStart = true;
+  out.reloadInsert = true;
+  out.reloadEnd = true;
+  out.dryFire = true;
+  out.cycleStart = true;
+  emitter.emitStep(out, prev, state, world);
+  assert.deepEqual(events, [
+    [EV.LOCAL_MELEE, { stage: 'start' }],
+    [EV.LOCAL_MELEE, { stage: 'strike' }],
+    [EV.LOCAL_EQUIP, { stage: 'windup', kind: 'smoke' }],
+    [EV.LOCAL_ADS, { on: false, weaponId: 'knife' }],
+  ]);
+  // And away from the knife again.
+  events.length = 0;
+  resetSimOut(out);
+  out.switchStart = true;
+  out.switchTo = 1;
+  emitter.emitStep(out, prev, state, world);
+  assert.deepEqual(events, [[EV.LOCAL_SWITCH, { stage: 'holster', fromId: 'knife', toId: 'judge', slot: 1 }]]);
+  events.length = 0;
+  resetSimOut(out);
+  state.slot = 1;
+  emitter.emitStep(out, prev, state, world);
+  assert.deepEqual(events, [[EV.LOCAL_SWITCH, { stage: 'draw', fromId: 'knife', toId: 'judge', slot: 1 }]]);
 });
 
 test('a fired shot becomes a LOCAL_FIRE ShotEvent with one traced pellet per pellet', async () => {

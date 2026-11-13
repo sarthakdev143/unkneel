@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import {
   WEAPON_LIST, WEAPON_IDS, WEAPONS, PRIMARY_IDS, SECONDARY_IDS, getWeapon, getWeaponByIndex, weaponIndex,
   EQUIPMENT_LIST, EQUIPMENT_IDS, EQUIPMENT, TACTICAL_IDS, LETHAL_ID, getEquipment, getEquipmentByIndex, equipmentIndex,
-  MELEE, CAUSE_IDS, causeIndex, causeName,
+  MELEE, CAUSE_IDS, causeIndex, causeName, meleeParams,
 } from '../shared/weapons.js';
 import {
   shotSeed, computeSpread, spreadDirection, damageAtDistance, zoneMultiplier, computeDamage, penetrationCost, penetrationDamageMul,
   recoilKick, verticalFov, zoomedFov, adsFov, zoomSensitivityScale, throwVelocity, throwOrigin, explosionDamage, flashEffect, smokeRadiusAt, moveSpeed, fallDamage,
 } from '../shared/ballistics.js';
-import { ZONE, MOVE, HEALTH_MAX, PEN_MIN_DAMAGE_MUL, DT } from '../shared/constants.js';
+import { ZONE, MOVE, HEALTH_MAX, PEN_MIN_DAMAGE_MUL, DT, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
 import { SURFACES } from '../shared/materials.js';
 import { PROPS } from '../shared/props.js';
 import { dirFromAngles, v3, v3dot, v3len } from '../shared/math.js';
@@ -258,6 +258,48 @@ test('equipment, melee and kill causes', () => {
   assert.equal(causeName('knife'), MELEE.name);
   assert.equal(causeName('frag'), 'Frag Grenade');
   assert.equal(causeName('???'), 'Unknown');
+});
+
+test('the knife: quick, slash and stab parameters, its draw, speed and back-stab cone', () => {
+  assert.equal(KNIFE_SLOT, 2);
+  assert.deepEqual({ ...MELEE_KIND }, { QUICK: 0, SLASH: 1, STAB: 2 });
+  assert.ok(Object.isFrozen(MELEE_KIND));
+  const fields = ['damage', 'reach', 'halfAngle', 'cooldown', 'swingTime', 'strikeDelay'];
+  const pick = (o) => Object.fromEntries(fields.map((k) => [k, o[k]]));
+  // QUICK is the V melee, unchanged: today's top-level numbers.
+  assert.deepEqual({ ...meleeParams(MELEE_KIND.QUICK) }, pick(MELEE));
+  assert.deepEqual(pick(MELEE), { damage: 150, reach: 2.0, halfAngle: MELEE.halfAngle, cooldown: 0.9, swingTime: 0.55, strikeDelay: 0.14 });
+  near(MELEE.halfAngle, 28 * DEG, 1e-12);
+  // The starting table (tuned later in a bot match, never silently).
+  const slash = meleeParams(MELEE_KIND.SLASH);
+  const stab = meleeParams(MELEE_KIND.STAB);
+  assert.deepEqual(Object.keys(slash).sort(), [...fields].sort());
+  assert.deepEqual(Object.keys(stab).sort(), [...fields].sort());
+  assert.deepEqual({ ...slash, halfAngle: 0 }, { damage: 55, reach: 2.0, halfAngle: 0, cooldown: 0.5, swingTime: 0.38, strikeDelay: 0.1 });
+  assert.deepEqual({ ...stab, halfAngle: 0 }, { damage: 150, reach: 2.3, halfAngle: 0, cooldown: 1.05, swingTime: 0.75, strikeDelay: 0.32 });
+  near(slash.halfAngle, 32 * DEG, 1e-12);
+  near(stab.halfAngle, 18 * DEG, 1e-12);
+  assert.equal(slash, MELEE.slash, 'meleeParams hands out the definitions themselves');
+  assert.equal(stab, MELEE.stab);
+  // Two slashes kill, one stab kills; the stab out-reaches the slash.
+  assert.ok(slash.damage < HEALTH_MAX && slash.damage * 2 >= HEALTH_MAX && stab.damage >= HEALTH_MAX && stab.reach > slash.reach);
+  // Every kind strikes inside its swing, and the swing ends before the cooldown does.
+  for (const k of Object.values(MELEE_KIND)) {
+    const p = meleeParams(k);
+    assert.ok(p.strikeDelay > 0 && p.strikeDelay < p.swingTime && p.swingTime < p.cooldown, `kind ${k}: strikeDelay < swingTime < cooldown`);
+    assert.ok(Object.isFrozen(p));
+    assert.equal(meleeParams(k), p, 'no allocation per call');
+  }
+  // Junk kinds (a stale or hostile state) read as the quick melee.
+  for (const junk of [3, -1, 0.5, NaN, undefined]) assert.equal(meleeParams(junk), meleeParams(MELEE_KIND.QUICK), `kind ${junk}`);
+  // The rest of the weapon.
+  assert.deepEqual([MELEE.drawTime, MELEE.holsterTime, MELEE.speedMult, MELEE.backstabCos], [0.3, 0.15, 1.08, 0.5]);
+  near(Math.acos(MELEE.backstabCos), 60 * DEG, 1e-12);
+  assert.ok(MELEE.holsterTime > 0 && MELEE.holsterTime < MELEE.drawTime);
+  // Movement with the knife: the knife's speed in every stance, no ADS slow-down.
+  near(moveSpeed(null, false, false, 0), MOVE.WALK_SPEED * MELEE.speedMult);
+  near(moveSpeed(null, true, false, 0), MOVE.SPRINT_SPEED * MELEE.speedMult);
+  near(moveSpeed(null, false, true, 1), MOVE.CROUCH_SPEED * MELEE.speedMult);
 });
 
 test('explosion, flash, smoke, throw and movement helpers', () => {

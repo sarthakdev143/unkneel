@@ -8,6 +8,7 @@
 import { EV } from './events.js';
 import { DT, EQUIP_KIND, EQUIP_PHASE, HIT_KIND, MOVE, STEP_KIND_NAMES, MAX_PENETRATIONS } from './constants.js';
 import { WEAPONS, WEAPON_LIST, LETHAL_ID, getWeaponByIndex } from './weapons.js';
+import { heldGunDef, heldWeaponId, slotWeaponId } from './playerState.js';
 import { getSurfaceByIndex, DEFAULT_SURFACE_ID } from './materials.js';
 import { spreadDirection } from './ballistics.js';
 import { createBulletTrace } from './sim/world.js';
@@ -225,7 +226,10 @@ export function createSimEventEmitter(emit) {
      * @param {CollisionWorld} world used to trace the pellets of a shot
      */
     emitStep(out, prev, state, world) {
-      const def = WEAPONS[state.weapons[state.slot]];
+      // The gun in the hands after the step; null while the knife is out (it
+      // has no reload, dry fire or cycle events; switch and ADS name it 'knife').
+      const def = heldGunDef(state);
+      const heldId = heldWeaponId(state);
       // ---- movement -------------------------------------------------------
       if (out.jumped) {
         // A jump press that became a mantle (CONTRACT 5.2 rule 12): heard as a vault.
@@ -256,22 +260,22 @@ export function createSimEventEmitter(emit) {
       // ---- weapon switch --------------------------------------------------
       if (out.switchStart) {
         pSwitch.stage = 'holster';
-        pSwitch.fromId = prev.weapons[prev.slot];
-        pSwitch.toId = state.weapons[out.switchTo];
+        pSwitch.fromId = heldWeaponId(prev);
+        pSwitch.toId = slotWeaponId(state, out.switchTo);
         pSwitch.slot = out.switchTo;
         emit(EV.LOCAL_SWITCH, pSwitch);
       }
       if (prev.slot !== state.slot) {
         pSwitch.stage = 'draw';
-        pSwitch.fromId = prev.weapons[prev.slot];
-        pSwitch.toId = def.id;
+        pSwitch.fromId = heldWeaponId(prev);
+        pSwitch.toId = heldId;
         pSwitch.slot = state.slot;
         emit(EV.LOCAL_SWITCH, pSwitch);
       }
       if (out.switchEnd) {
         pSwitch.stage = 'ready';
-        pSwitch.fromId = def.id;
-        pSwitch.toId = def.id;
+        pSwitch.fromId = heldId;
+        pSwitch.toId = heldId;
         pSwitch.slot = state.slot;
         emit(EV.LOCAL_SWITCH, pSwitch);
       }
@@ -292,23 +296,28 @@ export function createSimEventEmitter(emit) {
       // ---- ADS ------------------------------------------------------------
       if (out.adsIn || out.adsOut) {
         pAds.on = out.adsIn;
-        pAds.weaponId = def.id;
+        pAds.weaponId = heldId;
         emit(EV.LOCAL_ADS, pAds);
       }
       // ---- reload ---------------------------------------------------------
-      if (out.reloadCancel) reload('cancel', state, def);
-      if (out.reloadStart) reload('start', state, def);
-      if (out.reloadInsert) reload('insert', state, def);
-      if (out.reloadEnd) reload('end', state, def);
+      if (def !== null) {
+        if (out.reloadCancel) reload('cancel', state, def);
+        if (out.reloadStart) reload('start', state, def);
+        if (out.reloadInsert) reload('insert', state, def);
+        if (out.reloadEnd) reload('end', state, def);
+      }
       // ---- fire -----------------------------------------------------------
       if (out.fired) emit(EV.LOCAL_FIRE, fillLocalShot(shotEvent, out.shot, state, world));
-      if (out.dryFire) {
+      if (out.dryFire && def !== null) {
         pDry.weaponId = def.id;
         emit(EV.LOCAL_DRY_FIRE, pDry);
       }
-      if (out.cycleStart) {
-        pCycle.weaponId = def.id;
-        pCycle.action = def.action;
+      // The cycle belongs to the gun held when the tick began (the timers rule
+      // runs before the switch rule, so it can end on the tick the knife comes up).
+      const cycled = out.cycleStart ? heldGunDef(prev) : null;
+      if (cycled !== null) {
+        pCycle.weaponId = cycled.id;
+        pCycle.action = cycled.action;
         emit(EV.LOCAL_CYCLE, pCycle);
       }
     },

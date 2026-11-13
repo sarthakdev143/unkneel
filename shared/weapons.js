@@ -709,7 +709,12 @@ export function equipmentIndex(id) {
 }
 
 // ---------------------------------------------------------------- melee ---
-/** @type {MeleeDef} */
+/**
+ * The knife: the quick melee (V, from any weapon; the top-level numbers) and
+ * weapon 3 (PlayerState.slot KNIFE_SLOT), whose fire is `slash` and whose ADS
+ * button is `stab`. Starting values, to be tuned in a bot match.
+ * @type {MeleeDef}
+ */
 export const MELEE = deepFreeze({
   id: 'knife',
   name: 'Combat Knife',
@@ -721,7 +726,38 @@ export const MELEE = deepFreeze({
   swingTime: 0.55,
   strikeDelay: 0.14,
   loudness: 6,
+  // As weapon 3. The holster is half the draw, like every gun of the arsenal.
+  drawTime: 0.3,
+  holsterTime: 0.15,
+  speedMult: 1.08,
+  // A slash or stab whose attacker faces within 60 degrees of the victim's own facing (cos 60 = 0.5) kills.
+  backstabCos: 0.5,
+  slash: { damage: 55, reach: 2.0, halfAngle: 32 * D, cooldown: 0.5, swingTime: 0.38, strikeDelay: 0.1 },
+  stab: { damage: 150, reach: 2.3, halfAngle: 18 * D, cooldown: 1.05, swingTime: 0.75, strikeDelay: 0.32 },
 });
+
+/** The quick melee's parameters in the shape of MELEE.slash / MELEE.stab. */
+const MELEE_QUICK = Object.freeze({
+  damage: MELEE.damage,
+  reach: MELEE.reach,
+  halfAngle: MELEE.halfAngle,
+  cooldown: MELEE.cooldown,
+  swingTime: MELEE.swingTime,
+  strikeDelay: MELEE.strikeDelay,
+});
+/** Indexed by MELEE_KIND (QUICK 0, SLASH 1, STAB 2). */
+const MELEE_BY_KIND = Object.freeze([MELEE_QUICK, MELEE.slash, MELEE.stab]);
+
+/**
+ * Parameters of one melee attack kind (PlayerState.meleeKind, MELEE_KIND.*).
+ * Returns the frozen definitions themselves (no allocation); anything that is
+ * not a known kind reads as the quick melee.
+ * @param {number} kind
+ * @returns {import('./types.js').MeleeAttackDef}
+ */
+export function meleeParams(kind) {
+  return MELEE_BY_KIND[kind] || MELEE_QUICK;
+}
 
 // --------------------------------------------------------- kill causes ----
 /**

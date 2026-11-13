@@ -4,8 +4,8 @@
 // field added here is automatically created, copied and networked.
 // RULE: the sim never stores anything on a PlayerState that is not listed here.
 
-import { BUTTON_MASK, HEALTH_MAX, SPAWN_PROTECTION, PFLAG, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE } from './constants.js';
-import { WEAPONS, EQUIPMENT, LETHAL_ID } from './weapons.js';
+import { BUTTON_MASK, HEALTH_MAX, SPAWN_PROTECTION, PFLAG, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE, KNIFE_SLOT, MELEE_KIND } from './constants.js';
+import { WEAPONS, EQUIPMENT, LETHAL_ID, MELEE } from './weapons.js';
 import { DEFAULT_LOADOUT } from './loadouts.js';
 
 /** @typedef {import('./types.js').PlayerState} PlayerState */
@@ -89,6 +89,7 @@ export const PLAYER_STATE_FIELDS = Object.freeze([
   ['equipTimer', 'n', 0],
   ['cookTimer', 'n', 0],
   ['meleeTimer', 'n', 0],
+  ['meleeKind', 'n', MELEE_KIND.QUICK],
 ]);
 
 /** @param {number} [id] @returns {PlayerState} a dead, zeroed state with the default loadout */
@@ -150,7 +151,8 @@ export function playerStatesEqual(a, b) {
 
 /**
  * Put a player into the world: full health, full ammo for `loadout`, primary
- * being drawn, spawn protection running. Keeps id, team and lastSeq.
+ * being drawn (never the knife, whatever was held at death), spawn protection
+ * running. Keeps id, team and lastSeq.
  * `loadout` must already be sanitised (see loadouts.js).
  * @param {PlayerState} s @param {number} x @param {number} y @param {number} z
  * @param {number} yaw @param {Loadout} loadout
@@ -231,17 +233,41 @@ export function killPlayerState(s) {
   s.equipTimer = 0;
   s.cookTimer = 0;
   s.meleeTimer = 0;
+  s.meleeKind = MELEE_KIND.QUICK;
   return s;
 }
 
-/** @param {PlayerState} s @returns {string} id of the weapon in the active slot */
-export function activeWeaponId(s) {
-  return s.weapons[s.slot];
+// ------------------------------------------------------- held weapon ----
+// Slots 0 and 1 are the guns of `weapons`; KNIFE_SLOT (2) is the knife, which
+// has no entry in the gun arrays. Every reader of "the weapon in the hands"
+// goes through these instead of indexing `weapons[slot]`.
+
+/**
+ * @param {PlayerState} s @param {number} slot 0, 1 or KNIFE_SLOT
+ * @returns {string} weapon id in that slot: a WeaponId, or 'knife'
+ */
+export function slotWeaponId(s, slot) {
+  return slot === KNIFE_SLOT ? MELEE.id : s.weapons[slot];
 }
-/** @param {PlayerState} s @returns {import('./types.js').WeaponDef} */
-export function activeWeapon(s) {
-  return WEAPONS[s.weapons[s.slot]];
+/** @param {PlayerState} s @returns {string} id of the weapon in the hands: a WeaponId, or 'knife' */
+export function heldWeaponId(s) {
+  return s.slot === KNIFE_SLOT ? MELEE.id : s.weapons[s.slot];
 }
+/**
+ * @param {PlayerState} s
+ * @returns {import('./types.js').WeaponDef|null} the gun in the hands, null while the knife is out
+ */
+export function heldGunDef(s) {
+  return s.slot === KNIFE_SLOT ? null : WEAPONS[s.weapons[s.slot]];
+}
+/** @param {PlayerState} s @returns {number} speed factor of the weapon in the hands (gun mobility, or MELEE.speedMult) */
+export function heldMobility(s) {
+  return s.slot === KNIFE_SLOT ? MELEE.speedMult : WEAPONS[s.weapons[s.slot]].mobility;
+}
+/** @deprecated use heldWeaponId (kept for one release) */
+export const activeWeaponId = heldWeaponId;
+/** @deprecated use heldGunDef, which is null for the knife (kept for one release) */
+export const activeWeapon = heldGunDef;
 
 /**
  * PublicPlayerState.flags for a full state.

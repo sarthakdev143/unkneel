@@ -7,7 +7,7 @@
 // player).
 
 import { BUTTON, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND, RAY, SOLID } from '../constants.js';
-import { WEAPONS } from '../weapons.js';
+import { heldGunDef } from '../playerState.js';
 import { moveSpeed, fallDamage } from '../ballistics.js';
 import { hullHeight } from '../pose.js';
 import { detSinCos } from '../math.js';
@@ -224,7 +224,8 @@ export function stepMovement(state, cmd, world, dt, out) {
   const pressed = b & ~state.prevButtons;
   const crouchHeld = (b & BUTTON.CROUCH) !== 0;
   const wasGround = state.onGround;
-  const def = WEAPONS[state.weapons[state.slot]];
+  // The gun in the hands, null for the knife: moveSpeed then uses MELEE.speedMult (heldMobility).
+  const def = heldGunDef(state);
 
   if (state.slideCooldown > 0) {
     const left = state.slideCooldown - dt;

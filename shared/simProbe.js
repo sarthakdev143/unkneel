@@ -77,7 +77,7 @@ export function simProbe(mapDef, { ticks = 3000, seed = 0x51b0 } = {}) {
       if (p.hold <= 0) {
         p.hold = 4 + Math.floor(rng() * 40);
         p.buttons = Math.floor(rng() * 8192) & (rng() < 0.7 ? BUTTON.FORWARD | BUTTON.LEFT | BUTTON.RIGHT | BUTTON.SPRINT | BUTTON.JUMP | BUTTON.CROUCH | BUTTON.FIRE | BUTTON.ADS : 8191);
-        if (rng() < 0.15) p.slot = p.slot === 0 ? 1 : 0;
+        if (rng() < 0.15) p.slot = (p.slot + 1 + Math.floor(rng() * 2)) % 3; // primary, sidearm, knife
       }
       p.hold -= 1;
       p.yaw += (rng() - 0.5) * 0.2;

@@ -6,9 +6,14 @@
 // Every timing the viewmodel, audio and HUD animate against comes from the
 // weapon definitions in shared/weapons.js. Deterministic, allocation-free and
 // independent of the collision world.
+//
+// Three weapon slots: the two guns of `state.weapons` (0, 1) and the knife
+// (KNIFE_SLOT). With the knife out there is no gun (`def` is null): fire is a
+// slash, the ADS button a stab, and the ADS, reload and fire rules do nothing.
 
-import { BUTTON, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE, FIRE_BUFFER, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS } from '../constants.js';
-import { WEAPONS, MELEE, EQUIPMENT, LETHAL_ID } from '../weapons.js';
+import { BUTTON, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE, FIRE_BUFFER, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, KNIFE_SLOT, MELEE_KIND } from '../constants.js';
+import { MELEE, EQUIPMENT, LETHAL_ID, meleeParams } from '../weapons.js';
+import { heldGunDef } from '../playerState.js';
 import { computeSpread, shotSeed, throwOrigin, throwVelocity } from '../ballistics.js';
 import { getEyePos, hullHeight } from '../pose.js';
 
@@ -24,8 +29,6 @@ import { getEyePos, hullHeight } from '../pose.js';
  * of 18 or 19 depending on float residue.
  */
 const EPS = 1e-9;
-/** meleeTimer value at which the knife connects. */
-const MELEE_STRIKE_AT = MELEE.cooldown - MELEE.strikeDelay;
 /**
  * A grenade leaves the hand inside the thrower's own hull (never inside the
  * wall the thrower is leaning on): the throw origin is kept this far from the
@@ -239,11 +242,12 @@ function fireShot(state, cmd, def, dt, out) {
 
 /**
  * Advance one player's weapon state by one tick, AFTER stepMovement of the
- * same tick. Reads cmd.buttons / cmd.slot / cmd.seq / cmd.yaw / cmd.pitch and
- * state.prevButtons; writes every weapon / equipment / melee field of the
- * state (including `aiming` and `fireBuffer`). Fills out.fired + out.shot
- * (with shot.subTick), dryFire, cycleStart, reload*, switch*, adsIn / adsOut
- * (always paired through state.aiming), meleeStart / meleeStrike, equipStart,
+ * same tick. Reads cmd.buttons / cmd.slot (0, 1 or KNIFE_SLOT) / cmd.seq /
+ * cmd.yaw / cmd.pitch and state.prevButtons; writes every weapon / equipment /
+ * melee field of the state (including `aiming`, `fireBuffer` and `meleeKind`).
+ * Fills out.fired + out.shot (with shot.subTick), dryFire, cycleStart,
+ * reload*, switch*, adsIn / adsOut (always paired through state.aiming),
+ * meleeStart / meleeStrike (the attack is state.meleeKind), equipStart,
  * thrown + throwAction.
  * Deterministic; never allocates; needs no world access.
  * @param {PlayerState} state
@@ -254,14 +258,15 @@ function fireShot(state, cmd, def, dt, out) {
 export function stepWeapons(state, cmd, dt, out) {
   const b = cmd.buttons;
   const pressed = b & ~state.prevButtons;
-  let def = WEAPONS[state.weapons[state.slot]];
+  // The gun in the hands; null while the knife is out.
+  let def = heldGunDef(state);
 
   // ---- 1. timers ------------------------------------------------------------
   state.fireCooldown = state.fireCooldown - dt > -dt ? state.fireCooldown - dt : -dt;
   if (state.cycleTimer > 0) {
     const before = state.cycleTimer;
     state.cycleTimer = countDown(before, dt);
-    if (def.cycleTime > 0 && before > def.cycleTime + EPS && state.cycleTimer <= def.cycleTime + EPS) out.cycleStart = true;
+    if (def !== null && def.cycleTime > 0 && before > def.cycleTime + EPS && state.cycleTimer <= def.cycleTime + EPS) out.cycleStart = true;
   }
   if (state.burstTimer > 0) {
     state.burstTimer = countDown(state.burstTimer, dt);
@@ -275,12 +280,14 @@ export function stepWeapons(state, cmd, dt, out) {
   // (burstTimer) and bleeds off once the trigger has rested for resetTime.
   // Decaying it between the shots of a burst would erase it before the next
   // round on every weapon in the catalogue (decay per interval > bloomPerShot).
-  if (state.bloom > 0 && state.burstTimer <= 0) {
+  if (def !== null && state.bloom > 0 && state.burstTimer <= 0) {
     const bloom = state.bloom - def.bloomDecay * dt;
     state.bloom = bloom > EPS ? bloom : 0;
   }
   // A mantle lowers the weapon like a sprint: it fires again sprintOutTime after the climb.
-  if (state.sprinting || state.mantleTimer > 0) state.sprintOutTimer = def.sprintOutTime * (state.tacSprinting ? MOVE.TAC_SPRINT_OUT_MULT : 1);
+  // The knife has no sprint-out: like the quick melee, it attacks straight out of a sprint.
+  const sprintOutTime = def !== null ? def.sprintOutTime : 0;
+  if (state.sprinting || state.mantleTimer > 0) state.sprintOutTimer = sprintOutTime * (state.tacSprinting ? MOVE.TAC_SPRINT_OUT_MULT : 1);
   else if (state.sprintOutTimer > 0) state.sprintOutTimer = countDown(state.sprintOutTimer, dt);
   // A buffered trigger press outlives the two delays that always end in its shot.
   if (state.fireBuffer > 0 && state.sprintOutTimer <= 0 && state.reloadPhase !== RELOAD.SHELL_END) {
@@ -293,8 +300,8 @@ export function stepWeapons(state, cmd, dt, out) {
       // Holster finished: the other weapon comes up.
       state.slot = state.nextSlot;
       state.nextSlot = -1;
-      def = WEAPONS[state.weapons[state.slot]];
-      state.switchTimer = def.drawTime;
+      def = heldGunDef(state);
+      state.switchTimer = def !== null ? def.drawTime : MELEE.drawTime;
       state.fireCooldown = 0;
       state.cycleTimer = 0;
       state.bloom = 0;
@@ -308,24 +315,36 @@ export function stepWeapons(state, cmd, dt, out) {
   if (
     state.nextSlot < 0 &&
     cmd.slot !== state.slot &&
-    (cmd.slot === 0 || cmd.slot === 1) &&
+    (cmd.slot === 0 || cmd.slot === 1 || cmd.slot === KNIFE_SLOT) &&
     state.equipPhase === EQUIP_PHASE.NONE &&
     !isMeleeSwinging(state)
   ) {
     cancelReload(state, out);
     state.nextSlot = cmd.slot;
-    state.switchTimer = def.holsterTime;
+    state.switchTimer = def !== null ? def.holsterTime : MELEE.holsterTime;
     out.switchStart = true;
     out.switchTo = cmd.slot;
   }
 
   // ---- 3. melee -----------------------------------------------------------------
-  if ((pressed & BUTTON.MELEE) !== 0 && state.meleeTimer <= 0 && state.equipPhase === EQUIP_PHASE.NONE && state.nextSlot < 0 && state.mantleTimer <= 0) {
-    state.meleeTimer = MELEE.cooldown;
+  // The kind comes from the press: V is the quick melee from any weapon (even
+  // during a draw); with the knife up, fire is the slash and ADS the stab.
+  let kind = -1;
+  if ((pressed & BUTTON.MELEE) !== 0) kind = MELEE_KIND.QUICK;
+  else if (def === null && state.switchTimer <= 0) {
+    if ((pressed & BUTTON.FIRE) !== 0) kind = MELEE_KIND.SLASH;
+    else if ((pressed & BUTTON.ADS) !== 0) kind = MELEE_KIND.STAB;
+  }
+  if (kind >= 0 && state.meleeTimer <= 0 && state.equipPhase === EQUIP_PHASE.NONE && state.nextSlot < 0 && state.mantleTimer <= 0) {
+    state.meleeKind = kind;
+    state.meleeTimer = meleeParams(kind).cooldown;
     out.meleeStart = true;
     cancelReload(state, out);
-  } else if (meleeBefore > MELEE_STRIKE_AT + EPS && state.meleeTimer <= MELEE_STRIKE_AT + EPS) {
-    out.meleeStrike = true;
+  } else {
+    // The attack connects strikeDelay after its start: meleeTimer crosses cooldown - strikeDelay.
+    const attack = meleeParams(state.meleeKind);
+    const strikeAt = attack.cooldown - attack.strikeDelay;
+    if (meleeBefore > strikeAt + EPS && state.meleeTimer <= strikeAt + EPS) out.meleeStrike = true;
   }
 
   // ---- 4. equipment ---------------------------------------------------------------
@@ -333,18 +352,24 @@ export function stepWeapons(state, cmd, dt, out) {
 
   // ---- 5. ADS -------------------------------------------------------------------
   const busy = handsBusy(state);
-  const wantAds = (b & BUTTON.ADS) !== 0 && !busy && !state.sprinting && state.mantleTimer <= 0 && state.reloadPhase === RELOAD.NONE;
+  // The knife has no sights: its ADS button is the stab (rule 3).
+  const canAim = def !== null;
+  const wantAds = canAim && (b & BUTTON.ADS) !== 0 && !busy && !state.sprinting && state.mantleTimer <= 0 && state.reloadPhase === RELOAD.NONE;
   if (wantAds !== state.aiming) {
     if (wantAds) out.adsIn = true;
     else out.adsOut = true;
     state.aiming = wantAds;
   }
-  const adsStep = dt / def.adsTime;
-  if (wantAds) {
-    if (state.adsProgress < 1) state.adsProgress = state.adsProgress + adsStep < 1 - EPS ? state.adsProgress + adsStep : 1;
-  } else if (state.adsProgress > 0) {
-    state.adsProgress = state.adsProgress - adsStep > EPS ? state.adsProgress - adsStep : 0;
+  if (def !== null) {
+    const adsStep = dt / def.adsTime;
+    if (wantAds) {
+      if (state.adsProgress < 1) state.adsProgress = state.adsProgress + adsStep < 1 - EPS ? state.adsProgress + adsStep : 1;
+    } else if (state.adsProgress > 0) {
+      state.adsProgress = state.adsProgress - adsStep > EPS ? state.adsProgress - adsStep : 0;
+    }
   }
+  // The knife has no magazine and no trigger: rules 6 and 7 are the guns' only.
+  if (def === null) return;
 
   // ---- 6. reload ------------------------------------------------------------------
   const slot = state.slot;
@@ -391,14 +416,20 @@ export function stepWeapons(state, cmd, dt, out) {
  * @returns {number}
  */
 export function currentSpread(state) {
-  const def = WEAPONS[state.weapons[state.slot]];
+  const def = heldGunDef(state);
+  if (def === null) return 0; // the knife fires nothing
   const speed = Math.sqrt(state.vx * state.vx + state.vz * state.vz) / (MOVE.WALK_SPEED * def.mobility);
   return computeSpread(def, state.adsProgress, speed, state.onGround, state.crouched, state.bloom);
 }
 
-/** True while the knife swing occupies the hands. @param {PlayerState} state */
+/**
+ * True while a melee swing occupies the hands: the first swingTime of the
+ * attack's cooldown, each kind (state.meleeKind) with its own.
+ * @param {PlayerState} state
+ */
 export function isMeleeSwinging(state) {
-  return state.meleeTimer > MELEE.cooldown - MELEE.swingTime;
+  const attack = meleeParams(state.meleeKind);
+  return state.meleeTimer > attack.cooldown - attack.swingTime + EPS;
 }
 
 /**
@@ -417,6 +448,7 @@ export function canFire(state) {
     state.sprintOutTimer <= 0 &&
     state.fireCooldown <= 0 &&
     state.cycleTimer <= 0 &&
+    state.slot !== KNIFE_SLOT &&
     state.ammo[state.slot] > 0
   );
 }
@@ -427,8 +459,8 @@ export function canFire(state) {
  * @param {PlayerState} state
  */
 export function reloadProgress(state) {
-  if (state.reloadPhase === RELOAD.NONE) return 0;
-  const def = WEAPONS[state.weapons[state.slot]];
+  const def = heldGunDef(state);
+  if (state.reloadPhase === RELOAD.NONE || def === null) return 0;
   if (state.reloadPhase === RELOAD.MAG) {
     const total = state.reloadEmpty ? def.reloadEmptyTime : def.reloadTime;
     return Math.min(1, state.reloadTimer / total);

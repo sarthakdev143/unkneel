@@ -3,13 +3,13 @@
 // ADS, switching, bloom and seeded spread, melee, grenades.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stepPlayer, createPlayerState, resetForSpawn, createSimOut, resetSimOut, createInputCmd, clonePlayerState, copyPlayerState } from '../shared/sim/playerSim.js';
+import { stepPlayer, createPlayerState, resetForSpawn, killPlayerState, createSimOut, resetSimOut, createInputCmd, clonePlayerState, copyPlayerState, heldGunDef, heldWeaponId, heldMobility } from '../shared/sim/playerSim.js';
 import { stepWeapons, currentSpread, canFire, reloadProgress, isMeleeSwinging } from '../shared/sim/weaponSim.js';
 import { createProjectile, createProjectileOut, launchProjectile, stepProjectile } from '../shared/sim/projectiles.js';
 import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
-import { BUTTON, DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND, FIRE_BUFFER, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, RAY } from '../shared/constants.js';
-import { WEAPONS, WEAPON_LIST, MELEE, EQUIPMENT } from '../shared/weapons.js';
+import { BUTTON, DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND, FIRE_BUFFER, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, RAY, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
+import { WEAPONS, WEAPON_LIST, MELEE, EQUIPMENT, meleeParams } from '../shared/weapons.js';
 import { shotSeed, computeSpread, spreadDirection, throwVelocity, throwOrigin } from '../shared/ballistics.js';
 import { eyeHeight } from '../shared/pose.js';
 import { mulberry32 } from '../shared/math.js';
@@ -84,6 +84,22 @@ function actor(primary = 'kr7', { secondary = 'p9', tactical = 'flash', drawn = 
   }
   return a;
 }
+
+/** Switch an actor to the knife (cmd.slot 2) and wait until it is up: holster, then draw. */
+function drawKnife(a) {
+  const from = heldGunDef(a.state);
+  a.cmd.slot = KNIFE_SLOT;
+  a.step(0, 1 + ticks(from.holsterTime) + ticks(MELEE.drawTime));
+  assert.ok(a.state.slot === KNIFE_SLOT && a.state.nextSlot === -1 && a.state.switchTimer === 0, 'the knife is up');
+  return a;
+}
+
+/** The gun arrays stay two long and keep their identity: the knife never writes a third entry. */
+function assertGunArrays(state, label = '') {
+  assert.deepEqual([state.weapons.length, state.ammo.length, state.reserve.length], [2, 2, 2], `${label} gun arrays are two long`);
+}
+
+const hspeed = (s) => Math.hypot(s.vx, s.vz);
 
 // ---------------------------------------------------------- fire rate -----
 test('fire rate: every weapon holds its rpm over 10 s to well under 1 %, on an exact sub-tick grid', { skip }, () => {
@@ -491,7 +507,7 @@ test('ADS: takes adsTime each way, tightens the spread, and adsIn / adsOut alway
       if (rng() < 0.08) {
         buttons = 0;
         for (const bit of [FORWARD, SPRINT, CROUCH, FIRE, ADS, ADS, RELOAD_BTN, MELEE_BTN, LETHAL, TACTICAL, JUMP]) if (rng() < 0.3) buttons |= bit;
-        if (rng() < 0.2) b.cmd.slot = 1 - b.cmd.slot;
+        if (rng() < 0.2) b.cmd.slot = (b.cmd.slot + 1 + Math.floor(rng() * 2)) % 3; // primary, sidearm, knife
         if (rng() < 0.02) {
           b.state.reserve[0] = 90;
           b.state.lethalCount = 1;
@@ -511,6 +527,7 @@ test('ADS: takes adsTime each way, tightens the spread, and adsIn / adsOut alway
       }
       assert.equal(b.state.aiming, aiming);
       if (!aiming) assert.ok(b.state.adsProgress < 1 || b.state.adsProgress === 0);
+      if (b.state.slot === KNIFE_SLOT) assert.ok(!aiming && b.state.adsProgress === 0, `${id}: aiming with the knife (tick ${i})`);
       if (b.state.sprinting || b.state.reloadPhase !== RELOAD.NONE || b.state.switchTimer > 0 || b.state.equipPhase !== EQUIP_PHASE.NONE || isMeleeSwinging(b.state)) {
         // (reload / equip that began this very tick are judged next tick)
         if (!b.out.reloadStart && !b.out.equipStart) assert.equal(aiming, false, `${id}: aiming in a state that forbids it (tick ${i})`);
@@ -569,9 +586,9 @@ test('weapon switch: holster then draw, exact timings, per-slot ammo, reload abo
     assert.equal(a.state.slot, 1);
     assert.deepEqual(a.when('switchEnd', t2), [ticks(to.holsterTime) + ticks(from.holsterTime) + ticks(to.drawTime)], 'only the completed draw reports switchEnd');
   }
-  // Bad slot numbers are ignored.
+  // Bad slot numbers are ignored (2 is the knife, see the knife tests).
   const a = actor('kr7');
-  for (const slot of [2, -1, 0.5, NaN]) {
+  for (const slot of [3, -1, 0.5, 2.5, NaN]) {
     a.cmd.slot = slot;
     a.step(0, 3);
     assert.ok(a.state.slot === 0 && a.state.nextSlot === -1 && a.count('switchStart') === 0);
@@ -702,6 +719,280 @@ test('melee: strike after strikeDelay, hands busy for swingTime, cooldown, abort
   assert.equal(b.state.slot, 1);
   b.step(MELEE_BTN, 1);
   assert.ok(b.out.meleeStart);
+});
+
+// ------------------------------------------------------- the knife slot ---
+test('cmd.slot 2 draws the knife in MELEE.drawTime; the gun arrays are untouched', { skip }, () => {
+  for (const [primary, secondary] of [['kr7', 'p9'], ['hammer', 'judge']]) {
+    const gun = WEAPONS[primary];
+    const side = WEAPONS[secondary];
+    const a = actor(primary, { secondary });
+    a.step(FIRE, 1); // one round gone: "untouched" is checked against real counts
+    a.step(0, 1);
+    const { weapons, ammo, reserve } = a.state;
+    const before = JSON.stringify([weapons, ammo, reserve]);
+    a.cmd.slot = KNIFE_SLOT;
+    a.step(0, 1);
+    const t = a.tick;
+    assert.ok(a.out.switchStart && a.out.switchTo === KNIFE_SLOT && a.state.nextSlot === KNIFE_SLOT && a.state.slot === 0, `${primary}: the switch to the knife starts`);
+    assert.equal(a.state.switchTimer, gun.holsterTime, 'the gun holsters first');
+    const h = ticks(gun.holsterTime);
+    const d = ticks(MELEE.drawTime);
+    a.step(0, h - 1, (out, s) => assert.equal(s.slot, 0));
+    a.step(0, 1);
+    assert.ok(a.state.slot === KNIFE_SLOT && a.state.nextSlot === -1, 'the knife comes up when the holster ends');
+    assert.equal(a.state.switchTimer, MELEE.drawTime);
+    assert.deepEqual([heldWeaponId(a.state), heldGunDef(a.state)], ['knife', null]);
+    a.step(FIRE, d - 1, (out, s) => assert.ok(!out.switchEnd && !out.meleeStart && !out.fired && s.switchTimer > 0, 'no attack while the knife is drawn'));
+    a.step(0, 1);
+    assert.ok(a.out.switchEnd && a.state.switchTimer === 0);
+    assert.deepEqual(a.when('switchEnd', t), [h + d], `the knife draws in MELEE.drawTime (${MELEE.drawTime} s)`);
+    // The gun arrays: the same objects, two long, the same contents.
+    assert.ok(a.state.weapons === weapons && a.state.ammo === ammo && a.state.reserve === reserve);
+    assertGunArrays(a.state, primary);
+    assert.equal(JSON.stringify([a.state.weapons, a.state.ammo, a.state.reserve]), before);
+    assert.equal(canFire(a.state), false, 'the knife fires no rounds');
+    // Back to the sidearm: the knife holsters in MELEE.holsterTime, the sidearm draws in its own time.
+    a.cmd.slot = 1;
+    a.step(0, 1);
+    const t2 = a.tick;
+    assert.ok(a.out.switchStart && a.out.switchTo === 1 && a.state.switchTimer === MELEE.holsterTime);
+    a.step(0, ticks(MELEE.holsterTime));
+    assert.ok(a.state.slot === 1 && a.state.switchTimer === side.drawTime);
+    a.step(0, ticks(side.drawTime));
+    assert.deepEqual(a.when('switchEnd', t2), [ticks(MELEE.holsterTime) + ticks(side.drawTime)]);
+    assert.ok(canFire(a.state));
+    a.step(FIRE, 1);
+    assert.ok(a.out.fired && a.out.shot.weapon === secondary);
+    const [w0, ammo0, reserve0] = JSON.parse(before);
+    assert.deepEqual([[...a.state.weapons], [...a.state.ammo], [...a.state.reserve]], [w0, [ammo0[0], ammo0[1] - 1], reserve0], 'only the sidearm round is spent');
+  }
+});
+
+test('on the knife, fire is a slash and ADS a stab; each strikes once at its strike delay', { skip }, () => {
+  for (const [button, kind, name] of [[FIRE, MELEE_KIND.SLASH, 'slash'], [ADS, MELEE_KIND.STAB, 'stab']]) {
+    const p = meleeParams(kind);
+    const strikeAt = p.cooldown - p.strikeDelay;
+    const a = drawKnife(actor('kr7'));
+    // Held through the whole attack and well past its cooldown: one press, one attack.
+    a.step(button, 1);
+    const t = a.tick;
+    assert.ok(a.out.meleeStart && a.out.reloadCancel === false, `${name}: starts on the press`);
+    assert.deepEqual([a.state.meleeKind, a.state.meleeTimer], [kind, p.cooldown], `${name}: meleeKind and its own cooldown`);
+    assert.ok(isMeleeSwinging(a.state));
+    let timerBefore = a.state.meleeTimer;
+    a.step(button, ticks(p.cooldown) * 2, (out, s, tick) => {
+      if (out.meleeStrike) {
+        assert.ok(timerBefore > strikeAt && s.meleeTimer <= strikeAt + 1e-9, `${name}: the strike is the tick meleeTimer crosses cooldown - strikeDelay`);
+        assert.equal(s.meleeKind, kind, `${name}: the strike knows its kind`);
+      }
+      // The hands are busy for exactly swingTime: no shot, no aim, no second attack.
+      assert.equal(isMeleeSwinging(s), tick - t < ticks(p.swingTime), `${name}: swinging ${tick - t} ticks after the start`);
+      assert.ok(!out.fired && !s.aiming && !out.meleeStart);
+      timerBefore = s.meleeTimer;
+    });
+    assert.deepEqual(a.when('meleeStrike', t), [ticks(p.strikeDelay)], `${name}: one strike, strikeDelay (${p.strikeDelay} s) after the start`);
+    assert.equal(a.count('meleeStart', t), 0, `${name}: holding the button does not repeat the attack`);
+    assert.equal(a.state.meleeTimer, 0);
+    // Released and pressed again: the next one.
+    a.step(0, 1);
+    a.step(button, 1);
+    assert.ok(a.out.meleeStart && a.state.meleeKind === kind);
+    a.step(0, ticks(p.cooldown));
+    assert.deepEqual([a.count('meleeStart'), a.count('meleeStrike')], [2, 2]);
+    assertGunArrays(a.state, name);
+  }
+  // The cooldown is the attack's own: a slash can follow a slash after 0.5 s, the stab only after 1.05 s.
+  const slash = meleeParams(MELEE_KIND.SLASH);
+  const stab = meleeParams(MELEE_KIND.STAB);
+  const b = drawKnife(actor('kr7'));
+  b.step(FIRE, 1);
+  b.step(0, ticks(slash.cooldown) - 2);
+  b.step(ADS, 1);
+  assert.ok(!b.out.meleeStart, 'still cooling down from the slash');
+  b.step(0, 1);
+  b.step(ADS, 1);
+  assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.STAB, 'the stab follows the slash cooldown');
+  b.step(0, ticks(stab.cooldown) - 2);
+  b.step(FIRE, 1);
+  assert.ok(!b.out.meleeStart, 'still cooling down from the stab');
+  // FIRE and ADS pressed on the same tick: fire wins (the slash).
+  b.step(0, 1);
+  b.step(FIRE | ADS, 1);
+  assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.SLASH);
+});
+
+test('on the knife there is no ADS, no reload and no shot', { skip }, () => {
+  const a = drawKnife(actor('kr7'));
+  // Partly and fully empty magazines: on a gun either would reload (the empty one by itself).
+  a.state.ammo[0] = 0;
+  a.state.ammo[1] = 3;
+  const before = JSON.stringify([a.state.ammo, a.state.reserve]);
+  const quiet = (out, s) => {
+    assert.ok(!s.aiming && s.adsProgress === 0 && !out.adsIn && !out.adsOut, 'no ADS on the knife');
+    assert.ok(s.reloadPhase === RELOAD.NONE && !out.reloadStart && !out.reloadInsert && !out.dryFire, 'no reload on the knife');
+    assert.ok(!out.fired && !out.cycleStart && s.fireBuffer === 0, 'no shot on the knife');
+  };
+  // ADS held far past the stab it starts (1.05 s): the hands are free again, and still no aim.
+  const stab = meleeParams(MELEE_KIND.STAB);
+  a.step(ADS, 1, quiet);
+  assert.ok(a.out.meleeStart && a.state.meleeKind === MELEE_KIND.STAB, 'the ADS press is the stab');
+  a.step(ADS, ticks(stab.cooldown) * 2 + 30, quiet);
+  assert.equal(a.count('meleeStart'), 1);
+  assert.ok(!isMeleeSwinging(a.state) && a.state.meleeTimer === 0);
+  // R alone, R with ADS held, R between fire presses: nothing.
+  a.step(0, 1, quiet);
+  a.step(RELOAD_BTN, 30, quiet);
+  for (let i = 0; i < 240; i++) a.step(i % 4 === 0 ? FIRE | RELOAD_BTN : i % 4 === 2 ? RELOAD_BTN | ADS : 0, 1, quiet);
+  assert.ok(a.count('meleeStart') > 3, 'the presses did attack');
+  assert.equal(JSON.stringify([a.state.ammo, a.state.reserve]), before, 'not a round moved');
+  assertGunArrays(a.state);
+  assert.deepEqual([canFire(a.state), reloadProgress(a.state), currentSpread(a.state)], [false, 0, 0]);
+  // Back on the primary, its empty magazine reloads by itself as soon as the gun is up.
+  a.step(0, ticks(MELEE.cooldown));
+  a.cmd.slot = 0;
+  a.step(0, 1 + ticks(MELEE.holsterTime) + ticks(WEAPONS.kr7.drawTime) + 1);
+  assert.ok(a.state.slot === 0 && a.state.reloadPhase === RELOAD.MAG && a.count('reloadStart') === 1);
+});
+
+test('V is a quick melee from any slot, the knife included', { skip }, () => {
+  for (const slot of [0, 1, KNIFE_SLOT]) {
+    const a = actor('kr7');
+    if (slot === KNIFE_SLOT) drawKnife(a);
+    else if (slot === 1) {
+      a.cmd.slot = 1;
+      a.step(0, 1 + ticks(WEAPONS.kr7.holsterTime) + ticks(WEAPONS.p9.drawTime));
+      assert.ok(a.state.slot === 1 && a.state.switchTimer === 0);
+    }
+    a.step(MELEE_BTN, 1);
+    const t = a.tick;
+    assert.ok(a.out.meleeStart, `slot ${slot}: V swings`);
+    assert.deepEqual([a.state.meleeKind, a.state.meleeTimer], [MELEE_KIND.QUICK, MELEE.cooldown], `slot ${slot}: a quick melee`);
+    a.step(0, ticks(MELEE.swingTime) - 1, (out, s) => assert.ok(isMeleeSwinging(s)));
+    a.step(0, 1);
+    assert.ok(!isMeleeSwinging(a.state), `slot ${slot}: the quick melee keeps its ${MELEE.swingTime} s swing`);
+    a.step(0, ticks(MELEE.cooldown));
+    assert.deepEqual(a.when('meleeStrike', t), [ticks(MELEE.strikeDelay)], `slot ${slot}: the quick strike`);
+    assert.equal(a.state.slot, slot, 'a quick melee keeps the weapon in the hands');
+    // V together with fire and ADS: still the quick melee (on the knife too).
+    a.step(0, 1);
+    a.step(MELEE_BTN | FIRE | ADS, 1);
+    assert.ok(a.out.meleeStart && a.state.meleeKind === MELEE_KIND.QUICK && !a.out.fired);
+  }
+  // V while the knife is still being drawn works, like V during any draw; the slash waits for the knife.
+  const b = actor('kr7');
+  b.cmd.slot = KNIFE_SLOT;
+  b.step(0, 1 + ticks(WEAPONS.kr7.holsterTime) + 2);
+  assert.ok(b.state.slot === KNIFE_SLOT && b.state.switchTimer > 0);
+  b.step(FIRE, 1);
+  assert.ok(!b.out.meleeStart, 'no slash during the draw');
+  b.step(MELEE_BTN, 1);
+  assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.QUICK, 'V during the draw');
+});
+
+test('a reload in progress is aborted by switching to the knife, nothing inserted is lost', { skip }, () => {
+  const def = WEAPONS.kr7;
+  // Before the insert: the magazine is untouched.
+  const a = actor('kr7');
+  a.state.ammo[0] = 7;
+  a.step(RELOAD_BTN, 1);
+  a.step(0, ticks(def.reloadAmmoAt) - 2);
+  assert.ok(a.state.reloadPhase === RELOAD.MAG && !a.state.reloadInserted);
+  a.cmd.slot = KNIFE_SLOT;
+  a.step(0, 1);
+  assert.ok(a.out.reloadCancel && a.out.switchStart && a.out.switchTo === KNIFE_SLOT && a.state.reloadPhase === RELOAD.NONE && a.state.reloadTimer === 0);
+  assert.deepEqual([a.state.ammo[0], a.state.reserve[0]], [7, def.reserve]);
+  // After the insert: the rounds stay in, on the knife and back on the gun.
+  const b = actor('kr7');
+  b.state.ammo[0] = 7;
+  b.step(RELOAD_BTN, 1);
+  b.step(0, ticks(def.reloadAmmoAt));
+  assert.ok(b.state.reloadInserted && b.state.reloadPhase === RELOAD.MAG);
+  const kept = [def.magSize, def.reserve - (def.magSize - 7)];
+  assert.deepEqual([b.state.ammo[0], b.state.reserve[0]], kept);
+  b.cmd.slot = KNIFE_SLOT;
+  b.step(0, 1);
+  assert.ok(b.out.reloadCancel && b.state.reloadPhase === RELOAD.NONE);
+  b.step(FIRE, ticks(def.holsterTime) + ticks(MELEE.drawTime) + 60);
+  assert.equal(b.state.slot, KNIFE_SLOT);
+  b.cmd.slot = 0;
+  b.step(0, 1 + ticks(MELEE.holsterTime) + ticks(def.drawTime));
+  assert.ok(b.state.slot === 0 && canFire(b.state));
+  assert.deepEqual([b.state.ammo[0], b.state.reserve[0]], kept);
+  assert.deepEqual([b.count('reloadStart'), b.count('reloadInsert'), b.count('reloadEnd')], [1, 1, 0]);
+  // A shell reload: the shells already loaded stay in.
+  const shell = WEAPONS.hammer;
+  const c = actor('hammer');
+  c.state.ammo[0] = 1;
+  c.step(RELOAD_BTN, 1);
+  c.step(0, ticks(shell.reloadStartTime) + ticks(shell.shellTime) * 2);
+  assert.ok(c.state.reloadPhase === RELOAD.SHELL_LOOP && c.state.ammo[0] > 1, 'some shells are in');
+  const shells = [c.state.ammo[0], c.state.reserve[0]];
+  c.cmd.slot = KNIFE_SLOT;
+  c.step(0, 1);
+  assert.ok(c.out.reloadCancel && c.state.reloadPhase === RELOAD.NONE);
+  assert.deepEqual([c.state.ammo[0], c.state.reserve[0]], shells);
+  assert.equal(c.state.ammo[0] + c.state.reserve[0], 1 + shell.reserve, 'no shell lost or made');
+});
+
+test('a grenade thrown from the knife slot returns the hands to the knife', { skip }, () => {
+  for (const [button, kind] of [[TACTICAL, EQUIP_KIND.TACTICAL], [LETHAL, EQUIP_KIND.LETHAL]]) {
+    const a = drawKnife(actor('kr7'));
+    const since = a.tick;
+    a.step(button, 1);
+    assert.equal(a.out.equipStart, kind);
+    // The whole throw: fire and ADS presses every tick do nothing, and the slot never changes.
+    for (let i = 0; i < 200 && a.state.equipPhase !== EQUIP_PHASE.NONE; i++) {
+      a.step(i % 2 ? FIRE : ADS, 1);
+      assert.ok(a.state.slot === KNIFE_SLOT && a.state.nextSlot === -1 && !a.out.meleeStart && !a.out.fired && !a.state.aiming, 'hands busy with the grenade');
+    }
+    assert.equal(a.count('thrown', since), 1);
+    assert.deepEqual([a.state.equipPhase, a.state.slot, a.state.switchTimer], [EQUIP_PHASE.NONE, KNIFE_SLOT, 0]);
+    assert.equal(heldWeaponId(a.state), 'knife', 'the hands come back to the knife');
+    assert.equal(a.count('switchStart', since) + a.count('switchEnd', since), 0, 'no weapon was drawn');
+    // And the knife is ready at once.
+    a.step(0, 1);
+    a.step(FIRE, 1);
+    assert.ok(a.out.meleeStart && a.state.meleeKind === MELEE_KIND.SLASH);
+  }
+});
+
+test('a spawn always starts on the primary', { skip }, () => {
+  const loadout = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
+  // Killed mid-slash with the knife out, then respawned.
+  const a = drawKnife(actor('kr7'));
+  a.step(FIRE, 1);
+  assert.ok(a.state.slot === KNIFE_SLOT && a.state.meleeKind === MELEE_KIND.SLASH && a.state.meleeTimer > 0);
+  killPlayerState(a.state);
+  assert.deepEqual([a.state.meleeTimer, a.state.meleeKind], [0, MELEE_KIND.QUICK], 'death stops the swing');
+  resetForSpawn(a.state, 0, 0, 0, EAST, loadout);
+  assert.deepEqual([a.state.slot, a.state.nextSlot, a.state.switchTimer], [0, -1, WEAPONS.kr7.drawTime], 'the primary is being drawn');
+  assert.equal(heldWeaponId(a.state), 'kr7');
+  // From any knife state at all: mid-holster towards the knife, or with the knife already up.
+  for (const [slot, nextSlot] of [[KNIFE_SLOT, -1], [0, KNIFE_SLOT], [KNIFE_SLOT, 1]]) {
+    const s = createPlayerState(3);
+    Object.assign(s, { alive: true, slot, nextSlot, switchTimer: 0.1, meleeKind: MELEE_KIND.STAB, meleeTimer: 0.5 });
+    resetForSpawn(s, 1, 0, 2, 0, loadout);
+    assert.deepEqual([s.slot, s.nextSlot, s.switchTimer, s.meleeKind, s.meleeTimer], [0, -1, WEAPONS.kr7.drawTime, MELEE_KIND.QUICK, 0], `from slot ${slot} / next ${nextSlot}`);
+  }
+});
+
+test('holding the knife the player moves at MELEE.speedMult', { skip }, () => {
+  const near = (v, want) => Math.abs(v - want) < 1e-9;
+  const a = drawKnife(actor('kr7'));
+  assert.equal(heldMobility(a.state), MELEE.speedMult);
+  a.step(FORWARD, 60);
+  assert.ok(near(hspeed(a.state), MOVE.WALK_SPEED * MELEE.speedMult), `walks at ${hspeed(a.state)}`);
+  a.step(FORWARD | SPRINT, 60);
+  assert.ok(a.state.sprinting && near(hspeed(a.state), MOVE.SPRINT_SPEED * MELEE.speedMult), `sprints at ${hspeed(a.state)}`);
+  a.step(FORWARD | CROUCH, 60);
+  assert.ok(a.state.crouched && !a.state.sliding && near(hspeed(a.state), MOVE.CROUCH_SPEED * MELEE.speedMult), `crouch-walks at ${hspeed(a.state)}`);
+  // A gun moves at its own mobility.
+  const b = actor('bulwark');
+  assert.equal(heldMobility(b.state), WEAPONS.bulwark.mobility);
+  b.step(FORWARD, 60);
+  assert.ok(near(hspeed(b.state), MOVE.WALK_SPEED * WEAPONS.bulwark.mobility));
+  assert.ok(MELEE.speedMult >= Math.max(...WEAPON_LIST.map((w) => w.mobility)), 'the knife is at least as quick as the quickest gun');
 });
 
 // ------------------------------------------------------------ grenades ----
@@ -835,6 +1126,7 @@ test('a grenade thrown while hugging a wall starts in free space and comes back 
 test('fuzz: random inputs never break ammo accounting, cadence, timers or the action protocol', { skip }, () => {
   const world = yard();
   const rng = mulberry32(600613);
+  let stabs = 0;
   for (const def of WEAPON_LIST) {
     const secondary = def.slotType === 'secondary' ? 'p9' : def.id === 'kr7' ? 'judge' : 'p9';
     const s = resetForSpawn(createPlayerState(11), 0, 0, 0, 0, { primary: def.id, secondary, tactical: rng() < 0.5 ? 'flash' : 'smoke' });
@@ -849,11 +1141,13 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
     let swings = 0;
     let strikes = 0;
     let buttons = 0;
+    const kinds = [0, 0, 0];
+    let knifeTicks = 0;
     for (let i = 1; i <= 25000; i++) {
       if (rng() < 0.1) {
         buttons = 0;
         for (const bit of [FORWARD, SPRINT, CROUCH, JUMP, FIRE, FIRE, ADS, RELOAD_BTN, MELEE_BTN, LETHAL, TACTICAL]) if (rng() < 0.25) buttons |= bit;
-        if (rng() < 0.15) cmd.slot = 1 - cmd.slot;
+        if (rng() < 0.15) cmd.slot = (cmd.slot + 1 + Math.floor(rng() * 2)) % 3; // primary, sidearm, knife
         cmd.yaw = rng() * 6 - 3;
         cmd.pitch = rng() - 0.5;
       }
@@ -862,7 +1156,8 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
       copyPlayerState(prev, s);
       stepPlayer(s, cmd, world, DT, resetSimOut(out));
       const label = `${def.id} tick ${i}`;
-      const slotDef = WEAPONS[s.weapons[s.slot]];
+      const slotDef = heldGunDef(s); // null while the knife is out
+      assertGunArrays(s, label);
       // Ammo: integers in range, and every round is accounted for.
       for (const k of [0, 1]) {
         assert.ok(Number.isInteger(s.ammo[k]) && s.ammo[k] >= 0 && s.ammo[k] <= WEAPONS[s.weapons[k]].magSize, `${label}: ammo[${k}] = ${s.ammo[k]}`);
@@ -870,6 +1165,7 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
       }
       if (out.fired) {
         const k = prev.slot;
+        assert.ok(k !== KNIFE_SLOT && slotDef !== null, `${label}: a shot from the knife`);
         fired[k]++;
         assert.equal(s.slot, k, `${label}: no shot on a tick that changes weapon`);
         assert.equal(out.shot.weapon, s.weapons[k]);
@@ -890,10 +1186,14 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
       for (const k of ['switchTimer', 'fireBuffer', 'sprintOutTimer', 'bloom', 'burstTimer', 'cycleTimer', 'reloadTimer', 'equipTimer', 'cookTimer', 'meleeTimer', 'burstShots', 'spawnProt']) {
         assert.ok(s[k] >= 0 && Number.isFinite(s[k]), `${label}: ${k} = ${s[k]}`);
       }
-      assert.ok(s.fireCooldown >= -DT - 1e-12 && s.fireCooldown <= slotDef.fireInterval + 1e-9, `${label}: fireCooldown ${s.fireCooldown}`);
-      assert.ok(s.fireBuffer <= FIRE_BUFFER && s.bloom <= slotDef.bloomMax + 1e-12 && s.meleeTimer <= MELEE.cooldown && s.cookTimer <= EQUIPMENT.frag.fuse + DT);
+      assert.ok(s.fireCooldown >= -DT - 1e-12 && s.fireCooldown <= (slotDef ? slotDef.fireInterval : 0) + 1e-9, `${label}: fireCooldown ${s.fireCooldown}`);
+      assert.ok(s.fireBuffer <= FIRE_BUFFER && s.bloom <= (slotDef ? slotDef.bloomMax : 0) + 1e-12 && s.meleeTimer <= meleeParams(s.meleeKind).cooldown && s.cookTimer <= EQUIPMENT.frag.fuse + DT);
+      if (s.slot === KNIFE_SLOT) {
+        knifeTicks++;
+        assert.ok(!s.aiming && s.adsProgress === 0 && s.reloadPhase === RELOAD.NONE && s.fireBuffer === 0 && !out.dryFire && !out.reloadStart, `${label}: the knife has no ADS, reload or trigger`);
+      }
       // Reload protocol.
-      if (out.reloadStart) assert.ok(prev.reloadPhase === RELOAD.NONE && s.reloadPhase !== RELOAD.NONE && s.ammo[s.slot] < slotDef.magSize && s.reserve[s.slot] > 0, `${label}: reloadStart`);
+      if (out.reloadStart) assert.ok(slotDef !== null && prev.reloadPhase === RELOAD.NONE && s.reloadPhase !== RELOAD.NONE && s.ammo[s.slot] < slotDef.magSize && s.reserve[s.slot] > 0, `${label}: reloadStart`);
       if (out.reloadEnd) assert.ok(prev.reloadPhase !== RELOAD.NONE && s.reloadPhase === RELOAD.NONE, `${label}: reloadEnd`);
       if (out.reloadCancel) assert.ok(prev.reloadPhase !== RELOAD.NONE, `${label}: reloadCancel`);
       if (out.reloadInsert) assert.ok(prev.reloadPhase !== RELOAD.NONE && s.ammo[prev.slot] > prev.ammo[prev.slot] - (out.fired ? 1 : 0), `${label}: reloadInsert`);
@@ -907,7 +1207,7 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
       if (prev.slot !== s.slot) {
         assert.ok(prev.nextSlot === s.slot && s.adsProgress === 0 && s.bloom === 0 && s.cycleTimer === 0, `${label}: slot change`);
         // (the player may already have asked for the other weapon again: then the new holster starts at once)
-        if (!out.switchStart) assert.ok(s.nextSlot === -1 && s.switchTimer === slotDef.drawTime, `${label}: the draw starts`);
+        if (!out.switchStart) assert.ok(s.nextSlot === -1 && s.switchTimer === (slotDef ? slotDef.drawTime : MELEE.drawTime), `${label}: the draw starts`);
       }
       if (out.switchEnd) assert.ok(prev.nextSlot < 0 && prev.switchTimer > 0, `${label}: switchEnd`);
       // Equipment and melee protocol.
@@ -921,7 +1221,12 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
         assert.ok(s.lethalCount === prev.lethalCount && s.tacticalCount === prev.tacticalCount);
       }
       if (out.equipStart) assert.ok(prev.equipPhase === EQUIP_PHASE.NONE && s.equipKind === out.equipStart && prev.switchTimer <= DT + 1e-9, `${label}: equipStart`);
-      if (out.meleeStart) swings++;
+      if (out.meleeStart) {
+        swings++;
+        kinds[s.meleeKind]++;
+        assert.equal(s.meleeTimer, meleeParams(s.meleeKind).cooldown, `${label}: meleeStart`);
+        if (s.meleeKind !== MELEE_KIND.QUICK) assert.ok(s.slot === KNIFE_SLOT && s.switchTimer === 0, `${label}: a slash or stab needs the knife up`);
+      }
       if (out.meleeStrike) strikes++;
       assert.ok(swings - strikes === 0 || swings - strikes === 1, `${label}: one strike per swing`);
       if (out.dryFire) assert.ok(s.ammo[prev.slot] === 0 || out.reloadInsert || out.reloadStart, `${label}: dryFire`);
@@ -929,7 +1234,11 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
     assert.ok(fired[0] + fired[1] > 20, `${def.id}: the fuzz did shoot (${fired})`);
     assert.equal(throws, 1 + EQUIPMENT[s.tactical].count, `${def.id}: every grenade was thrown exactly once`);
     assert.ok(swings > 10);
+    assert.ok(knifeTicks > 2000 && kinds[MELEE_KIND.SLASH] > 10 && kinds[MELEE_KIND.STAB] > 0 && kinds[MELEE_KIND.QUICK] > 10, `${def.id}: the fuzz used the knife (${knifeTicks} ticks, kinds ${kinds})`);
+    stabs += kinds[MELEE_KIND.STAB];
   }
+  // A stab needs an ADS press with no fire press on the knife, which this stream makes rare.
+  assert.ok(stabs > 20, `stabs across the arsenal: ${stabs}`);
 });
 
 test('stepWeapons alone needs no world and no movement step', { skip }, () => {

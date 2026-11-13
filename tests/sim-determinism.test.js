@@ -10,7 +10,7 @@ import {
 } from '../shared/sim/playerSim.js';
 import { createWorld } from '../shared/sim/world.js';
 import { loadMap } from '../shared/maps/index.js';
-import { BUTTON, BUTTON_MASK, DT, MOVE, SOLID, RELOAD, EQUIP_PHASE, PITCH_LIMIT } from '../shared/constants.js';
+import { BUTTON, BUTTON_MASK, DT, MOVE, SOLID, RELOAD, EQUIP_PHASE, PITCH_LIMIT, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
 import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, MELEE } from '../shared/weapons.js';
 import { mulberry32, roundTo, wrapAngle } from '../shared/math.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -19,7 +19,7 @@ import * as pose from '../shared/pose.js';
 const st = simStatus();
 const skip = st.all ? false : `placeholder sim: ${st.placeholders.join(', ')}`;
 
-/** A seeded stream of plausible-but-hostile InputCmds: held keys, taps, spins, slot flips. */
+/** A seeded stream of plausible-but-hostile InputCmds: held keys, taps, spins, slot flips (the knife included). */
 function cmdStream(seed) {
   const rng = mulberry32(seed);
   const cmd = createInputCmd();
@@ -50,7 +50,7 @@ function cmdStream(seed) {
       turn = rng() < 0.6 ? 0 : (rng() - 0.5) * 0.25;
       if (rng() < 0.3) yaw = rng() * 6.28 - 3.14;
       if (rng() < 0.3) pitch = (rng() - 0.5) * 2.4;
-      if (rng() < 0.1) slot = 1 - slot;
+      if (rng() < 0.1) slot = (slot + 1 + Math.floor(rng() * 2)) % 3; // primary, sidearm, knife (slot 2)
     }
     yaw = wrapAngle(yaw + turn);
     cmd.seq = seq;
@@ -155,6 +155,8 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
   let snaps = 0;
   let landings = 0;
   let shots = 0;
+  let knifeTicks = 0;
+  let knifeAttacks = 0;
   let maxY = 0;
   for (let ep = 0; ep < EPISODES; ep++) {
     const sp = spawns[ep % spawns.length];
@@ -202,6 +204,8 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
       if (out.stepY < 0) snaps++;
       if (out.landed) landings++;
       if (out.fired) shots++;
+      if (s.slot === KNIFE_SLOT) knifeTicks++;
+      if (out.meleeStart && s.meleeKind !== MELEE_KIND.QUICK) knifeAttacks++;
       if (s.y > maxY) maxY = s.y;
       assert.equal(s.lastSeq, i);
       assert.equal(s.prevButtons, cmd.buttons);
@@ -216,6 +220,7 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
   assert.ok(snaps > 50, `ground snaps happened (${snaps})`);
   assert.ok(landings > 200, `landings happened (${landings})`);
   assert.ok(shots > 500, `shots happened (${shots})`);
+  assert.ok(knifeTicks > 20000 && knifeAttacks > 200, `the knife was out (${knifeTicks} ticks) and used (${knifeAttacks} slashes and stabs)`);
   assert.ok(maxY > 1.4, `somebody climbed something (max y ${maxY.toFixed(2)})`);
 });
 

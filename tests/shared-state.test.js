@@ -2,15 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PLAYER_STATE_FIELDS, createPlayerState, copyPlayerState, clonePlayerState, playerStatesEqual, resetForSpawn, killPlayerState,
-  activeWeapon, activeWeaponId, playerFlags, createInputCmd, copyInputCmd, createSimOut, resetSimOut, equipmentForKind,
+  activeWeapon, activeWeaponId, heldWeaponId, heldGunDef, heldMobility, slotWeaponId, playerFlags, createInputCmd, copyInputCmd, createSimOut, resetSimOut, equipmentForKind,
 } from '../shared/playerState.js';
 import * as playerSim from '../shared/sim/playerSim.js';
 import { stepMovement, canStand } from '../shared/sim/movement.js';
 import { stepWeapons, currentSpread, canFire, reloadProgress, isMeleeSwinging } from '../shared/sim/weaponSim.js';
 import { CollisionWorld, createWorld, createMoveResult, createRayHit, createBulletTrace, traceDamageMul } from '../shared/sim/world.js';
 import { rayVsPlayer, rayNearPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
-import { BUTTON, BUTTON_MASK, DT, HEALTH_MAX, SPAWN_PROTECTION, PFLAG, RELOAD, EQUIP_KIND, EQUIP_PHASE, MAX_PENETRATIONS, RAY } from '../shared/constants.js';
-import { WEAPONS, EQUIPMENT } from '../shared/weapons.js';
+import { BUTTON, BUTTON_MASK, DT, HEALTH_MAX, SPAWN_PROTECTION, PFLAG, RELOAD, EQUIP_KIND, EQUIP_PHASE, MAX_PENETRATIONS, RAY, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
+import { WEAPONS, EQUIPMENT, MELEE } from '../shared/weapons.js';
 import { loadMap } from '../shared/maps/index.js';
 
 const LOADOUT = { primary: 'hammer', secondary: 'judge', tactical: 'smoke' };
@@ -86,6 +86,27 @@ test('resetForSpawn equips the loadout and keeps identity', () => {
   assert.equal(equipmentForKind(s, EQUIP_KIND.NONE), null);
 });
 
+test('the held-weapon helpers know the knife (slot 2); the old names are aliases', () => {
+  const s = resetForSpawn(createPlayerState(3), 0, 0, 0, 0, LOADOUT);
+  assert.equal(s.meleeKind, MELEE_KIND.QUICK);
+  assert.deepEqual([heldWeaponId(s), heldGunDef(s), heldMobility(s)], ['hammer', WEAPONS.hammer, WEAPONS.hammer.mobility]);
+  s.slot = 1;
+  assert.deepEqual([heldWeaponId(s), heldGunDef(s), heldMobility(s)], ['judge', WEAPONS.judge, WEAPONS.judge.mobility]);
+  s.slot = KNIFE_SLOT;
+  assert.deepEqual([heldWeaponId(s), heldGunDef(s), heldMobility(s)], ['knife', null, MELEE.speedMult]);
+  assert.deepEqual([slotWeaponId(s, 0), slotWeaponId(s, 1), slotWeaponId(s, KNIFE_SLOT)], ['hammer', 'judge', 'knife']);
+  assert.deepEqual([s.weapons.length, s.ammo.length, s.reserve.length], [2, 2, 2], 'the knife has no gun-array entry');
+  assert.equal(activeWeaponId, heldWeaponId);
+  assert.equal(activeWeapon, heldGunDef);
+  // meleeKind is a plain networked number, stopped by death like the timer.
+  assert.deepEqual(PLAYER_STATE_FIELDS.find((f) => f[0] === 'meleeKind'), ['meleeKind', 'n', 0]);
+  assert.equal(PLAYER_STATE_FIELDS[PLAYER_STATE_FIELDS.length - 1][0], 'meleeKind', 'appended: the wire order of every older field is kept');
+  s.meleeKind = MELEE_KIND.STAB;
+  s.meleeTimer = 0.4;
+  killPlayerState(s);
+  assert.deepEqual([s.meleeKind, s.meleeTimer], [MELEE_KIND.QUICK, 0]);
+});
+
 test('killPlayerState stops everything but keeps the position', () => {
   const s = resetForSpawn(createPlayerState(2), 4, 0, 5, 0, LOADOUT);
   Object.assign(s, { vx: 3, adsProgress: 1, bloom: 0.02, reloadPhase: RELOAD.SHELL_LOOP, equipPhase: EQUIP_PHASE.COOK, cookTimer: 1, sprinting: true });
@@ -129,7 +150,7 @@ test('InputCmd and SimOut containers', () => {
 // The checks below only use behaviour that is true for the placeholder sim AND
 // must stay true for the real one.
 test('sim modules export the contract surface', async () => {
-  for (const name of ['stepPlayer', 'createPlayerState', 'copyPlayerState', 'clonePlayerState', 'playerStatesEqual', 'resetForSpawn', 'killPlayerState', 'createSimOut', 'resetSimOut', 'createInputCmd', 'copyInputCmd', 'playerFlags', 'activeWeapon', 'activeWeaponId', 'PLAYER_STATE_FIELDS']) {
+  for (const name of ['stepPlayer', 'createPlayerState', 'copyPlayerState', 'clonePlayerState', 'playerStatesEqual', 'resetForSpawn', 'killPlayerState', 'createSimOut', 'resetSimOut', 'createInputCmd', 'copyInputCmd', 'playerFlags', 'activeWeapon', 'activeWeaponId', 'heldWeaponId', 'heldGunDef', 'heldMobility', 'slotWeaponId', 'PLAYER_STATE_FIELDS']) {
     assert.ok(name in playerSim, `playerSim.${name}`);
   }
   for (const fn of [stepMovement, canStand, stepWeapons, currentSpread, canFire, reloadProgress, isMeleeSwinging, createWorld, createMoveResult, createRayHit, createBulletTrace, traceDamageMul, rayVsPlayer, rayNearPlayer, createPlayerHit]) {

@@ -4,7 +4,7 @@
 
 import { MAX_PEN_PATH, PEN_MIN_DAMAGE_MUL, ZONE, MOVE, SMOKE_BLOCK_FRACTION } from './constants.js';
 import { clamp, clamp01, lerp, smoothstep, hash2, hashToUnit, distPointSegment, detSinCos, TAU, DEG2RAD, RAD2DEG } from './math.js';
-import { EQUIPMENT } from './weapons.js';
+import { EQUIPMENT, MELEE } from './weapons.js';
 
 /** @typedef {import('./types.js').Vec3Like} Vec3Like */
 /** @typedef {import('./types.js').WeaponDef} WeaponDef */
@@ -302,12 +302,14 @@ export function segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTime
 // ------------------------------------------------------------- speeds -----
 /**
  * Target ground speed for a movement state (before acceleration).
- * @param {WeaponDef} def active weapon
+ * @param {WeaponDef|null} def the gun in the hands (heldGunDef); null for the
+ *   knife, which moves at MELEE.speedMult (= heldMobility) and has no ADS
  * @param {boolean} sprinting @param {boolean} crouched
  * @param {number} adsProgress 0..1
  */
 export function moveSpeed(def, sprinting, crouched, adsProgress) {
   const base = crouched ? MOVE.CROUCH_SPEED : sprinting ? MOVE.SPRINT_SPEED : MOVE.WALK_SPEED;
+  if (def === null) return base * MELEE.speedMult;
   return base * def.mobility * lerp(1, def.adsMoveMult, clamp01(adsProgress));
 }
 /**

@@ -356,7 +356,9 @@ path).
 Runtime companions (all fully implemented, see 5.7):
 `shared/playerState.js` (`PLAYER_STATE_FIELDS`, `createPlayerState`, `copyPlayerState`,
 `clonePlayerState`, `playerStatesEqual`, `resetForSpawn`, `killPlayerState`, `playerFlags`,
-`activeWeapon`, `createInputCmd`, `copyInputCmd`, `createSimOut`, `resetSimOut`),
+`heldWeaponId`, `heldGunDef`, `heldMobility`, `slotWeaponId` (the held-weapon helpers that know the
+knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createInputCmd`,
+`copyInputCmd`, `createSimOut`, `resetSimOut`),
 `shared/constants.js` (every enum and tuning constant; digest in 13.1).
 
 ```js
@@ -512,17 +514,35 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {number} loudness        metres at which bots hear the detonation
  */
 /**
+ * One knife attack (meleeParams(kind) in shared/weapons.js): QUICK (the V
+ * melee, the top-level MeleeDef numbers), SLASH or STAB.
+ * @typedef {Object} MeleeAttackDef
+ * @property {number} damage
+ * @property {number} reach        metres from the eye
+ * @property {number} halfAngle    cone half-angle (rad)
+ * @property {number} cooldown     seconds from this attack's start until any melee may start again
+ * @property {number} swingTime    seconds the swing occupies the hands (no fire / ADS / reload / throw / switch)
+ * @property {number} strikeDelay  seconds from the start to the hit test (meleeStrike)
+ */
+/**
+ * The knife: the quick melee (V, from any weapon) and weapon 3 (KNIFE_SLOT).
  * @typedef {Object} MeleeDef
  * @property {'knife'} id
  * @property {string} name
  * @property {string} desc
- * @property {number} reach        metres from the eye
- * @property {number} halfAngle    cone half-angle (rad)
- * @property {number} damage
- * @property {number} cooldown     seconds between swings
- * @property {number} swingTime    seconds the swing occupies the hands (no fire / ADS / reload / throw)
- * @property {number} strikeDelay  seconds from swing start to the hit test
+ * @property {number} reach        quick melee: metres from the eye
+ * @property {number} halfAngle    quick melee: cone half-angle (rad)
+ * @property {number} damage       quick melee
+ * @property {number} cooldown     quick melee: seconds between swings
+ * @property {number} swingTime    quick melee: seconds the swing occupies the hands (no fire / ADS / reload / throw)
+ * @property {number} strikeDelay  quick melee: seconds from swing start to the hit test
  * @property {number} loudness
+ * @property {number} drawTime     seconds to bring the knife up as weapon 3
+ * @property {number} holsterTime  seconds to put it away for a gun
+ * @property {number} speedMult    movement speed factor while the knife is out (a gun's `mobility`)
+ * @property {number} backstabCos  a slash or stab is a back-stab (lethal) when the attacker's facing and the victim's are closer than this cosine
+ * @property {MeleeAttackDef} slash  fire with the knife out
+ * @property {MeleeAttackDef} stab   ADS with the knife out
  */
 
 // ================================================================== world ===
@@ -732,7 +752,7 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {number} buttons  BUTTON.* bits
  * @property {number} yaw      radians, rounded to ANGLE_DECIMALS, wrapped to (-PI, PI]
  * @property {number} pitch    radians, rounded, clamped to +-PITCH_LIMIT
- * @property {0|1} slot        weapon slot the player wants active
+ * @property {0|1|2} slot      weapon slot the player wants active (2 = KNIFE_SLOT)
  * @property {number} rt       server time (integer ms) remote players were rendered at
  */
 /**
@@ -776,13 +796,13 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {number} groundSurface   surface index under the feet, -1 airborne
  * @property {number} prevButtons     buttons of the previous cmd (edge detection)
  * @property {number} lastSeq         seq of the last cmd applied
- * @property {[WeaponId, WeaponId]} weapons  slot 0 primary, slot 1 secondary
+ * @property {[WeaponId, WeaponId]} weapons  slot 0 primary, slot 1 secondary (the knife, slot 2, has no entry)
  * @property {'flash'|'smoke'} tactical
- * @property {0|1} slot               weapon currently in the hands
- * @property {-1|0|1} nextSlot        slot being switched to while holstering, else -1
+ * @property {0|1|2} slot             weapon currently in the hands: 0 primary, 1 secondary, 2 the knife (KNIFE_SLOT)
+ * @property {-1|0|1|2} nextSlot      slot being switched to while holstering, else -1
  * @property {number} switchTimer     seconds left of the holster (nextSlot >= 0) or draw (nextSlot < 0)
- * @property {[number, number]} ammo      rounds in the magazine per slot
- * @property {[number, number]} reserve   reserve rounds per slot
+ * @property {[number, number]} ammo      rounds in the magazine per gun slot
+ * @property {[number, number]} reserve   reserve rounds per gun slot
  * @property {number} fireCooldown    seconds until the next shot is allowed, counted down at the START of each tick (may dip to -DT to keep the average rate exact)
  * @property {number} fireBuffer      seconds a buffered trigger press stays valid (any fire mode; frozen during sprint-out and SHELL_END)
  * @property {number} sprintOutTimer  seconds until firing is allowed after sprinting
@@ -802,7 +822,8 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {number} equipKind       EQUIP_KIND.* being cooked / thrown
  * @property {number} equipTimer      seconds ELAPSED in the current equip phase
  * @property {number} cookTimer       seconds the frag has been cooking
- * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > 0)
+ * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > cooldown - swingTime of meleeKind)
+ * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -858,8 +879,8 @@ Runtime companions (all fully implemented, see 5.7):
  * @property {boolean} switchEnd      new weapon is up and ready
  * @property {boolean} adsIn          aiming began (state.aiming false -> true); always followed by exactly one adsOut
  * @property {boolean} adsOut         aiming ended (state.aiming true -> false), whatever adsProgress had reached
- * @property {boolean} meleeStart     swing began
- * @property {boolean} meleeStrike    hit test moment (strikeDelay after the start)
+ * @property {boolean} meleeStart     swing began (which attack: state.meleeKind)
+ * @property {boolean} meleeStrike    hit test moment (strikeDelay of state.meleeKind after the start)
  * @property {number} equipStart      EQUIP_KIND.* that began cooking / winding up this tick, else 0
  * @property {boolean} thrown
  * @property {ThrowAction} throwAction valid when thrown
@@ -1642,10 +1663,10 @@ same way, so a vanished client never lingers as a ghost.
 | 17 | `tacSprinting` | `b` | 40 | `slot` | `n` | 64 | `equipTimer` | `n` |
 | 18 | `tacCharge` | `n` | 41 | `nextSlot` | `n` | 65 | `cookTimer` | `n` |
 | 19 | `sliding` | `b` | 42 | `switchTimer` | `n` | 66 | `meleeTimer` | `n` |
-| 20 | `slideTimer` | `n` | 43–44 | `ammo` | `n2` |  |  |  |
+| 20 | `slideTimer` | `n` | 43–44 | `ammo` | `n2` | 67 | `meleeKind` | `n` |
 | 21 | `slideCooldown` | `n` | 45–46 | `reserve` | `n2` |  |  |  |
 
-Total wire length: 67 elements.
+Total wire length: 68 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -1838,7 +1859,8 @@ export function canStand(state, world) -> boolean      // head clearance for the
 Rules (constants are `MOVE.*`; `def` = the active weapon):
 
 1. **Wish direction** from FORWARD/BACK/LEFT/RIGHT relative to `cmd.yaw`, normalised. Target
-   speed = `moveSpeed(def, sprinting, crouched, adsProgress)` (`shared/ballistics.js`), times
+   speed = `moveSpeed(def, sprinting, crouched, adsProgress)` (`shared/ballistics.js`; `def =
+   heldGunDef(state)`, `null` with the knife out, which moves at `MELEE.speedMult`), times
    `BACK_MULT` when moving backward (no forward component), times `STRAFE_MULT` for a pure strafe.
 2. **Sprint** is active while: SPRINT and FORWARD held, BACK not held, on the ground (at the
    start of the tick), not crouched, not sliding, FIRE and ADS not held, `fireBuffer <= 0` (a
@@ -1954,10 +1976,16 @@ export function stepWeapons(state, cmd, dt, out) -> void
 export function currentSpread(state) -> number      // radians; exactly what the next shot would use
 export function canFire(state) -> boolean           // a trigger pull this tick would fire
 export function reloadProgress(state) -> number     // 0..1
-export function isMeleeSwinging(state) -> boolean   // meleeTimer > MELEE.cooldown - MELEE.swingTime
+export function isMeleeSwinging(state) -> boolean   // meleeTimer > p.cooldown - p.swingTime, p = meleeParams(meleeKind)
 ```
 
-`def = WEAPONS[state.weapons[state.slot]]`. "Press edge" of button B means
+`def = heldGunDef(state)`: the gun in the hands, or `null` while the knife is out. **Three weapon
+slots:** 0 and 1 are the guns of `weapons` / `ammo` / `reserve` (which stay two long); `KNIFE_SLOT`
+(2) is the knife, with no entry in those arrays. With the knife out, fire is the **slash**, the ADS
+button the **stab** (rule 3), there is no ADS (rule 5), no reload and no shot (rules 6 and 7 do
+nothing), `currentSpread` is 0, `canFire` and `reloadProgress` are `false` / 0, and the player moves
+at `MELEE.speedMult` (`moveSpeed(null, …)`, 5.2). Every reader of the held weapon goes through
+`heldWeaponId` / `heldGunDef` / `heldMobility` (`shared/playerState.js`). "Press edge" of button B means
 `(cmd.buttons & B) && !(state.prevButtons & B)`. "Hands busy" = `switchTimer > 0` or
 `equipPhase !== NONE` or melee swing or `mantleTimer > 0` (5.2 rule 12). Timings below are the contract the viewmodel, audio and HUD
 animate against; the order of evaluation inside one tick is the order of this list.
@@ -1978,23 +2006,33 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
    would lose 0.5° per fire interval.) So the crosshair opens over a burst up to `bloomMax`,
    stays open for `resetTime` after the trigger is released, then closes in a fraction of a
    second.
-   `sprintOutTimer = sprinting ? def.sprintOutTime : max(0, sprintOutTimer - dt)`.
+   `sprintOutTimer = sprinting ? def.sprintOutTime : max(0, sprintOutTimer - dt)` (0 for the knife,
+   which, like the quick melee, attacks straight out of a sprint).
    `fireBuffer` counts down to 0 **except while `sprintOutTimer > 0` or
    `reloadPhase === RELOAD.SHELL_END`**, when it keeps its value (those two delays always end in
    the buffered shot; every other delay only gets the plain `FIRE_BUFFER` window).
    `out.cycleStart` on the tick `cycleTimer` crosses from above `def.cycleTime` to at or below it.
-2. **Weapon switch**. Request = `cmd.slot !== state.slot` while `nextSlot < 0`,
+2. **Weapon switch**. Request = `cmd.slot !== state.slot`, `cmd.slot` one of 0, 1, `KNIFE_SLOT`
+   (anything else is ignored), while `nextSlot < 0`,
    `equipPhase === NONE`, no melee swing. On request: abort any reload (`out.reloadCancel`),
-   `nextSlot = cmd.slot`, `switchTimer = def.holsterTime`, `out.switchStart`,
-   `out.switchTo = cmd.slot`. A holster cannot be cancelled. When a holster ends
+   `nextSlot = cmd.slot`, `switchTimer = def.holsterTime` (`MELEE.holsterTime` from the knife),
+   `out.switchStart`, `out.switchTo = cmd.slot`. A holster cannot be cancelled. When a holster ends
    (`nextSlot >= 0`, timer 0): `slot = nextSlot`, `nextSlot = -1`,
-   `switchTimer = newDef.drawTime`, and `fireCooldown`, `cycleTimer`, `bloom`, `burstShots`,
-   `adsProgress`, `fireBuffer` reset to 0. When a draw ends: `out.switchEnd`. The weapon is usable
-   only while `switchTimer <= 0`. (After a spawn the primary is being drawn.)
-3. **Melee**. MELEE press edge with `meleeTimer <= 0`, `equipPhase === NONE`, `nextSlot < 0`, `mantleTimer <= 0`:
-   `meleeTimer = MELEE.cooldown`, `out.meleeStart`, abort any reload (`out.reloadCancel`).
-   `out.meleeStrike` on the tick `meleeTimer` crosses `MELEE.cooldown - MELEE.strikeDelay`.
-   While swinging (`isMeleeSwinging`): no fire, ADS, reload, throw or switch.
+   `switchTimer = newDef.drawTime` (`MELEE.drawTime` for the knife), and `fireCooldown`,
+   `cycleTimer`, `bloom`, `burstShots`, `adsProgress`, `fireBuffer` reset to 0. When a draw ends:
+   `out.switchEnd`. The weapon is usable only while `switchTimer <= 0`. (After a spawn the primary
+   is being drawn, whatever was held at death: `resetForSpawn` sets `slot = 0`.)
+3. **Melee**. The attack kind comes from a press edge: MELEE (V) is `MELEE_KIND.QUICK` from any
+   slot, even during a draw; with the knife out and up (`slot === KNIFE_SLOT`, `switchTimer <= 0`),
+   FIRE is `SLASH` and, without a FIRE press, ADS is `STAB` (V wins over both, FIRE over ADS).
+   Holding a button does not repeat the attack. It starts when `meleeTimer <= 0`,
+   `equipPhase === NONE`, `nextSlot < 0`, `mantleTimer <= 0`: `meleeKind = kind`,
+   `meleeTimer = meleeParams(kind).cooldown`, `out.meleeStart`, abort any reload
+   (`out.reloadCancel`). `out.meleeStrike` on the tick `meleeTimer` crosses
+   `p.cooldown - p.strikeDelay` (`p = meleeParams(meleeKind)`); `meleeKind` keeps its value after
+   the attack, so the strike and the server know which one it was. While swinging
+   (`isMeleeSwinging`, the first `p.swingTime` of the attack): no fire, ADS, reload, throw or
+   switch. One `meleeTimer` serves every kind: no melee starts until the last one's cooldown ends.
 4. **Equipment**.
    - LETHAL press edge, `lethalCount > 0`, hands not busy: `equipPhase = COOK`,
      `equipKind = LETHAL`, `equipTimer = 0`, `cookTimer = 0`, `out.equipStart = EQUIP_KIND.LETHAL`,
@@ -2015,7 +2053,8 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
      shift is at most 0.11 m. (The viewmodel animates the hand; the grenade model simply appears
      at the launch point.)
    - `RECOVER`: at `THROW_RECOVER` → `equipPhase = NONE`, `equipKind = NONE`, `cookTimer = 0`.
-5. **ADS**. Wanted when ADS is held, hands not busy, not sprinting, `reloadPhase === NONE`.
+5. **ADS**. Wanted when ADS is held, a gun is in the hands (never with the knife: its ADS button is
+   the stab of rule 3), hands not busy, not sprinting, `reloadPhase === NONE`.
    `out.adsIn = wanted && !state.aiming`; `out.adsOut = !wanted && state.aiming`; then
    `state.aiming = wanted`. `adsProgress` moves toward 1 (wanted) or 0 at `1 / def.adsTime` per
    second. Because the events follow the stored `aiming` flag, every `adsIn` is followed by
@@ -2073,8 +2112,8 @@ angles with `recoilKick` after each predicted shot and the next cmds carry the k
 export function stepPlayer(state, cmd, world, dt, out) -> void
 // re-exports from shared/playerState.js:
 export { PLAYER_STATE_FIELDS, createPlayerState, copyPlayerState, clonePlayerState, playerStatesEqual,
-         resetForSpawn, killPlayerState, activeWeapon, activeWeaponId, playerFlags,
-         createInputCmd, copyInputCmd, createSimOut, resetSimOut };
+         resetForSpawn, killPlayerState, activeWeapon, activeWeaponId, heldWeaponId, heldGunDef,
+         heldMobility, slotWeaponId, playerFlags, createInputCmd, copyInputCmd, createSimOut, resetSimOut };
 // re-exports from shared/pose.js, for callers that already import the sim:
 export { getEyePos, eyeHeight };
 ```
@@ -3008,6 +3047,10 @@ modules read the current state from the getters in their `onMatchStart`.
 (`createSimEventEmitter(ctx.events.emit).emitStep(out, prev, state, world)`): `game` and the
 viewer's `mockGame` MUST call it and MUST NOT re-implement it. Order within one tick: `JUMP`,
 `LAND`, `SLIDE`, `FOOTSTEP`, then switch, melee, equipment, ADS, reload, fire, dry fire, cycle.
+The knife (slot 2) is `'knife'` in `fromId` / `toId` / `weaponId`; it has no reload, dry fire or
+cycle events. `LOCAL_CYCLE` names the gun held when the tick began (the timers rule runs before
+the switch, so a bolt or pump can finish on the tick another weapon comes up). Which melee attack
+a `LOCAL_MELEE` is: `state.meleeKind` (5.3 rule 3).
 
 ### 8.5 Combat — server-confirmed
 
@@ -4469,6 +4512,8 @@ FIRING_FLAG_MS = 150
 RELOAD = {NONE: 0, MAG: 1, SHELL_START: 2, SHELL_LOOP: 3, SHELL_END: 4}
 EQUIP_PHASE = {NONE: 0, COOK: 1, WINDUP: 2, RECOVER: 3}
 EQUIP_KIND = {NONE: 0, LETHAL: 1, TACTICAL: 2}
+KNIFE_SLOT = 2
+MELEE_KIND = {QUICK: 0, SLASH: 1, STAB: 2}
 STEP_KIND = {WALK: 0, SPRINT: 1, CROUCH: 2}
 FIRE_BUFFER = 0.1
 THROW_WINDUP = 0.18
@@ -4631,6 +4676,18 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | id | name | reach | halfAngle | damage | cooldown | swingTime | strikeDelay | loudness |
 |---|---|---|---|---|---|---|---|---|
 | knife | Combat Knife | 2 | 28° | 150 | 0.9 | 0.55 | 0.14 | 6 |
+
+The top-level numbers are the quick melee (V, `MELEE_KIND.QUICK`). As weapon 3 (`KNIFE_SLOT`) the
+knife draws in `drawTime` 0.3 s, holsters in `holsterTime` 0.15 s, moves at `speedMult` 1.08, and
+attacks with `meleeParams(kind)` (starting values, tuned in a bot match):
+
+| kind | button | damage | reach | halfAngle | cooldown | swingTime | strikeDelay |
+|---|---|---|---|---|---|---|---|
+| `SLASH` (`MELEE.slash`) | fire | 55 (two hits kill) | 2 | 32° | 0.5 | 0.38 | 0.1 |
+| `STAB` (`MELEE.stab`) | ADS | 150 | 2.3 | 18° | 1.05 | 0.75 | 0.32 |
+
+`backstabCos` 0.5: a slash or stab whose attacker faces within 60° of the victim's own facing
+kills (resolved by the server, 6.4).
 
 **Kill causes** (`CAUSE_IDS`, wire index = row)
 

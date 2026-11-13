@@ -295,6 +295,16 @@ export const RELOAD = Object.freeze({ NONE: 0, MAG: 1, SHELL_START: 2, SHELL_LOO
 export const EQUIP_PHASE = Object.freeze({ NONE: 0, COOK: 1, WINDUP: 2, RECOVER: 3 });
 /** PlayerState.equipKind values. */
 export const EQUIP_KIND = Object.freeze({ NONE: 0, LETHAL: 1, TACTICAL: 2 });
+/**
+ * PlayerState.slot of the knife, the third weapon. Slots 0 and 1 index the
+ * two gun arrays (`weapons`, `ammo`, `reserve`); the knife has no entry there.
+ */
+export const KNIFE_SLOT = 2;
+/**
+ * PlayerState.meleeKind values: which attack the running melee is. QUICK is
+ * the V melee from any weapon; SLASH (fire) and STAB (ADS) need the knife out.
+ */
+export const MELEE_KIND = Object.freeze({ QUICK: 0, SLASH: 1, STAB: 2 });
 /** SimOut.footstepKind values. */
 export const STEP_KIND = Object.freeze({ WALK: 0, SPRINT: 1, CROUCH: 2 });
 export const STEP_KIND_NAMES = Object.freeze(['walk', 'sprint', 'crouch']);
