@@ -259,7 +259,7 @@ test('reload sounds land on the first-person beats, for every gun, tactical and 
       if (def.reloadType === 'shell') {
         const end = def.reloadStartTime + def.magSize * def.shellTime;
         beats = shellEndBeats(def, empty).map((b) => ({ id: b.id, t: end + b.t }));
-      } else if (def.reloadStyle === 'cylinder') beats = cylinderBeats(def);
+      } else if (def.reloadStyle === 'cylinder') beats = cylinderBeats(def, empty);
       else beats = reloadPlan(def, empty).beats;
       let landed = 0;
       for (const c of reloadTimeline(def, empty)) {

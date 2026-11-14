@@ -175,9 +175,9 @@ const CYL_SWING = [
 
 /** When the palm hits the ejector rod (design seconds): the top of the slap. */
 const EJECT_AT = 0.65;
-/** Design seconds: the cylinder is fully out, and shut again. */
-const CYL_OUT = 0.38;
-const CYL_SHUT = 2.3;
+/** Design seconds: the cylinder is fully out, and shut again (read off the swing's keys). */
+const CYL_OUT = CYL_SWING.find((k) => k[1] === 1)[0];
+const CYL_SHUT = CYL_SWING[CYL_SWING.length - 1][0];
 /** The loader's twist after the insert (design seconds) and how far it turns. */
 const TWIST_END = CYL_A + 0.1 * CYL_D;
 const TWIST = (35 * Math.PI) / 180;
@@ -186,11 +186,12 @@ const TWIST = (35 * Math.PI) / 180;
  * The moments of a revolver reload a sound belongs to (seconds into the reload), sorted:
  * the cylinder out, the ejector stroke, the loader in on the insert tick, the cylinder shut.
  * @param {import('../../../shared/types.js').WeaponDef} def
+ * @param {boolean} [empty] the cylinder ran dry (the `reloadEmpty*` timings)
  * @returns {Array<{id: string, t: number}>}
  */
-export function cylinderBeats(def) {
-  const A = cylA(def, false);
-  const D = cylD(def, false);
+export function cylinderBeats(def, empty = false) {
+  const A = cylA(def, empty);
+  const D = cylD(def, empty);
   return [
     { id: 'cyl_open', t: toReal(CYL_OUT, A, D) },
     { id: 'cyl_eject', t: toReal(EJECT_AT, A, D) },

@@ -3,7 +3,8 @@
 // the start of the reload, each keyed to the sim's insert time A
 // (`reloadAmmoAt`, `reloadEmptyAmmoAt` on empty) and D = T - A, so the
 // magazine seats on the tick the rounds go in. `beats` are the moments a
-// sound belongs to (audio/mix.js keeps its own copy; a test holds them
+// sound belongs to, each read off the track key it names, never a second
+// copy of the number (audio/mix.js keeps its own copy; a test holds them
 // together). The hand-fed weapons (shells, the revolver) are in
 // reloadsHand.js.
 
@@ -84,151 +85,21 @@ function sortBeats(p) {
   p.beats.sort((a, b) => a.t - b.t);
 }
 
-// ------------------------------------------------------------------------------------
-// The plan every magazine gun shared before each got its own: magazine out to the pouch
-// and back, the support hand back to the fore-end, the bolt (charging handle) or slide on
-// an empty reload. The builders below start from it until each gun's own task replaces it.
+/** The last key of a track: when it comes to rest (the bolt home, the handle turned down). */
+function settles(track) {
+  return track[track.length - 1][0];
+}
 
-function legacy(p) {
-  const { A, D, empty, pistol, box, boltGun } = p;
-  const pullLen = box ? 0.17 : pistol ? 0.1 : 0.135;
-  p.away = pistol ? [-0.1, -0.42, -0.26] : box ? [-0.14, -0.33, -0.3] : [-0.2, -0.46, -0.24];
+/** The first key of a track at `v`: e.g. when the bolt is fully back. */
+function reaches(track, v) {
+  for (const k of track) if (k[1] === v) return k[0];
+  throw new Error(`the track never reaches ${v}`);
+}
 
-  if (pistol) {
-    // Thumbed free: the empty magazine falls clear; the fresh one comes up in the hand.
-    p.mag = [
-      [0, 0, 0, 0, EASE.LIN],
-      [0.09 * A, 0, 0, 0, EASE.LIN],
-      [0.3 * A, 0.5, 14, 0, EASE.IN],
-      [0.32 * A, pullLen, 0, 1, EASE.LIN],
-      [0.5 * A, pullLen, -6, 1, EASE.LIN],
-      [0.82 * A, pullLen, -4, 0, EASE.IO],
-      [0.86 * A, pullLen * 0.9, 0, 0, EASE.LIN],
-      [A, 0, 0, 0, EASE.SNAP],
-    ];
-    p.magHidden = [0.24 * A, 0.5 * A];
-  } else if (box) {
-    // The ammunition box: unhooked and carried down out of the frame, a fresh one straight
-    // back up (under the frame for well under a second), then rocked onto its mount.
-    p.mag = [
-      [0, 0, 0, 0, EASE.LIN],
-      [0.22 * A, 0, 0, 0, EASE.LIN],
-      [0.33 * A, pullLen * 0.6, 6, 0, EASE.IN],
-      [0.45 * A, pullLen, 22, 1, EASE.IO],
-      [0.53 * A, pullLen, 16, 1, EASE.LIN],
-      [0.63 * A, pullLen * 0.75, 15, 0.06, EASE.IO],
-      [0.76 * A, pullLen * 0.55, 9, 0, EASE.IO],
-      [0.9 * A, pullLen * 0.3, -3, 0, EASE.IO],
-      [A, 0, 0, 0, EASE.SNAP],
-    ];
-    p.magHidden = [0.43 * A, 0.56 * A];
-  } else {
-    const a = [0.25, 0.36, 0.36, 0.5, 0.62, 0.83, 0.87];
-    p.mag = [
-      [0, 0, 0, 0, EASE.LIN],
-      [a[0] * A, 0, 0, 0, EASE.LIN],
-      [a[1] * A, pullLen, 10, 0, EASE.IN],
-      [a[3] * A, pullLen, 22, 1, EASE.IO],
-      [a[4] * A, pullLen, 16, 1, EASE.LIN],
-      [a[5] * A, pullLen * 0.92, 8, 0, EASE.IO],
-      [a[6] * A, pullLen * 0.85, 0, 0, EASE.IO],
-      [A, 0, 0, 0, EASE.SNAP],
-    ];
-    p.magHidden = [(a[3] - 0.02) * A, (a[4] + 0.03) * A];
-  }
-  p.sag = box ? [0.2 * A, 0.94 * A] : null;
-
-  const hand = [];
-  if (pistol) {
-    hand.push([0.06 * A, 0.3 * A, 'lowL', EASE.IO, -0.04, -0.02, 0.02]);
-    hand.push([0.4 * A, 0.46 * A, 'mag', EASE.IO, 0, 0, 0]);
-  } else {
-    hand.push([0.1 * A, (box ? 0.22 : 0.24) * A, 'mag', EASE.IO, -0.03, -0.03, 0.02]);
-  }
-  if (!empty || boltGun || pistol) {
-    // Back to the fore-end (the LMG's feed cover gets a slap on the way). An empty pistol only needs its slide dropped.
-    const to = boltGun && empty ? 0.3 : box ? 0.3 : 0.6;
-    hand.push([A + (boltGun ? 0.05 : 0.09) * D, A + to * D, box ? 'cover' : 'gripL', box ? EASE.IN : EASE.IO, -0.03, box ? 0.05 : -0.02, 0.02]);
-    if (box) hand.push([A + 0.42 * D, A + 0.86 * D, 'gripL', EASE.IO, -0.04, -0.02, 0.01]);
-  } else if (box) {
-    hand.push([A + 0.04 * D, A + 0.2 * D, 'cover', EASE.IN, -0.03, 0.05, 0.02]);
-    hand.push([A + 0.34 * D, A + 0.5 * D, 'bolt', EASE.IO, -0.03, -0.01, 0.02]);
-    hand.push([A + 0.7 * D, A + 0.92 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.01]);
-  } else {
-    hand.push([A + 0.05 * D, A + 0.31 * D, 'bolt', EASE.IO, -0.03, -0.01, 0.02]);
-    hand.push([A + 0.57 * D, A + 0.88 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.01]);
-  }
-  p.hand = hand;
-
-  if (empty && boltGun) {
-    // Manual bolt, worked by the firing hand once the magazine is in.
-    p.right = [
-      [A + 0.12 * D, A + 0.3 * D, 'bolt', EASE.IO, 0.02, 0.02, 0.01],
-      [A + 0.82 * D, A + 0.97 * D, 'gripR', EASE.IO, 0.02, 0.01, 0.01],
-    ];
-    p.lift = [
-      [0, 0, EASE.LIN],
-      [A + 0.3 * D, 0, EASE.LIN],
-      [A + 0.38 * D, 1, EASE.OUT],
-      [A + 0.72 * D, 1, EASE.LIN],
-      [A + 0.8 * D, 0, EASE.IN],
-    ];
-    p.bolt = [
-      [0, 0, EASE.LIN],
-      [A + 0.38 * D, 0, EASE.LIN],
-      [A + 0.52 * D, 1, EASE.OUT],
-      [A + 0.58 * D, 1, EASE.LIN],
-      [A + 0.72 * D, 0, EASE.SNAP],
-    ];
-    p.boltDone = A + 0.72 * D;
-  } else if (empty && pistol) {
-    // The firing thumb drops the slide stop: the slide runs home on the fresh magazine.
-    p.bolt = [
-      [0, LOCK_BACK, EASE.LIN],
-      [A + 0.36 * D, LOCK_BACK, EASE.LIN],
-      [A + 0.41 * D, 0, EASE.SNAP],
-    ];
-    p.boltDone = A + 0.41 * D;
-  } else if (empty) {
-    const p0 = box ? 0.52 : 0.33;
-    const p1 = box ? 0.64 : 0.47;
-    const rel = box ? 0.67 : 0.51;
-    p.bolt = [
-      [0, LOCK_BACK, EASE.LIN],
-      [A + p0 * D, LOCK_BACK, EASE.LIN],
-      [A + p1 * D, 1, EASE.OUT],
-      [A + rel * D, 1, EASE.LIN],
-      [A + (rel + 0.04) * D, 0, EASE.SNAP],
-    ];
-    p.boltDone = A + (rel + 0.04) * D;
-  }
-
-  const outAt = empty ? (boltGun ? 0.1 : box ? 0.72 : pistol ? 0.5 : 0.62) : box ? 0.5 : 0.18;
-  const outEnd = empty && boltGun ? 0.26 : 0.97;
-  p.gunW = [
-    [0, 0, EASE.LIN],
-    [(pistol ? 0.14 : 0.17) * A, 1, EASE.IO],
-    [A + outAt * D, 1, EASE.LIN],
-    [A + outEnd * D, 0, EASE.IO],
-  ];
-  p.boltW =
-    empty && boltGun
-      ? [
-          [0, 0, EASE.LIN],
-          [A + 0.1 * D, 0, EASE.LIN],
-          [A + 0.27 * D, 1, EASE.IO],
-          [A + 0.82 * D, 1, EASE.LIN],
-          [A + 0.98 * D, 0, EASE.IO],
-        ]
-      : null;
-  p.slap = box ? A + (empty ? 0.2 : 0.3) * D : -1;
-
-  beat(p, 'mag_out', magLeaves(p.mag));
-  beat(p, 'mag_in', A);
-  if (empty && boltGun) {
-    beat(p, 'bolt_open', A + 0.52 * D);
-    beat(p, 'bolt_close', A + 0.8 * D);
-  } else if (empty) beat(p, pistol ? 'release' : 'charge', p.boltDone);
+/** When the hand's row to `target` gets there. */
+function arrives(rows, target) {
+  for (const r of rows) if (r[2] === target) return r[1];
+  throw new Error(`no row goes to ${target}`);
 }
 
 // ------------------------------------------------------------------------------------
@@ -280,7 +151,7 @@ export const BUILDERS = Object.freeze({
         [A + 0.38 * D, LOCK_BACK, EASE.LIN],
         [A + 0.41 * D, 0, EASE.SNAP],
       ];
-      p.boltDone = A + 0.41 * D;
+      p.boltDone = settles(p.bolt);
       p.homeKick = 1.8;
     } else {
       hand.push([A + 0.26 * D, A + 0.62 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02]);
@@ -335,7 +206,7 @@ export const BUILDERS = Object.freeze({
         [A + 0.53 * D, 1, EASE.LIN],
         [A + 0.56 * D, 0, EASE.SNAP],
       ];
-      p.boltDone = A + 0.56 * D;
+      p.boltDone = settles(p.bolt);
       p.gunW = [
         [0, 0, EASE.LIN],
         [0.17 * A, 1, EASE.IO],
@@ -381,7 +252,7 @@ export const BUILDERS = Object.freeze({
         [A + 0.4 * D, 1, EASE.LIN],
         [A + 0.43 * D, 0, EASE.SNAP],
       ];
-      p.boltDone = A + 0.43 * D;
+      p.boltDone = settles(p.bolt);
       p.homeKick = 2.2;
     } else {
       hand.push([A + 0.06 * D, A + 0.5 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02]);
@@ -406,12 +277,25 @@ export const BUILDERS = Object.freeze({
    */
   bolt(p) {
     const { A, D, empty } = p;
+    p.away = [-0.2, -0.46, -0.24];
     if (!empty) {
-      legacy(p);
+      // The magazine out to the pouch and a fresh one up, the support hand back to the fore-end.
+      rifleMag(p, [0.25, 0.36, 0.5, 0.62, 0.83], 0.135);
+      p.hand = [
+        [0.1 * A, 0.24 * A, 'mag', EASE.IO, -0.03, -0.03, 0.02],
+        [A + 0.05 * D, A + 0.6 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02],
+      ];
+      p.gunW = [
+        [0, 0, EASE.LIN],
+        [0.17 * A, 1, EASE.IO],
+        [A + 0.18 * D, 1, EASE.LIN],
+        [A + 0.97 * D, 0, EASE.IO],
+      ];
       stripAt(p);
+      beat(p, 'mag_out', magLeaves(p.mag));
+      beat(p, 'mag_in', A);
       return;
     }
-    p.away = [-0.2, -0.46, -0.24];
     rifleMag(p, [0.44, 0.52, 0.62, 0.72, 0.84], 0.135);
     p.hand = [
       [0.3 * A, 0.42 * A, 'mag', EASE.IO, -0.03, -0.03, 0.02],
@@ -438,7 +322,7 @@ export const BUILDERS = Object.freeze({
       // Pushed home over the fresh round, not slammed.
       [A + 0.24 * D, 0, EASE.IO],
     ];
-    p.boltDone = A + 0.3 * D;
+    p.boltDone = settles(p.lift);
     p.boltW = [
       [0, 0, EASE.LIN],
       [0.1 * A, 1, EASE.IO],
@@ -453,7 +337,7 @@ export const BUILDERS = Object.freeze({
       [A + 0.45 * D, 0, EASE.IO],
     ];
     stripAt(p);
-    beat(p, 'bolt_open', 0.26 * A);
+    beat(p, 'bolt_open', reaches(p.bolt, 1));
     beat(p, 'mag_out', magLeaves(p.mag));
     beat(p, 'mag_in', A);
     beat(p, 'bolt_close', p.boltDone);
@@ -520,7 +404,7 @@ export const BUILDERS = Object.freeze({
         [A + 0.63 * D, 1, EASE.LIN],
         [A + 0.66 * D, 0, EASE.SNAP],
       ];
-      p.boltDone = A + 0.66 * D;
+      p.boltDone = settles(p.bolt);
     } else {
       hand.push([A + 0.44 * D, A + 0.86 * D, 'gripL', EASE.IO, -0.04, -0.02, 0.01]);
     }
@@ -536,7 +420,7 @@ export const BUILDERS = Object.freeze({
     beat(p, 'cover_open', up1);
     beat(p, 'mag_out', magLeaves(p.mag));
     beat(p, 'mag_in', A);
-    beat(p, 'belt_lay', A + 0.18 * D);
+    beat(p, 'belt_lay', arrives(hand, 'tray'));
     beat(p, 'cover_close', dn1);
     if (empty) beat(p, 'charge', p.boltDone);
   },
@@ -583,7 +467,7 @@ export const BUILDERS = Object.freeze({
         [A + 0.36 * D, LOCK_BACK, EASE.LIN],
         [A + 0.41 * D, 0, EASE.SNAP],
       ];
-      p.boltDone = A + 0.41 * D;
+      p.boltDone = settles(p.bolt);
     }
     p.thumb = thumb;
     p.gunW = [
