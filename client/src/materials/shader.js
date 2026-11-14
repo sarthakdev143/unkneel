@@ -11,10 +11,13 @@
 //   finish    object-space triplanar detail (no UVs needed, real-world texel
 //             density on any mesh), curvature-driven edge wear and cavity dirt.
 //   sway      wind displacement by the `sway` vertex attribute.
+//   camo      finish: a procedural camo pattern in place of the finish colour
+//             (camo.js); kind 0 by uniform draws the finish as it is.
 //
 // A clone keeps its extensions (copy() carries them).
 
 import * as THREE from 'three';
+import { CAMO_FRAG_PARS, CAMO_FRAG_APPLY } from './camo.js';
 
 /**
  * @typedef {object} ShaderFeatures
@@ -23,6 +26,7 @@ import * as THREE from 'three';
  * @property {boolean} [sway]
  * @property {boolean} [coatMetal] surface: grey tints read as bare metal (uniform blCoatMetal)
  * @property {boolean} [triplanar] finish: detail maps are projected in object space
+ * @property {boolean} [camo] finish: camo-capable (uniforms blCamo*, camo.js); needs triplanar
  */
 
 const VERT_PARS = /* glsl */ `
@@ -116,7 +120,7 @@ const FRAG_PARS = /* glsl */ `
 	varying vec3 vBlObjPos;
 	varying vec3 vBlObjNormal;
 #endif
-`;
+${CAMO_FRAG_PARS}`;
 
 /** Replaces map_fragment + color_fragment for surfaces: the tint mask. */
 const FRAG_SURFACE_COLOR = /* glsl */ `
@@ -214,8 +218,11 @@ const FRAG_WORLD_AO = /* glsl */ `
 #endif
 `;
 
-/** Replaces roughnessmap_fragment for finishes: triplanar mask, curvature wear, cavity dirt. */
-const FRAG_FINISH_ROUGH = /* glsl */ `
+/**
+ * Replaces roughnessmap_fragment for finishes: the camo pattern (both paths: the loadout preview
+ * stage is always lite), then triplanar mask, curvature wear, cavity dirt.
+ */
+const FRAG_FINISH_ROUGH = /* glsl */ `${CAMO_FRAG_APPLY}
 #ifdef BL_LITE
 float roughnessFactor = roughness;
 vec3 blAn = abs( vBlObjNormal );
@@ -307,6 +314,7 @@ export function applyShaderFeatures(shader, features, uniforms) {
   if (features.sway) defines.push('#define BL_SWAY');
   if (features.coatMetal) defines.push('#define BL_COAT_METAL');
   if (features.triplanar) defines.push('#define BL_TRIPLANAR');
+  if (features.camo && features.triplanar) defines.push('#define BL_CAMO');
   const head = `${defines.join('\n')}\n`;
 
   let vs = shader.vertexShader;
@@ -333,7 +341,7 @@ export function applyShaderFeatures(shader, features, uniforms) {
 
 /** @param {ShaderFeatures} f */
 function featureKey(f) {
-  return `bl:${f.kind}:${f.world ? 'w' : ''}${f.sway ? 's' : ''}${f.coatMetal ? 'c' : ''}${f.triplanar ? 't' : ''}`;
+  return `bl:${f.kind}:${f.world ? 'w' : ''}${f.sway ? 's' : ''}${f.coatMetal ? 'c' : ''}${f.triplanar ? 't' : ''}${f.camo && f.triplanar ? 'k' : ''}`;
 }
 
 /**

@@ -4215,7 +4215,13 @@ recompile mid-match. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`qual
 getMaterial(surfaceId, opts?) -> THREE.MeshStandardMaterial        // cached per (surfaceId, opts)
    // opts: { vertexColors = false, world = false, tint?: 0xRRGGBB, side?, sway = false }
 getFinish(finishId, opts?) -> THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial   // cached
-   // opts: { tint?: 0xRRGGBB, wear = 0.3 (0..1), roughness?, intensity? (emissive), sway = false }
+   // opts: { tint?: 0xRRGGBB, wear = 0.3 (0..1), roughness?, intensity? (emissive), sway = false, camo?: string }
+   // camo: a camo id (shared/progression.js) makes the finish camo-capable (client/src/materials/camo.js): its pattern
+   // (CAMO_PATTERN_KINDS, drawn in the shader from object-space position, no textures) replaces the finish colour
+   // before tone, cavity and edge wear, on the lite path too; `color` becomes the camo's mean (camoMean), which the
+   // pattern fades to as a blotch nears two pixels; the `metal` kind also makes the finish metallic and polished.
+   // Every camo-capable finish shares ONE program (kind and palette are uniforms; 'stock' and unknown ids draw the
+   // finish as it is and key as 'stock'), so switching camo compiles nothing.
 getTileSize(surfaceId) -> number          // metres covered by one texture repeat
 getImpactColor(surfaceId, tint?) -> number   // sRGB hex for dust / debris of that surface
 warmup(ids: string[], onProgress?: (fraction) => void) -> Promise<void>   // generate ahead, time-sliced; ids are surface ids and 'finish:<id>'
