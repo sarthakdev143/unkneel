@@ -171,6 +171,17 @@ export function soundsBetween(tl, t0, t1) {
 }
 
 /**
+ * The note over the rewards when the XP was scaled: from `xpFactor` (a player's first 3 counted
+ * matches are exempt, so `botsOnly` alone does not mean x0.25); `botsOnly` for an older server.
+ * @param {{botsOnly?: boolean, xpFactor?: number}|null} progress
+ */
+export function factorNote(progress) {
+  if (!progress) return '';
+  const factor = typeof progress.xpFactor === 'number' ? progress.xpFactor : progress.botsOnly ? 0.25 : 1;
+  return factor < 1 ? `Bots only: XP ×${factor}` : '';
+}
+
+/**
  * What the rewards column is doing.
  * @param {any} progress @param {{degraded?: boolean}|null} profile @param {number} msSinceShow
  * @returns {'pending'|'play'|'none'|'degraded'}

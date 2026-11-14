@@ -13,7 +13,7 @@ import { h, icon, setText, setClass, pad2 } from './dom.js';
 import { button } from './controls.js';
 import { kicker } from './frame.js';
 import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ordinal, formatXp, unlockState } from './model.js';
-import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue } from './rewardTimeline.js';
+import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, factorNote } from './rewardTimeline.js';
 import { playerCard, levelBadge, xpBar, unlockTile } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 
@@ -73,7 +73,8 @@ function rewardsPanel(ctx, shell) {
   const lineList = h('div.sh-rw__lines');
   const totalValue = h('span.sh-rw__totalvalue.sh-num');
   const total = h('div.sh-rw__total', null, [h('span.sh-rw__totallabel', { text: 'Match XP' }), totalValue]);
-  const botsOnly = h('span.sh-rw__bots.is-hidden', { title: 'You were the only player: bots-only matches pay a quarter of the XP' }, [icon('bot'), h('span', { text: 'Bots only: XP ×0.25' })]);
+  const botsText = h('span', { text: 'Bots only: XP ×0.25' });
+  const botsOnly = h('span.sh-rw__bots.is-hidden', { title: 'No other players for most of the match: bots-only matches pay a part of the XP' }, [icon('bot'), botsText]);
   const googleSlot = h('div.sh-rw__google');
   const heldNote = h('span.sh-rw__heldnote');
   const guest = h('div.sh-rw__guest', null, [h('strong', { text: 'Sign in to keep this XP' }), heldNote, googleSlot]);
@@ -143,7 +144,9 @@ function rewardsPanel(ctx, shell) {
     });
     chalList.replaceChildren(...chalRows.map((r) => r.row));
     setClass(chals, 'is-hidden', chalRows.length === 0);
-    setClass(botsOnly, 'is-hidden', !progress.botsOnly);
+    const note = factorNote(progress);
+    setText(botsText, note);
+    setClass(botsOnly, 'is-hidden', !note);
     setClass(guest, 'is-hidden', !progress.held);
     setText(heldNote, progress.heldXp > 0 ? `+${formatXp(progress.heldXp)} challenge XP is waiting` : 'Your level and XP stay on this browser either way.');
     const config = ctx.game?.getAccountConfig?.() || null;

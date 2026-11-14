@@ -3,7 +3,7 @@
 // what the rewards column says when no progress comes (Review Focus 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue } from '../client/src/ui/shell/rewardTimeline.js';
+import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, factorNote } from '../client/src/ui/shell/rewardTimeline.js';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
 import { levelInfo } from '../shared/progression.js';
 
@@ -169,4 +169,13 @@ test('requeue: press twice sends once; cancel while counting is consumed and not
   assert.equal(c.cancel(), false);
   assert.equal(c.press(5), true);
   assert.equal(c.press(6), false);
+});
+
+test('factorNote: the bots-only note follows xpFactor (an exempt first match has botsOnly but xpFactor 1); an older server without xpFactor falls back to botsOnly', () => {
+  assert.equal(factorNote({ botsOnly: true, xpFactor: 0.25 }), 'Bots only: XP ×0.25');
+  assert.equal(factorNote({ botsOnly: true, xpFactor: 1 }), '', 'one of the first 3 counted matches: full XP');
+  assert.equal(factorNote({ botsOnly: false, xpFactor: 1 }), '');
+  assert.equal(factorNote({ botsOnly: true }), 'Bots only: XP ×0.25');
+  assert.equal(factorNote({ botsOnly: false }), '');
+  assert.equal(factorNote(null), '');
 });

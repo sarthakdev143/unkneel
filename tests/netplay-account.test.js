@@ -279,3 +279,21 @@ test('account: a guest token minted while storage is blocked is what UI_SIGN_IN 
   await flush();
   assert.deepEqual(calls, [{ credential: 'c', guest: 'g.minted' }]);
 });
+
+test('account: a sign-in whose guest merge was capped (mergeCapped) still signs in and says so gently in a toast', async () => {
+  const a = setup();
+  const toasts = [];
+  a.events.on(EV.TOAST, (p) => toasts.push(p));
+  a.open();
+  a.replies.push({ status: 200, body: { profile: accountProfile(), merged: false, mergeCapped: true } });
+  a.events.emit(EV.UI_SIGN_IN, { credential: 'c' });
+  await flush();
+  assert.equal(a.account.getAccountStatus().status, 'account');
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0].kind, 'info');
+  assert.match(toasts[0].text, /^Signed in\. This browser's guest progress stays separate/);
+  a.replies.push({ status: 200, body: { profile: accountProfile(), merged: true, mergeCapped: false } });
+  a.events.emit(EV.UI_SIGN_IN, { credential: 'c' });
+  await flush();
+  assert.equal(toasts.length, 1, 'no note for a normal merge');
+});

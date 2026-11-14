@@ -439,6 +439,7 @@ export function makeProgress(o = {}) {
     matchId: 7,
     counted: true,
     botsOnly: !!o.botsOnly,
+    xpFactor: o.botsOnly ? 0.25 : 1,
     lines,
     xpBefore,
     xpAfter,

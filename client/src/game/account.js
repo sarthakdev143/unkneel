@@ -17,6 +17,8 @@ const SIGN_IN_TEXT = {
   email: 'Use a Google account with a verified email.',
 };
 const NOT_SET_UP = 'Sign-in is not set up on this server.';
+/** The server merges at most a few guests into one account (mergeCapped): signed in all the same. */
+export const MERGE_CAPPED_TEXT = "Signed in. This browser's guest progress stays separate: an account can take in only a few guests.";
 /** An early ad claim (409) waits this long, then tries once more. */
 const AD_RETRY_MS = 1500;
 
@@ -121,6 +123,7 @@ export function createAccount(g, opts = {}) {
       profile = res.body.profile;
       setStatus(restingStatus());
       bus.emit(EV.PROFILE, { profile });
+      if (res.body.mergeCapped) bus.emit(EV.TOAST, { text: MERGE_CAPPED_TEXT, kind: 'info', ms: 8000 });
       return;
     }
     const message = signInMessage(res.status, res.body);
