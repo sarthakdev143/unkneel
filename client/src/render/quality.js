@@ -26,7 +26,8 @@ export const DETAIL = Object.freeze({
   // bloomMips: levels of the bloom pyramid below half resolution. aoSlices x aoSteps: horizon
   // searches per pixel at half resolution. shadowEvery: render the sun shadow map every n-th frame.
   // lensScale: resolution of the scope lens picture, per buffer pixel it covers (scopeLens.js).
-  // Measured on an HD 4000 at 1366 x 657: medium at 0.75 costs ~16% of the frame rate scoped, at 0.6 ~9%.
+  // On an HD 4000 most of the lens's cost is its draw calls; the part that scales with these pixels
+  // made medium at 0.75 measurably slower than at 0.6 (Task 6 report, fix round 1).
   low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 3, shadowSoftness: 1.0, lensScale: 0.6 }),
   medium: preset({ bloomMips: 4, aoSlices: 0, aoSteps: 0, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 0.6 }),
   high: preset({ bloomMips: 5, aoSlices: 2, aoSteps: 4, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 1 }),
