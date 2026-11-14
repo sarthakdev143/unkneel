@@ -151,6 +151,8 @@ export function createInput({ ctx, win, doc }) {
       const s = localState();
       if (s) {
         if (s.tacSprinting) tacSeen = true;
+        // Winded (rule 13): refused outright, never kept to fire by itself when the wind comes back.
+        else if (s.winded) tacLatched = false;
         // It ran its course (the pool, a climb, a stall): the next one takes a new request.
         else if (tacSeen) tacLatched = false;
         else if (tacSent && s.sprinting) {

@@ -469,6 +469,35 @@ test('tactical sprint follows the predicted state: no cut while it runs, a lost 
   h.input.dispose?.();
 });
 
+test('tactical sprint: a request made while winded is dropped, not fired when the wind comes back', () => {
+  const TAC = BUTTON.TAC_SPRINT;
+  const h = harness();
+  // Sprinting on a tapped sprint (the default), then the pool runs dry (CONTRACT 5.2 rule 13).
+  const st = { sprinting: true, tacSprinting: false, stamina: 0.5, winded: false };
+  h.ctx.game = { getLocalState: () => st };
+  h.lock();
+  h.key('KeyW');
+  const tap = () => {
+    h.key('ShiftLeft');
+    h.up('ShiftLeft');
+  };
+  const cmds = (n) => Array.from({ length: n }, () => h.input.getButtons() & TAC);
+  tap();
+  h.input.getButtons();
+  Object.assign(st, { sprinting: false, stamina: 0, winded: true });
+  // "Why did my sprint stop?": a tap while winded is a tactical request. It is refused at once.
+  tap();
+  assert.deepEqual(cmds(3), [0, 0, 0], 'no TAC_SPRINT while winded');
+  // The wind comes back at 30% and the latched sprint resumes: the old request must not fire.
+  Object.assign(st, { sprinting: true, stamina: 0.3, winded: false });
+  assert.deepEqual(cmds(6), [0, 0, 0, 0, 0, 0], 'no tactical sprint by itself after the recovery');
+  assert.ok((h.input.getButtons() & BUTTON.SPRINT) !== 0, 'the plain sprint is still on');
+  // A fresh request on a sprinting tick still works.
+  tap();
+  assert.deepEqual(cmds(1), [TAC]);
+  h.input.dispose?.();
+});
+
 test('rebinding: keys, the wheel and defaults', () => {
   const h = harness();
   h.ctx.settings.set = (k, v) => {

@@ -1905,8 +1905,9 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    and keeps the bit for that sprint; it reads the predicted state so that each request is a press
    on a sprinting tick: a press while one runs changes nothing, a request made off a sprinting
    tick (in the air) is pressed again (one cmd without the bit) once the predicted player
-   sprints, a request refused on a sprinting tick (too little stamina) is dropped, and once one
-   has run its course the bit drops until the next request.
+   sprints, a request refused on a sprinting tick (too little stamina) is dropped, a request made
+   while the predicted player is winded (rule 13) is dropped at once (never fired by itself when
+   the wind comes back), and once one has run its course the bit drops until the next request.
 3. **Acceleration**: on the ground the velocity moves in a straight line toward the wish velocity
    by at most `ACCEL_GROUND·dt` (`DECEL_GROUND·dt` when there is no input or when the wish
    opposes the current velocity) and lands exactly on it when within reach (a stop ends at
