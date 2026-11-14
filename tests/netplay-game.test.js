@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx, createMiniServer, createLink, connectClient } from '../client/src/game/dev/harness.js';
 import { EV } from '../shared/events.js';
-import { TICK_MS, TEAM, PHASE } from '../shared/constants.js';
+import { TICK_MS, TEAM, PHASE, BUTTON, LEAN_BUTTONS } from '../shared/constants.js';
 import { S2C, C2S } from '../shared/protocol.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
@@ -41,6 +41,37 @@ function lobby() {
   };
   return { server, link, h, game, frame };
 }
+
+test('lean access: the client follows roomState.lean and masks its own cmds', { skip: needSim }, () => {
+  // Refused: the roomState before the match says so, and the client never sends a lean bit.
+  const c = connectClient({ createGame, world, mapDef, lean: false });
+  assert.equal(c.game.canLean(), false);
+  const sent = [];
+  const onInput = c.server.onInput;
+  c.server.onInput = (id, cmds) => {
+    for (const cmd of cmds) sent.push(cmd.buttons);
+    return onInput(id, cmds);
+  };
+  let sprinted = 0;
+  for (let i = 0; i < 40; i++) {
+    c.run(1, BUTTON.FORWARD | BUTTON.SPRINT | BUTTON.LEAN_RIGHT);
+    const s = c.game.getLocalState();
+    assert.equal(s.lean, 0, 'the prediction never leans');
+    if (s.sprinting) sprinted++;
+  }
+  assert.ok(sent.length > 20, `cmds reached the server (${sent.length})`);
+  assert.ok(sent.every((b) => (b & LEAN_BUTTONS) === 0), 'no cmd carries a lean bit');
+  assert.ok(sent.some((b) => (b & BUTTON.SPRINT) !== 0));
+  assert.ok(sprinted > 10, `the predicted player sprints (${sprinted} frames)`);
+  assert.equal(c.stats().corrections, c.joined.corrections, 'the prediction agrees with the server');
+  // Allowed (the default), and a roomState without the field: both may lean.
+  const d = connectClient({ createGame, world, mapDef });
+  assert.equal(d.game.canLean(), true);
+  d.run(15, BUTTON.LEAN_RIGHT);
+  assert.equal(d.game.getLocalState().lean, 1);
+  const e = connectClient({ createGame, world, mapDef, lean: null });
+  assert.equal(e.game.canLean(), true, 'an absent field means allowed');
+});
 
 test('room: ROOM_JOINED then ROOM_STATE, roster diffs, getters, relations', () => {
   const s = lobby();

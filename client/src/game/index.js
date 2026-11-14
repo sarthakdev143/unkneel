@@ -41,6 +41,8 @@ export function createGame() {
     // room
     room: null,
     you: 0,
+    /** May the local player lean (roomState.lean; offline always)? The fixed step masks the bits when not. */
+    leanAllowed: true,
     // match (kept current from matchStart on, also while the app is loading)
     match: null,
     result: null,
@@ -338,6 +340,8 @@ export function createGame() {
 
     // local player
     getLocalState: () => (g.local.hasEntity() ? g.local.cur : null),
+    /** Peek & fire access (roomState.lean): false while the server would clear the lean bits. */
+    canLean: () => g.leanAllowed,
     getLocalView: () => g.local.view,
     getSpread: () => g.local.getSpread(),
     getScopeOverlay() {

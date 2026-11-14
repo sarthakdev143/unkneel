@@ -5,7 +5,7 @@
 // aim.js (view angles) and prediction.js (cmd ring, replay).
 
 import { EV } from '../../../shared/events.js';
-import { DT, PHASE, MAX_STEPS_PER_FRAME, MAX_CMDS_PER_MESSAGE, HIT_KIND } from '../../../shared/constants.js';
+import { DT, PHASE, MAX_STEPS_PER_FRAME, MAX_CMDS_PER_MESSAGE, HIT_KIND, LEAN_BUTTONS } from '../../../shared/constants.js';
 import { lerp, smoothstep } from '../../../shared/math.js';
 import { currentSpread } from '../../../shared/sim/weaponSim.js';
 import { copyPlayerState, heldGunDef, heldWeaponId } from '../../../shared/playerState.js';
@@ -157,7 +157,10 @@ export function createLocalPlayer(g) {
 
   function fixedStep(frame) {
     // Always read the devices, so a press made while input is gated cannot fire later.
-    const buttons = ctx.input.getButtons();
+    let buttons = ctx.input.getButtons();
+    // Peek & fire access (CONTRACT 9.3): masked exactly as the server masks it, before prediction,
+    // so prediction, prevButtons and the wire agree with the authority.
+    if (!g.leanAllowed) buttons &= ~LEAN_BUTTONS;
     const slot = ctx.input.getDesiredSlot();
     const cmd = pred.step(ctx.world, aim.getYaw(), aim.getPitch(), frame.renderTime, buttons, slot, g.phase === PHASE.LIVE);
     const out = pred.out;

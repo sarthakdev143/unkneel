@@ -54,6 +54,7 @@ export function createSession(g) {
     const hadRoom = !!g.room;
     g.room = null;
     g.you = 0;
+    g.leanAllowed = true; // the next room says again
     resetMatchState();
     if (reason !== 'disconnected' && matchWasActive) bus.emit(EV.MATCH_CLOSED, {});
     if (hadRoom) bus.emit(EV.ROOM_LEFT, { reason });
@@ -65,6 +66,8 @@ export function createSession(g) {
     const room = msg.room;
     g.room = room;
     g.you = msg.you;
+    // Peek & fire access, per recipient (an absent field means allowed).
+    g.leanAllowed = msg.lean !== false;
     if (!prev) {
       bus.emit(EV.ROOM_JOINED, { room, you: g.you });
     } else {
@@ -288,6 +291,7 @@ export function createSession(g) {
     beginOffline(room, you, match) {
       g.room = room;
       g.you = you;
+      g.leanAllowed = true;
       bus.emit(EV.ROOM_JOINED, { room, you });
       bus.emit(EV.ROOM_STATE, { room, you });
       beginMatch(match);

@@ -10,6 +10,7 @@ import { resetForSpawn } from '../shared/playerState.js';
 import { Match } from './match.js';
 import { IdPool, BarList, JoinNotices } from './roomAccess.js';
 import { botToRemove, balanceBots, syncBots } from './roomBots.js';
+import { leanAllowed } from './entitlements.js';
 import { tdm } from './modes/tdm.js';
 import { ffa } from './modes/ffa.js';
 
@@ -417,7 +418,8 @@ export class Room {
     for (const p of this.players.values()) {
       if (!p.conn) continue;
       p.sentPing = Math.round(p.conn.rtt) || 0;
-      p.conn.send(`${head}${p.id}}`);
+      // Per recipient: may this human lean (server/entitlements.js)? Its prediction masks the same bits.
+      p.conn.send(`${head}${p.id},"lean":${leanAllowed(p)}}`);
     }
   }
 

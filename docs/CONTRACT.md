@@ -1572,7 +1572,7 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 | `t` (constant) | Fields | When |
 |---|---|---|
 | `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId` | Reply to `hello`. |
-| `roomState` | `room: RoomState`, `you: number` (recipient's player id) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags. Also sent during a match. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
+| `roomState` | `room: RoomState`, `you: number` (recipient's player id), `lean: boolean` (whether the recipient may lean: `leanAllowed`, `server/entitlements.js`; a client treats an absent field as allowed) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags. Also sent during a match. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
 | `matchStart` | `match: MatchInfo` (with `mapHash`) | To every human when the host starts; to a joiner right after their `roomState` when a match is running and not yet in `PHASE.POST`. |
 | `snapshot` (hot) | see 4.5 | Every `SNAPSHOT_EVERY` (2) ticks to every human in the match, from `matchStart` until the room returns to the lobby (including while the recipient is still loading: `self` is then `0`). One extra snapshot is forced on the tick the match enters `PHASE.POST` (6.3). |
 | `matchEnd` | `result: MatchResult` | Once, when the match enters `PHASE.POST`, **after** that tick's forced snapshot, so the deciding kill is always presented before the end screen. |
@@ -2508,7 +2508,8 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
 | `server/match.js` | `class Match` — 6.2 |
 | `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
-| `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`) |
+| `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
+| `server/entitlements.js` | `leanAllowed(roomPlayer) -> boolean` (peek & fire access: true only when the installed policy answers exactly `true`; a policy that throws or answers anything else locks the lean and never breaks the tick), `setLeanPolicy(policy \| null)` (the accounts batch installs one; `null` restores the default, which allows everyone) |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (LOS to head) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
 | `server/modes/tdm.js`, `server/modes/ffa.js` | `export const tdm` / `export const ffa` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim) (two `MatchPlayer`s; updates `match.teamScores`), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }` |
 
@@ -2604,6 +2605,9 @@ lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt }`.
        unsimulated (the next applied cmd's `seq` acknowledges past them; the client then simply
        reconciles).
    - If `phase !== LIVE`: `cmd.buttons = 0`.
+   - If `cmd.buttons` has a lean bit and `leanAllowed(p.room)` is false: `cmd.buttons &=
+     ~LEAN_BUTTONS` (before the sim, so a refused player neither leans nor has its sprint blocked,
+     and `prevButtons` never holds the bits; bots pass the same line and never set them).
    - `resetSimOut(out); stepPlayer(state, cmd, world, DT, out)` then apply `out`:
      `fired` → `resolveShot` (6.4) → `fire` event, `firingUntil = time + FIRING_FLAG_MS`;
      `reloadStart` → `reload` event; `meleeStrike` → `resolveMelee` (same rewind as a shot) →
@@ -3533,6 +3537,9 @@ getServerTime() -> number                 // same as ctx.net.serverNow()
 
 // local player
 getLocalState() -> PlayerState | null     // predicted, latest tick. READ-ONLY.
+canLean() -> boolean                      // peek & fire access: the last roomState.lean (absent = true; offline always true).
+                                          // When false the fixed step masks the lean bits of ctx.input.getButtons() before
+                                          // prediction, exactly as the server does (6.3), so prediction, prevButtons and the wire agree
 getLocalView() -> LocalView               // always an object (active:false when there is no entity)
 getSpread() -> number                     // radians; currentSpread(local state), 0 without entity
 getScopeOverlay() -> number               // 0..1: scopeOverlay weapons only, smoothstep(0.85, 1, adsProgress)

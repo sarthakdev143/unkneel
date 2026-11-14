@@ -66,6 +66,7 @@ test('offline: a room, a LIVE match and the local player at ALPHA spawn 0, witho
   assert.equal(game.getRoom().code, 'LOCAL');
   assert.equal(game.getLocalId(), 1);
   assert.equal(game.isHost(), true);
+  assert.equal(game.canLean(), true, 'offline, peek & fire is always allowed');
   assert.ok(game.getSelectableMaps().length > 0);
   o.run(2);
   const sp = mapDef.spawns.alpha[0];

@@ -1,0 +1,89 @@
+// The peek & fire access hook (CONTRACT 6.1, 6.3): leanAllowed decides per room player, the
+// server clears refused lean bits before the sim, and roomState tells each human the answer.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHarness } from '../server/testkit.js';
+import { leanAllowed, setLeanPolicy } from '../server/entitlements.js';
+import { initMaps } from '../shared/maps/index.js';
+import { simStatus } from '../shared/simStatus.js';
+import { BUTTON, LEAN_BUTTONS, PHASE, PREROUND_MS, SPAWN_PROTECTION } from '../shared/constants.js';
+
+const status = simStatus();
+const needsSim = { skip: status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}` };
+const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
+
+before(async () => {
+  await initMaps({ build: true });
+});
+
+/** A live two-human match. */
+function live() {
+  const h = createHarness({ humans: 2 });
+  h.run(LIVE_AFTER);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  return h;
+}
+
+test('lean access: every human is told it may lean, and leans', needsSim, () => {
+  setLeanPolicy(null);
+  const h = live();
+  const [a, b] = h.clients;
+  assert.equal(a.lean, true);
+  assert.equal(b.lean, true);
+  a.buttons = BUTTON.LEAN_RIGHT;
+  h.run(20 / 60);
+  assert.equal(h.player(a).state.lean, 1);
+});
+
+test('lean access: a refused player has the lean bits cleared before the sim, is told so, and still sprints', needsSim, () => {
+  const h = live();
+  const [a, b] = h.clients;
+  try {
+    setLeanPolicy((rp) => rp.id !== a.id);
+    h.room.broadcastState();
+    h.drain();
+    assert.equal(a.lean, false, 'the refused human is told');
+    assert.equal(b.lean, true);
+    // A modified client that ignores lean: false and sends the bits anyway.
+    a.buttons = BUTTON.FORWARD | BUTTON.SPRINT | BUTTON.LEAN_RIGHT;
+    b.buttons = BUTTON.FORWARD | BUTTON.SPRINT | BUTTON.LEAN_RIGHT;
+    h.run(30 / 60);
+    const sa = h.player(a).state;
+    assert.equal(sa.lean, 0, 'never leans');
+    assert.ok(sa.sprinting, 'and its sprint is not blocked by bits the server threw away');
+    assert.equal(sa.prevButtons & LEAN_BUTTONS, 0, 'the sim never saw them');
+    const sb = h.player(b).state;
+    assert.equal(sb.lean, 1, 'the allowed player leans');
+    assert.ok(!sb.sprinting, 'and a lean key blocks its sprint');
+  } finally {
+    setLeanPolicy(null);
+  }
+});
+
+test('lean access: a policy that throws or answers anything but true locks the lean and never breaks the tick', needsSim, () => {
+  const rp = { id: 1, isBot: false, conn: null };
+  try {
+    setLeanPolicy(() => {
+      throw new Error('x');
+    });
+    assert.equal(leanAllowed(rp), false);
+    setLeanPolicy(() => 1);
+    assert.equal(leanAllowed(rp), false);
+    setLeanPolicy(() => 'yes');
+    assert.equal(leanAllowed(rp), false);
+    setLeanPolicy(null);
+    assert.equal(leanAllowed(rp), true, 'null restores the default: everyone');
+    setLeanPolicy(() => {
+      throw new Error('x');
+    });
+    const h = live();
+    const [a] = h.clients;
+    const tick = h.match.tick;
+    a.buttons = BUTTON.LEAN_LEFT;
+    h.run(20 / 60);
+    assert.ok(h.match.tick > tick, 'the match keeps ticking');
+    assert.equal(h.player(a).state.lean, 0);
+  } finally {
+    setLeanPolicy(null);
+  }
+});

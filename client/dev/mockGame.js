@@ -314,6 +314,7 @@ export function createMockGame(ctx, opts = {}) {
     getServerTime: now,
     // local player
     getLocalState: () => cur,
+    canLean: () => true,
     getLocalView: () => view,
     getSpread: () => (cur.alive ? currentSpread(cur) : 0),
     getScopeOverlay() {
