@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
 import { CAMO_TINTS } from '../shared/progression.js';
-import { FINISH } from '../client/src/models/weapons/lib/kit.js';
+import { FINISH, camoTint, CAMO_MAX_VALUE } from '../client/src/models/weapons/lib/kit.js';
 
 const EQUIPMENT = ['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_44'];
 const DIR = new URL('../client/src/models/weapons/', import.meta.url);
@@ -253,10 +253,10 @@ test('camo: a crimson KR-7 tints only alloy and polymer materials, two crimson b
     assert.equal(red[i].material, red2[i].material, 'two crimson builds share their materials');
     if (red[i].material === base[i].material) continue;
     tinted++;
-    assert.equal(red[i].material.color.getHex(), crimson, `${red[i].material.name} takes the camo tint`);
     const was = base[i].material;
     const alloy = was.name === 'weaponfinish:paint' && was.color.getHex() === FINISH.alloy.opts.tint;
     assert.ok(alloy || was.name === 'weaponfinish:polymer', `only alloy and polymer change (changed: ${was.name} ${was.color.getHex().toString(16)})`);
+    assert.equal(red[i].material.color.getHex(), camoTint(alloy ? 'alloy' : 'polymer', crimson), `${red[i].material.name} takes the camo, blended into its finish`);
   }
   assert.ok(tinted > 0, 'something took the tint');
   const steel = base.filter((m) => /gunmetal|steel/.test(m.material.name));
@@ -268,5 +268,59 @@ test('camo: a crimson KR-7 tints only alloy and polymer materials, two crimson b
   }
   // Third person (LOD 1) takes it too.
   const far = meshes(models.buildWeaponModel('kr7', { lod: 1, camo: 'crimson' }));
-  assert.ok(far.some((m) => m.material.color.getHex() === crimson));
+  assert.ok(far.some((m) => m.material.color.getHex() === camoTint('polymer', crimson) || m.material.color.getHex() === camoTint('alloy', crimson)));
+});
+
+test('camo look (B8): a camo pulls a finish toward its colour, the alloy coat less than the polymer furniture (two-tone), never lighter than CAMO_MAX_VALUE: crimson stays a deep red, arctic does not blow out', () => {
+  const value = (hex) => Math.max((hex >> 16) & 255, (hex >> 8) & 255, hex & 255) / 255;
+  const crimson = CAMO_TINTS.crimson;
+  const poly = camoTint('polymer', crimson);
+  const coat = camoTint('alloy', crimson);
+  assert.ok(value(poly) < value(crimson), 'darker than the raw swatch (no salmon plastic)');
+  assert.ok(((poly >> 16) & 255) > ((poly >> 8) & 255) * 1.6, 'still red');
+  assert.notEqual(coat, poly, 'two-tone');
+  // The coat stays nearer its own dark base than the furniture does.
+  const dist = (a, b) => Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs((a & 255) - (b & 255));
+  assert.ok(dist(coat, FINISH.alloy.opts.tint) < dist(poly, FINISH.alloy.opts.tint) + 60);
+  for (const [id, tint] of Object.entries(CAMO_TINTS)) {
+    if (tint === null) continue;
+    for (const f of ['alloy', 'polymer']) assert.ok(value(camoTint(f, tint)) <= CAMO_MAX_VALUE + 1 / 255, `${id} on ${f}: ${camoTint(f, tint).toString(16)}`);
+  }
+  for (const f of ['alloy', 'polymer']) assert.ok(value(camoTint(f, 0xffffff)) <= CAMO_MAX_VALUE, `even pure white on ${f}`);
+  assert.ok(value(camoTint('polymer', CAMO_TINTS.arctic)) > 0.55, 'arctic still reads light');
+});
+
+test('camo cache (B8): a camo builds no geometry: the stock template with its two finishes swapped, made once per (weapon, lod, camo), sharing the stock geometry; dispose frees it once', { skip }, async () => {
+  const meshes = (o) => {
+    const out = [];
+    o.traverse((n) => n.isMesh && out.push(n));
+    return out;
+  };
+  const real = (await import('../client/src/models/weapons/kr7.js')).model;
+  let builds = 0;
+  const spy = mod.createWeaponModels({
+    prewarm: false,
+    loaders: { './kr7.js': async () => ({ model: { ...real, build: (kit) => (builds++, real.build(kit)) } }) },
+  });
+  await spy.init({ materials: null, debug: { reportError() {} } });
+  const stock = meshes(spy.buildWeaponModel('kr7', { lod: 1 }));
+  const once = builds;
+  const red = meshes(spy.buildWeaponModel('kr7', { lod: 1, camo: 'crimson' }));
+  spy.buildWeaponModel('kr7', { lod: 1, camo: 'arctic' });
+  spy.buildWeaponModel('kr7', { lod: 1, camo: 'crimson' });
+  assert.equal(builds, once, 'no model build for a camo (a remote spawn only instantiates)');
+  assert.equal(red.length, stock.length);
+  red.forEach((m, i) => assert.equal(m.geometry, stock[i].geometry, 'the stock geometry, shared'));
+  assert.ok(red.some((m, i) => m.material !== stock[i].material), 'the finishes are swapped');
+  // A camo first (nothing built yet): one build, the stock one.
+  spy.buildWeaponModel('kr7', { lod: 0, camo: 'cobalt' });
+  assert.equal(builds, once + 1);
+  const disposed = new Map();
+  for (const m of [...stock, ...red]) {
+    if (disposed.has(m.geometry)) continue;
+    disposed.set(m.geometry, 0);
+    m.geometry.addEventListener('dispose', () => disposed.set(m.geometry, disposed.get(m.geometry) + 1));
+  }
+  spy.dispose();
+  for (const n of disposed.values()) assert.equal(n, 1, 'each geometry disposed once (camo variants own none)');
 });

@@ -13,7 +13,7 @@
 
 import { WEAPONS, WEAPON_IDS } from '../../../../shared/weapons.js';
 import { CAMO_TINTS } from '../../../../shared/progression.js';
-import { Kit, instantiate, BUDGET } from './lib/kit.js';
+import { Kit, instantiate, BUDGET, camoTint } from './lib/kit.js';
 import { createFinishes, WEAPON_FINISHES } from './lib/finishes.js';
 import { standinWeapon, standinEquipment } from './lib/standin.js';
 
@@ -112,9 +112,40 @@ export function createWeaponModels(options = {}) {
     return loading;
   }
 
+  /**
+   * A camo (B8): the stock template with its alloy and polymer finishes swapped for camo-blended
+   * ones (`camoTint`): no geometry is built, so the first sight of a (weapon, camo) pair at a
+   * spawn only instantiates. Cached per (id, lod, tint); the stock template owns the geometry.
+   */
+  function camoTemplate(id, kind, lod, tint) {
+    const key = `${kind}:${id}@${lod}#${tint}`;
+    let t = templates.get(key);
+    if (t) return t;
+    const stock = template(id, kind, lod);
+    if (stock.standin || !stock.camo || stock.camo.size === 0) return stock;
+    const t0 = globalThis.performance ? performance.now() : 0;
+    const object = instantiate(stock.object);
+    const swapped = new Map();
+    object.traverse((o) => {
+      if (!o.isMesh) return;
+      const info = stock.camo.get(o.material);
+      if (!info) return;
+      let mat = swapped.get(o.material);
+      if (!mat) {
+        mat = finishes.get(info.finishId, { ...(info.opts || {}), tint: camoTint(info.source, tint) });
+        swapped.set(o.material, mat);
+      }
+      o.material = mat;
+    });
+    t = { ...stock, object, geometries: [], camo: null, ms: globalThis.performance ? performance.now() - t0 : 0 };
+    templates.set(key, t);
+    return t;
+  }
+
   /** @param {number|null} [tint] a camo tint (CAMO_TINTS); null builds the model's own colours */
   function template(id, kind, lod, tint = null) {
-    const key = `${kind}:${id}@${lod}${tint === null ? '' : `#${tint}`}`;
+    if (tint !== null) return camoTemplate(id, kind, lod, tint);
+    const key = `${kind}:${id}@${lod}`;
     let t = templates.get(key);
     if (t) return t;
     const t0 = globalThis.performance ? performance.now() : 0;
@@ -123,7 +154,7 @@ export function createWeaponModels(options = {}) {
     let built = null;
     if (spec && (spec.kind || 'weapon') === kind) {
       try {
-        const kit = new Kit({ id, kind, lod, def, finishes, tint });
+        const kit = new Kit({ id, kind, lod, def, finishes });
         spec.build(kit);
         built = kit.assemble();
         if (built.missing.length) note(`missing:${key}`, `model "${id}" lod ${lod} lacks ${built.missing.join(', ')} (filled with defaults)`);
