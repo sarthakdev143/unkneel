@@ -350,8 +350,8 @@
   inset: 0;
   will-change: transform;
 }
-/* The vignette: a soft eye-box shadow toward the lens edge, and nothing beyond it. It overhangs
-   the canvas so the drift never uncovers the lens; the lens clip is what cuts it. */
+/* The vignette: a soft eye-box shadow toward the lens edge, and solid black at the lens edge, so no clear
+   crescent opens under sway. It overhangs the canvas so the drift never uncovers the lens; the lens clip is what cuts it. */
 .hud-scope__vignette {
   position: absolute;
   inset: -12%;
@@ -362,7 +362,7 @@
     rgba(0, 0, 0, 0.12) calc(var(--hud-lens) * 0.8),
     rgba(0, 0, 0, 0.42) calc(var(--hud-lens) * 0.93),
     rgba(0, 0, 0, 0.86) calc(var(--hud-lens) - 2px),
-    rgba(0, 0, 0, 0) calc(var(--hud-lens) - 2px)
+    #000 var(--hud-lens)
   );
 }
 /* The housing: a dark ring just outside the lens edge, a faint coating glint just inside. */
