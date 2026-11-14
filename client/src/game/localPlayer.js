@@ -5,7 +5,7 @@
 // aim.js (view angles) and prediction.js (cmd ring, replay).
 
 import { EV } from '../../../shared/events.js';
-import { DT, PHASE, MAX_STEPS_PER_FRAME, MAX_CMDS_PER_MESSAGE, HIT_KIND } from '../../../shared/constants.js';
+import { DT, PHASE, MAX_STEPS_PER_FRAME, MAX_CMDS_PER_MESSAGE, HIT_KIND, LEAN_BUTTONS } from '../../../shared/constants.js';
 import { lerp, smoothstep } from '../../../shared/math.js';
 import { currentSpread } from '../../../shared/sim/weaponSim.js';
 import { copyPlayerState, heldGunDef, heldWeaponId } from '../../../shared/playerState.js';
@@ -13,7 +13,7 @@ import { createSimEventEmitter } from '../../../shared/simEvents.js';
 import { encodeInput } from '../../../shared/protocol.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { recoilKick, verticalFov, adsFov } from '../../../shared/ballistics.js';
-import { eyeHeight } from '../../../shared/pose.js';
+import { eyeHeight, leanOffset } from '../../../shared/pose.js';
 import { scopeOverlayAmount } from '../../../shared/scope.js';
 import { createPrediction, RECONCILE } from './prediction.js';
 import { createAim, lookScale, recoveryDelay } from './aim.js';
@@ -48,7 +48,7 @@ export function createLocalPlayer(g) {
   /** @type {import('../../../shared/types.js').LocalView} */
   const view = {
     active: false, alive: false, firstPerson: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 60, scopeFov: 60, speed: 0,
-    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0,
+    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0, lean: 0,
   };
   /**
    * Render-time values only the camera rig needs: `worldFov` is the FOV the world is drawn with
@@ -56,6 +56,9 @@ export function createLocalPlayer(g) {
    * (both before the cosmetic kicks).
    */
   const render = { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, worldFov: 60, aimFov: 60 };
+  /** The lean eye offsets of the two states updateView blends. */
+  const _leanA = { x: 0, y: 0, z: 0 };
+  const _leanB = { x: 0, y: 0, z: 0 };
   /**
    * Dev counters next to the predictor's own (`game.netstats`). `hitches` counts frames so long
    * that fixed steps had to be dropped: each one starves the server of cmds and is the usual
@@ -172,7 +175,10 @@ export function createLocalPlayer(g) {
 
   function fixedStep(frame) {
     // Always read the devices, so a press made while input is gated cannot fire later.
-    const buttons = ctx.input.getButtons();
+    let buttons = ctx.input.getButtons();
+    // Peek & fire access (CONTRACT 9.3): masked exactly as the server masks it, before prediction,
+    // so prediction, prevButtons and the wire agree with the authority.
+    if (!g.leanAllowed) buttons &= ~LEAN_BUTTONS;
     const slot = ctx.input.getDesiredSlot();
     const cmd = pred.step(ctx.world, aim.getYaw(), aim.getPitch(), frame.renderTime, buttons, slot, g.phase === PHASE.LIVE);
     const out = pred.out;
@@ -254,10 +260,15 @@ export function createLocalPlayer(g) {
     render.worldFov = aimDef().scopeOverlay ? hipFov() : aimFov;
     view.alive = cur.alive;
     view.firstPerson = cur.alive && g.rig.getMode() === 'first';
-    view.x = render.feetX;
+    // The lean (CONTRACT 5.2 rule 14): each state's own eye offset, from its own yaw, lerped, so at
+    // alpha 1 the camera eye is getEyePos(cur) (plus the crouch easing and step smoothing below).
+    leanOffset(_leanA, prev.yaw, prev.lean);
+    leanOffset(_leanB, cur.yaw, cur.lean);
+    view.lean = cur.alive ? lerp(prev.lean, cur.lean, a) : 0;
+    view.x = render.feetX + lerp(_leanA.x, _leanB.x, a);
     // The eye eases in and out of a crouch instead of moving at the sim's constant rate.
-    view.y = render.feetY + eyeHeight(smoothstep(0, 1, crouchT)) + stepOffset;
-    view.z = render.feetZ;
+    view.y = render.feetY + eyeHeight(smoothstep(0, 1, crouchT)) + stepOffset + lerp(_leanA.y, _leanB.y, a);
+    view.z = render.feetZ + lerp(_leanA.z, _leanB.z, a);
     view.fov = render.worldFov;
     view.scopeFov = aimFov;
     view.speed = Math.sqrt(vx * vx + vz * vz);

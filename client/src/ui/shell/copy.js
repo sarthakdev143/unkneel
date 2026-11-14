@@ -35,6 +35,7 @@ export const SETTING_NOTES = Object.freeze({
   invertY: 'Moving the mouse forward looks down instead of up.',
   adsToggle: 'Hold the aim button to aim, or press once to stay aimed.',
   crouchToggle: 'Hold the crouch key to stay low, or press once to switch stance.',
+  leanToggle: 'Hold a lean key to lean round a corner, or press once to stay leaned: the same key again comes back, the other key switches sides.',
   sprintToggle: 'Tap: press once and keep sprinting while you move forward; press again for a tactical sprint. Hold: sprint while the key is down; double-tap and hold for a tactical sprint.',
   enemyHighlight: 'An edge glow on enemies so they stand out against busy or shaded backgrounds.',
   enemyColor: 'The colour of that glow. Yellow or magenta stand out better for red-green colour blindness.',

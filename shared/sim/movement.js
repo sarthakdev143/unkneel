@@ -6,10 +6,10 @@
 // the same tick (the server calls it alone for the idle steps of a stalled
 // player).
 
-import { BUTTON, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND, RAY, SOLID } from '../constants.js';
+import { BUTTON, LEAN_BUTTONS, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND, RAY, SOLID } from '../constants.js';
 import { heldGunDef } from '../playerState.js';
 import { moveSpeed, fallDamage } from '../ballistics.js';
-import { hullHeight } from '../pose.js';
+import { hullHeight, eyeHeight, leanOffset } from '../pose.js';
 import { detSinCos } from '../math.js';
 import { createMoveResult } from './world.js';
 import { isMeleeSwinging } from './weaponSim.js';
@@ -35,6 +35,10 @@ const SLIDE_STOP_SPEED = 1;
 const FOOTSTEP_MIN_SPEED = 1;
 /** Sideways inset of the head-clearance test: absorbs float noise on a hull that touches a wall. */
 const CLEARANCE_INSET = 1e-9;
+/** The lean's wall clamp (CONTRACT 5.2 rule 14): samples along the path, then halvings. */
+const LEAN_SWEEP_STEPS = 8;
+const LEAN_SWEEP_BISECT = 6;
+const _leanOff = { x: 0, y: 0, z: 0 };
 
 const MANTLE_PROBE_H = MOVE.MANTLE_PROBE_H;
 const MANTLE_MIN_AIR = MOVE.MANTLE_MIN_AIR;
@@ -217,9 +221,85 @@ function blendCrouch(state, dt) {
 }
 
 /**
+ * The lean (CONTRACT 5.2 rule 14), run at every exit of stepMovement after blendCrouch, so the
+ * server's idle steps (buttons 0) relax it too. `dir` is the side the gates allow this tick (0: none).
+ * Toward a held side (from the centre, or already on it) |lean| grows by dt / LEAN_IN_TIME, snapping
+ * to 1; otherwise it shrinks by dt / LEAN_OUT_TIME and stops at exactly 0, never crossing it within a
+ * tick (a side switch sits at 0 for one tick).
+ * @param {PlayerState} state @param {number} dir -1 left, 0 none, 1 right
+ * @param {CollisionWorld} world @param {number} dt
+ */
+function stepLean(state, dir, world, dt) {
+  const lean = state.lean;
+  const mag = lean < 0 ? -lean : lean;
+  if (dir !== 0 && (lean === 0 || lean > 0 === dir > 0)) {
+    const grown = mag + dt / MOVE.LEAN_IN_TIME;
+    const m = grown < 1 - TIMER_EPS ? grown : 1;
+    state.lean = dir > 0 ? m : -m;
+  } else if (lean !== 0) {
+    const shrunk = mag - dt / MOVE.LEAN_OUT_TIME;
+    state.lean = shrunk > TIMER_EPS ? (lean > 0 ? shrunk : -shrunk) : 0;
+  }
+  // The wall clamp runs on every tick with a lean, every path included: turning, crouching or
+  // walking into a wall shortens it on that very tick.
+  if (state.lean !== 0) state.lean = clampLean(state, world, state.lean);
+}
+
+/** Is the head box at progress `p` along the lean path clear? Its centre is exactly getEyePos's. */
+function headClear(state, world, eyeY, p) {
+  leanOffset(_leanOff, state.yaw, p);
+  const h = MOVE.LEAN_HEAD_HALF - CLEARANCE_INSET;
+  const x = state.x + _leanOff.x;
+  const y = eyeY + _leanOff.y;
+  const z = state.z + _leanOff.z;
+  return !world.overlapBox(x - h, y - h, z - h, x + h, y + h, z + h);
+}
+
+/**
+ * The wall clamp of a lean (CONTRACT 5.2 rule 14): the largest progress p (same sign as `lean`,
+ * |p| <= |lean|) whose head box (a cube of half LEAN_HEAD_HALF, centred on the eye that
+ * getEyePos computes for p) was tested clear. A head box swept from the unleaned eye: when the
+ * box enclosing both ends is clear the lean stands (open ground costs one overlapBox); else
+ * LEAN_SWEEP_STEPS samples spaced in progress, and LEAN_SWEEP_BISECT halvings between the last
+ * clear sample and the first blocked one. The stored value is always one that was tested.
+ * @param {PlayerState} state @param {CollisionWorld} world @param {number} lean
+ * @returns {number}
+ */
+function clampLean(state, world, lean) {
+  const h = MOVE.LEAN_HEAD_HALF - CLEARANCE_INSET;
+  const eyeY = state.y + eyeHeight(state.crouchT);
+  leanOffset(_leanOff, state.yaw, lean);
+  const ox = _leanOff.x;
+  const oy = _leanOff.y;
+  const oz = _leanOff.z;
+  const x0 = state.x + (ox < 0 ? ox : 0) - h;
+  const x1 = state.x + (ox > 0 ? ox : 0) + h;
+  const y0 = eyeY + (oy < 0 ? oy : 0) - h;
+  const y1 = eyeY + (oy > 0 ? oy : 0) + h;
+  const z0 = state.z + (oz < 0 ? oz : 0) - h;
+  const z1 = state.z + (oz > 0 ? oz : 0) + h;
+  if (!world.overlapBox(x0, y0, z0, x1, y1, z1)) return lean;
+  if (!headClear(state, world, eyeY, 0)) return 0;
+  let lo = 0;
+  for (let k = 1; k <= LEAN_SWEEP_STEPS; k++) {
+    let p = (lean * k) / LEAN_SWEEP_STEPS;
+    if (!headClear(state, world, eyeY, p)) {
+      for (let i = 0; i < LEAN_SWEEP_BISECT; i++) {
+        const mid = (lo + p) / 2;
+        if (headClear(state, world, eyeY, mid)) lo = mid;
+        else p = mid;
+      }
+      return lo;
+    }
+    lo = p;
+  }
+  return lean;
+}
+
+/**
  * Advance one player's movement by one tick. Reads cmd.buttons / cmd.yaw and
  * state.prevButtons (edges); writes position, velocity, onGround, crouched,
- * crouchT, sprinting, tacSprinting, sliding + slide fields, mantle fields,
+ * crouchT, lean, sprinting, tacSprinting, sliding + slide fields, mantle fields,
  * the stamina pool (stamina, staminaDelay, winded), fallPeakY, airTime, stepDist,
  * groundSurface. Sets out.jumped / landed / landSpeed / fallDamage /
  * slideStart / slideEnd / footstep / footstepSurface / footstepKind / stepY
@@ -255,16 +335,20 @@ export function stepMovement(state, cmd, world, dt, out) {
     stepMantle(state, cmd, world, dt, out);
     stepStamina(state, 0, dt);
     blendCrouch(state, dt);
+    stepLean(state, 0, world, dt);
     return;
   }
   // Stamina spent this tick (CONTRACT 5.2 rule 13): the costs add up and are taken at the end.
   let spend = 0;
 
+  // The held lean side (rule 14): both keys cancel. Either key still blocks sprint, as ADS does.
+  const leanDir = (b & BUTTON.LEAN_RIGHT ? 1 : 0) - (b & BUTTON.LEAN_LEFT ? 1 : 0);
+
   // Everything sprinting needs except the stance: the keys, the ground, free hands.
   const sprintReady =
     (b & BUTTON.SPRINT) !== 0 &&
     (b & BUTTON.FORWARD) !== 0 &&
-    (b & (BUTTON.BACK | BUTTON.FIRE | BUTTON.ADS)) === 0 &&
+    (b & (BUTTON.BACK | BUTTON.FIRE | BUTTON.ADS | LEAN_BUTTONS)) === 0 &&
     wasGround &&
     state.fireBuffer <= 0 &&
     state.reloadPhase === RELOAD.NONE &&
@@ -312,6 +396,7 @@ export function stepMovement(state, cmd, world, dt, out) {
       // A mantle costs STAMINA_MANTLE instead of a jump's cost.
       stepStamina(state, spend + MOVE.STAMINA_MANTLE, dt);
       blendCrouch(state, dt);
+      stepLean(state, 0, world, dt);
       return;
     }
   }
@@ -380,6 +465,7 @@ export function stepMovement(state, cmd, world, dt, out) {
       if (state.tacSprinting && state.sprinting) target *= MOVE.TAC_SPRINT_MULT;
       if (f < 0) target *= MOVE.BACK_MULT;
       else if (f === 0) target *= MOVE.STRAFE_MULT;
+      if (leanDir !== 0 && wasGround) target *= MOVE.LEAN_SPEED_MULT;
     }
     if (wasGround) {
       // Straight-line approach to the wish velocity: crisp starts, stops and strafe changes.
@@ -484,6 +570,9 @@ export function stepMovement(state, cmd, world, dt, out) {
 
   // ---- crouch blend (eye height, hit zones) ---------------------------------------
   blendCrouch(state, dt);
+
+  // ---- lean (rule 14): judged after the move; none in the air, in a slide or a sprint ---------
+  stepLean(state, state.onGround && !state.sliding && !state.sprinting ? leanDir : 0, world, dt);
 }
 
 /**

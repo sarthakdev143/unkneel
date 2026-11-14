@@ -121,3 +121,34 @@ test('capture: a sideways scroll (deltaY 0) binds nothing; wheel up and down bin
     delete globalThis.window;
   }
 });
+
+test('layout: the lean rows sit at the top of the Combat column, not in Movement (the panel fits 1366 x 657)', async () => {
+  install();
+  try {
+    const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+    const { ACTIONS, DEFAULT_BINDINGS } = await import('../client/src/core/bindings.js');
+    const rows = ACTIONS.map((a) => ({ action: a.action, label: a.label, note: a.note || '', group: a.group, rebindable: true, codes: DEFAULT_BINDINGS[a.action], keys: DEFAULT_BINDINGS[a.action], alsoOn: [] }));
+    const ctx = { events: createEventBus(), input: { getBindings: () => rows, setBinding: () => [], isBindableCode: () => true, keyLabel: (c) => c, clearBinding() {}, resetBindings() {} } };
+    const panel = createControlsPanel(ctx, { closePanel() {} });
+    panel.show();
+    const text = (n) => (n.textContent || '') + (n.children || []).map(text).join('');
+    const all = (root, cls, out = []) => {
+      if (root.classList?.contains(cls)) out.push(root);
+      for (const k of root.children || []) all(k, cls, out);
+      return out;
+    };
+    const columns = all(panel.el, 'sh-keys__col');
+    assert.equal(columns.length, 4);
+    const sections = columns.map((col) => all(col, 'sh-keys__group').map((g) => ({ title: text(all(g, 'sh-kicker')[0]), rows: all(g, 'sh-keys__name').map(text) })));
+    assert.ok(!sections[0][0].rows.some((r) => /Lean/.test(r)), `Movement holds no lean row: ${sections[0][0].rows}`);
+    assert.equal(sections[1].length, 1);
+    assert.equal(sections[1][0].title, 'Combat');
+    assert.deepEqual(sections[1][0].rows.slice(0, 3), ['Lean left', 'Lean right', 'Fire'], 'peek, then fire');
+    // No column holds more rows than the tallest the four-column layout was sized for (8).
+    for (const col of sections) assert.ok(col.reduce((n, s) => n + s.rows.length, 0) <= 8, JSON.stringify(col));
+    panel.dispose();
+  } finally {
+    delete globalThis.document;
+    delete globalThis.window;
+  }
+});

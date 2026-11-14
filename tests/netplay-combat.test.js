@@ -102,6 +102,37 @@ test('tracer clipping: a local pellet stops on the enemy in the way, not on a te
   assert.equal(results[0].zone, ZONE.HEAD);
 });
 
+test('tracer clipping: a pellet through a leaned head stops there', () => {
+  const shot = createShotEvent();
+  const headY = 1.64 - 0.04;
+  shot.ox = 0.38;
+  shot.oy = headY;
+  shot.oz = -10;
+  shot.pelletCount = 1;
+  const p = shot.pellets[0];
+  const aim = () => {
+    p.dx = 0;
+    p.dy = 0;
+    p.dz = 1;
+    p.ex = 0.38;
+    p.ey = headY;
+    p.ez = 30;
+    p.hit = HIT_KIND.WORLD;
+    p.count = 0;
+  };
+  // Yaw 0: the right vector is +X, so a full right lean puts the head at x 0.38, 4 cm lower.
+  const view = (lean) => ({ id: 4, alive: true, enemy: true, x: 0, y: 0, z: 0, yaw: 0, lean, flags: PFLAG.ALIVE });
+  const results = createClipResults();
+  aim();
+  assert.equal(clipShotOnPlayers(shot, [view(1)], results), 1);
+  assert.equal(p.hit, HIT_KIND.PLAYER);
+  assert.equal(results[0].zone, ZONE.HEAD);
+  assert.ok(Math.abs(p.ez + 0.16) < 1e-6, `stops on the leaned head's surface (z ${p.ez})`);
+  aim();
+  assert.equal(clipShotOnPlayers(shot, [view(0)], results), 0, 'upright, the head is not there');
+  assert.equal(p.hit, HIT_KIND.WORLD);
+});
+
 test('near miss: the closest passing pellet, never one that ended at the camera', () => {
   const shot = createShotEvent();
   const out = { index: -1, distance: 0, x: 0, y: 0, z: 0 };

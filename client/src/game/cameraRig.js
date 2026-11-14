@@ -9,6 +9,7 @@ import { verticalFov } from '../../../shared/ballistics.js';
 import { scopeOverlayAmount } from '../../../shared/scope.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { createRayHit } from '../../../shared/sim/world.js';
+import { leanRoll } from '../../../shared/pose.js';
 import { createCameraFeel, cinematicSway } from './cameraFeel.js';
 import { createCinematicPath } from './cinematicPath.js';
 
@@ -104,7 +105,8 @@ export function createCameraRig(g) {
     pose.z = v.z - sin * f.right;
     pose.yaw = v.yaw + f.yaw;
     pose.pitch = clamp(v.pitch + f.pitch, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
-    pose.roll = f.roll;
+    // Leaning rolls the head into the lean (CONTRACT 7.6); `|| 0`: a view without a lean reads 0.
+    pose.roll = f.roll + leanRoll(v.lean || 0);
     // The world is drawn with the world FOV (CONTRACT 7.6: adsFov of the setting at the chosen
     // zoom; the hip FOV on a scope gun) times the cosmetic kick of sprint, slide and shot.
     // LocalView.fov reports what is drawn and LocalView.scopeFov what a scope lens shows, both

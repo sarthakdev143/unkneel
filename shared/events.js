@@ -57,6 +57,7 @@ export const EV = Object.freeze({
   JUMP: 'move:jump',
   LAND: 'move:land',
   SLIDE: 'move:slide',
+  LEAN_LOCKED: 'local:leanlocked',
   // ---- 8.5 combat, server-confirmed ----------------------------------------
   REMOTE_FIRE: 'remote:fire',
   REMOTE_RELOAD: 'remote:reload',

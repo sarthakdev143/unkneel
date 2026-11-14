@@ -10,7 +10,7 @@ import {
 } from '../shared/sim/playerSim.js';
 import { createWorld } from '../shared/sim/world.js';
 import { loadMap } from '../shared/maps/index.js';
-import { BUTTON, BUTTON_MASK, DT, MOVE, SOLID, RELOAD, EQUIP_PHASE, PITCH_LIMIT, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
+import { BUTTON, BUTTON_MASK, LEAN_BUTTONS, DT, MOVE, SOLID, RELOAD, EQUIP_PHASE, PITCH_LIMIT, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
 import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, MELEE } from '../shared/weapons.js';
 import { mulberry32, roundTo, wrapAngle } from '../shared/math.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -22,6 +22,8 @@ const skip = st.all ? false : `placeholder sim: ${st.placeholders.join(', ')}`;
 /** A seeded stream of plausible-but-hostile InputCmds: held keys, taps, spins, slot flips (the knife included). */
 function cmdStream(seed) {
   const rng = mulberry32(seed);
+  // The lean keys come from their own generator, so the rest of the stream is what it always was.
+  const leanRng = mulberry32((seed ^ 0x1ea9) >>> 0);
   const cmd = createInputCmd();
   let hold = 0;
   let buttons = 0;
@@ -51,6 +53,8 @@ function cmdStream(seed) {
       if (rng() < 0.3) yaw = rng() * 6.28 - 3.14;
       if (rng() < 0.3) pitch = (rng() - 0.5) * 2.4;
       if (rng() < 0.1) slot = (slot + 1 + Math.floor(rng() * 2)) % 3; // primary, sidearm, knife (slot 2)
+      if (leanRng() < 0.12) buttons |= BUTTON.LEAN_LEFT;
+      if (leanRng() < 0.12) buttons |= BUTTON.LEAN_RIGHT;
     }
     yaw = wrapAngle(yaw + turn);
     cmd.seq = seq;
@@ -166,6 +170,8 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
   let knifeAttacks = 0;
   let heldSlashes = 0;
   let maxY = 0;
+  let leanTicks = 0;
+  let clampedTicks = 0;
   for (let ep = 0; ep < EPISODES; ep++) {
     const sp = spawns[ep % spawns.length];
     const s = resetForSpawn(createPlayerState(1 + (ep % 200)), sp.x, sp.y, sp.z, sp.yaw, loadoutFor(ep));
@@ -217,6 +223,25 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
       // Airtime (CONTRACT 5.2 rule 9): never negative, 0 on a tick that starts and ends on the ground.
       if (!(s.airTime >= 0)) assert.fail(`airTime ${s.airTime}: ${where}`);
       if (prev.onGround && s.onGround && s.airTime !== 0) assert.fail(`airTime ${s.airTime} on the ground: ${where}`);
+      // The lean (CONTRACT 5.2 rule 14).
+      if (!(s.lean >= -1 && s.lean <= 1)) assert.fail(`lean ${s.lean}: ${where}`);
+      if (!(prev.lean * s.lean >= 0)) assert.fail(`the lean crossed 0 in one tick (${prev.lean} -> ${s.lean}): ${where}`);
+      if (Math.abs(s.lean) - Math.abs(prev.lean) > DT / MOVE.LEAN_IN_TIME + 1e-12) assert.fail(`the lean grew too fast (${prev.lean} -> ${s.lean}): ${where}`);
+      if (s.sprinting && (cmd.buttons & LEAN_BUTTONS) !== 0) assert.fail(`sprinting with a lean key held: ${where}`);
+      if ((!s.onGround || s.sliding || s.mantleTimer > 0) && Math.abs(s.lean) > Math.abs(prev.lean)) assert.fail(`the lean grew in the air, a slide or a mantle (${prev.lean} -> ${s.lean}): ${where}`);
+      if (Math.abs(s.lean) > 0.5) leanTicks++;
+      // The wall clamp: the leaned head box never overlaps a solid, and walls really cut leans short.
+      if (s.lean !== 0) {
+        const e = getEyePos({ x: 0, y: 0, z: 0 }, s);
+        const h = MOVE.LEAN_HEAD_HALF - TOL;
+        for (let o = 0; o < flat.length; o += 6) {
+          if (e.x - h < flat[o + 3] && e.x + h > flat[o] && e.y - h < flat[o + 4] && e.y + h > flat[o + 1] && e.z - h < flat[o + 5] && e.z + h > flat[o + 2]) {
+            assert.fail(`leaned head inside solid ${JSON.stringify(blockers[o / 6])} (lean ${s.lean}): ${where}`);
+          }
+        }
+        const held = (cmd.buttons & BUTTON.LEAN_RIGHT ? 1 : 0) - (cmd.buttons & BUTTON.LEAN_LEFT ? 1 : 0);
+        if (held === Math.sign(s.lean) && s.onGround && !s.sliding && s.mantleTimer === 0 && Math.abs(s.lean) < 1 && Math.abs(s.lean) <= Math.abs(prev.lean)) clampedTicks++;
+      }
       if (s.crouched) crouchedTicks++;
       if (out.slideStart) slides++;
       if (out.stepY > 0) stepUps++;
@@ -244,6 +269,8 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
   assert.ok(knifeTicks > 20000 && knifeAttacks > 200, `the knife was out (${knifeTicks} ticks) and used (${knifeAttacks} slashes and stabs)`);
   assert.ok(heldSlashes > 100, `slashes repeated by a held FIRE (${heldSlashes})`);
   assert.ok(maxY > 1.4, `somebody climbed something (max y ${maxY.toFixed(2)})`);
+  assert.ok(leanTicks > 2000, `leaning happened (${leanTicks} ticks past half a lean)`);
+  assert.ok(clampedTicks > 0, `walls cut leans short (${clampedTicks} ticks)`);
 });
 
 test('the sim keeps PlayerState canonical: no stray fields, arrays reused, SimOut records reused', { skip }, async () => {

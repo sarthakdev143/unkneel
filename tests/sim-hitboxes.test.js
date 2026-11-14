@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rayVsPlayer, rayNearPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { HITBOX, ZONE, MOVE, MELEE_KIND, HEALTH_MAX } from '../shared/constants.js';
-import { hitboxLayout, eyeHeight, headHeight, chestHeight, zoneCenter } from '../shared/pose.js';
+import { hitboxLayout, eyeHeight, headHeight, chestHeight, zoneCenter, leanOffset } from '../shared/pose.js';
 import { mulberry32, dirFromAngles } from '../shared/math.js';
 import { isBackstab, meleeDamage, meleeAxisPoint, meleeTarget } from '../shared/ballistics.js';
 import { MELEE, meleeParams } from '../shared/weapons.js';
@@ -21,12 +21,23 @@ function level(y, crouchT = 0, z = 0) {
   return rayVsPlayer(-5, y, z, 1, 0, 0, 50, 0, 0, 0, crouchT, hit) ? hit.zone : ZONE.NONE;
 }
 
-/** Which zone contains a point (player at the origin)? Head wins where it overlaps the torso. */
-function zoneAt(x, y, z, layout) {
+const NO_LEAN = Object.freeze({ x: 0, y: 0, z: 0 });
+/**
+ * Which zone contains a point (player at the origin)? Head wins where it overlaps the torso.
+ * `off` is the lean's eye offset (leanOffset): the head moves by all of it, the torso above its
+ * midpoint by half of it sideways (CONTRACT 5.5).
+ */
+function zoneAt(x, y, z, layout, off = NO_LEAN) {
   const r2 = x * x + z * z;
-  const dy = y - layout.headY;
-  if (r2 + dy * dy <= HITBOX.HEAD_RADIUS ** 2) return ZONE.HEAD;
-  if (y >= layout.legsTop && y <= layout.torsoTop && r2 <= HITBOX.TORSO_RADIUS ** 2) return ZONE.TORSO;
+  const hx = x - off.x;
+  const hz = z - off.z;
+  const dy = y - (layout.headY + off.y);
+  if (hx * hx + hz * hz + dy * dy <= HITBOX.HEAD_RADIUS ** 2) return ZONE.HEAD;
+  const mid = (layout.legsTop + layout.torsoTop) / 2;
+  const ux = x - off.x / 2;
+  const uz = z - off.z / 2;
+  if (y >= layout.legsTop && y <= mid && r2 <= HITBOX.TORSO_RADIUS ** 2) return ZONE.TORSO;
+  if (y >= mid && y <= layout.torsoTop && ux * ux + uz * uz <= HITBOX.TORSO_RADIUS ** 2) return ZONE.TORSO;
   if (y >= 0 && y <= layout.legsTop && r2 <= HITBOX.LEGS_RADIUS ** 2) return ZONE.LIMB;
   return ZONE.NONE;
 }
@@ -68,6 +79,14 @@ test('standing zones: limbs below the hips, torso to the shoulders, head above t
       const c = zoneCenter({ x: 0, y: 0, z: 0 }, 3, 1, -2, crouchT, zone);
       assert.ok(rayVsPlayer(c.x - 4, c.y, c.z, 1, 0, 0, 50, 3, 1, -2, crouchT, hit));
       assert.equal(hit.zone, zone, `zoneCenter(${zone}) at crouchT ${crouchT}`);
+      // ... and into the leaned zones of a leaned body.
+      for (const lean of [-1, -0.4, 0.6, 1]) {
+        for (const yaw of [0, 1.1, -2.5]) {
+          const l = zoneCenter({ x: 0, y: 0, z: 0 }, 3, 1, -2, crouchT, zone, yaw, lean);
+          assert.ok(rayVsPlayer(l.x - 4, l.y, l.z, 1, 0, 0, 50, 3, 1, -2, crouchT, hit, yaw, lean), `leaned zoneCenter(${zone}) lean ${lean} yaw ${yaw}`);
+          assert.equal(hit.zone, zone, `leaned zoneCenter(${zone}) at crouchT ${crouchT}, lean ${lean}, yaw ${yaw}`);
+        }
+      }
     }
     // The eye sits inside the head sphere.
     assert.ok(Math.abs(eyeHeight(crouchT) - headHeight(crouchT)) < HITBOX.HEAD_RADIUS);
@@ -162,12 +181,42 @@ test('nearest entry wins, with the head favoured within 5 cm behind a torso entr
   assert.ok(favoured > 20 && plain > 5000, `${favoured} favoured head hits, ${plain} plain`);
 });
 
+test('a leaned body: the head moves the whole eye offset, the upper torso half of it, the pelvis and legs not at all', { skip }, () => {
+  // Yaw 0 (right = +X), feet at the origin; rays along +Z from z = -5.
+  const along = (x, y, lean, crouchT = 0) => (rayVsPlayer(x, y, -5, 0, 0, 1, 50, 0, 0, 0, crouchT, hit, 0, lean) ? hit.zone : false);
+  const rows = [
+    [0.38, 1.6, ZONE.HEAD, false],
+    [0.48, 1.4, ZONE.TORSO, false],
+    [0.32, 1.1, false, false],
+    [0.25, 1.1, ZONE.TORSO, ZONE.TORSO],
+    [0.2, 0.5, ZONE.LIMB, ZONE.LIMB],
+  ];
+  for (const [x, y, leaned, upright] of rows) {
+    assert.equal(along(x, y, 1), leaned, `(${x}, ${y}) at lean 1`);
+    assert.equal(along(x, y, 0), upright, `(${x}, ${y}) at lean 0`);
+    assert.equal(along(-x, y, -1), leaned, `(${-x}, ${y}) at lean -1`);
+    assert.equal(along(-x, y, 0), upright, `(${-x}, ${y}) at lean 0`);
+  }
+  // Facing +X (yaw -π/2) the right vector is +Z: rays along +X find the head at z = +0.38.
+  assert.ok(rayVsPlayer(-5, 1.6, 0.38, 1, 0, 0, 50, 0, 0, 0, 0, hit, -Math.PI / 2, 1));
+  assert.equal(hit.zone, ZONE.HEAD);
+  assert.equal(rayVsPlayer(-5, 1.6, 0.38, 1, 0, 0, 50, 0, 0, 0, 0, hit, -Math.PI / 2, 0), false);
+  // Crouched, the leaned head is at 1.04 - 0.04.
+  assert.equal(along(0.38, 1.0, 1, 1), ZONE.HEAD);
+});
+
 test('rayVsPlayer agrees with a brute-force march for random shots, stances and positions', { skip }, () => {
   const rng = mulberry32(2718);
+  // Yaw and lean from their own generator, so the shots of the upright body stay what they were.
+  const lrng = mulberry32(31415);
   const layout = { legsTop: 0, torsoTop: 0, headY: 0 };
+  const off = { x: 0, y: 0, z: 0 };
   const counts = [0, 0, 0, 0];
   for (let n = 0; n < 30000; n++) {
     const crouchT = n % 3 === 0 ? 0 : n % 3 === 1 ? 1 : rng();
+    const yaw = (lrng() - 0.5) * 2 * Math.PI;
+    const lean = n % 4 === 0 ? 0 : (lrng() - 0.5) * 2;
+    leanOffset(off, yaw, lean);
     hitboxLayout(layout, crouchT);
     const px = (rng() - 0.5) * 40;
     const py = rng() * 6;
@@ -181,12 +230,12 @@ test('rayVsPlayer agrees with a brute-force march for random shots, stances and 
     const ox = px + tx - dir.x * dist;
     const oy = py + ty - dir.y * dist;
     const oz = pz + tz - dir.z * dist;
-    const got = rayVsPlayer(ox, oy, oz, dir.x, dir.y, dir.z, 30, px, py, pz, crouchT, hit);
+    const got = rayVsPlayer(ox, oy, oz, dir.x, dir.y, dir.z, 30, px, py, pz, crouchT, hit, yaw, lean);
     let first = ZONE.NONE;
     let firstT = -1;
     const STEP = 0.001;
     for (let t = 0; t < dist + 2.5; t += STEP) {
-      const z = zoneAt(ox + dir.x * t - px, oy + dir.y * t - py, oz + dir.z * t - pz, layout);
+      const z = zoneAt(ox + dir.x * t - px, oy + dir.y * t - py, oz + dir.z * t - pz, layout, off);
       if (z !== ZONE.NONE) {
         first = z;
         firstT = t;
@@ -197,7 +246,7 @@ test('rayVsPlayer agrees with a brute-force march for random shots, stances and 
       // A miss may only disagree with the march for a graze thinner than its step.
       if (first !== ZONE.NONE) {
         let depth = 0;
-        for (let t = firstT; t < firstT + 0.05; t += STEP) if (zoneAt(ox + dir.x * t - px, oy + dir.y * t - py, oz + dir.z * t - pz, layout) !== ZONE.NONE) depth++;
+        for (let t = firstT; t < firstT + 0.05; t += STEP) if (zoneAt(ox + dir.x * t - px, oy + dir.y * t - py, oz + dir.z * t - pz, layout, off) !== ZONE.NONE) depth++;
         assert.ok(depth <= 2, `shot ${n}: reported a miss but the march is inside for ${depth} mm`);
       }
       counts[ZONE.NONE]++;
@@ -212,22 +261,28 @@ test('rayVsPlayer agrees with a brute-force march for random shots, stances and 
     assert.ok(Math.abs(hit.x - (ox + dir.x * hit.t)) < 1e-9 && Math.abs(hit.y - (oy + dir.y * hit.t)) < 1e-9 && Math.abs(hit.z - (oz + dir.z * hit.t)) < 1e-9);
     const eps = 1e-6;
     if (hit.t === 0) {
-      assert.equal(zoneAt(lx, ly, lz, layout), hit.zone, `shot ${n}: the muzzle is inside zone ${hit.zone}`);
+      assert.equal(zoneAt(lx, ly, lz, layout, off), hit.zone, `shot ${n}: the muzzle is inside zone ${hit.zone}`);
     } else if (hit.zone === ZONE.HEAD) {
-      assert.ok(Math.abs(Math.hypot(lx, ly - layout.headY, lz) - HITBOX.HEAD_RADIUS) < eps, `shot ${n}: on the head sphere`);
+      assert.ok(Math.abs(Math.hypot(lx - off.x, ly - layout.headY - off.y, lz - off.z) - HITBOX.HEAD_RADIUS) < eps, `shot ${n}: on the head sphere`);
     } else {
+      // A leaned torso is two cylinders, the upper one moved by half the offset (lean 0: one).
+      const mid = lean === 0 ? layout.torsoTop : (layout.legsTop + layout.torsoTop) / 2;
+      const parts = hit.zone === ZONE.LIMB ? [[0, layout.legsTop, 0, 0]] : [[layout.legsTop, mid, 0, 0]];
+      if (hit.zone === ZONE.TORSO && lean !== 0) parts.push([mid, layout.torsoTop, off.x / 2, off.z / 2]);
       const radius = hit.zone === ZONE.TORSO ? HITBOX.TORSO_RADIUS : HITBOX.LEGS_RADIUS;
-      const lo = hit.zone === ZONE.TORSO ? layout.legsTop : 0;
-      const hi = hit.zone === ZONE.TORSO ? layout.torsoTop : layout.legsTop;
-      const onSide = Math.abs(Math.hypot(lx, lz) - radius) < eps && ly >= lo - eps && ly <= hi + eps;
-      const onCap = (Math.abs(ly - lo) < eps || Math.abs(ly - hi) < eps) && Math.hypot(lx, lz) <= radius + eps;
-      assert.ok(onSide || onCap, `shot ${n}: on the zone ${hit.zone} surface (${lx}, ${ly}, ${lz})`);
+      const on = parts.some(([lo, hi, cx, cz]) => {
+        const r = Math.hypot(lx - cx, lz - cz);
+        const onSide = Math.abs(r - radius) < eps && ly >= lo - eps && ly <= hi + eps;
+        const onCap = (Math.abs(ly - lo) < eps || Math.abs(ly - hi) < eps) && r <= radius + eps;
+        return onSide || onCap;
+      });
+      assert.ok(on, `shot ${n}: on the zone ${hit.zone} surface (${lx}, ${ly}, ${lz}), lean ${lean}`);
     }
     // Nothing is entered before the reported point (except the torso, by at most
     // the 5 cm of the head rule), and the march finds a body there.
     const lead = hit.zone === ZONE.HEAD && first === ZONE.TORSO ? 0.05 : 0;
     const justInside = hit.t + 1e-7;
-    assert.notEqual(zoneAt(ox + dir.x * justInside - px, oy + dir.y * justInside - py, oz + dir.z * justInside - pz, layout), ZONE.NONE, `shot ${n}: a body begins at the reported point`);
+    assert.notEqual(zoneAt(ox + dir.x * justInside - px, oy + dir.y * justInside - py, oz + dir.z * justInside - pz, layout, off), ZONE.NONE, `shot ${n}: a body begins at the reported point`);
     // (A graze thinner than the march step is found by rayVsPlayer only.)
     if (first !== ZONE.NONE) assert.ok(firstT >= hit.t - lead - 2 * STEP, `shot ${n}: zone ${hit.zone} t ${hit.t}, but the march is inside zone ${first} already at ${firstT}`);
   }
@@ -321,6 +376,30 @@ test('rayNearPlayer is a sound broad phase and an exact near-miss test', { skip 
   assert.equal(rayNearPlayer(0.5, 9, 0, 0, -1, 0, 50, 0, 0, 0), true, 'vertical ray beside the player');
   assert.equal(rayNearPlayer(1.5, 9, 0, 0, -1, 0, 50, 0, 0, 0), false);
   assert.equal(rayNearPlayer(3, 1, 0, 1, 0, 0, 50, 0, 0, 0), false, 'pointing away');
+});
+
+test('rayNearPlayer stays a sound broad phase for a leaned body', { skip }, () => {
+  const rng = mulberry32(5150);
+  let hits = 0;
+  for (let n = 0; n < 2000; n++) {
+    const px = (rng() - 0.5) * 20;
+    const py = rng() * 3;
+    const pz = (rng() - 0.5) * 20;
+    const yaw = (rng() - 0.5) * 2 * Math.PI;
+    const lean = (rng() - 0.5) * 2;
+    const crouchT = rng();
+    // Aim around the leaned head and shoulders, from 1 .. 9 m away.
+    const dir = dirFromAngles({ x: 0, y: 0, z: 0 }, rng() * Math.PI * 2, (rng() - 0.5) * 2);
+    const dist = 1 + rng() * 8;
+    const ox = px + (rng() - 0.5) * 1.2 - dir.x * dist;
+    const oy = py + 0.8 + rng() * 1.2 - dir.y * dist;
+    const oz = pz + (rng() - 0.5) * 1.2 - dir.z * dist;
+    if (rayVsPlayer(ox, oy, oz, dir.x, dir.y, dir.z, 30, px, py, pz, crouchT, hit, yaw, lean)) {
+      hits++;
+      assert.equal(rayNearPlayer(ox, oy, oz, dir.x, dir.y, dir.z, 30, px, py, pz), true, `ray ${n} hit zone ${hit.zone} of a body leaned ${lean}`);
+    }
+  }
+  assert.ok(hits > 300, `${hits} hits`);
 });
 
 /** Feet (x, z) `dist` metres from (ax, az) in the direction a yaw of `phi` faces (-sin, -cos). */

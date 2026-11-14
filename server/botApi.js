@@ -3,9 +3,9 @@
 // idle substitute a missing or broken brain is replaced with. The brains
 // themselves live in server/bots and are never imported here (rule I3).
 
-import { RAY } from '../shared/constants.js';
+import { RAY, ZONE } from '../shared/constants.js';
 import { segmentBlockedBySmoke } from '../shared/ballistics.js';
-import { getEyePos, chestHeight, headHeight } from '../shared/pose.js';
+import { getEyePos, zoneCenter } from '../shared/pose.js';
 import { heldWeaponId } from '../shared/playerState.js';
 
 /** What a brain that has nothing to say returns. */
@@ -17,6 +17,7 @@ export const IDLE_BRAIN = Object.freeze({ think: () => IDLE_INPUT, onEvent() {},
 const HEARD_MAX = 24;
 const NO_SOUNDS = Object.freeze([]);
 const _eye = { x: 0, y: 0, z: 0 };
+const _aimPt = { x: 0, y: 0, z: 0 };
 
 function createSound() {
   return { kind: 'gunfire', x: 0, y: 0, z: 0, sourceId: 0, team: 0, time: 0, loudness: 0 };
@@ -24,7 +25,7 @@ function createSound() {
 
 function createView() {
   return {
-    id: 0, team: 0, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouchT: 0, health: 0,
+    id: 0, team: 0, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouchT: 0, lean: 0, health: 0,
     weaponId: '', protected: false, firing: false,
   };
 }
@@ -109,6 +110,7 @@ export function createBotApi(match) {
         v.yaw = s.yaw;
         v.pitch = s.pitch;
         v.crouchT = s.crouchT;
+        v.lean = s.lean;
         v.health = s.health;
         v.weaponId = heldWeaponId(s);
         v.protected = s.spawnProt > 0;
@@ -133,10 +135,11 @@ export function createBotApi(match) {
       if (!a || !b || !a.hasEntity || !b.hasEntity) return false;
       getEyePos(_eye, a.state);
       const t = b.state;
-      return (
-        lineOfSight(_eye.x, _eye.y, _eye.z, t.x, t.y + headHeight(t.crouchT), t.z) ||
-        lineOfSight(_eye.x, _eye.y, _eye.z, t.x, t.y + chestHeight(t.crouchT), t.z)
-      );
+      // The leaned body: its head and chest where the hit zones are (CONTRACT 5.5).
+      zoneCenter(_aimPt, t.x, t.y, t.z, t.crouchT, ZONE.HEAD, t.yaw, t.lean);
+      if (lineOfSight(_eye.x, _eye.y, _eye.z, _aimPt.x, _aimPt.y, _aimPt.z)) return true;
+      zoneCenter(_aimPt, t.x, t.y, t.z, t.crouchT, ZONE.TORSO, t.yaw, t.lean);
+      return lineOfSight(_eye.x, _eye.y, _eye.z, _aimPt.x, _aimPt.y, _aimPt.z);
     },
 
     heard(id) {

@@ -56,6 +56,7 @@ const SCHEMA = {
   quality: oneOf(['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
   adsToggle: bool(false),
   crouchToggle: bool(false),
+  leanToggle: bool(false), // peek & fire: hold to lean (default) or press to latch a side
   showFps: bool(false),
   showPing: bool(true),
   // Tap sprint once and keep sprinting while moving forward (the PC shooter default); false = hold.

@@ -48,7 +48,8 @@ export function clipShotOnPlayers(shot, views, results) {
       if (!isTarget(v)) continue;
       if (!rayNearPlayer(shot.ox, shot.oy, shot.oz, p.dx, p.dy, p.dz, best, v.x, v.y, v.z)) continue;
       const crouchT = (v.flags & PFLAG.CROUCHED) !== 0 ? 1 : 0;
-      if (rayVsPlayer(shot.ox, shot.oy, shot.oz, p.dx, p.dy, p.dz, best, v.x, v.y, v.z, crouchT, _hit) && _hit.t < best) {
+      // The leaned body as drawn (CONTRACT 5.5): the interpolated yaw and lean.
+      if (rayVsPlayer(shot.ox, shot.oy, shot.oz, p.dx, p.dy, p.dz, best, v.x, v.y, v.z, crouchT, _hit, v.yaw, v.lean) && _hit.t < best) {
         best = _hit.t;
         victim = v.id;
         zone = _hit.zone;

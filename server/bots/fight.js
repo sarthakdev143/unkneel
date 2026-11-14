@@ -10,10 +10,10 @@
 // everything here then works from that remembered spot, never from where the
 // enemy really is.
 
-import { BUTTON, RELOAD } from '../../shared/constants.js';
+import { BUTTON, RELOAD, ZONE } from '../../shared/constants.js';
 import { WEAPONS } from '../../shared/weapons.js';
 import { heldGunDef } from '../../shared/playerState.js';
-import { eyeHeight, chestHeight, headHeight } from '../../shared/pose.js';
+import { eyeHeight, zoneCenter } from '../../shared/pose.js';
 import { getRole } from './skill.js';
 import { ROUTE } from './nav/route.js';
 import { NODE } from './nav/grid.js';
@@ -28,7 +28,9 @@ const STYLE = Object.freeze({ STRAFE: 0, ADVANCE: 1, BACKOFF: 2, STAND: 3 });
 const FLEE_MIN = 3.5;
 
 /** The enemy as the bot knows it this tick: the real thing while in sight, the memory of it otherwise. */
-const _seen = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, crouchT: 0, protected: false };
+const _seen = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, crouchT: 0, yaw: 0, lean: 0, protected: false };
+/** The aim point: a hit zone's centre on the seen (possibly leaned) body. */
+const _aimAt = { x: 0, y: 0, z: 0 };
 
 /** The nearest noticed enemy other than `exceptId`, or 0. */
 function otherThreat(bot, me, exceptId) {
@@ -166,6 +168,8 @@ export function fight(bot, me, target, now, dt) {
     seen.vx = target.vx;
     seen.vz = target.vz;
     seen.crouchT = target.crouchT;
+    seen.yaw = target.yaw;
+    seen.lean = target.lean;
     // The bot has turned to keep it in sight: what it knows is fresh, cone or no cone.
     senses.lastX[id] = target.x;
     senses.lastY[id] = target.y;
@@ -179,15 +183,20 @@ export function fight(bot, me, target, now, dt) {
     seen.vx = 0;
     seen.vz = 0;
     seen.crouchT = 0;
+    seen.yaw = 0;
+    seen.lean = 0;
   }
 
   // Aim point: the chest, the head for those who try, and the head whenever cover hides the chest.
+  // Both are zone centres of the body as seen, a leaned one included (CONTRACT 5.5).
   if (sees && ((api.tick() + bot.id) & 3) === 0) {
-    bot.chestClear = api.lineOfSight(ex, ey, ez, seen.x, seen.y + chestHeight(seen.crouchT), seen.z);
+    zoneCenter(_aimAt, seen.x, seen.y, seen.z, seen.crouchT, ZONE.TORSO, seen.yaw, seen.lean);
+    bot.chestClear = api.lineOfSight(ex, ey, ez, _aimAt.x, _aimAt.y, _aimAt.z);
   }
-  const ty = seen.y + (sees && (bot.aimHead || !bot.chestClear) ? headHeight(seen.crouchT) : chestHeight(seen.crouchT));
+  const zone = sees && (bot.aimHead || !bot.chestClear) ? ZONE.HEAD : ZONE.TORSO;
+  zoneCenter(_aimAt, seen.x, seen.y, seen.z, seen.crouchT, zone, seen.yaw, seen.lean);
   const speed = Math.sqrt(me.vx * me.vx + me.vz * me.vz);
-  const dist = aim.track(id, ex, ey, ez, seen.x, ty, seen.z, speed, dt);
+  const dist = aim.track(id, ex, ey, ez, _aimAt.x, _aimAt.y, _aimAt.z, speed, dt);
   bot.buttons |= bot.gun.fight(me, dist, aim.error, sees, !target.protected, now, dt);
   bot.fightDist = dist;
 

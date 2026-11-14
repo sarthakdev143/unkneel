@@ -4,22 +4,32 @@
 // runCmd when leanAllowed is false and sends roomState.lean per recipient.
 // The accounts service installs the real policy (server/accounts/entitlements.js
 // installLeanPolicy); without one, everyone may lean.
+// (CONTRACT 6.1, 6.3: the server clears the lean bits of a refused player's cmds before the sim
+// in matchPlayers.runCmd, and roomState tells each human the answer so its prediction masks the
+// same bits.)
 
 /** @typedef {(roomPlayer: any) => boolean} LeanPolicy */
 
 /** @type {LeanPolicy} */
 const DEFAULT_POLICY = () => true;
 let policy = DEFAULT_POLICY;
+/** A throwing policy is logged once per installed policy (it would otherwise lock lean for everyone, silently). */
+let failureLogged = false;
 
 /**
  * True only when the installed policy returns exactly `true`. A policy that
  * throws, or returns anything else, counts as false and never breaks the tick.
  * @param {any} roomPlayer the Room's player record ({ id, isBot, conn, ... })
+ * @returns {boolean}
  */
 export function leanAllowed(roomPlayer) {
   try {
     return policy(roomPlayer) === true;
-  } catch {
+  } catch (err) {
+    if (!failureLogged) {
+      failureLogged = true;
+      console.error('[entitlements] the lean policy threw; lean stays locked while it does', err);
+    }
     return false;
   }
 }
@@ -30,4 +40,5 @@ export function leanAllowed(roomPlayer) {
  */
 export function setLeanPolicy(next) {
   policy = typeof next === 'function' ? next : DEFAULT_POLICY;
+  failureLogged = false;
 }

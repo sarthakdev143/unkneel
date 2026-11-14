@@ -4,7 +4,8 @@
 //   character:<team>:<anim>                      idle, walk, run, sprint, strafe, strafel, back, diag, crouch,
 //                                                crouchwalk, aim, aimup, aimdown, fire, reload, reload_empty,
 //                                                melee, throw, jump, slide, switch, turn, stance, dead, tpose,
-//                                                knife (the knife hold), slash, stab (the knife's swings)
+//                                                knife (the knife hold), slash, stab (the knife's swings),
+//                                                leanleft, leanright, leanaim (peek & fire at the sim's rates, 2.8 s loop)
 //   character:squad[:<mock script>]              the real RemotePlayers manager over mock dummies (name tags, LOD,
 //                                                grenades with :throw); n=<count>, target=<id> (enemy tag)
 //
@@ -34,7 +35,7 @@ import { createCharacters } from './index.js';
 
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
 const STEP = 1 / 60;
-const ANIMS = ['idle', 'walk', 'run', 'sprint', 'strafe', 'strafel', 'back', 'diag', 'crouch', 'crouchwalk', 'stance', 'aim', 'aimup', 'aimdown', 'fire', 'reload', 'melee', 'throw', 'jump', 'slide', 'switch', 'turn', 'dead', 'tpose', 'knife', 'slash', 'stab', 'reload_empty'];
+const ANIMS = ['idle', 'walk', 'run', 'sprint', 'strafe', 'strafel', 'back', 'diag', 'crouch', 'crouchwalk', 'stance', 'aim', 'aimup', 'aimdown', 'fire', 'reload', 'melee', 'throw', 'jump', 'slide', 'switch', 'turn', 'dead', 'tpose', 'knife', 'slash', 'stab', 'reload_empty', 'leanleft', 'leanright', 'leanaim'];
 /** Scenes that hold the knife unless weapon= says otherwise. */
 const KNIFE_ANIMS = new Set(['knife', 'slash', 'stab']);
 /** When a scripted knife swing starts in its loop (seconds). */
@@ -72,6 +73,18 @@ function reloadLoop(v, t, p, empty) {
   const u = t % (length + 1.4);
   if (u > 0.5 && u < 0.5 + length) v.flags |= PFLAG.RELOADING;
   p.once('reload', Math.floor(t / (length + 1.4)), u > 0.5, () => p.animator.reload(empty));
+}
+
+/**
+ * A lean at the sim's rates over a 2.8 s loop (CONTRACT 5.2 rule 14): in over LEAN_IN_TIME, held
+ * to 1.6 s, back over LEAN_OUT_TIME, then upright. Linear progress, as the wire carries it.
+ */
+function leanCurve(t) {
+  const u = t % 2.8;
+  if (u < MOVE.LEAN_IN_TIME) return u / MOVE.LEAN_IN_TIME;
+  if (u < 1.6) return 1;
+  if (u < 1.6 + MOVE.LEAN_OUT_TIME) return 1 - (u - 1.6) / MOVE.LEAN_OUT_TIME;
+  return 0;
 }
 
 /**
@@ -167,6 +180,12 @@ const SCRIPTS = {
   knife() {},
   slash: (v, t, p) => knifeSwing(v, t, p, MELEE_KIND.SLASH, 1.4),
   stab: (v, t, p) => knifeSwing(v, t, p, MELEE_KIND.STAB, 2),
+  leanleft: (v, t) => void (v.lean = -leanCurve(t)),
+  leanright: (v, t) => void (v.lean = leanCurve(t)),
+  leanaim(v, t) {
+    v.lean = leanCurve(t);
+    v.flags |= PFLAG.ADS;
+  },
   dead(v, t, p) {
     p.once('die', 0, t > 0.35, () => p.animator.die(0, 1, p.opts.headshot, p.opts.variant ? { variant: p.opts.variant, mirror: p.opts.mirror } : undefined));
   },
@@ -190,7 +209,7 @@ function makeEnv(ctx) {
 /** One scripted soldier. */
 function makePuppet(env, team, anim, weaponId, lod, opts) {
   const soldier = createSoldier(env, { team, lod, weaponId });
-  const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, mx: 0, mz: 0, flags: BASE, weaponId };
+  const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, mx: 0, mz: 0, flags: BASE, weaponId, lean: 0 };
   const fired = new Map();
   const puppet = {
     soldier,
@@ -225,6 +244,7 @@ function makePuppet(env, team, anim, weaponId, lod, opts) {
       view.y = 0;
       view.yaw = 0;
       view.pitch = opts.pitch;
+      view.lean = 0;
       view.weaponId = weaponId;
       (SCRIPTS[anim] || SCRIPTS.idle)(view, puppet.time, puppet);
       const c = Math.cos(view.yaw);

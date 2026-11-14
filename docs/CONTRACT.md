@@ -779,6 +779,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} onGround
  * @property {boolean} crouched       hull is at crouch height (true while sliding)
  * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
+ * @property {number} lean            −1 left .. 1 right: blend progress after the wall clamp; leanAmount() of it is the eased offset (CONTRACT 5.2 rule 14)
  * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
  * @property {boolean} tacSprinting    tactical sprint is active (sprinting, or airborne out of one)
  * @property {number} stamina         0..1 sprint pool (CONTRACT 5.2 rule 13), full = 1
@@ -1091,6 +1092,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} pitch
  * @property {number} weapon  wire index of what is in the hands: a gun's WeaponDef.index, or KNIFE_WIRE_INDEX (heldWeaponFromWire)
  * @property {number} health  integer 0..100
+ * @property {number} lean    −1 left .. 1 right, quantised to 1/100 on the wire (0 for a row without it)
  */
 /**
  * @typedef {Object} ProjectileState  a grenade in flight
@@ -1296,6 +1298,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
  * @property {boolean} adsToggle        false = hold to aim (default)
  * @property {boolean} crouchToggle     false = hold to crouch (default)
+ * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
  * @property {boolean} showFps          default false
  * @property {boolean} showPing         default true
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
@@ -1350,6 +1353,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} flags      PFLAG.* bits
  * @property {WeaponId|'knife'} weaponId what is in the hands ('knife' while the knife is out: heldWeaponFromWire)
  * @property {number} health
+ * @property {number} lean       −1 left .. 1 right: interpolated between snapshots, held while coasting or starved, 0 in a fresh record
  */
 /**
  * The local camera / player as rendered this frame.
@@ -1372,6 +1376,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} sliding
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId of the predicted state ('knife' while the knife is out)
  * @property {number} health
+ * @property {number} lean         render-interpolated sim lean (−1 left .. 1 right)
  */
 /**
  * One pellet as traced on the client (prediction for local shots, re-traced
@@ -1474,6 +1479,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} yaw
  * @property {number} pitch
  * @property {number} crouchT
+ * @property {number} lean     −1 left .. 1 right (PlayerState.lean): zoneCenter(…, yaw, lean) is where its head and chest are
  * @property {number} health
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId ('knife' while the knife is out)
  * @property {boolean} protected  spawn protection is active: immune to every damage except fall / world, and bullets pass through
@@ -1664,12 +1670,14 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **6**: accounts, i.e. `hello.guest`,
-  `welcome.accounts` / `guestToken`, `profile`, `progress`, `challenge`, `equip`, `saveLoadout`,
-  `setReady`, `playAgain`; 5 was the stamina pool (`stamina`, `staminaDelay`, `winded` in `self`,
-  replacing `tacCharge`) and `airTime` (after `fallPeakY`, for the landing slow-down); 4 was the melee
-  press buffer, `meleeBuffer` at the end of `self`; 3 was the knife, i.e. cmd `slot` 2,
-  `KNIFE_WIRE_INDEX` in `players`, `meleeKind` in `self`, `kill` on `melee`) and
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **7**: lean (`lean` in `self`
+  after `crouchT`, `BUTTON.LEAN_LEFT` / `LEAN_RIGHT`, and `round(lean × 100)` as the 10th element
+  of each `players` row); 6 was accounts, i.e. `hello.guest`, `welcome.accounts` / `guestToken`,
+  `profile`, `progress`, `challenge`, `equip`, `saveLoadout`, `setReady`, `playAgain`; 5 was the
+  stamina pool (`stamina`, `staminaDelay`, `winded` in `self`, replacing `tacCharge`) and `airTime`
+  (after `fallPeakY`, for the landing slow-down); 4 was the melee press buffer, `meleeBuffer` at the
+  end of `self`; 3 was the knife, i.e. cmd `slot` 2, `KNIFE_WIRE_INDEX` in `players`, `meleeKind` in
+  `self`, `kill` on `melee`) and
   `build: BUILD_ID` (`shared/build.js`: `GAME_VERSION` + a hash of every gameplay table, e.g.
   `1.0.0+3fa94c1d`). If either differs from the server's (a missing `build` counts as different)
   the server replies `error {code:'VERSION'}` and closes the socket with code 4001; the client
@@ -1725,7 +1733,7 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 | `profile` (`S2C.PROFILE`) | `profile: ProfileView` | Right after `welcome`, and on every change of 6.7 (sign-in rebind, a recorded match, an equip, a grant). Never sent by a server without the accounts service. |
 | `progress` (`S2C.PROGRESS`) | `progress: MatchProgress` | Once per human per match, after `matchEnd`, when the server has recorded what the match earned (6.7); followed by a `profile`. |
 | `challenge` (`S2C.CHALLENGE`) | `tick: ChallengeTick` | During a match, when a kill or an assist moved one of the recipient's active challenges (6.7). |
-| `roomState` | `room: RoomState`, `you: number` (recipient's player id) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags, `ready` flags, a lobby card that changed (sign-in, equip). Also sent during a match. Each `LobbyPlayer` carries its lobby card: `level`, `title`, `card`, `camo`, `supporter`, `guest` (the accounts cache it as `conn.cosmetics`, refreshed at bind, sign-in, every profile push and equip, so a broadcast reads no store) and `ready`. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
+| `roomState` | `room: RoomState`, `you: number` (recipient's player id), `lean: boolean` (whether the recipient may lean: `leanAllowed`, `server/entitlements.js`; a client treats an absent field as allowed) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags, `ready` flags, a lobby card that changed (sign-in, equip). Also sent during a match. Each `LobbyPlayer` carries its lobby card: `level`, `title`, `card`, `camo`, `supporter`, `guest` (the accounts cache it as `conn.cosmetics`, refreshed at bind, sign-in, every profile push and equip, so a broadcast reads no store) and `ready`. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
 | `matchStart` | `match: MatchInfo` (with `mapHash`) | To every human when the host starts; to a joiner right after their `roomState` when a match is running and not yet in `PHASE.POST`. |
 | `snapshot` (hot) | see 4.5 | Every `SNAPSHOT_EVERY` (2) ticks to every human in the match, from `matchStart` until the room returns to the lobby (including while the recipient is still loading: `self` is then `0`). One extra snapshot is forced on the tick the match enters `PHASE.POST` (6.3). |
 | `matchEnd` | `result: MatchResult` | Once, when the match enters `PHASE.POST`, **after** that tick's forced snapshot, so the deciding kill is always presented before the end screen. With accounts, each human's `progress` follows after the tick (6.3, 6.7), never before. |
@@ -1774,7 +1782,7 @@ same way, so a vanished client never lingers as a ghost.
   client recovers with its next message) and one rate-limit violation is counted (so a client
   that skips numbers to pick favourable spread seeds is disconnected). Implemented once, as
   `pushCmds` in `shared/cmdQueue.js`.
-- `buttons`: `BUTTON` bits (14 bits, `BUTTON_MASK` = 16383).
+- `buttons`: `BUTTON` bits (16 bits, `BUTTON_MASK` = 65535).
 - `yaw`, `pitch`: radians, **rounded to `ANGLE_DECIMALS` (5) decimals by the client before it
   predicts with them** (`roundTo(wrapAngle(yaw), 5)`, `roundTo(clamp(pitch, ±PITCH_LIMIT), 5)`), so
   both sides step with bit-identical numbers. The server re-wraps / clamps (`readCmd`), which
@@ -1789,7 +1797,7 @@ same way, so a vanished client never lingers as a ghost.
 ```
 [ 3, tick, time, ack, phase, timeLeft, scoreAlpha, scoreBravo,
   self | 0,            // packPlayerState(state): full precision, PLAYER_STATE_FIELDS order
-  players,             // [[id, flags, x, y, z, yaw, pitch, weapon, health], ...]   every OTHER entity
+  players,             // [[id, flags, x, y, z, yaw, pitch, weapon, health, lean], ...]   every OTHER entity
   projectiles,         // [[id, kind, x, y, z, owner], ...]
   smokes,              // [[id, x, y, z, radius*10, until], ...]
   events,              // [[code, age, ...fields], ...] in emission order
@@ -1798,6 +1806,9 @@ same way, so a vanished client never lingers as a ghost.
 
 - Positions are integers in **centimetres**, angles integers in **milliradians** (except inside
   `self`, which is exact). `health` in `players` is `ceil(health)`.
+- `lean` in `players` = `round(lean × 100)` (−100 .. 100; a dead player's row carries 0, since
+  `killPlayerState` zeroes it). `unpackPublicPlayer` gives `lean = lean / 100`, and 0 for a row
+  without the element. The client interpolates it into `RemotePlayerView.lean` (7.5).
 - `ack` = `state.lastSeq` of the recipient (the last cmd applied). `self` is that state.
 - `players` contains every other player that currently has an entity, alive or dead (dead = no
   `PFLAG.ALIVE`; position = where the body fell). A player with no entity (still loading) is absent.
@@ -1821,31 +1832,32 @@ same way, so a vanished client never lingers as a ghost.
 
 | # | field | kind | # | field | kind | # | field | kind |
 |---|---|---|---|---|---|---|---|---|
-| 0 | `id` | `n` | 23 | `slideCooldown` | `n` | 48–49 | `reserve` | `n2` |
-| 1 | `team` | `n` | 24 | `slideDirX` | `n` | 50 | `fireCooldown` | `n` |
-| 2 | `alive` | `b` | 25 | `slideDirZ` | `n` | 51 | `fireBuffer` | `n` |
-| 3 | `health` | `n` | 26 | `mantleTimer` | `n` | 52 | `sprintOutTimer` | `n` |
-| 4 | `spawnProt` | `n` | 27 | `mantleTotal` | `n` | 53 | `adsProgress` | `n` |
-| 5 | `x` | `n` | 28 | `mantleX0` | `n` | 54 | `aiming` | `b` |
-| 6 | `y` | `n` | 29 | `mantleY0` | `n` | 55 | `bloom` | `n` |
-| 7 | `z` | `n` | 30 | `mantleZ0` | `n` | 56 | `burstShots` | `n` |
-| 8 | `vx` | `n` | 31 | `mantleX1` | `n` | 57 | `burstTimer` | `n` |
-| 9 | `vy` | `n` | 32 | `mantleY1` | `n` | 58 | `cycleTimer` | `n` |
-| 10 | `vz` | `n` | 33 | `mantleZ1` | `n` | 59 | `reloadPhase` | `n` |
-| 11 | `yaw` | `n` | 34 | `fallPeakY` | `n` | 60 | `reloadTimer` | `n` |
-| 12 | `pitch` | `n` | 35 | `airTime` | `n` | 61 | `reloadEmpty` | `b` |
-| 13 | `onGround` | `b` | 36 | `stepDist` | `n` | 62 | `reloadInserted` | `b` |
-| 14 | `crouched` | `b` | 37 | `groundSurface` | `n` | 63 | `lethalCount` | `n` |
-| 15 | `crouchT` | `n` | 38 | `prevButtons` | `n` | 64 | `tacticalCount` | `n` |
-| 16 | `sprinting` | `b` | 39 | `lastSeq` | `n` | 65 | `equipPhase` | `n` |
-| 17 | `tacSprinting` | `b` | 40–41 | `weapons` | `w2` | 66 | `equipKind` | `n` |
-| 18 | `stamina` | `n` | 42 | `tactical` | `e` | 67 | `equipTimer` | `n` |
-| 19 | `staminaDelay` | `n` | 43 | `slot` | `n` | 68 | `cookTimer` | `n` |
-| 20 | `winded` | `b` | 44 | `nextSlot` | `n` | 69 | `meleeTimer` | `n` |
-| 21 | `sliding` | `b` | 45 | `switchTimer` | `n` | 70 | `meleeKind` | `n` |
-| 22 | `slideTimer` | `n` | 46–47 | `ammo` | `n2` | 71 | `meleeBuffer` | `n` |
+| 0 | `id` | `n` | 24 | `slideCooldown` | `n` | 51 | `fireCooldown` | `n` |
+| 1 | `team` | `n` | 25 | `slideDirX` | `n` | 52 | `fireBuffer` | `n` |
+| 2 | `alive` | `b` | 26 | `slideDirZ` | `n` | 53 | `sprintOutTimer` | `n` |
+| 3 | `health` | `n` | 27 | `mantleTimer` | `n` | 54 | `adsProgress` | `n` |
+| 4 | `spawnProt` | `n` | 28 | `mantleTotal` | `n` | 55 | `aiming` | `b` |
+| 5 | `x` | `n` | 29 | `mantleX0` | `n` | 56 | `bloom` | `n` |
+| 6 | `y` | `n` | 30 | `mantleY0` | `n` | 57 | `burstShots` | `n` |
+| 7 | `z` | `n` | 31 | `mantleZ0` | `n` | 58 | `burstTimer` | `n` |
+| 8 | `vx` | `n` | 32 | `mantleX1` | `n` | 59 | `cycleTimer` | `n` |
+| 9 | `vy` | `n` | 33 | `mantleY1` | `n` | 60 | `reloadPhase` | `n` |
+| 10 | `vz` | `n` | 34 | `mantleZ1` | `n` | 61 | `reloadTimer` | `n` |
+| 11 | `yaw` | `n` | 35 | `fallPeakY` | `n` | 62 | `reloadEmpty` | `b` |
+| 12 | `pitch` | `n` | 36 | `airTime` | `n` | 63 | `reloadInserted` | `b` |
+| 13 | `onGround` | `b` | 37 | `stepDist` | `n` | 64 | `lethalCount` | `n` |
+| 14 | `crouched` | `b` | 38 | `groundSurface` | `n` | 65 | `tacticalCount` | `n` |
+| 15 | `crouchT` | `n` | 39 | `prevButtons` | `n` | 66 | `equipPhase` | `n` |
+| 16 | `lean` | `n` | 40 | `lastSeq` | `n` | 67 | `equipKind` | `n` |
+| 17 | `sprinting` | `b` | 41–42 | `weapons` | `w2` | 68 | `equipTimer` | `n` |
+| 18 | `tacSprinting` | `b` | 43 | `tactical` | `e` | 69 | `cookTimer` | `n` |
+| 19 | `stamina` | `n` | 44 | `slot` | `n` | 70 | `meleeTimer` | `n` |
+| 20 | `staminaDelay` | `n` | 45 | `nextSlot` | `n` | 71 | `meleeKind` | `n` |
+| 21 | `winded` | `b` | 46 | `switchTimer` | `n` | 72 | `meleeBuffer` | `n` |
+| 22 | `sliding` | `b` | 47–48 | `ammo` | `n2` |  |  |  |
+| 23 | `slideTimer` | `n` | 49–50 | `reserve` | `n2` |  |  |  |
 
-Total wire length: 72 elements.
+Total wire length: 73 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -1879,9 +1891,9 @@ export function readCmd(arr, out: InputCmd) -> boolean                // validat
 export function packPlayerState(state) -> any[]                       // exact
 export function unpackPlayerState(arr, out = createPlayerState()) -> PlayerState
 export const PLAYER_STATE_WIRE_LENGTH
-export function packPublicPlayer(pub) -> number[]
-export function packPublicFromState(state, flags) -> number[]         // flags = playerFlags(state, firing); weapon = heldWeaponWireIndex(heldWeaponId(state))
-export function unpackPublicPlayer(arr, out = {}) -> PublicPlayerState
+export function packPublicPlayer(pub) -> number[]                     // 10 elements: [..., health, round(lean × 100)]
+export function packPublicFromState(state, flags) -> number[]         // flags = playerFlags(state, firing); weapon = heldWeaponWireIndex(heldWeaponId(state)); lean × 100
+export function unpackPublicPlayer(arr, out = {}) -> PublicPlayerState  // lean = arr[9] / 100, 0 when absent (a 9-element row)
 export function packProjectile(p) / unpackProjectile(arr)
 export function packSmoke(s) / unpackSmoke(arr)
 export function packScoreRow(r) / unpackScoreRow(arr)
@@ -2041,9 +2053,12 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
 1. **Wish direction** from FORWARD/BACK/LEFT/RIGHT relative to `cmd.yaw`, normalised. Target
    speed = `moveSpeed(def, sprinting, crouched, adsProgress)` (`shared/ballistics.js`; `def =
    heldGunDef(state)`, `null` with the knife out, which moves at `MELEE.speedMult`), times
-   `BACK_MULT` when moving backward (no forward component), times `STRAFE_MULT` for a pure strafe.
+   `BACK_MULT` when moving backward (no forward component), times `STRAFE_MULT` for a pure strafe,
+   times `LEAN_SPEED_MULT` on a ground tick (on the ground at the start of the tick) with a lean
+   direction held (rule 14).
 2. **Sprint** is active while: SPRINT and FORWARD held, BACK not held, on the ground (at the
-   start of the tick), not crouched, not sliding, FIRE and ADS not held, `fireBuffer <= 0` (a
+   start of the tick), not crouched, not sliding, FIRE and ADS not held, no lean key held
+   (`LEAN_BUTTONS`, rule 14: either key, both included; the same mask gates slide starts, rule 5), `fireBuffer <= 0` (a
    buffered trigger press keeps the player out of sprint until its shot has been released, 5.3
    rule 7), `reloadPhase === RELOAD.NONE`, `equipPhase === EQUIP_PHASE.NONE`, no melee swing
    (`isMeleeSwinging`), not winded (rule 13). Sprinting never blocks on `switchTimer`. **Sprint is a ground state:**
@@ -2169,11 +2184,60 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     ticks standing and 117 walking, so a sprint held through exhaustion walks for 171 ticks and
     sprints again by itself on the 172nd. The pool lives in `stepMovement` (one step at the end of
     every path, the mantle's included), so the server's idle steps refill it too.
+14. **Lean** (peek & fire): `BUTTON.LEAN_LEFT` / `LEAN_RIGHT` (`LEAN_BUTTONS` = both). The held
+    side is `leanDir = (LEAN_RIGHT ? 1 : 0) − (LEAN_LEFT ? 1 : 0)`: both keys cancel (no lean, no
+    slow-down, sprint still blocked). `state.lean` (−1 left .. 1 right) is the **linear blend
+    progress**, stored after the wall clamp; the geometry is eased through `shared/pose.js`:
+    - `leanAmount(lean)`: quadratic ease-in-out of `t = min(1, |lean|)` (`t < 0.5 ? 2t² : 1 −
+      2(1−t)²`), with the sign of `lean`; 0 for 0, NaN or a missing value.
+    - `leanOffset(out, yaw, lean)`: `a = leanAmount(lean)` along the right vector of yaw,
+      `(cos yaw, 0, −sin yaw)` from `detSinCos`: `out = (cos·LEAN_DIST·a, −LEAN_DROP·|a|,
+      −sin·LEAN_DIST·a)`; three exact zeros for `lean === 0`. A full right lean at yaw 0 is
+      `(+0.38, −0.04, 0)`; facing +X (yaw −π/2) it is `(0, −0.04, +0.38)`.
+    - `leanRoll(lean) = −(LEAN_ROLL_DEG·π/180)·leanAmount(lean)` radians, in the camera rig's
+      convention (positive raises the right side): a right lean rolls negative.
+    - `getEyePos(out, state)` adds `leanOffset(state.yaw, state.lean)` (a state without them reads 0),
+      so the shot and throw origin (5.3), the camera (7.6) and every hit test agree.
+
+    **Blend** (`stepLean`, after `blendCrouch` at every exit of `stepMovement`: both mantle
+    returns and the normal end). The gate is judged **after this tick's move**: `dir = onGround &&
+    !sliding && !sprinting ? leanDir : 0`; both mantle returns pass 0. Toward `dir` (from the
+    centre, or already on that side) `|lean|` grows by `dt / LEAN_IN_TIME`, snapping to 1 within
+    1e-9; otherwise a non-zero lean shrinks by `dt / LEAN_OUT_TIME` and stops at exactly 0. It
+    never crosses 0 within a tick: a side switch sits at 0 for one tick, then grows on the other
+    side. So no lean grows while sprinting, sliding, mantling or airborne, and each of them
+    returns the lean to the centre at the out rate (a jump keeps the key's intent: the lean grows
+    again from the landing tick). In ticks: held from the centre the lean is first 1 on the 10th
+    tick; released from 1 it is first exactly 0 on the 9th.
+
+    **Wall clamp** (`clampLean`, run by `stepLean` after the blend on **every tick with `lean ≠
+    0`**, on every path, not only while blending in: turning, crouching, standing or walking into
+    a wall shortens the lean on that very tick). The head box at a progress `p` is a cube of half
+    `LEAN_HEAD_HALF − 1e-9`, centred on `(x, y + eyeHeight(crouchT), z) + leanOffset(yaw, p)`,
+    tested with `world.overlapBox` and the default mask `RAY.PLAYER`. With `c` the blended lean:
+    if the box enclosing the unleaned head box and the one at `c` is clear, `c` stands (open
+    ground costs one `overlapBox`); if the unleaned head box overlaps, the lean is 0; otherwise
+    `LEAN_SWEEP_STEPS` (8) samples `p = c·k/8` are tested in order, and at the first blocked one
+    `LEAN_SWEEP_BISECT` (6) halvings between it and the last clear progress keep the clear side.
+    The stored lean is the largest progress **tested clear**, bit for bit the eye `getEyePos`
+    computes, so the head box at the stored lean never overlaps a solid (the guarantee; nothing
+    stronger is claimed). Samples are at most 0.095 m of path apart (the eased slope is at most
+    2): only an obstacle thinner than that, grazed edge-on, can be stepped past, and even then the
+    stored head box is clear. It never crosses 0 and never grows the lean.
+
+    **Speed and stamina.** Rule 1's `LEAN_SPEED_MULT`. Leaning spends no stamina and `winded`
+    never blocks it; while a lean key blocks sprint the pool sees no sprint spend, so after
+    `STAMINA_DELAY` it refills at the rest or walk rate by speed. A running tactical sprint ends
+    on the tick a lean bit appears (it needs `sprinting`). Bots never press lean.
+
+    The lean lives in `stepMovement`, so the server's idle steps (buttons 0) relax it to 0 too.
+    `killPlayerState` zeroes it; a spawn starts at 0.
 
 Dead players are never passed to `stepMovement`. The server also calls `stepMovement` **alone**
 (no `stepWeapons`, `prevButtons` and `lastSeq` untouched) for the idle steps of a stalled player
 (6.3); it therefore MUST NOT depend on `stepWeapons` running in the same tick. The stamina pool
-(rule 13) is part of `stepMovement`, so a coasted body rests and refills it like a predicted one.
+(rule 13) and the lean (rule 14) are part of `stepMovement`, so a coasted body rests and refills
+the pool and relaxes the lean like a predicted one.
 
 **Exact tick counts.** Every timer in `movement.js` and `weaponSim.js` is compared with a
 tolerance of 1e-9, so a duration is exactly `ceil(seconds × 60)` ticks whatever float residue
@@ -2283,7 +2347,7 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
      `out.throwAction = { kind, origin, velocity = throwVelocity(yaw, pitch, eq, vx, vz), fuse }`
      where `fuse = eq.fuse - cookTimer` for the frag (≥ 0) and `eq.fuse` otherwise; the count
      drops by one; `equipPhase = RECOVER`, `equipTimer = 0`. **`origin` is
-     `throwOrigin(eye, yaw)` clamped into the thrower's own hull**: `x` and `z` to within
+     `throwOrigin(eye, yaw)` (`eye = getEyePos(state)`, the leaned eye) clamped into the thrower's own hull**: `x` and `z` to within
      `MOVE.HULL_HALF − (PROJECTILE_RADIUS + 0.01)` = 0.28 m of the feet axis, `y` to at most
      0.07 m under the hull top. Unclamped, the hand point is up to 0.39 m from the axis, and a
      grenade thrown while leaning on a wall would start inside the wall and be swallowed; the
@@ -2328,7 +2392,7 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
    produces exactly one shot when `SHELL_END` finishes. A shot happens when the trigger is
    active and: hands not busy, `reloadPhase === NONE`, not sprinting, `sprintOutTimer <= 0`,
    `fireCooldown <= 0`, `cycleTimer <= 0`, `ammo > 0`. Then, in this order:
-   `out.fired = true`; `out.shot = { weapon, weaponIndex, seq: cmd.seq, seed: shotSeed(state.id, cmd.seq), ox/oy/oz = getEyePos(state) (after this tick's movement), yaw: cmd.yaw, pitch: cmd.pitch, spread: currentSpread(state), pellets: def.pellets, burstIndex: burstShots, subTick: min(dt, max(0, -fireCooldown)) }`
+   `out.fired = true`; `out.shot = { weapon, weaponIndex, seq: cmd.seq, seed: shotSeed(state.id, cmd.seq), ox/oy/oz = getEyePos(state) (after this tick's movement; the leaned eye, 5.2 rule 14), yaw: cmd.yaw, pitch: cmd.pitch, spread: currentSpread(state), pellets: def.pellets, burstIndex: burstShots, subTick: min(dt, max(0, -fireCooldown)) }`
    (`subTick` = how long the weapon had already been ready when this tick fired it. Presenting a
    shot `dt − subTick` after its tick puts every round of a burst on the exact `fireInterval`
    grid; the first shot after a pause has `subTick = dt`, i.e. no delay at all. In whole ticks
@@ -2367,7 +2431,7 @@ Not in `stepPlayer`: health regeneration and all damage (server writes `state.he
 ### 5.5 `shared/sim/hitboxes.js`
 
 ```js
-export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out: PlayerHit) -> boolean
+export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out: PlayerHit, yaw = 0, lean = 0) -> boolean   // .length 12
 export function rayNearPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, radius = 1.0) -> boolean
 export function createPlayerHit() -> PlayerHit
 ```
@@ -2378,6 +2442,19 @@ rotated by yaw**: legs = cylinder radius 0.24 from 0 to `legsTop` → `ZONE.LIMB
 radius 0.30 from `legsTop` to `torsoTop` → `ZONE.TORSO`; head = sphere radius 0.16 at `headY` →
 `ZONE.HEAD`. The nearest entry point wins, except that a head entry within 0.05 m behind a torso
 entry counts as the head. `rayNearPlayer` is a conservative broad phase (false = certain miss).
+
+**A leaned body** (`lean ≠ 0`, 5.2 rule 14; `yaw` is the target's facing, only read with a
+lean). With `(hx, hy, hz) = leanOffset(yaw, lean)` and `mid = (legsTop + torsoTop) / 2`: the
+head sphere's centre is `(hx, headY + hy, hz)` in player space (it moves by the whole eye offset,
+so a leaned head is hit where it is drawn and where its eye is); the torso splits at `mid` into a
+lower part `[legsTop, mid]` on the axis and an upper part `[mid, torsoTop]` on the axis moved by
+`(hx/2, hz/2)`, both `ZONE.TORSO`; the legs (and the pelvis) stay. The head priority is
+unchanged. **Lean 0 is the old body**, on the old code path (one torso cylinder). The leaned head
+is at most 0.54 m from the axis, so `rayNearPlayer`'s default radius (1.0) stays a sound broad
+phase. `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0)` (`shared/pose.js`) follows
+the same body: `HEAD` adds `(hx, hy, hz)`, `TORSO` adds `(hx/2, 0, hz/2)` (its chest point lies
+above `mid`), `LIMB` adds nothing. The knife (`meleeTarget`, `shared/ballistics.js`, 5.7 and 6.4) aims at the unleaned body axis: at its reach (2 m or
+less) a lean round a corner is rare, and the stab and slash keep their simple axis rule.
 
 ### 5.6 `shared/maps/` — builder and registry
 
@@ -2515,7 +2592,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
 | `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress, zoom = def.adsZoom)` (`zoom`: the lens step chosen on the client, 9.3 `getScopeZoom`), `nextZoomStep(def, zoom, dir)` (the step nearest `zoom`, a tie to the lower, moved by `sign(dir)` and held at the ends; `def.adsZoom` without steps), `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)` |
-| `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)`, `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone)` |
+| `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)` (the leaned eye), `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0)`, `leanAmount(lean)`, `leanOffset(out, yaw, lean)`, `leanRoll(lean)` (5.2 rule 14, 5.5) |
 | `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE meleeParams KNIFE_WIRE_INDEX heldWeaponWireIndex heldWeaponFromWire CAUSE_IDS causeIndex causeName` |
 | `shared/loadouts.js` | `LOADOUT_PRESETS DEFAULT_LOADOUT validateLoadout sanitizeLoadout loadoutsEqual matchPreset getPreset loadoutLabel botLoadout` |
 | `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
@@ -2598,7 +2675,8 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/match.js` | `class Match` — 6.2 |
 | `server/matchReport.js` | `buildMatchReport(match, wallMs) -> MatchReport` (`{ matchId, endedAt, wallMs, players: [{ id, conn, identity, team, tally: MatchTally }] }`): what each human did, frozen on the POST tick (6.3, 6.7) |
 | `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
-| `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`) |
+| `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
+| `server/entitlements.js` | `leanAllowed(roomPlayer) -> boolean` (peek & fire access: true only when the installed policy answers exactly `true`; a policy that throws or answers anything else locks the lean and never breaks the tick), `setLeanPolicy(policy \| null)` (the accounts batch installs one; `null` restores the default, which allows everyone) |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (LOS to head) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
 | `server/modes/tdm.js`, `server/modes/ffa.js` | `export const tdm` / `export const ffa` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim) (two `MatchPlayer`s; updates `match.teamScores`), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }` |
 
@@ -2706,6 +2784,9 @@ the tally allocates per tick.
        unsimulated (the next applied cmd's `seq` acknowledges past them; the client then simply
        reconciles).
    - If `phase !== LIVE`: `cmd.buttons = 0`.
+   - If `cmd.buttons` has a lean bit and `leanAllowed(p.room)` is false: `cmd.buttons &=
+     ~LEAN_BUTTONS` (before the sim, so a refused player neither leans nor has its sprint blocked,
+     and `prevButtons` never holds the bits; bots pass the same line and never set them).
    - `resetSimOut(out); stepPlayer(state, cmd, world, DT, out)` then apply `out`:
      `fired` → `resolveShot` (6.4) → `fire` event, `firingUntil = time + FIRING_FLAG_MS`;
      `reloadStart` → `reload` event; `meleeStrike` → `resolveMelee` (same rewind as a shot) →
@@ -2716,7 +2797,9 @@ the tally allocates per tick.
 4. **Projectiles**: `stepProjectile(p, world, DT, out)` (5.8) for each; `out.bounced` → `bounce`
    event; `out.lost` → drop it silently; `out.exploded` → `explode` event at the projectile's
    position, then: frag → `explosionDamage` through `applyDamage` to every living non-teammate
-   and to the thrower (exposure = fraction of 3 `lineOfSight` rays to feet + 0.2 / chest / head;
+   and to the thrower (exposure = fraction of 3 `lineOfSight` rays to feet + 0.2 / chest / head, the chest and head being
+   `zoneCenter(…, TORSO|HEAD, yaw, lean)` of the body as it is, leaned or not (5.5), and the distance
+   measured to that chest point;
    spawn-protected players are immune, 6.4); smoke → add a `SmokeState`
    (`until = time + duration·1000`); flash → `flashEffect` per bot → `flashedUntil`.
 5. **Smokes** past `until` are removed.
@@ -2739,8 +2822,13 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   (`rt <= 0` = unknown → `time`); for a bot `rewind = time`. `cmd` is the cmd whose step produced
   the shot or the melee strike. Each candidate target is tested at
   `history.sample(target, rewind)` (linear interpolation between recorded ticks: position, stance,
-  and the facing the knife's back-stab reads, `yaw` the short way round). The shooter's own origin
-  is the un-rewound `out.shot.o*`. Favour the shooter: no further validation.
+  the facing the knife's back-stab reads, `yaw` the short way round, and the `lean`, linearly), and
+  `rayVsPlayer(…, out, yaw, lean)` sees the body as it was, leaned or not (5.5). The shooter's own
+  origin is the un-rewound `out.shot.o*` (its leaned eye, 5.3). Favour the shooter: no further
+  validation. Bot sight (`canSee`) and bot aim (the head or chest point, and the chest line check)
+  use `zoneCenter(…, zone, target.yaw, target.lean)`, so bots see and aim at a leaned head where
+  it is. Frag exposure aims at the same leaned chest and head (6.3 step 4; `?offline=1` likewise). The
+  knife's `meleeTarget` bodies keep the unleaned axis (5.5).
 - **Targets** of a bullet / knife: living players with an entity, not the shooter, an enemy per
   `mode.isEnemy`, `spawnProt <= 0`. Teammates and protected players do not block bullets.
 - **Spawn protection** is enforced in ONE place, `applyDamage`: it returns without any effect
@@ -2868,7 +2956,7 @@ are reused each tick, do not retain them):
 | `isEnemy(idA, idB): boolean` | per mode |
 | `lineOfSight(ax, ay, az, bx, by, bz): boolean` | world (`RAY.BULLET`) **and** not `smokeBlocked` |
 | `smokeBlocked(ax, ay, az, bx, by, bz): boolean` | `segmentBlockedBySmoke(..., match.smokes, match.time)` from `shared/ballistics.js` (5.7): the same test the client uses for the crosshair and name tags |
-| `canSee(fromId, toId): boolean` | eye → head or eye → chest has `lineOfSight`; no field-of-view test (the brain applies its own FOV cone) |
+| `canSee(fromId, toId): boolean` | eye → head or eye → chest has `lineOfSight` (the `zoneCenter` points, leaned with the target's `yaw` / `lean`); no field-of-view test (the brain applies its own FOV cone) |
 | `heard(id): HeardSound[]` | drained on call: sounds within earshot since the last call: `{ kind: 'gunfire'\|'explosion'\|'footstep'\|'reload'\|'bounce', x, y, z, sourceId, team, time, loudness }` (audible when distance ≤ `loudness`; gunfire uses `WeaponDef.loudness`, sprint steps 14 m, walk steps 8 m, crouch steps 0, reload 6 m, bounce 12 m, explosions `EquipmentDef.loudness`) |
 | `projectiles(): Array<{ id, kind, x, y, z, vx, vy, vz, owner, team, fuseLeft }>` | live grenades |
 | `smokes(): SmokeState[]` | active clouds |
@@ -3023,7 +3111,9 @@ whether one has a body now). A match that is bots-only from the start shows no t
   nothing until the next one. `leanFrozen` goes back to `null` when the match that froze it (`conn.leanFrozenMatch`) records that player,
   when `Match.removePlayer` removes it, when it leaves its room (`Room.removePlayer`, `evictAll`) and
   when the room returns to the lobby. `profile.access.lean` reports the frozen value while there is
-  one, so no profile push contradicts what the match enforces.
+  one, so no profile push contradicts what the match enforces. A human joining a running match is
+  seated (and so frozen) before the `roomState` that announces it goes out, as at match start, so
+  its first `roomState.lean` is the value `runCmd` masks with.
 - **The hook.** `server/entitlements.js` (owned by the lean batch) exports `leanAllowed(roomPlayer)`
   (true only when the installed policy returns exactly `true`; a throwing policy is false) and
   `setLeanPolicy(policy | null)` (null = everyone may lean). `startServer` with accounts calls
@@ -3377,8 +3467,11 @@ respawn, or the server having coasted a starved player (6.3). `game` registers t
 
 **Remote interpolation.** `renderTime = serverTime − interpDelay`. Each remote player is
 interpolated between the two snapshots around `renderTime` (position linear, angles shortest-arc,
-flags / weapon / health from the older one), extrapolated at most `MAX_EXTRAPOLATE_MS` when
-starved, then held. Velocity is the finite difference of the two snapshots.
+`lean` linear, flags / weapon / health from the older one), extrapolated at most
+`MAX_EXTRAPOLATE_MS` when starved, then held (the lean holds the older snapshot's value while
+coasting or starved; a fresh record starts at 0). Velocity is the finite difference of the two
+snapshots. Tracer clipping and the crosshair target test `rayVsPlayer(…, v.yaw, v.lean)`: the body
+as drawn, leaned or not.
 
 `interpDelay` adapts to the connection so that interpolation always has data:
 `target = clamp(downLag + 2 × (1000 / SNAPSHOT_RATE), INTERP_DELAY_MS, INTERP_DELAY_MAX_MS)` where
@@ -3432,7 +3525,7 @@ writes `viewCamera`'s transform. Modes of the world camera:
 | Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
 |---|---|---|
 | `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
-| `'first'` | local player alive | eye position + view angles + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
+| `'first'` | local player alive | eye position (the leaned sim eye: `leanOffset` of each state from its own yaw, lerped between the two, so at `alpha = 1` it is `getEyePos(cur)` plus the crouch easing and step smoothing) + view angles, roll += `leanRoll(view.lean)` (the viewmodel is head-locked and rolls with it) + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
 | `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
 
@@ -3502,16 +3595,22 @@ emits no `INPUT_ACTION` at all and prevents no default: keys belong to the UI.
   (`requestPointerLock({ unadjustedMovement: true })`) and falls back to a plain lock where
   that is refused.
 
-**Latches.** Toggle settings (`adsToggle`, `crouchToggle`) are resolved inside `input`; the sim
-only ever sees held bits. `input` clears both toggle latches on `LOCAL_DIED`, on `LOCAL_SPAWNED`
-and whenever its mode leaves `'game'`; a SPRINT press clears them too (so a toggled aim or crouch
-never blocks sprinting). Toggle aim is for sights: while the desired slot is `KNIFE_SLOT` the ADS
+**Latches.** Toggle settings (`adsToggle`, `crouchToggle`, `leanToggle`) are resolved inside
+`input`; the sim only ever sees held bits. `input` clears the toggle latches on `LOCAL_DIED`, on
+`LOCAL_SPAWNED` and whenever its mode leaves `'game'`; a SPRINT press clears them too (so a
+toggled aim, crouch or lean never blocks sprinting); a jump does not (a latched lean comes back
+after the landing, 5.2 rule 14). **Lean keys** (`leanLeft` / `leanRight`): a press while
+`ctx.game.canLean()` is `false` only emits `EV.LEAN_LOCKED` (nothing latches, nothing else
+changes). Otherwise it ends tap-sprint and a pending tactical request (as ADS and FIRE do: a lean
+key blocks sprint in the sim); in toggle mode `leanLatch = leanLatch === bit ? 0 : bit` (the same
+key again comes back to the centre, the other key switches sides) and the latched side replaces
+the held lean bits. Toggle aim is for sights: while the desired slot is `KNIFE_SLOT` the ADS
 button is momentary whatever `adsToggle` says (held follows the button, and every press is one
 rising edge, i.e. one stab, 5.3 rule 3), and choosing the knife clears the aim latch, so the first
 right-click after drawing it stabs and the gun after the knife comes up unaimed (gun to gun keeps
 the latch). `getDesiredSlot()` (0, 1 or `KNIFE_SLOT`) reflects 1 / 2 / 3 / next /
-previous / Q (last weapon) and is reset to 0 by `game` when the local player dies and again on every
-local spawn (`resetSlots()`, which also puts the sidearm behind Q: a knife held at death never comes back on it).
+previous / X (last weapon) and is reset to 0 by `game` when the local player dies and again on every
+local spawn (`resetSlots()`, which also puts the sidearm behind X: a knife held at death never comes back on it).
 
 ---
 
@@ -3603,6 +3702,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `JUMP` | `move:jump` | `{ playerId, local, x, y, z, mantle }` (`mantle`: the press started a mantle, 5.2 rule 12; derived remote jumps leave it out) | game / characters | audio, viewmodel (local) | PRED / DER |
 | `LAND` | `move:land` | `{ playerId, local, x, y, z, speed, hard: boolean, surface: string }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
 | `SLIDE` | `move:slide` | `{ playerId, local, stage: 'start'\|'end', x, y, z }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
+| `LEAN_LOCKED` | `local:leanlocked` | `{}`: a lean key was pressed while `ctx.game.canLean()` is false (once per press; nothing latches) | core (input) | hud | SYS |
 
 `stage` mapping from `SimOut`: `reloadStart` → `start`; `reloadInsert` → `insert`; `reloadEnd` →
 `end`; `reloadCancel` → `cancel`; `switchStart` → `holster`; the tick `state.slot` changes →
@@ -3740,8 +3840,8 @@ Bindings (fixed): `W A S D` move · mouse look · `LMB` fire · `RMB` aim · `Sh
 `3` knife (`KNIFE_SLOT`) · wheel down / up next / previous weapon (primary → sidearm → knife,
 wrapping; every slot always holds something, so none is skipped); wheel up / down also zoom a
 variable-zoom scope in / out while scoped (`zoomIn` / `zoomOut`; a zoom takes the press from weapon
-switching on the same key, and the pair raises no duplicate warning) · `Q` last weapon (the slot held
-before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
+switching on the same key, and the pair raises no duplicate warning) · `Q` / `E` lean left / right (hold, or toggle:
+`leanToggle`; 5.2 rule 14) · `X` last weapon (the slot held before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
 `Enter` chat (all) · `Y` chat (team) · `L` loadout (while dead or before the round) · `Esc` pause ·
 `M` mute (core toggles the `muted` setting itself). In `'game'` mode `preventDefault` is applied to
 every bound key. Listener phase, editable targets and which actions fire in which mode are pinned
@@ -3769,6 +3869,14 @@ included). Saved settings are migrated, never reset; for a profile saved before 
   `nextWeapon` / `prevWeapon` holding their direction), except that `nextWeapon` and `prevWeapon`
   holding the same direction does not block them: while scoped the zoom takes the press, and
   otherwise the weapon switch gets it. A stored zoom list is always kept.
+
+And for a profile saved before peek & fire (one with neither a `leanLeft` nor a `leanRight` list;
+a stored lean list is the player's own, so this runs once):
+- A `swap` that is exactly the old default `['KeyQ']` after cleaning (the older default
+  `['KeyQ', 'Wheel']` included, whose `Wheel` the rule above drops) becomes `['KeyX']`, unless
+  another action already holds `KeyX`. A customised `swap` is kept.
+- `leanLeft` (`KeyQ`) and `leanRight` (`KeyE`) then join the new-default rule above (the `weapon3`
+  rule): each gets its key only when no other action holds it; otherwise it is left unbound.
 
 Cleaning a cleaned object changes nothing.
 
@@ -3866,6 +3974,9 @@ getServerTime() -> number                 // same as ctx.net.serverNow()
 
 // local player
 getLocalState() -> PlayerState | null     // predicted, latest tick. READ-ONLY.
+canLean() -> boolean                      // peek & fire access: the last roomState.lean (absent = true; offline always true).
+                                          // When false the fixed step masks the lean bits of ctx.input.getButtons() before
+                                          // prediction, exactly as the server does (6.3), so prediction, prevButtons and the wire agree
 getLocalView() -> LocalView               // always an object (active:false when there is no entity)
 getSpread() -> number                     // radians; currentSpread(local state), 0 without entity
 getScopeOverlay() -> number               // 0..1: scopeOverlayAmount(def, adsProgress) (5.7): scopeOverlay weapons only, and 0 outside the first-person camera (the free and death cameras arm no lens), smoothstep(0.85, 1, adsProgress)
@@ -4339,7 +4450,7 @@ getHeadWorld(playerId, out: Vec3Like) -> out | null
 buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId | 'knife' }) -> { object: THREE.Group, animator: SoldierAnimator }
 
 // SoldierAnimator
-setPose(view)        // any object with RemotePlayerView's x..flags fields + weaponId; call every frame
+setPose(view)        // any object with RemotePlayerView's x..flags fields + weaponId (+ lean, missing = 0); call every frame
 update(dt)
 fire() ; reload(empty) ; melee(kind?: number /* MELEE_KIND; else QUICK */) ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, dz, headshot)
 setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') for empty hands
@@ -4400,7 +4511,13 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   `PLAYER_LEFT`), posed from the view each frame: position / yaw directly, pitch through the
   spine, locomotion from `vx, vz` relative to yaw (walk / run cycle phase advanced by distance so
   feet do not slide), stance from `PFLAG` bits (crouched, sprinting, sliding, airborne = no
-  `ON_GROUND`, ADS, reloading, switching, equip, melee), weapon from `weaponId` (`holdPose`).
+  `ON_GROUND`, ADS, reloading, switching, equip, melee), weapon from `weaponId` (`holdPose`),
+  and the lean from `view.lean` (already interpolated, 7.5; missing = 0): with `a =
+  leanAmount(lean)` the pelvis shifts `a × LEAN_HIP_SHIFT` (0.20 m, so the drawn head drops about the sim's 4 cm) toward it while the feet stay
+  planted, the upper body turns about the forward axis at the lumbar joint until the drawn head
+  sits on the leaned eye (`LEAN_DIST × a` sideways, solved per frame), the head rolls
+  `leanRoll(lean)` (the first-person roll) and the weapon cants with it about the barrel, so the
+  muzzle still points along the view. Hit zones follow the same offset (5.5).
 - **Visibility has one source: `view.alive`.** A remote soldier is shown exactly while its
   `RemotePlayerView.alive` is true (`game` reconciles that flag with the event timeline, 7.5).
   `PLAYER_DIED` never hides and `PLAYER_SPAWNED` never un-hides: by the time `PLAYER_DIED`
@@ -4616,7 +4733,7 @@ changes. Elements and their sources:
 
 | Element | Source |
 |---|---|
-| Scope overlay (first child of the layer; no opacity of its own). A body at `getScopeOverlay()` opacity holds, in order: a **veil** (clear inside the lens, `rgba(0,0,0,--hud-veil)` outside; `--hud-veil` is `scopeSurround`, clamped to `SCOPE_SURROUND`, default 0.55, written at init and on its `SETTINGS_CHANGED`), the **vignette** (the eye-box shadow, solid black from the lens edge, clipped to the lens so nothing shows beyond; it stays dark under sway), a **housing ring** on the lens edge (3 px × `--hud-k` dark outside, a 1 px glint inside), the **reticle** (clipped to the lens) and the **zoom readout** `${zoom}×` by the ring's lower right; a full-screen black **blink** sits over the body. The veil hole and the ring are fixed and concentric with the engine's scope lens: radius `round(canvasHeight × SCOPE_LENS)` (the same rounding as `lensRadius`), so they meet it exactly at every size. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). Veil, ring and reticle never move; only the **vignette** sways, translated by `px = tan(sway) / tan(LocalView.scopeFov / 2) × canvasHeight / 2` per axis (the sway is seen at the lens picture's FOV), clamped to ±4% of the canvas height. The **blink** is `0.9 × (1 − |2 × overlay − 1|)`: it peaks at overlay 0.5, where the viewmodel hides its rig, so the swap from the 3D rifle to the lens never pops. The **readout** shows at full opacity for 1.2 s, then fades over 0.25 s; it re-arms when the overlay rises from 0 and on every zoom change while scoped, and stays hidden at zoom 0 | `getScopeOverlay()` (body opacity, blink); `getScopeZoom()` (readout); setting `scopeSurround` (veil); `ctx.viewmodel?.getSway()` (radians) and `LocalView.scopeFov` (else `LocalView.fov`) for the vignette offset |
+| Scope overlay (first child of the layer; no opacity of its own). A body at `getScopeOverlay()` opacity holds, in order: a **veil** (clear inside the lens, `rgba(0,0,0,--hud-veil)` outside; `--hud-veil` is `scopeSurround`, clamped to `SCOPE_SURROUND`, default 0.55, written at init and on its `SETTINGS_CHANGED`), the **vignette** (the eye-box shadow, solid black from the lens edge, clipped to the lens so nothing shows beyond; it stays dark under sway), a **housing ring** on the lens edge (3 px × `--hud-k` dark outside, a 1 px glint inside), the **reticle** (clipped to the lens) and the **zoom readout** `${zoom}×` by the ring's lower right; a full-screen black **blink** sits over the body. The veil hole and the ring are fixed and concentric with the engine's scope lens: radius `round(canvasHeight × SCOPE_LENS)` (the same rounding as `lensRadius`), so they meet it exactly at every size. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). Veil, ring and reticle never move (but a lean turns the reticle about the centre by the camera roll `leanRoll(LocalView.lean)`, so its wires stay on the rolled lens picture; written in tenths of a degree, only when that changes; veil, ring and vignette are circles about the lens centre and need no turn); only the **vignette** sways, translated by `px = tan(sway) / tan(LocalView.scopeFov / 2) × canvasHeight / 2` per axis (the sway is seen at the lens picture's FOV), clamped to ±4% of the canvas height. The **blink** is `0.9 × (1 − |2 × overlay − 1|)`: it peaks at overlay 0.5, where the viewmodel hides its rig, so the swap from the 3D rifle to the lens never pops. The **readout** shows at full opacity for 1.2 s, then fades over 0.25 s; it re-arms when the overlay rises from 0 and on every zoom change while scoped, and stays hidden at zoom 0 | `getScopeOverlay()` (body opacity, blink); `getScopeZoom()` (readout); `LocalView.lean` (reticle roll); setting `scopeSurround` (veil); `ctx.viewmodel?.getSway()` (radians) and `LocalView.scopeFov` (else `LocalView.fov`) for the vignette offset |
 | Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
 | Stamina bar under health, shown only when not full (fades out 450 ms after the pool fills; amber while winded; hidden while dead) | `getLocalState()` (`stamina`, `winded`) |
 | Ammo `mag / reserve`, weapon name, fire mode | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
@@ -4631,6 +4748,7 @@ changes. Elements and their sources:
 | Score popups and medals | `SCORE_POPUP`, `MEDAL` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING` |
 | Hints: `RELOAD`, low ammo, spawn protection, grenade cook meter | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
+| Hint: locked peek & fire ("Peek & fire is locked", then an `a.hud-hint__link` "How to unlock" to `LEAN_UNLOCK_HREF`, `'#unlock-lean'` until the accounts batch replaces it) | `LEAN_LOCKED`: shown from the next frame for `LEAN_LOCKED_MS` (2000); each event restarts it. Priority: under the cook meter, above spawn protection; live phase only, like every hint |
 | `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots) |
 | Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND`; lines from `CHAT` |
@@ -4928,7 +5046,7 @@ The viewer never imports a module eagerly. Kinds map to **dynamic imports**:
 | Kind | `preview.js` imported | Example ids |
 |---|---|---|
 | `weapon` | `client/src/models/weapons/preview.js` | `kr7`, `kr7@1` (lod 1), `frag`, `knife` |
-| `character` | `client/src/entities/preview.js` | `alpha`, `bravo`, `alpha:run`, `bravo:crouch` |
+| `character` | `client/src/entities/preview.js` | `alpha`, `bravo`, `alpha:run`, `bravo:crouch`, `alpha:leanleft`, `alpha:leanright`, `alpha:leanaim` (peek & fire at the sim's rates on a 2.8 s loop: in over `LEAN_IN_TIME`, held to 1.6 s, out over `LEAN_OUT_TIME`; `leanaim` aims too) |
 | `prop`, `map` | `client/src/world/preview.js` | `container_20`, `sedan:red`; `testrange` |
 | `material` | `client/src/materials/preview.js` | `concrete`, `plaster:3`, `finish:gunmetal` |
 | `fx` | `client/src/fx/preview.js` | `impact:metal`, `explosion:frag`, `smoke`, `tracer`, `muzzle:kr7` |
@@ -4978,7 +5096,9 @@ modules load and initialise (else `null`), `world` / `mapDef` when `map=` is giv
 emits the local events through `createSimEventEmitter` of `shared/simEvents.js` (never its own
 mapping), so viewmodel / hud / fx / audio previews animate from real timers and real events.
 Scripts (`anim`): `idle`, `walk`, `sprint`, `fire`, `reload`, `ads`, `switch`, `melee`, `throw`,
-`cycle`, `dead`. (Should `simStatus().weapons` ever be false again, the scripts cannot produce
+`cycle`, `dead`, `leanleft`, `leanright`, `leanads` (the lean, plus ADS for `leanads`, held 1.6 s
+then upright 1.0 s, on a 2.6 s loop; the mock view carries the leaned eye and `lean`, and the
+viewer's first-person camera rolls by `leanRoll(view.lean)`). (Should `simStatus().weapons` ever be false again, the scripts cannot produce
 events: the viewer then prints `VIEWER NOTE sim placeholder` and previews render their static
 pose.)
 
@@ -5157,8 +5277,8 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 6
-SIM_REVISION = 3                // bump when simulation behaviour changes without a table change (4.1)
+PROTOCOL_VERSION = 7
+SIM_REVISION = 4                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
 SNAPSHOT_EVERY = 2
@@ -5181,8 +5301,9 @@ NAME_MAX = 16
 CHAT_MAX = 120
 ROOM_CODE_LENGTH = 5
 ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-BUTTON = {FORWARD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, SPRINT: 64, FIRE: 128, ADS: 256, RELOAD: 512, MELEE: 1024, LETHAL: 2048, TACTICAL: 4096, TAC_SPRINT: 8192}
-BUTTON_MASK = 16383
+BUTTON = {FORWARD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, SPRINT: 64, FIRE: 128, ADS: 256, RELOAD: 512, MELEE: 1024, LETHAL: 2048, TACTICAL: 4096, TAC_SPRINT: 8192, LEAN_LEFT: 16384, LEAN_RIGHT: 32768}
+BUTTON_MASK = 65535
+LEAN_BUTTONS = 49152            // BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT
 ANGLE_DECIMALS = 5
 CMD_QUEUE_MAX = 30
 CMD_CATCHUP_PER_TICK = 3
@@ -5195,7 +5316,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, FALL_GRAVITY_MULT: 1.3, LAND_SPEED_MULT: 0.82, LAND_SLOW_AIRTIME: 0.15, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, FALL_GRAVITY_MULT: 1.3, LAND_SPEED_MULT: 0.82, LAND_SLOW_AIRTIME: 0.15, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, LEAN_DIST: 0.38, LEAN_DROP: 0.04, LEAN_ROLL_DEG: 11, LEAN_IN_TIME: 0.16, LEAN_OUT_TIME: 0.14, LEAN_SPEED_MULT: 0.85, LEAN_HEAD_HALF: 0.15, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25
