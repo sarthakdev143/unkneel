@@ -316,7 +316,13 @@
 .sh-chal {
   position: relative;
   display: grid;
-  gap: calc(7 * var(--u));
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'mark label xp'
+    'bar bar bar'
+    'count count time';
+  align-items: center;
+  row-gap: calc(7 * var(--u));
   min-width: 0;
   padding: calc(11 * var(--u)) calc(12 * var(--u)) calc(10 * var(--u));
   background: var(--bl-color-panel);
@@ -325,14 +331,9 @@
   border-radius: var(--bl-radius-2);
   box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule);
 }
-.sh-chal__head {
-  display: flex;
-  align-items: flex-start;
-  gap: calc(8 * var(--u));
-  min-width: 0;
-}
 .sh-chal__label {
-  flex: 1 1 auto;
+  grid-area: label;
+  align-self: start;
   min-width: 0;
   color: var(--bl-color-text);
   font-size: var(--bl-text-sm);
@@ -340,7 +341,9 @@
   line-height: 1.25;
 }
 .sh-chal__xp {
-  flex: none;
+  grid-area: xp;
+  align-self: start;
+  margin-left: calc(8 * var(--u));
   color: var(--bl-color-accent);
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-bold);
@@ -349,11 +352,13 @@
   white-space: nowrap;
 }
 .sh-chal__mark {
+  grid-area: mark;
+  align-self: start;
   display: none;
   place-items: center;
-  flex: none;
   width: calc(18 * var(--u));
   height: calc(18 * var(--u));
+  margin-right: calc(8 * var(--u));
   color: var(--bl-color-accent-ink);
   background: var(--bl-color-good);
   border-radius: 50%;
@@ -363,19 +368,27 @@
   height: calc(12 * var(--u));
   stroke-width: 2.4;
 }
-.sh-chal__foot {
-  display: flex;
-  justify-content: space-between;
-  gap: calc(8 * var(--u));
+.sh-chal__bar {
+  grid-area: bar;
+}
+.sh-chal__count,
+.sh-chal__time {
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
   font-size: var(--bl-text-xs);
   letter-spacing: 0.04em;
+  line-height: 1;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 .sh-chal__count {
+  grid-area: count;
   color: var(--bl-color-text);
+}
+.sh-chal__time {
+  grid-area: time;
+  justify-self: end;
 }
 .sh-chal.is-done {
   box-shadow: inset 0 0 0 var(--bl-rule) rgba(111, 207, 142, 0.35);

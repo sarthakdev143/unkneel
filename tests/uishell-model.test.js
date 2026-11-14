@@ -43,6 +43,7 @@ import {
   defaultCallsign,
   careerRows,
   unlockState,
+  homeView,
 } from '../client/src/ui/shell/model.js';
 import { sanitizeName } from '../shared/protocol.js';
 import { NAME_MAX } from '../shared/constants.js';
@@ -453,4 +454,21 @@ test('unlockState: a level-6 guest holds sand (held), a level-6 account owns it,
   assert.equal(unlockState('t_pointman', guest), 'locked');
   assert.equal(unlockState('nope', account), 'locked');
   assert.equal(unlockState('sand', null), 'locked');
+});
+
+test('homeView: a guest with google set gets the signin banner; google "" gives unset; an account and an offline page get none; no profile means no strip; support follows config.support; an empty callsign needs a name', () => {
+  const config = { google: 'id.apps.googleusercontent.com', dev: false, support: 'https://buymeacoffee.com/x', ads: false, adsNeeded: 5, referralBlock: 3 };
+  const daily = { id: 'd_kills', period: 'daily', label: 'Get 25 kills', progress: 3, target: 25, xp: 600, done: false, endsAt: 0 };
+  const guest = { kind: 'guest', challenges: [daily] };
+  const account = { kind: 'account', challenges: [daily] };
+  assert.deepEqual(homeView({ profile: guest, config, status: 'guest', callsign: 'Vik' }), { strip: true, banner: 'signin', support: true, needsName: false });
+  assert.equal(homeView({ profile: guest, config: { ...config, google: '' }, status: 'guest', callsign: 'Vik' }).banner, 'unset');
+  assert.equal(homeView({ profile: account, config, status: 'account', callsign: 'Vik' }).banner, null, 'an account is signed in already');
+  assert.equal(homeView({ profile: guest, config, status: 'account', callsign: 'Vik' }).banner, null, 'signed in, the new profile not here yet');
+  assert.deepEqual(homeView({ profile: null, config: null, status: 'offline', callsign: 'Vik' }), { strip: false, banner: null, support: false, needsName: false }, 'offline / connecting');
+  assert.equal(homeView({ profile: null, config, status: 'guest', callsign: 'Vik' }).strip, false, 'no profile, no strip');
+  assert.equal(homeView({ profile: { kind: 'guest', challenges: [] }, config, status: 'guest', callsign: 'Vik' }).strip, false, 'no daily challenge');
+  assert.equal(homeView({ profile: guest, config: { ...config, support: '' }, status: 'guest', callsign: 'Vik' }).support, false);
+  assert.equal(homeView({ profile: guest, config, status: 'guest', callsign: '' }).needsName, true);
+  assert.equal(homeView({ profile: guest, config, status: 'guest', callsign: ' x ' }).needsName, true, 'too short to be a callsign');
 });

@@ -173,11 +173,8 @@ export function challengeCard() {
   const count = h('span.sh-chal__count.sh-num');
   const time = h('span.sh-chal__time.sh-num');
   const mark = h('span.sh-chal__mark', { 'aria-hidden': 'true' }, [icon('check')]);
-  const el = h('div.sh-chal', null, [
-    h('div.sh-chal__head', null, [mark, label, xp]),
-    bar.el,
-    h('div.sh-chal__foot', null, [count, time]),
-  ]);
+  // Flat children on named grid areas: a screen rearranges them with CSS alone (the home strip).
+  const el = h('div.sh-chal', null, [mark, label, xp, bar.el, count, time]);
   let key = '';
   return {
     el,

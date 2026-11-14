@@ -11,7 +11,7 @@ import { EV } from '../../../../shared/events.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { createShell } from './index.js';
-import { createFixture, makeProfile } from './dev/fixtures.js';
+import { createFixture, makeProfile, DEMO_CONFIG } from './dev/fixtures.js';
 import { h } from './dom.js';
 import { kicker } from './frame.js';
 import { uiScale, unlockState } from './model.js';
@@ -19,9 +19,14 @@ import { levelBadge, playerCard, challengeCard, streakFlame, unlockTile } from '
 
 /** id -> how to stage it. `state` is the app state, `panel` a panel opened over it. */
 const VIEWS = {
-  menu: { state: 'menu' },
+  // home: `profile` is makeProfile options (null = none yet), `config` is merged over DEMO_CONFIG (null = not connected)
+  menu: { state: 'menu', profile: { level: 14, daily: [17, 5, 0], streakDays: 4 } },
+  'menu:guest': { state: 'menu', callsign: '', profile: { kind: 'guest', level: 1, frac: 0.08, streakDays: 1, daily: [0, 0, 0], guestMatchesLeft: 3 } },
+  'menu:returning': { state: 'menu', profile: { kind: 'guest', level: 4, frac: 0.35, streakDays: 2, daily: [25, 2, 0], guestMatchesLeft: 1 } },
+  'menu:account': { state: 'menu', profile: { level: 62, frac: 0.42, supporter: true, streakDays: 9, daily: [25, 8, 2], equipped: { camo: 'jade', card: 'card_ember', title: 't_legend' } } },
+  'menu:nosignin': { state: 'menu', profile: { kind: 'guest', level: 3, frac: 0.5, streakDays: 1, daily: [6, 1, 0] }, config: { google: '' } },
   'menu:new': { state: 'menu', callsign: '' },
-  'menu:connecting': { state: 'menu', net: 'connecting' },
+  'menu:connecting': { state: 'menu', net: 'connecting', profile: null, config: null },
   'menu:invalid': { state: 'menu', callsign: '', script: 'invalid' },
   lobby: { state: 'lobby', chat: true },
   'lobby:guest': { state: 'lobby', host: false, chat: true },
@@ -123,7 +128,10 @@ export const previews = {
     async build(id, stage) {
       const { view, item } = resolve(id);
       if (view.kit) return buildKitSheet(stage);
-      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room });
+      const account = {};
+      if (view.profile !== undefined) account.profile = view.profile === null ? null : makeProfile(view.profile);
+      if (view.config !== undefined) account.config = view.config === null ? null : { ...DEMO_CONFIG, ...view.config };
+      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, ...account });
       const ctx = fixture.ctx;
       ctx.settings.set('callsign', view.callsign === undefined ? 'Vik' : view.callsign);
       if (view.map) fixture.room.settings.mapId = view.map;
@@ -141,8 +149,9 @@ export const previews = {
 
       if (tab) for (const el of root.querySelectorAll('.bl-tabs__tab')) if (el.textContent.toLowerCase() === tab) el.click();
       if (item) root.querySelector(`.sh-arm[data-id="${item}"]`)?.focus();
-      if (view.script === 'invalid') root.querySelector('.sh-action')?.removeAttribute('disabled');
-      if (view.script === 'invalid') root.querySelector('.sh-action')?.click();
+      // Private room asks for a callsign (PLAY never does: it makes one up).
+      if (view.script === 'invalid') root.querySelector('.sh-menu__rooms .sh-action')?.removeAttribute('disabled');
+      if (view.script === 'invalid') root.querySelector('.sh-menu__rooms .sh-action')?.click();
       if (view.script === 'map') root.querySelector('.bl-select__trigger')?.click();
       if (view.script === 'toasts') {
         shell.toast('Invite link copied. Anyone who opens it joins this room.', 'info', 600000);

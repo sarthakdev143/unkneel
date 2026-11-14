@@ -1,12 +1,12 @@
-/* Main menu: a top bar (wordmark, the doors to the panels, the player's card),
-   one large primary action at the bottom left, the place card at the bottom
-   right, and the 3D backdrop free in between. Laid out to fit a laptop
-   browser (1366 x 650) without anything overlapping. */
+/* Home: a top bar (wordmark, the doors to the panels, the player's card), the
+   place and one dominant PLAY at the bottom left, today's challenges and the
+   guest banner at the bottom right, and the 3D backdrop free in between. Laid
+   out to fit a laptop browser (1366 x 650) without anything overlapping. */
 
 .sh-menu {
   display: grid;
-  grid-template-columns: minmax(0, calc(540 * var(--u))) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, calc(500 * var(--u))) minmax(0, 1fr) minmax(0, calc(470 * var(--u)));
+  grid-template-rows: auto minmax(0, 1fr) auto;
   column-gap: var(--bl-space-7);
   padding: clamp(calc(18 * var(--u)), 4vh, calc(40 * var(--u))) var(--bl-space-8) 0;
 }
@@ -24,7 +24,8 @@
       color-mix(in srgb, var(--bl-color-bg) 64%, transparent) calc(240 * var(--u)),
       transparent calc(470 * var(--u))
     ),
-    linear-gradient(90deg, color-mix(in srgb, var(--bl-color-bg) 58%, transparent) 0%, transparent calc(820 * var(--u)));
+    linear-gradient(90deg, color-mix(in srgb, var(--bl-color-bg) 58%, transparent) 0%, transparent calc(760 * var(--u))),
+    linear-gradient(270deg, color-mix(in srgb, var(--bl-color-bg) 50%, transparent) 0%, transparent calc(640 * var(--u)));
 }
 /* Covers the backdrop until its map is built (only the bare sky would show),
    then fades out. Until then it shows the key art, slowly drifting. */
@@ -188,25 +189,67 @@
   transform: scaleX(1);
 }
 
-/* The player's card: callsign (edited in place) and the kit they will spawn with. */
-.sh-menu__card {
+/* The player's card (progressKit playerCard): callsign edited in place, level, XP, streak.
+   Under it one line: peek & fire, or the callsign rule while the field is edited. */
+.sh-menu__id {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: calc(2 * var(--u));
-  width: calc(300 * var(--u));
+  align-items: stretch;
+  gap: calc(6 * var(--u));
+  width: calc(360 * var(--u));
   margin-left: auto;
   min-width: 0;
+  pointer-events: auto;
 }
-.sh-menu__cardhead {
+.sh-menu__pcard {
+  cursor: pointer;
+  transition: box-shadow var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-menu__pcard:hover {
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong);
+}
+.sh-menu__idfoot {
   display: flex;
-  align-items: baseline;
   justify-content: flex-end;
-  gap: var(--bl-space-3);
-  width: 100%;
+  min-height: calc(18 * var(--u));
 }
-.sh-menu__cardlabel,
-.sh-menu__kitlabel,
+.sh-menu__access {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  padding: 0;
+  color: var(--bl-color-text-dim);
+  background: none;
+  border: 0;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xs);
+  letter-spacing: 0.1em;
+  line-height: calc(18 * var(--u));
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sh-menu__access::before {
+  content: '';
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  border-radius: 50%;
+  background: var(--bl-color-text-faint);
+}
+.sh-menu__access[data-tone='good']::before {
+  background: var(--bl-color-good);
+}
+.sh-menu__access[data-tone='warn']::before {
+  background: var(--bl-color-warn);
+}
+.sh-menu__access:hover,
+.sh-menu__access:focus-visible {
+  color: var(--bl-color-text);
+}
+.sh-menu__access.is-hidden {
+  display: none;
+}
 .sh-menu__joinlabel {
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-display);
@@ -217,17 +260,21 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
-/* The rule for callsigns shows while editing, or when the name was refused. */
+/* The rule for callsigns shows while editing, or when the name was refused (in place of the access line). */
 .sh-menu__fieldhint {
   display: none;
   color: var(--bl-color-text-dim);
   font-size: var(--bl-text-xs);
-  line-height: 1.2;
+  line-height: calc(18 * var(--u));
   white-space: nowrap;
 }
-.sh-menu__card:focus-within .sh-menu__fieldhint,
+.sh-menu__id:focus-within .sh-menu__fieldhint,
 .sh-menu__fieldhint.is-invalid {
   display: block;
+}
+.sh-menu__id:focus-within .sh-menu__access,
+.sh-menu__id:has(.sh-menu__fieldhint.is-invalid) .sh-menu__access {
+  display: none;
 }
 .sh-menu__fieldhint.is-invalid {
   color: var(--bl-color-danger);
@@ -238,43 +285,45 @@
   align-items: center;
   width: 100%;
 }
-.sh-menu .sh-menu__name .bl-input {
+.sh-menu .sh-menu__name .sh-menu__callsign {
   width: 100%;
-  height: calc(40 * var(--u));
-  padding: 0 calc(26 * var(--u)) 0 0;
+  height: calc(30 * var(--u));
+  padding: 0 calc(22 * var(--u)) 0 0;
   background: transparent;
   border: 0;
   border-bottom: var(--bl-rule) solid transparent;
   border-radius: 0;
+  box-shadow: none;
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-bold);
-  font-size: calc(30 * var(--u));
-  letter-spacing: 0.03em;
-  text-align: right;
+  font-size: var(--bl-text-xl);
+  letter-spacing: 0.02em;
+  text-align: left;
+  cursor: text;
   transition: border-color var(--bl-dur-fast) var(--bl-ease);
 }
-.sh-menu .sh-menu__name .bl-input:hover {
+.sh-menu .sh-menu__name .sh-menu__callsign:hover {
   border-bottom-color: var(--bl-color-rule-strong);
 }
-.sh-menu .sh-menu__name .bl-input:focus,
-.sh-menu .sh-menu__name .bl-input:focus-visible {
+.sh-menu .sh-menu__name .sh-menu__callsign:focus,
+.sh-menu .sh-menu__name .sh-menu__callsign:focus-visible {
   outline: none;
   border-bottom-color: var(--bl-color-accent);
 }
-.sh-menu .sh-menu__name .bl-input.is-invalid {
+.sh-menu .sh-menu__name .sh-menu__callsign.is-invalid {
   border-bottom-color: var(--bl-color-danger);
   box-shadow: none;
 }
-.sh-menu .sh-menu__name .bl-input::placeholder {
+.sh-menu .sh-menu__name .sh-menu__callsign::placeholder {
   color: var(--bl-color-text-faint);
   font-weight: var(--bl-weight-semibold);
 }
 .sh-menu__nameicon {
   position: absolute;
   right: 0;
-  width: calc(16 * var(--u));
-  height: calc(16 * var(--u));
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
   color: var(--bl-color-text-faint);
   pointer-events: none;
   transition: color var(--bl-dur-fast) var(--bl-ease);
@@ -283,37 +332,11 @@
 .sh-menu__name:focus-within .sh-menu__nameicon {
   color: var(--bl-color-accent);
 }
-.sh-menu__kit {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: var(--bl-space-2);
-  max-width: 100%;
-  padding: calc(2 * var(--u)) 0;
-  pointer-events: auto;
-}
-.sh-menu__kitvalue {
-  overflow: hidden;
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-md);
-  letter-spacing: 0.06em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-  transition: color var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-menu__kit:hover .sh-menu__kitvalue,
-.sh-menu__kit:focus-visible .sh-menu__kitvalue {
-  color: var(--bl-color-accent);
-}
-
 /* ---------------------------------------------------------------- play -- */
 .sh-menu__play {
   position: relative;
   grid-column: 1;
-  grid-row: 3;
+  grid-row: 2;
   align-self: end;
   display: flex;
   flex-direction: column;
@@ -434,8 +457,22 @@
 }
 .sh-menu__rooms {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 0.9fr);
   gap: var(--bl-space-2);
+}
+.sh-menu__rooms .sh-action {
+  padding: 0 var(--bl-space-3) 0 var(--bl-space-4);
+}
+.sh-menu__rooms .sh-action__label {
+  font-size: var(--bl-text-lg);
+  white-space: nowrap;
+}
+.sh-menu__rooms .sh-action__sub {
+  font-size: var(--bl-text-xs);
+}
+.sh-menu__rooms .sh-action__arrow {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
 }
 .sh-menu__join {
   display: flex;
@@ -475,32 +512,18 @@
   min-height: 0;
   padding: 0 calc(12 * var(--u));
 }
-/* "Contacting the server." and the offline notes sit just above QUICK PLAY and take no room:
-   the stack is anchored to the bottom, so a line added in flow would shove it up. */
-.sh-menu__note {
-  position: absolute;
-  left: 0;
-  bottom: 100%;
-  margin-bottom: var(--bl-space-2);
-  line-height: calc(18 * var(--u));
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
-  white-space: nowrap;
-}
 
 /* ----------------------------------------------------- place and footer -- */
+/* The place the backdrop shows, read on the way down to PLAY. */
 .sh-menu__place {
   position: relative;
-  grid-column: 2;
-  grid-row: 3;
-  align-self: end;
-  justify-self: end;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: var(--bl-space-2);
-  max-width: calc(380 * var(--u));
-  padding-bottom: clamp(calc(14 * var(--u)), 4.5vh, calc(44 * var(--u)));
-  text-align: right;
+  align-items: flex-start;
+  gap: calc(6 * var(--u));
+  max-width: calc(440 * var(--u));
+  margin-bottom: calc(10 * var(--u));
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
 }
 .sh-menu__place.is-hidden {
   display: none;
@@ -515,6 +538,7 @@
   text-transform: uppercase;
 }
 .sh-menu__place-blurb {
+  margin: 0;
   color: var(--bl-color-text-dim);
   font-size: var(--bl-text-sm);
   line-height: 1.45;
@@ -522,7 +546,7 @@
 .sh-menu__foot {
   position: relative;
   grid-column: 1 / -1;
-  grid-row: 4;
+  grid-row: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -589,6 +613,12 @@
   .sh-action--primary {
     height: calc(80 * var(--u));
   }
+  .sh-action--hero {
+    height: calc(96 * var(--u));
+  }
+  .sh-menu__place-blurb {
+    display: none;
+  }
   .sh-menu__foot {
     height: calc(42 * var(--u));
   }
@@ -602,8 +632,8 @@
     padding: 0 calc(9 * var(--u));
     font-size: var(--bl-text-md);
   }
-  .sh-menu__card {
-    width: calc(240 * var(--u));
+  .sh-menu__id {
+    width: calc(300 * var(--u));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -617,5 +647,288 @@
   .sh-tab,
   .sh-tab::after {
     transition-duration: 1ms;
+  }
+}
+
+/* ---------------------------------------------------------------- PLAY -- */
+/* The largest control on the screen: one word, a play mark, a slow sheen. */
+.sh-action--hero {
+  height: calc(108 * var(--u));
+  padding: 0 calc(24 * var(--u)) 0 calc(30 * var(--u));
+}
+.sh-action--hero .sh-action__text {
+  gap: calc(6 * var(--u));
+}
+.sh-action--hero .sh-action__label {
+  font-size: var(--bl-text-3xl);
+  letter-spacing: 0.1em;
+}
+.sh-action--hero .sh-action__arrow {
+  width: calc(52 * var(--u));
+  height: calc(52 * var(--u));
+  padding: calc(14 * var(--u)) calc(13 * var(--u)) calc(14 * var(--u)) calc(15 * var(--u));
+  color: var(--bl-color-accent-ink);
+  background: var(--bl-color-accent);
+  border-radius: 50%;
+  box-shadow: 0 calc(6 * var(--u)) calc(16 * var(--u)) rgba(242, 184, 75, 0.35);
+}
+.sh-action--hero .sh-action__arrow path {
+  fill: currentColor;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.sh-action--primary.sh-action--hero:hover:not(:disabled) .sh-action__arrow,
+.sh-action--primary.sh-action--hero:focus-visible .sh-action__arrow {
+  color: var(--bl-color-accent-ink);
+  transform: scale(1.08);
+}
+.sh-action--hero::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 28%;
+  z-index: -1;
+  background: linear-gradient(100deg, rgba(242, 184, 75, 0) 0%, rgba(242, 184, 75, 0.28) 50%, rgba(242, 184, 75, 0) 100%);
+  transform: translateX(-120%) skewX(-18deg);
+  animation: sh-hero-sheen 6s var(--bl-ease) 1.4s infinite;
+}
+.sh-action--hero:disabled::after {
+  animation: none;
+  opacity: 0;
+}
+@keyframes sh-hero-sheen {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  24%,
+  100% {
+    transform: translateX(460%) skewX(-18deg);
+  }
+}
+.sh-action--hero:focus-visible {
+  outline: calc(2 * var(--u)) solid var(--bl-color-accent);
+  outline-offset: calc(3 * var(--u));
+}
+/* Practice: a door, not a call to action. */
+.sh-action--quiet {
+  background: color-mix(in srgb, var(--bl-color-panel) 70%, transparent);
+}
+
+/* ------------------------------------------------------- the side column -- */
+.sh-home__sidewrap {
+  position: relative;
+  grid-column: 3;
+  grid-row: 2;
+  align-self: end;
+  min-width: 0;
+  padding-bottom: clamp(calc(14 * var(--u)), 4.5vh, calc(44 * var(--u)));
+}
+.sh-home__side {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  pointer-events: auto;
+}
+.sh-home__side .is-hidden {
+  display: none;
+}
+
+/* Today's challenges: three cards in a row, one reset clock for all of them. */
+.sh-home__chalhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bl-space-3);
+  margin-bottom: calc(8 * var(--u));
+}
+.sh-home__resets {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-home__chalgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(8 * var(--u));
+}
+.sh-home__chal .sh-chal {
+  grid-template-areas:
+    'mark label label'
+    'bar bar bar'
+    'count count xp';
+  grid-template-rows: minmax(calc(34 * var(--u)), auto) auto auto;
+  row-gap: calc(8 * var(--u));
+}
+.sh-home__chal .sh-chal__time {
+  display: none;
+}
+.sh-home__chal .sh-chal__xp {
+  align-self: center;
+  justify-self: end;
+  margin-left: 0;
+  font-size: var(--bl-text-xs);
+}
+
+/* The guest banner: the reason to sign in, and Google's own button. */
+.sh-home__banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: calc(14 * var(--u));
+  padding: calc(14 * var(--u)) calc(16 * var(--u));
+  background: linear-gradient(105deg, rgba(242, 184, 75, 0.18) 0%, rgba(242, 184, 75, 0.04) 45%, transparent 70%), var(--bl-color-panel);
+  -webkit-backdrop-filter: blur(var(--bl-blur)) saturate(1.1);
+  backdrop-filter: blur(var(--bl-blur)) saturate(1.1);
+  border-radius: var(--bl-radius-2);
+  box-shadow: inset 0 0 0 var(--bl-rule) rgba(242, 184, 75, 0.3);
+}
+.sh-home__bannericon {
+  display: grid;
+  place-items: center;
+  width: calc(38 * var(--u));
+  height: calc(38 * var(--u));
+  color: var(--bl-color-accent);
+  background: var(--bl-color-accent-dim);
+  border-radius: 50%;
+}
+.sh-home__bannericon .sh-icon {
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+}
+.sh-home__bannerbody {
+  display: grid;
+  gap: calc(10 * var(--u));
+  min-width: 0;
+}
+.sh-home__bannertext {
+  margin: 0;
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-md);
+  line-height: 1.35;
+}
+.sh-home__bannertext strong {
+  display: block;
+  margin-bottom: calc(2 * var(--u));
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-lg);
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+.sh-home__banner.is-unset .sh-home__bannertext strong {
+  font-size: var(--bl-text-md);
+}
+.sh-home__google {
+  min-height: calc(40 * var(--u));
+}
+.sh-home__banner.is-unset {
+  align-items: center;
+  background: var(--bl-color-panel);
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule);
+}
+.sh-home__banner.is-unset .sh-home__bannericon {
+  color: var(--bl-color-text-dim);
+  background: var(--bl-color-fill-hover);
+}
+.sh-home__banner.is-unset .sh-home__bannertext {
+  font-size: var(--bl-text-sm);
+}
+.sh-home__banner.is-unset .sh-home__google {
+  display: none;
+}
+
+/* Support the game: the whole card is the link (a new tab). */
+.sh-home__support {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  padding: calc(12 * var(--u)) calc(16 * var(--u));
+  color: var(--bl-color-text);
+  text-decoration: none;
+  background: var(--bl-color-panel);
+  -webkit-backdrop-filter: blur(var(--bl-blur)) saturate(1.1);
+  backdrop-filter: blur(var(--bl-blur)) saturate(1.1);
+  border-radius: var(--bl-radius-2);
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule);
+  transition: background var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-home__support:hover,
+.sh-home__support:focus-visible {
+  background: var(--bl-color-panel-raised);
+}
+.sh-home__supporticon {
+  display: grid;
+  place-items: center;
+  width: calc(38 * var(--u));
+  height: calc(38 * var(--u));
+  color: var(--bl-color-accent);
+  background: var(--bl-color-accent-dim);
+  border-radius: 50%;
+}
+.sh-home__supporticon .sh-icon {
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+}
+.sh-home__supporttext {
+  display: grid;
+  gap: calc(2 * var(--u));
+  min-width: 0;
+}
+.sh-home__supporttext strong {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-md);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sh-home__supporttext span {
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+  line-height: 1.35;
+}
+.sh-home__supportarrow {
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  color: var(--bl-color-text-dim);
+  transition: transform var(--bl-dur-base) var(--bl-ease);
+}
+.sh-home__support:hover .sh-home__supportarrow {
+  color: var(--bl-color-text);
+  transform: translateX(calc(4 * var(--u)));
+}
+
+/* A short window: the support card gives way first, the cards tighten. */
+@media (max-height: 759px) {
+  .sh-home__support {
+    display: none;
+  }
+  .sh-home__chal .sh-chal {
+    grid-template-rows: auto auto auto;
+    row-gap: calc(6 * var(--u));
+    padding: calc(9 * var(--u)) calc(10 * var(--u)) calc(9 * var(--u));
+  }
+  .sh-home__chal .sh-chal__label {
+    font-size: var(--bl-text-xs);
+  }
+  .sh-home__banner {
+    padding: calc(12 * var(--u)) calc(14 * var(--u));
+  }
+  .sh-home__bannertext {
+    font-size: var(--bl-text-sm);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-action--hero::after {
+    animation: none;
+    opacity: 0;
   }
 }

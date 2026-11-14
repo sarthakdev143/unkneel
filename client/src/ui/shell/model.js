@@ -4,6 +4,7 @@
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES } from '../../../../shared/constants.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
+import { sanitizeName } from '../../../../shared/protocol.js';
 
 /**
  * UI scale for a viewport: 1 up to the 1440 x 960 design canvas, then
@@ -422,4 +423,17 @@ export function unlockState(id, profile) {
   if (Array.isArray(profile.owned) && profile.owned.includes(id)) return 'owned';
   if (profile.kind !== 'account' && profile.level >= u.level) return 'held';
   return 'locked';
+}
+
+/**
+ * What the home screen shows around PLAY.
+ * @param {{profile: import('../../../../shared/types.js').ProfileView|null, config: import('../../../../shared/types.js').AccountConfig|null,
+ *   status: string, callsign: string}} s status: the account status ('offline', 'guest', 'account', 'signing-in')
+ * @returns {{strip: boolean, banner: 'signin'|'unset'|null, support: boolean, needsName: boolean}}
+ */
+export function homeView({ profile, config, status, callsign }) {
+  const strip = !!profile && Array.isArray(profile.challenges) && profile.challenges.some((c) => c.period === 'daily');
+  let banner = null;
+  if (config && !(profile && profile.kind === 'account') && status !== 'account') banner = config.google === '' ? 'unset' : 'signin';
+  return { strip, banner, support: !!(config && config.support), needsName: !sanitizeName(callsign) };
 }
