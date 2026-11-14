@@ -6,6 +6,7 @@
 //   hud:full  hud:death  hud:scoreboard  hud:scope      (contract ids)
 //   hud:combat  hud:preround  hud:waiting  hud:ffa  hud:chat  hud:resume
 //   hud:knife   the knife out: list, readout, crosshair
+//   hud:crosshair   the crosshair held at the hip, spread 0 (style=<id>, color=<preset|rrggbb>)
 //   hud:sweep  hud:flash  hud:fall  hud:glyphs  hud:mapbake (with map=<id>)
 //   hud:hits[:head|:kill|:killhead]   hitmarker and damage arcs, re-fired so any frame shows them
 //   hud:hints:<reload|low|empty|cook|protect|reloading>   one contextual hint, held still
@@ -15,6 +16,7 @@
 import { EV } from '../../../../shared/events.js';
 import { PHASE, TEAM, ANNOUNCE, MEDALS, RELOAD, EQUIP_PHASE, EQUIP_KIND, KNIFE_SLOT } from '../../../../shared/constants.js';
 import { WEAPONS, CAUSE_IDS } from '../../../../shared/weapons.js';
+import { CROSSHAIR_STYLES, CROSSHAIR_COLORS } from '../../../../shared/crosshair.js';
 import { adsFov, verticalFov } from '../../../../shared/ballistics.js';
 import { createHud } from './index.js';
 import { GLYPH_IDS, createGlyph } from './glyphs.js';
@@ -23,7 +25,7 @@ import { bakeMap } from './minimapBake.js';
 const ROSTER = ['Marlow', 'Okafor', 'Reyes', 'Lindqvist', 'Tanaka'];
 const SCENES = [
   'full', 'death', 'scoreboard', 'scope', 'combat', 'preround', 'waiting', 'ffa', 'chat', 'resume', 'sweep', 'flash', 'fall',
-  'knife', 'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
+  'knife', 'crosshair', 'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
   'glyphs', 'mapbake',
 ];
 /** Predicted-state fields pinned by the `hints:<name>` scenes (one hint each, held still). */
@@ -116,6 +118,15 @@ export const previews = {
       const weaponParam = stage.params.get('weapon');
       if (scene === 'scope' && !WEAPONS[weaponParam]?.scopeOverlay) dev?.setWeapon('longbow');
       dev?.setDummies(5);
+      if (scene === 'crosshair') {
+        // style=<id> and color=<preset or 6 hex digits> go through the settings before the HUD reads them.
+        const style = stage.params.get('style');
+        const color = stage.params.get('color');
+        if (WEAPONS[weaponParam]) dev?.setWeapon(weaponParam);
+        if (CROSSHAIR_STYLES.includes(style)) stage.ctx.settings.set('crosshairStyle', style);
+        if (color && Object.hasOwn(CROSSHAIR_COLORS, color)) stage.ctx.settings.set('crosshairColor', color);
+        else if (/^[0-9a-f]{6}$/i.test(color || '')) stage.ctx.settings.set('crosshairColor', `#${color}`);
+      }
       const room = base.getRoom();
       room.players[0].name = 'Vasquez';
       room.players.slice(1).forEach((p, i) => {
@@ -154,6 +165,7 @@ export const previews = {
         });
       }
       if (scene === 'sweep') game.isSweepActive = () => true;
+      if (scene === 'crosshair') game.getSpread = () => 0;
       if (scene === 'combat') game.getCrosshairTarget = () => ({ id: 2, enemy: true, distance: 14 });
       if (scene === 'scope' && !id.includes(':ads')) {
         // Pinned at full zoom: a stable picture of the lens and reticle.

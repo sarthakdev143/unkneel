@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   CROSSHAIR_STYLES, CROSSHAIR_COLORS, CROSSHAIR_FIELDS, CROSSHAIR_KEYS,
   crosshairStepValue, cleanCrosshairValue, readCrosshair, crosshairColorHex, encodeCrosshair, decodeCrosshair,
+  crosshairFigure, crosshairVars, crosshairGap, crosshairRingRadius, crosshairMarkPath,
 } from '../shared/crosshair.js';
 
 const DEFAULTS = {
@@ -74,4 +75,48 @@ test('crosshair code: decode edge cases (hex case, truncation, the 64 limit)', (
   assert.equal(decodeCrosshair(code + pad64 + ' '), null, '65 raw characters is rejected');
   assert.equal(decodeCrosshair(' ' + code + pad64), null, 'padding over 64 in total is rejected even though the trimmed code is short');
   assert.equal(decodeCrosshair('BL1-' + '0'.repeat(60)), null, '64 characters that are not a whole code');
+});
+
+test('crosshair figures: Auto per class, every style, the knife', () => {
+  const f = (figure, dot) => ({ figure, dot });
+  assert.deepEqual(crosshairFigure('auto', 'ar', true), f('is-knife', true), 'the knife beats every style');
+  assert.deepEqual(crosshairFigure('circle', 'ar', true), f('is-knife', true));
+  const auto = {
+    ar: f('is-cross', true), lmg: f('is-heavy', false), br: f('is-fine', false), sniper: f('is-fine', false),
+    smg: f('is-tri', true), pistol: f('is-short', true), revolver: f('is-short', true), shotgun: f('is-ring', true),
+  };
+  for (const [cls, want] of Object.entries(auto)) assert.deepEqual(crosshairFigure('auto', cls, false), want, cls);
+  assert.deepEqual(crosshairFigure('auto', 'laser', false), f('is-cross', true), 'an unknown class');
+  assert.deepEqual(crosshairFigure('auto', undefined, false), f('is-cross', true), 'no class');
+  const fixed = {
+    dot: f('is-dot', true), plus: f('is-plus', false), plusdot: f('is-plus', true), t: f('is-t', false), x: f('is-x', false),
+    circle: f('is-circle', false), circledot: f('is-circle', true), chevron: f('is-chevron', false), brackets: f('is-brackets', true),
+  };
+  for (const [style, want] of Object.entries(fixed)) assert.deepEqual(crosshairFigure(style, 'shotgun', false), want, style);
+  assert.deepEqual(Object.keys(fixed), CROSSHAIR_STYLES.filter((s) => s !== 'auto'), 'every style but auto is covered');
+});
+
+test('crosshair vars, gap, ring and marks', () => {
+  assert.deepEqual(crosshairVars(DEFAULTS), {
+    '--xh-size': '9', '--xh-thick': '2', '--xh-dotsize': '2', '--xh-color': '#ffffff', '--xh-ink': 'rgba(6, 8, 10, 0.7)', '--xh-alpha': '1',
+  });
+  assert.deepEqual(Object.keys(crosshairVars(DEFAULTS)), ['--xh-size', '--xh-thick', '--xh-dotsize', '--xh-color', '--xh-ink', '--xh-alpha']);
+  assert.equal(crosshairVars({ ...DEFAULTS, crosshairOutline: false })['--xh-ink'], 'transparent');
+  assert.equal(crosshairVars({ ...DEFAULTS, crosshairColor: 'green', crosshairOpacity: 0.5 })['--xh-color'], '#4dff6a');
+  assert.equal(crosshairVars({ ...DEFAULTS, crosshairOpacity: 0.5 })['--xh-alpha'], '0.5');
+
+  assert.equal(crosshairGap(DEFAULTS, 40, 2), 40, 'dynamic: the spread opens the gap');
+  assert.equal(crosshairGap(DEFAULTS, 1, 2), 6, 'dynamic: never under the base gap at scale k');
+  assert.equal(crosshairGap({ ...DEFAULTS, crosshairDynamic: false }, 40, 2), 6, 'not dynamic: the base gap whatever the spread');
+
+  const still = { ...DEFAULTS, crosshairDynamic: false };
+  assert.equal(crosshairRingRadius('is-ring', 3, DEFAULTS, 1), 3);
+  assert.equal(crosshairRingRadius('is-ring', 3, still, 1), 12);
+  assert.equal(crosshairRingRadius('is-circle', 3, DEFAULTS, 1), 12);
+  assert.equal(crosshairRingRadius('is-cross', 3, DEFAULTS, 1), 0);
+
+  assert.equal(crosshairMarkPath('is-chevron', 3, DEFAULTS, 1), 'M-6.36 9.36L0 3L6.36 9.36');
+  assert.equal(crosshairMarkPath('is-brackets', 3, DEFAULTS, 1), 'M7.71 -9.19A12 12 0 0 1 7.71 9.19M-7.71 9.19A12 12 0 0 1 -7.71 -9.19');
+  assert.equal(crosshairMarkPath('is-plus', 3, DEFAULTS, 1), '');
+  assert.equal(crosshairMarkPath('is-chevron', 0, DEFAULTS, 1).includes('-0'), false, 'no negative zero in a path');
 });

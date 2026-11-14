@@ -2337,7 +2337,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
 | `shared/playerState.js` | see section 3 intro + `equipmentForKind(state, kind)` |
-| `shared/crosshair.js` | `CROSSHAIR_STYLES CROSSHAIR_COLORS CROSSHAIR_FIELDS CROSSHAIR_KEYS crosshairStepValue cleanCrosshairValue readCrosshair crosshairColorHex encodeCrosshair decodeCrosshair` (9.1) |
+| `shared/crosshair.js` | `CROSSHAIR_STYLES CROSSHAIR_COLORS CROSSHAIR_FIELDS CROSSHAIR_KEYS crosshairStepValue cleanCrosshairValue readCrosshair crosshairColorHex encodeCrosshair decodeCrosshair crosshairFigure crosshairVars crosshairGap crosshairRingRadius crosshairMarkPath` (9.1, 9.13) |
 | `shared/scope.js` | `SCOPE_SURROUND` |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
@@ -4164,8 +4164,8 @@ changes. Elements and their sources:
 | Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
 | Ammo `mag / reserve`, weapon name, fire mode | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
 | Equipment counts | `lethalCount`, `tacticalCount`, `tactical` |
-| Crosshair (gap from spread; hidden while aiming, sprinting, dead, or scoped; red on an enemy) | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()` |
-| Hitmarker (white; red when `fatal`; distinct for `headshot`) | `HIT_DEALT` |
+| Crosshair (figure from `crosshairStyle`, Auto = per weapon class, and the other `crosshair*` settings; dynamic gap = projected spread, else the base gap `crosshairGap`; the knife is always a centre dot in the player's colour; hidden while aiming, sprinting, dead, or scoped; red on an enemy). It is the shared `.bl-xhair` component, styled from `crosshairVars`; the vars are written only at init and on a `SETTINGS_CHANGED` for a `crosshair*` key | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()`, settings `crosshair*` (`shared/crosshair.js`) |
+| Hitmarker (colour from `crosshairHitColor`; red when `fatal`; distinct for `headshot`) | `HIT_DEALT`, setting `crosshairHitColor` |
 | Damage direction arcs | `LOCAL_DAMAGED` (`sx, sz` vs. the current view yaw, re-evaluated each frame for 1.5 s) |
 | Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()` |
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
@@ -4345,7 +4345,9 @@ scale with `clamp()` up to 4K.
   state would override each other.
 - Shared components the HUD may also use: `.bl-panel`, `.bl-label`, `.bl-title`, `.bl-btn`
   (+ `--primary`, `--ghost`, `--danger`), `.bl-input`, `.bl-select`, `.bl-slider`, `.bl-toggle`,
-  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd`, `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`.
+  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd`, `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`,
+  `.bl-xhair` (the crosshair figure: the HUD and the Settings preview both build it; owner sets
+  `--xh-px` and `--xh-line`, `crosshairVars` the rest).
 - A UI owner's private `dev/` harness imports `shared/ui/tokens.css` and `shared/ui/layers.css`
   (both exist) and the fonts exactly as `main.js` does; nobody keeps a private copy of the
   tokens.

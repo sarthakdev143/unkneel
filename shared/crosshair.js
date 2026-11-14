@@ -139,3 +139,72 @@ export function decodeCrosshair(code) {
   }
   return pos === s.length ? out : null;
 }
+
+// ------------------------------------------------------------------ figure maths ---
+// What the HUD and the Settings preview share: which figure a style draws, the CSS vars of the
+// `.bl-xhair` component, and the gap, ring and mark geometry (all in CSS px from the aim point).
+
+const fig = (figure, dot) => Object.freeze({ figure, dot });
+/** Auto: the figure of the weapon's class (CONTRACT 9.13). */
+const AUTO_FIGURE = Object.freeze({
+  ar: fig('is-cross', true), lmg: fig('is-heavy', false), br: fig('is-fine', false), sniper: fig('is-fine', false),
+  smg: fig('is-tri', true), pistol: fig('is-short', true), revolver: fig('is-short', true), shotgun: fig('is-ring', true),
+});
+const AUTO_FALLBACK = fig('is-cross', true);
+const KNIFE_FIGURE = fig('is-knife', true);
+const STYLE_FIGURE = Object.freeze({
+  dot: fig('is-dot', true), plus: fig('is-plus', false), plusdot: fig('is-plus', true), t: fig('is-t', false), x: fig('is-x', false),
+  circle: fig('is-circle', false), circledot: fig('is-circle', true), chevron: fig('is-chevron', false), brackets: fig('is-brackets', true),
+});
+const has = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
+
+/** The figure class a style draws and whether it carries its own centre dot. The knife is always a dot. Returns shared frozen objects. */
+export function crosshairFigure(style, weaponClass, knife) {
+  if (knife) return KNIFE_FIGURE;
+  if (has(STYLE_FIGURE, style)) return STYLE_FIGURE[style];
+  return (has(AUTO_FIGURE, weaponClass) && AUTO_FIGURE[weaponClass]) || AUTO_FALLBACK;
+}
+
+/** The inline CSS custom properties of a `.bl-xhair` for these (cleaned) values. */
+export function crosshairVars(values) {
+  return {
+    '--xh-size': String(values.crosshairSize),
+    '--xh-thick': String(values.crosshairThickness),
+    '--xh-dotsize': String(values.crosshairDotSize),
+    '--xh-color': crosshairColorHex(values.crosshairColor),
+    '--xh-ink': values.crosshairOutline ? `rgba(6, 8, 10, ${values.crosshairOutlineOpacity})` : 'transparent',
+    '--xh-alpha': String(values.crosshairOpacity),
+  };
+}
+
+/** The gap in px at HUD scale `k`: the base gap, opened by the projected spread when dynamic. */
+export function crosshairGap(values, spreadPx, k) {
+  const base = values.crosshairGap * k;
+  return values.crosshairDynamic ? Math.max(base, spreadPx) : base;
+}
+
+/** The ring's radius in px (0 for a figure without a ring). */
+export function crosshairRingRadius(figure, gapPx, values, k) {
+  if (figure === 'is-ring') return values.crosshairDynamic ? gapPx : gapPx + values.crosshairSize * k;
+  if (figure === 'is-circle') return gapPx + values.crosshairSize * k;
+  return 0;
+}
+
+const px2 = (n) => String(Math.round(n * 100) / 100 || 0);
+
+/** The SVG path (CSS px from the aim point, y down) of the chevron and the brackets; '' for any other figure. */
+export function crosshairMarkPath(figure, gapPx, values, k) {
+  const s = values.crosshairSize * k;
+  if (figure === 'is-chevron') {
+    const c = Math.SQRT1_2;
+    return `M${px2(-s * c)} ${px2(gapPx + s * c)}L0 ${px2(gapPx)}L${px2(s * c)} ${px2(gapPx + s * c)}`;
+  }
+  if (figure === 'is-brackets') {
+    const r = gapPx + s;
+    const x = r * Math.cos((50 * Math.PI) / 180);
+    const y = r * Math.sin((50 * Math.PI) / 180);
+    const R = px2(r);
+    return `M${px2(x)} ${px2(-y)}A${R} ${R} 0 0 1 ${px2(x)} ${px2(y)}M${px2(-x)} ${px2(y)}A${R} ${R} 0 0 1 ${px2(-x)} ${px2(-y)}`;
+  }
+  return '';
+}

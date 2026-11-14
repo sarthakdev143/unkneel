@@ -13,6 +13,7 @@ import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createGlyph } from '../client/src/ui/hud/glyphs.js';
+import { crosshairRingRadius, crosshairMarkPath } from '../shared/crosshair.js';
 import { createMockGame } from '../client/dev/mockGame.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 
@@ -130,7 +131,7 @@ function harness({ params = {}, settings = {} } = {}) {
   hud.onMatchStart(game.match, mapDef);
   const root = layer.children[0];
   const api = {
-    dom, ctx, events, game, hud, env, errors, emitted, commands, root, layer,
+    dom, ctx, events, game, hud, env, values, errors, emitted, commands, root, layer,
     emit: (name, payload) => events.emit(name, payload),
     /** Run `n` frames of `ms` each. */
     frames(n = 1, ms = 16) {
@@ -412,7 +413,7 @@ test('compass bearing is (-yaw in degrees) mod 360', opts, () => {
 test('crosshair: gap is the projected spread; hidden while aiming, sprinting, scoped or dead; red on an enemy', opts, () => {
   const h = harness();
   const cross = h.el('hud-cross');
-  const arm = cross.querySelectorAll('.hud-cross__arm > i')[0];
+  const arm = cross.querySelectorAll('.bl-xhair__arm > i')[0];
   h.game.spread = 0.05;
   h.frames(40);
   const focal = 720 / 2 / Math.tan((h.game.view.fov * Math.PI) / 360);
@@ -442,6 +443,100 @@ test('crosshair: gap is the projected spread; hidden while aiming, sprinting, sc
     figures.add(['is-cross', 'is-heavy', 'is-fine', 'is-tri', 'is-short', 'is-ring'].find((c) => cross.classList.contains(c)));
   }
   assert.ok(!figures.has(undefined) && figures.size >= 5, `crosshair figures: ${[...figures]}`);
+  h.ok();
+});
+
+/** Where the crosshair arms sit on screen at `spread`, once settled (the harness HUD scale is 1). */
+const settledGap = (h, spread) => Math.round(Math.tan(spread) * (720 / 2 / Math.tan((h.game.view.fov * Math.PI) / 360)));
+
+test('crosshair: Auto keeps the per-class figures and dots', opts, () => {
+  const h = harness();
+  const cross = h.el('hud-cross');
+  const classes = { ar: 'is-cross', lmg: 'is-heavy', br: 'is-fine', sniper: 'is-fine', smg: 'is-tri', pistol: 'is-short', revolver: 'is-short', shotgun: 'is-ring' };
+  const dotted = new Set(['ar', 'smg', 'pistol', 'revolver', 'shotgun']);
+  const figures = ['is-cross', 'is-heavy', 'is-fine', 'is-tri', 'is-short', 'is-ring'];
+  let seen = 0;
+  for (const [id, def] of Object.entries(WEAPONS)) {
+    h.game.state.weapons[0] = id;
+    h.frames(1);
+    const want = classes[def.class] || 'is-cross';
+    assert.deepEqual(figures.filter((c) => cross.classList.contains(c)), [want], `${id} (${def.class})`);
+    assert.equal(cross.classList.contains('is-dotted'), dotted.has(def.class) || !classes[def.class], `${id}: dot`);
+    seen++;
+  }
+  assert.ok(seen >= 8);
+  h.ok();
+});
+
+test('crosshair: the style setting picks the figure, live', opts, () => {
+  const h = harness();
+  const cross = h.el('hud-cross');
+  const pick = (style) => {
+    h.values.crosshairStyle = style;
+    h.emit(EV.SETTINGS_CHANGED, { key: 'crosshairStyle', value: style, prev: 'auto' });
+    h.frames(40);
+  };
+  h.game.spread = 0.05;
+  pick('x');
+  assert.ok(cross.classList.contains('is-x') && !cross.classList.contains('is-cross') && !cross.classList.contains('is-dotted'));
+  pick('plusdot');
+  assert.ok(cross.classList.contains('is-plus') && cross.classList.contains('is-dotted') && !cross.classList.contains('is-x'));
+  const gap = settledGap(h, 0.05);
+  const defaults = { crosshairSize: 9, crosshairDynamic: true };
+  pick('circle');
+  assert.ok(cross.classList.contains('is-circle'));
+  assert.equal(h.el('bl-xhair__ringline').getAttribute('r'), String(crosshairRingRadius('is-circle', gap, defaults, 1)));
+  assert.equal(h.el('bl-xhair__ringshadow').getAttribute('r'), h.el('bl-xhair__ringline').getAttribute('r'));
+  pick('chevron');
+  const d = crosshairMarkPath('is-chevron', gap, defaults, 1);
+  assert.ok(d.startsWith('M') && cross.classList.contains('is-chevron'));
+  assert.equal(h.el('bl-xhair__markline').getAttribute('d'), d);
+  assert.equal(h.el('bl-xhair__markshadow').getAttribute('d'), d);
+  // A size change redraws the mark at once.
+  h.values.crosshairSize = 4;
+  h.emit(EV.SETTINGS_CHANGED, { key: 'crosshairSize', value: 4, prev: 9 });
+  h.frames(2);
+  assert.equal(h.el('bl-xhair__markline').getAttribute('d'), crosshairMarkPath('is-chevron', gap, { crosshairSize: 4 }, 1));
+  assert.equal(cross.style.getPropertyValue('--xh-size'), '4');
+  h.ok();
+});
+
+test("crosshair: the knife is always a dot, in the player's colour", opts, () => {
+  const h = harness({ settings: { crosshairStyle: 'circle', crosshairDot: false, crosshairColor: 'green' } });
+  const cross = h.el('hud-cross');
+  h.game.state.slot = KNIFE_SLOT;
+  h.game.view.weaponId = 'knife';
+  h.frames(3);
+  assert.ok(cross.classList.contains('is-knife') && cross.classList.contains('is-dotted'));
+  assert.ok(!cross.classList.contains('is-circle'));
+  assert.equal(cross.style.getPropertyValue('--xh-color'), '#4dff6a');
+  h.ok();
+});
+
+test('crosshair: dynamic gap off holds the base gap whatever the spread', opts, () => {
+  const h = harness({ settings: { crosshairDynamic: false, crosshairGap: 5 } });
+  h.game.spread = 0.05;
+  h.frames(60);
+  const arm = h.el('hud-cross').querySelectorAll('.bl-xhair__arm > i')[0];
+  assert.equal(arm.style.transform, 'translate3d(5px,0,0)');
+  h.ok();
+});
+
+test('crosshair and hit-marker colours follow their settings, with no per-frame writes', opts, () => {
+  const h = harness();
+  const cross = h.el('hud-cross');
+  const hit = h.el('hud-hit');
+  h.values.crosshairColor = '#123456';
+  h.emit(EV.SETTINGS_CHANGED, { key: 'crosshairColor', value: '#123456', prev: 'white' });
+  h.values.crosshairHitColor = 'cyan';
+  h.emit(EV.SETTINGS_CHANGED, { key: 'crosshairHitColor', value: 'cyan', prev: 'white' });
+  h.frames(3);
+  assert.equal(cross.style.getPropertyValue('--xh-color'), '#123456');
+  assert.equal(hit.style.getPropertyValue('--hud-hit-color'), '#4de8ff');
+  h.frames(120);
+  const before = { ...h.dom.writes };
+  h.frames(600);
+  assert.deepEqual(h.dom.writes, before);
   h.ok();
 });
 
