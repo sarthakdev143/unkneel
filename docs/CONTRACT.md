@@ -3309,14 +3309,19 @@ in 7.7.
 default, and a list the stored value does have is the player's own (shared keys and empty lists
 included). Saved settings are migrated, never reset; for a profile saved before the knife:
 - A stored `Wheel` (the old single wheel code) on `swap`, where the old defaults put it, is dropped.
-  On any other action it keeps that action on both directions: `Wheel` becomes `WheelUp`,
-  `WheelDown`. Both directions fill the action's two keys, so a key the cap would cut is the
-  oldest other one (`jump: ['Space', 'Wheel']` becomes `['WheelUp', 'WheelDown']`).
+  On any other action it was the player's own choice, and it never costs them a keyboard key: the
+  action keeps its other keys first, in their stored order, and the wheel fills the slots left (two
+  keys per action), `WheelDown` then `WheelUp` (the CS convention for a wheel jump). So
+  `jump: ['Space', 'Wheel']` becomes `['Space', 'WheelDown']`, and `jump: ['Wheel']` becomes
+  `['WheelDown', 'WheelUp']`.
 - `weapon3` (`Digit3`), `nextWeapon` (`WheelDown`) and `prevWeapon` (`WheelUp`), which such a
   profile has no entry for, get their default key only when no other action already holds it after
   the step above; otherwise they are left unbound (the Controls row says "Not bound"). A key the
   player had put on another action is never also given to a switch, which would swallow that
   action on the same tick (5.3 rule 2 runs first).
+- When any action of the profile had a custom `Wheel` (one not on `swap`), `nextWeapon` and
+  `prevWeapon` get no wheel default at all, even for a direction left free: that player uses the
+  wheel for something else. They stay unbound unless the profile stored them.
 
 Cleaning a cleaned object changes nothing.
 

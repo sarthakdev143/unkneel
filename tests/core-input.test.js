@@ -619,36 +619,47 @@ test('swap is the last slot used', () => {
   assert.equal(h.input.getDesiredSlot(), 1);
 });
 
-test('stored bindings with the old Wheel code migrate: on swap it is dropped, on any other action it keeps both directions', () => {
+test('stored bindings with the old Wheel code migrate: on swap it is dropped; elsewhere the keyboard keys stay and the wheel fills what is left', () => {
   // swap (the old default): exactly as before. The Wheel goes and next / previous weapon get the wheel.
   const m = cleanBindings({ swap: ['KeyQ', 'Wheel'] });
   assert.deepEqual([m.swap, m.nextWeapon, m.prevWeapon], [['KeyQ'], ['WheelDown'], ['WheelUp']]);
   const q = cleanBindings({ swap: ['Wheel'] });
   assert.deepEqual([q.swap, q.nextWeapon, q.prevWeapon], [[], ['WheelDown'], ['WheelUp']]);
-  // A custom Wheel keeps its action on both directions, and next / previous weapon stay unbound.
+  // A custom Wheel never costs a keyboard key: the action's other keys first, in their stored order, then
+  // WheelDown and WheelUp in the slots left (two keys per action). WheelDown first, the CS wheel-jump convention.
   const j = cleanBindings({ jump: ['Wheel'] });
-  assert.deepEqual([j.jump, j.nextWeapon, j.prevWeapon], [['WheelUp', 'WheelDown'], [], []]);
-  // Two keys at most per action: both wheel directions fill it, so the oldest other key (Space) goes.
+  assert.deepEqual([j.jump, j.nextWeapon, j.prevWeapon], [['WheelDown', 'WheelUp'], [], []]);
   const b = cleanBindings({ jump: ['Space', 'Wheel'] });
-  assert.deepEqual([b.jump, b.nextWeapon, b.prevWeapon], [['WheelUp', 'WheelDown'], [], []]);
+  assert.deepEqual([b.jump, b.nextWeapon, b.prevWeapon], [['Space', 'WheelDown'], [], []], 'Space stays; next / previous weapon get no wheel, WheelUp free or not');
+  assert.deepEqual(cleanBindings({ jump: ['Wheel', 'Space'] }).jump, ['Space', 'WheelDown'], 'the keyboard key comes first whatever the stored order');
+  assert.deepEqual(cleanBindings({ jump: ['KeyX', 'Wheel', 'Space'] }).jump, ['KeyX', 'Space'], 'two keyboard keys: the wheel finds no slot');
   assert.deepEqual(cleanBindings({ jump: ['Wheel', 'WheelUp'] }).jump, ['WheelUp', 'WheelDown'], 'no direction twice');
-  // Only the direction another action already holds is withheld from next / previous weapon.
+  // A custom Wheel on one action withholds the wheel defaults from both, even next to a swap Wheel.
+  const two = cleanBindings({ swap: ['KeyQ', 'Wheel'], crouch: ['KeyC', 'Wheel'] });
+  assert.deepEqual([two.swap, two.crouch, two.nextWeapon, two.prevWeapon], [['KeyQ'], ['KeyC', 'WheelDown'], [], []]);
+  // Without a custom Wheel only the direction another action already holds is withheld.
   const r = cleanBindings({ reload: ['KeyR', 'WheelUp'] });
   assert.deepEqual([r.reload, r.nextWeapon, r.prevWeapon], [['KeyR', 'WheelUp'], ['WheelDown'], []]);
   // A stored next / previous weapon is the player's own: kept as stored, a shared key and an empty list included.
   const s = cleanBindings({ jump: ['Wheel'], nextWeapon: ['WheelDown'], prevWeapon: [] });
-  assert.deepEqual([s.jump, s.nextWeapon, s.prevWeapon], [['WheelUp', 'WheelDown'], ['WheelDown'], []]);
+  assert.deepEqual([s.jump, s.nextWeapon, s.prevWeapon], [['WheelDown', 'WheelUp'], ['WheelDown'], []]);
   // setBinding / clearBinding clean the full object again: a second pass changes nothing.
-  for (const v of [m, q, j, b, r, s]) assert.deepEqual(cleanBindings(v), v);
+  for (const v of [m, q, j, b, two, r, s]) assert.deepEqual(cleanBindings(v), v);
   assert.deepEqual(cleanBindings({ jump: ['WheelUp'] }).jump, ['WheelUp']);
-  // In the game: the old wheel jump fires on both directions and changes no weapon.
-  for (const deltaY of [-120, 120]) {
-    const h = harness({ settings: { bindings: { jump: ['Space', 'Wheel'] } } });
-    h.lock();
-    h.canvas.fire('wheel', { deltaY, target: h.canvas });
-    assert.equal(h.input.getButtons() & BUTTON.JUMP, BUTTON.JUMP, `wheel ${deltaY < 0 ? 'up' : 'down'} jumps`);
-    assert.equal(h.input.getDesiredSlot(), 0, 'and changes no weapon');
-  }
+  // In the game: Space and wheel down jump; wheel up does nothing (no weapon change either).
+  const h = harness({ settings: { bindings: { jump: ['Space', 'Wheel'] } } });
+  h.lock();
+  h.canvas.fire('wheel', { deltaY: 120, target: h.canvas });
+  assert.equal(h.input.getButtons() & BUTTON.JUMP, BUTTON.JUMP, 'wheel down jumps');
+  assert.equal(h.input.getDesiredSlot(), 0, 'and changes no weapon');
+  h.key('Space');
+  assert.equal(h.input.getButtons() & BUTTON.JUMP, BUTTON.JUMP, 'Space still jumps');
+  h.up('Space');
+  h.input.getButtons();
+  const u = harness({ settings: { bindings: { jump: ['Space', 'Wheel'] } } });
+  u.lock();
+  u.canvas.fire('wheel', { deltaY: -120, target: u.canvas });
+  assert.deepEqual([u.input.getButtons() & BUTTON.JUMP, u.input.getDesiredSlot()], [0, 0], 'wheel up: unbound');
 });
 
 test('stored bindings from before the knife get weapon3 = Digit3, unless Digit3 already does something else', () => {
