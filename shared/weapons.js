@@ -726,11 +726,13 @@ export const MELEE = deepFreeze({
   swingTime: 0.55,
   strikeDelay: 0.14,
   loudness: 6,
-  // As weapon 3. The holster is half the draw, like every gun of the arsenal.
+  // As weapon 3. The holster is half the draw, as on the rifles, the SMG, the shotgun and the
+  // marksman rifle (the bulwark holsters a little faster than half, the sidearms a little slower).
   drawTime: 0.3,
   holsterTime: 0.15,
   speedMult: 1.08,
-  // A slash or stab whose attacker faces within 60 degrees of the victim's own facing (cos 60 = 0.5) kills.
+  // Any knife hit whose attacker faces within 60 degrees of the victim's own facing (cos 60 = 0.5)
+  // kills: ballistics.js isBackstab / meleeDamage.
   backstabCos: 0.5,
   slash: { damage: 55, reach: 2.0, halfAngle: 32 * D, cooldown: 0.5, swingTime: 0.38, strikeDelay: 0.1 },
   stab: { damage: 150, reach: 2.3, halfAngle: 18 * D, cooldown: 1.05, swingTime: 0.75, strikeDelay: 0.32 },
@@ -757,6 +759,20 @@ const MELEE_BY_KIND = Object.freeze([MELEE_QUICK, MELEE.slash, MELEE.stab]);
  */
 export function meleeParams(kind) {
   return MELEE_BY_KIND[kind] || MELEE_QUICK;
+}
+
+/**
+ * The public `weapon` index (snapshot `players`, PublicPlayerState.weapon) of
+ * a held knife: one past the guns, so it is never a gun's index and never -1.
+ */
+export const KNIFE_WIRE_INDEX = WEAPON_IDS.length;
+/** @param {string} id what is in the hands (a WeaponId or 'knife') @returns {number} its public wire index, -1 if unknown */
+export function heldWeaponWireIndex(id) {
+  return id === MELEE.id ? KNIFE_WIRE_INDEX : weaponIndex(id);
+}
+/** @param {number} index a public wire index @returns {string} the WeaponId or 'knife' it names; the first gun for anything else */
+export function heldWeaponFromWire(index) {
+  return index === KNIFE_WIRE_INDEX ? MELEE.id : WEAPON_IDS[index] || WEAPON_IDS[0];
 }
 
 // --------------------------------------------------------- kill causes ----

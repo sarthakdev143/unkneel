@@ -5,7 +5,7 @@
 
 import { PFLAG, MAX_EXTRAPOLATE_MS, INTERP_DELAY_MS, INTERP_DELAY_MAX_MS, SNAPSHOT_RATE } from '../../../shared/constants.js';
 import { lerp, lerpAngle, clamp } from '../../../shared/math.js';
-import { WEAPON_IDS } from '../../../shared/weapons.js';
+import { WEAPON_IDS, heldWeaponFromWire } from '../../../shared/weapons.js';
 
 /** @typedef {import('../../../shared/types.js').Snapshot} Snapshot */
 /** @typedef {import('../../../shared/types.js').RemotePlayerView} RemotePlayerView */
@@ -354,7 +354,7 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
       v.z = z + r.offZ;
       v.flags = pa.flags;
       v.alive = (pa.flags & PFLAG.ALIVE) !== 0;
-      v.weaponId = WEAPON_IDS[pa.weapon] || WEAPON_IDS[0];
+      v.weaponId = heldWeaponFromWire(pa.weapon);
       v.health = pa.health;
       r.placed = true;
       views.push(v);

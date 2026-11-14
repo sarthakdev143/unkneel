@@ -1,12 +1,15 @@
 // Hit zones: legs cylinder, torso cylinder, head sphere, following the stance
 // through crouchT. Checked against exact numbers and against a brute-force
-// ray march through the same shapes.
+// ray march through the same shapes. Also the knife's back-stab rule, which
+// compares two bodies' facings (CONTRACT 6.4).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rayVsPlayer, rayNearPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
-import { HITBOX, ZONE, MOVE } from '../shared/constants.js';
+import { HITBOX, ZONE, MOVE, MELEE_KIND, HEALTH_MAX } from '../shared/constants.js';
 import { hitboxLayout, eyeHeight, headHeight, chestHeight, zoneCenter } from '../shared/pose.js';
 import { mulberry32, dirFromAngles } from '../shared/math.js';
+import { isBackstab, meleeDamage } from '../shared/ballistics.js';
+import { MELEE, meleeParams } from '../shared/weapons.js';
 import { simStatus } from '../shared/simStatus.js';
 
 const st = simStatus();
@@ -318,4 +321,32 @@ test('rayNearPlayer is a sound broad phase and an exact near-miss test', { skip 
   assert.equal(rayNearPlayer(0.5, 9, 0, 0, -1, 0, 50, 0, 0, 0), true, 'vertical ray beside the player');
   assert.equal(rayNearPlayer(1.5, 9, 0, 0, -1, 0, 50, 0, 0, 0), false);
   assert.equal(rayNearPlayer(3, 1, 0, 1, 0, 0, 50, 0, 0, 0), false, 'pointing away');
+});
+
+test("back-stab: the attacker's facing within 60 degrees of the victim's own", () => {
+  const D = Math.PI / 180;
+  for (const a of [0, 1, -2.5, Math.PI - 0.1, -Math.PI]) {
+    assert.equal(isBackstab(a, a), true, `${a}: right behind, same facing`);
+    for (const off of [30, 59, -59]) assert.equal(isBackstab(a, a + off * D), true, `${a}: ${off} degrees off`);
+    for (const off of [61, -61, 90, -90, 135]) assert.equal(isBackstab(a, a + off * D), false, `${a}: ${off} degrees off`);
+    assert.equal(isBackstab(a, a + Math.PI), false, `${a}: face to face`);
+  }
+  // Facings 0.2 rad apart across the +-pi seam, and yaws outside (-pi, pi], are the same rule.
+  assert.equal(isBackstab(Math.PI - 0.1, -Math.PI + 0.1), true);
+  assert.equal(isBackstab(-Math.PI + 0.1, Math.PI - 0.1), true);
+  assert.equal(isBackstab(0.3 + 2 * Math.PI, 0.3), true);
+  assert.equal(isBackstab(0.3 + 2 * Math.PI, 0.3 + Math.PI), false);
+  assert.equal(MELEE.backstabCos, 0.5, 'cos 60');
+});
+
+test('melee damage: the attack kind decides it, except from behind, where every knife hit kills', () => {
+  const D = Math.PI / 180;
+  assert.deepEqual([MELEE_KIND.QUICK, MELEE_KIND.SLASH, MELEE_KIND.STAB].map((k) => meleeDamage(k, 0.4, 0.4 + Math.PI)), [150, 55, 150], 'from the front');
+  assert.deepEqual([MELEE_KIND.QUICK, MELEE_KIND.SLASH, MELEE_KIND.STAB].map((k) => meleeDamage(k, 0.4, 0.4 + 90 * D)), [150, 55, 150], 'from the side');
+  assert.deepEqual([MELEE_KIND.QUICK, MELEE_KIND.SLASH, MELEE_KIND.STAB].map((k) => meleeDamage(k, 0.4, 0.4 + 50 * D)), [150, 150, 150], 'from behind');
+  for (const k of Object.values(MELEE_KIND)) {
+    assert.equal(meleeDamage(k, 1, 1 + Math.PI), meleeParams(k).damage);
+    assert.ok(meleeDamage(k, 1, 1) >= HEALTH_MAX, `kind ${k} from behind is lethal`);
+  }
+  assert.equal(meleeDamage(99, 0, Math.PI), MELEE.damage, 'an unknown kind is the quick melee');
 });

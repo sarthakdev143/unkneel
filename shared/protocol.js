@@ -11,11 +11,11 @@
 import {
   PROTOCOL_VERSION, TICK_MS, BUTTON_MASK, PITCH_LIMIT, MAX_CMDS_PER_MESSAGE, MAX_SEQ, NAME_MIN, NAME_MAX, CHAT_MAX,
   ROOM_CODE_LENGTH, ROOM_CODE_ALPHABET, MODE_IDS, SCORE_LIMITS, DEFAULT_SCORE_LIMIT, TIME_LIMITS,
-  DEFAULT_TIME_LIMIT, DEFAULT_BOT_COUNT, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, MAX_BOTS,
+  DEFAULT_TIME_LIMIT, DEFAULT_BOT_COUNT, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, MAX_BOTS, KNIFE_SLOT,
 } from './constants.js';
 import { wrapAngle, clamp } from './math.js';
-import { PLAYER_STATE_FIELDS, createPlayerState } from './playerState.js';
-import { WEAPON_IDS, EQUIPMENT_IDS, weaponIndex, equipmentIndex } from './weapons.js';
+import { PLAYER_STATE_FIELDS, createPlayerState, heldWeaponId } from './playerState.js';
+import { WEAPON_IDS, EQUIPMENT_IDS, weaponIndex, equipmentIndex, heldWeaponWireIndex } from './weapons.js';
 
 /** @typedef {import('./types.js').PlayerState} PlayerState */
 /** @typedef {import('./types.js').PublicPlayerState} PublicPlayerState */
@@ -140,6 +140,16 @@ export function encodeInput(cmds, count = cmds.length) {
 }
 
 /**
+ * The slot a cmd asks for: 0 (primary), 1 (sidearm) or KNIFE_SLOT (2);
+ * anything else is 0, never an index past the inventory. The one rule for
+ * every cmd the server steps: wire cmds (readCmd), bot fields, prediction.
+ * @param {any} v @returns {0|1|2}
+ */
+export function cmdSlot(v) {
+  return v === 1 || v === KNIFE_SLOT ? v : 0;
+}
+
+/**
  * Validate and clamp one wire cmd into `out`.
  * @param {any} arr [seq, buttons, yaw, pitch, slot, rt]
  * @param {InputCmd} out
@@ -153,7 +163,7 @@ export function readCmd(arr, out) {
   out.buttons = arr[1] & BUTTON_MASK;
   out.yaw = wrapAngle(arr[2]);
   out.pitch = clamp(arr[3], -PITCH_LIMIT, PITCH_LIMIT);
-  out.slot = arr[4] === 1 ? 1 : 0;
+  out.slot = cmdSlot(arr[4]);
   out.rt = Math.round(arr[5]);
   return true;
 }
@@ -242,10 +252,11 @@ export function packPublicPlayer(p) {
 }
 /**
  * Pack the public view of a full state without an intermediate object.
+ * `weapon` is what is in the hands: a gun's index, or KNIFE_WIRE_INDEX.
  * @param {PlayerState} s @param {number} flags playerFlags(s, firing)
  */
 export function packPublicFromState(s, flags) {
-  return [s.id, flags, qPos(s.x), qPos(s.y), qPos(s.z), qAng(s.yaw), qAng(s.pitch), weaponIndex(s.weapons[s.slot]), Math.ceil(s.health)];
+  return [s.id, flags, qPos(s.x), qPos(s.y), qPos(s.z), qAng(s.yaw), qAng(s.pitch), heldWeaponWireIndex(heldWeaponId(s)), Math.ceil(s.health)];
 }
 /** @param {number[]} a @param {PublicPlayerState} [out] @returns {PublicPlayerState} */
 export function unpackPublicPlayer(a, out = /** @type {any} */ ({})) {
@@ -300,7 +311,7 @@ const EVENT_DEFS = [
   ['spawn', 4, [['id', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['yaw', 'r'], ['w0', 'i'], ['w1', 'i'], ['tac', 'i']]],
   ['throw', 5, [['id', 'i'], ['kind', 'i'], ['projId', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['vx', 'u'], ['vy', 'u'], ['vz', 'u'], ['fuse', 'u']]],
   ['explode', 6, [['kind', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['owner', 'i'], ['projId', 'i']]],
-  ['melee', 7, [['id', 'i'], ['hit', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['surface', 'i'], ['victim', 'i']]],
+  ['melee', 7, [['id', 'i'], ['hit', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['surface', 'i'], ['victim', 'i'], ['kill', 'b']]],
   ['reload', 8, [['id', 'i'], ['w', 'i'], ['empty', 'b']]],
   ['announce', 9, [['code', 'i'], ['team', 'i'], ['id', 'i']]],
   ['streak', 10, [['id', 'i'], ['count', 'i'], ['team', 'i'], ['sweepUntil', 'i']]],

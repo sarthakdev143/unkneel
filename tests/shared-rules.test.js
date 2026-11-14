@@ -97,7 +97,7 @@ test('bullet-hole decals: NO_DECAL marks every solid whose faces are not what th
 test('build identity and the state fields the revised rules need', () => {
   assert.match(BUILD_ID, /^\d+\.\d+\.\d+\+[0-9a-f]{8}$/);
   assert.ok(BUILD_ID.startsWith(`${GAME_VERSION}+`) && BUILD_ID.endsWith(RULES_HASH));
-  assert.equal(PROTOCOL_VERSION, 2);
+  assert.equal(PROTOCOL_VERSION, 3); // 3: the knife on the wire (cmd slot 2, KNIFE_WIRE_INDEX, meleeKind, melee kill)
   const names = PLAYER_STATE_FIELDS.map((f) => f[0]);
   assert.ok(names.includes('aiming') && names.indexOf('aiming') === names.indexOf('adsProgress') + 1);
   assert.equal(PLAYER_STATE_WIRE_LENGTH, 68); // + meleeKind (the knife slot)

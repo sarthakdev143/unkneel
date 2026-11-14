@@ -540,7 +540,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} drawTime     seconds to bring the knife up as weapon 3
  * @property {number} holsterTime  seconds to put it away for a gun
  * @property {number} speedMult    movement speed factor while the knife is out (a gun's `mobility`)
- * @property {number} backstabCos  a slash or stab is a back-stab (lethal) when the attacker's facing and the victim's are closer than this cosine
+ * @property {number} backstabCos  any knife hit is a back-stab (lethal) when the dot of the attacker's and the victim's horizontal facings is at least this (isBackstab)
  * @property {MeleeAttackDef} slash  fire with the knife out
  * @property {MeleeAttackDef} stab   ADS with the knife out
  */
@@ -1074,7 +1074,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} z
  * @property {number} yaw
  * @property {number} pitch
- * @property {number} weapon  wire index of the weapon in the hands
+ * @property {number} weapon  wire index of what is in the hands: a gun's WeaponDef.index, or KNIFE_WIRE_INDEX (heldWeaponFromWire)
  * @property {number} health  integer 0..100
  */
 /**
@@ -1217,11 +1217,12 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {'melee'} type
  * @property {number} id
  * @property {number} hit      HIT_KIND.*
- * @property {number} x        strike point (end of reach on a miss)
+ * @property {number} x        strike point (end of the attack's reach on a miss)
  * @property {number} y
  * @property {number} z
  * @property {number} surface  surface index for a world hit, else -1
  * @property {number} victim   player id for a player hit, else 0
+ * @property {boolean} kill    the hit is fatal (the `hit` / `kill` events that follow say so too)
  */
 /**
  * @typedef {Object} ReloadEvent
@@ -1318,7 +1319,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} yaw
  * @property {number} pitch
  * @property {number} flags      PFLAG.* bits
- * @property {WeaponId} weaponId weapon in the hands
+ * @property {WeaponId|'knife'} weaponId what is in the hands ('knife' while the knife is out: heldWeaponFromWire)
  * @property {number} health
  */
 /**
@@ -1421,7 +1422,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} buttons  BUTTON.* bits
  * @property {number} yaw      radians, any real (the server wraps and rounds)
  * @property {number} pitch    radians (the server clamps and rounds)
- * @property {0|1} slot
+ * @property {0|1|2} slot      2 = KNIFE_SLOT; anything else is 0 (cmdSlot)
  */
 /**
  * @typedef {Object} BotBrain
@@ -1504,9 +1505,11 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   `{t:'ping', clientTime}`, `{t:'pong', clientTime, serverTime}`, `{t:'snapshot', snap}`.
   **The four hot types exist only in array form**: an object frame whose `t` is `input`, `ping`,
   `pong` or `snapshot` decodes to `null`, so every cmd the server ever sees has passed `readCmd`
-  (finite numbers, wrapped / clamped angles, `slot` 0 or 1, `seq` an integer 1..`MAX_SEQ`) and no
-  input message carries more than `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **2**) and
+  (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
+  read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
+  `MAX_CMDS_PER_MESSAGE` cmds.
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **3**: the knife, i.e. cmd
+  `slot` 2, `KNIFE_WIRE_INDEX` in `players`, `meleeKind` in `self`, `kill` on `melee`) and
   `build: BUILD_ID` (`shared/build.js`: `GAME_VERSION` + a hash of every gameplay table, e.g.
   `1.0.0+3fa94c1d`). If either differs from the server's (a missing `build` counts as different)
   the server replies `error {code:'VERSION'}` and closes the socket with code 4001; the client
@@ -1607,8 +1610,10 @@ same way, so a vanished client never lingers as a ghost.
   predicts with them** (`roundTo(wrapAngle(yaw), 5)`, `roundTo(clamp(pitch, ±PITCH_LIMIT), 5)`), so
   both sides step with bit-identical numbers. The server re-wraps / clamps (`readCmd`), which
   leaves in-range values unchanged.
-- `slot`: 0 or 1. `rt`: integer server ms the client rendered remote players at
-  (`FrameInfo.renderTime`); 0 or negative = unknown (no rewind).
+- `slot`: 0 (primary), 1 (sidearm) or `KNIFE_SLOT` (2, the knife). Any other finite value
+  decodes as 0 (`cmdSlot`, the same rule the server applies to a bot's `slot` and prediction to
+  its own cmds), so a cmd never names an index past the inventory. `rt`: integer server ms the
+  client rendered remote players at (`FrameInfo.renderTime`); 0 or negative = unknown (no rewind).
 
 **Snapshot** — one array, 14 elements:
 
@@ -1627,6 +1632,10 @@ same way, so a vanished client never lingers as a ghost.
 - `ack` = `state.lastSeq` of the recipient (the last cmd applied). `self` is that state.
 - `players` contains every other player that currently has an entity, alive or dead (dead = no
   `PFLAG.ALIVE`; position = where the body fell). A player with no entity (still loading) is absent.
+- `weapon` in `players` is what is in the hands: a gun's `WeaponDef.index`, or
+  `KNIFE_WIRE_INDEX` (= `WEAPON_IDS.length`, 8) while the knife is out. `heldWeaponWireIndex(id)`
+  packs it, `heldWeaponFromWire(index)` gives back the `WeaponId` or `'knife'` (the first gun for
+  anything unknown); `RemotePlayerView.weaponId` is that id.
 - `timeLeft`: ms left in the current phase; 0 when open-ended (`LOADING`).
 - In FFA `scoreAlpha` is the leader's kill count and `scoreBravo` is 0.
 - `scores` is sent when any row changed since the last snapshot to that client and at least once
@@ -1680,7 +1689,7 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `spawn` | 4 | `id:i` `x:p` `y:p` `z:p` `yaw:r` `w0:i` `w1:i` `tac:i` |
 | `throw` | 5 | `id:i` `kind:i` `projId:i` `x:p` `y:p` `z:p` `vx:u` `vy:u` `vz:u` `fuse:u` |
 | `explode` | 6 | `kind:i` `x:p` `y:p` `z:p` `owner:i` `projId:i` |
-| `melee` | 7 | `id:i` `hit:i` `x:p` `y:p` `z:p` `surface:i` `victim:i` |
+| `melee` | 7 | `id:i` `hit:i` `x:p` `y:p` `z:p` `surface:i` `victim:i` `kill:b` |
 | `reload` | 8 | `id:i` `w:i` `empty:b` |
 | `announce` | 9 | `code:i` `team:i` `id:i` |
 | `streak` | 10 | `id:i` `count:i` `team:i` `sweepUntil:i` |
@@ -1695,12 +1704,13 @@ export function decode(raw) -> {t, ...} | null                        // everyth
 export function encodePing(clientTime) -> string
 export function encodePong(clientTime, serverTime) -> string
 export function encodeInput(cmds, count = cmds.length) -> string
-export function readCmd(arr, out: InputCmd) -> boolean                // validate + clamp one wire cmd (seq 1..MAX_SEQ)
+export function cmdSlot(v) -> 0 | 1 | 2                               // 1 and KNIFE_SLOT stay, anything else is 0
+export function readCmd(arr, out: InputCmd) -> boolean                // validate + clamp one wire cmd (seq 1..MAX_SEQ, slot via cmdSlot)
 export function packPlayerState(state) -> any[]                       // exact
 export function unpackPlayerState(arr, out = createPlayerState()) -> PlayerState
 export const PLAYER_STATE_WIRE_LENGTH
 export function packPublicPlayer(pub) -> number[]
-export function packPublicFromState(state, flags) -> number[]         // flags = playerFlags(state, firing)
+export function packPublicFromState(state, flags) -> number[]         // flags = playerFlags(state, firing); weapon = heldWeaponWireIndex(heldWeaponId(state))
 export function unpackPublicPlayer(arr, out = {}) -> PublicPlayerState
 export function packProjectile(p) / unpackProjectile(arr)
 export function packSmoke(s) / unpackSmoke(arr)
@@ -2276,9 +2286,9 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/maps/reach.js`, `shared/maps/plan.js` | `spawnReachability`, `buildReachGrid`, `mapPlanSvg` (5.6) |
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
-| `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress)`, `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)` |
+| `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `isBackstab(attackerYaw, victimYaw)`, `meleeDamage(kind, attackerYaw, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress)`, `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)` |
 | `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)`, `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone)` |
-| `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE CAUSE_IDS causeIndex causeName` |
+| `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE meleeParams KNIFE_WIRE_INDEX heldWeaponWireIndex heldWeaponFromWire CAUSE_IDS causeIndex causeName` |
 | `shared/loadouts.js` | `LOADOUT_PRESETS DEFAULT_LOADOUT validateLoadout sanitizeLoadout loadoutsEqual matchPreset getPreset loadoutLabel botLoadout` |
 | `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
@@ -2423,7 +2433,7 @@ lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt }`.
    Announcements during `LIVE`: `ONE_MINUTE` at 60 s left, `LEAD_TAKEN` / `LEAD_LOST` / `TIED` on
    lead changes (TDM, at most one per 5 s), `NEAR_VICTORY` at 90% of the limit.
 3. **Players**, in ascending id order starting from a start index that rotates every tick:
-   - Bot: `fields = brain.think(DT)` → cmd `{ seq: lastSeq + 1, buttons, yaw: roundTo(wrapAngle(yaw), 5), pitch: roundTo(clamp(pitch), 5), slot, rt: time }`.
+   - Bot: `fields = brain.think(DT)` → cmd `{ seq: lastSeq + 1, buttons, yaw: roundTo(wrapAngle(yaw), 5), pitch: roundTo(clamp(pitch), 5), slot: cmdSlot(slot), rt: time }` (a `slot` other than 1 or `KNIFE_SLOT` is 0, as on the wire).
    - Human: the policy below is implemented and tested in `shared/cmdQueue.js`; the server keeps
      one `CmdQueue` per human (`MatchPlayer.cmdQueue`), feeds messages through `pushCmds` and
      calls `planTick(queue)` once per tick: a positive result = shift that many cmds and step
@@ -2498,12 +2508,36 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   (`HIT_KIND.WORLD`), else `origin + dir·maxRange` (`HIT_KIND.NONE`).
 - **Per shot**: sum pellet damage per victim, `Math.round`, `applyDamage` once per victim with the
   zone and point of the most damaging pellet. Then emit **`fire` first, then `hit` / `kill`**.
-- **Melee** (`meleeStrike`): nearest target whose chest (`zoneCenter(..., ZONE.TORSO)`), taken
-  at `history.sample(target, rewind)` exactly like a shot (a target strafing at 5 m/s moves a
-  metre in the 150–200 ms between what the attacker saw and now), is within `MELEE.reach` of the
-  attacker's eye, inside `MELEE.halfAngle` of the aim direction, with `lineOfSight`; damage
-  `MELEE.damage`, zone `TORSO`. Otherwise a world ray of `reach` decides `HIT_KIND.WORLD` (with
-  `surface`) or `NONE`.
+- **Melee** (`meleeStrike`): the attack is the one in `state.meleeKind`, set when the swing
+  started (`MELEE_KIND.QUICK` = V from any slot, `SLASH` = fire with the knife out, `STAB` = ADS
+  with the knife out), and `p = meleeParams(meleeKind)` gives its numbers (13.3, the starting
+  values to tune):
+
+  | kind | damage | reach (m, eye to chest) | half-angle |
+  |---|---|---|---|
+  | `QUICK` | 150 | 2.0 | 28° |
+  | `SLASH` | 55 (two hits kill) | 2.0 | 32° |
+  | `STAB` | 150 | 2.3 | 18° |
+
+  The target is the nearest one whose chest (`zoneCenter(..., ZONE.TORSO)`), taken at
+  `history.sample(target, rewind)` exactly like a shot (a target strafing at 5 m/s moves a metre
+  in the 150–200 ms between what the attacker saw and now), is within `p.reach` of the attacker's
+  eye, inside `p.halfAngle` of the aim direction (`dot >= detCos(p.halfAngle)`), with
+  `lineOfSight`; zone `TORSO`.
+  - **Back-stab.** `isBackstab(attackerYaw, victimYaw)`: the horizontal facings
+    `(-sin yaw, -cos yaw)` of the attacker and of the victim have `dot >= MELEE.backstabCos`
+    (0.5, i.e. within 60° of each other). The victim being inside the attacker's cone, this
+    means the blade meets its back. The victim's facing is its current `state.yaw` (the history
+    keeps positions only); pitch plays no part.
+  - **Damage** `= meleeDamage(meleeKind, attacker.yaw, victim.yaw)`: `p.damage`, or for a
+    back-stab `max(p.damage, MELEE.damage)` = 150, so every knife hit from behind kills.
+  - Otherwise a world ray (`RAY.BULLET`) of `p.reach` decides `HIT_KIND.WORLD`, with the
+    `surface` index of what it hit (the sound, 9.11), or `NONE`, whose point is `eye + dir · p.reach`.
+  - Events: **`melee` first** (`surface` -1 for a player or a miss; `victim` 0 unless a player was
+    hit; `kill` true when `victim.health - damage <= 0`), then `applyDamage`'s `hit` / `kill`.
+  - Offline mode (9.3) resolves the local player's knife against its dummies with the same
+    `meleeParams`, `detCos` cone, `meleeDamage` and event fields (no rewind: the dummies are where
+    they are).
 - **`applyDamage`**: (after the spawn-protection check above) `health -= amount`; `lastDamageAt = time`; log for assists; emit `hit`
   (`hp = ceil(max(health, 0))`, `fatal`). If `health <= 0`: `killPlayerState`, `respawnAt =
   time + RESPAWN_DELAY·1000`, emit `kill`.
@@ -2539,7 +2573,7 @@ export function prepareBots(api: BotMatchApi): void            // starts the war
 export function createBotBrain(api: BotMatchApi, playerId: number, difficulty: 'recruit'|'regular'|'veteran'): BotBrain
 
 BotBrain = {
-  think(dt: number): { buttons: number, yaw: number, pitch: number, slot: 0|1 },   // may return the same object every call
+  think(dt: number): { buttons: number, yaw: number, pitch: number, slot: 0|1|2 },   // may return the same object every call
   onEvent(ev: GameEvent): void,
   dispose(): void,
 }
@@ -2800,7 +2834,7 @@ stalled body by itself (6.3 idle steps) and the client reconciles when it return
 **Fixed step and interpolation.** `fixedStep` (only while a local entity exists and the app state
 is `preround` or `live`): `prev ← cur`; build the cmd (`seq + 1`, quantised view angles,
 `rt = round(frame.renderTime)`, and
-`buttons` / `slot` = `input.getButtons()` / `input.getDesiredSlot()` while the predicted state is
+`buttons` / `slot` = `input.getButtons()` / `cmdSlot(input.getDesiredSlot())` while the predicted state is
 alive and the phase is `LIVE`; `buttons = 0` when the phase is not `LIVE`; **`buttons = 0` and
 `slot = 0` while the predicted state is dead** — look stays free); `resetSimOut(out)`;
 `stepPlayer(cur, cmd, ctx.world, DT, out)`; remember the cmd (ring of 120); translate `out` into
@@ -3068,7 +3102,7 @@ a `LOCAL_MELEE` is: `state.meleeKind` (5.3 rule 3).
 | `LOCAL_SPAWNED` | `local:spawned` | `{ x, y, z, yaw, loadout: Loadout }`; also emitted for a pre-round re-equip of the living local player (4.2 `setLoadout`) | game | viewmodel (rebuilds the weapons), hud, audio, fx, shell (closes `loadout`), core (input clears its toggle latches) | SRV |
 | `SCORE_POPUP` | `score:popup` | `{ points, label: 'KILL'\|'HEADSHOT'\|'ASSIST', medals: string[] }` for the local player | game | hud | SRV |
 | `MEDAL` | `score:medal` | `{ id, name }` one per medal earned by the local player | game | hud, audio | SRV |
-| `MELEE` | `combat:melee` | `{ playerId, local, hit (HIT_KIND.*), x, y, z, surface: string, victimId }` | game | characters, audio, fx | SRV |
+| `MELEE` | `combat:melee` | `{ playerId, local, hit (HIT_KIND.*), x, y, z, surface: string, victimId, kill: boolean }` the authoritative knife strike (wire `melee`, 6.4), the local player's own included (`local: true`); `kill`: the hit was fatal | game | characters, audio, fx | SRV |
 | `THROW` | `combat:throw` | `{ playerId, local, kind: EquipmentId, projId, x, y, z, vx, vy, vz, fuse }` (launch position, velocity, seconds of fuse left: the wire `throw` event) | game | characters, audio | SRV |
 | `PROJECTILE_BOUNCE` | `proj:bounce` | `{ projId, kind, x, y, z, speed, surface: string }` | game | audio, fx | SRV |
 | `EXPLOSION` | `combat:explosion` | `{ kind: EquipmentId, x, y, z, ownerId, projId, distance }` distance from the world camera | game | fx, audio | SRV |
@@ -4438,7 +4472,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 SIM_REVISION = 2                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -4686,8 +4720,9 @@ attacks with `meleeParams(kind)` (starting values, tuned in a bot match):
 | `SLASH` (`MELEE.slash`) | fire | 55 (two hits kill) | 2 | 32° | 0.5 | 0.38 | 0.1 |
 | `STAB` (`MELEE.stab`) | ADS | 150 | 2.3 | 18° | 1.05 | 0.75 | 0.32 |
 
-`backstabCos` 0.5: a slash or stab whose attacker faces within 60° of the victim's own facing
-kills (resolved by the server, 6.4).
+`backstabCos` 0.5: any knife hit (quick, slash or stab) whose attacker faces within 60° of the
+victim's own facing deals `MELEE.damage` 150 and kills (`isBackstab`, `meleeDamage`; resolved by the
+server and by offline mode, 6.4).
 
 **Kill causes** (`CAUSE_IDS`, wire index = row)
 

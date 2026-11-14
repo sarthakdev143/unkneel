@@ -5,7 +5,8 @@ import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodeInput, encodePing } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
-import { WS_CLOSE, ERR } from '../shared/constants.js';
+import { WS_CLOSE, ERR, KNIFE_SLOT } from '../shared/constants.js';
+import { KNIFE_WIRE_INDEX } from '../shared/weapons.js';
 
 let server;
 const sockets = new Set();
@@ -97,6 +98,13 @@ test('hello is answered with welcome; a wrong build is refused and closed with 4
   const err = await old.next(S2C.ERROR);
   assert.equal(err.code, ERR.VERSION);
   assert.equal(await old.closed, WS_CLOSE.VERSION);
+
+  // A tab still running the previous protocol (before the knife) is told to update the same way.
+  const older = connect();
+  await older.opened;
+  older.send(encode(C2S.HELLO, { v: PROTOCOL_VERSION - 1, build: BUILD_ID }));
+  assert.equal((await older.next(S2C.ERROR)).code, ERR.VERSION);
+  assert.equal(await older.closed, WS_CLOSE.VERSION);
 });
 
 test('malformed and out-of-order frames are refused without closing the socket', async () => {
@@ -193,4 +201,56 @@ test('two clients share a room, chat, play a match and see each other in snapsho
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(server.rooms.size, 0, 'the room dies with its last human');
   guest.ws.close();
+});
+
+test('over a socket a cmd with slot 2 draws the knife, which the others see; slot 7 means the primary', async () => {
+  const host = await greeted();
+  host.send(encode(C2S.CREATE_ROOM, { name: 'Blade', settings: { mapId: 'testrange', botCount: 0, mode: 'ffa' } }));
+  const created = await host.next(S2C.ROOM_STATE);
+  const guest = await greeted();
+  guest.send(encode(C2S.JOIN_ROOM, { name: 'Watcher', code: created.room.code }));
+  await guest.next(S2C.ROOM_STATE);
+  host.send(encode(C2S.START_MATCH));
+  await host.next(S2C.MATCH_START);
+  await guest.next(S2C.MATCH_START);
+  host.send(encode(C2S.LOADED));
+  guest.send(encode(C2S.LOADED));
+  let snap = (await host.next(S2C.SNAPSHOT)).snap;
+  for (let i = 0; i < 60 && !snap.self; i++) snap = (await host.next(S2C.SNAPSHOT)).snap;
+  assert.ok(snap.self, 'the host got its entity');
+  assert.equal(snap.self.slot, 0);
+
+  // Two cmds per snapshot, 60 a second like a real client, until `done(self)` (at most 4 s).
+  let seq = 0;
+  const cmd = (slot) => ({ seq: ++seq, buttons: 0, yaw: 0, pitch: 0, slot, rt: snap.time });
+  async function hold(slot, done) {
+    for (let i = 0; i < 120; i++) {
+      host.send(encodeInput([cmd(slot), cmd(slot)]));
+      snap = (await host.next(S2C.SNAPSHOT)).snap;
+      if (done(snap.self)) return true;
+    }
+    return false;
+  }
+  // Junk never starts a switch.
+  let moved = false;
+  await hold(-1, (s) => {
+    if (s.slot !== 0 || s.nextSlot !== -1) moved = true;
+    return snap.ack >= 20;
+  });
+  assert.equal(moved, false, 'slot -1 is decoded as 0');
+  assert.ok(await hold(KNIFE_SLOT, (s) => s.slot === KNIFE_SLOT && s.switchTimer <= 0), 'slot 2 draws the knife');
+
+  // The others see it in the host's public row.
+  let seen = -1;
+  for (let i = 0; i < 90 && seen !== KNIFE_WIRE_INDEX; i++) {
+    const row = (await guest.next(S2C.SNAPSHOT)).snap.players.find((p) => p.id === created.you);
+    if (row) seen = row.weapon;
+  }
+  assert.equal(seen, KNIFE_WIRE_INDEX, 'a held knife is KNIFE_WIRE_INDEX to everyone else');
+
+  assert.ok(await hold(7, (s) => s.slot === 0 && s.nextSlot === -1 && s.switchTimer <= 0), 'slot 7 is decoded as 0: back to the primary');
+  host.ws.close();
+  guest.ws.close();
+  await host.closed;
+  await guest.closed;
 });

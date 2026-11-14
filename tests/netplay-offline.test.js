@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx } from '../client/src/game/dev/harness.js';
 import { EV } from '../shared/events.js';
-import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION } from '../shared/constants.js';
+import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION, KNIFE_SLOT } from '../shared/constants.js';
 import { EQUIPMENT, WEAPONS } from '../shared/weapons.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
@@ -209,6 +209,40 @@ test('offline: wounds regenerate; the knife kills in one strike', { skip: needSi
   o.run(20);
   assert.ok([HIT_KIND.NONE, HIT_KIND.WORLD].includes(h.last(EV.MELEE).hit));
   assert.equal(h.last(EV.MELEE).victimId, 0);
+  assert.equal(h.last(EV.MELEE).kill, false);
+});
+
+test('offline: the knife slashes for 55 and stabs for 150; a slash in the back kills', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  const [front, back] = game.getRemotePlayers().filter((d) => d.enemy);
+  assert.ok(front && back, 'two enemy dummies');
+  o.run(40);
+  h.input.slot = KNIFE_SLOT;
+  o.run(40);
+  assert.equal(game.getLocalState().slot, KNIFE_SLOT, 'the knife is out');
+  /** Stand 1.2 m from `target`, which faces `turn` off the local facing (PI: face to face), swing once, wait out the cooldown. */
+  const swing = (target, turn, button) => {
+    o.face(target, 1.2);
+    target.yaw = game.getLocalState().yaw + turn;
+    const before = h.names().length;
+    o.run(1, button);
+    o.run(70);
+    assert.equal(h.names().slice(before).filter((n) => n === EV.MELEE).length, 1, 'one strike');
+    return h.last(EV.MELEE);
+  };
+  let m = swing(front, Math.PI, BUTTON.FIRE);
+  assert.deepEqual([m.local, m.hit, m.victimId, m.kill], [true, HIT_KIND.PLAYER, front.id, false]);
+  assert.equal(h.last(EV.HIT_DEALT).damage, 55, 'a slash from the front');
+  assert.equal(front.health, 45);
+  m = swing(front, Math.PI, BUTTON.ADS);
+  assert.deepEqual([m.hit, m.victimId, m.kill], [HIT_KIND.PLAYER, front.id, true]);
+  assert.equal(h.last(EV.HIT_DEALT).damage, 150, 'the stab');
+  assert.equal(front.alive, false);
+  m = swing(back, 0, BUTTON.FIRE);
+  assert.deepEqual([m.hit, m.victimId, m.kill], [HIT_KIND.PLAYER, back.id, true]);
+  assert.equal(h.last(EV.HIT_DEALT).damage, 150, 'a slash in the back kills');
+  assert.equal(back.alive, false);
 });
 
 test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at the feet; respawn follows', { skip: needSim }, async () => {

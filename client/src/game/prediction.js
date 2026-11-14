@@ -15,6 +15,7 @@ import { stepPlayer } from '../../../shared/sim/playerSim.js';
 import {
   PLAYER_STATE_FIELDS, createPlayerState, copyPlayerState, playerStatesEqual, createInputCmd, createSimOut, resetSimOut,
 } from '../../../shared/playerState.js';
+import { cmdSlot } from '../../../shared/protocol.js';
 
 /** @typedef {import('../../../shared/types.js').PlayerState} PlayerState */
 /** @typedef {import('../../../shared/types.js').InputCmd} InputCmd */
@@ -99,7 +100,8 @@ export function createPrediction() {
       cmd.slot = 0;
     } else {
       cmd.buttons = live ? buttons : 0;
-      cmd.slot = slot === 1 ? 1 : 0;
+      // The server applies the same rule to the wire value (readCmd), so prediction steps what it will.
+      cmd.slot = cmdSlot(slot);
     }
     resetSimOut(out);
     stepPlayer(cur, cmd, world, DT, out);

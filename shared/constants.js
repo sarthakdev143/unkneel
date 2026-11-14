@@ -4,8 +4,11 @@
 
 export const GAME_NAME = 'BREACHLINE';
 export const GAME_VERSION = '1.0.0';
-/** Bumped whenever a wire layout or PLAYER_STATE_FIELDS changes; checked on `hello`. */
-export const PROTOCOL_VERSION = 2;
+/**
+ * Bumped whenever a wire layout or PLAYER_STATE_FIELDS changes; checked on `hello`.
+ * 3: the knife (cmd slot 2, KNIFE_WIRE_INDEX in `players`, `meleeKind`, `kill` on the melee event).
+ */
+export const PROTOCOL_VERSION = 3;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

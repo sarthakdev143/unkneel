@@ -4,12 +4,13 @@ import {
   PROTOCOL_VERSION, C2S, S2C, HOT, encode, decode, encodePing, encodePong, encodeInput, readCmd,
   packPlayerState, unpackPlayerState, PLAYER_STATE_WIRE_LENGTH, packPublicPlayer, unpackPublicPlayer, packPublicFromState,
   packEvent, unpackEvent, EVENT_TYPES, EVENT_CODES, EVENT_WIRE, EVENT_HEADER_LENGTH, encodeSnapshot, encodeSnapshotPacked, decodeSnapshot,
-  sanitizeName, sanitizeChat, normalizeRoomCode, generateRoomCode, inviteUrl, defaultRoomSettings, applyRoomSettings, validateClientMessage,
+  sanitizeName, sanitizeChat, normalizeRoomCode, generateRoomCode, inviteUrl, defaultRoomSettings, applyRoomSettings, validateClientMessage, cmdSlot,
 } from '../shared/protocol.js';
-import { BUTTON, BUTTON_MASK, PITCH_LIMIT, PFLAG, PHASE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, MAX_CMDS_PER_MESSAGE, MAX_SEQ, ANGLE_DECIMALS, TICK_MS, SNAPSHOT_EVERY } from '../shared/constants.js';
+import { BUTTON, BUTTON_MASK, PITCH_LIMIT, PFLAG, PHASE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, MAX_CMDS_PER_MESSAGE, MAX_SEQ, ANGLE_DECIMALS, TICK_MS, SNAPSHOT_EVERY, KNIFE_SLOT } from '../shared/constants.js';
 import { PLAYER_STATE_FIELDS, createPlayerState, playerStatesEqual, resetForSpawn, playerFlags } from '../shared/playerState.js';
 import { mulberry32, roundTo } from '../shared/math.js';
-import { WEAPON_IDS } from '../shared/weapons.js';
+import { WEAPON_IDS, KNIFE_WIRE_INDEX, heldWeaponFromWire } from '../shared/weapons.js';
+import { createInterpolation } from '../client/src/game/interp.js';
 
 function randomState(seed) {
   const rng = mulberry32(seed);
@@ -32,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 2);
+  assert.equal(PROTOCOL_VERSION, 3, '3: the knife (cmd slot 2, KNIFE_WIRE_INDEX, kill on the melee event)');
 });
 
 test('hot message types are rejected in object form (every cmd must pass readCmd)', () => {
@@ -85,6 +86,49 @@ test('input round trip is exact for quantised angles and clamps hostile values',
   assert.equal(decode(encodeInput(many)), null, 'too many cmds');
 });
 
+test('cmd slot: 0, 1 and 2 survive the wire; 3, -1 and junk decode as 0', () => {
+  // Review Focus 4: never an index past the inventory (two guns and the knife).
+  const cmds = [0, 1, KNIFE_SLOT, 1, 0].map((slot, i) => ({ seq: 40 + i, buttons: 0, yaw: 0, pitch: 0, slot, rt: 1000 + i }));
+  assert.deepEqual(decode(encodeInput(cmds)).cmds.map((c) => c.slot), [0, 1, 2, 1, 0]);
+  const out = { seq: 0, buttons: 0, yaw: 0, pitch: 0, slot: 1, rt: 0 };
+  for (const junk of [3, -1, 7, 2.5, 1.5, 2 + 1e-9, 1e9, -2]) {
+    out.slot = 1;
+    assert.equal(readCmd([1, 0, 0, 0, junk, 0], out), true, `slot ${junk}: the cmd itself is fine`);
+    assert.equal(out.slot, 0, `slot ${junk} decodes as 0`);
+    assert.deepEqual(decode(encodeInput([{ seq: 9, buttons: 0, yaw: 0, pitch: 0, slot: junk, rt: 0 }])).cmds[0].slot, 0, `slot ${junk} over the wire`);
+  }
+  // A slot that is not a finite number makes the whole cmd malformed, like any other field.
+  for (const junk of [NaN, Infinity, '2', null, [2]]) assert.equal(readCmd([1, 0, 0, 0, junk, 0], out), false, `slot ${junk}`);
+  // The rule itself, which the server's bot path applies too.
+  for (const [v, want] of [[0, 0], [1, 1], [2, 2], [3, 0], [-1, 0], [2.5, 0], [NaN, 0], [undefined, 0], ['2', 0], [null, 0], [true, 0]]) {
+    assert.equal(cmdSlot(v), want, `cmdSlot(${v})`);
+  }
+});
+
+test('a held knife is KNIFE_WIRE_INDEX on the wire and knife on the far side', () => {
+  assert.equal(KNIFE_WIRE_INDEX, WEAPON_IDS.length, 'one past the guns: never a gun, never -1');
+  const s = resetForSpawn(createPlayerState(9), 1, 2, 3, 0.5, { primary: 'hammer', secondary: 'judge', tactical: 'smoke' });
+  const wire = () => unpackPublicPlayer(JSON.parse(JSON.stringify(packPublicFromState(s, playerFlags(s, false)))));
+  assert.equal(wire().weapon, WEAPON_IDS.indexOf('hammer'));
+  s.slot = 1;
+  assert.equal(wire().weapon, WEAPON_IDS.indexOf('judge'));
+  s.slot = KNIFE_SLOT;
+  const pub = wire();
+  assert.equal(pub.weapon, KNIFE_WIRE_INDEX);
+  // The far side names what the index means.
+  assert.equal(heldWeaponFromWire(KNIFE_WIRE_INDEX), 'knife');
+  assert.equal(heldWeaponFromWire(WEAPON_IDS.indexOf('judge')), 'judge');
+  for (const junk of [-1, KNIFE_WIRE_INDEX + 1, 2.5, undefined]) assert.equal(heldWeaponFromWire(junk), WEAPON_IDS[0], `index ${junk}`);
+  // ... and so does the remote view a snapshot builds (client interpolation).
+  const interp = createInterpolation({ isEnemy: () => true, getPlayerInfo: () => ({ name: 'Rook', team: 2, isBot: false }) });
+  const snap = (tick, time) => ({ tick, time, ack: 0, phase: PHASE.LIVE, timeLeft: 0, teamScores: [0, 0], self: null, players: [{ ...pub }], projectiles: [], smokes: [], events: [], scores: null });
+  interp.push(snap(2, 1000), 1005);
+  interp.push(snap(4, 1033), 1038);
+  const views = interp.update(1010, 0.016);
+  assert.equal(views.length, 1);
+  assert.equal(views[0].weaponId, 'knife');
+});
+
 test('PlayerState packing is exact (reconciliation depends on it)', () => {
   for (let seed = 1; seed <= 50; seed++) {
     const s = randomState(seed);
@@ -132,7 +176,7 @@ const SAMPLE_EVENTS = [
   { type: 'spawn', id: 4, x: -20.5, y: 0, z: 6.5, yaw: -1.571, w0: 0, w1: 6, tac: 1 },
   { type: 'throw', id: 3, kind: 0, projId: 17, x: 1.1, y: 1.5, z: -2.25, vx: -12.34, vy: 4.5, vz: 9.87, fuse: 2.45 },
   { type: 'explode', kind: 0, x: 2.5, y: 0.06, z: 3.5, owner: 3, projId: 17 },
-  { type: 'melee', id: 3, hit: 2, x: 1, y: 1.4, z: 2, surface: -1, victim: 9 },
+  { type: 'melee', id: 3, hit: 2, x: 1, y: 1.4, z: 2, surface: -1, victim: 9, kill: true },
   { type: 'reload', id: 3, w: 0, empty: true },
   { type: 'announce', code: 2, team: 0, id: 0 },
   { type: 'streak', id: 3, count: 3, team: 1, sweepUntil: 123456 },

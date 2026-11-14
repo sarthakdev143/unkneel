@@ -14,6 +14,7 @@ import { stepMovement } from '../shared/sim/movement.js';
 import { createPlayerState, resetForSpawn, createInputCmd, copyInputCmd, createSimOut, resetSimOut } from '../shared/playerState.js';
 import { createCmdQueue, planTick, shiftCmd, flushCmdQueue, TICK_IDLE, CMD_CREDIT_START } from '../shared/cmdQueue.js';
 import { WEAPONS, weaponIndex, equipmentIndex } from '../shared/weapons.js';
+import { cmdSlot } from '../shared/protocol.js';
 import { sanitizeLoadout } from '../shared/loadouts.js';
 import { pickSpawn } from './spawns.js';
 import { resolveShot, resolveMelee, spawnProjectile, applyDamage } from './combat.js';
@@ -176,7 +177,7 @@ function stepBot(match, p) {
   cmd.buttons = fields.buttons | 0;
   cmd.yaw = roundTo(wrapAngle(Number.isFinite(fields.yaw) ? fields.yaw : 0), ANGLE_DECIMALS);
   cmd.pitch = roundTo(clamp(Number.isFinite(fields.pitch) ? fields.pitch : 0, -PITCH_LIMIT, PITCH_LIMIT), ANGLE_DECIMALS);
-  cmd.slot = fields.slot === 1 ? 1 : 0;
+  cmd.slot = cmdSlot(fields.slot);
   cmd.rt = match.time;
   runCmd(match, p, cmd);
 }

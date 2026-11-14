@@ -10,11 +10,11 @@ import {
   SPAWN_PROTECTION, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
 } from '../../../shared/constants.js';
 import { defaultRoomSettings } from '../../../shared/protocol.js';
-import { WEAPONS, EQUIPMENT, MELEE, weaponIndex, equipmentIndex, causeIndex } from '../../../shared/weapons.js';
-import { computeDamage, explosionDamage } from '../../../shared/ballistics.js';
+import { WEAPONS, EQUIPMENT, weaponIndex, equipmentIndex, causeIndex, meleeParams } from '../../../shared/weapons.js';
+import { computeDamage, explosionDamage, meleeDamage } from '../../../shared/ballistics.js';
 import { resetForSpawn, killPlayerState, createPlayerState } from '../../../shared/playerState.js';
 import { chestHeight, headHeight, eyeHeight } from '../../../shared/pose.js';
-import { dirFromAngles } from '../../../shared/math.js';
+import { dirFromAngles, detCos } from '../../../shared/math.js';
 import { createRayHit, createMoveResult } from '../../../shared/sim/world.js';
 import { loadMap, defaultMapId } from '../../../shared/maps/index.js';
 
@@ -244,8 +244,11 @@ export function createOfflineAuthority(g) {
     for (const e of tally) damageDummy(e.d, Math.round(e.dmg), def.id, e.zone, e.x, e.y, e.z, shot.ox, shot.oy, shot.oz);
   }
 
+  /** The knife by the server's rules (CONTRACT 6.4): the attack in `meleeKind`, lethal from behind. */
   function resolveMelee() {
     const s = local();
+    const attack = meleeParams(s.meleeKind);
+    const reach = attack.reach;
     const ex = s.x;
     const ey = s.y + eyeHeight(s.crouchT);
     const ez = s.z;
@@ -253,9 +256,9 @@ export function createOfflineAuthority(g) {
     const ax = dir.x;
     const ay = dir.y;
     const az = dir.z;
-    const cosCone = Math.cos(MELEE.halfAngle);
+    const cosCone = detCos(attack.halfAngle);
     let best = null;
-    let bestD = MELEE.reach;
+    let bestD = reach;
     for (const d of dummies) {
       if (!d.alive || !d.enemy || d.prot > 0) continue;
       const cy = d.y + chestHeight(0);
@@ -271,12 +274,13 @@ export function createOfflineAuthority(g) {
     }
     if (best) {
       const cy = best.y + chestHeight(0);
-      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.PLAYER, x: best.x, y: cy, z: best.z, surface: -1, victim: best.id });
-      damageDummy(best, MELEE.damage, 'knife', ZONE.TORSO, best.x, cy, best.z, ex, ey, ez);
-    } else if (ctx.world.raycast(ex, ey, ez, ax, ay, az, MELEE.reach, RAY.BULLET, ray)) {
-      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.WORLD, x: ray.x, y: ray.y, z: ray.z, surface: ray.surface, victim: 0 });
+      const amount = meleeDamage(s.meleeKind, s.yaw, best.yaw);
+      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.PLAYER, x: best.x, y: cy, z: best.z, surface: -1, victim: best.id, kill: best.health - amount <= 0 });
+      damageDummy(best, amount, 'knife', ZONE.TORSO, best.x, cy, best.z, ex, ey, ez);
+    } else if (ctx.world.raycast(ex, ey, ez, ax, ay, az, reach, RAY.BULLET, ray)) {
+      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.WORLD, x: ray.x, y: ray.y, z: ray.z, surface: ray.surface, victim: 0, kill: false });
     } else {
-      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.NONE, x: ex + ax * MELEE.reach, y: ey + ay * MELEE.reach, z: ez + az * MELEE.reach, surface: -1, victim: 0 });
+      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.NONE, x: ex + ax * reach, y: ey + ay * reach, z: ez + az * reach, surface: -1, victim: 0, kill: false });
     }
   }
 

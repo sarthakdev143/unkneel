@@ -4,7 +4,7 @@
 
 import { MAX_PEN_PATH, PEN_MIN_DAMAGE_MUL, ZONE, MOVE, SMOKE_BLOCK_FRACTION } from './constants.js';
 import { clamp, clamp01, lerp, smoothstep, hash2, hashToUnit, distPointSegment, detSinCos, TAU, DEG2RAD, RAD2DEG } from './math.js';
-import { EQUIPMENT, MELEE } from './weapons.js';
+import { EQUIPMENT, MELEE, meleeParams } from './weapons.js';
 
 /** @typedef {import('./types.js').Vec3Like} Vec3Like */
 /** @typedef {import('./types.js').WeaponDef} WeaponDef */
@@ -106,6 +106,34 @@ export function zoneMultiplier(def, zone) {
  */
 export function computeDamage(def, dist, zone, penMul) {
   return damageAtDistance(def, dist) * zoneMultiplier(def, zone) * penMul;
+}
+
+// -------------------------------------------------------------- knife -----
+/**
+ * Is a knife hit a back-stab? It is when the attacker's horizontal facing is
+ * within 60 degrees of the victim's own (dot >= MELEE.backstabCos): the
+ * victim is in the attacker's cone and looking the same way, so it is the
+ * victim's back that the blade meets. The server and offline mode both call
+ * this; it reads only the two yaws (pitch plays no part).
+ * @param {number} attackerYaw @param {number} victimYaw radians, any range
+ */
+export function isBackstab(attackerYaw, victimYaw) {
+  detSinCos(attackerYaw, _sc);
+  const ax = -_sc[0];
+  const az = -_sc[1];
+  detSinCos(victimYaw, _sc);
+  return ax * -_sc[0] + az * -_sc[1] >= MELEE.backstabCos;
+}
+
+/**
+ * Damage of one knife hit (CONTRACT 6.4): the attack kind's own number
+ * (meleeParams), raised to the quick melee's lethal MELEE.damage for a
+ * back-stab, so every kind kills from behind.
+ * @param {number} kind MELEE_KIND.* (PlayerState.meleeKind) @param {number} attackerYaw @param {number} victimYaw
+ */
+export function meleeDamage(kind, attackerYaw, victimYaw) {
+  const damage = meleeParams(kind).damage;
+  return isBackstab(attackerYaw, victimYaw) ? Math.max(damage, MELEE.damage) : damage;
 }
 
 // -------------------------------------------------------- penetration -----

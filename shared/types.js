@@ -176,7 +176,7 @@
  * @property {number} drawTime     seconds to bring the knife up as weapon 3
  * @property {number} holsterTime  seconds to put it away for a gun
  * @property {number} speedMult    movement speed factor while the knife is out (a gun's `mobility`)
- * @property {number} backstabCos  a slash or stab is a back-stab (lethal) when the attacker's facing and the victim's are closer than this cosine
+ * @property {number} backstabCos  any knife hit is a back-stab (lethal) when the dot of the attacker's and the victim's horizontal facings is at least this (isBackstab)
  * @property {MeleeAttackDef} slash  fire with the knife out
  * @property {MeleeAttackDef} stab   ADS with the knife out
  */
@@ -710,7 +710,7 @@
  * @property {number} z
  * @property {number} yaw
  * @property {number} pitch
- * @property {number} weapon  wire index of the weapon in the hands
+ * @property {number} weapon  wire index of what is in the hands: a gun's WeaponDef.index, or KNIFE_WIRE_INDEX (heldWeaponFromWire)
  * @property {number} health  integer 0..100
  */
 /**
@@ -853,11 +853,12 @@
  * @property {'melee'} type
  * @property {number} id
  * @property {number} hit      HIT_KIND.*
- * @property {number} x        strike point (end of reach on a miss)
+ * @property {number} x        strike point (end of the attack's reach on a miss)
  * @property {number} y
  * @property {number} z
  * @property {number} surface  surface index for a world hit, else -1
  * @property {number} victim   player id for a player hit, else 0
+ * @property {boolean} kill    the hit is fatal (the `hit` / `kill` events that follow say so too)
  */
 /**
  * @typedef {Object} ReloadEvent
@@ -954,7 +955,7 @@
  * @property {number} yaw
  * @property {number} pitch
  * @property {number} flags      PFLAG.* bits
- * @property {WeaponId} weaponId weapon in the hands
+ * @property {WeaponId|'knife'} weaponId what is in the hands ('knife' while the knife is out: heldWeaponFromWire)
  * @property {number} health
  */
 /**
@@ -1057,7 +1058,7 @@
  * @property {number} buttons  BUTTON.* bits
  * @property {number} yaw      radians, any real (the server wraps and rounds)
  * @property {number} pitch    radians (the server clamps and rounds)
- * @property {0|1} slot
+ * @property {0|1|2} slot      2 = KNIFE_SLOT; anything else is 0 (cmdSlot)
  */
 /**
  * @typedef {Object} BotBrain
