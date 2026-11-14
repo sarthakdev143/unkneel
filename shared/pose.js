@@ -105,14 +105,19 @@ export function chestHeight(crouchT) {
 export function headHeight(crouchT) {
   return lerp(HITBOX.STAND.headY, HITBOX.CROUCH.headY, clamp01(crouchT));
 }
+const _zoneLean = { x: 0, y: 0, z: 0 };
 /**
- * World position of the centre of a hit zone (bot aim points, explosion exposure rays).
+ * World position of the centre of a hit zone (bot aim points, explosion exposure rays). A leaned
+ * body (CONTRACT 5.5): the head centre moves by the whole eye offset leanOffset(yaw, lean), the
+ * chest point (above the torso midpoint, in the upper torso) by half of it sideways, the limbs not.
  * @param {Vec3Like} out
  * @param {number} x @param {number} y @param {number} z feet position
  * @param {number} crouchT
  * @param {number} zone ZONE.HEAD | ZONE.TORSO | ZONE.LIMB
+ * @param {number} [yaw] the body's facing (only read with a lean)
+ * @param {number} [lean] -1 .. 1
  */
-export function zoneCenter(out, x, y, z, crouchT, zone) {
+export function zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0) {
   const t = clamp01(crouchT);
   const legs = lerp(HITBOX.STAND.legsTop, HITBOX.CROUCH.legsTop, t);
   out.x = x;
@@ -120,5 +125,16 @@ export function zoneCenter(out, x, y, z, crouchT, zone) {
   if (zone === ZONE.HEAD) out.y = y + lerp(HITBOX.STAND.headY, HITBOX.CROUCH.headY, t);
   else if (zone === ZONE.LIMB) out.y = y + legs * 0.5;
   else out.y = y + chestHeight(t);
+  if (lean !== 0 && zone !== ZONE.LIMB) {
+    leanOffset(_zoneLean, yaw, lean);
+    if (zone === ZONE.HEAD) {
+      out.x += _zoneLean.x;
+      out.y += _zoneLean.y;
+      out.z += _zoneLean.z;
+    } else {
+      out.x += _zoneLean.x / 2;
+      out.z += _zoneLean.z / 2;
+    }
+  }
   return out;
 }

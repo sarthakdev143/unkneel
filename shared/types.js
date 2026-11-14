@@ -1088,6 +1088,7 @@
  * @property {number} yaw
  * @property {number} pitch
  * @property {number} crouchT
+ * @property {number} lean     −1 left .. 1 right (PlayerState.lean): zoneCenter(…, yaw, lean) is where its head and chest are
  * @property {number} health
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId ('knife' while the knife is out)
  * @property {boolean} protected  spawn protection is active: immune to every damage except fall / world, and bullets pass through

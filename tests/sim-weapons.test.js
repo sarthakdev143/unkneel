@@ -8,10 +8,12 @@ import { stepWeapons, currentSpread, canFire, reloadProgress, isMeleeSwinging } 
 import { createProjectile, createProjectileOut, launchProjectile, stepProjectile } from '../shared/sim/projectiles.js';
 import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
-import { BUTTON, DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND, FIRE_BUFFER, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, RAY, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
+import { BUTTON, DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND, FIRE_BUFFER, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, RAY, KNIFE_SLOT, MELEE_KIND, ZONE } from '../shared/constants.js';
 import { WEAPONS, WEAPON_LIST, MELEE, EQUIPMENT, meleeParams } from '../shared/weapons.js';
 import { shotSeed, computeSpread, spreadDirection, throwVelocity, throwOrigin } from '../shared/ballistics.js';
-import { eyeHeight, getEyePos } from '../shared/pose.js';
+import { eyeHeight, getEyePos, headHeight } from '../shared/pose.js';
+import { rayVsPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
+import { createBulletTrace } from '../shared/sim/world.js';
 import { mulberry32 } from '../shared/math.js';
 import { simStatus } from '../shared/simStatus.js';
 
@@ -41,8 +43,7 @@ const FLAGS = ['fired', 'dryFire', 'cycleStart', 'reloadStart', 'reloadInsert', 
  * A spawned player whose weapon is already up (unless `drawn` is false), plus
  * a stepper that records which actions happened on which tick.
  */
-function actor(primary = 'kr7', { secondary = 'p9', tactical = 'flash', drawn = true, x = 0, z = 0, yaw = EAST, id = 7 } = {}) {
-  const world = yard();
+function actor(primary = 'kr7', { secondary = 'p9', tactical = 'flash', drawn = true, x = 0, z = 0, yaw = EAST, id = 7, world = yard() } = {}) {
   const state = resetForSpawn(createPlayerState(id), x, 0, z, yaw, { primary, secondary, tactical });
   state.prevButtons = 0;
   state.spawnProt = 0;
@@ -685,6 +686,54 @@ test('a shot leaves from the leaned eye', { skip }, () => {
   const eye = getEyePos({ x: 0, y: 0, z: 0 }, a.state);
   assert.deepEqual([shot.ox, shot.oy, shot.oz], [eye.x, eye.y, eye.z], 'the shot origin is getEyePos, the leaned eye');
   assert.ok(Math.abs(shot.oz - a.state.z - 0.38) <= 1e-12, `facing +X a right lean puts the eye 0.38 m toward +Z (${shot.oz - a.state.z})`);
+});
+
+test('lean: a shot from a leaned eye hits a target only reachable from the lean (traceBullet, then rayVsPlayer, as resolveShot does)', { skip }, () => {
+  // A wall in front of the shooter ends at z 0.2; the target's head is at z 0.6 behind it, 4 m away.
+  const b = new MapBuilder({ id: 'simtest', name: 'Sim Test' });
+  b.bounds([-20, -0.5, -20], [20, 30, 20]);
+  b.ground('concrete');
+  b.box([1, 0, -3], [1.2, 3, 0.2], 'concrete');
+  const world = createWorld(b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false }));
+  const def = WEAPONS.longbow;
+  const head = { x: 4, y: headHeight(0), z: 0.6 };
+  /** Aim from the eye at the target's head, fire one round and follow pellet 0 as resolveShot does. */
+  function fireAt(a, held) {
+    for (let k = 0; k < 2; k++) {
+      // Twice: turning moves a leaned eye, so aim again from where the eye went.
+      const eye = getEyePos({ x: 0, y: 0, z: 0 }, a.state);
+      const dx = head.x - eye.x;
+      const dy = head.y - eye.y;
+      const dz = head.z - eye.z;
+      a.cmd.yaw = Math.atan2(-dx, -dz);
+      a.cmd.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      a.step(ADS | held, 1);
+    }
+    assert.equal(a.state.adsProgress, 1);
+    a.step(ADS | held | FIRE, 1);
+    assert.ok(a.out.fired);
+    const shot = a.out.shot;
+    const dir = { x: 0, y: 0, z: 0 };
+    spreadDirection(dir, shot.yaw, shot.pitch, shot.spread, shot.seed, 0);
+    const trace = createBulletTrace();
+    world.traceBullet(shot.ox, shot.oy, shot.oz, dir.x, dir.y, dir.z, def.maxRange, def.penPower, trace);
+    const hit = createPlayerHit();
+    const got = rayVsPlayer(shot.ox, shot.oy, shot.oz, dir.x, dir.y, dir.z, trace.endT, head.x, 0, head.z, 0, hit);
+    return { got, zone: hit.zone, endT: trace.endT, spread: shot.spread };
+  }
+  const leaned = actor('longbow', { world });
+  leaned.step(ADS, ticks(1));
+  leaned.step(ADS | BUTTON.LEAN_RIGHT, 12);
+  assert.equal(leaned.state.lean, 1);
+  const from = fireAt(leaned, BUTTON.LEAN_RIGHT);
+  assert.equal(from.spread, 0, 'aimed in: no spread');
+  assert.ok(from.got && from.zone === ZONE.HEAD, `the leaned eye sees past the wall: ${JSON.stringify(from)}`);
+  // The same aim from an unleaned eye ends in the wall.
+  const upright = actor('longbow', { world });
+  upright.step(ADS, ticks(1));
+  const control = fireAt(upright, 0);
+  assert.ok(control.endT < 1.3, `the wall stops it: endT ${control.endT}`);
+  assert.equal(control.got, false);
 });
 
 // ---------------------------------------------------------------- melee ---

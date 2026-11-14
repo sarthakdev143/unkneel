@@ -1452,6 +1452,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} yaw
  * @property {number} pitch
  * @property {number} crouchT
+ * @property {number} lean     −1 left .. 1 right (PlayerState.lean): zoneCenter(…, yaw, lean) is where its head and chest are
  * @property {number} health
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId ('knife' while the knife is out)
  * @property {boolean} protected  spawn protection is active: immune to every damage except fall / world, and bullets pass through
@@ -2262,7 +2263,7 @@ Not in `stepPlayer`: health regeneration and all damage (server writes `state.he
 ### 5.5 `shared/sim/hitboxes.js`
 
 ```js
-export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out: PlayerHit) -> boolean
+export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out: PlayerHit, yaw = 0, lean = 0) -> boolean   // .length 12
 export function rayNearPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, radius = 1.0) -> boolean
 export function createPlayerHit() -> PlayerHit
 ```
@@ -2273,6 +2274,18 @@ rotated by yaw**: legs = cylinder radius 0.24 from 0 to `legsTop` → `ZONE.LIMB
 radius 0.30 from `legsTop` to `torsoTop` → `ZONE.TORSO`; head = sphere radius 0.16 at `headY` →
 `ZONE.HEAD`. The nearest entry point wins, except that a head entry within 0.05 m behind a torso
 entry counts as the head. `rayNearPlayer` is a conservative broad phase (false = certain miss).
+
+**A leaned body** (`lean ≠ 0`, 5.2 rule 14; `yaw` is the target's facing, only read with a
+lean). With `(hx, hy, hz) = leanOffset(yaw, lean)` and `mid = (legsTop + torsoTop) / 2`: the
+head sphere's centre is `(hx, headY + hy, hz)` in player space (it moves by the whole eye offset,
+so a leaned head is hit where it is drawn and where its eye is); the torso splits at `mid` into a
+lower part `[legsTop, mid]` on the axis and an upper part `[mid, torsoTop]` on the axis moved by
+`(hx/2, hz/2)`, both `ZONE.TORSO`; the legs (and the pelvis) stay. The head priority is
+unchanged. **Lean 0 is the old body**, on the old code path (one torso cylinder). The leaned head
+is at most 0.54 m from the axis, so `rayNearPlayer`'s default radius (1.0) stays a sound broad
+phase. `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0)` (`shared/pose.js`) follows
+the same body: `HEAD` adds `(hx, hy, hz)`, `TORSO` adds `(hx/2, 0, hz/2)` (its chest point lies
+above `mid`), `LIMB` adds nothing.
 
 ### 5.6 `shared/maps/` — builder and registry
 
@@ -2409,7 +2422,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
 | `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress)`, `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)` |
-| `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)`, `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone)` |
+| `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)` (the leaned eye), `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0)`, `leanAmount(lean)`, `leanOffset(out, yaw, lean)`, `leanRoll(lean)` (5.2 rule 14, 5.5) |
 | `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE meleeParams KNIFE_WIRE_INDEX heldWeaponWireIndex heldWeaponFromWire CAUSE_IDS causeIndex causeName` |
 | `shared/loadouts.js` | `LOADOUT_PRESETS DEFAULT_LOADOUT validateLoadout sanitizeLoadout loadoutsEqual matchPreset getPreset loadoutLabel botLoadout` |
 | `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
@@ -2618,8 +2631,12 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   (`rt <= 0` = unknown → `time`); for a bot `rewind = time`. `cmd` is the cmd whose step produced
   the shot or the melee strike. Each candidate target is tested at
   `history.sample(target, rewind)` (linear interpolation between recorded ticks: position, stance,
-  and the facing the knife's back-stab reads, `yaw` the short way round). The shooter's own origin
-  is the un-rewound `out.shot.o*`. Favour the shooter: no further validation.
+  the facing the knife's back-stab reads, `yaw` the short way round, and the `lean`, linearly), and
+  `rayVsPlayer(…, out, yaw, lean)` sees the body as it was, leaned or not (5.5). The shooter's own
+  origin is the un-rewound `out.shot.o*` (its leaned eye, 5.3). Favour the shooter: no further
+  validation. Bot sight (`canSee`) and bot aim (the head or chest point, and the chest line check)
+  use `zoneCenter(…, zone, target.yaw, target.lean)`, so bots see and aim at a leaned head where
+  it is. The knife's `meleeTarget` bodies and the explosion exposure points keep the unleaned axis.
 - **Targets** of a bullet / knife: living players with an entity, not the shooter, an enemy per
   `mode.isEnemy`, `spawnProt <= 0`. Teammates and protected players do not block bullets.
 - **Spawn protection** is enforced in ONE place, `applyDamage`: it returns without any effect
@@ -2747,7 +2764,7 @@ are reused each tick, do not retain them):
 | `isEnemy(idA, idB): boolean` | per mode |
 | `lineOfSight(ax, ay, az, bx, by, bz): boolean` | world (`RAY.BULLET`) **and** not `smokeBlocked` |
 | `smokeBlocked(ax, ay, az, bx, by, bz): boolean` | `segmentBlockedBySmoke(..., match.smokes, match.time)` from `shared/ballistics.js` (5.7): the same test the client uses for the crosshair and name tags |
-| `canSee(fromId, toId): boolean` | eye → head or eye → chest has `lineOfSight`; no field-of-view test (the brain applies its own FOV cone) |
+| `canSee(fromId, toId): boolean` | eye → head or eye → chest has `lineOfSight` (the `zoneCenter` points, leaned with the target's `yaw` / `lean`); no field-of-view test (the brain applies its own FOV cone) |
 | `heard(id): HeardSound[]` | drained on call: sounds within earshot since the last call: `{ kind: 'gunfire'\|'explosion'\|'footstep'\|'reload'\|'bounce', x, y, z, sourceId, team, time, loudness }` (audible when distance ≤ `loudness`; gunfire uses `WeaponDef.loudness`, sprint steps 14 m, walk steps 8 m, crouch steps 0, reload 6 m, bounce 12 m, explosions `EquipmentDef.loudness`) |
 | `projectiles(): Array<{ id, kind, x, y, z, vx, vy, vz, owner, team, fuseLeft }>` | live grenades |
 | `smokes(): SmokeState[]` | active clouds |

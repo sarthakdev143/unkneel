@@ -12,7 +12,8 @@ import { simStatus } from '../shared/simStatus.js';
 import { PHASE, ZONE, HIT_KIND, MEDAL, SCORE, RAY, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, TICK_MS } from '../shared/constants.js';
 import { WEAPONS, EQUIPMENT, MELEE, CAUSE_IDS, equipmentIndex } from '../shared/weapons.js';
 import { computeDamage } from '../shared/ballistics.js';
-import { eyeHeight, chestHeight, headHeight } from '../shared/pose.js';
+import { eyeHeight, chestHeight, headHeight, zoneCenter } from '../shared/pose.js';
+import { createBotApi } from '../server/botApi.js';
 import { yawFromDir, pitchFromDir } from '../shared/math.js';
 
 before(async () => {
@@ -135,6 +136,62 @@ test('History: interpolates between ticks, clamps to its range and knows who was
   assert.equal(out.yaw, 3.0);
   turner.sample(1, 2000, out);
   assert.equal(out.yaw, -3.0, 'clamped to the newest tick');
+
+  // The lean too (rewound shots see the leaned body), interpolated like crouchT.
+  const leaner = new History();
+  const lb = { id: 1, x: 0, y: 0, z: 0, crouchT: 0, alive: true, yaw: 0, lean: 1 };
+  const lm = new Map([[1, { hasEntity: true, state: lb }]]);
+  leaner.record(1000, lm);
+  lb.lean = 0;
+  leaner.record(1010, lm);
+  leaner.sample(1, 1005, out);
+  assert.ok(Math.abs(out.lean - 0.5) < 1e-12, `halfway from lean 1 to 0 (${out.lean})`);
+  leaner.sample(1, 1000, out);
+  assert.equal(out.lean, 1);
+});
+
+test('lag compensation: a rewound leaned target is hit at its leaned head, and only there', needsSim, () => {
+  const h = live({ humans: 2 });
+  const [a, b] = h.clients;
+  const match = h.match;
+  const shooter = h.player(a);
+  const target = h.player(b);
+  const lane = findLane(match, 9);
+  place(shooter, lane.x, lane.y, lane.z);
+  // The target stands 8 m down the lane facing the shooter, leaned right at t0+100 and upright at t0+300.
+  const tx = lane.x + lane.dx * 8;
+  const tz = lane.z + lane.dz * 8;
+  const yaw = yawFromDir(-lane.dx, -lane.dz);
+  const t0 = match.time;
+  place(target, tx, lane.y, tz);
+  target.state.yaw = yaw;
+  target.state.lean = 1;
+  match.history.record(t0 + 100, match.players);
+  target.state.lean = 0;
+  match.history.record(t0 + 300, match.players);
+  match.time = t0 + 300;
+  const leanedHead = zoneCenter({ x: 0, y: 0, z: 0 }, tx, lane.y, tz, 0, ZONE.HEAD, yaw, 1);
+  const aim = shotAt(shooter, leanedHead.x, leanedHead.y, leanedHead.z);
+
+  const upright = capture(match, () => resolveShot(match, shooter, aim, t0 + 300));
+  assert.deepEqual(upright.map((e) => e.type), ['fire'], 'the head is no longer there');
+  const rewound = capture(match, () => resolveShot(match, shooter, aim, t0 + 100));
+  assert.deepEqual(rewound.map((e) => e.type), ['fire', 'hit'], 'rewound to the lean: a hit');
+  assert.equal(rewound[1].zone, ZONE.HEAD, 'at the leaned head');
+  assert.equal(rewound[1].victim, target.id);
+  // Where the head would be without the lean is not the head.
+  target.state.health = HEALTH_MAX;
+  const axisHead = zoneCenter({ x: 0, y: 0, z: 0 }, tx, lane.y, tz, 0, ZONE.HEAD, yaw, 0);
+  const missed = capture(match, () => resolveShot(match, shooter, shotAt(shooter, axisHead.x, axisHead.y, axisHead.z, 'kr7', 2), t0 + 100));
+  assert.ok(!missed.some((e) => e.type === 'hit' && e.zone === ZONE.HEAD), 'no head hit where the unleaned head would be');
+});
+
+test('bot api: a player view carries lean', needsSim, () => {
+  const h = live({ humans: 2 });
+  const p = h.player(h.clients[0]);
+  p.state.lean = -0.625;
+  const view = createBotApi(h.match).players().find((v) => v.id === p.id);
+  assert.equal(view.lean, -0.625);
 });
 
 test('lag compensation: a shot hits where the target was at the rewind time', needsSim, () => {
