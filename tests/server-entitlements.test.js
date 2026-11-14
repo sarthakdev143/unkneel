@@ -60,13 +60,34 @@ test('lean access: a refused player has the lean bits cleared before the sim, is
   }
 });
 
+test('lean access: held lean bits that are refused are not fresh input on every tick (the AFK clock sees a steady hand)', needsSim, () => {
+  const h = live();
+  const [a] = h.clients;
+  try {
+    setLeanPolicy((rp) => rp.id !== a.id);
+    a.buttons = BUTTON.LEAN_RIGHT;
+    h.run(0.2);
+    const since = h.player(a).lastInputChangeAt;
+    h.run(1);
+    assert.equal(h.player(a).lastInputChangeAt, since, 'the same held keys, refused or not, are no new input');
+  } finally {
+    setLeanPolicy(null);
+  }
+});
+
 test('lean access: a policy that throws or answers anything but true locks the lean and never breaks the tick', needsSim, () => {
   const rp = { id: 1, isBot: false, conn: null };
+  const logged = [];
+  const error = console.error;
+  console.error = (...args) => logged.push(args.map(String).join(' '));
   try {
     setLeanPolicy(() => {
       throw new Error('x');
     });
     assert.equal(leanAllowed(rp), false);
+    assert.equal(leanAllowed(rp), false);
+    assert.equal(logged.length, 1, 'a failing policy is logged, once');
+    assert.match(logged[0], /lean policy/);
     setLeanPolicy(() => 1);
     assert.equal(leanAllowed(rp), false);
     setLeanPolicy(() => 'yes');
@@ -83,7 +104,9 @@ test('lean access: a policy that throws or answers anything but true locks the l
     h.run(20 / 60);
     assert.ok(h.match.tick > tick, 'the match keeps ticking');
     assert.equal(h.player(a).state.lean, 0);
+    assert.equal(logged.length, 2, 'a newly installed policy logs its own first failure, once');
   } finally {
+    console.error = error;
     setLeanPolicy(null);
   }
 });

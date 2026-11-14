@@ -9,6 +9,8 @@
 const EVERYONE = () => true;
 /** @type {LeanPolicy} */
 let policy = EVERYONE;
+/** A throwing policy is logged once per installed policy (it would otherwise lock lean for everyone, silently). */
+let failureLogged = false;
 
 /**
  * May this room player lean? Fails closed: only a policy answer of exactly `true` allows it; a
@@ -19,7 +21,11 @@ let policy = EVERYONE;
 export function leanAllowed(roomPlayer) {
   try {
     return policy(roomPlayer) === true;
-  } catch {
+  } catch (err) {
+    if (!failureLogged) {
+      failureLogged = true;
+      console.error('[entitlements] the lean policy threw; lean stays locked while it does', err);
+    }
     return false;
   }
 }
@@ -30,4 +36,5 @@ export function leanAllowed(roomPlayer) {
  */
 export function setLeanPolicy(next) {
   policy = typeof next === 'function' ? next : EVERYONE;
+  failureLogged = false;
 }

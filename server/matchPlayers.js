@@ -54,6 +54,8 @@ export function createMatchPlayer(match, roomPlayer) {
     loaded: isBot,
     cmdQueue: createCmdQueue(),
     lastCmd: createInputCmd(),
+    /** The buttons of the last applied cmd as the client sent them (lastCmd may be masked: lean access). */
+    lastSentButtons: 0,
     brain: null,
     respawnAt: 0,
     lastDamageAt: -1e9,
@@ -194,7 +196,10 @@ function stepHuman(match, p) {
     for (let i = 0; i < plan; i++) {
       const cmd = shiftCmd(queue);
       if (!cmd) break;
-      if (cmd.buttons !== last.buttons || cmd.yaw !== last.yaw || cmd.pitch !== last.pitch) p.lastInputChangeAt = match.time;
+      // Compared with the buttons as sent: runCmd may mask `last` (refused lean bits), and held
+      // keys a modified client keeps sending must not count as fresh input every tick.
+      if (cmd.buttons !== p.lastSentButtons || cmd.yaw !== last.yaw || cmd.pitch !== last.pitch) p.lastInputChangeAt = match.time;
+      p.lastSentButtons = cmd.buttons;
       copyInputCmd(last, cmd);
       runCmd(match, p, last);
     }
