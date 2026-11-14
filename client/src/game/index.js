@@ -209,7 +209,7 @@ export function createGame() {
     for (let i = 0; i < views.length; i++) {
       const v = views[i];
       if (!v.alive) continue;
-      if (rayVsPlayer(view.x, view.y, view.z, aim.x, aim.y, aim.z, best, v.x, v.y, v.z, v.flags & PFLAG.CROUCHED ? 1 : 0, playerHit) && playerHit.t < best) {
+      if (rayVsPlayer(view.x, view.y, view.z, aim.x, aim.y, aim.z, best, v.x, v.y, v.z, v.flags & PFLAG.CROUCHED ? 1 : 0, playerHit, v.yaw, v.lean) && playerHit.t < best) {
         best = playerHit.t;
         found = v;
       }

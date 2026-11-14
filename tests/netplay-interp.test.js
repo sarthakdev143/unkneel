@@ -143,6 +143,21 @@ test('interpDelay: downLag is smoothed over about a second and one late snapshot
   assert.equal(interp.stats.late, 1, 'it arrived too late for the current delay');
 });
 
+test('remote lean: interpolated between snapshots, held while starved, 0 for a new player', () => {
+  const { interp } = setup();
+  interp.push(snap(2, 1000, [player(2, 0, { lean: 0.2 })]), 1005);
+  interp.push(snap(4, 1040, [player(2, 0, { lean: 0.8 })]), 1045);
+  let v = interp.update(1020, 0.016)[0];
+  assert.ok(Math.abs(v.lean - 0.5) < 1e-9, `halfway: ${v.lean}`);
+  v = interp.update(1300, 0.016)[0];
+  assert.equal(v.lean, 0.8, 'past the newest snapshot it holds');
+  // A player first seen has lean 0 until its first row says otherwise.
+  const fresh = setup().interp;
+  fresh.push(snap(2, 1000, [player(2, 0)]), 1005);
+  fresh.push(snap(4, 1040, [player(2, 0)]), 1045);
+  assert.equal(fresh.update(1020, 0.016)[0].lean, 0);
+});
+
 test('interp: starved, it coasts for MAX_EXTRAPOLATE_MS, then holds, and eases back onto real data', () => {
   const { interp } = setup();
   feed(interp, 6); // newest at t = 1166.67, x = 1.0

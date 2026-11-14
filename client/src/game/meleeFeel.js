@@ -15,7 +15,7 @@ import { meleeTarget } from '../../../shared/ballistics.js';
 import { isMeleeSwinging } from '../../../shared/sim/weaponSim.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { getSurfaceByIndex } from '../../../shared/materials.js';
-import { eyeHeight } from '../../../shared/pose.js';
+import { getEyePos } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
 
 /** The camera kick of a local knife strike that lands (degrees): up, and sideways with the blade. */
@@ -43,6 +43,7 @@ export function createMeleeFeel(g) {
   const zs = new Float64Array(MAX_PLAYERS);
   const crouch = new Float64Array(MAX_PLAYERS);
   const dir = { x: 0, y: 0, z: -1 };
+  const eye = { x: 0, y: 0, z: 0 };
   const ray = createRayHit();
   /** This swing has kicked the camera already (its guess, or the server's answer). */
   let kicked = false;
@@ -69,9 +70,11 @@ export function createMeleeFeel(g) {
     // As the server: once the match is over a strike meets nothing.
     if (!world || g.phase === PHASE.POST) return HIT_KIND.NONE;
     const kind = state.meleeKind;
-    const ex = state.x;
-    const ey = state.y + eyeHeight(state.crouchT);
-    const ez = state.z;
+    // The server's eye: getEyePos, the leaned eye (CONTRACT 5.2 rule 14).
+    getEyePos(eye, state);
+    const ex = eye.x;
+    const ey = eye.y;
+    const ez = eye.z;
     dirFromAngles(dir, state.yaw, state.pitch);
     const views = g.remotes.views;
     let n = 0;

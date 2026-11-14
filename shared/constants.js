@@ -9,7 +9,7 @@ export const GAME_VERSION = '1.0.0';
  * 3: the knife (cmd slot 2, KNIFE_WIRE_INDEX in `players`, `meleeKind`, `kill` on the melee event).
  * 4: the melee press buffer (`meleeBuffer` at the end of `self`).
  * 5: stamina (stamina, staminaDelay, winded) replaces tacCharge in self, and airTime.
- * 6: lean (`lean` in self after crouchT; BUTTON.LEAN_LEFT / LEAN_RIGHT, BUTTON_MASK 65535)
+ * 6: lean (`lean` in self after crouchT; BUTTON.LEAN_LEFT / LEAN_RIGHT, BUTTON_MASK 65535; lean × 100 in each players row)
  */
 export const PROTOCOL_VERSION = 6;
 /**

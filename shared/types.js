@@ -719,6 +719,7 @@
  * @property {number} pitch
  * @property {number} weapon  wire index of what is in the hands: a gun's WeaponDef.index, or KNIFE_WIRE_INDEX (heldWeaponFromWire)
  * @property {number} health  integer 0..100
+ * @property {number} lean    −1 left .. 1 right, quantised to 1/100 on the wire (0 for a row without it)
  */
 /**
  * @typedef {Object} ProjectileState  a grenade in flight
@@ -965,6 +966,7 @@
  * @property {number} flags      PFLAG.* bits
  * @property {WeaponId|'knife'} weaponId what is in the hands ('knife' while the knife is out: heldWeaponFromWire)
  * @property {number} health
+ * @property {number} lean       −1 left .. 1 right: interpolated between snapshots, held while coasting or starved, 0 in a fresh record
  */
 /**
  * The local camera / player as rendered this frame.

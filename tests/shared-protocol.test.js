@@ -193,6 +193,18 @@ test('public player packing quantises to cm / mrad', () => {
   assert.equal(pub.weapon, WEAPON_IDS.indexOf('hammer'));
   assert.equal(pub.health, 41, 'health is rounded up so a living player never shows 0');
   assert.ok(pub.flags & PFLAG.ALIVE && pub.flags & PFLAG.FIRING && pub.flags & PFLAG.SPAWN_PROT && pub.flags & PFLAG.SWITCHING);
+  // Protocol 6: the lean is the 10th element, × 100 (everyone sees a peek).
+  s.lean = 0.374;
+  const leaned = packPublicFromState(s, playerFlags(s, false));
+  assert.equal(leaned.length, 10);
+  assert.equal(leaned[9], 37);
+  assert.equal(unpackPublicPlayer(JSON.parse(JSON.stringify(leaned))).lean, 0.37);
+  s.lean = -1;
+  const left = packPublicFromState(s, playerFlags(s, false));
+  assert.equal(left[9], -100);
+  assert.equal(unpackPublicPlayer(left).lean, -1);
+  assert.equal(packPublicPlayer({ ...p, lean: 0.5 })[9], 50);
+  assert.equal(unpackPublicPlayer([1, 0, 0, 0, 0, 0, 0, 0, 100]).lean, 0, 'a 9-element row has no lean');
 });
 
 // Events as the server holds them: stamped with the tick they happened on.
@@ -255,8 +267,8 @@ test('snapshot round trip', () => {
     teamScores: [12, 9],
     self,
     players: [
-      { id: 2, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, x: 1.5, y: 0, z: -3.25, yaw: 0.5, pitch: -0.1, weapon: 0, health: 100 },
-      { id: 5, flags: 0, x: -8, y: 3.2, z: 4, yaw: 3.1, pitch: 0, weapon: 6, health: 0 },
+      { id: 2, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, x: 1.5, y: 0, z: -3.25, yaw: 0.5, pitch: -0.1, weapon: 0, health: 100, lean: -0.25 },
+      { id: 5, flags: 0, x: -8, y: 3.2, z: 4, yaw: 3.1, pitch: 0, weapon: 6, health: 0, lean: 0 },
     ],
     projectiles: [{ id: 17, kind: 0, x: 1, y: 2.5, z: 3, owner: 2 }],
     smokes: [{ id: 12, x: 4, y: 0.1, z: -6, radius: 5, until: 31000 }],

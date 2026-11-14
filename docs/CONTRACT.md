@@ -1083,6 +1083,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} pitch
  * @property {number} weapon  wire index of what is in the hands: a gun's WeaponDef.index, or KNIFE_WIRE_INDEX (heldWeaponFromWire)
  * @property {number} health  integer 0..100
+ * @property {number} lean    −1 left .. 1 right, quantised to 1/100 on the wire (0 for a row without it)
  */
 /**
  * @typedef {Object} ProjectileState  a grenade in flight
@@ -1329,6 +1330,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} flags      PFLAG.* bits
  * @property {WeaponId|'knife'} weaponId what is in the hands ('knife' while the knife is out: heldWeaponFromWire)
  * @property {number} health
+ * @property {number} lean       −1 left .. 1 right: interpolated between snapshots, held while coasting or starved, 0 in a fresh record
  */
 /**
  * The local camera / player as rendered this frame.
@@ -1518,7 +1520,8 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
 - **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **6**: lean (`lean` in `self`
-  after `crouchT`, `BUTTON.LEAN_LEFT` / `LEAN_RIGHT`); 5 was the stamina pool
+  after `crouchT`, `BUTTON.LEAN_LEFT` / `LEAN_RIGHT`, and `round(lean × 100)` as the 10th element
+  of each `players` row); 5 was the stamina pool
   (`stamina`, `staminaDelay`, `winded` in `self`, replacing `tacCharge`) and `airTime` (after
   `fallPeakY`, for the landing slow-down); 4 was the melee press
   buffer, `meleeBuffer` at the end of `self`; 3 was the knife, i.e. cmd `slot` 2, `KNIFE_WIRE_INDEX`
@@ -1633,7 +1636,7 @@ same way, so a vanished client never lingers as a ghost.
 ```
 [ 3, tick, time, ack, phase, timeLeft, scoreAlpha, scoreBravo,
   self | 0,            // packPlayerState(state): full precision, PLAYER_STATE_FIELDS order
-  players,             // [[id, flags, x, y, z, yaw, pitch, weapon, health], ...]   every OTHER entity
+  players,             // [[id, flags, x, y, z, yaw, pitch, weapon, health, lean], ...]   every OTHER entity
   projectiles,         // [[id, kind, x, y, z, owner], ...]
   smokes,              // [[id, x, y, z, radius*10, until], ...]
   events,              // [[code, age, ...fields], ...] in emission order
@@ -1642,6 +1645,9 @@ same way, so a vanished client never lingers as a ghost.
 
 - Positions are integers in **centimetres**, angles integers in **milliradians** (except inside
   `self`, which is exact). `health` in `players` is `ceil(health)`.
+- `lean` in `players` = `round(lean × 100)` (−100 .. 100; a dead player's row carries 0, since
+  `killPlayerState` zeroes it). `unpackPublicPlayer` gives `lean = lean / 100`, and 0 for a row
+  without the element. The client interpolates it into `RemotePlayerView.lean` (7.5).
 - `ack` = `state.lastSeq` of the recipient (the last cmd applied). `self` is that state.
 - `players` contains every other player that currently has an entity, alive or dead (dead = no
   `PFLAG.ALIVE`; position = where the body fell). A player with no entity (still loading) is absent.
@@ -1724,9 +1730,9 @@ export function readCmd(arr, out: InputCmd) -> boolean                // validat
 export function packPlayerState(state) -> any[]                       // exact
 export function unpackPlayerState(arr, out = createPlayerState()) -> PlayerState
 export const PLAYER_STATE_WIRE_LENGTH
-export function packPublicPlayer(pub) -> number[]
-export function packPublicFromState(state, flags) -> number[]         // flags = playerFlags(state, firing); weapon = heldWeaponWireIndex(heldWeaponId(state))
-export function unpackPublicPlayer(arr, out = {}) -> PublicPlayerState
+export function packPublicPlayer(pub) -> number[]                     // 10 elements: [..., health, round(lean × 100)]
+export function packPublicFromState(state, flags) -> number[]         // flags = playerFlags(state, firing); weapon = heldWeaponWireIndex(heldWeaponId(state)); lean × 100
+export function unpackPublicPlayer(arr, out = {}) -> PublicPlayerState  // lean = arr[9] / 100, 0 when absent (a 9-element row)
 export function packProjectile(p) / unpackProjectile(arr)
 export function packSmoke(s) / unpackSmoke(arr)
 export function packScoreRow(r) / unpackScoreRow(arr)
@@ -3045,8 +3051,11 @@ respawn, or the server having coasted a starved player (6.3). `game` registers t
 
 **Remote interpolation.** `renderTime = serverTime − interpDelay`. Each remote player is
 interpolated between the two snapshots around `renderTime` (position linear, angles shortest-arc,
-flags / weapon / health from the older one), extrapolated at most `MAX_EXTRAPOLATE_MS` when
-starved, then held. Velocity is the finite difference of the two snapshots.
+`lean` linear, flags / weapon / health from the older one), extrapolated at most
+`MAX_EXTRAPOLATE_MS` when starved, then held (the lean holds the older snapshot's value while
+coasting or starved; a fresh record starts at 0). Velocity is the finite difference of the two
+snapshots. Tracer clipping and the crosshair target test `rayVsPlayer(…, v.yaw, v.lean)`: the body
+as drawn, leaned or not.
 
 `interpDelay` adapts to the connection so that interpolation always has data:
 `target = clamp(downLag + 2 × (1000 / SNAPSHOT_RATE), INTERP_DELAY_MS, INTERP_DELAY_MAX_MS)` where

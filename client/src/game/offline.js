@@ -13,7 +13,7 @@ import { defaultRoomSettings } from '../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT, weaponIndex, equipmentIndex, causeIndex, meleeParams } from '../../../shared/weapons.js';
 import { computeDamage, explosionDamage, meleeDamage, meleeTarget } from '../../../shared/ballistics.js';
 import { resetForSpawn, killPlayerState, createPlayerState } from '../../../shared/playerState.js';
-import { chestHeight, headHeight, eyeHeight } from '../../../shared/pose.js';
+import { chestHeight, headHeight, getEyePos } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
 import { createRayHit, createMoveResult } from '../../../shared/sim/world.js';
 import { loadMap, defaultMapId } from '../../../shared/maps/index.js';
@@ -37,6 +37,7 @@ export function createOfflineAuthority(g) {
   const smokes = [];
   const stamp = { tick: 0, time: 0 };
   const dir = { x: 0, y: 0, z: -1 };
+  const eye = { x: 0, y: 0, z: 0 };
   const ray = createRayHit();
   /** Per-shot damage tally: [dummy, damage, best pellet damage, zone, x, y, z]. */
   const tally = [];
@@ -99,7 +100,7 @@ export function createOfflineAuthority(g) {
       rows.set(id, { id, kills: 0, deaths: 0, assists: 0, score: 0, ping: 0, streak: 0 });
       dummies.push({
         id, name: `Target ${i + 1}`, team, isBot: true, enemy: team !== TEAM.ALPHA, alive: true, x: sp.x, y: sp.y, z: sp.z, vx: 0, vy: 0, vz: 0,
-        yaw: sp.yaw, pitch: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, weaponId: kit.primary, health: HEALTH_MAX,
+        yaw: sp.yaw, pitch: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, weaponId: kit.primary, health: HEALTH_MAX, lean: 0,
         home: sp, respawnAt: 0, prot: 0, hurtAt: -1e9,
       });
     }
@@ -259,9 +260,11 @@ export function createOfflineAuthority(g) {
     const s = local();
     const kind = s.meleeKind;
     const reach = meleeParams(kind).reach;
-    const ex = s.x;
-    const ey = s.y + eyeHeight(s.crouchT);
-    const ez = s.z;
+    // The eye the server strikes from: getEyePos, the leaned eye (CONTRACT 5.2 rule 14).
+    getEyePos(eye, s);
+    const ex = eye.x;
+    const ey = eye.y;
+    const ez = eye.z;
     dirFromAngles(dir, s.yaw, s.pitch);
     const ax = dir.x;
     const ay = dir.y;
