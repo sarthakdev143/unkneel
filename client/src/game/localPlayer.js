@@ -67,12 +67,17 @@ export function createLocalPlayer(g) {
       g.rig.feel.onFootstep();
     } else if (name === EV.LOCAL_MELEE) {
       // The strike guesses what it meets (meleeFeel.js): the kick lands now, and the viewmodel's
-      // hit-stop reads the guess as `hit`, a round trip before the server's answer.
+      // hit-stop reads the guess as `hit` (audio: `hit` and `surface`), a round trip before the
+      // server's answer.
       payload.kind = cur.meleeKind;
       if (payload.stage === 'start') {
         g.melee.onStart();
         payload.hit = HIT_KIND.NONE;
-      } else payload.hit = g.melee.onStrike(cur);
+        payload.surface = '';
+      } else {
+        payload.hit = g.melee.onStrike(cur);
+        payload.surface = g.melee.strikeSurface();
+      }
     }
     g.emit(name, payload);
   }

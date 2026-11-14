@@ -22,6 +22,8 @@ const STAB_STRIKE = meleeParams(MELEE_KIND.STAB).strikeDelay;
 const STAB_LEAD = STAB_STRIKE - KNIFE_STAB_THRUST;
 /** Seconds after another player's swing starts sounding (its strike) that what the blade met is heard. */
 const REMOTE_HIT_DELAY = 0.06;
+/** No strike guess waiting for its answer. */
+const NO_GUESS = -1;
 /** The local player's knife kill: a lower, quieter second push of the blade under the flesh hit. */
 const KILL_ACCENT = { gain: 0.5, rate: 0.62, delay: 0.035 };
 
@@ -105,6 +107,11 @@ export function createWiring(deps) {
   let lastShellAt = 0;
   let lastKillAt = -10;
   let swingAt = -10; // when the local player's last swing started (deps.now())
+  // The local strike's guess of what the blade met (LOCAL_MELEE 'strike'), waiting for its answer:
+  // HIT_KIND.*, or NO_GUESS once answered or when a new swing begins. Scalars: nothing is allocated.
+  let guessHit = NO_GUESS;
+  let guessSurface = '';
+  let guessKind = -1;
   let nextMedalAt = 0;
   let localStepCount = 0;
   let insertAt = 0; // seconds into the local reload at which the ammo went in
@@ -246,6 +253,7 @@ export function createWiring(deps) {
   on(EV.LOCAL_SWITCH, (ev) => {
     if (ev.stage === 'holster') {
       player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05);
+      player.cancelGroup(GROUP.MELEE_LOCAL, 0.05);
       player.flat(sounds.holster);
     } else if (ev.stage === 'draw') {
       player.flat(ev.toId === MELEE.id ? sounds.knifeDraw : handling[ev.toId]?.draw);
@@ -253,14 +261,26 @@ export function createWiring(deps) {
   });
   on(EV.LOCAL_ADS, (ev) => player.flat(ev.on ? sounds.adsIn : sounds.adsOut));
   // The local swing sounds from its start: the slash and the quick melee at once, the stab's thrust
-  // held through its wind-up so that it peaks on the strike. What the blade met waits for the
-  // server's answer (EV.MELEE below), which alone knows the surface and the kill: one answer per
-  // strike, so the predicted 'strike' adds nothing and no outcome is ever heard twice.
+  // held through its wind-up so that it peaks on the strike. What the blade met sounds on the
+  // strike's own guess (`hit`, `surface`: meleeFeel.js), with the hit-stop and the kick; the
+  // server's answer (EV.MELEE below) only corrects it, and brings the kill and a miss's tail.
   on(EV.LOCAL_MELEE, (ev) => {
-    if (ev.stage !== 'start') return;
-    swingAt = deps.now();
-    if (ev.kind === MELEE_KIND.STAB) player.flat(sounds.stab, 1, 1, STAB_LEAD, GROUP.MELEE_LOCAL);
-    else player.flat(sounds.swing);
+    if (ev.stage === 'start') {
+      swingAt = deps.now();
+      guessHit = NO_GUESS; // an answer still on its way for the last swing must not meet this one's guess
+      if (ev.kind === MELEE_KIND.STAB) player.flat(sounds.stab, 1, 1, STAB_LEAD, GROUP.MELEE_LOCAL);
+      else player.flat(sounds.swing);
+      return;
+    }
+    guessHit = typeof ev.hit === 'number' ? ev.hit : HIT_KIND.NONE;
+    guessSurface = ev.surface || '';
+    guessKind = ev.kind;
+    if (guessHit === HIT_KIND.PLAYER) {
+      player.flat(sounds.knifeFlesh);
+    } else if (guessHit === HIT_KIND.WORLD) {
+      const k = knifeBySurface.get(guessSurface) || knifeUnknown;
+      player.flat(k.rec, k.gain, k.rate);
+    }
   });
   on(EV.LOCAL_EQUIP, (ev) => {
     if (ev.stage === 'cook') player.flat(sounds.pin);
@@ -282,10 +302,22 @@ export function createWiring(deps) {
     }
     const stab = ev.kind === MELEE_KIND.STAB;
     if (ev.local) {
-      // A miss's tail takes over from the swing's cut (the stab's strike), measured from the
-      // swing's start: on time when the answer comes at once (offline, LAN), at once when it is later.
-      const late = ev.hit === HIT_KIND.NONE ? Math.max(0, swingAt + (stab ? STAB_STRIKE : KNIFE_SWING_CUT) - deps.now()) : 0;
-      player.flat(hitRec, gain, rate, late);
+      // The answer about the strike the guess is waiting for (same kind, not answered yet, no
+      // later swing begun): it is heard only where it differs from the guess.
+      const ours = guessHit !== NO_GUESS && ev.kind === guessKind;
+      const guessed = guessHit;
+      if (ours) guessHit = NO_GUESS;
+      if (ours && ev.hit === HIT_KIND.NONE) {
+        // A miss (whatever was guessed: a guessed hit cannot be taken back): its tail takes over from
+        // the swing's cut (the stab's strike), measured from the swing's start: on time when the
+        // answer comes at once (offline, LAN), at once when it is later.
+        player.flat(hitRec, 1, 1, Math.max(0, swingAt + (stab ? STAB_STRIKE : KNIFE_SWING_CUT) - deps.now()));
+      } else if (ours && (ev.hit !== guessed || (ev.hit === HIT_KIND.WORLD && ev.surface !== guessSurface))) {
+        // The guess was wrong: what the blade really met, late.
+        player.flat(hitRec, gain, rate);
+      }
+      // An answer whose swing is over (answered already, or a later swing has begun) adds nothing
+      // but its kill, which always comes from the answer.
       if (ev.kill && ev.hit === HIT_KIND.PLAYER) player.flat(sounds.knifeFlesh, KILL_ACCENT.gain, KILL_ACCENT.rate, KILL_ACCENT.delay);
     } else {
       // Another player's strike: its swing where it stands (its own thrust for a stab), sounding from

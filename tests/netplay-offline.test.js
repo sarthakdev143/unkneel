@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx } from '../client/src/game/dev/harness.js';
 import { EV } from '../shared/events.js';
-import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION, KNIFE_SLOT } from '../shared/constants.js';
+import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION, KNIFE_SLOT, RAY } from '../shared/constants.js';
 import { EQUIPMENT, WEAPONS } from '../shared/weapons.js';
 import { loadMap } from '../shared/maps/index.js';
-import { createWorld } from '../shared/sim/world.js';
+import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
 
 const sim = simStatus();
@@ -202,6 +202,9 @@ test('offline: wounds regenerate; the knife kills in one strike', { skip: needSi
   assert.deepEqual([melee.local, melee.hit, melee.victimId], [true, HIT_KIND.PLAYER, enemy.id]);
   assert.equal(enemy.alive, false);
   assert.equal(h.last(EV.KILL).cause, 'knife');
+  // The strike's own guess (what the audio plays at once) names what the answer names.
+  const guessOf = () => h.last(EV.LOCAL_MELEE);
+  assert.deepEqual([guessOf().stage, guessOf().hit, guessOf().surface], ['strike', melee.hit, melee.surface]);
   // A swing at nothing reports a miss; at a wall, the surface.
   game.teleport(OPEN.x, OPEN.y, OPEN.z, 0, 0);
   o.run(60);
@@ -210,6 +213,28 @@ test('offline: wounds regenerate; the knife kills in one strike', { skip: needSi
   assert.ok([HIT_KIND.NONE, HIT_KIND.WORLD].includes(h.last(EV.MELEE).hit));
   assert.equal(h.last(EV.MELEE).victimId, 0);
   assert.equal(h.last(EV.MELEE).kill, false);
+  assert.deepEqual([guessOf().hit, guessOf().surface], [h.last(EV.MELEE).hit, h.last(EV.MELEE).surface]);
+  // Into a wall: the guess and the answer name the same surface, so the answer adds no second hit.
+  // The nearest wall straight out from the open spot, at eye height; stand 1.2 m from it, facing it.
+  const rh = createRayHit();
+  let wall = null;
+  for (let i = 0; i < 16; i++) {
+    const yaw = (i * Math.PI) / 8;
+    const dx = -Math.sin(yaw);
+    const dz = -Math.cos(yaw);
+    if (world.raycast(OPEN.x, OPEN.y + 1.62, OPEN.z, dx, 0, dz, 60, RAY.BULLET, rh) && rh.t > 2 && (!wall || rh.t < wall.t)) {
+      wall = { t: rh.t, yaw, x: OPEN.x + dx * (rh.t - 1.2), z: OPEN.z + dz * (rh.t - 1.2) };
+    }
+  }
+  assert.ok(wall, 'a wall in sight of the open spot');
+  game.teleport(wall.x, OPEN.y, wall.z, wall.yaw, 0);
+  o.run(60);
+  o.run(1, BUTTON.MELEE);
+  o.run(20);
+  const wallHit = h.last(EV.MELEE);
+  assert.equal(wallHit.hit, HIT_KIND.WORLD, 'the wall is met');
+  assert.ok(wallHit.surface.length > 0);
+  assert.deepEqual([guessOf().stage, guessOf().hit, guessOf().surface], ['strike', HIT_KIND.WORLD, wallHit.surface]);
 });
 
 test('offline: the knife slashes for 55 and stabs for 150; a slash in the back kills', { skip: needSim }, async () => {

@@ -44,6 +44,8 @@ const OUTCOMES = {
 };
 const UNCONFIRMED = new Set(['knife_predicted']);
 const hitOf = (outcome) => (outcome === 'miss' ? HIT_KIND.NONE : outcome === 'wall' ? HIT_KIND.WORLD : HIT_KIND.PLAYER);
+/** The scripted wall is concrete, in the guess (LOCAL_MELEE 'strike' `surface`) and the answer alike. */
+const surfaceOf = (outcome) => (outcome === 'wall' ? 'concrete' : '');
 
 /** Knife scripts start with the knife out; these two with its draw running. */
 const KNIFE_DRAWN = new Set(['knife_draw', 'knife_combo']);
@@ -188,8 +190,10 @@ export function createDriver(stageCtx, opts) {
   const emitter = createSimEventEmitter((name, payload) => {
     // The strike's own prediction, as the game adds it (here: what the script says it meets).
     if (name === EV.LOCAL_MELEE) {
+      const outcome = payload.stage === 'strike' && knife ? (OUTCOMES[script] || [])[strikes] || 'miss' : 'miss';
       payload.kind = cur.meleeKind;
-      payload.hit = payload.stage === 'strike' && knife ? hitOf((OUTCOMES[script] || [])[strikes] || 'miss') : HIT_KIND.NONE;
+      payload.hit = hitOf(outcome);
+      payload.surface = surfaceOf(outcome);
     }
     events.emit(name, payload);
   });
@@ -207,7 +211,7 @@ export function createDriver(stageCtx, opts) {
     const outcome = (OUTCOMES[script] || [])[strikes++] || 'miss';
     if (UNCONFIRMED.has(script)) return;
     pMelee.hit = hitOf(outcome);
-    pMelee.surface = outcome === 'wall' ? 'concrete' : '';
+    pMelee.surface = surfaceOf(outcome);
     pMelee.victimId = pMelee.hit === HIT_KIND.PLAYER ? 2 : 0;
     pMelee.kill = outcome === 'kill';
     pMelee.kind = cur.meleeKind;

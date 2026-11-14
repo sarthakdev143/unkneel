@@ -14,6 +14,7 @@ import { meleeParams } from '../../../shared/weapons.js';
 import { meleeTarget } from '../../../shared/ballistics.js';
 import { isMeleeSwinging } from '../../../shared/sim/weaponSim.js';
 import { createRayHit } from '../../../shared/sim/world.js';
+import { getSurfaceByIndex } from '../../../shared/materials.js';
 import { eyeHeight } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
 
@@ -45,6 +46,8 @@ export function createMeleeFeel(g) {
   const ray = createRayHit();
   /** This swing has kicked the camera already (its guess, or the server's answer). */
   let kicked = false;
+  /** The SurfaceId of the last guess's world hit ('' unless it was the world), as the answer names it. */
+  let surface = '';
 
   const firstPerson = () => g.local.hasEntity() && g.local.cur.alive && g.rig.getMode() === 'first';
 
@@ -55,10 +58,11 @@ export function createMeleeFeel(g) {
 
   /**
    * What the strike of `state` (its meleeKind, eye and aim at the strike tick) meets, by the
-   * server's rule: an enemy as drawn, else the world, else nothing.
+   * server's rule: an enemy as drawn, else the world (its surface: `strikeSurface()`), else nothing.
    * @returns {number} HIT_KIND.*
    */
   function predict(state) {
+    surface = '';
     const world = g.ctx.world;
     // As the server: once the match is over a strike meets nothing.
     if (!world || g.phase === PHASE.POST) return HIT_KIND.NONE;
@@ -80,12 +84,20 @@ export function createMeleeFeel(g) {
       n++;
     }
     if (meleeTarget(knife, world, kind, ex, ey, ez, dir.x, dir.y, dir.z, xs, ys, zs, crouch, n) >= 0) return HIT_KIND.PLAYER;
-    if (world.raycast(ex, ey, ez, dir.x, dir.y, dir.z, meleeParams(kind).reach, RAY.BULLET, ray)) return HIT_KIND.WORLD;
+    if (world.raycast(ex, ey, ez, dir.x, dir.y, dir.z, meleeParams(kind).reach, RAY.BULLET, ray)) {
+      // The id the answer will carry for this wire index (serverEvents.js surfaceId).
+      surface = getSurfaceByIndex(ray.surface).id;
+      return HIT_KIND.WORLD;
+    }
     return HIT_KIND.NONE;
   }
 
   return {
     predict,
+    /** The SurfaceId the last guess's blade met in the world, '' when it met a body or nothing. */
+    strikeSurface() {
+      return surface;
+    },
     /** A swing of the local player began (LOCAL_MELEE 'start'). */
     onStart() {
       kicked = false;

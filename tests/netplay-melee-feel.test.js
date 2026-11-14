@@ -46,6 +46,7 @@ test('melee feel: a body in reach is a predicted hit that kicks once; the confir
   const { cur, kicks, feel } = game([body(0, -1.2)]);
   feel.onStart();
   assert.equal(feel.onStrike(cur), HIT_KIND.PLAYER);
+  assert.equal(feel.strikeSurface(), '', 'a body is no surface');
   assert.deepEqual(kicks, [[1.2, knifeKickYaw(MELEE_KIND.SLASH, true)]]);
   feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
   assert.equal(kicks.length, 1, 'the server agreeing does not kick again');
@@ -57,6 +58,11 @@ test('melee feel: the world in reach is a predicted hit; nobody and nothing is a
   wall.feel.onStart();
   assert.equal(wall.feel.onStrike(wall.cur), HIT_KIND.WORLD);
   assert.equal(wall.kicks.length, 1);
+  assert.equal(wall.feel.strikeSurface(), 'concrete', 'the guess names what it met as the answer will (its SurfaceId)');
+  // the next guess forgets it: a swing at nothing, or at a body, met no surface
+  wall.cur.yaw = 0;
+  assert.equal(wall.feel.onStrike(wall.cur), HIT_KIND.NONE);
+  assert.equal(wall.feel.strikeSurface(), '');
   // Facing -Z with nobody there; a teammate and a dead enemy do not count.
   const empty = game([body(0, -1.2, { enemy: false }), body(0.2, -1, { alive: false })]);
   empty.feel.onStart();

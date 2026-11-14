@@ -6,14 +6,14 @@ import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
 import { HIT_KIND, KNIFE_SLOT, MELEE_KIND, PHASE } from '../shared/constants.js';
 import { MELEE, WEAPONS, meleeParams } from '../shared/weapons.js';
-import { SURFACES, SURFACE_IDS } from '../shared/materials.js';
+import { IMPACT_CLASSES, SURFACES, SURFACE_IDS } from '../shared/materials.js';
 import { createShotEvent } from '../shared/simEvents.js';
 import { createBank } from '../client/src/audio/bank.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring } from '../client/src/audio/wiring.js';
 import { createAudio } from '../client/src/audio/index.js';
 import {
-  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_STAB_THRUST, KNIFE_SWING_CUT,
+  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT,
 } from '../client/src/audio/mix.js';
 
 /** A graph that records what it is asked to start instead of making sound. */
@@ -384,11 +384,11 @@ test('wiring: a knife hit picks its sound by surface; a miss whooshes; the stab 
   w.events.emit(EV.LOCAL_SWITCH, { stage: 'draw', fromId: MELEE.id, toId: 'p9', slot: 1 });
   assert.equal(idOf(w.bank, last()), 'draw:pistol');
 
-  // the slash and the quick melee swing at once; the predicted strike adds nothing (the answer brings the hit)
+  // the slash and the quick melee swing at once; a strike that guesses a miss adds nothing yet
   for (const kind of [MELEE_KIND.SLASH, MELEE_KIND.QUICK]) {
     const n = w.graph.started.length;
-    w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind, hit: HIT_KIND.NONE });
-    w.events.emit(EV.LOCAL_MELEE, { stage: 'strike', kind, hit: HIT_KIND.WORLD });
+    w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind, hit: HIT_KIND.NONE, surface: '' });
+    w.events.emit(EV.LOCAL_MELEE, { stage: 'strike', kind, hit: HIT_KIND.NONE, surface: '' });
     assert.deepEqual(ids(since(n)), ['knife:swing'], `kind ${kind}`);
   }
   // the stab: its own heavier thrust, held through the wind-up so that its peak meets the strike
@@ -406,11 +406,17 @@ test('wiring: a knife hit picks its sound by surface; a miss whooshes; the stab 
   assert.equal(w.player.queued(), 1);
   w.events.emit(EV.LOCAL_DIED, {});
   assert.equal(w.player.queued(), 0);
+  // ... and so is one whose hands are put away (a holster)
+  w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.STAB, hit: HIT_KIND.NONE });
+  assert.equal(w.player.queued(), 1);
+  w.events.emit(EV.LOCAL_SWITCH, { stage: 'holster', fromId: MELEE.id, toId: 'hammer', slot: 0 });
+  assert.equal(w.player.queued(), 0, 'the holster cancels the waiting thrust');
 
-  // the server's answer about our own strike: what the blade met, never positional
-  const answer = (surface, hit = HIT_KIND.WORLD, extra = {}) => {
+  // the strike's guess: what the blade met, at once (with the hit-stop and the kick), never positional
+  const strike = (hit, surface) => {
+    w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE, surface: '' });
     const k = w.graph.started.length;
-    w.events.emit(EV.MELEE, { playerId: 1, local: true, hit, x: 0, y: 1.5, z: -1.5, surface, victimId: 0, kill: false, kind: MELEE_KIND.SLASH, ...extra });
+    w.events.emit(EV.LOCAL_MELEE, { stage: 'strike', kind: MELEE_KIND.SLASH, hit, surface });
     return since(k);
   };
   for (const [surface, id] of [
@@ -418,45 +424,20 @@ test('wiring: a knife hit picks its sound by surface; a miss whooshes; the stab 
     ['wood_planks', 'knife:wood'], ['wood_crate', 'knife:wood'], ['sandbag', 'knife:wood'], ['dirt', 'knife:wood'],
     ['concrete', 'knife:concrete'], ['brick', 'knife:concrete'], ['plaster', 'knife:concrete'], ['tile', 'knife:concrete'],
   ]) {
-    const s = answer(surface);
+    const s = strike(HIT_KIND.WORLD, surface);
     assert.deepEqual(ids(s), [id], surface);
     assert.equal(s[0].spatial, false, `${surface}: our own blade`);
   }
-  // every surface of the catalogue has one of the three, never the generic ring
-  const used = new Set();
-  for (const id of SURFACE_IDS) {
-    const k = knifeImpact(id);
-    assert.ok(['knife:metal', 'knife:wood', 'knife:concrete'].includes(k.id), `${id}: ${k.id}`);
-    assert.ok(k.gain > 0 && k.gain <= 1 && k.rate > 0.5 && k.rate < 2, `${id}: played as recorded or a shade off`);
-    used.add(k.id);
-  }
-  assert.equal(used.size, 3);
   // soft stuff takes the wood's thock deader and quieter than a crate
-  const crate = answer('wood_crate')[0];
-  const bag = answer('sandbag')[0];
+  const crate = strike(HIT_KIND.WORLD, 'wood_crate')[0];
+  const bag = strike(HIT_KIND.WORLD, 'sandbag')[0];
   assert.ok(bag.rate < crate.rate && bag.gain < crate.gain, 'a sandbag is duller than a crate');
   // a surface this client does not know: the generic blade on something hard
-  assert.deepEqual(ids(answer('')), ['knife:world']);
-  assert.deepEqual(ids(answer(undefined)), ['knife:world']);
-  // a body is flesh, a miss is the airy tail, never a hit
-  assert.deepEqual(ids(answer('', HIT_KIND.PLAYER, { victimId: 2 })), ['knife:flesh']);
-  // the tail takes over from the swing's cut, timed from the swing's start: on time when the answer
-  // comes with the strike (offline, LAN), at once when it comes later
-  w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE });
-  w.tick(meleeParams(MELEE_KIND.SLASH).strikeDelay);
-  const soon = answer('', HIT_KIND.NONE);
-  assert.deepEqual(ids(soon), ['knife:miss']);
-  const cutIn = KNIFE_SWING_CUT - meleeParams(MELEE_KIND.SLASH).strikeDelay;
-  assert.ok(cutIn > 0 && Math.abs(soon[0].when - (w.graph.ac.currentTime + cutIn)) < 1e-6, 'from the cut, not on top of it');
-  w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE });
-  w.tick(0.3);
-  const lateMiss = answer('', HIT_KIND.NONE);
-  assert.deepEqual(ids(lateMiss), ['knife:miss']);
-  assert.ok(Math.abs(lateMiss[0].when - w.graph.ac.currentTime) < 1e-9, 'a slow answer is not held back further');
-  // our kill: the flesh, and under it a lower, quieter push of the blade going home
-  const kill = answer('', HIT_KIND.PLAYER, { victimId: 2, kill: true });
-  assert.deepEqual(ids(kill), ['knife:flesh', 'knife:flesh']);
-  assert.ok(kill[1].rate < 0.8 && kill[1].gain < kill[0].gain * 0.7 && kill[1].when > kill[0].when, 'the accent is lower, quieter, a beat later');
+  assert.deepEqual(ids(strike(HIT_KIND.WORLD, '')), ['knife:world']);
+  assert.deepEqual(ids(strike(HIT_KIND.WORLD, undefined)), ['knife:world']);
+  // a body is flesh; a miss waits for the answer (its tail follows the cut)
+  assert.deepEqual(ids(strike(HIT_KIND.PLAYER, '')), ['knife:flesh']);
+  assert.deepEqual(ids(strike(HIT_KIND.NONE, '')), []);
 
   // another player's strike: the swing of its kind where it stands, then what it met
   const remote = (kind, hit, surface, kill = false) => {
@@ -479,6 +460,123 @@ test('wiring: a knife hit picks its sound by surface; a miss whooshes; the stab 
   assert.deepEqual(ids(remote(MELEE_KIND.QUICK, HIT_KIND.WORLD, 'wood_planks')), ['knife:swing', 'knife:wood']);
   assert.deepEqual(ids(remote(MELEE_KIND.SLASH, HIT_KIND.PLAYER, '', true)), ['knife:swing', 'knife:flesh'], 'no kill accent for someone else');
   assert.equal(w.player.queued(), 0);
+});
+
+test('wiring: the knife\'s answer only corrects the strike\'s guess: every outcome heard once, offline or online', () => {
+  const w = wire();
+  const ids = (list) => list.map((s) => idOf(w.bank, s));
+  const since = (n) => w.graph.started.slice(n);
+  const start = (kind = MELEE_KIND.SLASH) => w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind, hit: HIT_KIND.NONE, surface: '' });
+  const guess = (hit, surface = '', kind = MELEE_KIND.SLASH) => {
+    const k = w.graph.started.length;
+    w.events.emit(EV.LOCAL_MELEE, { stage: 'strike', kind, hit, surface });
+    return since(k);
+  };
+  const answer = (hit, surface = '', extra = {}) => {
+    const k = w.graph.started.length;
+    w.events.emit(EV.MELEE, {
+      playerId: 1, local: true, hit, x: 0, y: 1.5, z: -1.5, surface, victimId: hit === HIT_KIND.PLAYER ? 2 : 0, kill: false, kind: MELEE_KIND.SLASH, ...extra,
+    });
+    return since(k);
+  };
+
+  // offline and LAN: the answer comes on the strike's own tick and agrees; the swing, then its hit, once
+  for (const [hit, surface, id] of [[HIT_KIND.PLAYER, '', 'knife:flesh'], [HIT_KIND.WORLD, 'metal_plate', 'knife:metal'], [HIT_KIND.WORLD, 'wood_crate', 'knife:wood']]) {
+    const k = w.graph.started.length;
+    start();
+    guess(hit, surface);
+    answer(hit, surface);
+    assert.deepEqual(ids(since(k)), ['knife:swing', id], `${id}: exactly once`);
+  }
+  // online: the guess sounds with the blow; an answer that agrees a round trip later adds nothing
+  start();
+  assert.deepEqual(ids(guess(HIT_KIND.WORLD, 'concrete')), ['knife:concrete']);
+  w.tick(0.12);
+  assert.deepEqual(ids(answer(HIT_KIND.WORLD, 'concrete')), [], 'a matching answer plays nothing');
+  // a kill the guess saw coming: the answer adds only the accent, lower, quieter and a beat later
+  start();
+  const blow = guess(HIT_KIND.PLAYER);
+  const kill = answer(HIT_KIND.PLAYER, '', { kill: true });
+  assert.deepEqual(ids(kill), ['knife:flesh']);
+  assert.ok(kill[0].rate < 0.8 && kill[0].gain < blow[0].gain * 0.7 && kill[0].when > w.graph.ac.currentTime, 'the accent, not the hit again');
+
+  // the guess was wrong: the answer is the correction
+  start();
+  assert.deepEqual(ids(guess(HIT_KIND.NONE)), []);
+  assert.deepEqual(ids(answer(HIT_KIND.PLAYER)), ['knife:flesh'], 'a hit the guess missed is still heard');
+  start();
+  guess(HIT_KIND.PLAYER);
+  assert.deepEqual(ids(answer(HIT_KIND.WORLD, 'concrete')), ['knife:concrete'], 'a wall, not the body it guessed');
+  start();
+  guess(HIT_KIND.WORLD, 'metal_plate');
+  assert.deepEqual(ids(answer(HIT_KIND.WORLD, 'wood_planks')), ['knife:wood'], 'another surface');
+  start();
+  guess(HIT_KIND.WORLD, 'concrete');
+  const killFix = answer(HIT_KIND.PLAYER, '', { kill: true });
+  assert.deepEqual(ids(killFix), ['knife:flesh', 'knife:flesh'], 'the body it met, and its kill');
+  // a confirmed miss after a guessed hit adds only the tail
+  start();
+  guess(HIT_KIND.WORLD, 'concrete');
+  w.tick(0.3);
+  const whiff = answer(HIT_KIND.NONE);
+  assert.deepEqual(ids(whiff), ['knife:miss']);
+  assert.ok(Math.abs(whiff[0].when - w.graph.ac.currentTime) < 1e-9);
+
+  // a guessed and confirmed miss: the tail takes over from the swing's cut, timed from the swing's
+  // start: on time when the answer comes with the strike (offline, LAN), at once when it is later
+  start();
+  w.tick(meleeParams(MELEE_KIND.SLASH).strikeDelay);
+  guess(HIT_KIND.NONE);
+  const soon = answer(HIT_KIND.NONE);
+  assert.deepEqual(ids(soon), ['knife:miss']);
+  const cutIn = KNIFE_SWING_CUT - meleeParams(MELEE_KIND.SLASH).strikeDelay;
+  assert.ok(cutIn > 0 && Math.abs(soon[0].when - (w.graph.ac.currentTime + cutIn)) < 1e-6, 'from the cut, not on top of it');
+  start();
+  w.tick(0.3);
+  guess(HIT_KIND.NONE);
+  const lateMiss = answer(HIT_KIND.NONE);
+  assert.deepEqual(ids(lateMiss), ['knife:miss']);
+  assert.ok(Math.abs(lateMiss[0].when - w.graph.ac.currentTime) < 1e-9, 'a slow answer is not held back further');
+
+  // an answer whose swing is over never meets the next swing's guess: answered twice, or late
+  start();
+  guess(HIT_KIND.PLAYER);
+  assert.deepEqual(ids(answer(HIT_KIND.PLAYER)), []);
+  assert.deepEqual(ids(answer(HIT_KIND.PLAYER)), [], 'a second answer finds no guess');
+  start();
+  guess(HIT_KIND.PLAYER); // its answer is still on the way when the next swing starts
+  start();
+  const stale = answer(HIT_KIND.PLAYER, '', { kill: true });
+  assert.deepEqual(ids(stale), ['knife:flesh'], 'the old swing\'s kill still has its accent');
+  assert.ok(stale[0].rate < 0.8, 'and nothing else');
+  assert.deepEqual(ids(guess(HIT_KIND.WORLD, 'concrete')), ['knife:concrete'], 'the new swing guesses for itself');
+  assert.deepEqual(ids(answer(HIT_KIND.WORLD, 'concrete')), [], 'and its own answer still matches');
+  // an answer about another kind of swing is not this one's (its guess waits for its own answer)
+  start(MELEE_KIND.STAB);
+  guess(HIT_KIND.PLAYER, '', MELEE_KIND.STAB);
+  assert.deepEqual(ids(answer(HIT_KIND.NONE, '', { kind: MELEE_KIND.SLASH })), []);
+  assert.deepEqual(ids(answer(HIT_KIND.PLAYER, '', { kind: MELEE_KIND.STAB })), []);
+});
+
+test('mix: every impact class has its own knife sound, and every surface gets its class\'s', () => {
+  // The class a knife hit is chosen by, and the sound chosen for each (a missing class would fall
+  // back to stone silently, so each is named here).
+  const EXPECTED = {
+    metal: 'knife:metal', glass: 'knife:metal', stone: 'knife:concrete', plaster: 'knife:concrete',
+    wood: 'knife:wood', dirt: 'knife:wood', sand: 'knife:wood', rubber: 'knife:wood', soft: 'knife:wood',
+  };
+  const classes = IMPACT_CLASSES.filter((c) => c !== 'flesh');
+  assert.deepEqual(Object.keys(EXPECTED).sort(), [...classes].sort(), 'every impact class but flesh is named');
+  for (const cls of classes) {
+    assert.ok(Object.hasOwn(KNIFE_IMPACT, cls), `${cls} has a knife sound of its own`);
+    assert.equal(KNIFE_IMPACT[cls].id, EXPECTED[cls], cls);
+    const k = KNIFE_IMPACT[cls];
+    assert.ok(k.gain > 0 && k.gain <= 1 && k.rate > 0.5 && k.rate < 2, `${cls}: played as recorded or a shade off`);
+  }
+  for (const id of SURFACE_IDS) assert.equal(knifeImpact(id).id, EXPECTED[SURFACES[id].impact], id);
+  assert.equal(new Set(SURFACE_IDS.map((id) => knifeImpact(id).id)).size, 3, 'the catalogue uses all three');
+  assert.equal(knifeImpact('').id, 'knife:world');
+  assert.equal(knifeImpact(undefined).id, 'knife:world');
 });
 
 test('wiring: movement, hits, grenades and match flow', () => {
