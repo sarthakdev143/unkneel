@@ -192,6 +192,28 @@ test('leave: state is cleared first, then MATCH_CLOSED (if a match was active), 
   assert.deepEqual(lobbyOrder, ['left']);
 });
 
+test('sit out (I5): when the room moves on without the local player (sittingOut in roomState), the end screen closes into the lobby; the others are not affected', { skip: needSim }, () => {
+  const c = connectClient({ createGame, world, mapDef });
+  const result = { matchId: 1, mode: 'tdm', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.ALPHA, winnerId: 0, teamScores: [50, 3], rows: [], mvpId: 1, durationMs: 1, returnAt: 1 };
+  c.link.push({ t: S2C.MATCH_END, result });
+  c.frame();
+  assert.equal(c.h.getState(), 'postmatch');
+  // Someone else's room state says the local player sits out: nothing for them.
+  const other = c.server.roomState(1, 'match');
+  other.room.players = other.room.players.map((p) => ({ ...p, sittingOut: p.id !== 1 }));
+  c.link.push(other);
+  c.frame();
+  assert.equal(c.h.getState(), 'postmatch', 'another player sitting out changes nothing here');
+  const mine = c.server.roomState(1, 'match');
+  mine.room.players = mine.room.players.map((p) => ({ ...p, sittingOut: p.id === 1 }));
+  c.link.push(mine);
+  c.frame();
+  assert.equal(c.h.count(EV.MATCH_CLOSED), 1);
+  assert.equal(c.h.getState(), 'lobby', 'the room plays on; this player waits in its lobby');
+  assert.equal(c.game.getMatch(), null);
+  assert.equal(c.game.getResult(), null);
+});
+
 test('match flow: return to the lobby closes the match; the result outcome is relative to the local player', { skip: needSim }, () => {
   const c = connectClient({ createGame, world, mapDef });
   const result = { matchId: 1, mode: 'tdm', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.BRAVO, winnerId: 0, teamScores: [3, 50], rows: [], mvpId: 2, durationMs: 1, returnAt: 1 };

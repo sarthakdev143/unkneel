@@ -116,11 +116,9 @@ export function createLobbyScreen(ctx, shell) {
     field('Visibility', controls.isPublic.el),
     visibilityNote,
   ]);
-  const ending = h('div.sh-lobby__ending', null, [
-    h('div.sh-lobby__endingtitle', { text: 'Match ending' }),
-    h('p.sh-note', { text: 'The last match is wrapping up. This lobby opens for everyone as soon as it does.' }),
-    h('div.sh-lobby__endingbar', null, [h('span')]),
-  ]);
+  const endingTitle = h('div.sh-lobby__endingtitle', { text: 'Match ending' });
+  const endingNote = h('p.sh-note', { text: 'The last match is wrapping up. This lobby opens for everyone as soon as it does.' });
+  const ending = h('div.sh-lobby__ending', null, [endingTitle, endingNote, h('div.sh-lobby__endingbar', null, [h('span')])]);
   const briefTitle = h('span.bl-label');
   const briefText = h('p.sh-note');
   const setup = h('section.sh-lobby__setup.bl-panel.bl-panel--ticks.sh-block', { style: '--sh-i: 2', 'aria-label': 'Match setup' }, [
@@ -217,6 +215,14 @@ export function createLobbyScreen(ctx, shell) {
   // -------------------------------------------------------------- footer ---
   const statusLine = h('div.sh-lobby__status');
   const start = button('Start match', { variant: 'primary', size: 'lg', sound: 'confirm', iconEnd: 'arrow', onClick: () => emit(EV.UI_START_MATCH, {}) });
+  // Sitting the room's match out (the public requeue was cancelled, I5): join it whenever.
+  const join = button('Join match', {
+    variant: 'primary',
+    size: 'lg',
+    sound: 'confirm',
+    iconEnd: 'arrow',
+    onClick: () => emit(EV.UI_PLAY_AGAIN, { name: ctx.settings.get('callsign') || ctx.game.getPlayerName(ctx.game.getLocalId()) || '' }),
+  });
   // Not the host: READY in START's place (a toggle; the host sees how many are ready).
   const readyLabel = h('span', { text: 'Ready' });
   const readyBtn = h('button.bl-btn.bl-btn--lg.sh-lobby__ready', { type: 'button', data: { sound: 'toggle' }, onclick: () => emit(EV.UI_SET_READY, { ready: !meReady }) }, [icon('check'), readyLabel]);
@@ -227,7 +233,7 @@ export function createLobbyScreen(ctx, shell) {
       button('Settings', { variant: 'ghost', onClick: () => shell.openPanel('settings') }),
       button('Controls', { variant: 'ghost', onClick: () => shell.openPanel('controls') }),
     ]),
-    h('div.sh-lobby__footright', null, [statusLine, readyBtn, start]),
+    h('div.sh-lobby__footright', null, [statusLine, readyBtn, start, join]),
   ]);
 
   function render() {
@@ -236,6 +242,9 @@ export function createLobbyScreen(ctx, shell) {
     const you = ctx.game.getLocalId();
     const host = !!ctx.game.isHost();
     const isEnding = room.phase === 'match' && !ctx.game.getMatch();
+    const sittingOut = isEnding && !!room.players.find((p) => p.id === you)?.sittingOut;
+    setText(endingTitle, sittingOut ? 'Match in progress' : 'Match ending');
+    setText(endingNote, sittingOut ? 'You are sitting this one out. Join it whenever you like, or wait here for the next one.' : 'The last match is wrapping up. This lobby opens for everyone as soon as it does.');
     const s = room.settings;
     setText(code, room.code);
     setText(visibility, s.isPublic ? 'Public' : 'Private');
@@ -248,10 +257,12 @@ export function createLobbyScreen(ctx, shell) {
     const humans = room.players.filter((p) => !p.isBot).length;
     const summary = readySummary(room.players, room.hostId);
     meReady = !!room.players.find((p) => p.id === you)?.ready;
-    setText(statusLine, isEnding ? 'Waiting for the last match to finish' : host ? summary || `${plural(humans, 'player', 'players')} and ${plural(room.players.length - humans, 'bot', 'bots')} in the room` : meReady ? `Ready, waiting for ${hostName} to start` : `Waiting for ${hostName} to start`);
+    setText(statusLine, sittingOut ? 'Sitting this match out' : isEnding ? 'Waiting for the last match to finish' : host ? summary || `${plural(humans, 'player', 'players')} and ${plural(room.players.length - humans, 'bot', 'bots')} in the room` : meReady ? `Ready, waiting for ${hostName} to start` : `Waiting for ${hostName} to start`);
     setClass(start, 'is-hidden', !host || isEnding);
     start.disabled = !host || isEnding;
     setClass(readyBtn, 'is-hidden', host || isEnding);
+    setClass(join, 'is-hidden', !sittingOut);
+    join.disabled = !sittingOut;
     setClass(readyBtn, 'is-ready', meReady);
     setText(readyLabel, meReady ? 'Ready' : 'Ready up');
   }

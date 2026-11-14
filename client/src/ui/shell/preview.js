@@ -34,6 +34,7 @@ const VIEWS = {
   'lobby:guest': { state: 'lobby', host: false, chat: true, ready: [1], profile: { kind: 'guest', level: 6 } },
   'lobby:ffa': { state: 'lobby', mode: 'ffa' },
   'lobby:ending': { state: 'lobby', host: false, ending: true },
+  'lobby:sittingout': { state: 'lobby', host: false, ending: true, isPublic: true, sittingOut: true },
   'lobby:map': { state: 'lobby', chat: true, script: 'map' },
   loading: { state: 'loading', progress: 0.64 },
   'loading:ffa': { state: 'loading', mode: 'ffa', progress: 0.27 },
@@ -47,6 +48,7 @@ const VIEWS = {
   'postmatch:ffa': { state: 'postmatch', mode: 'ffa', outcome: 'defeat', progress: { won: false, kills: 12, assists: 0, frac: 0.55, firstOfDay: false, challenges: [] }, seek: 'end' },
   'postmatch:guest': { state: 'postmatch', outcome: 'victory', progress: { kind: 'guest', level: 2, frac: 0.4, kills: 9, assists: 3, streakDays: 1, challenges: [[0, 17, 25], [2, 1, 2]] }, profile: { kind: 'guest', level: 4, heldXp: 1400 }, seek: 'end' },
   'postmatch:requeue': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end+3000' },
+  'postmatch:cancelled': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end+3000', script: 'cancel' },
   'postmatch:private': { state: 'postmatch', outcome: 'defeat', host: false, progress: { won: false, kills: 14, assists: 5, frac: 0.2, challenges: [[0, 9, 23]] }, seek: 'end' },
   'postmatch:norewards': { state: 'postmatch', outcome: 'victory', progress: null, seek: 'end' },
   // live, not frozen: nothing for 3.5 s (the scoreboard takes the column), then the progress plays from the start
@@ -166,7 +168,7 @@ export const previews = {
         const b = buildTimeline(account.progress).steps.find((s) => s.kind === 'burst');
         seek = b ? String(Math.round(b.at + b.dur * 0.45)) : 'end';
       }
-      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, isPublic: view.isPublic, uiSeek: seek, ...account });
+      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, isPublic: view.isPublic, sittingOut: view.sittingOut, uiSeek: seek, ...account });
       const ctx = fixture.ctx;
       ctx.settings.set('callsign', view.callsign === undefined ? 'Vik' : view.callsign);
       if (view.map) fixture.room.settings.mapId = view.map;
@@ -205,6 +207,8 @@ export const previews = {
       if (view.script === 'ad') fixture.setAdState({ phase: 'watching', endsAt: Date.now() + 12400, error: '' });
       if (view.script === 'busy') fixture.setStatus('signing-in');
       if (view.script === 'slot2') root.querySelectorAll('.sh-slot')[1]?.click();
+      // The countdown starts on the screen's first frames: Cancel once it counts.
+      if (view.script === 'cancel') setTimeout(() => root.querySelector('.sh-post__actions .bl-btn')?.click(), 400);
       if (view.script === 'toasts') {
         shell.toast('Invite link copied. Anyone who opens it joins this room.', 'info', 600000);
         shell.toast('Room codes are 5 characters.', 'warn', 600000);

@@ -80,8 +80,9 @@ export function createSession(g) {
       if (prev.hostId !== room.hostId) bus.emit(EV.HOST_CHANGED, { id: room.hostId, name: g.getPlayerName(room.hostId), isYou: room.hostId === g.you });
     }
     bus.emit(EV.ROOM_STATE, { room, you: g.you });
-    // Back in the lobby while a match was known here: that match is over for this client.
-    if (g.match && room.phase === 'lobby') {
+    // Back in the lobby while a match was known here, or the room moved on to a match this player
+    // sits out (they cancelled the public requeue, I5): that match is over for this client.
+    if (g.match && (room.phase === 'lobby' || !!findIn(room.players, g.you)?.sittingOut)) {
       resetMatchState();
       bus.emit(EV.MATCH_CLOSED, {});
     }

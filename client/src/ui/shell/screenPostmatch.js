@@ -474,7 +474,11 @@ export function createPostmatchScreen(ctx, shell) {
 
   function cancelRequeue() {
     const consumed = requeue.cancel();
-    if (consumed) shell.sound('back');
+    if (consumed) {
+      shell.sound('back');
+      // I5: in a public room anyone's PLAY AGAIN moves the room on; this player sits that match out.
+      if (role === 'public') ctx.events.emit(EV.UI_SET_READY, { ready: false });
+    }
     paintAgain();
     return consumed;
   }
@@ -493,6 +497,9 @@ export function createPostmatchScreen(ctx, shell) {
       sub = 'The next match is loading';
     } else if (counting) {
       sub = `Next match in ${Math.ceil(left / 1000)}`;
+    } else if (role === 'public' && requeue.state === 'cancelled') {
+      label = 'Join next match';
+      sub = 'You sit the next one out';
     } else if (refused) {
       sub = "Couldn't start. Try again.";
     } else {

@@ -70,8 +70,8 @@ const BOTS = ['Marlow', 'Quill', 'Tessa', 'Brandt', 'Okoro', 'Vance', 'Sable'];
 function buildPlayers(mode, botCount, hostId) {
   const players = [];
   let id = 1;
-  for (const [name, loadout, ping] of HUMANS) players.push({ id: id++, name, team: 0, isBot: false, isHost: false, loadout, ping, loaded: false, ...CARDS[name], ready: false });
-  for (let i = 0; i < Math.min(botCount, BOTS.length); i++) players.push({ id, name: BOTS[i], team: 0, isBot: true, isHost: false, loadout: botLoadout(id++), ping: 0, loaded: false, ...BOT_CARD, ready: false });
+  for (const [name, loadout, ping] of HUMANS) players.push({ id: id++, name, team: 0, isBot: false, isHost: false, loadout, ping, loaded: false, ...CARDS[name], ready: false, sittingOut: false });
+  for (let i = 0; i < Math.min(botCount, BOTS.length); i++) players.push({ id, name: BOTS[i], team: 0, isBot: true, isHost: false, loadout: botLoadout(id++), ping: 0, loaded: false, ...BOT_CARD, ready: false, sittingOut: false });
   players.forEach((p, i) => {
     p.team = mode === 'tdm' ? (i % 2 === 0 ? TEAM.ALPHA : TEAM.BRAVO) : TEAM.NONE;
     p.isHost = p.id === hostId;
@@ -153,6 +153,8 @@ export function createFixture(stage, opts = {}) {
   let match = null;
   let result = null;
   const you = 1;
+  // The local player sat the room's running match out (I5).
+  if (opts.sittingOut) room.players.find((p) => p.id === you).sittingOut = true;
 
   const pushRoom = () => events.emit(EV.ROOM_STATE, { room, you });
   let profile = opts.profile === undefined ? makeProfile() : opts.profile;

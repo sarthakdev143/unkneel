@@ -641,6 +641,7 @@
  * @property {boolean} supporter supported the game (the Supporter badge)
  * @property {boolean} guest    a human playing without an account
  * @property {boolean} ready    ready for the next match (lobby / end screen); cleared when a match starts
+ * @property {boolean} sittingOut in the room but not in its running match: cancelled the public requeue (I5)
  */
 /**
  * @typedef {Object} RoomState  full lobby state, re-sent on every change
