@@ -13,12 +13,13 @@ import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPlayerState, resetForSpawn, createInputCmd, createSimOut, resetSimOut, heldWeaponId } from '../shared/playerState.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { reloadPlan } from '../client/src/view/reloads.js';
+import { reloadKind } from '../client/src/view/reloadPlans.js';
 import { evalTrack, evalScalar, spring, springStep, frame } from '../client/src/view/mathx.js';
 import { createSample, sampleState, ACT } from '../client/src/view/sample.js';
 import { createLayers } from '../client/src/view/layers.js';
 import { buildArm, fingerBindFrames, BONES_PER_ARM } from '../client/src/view/handGeo.js';
 import { POSES, POSE_SIZE, blendPose } from '../client/src/view/fingerPoses.js';
-import { tuningFor, KNIFE_TUNE, HIP_FOV } from '../client/src/view/tuning.js';
+import { tuningFor, KNIFE_TUNE, HIP_FOV, FREE, LOCK_BACK } from '../client/src/view/tuning.js';
 import { createActions, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIFE_TIP, KNIFE_CONTACT, KNIFE_FINISH_TIME } from '../client/src/view/actions.js';
 import { createActionPose } from '../client/src/view/choreo.js';
 import { createHitStop, HIT_STOP_MS } from '../client/src/view/hitStop.js';
@@ -76,6 +77,49 @@ test('empty reloads work the bolt between reloadEmptyAmmoAt and reloadEmptyTime'
       assert.ok(evalScalar(plan.bolt, def.reloadEmptyAmmoAt * 0.5) > 0.5, `${def.id}: locked open while the magazine is out`);
     }
     assert.equal(reloadPlan(def, false).bolt, null, `${def.id}: a tactical reload leaves the bolt alone`);
+  }
+});
+
+test('every gun reloads its own way', () => {
+  const want = { kr7: 'rifle', warden: 'marksman', vesper: 'smg', longbow: 'bolt', bulwark: 'box', p9: 'pistol' };
+  for (const id in want) assert.equal(reloadKind(WEAPONS[id]), want[id], id);
+  assert.equal(reloadKind({ id: 'x', reloadStyle: 'mag_smg' }), 'smg', 'an unknown gun falls back on its reload style');
+  for (const def of MAG_WEAPONS) {
+    for (const empty of [false, true]) assert.equal(reloadPlan(def, empty).kind, reloadKind(def), `${def.id}: the plan is built by its kind`);
+  }
+});
+
+test('reload beats: sorted, inside (0, T), mag_out before A, mag_in exactly at A, an action beat only on empty', () => {
+  for (const def of MAG_WEAPONS) {
+    for (const empty of [false, true]) {
+      const plan = reloadPlan(def, empty);
+      const name = `${def.id} ${empty ? 'empty' : 'tactical'}`;
+      const { A, T, beats } = plan;
+      assert.ok(Array.isArray(beats) && beats.length >= 2, `${name}: has beats`);
+      for (let i = 0; i < beats.length; i++) {
+        if (i > 0) assert.ok(beats[i].t >= beats[i - 1].t, `${name}: ${beats[i].id} after ${beats[i - 1].id}`);
+        assert.ok(beats[i].t > 0 && beats[i].t < T, `${name}: ${beats[i].id} at ${beats[i].t} inside (0, ${T})`);
+      }
+      const at = (id) => beats.find((b) => b.id === id);
+      assert.ok(at('mag_out') && at('mag_out').t < A, `${name}: mag_out before A`);
+      assert.ok(at('mag_in') && at('mag_in').t === A, `${name}: mag_in exactly at A`);
+      const action = beats.some((b) => b.id === 'charge' || b.id === 'release' || b.id === 'bolt_close');
+      assert.equal(action, empty, `${name}: an action beat ${empty ? 'on' : 'never on'} this reload`);
+      assert.ok(plan.homeKick > 0 && Number.isFinite(plan.homeKick), `${name}: homeKick`);
+      assert.ok(plan.strip[0] < plan.strip[1] && plan.strip[1] < A, `${name}: the strip accent lies before the insert`);
+    }
+  }
+});
+
+test('every hand target a plan names exists on that gun', () => {
+  for (const def of MAG_WEAPONS) {
+    const grips = tuningFor(def.id).grips;
+    for (const empty of [false, true]) {
+      const plan = reloadPlan(def, empty);
+      for (const rows of [plan.hand, plan.right]) {
+        for (const row of rows || []) assert.ok(row[2] in grips || row[2] in FREE, `${def.id} ${empty ? 'empty' : 'tactical'}: target "${row[2]}" exists`);
+      }
+    }
   }
 });
 

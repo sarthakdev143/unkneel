@@ -470,6 +470,42 @@ test('reload_fire: the trigger after the insert ends a magazine reload early; on
   }
 });
 
+/** How long a scripted reload of `def` runs: the shell gun loads 4 shells on `reload` and 6 plus the rack on `reload_empty`. */
+function reloadSeconds(def, empty) {
+  if (def.reloadType !== 'shell') return empty ? def.reloadEmptyTime : def.reloadTime;
+  const shells = empty ? def.magSize : def.magSize - Math.max(1, Math.floor(def.magSize / 3));
+  return def.reloadStartTime + shells * def.shellTime + (empty ? def.reloadEndEmptyTime : def.reloadEndTime);
+}
+
+/** Run a script on the stand-in rig to `until`, checking every frame's arms; then the magazine must be home and drawn. */
+function sweep(id, script, until) {
+  const { driver, vm, rig } = stage(id, script);
+  const ref = createWeaponRig(null, id);
+  driver.stepTo(until, (dt, fr) => {
+    vm.update(dt, fr);
+    for (const bone of ['arm0:2', 'arm1:2']) {
+      const p = rig.getObjectByName(bone).position;
+      assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z), `${id} ${script}: ${bone} finite at ${driver.time.toFixed(3)} s`);
+    }
+  });
+  const model = rig.children.find((c) => c.name === `viewmodel-weapon:${id}`);
+  const mag = model.userData.parts.mag;
+  if (mag) {
+    assert.ok(mag.position.distanceTo(ref.rest.mag.p) < 1e-6, `${id} ${script}: the magazine is seated at the end (${mag.position.distanceTo(ref.rest.mag.p)} m off)`);
+    assert.ok(mag.quaternion.angleTo(ref.rest.mag.q) < 1e-6, `${id} ${script}: the magazine sits square`);
+    assert.equal(mag.visible, true, `${id} ${script}: the magazine is drawn at the end`);
+  }
+  assert.ok(vm._dev.stats().calls <= 12, `${id} ${script}: in the draw budget`);
+  vm.dispose();
+}
+
+test('every reload, tactical and empty, poses finite hands on the stand-in rig and ends with the magazine seated', { skip }, () => {
+  for (const id of WEAPON_IDS) {
+    for (const script of ['reload', 'reload_empty']) sweep(id, script, reloadSeconds(WEAPONS[id], script === 'reload_empty') + 0.3);
+  }
+  sweep('kr7', 'reload_fire', WEAPONS.kr7.reloadAmmoAt + 0.4);
+});
+
 test('the revolver reload throws its empties and leaves the chambers empty until the loader seats', { skip }, () => {
   const { driver, vm, rig } = stage('judge', 'reload');
   const flying = [];

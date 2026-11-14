@@ -1,0 +1,263 @@
+// First-person magazine reloads, one plan per gun (CONTRACT 9.8): every gun
+// reloads the way that gun works. A plan is a set of tracks in seconds from
+// the start of the reload, each keyed to the sim's insert time A
+// (`reloadAmmoAt`, `reloadEmptyAmmoAt` on empty) and D = T - A, so the
+// magazine seats on the tick the rounds go in. `beats` are the moments a
+// sound belongs to (audio/mix.js keeps its own copy; a test holds them
+// together). The hand-fed weapons (shells, the revolver) are in
+// reloadsHand.js.
+
+import { EASE } from './mathx.js';
+import { LOCK_BACK } from './tuning.js';
+
+/** Which builder reloads a gun: by id, else by its reload style. */
+const KIND_BY_ID = Object.freeze({ kr7: 'rifle', warden: 'marksman', vesper: 'smg', longbow: 'bolt', bulwark: 'box', p9: 'pistol' });
+const KIND_BY_STYLE = Object.freeze({ mag_rifle: 'rifle', mag_smg: 'smg', mag_bolt: 'bolt', belt_box: 'box', mag_pistol: 'pistol' });
+
+/**
+ * @param {import('../../../shared/types.js').WeaponDef} def
+ * @returns {'rifle'|'marksman'|'smg'|'bolt'|'box'|'pistol'}
+ */
+export function reloadKind(def) {
+  return KIND_BY_ID[def.id] || KIND_BY_STYLE[def.reloadStyle] || 'rifle';
+}
+
+/** The plan every builder starts from: timings, flags, empty tracks, no beats. */
+function basePlan(def, empty, kind) {
+  const T = empty ? def.reloadEmptyTime : def.reloadTime;
+  const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+  return {
+    T,
+    A,
+    D: T - A,
+    kind,
+    pistol: kind === 'pistol',
+    box: kind === 'box',
+    boltGun: kind === 'bolt',
+    empty,
+    /** Where the magazine goes to be swapped, just under the frame (camera space). */
+    away: null,
+    /** Metres out along `drop`, tilt in degrees, 0..1 toward `away`. */
+    mag: null,
+    magHidden: null,
+    /** A heavy gun sags at the muzzle while only the firing hand holds it: [from, to] seconds. */
+    sag: null,
+    /** Support hand rows `[t0, t1, target, ease, arcX, arcY, arcZ]` (choreo.js kit.seq); `right`: the firing hand's. */
+    hand: null,
+    right: null,
+    /** 0..1 of the bolt's / slide's travel, of the manual bolt's lift. */
+    bolt: null,
+    lift: null,
+    /** 0..1 into the reload pose; the bolt-gun cant. */
+    gunW: null,
+    boltW: null,
+    /** The LMG's feed-cover slap (seconds, -1: none). */
+    slap: -1,
+    /** Scale of the gun's jolt when the bolt or slide goes home. */
+    homeKick: 1,
+    /** [from, to] seconds: the gun's jerk as the magazine leaves. */
+    strip: [0.24 * A, 0.42 * A],
+    /** @type {Array<{id: string, t: number}>} */
+    beats: [],
+  };
+}
+
+/** The last 0 m key of the magazine before it moves out: when it leaves the well. */
+function magLeaves(mag) {
+  for (let i = 1; i < mag.length; i++) if (mag[i][1] > 0) return mag[i - 1][0];
+  return 0;
+}
+
+function beat(p, id, t) {
+  p.beats.push({ id, t });
+}
+
+/** Sort the beats by time (stable, so beats on the same moment keep the order they were written in). */
+function sortBeats(p) {
+  p.beats.sort((a, b) => a.t - b.t);
+}
+
+// ------------------------------------------------------------------------------------
+// The plan every magazine gun shared before each got its own: magazine out to the pouch
+// and back, the support hand back to the fore-end, the bolt (charging handle) or slide on
+// an empty reload. The builders below start from it until each gun's own task replaces it.
+
+function legacy(p) {
+  const { A, D, empty, pistol, box, boltGun } = p;
+  const pullLen = box ? 0.17 : pistol ? 0.1 : 0.135;
+  p.away = pistol ? [-0.1, -0.42, -0.26] : box ? [-0.14, -0.33, -0.3] : [-0.2, -0.46, -0.24];
+
+  if (pistol) {
+    // Thumbed free: the empty magazine falls clear; the fresh one comes up in the hand.
+    p.mag = [
+      [0, 0, 0, 0, EASE.LIN],
+      [0.09 * A, 0, 0, 0, EASE.LIN],
+      [0.3 * A, 0.5, 14, 0, EASE.IN],
+      [0.32 * A, pullLen, 0, 1, EASE.LIN],
+      [0.5 * A, pullLen, -6, 1, EASE.LIN],
+      [0.82 * A, pullLen, -4, 0, EASE.IO],
+      [0.86 * A, pullLen * 0.9, 0, 0, EASE.LIN],
+      [A, 0, 0, 0, EASE.SNAP],
+    ];
+    p.magHidden = [0.24 * A, 0.5 * A];
+  } else if (box) {
+    // The ammunition box: unhooked and carried down out of the frame, a fresh one straight
+    // back up (under the frame for well under a second), then rocked onto its mount.
+    p.mag = [
+      [0, 0, 0, 0, EASE.LIN],
+      [0.22 * A, 0, 0, 0, EASE.LIN],
+      [0.33 * A, pullLen * 0.6, 6, 0, EASE.IN],
+      [0.45 * A, pullLen, 22, 1, EASE.IO],
+      [0.53 * A, pullLen, 16, 1, EASE.LIN],
+      [0.63 * A, pullLen * 0.75, 15, 0.06, EASE.IO],
+      [0.76 * A, pullLen * 0.55, 9, 0, EASE.IO],
+      [0.9 * A, pullLen * 0.3, -3, 0, EASE.IO],
+      [A, 0, 0, 0, EASE.SNAP],
+    ];
+    p.magHidden = [0.43 * A, 0.56 * A];
+  } else {
+    const a = [0.25, 0.36, 0.36, 0.5, 0.62, 0.83, 0.87];
+    p.mag = [
+      [0, 0, 0, 0, EASE.LIN],
+      [a[0] * A, 0, 0, 0, EASE.LIN],
+      [a[1] * A, pullLen, 10, 0, EASE.IN],
+      [a[3] * A, pullLen, 22, 1, EASE.IO],
+      [a[4] * A, pullLen, 16, 1, EASE.LIN],
+      [a[5] * A, pullLen * 0.92, 8, 0, EASE.IO],
+      [a[6] * A, pullLen * 0.85, 0, 0, EASE.IO],
+      [A, 0, 0, 0, EASE.SNAP],
+    ];
+    p.magHidden = [(a[3] - 0.02) * A, (a[4] + 0.03) * A];
+  }
+  p.sag = box ? [0.2 * A, 0.94 * A] : null;
+
+  const hand = [];
+  if (pistol) {
+    hand.push([0.06 * A, 0.3 * A, 'lowL', EASE.IO, -0.04, -0.02, 0.02]);
+    hand.push([0.4 * A, 0.46 * A, 'mag', EASE.IO, 0, 0, 0]);
+  } else {
+    hand.push([0.1 * A, (box ? 0.22 : 0.24) * A, 'mag', EASE.IO, -0.03, -0.03, 0.02]);
+  }
+  if (!empty || boltGun || pistol) {
+    // Back to the fore-end (the LMG's feed cover gets a slap on the way). An empty pistol only needs its slide dropped.
+    const to = boltGun && empty ? 0.3 : box ? 0.3 : 0.6;
+    hand.push([A + (boltGun ? 0.05 : 0.09) * D, A + to * D, box ? 'cover' : 'gripL', box ? EASE.IN : EASE.IO, -0.03, box ? 0.05 : -0.02, 0.02]);
+    if (box) hand.push([A + 0.42 * D, A + 0.86 * D, 'gripL', EASE.IO, -0.04, -0.02, 0.01]);
+  } else if (box) {
+    hand.push([A + 0.04 * D, A + 0.2 * D, 'cover', EASE.IN, -0.03, 0.05, 0.02]);
+    hand.push([A + 0.34 * D, A + 0.5 * D, 'bolt', EASE.IO, -0.03, -0.01, 0.02]);
+    hand.push([A + 0.7 * D, A + 0.92 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.01]);
+  } else {
+    hand.push([A + 0.05 * D, A + 0.31 * D, 'bolt', EASE.IO, -0.03, -0.01, 0.02]);
+    hand.push([A + 0.57 * D, A + 0.88 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.01]);
+  }
+  p.hand = hand;
+
+  if (empty && boltGun) {
+    // Manual bolt, worked by the firing hand once the magazine is in.
+    p.right = [
+      [A + 0.12 * D, A + 0.3 * D, 'bolt', EASE.IO, 0.02, 0.02, 0.01],
+      [A + 0.82 * D, A + 0.97 * D, 'gripR', EASE.IO, 0.02, 0.01, 0.01],
+    ];
+    p.lift = [
+      [0, 0, EASE.LIN],
+      [A + 0.3 * D, 0, EASE.LIN],
+      [A + 0.38 * D, 1, EASE.OUT],
+      [A + 0.72 * D, 1, EASE.LIN],
+      [A + 0.8 * D, 0, EASE.IN],
+    ];
+    p.bolt = [
+      [0, 0, EASE.LIN],
+      [A + 0.38 * D, 0, EASE.LIN],
+      [A + 0.52 * D, 1, EASE.OUT],
+      [A + 0.58 * D, 1, EASE.LIN],
+      [A + 0.72 * D, 0, EASE.SNAP],
+    ];
+    p.boltDone = A + 0.72 * D;
+  } else if (empty && pistol) {
+    // The firing thumb drops the slide stop: the slide runs home on the fresh magazine.
+    p.bolt = [
+      [0, LOCK_BACK, EASE.LIN],
+      [A + 0.36 * D, LOCK_BACK, EASE.LIN],
+      [A + 0.41 * D, 0, EASE.SNAP],
+    ];
+    p.boltDone = A + 0.41 * D;
+  } else if (empty) {
+    const p0 = box ? 0.52 : 0.33;
+    const p1 = box ? 0.64 : 0.47;
+    const rel = box ? 0.67 : 0.51;
+    p.bolt = [
+      [0, LOCK_BACK, EASE.LIN],
+      [A + p0 * D, LOCK_BACK, EASE.LIN],
+      [A + p1 * D, 1, EASE.OUT],
+      [A + rel * D, 1, EASE.LIN],
+      [A + (rel + 0.04) * D, 0, EASE.SNAP],
+    ];
+    p.boltDone = A + (rel + 0.04) * D;
+  }
+
+  const outAt = empty ? (boltGun ? 0.1 : box ? 0.72 : pistol ? 0.5 : 0.62) : box ? 0.5 : 0.18;
+  const outEnd = empty && boltGun ? 0.26 : 0.97;
+  p.gunW = [
+    [0, 0, EASE.LIN],
+    [(pistol ? 0.14 : 0.17) * A, 1, EASE.IO],
+    [A + outAt * D, 1, EASE.LIN],
+    [A + outEnd * D, 0, EASE.IO],
+  ];
+  p.boltW =
+    empty && boltGun
+      ? [
+          [0, 0, EASE.LIN],
+          [A + 0.1 * D, 0, EASE.LIN],
+          [A + 0.27 * D, 1, EASE.IO],
+          [A + 0.82 * D, 1, EASE.LIN],
+          [A + 0.98 * D, 0, EASE.IO],
+        ]
+      : null;
+  p.slap = box ? A + (empty ? 0.2 : 0.3) * D : -1;
+
+  beat(p, 'mag_out', magLeaves(p.mag));
+  beat(p, 'mag_in', A);
+  if (empty && boltGun) {
+    beat(p, 'bolt_open', A + 0.52 * D);
+    beat(p, 'bolt_close', A + 0.8 * D);
+  } else if (empty) beat(p, pistol ? 'release' : 'charge', p.boltDone);
+}
+
+// ------------------------------------------------------------------------------------
+
+/** One builder per kind: fills the tracks and beats of a base plan. */
+export const BUILDERS = Object.freeze({
+  rifle(p) {
+    legacy(p);
+  },
+  marksman(p) {
+    legacy(p);
+  },
+  smg(p) {
+    legacy(p);
+  },
+  bolt(p) {
+    legacy(p);
+  },
+  box(p) {
+    legacy(p);
+  },
+  pistol(p) {
+    legacy(p);
+  },
+});
+
+/**
+ * The timeline of a magazine reload for one weapon definition: magazine,
+ * hands, bolt and gun-pose tracks in seconds from the start of the reload.
+ * @param {import('../../../shared/types.js').WeaponDef} def
+ * @param {boolean} empty the magazine ran dry (the longer `reloadEmpty*` timings apply)
+ */
+export function reloadPlan(def, empty) {
+  const kind = reloadKind(def);
+  const p = basePlan(def, empty, kind);
+  BUILDERS[kind](p, def);
+  sortBeats(p);
+  return p;
+}
