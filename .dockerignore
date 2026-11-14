@@ -21,4 +21,6 @@ README.md
 *.md
 .env
 .env.*
+# the accounts database of a local run
+data
 **/.DS_Store

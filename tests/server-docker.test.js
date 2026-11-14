@@ -54,3 +54,15 @@ test('docker: every local module vite.config.js loads reaches the build stage be
     assert.ok(copied.some((c) => file === c || file.startsWith(`${c.replace(/\/$/, '')}/`)), `${file} is copied before vite build (copied: ${copied.join(', ')})`);
   }
 });
+
+test('docker: the runtime stage has a writable DATA_DIR volume owned by node', () => {
+  const dockerfile = read('Dockerfile');
+  const runtime = dockerfile.slice(dockerfile.lastIndexOf('FROM '));
+  assert.match(runtime, /DATA_DIR=\/app\/data\b/, 'the runtime stage sets DATA_DIR=/app/data');
+  const chown = runtime.search(/RUN mkdir -p \/app\/data && chown node:node \/app\/data/);
+  const user = runtime.indexOf('USER node');
+  assert.ok(chown >= 0, 'the data folder is made and given to node');
+  assert.ok(user > chown, 'before the image drops to USER node');
+  assert.match(runtime, /^VOLUME \["\/app\/data"\]$/m, 'and is a volume');
+  assert.ok(ignored('data/breachline.db', ignoreRules()), 'a local data/ folder never enters the build context');
+});

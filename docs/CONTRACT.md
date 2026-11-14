@@ -3011,6 +3011,21 @@ store call goes through one guard that logs a failing call site at most once a m
 
 **Wall clock.** Accounts use `wallNow()` (2.3), never `serverNow()`.
 
+**Environment** (read by `createAccountsFromEnv`; `main()` first loads a `.env` from the working
+folder when there is one, never overriding a variable already set; `.env.example` lists them):
+
+| Variable | Default | Use |
+|---|---|---|
+| `DATA_DIR` | `<repo>/data` (`/app/data` in the Docker image, a volume) | the database `breachline.db` (+ `-wal`) and `session-secret` |
+| `GOOGLE_CLIENT_ID` | `''` | Google sign-in; `''` = not set up (`welcome.accounts.google` is `''`, the route answers 503) |
+| `SESSION_SECRET` | generated | ≥ 32 characters; otherwise 32 random bytes (hex) are written once to `DATA_DIR/session-secret` (mode 0600), with a `warn` in production; an unwritable folder gives an in-memory secret and a `warn` |
+| `BMC_WEBHOOK_SECRET` | `''` | the Buy Me a Coffee webhook secret; `''` = the webhook answers 503 |
+| `BMC_PAGE_URL` | `''` | `welcome.accounts.support` |
+| `REFERRAL_BLOCK` | 3 | qualified friends per +30 days |
+| `ADS_PER_UNLOCK` | 5 | rewarded ads per +30 days |
+| `AD_PROVIDER` | none in production, `dev` otherwise | `dev` = the simulated provider; anything else unknown is off (with a `warn`) |
+| `NODE_ENV` | | `production` refuses dev sign-in (404), acknowledges BMC test events without a grant, and turns the dev ad provider off by default |
+
 ---
 
 ## 7. Client architecture
