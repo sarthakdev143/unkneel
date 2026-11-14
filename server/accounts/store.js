@@ -165,6 +165,33 @@ export class Store {
     }
   }
 
+  /**
+   * Run `fn` so that a throw undoes only its own writes: a SAVEPOINT inside a running
+   * transaction (one player's record inside one match-end transaction), else a transaction.
+   * @template T @param {() => T} fn @returns {T}
+   */
+  savepoint(fn) {
+    if (this._depth === 0) return this.transaction(fn);
+    const name = `sp${this._depth}`;
+    this.db.exec(`SAVEPOINT ${name}`);
+    this._depth++;
+    try {
+      const out = fn();
+      this._depth--;
+      this.db.exec(`RELEASE ${name}`);
+      return out;
+    } catch (err) {
+      this._depth--;
+      try {
+        this.db.exec(`ROLLBACK TO ${name}`);
+        this.db.exec(`RELEASE ${name}`);
+      } catch {
+        // the outer transaction is gone too: its own catch rolls back
+      }
+      throw err;
+    }
+  }
+
   close() {
     this._statements.clear();
     try {
@@ -337,7 +364,11 @@ export async function openStore({ file, log = SILENT_LOG }) {
     db = new sqlite.DatabaseSync(file);
     if (!memory) {
       db.exec('PRAGMA journal_mode = WAL');
-      db.exec('PRAGMA busy_timeout = 2000');
+      // WAL + NORMAL: durable across a process crash, at most the last commits lost on a power cut;
+      // a commit costs ~0.1 ms instead of a ~7 ms fsync on the loop every room ticks on (I3).
+      db.exec('PRAGMA synchronous = NORMAL');
+      // Another writer (an operator's sqlite3 session) blocks a statement this long at most.
+      db.exec('PRAGMA busy_timeout = 100');
     }
     const store = new Store(db);
     store.migrate();

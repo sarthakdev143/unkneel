@@ -691,7 +691,8 @@ export function createAccounts({
 
     /**
      * Record what a finished match earned each human (after the tick: Room.onMatchResult).
-     * One transaction per person; a failure for one is logged and the next still records.
+     * The whole match end is ONE transaction (one commit, I3); each person's record runs in
+     * its own savepoint, so a failure for one is logged and rolls back that person alone.
      * One person on several sockets in the match (tabs of one guest or account) is recorded
      * once, from its best tally (most kills, then the first), and every one of those sockets
      * gets the same `progress`, then the new `profile`.
@@ -713,18 +714,28 @@ export function createAccounts({
         if (!people.has(id)) people.set(id, []);
         people.get(id).push(pl);
       }
-      for (const [profileId, sockets] of people) {
-        let best = sockets[0];
-        for (const pl of sockets) if (pl.tally.kills > best.tally.kills) best = pl;
-        const progress = guard('record match', () => recordOne(profileId, best.tally, report), null);
-        if (!progress) continue;
+      /** @type {Array<[number, any[], any]>} */
+      const recorded = [];
+      const committed = guard('record match', () => {
+        store.transaction(() => {
+          for (const [profileId, sockets] of people) {
+            let best = sockets[0];
+            for (const pl of sockets) if (pl.tally.kills > best.tally.kills) best = pl;
+            const progress = guard('record match', () => store.savepoint(() => recordOne(profileId, best.tally, report)), null);
+            if (progress) recorded.push([profileId, sockets, progress]);
+          }
+          guard('referrals', () => store.savepoint(() => referralPass(report)), undefined);
+        });
+        return true;
+      }, false);
+      if (!committed) return;
+      for (const [profileId, sockets, progress] of recorded) {
         for (const pl of sockets) {
           if (pl.conn.identity && pl.conn.identity.profileId === profileId) pl.conn.leanFrozen = null;
           pl.conn.sendMsg(S2C.PROGRESS, { progress });
         }
         accounts.pushProfile(profileId);
       }
-      guard('referrals', () => referralPass(report), undefined);
     },
 
     /**

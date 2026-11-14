@@ -361,6 +361,43 @@ test('recordMatch: a throwing store logs once, sends nothing, and the room still
   assert.equal(h.room.phase, 'lobby');
 });
 
+test('recordMatch: a whole match end commits once; a player whose record throws is rolled back alone (I3)', async () => {
+  const t = await testAccounts();
+  const conns = [];
+  for (let i = 0; i < 4; i++) {
+    const row = t.store.createGuest(String(i).repeat(32), 1);
+    conns.push({ id: 900 + i, identity: { kind: 'guest', profileId: row.id, guestId: row.guestId }, frames: [], sendMsg(type, f) { this.frames.push({ t: type, ...f }); } });
+  }
+  const bad = conns[2].identity.profileId;
+  const addWeaponKills = t.store.addWeaponKills.bind(t.store);
+  t.store.addWeaponKills = (id, k) => {
+    if (id === bad) throw new Error('disk hiccup');
+    return addWeaponKills(id, k);
+  };
+  const exec = t.store.db.exec.bind(t.store.db);
+  let begins = 0;
+  t.store.db.exec = (sql) => {
+    if (/^BEGIN/.test(sql)) begins++;
+    return exec(sql);
+  };
+  const tally = { kills: 2, deaths: 1, assists: 0, headshots: 0, bestStreak: 2, shots: 10, hits: 4, killsBy: { kr7: 2 }, won: false, counted: true, botsOnly: false };
+  t.accounts.recordMatch({ matchId: 77, endedAt: 0, wallMs: t.clock.now, players: conns.map((c, i) => ({ id: i + 1, conn: c, identity: c.identity, team: 1, tally: { ...tally, killsBy: { ...tally.killsBy } } })) });
+  t.store.db.exec = exec;
+  assert.equal(begins, 1, 'one transaction for the whole match end');
+  for (const c of conns) {
+    const row = t.store.getProfile(c.identity.profileId);
+    if (c.identity.profileId === bad) {
+      assert.equal(row.kills, 0, 'the failed player is rolled back alone');
+      assert.equal(row.matches, 0);
+      assert.ok(!c.frames.some((f) => f.t === 'progress'), 'and gets no progress');
+    } else {
+      assert.equal(row.kills, 2);
+      assert.equal(row.matches, 1);
+      assert.ok(c.frames.some((f) => f.t === 'progress'));
+    }
+  }
+});
+
 test('timing: matchEnd reaches the client before progress, and progress arrives within one setImmediate of the POST tick', async () => {
   const { h } = await setup();
   const [a] = h.clients;
