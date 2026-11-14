@@ -497,7 +497,14 @@ export function createPostmatchScreen(ctx, shell) {
     setText(quiet, st === 'degraded' ? 'Progress is not being saved right now.' : '');
     if (st === 'play') {
       // A late progress plays from the start, as long as nothing was sent yet.
-      if (progress !== tlProgress && requeue.state !== 'sent') startSequence(progress);
+      if (progress !== tlProgress && requeue.state !== 'sent') {
+        startSequence(progress);
+        // The scoreboard took the column while nothing came: the rewards get it back.
+        if (boardForced) {
+          boardForced = false;
+          setBoard(false);
+        }
+      }
       if (!tl) return;
       let t = now() - seqStart;
       if (reduced) t = Math.max(t, tl.total);

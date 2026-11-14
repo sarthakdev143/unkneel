@@ -2,12 +2,12 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { musicManifest } from './tools/music.mjs';
-import { fillTokens } from './server/static.js';
+import { fillTokens } from './shared/siteTokens.js';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
 
 // index.html names its own origin and the game with placeholders that the game server fills in
-// per request (fillTokens in server/static.js) and the build keeps as they are. The dev server
+// per request (fillTokens, shared/siteTokens.js) and the build keeps as they are. The dev server
 // fills the same tokens itself, with the origin left empty (root-relative links); the manifest
 // in client/public gets the same treatment, since Vite serves public files untouched.
 const siteTokensInDev = {

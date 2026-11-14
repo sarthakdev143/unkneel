@@ -16,32 +16,15 @@ import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { parseProxyTrust, requestOrigin } from './address.js';
 import { GAME_NAME_PARTS } from '../shared/constants.js';
+import { fillTokens, SITE_ORIGIN_TOKEN } from '../shared/siteTokens.js';
 
 const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 
-/** Stands for the page's own origin (`scheme://host[:port]`) in index.html; '' when unknown. */
-export const SITE_ORIGIN_TOKEN = '__SITE_ORIGIN__';
-/** The game's name (GAME_NAME_PARTS joined) in index.html and site.webmanifest. */
-export const GAME_NAME_TOKEN = '__GAME_NAME__';
-/** The wordmark's first half (the boot splash). */
-export const GAME_NAME_HEAD_TOKEN = '__GAME_NAME_HEAD__';
-/** The wordmark's accent half (the boot splash). */
-export const GAME_NAME_TAIL_TOKEN = '__GAME_NAME_TAIL__';
+// The page and manifest tokens live in shared/siteTokens.js (the Vite config fills them too).
+export { SITE_ORIGIN_TOKEN, GAME_NAME_TOKEN, GAME_NAME_HEAD_TOKEN, GAME_NAME_TAIL_TOKEN, fillTokens } from '../shared/siteTokens.js';
 /** Files filled in per request (origin and name tokens): revalidated, never a byte range. */
 const RENDERED_FILES = new Set(['/site.webmanifest']);
-
-/**
- * A page or manifest with its tokens filled in.
- * @param {string} text @param {string} origin @param {ReadonlyArray<string>} gameName the two halves
- */
-export function fillTokens(text, origin, gameName = GAME_NAME_PARTS) {
-  return text
-    .replaceAll(GAME_NAME_HEAD_TOKEN, gameName[0])
-    .replaceAll(GAME_NAME_TAIL_TOKEN, gameName[1])
-    .replaceAll(GAME_NAME_TOKEN, gameName.join(''))
-    .replaceAll(SITE_ORIGIN_TOKEN, origin);
-}
 /** Request headers a per-origin response depends on. */
 const VARY_ORIGIN = 'Host, X-Forwarded-Host, X-Forwarded-Proto';
 /** Filled-in pages kept with their compressed copies. Host is the client's choice: never unbounded. */
