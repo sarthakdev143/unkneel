@@ -28,6 +28,12 @@ import { holdOf } from './holdPoses.js';
 const TAU = Math.PI * 2;
 const AIM_HOLD = 1.1; // seconds the weapon stays up after the last shot
 const DEATH_BLEND = 0.24;
+/**
+ * Seconds a soldier keeps its weapon's reload split (lod 1's magazine as a mesh of its own,
+ * weaponRack.js) after a reload ends: a reload straight after does not swap the meshes back and
+ * forth. The swap itself is invisible (the magazine is seated at both ends).
+ */
+export const RELOAD_SPLIT_HOLD = 0.5;
 const GRAVITY = 14;
 /** What the flags say of a swing: none, a cut (the quick melee, or the knife's slash), a stab. */
 const SWING_NONE = 0;
@@ -98,6 +104,9 @@ export function createAnimator(soldier) {
   let loader = null;
   let grenadeKind = '';
   let partsDirty = false;
+  /** The reload split is shown (RELOAD_SPLIT_HOLD); `splitHold` counts down after a reload. */
+  let splitOn = false;
+  let splitHold = 0;
 
   // Death state that lives outside the pose.
   const D = { yaw: 0.5, groundY: 0.5, hasGround: false, tiltX: 0.5, tiltZ: 0.5, fallVel: 0.5 };
@@ -151,6 +160,9 @@ export function createAnimator(soldier) {
     if (weapon) weapon.object.removeFromParent();
     weapon = next ? env.weapons.buildWeapon(next, camo) : null;
     partsDirty = false;
+    // A new weapon is built whole.
+    splitOn = false;
+    splitHold = 0;
     drop.active = false;
     if (!weapon) return;
     weapon.rest = {};
@@ -198,6 +210,23 @@ export function createAnimator(soldier) {
       partsDirty = true;
     }
     if (g.magW <= 0 && g.partTravel === 0 && g.reloadT < 0 && g.cycleT < 0 && partsDirty) restoreParts();
+  }
+
+  /** Show the weapon's reload split (lod 1: the magazine a mesh of its own, one draw call more) or the whole model. */
+  function showSplit(on) {
+    if (on === splitOn) return;
+    splitOn = on;
+    const split = weapon?.split;
+    if (!split) return;
+    for (let i = 0; i < split.whole.length; i++) split.whole[i].visible = !on;
+    for (let i = 0; i < split.split.length; i++) split.split[i].visible = on;
+  }
+
+  /** While a reload runs and RELOAD_SPLIT_HOLD after it, the magazine can leave the gun. */
+  function updateSplit(dt) {
+    if (g.reloadT >= 0) splitHold = RELOAD_SPLIT_HOLD;
+    else if (splitHold > 0) splitHold -= dt;
+    showSplit(splitHold > 0);
   }
 
   function applyAttachments() {
@@ -295,6 +324,7 @@ export function createAnimator(soldier) {
     loco.update(dt, S, pose);
     upper.update(dt, S, pose, loco, g, weapon);
     applyParts();
+    updateSplit(dt);
     applyAttachments();
     fresh = false;
   }
@@ -453,6 +483,9 @@ export function createAnimator(soldier) {
       D.tiltZ = 0;
       restoreParts();
       g.reset();
+      // The dropped gun is the whole model.
+      splitHold = 0;
+      showSplit(false);
       if (weapon) {
         // The weapon leaves the hand: it falls where it was and comes to rest on its side.
         drop.active = true;
@@ -492,6 +525,8 @@ export function createAnimator(soldier) {
       wasGround = true;
       g.reset();
       restoreParts();
+      splitHold = 0;
+      showSplit(false);
       if (drop.active && weapon) anchors.handR.add(weapon.object);
       drop.active = false;
       updateAlive(0);

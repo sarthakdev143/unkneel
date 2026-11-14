@@ -10,6 +10,7 @@ import { leanOffset } from '../shared/pose.js';
 import { rayVsPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { WEAPONS, WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
+import { RELOAD_SPLIT_HOLD } from '../client/src/models/character/animator.js';
 import { WIND_MIN, EVENT_LEAD, Gestures, POUCH } from '../client/src/models/character/gestures.js';
 // The audio's beats, for the cross-check only (client modules may not import each other: CONTRACT I4).
 import { reloadTimeline } from '../client/src/audio/mix.js';
@@ -1085,4 +1086,114 @@ test('lean while reloading: the hands still reach the gun, no elbow swings, the 
       }
     }
   }
+});
+
+// ---- the reload read at range: lod 1's magazine as a mesh of its own while a reload runs ----------
+const realModels = await (async () => {
+  try {
+    const mod = await import('../client/src/models/weapons/index.js');
+    const models = mod.createWeaponModels({ prewarm: false });
+    await models.init({ materials: null, debug: { reportError() {} } });
+    return models;
+  } catch {
+    return null;
+  }
+})();
+const realEnv = realModels && { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack({ weaponModels: realModels }) };
+
+/** What a soldier's held weapon costs now: meshes drawn, and of those the shadow casters. */
+function weaponDraws(s) {
+  let calls = 0;
+  let casters = 0;
+  s.animator.getWeaponObject().traverseVisible((o) => {
+    if (!o.isMesh) return;
+    calls++;
+    if (o.castShadow) casters++;
+  });
+  return { calls, casters };
+}
+
+test('third-person reload at range (real lod 1 models): the magazine leaves the gun as a mesh of its own, one draw call more and no more shadow casters, only while a reload runs and RELOAD_SPLIT_HOLD after', { skip: realModels ? false : 'weapon models do not load under Node' }, () => {
+  for (const id of WEAPON_IDS) {
+    const def = WEAPONS[id];
+    const magazine = def.parts.includes('mag');
+    for (const empty of [false, true]) {
+      const name = `${id} ${empty ? 'empty' : 'tactical'}`;
+      const s = createSoldier(realEnv, { team: TEAM.ALPHA, lod: 1, weaponId: id });
+      run(s, makeView({ weaponId: id }), 0.5);
+      const rest = weaponDraws(s);
+      assert.ok(rest.calls <= 2, `${name}: ${rest.calls} draw calls at rest`);
+      const mag = s.animator.getWeaponObject().userData.parts.mag;
+      const magRest = mag ? mag.position.clone() : null;
+      const T = reloadSpan(def, empty);
+      const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+      s.animator.reload(empty);
+      let most = rest.calls;
+      let mostCasters = rest.casters;
+      let away = 0;
+      let t = 0;
+      const each = () => {
+        t += DT;
+        const d = weaponDraws(s);
+        most = Math.max(most, d.calls);
+        mostCasters = Math.max(mostCasters, d.casters);
+        // The magazine mesh is drawn away from the well (the hand pulls it 15 cm down by 0.28 A).
+        if (magazine && t < A && mag.visible && mag.children.some((o) => o.isMesh && o.visible)) away = Math.max(away, mag.position.distanceTo(magRest));
+      };
+      run(s, makeView({ weaponId: id, flags: BASE | PFLAG.RELOADING }), T, each);
+      if (magazine) {
+        assert.equal(most, rest.calls + 1, `${name}: ${most} draw calls while reloading against ${rest.calls} at rest`);
+        assert.ok(away > 0.1, `${name}: the magazine mesh is drawn at most ${(away * 100).toFixed(1)} cm out of the well`);
+      } else assert.ok(most <= rest.calls + 2, `${name}: ${most} draw calls while reloading (its own props)`);
+      assert.equal(mostCasters, rest.casters, `${name}: ${mostCasters} shadow casters while reloading against ${rest.casters}`);
+      // Held RELOAD_SPLIT_HOLD after the reload (a reload straight after does not flicker), then the whole model.
+      run(s, makeView({ weaponId: id }), RELOAD_SPLIT_HOLD - 0.1);
+      if (magazine) assert.equal(weaponDraws(s).calls, rest.calls + 1, `${name}: still split just after the reload`);
+      run(s, makeView({ weaponId: id }), 0.2);
+      assert.deepEqual(weaponDraws(s), rest, `${name}: the whole model again after the hold`);
+      s.dispose();
+    }
+  }
+});
+
+test('third-person reload split: back-to-back reloads switch once each way; a weapon switch or a death goes back to the whole model', { skip: realModels ? false : 'weapon models do not load under Node' }, () => {
+  const def = WEAPONS.kr7;
+  const s = createSoldier(realEnv, { team: TEAM.BRAVO, lod: 1, weaponId: 'kr7' });
+  run(s, makeView(), 0.5);
+  // (The draw count also dips while the magazine is in the pouch: watch the whole model itself.)
+  const whole = () => {
+    let shown = false;
+    s.animator.getWeaponObject().traverse((o) => {
+      if (o.isMesh && o.userData.reloadWhole && o.visible) shown = true;
+    });
+    return shown;
+  };
+  let last = whole();
+  let flips = 0;
+  const watch = () => {
+    const now = whole();
+    if (now !== last) flips++;
+    last = now;
+  };
+  for (let k = 0; k < 2; k++) {
+    s.animator.reload(false);
+    run(s, makeView({ flags: BASE | PFLAG.RELOADING }), def.reloadTime, watch);
+    run(s, makeView(), RELOAD_SPLIT_HOLD * 0.5, watch);
+  }
+  run(s, makeView(), RELOAD_SPLIT_HOLD + 0.1, watch);
+  assert.equal(flips, 2, `the whole model was swapped ${flips} times over two reloads in a row`);
+  // A switch mid-reload: the new gun comes up whole.
+  s.animator.reload(false);
+  run(s, makeView({ flags: BASE | PFLAG.RELOADING }), 0.4);
+  assert.equal(weaponDraws(s).calls, 3);
+  run(s, makeView({ weaponId: 'vesper', flags: BASE | PFLAG.SWITCHING }), 0.1);
+  assert.equal(weaponDraws(s).calls, 2, 'the vesper comes up whole');
+  // A death mid-reload: the dropped gun is whole.
+  s.animator.reload(false);
+  run(s, makeView({ weaponId: 'vesper', flags: BASE | PFLAG.RELOADING }), 0.4);
+  assert.equal(weaponDraws(s).calls, 3);
+  s.animator.die(0, 1, false, { variant: 'back' });
+  run(s, makeView({ weaponId: 'vesper' }), 0.2);
+  assert.equal(weaponDraws(s).calls, 2, 'the dropped gun is whole');
+  s.dispose();
 });

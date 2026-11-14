@@ -142,6 +142,41 @@ export function createWeaponModels(options = {}) {
     return t;
   }
 
+  /**
+   * Lod 1 merges every part into the body's two meshes, so a remote soldier's magazine could not
+   * leave the gun. The reload split is a second build of the model with the magazine kept on its
+   * node in one finish, grafted into the template hidden (`userData.reloadSplit`): the body
+   * without the magazine, and the magazine. It is one draw call more than the whole model (whose
+   * meshes get `userData.reloadWhole`), uses only the whole model's materials (a camo swaps them
+   * alike), and a soldier shows it instead of the whole model while it reloads (characters).
+   */
+  function graftReloadSplit(id, def, spec, built) {
+    const kit = new Kit({ id, kind: 'weapon', lod: 1, def, finishes, keepPart: 'mag' });
+    spec.build(kit);
+    const split = kit.assemble();
+    const meshes = [];
+    split.object.traverse((o) => {
+      if (o.isMesh) meshes.push(o);
+    });
+    const group = built.object;
+    const mag = group.userData.parts.mag;
+    if (!mag || !meshes.some((o) => o.parent.name === 'mag')) {
+      for (const g of split.geometries) g.dispose();
+      return;
+    }
+    for (const o of group.children) if (o.isMesh) o.userData.reloadWhole = true;
+    for (const o of meshes) {
+      const onMag = o.parent.name === 'mag';
+      o.removeFromParent();
+      o.visible = false;
+      o.name = `${o.name}:split`;
+      o.userData.reloadSplit = true;
+      (onMag ? mag : group).add(o);
+    }
+    built.geometries.push(...split.geometries);
+    for (const [material, info] of split.camo) if (!built.camo.has(material)) built.camo.set(material, info);
+  }
+
   /** @param {number|null} [tint] a camo tint (CAMO_TINTS); null builds the model's own colours */
   function template(id, kind, lod, tint = null) {
     if (tint !== null) return camoTemplate(id, kind, lod, tint);
@@ -161,6 +196,13 @@ export function createWeaponModels(options = {}) {
       } catch (err) {
         report(new Error(`model "${id}" failed to build (stand-in used): ${err && err.message}`));
         built = null;
+      }
+    }
+    if (built && kind === 'weapon' && lod === 1 && def.parts.includes('mag')) {
+      try {
+        graftReloadSplit(id, def, spec, built);
+      } catch (err) {
+        report(new Error(`model "${id}" lod 1 reload split failed (the merged model is kept): ${err && err.message}`));
       }
     }
     const standin = !built;

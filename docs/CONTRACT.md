@@ -4283,6 +4283,13 @@ listModels() -> string[]
 
 - `lod 0` = first person (≤ 14k triangles, bevelled edges, rails, pins, sights, wear); `lod 1` =
   third person / world (≤ 1.8k triangles, ≤ 2 draw calls).
+  - **The `lod 1` reload split.** `lod 1` merges every part into its two meshes, so a magazine
+    could not leave the gun. A model with a `mag` part also carries a hidden copy of itself, the
+    **reload split** (`models/weapons/index.js`): the body without the magazine, and the magazine
+    as one mesh on its `mag` node, in one of the whole model's two materials. Its meshes have
+    `userData.reloadSplit` (hidden), the whole model's `userData.reloadWhole`; both are the same
+    triangles in the same place, and the split draws one call more. Instances keep a template's
+    hidden meshes hidden; a hidden mesh costs no draw call, and the budget counts what is drawn.
 - Authoring per 2.4; the model's overall length matches `WeaponDef.length` (± 5%). Grenades are
   centred on their origin; the knife's origin is the grip, blade toward -Z. `shell_12g` (one 12
   gauge shell, brass toward +Z, 70 mm long) and `speedloader_44` (six .44 rounds in a ring,
@@ -4513,6 +4520,13 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     (`shared/constants.js`: ALPHA olive / tan, BRAVO navy / grey, neutral for FFA), plus the
     `armband` colour.
   The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1, camo})` parented to `handR`, with `camo` the owner's `LobbyPlayer.camo` read at each spawn (`animator.setCamo`).
+  While a reload runs, and `RELOAD_SPLIT_HOLD` (0.5 s) after it, the soldier shows the weapon's
+  reload split (9.6) instead of the whole model, so the magazine (the LMG's box) visibly leaves the
+  well with the hand, goes to the pouch and comes back: one more colour-pass draw call per
+  reloading soldier and no more shadow casters (the loose magazine casts no shadow). A weapon
+  switch, a death and a reset go back to the whole model. The revolver and the shotgun have no
+  `mag`: they read at range through the muzzle-up posture with the speed loader, and the hand
+  loop from the front of the belt to the loading port.
 - **What is held follows `weaponId`, always** (`setWeapon`): a gun, the knife, or nothing, never
   what the soldier held before. A soldier on screen swaps it the frame the view's `weaponId`
   changes; a soldier built for a knife holder holds the knife; a soldier reused from the pool
@@ -4578,7 +4592,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   list is released at once (the list already accounts for explosions and for the local player's
   predicted grenades, 9.3).
 - Reads: `ctx.game` getters above, `ctx.world`, `ctx.weaponModels`, `ctx.materials`, `ctx.engine`.
-- Budget: ≤ 4 draw calls and ≤ 0.15 ms per visible soldier; 11 remote players ≤ 50 draw calls.
+- Budget: ≤ 4 draw calls and ≤ 0.15 ms per visible soldier (a reloading soldier's split magazine is one more, while it lasts); 11 remote players ≤ 50 draw calls.
 
 ### 9.10 fx — `ctx.fx`
 

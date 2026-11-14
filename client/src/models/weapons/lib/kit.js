@@ -224,7 +224,7 @@ export class NodeHandle {
 
 export class Kit {
   /**
-   * @param {{id: string, kind: 'weapon'|'equipment', lod: 0|1, def?: object|null, finishes: {get: Function, lens: Function, reticle: Function}}} cfg
+   * @param {{id: string, kind: 'weapon'|'equipment', lod: 0|1, def?: object|null, finishes: {get: Function, lens: Function, reticle: Function}, keepPart?: string}} cfg
    *   A kit always builds the model's own colours; a camo is the built model with its `alloy` and
    *   `polymer` finishes swapped (assemble's `camo`, models/weapons/index.js).
    */
@@ -253,6 +253,9 @@ export class Kit {
      */
     this.hardwareFinish = 'gunmetal';
     this.nullPen = new Pen(this, null);
+    /** LOD 1 only: the part drawn on its own node in one finish instead of merged (the reload split). */
+    this.keepPart = cfg.keepPart || null;
+    this.keepFinish = null;
   }
 
   /** Segment count for round things: as given at LOD 0, about half at LOD 1. */
@@ -290,8 +293,14 @@ export class Kit {
       const body = preset ? preset.lod === 'body' : LOD1_BODY.has(finishId);
       id = body ? this.lodFinishes.body : this.lodFinishes.metal;
       o = body ? this.lodFinishes.bodyOpts : this.lodFinishes.metalOpts;
+      if (this.keepPart && node.name === this.keepPart) {
+        // The reload split (models/weapons/index.js): this part stays on its own node, in one
+        // finish (its first pen's), so it is one more draw call that can move.
+        if (!this.keepFinish) this.keepFinish = { id, o };
+        id = this.keepFinish.id;
+        o = this.keepFinish.o;
+      } else target = this.root;
       preset = FINISH[id];
-      target = this.root;
     }
     // A camo takes the coated bodies (alloy) and the polymer furniture; bare steel stays steel.
     const camo = id === 'alloy' || id === 'polymer' ? id : null;
@@ -497,6 +506,8 @@ export function instantiate(template) {
       dst = src.isGroup ? new THREE.Group() : new THREE.Object3D();
     }
     dst.name = src.name;
+    // (A template's hidden meshes, lod 1's reload split, stay hidden in every instance.)
+    dst.visible = src.visible;
     dst.position.copy(src.position);
     dst.quaternion.copy(src.quaternion);
     dst.scale.copy(src.scale);
