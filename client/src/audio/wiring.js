@@ -3,20 +3,28 @@
 // record they need is resolved once, here, at creation.
 
 import { EV } from '../../../shared/events.js';
-import { ANNOUNCE, HIT_KIND, PHASE, RELOAD } from '../../../shared/constants.js';
-import { WEAPON_LIST } from '../../../shared/weapons.js';
+import { ANNOUNCE, HIT_KIND, MELEE_KIND, PHASE, RELOAD } from '../../../shared/constants.js';
+import { MELEE, WEAPON_LIST, meleeParams } from '../../../shared/weapons.js';
 import { heldGunDef } from '../../../shared/playerState.js';
 import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import {
-  SHELL_MAX_PER_SECOND, SHELL_REMOTE_RANGE, SPEED_OF_SOUND, STEP_KIND, explosionLayers, footstepClass, groundKind,
-  groundKindOfSurface, handlingFamily, reloadTimeline, shellDelay, shellShock,
+  KNIFE_STAB_THRUST, SHELL_MAX_PER_SECOND, SHELL_REMOTE_RANGE, SPEED_OF_SOUND, STEP_KIND, explosionLayers, footstepClass, groundKind,
+  groundKindOfSurface, handlingFamily, knifeImpact, reloadTimeline, shellDelay, shellShock,
 } from './mix.js';
 import { GROUP } from './player.js';
 
 const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
 const MAX_IMPACTS_PER_SHOT = 3;
 const EYE_TO_FEET = 1.55;
+/** The local stab's thrust is held through the wind-up so that its peak meets the strike. */
+const STAB_LEAD = meleeParams(MELEE_KIND.STAB).strikeDelay - KNIFE_STAB_THRUST;
+/** Seconds after another player's swing starts sounding (its strike) that what the blade met is heard. */
+const REMOTE_HIT_DELAY = 0.06;
+/** Another player's miss: the tail follows the swing's cut. */
+const REMOTE_MISS_DELAY = 0.1;
+/** The local player's knife kill: a lower, quieter second push of the blade under the flesh hit. */
+const KILL_ACCENT = { gain: 0.5, rate: 0.62, delay: 0.035 };
 
 /**
  * @param {{
@@ -78,9 +86,17 @@ export function createWiring(deps) {
       shell: w.shell !== 'none' ? shell[w.shell] : null,
     };
   }
+  /** The knife's hit on each surface (by id), and on one this client does not know: record, gain, rate. */
+  const knifeHit = (surfaceId) => {
+    const k = knifeImpact(surfaceId);
+    return { rec: rec(k.id), gain: k.gain, rate: k.rate };
+  };
+  const knifeBySurface = new Map(SURFACE_LIST.map((s) => [s.id, knifeHit(s.id)]));
+  const knifeUnknown = knifeHit('');
   const sounds = {
     holster: rec('holster'), adsIn: rec('ads:in'), adsOut: rec('ads:out'), swing: rec('knife:swing'), knifeFlesh: rec('knife:flesh'),
-    knifeWorld: rec('knife:world'), pin: rec('pin_pull'), throw: rec('throw'), jump: rec('jump'), vault: rec('vault'), slide: rec('slide'),
+    knifeDraw: rec('knife:draw'), stab: rec('knife:stab'), knifeMiss: rec('knife:miss'),
+    pin: rec('pin_pull'), throw: rec('throw'), jump: rec('jump'), vault: rec('vault'), slide: rec('slide'),
     marker: rec('hit:marker'), head: rec('hit:head'), kill: rec('hit:kill'), taken: rec('hit:taken'), bodyFall: rec('body_fall'),
     respawn: rec('respawn'), frag: rec('explosion:frag'), fragFar: rec('explosion:frag_far'), flash: rec('explosion:flash'),
     smoke: rec('explosion:smoke'), pump: rec('cycle:pump'), shellInsert: rec('shell_insert'),
@@ -232,12 +248,18 @@ export function createWiring(deps) {
       player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05);
       player.flat(sounds.holster);
     } else if (ev.stage === 'draw') {
-      player.flat(handling[ev.toId]?.draw);
+      player.flat(ev.toId === MELEE.id ? sounds.knifeDraw : handling[ev.toId]?.draw);
     }
   });
   on(EV.LOCAL_ADS, (ev) => player.flat(ev.on ? sounds.adsIn : sounds.adsOut));
+  // The local swing sounds from its start: the slash and the quick melee at once, the stab's thrust
+  // held through its wind-up so that it peaks on the strike. What the blade met waits for the
+  // server's answer (EV.MELEE below), which alone knows the surface and the kill: one answer per
+  // strike, so the predicted 'strike' adds nothing and no outcome is ever heard twice.
   on(EV.LOCAL_MELEE, (ev) => {
-    if (ev.stage === 'start') player.flat(sounds.swing);
+    if (ev.stage !== 'start') return;
+    if (ev.kind === MELEE_KIND.STAB) player.flat(sounds.stab, 1, 1, STAB_LEAD, GROUP.MELEE_LOCAL);
+    else player.flat(sounds.swing);
   });
   on(EV.LOCAL_EQUIP, (ev) => {
     if (ev.stage === 'cook') player.flat(sounds.pin);
@@ -245,12 +267,27 @@ export function createWiring(deps) {
     else if (ev.stage === 'throw') player.flat(sounds.throw);
   });
   on(EV.MELEE, (ev) => {
-    const hitRec = ev.hit === HIT_KIND.PLAYER ? sounds.knifeFlesh : ev.hit === HIT_KIND.WORLD ? sounds.knifeWorld : null;
+    // What the blade met: a body, the world by its surface, or nothing (the miss's airy tail).
+    let hitRec = sounds.knifeMiss;
+    let gain = 1;
+    let rate = 1;
+    if (ev.hit === HIT_KIND.PLAYER) {
+      hitRec = sounds.knifeFlesh;
+    } else if (ev.hit === HIT_KIND.WORLD) {
+      const k = knifeBySurface.get(ev.surface) || knifeUnknown;
+      hitRec = k.rec;
+      gain = k.gain;
+      rate = k.rate;
+    }
     if (ev.local) {
-      player.flat(hitRec);
+      player.flat(hitRec, gain, rate);
+      if (ev.kill && ev.hit === HIT_KIND.PLAYER) player.flat(sounds.knifeFlesh, KILL_ACCENT.gain, KILL_ACCENT.rate, KILL_ACCENT.delay);
     } else {
-      player.at(sounds.swing, ev.x, ev.y, ev.z);
-      if (hitRec) player.at(hitRec, ev.x, ev.y, ev.z, 1, 1, 0.06);
+      // Another player's strike: its swing where it stands (its own thrust for a stab), then what it met.
+      const stab = ev.kind === MELEE_KIND.STAB;
+      player.at(stab ? sounds.stab : sounds.swing, ev.x, ev.y, ev.z);
+      const late = ev.hit === HIT_KIND.NONE ? REMOTE_MISS_DELAY : stab ? KNIFE_STAB_THRUST : REMOTE_HIT_DELAY;
+      player.at(hitRec, ev.x, ev.y, ev.z, gain, rate, late);
     }
   });
   on(EV.THROW, (ev) => {
@@ -356,6 +393,7 @@ export function createWiring(deps) {
   on(EV.LOCAL_DIED, () => {
     player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05);
     player.cancelGroup(GROUP.SLIDE, 0.1);
+    player.cancelGroup(GROUP.MELEE_LOCAL, 0.05);
     player.flat(sounds.bodyFall, 0.9, 1, 0.1);
     player.flat(sting('death'));
     vitals.setMuffle(0.75, 3);

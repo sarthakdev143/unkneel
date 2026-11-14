@@ -2,7 +2,7 @@
 // for real in Node (the recipes are pure JavaScript on Float32Array).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WEAPON_IDS, WEAPONS } from '../shared/weapons.js';
+import { MELEE, WEAPON_IDS, WEAPONS } from '../shared/weapons.js';
 import { FOOTSTEP_CLASSES, IMPACT_CLASSES } from '../shared/materials.js';
 import { SR, SR_BED, makeRng, white, biquad, modal, makeLoop, trimTail, rms, peak, softClip, lp1, lp1Loop } from '../client/src/audio/synth/dsp.js';
 import { averageSpectrum, bandShare, describe, fft, toMono } from '../client/src/audio/synth/analysis.js';
@@ -10,7 +10,7 @@ import { buildCatalogue, SHOT_VARIANTS } from '../client/src/audio/synth/catalog
 import { renderShot, renderDistant, SHOT_VOICES } from '../client/src/audio/synth/weapons.js';
 import { friedlander, nWave, reflectionField, spread } from '../client/src/audio/synth/blast.js';
 import { outdoorIr, indoorIr } from '../client/src/audio/synth/ir.js';
-import { WEAPON_LEVEL } from '../client/src/audio/mix.js';
+import { WEAPON_LEVEL, KNIFE_STAB_THRUST } from '../client/src/audio/mix.js';
 
 const catalogue = buildCatalogue();
 const byId = new Map(catalogue.map((e) => [e.id, e]));
@@ -75,6 +75,7 @@ test('catalogue: ids are unique and cover everything the game plays', () => {
     'explosion:frag', 'explosion:frag_far', 'explosion:flash', 'explosion:smoke', 'tinnitus', 'heartbeat', 'hit:marker', 'hit:head', 'hit:kill', 'hit:taken',
     'crack', 'whizz', 'ricochet', 'bounce:hard', 'shell:rifle:hard', 'shell:pistol:metal', 'shell:shotgun:wood', 'shell:rifle:soft', 'cycle:pump', 'cycle:bolt_manual',
     'shell_insert', 'dry:rifle', 'dry:pistol', 'holster', 'draw:rifle', 'draw:pistol', 'ads:in', 'ads:out', 'pin_pull', 'throw', 'knife:swing', 'knife:flesh', 'knife:world',
+    'knife:draw', 'knife:stab', 'knife:metal', 'knife:wood', 'knife:concrete', 'knife:miss',
     'jump', 'vault', 'slide', 'body_fall', 'respawn', 'music:menu', 'amb:harbour', 'amb:desert', 'amb:range', 'amb:room', 'emit:generator', 'emit:ac', 'emit:fire',
     'sting:match_start', 'sting:victory', 'sting:defeat', 'sting:draw', 'sting:medal', 'sting:countdown', 'sting:sweep', 'sting:death',
   ]) assert.ok(byId.has(id), id);
@@ -467,4 +468,62 @@ test('footstep classes and stances sound different', () => {
     assert.ok(stepLen / SR < 0.6, `${c}: a step is short`);
     assert.ok(byId.get(`step:${c}`).variants >= 4, `${c}: left and right feet have siblings`);
   }
+});
+
+/** Seconds into `x` of its loudest 10 ms. */
+function loudestAt(x) {
+  const w = Math.floor(0.01 * SR);
+  let best = -1;
+  let at = 0;
+  for (let s = 0; s + w <= x.length; s += w >> 2) {
+    const e = rms(x, s, s + w);
+    if (e > best) {
+      best = e;
+      at = s + w / 2;
+    }
+  }
+  return at / SR;
+}
+
+test('the knife: a draw, a stab, three surfaces and a miss, short and never above the flesh hit', () => {
+  const takes = (id) => Array.from({ length: byId.get(id).variants }, (_, v) => byId.get(id).render(v).channels[0]);
+  const mean = (xs, f) => xs.reduce((s, x) => s + f(x), 0) / xs.length;
+  const flesh = takes('knife:flesh');
+  const swing = takes('knife:swing');
+  const fleshPeak = Math.max(...flesh.map(peak));
+  const fleshLoud = mean(flesh, loudness);
+  const swingLoud = mean(swing, loudness);
+  const d = {};
+  for (const id of ['knife:draw', 'knife:stab', 'knife:metal', 'knife:wood', 'knife:concrete', 'knife:miss']) {
+    const xs = takes(id);
+    assert.ok(xs.length >= 2, `${id}: siblings, not one sample`);
+    for (const x of xs) {
+      assert.ok(peak(x) <= fleshPeak + 1e-6, `${id}: peak ${peak(x).toFixed(3)} above the flesh hit's ${fleshPeak.toFixed(3)}`);
+      assert.ok(x.length / SR <= 0.4, `${id}: ${(x.length / SR).toFixed(2)} s is not short`);
+    }
+    // as the ear weighs them: a hit no louder than the flesh hit, a movement no louder than the swing
+    const ceiling = id === 'knife:metal' || id === 'knife:wood' || id === 'knife:concrete' ? fleshLoud : swingLoud;
+    assert.ok(mean(xs, loudness) <= ceiling, `${id}: ${mean(xs, loudness).toFixed(1)} dB against ${ceiling.toFixed(1)} dB`);
+    d[id] = describe(xs[0], SR);
+    d[id].at = mean(xs, loudestAt);
+    d[id].low = mean(xs, (x) => bandShare(averageSpectrum(x, SR), 0, 1000));
+  }
+  d.swing = describe(swing[0], SR);
+  d.swing.at = mean(swing, loudestAt);
+  d.swing.low = mean(swing, (x) => bandShare(averageSpectrum(x, SR), 0, 1000));
+  // the draw is over by the time the knife is in the hand
+  for (const x of takes('knife:draw')) assert.ok(x.length / SR <= MELEE.drawTime + 0.06, `the draw lasts ${(x.length / SR).toFixed(2)} s`);
+  // three surfaces, three characters: steel bright and ringing, wood dull and dead, concrete in between and gritty
+  const [metal, wood, concrete] = [d['knife:metal'], d['knife:wood'], d['knife:concrete']];
+  assert.ok(metal.centroidHz > concrete.centroidHz && concrete.centroidHz > wood.centroidHz * 1.5, `centroids: metal ${Math.round(metal.centroidHz)}, concrete ${Math.round(concrete.centroidHz)}, wood ${Math.round(wood.centroidHz)} Hz`);
+  assert.ok(metal.t40Ms > wood.t40Ms * 1.5 && metal.t40Ms > concrete.t40Ms, `steel rings (-40 dB after ${metal.t40Ms}, wood ${wood.t40Ms}, concrete ${concrete.t40Ms} ms)`);
+  assert.ok(wood.share.sub + wood.share.low > 0.4, `wood is a thock: ${((wood.share.sub + wood.share.low) * 100).toFixed(0)}% below 500 Hz`);
+  assert.ok(concrete.share.high + concrete.share.air > 0.4, `concrete grits: ${((concrete.share.high + concrete.share.air) * 100).toFixed(0)}% above 2 kHz`);
+  // the stab is heavier and lower than the swing, and its thrust peaks where the wiring puts the strike
+  assert.ok(d['knife:stab'].centroidHz < d.swing.centroidHz * 0.6, `stab ${Math.round(d['knife:stab'].centroidHz)} Hz against the swing's ${Math.round(d.swing.centroidHz)}`);
+  assert.ok(d['knife:stab'].low > d.swing.low * 2, `stab ${(d['knife:stab'].low * 100).toFixed(0)}% below 1 kHz against ${(d.swing.low * 100).toFixed(0)}%`);
+  assert.ok(Math.abs(d['knife:stab'].at - KNIFE_STAB_THRUST) < 0.02, `the thrust peaks at ${(d['knife:stab'].at * 1000).toFixed(0)} ms, not ${KNIFE_STAB_THRUST * 1000}`);
+  // the miss is a tail: loudest early and falling away, where the swing builds to its cut; and quieter
+  assert.ok(d['knife:miss'].at < d.swing.at * 0.5, `the miss is loudest at ${(d['knife:miss'].at * 1000).toFixed(0)} ms, the swing at ${(d.swing.at * 1000).toFixed(0)}`);
+  assert.ok(mean(takes('knife:miss'), loudness) < swingLoud - 2, 'a tail sits under the swing');
 });

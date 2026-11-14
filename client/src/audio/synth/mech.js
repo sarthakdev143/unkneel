@@ -4,8 +4,9 @@
 // together from the physical parts in parts.js on a short timeline.
 
 import { WEAPONS } from '../../../../shared/weapons.js';
-import { SR, makeRng, jit, rr, biquad, lp1, mixInto, normalize, trimTail, rendered, modal, white, decay, dcBlock } from './dsp.js';
-import { click, thunk, scrape, rattle, cloth, whoosh, thud, assemble } from './parts.js';
+import { KNIFE_STAB_THRUST } from '../mix.js';
+import { SR, makeRng, jit, rr, biquad, lp1, mixInto, normalize, trimTail, rendered, modal, white, decay, dcBlock, grains } from './dsp.js';
+import { click, thunk, scrape, rattle, cloth, whoosh, thud, ringNoise, assemble } from './parts.js';
 
 /** Sizes of the magazine-fed families: pitch of the small parts, body resonance, weight. */
 const FAMILY = {
@@ -243,6 +244,110 @@ function knifeWorld(rnd) {
   ]);
 }
 
+/**
+ * Weapon 3 coming out, inside its draw (MELEE.drawTime, 0.3 s): the sheath's catch lets go, the
+ * blade hisses out past the throat ("shhk", rising as the edge clears), a thin ring of free steel
+ * while it turns over in the fingers, and the grip seating in the palm as the hand closes on it
+ * (the catch of the viewmodel's draw, 0.72 of the way through).
+ */
+function knifeDraw(rnd) {
+  const ring = modal(Math.ceil(0.18 * SR), [[4100 * jit(rnd, 0.04), 0.05, 1], [6300 * jit(rnd, 0.03), 0.032, 0.55], [9200, 0.018, 0.25]], SR, rnd);
+  const caught = 0.216 * jit(rnd, 0.03);
+  return assemble(0.3, [
+    [click(rnd, 2300, 0.004, 0.5), 0, 0.4],
+    [scrape(rnd, 0.1, 2400, 6400, 2.4, 0.3), 0.006, 1],
+    [scrape(rnd, 0.08, 1100, 2100, 1.4, 0.6), 0.01, 0.3],
+    [ring, 0.098, 0.16],
+    [thunk(rnd, 480, 0.014), caught, 0.4],
+    [cloth(rnd, 0.05, 1300), caught - 0.012, 0.2],
+    [click(rnd, 3300, 0.003, 0.4), caught + 0.002, 0.14],
+  ]);
+}
+
+/**
+ * The stab's thrust: heavier and lower than the slash. A short coil, then the arm driving the
+ * point out, accelerating to its loudest at KNIFE_STAB_THRUST and stopping dead there (the
+ * strike), a body of low air under it, and the snap back out.
+ */
+function knifeStab(rnd) {
+  const T = KNIFE_STAB_THRUST;
+  const push = 0.1;
+  const peakAt = 0.75;
+  return assemble(0.32, [
+    [cloth(rnd, 0.07, 650), 0, 0.3],
+    [whoosh(rnd, push, 260, 2300, 1.3, peakAt), T - push * peakAt, 1],
+    [whoosh(rnd, push, 110, 650, 0.9, peakAt), T - push * peakAt, 0.9],
+    [thunk(rnd, 140, 0.03), T - 0.004, 0.25],
+    [whoosh(rnd, 0.12, 240, 1300, 1.1, 0.35), T + 0.06, 0.28],
+  ]);
+}
+
+/**
+ * The edge striking steel: a bright clank, the blade skating a hair along the plate, and a short
+ * ring of plate and blade together.
+ */
+function knifeMetal(rnd) {
+  const f = rr(rnd, 1800, 2300);
+  const ring = new Float32Array(Math.ceil(0.3 * SR));
+  for (const [ratio, tau, g] of [[1, 0.055, 1], [1.53, 0.045, 0.8], [2.31, 0.032, 0.65], [3.17, 0.022, 0.5], [4.4, 0.015, 0.35]]) {
+    mixInto(ring, ringNoise(rnd, f * ratio * jit(rnd, 0.03), 26, tau), g);
+  }
+  mixInto(ring, modal(Math.ceil(0.25 * SR), [[f * 1.53 * jit(rnd, 0.02), 0.07, 1], [f * 3.17, 0.04, 0.45]], SR, rnd), 0.3);
+  return assemble(0.34, [
+    [click(rnd, 3300, 0.008, 1), 0, 1],
+    [normalize(ring, 1), 0.0008, 0.55],
+    [scrape(rnd, 0.035, 4400, 2800, 1.8, 0.7), 0.004, 0.25],
+    [thunk(rnd, 430, 0.016), 0, 0.4],
+  ]);
+}
+
+/** The blade biting into wood: a dull, dry thock, the edge sinking in, the grain giving; no ring. */
+function knifeWood(rnd) {
+  const f = rr(rnd, 190, 250);
+  const knock = modal(Math.ceil(0.16 * SR), [[f, 0.024, 1], [f * 2.35, 0.012, 0.45], [f * 3.9, 0.007, 0.22]], SR, rnd);
+  const bite = white(Math.ceil(0.04 * SR), rnd);
+  biquad(bite, 'bp', 1300 * jit(rnd, 0.1), 0.9);
+  lp1(bite, 2400);
+  decay(bite, 0.006);
+  return assemble(0.26, [
+    [thud(rnd, f * 0.85, 0.026, 800), 0, 0.85],
+    [knock, 0, 0.75],
+    [normalize(bite, 1), 0, 0.35],
+    [scrape(rnd, 0.03, 1500, 800, 1.3, 0.9), 0.006, 0.14],
+  ]);
+}
+
+/** The point glancing off concrete: a hard tick, a gritty scrape as the edge skids, grit falling. */
+function knifeConcrete(rnd) {
+  const grit = grains(Math.ceil(0.2 * SR), rnd, 16, 0.1, 0.0012, SR, 1.6, 0.008);
+  biquad(grit, 'bp', 3800 * jit(rnd, 0.1), 0.7);
+  return assemble(0.28, [
+    [click(rnd, 3000, 0.003, 1), 0, 0.9],
+    [thunk(rnd, 340, 0.014), 0, 0.6],
+    [scrape(rnd, 0.075, 2900, 1500, 1.1, 0.95), 0.005, 0.7],
+    [normalize(grit, 1), 0.01, 0.3],
+  ]);
+}
+
+/**
+ * A swing that meets nothing: the blade carries on through the air. Loudest early, then a breathy
+ * tail that falls in pitch and flutters as the arm slows, where the swing builds to its cut.
+ */
+function knifeMiss(rnd) {
+  const x = assemble(0.3, [
+    [whoosh(rnd, 0.26, 650, 3400, 0.7, 0.14), 0, 1],
+    [whoosh(rnd, 0.22, 240, 900, 0.8, 0.18), 0, 0.45],
+  ]);
+  // turbulence off the blade: a flutter that slows with it
+  let ph = rr(rnd, 0, Math.PI * 2);
+  for (let i = 0; i < x.length; i++) {
+    const u = i / x.length;
+    ph += (2 * Math.PI * (38 - 24 * u)) / SR;
+    x[i] *= 0.8 + 0.2 * Math.sin(ph);
+  }
+  return x;
+}
+
 /** @type {Record<string, {variants: number, peak: number, make: (rnd: () => number) => Float32Array}>} */
 const TABLE = {
   'dry:rifle': { variants: 2, peak: 0.5, make: (r) => dryFire(r, FAMILY.rifle) },
@@ -281,6 +386,13 @@ const TABLE = {
   'knife:swing': { variants: 3, peak: 0.6, make: knifeSwing },
   'knife:flesh': { variants: 2, peak: 0.85, make: knifeFlesh },
   'knife:world': { variants: 2, peak: 0.7, make: knifeWorld },
+  // Appended: a recipe's seed is its place in this table, so the ones above keep their samples.
+  'knife:draw': { variants: 2, peak: 0.5, make: knifeDraw },
+  'knife:stab': { variants: 3, peak: 0.72, make: knifeStab },
+  'knife:metal': { variants: 3, peak: 0.75, make: knifeMetal },
+  'knife:wood': { variants: 3, peak: 0.8, make: knifeWood },
+  'knife:concrete': { variants: 3, peak: 0.8, make: knifeConcrete },
+  'knife:miss': { variants: 3, peak: 0.42, make: knifeMiss },
 };
 
 /** @returns {Array<{id: string, cat: string, variants: number, render: (variant: number) => import('./dsp.js').Rendered}>} */

@@ -11,7 +11,7 @@ import {
 } from './mix.js';
 
 /** Voice groups (0 = none). A group can be faded or cancelled as one. */
-export const GROUP = Object.freeze({ RELOAD_LOCAL: 2000, RELOAD_REMOTE: 2100, SLIDE: 2400, TINNITUS: 2700 });
+export const GROUP = Object.freeze({ RELOAD_LOCAL: 2000, RELOAD_REMOTE: 2100, SLIDE: 2400, TINNITUS: 2700, MELEE_LOCAL: 2800 });
 
 const QUEUE = 96;
 /** Cues due later than this go through the queue instead of holding a strip. */

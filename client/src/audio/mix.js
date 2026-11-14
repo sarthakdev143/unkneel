@@ -4,7 +4,7 @@
 // timelines derived from the weapon definitions. No Web Audio in this file:
 // the engine applies what these functions decide, and the unit tests pin them.
 
-import { getSurface, getSurfaceByIndex } from '../../../shared/materials.js';
+import { getSurface, getSurfaceByIndex, isSurfaceId } from '../../../shared/materials.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 
 export const SPEED_OF_SOUND = 343;
@@ -317,6 +317,43 @@ export function groundKind(footstep) {
 export function groundKindOfSurface(surfaceId) {
   return groundKind(footstepClass(surfaceId));
 }
+
+/**
+ * The knife meeting the world (EV.MELEE `surface`): which of its three hit sounds, by the impact
+ * class of the surface, and how it is played (`gain`, `rate` multipliers). Steel rings; glass
+ * takes the steel's clank smaller and higher. Stone, brick, asphalt, tile and plaster grit (plaster
+ * a little softer). Wood thocks; dirt, gravel, sand, rubber, fabric and sandbags take the wood's
+ * thock deader and quieter: something soft gives under the blade and nothing rings.
+ */
+export const KNIFE_IMPACT = Object.freeze({
+  metal: Object.freeze({ id: 'knife:metal', gain: 1, rate: 1 }),
+  glass: Object.freeze({ id: 'knife:metal', gain: 0.75, rate: 1.3 }),
+  stone: Object.freeze({ id: 'knife:concrete', gain: 1, rate: 1 }),
+  plaster: Object.freeze({ id: 'knife:concrete', gain: 0.85, rate: 0.9 }),
+  wood: Object.freeze({ id: 'knife:wood', gain: 1, rate: 1 }),
+  dirt: Object.freeze({ id: 'knife:wood', gain: 0.8, rate: 0.82 }),
+  sand: Object.freeze({ id: 'knife:wood', gain: 0.7, rate: 0.74 }),
+  rubber: Object.freeze({ id: 'knife:wood', gain: 0.8, rate: 0.86 }),
+  soft: Object.freeze({ id: 'knife:wood', gain: 0.75, rate: 0.78 }),
+});
+/** A surface this client does not know (not a SurfaceId): the generic blade on something hard. */
+const KNIFE_IMPACT_UNKNOWN = Object.freeze({ id: 'knife:world', gain: 1, rate: 1 });
+
+/**
+ * @param {string|undefined} surfaceId EV.MELEE `surface` of a world hit
+ * @returns {{id: string, gain: number, rate: number}}
+ */
+export function knifeImpact(surfaceId) {
+  if (!isSurfaceId(surfaceId)) return KNIFE_IMPACT_UNKNOWN;
+  return KNIFE_IMPACT[getSurface(surfaceId).impact] || KNIFE_IMPACT.stone;
+}
+
+/**
+ * Seconds into `knife:stab` at which its thrust peaks. The sound is compact so that another
+ * player's stab, heard from its strike, lands with its hit; the local one is held through the
+ * wind-up and starts this long before the strike (wiring.js).
+ */
+export const KNIFE_STAB_THRUST = 0.075;
 
 /** Level and playback rate of a footstep by movement kind. */
 export const STEP_KIND = Object.freeze({

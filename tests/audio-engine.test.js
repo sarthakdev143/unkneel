@@ -4,15 +4,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
-import { HIT_KIND, PHASE } from '../shared/constants.js';
-import { WEAPONS } from '../shared/weapons.js';
-import { SURFACES } from '../shared/materials.js';
+import { HIT_KIND, KNIFE_SLOT, MELEE_KIND, PHASE } from '../shared/constants.js';
+import { MELEE, WEAPONS, meleeParams } from '../shared/weapons.js';
+import { SURFACES, SURFACE_IDS } from '../shared/materials.js';
 import { createShotEvent } from '../shared/simEvents.js';
 import { createBank } from '../client/src/audio/bank.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring } from '../client/src/audio/wiring.js';
 import { createAudio } from '../client/src/audio/index.js';
-import { CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed } from '../client/src/audio/mix.js';
+import {
+  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_STAB_THRUST,
+} from '../client/src/audio/mix.js';
 
 /** A graph that records what it is asked to start instead of making sound. */
 function fakeGraph() {
@@ -363,6 +365,101 @@ test('wiring: shell reloads insert on every event and pump once when the tube wa
   w.wiring.update(0.016);
   w.wiring.update(0.016);
   assert.equal(w.player.queued(), 1, 'exactly one pump');
+});
+
+test('wiring: a knife hit picks its sound by surface; a miss whooshes; the stab has its own swing', () => {
+  const w = wire();
+  const ids = (list) => list.map((s) => idOf(w.bank, s));
+  const last = () => w.graph.started.at(-1);
+  const since = (n) => w.graph.started.slice(n);
+  const at = (t) => {
+    w.graph.ac.currentTime = 10 + t;
+    w.clock.wall = t;
+    w.player.update();
+  };
+
+  // weapon 3 comes out of its sheath; a gun still draws as a gun
+  w.events.emit(EV.LOCAL_SWITCH, { stage: 'draw', fromId: 'hammer', toId: MELEE.id, slot: KNIFE_SLOT });
+  assert.equal(idOf(w.bank, last()), 'knife:draw');
+  w.events.emit(EV.LOCAL_SWITCH, { stage: 'draw', fromId: MELEE.id, toId: 'p9', slot: 1 });
+  assert.equal(idOf(w.bank, last()), 'draw:pistol');
+
+  // the slash and the quick melee swing at once; the predicted strike adds nothing (the answer brings the hit)
+  for (const kind of [MELEE_KIND.SLASH, MELEE_KIND.QUICK]) {
+    const n = w.graph.started.length;
+    w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind, hit: HIT_KIND.NONE });
+    w.events.emit(EV.LOCAL_MELEE, { stage: 'strike', kind, hit: HIT_KIND.WORLD });
+    assert.deepEqual(ids(since(n)), ['knife:swing'], `kind ${kind}`);
+  }
+  // the stab: its own heavier thrust, held through the wind-up so that its peak meets the strike
+  const lead = meleeParams(MELEE_KIND.STAB).strikeDelay - KNIFE_STAB_THRUST;
+  assert.ok(lead > 0.1, 'the wind-up is longer than a direct cue');
+  let n = w.graph.started.length;
+  w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.STAB, hit: HIT_KIND.NONE });
+  assert.equal(w.graph.started.length, n, 'silent wind-up');
+  assert.equal(w.player.queued(), 1);
+  at(lead - 0.03);
+  assert.deepEqual(ids(since(n)), ['knife:stab']);
+  assert.ok(Math.abs(last().when - (10 + lead)) < 1e-9, 'the thrust peaks on the strike');
+  // a stab cut short by death is never heard
+  w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.STAB, hit: HIT_KIND.NONE });
+  assert.equal(w.player.queued(), 1);
+  w.events.emit(EV.LOCAL_DIED, {});
+  assert.equal(w.player.queued(), 0);
+
+  // the server's answer about our own strike: what the blade met, never positional
+  const answer = (surface, hit = HIT_KIND.WORLD, extra = {}) => {
+    const k = w.graph.started.length;
+    w.events.emit(EV.MELEE, { playerId: 1, local: true, hit, x: 0, y: 1.5, z: -1.5, surface, victimId: 0, kill: false, kind: MELEE_KIND.SLASH, ...extra });
+    return since(k);
+  };
+  for (const [surface, id] of [
+    ['metal_plate', 'knife:metal'], ['metal_corrugated', 'knife:metal'], ['painted_metal', 'knife:metal'], ['glass', 'knife:metal'],
+    ['wood_planks', 'knife:wood'], ['wood_crate', 'knife:wood'], ['sandbag', 'knife:wood'], ['dirt', 'knife:wood'],
+    ['concrete', 'knife:concrete'], ['brick', 'knife:concrete'], ['plaster', 'knife:concrete'], ['tile', 'knife:concrete'],
+  ]) {
+    const s = answer(surface);
+    assert.deepEqual(ids(s), [id], surface);
+    assert.equal(s[0].spatial, false, `${surface}: our own blade`);
+  }
+  // every surface of the catalogue has one of the three, never the generic ring
+  const used = new Set();
+  for (const id of SURFACE_IDS) {
+    const k = knifeImpact(id);
+    assert.ok(['knife:metal', 'knife:wood', 'knife:concrete'].includes(k.id), `${id}: ${k.id}`);
+    assert.ok(k.gain > 0 && k.gain <= 1 && k.rate > 0.5 && k.rate < 2, `${id}: played as recorded or a shade off`);
+    used.add(k.id);
+  }
+  assert.equal(used.size, 3);
+  // soft stuff takes the wood's thock deader and quieter than a crate
+  const crate = answer('wood_crate')[0];
+  const bag = answer('sandbag')[0];
+  assert.ok(bag.rate < crate.rate && bag.gain < crate.gain, 'a sandbag is duller than a crate');
+  // a surface this client does not know: the generic blade on something hard
+  assert.deepEqual(ids(answer('')), ['knife:world']);
+  assert.deepEqual(ids(answer(undefined)), ['knife:world']);
+  // a body is flesh, a miss is the airy tail, never a hit
+  assert.deepEqual(ids(answer('', HIT_KIND.PLAYER, { victimId: 2 })), ['knife:flesh']);
+  assert.deepEqual(ids(answer('', HIT_KIND.NONE)), ['knife:miss']);
+  // our kill: the flesh, and under it a lower, quieter push of the blade going home
+  const kill = answer('', HIT_KIND.PLAYER, { victimId: 2, kill: true });
+  assert.deepEqual(ids(kill), ['knife:flesh', 'knife:flesh']);
+  assert.ok(kill[1].rate < 0.8 && kill[1].gain < kill[0].gain * 0.7 && kill[1].when > kill[0].when, 'the accent is lower, quieter, a beat later');
+
+  // another player's strike: the swing of its kind where it stands, then what it met
+  const remote = (kind, hit, surface, kill = false) => {
+    const k = w.graph.started.length;
+    w.events.emit(EV.MELEE, { playerId: 4, local: false, hit, x: 3, y: 1.5, z: -4, surface, victimId: hit === HIT_KIND.PLAYER ? 1 : 0, kill, kind });
+    return since(k);
+  };
+  const stab = remote(MELEE_KIND.STAB, HIT_KIND.WORLD, 'metal_rust');
+  assert.deepEqual(ids(stab), ['knife:stab', 'knife:metal']);
+  assert.ok(stab.every((s) => s.spatial && s.x === 3 && s.z === -4), 'where it struck');
+  assert.ok(Math.abs(stab[1].when - stab[0].when - KNIFE_STAB_THRUST) < 1e-9, 'its hit lands on the thrust');
+  assert.deepEqual(ids(remote(MELEE_KIND.SLASH, HIT_KIND.NONE, '')), ['knife:swing', 'knife:miss']);
+  assert.deepEqual(ids(remote(MELEE_KIND.QUICK, HIT_KIND.WORLD, 'wood_planks')), ['knife:swing', 'knife:wood']);
+  assert.deepEqual(ids(remote(MELEE_KIND.SLASH, HIT_KIND.PLAYER, '', true)), ['knife:swing', 'knife:flesh'], 'no kill accent for someone else');
+  assert.equal(w.player.queued(), 0);
 });
 
 test('wiring: movement, hits, grenades and match flow', () => {
