@@ -156,6 +156,7 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
   let total = 0;
   let airborne = 0;
   let crouchedTicks = 0;
+  let windedTicks = 0;
   let slides = 0;
   let stepUps = 0;
   let snaps = 0;
@@ -205,6 +206,14 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
         assert.fail(`sprinting in a state that forbids it: ${where}`);
       }
       if (s.crouchT < 0 || s.crouchT > 1 || s.adsProgress < 0 || s.adsProgress > 1) assert.fail(`blend out of range: ${where}`);
+      // The stamina pool (CONTRACT 5.2 rule 13).
+      if (!(s.stamina >= 0 && s.stamina <= 1)) assert.fail(`stamina ${s.stamina}: ${where}`);
+      if (!(s.staminaDelay >= 0 && s.staminaDelay <= MOVE.STAMINA_DELAY)) assert.fail(`staminaDelay ${s.staminaDelay}: ${where}`);
+      if (s.stamina === 0 && !s.winded) assert.fail(`an empty pool that is not winded: ${where}`);
+      if (s.winded && !(s.stamina < MOVE.STAMINA_RESUME)) assert.fail(`winded at stamina ${s.stamina}: ${where}`);
+      if (s.tacSprinting && !(s.stamina > 0)) assert.fail(`a tactical sprint on an empty pool: ${where}`);
+      if (prev.winded && s.sprinting) assert.fail(`a winded player sprinted: ${where}`);
+      if (s.winded) windedTicks++;
       if (s.crouched) crouchedTicks++;
       if (out.slideStart) slides++;
       if (out.stepY > 0) stepUps++;
@@ -223,6 +232,7 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
   // The walk must really have exercised the mechanics it claims to cover.
   assert.ok(airborne > 2000, `jumps and falls happened (${airborne} airborne ticks)`);
   assert.ok(crouchedTicks > 5000, `crouching happened (${crouchedTicks})`);
+  assert.ok(windedTicks > 100, `the pool ran dry (${windedTicks} winded ticks)`);
   assert.ok(slides > 10, `slides happened (${slides})`);
   assert.ok(stepUps > 100, `step-ups happened (${stepUps})`);
   assert.ok(snaps > 50, `ground snaps happened (${snaps})`);

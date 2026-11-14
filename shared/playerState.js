@@ -4,7 +4,7 @@
 // field added here is automatically created, copied and networked.
 // RULE: the sim never stores anything on a PlayerState that is not listed here.
 
-import { BUTTON_MASK, HEALTH_MAX, SPAWN_PROTECTION, PFLAG, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE, KNIFE_SLOT, MELEE_KIND } from './constants.js';
+import { BUTTON_MASK, HEALTH_MAX, SPAWN_PROTECTION, PFLAG, RELOAD, EQUIP_PHASE, EQUIP_KIND, KNIFE_SLOT, MELEE_KIND } from './constants.js';
 import { WEAPONS, EQUIPMENT, LETHAL_ID, MELEE } from './weapons.js';
 import { DEFAULT_LOADOUT } from './loadouts.js';
 
@@ -41,7 +41,10 @@ export const PLAYER_STATE_FIELDS = Object.freeze([
   ['crouchT', 'n', 0],
   ['sprinting', 'b', false],
   ['tacSprinting', 'b', false],
-  ['tacCharge', 'n', MOVE.TAC_SPRINT_TIME],
+  // The stamina pool (CONTRACT 5.2 rule 13); the defaults are a full pool, so a spawn starts full.
+  ['stamina', 'n', 1],
+  ['staminaDelay', 'n', 0],
+  ['winded', 'b', false],
   ['sliding', 'b', false],
   ['slideTimer', 'n', 0],
   ['slideCooldown', 'n', 0],

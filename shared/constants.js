@@ -8,8 +8,9 @@ export const GAME_VERSION = '1.0.0';
  * Bumped whenever a wire layout or PLAYER_STATE_FIELDS changes; checked on `hello`.
  * 3: the knife (cmd slot 2, KNIFE_WIRE_INDEX in `players`, `meleeKind`, `kill` on the melee event).
  * 4: the melee press buffer (`meleeBuffer` at the end of `self`).
+ * 5: stamina (stamina, staminaDelay, winded) replaces tacCharge in self.
  */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -138,10 +139,20 @@ export const MOVE = Object.freeze({
   // Tactical sprint: a TAC_SPRINT press on a sprint starts one, held it goes on (CONTRACT 5.2 rule 2).
   // The fastest weapon (P9, mobility 1.08) runs 8.94 m/s: never faster than a slide.
   TAC_SPRINT_MULT: 1.2,
-  TAC_SPRINT_TIME: 3, // seconds of a full charge
-  TAC_RECHARGE_TIME: 4.5, // seconds from empty to full while not tactical sprinting
-  TAC_SPRINT_MIN: 0.5, // charge needed to start one
   TAC_SPRINT_OUT_MULT: 1.6, // the weapon comes up this much slower than after a sprint
+  // Stamina (CONTRACT 5.2 rule 13): one pool, 0..1 (full = 1), that sprinting drains and jumps,
+  // mantles and slide starts spend. It refills after a pause; spent to 0 the player is winded and
+  // cannot sprint (or tactical sprint) until STAMINA_RESUME is back.
+  STAMINA_SPRINT_TIME: 8, // seconds of plain sprint from full to empty
+  STAMINA_TAC_DRAIN: 3, // a tactical sprint drains this many times as fast
+  STAMINA_TAC_MIN: 0.25, // needed to start a tactical sprint
+  STAMINA_JUMP: 0.1,
+  STAMINA_MANTLE: 0.08, // instead of the jump's cost
+  STAMINA_SLIDE: 0.06, // at the slide start
+  STAMINA_DELAY: 0.9, // seconds after the last spend before the refill starts
+  STAMINA_REST_TIME: 4.5, // seconds from empty to full standing (at most 1 m/s) or crouched
+  STAMINA_WALK_TIME: 6.5, // seconds from empty to full on the move
+  STAMINA_RESUME: 0.3, // a winded player sprints again from here
   // Mantle: JUMP + FORWARD at a ledge climbs onto it (CONTRACT 5.2 rule 12).
   MANTLE_MIN: 0.5, // lowest ledge above the feet a grounded mantle takes (below it: step-up or a jump)
   MANTLE_MAX: 1.6, // highest ledge above the feet, from the ground

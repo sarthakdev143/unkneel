@@ -151,12 +151,12 @@ export function createInput({ ctx, win, doc }) {
       const s = localState();
       if (s) {
         if (s.tacSprinting) tacSeen = true;
-        // It ran its course (charge, a climb, a stall): the next one takes a new request.
+        // It ran its course (the pool, a climb, a stall): the next one takes a new request.
         else if (tacSeen) tacLatched = false;
         else if (tacSent && s.sprinting) {
           // Asked for off a sprinting tick (in the air, at the end of a reload): the press was lost, so
-          // it is made again. Refused on a sprinting tick (too little charge): the request is dropped.
-          if (s.tacCharge >= MOVE.TAC_SPRINT_MIN) tacGap = true;
+          // it is made again. Refused on a sprinting tick (too little stamina): the request is dropped.
+          if (s.stamina >= MOVE.STAMINA_TAC_MIN) tacGap = true;
           else tacLatched = false;
         }
       }

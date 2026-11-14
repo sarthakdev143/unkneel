@@ -425,7 +425,7 @@ test('tactical sprint: asking again while TAC_SPRINT is already sent lets go of 
 test('tactical sprint follows the predicted state: no cut while it runs, a lost request is pressed again, a spent one ends', () => {
   const TAC = BUTTON.TAC_SPRINT;
   const h = harness();
-  const st = { sprinting: true, tacSprinting: false, tacCharge: 3 };
+  const st = { sprinting: true, tacSprinting: false, stamina: 1 };
   h.ctx.game = { getLocalState: () => st };
   h.lock();
   h.key('KeyW');
@@ -444,9 +444,9 @@ test('tactical sprint follows the predicted state: no cut while it runs, a lost 
   assert.deepEqual(cmds(3), [TAC, TAC, TAC], 'no gap mid tactical sprint');
   // It runs dry: the bit drops and stays down while the sprint goes on.
   st.tacSprinting = false;
-  st.tacCharge = 0;
+  st.stamina = 0;
   assert.deepEqual(cmds(1), [0], 'a spent tactical sprint lets go of the bit');
-  st.tacCharge = 3;
+  st.stamina = 1;
   assert.deepEqual(cmds(4), [0, 0, 0, 0], 'and never presses it again by itself');
   // (b) Asked for in the air (not a sprinting tick): the press is lost, so it is made again on landing.
   st.sprinting = false;
@@ -456,15 +456,15 @@ test('tactical sprint follows the predicted state: no cut while it runs, a lost 
   assert.deepEqual(cmds(2), [0, TAC], 'landed: let go once, then a fresh press');
   st.tacSprinting = true; // the sim took it
   assert.deepEqual(cmds(3), [TAC, TAC, TAC]);
-  // Asked for with too little charge on a sprinting tick: the sim refuses it, and it is dropped
-  // (not started by itself later when the charge comes back).
+  // Asked for with too little stamina on a sprinting tick: the sim refuses it, and it is dropped
+  // (not started by itself later when the stamina comes back).
   st.tacSprinting = false;
-  st.tacCharge = 0.2;
+  st.stamina = 0.2;
   assert.deepEqual(cmds(1), [0], 'the spent one lets go');
   tap();
   assert.deepEqual(cmds(1), [TAC], 'the request is sent');
   assert.deepEqual(cmds(1), [0], 'refused on a sprinting tick: dropped');
-  st.tacCharge = 3;
+  st.stamina = 1;
   assert.deepEqual(cmds(4), [0, 0, 0, 0], 'never starts by itself');
   h.input.dispose?.();
 });

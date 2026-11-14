@@ -779,7 +779,9 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
  * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
  * @property {boolean} tacSprinting    tactical sprint is active (sprinting, or airborne out of one)
- * @property {number} tacCharge       seconds of tactical sprint left in the charge (full = MOVE.TAC_SPRINT_TIME)
+ * @property {number} stamina         0..1 sprint pool (CONTRACT 5.2 rule 13), full = 1
+ * @property {number} staminaDelay    seconds until the pool starts to refill (STAMINA_DELAY after any spend)
+ * @property {boolean} winded          spent to 0; no sprint or tactical sprint until stamina is back to STAMINA_RESUME
  * @property {boolean} sliding
  * @property {number} slideTimer      seconds left in the slide
  * @property {number} slideCooldown   seconds until another slide may start
@@ -1512,9 +1514,10 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **4**: the melee press buffer,
-  `meleeBuffer` at the end of `self`; 3 was the knife, i.e. cmd `slot` 2, `KNIFE_WIRE_INDEX` in
-  `players`, `meleeKind` in `self`, `kill` on `melee`) and
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **5**: the stamina pool
+  (`stamina`, `staminaDelay`, `winded` in `self`, replacing `tacCharge`); 4 was the melee press
+  buffer, `meleeBuffer` at the end of `self`; 3 was the knife, i.e. cmd `slot` 2, `KNIFE_WIRE_INDEX`
+  in `players`, `meleeKind` in `self`, `kill` on `melee`) and
   `build: BUILD_ID` (`shared/build.js`: `GAME_VERSION` + a hash of every gameplay table, e.g.
   `1.0.0+3fa94c1d`). If either differs from the server's (a missing `build` counts as different)
   the server replies `error {code:'VERSION'}` and closes the socket with code 4001; the client
@@ -1657,30 +1660,31 @@ same way, so a vanished client never lingers as a ghost.
 
 | # | field | kind | # | field | kind | # | field | kind |
 |---|---|---|---|---|---|---|---|---|
-| 0 | `id` | `n` | 22 | `slideDirX` | `n` | 47 | `fireCooldown` | `n` |
-| 1 | `team` | `n` | 23 | `slideDirZ` | `n` | 48 | `fireBuffer` | `n` |
-| 2 | `alive` | `b` | 24 | `mantleTimer` | `n` | 49 | `sprintOutTimer` | `n` |
-| 3 | `health` | `n` | 25 | `mantleTotal` | `n` | 50 | `adsProgress` | `n` |
-| 4 | `spawnProt` | `n` | 26 | `mantleX0` | `n` | 51 | `aiming` | `b` |
-| 5 | `x` | `n` | 27 | `mantleY0` | `n` | 52 | `bloom` | `n` |
-| 6 | `y` | `n` | 28 | `mantleZ0` | `n` | 53 | `burstShots` | `n` |
-| 7 | `z` | `n` | 29 | `mantleX1` | `n` | 54 | `burstTimer` | `n` |
-| 8 | `vx` | `n` | 30 | `mantleY1` | `n` | 55 | `cycleTimer` | `n` |
-| 9 | `vy` | `n` | 31 | `mantleZ1` | `n` | 56 | `reloadPhase` | `n` |
-| 10 | `vz` | `n` | 32 | `fallPeakY` | `n` | 57 | `reloadTimer` | `n` |
-| 11 | `yaw` | `n` | 33 | `stepDist` | `n` | 58 | `reloadEmpty` | `b` |
-| 12 | `pitch` | `n` | 34 | `groundSurface` | `n` | 59 | `reloadInserted` | `b` |
-| 13 | `onGround` | `b` | 35 | `prevButtons` | `n` | 60 | `lethalCount` | `n` |
-| 14 | `crouched` | `b` | 36 | `lastSeq` | `n` | 61 | `tacticalCount` | `n` |
-| 15 | `crouchT` | `n` | 37–38 | `weapons` | `w2` | 62 | `equipPhase` | `n` |
-| 16 | `sprinting` | `b` | 39 | `tactical` | `e` | 63 | `equipKind` | `n` |
-| 17 | `tacSprinting` | `b` | 40 | `slot` | `n` | 64 | `equipTimer` | `n` |
-| 18 | `tacCharge` | `n` | 41 | `nextSlot` | `n` | 65 | `cookTimer` | `n` |
-| 19 | `sliding` | `b` | 42 | `switchTimer` | `n` | 66 | `meleeTimer` | `n` |
-| 20 | `slideTimer` | `n` | 43–44 | `ammo` | `n2` | 67 | `meleeKind` | `n` |
-| 21 | `slideCooldown` | `n` | 45–46 | `reserve` | `n2` | 68 | `meleeBuffer` | `n` |
+| 0 | `id` | `n` | 23 | `slideCooldown` | `n` | 49 | `fireCooldown` | `n` |
+| 1 | `team` | `n` | 24 | `slideDirX` | `n` | 50 | `fireBuffer` | `n` |
+| 2 | `alive` | `b` | 25 | `slideDirZ` | `n` | 51 | `sprintOutTimer` | `n` |
+| 3 | `health` | `n` | 26 | `mantleTimer` | `n` | 52 | `adsProgress` | `n` |
+| 4 | `spawnProt` | `n` | 27 | `mantleTotal` | `n` | 53 | `aiming` | `b` |
+| 5 | `x` | `n` | 28 | `mantleX0` | `n` | 54 | `bloom` | `n` |
+| 6 | `y` | `n` | 29 | `mantleY0` | `n` | 55 | `burstShots` | `n` |
+| 7 | `z` | `n` | 30 | `mantleZ0` | `n` | 56 | `burstTimer` | `n` |
+| 8 | `vx` | `n` | 31 | `mantleX1` | `n` | 57 | `cycleTimer` | `n` |
+| 9 | `vy` | `n` | 32 | `mantleY1` | `n` | 58 | `reloadPhase` | `n` |
+| 10 | `vz` | `n` | 33 | `mantleZ1` | `n` | 59 | `reloadTimer` | `n` |
+| 11 | `yaw` | `n` | 34 | `fallPeakY` | `n` | 60 | `reloadEmpty` | `b` |
+| 12 | `pitch` | `n` | 35 | `stepDist` | `n` | 61 | `reloadInserted` | `b` |
+| 13 | `onGround` | `b` | 36 | `groundSurface` | `n` | 62 | `lethalCount` | `n` |
+| 14 | `crouched` | `b` | 37 | `prevButtons` | `n` | 63 | `tacticalCount` | `n` |
+| 15 | `crouchT` | `n` | 38 | `lastSeq` | `n` | 64 | `equipPhase` | `n` |
+| 16 | `sprinting` | `b` | 39–40 | `weapons` | `w2` | 65 | `equipKind` | `n` |
+| 17 | `tacSprinting` | `b` | 41 | `tactical` | `e` | 66 | `equipTimer` | `n` |
+| 18 | `stamina` | `n` | 42 | `slot` | `n` | 67 | `cookTimer` | `n` |
+| 19 | `staminaDelay` | `n` | 43 | `nextSlot` | `n` | 68 | `meleeTimer` | `n` |
+| 20 | `winded` | `b` | 44 | `switchTimer` | `n` | 69 | `meleeKind` | `n` |
+| 21 | `sliding` | `b` | 45–46 | `ammo` | `n2` | 70 | `meleeBuffer` | `n` |
+| 22 | `slideTimer` | `n` | 47–48 | `reserve` | `n2` |  |  |  |
 
-Total wire length: 69 elements.
+Total wire length: 71 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -1881,26 +1885,25 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    start of the tick), not crouched, not sliding, FIRE and ADS not held, `fireBuffer <= 0` (a
    buffered trigger press keeps the player out of sprint until its shot has been released, 5.3
    rule 7), `reloadPhase === RELOAD.NONE`, `equipPhase === EQUIP_PHASE.NONE`, no melee swing
-   (`isMeleeSwinging`). Sprinting never blocks on `switchTimer`. **Sprint is a ground state:**
+   (`isMeleeSwinging`), not winded (rule 13). Sprinting never blocks on `switchTimer`. **Sprint is a ground state:**
    `state.sprinting` is cleared at the end of the tick in which the player leaves the ground
    (jump or ledge), so the flag is never true while airborne (`PFLAG.SPRINTING`, the HUD and the
    viewmodel never see a "sprinting" jump); the acceleration of that tick still used sprint speed.
-   **Tactical sprint**: a `TAC_SPRINT` press edge on a sprinting tick with `tacCharge >=
-   TAC_SPRINT_MIN` starts one. It goes on while `TAC_SPRINT` stays held, `tacCharge > 0` and the
+   **Tactical sprint**: a `TAC_SPRINT` press edge on a sprinting tick with `stamina >=
+   STAMINA_TAC_MIN` starts one. It goes on while `TAC_SPRINT` stays held, `stamina > 0` and the
    player sprints, or is airborne with FORWARD held (it carries through a jump and goes on after
    the landing; `sprinting` itself is off in the air); once it ends only a new press starts the
-   next, so a held bit never pulses it back on. While it runs (the airborne carry included)
-   `tacCharge` runs down by `dt` and it ends at 0; while sprinting the target speed is
-   × `TAC_SPRINT_MULT` (8.94 m/s at most, never above `SLIDE_SPEED`; air control is unchanged).
-   Whenever none runs, mantles included, the charge refills by
-   `dt · TAC_SPRINT_TIME / TAC_RECHARGE_TIME` up to `TAC_SPRINT_TIME` (a spawn starts full). It
-   ends when the sprint ends on the ground, on a mantle, or when TAC_SPRINT is let go, and the
-   weapon then comes up `TAC_SPRINT_OUT_MULT` times slower (5.3: `sprintOutTimer`).
+   next, so a held bit never pulses it back on. While it runs (the airborne carry included) it
+   drains the stamina pool `STAMINA_TAC_DRAIN` times as fast as a sprint (rule 13), and it ends
+   when the pool empties; while sprinting the target speed is × `TAC_SPRINT_MULT` (8.94 m/s at
+   most, never above `SLIDE_SPEED`; air control is unchanged). It also ends when the sprint ends
+   on the ground, on a mantle, or when TAC_SPRINT is let go, and the weapon then comes up
+   `TAC_SPRINT_OUT_MULT` times slower (5.3: `sprintOutTimer`).
    The client asks with a second sprint press during a sprint, or a held double tap in hold mode,
    and keeps the bit for that sprint; it reads the predicted state so that each request is a press
    on a sprinting tick: a press while one runs changes nothing, a request made off a sprinting
    tick (in the air) is pressed again (one cmd without the bit) once the predicted player
-   sprints, a request refused on a sprinting tick (too little charge) is dropped, and once one
+   sprints, a request refused on a sprinting tick (too little stamina) is dropped, and once one
    has run its course the bit drops until the next request.
 3. **Acceleration**: on the ground the velocity moves in a straight line toward the wish velocity
    by at most `ACCEL_GROUND·dt` (`DECEL_GROUND·dt` when there is no input or when the wish
@@ -1913,7 +1916,7 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    second.
 5. **Slide**: on a CROUCH press edge while not crouched, `slideCooldown <= 0`, horizontal speed
    ≥ `SLIDE_MIN_SPEED`, and **this tick's sprint conditions hold** (everything in rule 2 except
-   the stance, judged on this tick's cmd, not on last tick's `sprinting` flag: the flag is down
+   the stance and the stamina gate, judged on this tick's cmd, not on last tick's `sprinting` flag: the flag is down
    while airborne, so a slide pressed on the first grounded tick after a sprint-jump would
    otherwise silently become a crouch): `sliding = true`, `slideTimer = SLIDE_TIME`, slide
    direction = current horizontal velocity direction, `crouched = true`, `sprinting = false`,
@@ -1974,10 +1977,29 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     with `landSpeed = 0`, no fall damage. While `mantleTimer > 0` the weapon is held as in a
     sprint (5.3: `sprintOutTimer = sprintOutTime`, no ADS), so it fires `sprintOutTime` after,
     and the hands are busy: no melee, throw, reload or shot starts mid-climb.
+13. **Stamina**: one pool, `stamina` 0..1 (full = 1, a spawn starts full, not winded). **Costs**:
+    a sprinting tick `dt / STAMINA_SPRINT_TIME` (full to empty in 8 s), a tactical sprint tick
+    `STAMINA_TAC_DRAIN` times that (the airborne carry included; 2.67 s from full), a jump
+    `STAMINA_JUMP`, a mantle start `STAMINA_MANTLE` (instead of the jump's cost), a slide start
+    `STAMINA_SLIDE`. The drain is judged on the tick's sprint flags before the end of the tick
+    takes `sprinting` down in the air, so a jump off a sprint pays the jump and that tick's drain.
+    The costs of one tick add up; the action always happens, and the pool clamps at 0. Any spend
+    sets `staminaDelay = STAMINA_DELAY`; otherwise `staminaDelay` runs down by `dt`, and once it is
+    0 the pool refills by `dt / STAMINA_REST_TIME` while crouched or at most 1 m/s horizontally
+    (after this tick's move: "standing"), else by `dt / STAMINA_WALK_TIME`, to exactly 1. Spent to
+    0 the player is **winded** (`winded = true`, a running tactical sprint ends): no sprint (rule 2)
+    and so no tactical sprint until the pool is back to `STAMINA_RESUME`; jumping, sliding (from
+    speed already carried) and mantling still work and still cost. Stopping a sprint above 0 never
+    winds: the player may sprint again at once. In ticks: a sprint from full lasts 480, a tactical
+    sprint 160; after a spend the pool waits 54 ticks and refills from the 55th; 0 → 30% takes 81
+    ticks standing and 117 walking, so a sprint held through exhaustion walks for 171 ticks and
+    sprints again by itself on the 172nd. The pool lives in `stepMovement` (one step at the end of
+    every path, the mantle's included), so the server's idle steps refill it too.
 
 Dead players are never passed to `stepMovement`. The server also calls `stepMovement` **alone**
 (no `stepWeapons`, `prevButtons` and `lastSeq` untouched) for the idle steps of a stalled player
-(6.3); it therefore MUST NOT depend on `stepWeapons` running in the same tick.
+(6.3); it therefore MUST NOT depend on `stepWeapons` running in the same tick. The stamina pool
+(rule 13) is part of `stepMovement`, so a coasted body rests and refills it like a predicted one.
 
 **Exact tick counts.** Every timer in `movement.js` and `weaponSim.js` is compared with a
 tolerance of 1e-9, so a duration is exactly `ceil(seconds × 60)` ticks whatever float residue
@@ -4664,7 +4686,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 4
+PROTOCOL_VERSION = 5
 SIM_REVISION = 2                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -4702,7 +4724,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_TIME: 3, TAC_RECHARGE_TIME: 4.5, TAC_SPRINT_MIN: 0.5, TAC_SPRINT_OUT_MULT: 1.6, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25
