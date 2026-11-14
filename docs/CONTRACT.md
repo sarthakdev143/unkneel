@@ -2337,6 +2337,8 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
 | `shared/playerState.js` | see section 3 intro + `equipmentForKind(state, kind)` |
+| `shared/crosshair.js` | `CROSSHAIR_STYLES CROSSHAIR_COLORS CROSSHAIR_FIELDS CROSSHAIR_KEYS crosshairStepValue cleanCrosshairValue readCrosshair crosshairColorHex encodeCrosshair decodeCrosshair` (9.1) |
+| `shared/scope.js` | `SCOPE_SURROUND` |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
 `pitchFromDir` in `math.js`; `verticalFov`, `zoomedFov`, `zoomSensitivityScale` in

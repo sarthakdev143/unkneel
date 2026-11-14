@@ -61,3 +61,17 @@ test('crosshair code: garbage is rejected without throwing', () => {
   for (const code of bad) assert.equal(decodeCrosshair(code), null, JSON.stringify(code)?.slice(0, 40));
   assert.deepEqual(decodeCrosshair('  bl1-0W8131E01I1W \n'), DEFAULTS);
 });
+
+test('crosshair code: decode edge cases (hex case, truncation, the 64 limit)', () => {
+  // An upper-case custom hex token decodes to the lower-case hex.
+  assert.equal(decodeCrosshair('BL1-0XABCDEF8131e01i1w').crosshairColor, '#abcdef');
+  // A custom hex cut short at the end of the string.
+  assert.equal(decodeCrosshair('BL1-0xabcde'), null);
+  // The 64 limit applies to the raw string, before the trim (brief: "a string over 64 characters").
+  const code = 'BL1-0w8131e01i1w';
+  const pad64 = ' '.repeat(64 - code.length);
+  assert.deepEqual(decodeCrosshair(code + pad64), DEFAULTS, 'exactly 64 raw characters is accepted');
+  assert.equal(decodeCrosshair(code + pad64 + ' '), null, '65 raw characters is rejected');
+  assert.equal(decodeCrosshair(' ' + code + pad64), null, 'padding over 64 in total is rejected even though the trimmed code is short');
+  assert.equal(decodeCrosshair('BL1-' + '0'.repeat(60)), null, '64 characters that are not a whole code');
+});
