@@ -3,6 +3,16 @@
 // so no test needs the network or a real client id.
 
 import { generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
+import { openStore } from './store.js';
+import { createGoogleVerifier } from './google.js';
+import { createAccounts } from './index.js';
+
+/** The fixed secret of every test service. */
+export const TEST_SECRET = Buffer.alloc(32, 0x5a);
+/** Where the test wall clock starts: 2026-11-14 12:00 UTC, a Saturday. */
+export const TEST_WALL_START = Date.UTC(2026, 10, 14, 12);
+
+let keyPair = null;
 
 /**
  * A fake Google: `fetch` serves a JWKS with one RS256 key (Cache-Control
@@ -11,7 +21,9 @@ import { generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
  * @param {{kid?: string}} [opts]
  */
 export function googleSigner({ kid = 'k1' } = {}) {
-  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  // One key pair per process: generating 2048-bit keys is slow, and nothing needs two.
+  keyPair ??= generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const { publicKey, privateKey } = keyPair;
   const jwk = publicKey.export({ format: 'jwk' });
   const signer = {
     calls: 0,
@@ -31,4 +43,19 @@ export function googleSigner({ kid = 'k1' } = {}) {
     },
   };
   return signer;
+}
+
+/**
+ * An accounts service for tests: an in-memory store (unless overrides.store is
+ * given, null included), the fixed secret, a googleSigner behind client id
+ * 'cid', and a wall clock the test moves (clock.now).
+ * @param {object} [overrides] createAccounts options
+ */
+export async function testAccounts(overrides = {}) {
+  const store = 'store' in overrides ? overrides.store : await openStore({ file: ':memory:' });
+  const signer = googleSigner();
+  const clock = { now: TEST_WALL_START };
+  const google = createGoogleVerifier({ clientId: 'cid', fetch: signer.fetch, now: () => clock.now });
+  const accounts = createAccounts({ secret: TEST_SECRET, googleClientId: 'cid', google, wallNow: () => clock.now, ...overrides, store });
+  return { accounts, store, signer, clock };
 }

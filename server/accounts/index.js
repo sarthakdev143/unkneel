@@ -1,0 +1,429 @@
+// The accounts service (CONTRACT 6.7): who is on each socket (a guest or a
+// Google account), sign-in and the one-time guest merge, the profile the
+// client shows, and (later tasks) what a match earns. Optional everywhere:
+// with no store, or a store that starts throwing, players still bind as
+// guests with signed tokens, nothing is saved, and the game goes on.
+//
+// Never blocks play: binding a socket is a few synchronous keyed SQLite
+// statements, no network and no await. Every store call goes through
+// guard(), which logs a failing call site at most once a minute.
+
+import { join } from 'node:path';
+import { SILENT_LOG } from '../log.js';
+import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor } from '../../shared/progression.js';
+import { openStore } from './store.js';
+import {
+  loadSecret, newGuestId, signGuest, verifyGuest, signSession, verifySession, parseCookies, SESSION_COOKIE,
+} from './tokens.js';
+import { createGoogleVerifier } from './google.js';
+import { drawChallenges, periods, touchStreak, streakBonus, utcDay } from './rules.js';
+
+/** @typedef {import('./store.js').Store} Store */
+/** @typedef {import('./store.js').ProfileRow} ProfileRow */
+/** @typedef {import('../../shared/types.js').ProfileView} ProfileView */
+/** @typedef {import('../../shared/types.js').AccountConfig} AccountConfig */
+/**
+ * Who is on a socket (`conn.identity`). profileId 0 = nothing is saved (degraded).
+ * A missing identity reads as a degraded guest everywhere.
+ * @typedef {{kind: 'guest'|'account', profileId: number, guestId: string}} Identity
+ */
+
+const DAY_MS = 86400000;
+/** Days of peek & fire a new account starts with. */
+export const ACCOUNT_LEAN_DAYS = 30;
+/** A failing call site is logged at most this often. */
+const LOG_EVERY_MS = 60000;
+const PROFILE_MSG = 'profile';
+const NAME_MAX = 32;
+
+const DEFAULT_EQUIPPED = Object.freeze({ camo: 'stock', card: 'card_basic', title: '' });
+
+/** A display name from Google: no control characters, trimmed, at most 32 characters. */
+function cleanDisplayName(name) {
+  // eslint-disable-next-line no-control-regex
+  return String(name || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, NAME_MAX);
+}
+
+function emptyStats() {
+  return { matches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, favWeapon: '' };
+}
+
+/**
+ * @param {Object} opts
+ * @param {Store|null} opts.store
+ * @param {Buffer} opts.secret
+ * @param {string} [opts.googleClientId] '' = Google sign-in is not set up
+ * @param {{verify(idToken: string): Promise<{sub: string, email: string, name: string}>}|null} [opts.google] made from googleClientId when null
+ * @param {boolean} [opts.production]
+ * @param {() => number} [opts.wallNow] wall clock, ms epoch (2.3)
+ * @param {import('../log.js').Logger} [opts.log]
+ * @param {number} [opts.referralBlock]
+ * @param {number} [opts.adsPerUnlock]
+ * @param {any} [opts.adProvider]
+ * @param {string} [opts.supportUrl]
+ * @param {string} [opts.bmcSecret]
+ */
+export function createAccounts({
+  store, secret, googleClientId = '', google = null, production = false, wallNow = Date.now, log = SILENT_LOG, referralBlock = 3,
+  adsPerUnlock = 5, adProvider = null, supportUrl = '', bmcSecret = '',
+}) {
+  const verifier = google || (googleClientId ? createGoogleVerifier({ clientId: googleClientId }) : null);
+  /** @type {Set<any>} */
+  const conns = new Set();
+  /** site -> wall ms of its last log line */
+  const loggedAt = new Map();
+  let failing = false;
+
+  /**
+   * Run one store call. On a throw: log the site (once a minute), remember
+   * the store is failing, and return the fallback.
+   * @template T @param {string} site @param {() => T} fn @param {T} fallback @returns {T}
+   */
+  function guard(site, fn, fallback) {
+    if (!store) return fallback;
+    try {
+      const out = fn();
+      failing = false;
+      return out;
+    } catch (err) {
+      failing = true;
+      const now = wallNow();
+      const last = loggedAt.get(site);
+      if (last === undefined || now - last >= LOG_EVERY_MS) {
+        loggedAt.set(site, now);
+        log.warn(`accounts: ${site} failed (${(err && err.message) || err})`);
+      }
+      return fallback;
+    }
+  }
+
+  function equippedOf(row, level) {
+    if (row.kind !== 'account') return { ...DEFAULT_EQUIPPED };
+    const pick = (kind, fallback) => {
+      const id = row.equipped && row.equipped[kind];
+      const u = typeof id === 'string' ? UNLOCK_BY_ID[id] : null;
+      return u && u.kind === kind && u.level <= level ? id : fallback;
+    };
+    return { camo: pick('camo', 'stock'), card: pick('card', 'card_basic'), title: pick('title', '') };
+  }
+
+  function challengeViews(row, now) {
+    const p = periods(now);
+    const stored = store.getChallenges(row.id, [p.daily.key, p.weekly.key]);
+    const out = [];
+    for (const [period, info] of /** @type {const} */ ([['daily', p.daily], ['weekly', p.weekly]])) {
+      for (const def of drawChallenges(row.id, info.key, period)) {
+        const s = stored.find((x) => x.periodKey === info.key && x.challengeId === def.id);
+        out.push({
+          id: def.id, period, label: def.label, progress: s ? Math.min(s.progress, def.target) : 0, target: def.target, xp: def.xp, done: !!(s && s.doneAt > 0), endsAt: info.endsAt,
+        });
+      }
+    }
+    return out;
+  }
+
+  function statsOf(row) {
+    const top = store.weaponKills(row.id)[0];
+    return {
+      matches: row.matches, wins: row.wins, kills: row.kills, deaths: row.deaths, assists: row.assists, headshots: row.headshots,
+      shots: row.shots, hits: row.hits, favWeapon: top && top.kills > 0 ? top.weapon : '',
+    };
+  }
+
+  /** @returns {import('../../shared/types.js').AccessView} */
+  function accessOf(row) {
+    return { lean: true, until: row.leanUntil, guestMatchesLeft: -1, ads: { available: false, watched: 0, needed: adsPerUnlock }, battlePass: 'soon' };
+  }
+
+  /** The view of a profile nobody can save for (no store, a failing store, a vanished row). */
+  function degradedView(identity) {
+    return {
+      kind: identity && identity.kind === 'account' ? 'account' : 'guest', name: '', xp: 0, ...levelInfo(0), heldXp: 0, equipped: { ...DEFAULT_EQUIPPED },
+      owned: [], loadouts: [], loadoutSlots: 1, challenges: [], streak: { days: 0, bonusXp: 0 }, stats: emptyStats(),
+      access: { lean: true, until: 0, guestMatchesLeft: -1, ads: { available: false, watched: 0, needed: adsPerUnlock }, battlePass: 'soon' },
+      referral: null, supporter: false, degraded: true,
+    };
+  }
+
+  /** The account a sign-in names, created when new. Runs inside a transaction. */
+  function findOrCreateAccount({ sub, email, name, now }) {
+    let row = store.getByGoogle(sub);
+    if (!row) {
+      row = store.createAccount({ googleSub: sub, email, name, now, referralCode: null, leanUntil: now + ACCOUNT_LEAN_DAYS * DAY_MS, referredBy: null });
+    } else if ((email && row.email !== email) || (name && !row.name)) {
+      store.updateProfile(row.id, { email: email || row.email, name: row.name || name });
+      row = /** @type {ProfileRow} */ (store.getProfile(row.id));
+    }
+    return row;
+  }
+
+  /** The shared tail of Google and dev sign-in: account, merge, session, rebind. */
+  function signIn({ sub, email, name }, guestToken) {
+    if (!store) throw new Error('store');
+    const now = wallNow();
+    const guestId = verifyGuest(secret, guestToken);
+    const { row, merged } = store.transaction(() => {
+      const account = findOrCreateAccount({ sub, email, name: cleanDisplayName(name), now });
+      return { row: account, merged: guestId ? accounts.mergeGuest(guestId, account.id) : 0 };
+    });
+    const sessionToken = signSession(secret, row.id, row.sessionEpoch, Math.floor(now / 1000));
+    if (guestId) accounts.rebindGuest(guestId, row.id);
+    return { profileId: row.id, sessionToken, merged };
+  }
+
+  const accounts = {
+    secret,
+    store,
+    log,
+    wallNow,
+    referralBlock,
+    adsPerUnlock,
+    adProvider,
+    supportUrl,
+    bmcSecret,
+    production,
+    guard,
+    /** True when nothing can be saved: no store, or the store's last call failed. */
+    get degraded() {
+      return !store || failing;
+    },
+
+    /** @returns {AccountConfig} */
+    config() {
+      return { google: googleClientId, dev: !production, support: supportUrl, ads: adProvider !== null, adsNeeded: adsPerUnlock, referralBlock };
+    },
+
+    /**
+     * The account a `bl_session` cookie names, when the token is genuine and its epoch current.
+     * @param {string|undefined} cookieHeader @returns {number} profile id, 0 = none
+     */
+    sessionFromCookie(cookieHeader) {
+      const token = parseCookies(cookieHeader)[SESSION_COOKIE];
+      if (!token || !store) return 0;
+      const s = verifySession(secret, token, Math.floor(wallNow() / 1000));
+      if (!s) return 0;
+      const row = guard('session lookup', () => store.getProfile(s.profileId), null);
+      return row && row.kind === 'account' && row.sessionEpoch === s.epoch ? row.id : 0;
+    },
+
+    /**
+     * Bind a greeted socket: the account of its upgrade cookie, else the guest of its token
+     * (or a brand-new guest). Never throws.
+     * @param {any} conn @param {string} [guestToken]
+     * @returns {{guestToken?: string}} a new signed guest token when one was minted
+     */
+    bindHello(conn, guestToken) {
+      const now = wallNow();
+      const reply = {};
+      let guestId = verifyGuest(secret, guestToken);
+      let guestRow = null;
+      if (guestId) {
+        guestRow = guard('bind', () => store.getByGuest(/** @type {string} */ (guestId)), null);
+        // A merged guest's progress lives in its account now: this browser starts a new guest.
+        if (guestRow && guestRow.mergedInto) {
+          guestId = null;
+          guestRow = null;
+        }
+      }
+      if (!guestId) {
+        guestId = newGuestId();
+        reply.guestToken = signGuest(secret, guestId);
+      }
+      const gid = guestId;
+      const sessionId = conn.sessionProfileId > 0 ? conn.sessionProfileId : 0;
+      /** @type {Identity} */
+      const identity = guard('bind', () => {
+        const row = sessionId ? store.getProfile(sessionId) : guestRow || store.getByGuest(gid) || store.createGuest(gid, now);
+        if (!row || (sessionId && row.kind !== 'account')) return { kind: 'guest', profileId: 0, guestId: gid };
+        const streak = touchStreak(row, utcDay(now));
+        if (streak) store.updateProfile(row.id, streak);
+        return { kind: row.kind, profileId: row.id, guestId: gid };
+      }, { kind: 'guest', profileId: 0, guestId: gid });
+      conn.identity = identity;
+      accounts.attach(conn);
+      return reply;
+    },
+
+    attach(conn) {
+      conns.add(conn);
+    },
+
+    detach(conn) {
+      conns.delete(conn);
+    },
+
+    /** Live connections bound to a profile. @param {number} profileId */
+    connectionsOf(profileId) {
+      const out = [];
+      if (!(profileId > 0)) return out;
+      for (const c of conns) if (c.identity && c.identity.profileId === profileId) out.push(c);
+      return out;
+    },
+
+    /**
+     * @param {Identity|null|undefined} identity @param {any} [conn] the recipient (its frozen lean flag, 6.7)
+     * @returns {ProfileView}
+     */
+    profileView(identity, conn = null) {
+      const id = identity && identity.profileId > 0 ? identity.profileId : 0;
+      if (!id) return degradedView(identity);
+      const view = guard('profile', () => {
+        const row = store.getProfile(id);
+        if (!row) return null;
+        const now = wallNow();
+        const info = levelInfo(row.xp);
+        const account = row.kind === 'account';
+        return {
+          kind: row.kind, name: row.name, xp: row.xp, level: info.level, into: info.into, need: info.need, heldXp: row.heldXp,
+          equipped: equippedOf(row, info.level),
+          owned: account ? UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id) : [],
+          loadouts: account ? row.loadouts : [],
+          loadoutSlots: account ? loadoutSlotsFor(info.level) : 1,
+          challenges: challengeViews(row, now),
+          streak: { days: row.streakDays, bonusXp: streakBonus(row.streakDays) },
+          stats: statsOf(row),
+          access: accessOf(row, conn),
+          referral: null,
+          supporter: row.supporter > 0,
+          degraded: false,
+        };
+      }, null);
+      return view || degradedView(identity);
+    },
+
+    /** `profile` to one socket. */
+    sendProfile(conn) {
+      conn.sendMsg(PROFILE_MSG, { profile: accounts.profileView(conn.identity, conn) });
+    },
+
+    /** `profile` to every live socket of a profile. @param {number} profileId */
+    pushProfile(profileId) {
+      for (const c of accounts.connectionsOf(profileId)) accounts.sendProfile(c);
+    },
+
+    /** Called after a socket's identity changed in place (Task 9 re-broadcasts its room). @type {(conn: any) => void} */
+    onIdentityChanged: () => {},
+
+    /**
+     * Google sign-in: verify the credential, find or create the account, merge the
+     * guest of this browser (once), rebind that guest's live sockets.
+     * @param {string} credential @param {string} [guestToken] @param {string} [_refCode] (Task 8)
+     * @returns {Promise<{profileId: number, sessionToken: string, merged: number}>}
+     */
+    async signInGoogle(credential, guestToken, _refCode) {
+      if (!store) throw new Error('store');
+      if (!verifier) throw new Error('google sign-in is not set up');
+      const who = await verifier.verify(credential);
+      return signIn(who, guestToken);
+    },
+
+    /**
+     * A local test account (`?devlogin=<name>`); refused in production.
+     * @param {string} name a sanitised callsign @param {string} [guestToken]
+     */
+    signInDev(name, guestToken) {
+      if (production) throw new Error('dev sign-in is refused in production');
+      const lower = String(name).toLowerCase();
+      return signIn({ sub: `dev:${lower}`, email: `${lower}@dev.local`, name }, guestToken);
+    },
+
+    /** Every session of the account ends (the epoch moves on). @param {number} profileId */
+    signOut(profileId) {
+      guard('sign out', () => store.transaction(() => {
+        const row = store.getProfile(profileId);
+        if (row) store.updateProfile(profileId, { sessionEpoch: row.sessionEpoch + 1 });
+      }), undefined);
+    },
+
+    /**
+     * Fold a guest's progress into an account, once.
+     * @param {string} guestId @param {number} accountId @returns {number} the XP merged (0 when already merged)
+     */
+    mergeGuest(guestId, accountId) {
+      return store.transaction(() => {
+        const g = store.getByGuest(guestId);
+        if (!g || g.kind !== 'guest' || g.mergedInto || g.id === accountId) return 0;
+        const a = store.getProfile(accountId);
+        if (!a) return 0;
+        const moved = g.xp + g.heldXp;
+        store.updateProfile(accountId, {
+          xp: a.xp + moved,
+          matches: a.matches + g.matches,
+          humanMatches: a.humanMatches + g.humanMatches,
+          wins: a.wins + g.wins,
+          kills: a.kills + g.kills,
+          deaths: a.deaths + g.deaths,
+          assists: a.assists + g.assists,
+          headshots: a.headshots + g.headshots,
+          shots: a.shots + g.shots,
+          hits: a.hits + g.hits,
+          streakDays: Math.max(a.streakDays, g.streakDays),
+          lastLoginDay: Math.max(a.lastLoginDay, g.lastLoginDay),
+          lastMatchDay: Math.max(a.lastMatchDay, g.lastMatchDay),
+        });
+        const kills = {};
+        for (const r of store.weaponKills(g.id)) kills[r.weapon] = r.kills;
+        store.addWeaponKills(accountId, kills);
+        store.deleteChallenges(g.id);
+        store.updateProfile(g.id, { mergedInto: accountId });
+        return moved;
+      });
+    },
+
+    /**
+     * Every live socket of a guest becomes the account, in place: it keeps its
+     * room and its player; it gets the new profile.
+     * @param {string} guestId @param {number} accountId
+     */
+    rebindGuest(guestId, accountId) {
+      for (const c of [...conns]) {
+        if (!c.identity || c.identity.guestId !== guestId) continue;
+        c.identity = { ...c.identity, kind: 'account', profileId: accountId, guestId };
+        accounts.sendProfile(c);
+        try {
+          accounts.onIdentityChanged(c);
+        } catch (err) {
+          log.error('accounts: identity change handler failed', err);
+        }
+      }
+    },
+
+    close() {
+      try {
+        store?.close();
+      } catch {
+        // already closed
+      }
+    },
+  };
+  return accounts;
+}
+
+function positiveInt(value, fallback) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
+/**
+ * The accounts of a real server, from the environment (CONTRACT 6.7).
+ * @param {{env?: Record<string, string|undefined>, dataDir: string, log?: import('../log.js').Logger}} opts
+ */
+export async function createAccountsFromEnv({ env = process.env, dataDir, log = SILENT_LOG }) {
+  const production = env.NODE_ENV === 'production';
+  const dir = env.DATA_DIR || dataDir;
+  const store = await openStore({ file: join(dir, 'breachline.db'), log });
+  const secret = loadSecret({ env, dataDir: dir, production, log });
+  const accounts = createAccounts({
+    store,
+    secret,
+    googleClientId: env.GOOGLE_CLIENT_ID || '',
+    production,
+    log,
+    referralBlock: positiveInt(env.REFERRAL_BLOCK, 3),
+    adsPerUnlock: positiveInt(env.ADS_PER_UNLOCK, 5),
+    supportUrl: env.BMC_PAGE_URL || '',
+    bmcSecret: env.BMC_WEBHOOK_SECRET || '',
+  });
+  log.info(`accounts: ${store ? `saving to ${join(dir, 'breachline.db')}` : 'no database (degraded: progress is not saved)'}; Google sign-in ${accounts.config().google ? 'on' : 'not set up'}`);
+  return accounts;
+}

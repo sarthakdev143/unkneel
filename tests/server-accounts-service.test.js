@@ -1,0 +1,287 @@
+// The accounts service (server/accounts/index.js): identities on sockets,
+// Google and dev sign-in, the one-time guest merge, the profile view, and the
+// degraded mode when the store is missing or failing.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createAccounts } from '../server/accounts/index.js';
+import { testAccounts } from '../server/accounts/testkit.js';
+import { verifyGuest, signGuest, verifySession, SESSION_COOKIE } from '../server/accounts/tokens.js';
+import { AuthError } from '../server/accounts/google.js';
+import { totalXpFor } from '../shared/progression.js';
+import { utcDay } from '../server/accounts/rules.js';
+
+const DAY = 86400000;
+let nextConn = 1;
+function fakeConn() {
+  return { id: nextConn++, identity: null, sessionProfileId: 0, frames: [], sendMsg(t, f) { this.frames.push({ t, ...f }); } };
+}
+const profiles = (conn) => conn.frames.filter((f) => f.t === 'profile').map((f) => f.profile);
+const secretOf = (accounts) => accounts.secret;
+
+function credential(t, claims = {}) {
+  return t.signer.sign({
+    aud: 'cid', iss: 'https://accounts.google.com', sub: '42', email: 'Ann@Example.com', email_verified: true,
+    exp: Math.floor(t.clock.now / 1000) + 3600, given_name: 'Ann', ...claims,
+  });
+}
+
+function recordingLog() {
+  const lines = [];
+  return { lines, info() {}, warn(m) { lines.push(m); }, error(m) { lines.push(m); } };
+}
+
+test('bindHello: no token → a new guest with a signed token; the same token again → the same profile; a tampered token → a new guest', async () => {
+  const t = await testAccounts();
+  const a = fakeConn();
+  const reply = t.accounts.bindHello(a);
+  assert.ok(reply.guestToken);
+  const guestId = verifyGuest(secretOf(t.accounts), reply.guestToken);
+  assert.ok(guestId);
+  assert.deepEqual(a.identity, { kind: 'guest', profileId: a.identity.profileId, guestId });
+  assert.ok(a.identity.profileId > 0);
+  assert.equal(t.store.getByGuest(guestId).id, a.identity.profileId);
+
+  const b = fakeConn();
+  assert.deepEqual(t.accounts.bindHello(b, reply.guestToken), {}, 'no new token for a known guest');
+  assert.equal(b.identity.profileId, a.identity.profileId);
+  assert.deepEqual(t.accounts.connectionsOf(a.identity.profileId).map((c) => c.id).sort(), [a.id, b.id].sort());
+
+  const c = fakeConn();
+  const tampered = reply.guestToken.slice(0, -2) + (reply.guestToken.endsWith('AA') ? 'BB' : 'AA');
+  const r2 = t.accounts.bindHello(c, tampered);
+  assert.ok(r2.guestToken);
+  assert.notEqual(c.identity.profileId, a.identity.profileId);
+
+  // A valid token whose row was wiped (a fresh database) recreates the row under that id.
+  const fresh = await testAccounts();
+  const d = fakeConn();
+  const token = signGuest(secretOf(fresh.accounts), 'f'.repeat(32));
+  assert.deepEqual(fresh.accounts.bindHello(d, token), {});
+  assert.equal(d.identity.guestId, 'f'.repeat(32));
+  assert.equal(fresh.store.getByGuest('f'.repeat(32)).id, d.identity.profileId);
+
+  t.accounts.detach(a);
+  assert.deepEqual(t.accounts.connectionsOf(b.identity.profileId).map((x) => x.id), [b.id]);
+});
+
+test('bindHello: a session profile id from the upgrade binds the account and keeps the hello guest id for later rebinds', async () => {
+  const t = await testAccounts();
+  const { profileId } = t.accounts.signInDev('Rook');
+  const conn = fakeConn();
+  conn.sessionProfileId = profileId;
+  const guestToken = signGuest(secretOf(t.accounts), 'a'.repeat(32));
+  assert.deepEqual(t.accounts.bindHello(conn, guestToken), {});
+  assert.deepEqual(conn.identity, { kind: 'account', profileId, guestId: 'a'.repeat(32) });
+  assert.equal(t.store.getByGuest('a'.repeat(32)), null, 'no guest row is made for an account socket');
+  assert.equal(t.accounts.profileView(conn.identity).kind, 'account');
+});
+
+test('bindHello: streak: day 1 → 1, next day → 2, same day twice → 2, a gap → 1', async () => {
+  const t = await testAccounts();
+  const first = fakeConn();
+  const { guestToken } = t.accounts.bindHello(first);
+  const id = first.identity.profileId;
+  assert.equal(t.store.getProfile(id).streakDays, 1);
+  assert.equal(t.store.getProfile(id).lastLoginDay, utcDay(t.clock.now));
+  t.clock.now += DAY;
+  t.accounts.bindHello(fakeConn(), guestToken);
+  assert.equal(t.store.getProfile(id).streakDays, 2);
+  t.accounts.bindHello(fakeConn(), guestToken);
+  assert.equal(t.store.getProfile(id).streakDays, 2);
+  t.clock.now += 3 * DAY;
+  t.accounts.bindHello(fakeConn(), guestToken);
+  assert.equal(t.store.getProfile(id).streakDays, 1);
+  assert.equal(t.accounts.profileView(first.identity).streak.days, 1);
+});
+
+test('signInGoogle: creates the account with leanUntil = now + 30 d, merges the guest (xp + heldXp, stats, weapon kills) exactly once, and returns a verifiable session', async () => {
+  const t = await testAccounts();
+  const g = fakeConn();
+  const { guestToken } = t.accounts.bindHello(g);
+  const guestRow = t.store.getProfile(g.identity.profileId);
+  t.store.updateProfile(guestRow.id, { xp: 900, heldXp: 600, matches: 2, humanMatches: 1, wins: 1, kills: 14, deaths: 9, assists: 3, headshots: 4, shots: 300, hits: 120, lastMatchDay: 100 });
+  t.store.addWeaponKills(guestRow.id, { kr7: 10, knife: 4 });
+  t.store.setChallenge(guestRow.id, 'd2026-11-14', 'd_kills', 14, 0);
+
+  const out = await t.accounts.signInGoogle(credential(t), guestToken);
+  assert.equal(out.merged, 1500);
+  const acct = t.store.getProfile(out.profileId);
+  assert.equal(acct.kind, 'account');
+  assert.equal(acct.googleSub, '42');
+  assert.equal(acct.email, 'ann@example.com');
+  assert.equal(acct.name, 'Ann');
+  assert.equal(acct.leanUntil, t.clock.now + 30 * DAY);
+  assert.equal(acct.xp, 1500);
+  assert.equal(acct.heldXp, 0);
+  assert.deepEqual([acct.matches, acct.wins, acct.kills, acct.deaths, acct.assists, acct.headshots, acct.shots, acct.hits], [2, 1, 14, 9, 3, 4, 300, 120]);
+  assert.equal(acct.lastMatchDay, 100);
+  assert.deepEqual(Object.fromEntries(t.store.weaponKills(acct.id).map((r) => [r.weapon, r.kills])), { kr7: 10, knife: 4 });
+  assert.equal(t.store.getProfile(guestRow.id).mergedInto, acct.id);
+  assert.deepEqual(t.store.getChallenges(guestRow.id, ['d2026-11-14']), [], 'the guest challenges are gone');
+  assert.deepEqual(verifySession(secretOf(t.accounts), out.sessionToken, Math.floor(t.clock.now / 1000)), { profileId: acct.id, epoch: 0 });
+  assert.equal(t.accounts.sessionFromCookie(`${SESSION_COOKIE}=${out.sessionToken}; other=1`), acct.id);
+
+  const again = await t.accounts.signInGoogle(credential(t), guestToken);
+  assert.equal(again.merged, 0, 'the merge happens once');
+  assert.equal(again.profileId, acct.id);
+  assert.equal(t.store.getProfile(acct.id).xp, 1500);
+
+  // The merged guest's token no longer names a guest: the next hello gets a new one.
+  const later = fakeConn();
+  assert.ok(t.accounts.bindHello(later, guestToken).guestToken);
+
+  await assert.rejects(t.accounts.signInGoogle(credential(t, { aud: 'nope' }), guestToken), (err) => err instanceof AuthError && err.reason === 'aud');
+});
+
+test('signInGoogle: a returning account on a new device merges that new guest into the existing account', async () => {
+  const t = await testAccounts();
+  const first = await t.accounts.signInGoogle(credential(t));
+  t.store.updateProfile(first.profileId, { xp: 1000, kills: 5, streakDays: 2, lastLoginDay: 5 });
+  const device = fakeConn();
+  const { guestToken } = t.accounts.bindHello(device);
+  t.store.updateProfile(device.identity.profileId, { xp: 300, kills: 2, streakDays: 1, lastLoginDay: 9 });
+  const out = await t.accounts.signInGoogle(credential(t), guestToken);
+  assert.equal(out.profileId, first.profileId);
+  assert.equal(out.merged, 300);
+  const row = t.store.getProfile(first.profileId);
+  assert.equal(row.xp, 1300);
+  assert.equal(row.kills, 7);
+  assert.equal(row.streakDays, 2);
+  assert.equal(row.lastLoginDay, 9);
+  assert.equal(t.store.getProfile(first.profileId).leanUntil, t.clock.now + 30 * DAY, 'not reset by a later sign-in');
+});
+
+test('rebindGuest: two connections of one guest both become the account and both get a profile; another guest is untouched', async () => {
+  const t = await testAccounts();
+  const a = fakeConn();
+  const { guestToken } = t.accounts.bindHello(a);
+  const b = fakeConn();
+  t.accounts.bindHello(b, guestToken);
+  const other = fakeConn();
+  t.accounts.bindHello(other);
+  const changed = [];
+  t.accounts.onIdentityChanged = (conn) => changed.push(conn.id);
+  const guestId = a.identity.guestId;
+  const out = await t.accounts.signInGoogle(credential(t), guestToken);
+  for (const conn of [a, b]) {
+    assert.deepEqual(conn.identity, { kind: 'account', profileId: out.profileId, guestId });
+    assert.equal(profiles(conn).at(-1).kind, 'account');
+  }
+  assert.deepEqual(changed.sort(), [a.id, b.id].sort());
+  assert.equal(other.identity.kind, 'guest');
+  assert.equal(profiles(other).length, 0);
+  assert.deepEqual(t.accounts.connectionsOf(out.profileId).map((c) => c.id).sort(), [a.id, b.id].sort());
+  t.accounts.pushProfile(out.profileId);
+  assert.equal(profiles(a).length, 2);
+});
+
+test('signOut: bumps the epoch, so sessionFromCookie of the old token is 0', async () => {
+  const t = await testAccounts();
+  const { profileId, sessionToken } = await t.accounts.signInGoogle(credential(t));
+  assert.equal(t.accounts.sessionFromCookie(`${SESSION_COOKIE}=${sessionToken}`), profileId);
+  t.accounts.signOut(profileId);
+  assert.equal(t.accounts.sessionFromCookie(`${SESSION_COOKIE}=${sessionToken}`), 0);
+  const next = await t.accounts.signInGoogle(credential(t));
+  assert.equal(t.accounts.sessionFromCookie(`${SESSION_COOKIE}=${next.sessionToken}`), profileId);
+  assert.equal(t.accounts.sessionFromCookie(undefined), 0);
+  assert.equal(t.accounts.sessionFromCookie('bl_session=garbage'), 0);
+});
+
+test('signInDev: refused when production; otherwise dev:<name> is one account per name', async () => {
+  const prod = await testAccounts({ production: true });
+  assert.throws(() => prod.accounts.signInDev('Rook'), /production/);
+  assert.equal(prod.accounts.config().dev, false);
+  const t = await testAccounts();
+  assert.equal(t.accounts.config().dev, true);
+  const a = t.accounts.signInDev('Rook');
+  const b = t.accounts.signInDev('rook');
+  const c = t.accounts.signInDev('Vik');
+  assert.equal(a.profileId, b.profileId);
+  assert.notEqual(a.profileId, c.profileId);
+  const row = t.store.getProfile(a.profileId);
+  assert.equal(row.googleSub, 'dev:rook');
+  assert.equal(row.email, 'rook@dev.local');
+  assert.equal(row.name, 'Rook');
+});
+
+test('profileView: a level-5 account owns every unlock up to 5 and has 2 loadout slots; a level-5 guest owns none but shows its level; 3 daily + 2 weekly challenges with endsAt', async () => {
+  const t = await testAccounts();
+  const { profileId } = t.accounts.signInDev('Rook');
+  t.store.updateProfile(profileId, { xp: totalXpFor(5) + 10, kills: 10, deaths: 5 });
+  t.store.addWeaponKills(profileId, { kr7: 6, judge: 4 });
+  const view = t.accounts.profileView({ kind: 'account', profileId, guestId: '' });
+  assert.equal(view.kind, 'account');
+  assert.equal(view.level, 5);
+  assert.equal(view.into, 10);
+  assert.deepEqual(view.owned.sort(), ['stock', 'sand', 'card_basic', 'card_grid', 't_recruit', 't_rifleman', 't_operator', 'slot_2'].sort());
+  assert.equal(view.loadoutSlots, 2);
+  assert.deepEqual(view.equipped, { camo: 'stock', card: 'card_basic', title: '' });
+  assert.equal(view.stats.kills, 10);
+  assert.equal(view.stats.favWeapon, 'kr7');
+  assert.equal(view.degraded, false);
+  assert.equal(view.supporter, false);
+  assert.equal(view.referral, null);
+  assert.equal(view.access.battlePass, 'soon');
+  const daily = view.challenges.filter((c) => c.period === 'daily');
+  const weekly = view.challenges.filter((c) => c.period === 'weekly');
+  assert.equal(daily.length, 3);
+  assert.equal(weekly.length, 2);
+  assert.ok(daily.every((c) => c.endsAt === (utcDay(t.clock.now) + 1) * DAY && c.progress === 0 && !c.done));
+  assert.ok(weekly.every((c) => c.endsAt > t.clock.now && c.endsAt - t.clock.now <= 7 * DAY));
+
+  const g = fakeConn();
+  t.accounts.bindHello(g);
+  t.store.updateProfile(g.identity.profileId, { xp: totalXpFor(5) });
+  const gv = t.accounts.profileView(g.identity);
+  assert.equal(gv.kind, 'guest');
+  assert.equal(gv.level, 5);
+  assert.deepEqual(gv.owned, []);
+  assert.equal(gv.challenges.length, 5);
+  t.accounts.sendProfile(g);
+  assert.equal(profiles(g).at(-1).level, 5);
+});
+
+test('store down: createAccounts({store: null}) binds guests with signed tokens, profileView says degraded, signInGoogle rejects with store', async () => {
+  const t = await testAccounts({ store: null });
+  assert.equal(t.accounts.degraded, true);
+  const conn = fakeConn();
+  const reply = t.accounts.bindHello(conn);
+  assert.ok(verifyGuest(secretOf(t.accounts), reply.guestToken));
+  assert.deepEqual(conn.identity, { kind: 'guest', profileId: 0, guestId: verifyGuest(secretOf(t.accounts), reply.guestToken) });
+  const again = fakeConn();
+  assert.deepEqual(t.accounts.bindHello(again, reply.guestToken), {}, 'a valid token keeps its id even without a store');
+  const view = t.accounts.profileView(conn.identity);
+  assert.equal(view.degraded, true);
+  assert.equal(view.access.lean, true, 'lean fails open');
+  assert.equal(view.level, 1);
+  await assert.rejects(t.accounts.signInGoogle(credential(t), reply.guestToken), /store/);
+  assert.throws(() => t.accounts.signInDev('Rook'), /store/);
+  assert.equal(t.accounts.sessionFromCookie('bl_session=s.1.0.1.x'), 0);
+});
+
+test('store throws: with a Proxy store whose every method throws, bindHello still binds a degraded guest with a signed token, profileView says degraded, and 50 binds within a minute log once per site', async () => {
+  const broken = new Proxy({}, { get: () => () => { throw new Error('disk gone'); } });
+  const log = recordingLog();
+  const t = await testAccounts({ store: broken, log });
+  const conn = fakeConn();
+  const reply = t.accounts.bindHello(conn);
+  assert.ok(verifyGuest(secretOf(t.accounts), reply.guestToken));
+  assert.equal(conn.identity.profileId, 0);
+  assert.equal(conn.identity.kind, 'guest');
+  assert.equal(t.accounts.profileView(conn.identity).degraded, true);
+  assert.equal(t.accounts.degraded, true);
+  for (let i = 0; i < 50; i++) {
+    const c = fakeConn();
+    c.sessionProfileId = i % 2;
+    t.accounts.bindHello(c, reply.guestToken);
+    t.accounts.profileView(c.identity);
+    t.accounts.sessionFromCookie(`bl_session=${'s.1.0.1.' + 'a'.repeat(43)}`);
+  }
+  const sites = log.lines.map((l) => l.match(/^accounts: (.+?) failed/)?.[1]);
+  assert.ok(sites.every(Boolean), log.lines.join('\n'));
+  assert.equal(new Set(sites).size, sites.length, `one line per site: ${log.lines.join(' | ')}`);
+  assert.ok(sites.length <= 4);
+  t.clock.now += 61000;
+  t.accounts.bindHello(fakeConn());
+  assert.equal(log.lines.length, sites.length + 1, 'a minute later the site logs again');
+});
