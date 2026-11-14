@@ -9,8 +9,8 @@ import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { loadMap } from '../shared/maps/index.js';
 import { BUTTON, DT, MOVE, STEP_KIND, RELOAD } from '../shared/constants.js';
-import { WEAPONS } from '../shared/weapons.js';
-import { fallDamage } from '../shared/ballistics.js';
+import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
+import { fallDamage, moveSpeed } from '../shared/ballistics.js';
 import { surfaceIndex } from '../shared/materials.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { yawFromDir } from '../shared/math.js';
@@ -1029,6 +1029,17 @@ test('stamina: a jump costs STAMINA_JUMP, a slide STAMINA_SLIDE, a mantle STAMIN
   assert.ok(s.out.slideStart, 'it still slides');
   assert.equal(s.state.stamina, 0);
   assert.equal(s.state.winded, true);
+});
+
+test('winded walks never slide: every gun and the knife walk under SLIDE_MIN_SPEED, so landed under its LAND_SPEED_MULT exemption too', () => {
+  // Slides need this tick's sprint keys, not the sprint (rule 5), so a winded player slides from a walk
+  // the day a walk reaches SLIDE_MIN_SPEED (or, landed, SLIDE_MIN_SPEED × LAND_SPEED_MULT). Air control
+  // never adds speed past the walk, so the walk is the fastest a winded player moves.
+  const walks = [...WEAPON_LIST.map((w) => [w.id, moveSpeed(w, false, false, 0)]), ['knife', moveSpeed(null, false, false, 0)]];
+  for (const [id, v] of walks) {
+    assert.ok(v < MOVE.SLIDE_MIN_SPEED, `${id} walks at ${v} m/s, under SLIDE_MIN_SPEED ${MOVE.SLIDE_MIN_SPEED}`);
+    assert.ok(v * MOVE.LAND_SPEED_MULT < MOVE.SLIDE_MIN_SPEED * MOVE.LAND_SPEED_MULT, `${id}: a landed walk stays under the exemption`);
+  }
 });
 
 test('winded only from an empty pool: a sprint stopped at 20% starts again at once; a respawn refills the pool', { skip }, () => {

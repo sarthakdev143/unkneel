@@ -658,6 +658,19 @@ test('vitals: heavy breathing below 35% stamina, faster as it falls, one gasp pe
   vitals.reset();
   assert.equal(run(1, 100, 0, true).gasps, 1, 'after a reset (a new life) a winded update gasps');
   assert.ok(run(20, 20, 1, false).beats >= 1, 'the heartbeat still plays at 20 hp');
+  // Winded while the audio was suspended: the edge has passed, so no late gasp once it resumes.
+  let running = false;
+  const quiet = createVitals({
+    graph: { ac: { currentTime: 0 }, setMuffleHz() {}, release() {} },
+    bank: { get: (id) => ({ id }) },
+    player: { emit: (rec) => (calls.push(rec.id), 0), cancelGroup() {} },
+    isRunning: () => running,
+  });
+  calls.length = 0;
+  quiet.update(0.1, 100, 0, true);
+  running = true;
+  quiet.update(0.1, 100, 0, true);
+  assert.equal(calls.filter((id) => id === 'gasp').length, 0, 'no gasp for a spell that began while suspended');
 });
 
 test('wiring: movement, hits, grenades and match flow', () => {

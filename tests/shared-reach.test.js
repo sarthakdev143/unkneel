@@ -19,7 +19,8 @@ const CONTAINER_TOP = 2.59;
  * Grow `seen` (nodes of `grid`) by every gap jump from the nodes in `from`, and by walking from where
  * they land, until nothing new is found (`once`: one jump from `from`, no further ones). Generous to
  * the player in speed (any take-off speed up to SLIDE_SPEED, in any direction, from anywhere: no
- * run-up needed), hull (crouched) and arc (the highest), but a jump is a straight line seen from
+ * run-up needed), hull (crouched) and arc (the sim's, CONTRACT 5.2 rule 7: up at GRAVITY to the apex,
+ * down at GRAVITY × FALL_GRAVITY_MULT), but a jump is a straight line seen from
  * above whose path must be free of solids, so a jump that curves round a corner in the air is not
  * found. Returns the nodes it added.
  */
@@ -30,7 +31,10 @@ function jumpClosure(def, grid, seen, from, { once = false } = {}) {
   const vmax = MOVE.SLIDE_SPEED;
   const drop = 3;
   const h = MOVE.HULL_HALF - 0.01;
-  const flight = (dy) => (v0 + Math.sqrt(v0 * v0 - 2 * g * dy)) / g;
+  const gFall = g * MOVE.FALL_GRAVITY_MULT;
+  const rise = v0 / g;
+  const flight = (dy) => rise + Math.sqrt((2 * (JUMP_APEX - dy)) / gFall);
+  const yAt = (t) => (t <= rise ? v0 * t - 0.5 * g * t * t : JUMP_APEX - 0.5 * gFall * (t - rise) * (t - rise));
   const rc = Math.ceil((vmax * flight(-drop)) / grid.cell) + 1;
   const { nx, nz, colStart, nodeCol, nodeY } = grid;
   const a = [0, 0, 0];
@@ -41,7 +45,7 @@ function jumpClosure(def, grid, seen, from, { once = false } = {}) {
     for (let k = 1; k < 16; k++) {
       const s = k / 16;
       const t = s * T;
-      const y = a[1] + v0 * t - 0.5 * g * t * t;
+      const y = a[1] + yAt(t);
       const x = a[0] + (p[0] - a[0]) * s;
       const z = a[2] + (p[2] - a[2]) * s;
       if (world.overlapBox(x - h, y + 0.02, z - h, x + h, y + MOVE.HULL_CROUCH, z + h)) return false;
