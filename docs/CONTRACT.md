@@ -1488,6 +1488,131 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {() => number} random                  match-seeded [0, 1)
  */
 
+// =============================================================== accounts ===
+
+/**
+ * What one match did for one human, from the server's own MatchPlayer tally (CONTRACT 6.7).
+ * @typedef {Object} MatchTally
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} headshots
+ * @property {number} bestStreak
+ * @property {number} shots      trigger pulls
+ * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
+ * @property {Record<CauseId, number>} killsBy  kills per cause
+ * @property {boolean} won
+ * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
+ * @property {boolean} botsOnly  the only human in the match: XP x0.25, never counts for first-of-day, challenges, lean or referrals
+ */
+/**
+ * One line of the post-match XP breakdown.
+ * @typedef {Object} XpLine
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'} key
+ * @property {string} label
+ * @property {number} count
+ * @property {number} xp
+ * @property {boolean} held   a guest's challenge XP: kept for them, banked when they sign in
+ */
+/**
+ * @typedef {Object} ChallengeView
+ * @property {string} id
+ * @property {'daily'|'weekly'} period
+ * @property {string} label
+ * @property {number} progress
+ * @property {number} target
+ * @property {number} xp
+ * @property {boolean} done
+ * @property {number} endsAt   ms epoch: the end of its UTC day / week
+ */
+/**
+ * @typedef {Object} CareerStats
+ * @property {number} matches
+ * @property {number} wins
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} headshots
+ * @property {number} shots
+ * @property {number} hits
+ * @property {string} favWeapon  the cause with the most kills, '' = none
+ */
+/**
+ * Peek & fire access and the ways to extend it.
+ * @typedef {Object} AccessView
+ * @property {boolean} lean
+ * @property {number} until            ms epoch the account's access ends, 0 for guests
+ * @property {number} guestMatchesLeft lean matches a guest has left, -1 for accounts
+ * @property {{available: boolean, watched: number, needed: number}} ads
+ * @property {'soon'} battlePass
+ */
+/**
+ * @typedef {Object} ReferralView
+ * @property {string} code
+ * @property {string} path       `/r/<code>`
+ * @property {number} qualified  friends who qualified
+ * @property {number} block      friends per +30 days (REFERRAL_BLOCK)
+ * @property {number} toNext     qualified friends still needed for the next +30 days
+ * @property {Array<{name: string, matches: number}>} pending  friends not qualified yet, with their shared matches
+ */
+/**
+ * Everything the client shows about the player outside a match.
+ * @typedef {Object} ProfileView
+ * @property {'guest'|'account'} kind
+ * @property {string} name
+ * @property {number} xp
+ * @property {number} level
+ * @property {number} into
+ * @property {number} need
+ * @property {number} heldXp
+ * @property {{camo: string, card: string, title: string}} equipped
+ * @property {string[]} owned   usable unlock ids: every unlock up to the level for accounts, none for guests
+ * @property {Loadout[]} loadouts
+ * @property {number} loadoutSlots
+ * @property {ChallengeView[]} challenges
+ * @property {{days: number, bonusXp: number}} streak  bonusXp = what the next first-of-day match adds
+ * @property {CareerStats} stats
+ * @property {AccessView} access
+ * @property {ReferralView|null} referral
+ * @property {boolean} supporter
+ * @property {boolean} degraded  the server has no working store: nothing is saved
+ */
+/**
+ * What the match just played earned (sent once per player after matchEnd).
+ * @typedef {Object} MatchProgress
+ * @property {number} matchId
+ * @property {boolean} counted
+ * @property {boolean} botsOnly   the player was the only human: every line is x0.25
+ * @property {XpLine[]} lines
+ * @property {number} xpBefore
+ * @property {number} xpAfter
+ * @property {number} levelBefore
+ * @property {number} levelAfter
+ * @property {string[]} unlocked  unlocksBetween(levelBefore, levelAfter)
+ * @property {Array<{id: string, label: string, period: 'daily'|'weekly', before: number, after: number, target: number, done: boolean, xp: number}>} challenges
+ * @property {boolean} held       the player is a guest (challenge XP and unlocks wait for sign-in)
+ * @property {number} heldXp      the guest's held XP after this match
+ */
+/**
+ * A live challenge tick during a match.
+ * @typedef {Object} ChallengeTick
+ * @property {string} id
+ * @property {string} label
+ * @property {number} progress
+ * @property {number} target
+ * @property {boolean} done
+ */
+/**
+ * What the server's accounts can do (in `welcome`).
+ * @typedef {Object} AccountConfig
+ * @property {string} google        the Google client id, '' = sign-in not set up
+ * @property {boolean} dev          ?devlogin=<name> works (not production)
+ * @property {string} support       the Buy Me a Coffee page, '' = not set up
+ * @property {boolean} ads          a rewarded-ad provider is configured
+ * @property {number} adsNeeded     ads per unlock
+ * @property {number} referralBlock friends per +30 days
+ */
+
 export {};
 ```
 
@@ -2314,6 +2439,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/simProbe.js` | `simProbe(mapDef, { ticks = 3000, seed }?) -> { hash, ticks, shots, throws, map }` — the cross-engine determinism probe (top of this section) |
 | `shared/cmdQueue.js` | `createCmdQueue()`, `pushCmds(q, cmds) -> accepted \| -1`, `planTick(q) -> n \| TICK_WAIT \| TICK_IDLE`, `shiftCmd(q)`, `flushCmdQueue(q)`, `TICK_WAIT`, `TICK_IDLE`, `CMD_CREDIT_START` — THE server input-queue policy of 4.5 and 6.3 step 3 (sequence rule, catch-up, step credit, starve grace), unit-tested; `server/match.js` MUST use it for every human player |
 | `shared/build.js` | `BUILD_ID`, `RULES_HASH` (4.1) |
+| `shared/progression.js` | `LEVEL_MAX` (100), `xpToNext(level)` (= 10·round((800 + 120(L−1) + 3(L−1)²) / 10), 0 at 100), `totalXpFor(level)`, `levelInfo(xp) -> { level, into, need }`, `loadoutSlotsFor(level)` (1, +1 at 5, +1 at 15), `unlocksBetween(fromLevel, toLevel)` (ids with from < level <= to, by level, ties in table order), `UNLOCKS` (`{ id, kind: camo|card|title|badge|slot, level, name, tint? }`), `UNLOCK_BY_ID`, `CAMO_TINTS` (camo id -> 0xRRGGBB or null) — the progression tables (6.7); `UNLOCKS` is part of `RULES_HASH` |
 | `shared/maps/reach.js`, `shared/maps/plan.js` | `spawnReachability`, `buildReachGrid`, `mapPlanSvg` (5.6) |
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
