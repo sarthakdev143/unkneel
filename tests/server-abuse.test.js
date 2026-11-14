@@ -7,6 +7,7 @@ import net from 'node:net';
 import { randomBytes } from 'node:crypto';
 import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
+import { CONNECTS_PER_ADDRESS } from '../server/gateway.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodePing } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, ERR } from '../shared/constants.js';
@@ -247,4 +248,16 @@ test('behind a trusted proxy: limits follow the address the proxy reports, and a
   for (let i = 0; i < 34; i++) plain.push(await polite(server.port, { 'X-Forwarded-For': '203.0.113.40' }));
   assert.equal(plain.length, 34);
   for (const s of plain) s.ws.close();
+});
+
+test('behind a trusted proxy: at most CONNECTS_PER_ADDRESS new sockets a minute from one address (12 players behind one NAT fit); the next is refused with 429, a neighbour is not', async () => {
+  assert.ok(CONNECTS_PER_ADDRESS[0] >= 48, '12 players can each connect four times a minute');
+  for (let i = 0; i < CONNECTS_PER_ADDRESS[0]; i++) {
+    const c = await polite(proxied.port, { 'X-Forwarded-For': '203.0.113.60' });
+    c.ws.close();
+    await until(() => c.code !== 0);
+  }
+  await assert.rejects(polite(proxied.port, { 'X-Forwarded-For': '203.0.113.60' }), /HTTP 429/, 'one socket too many in the minute');
+  const neighbour = await polite(proxied.port, { 'X-Forwarded-For': '203.0.113.61' });
+  neighbour.ws.close();
 });

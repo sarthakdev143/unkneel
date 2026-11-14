@@ -51,7 +51,7 @@ test('presence: roomState carries level, title, card, camo, supporter, guest and
   const t = await testAccounts();
   const h = createHarness({ humans: 2, settings: { botCount: 1 }, accounts: t.accounts, start: false });
   const [g, acct] = h.clients;
-  t.store.updateProfile(g.conn.identity.profileId, { xp: totalXpFor(3) });
+  t.store.updateProfile(t.accounts.ensureProfile(g.conn), { xp: totalXpFor(3) });
   t.accounts.refresh(g.conn);
   const id = signIn(t, acct, 'Rook');
   t.store.updateProfile(id, { xp: totalXpFor(4) });

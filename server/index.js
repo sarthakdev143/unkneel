@@ -101,7 +101,11 @@ export async function startServer({
   const proxyTrust = parseProxyTrust(trustProxy, proxyHops);
   const routes = accounts ? createAccountRoutes(accounts, { proxyTrust, production: !!accounts.production, log }) : null;
   // Peek & fire follows the accounts (6.7); without them everyone may lean.
-  if (accounts) installLeanPolicy(accounts);
+  if (accounts) {
+    installLeanPolicy(accounts);
+    // Never-played guests and old challenge rows are pruned now and once a day (I1).
+    accounts.startMaintenance();
+  }
   const serveStatic = createStaticHandler(distDir, {
     // Inside a container the interfaces are the container's own: no address worth sharing.
     // Bound to one address (HOST, e.g. loopback behind a proxy): only that one is reachable.

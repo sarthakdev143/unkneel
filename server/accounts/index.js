@@ -59,6 +59,20 @@ const notAllowed = (message) => ({ code: ERR.NOT_ALLOWED, message });
 
 const DEFAULT_EQUIPPED = Object.freeze({ camo: 'stock', card: 'card_basic', title: '' });
 
+/** Guest rows that never played are removed after this many days (I1). */
+export const GUEST_PRUNE_DAYS = 7;
+/** Challenge rows of periods that started more than this many days ago are removed. */
+export const CHALLENGE_KEEP_DAYS = 14;
+const MAINTENANCE_EVERY_MS = DAY_MS;
+
+/**
+ * What seeds a profile's challenge draw: a guest's id for guests (the same before and after it
+ * has a row), the profile id for accounts.
+ */
+function seedOf(row) {
+  return row.kind === 'guest' && row.guestId ? row.guestId : row.id;
+}
+
 /** A display name from Google: no control characters, trimmed, at most 32 characters. */
 function cleanDisplayName(name) {
   // eslint-disable-next-line no-control-regex
@@ -96,6 +110,8 @@ export function createAccounts({
   const loggedAt = new Map();
   let failing = false;
   let noStoreLogged = false;
+  /** @type {ReturnType<typeof setInterval>|null} */
+  let maintenanceTimer = null;
 
   /**
    * Run one store call. On a throw: log the site (once a minute), remember
@@ -132,10 +148,10 @@ export function createAccounts({
 
   function challengeViews(row, now) {
     const p = periods(now);
-    const stored = store.getChallenges(row.id, [p.daily.key, p.weekly.key]);
+    const stored = row.id > 0 ? store.getChallenges(row.id, [p.daily.key, p.weekly.key]) : [];
     const out = [];
     for (const [period, info] of /** @type {const} */ ([['daily', p.daily], ['weekly', p.weekly]])) {
-      for (const def of drawChallenges(row.id, info.key, period)) {
+      for (const def of drawChallenges(seedOf(row), info.key, period)) {
         const s = stored.find((x) => x.periodKey === info.key && x.challengeId === def.id);
         out.push({
           id: def.id, period, label: def.label, progress: s ? Math.min(s.progress, def.target) : 0, target: def.target, xp: def.xp, done: !!(s && s.doneAt > 0), endsAt: info.endsAt,
@@ -199,7 +215,7 @@ export function createAccounts({
   }
 
   function statsOf(row) {
-    const top = store.weaponKills(row.id)[0];
+    const top = row.id > 0 ? store.weaponKills(row.id)[0] : null;
     return {
       matches: row.matches, wins: row.wins, kills: row.kills, deaths: row.deaths, assists: row.assists, headshots: row.headshots,
       shots: row.shots, hits: row.hits, favWeapon: top && top.kills > 0 ? top.weapon : '',
@@ -235,15 +251,21 @@ export function createAccounts({
    * @param {import('../matchReport.js').MatchReport} report
    * @returns {import('../../shared/types.js').MatchProgress|null}
    */
-  function recordOne(profileId, tally, report) {
+  function recordOne(person, tally, report) {
     return store.transaction(() => {
-      const row = store.getProfile(profileId);
-      if (!row) return null;
+      let row = person.profileId > 0 ? store.getProfile(person.profileId) : store.getByGuest(person.guestId);
+      // A guest merged by a sign-in that landed between the POST tick and now: its account takes the match.
+      if (row && row.mergedInto) row = store.getProfile(row.mergedInto);
+      if (!row) {
+        // A guest's row is made by its first match that earned something (I1).
+        if (person.profileId > 0 || !person.guestId || !(tally.counted || tally.kills > 0 || tally.assists > 0)) return null;
+        row = createGuestRow(person.guestId, report.wallMs);
+      }
       const per = periods(report.wallMs);
       const stored = store.getChallenges(row.id, [per.daily.key, per.weekly.key]);
       const challenges = [];
       for (const [period, key] of /** @type {const} */ ([['daily', per.daily.key], ['weekly', per.weekly.key]])) {
-        for (const def of drawChallenges(row.id, key, period)) {
+        for (const def of drawChallenges(seedOf(row), key, period)) {
           const s = stored.find((x) => x.periodKey === key && x.challengeId === def.id);
           challenges.push({ def, periodKey: key, progress: s ? s.progress : 0, done: !!(s && s.doneAt > 0) });
         }
@@ -290,8 +312,58 @@ export function createAccounts({
         })),
         held: row.kind === 'guest',
         heldXp: heldAfter,
+        profileId: row.id,
       };
     });
+  }
+
+  /** A guest's row, made with streak day 1, in one transaction (I1). @returns {ProfileRow} */
+  function createGuestRow(guestId, now) {
+    return store.transaction(() => {
+      const r = store.createGuest(guestId, now);
+      store.updateProfile(r.id, { streakDays: 1, lastLoginDay: utcDay(now) });
+      return /** @type {ProfileRow} */ (store.getProfile(r.id));
+    });
+  }
+
+  /** Every live socket of a row-less guest takes its new row. */
+  function adoptGuestRow(guestId, profileId) {
+    for (const c of conns) {
+      const id = c.identity;
+      if (!id || id.kind !== 'guest' || id.guestId !== guestId || id.profileId > 0) continue;
+      c.identity = { ...id, profileId };
+      accounts.refresh(c);
+    }
+  }
+
+  /** A guest that has no row yet, as a row of defaults (for its view and its challenge draw). */
+  function virtualGuestRow(guestId) {
+    return {
+      id: 0, kind: 'guest', guestId, googleSub: null, email: null, name: '', mergedInto: null, createdAt: wallNow(), xp: 0, heldXp: 0, matches: 0,
+      humanMatches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, lastMatchDay: -1, streakDays: 0, lastLoginDay: -1,
+      sessionEpoch: 0, referralCode: null, referredBy: null, leanUntil: 0, supporter: 0, equipped: {}, loadouts: [], adsWatched: 0, friendsSpent: 0,
+    };
+  }
+
+  /** The ProfileView of a row (a real one, or a row-less guest's virtual one). */
+  function buildView(row, conn) {
+    const now = wallNow();
+    const info = levelInfo(row.xp);
+    const account = row.kind === 'account';
+    return {
+      kind: row.kind, name: row.name, xp: row.xp, level: info.level, into: info.into, need: info.need, heldXp: row.heldXp,
+      equipped: equippedOf(row, info.level),
+      owned: account ? UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id) : [],
+      loadouts: account ? row.loadouts : [],
+      loadoutSlots: account ? loadoutSlotsFor(info.level) : 1,
+      challenges: challengeViews(row, now),
+      streak: { days: row.streakDays, bonusXp: streakBonus(row.streakDays) },
+      stats: statsOf(row),
+      access: accessOf(row, conn),
+      referral: account ? referralOf(row) : null,
+      supporter: row.supporter > 0,
+      degraded: false,
+    };
   }
 
   /** Tell the rooms a socket's card changed (they re-broadcast). */
@@ -412,8 +484,9 @@ export function createAccounts({
       const sessionId = conn.sessionProfileId > 0 ? conn.sessionProfileId : 0;
       /** @type {Identity} */
       const identity = guard('bind', () => {
-        const row = sessionId ? store.getProfile(sessionId) : guestRow || store.getByGuest(gid) || store.createGuest(gid, now);
-        if (!row || (sessionId && row.kind !== 'account')) return { kind: 'guest', profileId: 0, guestId: gid };
+        // A hello never writes a new row: a guest has none until it earns something (I1).
+        const row = sessionId ? store.getProfile(sessionId) : guestRow || store.getByGuest(gid);
+        if (!row || row.mergedInto || (sessionId && row.kind !== 'account')) return { kind: 'guest', profileId: 0, guestId: gid };
         const streak = touchStreak(row, utcDay(now));
         if (streak) store.updateProfile(row.id, streak);
         return { kind: row.kind, profileId: row.id, guestId: gid };
@@ -426,6 +499,48 @@ export function createAccounts({
 
     attach(conn) {
       conns.add(conn);
+    },
+
+    /**
+     * The row of a socket's guest, made now when it has none (with streak day 1, one
+     * transaction); every socket of that guest adopts it. Accounts return their id.
+     * @param {any} conn @returns {number} profile id, 0 when nothing can be saved
+     */
+    ensureProfile(conn) {
+      const idn = conn && conn.identity;
+      if (!idn) return 0;
+      if (idn.profileId > 0 || idn.kind !== 'guest' || !idn.guestId) return idn.profileId > 0 ? idn.profileId : 0;
+      const row = guard('guest row', () => {
+        const found = store.getByGuest(idn.guestId);
+        if (found && found.mergedInto) return null;
+        return found || createGuestRow(idn.guestId, wallNow());
+      }, null);
+      if (!row) return 0;
+      adoptGuestRow(idn.guestId, row.id);
+      return row.id;
+    },
+
+    /**
+     * Housekeeping (startup and daily): never-played guest rows older than GUEST_PRUNE_DAYS
+     * and challenge rows of periods older than CHALLENGE_KEEP_DAYS go.
+     * @returns {{guests: number, challenges: number}}
+     */
+    maintain() {
+      const now = wallNow();
+      const out = guard('maintenance', () => ({
+        guests: store.pruneGuests(now - GUEST_PRUNE_DAYS * DAY_MS),
+        challenges: store.pruneChallenges(new Date(now - CHALLENGE_KEEP_DAYS * DAY_MS).toISOString().slice(0, 10)),
+      }), { guests: 0, challenges: 0 });
+      if (out.guests || out.challenges) log.info(`accounts: removed ${out.guests} never-played guest(s) and ${out.challenges} old challenge row(s)`);
+      return out;
+    },
+
+    /** Run maintain() now and once a day until close(). */
+    startMaintenance() {
+      if (!store || maintenanceTimer) return;
+      accounts.maintain();
+      maintenanceTimer = setInterval(() => accounts.maintain(), MAINTENANCE_EVERY_MS);
+      maintenanceTimer.unref?.();
     },
 
     detach(conn) {
@@ -446,27 +561,14 @@ export function createAccounts({
      */
     profileView(identity, conn = null) {
       const id = identity && identity.profileId > 0 ? identity.profileId : 0;
-      if (!id) return degradedView(identity);
+      if (!id) {
+        // A guest that has not earned anything yet: a fresh view, not a broken store.
+        if (store && !failing && identity && identity.kind === 'guest' && identity.guestId) return buildView(virtualGuestRow(identity.guestId), conn);
+        return degradedView(identity);
+      }
       const view = guard('profile', () => {
         const row = store.getProfile(id);
-        if (!row) return null;
-        const now = wallNow();
-        const info = levelInfo(row.xp);
-        const account = row.kind === 'account';
-        return {
-          kind: row.kind, name: row.name, xp: row.xp, level: info.level, into: info.into, need: info.need, heldXp: row.heldXp,
-          equipped: equippedOf(row, info.level),
-          owned: account ? UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id) : [],
-          loadouts: account ? row.loadouts : [],
-          loadoutSlots: account ? loadoutSlotsFor(info.level) : 1,
-          challenges: challengeViews(row, now),
-          streak: { days: row.streakDays, bonusXp: streakBonus(row.streakDays) },
-          stats: statsOf(row),
-          access: accessOf(row, conn),
-          referral: account ? referralOf(row) : null,
-          supporter: row.supporter > 0,
-          degraded: false,
-        };
+        return row ? buildView(row, conn) : null;
       }, null);
       return view || degradedView(identity);
     },
@@ -672,14 +774,16 @@ export function createAccounts({
      * @returns {Array<{id: string, label: string, metric: string, mode: 'sum'|'max', target: number, base: number}>}
      */
     liveChallenges(identity) {
-      if (!identity || !(identity.profileId > 0)) return [];
+      const id = identity && identity.profileId > 0 ? identity.profileId : 0;
+      // A row-less guest has its challenges too (drawn from its guest id), with nothing done yet.
+      if (!identity || (!id && !(identity.kind === 'guest' && identity.guestId))) return [];
       return guard('live challenges', () => {
-        const id = identity.profileId;
         const p = periods(wallNow());
-        const stored = store.getChallenges(id, [p.daily.key, p.weekly.key]);
+        const stored = id ? store.getChallenges(id, [p.daily.key, p.weekly.key]) : [];
+        const seed = identity.kind === 'guest' && identity.guestId ? identity.guestId : id;
         const out = [];
         for (const [period, key] of /** @type {const} */ ([['daily', p.daily.key], ['weekly', p.weekly.key]])) {
-          for (const def of drawChallenges(id, key, period)) {
+          for (const def of drawChallenges(seed, key, period)) {
             const s = stored.find((x) => x.periodKey === key && x.challengeId === def.id);
             if (s && s.doneAt > 0) continue;
             out.push({ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, base: s ? Math.min(s.progress, def.target) : 0 });
@@ -706,30 +810,37 @@ export function createAccounts({
         }
         return;
       }
-      /** @type {Map<number, any[]>} profile id -> its players in the report */
+      /** @type {Map<string, {profileId: number, guestId: string, sockets: any[]}>} one entry per person */
       const people = new Map();
       for (const pl of report.players) {
-        const id = pl.identity && pl.identity.profileId > 0 ? pl.identity.profileId : 0;
-        if (!id) continue;
-        if (!people.has(id)) people.set(id, []);
-        people.get(id).push(pl);
+        const idn = pl.identity;
+        const profileId = idn && idn.profileId > 0 ? idn.profileId : 0;
+        const guestId = idn && idn.kind === 'guest' && idn.guestId ? idn.guestId : '';
+        const key = profileId ? `p${profileId}` : guestId ? `g${guestId}` : '';
+        if (!key) continue;
+        if (!people.has(key)) people.set(key, { profileId, guestId, sockets: [] });
+        people.get(key).sockets.push(pl);
       }
-      /** @type {Array<[number, any[], any]>} */
+      /** @type {Array<[number, any[], any, string]>} profile id, sockets, progress, the guest id of a row made now */
       const recorded = [];
       const committed = guard('record match', () => {
         store.transaction(() => {
-          for (const [profileId, sockets] of people) {
+          for (const person of people.values()) {
+            const sockets = person.sockets;
             let best = sockets[0];
             for (const pl of sockets) if (pl.tally.kills > best.tally.kills) best = pl;
-            const progress = guard('record match', () => store.savepoint(() => recordOne(profileId, best.tally, report)), null);
-            if (progress) recorded.push([profileId, sockets, progress]);
+            const result = guard('record match', () => store.savepoint(() => recordOne(person, best.tally, report)), null);
+            if (!result) continue;
+            const { profileId, ...progress } = result;
+            recorded.push([profileId, sockets, progress, person.profileId > 0 ? '' : person.guestId]);
           }
           guard('referrals', () => store.savepoint(() => referralPass(report)), undefined);
         });
         return true;
       }, false);
       if (!committed) return;
-      for (const [profileId, sockets, progress] of recorded) {
+      for (const [profileId, sockets, progress, newGuest] of recorded) {
+        if (newGuest) adoptGuestRow(newGuest, profileId);
         for (const pl of sockets) {
           if (pl.conn.identity && pl.conn.identity.profileId === profileId) pl.conn.leanFrozen = null;
           pl.conn.sendMsg(S2C.PROGRESS, { progress });
@@ -819,6 +930,8 @@ export function createAccounts({
     },
 
     close() {
+      if (maintenanceTimer) clearInterval(maintenanceTimer);
+      maintenanceTimer = null;
       try {
         store?.close();
       } catch {

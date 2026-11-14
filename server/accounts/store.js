@@ -292,6 +292,17 @@ export class Store {
     this._q('DELETE FROM challenges WHERE profile_id = ?').run(id);
   }
 
+  // -------------------------------------------------------- housekeeping ---
+  /** Remove guest rows that never played (and were never merged) made before `beforeMs`. @returns {number} rows removed */
+  pruneGuests(beforeMs) {
+    return Number(this._q("DELETE FROM profiles WHERE kind = 'guest' AND merged_into IS NULL AND matches = 0 AND xp = 0 AND held_xp = 0 AND created_at < ?").run(beforeMs).changes);
+  }
+
+  /** Remove challenge rows of periods that started before `isoDate` (YYYY-MM-DD). @returns {number} rows removed */
+  pruneChallenges(isoDate) {
+    return Number(this._q('DELETE FROM challenges WHERE substr(period_key, 2) < ?').run(isoDate).changes);
+  }
+
   // ---------------------------------------------------------- referrals ---
   /** @returns {{inviteeId: number, inviterId: number, sharedMatches: number, qualifiedAt: number}|null} */
   getReferral(inviteeId) {

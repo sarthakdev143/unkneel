@@ -1668,7 +1668,9 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   `maxPayload: MAX_CLIENT_FRAME_BYTES` (4096); `ws` closes a socket that sends more.
 - Rate limits (server): `input` ≤ 120 messages/s, `chat` ≤ 4 per 3 s, everything else ≤ 20/s.
   Excess messages are dropped with `error {code:'RATE_LIMIT'}`; 5 violations within 10 s close the
-  socket (code 4008). A sequence gap in `input` (4.5) counts as one violation.
+  socket (code 4008). A sequence gap in `input` (4.5) counts as one violation. A counted address
+  opens at most 60 new sockets a minute (`CONNECTS_PER_ADDRESS` in `server/gateway.js`, 6.7): the
+  upgrade is refused with HTTP 429 beyond that.
 - Close codes (`WS_CLOSE`): 4001 version, 4008 abuse, 4009 server shutting down, 1000 normal. The
   client never auto-reconnects after 4001 or 4008 (9.2).
 
@@ -2854,8 +2856,20 @@ its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetc
 | `server/accounts/http.js` | `createAccountRoutes(accounts, { proxyTrust, production, log }) -> (req, res) => Promise<boolean>` |
 | `server/accounts/testkit.js` | tests only: `googleSigner()` (a local key pair standing in for Google's JWKS), `testAccounts(overrides)` |
 
-**Identity.** `conn.identity = { kind: 'guest'|'account', profileId, guestId }`; `profileId` 0 means
-nothing is saved for that socket (degraded). A missing identity reads as a degraded guest.
+**Identity.** `conn.identity = { kind: 'guest'|'account', profileId, guestId }`. `profileId` 0 is a guest
+with no row yet (a fresh view: level 1, 3 lean matches, challenges drawn from its guest id) or,
+when the store is missing or failing, a socket nothing is saved for (degraded). A missing identity
+reads as a degraded guest.
+
+**Guest rows (I1).** A hello never writes a row. A guest's row is made by its first match that
+earned something (counted, or a kill or an assist), with streak day 1, inside the match-end
+transaction; every live socket of that guest adopts it (`ensureProfile` does the same on demand).
+A guest's challenge draw is seeded with its guest id, so it is the same before and after the row
+exists. `maintain()` (at startup and once a day, `startServer` starts it) removes never-played,
+never-merged guest rows older than `GUEST_PRUNE_DAYS` (7) and challenge rows of periods older than
+`CHALLENGE_KEEP_DAYS` (14). The gateway lets a counted address open at most `CONNECTS_PER_ADDRESS`
+(60) new sockets a minute (twelve players behind one NAT fit); more are refused with HTTP 429 and
+the client's reconnect back-off retries.
 
 **Binding a socket** (the choices, and why):
 - The session is an **httpOnly** cookie (`bl_session`, `SameSite=Lax`, `Path=/`, 180 days, `Secure`
@@ -2869,7 +2883,8 @@ nothing is saved for that socket (degraded). A missing identity reads as a degra
 - Binding is a few synchronous keyed SQLite statements: no network, no `await`. A guest never waits.
 - Sign-in happens over HTTP and **rebinds by guest id**: every live socket whose identity has that
   guest id becomes the account in place (it keeps its room and its player) and gets a `profile`.
-- The first bind of a UTC day touches the login streak (yesterday → +1, else 1).
+- The first bind of a UTC day touches the login streak of a profile with a row (yesterday → +1,
+  else 1): at most one write.
 
 **Sign-in and merge.** A Google ID token is checked against Google's JWKS (RS256, `aud` = the
 client id, issuer, expiry with 60 s of skew, a verified email). The JWKS is cached for its

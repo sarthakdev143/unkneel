@@ -108,8 +108,8 @@ test('wire: the same token on a second socket binds the same guest; a tampered o
   const a = await connect(main);
   const b = await connect(main, { guest: a.welcome.guestToken });
   assert.equal(b.welcome.guestToken, undefined, 'a known guest gets no new token');
-  const conns = [...main.t.accounts.connectionsOf(main.t.store.getByGuest(a.welcome.guestToken.split('.')[1]).id)];
-  assert.equal(conns.length, 2);
+  assert.equal(main.t.store.getByGuest(a.welcome.guestToken.split('.')[1]), null, 'a hello writes no guest row (I1)');
+  assert.deepEqual(b.profile.challenges, a.profile.challenges, 'the same guest: the same challenge draw');
   const tampered = `${a.welcome.guestToken.slice(0, -1)}${a.welcome.guestToken.endsWith('A') ? 'B' : 'A'}`;
   const c = await connect(main, { guest: tampered });
   assert.ok(c.welcome.guestToken);

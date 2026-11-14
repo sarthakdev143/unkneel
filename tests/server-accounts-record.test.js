@@ -55,7 +55,8 @@ async function finish(h) {
   h.drain();
 }
 
-const row = (t, c) => t.store.getProfile(c.conn.identity.profileId);
+/** The row of a client: its profile, or the guest row its guest id has by now (guest rows are made lazily, I1). */
+const row = (t, c) => (c.conn.identity.profileId > 0 ? t.store.getProfile(c.conn.identity.profileId) : t.store.getByGuest(c.conn.identity.guestId));
 const progressOf = (c) => c.progress;
 
 function findLane(match, length) {
@@ -135,7 +136,7 @@ test('record: a counted TDM win writes xp, stats and weapon kills and sends prog
   assert.equal(h.player(a).room.team, TEAM.ALPHA);
   kill(h, a, b, 'kr7');
   age(h, 130000);
-  const before = row(t, a);
+  assert.equal(row(t, a), null, 'a fresh guest has no row yet');
   await finish(h);
   const p = progressOf(a);
   assert.ok(p, 'A got its progress');
@@ -144,7 +145,8 @@ test('record: a counted TDM win writes xp, stats and weapon kills and sends prog
   assert.equal(p.botsOnly, false);
   assert.deepEqual(p.lines.map((l) => l.key), ['kills', 'win', 'complete', 'firstOfDay']);
   assert.equal(p.xpAfter - p.xpBefore, p.lines.filter((l) => !l.held).reduce((s, l) => s + l.xp, 0));
-  assert.equal(p.xpBefore, before.xp);
+  assert.equal(p.xpBefore, 0);
+  assert.ok(a.conn.identity.profileId > 0, 'the first match that earned something made the row and the socket adopted it');
   assert.equal(p.levelAfter, levelInfo(p.xpAfter).level);
   assert.equal(p.held, true, 'a guest');
   assert.ok(Array.isArray(p.challenges) && p.challenges.length === 5);
@@ -170,8 +172,6 @@ test('record: a player present for 30 s of live play is not counted (kill XP onl
   const { t, h } = await setup({ humans: 3 });
   const [a, b, leaver] = h.clients;
   age(h, 130000);
-  const leaverRow = row(t, leaver);
-  const leaverId = leaverRow.id;
   kill(h, leaver, b);
   leaver.send('leaveRoom');
   const late = h.join('Late One');
@@ -188,14 +188,14 @@ test('record: a player present for 30 s of live play is not counted (kill XP onl
   assert.equal(row(t, late).kills, 1);
   assert.equal(row(t, late).lastMatchDay, -1, 'no first-of-day used up');
   assert.equal(progressOf(leaver), null, 'the leaver got nothing');
-  assert.deepEqual(t.store.getProfile(leaverId), leaverRow, 'and its row is untouched');
+  assert.equal(row(t, leaver), null, 'and no row was made for it');
   assert.equal(progressOf(a).counted, true);
 });
 
 test('record: a level-up lists unlocksBetween(levelBefore, levelAfter) in progress.unlocked', async () => {
   const { t, h } = await setup();
   const [a, b] = h.clients;
-  t.store.updateProfile(a.conn.identity.profileId, { xp: 700 });
+  t.store.updateProfile(t.accounts.ensureProfile(a.conn), { xp: 700 });
   kill(h, a, b);
   age(h, 130000);
   await finish(h);
@@ -212,7 +212,7 @@ test('record: a match ending after UTC midnight gives first-of-day and counts in
   const { t, h } = await setup();
   t.clock.now = start;
   const [a, b] = h.clients;
-  const id = a.conn.identity.profileId;
+  const id = t.accounts.ensureProfile(a.conn);
   t.store.updateProfile(id, { lastMatchDay: utcDay(start) });
   kill(h, a, b);
   age(h, 130000);
@@ -262,10 +262,11 @@ test('live: the killer gets one challenge tick per changed challenge, assisters 
   assert.equal(a.ticks.length, 4);
 
   // liveChallenges leaves out what is already done.
-  const id = a.conn.identity.profileId;
   const per = periods(t.clock.now);
   const live = t.accounts.liveChallenges(a.conn.identity);
-  assert.equal(live.length, 5);
+  assert.equal(live.length, 5, 'a row-less guest has its challenges too');
+  const id = t.accounts.ensureProfile(a.conn);
+  assert.deepEqual(t.accounts.liveChallenges(a.conn.identity), live, 'the same draw once it has a row');
   t.store.setChallenge(id, live[0].id.startsWith('d_') ? per.daily.key : per.weekly.key, live[0].id, live[0].target, t.clock.now);
   assert.equal(t.accounts.liveChallenges(a.conn.identity).length, 4);
   assert.deepEqual(t.accounts.liveChallenges(null), []);
@@ -281,6 +282,7 @@ test('live and record: alone with bots, kills tick nothing and the match pays x0
   h.drain();
   assert.deepEqual(a.ticks, [], 'no live tick in a bots-only match');
   age(h, 130000);
+  t.accounts.ensureProfile(a.conn);
   const before = row(t, a);
   await finish(h);
   const p = progressOf(a);
@@ -302,13 +304,14 @@ test('record: one person on two sockets in the same match is recorded once (one 
   const token = t.accounts.bindHello({ id: -2, sessionProfileId: 0, sendMsg() {} }).guestToken;
   t.accounts.bindHello(a.conn, token);
   t.accounts.bindHello(b.conn, token);
-  const id = a.conn.identity.profileId;
   kill(h, a, c);
   h.run(4.5);
   kill(h, b, c);
   age(h, 130000);
   await finish(h);
-  const row = t.store.getProfile(id);
+  const row = t.store.getByGuest(a.conn.identity.guestId);
+  assert.equal(a.conn.identity.profileId, row.id);
+  assert.equal(b.conn.identity.profileId, row.id);
   assert.equal(row.matches, 1, 'one match');
   assert.equal(row.humanMatches, 1, 'one of the guest\'s lean matches, not two');
   assert.equal(row.xp, a.progress.xpAfter, 'one set of XP');
@@ -396,6 +399,22 @@ test('recordMatch: a whole match end commits once; a player whose record throws 
       assert.ok(c.frames.some((f) => f.t === 'progress'));
     }
   }
+});
+
+test('record: a fresh guest gets its row on its first match that earned something; one that earned nothing gets none (I1)', async () => {
+  const { t, h } = await setup({ humans: 2 });
+  const [a] = h.clients;
+  const idle = h.join('Idle One');
+  h.run(1);
+  assert.equal(row(t, idle), null);
+  age(h, 0);
+  h.match.phaseEndsAt = h.match.time + 20;
+  h.runUntil(() => h.match.phase === PHASE.POST, 2);
+  await settle();
+  h.drain();
+  assert.equal(row(t, idle), null, 'not counted and no kill: no row');
+  assert.equal(idle.progress, null);
+  assert.equal(row(t, a), null, 'a short match with no kill earned nothing either');
 });
 
 test('timing: matchEnd reaches the client before progress, and progress arrives within one setImmediate of the POST tick', async () => {

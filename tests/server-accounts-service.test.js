@@ -3,7 +3,7 @@
 // degraded mode when the store is missing or failing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAccounts } from '../server/accounts/index.js';
+import { createAccounts, GUEST_PRUNE_DAYS } from '../server/accounts/index.js';
 import { testAccounts } from '../server/accounts/testkit.js';
 import { verifyGuest, signGuest, verifySession, SESSION_COOKIE } from '../server/accounts/tokens.js';
 import { AuthError } from '../server/accounts/google.js';
@@ -30,38 +30,61 @@ function recordingLog() {
   return { lines, info() {}, warn(m) { lines.push(m); }, error(m) { lines.push(m); } };
 }
 
-test('bindHello: no token → a new guest with a signed token; the same token again → the same profile; a tampered token → a new guest', async () => {
+test('bindHello: a guest gets a signed token but no row until it has progress; the same token binds the same guest; a tampered token is a new guest (I1)', async () => {
   const t = await testAccounts();
   const a = fakeConn();
   const reply = t.accounts.bindHello(a);
   assert.ok(reply.guestToken);
   const guestId = verifyGuest(secretOf(t.accounts), reply.guestToken);
   assert.ok(guestId);
-  assert.deepEqual(a.identity, { kind: 'guest', profileId: a.identity.profileId, guestId });
-  assert.ok(a.identity.profileId > 0);
-  assert.equal(t.store.getByGuest(guestId).id, a.identity.profileId);
+  assert.deepEqual(a.identity, { kind: 'guest', profileId: 0, guestId }, 'no row yet');
+  assert.equal(t.store.getByGuest(guestId), null, 'a hello writes nothing');
+  const view = t.accounts.profileView(a.identity);
+  assert.equal(view.degraded, false, 'a fresh guest is not a broken store');
+  assert.deepEqual([view.kind, view.level, view.xp, view.access.lean, view.access.guestMatchesLeft], ['guest', 1, 0, true, 3]);
+  assert.equal(view.challenges.length, 5, 'its challenges are drawn from its guest id');
+  assert.deepEqual(t.accounts.profileView(a.identity).challenges, view.challenges, 'and stay the same');
 
   const b = fakeConn();
   assert.deepEqual(t.accounts.bindHello(b, reply.guestToken), {}, 'no new token for a known guest');
-  assert.equal(b.identity.profileId, a.identity.profileId);
-  assert.deepEqual(t.accounts.connectionsOf(a.identity.profileId).map((c) => c.id).sort(), [a.id, b.id].sort());
+  assert.equal(b.identity.guestId, guestId);
+
+  // The first progress creates the row (streak day 1), in one transaction, and every socket of the guest adopts it.
+  const exec = t.store.db.exec.bind(t.store.db);
+  let begins = 0;
+  t.store.db.exec = (sql) => {
+    if (/^BEGIN/.test(sql)) begins++;
+    return exec(sql);
+  };
+  const id = t.accounts.ensureProfile(a);
+  t.store.db.exec = exec;
+  assert.equal(begins, 1, 'created in one transaction');
+  assert.ok(id > 0);
+  assert.equal(t.store.getByGuest(guestId).id, id);
+  assert.equal(t.store.getProfile(id).streakDays, 1);
+  assert.equal(a.identity.profileId, id);
+  assert.equal(b.identity.profileId, id, 'the other tab adopted the row');
+  assert.equal(t.accounts.ensureProfile(b), id, 'once');
+  assert.deepEqual(t.accounts.connectionsOf(id).map((x) => x.id).sort(), [a.id, b.id].sort());
+  const again = fakeConn();
+  t.accounts.bindHello(again, reply.guestToken);
+  assert.equal(again.identity.profileId, id, 'a returning guest binds its row');
 
   const c = fakeConn();
   const tampered = reply.guestToken.slice(0, -2) + (reply.guestToken.endsWith('AA') ? 'BB' : 'AA');
   const r2 = t.accounts.bindHello(c, tampered);
   assert.ok(r2.guestToken);
-  assert.notEqual(c.identity.profileId, a.identity.profileId);
+  assert.notEqual(c.identity.guestId, guestId);
 
-  // A valid token whose row was wiped (a fresh database) recreates the row under that id.
+  // A valid token whose row was wiped (a fresh database) keeps its id, row-less until it plays.
   const fresh = await testAccounts();
   const d = fakeConn();
   const token = signGuest(secretOf(fresh.accounts), 'f'.repeat(32));
   assert.deepEqual(fresh.accounts.bindHello(d, token), {});
-  assert.equal(d.identity.guestId, 'f'.repeat(32));
-  assert.equal(fresh.store.getByGuest('f'.repeat(32)).id, d.identity.profileId);
+  assert.deepEqual(d.identity, { kind: 'guest', profileId: 0, guestId: 'f'.repeat(32) });
 
   t.accounts.detach(a);
-  assert.deepEqual(t.accounts.connectionsOf(b.identity.profileId).map((x) => x.id), [b.id]);
+  assert.deepEqual(t.accounts.connectionsOf(id).map((x) => x.id).sort(), [b.id, again.id].sort());
 });
 
 test('bindHello: a session profile id from the upgrade binds the account and keeps the hello guest id for later rebinds', async () => {
@@ -80,7 +103,7 @@ test('bindHello: streak: day 1 → 1, next day → 2, same day twice → 2, a ga
   const t = await testAccounts();
   const first = fakeConn();
   const { guestToken } = t.accounts.bindHello(first);
-  const id = first.identity.profileId;
+  const id = t.accounts.ensureProfile(first);
   assert.equal(t.store.getProfile(id).streakDays, 1);
   assert.equal(t.store.getProfile(id).lastLoginDay, utcDay(t.clock.now));
   t.clock.now += DAY;
@@ -94,11 +117,32 @@ test('bindHello: streak: day 1 → 1, next day → 2, same day twice → 2, a ga
   assert.equal(t.accounts.profileView(first.identity).streak.days, 1);
 });
 
+test('prune: never-played guest rows older than GUEST_PRUNE_DAYS and challenge rows older than two weeks go; played, merged and recent rows stay (I1)', async () => {
+  const t = await testAccounts();
+  const now = t.clock.now;
+  const old = now - (GUEST_PRUNE_DAYS + 1) * DAY;
+  const idle = t.store.createGuest('1'.repeat(32), old);
+  const played = t.store.createGuest('2'.repeat(32), old);
+  t.store.updateProfile(played.id, { xp: 100 });
+  const recent = t.store.createGuest('3'.repeat(32), now - DAY);
+  const merged = t.store.createGuest('4'.repeat(32), old);
+  t.store.updateProfile(merged.id, { mergedInto: 99 });
+  t.store.setChallenge(played.id, 'd2026-10-01', 'd_kills', 3, 0);
+  t.store.setChallenge(played.id, 'w2026-11-09', 'w_kills', 4, 0);
+  t.store.setChallenge(played.id, 'd2026-11-14', 'd_knife', 1, 0);
+  const out = t.accounts.maintain();
+  assert.deepEqual(out, { guests: 1, challenges: 1 });
+  assert.equal(t.store.getProfile(idle.id), null);
+  for (const r of [played, recent, merged]) assert.ok(t.store.getProfile(r.id), r.guestId);
+  assert.deepEqual(t.store.getChallenges(played.id, ['d2026-10-01', 'w2026-11-09', 'd2026-11-14']).map((x) => x.periodKey).sort(), ['d2026-11-14', 'w2026-11-09']);
+  assert.deepEqual(t.accounts.maintain(), { guests: 0, challenges: 0 }, 'nothing twice');
+});
+
 test('signInGoogle: creates the account with leanUntil = now + 30 d, merges the guest (xp + heldXp, stats, weapon kills) exactly once, and returns a verifiable session', async () => {
   const t = await testAccounts();
   const g = fakeConn();
   const { guestToken } = t.accounts.bindHello(g);
-  const guestRow = t.store.getProfile(g.identity.profileId);
+  const guestRow = t.store.getProfile(t.accounts.ensureProfile(g));
   t.store.updateProfile(guestRow.id, { xp: 900, heldXp: 600, matches: 2, humanMatches: 1, wins: 1, kills: 14, deaths: 9, assists: 3, headshots: 4, shots: 300, hits: 120, lastMatchDay: 100 });
   t.store.addWeaponKills(guestRow.id, { kr7: 10, knife: 4 });
   t.store.setChallenge(guestRow.id, 'd2026-11-14', 'd_kills', 14, 0);
@@ -139,7 +183,7 @@ test('signInGoogle: a returning account on a new device merges that new guest in
   t.store.updateProfile(first.profileId, { xp: 1000, kills: 5, streakDays: 2, lastLoginDay: 5 });
   const device = fakeConn();
   const { guestToken } = t.accounts.bindHello(device);
-  t.store.updateProfile(device.identity.profileId, { xp: 300, kills: 2, streakDays: 1, lastLoginDay: 9 });
+  t.store.updateProfile(t.accounts.ensureProfile(device), { xp: 300, kills: 2, streakDays: 1, lastLoginDay: 9 });
   const out = await t.accounts.signInGoogle(credential(t), guestToken);
   assert.equal(out.profileId, first.profileId);
   assert.equal(out.merged, 300);
@@ -231,7 +275,7 @@ test('profileView: a level-5 account owns every unlock up to 5 and has 2 loadout
 
   const g = fakeConn();
   t.accounts.bindHello(g);
-  t.store.updateProfile(g.identity.profileId, { xp: totalXpFor(5) });
+  t.store.updateProfile(t.accounts.ensureProfile(g), { xp: totalXpFor(5) });
   const gv = t.accounts.profileView(g.identity);
   assert.equal(gv.kind, 'guest');
   assert.equal(gv.level, 5);
