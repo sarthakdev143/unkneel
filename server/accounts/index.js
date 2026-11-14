@@ -18,6 +18,7 @@ import {
 } from './tokens.js';
 import { createGoogleVerifier } from './google.js';
 import { leanOpen, accessFor, extendLean } from './entitlements.js';
+import { isReferralCode, newReferralCode, sharedMatchPairs } from './referrals.js';
 import { drawChallenges, periods, touchStreak, streakBonus, utcDay, scoreMatch } from './rules.js';
 
 /** @typedef {import('./store.js').Store} Store */
@@ -36,6 +37,13 @@ export const ACCOUNT_LEAN_DAYS = 30;
 /** A failing call site is logged at most this often. */
 const LOG_EVERY_MS = 60000;
 const NAME_MAX = 32;
+
+/** Extra days of peek & fire for an account that signed up through a friend's link. */
+export const INVITEE_BONUS_DAYS = 7;
+/** A friend qualifies after this many counted matches shared with the inviter, both as accounts. */
+export const REFERRAL_SHARED_MATCHES = 3;
+/** Days a block of qualified friends adds. */
+const REFERRAL_BLOCK_DAYS = 30;
 
 const DEFAULT_EQUIPPED = Object.freeze({ camo: 'stock', card: 'card_basic', title: '' });
 
@@ -122,6 +130,59 @@ export function createAccounts({
       }
     }
     return out;
+  }
+
+  /** @returns {import('../../shared/types.js').ReferralView|null} */
+  function referralOf(row) {
+    if (!row.referralCode) return null;
+    const qualified = store.countQualified(row.id);
+    const unspent = qualified - row.friendsSpent;
+    const n = referralBlock;
+    return {
+      code: row.referralCode,
+      path: `/r/${row.referralCode}`,
+      qualified,
+      block: n,
+      // Spent friends stay spent when N changes: a deficit is made up first.
+      toNext: unspent < 0 ? n - unspent : n - (unspent % n),
+      pending: store.pendingReferrals(row.id).map((p) => ({ name: p.name, matches: p.sharedMatches })),
+    };
+  }
+
+  /** Every complete block of N unspent qualified friends adds 30 days, once per block. */
+  function payBlocks(inviterId, now) {
+    const n = referralBlock;
+    let paid = false;
+    for (;;) {
+      const more = store.transaction(() => {
+        const row = store.getProfile(inviterId);
+        if (!row || store.countQualified(inviterId) - row.friendsSpent < n) return false;
+        // The grant ref names the block by the friends spent before it: unique whatever N becomes.
+        const granted = store.addGrant(inviterId, 'referral', REFERRAL_BLOCK_DAYS, `block:${inviterId}:${row.friendsSpent}`, now);
+        store.updateProfile(inviterId, { friendsSpent: row.friendsSpent + n, ...(granted ? { leanUntil: extendLean(row, REFERRAL_BLOCK_DAYS, now) } : {}) });
+        return true;
+      });
+      if (!more) break;
+      paid = true;
+    }
+    if (paid) accounts.pushProfile(inviterId);
+  }
+
+  /** After a recorded match: one shared match per linked pair, qualification at 3, then the blocks. */
+  function referralPass(report) {
+    const now = report.wallMs;
+    const pairs = sharedMatchPairs(report, (id) => store.getProfile(id)?.referredBy ?? null);
+    const inviters = new Set();
+    for (const [invitee, inviter] of pairs) {
+      store.transaction(() => {
+        const r = store.getReferral(invitee);
+        if (!r || r.inviterId !== inviter || r.qualifiedAt > 0) return;
+        const shared = r.sharedMatches + 1;
+        store.updateReferral(invitee, { sharedMatches: shared, qualifiedAt: shared >= REFERRAL_SHARED_MATCHES ? now : 0 });
+      });
+      inviters.add(inviter);
+    }
+    for (const inviter of inviters) payBlocks(inviter, now);
   }
 
   function statsOf(row) {
@@ -221,10 +282,17 @@ export function createAccounts({
   }
 
   /** The account a sign-in names, created when new. Runs inside a transaction. */
-  function findOrCreateAccount({ sub, email, name, now }) {
+  function findOrCreateAccount({ sub, email, name, now, refCode }) {
     let row = store.getByGoogle(sub);
     if (!row) {
-      row = store.createAccount({ googleSub: sub, email, name, now, referralCode: null, leanUntil: now + ACCOUNT_LEAN_DAYS * DAY_MS, referredBy: null });
+      // A brand-new account that arrives through a friend's link is that friend's invitee (6.7).
+      const code = typeof refCode === 'string' ? refCode.toUpperCase() : '';
+      const inviter = isReferralCode(code) ? store.getByReferralCode(code) : null;
+      const referredBy = inviter && inviter.kind === 'account' ? inviter.id : null;
+      const days = ACCOUNT_LEAN_DAYS + (referredBy ? INVITEE_BONUS_DAYS : 0);
+      const referralCode = newReferralCode(Math.random, (c) => !!store.getByReferralCode(c));
+      row = store.createAccount({ googleSub: sub, email, name, now, referralCode, leanUntil: now + days * DAY_MS, referredBy });
+      if (referredBy) store.addReferral(row.id, referredBy);
     } else if ((email && row.email !== email) || (name && !row.name)) {
       store.updateProfile(row.id, { email: email || row.email, name: row.name || name });
       row = /** @type {ProfileRow} */ (store.getProfile(row.id));
@@ -233,12 +301,12 @@ export function createAccounts({
   }
 
   /** The shared tail of Google and dev sign-in: account, merge, session, rebind. */
-  function signIn({ sub, email, name }, guestToken) {
+  function signIn({ sub, email, name }, guestToken, refCode) {
     if (!store) throw new Error('store');
     const now = wallNow();
     const guestId = verifyGuest(secret, guestToken);
     const { row, merged } = store.transaction(() => {
-      const account = findOrCreateAccount({ sub, email, name: cleanDisplayName(name), now });
+      const account = findOrCreateAccount({ sub, email, name: cleanDisplayName(name), now, refCode });
       return { row: account, merged: guestId ? accounts.mergeGuest(guestId, account.id) : 0 };
     });
     const sessionToken = signSession(secret, row.id, row.sessionEpoch, Math.floor(now / 1000));
@@ -358,7 +426,7 @@ export function createAccounts({
           streak: { days: row.streakDays, bonusXp: streakBonus(row.streakDays) },
           stats: statsOf(row),
           access: accessOf(row, conn),
-          referral: null,
+          referral: account ? referralOf(row) : null,
           supporter: row.supporter > 0,
           degraded: false,
         };
@@ -385,11 +453,11 @@ export function createAccounts({
      * @param {string} credential @param {string} [guestToken] @param {string} [_refCode] (Task 8)
      * @returns {Promise<{profileId: number, sessionToken: string, merged: number}>}
      */
-    async signInGoogle(credential, guestToken, _refCode) {
+    async signInGoogle(credential, guestToken, refCode) {
       if (!store) throw new Error('store');
       if (!verifier) throw new Error('google sign-in is not set up');
       const who = await verifier.verify(credential);
-      return signIn(who, guestToken);
+      return signIn(who, guestToken, refCode);
     },
 
     /**
@@ -537,6 +605,7 @@ export function createAccounts({
         pl.conn.sendMsg(S2C.PROGRESS, { progress });
         accounts.pushProfile(identity.profileId);
       }
+      guard('referrals', () => referralPass(report), undefined);
     },
 
     close() {

@@ -220,7 +220,7 @@ test('profileView: a level-5 account owns every unlock up to 5 and has 2 loadout
   assert.equal(view.stats.favWeapon, 'kr7');
   assert.equal(view.degraded, false);
   assert.equal(view.supporter, false);
-  assert.equal(view.referral, null);
+  assert.equal(view.referral.path, `/r/${view.referral.code}`, 'an account has its invite link (Task 8)');
   assert.equal(view.access.battlePass, 'soon');
   const daily = view.challenges.filter((c) => c.period === 'daily');
   const weekly = view.challenges.filter((c) => c.period === 'weekly');

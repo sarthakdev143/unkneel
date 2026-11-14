@@ -2836,6 +2836,7 @@ its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetc
 | `server/accounts/index.js` | `createAccounts(opts)`, `createAccountsFromEnv({ env, dataDir, log })`, the `Identity` typedef |
 | `server/accounts/entitlements.js` | `GUEST_LEAN_MATCHES` (3), `leanOpen(row, wallMs)`, `accessFor(row, { wallMs, adsPerUnlock, adsAvailable })`, `extendLean(row, days, wallMs)`, `installLeanPolicy(accounts)` |
 | `server/accounts/live.js` | `tickChallenges(match, matchPlayer)`, `hasHumanCompany(match, matchPlayer)` |
+| `server/accounts/referrals.js` | `REFERRAL_CODE_LENGTH` (6), `isReferralCode(s)`, `newReferralCode(random, taken)`, `sharedMatchPairs(report, referredByOf) -> [inviteeId, inviterId][]` |
 | `server/entitlements.js` | `leanAllowed(roomPlayer)`, `setLeanPolicy(policy \| null)` — the lean hook (the lean batch owns it and wires it into `runCmd` and `roomState`) |
 | `server/accounts/http.js` | `createAccountRoutes(accounts, { proxyTrust, production, log }) -> (req, res) => Promise<boolean>` |
 | `server/accounts/testkit.js` | tests only: `googleSigner()` (a local key pair standing in for Google's JWKS), `testAccounts(overrides)` |
@@ -2876,7 +2877,7 @@ machine and everyone behind an untrusted local proxy share one bucket) (429). JS
 | `POST /api/auth/google` | `{ credential: string ≤ 4096, guest?: string }` | 200 `{ profile, merged }` + `Set-Cookie: bl_session`; 401 `{ error: <AuthError reason> }`; 503 without a client id or a store |
 | `POST /api/auth/dev` | `{ name, guest? }` (`sanitizeName`) | 404 in production, else as above |
 | `POST /api/auth/logout` | `{}` | 204 + the cleared cookie; the account's session epoch moves on, so every older session ends |
-| `GET /r/<code>` | | 302 `Location: /` |
+| `GET /r/<code>` | | 302 `Location: /`, plus `Set-Cookie: bl_ref=<code>` when the code is well-formed |
 | any other `/api/*` | | 404 JSON |
 
 **Recording a match.** On the POST tick `buildMatchReport(match, wallNow())` freezes, for every
@@ -2932,6 +2933,26 @@ stored before the end).
   `roomState.lean` per recipient from this same `leanAllowed`.
 - `AccessView` (in `profile.access`): `lean`, `until` (0 for guests), `guestMatchesLeft` (−1 for
   accounts), `ads { available, watched, needed }`, `battlePass: 'soon'` (a placeholder, no route).
+
+**Referrals** (`server/accounts/referrals.js`).
+- Every account gets a code at creation: 6 characters of `ROOM_CODE_ALPHABET`, drawn again on a
+  collision. Its invite link is `/r/<code>`.
+- `GET /r/<code>` (the raw path, case-insensitive): a well-formed code is stored in the `bl_ref`
+  cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`, 30 days), then 302 to `/`; anything else is a 302
+  with no cookie. Whether an account owns the code is checked at sign-up, not here.
+- **Sign-up.** A **new** Google account (not a dev account, never an existing one) whose `bl_ref`
+  names another account gets `referredBy` once, a `referrals` row, and 37 days of peek & fire
+  instead of 30. A friend counts for one inviter only.
+- **Shared matches.** After each recorded match, every (invitee, inviter) pair that played it as
+  accounts, both counted, not bots-only (`sharedMatchPairs`) adds one shared match; at 3 the friend
+  is qualified (`qualifiedAt`).
+- **Blocks.** While `qualified − friendsSpent ≥ N` (`REFERRAL_BLOCK`, 3 by default): +30 days
+  (grant ref `block:<inviter>:<friendsSpent before the block>`, so a block pays once whatever N
+  becomes) and `friendsSpent += N`. Raising N later does not refund spent friends.
+- `ReferralView` (accounts only, `null` for guests): `code`, `path`, `qualified`, `block` (N),
+  `toNext` (`N − ((qualified − friendsSpent) mod N)`, or `N + friendsSpent − qualified` while
+  fewer friends qualified than were spent), `pending` (friends not qualified yet, with their
+  shared matches).
 
 **Levels and unlocks.** `shared/progression.js` (5.7): levels 1–100. An account owns every unlock
 up to its level; a guest sees its level and its unlocks but owns none until it signs in.

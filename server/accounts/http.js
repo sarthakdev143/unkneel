@@ -11,7 +11,16 @@ import { SILENT_LOG } from '../log.js';
 import { clientAddress, sameOrigin, secureRequest, parseProxyTrust } from '../address.js';
 import { SlidingWindow } from '../limits.js';
 import { AuthError } from './google.js';
-import { sessionCookie, clearSessionCookie, parseCookies, REF_COOKIE, verifyGuest } from './tokens.js';
+import { sessionCookie, clearSessionCookie, parseCookies, refCookie, REF_COOKIE, verifyGuest } from './tokens.js';
+import { isReferralCode } from './referrals.js';
+
+function decodeSegment(s) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return '';
+  }
+}
 
 /** JSON bodies of the auth and ad routes. */
 export const BODY_MAX = 16 * 1024;
@@ -174,9 +183,15 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
     return true;
   }
 
-  /** `/r/<code>`: Task 8 sets the referral cookie; always back to the game. */
-  function referral(req, res) {
-    res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' });
+  /**
+   * `/r/<code>`, read from the raw path (before any dot-segment is resolved): a well-formed code
+   * goes into the bl_ref cookie (whether an account owns it is checked at sign-up); always back to the game.
+   */
+  function referral(req, res, rawPath) {
+    const code = decodeSegment(rawPath.slice(3)).toUpperCase();
+    const headers = { Location: '/', 'Cache-Control': 'no-store' };
+    if (isReferralCode(code)) headers['Set-Cookie'] = refCookie(code);
+    res.writeHead(302, headers);
     res.end();
     return true;
   }
@@ -191,7 +206,8 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
       return false;
     }
     const method = req.method || 'GET';
-    if (pathname.startsWith('/r/') && (method === 'GET' || method === 'HEAD')) return referral(req, res);
+    const rawPath = String(req.url || '').split('?')[0];
+    if (rawPath.startsWith('/r/') && (method === 'GET' || method === 'HEAD')) return referral(req, res, rawPath);
     if (pathname !== '/api' && !pathname.startsWith('/api/')) return false;
     const handler = method === 'POST' && Object.hasOwn(POST_ROUTES, pathname) ? POST_ROUTES[pathname] : null;
     if (handler) return handler(req, res);
