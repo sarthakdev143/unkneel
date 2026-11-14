@@ -49,9 +49,7 @@
   - `npm test` is green before every commit.
   - Run commands from the worktree root. On Windows, use Git Bash or PowerShell with simple commands.
   - End each commit message with the two attribution lines the session supplies.
-- **Low end:**
-  - Scoped frames shade no more pixels than unscoped ones (the depth masks of Task 6).
-  - The first scope-in compiles no shader.
+- **Low end (the spec's anti-goal):** "The scope must not cost low-end players a visible frame drop." Task 6 serves it by design (depth masks, a lens target in the scene's own format) and measures it by hand.
 
 ## Review Focus
 
@@ -63,7 +61,7 @@
 2. **Leaving the scope any way but letting go of ADS:**
    - Death, a number key, the knife, the death camera and the free camera all end it.
    - The lens must vanish in the same frame as the veil.
-   - Tests in Task 6: the rig arms no lens unless the player is in first person, alive and scoped, and the engine forgets the lens after every render.
+   - Tests in Task 6: the rig arms no lens unless the player is in first person, alive and scoped (death and free camera included), and the armed lens is taken once per render, then gone (`createLensArm`).
 3. **A resize, a governor step or a quality change while scoped:**
    - The GL circle and the CSS hole stay the same size.
    - The lens target is resized, never leaked.
@@ -151,7 +149,7 @@
 - **bool:** `'0'` or `'1'`.
 - **Decode:**
   - Reject a non-string, or a string over 64 characters.
-  - Trim, and read the prefix and hex case-insensitively.
+  - Trim, then lower-case the whole string, so the prefix to match is `'bl1-'`.
   - Every index must be in range and the whole string consumed; otherwise return `null`.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -530,7 +528,7 @@
     - Look at 10×: `h.input.dx = 100`, `run(1, ADS)`; the yaw changed by `-0.0022 * 100 / 10` (within 1e-9).
     - Sidearm, `h.input.slot = 1`, `run(40)`: `getScopeZoom() === WEAPONS.p9.adsZoom`. Then `run(60, ADS)` and `stepScopeZoom(1) === false`.
     - Knife, `h.input.slot = KNIFE_SLOT`, `run(40)`: `getScopeZoom() === 0`, and `stepScopeZoom(1) === false` while ADS is held.
-    - Respawn: `slot = 0`, `exec('game.kill')`, then `exec('game.respawn')`, `run(40)`. `getScopeZoom() === 10`.
+    - Respawn: `slot = 0`, then `exec('game.respawn')`, which kills and respawns at once with the saved loadout (`offline.js` `respawn()`), then `run(40)`. `getScopeZoom() === 10`.
   - `netplay-camera`:
     - In `rigHarness`, `render` gains `worldFov: verticalFov(90)` and `aimFov: verticalFov(90)`.
     - New test `'rig: first person draws worldFov and reports aimFov as LocalView.scopeFov'`: with `render.worldFov = 70` and `render.aimFov = 10`, after one step `camera.fov` is about 70 and `view.scopeFov` about 10 (1e-9; `fovMul` is 1 at rest).
@@ -628,6 +626,7 @@
     - It arms the lens for the next `render()` only, and every `render()` clears it.
     - A non-finite or non-positive amount means no lens.
     - It never throws, including before `init`.
+  - `createLensArm(): { arm(amount, fovDeg): void, take(): { amount, fov } | null }` in `render/scopeLens.js`. It is pure and holds the armed lens: `setScopeLens` calls `arm`, and `render()` calls `take`, which returns the lens once, then `null`. It returns `null` when the amount is non-finite or ≤ 0, or the FOV non-finite.
   - `engine.getStats()` appends `lensCalls` and `lensTriangles` after `pixelRatio` (0 without a lens). `ctx.debug.stats()` gains `lensCalls`, and the dev overlay prints `+N lens` when it is above 0.
   - Pure functions in `render/scopeLens.js`:
     - `lensRadius(heightCss): number`: `Math.round(heightCss * SCOPE_LENS)`, the HUD's own formula.
@@ -646,7 +645,7 @@
   - Other camera modes never arm it.
 
 **`engine.render()` order:**
-1. Reset `info`, then read the armed lens and clear it. `lens.radius = lensRadius(height)`.
+1. Reset `info`, then `lens = arm.take()`. With a lens, set `lens.radius = lensRadius(height)`.
 2. Clear `post.sceneTarget`.
    - If `lens.amount >= 1`, run `lensPass.hole(sceneTarget)`: a disc of radius `radius·pr − 1` buffer px written to depth 0.
    - Count its draw call as `maskCalls`.
@@ -700,6 +699,10 @@
       | `lensTargetSize(491, 2, 1024)` | 1024 |
       | `lensTargetSize(1, 1, 8192)` | 16 |
 
+  - `engine-render`, test `'scope lens: an armed lens is drawn once, then forgotten'`, on `createLensArm()`:
+    - `arm(0.7, 9); take()` deep-equals `{ amount: 0.7, fov: 9 }`, and a second `take()` is `null`.
+    - `arm(0, 9)`, `arm(NaN, 9)`, `arm(-1, 9)` and `arm(1, NaN)` each make `take()` return `null`.
+    - A later `arm` replaces an earlier one within the frame: `arm(0.5, 9); arm(1, 7); take()` gives `{ amount: 1, fov: 7 }`.
   - `netplay-camera`, test `'rig: the scope lens is armed only in first person, alive and scoped on a scope gun'`. `ctx.engine` gains a `setScopeLens` spy.
 
     | View | Spy calls |
@@ -708,6 +711,7 @@
     | longbow, ads 0.5 | none |
     | warden, ads 1 | none |
     | longbow, ads 1, `alive = false` (death mode) | none |
+    | longbow, ads 1, alive, free camera (`rig.setFree(pose)`) | none |
 
   - `netplay-offline`, test `'offline: scoped on the Longbow the world stays at the hip and the lens carries the zoom'`:
     - Longbow loadout, `run(30)`, `hip = view.fov`; `run(60, ADS)`.
@@ -744,7 +748,7 @@
   - **Performance:**
     - With the same URL at `quality=low` and `quality=medium`, record `window.__bl.stats()` fps and `engine.getStats()` calls unscoped (no override) and scoped at 8×. Use a 5 s average for each.
     - Report the numbers in the task report.
-    - On an Intel HD 4000 machine, if available, the scoped fps must stay within 5% of unscoped. Without one, report the numbers and state that the HD 4000 run is still owed.
+    - The plan's own bar for "no visible frame drop": on an Intel HD 4000 machine, if available, the scoped fps stays within 5% of unscoped. Without one, report the numbers and state that the HD 4000 run is still owed.
 - [ ] **Step 6: Commit** `"Engine: the scope lens pass (world only, composited as a circle); the world stays at the hip"`.
 
 ---
