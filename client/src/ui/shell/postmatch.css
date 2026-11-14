@@ -341,6 +341,10 @@ td.sh-board__score {
   gap: var(--bl-space-2);
   width: calc(300 * var(--u));
 }
+/* M7: while PLAY AGAIN counts the next match in, the lobby countdown steps back. */
+.sh-post__return.is-quiet {
+  opacity: 0.3;
+}
 .sh-post__returntext {
   display: flex;
   align-items: baseline;

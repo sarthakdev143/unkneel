@@ -6,14 +6,14 @@
 
 import './postmatch.css';
 import { EV } from '../../../../shared/events.js';
-import { TEAM, TEAM_NAMES, TEAM_KEYS, POSTMATCH_MS } from '../../../../shared/constants.js';
+import { TEAM, TEAM_NAMES, TEAM_KEYS, POSTMATCH_MS, ERR } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { UNLOCK_BY_ID, levelInfo } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass, pad2 } from './dom.js';
 import { button } from './controls.js';
 import { kicker } from './frame.js';
 import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ordinal, formatXp, unlockState } from './model.js';
-import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, factorNote } from './rewardTimeline.js';
+import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
 import { playerCard, levelBadge, xpBar, unlockTile } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 
@@ -22,6 +22,10 @@ const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
 const SLAM_MS = 1900;
 /** A countdown that cannot finish before the room returns to its lobby fires this long before. */
 const RETURN_MARGIN_MS = 1500;
+/** The refusals of a PLAY AGAIN (M1): the button comes back with "Couldn't start". */
+const AGAIN_REFUSED = new Set([ERR.RATE_LIMIT, ERR.MAP_UNAVAILABLE, ERR.NOT_ALLOWED, ERR.NOT_HOST, ERR.NOT_IN_ROOM]);
+/** A refusal comes within a round trip; later errors are about something else. */
+const REFUSAL_WINDOW_MS = 5000;
 const COLUMNS = [
   ['K', 'Kills', 'kills'],
   ['D', 'Deaths', 'deaths'],
@@ -148,7 +152,7 @@ function rewardsPanel(ctx, shell) {
     setText(botsText, note);
     setClass(botsOnly, 'is-hidden', !note);
     setClass(guest, 'is-hidden', !progress.held);
-    setText(heldNote, progress.heldXp > 0 ? `+${formatXp(progress.heldXp)} challenge XP is waiting` : 'Your level and XP stay on this browser either way.');
+    setText(heldNote, progress.heldXp > 0 ? `+${formatXp(progress.heldXp)} challenge XP is waiting. Your level stays on this browser either way.` : 'Your level and XP stay on this browser either way.');
     const config = ctx.game?.getAccountConfig?.() || null;
     const want = progress.held && config ? config.google : null;
     if (want !== googleFor) {
@@ -304,8 +308,11 @@ export function createPostmatchScreen(ctx, shell) {
     setClass(mvp, 'is-empty', !best);
     if (best) {
       const p = ctx.game.getPlayer?.(best.id) || null;
-      mvpCard.update({ name: best.name, level: p && !p.isBot ? p.level || 1 : 0, title: p?.title || (best.isBot ? 'Bot' : ''), card: p?.card, supporter: !!p?.supporter, guest: !!p?.guest, streakDays: 0, into: 0, need: 0 });
-      setText(mvpScore, String(best.score));
+      // Your own level as the rewards beside it end (the room's card is from before the match).
+      const progress = best.id === you ? ctx.game?.getProgress?.() : null;
+      const level = progress ? levelInfo(progress.xpAfter).level : p && !p.isBot ? p.level || 1 : 0;
+      mvpCard.update({ name: best.name, level, title: p?.title || (best.isBot ? 'Bot' : ''), card: p?.card, supporter: !!p?.supporter, guest: !!p?.guest, streakDays: 0, into: 0, need: 0 });
+      setText(mvpScore, formatXp(best.score));
       mvpStats.replaceChildren(stat('Kills', best.kills), stat('Deaths', best.deaths), stat('Assists', best.assists), stat('Headshots', best.headshots), stat('Streak', best.bestStreak), stat('K / D', kdRatio(best.kills, best.deaths)));
     } else {
       mvpStats.replaceChildren(h('p.sh-note', { text: 'Nobody put points on the board this match.' }));
@@ -342,11 +349,20 @@ export function createPostmatchScreen(ctx, shell) {
   const slam = h('div.sh-post__slam', { 'aria-hidden': 'true' }, [h('div.sh-post__slambar'), slamWord, slamLine]);
   let slamTimer = 0;
   let slamOver = false;
-  const endSlam = () => {
+  /** I1: a held key, a modifier, a movement key or a stray click inside the grace never skips. */
+  const gate = createSkipGate();
+  /** The player's movement keys (read at show: they are held when a match ends). */
+  let moveCodes = new Set();
+  const endSlam = (focus = true) => {
+    const was = !slamOver;
     clearTimeout(slamTimer);
     slamTimer = 0;
     el.classList.remove('is-slam');
     slamOver = true;
+    if (!was || !focus) return;
+    gate.arm(performance.now());
+    // M10: the results open on PLAY AGAIN (it fires only on a fresh key press, below).
+    if (el.isConnected && !again.disabled) again.focus({ preventScroll: true });
   };
 
   // ------------------------------------------------------ PLAY AGAIN ---
@@ -354,7 +370,33 @@ export function createPostmatchScreen(ctx, shell) {
   const againSub = h('span.sh-post__againsub');
   const againFill = h('i.sh-post__againfill', { 'aria-hidden': 'true' });
   const againIcon = h('span.sh-post__againicon', { 'aria-hidden': 'true' }, [icon('play')]);
-  const again = h('button.sh-post__again', { type: 'button', data: { sound: 'confirm' }, onclick: () => onAgain() }, [againFill, h('span.sh-post__againtext', null, [againLabel, againSub]), againIcon]);
+  let keyArmed = false;
+  const again = h(
+    'button.sh-post__again',
+    {
+      type: 'button',
+      data: { sound: 'confirm' },
+      onclick: (e) => {
+        // A keyboard click (detail 0) counts only after a fresh keydown on the button.
+        if (e.detail === 0 && !keyArmed) return;
+        keyArmed = false;
+        onAgain();
+      },
+    },
+    [againFill, h('span.sh-post__againtext', null, [againLabel, againSub]), againIcon],
+  );
+  again.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    // While the slam or the sequence plays, the press is a skip (the window's handler), not a requeue.
+    if (!slamOver || (tl && lastT < tl.total)) {
+      e.preventDefault();
+      return;
+    }
+    if (!e.repeat) keyArmed = true;
+  });
+  again.addEventListener('blur', () => {
+    keyArmed = false;
+  });
   const cancel = button('Cancel', { variant: 'ghost', size: 'sm', kbd: 'Esc', sound: 'back', onClick: () => cancelRequeue() });
   const countdown = h('span.sh-post__seconds.sh-num');
   const countFill = h('span');
@@ -390,6 +432,9 @@ export function createPostmatchScreen(ctx, shell) {
   let muteTo = -1;
   let reduced = false;
   let paintKey = '';
+  /** When PLAY AGAIN went out, and whether the server refused it (M1). */
+  let sentAt = -Infinity;
+  let refused = false;
 
   /** The screen clock; a viewer seek freezes it (the sequence starts at show, the countdown at its end). */
   const now = () => (seek ? shownAt + (seek.end && tl ? tl.total : 0) + seek.extra : performance.now());
@@ -410,6 +455,8 @@ export function createPostmatchScreen(ctx, shell) {
 
   function send() {
     const name = ctx.settings.get('callsign') || ctx.game?.getPlayerName?.(ctx.game?.getLocalId?.()) || '';
+    sentAt = performance.now();
+    refused = false;
     ctx.events.emit(EV.UI_PLAY_AGAIN, { name });
   }
 
@@ -446,6 +493,8 @@ export function createPostmatchScreen(ctx, shell) {
       sub = 'The next match is loading';
     } else if (counting) {
       sub = `Next match in ${Math.ceil(left / 1000)}`;
+    } else if (refused) {
+      sub = "Couldn't start. Try again.";
     } else {
       sub = role === 'public' ? 'Same room, next map' : 'Start the next match';
     }
@@ -458,6 +507,7 @@ export function createPostmatchScreen(ctx, shell) {
       setClass(again, 'is-ready', role === 'member' && ready);
       setClass(again, 'is-counting', counting);
       setClass(cancel, 'is-hidden', !counting);
+      setClass(lobbyIn, 'is-quiet', counting);
     }
     const fill = `scaleX(${counting ? (left / TIMING.REQUEUE).toFixed(4) : '0'})`;
     if (fill !== fillShown) {
@@ -467,8 +517,15 @@ export function createPostmatchScreen(ctx, shell) {
   }
 
   // The reward sequence.
+  /** The time there is for the sequence: up to the lobby's return, less the margin (M2). */
+  function sequenceWindow() {
+    const r = ctx.game?.getResult?.();
+    if (seek || !r || !r.returnAt) return TIMING.SEQUENCE_MAX;
+    return r.returnAt - (ctx.game.getServerTime?.() || 0) - RETURN_MARGIN_MS;
+  }
+
   function startSequence(progress) {
-    tl = buildTimeline(progress);
+    tl = buildTimeline(progress, sequenceWindow());
     tlProgress = progress;
     seqStart = seek ? shownAt : now();
     lastT = -1;
@@ -505,15 +562,17 @@ export function createPostmatchScreen(ctx, shell) {
           setBoard(false);
         }
       }
-      if (!tl) return;
-      let t = now() - seqStart;
-      if (reduced) t = Math.max(t, tl.total);
+      // M3: after the final paint there is nothing left to sample.
+      if (!tl || lastT >= tl.total) return;
+      const frame = sequenceFrame(tl, seqStart, now(), reduced);
+      const t = frame.t;
       if (t !== lastT) {
         if (!seek) for (const id of soundsBetween(tl, Math.max(lastT, muteTo), t)) shell.sound(id);
         const view = sampleTimeline(tl, tlProgress, t);
         rewards.paint(tlProgress, view);
         lastT = t;
-        if (view.finished) requeue.start(seqStart + tl.total);
+        // I3: from the first frame that shows the end (never in the future).
+        if (frame.countFrom >= 0) requeue.start(frame.countFrom);
       }
     } else if (st !== 'pending') {
       // Nothing to reward: the scoreboard takes the column, the countdown starts.
@@ -535,7 +594,7 @@ export function createPostmatchScreen(ctx, shell) {
   }
   el.addEventListener('pointerdown', (e) => {
     if (e.target instanceof Element && e.target.closest('button, a')) return;
-    skip();
+    if (gate.allow({}, performance.now())) skip();
   });
 
   const offs = [
@@ -552,10 +611,18 @@ export function createPostmatchScreen(ctx, shell) {
       paintAgain();
     }),
     ctx.events.on(EV.PROFILE, () => rewards.refresh()),
+    ctx.events.on(EV.NET_ERROR, (p) => {
+      // M1: a refused PLAY AGAIN (the room budget, the map) comes back, saying so.
+      if (!el.isConnected || requeue.state !== 'sent' || !AGAIN_REFUSED.has(p.code) || performance.now() - sentAt > REFUSAL_WINDOW_MS) return;
+      requeue = createRequeue({ auto: false });
+      refused = true;
+      paintAgain();
+    }),
   ];
   const onKey = (e) => {
-    if (!el.isConnected || e.key === 'Escape' || e.key === 'Tab') return;
-    skip();
+    // Keys typed into a field (the chat, a panel) are not skips.
+    if (!el.isConnected || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (gate.allow(e, performance.now(), moveCodes)) skip();
   };
   window.addEventListener('keydown', onKey);
   offs.push(() => window.removeEventListener('keydown', onKey));
@@ -571,6 +638,12 @@ export function createPostmatchScreen(ctx, shell) {
       seek = parseSeek(ctx.params?.uiSeek);
       reduced = reducedMotion();
       shownAt = performance.now();
+      gate.reset();
+      gate.arm(shownAt);
+      moveCodes = new Set((ctx.input?.getBindings?.() || []).filter((b) => b.group === 'move').flatMap((b) => b.codes));
+      sentAt = -Infinity;
+      refused = false;
+      keyArmed = false;
       tl = null;
       tlProgress = null;
       lastT = -1;
@@ -585,7 +658,7 @@ export function createPostmatchScreen(ctx, shell) {
       render();
       slamOver = false;
       if (seek) {
-        endSlam();
+        endSlam(false);
       } else {
         el.classList.add('is-slam');
         clearTimeout(slamTimer);
@@ -595,7 +668,7 @@ export function createPostmatchScreen(ctx, shell) {
     },
     hide() {
       outcome = '';
-      endSlam();
+      endSlam(false);
     },
     onEscape: () => cancelRequeue(),
     update() {

@@ -3,7 +3,7 @@
 // what the rewards column says when no progress comes (Review Focus 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, factorNote } from '../client/src/ui/shell/rewardTimeline.js';
+import { TIMING, SKIP_GRACE_MS, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, factorNote, createSkipGate, sequenceFrame } from '../client/src/ui/shell/rewardTimeline.js';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
 import { levelInfo } from '../shared/progression.js';
 
@@ -178,4 +178,78 @@ test('factorNote: the bots-only note follows xpFactor (an exempt first match has
   assert.equal(factorNote({ botsOnly: true }), 'Bots only: XP ×0.25');
   assert.equal(factorNote({ botsOnly: false }), '');
   assert.equal(factorNote(null), '');
+});
+
+test('skip gate (I1): a held key (repeat), a modifier, a movement key or a press inside the grace never skips; a fresh key or click after it does, and re-arms', () => {
+  const move = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft']);
+  const gate = createSkipGate();
+  gate.arm(1000);
+  assert.equal(gate.allow({ key: 'Enter', code: 'Enter' }, 1000 + SKIP_GRACE_MS - 1, move), false, 'inside the grace after show');
+  assert.equal(gate.allow({ key: 'Enter', code: 'Enter', repeat: true }, 9000, move), false, 'auto-repeat of a held key');
+  for (const key of ['Shift', 'Control', 'Alt', 'Meta']) assert.equal(gate.allow({ key, code: `${key}Left` }, 9000, move), false, key);
+  assert.equal(gate.allow({ key: 'w', code: 'KeyW' }, 9000, move), false, 'a movement key (still running when the match ended)');
+  assert.equal(gate.allow({ key: ' ', code: 'Space' }, 9000, move), false, 'jump is a movement key too');
+  assert.equal(gate.allow({ key: 'Escape', code: 'Escape' }, 9000, move), false, 'Esc cancels the countdown instead');
+  assert.equal(gate.allow({ key: 'Tab', code: 'Tab' }, 9000, move), false, 'Tab moves focus');
+  assert.equal(gate.allow({ key: 'Enter', code: 'Enter' }, 9000, move), true, 'a fresh key after the grace');
+  // An accepted press (it ended the slam) re-arms: a double tap does not also eat the sequence.
+  assert.equal(gate.allow({ key: 'Enter', code: 'Enter' }, 9100, move), false, 'the second tap of a double tap');
+  assert.equal(gate.allow({}, 9000 + SKIP_GRACE_MS, move), true, 'a click after the new grace');
+  // The slam ending by itself re-arms too (the screen calls arm then).
+  gate.arm(20000);
+  assert.equal(gate.allow({}, 20000 + 100), false, 'a mouse spray into the results');
+  assert.equal(gate.allow({ key: 'x', code: 'KeyX' }, 20000 + SKIP_GRACE_MS), true, 'no movement set: any fresh non-modifier key');
+});
+
+test('sequence clock (I3): under reduced motion the first frame is the end and the PLAY AGAIN countdown starts then, at the full REQUEUE; a late frame starts it at the sequence end; a second start does not move it', () => {
+  const tl = buildTimeline(makeProgress());
+  const seqStart = 5000;
+  const first = sequenceFrame(tl, seqStart, seqStart + 16, true);
+  assert.equal(first.t, tl.total, 'reduced motion: the final state at once');
+  assert.equal(first.countFrom, seqStart + 16, 'the countdown starts now, not when the skipped sequence would have ended');
+  const r = createRequeue({ auto: true });
+  r.start(first.countFrom);
+  assert.equal(r.left(seqStart + 16), TIMING.REQUEUE, 'Next match in 8, a full bar');
+  r.start(seqStart + tl.total);
+  assert.equal(r.left(seqStart + 16), TIMING.REQUEUE, 'the next frame (finished again) does not move it');
+  assert.equal(sequenceFrame(tl, seqStart, seqStart + tl.total + 40, false).countFrom, seqStart + tl.total, 'a frame after the end: from the end');
+  assert.equal(sequenceFrame(tl, seqStart, seqStart + 100, false).countFrom, -1, 'still playing: no countdown');
+  assert.equal(sequenceFrame(tl, seqStart, seqStart + 100, false).t, 100);
+});
+
+test('timeline (B10): a challenge completed this match ticks with its own XP line, so no frame shows the line paid and the card short; the others tick at the end', () => {
+  const p = makeProgress({ challenges: [[0, 17, 25], [1, 3, 6], [2, 1, 2]] });
+  const tl = buildTimeline(p);
+  const lines = steps(tl, 'line');
+  const ticks = steps(tl, 'challenge');
+  let paired = 0;
+  p.challenges.forEach((c, i) => {
+    const li = p.lines.findIndex((l) => l.key === 'challenge' && l.label === c.label);
+    const tick = ticks.find((s) => s.index === i);
+    if (li < 0) {
+      assert.ok(tick.at >= lines[lines.length - 1].at, `${c.label}: no line, ticks after the lines`);
+      return;
+    }
+    paired++;
+    const line = lines[li];
+    assert.equal(tick.at, line.at, `${c.label}: starts with its line`);
+    assert.ok(tick.at + tick.dur <= line.at + line.dur + 1e-9, `${c.label}: done when its line is`);
+    const paid = sampleTimeline(tl, p, line.at + line.dur);
+    assert.equal(paid.lines[li].value, p.lines[li].xp);
+    assert.deepEqual([paid.challenges[i].value, paid.challenges[i].done], [c.after, true], `${c.label}: at its target the moment its XP is counted`);
+    assert.equal(sampleTimeline(tl, p, line.at - 1).challenges[i].value, c.before);
+  });
+  assert.equal(paired, 2, 'the fixture completes two of its three challenges');
+  // One chime per completion: the line carries it, its tick is silent.
+  const all = soundsBetween(tl, -1, tl.total);
+  assert.equal(all.filter((s) => s === 'complete').length, 2);
+});
+
+test('timeline (M2): a short window (a private room returns to the lobby 10 s after the end) plays the sequence faster, inside it', () => {
+  const p = makeProgress({ level: 1, frac: 0, kills: 24, assists: 6, challenges: [[0, 17, 25], [1, 3, 8]] });
+  const tl = buildTimeline(p, 6000);
+  assert.ok(tl.total <= 6000 + 1e-6, `total ${tl.total}`);
+  assert.equal(sampleTimeline(tl, p, tl.total).level, p.levelAfter);
+  assert.equal(buildTimeline(p, 60000).total, buildTimeline(p).total, 'never longer than SEQUENCE_MAX');
+  assert.ok(buildTimeline(p, 200).total >= 2500 - 1e-6, 'never shorter than a readable minimum');
 });

@@ -23,6 +23,10 @@ export const TIMING = Object.freeze({
 });
 /** With no progress, the rewards column waits this long before it says so. */
 export const PENDING_MS = 3000;
+/** A sequence squeezed into a short window (M2) still plays at least this long. */
+export const SEQUENCE_MIN = 2500;
+/** After the screen shows, and again after each accepted skip or the slam's end, a press waits this long before it skips (I1). */
+export const SKIP_GRACE_MS = 400;
 
 /** @typedef {{kind: 'line'|'bar'|'burst'|'unlock'|'challenge', index: number, at: number, dur: number, sound: 'xp'|'levelup'|'unlock'|'complete'|'', from?: number, to?: number}} Step */
 /** @typedef {{steps: Step[], total: number, scale: number}} Timeline */
@@ -34,16 +38,33 @@ const through = (s, t) => (s.dur > 0 ? clamp01((t - s.at) / s.dur) : t >= s.at ?
 
 /**
  * @param {import('../../../../shared/types.js').MatchProgress|null} progress
+ * @param {number} [maxMs] the time there is (a private room's lobby comes back 10 s after the end):
+ *   the sequence is played faster to fit, within SEQUENCE_MIN..SEQUENCE_MAX
  * @returns {Timeline}
  */
-export function buildTimeline(progress) {
+export function buildTimeline(progress, maxMs = TIMING.SEQUENCE_MAX) {
   if (!progress) return { steps: [], total: 0, scale: 1 };
   /** @type {Step[]} */
   const steps = [];
   let t = 0;
-  // 1. The XP lines, one after another, each counting up.
+  // 1. The XP lines, one after another, each counting up. A challenge completed this match ticks
+  // with its own line (B10): no frame shows its XP counted while its card is still short.
   const lines = progress.lines || [];
-  lines.forEach((_, i) => steps.push({ kind: 'line', index: i, at: i * TIMING.LINE_GAP, dur: TIMING.LINE_COUNT, sound: 'xp' }));
+  const challenges = progress.challenges || [];
+  /** challenge index -> the line that pays it */
+  const paidBy = new Map();
+  lines.forEach((line, i) => {
+    let sound = 'xp';
+    if (line.key === 'challenge') {
+      const c = challenges.findIndex((x, ci) => !paidBy.has(ci) && x.label === line.label && x.done && x.before < x.target);
+      if (c >= 0) {
+        paidBy.set(c, i);
+        // One chime per completion: the line carries it.
+        sound = 'complete';
+      }
+    }
+    steps.push({ kind: 'line', index: i, at: i * TIMING.LINE_GAP, dur: TIMING.LINE_COUNT, sound });
+  });
   if (lines.length > 0) t = (lines.length - 1) * TIMING.LINE_GAP + TIMING.LINE_COUNT + TIMING.TOTAL_GAP;
   // 2. The bar: one segment per level it passes through; a burst after each level gained (the first MAX_BURSTS).
   const xpBefore = progress.xpBefore;
@@ -75,16 +96,22 @@ export function buildTimeline(progress) {
   const cards = Math.min(unlocked.length, TIMING.MAX_UNLOCK_CARDS);
   for (let i = 0; i < cards; i++) steps.push({ kind: 'unlock', index: i, at: t + i * TIMING.UNLOCK, dur: TIMING.UNLOCK, sound: 'unlock' });
   if (cards > 0) t += cards * TIMING.UNLOCK;
-  // 4. The challenges ticking to their new value.
-  const challenges = progress.challenges || [];
+  // 4. The challenges ticking to their new value (those paid by a line already ticked with it).
+  let k = 0;
   challenges.forEach((c, i) => {
+    if (paidBy.has(i)) {
+      const line = paidBy.get(i);
+      steps.push({ kind: 'challenge', index: i, at: line * TIMING.LINE_GAP, dur: TIMING.LINE_COUNT, sound: '' });
+      return;
+    }
     const completes = c.done && c.before < c.target;
-    steps.push({ kind: 'challenge', index: i, at: t + i * TIMING.CHALLENGE_GAP, dur: TIMING.CHALLENGE, sound: completes ? 'complete' : '' });
+    steps.push({ kind: 'challenge', index: i, at: t + k++ * TIMING.CHALLENGE_GAP, dur: TIMING.CHALLENGE, sound: completes ? 'complete' : '' });
   });
   let natural = 0;
   for (const s of steps) natural = Math.max(natural, s.at + s.dur);
-  // A long climb is played faster, never longer.
-  const scale = natural > TIMING.SEQUENCE_MAX ? TIMING.SEQUENCE_MAX / natural : 1;
+  // A long climb is played faster, never longer; a short window, faster still.
+  const cap = Math.min(TIMING.SEQUENCE_MAX, Math.max(SEQUENCE_MIN, Number.isFinite(maxMs) ? maxMs : TIMING.SEQUENCE_MAX));
+  const scale = natural > cap ? cap / natural : 1;
   if (scale !== 1) {
     for (const s of steps) {
       s.at *= scale;
@@ -155,6 +182,53 @@ export function sampleTimeline(tl, progress, t) {
   const extra = Math.max(0, (progress.unlocked || []).length - cards);
   view.more = cards > 0 && view.unlocks >= cards ? extra : 0;
   return view;
+}
+
+/**
+ * One frame of the sequence on the screen clock (I3): the time to sample (reduced motion: the end,
+ * at once) and, once it is finished, when the PLAY AGAIN countdown starts: the sequence's end, or
+ * now if that lies ahead (a sequence shown at once still counts the full REQUEUE from the first
+ * frame). -1 while it plays.
+ * @param {Timeline} tl @param {number} seqStart @param {number} now @param {boolean} reduced
+ */
+export function sequenceFrame(tl, seqStart, now, reduced) {
+  let t = now - seqStart;
+  if (reduced) t = Math.max(t, tl.total);
+  return { t, countFrom: t >= tl.total ? Math.min(now, seqStart + tl.total) : -1 };
+}
+
+const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'OS']);
+
+/**
+ * What may skip the slam and then the reward sequence (I1): a fresh key that is not a modifier,
+ * Esc, Tab or one of the player's movement keys, or a click, and only SKIP_GRACE_MS after the
+ * screen showed or the last skip / the slam's end (the screen arms it then). A key held from the
+ * last fight auto-repeats; a mouse spray runs past the end; neither must eat the rewards.
+ */
+export function createSkipGate() {
+  let armedAt = 0;
+  return {
+    /** @param {number} now */
+    arm(now) {
+      armedAt = Math.max(armedAt, now);
+    },
+    /**
+     * @param {{key?: string, code?: string, repeat?: boolean}} e a keydown, or {} for a click
+     * @param {number} now @param {Set<string>} [movement] codes bound to movement
+     * @returns {boolean} skip now (and re-armed)
+     */
+    allow(e, now, movement) {
+      if (e.repeat) return false;
+      if (e.key && (MODIFIERS.has(e.key) || e.key === 'Escape' || e.key === 'Tab')) return false;
+      if (e.code && movement && movement.has(e.code)) return false;
+      if (now - armedAt < SKIP_GRACE_MS) return false;
+      armedAt = now;
+      return true;
+    },
+    reset() {
+      armedAt = 0;
+    },
+  };
 }
 
 /**
