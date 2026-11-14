@@ -139,11 +139,9 @@ function shellPost(S, w, gun, ap, kit) {
 const CYL_A = 1.9;
 const CYL_D = 0.7;
 
-/** [A, D] of a revolver reload. */
-function cylAD(def, empty) {
-  const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
-  return [A, (empty ? def.reloadEmptyTime : def.reloadTime) - A];
-}
+/** A and D of a revolver reload (no allocation: these run every frame). */
+const cylA = (def, empty) => (empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt);
+const cylD = (def, empty) => (empty ? def.reloadEmptyTime : def.reloadTime) - cylA(def, empty);
 /** Real seconds into the reload -> design seconds. */
 function toDesign(t, A, D) {
   return t <= A ? (t / A) * CYL_A : CYL_A + ((t - A) / D) * CYL_D;
@@ -191,7 +189,8 @@ const TWIST = (35 * Math.PI) / 180;
  * @returns {Array<{id: string, t: number}>}
  */
 export function cylinderBeats(def) {
-  const [A, D] = cylAD(def, false);
+  const A = cylA(def, false);
+  const D = cylD(def, false);
   return [
     { id: 'cyl_open', t: toReal(CYL_OUT, A, D) },
     { id: 'cyl_eject', t: toReal(EJECT_AT, A, D) },
@@ -201,7 +200,8 @@ export function cylinderBeats(def) {
 }
 
 function cylinderPre(S, w, ap) {
-  const [A, D] = cylAD(S.def, S.reloadEmpty);
+  const A = cylA(S.def, S.reloadEmpty);
+  const D = cylD(S.def, S.reloadEmpty);
   const t = toDesign(S.reloadT, A, D);
   evalTrack(CYL_GUN, t, g6, 6);
   for (let i = 0; i < 6; i++) ap.gun[i] += g6[i];
@@ -227,7 +227,8 @@ function cylinderPre(S, w, ap) {
 }
 
 function cylinderPost(S, w, gun, ap, kit) {
-  const [A, D] = cylAD(S.def, S.reloadEmpty);
+  const A = cylA(S.def, S.reloadEmpty);
+  const D = cylD(S.def, S.reloadEmpty);
   const t = toDesign(S.reloadT, A, D);
   setHand(ap, 0, kit.target('gripR'));
   const support = kit.target('gripL');
