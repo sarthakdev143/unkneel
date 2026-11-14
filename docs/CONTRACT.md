@@ -2068,12 +2068,17 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    (jump or ledge), so the flag is never true while airborne (`PFLAG.SPRINTING`, the HUD and the
    viewmodel never see a "sprinting" jump); the acceleration of that tick still used sprint speed.
    **Tactical sprint**: a `TAC_SPRINT` press edge on a sprinting tick with `stamina >=
-   STAMINA_TAC_MIN` starts one. It goes on while `TAC_SPRINT` stays held, `stamina > 0` and the
+   STAMINA_TAC_MIN` starts one. It goes on while `TAC_SPRINT` stays held, `stamina >
+   STAMINA_TAC_END` and the
    player sprints, or is airborne with FORWARD held (it carries through a jump and goes on after
    the landing; `sprinting` itself is off in the air); once it ends only a new press starts the
    next, so a held bit never pulses it back on. While it runs (the airborne carry included) it
    drains the stamina pool `STAMINA_TAC_DRAIN` times as fast as a sprint (rule 13), and it ends
-   when the pool empties; while sprinting the target speed is × `TAC_SPRINT_MULT` (8.94 m/s at
+   on the tick a spend (its drain, a jump, …) takes the pool to `STAMINA_TAC_END` (within
+   1e-9), which is still a tactical tick: **it gives way to a plain sprint**, which goes on at sprint
+   speed if SPRINT is held (from full: 140 tactical ticks, 2.33 s, then 60 plain ones, 1 s, and
+   winded at 0 on the 200th; the weapon-out of that plain sprint is the plain one, no
+   `TAC_SPRINT_OUT_MULT`); while sprinting the target speed is × `TAC_SPRINT_MULT` (8.94 m/s at
    most, never above `SLIDE_SPEED`; air control is unchanged). It also ends when the sprint ends
    on the ground, on a mantle, or when TAC_SPRINT is let go, and the weapon then comes up
    `TAC_SPRINT_OUT_MULT` times slower (5.3: `sprintOutTimer`).
@@ -2170,7 +2175,8 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     and the hands are busy: no melee, throw, reload or shot starts mid-climb.
 13. **Stamina**: one pool, `stamina` 0..1 (full = 1, a spawn starts full, not winded). **Costs**:
     a sprinting tick `dt / STAMINA_SPRINT_TIME` (full to empty in 8 s), a tactical sprint tick
-    `STAMINA_TAC_DRAIN` times that (the airborne carry included; 2.67 s from full), a jump
+    `STAMINA_TAC_DRAIN` times that (the airborne carry included; it ends at `STAMINA_TAC_END`,
+    rule 2: 2.33 s from full, then 1 s of plain sprint to 0), a jump
     `STAMINA_JUMP`, a mantle start `STAMINA_MANTLE` (instead of the jump's cost), a slide start
     `STAMINA_SLIDE`. The drain is judged on the tick's sprint flags before the end of the tick
     takes `sprinting` down in the air, so a jump off a sprint pays the jump and that tick's drain.
@@ -2178,11 +2184,12 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     sets `staminaDelay = STAMINA_DELAY`; otherwise `staminaDelay` runs down by `dt`, and once it is
     0 the pool refills by `dt / STAMINA_REST_TIME` while crouched or at most 1 m/s horizontally
     (after this tick's move: "standing"), else by `dt / STAMINA_WALK_TIME`, to exactly 1. Spent to
-    0 the player is **winded** (`winded = true`, a running tactical sprint ends): no sprint (rule 2)
+    `STAMINA_TAC_END` a running tactical sprint ends (rule 2); spent to
+    0 the player is **winded** (`winded = true`): no sprint (rule 2)
     and so no tactical sprint until the pool is back to `STAMINA_RESUME`; jumping, sliding (from
     speed already carried) and mantling still work and still cost. Stopping a sprint above 0 never
     winds: the player may sprint again at once. In ticks: a sprint from full lasts 480, a tactical
-    sprint 160; after a spend the pool waits 54 ticks and refills from the 55th; 0 → 30% takes 81
+    sprint 140 (then 60 of plain sprint); after a spend the pool waits 54 ticks and refills from the 55th; 0 → 30% takes 81
     ticks standing and 117 walking, so a sprint held through exhaustion walks for 171 ticks and
     sprints again by itself on the 172nd. The pool lives in `stepMovement` (one step at the end of
     every path, the mantle's included), so the server's idle steps refill it too.
@@ -5371,7 +5378,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, FALL_GRAVITY_MULT: 1.3, LAND_SPEED_MULT: 0.82, LAND_SLOW_AIRTIME: 0.15, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, LEAN_DIST: 0.38, LEAN_DROP: 0.04, LEAN_ROLL_DEG: 11, LEAN_IN_TIME: 0.16, LEAN_OUT_TIME: 0.14, LEAN_SPEED_MULT: 0.85, LEAN_HEAD_HALF: 0.15, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, FALL_GRAVITY_MULT: 1.3, LAND_SPEED_MULT: 0.82, LAND_SLOW_AIRTIME: 0.15, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_TAC_END: 0.125, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, LEAN_DIST: 0.38, LEAN_DROP: 0.04, LEAN_ROLL_DEG: 11, LEAN_IN_TIME: 0.16, LEAN_OUT_TIME: 0.14, LEAN_SPEED_MULT: 0.85, LEAN_HEAD_HALF: 0.15, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25

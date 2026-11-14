@@ -217,7 +217,7 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
       if (!(s.staminaDelay >= 0 && s.staminaDelay <= MOVE.STAMINA_DELAY)) assert.fail(`staminaDelay ${s.staminaDelay}: ${where}`);
       if (s.stamina === 0 && !s.winded) assert.fail(`an empty pool that is not winded: ${where}`);
       if (s.winded && !(s.stamina < MOVE.STAMINA_RESUME)) assert.fail(`winded at stamina ${s.stamina}: ${where}`);
-      if (s.tacSprinting && !(s.stamina > 0)) assert.fail(`a tactical sprint on an empty pool: ${where}`);
+      if (s.tacSprinting && !(s.stamina > MOVE.STAMINA_TAC_END)) assert.fail(`a tactical sprint at or under STAMINA_TAC_END (${s.stamina}): ${where}`);
       if (prev.winded && s.sprinting) assert.fail(`a winded player sprinted: ${where}`);
       if (s.winded) windedTicks++;
       // Airtime (CONTRACT 5.2 rule 9): never negative, 0 on a tick that starts and ends on the ground.

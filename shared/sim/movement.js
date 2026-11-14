@@ -166,8 +166,9 @@ function stepMantle(state, cmd, world, dt, out) {
 /**
  * Tactical sprint (CONTRACT 5.2 rule 2): a TAC_SPRINT press on a sprint starts one (it needs
  * STAMINA_TAC_MIN of stamina); it runs TAC_SPRINT_MULT faster while TAC_SPRINT stays held and the
- * pool lasts, carries through a jump (FORWARD held), and once it ends only a fresh press starts the
- * next. Its drain is stepMovement's (STAMINA_TAC_DRAIN times the sprint's).
+ * pool stays above STAMINA_TAC_END, carries through a jump (FORWARD held), and once it ends only a
+ * fresh press starts the next. Its drain is stepMovement's (STAMINA_TAC_DRAIN times the sprint's),
+ * and stepStamina ends it when a spend takes the pool to STAMINA_TAC_END (a plain sprint goes on).
  * @param {PlayerState} state @param {number} b cmd buttons @param {number} pressed press edges
  * @param {boolean} wasGround
  */
@@ -175,7 +176,7 @@ function stepTacSprint(state, b, pressed, wasGround) {
   const held = (b & BUTTON.TAC_SPRINT) !== 0;
   if (state.tacSprinting) {
     const carried = !wasGround && (b & BUTTON.FORWARD) !== 0;
-    state.tacSprinting = held && (state.sprinting || carried) && state.stamina >= TIMER_EPS;
+    state.tacSprinting = held && (state.sprinting || carried) && state.stamina > MOVE.STAMINA_TAC_END + TIMER_EPS;
   } else {
     state.tacSprinting = (pressed & BUTTON.TAC_SPRINT) !== 0 && state.sprinting && state.stamina >= MOVE.STAMINA_TAC_MIN;
   }
@@ -184,10 +185,10 @@ function stepTacSprint(state, b, pressed, wasGround) {
 /**
  * The stamina pool (CONTRACT 5.2 rule 13), run once at the end of every stepMovement path (so the
  * server's idle steps refill it too). A spend (the costs of this tick added up) lowers the pool,
- * clamped at 0, and restarts the STAMINA_DELAY pause; spent to 0 the player is winded and a
- * tactical sprint ends. Otherwise the pause runs down, then the pool refills: in STAMINA_REST_TIME
- * crouched or at most FOOTSTEP_MIN_SPEED (after this tick's move), else in STAMINA_WALK_TIME.
- * Winded ends once STAMINA_RESUME is back.
+ * clamped at 0, and restarts the STAMINA_DELAY pause; spent to STAMINA_TAC_END a tactical sprint
+ * ends (the plain sprint goes on), spent to 0 the player is winded. Otherwise the pause runs down,
+ * then the pool refills: in STAMINA_REST_TIME crouched or at most FOOTSTEP_MIN_SPEED (after this
+ * tick's move), else in STAMINA_WALK_TIME. Winded ends once STAMINA_RESUME is back.
  * @param {PlayerState} state @param {number} spend @param {number} dt
  */
 function stepStamina(state, spend, dt) {
@@ -195,10 +196,9 @@ function stepStamina(state, spend, dt) {
     const left = state.stamina - spend;
     state.stamina = left > TIMER_EPS ? left : 0;
     state.staminaDelay = MOVE.STAMINA_DELAY;
-    if (state.stamina <= 0) {
-      state.winded = true;
-      state.tacSprinting = false;
-    }
+    // Within TIMER_EPS: from full the 140th tactical tick lands on STAMINA_TAC_END give or take float residue.
+    if (state.stamina <= MOVE.STAMINA_TAC_END + TIMER_EPS) state.tacSprinting = false;
+    if (state.stamina <= 0) state.winded = true;
   } else if (state.staminaDelay > 0) {
     const left = state.staminaDelay - dt;
     state.staminaDelay = left > TIMER_EPS ? left : 0;

@@ -170,6 +170,9 @@ export const MOVE = Object.freeze({
   STAMINA_SPRINT_TIME: 8, // seconds of plain sprint from full to empty
   STAMINA_TAC_DRAIN: 3, // a tactical sprint drains this many times as fast
   STAMINA_TAC_MIN: 0.25, // needed to start a tactical sprint
+  // A tactical sprint that takes the pool down to here ends: the player sprints on at plain speed
+  // (1 s of it, from here to 0). From full it lasts (1 - 0.125) / (3 / 8) = 2.33 s.
+  STAMINA_TAC_END: 0.125,
   STAMINA_JUMP: 0.1,
   STAMINA_MANTLE: 0.08, // instead of the jump's cost
   STAMINA_SLIDE: 0.06, // at the slide start

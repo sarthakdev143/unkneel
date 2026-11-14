@@ -1075,7 +1075,7 @@ test('winded only from an empty pool: a sprint stopped at 20% starts again at on
   assert.deepEqual([s.stamina, s.staminaDelay, s.winded], [1, 0, false], 'a new life starts with a full pool');
 });
 
-test('tactical sprint: TAC_SPRINT on a sprint runs TAC_SPRINT_MULT faster and drains STAMINA_TAC_DRAIN times as fast; at 0 the player is winded', { skip }, () => {
+test('tactical sprint: TAC_SPRINT on a sprint runs TAC_SPRINT_MULT faster and drains STAMINA_TAC_DRAIN times as fast; at STAMINA_TAC_END it gives way to a plain sprint, winded at 0', { skip }, () => {
   const TAC = BUTTON.TAC_SPRINT;
   const a = actor(arena(), -38, 0, 0);
   a.step(SPRINT | FORWARD, 20);
@@ -1088,16 +1088,44 @@ test('tactical sprint: TAC_SPRINT on a sprint runs TAC_SPRINT_MULT faster and dr
   a.step(SPRINT | FORWARD | TAC, 19);
   assert.ok(near(hspeed(a.state), sprint * MOVE.TAC_SPRINT_MULT, 1e-9), `faster: ${hspeed(a.state)}`);
   assert.ok(hspeed(a.state) <= MOVE.SLIDE_SPEED, 'never faster than a slide');
-  // From a full pool it lasts STAMINA_SPRINT_TIME / STAMINA_TAC_DRAIN, then the player is winded.
+  // From a full pool it lasts (1 - STAMINA_TAC_END) / (STAMINA_TAC_DRAIN / STAMINA_SPRINT_TIME):
+  // 0.875 / (3/8) = 2.33 s, 140 ticks, the last of them still a tactical one.
   let ticks = 20;
   while (a.state.tacSprinting && ticks < 400) {
     a.step(SPRINT | FORWARD | TAC, 1);
     ticks++;
   }
-  assert.ok(Math.abs(ticks - 160) <= 1, `lasted ${ticks} ticks`);
-  assert.ok(!a.state.tacSprinting && a.state.winded && a.state.stamina === 0, 'spent: winded');
+  assert.equal(ticks, 140, `the tactical sprint lasted ${ticks} ticks`);
+  assert.ok(near(a.state.stamina, MOVE.STAMINA_TAC_END, 1e-9), `it ends at STAMINA_TAC_END: ${a.state.stamina}`);
+  assert.ok(a.state.sprinting && !a.state.winded, 'and the player sprints on, not winded');
+  // Then a plain sprint (TAC_SPRINT still held: it never pulses back on) for STAMINA_TAC_END ×
+  // STAMINA_SPRINT_TIME = 1 s, 60 ticks, at sprint speed; the tick that empties the pool is winded.
+  let plain = 0;
+  let tacAgain = false;
+  while (!a.state.winded && plain < 400) {
+    a.step(SPRINT | FORWARD | TAC, 1);
+    plain++;
+    if (a.state.tacSprinting) tacAgain = true;
+    if (plain === 10) assert.ok(near(hspeed(a.state), sprint, 1e-9), `back to sprint speed: ${hspeed(a.state)}`);
+  }
+  assert.equal(tacAgain, false, 'the held bit does not start another tactical sprint');
+  assert.equal(plain, 60, `the plain sprint lasted ${plain} ticks`);
+  assert.equal(ticks + plain, 200, 'winded on the 200th tick from a full pool');
+  assert.ok(a.state.winded && a.state.stamina === 0 && a.state.sprinting, 'spent: winded on a sprinting tick');
   a.step(SPRINT | FORWARD | TAC, 1);
   assert.ok(!a.state.sprinting && !a.state.tacSprinting, 'winded: neither a sprint nor a tactical one');
+  // Any spend that takes the pool to STAMINA_TAC_END ends it, here a jump: the air carry is a
+  // plain one and the landing sprints at plain speed.
+  const j = actor(arena(), -38, 0, 0);
+  j.step(SPRINT | FORWARD, 20);
+  j.step(SPRINT | FORWARD | TAC, 10);
+  assert.ok(j.state.tacSprinting);
+  j.state.stamina = 0.2;
+  j.step(SPRINT | FORWARD | TAC | JUMP, 1);
+  assert.ok(j.out.jumped && !j.state.tacSprinting && !j.state.winded, `the jump took the pool to ${j.state.stamina}: the tactical sprint is over`);
+  j.step(SPRINT | FORWARD | TAC, 60);
+  assert.ok(j.state.onGround && j.state.sprinting && !j.state.tacSprinting, 'landed: a plain sprint');
+  assert.ok(near(hspeed(j.state), sprint, 1e-9), `at sprint speed: ${hspeed(j.state)}`);
   // Starting one needs STAMINA_TAC_MIN (the release tick drains, so the value is set after it).
   const b = actor(arena(), -38, 0, 0);
   b.step(SPRINT | FORWARD, 20);
@@ -1177,6 +1205,19 @@ test('tactical sprint: only on a sprint, and the weapon comes up TAC_SPRINT_OUT_
   const def = WEAPONS[a.state.weapons[a.state.slot]];
   assert.equal(a.state.tacSprinting, false);
   assert.ok(near(a.state.sprintOutTimer, def.sprintOutTime * MOVE.TAC_SPRINT_OUT_MULT - DT, 1e-9), `weapon up in ${a.state.sprintOutTimer}`);
+  // Decayed to a plain sprint at STAMINA_TAC_END, it is a plain sprint's sprint-out: no TAC_SPRINT_OUT_MULT.
+  const b = actor(arena(), -38, 0, 5);
+  b.step(SPRINT | FORWARD, 20);
+  b.step(SPRINT | FORWARD | TAC, 1);
+  assert.ok(b.state.tacSprinting);
+  b.state.stamina = MOVE.STAMINA_TAC_END + 0.001;
+  b.step(SPRINT | FORWARD | TAC, 1);
+  assert.ok(!b.state.tacSprinting && b.state.sprinting, 'decayed to a plain sprint');
+  assert.ok(near(b.state.sprintOutTimer, def.sprintOutTime, 1e-9), `a plain sprint holds the plain sprint-out: ${b.state.sprintOutTimer}`);
+  b.step(SPRINT | FORWARD | TAC, 5);
+  b.step(FORWARD, 1);
+  assert.ok(!b.state.sprinting);
+  assert.ok(near(b.state.sprintOutTimer, def.sprintOutTime - DT, 1e-9), `weapon up in ${b.state.sprintOutTimer}, the plain sprint-out`);
 });
 
 // ------------------------------------------------------------------ mantle ---
