@@ -25,6 +25,8 @@ import { parseProxyTrust } from './address.js';
 import { RoomManager } from './roomManager.js';
 import { createAccountsFromEnv } from './accounts/index.js';
 import { createAccountRoutes } from './accounts/http.js';
+import { installLeanPolicy } from './accounts/entitlements.js';
+import { setLeanPolicy } from './entitlements.js';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DEFAULT_DIST = resolve(REPO_ROOT, 'dist');
@@ -96,6 +98,8 @@ export async function startServer({
   let listeningPort = port;
   const proxyTrust = parseProxyTrust(trustProxy, proxyHops);
   const routes = accounts ? createAccountRoutes(accounts, { proxyTrust, production: !!accounts.production, log }) : null;
+  // Peek & fire follows the accounts (6.7); without them everyone may lean.
+  if (accounts) installLeanPolicy(accounts);
   const serveStatic = createStaticHandler(distDir, {
     // Inside a container the interfaces are the container's own: no address worth sharing.
     // Bound to one address (HOST, e.g. loopback behind a proxy): only that one is reachable.
@@ -158,7 +162,10 @@ export async function startServer({
           rooms.destroyAll();
           http.closeAllConnections?.();
           await new Promise((done) => http.close(() => done(undefined)));
-          accounts?.close();
+          if (accounts) {
+            setLeanPolicy(null);
+            accounts.close();
+          }
           log.info('stopped');
         })();
       }

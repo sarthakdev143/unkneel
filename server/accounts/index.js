@@ -17,6 +17,7 @@ import {
   loadSecret, newGuestId, signGuest, verifyGuest, signSession, verifySession, parseCookies, SESSION_COOKIE,
 } from './tokens.js';
 import { createGoogleVerifier } from './google.js';
+import { leanOpen, accessFor, extendLean } from './entitlements.js';
 import { drawChallenges, periods, touchStreak, streakBonus, utcDay, scoreMatch } from './rules.js';
 
 /** @typedef {import('./store.js').Store} Store */
@@ -131,9 +132,16 @@ export function createAccounts({
     };
   }
 
-  /** @returns {import('../../shared/types.js').AccessView} */
-  function accessOf(row) {
-    return { lean: true, until: row.leanUntil, guestMatchesLeft: -1, ads: { available: false, watched: 0, needed: adsPerUnlock }, battlePass: 'soon' };
+  /**
+   * The access block for one recipient: during a match its lean flag is the one frozen when
+   * it entered the match (conn.leanFrozen), so no profile push contradicts what the match enforces.
+   * @returns {import('../../shared/types.js').AccessView}
+   */
+  function accessOf(row, conn) {
+    const access = accessFor(row, { wallMs: wallNow(), adsPerUnlock, adsAvailable: adProvider !== null });
+    const frozen = conn ? conn.leanFrozen : null;
+    if (typeof frozen === 'boolean') access.lean = frozen;
+    return access;
   }
 
   /** The view of a profile nobody can save for (no store, a failing store, a vanished row). */
@@ -392,6 +400,34 @@ export function createAccounts({
       if (production) throw new Error('dev sign-in is refused in production');
       const lower = String(name).toLowerCase();
       return signIn({ sub: `dev:${lower}`, email: `${lower}@dev.local`, name }, guestToken);
+    },
+
+    /**
+     * May this identity peek & fire right now? Fails open: no store, a failing store, a
+     * missing row or no identity all say yes.
+     * @param {Identity|null|undefined} identity
+     */
+    leanAllowed(identity) {
+      if (!identity || !(identity.profileId > 0) || !store) return true;
+      const row = guard('lean access', () => store.getProfile(identity.profileId), null);
+      return leanOpen(row, wallNow());
+    },
+
+    /**
+     * Add peek & fire days, once per (source, ref): a replayed grant changes nothing.
+     * @param {number} profileId @param {'referral'|'ads'|'support'|'invitee'} source @param {number} days @param {string} ref
+     * @returns {boolean} true when the days were added
+     */
+    grantDays(profileId, source, days, ref) {
+      const now = wallNow();
+      const ok = guard('grant', () => store.transaction(() => {
+        const row = store.getProfile(profileId);
+        if (!row || !store.addGrant(profileId, source, days, ref, now)) return false;
+        store.updateProfile(profileId, { leanUntil: extendLean(row, days, now) });
+        return true;
+      }), false);
+      if (ok) accounts.pushProfile(profileId);
+      return ok;
     },
 
     /** Every session of the account ends (the epoch moves on). @param {number} profileId */

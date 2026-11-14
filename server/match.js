@@ -147,8 +147,12 @@ export class Match {
     const p = createMatchPlayer(this, roomPlayer);
     this.players.set(p.id, p);
     const accounts = this.room?.manager?.accounts;
-    // A human's active challenges, for the live ticks of this match (6.7).
-    if (accounts && !roomPlayer.isBot && roomPlayer.conn) p.live = accounts.liveChallenges(roomPlayer.conn.identity);
+    if (accounts && !roomPlayer.isBot && roomPlayer.conn) {
+      // A human's active challenges, for the live ticks of this match, and its peek & fire
+      // access, frozen for the whole match: a grant mid-match counts from the next one (6.7).
+      p.live = accounts.liveChallenges(roomPlayer.conn.identity);
+      roomPlayer.conn.leanFrozen = accounts.leanAllowed(roomPlayer.conn.identity);
+    }
     if (roomPlayer.isBot) {
       p.brain = IDLE_BRAIN;
       if (this.bots) {
@@ -174,6 +178,7 @@ export class Match {
       // a broken brain must not block the removal
     }
     this.players.delete(id);
+    if (p.room.conn) p.room.conn.leanFrozen = null;
     this._reindex();
     // Once the result is out the header scores stay what it said, whoever leaves the end screen.
     if (this.phase !== PHASE.POST) this.mode.onRosterChange?.(this);

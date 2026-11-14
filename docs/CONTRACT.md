@@ -2834,6 +2834,9 @@ its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetc
 | `server/accounts/google.js` | `createGoogleVerifier({ clientId, fetch, now }) -> { verify(idToken) }`, `AuthError` (`reason`: `malformed alg kid signature aud iss exp email jwks`), `JWKS_URL` |
 | `server/accounts/rules.js` | `XP`, `COUNTED_MATCH_MIN_MS`, `BOTS_ONLY_XP_FACTOR`, `utcDay`, `periods`, `touchStreak`, `streakBonus`, `CHALLENGES`, `drawChallenges`, `metricValue`, `scoreMatch` |
 | `server/accounts/index.js` | `createAccounts(opts)`, `createAccountsFromEnv({ env, dataDir, log })`, the `Identity` typedef |
+| `server/accounts/entitlements.js` | `GUEST_LEAN_MATCHES` (3), `leanOpen(row, wallMs)`, `accessFor(row, { wallMs, adsPerUnlock, adsAvailable })`, `extendLean(row, days, wallMs)`, `installLeanPolicy(accounts)` |
+| `server/accounts/live.js` | `tickChallenges(match, matchPlayer)`, `hasHumanCompany(match, matchPlayer)` |
+| `server/entitlements.js` | `leanAllowed(roomPlayer)`, `setLeanPolicy(policy \| null)` — the lean hook (the lean batch owns it and wires it into `runCmd` and `roomState`) |
 | `server/accounts/http.js` | `createAccountRoutes(accounts, { proxyTrust, production, log }) -> (req, res) => Promise<boolean>` |
 | `server/accounts/testkit.js` | tests only: `googleSigner()` (a local key pair standing in for Google's JWKS), `testAccounts(overrides)` |
 
@@ -2908,6 +2911,27 @@ first progress. `sum` challenges add each match's value, `max` ones keep the bes
 progress stops at the target. During a match, a kill or an assist that moves one of a human's
 active challenges sends it `challenge { tick }` (`server/accounts/live.js`; display only, nothing is
 stored before the end).
+
+**Peek & fire access** (`server/accounts/entitlements.js`).
+- `leanOpen(row, wallMs)`: no row (degraded) → yes; a guest → `humanMatches < GUEST_LEAN_MATCHES` (3:
+  counted matches with another human, ruling A1); an account → `leanUntil > wallMs`.
+- An account starts with `leanUntil = createdAt + 30 days`. A grant adds days with
+  `leanUntil = max(leanUntil, now) + days`, once per `(source, ref)` (`grantDays`, the `grants` table:
+  a replayed grant changes nothing) and pushes the new profile.
+- **Frozen per match.** When `Match.addPlayer` seats a human it sets `conn.leanFrozen =
+  accounts.leanAllowed(identity)`; a grant or the 3rd guest match ending during that match changes
+  nothing until the next one. `leanFrozen` goes back to `null` when the match records that player,
+  when `Match.removePlayer` removes it, when it leaves its room (`Room.removePlayer`, `evictAll`) and
+  when the room returns to the lobby. `profile.access.lean` reports the frozen value while there is
+  one, so no profile push contradicts what the match enforces.
+- **The hook.** `server/entitlements.js` (owned by the lean batch) exports `leanAllowed(roomPlayer)`
+  (true only when the installed policy returns exactly `true`; a throwing policy is false) and
+  `setLeanPolicy(policy | null)` (null = everyone may lean). `startServer` with accounts calls
+  `installLeanPolicy(accounts)`: bots always lean, a human leans by `conn.leanFrozen`, else by its live
+  access; `close()` restores the default. The lean batch masks `LEAN_BUTTONS` in `runCmd` and sends
+  `roomState.lean` per recipient from this same `leanAllowed`.
+- `AccessView` (in `profile.access`): `lean`, `until` (0 for guests), `guestMatchesLeft` (−1 for
+  accounts), `ads { available, watched, needed }`, `battlePass: 'soon'` (a placeholder, no route).
 
 **Levels and unlocks.** `shared/progression.js` (5.7): levels 1–100. An account owns every unlock
 up to its level; a guest sees its level and its unlocks but owns none until it signs in.

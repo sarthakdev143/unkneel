@@ -230,6 +230,7 @@ export class Room {
       record.conn.roomCode = null;
       record.conn.playerId = 0;
       record.conn.pingGrace = null;
+      record.conn.leanFrozen = null;
       if (reason === 'host' || reason === 'idle' || reason === 'server') record.conn.sendMsg(S2C.KICKED, { reason });
     }
     if (!record.isBot) this.log(`"${record.name}" ${reason === 'left' ? 'left' : `removed (${reason})`}`);
@@ -431,7 +432,11 @@ export class Room {
     // Nothing refers to the players who left during that match any more.
     this.ids.releaseHeld();
     this.lastActivityAt = this.now();
-    for (const p of this.players.values()) p.loaded = false;
+    for (const p of this.players.values()) {
+      p.loaded = false;
+      // Peek & fire is frozen per match: back in the lobby it is the live access again (6.7).
+      if (p.conn) p.conn.leanFrozen = null;
+    }
     this.syncBots();
   }
 
@@ -514,6 +519,7 @@ export class Room {
       p.conn.roomCode = null;
       p.conn.playerId = 0;
       p.conn.pingGrace = null;
+      p.conn.leanFrozen = null;
       p.conn.sendMsg(S2C.KICKED, { reason });
     }
     this.log(`closing (${why})`);
