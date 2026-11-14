@@ -41,6 +41,8 @@ export default defineConfig({
     proxy: {
       '/ws': { target: `ws://localhost:${SERVER_PORT}`, ws: true },
       '/api': { target: `http://localhost:${SERVER_PORT}` },
+      // Referral links (/r/CODE) set their cookie on the game server.
+      '/r/': { target: `http://localhost:${SERVER_PORT}` },
     },
   },
 });

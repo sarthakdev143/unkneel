@@ -35,11 +35,13 @@ export class RoomManager {
    * @param {{now?: () => number, bots?: any, log?: import('./log.js').Logger, random?: () => number}} [opts]
    *   bots = the module loaded at boot, or null; random seeds matches and room codes (tests inject a seeded one)
    */
-  constructor({ now = serverNow, bots = null, log = SILENT_LOG, random = Math.random } = {}) {
+  constructor({ now = serverNow, bots = null, log = SILENT_LOG, random = Math.random, accounts = null } = {}) {
     this.now = now;
     this.bots = bots;
     this.log = log;
     this.random = random;
+    /** The accounts service (server/accounts, CONTRACT 6.7), or null. */
+    this.accounts = accounts;
     /** @type {Map<string, Room>} */
     this.rooms = new Map();
     this.loopTime = now();

@@ -33,7 +33,13 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 4, '4: the melee press buffer (meleeBuffer in self); 3 was the knife');
+  assert.equal(PROTOCOL_VERSION, 5, '5: accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 4 was the melee press buffer');
+  for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
+  assert.equal(S2C.PROFILE, 'profile');
+  assert.equal(S2C.PROGRESS, 'progress');
+  assert.equal(S2C.CHALLENGE, 'challenge');
+  assert.equal(validateClientMessage({ t: 'hello', v: PROTOCOL_VERSION, build: 'b', guest: 'g.x' }), null);
+  assert.ok(validateClientMessage({ t: 'hello', v: PROTOCOL_VERSION, build: 'b', guest: 7 }), 'guest must be a string');
 });
 
 test('hot message types are rejected in object form (every cmd must pass readCmd)', () => {

@@ -57,6 +57,9 @@ export const S2C = Object.freeze({
   PONG: 'pong',
   ERROR: 'error',
   KICKED: 'kicked',
+  PROFILE: 'profile',
+  PROGRESS: 'progress',
+  CHALLENGE: 'challenge',
 });
 /** First element of the array-encoded hot messages. */
 export const HOT = Object.freeze({ INPUT: 1, PING: 2, SNAPSHOT: 3, PONG: 4 });
@@ -587,7 +590,7 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const CLIENT_CHECKS = {
   // `build` is optional here on purpose: a stale client without it must reach the VERSION reply, not BAD_MESSAGE.
-  [C2S.HELLO]: (m) => (!Number.isInteger(m.v) ? 'v: integer required' : m.build !== undefined && typeof m.build !== 'string' ? 'build: string expected' : null),
+  [C2S.HELLO]: (m) => (!Number.isInteger(m.v) ? 'v: integer required' : m.build !== undefined && typeof m.build !== 'string' ? 'build: string expected' : m.guest !== undefined && typeof m.guest !== 'string' ? 'guest: string expected' : null),
   [C2S.CREATE_ROOM]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.settings !== undefined && !isObj(m.settings) ? 'settings: object expected' : null),
   [C2S.JOIN_ROOM]: (m) => (typeof m.name !== 'string' ? 'name: string required' : typeof m.code !== 'string' ? 'code: string required' : null),
   [C2S.QUICK_PLAY]: (m) => (typeof m.name !== 'string' ? 'name: string required' : null),

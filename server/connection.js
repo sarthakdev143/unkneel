@@ -66,6 +66,13 @@ export class Connection {
     /** Smoothed server-measured round trip in ms. */
     this.rtt = 0;
     this.greeted = false;
+    /**
+     * Who is on this socket (server/accounts, CONTRACT 6.7), bound at `hello`; null = a degraded guest.
+     * @type {import('./accounts/index.js').Identity|null}
+     */
+    this.identity = null;
+    /** The account of a valid session cookie on the upgrade request (0 = none). */
+    this.sessionProfileId = 0;
     this.createdAt = clock();
     this._limits = {
       input: new SlidingWindow(LIMITS.input[0], LIMITS.input[1]),

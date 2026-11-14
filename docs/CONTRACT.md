@@ -285,6 +285,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 | **Estimated server time** | ms | `ctx.net.serverNow()` = `performance.now() + offset` (min-RTT filtered) | converting server stamps to "seconds from now", `renderTime` |
 | **Animation time** | seconds | `FrameInfo.time` (pinned by `?time=`) | wind, water, idle sway, flicker |
 | **Sim timers** | seconds (floats) inside `PlayerState` | `stepPlayer` with `dt = DT` | all weapon / movement timers |
+| **Accounts wall clock** | ms since the Unix epoch | `wallNow()` of the accounts service (`Date.now` unless a test injects one), days are UTC (`utcDay(ms) = floor(ms / 86400000)`), weeks start Monday 00:00 UTC | everything an account stores: `createdAt`, `leanUntil`, streak and first-of-day days, challenge periods and `endsAt`, grants. Never used for game timing (6.7) |
 
 Rule: a stamp named `…At`, `until` or `time` is server ms; a field named `…Timer`, `…Time`,
 `…Delay`, `duration`, `dt` is seconds; anything ending `_MS` / `Ms` is milliseconds.
@@ -1637,7 +1638,9 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **4**: the melee press buffer,
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **5**: accounts, i.e. `hello.guest`,
+  `welcome.accounts` / `guestToken`, `profile`, `progress`, `challenge`, `equip`, `saveLoadout`,
+  `setReady`, `playAgain`; 4 was the melee press buffer,
   `meleeBuffer` at the end of `self`; 3 was the knife, i.e. cmd `slot` 2, `KNIFE_WIRE_INDEX` in
   `players`, `meleeKind` in `self`, `kill` on `melee`) and
   `build: BUILD_ID` (`shared/build.js`: `GAME_VERSION` + a hash of every gameplay table, e.g.
@@ -1666,7 +1669,7 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 
 | `t` (constant) | Fields | When / rules | Replies |
 |---|---|---|---|
-| `hello` (`C2S.HELLO`) | `v: number`, `build: string` | First message after the socket opens. | `welcome`, or `error VERSION` + close 4001 |
+| `hello` (`C2S.HELLO`) | `v: number`, `build: string`, `guest?: string` (the guest token the browser keeps, ≤ 200 chars) | First message after the socket opens. The first `hello` binds the socket's identity (6.7): the account of the session cookie of its upgrade, else the guest of `guest` (a new guest when it is missing, forged or merged). A repeated `hello` only gets its `welcome` again. | `welcome` then `profile`, or `error VERSION` + close 4001 |
 | `createRoom` | `name: string`, `loadout?: Loadout`, `settings?: Partial<RoomSettings>` | Not in a room. Name is cleaned with `sanitizeName` (null → `error NAME_INVALID`). Loadout through `sanitizeLoadout`. Settings through `applyRoomSettings(defaultRoomSettings(defaultMapId()), settings, availableMapIds())`: **any available map is accepted, dev maps included** (`?autoplay=1&map=testrange` must keep working after the real maps land); only the lobby picker is limited to `selectableMaps()`. Sender becomes host. | `roomState`; errors `ALREADY_IN_ROOM`, `NAME_INVALID`, `BAD_SETTINGS`, `SERVER_FULL` |
 | `joinRoom` | `code: string`, `name: string`, `loadout?: Loadout` | Code through `normalizeRoomCode`. Allowed in lobby and mid-match. If the room is full of bots, one bot leaves; full of humans → `ROOM_FULL`. Duplicate names get a ` 2`, ` 3` … suffix. | `roomState` to everyone; if a match is running in phase `LOADING`, `PREROUND` or `LIVE` also `matchStart` to the joiner. **While the match is in `PHASE.POST`** the joiner is added to the room only (no `matchStart`, no `Match.addPlayer`): it waits on the lobby screen for the `roomState` with phase `lobby`. Errors `ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`, `ALREADY_IN_ROOM` |
 | `quickPlay` | `name: string`, `loadout?: Loadout` | Joins the public room with the most humans that has a free human slot; otherwise creates a public room (default settings, `botCount: 7`) **and starts its match immediately**. | as `joinRoom` / `createRoom` (+ `matchStart`) |
@@ -1685,7 +1688,10 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 
 | `t` (constant) | Fields | When |
 |---|---|---|
-| `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId` | Reply to `hello`. |
+| `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId`, `accounts: AccountConfig` (all empty / false / 0 on a server without the accounts service), `guestToken?: string` (only when the server minted a new guest: the client stores it and sends it in every later `hello`) | Reply to `hello`. |
+| `profile` (`S2C.PROFILE`) | `profile: ProfileView` | Right after `welcome`, and on every change of 6.7 (sign-in rebind, a recorded match, an equip, a grant). Never sent by a server without the accounts service. |
+| `progress` (`S2C.PROGRESS`) | `progress: MatchProgress` | Once per human per match, after `matchEnd`, when the server has recorded what the match earned (6.7); followed by a `profile`. |
+| `challenge` (`S2C.CHALLENGE`) | `tick: ChallengeTick` | During a match, when a kill or an assist moved one of the recipient's active challenges (6.7). |
 | `roomState` | `room: RoomState`, `you: number` (recipient's player id) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags. Also sent during a match. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
 | `matchStart` | `match: MatchInfo` (with `mapHash`) | To every human when the host starts; to a joiner right after their `roomState` when a match is running and not yet in `PHASE.POST`. |
 | `snapshot` (hot) | see 4.5 | Every `SNAPSHOT_EVERY` (2) ticks to every human in the match, from `matchStart` until the room returns to the lobby (including while the recipient is still loading: `self` is then `0`). One extra snapshot is forced on the tick the match enters `PHASE.POST` (6.3). |
@@ -2517,9 +2523,9 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 
 | File | Exports |
 |---|---|
-| `server/index.js` | `async function startServer({ port, distDir, quiet }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). `index.html` goes out with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
+| `server/index.js` | `async function startServer({ port, distDir, quiet, accounts = null }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). `accounts` is the accounts service (6.7); `null` = none (no identities, no `/api` routes, `welcome.accounts` all empty): tests inject `testAccounts()`, and only `main()` builds it from the environment (`createAccountsFromEnv`, after reading a `.env` in the working folder when there is one), so no test ever touches the real data folder. With accounts, the account routes (`/api/*`, `/r/<code>`: 6.7) answer before the static handler, and `close()` closes the store. Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). `index.html` goes out with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz`, `/api/` and `/r/` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
 | `server/clock.js` | `export function serverNow() -> number` = `Math.round(performance.now())`. THE server clock (2.3): nothing else on the server reads a clock for game purposes. |
-| `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
+| `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt, identity, sessionProfileId; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
 | `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null }), create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
 | `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
 | `server/match.js` | `class Match` — 6.2 |
@@ -2803,6 +2809,70 @@ Warm-up never blocks the shared loop: `prepareBots` only starts the work. The na
 slices of at most 2 ms, driven from the brains' `think()` calls (or a `setTimeout` chain), cached
 per `mapDef.hash` so a second match on the same map costs nothing, and until it is ready a brain
 runs a degraded mode (steer straight at its goal, stop at walls) instead of standing still.
+
+### 6.7 Accounts (`server/accounts/`)
+
+Guests and Google accounts, their progression and their peek & fire access, all computed and
+stored by the server. Rule I2 holds: `server/accounts/**` imports `shared/**`, Node built-ins and
+its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetch`.
+
+| File | Exports |
+|---|---|
+| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, grants, webhook events, pending support; `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL and `busy_timeout = 2000`. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
+| `server/accounts/migrations.js` | `MIGRATIONS: {version, sql}[]`, each applied once in its own transaction and recorded in `migrations`. Append, never edit. |
+| `server/accounts/tokens.js` | `loadSecret`, `newGuestId`, `signGuest` / `verifyGuest` (`g.<32 hex>.<HMAC-SHA256 base64url>`), `signSession` / `verifySession` (`s.<profileId>.<epoch>.<iatSec>.<sig>`, 180 days, at most a day ahead), `parseCookies`, `sessionCookie`, `clearSessionCookie`, `refCookie` |
+| `server/accounts/google.js` | `createGoogleVerifier({ clientId, fetch, now }) -> { verify(idToken) }`, `AuthError` (`reason`: `malformed alg kid signature aud iss exp email jwks`), `JWKS_URL` |
+| `server/accounts/rules.js` | `XP`, `COUNTED_MATCH_MIN_MS`, `BOTS_ONLY_XP_FACTOR`, `utcDay`, `periods`, `touchStreak`, `streakBonus`, `CHALLENGES`, `drawChallenges`, `metricValue`, `scoreMatch` |
+| `server/accounts/index.js` | `createAccounts(opts)`, `createAccountsFromEnv({ env, dataDir, log })`, the `Identity` typedef |
+| `server/accounts/http.js` | `createAccountRoutes(accounts, { proxyTrust, production, log }) -> (req, res) => Promise<boolean>` |
+| `server/accounts/testkit.js` | tests only: `googleSigner()` (a local key pair standing in for Google's JWKS), `testAccounts(overrides)` |
+
+**Identity.** `conn.identity = { kind: 'guest'|'account', profileId, guestId }`; `profileId` 0 means
+nothing is saved for that socket (degraded). A missing identity reads as a degraded guest.
+
+**Binding a socket** (the choices, and why):
+- The session is an **httpOnly** cookie (`bl_session`, `SameSite=Lax`, `Path=/`, 180 days, `Secure`
+  when the page is https). Script never sees it; the browser sends it on the same-origin WebSocket
+  **upgrade** by itself. `handleUpgrade` reads it only when `sameOrigin(req)` holds (no `Origin`
+  header, or the Origin's host is ours: `server/address.js`), so a page of another site, even a
+  same-site subdomain that SameSite would let through, never plays as the account. A mismatching
+  Origin never refuses the socket: it plays as a guest.
+- The guest token rides `hello.guest`; the browser keeps it in localStorage. `welcome.guestToken`
+  hands out a new one when the hello had none, a forged one, or one whose guest was merged.
+- Binding is a few synchronous keyed SQLite statements: no network, no `await`. A guest never waits.
+- Sign-in happens over HTTP and **rebinds by guest id**: every live socket whose identity has that
+  guest id becomes the account in place (it keeps its room and its player) and gets a `profile`.
+- The first bind of a UTC day touches the login streak (yesterday → +1, else 1).
+
+**Sign-in and merge.** A Google ID token is checked against Google's JWKS (RS256, `aud` = the
+client id, issuer, expiry with 60 s of skew, a verified email). The JWKS is cached for its
+`Cache-Control` max-age; an unknown `kid` forces one refetch per minute. A new account starts with
+30 days of peek & fire. The browser's guest is merged into the account **once**: XP plus held XP,
+the career stats and the weapon kills add up, streak and day fields take the larger value, the
+guest's challenges are dropped and the guest row is marked `merged_into`. `?devlogin=<name>`
+(`POST /api/auth/dev`) makes the local account `dev:<name>`; refused (404) when `NODE_ENV=production`.
+
+**Routes.** Every `POST` under `/api/auth/` and `/api/ads/` needs an `Origin` header that
+`sameOrigin` accepts (403), `Content-Type: application/json` (415), a body of at most 16 KiB (413),
+valid JSON (400), and at most 30 requests a minute per counted address (`clientAddress`; this
+machine and everyone behind an untrusted local proxy share one bucket) (429). JSON answers carry
+`Cache-Control: no-store`.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/auth/google` | `{ credential: string ≤ 4096, guest?: string }` | 200 `{ profile, merged }` + `Set-Cookie: bl_session`; 401 `{ error: <AuthError reason> }`; 503 without a client id or a store |
+| `POST /api/auth/dev` | `{ name, guest? }` (`sanitizeName`) | 404 in production, else as above |
+| `POST /api/auth/logout` | `{}` | 204 + the cleared cookie; the account's session epoch moves on, so every older session ends |
+| `GET /r/<code>` | | 302 `Location: /` |
+| any other `/api/*` | | 404 JSON |
+
+**Degraded mode.** With no store (it could not open) or a store that throws, sockets still bind
+(guests with signed tokens; a valid token keeps its id), `profile.degraded` is true, nothing is
+saved, peek & fire is **allowed** (fail open), sign-in answers 503, and the game plays on. Every
+store call goes through one guard that logs a failing call site at most once a minute
+(`accounts: <site> failed (<error>)`).
+
+**Wall clock.** Accounts use `wallNow()` (2.3), never `serverNow()`.
 
 ---
 
@@ -4790,7 +4860,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 4
+PROTOCOL_VERSION = 5
 SIM_REVISION = 2                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30

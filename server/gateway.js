@@ -14,7 +14,7 @@ import { selectableMaps, defaultMapId } from '../shared/maps/index.js';
 import { serverNow } from './clock.js';
 import { Connection } from './connection.js';
 import { validateMessage } from './validate.js';
-import { clientAddress, parseProxyTrust } from './address.js';
+import { clientAddress, parseProxyTrust, sameOrigin } from './address.js';
 import { SILENT_LOG } from './log.js';
 
 /** A socket that has not said hello after this long is closed. */
@@ -24,6 +24,8 @@ const SHUTDOWN_GRACE_MS = 300;
 const CLOSE_POLICY = 1008;
 /** After a connection was closed for abuse its address gets no new socket for this long. */
 export const ABUSE_REFUSE_MS = 30000;
+/** `welcome.accounts` of a server running without the accounts service. */
+const NO_ACCOUNTS = Object.freeze({ google: '', dev: false, support: '', ads: false, adsNeeded: 0, referralBlock: 0 });
 
 function refuse(socket, status, reason) {
   try {
@@ -40,8 +42,9 @@ function refuse(socket, status, reason) {
  * @param {number} [opts.maxConnections] sockets accepted at once
  * @param {number} [opts.maxPerAddress] sockets per remote address (connections from this machine itself are not counted)
  * @param {import('./address.js').ProxyTrust} [opts.proxyTrust] whose X-Forwarded-For is believed (address.js); default: nobody's
+ * @param {any} [opts.accounts] the accounts service (server/accounts, 6.7), or null: players then play without identities
  */
-export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, maxPerAddress = 32, proxyTrust = parseProxyTrust('') }) {
+export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, maxPerAddress = 32, proxyTrust = parseProxyTrust(''), accounts = null }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_FRAME_BYTES, perMessageDeflate: false });
   /** @type {Set<Connection>} */
   const connections = new Set();
@@ -67,7 +70,8 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
     return ip;
   }
 
-  function welcome(conn) {
+  /** @param {Connection} conn @param {{guestToken?: string}} [extra] what binding the socket produced */
+  function welcome(conn, extra = {}) {
     conn.sendMsg(S2C.WELCOME, {
       v: PROTOCOL_VERSION,
       build: BUILD_ID,
@@ -77,6 +81,8 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
       maxPlayers: MAX_PLAYERS,
       maps: selectableMaps().map((m) => ({ id: m.id, name: m.name, blurb: m.blurb })),
       defaultMapId: defaultMapId(),
+      accounts: accounts ? accounts.config() : NO_ACCOUNTS,
+      ...(extra.guestToken ? { guestToken: extra.guestToken } : {}),
     });
   }
 
@@ -132,8 +138,19 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
         conn.close(WS_CLOSE.VERSION);
         return;
       }
+      // A socket is bound once, at its first hello; a repeated hello only gets its welcome again.
+      const first = !conn.greeted;
       conn.greeted = true;
-      welcome(conn);
+      let extra = {};
+      if (accounts && first) {
+        try {
+          extra = accounts.bindHello(conn, msg.guest) || {};
+        } catch (err) {
+          log.error(`accounts: binding connection #${conn.id} failed`, err);
+        }
+      }
+      welcome(conn, extra);
+      if (accounts) accounts.sendProfile(conn);
       return;
     }
     if (!conn.greeted) {
@@ -149,6 +166,7 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
 
   function onClose(conn) {
     if (!connections.delete(conn)) return;
+    accounts?.detach(conn);
     if (conn.ip) {
       const n = (perAddress.get(conn.ip) || 1) - 1;
       if (n > 0) perAddress.set(conn.ip, n);
@@ -176,6 +194,8 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
     if (ip && (refusedUntil.get(ip) || 0) > serverNow()) return refuse(socket, 429, 'Too Many Requests');
     wss.handleUpgrade(req, socket, head, (ws) => {
       const conn = new Connection(ws, ip);
+      // The httpOnly session cookie rides the same-origin upgrade (6.7); a page of another site never binds it.
+      if (accounts && sameOrigin(req, proxyTrust)) conn.sessionProfileId = accounts.sessionFromCookie(req.headers.cookie);
       connections.add(conn);
       if (ip) perAddress.set(ip, (perAddress.get(ip) || 0) + 1);
       ws.on('message', (raw, isBinary) => {

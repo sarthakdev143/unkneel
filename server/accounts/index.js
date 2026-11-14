@@ -10,6 +10,7 @@
 
 import { join } from 'node:path';
 import { SILENT_LOG } from '../log.js';
+import { S2C } from '../../shared/protocol.js';
 import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor } from '../../shared/progression.js';
 import { openStore } from './store.js';
 import {
@@ -33,7 +34,6 @@ const DAY_MS = 86400000;
 export const ACCOUNT_LEAN_DAYS = 30;
 /** A failing call site is logged at most this often. */
 const LOG_EVERY_MS = 60000;
-const PROFILE_MSG = 'profile';
 const NAME_MAX = 32;
 
 const DEFAULT_EQUIPPED = Object.freeze({ camo: 'stock', card: 'card_basic', title: '' });
@@ -293,7 +293,7 @@ export function createAccounts({
 
     /** `profile` to one socket. */
     sendProfile(conn) {
-      conn.sendMsg(PROFILE_MSG, { profile: accounts.profileView(conn.identity, conn) });
+      conn.sendMsg(S2C.PROFILE, { profile: accounts.profileView(conn.identity, conn) });
     },
 
     /** `profile` to every live socket of a profile. @param {number} profileId */

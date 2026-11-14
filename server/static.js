@@ -158,7 +158,7 @@ function versionOf(info) {
 
 /** The generated robots.txt: everything but the endpoints that are not pages, and where the sitemap is. */
 export function robotsTxt(origin) {
-  const lines = ['User-agent: *', 'Disallow: /ws', 'Disallow: /lan.json', 'Disallow: /healthz'];
+  const lines = ['User-agent: *', 'Disallow: /ws', 'Disallow: /lan.json', 'Disallow: /healthz', 'Disallow: /api/', 'Disallow: /r/'];
   if (origin) lines.push('', `Sitemap: ${origin}/sitemap.xml`);
   return `${lines.join('\n')}\n`;
 }

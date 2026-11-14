@@ -12,6 +12,8 @@ const RAW_CHAT_MAX = CHAT_MAX * 4;
 /** A pasted invite link is not a code, but it deserves "no such room", not "malformed". */
 const RAW_CODE_MAX = Math.max(64, ROOM_CODE_LENGTH);
 const ID_MAX = 64;
+/** A guest token is `g.<32 hex>.<43 base64url>`; anything longer is not one. */
+const GUEST_TOKEN_MAX = 200;
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v, max) => typeof v === 'string' && v.length <= max;
@@ -46,7 +48,7 @@ function checkSettings(s) {
 }
 
 const CHECKS = {
-  [C2S.HELLO]: (m) => (!isInt(m.v, 0, 1e6) ? 'v: out of range' : m.build !== undefined && !isStr(m.build, ID_MAX) ? 'build: too long' : null),
+  [C2S.HELLO]: (m) => (!isInt(m.v, 0, 1e6) ? 'v: out of range' : m.build !== undefined && !isStr(m.build, ID_MAX) ? 'build: too long' : m.guest !== undefined && !isStr(m.guest, GUEST_TOKEN_MAX) ? 'guest: too long' : null),
   [C2S.CREATE_ROOM]: (m) => checkName(m) || checkLoadout(m.loadout) || checkSettings(m.settings),
   [C2S.JOIN_ROOM]: (m) => checkName(m) || (isStr(m.code, RAW_CODE_MAX) ? null : 'code: too long') || checkLoadout(m.loadout),
   [C2S.QUICK_PLAY]: (m) => checkName(m) || checkLoadout(m.loadout),
