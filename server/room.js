@@ -8,6 +8,7 @@ import { sanitizeLoadout } from '../shared/loadouts.js';
 import { availableMapIds, getMap, isMapAvailable, selectableMaps } from '../shared/maps/index.js';
 import { resetForSpawn } from '../shared/playerState.js';
 import { Match } from './match.js';
+import { buildMatchReport } from './matchReport.js';
 import { IdPool, BarList, JoinNotices } from './roomAccess.js';
 import { botToRemove, balanceBots, syncBots } from './roomBots.js';
 import { tdm } from './modes/tdm.js';
@@ -432,6 +433,31 @@ export class Room {
     this.lastActivityAt = this.now();
     for (const p of this.players.values()) p.loaded = false;
     this.syncBots();
+  }
+
+  /**
+   * Called by the match on the tick it enters POST, after `matchEnd` went out: the report is
+   * frozen now (before anyone leaves the end screen) and recorded after the tick, so a slow or
+   * failing store never delays the loop (6.7).
+   * @param {Match} match
+   */
+  onMatchResult(match) {
+    const accounts = this.manager.accounts;
+    if (!accounts) return;
+    let report;
+    try {
+      report = buildMatchReport(match, accounts.wallNow());
+    } catch (err) {
+      this.logError(`match #${match.matchId}: the report failed`, err);
+      return;
+    }
+    setImmediate(() => {
+      try {
+        accounts.recordMatch(report);
+      } catch (err) {
+        this.logError(`match #${match.matchId}: recording failed`, err);
+      }
+    });
   }
 
   /** Called by the match when its post-match time is over. */

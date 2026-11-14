@@ -63,6 +63,8 @@ export function createPostmatchScreen(ctx) {
   let outcome = '';
   let rendered = 0;
   let shownSeconds = -1;
+  /** The length of this end screen: a public room shows it longer than a private one (POSTMATCH_PUBLIC_MS). */
+  let countTotal = POSTMATCH_MS;
   let hasAwards = false;
 
   /** The honours strip is a bonus: it shows only where the scoreboard leaves room for it. */
@@ -219,6 +221,7 @@ export function createPostmatchScreen(ctx) {
     show() {
       rendered = 0;
       shownSeconds = -1;
+      countTotal = POSTMATCH_MS;
       setText(countdown, '');
       countFill.style.transform = 'scaleX(1)';
       syncHost();
@@ -238,10 +241,11 @@ export function createPostmatchScreen(ctx) {
       if (!rendered) render();
       const left = Math.max(0, r.returnAt - (ctx.game.getServerTime?.() || 0));
       const seconds = Math.ceil(left / 1000);
+      if (left > countTotal) countTotal = left;
       if (seconds !== shownSeconds) {
         shownSeconds = seconds;
         setText(countdown, String(seconds));
-        countFill.style.transform = `scaleX(${Math.min(1, left / POSTMATCH_MS).toFixed(3)})`;
+        countFill.style.transform = `scaleX(${Math.min(1, left / countTotal).toFixed(3)})`;
       }
     },
     dispose() {

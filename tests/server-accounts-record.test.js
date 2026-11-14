@@ -1,0 +1,364 @@
+// What a match earns, recorded by the server from its own tally: the
+// per-player MatchTally, the MatchReport frozen at POST, the XP / stats /
+// challenges committed after the tick, the live challenge ticks, and the
+// bots-only rule (ruling A1). The match clock and the accounts wall clock
+// are driven separately.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHarness } from '../server/testkit.js';
+import { testAccounts } from '../server/accounts/testkit.js';
+import { resolveShot } from '../server/combat.js';
+import { killPlayer, logDamage } from '../server/scoring.js';
+import { buildMatchReport } from '../server/matchReport.js';
+import { initMaps } from '../shared/maps/index.js';
+import { simStatus } from '../shared/simStatus.js';
+import { PHASE, PREROUND_MS, SPAWN_PROTECTION, POSTMATCH_MS, POSTMATCH_PUBLIC_MS, BUTTON, RAY, TEAM } from '../shared/constants.js';
+import { S2C } from '../shared/protocol.js';
+import { WEAPONS } from '../shared/weapons.js';
+import { eyeHeight, chestHeight } from '../shared/pose.js';
+import { yawFromDir, pitchFromDir } from '../shared/math.js';
+import { levelInfo, unlocksBetween } from '../shared/progression.js';
+import { utcDay, CHALLENGE_BY_ID, periods } from '../server/accounts/rules.js';
+
+before(async () => {
+  await initMaps({ build: true });
+});
+
+const needsSim = { skip: simStatus().all ? false : 'shared/sim placeholders' };
+const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+async function setup({ humans = 2, settings = {}, overrides = {} } = {}) {
+  const t = await testAccounts(overrides);
+  const h = createHarness({ humans, settings: { botCount: 0, ...settings }, accounts: t.accounts });
+  h.run(LIVE_AFTER);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  return { t, h };
+}
+
+/** Pretend `ms` more of live play went by for everyone in the match now (the counted rule reads these stamps). */
+function age(h, ms) {
+  h.match.liveStartedAt -= ms;
+  for (const p of h.match.players.values()) p.joinedAt -= ms;
+}
+
+function kill(h, killer, victim, cause = 'kr7') {
+  const v = h.player(victim);
+  killPlayer(h.match, v, killer.id, cause, false, v.state.x, v.state.y, v.state.z);
+}
+
+/** End the match by time, then let the recording (one setImmediate later) through. */
+async function finish(h) {
+  h.match.phaseEndsAt = h.match.time + 20;
+  h.runUntil(() => h.match.phase === PHASE.POST, 2);
+  await settle();
+  h.drain();
+}
+
+const row = (t, c) => t.store.getProfile(c.conn.identity.profileId);
+const progressOf = (c) => c.progress;
+
+function findLane(match, length) {
+  const w = match.world;
+  const free = (x, y, z) => !w.overlapBox(x - 0.45, y + 0.05, z - 0.45, x + 0.45, y + 1.85, z + 0.45, RAY.ALL);
+  for (const sp of match.mapDef.spawns.ffa) {
+    if (Math.abs(sp.y) > 0.01) continue;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      let ok = true;
+      for (let d = 0; d <= length && ok; d += 0.5) ok = free(sp.x + dx * d, sp.y, sp.z + dz * d);
+      if (ok) return { x: sp.x, y: sp.y, z: sp.z, dx, dz };
+    }
+  }
+  throw new Error('no open lane');
+}
+
+function place(p, x, y, z) {
+  Object.assign(p.state, { x, y, z, vx: 0, vy: 0, vz: 0, crouchT: 0, crouched: false, spawnProt: 0 });
+}
+
+function shotAt(shooter, tx, ty, tz, weapon, seq) {
+  const s = shooter.state;
+  const oy = s.y + eyeHeight(s.crouchT);
+  const def = WEAPONS[weapon];
+  return {
+    weapon, weaponIndex: def.index, seq, seed: 999 + seq, ox: s.x, oy, oz: s.z, yaw: yawFromDir(tx - s.x, tz - s.z), pitch: pitchFromDir(tx - s.x, ty - oy, tz - s.z),
+    spread: 0.02, pellets: def.pellets || 1, burstIndex: 0, subTick: 0,
+  };
+}
+
+test('tally: shots count trigger pulls, shotsHit counts shots that damaged anyone (a shotgun with 3 pellets on target is one hit), killsBy counts the cause', needsSim, async () => {
+  const { h } = await setup();
+  const [a, b] = h.clients;
+  const shooter = h.player(a);
+  const target = h.player(b);
+  assert.equal(shooter.shots, 0);
+  assert.equal(shooter.shotsHit, 0);
+  assert.deepEqual(shooter.killsBy, {});
+  assert.equal(typeof shooter.joinedAt, 'number');
+
+  // Real trigger pulls through the simulation: every fired round is one shot.
+  const slot = shooter.state.slot;
+  const loaded = shooter.state.ammo[slot];
+  a.buttons = BUTTON.FIRE;
+  h.run(0.35);
+  a.buttons = 0;
+  h.run(0.2);
+  assert.ok(shooter.shots > 0, 'the gun fired');
+  assert.equal(shooter.shots, loaded - shooter.state.ammo[slot], 'one shot per round fired');
+
+  // A shotgun shell with several pellets on one target is one shot that hit.
+  const match = h.match;
+  const lane = findLane(match, 4);
+  place(shooter, lane.x, lane.y, lane.z);
+  place(target, lane.x + lane.dx * 3, lane.y, lane.z + lane.dz * 3);
+  match.history.record(match.time, match.players);
+  const hitsBefore = shooter.shotsHit;
+  resolveShot(match, shooter, shotAt(shooter, target.state.x, lane.y + chestHeight(0), target.state.z, 'hammer', 900), match.time);
+  assert.equal(shooter.shotsHit, hitsBefore + 1, 'one hit for the whole shell');
+  // A miss adds nothing.
+  resolveShot(match, shooter, shotAt(shooter, target.state.x + lane.dz * 20, lane.y + 30, target.state.z - lane.dx * 20, 'kr7', 901), match.time);
+  assert.equal(shooter.shotsHit, hitsBefore + 1);
+
+  // killsBy counts every kill under its cause (the shell above may have killed already).
+  const shellKills = shooter.killsBy.hammer || 0;
+  for (const cause of ['judge', 'knife']) {
+    if (!target.state.alive) h.run(4.5);
+    kill(h, a, b, cause);
+  }
+  assert.deepEqual(shooter.killsBy, { ...(shellKills ? { hammer: shellKills } : {}), judge: 1, knife: 1 });
+  assert.equal(Object.values(shooter.killsBy).reduce((x, y) => x + y, 0), shooter.score.kills);
+});
+
+test('record: a counted TDM win writes xp, stats and weapon kills and sends progress then profile to that player only', async () => {
+  const { t, h } = await setup();
+  const [a, b] = h.clients;
+  assert.equal(h.player(a).room.team, TEAM.ALPHA);
+  kill(h, a, b, 'kr7');
+  age(h, 130000);
+  const before = row(t, a);
+  await finish(h);
+  const p = progressOf(a);
+  assert.ok(p, 'A got its progress');
+  assert.equal(p.matchId, h.match.matchId);
+  assert.equal(p.counted, true);
+  assert.equal(p.botsOnly, false);
+  assert.deepEqual(p.lines.map((l) => l.key), ['kills', 'win', 'complete', 'firstOfDay']);
+  assert.equal(p.xpAfter - p.xpBefore, p.lines.filter((l) => !l.held).reduce((s, l) => s + l.xp, 0));
+  assert.equal(p.xpBefore, before.xp);
+  assert.equal(p.levelAfter, levelInfo(p.xpAfter).level);
+  assert.equal(p.held, true, 'a guest');
+  assert.ok(Array.isArray(p.challenges) && p.challenges.length === 5);
+  const after = row(t, a);
+  assert.equal(after.xp, p.xpAfter);
+  assert.equal(after.kills, 1);
+  assert.equal(after.matches, 1);
+  assert.equal(after.humanMatches, 1);
+  assert.equal(after.wins, 1);
+  assert.equal(after.lastMatchDay, utcDay(t.clock.now));
+  assert.deepEqual(t.store.weaponKills(after.id), [{ weapon: 'kr7', kills: 1 }]);
+  // Progress, then the new profile.
+  assert.ok(a.order.lastIndexOf(S2C.PROGRESS) < a.order.lastIndexOf(S2C.PROFILE));
+  assert.equal(a.profile.xp, p.xpAfter);
+  // B got its own numbers, not A's.
+  const pb = progressOf(b);
+  assert.deepEqual(pb.lines.map((l) => l.key), ['complete', 'firstOfDay']);
+  assert.equal(row(t, b).deaths, 1);
+  assert.equal(row(t, b).wins, 0);
+});
+
+test('record: a player present for 30 s of live play is not counted (kill XP only, matches unchanged); a player who left before the end gets nothing', async () => {
+  const { t, h } = await setup({ humans: 3 });
+  const [a, b, leaver] = h.clients;
+  age(h, 130000);
+  const leaverRow = row(t, leaver);
+  const leaverId = leaverRow.id;
+  kill(h, leaver, b);
+  leaver.send('leaveRoom');
+  const late = h.join('Late One');
+  h.run(5);
+  assert.ok(h.player(late).hasEntity, 'the late joiner plays');
+  const enemy = [a, b].find((c) => h.player(c).room.team !== h.player(late).room.team);
+  kill(h, late, enemy);
+  h.run(25);
+  await finish(h);
+  const p = progressOf(late);
+  assert.equal(p.counted, false);
+  assert.deepEqual(p.lines.map((l) => l.key), ['kills']);
+  assert.equal(row(t, late).matches, 0);
+  assert.equal(row(t, late).kills, 1);
+  assert.equal(row(t, late).lastMatchDay, -1, 'no first-of-day used up');
+  assert.equal(progressOf(leaver), null, 'the leaver got nothing');
+  assert.deepEqual(t.store.getProfile(leaverId), leaverRow, 'and its row is untouched');
+  assert.equal(progressOf(a).counted, true);
+});
+
+test('record: a level-up lists unlocksBetween(levelBefore, levelAfter) in progress.unlocked', async () => {
+  const { t, h } = await setup();
+  const [a, b] = h.clients;
+  t.store.updateProfile(a.conn.identity.profileId, { xp: 700 });
+  kill(h, a, b);
+  age(h, 130000);
+  await finish(h);
+  const p = progressOf(a);
+  assert.equal(p.levelBefore, 1);
+  assert.ok(p.levelAfter >= 2);
+  assert.deepEqual(p.unlocked, unlocksBetween(p.levelBefore, p.levelAfter));
+  assert.ok(p.unlocked.includes('t_rifleman'));
+});
+
+test('record: a match ending after UTC midnight gives first-of-day and counts into the challenges of the new day; a second match that day gets neither bonus', async () => {
+  const start = Date.UTC(2026, 10, 14, 23, 58);
+  const end = Date.UTC(2026, 10, 15, 0, 1);
+  const { t, h } = await setup();
+  t.clock.now = start;
+  const [a, b] = h.clients;
+  const id = a.conn.identity.profileId;
+  t.store.updateProfile(id, { lastMatchDay: utcDay(start) });
+  kill(h, a, b);
+  age(h, 130000);
+  t.clock.now = end;
+  await finish(h);
+  const p = progressOf(a);
+  assert.ok(p.lines.some((l) => l.key === 'firstOfDay'), 'the end time picks the day');
+  assert.equal(row(t, a).lastMatchDay, utcDay(end));
+  const newDay = periods(end).daily.key;
+  const stored = t.store.getChallenges(id, [newDay, periods(end).weekly.key]);
+  const progressed = p.challenges.filter((c) => c.after > c.before);
+  for (const c of progressed) assert.ok(stored.some((s) => s.challengeId === c.id && s.progress === c.after), `${c.id} stored under the new day`);
+  assert.deepEqual(t.store.getChallenges(id, [periods(start).daily.key]), [], 'nothing under the old day');
+
+  // A second match the same day.
+  h.run(POSTMATCH_MS / 1000 + 1);
+  assert.equal(h.room.phase, 'lobby');
+  a.send('startMatch');
+  for (const c of h.clients) c.send('loaded');
+  h.run(LIVE_AFTER);
+  kill(h, a, b);
+  age(h, 130000);
+  a.progress = null;
+  await finish(h);
+  const second = progressOf(a);
+  assert.ok(!second.lines.some((l) => l.key === 'firstOfDay' || l.key === 'streak'));
+});
+
+test('live: the killer gets one challenge tick per changed challenge, assisters too, and nothing for challenges already done', async () => {
+  const { t, h } = await setup({ humans: 3, settings: { mode: 'ffa' } });
+  const [a, b, c] = h.clients;
+  const def = (id, base = 0) => ({ id, label: CHALLENGE_BY_ID[id].label, metric: CHALLENGE_BY_ID[id].metric, mode: CHALLENGE_BY_ID[id].mode, target: CHALLENGE_BY_ID[id].target, base });
+  h.player(a).live = [def('d_kills'), def('w_kills', 10), def('d_knife')];
+  h.player(b).live = [def('d_assists', 7)];
+  logDamage(h.player(c), b.id, 60, h.match.time);
+  kill(h, a, c, 'kr7');
+  h.drain();
+  assert.deepEqual(a.ticks.map((x) => [x.id, x.progress, x.target, x.done]), [['d_kills', 1, 25, false], ['w_kills', 11, 150, false]]);
+  assert.deepEqual(b.ticks.map((x) => [x.id, x.progress, x.done]), [['d_assists', 8, true]], 'the assister ticks, and the tick says done');
+  assert.deepEqual(c.ticks, []);
+  // Done: no more ticks for it.
+  h.run(4);
+  logDamage(h.player(c), b.id, 60, h.match.time);
+  kill(h, a, c, 'kr7');
+  h.drain();
+  assert.equal(b.ticks.length, 1);
+  assert.equal(a.ticks.length, 4);
+
+  // liveChallenges leaves out what is already done.
+  const id = a.conn.identity.profileId;
+  const per = periods(t.clock.now);
+  const live = t.accounts.liveChallenges(a.conn.identity);
+  assert.equal(live.length, 5);
+  t.store.setChallenge(id, live[0].id.startsWith('d_') ? per.daily.key : per.weekly.key, live[0].id, live[0].target, t.clock.now);
+  assert.equal(t.accounts.liveChallenges(a.conn.identity).length, 4);
+  assert.deepEqual(t.accounts.liveChallenges(null), []);
+});
+
+test('live and record: alone with bots, kills tick nothing and the match pays x0.25 without first-of-day, challenges or a lean match (ruling A1)', async () => {
+  const { t, h } = await setup({ humans: 1, settings: { botCount: 3, mode: 'ffa' } });
+  const [a] = h.clients;
+  const bot = [...h.match.players.values()].find((p) => p.brain);
+  const def = CHALLENGE_BY_ID.d_kills;
+  h.player(a).live = [{ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, base: 0 }];
+  killPlayer(h.match, bot, a.id, 'kr7', false, 0, 0, 0);
+  h.drain();
+  assert.deepEqual(a.ticks, [], 'no live tick in a bots-only match');
+  age(h, 130000);
+  const before = row(t, a);
+  await finish(h);
+  const p = progressOf(a);
+  assert.equal(p.botsOnly, true);
+  assert.equal(p.lines.find((l) => l.key === 'kills').xp, 25);
+  assert.ok(!p.lines.some((l) => l.key === 'firstOfDay' || l.key === 'challenge'));
+  assert.ok(p.challenges.every((c) => c.after === c.before));
+  const after = row(t, a);
+  assert.equal(after.humanMatches, before.humanMatches, 'not one of the guest\'s lean matches');
+  assert.equal(after.matches, before.matches + 1, 'a career match all the same');
+  assert.equal(after.lastMatchDay, before.lastMatchDay);
+  assert.equal(h.room.settings.isPublic, false);
+});
+
+test('report: two sockets of one guest are still one human (bots only); two guests are not', async () => {
+  const { t, h } = await setup({ humans: 2 });
+  const [a, b] = h.clients;
+  const two = buildMatchReport(h.match, t.clock.now);
+  assert.equal(two.players.length, 2);
+  assert.ok(two.players.every((pl) => pl.tally.botsOnly === false));
+  // b's socket turns out to be a second tab of a's guest.
+  const token = t.accounts.bindHello({ id: -1, sessionProfileId: 0, sendMsg() {} }).guestToken;
+  t.accounts.bindHello(a.conn, token);
+  t.accounts.bindHello(b.conn, token);
+  const one = buildMatchReport(h.match, t.clock.now);
+  assert.ok(one.players.every((pl) => pl.tally.botsOnly === true));
+  assert.equal(one.wallMs, t.clock.now);
+  assert.equal(one.endedAt, h.match.time);
+});
+
+test('recordMatch: a throwing store logs once, sends nothing, and the room still returns to the lobby on time', async () => {
+  const lines = [];
+  const log = { info() {}, warn(m) { lines.push(m); }, error(m) { lines.push(m); } };
+  const real = (await testAccounts()).store;
+  let broken = false;
+  const store = new Proxy(real, {
+    get(target, key) {
+      const v = target[key];
+      if (typeof v !== 'function') return v;
+      return (...args) => {
+        if (broken) throw new Error('disk gone');
+        return v.apply(target, args);
+      };
+    },
+  });
+  const { h } = await setup({ overrides: { store, log } });
+  const [a, b] = h.clients;
+  kill(h, a, b);
+  age(h, 130000);
+  broken = true;
+  await finish(h);
+  assert.equal(a.progress, null);
+  assert.equal(b.progress, null);
+  assert.equal(lines.filter((l) => /record/.test(l)).length, 1, lines.join(' | '));
+  h.run(POSTMATCH_MS / 1000 + 0.5);
+  assert.equal(h.room.phase, 'lobby');
+});
+
+test('timing: matchEnd reaches the client before progress, and progress arrives within one setImmediate of the POST tick', async () => {
+  const { h } = await setup();
+  const [a] = h.clients;
+  age(h, 130000);
+  h.match.phaseEndsAt = h.match.time + 20;
+  h.runUntil(() => h.match.phase === PHASE.POST, 2);
+  assert.ok(a.order.includes(S2C.MATCH_END));
+  assert.ok(!a.order.includes(S2C.PROGRESS), 'recording waits for the tick to finish');
+  await settle();
+  h.drain();
+  assert.ok(a.order.indexOf(S2C.MATCH_END) < a.order.indexOf(S2C.PROGRESS));
+});
+
+test('post-match: a public room shows its end screen for POSTMATCH_PUBLIC_MS, a private room for POSTMATCH_MS (ruling A3)', async () => {
+  assert.equal(POSTMATCH_MS, 10000);
+  assert.equal(POSTMATCH_PUBLIC_MS, 20000);
+  for (const [isPublic, ms] of [[false, POSTMATCH_MS], [true, POSTMATCH_PUBLIC_MS]]) {
+    const { h } = await setup({ settings: { isPublic } });
+    await finish(h);
+    assert.equal(h.match.phaseEndsAt - h.match.time, ms);
+    assert.equal(h.match.result.returnAt - Math.round(h.match.time), ms);
+  }
+});

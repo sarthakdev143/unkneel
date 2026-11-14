@@ -1695,13 +1695,13 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 | `roomState` | `room: RoomState`, `you: number` (recipient's player id) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags. Also sent during a match. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
 | `matchStart` | `match: MatchInfo` (with `mapHash`) | To every human when the host starts; to a joiner right after their `roomState` when a match is running and not yet in `PHASE.POST`. |
 | `snapshot` (hot) | see 4.5 | Every `SNAPSHOT_EVERY` (2) ticks to every human in the match, from `matchStart` until the room returns to the lobby (including while the recipient is still loading: `self` is then `0`). One extra snapshot is forced on the tick the match enters `PHASE.POST` (6.3). |
-| `matchEnd` | `result: MatchResult` | Once, when the match enters `PHASE.POST`, **after** that tick's forced snapshot, so the deciding kill is always presented before the end screen. |
+| `matchEnd` | `result: MatchResult` | Once, when the match enters `PHASE.POST`, **after** that tick's forced snapshot, so the deciding kill is always presented before the end screen. With accounts, each human's `progress` follows after the tick (6.3, 6.7), never before. |
 | `chat` | `from: number` (0 = system), `name: string`, `team: boolean`, `text: string`, `time: number` | Player chat and system lines (`"Rook joined"`, `"Rook left"`, `"Vik is now the host"`). |
 | `pong` (hot) | `[4, clientTime, serverTime]` | Immediately on `ping` (in the socket handler, not on the next tick). `serverTime` = `serverNow()` (2.3). |
 | `error` | `code: string` (one of `ERR`), `message: string` (plain English, shown in a toast) | Any rejected request. Never fatal by itself. |
 | `kicked` | `reason: 'host'\|'idle'\|'server'` | The recipient was removed from its room (the socket stays open). Idle = no input change for 180 s during `LIVE`. The client handles it exactly like its own `leaveRoom` (8.6). |
 
-Return to lobby: `POSTMATCH_MS` (10 s) after `matchEnd` the server sets `room.phase = 'lobby'`
+Return to lobby: `POSTMATCH_MS` (10 s; `POSTMATCH_PUBLIC_MS`, 20 s, in a public room, where the rewards of 6.7 play out first) after `matchEnd` the server sets `room.phase = 'lobby'`
 (the host may start the next match sooner: `startMatch` during `POST` closes the finished match
 and starts a new one; no room ever starts a match by itself)
 and broadcasts `roomState`. A client that is in a match and receives a `roomState` with
@@ -2527,8 +2527,9 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/clock.js` | `export function serverNow() -> number` = `Math.round(performance.now())`. THE server clock (2.3): nothing else on the server reads a clock for game purposes. |
 | `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt, identity, sessionProfileId; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
 | `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null }), create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
-| `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
+| `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), onMatchResult(match), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
 | `server/match.js` | `class Match` — 6.2 |
+| `server/matchReport.js` | `buildMatchReport(match, wallMs) -> MatchReport` (`{ matchId, endedAt, wallMs, players: [{ id, conn, identity, team, tally: MatchTally }] }`): what each human did, frozen on the POST tick (6.3, 6.7) |
 | `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`) |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (LOS to head) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
@@ -2577,7 +2578,12 @@ class Match {
 state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQueue.js`: waiting cmds,
 `lastQueuedSeq`, `credit`, `starveTicks`), lastCmd, brain, respawnAt, lastDamageAt,
 damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, bestStreak, firingUntil,
-lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt }`.
+lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, joinedAt, shots, shotsHit,
+killsBy, live, liveSent }`. The last six are the accounts tally (6.7): `joinedAt` = `Match.time` when the
+player entered the match; `shots` += 1 for every round fired (`runCmd`, `out.fired`); `shotsHit` += 1
+once per `resolveShot` that damaged anyone (a shotgun shell is one); `killsBy[cause]` += 1 per kill
+(`killPlayer`); `live` = the human's active challenges (`accounts.liveChallenges` at `addPlayer`,
+null for bots) and `liveSent` the progress last sent for each. Nothing in the tally allocates per tick.
 
 ### 6.3 Tick order
 
@@ -2591,8 +2597,12 @@ lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt }`.
    `mode.getWinner(match).done` (score limit, or time limit: higher score wins, equal = draw).
    On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a
    snapshot is built and sent whatever `SNAPSHOT_EVERY` says) and only then `matchEnd` is sent, so
-   every client has drained the deciding kill before it sees the result.
-   `POST` (`POSTMATCH_MS`) → `room.onMatchEnded()`.
+   every client has drained the deciding kill before it sees the result. Right after `matchEnd`,
+   `room.onMatchResult(match)` freezes the `MatchReport` (`server/matchReport.js`: every human still in
+   the match, with its tally) and hands it to `accounts.recordMatch` in a `setImmediate`, after the
+   tick, inside try/catch (6.7): `progress` never arrives before `matchEnd`, and a slow or failing
+   store never delays the loop.
+   `POST` (`POSTMATCH_MS`, or `POSTMATCH_PUBLIC_MS` when `settings.isPublic`; `result.returnAt` says which) → `room.onMatchEnded()`.
    Announcements during `LIVE`: `ONE_MINUTE` at 60 s left, `LEAD_TAKEN` / `LEAD_LOST` / `TIED` on
    lead changes (TDM, at most one per 5 s), `NEAR_VICTORY` at 90% of the limit.
 3. **Players**, in ascending id order starting from a start index that rotates every tick:
@@ -2865,6 +2875,42 @@ machine and everyone behind an untrusted local proxy share one bucket) (429). JS
 | `POST /api/auth/logout` | `{}` | 204 + the cleared cookie; the account's session epoch moves on, so every older session ends |
 | `GET /r/<code>` | | 302 `Location: /` |
 | any other `/api/*` | | 404 JSON |
+
+**Recording a match.** On the POST tick `buildMatchReport(match, wallNow())` freezes, for every
+human still in the match: the tally (`MatchTally`: kills, deaths, assists, headshots, best streak,
+shots, hits, kills by cause), `won` (TDM: not a draw and its team won; FFA: it is the winner),
+`counted` (it had a body and `endTime − max(joinedAt, liveStartedAt) ≥ COUNTED_MATCH_MIN_MS`, 120 s
+of live play) and `botsOnly` (fewer than two different people with a body: two tabs of one guest
+are one person). After the tick, `recordMatch` runs one transaction per player with a profile:
+`scoreMatch` (`server/accounts/rules.js`) turns the tally into XP lines, then XP, held XP, career
+stats, the day of the last counted match, weapon kills and challenge progress are written, and the
+player gets `progress` (`MatchProgress`) and then its `profile`. A failure for one player is logged
+and the next still records; with no store nothing is recorded (one log line). A player who left
+before the end is not in the report and gets nothing.
+
+| XP line | XP | When |
+|---|---|---|
+| `kills` / `assists` | 100 / 40 each | always |
+| `win` | 500 | counted and won |
+| `complete` | 250 | counted |
+| `firstOfDay` | 750 | counted, not bots-only, and the player's first such match of the UTC day of the **end** time |
+| `streak` | `100 × min(streakDays − 1, 6)` | with `firstOfDay` |
+| `challenge` | the challenge's XP | a challenge this match completed; a guest's is **held** (`heldXp`, banked when it signs in) |
+
+**Bots only (ruling A1).** A match whose only human is the player pays every line × 0.25
+(`BOTS_ONLY_XP_FACTOR`, rounded) and never counts for first-of-day, the streak bonus, challenges
+(no live ticks either), the guest's lean matches (`humanMatches`) or referral shared matches. It
+still adds to the career stats and to `matches`.
+
+**Challenges.** Three daily and two weekly per player, drawn from `CHALLENGES` by a generator seeded
+with `<profileId>|<periodKey>` (`d<YYYY-MM-DD>`, `w<Monday's date>`), so nothing is stored before the
+first progress. `sum` challenges add each match's value, `max` ones keep the best single match;
+progress stops at the target. During a match, a kill or an assist that moves one of a human's
+active challenges sends it `challenge { tick }` (`server/accounts/live.js`; display only, nothing is
+stored before the end).
+
+**Levels and unlocks.** `shared/progression.js` (5.7): levels 1–100. An account owns every unlock
+up to its level; a guest sees its level and its unlocks but owns none until it signs in.
 
 **Degraded mode.** With no store (it could not open) or a store that throws, sockets still bind
 (guests with signed tokens; a valid token keeps its id), `profile.degraded` is true, nothing is
@@ -4920,6 +4966,7 @@ PHASE_NAMES = ['loading', 'preround', 'live', 'post']
 LOAD_WAIT_MS = 10000
 PREROUND_MS = 5000
 POSTMATCH_MS = 10000
+POSTMATCH_PUBLIC_MS = 20000
 ANNOUNCE = {MATCH_LIVE: 1, ONE_MINUTE: 2, LEAD_TAKEN: 3, LEAD_LOST: 4, NEAR_VICTORY: 5, TIED: 6}
 ZONE = {HEAD: 0, TORSO: 1, LIMB: 2, NONE: 3}
 HIT_KIND = {NONE: 0, WORLD: 1, PLAYER: 2}

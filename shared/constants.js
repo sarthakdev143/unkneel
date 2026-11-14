@@ -220,8 +220,10 @@ export const PHASE_NAMES = Object.freeze(['loading', 'preround', 'live', 'post']
 /** Max time the server waits in LOADING for humans to report `loaded`. */
 export const LOAD_WAIT_MS = 10000;
 export const PREROUND_MS = 5000;
-/** End screen before the room returns to its lobby (the host can Play Again sooner). */
+/** End screen of a private room before it returns to its lobby (the host can Play Again sooner). */
 export const POSTMATCH_MS = 10000;
+/** End screen of a public (Quick Play) room: the reward sequence, then the requeue countdown. */
+export const POSTMATCH_PUBLIC_MS = 20000;
 
 /** Announcement codes carried by `announce` events. */
 export const ANNOUNCE = Object.freeze({

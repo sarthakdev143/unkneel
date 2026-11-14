@@ -78,6 +78,19 @@ export function createMatchPlayer(match, roomPlayer) {
     heard: isBot ? [] : null,
     heardOut: isBot ? [] : null,
     heardPool: isBot ? [] : null,
+    // The tally the accounts record from (6.7): nothing here allocates per tick.
+    /** Server ms the player entered this match. */
+    joinedAt: match.time,
+    /** Rounds fired (trigger pulls that produced a shot). */
+    shots: 0,
+    /** Shots that damaged anyone (a shotgun shell counts once). */
+    shotsHit: 0,
+    /** @type {Record<string, number>} kills per cause id */
+    killsBy: {},
+    /** The active challenges of a human, for live ticks (accounts.liveChallenges); null for bots. */
+    live: null,
+    /** @type {Record<string, number>} challenge id -> progress last sent in a tick */
+    liveSent: {},
   };
 }
 
@@ -137,6 +150,7 @@ function runCmd(match, p, cmd) {
   // Bots shoot at what is there now; humans at what they saw (lag compensation, 6.4).
   const rewind = p.brain || cmd.rt <= 0 ? time : clamp(cmd.rt, time - LAG_COMP_MAX_MS, time);
   if (out.fired) {
+    p.shots += 1;
     p.firingUntil = time + FIRING_FLAG_MS;
     match.hear('gunfire', s.x, s.y, s.z, p.id, team, WEAPONS[out.shot.weapon].loudness);
     resolveShot(match, p, out.shot, rewind);

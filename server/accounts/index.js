@@ -11,13 +11,13 @@
 import { join } from 'node:path';
 import { SILENT_LOG } from '../log.js';
 import { S2C } from '../../shared/protocol.js';
-import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor } from '../../shared/progression.js';
+import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor, unlocksBetween } from '../../shared/progression.js';
 import { openStore } from './store.js';
 import {
   loadSecret, newGuestId, signGuest, verifyGuest, signSession, verifySession, parseCookies, SESSION_COOKIE,
 } from './tokens.js';
 import { createGoogleVerifier } from './google.js';
-import { drawChallenges, periods, touchStreak, streakBonus, utcDay } from './rules.js';
+import { drawChallenges, periods, touchStreak, streakBonus, utcDay, scoreMatch } from './rules.js';
 
 /** @typedef {import('./store.js').Store} Store */
 /** @typedef {import('./store.js').ProfileRow} ProfileRow */
@@ -73,6 +73,7 @@ export function createAccounts({
   /** site -> wall ms of its last log line */
   const loggedAt = new Map();
   let failing = false;
+  let noStoreLogged = false;
 
   /**
    * Run one store call. On a throw: log the site (once a minute), remember
@@ -143,6 +144,72 @@ export function createAccounts({
       access: { lean: true, until: 0, guestMatchesLeft: -1, ads: { available: false, watched: 0, needed: adsPerUnlock }, battlePass: 'soon' },
       referral: null, supporter: false, degraded: true,
     };
+  }
+
+  /**
+   * One player's match, in one transaction: XP, held XP, career stats, the day, weapon
+   * kills and challenge progress, all from the server's own tally.
+   * @param {number} profileId @param {import('../../shared/types.js').MatchTally} tally
+   * @param {import('../matchReport.js').MatchReport} report
+   * @returns {import('../../shared/types.js').MatchProgress|null}
+   */
+  function recordOne(profileId, tally, report) {
+    return store.transaction(() => {
+      const row = store.getProfile(profileId);
+      if (!row) return null;
+      const per = periods(report.wallMs);
+      const stored = store.getChallenges(row.id, [per.daily.key, per.weekly.key]);
+      const challenges = [];
+      for (const [period, key] of /** @type {const} */ ([['daily', per.daily.key], ['weekly', per.weekly.key]])) {
+        for (const def of drawChallenges(row.id, key, period)) {
+          const s = stored.find((x) => x.periodKey === key && x.challengeId === def.id);
+          challenges.push({ def, periodKey: key, progress: s ? s.progress : 0, done: !!(s && s.doneAt > 0) });
+        }
+      }
+      const score = scoreMatch({ row, tally, wallMs: report.wallMs, challenges });
+      const counted = !!tally.counted;
+      // Ruling A1: a bots-only match is a career match, never one of a guest's lean matches.
+      const withPeople = counted && !tally.botsOnly;
+      const xpAfter = row.xp + score.xpGain;
+      const heldAfter = row.heldXp + score.heldGain;
+      store.updateProfile(row.id, {
+        xp: xpAfter,
+        heldXp: heldAfter,
+        matches: row.matches + (counted ? 1 : 0),
+        humanMatches: row.humanMatches + (withPeople ? 1 : 0),
+        wins: row.wins + (counted && tally.won ? 1 : 0),
+        kills: row.kills + tally.kills,
+        deaths: row.deaths + tally.deaths,
+        assists: row.assists + tally.assists,
+        headshots: row.headshots + tally.headshots,
+        shots: row.shots + tally.shots,
+        hits: row.hits + tally.hits,
+        lastMatchDay: score.lastMatchDay,
+      });
+      store.addWeaponKills(row.id, tally.killsBy);
+      for (const u of score.challengeUpdates) {
+        if (u.after === u.before && !u.completedNow) continue;
+        store.setChallenge(row.id, u.periodKey, u.def.id, u.after, u.done ? report.wallMs : 0);
+      }
+      const levelBefore = levelInfo(row.xp).level;
+      const levelAfter = levelInfo(xpAfter).level;
+      return {
+        matchId: report.matchId,
+        counted,
+        botsOnly: !!tally.botsOnly,
+        lines: score.lines,
+        xpBefore: row.xp,
+        xpAfter,
+        levelBefore,
+        levelAfter,
+        unlocked: unlocksBetween(levelBefore, levelAfter),
+        challenges: score.challengeUpdates.map((u) => ({
+          id: u.def.id, label: u.def.label, period: u.def.period, before: u.before, after: u.after, target: u.def.target, done: u.done, xp: u.def.xp,
+        })),
+        held: row.kind === 'guest',
+        heldXp: heldAfter,
+      };
+    });
   }
 
   /** The account a sign-in names, created when new. Runs inside a transaction. */
@@ -385,6 +452,54 @@ export function createAccounts({
         } catch (err) {
           log.error('accounts: identity change handler failed', err);
         }
+      }
+    },
+
+    /**
+     * A human's active (not done) challenges right now, for the live ticks of a match.
+     * @param {Identity|null|undefined} identity
+     * @returns {Array<{id: string, label: string, metric: string, mode: 'sum'|'max', target: number, base: number}>}
+     */
+    liveChallenges(identity) {
+      if (!identity || !(identity.profileId > 0)) return [];
+      return guard('live challenges', () => {
+        const id = identity.profileId;
+        const p = periods(wallNow());
+        const stored = store.getChallenges(id, [p.daily.key, p.weekly.key]);
+        const out = [];
+        for (const [period, key] of /** @type {const} */ ([['daily', p.daily.key], ['weekly', p.weekly.key]])) {
+          for (const def of drawChallenges(id, key, period)) {
+            const s = stored.find((x) => x.periodKey === key && x.challengeId === def.id);
+            if (s && s.doneAt > 0) continue;
+            out.push({ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, base: s ? Math.min(s.progress, def.target) : 0 });
+          }
+        }
+        return out;
+      }, []);
+    },
+
+    /**
+     * Record what a finished match earned each human (after the tick: Room.onMatchResult).
+     * One transaction per player; a failure for one is logged and the next still records.
+     * Each recorded player gets `progress`, then its new `profile`.
+     * @param {import('../matchReport.js').MatchReport} report
+     */
+    recordMatch(report) {
+      if (!store) {
+        if (!noStoreLogged) {
+          noStoreLogged = true;
+          log.warn('accounts: no database: matches are not recorded');
+        }
+        return;
+      }
+      for (const pl of report.players) {
+        const identity = pl.identity;
+        if (!identity || !(identity.profileId > 0)) continue;
+        const progress = guard('record match', () => recordOne(identity.profileId, pl.tally, report), null);
+        if (!progress) continue;
+        if (pl.conn.identity && pl.conn.identity.profileId === identity.profileId) pl.conn.leanFrozen = null;
+        pl.conn.sendMsg(S2C.PROGRESS, { progress });
+        accounts.pushProfile(identity.profileId);
       }
     },
 

@@ -146,6 +146,9 @@ export class Match {
     if (existing) return existing;
     const p = createMatchPlayer(this, roomPlayer);
     this.players.set(p.id, p);
+    const accounts = this.room?.manager?.accounts;
+    // A human's active challenges, for the live ticks of this match (6.7).
+    if (accounts && !roomPlayer.isBot && roomPlayer.conn) p.live = accounts.liveChallenges(roomPlayer.conn.identity);
     if (roomPlayer.isBot) {
       p.brain = IDLE_BRAIN;
       if (this.bots) {
@@ -261,7 +264,11 @@ export class Match {
     this.history.record(time, this.players);
     if (enteredPost || this.tick % SNAPSHOT_EVERY === 0) sendSnapshots(this);
     // After the forced snapshot, so every client has seen the deciding kill first.
-    if (enteredPost) this.room?.broadcast(encode(S2C.MATCH_END, { result: this.result }));
+    if (enteredPost) {
+      this.room?.broadcast(encode(S2C.MATCH_END, { result: this.result }));
+      // What each human earned is frozen now and recorded after the tick (6.7).
+      this.room?.onMatchResult?.(this);
+    }
   }
 
   /** Step 5: smoke clouds and sweeps that have run out. */
