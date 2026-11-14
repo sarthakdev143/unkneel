@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
-import { PHASE, TEAM, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE } from '../shared/constants.js';
+import { PHASE, TEAM, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT } from '../shared/constants.js';
 import { WEAPONS, CAUSE_IDS, causeName } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
@@ -231,6 +231,56 @@ test('weapon cluster: name, fire mode, magazine, reserve, equipment and the othe
   assert.equal(h.text('hud-weapon__name'), secondary.name);
   assert.deepEqual(lit(), [false, true]);
   assert.equal(h.text('hud-weapon__mag'), String(secondary.magSize));
+  h.ok();
+});
+
+test('with the knife out the HUD runs 120 frames without an error and shows no ammo', opts, () => {
+  const h = harness();
+  const s = h.game.state;
+  const primary = WEAPONS[DEFAULT_LOADOUT.primary];
+  const secondary = WEAPONS[DEFAULT_LOADOUT.secondary];
+  const hints = () => h.el('hud-hints').querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
+  // A low magazine on the primary: the knife must not inherit its warnings.
+  s.ammo[0] = 2;
+  h.frames(2);
+  assert.deepEqual(hints(), ['low']);
+  s.slot = KNIFE_SLOT;
+  h.frames(1);
+  assert.equal(h.text('hud-weapon__mag'), '', 'the predicted state decides, even on a frame whose view still names the gun');
+  h.game.view.weaponId = 'knife';
+  h.frames(2);
+  assert.equal(h.has('hud-weapon', 'is-hidden'), false, 'the cluster stays: both guns and the grenades are still carried');
+  assert.equal(h.text('hud-weapon__mag'), '', 'no magazine count');
+  assert.equal(h.text('hud-weapon__res'), '', 'no reserve count');
+  assert.ok(!h.has('hud-weapon', 'is-low') && !h.has('hud-weapon', 'is-empty'), 'no magazine warning');
+  assert.deepEqual(hints(), [], 'no ammo hint');
+  const names = h.el('hud-inv').querySelectorAll('.hud-inv__name').map((n) => h.dom.textOf(n));
+  assert.deepEqual(names, [primary.name, secondary.name], 'the strip still lists both guns');
+  const lit = h.el('hud-inv').querySelectorAll('.hud-inv__row').map((n) => n.classList.contains('is-active'));
+  assert.deepEqual(lit, [false, false], 'neither gun is in the hands');
+  const counts = h.el('hud-weapon__kit').querySelectorAll('.hud-equip__count').map((n) => h.dom.textOf(n));
+  assert.deepEqual(counts, [String(s.lethalCount), String(s.tacticalCount)]);
+  // Steady with the knife out: nothing is rewritten (a NaN gauge would be, every frame).
+  h.frames(10);
+  const before = { ...h.dom.writes };
+  h.frames(120);
+  assert.deepEqual(h.dom.writes, before, 'two seconds of a steady knife must not touch the DOM');
+  // A grenade cooked from the knife still shows its meter.
+  s.equipPhase = EQUIP_PHASE.COOK;
+  s.equipKind = EQUIP_KIND.LETHAL;
+  s.cookTimer = 1;
+  h.frames(1);
+  assert.deepEqual(hints(), ['cook']);
+  s.equipPhase = EQUIP_PHASE.NONE;
+  s.equipKind = EQUIP_KIND.NONE;
+  s.cookTimer = 0;
+  // Back to the primary: its magazine is shown again.
+  s.slot = 0;
+  h.game.view.weaponId = primary.id;
+  h.frames(1);
+  assert.equal(h.text('hud-weapon__mag'), '2');
+  assert.equal(h.text('hud-weapon__res'), String(s.reserve[0]));
+  assert.deepEqual(hints(), ['low']);
   h.ok();
 });
 

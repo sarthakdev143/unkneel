@@ -5,6 +5,7 @@
 
 import { DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND } from '../../../shared/constants.js';
 import { WEAPONS, MELEE, LETHAL_ID } from '../../../shared/weapons.js';
+import { heldWeaponId } from '../../../shared/playerState.js';
 
 export const ACT = Object.freeze({ IDLE: 0, HOLSTER: 1, DRAW: 2, RELOAD: 3, CYCLE: 4, MELEE: 5, EQUIP: 6 });
 
@@ -74,6 +75,7 @@ function down(timer, back) {
  */
 export function sampleState(S, st, view, alpha) {
   const id = view.weaponId;
+  // Only a gun has a rig: with the knife in the hands ('knife' has no WeaponDef) nothing is drawn.
   const def = WEAPONS[id];
   S.valid = !!def;
   if (!def) return S;
@@ -87,7 +89,7 @@ export function sampleState(S, st, view, alpha) {
   S.onGround = view.onGround;
   S.sprinting = view.sprinting;
   S.sliding = view.sliding;
-  if (!st || !st.alive || st.weapons[st.slot] !== id) {
+  if (!st || !st.alive || heldWeaponId(st) !== id) {
     // No predicted state for this weapon (spectating a view, or a frame of disagreement): a plain idle hold.
     S.team = st ? st.team : 0;
     S.vy = 0;

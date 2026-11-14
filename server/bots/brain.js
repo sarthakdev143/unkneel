@@ -8,6 +8,7 @@ import { BUTTON, MOVE, PHASE } from '../../shared/constants.js';
 import { WEAPON_IDS, WEAPONS } from '../../shared/weapons.js';
 import { recoilKick, shotSeed } from '../../shared/ballistics.js';
 import { eyeHeight } from '../../shared/pose.js';
+import { heldGunDef } from '../../shared/playerState.js';
 import { getSkill, getRole } from './skill.js';
 import { Senses } from './senses.js';
 import { Aim } from './aim.js';
@@ -327,18 +328,19 @@ export class Bot {
     endErrand(this);
     const p = this._view(lost);
     const senses = this.senses;
-    const def = WEAPONS[me.weapons[me.slot]];
+    // The gun in the hands; null with the knife out (no magazine, so nothing spent).
+    const def = heldGunDef(me);
     // Whatever became of the enemy: hurt, or with a spent magazine, the next thing is to get
     // out of sight and put that right (health comes back by itself, given a few quiet seconds).
     const hurt = me.health < 72 && now - senses.hurtAt < 6000;
-    const spent = me.ammo[me.slot] < def.magSize * 0.35 && me.reserve[me.slot] > 0;
+    const spent = def !== null && me.ammo[me.slot] < def.magSize * 0.35 && me.reserve[me.slot] > 0;
     const lx = senses.lastX[lost];
     const ly = senses.lastY[lost] + eyeHeight(0);
     const lz = senses.lastZ[lost];
     if ((hurt || spent) && this.api.random() < this.skill.coverUse && seekCover(this, me, lx, ly, lz, hurt ? COVER.HURT : COVER.RELOAD)) return;
     if (!p || !p.alive || senses.seenAt[lost] <= 0 || now - this.huntGaveUpAt < 1500) return;
     let push = getRole(WEAPONS[me.weapons[0]].id).push * (0.45 + 0.55 * (me.health / 100));
-    if (me.ammo[me.slot] < def.magSize * 0.3) push *= 0.5;
+    if (def !== null && me.ammo[me.slot] < def.magSize * 0.3) push *= 0.5;
     // The unseasoned run after everything.
     push += (1 - this.skill.coverUse) * 0.45;
     if (this.api.random() >= push) {

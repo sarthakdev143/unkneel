@@ -10,8 +10,9 @@ import './hudStatus.css';
 import './hudPanels.css';
 import './hudBoard.css';
 import { EV } from '../../../../shared/events.js';
-import { PHASE, TEAM } from '../../../../shared/constants.js';
-import { WEAPONS } from '../../../../shared/weapons.js';
+import { PHASE, TEAM, KNIFE_SLOT } from '../../../../shared/constants.js';
+import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
+import { heldGunDef } from '../../../../shared/playerState.js';
 import { h, flag, opacityCell } from './util.js';
 import { createScope } from './scope.js';
 import { createDamage } from './damage.js';
@@ -85,7 +86,9 @@ export function createHud() {
     /** @type {any} */ game: null,
     /** @type {any} */ view: null,
     /** @type {any} */ state: null,
-    /** @type {any} */ def: null,
+    /** The gun in the hands (WeaponDef); null with the knife out. @type {any} */ def: null,
+    /** The knife is in the hands (slot KNIFE_SLOT): there is no gun and no magazine. */
+    knife: false,
     alive: false, phase: -1, mode: 'ui', localId: 0, team: TEAM.NONE,
     sinYaw: 0, cosYaw: 1, tanHalfFov: 0.57, focal: 600, scope: 0, chatOpen: false,
   };
@@ -156,7 +159,8 @@ export function createHud() {
     S.view = view;
     S.state = state;
     S.alive = view.active && view.alive;
-    S.def = (state && WEAPONS[state.weapons[state.slot]]) || WEAPONS[view.weaponId] || null;
+    S.knife = state ? state.slot === KNIFE_SLOT : view.weaponId === MELEE.id;
+    S.def = S.knife ? null : (state && heldGunDef(state)) || WEAPONS[view.weaponId] || null;
     S.phase = game.getPhase();
     S.mode = ctx.input ? ctx.input.getMode() : 'game';
     S.localId = game.getLocalId();

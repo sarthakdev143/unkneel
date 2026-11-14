@@ -1,8 +1,10 @@
 // Weapon cluster, bottom right: silhouette, name, fire mode, magazine and
 // reserve counts with a magazine gauge, the other carried weapon, and the
 // lethal / tactical counts. Everything is read from the predicted PlayerState.
+// With the knife out (S.knife; S.def is null) there is no magazine: the counts
+// and their warnings are left out, the carried guns and the grenades stay.
 
-import { WEAPONS, EQUIPMENT, LETHAL_ID } from '../../../../shared/weapons.js';
+import { WEAPONS, EQUIPMENT, LETHAL_ID, MELEE } from '../../../../shared/weapons.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, strCache } from './util.js';
 import { createGlyph, setGlyph } from './glyphs.js';
 
@@ -85,6 +87,7 @@ export function createWeapon(hud) {
   const setEmpty = flag(el, 'is-empty');
   const setDry = flag(resEl, 'is-empty');
   const setSwitching = flag(el, 'is-switching');
+  const setMelee = flag(el, 'is-melee');
   const setGauge = scaleCell(gaugeFill);
   const shotTick = pulse(magEl, [{ transform: 'translate3d(0,2px,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: 90 });
   const refill = pulse(ammo, [{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 200 });
@@ -99,19 +102,22 @@ export function createWeapon(hud) {
   return {
     update(S) {
       const s = S.state;
-      const show = S.alive && !!s && !!S.def;
+      const show = S.alive && !!s && (!!S.def || S.knife);
       setHidden(!show);
       if (!show) return;
+      /** The gun in the hands; null with the knife out (index.js derives both from the predicted state). */
       const def = S.def;
-      if (def.id !== weaponId) {
-        weaponId = def.id;
-        setName(def.name);
-        setMode(def.fireModeLabel);
-        setGlyph(glyph, def.id);
-        gauge.style.setProperty('--hud-cell', cellStr(gaugeCells(def.magSize)));
+      const id = def ? def.id : MELEE.id;
+      if (id !== weaponId) {
+        weaponId = id;
+        setName(def ? def.name : MELEE.name);
+        setMode(def ? def.fireModeLabel : '');
+        setGlyph(glyph, id);
+        if (def) gauge.style.setProperty('--hud-cell', cellStr(gaugeCells(def.magSize)));
         lastMag = -1;
         swap.play();
       }
+      setMelee(!def);
       setSwitching(s.nextSlot >= 0);
 
       // Inventory strip: the weapon coming up is lit as soon as the switch starts.
@@ -142,20 +148,30 @@ export function createWeapon(hud) {
       lethal.setKey(keyOf('lethal', 'G'));
       tactical.setKey(keyOf('tactical', 'F'));
 
-      const mag = s.ammo[s.slot];
-      const reserve = s.reserve[s.slot];
-      setMag(mag);
-      if (mag !== lastMag) {
-        if (lastMag >= 0 && mag < lastMag) shotTick.play();
-        else if (lastMag >= 0 && mag > lastMag) refill.play();
-        lastMag = mag;
+      if (def) {
+        const mag = s.ammo[s.slot];
+        const reserve = s.reserve[s.slot];
+        setMag(mag);
+        if (mag !== lastMag) {
+          if (lastMag >= 0 && mag < lastMag) shotTick.play();
+          else if (lastMag >= 0 && mag > lastMag) refill.play();
+          lastMag = mag;
+        }
+        // Cached setters: these only touch the DOM when the magazine or the weapon changed.
+        setGauge(mag / def.magSize);
+        setEmpty(mag === 0);
+        setLow(mag > 0 && mag <= Math.ceil(def.magSize * LOW_AMMO_FRACTION));
+        setRes(reserve);
+        setDry(reserve === 0);
+      } else {
+        // The knife: no magazine, so no counts and no magazine warnings (a negative count is blank).
+        setMag(-1);
+        setRes(-1);
+        setEmpty(false);
+        setLow(false);
+        setDry(false);
+        lastMag = -1;
       }
-      // Cached setters: these only touch the DOM when the magazine or the weapon changed.
-      setGauge(mag / def.magSize);
-      setEmpty(mag === 0);
-      setLow(mag > 0 && mag <= Math.ceil(def.magSize * LOW_AMMO_FRACTION));
-      setRes(reserve);
-      setDry(reserve === 0);
 
       lethal.setCount(s.lethalCount);
       lethal.setEmpty(s.lethalCount === 0);

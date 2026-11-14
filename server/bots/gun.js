@@ -10,6 +10,7 @@
 import { BUTTON, RELOAD, EQUIP_PHASE } from '../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../shared/weapons.js';
 import { currentSpread, canFire } from '../../shared/sim/weaponSim.js';
+import { heldGunDef } from '../../shared/playerState.js';
 import { getRole } from './skill.js';
 
 /** Half-width of what a bot treats as "the target" when judging its aim (metres). */
@@ -105,19 +106,29 @@ export class Gun {
     const s = this.skill;
     this.quiet = 0;
     this.slot = this._chooseSlot(me, true, dist);
-    const def = WEAPONS[me.weapons[me.slot]];
-    const role = getRole(def.id);
+    /** The gun in the hands; null while the knife is out (never chosen: only until the gun is back up). */
+    const def = heldGunDef(me);
     let buttons = 0;
     const switching = me.switchTimer > 0 || me.nextSlot >= 0 || me.slot !== this.slot;
     const reloading = me.reloadPhase !== RELOAD.NONE;
     const busy = switching || me.equipPhase !== EQUIP_PHASE.NONE;
 
-    // Knife: in reach and in front.
+    // Knife: in reach and in front. BUTTON.MELEE is always the quick melee (V, from any weapon,
+    // the knife included), so its reach and cooldown are the quick melee's: MELEE's own numbers.
     if (sees && shootable && dist < MELEE.reach - 0.25 && aimError < 0.35 && now >= this.meleeAt && !busy) {
       this.meleeAt = now + MELEE.cooldown * 1000 + 150;
       this.firedLast = false;
       return BUTTON.MELEE;
     }
+    // The knife in the hands: FIRE would be a slash and ADS a stab, and there is nothing to reload.
+    if (def === null) {
+      this.firedLast = false;
+      this.burstLeft = 0;
+      this.outranged = false;
+      this.why = WHY.BUSY;
+      return 0;
+    }
+    const role = getRole(def.id);
 
     if (!busy && !reloading && dist >= role.adsFrom) buttons |= BUTTON.ADS;
 
@@ -186,7 +197,8 @@ export class Gun {
     this.slot = this._chooseSlot(me, false, 99);
     if (me.slot !== this.slot || me.switchTimer > 0 || me.nextSlot >= 0) return 0;
     if (me.reloadPhase !== RELOAD.NONE || me.equipPhase !== EQUIP_PHASE.NONE) return 0;
-    const def = WEAPONS[me.weapons[me.slot]];
+    const def = heldGunDef(me);
+    if (def === null) return 0; // the knife: nothing to reload
     const low = me.ammo[me.slot] <= def.magSize * (wary ? 0.25 : 0.6);
     if (low && me.ammo[me.slot] < def.magSize && me.reserve[me.slot] > 0 && this.quiet > (wary ? 0.5 : 1.1) && now >= this.reloadTapAt) {
       this.reloadTapAt = now + 500;

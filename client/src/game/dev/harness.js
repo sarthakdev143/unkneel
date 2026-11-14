@@ -9,7 +9,7 @@
 
 import { createEventBus, EV } from '../../../../shared/events.js';
 import { TICK_MS, DT, PHASE, SNAPSHOT_EVERY, TEAM, RESPAWN_DELAY } from '../../../../shared/constants.js';
-import { decode, encodeSnapshot, S2C, encode, C2S } from '../../../../shared/protocol.js';
+import { decode, encodeSnapshot, S2C, encode, C2S, cmdSlot } from '../../../../shared/protocol.js';
 import { stepPlayer } from '../../../../shared/sim/playerSim.js';
 import { stepMovement } from '../../../../shared/sim/movement.js';
 import {
@@ -62,7 +62,7 @@ export function createFakeCtx(opts = {}) {
       consumeLook(out) { out.dx = input.dx; out.dy = input.dy; input.dx = 0; input.dy = 0; return out; },
       getButtons: () => input.buttons,
       getDesiredSlot: () => input.slot,
-      setDesiredSlot(slot) { input.slot = slot === 1 ? 1 : 0; },
+      setDesiredSlot(slot) { input.slot = cmdSlot(slot); },
     },
     debug: {
       frame,

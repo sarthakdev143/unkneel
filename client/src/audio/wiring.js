@@ -4,7 +4,8 @@
 
 import { EV } from '../../../shared/events.js';
 import { ANNOUNCE, HIT_KIND, PHASE, RELOAD } from '../../../shared/constants.js';
-import { WEAPONS, WEAPON_LIST } from '../../../shared/weapons.js';
+import { WEAPON_LIST } from '../../../shared/weapons.js';
+import { heldGunDef } from '../../../shared/playerState.js';
 import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import {
@@ -405,7 +406,7 @@ export function createWiring(deps) {
       const st = ctx.game?.getLocalState?.();
       const shellEnd = !!st && st.reloadPhase === RELOAD.SHELL_END && !!st.reloadEmpty;
       if (shellEnd && !wasShellEnd) {
-        const def = WEAPONS[st.weapons?.[st.slot]];
+        const def = heldGunDef(st);
         if (def && def.reloadType === 'shell') player.emit(sounds.pump, false, 0, 0, 0, 0.9, 1, 0.12, GROUP.RELOAD_LOCAL, 1, 0, null);
       }
       wasShellEnd = shellEnd;

@@ -142,6 +142,7 @@ function runCmd(match, p, cmd) {
     resolveShot(match, p, out.shot, rewind);
   }
   if (reloadStart) {
+    // A reload only ever starts with a gun in the hands (the knife has no magazine: 5.3 rule 6).
     match.emit({ type: 'reload', id: p.id, w: weaponIndex(s.weapons[s.slot]), empty: s.reloadEmpty });
     match.hear('reload', s.x, s.y, s.z, p.id, team, HEAR_RELOAD);
   }

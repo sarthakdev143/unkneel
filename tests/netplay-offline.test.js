@@ -218,9 +218,13 @@ test('offline: the knife slashes for 55 and stabs for 150; a slash in the back k
   const [front, back] = game.getRemotePlayers().filter((d) => d.enemy);
   assert.ok(front && back, 'two enemy dummies');
   o.run(40);
+  const hipFov = game.getLocalView().fov;
   h.input.slot = KNIFE_SLOT;
   o.run(40);
   assert.equal(game.getLocalState().slot, KNIFE_SLOT, 'the knife is out');
+  assert.equal(game.getLocalView().weaponId, 'knife', 'the local view names what is in the hands');
+  assert.equal(game.getLocalView().fov, hipFov, 'no zoom');
+  assert.equal(game.getScopeOverlay(), 0);
   /** Stand 1.2 m from `target`, which faces `turn` off the local facing (PI: face to face), swing once, wait out the cooldown. */
   const swing = (target, turn, button) => {
     o.face(target, 1.2);
@@ -243,6 +247,10 @@ test('offline: the knife slashes for 55 and stabs for 150; a slash in the back k
   assert.deepEqual([m.hit, m.victimId, m.kill], [HIT_KIND.PLAYER, back.id, true]);
   assert.equal(h.last(EV.HIT_DEALT).damage, 150, 'a slash in the back kills');
   assert.equal(back.alive, false);
+  // Holding the ADS button with the knife is a stab, never a zoom.
+  o.run(30, BUTTON.ADS);
+  assert.equal(game.getLocalView().fov, hipFov, 'the knife has no sights');
+  assert.equal(game.getLocalView().weaponId, 'knife');
 });
 
 test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at the feet; respawn follows', { skip: needSim }, async () => {

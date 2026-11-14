@@ -28,6 +28,7 @@ const BINDINGS = [
   ['reload', 'Reload', 'combat', ['KeyR'], ['R']],
   ['weapon1', 'Primary weapon', 'combat', ['Digit1'], ['1']],
   ['weapon2', 'Secondary weapon', 'combat', ['Digit2'], ['2']],
+  ['weapon3', 'Melee weapon', 'combat', ['Digit3'], ['3']],
   ['nextWeapon', 'Next weapon', 'combat', ['WheelDown'], ['Wheel down']],
   ['prevWeapon', 'Previous weapon', 'combat', ['WheelUp'], ['Wheel up']],
   ['swap', 'Switch weapon', 'combat', ['KeyQ'], ['Q'], true, 'back to the weapon you had before'],

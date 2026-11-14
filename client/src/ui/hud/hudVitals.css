@@ -187,6 +187,10 @@
 .hud-weapon.is-empty .hud-weapon__mag {
   color: var(--bl-color-danger);
 }
+/* The knife has no magazine: no counts, no slash between them. */
+.hud-weapon.is-melee .hud-weapon__ammo {
+  display: none;
+}
 .hud-weapon__gauge {
   /* The numerals say it: no magazine bar. */
   display: none;

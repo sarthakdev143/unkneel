@@ -5,15 +5,16 @@
 // here.
 
 import { EV } from '../../../shared/events.js';
-import { BUTTON, MOVE } from '../../../shared/constants.js';
+import { BUTTON, MOVE, KNIFE_SLOT } from '../../../shared/constants.js';
+import { cmdSlot } from '../../../shared/protocol.js';
 import { ACTIONS, actionDef, bindingConflicts, cleanBindings, cycleSlot, defaultBindings, keyLabel, isBindableCode, MAX_KEYS_PER_ACTION } from './bindings.js';
 
 /** UI actions carried by INPUT_ACTION. */
 const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'loadout']);
 /** A trackpad or a free-spinning wheel sends bursts: one weapon change per this many ms. */
 const WHEEL_GAP_MS = 140;
-/** Gun slots the wheel cycles over. */
-const SLOT_COUNT = 2;
+/** Weapon slots next / previous cycle over: primary, sidearm, the knife (KNIFE_SLOT). */
+const SLOT_COUNT = KNIFE_SLOT + 1;
 /** Hold-to-sprint mode: two sprint presses this close make a tactical sprint. */
 const DOUBLE_TAP_MS = 300;
 
@@ -241,6 +242,9 @@ export function createInput({ ctx, win, doc }) {
       case 'weapon2':
         setSlot(1);
         break;
+      case 'weapon3':
+        setSlot(KNIFE_SLOT);
+        break;
       case 'nextWeapon':
         setSlot(cycleSlot(desiredSlot, 1, SLOT_COUNT));
         break;
@@ -452,7 +456,7 @@ export function createInput({ ctx, win, doc }) {
         if (o && mode === 'game') {
           lookX += o.dx || 0;
           lookY += o.dy || 0;
-          setSlot(o.slot === 1 ? 1 : 0);
+          setSlot(cmdSlot(o.slot));
         }
       }
     },
@@ -482,8 +486,9 @@ export function createInput({ ctx, win, doc }) {
       return out;
     },
     getDesiredSlot: () => desiredSlot,
+    /** 0, 1 or KNIFE_SLOT; anything else is the primary (cmdSlot). */
     setDesiredSlot(slot) {
-      setSlot(slot === 1 ? 1 : 0);
+      setSlot(cmdSlot(slot));
     },
     isPointerLocked: () => locked,
     requestPointerLock,

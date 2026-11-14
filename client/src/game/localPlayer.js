@@ -8,7 +8,7 @@ import { EV } from '../../../shared/events.js';
 import { DT, PHASE, MAX_STEPS_PER_FRAME, MAX_CMDS_PER_MESSAGE } from '../../../shared/constants.js';
 import { lerp, smoothstep } from '../../../shared/math.js';
 import { currentSpread } from '../../../shared/sim/weaponSim.js';
-import { copyPlayerState } from '../../../shared/playerState.js';
+import { copyPlayerState, heldGunDef, heldWeaponId } from '../../../shared/playerState.js';
 import { createSimEventEmitter } from '../../../shared/simEvents.js';
 import { encodeInput } from '../../../shared/protocol.js';
 import { WEAPONS } from '../../../shared/weapons.js';
@@ -70,7 +70,17 @@ export function createLocalPlayer(g) {
   }
   const emitter = createSimEventEmitter(emitLocal);
 
-  const activeDef = () => WEAPONS[cur.weapons[cur.slot]] || WEAPONS.kr7;
+  /**
+   * The gun the aim maths reads (recoil recovery, the ADS zoom): the one in the hands, or with the
+   * knife out the last one held, whose kick is still being recovered (the knife never aims, so its
+   * ADS progress is 0 and the zoom is the hip FOV).
+   */
+  let aimGun = WEAPONS.kr7;
+  const aimDef = () => {
+    const def = heldGunDef(cur);
+    if (def) aimGun = def;
+    return aimGun;
+  };
   const hipFov = () => verticalFov(ctx.settings.get('fov'));
 
   /** Forget interpolation and smoothing: the next frame draws exactly `cur`. */
@@ -128,7 +138,7 @@ export function createLocalPlayer(g) {
     const alive = pred.hasEntity() && cur.alive;
     const scale = lookScale(settings.get('sensitivity'), settings.get('adsSensitivity'), hipFov(), aimFov, alive ? view.adsProgress : 0);
     aim.look(look.dx, look.dy, scale, !!settings.get('invertY'));
-    const def = activeDef();
+    const def = aimDef();
     aim.update(dt, def.recoil.recovery, recoveryDelay(def.fireInterval));
   }
 
@@ -203,8 +213,7 @@ export function createLocalPlayer(g) {
     const a = frame.alpha;
     const crouchT = lerp(prev.crouchT, cur.crouchT, a);
     const ads = cur.alive ? lerp(prev.adsProgress, cur.adsProgress, a) : 0;
-    const def = activeDef();
-    aimFov = adsFov(hipFov(), def, ads);
+    aimFov = adsFov(hipFov(), aimDef(), ads);
     const vx = lerp(prev.vx, cur.vx, a);
     const vz = lerp(prev.vz, cur.vz, a);
     render.feetX = lerp(prev.x, cur.x, a) + errX;
@@ -225,7 +234,7 @@ export function createLocalPlayer(g) {
     view.onGround = cur.onGround;
     view.sprinting = cur.sprinting;
     view.sliding = cur.sliding;
-    view.weaponId = def.id;
+    view.weaponId = heldWeaponId(cur);
     view.health = cur.health;
     return view;
   }

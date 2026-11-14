@@ -10,14 +10,16 @@ import { initMaps, loadMap } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
-import { createPlayerState, resetForSpawn, killPlayerState, createInputCmd, createSimOut, resetSimOut } from '../shared/playerState.js';
-import { BUTTON, DT, TICK_MS, PHASE, RAY, PITCH_LIMIT } from '../shared/constants.js';
+import { createPlayerState, resetForSpawn, killPlayerState, createInputCmd, createSimOut, resetSimOut, heldWeaponId } from '../shared/playerState.js';
+import { BUTTON, DT, TICK_MS, PHASE, RAY, PITCH_LIMIT, KNIFE_SLOT } from '../shared/constants.js';
+import { cmdSlot } from '../shared/protocol.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { getEyePos, chestHeight, headHeight } from '../shared/pose.js';
 import { mulberry32, wrapAngle, angleDiff } from '../shared/math.js';
 import { createBotBrain, prepareBots } from '../server/bots/index.js';
 import { buildNavNow, clearNavCache } from '../server/bots/nav/cache.js';
 import { SKILLS } from '../server/bots/skill.js';
+import { ERRAND } from '../server/bots/errands.js';
 
 const status = simStatus();
 const skip = status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}`;
@@ -50,6 +52,8 @@ function createArena({ mode = 'ffa', seed = 1, navReady = true } = {}) {
     flashedUntil: 0,
     /** Id of a body that keeps "firing" (the firing flag and a gunfire sound twice a second), or 0. */
     noisy: 0,
+    /** A cmd slot every body is held on whatever its brain asks for (-1: the brain's own slot). */
+    forceSlot: -1,
     canSeeCalls: 0,
     /** Per tick, per bot: what canSee answered for (bot, anyone) this tick. */
     sawThisTick: new Map(),
@@ -106,7 +110,7 @@ function createArena({ mode = 'ffa', seed = 1, navReady = true } = {}) {
         cmd.buttons = arena.phase === PHASE.LIVE ? fields.buttons | 0 : 0;
         cmd.yaw = wrapAngle(fields.yaw);
         cmd.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, fields.pitch));
-        cmd.slot = fields.slot === 1 ? 1 : 0;
+        cmd.slot = arena.forceSlot >= 0 ? arena.forceSlot : cmdSlot(fields.slot);
         cmd.rt = arena.time;
         if (!body.state.alive) continue;
         const out = resetSimOut(body.out);
@@ -137,7 +141,7 @@ function createArena({ mode = 'ffa', seed = 1, navReady = true } = {}) {
         const s = b.state;
         views.push({
           id: s.id, team: s.team, alive: s.alive, x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, yaw: s.yaw, pitch: s.pitch,
-          crouchT: s.crouchT, health: s.health, weaponId: s.weapons[s.slot], protected: s.spawnProt > 0, firing: arena.time < b.firingUntil,
+          crouchT: s.crouchT, health: s.health, weaponId: heldWeaponId(s), protected: s.spawnProt > 0, firing: arena.time < b.firingUntil,
         });
       }
       return views;
@@ -401,6 +405,60 @@ test('a silent, motionless enemy in the open is still found: by a veteran soon, 
     found[difficulty] = sum / n;
   }
   assert.ok(found.veteran <= found.recruit, `a veteran finds it sooner (${found.veteran.toFixed(1)} s) than a recruit (${found.recruit.toFixed(1)} s)`);
+});
+
+test('a bot whose body is held on the knife slot keeps thinking: no fault, and no slash or stab by accident', { skip }, () => {
+  // Brains never ask for slot 2, so a bot holds the knife only until its gun is back up. Here
+  // the cmd keeps it on the knife for the whole run: in a fight, after losing the enemy, roaming.
+  const arena = duel('veteran', { seed: 8 });
+  arena.forceSlot = KNIFE_SLOT;
+  const body = arena.bodies.get(1);
+  const brain = body.brain;
+  body.state.slot = KNIFE_SLOT;
+  body.state.switchTimer = 0;
+  let knifeTicks = 0;
+  const check = (where) => (b, fields) => {
+    assertFields(fields, `${where} at tick ${arena.tick}`);
+    assert.equal(brain.faults, 0, `${where}: ${brain.bot.lastError && brain.bot.lastError.stack}`);
+    if (b.state.slot !== KNIFE_SLOT) return;
+    knifeTicks++;
+    // With the knife out, FIRE is a slash and ADS a stab: only V (the quick melee) is the bot's.
+    assert.equal(fields.buttons & (BUTTON.FIRE | BUTTON.ADS | BUTTON.RELOAD), 0, `${where}: no fire, aim or reload on the knife (tick ${arena.tick})`);
+  };
+  arena.run(1500, check('in the fight'));
+  arena.sight = 'never';
+  arena.noisy = 0;
+  arena.run(900, check('after the fight'));
+  // A hurt bot with a spent magazine: the fight it loses sends it looking for cover.
+  arena.sight = 'world';
+  arena.noisy = 2;
+  arena.run(300, check('back in the fight'));
+  body.state.health = 40;
+  body.state.ammo[0] = 1;
+  arena.sight = 'never';
+  arena.noisy = 0;
+  arena.run(1500, check('hurt, roaming'));
+  assert.equal(body.state.slot, KNIFE_SLOT, 'held on the knife the whole time');
+  assert.ok(knifeTicks >= 4000, `${knifeTicks} ticks on the knife`);
+  assert.equal(body.log.blindFire, 0);
+  assert.equal(brain.faults, 0);
+  // A fight that ends in the open, before any cover was taken: the brain weighs up what comes next.
+  const open = duel('recruit', { seed: 3 });
+  open.forceSlot = KNIFE_SLOT;
+  const ob = open.bodies.get(1);
+  ob.state.slot = KNIFE_SLOT;
+  ob.state.switchTimer = 0;
+  for (let i = 0; i < 900 && ob.brain.bot.fightId === 0; i++) open.step();
+  assert.notEqual(ob.brain.bot.fightId, 0, 'it took the enemy on');
+  assert.notEqual(ob.brain.bot.errand, ERRAND.COVER, 'still in the open');
+  open.sight = 'never';
+  open.noisy = 0;
+  open.run(600, (b, fields) => {
+    assertFields(fields, `after a fight in the open at tick ${open.tick}`);
+    assert.equal(ob.brain.faults, 0, `after a fight in the open: ${ob.brain.bot.lastError && ob.brain.bot.lastError.stack}`);
+    assert.equal(fields.buttons & (BUTTON.FIRE | BUTTON.ADS | BUTTON.RELOAD), 0);
+  });
+  assert.equal(ob.brain.bot.fightId, 0, 'the fight is over');
 });
 
 test('dead, or before the match is live: no buttons at all', { skip }, () => {

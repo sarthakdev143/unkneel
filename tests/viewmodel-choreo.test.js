@@ -5,11 +5,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WEAPON_LIST, WEAPONS, MELEE } from '../shared/weapons.js';
-import { BUTTON, DT, RELOAD } from '../shared/constants.js';
+import { BUTTON, DT, RELOAD, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
 import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
-import { createPlayerState, resetForSpawn, createInputCmd, createSimOut, resetSimOut } from '../shared/playerState.js';
+import { createPlayerState, resetForSpawn, createInputCmd, createSimOut, resetSimOut, heldWeaponId } from '../shared/playerState.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { reloadPlan } from '../client/src/view/reloads.js';
 import { evalTrack, evalScalar, spring, springStep } from '../client/src/view/mathx.js';
@@ -33,7 +33,7 @@ function view(state) {
   return {
     active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: state.yaw, pitch: state.pitch, fov: 60, speed: 0,
     adsProgress: state.adsProgress, crouchT: state.crouchT, onGround: state.onGround, sprinting: state.sprinting, sliding: state.sliding,
-    weaponId: state.weapons[state.slot], health: 100,
+    weaponId: heldWeaponId(state), health: 100,
   };
 }
 
@@ -122,6 +122,65 @@ test('the state sampler follows the real sim through a reload, a cycle and a kni
   sampleState(S, st, view(st), 1);
   assert.equal(S.act, ACT.DRAW);
   assert.equal(S.switchU, 0);
+});
+
+test('sampling the knife slot through draw, idle and both attacks never throws', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
+  // Until the knife has its own first-person animation (and a sample of its own), the rig draws
+  // nothing while it is in the hands: the sample is not valid, so no gun is drawn either.
+  const world = pad();
+  const st = createPlayerState(1);
+  const cmd = createInputCmd();
+  const out = createSimOut();
+  const S = createSample();
+  resetForSpawn(st, 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  st.switchTimer = 0;
+  st.spawnProt = 0;
+  const step = (buttons, slot) => {
+    cmd.seq += 1;
+    cmd.buttons = buttons;
+    cmd.slot = slot;
+    resetSimOut(out);
+    stepPlayer(st, cmd, world, DT, out);
+  };
+  const seen = new Set();
+  /** Sample as the game does (the view names what is in the hands) and as a stale frame that still names the gun. */
+  const sample = () => {
+    for (const alpha of [0, 0.5, 1]) {
+      sampleState(S, st, view(st), alpha);
+      if (st.slot === KNIFE_SLOT) assert.equal(S.valid, false, 'nothing of a gun is drawn with the knife in the hands');
+      else assert.ok(S.valid && S.weaponId === 'kr7' && Number.isFinite(S.ammo), 'the gun until it is put away');
+      sampleState(S, st, { ...view(st), weaponId: 'kr7' }, alpha);
+      assert.ok(S.valid && Number.isFinite(S.ammo) && Number.isFinite(S.reserve) && Number.isFinite(S.switchU), 'a stale frame stays finite');
+      if (st.slot === KNIFE_SLOT) assert.equal(S.act, ACT.IDLE, 'a stale frame holds the gun at rest');
+    }
+    if (st.slot === KNIFE_SLOT) {
+      if (st.switchTimer > 0) seen.add(st.nextSlot >= 0 ? 'holster' : 'draw');
+      else if (st.meleeTimer > 0) seen.add(st.meleeKind === MELEE_KIND.STAB ? 'stab' : 'slash');
+      else seen.add('idle');
+    }
+  };
+  // The gun goes down and the knife comes up.
+  for (let i = 0; i < Math.ceil((WEAPONS.kr7.holsterTime + MELEE.drawTime) / DT) + 10; i++) {
+    step(0, KNIFE_SLOT);
+    sample();
+  }
+  assert.equal(st.slot, KNIFE_SLOT, 'the knife is out');
+  // A slash, then a stab, each through its whole cooldown.
+  for (const [button, attack] of [[BUTTON.FIRE, MELEE.slash], [BUTTON.ADS, MELEE.stab]]) {
+    step(button, KNIFE_SLOT);
+    sample();
+    for (let i = 0; i < Math.ceil(attack.cooldown / DT) + 2; i++) {
+      step(0, KNIFE_SLOT);
+      sample();
+    }
+  }
+  // And back to the gun: the knife goes down first.
+  for (let i = 0; i < Math.ceil((MELEE.holsterTime + WEAPONS.kr7.drawTime) / DT) + 2; i++) {
+    step(0, 0);
+    sample();
+  }
+  assert.equal(st.slot, 0);
+  assert.deepEqual([...seen].sort(), ['draw', 'holster', 'idle', 'slash', 'stab']);
 });
 
 test('the sampler lowers the weapon into the sprint pose for the whole of a mantle', () => {

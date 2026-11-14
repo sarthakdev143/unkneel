@@ -978,7 +978,7 @@
  * @property {boolean} onGround
  * @property {boolean} sprinting
  * @property {boolean} sliding
- * @property {WeaponId} weaponId
+ * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId of the predicted state ('knife' while the knife is out)
  * @property {number} health
  */
 /**
@@ -1083,7 +1083,7 @@
  * @property {number} pitch
  * @property {number} crouchT
  * @property {number} health
- * @property {WeaponId} weaponId
+ * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId ('knife' while the knife is out)
  * @property {boolean} protected  spawn protection is active: immune to every damage except fall / world, and bullets pass through
  * @property {boolean} firing     fired within FIRING_FLAG_MS
  */

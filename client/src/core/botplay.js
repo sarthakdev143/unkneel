@@ -3,6 +3,7 @@
 // and events without a human at the keyboard.
 
 import { BUTTON, RAY } from '../../../shared/constants.js';
+import { heldGunDef } from '../../../shared/playerState.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { mulberry32 } from '../../../shared/math.js';
 
@@ -66,7 +67,8 @@ export function createBotplay(ctx) {
       restUntil = burstUntil + 1.2 + rng() * 2;
     }
     const state = game.getLocalState?.();
-    if (state && state.ammo[state.slot] === 0) out.buttons |= BUTTON.RELOAD;
+    // A gun with an empty magazine reloads (the knife has none: heldGunDef is null).
+    if (state && heldGunDef(state) && state.ammo[state.slot] === 0) out.buttons |= BUTTON.RELOAD;
     if (t >= jumpAt) {
       jumpAt = t + 5 + rng() * 6;
       out.buttons |= BUTTON.JUMP;

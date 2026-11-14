@@ -1342,7 +1342,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} onGround
  * @property {boolean} sprinting
  * @property {boolean} sliding
- * @property {WeaponId} weaponId
+ * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId of the predicted state ('knife' while the knife is out)
  * @property {number} health
  */
 /**
@@ -1447,7 +1447,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} pitch
  * @property {number} crouchT
  * @property {number} health
- * @property {WeaponId} weaponId
+ * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId ('knife' while the knife is out)
  * @property {boolean} protected  spawn protection is active: immune to every damage except fall / world, and bullets pass through
  * @property {boolean} firing     fired within FIRING_FLAG_MS
  */
@@ -2617,6 +2617,11 @@ Bots act through input only: aim by returning `yaw` / `pitch`, shoot with `BUTTO
 server applies `recoilKick`-free cmds; a brain SHOULD add its own aim error and recoil
 compensation lag so it is never perfectly accurate.
 
+The brains choose slot 0 or 1, never the knife: their knife is `BUTTON.MELEE` (the quick melee, from
+any weapon). The gun in the hands is read through `heldGunDef(self)`, which is `null` while the knife
+is out (until the gun is back up). On those ticks a brain presses neither `FIRE` (the slash), `ADS`
+(the stab) nor `RELOAD`.
+
 Warm-up never blocks the shared loop: `prepareBots` only starts the work. The nav grid is built in
 slices of at most 2 ms, driven from the brains' `think()` calls (or a `setTimeout` chain), cached
 per `mapDef.hash` so a second match on the same map costs nothing, and until it is ready a brain
@@ -2992,8 +2997,9 @@ emits no `INPUT_ACTION` at all and prevents no default: keys belong to the UI.
 **Latches.** Toggle settings (`adsToggle`, `crouchToggle`) are resolved inside `input`; the sim
 only ever sees held bits. `input` clears both toggle latches on `LOCAL_DIED`, on `LOCAL_SPAWNED`
 and whenever its mode leaves `'game'`; a SPRINT press clears them too (so a toggled aim or crouch
-never blocks sprinting). `getDesiredSlot()` reflects 1 / 2 / wheel / Q (last weapon) and is reset
-to 0 by `game` when the local player dies and again on every local spawn (`setDesiredSlot(0)`).
+never blocks sprinting). `getDesiredSlot()` (0, 1 or `KNIFE_SLOT`) reflects 1 / 2 / 3 / next /
+previous / Q (last weapon) and is reset to 0 by `game` when the local player dies and again on every
+local spawn (`setDesiredSlot(0)`).
 
 ---
 
@@ -3209,16 +3215,18 @@ update(frame)
 getMode() -> 'game' | 'ui' | 'chat'                       // 7.7
 getButtons() -> number                                     // BUTTON bits held now OR pressed since the previous call (press latch, below); 0 unless mode is 'game'
 consumeLook(out: {dx, dy}) -> out                          // mouse counts since the last call (dy > 0 = moved down); zeros unless 'game'
-getDesiredSlot() -> 0 | 1 ;  setDesiredSlot(slot)
+getDesiredSlot() -> 0 | 1 | 2 ;  setDesiredSlot(slot)       // 2 = KNIFE_SLOT; setDesiredSlot takes cmdSlot(slot): anything else is 0
 isPointerLocked() -> boolean ;  requestPointerLock() ;  exitPointerLock()
 isDown(action) -> boolean                                  // held UI actions, e.g. 'scoreboard'
 getBindings() -> Array<{ action, label, keys: string[] }>  // display order, for the Controls screen
-setOverride(fn | null)                                     // dev: fn(frame) -> { buttons, dx, dy, slot } replaces the devices (botplay)
+setOverride(fn | null)                                     // dev: fn(frame) -> { buttons, dx, dy, slot } replaces the devices (botplay); slot through cmdSlot
 ```
 
 Bindings (fixed): `W A S D` move · mouse look · `LMB` fire · `RMB` aim · `Shift` sprint ·
-`Ctrl` / `C` crouch (slide while sprinting) · `Space` jump · `R` reload · `1` / `2` / wheel switch ·
-`Q` last weapon · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
+`Ctrl` / `C` crouch (slide while sprinting) · `Space` jump · `R` reload · `1` primary · `2` sidearm ·
+`3` knife (`KNIFE_SLOT`) · wheel down / up next / previous weapon (primary → sidearm → knife,
+wrapping; every slot always holds something, so none is skipped) · `Q` last weapon (the slot held
+before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
 `Enter` chat (all) · `Y` chat (team) · `L` loadout (while dead or before the round) · `Esc` pause ·
 `M` mute (core toggles the `muted` setting itself). In `'game'` mode `preventDefault` is applied to
 every bound key. Listener phase, editable targets and which actions fire in which mode are pinned
@@ -3699,7 +3707,9 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   `def.recoil` and `def.weight`), bolt / slide reciprocation per shot, `LAND` dip, `JUMP` lift,
   `LOCAL_DRY_FIRE` click, look-lag sway from view angle deltas, walk bob from
   `LocalView.speed`, idle breathing.
-- Hidden when `!LocalView.firstPerson` or `ctx.game.getScopeOverlay() > 0.5`.
+- Hidden when `!LocalView.firstPerson` or `ctx.game.getScopeOverlay() > 0.5`. With the knife in the
+  hands (`LocalView.weaponId === 'knife'`, which has no `WeaponDef`) it draws nothing, so no gun is
+  shown; the gun is drawn through its holster and from its draw on.
 - Lighting: calls `ctx.engine.setViewLight(sun, sky)` each frame using
   `ctx.environment?.getSkyVisibility(eye)` so the weapon darkens indoors.
 - Own FOV: 55° vertical at the hip, blending per weapon while aiming so the sight picture matches
@@ -3967,7 +3977,7 @@ changes. Elements and their sources:
 |---|---|
 | Scope overlay (first child of the layer): two stacked parts. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). **Scope tube / lens vignette**: the only part that moves, translated by `px = tan(sway) / tan(LocalView.fov / 2) × canvasHeight / 2` per axis, clamped to ±4% of the canvas height | `getScopeOverlay()` as opacity; `ctx.viewmodel?.getSway()` (radians) and `LocalView.fov` for the tube offset |
 | Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
-| Ammo `mag / reserve`, weapon name, fire mode | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `WEAPONS[id].name / fireModeLabel` |
+| Ammo `mag / reserve`, weapon name, fire mode | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
 | Equipment counts | `lethalCount`, `tacticalCount`, `tactical` |
 | Crosshair (gap from spread; hidden while aiming, sprinting, dead, or scoped; red on an enemy) | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()` |
 | Hitmarker (white; red when `fatal`; distinct for `headshot`) | `HIT_DEALT` |

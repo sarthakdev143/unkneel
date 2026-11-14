@@ -12,6 +12,7 @@
 
 import { BUTTON, RELOAD } from '../../shared/constants.js';
 import { WEAPONS } from '../../shared/weapons.js';
+import { heldGunDef } from '../../shared/playerState.js';
 import { eyeHeight, chestHeight, headHeight } from '../../shared/pose.js';
 import { getRole } from './skill.js';
 import { ROUTE } from './nav/route.js';
@@ -65,11 +66,12 @@ function considerCover(bot, me, seen, dist, now) {
     }
   }
   if (now < bot.coverRetryAt) return;
-  const def = WEAPONS[me.weapons[me.slot]];
+  /** The gun in the hands (null with the knife out: no magazine to worry about). */
+  const def = heldGunDef(me);
   let why = COVER.NONE;
   // Up close a fight is finished one way or the other; at range there is time to think better of it.
   if (me.health < skill.coverHealth + (dist > 14 ? 24 : 0) && now - senses.hurtAt < 2500) why = COVER.HURT;
-  else if (bot.gun.slot === me.slot && dist > 7 && me.reserve[me.slot] > 0) {
+  else if (def !== null && bot.gun.slot === me.slot && dist > 7 && me.reserve[me.slot] > 0) {
     // Nothing in the weapon (or a long reload under way) and nothing else worth drawing:
     // not a thing to do standing in the open, unless the knife can finish it.
     const dry = me.ammo[me.slot] === 0 && def.reloadTime + def.shellTime > 1.2;
@@ -233,7 +235,8 @@ export function fight(bot, me, target, now, dt) {
   if (considerGrenade(bot, me, seen, dist, sees, now)) return;
 
   // ---- stance ----------------------------------------------------------------
-  const def = WEAPONS[me.weapons[me.slot]];
+  // The gun in the hands; with the knife out, the gun the bot is bringing up (brains never choose the knife).
+  const def = heldGunDef(me) || WEAPONS[me.weapons[bot.gun.slot]];
   const role = getRole(def.id);
   if (now >= bot.styleAt) {
     bot.styleAt = now + 260 + rnd() * 240;

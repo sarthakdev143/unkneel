@@ -7,7 +7,7 @@
 import { createEventBus } from '../../../../shared/events.js';
 import { BUTTON, DT, EQUIP_PHASE } from '../../../../shared/constants.js';
 import { stepPlayer } from '../../../../shared/sim/playerSim.js';
-import { createPlayerState, copyPlayerState, resetForSpawn, createInputCmd, createSimOut, resetSimOut } from '../../../../shared/playerState.js';
+import { createPlayerState, copyPlayerState, resetForSpawn, createInputCmd, createSimOut, resetSimOut, heldWeaponId } from '../../../../shared/playerState.js';
 import { createSimEventEmitter } from '../../../../shared/simEvents.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { DEFAULT_LOADOUT, sanitizeLoadout } from '../../../../shared/loadouts.js';
@@ -159,7 +159,6 @@ export function createDriver(stageCtx, opts) {
     prev.z = 0;
     if (cur.lethalCount === 0 && cur.equipPhase === EQUIP_PHASE.NONE) cur.lethalCount = EQUIPMENT.frag.count;
     time += DT;
-    const d = WEAPONS[cur.weapons[cur.slot]];
     view.y = cur.y + eyeHeight(cur.crouchT);
     view.yaw = input.yaw;
     view.pitch = input.pitch;
@@ -169,7 +168,7 @@ export function createDriver(stageCtx, opts) {
     view.onGround = cur.onGround;
     view.sprinting = cur.sprinting;
     view.sliding = cur.sliding;
-    view.weaponId = d.id;
+    view.weaponId = heldWeaponId(cur);
     frame.time = time;
     frame.now = time * 1000;
     frame.frame += 1;
@@ -180,7 +179,7 @@ export function createDriver(stageCtx, opts) {
     getLocalView: () => view,
     getScopeOverlay() {
       const d = WEAPONS[view.weaponId];
-      return d.scopeOverlay ? smoothstep(0.85, 1, view.adsProgress) : 0;
+      return d && d.scopeOverlay ? smoothstep(0.85, 1, view.adsProgress) : 0;
     },
   };
   /** The stage ctx with this driver as the game and its own event bus. */

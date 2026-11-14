@@ -78,9 +78,11 @@ export function createHints(hud) {
   function pick(S) {
     const s = S.state;
     // Only in a live round: before it, the countdown has this place and no weapon works anyway.
-    if (!S.alive || !s || !S.def || S.phase !== PHASE.LIVE) return NONE;
+    if (!S.alive || !s || S.phase !== PHASE.LIVE) return NONE;
     if (s.equipPhase === EQUIP_PHASE.COOK && s.equipKind === EQUIP_KIND.LETHAL) return COOK;
     if (s.spawnProt > 0) return PROTECT;
+    // The rest is about the magazine of the gun in the hands: none with the knife out (S.def null).
+    if (!S.def) return NONE;
     if (s.reloadPhase !== RELOAD.NONE) return RELOADING;
     if (s.nextSlot >= 0 || s.switchTimer > 0) return NONE;
     const mag = s.ammo[s.slot];

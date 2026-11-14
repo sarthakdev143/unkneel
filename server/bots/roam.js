@@ -8,6 +8,7 @@
 
 import { BUTTON, RAY } from '../../shared/constants.js';
 import { WEAPONS } from '../../shared/weapons.js';
+import { heldGunDef } from '../../shared/playerState.js';
 import { createRayHit } from '../../shared/sim/world.js';
 import { angleDiff } from '../../shared/math.js';
 import { getRole } from './skill.js';
@@ -225,7 +226,8 @@ export function settleInCover(bot, me, now) {
  */
 export function popUp(bot, me, now) {
   const rnd = bot.api.random;
-  const loading = me.reloadPhase !== 0 || me.ammo[me.slot] === 0;
+  // Nothing to shoot with yet: a reload, an empty magazine, or the knife until the gun is back up.
+  const loading = me.reloadPhase !== 0 || heldGunDef(me) === null || me.ammo[me.slot] === 0;
   const hurt = me.health < 55 && now - bot.senses.hurtAt < 5500;
   if (loading || hurt) {
     bot.popUp = false;
@@ -289,8 +291,9 @@ function hold(bot, me, now, dt) {
     const sweep = Math.sin(bot.scanPhase) * 0.5 + Math.sin(bot.scanPhase * 2.3) * 0.12;
     if (now < bot.lookUntil) lookAtPoint(bot, me, dt);
     else aim.look(bot.holdYaw + sweep, -0.02, dt, 0.6);
-    const def = WEAPONS[me.weapons[me.slot]];
-    if (getRole(def.id).scoped || def.adsZoom >= 2.5) bot.buttons |= BUTTON.ADS;
+    // Sights up for a scoped or long-zoom gun; never with the knife out, whose ADS button is the stab.
+    const def = heldGunDef(me);
+    if (def !== null && (getRole(def.id).scoped || def.adsZoom >= 2.5)) bot.buttons |= BUTTON.ADS;
   }
   bot.crouch = bot.holdCrouch;
   if (now < bot.holdUntil) return;

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createInput } from '../client/src/core/input.js';
 import { bindingConflicts, cleanBindings, cycleSlot, defaultBindings } from '../client/src/core/bindings.js';
 import { EV, createEventBus } from '../shared/events.js';
-import { BUTTON } from '../shared/constants.js';
+import { BUTTON, KNIFE_SLOT } from '../shared/constants.js';
 
 function target() {
   const handlers = {};
@@ -381,7 +381,7 @@ test('rebinding: keys, the wheel and defaults', () => {
     h.events.emit(EV.SETTINGS_CHANGED, { key: k, value: v });
   };
   h.lock();
-  // The wheel toggles between the two weapons, in either direction.
+  // The wheel steps through the weapons (down: next).
   h.canvas.fire('wheel', { deltaY: 100, target: h.canvas });
   assert.equal(h.input.getDesiredSlot(), 1);
   const taken = h.input.setBinding('jump', 0, 'KeyC');
@@ -438,9 +438,9 @@ test('the wheel: up and down are separate keys', () => {
   const d = defaultBindings();
   assert.deepEqual([d.nextWeapon, d.prevWeapon, d.swap], [['WheelDown'], ['WheelUp'], ['KeyQ']]);
   h.canvas.fire('wheel', { deltaY: -120, target: h.canvas });
-  assert.equal(h.input.getDesiredSlot(), 1, 'wheel up is previous: 0 wraps to 1');
+  assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, 'wheel up is previous: 0 wraps to the knife');
   h.canvas.fire('wheel', { deltaY: -120, target: h.canvas });
-  assert.equal(h.input.getDesiredSlot(), 1, 'a second event inside WHEEL_GAP_MS changes nothing');
+  assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, 'a second event inside WHEEL_GAP_MS changes nothing');
   const d2 = harness();
   d2.lock();
   d2.canvas.fire('wheel', { deltaY: 120, target: d2.canvas });
@@ -457,6 +457,48 @@ test('the wheel: up and down are separate keys', () => {
   r2.canvas.fire('wheel', { deltaY: 120, target: r2.canvas });
   assert.equal(r2.input.getDesiredSlot(), 1);
   assert.equal(r2.input.getButtons() & BUTTON.RELOAD, 0, 'WheelDown does not reload');
+});
+
+test('3 draws the knife; next and previous cycle primary, sidearm, knife; Q returns to the last one', () => {
+  const h = harness();
+  h.lock();
+  const press = (code) => {
+    h.key(code);
+    h.up(code);
+  };
+  assert.deepEqual(defaultBindings().weapon3, ['Digit3']);
+  const row = h.input.getBindings().find((r) => r.action === 'weapon3');
+  assert.deepEqual([row.label, row.group, row.keys], ['Melee weapon', 'combat', ['3']]);
+  press('Digit3');
+  assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, '3 draws the knife');
+  press('KeyQ');
+  assert.equal(h.input.getDesiredSlot(), 0, 'Q: back to the primary it came from');
+  press('KeyQ');
+  assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, 'Q again: the knife');
+  // Next and previous on keys too (the wheel keeps a gap between two changes).
+  h.input.setBinding('nextWeapon', 1, 'KeyN');
+  h.input.setBinding('prevWeapon', 1, 'KeyB');
+  press('Digit1');
+  const walk = (code) => [0, 1, 2, 3].map(() => (press(code), h.input.getDesiredSlot()));
+  assert.deepEqual(walk('KeyN'), [1, KNIFE_SLOT, 0, 1], 'next: primary, sidearm, knife, primary');
+  assert.deepEqual(walk('KeyB'), [0, KNIFE_SLOT, 1, 0], 'previous: the other way round');
+  press('KeyQ');
+  assert.equal(h.input.getDesiredSlot(), 1, 'Q after cycling: the slot held just before');
+  press('Digit3');
+  h.canvas.fire('wheel', { deltaY: 120, target: h.canvas });
+  assert.equal(h.input.getDesiredSlot(), 0, 'wheel down from the knife wraps to the primary');
+  // Game code and the dev override may ask for the knife; anything else is the primary (cmdSlot).
+  for (const [asked, slot] of [[KNIFE_SLOT, KNIFE_SLOT], [1, 1], [7, 0], [-1, 0], ['2', 0], [null, 0]]) {
+    h.input.setDesiredSlot(asked);
+    assert.equal(h.input.getDesiredSlot(), slot, `setDesiredSlot(${asked})`);
+  }
+  let overrideSlot = KNIFE_SLOT;
+  h.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: overrideSlot }));
+  h.input.update({});
+  assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, 'the override reaches the knife');
+  overrideSlot = 5;
+  h.input.update({});
+  assert.equal(h.input.getDesiredSlot(), 0, 'an override slot out of range is the primary');
 });
 
 test('swap is the last slot used', () => {
