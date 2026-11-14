@@ -777,6 +777,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} onGround
  * @property {boolean} crouched       hull is at crouch height (true while sliding)
  * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
+ * @property {number} lean            −1 left .. 1 right: blend progress after the wall clamp; leanAmount() of it is the eased offset (CONTRACT 5.2 rule 14)
  * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
  * @property {boolean} tacSprinting    tactical sprint is active (sprinting, or airborne out of one)
  * @property {number} stamina         0..1 sprint pool (CONTRACT 5.2 rule 13), full = 1
@@ -1515,7 +1516,8 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **5**: the stamina pool
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **6**: lean (`lean` in `self`
+  after `crouchT`, `BUTTON.LEAN_LEFT` / `LEAN_RIGHT`); 5 was the stamina pool
   (`stamina`, `staminaDelay`, `winded` in `self`, replacing `tacCharge`) and `airTime` (after
   `fallPeakY`, for the landing slow-down); 4 was the melee press
   buffer, `meleeBuffer` at the end of `self`; 3 was the knife, i.e. cmd `slot` 2, `KNIFE_WIRE_INDEX`
@@ -1615,7 +1617,7 @@ same way, so a vanished client never lingers as a ghost.
   client recovers with its next message) and one rate-limit violation is counted (so a client
   that skips numbers to pick favourable spread seeds is disconnected). Implemented once, as
   `pushCmds` in `shared/cmdQueue.js`.
-- `buttons`: `BUTTON` bits (14 bits, `BUTTON_MASK` = 16383).
+- `buttons`: `BUTTON` bits (16 bits, `BUTTON_MASK` = 65535).
 - `yaw`, `pitch`: radians, **rounded to `ANGLE_DECIMALS` (5) decimals by the client before it
   predicts with them** (`roundTo(wrapAngle(yaw), 5)`, `roundTo(clamp(pitch, ±PITCH_LIMIT), 5)`), so
   both sides step with bit-identical numbers. The server re-wraps / clamps (`readCmd`), which
@@ -1662,31 +1664,32 @@ same way, so a vanished client never lingers as a ghost.
 
 | # | field | kind | # | field | kind | # | field | kind |
 |---|---|---|---|---|---|---|---|---|
-| 0 | `id` | `n` | 23 | `slideCooldown` | `n` | 48–49 | `reserve` | `n2` |
-| 1 | `team` | `n` | 24 | `slideDirX` | `n` | 50 | `fireCooldown` | `n` |
-| 2 | `alive` | `b` | 25 | `slideDirZ` | `n` | 51 | `fireBuffer` | `n` |
-| 3 | `health` | `n` | 26 | `mantleTimer` | `n` | 52 | `sprintOutTimer` | `n` |
-| 4 | `spawnProt` | `n` | 27 | `mantleTotal` | `n` | 53 | `adsProgress` | `n` |
-| 5 | `x` | `n` | 28 | `mantleX0` | `n` | 54 | `aiming` | `b` |
-| 6 | `y` | `n` | 29 | `mantleY0` | `n` | 55 | `bloom` | `n` |
-| 7 | `z` | `n` | 30 | `mantleZ0` | `n` | 56 | `burstShots` | `n` |
-| 8 | `vx` | `n` | 31 | `mantleX1` | `n` | 57 | `burstTimer` | `n` |
-| 9 | `vy` | `n` | 32 | `mantleY1` | `n` | 58 | `cycleTimer` | `n` |
-| 10 | `vz` | `n` | 33 | `mantleZ1` | `n` | 59 | `reloadPhase` | `n` |
-| 11 | `yaw` | `n` | 34 | `fallPeakY` | `n` | 60 | `reloadTimer` | `n` |
-| 12 | `pitch` | `n` | 35 | `airTime` | `n` | 61 | `reloadEmpty` | `b` |
-| 13 | `onGround` | `b` | 36 | `stepDist` | `n` | 62 | `reloadInserted` | `b` |
-| 14 | `crouched` | `b` | 37 | `groundSurface` | `n` | 63 | `lethalCount` | `n` |
-| 15 | `crouchT` | `n` | 38 | `prevButtons` | `n` | 64 | `tacticalCount` | `n` |
-| 16 | `sprinting` | `b` | 39 | `lastSeq` | `n` | 65 | `equipPhase` | `n` |
-| 17 | `tacSprinting` | `b` | 40–41 | `weapons` | `w2` | 66 | `equipKind` | `n` |
-| 18 | `stamina` | `n` | 42 | `tactical` | `e` | 67 | `equipTimer` | `n` |
-| 19 | `staminaDelay` | `n` | 43 | `slot` | `n` | 68 | `cookTimer` | `n` |
-| 20 | `winded` | `b` | 44 | `nextSlot` | `n` | 69 | `meleeTimer` | `n` |
-| 21 | `sliding` | `b` | 45 | `switchTimer` | `n` | 70 | `meleeKind` | `n` |
-| 22 | `slideTimer` | `n` | 46–47 | `ammo` | `n2` | 71 | `meleeBuffer` | `n` |
+| 0 | `id` | `n` | 24 | `slideCooldown` | `n` | 51 | `fireCooldown` | `n` |
+| 1 | `team` | `n` | 25 | `slideDirX` | `n` | 52 | `fireBuffer` | `n` |
+| 2 | `alive` | `b` | 26 | `slideDirZ` | `n` | 53 | `sprintOutTimer` | `n` |
+| 3 | `health` | `n` | 27 | `mantleTimer` | `n` | 54 | `adsProgress` | `n` |
+| 4 | `spawnProt` | `n` | 28 | `mantleTotal` | `n` | 55 | `aiming` | `b` |
+| 5 | `x` | `n` | 29 | `mantleX0` | `n` | 56 | `bloom` | `n` |
+| 6 | `y` | `n` | 30 | `mantleY0` | `n` | 57 | `burstShots` | `n` |
+| 7 | `z` | `n` | 31 | `mantleZ0` | `n` | 58 | `burstTimer` | `n` |
+| 8 | `vx` | `n` | 32 | `mantleX1` | `n` | 59 | `cycleTimer` | `n` |
+| 9 | `vy` | `n` | 33 | `mantleY1` | `n` | 60 | `reloadPhase` | `n` |
+| 10 | `vz` | `n` | 34 | `mantleZ1` | `n` | 61 | `reloadTimer` | `n` |
+| 11 | `yaw` | `n` | 35 | `fallPeakY` | `n` | 62 | `reloadEmpty` | `b` |
+| 12 | `pitch` | `n` | 36 | `airTime` | `n` | 63 | `reloadInserted` | `b` |
+| 13 | `onGround` | `b` | 37 | `stepDist` | `n` | 64 | `lethalCount` | `n` |
+| 14 | `crouched` | `b` | 38 | `groundSurface` | `n` | 65 | `tacticalCount` | `n` |
+| 15 | `crouchT` | `n` | 39 | `prevButtons` | `n` | 66 | `equipPhase` | `n` |
+| 16 | `lean` | `n` | 40 | `lastSeq` | `n` | 67 | `equipKind` | `n` |
+| 17 | `sprinting` | `b` | 41–42 | `weapons` | `w2` | 68 | `equipTimer` | `n` |
+| 18 | `tacSprinting` | `b` | 43 | `tactical` | `e` | 69 | `cookTimer` | `n` |
+| 19 | `stamina` | `n` | 44 | `slot` | `n` | 70 | `meleeTimer` | `n` |
+| 20 | `staminaDelay` | `n` | 45 | `nextSlot` | `n` | 71 | `meleeKind` | `n` |
+| 21 | `winded` | `b` | 46 | `switchTimer` | `n` | 72 | `meleeBuffer` | `n` |
+| 22 | `sliding` | `b` | 47–48 | `ammo` | `n2` |  |  |  |
+| 23 | `slideTimer` | `n` | 49–50 | `reserve` | `n2` |  |  |  |
 
-Total wire length: 72 elements.
+Total wire length: 73 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -1882,9 +1885,12 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
 1. **Wish direction** from FORWARD/BACK/LEFT/RIGHT relative to `cmd.yaw`, normalised. Target
    speed = `moveSpeed(def, sprinting, crouched, adsProgress)` (`shared/ballistics.js`; `def =
    heldGunDef(state)`, `null` with the knife out, which moves at `MELEE.speedMult`), times
-   `BACK_MULT` when moving backward (no forward component), times `STRAFE_MULT` for a pure strafe.
+   `BACK_MULT` when moving backward (no forward component), times `STRAFE_MULT` for a pure strafe,
+   times `LEAN_SPEED_MULT` on a ground tick (on the ground at the start of the tick) with a lean
+   direction held (rule 14).
 2. **Sprint** is active while: SPRINT and FORWARD held, BACK not held, on the ground (at the
-   start of the tick), not crouched, not sliding, FIRE and ADS not held, `fireBuffer <= 0` (a
+   start of the tick), not crouched, not sliding, FIRE and ADS not held, no lean key held
+   (`LEAN_BUTTONS`, rule 14: either key, both included; the same mask gates slide starts, rule 5), `fireBuffer <= 0` (a
    buffered trigger press keeps the player out of sprint until its shot has been released, 5.3
    rule 7), `reloadPhase === RELOAD.NONE`, `equipPhase === EQUIP_PHASE.NONE`, no melee swing
    (`isMeleeSwinging`), not winded (rule 13). Sprinting never blocks on `switchTimer`. **Sprint is a ground state:**
@@ -2009,11 +2015,45 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     ticks standing and 117 walking, so a sprint held through exhaustion walks for 171 ticks and
     sprints again by itself on the 172nd. The pool lives in `stepMovement` (one step at the end of
     every path, the mantle's included), so the server's idle steps refill it too.
+14. **Lean** (peek & fire): `BUTTON.LEAN_LEFT` / `LEAN_RIGHT` (`LEAN_BUTTONS` = both). The held
+    side is `leanDir = (LEAN_RIGHT ? 1 : 0) − (LEAN_LEFT ? 1 : 0)`: both keys cancel (no lean, no
+    slow-down, sprint still blocked). `state.lean` (−1 left .. 1 right) is the **linear blend
+    progress**, stored after the wall clamp; the geometry is eased through `shared/pose.js`:
+    - `leanAmount(lean)`: quadratic ease-in-out of `t = min(1, |lean|)` (`t < 0.5 ? 2t² : 1 −
+      2(1−t)²`), with the sign of `lean`; 0 for 0, NaN or a missing value.
+    - `leanOffset(out, yaw, lean)`: `a = leanAmount(lean)` along the right vector of yaw,
+      `(cos yaw, 0, −sin yaw)` from `detSinCos`: `out = (cos·LEAN_DIST·a, −LEAN_DROP·|a|,
+      −sin·LEAN_DIST·a)`; three exact zeros for `lean === 0`. A full right lean at yaw 0 is
+      `(+0.38, −0.04, 0)`; facing +X (yaw −π/2) it is `(0, −0.04, +0.38)`.
+    - `leanRoll(lean) = −(LEAN_ROLL_DEG·π/180)·leanAmount(lean)` radians, in the camera rig's
+      convention (positive raises the right side): a right lean rolls negative.
+    - `getEyePos(out, state)` adds `leanOffset(state.yaw, state.lean)` (a state without them reads 0),
+      so the shot and throw origin (5.3), the camera (7.6) and every hit test agree.
+
+    **Blend** (`stepLean`, after `blendCrouch` at every exit of `stepMovement`: both mantle
+    returns and the normal end). The gate is judged **after this tick's move**: `dir = onGround &&
+    !sliding && !sprinting ? leanDir : 0`; both mantle returns pass 0. Toward `dir` (from the
+    centre, or already on that side) `|lean|` grows by `dt / LEAN_IN_TIME`, snapping to 1 within
+    1e-9; otherwise a non-zero lean shrinks by `dt / LEAN_OUT_TIME` and stops at exactly 0. It
+    never crosses 0 within a tick: a side switch sits at 0 for one tick, then grows on the other
+    side. So no lean grows while sprinting, sliding, mantling or airborne, and each of them
+    returns the lean to the centre at the out rate (a jump keeps the key's intent: the lean grows
+    again from the landing tick). In ticks: held from the centre the lean is first 1 on the 10th
+    tick; released from 1 it is first exactly 0 on the 9th.
+
+    **Speed and stamina.** Rule 1's `LEAN_SPEED_MULT`. Leaning spends no stamina and `winded`
+    never blocks it; while a lean key blocks sprint the pool sees no sprint spend, so after
+    `STAMINA_DELAY` it refills at the rest or walk rate by speed. A running tactical sprint ends
+    on the tick a lean bit appears (it needs `sprinting`). Bots never press lean.
+
+    The lean lives in `stepMovement`, so the server's idle steps (buttons 0) relax it to 0 too.
+    `killPlayerState` zeroes it; a spawn starts at 0.
 
 Dead players are never passed to `stepMovement`. The server also calls `stepMovement` **alone**
 (no `stepWeapons`, `prevButtons` and `lastSeq` untouched) for the idle steps of a stalled player
 (6.3); it therefore MUST NOT depend on `stepWeapons` running in the same tick. The stamina pool
-(rule 13) is part of `stepMovement`, so a coasted body rests and refills it like a predicted one.
+(rule 13) and the lean (rule 14) are part of `stepMovement`, so a coasted body rests and refills
+the pool and relaxes the lean like a predicted one.
 
 **Exact tick counts.** Every timer in `movement.js` and `weaponSim.js` is compared with a
 tolerance of 1e-9, so a duration is exactly `ceil(seconds × 60)` ticks whatever float residue
@@ -2123,7 +2163,7 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
      `out.throwAction = { kind, origin, velocity = throwVelocity(yaw, pitch, eq, vx, vz), fuse }`
      where `fuse = eq.fuse - cookTimer` for the frag (≥ 0) and `eq.fuse` otherwise; the count
      drops by one; `equipPhase = RECOVER`, `equipTimer = 0`. **`origin` is
-     `throwOrigin(eye, yaw)` clamped into the thrower's own hull**: `x` and `z` to within
+     `throwOrigin(eye, yaw)` (`eye = getEyePos(state)`, the leaned eye) clamped into the thrower's own hull**: `x` and `z` to within
      `MOVE.HULL_HALF − (PROJECTILE_RADIUS + 0.01)` = 0.28 m of the feet axis, `y` to at most
      0.07 m under the hull top. Unclamped, the hand point is up to 0.39 m from the axis, and a
      grenade thrown while leaning on a wall would start inside the wall and be swallowed; the
@@ -2168,7 +2208,7 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
    produces exactly one shot when `SHELL_END` finishes. A shot happens when the trigger is
    active and: hands not busy, `reloadPhase === NONE`, not sprinting, `sprintOutTimer <= 0`,
    `fireCooldown <= 0`, `cycleTimer <= 0`, `ammo > 0`. Then, in this order:
-   `out.fired = true`; `out.shot = { weapon, weaponIndex, seq: cmd.seq, seed: shotSeed(state.id, cmd.seq), ox/oy/oz = getEyePos(state) (after this tick's movement), yaw: cmd.yaw, pitch: cmd.pitch, spread: currentSpread(state), pellets: def.pellets, burstIndex: burstShots, subTick: min(dt, max(0, -fireCooldown)) }`
+   `out.fired = true`; `out.shot = { weapon, weaponIndex, seq: cmd.seq, seed: shotSeed(state.id, cmd.seq), ox/oy/oz = getEyePos(state) (after this tick's movement; the leaned eye, 5.2 rule 14), yaw: cmd.yaw, pitch: cmd.pitch, spread: currentSpread(state), pellets: def.pellets, burstIndex: burstShots, subTick: min(dt, max(0, -fireCooldown)) }`
    (`subTick` = how long the weapon had already been ready when this tick fired it. Presenting a
    shot `dt − subTick` after its tick puts every round of a burst on the exact `fireInterval`
    grid; the first shot after a pause has `subTick = dt`, i.e. no delay at all. In whole ticks
@@ -4701,8 +4741,8 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 5
-SIM_REVISION = 3                // bump when simulation behaviour changes without a table change (4.1)
+PROTOCOL_VERSION = 6
+SIM_REVISION = 4                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
 SNAPSHOT_EVERY = 2
@@ -4725,8 +4765,9 @@ NAME_MAX = 16
 CHAT_MAX = 120
 ROOM_CODE_LENGTH = 5
 ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-BUTTON = {FORWARD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, SPRINT: 64, FIRE: 128, ADS: 256, RELOAD: 512, MELEE: 1024, LETHAL: 2048, TACTICAL: 4096, TAC_SPRINT: 8192}
-BUTTON_MASK = 16383
+BUTTON = {FORWARD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, SPRINT: 64, FIRE: 128, ADS: 256, RELOAD: 512, MELEE: 1024, LETHAL: 2048, TACTICAL: 4096, TAC_SPRINT: 8192, LEAN_LEFT: 16384, LEAN_RIGHT: 32768}
+BUTTON_MASK = 65535
+LEAN_BUTTONS = 49152            // BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT
 ANGLE_DECIMALS = 5
 CMD_QUEUE_MAX = 30
 CMD_CATCHUP_PER_TICK = 3
@@ -4739,7 +4780,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, FALL_GRAVITY_MULT: 1.3, LAND_SPEED_MULT: 0.82, LAND_SLOW_AIRTIME: 0.15, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, FALL_GRAVITY_MULT: 1.3, LAND_SPEED_MULT: 0.82, LAND_SLOW_AIRTIME: 0.15, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, LEAN_DIST: 0.38, LEAN_DROP: 0.04, LEAN_ROLL_DEG: 11, LEAN_IN_TIME: 0.16, LEAN_OUT_TIME: 0.14, LEAN_SPEED_MULT: 0.85, LEAN_HEAD_HALF: 0.15, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25

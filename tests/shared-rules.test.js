@@ -97,7 +97,7 @@ test('bullet-hole decals: NO_DECAL marks every solid whose faces are not what th
 test('build identity and the state fields the revised rules need', () => {
   assert.match(BUILD_ID, /^\d+\.\d+\.\d+\+[0-9a-f]{8}$/);
   assert.ok(BUILD_ID.startsWith(`${GAME_VERSION}+`) && BUILD_ID.endsWith(RULES_HASH));
-  assert.equal(PROTOCOL_VERSION, 5); // 5: the stamina pool (stamina, staminaDelay, winded replace tacCharge); 4 was the melee press buffer (meleeBuffer)
+  assert.equal(PROTOCOL_VERSION, 6); // 6: lean (in self after crouchT, LEAN_LEFT / LEAN_RIGHT); 5 was the stamina pool (stamina, staminaDelay, winded replace tacCharge)
   const names = PLAYER_STATE_FIELDS.map((f) => f[0]);
   assert.ok(names.includes('aiming') && names.indexOf('aiming') === names.indexOf('adsProgress') + 1);
   // The stamina pool (CONTRACT 5.2 rule 13) replaces the tactical charge, right after tacSprinting.
@@ -107,7 +107,9 @@ test('build identity and the state fields the revised rules need', () => {
   assert.deepEqual(names.slice(names.indexOf('stamina'), names.indexOf('stamina') + 3), ['stamina', 'staminaDelay', 'winded']);
   // The landing slow-down's airtime (CONTRACT 5.2 rule 9), right after fallPeakY.
   assert.equal(names.indexOf('airTime'), names.indexOf('fallPeakY') + 1);
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 72); // + meleeKind (the knife slot), + meleeBuffer (the melee press buffer), tacCharge -> stamina, staminaDelay, winded, + airTime
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 73); // + meleeKind (the knife slot), + meleeBuffer (the melee press buffer), tacCharge -> stamina, staminaDelay, winded, + airTime, + lean
+  // The lean (CONTRACT 5.2 rule 14), right after crouchT.
+  assert.equal(names.indexOf('lean'), names.indexOf('crouchT') + 1);
   // The mantle (CONTRACT 5.2 rule 12) lives entirely in networked fields, right after the slide's.
   assert.deepEqual(names.slice(names.indexOf('slideDirZ') + 1, names.indexOf('slideDirZ') + 9), ['mantleTimer', 'mantleTotal', 'mantleX0', 'mantleY0', 'mantleZ0', 'mantleX1', 'mantleY1', 'mantleZ1']);
   const s = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });

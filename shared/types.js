@@ -413,6 +413,7 @@
  * @property {boolean} onGround
  * @property {boolean} crouched       hull is at crouch height (true while sliding)
  * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
+ * @property {number} lean            −1 left .. 1 right: blend progress after the wall clamp; leanAmount() of it is the eased offset (CONTRACT 5.2 rule 14)
  * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
  * @property {boolean} tacSprinting    tactical sprint is active (sprinting, or airborne out of one)
  * @property {number} stamina         0..1 sprint pool (CONTRACT 5.2 rule 13), full = 1

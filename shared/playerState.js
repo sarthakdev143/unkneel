@@ -39,6 +39,8 @@ export const PLAYER_STATE_FIELDS = Object.freeze([
   ['onGround', 'b', true],
   ['crouched', 'b', false],
   ['crouchT', 'n', 0],
+  // The lean (CONTRACT 5.2 rule 14): -1 left .. 1 right, blend progress after the wall clamp.
+  ['lean', 'n', 0],
   ['sprinting', 'b', false],
   ['tacSprinting', 'b', false],
   // The stamina pool (CONTRACT 5.2 rule 13); the defaults are a full pool, so a spawn starts full.
@@ -220,6 +222,7 @@ export function killPlayerState(s) {
   s.slideTimer = 0;
   s.tacSprinting = false;
   s.mantleTimer = 0;
+  s.lean = 0;
   s.fireCooldown = 0;
   s.fireBuffer = 0;
   s.sprintOutTimer = 0;

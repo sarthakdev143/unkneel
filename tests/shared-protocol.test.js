@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 5, '5: stamina, staminaDelay and winded replace tacCharge in self; 4 was the melee press buffer');
+  assert.equal(PROTOCOL_VERSION, 6, '6: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 5 was stamina');
 });
 
 test('hot message types are rejected in object form (every cmd must pass readCmd)', () => {
@@ -164,8 +164,11 @@ test('PlayerState packing is exact (reconciliation depends on it)', () => {
   assert.deepEqual(Object.keys(createPlayerState()), PLAYER_STATE_FIELDS.map((f) => f[0]));
   // Protocol 4: the remembered melee press is the last element of `self`, so a reconcile replays a
   // buffered attack exactly as the server runs it. Protocol 5: the stamina pool (3 fields) replaces
-  // the tactical charge, and airTime follows fallPeakY (72 in all).
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 72);
+  // the tactical charge, and airTime follows fallPeakY (72 in all). Protocol 6: lean after crouchT (73).
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 73);
+  const leaned = createPlayerState(4);
+  leaned.lean = 0.4375;
+  assert.equal(unpackPlayerState(JSON.parse(JSON.stringify(packPlayerState(leaned)))).lean, 0.4375, 'the lean survives the self round trip exactly');
   const buffered = createPlayerState(3);
   buffered.meleeBuffer = MELEE_KIND.STAB + 1;
   const wire = packPlayerState(buffered);

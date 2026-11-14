@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SURFACE_LIST, SURFACE_IDS, SURFACES, FOOTSTEP_CLASSES, IMPACT_CLASSES, getSurface, getSurfaceByIndex, surfaceIndex, isSurfaceId, resolveTint } from '../shared/materials.js';
 import { PROP_LIST, PROP_IDS, PROPS, PROP_CATEGORIES, getProp, isPropId, rotateQuarter, propWorldBoxes, yawToQuarter } from '../shared/props.js';
-import { MOVE, MEDAL, MEDALS, medalIds, BUTTON, BUTTON_MASK, PFLAG, SOLID, RAY, DECAL_KINDS, HITBOX, TICK_RATE, DT, SNAPSHOT_EVERY, ROOM_CODE_ALPHABET, SCORE_LIMITS, DEFAULT_SCORE_LIMIT, TIME_LIMITS, DEFAULT_TIME_LIMIT } from '../shared/constants.js';
-import { eyeHeight, hullHeight, getEyePos, hitboxLayout, chestHeight, headHeight, zoneCenter } from '../shared/pose.js';
+import { MOVE, MEDAL, MEDALS, medalIds, BUTTON, BUTTON_MASK, LEAN_BUTTONS, PFLAG, SOLID, RAY, DECAL_KINDS, HITBOX, TICK_RATE, DT, SNAPSHOT_EVERY, ROOM_CODE_ALPHABET, SCORE_LIMITS, DEFAULT_SCORE_LIMIT, TIME_LIMITS, DEFAULT_TIME_LIMIT } from '../shared/constants.js';
+import { eyeHeight, hullHeight, getEyePos, hitboxLayout, chestHeight, headHeight, zoneCenter, leanAmount, leanOffset, leanRoll } from '../shared/pose.js';
 
 test('surface catalogue has the 20 spec surfaces with complete data', () => {
   assert.deepEqual(SURFACE_IDS, ['concrete', 'concrete_dark', 'asphalt', 'dirt', 'sand', 'gravel', 'brick', 'plaster', 'sandstone', 'metal_plate', 'metal_corrugated', 'metal_rust', 'wood_planks', 'wood_crate', 'tile', 'glass', 'rubber', 'fabric', 'sandbag', 'painted_metal']);
@@ -145,8 +145,11 @@ test('constants are self-consistent', () => {
   assert.equal(DT, 1 / 60);
   assert.equal(SNAPSHOT_EVERY, 2);
   const bits = Object.values(BUTTON);
-  assert.equal(bits.length, 14, 'the 13 action buttons and TAC_SPRINT');
+  assert.equal(bits.length, 16, 'the 13 action buttons, TAC_SPRINT and the two leans');
   assert.equal(bits.reduce((a, b) => a | b, 0), BUTTON_MASK);
+  assert.equal(BUTTON_MASK, 65535);
+  assert.equal(LEAN_BUTTONS, 49152);
+  assert.equal(LEAN_BUTTONS, BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT);
   for (const group of [BUTTON, PFLAG, SOLID, MEDAL]) {
     const vals = Object.values(group);
     assert.equal(new Set(vals).size, vals.length);
@@ -166,6 +169,25 @@ test('constants are self-consistent', () => {
   assert.ok(HITBOX.STAND.headY + HITBOX.HEAD_RADIUS <= MOVE.HULL_STAND + 1e-9);
   assert.ok(HITBOX.CROUCH.headY + HITBOX.HEAD_RADIUS <= MOVE.HULL_CROUCH + 1e-9);
   assert.ok(HITBOX.TORSO_RADIUS <= MOVE.HULL_HALF);
+});
+
+test('lean helpers: eased amount, eye offset along the right vector, roll; the eye of a state without lean is unchanged', () => {
+  const near = (a, b, eps = 1e-12) => Math.abs(a - b) <= eps;
+  const ins = [0, 0.25, 0.5, 0.75, 1, -0.5, 2, -3];
+  const outs = [0, 0.125, 0.5, 0.875, 1, -0.5, 1, -1];
+  ins.forEach((v, i) => assert.equal(leanAmount(v), outs[i], `leanAmount(${v})`));
+  const o = { x: 9, y: 9, z: 9 };
+  const nearV = (v, x, y, z, what) => assert.ok(near(v.x, x) && near(v.y, y) && near(v.z, z), `${what}: (${v.x}, ${v.y}, ${v.z})`);
+  nearV(leanOffset(o, 0, 1), 0.38, -0.04, 0, 'yaw 0, right');
+  nearV(leanOffset(o, -Math.PI / 2, 1), 0, -0.04, 0.38, 'facing +X, right is +Z');
+  nearV(leanOffset(o, 0, -1), -0.38, -0.04, 0, 'yaw 0, left');
+  leanOffset(o, 1.3, 0);
+  assert.ok(o.x === 0 && o.y === 0 && o.z === 0, 'lean 0 writes exact zeros');
+  assert.ok(near(leanRoll(1), (-11 * Math.PI) / 180), `leanRoll(1) ${leanRoll(1)}`);
+  assert.equal(leanRoll(-1), -leanRoll(1));
+  assert.equal(leanRoll(0), 0);
+  assert.deepEqual(getEyePos({ x: 0, y: 0, z: 0 }, { x: 1, y: 2, z: 3, crouchT: 0 }), { x: 1, y: 3.62, z: 3 });
+  nearV(getEyePos({ x: 0, y: 0, z: 0 }, { x: 1, y: 2, z: 3, crouchT: 0, yaw: 0, lean: 1 }), 1.38, 3.58, 3, 'leaned eye');
 });
 
 test('pose helpers', () => {

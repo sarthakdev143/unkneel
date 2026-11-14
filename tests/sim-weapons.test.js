@@ -11,7 +11,7 @@ import { MapBuilder } from '../shared/maps/builder.js';
 import { BUTTON, DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND, FIRE_BUFFER, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, RAY, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
 import { WEAPONS, WEAPON_LIST, MELEE, EQUIPMENT, meleeParams } from '../shared/weapons.js';
 import { shotSeed, computeSpread, spreadDirection, throwVelocity, throwOrigin } from '../shared/ballistics.js';
-import { eyeHeight } from '../shared/pose.js';
+import { eyeHeight, getEyePos } from '../shared/pose.js';
 import { mulberry32 } from '../shared/math.js';
 import { simStatus } from '../shared/simStatus.js';
 
@@ -673,6 +673,18 @@ test('shots carry the cmd, the eye, a reproducible seed and exactly the spread s
   d.step(JUMP, 1);
   d.step(0, 3);
   assert.ok(currentSpread(d.state) > standing + WEAPONS.kr7.airSpread * 0.99, 'airborne shots are wild');
+});
+
+test('a shot leaves from the leaned eye', { skip }, () => {
+  const a = actor('kr7');
+  a.step(BUTTON.LEAN_RIGHT, 12);
+  assert.equal(a.state.lean, 1);
+  a.step(BUTTON.LEAN_RIGHT | FIRE, 1);
+  assert.ok(a.out.fired);
+  const shot = a.out.shot;
+  const eye = getEyePos({ x: 0, y: 0, z: 0 }, a.state);
+  assert.deepEqual([shot.ox, shot.oy, shot.oz], [eye.x, eye.y, eye.z], 'the shot origin is getEyePos, the leaned eye');
+  assert.ok(Math.abs(shot.oz - a.state.z - 0.38) <= 1e-12, `facing +X a right lean puts the eye 0.38 m toward +Z (${shot.oz - a.state.z})`);
 });
 
 // ---------------------------------------------------------------- melee ---

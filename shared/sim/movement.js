@@ -6,7 +6,7 @@
 // the same tick (the server calls it alone for the idle steps of a stalled
 // player).
 
-import { BUTTON, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND, RAY, SOLID } from '../constants.js';
+import { BUTTON, LEAN_BUTTONS, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND, RAY, SOLID } from '../constants.js';
 import { heldGunDef } from '../playerState.js';
 import { moveSpeed, fallDamage } from '../ballistics.js';
 import { hullHeight } from '../pose.js';
@@ -217,9 +217,31 @@ function blendCrouch(state, dt) {
 }
 
 /**
+ * The lean (CONTRACT 5.2 rule 14), run at every exit of stepMovement after blendCrouch, so the
+ * server's idle steps (buttons 0) relax it too. `dir` is the side the gates allow this tick (0: none).
+ * Toward a held side (from the centre, or already on it) |lean| grows by dt / LEAN_IN_TIME, snapping
+ * to 1; otherwise it shrinks by dt / LEAN_OUT_TIME and stops at exactly 0, never crossing it within a
+ * tick (a side switch sits at 0 for one tick).
+ * @param {PlayerState} state @param {number} dir -1 left, 0 none, 1 right
+ * @param {CollisionWorld} world @param {number} dt
+ */
+function stepLean(state, dir, world, dt) {
+  const lean = state.lean;
+  const mag = lean < 0 ? -lean : lean;
+  if (dir !== 0 && (lean === 0 || lean > 0 === dir > 0)) {
+    const grown = mag + dt / MOVE.LEAN_IN_TIME;
+    const m = grown < 1 - TIMER_EPS ? grown : 1;
+    state.lean = dir > 0 ? m : -m;
+  } else if (lean !== 0) {
+    const shrunk = mag - dt / MOVE.LEAN_OUT_TIME;
+    state.lean = shrunk > TIMER_EPS ? (lean > 0 ? shrunk : -shrunk) : 0;
+  }
+}
+
+/**
  * Advance one player's movement by one tick. Reads cmd.buttons / cmd.yaw and
  * state.prevButtons (edges); writes position, velocity, onGround, crouched,
- * crouchT, sprinting, tacSprinting, sliding + slide fields, mantle fields,
+ * crouchT, lean, sprinting, tacSprinting, sliding + slide fields, mantle fields,
  * the stamina pool (stamina, staminaDelay, winded), fallPeakY, airTime, stepDist,
  * groundSurface. Sets out.jumped / landed / landSpeed / fallDamage /
  * slideStart / slideEnd / footstep / footstepSurface / footstepKind / stepY
@@ -255,16 +277,20 @@ export function stepMovement(state, cmd, world, dt, out) {
     stepMantle(state, cmd, world, dt, out);
     stepStamina(state, 0, dt);
     blendCrouch(state, dt);
+    stepLean(state, 0, world, dt);
     return;
   }
   // Stamina spent this tick (CONTRACT 5.2 rule 13): the costs add up and are taken at the end.
   let spend = 0;
 
+  // The held lean side (rule 14): both keys cancel. Either key still blocks sprint, as ADS does.
+  const leanDir = (b & BUTTON.LEAN_RIGHT ? 1 : 0) - (b & BUTTON.LEAN_LEFT ? 1 : 0);
+
   // Everything sprinting needs except the stance: the keys, the ground, free hands.
   const sprintReady =
     (b & BUTTON.SPRINT) !== 0 &&
     (b & BUTTON.FORWARD) !== 0 &&
-    (b & (BUTTON.BACK | BUTTON.FIRE | BUTTON.ADS)) === 0 &&
+    (b & (BUTTON.BACK | BUTTON.FIRE | BUTTON.ADS | LEAN_BUTTONS)) === 0 &&
     wasGround &&
     state.fireBuffer <= 0 &&
     state.reloadPhase === RELOAD.NONE &&
@@ -312,6 +338,7 @@ export function stepMovement(state, cmd, world, dt, out) {
       // A mantle costs STAMINA_MANTLE instead of a jump's cost.
       stepStamina(state, spend + MOVE.STAMINA_MANTLE, dt);
       blendCrouch(state, dt);
+      stepLean(state, 0, world, dt);
       return;
     }
   }
@@ -380,6 +407,7 @@ export function stepMovement(state, cmd, world, dt, out) {
       if (state.tacSprinting && state.sprinting) target *= MOVE.TAC_SPRINT_MULT;
       if (f < 0) target *= MOVE.BACK_MULT;
       else if (f === 0) target *= MOVE.STRAFE_MULT;
+      if (leanDir !== 0 && wasGround) target *= MOVE.LEAN_SPEED_MULT;
     }
     if (wasGround) {
       // Straight-line approach to the wish velocity: crisp starts, stops and strafe changes.
@@ -484,6 +512,9 @@ export function stepMovement(state, cmd, world, dt, out) {
 
   // ---- crouch blend (eye height, hit zones) ---------------------------------------
   blendCrouch(state, dt);
+
+  // ---- lean (rule 14): judged after the move; none in the air, in a slide or a sprint ---------
+  stepLean(state, state.onGround && !state.sliding && !state.sprinting ? leanDir : 0, world, dt);
 }
 
 /**

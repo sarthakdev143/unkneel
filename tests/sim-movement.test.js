@@ -3,7 +3,7 @@
 // slide, wall sliding, falls, footsteps, air control.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stepPlayer, createPlayerState, resetForSpawn, createSimOut, resetSimOut, createInputCmd, clonePlayerState } from '../shared/sim/playerSim.js';
+import { stepPlayer, createPlayerState, resetForSpawn, killPlayerState, createSimOut, resetSimOut, createInputCmd, clonePlayerState, getEyePos } from '../shared/sim/playerSim.js';
 import { stepMovement, canStand } from '../shared/sim/movement.js';
 import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
@@ -846,6 +846,18 @@ test('stepMovement alone (the server idle step) coasts, falls and lands without 
     assert.equal(s[k], frozen[k], `${k} untouched`);
   }
   assert.deepEqual(s.ammo, frozen.ammo);
+  // The lean lives in stepMovement too: idle steps (buttons 0) bring a full lean to exactly 0 in 9.
+  const open = arena();
+  const l = actor(open, 0, 0, 0);
+  l.step(0, 40);
+  l.step(BUTTON.LEAN_RIGHT, 10);
+  assert.equal(l.state.lean, 1);
+  idle.yaw = l.state.yaw;
+  for (let i = 1; i <= 9; i++) {
+    stepMovement(l.state, idle, open, DT, resetSimOut(out));
+    if (i < 9) assert.ok(l.state.lean > 0, `idle step ${i}: ${l.state.lean}`);
+    else assert.equal(l.state.lean, 0, 'the 9th idle step centres it');
+  }
 });
 
 test('never stuck on walkable ground: the sim performs every flat, step and jump move of the reachability grid', { skip }, async () => {
@@ -1377,4 +1389,185 @@ test('mantle: no shooting or aiming on the way up, the weapon comes up after; re
   b.step(FIRE | ADS, total - 1 - MID);
   assert.deepEqual({ x: b.state.x, y: b.state.y, z: b.state.z, t: b.state.mantleTimer }, { x: a.state.x, y: a.state.y, z: a.state.z, t: 0 });
   assert.ok(near(b.state.y, 1.3, SKIN + 1e-9));
+});
+
+// -------------------------------------------------------------------- lean ---
+const { LEAN_LEFT, LEAN_RIGHT } = BUTTON;
+const LEAN_IN = DT / MOVE.LEAN_IN_TIME;
+const LEAN_OUT = DT / MOVE.LEAN_OUT_TIME;
+/** A spawned player whose draw is over (40 ticks of nothing). */
+function leanActor(world, x = 0, y = 0, z = 0, yaw = EAST, loadout = KR7) {
+  const a = actor(world, x, y, z, yaw, loadout);
+  a.step(0, 40);
+  return a;
+}
+/** The eye of `s` relative to its feet. */
+function eyeOffset(s) {
+  const e = getEyePos({ x: 0, y: 0, z: 0 }, s);
+  return { x: e.x - s.x, y: e.y - s.y, z: e.z - s.z };
+}
+
+test('lean: the keys blend it in over LEAN_IN_TIME and out over LEAN_OUT_TIME; the eye moves leanAmount × LEAN_DIST along the right vector and LEAN_DROP down', { skip }, () => {
+  const a = leanActor(arena());
+  a.step(LEAN_RIGHT, 5);
+  assert.ok(near(a.state.lean, 5 * LEAN_IN, 1e-12), `5 ticks in: ${a.state.lean}`);
+  a.step(LEAN_RIGHT, 4);
+  assert.ok(a.state.lean < 1, `9th tick: ${a.state.lean}`);
+  a.step(LEAN_RIGHT, 1);
+  assert.equal(a.state.lean, 1, 'the 10th tick: full');
+  // Facing EAST the right vector is +Z.
+  const e = eyeOffset(a.state);
+  assert.ok(near(e.x, 0, 1e-12) && near(e.y, MOVE.EYE_STAND - 0.04, 1e-12) && near(e.z, 0.38, 1e-12), `eye offset (${e.x}, ${e.y}, ${e.z})`);
+  // Release: LEAN_OUT per tick, exactly 0 on the 9th.
+  for (let i = 1; i <= 9; i++) {
+    const prev = a.state.lean;
+    a.step(0, 1);
+    if (i < 9) assert.ok(near(a.state.lean, prev - LEAN_OUT, 1e-12) && a.state.lean > 0, `release tick ${i}: ${a.state.lean}`);
+    else assert.equal(a.state.lean, 0, 'the 9th release tick centres it');
+  }
+  // Both keys: no direction, back to the centre at the out rate.
+  a.step(LEAN_RIGHT, 10);
+  assert.equal(a.state.lean, 1);
+  a.step(LEAN_LEFT | LEAN_RIGHT, 1);
+  assert.ok(near(a.state.lean, 1 - LEAN_OUT, 1e-12), `both keys: ${a.state.lean}`);
+  a.step(LEAN_LEFT | LEAN_RIGHT, 8);
+  assert.equal(a.state.lean, 0);
+  // A side switch: down at the out rate, one tick at exactly 0, then up the other side at the in rate.
+  a.step(LEAN_RIGHT, 10);
+  assert.equal(a.state.lean, 1);
+  let prev = 1;
+  let zeros = 0;
+  let full = -1;
+  for (let i = 0; i < 40 && full < 0; i++) {
+    a.step(LEAN_LEFT, 1);
+    const l = a.state.lean;
+    assert.ok(prev * l >= 0, `never crosses 0 within a tick (${prev} -> ${l})`);
+    if (prev > 0) assert.ok(near(l, Math.max(0, prev - LEAN_OUT), 1e-12), `down at the out rate: ${prev} -> ${l}`);
+    else assert.ok(near(l, Math.max(-1, prev - LEAN_IN), 1e-12), `up the other side at the in rate: ${prev} -> ${l}`);
+    if (l === 0) zeros++;
+    if (l === -1) full = i;
+    prev = l;
+  }
+  assert.equal(zeros, 1, 'exactly one tick at the centre');
+  assert.equal(full, 18, '9 ticks down, 10 up');
+  assert.ok(near(eyeOffset(a.state).z, -0.38, 1e-12), 'a left lean moves the eye toward -Z');
+});
+
+test('lean: none while sprinting, sliding, mantling or airborne; each sends it back to the centre at the out rate', { skip }, () => {
+  // Air: from a full lean, a jump with the key held.
+  const a = leanActor(arena());
+  a.step(LEAN_RIGHT, 10);
+  assert.equal(a.state.lean, 1);
+  let prev = 1;
+  let air = 0;
+  let landed = false;
+  for (let i = 0; i < 120 && !landed; i++) {
+    const out = a.step(JUMP | LEAN_RIGHT, 1);
+    if (out.landed) {
+      landed = true;
+      break;
+    }
+    assert.ok(!a.state.onGround);
+    assert.ok(near(a.state.lean, Math.max(0, prev - LEAN_OUT), 1e-12), `airborne tick ${i}: ${prev} -> ${a.state.lean}`);
+    air++;
+    if (air >= 9) assert.equal(a.state.lean, 0, `0 by the 9th airborne tick (${air})`);
+    prev = a.state.lean;
+  }
+  assert.ok(landed && air > 20, `a real jump (${air} airborne ticks)`);
+  assert.ok(a.state.lean > 0, 'the landing tick leans again');
+  const back = a.state.lean;
+  a.step(LEAN_RIGHT, 2);
+  assert.ok(a.state.lean > back, 'and it grows with the key held');
+
+  // Slide: the press that starts it carries no lean bit (a lean key blocks slide starts).
+  const s = leanActor(arena(), -38, 0, 0);
+  s.step(SPRINT | FORWARD, 30);
+  assert.ok(s.state.sprinting);
+  assert.ok(s.step(SPRINT | FORWARD | CROUCH, 1).slideStart);
+  let sliding = 0;
+  let ended = false;
+  for (let i = 0; i < 120 && !ended; i++) {
+    const out = s.step(CROUCH | LEAN_RIGHT, 1);
+    if (out.slideEnd) {
+      ended = true;
+      break;
+    }
+    assert.ok(s.state.sliding);
+    assert.equal(s.state.lean, 0, `no lean while sliding (tick ${i})`);
+    sliding++;
+  }
+  assert.ok(ended && sliding > 10, `the slide ran ${sliding} ticks and ended`);
+  assert.ok(s.state.crouched && s.state.onGround && s.state.lean > 0, `after the slide, crouched on the ground, it grows: ${s.state.lean}`);
+
+  // Mantle: the 1.3 m crate.
+  const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
+  const m = leanActor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
+  m.step(LEAN_RIGHT, 10);
+  assert.equal(m.state.lean, 1);
+  m.step(FORWARD | JUMP | LEAN_RIGHT, 1);
+  assert.ok(m.state.mantleTimer > 0, 'a mantle started');
+  assert.ok(near(m.state.lean, 1 - LEAN_OUT, 1e-12), `the mantle's first tick: ${m.state.lean}`);
+  prev = m.state.lean;
+  let done = false;
+  for (let i = 0; i < 200 && !done; i++) {
+    const out = m.step(FORWARD | LEAN_RIGHT, 1);
+    assert.ok(near(m.state.lean, Math.max(0, prev - LEAN_OUT), 1e-12), `mantle tick ${i}: ${prev} -> ${m.state.lean}`);
+    prev = m.state.lean;
+    if (out.landed) done = true;
+  }
+  assert.ok(done && m.state.lean === 0, 'the climb ends centred');
+  m.step(FORWARD | LEAN_RIGHT, 1);
+  assert.ok(m.state.lean > 0, 'on the ledge it grows again');
+});
+
+test('lean: a lean key blocks sprint, tactical sprint and slide starts and costs no stamina; walking leaned is LEAN_SPEED_MULT slower', { skip }, () => {
+  const w = leanActor(arena(), -38, 0, 0);
+  w.step(FORWARD | LEAN_RIGHT, 60);
+  assert.ok(near(hspeed(w.state), MOVE.WALK_SPEED * MOVE.LEAN_SPEED_MULT), `leaned walk: ${hspeed(w.state)}`);
+  assert.equal(w.state.lean, 1);
+  const c = leanActor(arena(), -38, 0, 0);
+  c.step(FORWARD | CROUCH | LEAN_LEFT, 60);
+  assert.ok(near(hspeed(c.state), MOVE.CROUCH_SPEED * MOVE.LEAN_SPEED_MULT), `leaned crouch walk: ${hspeed(c.state)}`);
+  assert.ok(c.state.crouched && c.state.lean === -1);
+  const d = leanActor(arena(), -38, 0, 0);
+  d.step(ADS, 40);
+  d.step(FORWARD | ADS | LEAN_RIGHT, 60);
+  assert.ok(near(hspeed(d.state), MOVE.WALK_SPEED * WEAPONS.kr7.adsMoveMult * MOVE.LEAN_SPEED_MULT), `leaned ADS walk: ${hspeed(d.state)}`);
+  assert.ok(d.state.adsProgress === 1 && d.state.lean === 1);
+  // Sprint held with a lean: never a sprint, no drain; after the pause the pool refills at the walk rate.
+  const p = leanActor(arena(), -38, 0, 0);
+  p.step(FORWARD, 30);
+  p.state.stamina = 0.5;
+  p.state.staminaDelay = 0;
+  p.state.winded = false;
+  p.step(SPRINT | FORWARD | LEAN_RIGHT, 60, (out, s) => assert.ok(!s.sprinting, 'never sprinting'));
+  assert.ok(near(p.state.stamina, 0.5 + (60 * DT) / MOVE.STAMINA_WALK_TIME, 1e-9), `refilled at the walk rate: ${p.state.stamina}`);
+  assert.ok(!p.step(SPRINT | FORWARD | LEAN_RIGHT | CROUCH, 1).slideStart);
+  // At full sprint speed a crouch press with a lean key held starts no slide.
+  const q = leanActor(arena(), -38, 0, 0);
+  q.step(SPRINT | FORWARD, 30);
+  assert.ok(q.state.sprinting && hspeed(q.state) > MOVE.SLIDE_MIN_SPEED);
+  const press = q.step(SPRINT | FORWARD | CROUCH | LEAN_RIGHT, 1);
+  assert.ok(!press.slideStart && !q.state.sliding && !q.state.sprinting, 'a lean key blocks the slide start');
+  // A running tactical sprint ends on the tick a lean bit appears.
+  const TAC = BUTTON.TAC_SPRINT;
+  const t = leanActor(arena(), -38, 0, 0);
+  t.step(SPRINT | FORWARD, 20);
+  t.step(SPRINT | FORWARD | TAC, 5);
+  assert.ok(t.state.tacSprinting);
+  t.step(SPRINT | FORWARD | TAC | LEAN_RIGHT, 1);
+  assert.ok(!t.state.sprinting && !t.state.tacSprinting, 'the lean ends the tactical sprint');
+  // Let go of the lean with SPRINT + FORWARD held: a sprint on the next tick.
+  t.step(SPRINT | FORWARD, 1);
+  assert.ok(t.state.sprinting);
+});
+
+test('lean: death, respawn and the server idle step leave no lean', { skip }, () => {
+  const s = createPlayerState(1);
+  s.lean = 1;
+  killPlayerState(s);
+  assert.equal(s.lean, 0, 'death');
+  s.lean = -1;
+  resetForSpawn(s, 0, 0, 0, 0, KR7);
+  assert.equal(s.lean, 0, 'spawn');
 });
