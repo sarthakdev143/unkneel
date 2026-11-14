@@ -348,7 +348,16 @@ export function createMenuScreen(ctx, shell) {
     ctx.events.on(EV.NET_ERROR, () => {
       pendingUntil = 0;
     }),
-    ctx.events.on(EV.PROFILE, () => paintAccount()),
+    ctx.events.on(EV.PROFILE, (p) => {
+      // A player without a callsign on this browser plays under the name their profile has.
+      const known = sanitizeName(p.profile?.name || '');
+      // (An empty field is filled even while it has the focus: nothing was typed into it.)
+      if (known && !callsign.value.trim()) {
+        callsign.value = known;
+        emit(EV.UI_SET_SETTING, { key: 'callsign', value: known });
+      }
+      paintAccount();
+    }),
     ctx.events.on(EV.ACCOUNT_STATUS, () => paintAccount()),
     ctx.events.on(EV.WORLD_LOADED, (p) => paintPlace(p.mapDef)),
     ctx.events.on(EV.WORLD_UNLOADED, () => paintPlace(null)),
