@@ -287,6 +287,30 @@ test('bulwark: cover up before the box comes off, slammed after the new one is o
   assert.equal(createActionPose().parts.cover, 0, 'the action pose has a shut cover');
 });
 
+test('p9: the thumb drops the magazine, the palm seats the new one, the thumb drops the slide on empty', () => {
+  const def = WEAPONS.p9;
+  for (const empty of [false, true]) {
+    const plan = reloadPlan(def, empty);
+    const { A, D } = plan;
+    const name = `p9 ${empty ? 'empty' : 'tactical'}`;
+    assert.equal(evalScalar(plan.thumb, 0.08 * A), 1, `${name}: the thumb is on the release as the magazine drops`);
+    const base = plan.hand.find((r) => r[2] === 'magBase');
+    assert.ok(base && base[1] <= A + 1e-9, `${name}: the palm is under the magazine before it seats`);
+    assert.ok(plan.seatKick > 1, `${name}: the palm drives it home hard`);
+    near(beatOf(plan, 'mag_out').t, 0.09 * A, `${name}: mag_out`);
+    assertStrip(plan, name);
+    if (!empty) {
+      assert.equal(plan.bolt, null, `${name}: the slide is left alone`);
+      continue;
+    }
+    assert.equal(evalScalar(plan.thumb, A + 0.34 * D), 1, `${name}: the thumb is on the slide stop`);
+    assert.equal(evalScalar(plan.bolt, A + 0.35 * D), LOCK_BACK, `${name}: the slide is locked back until then`);
+    assert.equal(evalScalar(plan.bolt, A + 0.42 * D), 0, `${name}: and home after`);
+    near(beatOf(plan, 'release').t, A + 0.41 * D, `${name}: the release beat`);
+  }
+  assert.equal(tuningFor('p9').grips.magBase.node, 'mag', 'magBase is on the magazine');
+});
+
 test('the state sampler follows the real sim through a reload, a cycle and a knife swing', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
   const world = pad();
   const st = createPlayerState(1);

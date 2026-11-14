@@ -60,6 +60,10 @@ function basePlan(def, empty, kind) {
     strip: [0.24 * A, 0.42 * A],
     /** [from, to] seconds: the hand tugs the seated magazine to check the latch, and the gun dips with it (null: none). */
     tugTest: null,
+    /** Scale of the gun's thump as the fresh magazine seats at A. */
+    seatKick: 1,
+    /** 0..1 of the firing thumb's press (magazine release, slide stop); null: none. */
+    thumb: null,
     /** @type {Array<{id: string, t: number}>} */
     beats: [],
   };
@@ -536,8 +540,62 @@ export const BUILDERS = Object.freeze({
     beat(p, 'cover_close', dn1);
     if (empty) beat(p, 'charge', p.boltDone);
   },
+  /**
+   * p9: the firing thumb presses the magazine release and the empty one drops free; the
+   * support hand fetches a fresh one, lines it up, and the palm drives it home under the base.
+   * Empty: the firing thumb drops the slide stop and the slide runs home.
+   */
   pistol(p) {
-    legacy(p);
+    const { A, D, empty } = p;
+    const pullLen = 0.1;
+    p.away = [-0.1, -0.42, -0.26];
+    p.mag = [
+      [0, 0, 0, 0, EASE.LIN],
+      [0.09 * A, 0, 0, 0, EASE.LIN],
+      [0.3 * A, 0.5, 14, 0, EASE.IN],
+      [0.32 * A, pullLen, 0, 1, EASE.LIN],
+      [0.5 * A, pullLen, -6, 1, EASE.LIN],
+      [0.82 * A, pullLen, -4, 0, EASE.IO],
+      [0.86 * A, pullLen * 0.9, 0, 0, EASE.LIN],
+      [A, 0, 0, 0, EASE.SNAP],
+    ];
+    p.magHidden = [0.24 * A, 0.5 * A];
+    p.hand = [
+      [0.06 * A, 0.3 * A, 'lowL', EASE.IO, -0.04, -0.02, 0.02],
+      [0.4 * A, 0.46 * A, 'mag', EASE.IO, 0, 0, 0],
+      // From the magazine's side to under its base: the palm drives it home on A.
+      [0.8 * A, 0.9 * A, 'magBase', EASE.IO, -0.01, -0.02, 0.01],
+      [A + 0.08 * D, A + 0.6 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02],
+    ];
+    p.seatKick = 1.6;
+    const thumb = [
+      [0, 0, EASE.LIN],
+      [0.03 * A, 0, EASE.LIN],
+      [0.06 * A, 1, EASE.IO],
+      [0.1 * A, 1, EASE.LIN],
+      [0.14 * A, 0, EASE.IO],
+    ];
+    if (empty) {
+      // The thumb on the slide stop.
+      thumb.push([A + 0.28 * D, 0, EASE.LIN], [A + 0.32 * D, 1, EASE.IO], [A + 0.36 * D, 1, EASE.LIN], [A + 0.42 * D, 0, EASE.IO]);
+      p.bolt = [
+        [0, LOCK_BACK, EASE.LIN],
+        [A + 0.36 * D, LOCK_BACK, EASE.LIN],
+        [A + 0.41 * D, 0, EASE.SNAP],
+      ];
+      p.boltDone = A + 0.41 * D;
+    }
+    p.thumb = thumb;
+    p.gunW = [
+      [0, 0, EASE.LIN],
+      [0.14 * A, 1, EASE.IO],
+      [A + (empty ? 0.5 : 0.18) * D, 1, EASE.LIN],
+      [A + 0.97 * D, 0, EASE.IO],
+    ];
+    stripAt(p);
+    beat(p, 'mag_out', magLeaves(p.mag));
+    beat(p, 'mag_in', A);
+    if (empty) beat(p, 'release', p.boltDone);
   },
 });
 

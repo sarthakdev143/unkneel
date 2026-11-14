@@ -166,7 +166,12 @@ const WEAPON = {
       tray: { side: L, node: 'gripR', contact: 'palm', at: [-0.03, 0.08, -0.29], fingers: [0.45, 0, -0.89], palm: [0, -1, 0], pose: 'flat' },
     },
   },
-  p9: {},
+  p9: {
+    grips: {
+      // Palm flat under the magazine's base pad (p9.js), facing up the magazine, driving it home.
+      magBase: { side: L, node: 'mag', grab: false, contact: 'palm', at: [0, -0.1095, 0.034], fingers: [0.6, -0.237, -0.764], palm: [0, 0.955, -0.296], pose: 'flat' },
+    },
+  },
   judge: {
     hip: { p: [0.07, -0.1, -0.31], r: [2.5, 3.5, -2] },
     reload: { p: [-0.05, 0.03, 0.05], r: [-12, 16, 34] },

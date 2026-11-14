@@ -14,8 +14,11 @@ import { setHand } from './choreo.js';
 import { evalTrack, evalScalar, bump, ramp, smooth, frame, frameMul, frameBlend } from './mathx.js';
 import { handPre, handPost } from './reloadsHand.js';
 import { reloadPlan } from './reloadPlans.js';
+import { P } from './fingerPoses.js';
 
 export { reloadPlan };
+
+const DEG = Math.PI / 180;
 
 const _q = new THREE.Quaternion();
 const _axis = new THREE.Vector3();
@@ -61,7 +64,7 @@ export function reloadPre(S, w, ap) {
   // Accents: the jerk of the magazine leaving (`strip`), the thump of the fresh one, the bolt going home.
   const A = plan.A;
   const strip = bump(ramp(t, plan.strip[0], plan.strip[1]), 0.3);
-  const seat = bump(ramp(t, A - 0.03, A + 0.16), 0.2);
+  const seat = bump(ramp(t, A - 0.03, A + 0.16), 0.2) * plan.seatKick;
   g[1] += -0.007 * strip + 0.011 * seat;
   g[3] += -1.2 * strip + 2.2 * seat;
   g[5] += 2.5 * strip - 2 * seat;
@@ -135,6 +138,13 @@ export function reloadPost(S, w, gun, ap, kit) {
   }
   setHand(ap, 1, kit.seq('gripL', plan.hand, t));
   setHand(ap, 0, plan.right ? kit.seq('gripR', plan.right, t) : kit.target('gripR'));
+  if (plan.thumb) {
+    // The firing thumb presses the magazine release or the slide stop.
+    const th = evalScalar(plan.thumb, t);
+    const pose = ap.hands[0].pose;
+    pose[P.T_MCP] += 25 * DEG * th;
+    pose[P.T_IP] += 35 * DEG * th;
+  }
 }
 
 /** Cross-fade identity of the reload in progress: distinct per phase and per empty / tactical variant. */
