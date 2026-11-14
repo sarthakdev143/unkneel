@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
+import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { PHASE, TEAM, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND } from '../shared/constants.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
@@ -538,6 +539,14 @@ test('crosshair and hit-marker colours follow their settings, with no per-frame 
   h.frames(600);
   assert.deepEqual(h.dom.writes, before);
   h.ok();
+});
+
+test('.bl-xhair never declares its scale units: the owner sets them, and every use has a fallback', () => {
+  const css = readFileSync(new URL('../client/src/ui/styles/components.css', import.meta.url), 'utf8');
+  assert.equal(/--xh-(px|line)\s*:/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), false, 'components.css loads after the HUD sheet and would override its --xh-px / --xh-line');
+  const uses = css.match(/var\(--xh-(px|line)[^)]*\)/g) || [];
+  assert.ok(uses.length >= 5);
+  for (const use of uses) assert.match(use, /^var\(--xh-(px, 1px|line, 2px)\)$/, use);
 });
 
 test('hitmarker tells a hit, a headshot and a kill apart', opts, () => {

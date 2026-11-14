@@ -405,7 +405,8 @@
 /* ------------------------------------------------------------- crosshair -- */
 /* The crosshair figure, drawn by the HUD and by the Settings preview. The owner positions the
    (zero-size) box on the aim point and sets --xh-px (one design px, scaled) and --xh-line (the
-   line weight unit: 2px, 4px at 4K). shared/crosshair.js crosshairVars() writes the rest, and the
+   line weight unit: 2px, 4px at 4K) on it or an ancestor; this file never declares them (it loads
+   after the owner's sheet and would win). shared/crosshair.js crosshairVars() writes the rest, and the
    owner adds is-<figure>, is-dotted and is-hostile. The arms sit 12px out until the owner
    translates each `i`; the ring and mark svgs are 1000px squares in CSS px from the aim point. */
 .bl-xhair {
@@ -415,24 +416,22 @@
   --xh-color: #fff;
   --xh-ink: rgba(6, 8, 10, 0.7);
   --xh-alpha: 1;
-  --xh-px: 1px;
-  --xh-line: 2px;
   --xh-hue: var(--xh-tint, var(--xh-color));
-  --xh-len: calc(var(--xh-px) * var(--xh-size));
-  --xh-w: calc(var(--xh-line) * var(--xh-thick) / 2);
-  --xh-dot: calc(var(--xh-line) * var(--xh-dotsize) / 2);
+  --xh-len: calc(var(--xh-px, 1px) * var(--xh-size));
+  --xh-w: calc(var(--xh-line, 2px) * var(--xh-thick) / 2);
+  --xh-dot: calc(var(--xh-line, 2px) * var(--xh-dotsize) / 2);
 }
 .bl-xhair.is-hostile {
   --xh-tint: var(--bl-color-hostile);
 }
 .bl-xhair.is-heavy {
-  --xh-len: calc(var(--xh-px) * var(--xh-size) * 13 / 9);
+  --xh-len: calc(var(--xh-px, 1px) * var(--xh-size) * 13 / 9);
 }
 .bl-xhair.is-fine {
-  --xh-len: calc(var(--xh-px) * var(--xh-size) * 12 / 9);
+  --xh-len: calc(var(--xh-px, 1px) * var(--xh-size) * 12 / 9);
 }
 .bl-xhair.is-short {
-  --xh-len: calc(var(--xh-px) * var(--xh-size) * 6 / 9);
+  --xh-len: calc(var(--xh-px, 1px) * var(--xh-size) * 6 / 9);
 }
 .bl-xhair__arm {
   position: absolute;

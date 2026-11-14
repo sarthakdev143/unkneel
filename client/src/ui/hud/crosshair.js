@@ -81,7 +81,8 @@ export function createCrosshair(hud) {
   let figure = '';
   let lastKnife = null;
   let lastClass = null;
-  let shapeText = '';
+  let ringText = '';
+  let markText = '';
 
   hud.on(EV.SETTINGS_CHANGED, (p) => {
     if (!p || !CROSSHAIR_KEYS.includes(p.key)) return;
@@ -110,15 +111,15 @@ export function createCrosshair(hud) {
     shapeK = k;
     if (figure === 'is-ring' || figure === 'is-circle') {
       const r = String(Math.round(crosshairRingRadius(figure, px, values, k) * 100) / 100);
-      if (r !== shapeText) {
-        shapeText = r;
+      if (r !== ringText) {
+        ringText = r;
         ring[0].setAttribute('r', r);
         ring[1].setAttribute('r', r);
       }
     } else if (figure === 'is-chevron' || figure === 'is-brackets') {
       const d = crosshairMarkPath(figure, px, values, k);
-      if (d !== shapeText) {
-        shapeText = d;
+      if (d !== markText) {
+        markText = d;
         mark[0].setAttribute('d', d);
         mark[1].setAttribute('d', d);
       }
@@ -147,7 +148,7 @@ export function createCrosshair(hud) {
           lastKnife = S.knife;
           lastClass = cls;
           const f = crosshairFigure(values.crosshairStyle, cls, S.knife);
-          if (f.figure !== figure) shapeText = '';
+          if (f.figure !== figure) ringText = markText = '';
           figure = f.figure;
           setStyle(figure);
           setDotted(f.dot || values.crosshairDot);

@@ -4164,7 +4164,7 @@ changes. Elements and their sources:
 | Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
 | Ammo `mag / reserve`, weapon name, fire mode | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
 | Equipment counts | `lethalCount`, `tacticalCount`, `tactical` |
-| Crosshair (figure from `crosshairStyle`, Auto = per weapon class, and the other `crosshair*` settings; dynamic gap = projected spread, else the base gap `crosshairGap`; the knife is always a centre dot in the player's colour; hidden while aiming, sprinting, dead, or scoped; red on an enemy). It is the shared `.bl-xhair` component, styled from `crosshairVars`; the vars are written only at init and on a `SETTINGS_CHANGED` for a `crosshair*` key | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()`, settings `crosshair*` (`shared/crosshair.js`) |
+| Crosshair (figure from `crosshairStyle`, Auto = per weapon class, and the other `crosshair*` settings; dynamic gap = projected spread, else the base gap `crosshairGap`; the knife is always a centre dot in the player's colour; hidden while aiming, sprinting, dead, or scoped; red on an enemy, the knife dot included). It is the shared `.bl-xhair` component, styled from `crosshairVars`; the vars are written only at init and on a `SETTINGS_CHANGED` for a `crosshair*` key | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()`, settings `crosshair*` (`shared/crosshair.js`) |
 | Hitmarker (colour from `crosshairHitColor`; red when `fatal`; distinct for `headshot`) | `HIT_DEALT`, setting `crosshairHitColor` |
 | Damage direction arcs | `LOCAL_DAMAGED` (`sx, sz` vs. the current view yaw, re-evaluated each frame for 1.5 s) |
 | Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()` |
@@ -4347,7 +4347,16 @@ scale with `clamp()` up to 4K.
   (+ `--primary`, `--ghost`, `--danger`), `.bl-input`, `.bl-select`, `.bl-slider`, `.bl-toggle`,
   `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd`, `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`,
   `.bl-xhair` (the crosshair figure: the HUD and the Settings preview both build it; owner sets
-  `--xh-px` and `--xh-line`, `crosshairVars` the rest).
+  `--xh-px` and `--xh-line` on it or an ancestor, `crosshairVars` the rest; the component never declares
+  those two). Structure, built by both owners:
+
+  ```
+  div.bl-xhair[.is-<figure>][.is-dotted][.is-hostile]
+    b.bl-xhair__arm.bl-xhair__arm--r > i     (then --d, --l, --u, in this order)
+    i.bl-xhair__dot
+    svg.bl-xhair__ring  viewBox "-500 -500 1000 1000" > circle.bl-xhair__ringshadow, circle.bl-xhair__ringline (pathLength 100)
+    svg.bl-xhair__mark  same box                       > path.bl-xhair__markshadow, path.bl-xhair__markline
+  ```
 - A UI owner's private `dev/` harness imports `shared/ui/tokens.css` and `shared/ui/layers.css`
   (both exist) and the fonts exactly as `main.js` does; nobody keeps a private copy of the
   tokens.
