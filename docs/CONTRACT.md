@@ -4279,10 +4279,11 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
 
 ```js
 buildWeaponModel(id: WeaponId, opts?: { lod?: 0 | 1, camo?: string }) -> THREE.Group      // a fresh instance; geometry and materials are shared
-                                          // camo: an equipped camo id; only the kit's `alloy` and `polymer` finishes change, to getFinish(…, { tint: camoTint(finish, CAMO_TINTS[camo]) })
-                                          // (lib/kit.js: a lerp from the finish's own colour, CAMO_MIX alloy 0.45 / polymer 0.7, never over CAMO_MAX_VALUE 0.75): the stock
-                                          // template instanced with those two finishes swapped, cached per (id, lod, camo), sharing the stock geometry (no build at a spawn);
-                                          // 'stock', an unknown id or a null tint builds today's materials
+                                          // camo: an equipped camo id; only the kit's `alloy` and `polymer` finishes change, to getFinish(…, { camo }) (9.5: the camo's
+                                          // pattern; without ctx.materials the stand-in is its mean colour). Those two finishes are built camo-capable even in stock
+                                          // (getFinish(…, { camo: 'stock' })), so a camo is the same shader program with other uniforms: equal draw calls, no compile.
+                                          // The stock template instanced with the two finishes swapped, cached per (id, lod, camo id) — at most one per camo of the
+                                          // list — sharing the stock geometry (no build at a spawn); 'stock', an unknown id or another kind of unlock builds stock
 buildEquipmentModel(id: 'frag' | 'flash' | 'smoke' | 'knife' | 'shell_12g' | 'speedloader_44', opts?: { lod?: 0 | 1 }) -> THREE.Group
 listModels() -> string[]
 ```

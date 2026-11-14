@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
-import { CAMO_TINTS } from '../shared/progression.js';
-import { FINISH, camoTint, CAMO_MAX_VALUE } from '../client/src/models/weapons/lib/kit.js';
+import { CAMO_TINTS, CAMO_PATTERN_KINDS, UNLOCK_BY_ID } from '../shared/progression.js';
+import { FINISH } from '../client/src/models/weapons/lib/kit.js';
+import { createMaterials } from '../client/src/materials/index.js';
 
 const EQUIPMENT = ['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_44'];
 const DIR = new URL('../client/src/models/weapons/', import.meta.url);
@@ -256,57 +257,72 @@ test('builds stay inside the time budget once warm', { skip }, () => {
   }
 });
 
-test('camo: a crimson KR-7 tints only alloy and polymer materials, two crimson builds share materials, stock equals the default build, an unknown camo is stock', { skip }, () => {
-  const meshes = (o) => {
-    const out = [];
-    o.traverse((n) => n.isMesh && out.push(n));
-    return out;
-  };
-  const crimson = CAMO_TINTS.crimson;
-  const base = meshes(models.buildWeaponModel('kr7'));
-  const red = meshes(models.buildWeaponModel('kr7', { camo: 'crimson' }));
-  const red2 = meshes(models.buildWeaponModel('kr7', { camo: 'crimson' }));
+const meshesOf = (o) => {
+  const out = [];
+  o.traverse((n) => n.isMesh && out.push(n));
+  return out;
+};
+
+test('camo (local finishes): a crimson KR-7 swaps only its coated (alloy) and polymer materials, to flat ones of the camo mean; two crimson builds share them; stock and unknown camos are the default build; LOD 1 takes it too', { skip }, () => {
+  const base = meshesOf(models.buildWeaponModel('kr7'));
+  const red = meshesOf(models.buildWeaponModel('kr7', { camo: 'crimson' }));
+  const red2 = meshesOf(models.buildWeaponModel('kr7', { camo: 'crimson' }));
   assert.equal(red.length, base.length, 'the same parts, the same draw calls');
-  let tinted = 0;
+  let swapped = 0;
   for (let i = 0; i < base.length; i++) {
     assert.equal(red[i].material, red2[i].material, 'two crimson builds share their materials');
     if (red[i].material === base[i].material) continue;
-    tinted++;
+    swapped++;
     const was = base[i].material;
     const alloy = was.name === 'weaponfinish:paint' && was.color.getHex() === FINISH.alloy.opts.tint;
     assert.ok(alloy || was.name === 'weaponfinish:polymer', `only alloy and polymer change (changed: ${was.name} ${was.color.getHex().toString(16)})`);
-    assert.equal(red[i].material.color.getHex(), camoTint(alloy ? 'alloy' : 'polymer', crimson), `${red[i].material.name} takes the camo, blended into its finish`);
+    assert.equal(red[i].material.color.getHex(), CAMO_TINTS.crimson, `${red[i].material.name}: without the materials module the camo is its mean colour`);
   }
-  assert.ok(tinted > 0, 'something took the tint');
+  assert.ok(swapped > 0, 'something took the camo');
   const steel = base.filter((m) => /gunmetal|steel/.test(m.material.name));
   assert.ok(steel.length > 0, 'the gun has bare metal');
   for (const m of steel) assert.ok(red.some((r) => r.material === m.material), `${m.material.name} stays steel`);
-  for (const camo of ['stock', 'nope', undefined]) {
-    const same = meshes(models.buildWeaponModel('kr7', { camo }));
+  for (const camo of ['stock', 'nope', undefined, 'card_grid']) {
+    const same = meshesOf(models.buildWeaponModel('kr7', { camo }));
     same.forEach((m, i) => assert.equal(m.material, base[i].material, `${camo}: today's materials`));
   }
-  // Third person (LOD 1) takes it too.
-  const far = meshes(models.buildWeaponModel('kr7', { lod: 1, camo: 'crimson' }));
-  assert.ok(far.some((m) => m.material.color.getHex() === camoTint('polymer', crimson) || m.material.color.getHex() === camoTint('alloy', crimson)));
+  const far = meshesOf(models.buildWeaponModel('kr7', { lod: 1, camo: 'crimson' }));
+  assert.ok(far.length <= 2 && far.every((m) => m.material.color.getHex() === CAMO_TINTS.crimson), 'third person: the whole two-call gun');
 });
 
-test('camo look (B8): a camo pulls a finish toward its colour, the alloy coat less than the polymer furniture (two-tone), never lighter than CAMO_MAX_VALUE: crimson stays a deep red, arctic does not blow out', () => {
-  const value = (hex) => Math.max((hex >> 16) & 255, (hex >> 8) & 255, hex & 255) / 255;
-  const crimson = CAMO_TINTS.crimson;
-  const poly = camoTint('polymer', crimson);
-  const coat = camoTint('alloy', crimson);
-  assert.ok(value(poly) < value(crimson), 'darker than the raw swatch (no salmon plastic)');
-  assert.ok(((poly >> 16) & 255) > ((poly >> 8) & 255) * 1.6, 'still red');
-  assert.notEqual(coat, poly, 'two-tone');
-  // The coat stays nearer its own dark base than the furniture does.
-  const dist = (a, b) => Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs((a & 255) - (b & 255));
-  assert.ok(dist(coat, FINISH.alloy.opts.tint) < dist(poly, FINISH.alloy.opts.tint) + 60);
-  for (const [id, tint] of Object.entries(CAMO_TINTS)) {
-    if (tint === null) continue;
-    for (const f of ['alloy', 'polymer']) assert.ok(value(camoTint(f, tint)) <= CAMO_MAX_VALUE + 1 / 255, `${id} on ${f}: ${camoTint(f, tint).toString(16)}`);
+test('camo (materials module): the stock gun\'s coat and polymer are already camo-capable, so a camo is the same program with other uniforms: equipping one mid-match compiles nothing; draw calls are equal; steel is untouched', { skip }, async () => {
+  const materials = createMaterials({ textureSize: 64, loaders: {} });
+  await materials.init({ debug: { reportError() {}, registerCommand() {} } });
+  const real = mod.createWeaponModels({ prewarm: false });
+  await real.init({ materials, debug: { reportError: (s, e) => assert.fail(`${s}: ${e && e.message}`) } });
+  for (const id of WEAPON_IDS) {
+    for (const lod of [0, 1]) {
+      const stock = meshesOf(real.buildWeaponModel(id, { lod }));
+      const camoCapable = stock.filter((m) => m.material.blFeatures?.camo);
+      assert.ok(camoCapable.length > 0, `${id}@${lod}: its coat / polymer are camo-capable`);
+      for (const m of camoCapable) assert.equal(m.material.blUniforms.blCamo.value.x, 0, 'stock draws its own finish');
+      const programs = new Set(stock.map((m) => `${m.material.type}|${m.material.customProgramCacheKey()}`));
+      for (const camo of ['olive', 'arctic', 'ember', 'slate', 'apex']) {
+        const look = meshesOf(real.buildWeaponModel(id, { lod, camo }));
+        assert.equal(look.length, stock.length, `${id}@${lod} ${camo}: equal draw calls`);
+        for (let i = 0; i < look.length; i++) {
+          const m = look[i].material;
+          assert.ok(programs.has(`${m.type}|${m.customProgramCacheKey()}`), `${id}@${lod} ${camo}: ${m.name} needs no new program`);
+          if (stock[i].material.blFeatures?.camo) {
+            assert.notEqual(m, stock[i].material);
+            assert.equal(m.blUniforms.blCamo.value.x, CAMO_PATTERN_KINDS.indexOf(UNLOCK_BY_ID[camo].pattern) + 1, `${camo} draws its pattern`);
+            assert.equal(m.normalMap, stock[i].material.normalMap, 'the same detail maps');
+          } else {
+            assert.equal(m, stock[i].material, `${id}@${lod} ${camo}: ${m.name} is not camo'd`);
+          }
+        }
+      }
+    }
   }
-  for (const f of ['alloy', 'polymer']) assert.ok(value(camoTint(f, 0xffffff)) <= CAMO_MAX_VALUE, `even pure white on ${f}`);
-  assert.ok(value(camoTint('polymer', CAMO_TINTS.arctic)) > 0.55, 'arctic still reads light');
+  const p9 = meshesOf(real.buildWeaponModel('p9'));
+  assert.ok(p9.some((m) => /gunmetal|steel/.test(m.material.name) && !m.material.blFeatures?.camo), 'bare steel stays plain');
+  real.dispose();
+  materials.dispose();
 });
 
 test('camo cache (B8): a camo builds no geometry: the stock template with its two finishes swapped, made once per (weapon, lod, camo), sharing the stock geometry; dispose frees it once', { skip }, async () => {
@@ -334,6 +350,10 @@ test('camo cache (B8): a camo builds no geometry: the stock template with its tw
   // A camo first (nothing built yet): one build, the stock one.
   spy.buildWeaponModel('kr7', { lod: 0, camo: 'cobalt' });
   assert.equal(builds, once + 1);
+  // Bounded: one template per (weapon, lod, camo) of the camo list, whatever ids arrive.
+  const patterned = Object.values(CAMO_TINTS).filter((t) => t !== null).length;
+  for (const lod of [0, 1]) for (const camo of [...Object.keys(CAMO_TINTS), 'nope', 'x'.repeat(64), 'card_gold', '__proto__']) spy.buildWeaponModel('kr7', { lod, camo });
+  assert.equal(spy.cacheSize(), 2 * (1 + patterned), 'kr7 at two LODs: stock + each patterned camo, nothing for unknown ids');
   const disposed = new Map();
   for (const m of [...stock, ...red]) {
     if (disposed.has(m.geometry)) continue;
@@ -342,4 +362,5 @@ test('camo cache (B8): a camo builds no geometry: the stock template with its tw
   }
   spy.dispose();
   for (const n of disposed.values()) assert.equal(n, 1, 'each geometry disposed once (camo variants own none)');
+  assert.equal(spy.cacheSize(), 0, 'dispose drops every template');
 });

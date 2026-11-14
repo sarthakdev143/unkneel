@@ -12,8 +12,8 @@
 // fresh node tree that shares the template's geometry and materials.
 
 import { WEAPONS, WEAPON_IDS } from '../../../../shared/weapons.js';
-import { CAMO_TINTS } from '../../../../shared/progression.js';
-import { Kit, instantiate, BUDGET, camoTint } from './lib/kit.js';
+import { camoSpec } from '../../../../shared/progression.js';
+import { Kit, instantiate, BUDGET } from './lib/kit.js';
 import { createFinishes, WEAPON_FINISHES } from './lib/finishes.js';
 import { standinWeapon, standinEquipment } from './lib/standin.js';
 
@@ -113,12 +113,13 @@ export function createWeaponModels(options = {}) {
   }
 
   /**
-   * A camo (B8): the stock template with its alloy and polymer finishes swapped for camo-blended
-   * ones (`camoTint`): no geometry is built, so the first sight of a (weapon, camo) pair at a
-   * spawn only instantiates. Cached per (id, lod, tint); the stock template owns the geometry.
+   * A camo: the stock template with its alloy and polymer finishes swapped for the camo's (getFinish
+   * `camo`: the pattern, on the same shader program as stock): no geometry is built, so the first
+   * sight of a (weapon, camo) pair at a spawn only instantiates. Cached per (id, lod, camo id), at
+   * most one per camo of the list; the stock template owns the geometry.
    */
-  function camoTemplate(id, kind, lod, tint) {
-    const key = `${kind}:${id}@${lod}#${tint}`;
+  function camoTemplate(id, kind, lod, camo) {
+    const key = `${kind}:${id}@${lod}#${camo}`;
     let t = templates.get(key);
     if (t) return t;
     const stock = template(id, kind, lod);
@@ -132,7 +133,7 @@ export function createWeaponModels(options = {}) {
       if (!info) return;
       let mat = swapped.get(o.material);
       if (!mat) {
-        mat = finishes.get(info.finishId, { ...(info.opts || {}), tint: camoTint(info.source, tint) });
+        mat = finishes.get(info.finishId, { ...(info.opts || {}), camo });
         swapped.set(o.material, mat);
       }
       o.material = mat;
@@ -142,9 +143,9 @@ export function createWeaponModels(options = {}) {
     return t;
   }
 
-  /** @param {number|null} [tint] a camo tint (CAMO_TINTS); null builds the model's own colours */
-  function template(id, kind, lod, tint = null) {
-    if (tint !== null) return camoTemplate(id, kind, lod, tint);
+  /** @param {string|null} [camo] a camo id that draws a pattern (camoSpec); null builds the model's own colours */
+  function template(id, kind, lod, camo = null) {
+    if (camo !== null) return camoTemplate(id, kind, lod, camo);
     const key = `${kind}:${id}@${lod}`;
     let t = templates.get(key);
     if (t) return t;
@@ -212,8 +213,8 @@ export function createWeaponModels(options = {}) {
    */
   function buildWeaponModel(id, opts = {}) {
     if (!WEAPONS[id]) throw new Error(`unknown weapon "${id}"`);
-    const tint = opts.camo && Object.hasOwn(CAMO_TINTS, opts.camo) ? CAMO_TINTS[opts.camo] : null;
-    return instantiate(template(id, 'weapon', opts.lod === 1 ? 1 : 0, typeof tint === 'number' ? tint : null).object);
+    const camo = camoSpec(opts.camo)?.id ?? null;
+    return instantiate(template(id, 'weapon', opts.lod === 1 ? 1 : 0, camo).object);
   }
 
   /**
@@ -257,6 +258,8 @@ export function createWeaponModels(options = {}) {
       const t = template(id, WEAPONS[id] ? 'weapon' : 'equipment', lod === 1 ? 1 : 0);
       return { triangles: t.triangles, drawCalls: t.drawCalls, standin: t.standin, missing: t.missing, ms: t.ms };
     },
+    /** Private (tests): how many templates are cached (stock and camo; bounded by the model and camo lists). */
+    cacheSize: () => templates.size,
     dispose() {
       clearTimeout(warmTimer);
       warmTimer = 0;

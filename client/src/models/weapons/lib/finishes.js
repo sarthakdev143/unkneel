@@ -4,6 +4,7 @@
 // finish can provide: the see-through sight glass and the collimated reticle.
 
 import * as THREE from 'three';
+import { camoSpec } from '../../../../../shared/progression.js';
 
 /** Finishes a weapon model normally uses; warmed up in `init`. */
 export const WEAPON_FINISHES = Object.freeze(['gunmetal', 'steel_worn', 'steel_bright', 'anodized', 'polymer', 'rubber', 'brass', 'wood_stock', 'glass_lens', 'paint']);
@@ -157,16 +158,22 @@ export function createFinishes() {
   const reported = new Set();
   let grain = null;
 
+  /**
+   * The stand-in material. It cannot draw a camo pattern: a camo (getFinish `camo`) is its mean
+   * colour, metallic for the metal kind.
+   */
   function localFinish(id, opts) {
-    const key = `${id}:${opts?.tint ?? ''}:${opts?.roughness ?? ''}:${opts?.intensity ?? ''}`;
+    const camo = camoSpec(opts?.camo);
+    const key = `${id}:${opts?.tint ?? ''}:${opts?.roughness ?? ''}:${opts?.intensity ?? ''}:${camo ? camo.id : ''}`;
     let mat = local.get(key);
     if (mat) return mat;
     const f = LOCAL[id] || LOCAL.paint;
     if (!grain) grain = makeGrainTexture();
+    const metal = camo?.pattern === 'metal';
     mat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color().setHex(opts?.tint ?? f.color),
-      roughness: opts?.roughness ?? f.roughness,
-      metalness: f.metalness,
+      color: new THREE.Color().setHex(camo ? camo.tint : opts?.tint ?? f.color),
+      roughness: metal ? 0.3 : opts?.roughness ?? f.roughness,
+      metalness: metal ? 1 : f.metalness,
     });
     if (f.emissive !== undefined) {
       mat.emissive.setHex(opts?.tint ?? f.emissive);
@@ -185,7 +192,8 @@ export function createFinishes() {
 
   /**
    * @param {string} id a finish id of CONTRACT 9.5
-   * @param {{tint?: number, wear?: number, roughness?: number, intensity?: number}} [opts]
+   * @param {{tint?: number, wear?: number, roughness?: number, intensity?: number, camo?: string}} [opts]
+   *   camo: a camo id; the materials module draws its pattern, the stand-in its mean colour
    * @returns {THREE.Material}
    */
   function get(id, opts) {
