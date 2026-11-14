@@ -178,6 +178,101 @@ test('toggle aim and crouch are latches that sprint, death and leaving game mode
   assert.equal(h.input.getButtons(), 0);
 });
 
+/** The ADS rising edges the sim sees over a run of cmds (`buttons & ~prevButtons`, CONTRACT 5.3). */
+function adsEdges(cmds) {
+  let prev = 0;
+  let edges = 0;
+  for (const b of cmds) {
+    if (b & BUTTON.ADS & ~prev) edges++;
+    prev = b;
+  }
+  return edges;
+}
+
+test('toggle aim with the knife out: every right-click is a stab edge; held follows the button', () => {
+  const h = harness({ settings: { adsToggle: true } });
+  h.lock();
+  h.key('Digit3');
+  h.up('Digit3');
+  assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT);
+  const cmds = [];
+  for (let i = 0; i < 3; i++) {
+    h.win.fire('mousedown', { button: 2, target: h.canvas });
+    h.win.fire('mouseup', { button: 2 });
+    cmds.push(h.input.getButtons(), h.input.getButtons());
+  }
+  assert.deepEqual(cmds.map((b) => b & BUTTON.ADS), [BUTTON.ADS, 0, BUTTON.ADS, 0, BUTTON.ADS, 0], 'one cmd each, never latched');
+  assert.equal(adsEdges(cmds), 3, 'three right-clicks, three stabs');
+  // Held down: the bit follows the button, as with hold-to-aim.
+  h.win.fire('mousedown', { button: 2, target: h.canvas });
+  const held = [h.input.getButtons(), h.input.getButtons(), h.input.getButtons()];
+  h.win.fire('mouseup', { button: 2 });
+  held.push(h.input.getButtons());
+  assert.deepEqual(held.map((b) => b & BUTTON.ADS), [BUTTON.ADS, BUTTON.ADS, BUTTON.ADS, 0]);
+});
+
+test('toggle aim latched on a gun does not follow the player onto the knife, nor back onto a gun', () => {
+  const h = harness({ settings: { adsToggle: true } });
+  h.lock();
+  const click = () => {
+    h.win.fire('mousedown', { button: 2, target: h.canvas });
+    h.win.fire('mouseup', { button: 2 });
+  };
+  click();
+  const cmds = [h.input.getButtons(), h.input.getButtons()];
+  assert.deepEqual(cmds.map((b) => b & BUTTON.ADS), [BUTTON.ADS, BUTTON.ADS], 'aim latched on the gun');
+  // 3, then one right-click: that click is a stab edge, not the click that lets go of the latch.
+  h.key('Digit3');
+  h.up('Digit3');
+  cmds.push(h.input.getButtons());
+  assert.equal(cmds[2] & BUTTON.ADS, 0, 'drawing the knife lets go of the aim');
+  click();
+  cmds.push(h.input.getButtons(), h.input.getButtons());
+  assert.deepEqual(cmds.slice(3).map((b) => b & BUTTON.ADS), [BUTTON.ADS, 0]);
+  assert.equal(adsEdges(cmds), 2, 'the aim on the gun, then the first right-click on the knife stabs');
+  // Aim latched, 3, then straight back to 1: the gun comes up unaimed.
+  const g = harness({ settings: { adsToggle: true } });
+  g.lock();
+  g.win.fire('mousedown', { button: 2, target: g.canvas });
+  g.win.fire('mouseup', { button: 2 });
+  assert.equal(g.input.getButtons() & BUTTON.ADS, BUTTON.ADS);
+  g.key('Digit3');
+  g.up('Digit3');
+  g.key('Digit1');
+  g.up('Digit1');
+  assert.deepEqual([g.input.getButtons() & BUTTON.ADS, g.input.getButtons() & BUTTON.ADS], [0, 0], 'back on the gun: not aiming');
+  // Back on the gun the toggle works as before: one click on, one click off.
+  g.win.fire('mousedown', { button: 2, target: g.canvas });
+  g.win.fire('mouseup', { button: 2 });
+  assert.deepEqual([g.input.getButtons() & BUTTON.ADS, g.input.getButtons() & BUTTON.ADS], [BUTTON.ADS, BUTTON.ADS], 'latched on');
+  g.win.fire('mousedown', { button: 2, target: g.canvas });
+  g.win.fire('mouseup', { button: 2 });
+  assert.equal(g.input.getButtons() & BUTTON.ADS, 0, 'latched off');
+  // A switch between the two guns keeps the latch (only the knife lets go of it).
+  g.win.fire('mousedown', { button: 2, target: g.canvas });
+  g.win.fire('mouseup', { button: 2 });
+  g.key('Digit2');
+  g.up('Digit2');
+  assert.equal(g.input.getButtons() & BUTTON.ADS, BUTTON.ADS, 'gun to gun: still aiming');
+});
+
+test('a slot reset on death or spawn puts the sidearm behind Q, not the knife', () => {
+  const h = harness();
+  h.lock();
+  const press = (code) => {
+    h.key(code);
+    h.up(code);
+  };
+  press('Digit3');
+  assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, 'died with the knife out');
+  h.input.resetSlots();
+  assert.equal(h.input.getDesiredSlot(), 0, 'the primary');
+  press('KeyQ');
+  assert.equal(h.input.getDesiredSlot(), 1, 'Q after the respawn: the sidearm');
+  press('KeyQ');
+  assert.equal(h.input.getDesiredSlot(), 0);
+});
+
 test('mouse look is reported in counts only while locked', () => {
   const h = harness();
   h.doc.fire('mousemove', { movementX: 5, movementY: 3 });

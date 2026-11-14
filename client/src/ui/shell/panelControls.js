@@ -102,6 +102,9 @@ export function createControlsPanel(ctx, shell) {
   function onWheel(e) {
     if (!capture) return;
     e.preventDefault();
+    // A horizontal tilt or a sideways swipe has no up or down: the game ignores it (input.js
+    // onWheel), so binding it would give a key that never fires. Keep waiting instead.
+    if (!e.deltaY) return;
     bind(e.deltaY < 0 ? 'WheelUp' : 'WheelDown');
   }
 

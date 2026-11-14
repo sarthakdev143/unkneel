@@ -169,7 +169,7 @@ async function main() {
     events,
     settings: createSettings({ storage: null, events, params }),
     input: {
-      update() {}, getMode: () => 'game', getButtons: () => 0, consumeLook: (out) => Object.assign(out, { dx: 0, dy: 0 }), getDesiredSlot: () => 0, setDesiredSlot() {},
+      update() {}, getMode: () => 'game', getButtons: () => 0, consumeLook: (out) => Object.assign(out, { dx: 0, dy: 0 }), getDesiredSlot: () => 0, setDesiredSlot() {}, resetSlots() {},
       isPointerLocked: () => false, requestPointerLock() {}, exitPointerLock() {}, isDown: () => false, getBindings: () => [], setOverride() {},
     },
     debug,

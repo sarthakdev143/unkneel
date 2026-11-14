@@ -2901,7 +2901,7 @@ Why dead cmds are neutral: the server respawns a player before the client knows 
 + up to 33 ms + a frame). Every cmd sent in that window was built while the client still
 believed it was dead; with `buttons = 0, slot = 0` those cmds cannot walk the fresh body along the
 death-camera yaw or start a switch to the weapon the player died with (which would cost a second
-of unarmed swapping inside the spawn protection). `game` also calls `input.setDesiredSlot(0)`
+of unarmed swapping inside the spawn protection). `game` also calls `input.resetSlots()`
 when it drains the local player's `kill` event, and again on its `spawn`.
 
 **Reconciliation.** On a snapshot with `self`: discard remembered cmds with `seq <= ack`; copy
@@ -3046,9 +3046,13 @@ emits no `INPUT_ACTION` at all and prevents no default: keys belong to the UI.
 **Latches.** Toggle settings (`adsToggle`, `crouchToggle`) are resolved inside `input`; the sim
 only ever sees held bits. `input` clears both toggle latches on `LOCAL_DIED`, on `LOCAL_SPAWNED`
 and whenever its mode leaves `'game'`; a SPRINT press clears them too (so a toggled aim or crouch
-never blocks sprinting). `getDesiredSlot()` (0, 1 or `KNIFE_SLOT`) reflects 1 / 2 / 3 / next /
+never blocks sprinting). Toggle aim is for sights: while the desired slot is `KNIFE_SLOT` the ADS
+button is momentary whatever `adsToggle` says (held follows the button, and every press is one
+rising edge, i.e. one stab, 5.3 rule 3), and choosing the knife clears the aim latch, so the first
+right-click after drawing it stabs and the gun after the knife comes up unaimed (gun to gun keeps
+the latch). `getDesiredSlot()` (0, 1 or `KNIFE_SLOT`) reflects 1 / 2 / 3 / next /
 previous / Q (last weapon) and is reset to 0 by `game` when the local player dies and again on every
-local spawn (`setDesiredSlot(0)`).
+local spawn (`resetSlots()`, which also puts the sidearm behind Q: a knife held at death never comes back on it).
 
 ---
 
@@ -3228,10 +3232,10 @@ How `game` derives the local-only SRV events while draining a snapshot (in event
   with its world impact point when it ended on the world).
 - `hit` → `HIT`; attacker local → `HIT_DEALT`; victim local → `LOCAL_DAMAGED`.
 - `kill` → mark the victim's view dead (7.5), then `KILL`, `PLAYER_DIED`; victim local →
-  `input.setDesiredSlot(0)`, `LOCAL_DIED` (`respawnAt = ev.time + RESPAWN_DELAY·1000`); killer
+  `input.resetSlots()`, `LOCAL_DIED` (`respawnAt = ev.time + RESPAWN_DELAY·1000`); killer
   local → `SCORE_POPUP {points: ev.score, label: headshot ? 'HEADSHOT' : 'KILL', medals: medalIds(ev.medals)}`
   and one `MEDAL` per id; local id in `assists` → `SCORE_POPUP {points: SCORE.ASSIST, label: 'ASSIST', medals: []}`.
-- `spawn` → `PLAYER_SPAWNED`; local → adopt `snapshot.self`, `input.setDesiredSlot(0)`,
+- `spawn` → `PLAYER_SPAWNED`; local → adopt `snapshot.self`, `input.resetSlots()`,
   `LOCAL_SPAWNED`; if the local player was dead (a real respawn) also set the view yaw to the
   spawn yaw and the pitch to 0. A `spawn` for a player who is already alive is a pre-round
   re-equip (4.2 `setLoadout`): the view angles stay as they are.
@@ -3265,6 +3269,7 @@ getMode() -> 'game' | 'ui' | 'chat'                       // 7.7
 getButtons() -> number                                     // BUTTON bits held now OR pressed since the previous call (press latch, below); 0 unless mode is 'game'
 consumeLook(out: {dx, dy}) -> out                          // mouse counts since the last call (dy > 0 = moved down); zeros unless 'game'
 getDesiredSlot() -> 0 | 1 | 2 ;  setDesiredSlot(slot)       // 2 = KNIFE_SLOT; setDesiredSlot takes cmdSlot(slot): anything else is 0
+resetSlots()                                               // death / spawn (game): desired slot 0 and the sidearm (1) behind Q, as on a fresh spawn
 isPointerLocked() -> boolean ;  requestPointerLock() ;  exitPointerLock()
 isDown(action) -> boolean                                  // held UI actions, e.g. 'scoreboard'
 getBindings() -> Array<{ action, label, keys: string[] }>  // display order, for the Controls screen
@@ -5204,7 +5209,7 @@ pellets that hit → one `hit`; `fire.ends` carries each pellet's end and kind �
 re-trace → identical impacts. The bot's brain gets `onEvent(hit)`.
 
 **(h) The local player dies, watches the death camera, changes loadout, respawns.**
-`kill` → `input.setDesiredSlot(0)`, `LOCAL_DIED` → camera `'death'` (looks at the killer from
+`kill` → `input.resetSlots()`, `LOCAL_DIED` → camera `'death'` (looks at the killer from
 `getRemotePlayer(killerId)`), viewmodel hidden, hud death card from `getDeathInfo()`; cmds keep
 flowing with `buttons 0, slot 0` and the sim idle.
 `L` → `INPUT_ACTION loadout` (mode is still `'game'`) → hud (the only handler; the player is

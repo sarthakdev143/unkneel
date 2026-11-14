@@ -63,6 +63,7 @@ export function createFakeCtx(opts = {}) {
       getButtons: () => input.buttons,
       getDesiredSlot: () => input.slot,
       setDesiredSlot(slot) { input.slot = cmdSlot(slot); },
+      resetSlots() { input.slot = 0; },
     },
     debug: {
       frame,

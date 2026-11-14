@@ -157,7 +157,7 @@ export function createServerEvents(g) {
         if (ev.killer === you && !local) g.counters.kills += 1;
         if (local) {
           g.counters.deaths += 1;
-          ctx.input?.setDesiredSlot(0);
+          ctx.input?.resetSlots();
           g.localDead = true;
           g.deathInfo = {
             killerId: ev.killer, killerName: g.getPlayerName(ev.killer), cause, causeName: causeName(cause), headshot: ev.headshot,
@@ -190,7 +190,7 @@ export function createServerEvents(g) {
           g.localDead = false;
           g.localSpawned = true;
           g.deathInfo = null;
-          ctx.input?.setDesiredSlot(0);
+          ctx.input?.resetSlots();
           // A spawn of a living player is a pre-round re-equip: the view stays put.
           if (wasDead) g.local.setAngles(ev.yaw, 0);
         } else {

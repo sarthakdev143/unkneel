@@ -136,7 +136,8 @@ export function createInput({ ctx, win, doc }) {
     const adsToggle = ctx.settings.get('adsToggle');
     const crouchToggle = ctx.settings.get('crouchToggle');
     bits &= ~BUTTON.ADS;
-    if (adsToggle ? adsLatched : isHeld('ads')) bits |= BUTTON.ADS;
+    // The knife has no sights: its ADS button is the stab, a press edge, so it never latches (pressBit).
+    if (adsToggle && desiredSlot !== KNIFE_SLOT ? adsLatched : isHeld('ads')) bits |= BUTTON.ADS;
     if (crouchToggle) bits = crouchLatched ? bits | BUTTON.CROUCH : bits & ~BUTTON.CROUCH;
     // Tap-to-sprint: one press keeps the sprint going for as long as the
     // player keeps moving forward; stopping, aiming or firing ends it.
@@ -204,7 +205,9 @@ export function createInput({ ctx, win, doc }) {
       crouchLatched = !crouchLatched;
       if (!crouchLatched) return;
     }
-    if (bit === BUTTON.ADS && ctx.settings.get('adsToggle')) {
+    // Toggle aim is for sights. With the knife the ADS button is momentary whatever the setting:
+    // every right-click is one stab (a rising edge for one cmd), never a click that only unlatches.
+    if (bit === BUTTON.ADS && ctx.settings.get('adsToggle') && desiredSlot !== KNIFE_SLOT) {
       adsLatched = !adsLatched;
       if (!adsLatched) return;
     }
@@ -225,6 +228,10 @@ export function createInput({ ctx, win, doc }) {
 
   function setSlot(slot) {
     if (slot !== desiredSlot) lastSlot = desiredSlot;
+    // An aim toggled on with a gun is let go of when the knife is chosen: the next cmd carries no
+    // ADS, so the first right-click is a stab edge, and the gun after the knife comes up unaimed.
+    // (Gun to gun keeps the latch.)
+    if (slot === KNIFE_SLOT) adsLatched = false;
     desiredSlot = slot;
   }
 
@@ -489,6 +496,14 @@ export function createInput({ ctx, win, doc }) {
     /** 0, 1 or KNIFE_SLOT; anything else is the primary (cmdSlot). */
     setDesiredSlot(slot) {
       setSlot(cmdSlot(slot));
+    },
+    /**
+     * Death and spawn (game code): the primary in the hands and the sidearm behind `swap`, as on a
+     * fresh spawn, whatever was held before (a knife held at death must not come back on Q).
+     */
+    resetSlots() {
+      desiredSlot = 0;
+      lastSlot = 1;
     },
     isPointerLocked: () => locked,
     requestPointerLock,

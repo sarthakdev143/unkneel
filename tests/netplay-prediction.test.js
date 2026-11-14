@@ -244,8 +244,16 @@ test('loop: death and respawn are the only corrections; the view cuts to the spa
   run(120);
   const base = c.stats().corrections;
   assert.equal(base, c.joined.corrections, 'walking is never corrected');
+  // The death and the respawn each reset the slots (primary in the hands, the sidearm behind Q).
+  let resets = 0;
+  const resetSlots = c.h.ctx.input.resetSlots;
+  c.h.ctx.input.resetSlots = () => {
+    resets++;
+    resetSlots();
+  };
   c.server.kill(1, 2);
   run(30);
+  assert.equal(resets, 1, 'the death resets the slots');
   assert.equal(c.game.getLocalView().alive, false);
   assert.equal(c.game.getCameraMode(), 'death');
   assert.equal(c.stats().corrections, base + 1, 'the death is a correction (the client had walked on)');
@@ -280,6 +288,7 @@ test('loop: death and respawn are the only corrections; the view cuts to the spa
   assert.ok(maxStep < 1e-6, 'a respawn is a cut, not a slide from the corpse');
   assert.ok(Math.abs(v.yaw - sp.yaw) < 1e-3 && v.pitch === 0, 'looking along the spawn yaw (the event carries it in milliradians)');
   assert.equal(c.h.count(EV.LOCAL_SPAWNED), 2);
+  assert.equal(resets, 2, 'and so does the respawn');
   assert.equal(c.game.getDeathInfo(), null);
   const st = c.stats();
   assert.ok(st.corrections - base <= 4, `death + respawn only (${st.corrections - base}: ${JSON.stringify(st.fields)})`);
