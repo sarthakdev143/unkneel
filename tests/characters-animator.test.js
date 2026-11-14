@@ -1011,47 +1011,78 @@ test('lean: the head rolls 11 degrees into the lean; the barrel stays on the vie
   }
 });
 
-test('lean while reloading: the hands still reach the gun, nothing jumps, the well is met on A as upright', () => {
+/** Seconds a third-person reload runs: the timed styles end at T; the shotgun loads a full tube and pumps on empty. */
+function reloadSpan(def, empty) {
+  if (def.reloadType === 'shell') return def.reloadStartTime + def.magSize * def.shellTime + (empty ? def.reloadEndEmptyTime : def.reloadEndTime);
+  return empty ? def.reloadEmptyTime : def.reloadTime;
+}
+
+test('lean while reloading: the hands still reach the gun, no elbow swings, the well is met on A as upright', () => {
   // Lean (spine and head roll, hip shift) and the reload (posture, keyed hands, the revolver's
-  // tilt) both drive the upper body; leaning either way must not stretch an arm past its reach,
-  // move a hand or an elbow more than the continuity bound in a frame, or move the hand at the
-  // insert tick off the spot it reaches upright.
-  const cases = [['kr7', true], ['judge', false], ['bulwark', false], ['longbow', true], ['p9', true]];
-  for (const [id, empty] of cases) {
-    const def = WEAPONS[id];
-    const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
-    const T = empty ? def.reloadEmptyTime : def.reloadTime;
-    const seen = {};
-    for (const lean of [0, 1, -1]) {
-      const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
-      run(s, makeView({ weaponId: id, lean }), 0.6);
-      s.animator.reload(empty);
-      const P = s.animator.pose;
-      const joints = [B.HAND_L, B.HAND_R, B.LOARM_L, B.LOARM_R];
-      const prev = joints.map((j) => P.mp[j].clone());
-      let jump = 0;
-      let reach = 0;
-      let atA = null;
-      let t = 0;
-      run(s, makeView({ weaponId: id, lean, flags: BASE | PFLAG.RELOADING }), T + 0.4, () => {
-        t += DT;
-        joints.forEach((j, k) => {
-          const p = P.mp[j];
-          assert.ok(Number.isFinite(p.x + p.y + p.z), `${id} lean ${lean}: ${BONE_NAMES[j]} finite`);
-          jump = Math.max(jump, p.distanceTo(prev[k]));
+  // tilt) both drive the upper body. For every gun, tactical and empty, upright and leaning either
+  // way: no elbow moves more than 6 cm in a 60 fps frame (the arm IK's pole is what swung it: the
+  // Longbow's empty reload leaning left threw the left elbow 14.6 cm in one frame), no hand more
+  // than the continuity bound, no arm stretches past its reach (or past its upright reach), and
+  // the support hand on the insert tick sits on the gun where it does upright.
+  const ELBOW_STEP = 0.06;
+  const guns = WEAPON_IDS.filter((id) => WEAPONS[id].magSize > 0);
+  assert.equal(guns.length, 8, 'every gun');
+  for (const id of guns) {
+    for (const empty of [false, true]) {
+      const def = WEAPONS[id];
+      const shell = def.reloadType === 'shell';
+      const A = shell ? -1 : empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+      const T = reloadSpan(def, empty);
+      const seen = {};
+      for (const lean of [0, 1, -1]) {
+        const name = `${id} ${empty ? 'empty' : 'tactical'} lean ${lean}`;
+        const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
+        run(s, makeView({ weaponId: id, lean }), 0.6);
+        s.animator.reload(empty);
+        const P = s.animator.pose;
+        const hands = [B.HAND_L, B.HAND_R];
+        const elbows = [B.LOARM_L, B.LOARM_R];
+        const prevHand = hands.map((j) => P.mp[j].clone());
+        const prevElbow = elbows.map((j) => P.mp[j].clone());
+        let hand = 0;
+        let elbow = 0;
+        let elbowAt = '';
+        let reach = 0;
+        let atA = null;
+        let t = 0;
+        const step = (joints, prev, k) => {
+          const p = P.mp[joints[k]];
+          assert.ok(Number.isFinite(p.x + p.y + p.z), `${name}: ${BONE_NAMES[joints[k]]} finite`);
+          const d = p.distanceTo(prev[k]);
           prev[k].copy(p);
-        });
-        reach = Math.max(reach, P.mp[B.HAND_L].distanceTo(P.mp[B.UPARM_L]), P.mp[B.HAND_R].distanceTo(P.mp[B.UPARM_R]));
-        if (!atA && t >= A) atA = heldWeapon(s).worldToLocal(worldPoint(s.bones[B.HAND_L], 0.014, -0.072, 0.004));
-      });
-      seen[lean] = { jump, reach, atA };
-      s.dispose();
-    }
-    for (const lean of [1, -1]) {
-      const name = `${id} ${empty ? 'empty' : 'tactical'} lean ${lean}`;
-      assert.ok(seen[lean].reach <= Math.max(0.545, seen[0].reach + 0.01), `${name}: an arm reaches ${seen[lean].reach.toFixed(3)} m (upright ${seen[0].reach.toFixed(3)})`);
-      assert.ok(seen[lean].jump < 0.2, `${name}: a hand or elbow moves ${(seen[lean].jump * 100).toFixed(1)} cm in a frame`);
-      assert.ok(seen[lean].atA.distanceTo(seen[0].atA) < 0.01, `${name}: the support hand on A is ${(seen[lean].atA.distanceTo(seen[0].atA) * 100).toFixed(1)} cm off its upright spot on the gun`);
+          return d;
+        };
+        // The reload flag for the whole reload, then the view without it (a shotgun's loop ends on that).
+        const each = () => {
+          t += DT;
+          for (let k = 0; k < 2; k++) {
+            hand = Math.max(hand, step(hands, prevHand, k));
+            const d = step(elbows, prevElbow, k);
+            if (d > elbow) {
+              elbow = d;
+              elbowAt = `${BONE_NAMES[elbows[k]]} at ${t.toFixed(3)} s`;
+            }
+          }
+          reach = Math.max(reach, P.mp[B.HAND_L].distanceTo(P.mp[B.UPARM_L]), P.mp[B.HAND_R].distanceTo(P.mp[B.UPARM_R]));
+          if (A >= 0 && !atA && t >= A) atA = heldWeapon(s).worldToLocal(worldPoint(s.bones[B.HAND_L], 0.014, -0.072, 0.004));
+        };
+        run(s, makeView({ weaponId: id, lean, flags: BASE | PFLAG.RELOADING }), T, each);
+        run(s, makeView({ weaponId: id, lean }), 0.4, each);
+        assert.ok(elbow < ELBOW_STEP, `${name}: an elbow moves ${(elbow * 100).toFixed(1)} cm in one frame (${elbowAt})`);
+        assert.ok(hand < 0.2, `${name}: a hand moves ${(hand * 100).toFixed(1)} cm in one frame`);
+        seen[lean] = { reach, atA };
+        s.dispose();
+      }
+      for (const lean of [1, -1]) {
+        const name = `${id} ${empty ? 'empty' : 'tactical'} lean ${lean}`;
+        assert.ok(seen[lean].reach <= Math.max(0.545, seen[0].reach + 0.01), `${name}: an arm reaches ${seen[lean].reach.toFixed(3)} m (upright ${seen[0].reach.toFixed(3)})`);
+        if (A >= 0) assert.ok(seen[lean].atA.distanceTo(seen[0].atA) < 0.01, `${name}: the support hand on A is ${(seen[lean].atA.distanceTo(seen[0].atA) * 100).toFixed(1)} cm off its upright spot on the gun`);
+      }
     }
   }
 });
