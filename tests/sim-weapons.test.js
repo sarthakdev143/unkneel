@@ -256,17 +256,18 @@ test('magazine reload: timings, accounting, empty variant, partial reserve, refu
     a.step(RELOAD_BTN, 1);
     assert.ok(!a.out.reloadStart && a.state.reloadPhase === RELOAD.NONE);
 
-    // Empty: nothing while FIRE stays held (auto) / on the release, then the longer empty timings.
+    // Empty with the trigger held: the reload starts by itself once the last shot's fire interval
+    // is over (the tick the next round would have fired), then the longer empty timings.
     const b = actor(def.id);
     b.state.ammo[0] = 1;
     b.step(FIRE, 1);
     assert.ok(b.out.fired && b.state.ammo[0] === 0);
-    b.step(FIRE, 20);
-    assert.equal(b.state.reloadPhase, RELOAD.NONE, `${def.id}: no auto reload while the trigger is held`);
+    const shot = b.tick;
+    b.step(FIRE, ticks(def.fireInterval - DT) + 5);
+    const t1 = shot + ticks(def.fireInterval - DT);
+    assert.deepEqual(b.when('reloadStart', shot), [ticks(def.fireInterval - DT)], `${def.id}: the reload starts when the fire interval ends, the trigger still held`);
     assert.equal(b.count('dryFire'), 0, 'holding is not a new pull');
-    b.step(0, 1);
-    const t1 = b.tick;
-    assert.ok(b.out.reloadStart && b.state.reloadEmpty, `${def.id}: releasing the trigger on an empty magazine reloads`);
+    assert.ok(b.state.reloadEmpty);
     b.step(0, ticks(def.reloadEmptyTime) + 5);
     assert.deepEqual(b.when('reloadInsert', t1), [ticks(def.reloadEmptyAmmoAt)]);
     assert.deepEqual(b.when('reloadEnd', t1), [ticks(def.reloadEmptyTime)]);
@@ -294,6 +295,69 @@ test('magazine reload: timings, accounting, empty variant, partial reserve, refu
     d.step(RELOAD_BTN, 1);
     assert.equal(d.state.reloadPhase, RELOAD.NONE);
   }
+});
+
+test('auto-reload: emptied with the trigger held, every gun reloads by itself when the fire interval ends; after it an automatic fires again on the reloadEnd tick, the others wait for a fresh press', { skip }, () => {
+  for (const def of WEAPON_LIST) {
+    const a = actor(def.id);
+    a.state.ammo[0] = 1;
+    a.step(FIRE, 1);
+    assert.ok(a.out.fired && a.state.ammo[0] === 0, `${def.id}: the last round`);
+    const shot = a.tick;
+    const due = ticks(def.fireInterval - DT);
+    // Held through the fire interval: nothing, no click; on its last tick the reload starts.
+    a.step(FIRE, due - 1);
+    assert.equal(a.state.reloadPhase, RELOAD.NONE, `${def.id}: not before the fire interval ends`);
+    a.step(FIRE, 1);
+    assert.ok(a.out.reloadStart && a.state.reloadEmpty, `${def.id}: the reload starts ${due} ticks after the last shot, the trigger held`);
+    assert.equal(a.count('dryFire'), 0, `${def.id}: holding is not a pull: no click`);
+    // Still held through the whole reload (no press: nothing skips it).
+    let end = 0;
+    let firedAtEnd = false;
+    a.step(FIRE, 600, (out, s, t) => {
+      if (out.reloadEnd && !end) {
+        end = t;
+        firedAtEnd = out.fired;
+      }
+    });
+    assert.ok(end > 0, `${def.id}: the reload ran to its end`);
+    assert.equal(a.count('reloadCancel', shot), 0);
+    if (def.fireMode === 'auto') {
+      assert.equal(firedAtEnd, true, `${def.id}: an automatic resumes on the reloadEnd tick, the trigger still held`);
+      assert.ok(a.count('fired', end) > 1, `${def.id}: and keeps firing`);
+    } else {
+      assert.equal(firedAtEnd, false, `${def.id}: a ${def.fireMode} does not fire on a held trigger`);
+      assert.equal(a.count('fired', shot), 0, `${def.id}: nothing while it stays held`);
+      a.step(0, 1);
+      a.step(FIRE, 1);
+      assert.ok(a.out.fired, `${def.id}: a fresh press fires`);
+    }
+  }
+  // Released during the fire interval, the reload starts at once (as before).
+  const r = actor('judge');
+  r.state.ammo[0] = 1;
+  r.step(FIRE, 1);
+  r.step(0, 1);
+  assert.ok(r.out.reloadStart, 'a release reloads at once');
+  // No reserve: no reload, and no click while held; a fresh pull clicks.
+  const n = actor('kr7');
+  n.state.ammo[0] = 1;
+  n.state.reserve[0] = 0;
+  n.step(FIRE, 30);
+  assert.equal(n.count('reloadStart') + n.count('dryFire'), 0, 'held on an empty gun with no reserve: nothing');
+  n.step(0, 1);
+  n.step(FIRE, 1);
+  assert.ok(n.out.dryFire && !n.out.reloadStart, 'a fresh pull clicks');
+  // An empty gun drawn with the trigger held reloads on the tick its draw ends.
+  const d = actor('kr7');
+  d.state.ammo[1] = 0;
+  d.cmd.slot = 1;
+  const p9 = WEAPONS.p9;
+  d.step(FIRE, 1 + ticks(WEAPONS.kr7.holsterTime) + ticks(p9.drawTime) + 3);
+  assert.equal(d.state.slot, 1);
+  const drawn = d.when('switchEnd').at(-1); // the P9's (the first is the spawn draw)
+  assert.deepEqual(d.when('reloadStart'), [drawn], 'the reload starts on the switchEnd tick');
+  assert.equal(d.count('dryFire'), 0);
 });
 
 test('magazine reload: cancel loses nothing, a pull after the insert ends it and fires at once', { skip }, () => {

@@ -2381,7 +2381,13 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
    `LOCAL_SPAWNED`).
 6. **Reload**. May start when `reloadPhase === NONE`, hands not busy, `cycleTimer <= 0`,
    `ammo < magSize`, `reserve > 0`, and one of: RELOAD press edge; the magazine is empty and FIRE
-   is not held; the magazine is empty and FIRE has a press edge. `out.dryFire` is set on a FIRE
+   is not held; the magazine is empty and FIRE has a press edge; the magazine is empty and
+   `fireCooldown <= 0` (**auto-reload**: emptied with the trigger held, the reload starts by itself
+   once the last shot's fire interval is over, on the tick the next round would have fired, e.g.
+   4 ticks after the KR-7's last round, 19 after the Judge's, 79 after the Longbow's; a release
+   during that interval starts it at once; an empty gun drawn with FIRE held reloads on its
+   `switchEnd` tick). Held on through the reload, the trigger obeys rule 7: an automatic fires
+   again on the `reloadEnd` tick, every other mode needs a fresh press. `out.dryFire` is set on a FIRE
    press edge with an empty magazine **only when the weapon is idle** (hands not busy and
    `reloadPhase === NONE` at that moment), whether or not a reload can start; a press with an
    empty magazine during `SHELL_START` / `SHELL_LOOP` does nothing at all (no click, no

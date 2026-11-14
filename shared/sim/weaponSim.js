@@ -404,7 +404,9 @@ export function stepWeapons(state, cmd, dt, out) {
     advanceReload(state, def, dt, firePress, out);
   } else if (!busy && state.cycleTimer <= 0 && state.ammo[slot] < def.magSize && state.reserve[slot] > 0) {
     const empty = state.ammo[slot] === 0;
-    if ((pressed & BUTTON.RELOAD) !== 0 || (empty && (!fireHeld || firePress))) {
+    // An empty magazine reloads by itself: at once on a release or a pull, and with the trigger
+    // still held once the last shot's fire interval is over (the tick the next round would have fired).
+    if ((pressed & BUTTON.RELOAD) !== 0 || (empty && (!fireHeld || firePress || state.fireCooldown <= EPS))) {
       state.reloadEmpty = empty;
       state.reloadTimer = 0;
       state.reloadInserted = false;
