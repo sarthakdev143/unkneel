@@ -2868,6 +2868,7 @@ reads as a degraded guest.
 **Guest rows (I1).** A hello never writes a row. A guest's row is made by its first match that
 earned something (counted, or a kill or an assist), with streak day 1, inside the match-end
 transaction; every live socket of that guest adopts it (`ensureProfile` does the same on demand).
+A row-less guest whose match earned nothing still gets its (empty) `progress`; nothing is written.
 A guest's challenge draw is seeded with its guest id, so it is the same before and after the row
 exists. `maintain()` (at startup and once a day, `startServer` starts it) removes never-played,
 never-merged guest rows older than `GUEST_PRUNE_DAYS` (7) and challenge rows of periods older than

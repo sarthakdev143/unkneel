@@ -440,8 +440,26 @@ test('record: a fresh guest gets its row on its first match that earned somethin
   await settle();
   h.drain();
   assert.equal(row(t, idle), null, 'not counted and no kill: no row');
-  assert.equal(idle.progress, null);
+  assert.ok(idle.progress, 'every human still gets its progress, once per match (CONTRACT 4.3)');
+  assert.deepEqual([idle.progress.lines, idle.progress.xpBefore, idle.progress.xpAfter, idle.progress.held], [[], 0, 0, true]);
+  assert.equal(idle.conn.identity.profileId, 0, 'and stays row-less');
   assert.equal(row(t, a), null, 'a short match with no kill earned nothing either');
+});
+
+test('equip: a second tab of the same account in the room shows the new card too (coalesced flush refreshes every socket first)', async () => {
+  const t = await testAccounts();
+  const h = createHarness({ humans: 2, accounts: t.accounts, start: false });
+  const [a, b] = h.clients;
+  const { profileId } = t.accounts.signInDev('Twin');
+  t.store.updateProfile(profileId, { xp: 2e4 });
+  for (const c of [a, b]) {
+    c.conn.identity = { kind: 'account', profileId, guestId: c.conn.identity.guestId };
+    t.accounts.refresh(c.conn);
+  }
+  assert.equal(t.accounts.equip(a.conn.identity, 'camo', 'sand'), null);
+  await settle();
+  h.drain();
+  assert.deepEqual(a.room.players.map((p) => p.camo), ['sand', 'sand'], 'both tabs in the broadcast room');
 });
 
 test('timing: matchEnd reaches the client before progress, and progress arrives within one setImmediate of the POST tick', async () => {

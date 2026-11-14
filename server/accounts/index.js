@@ -267,13 +267,19 @@ export function createAccounts({
       let row = person.profileId > 0 ? store.getProfile(person.profileId) : store.getByGuest(person.guestId);
       // A guest merged by a sign-in that landed between the POST tick and now: its account takes the match.
       if (row && row.mergedInto) row = store.getProfile(row.mergedInto);
+      // A guest's row is made by its first match that earned something (I1); one that earned
+      // nothing still gets its (empty) progress, from a row of defaults, and nothing is written.
+      let dry = false;
       if (!row) {
-        // A guest's row is made by its first match that earned something (I1).
-        if (person.profileId > 0 || !person.guestId || !(tally.counted || tally.kills > 0 || tally.assists > 0)) return null;
-        row = createGuestRow(person.guestId, report.wallMs);
+        if (person.profileId > 0 || !person.guestId) return null;
+        if (tally.counted || tally.kills > 0 || tally.assists > 0) row = createGuestRow(person.guestId, report.wallMs);
+        else {
+          row = virtualGuestRow(person.guestId);
+          dry = true;
+        }
       }
       const per = periods(report.wallMs);
-      const stored = store.getChallenges(row.id, [per.daily.key, per.weekly.key]);
+      const stored = dry ? [] : store.getChallenges(row.id, [per.daily.key, per.weekly.key]);
       const challenges = [];
       for (const [period, key] of /** @type {const} */ ([['daily', per.daily.key], ['weekly', per.weekly.key]])) {
         for (const def of drawChallenges(seedOf(row), key, period)) {
@@ -287,7 +293,7 @@ export function createAccounts({
       const withPeople = counted && !tally.botsOnly;
       const xpAfter = row.xp + score.xpGain;
       const heldAfter = row.heldXp + score.heldGain;
-      store.updateProfile(row.id, {
+      if (!dry) store.updateProfile(row.id, {
         xp: xpAfter,
         heldXp: heldAfter,
         matches: row.matches + (counted ? 1 : 0),
@@ -301,9 +307,9 @@ export function createAccounts({
         hits: row.hits + tally.hits,
         lastMatchDay: score.lastMatchDay,
       });
-      store.addWeaponKills(row.id, tally.killsBy);
+      if (!dry) store.addWeaponKills(row.id, tally.killsBy);
       for (const u of score.challengeUpdates) {
-        if (u.after === u.before && !u.completedNow) continue;
+        if (dry || (u.after === u.before && !u.completedNow)) continue;
         store.setChallenge(row.id, u.periodKey, u.def.id, u.after, u.done ? report.wallMs : 0);
       }
       const levelBefore = levelInfo(row.xp).level;
@@ -405,9 +411,11 @@ export function createAccounts({
     const batch = [...pending];
     pending.clear();
     const roomsSent = new Set();
-    for (const [profileId, rooms] of batch) {
-      for (const c of accounts.connectionsOf(profileId)) {
-        accounts.refresh(c);
+    // Every socket's card first, then the sends: a room re-sent for one tab shows the other tabs' new card too.
+    const sockets = batch.map(([profileId, rooms]) => [accounts.connectionsOf(profileId), rooms]);
+    for (const [list] of sockets) for (const c of list) accounts.refresh(c);
+    for (const [list, rooms] of sockets) {
+      for (const c of list) {
         accounts.sendProfile(c);
         if (rooms && c.roomCode && !roomsSent.has(c.roomCode)) {
           roomsSent.add(c.roomCode);
@@ -896,7 +904,7 @@ export function createAccounts({
       }, false);
       if (!committed) return;
       for (const [profileId, sockets, progress, newGuest] of recorded) {
-        if (newGuest) adoptGuestRow(newGuest, profileId);
+        if (newGuest && profileId > 0) adoptGuestRow(newGuest, profileId);
         for (const pl of sockets) {
           // Only the freeze of the match recorded here: a next match may already have frozen its own.
           if (pl.conn.leanFrozenMatch === report.matchId) pl.conn.leanFrozen = null;
