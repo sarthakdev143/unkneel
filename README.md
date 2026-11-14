@@ -117,9 +117,9 @@ npm run build
 NODE_ENV=production PORT=3000 npm start
 ```
 
-`NODE_ENV=production` matters on any server others can reach: without it, `?devlogin=` test
-accounts and simulated ads are on, and anyone could give themselves peek & fire days (see
-[Accounts and sign-in](#accounts-and-sign-in-google)).
+`NODE_ENV=production` is the safe setting for any server others can reach: test sign-in and
+simulated ads stay off whatever else is set (see [Accounts and sign-in](#accounts-and-sign-in-google)).
+Never set `DEV_LOGIN=1` on such a server.
 
 Open the port (`sudo ufw allow 3000/tcp`) and share `http://<server-ip>:3000`. The same port
 carries the web page and the game's WebSocket (`/ws`), so there is nothing else to open.
@@ -273,8 +273,9 @@ Set through environment variables:
 | `BMC_PAGE_URL` | not set | Your Buy Me a Coffee page, for the "Support the game" card. |
 | `REFERRAL_BLOCK` | `3` | Friends who must qualify for each +30 days of peek & fire. |
 | `ADS_PER_UNLOCK` | `5` | Rewarded ads per +30 days of peek & fire. |
-| `AD_PROVIDER` | none in production, `dev` otherwise | `dev` simulates a rewarded ad (3 s). No ad network is wired yet. |
-| `NODE_ENV` | not set | `production` refuses `?devlogin=`, acknowledges BMC test events without granting, and turns the dev ad provider off unless `AD_PROVIDER=dev`. |
+| `DEV_LOGIN` | off | `1`: `?devlogin=<name>` test accounts and simulated rewarded ads, for local testing. Ignored with `NODE_ENV=production`. Never on a server others can reach. |
+| `AD_PROVIDER` | `dev` with `DEV_LOGIN=1`, else none | `dev` simulates a rewarded ad (3 s), only with `DEV_LOGIN=1`. No ad network is wired yet. |
+| `NODE_ENV` | not set | `production` keeps test sign-in and simulated ads off even with `DEV_LOGIN=1`, and acknowledges BMC test events without granting. |
 
 All of them can live in a `.env` file in the folder you start the server from (`.env.example`
 lists them); variables already set in the environment win.
@@ -314,11 +315,11 @@ the proxy must pass the `Host` header (Caddy does; nginx needs `proxy_set_header
 the block above). Set `TRUST_PROXY` too, so the session cookie also gets `Secure` from
 `X-Forwarded-Proto`.
 
-For local testing without Google, open the game with `?devlogin=<name>`: it signs in as a local
-test account `dev:<name>`. It is refused when `NODE_ENV=production`, and so are simulated ads
-unless `AD_PROVIDER=dev`: **set `NODE_ENV=production` on every server others can reach** (the
-Docker image does), or anyone can make test accounts with fresh peek & fire days. `npm start` and
-`npm run play` do not set it.
+For local testing without Google, start the server with `DEV_LOGIN=1` and open the game with
+`?devlogin=<name>`: it signs in as a local test account `dev:<name>`, and rewarded ads are
+simulated. Both are off unless `DEV_LOGIN=1` is set, and always off with `NODE_ENV=production`
+(the Docker image sets it): a test account starts with fresh peek & fire days, so never turn this
+on for a server others can reach.
 
 If the database cannot be opened (a read-only folder, a Node without `node:sqlite`), the server
 still runs: everyone plays as a guest, nothing is saved, peek & fire is open to all, and the log
@@ -334,7 +335,7 @@ says why once.
   **Send test** in the dashboard and read the server log line, which names the headers and fields
   it received (never the email).
 - **Rewarded ads.** No ad network is connected yet. Until one is, the "watch ads" unlock shows as
-  coming soon in production; `AD_PROVIDER=dev` simulates ads for testing.
+  coming soon; `DEV_LOGIN=1` simulates ads for local testing.
 - **Referrals.** Every account has an invite link `/r/<code>`. A friend who signs up through it
   gets 37 days instead of 30, and every `REFERRAL_BLOCK` friends who play 3 matches with the
   inviter (both signed in) add 30 days for the inviter.

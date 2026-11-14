@@ -1250,7 +1250,7 @@
  * What the server's accounts can do (in `welcome`).
  * @typedef {Object} AccountConfig
  * @property {string} google        the Google client id, '' = sign-in not set up
- * @property {boolean} dev          ?devlogin=<name> works (not production)
+ * @property {boolean} dev          ?devlogin=<name> works (DEV_LOGIN=1, never in production)
  * @property {string} support       the Buy Me a Coffee page, '' = not set up
  * @property {boolean} ads          a rewarded-ad provider is configured
  * @property {number} adsNeeded     ads per unlock

@@ -221,15 +221,17 @@ test('sameOrigin: Vite dev (Host localhost:5173, Origin http://localhost:5173) p
   assert.equal(sameOrigin(req({ origin: 'http://play.example.com' }), none), false, 'no Host to compare with');
 });
 
-test('wire: /api/auth/dev is 404 when production', async () => {
-  const env = await serve({ production: true });
-  try {
-    assert.equal((await post(env, '/api/auth/dev', { name: 'Rook' })).status, 404);
-    const c = await connect(env);
-    assert.equal(c.welcome.accounts.dev, false);
-    close(c);
-  } finally {
-    await env.server.close();
+test('wire: /api/auth/dev is 404 when production, and when dev login is not switched on (A6)', async () => {
+  for (const overrides of [{ production: true, devLogin: true }, { devLogin: false }]) {
+    const env = await serve(overrides);
+    try {
+      assert.equal((await post(env, '/api/auth/dev', { name: 'Rook' })).status, 404, JSON.stringify(overrides));
+      const c = await connect(env);
+      assert.equal(c.welcome.accounts.dev, false);
+      close(c);
+    } finally {
+      await env.server.close();
+    }
   }
 });
 

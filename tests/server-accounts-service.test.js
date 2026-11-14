@@ -231,9 +231,12 @@ test('signOut: bumps the epoch, so sessionFromCookie of the old token is 0', asy
   assert.equal(t.accounts.sessionFromCookie('bl_session=garbage'), 0);
 });
 
-test('signInDev: refused when production; otherwise dev:<name> is one account per name', async () => {
-  const prod = await testAccounts({ production: true });
-  assert.throws(() => prod.accounts.signInDev('Rook'), /production/);
+test('signInDev: refused unless dev login is switched on (DEV_LOGIN=1), and always in production; otherwise dev:<name> is one account per name (A6)', async () => {
+  const off = await testAccounts({ devLogin: false });
+  assert.throws(() => off.accounts.signInDev('Rook'), /DEV_LOGIN/);
+  assert.equal(off.accounts.config().dev, false);
+  const prod = await testAccounts({ production: true, devLogin: true });
+  assert.throws(() => prod.accounts.signInDev('Rook'), /DEV_LOGIN|production/);
   assert.equal(prod.accounts.config().dev, false);
   const t = await testAccounts();
   assert.equal(t.accounts.config().dev, true);

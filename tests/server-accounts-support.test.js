@@ -202,19 +202,26 @@ test('ads: production without AD_PROVIDER has config().ads false and /api/ads/st
   } finally {
     await env.close();
   }
-  // The environment decides: unset is none in production and the dev provider elsewhere.
+  // Ruling A6: dev sign-in and the simulated ads are opt-in (DEV_LOGIN=1), and never in production.
   const dir = await mkdtemp(join(tmpdir(), 'bl-env-'));
+  const make = (env) => createAccountsFromEnv({ env: { DATA_DIR: dir, SESSION_SECRET: 'p'.repeat(40), ...env }, dataDir: dir });
   try {
-    const prod = await createAccountsFromEnv({ env: { NODE_ENV: 'production', DATA_DIR: dir, SESSION_SECRET: 'p'.repeat(40) }, dataDir: dir });
-    assert.equal(prod.config().ads, false);
-    prod.close();
-    const dev = await createAccountsFromEnv({ env: { DATA_DIR: dir, SESSION_SECRET: 'p'.repeat(40) }, dataDir: dir });
-    assert.equal(dev.config().ads, true);
-    dev.close();
-    const forced = await createAccountsFromEnv({ env: { NODE_ENV: 'production', AD_PROVIDER: 'dev', DATA_DIR: dir, SESSION_SECRET: 'p'.repeat(40), BMC_PAGE_URL: 'https://buymeacoffee.com/x' }, dataDir: dir });
-    assert.equal(forced.config().ads, true);
-    assert.equal(forced.config().support, 'https://buymeacoffee.com/x');
-    forced.close();
+    for (const [env, on] of [
+      [{}, false],
+      [{ AD_PROVIDER: 'dev' }, false],
+      [{ DEV_LOGIN: '1' }, true],
+      [{ DEV_LOGIN: '1', AD_PROVIDER: 'dev' }, true],
+      [{ NODE_ENV: 'production' }, false],
+      [{ NODE_ENV: 'production', DEV_LOGIN: '1', AD_PROVIDER: 'dev' }, false],
+    ]) {
+      const a = await make(env);
+      assert.equal(a.config().ads, on, `ads with ${JSON.stringify(env)}`);
+      assert.equal(a.config().dev, on, `dev sign-in with ${JSON.stringify(env)}`);
+      a.close();
+    }
+    const withPage = await make({ BMC_PAGE_URL: 'https://buymeacoffee.com/x' });
+    assert.equal(withPage.config().support, 'https://buymeacoffee.com/x');
+    withPage.close();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

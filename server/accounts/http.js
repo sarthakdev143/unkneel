@@ -161,7 +161,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
   }
 
   async function dev(req, res) {
-    if (production) return sendJson(res, 404, { error: 'not found' });
+    if (!accounts.config().dev) return sendJson(res, 404, { error: 'not found' });
     const g = await guarded(req, res);
     if (!g.ok) return true;
     const { name, guest } = g.body;

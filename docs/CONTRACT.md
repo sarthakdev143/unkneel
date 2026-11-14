@@ -1615,7 +1615,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * What the server's accounts can do (in `welcome`).
  * @typedef {Object} AccountConfig
  * @property {string} google        the Google client id, '' = sign-in not set up
- * @property {boolean} dev          ?devlogin=<name> works (not production)
+ * @property {boolean} dev          ?devlogin=<name> works (DEV_LOGIN=1, never in production)
  * @property {string} support       the Buy Me a Coffee page, '' = not set up
  * @property {boolean} ads          a rewarded-ad provider is configured
  * @property {number} adsNeeded     ads per unlock
@@ -2896,7 +2896,8 @@ client id, issuer, expiry with 60 s of skew, a verified email). The JWKS is cach
 30 days of peek & fire. The browser's guest is merged into the account **once**: XP plus held XP,
 the career stats and the weapon kills add up, streak and day fields take the larger value, the
 guest's challenges are dropped and the guest row is marked `merged_into`. `?devlogin=<name>`
-(`POST /api/auth/dev`) makes the local account `dev:<name>`; refused (404) when `NODE_ENV=production`.
+(`POST /api/auth/dev`) makes the local account `dev:<name>`; it works only with `DEV_LOGIN=1` and never with
+`NODE_ENV=production` (ruling A6: opt-in), else 404.
 
 **Routes.** Every `POST` under `/api/auth/` and `/api/ads/` needs an `Origin` header that
 `sameOrigin` accepts (403), `Content-Type: application/json` (415), a body of at most 16 KiB (413),
@@ -3012,9 +3013,9 @@ stored before the end).
 
 **Rewarded ads** (`server/accounts/ads.js`). No ad network is wired: a provider is an interface
 `{ id, start(profileId, wallMs) -> { sessionId, minMs }, verify(session, proof, wallMs) -> boolean }`
-and the dev provider counts an ad as watched once `minMs` (3000) have passed. `AD_PROVIDER=dev`
-turns it on; unset means none in production and `dev` elsewhere; `config().ads` says whether one is
-on. Sessions live in memory, one open per profile, single use, 10 minutes.
+and the dev provider counts an ad as watched once `minMs` (3000) have passed. It runs only with
+`DEV_LOGIN=1` outside production (`AD_PROVIDER` unset or `dev`, ruling A6); `config().ads` says whether a
+provider is on. Sessions live in memory, one open per profile, single use, 10 minutes.
 
 | Route | Body | Answer |
 |---|---|---|
@@ -3048,8 +3049,9 @@ folder when there is one, never overriding a variable already set; `.env.example
 | `BMC_PAGE_URL` | `''` | `welcome.accounts.support` |
 | `REFERRAL_BLOCK` | 3 | qualified friends per +30 days |
 | `ADS_PER_UNLOCK` | 5 | rewarded ads per +30 days |
-| `AD_PROVIDER` | none in production, `dev` otherwise | `dev` = the simulated provider; anything else unknown is off (with a `warn`) |
-| `NODE_ENV` | | `production` refuses dev sign-in (404), acknowledges BMC test events without a grant, and turns the dev ad provider off by default |
+| `DEV_LOGIN` | off | `1` turns on dev sign-in and the simulated ad provider (ruling A6); ignored in production (with a `warn`) |
+| `AD_PROVIDER` | `dev` with `DEV_LOGIN=1`, else none | `dev` = the simulated provider, only with dev login on; anything else unknown is off (with a `warn`) |
+| `NODE_ENV` | | `production` keeps dev sign-in and the dev ad provider off whatever `DEV_LOGIN` says, and acknowledges BMC test events without a grant |
 
 ---
 

@@ -100,13 +100,15 @@ function emptyStats() {
  * @param {any} [opts.adProvider]
  * @param {string} [opts.supportUrl]
  * @param {string} [opts.bmcSecret]
+ * @param {boolean} [opts.devLogin] `?devlogin=` test accounts (DEV_LOGIN=1); never in production whatever this says (A6)
  */
 export function createAccounts({
   store, secret, googleClientId = '', google = null, production = false, wallNow = Date.now, log = SILENT_LOG, referralBlock = 3,
-  adsPerUnlock = 5, adProvider = null, supportUrl = '', bmcSecret = '',
+  adsPerUnlock = 5, adProvider = null, supportUrl = '', bmcSecret = '', devLogin = false,
 }) {
   const verifier = google || (googleClientId ? createGoogleVerifier({ clientId: googleClientId }) : null);
   const adSessions = adProvider ? createAdSessions(adProvider) : null;
+  const devEnabled = !!devLogin && !production;
   /** @type {Set<any>} */
   const conns = new Set();
   /** site -> wall ms of its last log line */
@@ -489,7 +491,7 @@ export function createAccounts({
 
     /** @returns {AccountConfig} */
     config() {
-      return { google: googleClientId, dev: !production, support: supportUrl, ads: adProvider !== null, adsNeeded: adsPerUnlock, referralBlock };
+      return { google: googleClientId, dev: devEnabled, support: supportUrl, ads: adProvider !== null, adsNeeded: adsPerUnlock, referralBlock };
     },
 
     /**
@@ -721,7 +723,7 @@ export function createAccounts({
      * @param {string} name a sanitised callsign @param {string} [guestToken]
      */
     signInDev(name, guestToken) {
-      if (production) throw new Error('dev sign-in is refused in production');
+      if (!devEnabled) throw new Error('dev sign-in is off (DEV_LOGIN=1 turns it on outside production)');
       const lower = String(name).toLowerCase();
       return signIn({ sub: `dev:${lower}`, email: `${lower}@dev.local`, name }, guestToken);
     },
@@ -986,11 +988,15 @@ export function createAccounts({
   return accounts;
 }
 
-/** AD_PROVIDER: 'dev' = the development provider; unset = none in production, 'dev' elsewhere. */
-function adProviderFromEnv(value, production, log) {
+/**
+ * AD_PROVIDER: the simulated 'dev' provider (also when unset) only with dev login on
+ * (DEV_LOGIN=1, never in production: ruling A6); no real network is wired yet.
+ */
+function adProviderFromEnv(value, devLogin, log) {
   const name = String(value || '').trim().toLowerCase();
-  if (name === 'dev' || (!name && !production)) return createDevAdProvider();
-  if (name && name !== 'none') log.warn(`accounts: AD_PROVIDER "${name}" is not known; rewarded ads are off`);
+  if ((name === 'dev' || !name) && devLogin) return createDevAdProvider();
+  if (name === 'dev') log.warn('accounts: AD_PROVIDER=dev needs DEV_LOGIN=1 outside production; rewarded ads are off');
+  else if (name && name !== 'none') log.warn(`accounts: AD_PROVIDER "${name}" is not known; rewarded ads are off`);
   return null;
 }
 
@@ -1008,7 +1014,11 @@ export async function createAccountsFromEnv({ env = process.env, dataDir, log = 
   const dir = env.DATA_DIR || dataDir;
   const store = await openStore({ file: join(dir, 'breachline.db'), log });
   const secret = loadSecret({ env, dataDir: dir, production, log });
+  // Ruling A6: dev sign-in and simulated ads are opt-in, and never in production.
+  const devLogin = env.DEV_LOGIN === '1' && !production;
+  if (env.DEV_LOGIN === '1' && production) log.warn('accounts: DEV_LOGIN=1 is ignored in production');
   const accounts = createAccounts({
+    devLogin,
     store,
     secret,
     googleClientId: env.GOOGLE_CLIENT_ID || '',
@@ -1018,7 +1028,7 @@ export async function createAccountsFromEnv({ env = process.env, dataDir, log = 
     adsPerUnlock: positiveInt(env.ADS_PER_UNLOCK, 5),
     supportUrl: env.BMC_PAGE_URL || '',
     bmcSecret: env.BMC_WEBHOOK_SECRET || '',
-    adProvider: adProviderFromEnv(env.AD_PROVIDER, production, log),
+    adProvider: adProviderFromEnv(env.AD_PROVIDER, devLogin, log),
   });
   log.info(`accounts: ${store ? `saving to ${join(dir, 'breachline.db')}` : 'no database (degraded: progress is not saved)'}; Google sign-in ${accounts.config().google ? 'on' : 'not set up'}`);
   return accounts;
