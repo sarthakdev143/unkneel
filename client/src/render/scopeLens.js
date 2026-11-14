@@ -4,18 +4,28 @@
 // lens, from the world camera's pose at the lens FOV, composited as a circle
 // at the canvas centre onto the scene target before the post chain.
 //
-// Both masks and the composite are one full-screen triangle at window depth 0:
+// The picture sits on the buffer's pixel grid: it spans an even number of
+// buffer pixels (`lensSpan`) around the integer pixel corner nearest the
+// centre, and at full resolution every buffer pixel samples one texel centre.
+// Presets below high draw it at a fraction of that resolution (lensScale).
+//
+// Both masks and the composite are a quad at window depth 0:
 // - the hole keeps the hip world out of a fully raised lens (no fill spent on
 //   what the lens covers);
 // - the edge mask keeps the lens world out of the target's corners;
 // - the composite leaves depth 0 under the lens, below VIEW_DEPTH_RANGE, so
 //   the GTAO passes skip it and the hip scene's occlusion never prints over it.
+// The hole and the composite cover only the disc's bounding square.
 
 import * as THREE from 'three';
 import { SCOPE_LENS } from '../../../shared/scope.js';
 import { createFullscreen, passMaterial } from './fullscreen.js';
 
 const DEG = Math.PI / 180;
+/** Texels of lens world kept beyond the disc: the composite's samples reach about 2.2 past it. */
+const EDGE_MARGIN = 3;
+/** Buffer pixels the hole and composite quads reach past the circle. */
+const QUAD_MARGIN = 2;
 
 /** Lens radius in CSS pixels for a canvas `heightCss` tall: the HUD's own formula. */
 export function lensRadius(heightCss) {
@@ -25,15 +35,27 @@ export function lensRadius(heightCss) {
 /**
  * Vertical FOV (degrees) of the lens camera. Its square picture fills the lens, 2 x radius
  * across, not the canvas height: tan(phi / 2) = (2 radius / height) tan(scopeFov / 2) keeps
- * scopeFov's focal on screen, so the zoom inside the lens is exact.
+ * scopeFov's focal on screen, so the zoom inside the lens is exact. Any unit, as long as the
+ * radius and the height share it (the engine passes buffer pixels).
  */
 export function lensCameraFov(scopeFovDeg, radiusCss, heightCss) {
   return (2 * Math.atan(((2 * radiusCss) / heightCss) * Math.tan((scopeFovDeg * DEG) / 2))) / DEG;
 }
 
-/** Side of the square lens target in buffer pixels: the lens diameter, at least 16, at most the GPU limit. */
-export function lensTargetSize(radiusCss, pixelRatio, maxSize) {
-  return Math.min(maxSize, Math.max(16, Math.round(2 * radiusCss * pixelRatio)));
+/**
+ * Buffer pixels the lens picture spans: the lens diameter rounded up to an even number, so its
+ * centre is a pixel corner and it covers the whole circle.
+ */
+export function lensSpan(radiusCss, pixelRatio) {
+  return 2 * Math.max(1, Math.ceil(radiusCss * pixelRatio));
+}
+
+/**
+ * Side of the square lens target in texels: the span times `scale` (the preset's lens
+ * resolution), even, at least 16, at most the GPU limit. At scale 1 it is the span itself.
+ */
+export function lensTargetSize(radiusCss, pixelRatio, maxSize, scale = 1) {
+  return Math.min(2 * Math.floor(maxSize / 2), 2 * Math.max(8, Math.ceil(radiusCss * pixelRatio * scale)));
 }
 
 /**
@@ -59,10 +81,12 @@ export function createLensArm() {
   };
 }
 
-// NDC z = -1 is window depth 0 (the engine's depth range is 0..1 outside the first-person layer).
+// A quad at NDC z = -1, which is window depth 0 (the engine's depth range is 0..1 outside the
+// first-person layer). uQuad: its centre (xy) and half size (zw) in NDC.
 const LENS_VERTEX = /* glsl */ `
+uniform vec4 uQuad;
 void main() {
-  gl_Position = vec4( position.xy, -1.0, 1.0 );
+  gl_Position = vec4( uQuad.xy + position.xy * uQuad.zw, -1.0, 1.0 );
 }
 `;
 
@@ -77,24 +101,26 @@ void main() {
 }
 `;
 
+// The circle (uCentre, uRadius) is the HUD's; the picture is laid on the pixel grid around uOrigin.
 const COMPOSITE_FRAGMENT = /* glsl */ `
 uniform sampler2D tLens;
 uniform vec2 uCentre;
 uniform float uRadius;
+uniform vec2 uOrigin;
+uniform float uSpan;
 uniform float uAmount;
 void main() {
-  vec2 p = gl_FragCoord.xy - uCentre;
-  float cover = clamp( uRadius - length( p ) + 0.5, 0.0, 1.0 );
+  float cover = clamp( uRadius - length( gl_FragCoord.xy - uCentre ) + 0.5, 0.0, 1.0 );
   if ( cover <= 0.0 ) discard;
-  vec4 c = texture2D( tLens, p / ( 2.0 * uRadius ) + 0.5 );
+  vec4 c = texture2D( tLens, ( gl_FragCoord.xy - uOrigin ) / uSpan + 0.5 );
   float a = cover * uAmount;
   gl_FragColor = vec4( c.rgb * a, a );
 }
 `;
 
-/** A full-screen pass at window depth 0 that always passes and writes depth (GL writes none while the test is off). */
+/** A quad pass at window depth 0 that always passes and writes depth (GL writes none while the test is off). */
 function lensMaterial(fragmentShader, uniforms, opts) {
-  const material = passMaterial(fragmentShader, uniforms, opts);
+  const material = passMaterial(fragmentShader, { ...uniforms, uQuad: { value: new THREE.Vector4(0, 0, 1, 1) } }, opts);
   material.vertexShader = LENS_VERTEX;
   material.depthTest = true;
   material.depthFunc = THREE.AlwaysDepth;
@@ -114,6 +140,10 @@ function maskMaterial(side, name) {
  */
 export function createScopeLens(renderer, sceneTarget) {
   const fullscreen = createFullscreen(renderer);
+  const quadGeometry = new THREE.BufferGeometry();
+  quadGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  const quad = new THREE.Mesh(quadGeometry, null);
+  quad.frustumCulled = false;
   // The scene target's type and colour space (the 8-bit sRGB fallback included), so the world's
   // programs serve this pass as they are and the composite needs no conversion.
   const target = new THREE.WebGLRenderTarget(1, 1, {
@@ -130,42 +160,67 @@ export function createScopeLens(renderer, sceneTarget) {
   camera.name = 'engine-scope-lens';
   const hole = maskMaterial(-1, 'engine-lens-hole');
   const edge = maskMaterial(1, 'engine-lens-edge');
-  const compositeUniforms = { tLens: { value: target.texture }, uCentre: { value: new THREE.Vector2() }, uRadius: { value: 0 }, uAmount: { value: 0 } };
-  const composite = lensMaterial(COMPOSITE_FRAGMENT, compositeUniforms, { premultiplied: true, name: 'engine-lens-composite' });
+  const composite = lensMaterial(
+    COMPOSITE_FRAGMENT,
+    { tLens: { value: target.texture }, uCentre: { value: new THREE.Vector2() }, uRadius: { value: 0 }, uOrigin: { value: new THREE.Vector2() }, uSpan: { value: 1 }, uAmount: { value: 0 } },
+    { premultiplied: true, name: 'engine-lens-composite' },
+  );
   const drawn = { calls: 0, triangles: 0 };
+
+  function draw(material, dest) {
+    quad.material = material;
+    renderer.setRenderTarget(dest);
+    renderer.render(quad, fullscreen.camera);
+  }
+
+  /** The circle of `lens` in `view`'s buffer pixels, and a quad on its bounding square. */
+  function circle(material, lens, view, inset) {
+    const u = material.uniforms;
+    const radius = lens.radius * view.pixelRatio;
+    u.uCentre.value.set(view.bufferWidth / 2, view.bufferHeight / 2);
+    u.uRadius.value = radius - inset;
+    u.uQuad.value.set(0, 0, (2 * (radius + QUAD_MARGIN)) / view.bufferWidth, (2 * (radius + QUAD_MARGIN)) / view.bufferHeight);
+  }
 
   return {
     /**
      * Draw the world into the lens target from `worldCamera`'s pose at the lens FOV.
-     * @param {THREE.Scene} scene the world (never the first-person layer)
+     * @param {THREE.Scene} scene the world (never the first-person layer); drawn just before, so its matrices are current
      * @param {THREE.PerspectiveCamera} worldCamera
      * @param {{amount: number, fov: number, radius: number}} lens radius in CSS pixels
-     * @param {{heightCss: number, pixelRatio: number, bufferWidth: number, bufferHeight: number}} view
+     * @param {{heightCss: number, pixelRatio: number, bufferWidth: number, bufferHeight: number, scale: number}} view
      * @returns {{calls: number, triangles: number}} what the world pass alone cost (reused object)
      */
     render(scene, worldCamera, lens, view) {
-      const size = lensTargetSize(lens.radius, view.pixelRatio, renderer.capabilities.maxTextureSize || 8192);
+      const size = lensTargetSize(lens.radius, view.pixelRatio, renderer.capabilities.maxTextureSize || 8192, view.scale);
       if (size !== target.width) target.setSize(size, size);
       camera.position.copy(worldCamera.position);
       camera.quaternion.copy(worldCamera.quaternion);
       camera.near = worldCamera.near;
       camera.far = worldCamera.far;
       camera.layers.mask = worldCamera.layers.mask;
-      camera.fov = lensCameraFov(lens.fov, lens.radius, view.heightCss);
+      // For the span actually sampled, in buffer pixels: the focal on screen is scopeFov's exactly.
+      camera.fov = lensCameraFov(lens.fov, lensSpan(lens.radius, view.pixelRatio) / 2, view.bufferHeight);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
 
       renderer.setRenderTarget(target);
       renderer.clear(true, true, false);
-      // Only the disc is ever sampled; a texel of margin covers the composite's filtered edge.
       edge.uniforms.uCentre.value.set(size / 2, size / 2);
-      edge.uniforms.uRadius.value = size / 2 + 1;
-      fullscreen.draw(edge, target);
+      edge.uniforms.uRadius.value = size / 2 + EDGE_MARGIN;
+      draw(edge, target);
 
       const info = renderer.info.render;
       const calls = info.calls;
       const triangles = info.triangles;
-      renderer.render(scene, camera);
+      // The world was drawn a moment ago: its matrices are current, so skip the graph walk.
+      const autoUpdate = scene.matrixWorldAutoUpdate;
+      scene.matrixWorldAutoUpdate = false;
+      try {
+        renderer.render(scene, camera);
+      } finally {
+        scene.matrixWorldAutoUpdate = autoUpdate;
+      }
       drawn.calls = info.calls - calls;
       drawn.triangles = info.triangles - triangles;
       return drawn;
@@ -173,17 +228,18 @@ export function createScopeLens(renderer, sceneTarget) {
 
     /** Lay the lens over `dest` as a circle at its centre, faded by `lens.amount`. */
     composite(dest, lens, view) {
-      compositeUniforms.uCentre.value.set(view.bufferWidth / 2, view.bufferHeight / 2);
-      compositeUniforms.uRadius.value = lens.radius * view.pixelRatio;
-      compositeUniforms.uAmount.value = lens.amount;
-      fullscreen.draw(composite, dest);
+      const u = composite.uniforms;
+      circle(composite, lens, view, 0);
+      u.uOrigin.value.set(Math.floor(view.bufferWidth / 2), Math.floor(view.bufferHeight / 2));
+      u.uSpan.value = lensSpan(lens.radius, view.pixelRatio);
+      u.uAmount.value = lens.amount;
+      draw(composite, dest);
     },
 
     /** Close the inside of the lens (less a pixel for its soft edge) at depth 0 in `dest`, before the world is drawn. */
     hole(dest, lens, view) {
-      hole.uniforms.uCentre.value.set(view.bufferWidth / 2, view.bufferHeight / 2);
-      hole.uniforms.uRadius.value = lens.radius * view.pixelRatio - 1;
-      fullscreen.draw(hole, dest);
+      circle(hole, lens, view, 1);
+      draw(hole, dest);
     },
 
     /** Compile the composite and both masks for the scene target, so the first scope-in compiles nothing. */
@@ -194,6 +250,7 @@ export function createScopeLens(renderer, sceneTarget) {
     dispose() {
       target.dispose();
       for (const material of [composite, hole, edge]) material.dispose();
+      quadGeometry.dispose();
       fullscreen.dispose();
     },
   };

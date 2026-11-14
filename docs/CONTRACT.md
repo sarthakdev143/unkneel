@@ -3531,7 +3531,9 @@ setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for t
      // shows (LocalView.scopeFov). An amount that is not a positive number, or a FOV that is not finite and within 0..180, means no lens.
      // Never throws, before init included. The lens is a circle of radius round(canvasHeight × SCOPE_LENS) CSS px at the canvas centre
      // (the HUD's own formula): a second render of `scene` alone (never viewScene) into a square target of the scene target's format,
-     // from `camera`'s pose at the FOV that keeps fovDeg's focal on screen, composited after the first-person layer
+     // from `camera`'s pose at the FOV that keeps fovDeg's focal on screen, composited after the first-person layer. The picture sits on
+     // the buffer's pixel grid (an even span of buffer pixels around the pixel corner nearest the centre: at full resolution every pixel
+     // samples one texel centre); its resolution is that span × the preset's lens scale (low and medium below 1, high and ultra 1)
 screenFx: {
   pulseDamage(amount)            // 0..1 red vignette pulse, decays in ~0.6 s
   setDamage(level)               // 0..1 persistent vignette (low health)

@@ -95,7 +95,7 @@ export function createEngine() {
   /** The scope lens: armed by the camera rig each frame (setScopeLens), drawn by the next render only. */
   const lensArm = createLensArm();
   const lens = { amount: 0, fov: 0, radius: 0 };
-  const lensView = { heightCss: 1, pixelRatio: 1, bufferWidth: 1, bufferHeight: 1 };
+  const lensView = { heightCss: 1, pixelRatio: 1, bufferWidth: 1, bufferHeight: 1, scale: 1 };
   const look = createLook();
   let lighting = DEFAULT_LIGHTING;
   let sunBase = 4.2;
@@ -417,6 +417,8 @@ export function createEngine() {
         lensView.pixelRatio = pixelRatio;
         lensView.bufferWidth = post.sceneTarget.width;
         lensView.bufferHeight = post.sceneTarget.height;
+        // The preset's lens resolution, on top of the pixel ratio (which carries the governor's scale).
+        lensView.scale = DETAIL[presetName].lensScale;
         scoped = lens.radius >= 1;
       }
 
