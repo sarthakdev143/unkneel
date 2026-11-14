@@ -64,7 +64,7 @@ export function createLocalPlayer(g) {
       clipShotOnPlayers(payload, g.remotes.views, clip);
       g.counters.shots += 1;
     } else if (name === EV.FOOTSTEP) {
-      g.rig.feel.onFootstep();
+      g.rig.feel.onFootstep(payload.kind);
     } else if (name === EV.LOCAL_MELEE) {
       // The strike guesses what it meets (meleeFeel.js): the kick lands now, and the viewmodel's
       // hit-stop reads the guess as `hit` (audio: `hit` and `surface`), a round trip before the

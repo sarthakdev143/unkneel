@@ -107,10 +107,10 @@ test('explosion shake falls off with distance; landing dip grows with impact spe
 
   assert.equal(landingDip(1), 0, 'stepping off a kerb is nothing');
   const jump = landingDip(MOVE.JUMP_VELOCITY);
-  assert.ok(jump > 0.04 && jump < 0.08, `a jump dips ${jump} m`);
+  assert.ok(jump > 0.06 && jump < 0.1, `a jump dips ${jump} m`);
   assert.ok(landingDip(10) > jump * 1.5, 'a drop dips more');
   assert.ok(Math.abs(landingDip(8) - landingDip(4) - (landingDip(12) - landingDip(8))) < 1e-9, 'proportional to the impact speed');
-  assert.equal(landingDip(60), 0.16, 'capped');
+  assert.equal(landingDip(60), 0.22, 'capped');
 });
 
 /** Peak absolute value of one output field over `seconds`. */
@@ -220,7 +220,7 @@ test('feel: landing dips in proportion and springs back; a hard landing also sha
   };
   const jump = dipOf(6.6);
   const drop = dipOf(11);
-  assert.ok(jump.low < -0.04 && jump.low > -0.09, `jump landing dips ${jump.low}`);
+  assert.ok(jump.low < -0.06 && jump.low > -0.1, `jump landing dips ${jump.low}`);
   assert.ok(drop.low < jump.low * 1.6, 'a harder landing dips further');
   assert.ok(Math.abs(jump.rest) < 0.004, 'and the camera is back up a second later');
   assert.equal(dipOf(1).low, 0);
@@ -261,12 +261,29 @@ test('feel: head bob is subtle, follows the stride, and all but disappears while
   assert.ok(Math.abs(crossings - steps) <= 1.5, `${crossings} cycles for ${steps.toFixed(1)} steps`);
 });
 
+test('feel: each local footstep lands a quick dip on the footfall: deeper sprinting, shallower crouched, all but gone in ADS', () => {
+  const footfall = (kind, input = still) => {
+    const feel = createCameraFeel();
+    feel.onFootstep(kind);
+    return peak(feel, 'up', 0.3, input);
+  };
+  const walk = footfall('walk');
+  assert.ok(walk > 0.003 && walk < 0.006, `a walking footfall dips ${walk} m`);
+  assert.ok(footfall('sprint') > walk * 1.3, 'a sprinting footfall lands harder');
+  assert.ok(footfall('crouch') < walk, 'a crouched one softer');
+  assert.ok(footfall('walk', { ...still, ads: 1 }) < walk * 0.15, 'all but gone on the sights');
+  const feel = createCameraFeel();
+  feel.onFootstep('walk');
+  for (let i = 0; i < 30; i++) feel.update(1 / 120, i / 120, still);
+  assert.ok(Math.abs(feel.out.up) < 2e-4, `settled a quarter second later: ${feel.out.up}`);
+});
+
 test('feel: sprint opens the FOV, a slide opens it further and rolls the camera, ADS cancels both', () => {
   const run = { ...still, speed: MOVE.SPRINT_SPEED, sprinting: true };
   const feel = createCameraFeel();
   peak(feel, 'roll', 1.5, run);
   const sprintFov = feel.out.fovMul;
-  assert.ok(sprintFov > 1.035 && sprintFov < 1.06, `sprint FOV x${sprintFov}`);
+  assert.ok(sprintFov > 1.02 && sprintFov < 1.04, `sprint FOV x${sprintFov}`);
   peak(feel, 'roll', 0.6, { ...still, speed: MOVE.SLIDE_SPEED, sliding: true });
   assert.ok(feel.out.fovMul > sprintFov, 'slide kicks further');
   assert.ok(Math.abs(feel.out.roll) > 0.04 && Math.abs(feel.out.roll) < 0.09, `slide roll ${feel.out.roll}`);

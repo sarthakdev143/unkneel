@@ -15,7 +15,7 @@ import { MapBuilder } from '../shared/maps/builder.js';
 import { reloadPlan } from '../client/src/view/reloads.js';
 import { evalTrack, evalScalar, spring, springStep, frame } from '../client/src/view/mathx.js';
 import { createSample, sampleState, ACT } from '../client/src/view/sample.js';
-import { createLayers } from '../client/src/view/layers.js';
+import { createLayers, lookLag } from '../client/src/view/layers.js';
 import { buildArm, fingerBindFrames, BONES_PER_ARM } from '../client/src/view/handGeo.js';
 import { POSES, POSE_SIZE, blendPose } from '../client/src/view/fingerPoses.js';
 import { tuningFor, KNIFE_TUNE, HIP_FOV } from '../client/src/view/tuning.js';
@@ -631,6 +631,23 @@ test('tactical sprint: the sampler reports it and the layers raise the weapon in
   assert.equal(S.tacSprint, false);
   for (let i = 0; i < 20; i++) layers.update(1 / 60, S, 1 + i / 60, 3.4);
   assert.ok(layers.tac < 0.01, `lowered back to a plain sprint: ${layers.tac}`);
+});
+
+test('look lag: the weapon trails the view 35% less, within tighter limits', () => {
+  const near = (a, b) => Math.abs(a - b) < 1e-12;
+  assert.ok(near(lookLag(1, 0), 0.54 * 0.65), `hip: ${lookLag(1, 0)}`);
+  assert.ok(near(lookLag(1, 1), 0.54 * 0.28 * 0.65), `sights: ${lookLag(1, 1)}`);
+  const st = createPlayerState(1);
+  resetForSpawn(st, 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  st.switchTimer = 0;
+  const S = createSample();
+  sampleState(S, st, { ...view(st), yaw: 0 }, 1);
+  const layers = createLayers();
+  for (let i = 0; i < 10; i++) layers.update(1 / 60, S, i / 60, 3.4);
+  // A flick of 0.35 rad in one frame (the most one frame counts): the weapon trails it to the limit.
+  sampleState(S, st, { ...view(st), yaw: 0.35 }, 1);
+  layers.update(1 / 60, S, 10 / 60, 3.4);
+  assert.ok(Math.abs(layers.swayYaw) > 0.04 && Math.abs(layers.swayYaw) < 0.059, `sway after a flick: ${layers.swayYaw}`);
 });
 
 test('arm mesh: budget, weights and bones', () => {
