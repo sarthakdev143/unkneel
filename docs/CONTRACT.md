@@ -2845,7 +2845,7 @@ its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetc
 
 | File | Exports |
 |---|---|
-| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, grants, webhook events, pending support; `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
+| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, grants, webhook events, pending support; `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction; `durable(fn)` is a transaction committed with `synchronous = FULL` (then back to NORMAL), used for the Buy Me a Coffee dedupe + grant and the sign-out epoch, so a paid grant acknowledged to BMC survives a power cut. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
 | `server/accounts/migrations.js` | `MIGRATIONS: {version, sql}[]`, each applied once in its own transaction and recorded in `migrations`. Append, never edit. |
 | `server/accounts/tokens.js` | `loadSecret`, `newGuestId`, `signGuest` / `verifyGuest` (`g.<32 hex>.<HMAC-SHA256 base64url>`), `signSession` / `verifySession` (`s.<profileId>.<epoch>.<iatSec>.<sig>`, 180 days, at most a day ahead), `parseCookies`, `sessionCookie`, `clearSessionCookie`, `refCookie` |
 | `server/accounts/google.js` | `createGoogleVerifier({ clientId, fetch, now }) -> { verify(idToken) }`, `AuthError` (`reason`: `malformed alg kid signature aud iss exp email jwks`), `JWKS_URL` |
@@ -2896,7 +2896,9 @@ client id, issuer, expiry with 60 s of skew, a verified email). The JWKS is cach
 `Cache-Control` max-age; an unknown `kid` forces one refetch per minute. A new account starts with
 30 days of peek & fire. The browser's guest is merged into the account **once**: XP plus held XP,
 the career stats and the weapon kills add up, streak and day fields take the larger value, the
-guest's challenges are dropped and the guest row is marked `merged_into`. `?devlogin=<name>`
+guest's challenges are dropped and the guest row is marked `merged_into`. One account absorbs at most
+`GUEST_MERGE_CAP` (3) guests, ever: past that the player is still signed in and its sockets rebound,
+but the guest stays as it was and the reply says `mergeCapped: true`. `?devlogin=<name>`
 (`POST /api/auth/dev`) makes the local account `dev:<name>`; it works only with `DEV_LOGIN=1` and never with
 `NODE_ENV=production` (ruling A6: opt-in), else 404.
 
@@ -2908,7 +2910,7 @@ machine and everyone behind an untrusted local proxy share one bucket) (429). JS
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /api/auth/google` | `{ credential: string ≤ 4096, guest?: string }` | 200 `{ profile, merged }` + `Set-Cookie: bl_session`; 401 `{ error: <AuthError reason> }`; 503 `{ error: 'jwks' }` when Google's keys cannot be fetched (5 s timeout; the last good keys keep serving for a day after their max-age); 503 without a client id or a store |
+| `POST /api/auth/google` | `{ credential: string ≤ 4096, guest?: string }` | 200 `{ profile, merged, mergeCapped }` + `Set-Cookie: bl_session`; 401 `{ error: <AuthError reason> }`; 503 `{ error: 'jwks' }` when Google's keys cannot be fetched (5 s timeout; the last good keys keep serving for a day after their max-age); 503 without a client id or a store |
 | `POST /api/auth/dev` | `{ name, guest? }` (`sanitizeName`) | 404 in production, else as above |
 | `POST /api/auth/logout` | `{}` | 204 + the cleared cookie; the account's session epoch moves on, so every older session ends |
 | `GET /r/<code>` | | 302 `Location: /`, plus `Set-Cookie: bl_ref=<code>` when the code is well-formed |
@@ -3061,7 +3063,7 @@ folder when there is one, never overriding a variable already set; `.env.example
 | `ADS_PER_UNLOCK` | 5 | rewarded ads per +30 days |
 | `DEV_LOGIN` | off | `1` turns on dev sign-in and the simulated ad provider (ruling A6); ignored in production (with a `warn`) |
 | `AD_PROVIDER` | `dev` with `DEV_LOGIN=1`, else none | `dev` = the simulated provider, only with dev login on; anything else unknown is off (with a `warn`) |
-| `NODE_ENV` | | `production` keeps dev sign-in and the dev ad provider off whatever `DEV_LOGIN` says, and acknowledges BMC test events without a grant |
+| `NODE_ENV` | | `production` (any case, trimmed) keeps dev sign-in and the dev ad provider off whatever `DEV_LOGIN` says, and acknowledges BMC test events without a grant |
 
 ---
 

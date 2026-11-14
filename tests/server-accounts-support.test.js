@@ -101,7 +101,16 @@ test('bmc: the same event_id twice grants once', async () => {
   try {
     const { profileId } = await env.t.accounts.signInGoogle(credential(env.t, 's2', 'twice@example.com'));
     const before = env.t.store.getProfile(profileId).leanUntil;
+    // A paid grant BMC is told about survives a power cut: its transaction runs with synchronous=FULL.
+    const exec = env.t.store.db.exec.bind(env.t.store.db);
+    const seen = [];
+    env.t.store.db.exec = (sql) => {
+      seen.push(sql);
+      return exec(sql);
+    };
     assert.equal((await hook(env, donation('twice@example.com', 'evt-9'))).status, 200);
+    env.t.store.db.exec = exec;
+    assert.deepEqual(seen, ['PRAGMA synchronous = FULL', 'BEGIN IMMEDIATE', 'COMMIT', 'PRAGMA synchronous = NORMAL']);
     const again = await hook(env, donation('twice@example.com', 'evt-9'));
     assert.equal(again.status, 200);
     assert.equal((await again.json()).duplicate, true);
@@ -241,6 +250,7 @@ test('ads: production without AD_PROVIDER has config().ads false and /api/ads/st
       [{ DEV_LOGIN: '1', AD_PROVIDER: 'dev' }, true],
       [{ NODE_ENV: 'production' }, false],
       [{ NODE_ENV: 'production', DEV_LOGIN: '1', AD_PROVIDER: 'dev' }, false],
+      [{ NODE_ENV: ' Production ', DEV_LOGIN: '1' }, false],
     ]) {
       const a = await make(env);
       assert.equal(a.config().ads, on, `ads with ${JSON.stringify(env)}`);

@@ -148,7 +148,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
   /** 200 with the profile and the session cookie, after a sign-in. */
   function signedIn(req, res, out, guestToken) {
     const identity = { kind: 'account', profileId: out.profileId, guestId: verifyGuest(accounts.secret, guestToken) || '' };
-    return sendJson(res, 200, { profile: accounts.profileView(identity), merged: out.merged }, { 'Set-Cookie': sessionCookie(out.sessionToken, secureRequest(req, proxyTrust)) });
+    return sendJson(res, 200, { profile: accounts.profileView(identity), merged: out.merged, mergeCapped: !!out.mergeCapped }, { 'Set-Cookie': sessionCookie(out.sessionToken, secureRequest(req, proxyTrust)) });
   }
 
   function signInFailed(res, err) {

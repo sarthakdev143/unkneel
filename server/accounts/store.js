@@ -192,6 +192,22 @@ export class Store {
     }
   }
 
+  /**
+   * A transaction committed with synchronous=FULL (an fsync), for writes that must survive a
+   * power cut: money acknowledged to a payment provider, a sign-out. Back to NORMAL afterwards.
+   * Inside a running transaction it runs inline (the outer one decides).
+   * @template T @param {() => T} fn @returns {T}
+   */
+  durable(fn) {
+    if (this._depth > 0) return fn();
+    this.db.exec('PRAGMA synchronous = FULL');
+    try {
+      return this.transaction(fn);
+    } finally {
+      this.db.exec('PRAGMA synchronous = NORMAL');
+    }
+  }
+
   close() {
     this._statements.clear();
     try {
@@ -293,6 +309,11 @@ export class Store {
   }
 
   // -------------------------------------------------------- housekeeping ---
+  /** Guests already merged into this account. @param {number} accountId */
+  countMergedInto(accountId) {
+    return Number(this._q('SELECT COUNT(*) AS n FROM profiles WHERE merged_into = ?').get(accountId).n);
+  }
+
   /** Remove guest rows that never played (and were never merged) made before `beforeMs`. @returns {number} rows removed */
   pruneGuests(beforeMs) {
     return Number(this._q("DELETE FROM profiles WHERE kind = 'guest' AND merged_into IS NULL AND matches = 0 AND xp = 0 AND held_xp = 0 AND created_at < ?").run(beforeMs).changes);

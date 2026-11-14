@@ -3,7 +3,7 @@
 // degraded mode when the store is missing or failing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAccounts, GUEST_PRUNE_DAYS } from '../server/accounts/index.js';
+import { createAccounts, GUEST_PRUNE_DAYS, GUEST_MERGE_CAP } from '../server/accounts/index.js';
 import { testAccounts } from '../server/accounts/testkit.js';
 import { verifyGuest, signGuest, verifySession, SESSION_COOKIE } from '../server/accounts/tokens.js';
 import { AuthError } from '../server/accounts/google.js';
@@ -219,6 +219,35 @@ test('rebindGuest: two connections of one guest both become the account and both
   assert.equal(profiles(a).length, 2);
 });
 
+test('signInGoogle: one account merges at most GUEST_MERGE_CAP guests, ever; past the cap the player is still signed in, the guest is left as it was, and the answer says so', async () => {
+  const t = await testAccounts();
+  assert.equal(GUEST_MERGE_CAP, 3);
+  const playedGuest = () => {
+    const c = fakeConn();
+    const { guestToken } = t.accounts.bindHello(c);
+    t.store.updateProfile(t.accounts.ensureProfile(c), { xp: 100 });
+    return { c, guestToken };
+  };
+  let accountId = 0;
+  for (let i = 0; i < GUEST_MERGE_CAP; i++) {
+    const g = playedGuest();
+    const out = await t.accounts.signInGoogle(credential(t), g.guestToken);
+    assert.equal(out.merged, 100, `merge ${i + 1}`);
+    assert.equal(out.mergeCapped, false);
+    accountId = out.profileId;
+  }
+  const extra = playedGuest();
+  const out = await t.accounts.signInGoogle(credential(t), extra.guestToken);
+  assert.equal(out.profileId, accountId, 'still signed in');
+  assert.equal(out.merged, 0);
+  assert.equal(out.mergeCapped, true, 'the answer says the guest was not merged');
+  const guestRow = t.store.getByGuest(extra.c.identity.guestId);
+  assert.equal(guestRow.mergedInto, null, 'the guest is left as it was');
+  assert.equal(guestRow.xp, 100);
+  assert.equal(t.store.getProfile(accountId).xp, 300);
+  assert.equal(extra.c.identity.kind, 'account', 'its sockets are the account now');
+});
+
 test('signOut: bumps the epoch, so sessionFromCookie of the old token is 0', async () => {
   const t = await testAccounts();
   const { profileId, sessionToken } = await t.accounts.signInGoogle(credential(t));
@@ -229,6 +258,50 @@ test('signOut: bumps the epoch, so sessionFromCookie of the old token is 0', asy
   assert.equal(t.accounts.sessionFromCookie(`${SESSION_COOKIE}=${next.sessionToken}`), profileId);
   assert.equal(t.accounts.sessionFromCookie(undefined), 0);
   assert.equal(t.accounts.sessionFromCookie('bl_session=garbage'), 0);
+});
+
+test('coalesced pushes: a socket that throws on send skips only itself, and the failure is logged (hardening)', async () => {
+  const log = recordingLog();
+  const t = await testAccounts({ log });
+  const { profileId } = t.accounts.signInDev('Fragile');
+  t.store.updateProfile(profileId, { xp: totalXpFor(10) });
+  const broken = fakeConn();
+  broken.sendMsg = () => {
+    throw new Error('socket gone');
+  };
+  const fine = fakeConn();
+  for (const c of [broken, fine]) {
+    c.identity = { kind: 'account', profileId, guestId: '' };
+    t.accounts.attach(c);
+  }
+  const uncaught = [];
+  const onUncaught = (err) => uncaught.push(err);
+  process.on('uncaughtException', onUncaught);
+  try {
+    assert.equal(t.accounts.equip(fine.identity, 'camo', 'sand'), null);
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    process.off('uncaughtException', onUncaught);
+  }
+  assert.deepEqual(uncaught, []);
+  assert.equal(profiles(fine).at(-1).equipped.camo, 'sand', 'the other socket still got its profile');
+  assert.ok(log.lines.some((l) => /push/.test(l)), log.lines.join(' | '));
+});
+
+test('durable writes: the sign-out epoch is written with synchronous=FULL around it, then back to NORMAL (hardening)', async () => {
+  const t = await testAccounts();
+  const { profileId } = t.accounts.signInDev('Leaver');
+  const exec = t.store.db.exec.bind(t.store.db);
+  const seen = [];
+  t.store.db.exec = (sql) => {
+    seen.push(sql);
+    return exec(sql);
+  };
+  t.accounts.signOut(profileId);
+  t.store.db.exec = exec;
+  assert.deepEqual(seen, ['PRAGMA synchronous = FULL', 'BEGIN IMMEDIATE', 'COMMIT', 'PRAGMA synchronous = NORMAL']);
+  assert.equal(t.store.getProfile(profileId).sessionEpoch, 1);
 });
 
 test('signInDev: refused unless dev login is switched on (DEV_LOGIN=1), and always in production; otherwise dev:<name> is one account per name (A6)', async () => {

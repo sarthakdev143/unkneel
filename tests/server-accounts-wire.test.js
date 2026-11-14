@@ -136,6 +136,7 @@ test('wire: Google sign-in over HTTP sets an httpOnly SameSite=Lax cookie and re
     const body = await res.json();
     assert.equal(body.profile.kind, 'account');
     assert.equal(body.merged, 0);
+    assert.equal(body.mergeCapped, false, 'the reply says whether the guest was merged (GUEST_MERGE_CAP)');
     assert.equal(res.headers.get('cache-control'), 'no-store');
     const cookie = res.headers.get('set-cookie');
     assert.match(cookie, /^bl_session=s\./);

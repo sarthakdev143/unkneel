@@ -62,6 +62,8 @@ const TOO_MANY_WRITES = Object.freeze({ code: ERR.RATE_LIMIT, message: 'Too many
 
 const DEFAULT_EQUIPPED = Object.freeze({ camo: 'stock', card: 'card_basic', title: '' });
 
+/** Guests one account may absorb, ever (one merge per browser it first signs in on, up to this many). */
+export const GUEST_MERGE_CAP = 3;
 /** Guest rows that never played are removed after this many days (I1). */
 export const GUEST_PRUNE_DAYS = 7;
 /** Challenge rows of periods that started more than this many days ago are removed. */
@@ -413,14 +415,22 @@ export function createAccounts({
     pending.clear();
     const roomsSent = new Set();
     // Every socket's card first, then the sends: a room re-sent for one tab shows the other tabs' new card too.
+    // It runs from setImmediate: a socket or a room that throws skips only itself, and is logged.
+    const each = (c, fn) => {
+      try {
+        fn(c);
+      } catch (err) {
+        logOnce('push', `accounts: profile push failed for connection #${c && c.id} (${(err && err.message) || err})`);
+      }
+    };
     const sockets = batch.map(([profileId, rooms]) => [accounts.connectionsOf(profileId), rooms]);
-    for (const [list] of sockets) for (const c of list) accounts.refresh(c);
+    for (const [list] of sockets) for (const c of list) each(c, accounts.refresh);
     for (const [list, rooms] of sockets) {
       for (const c of list) {
-        accounts.sendProfile(c);
+        each(c, accounts.sendProfile);
         if (rooms && c.roomCode && !roomsSent.has(c.roomCode)) {
           roomsSent.add(c.roomCode);
-          identityChanged(c);
+          each(c, identityChanged);
         }
       }
     }
@@ -480,15 +490,19 @@ export function createAccounts({
     if (!store) throw new Error('store');
     const now = wallNow();
     const guestId = verifyGuest(secret, guestToken);
-    const { row, merged } = store.transaction(() => {
+    const { row, merged, mergeCapped } = store.transaction(() => {
       const account = findOrCreateAccount({ sub, email, name: cleanDisplayName(name), now, refCode });
       // Support that arrived for this email before it had an account is granted now, once.
       if (email) for (const held of store.takePendingSupport(email)) applySupport(account.id, `${held.ref}:${account.id}`, held.days, now);
-      return { row: account, merged: guestId ? accounts.mergeGuest(guestId, account.id) : 0 };
+      // At most GUEST_MERGE_CAP guests ever fold into one account: past that the player is signed in
+      // and the guest stays as it was (guest daily bonuses cannot be farmed into one account).
+      const g = guestId ? store.getByGuest(guestId) : null;
+      const capped = !!g && g.kind === 'guest' && !g.mergedInto && g.id !== account.id && store.countMergedInto(account.id) >= GUEST_MERGE_CAP;
+      return { row: account, merged: guestId && !capped ? accounts.mergeGuest(guestId, account.id) : 0, mergeCapped: capped };
     });
     const sessionToken = signSession(secret, row.id, row.sessionEpoch, Math.floor(now / 1000));
     if (guestId) accounts.rebindGuest(guestId, row.id);
-    return { profileId: row.id, sessionToken, merged };
+    return { profileId: row.id, sessionToken, merged, mergeCapped };
   }
 
   const accounts = {
@@ -777,7 +791,7 @@ export function createAccounts({
 
     /** Every session of the account ends (the epoch moves on). @param {number} profileId */
     signOut(profileId) {
-      guard('sign out', () => store.transaction(() => {
+      guard('sign out', () => store.durable(() => {
         const row = store.getProfile(profileId);
         if (row) store.updateProfile(profileId, { sessionEpoch: row.sessionEpoch + 1 });
       }), undefined);
@@ -791,6 +805,7 @@ export function createAccounts({
       return store.transaction(() => {
         const g = store.getByGuest(guestId);
         if (!g || g.kind !== 'guest' || g.mergedInto || g.id === accountId) return 0;
+        if (store.countMergedInto(accountId) >= GUEST_MERGE_CAP) return 0;
         const a = store.getProfile(accountId);
         if (!a) return 0;
         const moved = g.xp + g.heldXp;
@@ -941,7 +956,8 @@ export function createAccounts({
       if (!BMC.GRANT_TYPES.includes(ev.type)) return { status: 200, body: { ok: true, ignored: true } };
       if (production && !ev.live) return { status: 200, body: { ok: true, test: true } };
       const now = wallNow();
-      const outcome = guard('bmc webhook', () => store.transaction(() => {
+      // Paid days BMC is told about must survive a power cut: committed with a full fsync.
+      const outcome = guard('bmc webhook', () => store.durable(() => {
         // Keyed by type and id (ids of different event kinds may share numbers), and per account when granted.
         const key = `bmc:${ev.type}:${ev.eventId}`;
         if (!store.markWebhook('bmc', key, now)) return { duplicate: true };
@@ -1032,7 +1048,7 @@ function positiveInt(value, fallback) {
  * @param {{env?: Record<string, string|undefined>, dataDir: string, log?: import('../log.js').Logger}} opts
  */
 export async function createAccountsFromEnv({ env = process.env, dataDir, log = SILENT_LOG }) {
-  const production = env.NODE_ENV === 'production';
+  const production = String(env.NODE_ENV || '').trim().toLowerCase() === 'production';
   const dir = env.DATA_DIR || dataDir;
   const store = await openStore({ file: join(dir, 'breachline.db'), log });
   const secret = loadSecret({ env, dataDir: dir, production, log });
