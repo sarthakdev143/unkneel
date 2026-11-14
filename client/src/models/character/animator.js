@@ -89,6 +89,8 @@ export function createAnimator(soldier) {
   /** @type {any} weapon record of weaponRack.buildWeapon */
   let weapon = null;
   let weaponId = '';
+  /** The equipped camo of whoever this soldier is (setCamo). */
+  let camo = 'stock';
   let knife = null;
   let grenade = null;
   let grenadeKind = '';
@@ -144,7 +146,7 @@ export function createAnimator(soldier) {
     if (next === weaponId) return;
     weaponId = next;
     if (weapon) weapon.object.removeFromParent();
-    weapon = next ? env.weapons.buildWeapon(next) : null;
+    weapon = next ? env.weapons.buildWeapon(next, camo) : null;
     partsDirty = false;
     drop.active = false;
     if (!weapon) return;
@@ -152,6 +154,17 @@ export function createAnimator(soldier) {
     for (const name of ['mag', 'pump', 'bolt']) if (weapon.parts[name]) weapon.rest[name] = weapon.parts[name].position.clone();
     freeze(weapon.object);
     anchors.handR.add(weapon.object);
+  }
+
+  /** The owner's camo (read at its spawn): a gun in the hands is rebuilt in it. @param {string} next */
+  function setCamo(next) {
+    const c = next || 'stock';
+    if (c === camo) return;
+    camo = c;
+    if (!weaponId) return;
+    const held = weaponId;
+    weaponId = '';
+    setWeapon(held);
   }
 
   function attachment(kind) {
@@ -453,6 +466,7 @@ export function createAnimator(soldier) {
       D.tiltZ = death.axis === 'x' ? death.sign * tilt : 0;
     },
     setWeapon,
+    setCamo,
     /** Back to a living, neutral state (respawn, pooled reuse). The next update snaps to the view. */
     reset() {
       death.active = false;

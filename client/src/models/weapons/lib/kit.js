@@ -199,7 +199,8 @@ export class NodeHandle {
 
 export class Kit {
   /**
-   * @param {{id: string, kind: 'weapon'|'equipment', lod: 0|1, def?: object|null, finishes: {get: Function, lens: Function, reticle: Function}}} cfg
+   * @param {{id: string, kind: 'weapon'|'equipment', lod: 0|1, def?: object|null, finishes: {get: Function, lens: Function, reticle: Function}, tint?: number|null}} cfg
+   *   tint: an equipped camo (CAMO_TINTS, 0xRRGGBB): the `alloy` and `polymer` finishes take it; null = the model's own colours
    */
   constructor(cfg) {
     this.id = cfg.id;
@@ -210,6 +211,8 @@ export class Kit {
     /** The `WeaponDef` (weapons only). */
     this.def = cfg.def || null;
     this.finishes = cfg.finishes;
+    /** The camo tint for the alloy and polymer finishes, or null. */
+    this.tint = typeof cfg.tint === 'number' ? cfg.tint : null;
     this.root = new NodeHandle(this, null, [0, 0, 0]);
     /** LOD 1 draws with exactly two finishes: every metal becomes `metal`, everything else `body`. */
     this.lodFinishes = { metal: 'alloy', metalOpts: undefined, body: 'polymer', bodyOpts: undefined };
@@ -266,10 +269,13 @@ export class Kit {
       preset = FINISH[id];
       target = this.root;
     }
+    // A camo tints the coated bodies (alloy) and the polymer furniture; bare steel stays steel.
+    const camo = this.tint !== null && (id === 'alloy' || id === 'polymer');
     if (preset) {
       id = preset.id;
       o = o ? { ...preset.opts, ...o } : preset.opts;
     }
+    if (camo) o = { ...(o || {}), tint: this.tint };
     const key = `${target.name || ''}|${id}|${o ? JSON.stringify(o) : ''}`;
     let pen = this.pens.get(key);
     if (!pen) {

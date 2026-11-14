@@ -117,16 +117,23 @@ export function createLoadoutPanel(ctx, shell) {
 
   /** One instance per item while the panel is open: inspecting back and forth builds nothing new. */
   const built = new Map();
+  /** The equipped camo the preview shows (accounts; a guest's is stock). */
+  function previewCamo() {
+    const p = ctx.game?.getProfile?.();
+    return p && p.kind === 'account' ? p.equipped?.camo || 'stock' : 'stock';
+  }
   function modelOf(id) {
-    if (built.has(id)) return built.get(id);
+    const camo = previewCamo();
+    const key = `${id}|${camo}`;
+    if (built.has(key)) return built.get(key);
     let object = null;
     try {
       const models = ctx.weaponModels;
-      object = (WEAPONS[id] ? models?.buildWeaponModel?.(id, { lod: 0 }) : models?.buildEquipmentModel?.(id, { lod: 0 })) || null;
+      object = (WEAPONS[id] ? models?.buildWeaponModel?.(id, { lod: 0, camo }) : models?.buildEquipmentModel?.(id, { lod: 0 })) || null;
     } catch (err) {
       ctx.debug?.reportError?.('shell:loadout-preview', err);
     }
-    built.set(id, object);
+    built.set(key, object);
     return object;
   }
 
@@ -336,7 +343,13 @@ export function createLoadoutPanel(ctx, shell) {
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', 'Loadout');
 
-  const offProfile = ctx.events.on(EV.PROFILE, () => mounted && paintAccount());
+  const offProfile = ctx.events.on(EV.PROFILE, () => {
+    if (!mounted) return;
+    paintAccount();
+    // A new camo shows on the gun being looked at at once.
+    modelFor = '';
+    if (shown) showModel(shown);
+  });
   const off = ctx.events.on(EV.LOADOUT_CHANGED, (p) => {
     pending = !!p.pending;
     // An account's change goes into the slot being edited (a guest's slot 1 is never sent).

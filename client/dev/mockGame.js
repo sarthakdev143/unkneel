@@ -65,6 +65,15 @@ function scriptInput(name, t, out) {
  * @param {any} ctx the stage ctx (events, settings, world, mapDef are read)
  * @param {{weapon?: string|null, script?: string|null}} [opts]
  */
+/** The viewer's `&camo=` (dev only), 'stock' without one. */
+function viewerCamo() {
+  try {
+    return new URLSearchParams(globalThis.location?.search || '').get('camo') || 'stock';
+  } catch {
+    return 'stock';
+  }
+}
+
 export function createMockGame(ctx, opts = {}) {
   const events = ctx.events;
   const cur = createPlayerState(1);
@@ -92,7 +101,8 @@ export function createMockGame(ctx, opts = {}) {
   let free = null;
   const room = {
     code: 'VIEWR', hostId: 1, phase: 'match', settings: defaultRoomSettings(ctx.mapDef?.id || 'testrange'), maxPlayers: MAX_PLAYERS,
-    players: [{ id: 1, name: 'Operator', team: TEAM.ALPHA, isBot: false, isHost: true, loadout, ping: 24, loaded: true }],
+    // &camo=<id> in the viewer URL: the local player's equipped camo (the viewmodel reads it).
+    players: [{ id: 1, name: 'Operator', team: TEAM.ALPHA, isBot: false, isHost: true, loadout, ping: 24, loaded: true, camo: viewerCamo() }],
   };
   const match = {
     matchId: 1, mapId: room.settings.mapId, mapHash: ctx.mapDef?.hash || 0, mode: 'tdm', scoreLimit: 50, timeLimitMs: 600000, phase: PHASE.LIVE,

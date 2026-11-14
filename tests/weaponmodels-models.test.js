@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
+import { CAMO_TINTS } from '../shared/progression.js';
+import { FINISH } from '../client/src/models/weapons/lib/kit.js';
 
 const EQUIPMENT = ['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_44'];
 const DIR = new URL('../client/src/models/weapons/', import.meta.url);
@@ -233,4 +235,38 @@ test('builds stay inside the time budget once warm', { skip }, () => {
     const each = (performance.now() - t0) / 20;
     assert.ok(each < 2, `${id}: ${each.toFixed(2)} ms per cached instance (budget 2 ms)`);
   }
+});
+
+test('camo: a crimson KR-7 tints only alloy and polymer materials, two crimson builds share materials, stock equals the default build, an unknown camo is stock', { skip }, () => {
+  const meshes = (o) => {
+    const out = [];
+    o.traverse((n) => n.isMesh && out.push(n));
+    return out;
+  };
+  const crimson = CAMO_TINTS.crimson;
+  const base = meshes(models.buildWeaponModel('kr7'));
+  const red = meshes(models.buildWeaponModel('kr7', { camo: 'crimson' }));
+  const red2 = meshes(models.buildWeaponModel('kr7', { camo: 'crimson' }));
+  assert.equal(red.length, base.length, 'the same parts, the same draw calls');
+  let tinted = 0;
+  for (let i = 0; i < base.length; i++) {
+    assert.equal(red[i].material, red2[i].material, 'two crimson builds share their materials');
+    if (red[i].material === base[i].material) continue;
+    tinted++;
+    assert.equal(red[i].material.color.getHex(), crimson, `${red[i].material.name} takes the camo tint`);
+    const was = base[i].material;
+    const alloy = was.name === 'weaponfinish:paint' && was.color.getHex() === FINISH.alloy.opts.tint;
+    assert.ok(alloy || was.name === 'weaponfinish:polymer', `only alloy and polymer change (changed: ${was.name} ${was.color.getHex().toString(16)})`);
+  }
+  assert.ok(tinted > 0, 'something took the tint');
+  const steel = base.filter((m) => /gunmetal|steel/.test(m.material.name));
+  assert.ok(steel.length > 0, 'the gun has bare metal');
+  for (const m of steel) assert.ok(red.some((r) => r.material === m.material), `${m.material.name} stays steel`);
+  for (const camo of ['stock', 'nope', undefined]) {
+    const same = meshes(models.buildWeaponModel('kr7', { camo }));
+    same.forEach((m, i) => assert.equal(m.material, base[i].material, `${camo}: today's materials`));
+  }
+  // Third person (LOD 1) takes it too.
+  const far = meshes(models.buildWeaponModel('kr7', { lod: 1, camo: 'crimson' }));
+  assert.ok(far.some((m) => m.material.color.getHex() === crimson));
 });

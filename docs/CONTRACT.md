@@ -4161,7 +4161,9 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
 ### 9.6 weaponmodels — `ctx.weaponModels`
 
 ```js
-buildWeaponModel(id: WeaponId, opts?: { lod?: 0 | 1 }) -> THREE.Group      // a fresh instance; geometry and materials are shared
+buildWeaponModel(id: WeaponId, opts?: { lod?: 0 | 1, camo?: string }) -> THREE.Group      // a fresh instance; geometry and materials are shared
+                                          // camo: an equipped camo id; only the kit's `alloy` and `polymer` finishes take getFinish(…, { tint: CAMO_TINTS[camo] }),
+                                          // cached per (finish, tint) and shared across models; 'stock', an unknown id or a null tint builds today's materials
 buildEquipmentModel(id: 'frag' | 'flash' | 'smoke' | 'knife' | 'shell_12g' | 'speedloader_44', opts?: { lod?: 0 | 1 }) -> THREE.Group
 listModels() -> string[]
 ```
@@ -4270,6 +4272,8 @@ getEjectionWorld(outPos: Vec3Like, outDir: Vec3Like) -> boolean   // FOV-correct
 getSway(out: {x, y}) -> out                          // cosmetic weapon sway in radians (yaw, pitch): moves the scope vignette only, never the aim (9.13)
 isVisible() -> boolean
 ```
+
+The held gun is built with the local player's camo (`LobbyPlayer.camo` from `getPlayer(getLocalId())`): when it changes (a `ROOM_STATE` after `equip`), the gun is rebuilt on its next draw, never while a reload is in progress.
 
 Two frames, two getters. `viewScene` is in world coordinates and is drawn with `viewCamera`'s own
 (narrower) FOV, so a point of the weapon does not project to the same screen position as the
@@ -4391,7 +4395,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     gloves, boots, knee pads), rigid-skinned. Kit colours from `TEAM_KIT[team]`
     (`shared/constants.js`: ALPHA olive / tan, BRAVO navy / grey, neutral for FFA), plus the
     `armband` colour.
-  The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1})` parented to `handR`.
+  The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1, camo})` parented to `handR`, with `camo` the owner's `LobbyPlayer.camo` read at each spawn (`animator.setCamo`).
 - **What is held follows `weaponId`, always** (`setWeapon`): a gun, the knife, or nothing, never
   what the soldier held before. A soldier on screen swaps it the frame the view's `weaponId`
   changes; a soldier built for a knife holder holds the knife; a soldier reused from the pool

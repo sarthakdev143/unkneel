@@ -123,10 +123,25 @@ export function createViewmodel() {
   const inner = new THREE.Vector3();
   const pv = new THREE.Vector3();
 
+  /** The local player's equipped camo (LobbyPlayer.camo, from ROOM_STATE). */
+  function localCamo() {
+    const game = ctx.game;
+    return game?.getPlayer?.(game.getLocalId?.())?.camo || 'stock';
+  }
+
   function weaponRig(id) {
     let w = rigs.get(id);
+    // A new camo rebuilds the gun on its next draw, never in the middle of a reload.
+    if (w && w.camo !== localCamo() && !(ctx.game?.getLocalState?.()?.reloadPhase > 0)) {
+      rig.remove(w.model);
+      w.dispose();
+      rigs.delete(id);
+      w = null;
+    }
     if (!w && WEAPONS[id]) {
-      w = createWeaponRig(ctx, id);
+      const camo = localCamo();
+      w = createWeaponRig(ctx, id, camo);
+      w.camo = camo;
       w.model.visible = false;
       rig.add(w.model);
       rigs.set(id, w);

@@ -61,7 +61,8 @@ export const previews = {
         await models.init(stage.ctx);
         owned = true;
       }
-      const object = WEAPONS[name] ? models.buildWeaponModel(name, { lod }) : models.buildEquipmentModel(name, { lod });
+      // &camo=<id>: the weapon in an equipped camo (shared/progression.js CAMO_TINTS).
+      const object = WEAPONS[name] ? models.buildWeaponModel(name, { lod, camo: stage.params?.get('camo') || undefined }) : models.buildEquipmentModel(name, { lod });
       if (stage.params?.get('open') === '1') openParts(object);
       // Lift the model off the ground disc so it reads like a product shot.
       object.position.y = LIFT;

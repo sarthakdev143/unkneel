@@ -12,6 +12,7 @@
 // fresh node tree that shares the template's geometry and materials.
 
 import { WEAPONS, WEAPON_IDS } from '../../../../shared/weapons.js';
+import { CAMO_TINTS } from '../../../../shared/progression.js';
 import { Kit, instantiate, BUDGET } from './lib/kit.js';
 import { createFinishes, WEAPON_FINISHES } from './lib/finishes.js';
 import { standinWeapon, standinEquipment } from './lib/standin.js';
@@ -111,8 +112,9 @@ export function createWeaponModels(options = {}) {
     return loading;
   }
 
-  function template(id, kind, lod) {
-    const key = `${kind}:${id}@${lod}`;
+  /** @param {number|null} [tint] a camo tint (CAMO_TINTS); null builds the model's own colours */
+  function template(id, kind, lod, tint = null) {
+    const key = `${kind}:${id}@${lod}${tint === null ? '' : `#${tint}`}`;
     let t = templates.get(key);
     if (t) return t;
     const t0 = globalThis.performance ? performance.now() : 0;
@@ -121,7 +123,7 @@ export function createWeaponModels(options = {}) {
     let built = null;
     if (spec && (spec.kind || 'weapon') === kind) {
       try {
-        const kit = new Kit({ id, kind, lod, def, finishes });
+        const kit = new Kit({ id, kind, lod, def, finishes, tint });
         spec.build(kit);
         built = kit.assemble();
         if (built.missing.length) note(`missing:${key}`, `model "${id}" lod ${lod} lacks ${built.missing.join(', ')} (filled with defaults)`);
@@ -174,12 +176,13 @@ export function createWeaponModels(options = {}) {
 
   /**
    * @param {import('../../../../shared/types.js').WeaponId} id
-   * @param {{lod?: 0|1}} [opts]
+   * @param {{lod?: 0|1, camo?: string}} [opts] camo: an equipped camo id (stock, unknown or none = the model's own colours)
    * @returns {import('three').Group} a fresh instance; geometry and materials are shared
    */
   function buildWeaponModel(id, opts = {}) {
     if (!WEAPONS[id]) throw new Error(`unknown weapon "${id}"`);
-    return instantiate(template(id, 'weapon', opts.lod === 1 ? 1 : 0).object);
+    const tint = opts.camo && Object.hasOwn(CAMO_TINTS, opts.camo) ? CAMO_TINTS[opts.camo] : null;
+    return instantiate(template(id, 'weapon', opts.lod === 1 ? 1 : 0, typeof tint === 'number' ? tint : null).object);
   }
 
   /**
