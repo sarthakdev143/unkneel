@@ -2309,7 +2309,8 @@ unchanged. **Lean 0 is the old body**, on the old code path (one torso cylinder)
 is at most 0.54 m from the axis, so `rayNearPlayer`'s default radius (1.0) stays a sound broad
 phase. `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0)` (`shared/pose.js`) follows
 the same body: `HEAD` adds `(hx, hy, hz)`, `TORSO` adds `(hx/2, 0, hz/2)` (its chest point lies
-above `mid`), `LIMB` adds nothing.
+above `mid`), `LIMB` adds nothing. The knife (`meleeTarget`, `shared/ballistics.js`, 5.7 and 6.4) aims at the unleaned body axis: at its reach (2 m or
+less) a lean round a corner is rare, and the stab and slash keep their simple axis rule.
 
 ### 5.6 `shared/maps/` — builder and registry
 
@@ -2638,7 +2639,9 @@ lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt }`.
 4. **Projectiles**: `stepProjectile(p, world, DT, out)` (5.8) for each; `out.bounced` → `bounce`
    event; `out.lost` → drop it silently; `out.exploded` → `explode` event at the projectile's
    position, then: frag → `explosionDamage` through `applyDamage` to every living non-teammate
-   and to the thrower (exposure = fraction of 3 `lineOfSight` rays to feet + 0.2 / chest / head;
+   and to the thrower (exposure = fraction of 3 `lineOfSight` rays to feet + 0.2 / chest / head, the chest and head being
+   `zoneCenter(…, TORSO|HEAD, yaw, lean)` of the body as it is, leaned or not (5.5), and the distance
+   measured to that chest point;
    spawn-protected players are immune, 6.4); smoke → add a `SmokeState`
    (`until = time + duration·1000`); flash → `flashEffect` per bot → `flashedUntil`.
 5. **Smokes** past `until` are removed.
@@ -2666,7 +2669,8 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   origin is the un-rewound `out.shot.o*` (its leaned eye, 5.3). Favour the shooter: no further
   validation. Bot sight (`canSee`) and bot aim (the head or chest point, and the chest line check)
   use `zoneCenter(…, zone, target.yaw, target.lean)`, so bots see and aim at a leaned head where
-  it is. The knife's `meleeTarget` bodies and the explosion exposure points keep the unleaned axis.
+  it is. Frag exposure aims at the same leaned chest and head (6.3 step 4; `?offline=1` likewise). The
+  knife's `meleeTarget` bodies keep the unleaned axis (5.5).
 - **Targets** of a bullet / knife: living players with an entity, not the shooter, an enemy per
   `mode.isEnemy`, `spawnProt <= 0`. Teammates and protected players do not block bullets.
 - **Spawn protection** is enforced in ONE place, `applyDamage`: it returns without any effect

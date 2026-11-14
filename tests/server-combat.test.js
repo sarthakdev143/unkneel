@@ -9,7 +9,7 @@ import { resolveShot, resolveMelee, spawnProjectile } from '../server/combat.js'
 import { History } from '../server/history.js';
 import { initMaps } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
-import { PHASE, ZONE, HIT_KIND, MEDAL, SCORE, RAY, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, TICK_MS } from '../shared/constants.js';
+import { PHASE, ZONE, HIT_KIND, MEDAL, SCORE, RAY, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, TICK_MS, BUTTON } from '../shared/constants.js';
 import { WEAPONS, EQUIPMENT, MELEE, CAUSE_IDS, equipmentIndex } from '../shared/weapons.js';
 import { computeDamage } from '../shared/ballistics.js';
 import { eyeHeight, chestHeight, headHeight, zoneCenter } from '../shared/pose.js';
@@ -416,6 +416,61 @@ test('frag: cover blocks the blast, and killing yourself is a suicide nobody sco
   assert.equal(thrower.score.deaths, 1);
   assert.deepEqual(match.teamScores, [0, 0], 'no team scores for a suicide');
   assert.equal(match.firstBlood, false, 'and it is not first blood');
+});
+
+test('frag: a body leaned out past cover is exposed by its leaned head and chest (the hit zones follow the lean)', needsSim, () => {
+  const h = live({ humans: 2 });
+  const [a, b] = h.clients;
+  const match = h.match;
+  const w = match.world;
+  const thrower = h.player(a);
+  const enemy = h.player(b);
+  const BY = 0.16;
+  const p = { x: 0, y: 0, z: 0 };
+  // A spot behind cover from a blast 3 m off (every unleaned ray blocked) whose leaned head, at some
+  // facing and side, sees the blast with room for the head box (so the sim's clamp allows a full lean).
+  let found = null;
+  for (let x = -24; x <= 24 && !found; x += 0.5) {
+    for (let z = -16; z <= 16 && !found; z += 0.5) {
+      if (w.overlapBox(x - 0.36, 0.05, z - 0.36, x + 0.36, 1.85, z + 0.36, RAY.ALL)) continue;
+      for (const [dx, dz] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) {
+        const bx = x + dx;
+        const bz = z + dz;
+        if (w.overlapBox(bx - 0.2, 0.05, bz - 0.2, bx + 0.2, 0.4, bz + 0.2, RAY.ALL)) continue;
+        if (![0.2, chestHeight(0), headHeight(0)].every((hgt) => !w.lineOfSight(bx, BY, bz, x, hgt, z))) continue;
+        for (let k = 0; k < 8 && !found; k++) {
+          const yaw = (k / 8) * Math.PI * 2 - Math.PI;
+          for (const lean of [1, -1]) {
+            zoneCenter(p, x, 0, z, 0, ZONE.HEAD, yaw, lean);
+            if (w.overlapBox(p.x - 0.16, p.y - 0.16, p.z - 0.16, p.x + 0.16, p.y + 0.16, p.z + 0.16, RAY.ALL)) continue;
+            if (!w.lineOfSight(bx, BY, bz, p.x, p.y, p.z)) continue;
+            found = { x, z, bx, bz, yaw, lean };
+            break;
+          }
+        }
+        if (found) break;
+      }
+    }
+  }
+  assert.ok(found, 'the test range has a wall end to peek past');
+  place(thrower, found.x + 30, 0, found.z);
+  place(enemy, found.x, 0, found.z);
+  b.yaw = found.yaw;
+  b.buttons = 0;
+  h.run(0.2);
+  // Upright behind the cover: the blast cannot reach it.
+  detonate(h, thrower, 'frag', found.bx, 0.1, found.bz);
+  h.tick();
+  h.tick();
+  assert.equal(enemy.state.health, HEALTH_MAX, 'upright behind cover: no damage');
+  // Leaned out past the end of the cover: the head and chest are in the open.
+  b.buttons = found.lean > 0 ? BUTTON.LEAN_RIGHT : BUTTON.LEAN_LEFT;
+  h.run(0.3);
+  assert.ok(Math.abs(enemy.state.lean) > 0.99, `fully leaned (${enemy.state.lean})`);
+  detonate(h, thrower, 'frag', found.bx, 0.1, found.bz);
+  h.tick();
+  h.tick();
+  assert.ok(enemy.state.health < HEALTH_MAX, `leaned out: the blast reaches the leaned head and chest (health ${enemy.state.health})`);
 });
 
 test('smoke becomes a cloud in the snapshots and expires; a flash blinds bots that look at it', needsSim, () => {

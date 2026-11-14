@@ -13,7 +13,7 @@ import { defaultRoomSettings } from '../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT, weaponIndex, equipmentIndex, causeIndex, meleeParams } from '../../../shared/weapons.js';
 import { computeDamage, explosionDamage, meleeDamage, meleeTarget } from '../../../shared/ballistics.js';
 import { resetForSpawn, killPlayerState, createPlayerState } from '../../../shared/playerState.js';
-import { chestHeight, headHeight, getEyePos } from '../../../shared/pose.js';
+import { chestHeight, getEyePos, zoneCenter } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
 import { createRayHit, createMoveResult } from '../../../shared/sim/world.js';
 import { loadMap, defaultMapId } from '../../../shared/maps/index.js';
@@ -38,6 +38,7 @@ export function createOfflineAuthority(g) {
   const stamp = { tick: 0, time: 0 };
   const dir = { x: 0, y: 0, z: -1 };
   const eye = { x: 0, y: 0, z: 0 };
+  const zonePt = { x: 0, y: 0, z: 0 };
   const ray = createRayHit();
   /** Per-shot damage tally: [dummy, damage, best pellet damage, zone, x, y, z]. */
   const tally = [];
@@ -293,12 +294,15 @@ export function createOfflineAuthority(g) {
   }
 
   /** Fraction of a body visible from a blast: feet, chest, head. */
-  function exposure(cx, cy, cz, x, y, z, crouchT) {
+  /** The server's frag exposure (combat.js fragOne): the feet, and the chest and head of the body as it is, leaned or not. */
+  function exposure(cx, cy, cz, x, y, z, crouchT, yaw, lean) {
     const world = ctx.world;
     let open = 0;
     if (world.lineOfSight(cx, cy, cz, x, y + 0.2, z)) open++;
-    if (world.lineOfSight(cx, cy, cz, x, y + chestHeight(crouchT), z)) open++;
-    if (world.lineOfSight(cx, cy, cz, x, y + headHeight(crouchT), z)) open++;
+    zoneCenter(zonePt, x, y, z, crouchT, ZONE.TORSO, yaw, lean);
+    if (world.lineOfSight(cx, cy, cz, zonePt.x, zonePt.y, zonePt.z)) open++;
+    zoneCenter(zonePt, x, y, z, crouchT, ZONE.HEAD, yaw, lean);
+    if (world.lineOfSight(cx, cy, cz, zonePt.x, zonePt.y, zonePt.z)) open++;
     return open / 3;
   }
 
@@ -317,14 +321,18 @@ export function createOfflineAuthority(g) {
           const chest = d.y + chestHeight(0);
           const dist = Math.hypot(d.x - p.x, chest - cy, d.z - p.z);
           if (dist >= eq.radius) continue;
-          damageDummy(d, Math.round(explosionDamage(eq, dist, exposure(p.x, cy, p.z, d.x, d.y, d.z, 0))), 'frag', ZONE.NONE, d.x, chest, d.z, p.x, cy, p.z);
+          damageDummy(d, Math.round(explosionDamage(eq, dist, exposure(p.x, cy, p.z, d.x, d.y, d.z, 0, d.yaw, 0))), 'frag', ZONE.NONE, d.x, chest, d.z, p.x, cy, p.z);
         }
         const s = local();
         if (g.local.hasEntity() && s.alive) {
-          const chest = s.y + chestHeight(s.crouchT);
-          const dist = Math.hypot(s.x - p.x, chest - cy, s.z - p.z);
+          // The leaned chest, as the server measures it.
+          zoneCenter(zonePt, s.x, s.y, s.z, s.crouchT, ZONE.TORSO, s.yaw, s.lean);
+          const cx = zonePt.x;
+          const chest = zonePt.y;
+          const cz = zonePt.z;
+          const dist = Math.hypot(cx - p.x, chest - cy, cz - p.z);
           if (dist < eq.radius) {
-            damageLocal(Math.round(explosionDamage(eq, dist, exposure(p.x, cy, p.z, s.x, s.y, s.z, s.crouchT))), LOCAL_ID, 'frag', s.x, chest, s.z, p.x, cy, p.z);
+            damageLocal(Math.round(explosionDamage(eq, dist, exposure(p.x, cy, p.z, s.x, s.y, s.z, s.crouchT, s.yaw, s.lean))), LOCAL_ID, 'frag', cx, chest, cz, p.x, cy, p.z);
           }
         }
       } else if (p.kind === 'smoke') {
