@@ -485,3 +485,37 @@ export function inviteView(referral, origin) {
     pending: (referral.pending || []).map((p) => `${p.name}: ${Math.min(p.matches, REFERRAL_MATCHES)} of ${REFERRAL_MATCHES} matches together`),
   };
 }
+
+/**
+ * The host's ready line: humans other than the host who are ready. Bots never count.
+ * @param {Array<{id: number, isBot: boolean, ready?: boolean}>} players @param {number} hostId
+ * @returns {string} '' when the host has nobody to wait for
+ */
+export function readySummary(players, hostId) {
+  let ready = 0;
+  let total = 0;
+  for (const p of players || []) {
+    if (p.isBot || p.id === hostId) continue;
+    total++;
+    if (p.ready) ready++;
+  }
+  if (total === 0) return '';
+  return `${ready} of ${total} ${total === 1 ? 'player' : 'players'} ready`;
+}
+
+/** The levels that give loadout slots 2 and 3 (shared/progression.js loadoutSlotsFor). */
+const SLOT_LEVELS = [1, 5, 15];
+
+/**
+ * The three loadout slots: open, held (a guest reached the level: kept once signed in) or locked.
+ * @param {import('../../../../shared/types.js').ProfileView|null} profile
+ * @returns {Array<{state: 'open'|'locked'|'held', note: string}>}
+ */
+export function slotStates(profile) {
+  return SLOT_LEVELS.map((level, i) => {
+    if (i === 0) return { state: 'open', note: '' };
+    if (profile && profile.kind === 'account' && profile.loadoutSlots > i) return { state: 'open', note: '' };
+    if (profile && profile.kind !== 'account' && profile.level >= level) return { state: 'held', note: 'Sign in to keep' };
+    return { state: 'locked', note: `Level ${level}` };
+  });
+}

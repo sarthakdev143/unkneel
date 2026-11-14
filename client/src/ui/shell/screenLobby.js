@@ -7,13 +7,14 @@ import { EV } from '../../../../shared/events.js';
 import { MODE_IDS, SCORE_LIMITS, TIME_LIMITS, MAX_BOTS, BOT_DIFFICULTIES, CHAT_MAX } from '../../../../shared/constants.js';
 import { inviteUrl, sanitizeChat } from '../../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
+import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, icon, setText, setClass } from './dom.js';
 import { button, textField, segmented, stepper, select } from './controls.js';
 import { kicker } from './frame.js';
 import { createRoster } from './lobbyRoster.js';
 import { createKeyArt } from './keyart.js';
-import { modeName, modeBrief, rulesLine, plural, inviteTarget, isLoopbackHost } from './model.js';
+import { modeName, modeBrief, rulesLine, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
 const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All' };
@@ -163,12 +164,14 @@ export function createLobbyScreen(ctx, shell) {
   // ----------------------------------------------------------------- kit ---
   const kitRows = { primary: h('span.sh-kit__value'), secondary: h('span.sh-kit__value'), tactical: h('span.sh-kit__value') };
   const kitClass = { primary: h('span.sh-kit__class'), secondary: h('span.sh-kit__class'), tactical: h('span.sh-kit__class') };
+  const kitCamo = h('span.sh-kit__value');
   const kit = h('section.sh-lobby__kit.bl-panel.sh-block', { style: '--sh-i: 3', 'aria-label': 'Your loadout' }, [
     h('header.sh-panelhead', null, [kicker('Your loadout'), button('Edit', { variant: 'ghost', size: 'sm', onClick: () => shell.openPanel('loadout') })]),
     h('dl.sh-kit', null, [
       h('div.sh-kit__row', null, [h('dt', { text: 'Primary' }), h('dd', null, [kitRows.primary, kitClass.primary])]),
       h('div.sh-kit__row', null, [h('dt', { text: 'Sidearm' }), h('dd', null, [kitRows.secondary, kitClass.secondary])]),
       h('div.sh-kit__row', null, [h('dt', { text: 'Tactical' }), h('dd', null, [kitRows.tactical, kitClass.tactical])]),
+      h('div.sh-kit__row', null, [h('dt', { text: 'Camo' }), h('dd', null, [kitCamo])]),
     ]),
   ]);
   function paintKit() {
@@ -179,6 +182,9 @@ export function createLobbyScreen(ctx, shell) {
     setText(kitClass.secondary, WEAPONS[l.secondary]?.classLabel || '');
     setText(kitRows.tactical, EQUIPMENT[l.tactical]?.name || '');
     setText(kitClass.tactical, `x ${EQUIPMENT[l.tactical]?.count || 0}`);
+    const profile = ctx.game?.getProfile?.();
+    const camo = profile && profile.kind === 'account' ? profile.equipped?.camo : 'stock';
+    setText(kitCamo, UNLOCK_BY_ID[camo]?.name || 'Stock');
   }
 
   // ---------------------------------------------------------------- chat ---
@@ -211,13 +217,17 @@ export function createLobbyScreen(ctx, shell) {
   // -------------------------------------------------------------- footer ---
   const statusLine = h('div.sh-lobby__status');
   const start = button('Start match', { variant: 'primary', size: 'lg', sound: 'confirm', iconEnd: 'arrow', onClick: () => emit(EV.UI_START_MATCH, {}) });
+  // Not the host: READY in START's place (a toggle; the host sees how many are ready).
+  const readyLabel = h('span', { text: 'Ready' });
+  const readyBtn = h('button.bl-btn.bl-btn--lg.sh-lobby__ready', { type: 'button', data: { sound: 'toggle' }, onclick: () => emit(EV.UI_SET_READY, { ready: !meReady }) }, [icon('check'), readyLabel]);
+  let meReady = false;
   const foot = h('footer.sh-lobby__foot.sh-block', { style: '--sh-i: 5' }, [
     h('div.sh-lobby__footleft', { data: { nav: 'h' } }, [
       button('Leave room', { variant: 'danger', icon: 'exit', sound: 'back', onClick: () => emit(EV.UI_LEAVE_ROOM, {}) }),
       button('Settings', { variant: 'ghost', onClick: () => shell.openPanel('settings') }),
       button('Controls', { variant: 'ghost', onClick: () => shell.openPanel('controls') }),
     ]),
-    h('div.sh-lobby__footright', null, [statusLine, start]),
+    h('div.sh-lobby__footright', null, [statusLine, readyBtn, start]),
   ]);
 
   function render() {
@@ -236,9 +246,14 @@ export function createLobbyScreen(ctx, shell) {
     syncSetup(room, host, isEnding);
     const hostName = ctx.game.getPlayerName(room.hostId) || 'the host';
     const humans = room.players.filter((p) => !p.isBot).length;
-    setText(statusLine, isEnding ? 'Waiting for the last match to finish' : host ? `${plural(humans, 'player', 'players')} and ${plural(room.players.length - humans, 'bot', 'bots')} ready` : `Waiting for ${hostName} to start`);
+    const summary = readySummary(room.players, room.hostId);
+    meReady = !!room.players.find((p) => p.id === you)?.ready;
+    setText(statusLine, isEnding ? 'Waiting for the last match to finish' : host ? summary || `${plural(humans, 'player', 'players')} and ${plural(room.players.length - humans, 'bot', 'bots')} in the room` : meReady ? `Ready, waiting for ${hostName} to start` : `Waiting for ${hostName} to start`);
     setClass(start, 'is-hidden', !host || isEnding);
     start.disabled = !host || isEnding;
+    setClass(readyBtn, 'is-hidden', host || isEnding);
+    setClass(readyBtn, 'is-ready', meReady);
+    setText(readyLabel, meReady ? 'Ready' : 'Ready up');
   }
 
   const el = h('div.sh-screen.sh-lobby', null, [
@@ -261,6 +276,7 @@ export function createLobbyScreen(ctx, shell) {
       render();
     }),
     ctx.events.on(EV.LOADOUT_CHANGED, paintKit),
+    ctx.events.on(EV.PROFILE, paintKit),
     ctx.events.on(EV.CHAT, addChat),
     ctx.events.on(EV.ROOM_LEFT, () => chatLog.replaceChildren(chatEmpty)),
   ];

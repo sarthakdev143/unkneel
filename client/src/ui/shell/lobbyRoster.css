@@ -185,3 +185,86 @@
   width: calc(12 * var(--u));
   height: calc(12 * var(--u));
 }
+
+/* ---------------------------------------------------- player-card rows -- */
+/* A roster row as a player card: the card background as a strip on the left
+   edge, the level badge, name and title, Supporter, the ready check. */
+.sh-roster__row.sh-roster__row--card {
+  position: relative;
+  grid-template-columns: calc(24 * var(--u)) minmax(0, 1fr) calc(18 * var(--u)) auto calc(64 * var(--u)) calc(28 * var(--u));
+  padding-left: calc(12 * var(--u));
+  overflow: hidden;
+}
+.sh-roster__strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(4 * var(--u));
+}
+.sh-roster__row--card .sh-roster__strip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset calc(-1 * var(--u)) 0 0 rgba(0, 0, 0, 0.35);
+}
+.sh-roster__row--card .sh-roster__badge {
+  --sh-badge-size: calc(22 * var(--u));
+}
+.sh-roster__row--card .sh-roster__icon {
+  justify-self: center;
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+}
+.sh-roster__title {
+  flex: none;
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xs);
+  letter-spacing: var(--bl-tracking-wide);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-roster__supporter {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--bl-color-accent);
+}
+.sh-roster__supporter .sh-icon {
+  width: calc(13 * var(--u));
+  height: calc(13 * var(--u));
+}
+/* Ready: a ring that fills green; nothing for bots and the host. */
+.sh-roster__ready {
+  display: grid;
+  place-items: center;
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  color: transparent;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong);
+}
+.sh-roster__ready .sh-icon {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  stroke-width: 2.4;
+}
+.sh-roster__ready.is-ready {
+  color: var(--bl-color-accent-ink);
+  background: var(--bl-color-good);
+  box-shadow: none;
+}
+.sh-roster__ready.is-empty {
+  box-shadow: none;
+}
+
+/* The lobby's READY toggle (non-hosts, in START's place). */
+.sh-lobby__ready.is-hidden {
+  display: none;
+}
+.sh-lobby__ready.is-ready {
+  color: var(--bl-color-accent-ink);
+  background: var(--bl-color-good);
+}

@@ -10,6 +10,7 @@ import { h, icon, setText, focusEl, focusables } from './dom.js';
 import { button } from './controls.js';
 import { kicker } from './frame.js';
 import { rosterGroups, pingBars, plural, openSlots } from './model.js';
+import { levelBadge } from './progressKit.js';
 
 function pingCell() {
   const bars = h('span.sh-ping__bars', { 'aria-hidden': 'true' }, [h('i'), h('i'), h('i'), h('i')]);
@@ -38,13 +39,26 @@ export function createRoster(ctx) {
         ? button('', { variant: 'ghost', size: 'sm', icon: 'close', sound: 'back', cls: 'sh-roster__kick', title: `Remove ${p.name}`, onClick: () => ctx.events.emit(EV.UI_KICK, { id: p.id }) })
         : null;
     if (kick) kick.dataset.player = String(p.id);
-    return h(`div.sh-roster__row${self ? '.sh-roster__row--self' : ''}${p.isBot ? '.sh-roster__row--bot' : ''}`, null, [
-      icon(p.isHost ? 'host' : p.isBot ? 'bot' : 'user', 'sh-roster__icon'),
+    // A player card: the card background as a strip, the level badge (humans), name and title, ready.
+    let badge = null;
+    if (!p.isBot) {
+      const b = levelBadge();
+      b.update(Math.max(1, p.level || 1));
+      b.el.classList.add('sh-roster__badge');
+      badge = b.el;
+    }
+    const ready = !p.isBot && !p.isHost ? h(`span.sh-roster__ready${p.ready ? '.is-ready' : ''}`, { title: p.ready ? 'Ready' : 'Not ready', 'aria-label': p.ready ? 'Ready' : 'Not ready' }, [icon('check')]) : h('span.sh-roster__ready.is-empty');
+    return h(`div.sh-roster__row.sh-roster__row--card${self ? '.sh-roster__row--self' : ''}${p.isBot ? '.sh-roster__row--bot' : ''}`, null, [
+      h(`span.sh-roster__strip.sh-card--${p.isBot ? 'card_basic' : p.card || 'card_basic'}`, { 'aria-hidden': 'true' }),
+      badge || icon('bot', 'sh-roster__icon'),
       h('span.sh-roster__name', null, [
         h('span.sh-roster__nametext', { text: p.name }),
+        p.title ? h('span.sh-roster__title', { text: p.title }) : null,
+        p.supporter ? h('span.sh-roster__supporter', { title: 'Supports the game' }, [icon('coffee')]) : null,
         self ? h('span.bl-tag', { text: 'You' }) : null,
         p.isHost ? h('span.bl-tag', { text: 'Host' }) : null,
       ]),
+      ready,
       h('span.sh-roster__kit', { text: loadoutLabel(p.loadout) }),
       cell ? cell.el : h('span.sh-ping.sh-ping--bot', { text: 'Bot' }),
       kick || h('span.sh-roster__nokick'),
@@ -74,7 +88,7 @@ export function createRoster(ctx) {
     setText(count, `${room.players.length} / ${room.maxPlayers}`);
     const tdm = room.settings.mode === 'tdm';
     const myTeam = room.players.find((p) => p.id === view.you)?.team || TEAM.NONE;
-    const sig = `${view.you}|${view.host}|${view.canSwitch}|${room.settings.mode}|${room.players.map((p) => `${p.id}:${p.name}:${p.team}:${p.isHost ? 1 : 0}:${p.isBot ? 1 : 0}:${p.loadout.primary}:${p.loadout.secondary}`).join(',')}`;
+    const sig = `${view.you}|${view.host}|${view.canSwitch}|${room.settings.mode}|${room.players.map((p) => `${p.id}:${p.name}:${p.team}:${p.isHost ? 1 : 0}:${p.isBot ? 1 : 0}:${p.loadout.primary}:${p.loadout.secondary}:${p.level}:${p.title}:${p.card}:${p.supporter ? 1 : 0}:${p.ready ? 1 : 0}`).join(',')}`;
     if (sig !== signature) {
       signature = sig;
       // Keyboard focus survives the rebuild: the same control if it still exists,

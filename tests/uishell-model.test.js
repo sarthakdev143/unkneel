@@ -46,6 +46,8 @@ import {
   homeView,
   routeRows,
   inviteView,
+  readySummary,
+  slotStates,
 } from '../client/src/ui/shell/model.js';
 import { sanitizeName } from '../shared/protocol.js';
 import { NAME_MAX, GAME_NAME } from '../shared/constants.js';
@@ -517,4 +519,28 @@ test('inviteView: url is origin + path, the text names GAME_NAME, pending lines 
   assert.equal(v.text, `Play ${GAME_NAME} with me: free in the browser`);
   assert.deepEqual(v.pending, ['Ann: 2 of 3 matches together', 'Dex: 0 of 3 matches together']);
   assert.equal(inviteView(null, 'https://play.example'), null);
+});
+
+test('readySummary: counts humans other than the host; bots never count; nobody else is ""', () => {
+  const p = (id, { bot = false, ready = false } = {}) => ({ id, isBot: bot, ready });
+  assert.equal(readySummary([p(1), p(2, { ready: true }), p(3), p(4, { ready: true }), p(5, { bot: true, ready: true })], 1), '2 of 3 players ready');
+  assert.equal(readySummary([p(1, { ready: true }), p(2, { ready: true })], 1), '1 of 1 player ready', 'the host never counts');
+  assert.equal(readySummary([p(1), p(2, { bot: true }), p(3, { bot: true })], 1), '', 'only bots besides the host');
+  assert.equal(readySummary([p(1)], 1), '');
+  assert.equal(readySummary([], 1), '');
+});
+
+test('slotStates: account level 4 → open, locked Level 5, locked Level 15; account level 16 → three open; guest level 6 → open, held Sign in to keep, locked Level 15', () => {
+  assert.deepEqual(slotStates({ kind: 'account', level: 4, loadoutSlots: 1 }), [
+    { state: 'open', note: '' },
+    { state: 'locked', note: 'Level 5' },
+    { state: 'locked', note: 'Level 15' },
+  ]);
+  assert.deepEqual(slotStates({ kind: 'account', level: 16, loadoutSlots: 3 }).map((s) => s.state), ['open', 'open', 'open']);
+  assert.deepEqual(slotStates({ kind: 'guest', level: 6, loadoutSlots: 1 }), [
+    { state: 'open', note: '' },
+    { state: 'held', note: 'Sign in to keep' },
+    { state: 'locked', note: 'Level 15' },
+  ]);
+  assert.deepEqual(slotStates(null).map((s) => s.state), ['open', 'locked', 'locked'], 'no profile yet');
 });

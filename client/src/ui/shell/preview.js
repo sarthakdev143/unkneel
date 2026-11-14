@@ -29,8 +29,8 @@ const VIEWS = {
   'menu:new': { state: 'menu', callsign: '' },
   'menu:connecting': { state: 'menu', net: 'connecting', profile: null, config: null },
   'menu:invalid': { state: 'menu', callsign: '', script: 'invalid' },
-  lobby: { state: 'lobby', chat: true },
-  'lobby:guest': { state: 'lobby', host: false, chat: true },
+  lobby: { state: 'lobby', chat: true, ready: [2, 3, 4] },
+  'lobby:guest': { state: 'lobby', host: false, chat: true, ready: [1], profile: { kind: 'guest', level: 6 } },
   'lobby:ffa': { state: 'lobby', mode: 'ffa' },
   'lobby:ending': { state: 'lobby', host: false, ending: true },
   'lobby:map': { state: 'lobby', chat: true, script: 'map' },
@@ -52,7 +52,8 @@ const VIEWS = {
   'postmatch:botsonly': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { botsOnly: true, kills: 31, assists: 4, frac: 0.7, challenges: [] }, seek: 'end' },
   disconnected: { state: 'disconnected' },
   'disconnected:version': { state: 'disconnected', version: true },
-  loadout: { state: 'menu', panel: 'loadout' },
+  loadout: { state: 'menu', panel: 'loadout', profile: { level: 16, frac: 0.4, equipped: { camo: 'arctic', card: 'card_dusk', title: 't_vanguard' } }, script: 'slot2' },
+  'loadout:guest': { state: 'menu', panel: 'loadout', profile: { kind: 'guest', level: 6 } },
   'loadout:match': { state: 'live', panel: 'loadout' },
   settings: { state: 'menu', panel: 'settings' },
   'settings:video': { state: 'menu', panel: 'settings', tab: 'video' },
@@ -172,6 +173,10 @@ export const previews = {
       if (view.state === 'postmatch' || view.state === 'live') fixture.setState('loading');
       fixture.setState(view.state);
       if (view.chat) fixture.seedChat();
+      if (view.ready) {
+        for (const p of fixture.room.players) if (view.ready.includes(p.id)) p.ready = true;
+        ctx.events.emit(EV.ROOM_STATE, { room: fixture.room, you: 1 });
+      }
       if (view.progress) ctx.events.emit(EV.LOAD_PROGRESS, { progress: view.progress, label: 'Building the static world' });
       if (view.panel && view.panel !== 'join') shell.openPanel(view.panel);
       const tab = stage.params.get('tab') || view.tab;
@@ -191,6 +196,7 @@ export const previews = {
       if (view.script === 'map') root.querySelector('.bl-select__trigger')?.click();
       if (view.script === 'ad') fixture.setAdState({ phase: 'watching', endsAt: Date.now() + 12400, error: '' });
       if (view.script === 'busy') fixture.setStatus('signing-in');
+      if (view.script === 'slot2') root.querySelectorAll('.sh-slot')[1]?.click();
       if (view.script === 'toasts') {
         shell.toast('Invite link copied. Anyone who opens it joins this room.', 'info', 600000);
         shell.toast('Room codes are 5 characters.', 'warn', 600000);
