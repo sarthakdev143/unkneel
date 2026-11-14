@@ -129,13 +129,18 @@ export function createViewmodel() {
     return game?.getPlayer?.(game.getLocalId?.())?.camo || 'stock';
   }
 
+  /** A reload is in progress: the gun in the hands is not swapped under it. */
+  const reloading = () => ctx.game?.getLocalState?.()?.reloadPhase > 0;
+
   function weaponRig(id) {
     let w = rigs.get(id);
     // A new camo rebuilds the gun on its next draw, never in the middle of a reload.
-    if (w && w.camo !== localCamo() && !(ctx.game?.getLocalState?.()?.reloadPhase > 0)) {
+    if (w && w.camo !== localCamo() && !reloading()) {
       rig.remove(w.model);
       w.dispose();
       rigs.delete(id);
+      // The held gun goes with it: the next show() takes the rebuilt one.
+      if (cur === w) cur = null;
       w = null;
     }
     if (!w && WEAPONS[id]) {
@@ -173,7 +178,7 @@ export function createViewmodel() {
   }
 
   function show(id) {
-    if (cur && cur.id === id) return;
+    if (cur && cur.id === id && (cur.camo === localCamo() || reloading())) return;
     if (cur) cur.model.visible = false;
     cur = weaponRig(id);
     if (cur) cur.model.visible = true;
