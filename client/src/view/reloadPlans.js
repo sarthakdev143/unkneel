@@ -393,8 +393,65 @@ export const BUILDERS = Object.freeze({
     beat(p, 'mag_in', A);
     if (empty) beat(p, 'charge', p.boltDone);
   },
+  /**
+   * longbow: a round is chambered on a tactical reload, so only the magazine is swapped. On
+   * empty the gun cants over and the firing hand opens the bolt first (handle up, bolt back),
+   * the support hand swaps the magazine under the open action, then the firing hand pushes the
+   * bolt forward over the fresh round and turns the handle down.
+   */
   bolt(p) {
-    legacy(p);
+    const { A, D, empty } = p;
+    if (!empty) {
+      legacy(p);
+      stripAt(p);
+      return;
+    }
+    p.away = [-0.2, -0.46, -0.24];
+    rifleMag(p, [0.44, 0.52, 0.62, 0.72, 0.84], 0.135);
+    p.hand = [
+      [0.3 * A, 0.42 * A, 'mag', EASE.IO, -0.03, -0.03, 0.02],
+      [A + 0.04 * D, A + 0.4 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02],
+    ];
+    p.right = [
+      [0.04 * A, 0.13 * A, 'bolt', EASE.IO, 0.02, 0.02, 0.01],
+      [0.29 * A, 0.4 * A, 'gripR', EASE.IO, 0.02, 0.01, 0.01],
+      [A + 0.02 * D, A + 0.12 * D, 'bolt', EASE.IO, 0.02, 0.02, 0.01],
+      [A + 0.36 * D, A + 0.6 * D, 'gripR', EASE.IO, 0.02, 0.01, 0.01],
+    ];
+    p.lift = [
+      [0, 0, EASE.LIN],
+      [0.13 * A, 0, EASE.LIN],
+      [0.18 * A, 1, EASE.OUT],
+      [A + 0.24 * D, 1, EASE.LIN],
+      [A + 0.3 * D, 0, EASE.IN],
+    ];
+    p.bolt = [
+      [0, 0, EASE.LIN],
+      [0.18 * A, 0, EASE.LIN],
+      [0.26 * A, 1, EASE.OUT],
+      [A + 0.12 * D, 1, EASE.LIN],
+      // Pushed home over the fresh round, not slammed.
+      [A + 0.24 * D, 0, EASE.IO],
+    ];
+    p.boltDone = A + 0.3 * D;
+    p.boltW = [
+      [0, 0, EASE.LIN],
+      [0.1 * A, 1, EASE.IO],
+      [A + 0.4 * D, 1, EASE.LIN],
+      [A + 0.6 * D, 0, EASE.IO],
+    ];
+    p.gunW = [
+      [0, 0, EASE.LIN],
+      [0.3 * A, 0, EASE.LIN],
+      [0.42 * A, 1, EASE.IO],
+      [A + 0.1 * D, 1, EASE.LIN],
+      [A + 0.45 * D, 0, EASE.IO],
+    ];
+    stripAt(p);
+    beat(p, 'bolt_open', 0.26 * A);
+    beat(p, 'mag_out', magLeaves(p.mag));
+    beat(p, 'mag_in', A);
+    beat(p, 'bolt_close', p.boltDone);
   },
   box(p) {
     legacy(p);

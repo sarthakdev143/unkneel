@@ -2,7 +2,9 @@
 // step with the simulation (CONTRACT 9.8): the magazine leaves before
 // `reloadAmmoAt` and is seated exactly at it; on an empty reload the bolt,
 // charging handle or slide is worked between `reloadEmptyAmmoAt` and
-// `reloadEmptyTime`. Each gun's plan is built in reloadPlans.js; this file
+// `reloadEmptyTime` (the bolt-action rifle opens its bolt before the
+// magazine comes out and closes it after the fresh one is in, so its bolt
+// is back across the insert). Each gun's plan is built in reloadPlans.js; this file
 // plays it. The hand-fed weapons (shotgun shells, the revolver's speed
 // loader) are in reloadsHand.js.
 
@@ -50,8 +52,8 @@ export function reloadPre(S, w, ap) {
     // Cant over onto the bolt side for the firing hand (the pose of the manual cycle).
     const bw = evalScalar(plan.boltW, t);
     g[0] += -0.05 * bw;
-    g[1] += 0.04 * bw;
-    g[2] += -0.07 * bw;
+    g[1] += 0.01 * bw;
+    g[2] += -0.13 * bw;
     g[3] += 4 * bw;
     g[4] += 7 * bw;
     g[5] += 24 * bw;

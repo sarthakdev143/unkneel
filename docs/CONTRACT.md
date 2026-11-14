@@ -3791,7 +3791,8 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
 - **Pose is a pure function of the predicted `PlayerState` wherever a timer exists**:
   `switchTimer` / `nextSlot` (holster, draw), `reloadPhase` / `reloadTimer` / `reloadEmpty`
   (choreography keyed by absolute time: mag-out before `reloadAmmoAt`, mag seated exactly at it,
-  bolt / charging handle between `reloadEmptyAmmoAt` and `reloadEmptyTime`; shell loop per
+  bolt / charging handle between `reloadEmptyAmmoAt` and `reloadEmptyTime`; the bolt-action rifle
+  opens its bolt before the magazine comes out and closes it after the fresh one is in; shell loop per
   `shellTime` with the shell entering at `shellAmmoAt`), `cycleTimer` (bolt lift-pull-push /
   pump), `adsProgress` (blend to the `sight` anchor), `equipPhase` / `equipTimer` / `cookTimer`,
   `meleeTimer`, `sprinting`, `sliding`, `crouchT`, `onGround`. A reconciliation therefore can

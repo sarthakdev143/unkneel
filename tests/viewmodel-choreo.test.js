@@ -233,6 +233,32 @@ test("the vesper's bolt closes on the last round; the kr7's locks open", () => {
   }
 });
 
+test('longbow: the empty reload opens the bolt before the magazine comes out and closes it after; the tactical never touches it', () => {
+  const def = WEAPONS.longbow;
+  const plan = reloadPlan(def, true);
+  const { A, D } = plan;
+  assert.equal(evalScalar(plan.lift, 0.3 * A), 1, 'handle up before the magazine comes out');
+  assert.equal(evalScalar(plan.bolt, 0.3 * A), 1, 'bolt back before the magazine comes out');
+  assert.equal(evalScalar(plan.lift, A), 1, 'still up at the insert');
+  assert.equal(evalScalar(plan.bolt, A), 1, 'still back at the insert');
+  assert.equal(evalScalar(plan.lift, A + 0.35 * D), 0, 'handle down after');
+  assert.equal(evalScalar(plan.bolt, A + 0.35 * D), 0, 'bolt home after');
+  const ids = ['bolt_open', 'mag_out', 'mag_in', 'bolt_close'];
+  const t = ids.map((id) => beatOf(plan, id).t);
+  for (let i = 1; i < t.length; i++) assert.ok(t[i] > t[i - 1], `${ids[i - 1]} before ${ids[i]}`);
+  near(beatOf(plan, 'bolt_open').t, 0.26 * A, 'bolt_open');
+  near(beatOf(plan, 'mag_out').t, 0.44 * A, 'mag_out');
+  near(plan.boltDone, A + 0.3 * D, 'the bolt is closed and locked at A + 0.3 D');
+  near(beatOf(plan, 'bolt_close').t, plan.boltDone, 'bolt_close');
+  assert.equal(evalScalar(plan.boltW, A), 1, 'canted over for the bolt through the insert');
+  assertStrip(plan, 'longbow empty');
+  const tac = reloadPlan(def, false);
+  assert.equal(tac.bolt, null, 'tactical: no bolt');
+  assert.equal(tac.lift, null, 'tactical: no handle');
+  assert.equal(tac.right, null, 'tactical: the firing hand stays on the grip');
+  assertStrip(tac, 'longbow tactical');
+});
+
 test('the state sampler follows the real sim through a reload, a cycle and a knife swing', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
   const world = pad();
   const st = createPlayerState(1);
