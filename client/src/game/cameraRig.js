@@ -7,6 +7,7 @@ import { RAY, SOLID, PITCH_LIMIT } from '../../../shared/constants.js';
 import { lerp, clamp, smoothstep, dampAngle, damp, wrapAngle, yawFromDir, pitchFromDir, forwardFromYaw } from '../../../shared/math.js';
 import { verticalFov } from '../../../shared/ballistics.js';
 import { createRayHit } from '../../../shared/sim/world.js';
+import { leanRoll } from '../../../shared/pose.js';
 import { createCameraFeel, cinematicSway } from './cameraFeel.js';
 import { createCinematicPath } from './cinematicPath.js';
 
@@ -102,7 +103,8 @@ export function createCameraRig(g) {
     pose.z = v.z - sin * f.right;
     pose.yaw = v.yaw + f.yaw;
     pose.pitch = clamp(v.pitch + f.pitch, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
-    pose.roll = f.roll;
+    // Leaning rolls the head into the lean (CONTRACT 7.6); `|| 0`: a view without a lean reads 0.
+    pose.roll = f.roll + leanRoll(v.lean || 0);
     // The frame is drawn with the aim FOV (CONTRACT 7.6: adsFov of the setting) times the cosmetic
     // kick of sprint, slide and shot. LocalView.fov reports what is drawn, so whoever turns an
     // angle into pixels (crosshair gap, scope tube) is exact while that kick is on.

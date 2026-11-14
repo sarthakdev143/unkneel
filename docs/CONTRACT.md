@@ -1353,6 +1353,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} sliding
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId of the predicted state ('knife' while the knife is out)
  * @property {number} health
+ * @property {number} lean         render-interpolated sim lean (−1 left .. 1 right)
  */
 /**
  * One pellet as traced on the client (prediction for local shots, re-traced
@@ -3114,7 +3115,7 @@ writes `viewCamera`'s transform. Modes of the world camera:
 | Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
 |---|---|---|
 | `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
-| `'first'` | local player alive | eye position + view angles + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress)` |
+| `'first'` | local player alive | eye position (the leaned sim eye: `leanOffset` of each state from its own yaw, lerped between the two, so at `alpha = 1` it is `getEyePos(cur)` plus the crouch easing and step smoothing) + view angles, roll += `leanRoll(view.lean)` (the viewmodel is head-locked and rolls with it) + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress)` |
 | `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
 
@@ -4629,7 +4630,9 @@ modules load and initialise (else `null`), `world` / `mapDef` when `map=` is giv
 emits the local events through `createSimEventEmitter` of `shared/simEvents.js` (never its own
 mapping), so viewmodel / hud / fx / audio previews animate from real timers and real events.
 Scripts (`anim`): `idle`, `walk`, `sprint`, `fire`, `reload`, `ads`, `switch`, `melee`, `throw`,
-`cycle`, `dead`. (Should `simStatus().weapons` ever be false again, the scripts cannot produce
+`cycle`, `dead`, `leanleft`, `leanright`, `leanads` (the lean, plus ADS for `leanads`, held 1.6 s
+then upright 1.0 s, on a 2.6 s loop; the mock view carries the leaned eye and `lean`, and the
+viewer's first-person camera rolls by `leanRoll(view.lean)`). (Should `simStatus().weapons` ever be false again, the scripts cannot produce
 events: the viewer then prints `VIEWER NOTE sim placeholder` and previews render their static
 pose.)
 

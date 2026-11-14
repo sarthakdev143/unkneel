@@ -989,6 +989,7 @@
  * @property {boolean} sliding
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId of the predicted state ('knife' while the knife is out)
  * @property {number} health
+ * @property {number} lean         render-interpolated sim lean (−1 left .. 1 right)
  */
 /**
  * One pellet as traced on the client (prediction for local shots, re-traced

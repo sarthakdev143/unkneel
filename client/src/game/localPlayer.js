@@ -13,7 +13,7 @@ import { createSimEventEmitter } from '../../../shared/simEvents.js';
 import { encodeInput } from '../../../shared/protocol.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { recoilKick, verticalFov, adsFov } from '../../../shared/ballistics.js';
-import { eyeHeight } from '../../../shared/pose.js';
+import { eyeHeight, leanOffset } from '../../../shared/pose.js';
 import { createPrediction, RECONCILE } from './prediction.js';
 import { createAim, lookScale, recoveryDelay } from './aim.js';
 import { clipShotOnPlayers, createClipResults } from './tracerClip.js';
@@ -47,10 +47,13 @@ export function createLocalPlayer(g) {
   /** @type {import('../../../shared/types.js').LocalView} */
   const view = {
     active: false, alive: false, firstPerson: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 60, speed: 0,
-    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0,
+    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0, lean: 0,
   };
   /** Render-time values only the camera rig needs. */
   const render = { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, aimFov: 60 };
+  /** The lean eye offsets of the two states updateView blends. */
+  const _leanA = { x: 0, y: 0, z: 0 };
+  const _leanB = { x: 0, y: 0, z: 0 };
   /**
    * Dev counters next to the predictor's own (`game.netstats`). `hitches` counts frames so long
    * that fixed steps had to be dropped: each one starves the server of cmds and is the usual
@@ -239,10 +242,15 @@ export function createLocalPlayer(g) {
     render.aimFov = aimFov;
     view.alive = cur.alive;
     view.firstPerson = cur.alive && g.rig.getMode() === 'first';
-    view.x = render.feetX;
+    // The lean (CONTRACT 5.2 rule 14): each state's own eye offset, from its own yaw, lerped, so at
+    // alpha 1 the camera eye is getEyePos(cur) (plus the crouch easing and step smoothing below).
+    leanOffset(_leanA, prev.yaw, prev.lean);
+    leanOffset(_leanB, cur.yaw, cur.lean);
+    view.lean = cur.alive ? lerp(prev.lean, cur.lean, a) : 0;
+    view.x = render.feetX + lerp(_leanA.x, _leanB.x, a);
     // The eye eases in and out of a crouch instead of moving at the sim's constant rate.
-    view.y = render.feetY + eyeHeight(smoothstep(0, 1, crouchT)) + stepOffset;
-    view.z = render.feetZ;
+    view.y = render.feetY + eyeHeight(smoothstep(0, 1, crouchT)) + stepOffset + lerp(_leanA.y, _leanB.y, a);
+    view.z = render.feetZ + lerp(_leanA.z, _leanB.z, a);
     view.fov = aimFov;
     view.speed = Math.sqrt(vx * vx + vz * vz);
     view.adsProgress = ads;

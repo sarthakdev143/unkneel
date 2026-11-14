@@ -12,6 +12,7 @@ import '../../shared/ui/tokens.css';
 import '../../shared/ui/layers.css';
 import { createEventBus } from '../../shared/events.js';
 import { MapBuilder } from '../../shared/maps/builder.js';
+import { leanRoll } from '../../shared/pose.js';
 import { loadMap, isMapId } from '../../shared/maps/index.js';
 import { createWorld } from '../../shared/sim/world.js';
 import { simStatus } from '../../shared/simStatus.js';
@@ -253,7 +254,9 @@ async function main() {
       if (firstPerson) {
         const v = ctx.game.getLocalView();
         stage.camera.position.set(v.x, v.y, v.z);
-        stage.camera.rotation.set(v.pitch, v.yaw, 0);
+        // As the game's rig: order YXZ, the lean's roll about the view (CONTRACT 7.6).
+        stage.camera.rotation.order = 'YXZ';
+        stage.camera.rotation.set(v.pitch, v.yaw, leanRoll(v.lean || 0));
         stage.camera.fov = v.fov;
         stage.camera.updateProjectionMatrix();
       }
