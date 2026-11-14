@@ -112,6 +112,10 @@ export function defaultBindings() {
  * @returns {Record<string, string[]>}
  */
 export function cleanBindings(value) {
+  // Intent: a stored 'Wheel' (the old single wheel code, RESERVED above) on any action is dropped on purpose,
+  // and nextWeapon / prevWeapon, which no stored value knows, get their WheelDown / WheelUp defaults.
+  // weapon3 likewise gets Digit3 by default; a stored custom binding that already uses Digit3 now shares it
+  // with weapon3: a duplicate the Controls panel warns about, not a key we steal.
   const out = defaultBindings();
   if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
   for (const id of ACTION_IDS) {
@@ -140,7 +144,7 @@ export function bindingConflicts(bindings) {
   for (const a of ACTION_IDS) {
     const mine = (bindings && bindings[a]) || [];
     if (mine.length === 0) continue;
-    const others = ACTION_IDS.filter((b) => b !== a && ((bindings[b]) || []).some((c) => mine.includes(c)));
+    const others = ACTION_IDS.filter((b) => b !== a && ((bindings && bindings[b]) || []).some((c) => mine.includes(c)));
     if (others.length > 0) out[a] = others;
   }
   return out;

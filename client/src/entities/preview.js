@@ -39,7 +39,8 @@ const SWING_AT = 0.4;
 /**
  * A knife swing every `period` seconds, as a remote player's arrives: the flags from its first
  * tick (PFLAG.MELEE, + PFLAG.STAB) for its whole cooldown, its strike event 0.1 s before the view
- * reaches the strike (the snapshot carrying it lands ahead of the interpolated view).
+ * reaches the strike (the snapshot carrying it lands ahead of the interpolated view: by 0.1 s on a LAN or
+ * offline, which is what this script models, and by about 33-66 ms online).
  */
 function knifeSwing(v, t, p, kind, period) {
   const attack = meleeParams(kind);

@@ -281,22 +281,28 @@ itself eight seconds after the previous one ends.
 |---|---|
 | Move | `W` `A` `S` `D` |
 | Look | Mouse |
-| Fire | Left mouse button |
-| Aim down sights | Right mouse button |
+| Fire (with the knife: slash, hold to keep slashing) | Left mouse button |
+| Aim down sights (with the knife: stab, one hit kills) | Right mouse button |
 | Sprint (press again while sprinting for a tactical sprint) | `Shift` |
 | Crouch (slide while sprinting) | `Ctrl` or `C` |
 | Jump (with `W` at waist- to chest-high cover: climb onto it) | `Space` |
 | Reload | `R` |
-| Switch weapon | `1`, `2` or mouse wheel |
+| Primary / sidearm / knife | `1` / `2` / `3` |
+| Previous / next weapon | Mouse wheel up / down |
 | Last weapon | `Q` |
 | Frag grenade (hold to cook) | `G` |
 | Tactical grenade (flash or smoke) | `F` |
-| Melee | `V` |
+| Quick melee (from any weapon) | `V` |
 | Scoreboard | `Tab` (hold) |
 | Chat to everyone / to the team | `Enter` / `Y` |
 | Loadout (while dead or before the round) | `L` |
 | Pause menu | `Esc` |
 | Mute | `M` |
+
+The knife (weapon 3) slashes for 55 damage, so two hits kill, and stabs for 150, so one hit kills; a
+stab or slash from behind always kills. Any key can be changed in the **Controls** panel.
+A key can serve two actions: a warning shows on both rows. The **x** on a key, shown when you
+hover it, removes that key.
 
 Click the game to capture the mouse. Pressing `Esc` releases it and opens the pause menu; the
 match keeps running.

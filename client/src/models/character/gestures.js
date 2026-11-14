@@ -30,12 +30,14 @@ const GRAB_BOLT = Object.freeze([0.05, 0, 0.03]);
 // ---- swings of a remote player -------------------------------------------------------------
 // A swing shows on two clocks: the view's flags (PFLAG.MELEE, + PFLAG.STAB) from its first tick,
 // interpolated INTERP_DELAY_MS or more behind, and the strike's EV.MELEE (with its `kind`) as soon
-// as the snapshot carrying it lands, so ahead of the view by about that delay. Either can come
-// first; the second one pairs with the swing the first one started instead of starting another.
+// as the snapshot carrying it lands, so ahead of the view by up to that delay: INTERP_DELAY_MS less the
+// downstream lag and the snapshot batching, about 33-66 ms online and about 100 ms only on a LAN or
+// offline. Either can come first; the second one pairs with the swing the first one started instead of starting another.
 // Back-to-back swings can keep the flags up from one to the next: then only the event shows the
 // second one. A swing the event starts plays its wind-up in about that lead (never under WIND_MIN
 // of its own), so its strike lands near when the view shows it, wind-up and all, instead of a
-// whole wind-up late.
+// whole wind-up late. (The wind-up is sized for the full lead; online the real lead is shorter, so
+// the strike lands a little after the view shows it.)
 /** The swing waits for nothing more. */
 const WAIT_NONE = 0;
 /** Started by the flags: its strike event is still to come. */
@@ -44,7 +46,11 @@ const WAIT_STRIKE = 1;
 const WAIT_FLAG = 2;
 /** How long a swing the event started still takes its flag edge (the event leads by 0.25 s at most). */
 const PAIR_WINDOW = 0.3;
-/** How far a strike event runs ahead of the interpolated view (seconds). */
+/**
+ * How far a strike event runs ahead of the interpolated view at most (seconds): INTERP_DELAY_MS, reached
+ * on a LAN or offline. Online the real lead is that less the downstream lag and the snapshot batching,
+ * about 33-66 ms. A ceiling, not a constant: the wind-up is sized to it, nothing waits on it.
+ */
 export const EVENT_LEAD = INTERP_DELAY_MS / 1000;
 /**
  * The shortest wind-up of a swing the event started, as a share of its own. It only binds for the

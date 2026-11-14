@@ -114,8 +114,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--bl-space-3);
-  min-height: calc(42 * var(--u));
-  padding: calc(5 * var(--u)) 0;
+  /* Tight on purpose: the combat column has twelve rows, and the panel must fit 1366 x 657 without a scrollbar. */
+  min-height: calc(33 * var(--u));
+  padding: calc(3 * var(--u)) 0;
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-keys__label {
@@ -125,7 +126,7 @@
 }
 .sh-keys__name {
   font-weight: var(--bl-weight-medium);
-  line-height: 1.25;
+  line-height: 1.2;
 }
 .sh-keys__note {
   color: var(--bl-color-text-faint);
@@ -190,7 +191,7 @@
   align-items: center;
   justify-content: center;
   min-width: calc(64 * var(--u));
-  height: calc(28 * var(--u));
+  height: calc(26 * var(--u));
   padding: 0 calc(8 * var(--u));
   background: var(--bl-color-fill-active);
   border: 0;

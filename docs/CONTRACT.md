@@ -356,7 +356,7 @@ path).
 Runtime companions (all fully implemented, see 5.7):
 `shared/playerState.js` (`PLAYER_STATE_FIELDS`, `createPlayerState`, `copyPlayerState`,
 `clonePlayerState`, `playerStatesEqual`, `resetForSpawn`, `killPlayerState`, `playerFlags`,
-`heldWeaponId`, `heldGunDef`, `heldMobility`, `slotWeaponId` (the held-weapon helpers that know the
+`heldWeaponId`, `heldGunDef`, `slotWeaponId` (the held-weapon helpers that know the
 knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createInputCmd`,
 `copyInputCmd`, `createSimOut`, `resetSimOut`),
 `shared/constants.js` (every enum and tuning constant; digest in 13.1).
@@ -1288,7 +1288,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
  * @property {'red'|'yellow'|'magenta'} enemyColor  colour of that glow (colour-blind options), default 'red'
- * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'Wheel' (client/src/core/bindings.js)
+ * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
 /**
@@ -1998,7 +1998,7 @@ slots:** 0 and 1 are the guns of `weapons` / `ammo` / `reserve` (which stay two 
 button the **stab** (rule 3), there is no ADS (rule 5), no reload and no shot (rules 6 and 7 do
 nothing), `currentSpread` is 0, `canFire` and `reloadProgress` are `false` / 0, and the player moves
 at `MELEE.speedMult` (`moveSpeed(null, …)`, 5.2). Every reader of the held weapon goes through
-`heldWeaponId` / `heldGunDef` / `heldMobility` (`shared/playerState.js`). "Press edge" of button B means
+`heldWeaponId` / `heldGunDef` (`shared/playerState.js`; the knife's speed rule lives in `moveSpeed` only). "Press edge" of button B means
 `(cmd.buttons & B) && !(state.prevButtons & B)`. "Hands busy" = `switchTimer > 0` or
 `equipPhase !== NONE` or melee swing or `mantleTimer > 0` (5.2 rule 12). Timings below are the contract the viewmodel, audio and HUD
 animate against; the order of evaluation inside one tick is the order of this list.
@@ -2135,7 +2135,7 @@ export function stepPlayer(state, cmd, world, dt, out) -> void
 // re-exports from shared/playerState.js:
 export { PLAYER_STATE_FIELDS, createPlayerState, copyPlayerState, clonePlayerState, playerStatesEqual,
          resetForSpawn, killPlayerState, activeWeapon, activeWeaponId, heldWeaponId, heldGunDef,
-         heldMobility, slotWeaponId, playerFlags, createInputCmd, copyInputCmd, createSimOut, resetSimOut };
+         slotWeaponId, playerFlags, createInputCmd, copyInputCmd, createSimOut, resetSimOut };
 // re-exports from shared/pose.js, for callers that already import the sim:
 export { getEyePos, eyeHeight };
 ```
@@ -3281,6 +3281,12 @@ before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` mele
 every bound key. Listener phase, editable targets and which actions fire in which mode are pinned
 in 7.7.
 
+**Stored bindings and the defaults.** `cleanBindings` fills every action a stored value lacks with its
+default (a profile saved before the knife gets `weapon3` = `Digit3`, `nextWeapon` = `WheelDown`,
+`prevWeapon` = `WheelUp`), and drops a stored `Wheel` (the old single wheel code) on purpose. A stored
+custom binding that already uses `Digit3` for another action now shares it with `weapon3`: a duplicate the
+Controls panel warns about on both rows, not a key `cleanBindings` takes away.
+
 **Press latch.** `getButtons()` is read once per fixed step, and at low frame rates a whole click
 can begin and end between two reads. `input` therefore latches every bit that goes down:
 `getButtons()` returns the bits held now OR'ed with every bit pressed since the previous call,
@@ -3871,10 +3877,10 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   strike, through to low left, and the stab is a thrust: the hand draws back to the hip, then
   drives straight out to full reach at the strike. A swing starts from whichever comes first of
   its flags (`PFLAG.MELEE`, + `PFLAG.STAB` for a stab, from its first tick, in view time) and its
-  strike's `MELEE` event (with `kind`, ahead of the interpolated view); the other one pairs with
+  strike's `MELEE` event (with `kind`, ahead of the interpolated view by at most `INTERP_DELAY_MS`: about 100 ms on a LAN or offline, but only 33-66 ms online, where the downstream lag and the snapshot batching eat into it); the other one pairs with
   it (a V with the knife out shows as a slash until its event: it then goes on from the same
   point of the swing on the quick melee's timing, never jumping back). Back-to-back swings that keep the flags up (a held FIRE's chain of slashes always does, 5.3 rule 3) are told apart by their events: such a swing
-  starts from its event with its wind-up hurried into about `INTERP_DELAY_MS` (never under 70 %
+  starts from its event with its wind-up hurried into about `INTERP_DELAY_MS` (a ceiling on the lead, not a constant; never under 70 %
   of its own, which only binds for the stab: its drive, the last 40 % of the wind-up, still takes
   about four frames), so it is drawn back and strikes near when the view does. A view that appears mid
   swing does not start one.

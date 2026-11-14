@@ -214,7 +214,8 @@ test('gestures run without breaking the pose', () => {
 // ---- the knife in third person -------------------------------------------------------------
 // Remote swings arrive on two clocks: the view's flags (PFLAG.MELEE, + PFLAG.STAB for a stab)
 // from the swing's first tick, interpolated about 0.1 s behind, and the strike's EV.MELEE (with
-// its `kind`) as soon as the snapshot carrying it lands. The scripts below are in view time.
+// its `kind`) as soon as the snapshot carrying it lands: ahead of the view by up to 0.1 s (a LAN or offline;
+// about 33-66 ms online). The scripts below are in view time and use the full 0.1 s lead.
 
 /** The knife grip in the soldier's own frame (it stands at the origin facing -Z). */
 function knifeGrip(s) {
@@ -344,6 +345,22 @@ test('a swing its strike event starts: the wind-up floor (WIND_MIN) binds for th
   }
   const ST = meleeParams(MELEE_KIND.STAB);
   assert.ok(ST.strikeDelay * WIND_MIN > EVENT_LEAD && ST.strikeDelay * WIND_MIN < ST.strikeDelay, 'the stab: its floor binds, under its own wind-up');
+});
+
+test('the knife: the flags first, the strike event 0.04 s later: the swing pairs, one cut and not two', () => {
+  const SL = meleeParams(MELEE_KIND.SLASH);
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'knife' });
+  // The other order of the two clocks (the event normally leads): the flags start the swing at 0.3 s and
+  // the SLASH event of the same kind lands 0.04 s after, as it does on a link with little downstream lag.
+  const { hold, track } = knifeTrack(s, {
+    seconds: 0.3 + SL.cooldown + 0.3,
+    flagsAt: (t) => (t >= 0.3 && t < 0.3 + SL.cooldown ? PFLAG.MELEE : 0),
+    events: [{ at: 0.34, kind: MELEE_KIND.SLASH }],
+  });
+  const across = track.filter((e, k) => k > 0 && track[k - 1].p.x >= hold.x - 0.05 && e.p.x < hold.x - 0.05).map((e) => e.t);
+  assert.equal(across.length, 1, `one cut, the event pairs with the swing the flags started (${across.map((t) => t.toFixed(2))})`);
+  assert.ok(Math.abs(across[0] - (0.3 + SL.strikeDelay)) < 0.025, `it crosses the middle at ${across[0].toFixed(3)} s, the strike is at ${(0.3 + SL.strikeDelay).toFixed(3)} s`);
+  s.dispose();
 });
 
 test('the knife: FIRE held, back-to-back slashes keep the flags up; each strike event is a cut of its own', () => {

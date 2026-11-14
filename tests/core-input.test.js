@@ -531,6 +531,16 @@ test('stored bindings with the old Wheel code migrate', () => {
   assert.deepEqual(cleanBindings({ jump: ['WheelUp'] }).jump, ['WheelUp']);
 });
 
+test('stored bindings from before the knife get weapon3 = Digit3; a custom Digit3 is shared with it, not stolen', () => {
+  assert.deepEqual(cleanBindings({ weapon1: ['Digit1'] }).weapon3, ['Digit3']);
+  // A profile that already put Digit3 on another action keeps it there, and weapon3 gets its default too:
+  // a duplicate the Controls panel warns about on both rows.
+  const m = cleanBindings({ jump: ['Digit3'] });
+  assert.deepEqual([m.jump, m.weapon3], [['Digit3'], ['Digit3']]);
+  assert.deepEqual(bindingConflicts(m), { jump: ['weapon3'], weapon3: ['jump'] });
+  assert.deepEqual(bindingConflicts(null), {}, 'no bindings, no conflicts');
+});
+
 test('cycleSlot wraps', () => {
   assert.equal(cycleSlot(0, 1, 2), 1);
   assert.equal(cycleSlot(1, 1, 2), 0);
