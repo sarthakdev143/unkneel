@@ -95,6 +95,11 @@ export function createViewmodel() {
    * swing then showing: the same kind, and at or past its strike (a stale answer is dropped).
    */
   const answer = { pending: false, kind: 0, kill: false };
+  /**
+   * The swing on show has struck (its LOCAL_MELEE 'strike'). Until it has, an answer is about an
+   * earlier swing: in a held chain of slashes every swing is the same kind, so the kind cannot tell.
+   */
+  let struck = false;
   /** Seconds the drawn swing (and the view's clock) are behind the sim's, as of the last frame. */
   let lag = 0;
   /** The view's animation clock: the frame clock, held back by a hit-stop. */
@@ -186,6 +191,7 @@ export function createViewmodel() {
     stop.reset();
     stopPending = false;
     answer.pending = false;
+    struck = false;
     finPending = false;
     trailT = -1;
     if (finStart >= 0 && finCut < 0) finCut = viewClock;
@@ -576,17 +582,21 @@ export function createViewmodel() {
           prop('knife');
           // A new swing: its own hit-stop and trail; a finisher still playing fades out.
           newSwing();
-        } else if (p.hit !== undefined && p.hit !== HIT_KIND.NONE) {
+        } else {
+          // From now on an answer can be about this swing.
+          struck = true;
           // The strike's own guess (game, meleeFeel.js) says the blade met something: hold the
           // frame now, a round trip before the server's answer.
-          stopPending = true;
+          if (p.hit !== undefined && p.hit !== HIT_KIND.NONE) stopPending = true;
         }
       });
       on(EV.MELEE, (p) => {
         // The server's answer (the truth) about the local player's strike: a hit holds the frame
         // if the guess did not already; a kill with the knife in the hands plays the finisher.
         // Checked on the next frame against the swing then showing (holdSwing). A miss follows through.
-        if (!p.local || p.hit === HIT_KIND.NONE) return;
+        // One that comes before the swing on show has struck is an earlier swing's (a held chain's
+        // slash N answered after slash N + 1 began): it holds and finishes nothing.
+        if (!p.local || p.hit === HIT_KIND.NONE || !struck) return;
         answer.pending = true;
         answer.kind = p.kind;
         answer.kill = p.kill === true;

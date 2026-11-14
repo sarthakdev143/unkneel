@@ -9,6 +9,7 @@ import { createWorld } from '../shared/sim/world.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { HIT_KIND, MELEE_KIND, KNIFE_SLOT, PFLAG, PHASE } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
+import { eyeHeight } from '../shared/pose.js';
 import { createMeleeFeel, knifeKickYaw } from '../client/src/game/meleeFeel.js';
 
 /** A pad with a wall 1 m to the east (+X) of the origin. */
@@ -111,15 +112,21 @@ test('melee feel: when the prediction missed, the server\'s hit still kicks, but
 });
 
 test('melee feel: like the server, the cone widens with the body: a crosshair on the shoulder point-blank is a hit, past the 60° cap a miss', () => {
-  // Facing -Z, aimed level: a body 0.4 m away, 38.7 degrees to the side (the aim passes 0.25 m from
-  // its axis, inside the 0.3 m torso); the stab's 20 degrees widen by atan(0.3 / 0.4) = 36.9 to 56.9.
+  // Facing -Z, aimed level at eye height (above the 1.5 m torso top: beside the head): a body 0.4 m
+  // away, 38.7 degrees to the side (the aim passes 0.25 m from its axis); the stab's 20 degrees
+  // widen by atan(0.3 / 0.4) = 36.9 to 56.9. Then pitched down onto the shoulder itself: the body
+  // 0.25 m to the side at 0.4 m, the aim at 1.4 m high at its depth.
   const at = (deg, dist) => [dist * Math.sin((deg * Math.PI) / 180), -dist * Math.cos((deg * Math.PI) / 180)];
   for (const kind of [MELEE_KIND.STAB, MELEE_KIND.SLASH, MELEE_KIND.QUICK]) {
     for (const side of [1, -1]) {
+      const shoulder = game([body(side * 0.25, -0.4)], 0, kind);
+      shoulder.cur.pitch = Math.atan2(1.4 - eyeHeight(0), 0.4);
+      shoulder.feel.onStart();
+      assert.equal(shoulder.feel.onStrike(shoulder.cur), HIT_KIND.PLAYER, `kind ${kind}: pitched onto the shoulder (${side})`);
       const [x, z] = at(side * 38.7, 0.4);
       const near = game([body(x, z)], 0, kind);
       near.feel.onStart();
-      assert.equal(near.feel.onStrike(near.cur), HIT_KIND.PLAYER, `kind ${kind}: on the shoulder (${side})`);
+      assert.equal(near.feel.onStrike(near.cur), HIT_KIND.PLAYER, `kind ${kind}: level, 0.25 m beside the axis (${side})`);
       assert.equal(near.kicks.length, 1);
       const [fx, fz] = at(side * 62, 0.4);
       const past = game([body(fx, fz)], 0, kind);
@@ -127,6 +134,21 @@ test('melee feel: like the server, the cone widens with the body: a crosshair on
       assert.equal(past.feel.onStrike(past.cur), HIT_KIND.NONE, `kind ${kind}: 62 degrees off is past every cone (${side})`);
     }
   }
+});
+
+test('melee feel: in a held chain of slashes the answer for one never kicks the next before its own strike', () => {
+  // Every slash of a chain is the same kind, so the kind cannot tell slash N's answer from slash
+  // N + 1's. An answer is only about the swing on show once that swing has struck.
+  const { cur, kicks, feel } = game([]);
+  feel.onStart();
+  assert.equal(feel.onStrike(cur), HIT_KIND.NONE, 'slash N guesses a miss');
+  feel.onStart(); // slash N + 1 starts (FIRE held) before slash N's answer arrives
+  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
+  assert.equal(kicks.length, 0, 'slash N\'s late hit does not kick slash N + 1');
+  // Slash N + 1's strike guesses a miss; its own answer, a hit, kicks.
+  assert.equal(feel.onStrike(cur), HIT_KIND.NONE);
+  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
+  assert.equal(kicks.length, 1, 'its own answer does');
 });
 
 test('melee feel: the kick follows the blade', () => {

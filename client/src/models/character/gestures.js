@@ -45,13 +45,14 @@ const WAIT_FLAG = 2;
 /** How long a swing the event started still takes its flag edge (the event leads by 0.25 s at most). */
 const PAIR_WINDOW = 0.3;
 /** How far a strike event runs ahead of the interpolated view (seconds). */
-const EVENT_LEAD = INTERP_DELAY_MS / 1000;
+export const EVENT_LEAD = INTERP_DELAY_MS / 1000;
 /**
  * The shortest wind-up of a swing the event started, as a share of its own. It only binds for the
- * stab (the slash and the quick melee take EVENT_LEAD): 0.17 s of its 0.24 s, about the 0.18 s it
- * had at the 0.32 s stab, so a hurried thrust still drives out over four frames.
+ * stab: the slash's (0.07 s) and the quick melee's (0.098 s) floors are under EVENT_LEAD, so they
+ * take the lead (a test pins it). The stab's is 0.17 s of its 0.24 s, about the 0.18 s it had at
+ * the 0.32 s stab, so a hurried thrust still drives out over four frames.
  */
-const WIND_MIN = 0.7;
+export const WIND_MIN = 0.7;
 
 // ---- the knife in the right hand: slash and stab ------------------------------------------------
 // Keys in the knife frame (the chest frame plus a share of the view pitch: upperBody.js

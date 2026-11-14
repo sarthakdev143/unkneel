@@ -332,7 +332,9 @@ export function stepWeapons(state, cmd, dt, out) {
   // during a draw); with the knife up, fire is the slash and ADS the stab. Last
   // of all a held FIRE is the slash again (hold-to-repeat): the next one starts
   // on the tick the cooldown ends, like the trigger of an automatic. V and the
-  // stab never repeat, and any press wins over the held repeat.
+  // stab never repeat. A press on that very tick wins over the held repeat; melee
+  // presses are not buffered, so one during the cooldown is dropped and the held
+  // FIRE's slash follows.
   let kind = -1;
   if ((pressed & BUTTON.MELEE) !== 0) kind = MELEE_KIND.QUICK;
   else if (def === null && state.switchTimer <= 0) {

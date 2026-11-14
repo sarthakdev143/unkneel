@@ -46,6 +46,8 @@ export function createMeleeFeel(g) {
   const ray = createRayHit();
   /** This swing has kicked the camera already (its guess, or the server's answer). */
   let kicked = false;
+  /** This swing has struck (onStrike): until then an answer is about an earlier swing. */
+  let struck = false;
   /** The SurfaceId of the last guess's world hit ('' unless it was the world), as the answer names it. */
   let surface = '';
 
@@ -101,23 +103,26 @@ export function createMeleeFeel(g) {
     /** A swing of the local player began (LOCAL_MELEE 'start'). */
     onStart() {
       kicked = false;
+      struck = false;
     },
     /**
      * The predicted strike (LOCAL_MELEE 'strike'): guess, and kick at once on a hit.
      * @returns {number} the guess, HIT_KIND.*
      */
     onStrike(state) {
+      struck = true;
       const hit = predict(state);
       if (hit !== HIT_KIND.NONE && !kicked) kick(state, state.meleeKind);
       return hit;
     },
     /**
      * The server's answer about a strike of the local player: it kicks only when the guess did
-     * not, about this same swing (its kind), while the swing is still on.
+     * not, about this same swing (its kind, and only once the swing has struck: before that it is
+     * an earlier swing's, as in a held chain of slashes), while the swing is still on.
      * @param {{local: boolean, hit: number, kind: number}} ev
      */
     onConfirmed(ev) {
-      if (!ev.local || ev.hit === HIT_KIND.NONE || kicked) return;
+      if (!ev.local || ev.hit === HIT_KIND.NONE || kicked || !struck) return;
       const state = g.local.cur;
       if (!g.local.hasEntity() || state.meleeKind !== ev.kind || !isMeleeSwinging(state)) return;
       kick(state, ev.kind);

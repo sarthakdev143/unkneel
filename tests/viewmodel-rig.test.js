@@ -10,7 +10,7 @@ import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { WEAPON_IDS, meleeParams } from '../shared/weapons.js';
-import { KNIFE_SLOT, MELEE_KIND, DT } from '../shared/constants.js';
+import { KNIFE_SLOT, MELEE_KIND, DT, HIT_KIND } from '../shared/constants.js';
 import { createViewmodel } from '../client/src/view/index.js';
 import { createDriver, SCRIPTS } from '../client/src/view/dev/driver.js';
 import { createWeaponRig } from '../client/src/view/weaponRig.js';
@@ -291,6 +291,43 @@ test('FIRE held on the knife: each repeated slash is a new swing, with its own h
   assert.equal(swingHolds.length, 4, `one hold per strike (holds at ${holds.map((h) => h.from.toFixed(3))})`);
   for (const h of swingHolds) assert.equal(h.end - frames.findIndex((f) => f.time === h.from), 3, 'of 55 ms');
   assert.equal(trails, 4, 'a trail per slash');
+});
+
+test('FIRE held: a late answer for one slash neither holds nor finishes the next, which has not struck yet', { skip }, () => {
+  // knife_holdair: FIRE held at nothing, every strike guessing a miss, the answers left to the test.
+  // Every slash of the chain is a slash, so only "has this swing struck yet" tells slash N's answer
+  // (a kill) from slash N + 1's.
+  const kill = { playerId: 1, local: true, hit: HIT_KIND.PLAYER, x: 0, y: 1.5, z: -1, surface: '', victimId: 2, kill: true, kind: MELEE_KIND.SLASH };
+  /** The knife's frames, with slash 1's kill answered when `when(starts, strikes)` first says so. */
+  const run = (when) => {
+    const { driver, vm, rig } = stage('kr7', 'knife_holdair');
+    let starts = 0;
+    let strikes = 0;
+    let sent = false;
+    driver.ctx.events.on('local:melee', (p) => (p.stage === 'start' ? starts++ : strikes++));
+    const frames = [];
+    driver.stepTo(1.4, (dt, fr) => {
+      if (when && !sent && when(starts, strikes)) {
+        sent = true;
+        driver.ctx.events.emit('combat:melee', kill);
+      }
+      vm.update(dt, fr);
+      const knife = rig.children.find((c) => c.name === 'prop:knife');
+      frames.push({ p: knife.position.clone(), q: knife.quaternion.clone() });
+    });
+    vm.dispose();
+    assert.ok(starts >= 3 && strikes >= 2, `a held chain (${starts} starts, ${strikes} strikes)`);
+    return { frames, sent };
+  };
+  const same = (a, b) => a.length === b.length && a.every((f, i) => f.p.distanceTo(b[i].p) < 1e-9 && f.q.angleTo(b[i].q) < 1e-6);
+  const plain = run(null);
+  // Slash 1's answer arriving after slash 2 has started, before slash 2's strike: nothing at all.
+  const late = run((starts, strikes) => starts === 2 && strikes === 1);
+  assert.ok(late.sent);
+  assert.ok(same(late.frames, plain.frames), 'no hold and no finisher on slash 2');
+  // The same answer in time (slash 1 struck, slash 2 not started): it holds and finishes slash 1.
+  const inTime = run((starts, strikes) => starts === 1 && strikes === 1);
+  assert.ok(inTime.sent && !same(inTime.frames, plain.frames), 'in time it plays');
 });
 
 test('a confirmation for another swing, or too late for this one, neither holds the blade nor plays the finisher', { skip }, () => {

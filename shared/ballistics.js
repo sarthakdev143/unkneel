@@ -152,11 +152,14 @@ const MELEE_CONE_MAX_COS = detCos(MELEE.coneMax);
  * head centre at that crouchT) is within the reach of the eye and inside the
  * cone about the aim widened toward it by the body, with a clear line to it.
  * The cone: the angle between the aim and the axis point at most
- * min(halfAngle + atan(r / d), MELEE.coneMax), r = HITBOX.TORSO_RADIUS and d
- * the eye to the axis point; so a crosshair on a shoulder lands point-blank,
- * where the torso spans +-37 degrees at 0.4 m. Tested without atan (not
- * bit-identical between engines): cos(halfAngle + atan(r / d)) =
- * (d cos halfAngle - r sin halfAngle) / sqrt(d^2 + r^2), the det* sine and cosine.
+ * min(halfAngle + atan(r / d), MELEE.coneMax), d the eye to the axis point and
+ * r the body's radius there: HITBOX.TORSO_RADIUS, or HITBOX.HEAD_RADIUS where
+ * the axis point is the head centre (the aim passes over the head, which is
+ * no wider than itself). So a crosshair on a shoulder lands point-blank, where
+ * the torso spans +-48.6 degrees at 0.4 m (+ atan(0.3 / 0.4) = 36.9 to the
+ * cone). Tested without atan (not bit-identical between engines):
+ * cos(halfAngle + atan(r / d)) = (d cos halfAngle - r sin halfAngle) / sqrt(d^2 + r^2),
+ * the det* sine and cosine.
  * Writes `out.index` (-1: nobody), and for a target the point and distance.
  * @param {{index:number, x:number, y:number, z:number, dist:number}} out
  * @param {{lineOfSight(ax:number, ay:number, az:number, bx:number, by:number, bz:number):boolean}} world
@@ -172,19 +175,20 @@ export function meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs
   detSinCos(attack.halfAngle, _sc);
   const sinHalf = _sc[0];
   const cosHalf = _sc[1];
-  const r = HITBOX.TORSO_RADIUS;
   let best = -1;
   let bestD = attack.reach;
   for (let k = 0; k < count; k++) {
     hitboxLayout(_layout, crouchTs[k]);
-    meleeAxisPoint(_axis, ex, ey, ez, dx, dy, dz, xs[k], zs[k], ys[k] + _layout.legsTop, ys[k] + _layout.headY);
+    const top = ys[k] + _layout.headY;
+    meleeAxisPoint(_axis, ex, ey, ez, dx, dy, dz, xs[k], zs[k], ys[k] + _layout.legsTop, top);
     const vx = _axis.x - ex;
     const vy = _axis.y - ey;
     const vz = _axis.z - ez;
     const d = Math.sqrt(vx * vx + vy * vy + vz * vz);
     if (d > bestD) continue;
     if (d > 1e-4) {
-      // cos(halfAngle + atan(r / d)), never under cos(coneMax).
+      // cos(halfAngle + atan(r / d)), never under cos(coneMax); over the head only the head's radius.
+      const r = _axis.y >= top ? HITBOX.HEAD_RADIUS : HITBOX.TORSO_RADIUS;
       const wide = (d * cosHalf - r * sinHalf) / Math.sqrt(d * d + r * r);
       const cosCone = wide > MELEE_CONE_MAX_COS ? wide : MELEE_CONE_MAX_COS;
       if ((vx * dx + vy * dy + vz * dz) / d < cosCone) continue;

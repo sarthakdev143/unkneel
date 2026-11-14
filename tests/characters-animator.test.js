@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { PFLAG, MOVE, TEAM, MELEE_KIND } from '../shared/constants.js';
 import { WEAPONS, WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
+import { WIND_MIN, EVENT_LEAD } from '../client/src/models/character/gestures.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { soldierGeometry, soldierStats } from '../client/src/models/character/soldierMesh.js';
@@ -326,11 +327,23 @@ test('the knife: back-to-back stabs that look continuous on the flags are told a
   // Continuity: it starts from the hold, no teleport into the middle of a swing.
   const start = track.filter((e) => e.t > event2 && e.t < event2 + 0.06);
   for (let k = 1; k < start.length; k++) assert.ok(start[k].p.distanceTo(start[k - 1].p) < 0.09, 'the second swing starts from the hold');
-  // Even hurried, the thrust is a thrust: spread over frames (about four at 60 fps), never a jump.
+  // Even hurried, the thrust is a thrust: spread over frames (about four at 60 fps), never a jump
+  // (0.29 m at WIND_MIN 0.7; 0.34 m at 0.55, a drive of three frames).
   let worst = 0;
   for (let k = 1; k < track.length; k++) worst = Math.max(worst, track[k].p.distanceTo(track[k - 1].p));
-  assert.ok(worst < 0.35, `largest grip move in one frame ${worst.toFixed(3)} m (the thrust itself)`);
+  assert.ok(worst < 0.32, `largest grip move in one frame ${worst.toFixed(3)} m (the thrust itself)`);
   s.dispose();
+});
+
+test('a swing its strike event starts: the wind-up floor (WIND_MIN) binds for the stab only', () => {
+  // The slash and the quick melee play their wind-up in the event's lead; only the stab's own is so
+  // long that its floor is longer than that lead.
+  for (const kind of [MELEE_KIND.QUICK, MELEE_KIND.SLASH]) {
+    const p = meleeParams(kind);
+    assert.ok(p.strikeDelay * WIND_MIN < EVENT_LEAD, `kind ${kind}: ${(p.strikeDelay * WIND_MIN).toFixed(3)} s under the ${EVENT_LEAD} s lead`);
+  }
+  const ST = meleeParams(MELEE_KIND.STAB);
+  assert.ok(ST.strikeDelay * WIND_MIN > EVENT_LEAD && ST.strikeDelay * WIND_MIN < ST.strikeDelay, 'the stab: its floor binds, under its own wind-up');
 });
 
 test('the knife: FIRE held, back-to-back slashes keep the flags up; each strike event is a cut of its own', () => {

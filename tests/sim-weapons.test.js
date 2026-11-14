@@ -867,6 +867,14 @@ test('on the knife, FIRE held repeats the slash: each next one starts on the tic
   b.step(FIRE | ADS, gap - 1);
   b.step(FIRE | ADS | MELEE_BTN, 1);
   assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.QUICK, 'a V press on the tick the slash cooldown ends');
+  // Melee presses are not buffered: an ADS press during the cooldown (FIRE held) is dropped, and
+  // the held FIRE's slash follows when the cooldown ends.
+  const e = drawKnife(actor('kr7'));
+  const te = e.tick;
+  e.step(FIRE, gap / 3);
+  e.step(FIRE | ADS, gap);
+  assert.deepEqual(e.when('meleeStart', te), [1, 1 + gap], 'the ADS press mid-cooldown started nothing');
+  assert.equal(e.state.meleeKind, MELEE_KIND.SLASH, 'the next is the held FIRE\'s slash');
 
   // Held through the draw, like the trigger of an automatic: the first slash comes on the tick the
   // knife is up. Nothing while it comes up.

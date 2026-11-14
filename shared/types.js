@@ -178,7 +178,7 @@
  * @property {number} speedMult    movement speed factor while the knife is out (a gun's `mobility`)
  * @property {number} backstabCos  any knife hit is a back-stab (lethal) when the horizontal way from attacker to victim and the victim's facing have at least this dot (isBackstab)
  * @property {number} backstabMinDist  ... and the two are at least this far apart horizontally (metres)
- * @property {number} coneMax      the widest any attack's cone gets once widened toward the body by atan(torso radius / distance) (rad; meleeTarget)
+ * @property {number} coneMax      the widest any attack's cone gets once widened toward the body by atan(body radius / distance): the torso's, over the head the head's (rad; meleeTarget)
  * @property {MeleeAttackDef} slash  fire with the knife out (repeated while held)
  * @property {MeleeAttackDef} stab   ADS with the knife out
  */

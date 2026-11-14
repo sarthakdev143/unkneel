@@ -542,7 +542,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} speedMult    movement speed factor while the knife is out (a gun's `mobility`)
  * @property {number} backstabCos  any knife hit is a back-stab (lethal) when the horizontal way from attacker to victim and the victim's facing have at least this dot (isBackstab)
  * @property {number} backstabMinDist  ... and the two are at least this far apart horizontally (metres)
- * @property {number} coneMax      the widest any attack's cone gets once widened toward the body by atan(torso radius / distance) (rad; meleeTarget)
+ * @property {number} coneMax      the widest any attack's cone gets once widened toward the body by atan(body radius / distance): the torso's, over the head the head's (rad; meleeTarget)
  * @property {MeleeAttackDef} slash  fire with the knife out (repeated while held)
  * @property {MeleeAttackDef} stab   ADS with the knife out
  */
@@ -2041,9 +2041,11 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
    **Hold-to-repeat slash**: with the knife up and no V, FIRE or ADS press, a FIRE that is held
    (`cmd.buttons & FIRE`) is `SLASH` again, so the next slash starts on the very tick `meleeTimer`
    reaches 0 (one slash cooldown apart, 0.5 s, for as long as it is held; held through the knife's
-   draw, the first comes on the tick the draw ends, like the trigger of an automatic). Any press
-   wins over the held repeat (an ADS press on the tick the cooldown ends is the stab). V and the stab
-   never repeat: holding MELEE or ADS does nothing more. It starts when `meleeTimer <= 0`,
+   draw, the first comes on the tick the draw ends, like the trigger of an automatic). A press wins
+   over the held repeat only on the tick the attack can start (an ADS press on the tick the cooldown
+   ends is the stab): melee presses are **not buffered**, so a V or ADS press during the cooldown is
+   dropped and, FIRE still held, the next attack is the held slash. V and the stab never repeat:
+   holding MELEE or ADS does nothing more. It starts when `meleeTimer <= 0`,
    `equipPhase === NONE`, `nextSlot < 0`, `mantleTimer <= 0`: `meleeKind = kind`,
    `meleeTimer = meleeParams(kind).cooldown`, `out.meleeStart`, abort any reload
    (`out.reloadCancel`). `out.meleeStrike` on the tick `meleeTimer` crosses
@@ -2539,8 +2541,11 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
     nearest candidate whose axis point is within `p.reach` of the eye (`d`, the eye to the axis
     point), inside the attack's cone **widened toward it by the body**, with `lineOfSight` from
     the eye to it: the angle between the aim and the axis point is at most
-    `min(p.halfAngle + atan(r / d), MELEE.coneMax)`, `r = HITBOX.TORSO_RADIUS` (0.3 m),
-    `MELEE.coneMax` 60°. Computed without `atan` (determinism across engines, 5): accept when
+    `min(p.halfAngle + atan(r / d), MELEE.coneMax)`, `MELEE.coneMax` 60°, `r` the body's radius
+    at the axis point: `HITBOX.TORSO_RADIUS` (0.3 m), or `HITBOX.HEAD_RADIUS` (0.16 m) where the
+    axis point is clamped at the head centre (`y >= headY`: the aim passes over the head, which is
+    no wider than itself; the torso's radius there would reach about 0.14 m past the head's top,
+    7.6° more cone at 1 m, 13° at 0.5 m). Computed without `atan` (determinism across engines, 5): accept when
     `dot >= max((d·cos h − r·sin h) / sqrt(d² + r²), detCos(MELEE.coneMax))`, `h = p.halfAngle`,
     `dot` the cosine between the aim and the way to the axis point, `sin h` / `cos h` from
     `detSinCos`; an axis point within 1e-4 m of the eye is always inside. The hit point (event,
@@ -2549,11 +2554,18 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
       a body half a metre away (players do not collide) misses it by 33°. Aimed level, at the
       belt or at the head, from 0.4 m to the reach, every kind hits a standing body in front.
     - Why the body widens the cone: point-blank a body is wide (at 0.4 m the 0.3 m torso spans
-      ±37°), so a crosshair on a shoulder (the aim 0.25 m from the axis, 39° off it) must land:
-      at 0.4 m every cone opens by 37° (the stab to 57°, the others to the 60° cap). Far off it
-      opens little (1.5 m: +11°: the quick melee reaches 39° off the aim, the slash 43°, the stab
-      31°), so each kind keeps a cone of its own. A crouched body looked at level is missed from
-      0.3 m (its head 63° down), hit by V and the slash from 0.6 m, by every kind from 1 m.
+      ±48.6°, `asin(r / d)`), so a crosshair on a shoulder must land: 0.4 m away, 0.25 m to the
+      side at 1.4 m high, it is 29° off the axis point, and every kind hits (0.52 m to it: the
+      cones open by `atan(r / d)` = 30°, the stab to 50°). Aimed level at eye height (above the
+      1.5 m torso top, beside the head), 0.25 m from the axis at 0.4 m is 39° off it: the cones
+      open by 37° (the stab to 57°, the others to the 60° cap), and every kind still hits. Far
+      off a cone opens little (1.5 m: +11°: the quick melee reaches 39° off the aim, the slash
+      43°, the stab 31°), so each kind keeps a cone of its own.
+    - Over the head only the head counts: a level aim passes over a crouched body's head, so
+      its axis point is the head centre and the cone opens by the head's radius. **Accepted
+      consequence**: a level aim misses a crouched body up to about 0.6 m away (0.3 m: its head
+      63° down; 0.6 m: 44° down, against the slash's 32° + 11°); the player looks down at it.
+      From 1 m V and the slash reach it level, from 1.5 m every kind.
   - **Back-stab** (`isBackstab(ax, az, vx, vz, victimYaw)`): the horizontal way from the attacker
     (its position now) to the victim (its rewound position) is within 60° of the victim's own
     facing (`(-sin yaw, -cos yaw)` of its **rewound** yaw: the facing the attacker saw), i.e.
@@ -2979,8 +2991,9 @@ raycast of the world along the aim, within the attack's reach; nothing at all in
 kicks at once; the guess rides on `LOCAL_MELEE` `'strike'` as `hit` for
 the viewmodel's hit-stop (9.8), and with the world's `surface` (`strikeSurface()`) for the sound of
 the hit (9.11), which plays at once too. The authoritative `melee` event kicks only when the guess did not,
-once per swing, about that swing (same `kind`) and while it is still on; a later answer kicks
-nothing. A wrong guess costs one cosmetic kick, nothing else. It is the one cosmetic layer
+once per swing, about that swing (same `kind`, and only once that swing has struck: before its
+`'strike'` an answer is an earlier swing's, e.g. slash N of a held chain answered after slash N + 1
+began) and while it is still on; a later answer kicks nothing. A wrong guess costs one cosmetic kick, nothing else. It is the one cosmetic layer
 besides a close blast that goes past the aim rule's pitch / yaw bounds: no shot can leave during
 a swing, and it has settled before the knife can strike again. A miss kicks nothing.
 
@@ -3776,7 +3789,9 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   server's rule (`meleeTarget` against the interpolated enemies, else the world along the aim), so
   it lands on the strike frame instead of a round trip later; a wrong guess costs one cosmetic
   55 ms hold, nothing else. The server's answer (`EV.MELEE`, `local: true`) is the truth: it holds
-  the frame when the guess did not, but only if it is about the swing being shown (same `kind`):
+  the frame when the guess did not, but only if it is about the swing being shown (same `kind`,
+  and that swing's `LOCAL_MELEE` `'strike'` has come: an answer before it is an earlier swing's,
+  e.g. slash N of a held chain answered after slash N + 1 began, and holds and finishes nothing):
   it waits until the drawn swing reaches its `strikeDelay` (offline it comes on the strike tick
   itself, which a frame drawn early in the next step still shows a little before the strike), and
   is dropped for another kind of swing or once the swing is over. With `kill: true` and the knife in the
@@ -3989,7 +4004,7 @@ getSoundIds() -> string[]
 | `NEAR_MISS` | supersonic crack / whizz at the closest point |
 | `LOCAL_RELOAD`, `REMOTE_RELOAD` | reload foley for `def.reloadStyle`: local follows the `stage` events (`start`, each `insert`, `end`); remote schedules the whole timeline from the weapon def at the given position |
 | `LOCAL_SWITCH`, `LOCAL_ADS`, `LOCAL_CYCLE`, `LOCAL_DRY_FIRE`, `LOCAL_MELEE`, `LOCAL_EQUIP` | holster / draw (`knife:draw` when `toId` is `'knife'`), ADS rattle, bolt or pump, dry click, knife swing, pin pull and throw whoosh. The knife swing is on `LOCAL_MELEE` `'start'`: `knife:swing` for the slash and the quick melee at once; for the stab its own heavier `knife:stab`, held through the wind-up (`strikeDelay − KNIFE_STAB_THRUST`, mix.js) so that its thrust peaks on the strike, and cancelled by `LOCAL_DIED` and by a `LOCAL_SWITCH` `'holster'`. The predicted `'strike'` plays what its guess met at once, with the hit-stop and the kick: `knife:flesh` for `PLAYER`, the sound of its `surface` for `WORLD` (as `MELEE` below), nothing yet for `NONE` (the miss's tail waits for the answer). The guess is remembered (scalars) until its answer, and forgotten at the next `'start'` |
-| `MELEE` | what the blade met, by `hit`: `knife:flesh` for a body, `knife:miss` (an airy tail) for nothing, and for the world the sound of its `surface` (`knifeImpact`, mix.js, by the surface's impact class): `knife:metal` for metal (glass: smaller and higher), `knife:concrete` for stone and plaster, `knife:wood` for wood (dirt, sand, rubber and soft: deader and quieter), `knife:world` for a surface id the client does not know. **The local player's** (`local`), non-positional, is the answer to the strike's guess (same `kind`, not answered yet, no later swing begun): one that agrees (same `hit`, and for `WORLD` the same `surface`) adds no hit; one that differs plays what the blade really met, as a correction; a miss plays the tail (after a guessed hit too: that hit cannot be taken back), from the swing's cut (`KNIFE_SWING_CUT`, mix.js, or the stab's strike) measured from the swing's `'start'`: on time when the answer comes at once, at once when it is later. An answer whose swing is over (answered already, or a later swing has begun) plays no hit and no tail. A `kill` always adds a second `knife:flesh`, lower, quieter and 35 ms later. Offline and on a LAN, where the answer comes on the strike's own tick, every outcome is heard once. **Another player's**: its swing by `kind` (`knife:stab` or `knife:swing`) at the position, sounding from the strike, then the hit 0.06 s later, or the miss `KNIFE_SWING_CUT` later (for a stab, either `KNIFE_STAB_THRUST` later, on its thrust) |
+| `MELEE` | what the blade met, by `hit`: `knife:flesh` for a body, `knife:miss` (an airy tail) for nothing, and for the world the sound of its `surface` (`knifeImpact`, mix.js, by the surface's impact class): `knife:metal` for metal (glass: smaller and higher), `knife:concrete` for stone and plaster, `knife:wood` for wood (dirt, sand, rubber and soft: deader and quieter), `knife:world` for a surface id the client does not know. **The local player's** (`local`), non-positional, is the answer to the strike's guess (same `kind`, not answered yet, no later swing begun): one that agrees (same `hit`, and for `WORLD` the same `surface`) adds no hit; one that differs plays what the blade really met, as a correction; a miss plays the tail (after a guessed hit too: that hit cannot be taken back), from the swing's cut (`KNIFE_SWING_CUT`, mix.js, or the stab's strike) measured from the swing's `'start'`: on time when the answer comes at once, at once when it is later. An answer whose swing is over (answered already, or a later swing has begun, so that its own `'strike'` has not come yet: slash N of a held chain answered after slash N + 1 began) plays no hit and no tail. A `kill` always adds a second `knife:flesh`, lower, quieter and 35 ms later. Offline and on a LAN, where the answer comes on the strike's own tick, every outcome is heard once. **Another player's**: its swing by `kind` (`knife:stab` or `knife:swing`) at the position, sounding from the strike, then the hit 0.06 s later, or the miss `KNIFE_SWING_CUT` later (for a stab, either `KNIFE_STAB_THRUST` later, on its thrust) |
 | `THROW` (remote) | throw whoosh at the position |
 | `PROJECTILE_BOUNCE`, `EXPLOSION` | grenade clink by surface; frag blast with debris tail (delayed by distance), flashbang crack, smoke hiss |
 | `FLASHED` | tinnitus tone + `setMuffle(intensity, duration)` |
@@ -4388,7 +4403,7 @@ The viewer never imports a module eagerly. Kinds map to **dynamic imports**:
 | `prop`, `map` | `client/src/world/preview.js` | `container_20`, `sedan:red`; `testrange` |
 | `material` | `client/src/materials/preview.js` | `concrete`, `plaster:3`, `finish:gunmetal` |
 | `fx` | `client/src/fx/preview.js` | `impact:metal`, `explosion:frag`, `smoke`, `tracer`, `muzzle:kr7` |
-| `viewmodel` | `client/src/view/preview.js` | `kr7`, `kr7:reload`, `longbow:ads`, `hammer:fire`, `knife`, `knife:slash` (the knife, 9.8: `draw`, `idle`, `slash`, `stab`, `kill`, `slashkill`, `miss`, `quick`, `combo`, `walk`, `sprint`, `sprintstop`, `sprintslash`, `throw`, `switch`, `predicted`, `hold` (FIRE held: slashes back to back)) |
+| `viewmodel` | `client/src/view/preview.js` | `kr7`, `kr7:reload`, `longbow:ads`, `hammer:fire`, `knife`, `knife:slash` (the knife, 9.8: `draw`, `idle`, `slash`, `stab`, `kill`, `slashkill`, `miss`, `quick`, `combo`, `walk`, `sprint`, `sprintstop`, `sprintslash`, `throw`, `switch`, `predicted`, `hold` (FIRE held: slashes back to back), `holdair` (the same at nothing; its answers are the caller's)) |
 | `audio` | `client/src/audio/preview.js` | `shot:kr7`, `explosion:frag` (draws waveform + spectrogram) |
 | `ui` | `client/src/ui/shell/preview.js` | `menu`, `lobby`, `loadout`, `settings`, `postmatch` |
 | `hud` | `client/src/ui/hud/preview.js` | `full`, `death`, `scoreboard`, `scope` |
@@ -4861,7 +4876,7 @@ but it reaches 2.4 m (V 2.0). Its `swingTime` leaves 0.44 s from contact back to
 behind, i.e. the way from the attacker to the victim is within 60° of the victim's own facing and the
 two are at least 0.2 m apart, deals `MELEE.damage` 150 and kills (`isBackstab`, `meleeDamage`;
 resolved by the server and by offline mode, 6.4). `coneMax` 60°: every cone is widened toward the
-body by `atan(HITBOX.TORSO_RADIUS / d)` (`meleeTarget`, 6.4), never past it.
+body by `atan(r / d)`, `r` the torso's radius or, over the head, the head's (`meleeTarget`, 6.4), never past it.
 
 **Kill causes** (`CAUSE_IDS`, wire index = row)
 

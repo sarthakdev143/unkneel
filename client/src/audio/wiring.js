@@ -303,7 +303,9 @@ export function createWiring(deps) {
     const stab = ev.kind === MELEE_KIND.STAB;
     if (ev.local) {
       // The answer about the strike the guess is waiting for (same kind, not answered yet, no
-      // later swing begun): it is heard only where it differs from the guess.
+      // later swing begun): it is heard only where it differs from the guess. A 'start' forgets
+      // the guess and only this swing's own 'strike' makes a new one, so an answer that comes
+      // between the two (a held chain's slash N, answered after slash N + 1 began) is never ours.
       const ours = guessHit !== NO_GUESS && ev.kind === guessKind;
       const guessed = guessHit;
       if (ours) guessHit = NO_GUESS;

@@ -342,18 +342,21 @@ test('each kind has its own cone, widened by the body: at 1.5 m, 25° off the ai
 
 test('point-blank, a crosshair on the shoulder hits with every kind; past the 60° cap nothing does', needsSim, () => {
   const h = live({ humans: 2 });
-  // 0.4 m away the aim turned 38.7 degrees passes 0.25 m from the body's axis: on its shoulder,
-  // inside the 0.3 m torso. + atan(0.3 / 0.4) = 36.9 degrees: the stab reaches 56.9, the others the cap.
+  // Level at eye height (1.62 m, above the 1.5 m torso top: beside the head), 0.4 m away, the aim
+  // turned 38.7 degrees passes 0.25 m from the body's axis. + atan(0.3 / 0.4) = 36.9 degrees: the
+  // stab reaches 56.9, the others the cap. Pitched down to 1.4 m (aimY) and turned 32 degrees, the
+  // aim meets the shoulder itself, 0.25 m to the side at 1.36 m (28.7 degrees off the axis point).
   const expect = [
-    [0.4, 38.7, [true, true, true], 'on the shoulder'],
-    [0.4, 58, [true, true, false], 'just past the shoulder'],
-    [0.4, 62, [false, false, false], 'past the 60 degree cap'],
-    [0.7, 20.9, [true, true, true], 'on the shoulder at 0.7 m'],
+    [0.4, 38.7, eyeHeight(0), [true, true, true], 'level, beside the head'],
+    [0.4, 58, eyeHeight(0), [true, true, false], 'level, past the body'],
+    [0.4, 62, eyeHeight(0), [false, false, false], 'past the 60 degree cap'],
+    [0.7, 20.9, eyeHeight(0), [true, true, true], 'level, beside the head at 0.7 m'],
+    [0.4, 32, 1.4, [true, true, true], 'pitched down onto the shoulder'],
   ];
-  for (const [dist, deg, want, label] of expect) {
+  for (const [dist, deg, aimY, want, label] of expect) {
     for (const side of [1, -1]) {
       const got = [QUICK, SLASH, STAB].map((kind) => {
-        const { match, attacker, target } = duel(h, dist, { aimY: eyeHeight(0), off: side * deg * DEG });
+        const { match, attacker, target } = duel(h, dist, { aimY, off: side * deg * DEG });
         const ev = strike(match, attacker, kind);
         if (ev[0].hit === HIT_KIND.PLAYER) {
           assert.equal(ev[0].victim, target.id);
@@ -363,6 +366,23 @@ test('point-blank, a crosshair on the shoulder hits with every kind; past the 60
       });
       assert.deepEqual(got, want, `${label}, ${side * deg} degrees off at ${dist} m: quick, slash, stab`);
     }
+  }
+});
+
+test('over the head the cone widens by the head, not the torso: a hand past the half-angle above it misses', needsSim, () => {
+  const h = live({ humans: 2 });
+  // 1 m away, aimed up past the head centre: the axis point is the head centre and the cone widens
+  // by atan(HEAD_RADIUS 0.16 / 1) = 9.1 degrees (the torso's 0.3 would give 16.7). 13 degrees past
+  // each kind's half-angle misses; 6 degrees past it lands.
+  for (const [extra, hit] of [[13, false], [6, true]]) {
+    const got = [QUICK, SLASH, STAB].map((kind) => {
+      const up = Math.atan2(headHeight(0) - eyeHeight(0), 1) + meleeParams(kind).halfAngle + extra * DEG;
+      const { match, attacker, target } = duel(h, 1, { aimY: eyeHeight(0) + Math.tan(up) });
+      const ev = strike(match, attacker, kind);
+      if (ev[0].hit === HIT_KIND.PLAYER) assert.equal(ev[0].victim, target.id);
+      return ev[0].hit === HIT_KIND.PLAYER;
+    });
+    assert.deepEqual(got, [hit, hit, hit], `${extra} degrees past the half-angle over the head: quick, slash, stab`);
   }
 });
 

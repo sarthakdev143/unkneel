@@ -587,9 +587,28 @@ test('wiring: FIRE held on the knife, slashes back to back are each a swing of t
   w.events.emit(EV.LOCAL_MELEE, { stage: 'strike', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE, surface: '' });
   w.tick(SL.cooldown);
   const k = w.graph.started.length;
+  const q = w.player.queued();
   w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE, surface: '' });
+  assert.deepEqual(ids(since(k)), ['knife:swing']);
+  // The last slash's answer, a kill (a correction for its guessed miss), arrives now, before this
+  // swing has struck: no flesh on this swing, only the kill's accent, which always comes from the answer.
+  const k2 = w.graph.started.length;
+  w.events.emit(EV.MELEE, { playerId: 1, local: true, hit: HIT_KIND.PLAYER, x: 0, y: 1.5, z: -1.5, surface: '', victimId: 2, kill: true, kind: MELEE_KIND.SLASH });
+  const accent = since(k2);
+  assert.deepEqual(ids(accent), ['knife:flesh'], 'the accent only');
+  assert.ok(accent[0].rate < 0.8, 'the lower, quieter accent, not a hit');
+  // A second late answer, a miss: no tail now or queued for later.
+  const k4 = w.graph.started.length;
   answer(HIT_KIND.NONE);
-  assert.deepEqual(ids(since(k)), ['knife:swing'], 'the late answer is not this swing\'s');
+  assert.deepEqual(ids(since(k4)), [], 'the late answer is not this swing\'s');
+  assert.equal(w.player.queued(), q, 'and nothing waits to play');
+  // This swing then strikes and its own answer pairs with its own guess: one tail, once.
+  w.tick(SL.strikeDelay);
+  w.events.emit(EV.LOCAL_MELEE, { stage: 'strike', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE, surface: '' });
+  const k3 = w.graph.started.length;
+  answer(HIT_KIND.NONE);
+  assert.deepEqual(ids(since(k3)), ['knife:miss'], 'its own answer: the tail');
+  assert.deepEqual(ids((answer(HIT_KIND.NONE), since(k3 + 1))), [], 'and only once');
 });
 
 test('mix: every impact class has its own knife sound, and every surface gets its class\'s', () => {

@@ -737,8 +737,9 @@ export const MELEE = deepFreeze({
   // two at least backstabMinDist apart (overlapping bodies have no back to come from).
   backstabCos: 0.5,
   backstabMinDist: 0.2,
-  // Every cone is widened toward the body by the angle its torso spans (ballistics.js meleeTarget:
-  // + atan(r / d)), so a crosshair on a shoulder at point-blank range lands; never past this.
+  // Every cone is widened toward the body by atan(r / d) (ballistics.js meleeTarget: r the torso's
+  // radius, over the head the head's), so a crosshair on a shoulder at point-blank range lands;
+  // never past this.
   coneMax: 60 * D,
   slash: { damage: 55, reach: 2.0, halfAngle: 32 * D, cooldown: 0.5, swingTime: 0.38, strikeDelay: 0.1 },
   // swingTime leaves the follow-through, contact to the hold, 0.44 s: the 0.43 s it had at the
