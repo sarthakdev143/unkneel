@@ -20,8 +20,9 @@ const _q = new THREE.Quaternion();
 /** Left hand holding a magazine: palm to the right, fingers forward, thumb up (weapon space). */
 const Q_MAG = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
 /** Chest placard: where a fresh magazine comes from (chest frame). */
-const POUCH = new THREE.Vector3(-0.08, -0.04, -0.2);
-const BELT = new THREE.Vector3(-0.15, -0.3, -0.12);
+export const POUCH = new THREE.Vector3(-0.08, -0.04, -0.2);
+/** The belt at the left hip: shells, a revolver's speed loader (chest frame). */
+export const BELT = new THREE.Vector3(-0.15, -0.3, -0.12);
 const THROW_TIME = THROW_WINDUP + THROW_RECOVER;
 /** Hand positions on a part that carries no `userData.grab`. */
 const GRAB_HANDLE = Object.freeze([0, 0.02, 0]);
@@ -131,6 +132,8 @@ export class Gestures {
     this.reloadDur = 1;
     this.reloadEmpty = false;
     this.reloadStyle = 'mag';
+    this.reloadHandgun = false;
+    this.reloadA = 0.6;
     this.reloadFlagSeen = false;
     this.shellT = 0;
     // Pump / bolt cycle after a shot.
@@ -216,10 +219,15 @@ export class Gestures {
 
   reload(empty, def) {
     if (!def) return;
-    this.reloadStyle = def.reloadType === 'shell' ? 'shell' : 'mag';
+    // The third-person style of the reload (not the view's per-gun plans: the two never share code).
+    const style = def.reloadStyle;
+    this.reloadStyle = def.reloadType === 'shell' ? 'shell' : style === 'cylinder' ? 'cylinder' : style === 'belt_box' ? 'box' : style === 'mag_bolt' ? 'bolt' : 'mag';
+    this.reloadHandgun = def.holdPose === 'pistol';
     this.reloadEmpty = !!empty;
     this.reloadT = 0;
     this.reloadDur = this.reloadStyle === 'shell' ? 1e9 : Math.max(0.6, empty ? def.reloadEmptyTime : def.reloadTime);
+    // The sim's insert time: the magazine is back in the well on that tick.
+    this.reloadA = this.reloadStyle === 'shell' ? 0 : Math.min(this.reloadDur, empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt);
     this.reloadFlagSeen = false;
     this.shellT = 0;
     this.shellStart = def.shellStartTime || 0.45;
@@ -410,6 +418,21 @@ export class Gestures {
   }
 
   /**
+   * The firing hand on the bolt handle, lifted `lift` and drawn back `back` (metres, weapon
+   * space): `rightPos`. Shared by the post-shot cycle and the bolt gun's reload.
+   */
+  boltHand(f, w, lift, back) {
+    const part = w.parts.bolt;
+    const g = part?.userData.grab || GRAB_BOLT;
+    const rest = w.rest.bolt || part?.position;
+    if (rest) _a.set(rest.x + g[0], rest.y + g[1], rest.z + g[2]);
+    else _a.set(0.05, 0.06, -0.02);
+    _a.y += lift;
+    _a.z += back;
+    this.rightPos.copy(_a).applyQuaternion(f.Qw).add(f.G);
+  }
+
+  /**
    * Hand targets for this frame.
    * @param {object} f frame: G / Qw (weapon origin and rotation, model space), chest / chestQ (spine3),
    *   aimQ (view pitch), weapon (weaponRack record or null), anchorInvL (inverse of the handL anchor rotation)
@@ -442,9 +465,13 @@ export class Gestures {
         lerpBy(this.leftPos, _a);
         this.leftW = smooth(this.shellT / 0.2);
       } else {
-        const u = this.reloadT / this.reloadDur;
+        // Keyed to the sim's insert time A (the magazine is back in the well on that tick) and to
+        // D, the time after it, like the first-person reload and its sounds.
+        const t = this.reloadT;
+        const A = Math.max(1e-3, this.reloadA);
+        const D = Math.max(1e-3, this.reloadDur - A);
         const mag = w.parts.mag || w.parts.cylinder || null;
-        // Where the hand takes the magazine, weapon space (left of its lower third).
+        // The well point: where the hand takes the magazine, weapon space (left of its lower third).
         if (mag) {
           _a.copy(w.rest.mag || mag.position);
           const grab = mag.userData.grab;
@@ -458,39 +485,52 @@ export class Gestures {
         const wy = _a.y;
         const wz = _a.z;
         _b.copy(POUCH).applyQuaternion(f.chestQ).add(f.chest);
-        // Out of the well, away to the pouch, back with a fresh one, in.
-        const out = u < 0.14 ? 0 : u < 0.27 ? smooth((u - 0.14) / 0.13) : u < 0.62 ? 1 : 1 - smooth((u - 0.62) / 0.1);
-        const toPouch = u < 0.27 ? 0 : u < 0.44 ? smooth((u - 0.27) / 0.17) : u < 0.5 ? 1 : 1 - smooth((u - 0.5) / 0.14);
+        // At the well by 0.14 A, pulled 15 cm down by 0.28 A, at the pouch over [0.45 A, 0.55 A],
+        // back under the well by 0.85 A and up into it on A.
+        const out = smooth(ramp(t, 0.14 * A, 0.28 * A)) * (1 - smooth(ramp(t, 0.85 * A, A)));
+        const toPouch = smooth(ramp(t, 0.28 * A, 0.45 * A)) * (1 - smooth(ramp(t, 0.55 * A, 0.85 * A)));
         this.leftPos.x = wx;
         this.leftPos.y = wy - 0.15 * out;
         this.leftPos.z = wz + 0.02 * out;
         this.leftPos.applyQuaternion(f.Qw).add(f.G);
         BLEND[0] = toPouch;
         lerpBy(this.leftPos, _b);
-        if (this.reloadEmpty) {
-          // Empty: reach up to the charging handle and rack it.
-          const charge = cubic(ramp(u, 0.76, 0.82)) * (1 - cubic(ramp(u, 0.88, 0.95)));
-          const bolt = w.parts.bolt || w.parts.slide;
-          if (charge > 0 && bolt) {
-            const g = bolt.userData.grab || GRAB_HANDLE;
-            const rest = w.rest.bolt || bolt.position;
-            _a.x = rest.x + g[0];
-            _a.y = rest.y + g[1];
-            _a.z = rest.z + g[2] + 0.05 * cubic(ramp(u, 0.82, 0.85)) * (1 - cubic(ramp(u, 0.87, 0.91)));
-            _a.applyQuaternion(f.Qw).add(f.G);
-            BLEND[0] = charge;
-            lerpBy(this.leftPos, _a);
-          }
+        const action = this.reloadEmpty && this.reloadStyle !== 'bolt' ? w.parts.bolt || w.parts.slide : null;
+        if (action) {
+          // Empty: up to the bolt (a pistol: overhand to the slide's rear), drawn back and let go,
+          // inside [A + 0.3 D, A + 0.6 D], the window that holds every gun's own action beat.
+          const reach = smooth(ramp(t, A + 0.12 * D, A + 0.3 * D));
+          const g = action.userData.grab || GRAB_HANDLE;
+          const rest = w.rest.bolt || w.rest.slide || action.position;
+          const pull = (this.reloadHandgun ? 0.04 : 0.05) * smooth(ramp(t, A + 0.3 * D, A + 0.45 * D)) * (1 - cubic(ramp(t, A + 0.5 * D, A + 0.55 * D)));
+          _a.x = rest.x + g[0];
+          _a.y = rest.y + g[1] + (this.reloadHandgun ? 0.01 : 0);
+          _a.z = rest.z + g[2] + pull;
+          _a.applyQuaternion(f.Qw).add(f.G);
+          BLEND[0] = reach;
+          lerpBy(this.leftPos, _a);
+          if (w.parts.bolt) this.partTravel = pull;
         }
-        this.leftW = cubic(ramp(u, 0, 0.12)) * (1 - cubic(ramp(u, this.reloadEmpty ? 0.93 : 0.82, 1)));
-        // The magazine rides in the hand between leaving and re-entering the well.
-        this.magW = w.parts.mag && w.rest.mag ? cubic(ramp(u, 0.13, 0.15)) * (1 - cubic(ramp(u, 0.7, 0.73))) : 0;
-        this.magHidden = u > 0.36 && u < 0.47;
+        const back = this.reloadEmpty && this.reloadStyle !== 'bolt' ? ramp(t, A + 0.62 * D, A + 0.9 * D) : ramp(t, A + 0.1 * D, A + 0.6 * D);
+        this.leftW = cubic(ramp(t, 0, 0.12 * A)) * (1 - cubic(back));
+        // The magazine rides in the hand between leaving the well and going back into it.
+        this.magW = w.parts.mag && w.rest.mag ? cubic(ramp(t, 0.13 * A, 0.15 * A)) * (1 - cubic(ramp(t, 0.97 * A, A))) : 0;
+        this.magHidden = t > 0.4 * A && t < 0.55 * A;
         if (this.magW > 0) {
           _a.copy(this.leftPos).sub(f.G).applyQuaternion(_q.copy(f.Qw).conjugate());
           this.magPos.x = _a.x - wx;
           this.magPos.y = _a.y - wy;
           this.magPos.z = _a.z - wz;
+        }
+        if (this.reloadStyle === 'bolt' && this.reloadEmpty) {
+          // The bolt gun's empty reload: the firing hand lifts the handle and draws the bolt
+          // before the magazine comes out, and pushes it home and locks it after the fresh one is in.
+          const travel = w.parts.bolt?.userData.travel ?? 0.08;
+          const lift = 0.03 * cubic(ramp(t, 0.1 * A, 0.15 * A)) * (1 - cubic(ramp(t, A + 0.25 * D, A + 0.32 * D)));
+          this.partTravel = travel * cubic(ramp(t, 0.15 * A, 0.28 * A)) * (1 - cubic(ramp(t, A + 0.1 * D, A + 0.25 * D)));
+          this.boltHand(f, w, lift, this.partTravel);
+          this.rightW =
+            cubic(ramp(t, 0.02 * A, 0.1 * A)) * (1 - cubic(ramp(t, 0.3 * A, 0.4 * A))) + cubic(ramp(t, A, A + 0.1 * D)) * (1 - cubic(ramp(t, A + 0.35 * D, A + 0.5 * D)));
         }
       }
     }
@@ -503,18 +543,8 @@ export class Gestures {
         this.partTravel = (w.parts.pump?.userData.travel ?? 0.09) * cubic(ramp(u, 0.05, 0.3)) * (1 - cubic(ramp(u, 0.42, 0.72)));
       } else if (u > 0) {
         // The right hand leaves the grip, lifts the bolt handle, draws it back and closes it.
-        const part = w.parts.bolt;
-        const g = part?.userData.grab || GRAB_BOLT;
-        const rest = w.rest.bolt || part?.position;
-        if (rest) {
-          _a.x = rest.x + g[0];
-          _a.y = rest.y + g[1];
-          _a.z = rest.z + g[2];
-        } else _a.set(0.05, 0.06, -0.02);
-        this.partTravel = (part?.userData.travel ?? 0.08) * cubic(ramp(u, 0.3, 0.5)) * (1 - cubic(ramp(u, 0.56, 0.76)));
-        _a.y += 0.03 * cubic(ramp(u, 0.18, 0.3)) * (1 - cubic(ramp(u, 0.78, 0.88)));
-        _a.z += this.partTravel;
-        this.rightPos.copy(_a).applyQuaternion(f.Qw).add(f.G);
+        this.partTravel = (w.parts.bolt?.userData.travel ?? 0.08) * cubic(ramp(u, 0.3, 0.5)) * (1 - cubic(ramp(u, 0.56, 0.76)));
+        this.boltHand(f, w, 0.03 * cubic(ramp(u, 0.18, 0.3)) * (1 - cubic(ramp(u, 0.78, 0.88))), this.partTravel);
         this.rightW = cubic(ramp(u, 0.02, 0.2)) * (1 - cubic(ramp(u, 0.84, 1)));
       }
     }

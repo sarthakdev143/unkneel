@@ -8,7 +8,10 @@ import * as THREE from 'three';
 import { PFLAG, MOVE, TEAM, MELEE_KIND } from '../shared/constants.js';
 import { WEAPONS, WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
-import { WIND_MIN, EVENT_LEAD } from '../client/src/models/character/gestures.js';
+import { WIND_MIN, EVENT_LEAD, Gestures, POUCH } from '../client/src/models/character/gestures.js';
+// The audio's beats, for the cross-check only (client modules may not import each other: CONTRACT I4).
+import { reloadTimeline } from '../client/src/audio/mix.js';
+import { accentOf } from '../client/src/audio/synth/mech.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { soldierGeometry, soldierStats } from '../client/src/models/character/soldierMesh.js';
@@ -656,4 +659,101 @@ test('kneeling: turning on the spot shuffles the feet without bobbing the body',
   assert.ok(steps >= 3, `the rear foot re-placed itself ${steps} times in a full turn`);
   assert.ok(high - low < 0.05, `pelvis between ${low.toFixed(3)} and ${high.toFixed(3)} m`);
   s.dispose();
+});
+
+// ---- third-person reloads, keyed to the sim's insert time (A) --------------------------------
+const G0 = new THREE.Vector3(0.15, 1.15, -0.35);
+const CHEST = new THREE.Vector3(0, 1.3, 0);
+const I = new THREE.Quaternion();
+
+/** A fake weapon record: a magazine and a bolt (slide on a pistol) with grab points, at rest. */
+function fakeWeapon(def, extra = {}) {
+  const parts = {};
+  const rest = {};
+  const mag = new THREE.Object3D();
+  mag.position.set(0, 0.02, -0.12);
+  mag.userData.grab = [0, -0.08, 0];
+  parts.mag = mag;
+  rest.mag = mag.position.clone();
+  const action = new THREE.Object3D();
+  action.position.set(0, 0.05, -0.15);
+  action.userData.grab = [-0.03, 0.01, 0];
+  const name = def.parts.includes('slide') ? 'slide' : 'bolt';
+  parts[name] = action;
+  rest[name] = action.position.clone();
+  Object.assign(parts, extra);
+  return { object: new THREE.Group(), parts, rest };
+}
+const frameOf = (weapon) => ({ G: G0, Qw: I, chest: CHEST, chestQ: I, aimQ: I, anchorInvL: I, weapon });
+/** The well point (model space): the magazine's grab, 2 cm to the left. */
+const wellOf = (w) => new THREE.Vector3().copy(w.rest.mag).add(new THREE.Vector3(...w.parts.mag.userData.grab)).add(new THREE.Vector3(-0.02, 0, 0)).add(G0);
+const grabOf = (w, name) => new THREE.Vector3().copy(w.rest[name]).add(new THREE.Vector3(...w.parts[name].userData.grab)).add(G0);
+
+/** Drive a Gestures reload in steps of `dt`; `each(t, g, weapon)` after every hands() call. */
+function reloadRun(def, empty, dt, each, weapon = fakeWeapon(def)) {
+  const g = new Gestures();
+  g.reload(empty, def);
+  const T = empty ? def.reloadEmptyTime : def.reloadTime;
+  const f = frameOf(weapon);
+  for (let t = dt; t <= T + 0.2; t += dt) {
+    g.advance(dt, { reloading: t < T, equip: false, melee: false });
+    g.hands(f);
+    each(t, g, weapon);
+  }
+}
+
+test('third-person magazine reload: at the well on the insert tick, at the pouch in between, keyed to A', () => {
+  for (const id of ['kr7', 'vesper', 'p9']) {
+    const def = WEAPONS[id];
+    for (const empty of [false, true]) {
+      const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+      for (const [dt, tol] of [[DT, 0], [0.1, 0.06]]) {
+        const name = `${id} ${empty ? 'empty' : 'tactical'} @${dt}`;
+        let atA = null;
+        let atMid = null;
+        reloadRun(def, empty, dt, (t, g, w) => {
+          if (atA === null && t >= A - dt / 2) atA = { p: g.leftPos.clone(), well: wellOf(w) };
+          if (atMid === null && t >= 0.5 * A - dt / 2) atMid = { p: g.leftPos.clone(), well: wellOf(w) };
+        });
+        assert.ok(atA.p.distanceTo(atA.well) < 0.03 + tol, `${name}: at the well on the insert tick (${atA.p.distanceTo(atA.well).toFixed(3)} m off)`);
+        const pouch = POUCH.clone().add(CHEST);
+        assert.ok(atMid.p.distanceTo(pouch) < 0.08 + tol, `${name}: at the pouch half way to the insert (${atMid.p.distanceTo(pouch).toFixed(3)} m off)`);
+        assert.ok(atMid.p.distanceTo(atMid.well) >= 0.15 - tol, `${name}: well away from the gun then`);
+      }
+    }
+  }
+});
+
+test("third-person empty reload: the hand reaches the bolt or slide on the audio's beat", () => {
+  for (const id of ['kr7', 'warden', 'vesper', 'p9']) {
+    const def = WEAPONS[id];
+    const cue = reloadTimeline(def, true).find((c) => c.id.startsWith('charge:') || c.id.startsWith('release:'));
+    assert.ok(cue, `${id}: an action cue`);
+    const beat = cue.t + accentOf(cue.id);
+    const name = def.parts.includes('slide') ? 'slide' : 'bolt';
+    let best = Infinity;
+    reloadRun(def, true, DT, (t, g, w) => {
+      if (Math.abs(t - beat) <= 0.1) best = Math.min(best, g.leftPos.distanceTo(grabOf(w, name)));
+    });
+    assert.ok(best < 0.04, `${id}: the hand is on the ${name} within 0.1 s of its beat (${best.toFixed(3)} m)`);
+  }
+});
+
+test('third-person longbow: the bolt hand works twice on empty, never on tactical', () => {
+  const def = WEAPONS.longbow;
+  const A = def.reloadEmptyAmmoAt;
+  const D = def.reloadEmptyTime - A;
+  const T = def.reloadEmptyTime;
+  const at = (want) => {
+    let w = 0;
+    reloadRun(def, true, DT, (t, g) => {
+      if (Math.abs(t - want) < DT / 2) w = g.rightW;
+    });
+    return w;
+  };
+  assert.ok(at(0.2 * A) > 0.9, `the bolt is opened before the magazine (${at(0.2 * A).toFixed(2)})`);
+  assert.ok(at(A + 0.2 * D) > 0.9, `and closed after it (${at(A + 0.2 * D).toFixed(2)})`);
+  assert.ok(at(0.65 * A) < 0.05, 'the firing hand is back on the grip for the magazine');
+  assert.ok(at(T - DT) < 0.05, 'and at the end');
+  reloadRun(def, false, DT, (t, g) => assert.equal(g.rightW, 0, `tactical: the bolt stays shut (${t.toFixed(2)} s)`));
 });
