@@ -356,6 +356,7 @@ export function stepMovement(state, cmd, world, dt, out) {
     !isMeleeSwinging(state);
 
   // ---- slide: run down the timer, or start one --------------------------
+  let slideStarted = false;
   if (state.sliding) {
     const left = state.slideTimer - dt;
     state.slideTimer = left > TIMER_EPS ? left : 0;
@@ -373,6 +374,7 @@ export function stepMovement(state, cmd, world, dt, out) {
       state.slideDirX = state.vx / speed;
       state.slideDirZ = state.vz / speed;
       out.slideStart = true;
+      slideStarted = true;
       spend += MOVE.STAMINA_SLIDE;
     }
   }
@@ -391,6 +393,8 @@ export function stepMovement(state, cmd, world, dt, out) {
       (airborne && tryMantle(state, cmd.yaw, world, airMin, MOVE.MANTLE_MAX_AIR))
     ) {
       if (state.sliding) endSlide(state, out);
+      // A slide that started on this very tick never ran: its STAMINA_SLIDE is refunded (one cost).
+      if (slideStarted) spend -= MOVE.STAMINA_SLIDE;
       if (grounded) out.jumped = true;
       stepMantle(state, cmd, world, dt, out);
       // A mantle costs STAMINA_MANTLE instead of a jump's cost.

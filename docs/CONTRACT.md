@@ -2184,7 +2184,9 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     `STAMINA_TAC_DRAIN` times that (the airborne carry included; it ends at `STAMINA_TAC_END`,
     rule 2: 2.33 s from full, then 1 s of plain sprint to 0), a jump
     `STAMINA_JUMP`, a mantle start `STAMINA_MANTLE` (instead of the jump's cost), a slide start
-    `STAMINA_SLIDE`. The drain is judged on the tick's sprint flags before the end of the tick
+    `STAMINA_SLIDE` (refunded when a mantle ends that slide on its own start tick: a CROUCH + JUMP
+    press at a ledge while sprinting pays `STAMINA_MANTLE` once; a slide from an earlier tick keeps
+    its cost). The drain is judged on the tick's sprint flags before the end of the tick
     takes `sprinting` down in the air, so a jump off a sprint pays the jump and that tick's drain.
     The costs of one tick add up; the action always happens, and the pool clamps at 0. Any spend
     sets `staminaDelay = STAMINA_DELAY`; otherwise `staminaDelay` runs down by `dt`, and once it is

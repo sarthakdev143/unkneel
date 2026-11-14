@@ -1081,6 +1081,44 @@ test('stamina: a jump costs STAMINA_JUMP, a slide STAMINA_SLIDE, a mantle STAMIN
   assert.equal(s.state.winded, true);
 });
 
+test('stamina (M6): a slide the mantle ends on its own start tick costs nothing, so CROUCH + JUMP at a ledge pays STAMINA_MANTLE once; a slide from an earlier tick keeps its cost', { skip }, () => {
+  const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
+  const face = 5 - MOVE.HULL_HALF;
+  /** Sprint at the crate from 10 m out until the hull front is within 0.2 m of its face. */
+  const runUp = (z) => {
+    const a = actor(world, -5, 0, z);
+    a.step(SPRINT | FORWARD, 1);
+    while (face - a.state.x > 0.2) a.step(SPRINT | FORWARD, 1);
+    assert.ok(a.state.sprinting && hspeed(a.state) >= MOVE.SLIDE_MIN_SPEED, 'sprinting at the ledge');
+    return a;
+  };
+  // CROUCH + JUMP on one tick: the slide starts, the mantle ends it on that tick; one cost.
+  const a = runUp(0);
+  const before = a.state.stamina;
+  a.step(SPRINT | FORWARD | CROUCH | JUMP, 1);
+  assert.ok(a.out.slideStart && a.out.slideEnd, 'the slide started and ended on this tick');
+  assert.ok(a.state.mantleTimer > 0 && !a.state.sliding, 'a mantle');
+  assert.ok(near(a.state.stamina, before - MOVE.STAMINA_MANTLE, 1e-12), `paid ${before - a.state.stamina}, the mantle's ${MOVE.STAMINA_MANTLE} only`);
+  // The same as a plain JUMP there.
+  const p = runUp(0);
+  const plainBefore = p.state.stamina;
+  p.step(SPRINT | FORWARD | JUMP, 1);
+  assert.ok(p.state.mantleTimer > 0 && !p.out.slideStart);
+  assert.ok(near(before - a.state.stamina, plainBefore - p.state.stamina, 1e-12), 'one cost, as a plain mantle');
+  // A slide started on an earlier tick was a slide: it keeps its cost and the mantle adds its own.
+  const s = actor(world, -5, 0, 0);
+  s.step(SPRINT | FORWARD, 1);
+  while (face - s.state.x > 1.2) s.step(SPRINT | FORWARD, 1);
+  const sBefore = s.state.stamina;
+  s.step(SPRINT | FORWARD | CROUCH, 1);
+  assert.ok(s.out.slideStart);
+  while (face - s.state.x > 0.2 && s.state.sliding) s.step(FORWARD | CROUCH, 1);
+  assert.ok(s.state.sliding, 'still sliding at the ledge');
+  s.step(FORWARD | CROUCH | JUMP, 1);
+  assert.ok(s.out.slideEnd && s.state.mantleTimer > 0, 'the mantle ended a running slide');
+  assert.ok(near(s.state.stamina, sBefore - MOVE.STAMINA_SLIDE - MOVE.STAMINA_MANTLE, 1e-12), `paid ${sBefore - s.state.stamina}: the slide's and the mantle's`);
+});
+
 test('winded walks never slide: every gun and the knife walk under SLIDE_MIN_SPEED, so landed under its LAND_SPEED_MULT exemption too', () => {
   // Slides need this tick's sprint keys, not the sprint (rule 5), so a winded player slides from a walk
   // the day a walk reaches SLIDE_MIN_SPEED (or, landed, SLIDE_MIN_SPEED × LAND_SPEED_MULT). Air control
