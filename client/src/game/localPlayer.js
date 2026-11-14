@@ -14,6 +14,7 @@ import { encodeInput } from '../../../shared/protocol.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { recoilKick, verticalFov, adsFov } from '../../../shared/ballistics.js';
 import { eyeHeight } from '../../../shared/pose.js';
+import { scopeOverlayAmount } from '../../../shared/scope.js';
 import { createPrediction, RECONCILE } from './prediction.js';
 import { createAim, lookScale, recoveryDelay } from './aim.js';
 import { clipShotOnPlayers, createClipResults } from './tracerClip.js';
@@ -161,9 +162,11 @@ export function createLocalPlayer(g) {
     const ads = alive ? view.adsProgress : 0;
     // Taken afresh: a zoom step chosen since the last frame applies to this look.
     aimFov = aimFovAt(ads);
-    const scale = lookScale(settings.get('sensitivity'), settings.get('adsSensitivity'), hipFov(), aimFov, ads);
-    aim.look(look.dx, look.dy, scale, !!settings.get('invertY'));
     const def = aimDef();
+    // A scope gun's world stays at the hip FOV until the lens fades in, so the mouse follows the lens, not the ADS progress.
+    const blend = def.scopeOverlay ? scopeOverlayAmount(def, ads) : ads;
+    const scale = lookScale(settings.get('sensitivity'), settings.get('adsSensitivity'), hipFov(), aimFov, blend);
+    aim.look(look.dx, look.dy, scale, !!settings.get('invertY'));
     aim.update(dt, def.recoil.recovery, recoveryDelay(def.fireInterval));
   }
 

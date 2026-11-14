@@ -549,6 +549,38 @@ test('offline: the Longbow steps 4/6/8/10× while scoped, keeps the step per wea
   assert.equal(h.errors.length, 0);
 });
 
+test('offline: the Longbow turns at hip speed while the world is still at the hip FOV, in and out; the Warden keeps its blend', { skip: needSim }, async () => {
+  /** Frames of 100-count turns while ADS rises (or falls): [adsProgress, yaw made] pairs. */
+  const sweep = async (primary, down) => {
+    const o = await offline({ dummies: 0 }, { loadout: { primary, secondary: 'p9', tactical: 'flash' } });
+    const { game, h, run } = o;
+    run(30);
+    if (!down) {
+      h.input.dx = 0;
+    } else {
+      run(60, BUTTON.ADS);
+    }
+    const out = [];
+    for (let i = 0; i < 40; i++) {
+      const before = game.getLocalView().yaw;
+      h.input.dx = 100;
+      run(1, down ? 0 : BUTTON.ADS);
+      out.push([game.getLocalView().adsProgress, Math.abs(angleDiff(before, game.getLocalView().yaw))]);
+    }
+    assert.equal(h.errors.length, 0);
+    return out;
+  };
+  const hipTurn = 0.0022 * 100;
+  for (const down of [false, true]) {
+    const longbow = (await sweep('longbow', down)).filter(([ads]) => ads > 0.05 && ads < 0.8);
+    assert.ok(longbow.length >= 2, `the sweep (${down ? 'out' : 'in'}) sees mid-aim frames`);
+    for (const [ads, turn] of longbow) assert.ok(close(turn, hipTurn, 1e-9), `Longbow at ads ${ads.toFixed(2)} turns at hip speed (${turn})`);
+    const warden = (await sweep('warden', down)).filter(([ads]) => ads > 0.2 && ads < 0.8);
+    assert.ok(warden.length >= 2);
+    for (const [ads, turn] of warden) assert.ok(turn < hipTurn - 1e-6, `Warden at ads ${ads.toFixed(2)} already slows with the zoom (${turn})`);
+  }
+});
+
 test('offline: scoped on the Longbow the world stays at the hip and the lens carries the zoom', { skip: needSim }, async () => {
   const o = await offline({ dummies: 0 }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
   const { game, h, run } = o;
