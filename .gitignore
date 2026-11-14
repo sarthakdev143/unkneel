@@ -5,3 +5,5 @@ dist/
 *.log
 .playwright-mcp/
 .superpowers/
+data/
+.env

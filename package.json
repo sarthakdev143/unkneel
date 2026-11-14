@@ -5,7 +5,7 @@
   "description": "BREACHLINE — a browser-based multiplayer tactical first-person shooter",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "scripts": {
     "dev": "node tools/dev.mjs",
