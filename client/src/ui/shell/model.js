@@ -2,6 +2,8 @@
 // unit-tested under Node (tests/uishell-model.test.js).
 
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES } from '../../../../shared/constants.js';
+import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
+import { causeName } from '../../../../shared/weapons.js';
 
 /**
  * UI scale for a viewport: 1 up to the 1440 x 960 design canvas, then
@@ -320,3 +322,104 @@ export function equipmentNotes(def) {
 
 /** Optic names for the loadout tags. */
 export const OPTIC_NAMES = Object.freeze({ irons: 'Iron sights', bead: 'Bead sight', reddot: 'Red dot', holo: 'Holographic', scope3x: '3x scope', scope8x: '8x scope' });
+
+// ------------------------------------------------------------ progression ---
+
+const DAY_MS = 24 * 3600 * 1000;
+const HOUR_MS = 3600 * 1000;
+const MINUTE_MS = 60000;
+
+/** The level badge's frame: 0 for levels 1-9, 1 for 10-19 ... 10 at 100. @param {number} level */
+export function badgeTier(level) {
+  const l = Number(level);
+  if (!(l >= 1)) return 0;
+  return Math.min(10, Math.floor(l / 10));
+}
+
+/** `1200` -> `'1,200'`. @param {number} n */
+export function formatXp(n) {
+  const v = Math.max(0, Math.round(Number(n) || 0));
+  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** `'2d 4h'`, `'5h 12m'`, `'12m'` (the last minute still reads `'1m'`), `'now'`. @param {number} ms */
+export function timeLeftLabel(ms) {
+  if (!(ms > 0)) return 'now';
+  if (ms >= DAY_MS) return `${Math.floor(ms / DAY_MS)}d ${Math.floor((ms % DAY_MS) / HOUR_MS)}h`;
+  if (ms >= HOUR_MS) return `${Math.floor(ms / HOUR_MS)}h ${Math.floor((ms % HOUR_MS) / MINUTE_MS)}m`;
+  return `${Math.max(1, Math.floor(ms / MINUTE_MS))}m`;
+}
+
+/**
+ * The peek & fire status in one line.
+ * @param {import('../../../../shared/types.js').AccessView|null|undefined} access
+ * @param {number} nowMs wall clock
+ * @returns {{tone: 'good'|'warn'|'locked', text: string}}
+ */
+export function accessLine(access, nowMs) {
+  if (!access || !access.lean) return { tone: 'locked', text: 'Peek & fire locked' };
+  if (access.guestMatchesLeft > 0) {
+    const n = access.guestMatchesLeft;
+    return { tone: n > 1 ? 'good' : 'warn', text: `Peek & fire: ${n} guest ${n === 1 ? 'match' : 'matches'} left` };
+  }
+  if (access.until > 0) {
+    const days = Math.ceil((access.until - nowMs) / DAY_MS);
+    if (days >= 2) return { tone: 'good', text: `Peek & fire: ${days} days left` };
+    return { tone: 'warn', text: 'Peek & fire: ends today' };
+  }
+  return { tone: 'good', text: 'Peek & fire: on' };
+}
+
+/** Share links for an invite. @param {string} url @param {string} text */
+export function shareLinks(url, text) {
+  const enc = encodeURIComponent;
+  return {
+    whatsapp: `https://wa.me/?text=${enc(`${text} ${url}`)}`,
+    x: `https://x.com/intent/post?text=${enc(text)}&url=${enc(url)}`,
+  };
+}
+
+/** A callsign for a player who has none yet: one click into a match. @param {() => number} [random] */
+export function defaultCallsign(random = Math.random) {
+  const n = Math.min(9999, Math.max(0, Math.floor((Number(random()) || 0) * 10000)));
+  return `Operator-${String(n).padStart(4, '0')}`;
+}
+
+/** A percentage with at most one decimal (`40%`, `31.4%`). */
+function percent(part, whole) {
+  const v = Math.round((part / whole) * 1000) / 10;
+  return `${Number.isInteger(v) ? v : v.toFixed(1)}%`;
+}
+
+/**
+ * The career table of the profile.
+ * @param {import('../../../../shared/types.js').CareerStats} stats
+ * @returns {Array<[string, string]>}
+ */
+export function careerRows(stats) {
+  const s = stats || { matches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, favWeapon: '' };
+  return [
+    ['Matches', String(s.matches)],
+    ['Wins', s.matches > 0 ? `${s.wins} (${percent(s.wins, s.matches)})` : String(s.wins)],
+    ['K/D', kdRatio(s.kills, s.deaths)],
+    ['Accuracy', s.shots > 0 ? percent(s.hits, s.shots) : '—'],
+    ['Headshots', s.kills > 0 ? `${s.headshots} (${percent(s.headshots, s.kills)})` : String(s.headshots)],
+    ['Favourite weapon', s.favWeapon ? causeName(s.favWeapon) : '—'],
+  ];
+}
+
+/**
+ * What an unlock is to this player: equipped, owned (usable), held (a guest has reached its
+ * level: kept once they sign in) or locked.
+ * @param {string} id @param {import('../../../../shared/types.js').ProfileView|null|undefined} profile
+ * @returns {'owned'|'equipped'|'held'|'locked'}
+ */
+export function unlockState(id, profile) {
+  const u = UNLOCK_BY_ID[id];
+  if (!u || !profile) return 'locked';
+  const eq = profile.equipped || {};
+  if ((u.kind === 'camo' && eq.camo === id) || (u.kind === 'card' && eq.card === id) || (u.kind === 'title' && eq.title === id)) return 'equipped';
+  if (Array.isArray(profile.owned) && profile.owned.includes(id)) return 'owned';
+  if (profile.kind !== 'account' && profile.level >= u.level) return 'held';
+  return 'locked';
+}

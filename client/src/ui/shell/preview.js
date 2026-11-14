@@ -9,8 +9,13 @@
 
 import { EV } from '../../../../shared/events.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
+import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { createShell } from './index.js';
-import { createFixture } from './dev/fixtures.js';
+import { createFixture, makeProfile } from './dev/fixtures.js';
+import { h } from './dom.js';
+import { kicker } from './frame.js';
+import { uiScale, unlockState } from './model.js';
+import { levelBadge, playerCard, challengeCard, streakFlame, unlockTile } from './progressKit.js';
 
 /** id -> how to stage it. `state` is the app state, `panel` a panel opened over it. */
 const VIEWS = {
@@ -42,7 +47,67 @@ const VIEWS = {
   pause: { state: 'live', panel: 'pause' },
   join: { state: 'menu', panel: 'join', room: 'K7M2Q', callsign: '' },
   toasts: { state: 'menu', script: 'toasts' },
+  // the progression kit (accounts): every component on one sheet
+  kit: { kit: true },
 };
+
+/** `ui:kit`: badges, player cards, challenge cards, flames and unlock tiles in all their states. */
+function buildKitSheet(stage) {
+  const now = Date.now();
+  const group = (title, span, children) => h('section.sh-kitsheet__group', { style: `grid-column: span ${span}` }, [kicker(title), ...children]);
+  const badges = [1, 9, 10, 37, 100].map((level) => {
+    const b = levelBadge();
+    b.update(level);
+    b.el.style.setProperty('--sh-badge-size', 'calc(44 * var(--u))');
+    return b.el;
+  });
+  const cards = [
+    { name: 'Halden', level: 2, into: 310, need: 920, title: '', card: 'card_basic', supporter: false, guest: true, streakDays: 1 },
+    { name: 'Vik', level: 14, into: 1780, need: 2870, title: 'Marksman', card: 'card_dusk', supporter: false, guest: false, streakDays: 4, bonusXp: 300 },
+    { name: 'Mira Okafor', level: 62, into: 9040, need: 21670, title: 'Legend', card: 'card_ember', supporter: true, guest: false, streakDays: 9, bonusXp: 600 },
+  ].map((v) => {
+    const c = playerCard();
+    c.update(v);
+    return c.el;
+  });
+  const profile = makeProfile({ daily: [0, 5, 2] });
+  const challenges = profile.challenges.slice(0, 3).map((view) => {
+    const c = challengeCard();
+    c.update(view, now);
+    return c.el;
+  });
+  const flames = [[2, 100], [9, 600]].map(([d, xp]) => {
+    const f = streakFlame();
+    f.update(d, xp);
+    return f.el;
+  });
+  const guest = makeProfile({ kind: 'guest', level: 6 });
+  const account = makeProfile({ level: 16, equipped: { camo: 'olive', card: 'card_dusk', title: 't_vanguard' } });
+  const tiles = [['sand', account], ['olive', account], ['crimson', account], ['card_dusk', account], ['card_topo', guest], ['t_vanguard', account], ['t_operator', guest], ['badge_10', account], ['badge_50', account], ['slot_3', account], ['slot_2', guest], ['card_gold', account]].map(([id, who]) => {
+    const t = unlockTile({ button: true });
+    t.update(UNLOCK_BY_ID[id], unlockState(id, who));
+    return t.el;
+  });
+  const sheet = h('div.sh-kitsheet', null, [
+    group('Level badges', 4, [h('div.sh-kitsheet__row', null, badges)]),
+    group('Streak', 2, [h('div.sh-kitsheet__row', null, flames)]),
+    group('Daily challenges', 6, [h('div.sh-kitsheet__grid', { style: '--sh-cols: 3' }, challenges)]),
+    group('Player cards', 12, [h('div.sh-kitsheet__grid', { style: '--sh-cols: 3' }, cards)]),
+    group('Unlocks', 12, [h('div.sh-kitsheet__grid', { style: '--sh-cols: 4' }, tiles)]),
+  ]);
+  const root = h('div.sh-root', null, [sheet]);
+  const scale = () => root.style.setProperty('--sh-k', String(uiScale(stage.overlay.clientWidth || innerWidth, stage.overlay.clientHeight || innerHeight)));
+  scale();
+  stage.overlay.append(root);
+  addEventListener('resize', scale);
+  return {
+    update() {},
+    dispose() {
+      removeEventListener('resize', scale);
+      root.remove();
+    },
+  };
+}
 
 /** `loadout:<weapon or equipment id>` inspects that item. */
 function resolve(id) {
@@ -57,6 +122,7 @@ export const previews = {
     list: () => [...Object.keys(VIEWS), 'loadout:longbow', 'loadout:hammer', 'loadout:smoke'],
     async build(id, stage) {
       const { view, item } = resolve(id);
+      if (view.kit) return buildKitSheet(stage);
       const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room });
       const ctx = fixture.ctx;
       ctx.settings.set('callsign', view.callsign === undefined ? 'Vik' : view.callsign);

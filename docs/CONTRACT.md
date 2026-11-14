@@ -3586,7 +3586,7 @@ consumers that predicted them can skip.
 | `UI_PANEL_CHANGED` | `ui:panelchanged` | `{ panel: string\|null, blocking: boolean }` | shell | core (input mode, pointer lock), hud | UI |
 | `UI_REQUEST_POINTER_LOCK` | `ui:pointerlock` | `{}` (emit only inside a user-gesture handler) | shell, hud | core | UI |
 | `UI_RETURN_TO_MENU` | `ui:returntomenu` | `{}` | shell | core (app: → `menu`, `ctx.net.connect()`) | UI |
-| `UI_SOUND` | `ui:sound` | `{ id: 'hover'\|'click'\|'back'\|'confirm'\|'error'\|'toggle'\|'tick' }` | shell, hud | audio | UI |
+| `UI_SOUND` | `ui:sound` | `{ id: 'hover'\|'click'\|'back'\|'confirm'\|'error'\|'toggle'\|'tick'\|'xp'\|'levelup'\|'unlock'\|'complete' }` (the last four: the progression sounds of the post-match screen and the challenge toast) | shell, hud | audio | UI |
 | `UI_SIGN_IN` | `ui:signin` | `{ credential }` a Google ID token from the sign-in button | shell | game → `POST /api/auth/google { credential, guest }`; a refusal emits `NET_ERROR { code: 'SIGN_IN', message }` | UI |
 | `UI_SIGN_OUT` | `ui:signout` | `{}` | shell | game → `POST /api/auth/logout`, then reloads the page | UI |
 | `UI_WATCH_AD` | `ui:watchad` | `{}` | shell | game → `/api/ads/start`, wait `minMs`, `/api/ads/complete` (`AD_STATE`) | UI |

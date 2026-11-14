@@ -40,6 +40,40 @@ const UI = {
     [thud(rnd, 125, 0.03, 420), 0.1, 0.9],
     [click(rnd, 800, 0.006), 0.1, 0.35],
   ]),
+  // ---- progression (the post-match reward loop, the challenge toast) ----
+  /** One step of an XP count-up: a soft, slightly tonal tick that can repeat quickly. */
+  xp: (rnd) => assemble(0.08, [
+    [click(rnd, 5200, 0.002, 0.5), 0, 0.55],
+    [glass(len(0.07), midi(100), 0.018, SR, 0.35), 0, 0.5],
+  ]),
+  /** Level up: a rising fifth on glass bells with an octave on top, in a little room. */
+  levelup(rnd) {
+    const x = assemble(0.86, [
+      [click(rnd, 2600, 0.003), 0, 0.4],
+      [glass(len(0.5), midi(84), 0.11, SR, 0.7), 0, 0.5],
+      [glass(len(0.62), midi(91), 0.15, SR, 0.85), 0.13, 0.55],
+      [glass(len(0.56), midi(96), 0.13, SR, 0.6), 0.15, 0.32],
+    ]);
+    mixInto(x, reverb(x, { size: 0.75, decay: 0.55, damp: 0.45 }), 0.24);
+    return x;
+  },
+  /** An unlock: a bright shimmer of high bells, staggered. */
+  unlock(rnd) {
+    const x = assemble(0.66, [
+      [glass(len(0.42), midi(96), 0.09, SR, 0.9), 0, 0.36],
+      [glass(len(0.42), midi(100), 0.09, SR, 0.9), 0.035, 0.32],
+      [glass(len(0.45), midi(103), 0.1, SR, 0.9), 0.07, 0.3],
+      [glass(len(0.5), midi(108), 0.12, SR, 1), 0.105, 0.26],
+    ]);
+    mixInto(x, reverb(x, { size: 0.6, decay: 0.5, damp: 0.5 }), 0.2);
+    return x;
+  },
+  /** A challenge complete: a quick two-note confirm chirp. */
+  complete: (rnd) => assemble(0.36, [
+    [click(rnd, 2400, 0.003), 0, 0.5],
+    [glass(len(0.22), midi(88), 0.06, SR, 0.6), 0, 0.45],
+    [glass(len(0.3), midi(95), 0.08, SR, 0.7), 0.06, 0.5],
+  ]),
 };
 
 // ------------------------------------------------------------ feedback ----
@@ -260,8 +294,8 @@ export function uiSounds() {
       },
     });
   };
-  const uiPeak = { hover: 0.16, click: 0.4, back: 0.38, toggle: 0.36, tick: 0.2, confirm: 0.42, error: 0.45 };
-  for (const [name, make] of Object.entries(UI)) add(`ui:${name}`, 'ui', name === 'hover' || name === 'tick' ? 3 : 2, uiPeak[name], make);
+  const uiPeak = { hover: 0.16, click: 0.4, back: 0.38, toggle: 0.36, tick: 0.2, confirm: 0.42, error: 0.45, xp: 0.18, levelup: 0.5, unlock: 0.4, complete: 0.4 };
+  for (const [name, make] of Object.entries(UI)) add(`ui:${name}`, 'ui', name === 'hover' || name === 'tick' || name === 'xp' ? 3 : 2, uiPeak[name], make);
   // Loud enough to read through the shooter's own gunfire: the hit is the most important sound in a fight.
   add('hit:marker', 'feedback', 4, 0.8, hitMarker);
   add('hit:head', 'feedback', 2, 0.85, hitHead);

@@ -7,6 +7,7 @@ import { TEAM, PHASE, POSTMATCH_MS } from '../../../../../shared/constants.js';
 import { applyRoomSettings } from '../../../../../shared/protocol.js';
 import { sanitizeLoadout, botLoadout } from '../../../../../shared/loadouts.js';
 import { bindingConflicts } from '../../../core/bindings.js';
+import { LEVEL_MAX, UNLOCKS, levelInfo, totalXpFor, xpToNext, loadoutSlotsFor, unlocksBetween } from '../../../../../shared/progression.js';
 
 const MAPS = [
   { id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour. A long quay sight line, an open crossing between the stacks and a warehouse interior.' },
@@ -65,8 +66,8 @@ const BOTS = ['Marlow', 'Quill', 'Tessa', 'Brandt', 'Okoro', 'Vance', 'Sable'];
 function buildPlayers(mode, botCount, hostId) {
   const players = [];
   let id = 1;
-  for (const [name, loadout, ping] of HUMANS) players.push({ id: id++, name, team: 0, isBot: false, isHost: false, loadout, ping, loaded: false });
-  for (let i = 0; i < Math.min(botCount, BOTS.length); i++) players.push({ id, name: BOTS[i], team: 0, isBot: true, isHost: false, loadout: botLoadout(id++), ping: 0, loaded: false });
+  for (const [name, loadout, ping] of HUMANS) players.push({ id: id++, name, team: 0, isBot: false, isHost: false, loadout, ping, loaded: false, ...CARDS[name], ready: false });
+  for (let i = 0; i < Math.min(botCount, BOTS.length); i++) players.push({ id, name: BOTS[i], team: 0, isBot: true, isHost: false, loadout: botLoadout(id++), ping: 0, loaded: false, ...BOT_CARD, ready: false });
   players.forEach((p, i) => {
     p.team = mode === 'tdm' ? (i % 2 === 0 ? TEAM.ALPHA : TEAM.BRAVO) : TEAM.NONE;
     p.isHost = p.id === hostId;
@@ -133,7 +134,9 @@ function buildResult(room, opts) {
 
 /**
  * @param {any} stage the viewer stage handed to `build`
- * @param {{mode?: 'tdm'|'ffa', host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean}} [opts]
+ * @param {{mode?: 'tdm'|'ffa', host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean,
+ *   profile?: object|null, progress?: object|null, config?: object|null, isPublic?: boolean}} [opts] profile / progress / config:
+ *   what the account getters answer (makeProfile / makeProgress / DEMO_CONFIG; null = none)
  */
 export function createFixture(stage, opts = {}) {
   const base = stage.ctx;
@@ -141,13 +144,18 @@ export function createFixture(stage, opts = {}) {
   const mode = opts.mode || 'tdm';
   const hostId = opts.host === false ? 2 : 1;
   let appState = 'boot';
-  let settings = { mapId: 'drydock', mode, scoreLimit: mode === 'tdm' ? 50 : 25, timeLimit: 10, botCount: 5, botDifficulty: 'regular', isPublic: false };
+  let settings = { mapId: 'drydock', mode, scoreLimit: mode === 'tdm' ? 50 : 25, timeLimit: 10, botCount: 5, botDifficulty: 'regular', isPublic: !!opts.isPublic };
   const room = { code: 'K7M2Q', hostId, phase: opts.ending ? 'match' : 'lobby', settings, players: buildPlayers(mode, settings.botCount, hostId), maxPlayers: 12 };
   let match = null;
   let result = null;
   const you = 1;
 
   const pushRoom = () => events.emit(EV.ROOM_STATE, { room, you });
+  let profile = opts.profile === undefined ? makeProfile() : opts.profile;
+  let progress = opts.progress === undefined ? null : opts.progress;
+  const config = opts.config === undefined ? DEMO_CONFIG : opts.config;
+  const status = { status: config ? (profile && profile.kind === 'account' ? 'account' : 'guest') : 'offline', error: '' };
+  const adState = { phase: 'idle', endsAt: 0, error: '' };
   const player = (id) => room.players.find((p) => p.id === id) || null;
 
   const game = {
@@ -169,6 +177,11 @@ export function createFixture(stage, opts = {}) {
     getResult: () => result,
     getServerTime: () => Date.now(),
     getLocalView: () => ({ active: appState === 'live', alive: true }),
+    getProfile: () => profile,
+    getProgress: () => (progress && result && progress.matchId === result.matchId ? progress : null),
+    getAccountConfig: () => config,
+    getAccountStatus: () => status,
+    getAdState: () => adState,
   };
 
   const offs = [
@@ -209,6 +222,23 @@ export function createFixture(stage, opts = {}) {
     events.on(EV.UI_QUICK_PLAY, () => events.emit(EV.NET_ERROR, { code: 'NOT_ALLOWED', message: 'Preview only: there is no server behind this menu.' })),
     events.on(EV.UI_CREATE_ROOM, () => events.emit(EV.NET_ERROR, { code: 'NOT_ALLOWED', message: 'Preview only: there is no server behind this menu.' })),
     events.on(EV.UI_JOIN_ROOM, () => events.emit(EV.NET_ERROR, { code: 'ROOM_NOT_FOUND', message: 'No room with that code.' })),
+    events.on(EV.UI_SIGN_IN, () => events.emit(EV.TOAST, { text: 'Preview only: a server would check this Google sign-in now.', kind: 'info' })),
+    events.on(EV.UI_SIGN_OUT, () => events.emit(EV.TOAST, { text: 'Preview only: this would sign out and reload.', kind: 'info' })),
+    events.on(EV.UI_PLAY_AGAIN, () => events.emit(EV.TOAST, { text: 'Preview only: a server would start the next match now.', kind: 'info' })),
+    events.on(EV.UI_SET_READY, (p) => {
+      player(you).ready = !!p.ready;
+      pushRoom();
+    }),
+    events.on(EV.UI_EQUIP, (p) => {
+      if (!profile || profile.kind !== 'account') return;
+      profile = { ...profile, equipped: { ...profile.equipped, [p.kind]: p.id } };
+      events.emit(EV.PROFILE, { profile });
+    }),
+    events.on(EV.UI_WATCH_AD, () => {
+      adState.phase = 'watching';
+      adState.endsAt = Date.now() + 15000;
+      events.emit(EV.AD_STATE, { ...adState });
+    }),
   ];
 
   const engine = base.engine ? { ...base.engine } : null;
@@ -242,6 +272,25 @@ export function createFixture(stage, opts = {}) {
   return {
     ctx,
     room,
+    /** Replaces what getProfile answers and announces it (PROFILE). */
+    setProfile(next) {
+      profile = next;
+      events.emit(EV.PROFILE, { profile });
+    },
+    /** Replaces what getProgress answers and announces it (MATCH_PROGRESS). */
+    setProgress(next) {
+      progress = next;
+      if (next) events.emit(EV.MATCH_PROGRESS, { progress: next });
+    },
+    setAdState(next) {
+      Object.assign(adState, next);
+      events.emit(EV.AD_STATE, { ...adState });
+    },
+    setStatus(next, error = '') {
+      status.status = next;
+      status.error = error;
+      events.emit(EV.ACCOUNT_STATUS, { ...status });
+    },
     /** Moves the fake app to a state, the way core does: state first, then APP_STATE. */
     setState(next) {
       const prev = appState;
@@ -270,3 +319,139 @@ export function createFixture(stage, opts = {}) {
     },
   };
 }
+
+// ------------------------------------------------------------- accounts ---
+
+const DAY = 24 * 3600 * 1000;
+/** The end of the current UTC day / week, as the server's challenge views give it. */
+const dayEnd = (now) => Math.floor(now / DAY) * DAY + DAY;
+const weekEnd = (now) => {
+  const d = new Date(dayEnd(now) - 1);
+  return dayEnd(now) + ((7 - d.getUTCDay()) % 7) * DAY;
+};
+
+/** Server config as `welcome.accounts` carries it; `.preview` client ids draw the look-alike button. */
+export const DEMO_CONFIG = Object.freeze({ google: 'demo.preview', dev: true, support: 'https://buymeacoffee.com/unkneel', ads: true, adsNeeded: 5, referralBlock: 3 });
+
+const DAILY = [
+  ['d_kills', 'Get 25 kills', 25, 600],
+  ['d_headshots', 'Get 8 headshot kills', 8, 700],
+  ['d_wins', 'Win 2 matches', 2, 800],
+];
+const WEEKLY = [
+  ['w_kills', 'Get 150 kills', 150, 3000],
+  ['w_streak', 'Reach a 10-kill streak', 10, 2500],
+];
+
+/**
+ * A ProfileView built with the real level curve and unlock table.
+ * @param {{kind?: 'guest'|'account', name?: string, level?: number, frac?: number, heldXp?: number, supporter?: boolean,
+ *   streakDays?: number, daily?: number[], weekly?: number[], equipped?: object, lean?: boolean, leanDays?: number,
+ *   guestMatchesLeft?: number, ads?: {available: boolean, watched: number, needed: number}, referral?: object|null,
+ *   degraded?: boolean, stats?: object}} [o] daily / weekly: the progress of each challenge
+ */
+export function makeProfile(o = {}) {
+  const now = Date.now();
+  const kind = o.kind || 'account';
+  const account = kind === 'account';
+  const level = Math.max(1, Math.min(LEVEL_MAX, o.level ?? 14));
+  const xp = totalXpFor(level) + Math.floor((o.frac ?? 0.62) * xpToNext(level));
+  const info = levelInfo(xp);
+  const days = o.streakDays ?? 4;
+  const challenge = ([id, label, target, xpReward], progress, period) => ({
+    id, period, label, progress: Math.min(target, progress), target, xp: xpReward, done: progress >= target, endsAt: period === 'daily' ? dayEnd(now) : weekEnd(now),
+  });
+  const daily = o.daily || [17, 3, 0];
+  const weekly = o.weekly || [96, 6];
+  const lean = o.lean ?? true;
+  return {
+    kind,
+    name: o.name ?? 'Vik',
+    xp,
+    level: info.level,
+    into: info.into,
+    need: info.need,
+    heldXp: o.heldXp ?? 0,
+    equipped: o.equipped || (account ? { camo: 'slate', card: 'card_dusk', title: 't_marksman' } : { camo: 'stock', card: 'card_basic', title: '' }),
+    owned: account ? UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id) : [],
+    loadouts: account ? [
+      { primary: 'kr7', secondary: 'p9', tactical: 'flash' },
+      { primary: 'longbow', secondary: 'judge', tactical: 'smoke' },
+      { primary: 'vesper', secondary: 'p9', tactical: 'flash' },
+    ].slice(0, loadoutSlotsFor(info.level)) : [],
+    loadoutSlots: account ? loadoutSlotsFor(info.level) : 1,
+    challenges: [...DAILY.map((c, i) => challenge(c, daily[i] ?? 0, 'daily')), ...WEEKLY.map((c, i) => challenge(c, weekly[i] ?? 0, 'weekly'))],
+    streak: { days, bonusXp: days >= 2 ? Math.min(600, 100 * (days - 1)) : 0 },
+    stats: o.stats || { matches: 64, wins: 31, kills: 1188, deaths: 941, assists: 302, headshots: 257, shots: 21940, hits: 6913, favWeapon: 'kr7' },
+    access: {
+      lean,
+      until: account && lean ? now + (o.leanDays ?? 23) * DAY - 3600 * 1000 : 0,
+      guestMatchesLeft: account ? -1 : o.guestMatchesLeft ?? 2,
+      ads: o.ads || { available: true, watched: 2, needed: 5 },
+      battlePass: 'soon',
+    },
+    referral: account
+      ? o.referral === undefined ? { code: 'K7M2QX', path: '/r/K7M2QX', qualified: 4, block: 3, toNext: 2, pending: [{ name: 'Ann', matches: 2 }, { name: 'Dex', matches: 1 }] } : o.referral
+      : null,
+    supporter: !!o.supporter,
+    degraded: !!o.degraded,
+  };
+}
+
+/** XP lines of a good match (x0.25 when bots-only), challenge lines appended. */
+function xpLines({ kills, assists, won, firstOfDay, streakDays, challenges, botsOnly, held }) {
+  const k = botsOnly ? 0.25 : 1;
+  const lines = [
+    { key: 'kills', label: 'Kills', count: kills, xp: Math.round(kills * 100 * k), held: false },
+    { key: 'assists', label: 'Assists', count: assists, xp: Math.round(assists * 40 * k), held: false },
+  ];
+  if (won) lines.push({ key: 'win', label: 'Victory', count: 1, xp: Math.round(500 * k), held: false });
+  lines.push({ key: 'complete', label: 'Match complete', count: 1, xp: Math.round(250 * k), held: false });
+  if (firstOfDay && !botsOnly) lines.push({ key: 'firstOfDay', label: 'First match of the day', count: 1, xp: 750, held: false });
+  if (streakDays >= 2 && firstOfDay && !botsOnly) lines.push({ key: 'streak', label: `Streak day ${streakDays}`, count: streakDays, xp: Math.min(600, 100 * (streakDays - 1)), held: false });
+  if (!botsOnly) for (const c of challenges) if (c.done && c.before < c.target) lines.push({ key: 'challenge', label: c.label, count: 1, xp: c.xp, held });
+  return lines;
+}
+
+/**
+ * A MatchProgress for match 7 (the fixture result's id), built with the real curve and unlocks.
+ * @param {{kind?: 'guest'|'account', level?: number, frac?: number, kills?: number, assists?: number, won?: boolean,
+ *   firstOfDay?: boolean, streakDays?: number, challenges?: Array<[number, number, number]>, botsOnly?: boolean}} [o]
+ *   challenges: [index into the daily table, before, after]
+ */
+export function makeProgress(o = {}) {
+  const held = (o.kind || 'account') !== 'account';
+  const levelBefore = o.level ?? 13;
+  const xpBefore = totalXpFor(levelBefore) + Math.floor((o.frac ?? 0.6) * xpToNext(levelBefore));
+  const challenges = (o.challenges || [[0, 17, 25], [1, 3, 8], [2, 1, 2]]).map(([i, before, after]) => {
+    const [id, label, target, xp] = DAILY[i];
+    return { id, label, period: 'daily', before, after: Math.min(target, after), target, done: after >= target, xp };
+  });
+  const lines = xpLines({ kills: o.kills ?? 24, assists: o.assists ?? 6, won: o.won ?? true, firstOfDay: o.firstOfDay ?? true, streakDays: o.streakDays ?? 4, challenges, botsOnly: !!o.botsOnly, held });
+  const gained = lines.reduce((n, l) => n + (l.held ? 0 : l.xp), 0);
+  const xpAfter = xpBefore + gained;
+  const levelAfter = levelInfo(xpAfter).level;
+  return {
+    matchId: 7,
+    counted: true,
+    botsOnly: !!o.botsOnly,
+    lines,
+    xpBefore,
+    xpAfter,
+    levelBefore,
+    levelAfter,
+    unlocked: unlocksBetween(levelBefore, levelAfter),
+    challenges,
+    held,
+    heldXp: held ? lines.reduce((n, l) => n + (l.held ? l.xp : 0), 0) : 0,
+  };
+}
+
+/** Lobby card fields of the fixture humans (by name), bots get the plain card. */
+const CARDS = {
+  Vik: { level: 14, title: 'Marksman', card: 'card_dusk', camo: 'slate', supporter: false, guest: false },
+  Rook: { level: 37, title: 'Warden', card: 'card_aurora', camo: 'cobalt', supporter: false, guest: false },
+  Halden: { level: 6, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: true },
+  'Mira Okafor': { level: 62, title: 'Legend', card: 'card_ember', camo: 'jade', supporter: true, guest: false },
+};
+const BOT_CARD = { level: 0, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: false };

@@ -35,7 +35,17 @@ import {
   practiceUrl,
   ownTeamKey,
   openSlots,
+  badgeTier,
+  formatXp,
+  timeLeftLabel,
+  accessLine,
+  shareLinks,
+  defaultCallsign,
+  careerRows,
+  unlockState,
 } from '../client/src/ui/shell/model.js';
+import { sanitizeName } from '../shared/protocol.js';
+import { NAME_MAX } from '../shared/constants.js';
 import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
 import { readFileSync, statSync } from 'node:fs';
 import { MAP_IDS } from '../shared/maps/index.js';
@@ -358,4 +368,89 @@ test('copy: tips are real sentences that agree with the catalogue, every setting
   // CONTRACT 9.12: the quality control says what only applies at the next map load.
   assert.match(SETTING_NOTES.quality, /next map load/);
   assert.match(CALLSIGN_HELP, /2 to 16/);
+});
+
+// ------------------------------------------------------------ progression ---
+
+const DAY = 24 * 3600 * 1000;
+const HOUR = 3600 * 1000;
+
+test('badgeTier: 1→0, 9→0, 10→1, 99→9, 100→10', () => {
+  assert.deepEqual([1, 9, 10, 19, 20, 99, 100].map(badgeTier), [0, 0, 1, 1, 2, 9, 10]);
+  assert.equal(badgeTier(0), 0);
+  assert.equal(badgeTier(NaN), 0);
+});
+
+test('formatXp: thousands separated', () => {
+  assert.deepEqual([0, 950, 1200, 25400, 1234567].map(formatXp), ['0', '950', '1,200', '25,400', '1,234,567']);
+});
+
+test('timeLeftLabel: 2d 4h, 5h 12m, 12m, now', () => {
+  assert.equal(timeLeftLabel(2 * DAY + 4 * HOUR + 30 * 60000), '2d 4h');
+  assert.equal(timeLeftLabel(5 * HOUR + 12 * 60000 + 5000), '5h 12m');
+  assert.equal(timeLeftLabel(12 * 60000 + 1000), '12m');
+  assert.equal(timeLeftLabel(20000), '1m', 'under a minute rounds up: it is not over yet');
+  assert.equal(timeLeftLabel(0), 'now');
+  assert.equal(timeLeftLabel(-5), 'now');
+});
+
+test('accessLine: 23 days, ends today, 2 guest matches left, locked', () => {
+  const now = 1_800_000_000_000;
+  const ads = { available: false, watched: 0, needed: 5 };
+  const account = (lean, until) => ({ lean, until, guestMatchesLeft: -1, ads, battlePass: 'soon' });
+  assert.deepEqual(accessLine(account(true, now + 23 * DAY - HOUR), now), { tone: 'good', text: 'Peek & fire: 23 days left' });
+  assert.deepEqual(accessLine(account(true, now + 2 * DAY), now), { tone: 'good', text: 'Peek & fire: 2 days left' });
+  assert.deepEqual(accessLine(account(true, now + 20 * HOUR), now), { tone: 'warn', text: 'Peek & fire: ends today' });
+  assert.deepEqual(accessLine({ lean: true, until: 0, guestMatchesLeft: 2, ads, battlePass: 'soon' }, now), { tone: 'good', text: 'Peek & fire: 2 guest matches left' });
+  assert.deepEqual(accessLine({ lean: true, until: 0, guestMatchesLeft: 1, ads, battlePass: 'soon' }, now), { tone: 'warn', text: 'Peek & fire: 1 guest match left' });
+  assert.deepEqual(accessLine(account(false, now - DAY), now), { tone: 'locked', text: 'Peek & fire locked' });
+  assert.deepEqual(accessLine({ lean: false, until: 0, guestMatchesLeft: 0, ads, battlePass: 'soon' }, now), { tone: 'locked', text: 'Peek & fire locked' });
+  assert.deepEqual(accessLine(null, now), { tone: 'locked', text: 'Peek & fire locked' });
+});
+
+test('shareLinks: encodes text and url for wa.me and x.com', () => {
+  const links = shareLinks('https://play.example/r/K7M2QX', 'Play it with me: free & fast');
+  assert.equal(links.whatsapp, 'https://wa.me/?text=Play%20it%20with%20me%3A%20free%20%26%20fast%20https%3A%2F%2Fplay.example%2Fr%2FK7M2QX');
+  assert.equal(links.x, 'https://x.com/intent/post?text=Play%20it%20with%20me%3A%20free%20%26%20fast&url=https%3A%2F%2Fplay.example%2Fr%2FK7M2QX');
+});
+
+test('defaultCallsign: Operator-NNNN, always sanitizeName-valid and ≤ NAME_MAX', () => {
+  for (const r of [0, 0.0412, 0.5, 0.99999]) {
+    const name = defaultCallsign(() => r);
+    assert.match(name, /^Operator-\d{4}$/);
+    assert.equal(sanitizeName(name), name);
+    assert.ok(name.length <= NAME_MAX);
+  }
+  assert.equal(defaultCallsign(() => 0.0412), 'Operator-0412');
+});
+
+test('careerRows: zero shots shows a dash; win % and accuracy one decimal', () => {
+  const stats = { matches: 30, wins: 12, kills: 211, deaths: 150, assists: 40, headshots: 45, shots: 3000, hits: 943, favWeapon: 'kr7' };
+  assert.deepEqual(careerRows(stats), [
+    ['Matches', '30'],
+    ['Wins', '12 (40%)'],
+    ['K/D', '1.41'],
+    ['Accuracy', '31.4%'],
+    ['Headshots', '45 (21.3%)'],
+    ['Favourite weapon', WEAPONS.kr7.name],
+  ]);
+  const fresh = careerRows({ matches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, favWeapon: '' });
+  assert.deepEqual(fresh, [['Matches', '0'], ['Wins', '0'], ['K/D', '0.00'], ['Accuracy', '—'], ['Headshots', '0'], ['Favourite weapon', '—']]);
+  assert.equal(careerRows({ ...stats, wins: 7, matches: 12 })[1][1], '7 (58.3%)');
+});
+
+test('unlockState: a level-6 guest holds sand (held), a level-6 account owns it, equipped wins, level 7 items are locked', () => {
+  const equipped = { camo: 'stock', card: 'card_basic', title: '' };
+  const guest = { kind: 'guest', level: 6, owned: [], equipped };
+  const owned = ['stock', 'sand', 'olive', 'card_basic', 'card_grid', 't_recruit', 't_rifleman', 't_operator', 'slot_2'];
+  const account = { kind: 'account', level: 6, owned, equipped: { ...equipped, camo: 'olive' } };
+  assert.equal(unlockState('sand', guest), 'held');
+  assert.equal(unlockState('olive', guest), 'held', 'its own level counts');
+  assert.equal(unlockState('stock', guest), 'equipped');
+  assert.equal(unlockState('sand', account), 'owned');
+  assert.equal(unlockState('olive', account), 'equipped', 'equipped wins over owned');
+  assert.equal(unlockState('t_pointman', account), 'locked', 'level 7');
+  assert.equal(unlockState('t_pointman', guest), 'locked');
+  assert.equal(unlockState('nope', account), 'locked');
+  assert.equal(unlockState('sand', null), 'locked');
 });
