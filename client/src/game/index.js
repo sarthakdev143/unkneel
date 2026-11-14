@@ -46,6 +46,8 @@ export function createGame() {
     // room
     room: null,
     you: 0,
+    /** May the local player lean (roomState.lean; offline always)? The fixed step masks the bits when not. */
+    leanAllowed: true,
     // match (kept current from matchStart on, also while the app is loading)
     match: null,
     result: null,
@@ -223,7 +225,7 @@ export function createGame() {
     for (let i = 0; i < views.length; i++) {
       const v = views[i];
       if (!v.alive) continue;
-      if (rayVsPlayer(view.x, view.y, view.z, aim.x, aim.y, aim.z, best, v.x, v.y, v.z, v.flags & PFLAG.CROUCHED ? 1 : 0, playerHit) && playerHit.t < best) {
+      if (rayVsPlayer(view.x, view.y, view.z, aim.x, aim.y, aim.z, best, v.x, v.y, v.z, v.flags & PFLAG.CROUCHED ? 1 : 0, playerHit, v.yaw, v.lean) && playerHit.t < best) {
         best = playerHit.t;
         found = v;
       }
@@ -362,6 +364,8 @@ export function createGame() {
 
     // local player
     getLocalState: () => (g.local.hasEntity() ? g.local.cur : null),
+    /** Peek & fire access (roomState.lean): false while the server would clear the lean bits. */
+    canLean: () => g.leanAllowed,
     getLocalView: () => g.local.view,
     getSpread: () => g.local.getSpread(),
     // Only the first-person rig arms the scope lens (7.6), so no other camera shows the scope picture.

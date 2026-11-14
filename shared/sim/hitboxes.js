@@ -9,7 +9,7 @@
 // Pure and allocation-free.
 
 import { HITBOX, MOVE, ZONE } from '../constants.js';
-import { hitboxLayout } from '../pose.js';
+import { hitboxLayout, leanOffset } from '../pose.js';
 
 /** @typedef {import('../types.js').PlayerHit} PlayerHit */
 
@@ -19,13 +19,15 @@ const HEAD_PRIORITY = 0.05;
 const PARALLEL = 1e-12;
 
 const _layout = { legsTop: 0, torsoTop: 0, headY: 0 };
+/** The lean's eye offset of the body being tested (leanOffset). */
+const _lean = { x: 0, y: 0, z: 0 };
 /**
  * rayVsPlayer's numeric arguments on their way into hitZones:
- * [ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT]. Passed in a typed
+ * [ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, yaw, lean]. Passed in a typed
  * array because a double handed to a function the JIT did not inline is boxed
  * on the heap, once per argument and call.
  */
-const _in = new Float64Array(11);
+const _in = new Float64Array(13);
 
 /** @returns {PlayerHit} */
 export function createPlayerHit() {
@@ -37,15 +39,20 @@ export function createPlayerHit() {
  * When the ray passes through more than one zone the NEAREST entry point
  * wins, except that a head hit within 0.05 m behind a torso entry counts as
  * the head (favour the shooter).
+ * A leaned body (lean ≠ 0, CONTRACT 5.5): with (hx, hy, hz) = leanOffset(yaw, lean) the head
+ * sphere moves by all of it, the torso splits at its midpoint into a lower part on the axis and
+ * an upper part on the axis moved by (hx/2, hz/2); the legs stay. Lean 0 is the old body.
  * @param {number} ox @param {number} oy @param {number} oz ray origin
  * @param {number} dx @param {number} dy @param {number} dz UNIT direction
  * @param {number} maxDist
  * @param {number} px @param {number} py @param {number} pz target FEET position
  * @param {number} crouchT target crouch fraction 0..1
  * @param {PlayerHit} out filled only when the function returns true
+ * @param {number} [yaw] the target's facing (only read with a lean)
+ * @param {number} [lean] the target's lean, -1 .. 1
  * @returns {boolean}
  */
-export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out) {
+export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out, yaw = 0, lean = 0) {
   _in[0] = ox;
   _in[1] = oy;
   _in[2] = oz;
@@ -57,6 +64,8 @@ export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT
   _in[8] = py;
   _in[9] = pz;
   _in[10] = crouchT;
+  _in[11] = yaw;
+  _in[12] = lean || 0;
   return hitZones(out);
 }
 
@@ -83,16 +92,39 @@ function hitZones(out) {
   let best = -1;
   let zone = ZONE.NONE;
 
-  // The two capped cylinders: legs (0 .. legsTop), then torso (legsTop .. torsoTop).
+  // A lean (CONTRACT 5.5): the head moves by the whole eye offset, the upper torso by half of it.
+  const leaned = _in[12] !== 0;
+  let lx = 0;
+  let ly = 0;
+  let lz = 0;
+  if (leaned) {
+    leanOffset(_lean, _in[11], _in[12]);
+    lx = _lean.x;
+    ly = _lean.y;
+    lz = _lean.z;
+  }
+  const mid = leaned ? (legsTop + torsoTop) * 0.5 : torsoTop;
+
+  // The capped cylinders: legs (0 .. legsTop), then torso (legsTop .. torsoTop); leaned, the torso
+  // is two: legsTop .. mid on the axis and mid .. torsoTop on the axis moved by half the offset.
   // (One loop instead of a helper per shape: the doubles never cross a call.)
   const a = dx * dx + dz * dz;
-  const b = rx * dx + rz * dz;
-  const axis2 = rx * rx + rz * rz;
+  const b0 = rx * dx + rz * dz;
+  const axis0 = rx * rx + rz * rz;
   const vertical = dy > PARALLEL || dy < -PARALLEL;
-  for (let k = 0; k < 2; k++) {
+  const parts = leaned ? 3 : 2;
+  for (let k = 0; k < parts; k++) {
     const radius = k === 0 ? HITBOX.LEGS_RADIUS : HITBOX.TORSO_RADIUS;
-    const y0 = k === 0 ? 0 : legsTop;
-    const y1 = k === 0 ? legsTop : torsoTop;
+    const y0 = k === 0 ? 0 : k === 1 ? legsTop : mid;
+    const y1 = k === 0 ? legsTop : k === 1 ? mid : torsoTop;
+    let b = b0;
+    let axis2 = axis0;
+    if (k === 2) {
+      const qx = rx - lx * 0.5;
+      const qz = rz - lz * 0.5;
+      b = qx * dx + qz * dz;
+      axis2 = qx * qx + qz * qz;
+    }
     let tIn = -Infinity;
     let tOut = Infinity;
     const c = axis2 - radius * radius;
@@ -126,12 +158,20 @@ function hitZones(out) {
     }
   }
 
-  // The head sphere.
-  const hy = ry - _layout.headY;
+  // The head sphere (leaned: its centre moved by the whole offset).
+  let hb0 = b0;
+  let haxis = axis0;
+  if (leaned) {
+    const qx = rx - lx;
+    const qz = rz - lz;
+    hb0 = qx * dx + qz * dz;
+    haxis = qx * qx + qz * qz;
+  }
+  const hy = leaned ? ry - (_layout.headY + ly) : ry - _layout.headY;
   const d2 = a + dy * dy;
   if (d2 > PARALLEL) {
-    const hb = b + hy * dy;
-    const hc = axis2 + hy * hy - HITBOX.HEAD_RADIUS * HITBOX.HEAD_RADIUS;
+    const hb = hb0 + hy * dy;
+    const hc = haxis + hy * hy - HITBOX.HEAD_RADIUS * HITBOX.HEAD_RADIUS;
     const disc = hb * hb - d2 * hc;
     if (!(hc > 0 && hb > 0) && disc >= 0) {
       const entry = (-hb - Math.sqrt(disc)) / d2;

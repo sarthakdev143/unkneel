@@ -11,7 +11,7 @@ import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPlayerState, resetForSpawn, killPlayerState, createInputCmd, createSimOut, resetSimOut, heldWeaponId } from '../shared/playerState.js';
-import { BUTTON, DT, TICK_MS, PHASE, RAY, PITCH_LIMIT, KNIFE_SLOT } from '../shared/constants.js';
+import { BUTTON, LEAN_BUTTONS, DT, TICK_MS, PHASE, RAY, PITCH_LIMIT, KNIFE_SLOT } from '../shared/constants.js';
 import { cmdSlot } from '../shared/protocol.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { getEyePos, chestHeight, headHeight } from '../shared/pose.js';
@@ -266,6 +266,7 @@ test('tactical sprint: a roaming veteran uses it on its runs, never while it has
     wasTac = body.state.tacSprinting;
     // A bot obeys the stamina pool (CONTRACT 5.2 rule 13): no SPRINT asked for while winded.
     assert.ok(!(fields.buttons & BUTTON.SPRINT) || !body.state.winded, 'no SPRINT while winded');
+    assert.equal(fields.buttons & LEAN_BUTTONS, 0, 'bots never lean');
     if (body.state.winded) winded++;
     if (body.state.winded) afterWind = true;
     else if (afterWind && fields.buttons & BUTTON.SPRINT) {

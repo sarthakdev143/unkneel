@@ -5,7 +5,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { PFLAG, MOVE, TEAM, MELEE_KIND } from '../shared/constants.js';
+import { PFLAG, MOVE, TEAM, MELEE_KIND, ZONE } from '../shared/constants.js';
+import { leanOffset } from '../shared/pose.js';
+import { rayVsPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { WEAPONS, WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
 import { WIND_MIN, EVENT_LEAD } from '../client/src/models/character/gestures.js';
@@ -552,6 +554,26 @@ test('continuity: no joint jumps through any change of stance', () => {
     }
     last = name;
   }
+  // A lean at the sim's rates, standing still: in over 10 frames, held, across to the other side over 19.
+  const leanAt = (i) => (i < 10 ? (i + 1) / 10 : i < 40 ? 1 : i < 59 ? 1 - (2 * (i - 39)) / 19 : -1);
+  view.vx = 0;
+  view.vz = 0;
+  view.flags = BASE;
+  for (let i = 0; i < 80; i++) {
+    view.lean = leanAt(i);
+    s.animator.setPose(view);
+    s.animator.update(DT);
+    for (let j = 0; j < joints.length; j++) {
+      const p = s.animator.pose.mp[joints[j]];
+      assert.ok(Number.isFinite(p.x + p.y + p.z), `${BONE_NAMES[joints[j]]} is not finite while leaning`);
+      const d = p.distanceTo(prev[j]);
+      if (d > worst) {
+        worst = d;
+        where = `${BONE_NAMES[joints[j]]} leaning, frame ${i}`;
+      }
+      prev[j].copy(p);
+    }
+  }
   assert.ok(worst < 0.33, `largest move in one frame: ${(worst * 100).toFixed(1)} cm (${where})`);
   s.dispose();
 });
@@ -656,4 +678,73 @@ test('kneeling: turning on the spot shuffles the feet without bobbing the body',
   assert.ok(steps >= 3, `the rear foot re-placed itself ${steps} times in a full turn`);
   assert.ok(high - low < 0.05, `pelvis between ${low.toFixed(3)} and ${high.toFixed(3)} m`);
   s.dispose();
+});
+
+// -------------------------------------------------------------------- lean ---
+/** The drawn head (the head anchor), the feet and the head's up axis after a second of `view`. */
+function leanPose(lean, flags, pitch = 0) {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  run(s, makeView({ lean, flags, pitch }), 1.0);
+  const head = worldPoint(s.anchors.head, 0, 0, 0);
+  const footL = worldPoint(s.bones[B.FOOT_L], 0, 0, 0);
+  const footR = worldPoint(s.bones[B.FOOT_R], 0, 0, 0);
+  s.anchors.head.getWorldQuaternion(q);
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+  const muzzleQ = new THREE.Quaternion();
+  s.animator.getMuzzle().getWorldQuaternion(muzzleQ);
+  const barrel = new THREE.Vector3(0, 0, -1).applyQuaternion(muzzleQ);
+  s.dispose();
+  return { head, footL, footR, up, barrel };
+}
+
+test('lean: the head moves by the eye offset, standing and crouched, both sides; the feet stay put', () => {
+  for (const flags of [BASE, BASE | PFLAG.CROUCHED]) {
+    const upright = leanPose(0, flags);
+    for (const lean of [1, -1]) {
+      const leaned = leanPose(lean, flags);
+      const o = leanOffset({ x: 0, y: 0, z: 0 }, 0, lean);
+      const d = leaned.head.clone().sub(upright.head);
+      const what = `lean ${lean}, ${flags & PFLAG.CROUCHED ? 'crouched' : 'standing'}: head moved (${d.x.toFixed(3)}, ${d.y.toFixed(3)}, ${d.z.toFixed(3)})`;
+      assert.ok(Math.abs(d.x - o.x) < 0.03, what);
+      assert.ok(Math.abs(d.z) < 0.03, what);
+      assert.ok(Math.abs(d.y - o.y) < 0.03, what);
+      assert.ok(leaned.footL.distanceTo(upright.footL) < 0.02 && leaned.footR.distanceTo(upright.footR) < 0.02, `${what}; the feet stay planted`);
+    }
+  }
+});
+
+test('lean: a ray at the drawn head hits ZONE.HEAD', () => {
+  const hit = createPlayerHit();
+  for (const flags of [BASE, BASE | PFLAG.CROUCHED]) {
+    const crouchT = flags & PFLAG.CROUCHED ? 1 : 0;
+    for (const lean of [1, -1]) {
+      const { head } = leanPose(lean, flags);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const dx = Math.sin(a);
+        const dz = Math.cos(a);
+        const ox = head.x - dx * 5;
+        const oz = head.z - dz * 5;
+        assert.ok(rayVsPlayer(ox, head.y, oz, dx, 0, dz, 10, 0, 0, 0, crouchT, hit, 0, lean), `lean ${lean} crouchT ${crouchT} direction ${k}: the ray at the drawn head hits the body`);
+        assert.equal(hit.zone, ZONE.HEAD, `lean ${lean} crouchT ${crouchT} direction ${k}: and it is the head`);
+      }
+    }
+  }
+});
+
+test('lean: the head rolls 11 degrees into the lean; the barrel stays on the view', () => {
+  const upright = leanPose(0, BASE);
+  for (const lean of [1, -1]) {
+    const leaned = leanPose(lean, BASE);
+    const deg = (leaned.up.angleTo(upright.up) * 180) / Math.PI;
+    assert.ok(Math.abs(deg - 11) < 2.5, `lean ${lean}: the head rolled ${deg.toFixed(1)} degrees`);
+    assert.ok(Math.sign(leaned.up.x - upright.up.x) === Math.sign(lean), `lean ${lean}: the top of the head goes toward the lean`);
+  }
+  for (const pitch of [-0.4, 0, 0.5]) {
+    for (const lean of [1, -1]) {
+      const { barrel } = leanPose(lean, BASE | PFLAG.ADS, pitch);
+      const want = new THREE.Vector3(0, Math.sin(pitch), -Math.cos(pitch));
+      assert.ok(barrel.angleTo(want) < 0.01, `lean ${lean} pitch ${pitch}: barrel off by ${barrel.angleTo(want).toFixed(4)} rad`);
+    }
+  }
 });

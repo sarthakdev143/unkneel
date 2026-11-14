@@ -414,6 +414,7 @@
  * @property {boolean} onGround
  * @property {boolean} crouched       hull is at crouch height (true while sliding)
  * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
+ * @property {number} lean            −1 left .. 1 right: blend progress after the wall clamp; leanAmount() of it is the eased offset (CONTRACT 5.2 rule 14)
  * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
  * @property {boolean} tacSprinting    tactical sprint is active (sprinting, or airborne out of one)
  * @property {number} stamina         0..1 sprint pool (CONTRACT 5.2 rule 13), full = 1
@@ -726,6 +727,7 @@
  * @property {number} pitch
  * @property {number} weapon  wire index of what is in the hands: a gun's WeaponDef.index, or KNIFE_WIRE_INDEX (heldWeaponFromWire)
  * @property {number} health  integer 0..100
+ * @property {number} lean    −1 left .. 1 right, quantised to 1/100 on the wire (0 for a row without it)
  */
 /**
  * @typedef {Object} ProjectileState  a grenade in flight
@@ -931,6 +933,7 @@
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
  * @property {boolean} adsToggle        false = hold to aim (default)
  * @property {boolean} crouchToggle     false = hold to crouch (default)
+ * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
  * @property {boolean} showFps          default false
  * @property {boolean} showPing         default true
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
@@ -985,6 +988,7 @@
  * @property {number} flags      PFLAG.* bits
  * @property {WeaponId|'knife'} weaponId what is in the hands ('knife' while the knife is out: heldWeaponFromWire)
  * @property {number} health
+ * @property {number} lean       −1 left .. 1 right: interpolated between snapshots, held while coasting or starved, 0 in a fresh record
  */
 /**
  * The local camera / player as rendered this frame.
@@ -1007,6 +1011,7 @@
  * @property {boolean} sliding
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId of the predicted state ('knife' while the knife is out)
  * @property {number} health
+ * @property {number} lean         render-interpolated sim lean (−1 left .. 1 right)
  */
 /**
  * One pellet as traced on the client (prediction for local shots, re-traced
@@ -1110,6 +1115,7 @@
  * @property {number} yaw
  * @property {number} pitch
  * @property {number} crouchT
+ * @property {number} lean     −1 left .. 1 right (PlayerState.lean): zoneCenter(…, yaw, lean) is where its head and chest are
  * @property {number} health
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId ('knife' while the knife is out)
  * @property {boolean} protected  spawn protection is active: immune to every damage except fall / world, and bullets pass through

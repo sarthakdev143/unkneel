@@ -16,8 +16,17 @@ import { B, FOOT } from './rig.js';
 import { GAIT_ON, GAIT_OFF, STANCE_LEN, STANCE_LEN_CROUCH, LEG_REACH, HOME, KNEEL, makeFoot, strideFor } from './gait.js';
 import { startGait, stopGait, touchDown, cycleFoot, idleFoot } from './footwork.js';
 import { solveLimb, ikResult, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, smooth, decay } from './pose.js';
+import { leanAmount } from '../../../../shared/pose.js';
 
 const TAU = Math.PI * 2;
+/**
+ * Peek & fire: the pelvis shifts this far toward a full lean (the feet stay planted); the spine does
+ * the rest (upperBody). The bigger the hips' share, the less the spine bends for the same reach and the
+ * less the drawn head drops: at 0.2 it drops about the sim's LEAN_DROP (4 cm), so the drawn head
+ * stays on its hit zone. (A neck counter-roll cannot do this: a bent chain drops more than a straight
+ * one for the same reach; measured, it made the drop worse.)
+ */
+export const LEAN_HIP_SHIFT = 0.2;
 /** Ball of the foot to the ankle, in the foot's frame (module constants: never boxed when passed on). */
 const ANKLE_UP = FOOT.ankle;
 const BALL_AHEAD = FOOT.ball;
@@ -263,7 +272,8 @@ export class Locomotion {
     const hipZ = lerp(lerp(0.045, 0.02 - 0.04 * runAmt, this.run), lerp(0.0, 0.13, this.kneelDown), S.crouch);
     this.hipZ = lerp(lerp(hipZ, 0.06, S.slide), this.hipZ, decay(12, dt));
     const sideLean = (S.mvx / Math.max(S.speed, 1)) * 0.05 * this.run;
-    pose.pelvis.x = this.sway;
+    // A lean carries the hips a little toward it; the planted feet do not follow (their targets are their own).
+    pose.pelvis.x = this.sway + leanAmount(S.lean || 0) * LEAN_HIP_SHIFT;
     pose.pelvis.y = this.height;
     pose.pelvis.z = this.hipZ;
     // Sliding: sat back on the right hip.

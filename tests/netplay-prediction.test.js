@@ -221,6 +221,40 @@ test('reconcile: a sprint into the winded edge replays the pool exactly', { skip
   assert.ok(pred.cur.winded && pred.cur.stamina === 0 && pred.stats.fields.staminaDelay >= 1, `the correction is recorded against the pool: ${pred.stats.last}`);
 });
 
+test('reconcile: a lean replays exactly', { skip: needSim }, () => {
+  const pred = createPrediction();
+  const start = spawned();
+  pred.adopt(start);
+  const server = clonePlayerState(start);
+  const out = createSimOut();
+  const truth = [];
+  const N = 60;
+  for (let i = 0; i < N; i++) {
+    const side = Math.floor(i / 15) % 2 === 0 ? BUTTON.LEAN_RIGHT : BUTTON.LEAN_LEFT;
+    const cmd = pred.step(world, -Math.PI / 2 + i * 0.012, 0, 1000 + i, BUTTON.FORWARD | side, 0, true);
+    stepPlayer(server, cmd, world, DT, resetSimOut(out));
+    truth.push(clonePlayerState(server));
+    assert.ok(playerStatesEqual(pred.cur, server), `prediction equals the authority at cmd ${cmd.seq}`);
+    if (i % 2 === 1) {
+      const ack = Math.max(1, cmd.seq - 3 - (i % 12));
+      assert.equal(pred.reconcile(clonePlayerState(truth[ack - 1]), ack, world), RECONCILE.IN_SYNC);
+    }
+  }
+  assert.ok(truth.some((s) => s.lean > 0.5) && truth.some((s) => s.lean < -0.5), 'it leaned both ways');
+  assert.equal(pred.stats.corrections, 0);
+  // The server disagrees about the lean at N - 5, mid-way into the left lean (a disagreement before the
+  // centre would be absorbed by the stop at exactly 0): the replay from its state is the straight run.
+  const ack = N - 5;
+  assert.ok(truth[ack - 1].lean < -0.1, `leaning left at the ack: ${truth[ack - 1].lean}`);
+  const self = clonePlayerState(truth[ack - 1]);
+  self.lean -= 0.05;
+  const expected = clonePlayerState(self);
+  for (let seq = ack + 1; seq <= N; seq++) stepPlayer(expected, pred.cmds[seq % CMD_RING], world, DT, resetSimOut(out));
+  assert.equal(pred.reconcile(self, ack, world), RECONCILE.CORRECTED);
+  assert.deepEqual(diffStateFields(pred.cur, expected), [], 'replay equals the straight run from the server state');
+  assert.ok(pred.stats.fields.lean >= 1, `the correction is recorded against the lean: ${pred.stats.last}`);
+});
+
 test('reconcile: adoption, stale cmds of an earlier entity, deaths and respawns', { skip: needSim }, () => {
   const pred = createPrediction();
   assert.equal(pred.hasEntity(), false);

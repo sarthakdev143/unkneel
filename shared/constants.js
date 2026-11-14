@@ -16,8 +16,9 @@ export const GAME_VERSION = '1.0.0';
  * 4: the melee press buffer (`meleeBuffer` at the end of `self`).
  * 5: stamina (stamina, staminaDelay, winded) replaces tacCharge in self, and airTime.
  * 6: accounts: hello.guest, welcome.accounts / guestToken, profile, progress, challenge, equip, saveLoadout, setReady, playAgain.
+ * 7: lean (`lean` in self after crouchT; BUTTON.LEAN_LEFT / LEAN_RIGHT, BUTTON_MASK 65535; lean × 100 in each players row)
  */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -25,8 +26,9 @@ export const PROTOCOL_VERSION = 6;
  * reload instead of mispredicting against the server.
  * 2: engine-independent trigonometry (detSinCos) on the whole simulation path.
  * 3: fall gravity × FALL_GRAVITY_MULT and the landing slow-down (CONTRACT 5.2 rules 7, 9).
+ * 4: lean: blend, gates, head sweep (CONTRACT 5.2 rule 14), the leaned eye and hit zones
  */
-export const SIM_REVISION = 3;
+export const SIM_REVISION = 4;
 
 // ---------------------------------------------------------------- time ----
 export const TICK_RATE = 60;
@@ -85,8 +87,12 @@ export const BUTTON = Object.freeze({
   LETHAL: 2048,
   TACTICAL: 4096,
   TAC_SPRINT: 8192, // tactical sprint: set by the client on a second sprint press (CONTRACT 5.2 rule 2)
+  LEAN_LEFT: 16384, // peek & fire (CONTRACT 5.2 rule 14)
+  LEAN_RIGHT: 32768,
 });
-export const BUTTON_MASK = 16383;
+export const BUTTON_MASK = 65535;
+/** Both lean bits: either one held blocks sprint the way ADS does (CONTRACT 5.2 rules 2, 14). */
+export const LEAN_BUTTONS = BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT;
 export const PITCH_LIMIT = (89 * Math.PI) / 180;
 /** Angles in an InputCmd are rounded to this many decimals BEFORE prediction. */
 export const ANGLE_DECIMALS = 5;
@@ -171,6 +177,17 @@ export const MOVE = Object.freeze({
   STAMINA_REST_TIME: 4.5, // seconds from empty to full standing (at most 1 m/s) or crouched
   STAMINA_WALK_TIME: 6.5, // seconds from empty to full on the move
   STAMINA_RESUME: 0.3, // a winded player sprints again from here
+  // Lean (CONTRACT 5.2 rule 14): the eye moves LEAN_DIST along the right vector of yaw and LEAN_DROP
+  // down, scaled by leanAmount(lean), and the camera rolls LEAN_ROLL_DEG into it. In from the centre
+  // in LEAN_IN_TIME, back in LEAN_OUT_TIME. A head box of half LEAN_HEAD_HALF swept along the path
+  // clamps it at walls.
+  LEAN_DIST: 0.38,
+  LEAN_DROP: 0.04,
+  LEAN_ROLL_DEG: 11,
+  LEAN_IN_TIME: 0.16,
+  LEAN_OUT_TIME: 0.14,
+  LEAN_SPEED_MULT: 0.85, // the wish speed on a ground tick with a lean direction held
+  LEAN_HEAD_HALF: 0.15,
   // Mantle: JUMP + FORWARD at a ledge climbs onto it (CONTRACT 5.2 rule 12).
   MANTLE_MIN: 0.5, // lowest ledge above the feet a grounded mantle takes (below it: step-up or a jump)
   MANTLE_MAX: 1.6, // highest ledge above the feet, from the ground

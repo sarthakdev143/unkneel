@@ -49,7 +49,7 @@ function createClient(manager, name) {
   if (manager.accounts) manager.accounts.bindHello(conn);
   const c = {
     conn, name, seq: 0, ack: 0, self: null, players: [], events: [], order: [], snapshots: 0, time: 0, tick: 0, phase: -1,
-    scores: null, teamScores: [0, 0], smokes: [], projectiles: [], room: null, match: null, result: null, chat: [], kicked: null,
+    scores: null, teamScores: [0, 0], smokes: [], projectiles: [], room: null, lean: undefined, match: null, result: null, chat: [], kicked: null,
     progress: null, profile: null, ticks: [],
     buttons: 0, yaw: 0, pitch: 0, slot: 0, sending: true,
     get id() {
@@ -82,6 +82,7 @@ function createClient(manager, name) {
           }
           case S2C.ROOM_STATE:
             c.room = msg.room;
+            c.lean = msg.lean;
             break;
           case S2C.MATCH_START:
             c.match = msg.match;

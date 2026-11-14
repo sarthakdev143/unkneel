@@ -6,8 +6,9 @@
 
 import {
   DT, PHASE, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, KILL_PLANE_MARGIN, FIRING_FLAG_MS, LAG_COMP_MAX_MS, PITCH_LIMIT,
-  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION,
+  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION, LEAN_BUTTONS,
 } from '../shared/constants.js';
+import { leanAllowed } from './entitlements.js';
 import { clamp, roundTo, wrapAngle } from '../shared/math.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { stepMovement } from '../shared/sim/movement.js';
@@ -53,6 +54,8 @@ export function createMatchPlayer(match, roomPlayer) {
     loaded: isBot,
     cmdQueue: createCmdQueue(),
     lastCmd: createInputCmd(),
+    /** The buttons of the last applied cmd as the client sent them (lastCmd may be masked: lean access). */
+    lastSentButtons: 0,
     brain: null,
     respawnAt: 0,
     lastDamageAt: -1e9,
@@ -138,6 +141,8 @@ function fall(match, p, amount) {
 function runCmd(match, p, cmd) {
   const time = match.time;
   if (match.phase !== PHASE.LIVE) cmd.buttons = 0;
+  // Peek & fire access (CONTRACT 6.3): a refused player's lean bits never reach the sim.
+  if ((cmd.buttons & LEAN_BUTTONS) !== 0 && !leanAllowed(p.room)) cmd.buttons &= ~LEAN_BUTTONS;
   const s = p.state;
   const out = resetSimOut(_out);
   stepPlayer(s, cmd, match.world, DT, out);
@@ -209,7 +214,10 @@ function stepHuman(match, p) {
     for (let i = 0; i < plan; i++) {
       const cmd = shiftCmd(queue);
       if (!cmd) break;
-      if (cmd.buttons !== last.buttons || cmd.yaw !== last.yaw || cmd.pitch !== last.pitch) p.lastInputChangeAt = match.time;
+      // Compared with the buttons as sent: runCmd may mask `last` (refused lean bits), and held
+      // keys a modified client keeps sending must not count as fresh input every tick.
+      if (cmd.buttons !== p.lastSentButtons || cmd.yaw !== last.yaw || cmd.pitch !== last.pitch) p.lastInputChangeAt = match.time;
+      p.lastSentButtons = cmd.buttons;
       copyInputCmd(last, cmd);
       runCmd(match, p, last);
     }

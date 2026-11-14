@@ -13,9 +13,11 @@ import { dialog, kicker } from './frame.js';
 // Four columns, one section each (the Controls panel must fit 1366 x 657 without a scrollbar): the
 // weapon-slot, cycling and zoom actions get a section of their own.
 const WEAPON_ACTIONS = ['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'zoomIn', 'zoomOut', 'swap'];
+// Peek & fire's two keys would overflow the Movement column; the Combat column has the room.
+const LEAN_ACTIONS = ['leanLeft', 'leanRight'];
 const COLUMNS = [
-  [['Movement', (r) => r.group === 'move']],
-  [['Combat', (r) => r.group === 'combat' && !WEAPON_ACTIONS.includes(r.action)]],
+  [['Movement', (r) => r.group === 'move' && !LEAN_ACTIONS.includes(r.action)]],
+  [['Combat', (r) => LEAN_ACTIONS.includes(r.action) || (r.group === 'combat' && !WEAPON_ACTIONS.includes(r.action))]],
   [['Weapons', (r) => WEAPON_ACTIONS.includes(r.action)]],
   [['Interface', (r) => r.group === 'ui']],
 ];

@@ -5,7 +5,7 @@
 // here.
 
 import { EV } from '../../../shared/events.js';
-import { BUTTON, MOVE, KNIFE_SLOT } from '../../../shared/constants.js';
+import { BUTTON, LEAN_BUTTONS, MOVE, KNIFE_SLOT } from '../../../shared/constants.js';
 import { cmdSlot } from '../../../shared/protocol.js';
 import { ACTIONS, actionDef, bindingConflicts, cleanBindings, cycleSlot, defaultBindings, keyLabel, isBindableCode, MAX_KEYS_PER_ACTION } from './bindings.js';
 
@@ -55,6 +55,8 @@ export function createInput({ ctx, win, doc }) {
   let tacSent = false;
   let tacGap = false;
   let lastSprintPress = -Infinity;
+  /** Toggle lean (leanToggle): 0, BUTTON.LEAN_LEFT or BUTTON.LEAN_RIGHT, standing in for the held lean keys. */
+  let leanLatch = 0;
   let pressLatch = 0;
   let lookX = 0;
   let lookY = 0;
@@ -103,8 +105,9 @@ export function createInput({ ctx, win, doc }) {
   function clearLatches() {
     adsLatched = false;
     crouchLatched = false;
+    leanLatch = 0;
     // A toggle press that no cmd has read yet goes with its latch.
-    pressLatch &= ~(BUTTON.ADS | BUTTON.CROUCH);
+    pressLatch &= ~(BUTTON.ADS | BUTTON.CROUCH | LEAN_BUTTONS);
   }
 
   function refreshMode() {
@@ -140,6 +143,8 @@ export function createInput({ ctx, win, doc }) {
     // The knife has no sights: its ADS button is the stab, a press edge, so it never latches (pressBit).
     if (adsToggle && desiredSlot !== KNIFE_SLOT ? adsLatched : isHeld('ads')) bits |= BUTTON.ADS;
     if (crouchToggle) bits = crouchLatched ? bits | BUTTON.CROUCH : bits & ~BUTTON.CROUCH;
+    // Toggle lean: the latched side stands in for the held keys.
+    if (ctx.settings.get('leanToggle')) bits = (bits & ~LEAN_BUTTONS) | leanLatch;
     // Tap-to-sprint: one press keeps the sprint going for as long as the
     // player keeps moving forward; stopping, aiming or firing ends it.
     if (sprintLatched) {
@@ -186,7 +191,30 @@ export function createInput({ ctx, win, doc }) {
     tacGap = tacSent;
   }
 
+  /** A lean key press (CONTRACT 9.1): locked, it only says so; else it ends tap-sprint and toggles. */
+  function pressLean(bit) {
+    if (ctx.game?.canLean?.() === false) {
+      events.emit(EV.LEAN_LOCKED, {});
+      return;
+    }
+    // As ADS and FIRE: a lean blocks sprint in the sim, so the tap-sprint and a tactical request end.
+    sprintLatched = false;
+    tacLatched = false;
+    if (ctx.settings.get('leanToggle')) {
+      leanLatch = leanLatch === bit ? 0 : bit;
+      if (leanLatch === 0) {
+        pressLatch &= ~LEAN_BUTTONS;
+        return;
+      }
+    }
+    pressLatch = (pressLatch & ~LEAN_BUTTONS) | bit;
+  }
+
   function pressBit(bit) {
+    if (bit === BUTTON.LEAN_LEFT || bit === BUTTON.LEAN_RIGHT) {
+      pressLean(bit);
+      return;
+    }
     if (bit === BUTTON.SPRINT) {
       clearLatches(); // a toggled aim or crouch must never block sprinting
       const now = performance.now();

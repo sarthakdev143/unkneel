@@ -15,11 +15,11 @@ import { WEAPONS, PRIMARY_IDS, EQUIPMENT, causeName } from '../../shared/weapons
 import { DEFAULT_LOADOUT, sanitizeLoadout } from '../../shared/loadouts.js';
 import { defaultRoomSettings } from '../../shared/protocol.js';
 import { verticalFov, adsFov } from '../../shared/ballistics.js';
-import { eyeHeight } from '../../shared/pose.js';
+import { eyeHeight, leanOffset } from '../../shared/pose.js';
 import { lerp, dirFromAngles } from '../../shared/math.js';
 import { scopeOverlayAmount } from '../../shared/scope.js';
 
-export const MOCK_SCRIPTS = Object.freeze(['idle', 'walk', 'sprint', 'fire', 'reload', 'ads', 'switch', 'melee', 'throw', 'cycle', 'dead']);
+export const MOCK_SCRIPTS = Object.freeze(['idle', 'walk', 'sprint', 'fire', 'reload', 'ads', 'switch', 'melee', 'throw', 'cycle', 'dead', 'leanleft', 'leanright', 'leanads']);
 
 /** Input script: seconds since the script started -> buttons and wanted slot. */
 function scriptInput(name, t, out) {
@@ -56,6 +56,16 @@ function scriptInput(name, t, out) {
     case 'cycle':
       if (t % 1.8 < 0.05) out.buttons = BUTTON.FIRE;
       break;
+    // Peek & fire: the lean held for 1.6 s, then upright for 1.0 s (leanads aims through it).
+    case 'leanleft':
+      if (t % 2.6 < 1.6) out.buttons = BUTTON.LEAN_LEFT;
+      break;
+    case 'leanright':
+      if (t % 2.6 < 1.6) out.buttons = BUTTON.LEAN_RIGHT;
+      break;
+    case 'leanads':
+      if (t % 2.6 < 1.6) out.buttons = BUTTON.LEAN_RIGHT | BUTTON.ADS;
+      break;
     default:
   }
   return out;
@@ -81,6 +91,8 @@ export function createMockGame(ctx, opts = {}) {
   const cmd = createInputCmd();
   const out = createSimOut();
   const input = { buttons: 0, slot: 0 };
+  const leanA = { x: 0, y: 0, z: 0 };
+  const leanB = { x: 0, y: 0, z: 0 };
   const emitter = createSimEventEmitter((name, payload) => events.emit(name, payload));
   const projOut = createProjectileOut();
   /** @type {Array<import('../../shared/types.js').SimProjectile>} */
@@ -111,7 +123,7 @@ export function createMockGame(ctx, opts = {}) {
   /** @type {import('../../shared/types.js').LocalView} */
   const view = {
     active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, scopeFov: 60, speed: 0,
-    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: loadout.primary, health: 100,
+    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: loadout.primary, health: 100, lean: 0,
   };
 
   const now = () => performance.now();
@@ -202,9 +214,13 @@ export function createMockGame(ctx, opts = {}) {
     const crouchT = lerp(prev.crouchT, cur.crouchT, a);
     view.alive = cur.alive;
     view.firstPerson = cur.alive && !free;
-    view.x = cur.x;
-    view.y = lerp(prev.y, cur.y, a) + eyeHeight(crouchT);
-    view.z = cur.z;
+    // The leaned eye, as localPlayer draws it: each state's own offset, lerped.
+    leanOffset(leanA, prev.yaw, prev.lean);
+    leanOffset(leanB, cur.yaw, cur.lean);
+    view.lean = cur.alive ? lerp(prev.lean, cur.lean, a) : 0;
+    view.x = cur.x + lerp(leanA.x, leanB.x, a);
+    view.y = lerp(prev.y, cur.y, a) + eyeHeight(crouchT) + lerp(leanA.y, leanB.y, a);
+    view.z = cur.z + lerp(leanA.z, leanB.z, a);
     view.yaw = spawn.yaw;
     view.pitch = 0;
     view.fov = def ? adsFov(verticalFov(ctx.settings.get('fov')), def, ads) : verticalFov(ctx.settings.get('fov'));
@@ -332,6 +348,7 @@ export function createMockGame(ctx, opts = {}) {
     getAdState: () => ({ phase: 'idle', endsAt: 0, error: '' }),
     // local player
     getLocalState: () => cur,
+    canLean: () => true,
     getLocalView: () => view,
     getSpread: () => (cur.alive ? currentSpread(cur) : 0),
     getScopeOverlay: () => (cur.alive && !free ? scopeOverlayAmount(WEAPONS[view.weaponId], view.adsProgress) : 0),

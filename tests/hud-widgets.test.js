@@ -12,6 +12,7 @@ import { PHASE, TEAM, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
+import { leanRoll } from '../shared/pose.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createGlyph } from '../client/src/ui/hud/glyphs.js';
 import { crosshairRingRadius, crosshairMarkPath } from '../shared/crosshair.js';
@@ -1033,6 +1034,33 @@ test('scope: the body fades with getScopeOverlay(); only the vignette follows th
   h.ok();
 });
 
+test('scope: leaning rolls the reticle with the lens picture; a steady lean writes nothing', opts, () => {
+  const h = harness();
+  h.game.scope = 1;
+  h.frames(190);
+  const reticle = h.el('hud-scope__reticle');
+  const base = reticle.style.transform;
+  assert.ok(!/rotate/.test(base), `upright: no roll (${base})`);
+  // The camera rolls leanRoll(lean) (positive raises the right side): the lens picture turns the
+  // other way on screen, and the reticle turns with it, so its wires stay on the picture.
+  h.game.view.lean = 1;
+  h.frames(2);
+  const right = reticle.style.transform;
+  const deg = (s) => Number((s.match(/rotate\((-?[\d.]+)deg\)/) || [])[1]);
+  assert.ok(Math.abs(deg(right) - (leanRoll(1) * 180) / Math.PI) < 0.06, `a right lean: ${right}`);
+  assert.match(right, /translateX\(-50%\)/, 'still centred');
+  h.game.view.lean = -1;
+  h.frames(2);
+  assert.ok(Math.abs(deg(reticle.style.transform) - (leanRoll(-1) * 180) / Math.PI) < 0.06, `a left lean: ${reticle.style.transform}`);
+  const steady = { ...h.dom.writes };
+  h.frames(300);
+  assert.deepEqual(h.dom.writes, steady, 'a steady lean writes nothing');
+  h.game.view.lean = 0;
+  h.frames(2);
+  assert.ok(!/rotate/.test(reticle.style.transform), `upright again: ${reticle.style.transform}`);
+  h.ok();
+});
+
 test('scope: the surround veil follows its setting', opts, () => {
   const h = harness();
   const scope = h.el('hud-scope');
@@ -1303,5 +1331,35 @@ test('lean lock card: LEAN_LOCKED shows "Peek & fire is locked" with the guest l
   assert.equal(h.text('hud-hint__unlock'), 'Unlock it from the pause menu: invite friends, watch ads or support the game');
   const forbidden = h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL || name === EV.UI_REQUEST_POINTER_LOCK);
   assert.deepEqual(forbidden, [], 'the card never opens a panel or touches the pointer lock');
+  h.ok();
+});
+
+test('lean lock card priority (I4): under the cook meter, above spawn protection, live phase only, never while dead', opts, () => {
+  const h = harness();
+  const active = () => h.el('hud-hints').querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
+  const s = h.game.state;
+  h.emit(EV.LEAN_LOCKED, {});
+  h.frames(1);
+  assert.deepEqual(active(), ['leanlocked']);
+  s.spawnProt = 1;
+  h.frames(1);
+  assert.deepEqual(active(), ['leanlocked'], 'above spawn protection');
+  s.equipPhase = EQUIP_PHASE.COOK;
+  s.equipKind = EQUIP_KIND.LETHAL;
+  s.cookTimer = 1;
+  h.frames(1);
+  assert.deepEqual(active(), ['cook'], 'the cook meter (a live grenade in hand) wins');
+  s.equipPhase = EQUIP_PHASE.NONE;
+  s.spawnProt = 0;
+  h.game.view.alive = false;
+  h.emit(EV.LEAN_LOCKED, {});
+  h.frames(1);
+  assert.deepEqual(active(), [], 'never while dead');
+  h.game.view.alive = true;
+  h.game.phase = PHASE.PREROUND;
+  h.emit(EV.LEAN_LOCKED, {});
+  h.frames(1);
+  assert.deepEqual(active(), [], 'never outside the live phase');
+  h.game.phase = PHASE.LIVE;
   h.ok();
 });

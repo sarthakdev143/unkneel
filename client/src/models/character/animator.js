@@ -54,6 +54,8 @@ export function createAnimator(soldier) {
   /** Smoothed inputs shared by the layers. */
   const S = {
     x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND,
+    // Peek & fire: the view's lean (already interpolated), -1 left .. 1 right.
+    lean: 0,
     time: 0, mvx: 0, mvz: 0, speed: 0, dyaw: 0, crouch: 0, crouchIn: 0, sprint: 0, slide: 0, slideIn: 0, sliding: false, air: 0, airborne: false, aim: 0, switching: false,
     // Timers and memories live here, not in closure variables: a float in a closure slot is
     // re-boxed on every write, a float in an object field is updated in place.
@@ -338,6 +340,7 @@ export function createAnimator(soldier) {
       S.vx = view.vx || 0;
       S.vy = view.vy || 0;
       S.vz = view.vz || 0;
+      S.lean = view.lean || 0;
       S.flags = view.flags === undefined ? PFLAG.ALIVE | PFLAG.ON_GROUND : view.flags;
       if (view.weaponId && view.weaponId !== weaponId) setWeapon(view.weaponId);
       if (death.active) return;

@@ -253,9 +253,11 @@ export function unpackPlayerState(arr, out = createPlayerState()) {
 export const PLAYER_STATE_WIRE_LENGTH = PLAYER_STATE_FIELDS.reduce((n, f) => n + (f[1] === 'n2' || f[1] === 'w2' ? 2 : 1), 0);
 
 // --------------------------------------------------------- public state ---
-/** @param {PublicPlayerState} p @returns {number[]} [id, flags, x, y, z, yaw, pitch, weapon, health] */
+/** The lean on the wire: hundredths (CONTRACT 4.5). */
+const qLean = (lean) => Math.round((lean || 0) * 100);
+/** @param {PublicPlayerState} p @returns {number[]} [id, flags, x, y, z, yaw, pitch, weapon, health, lean×100] */
 export function packPublicPlayer(p) {
-  return [p.id, p.flags, qPos(p.x), qPos(p.y), qPos(p.z), qAng(p.yaw), qAng(p.pitch), p.weapon, Math.ceil(p.health)];
+  return [p.id, p.flags, qPos(p.x), qPos(p.y), qPos(p.z), qAng(p.yaw), qAng(p.pitch), p.weapon, Math.ceil(p.health), qLean(p.lean)];
 }
 /**
  * Pack the public view of a full state without an intermediate object.
@@ -263,7 +265,7 @@ export function packPublicPlayer(p) {
  * @param {PlayerState} s @param {number} flags playerFlags(s, firing)
  */
 export function packPublicFromState(s, flags) {
-  return [s.id, flags, qPos(s.x), qPos(s.y), qPos(s.z), qAng(s.yaw), qAng(s.pitch), heldWeaponWireIndex(heldWeaponId(s)), Math.ceil(s.health)];
+  return [s.id, flags, qPos(s.x), qPos(s.y), qPos(s.z), qAng(s.yaw), qAng(s.pitch), heldWeaponWireIndex(heldWeaponId(s)), Math.ceil(s.health), qLean(s.lean)];
 }
 /** @param {number[]} a @param {PublicPlayerState} [out] @returns {PublicPlayerState} */
 export function unpackPublicPlayer(a, out = /** @type {any} */ ({})) {
@@ -276,6 +278,7 @@ export function unpackPublicPlayer(a, out = /** @type {any} */ ({})) {
   out.pitch = uAng(a[6]);
   out.weapon = a[7];
   out.health = a[8];
+  out.lean = Number.isFinite(a[9]) ? a[9] / 100 : 0;
   return out;
 }
 

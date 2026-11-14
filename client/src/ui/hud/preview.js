@@ -13,7 +13,7 @@
 //   hud:hints:<reload|low|empty|cook|protect|reloading>   one contextual hint, held still
 //   hud:stamina   the stamina bar over a 12 s loop: drained, winded, refilled at a walk, faded out
 //   hud:stamina:winded   pinned at 15%, winded
-//   hud:hints:leanlocked[:guest]   the peek & fire lock card (an account's line, or a guest's), re-fired
+//   hud:hints:leanlocked[:guest]   the peek & fire lock card (an account's line, or a guest's), a press every 2.5 s
 //   hud:progress[:done]   the live challenge toast (a challenge moving, or completed), re-fired
 // Extra URL params: backdrop=light|busy (a pale or noisy plate under the HUD,
 // to judge legibility), weapon=<id>, anim=<mock script>.

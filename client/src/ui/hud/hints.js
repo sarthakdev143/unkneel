@@ -1,8 +1,7 @@
 // Contextual line under the crosshair. One slot, one message at a time, by
-// priority: peek & fire locked (a lean press), grenade cook meter, spawn
-// protection, reload progress, RELOAD / NO AMMO / LOW AMMO. All derived from
-// the predicted PlayerState each frame, but the lock card, which follows
-// EV.LEAN_LOCKED.
+// priority: grenade cook meter, locked peek & fire, spawn protection, reload
+// progress, RELOAD / NO AMMO / LOW AMMO. All derived from the predicted
+// PlayerState each frame, except the lean line, which follows EV.LEAN_LOCKED.
 
 import { EV } from '../../../../shared/events.js';
 import { RELOAD, EQUIP_PHASE, EQUIP_KIND, SPAWN_PROTECTION, PHASE } from '../../../../shared/constants.js';
@@ -66,7 +65,7 @@ export function createHints(hud) {
 
   const empty = row(el, 'empty');
   h('span', 'hud-hint__text', empty.el, 'No ammo');
-  const swapKey = h('span', 'hud-key', empty.el, 'Q');
+  const swapKey = h('span', 'hud-key', empty.el, 'X');
   h('span', 'hud-hint__sub', empty.el, 'Swap weapon');
   /** The key chips follow the player's bindings (read when a hint appears, not every frame). */
   const syncKeys = () => {
@@ -84,15 +83,16 @@ export function createHints(hud) {
   leanLocked.el.append(createGlyph('lock', 'hud-hint__glyph'));
   h('span', 'hud-hint__text', leanLocked.el, LEAN_LOCKED_TEXT);
   const leanLine = h('span', 'hud-hint__sub hud-hint__unlock', leanLocked.el, '');
-  let leanUntil = 0;
-  let leanPressed = false;
-  hud.on(EV.LEAN_LOCKED, () => {
-    leanPressed = true;
-  });
 
   const rows = [null, cook, protect, reloading, reload, empty, low, leanLocked];
   const nudge = pulse(el, [{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 160 });
   let active = NONE;
+  /** A locked lean press (core/input): shown from the next frame for LEAN_LOCKED_MS; each press restarts it. */
+  let leanPressed = false;
+  let leanUntil = -Infinity;
+  hud.on(EV.LEAN_LOCKED, () => {
+    leanPressed = true;
+  });
 
   // A dry trigger pull makes the reload / no-ammo line jump once.
   hud.on(EV.LOCAL_DRY_FIRE, () => {
@@ -101,10 +101,10 @@ export function createHints(hud) {
 
   function pick(S) {
     const s = S.state;
-    if (S.now < leanUntil) return LEAN_LOCKED;
     // Only in a live round: before it, the countdown has this place and no weapon works anyway.
     if (!S.alive || !s || S.phase !== PHASE.LIVE) return NONE;
     if (s.equipPhase === EQUIP_PHASE.COOK && s.equipKind === EQUIP_KIND.LETHAL) return COOK;
+    if (S.now < leanUntil) return LEAN_LOCKED;
     if (s.spawnProt > 0) return PROTECT;
     // The rest is about the magazine of the gun in the hands: none with the knife out (S.def null).
     if (!S.def) return NONE;

@@ -146,12 +146,12 @@ test('Esc opens pause only when the browser is not about to drop the pointer loc
   assert.deepEqual(auto.actions, ['pause:true']);
 });
 
-test('weapon slot: 1, 2, Q and the wheel; game code can reset it', () => {
+test('weapon slot: 1, 2, X and the wheel; game code can reset it', () => {
   const h = harness();
   h.lock();
   h.key('Digit2');
   assert.equal(h.input.getDesiredSlot(), 1);
-  h.key('KeyQ');
+  h.key('KeyX');
   assert.equal(h.input.getDesiredSlot(), 0);
   h.canvas.fire('wheel', { deltaY: 100, target: h.canvas });
   assert.equal(h.input.getDesiredSlot(), 1);
@@ -257,7 +257,7 @@ test('toggle aim latched on a gun does not follow the player onto the knife, nor
   assert.equal(g.input.getButtons() & BUTTON.ADS, BUTTON.ADS, 'gun to gun: still aiming');
 });
 
-test('a slot reset on death or spawn puts the sidearm behind Q, not the knife', () => {
+test('a slot reset on death or spawn puts the sidearm behind X, not the knife', () => {
   const h = harness();
   h.lock();
   const press = (code) => {
@@ -268,9 +268,9 @@ test('a slot reset on death or spawn puts the sidearm behind Q, not the knife', 
   assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, 'died with the knife out');
   h.input.resetSlots();
   assert.equal(h.input.getDesiredSlot(), 0, 'the primary');
-  press('KeyQ');
-  assert.equal(h.input.getDesiredSlot(), 1, 'Q after the respawn: the sidearm');
-  press('KeyQ');
+  press('KeyX');
+  assert.equal(h.input.getDesiredSlot(), 1, 'X after the respawn: the sidearm');
+  press('KeyX');
   assert.equal(h.input.getDesiredSlot(), 0);
 });
 
@@ -561,7 +561,7 @@ test('the wheel: up and down are separate keys', () => {
   const h = harness();
   h.lock();
   const d = defaultBindings();
-  assert.deepEqual([d.nextWeapon, d.prevWeapon, d.swap], [['WheelDown'], ['WheelUp'], ['KeyQ']]);
+  assert.deepEqual([d.nextWeapon, d.prevWeapon, d.swap], [['WheelDown'], ['WheelUp'], ['KeyX']]);
   h.canvas.fire('wheel', { deltaY: -120, target: h.canvas });
   assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, 'wheel up is previous: 0 wraps to the knife');
   h.canvas.fire('wheel', { deltaY: -120, target: h.canvas });
@@ -584,7 +584,7 @@ test('the wheel: up and down are separate keys', () => {
   assert.equal(r2.input.getButtons() & BUTTON.RELOAD, 0, 'WheelDown does not reload');
 });
 
-test('3 draws the knife; next and previous cycle primary, sidearm, knife; Q returns to the last one', () => {
+test('3 draws the knife; next and previous cycle primary, sidearm, knife; X returns to the last one', () => {
   const h = harness();
   h.lock();
   const press = (code) => {
@@ -596,10 +596,10 @@ test('3 draws the knife; next and previous cycle primary, sidearm, knife; Q retu
   assert.deepEqual([row.label, row.group, row.keys], ['Melee weapon', 'combat', ['3']]);
   press('Digit3');
   assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, '3 draws the knife');
-  press('KeyQ');
-  assert.equal(h.input.getDesiredSlot(), 0, 'Q: back to the primary it came from');
-  press('KeyQ');
-  assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, 'Q again: the knife');
+  press('KeyX');
+  assert.equal(h.input.getDesiredSlot(), 0, 'X: back to the primary it came from');
+  press('KeyX');
+  assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, 'X again: the knife');
   // Next and previous on keys too (the wheel keeps a gap between two changes).
   h.input.setBinding('nextWeapon', 1, 'KeyN');
   h.input.setBinding('prevWeapon', 1, 'KeyB');
@@ -607,8 +607,8 @@ test('3 draws the knife; next and previous cycle primary, sidearm, knife; Q retu
   const walk = (code) => [0, 1, 2, 3].map(() => (press(code), h.input.getDesiredSlot()));
   assert.deepEqual(walk('KeyN'), [1, KNIFE_SLOT, 0, 1], 'next: primary, sidearm, knife, primary');
   assert.deepEqual(walk('KeyB'), [0, KNIFE_SLOT, 1, 0], 'previous: the other way round');
-  press('KeyQ');
-  assert.equal(h.input.getDesiredSlot(), 1, 'Q after cycling: the slot held just before');
+  press('KeyX');
+  assert.equal(h.input.getDesiredSlot(), 1, 'X after cycling: the slot held just before');
   press('Digit3');
   h.canvas.fire('wheel', { deltaY: 120, target: h.canvas });
   assert.equal(h.input.getDesiredSlot(), 0, 'wheel down from the knife wraps to the primary');
@@ -642,17 +642,17 @@ test('swap is the last slot used', () => {
   const h = harness();
   h.lock();
   h.key('Digit2');
-  h.key('KeyQ');
-  h.up('KeyQ');
+  h.key('KeyX');
+  h.up('KeyX');
   assert.equal(h.input.getDesiredSlot(), 0);
-  h.key('KeyQ');
+  h.key('KeyX');
   assert.equal(h.input.getDesiredSlot(), 1);
 });
 
 test('stored bindings with the old Wheel code migrate: on swap it is dropped; elsewhere the keyboard keys stay and the wheel fills what is left', () => {
-  // swap (the old default): exactly as before. The Wheel goes and next / previous weapon get the wheel.
+  // swap (the old default): the Wheel goes, swap moves to X (lean took Q) and next / previous weapon get the wheel.
   const m = cleanBindings({ swap: ['KeyQ', 'Wheel'] });
-  assert.deepEqual([m.swap, m.nextWeapon, m.prevWeapon], [['KeyQ'], ['WheelDown'], ['WheelUp']]);
+  assert.deepEqual([m.swap, m.nextWeapon, m.prevWeapon], [['KeyX'], ['WheelDown'], ['WheelUp']]);
   const q = cleanBindings({ swap: ['Wheel'] });
   assert.deepEqual([q.swap, q.nextWeapon, q.prevWeapon], [[], ['WheelDown'], ['WheelUp']]);
   // A custom Wheel never costs a keyboard key: the action's other keys first, in their stored order, then
@@ -666,7 +666,7 @@ test('stored bindings with the old Wheel code migrate: on swap it is dropped; el
   assert.deepEqual(cleanBindings({ jump: ['Wheel', 'WheelUp'] }).jump, ['WheelUp', 'WheelDown'], 'no direction twice');
   // A custom Wheel on one action withholds the wheel defaults from both, even next to a swap Wheel.
   const two = cleanBindings({ swap: ['KeyQ', 'Wheel'], crouch: ['KeyC', 'Wheel'] });
-  assert.deepEqual([two.swap, two.crouch, two.nextWeapon, two.prevWeapon], [['KeyQ'], ['KeyC', 'WheelDown'], [], []]);
+  assert.deepEqual([two.swap, two.crouch, two.nextWeapon, two.prevWeapon], [['KeyX'], ['KeyC', 'WheelDown'], [], []]);
   // Without a custom Wheel only the direction another action already holds is withheld.
   const r = cleanBindings({ reload: ['KeyR', 'WheelUp'] });
   assert.deepEqual([r.reload, r.nextWeapon, r.prevWeapon], [['KeyR', 'WheelUp'], ['WheelDown'], []]);
@@ -720,6 +720,151 @@ test('cycleSlot wraps', () => {
   assert.equal(cycleSlot(1, 1, 2), 0);
   assert.equal(cycleSlot(0, -1, 2), 1);
   assert.equal(cycleSlot(0, -1, 3), 2);
+});
+
+// -------------------------------------------------------------------- lean ---
+const LEAN_L = BUTTON.LEAN_LEFT;
+const LEAN_R = BUTTON.LEAN_RIGHT;
+const LEANS = LEAN_L | LEAN_R;
+
+test('lean: Q and E hold the lean bits, X is swap', () => {
+  const d = defaultBindings();
+  assert.deepEqual([d.leanLeft, d.leanRight, d.swap], [['KeyQ'], ['KeyE'], ['KeyX']]);
+  const h = harness();
+  h.lock();
+  const rows = h.input.getBindings();
+  const row = (action) => rows.find((r) => r.action === action);
+  assert.deepEqual([row('leanLeft').label, row('leanLeft').group, row('leanLeft').keys], ['Lean left', 'move', ['Q']]);
+  assert.deepEqual([row('leanRight').label, row('leanRight').keys], ['Lean right', ['E']]);
+  h.key('KeyQ');
+  assert.equal(h.input.getButtons() & LEANS, LEAN_L, 'Q held: lean left');
+  assert.equal(h.input.getButtons() & LEANS, LEAN_L, 'held, it stays');
+  h.up('KeyQ');
+  assert.equal(h.input.getButtons() & LEANS, 0, 'let go: no lean');
+  h.key('KeyE');
+  assert.equal(h.input.getButtons() & LEANS, LEAN_R, 'E held: lean right');
+  h.up('KeyE');
+  h.key('Digit2');
+  h.up('Digit2');
+  h.key('KeyX');
+  h.up('KeyX');
+  assert.equal(h.input.getDesiredSlot(), 0, 'X goes back to the weapon before');
+});
+
+test('lean toggle: a press latches a side, the same key comes back, the other switches; sprint, death and leaving game mode clear it, a jump does not', () => {
+  const h = harness({ settings: { leanToggle: true } });
+  h.lock();
+  const tap = (code) => {
+    h.key(code);
+    h.up(code);
+  };
+  const lean = () => h.input.getButtons() & LEANS;
+  tap('KeyQ');
+  assert.deepEqual([lean(), lean()], [LEAN_L, LEAN_L], 'latched after the release');
+  tap('KeyQ');
+  assert.equal(lean(), 0, 'the same key comes back to the centre');
+  tap('KeyQ');
+  tap('KeyE');
+  assert.deepEqual([lean(), lean()], [LEAN_R, LEAN_R], 'the other key switches sides');
+  // A key held down in toggle mode adds nothing: the latch decides.
+  h.key('KeyQ');
+  assert.equal(lean(), LEAN_L, 'Q pressed and held: switched to the left');
+  h.input.getButtons();
+  assert.equal(lean(), LEAN_L);
+  h.up('KeyQ');
+  assert.equal(lean(), LEAN_L, 'let go: still latched');
+  h.key('ShiftLeft');
+  assert.equal(lean(), 0, 'a sprint press clears it');
+  h.up('ShiftLeft');
+  tap('KeyE');
+  assert.equal(lean(), LEAN_R);
+  h.events.emit(EV.LOCAL_DIED, {});
+  assert.equal(lean(), 0, 'death clears it');
+  tap('KeyE');
+  assert.equal(lean(), LEAN_R);
+  h.events.emit(EV.UI_PANEL_CHANGED, { blocking: true });
+  assert.equal(h.input.getMode(), 'ui');
+  h.events.emit(EV.UI_PANEL_CHANGED, { blocking: false });
+  h.lock();
+  assert.equal(h.input.getMode(), 'game');
+  assert.equal(lean(), 0, 'leaving game mode clears it');
+  tap('KeyE');
+  tap('Space');
+  assert.deepEqual([lean(), lean()], [LEAN_R, LEAN_R], 'a jump keeps it');
+});
+
+test('lean and sprint: a lean press ends tap-sprint and a pending tactical request', () => {
+  const h = harness();
+  h.lock();
+  h.key('KeyW');
+  h.key('ShiftLeft');
+  h.up('ShiftLeft');
+  assert.ok(h.input.getButtons() & BUTTON.SPRINT, 'tap-sprint on');
+  h.key('ShiftLeft');
+  h.up('ShiftLeft');
+  assert.ok(h.input.getButtons() & BUTTON.TAC_SPRINT, 'a tactical request pending');
+  h.key('KeyQ');
+  const b = h.input.getButtons();
+  assert.equal(b & (BUTTON.SPRINT | BUTTON.TAC_SPRINT), 0, 'the lean press ends both');
+  assert.equal(b & LEANS, LEAN_L);
+  h.up('KeyQ');
+  assert.equal(h.input.getButtons() & BUTTON.SPRINT, 0, 'and the sprint stays off');
+});
+
+test('lean locked: a press says so once and changes nothing else', () => {
+  const h = harness({ game: { canLean: () => false } });
+  h.lock();
+  const locked = [];
+  h.events.on(EV.LEAN_LOCKED, (p) => locked.push(p));
+  h.key('KeyW');
+  h.key('ShiftLeft');
+  h.up('ShiftLeft');
+  assert.ok(h.input.getButtons() & BUTTON.SPRINT);
+  h.key('KeyQ');
+  h.up('KeyQ');
+  h.key('KeyQ');
+  h.up('KeyQ');
+  assert.equal(locked.length, 2, 'once per press');
+  assert.deepEqual(locked[0], {});
+  assert.ok(h.input.getButtons() & BUTTON.SPRINT, 'the sprint latch survives');
+  // Toggle mode: nothing latches either.
+  const t = harness({ settings: { leanToggle: true }, game: { canLean: () => false } });
+  t.lock();
+  t.key('KeyE');
+  t.up('KeyE');
+  assert.deepEqual([t.input.getButtons() & LEANS, t.input.getButtons() & LEANS], [0, 0]);
+  // Allowed (canLean true, or no game at all): no hint.
+  const a = harness({ game: { canLean: () => true } });
+  a.lock();
+  let said = 0;
+  a.events.on(EV.LEAN_LOCKED, () => said++);
+  a.key('KeyE');
+  assert.equal(a.input.getButtons() & LEANS, LEAN_R);
+  assert.equal(said, 0);
+});
+
+test('stored bindings from before lean: swap leaves Q only when it was the old default and X is free; the leans take Q and E unless taken', () => {
+  const rows = [
+    [{ swap: ['KeyQ'] }, ['KeyX'], ['KeyQ'], ['KeyE']],
+    [{ swap: ['KeyQ', 'Wheel'] }, ['KeyX'], ['KeyQ'], ['KeyE']],
+    [{ swap: ['KeyG'], lethal: ['KeyH'] }, ['KeyG'], ['KeyQ'], ['KeyE']],
+    [{ swap: ['KeyQ'], melee: ['KeyX'] }, ['KeyQ'], [], ['KeyE']],
+    [{ swap: ['KeyQ'], reload: ['KeyR', 'KeyE'] }, ['KeyX'], ['KeyQ'], []],
+    [{ leanLeft: [], swap: ['KeyQ'] }, ['KeyQ'], [], ['KeyE']],
+  ];
+  for (const [stored, swap, leanLeft, leanRight] of rows) {
+    const m = cleanBindings(stored);
+    assert.deepEqual([m.swap, m.leanLeft, m.leanRight], [swap, leanLeft, leanRight], JSON.stringify(stored));
+    assert.deepEqual(cleanBindings(m), m, `${JSON.stringify(stored)}: a second pass changes nothing`);
+  }
+  // A full profile saved before lean (the old defaults) moves swap to X and gets Q / E, with no conflict.
+  const old = defaultBindings();
+  delete old.leanLeft;
+  delete old.leanRight;
+  old.swap = ['KeyQ'];
+  const m = cleanBindings(old);
+  assert.deepEqual([m.swap, m.leanLeft, m.leanRight], [['KeyX'], ['KeyQ'], ['KeyE']]);
+  assert.deepEqual(bindingConflicts(m), {});
 });
 
 test('zoom: the wheel zooms while scoped and keeps the weapon; otherwise it switches as before', () => {

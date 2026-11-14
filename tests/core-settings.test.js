@@ -23,12 +23,17 @@ test('defaults cover every key of the Settings typedef', () => {
   const { settings } = make();
   assert.deepEqual(SETTING_KEYS, [
     'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
-    'muted', 'quality', 'adsToggle', 'crouchToggle', 'showFps', 'showPing', 'sprintToggle', 'enemyHighlight', 'enemyColor',
+    'muted', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'sprintToggle', 'enemyHighlight', 'enemyColor',
     'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',
     'scopeSurround', 'bindings',
   ]);
   const all = settings.getAll();
+  assert.equal(all.leanToggle, false, 'hold to lean by default');
+  settings.set('leanToggle', true);
+  assert.equal(settings.get('leanToggle'), true);
+  settings.set('leanToggle', 'yes');
+  assert.equal(settings.get('leanToggle'), false, 'anything but a boolean is the default');
   assert.equal(all.enemyColor, 'red', 'the outline is red unless a player picks a colour they can see better');
   settings.set('enemyColor', 'yellow');
   assert.equal(settings.get('enemyColor'), 'yellow');

@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx } from '../client/src/game/dev/harness.js';
 import { EV } from '../shared/events.js';
-import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION, KNIFE_SLOT, RAY, MELEE_KIND } from '../shared/constants.js';
+import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION, KNIFE_SLOT, RAY, MELEE_KIND, MOVE } from '../shared/constants.js';
+import { getEyePos } from '../shared/pose.js';
 import { EQUIPMENT, WEAPONS, meleeParams } from '../shared/weapons.js';
 import { adsFov, zoomedFov } from '../shared/ballistics.js';
 import { angleDiff } from '../shared/math.js';
@@ -69,6 +70,7 @@ test('offline: a room, a LIVE match and the local player at ALPHA spawn 0, witho
   assert.equal(game.getRoom().code, 'LOCAL');
   assert.equal(game.getLocalId(), 1);
   assert.equal(game.isHost(), true);
+  assert.equal(game.canLean(), true, 'offline, peek & fire is always allowed');
   assert.ok(game.getSelectableMaps().length > 0);
   o.run(2);
   const sp = mapDef.spawns.alpha[0];
@@ -125,6 +127,25 @@ test('offline &moving: enemy targets strafe side to side near their spawn, throu
     else assert.equal(reach.get(s.id), 0, `teammate ${s.id} stands still`);
   }
   assert.ok(moving > 0, 'the views carry the velocity (the soldiers animate a walk)');
+});
+
+test('offline: leaning moves the eye along the right vector and the shot leaves from it', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  o.run(40); // weapon draw
+  o.run(30, BUTTON.LEAN_RIGHT);
+  const s = game.getLocalState();
+  const view = game.getLocalView();
+  assert.equal(s.lean, 1, 'a full lean in the open');
+  assert.equal(view.lean, 1);
+  const eye = getEyePos({ x: 0, y: 0, z: 0 }, s);
+  assert.ok(Math.abs(view.x - eye.x) < 1e-9 && Math.abs(view.z - eye.z) < 1e-9, `the camera eye is the sim's leaned eye: (${view.x}, ${view.z}) vs (${eye.x}, ${eye.z})`);
+  assert.ok(Math.abs(view.y - s.y - (MOVE.EYE_STAND - MOVE.LEAN_DROP)) < 1e-9, `standing still, the eye height is EYE_STAND - LEAN_DROP: ${view.y - s.y}`);
+  assert.ok(Math.hypot(view.x - s.x, view.z - s.z) > 0.37, 'it is off to the side');
+  o.run(1, BUTTON.LEAN_RIGHT | BUTTON.FIRE);
+  const fire = h.last(EV.LOCAL_FIRE);
+  assert.ok(fire, 'it fired');
+  assert.ok(Math.abs(fire.ox - view.x) < 1e-6 && Math.abs(fire.oz - view.z) < 1e-6, `the shot leaves from the leaned eye: (${fire.ox}, ${fire.oz}) vs (${view.x}, ${view.z})`);
 });
 
 test('offline: dummies take damage, die, respawn; teammates and the protected are safe', { skip: needSim }, async () => {

@@ -9,7 +9,7 @@ import { spreadDirection, computeDamage, explosionDamage, flashEffect, meleeDama
 import { createBulletTrace, createRayHit, traceDamageMul } from '../shared/sim/world.js';
 import { rayVsPlayer, rayNearPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { createProjectile, launchProjectile, createProjectileOut, stepProjectile } from '../shared/sim/projectiles.js';
-import { getEyePos, chestHeight, headHeight } from '../shared/pose.js';
+import { getEyePos, zoneCenter } from '../shared/pose.js';
 import { dirFromAngles } from '../shared/math.js';
 import { killPlayer, logDamage } from './scoring.js';
 import { BLAST_AVOID_MS } from './spawns.js';
@@ -18,8 +18,10 @@ const _dir = { x: 0, y: 0, z: -1 };
 const _trace = createBulletTrace();
 const _hit = createPlayerHit();
 const _ray = createRayHit();
-const _pose = { x: 0, y: 0, z: 0, crouchT: 0, yaw: 0, alive: false };
+const _pose = { x: 0, y: 0, z: 0, crouchT: 0, yaw: 0, lean: 0, alive: false };
 const _eye = { x: 0, y: 0, z: 0 };
+const _chest = { x: 0, y: 0, z: 0 };
+const _headPt = { x: 0, y: 0, z: 0 };
 const _knife = { index: -1, x: 0, y: 0, z: 0, dist: 0 };
 const _flash = { intensity: 0, duration: 0 };
 const _projOut = createProjectileOut();
@@ -34,6 +36,7 @@ const _ty = new Float64Array(SLOTS);
 const _tz = new Float64Array(SLOTS);
 const _tCrouch = new Float64Array(SLOTS);
 const _tYaw = new Float64Array(SLOTS);
+const _tLean = new Float64Array(SLOTS);
 const _dmg = new Float64Array(SLOTS);
 const _bestDmg = new Float64Array(SLOTS);
 const _zone = new Int8Array(SLOTS);
@@ -66,12 +69,14 @@ function gatherTargets(match, shooter, rewindTime) {
       _tz[n] = _pose.z;
       _tCrouch[n] = _pose.crouchT;
       _tYaw[n] = _pose.yaw;
+      _tLean[n] = _pose.lean;
     } else {
       _tx[n] = t.x;
       _ty[n] = t.y;
       _tz[n] = t.z;
       _tCrouch[n] = t.crouchT;
       _tYaw[n] = t.yaw;
+      _tLean[n] = t.lean;
     }
     _targets[n] = target;
     _dmg[n] = 0;
@@ -115,7 +120,7 @@ export function resolveShot(match, shooter, shot, rewindTime) {
     let bestZone = ZONE.NONE;
     for (let k = 0; k < count; k++) {
       if (!rayNearPlayer(ox, oy, oz, dx, dy, dz, bestT, _tx[k], _ty[k], _tz[k])) continue;
-      if (rayVsPlayer(ox, oy, oz, dx, dy, dz, bestT, _tx[k], _ty[k], _tz[k], _tCrouch[k], _hit) && _hit.t < bestT) {
+      if (rayVsPlayer(ox, oy, oz, dx, dy, dz, bestT, _tx[k], _ty[k], _tz[k], _tCrouch[k], _hit, _tYaw[k], _tLean[k]) && _hit.t < bestT) {
         bestT = _hit.t;
         best = k;
         bestZone = _hit.zone;
@@ -223,18 +228,21 @@ function fragOne(match, p, eq, target, cy) {
   const t = target.state;
   if (!t.alive) return;
   const world = match.world;
-  const chestY = t.y + chestHeight(t.crouchT);
-  const ddx = t.x - p.x;
-  const ddy = chestY - cy;
-  const ddz = t.z - p.z;
+  // The chest and head points of the body as it is, leaned or not (5.5): a lean out past cover
+  // exposes them, a lean in behind it hides them.
+  zoneCenter(_chest, t.x, t.y, t.z, t.crouchT, ZONE.TORSO, t.yaw, t.lean);
+  const ddx = _chest.x - p.x;
+  const ddy = _chest.y - cy;
+  const ddz = _chest.z - p.z;
   const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
   if (dist >= eq.radius) return;
   let open = 0;
   if (world.lineOfSight(p.x, cy, p.z, t.x, t.y + 0.2, t.z)) open++;
-  if (world.lineOfSight(p.x, cy, p.z, t.x, chestY, t.z)) open++;
-  if (world.lineOfSight(p.x, cy, p.z, t.x, t.y + headHeight(t.crouchT), t.z)) open++;
+  if (world.lineOfSight(p.x, cy, p.z, _chest.x, _chest.y, _chest.z)) open++;
+  zoneCenter(_headPt, t.x, t.y, t.z, t.crouchT, ZONE.HEAD, t.yaw, t.lean);
+  if (world.lineOfSight(p.x, cy, p.z, _headPt.x, _headPt.y, _headPt.z)) open++;
   const amount = Math.round(explosionDamage(eq, dist, open / 3));
-  if (amount > 0) applyDamage(match, target, p.owner, amount, 'frag', ZONE.NONE, t.x, chestY, t.z, p.x, cy, p.z);
+  if (amount > 0) applyDamage(match, target, p.owner, amount, 'frag', ZONE.NONE, _chest.x, _chest.y, _chest.z, p.x, cy, p.z);
 }
 
 /**

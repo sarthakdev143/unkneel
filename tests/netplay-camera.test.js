@@ -12,6 +12,7 @@ import { MOVE, PITCH_LIMIT, RAY, SOLID } from '../shared/constants.js';
 import { WEAPONS, WEAPON_IDS, MELEE } from '../shared/weapons.js';
 import { loadMap, MAP_IDS } from '../shared/maps/index.js';
 import { verticalFov } from '../shared/ballistics.js';
+import { leanRoll } from '../shared/pose.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -820,6 +821,30 @@ test('rig: cinematic in the menu, first person in a match, free camera on reques
   h.rig.setFree(null);
   h.step();
   assert.equal(h.rig.getMode(), 'first');
+});
+
+test('rig: first person rolls with the lean, toward the leaning side', () => {
+  const h = rigHarness();
+  h.state.app = 'live';
+  h.view.yaw = 0.7;
+  h.view.pitch = -0.2;
+  h.step();
+  assert.equal(h.rig.getMode(), 'first');
+  assert.equal(h.camera.rotation.z, 0, 'no lean: no roll');
+  h.view.lean = 1;
+  h.step();
+  assert.equal(h.camera.rotation.z, leanRoll(1));
+  assert.ok(h.camera.rotation.z < 0, 'a right lean rolls negative (the right side down)');
+  h.view.lean = -1;
+  h.step();
+  assert.ok(h.camera.rotation.z > 0);
+  assert.equal(h.camera.rotation.z, leanRoll(-1));
+  h.view.lean = 0.5;
+  h.step();
+  assert.equal(h.camera.rotation.z, leanRoll(0.5));
+  // Position, pitch and yaw are the view's, untouched by the roll.
+  assert.deepEqual([h.camera.position.x, h.camera.position.y, h.camera.position.z], [0, 1.62, 0]);
+  assert.deepEqual([h.camera.rotation.x, h.camera.rotation.y], [-0.2, 0.7]);
 });
 
 test('rig: first person draws worldFov and reports aimFov as LocalView.scopeFov', () => {

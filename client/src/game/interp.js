@@ -91,7 +91,7 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
     if (!r) {
       r = {
         /** @type {RemotePlayerView} */
-        view: { id, name: '', team: 0, isBot: false, enemy: true, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: 0, weaponId: WEAPON_IDS[0], health: 0 },
+        view: { id, name: '', team: 0, isBot: false, enemy: true, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: 0, weaponId: WEAPON_IDS[0], health: 0, lean: 0 },
         dead: false,
         spawnAt: 0,
         minTime: 0,
@@ -303,6 +303,7 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
         z = lerp(pa.z, pb.z, t);
         v.yaw = lerpAngle(pa.yaw, pb.yaw, t);
         v.pitch = lerp(pa.pitch, pb.pitch, t);
+        v.lean = lerp(pa.lean || 0, pb.lean || 0, t);
         const inv = span > 0 ? 1000 / span : 0;
         v.vx = (pb.x - pa.x) * inv;
         v.vy = (pb.y - pa.y) * inv;
@@ -328,6 +329,7 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
         z = pa.z + vz * lead;
         v.yaw = pa.yaw;
         v.pitch = pa.pitch;
+        v.lean = pa.lean || 0;
         v.vx = held ? 0 : vx;
         v.vy = held ? 0 : vy;
         v.vz = held ? 0 : vz;

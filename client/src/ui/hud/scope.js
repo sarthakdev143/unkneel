@@ -7,6 +7,7 @@
 
 import { SCOPE_LENS, SCOPE_SURROUND } from '../../../../shared/scope.js';
 import { EV } from '../../../../shared/events.js';
+import { leanRoll } from '../../../../shared/pose.js';
 import { h, svg, flag, opacityCell, textCell, strCache, translateX, translateY } from './util.js';
 
 /** Lens radius as a fraction of the canvas height, and the limit of the vignette's drift. */
@@ -17,6 +18,13 @@ const SWAY = { x: 0, y: 0 };
 const READOUT_HOLD = 1.2;
 const READOUT_FADE = 0.25;
 const zoomText = strCache((zoom) => `${zoom}×`);
+/**
+ * Peek & fire: the camera rolls leanRoll(view.lean) into a lean, and the lens picture with it. The
+ * reticle turns by the same angle (in tenths of a degree, so a steady lean writes nothing) to stay
+ * on the picture; the veil, ring and vignette are circles about the lens centre and need no turn.
+ */
+const reticleTransform = strCache((tenths) => (tenths === 0 ? '' : `translateX(-50%) rotate(${tenths / 10}deg)`));
+const DEG_TENTHS = 1800 / Math.PI;
 
 /** Reticle in a 1000 unit box (the canvas height) centred on the origin. */
 function buildReticle(parent) {
@@ -61,7 +69,8 @@ export function createScope(hud) {
   const driftY = h('div', 'hud-scope__drift', driftX);
   h('div', 'hud-scope__vignette', driftY);
   h('div', 'hud-scope__ring', body);
-  buildReticle(body);
+  const reticle = buildReticle(body);
+  let rollTenths = 0;
   const readout = h('div', 'hud-scope__zoom', body);
   const setZoomText = textCell(readout, '');
   const blink = h('div', 'hud-scope__blink', el);
@@ -111,6 +120,11 @@ export function createScope(hud) {
         setReadout(0);
       }
       if (amount <= 0) return;
+      const roll = Math.round(leanRoll(S.view.lean || 0) * DEG_TENTHS);
+      if (roll !== rollTenths) {
+        rollTenths = roll;
+        reticle.style.transform = reticleTransform(roll);
+      }
       const r = Math.round(S.h * LENS);
       if (r !== lensPx) {
         lensPx = r;
