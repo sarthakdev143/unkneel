@@ -73,6 +73,9 @@ export function createKnifeTrail(parent) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    // A transparent double-sided material is otherwise drawn in two passes (back, then front),
+    // each re-resolving its program: one pass is enough for an additive ribbon.
+    forceSinglePass: true,
     fog: false,
   });
   material.name = 'viewmodel:knife-trail';

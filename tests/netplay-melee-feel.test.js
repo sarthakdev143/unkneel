@@ -1,0 +1,95 @@
+// The local knife strike's own prediction (CONTRACT 7.6, 9.8): the shared meleeTarget against the
+// interpolated remote players, else the world, so the hit-stop and the camera kick land on the
+// strike frame instead of a round trip later; the server's answer kicks only when the
+// prediction did not, and only while the swing is still on.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MapBuilder } from '../shared/maps/builder.js';
+import { createWorld } from '../shared/sim/world.js';
+import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
+import { HIT_KIND, MELEE_KIND, KNIFE_SLOT, PFLAG } from '../shared/constants.js';
+import { meleeParams } from '../shared/weapons.js';
+import { createMeleeFeel, knifeKickYaw } from '../client/src/game/meleeFeel.js';
+
+/** A pad with a wall 1 m to the east (+X) of the origin. */
+function pad() {
+  const b = new MapBuilder({ id: 'mf_pad', name: 'Pad', blurb: 'Flat pad with one wall for the melee feel tests.' });
+  b.bounds([-20, -0.5, -20], [20, 12, 20]);
+  b.ground('concrete');
+  b.box([1, 0, -3], [1.4, 3, 3], 'concrete');
+  b.seal();
+  return createWorld(b.finish({ minTeamSpawns: 0, minFfaSpawns: 0 }));
+}
+
+/** A game with the local player at the origin facing `yaw`, holding the knife mid-swing of `kind`, and these remote views. */
+function game(views, yaw = 0, kind = MELEE_KIND.SLASH) {
+  const cur = createPlayerState(1);
+  resetForSpawn(cur, 0, 0, 0, yaw, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  cur.slot = KNIFE_SLOT;
+  cur.meleeKind = kind;
+  const p = meleeParams(kind);
+  cur.meleeTimer = p.cooldown - p.strikeDelay;
+  const kicks = [];
+  const g = {
+    ctx: { world: pad() },
+    remotes: { views },
+    rig: { feel: { kick: (pitch, yawDeg) => kicks.push([pitch, yawDeg]) }, getMode: () => 'first' },
+    local: { cur, hasEntity: () => true },
+  };
+  return { g, cur, kicks, feel: createMeleeFeel(g) };
+}
+const body = (x, z, more = {}) => ({ id: 2, alive: true, enemy: true, x, y: 0, z, flags: PFLAG.ALIVE, ...more });
+
+test('melee feel: a body in reach is a predicted hit that kicks once; the confirmation adds nothing', () => {
+  // Facing -Z (yaw 0): an enemy 1.2 m ahead.
+  const { cur, kicks, feel } = game([body(0, -1.2)]);
+  feel.onStart();
+  assert.equal(feel.onStrike(cur), HIT_KIND.PLAYER);
+  assert.deepEqual(kicks, [[1.2, knifeKickYaw(MELEE_KIND.SLASH, true)]]);
+  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
+  assert.equal(kicks.length, 1, 'the server agreeing does not kick again');
+});
+
+test('melee feel: the world in reach is a predicted hit; nobody and nothing is a miss', () => {
+  // Facing +X (yaw -PI/2): the wall 1 m away.
+  const wall = game([], -Math.PI / 2);
+  wall.feel.onStart();
+  assert.equal(wall.feel.onStrike(wall.cur), HIT_KIND.WORLD);
+  assert.equal(wall.kicks.length, 1);
+  // Facing -Z with nobody there; a teammate and a dead enemy do not count.
+  const empty = game([body(0, -1.2, { enemy: false }), body(0.2, -1, { alive: false })]);
+  empty.feel.onStart();
+  assert.equal(empty.feel.onStrike(empty.cur), HIT_KIND.NONE);
+  assert.equal(empty.kicks.length, 0, 'a miss kicks nothing');
+  // Out of reach.
+  const far = game([body(0, -4)]);
+  far.feel.onStart();
+  assert.equal(far.feel.onStrike(far.cur), HIT_KIND.NONE);
+});
+
+test('melee feel: when the prediction missed, the server\'s hit still kicks, but only for this swing and while it is on', () => {
+  const { cur, kicks, feel } = game([]);
+  feel.onStart();
+  assert.equal(feel.onStrike(cur), HIT_KIND.NONE);
+  feel.onConfirmed({ local: true, hit: HIT_KIND.NONE, kind: MELEE_KIND.SLASH });
+  assert.equal(kicks.length, 0, 'a confirmed miss kicks nothing');
+  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.STAB });
+  assert.equal(kicks.length, 0, 'an answer about another kind of swing is stale');
+  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
+  assert.equal(kicks.length, 1, 'the server saw the hit the prediction missed');
+  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
+  assert.equal(kicks.length, 1, 'once per swing');
+  // A new swing whose answer arrives after it is over: dropped.
+  feel.onStart();
+  feel.onStrike(cur);
+  cur.meleeTimer = meleeParams(MELEE_KIND.SLASH).cooldown - meleeParams(MELEE_KIND.SLASH).swingTime - 0.01;
+  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
+  assert.equal(kicks.length, 1, 'too late to kick');
+});
+
+test('melee feel: the kick follows the blade', () => {
+  assert.ok(knifeKickYaw(MELEE_KIND.SLASH, true) > 0, 'the slash runs right to left');
+  assert.ok(knifeKickYaw(MELEE_KIND.QUICK, true) > 0, 'so does V with the knife out');
+  assert.ok(knifeKickYaw(MELEE_KIND.QUICK, false) < 0, 'V from a gun swings left to right');
+  assert.equal(knifeKickYaw(MELEE_KIND.STAB, true), 0, 'a stab goes straight in');
+});

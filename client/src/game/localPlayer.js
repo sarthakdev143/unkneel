@@ -5,7 +5,7 @@
 // aim.js (view angles) and prediction.js (cmd ring, replay).
 
 import { EV } from '../../../shared/events.js';
-import { DT, PHASE, MAX_STEPS_PER_FRAME, MAX_CMDS_PER_MESSAGE } from '../../../shared/constants.js';
+import { DT, PHASE, MAX_STEPS_PER_FRAME, MAX_CMDS_PER_MESSAGE, HIT_KIND } from '../../../shared/constants.js';
 import { lerp, smoothstep } from '../../../shared/math.js';
 import { currentSpread } from '../../../shared/sim/weaponSim.js';
 import { copyPlayerState, heldGunDef, heldWeaponId } from '../../../shared/playerState.js';
@@ -65,6 +65,14 @@ export function createLocalPlayer(g) {
       g.counters.shots += 1;
     } else if (name === EV.FOOTSTEP) {
       g.rig.feel.onFootstep();
+    } else if (name === EV.LOCAL_MELEE) {
+      // The strike guesses what it meets (meleeFeel.js): the kick lands now, and the viewmodel's
+      // hit-stop reads the guess as `hit`, a round trip before the server's answer.
+      payload.kind = cur.meleeKind;
+      if (payload.stage === 'start') {
+        g.melee.onStart();
+        payload.hit = HIT_KIND.NONE;
+      } else payload.hit = g.melee.onStrike(cur);
     }
     g.emit(name, payload);
   }

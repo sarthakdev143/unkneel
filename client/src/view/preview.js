@@ -6,7 +6,8 @@
 //   viewmodel:knife          the knife (weapon 3) looping its combo: draw flip, a slash that lands,
 //                            a slash at nothing, a stab that kills (hit-stop, trail, finisher)
 //   viewmodel:knife:slash    one knife script looping: draw, idle, slash, stab, kill, slashkill,
-//                            miss, quick, combo, walk, sprint, throw, switch
+//                            miss, quick, combo, walk, sprint, sprintstop, sprintslash, throw,
+//                            switch, predicted
 //                            (the camera kick of a hit is the game camera's, not drawn here)
 //
 // Private dev parameters (the owner's harness; the scripted player lives in dev/driver.js):
@@ -29,7 +30,8 @@ const MOCK_TO_SCRIPT = { idle: 'idle', walk: 'walk', sprint: 'sprint', fire: 'fi
 const LOOP_SECONDS = {
   fire: 2, reload_empty: 3.4, ads: 2.4, switch: 2.4, melee: 1.5, throw: 2.6, tap: 1.6,
   knife_draw: 1.2, knife_idle: 4, knife_slash: 1, knife_stab: 1.3, knife_kill: 1.4, knife_slashkill: 1.1, knife_miss: 2,
-  knife_quick: 1.1, knife_combo: 4, knife_walk: 3, knife_sprint: 2.5, knife_throw: 2.6, knife_switch: 2.6,
+  knife_quick: 1.1, knife_combo: 4, knife_walk: 3, knife_sprint: 2.5, knife_sprintstop: 1.8, knife_sprintslash: 1.9,
+  knife_throw: 2.6, knife_switch: 2.6, knife_predicted: 1.2,
 };
 
 function numbers(text) {

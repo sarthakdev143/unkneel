@@ -195,6 +195,108 @@ test('every knife script poses finitely, inside the draw budget and never near t
   }
 });
 
+test('the draw-call count knows that a transparent double-sided material is drawn twice', { skip }, () => {
+  const { driver, vm, rig } = stage('kr7', 'knife_idle');
+  driver.stepTo(0.2, (dt, fr) => vm.update(dt, fr));
+  const base = vm._dev.stats().calls;
+  const geo = new THREE.PlaneGeometry(0.01, 0.01);
+  const twice = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }));
+  rig.add(twice);
+  assert.equal(vm._dev.stats().calls, base + 2, 'two passes');
+  twice.material.forceSinglePass = true;
+  assert.equal(vm._dev.stats().calls, base + 1, 'one when forced into a single pass');
+  twice.removeFromParent();
+  vm.dispose();
+});
+
+/** The knife's frames (camera space) of a script, tick by tick, with the time of its first strike. */
+function knifeRun(script, seconds, during) {
+  const { driver, vm, rig } = stage('kr7', script);
+  const frames = [];
+  let strikeAt = -1;
+  driver.ctx.events.on('local:melee', (p) => {
+    if (p.stage === 'strike' && strikeAt < 0) strikeAt = driver.time;
+  });
+  driver.stepTo(seconds, (dt, fr) => {
+    during?.(driver, strikeAt);
+    vm.update(dt, fr);
+    const knife = rig.children.find((c) => c.name === 'prop:knife');
+    if (knife && knife.visible) frames.push({ time: driver.time, t: strikeAt >= 0 ? driver.time - strikeAt : -1, p: knife.position.clone(), q: knife.quaternion.clone(), tip: new THREE.Vector3(0, 0.003, -0.236).applyQuaternion(knife.quaternion).add(knife.position) });
+  });
+  vm.dispose();
+  return frames;
+}
+/** Frames from the strike on, and how many of them stand still after the first. */
+const afterStrike = (frames) => frames.filter((f) => f.t >= 0);
+function stillFrom(frames) {
+  let n = 0;
+  for (let i = 1; i < frames.length && frames[i].p.distanceTo(frames[i - 1].p) < 1e-7; i++) n++;
+  return n;
+}
+
+test('a predicted hit holds the blade on the strike frame, before any confirmation; the confirmation adds nothing', { skip }, () => {
+  // knife_predicted: the strike's own prediction says hit; the driver sends no confirmation. Here
+  // the server's answer arrives 100 ms later, as it would online.
+  const confirm = { playerId: 1, local: true, hit: 2, x: 0, y: 1.5, z: -1, surface: '', victimId: 2, kill: false, kind: 2 };
+  let confirmedAt = -1;
+  const frames = afterStrike(knifeRun('knife_predicted', 1.2, (driver, strikeAt) => {
+    if (strikeAt >= 0 && confirmedAt < 0 && driver.time - strikeAt >= 0.1) {
+      confirmedAt = driver.time;
+      driver.ctx.events.emit('combat:melee', confirm);
+    }
+  }));
+  assert.ok(confirmedAt > 0, 'the confirmation was sent');
+  assert.equal(stillFrom(frames), 3, `the predicted hit holds the strike frame for 55 ms (${stillFrom(frames)} frames)`);
+  // After the hold the blade never stands still again: the late confirmation did not hold it twice.
+  let later = 0;
+  for (let i = 5; i < frames.length; i++) if (frames[i].t < 0.6 && frames[i].p.distanceTo(frames[i - 1].p) < 1e-7) later++;
+  assert.equal(later, 0, 'no second hold');
+  // The same swing with no prediction and no confirmation follows straight through.
+  const miss = afterStrike(knifeRun('knife_miss', 1.2));
+  assert.equal(stillFrom(miss), 0);
+});
+
+test('a confirmation for another swing, or too late for this one, neither holds the blade nor plays the finisher', { skip }, () => {
+  const kill = (kind) => ({ playerId: 1, local: true, hit: 2, x: 0, y: 1.5, z: -1, surface: '', victimId: 2, kill: true, kind });
+  const plain = afterStrike(knifeRun('knife_miss', 1.2));
+  /** A kill confirmed `delay` seconds after the stab's strike (or of another `kind`). */
+  const confirmedKill = (delay, kind) => {
+    let sent = false;
+    return afterStrike(knifeRun('knife_miss', 1.2, (driver, strikeAt) => {
+      if (!sent && strikeAt >= 0 && driver.time - strikeAt >= delay) {
+        sent = true;
+        driver.ctx.events.emit('combat:melee', kill(kind));
+      }
+    }));
+  };
+  // (angleTo of two equal quaternions is acos of a dot product a hair under 1: allow 1e-6 rad.)
+  const same = (a, b) => a.length === b.length && a.every((f, i) => f.p.distanceTo(b[i].p) < 1e-9 && f.q.angleTo(b[i].q) < 1e-6);
+  // Of another kind (a stale answer for the previous swing): ignored.
+  assert.ok(same(confirmedKill(0.05, 1), plain), 'a slash\'s answer does not touch a stab');
+  // Long after the strike (the swing all but over): no hold and no finisher.
+  assert.ok(same(confirmedKill(0.36, 2), plain), 'too late: nothing');
+  // In time: it holds and twists.
+  assert.ok(!same(confirmedKill(0.05, 2), plain), 'in time it plays');
+});
+
+test('the knife eases out of the sprint pose instead of snapping, also into a slash', { skip }, () => {
+  const step = (frames, from, to) => {
+    let most = 0;
+    for (let i = 1; i < frames.length; i++) if (frames[i].time >= from && frames[i].time <= to) most = Math.max(most, frames[i].tip.distanceTo(frames[i - 1].tip));
+    return most;
+  };
+  // Sprinting until 1.2 s, then letting go (knife_sprintstop) or letting go into a slash (knife_sprintslash).
+  const stop = knifeRun('knife_sprintstop', 1.8);
+  const running = step(stop, 0.9, 1.19);
+  const release = step(stop, 1.19, 1.5);
+  // The whole way out of the sprint pose is about 8 cm of the point: in one frame that is a snap;
+  // eased over 0.12 s no frame takes more than about a quarter of it.
+  assert.ok(release < 0.025, `the release moves the point at most ${(release * 100).toFixed(2)} cm a frame (running: ${(running * 100).toFixed(2)})`);
+  const slash = step(knifeRun('knife_slash', 0.7), 0, 0.7);
+  const fromSprint = step(knifeRun('knife_sprintslash', 1.8), 1.19, 1.7);
+  assert.ok(fromSprint < slash + 0.012, `a slash out of a sprint moves at most ${(fromSprint * 100).toFixed(2)} cm a frame (a slash from the hold: ${(slash * 100).toFixed(2)})`);
+});
+
 test('a confirmed knife hit holds the blade for 55 ms, a kill twists it out, a miss just follows through', { skip }, () => {
   /** The knife's frame (camera space) on every tick of a script, from the strike on. */
   const run = (script) => {

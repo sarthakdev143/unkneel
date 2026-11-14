@@ -21,12 +21,15 @@ export const SCRIPTS = Object.freeze([
   'empty', 'dry', 'cycle', 'adscycle', 'switch', 'draw', 'melee', 'throw', 'tactical', 'smoke', 'cancel',
   // With the knife in the hands (weapon 3).
   'knife_draw', 'knife_idle', 'knife_slash', 'knife_stab', 'knife_kill', 'knife_slashkill', 'knife_miss', 'knife_quick',
-  'knife_combo', 'knife_walk', 'knife_sprint', 'knife_throw', 'knife_switch',
+  'knife_combo', 'knife_walk', 'knife_sprint', 'knife_sprintstop', 'knife_sprintslash', 'knife_throw', 'knife_switch',
+  'knife_predicted',
 ]);
 
 /**
- * What each strike of a knife script meets, in order (the server's answer, EV.MELEE): 'hit' a
- * body, 'wall', 'kill', or 'miss'. Strikes past the list miss.
+ * What each strike of a knife script meets, in order: 'hit' a body, 'wall', 'kill', or 'miss'.
+ * Strikes past the list miss. The strike's own prediction (LOCAL_MELEE 'strike' `hit`, as the
+ * game makes it) agrees, and the server's answer (EV.MELEE) follows on the same tick, except
+ * for the scripts in UNCONFIRMED, whose answer the caller sends (or not) when it likes.
  */
 const OUTCOMES = {
   knife_slash: ['hit', 'hit'],
@@ -36,7 +39,11 @@ const OUTCOMES = {
   knife_miss: ['miss', 'miss'],
   knife_quick: ['hit', 'hit'],
   knife_combo: ['hit', 'miss', 'kill', 'wall'],
+  knife_sprintslash: ['hit'],
+  knife_predicted: ['hit', 'hit'],
 };
+const UNCONFIRMED = new Set(['knife_predicted']);
+const hitOf = (outcome) => (outcome === 'miss' ? HIT_KIND.NONE : outcome === 'wall' ? HIT_KIND.WORLD : HIT_KIND.PLAYER);
 
 /** Knife scripts start with the knife out; these two with its draw running. */
 const KNIFE_DRAWN = new Set(['knife_draw', 'knife_combo']);
@@ -145,6 +152,18 @@ function scriptInput(name, t, out) {
     case 'knife_sprint':
       if (t > 0.1) out.buttons = BUTTON.FORWARD | BUTTON.SPRINT;
       break;
+    case 'knife_sprintstop':
+      // A run, then letting go of it.
+      if (within(t, 0.1, 1.2)) out.buttons = BUTTON.FORWARD | BUTTON.SPRINT;
+      break;
+    case 'knife_sprintslash':
+      // A run, let go of into a slash.
+      if (within(t, 0.1, 1.2)) out.buttons = BUTTON.FORWARD | BUTTON.SPRINT;
+      if (within(t, 1.2, 1.23)) out.buttons = BUTTON.FIRE;
+      break;
+    case 'knife_predicted':
+      if (within(t, 0.1, 0.13)) out.buttons = BUTTON.ADS;
+      break;
     case 'knife_throw':
       if (within(t, 0.1, 0.5)) out.buttons = BUTTON.LETHAL;
       break;
@@ -166,7 +185,14 @@ export function createDriver(stageCtx, opts) {
   const prev = createPlayerState(1);
   const cmd = createInputCmd();
   const out = createSimOut();
-  const emitter = createSimEventEmitter((name, payload) => events.emit(name, payload));
+  const emitter = createSimEventEmitter((name, payload) => {
+    // The strike's own prediction, as the game adds it (here: what the script says it meets).
+    if (name === EV.LOCAL_MELEE) {
+      payload.kind = cur.meleeKind;
+      payload.hit = payload.stage === 'strike' && knife ? hitOf((OUTCOMES[script] || [])[strikes] || 'miss') : HIT_KIND.NONE;
+    }
+    events.emit(name, payload);
+  });
   const def = WEAPONS[opts.weapon] || WEAPONS.kr7;
   const script = SCRIPTS.includes(opts.script) ? opts.script : 'idle';
   const knife = script.startsWith('knife_');
@@ -179,7 +205,8 @@ export function createDriver(stageCtx, opts) {
   const pMelee = { playerId: 1, local: true, hit: HIT_KIND.NONE, x: 0, y: 1.5, z: -1, surface: '', victimId: 0, kill: false, kind: 0 };
   function strike() {
     const outcome = (OUTCOMES[script] || [])[strikes++] || 'miss';
-    pMelee.hit = outcome === 'miss' ? HIT_KIND.NONE : outcome === 'wall' ? HIT_KIND.WORLD : HIT_KIND.PLAYER;
+    if (UNCONFIRMED.has(script)) return;
+    pMelee.hit = hitOf(outcome);
     pMelee.surface = outcome === 'wall' ? 'concrete' : '';
     pMelee.victimId = pMelee.hit === HIT_KIND.PLAYER ? 2 : 0;
     pMelee.kill = outcome === 'kill';

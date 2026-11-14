@@ -4,7 +4,7 @@
 // very same handler, so `?offline=1` produces exactly the events of a real match.
 
 import { EV } from '../../../shared/events.js';
-import { SNAPSHOT_EVERY, DT, PFLAG, ZONE, SCORE, RESPAWN_DELAY, MEDALS, HIT_KIND, KNIFE_SLOT, MELEE_KIND, medalIds } from '../../../shared/constants.js';
+import { SNAPSHOT_EVERY, DT, PFLAG, ZONE, SCORE, RESPAWN_DELAY, MEDALS, HIT_KIND, medalIds } from '../../../shared/constants.js';
 import { WEAPON_IDS, EQUIPMENT_IDS, EQUIPMENT, CAUSE_IDS, causeName } from '../../../shared/weapons.js';
 import { getSurfaceByIndex } from '../../../shared/materials.js';
 import { createShotEvent, fillRemoteShot } from '../../../shared/simEvents.js';
@@ -13,20 +13,6 @@ import { distPointSegment, dirFromAngles } from '../../../shared/math.js';
 
 /** An enemy pellet passing closer than this to the camera is a near miss. */
 export const NEAR_MISS_RADIUS = 2.5;
-/** The camera kick of a local knife strike that lands (degrees): up, and sideways with the blade. */
-const KNIFE_KICK_PITCH = 1.2;
-const KNIFE_KICK_YAW = 0.6;
-
-/**
- * Degrees of yaw (left positive) of the kick: the way the blade was travelling. The slash runs
- * right to left, and so does the quick melee with the knife in the hands; the quick melee from a
- * gun swings the other way; a stab goes straight in.
- * @param {number} kind MELEE_KIND.* @param {boolean} knifeInHands
- */
-export function knifeKickYaw(kind, knifeInHands) {
-  if (kind === MELEE_KIND.STAB) return 0;
-  return kind === MELEE_KIND.SLASH || knifeInHands ? KNIFE_KICK_YAW : -KNIFE_KICK_YAW;
-}
 const MEDAL_NAMES = Object.fromEntries(MEDALS.map((m) => [m.id, m.name]));
 
 /**
@@ -230,10 +216,9 @@ export function createServerEvents(g) {
         return;
       }
       case 'melee':
-        // The local player's blade met something (a body or the world): the view takes the blow.
-        if (ev.id === you && ev.hit !== HIT_KIND.NONE && firstPersonAlive()) {
-          g.rig.feel.kick(KNIFE_KICK_PITCH, knifeKickYaw(ev.kind, g.local.cur.slot === KNIFE_SLOT));
-        }
+        // The local player's blade met something (a body or the world): the view takes the blow,
+        // unless the strike's own guess already gave it (meleeFeel.js).
+        if (ev.id === you) g.melee.onConfirmed({ local: true, hit: ev.hit, kind: ev.kind });
         if (emit) bus.emit(EV.MELEE, { playerId: ev.id, local: ev.id === you, hit: ev.hit, x: ev.x, y: ev.y, z: ev.z, surface: surfaceId(ev.surface), victimId: ev.victim, kill: ev.kill === true, kind: ev.kind });
         return;
       case 'reload': {

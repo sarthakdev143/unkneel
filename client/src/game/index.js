@@ -25,6 +25,7 @@ import { createLocalPlayer } from './localPlayer.js';
 import { createInterpolation } from './interp.js';
 import { createGrenades } from './grenades.js';
 import { createCameraRig } from './cameraRig.js';
+import { createMeleeFeel } from './meleeFeel.js';
 import { createServerEvents } from './serverEvents.js';
 import { createOfflineAuthority } from './offline.js';
 
@@ -275,6 +276,7 @@ export function createGame() {
       g.remotes = createInterpolation({ isEnemy, getPlayerInfo: getPlayer });
       g.grenades = createGrenades(g);
       g.rig = createCameraRig(g);
+      g.melee = createMeleeFeel(g);
       g.local = createLocalPlayer(g);
       serverEvents = createServerEvents(g);
       session = createSession(g);

@@ -37,6 +37,12 @@ const WORLD_DEPTH = 1.2;
 const PROP_IDS = ['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_44'];
 /** Seconds of swing between two samples of the blade for the trail (between frames too). */
 const TRAIL_STEP = 0.01;
+/** A kill's finisher starts only from an answer at most this long after the strike; later ones are dropped. */
+const FINISH_WINDOW = 0.2;
+/** Seconds a finisher cut short by the next swing takes to fade out. */
+const FINISH_CUT = 0.08;
+/** Seconds the knife takes to come out of the sprint pose (the sim's knife has no sprint-out). */
+const KNIFE_SPRINT_OUT = 0.12;
 
 export function createViewmodel() {
   /** @type {any} */
@@ -78,16 +84,27 @@ export function createViewmodel() {
   // ---- the knife (weapon 3) and the feel of a strike that lands ----
   /** The rig is showing the knife (no gun): crossing between the two never cross-fades. */
   let knifeMode = false;
-  /** The hit-stop of the running swing, and a confirmed hit waiting for the next frame to hold it. */
+  /**
+   * The hit-stop of the running swing, and a hit waiting for the next frame to hold it: the
+   * strike's own guess (LOCAL_MELEE 'strike' `hit`), which lands on the strike frame.
+   */
   const stop = createHitStop();
   let stopPending = false;
+  /**
+   * The server's answer (EV.MELEE) waiting for the next frame, where it is checked against the
+   * swing then showing: the same kind, and at or past its strike (a stale answer is dropped).
+   */
+  const answer = { pending: false, kind: 0, kill: false };
   /** Seconds the drawn swing (and the view's clock) are behind the sim's, as of the last frame. */
   let lag = 0;
   /** The view's animation clock: the frame clock, held back by a hit-stop. */
   let viewClock = 0;
-  /** The finisher of a knife kill: view clock it began at (-1: none), or waiting for the next frame. */
+  /** The finisher of a knife kill: view clock it began at (-1: none), and when a new swing cut it short (-1: not cut). */
   let finStart = -1;
+  let finCut = -1;
   let finPending = false;
+  /** The knife's own way out of a sprint, view only (the sim's knife has none): 1 sprinting, 0 out. */
+  let knifeSprint = 0;
   /** The motion layers and stance as one camera-space transform of the knife. */
   const knifeXf = frame();
   const identity = frame();
@@ -157,30 +174,45 @@ export function createViewmodel() {
     trail?.clear();
   }
 
-  /** Forget the hit-stop, the finisher and the trail of the swing (a new swing, a new life). */
+  /** Forget the hit-stop, the finisher and the trail of the swing (a new life, the rig hidden). */
   function resetStrike() {
+    newSwing();
+    finStart = -1;
+    finCut = -1;
+  }
+
+  /** A new swing: its own hit-stop and trail; a finisher still playing fades out rather than jump. */
+  function newSwing() {
     stop.reset();
     stopPending = false;
-    finStart = -1;
+    answer.pending = false;
     finPending = false;
     trailT = -1;
+    if (finStart >= 0 && finCut < 0) finCut = viewClock;
   }
 
   /**
-   * Hold the drawn swing for a confirmed hit and keep the view's clock in step with it: the clock
-   * stands still while the swing is held and runs a little fast while it catches up.
+   * Hold the drawn swing for a hit and keep the view's clock in step with it: the clock stands
+   * still while the swing is held and runs a little fast while it catches up. The hold comes from
+   * the strike's own guess, else from the server's answer about this same swing at or past its
+   * strike (which is also what starts a kill's finisher, early enough in the swing to play).
    * @returns {number} seconds of the view's clock this frame
    */
   function holdSwing(dt) {
     const before = lag;
     lag = 0;
     if (S.act === ACT.MELEE && S.meleeT >= 0) {
-      const end = meleeParams(S.meleeKind).swingTime;
-      if (stopPending) stop.trigger(S.meleeT, end);
-      lag = stop.lag(S.meleeT, end);
+      const attack = meleeParams(S.meleeKind);
+      if (answer.pending && answer.kind === S.meleeKind && S.meleeT >= attack.strikeDelay - 1e-6) {
+        stopPending = true;
+        if (answer.kill && S.meleeT <= attack.strikeDelay + FINISH_WINDOW) finPending = true;
+      }
+      if (stopPending) stop.trigger(S.meleeT, attack.swingTime);
+      lag = stop.lag(S.meleeT, attack.swingTime);
       S.meleeT -= lag;
     }
     stopPending = false;
+    answer.pending = false;
     viewClock = clock - lag;
     return Math.max(0, dt - (lag - before));
   }
@@ -343,14 +375,18 @@ export function createViewmodel() {
     visible = true;
     rig.visible = true;
     arms.setTeam(S.team);
-    // The finisher of a kill runs on the view's clock: it waits out the hit-stop, then plays.
+    // The finisher of a kill runs on the view's clock: it waits out the hit-stop, then plays; cut
+    // short by the next swing, it fades out over FINISH_CUT.
     if (finPending) {
       finStart = viewClock;
+      finCut = -1;
       finPending = false;
     }
     S.finT = finStart >= 0 ? viewClock - finStart : -1;
-    if (S.finT >= KNIFE_FINISH_TIME) {
+    S.finAmp = finCut >= 0 ? 1 - smooth((viewClock - finCut) / FINISH_CUT) : 1;
+    if (S.finT >= KNIFE_FINISH_TIME || S.finAmp <= 0) {
       finStart = -1;
+      finCut = -1;
       S.finT = -1;
     }
     composeKnifeXf(dt);
@@ -390,6 +426,12 @@ export function createViewmodel() {
     }
     clock = frameInfo && Number.isFinite(frameInfo.time) ? frameInfo.time : clock + dt;
     const dtView = holdSwing(dt);
+    if (S.knife) {
+      // The sim's knife leaves a sprint at once (it attacks straight out of one); the picture
+      // takes KNIFE_SPRINT_OUT to bring it out of the sprint pose instead of snapping.
+      knifeSprint = S.sprinting ? 1 : Math.max(0, knifeSprint - dtView / KNIFE_SPRINT_OUT);
+      S.sprintOut = knifeSprint;
+    } else knifeSprint = 0;
     layers.update(dtView, S, viewClock, S.knife ? KNIFE_TUNE.weight : S.def.weight);
     recoil.update(dt);
     if (S.knife) {
@@ -404,6 +446,7 @@ export function createViewmodel() {
     // The finisher is the knife's: a quick melee from a gun has none.
     finPending = false;
     finStart = -1;
+    finCut = -1;
     S.finT = -1;
     if ((game.getScopeOverlay?.() || 0) > 0.5) {
       // Behind the scope overlay the rig is not drawn, but its sway still moves the scope image (CONTRACT 9.13).
@@ -523,17 +566,24 @@ export function createViewmodel() {
       });
       on(EV.LOCAL_ADS, (p) => layers.onAds(p.on));
       on(EV.LOCAL_MELEE, (p) => {
-        if (p.stage !== 'start') return;
-        prop('knife');
-        // A new swing: its own hit-stop and trail; it cuts a finisher still playing short.
-        resetStrike();
+        if (p.stage === 'start') {
+          prop('knife');
+          // A new swing: its own hit-stop and trail; a finisher still playing fades out.
+          newSwing();
+        } else if (p.hit !== undefined && p.hit !== HIT_KIND.NONE) {
+          // The strike's own guess (game, meleeFeel.js) says the blade met something: hold the
+          // frame now, a round trip before the server's answer.
+          stopPending = true;
+        }
       });
       on(EV.MELEE, (p) => {
-        // The local player's blade met a body or the world (the confirmed outcome): hold the
-        // frame; a kill with the knife in the hands also plays the finisher. A miss follows through.
+        // The server's answer (the truth) about the local player's strike: a hit holds the frame
+        // if the guess did not already; a kill with the knife in the hands plays the finisher.
+        // Checked on the next frame against the swing then showing (holdSwing). A miss follows through.
         if (!p.local || p.hit === HIT_KIND.NONE) return;
-        stopPending = true;
-        if (p.kill) finPending = true;
+        answer.pending = true;
+        answer.kind = p.kind;
+        answer.kill = p.kill === true;
       });
       on(EV.LOCAL_EQUIP, (p) => prop(p.kind));
       on(EV.LOCAL_SWITCH, (p) => {
@@ -608,9 +658,12 @@ export function createViewmodel() {
         let calls = 0;
         let triangles = 0;
         if (rig.visible) {
+          // three draws a transparent double-sided material in two passes unless forced into one.
+          const passes = (m) => (m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass ? 2 : 1);
           rig.traverseVisible((o) => {
             if (!o.isMesh) return;
-            calls += Array.isArray(o.material) ? o.material.length : 1;
+            if (Array.isArray(o.material)) for (const m of o.material) calls += passes(m);
+            else calls += passes(o.material);
             const g = o.geometry;
             triangles += ((g.index ? g.index.count : g.attributes.position.count) / 3) * (o.isInstancedMesh ? o.count : 1);
           });

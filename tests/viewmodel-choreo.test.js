@@ -18,8 +18,8 @@ import { createSample, sampleState, ACT } from '../client/src/view/sample.js';
 import { createLayers } from '../client/src/view/layers.js';
 import { buildArm, fingerBindFrames, BONES_PER_ARM } from '../client/src/view/handGeo.js';
 import { POSES, POSE_SIZE, blendPose } from '../client/src/view/fingerPoses.js';
-import { tuningFor, KNIFE_TUNE } from '../client/src/view/tuning.js';
-import { createActions, knifeFrame, knifePose, knifeElbow, KNIFE_TIP, KNIFE_CONTACT, KNIFE_FINISH_TIME } from '../client/src/view/actions.js';
+import { tuningFor, KNIFE_TUNE, HIP_FOV } from '../client/src/view/tuning.js';
+import { createActions, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIFE_TIP, KNIFE_CONTACT, KNIFE_FINISH_TIME } from '../client/src/view/actions.js';
 import { createActionPose } from '../client/src/view/choreo.js';
 import { createHitStop, HIT_STOP_MS } from '../client/src/view/hitStop.js';
 import { createKnifeTrail, TRAIL_POINTS, TRAIL_FADE } from '../client/src/view/knifeTrail.js';
@@ -259,10 +259,8 @@ test('slash and stab tracks reach their contact pose at the sim strike time', { 
   for (const [button, kind] of [[BUTTON.FIRE, MELEE_KIND.SLASH], [BUTTON.ADS, MELEE_KIND.STAB], [BUTTON.MELEE, MELEE_KIND.QUICK]]) {
     const p = meleeParams(kind);
     const name = ['quick', 'slash', 'stab'][kind];
-    // The track's contact key is the sim's strike: the timer reads cooldown - strikeDelay there.
-    const strikeAt = p.cooldown - (p.cooldown - p.strikeDelay);
-    assert.ok(Math.abs(KNIFE_CONTACT[kind] - strikeAt) < 1e-12, `${name}: the contact key is the strike`);
-    // Run the real sim to its strike tick and sample it the way the rig does.
+    // Run the real sim to its strike tick (the timer crosses cooldown - strikeDelay) and sample
+    // it the way the rig does: that swing time is what the track has to make contact at.
     const { st, out, step, knifeOut } = knifeRun();
     const S = createSample();
     knifeOut();
@@ -272,8 +270,8 @@ test('slash and stab tracks reach their contact pose at the sim strike time', { 
     assert.ok(out.meleeStrike, `${name}: the sim strikes`);
     sampleState(S, st, view(st), 1);
     assert.equal(S.act, ACT.MELEE);
-    assert.ok(S.meleeT >= KNIFE_CONTACT[kind] - 1e-9 && S.meleeT < KNIFE_CONTACT[kind] + DT, `${name}: the strike tick shows the contact (${S.meleeT})`);
-    // The blade is fastest at contact: a sharp hit, not a stop on the way.
+    const strikeT = S.meleeT;
+    // Contact as the track itself draws it: the blade is fastest there (a sharp hit, not a stop on the way)...
     let fastest = 0;
     let fastestAt = -1;
     const h = 0.001;
@@ -284,23 +282,116 @@ test('slash and stab tracks reach their contact pose at the sim strike time', { 
         fastestAt = t;
       }
     }
-    assert.ok(Math.abs(fastestAt - KNIFE_CONTACT[kind]) <= DT, `${name}: the blade is fastest at ${fastestAt.toFixed(3)} s, contact is ${KNIFE_CONTACT[kind]}`);
-    tipAt(kind, KNIFE_CONTACT[kind], tip);
+    assert.ok(Math.abs(fastestAt - strikeT) <= DT, `${name}: the blade is fastest at ${fastestAt.toFixed(3)} s, the sim strikes at ${strikeT.toFixed(3)} s`);
+    tipAt(kind, strikeT, tip);
     if (kind === MELEE_KIND.STAB) {
-      // The thrust: the point is on the aim line, all but at its full reach.
+      // ...and the thrust has the point on the aim line, all but at its full reach.
       let reach = 0;
       for (let t = 0; t < p.swingTime; t += h) reach = Math.max(reach, -tipAt(kind, t, a).z);
       assert.ok(Math.hypot(tip.x, tip.y) < 0.12 * -tip.z, `stab: the point is on the aim line (${tip.x.toFixed(3)}, ${tip.y.toFixed(3)}, ${tip.z.toFixed(3)})`);
-      assert.ok(-tip.z > reach - 0.03, `stab: at contact the point is within 3 cm of its full reach (${(-tip.z).toFixed(3)} of ${reach.toFixed(3)})`);
+      assert.ok(-tip.z > reach - 0.03, `stab: at the strike the point is within 3 cm of its full reach (${(-tip.z).toFixed(3)} of ${reach.toFixed(3)})`);
     } else {
-      // The diagonal: right to left, down, the point crossing the middle of the view at contact.
-      assert.ok(Math.abs(tip.x) < 0.02, `${name}: the point crosses the middle at contact (x ${tip.x.toFixed(3)})`);
-      tipAt(kind, KNIFE_CONTACT[kind] + 0.008, a);
-      tipAt(kind, KNIFE_CONTACT[kind] - 0.008, b);
+      // ...and the diagonal's point crosses the middle of the view there, right to left and down.
+      let crossAt = -1;
+      for (let t = h; t < p.swingTime; t += h) {
+        if (tipAt(kind, t - h, b).x > 0 && tipAt(kind, t, a).x <= 0) {
+          crossAt = t;
+          break;
+        }
+      }
+      assert.ok(Math.abs(crossAt - strikeT) <= DT, `${name}: the point crosses the middle at ${crossAt.toFixed(3)} s, the sim strikes at ${strikeT.toFixed(3)} s`);
+      tipAt(kind, crossAt + 0.008, a);
+      tipAt(kind, crossAt - 0.008, b);
       assert.ok(a.x < b.x - 0.01, `${name}: right to left`);
       assert.ok(a.y < b.y, `${name}: and down`);
     }
   }
+});
+
+/** Screen position of a camera-space point at the hip FOV (x, y in -1..1 across the view). */
+function screenOf(v) {
+  const tanV = Math.tan((HIP_FOV / 2) * (Math.PI / 180));
+  return { x: v.x / (-v.z * tanV * (16 / 9)), y: v.y / (-v.z * tanV) };
+}
+const knifeAt = (kind, t, finT = -1) => knifeFrame({ ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: kind, meleeT: t, finT }, frame());
+
+test('the stab is a thrust to the crosshair: wound up low at the right, the arm out to the middle, the blade into the view, pulled back sharp', () => {
+  const ST = meleeParams(MELEE_KIND.STAB);
+  const hold = knifeFrame({ ...createSample(), valid: true, knife: true, act: ACT.IDLE, finT: -1 }, frame());
+  const hit = knifeAt(MELEE_KIND.STAB, ST.strikeDelay);
+  const holdOnScreen = screenOf(hold.p);
+  const hitOnScreen = screenOf(hit.p);
+  assert.ok(Math.hypot(holdOnScreen.x, holdOnScreen.y) > 0.9, 'the hold is low at the right');
+  assert.ok(Math.hypot(hitOnScreen.x, hitOnScreen.y) < 0.45, `the fist reaches toward the middle (${hitOnScreen.x.toFixed(2)}, ${hitOnScreen.y.toFixed(2)})`);
+  assert.ok(-hit.p.z > -hold.p.z + 0.08, `the arm extends (${(-hit.p.z).toFixed(3)} m out, the hold ${(-hold.p.z).toFixed(3)})`);
+  // Into the view: the blade points nearly along the line from the eye to the fist (foreshortened).
+  const blade = new THREE.Vector3(0, 0, -1).applyQuaternion(hit.q);
+  const ray = hit.p.clone().normalize();
+  assert.ok(blade.angleTo(ray) < (30 * Math.PI) / 180, `the blade points into the view (${((blade.angleTo(ray) * 180) / Math.PI).toFixed(0)} deg off the line of sight)`);
+  // Anticipation: before the thrust the knife is drawn back toward the body.
+  let back = 0;
+  for (let t = 0; t < ST.strikeDelay; t += 0.005) back = Math.max(back, -hold.p.z - -knifeAt(MELEE_KIND.STAB, t).p.z);
+  assert.ok(back > 0.06, `wound up ${(back * 100).toFixed(1)} cm back first`);
+  // A sharp pull-back: within 0.12 s of the strike the point is back 10 cm.
+  const tip = (f) => new THREE.Vector3().fromArray(KNIFE_TIP).applyQuaternion(f.q).add(f.p);
+  const out = tip(hit);
+  const later = tip(knifeAt(MELEE_KIND.STAB, ST.strikeDelay + 0.12));
+  assert.ok(later.z - out.z > 0.1, `pulled back ${((later.z - out.z) * 100).toFixed(1)} cm in 0.12 s`);
+});
+
+test('the finisher is a clear beat near the bottom middle of the view: a big twist of the blade, then out', () => {
+  assert.ok(KNIFE_FINISH_TIME <= 0.42, 'short');
+  const tip = new THREE.Vector3();
+  for (const kind of [MELEE_KIND.SLASH, MELEE_KIND.STAB, MELEE_KIND.QUICK]) {
+    const name = ['quick', 'slash', 'stab'][kind];
+    const at = meleeParams(kind).strikeDelay;
+    let prev = knifeAt(kind, at, 0);
+    let turn = 0;
+    let twist = 0;
+    let inView = 0;
+    for (let f = 0.01; f <= KNIFE_FINISH_TIME; f += 0.01) {
+      // The base swing carries on underneath (the hold is over by the beat).
+      const k = knifeAt(kind, Math.min(at + f, meleeParams(kind).swingTime), f);
+      // The turn about the blade itself, frame to frame (a change of where it points is not a twist).
+      const dq = prev.q.clone().invert().multiply(k.q);
+      if (dq.w < 0) dq.set(-dq.x, -dq.y, -dq.z, -dq.w);
+      turn += 2 * Math.atan2(dq.z, dq.w);
+      twist = Math.max(twist, Math.abs(turn));
+      prev = k;
+      const g = screenOf(k.p);
+      const p = screenOf(tip.fromArray(KNIFE_TIP).applyQuaternion(k.q).add(k.p));
+      if (Math.abs(g.x) < 0.4 && g.y > -0.85 && g.y < -0.05 && Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.9) inView += 0.01;
+    }
+    assert.ok(twist > (60 * Math.PI) / 180, `${name}: the blade turns ${((twist * 180) / Math.PI).toFixed(0)} deg in the wound`);
+    assert.ok(inView >= 0.15, `${name}: it plays at the bottom middle of the view for ${inView.toFixed(2)} s`);
+  }
+});
+
+test('the quick melee from a gun crosses the middle of the view at its strike', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
+  const { st, out, step } = knifeRun();
+  const S = createSample();
+  step(0, 0);
+  step(BUTTON.MELEE, 0);
+  assert.ok(out.meleeStart, 'V swings');
+  let guard = 0;
+  while (!out.meleeStrike && guard++ < 200) step(0, 0);
+  assert.ok(out.meleeStrike, 'and strikes');
+  sampleState(S, st, view(st), 1);
+  assert.equal(S.act, ACT.MELEE);
+  const strikeT = S.meleeT;
+  const tip = new THREE.Vector3();
+  const x = (t) => {
+    const f = quickKnifeFrame(t, frame());
+    return tip.fromArray(KNIFE_TIP).applyQuaternion(f.q).add(f.p).x;
+  };
+  let crossAt = -1;
+  for (let t = 0.001; t < MELEE.swingTime; t += 0.001) {
+    if (x(t - 0.001) < 0 && x(t) >= 0) {
+      crossAt = t;
+      break;
+    }
+  }
+  assert.ok(Math.abs(crossAt - strikeT) <= DT, `the left hand's blade crosses the middle at ${crossAt.toFixed(3)} s, the sim strikes at ${strikeT.toFixed(3)} s`);
 });
 
 test('the knife draw flips the blade a full turn about its long axis and ends in the idle pose', () => {
@@ -427,6 +518,10 @@ test('the trail keeps at most 12 points and allocates nothing after creation', (
   const mesh = trail.mesh;
   assert.equal(mesh.parent, parent);
   assert.equal(mesh.visible, false, 'nothing to draw before the first swing');
+  // One draw call: three draws a transparent double-sided material in two passes (back, then
+  // front, recompiling the program state for each) unless it is forced into one.
+  const m = mesh.material;
+  assert.ok(!(m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass), 'drawn in a single pass');
   const geo = mesh.geometry;
   const pos = geo.attributes.position;
   const col = geo.attributes.color;

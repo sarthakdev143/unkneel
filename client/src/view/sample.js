@@ -56,6 +56,8 @@ export function createSample() {
     meleeKind: MELEE_KIND.QUICK,
     /** View only (index.js): seconds into the finisher of a knife kill, -1 when none is playing. */
     finT: -1,
+    /** View only (index.js): 0..1 strength of that finisher (it fades out when the next swing cuts it short). */
+    finAmp: 1,
     equipPhase: EQUIP_PHASE.NONE,
     /** Seconds into the current equipment phase. */
     equipT: 0,

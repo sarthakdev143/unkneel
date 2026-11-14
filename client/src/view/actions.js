@@ -13,7 +13,7 @@ import { ACT } from './sample.js';
 import { createKit, createSlot, setHand, gripOn, heldLocal, holdProp } from './choreo.js';
 import { POSES, P, blendPose } from './fingerPoses.js';
 import { FORE_LEN } from './armSpec.js';
-import { EASE, applyEase, evalTrack, evalScalar, smooth, ramp, easeIn, easeOutBack, easeOutCubic, bump, frame, frameCopy, frameMul, quatFromFingersPalm, quatFromYXZ, DEG } from './mathx.js';
+import { EASE, applyEase, evalTrack, evalScalar, smooth, ramp, easeIn, easeOutBack, easeOutCubic, bump, frame, frameCopy, frameMul, frameToLocal, quatFromFingersPalm, quatFromYXZ, DEG } from './mathx.js';
 import { boltPulse, triggerPulse } from './recoil.js';
 import { reloadPre, reloadPost, reloadKey } from './reloads.js';
 import { LOCK_BACK, KNIFE_TUNE } from './tuning.js';
@@ -61,10 +61,12 @@ function cycleFraction(S) {
 }
 
 // ------------------------------------------------------------------ knife ---
-// Seconds into the swing: knife grip position, blade direction, spine direction (camera space).
-// A forward-grip slash. The hand drops under the frame for the knife while the gun goes down,
-// comes up at the left edge with the blade standing out of the fist and sweeps left to right,
-// edge leading; the blade crosses the centre as the strike lands (MELEE.strikeDelay).
+// The quick melee from a gun (V), in the left hand. Track seconds: knife grip position, blade
+// direction, spine direction (camera space). A forward-grip slash. The hand drops under the frame
+// for the knife while the gun goes down, comes up at the left edge with the blade standing out of
+// the fist and sweeps left to right, edge leading. The track is played on the quick melee's own
+// clock (quickTrackTime): the blade crosses the centre exactly as the strike lands
+// (meleeParams(QUICK).strikeDelay), and the gun is back at swingTime.
 const KNIFE = [
   [0, -0.26, -0.4, -0.3, -0.4, 0.75, -0.5, -0.7, -0.2, 0.68, EASE.LIN],
   [0.09, -0.3, -0.36, -0.32, -0.5, 0.75, -0.4, -0.7, -0.2, 0.68, EASE.LIN],
@@ -78,16 +80,58 @@ const KNIFE = [
 /** The knife is out of sight (under the frame) before and after these times; the gun is down between them. */
 const KNIFE_DOWN = 0.085;
 const KNIFE_UP = 0.385;
+/** Track seconds at which the support hand leaves the knife for the fore-end, and the gun and hand are home. */
+const KNIFE_REGRIP = 0.4;
+const KNIFE_END = 0.54;
 // The gun drops out of the frame for the swing and comes back after it: x, y, z, pitch, yaw, roll.
 const KNIFE_GUN = [
   [0, 0, 0, 0, 0, 0, 0, EASE.LIN],
   [KNIFE_DOWN, 0.07, -0.3, 0.09, -34, -14, -30, EASE.IO],
   [KNIFE_UP, 0.07, -0.3, 0.09, -34, -14, -30, EASE.LIN],
-  [0.54, 0, 0, 0, 0, 0, 0, EASE.IO],
+  [KNIFE_END, 0, 0, 0, 0, 0, 0, EASE.IO],
 ];
 /** Left hand on the knife, blade out of the thumb side: fingers toward the edge, palm toward the knife's +X. */
 const KNIFE_HAND = { at: [0, 0, 0], fingers: [0, -1, 0], palm: [1, 0, 0], contact: [0.004, -0.032, -0.074] };
 const KNIFE_LOCAL = heldLocal(frame(), 1, KNIFE_HAND);
+
+/** The quick swing's knife frame at track time `tt` (camera space). */
+function quickKnifeAt(tt, out) {
+  evalTrack(KNIFE, tt, track, 9);
+  // Knife frame: model -Z is the blade, +Y the spine.
+  _z.set(-track[3], -track[4], -track[5]).normalize();
+  _y.set(track[6], track[7], track[8]);
+  _y.addScaledVector(_z, -_y.dot(_z)).normalize();
+  _x.crossVectors(_y, _z);
+  _m.makeBasis(_x, _y, _z);
+  out.q.setFromRotationMatrix(_m);
+  out.p.set(track[0], track[1], track[2]);
+  return out;
+}
+/** Track second at which the quick swing's point crosses the middle of the view, found once. */
+const QUICK_CROSS = (() => {
+  const f = frame();
+  const tip = new THREE.Vector3();
+  let prev = -1;
+  for (let tt = 0.1; tt < 0.35; tt += 0.0005) {
+    const x = tip.set(0, 0.003, -0.236).applyQuaternion(quickKnifeAt(tt, f).q).add(f.p).x;
+    if (prev < 0 && x >= 0) return tt;
+    prev = x;
+  }
+  return 0.19;
+})();
+const QUICK = meleeParams(MELEE_KIND.QUICK);
+/** Swing time of the quick melee -> its track's time: the crossing on the strike, the end on swingTime. */
+function quickTrackTime(t) {
+  if (t <= QUICK.strikeDelay) return t * (QUICK_CROSS / QUICK.strikeDelay);
+  return QUICK_CROSS + (t - QUICK.strikeDelay) * ((KNIFE_END - QUICK_CROSS) / (QUICK.swingTime - QUICK.strikeDelay));
+}
+/**
+ * The knife of the quick melee from a gun (left hand) at `t` seconds of its swing (camera space).
+ * @param {number} t @param {import('./mathx.js').Frame} out
+ */
+export function quickKnifeFrame(t, out) {
+  return quickKnifeAt(quickTrackTime(t), out);
+}
 
 // ------------------------------------------------------------------ throw ---
 // Right wrist: position, finger direction, palm direction (camera space). The whole throw
@@ -113,14 +157,17 @@ GRENADE_LOCAL.q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
 // on a handle across the palm); the left hand waits at the belt, out of sight.
 // Every key below is the knife's frame in camera space, written as where its
 // grip is, where its blade points and where its spine faces:
-//   [t, px, py, pz, bx, by, bz, sx, sy, sz, ease]
+//   [t, px, py, pz, bx, by, bz, sx, sy, sz, ease, path]
 // compiled once to a position and a quaternion. Between keys the grip runs on
-// a Catmull-Rom curve through them (a swing is an arc, not a polyline) and the
-// blade turns by slerp, both on the ease of the key arrived at. The attack
+// a Catmull-Rom curve through them (a swing is an arc, not a polyline), or a
+// straight line into a key marked STRAIGHT (a thrust), and the blade turns by
+// slerp, both on the ease of the key arrived at. The attack
 // tracks are keyed in the sim's own seconds: each reaches its contact pose at
 // meleeParams(kind).strikeDelay, the moment the sim strikes (the timer reads
 // cooldown - strikeDelay there), and is back in the hold at swingTime.
 
+/** `path` of a key: the grip comes into it on a straight line instead of the curve. */
+const STRAIGHT = 1;
 const GRIP_R = { at: [0, 0, 0], fingers: [0, -0.94, -0.34], palm: [-1, 0, 0], contact: [0.004, -0.032, -0.074] };
 const KNIFE_LOCAL_R = heldLocal(frame(), 0, GRIP_R);
 /** Points of the knife model (origin at the grip, blade toward -Z, edge down): the point of the blade, and where the trail's inner edge is. */
@@ -136,7 +183,7 @@ const near = (dx, dy, dz, b, s) => [HOLD[0] + dx, HOLD[1] + dy, HOLD[2] + dz, ..
 
 const SL = meleeParams(MELEE_KIND.SLASH);
 const ST = meleeParams(MELEE_KIND.STAB);
-const QK = meleeParams(MELEE_KIND.QUICK);
+const QK = QUICK;
 
 /**
  * The draw (0..1 of MELEE.drawTime): up from under the frame at the right, the knife turning over
@@ -174,38 +221,51 @@ const KNIFE_SLASH_KEYS = [
   [SL.swingTime, ...HOLD, EASE.BACK],
 ];
 /**
- * The stab, underhand: the knife turns over to point at the target and draws back low at the
- * right (a heavy, slow wind-up the player can see), a short coil, then the thrust up into the
- * middle of the view, accelerating all the way to full reach at the strike, the blade angled so
- * its length reads; it sinks a little further, then comes back out and settles in the hold.
+ * The stab, a thrust to the crosshair: the knife turns to point at the target and draws back low
+ * at the right (a heavy, slow wind-up the player can see), a short coil, then the arm drives out
+ * to the middle of the view, accelerating all the way to full reach at the strike, the blade
+ * pointing into the view with its point on the crosshair; it sinks a little further, is snapped
+ * back out, and settles in the hold.
  */
 const STAB_SET = [-0.33, 0.45, -0.83, 0.63, -0.43, 0.46];
 const STAB_LOW = [-0.32, 0.2, -0.93, 0.18, -0.95, -0.27];
-const STAB_IN = [-0.46, 0.35, -0.82, 0.29, -0.81, -0.51];
+const STAB_IN = [-0.207, 0.22, -0.953, 0.82, -0.49, -0.29];
 const KNIFE_STAB_KEYS = [
   [0, ...HOLD, EASE.LIN],
   [ST.strikeDelay * 0.375, 0.16, -0.18, -0.37, ...STAB_SET, EASE.IO],
   [ST.strikeDelay * 0.72, 0.175, -0.13, -0.29, ...STAB_LOW, EASE.OUT],
   [ST.strikeDelay * 0.86, 0.18, -0.136, -0.28, ...STAB_LOW, EASE.IO],
-  [ST.strikeDelay, 0.13, -0.105, -0.5, ...STAB_IN, EASE.IN],
-  [ST.strikeDelay + 0.04, 0.125, -0.1, -0.512, ...STAB_IN, EASE.OUT],
-  [ST.strikeDelay + 0.18, 0.17, -0.19, -0.4, ...STAB_SET, EASE.IO],
+  // Straight from the coil to the target (STRAIGHT): the point is fastest as it arrives.
+  [ST.strikeDelay, 0.05, -0.065, -0.5, ...STAB_IN, EASE.IN, STRAIGHT],
+  [ST.strikeDelay + 0.035, 0.0459, -0.0606, -0.519, ...STAB_IN, EASE.OUT],
+  [ST.strikeDelay + 0.12, 0.155, -0.16, -0.33, ...STAB_SET, EASE.OUT],
   [ST.swingTime, ...HOLD, EASE.BACK],
 ];
 /**
- * The finisher of a kill, on its own clock from the confirmation (index.js), added to whatever the
- * knife is doing in the knife's own frame: the blade turns in the wound, holds, and is pulled back
- * out along itself, untwisting. Rows: [t, twist (degrees about the blade), withdrawal (metres
- * back along the blade), drop (metres), ease].
+ * The finisher of a kill, on its own clock from the confirmation (index.js): a beat of its own at
+ * the bottom middle of the view, taken over from whatever the swing is doing and handed back to
+ * it. The knife goes to the wound (the point into the view, just under the crosshair), the blade
+ * turns hard in it and holds, then is pulled back out toward the body, untwisting. Rows: [t,
+ * grip xyz, blade direction, ease]; the blade keeps the roll it had at the attack's contact (it
+ * is swung onto each direction, never rolled), so the one turn the player sees is FINISH_TWIST
+ * (degrees about the blade). FINISH_IN and FINISH_OUT: seconds to take over, and to hand back.
  */
-const KNIFE_FINISH = [
-  [0, 0, 0, 0, EASE.LIN],
-  [0.07, 72, -0.008, 0, EASE.OUT],
-  [0.12, 76, -0.006, 0.002, EASE.IO],
-  [0.3, 12, 0.06, 0.014, EASE.IO],
-  [0.42, 0, 0, 0, EASE.IO],
+const KNIFE_FINISH_KEYS = [
+  [0, 0.055, -0.13, -0.43, -0.2, 0.4, -0.9, EASE.LIN],
+  [0.17, 0.052, -0.126, -0.44, -0.2, 0.4, -0.9, EASE.OUT],
+  [0.32, 0.12, -0.18, -0.33, -0.25, 0.4, -0.88, EASE.IO],
+  [0.42, 0.13, -0.185, -0.33, -0.25, 0.4, -0.88, EASE.IO],
 ];
-export const KNIFE_FINISH_TIME = KNIFE_FINISH[KNIFE_FINISH.length - 1][0];
+const FINISH_TWIST = [
+  [0, 0, EASE.LIN],
+  [0.09, 82, EASE.OUT],
+  [0.17, 88, EASE.IO],
+  [0.32, 25, EASE.IO],
+  [0.42, 0, EASE.IO],
+];
+const FINISH_IN = 0.06;
+const FINISH_OUT = 0.26;
+export const KNIFE_FINISH_TIME = KNIFE_FINISH_KEYS[KNIFE_FINISH_KEYS.length - 1][0];
 
 /**
  * The swing time at which each attack makes contact: its strikeDelay (the quick melee with the
@@ -236,7 +296,7 @@ function compileKnife(rows) {
     const f = frame();
     f.p.set(r[1], r[2], r[3]);
     f.q.setFromRotationMatrix(_km);
-    return { t: r[0], p: f.p, q: f.q, ease: r[10] ?? EASE.LIN };
+    return { t: r[0], p: f.p, q: f.q, ease: r[10] ?? EASE.LIN, straight: r[11] === STRAIGHT };
   });
 }
 const KNIFE_HOLD = compileKnife([[0, ...HOLD]])[0];
@@ -244,6 +304,24 @@ const KNIFE_DRAW = compileKnife(KNIFE_DRAW_KEYS);
 const KNIFE_HOLSTER = compileKnife(KNIFE_HOLSTER_KEYS);
 const KNIFE_SLASH = compileKnife(KNIFE_SLASH_KEYS);
 const KNIFE_STAB = compileKnife(KNIFE_STAB_KEYS);
+
+const _fb = new THREE.Vector3();
+const _fd = new THREE.Vector3();
+const _fs = new THREE.Quaternion();
+/** The finisher for an attack whose contact key is `contact`: its rows, the blade swung (never rolled) from the contact's. */
+function compileFinish(contact) {
+  _fb.set(0, 0, -1).applyQuaternion(contact.q);
+  return KNIFE_FINISH_KEYS.map((r) => {
+    const f = frame();
+    f.p.set(r[1], r[2], r[3]);
+    _fs.setFromUnitVectors(_fb, _fd.set(r[4], r[5], r[6]).normalize());
+    f.q.multiplyQuaternions(_fs, contact.q);
+    return { t: r[0], p: f.p, q: f.q, ease: r[7], straight: false };
+  });
+}
+const contactKey = (track, t) => track.find((k) => Math.abs(k.t - t) < 1e-9);
+const KNIFE_FINISH_SLASH = compileFinish(contactKey(KNIFE_SLASH, SL.strikeDelay));
+const KNIFE_FINISH_STAB = compileFinish(contactKey(KNIFE_STAB, ST.strikeDelay));
 
 /** One axis of a centripetal Catmull-Rom segment p1 -> p2 (Barry-Goldman), at knot `t` of t0..t3. */
 function cr1(p0, p1, p2, p3, t0, t1, t2, t3, t) {
@@ -286,7 +364,8 @@ function evalKnife(track, t, out) {
   const a = track[k - 1];
   const b = track[k];
   const u = applyEase(b.ease, (t - a.t) / (b.t - a.t));
-  catmull(out.p, k >= 2 ? track[k - 2].p : null, a.p, b.p, k + 1 < n ? track[k + 1].p : null, u);
+  if (b.straight) out.p.lerpVectors(a.p, b.p, u);
+  else catmull(out.p, k >= 2 ? track[k - 2].p : null, a.p, b.p, k + 1 < n ? track[k + 1].p : null, u);
   out.q.slerpQuaternions(a.q, b.q, u);
   return out;
 }
@@ -318,16 +397,28 @@ function drawSpin(u) {
   return Math.PI * 2 * easeOutCubic(ramp(u, SPIN_FROM, SPIN_TO));
 }
 
-const _fin = [0, 0, 0, 0];
 const _fq = new THREE.Quaternion();
-const _fv = new THREE.Vector3();
+const _finish = frame();
+const _twist = frame();
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
-/** Add the finisher at `finT` to a knife frame, in the knife's own frame. */
-function addFinisher(out, finT) {
-  evalTrack(KNIFE_FINISH, finT, _fin, 3);
-  _fv.set(0, -_fin[2], _fin[1]).applyQuaternion(out.q);
-  out.p.add(_fv);
-  out.q.multiply(_fq.setFromAxisAngle(AXIS_Z, _fin[0] * DEG));
+/** The hand in the knife's frame (inverse of KNIFE_LOCAL_R): the wrist, its +Z the forearm. */
+const HAND_IN_KNIFE = frameToLocal(frame(), KNIFE_LOCAL_R, frame());
+/**
+ * Take the knife frame over into the finisher at `finT`: blended into its pose over FINISH_IN,
+ * handed back to the swing from FINISH_OUT, all of it scaled by `amp` (a finisher cut short by
+ * the next swing fades out instead of jumping).
+ */
+function addFinisher(out, finT, amp, kind) {
+  const w = amp * smooth(finT / FINISH_IN) * (1 - smooth(ramp(finT, FINISH_OUT, KNIFE_FINISH_TIME)));
+  if (w <= 0) return out;
+  evalKnife(kind === MELEE_KIND.STAB ? KNIFE_FINISH_STAB : KNIFE_FINISH_SLASH, finT, _finish);
+  // The twist is the wrist's: the knife turns about the forearm (the hand's own Z through the
+  // wrist), so the fist and the blade turn while the arm stays where it is.
+  frameMul(_twist, _finish, HAND_IN_KNIFE);
+  _twist.q.multiply(_fq.setFromAxisAngle(AXIS_Z, evalScalar(FINISH_TWIST, finT) * DEG));
+  frameMul(_finish, _twist, KNIFE_LOCAL_R);
+  out.p.lerp(_finish.p, w);
+  out.q.slerp(_finish.q, w);
   return out;
 }
 
@@ -350,7 +441,7 @@ function knifeHeld(S, out) {
     default:
       frameCopy(out, KNIFE_HOLD);
   }
-  if (S.finT >= 0 && S.finT < KNIFE_FINISH_TIME) addFinisher(out, S.finT);
+  if (S.finT >= 0 && S.finT < KNIFE_FINISH_TIME) addFinisher(out, S.finT, S.finAmp ?? 1, S.meleeKind);
   return out;
 }
 
@@ -497,11 +588,13 @@ export function createActions() {
         }
         break;
       }
-      case ACT.MELEE:
-        evalTrack(KNIFE_GUN, S.meleeT, g, 6);
-        ap.gunHidden = S.meleeT >= KNIFE_DOWN && S.meleeT <= KNIFE_UP;
+      case ACT.MELEE: {
+        const tt = quickTrackTime(S.meleeT);
+        evalTrack(KNIFE_GUN, tt, g, 6);
+        ap.gunHidden = tt >= KNIFE_DOWN && tt <= KNIFE_UP;
         ap.adsKeep = 1;
         break;
+      }
       case ACT.EQUIP: {
         const lower = equipLower(S);
         for (let i = 0; i < 6; i++) g[i] = THROW_GUN[i] * lower;
@@ -528,23 +621,16 @@ export function createActions() {
   }
 
   function meleeHands(S, ap) {
-    const t = S.meleeT;
-    evalTrack(KNIFE, t, track, 9);
-    // Knife frame: model -Z is the blade, +Y the spine.
-    _z.set(-track[3], -track[4], -track[5]).normalize();
-    _y.set(track[6], track[7], track[8]);
-    _y.addScaledVector(_z, -_y.dot(_z)).normalize();
-    _x.crossVectors(_y, _z);
-    _m.makeBasis(_x, _y, _z);
-    quickKnife.q.setFromRotationMatrix(_m);
-    quickKnife.p.set(track[0], track[1], track[2]);
+    // On the quick melee's own clock: the blade crosses the centre on the strike.
+    const t = quickTrackTime(S.meleeT);
+    quickKnifeAt(t, quickKnife);
     const held = kit.slot();
     gripOn(held, quickKnife, 1, KNIFE_HAND.at, KNIFE_HAND.fingers, KNIFE_HAND.palm, KNIFE_HAND.contact);
     held.pose.set(POSES.fist);
     const guard = kit.target('gripL');
     const out = kit.slot();
-    if (t < 0.4) kit.blend(out, guard, held, smooth(ramp(t, 0, KNIFE_DOWN)), -0.05, -0.05, 0.02);
-    else kit.blend(out, held, guard, smooth(ramp(t, 0.4, 0.54)), -0.04, -0.03, 0);
+    if (t < KNIFE_REGRIP) kit.blend(out, guard, held, smooth(ramp(t, 0, KNIFE_DOWN)), -0.05, -0.05, 0.02);
+    else kit.blend(out, held, guard, smooth(ramp(t, KNIFE_REGRIP, KNIFE_END)), -0.04, -0.03, 0);
     setHand(ap, 1, out);
     setHand(ap, 0, kit.target('gripR'));
     // In the fist from the moment the hand is under the frame until it is under it again.
@@ -745,8 +831,9 @@ export function createActions() {
    * it by itself, so it shares the idle key: a shot never starts a fade.
    */
   function key(S) {
-    // The knife: each act, each attack, and whether a finisher is on (cutting one short fades).
-    if (S.knife) return KNIFE_KEY + S.act * 10 + (S.act === ACT.MELEE ? S.meleeKind : 0) + (S.finT >= 0 ? 5 : 0);
+    // The knife: each act and each attack. The finisher is no action of its own: it blends itself
+    // in and out (and fades out when the next swing cuts it short), so its rise is never blunted.
+    if (S.knife) return KNIFE_KEY + S.act * 10 + (S.act === ACT.MELEE ? S.meleeKind : 0);
     const act = S.act === ACT.CYCLE ? ACT.IDLE : S.act;
     return S.def.index * 100 + (act === ACT.RELOAD ? reloadKey(S) : act);
   }
