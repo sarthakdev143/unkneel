@@ -10,7 +10,7 @@ import { h, focusEl } from './dom.js';
 import { createSounds } from './sounds.js';
 import { createKeys } from './keys.js';
 import { createToasts } from './toasts.js';
-import { uiScale, ownTeamKey } from './model.js';
+import { uiScale, ownTeamKey, createSlotModel } from './model.js';
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
 import { createLoadingScreen } from './screenLoading.js';
@@ -21,6 +21,9 @@ import { createSettingsPanel } from './panelSettings.js';
 import { createControlsPanel } from './panelControls.js';
 import { createPausePanel } from './panelPause.js';
 import { createJoinPanel } from './panelJoin.js';
+import { createProfilePanel } from './panelProfile.js';
+import { createSigninPanel } from './panelSignin.js';
+import { createUnlockPanel } from './panelUnlock.js';
 
 const SCREEN_FACTORIES = {
   menu: createMenuScreen,
@@ -35,6 +38,9 @@ const PANEL_FACTORIES = {
   controls: createControlsPanel,
   pause: createPausePanel,
   join: createJoinPanel,
+  profile: createProfilePanel,
+  signin: createSigninPanel,
+  unlock: createUnlockPanel,
 };
 /** App states in which each panel may open. */
 const PANEL_STATES = {
@@ -43,6 +49,9 @@ const PANEL_STATES = {
   controls: ['menu', 'lobby', 'preround', 'live'],
   pause: ['preround', 'live'],
   join: ['menu'],
+  profile: ['menu', 'lobby', 'postmatch'],
+  signin: ['menu', 'lobby', 'postmatch'],
+  unlock: ['menu', 'lobby', 'postmatch', 'preround', 'live'],
 };
 const PAUSE_ESC_GUARD_MS = 150;
 /** --bl-dur-base: a hidden view leaves the DOM this long after `hide` (CONTRACT 10.4). */
@@ -308,6 +317,9 @@ export function createShell() {
   }
 
   // ------------------------------------------------------------- the API ---
+  /** An account's loadout slot (I2): picked once per account, shared with the loadout panel. */
+  const loadoutSlots = createSlotModel();
+
   const api = {
     init(context) {
       ctx = context;
@@ -360,6 +372,11 @@ export function createShell() {
         if (top() === 'loadout' && loadoutOpenedDead && inMatch()) closePanel(false);
       });
       on(EV.TOAST, (p) => toasts.push(p.text, p.kind, p.ms));
+      // The first PROFILE of an account: its saved slot goes in use when this browser's kit is none of them.
+      on(EV.PROFILE, (p) => {
+        const apply = loadoutSlots.sync(p.profile, ctx.settings?.get?.('loadout'));
+        if (apply) ctx.events.emit(EV.UI_SET_LOADOUT, { loadout: apply });
+      });
       on(EV.NET_ERROR, (p) => {
         // A version mismatch gets the full-screen overlay instead of a toast.
         if (p.code !== 'VERSION') toasts.push(p.message || 'The server refused that request.', 'error');
@@ -417,6 +434,7 @@ export function createShell() {
     closeAll,
     setHole,
     sound: (id) => sounds?.play(id),
+    loadoutSlots,
     /** The join prompt for a share link is offered once per code. */
     dismissJoin(code) {
       dismissedJoin = code || null;

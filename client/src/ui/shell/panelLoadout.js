@@ -12,11 +12,15 @@ import './loadout.css';
 import { EV } from '../../../../shared/events.js';
 import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS, EQUIPMENT, MELEE, LETHAL_ID } from '../../../../shared/weapons.js';
 import { LOADOUT_PRESETS, matchPreset, sanitizeLoadout } from '../../../../shared/loadouts.js';
-import { h, setText, setClass } from './dom.js';
+import { UNLOCKS, CAMO_TINTS } from '../../../../shared/progression.js';
+import { h, icon, setText, setClass } from './dom.js';
 import { button } from './controls.js';
 import { kicker, hint } from './frame.js';
 import { weaponGlyph } from './glyphs.js';
-import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES } from './model.js';
+import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, slotSaver, createSlotModel } from './model.js';
+import { hexColor } from './progressKit.js';
+
+const CAMOS = UNLOCKS.filter((u) => u.kind === 'camo');
 
 const STATS = [
   ['damage', 'Damage'],
@@ -113,16 +117,23 @@ export function createLoadoutPanel(ctx, shell) {
 
   /** One instance per item while the panel is open: inspecting back and forth builds nothing new. */
   const built = new Map();
+  /** The equipped camo the preview shows (accounts; a guest's is stock). */
+  function previewCamo() {
+    const p = ctx.game?.getProfile?.();
+    return p && p.kind === 'account' ? p.equipped?.camo || 'stock' : 'stock';
+  }
   function modelOf(id) {
-    if (built.has(id)) return built.get(id);
+    const camo = previewCamo();
+    const key = `${id}|${camo}`;
+    if (built.has(key)) return built.get(key);
     let object = null;
     try {
       const models = ctx.weaponModels;
-      object = (WEAPONS[id] ? models?.buildWeaponModel?.(id, { lod: 0 }) : models?.buildEquipmentModel?.(id, { lod: 0 })) || null;
+      object = (WEAPONS[id] ? models?.buildWeaponModel?.(id, { lod: 0, camo }) : models?.buildEquipmentModel?.(id, { lod: 0 })) || null;
     } catch (err) {
       ctx.debug?.reportError?.('shell:loadout-preview', err);
     }
-    built.set(id, object);
+    built.set(key, object);
     return object;
   }
 
@@ -221,6 +232,75 @@ export function createLoadoutPanel(ctx, shell) {
     present(id);
   }
 
+  // ------------------------------------------------- slots and camo (accounts) ---
+  // Loadout slots: 1 always, 2 at level 5, 3 at level 15. An account's slots live on the server
+  // (UI_SAVE_LOADOUT); a guest's one slot is the loadout kept on this browser. Which slot is being
+  // edited, and whether a change may be saved into it, is the shell's slot model (I2).
+  const slots = shell.loadoutSlots || createSlotModel();
+  // One save per burst of changes: the server allows 6 account writes per 3 s.
+  const saver = slotSaver((slot, loadout) => ctx.events.emit(EV.UI_SAVE_LOADOUT, { slot, loadout }));
+  const slotTabs = [0, 1, 2].map((i) => {
+    const note = h('span.sh-slot__note');
+    const b = h('button.sh-slot', { type: 'button', role: 'tab', data: { sound: 'toggle' }, onclick: () => pickSlot(i) }, [h('span.sh-slot__label', { text: `Slot ${i + 1}` }), note]);
+    return { b, note };
+  });
+  const slotRow = h('div.sh-loadout__slots', { role: 'tablist', 'aria-label': 'Loadout slots', data: { nav: 'h' } }, slotTabs.map((t) => t.b));
+  const camoName = h('span.sh-loadout__camoname');
+  const swatches = CAMOS.map((u) => {
+    const sw = h(`button.sh-camo${CAMO_TINTS[u.id] === null ? '.sh-camo--stock' : ''}`, { type: 'button', data: { sound: 'confirm' }, onclick: () => pickCamo(u) });
+    if (CAMO_TINTS[u.id] !== null) sw.style.setProperty('--sh-swatch', hexColor(CAMO_TINTS[u.id]));
+    sw.append(h('span.sh-camo__lock', { 'aria-hidden': 'true' }, [icon('lock')]));
+    return { u, sw };
+  });
+  const camoRow = h('div.sh-loadout__camos', { data: { nav: 'h' }, role: 'group', 'aria-label': 'Camo' }, swatches.map((x) => x.sw));
+  const acct = h('div.sh-loadout__acct.sh-block', { style: '--sh-i: 1' }, [
+    h('div.sh-loadout__acctgroup', null, [h('span.bl-label', { text: 'Loadout slot' }), slotRow]),
+    h('div.sh-loadout__acctgroup.sh-loadout__acctgroup--camo', null, [h('span.bl-label', null, ['Camo ', camoName]), camoRow]),
+  ]);
+
+  /** Put a slot's saved loadout in use (not a change to save: it is the saved copy). */
+  function applySaved(loadout) {
+    if (loadout) ctx.events.emit(EV.UI_SET_LOADOUT, { loadout: { ...loadout } });
+  }
+
+  function pickSlot(i) {
+    const profile = ctx.game?.getProfile?.() || null;
+    saver.flush();
+    const picked = slots.pick(i, profile);
+    if (!picked) return;
+    applySaved(picked.apply);
+    paintAccount();
+  }
+
+  function pickCamo(u) {
+    const profile = ctx.game?.getProfile?.() || null;
+    if (unlockState(u.id, profile) === 'owned') ctx.events.emit(EV.UI_EQUIP, { kind: 'camo', id: u.id });
+  }
+
+  function paintAccount() {
+    const profile = ctx.game?.getProfile?.() || null;
+    const states = slotStates(profile);
+    slotTabs.forEach((t, i) => {
+      const st = states[i];
+      setClass(t.b, 'is-active', i === slots.index);
+      t.b.setAttribute('aria-selected', String(i === slots.index));
+      t.b.disabled = st.state !== 'open';
+      setClass(t.b, 'is-held', st.state === 'held');
+      setText(t.note, st.note);
+      t.b.title = st.state === 'open' ? `Loadout slot ${i + 1}` : st.note;
+    });
+    let equipped = 'stock';
+    for (const { u, sw } of swatches) {
+      const st = unlockState(u.id, profile);
+      if (st === 'equipped') equipped = u.id;
+      sw.dataset.state = st;
+      sw.disabled = st === 'locked' || st === 'held';
+      sw.title = st === 'locked' ? `${u.name}: Level ${u.level}` : st === 'held' ? `${u.name}: sign in to keep` : u.name;
+      sw.setAttribute('aria-label', sw.title);
+    }
+    setText(camoName, CAMOS.find((u) => u.id === equipped)?.name || 'Stock');
+  }
+
   // -------------------------------------------------------------- footer ---
   const carried = h('p.sh-loadout__carried', { text: `Always carried: ${EQUIPMENT[LETHAL_ID].name} x ${EQUIPMENT[LETHAL_ID].count}, ${MELEE.name}` });
   const pendingNote = h('p.sh-loadout__pending', { text: 'Applies on your next spawn.' });
@@ -255,6 +335,7 @@ export function createLoadoutPanel(ctx, shell) {
       h('div.sh-loadout__titles', null, [kicker('Armoury'), h('h2.bl-title', { text: 'Loadout' })]),
       h('div.sh-loadout__presetblock', null, [h('div.sh-loadout__presetrow', null, [h('span.bl-label', { text: 'Presets' }), presets]), presetNote]),
     ]),
+    acct,
     h('div.sh-loadout__body', null, [lists, h('div.sh-loadout__stage', null, [item, viewport, data])]),
     h('footer.sh-loadout__foot.sh-block', { style: '--sh-i: 4' }, [
       h('div.sh-loadout__footnotes', null, [carried, pendingNote]),
@@ -265,8 +346,20 @@ export function createLoadoutPanel(ctx, shell) {
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', 'Loadout');
 
+  const offProfile = ctx.events.on(EV.PROFILE, () => {
+    if (!mounted) return;
+    paintAccount();
+    // A new camo shows on the gun being looked at at once.
+    modelFor = '';
+    if (shown) showModel(shown);
+  });
   const off = ctx.events.on(EV.LOADOUT_CHANGED, (p) => {
     pending = !!p.pending;
+    // An account's change goes into the slot being edited, once that slot is known (a guest's
+    // slot 1 is never sent); back to the saved copy, nothing is saved.
+    const profile = ctx.game?.getProfile?.();
+    if (slots.shouldSave(profile, p.loadout)) saver.change(slots.index, p.loadout);
+    else saver.drop(slots.index);
     if (!mounted) return;
     paintEquipped();
     // A preset may have replaced the slot being looked at.
@@ -283,16 +376,20 @@ export function createLoadoutPanel(ctx, shell) {
       shown = '';
       modelFor = '';
       lastSlot = 'primary';
+      // A profile the shell has not synced yet (a test, the viewer): the slot is picked now.
+      applySaved(slots.sync(ctx.game?.getProfile?.() || null, current()));
       const overMatch = !!ctx.app?.isInMatch?.();
       viaEngine = !overMatch && typeof ctx.engine?.setPreview === 'function';
       setClass(el, 'sh-loadout--match', overMatch);
       setClass(viewport, 'is-fallback', !viaEngine);
       shell.setHole(viaEngine ? viewport : null);
       paintEquipped();
+      paintAccount();
       present(current().primary);
     },
     hide() {
       mounted = false;
+      saver.flush();
       clearTimeout(inspectTimer);
       shell.setHole(null);
       modelFor = '';
@@ -310,7 +407,9 @@ export function createLoadoutPanel(ctx, shell) {
       stage = null;
     },
     dispose() {
+      saver.flush();
       off();
+      offProfile();
       clearTimeout(inspectTimer);
       stage?.dispose();
       stage = null;

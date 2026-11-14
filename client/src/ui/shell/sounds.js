@@ -8,7 +8,7 @@ import { EV } from '../../../../shared/events.js';
 const HOVERABLE = 'button, [role="option"], .bl-toggle, .bl-slider';
 const CLICKABLE = '[data-sound], button, [role="option"]';
 const HOVER_GAP_MS = 45;
-const IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick']);
+const IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);
 
 /**
  * @param {any} ctx

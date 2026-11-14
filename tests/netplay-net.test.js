@@ -4,13 +4,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createNet } from '../client/src/net/index.js';
+import { createGuestStore, GUEST_KEY } from '../client/src/net/identity.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { PROTOCOL_VERSION, S2C, C2S, encode, decode, encodePong } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, PING_INTERVAL_MS } from '../shared/constants.js';
 
 /** `devTools: 'default'` leaves the option out, as the app does. */
-function harness({ search = '', devTools = true } = {}) {
+function harness({ search = '', devTools = true, storage } = {}) {
   const t = { now: 0, list: [], next: 1 };
   const timers = {
     setTimeout(fn, ms) {
@@ -79,6 +80,7 @@ function harness({ search = '', devTools = true } = {}) {
   const commands = new Map();
   const options = { WebSocket: FakeSocket, location: { protocol: 'https:', host: 'play.example:8443', search }, now: () => t.now, timers, random: () => 0.5 };
   if (devTools !== 'default') options.devTools = devTools;
+  options.storage = storage === undefined ? null : storage;
   const net = createNet(options);
   net.init({ events, debug: { reportError: (s, e) => errors.push(e), registerCommand: (name, fn) => commands.set(name, fn) } });
   const welcome = () => encode(S2C.WELCOME, { v: PROTOCOL_VERSION, build: BUILD_ID, serverTime: 123456, tickRate: 60, snapshotRate: 30, maxPlayers: 12, maps: [{ id: 'testrange', name: 'Test Range', blurb: '' }], defaultMapId: 'testrange' });
@@ -374,4 +376,76 @@ test('net: ?lag= delays both directions and is measured as ping', () => {
   assert.ok(Math.abs(h.net.serverNow() - (h.t.now + 9000)) < 1.5, 'and the clock is centred on the round trip');
   // The dev command changes it at run time.
   assert.deepEqual(h.commands.get('net.lag')(0, 0, 0), { lag: 0, jitter: 0, loss: 0 });
+});
+
+/** A storage double: getItem / setItem over a Map, optionally throwing on every call. */
+function fakeStorage(initial = {}, { throws = false } = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    map,
+    getItem(k) {
+      if (throws) throw new Error('SecurityError');
+      return map.has(k) ? map.get(k) : null;
+    },
+    setItem(k, v) {
+      if (throws) throw new Error('QuotaExceededError');
+      map.set(k, String(v));
+    },
+  };
+}
+
+test('net: hello carries the stored guest token; a welcome with guestToken stores it before NET_STATUS open', () => {
+  const storage = fakeStorage({ [GUEST_KEY]: 'g.old.token' });
+  const h = harness({ storage });
+  const seenAtOpen = [];
+  h.events.on(EV.NET_STATUS, (p) => {
+    if (p.status === 'open') seenAtOpen.push(storage.map.get(GUEST_KEY), h.net.getGuestToken());
+  });
+  h.net.connect();
+  const s = h.sockets[0];
+  s.open();
+  assert.deepEqual(s.messages()[0], { t: C2S.HELLO, v: PROTOCOL_VERSION, build: BUILD_ID, guest: 'g.old.token' });
+  const w = JSON.parse(h.welcome());
+  s.receive(JSON.stringify({ ...w, guestToken: 'g.new.token' }));
+  assert.deepEqual(seenAtOpen, ['g.new.token', 'g.new.token'], 'stored and readable in the open handler');
+  // A welcome without a token (the stored one was valid) keeps what is stored.
+  s.drop(1006);
+  h.advance(1000);
+  const s2 = h.sockets[1];
+  s2.open();
+  assert.equal(s2.messages()[0].guest, 'g.new.token');
+  s2.receive(h.welcome());
+  assert.equal(h.net.getGuestToken(), 'g.new.token');
+  assert.equal(storage.map.get(GUEST_KEY), 'g.new.token');
+});
+
+test('net: a storage that throws is ignored: the first hello has no guest, the minted token is kept in memory, the reconnect hello carries it, and getGuestToken returns it', () => {
+  const h = harness({ storage: fakeStorage({}, { throws: true }) });
+  assert.equal(h.net.getGuestToken(), null);
+  h.net.connect();
+  const s = h.sockets[0];
+  s.open();
+  assert.deepEqual(s.messages()[0], { t: C2S.HELLO, v: PROTOCOL_VERSION, build: BUILD_ID }, 'no guest field at all');
+  s.receive(JSON.stringify({ ...JSON.parse(h.welcome()), guestToken: 'g.minted' }));
+  assert.equal(h.net.getStatus(), 'open');
+  assert.equal(h.net.getGuestToken(), 'g.minted');
+  s.drop(1006);
+  h.advance(1000);
+  h.sockets[1].open();
+  assert.equal(h.sockets[1].messages()[0].guest, 'g.minted');
+  assert.equal(h.errors.length, 0);
+});
+
+test('identity: the guest store keeps an in-memory copy, reads storage first, and survives a missing storage', () => {
+  const kept = fakeStorage({ [GUEST_KEY]: 'g.saved' });
+  assert.equal(createGuestStore(kept).get(), 'g.saved');
+  const none = createGuestStore(null);
+  assert.equal(none.get(), null);
+  none.set('g.one');
+  assert.equal(none.get(), 'g.one');
+  const s = fakeStorage();
+  const store = createGuestStore(s);
+  store.set('g.two');
+  assert.equal(s.map.get(GUEST_KEY), 'g.two');
+  assert.equal(GUEST_KEY, 'unkneel.guest');
 });

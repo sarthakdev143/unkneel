@@ -38,6 +38,8 @@ const FLASH_DECAY = 9;
  */
 export function createRemotePlayers(env) {
   const ctx = env.ctx;
+  /** A remote player's equipped camo (LobbyPlayer.camo; 'stock' when unknown). */
+  const camoOf = (id) => ctx?.game?.getPlayer?.(id)?.camo || 'stock';
   /** @type {Map<number, any>} */
   const entries = new Map();
   /** The same entries as an array: iterated every frame without allocating. */
@@ -220,6 +222,7 @@ export function createRemotePlayers(env) {
       if (!e.soldier) {
         // What the player holds now (the gun, or the knife), the spawn weapon only when the view has none.
         e.soldier = env.pool.acquire(view.team, view.weaponId || e.spawnWeapon, lod);
+        e.soldier.animator.setCamo?.(camoOf(view.id));
         e.soldier.object.visible = false;
         e.shown = false;
         scene.add(e.soldier.object);
@@ -300,6 +303,8 @@ export function createRemotePlayers(env) {
       e.shown = false;
       if (e.soldier) {
         e.soldier.object.visible = false;
+        // The owner's camo is read at each spawn (LobbyPlayer.camo).
+        e.soldier.animator.setCamo?.(camoOf(id));
         if (weaponId) e.soldier.animator.setWeapon(weaponId);
       }
     },

@@ -15,12 +15,16 @@ import { brotliCompress, gzip, constants as zlib } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { parseProxyTrust, requestOrigin } from './address.js';
+import { GAME_NAME_PARTS } from '../shared/constants.js';
+import { fillTokens, SITE_ORIGIN_TOKEN } from '../shared/siteTokens.js';
 
 const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 
-/** Stands for the page's own origin (`scheme://host[:port]`) in index.html; '' when unknown. */
-export const SITE_ORIGIN_TOKEN = '__SITE_ORIGIN__';
+// The page and manifest tokens live in shared/siteTokens.js (the Vite config fills them too).
+export { SITE_ORIGIN_TOKEN, GAME_NAME_TOKEN, GAME_NAME_HEAD_TOKEN, GAME_NAME_TAIL_TOKEN, fillTokens } from '../shared/siteTokens.js';
+/** Files filled in per request (origin and name tokens): revalidated, never a byte range. */
+const RENDERED_FILES = new Set(['/site.webmanifest']);
 /** Request headers a per-origin response depends on. */
 const VARY_ORIGIN = 'Host, X-Forwarded-Host, X-Forwarded-Proto';
 /** Filled-in pages kept with their compressed copies. Host is the client's choice: never unbounded. */
@@ -204,13 +208,14 @@ async function statFile(file) {
 
 /**
  * @param {string} distDir folder that holds index.html and assets/
- * @param {{lanLinks?: () => string[], proxyTrust?: import('./address.js').ProxyTrust}} [opts] lanLinks: the
+ * @param {{lanLinks?: () => string[], proxyTrust?: import('./address.js').ProxyTrust, gameName?: ReadonlyArray<string>}} [opts] lanLinks: the
  *   addresses other machines on the network can open the game at (`/lan.json`, answered only to a
  *   browser on this machine); proxyTrust: whose X-Forwarded-Proto / X-Forwarded-Host name the
- *   page's origin (address.js; default: nobody's)
+ *   page's origin (address.js; default: nobody's); gameName: the name's two halves (tests only;
+ *   default GAME_NAME_PARTS)
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>}
  */
-export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxyTrust(undefined) } = {}) {
+export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxyTrust(undefined), gameName = GAME_NAME_PARTS } = {}) {
   const root = resolve(distDir);
   let realRoot = '';
   /** Real path of root/index.html once it exists. @type {string|null} */
@@ -218,40 +223,42 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
   /** @type {Map<string, {tag: string, br: Promise<Buffer>|null, gz: Promise<Buffer>|null, bytes: number}>} */
   const compressed = new Map();
   let cachedBytes = 0;
-  /** index.html as read from disk, once per version. @type {{version: string, text: Promise<string>}|null} */
-  let indexSource = null;
-  /** Filled-in index pages by version and origin, least recently used first. Kept apart from `compressed`. */
+  /** index.html / site.webmanifest as read from disk, once per version. @type {Map<string, {version: string, text: Promise<string>}>} */
+  const sources = new Map();
+  /** Filled-in pages by file, version and origin, least recently used first. Kept apart from `compressed`. */
   /** @type {Map<string, {body: Buffer, br: Promise<Buffer>|null, gzip: Promise<Buffer>|null}>} */
   const rendered = new Map();
 
-  /** index.html with the origin filled in. */
-  async function renderIndex(file, version, origin) {
-    const key = `${version} ${origin}`;
+  /** index.html (or the manifest) with the origin and the name filled in. */
+  async function renderPage(file, version, origin) {
+    const key = `${file} ${version} ${origin}`;
     let page = rendered.get(key);
     if (page) {
       rendered.delete(key);
     } else {
-      if (!indexSource || indexSource.version !== version) {
+      let source = sources.get(file);
+      if (!source || source.version !== version) {
         const text = readFile(file, 'utf8');
-        indexSource = { version, text };
+        source = { version, text };
+        sources.set(file, source);
         text.catch(() => {
-          if (indexSource && indexSource.text === text) indexSource = null;
+          if (sources.get(file)?.text === text) sources.delete(file);
         });
       }
-      page = { body: Buffer.from((await indexSource.text).replaceAll(SITE_ORIGIN_TOKEN, origin), 'utf8'), br: null, gzip: null };
+      page = { body: Buffer.from(fillTokens(await source.text, origin, gameName), 'utf8'), br: null, gzip: null };
     }
     rendered.set(key, page);
     while (rendered.size > RENDERED_MAX) rendered.delete(rendered.keys().next().value);
     return page;
   }
 
-  /** The page itself: per origin, revalidated, compressed on request. Never a byte range. */
-  async function sendIndex(req, res, file, info) {
+  /** The page itself (or the manifest): per origin, revalidated, compressed on request. Never a byte range. */
+  async function sendIndex(req, res, file, info, type = MIME['.html']) {
     const origin = requestOrigin(req, proxyTrust);
     const version = versionOf(info);
     const tag = `"${version}-${createHash('sha1').update(origin).digest('base64url').slice(0, 10)}"`;
     const headers = {
-      'Content-Type': MIME['.html'],
+      'Content-Type': type,
       'Cache-Control': REVALIDATE,
       ETag: tag,
       Vary: `Accept-Encoding, ${VARY_ORIGIN}`,
@@ -262,7 +269,7 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
       res.end();
       return undefined;
     }
-    const page = await renderIndex(file, version, origin);
+    const page = await renderPage(file, version, origin);
     let body = page.body;
     const encoding = body.length >= COMPRESS_MIN_BYTES ? pickEncoding(req.headers['accept-encoding']) : '';
     if (encoding) {
@@ -378,6 +385,7 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
     // (Linux on a case-insensitive disk keeps the requested case in realpath: compare spellings too.)
     if (!isIndex && file.toLowerCase() === join(root, 'index.html').toLowerCase()) isIndex = true;
     if (isIndex) return sendIndex(req, res, file, info);
+    if (RENDERED_FILES.has(pathname)) return sendIndex(req, res, file, info, MIME[extname(file).toLowerCase()]);
 
     const ext = extname(file).toLowerCase();
     const tag = `"${versionOf(info)}"`;

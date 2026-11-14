@@ -11,7 +11,9 @@ import { cleanBindings, defaultBindings } from './bindings.js';
 
 /** @typedef {import('../../../shared/types.js').Settings} Settings */
 
-export const SETTINGS_KEY = 'breachline.settings.v1';
+export const SETTINGS_KEY = 'unkneel.settings.v1';
+/** Where builds before the rename to UNKNEEL kept the settings: read once when the new key is empty. */
+export const LEGACY_SETTINGS_KEY = 'breachline.settings.v1';
 const SAVE_DELAY_MS = 250;
 /**
  * Version of the stored record (`_v`). Version 2 moved the default FOV from 90 to 103: a stored
@@ -95,8 +97,13 @@ export function createSettings({ storage = null, events = null, params = null, r
   /** @type {Record<string, any>} what is persisted */
   const values = {};
   let stored = null;
+  let migrated = false;
   try {
-    const raw = storage ? storage.getItem(SETTINGS_KEY) : null;
+    let raw = storage ? storage.getItem(SETTINGS_KEY) : null;
+    if (!raw && storage) {
+      raw = storage.getItem(LEGACY_SETTINGS_KEY);
+      migrated = !!raw;
+    }
     stored = raw ? JSON.parse(raw) : null;
   } catch (err) {
     reportError('settings', err);
@@ -126,6 +133,8 @@ export function createSettings({ storage = null, events = null, params = null, r
       reportError('settings', err);
     }
   }
+  // Settings found under the former name move to the new key at once (the old entry is left as it is).
+  if (migrated) flush();
   function scheduleSave() {
     if (saveTimer !== null) return;
     saveTimer = setTimeout(flush, SAVE_DELAY_MS);

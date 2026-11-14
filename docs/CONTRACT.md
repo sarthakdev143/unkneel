@@ -1006,6 +1006,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} supporter supported the game (the Supporter badge)
  * @property {boolean} guest    a human playing without an account
  * @property {boolean} ready    ready for the next match (lobby / end screen); cleared when a match starts
+ * @property {boolean} sittingOut in the room but not in its running match: cancelled the public requeue (I5)
  */
 /**
  * @typedef {Object} RoomState  full lobby state, re-sent on every change
@@ -1281,7 +1282,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 // ================================================================= client ===
 
 /**
- * Persisted user settings (localStorage key 'breachline.settings.v1').
+ * Persisted user settings (localStorage key 'unkneel.settings.v1'; read once from 'breachline.settings.v1' when empty).
  * @typedef {Object} Settings
  * @property {string} callsign          '' until the player enters one
  * @property {Loadout} loadout
@@ -1429,6 +1430,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
+ * @property {string|null} devlogin  ?devlogin=<name>: sign in as a local test account (servers with dev sign-in only)
  */
 /**
  * Render quality parameters (the `params` of EV.QUALITY_CHANGED; table in CONTRACT 9.4).
@@ -1722,8 +1724,8 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 | `ping` (hot) | `[2, clientTime]` | Every `PING_INTERVAL_MS` (1 s) while connected. `clientTime` = `performance.now()` rounded. | `pong` |
 | `equip` (`C2S.EQUIP`) | `kind: 'camo'\|'card'\|'title'`, `id: string ≤ 64` | In a room or not. Accounts only (a guest gets `NOT_ALLOWED` "Sign in to keep your unlocks."); the id must be an unlock of that kind at or below the account's level ("Not unlocked yet."); `id: ''` takes it off. Putting on what is already on writes and sends nothing. `equip` and `saveLoadout` share one budget per profile across all its sockets, `ACCOUNT_WRITES` (6 writes per 3 s); beyond it, `RATE_LIMIT` "Too many changes. Wait a moment." | at the next `setImmediate`, coalesced: one `profile` per socket of the account and one `roomState` per room it is in |
 | `saveLoadout` (`C2S.SAVE_LOADOUT`) | `slot: 0..2`, `loadout: Loadout` | In a room or not. Accounts only ("Sign in to keep your loadouts."); `slot < loadoutSlotsFor(level)` ("That loadout slot unlocks at level 5 / 15."); the loadout goes through `sanitizeLoadout`; saving the same loadout writes nothing; the `equip` budget applies. | `profile` (coalesced as for `equip`) |
-| `setReady` (`C2S.SET_READY`) | `ready: boolean` | In a room, in the lobby or while the match is in `PHASE.POST`; cleared for everyone when the next match starts. | `roomState` |
-| `playAgain` (`C2S.PLAY_AGAIN`) | `name: string`, `loadout?: Loadout` | The end-screen PLAY AGAIN. Counted like opening a room (rate limit). **A public room** (`settings.isPublic`), in `PHASE.POST` or in the lobby: anyone's request starts the next match at once for everyone in it (the room stays together; while a match loads or plays it changes nothing: the first request wins). **A private room:** the host's starts the next match (as `startMatch`), anyone else's makes them ready. **Out of any room:** a Quick Play. A `loadout` is applied first. | `matchStart` / `roomState` |
+| `setReady` (`C2S.SET_READY`) | `ready: boolean` | In a room, in the lobby or while the match is in `PHASE.POST`; cleared for everyone when the next match starts. **On a public room's end screen** `ready: false` also means "not this time" (the requeue's Cancel): the next match starts without that player (no `matchStart`; `sittingOut: true` in `roomState`, out of its load, its teams and its bot count) while they stay in the room; `ready: true` takes it back. It lasts one match: cleared when the player joins (`playAgain`) and when the room returns to its lobby. | `roomState` |
+| `playAgain` (`C2S.PLAY_AGAIN`) | `name: string`, `loadout?: Loadout` | The end-screen PLAY AGAIN. Counted like opening a room (rate limit). **A public room** (`settings.isPublic`), in `PHASE.POST` or in the lobby: anyone's request starts the next match at once for everyone in it (the room stays together; while a match loads or plays it changes nothing: the first request wins). **A private room:** the host's starts the next match (as `startMatch`), anyone else's makes them ready. **Sitting out** (`sittingOut`): seats the player in the running match like a newcomer (`matchStart` to them), or on its end screen just counts them in for the next one. **Out of any room:** a Quick Play. A `loadout` is applied first. | `matchStart` / `roomState` |
 
 ### 4.3 Server → client
 
@@ -2667,7 +2669,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 
 | File | Exports |
 |---|---|
-| `server/index.js` | `async function startServer({ port, distDir, quiet, accounts = null }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). `accounts` is the accounts service (6.7); `null` = none (no identities, no `/api` routes, `welcome.accounts` all empty): tests inject `testAccounts()`, and only `main()` builds it from the environment (`createAccountsFromEnv`, after reading a `.env` in the working folder when there is one), so no test ever touches the real data folder. With accounts, the account routes (`/api/*`, `/r/<code>`: 6.7) answer before the static handler, and `close()` closes the store. Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). `index.html` goes out with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz`, `/api/` and `/r/` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
+| `server/index.js` | `async function startServer({ port, distDir, quiet, accounts = null }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). `accounts` is the accounts service (6.7); `null` = none (no identities, no `/api` routes, `welcome.accounts` all empty): tests inject `testAccounts()`, and only `main()` builds it from the environment (`createAccountsFromEnv`, after reading a `.env` in the working folder when there is one), so no test ever touches the real data folder. With accounts, the account routes (`/api/*`, `/r/<code>`: 6.7) answer before the static handler, and `close()` closes the store. Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). `index.html` and `site.webmanifest` go out with the name tokens filled from `GAME_NAME_PARTS` (`GAME_NAME_TOKEN = '__GAME_NAME__'` the joined name, `GAME_NAME_HEAD_TOKEN = '__GAME_NAME_HEAD__'` and `GAME_NAME_TAIL_TOKEN = '__GAME_NAME_TAIL__'` the wordmark's halves, defined with `fillTokens(text, origin, gameName)` in `shared/siteTokens.js` (pure: the Docker build stage loads it with the Vite config) and re-exported by `server/static.js`; `createStaticHandler(distDir, { gameName })` takes another pair in tests; the manifest is served like the page: rendered, `no-cache`, ETag per origin; the build keeps the tokens and the Vite dev plugin fills them in dev), and `index.html` with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz`, `/api/` and `/r/` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
 | `server/clock.js` | `export function serverNow() -> number` = `Math.round(performance.now())`. THE server clock (2.3): nothing else on the server reads a clock for game purposes. |
 | `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt, identity, sessionProfileId, leanFrozen, leanFrozenMatch, cosmetics; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
 | `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null, accounts = null }), accounts, create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), refreshPlayer(conn) (re-send the room of a socket whose lobby card changed), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
@@ -3671,6 +3673,11 @@ modules read the current state from the getters in their `onMatchStart`.
 | `HOST_CHANGED` | `room:host` | `{ id, name, isYou }` | game | shell (toast + host controls) | NET |
 | `CHAT` | `chat:message` | `{ from, name, text, teamOnly: boolean, relation: 'self'\|'friendly'\|'hostile'\|'system' }` | game | hud (in match), shell (lobby) | NET |
 | `LOADOUT_CHANGED` | `loadout:changed` | `{ loadout: Loadout, pending: boolean }` pending = takes effect at the next spawn (true only while the local player is alive in a `LIVE` match, or dead) | game | shell, hud | NET |
+| `PROFILE` | `account:profile` | `{ profile: ProfileView }` every `profile` message, and a sign-in answer; also while loading | game | shell (menu, profile, sign-in), hud | NET |
+| `MATCH_PROGRESS` | `account:progress` | `{ progress: MatchProgress }` what the match just played earned (after `MATCH_END`); also while loading | game | shell (post-match) | NET |
+| `CHALLENGE_TICK` | `account:challenge` | `{ tick: ChallengeTick }` a live challenge moved during a match | game | hud (challenge toast) | NET |
+| `ACCOUNT_STATUS` | `account:status` | `{ status: 'offline'\|'guest'\|'account'\|'signing-in', error: string }` | game | shell (sign-in panel) | NET |
+| `AD_STATE` | `account:ad` | `{ phase: 'idle'\|'starting'\|'watching'\|'claiming', endsAt: number, error: string }` a rewarded ad (endsAt: wall ms) | game | shell (unlock routes) | NET |
 
 ### 8.3 Match flow
 
@@ -3678,7 +3685,7 @@ modules read the current state from the getters in their `onMatchStart`.
 |---|---|---|---|---|---|
 | `MATCH_INCOMING` | `match:incoming` | `{ match: MatchInfo }` | game | core (app → loading) | FLOW |
 | `MATCH_READY` | `match:ready` | `{ match: MatchInfo, mapDef }` world built, every `onMatchStart` done; `match` is the live object of `ctx.game.getMatch()` | core | game (sends `loaded`), shell, hud | FLOW |
-| `MATCH_CLOSED` | `match:closed` | `{}` the match no longer exists for this client (returned to the lobby, left, kicked); `ctx.game.getRoom()` already tells whether a room remains | game | core (app) | FLOW |
+| `MATCH_CLOSED` | `match:closed` | `{}` the match no longer exists for this client (returned to the lobby, left, kicked, or the room moved on to a match this player sits out: its own `roomState` row has `sittingOut`); `ctx.game.getRoom()` already tells whether a room remains | game | core (app) | FLOW |
 | `PHASE_CHANGED` | `match:phase` | `{ phase, prev, endsAt }` (`PHASE.*`, server ms or 0) | game | core (app), hud, audio, shell | FLOW |
 | `COUNTDOWN` | `match:countdown` | `{ seconds: number, final: boolean }` 5…1 before `LIVE` (`final: false`); 10…1 before the time limit (`final: true`) | game | hud, audio | FLOW |
 | `MATCH_END` | `match:end` | `{ result: MatchResult, outcome: 'victory'\|'defeat'\|'draw' }` | game | core (app), shell (end screen), audio, hud | FLOW |
@@ -3702,7 +3709,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `JUMP` | `move:jump` | `{ playerId, local, x, y, z, mantle }` (`mantle`: the press started a mantle, 5.2 rule 12; derived remote jumps leave it out) | game / characters | audio, viewmodel (local) | PRED / DER |
 | `LAND` | `move:land` | `{ playerId, local, x, y, z, speed, hard: boolean, surface: string }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
 | `SLIDE` | `move:slide` | `{ playerId, local, stage: 'start'\|'end', x, y, z }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
-| `LEAN_LOCKED` | `local:leanlocked` | `{}`: a lean key was pressed while `ctx.game.canLean()` is false (once per press; nothing latches) | core (input) | hud | SYS |
+| `LEAN_LOCKED` | `local:leanlocked` | `{}`: a lean key was pressed while `ctx.game.canLean()` is false (once per press; nothing latches) | core (input) | hud (the `leanlocked` hint row) | SYS |
 
 `stage` mapping from `SimOut`: `reloadStart` → `start`; `reloadInsert` → `insert`; `reloadEnd` →
 `end`; `reloadCancel` → `cancel`; `switchStart` → `holster`; the tick `state.slot` changes →
@@ -3770,7 +3777,14 @@ consumers that predicted them can skip.
 | `UI_PANEL_CHANGED` | `ui:panelchanged` | `{ panel: string\|null, blocking: boolean }` | shell | core (input mode, pointer lock), hud | UI |
 | `UI_REQUEST_POINTER_LOCK` | `ui:pointerlock` | `{}` (emit only inside a user-gesture handler) | shell, hud | core | UI |
 | `UI_RETURN_TO_MENU` | `ui:returntomenu` | `{}` | shell | core (app: → `menu`, `ctx.net.connect()`) | UI |
-| `UI_SOUND` | `ui:sound` | `{ id: 'hover'\|'click'\|'back'\|'confirm'\|'error'\|'toggle'\|'tick' }` | shell, hud | audio | UI |
+| `UI_SOUND` | `ui:sound` | `{ id: 'hover'\|'click'\|'back'\|'confirm'\|'error'\|'toggle'\|'tick'\|'xp'\|'levelup'\|'unlock'\|'complete' }` (the last four: the progression sounds of the post-match screen and the challenge toast) | shell, hud | audio | UI |
+| `UI_SIGN_IN` | `ui:signin` | `{ credential }` a Google ID token from the sign-in button | shell | game → `POST /api/auth/google { credential, guest }`; a refusal emits `NET_ERROR { code: 'SIGN_IN', message }`; a reply with `mergeCapped` signs in all the same and toasts that this browser's guest progress stays separate | UI |
+| `UI_SIGN_OUT` | `ui:signout` | `{}` | shell | game → `POST /api/auth/logout`, then reloads the page | UI |
+| `UI_WATCH_AD` | `ui:watchad` | `{}` | shell | game → `/api/ads/start`, wait `minMs`, `/api/ads/complete` (`AD_STATE`) | UI |
+| `UI_EQUIP` | `ui:equip` | `{ kind: UnlockKind, id }` (`id: ''` takes the kind off) | shell | game → `equip` | UI |
+| `UI_SAVE_LOADOUT` | `ui:saveloadout` | `{ slot: 0\|1\|2, loadout }` an account's loadout slot | shell | game → `saveLoadout` | UI |
+| `UI_SET_READY` | `ui:setready` | `{ ready: boolean }` | shell | game → `setReady` | UI |
+| `UI_PLAY_AGAIN` | `ui:playagain` | `{ name }` | shell | game: save the `callsign` setting, → `playAgain { name, loadout: getLoadout() }` | UI |
 
 **Leaving a room** (the local player stops being in a room: `UI_LEAVE_ROOM`, or a `kicked`
 message). `game` does, in this order: (1) clear its room and match state, so `getRoom()` and
@@ -3894,7 +3908,7 @@ set(key, value)            // core and netplay only; clamps / validates; persist
 reset()                    // every key back to its default EXCEPT callsign and loadout; one SETTINGS_CHANGED per key that changed
 ```
 
-Storage key `breachline.settings.v1`. `loadout` is always stored sanitised; `callsign` is stored
+Storage key `unkneel.settings.v1` (`SETTINGS_KEY`); when it is empty, the settings saved under the former name (`LEGACY_SETTINGS_KEY = 'breachline.settings.v1'`) are read once and written to the new key at once. `loadout` is always stored sanitised; `callsign` is stored
 through `sanitizeName` ('' if invalid). URL params `quality` and `mute` override without persisting.
 Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `showPing: true`,
 `quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
@@ -3926,7 +3940,15 @@ serverNow() -> number                     // estimated server ms (0 before the f
 getWelcome() -> welcome payload | null
 ```
 
-`net` sends `hello {v: PROTOCOL_VERSION, build: BUILD_ID}` on open, handles `welcome`, `ping` /
+**The guest token.** `createNet({ storage })` keeps the server-signed guest token
+(`client/src/net/identity.js`, localStorage key `GUEST_KEY = 'unkneel.guest'`) in memory and in
+storage; a storage that is missing or throws is ignored, so a browser that blocks storage still
+holds a minted token for the page session. `hello` carries it as `guest` when there is one
+(from the very first page load, so the server keeps one row per browser). A `welcome` with
+`guestToken` stores it **before** `NET_STATUS open` is emitted. `getGuestToken() -> string | null`
+is private to `game`, like `serverTimeAt` (sign-in posts it, so the guest merges).
+
+`net` sends `hello {v: PROTOCOL_VERSION, build: BUILD_ID, guest?}` on open, handles `welcome`, `ping` /
 `pong` (offset = server time at the lowest-RTT sample of the last 10) and auto-reconnects with
 back-off 1, 2, 4, 8, 8… s after an unintentional close, emitting `NET_STATUS` each time.
 **The status is `'open'` only once `welcome` has arrived** (between socket open and `welcome` it
@@ -3971,6 +3993,13 @@ getScore(id) -> ScoreRow | null
 getResult() -> MatchResult | null
 isSweepActive() -> boolean                // enemies currently revealed to the local player
 getServerTime() -> number                 // same as ctx.net.serverNow()
+
+// account (game/account.js; the server's progression, 6.7)
+getProfile() -> ProfileView | null        // the latest `profile` (null before the server sent one, and offline)
+getProgress() -> MatchProgress | null     // only the `progress` whose matchId equals getResult()?.matchId
+getAccountConfig() -> AccountConfig | null   // welcome.accounts while connected
+getAccountStatus() -> { status: 'offline'|'guest'|'account'|'signing-in', error: string }
+getAdState() -> { phase: 'idle'|'starting'|'watching'|'claiming', endsAt: number, error: string }   // endsAt: wall ms
 
 // local player
 getLocalState() -> PlayerState | null     // predicted, latest tick. READ-ONLY.
@@ -4243,7 +4272,11 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
 ### 9.6 weaponmodels — `ctx.weaponModels`
 
 ```js
-buildWeaponModel(id: WeaponId, opts?: { lod?: 0 | 1 }) -> THREE.Group      // a fresh instance; geometry and materials are shared
+buildWeaponModel(id: WeaponId, opts?: { lod?: 0 | 1, camo?: string }) -> THREE.Group      // a fresh instance; geometry and materials are shared
+                                          // camo: an equipped camo id; only the kit's `alloy` and `polymer` finishes change, to getFinish(…, { tint: camoTint(finish, CAMO_TINTS[camo]) })
+                                          // (lib/kit.js: a lerp from the finish's own colour, CAMO_MIX alloy 0.45 / polymer 0.7, never over CAMO_MAX_VALUE 0.75): the stock
+                                          // template instanced with those two finishes swapped, cached per (id, lod, camo), sharing the stock geometry (no build at a spawn);
+                                          // 'stock', an unknown id or a null tint builds today's materials
 buildEquipmentModel(id: 'frag' | 'flash' | 'smoke' | 'knife' | 'shell_12g' | 'speedloader_44', opts?: { lod?: 0 | 1 }) -> THREE.Group
 listModels() -> string[]
 ```
@@ -4353,6 +4386,8 @@ getEjectionWorld(outPos: Vec3Like, outDir: Vec3Like) -> boolean   // FOV-correct
 getSway(out: {x, y}) -> out                          // cosmetic weapon sway in radians (yaw, pitch): moves the scope vignette only, never the aim (9.13)
 isVisible() -> boolean
 ```
+
+The held gun is built with the local player's camo (`LobbyPlayer.camo` from `getPlayer(getLocalId())`): when it changes (a `ROOM_STATE` after `equip`), the gun is rebuilt on its next draw, never while a reload is in progress.
 
 Two frames, two getters. `viewScene` is in world coordinates and is drawn with `viewCamera`'s own
 (narrower) FOV, so a point of the weapon does not project to the same screen position as the
@@ -4477,7 +4512,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     gloves, boots, knee pads), rigid-skinned. Kit colours from `TEAM_KIT[team]`
     (`shared/constants.js`: ALPHA olive / tan, BRAVO navy / grey, neutral for FFA), plus the
     `armband` colour.
-  The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1})` parented to `handR`.
+  The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1, camo})` parented to `handR`, with `camo` the owner's `LobbyPlayer.camo` read at each spawn (`animator.setCamo`).
 - **What is held follows `weaponId`, always** (`setWeapon`): a gun, the knife, or nothing, never
   what the soldier held before. A soldier on screen swaps it the frame the view's `weaponId`
   changes; a soldier built for a knife holder holds the knife; a soldier reused from the pool
@@ -4658,7 +4693,7 @@ Budgets: ≤ 32 voices (steal the quietest), `init` ≤ 200 ms, `update` ≤ 0.2
 ### 9.12 uishell — `ctx.shell`
 
 ```js
-openPanel(name: 'loadout' | 'settings' | 'controls' | 'pause' | 'join' | null)
+openPanel(name: 'loadout' | 'settings' | 'controls' | 'pause' | 'join' | 'profile' | 'signin' | 'unlock' | null)
 getPanel() -> string | null
 isBlocking() -> boolean            // a panel that needs the cursor is open
 toast(text, kind = 'info', ms = 4000)
@@ -4668,11 +4703,11 @@ Root screens (exactly one, chosen by `APP_STATE`), mounted in `#layer-shell`:
 
 | Screen | App state | Content and actions |
 |---|---|---|
-| `menu` | `menu` | wordmark `BREACHLINE`, callsign field, QUICK PLAY, CREATE ROOM, JOIN WITH CODE (5-char field), LOADOUT, SETTINGS, CONTROLS, version tag (`GAME_VERSION`), connection status (`NET_STATUS` + ping). With `params.room` set it opens the `join` prompt for that code. Buttons that need the server are disabled while not `open`. |
-| `lobby` | `lobby` | room code + COPY INVITE LINK (`inviteUrl(origin, code)` to the clipboard, where `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only), player list by team with host / bot / ping / loadout label, team switch (TDM), host controls (map from `getSelectableMaps()`, mode, score limit, time limit, bots 0–11, bot difficulty, public / private, kick, START MATCH), non-hosts see the settings read-only, LOADOUT, SETTINGS, chat, LEAVE. |
+| `menu` | `menu` | Home. Top bar: the wordmark from `GAME_NAME_PARTS` (`shared/constants.js`: the first half plain, the second in the accent; `aria-label` = `GAME_NAME`), tabs PROFILE, LOADOUT, SETTINGS, CONTROLS, and the player card (`progressKit.playerCard`: card background, avatar initial, level badge, the callsign field edited in place, title, XP bar, Supporter mark, streak flame from day 2; a click outside the field opens `profile`) with the next unlock (`nextChip(nextUnlock(profile.xp))`: "NEXT [the item] Crimson camo 3,400 XP", opens `profile`) and the peek & fire line (`accessLine`) under it. Bottom left: the place (`On location`), one dominant **PLAY** (`sh-action--hero`, Quick Play, the largest control; with no valid callsign it sets `callsign` to `defaultCallsign()` through `UI_SET_SETTING` and plays: one click into a match), and under it PRIVATE ROOM, JOIN WITH CODE (5-char field) and PRACTICE (`practiceUrl`). Bottom right, bottom up: the three daily challenges (`challengeCard`) with one reset clock, the guest sign-in banner (headline "Sign in with Google", line "Keep your progress, unlock peek & fire for 30 days", written only when the banner kind changes, and Google's button → `UI_SIGN_IN`; "Sign-in is not set up on this server" when `config.google === ''`), and the "Support the game" card (a new tab to `config.support`, hidden when `''` and below 760 px of height). `homeView` (model.js) decides what shows; without a profile (offline, connecting) the card is the callsign only. Footer: version tag (`GAME_VERSION`), connection status (`NET_STATUS` + ping). With `params.room` set it opens the `join` prompt for that code. Buttons that need the server are disabled while not `open`; PLAY's second line says why. |
+| `lobby` | `lobby` | room code + COPY INVITE LINK (`inviteUrl(origin, code)` to the clipboard, where `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only), player list by team with host / bot / ping / loadout label, team switch (TDM), host controls (map from `getSelectableMaps()`, mode, score limit, time limit, bots 0–11, bot difficulty, public / private, kick, START MATCH), non-hosts see the settings read-only, LOADOUT, SETTINGS, chat, LEAVE. Roster rows are player cards (`lobbyRoster.js`): the card background as a strip, the level badge (humans), name, title, Supporter mark and a ready check (`LobbyPlayer.level/title/card/supporter/ready`). Non-hosts get READY UP / READY (a toggle, `UI_SET_READY`) in START's place; the host's status line is `readySummary` ("4 of 6 players ready"). The kit block shows the camo. While the room plays a match this client is not in, the setup shows "Match ending"; when the local player sits it out (`sittingOut`, I5) it says "Match in progress: you are sitting this one out", the status line "Sitting this match out", and JOIN MATCH in START's place (`UI_PLAY_AGAIN`: seated in the running match). |
 | `loading` | `loading` | map name, mode, progress bar (`LOAD_PROGRESS`), rotating tips, over the map's key art. |
 | (none) | `preround`, `live` | shell shows nothing unless a panel is open. |
-| `postmatch` | `postmatch` | VICTORY / DEFEAT / DRAW banner (`MATCH_END.outcome`), final scoreboard from `result.rows`, MVP, countdown to `result.returnAt`, LEAVE. |
+| `postmatch` | `postmatch` | The reward loop. The VICTORY / DEFEAT / DRAW slam (1900 ms, skippable) and header (`MATCH_END.outcome`, tally); left: the match MVP (their player card from `getPlayer(mvpId)`, score and stats) and your match; right: the rewards from `getProgress()`, sampled every frame from `rewardTimeline.js` (`buildTimeline` / `sampleTimeline` / `soundsBetween`): XP lines count up, the total, the level badge and XP bar with a burst per level gained (at most 3) and, on the final frame, the next unlock beside the bar's numbers (`nextUnlock(progress.xpAfter)`: the first unlock above the level reached, a camo first among ties, and the XP to it; never a reward computed here), unlock cards flipping in (at most 4, then "+N more"), challenges ticking (one completed this match ticks with its own XP line, which carries the chime), "Bots only: XP ×0.25" from `progress.xpFactor` (`factorNote`; a player's first 3 counted matches have `botsOnly` with `xpFactor` 1 and show nothing), and for guests "Sign in to keep this XP" with Google's button and "+N challenge XP is waiting". The whole sequence lasts at most `SEQUENCE_MAX` (9000 ms), less when the lobby comes back sooner (`buildTimeline(progress, returnAt − now − 1500)`, at least `SEQUENCE_MIN` 2500 ms). A fresh click or key skips the slam, then the sequence, to its end (no sound twice), through `createSkipGate`: never an auto-repeat, a modifier, Esc, Tab or one of the player's movement keys, and only `SKIP_GRACE_MS` (400 ms) after the screen shows, the slam ends or the last skip. With no progress after 3000 ms (`rewardsState`) the column shows the final scoreboard ("Progress is not being saved right now." for a degraded store), never a spinner; a late progress plays from the start unless PLAY AGAIN was sent. The scoreboard (`result.rows`) is behind a toggle. Foot: LEAVE ROOM, "Lobby in N" (to `result.returnAt`; dimmed while PLAY AGAIN counts), and **PLAY AGAIN** (`sh-post__again`, 88 u tall, the largest control; `createRequeue`): in a public room it counts `REQUEUE` (8000 ms) down after the sequence, Esc or CANCEL stop it (`onEscape` consumed only while counting) and send `UI_SET_READY {ready: false}`: since anyone's PLAY AGAIN moves a public room on, the player sits that next match out (`setReady`), and the button reads JOIN NEXT MATCH "You sit the next one out" (a press is a PLAY AGAIN), at 0 or on a press it emits `UI_PLAY_AGAIN` once and disables (the room-request budget); a refusal (`NET_ERROR` `RATE_LIMIT`, `MAP_UNAVAILABLE`, `NOT_ALLOWED`, `NOT_HOST` or `NOT_IN_ROOM` within 5 s) brings it back with "Couldn't start. Try again."; it takes the focus when the slam ends and fires on a fresh Enter / Space only: never while the slam, the sequence or a pending reward plays (the press is a skip then), never within `SKIP_GRACE_MS` of the slam's end or a skip, never on a movement key (Space is jump); a countdown that cannot end 1500 ms before `returnAt` fires then. In a private room the host's PLAY AGAIN starts the next match (`UI_PLAY_AGAIN`); others get READY UP (`UI_SET_READY`, a toggle: "Ready, waiting for the host"). Reduced motion: the final state at once, silently, and the countdown counts its full `REQUEUE` from that frame (`sequenceFrame`). |
 | `disconnected` | `disconnected` | "CONNECTION LOST" (or the version message), RETURN TO MENU (`UI_RETURN_TO_MENU`); mounted in `#layer-overlay`. |
 
 Key art: one in-engine still per map, `client/public/keyart/<mapId>.webp` (1600 x 900, at most
@@ -4680,11 +4715,24 @@ Key art: one in-engine still per map, `client/public/keyart/<mapId>.webp` (1600 
 the loading screen (drifting slowly) and the lobby (still, since the lobby's glass panels blur what
 is under them). It loads on its own and fades in; a screen without it keeps its flat background.
 
-Panels (modal, over the current screen; open one at a time): `loadout` (weapon lists with stat
+Panels (modal, over the current screen; open one at a time): `loadout` (loadout slot tabs SLOT 1-3 from `slotStates`: slot 2 at level 5, slot 3 at 15, "Sign in to keep" for a guest who reached it; picking an open slot applies `profile.loadouts[slot]` through `UI_SET_LOADOUT`, and an account's changes are saved to the selected slot with `UI_SAVE_LOADOUT`, one save per burst (`slotSaver`, 1200 ms trailing, flushed on a slot switch and when the panel closes: the server allows 6 account writes per 3 s; a change back to the saved copy drops the pending save). Which slot is selected is the shell's `createSlotModel` (one per page): an account's first `PROFILE` on the page (once: a rename does not re-sync; signing out reloads) selects the slot whose saved loadout is the one in use; if none is, `profile.loadouts[0]` is put in use (`UI_SET_LOADOUT`: the server wins over this browser); an empty slot takes the kit in use; nothing is saved into a slot before it is selected this way, so a second device never overwrites slot 1 with its local kit; the camo row over `CAMO_TINTS` in `UNLOCKS` order: owned → `UI_EQUIP {kind: 'camo'}`, locked "Level N", guest-held "sign in to keep"; weapon lists with stat
 bars from `WeaponDef.ui`, presets, tactical choice, live 3D preview through
 `ctx.engine.setPreview` with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings` (tabs Controls, Crosshair, Video, Audio; the Crosshair tab has a live preview, the crosshair code and Scope surround),
 `controls` (from `ctx.input.getBindings()`), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
-MATCH), `join`. Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
+MATCH), `join`, `profile` (menu, lobby, post-match: the player card as its title, tabs CAREER
+(`careerRows`, this week's two challenges), UNLOCKS (every unlock by kind as `unlockTile`s; a
+click on an owned camo, card or title emits `UI_EQUIP`), PEEK & FIRE (`createAccessRoutes`
+from `accessRoutes.js`: the `accessLine` status, then `routeRows`: sign in with Google, invite
+friends with its progress, watch ads (`UI_WATCH_AD`, a "Simulated ad (dev) · N s" cover while
+`AD_STATE` is `watching`), support the game (a new tab), battle pass "Coming soon"), INVITE
+(`inviteView`: the link, COPY, WhatsApp, X, the friends on their way; guests: "Sign in to get your
+invite link"); SIGN OUT for accounts → `UI_SIGN_OUT`, SIGN IN for guests → `signin`), `signin` (menu, lobby,
+post-match: four benefit rows, Google's button → `UI_SIGN_IN`, a status line "Signing in…" or the
+`ACCOUNT_STATUS` error; it closes on a `PROFILE` whose `kind` is `account` and toasts "Signed in as
+{name}. Your progress is saved."), `unlock` (also in a match: the title is the status, "Peek & fire is locked" or the `accessLine` once
+unlocked, and `createAccessRoutes` without its own status row). The pause menu shows UNLOCK PEEK & FIRE (→ `unlock`) while
+`ctx.game.canLean()` is false (before the lean batch: while `getProfile().access.lean` is false).
+Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits
 `UI_REQUEST_POINTER_LOCK` when the close came from a click or key press and, while a panel is
 open over a match, `ctx.engine.screenFx.setBlur(1)` is allowed (the one engine call besides
@@ -4748,7 +4796,8 @@ changes. Elements and their sources:
 | Score popups and medals | `SCORE_POPUP`, `MEDAL` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING` |
 | Hints: `RELOAD`, low ammo, spawn protection, grenade cook meter | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
-| Hint: locked peek & fire ("Peek & fire is locked", then an `a.hud-hint__link` "How to unlock" to `LEAN_UNLOCK_HREF`, `'#unlock-lean'` until the accounts batch replaces it) | `LEAN_LOCKED`: shown from the next frame for `LEAN_LOCKED_MS` (2000); each event restarts it. Priority: under the cook meter, above spawn protection; live phase only, like every hint |
+| Hint `leanlocked` (the peek & fire lock card): "Peek & fire is locked" and one plain line (`span.hud-hint__sub.hud-hint__unlock`, never a link: it cannot be clicked under pointer lock): a guest's "Sign in with Google for 30 days free", an account's "Unlock it from the pause menu: invite friends, watch ads or support the game" (`leanUnlockLine`). From the frame after `LEAN_LOCKED` until `LEAN_LOCKED_MS` (3500) after the last one; it never emits `UI_OPEN_PANEL` and never touches the pointer lock. Priority: under the cook meter, above spawn protection; live phase only, like every hint | `LEAN_LOCKED`, `getProfile()?.kind` |
+| Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
 | `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots) |
 | Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND`; lines from `CHAT` |
@@ -4949,6 +4998,11 @@ scale with `clamp()` up to 4K.
 - **UI talks to the app only by emitting `UI_*` events and reads state only through the getters
   listed in 9.12 / 9.13.** It never calls `ctx.net.send`, never calls `ctx.settings.set`, never
   touches cameras or scenes (exceptions: `ctx.engine.setPreview`, `ctx.engine.screenFx.setBlur`).
+  Accounts go the same way: sign-in, sign-out, ads, equip and play again are `UI_*` intents that
+  `game` turns into socket messages or same-origin `fetch` calls; UI never calls `fetch` for them.
+  Two documented exceptions: the shell mounts Google's own sign-in button into an element of its
+  own (`googleButton.js`, which loads `accounts.google.com/gsi/client`), and the share buttons
+  open `wa.me` / `x.com` in a new tab.
 - Text fields stop key events from reaching `core/input` (`stopPropagation` on `keydown` /
   `keyup`); this is the second line of defence, since `core/input` already ignores key events
   whose target is an editable element or that were `defaultPrevented` (7.7). A UI handler that
@@ -4981,6 +5035,7 @@ invalid values are treated as absent. "Applied by" names the one module that act
 | `offline=1` | No server: `net` never connects, `game` runs a local match (9.3). | core, game |
 | `dummies=<n>` | With `offline`: `n` static remote players. | game |
 | `debug=1` | Verbose logging, error toasts, dev overlay in `#layer-dev`. | core, shell |
+| `devlogin=<name>` | Sign in as the local test account `<name>` (cleaned with `sanitizeName`, else `null`): after the first `NET_STATUS open`, `game` POSTs `/api/auth/dev` once, only when `welcome.accounts.dev` is true (6.7). | game |
 
 ### 11.2 `window.__bl` (installed by `core/debug.js`)
 

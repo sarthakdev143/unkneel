@@ -472,3 +472,149 @@
     transition-duration: 1ms;
   }
 }
+
+/* --------------------------------------------- slots and camo (accounts) -- */
+.sh-modal.sh-loadout:has(> .sh-loadout__acct) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: var(--bl-space-3);
+}
+.sh-loadout__acct {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bl-space-6);
+  padding: calc(8 * var(--u)) 0;
+  border-top: var(--bl-rule) solid var(--bl-color-rule);
+  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
+}
+.sh-loadout__acctgroup {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  min-width: 0;
+}
+.sh-loadout__slots {
+  display: flex;
+  gap: calc(6 * var(--u));
+}
+.sh-slot {
+  display: grid;
+  align-content: center;
+  gap: calc(1 * var(--u));
+  min-width: calc(92 * var(--u));
+  height: calc(40 * var(--u));
+  padding: 0 calc(12 * var(--u));
+  color: var(--bl-color-text);
+  text-align: left;
+  font: inherit;
+  background: var(--bl-color-fill);
+  border: 0;
+  border-radius: var(--bl-radius-1);
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule);
+  cursor: pointer;
+  transition: background var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-slot:hover:not(:disabled) {
+  background: var(--bl-color-fill-hover);
+}
+.sh-slot__label {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-md);
+  letter-spacing: 0.06em;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+.sh-slot__note {
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-xs);
+  line-height: 1.1;
+}
+.sh-slot__note:empty {
+  display: none;
+}
+.sh-slot.is-active {
+  background: var(--bl-color-accent-dim);
+  box-shadow: inset 0 0 0 var(--bl-rule) rgba(242, 184, 75, 0.6);
+}
+.sh-slot:disabled {
+  cursor: default;
+}
+.sh-slot:disabled .sh-slot__label {
+  color: var(--bl-color-text-faint);
+}
+.sh-slot.is-held .sh-slot__note {
+  color: var(--bl-color-accent);
+}
+.sh-loadout__camoname {
+  margin-left: calc(4 * var(--u));
+  color: var(--bl-color-text);
+}
+.sh-loadout__camos {
+  display: flex;
+  gap: calc(7 * var(--u));
+}
+.sh-camo {
+  --sh-swatch: #888;
+  position: relative;
+  flex: none;
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sh-swatch-sheen), var(--sh-swatch-pattern), var(--sh-swatch);
+  box-shadow: inset 0 0 0 var(--bl-rule) rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+  transition: transform var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-camo--stock {
+  background: var(--sh-swatch-sheen), var(--sh-swatch-stock);
+}
+.sh-camo:hover:not(:disabled) {
+  transform: scale(1.12);
+}
+.sh-camo[data-state='equipped'] {
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--bl-color-bg), 0 0 0 calc(4 * var(--u)) var(--bl-color-accent);
+}
+.sh-camo:disabled {
+  cursor: default;
+}
+.sh-camo__lock {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  color: var(--bl-color-text);
+  background: rgba(10, 12, 14, 0.9);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--bl-rule) rgba(255, 255, 255, 0.2);
+}
+/* B7: a locked camo shows its own colour, a little dimmed, with a small lock on its corner. */
+.sh-camo[data-state='locked'],
+.sh-camo[data-state='held'] {
+  filter: saturate(0.85) brightness(0.85);
+}
+.sh-camo[data-state='locked'] .sh-camo__lock,
+.sh-camo[data-state='held'] .sh-camo__lock {
+  display: grid;
+  inset: auto calc(-3 * var(--u)) calc(-3 * var(--u)) auto;
+  width: calc(13 * var(--u));
+  height: calc(13 * var(--u));
+}
+.sh-camo[data-state='held'] .sh-camo__lock {
+  color: var(--bl-color-accent);
+}
+.sh-camo__lock .sh-icon {
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+}
+@media (max-width: 1400px) {
+  .sh-loadout__camos {
+    gap: calc(5 * var(--u));
+  }
+  .sh-camo {
+    width: calc(22 * var(--u));
+    height: calc(22 * var(--u));
+  }
+}

@@ -35,7 +35,27 @@ import {
   practiceUrl,
   ownTeamKey,
   openSlots,
+  badgeTier,
+  formatXp,
+  timeLeftLabel,
+  accessLine,
+  shareLinks,
+  defaultCallsign,
+  careerRows,
+  unlockState,
+  homeView,
+  routeRows,
+  inviteView,
+  readySummary,
+  slotStates,
+  slotSaver,
+  createSlotModel,
+  nextUnlock,
+  nextUnlockLine,
 } from '../client/src/ui/shell/model.js';
+import { totalXpFor, LEVEL_MAX } from '../shared/progression.js';
+import { sanitizeName } from '../shared/protocol.js';
+import { NAME_MAX, GAME_NAME } from '../shared/constants.js';
 import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
 import { readFileSync, statSync } from 'node:fs';
 import { MAP_IDS } from '../shared/maps/index.js';
@@ -360,4 +380,309 @@ test('copy: tips are real sentences that agree with the catalogue, every setting
   // CONTRACT 9.12: the quality control says what only applies at the next map load.
   assert.match(SETTING_NOTES.quality, /next map load/);
   assert.match(CALLSIGN_HELP, /2 to 16/);
+});
+
+// ------------------------------------------------------------ progression ---
+
+const DAY = 24 * 3600 * 1000;
+const HOUR = 3600 * 1000;
+
+test('badgeTier: 1→0, 9→0, 10→1, 99→9, 100→10', () => {
+  assert.deepEqual([1, 9, 10, 19, 20, 99, 100].map(badgeTier), [0, 0, 1, 1, 2, 9, 10]);
+  assert.equal(badgeTier(0), 0);
+  assert.equal(badgeTier(NaN), 0);
+});
+
+test('formatXp: thousands separated', () => {
+  assert.deepEqual([0, 950, 1200, 25400, 1234567].map(formatXp), ['0', '950', '1,200', '25,400', '1,234,567']);
+});
+
+test('timeLeftLabel: 2d 4h, 5h 12m, 12m, now', () => {
+  assert.equal(timeLeftLabel(2 * DAY + 4 * HOUR + 30 * 60000), '2d 4h');
+  assert.equal(timeLeftLabel(5 * HOUR + 12 * 60000 + 5000), '5h 12m');
+  assert.equal(timeLeftLabel(12 * 60000 + 1000), '12m');
+  assert.equal(timeLeftLabel(20000), '1m', 'under a minute rounds up: it is not over yet');
+  assert.equal(timeLeftLabel(0), 'now');
+  assert.equal(timeLeftLabel(-5), 'now');
+});
+
+test('accessLine: 23 days, ends today, 2 guest matches left, locked', () => {
+  const now = 1_800_000_000_000;
+  const ads = { available: false, watched: 0, needed: 5 };
+  const account = (lean, until) => ({ lean, until, guestMatchesLeft: -1, ads, battlePass: 'soon' });
+  assert.deepEqual(accessLine(account(true, now + 23 * DAY - HOUR), now), { tone: 'good', text: 'Peek & fire: 23 days left' });
+  assert.deepEqual(accessLine(account(true, now + 2 * DAY), now), { tone: 'good', text: 'Peek & fire: 2 days left' });
+  // M15: under a day it says how long, not "today" (which can be false at night).
+  assert.deepEqual(accessLine(account(true, now + 20 * HOUR), now), { tone: 'warn', text: 'Peek & fire: ends in 20h' });
+  assert.deepEqual(accessLine(account(true, now + 20 * HOUR - 1), now), { tone: 'warn', text: 'Peek & fire: ends in 20h' });
+  assert.deepEqual(accessLine(account(true, now + 30 * 60000), now), { tone: 'warn', text: 'Peek & fire: ends in 30m' });
+  assert.deepEqual(accessLine({ lean: true, until: 0, guestMatchesLeft: 2, ads, battlePass: 'soon' }, now), { tone: 'good', text: 'Peek & fire: 2 guest matches left' });
+  assert.deepEqual(accessLine({ lean: true, until: 0, guestMatchesLeft: 1, ads, battlePass: 'soon' }, now), { tone: 'warn', text: 'Peek & fire: 1 guest match left' });
+  assert.deepEqual(accessLine(account(false, now - DAY), now), { tone: 'locked', text: 'Peek & fire locked' });
+  assert.deepEqual(accessLine({ lean: false, until: 0, guestMatchesLeft: 0, ads, battlePass: 'soon' }, now), { tone: 'locked', text: 'Peek & fire locked' });
+  assert.deepEqual(accessLine(null, now), { tone: 'locked', text: 'Peek & fire locked' });
+});
+
+test('shareLinks: encodes text and url for wa.me and x.com', () => {
+  const links = shareLinks('https://play.example/r/K7M2QX', 'Play it with me: free & fast');
+  assert.equal(links.whatsapp, 'https://wa.me/?text=Play%20it%20with%20me%3A%20free%20%26%20fast%20https%3A%2F%2Fplay.example%2Fr%2FK7M2QX');
+  assert.equal(links.x, 'https://x.com/intent/post?text=Play%20it%20with%20me%3A%20free%20%26%20fast&url=https%3A%2F%2Fplay.example%2Fr%2FK7M2QX');
+});
+
+test('defaultCallsign: Operator-NNNN, always sanitizeName-valid and ≤ NAME_MAX', () => {
+  for (const r of [0, 0.0412, 0.5, 0.99999]) {
+    const name = defaultCallsign(() => r);
+    assert.match(name, /^Operator-\d{4}$/);
+    assert.equal(sanitizeName(name), name);
+    assert.ok(name.length <= NAME_MAX);
+  }
+  assert.equal(defaultCallsign(() => 0.0412), 'Operator-0412');
+});
+
+test('careerRows: zero shots shows a dash; win % and accuracy one decimal', () => {
+  const stats = { matches: 30, wins: 12, kills: 211, deaths: 150, assists: 40, headshots: 45, shots: 3000, hits: 943, favWeapon: 'kr7' };
+  assert.deepEqual(careerRows(stats), [
+    ['Matches', '30'],
+    ['Wins', '12 (40%)'],
+    ['K/D', '1.41'],
+    ['Accuracy', '31.4%'],
+    ['Headshots', '45 (21.3%)'],
+    ['Favourite weapon', WEAPONS.kr7.name],
+  ]);
+  const fresh = careerRows({ matches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, favWeapon: '' });
+  assert.deepEqual(fresh, [['Matches', '0'], ['Wins', '0'], ['K/D', '0.00'], ['Accuracy', '—'], ['Headshots', '0'], ['Favourite weapon', '—']]);
+  assert.equal(careerRows({ ...stats, wins: 7, matches: 12 })[1][1], '7 (58.3%)');
+});
+
+test('unlockState: a level-6 guest holds sand (held), a level-6 account owns it, equipped wins, level 7 items are locked', () => {
+  const equipped = { camo: 'stock', card: 'card_basic', title: '' };
+  const guest = { kind: 'guest', level: 6, owned: [], equipped };
+  const owned = ['stock', 'sand', 'olive', 'card_basic', 'card_grid', 't_recruit', 't_rifleman', 't_operator', 'slot_2'];
+  const account = { kind: 'account', level: 6, owned, equipped: { ...equipped, camo: 'olive' } };
+  assert.equal(unlockState('sand', guest), 'held');
+  assert.equal(unlockState('olive', guest), 'held', 'its own level counts');
+  assert.equal(unlockState('stock', guest), 'equipped');
+  assert.equal(unlockState('sand', account), 'owned');
+  assert.equal(unlockState('olive', account), 'equipped', 'equipped wins over owned');
+  assert.equal(unlockState('t_pointman', account), 'locked', 'level 7');
+  assert.equal(unlockState('t_pointman', guest), 'locked');
+  assert.equal(unlockState('nope', account), 'locked');
+  assert.equal(unlockState('sand', null), 'locked');
+});
+
+test('homeView: a guest with google set gets the signin banner; google "" gives unset; an account and an offline page get none; no profile means no strip; support follows config.support; an empty callsign needs a name', () => {
+  const config = { google: 'id.apps.googleusercontent.com', dev: false, support: 'https://buymeacoffee.com/x', ads: false, adsNeeded: 5, referralBlock: 3 };
+  const daily = { id: 'd_kills', period: 'daily', label: 'Get 25 kills', progress: 3, target: 25, xp: 600, done: false, endsAt: 0 };
+  const guest = { kind: 'guest', challenges: [daily] };
+  const account = { kind: 'account', challenges: [daily] };
+  assert.deepEqual(homeView({ profile: guest, config, status: 'guest', callsign: 'Vik' }), { strip: true, banner: 'signin', support: true, needsName: false });
+  assert.equal(homeView({ profile: guest, config: { ...config, google: '' }, status: 'guest', callsign: 'Vik' }).banner, 'unset');
+  assert.equal(homeView({ profile: account, config, status: 'account', callsign: 'Vik' }).banner, null, 'an account is signed in already');
+  assert.equal(homeView({ profile: guest, config, status: 'account', callsign: 'Vik' }).banner, null, 'signed in, the new profile not here yet');
+  assert.deepEqual(homeView({ profile: null, config: null, status: 'offline', callsign: 'Vik' }), { strip: false, banner: null, support: false, needsName: false }, 'offline / connecting');
+  assert.equal(homeView({ profile: null, config, status: 'guest', callsign: 'Vik' }).strip, false, 'no profile, no strip');
+  assert.equal(homeView({ profile: { kind: 'guest', challenges: [] }, config, status: 'guest', callsign: 'Vik' }).strip, false, 'no daily challenge');
+  assert.equal(homeView({ profile: guest, config: { ...config, support: '' }, status: 'guest', callsign: 'Vik' }).support, false);
+  assert.equal(homeView({ profile: guest, config, status: 'guest', callsign: '' }).needsName, true);
+  assert.equal(homeView({ profile: guest, config, status: 'guest', callsign: ' x ' }).needsName, true, 'too short to be a callsign');
+});
+
+test('routeRows: a guest gets signin action, invite and ads disabled, pass coming soon; an account with ads off gets ads disabled "Coming soon"; watching makes ads busy; support "" is hidden; invite progress is [block − toNext, block]', () => {
+  const config = { google: 'g', dev: false, support: 'https://buymeacoffee.com/x', ads: true, adsNeeded: 5, referralBlock: 3 };
+  const idle = { phase: 'idle', endsAt: 0, error: '' };
+  const access = { lean: false, until: 0, guestMatchesLeft: 0, ads: { available: true, watched: 2, needed: 5 }, battlePass: 'soon' };
+  const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
+  const guest = byId(routeRows({ kind: 'guest', access, referral: null }, config, idle));
+  assert.deepEqual(Object.keys(guest), ['signin', 'invite', 'ads', 'support', 'pass'], 'in this order');
+  assert.equal(guest.signin.state, 'action');
+  assert.equal(guest.signin.title, 'Sign in with Google');
+  assert.equal(guest.signin.detail, '30 days of peek & fire, free');
+  assert.deepEqual([guest.invite.state, guest.invite.detail], ['disabled', 'Sign in to get your invite link']);
+  assert.deepEqual([guest.ads.state, guest.ads.detail], ['disabled', 'Sign in first']);
+  assert.equal(guest.support.state, 'action');
+  assert.deepEqual([guest.pass.state, guest.pass.detail], ['disabled', 'Coming soon']);
+
+  const referral = { code: 'K7M2QX', path: '/r/K7M2QX', qualified: 4, block: 3, toNext: 2, pending: [] };
+  const account = { kind: 'account', access: { ...access, until: 1 }, referral };
+  const a = byId(routeRows(account, config, idle));
+  assert.equal(a.signin.state, 'hidden');
+  assert.equal(a.invite.state, 'action');
+  assert.deepEqual(a.invite.progress, [1, 3], '[block − toNext, block]');
+  assert.equal(a.invite.detail, '+30 days for every 3 friends who play 3 matches with you');
+  assert.equal(a.ads.state, 'action');
+  assert.deepEqual(a.ads.progress, [2, 5]);
+  assert.equal(a.ads.detail, 'Watch 5 ads: +30 days');
+  assert.equal(a.support.detail, '+30 days and a Supporter badge');
+  const off = byId(routeRows(account, { ...config, ads: false }, idle));
+  assert.deepEqual([off.ads.state, off.ads.detail], ['disabled', 'Coming soon']);
+  const watching = byId(routeRows(account, config, { phase: 'watching', endsAt: 5, error: '' }));
+  assert.equal(watching.ads.state, 'busy');
+  const noSupport = byId(routeRows(account, { ...config, support: '' }, idle));
+  assert.equal(noSupport.support.state, 'hidden');
+  assert.equal(byId(routeRows(account, null, idle)).ads.state, 'disabled', 'not connected');
+});
+
+test('inviteView: url is origin + path, the text names GAME_NAME, pending lines read "Ann: 2 of 3 matches together", null without a referral', () => {
+  const referral = { code: 'K7M2QX', path: '/r/K7M2QX', qualified: 1, block: 3, toNext: 2, pending: [{ name: 'Ann', matches: 2 }, { name: 'Dex', matches: 0 }] };
+  const v = inviteView(referral, 'https://play.example');
+  assert.equal(v.url, 'https://play.example/r/K7M2QX');
+  assert.equal(v.text, `Play ${GAME_NAME} with me: free in the browser`);
+  assert.deepEqual(v.pending, ['Ann: 2 of 3 matches together', 'Dex: 0 of 3 matches together']);
+  assert.equal(inviteView(null, 'https://play.example'), null);
+});
+
+test('readySummary: counts humans other than the host; bots never count; nobody else is ""', () => {
+  const p = (id, { bot = false, ready = false } = {}) => ({ id, isBot: bot, ready });
+  assert.equal(readySummary([p(1), p(2, { ready: true }), p(3), p(4, { ready: true }), p(5, { bot: true, ready: true })], 1), '2 of 3 players ready');
+  assert.equal(readySummary([p(1, { ready: true }), p(2, { ready: true })], 1), '1 of 1 player ready', 'the host never counts');
+  assert.equal(readySummary([p(1), p(2, { bot: true }), p(3, { bot: true })], 1), '', 'only bots besides the host');
+  assert.equal(readySummary([p(1)], 1), '');
+  assert.equal(readySummary([], 1), '');
+});
+
+test('slotStates: account level 4 → open, locked Level 5, locked Level 15; account level 16 → three open; guest level 6 → open, held Sign in to keep, locked Level 15', () => {
+  assert.deepEqual(slotStates({ kind: 'account', level: 4, loadoutSlots: 1 }), [
+    { state: 'open', note: '' },
+    { state: 'locked', note: 'Level 5' },
+    { state: 'locked', note: 'Level 15' },
+  ]);
+  assert.deepEqual(slotStates({ kind: 'account', level: 16, loadoutSlots: 3 }).map((s) => s.state), ['open', 'open', 'open']);
+  assert.deepEqual(slotStates({ kind: 'guest', level: 6, loadoutSlots: 1 }), [
+    { state: 'open', note: '' },
+    { state: 'held', note: 'Sign in to keep' },
+    { state: 'locked', note: 'Level 15' },
+  ]);
+  assert.deepEqual(slotStates(null).map((s) => s.state), ['open', 'locked', 'locked'], 'no profile yet');
+});
+
+test('slotSaver: changes in a burst save once (the last), a slot switch or a flush saves the pending one at once, nothing pending saves nothing', () => {
+  const t = { list: [], next: 1 };
+  const timers = {
+    setTimeout(fn, ms) {
+      const id = t.next++;
+      t.list.push({ id, ms, fn });
+      return id;
+    },
+    clearTimeout(id) {
+      t.list = t.list.filter((x) => x.id !== id);
+    },
+  };
+  const run = () => {
+    const due = t.list.splice(0);
+    for (const x of due) x.fn();
+  };
+  const saved = [];
+  const saver = slotSaver((slot, loadout) => saved.push([slot, loadout.primary]), { wait: 1200, timers });
+  saver.change(1, { primary: 'kr7' });
+  saver.change(1, { primary: 'vesper' });
+  saver.change(1, { primary: 'longbow' });
+  assert.deepEqual(saved, [], 'nothing yet: the account write budget is 6 per 3 s');
+  assert.equal(t.list.length, 1);
+  assert.equal(t.list[0].ms, 1200);
+  run();
+  assert.deepEqual(saved, [[1, 'longbow']], 'one save, the last loadout');
+  saver.change(1, { primary: 'hammer' });
+  saver.flush();
+  assert.deepEqual(saved.at(-1), [1, 'hammer'], 'flush (slot switch, panel closed) saves at once');
+  assert.equal(t.list.length, 0, 'and cancels the timer');
+  saver.flush();
+  run();
+  assert.equal(saved.length, 2, 'nothing pending: nothing saved');
+  saver.change(2, { primary: 'kr7' });
+  saver.change(0, { primary: 'p9' });
+  assert.deepEqual(saved.at(-1), [2, 'kr7'], 'a change for another slot first saves the pending one');
+  run();
+  assert.deepEqual(saved.at(-1), [0, 'p9']);
+});
+
+// I2: which loadout slot an account edits, and when a change may be saved into it.
+const KIT_A = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
+const KIT_B = { primary: 'longbow', secondary: 'p9', tactical: 'smoke' };
+const KIT_C = { primary: 'kr7', secondary: 'p9', tactical: 'smoke' };
+const acct = (loadouts, o = {}) => ({ kind: 'account', name: 'Vik', level: 20, loadoutSlots: 3, loadouts, ...o });
+
+test('slot model (I2): reload with slot 2 in use, then edit: the edit goes into slot 2, never over slot 1', () => {
+  const slots = createSlotModel();
+  const profile = acct([KIT_A, KIT_B]);
+  assert.equal(slots.shouldSave(profile, KIT_C), false, 'nothing is saved before the slot is known');
+  // The browser kept slot 2's kit as the loadout in use.
+  assert.equal(slots.sync(profile, KIT_B), null, 'the kit in use is slot 2: nothing to apply');
+  assert.equal(slots.index, 1);
+  assert.equal(slots.shouldSave(profile, KIT_C), true, 'the edit saves into slot 2');
+});
+
+test('slot model (I2): a fresh browser puts the server slot 1 in use instead of its local kit; an empty server slot takes the kit in use; identical slots pick the first', () => {
+  const fresh = createSlotModel();
+  assert.deepEqual(fresh.sync(acct([KIT_A]), KIT_C), KIT_A, 'the server wins');
+  assert.equal(fresh.index, 0);
+  const empty = createSlotModel();
+  assert.equal(empty.sync(acct([]), KIT_C), null, 'nothing saved yet: the local kit stays');
+  assert.equal(empty.shouldSave(acct([]), KIT_B), true, 'and the first edit makes slot 1');
+  const twins = createSlotModel();
+  assert.equal(twins.sync(acct([KIT_B, KIT_B]), KIT_B), null);
+  assert.equal(twins.index, 0, 'deterministic: the first matching slot');
+});
+
+test('slot model (I2): later PROFILE echoes never re-apply (an edit is waiting in the debounce); a guest never saves; a guest who signs in is synced then', () => {
+  const slots = createSlotModel();
+  const profile = acct([KIT_A]);
+  slots.sync(profile, KIT_A);
+  assert.equal(slots.sync(acct([KIT_A]), KIT_C), null, 'the echo after an equip: KIT_C (unsaved) stays');
+  assert.equal(slots.sync(acct([KIT_A], { name: 'Viktor' }), KIT_C), null, 'a rename is not a new account: no re-sync');
+  const guest = { kind: 'guest', name: 'Vik', level: 6, loadoutSlots: 1, loadouts: [] };
+  const g = createSlotModel();
+  assert.equal(g.sync(guest, KIT_C), null);
+  assert.equal(g.shouldSave(guest, KIT_B), false, 'a guest slot is never sent');
+  assert.deepEqual(g.sync(acct([KIT_A]), KIT_C), KIT_A, 'signed in: the account is synced now');
+  assert.equal(g.shouldSave(acct([KIT_A]), KIT_B), true);
+});
+
+test('slot model (I2): a slot tab applies its saved kit (an empty one keeps the kit); a closed slot or the same one is refused; a change equal to the saved copy is not a save', () => {
+  const slots = createSlotModel();
+  const profile = acct([KIT_A, KIT_B]);
+  slots.sync(profile, KIT_A);
+  assert.deepEqual(slots.pick(1, profile), { apply: KIT_B });
+  assert.equal(slots.index, 1);
+  assert.equal(slots.pick(1, profile), null, 'already there');
+  assert.deepEqual(slots.pick(2, profile), { apply: null }, 'an empty slot: the kit in use becomes it');
+  assert.equal(slots.pick(2, acct([KIT_A, KIT_B], { loadoutSlots: 2 })), null, 'not open at this level');
+  slots.pick(0, profile);
+  assert.equal(slots.shouldSave(profile, KIT_A), false, 'the saved copy already');
+  assert.equal(slots.shouldSave(profile, KIT_C), true);
+});
+
+test('slotSaver.drop: a change back to the saved copy drops the pending save of that slot only', () => {
+  const saves = [];
+  const timers = { setTimeout: () => 1, clearTimeout: () => {} };
+  const saver = slotSaver((slot, loadout) => saves.push([slot, loadout]), { timers });
+  saver.change(1, KIT_B);
+  saver.drop(0);
+  saver.flush();
+  assert.deepEqual(saves, [[1, KIT_B]], 'another slot: kept');
+  saver.change(1, KIT_C);
+  saver.drop(1);
+  saver.flush();
+  assert.deepEqual(saves, [[1, KIT_B]], 'dropped');
+});
+
+test('nextUnlock (B6): the first unlock past the level the XP reaches, and the XP still to go, from the shared table; a camo first among ties; null at the top', () => {
+  const n = nextUnlock(totalXpFor(14) + 100);
+  assert.equal(n.unlock.id, 'slot_3');
+  assert.equal(n.level, 15);
+  assert.equal(n.levels, 1);
+  assert.equal(n.xp, totalXpFor(15) - totalXpFor(14) - 100);
+  assert.equal(n.label, 'Loadout slot 3');
+  assert.equal(nextUnlockLine(n), `Loadout slot 3 · ${formatXp(n.xp)} XP`);
+  const c = nextUnlock(totalXpFor(17));
+  assert.equal(c.unlock.id, 'crimson');
+  assert.equal(c.label, 'Crimson camo');
+  assert.equal(c.levels, 1);
+  // Level 100 holds a camo, a title and a badge: the camo is the picture worth chasing.
+  assert.equal(nextUnlock(totalXpFor(99)).unlock.id, 'apex');
+  // Level 5 holds a title and loadout slot 2: the slot first.
+  assert.equal(nextUnlock(totalXpFor(4)).unlock.id, 'slot_2');
+  // Level 10 holds a title and a badge: the title before the badge.
+  assert.equal(nextUnlock(totalXpFor(9)).label, 'Breacher title');
+  assert.equal(nextUnlock(totalXpFor(LEVEL_MAX)), null, 'nothing left');
+  assert.equal(nextUnlock(-50).level, 2, 'below zero reads as level 1');
 });

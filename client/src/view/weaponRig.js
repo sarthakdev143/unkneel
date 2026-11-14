@@ -58,13 +58,14 @@ function standIn(def) {
 /**
  * @param {any} ctx
  * @param {string} id weapon id
+ * @param {string} [camo] the local player's equipped camo
  */
-export function createWeaponRig(ctx, id) {
+export function createWeaponRig(ctx, id, camo = 'stock') {
   const def = WEAPONS[id];
   const tune = tuningFor(id);
   let model = null;
   try {
-    model = ctx?.weaponModels?.buildWeaponModel?.(id, { lod: 0 }) || null;
+    model = ctx?.weaponModels?.buildWeaponModel?.(id, { lod: 0, camo }) || null;
   } catch (err) {
     ctx?.debug?.reportError?.('viewmodel', err);
   }

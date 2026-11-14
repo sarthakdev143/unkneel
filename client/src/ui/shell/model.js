@@ -1,7 +1,11 @@
 // Pure presentation logic of the shell: no DOM, no ctx. Everything here is
 // unit-tested under Node (tests/uishell-model.test.js).
 
-import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES } from '../../../../shared/constants.js';
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME } from '../../../../shared/constants.js';
+import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared/progression.js';
+import { causeName } from '../../../../shared/weapons.js';
+import { sanitizeName } from '../../../../shared/protocol.js';
+import { sanitizeLoadout, loadoutsEqual } from '../../../../shared/loadouts.js';
 
 /**
  * UI scale for a viewport: 1 up to the 1440 x 960 design canvas, then
@@ -320,3 +324,330 @@ export function equipmentNotes(def) {
 
 /** Optic names for the loadout tags. */
 export const OPTIC_NAMES = Object.freeze({ irons: 'Iron sights', bead: 'Bead sight', reddot: 'Red dot', holo: 'Holographic', scope3x: '3x scope', scope8x: '8x scope' });
+
+// ------------------------------------------------------------ progression ---
+
+const DAY_MS = 24 * 3600 * 1000;
+const HOUR_MS = 3600 * 1000;
+const MINUTE_MS = 60000;
+
+/** The level badge's frame: 0 for levels 1-9, 1 for 10-19 ... 10 at 100. @param {number} level */
+export function badgeTier(level) {
+  const l = Number(level);
+  if (!(l >= 1)) return 0;
+  return Math.min(10, Math.floor(l / 10));
+}
+
+/** `1200` -> `'1,200'`. @param {number} n */
+export function formatXp(n) {
+  const v = Math.max(0, Math.round(Number(n) || 0));
+  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** `'2d 4h'`, `'5h 12m'`, `'12m'` (the last minute still reads `'1m'`), `'now'`. @param {number} ms */
+export function timeLeftLabel(ms) {
+  if (!(ms > 0)) return 'now';
+  if (ms >= DAY_MS) return `${Math.floor(ms / DAY_MS)}d ${Math.floor((ms % DAY_MS) / HOUR_MS)}h`;
+  if (ms >= HOUR_MS) return `${Math.floor(ms / HOUR_MS)}h ${Math.floor((ms % HOUR_MS) / MINUTE_MS)}m`;
+  return `${Math.max(1, Math.floor(ms / MINUTE_MS))}m`;
+}
+
+/**
+ * The peek & fire status in one line.
+ * @param {import('../../../../shared/types.js').AccessView|null|undefined} access
+ * @param {number} nowMs wall clock
+ * @returns {{tone: 'good'|'warn'|'locked', text: string}}
+ */
+export function accessLine(access, nowMs) {
+  if (!access || !access.lean) return { tone: 'locked', text: 'Peek & fire locked' };
+  if (access.guestMatchesLeft > 0) {
+    const n = access.guestMatchesLeft;
+    return { tone: n > 1 ? 'good' : 'warn', text: `Peek & fire: ${n} guest ${n === 1 ? 'match' : 'matches'} left` };
+  }
+  if (access.until > 0) {
+    const ms = access.until - nowMs;
+    const days = Math.ceil(ms / DAY_MS);
+    if (days >= 2) return { tone: 'good', text: `Peek & fire: ${days} days left` };
+    // Under a day: how long, not "today" (M15).
+    const left = ms >= HOUR_MS ? `${Math.ceil(ms / HOUR_MS)}h` : `${Math.max(1, Math.ceil(ms / MINUTE_MS))}m`;
+    return { tone: 'warn', text: `Peek & fire: ends in ${left}` };
+  }
+  return { tone: 'good', text: 'Peek & fire: on' };
+}
+
+/** Share links for an invite. @param {string} url @param {string} text */
+export function shareLinks(url, text) {
+  const enc = encodeURIComponent;
+  return {
+    whatsapp: `https://wa.me/?text=${enc(`${text} ${url}`)}`,
+    x: `https://x.com/intent/post?text=${enc(text)}&url=${enc(url)}`,
+  };
+}
+
+/** A callsign for a player who has none yet: one click into a match. @param {() => number} [random] */
+export function defaultCallsign(random = Math.random) {
+  const n = Math.min(9999, Math.max(0, Math.floor((Number(random()) || 0) * 10000)));
+  return `Operator-${String(n).padStart(4, '0')}`;
+}
+
+/** A percentage with at most one decimal (`40%`, `31.4%`). */
+function percent(part, whole) {
+  const v = Math.round((part / whole) * 1000) / 10;
+  return `${Number.isInteger(v) ? v : v.toFixed(1)}%`;
+}
+
+/**
+ * The career table of the profile.
+ * @param {import('../../../../shared/types.js').CareerStats} stats
+ * @returns {Array<[string, string]>}
+ */
+export function careerRows(stats) {
+  const s = stats || { matches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, favWeapon: '' };
+  return [
+    ['Matches', String(s.matches)],
+    ['Wins', s.matches > 0 ? `${s.wins} (${percent(s.wins, s.matches)})` : String(s.wins)],
+    ['K/D', kdRatio(s.kills, s.deaths)],
+    ['Accuracy', s.shots > 0 ? percent(s.hits, s.shots) : '—'],
+    ['Headshots', s.kills > 0 ? `${s.headshots} (${percent(s.headshots, s.kills)})` : String(s.headshots)],
+    ['Favourite weapon', s.favWeapon ? causeName(s.favWeapon) : '—'],
+  ];
+}
+
+/**
+ * What an unlock is to this player: equipped, owned (usable), held (a guest has reached its
+ * level: kept once they sign in) or locked.
+ * @param {string} id @param {import('../../../../shared/types.js').ProfileView|null|undefined} profile
+ * @returns {'owned'|'equipped'|'held'|'locked'}
+ */
+export function unlockState(id, profile) {
+  const u = UNLOCK_BY_ID[id];
+  if (!u || !profile) return 'locked';
+  const eq = profile.equipped || {};
+  if ((u.kind === 'camo' && eq.camo === id) || (u.kind === 'card' && eq.card === id) || (u.kind === 'title' && eq.title === id)) return 'equipped';
+  if (Array.isArray(profile.owned) && profile.owned.includes(id)) return 'owned';
+  if (profile.kind !== 'account' && profile.level >= u.level) return 'held';
+  return 'locked';
+}
+
+/**
+ * What the home screen shows around PLAY.
+ * @param {{profile: import('../../../../shared/types.js').ProfileView|null, config: import('../../../../shared/types.js').AccountConfig|null,
+ *   status: string, callsign: string}} s status: the account status ('offline', 'guest', 'account', 'signing-in')
+ * @returns {{strip: boolean, banner: 'signin'|'unset'|null, support: boolean, needsName: boolean}}
+ */
+export function homeView({ profile, config, status, callsign }) {
+  const strip = !!profile && Array.isArray(profile.challenges) && profile.challenges.some((c) => c.period === 'daily');
+  let banner = null;
+  if (config && !(profile && profile.kind === 'account') && status !== 'account') banner = config.google === '' ? 'unset' : 'signin';
+  return { strip, banner, support: !!(config && config.support), needsName: !sanitizeName(callsign) };
+}
+
+/** Shared matches that make an invited friend count (the server's REFERRAL_SHARED_MATCHES, 6.7). */
+export const REFERRAL_MATCHES = 3;
+
+/**
+ * Every way to unlock peek & fire, in the order the profile and the unlock panel list them.
+ * @param {import('../../../../shared/types.js').ProfileView|null} profile
+ * @param {import('../../../../shared/types.js').AccountConfig|null} config
+ * @param {{phase: string}} adState
+ * @returns {Array<{id: 'signin'|'invite'|'ads'|'support'|'pass', title: string, detail: string, state: 'action'|'busy'|'disabled'|'hidden', progress: [number, number]|null}>}
+ */
+export function routeRows(profile, config, adState) {
+  const account = !!profile && profile.kind === 'account';
+  const referral = profile ? profile.referral : null;
+  const block = referral ? referral.block : config ? config.referralBlock : 3;
+  const ads = profile && profile.access ? profile.access.ads : null;
+  const needed = ads ? ads.needed : config ? config.adsNeeded : 5;
+  const row = (id, title, detail, state, progress = null) => ({ id, title, detail, state, progress });
+  let invite;
+  if (!account) invite = row('invite', 'Invite friends', 'Sign in to get your invite link', 'disabled');
+  else if (!referral) invite = row('invite', 'Invite friends', 'Your invite link is not ready yet', 'disabled');
+  else invite = row('invite', 'Invite friends', `+30 days for every ${block} friends who play ${REFERRAL_MATCHES} matches with you`, 'action', [Math.max(0, referral.block - referral.toNext), referral.block]);
+  let adsRow;
+  if (!account) adsRow = row('ads', 'Watch ads', 'Sign in first', 'disabled');
+  else if (!config || !config.ads) adsRow = row('ads', 'Watch ads', 'Coming soon', 'disabled');
+  else adsRow = row('ads', 'Watch ads', `Watch ${needed} ads: +30 days`, adState && adState.phase !== 'idle' ? 'busy' : 'action', [ads ? ads.watched : 0, needed]);
+  return [
+    row('signin', 'Sign in with Google', '30 days of peek & fire, free', account ? 'hidden' : 'action'),
+    invite,
+    adsRow,
+    row('support', 'Support the game', '+30 days and a Supporter badge', config && config.support ? 'action' : 'hidden'),
+    row('pass', 'Battle pass', 'Coming soon', 'disabled'),
+  ];
+}
+
+/**
+ * The invite link, its share text and the friends on their way.
+ * @param {import('../../../../shared/types.js').ReferralView|null} referral @param {string} origin
+ * @returns {{url: string, text: string, pending: string[]}|null}
+ */
+export function inviteView(referral, origin) {
+  if (!referral) return null;
+  return {
+    url: `${origin}${referral.path}`,
+    text: `Play ${GAME_NAME} with me: free in the browser`,
+    pending: (referral.pending || []).map((p) => `${p.name}: ${Math.min(p.matches, REFERRAL_MATCHES)} of ${REFERRAL_MATCHES} matches together`),
+  };
+}
+
+/**
+ * The host's ready line: humans other than the host who are ready. Bots never count.
+ * @param {Array<{id: number, isBot: boolean, ready?: boolean}>} players @param {number} hostId
+ * @returns {string} '' when the host has nobody to wait for
+ */
+export function readySummary(players, hostId) {
+  let ready = 0;
+  let total = 0;
+  for (const p of players || []) {
+    if (p.isBot || p.id === hostId) continue;
+    total++;
+    if (p.ready) ready++;
+  }
+  if (total === 0) return '';
+  return `${ready} of ${total} ${total === 1 ? 'player' : 'players'} ready`;
+}
+
+/** The levels that give loadout slots 2 and 3 (shared/progression.js loadoutSlotsFor). */
+const SLOT_LEVELS = [1, 5, 15];
+
+/**
+ * The three loadout slots: open, held (a guest reached the level: kept once signed in) or locked.
+ * @param {import('../../../../shared/types.js').ProfileView|null} profile
+ * @returns {Array<{state: 'open'|'locked'|'held', note: string}>}
+ */
+export function slotStates(profile) {
+  return SLOT_LEVELS.map((level, i) => {
+    if (i === 0) return { state: 'open', note: '' };
+    if (profile && profile.kind === 'account' && profile.loadoutSlots > i) return { state: 'open', note: '' };
+    if (profile && profile.kind !== 'account' && profile.level >= level) return { state: 'held', note: 'Sign in to keep' };
+    return { state: 'locked', note: `Level ${level}` };
+  });
+}
+
+/**
+ * An account's loadout-slot saves, debounced: a burst of changes (browsing weapons) is one
+ * UI_SAVE_LOADOUT, since the server allows 6 account writes per 3 s (ACCOUNT_WRITES). A change
+ * for another slot, or flush() (a slot switch, the panel closing), saves the pending one at once.
+ * @param {(slot: number, loadout: any) => void} save
+ * @param {{wait?: number, timers?: {setTimeout: Function, clearTimeout: Function}}} [opts]
+ */
+export function slotSaver(save, { wait = 1200, timers = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id) } } = {}) {
+  let pending = null;
+  let timer = null;
+  function flush() {
+    if (timer !== null) timers.clearTimeout(timer);
+    timer = null;
+    if (!pending) return;
+    const { slot, loadout } = pending;
+    pending = null;
+    save(slot, loadout);
+  }
+  return {
+    /** @param {number} slot @param {any} loadout */
+    change(slot, loadout) {
+      if (pending && pending.slot !== slot) flush();
+      pending = { slot, loadout };
+      if (timer !== null) timers.clearTimeout(timer);
+      timer = timers.setTimeout(() => {
+        timer = null;
+        flush();
+      }, wait);
+    },
+    flush,
+    /** The change of `slot` went back to its saved copy: its pending save is not wanted. @param {number} slot */
+    drop(slot) {
+      if (!pending || pending.slot !== slot) return;
+      pending = null;
+      if (timer !== null) timers.clearTimeout(timer);
+      timer = null;
+    },
+  };
+}
+
+/**
+ * Which loadout slot an account is editing, and when a change may be saved into it (I2). One per
+ * page (the shell's): the first PROFILE of an account picks the slot whose saved loadout is the
+ * one in use; if none is, slot 1's saved loadout is put in use (the server wins over this
+ * browser); an empty slot takes the kit in use. Nothing is saved into a slot before that, so a
+ * second device never overwrites the server's slot 1 with its local kit.
+ */
+export function createSlotModel() {
+  let index = 0;
+  /** Has this page's account had its slot picked? (Signing out reloads the page; a rename must not re-sync.) */
+  let synced = false;
+  const account = (profile) => !!profile && profile.kind === 'account';
+  const saved = (profile, i) => (Array.isArray(profile.loadouts) && profile.loadouts[i] ? sanitizeLoadout(profile.loadouts[i]) : null);
+  const open = (profile, i) => slotStates(profile)[i]?.state === 'open';
+  return {
+    get index() {
+      return index;
+    },
+    /**
+     * Each PROFILE, and the loadout panel's show. Only the first one of an account does anything.
+     * @param {any} profile @param {any} inUse the loadout in use on this browser
+     * @returns {import('../../../../shared/types.js').Loadout|null} a saved loadout to put in use
+     */
+    sync(profile, inUse) {
+      if (!account(profile)) {
+        synced = false;
+        index = 0;
+        return null;
+      }
+      if (synced) return null;
+      synced = true;
+      const cur = sanitizeLoadout(inUse);
+      for (let i = 0; i < SLOT_LEVELS.length; i++) {
+        if (open(profile, i) && loadoutsEqual(saved(profile, i), cur)) {
+          index = i;
+          return null;
+        }
+      }
+      index = 0;
+      return saved(profile, 0);
+    },
+    /**
+     * A slot tab.
+     * @returns {{apply: import('../../../../shared/types.js').Loadout|null}|null} null = refused
+     */
+    pick(i, profile) {
+      if (!account(profile) || !open(profile, i) || i === index) return null;
+      index = i;
+      synced = true;
+      return { apply: saved(profile, i) };
+    },
+    /** May this loadout be saved into the slot (an account's known, open slot, and a real change)? */
+    shouldSave(profile, loadout) {
+      if (!account(profile) || !synced || !open(profile, index)) return false;
+      return !loadoutsEqual(saved(profile, index), sanitizeLoadout(loadout));
+    },
+  };
+}
+
+/** Which unlock leads among those of one level: the picture worth chasing first. */
+const NEXT_ORDER = { camo: 0, card: 1, slot: 2, title: 3, badge: 4 };
+const NEXT_NOUN = { camo: 'camo', card: 'card', title: 'title', badge: 'badge' };
+
+/**
+ * The next unlock past the level this XP reaches, and the XP still to go (B6: the "one more
+ * match" hook on the post-match final frame and the home card). From the server's XP and the
+ * shared table only: the client never computes a reward.
+ * @param {number} xp
+ * @returns {{unlock: import('../../../../shared/progression.js').Unlock, label: string, level: number, levels: number, xp: number}|null}
+ */
+export function nextUnlock(xp) {
+  const have = Math.max(0, Number(xp) || 0);
+  const level = levelInfo(have).level;
+  let best = null;
+  for (const u of UNLOCKS) {
+    if (u.level <= level) continue;
+    if (!best || u.level < best.level || (u.level === best.level && (NEXT_ORDER[u.kind] ?? 9) < (NEXT_ORDER[best.kind] ?? 9))) best = u;
+  }
+  if (!best) return null;
+  const noun = NEXT_NOUN[best.kind];
+  return { unlock: best, label: noun ? `${best.name} ${noun}` : best.name, level: best.level, levels: best.level - level, xp: Math.max(0, totalXpFor(best.level) - have) };
+}
+
+/** "Crimson camo · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */
+export function nextUnlockLine(next) {
+  return next ? `${next.label} · ${formatXp(next.xp)} XP` : '';
+}

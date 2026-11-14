@@ -10,30 +10,57 @@
 
 import { EV } from '../../../../shared/events.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
+import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { createShell } from './index.js';
-import { createFixture } from './dev/fixtures.js';
+import { createFixture, makeProfile, makeProgress, DEMO_CONFIG } from './dev/fixtures.js';
+import { buildTimeline } from './rewardTimeline.js';
+import { h } from './dom.js';
+import { kicker } from './frame.js';
+import { uiScale, unlockState } from './model.js';
+import { levelBadge, playerCard, challengeCard, streakFlame, unlockTile } from './progressKit.js';
 
 /** id -> how to stage it. `state` is the app state, `panel` a panel opened over it. */
 const VIEWS = {
-  menu: { state: 'menu' },
+  // home: `profile` is makeProfile options (null = none yet), `config` is merged over DEMO_CONFIG (null = not connected)
+  menu: { state: 'menu', profile: { level: 14, daily: [17, 5, 0], streakDays: 4 } },
+  'menu:guest': { state: 'menu', callsign: '', profile: { kind: 'guest', level: 1, frac: 0.08, streakDays: 1, daily: [0, 0, 0], guestMatchesLeft: 3 } },
+  'menu:returning': { state: 'menu', profile: { kind: 'guest', level: 4, frac: 0.35, streakDays: 2, daily: [25, 2, 0], guestMatchesLeft: 1 } },
+  'menu:account': { state: 'menu', profile: { level: 62, frac: 0.42, supporter: true, streakDays: 9, daily: [25, 8, 2], equipped: { camo: 'jade', card: 'card_ember', title: 't_legend' } } },
+  'menu:nosignin': { state: 'menu', profile: { kind: 'guest', level: 3, frac: 0.5, streakDays: 1, daily: [6, 1, 0] }, config: { google: '' } },
   'menu:new': { state: 'menu', callsign: '' },
-  'menu:connecting': { state: 'menu', net: 'connecting' },
+  'menu:connecting': { state: 'menu', net: 'connecting', profile: null, config: null },
   'menu:invalid': { state: 'menu', callsign: '', script: 'invalid' },
-  lobby: { state: 'lobby', chat: true },
-  'lobby:guest': { state: 'lobby', host: false, chat: true },
+  lobby: { state: 'lobby', chat: true, ready: [2, 3, 4] },
+  'lobby:guest': { state: 'lobby', host: false, chat: true, ready: [1], profile: { kind: 'guest', level: 6 } },
   'lobby:ffa': { state: 'lobby', mode: 'ffa' },
   'lobby:ending': { state: 'lobby', host: false, ending: true },
+  'lobby:sittingout': { state: 'lobby', host: false, ending: true, isPublic: true, sittingOut: true },
   'lobby:map': { state: 'lobby', chat: true, script: 'map' },
   loading: { state: 'loading', progress: 0.64 },
   'loading:ffa': { state: 'loading', mode: 'ffa', progress: 0.27 },
   'loading:testrange': { state: 'loading', map: 'testrange', progress: 0.64 },
-  postmatch: { state: 'postmatch', outcome: 'victory' },
-  'postmatch:defeat': { state: 'postmatch', outcome: 'defeat' },
-  'postmatch:draw': { state: 'postmatch', outcome: 'draw' },
-  'postmatch:ffa': { state: 'postmatch', mode: 'ffa', outcome: 'defeat' },
+  // post-match: `progress` is makeProgress options (null = none came); `seek` the frozen instant (uiSeek)
+  postmatch: { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end' },
+  'postmatch:mid': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: '1500' },
+  'postmatch:burst': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'burst' },
+  'postmatch:defeat': { state: 'postmatch', outcome: 'defeat', progress: { won: false, kills: 14, assists: 5, frac: 0.2, challenges: [[0, 9, 23]] }, seek: 'end' },
+  'postmatch:draw': { state: 'postmatch', outcome: 'draw', progress: { won: false, kills: 19, assists: 4, frac: 0.3, firstOfDay: false, challenges: [[0, 4, 23]] }, seek: 'end' },
+  'postmatch:ffa': { state: 'postmatch', mode: 'ffa', outcome: 'defeat', progress: { won: false, kills: 12, assists: 0, frac: 0.55, firstOfDay: false, challenges: [] }, seek: 'end' },
+  'postmatch:guest': { state: 'postmatch', outcome: 'victory', progress: { kind: 'guest', level: 2, frac: 0.4, kills: 9, assists: 3, streakDays: 1, challenges: [[0, 17, 25], [2, 1, 2]] }, profile: { kind: 'guest', level: 4, heldXp: 1400 }, seek: 'end' },
+  'postmatch:requeue': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end+3000' },
+  // live, not frozen, public: for driving the skip gate, the focus and Cancel by hand or by script
+  'postmatch:live': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] } },
+  'postmatch:cancelled': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end+3000', script: 'cancel' },
+  'postmatch:private': { state: 'postmatch', outcome: 'defeat', host: false, progress: { won: false, kills: 14, assists: 5, frac: 0.2, challenges: [[0, 9, 23]] }, seek: 'end' },
+  'postmatch:norewards': { state: 'postmatch', outcome: 'victory', progress: null, seek: 'end' },
+  // live, not frozen: nothing for 3.5 s (the scoreboard takes the column), then the progress plays from the start
+  'postmatch:late': { state: 'postmatch', outcome: 'victory', progress: null, late: { challenges: [[0, 17, 25], [1, 3, 8]] } },
+  'postmatch:big': { state: 'postmatch', outcome: 'victory', progress: { level: 1, frac: 0, kills: 24, assists: 6, challenges: [[0, 17, 25], [1, 3, 8]] }, seek: 'end' },
+  'postmatch:botsonly': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { botsOnly: true, kills: 31, assists: 4, frac: 0.7, challenges: [] }, seek: 'end' },
   disconnected: { state: 'disconnected' },
   'disconnected:version': { state: 'disconnected', version: true },
-  loadout: { state: 'menu', panel: 'loadout' },
+  loadout: { state: 'menu', panel: 'loadout', profile: { level: 16, frac: 0.4, equipped: { camo: 'arctic', card: 'card_dusk', title: 't_vanguard' } }, script: 'slot2' },
+  'loadout:guest': { state: 'menu', panel: 'loadout', profile: { kind: 'guest', level: 6 } },
   'loadout:match': { state: 'live', panel: 'loadout' },
   settings: { state: 'menu', panel: 'settings' },
   'settings:crosshair': { state: 'menu', panel: 'settings', tab: 'crosshair' },
@@ -43,8 +70,81 @@ const VIEWS = {
   'controls:dup': { state: 'menu', panel: 'controls', dupKeys: true },
   pause: { state: 'live', panel: 'pause' },
   join: { state: 'menu', panel: 'join', room: 'K7M2Q', callsign: '' },
+  // the profile panel (accounts)
+  profile: { state: 'menu', panel: 'profile', profile: { level: 37, frac: 0.35, equipped: { camo: 'cobalt', card: 'card_aurora', title: 't_warden' }, streakDays: 6, weekly: [96, 6] } },
+  'profile:unlocks': { state: 'menu', panel: 'profile', tab: 'unlocks', profile: { level: 16, frac: 0.5, equipped: { camo: 'olive', card: 'card_dusk', title: 't_vanguard' } } },
+  'profile:access': { state: 'menu', panel: 'profile', tab: 'peek & fire', profile: { level: 22, lean: false, ads: { available: true, watched: 2, needed: 5 }, referral: { code: 'K7M2QX', path: '/r/K7M2QX', qualified: 2, block: 3, toNext: 1, pending: [{ name: 'Ann', matches: 2 }] } } },
+  'profile:ad': { state: 'menu', panel: 'profile', tab: 'peek & fire', profile: { level: 22, lean: false, ads: { available: true, watched: 2, needed: 5 } }, script: 'ad' },
+  'profile:invite': { state: 'menu', panel: 'profile', tab: 'invite', profile: { level: 22 } },
+  'profile:guest': { state: 'menu', panel: 'profile', tab: 'peek & fire', profile: { kind: 'guest', level: 6, guestMatchesLeft: 1, streakDays: 2 } },
+  signin: { state: 'menu', panel: 'signin', profile: { kind: 'guest', level: 4 } },
+  'signin:unset': { state: 'menu', panel: 'signin', profile: { kind: 'guest', level: 4 }, config: { google: '' } },
+  'signin:busy': { state: 'menu', panel: 'signin', profile: { kind: 'guest', level: 4 }, script: 'busy' },
+  unlock: { state: 'live', panel: 'unlock', profile: { level: 22, lean: false, ads: { available: true, watched: 3, needed: 5 } } },
+  'unlock:guest': { state: 'live', panel: 'unlock', profile: { kind: 'guest', level: 5, lean: false, guestMatchesLeft: 0 } },
+  'pause:locked': { state: 'live', panel: 'pause', profile: { level: 22, lean: false } },
   toasts: { state: 'menu', script: 'toasts' },
+  // the progression kit (accounts): every component on one sheet
+  kit: { kit: true },
 };
+
+/** `ui:kit`: badges, player cards, challenge cards, flames and unlock tiles in all their states. */
+function buildKitSheet(stage) {
+  const now = Date.now();
+  const group = (title, span, children) => h('section.sh-kitsheet__group', { style: `grid-column: span ${span}` }, [kicker(title), ...children]);
+  const badges = [1, 9, 10, 37, 100].map((level) => {
+    const b = levelBadge();
+    b.update(level);
+    b.el.style.setProperty('--sh-badge-size', 'calc(44 * var(--u))');
+    return b.el;
+  });
+  const cards = [
+    { name: 'Halden', level: 2, into: 310, need: 920, title: '', card: 'card_basic', supporter: false, guest: true, streakDays: 1 },
+    { name: 'Vik', level: 14, into: 1780, need: 2870, title: 'Marksman', card: 'card_dusk', supporter: false, guest: false, streakDays: 4, bonusXp: 300 },
+    { name: 'Mira Okafor', level: 62, into: 9040, need: 21670, title: 'Legend', card: 'card_ember', supporter: true, guest: false, streakDays: 9, bonusXp: 600 },
+  ].map((v) => {
+    const c = playerCard();
+    c.update(v);
+    return c.el;
+  });
+  const profile = makeProfile({ daily: [0, 5, 2] });
+  const challenges = profile.challenges.slice(0, 3).map((view) => {
+    const c = challengeCard();
+    c.update(view, now);
+    return c.el;
+  });
+  const flames = [[2, 100], [9, 600]].map(([d, xp]) => {
+    const f = streakFlame();
+    f.update(d, xp);
+    return f.el;
+  });
+  const guest = makeProfile({ kind: 'guest', level: 6 });
+  const account = makeProfile({ level: 16, equipped: { camo: 'olive', card: 'card_dusk', title: 't_vanguard' } });
+  const tiles = [['sand', account], ['olive', account], ['crimson', account], ['card_dusk', account], ['card_topo', guest], ['t_vanguard', account], ['t_operator', guest], ['badge_10', account], ['badge_50', account], ['slot_3', account], ['slot_2', guest], ['card_gold', account]].map(([id, who]) => {
+    const t = unlockTile({ button: true });
+    t.update(UNLOCK_BY_ID[id], unlockState(id, who));
+    return t.el;
+  });
+  const sheet = h('div.sh-kitsheet', null, [
+    group('Level badges', 4, [h('div.sh-kitsheet__row', null, badges)]),
+    group('Streak', 2, [h('div.sh-kitsheet__row', null, flames)]),
+    group('Daily challenges', 6, [h('div.sh-kitsheet__grid', { style: '--sh-cols: 3' }, challenges)]),
+    group('Player cards', 12, [h('div.sh-kitsheet__grid', { style: '--sh-cols: 3' }, cards)]),
+    group('Unlocks', 12, [h('div.sh-kitsheet__grid', { style: '--sh-cols: 4' }, tiles)]),
+  ]);
+  const root = h('div.sh-root', null, [sheet]);
+  const scale = () => root.style.setProperty('--sh-k', String(uiScale(stage.overlay.clientWidth || innerWidth, stage.overlay.clientHeight || innerHeight)));
+  scale();
+  stage.overlay.append(root);
+  addEventListener('resize', scale);
+  return {
+    update() {},
+    dispose() {
+      removeEventListener('resize', scale);
+      root.remove();
+    },
+  };
+}
 
 /** `loadout:<weapon or equipment id>` inspects that item. */
 function resolve(id) {
@@ -59,9 +159,31 @@ export const previews = {
     list: () => [...Object.keys(VIEWS), 'loadout:longbow', 'loadout:hammer', 'loadout:smoke'],
     async build(id, stage) {
       const { view, item } = resolve(id);
-      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room });
+      if (view.kit) return buildKitSheet(stage);
+      const account = {};
+      if (view.profile !== undefined) account.profile = view.profile === null ? null : makeProfile(view.profile);
+      if (view.config !== undefined) account.config = view.config === null ? null : { ...DEMO_CONFIG, ...view.config };
+      if (view.progress !== undefined) account.progress = view.progress === null ? null : makeProgress(view.progress);
+      // `burst`: just under half way into the first level-up burst.
+      let seek = stage.params.get('uiSeek') ?? view.seek ?? null;
+      if (seek === 'burst' && account.progress) {
+        const b = buildTimeline(account.progress).steps.find((s) => s.kind === 'burst');
+        seek = b ? String(Math.round(b.at + b.dur * 0.45)) : 'end';
+      }
+      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, isPublic: view.isPublic, sittingOut: view.sittingOut, uiSeek: seek, ...account });
       const ctx = fixture.ctx;
       ctx.settings.set('callsign', view.callsign === undefined ? 'Vik' : view.callsign);
+      // The requests a screen sends, for a script driving the viewer (window.__shellSent).
+      const sent = [];
+      if (typeof window !== 'undefined') {
+        window.__shellSent = sent;
+        // Show the scene's screen again from the top (its slam, its sequence): live scenes only.
+        window.__shellReplay = () => {
+          fixture.setState('loading');
+          fixture.setState(view.state);
+        };
+      }
+      for (const name of [EV.UI_PLAY_AGAIN, EV.UI_SET_READY]) ctx.events.on(name, (p) => sent.push([name, p]));
       if (view.map) fixture.room.settings.mapId = view.map;
       const shell = createShell();
       ctx.shell = shell;
@@ -70,6 +192,11 @@ export const previews = {
       if (view.state === 'postmatch' || view.state === 'live') fixture.setState('loading');
       fixture.setState(view.state);
       if (view.chat) fixture.seedChat();
+      if (view.late) setTimeout(() => fixture.setProgress(makeProgress(view.late)), 3500);
+      if (view.ready) {
+        for (const p of fixture.room.players) if (view.ready.includes(p.id)) p.ready = true;
+        ctx.events.emit(EV.ROOM_STATE, { room: fixture.room, you: 1 });
+      }
       if (view.progress) ctx.events.emit(EV.LOAD_PROGRESS, { progress: view.progress, label: 'Building the static world' });
       // settings:crosshair: &style=<id> picks the crosshair style before the panel reads it.
       const style = stage.params.get('style');
@@ -78,11 +205,23 @@ export const previews = {
       const tab = stage.params.get('tab') || view.tab;
       const root = stage.overlay;
 
-      if (tab) for (const el of root.querySelectorAll('.bl-tabs__tab')) if (el.textContent.toLowerCase() === tab) el.click();
+      if (tab) {
+        for (const el of root.querySelectorAll('.bl-tabs__tab')) {
+          if (el.textContent.toLowerCase() !== tab) continue;
+          el.click();
+          el.focus({ preventScroll: true });
+        }
+      }
       if (item) root.querySelector(`.sh-arm[data-id="${item}"]`)?.focus();
-      if (view.script === 'invalid') root.querySelector('.sh-action')?.removeAttribute('disabled');
-      if (view.script === 'invalid') root.querySelector('.sh-action')?.click();
+      // Private room asks for a callsign (PLAY never does: it makes one up).
+      if (view.script === 'invalid') root.querySelector('.sh-menu__rooms .sh-action')?.removeAttribute('disabled');
+      if (view.script === 'invalid') root.querySelector('.sh-menu__rooms .sh-action')?.click();
       if (view.script === 'map') root.querySelector('.bl-select__trigger')?.click();
+      if (view.script === 'ad') fixture.setAdState({ phase: 'watching', endsAt: Date.now() + 12400, error: '' });
+      if (view.script === 'busy') fixture.setStatus('signing-in');
+      if (view.script === 'slot2') root.querySelectorAll('.sh-slot')[1]?.click();
+      // The countdown starts on the screen's first frames: Cancel once it counts.
+      if (view.script === 'cancel') setTimeout(() => root.querySelector('.sh-post__actions .bl-btn')?.click(), 400);
       if (view.script === 'toasts') {
         shell.toast('Invite link copied. Anyone who opens it joins this room.', 'info', 600000);
         shell.toast('Room codes are 5 characters.', 'warn', 600000);

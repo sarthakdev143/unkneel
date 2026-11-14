@@ -626,3 +626,33 @@ test('the revolver reload throws its empties and leaves the chambers empty until
   assert.ok(flying[0] > 0.5 && flying[flying.length - 1] < 1.4, `in the air from ${flying[0].toFixed(2)} s to ${flying[flying.length - 1].toFixed(2)} s`);
   vm.dispose();
 });
+
+test('camo: a new local camo rebuilds the held gun at its next draw, never mid-reload, and the gun stays drawn', { skip }, () => {
+  const { driver, vm, rig } = stage('kr7', 'reload');
+  const built = [];
+  const models = driver.ctx.weaponModels;
+  driver.ctx.weaponModels = { ...models, buildWeaponModel: (id, o) => (built.push(o && o.camo), null) };
+  let camo = 'stock';
+  driver.ctx.game.getLocalId = () => 1;
+  driver.ctx.game.getPlayer = () => ({ id: 1, camo });
+  const held = () => rig.children.filter((c) => c.name === 'viewmodel-weapon:kr7');
+  // Until the reload starts.
+  driver.stepTo(0.3, (dt, fr) => vm.update(dt, fr));
+  assert.deepEqual(built, ['stock']);
+  const first = held()[0];
+  assert.ok(first && first.visible, 'the gun is drawn');
+  // A camo equipped mid-reload waits for the reload to end.
+  let rebuiltDuringReload = false;
+  camo = 'crimson';
+  driver.stepTo(5, (dt, fr) => {
+    vm.update(dt, fr);
+    if (driver.state.reloadPhase > 0 && built.length > 1) rebuiltDuringReload = true;
+  });
+  assert.equal(rebuiltDuringReload, false, 'never in the middle of a reload');
+  assert.equal(driver.state.reloadPhase, 0, 'the script reloaded and finished');
+  assert.deepEqual(built, ['stock', 'crimson'], 'rebuilt once, in the new camo');
+  const now = held();
+  assert.equal(now.length, 1, 'the old gun left the rig');
+  assert.notEqual(now[0], first);
+  assert.equal(now[0].visible, true, 'the new gun is drawn');
+});

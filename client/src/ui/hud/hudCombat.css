@@ -204,12 +204,6 @@
 .hud-hint--protect .hud-hint__bar > i {
   background: var(--bl-color-friendly);
 }
-.hud-hint__link {
-  color: var(--bl-color-accent);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  pointer-events: auto;
-}
 
 /* ------------------------------------------------------- popups and medals --- */
 .hud-pop {

@@ -3,7 +3,7 @@
 
 import { MODE_IDS, MAX_BOTS, MAX_PLAYERS, PITCH_LIMIT } from '../../../shared/constants.js';
 import { DEG2RAD, clamp, wrapAngle } from '../../../shared/math.js';
-import { normalizeRoomCode } from '../../../shared/protocol.js';
+import { normalizeRoomCode, sanitizeName } from '../../../shared/protocol.js';
 import { isMapId } from '../../../shared/maps/index.js';
 
 /** @typedef {import('../../../shared/types.js').Params} Params */
@@ -72,5 +72,6 @@ export function parseParams(search) {
     hostile: flag(q, 'hostile'),
     classicSoldier: flag(q, 'classicsoldier'),
     debug: flag(q, 'debug'),
+    devlogin: sanitizeName(q.get('devlogin')) || null,
   };
 }

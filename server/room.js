@@ -147,7 +147,8 @@ export class Room {
 
   teamSize(team) {
     let n = 0;
-    for (const p of this.players.values()) if (p.team === team) n++;
+    // A player sitting the running match out is not on its field (the bots fill in for them).
+    for (const p of this.players.values()) if (p.team === team && !p.sittingOut) n++;
     return n;
   }
 
@@ -324,6 +325,9 @@ export class Room {
 
   /**
    * Ready for the next match: in the lobby, or on the end screen. Cleared for everyone when a match starts.
+   * On a public room's end screen, not ready means "not this time": the player sits the next
+   * match out (the Cancel of the auto-requeue, I5) and stays in the room's lobby while it plays;
+   * ready again takes it back.
    * @param {number} id @param {boolean} ready
    */
   setReady(id, ready) {
@@ -332,6 +336,7 @@ export class Room {
     const onEndScreen = this.phase === 'match' && this.match && this.match.phase === PHASE.POST;
     if (this.phase !== 'lobby' && !onEndScreen) return fail(ERR.NOT_ALLOWED, 'Ready works in the lobby and on the end screen.');
     record.ready = !!ready;
+    if (onEndScreen && this.settings.isPublic) record.sitOutNext = !ready;
     this.broadcastState();
     return null;
   }
@@ -343,7 +348,10 @@ export class Room {
    * @param {number} id
    */
   playAgain(id) {
-    if (!this.players.get(id)) return fail(ERR.NOT_IN_ROOM);
+    const record = this.players.get(id);
+    if (!record) return fail(ERR.NOT_IN_ROOM);
+    record.sitOutNext = false;
+    if (record.sittingOut) return this._joinRunning(record);
     if (this.settings.isPublic) {
       const onEndScreen = this.phase === 'match' && this.match && this.match.phase === PHASE.POST;
       if (onEndScreen) {
@@ -356,6 +364,28 @@ export class Room {
     }
     if (id === this.hostId) return this.startMatch(id);
     return this.setReady(id, true);
+  }
+
+  /**
+   * A player who sat this match out joins it, like a newcomer: seated now (`matchStart` to them);
+   * on its end screen, they simply play the next one.
+   * @param {any} record
+   */
+  _joinRunning(record) {
+    record.sittingOut = false;
+    const match = this.openMatch();
+    if (match) match.addPlayer(record);
+    this.broadcastState();
+    if (match && record.conn) record.conn.sendMsg(S2C.MATCH_START, { match: match.getInfo() });
+    return null;
+  }
+
+  /** The room is back in its lobby by itself: nobody sits anything out any more. */
+  _clearSitOut() {
+    for (const p of this.players.values()) {
+      p.sitOutNext = false;
+      p.sittingOut = false;
+    }
   }
 
   /** Quick Play rooms move on to the next map between matches. */
@@ -385,6 +415,9 @@ export class Room {
     for (const p of this.players.values()) {
       p.loaded = !!p.isBot;
       p.ready = false;
+      // Who cancelled the requeue on the end screen sits this one out (I5), once.
+      p.sittingOut = !p.isBot && !!p.sitOutNext;
+      p.sitOutNext = false;
     }
     this.match = match;
     this.phase = 'match';
@@ -392,9 +425,10 @@ export class Room {
     this.stepFailures = 0;
     this.stepErrorLogged = false;
     this.matchesPlayed++;
-    for (const p of [...this.players.values()].sort(byId)) match.addPlayer(p);
+    for (const p of [...this.players.values()].sort(byId)) if (!p.sittingOut) match.addPlayer(p);
     this.broadcastState();
-    this.broadcast(encode(S2C.MATCH_START, { match: match.getInfo() }));
+    const start = encode(S2C.MATCH_START, { match: match.getInfo() });
+    for (const p of this.players.values()) if (p.conn && !p.sittingOut) p.conn.send(start);
     this.log(`match #${match.matchId} started (${this.settings.mode} on ${this.settings.mapId}, ${this._census()})`);
     return null;
   }
@@ -450,6 +484,7 @@ export class Room {
         id: p.id, name: p.name, team: p.team, isBot: p.isBot, isHost: p.id === this.hostId, loadout: p.loadout,
         ping: p.conn ? Math.round(p.conn.rtt) || 0 : 0, loaded: !!p.loaded && inMatch,
         level: c.level, title: c.title, card: c.card, camo: c.camo, supporter: c.supporter, guest: c.guest, ready: !!p.ready,
+        sittingOut: !!p.sittingOut,
       };
     });
     return { code: this.code, hostId: this.hostId, phase: this.phase, settings: { ...this.settings }, players, maxPlayers: MAX_PLAYERS };
@@ -516,6 +551,7 @@ export class Room {
   /** Called by the match when its post-match time is over. */
   onMatchEnded() {
     this._toLobby();
+    this._clearSitOut();
     // Quick Play rooms rotate through the maps, but the next match never
     // starts by itself: players come back to the lobby and the host starts
     // it (or uses Play Again on the end screen).
@@ -528,6 +564,7 @@ export class Room {
     if (!this.match) return;
     this.log(`match #${this.match.matchId} stopped after repeated errors`);
     this._toLobby();
+    this._clearSitOut();
     this.systemChat('The match was stopped by a server error');
     this.broadcastState();
   }

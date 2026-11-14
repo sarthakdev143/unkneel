@@ -1,7 +1,7 @@
 // ctx.settings: validation, persistence, change events, reset, URL overrides.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSettings, SETTINGS_KEY, SETTING_KEYS, SETTINGS_VERSION, DEFAULT_FOV } from '../client/src/core/settings.js';
+import { createSettings, SETTINGS_KEY, LEGACY_SETTINGS_KEY, SETTING_KEYS, SETTINGS_VERSION, DEFAULT_FOV } from '../client/src/core/settings.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 
@@ -169,4 +169,18 @@ test('URL overrides apply for the session and are never persisted', () => {
   settings.flush();
   assert.equal(settings.get('quality'), 'ultra');
   assert.equal(storage.read().quality, 'ultra');
+});
+
+test('rename: the settings saved under the former name are read once and moved to the new key', () => {
+  assert.equal(SETTINGS_KEY, 'unkneel.settings.v1');
+  assert.equal(LEGACY_SETTINGS_KEY, 'breachline.settings.v1');
+  const map = new Map([[LEGACY_SETTINGS_KEY, JSON.stringify({ callsign: 'Vik', sensitivity: 2.5, _v: SETTINGS_VERSION })]]);
+  const storage = { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, v) };
+  const settings = createSettings({ storage });
+  assert.equal(settings.get('callsign'), 'Vik');
+  assert.equal(settings.get('sensitivity'), 2.5);
+  assert.equal(JSON.parse(map.get(SETTINGS_KEY)).callsign, 'Vik', 'written under the new key at once');
+  // The new key wins from then on, even when the old one is still there.
+  map.set(SETTINGS_KEY, JSON.stringify({ ...JSON.parse(map.get(SETTINGS_KEY)), callsign: 'Rook' }));
+  assert.equal(createSettings({ storage }).get('callsign'), 'Rook');
 });

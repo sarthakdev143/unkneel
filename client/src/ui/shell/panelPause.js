@@ -22,6 +22,8 @@ export function createPausePanel(ctx, shell) {
     h('span.sh-pause__team.sh-pause__team--bravo', { text: TEAM_NAMES[2] }),
   ]);
   const resume = button('Resume', { variant: 'primary', size: 'lg', block: true, sound: 'confirm', onClick: () => shell.closePanel(true) });
+  // Peek & fire locked in this match: the ways to unlock it are one click away.
+  const unlockRow = button('Unlock peek & fire', { variant: 'ghost', block: true, icon: 'lock', cls: 'sh-pause__unlock', onClick: () => shell.openPanel('unlock') });
   const view = dialog({
     name: 'pause',
     kicker: 'Match in progress',
@@ -35,6 +37,7 @@ export function createPausePanel(ctx, shell) {
         button('Loadout', { variant: 'ghost', block: true, onClick: () => shell.openPanel('loadout') }),
         button('Settings', { variant: 'ghost', block: true, onClick: () => shell.openPanel('settings') }),
         button('Controls', { variant: 'ghost', block: true, onClick: () => shell.openPanel('controls') }),
+        unlockRow,
         h('hr.bl-rule'),
         button('Leave match', {
           variant: 'danger',
@@ -51,7 +54,15 @@ export function createPausePanel(ctx, shell) {
     footNote: hint('Esc', 'Resume'),
   });
 
+  /** Locked: the match's own answer once the lean batch provides it, else the account's access. */
+  function leanLocked() {
+    const game = ctx.game;
+    if (typeof game?.canLean === 'function') return !game.canLean();
+    return game?.getProfile?.()?.access?.lean === false;
+  }
+
   function paint() {
+    setClass(unlockRow, 'is-hidden', !leanLocked());
     const match = ctx.game?.getMatch?.();
     if (!match) return;
     setText(where, `${getMapMeta(match.mapId)?.name || match.mapId}  /  ${modeName(match.mode)}`);

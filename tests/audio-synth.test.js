@@ -70,7 +70,12 @@ test('catalogue: ids are unique and cover everything the game plays', () => {
   assert.ok(!catalogue.some((e) => e.id.startsWith('tail')), 'a tail is not a sound to restart: it is the reverb every round feeds');
   for (const c of FOOTSTEP_CLASSES) assert.ok(byId.has(`step:${c}`) && byId.has(`land:${c}`), c);
   for (const c of IMPACT_CLASSES) assert.ok(byId.has(`impact:${c}`), c);
-  for (const u of ['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick']) assert.ok(byId.has(`ui:${u}`), u);
+  for (const u of ['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']) assert.ok(byId.has(`ui:${u}`), u);
+  // The progression sounds stay short: they ride a count-up that moves on quickly.
+  for (const [u, max] of [['xp', 0.12], ['levelup', 0.9], ['unlock', 0.7], ['complete', 0.4]]) {
+    const r = byId.get(`ui:${u}`).render(0);
+    assert.ok(r.channels[0].length / r.sampleRate <= max, `ui:${u} lasts ${(r.channels[0].length / r.sampleRate).toFixed(2)} s (max ${max})`);
+  }
   for (const id of [
     'explosion:frag', 'explosion:frag_far', 'explosion:flash', 'explosion:smoke', 'tinnitus', 'heartbeat', 'breath', 'gasp', 'land_thud', 'hit:marker', 'hit:head', 'hit:kill', 'hit:taken',
     'crack', 'whizz', 'ricochet', 'bounce:hard', 'shell:rifle:hard', 'shell:pistol:metal', 'shell:shotgun:wood', 'shell:rifle:soft', 'cycle:pump', 'cycle:bolt_manual',

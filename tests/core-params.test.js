@@ -7,6 +7,7 @@ test('absent parameters are null, false or 0', () => {
   assert.deepEqual(parseParams(''), {
     room: null, autoplay: false, map: null, mode: null, bots: null, botplay: false, cam: null, quality: null,
     mute: false, nohud: false, time: null, offline: false, dummies: 0, moving: false, hostile: false, classicSoldier: false, debug: false,
+    devlogin: null,
   });
 });
 
@@ -58,4 +59,12 @@ test('room codes are normalised, flags accept bare and explicit forms', () => {
 test('classicsoldier: the procedural soldier instead of the scan (comparisons, a weak machine)', () => {
   assert.equal(parseParams('?classicsoldier=1').classicSoldier, true);
   assert.equal(parseParams('').classicSoldier, false);
+});
+
+test('devlogin: a dev sign-in name, cleaned like a callsign, or null', () => {
+  assert.equal(parseParams('?devlogin=Ann').devlogin, 'Ann');
+  assert.equal(parseParams('?devlogin=%3Cx%3EAnn%3C%2Fx%3E').devlogin, 'xAnnx', 'markup characters are dropped');
+  assert.equal(parseParams('?devlogin=%3C%3E').devlogin, null, 'nothing usable left');
+  assert.equal(parseParams('?devlogin=').devlogin, null);
+  assert.equal(parseParams('').devlogin, null);
 });

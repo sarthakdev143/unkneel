@@ -147,15 +147,16 @@ export function createWeaponRack(ctx) {
    * A fresh third-person weapon with every anchor the animator reads; 'knife' is the knife held
    * as weapon 3 (buildKnife).
    * @param {string} id weapon id or 'knife'
+   * @param {string} [camo] the owner's equipped camo (LobbyPlayer.camo)
    * @returns {{object: THREE.Group, anchors: Record<string, THREE.Object3D>, parts: Record<string, THREE.Object3D>, def: any, shape: any}|null}
    */
-  function buildWeapon(id) {
+  function buildWeapon(id, camo) {
     if (id === MELEE.id) return buildKnife();
     const def = WEAPONS[id];
     if (!def) return null;
     let object = null;
     try {
-      object = ctx?.weaponModels?.buildWeaponModel?.(id, { lod: 1 }) || null;
+      object = ctx?.weaponModels?.buildWeaponModel?.(id, { lod: 1, camo }) || null;
     } catch (err) {
       ctx?.debug?.reportError?.('characters', err);
     }

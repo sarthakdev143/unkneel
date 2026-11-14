@@ -641,6 +641,7 @@
  * @property {boolean} supporter supported the game (the Supporter badge)
  * @property {boolean} guest    a human playing without an account
  * @property {boolean} ready    ready for the next match (lobby / end screen); cleared when a match starts
+ * @property {boolean} sittingOut in the room but not in its running match: cancelled the public requeue (I5)
  */
 /**
  * @typedef {Object} RoomState  full lobby state, re-sent on every change
@@ -916,7 +917,7 @@
 // ================================================================= client ===
 
 /**
- * Persisted user settings (localStorage key 'breachline.settings.v1').
+ * Persisted user settings (localStorage key 'unkneel.settings.v1'; read once from 'breachline.settings.v1' when empty).
  * @typedef {Object} Settings
  * @property {string} callsign          '' until the player enters one
  * @property {Loadout} loadout
@@ -1064,6 +1065,7 @@
  * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
+ * @property {string|null} devlogin  ?devlogin=<name>: sign in as a local test account (servers with dev sign-in only)
  */
 /**
  * Render quality parameters (the `params` of EV.QUALITY_CHANGED; table in CONTRACT 9.4).

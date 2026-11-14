@@ -18,7 +18,7 @@ import { createScene } from './scene.js';
 import { createVitals } from './vitals.js';
 import { createWiring } from './wiring.js';
 
-const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick']);
+const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);
 const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted'];
 const NO_OPTS = Object.freeze({});
 
@@ -274,10 +274,10 @@ export function createAudio() {
       player.emit(rec, spatial, spatial ? o.x : 0, spatial ? o.y : 0, spatial ? o.z : 0, volume, pitch, delay, 0, 1, spatial ? -1 : 0, bus);
     },
 
-    /** @param {'hover'|'click'|'back'|'confirm'|'error'|'toggle'|'tick'} id */
+    /** @param {'hover'|'click'|'back'|'confirm'|'error'|'toggle'|'tick'|'xp'|'levelup'|'unlock'|'complete'} id */
     playUi(id) {
       if (!player || !UI_IDS.has(id)) return;
-      if (id === 'hover' || id === 'tick') {
+      if (id === 'hover' || id === 'tick' || id === 'xp') {
         // a pointer raking across a list must not machine-gun the hover tick
         const t = typeof performance !== 'undefined' ? performance.now() : 0;
         if (t - lastHoverAt < 45) return;
