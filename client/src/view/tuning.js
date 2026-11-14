@@ -89,8 +89,8 @@ const CLASS = { rifle: LONG_GUN, smg: LONG_GUN, shotgun: LONG_GUN, sniper: LONG_
  * node (tuningFor keeps only WeaponDef anchors and parts): the hand on it is a grip on `gripR`
  * (the weapon origin) carried round the hinge instead.
  */
-const BULWARK_HINGE = [0, 0.0777, -0.3508];
-const BULWARK_OPEN = 1.05;
+export const BULWARK_HINGE = [0, 0.0777, -0.3508];
+export const BULWARK_OPEN = 1.05;
 /** A grip on the bulwark's cover with the cover `u` (0..1) of the way open: turned about the hinge, rear edge up. */
 function onCover(grip, u) {
   const a = -BULWARK_OPEN * u;

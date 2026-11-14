@@ -15,6 +15,7 @@ import { EV } from '../shared/events.js';
 import { createViewmodel } from '../client/src/view/index.js';
 import { createDriver, SCRIPTS } from '../client/src/view/dev/driver.js';
 import { createWeaponRig } from '../client/src/view/weaponRig.js';
+import { BULWARK_HINGE, BULWARK_OPEN } from '../client/src/view/tuning.js';
 import { frame, frameMul } from '../client/src/view/mathx.js';
 
 const skip = simStatus().weapons ? false : 'weapon sim is a placeholder';
@@ -27,11 +28,11 @@ function pad() {
   return createWorld(b.finish({ minTeamSpawns: 0, minFfaSpawns: 0 }));
 }
 
-/** A rig on a bare stage: no materials, stand-in weapons, one-mesh props. */
-function stage(weapon, script) {
+/** A rig on a bare stage: no materials, stand-in weapons (or the real models given), one-mesh props. */
+function stage(weapon, script, real = null) {
   const viewCamera = new THREE.PerspectiveCamera(55, 16 / 9, 0.01, 10);
   const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 1000);
-  const weaponModels = {
+  const weaponModels = real || {
     buildWeaponModel: () => null,
     buildEquipmentModel(id) {
       const g = new THREE.Group();
@@ -506,6 +507,26 @@ test('every reload, tactical and empty, poses finite hands on the stand-in rig a
   sweep('kr7', 'reload_fire', WEAPONS.kr7.reloadAmmoAt + 0.4);
 });
 
+test('the real bulwark stays inside the 12-call viewmodel budget aimed and through its reloads (no headroom when aimed)', { skip }, async () => {
+  // Every other budget check runs on stand-ins; the bulwark's moving cover is a node of its own
+  // (one call, its sight's glass another), which leaves it at exactly 12 when aimed.
+  const mod = await import('../client/src/models/weapons/index.js');
+  const real = mod.createWeaponModels();
+  await real.init({ materials: null, debug: { reportError() {} } });
+  const most = {};
+  for (const script of ['idle', 'ads', 'adsfire', 'reload', 'reload_empty']) {
+    const { driver, vm } = stage('bulwark', script, real);
+    most[script] = 0;
+    driver.stepTo(script.startsWith('reload') ? WEAPONS.bulwark.reloadEmptyTime + 0.3 : 2, (dt, fr) => {
+      vm.update(dt, fr);
+      most[script] = Math.max(most[script], vm._dev.stats().calls);
+    });
+    vm.dispose();
+    assert.ok(most[script] <= 12, `bulwark ${script}: ${most[script]} draw calls`);
+  }
+  assert.ok(most.ads > most.idle, `the real model is drawn (idle ${most.idle}, aimed ${most.ads})`);
+});
+
 test("the bulwark's cover opens rear edge up and goes home on reset", async () => {
   const mod = await import('../client/src/models/weapons/index.js');
   const weaponModels = mod.createWeaponModels();
@@ -522,9 +543,18 @@ test("the bulwark's cover opens rear edge up and goes home on reset", async () =
   const up = lip();
   assert.ok(up.y - shut.y > 0.15, `the rear lip rises ${((up.y - shut.y) * 100).toFixed(1)} cm`);
   assert.ok(cover.position.distanceTo(p0) < 1e-9, 'it turns on its hinge');
+  w.applyParts({ ...parts, cover: 0 });
+  assert.ok(cover.quaternion.angleTo(q0) < 1e-6, 'a closed cover is written home, reset or not');
+  w.applyParts(parts);
   w.resetParts();
   assert.ok(cover.position.distanceTo(p0) < 1e-6 && cover.quaternion.angleTo(q0) < 1e-6, 'home on reset');
   assert.ok(lip().distanceTo(shut) < 1e-6, 'the lip is back where it was');
+  // The hand's cover grips turn about the model's hinge, as far as the model opens (tuning.js keeps a copy).
+  assert.equal(cover.userData.open, BULWARK_OPEN, 'tuning opens the hand as far as the model opens the cover');
+  w.model.updateMatrixWorld(true);
+  const grip = w.anchors.gripR || w.parts.gripR;
+  const hinge = cover.getWorldPosition(new THREE.Vector3()).applyMatrix4(grip.matrixWorld.clone().invert());
+  assert.ok(hinge.distanceTo(new THREE.Vector3(...BULWARK_HINGE)) < 1e-4, `the hinge in gripR space ${hinge.toArray().map((x) => x.toFixed(4))} vs tuning ${BULWARK_HINGE}`);
   // A stand-in has no cover: applyParts leaves it alone.
   createWeaponRig(null, 'bulwark').applyParts(parts);
 });

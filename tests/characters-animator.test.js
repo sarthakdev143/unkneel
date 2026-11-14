@@ -11,6 +11,7 @@ import { createSoldier } from '../client/src/models/character/soldier.js';
 import { WIND_MIN, EVENT_LEAD, Gestures, POUCH } from '../client/src/models/character/gestures.js';
 // The audio's beats, for the cross-check only (client modules may not import each other: CONTRACT I4).
 import { reloadTimeline } from '../client/src/audio/mix.js';
+import { cylinderBeats } from '../client/src/view/reloadsHand.js';
 import { accentOf } from '../client/src/audio/synth/mech.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
@@ -789,11 +790,18 @@ test('third-person revolver: muzzle up, the loader from the belt into the cylind
     t += DT;
     const gun = heldWeapon(s);
     if (!seen.up && t >= 0.3 * A) seen.up = muzzleDir(gun).y;
-    if (seen.loader === undefined && t >= 0.75 * A) seen.loader = shownInLeftHand(s).length;
+    if (seen.loader === undefined && t >= 0.75 * A) {
+      const shown = shownInLeftHand(s);
+      seen.loader = shown.length;
+      let casts = 0;
+      for (const o of shown) o.traverse((m) => (casts += m.isMesh && m.castShadow ? 1 : 0));
+      seen.shadows = casts;
+    }
     if (seen.gone === undefined && t >= A + 0.3 * D) seen.gone = shownInLeftHand(s).length;
   });
   assert.ok(seen.up > 0.5, `muzzle up for the ejector (${seen.up.toFixed(2)})`);
   assert.ok(seen.loader > 0, 'a speed loader in the left hand on its way to the cylinder');
+  assert.equal(seen.shadows, 0, 'it casts no shadow: no shadow-pass calls for a 0.6 s prop');
   assert.equal(seen.gone, 0, 'and gone once the rounds are in');
   run(s, makeView({ weaponId: 'judge' }), 0.4);
   assert.ok(muzzleDir(heldWeapon(s)).y < 0.2, `level again after the reload (${muzzleDir(heldWeapon(s)).y.toFixed(2)})`);
@@ -855,6 +863,41 @@ test('third-person revolver: a reload cut short eases the gun out of its muzzle-
       roll = g.reloadRoll;
     }
     assert.ok(Math.abs(pitch) + Math.abs(roll) < 1e-3 && g.reloadW < 0.05, 'a second later the gun is out of the reload');
+  }
+});
+
+test('third-person revolver: the ejector strike and the wrist flick land on the first-person beats', () => {
+  // gestures.js mirrors these moments (it may not import the view): the palm's stroke ends on
+  // cyl_eject, and the closing flick peaks on cyl_close, as the sounds do.
+  const def = WEAPONS.judge;
+  for (const empty of [false, true]) {
+    const beats = cylinderBeats(def, empty);
+    const at = (id) => beats.find((b) => b.id === id).t;
+    const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+    // The strike: the palm drives along the rod and stops dead on it, the sharpest halt of the stroke.
+    const prev = new THREE.Vector3();
+    let lastSpeed = 0;
+    let lastT = 0;
+    let halt = 0;
+    let strike = -1;
+    let flick = 0;
+    let flickAt = -1;
+    reloadRun(def, empty, DT, (t, g) => {
+      const speed = g.leftPos.distanceTo(prev);
+      if (t > 2 * DT && t < 0.45 * A && lastSpeed - speed > halt) {
+        halt = lastSpeed - speed;
+        strike = lastT;
+      }
+      lastSpeed = speed;
+      lastT = t;
+      prev.copy(g.leftPos);
+      if (g.reloadRoll < flick) {
+        flick = g.reloadRoll;
+        flickAt = t;
+      }
+    });
+    assert.ok(Math.abs(strike - at('cyl_eject')) <= DT + 1e-9, `the palm strikes the rod at ${strike.toFixed(3)} s, cyl_eject at ${at('cyl_eject').toFixed(3)} s`);
+    assert.ok(flick < -0.1 && Math.abs(flickAt - at('cyl_close')) <= DT + 1e-9, `the flick peaks at ${flickAt.toFixed(3)} s, cyl_close at ${at('cyl_close').toFixed(3)} s`);
   }
 });
 

@@ -215,7 +215,7 @@ export function createWeaponRig(ctx, id) {
     applyParts(v) {
       const cover = parts.cover;
       // The LMG's feed cover (model-only): turned about its hinge (local X), rear edge up, by `open` radians.
-      if (cover && v.cover) cover.quaternion.copy(rest.cover.q).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), -(cover.userData.open || 0) * v.cover));
+      if (cover) cover.quaternion.copy(rest.cover.q).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), -(cover.userData.open || 0) * (v.cover || 0)));
       const bolt = parts.bolt || parts.slide;
       if (bolt) {
         const r = rest[bolt.name];

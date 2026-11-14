@@ -195,7 +195,13 @@ export function createAnimator(soldier) {
     }
     if (grenade) grenade.visible = g.showGrenade;
     // A revolver's speed loader, from the belt into the cylinder: made the first time it is needed.
-    if (g.showLoader && !loader) loader = attachment('speedloader_44');
+    // A hand-sized prop for about 0.6 s: it casts no shadow, so it adds no shadow-pass draw calls.
+    if (g.showLoader && !loader) {
+      loader = attachment('speedloader_44');
+      loader.traverse((o) => {
+        o.castShadow = false;
+      });
+    }
     if (loader) loader.visible = g.showLoader;
   }
 

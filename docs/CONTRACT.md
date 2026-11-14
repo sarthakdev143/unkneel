@@ -3858,7 +3858,9 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   `LOCAL_DIED`, `RESIZE`. Emits nothing.
 - Budget: ≤ 12 draw calls, ≤ 30k triangles, ≤ 0.3 ms per frame (the arms and the knife are 6
   calls, 7 with its trail). `_dev.stats()` counts a transparent double-sided material without
-  `forceSinglePass` as the two calls three makes of it.
+  `forceSinglePass` as the two calls three makes of it. With the real models the bulwark sits at
+  exactly 12 when aimed (its moving feed cover is a node of its own): no headroom, and a test holds
+  it there.
 
 ### 9.9 characters — `ctx.characters`
 
