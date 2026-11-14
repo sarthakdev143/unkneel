@@ -81,7 +81,8 @@ export function createScope(hud) {
   let readoutAge = READOUT_HOLD + READOUT_FADE;
 
   const writeVeil = () => {
-    const v = Number(hud.ctx.settings?.get?.('scopeSurround'));
+    const raw = hud.ctx.settings?.get?.('scopeSurround');
+    const v = typeof raw === 'number' ? raw : NaN;
     const veil = Number.isFinite(v) ? Math.min(SCOPE_SURROUND.max, Math.max(SCOPE_SURROUND.min, v)) : SCOPE_SURROUND.def;
     el.style.setProperty('--hud-veil', String(veil));
   };

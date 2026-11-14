@@ -351,7 +351,8 @@ export function createGame() {
     getLocalState: () => (g.local.hasEntity() ? g.local.cur : null),
     getLocalView: () => g.local.view,
     getSpread: () => g.local.getSpread(),
-    getScopeOverlay: () => scopeOverlayAmount(heldGun(), g.local.view.adsProgress),
+    // Only the first-person rig arms the scope lens (7.6), so no other camera shows the scope picture.
+    getScopeOverlay: () => (g.rig.getMode() === 'first' ? scopeOverlayAmount(heldGun(), g.local.view.adsProgress) : 0),
     getScopeZoom() {
       const def = heldGun();
       return def ? g.scopeZoom.zoomFor(def) : 0;

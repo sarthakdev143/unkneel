@@ -1006,6 +1006,9 @@ test('scope: the surround veil follows its setting', opts, () => {
   h.values.scopeSurround = 2;
   h.emit(EV.SETTINGS_CHANGED, { key: 'scopeSurround', value: 2, prev: 0.3 });
   assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.8', 'clamped to the setting range');
+  h.values.scopeSurround = null;
+  h.emit(EV.SETTINGS_CHANGED, { key: 'scopeSurround', value: null, prev: 2 });
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.55', 'null falls back to the default, like undefined');
   h.ok();
 });
 

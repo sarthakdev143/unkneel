@@ -562,6 +562,11 @@ test('offline: scoped on the Longbow the world stays at the hip and the lens car
   assert.ok(close(view.fov, hip, 1e-6), `the world stays at the hip (${view.fov} vs ${hip})`);
   assert.ok(close(view.scopeFov, zoomedFov(hip, 8), 1e-6), 'the lens shows 8x');
   assert.deepEqual(lenses[lenses.length - 1], [1, view.scopeFov], 'and the rig armed it this frame, fully up');
+  assert.equal(game.getScopeOverlay(), 1, 'the scope picture is up');
+  // The free camera arms no lens, so the HUD must not draw the scope over it either.
+  game.setFreeCamera({ x: 0, y: 3, z: 0, yaw: 0, pitch: 0 });
+  run(2, BUTTON.ADS);
+  assert.equal(game.getScopeOverlay(), 0, 'no scope overlay in the free camera');
 
   // A gun without an overlay zooms the world itself, as before, and arms no lens.
   const w = await offline({ dummies: 0 }, { loadout: { primary: 'warden', secondary: 'p9', tactical: 'flash' } });

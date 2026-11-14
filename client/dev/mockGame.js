@@ -318,7 +318,7 @@ export function createMockGame(ctx, opts = {}) {
     getLocalState: () => cur,
     getLocalView: () => view,
     getSpread: () => (cur.alive ? currentSpread(cur) : 0),
-    getScopeOverlay: () => (cur.alive ? scopeOverlayAmount(WEAPONS[view.weaponId], view.adsProgress) : 0),
+    getScopeOverlay: () => (cur.alive && !free ? scopeOverlayAmount(WEAPONS[view.weaponId], view.adsProgress) : 0),
     // The mock keeps every gun at its adsZoom and takes no zoom press.
     getScopeZoom() {
       const def = heldGunDef(cur);

@@ -381,10 +381,11 @@
   position: absolute;
   left: calc(50% + var(--hud-lens) * 0.74);
   top: calc(50% + var(--hud-lens) * 0.74);
-  font-size: calc(var(--hud-sm) * 1.25);
+  font-size: calc(var(--hud-sm) * 1.5);
+  font-weight: var(--bl-weight-bold, 700);
   letter-spacing: var(--bl-tracking-wide);
-  color: var(--hud-dim);
-  text-shadow: var(--hud-shadow);
+  color: #fff;
+  text-shadow: var(--hud-shadow), 0 0 calc(var(--hud-px) * 3) rgba(0, 0, 0, 0.9);
   font-variant-numeric: tabular-nums;
 }
 /* Full-screen black over the swap from the 3D rifle to the lens. */
