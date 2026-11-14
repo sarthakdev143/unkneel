@@ -2898,7 +2898,9 @@ human still in the match: the tally (`MatchTally`: kills, deaths, assists, heads
 shots, hits, kills by cause), `won` (TDM: not a draw and its team won; FFA: it is the winner),
 `counted` (it had a body and `endTime − max(joinedAt, liveStartedAt) ≥ COUNTED_MATCH_MIN_MS`, 120 s
 of live play) and `botsOnly` (fewer than two different people with a body: two tabs of one guest
-are one person). After the tick, `recordMatch` runs one transaction per player with a profile:
+are one person). After the tick, `recordMatch` runs one transaction per profile (one person on
+several sockets in the match is recorded once, from its tally with the most kills, and each of
+those sockets gets the same `progress`):
 `scoreMatch` (`server/accounts/rules.js`) turns the tally into XP lines, then XP, held XP, career
 stats, the day of the last counted match, weapon kills and challenge progress are written, and the
 player gets `progress` (`MatchProgress`) and then its `profile`. A failure for one player is logged

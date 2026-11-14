@@ -295,6 +295,28 @@ test('live and record: alone with bots, kills tick nothing and the match pays x0
   assert.equal(h.room.settings.isPublic, false);
 });
 
+test('record: one person on two sockets in the same match is recorded once (one match, one lean match, one set of XP); both sockets get the progress', async () => {
+  const { t, h } = await setup({ humans: 3 });
+  const [a, b, c] = h.clients;
+  // b's socket is a second tab of a's guest; c is somebody else.
+  const token = t.accounts.bindHello({ id: -2, sessionProfileId: 0, sendMsg() {} }).guestToken;
+  t.accounts.bindHello(a.conn, token);
+  t.accounts.bindHello(b.conn, token);
+  const id = a.conn.identity.profileId;
+  kill(h, a, c);
+  h.run(4.5);
+  kill(h, b, c);
+  age(h, 130000);
+  await finish(h);
+  const row = t.store.getProfile(id);
+  assert.equal(row.matches, 1, 'one match');
+  assert.equal(row.humanMatches, 1, 'one of the guest\'s lean matches, not two');
+  assert.equal(row.xp, a.progress.xpAfter, 'one set of XP');
+  assert.ok(a.progress && b.progress, 'both tabs get the progress');
+  assert.deepEqual(a.progress, b.progress);
+  assert.equal(row.kills, a.progress.lines.find((l) => l.key === 'kills')?.count ?? 0);
+});
+
 test('report: two sockets of one guest are still one human (bots only); two guests are not', async () => {
   const { t, h } = await setup({ humans: 2 });
   const [a, b] = h.clients;

@@ -114,8 +114,12 @@ Any small Linux server is enough (one match of 12 costs about 3% of a core; see 
 # on the server, in the project folder
 npm ci
 npm run build
-PORT=3000 npm start
+NODE_ENV=production PORT=3000 npm start
 ```
+
+`NODE_ENV=production` matters on any server others can reach: without it, `?devlogin=` test
+accounts and simulated ads are on, and anyone could give themselves peek & fire days (see
+[Accounts and sign-in](#accounts-and-sign-in-google)).
 
 Open the port (`sudo ufw allow 3000/tcp`) and share `http://<server-ip>:3000`. The same port
 carries the web page and the game's WebSocket (`/ws`), so there is nothing else to open.
@@ -130,7 +134,7 @@ After=network.target
 
 [Service]
 WorkingDirectory=/opt/breachline
-Environment=PORT=3000
+Environment=PORT=3000 NODE_ENV=production
 ExecStart=/usr/bin/node server/index.js
 Restart=on-failure
 User=breachline
@@ -311,7 +315,10 @@ the block above). Set `TRUST_PROXY` too, so the session cookie also gets `Secure
 `X-Forwarded-Proto`.
 
 For local testing without Google, open the game with `?devlogin=<name>`: it signs in as a local
-test account `dev:<name>`. It is refused when `NODE_ENV=production`.
+test account `dev:<name>`. It is refused when `NODE_ENV=production`, and so are simulated ads
+unless `AD_PROVIDER=dev`: **set `NODE_ENV=production` on every server others can reach** (the
+Docker image does), or anyone can make test accounts with fresh peek & fire days. `npm start` and
+`npm run play` do not set it.
 
 If the database cannot be opened (a read-only folder, a Node without `node:sqlite`), the server
 still runs: everyone plays as a guest, nothing is saved, peek & fire is open to all, and the log
