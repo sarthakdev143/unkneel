@@ -244,9 +244,10 @@ export class UpperBody {
       if (pistol) _v.set(-0.02, -0.1, 0.16);
       else _v.set(0, -0.1, 0.05);
       _v.applyQuaternion(this.aimQ).add(G);
-      ANG[0] = this.viewPitch * 0.5 + (pistol ? 0.5 : 0.3);
+      // (A revolver's reload adds its muzzle-up and the closing flick: Gestures reloadPitch / reloadRoll.)
+      ANG[0] = this.viewPitch * 0.5 + (pistol ? 0.5 : 0.3) + g.reloadPitch;
       ANG[1] = pistol ? 0.25 : 0.12;
-      ANG[2] = pistol ? 0.5 : 0.42;
+      ANG[2] = (pistol ? 0.5 : 0.42) + g.reloadRoll;
       quatYXZ(_q);
       BLEND[0] = g.reloadW;
       lerpBy(G, _v);

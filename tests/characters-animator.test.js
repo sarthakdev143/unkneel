@@ -739,6 +739,80 @@ test("third-person empty reload: the hand reaches the bolt or slide on the audio
   }
 });
 
+test("third-person box: high to the cover, low to the box, the box on at A, then the slam on its beat", () => {
+  const def = WEAPONS.bulwark;
+  const cover = new THREE.Object3D();
+  cover.position.set(0, 0.077, -0.35);
+  const A = def.reloadAmmoAt;
+  const close = reloadTimeline(def, false).find((c) => c.id === 'belt:close');
+  const slam = close.t + accentOf(close.id);
+  for (const [dt, tol] of [[DT, 0], [0.1, 0.06]]) {
+    const track = [];
+    let well = null;
+    reloadRun(def, false, dt, (t, g, w) => {
+      track.push({ t, h: g.leftPos.y - G0.y, p: g.leftPos.clone() });
+      well = wellOf(w);
+    }, fakeWeapon(def, { cover }));
+    const at = (want) => track.reduce((a, b) => (Math.abs(b.t - want) < Math.abs(a.t - want) ? b : a));
+    assert.ok(at(0.18 * A).h > 0.06, `@${dt}: high at the cover by 0.18 A (${at(0.18 * A).h.toFixed(3)} m)`);
+    assert.ok(at(0.4 * A).h < -0.05 + tol, `@${dt}: low at the box at 0.4 A (${at(0.4 * A).h.toFixed(3)} m)`);
+    assert.ok(at(A).p.distanceTo(well) < 0.03 + tol, `@${dt}: the box is on at A (${at(A).p.distanceTo(well).toFixed(3)} m off)`);
+    const before = at(slam - 0.08);
+    const after = at(slam);
+    assert.ok(before.h - after.h >= 0.04 - tol / 3, `@${dt}: the slam comes down ${((before.h - after.h) * 100).toFixed(1)} cm onto its beat`);
+  }
+});
+
+/** The weapon a soldier holds, and the world direction of its muzzle. */
+function heldWeapon(s) {
+  let found = null;
+  s.anchors.handR.traverse((o) => {
+    if (!found && o.userData && o.userData.weaponId) found = o;
+  });
+  return found;
+}
+const muzzleDir = (obj) => new THREE.Vector3(0, 0, -1).transformDirection(obj.matrixWorld);
+const shownInLeftHand = (s, but) => s.anchors.handL.children.filter((c) => c.visible && c !== but);
+
+test('third-person revolver: muzzle up, the loader from the belt into the cylinder on A, gone after; a melee hides it at once', () => {
+  const def = WEAPONS.judge;
+  const A = def.reloadAmmoAt;
+  const D = def.reloadTime - A;
+  const T = def.reloadTime;
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'judge' });
+  const view = makeView({ weaponId: 'judge', flags: BASE | PFLAG.RELOADING });
+  run(s, makeView({ weaponId: 'judge' }), 0.3);
+  s.animator.reload(false);
+  let t = 0;
+  const seen = {};
+  run(s, view, T, () => {
+    t += DT;
+    const gun = heldWeapon(s);
+    if (!seen.up && t >= 0.3 * A) seen.up = muzzleDir(gun).y;
+    if (seen.loader === undefined && t >= 0.75 * A) seen.loader = shownInLeftHand(s).length;
+    if (seen.gone === undefined && t >= A + 0.3 * D) seen.gone = shownInLeftHand(s).length;
+  });
+  assert.ok(seen.up > 0.5, `muzzle up for the ejector (${seen.up.toFixed(2)})`);
+  assert.ok(seen.loader > 0, 'a speed loader in the left hand on its way to the cylinder');
+  assert.equal(seen.gone, 0, 'and gone once the rounds are in');
+  run(s, makeView({ weaponId: 'judge' }), 0.4);
+  assert.ok(muzzleDir(heldWeapon(s)).y < 0.2, `level again after the reload (${muzzleDir(heldWeapon(s)).y.toFixed(2)})`);
+  s.dispose();
+
+  // A melee in the middle of it: the loader goes at once.
+  const s2 = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'judge' });
+  run(s2, makeView({ weaponId: 'judge' }), 0.3);
+  s2.animator.reload(false);
+  run(s2, view, 0.75 * A);
+  const loaders = shownInLeftHand(s2);
+  assert.equal(loaders.length, 1, 'the loader is out');
+  s2.animator.melee();
+  run(s2, makeView({ weaponId: 'judge', flags: BASE | PFLAG.MELEE }), DT);
+  assert.equal(loaders[0].visible, false, 'the loader is gone the next frame');
+  assert.ok(shownInLeftHand(s2, loaders[0]).length <= 1, 'nothing but the knife in the left hand');
+  s2.dispose();
+});
+
 test('third-person longbow: the bolt hand works twice on empty, never on tactical', () => {
   const def = WEAPONS.longbow;
   const A = def.reloadEmptyAmmoAt;

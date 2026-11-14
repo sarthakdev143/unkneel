@@ -91,6 +91,7 @@ export function createAnimator(soldier) {
   let weaponId = '';
   let knife = null;
   let grenade = null;
+  let loader = null;
   let grenadeKind = '';
   let partsDirty = false;
 
@@ -193,6 +194,9 @@ export function createAnimator(soldier) {
       grenade = attachment(grenadeKind);
     }
     if (grenade) grenade.visible = g.showGrenade;
+    // A revolver's speed loader, from the belt into the cylinder: made the first time it is needed.
+    if (g.showLoader && !loader) loader = attachment('speedloader_44');
+    if (loader) loader.visible = g.showLoader;
   }
 
   function smoothInputs(dt) {
@@ -474,6 +478,7 @@ export function createAnimator(soldier) {
       weapon?.object.removeFromParent();
       knife?.removeFromParent();
       grenade?.removeFromParent();
+      loader?.removeFromParent();
       weapon = null;
     },
     // ---- private surface for the characters module (not part of CONTRACT 9.9) ----

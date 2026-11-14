@@ -16,7 +16,22 @@ import { HOLD, knifeQuat } from './holdPoses.js';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
+const _c = new THREE.Vector3();
+const _d = new THREE.Vector3();
 const _q = new THREE.Quaternion();
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
+
+/** A single bump over 0..1 that peaks at `peak` and returns to 0. */
+function bump01(x, peak) {
+  if (x <= 0 || x >= 1) return 0;
+  const u = x < peak ? x / peak : 1 - (x - peak) / (1 - peak);
+  return u * u * (3 - 2 * u);
+}
+/** out = a + (b - a) * k (weapon-space path keys). */
+function toward(out, b, k) {
+  if (k > 0) out.lerp(b, k > 1 ? 1 : k);
+  return out;
+}
 /** Left hand holding a magazine: palm to the right, fingers forward, thumb up (weapon space). */
 const Q_MAG = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
 /** Chest placard: where a fresh magazine comes from (chest frame). */
@@ -158,6 +173,9 @@ export class Gestures {
     this.equipKind = 'frag';
     // Outputs of advance():
     this.reloadW = 0;
+    /** Added to the reload posture (radians): the revolver's muzzle-up and its closing flick. */
+    this.reloadPitch = 0;
+    this.reloadRoll = 0;
     this.lowerW = 0;
     this.torsoYaw = 0;
     this.torsoPitch = 0;
@@ -174,6 +192,8 @@ export class Gestures {
     this.partTravel = 0;
     this.showKnife = false;
     this.showGrenade = false;
+    /** A revolver's speed loader in the left hand. */
+    this.showLoader = false;
     // Outputs of advance() for the knife in the right hand: its pose in the knife frame and how
     // much of it to take (0 while no swing of that knife runs).
     this.strikeW = 0;
@@ -196,8 +216,9 @@ export class Gestures {
     this.cook = 0;
     this.throwLock = 0;
     this.reloadW = this.lowerW = this.torsoYaw = this.torsoPitch = 0;
+    this.reloadPitch = this.reloadRoll = 0;
     this.leftW = this.rightW = this.magW = this.partTravel = 0;
-    this.showKnife = this.showGrenade = this.magHidden = false;
+    this.showKnife = this.showGrenade = this.magHidden = this.showLoader = false;
   }
 
   /** True while an action owns the hands (blocks the sprint carry). */
@@ -334,6 +355,18 @@ export class Gestures {
     }
     const reloadOn = this.reloadT >= 0 || flags.reloading;
     this.reloadW += ((reloadOn ? 1 : 0) - this.reloadW) * Math.min(1, dt * 9);
+    this.reloadPitch = 0;
+    this.reloadRoll = 0;
+    if (this.reloadT >= 0 && this.reloadStyle === 'cylinder') {
+      // The revolver tips muzzle up for the ejector, comes down a little for the loader, and the
+      // wrist flicks the cylinder shut on the sound's beat (cylinderBeats of the view, mirrored).
+      const t = this.reloadT;
+      const A = Math.max(1e-3, this.reloadA);
+      const D = Math.max(1e-3, this.reloadDur - A);
+      this.reloadPitch = 0.5 * smooth(ramp(t, 0.05 * A, 0.2 * A)) - 0.35 * smooth(ramp(t, 0.7 * A, 0.85 * A)) - 0.15 * smooth(ramp(t, A, A + 0.7 * D));
+      const shut = A + (0.4 / 0.7) * D;
+      this.reloadRoll = -0.3 * bump01(ramp(t, shut - 0.08, shut + 0.12), 0.4);
+    }
 
     if (this.cycleT >= 0) {
       this.cycleT += dt;
@@ -445,6 +478,7 @@ export class Gestures {
     this.partTravel = 0;
     this.showKnife = false;
     this.showGrenade = false;
+    this.showLoader = false;
     this.leftAnchor = false;
     const w = f.weapon;
 
@@ -484,6 +518,18 @@ export class Gestures {
         const wx = _a.x - 0.02;
         const wy = _a.y;
         const wz = _a.z;
+        if (this.reloadStyle === 'box') this.boxHands(f, w, t, A, D, wx, wy, wz);
+        else if (this.reloadStyle === 'cylinder') this.cylinderHands(f, w, t, A, D, wx, wy, wz);
+        else this.magHands(f, w, t, A, D, wx, wy, wz);
+      }
+    }
+    this.cycleHands(f, w);
+  }
+
+  /** The magazine styles (and the bolt gun's bolt hand): a magazine to the chest pouch and back. */
+  magHands(f, w, t, A, D, wx, wy, wz) {
+    {
+      {
         _b.copy(POUCH).applyQuaternion(f.chestQ).add(f.chest);
         // At the well by 0.14 A, pulled 15 cm down by 0.28 A, at the pouch over [0.45 A, 0.55 A],
         // back under the well by 0.85 A and up into it on A.
@@ -534,7 +580,89 @@ export class Gestures {
         }
       }
     }
+  }
 
+  /**
+   * The belt-fed LMG: the left hand goes high to the feed cover and lifts it, down to the box
+   * under the gun and pulls it, away low by the hip for a fresh one, back with it onto the mount
+   * on A, up to the tray to lay the belt, onto the cover and slams it shut on the sound's beat;
+   * empty adds the cocking handle. The cover and the box cannot move at LOD 1 (merged into the
+   * body): the read is the hand going high, low, high again.
+   */
+  boxHands(f, w, t, A, D, wx, wy, wz) {
+    const cover = w.parts.cover;
+    // The cover point: its grab (the rear lip) on a model that has the cover, else above the receiver.
+    if (cover) {
+      _c.copy(cover.position);
+      const g = cover.userData.grab;
+      if (g) _c.set(_c.x + g[0], _c.y + g[1], _c.z + g[2]);
+    } else _c.set(-0.01, 0.1, -0.2);
+    // The tray: beside the feed way, just behind the cover's hinge.
+    if (cover) _d.set(cover.position.x - 0.03, cover.position.y, cover.position.z + 0.06);
+    else _d.set(-0.04, 0.08, -0.25);
+    const slam = A + 0.38 * D;
+    const p = this.leftPos.copy(_c);
+    _a.set(0, 0.08, 0);
+    toward(p, _b.copy(_c).add(_a), cubic(ramp(t, 0.16 * A, 0.22 * A)));
+    toward(p, _b.set(wx, wy, wz), smooth(ramp(t, 0.26 * A, 0.38 * A)));
+    toward(p, _b.set(wx, wy - 0.15, wz + 0.02), smooth(ramp(t, 0.38 * A, 0.5 * A)));
+    toward(p, _b.set(wx, wy, wz), smooth(ramp(t, 0.85 * A, A)));
+    toward(p, _d, smooth(ramp(t, A + 0.05 * D, A + 0.2 * D)));
+    toward(p, _b.copy(_c).add(_a.set(0, 0.06, 0)), smooth(ramp(t, A + 0.22 * D, A + 0.32 * D)));
+    // The slam: 6 cm down onto the cover, ending on its beat.
+    toward(p, _c, ramp(t, slam - 0.06, slam) ** 2);
+    const bolt = this.reloadEmpty ? w.parts.bolt : null;
+    if (bolt) {
+      const g = bolt.userData.grab || GRAB_HANDLE;
+      const rest = w.rest.bolt || bolt.position;
+      const pull = (bolt.userData.travel ?? 0.08) * smooth(ramp(t, A + 0.56 * D, A + 0.66 * D)) * (1 - cubic(ramp(t, A + 0.66 * D, A + 0.7 * D)));
+      toward(p, _b.set(rest.x + g[0], rest.y + g[1], rest.z + g[2] + pull), smooth(ramp(t, A + 0.46 * D, A + 0.56 * D)));
+      this.partTravel = pull;
+    }
+    p.applyQuaternion(f.Qw).add(f.G);
+    // Away low by the hip for the fresh box, and back.
+    _b.copy(BELT).applyQuaternion(f.chestQ).add(f.chest);
+    BLEND[0] = smooth(ramp(t, 0.5 * A, 0.62 * A)) * (1 - smooth(ramp(t, 0.72 * A, 0.85 * A)));
+    lerpBy(p, _b);
+    const back = this.reloadEmpty ? ramp(t, A + 0.72 * D, A + 0.92 * D) : ramp(t, A + 0.45 * D, A + 0.85 * D);
+    this.leftW = cubic(ramp(t, 0.04 * A, 0.16 * A)) * (1 - cubic(back));
+    // The box rides in the hand from its mount to the hip and back onto the mount on A.
+    this.magW = w.parts.mag && w.rest.mag ? cubic(ramp(t, 0.37 * A, 0.39 * A)) * (1 - cubic(ramp(t, 0.97 * A, A))) : 0;
+    this.magHidden = t > 0.55 * A && t < 0.75 * A;
+    if (this.magW > 0) {
+      _a.copy(p).sub(f.G).applyQuaternion(_q.copy(f.Qw).conjugate());
+      this.magPos.set(_a.x - wx, _a.y - wy, _a.z - wz);
+    }
+  }
+
+  /**
+   * The revolver: the support hand cradles under the cylinder, strikes the ejector rod on the
+   * sound's beat, goes down to the belt for a speed loader, brings it up into the cylinder on A,
+   * twists it and drops it, and goes back to the grip; the muzzle-up posture and the flick are
+   * reloadPitch / reloadRoll (advance()).
+   */
+  cylinderHands(f, w, t, A, D, wx, wy, wz) {
+    const eject = (0.65 / 1.9) * A;
+    const p = this.leftPos.set(wx, wy - 0.03, wz);
+    // The ejector stroke: up in front of the cylinder, then the palm back along the rod.
+    toward(p, _b.set(wx, wy + 0.01, wz - 0.13), smooth(ramp(t, eject - 0.16, eject - 0.06)));
+    toward(p, _b.set(wx, wy + 0.01, wz - 0.08), ramp(t, eject - 0.06, eject) ** 2);
+    toward(p, _b.set(wx, wy, wz), smooth(ramp(t, eject + 0.05, 0.4 * A)));
+    p.applyQuaternion(f.Qw).add(f.G);
+    // Down to the belt for the loader, and up with it into the cylinder by A.
+    _b.copy(BELT).applyQuaternion(f.chestQ).add(f.chest);
+    BLEND[0] = smooth(ramp(t, 0.4 * A, 0.55 * A)) * (1 - smooth(ramp(t, 0.6 * A, 0.9 * A)));
+    lerpBy(p, _b);
+    // The twist after the insert: the hand turns the loader about the chamber axis.
+    _q.setFromAxisAngle(_a.copy(AXIS_Z).applyQuaternion(f.Qw), -0.6 * smooth(ramp(t, A, A + 0.1 * D)));
+    this.leftQuat.premultiply(_q);
+    this.leftW = cubic(ramp(t, 0.02 * A, 0.15 * A)) * (1 - cubic(ramp(t, A + 0.3 * D, A + 0.8 * D)));
+    this.showLoader = t >= 0.55 * A && t < A + 0.15 * D;
+    this.magW = 0;
+  }
+
+  /** The pump / bolt cycle after a shot, the quick melee's knife and the grenade. */
+  cycleHands(f, w) {
     // ---- pump / bolt ----------------------------------------------------------
     if (this.cycleT >= 0 && w) {
       const u = Math.max(0, this.cycleT - this.cycleDelay) / this.cycleDur;
