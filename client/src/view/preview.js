@@ -14,8 +14,10 @@
 // Private dev parameters (the owner's harness; the scripted player lives in dev/driver.js):
 //   vm=<script>&at=<s>[&rate=<x>]    deterministic: run <script> to exactly <s> seconds and hold
 //                                    (or keep playing at <x> times real time)
-//   vm=<script>&sheet=a:b:n | t,t,t  contact sheet of n poses between a and b seconds (or the listed times);
-//                                    sets window.__vmSheet when complete
+//   vm=<script>&sheet=a:b:n | t,t,t  contact sheet of n poses between a and b seconds (or the listed times),
+//                                    through the viewer's stage.sheet (client/dev/sheet.js): __viewer.ready
+//                                    waits for the last tile (window.__vmSheet is still set too); without
+//                                    vm= the sheet runs the harness script of anim=, as a secondary does
 //   inspect=yaw,pitch,dist[,x,y,z]   orbit the rig with a dev camera (degrees, metres; target in camera space)
 //   hip=x,y,z,pitch,yaw,roll         try a hip pose
 //   nocull=1                         draw everything, also what the rig hides because it cannot be seen
@@ -49,41 +51,6 @@ function sheetTimes(text) {
   return numbers(text).filter(Number.isFinite);
 }
 
-/** Contact sheet: one pose per frame, each copied off the GL canvas into a tile right after it was drawn. */
-function createSheet(stage, times, label, stats) {
-  const gl = stage.renderer.domElement;
-  const canvas = document.createElement('canvas');
-  canvas.width = gl.width;
-  canvas.height = gl.height;
-  canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:50;display:none';
-  stage.overlay.append(canvas);
-  const g = canvas.getContext('2d');
-  const cols = Math.ceil(Math.sqrt(times.length));
-  const rows = cols;
-  const tw = canvas.width / cols;
-  const th = canvas.height / rows;
-  g.fillStyle = '#101214';
-  g.fillRect(0, 0, canvas.width, canvas.height);
-  return {
-    capture(i) {
-      const x = (i % cols) * tw;
-      const y = Math.floor(i / cols) * th;
-      g.drawImage(gl, 0, 0, gl.width, gl.height, x, y, tw, th);
-      g.font = `${Math.round(th * 0.06)}px ui-monospace, monospace`;
-      g.fillStyle = 'rgba(0,0,0,0.6)';
-      const text = `${label} ${times[i].toFixed(2)}s  ${stats().calls} calls`;
-      g.fillRect(x, y, g.measureText(text).width + 12, th * 0.085);
-      g.fillStyle = '#ffd24a';
-      g.fillText(text, x + 6, y + th * 0.062);
-      if (i === times.length - 1) {
-        canvas.style.display = 'block';
-        window.__vmSheet = true;
-      }
-    },
-    dispose: () => canvas.remove(),
-  };
-}
-
 export const previews = {
   viewmodel: {
     list: () => [...WEAPON_IDS, 'knife'],
@@ -97,7 +64,7 @@ export const previews = {
         const anim = params.get('anim') || id.split(':')[1] || 'combo';
         script = SCRIPTS.includes(`knife_${anim}`) ? `knife_${anim}` : 'knife_combo';
         loop = LOOP_SECONDS[script] || 0;
-      } else if (!script && WEAPONS[weapon].slotType === 'secondary') {
+      } else if (!script && (WEAPONS[weapon].slotType === 'secondary' || params.get('sheet'))) {
         // The viewer's mock game asks for slot 0 in every script, so it holsters a secondary
         // half a second after putting it in the hands. Secondaries are previewed with the
         // owner's scripted player instead, looping the same script names in real time.
@@ -130,7 +97,7 @@ export const previews = {
       const sheetArg = params.get('sheet');
       if (sheetArg) {
         const times = sheetTimes(sheetArg);
-        const sheet = createSheet(stage, times, `${weapon} ${script}`, vm._dev.stats);
+        const sheet = stage.sheet(times, `${weapon} ${script}`, vm._dev.stats);
         let next = 0;
         return {
           update() {
@@ -138,8 +105,8 @@ export const previews = {
             const i = next++;
             driver.stepTo(times[i], each);
             vm.update(0, driver.frame);
-            // After this frame is drawn (same task, before the buffer is presented), keep it as a tile.
-            queueMicrotask(() => sheet.capture(i));
+            // The viewer copies this frame into tile i right after it renders it.
+            sheet.shoot(i);
           },
           dispose() {
             sheet.dispose();

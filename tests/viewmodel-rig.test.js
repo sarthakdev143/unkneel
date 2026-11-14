@@ -9,8 +9,9 @@ import * as THREE from 'three';
 import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
-import { WEAPON_IDS, meleeParams } from '../shared/weapons.js';
-import { KNIFE_SLOT, MELEE_KIND, DT, HIT_KIND } from '../shared/constants.js';
+import { WEAPON_IDS, WEAPONS, meleeParams } from '../shared/weapons.js';
+import { KNIFE_SLOT, MELEE_KIND, DT, HIT_KIND, RELOAD } from '../shared/constants.js';
+import { EV } from '../shared/events.js';
 import { createViewmodel } from '../client/src/view/index.js';
 import { createDriver, SCRIPTS } from '../client/src/view/dev/driver.js';
 import { createWeaponRig } from '../client/src/view/weaponRig.js';
@@ -440,6 +441,33 @@ test('a cooked grenade is only drawn while the weapon is down, and the rig stays
   assert.ok(held > 30, `the grenade was in the hand for ${held} ticks`);
   assert.ok(most <= 12, `at most ${most} draw calls`);
   vm.dispose();
+});
+
+test('reload_fire: the trigger after the insert ends a magazine reload early; on the shotgun it closes the action', { skip }, () => {
+  {
+    const def = WEAPONS.kr7;
+    const driver = createDriver({ world: pad() }, { weapon: 'kr7', script: 'reload_fire' });
+    const stages = [];
+    driver.ctx.events.on(EV.LOCAL_RELOAD, (p) => stages.push({ stage: p.stage, t: driver.time }));
+    driver.stepTo(def.reloadAmmoAt + 0.3, () => {});
+    assert.equal(driver.state.reloadPhase, RELOAD.NONE, 'kr7: the reload is over');
+    const insert = stages.findIndex((s) => s.stage === 'insert');
+    const end = stages.findIndex((s) => s.stage === 'end');
+    assert.ok(insert >= 0, `kr7: an insert arrived (${stages.map((s) => s.stage).join(', ')})`);
+    assert.ok(end > insert, 'kr7: then the end');
+    assert.ok(stages[end].t < def.reloadTime + 0.05, `kr7: the end came at ${stages[end].t.toFixed(3)} s, before the full ${def.reloadTime} s`);
+    assert.ok(stages[end].t < def.reloadTime - 0.2, `kr7: cut short by the trigger (${stages[end].t.toFixed(3)} s)`);
+    assert.ok(driver.state.ammo[driver.state.slot] >= def.magSize - 1, `kr7: a full magazine, less the shot (${driver.state.ammo[driver.state.slot]})`);
+  }
+  {
+    const def = WEAPONS.hammer;
+    const driver = createDriver({ world: pad() }, { weapon: 'hammer', script: 'reload_fire' });
+    const stages = [];
+    driver.ctx.events.on(EV.LOCAL_RELOAD, (p) => stages.push(p.stage));
+    driver.stepTo(def.reloadStartTime + 2 * def.shellTime, () => {});
+    assert.ok(stages.includes('cancel'), `hammer: the trigger cancelled the loop (${stages.join(', ')})`);
+    assert.ok(driver.state.reloadPhase === RELOAD.SHELL_END || driver.state.reloadPhase === RELOAD.NONE, `hammer: closing the action (phase ${driver.state.reloadPhase})`);
+  }
 });
 
 test('the revolver reload throws its empties and leaves the chambers empty until the loader seats', { skip }, () => {

@@ -21,6 +21,7 @@ import { createSettings } from '../src/core/settings.js';
 import { createDebug } from '../src/core/debug.js';
 import { createStage } from './stage.js';
 import { createMockGame, MOCK_SCRIPTS } from './mockGame.js';
+import { createSheet } from './sheet.js';
 
 /**
  * Lazy loaders for the preview / module files that exist. A glob, because a
@@ -218,7 +219,14 @@ async function main() {
     return;
   }
 
-  const stageApi = { THREE: stage.THREE, renderer: stage.renderer, scene: stage.scene, camera: stage.camera, overlay, params: query, ctx, setCamera: stage.setCamera };
+  // Contact sheets: a preview calls shoot(i) while it poses tile i; the tile is copied right after this frame's render.
+  const sheets = [];
+  const sheet = (times, label, stats) => {
+    const s = createSheet(stage.renderer.domElement, overlay, times, label, stats || (() => ({ calls: stage.stats.drawCalls })));
+    sheets.push(s);
+    return s.api;
+  };
+  const stageApi = { THREE: stage.THREE, renderer: stage.renderer, scene: stage.scene, camera: stage.camera, overlay, params: query, ctx, setCamera: stage.setCamera, sheet };
   const preview = (await provider.build(id, stageApi)) || {};
   const firstPerson = FIRST_PERSON.has(kind) && !params.cam;
   if (preview.object) {
@@ -262,10 +270,13 @@ async function main() {
       preview.update?.(f.dt, f.time);
       stage.update(f.dt, f.time);
       stage.render();
+      // Same task as the render, before the buffer is presented: the canvas still holds this frame.
+      for (const s of sheets) s.flush();
       debug.endFrame();
       frames++;
-      // The first frame can still be compiling shaders; the second shows the asset.
-      if (frames === 2 && !viewer.ready) {
+      // The first frame can still be compiling shaders; the second shows the asset. A contact
+      // sheet is ready once its last tile is in.
+      if (frames >= 2 && !viewer.ready && sheets.every((s) => s.complete)) {
         viewer.info.triangles = stage.stats.triangles;
         viewer.info.drawCalls = stage.stats.drawCalls;
         viewer.ready = true;

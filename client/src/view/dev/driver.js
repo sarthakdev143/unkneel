@@ -19,6 +19,8 @@ import { smoothstep } from '../../../../shared/math.js';
 export const SCRIPTS = Object.freeze([
   'idle', 'walk', 'strafe', 'sprint', 'sprintfire', 'jump', 'crouch', 'slide', 'look', 'fire', 'tap', 'ads', 'adsfire', 'reload', 'reload_empty',
   'empty', 'dry', 'cycle', 'adscycle', 'switch', 'draw', 'melee', 'throw', 'tactical', 'smoke', 'cancel',
+  // A reload cut short by the trigger: after the insert on a magazine gun, mid-loop on a shell gun.
+  'reload_fire',
   // With the knife in the hands (weapon 3).
   'knife_draw', 'knife_idle', 'knife_slash', 'knife_stab', 'knife_kill', 'knife_slashkill', 'knife_miss', 'knife_quick',
   'knife_combo', 'knife_walk', 'knife_sprint', 'knife_sprintstop', 'knife_sprintslash', 'knife_throw', 'knife_switch',
@@ -101,6 +103,10 @@ function scriptInput(name, t, out) {
     case 'reload':
     case 'reload_empty':
       if (within(t, 0.02, 0.07)) out.buttons = BUTTON.RELOAD;
+      break;
+    case 'reload_fire':
+      if (within(t, 0.02, 0.07)) out.buttons = BUTTON.RELOAD;
+      if (within(t, out.fireAt, out.fireAt + 0.04)) out.buttons = BUTTON.FIRE;
       break;
     case 'cancel':
       if (within(t, 0.02, 0.07)) out.buttons = BUTTON.RELOAD;
@@ -208,7 +214,9 @@ export function createDriver(stageCtx, opts) {
   const script = SCRIPTS.includes(opts.script) ? opts.script : 'idle';
   const knife = script.startsWith('knife_');
   const loadout = sanitizeLoadout({ ...DEFAULT_LOADOUT, ...(def.slotType === 'primary' ? { primary: def.id } : { secondary: def.id }), tactical: script === 'smoke' ? 'smoke' : 'flash' });
-  const input = { buttons: 0, slot: 0, yaw: 0, pitch: 0, homeSlot: knife ? KNIFE_SLOT : def.slotType === 'primary' ? 0 : 1 };
+  // reload_fire's trigger pull: just after the insert on a magazine gun, half way through the second shell on a shell gun.
+  const fireAt = def.reloadType === 'shell' ? def.reloadStartTime + 1.5 * def.shellTime : def.reloadAmmoAt + 0.15;
+  const input = { buttons: 0, slot: 0, yaw: 0, pitch: 0, homeSlot: knife ? KNIFE_SLOT : def.slotType === 'primary' ? 0 : 1, fireAt };
   let time = 0;
   let seq = 0;
   let strikes = 0;
@@ -238,7 +246,7 @@ export function createDriver(stageCtx, opts) {
     cur.slot = input.homeSlot;
     cur.switchTimer = script === 'draw' ? def.drawTime : KNIFE_DRAWN.has(script) ? MELEE.drawTime : 0;
     strikes = 0;
-    if (script === 'reload' || script === 'cancel') cur.ammo[cur.slot] = Math.max(1, Math.floor(def.magSize / 3));
+    if (script === 'reload' || script === 'reload_fire' || script === 'cancel') cur.ammo[cur.slot] = Math.max(1, Math.floor(def.magSize / 3));
     if (script === 'reload_empty' || script === 'empty' || script === 'dry') cur.ammo[cur.slot] = 0;
     if (script === 'empty' || script === 'dry') cur.reserve[cur.slot] = 0;
     copyPlayerState(prev, cur);

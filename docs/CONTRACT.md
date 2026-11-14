@@ -4475,7 +4475,14 @@ export const previews = {
 ```
 
 `stage` = `{ THREE, renderer, scene, camera, overlay: HTMLElement, params: URLSearchParams, ctx,
-setCamera(pos, target) }`. `stage.ctx` is a best-effort `ctx`: real `events`, `settings`, `debug`,
+setCamera(pos, target), sheet(times, label, stats?) }`. `sheet` opens a contact sheet
+(`client/dev/sheet.js`, which only `viewer.js` imports) and returns `{ shoot(i), dispose() }`: a
+preview calls `shoot(i)` in its `update` while it poses tile `i`, and the viewer copies the GL
+canvas into that tile right after `stage.render()` of the same frame, labelled
+`<label> <t>s <calls> calls` (`stats()` gives `{ calls }`; by default the stage's draw calls).
+When every tile is in, the viewer shows the sheet over the stage (and sets `window.__vmSheet`).
+The `viewmodel` preview's `vm=<script>&sheet=a:b:n | t,t,t` and the `character` preview's
+`sheet=a:b:n | t,t,t` use it. `stage.ctx` is a best-effort `ctx`: real `events`, `settings`, `debug`,
 `dom` (with `overlay` as hud / shell layer), a stage `engine` shim (`renderer`, `scene`, `camera`,
 `viewScene`, `viewCamera`, `uniforms`, working `flashLight`, no-op `screenFx`, `setViewLight`,
 `getMaxAnisotropy`, `project`, `getQuality`, `getStats`), `materials` and `weaponModels` if their
@@ -4503,7 +4510,8 @@ dev.emit(name, payload)                     // inject any bus event (e.g. HIT_DE
 ```
 
 The viewer sets `window.__viewer = { ready, error, info: { triangles, drawCalls } }` and logs
-`VIEWER READY <kind>:<id> tris=<n> calls=<n>` after the first frame that shows the asset, or
+`VIEWER READY <kind>:<id> tris=<n> calls=<n>` after the first frame that shows the asset (the
+second frame; and not before every contact sheet the preview opened is complete), or
 `VIEWER ERROR <message>` (also shown on the page) if the import, `build` or a frame throws.
 
 ### 11.4 Tools

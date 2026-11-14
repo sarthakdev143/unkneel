@@ -2,8 +2,8 @@
 //
 //   character:alpha | bravo | neutral            idle soldier
 //   character:<team>:<anim>                      idle, walk, run, sprint, strafe, strafel, back, diag, crouch,
-//                                                crouchwalk, aim, aimup, aimdown, fire, reload, melee, throw,
-//                                                jump, slide, switch, turn, stance, dead, tpose,
+//                                                crouchwalk, aim, aimup, aimdown, fire, reload, reload_empty,
+//                                                melee, throw, jump, slide, switch, turn, stance, dead, tpose,
 //                                                knife (the knife hold), slash, stab (the knife's swings)
 //   character:squad[:<mock script>]              the real RemotePlayers manager over mock dummies (name tags, LOD,
 //                                                grenades with :throw); n=<count>, target=<id> (enemy tag)
@@ -17,6 +17,10 @@
 // fade=<0..1> (corpse stipple), scan=1 (the realistic scan soldier, as in the game, instead of the
 // procedural one). The knife swings start 0.4 s into each loop: a stab draws back by 0.54 s and
 // strikes at 0.64 s, a slash is cocked at 0.44 s and strikes at 0.5 s (freeze= those).
+// reload and reload_empty start 0.5 s into each loop (animator.reload(false | true)) and hold
+// RELOADING as long as the sim's reload of the weapon (a shell gun loads 4 shells tactical, a
+// full tube empty). sheet=a:b:n | t,t,t: a contact sheet through the viewer's stage.sheet, the
+// soldier stepped at 1/60 s to each time and held for its tile, labelled `<weapon> <anim>`.
 
 import * as THREE from 'three';
 import { PFLAG, TEAM, MOVE, MELEE_KIND } from '../../../shared/constants.js';
@@ -30,7 +34,7 @@ import { createCharacters } from './index.js';
 
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
 const STEP = 1 / 60;
-const ANIMS = ['idle', 'walk', 'run', 'sprint', 'strafe', 'strafel', 'back', 'diag', 'crouch', 'crouchwalk', 'stance', 'aim', 'aimup', 'aimdown', 'fire', 'reload', 'melee', 'throw', 'jump', 'slide', 'switch', 'turn', 'dead', 'tpose', 'knife', 'slash', 'stab'];
+const ANIMS = ['idle', 'walk', 'run', 'sprint', 'strafe', 'strafel', 'back', 'diag', 'crouch', 'crouchwalk', 'stance', 'aim', 'aimup', 'aimdown', 'fire', 'reload', 'melee', 'throw', 'jump', 'slide', 'switch', 'turn', 'dead', 'tpose', 'knife', 'slash', 'stab', 'reload_empty'];
 /** Scenes that hold the knife unless weapon= says otherwise. */
 const KNIFE_ANIMS = new Set(['knife', 'slash', 'stab']);
 /** When a scripted knife swing starts in its loop (seconds). */
@@ -47,6 +51,27 @@ function knifeSwing(v, t, p, kind, period) {
   const u = t % period;
   if (u > SWING_AT && u < SWING_AT + attack.cooldown) v.flags |= kind === MELEE_KIND.STAB ? PFLAG.MELEE | PFLAG.STAB : PFLAG.MELEE;
   p.once(`strike${kind}`, Math.floor(t / period), u > SWING_AT + attack.strikeDelay - 0.1, () => p.animator.melee(kind));
+}
+
+/**
+ * How long the sim's reload of `def` runs (seconds): a magazine gun's reloadTime or
+ * reloadEmptyTime; a shell gun's start, its shells (4 into the 1/3 the tactical script
+ * leaves, a full tube when empty, as the first-person driver loads them) and its close.
+ */
+function reloadLength(def, empty) {
+  if (def.reloadType !== 'shell') return empty ? def.reloadEmptyTime : def.reloadTime;
+  const shells = empty ? def.magSize : def.magSize - Math.max(1, Math.floor(def.magSize / 3));
+  return def.reloadStartTime + shells * def.shellTime + (empty ? def.reloadEndEmptyTime : def.reloadEndTime);
+}
+
+/** A reload 0.5 s into each loop, RELOADING for as long as the sim's, then 1.4 s of rest. */
+function reloadLoop(v, t, p, empty) {
+  const def = WEAPONS[v.weaponId];
+  if (!def) return; // (nor reloads)
+  const length = reloadLength(def, empty);
+  const u = t % (length + 1.4);
+  if (u > 0.5 && u < 0.5 + length) v.flags |= PFLAG.RELOADING;
+  p.once('reload', Math.floor(t / (length + 1.4)), u > 0.5, () => p.animator.reload(empty));
 }
 
 /**
@@ -100,14 +125,8 @@ const SCRIPTS = {
       p.every('fire', t, every, () => p.animator.fire());
     }
   },
-  reload(v, t, p) {
-    const def = WEAPONS[v.weaponId];
-    if (!def) return; // (nor reloads)
-    const length = def.reloadType === 'shell' ? 2.6 : def.reloadTime;
-    const u = t % (length + 1.4);
-    if (u > 0.5 && u < 0.5 + length) v.flags |= PFLAG.RELOADING;
-    p.once('reload', Math.floor(t / (length + 1.4)), u > 0.5, () => p.animator.reload(false));
-  },
+  reload: (v, t, p) => reloadLoop(v, t, p, false),
+  reload_empty: (v, t, p) => reloadLoop(v, t, p, true),
   melee(v, t, p) {
     const u = t % 1.6;
     if (u > 0.4 && u < 0.4 + MELEE.swingTime) v.flags |= PFLAG.MELEE;
@@ -152,6 +171,17 @@ const SCRIPTS = {
     p.once('die', 0, t > 0.35, () => p.animator.die(0, 1, p.opts.headshot, p.opts.variant ? { variant: p.opts.variant, mirror: p.opts.mirror } : undefined));
   },
 };
+
+/** `sheet=a:b:n` (n times from a to b) or `sheet=t,t,t`. */
+function sheetTimes(text) {
+  if (text.includes(':')) {
+    const [a, b, n] = text.split(':').map(Number);
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(a + ((b - a) * i) / Math.max(1, n - 1));
+    return out;
+  }
+  return text.split(',').map(Number).filter(Number.isFinite);
+}
 
 function makeEnv(ctx) {
   return { ctx, materials: createKitMaterials(ctx), weapons: createWeaponRack(ctx) };
@@ -331,9 +361,33 @@ export const previews = {
           }
         }
       }
+      if (q.has('fade')) for (const p of puppets) p.soldier.setFade(Number(q.get('fade')));
+      const sheetArg = q.get('sheet');
+      if (sheetArg && puppets.length === 1) {
+        // Contact sheet: step the soldier at 1/60 s to each tile's time and hold it for that frame.
+        const times = sheetTimes(sheetArg);
+        const p = puppets[0];
+        const sheet = stage.sheet(times, `${weaponId} ${anim}`);
+        let next = 0;
+        return {
+          object: group,
+          camera: defaultCamera(anim, puppets, q.get('ruler') === '1'),
+          update() {
+            if (next >= times.length) return;
+            const i = next++;
+            while (p.time < times[i] - 1e-6) p.step(Math.min(STEP, times[i] - p.time));
+            sheet.shoot(i);
+          },
+          dispose() {
+            sheet.dispose();
+            p.soldier.dispose();
+            env.materials.dispose();
+            env.weapons.dispose();
+          },
+        };
+      }
       const held = chrono > 0 || freeze >= 0 || phase >= 0 || anim === 'tpose';
       let clock = performance.now();
-      if (q.has('fade')) for (const p of puppets) p.soldier.setFade(Number(q.get('fade')));
       return {
         object: group,
         camera: defaultCamera(anim, puppets, q.get('ruler') === '1'),
