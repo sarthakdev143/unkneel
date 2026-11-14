@@ -73,7 +73,7 @@ test('empty reloads work the bolt between reloadEmptyAmmoAt and reloadEmptyTime'
     assert.ok(plan.bolt, `${def.id}: has a bolt track`);
     assert.ok(plan.boltDone > def.reloadEmptyAmmoAt && plan.boltDone < def.reloadEmptyTime, `${def.id}: bolt home at ${plan.boltDone}`);
     assert.equal(evalScalar(plan.bolt, def.reloadEmptyTime), 0, `${def.id}: bolt closed at the end`);
-    if (def.action !== 'bolt_manual') {
+    if (def.action !== 'bolt_manual' && tuningFor(def.id).holdOpen !== false) {
       assert.ok(evalScalar(plan.bolt, def.reloadEmptyAmmoAt * 0.5) > 0.5, `${def.id}: locked open while the magazine is out`);
     }
     assert.equal(reloadPlan(def, false).bolt, null, `${def.id}: a tactical reload leaves the bolt alone`);
@@ -202,6 +202,35 @@ test('warden: the magazine is lined up before it goes in; on empty the firing ha
     assert.equal(plan.boltW, null, `${name}: no cant`);
   }
   assert.equal(tuningFor('warden').grips.boltR.side, 0, 'boltR is a firing-hand grip');
+});
+
+test('vesper: the HK slap', () => {
+  const def = WEAPONS.vesper;
+  const plan = reloadPlan(def, true);
+  const { A, D } = plan;
+  assert.equal(evalScalar(plan.bolt, 0.5 * A), 0, 'the bolt closed on the last round: forward while the magazine is out');
+  assert.equal(evalScalar(plan.bolt, A + 0.35 * D), 1, 'raked back and notched');
+  assert.equal(evalScalar(plan.bolt, A + 0.44 * D), 0, 'slapped home');
+  const after = plan.hand.filter((r) => r[0] >= A).map((r) => r[2]);
+  const rake = after.indexOf('bolt');
+  assert.ok(rake >= 0 && after.indexOf('slap') > rake, `the hand hooks the handle, then slaps it (${after.join(', ')})`);
+  near(beatOf(plan, 'charge').t, A + 0.43 * D, 'the charge beat is the slap');
+  assert.ok(plan.homeKick > 1, 'the gun jolts at the slap');
+  for (const empty of [false, true]) {
+    const p = reloadPlan(def, empty);
+    near(beatOf(p, 'mag_out').t, 0.2 * p.A, `vesper ${empty ? 'empty' : 'tactical'}: a quick strip`);
+    assertStrip(p, `vesper ${empty ? 'empty' : 'tactical'}`);
+  }
+  assert.ok(!reloadPlan(WEAPONS.kr7, true).hand.some((r) => r[2] === 'slap'), 'the kr7 never slaps a handle');
+});
+
+test("the vesper's bolt closes on the last round; the kr7's locks open", () => {
+  const actions = createActions();
+  for (const [id, want] of [['vesper', 0], ['kr7', LOCK_BACK]]) {
+    const ap = createActionPose();
+    actions.autoParts({ def: WEAPONS[id], ammo: 0, reloadPhase: RELOAD.NONE, cycleT: -1 }, { shotAge: 9, dryAge: 9 }, ap);
+    assert.equal(ap.parts.bolt, want, `${id}: bolt at ${ap.parts.bolt}`);
+  }
 });
 
 test('the state sampler follows the real sim through a reload, a cycle and a knife swing', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {

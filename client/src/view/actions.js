@@ -16,7 +16,7 @@ import { FORE_LEN } from './armSpec.js';
 import { EASE, applyEase, evalTrack, evalScalar, smooth, ramp, easeIn, easeOutBack, easeOutCubic, bump, frame, frameCopy, frameMul, frameToLocal, quatFromFingersPalm, quatFromYXZ, DEG } from './mathx.js';
 import { boltPulse, triggerPulse } from './recoil.js';
 import { reloadPre, reloadPost, reloadKey } from './reloads.js';
-import { LOCK_BACK, KNIFE_TUNE } from './tuning.js';
+import { LOCK_BACK, KNIFE_TUNE, tuningFor } from './tuning.js';
 
 const _m = new THREE.Matrix4();
 const _x = new THREE.Vector3();
@@ -516,7 +516,8 @@ export function createActions() {
     const parts = ap.parts;
     if (def.action === 'bolt' || def.action === 'slide') {
       parts.bolt = boltPulse(recoil.shotAge, def.fireInterval);
-      if (S.ammo === 0 && S.reloadPhase === RELOAD.NONE) parts.bolt = Math.max(parts.bolt, LOCK_BACK);
+      // Locked open on an empty magazine, unless the gun has no hold-open (its bolt closes on the last round).
+      if (S.ammo === 0 && S.reloadPhase === RELOAD.NONE && tuningFor(def.id).holdOpen !== false) parts.bolt = Math.max(parts.bolt, LOCK_BACK);
     }
     const c = cycleFraction(S);
     if (c >= 0) {

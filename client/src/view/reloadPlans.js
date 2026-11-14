@@ -354,8 +354,44 @@ export const BUILDERS = Object.freeze({
     beat(p, 'mag_in', A);
     if (empty) beat(p, 'charge', p.boltDone);
   },
+  /**
+   * vesper: a quick swap. Its bolt closed on the last round (tuning holdOpen: false), so on
+   * empty the support hand hooks the cocking handle forward on the left, rakes it back into its
+   * notch, comes up over it and slaps it down out of the notch: the HK slap.
+   */
   smg(p) {
-    legacy(p);
+    const { A, D, empty } = p;
+    p.away = [-0.2, -0.46, -0.24];
+    rifleMag(p, [0.2, 0.29, 0.4, 0.5, 0.76], 0.13);
+    const hand = [[0.08 * A, 0.2 * A, 'mag', EASE.IO, -0.03, -0.03, 0.02]];
+    if (empty) {
+      hand.push([A + 0.05 * D, A + 0.18 * D, 'bolt', EASE.IO, -0.03, 0.02, 0.02]);
+      // Off the notched handle and up over it, the palm open above the knob.
+      hand.push([A + 0.3 * D, A + 0.38 * D, 'slap', EASE.OUT, -0.01, 0.04, 0]);
+      hand.push([A + 0.48 * D, A + 0.8 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.01]);
+      p.bolt = [
+        [0, 0, EASE.LIN],
+        [A + 0.18 * D, 0, EASE.LIN],
+        [A + 0.3 * D, 1, EASE.OUT],
+        [A + 0.4 * D, 1, EASE.LIN],
+        [A + 0.43 * D, 0, EASE.SNAP],
+      ];
+      p.boltDone = A + 0.43 * D;
+      p.homeKick = 2.2;
+    } else {
+      hand.push([A + 0.06 * D, A + 0.5 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02]);
+    }
+    p.hand = hand;
+    p.gunW = [
+      [0, 0, EASE.LIN],
+      [0.15 * A, 1, EASE.IO],
+      [A + (empty ? 0.55 : 0.2) * D, 1, EASE.LIN],
+      [A + 0.95 * D, 0, EASE.IO],
+    ];
+    stripAt(p);
+    beat(p, 'mag_out', magLeaves(p.mag));
+    beat(p, 'mag_in', A);
+    if (empty) beat(p, 'charge', p.boltDone);
   },
   bolt(p) {
     legacy(p);

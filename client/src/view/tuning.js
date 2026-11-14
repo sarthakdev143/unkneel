@@ -107,6 +107,12 @@ const WEAPON = {
     hip: { p: [0.112, -0.168, -0.34], r: [3, 4.5, -2.5] },
     adsFov: 47,
     kick: { back: 0.015, rise: 1.5, side: 0.7, roll: 1.5, stiff: 1.25 },
+    /** A roller-delayed SMG: no bolt hold-open, the bolt closes on the last round (actions.js autoParts). */
+    holdOpen: false,
+    grips: {
+      // Flat of the support hand above the notched cocking handle (vesper.js, left), to slap it down.
+      slap: { side: L, node: 'bolt', grab: true, contact: 'palm', at: [-0.004, 0.014, 0.004], fingers: [0.3, -0.1, -0.95], palm: [0.3, -0.95, 0], pose: 'flat' },
+    },
   },
   hammer: {
     adsFov: 50,
