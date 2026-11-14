@@ -10,10 +10,17 @@ import { h } from './dom.js';
 import { button } from './controls.js';
 import { dialog, kicker } from './frame.js';
 
-const GROUPS = [
-  ['move', 'Movement'],
-  ['combat', 'Combat'],
-  ['ui', 'Interface'],
+// Three columns of titled sections, balanced by row count (the Controls panel must fit 1366 x 657
+// without a scrollbar): the slot, cycling and zoom actions get a section of their own, and the
+// interface keys sit under the other combat keys.
+const WEAPON_ACTIONS = ['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'zoomIn', 'zoomOut', 'swap'];
+const COLUMNS = [
+  [['Movement', (r) => r.group === 'move']],
+  [
+    ['Combat', (r) => r.group === 'combat' && !WEAPON_ACTIONS.includes(r.action)],
+    ['Interface', (r) => r.group === 'ui'],
+  ],
+  [['Weapons', (r) => WEAPON_ACTIONS.includes(r.action)]],
 ];
 
 export function createControlsPanel(ctx, shell) {
@@ -185,8 +192,10 @@ export function createControlsPanel(ctx, shell) {
       return;
     }
     columns.replaceChildren(
-      ...GROUPS.map(([group, title]) =>
-        h('section.sh-keys__group', null, [kicker(title), h('div.sh-keys__list', null, rows.filter((r) => r.group === group).map(rowEl))]),
+      ...COLUMNS.map((sections) =>
+        h('div.sh-keys__col', null, sections.map(([title, pick]) =>
+          h('section.sh-keys__group', null, [kicker(title), h('div.sh-keys__list', null, rows.filter(pick).map(rowEl))]),
+        )),
       ),
     );
   }

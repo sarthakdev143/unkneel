@@ -191,6 +191,12 @@
   gap: var(--bl-space-6);
   align-items: start;
 }
+.sh-keys__col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-6);
+  min-width: 0;
+}
 .sh-keys__group {
   display: flex;
   flex-direction: column;
@@ -206,7 +212,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--bl-space-3);
-  /* Tight on purpose: the combat column has twelve rows, and the panel must fit 1366 x 657 without a scrollbar. */
+  /* Tight on purpose: the tallest column has eleven rows, and the panel must fit 1366 x 657 without a scrollbar. */
   min-height: calc(33 * var(--u));
   padding: calc(3 * var(--u)) 0;
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);

@@ -3315,7 +3315,9 @@ setOverride(fn | null)                                     // dev: fn(frame) -> 
 Bindings (fixed): `W A S D` move · mouse look · `LMB` fire · `RMB` aim · `Shift` sprint ·
 `C` crouch (slide while sprinting; Ctrl is deliberately not a default: Ctrl+W closes the tab) · `Space` jump · `R` reload · `1` primary · `2` sidearm ·
 `3` knife (`KNIFE_SLOT`) · wheel down / up next / previous weapon (primary → sidearm → knife,
-wrapping; every slot always holds something, so none is skipped) · `Q` last weapon (the slot held
+wrapping; every slot always holds something, so none is skipped); wheel up / down also zoom a
+variable-zoom scope in / out while scoped (`zoomIn` / `zoomOut`; a zoom takes the press from weapon
+switching on the same key, and the pair raises no duplicate warning) · `Q` last weapon (the slot held
 before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
 `Enter` chat (all) · `Y` chat (team) · `L` loadout (while dead or before the round) · `Esc` pause ·
 `M` mute (core toggles the `muted` setting itself). In `'game'` mode `preventDefault` is applied to
@@ -3339,6 +3341,11 @@ included). Saved settings are migrated, never reset; for a profile saved before 
 - When any action of the profile had a custom `Wheel` (one not on `swap`), `nextWeapon` and
   `prevWeapon` get no wheel default at all, even for a direction left free: that player uses the
   wheel for something else. They stay unbound unless the profile stored them.
+- `zoomIn` (`WheelUp`) and `zoomOut` (`WheelDown`), which such a profile has no entry for, follow the
+  same two rules (a custom `Wheel` anywhere leaves them unbound; so does any action other than
+  `nextWeapon` / `prevWeapon` holding their direction), except that `nextWeapon` and `prevWeapon`
+  holding the same direction does not block them: while scoped the zoom takes the press, and
+  otherwise the weapon switch gets it. A stored zoom list is always kept.
 
 Cleaning a cleaned object changes nothing.
 
