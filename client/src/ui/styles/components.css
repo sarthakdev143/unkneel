@@ -401,3 +401,152 @@
     transition-duration: 1ms;
   }
 }
+
+/* ------------------------------------------------------------- crosshair -- */
+/* The crosshair figure, drawn by the HUD and by the Settings preview. The owner positions the
+   (zero-size) box on the aim point and sets --xh-px (one design px, scaled) and --xh-line (the
+   line weight unit: 2px, 4px at 4K) on it or an ancestor; this file never declares them (it loads
+   after the owner's sheet and would win). shared/crosshair.js crosshairVars() writes the rest, and the
+   owner adds is-<figure>, is-dotted and is-hostile. The arms sit 12px out until the owner
+   translates each `i`; the ring and mark svgs are 1000px squares in CSS px from the aim point. */
+.bl-xhair {
+  --xh-size: 9;
+  --xh-thick: 2;
+  --xh-dotsize: 2;
+  --xh-color: #fff;
+  --xh-ink: rgba(6, 8, 10, 0.7);
+  --xh-alpha: 1;
+  --xh-hue: var(--xh-tint, var(--xh-color));
+  --xh-len: calc(var(--xh-px, 1px) * var(--xh-size));
+  --xh-w: calc(var(--xh-line, 2px) * var(--xh-thick) / 2);
+  --xh-dot: calc(var(--xh-line, 2px) * var(--xh-dotsize) / 2);
+}
+.bl-xhair.is-hostile {
+  --xh-tint: var(--bl-color-hostile);
+}
+.bl-xhair.is-heavy {
+  --xh-len: calc(var(--xh-px, 1px) * var(--xh-size) * 13 / 9);
+}
+.bl-xhair.is-fine {
+  --xh-len: calc(var(--xh-px, 1px) * var(--xh-size) * 12 / 9);
+}
+.bl-xhair.is-short {
+  --xh-len: calc(var(--xh-px, 1px) * var(--xh-size) * 6 / 9);
+}
+.bl-xhair__arm {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: var(--xh-alpha);
+}
+.bl-xhair__arm--r {
+  transform: rotate(0deg);
+}
+.bl-xhair__arm--d {
+  transform: rotate(90deg);
+}
+.bl-xhair__arm--l {
+  transform: rotate(180deg);
+}
+.bl-xhair__arm--u {
+  transform: rotate(270deg);
+}
+.bl-xhair.is-x .bl-xhair__arm--r {
+  transform: rotate(45deg);
+}
+.bl-xhair.is-x .bl-xhair__arm--d {
+  transform: rotate(135deg);
+}
+.bl-xhair.is-x .bl-xhair__arm--l {
+  transform: rotate(225deg);
+}
+.bl-xhair.is-x .bl-xhair__arm--u {
+  transform: rotate(315deg);
+}
+.bl-xhair__arm > i {
+  position: absolute;
+  left: 0;
+  top: calc(var(--xh-w) / -2);
+  width: var(--xh-len);
+  height: var(--xh-w);
+  background: var(--xh-hue);
+  box-shadow: 0 0 0 1px var(--xh-ink);
+  transform: translate3d(12px, 0, 0);
+  will-change: transform;
+}
+.bl-xhair__dot {
+  display: none;
+  position: absolute;
+  left: calc(var(--xh-dot) / -2);
+  top: calc(var(--xh-dot) / -2);
+  width: var(--xh-dot);
+  height: var(--xh-dot);
+  background: var(--xh-hue);
+  box-shadow: 0 0 0 1px var(--xh-ink);
+  opacity: var(--xh-alpha);
+}
+.bl-xhair.is-dotted .bl-xhair__dot {
+  display: block;
+}
+.bl-xhair.is-ring .bl-xhair__arm,
+.bl-xhair.is-circle .bl-xhair__arm,
+.bl-xhair.is-knife .bl-xhair__arm,
+.bl-xhair.is-dot .bl-xhair__arm,
+.bl-xhair.is-chevron .bl-xhair__arm,
+.bl-xhair.is-brackets .bl-xhair__arm,
+.bl-xhair.is-tri .bl-xhair__arm--u,
+.bl-xhair.is-t .bl-xhair__arm--u {
+  display: none;
+}
+.bl-xhair__ring,
+.bl-xhair__mark {
+  display: none;
+  position: absolute;
+  left: -500px;
+  top: -500px;
+  width: 1000px;
+  height: 1000px;
+  overflow: visible;
+  opacity: var(--xh-alpha);
+}
+.bl-xhair.is-ring .bl-xhair__ring,
+.bl-xhair.is-circle .bl-xhair__ring,
+.bl-xhair.is-chevron .bl-xhair__mark,
+.bl-xhair.is-brackets .bl-xhair__mark {
+  display: block;
+}
+.bl-xhair__ringshadow,
+.bl-xhair__markshadow,
+.bl-xhair__ringline,
+.bl-xhair__markline {
+  fill: none;
+  stroke-linecap: round;
+}
+.bl-xhair__ringshadow,
+.bl-xhair__markshadow {
+  stroke: var(--xh-ink);
+  stroke-width: calc(var(--xh-w) + 2px);
+}
+.bl-xhair__ringline,
+.bl-xhair__markline {
+  stroke: var(--xh-hue);
+  stroke-width: var(--xh-w);
+}
+/* The pellet ring: pathLength is 100, four arcs with the breaks on the axes. The circle is solid. */
+.bl-xhair__ringshadow {
+  stroke-linecap: butt;
+  stroke-dasharray: 20 5;
+  stroke-dashoffset: -2.5;
+}
+.bl-xhair__ringline {
+  stroke-linecap: butt;
+  stroke-dasharray: 19 6;
+  stroke-dashoffset: -3;
+}
+.bl-xhair.is-circle .bl-xhair__ringshadow,
+.bl-xhair.is-circle .bl-xhair__ringline {
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+}

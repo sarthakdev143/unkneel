@@ -75,6 +75,8 @@ export function createDebug({ events, params, win = null }) {
       geometries: engine ? engine.geometries : 0,
       ping: Math.round(ctx?.net?.getPing?.() || 0),
       players,
+      // The scope lens's world pass, on top of drawCalls (0 unless a scope is up).
+      lensCalls: (engine && engine.lensCalls) || 0,
     };
   }
 
@@ -123,7 +125,7 @@ export function createDebug({ events, params, win = null }) {
       const s = stats();
       const last = errors.length > 0 ? errors[errors.length - 1] : null;
       overlayEl.textContent =
-        `${frame.state}  ${s.fps.toFixed(0)} fps  ${s.frameMs.toFixed(1)} ms  ${s.drawCalls} calls  ${(s.triangles / 1000).toFixed(0)}k tris  ` +
+        `${frame.state}  ${s.fps.toFixed(0)} fps  ${s.frameMs.toFixed(1)} ms  ${s.drawCalls} calls${s.lensCalls > 0 ? ` +${s.lensCalls} lens` : ''}  ${(s.triangles / 1000).toFixed(0)}k tris  ` +
         `${s.ping} ms ping  ${s.players} players` +
         (last ? `\n${errors.length} error${errors.length === 1 ? '' : 's'}  last: ${last.source}: ${last.message}` : '');
     }

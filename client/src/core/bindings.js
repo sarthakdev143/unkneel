@@ -33,6 +33,8 @@ export const ACTIONS = Object.freeze(
     { action: 'weapon3', label: 'Melee weapon', group: 'combat' },
     { action: 'nextWeapon', label: 'Next weapon', group: 'combat' },
     { action: 'prevWeapon', label: 'Previous weapon', group: 'combat' },
+    { action: 'zoomIn', label: 'Zoom in', group: 'combat', note: 'sniper scope only' },
+    { action: 'zoomOut', label: 'Zoom out', group: 'combat', note: 'sniper scope only' },
     { action: 'swap', label: 'Switch weapon', group: 'combat', note: 'back to the weapon you had before' },
     { action: 'lethal', label: 'Lethal', group: 'combat', bit: BUTTON.LETHAL, note: 'hold to cook' },
     { action: 'tactical', label: 'Tactical', group: 'combat', bit: BUTTON.TACTICAL },
@@ -69,6 +71,8 @@ export const DEFAULT_BINDINGS = Object.freeze({
   weapon3: ['Digit3'],
   nextWeapon: ['WheelDown'],
   prevWeapon: ['WheelUp'],
+  zoomIn: ['WheelUp'],
+  zoomOut: ['WheelDown'],
   swap: ['KeyQ'],
   lethal: ['KeyG'],
   tactical: ['KeyF'],
@@ -110,14 +114,24 @@ export function defaultBindings() {
  */
 const WHEEL_FILL = Object.freeze(['WheelDown', 'WheelUp']);
 /**
- * Actions a profile saved before the knife does not know, with the one default key each would
- * take: they get it only when no other action already holds it (cleanBindings).
+ * Actions a profile saved before they existed does not know, with the one default key each would
+ * take: they get it only when no other action already holds it (cleanBindings), not counting the
+ * actions that may share it quietly (sharesQuietly).
  */
 const NEW_DEFAULTS = Object.freeze([
   ['weapon3', 'Digit3'],
   ['nextWeapon', 'WheelDown'],
   ['prevWeapon', 'WheelUp'],
+  ['zoomIn', 'WheelUp'],
+  ['zoomOut', 'WheelDown'],
 ]);
+/**
+ * Pairs that may hold the same key without a duplicate warning or blocking a default: a zoom takes
+ * the press while scoped and weapon cycling gets it otherwise (input.js pressCode).
+ */
+const CYCLE = Object.freeze(['nextWeapon', 'prevWeapon']);
+const ZOOM = Object.freeze(['zoomIn', 'zoomOut']);
+const sharesQuietly = (a, b) => (ZOOM.includes(a) && CYCLE.includes(b)) || (ZOOM.includes(b) && CYCLE.includes(a));
 
 /** True for an action's stored list that holds the old 'Wheel' as the player's own choice (not swap's). */
 const customWheel = (id, list) => id !== 'swap' && Array.isArray(list) && list.includes('Wheel');
@@ -154,6 +168,8 @@ export function cleanBindings(value) {
   //   start a switch on top of what the player had put on that key (the switch would swallow it).
   // - A profile with a custom Wheel anywhere gives nextWeapon / prevWeapon no wheel default at all,
   //   even for a direction left free: that player uses the wheel for something else.
+  // - zoomIn / zoomOut (CONTRACT 9.1) follow the same two rules, but nextWeapon and prevWeapon holding
+  //   the wheel does not block them: a zoom takes the press while scoped and the cycling gets it otherwise.
   // A list the profile does have is always the player's own, shared keys and empty lists included.
   // Cleaning a cleaned object changes nothing: every action then has a list, and no 'Wheel' is left.
   const out = defaultBindings();
@@ -166,7 +182,7 @@ export function cleanBindings(value) {
   for (const [id, code] of NEW_DEFAULTS) {
     if (Array.isArray(stored[id])) continue;
     const isWheel = WHEEL_FILL.includes(code);
-    if ((isWheel && wheelTaken) || ACTION_IDS.some((other) => other !== id && out[other].includes(code))) out[id] = [];
+    if ((isWheel && wheelTaken) || ACTION_IDS.some((other) => other !== id && !sharesQuietly(id, other) && out[other].includes(code))) out[id] = [];
   }
   return out;
 }
@@ -184,7 +200,7 @@ export function bindingConflicts(bindings) {
   for (const a of ACTION_IDS) {
     const mine = (bindings && bindings[a]) || [];
     if (mine.length === 0) continue;
-    const others = ACTION_IDS.filter((b) => b !== a && ((bindings && bindings[b]) || []).some((c) => mine.includes(c)));
+    const others = ACTION_IDS.filter((b) => b !== a && !sharesQuietly(a, b) && ((bindings && bindings[b]) || []).some((c) => mine.includes(c)));
     if (others.length > 0) out[a] = others;
   }
   return out;

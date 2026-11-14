@@ -20,7 +20,7 @@ function target() {
   };
 }
 
-function harness({ state = 'live', autoplay = false, settings = {} } = {}) {
+function harness({ state = 'live', autoplay = false, settings = {}, game } = {}) {
   const win = target();
   const doc = Object.assign(target(), { pointerLockElement: null, exitPointerLock() { doc.pointerLockElement = null; doc.fire('pointerlockchange'); } });
   const canvas = Object.assign(target(), { requests: 0, requestPointerLock() { canvas.requests++; } });
@@ -29,6 +29,7 @@ function harness({ state = 'live', autoplay = false, settings = {} } = {}) {
   const ctx = {
     events,
     params: { autoplay },
+    ...(game ? { game } : {}),
     dom: { canvas },
     app: { state, getState: () => ctx.app.state },
     settings: { get: (k) => values[k], set: (k, v) => (values[k] = v) },
@@ -720,3 +721,103 @@ test('cycleSlot wraps', () => {
   assert.equal(cycleSlot(0, -1, 2), 1);
   assert.equal(cycleSlot(0, -1, 3), 2);
 });
+
+test('zoom: the wheel zooms while scoped and keeps the weapon; otherwise it switches as before', () => {
+  const wheel = (h, deltaY) => h.canvas.fire('wheel', { deltaY, target: h.canvas });
+  const zoomHarness = (scoped) => {
+    const asked = [];
+    const h = harness({ game: { stepScopeZoom: (d) => (asked.push(d), scoped) } });
+    h.lock();
+    return { h, asked };
+  };
+  let z = zoomHarness(true);
+  wheel(z.h, -120);
+  assert.deepEqual(z.asked, [1]);
+  assert.equal(z.h.input.getDesiredSlot(), 0, 'scoped wheel up zooms in and keeps the weapon');
+  z = zoomHarness(true);
+  wheel(z.h, 120);
+  assert.deepEqual(z.asked, [-1]);
+  assert.equal(z.h.input.getDesiredSlot(), 0, 'scoped wheel down zooms out and keeps the weapon');
+  z = zoomHarness(false);
+  wheel(z.h, -120);
+  assert.deepEqual(z.asked, [1]);
+  assert.equal(z.h.input.getDesiredSlot(), KNIFE_SLOT, 'not scoped: previous weapon as before');
+  const bare = harness();
+  bare.lock();
+  wheel(bare, 120);
+  assert.equal(bare.input.getDesiredSlot(), 1, 'no ctx.game: next weapon, nothing throws');
+  z = zoomHarness(true);
+  z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+  z.h.key('KeyZ');
+  assert.deepEqual(z.asked, [1], 'a key bound to zoom in asks the same way');
+});
+
+test('zoom defaults share the wheel with weapon cycling without a warning', () => {
+  const d = defaultBindings();
+  assert.deepEqual([d.zoomIn, d.zoomOut], [['WheelUp'], ['WheelDown']]);
+  assert.deepEqual(bindingConflicts(d), {});
+  const b = defaultBindings();
+  b.jump = ['WheelUp'];
+  assert.deepEqual(bindingConflicts(b), { jump: ['prevWeapon', 'zoomIn'], prevWeapon: ['jump'], zoomIn: ['jump'] });
+});
+
+test('stored bindings from before zoom: the wheel, unless the wheel already does something else', () => {
+  const cases = [
+    [{ nextWeapon: ['WheelDown'], prevWeapon: ['WheelUp'] }, ['WheelUp'], ['WheelDown']],
+    [{ jump: ['Space', 'Wheel'] }, [], []],
+    [{ reload: ['KeyR', 'WheelUp'] }, [], ['WheelDown']],
+    [{ zoomIn: [] }, [], undefined],
+  ];
+  for (const [stored, zin, zout] of cases) {
+    const c = cleanBindings(stored);
+    assert.deepEqual(c.zoomIn, zin, JSON.stringify(stored));
+    if (zout) assert.deepEqual(c.zoomOut, zout, JSON.stringify(stored));
+    assert.deepEqual(cleanBindings(c), c, 'a second pass changes nothing');
+  }
+});
+
+test('zoom dispatch: a zoom that is taken skips the slot actions on the same key, mouse button or wheel, and nothing else', () => {
+  const scoped = (result = true) => {
+    const asked = [];
+    const h = harness({ game: { stepScopeZoom: (d) => (asked.push(d), result) } });
+    h.lock();
+    return { h, asked };
+  };
+  // mousedown: Mouse3 zoomIn + weapon1
+  let z = scoped();
+  z.h.input.setBinding('zoomIn', 1, 'Mouse3');
+  z.h.input.setBinding('weapon1', 1, 'Mouse3');
+  z.h.input.setDesiredSlot(1);
+  z.h.win.fire('mousedown', { button: 3, target: z.h.canvas });
+  assert.deepEqual(z.asked, [1]);
+  assert.equal(z.h.input.getDesiredSlot(), 1, 'the mouse button zoomed and did not draw the primary');
+  // keydown: KeyZ zoomIn + weapon2
+  z = scoped();
+  z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+  z.h.input.setBinding('weapon2', 1, 'KeyZ');
+  z.h.key('KeyZ');
+  assert.deepEqual(z.asked, [1]);
+  assert.equal(z.h.input.getDesiredSlot(), 0, 'the key zoomed and did not draw the sidearm');
+  // Not taken: the slot action fires.
+  z = scoped(false);
+  z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+  z.h.input.setBinding('weapon2', 1, 'KeyZ');
+  z.h.key('KeyZ');
+  assert.equal(z.h.input.getDesiredSlot(), 1, 'a zoom that is not taken leaves the key to the weapon');
+  // A non-slot action on a zoomed code still fires.
+  z = scoped();
+  z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+  z.h.input.setBinding('reload', 1, 'KeyZ');
+  z.h.key('KeyZ');
+  assert.equal(z.h.input.getButtons() & BUTTON.RELOAD, BUTTON.RELOAD, 'reload still fires');
+  assert.equal(z.h.input.getDesiredSlot(), 0);
+  // Only a true taken-press counts: a truthy non-boolean does not skip the slot actions.
+  for (const truthy of [1, 'yes', {}]) {
+    z = scoped(truthy);
+    z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+    z.h.input.setBinding('weapon2', 1, 'KeyZ');
+    z.h.key('KeyZ');
+    assert.equal(z.h.input.getDesiredSlot(), 1, `stepScopeZoom returning ${JSON.stringify(truthy)} is not a taken press`);
+  }
+});
+

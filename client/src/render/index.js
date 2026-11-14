@@ -4,17 +4,19 @@
 // governor, resize, context loss and the preview viewport.
 //
 // Frame: [sun shadow map] -> world -> first-person layer (own FOV, front 10%
-// of the depth range) into one HDR target -> post chain (post.js) -> canvas
-// -> preview viewport on top.
+// of the depth range) into one HDR target -> [scope lens: the world again at
+// the lens FOV, composited as a circle (scopeLens.js)] -> post chain (post.js)
+// -> canvas -> preview viewport on top.
 
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { DEFAULT_LIGHTING } from '../../../shared/maps/builder.js';
-import { QUALITY, DETAIL, QUALITY_PRESETS, classifyGpu, createGovernor, pixelRatioCap, sharpenFor } from './quality.js';
+import { QUALITY, DETAIL, QUALITY_PRESETS, SHADOW, classifyGpu, createGovernor, createShadowClock, pixelRatioCap, sharpenFor } from './quality.js';
 import { createSky } from './sky.js';
 import { createShadowRig } from './shadowRig.js';
 import { createLightPool } from './lightPool.js';
 import { createPost } from './post.js';
+import { createLensArm, createScopeLens, lensRadius } from './scopeLens.js';
 import { createScreenFx } from './screenFx.js';
 import { createLook } from './look.js';
 import { createPreviewStage } from './previewStage.js';
@@ -47,6 +49,7 @@ export function createEngine() {
   let gl = null;
   let sky = null;
   let post = null;
+  let lensPass = null;
   let preview = null;
   let previewQuad = null;
   let presetName = 'low';
@@ -56,8 +59,10 @@ export function createEngine() {
   let height = 1;
   let contextLost = false;
   let restorePending = false;
-  let frameCount = 0;
+  const shadowClock = createShadowClock();
   let shadowThisFrame = true;
+  /** This frame's shadow refresh was due but held back by a fully raised scope lens: its stats read 0. */
+  let shadowHeld = false;
   let dprPoll = 0;
   let lastDpr = 1;
   let gpuName = '';
@@ -88,7 +93,11 @@ export function createEngine() {
   const governor = createGovernor();
 
   const uniforms = { time: { value: 0 }, windDir: { value: new THREE.Vector2(1, 0) }, windStrength: { value: 0.3 } };
-  const stats = { drawCalls: 0, triangles: 0, shadowCalls: 0, shadowTriangles: 0, textures: 0, geometries: 0, programs: 0, pixelRatio: 1 };
+  const stats = { drawCalls: 0, triangles: 0, shadowCalls: 0, shadowTriangles: 0, textures: 0, geometries: 0, programs: 0, pixelRatio: 1, lensCalls: 0, lensTriangles: 0 };
+  /** The scope lens: armed by the camera rig each frame (setScopeLens), drawn by the next render only. */
+  const lensArm = createLensArm();
+  const lens = { amount: 0, fov: 0, radius: 0 };
+  const lensView = { heightCss: 1, pixelRatio: 1, bufferWidth: 1, bufferHeight: 1, scale: 1 };
   const look = createLook();
   let lighting = DEFAULT_LIGHTING;
   let sunBase = 4.2;
@@ -228,6 +237,7 @@ export function createEngine() {
     setLighting(lighting);
     renderer.shadowMap.needsUpdate = true;
     post?.precompile();
+    lensPass?.precompile();
   }
 
   function inScene(object, root) {
@@ -272,6 +282,7 @@ export function createEngine() {
       for (const note of sky.notes) ctx.debug?.log?.(`engine: ${note}`);
       scene.add(sky.dome);
       post = createPost(renderer);
+      lensPass = createScopeLens(renderer, post.sceneTarget);
       previewQuad = createFullscreen(renderer);
       preview = createPreviewStage(renderer, previewQuad);
 
@@ -307,6 +318,7 @@ export function createEngine() {
       // material ever compiles for a state the match will not use.
       setLighting(DEFAULT_LIGHTING);
       post.precompile();
+      lensPass.precompile();
       registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor });
     },
 
@@ -322,6 +334,15 @@ export function createEngine() {
       viewSunAmount = Number.isFinite(sunAmount) ? clamp(sunAmount, 0, 1) : 1;
       viewSkyAmount = Number.isFinite(skyAmount) ? clamp(skyAmount, 0, 1) : 1;
       applyViewLight();
+    },
+    /**
+     * Arm the scope lens for the next render() only (the camera rig calls it every frame it is up):
+     * `amount` 0..1 fades it in, `fovDeg` is the vertical FOV it shows (LocalView.scopeFov). An
+     * amount that is not a positive number, or a FOV that is not finite and within 0..180, means
+     * no lens. Never throws, before init included.
+     */
+    setScopeLens(amount, fovDeg) {
+      lensArm.arm(amount, fovDeg);
     },
     screenFx: fx.api,
     setQuality,
@@ -364,8 +385,12 @@ export function createEngine() {
       // below, and project() until the end of the frame, sees this frame's pose.
       camera.updateMatrixWorld();
       sky.follow(camera);
-      frameCount += 1;
-      shadowThisFrame = frameCount % DETAIL[presetName].shadowEvery === 0 || renderer.shadowMap.needsUpdate;
+      // The rig armed this frame's lens in step 3. Fully raised, it costs a second world pass, and
+      // the sun shadows refresh at half rate until it drops below 1.
+      const coming = lensArm.peek();
+      const shadow = shadowClock.tick(DETAIL[presetName].shadowEvery, coming ? coming.amount : 0);
+      shadowThisFrame = shadow === SHADOW.REFRESH || renderer.shadowMap.needsUpdate;
+      shadowHeld = shadow === SHADOW.HELD && !shadowThisFrame;
       if (shadowThisFrame) {
         shadowRig.follow(camera);
         renderer.shadowMap.needsUpdate = true;
@@ -382,14 +407,39 @@ export function createEngine() {
     },
 
     render(dt, frame) {
+      // Taken by every render, drawn or not: a lens armed before a lost frame is never drawn late.
+      const armed = lensArm.take();
       if (!renderer || contextLost || gl.isContextLost()) return;
       const info = renderer.info;
       info.reset();
       probed = false;
       const shadowPass = renderer.shadowMap.needsUpdate;
+      let scoped = false;
+      if (armed) {
+        lens.amount = armed.amount;
+        lens.fov = armed.fov;
+        lens.radius = lensRadius(height);
+        lensView.heightCss = height;
+        lensView.pixelRatio = pixelRatio;
+        lensView.bufferWidth = post.sceneTarget.width;
+        lensView.bufferHeight = post.sceneTarget.height;
+        // The preset's lens resolution, on top of the pixel ratio (which carries the governor's scale).
+        lensView.scale = DETAIL[presetName].lensScale;
+        scoped = lens.radius >= 1;
+      }
 
       renderer.setRenderTarget(post.sceneTarget);
       renderer.clear(true, true, false);
+      // A fully raised lens hides the hip world under it: close that disc at depth 0 so none of
+      // it is shaded. While the lens fades in, the world must still show through.
+      let maskCalls = 0;
+      let maskTriangles = 0;
+      if (scoped && lens.amount >= 1) {
+        lensPass.hole(post.sceneTarget, lens, lensView);
+        // info was reset above: all it has counted so far is the hole.
+        maskCalls = info.render.calls;
+        maskTriangles = info.render.triangles;
+      }
       renderer.render(scene, camera);
       // The first-person layer owns the front slice of the depth range: it can
       // never sink into a wall, and the world's depth survives for the post chain.
@@ -401,16 +451,31 @@ export function createEngine() {
         gl.depthRange(0, 1);
       }
 
+      // The probe saw everything before the world's colour pass: the hole, then the shadow pass.
       if (!probed) {
-        probeCalls = 0;
-        probeTriangles = 0;
+        probeCalls = maskCalls;
+        probeTriangles = maskTriangles;
       }
       if (shadowPass) {
-        stats.shadowCalls = probeCalls;
-        stats.shadowTriangles = probeTriangles;
+        stats.shadowCalls = probeCalls - maskCalls;
+        stats.shadowTriangles = probeTriangles - maskTriangles;
+      } else if (shadowHeld) {
+        // Held back by the scope lens: no shadow pass was drawn this frame, and the stats say so.
+        stats.shadowCalls = 0;
+        stats.shadowTriangles = 0;
       }
       stats.drawCalls = info.render.calls - probeCalls;
       stats.triangles = info.render.triangles - probeTriangles;
+
+      // After the first-person layer, so the lens covers the rifle; before the post chain, so it is graded with the rest.
+      stats.lensCalls = 0;
+      stats.lensTriangles = 0;
+      if (scoped) {
+        const drawn = lensPass.render(scene, camera, lens, lensView);
+        stats.lensCalls = drawn.calls;
+        stats.lensTriangles = drawn.triangles;
+        lensPass.composite(post.sceneTarget, lens, lensView);
+      }
 
       post.render(camera, look.values, fx.out, frame ? frame.time : 0);
       preview.render(ctx.dom.canvas, width, height, pixelRatio, frame ? frame.time : 0);
@@ -468,6 +533,7 @@ export function createEngine() {
       offs.length = 0;
       preview?.dispose();
       previewQuad?.dispose();
+      lensPass?.dispose();
       post?.dispose();
       if (sky) {
         scene.remove(sky.dome);
@@ -485,7 +551,7 @@ export function createEngine() {
       restoreShaderPatches();
       renderer?.dispose();
       renderer = null;
-      sky = post = preview = previewQuad = null;
+      sky = post = lensPass = preview = previewQuad = null;
     },
   };
   return engine;

@@ -440,6 +440,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} penPower        penetration power (see ballistics.penetrationCost)
  * @property {number} adsTime         seconds hip -> full ADS (same back)
  * @property {number} adsZoom         optical magnification at full ADS
+ * @property {number[]} zoomSteps     lens zoom steps the player picks from while scoped (ascending, includes adsZoom); [] = fixed at adsZoom
  * @property {number} adsMoveMult     move speed multiplier at full ADS
  * @property {'irons'|'bead'|'reddot'|'holo'|'scope3x'|'scope8x'} optic
  * @property {boolean} scopeOverlay   true: full-screen scope overlay replaces the model at full ADS
@@ -1292,6 +1293,19 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
  * @property {'red'|'yellow'|'magenta'} enemyColor  colour of that glow (colour-blind options), default 'red'
+ * @property {'auto'|'dot'|'plus'|'plusdot'|'t'|'x'|'circle'|'circledot'|'chevron'|'brackets'} crosshairStyle  default 'auto' (the weapon's own)
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairColor  default 'white'
+ * @property {number} crosshairSize  1..20 arm length in px at HUD scale 1, default 9
+ * @property {number} crosshairThickness  1..6, default 2
+ * @property {number} crosshairGap  0..20 base gap, default 3
+ * @property {boolean} crosshairOutline  default true
+ * @property {number} crosshairOutlineOpacity  0..1 in steps of 0.05, default 0.7
+ * @property {boolean} crosshairDot  centre dot, default false
+ * @property {number} crosshairDotSize  1..8, default 2
+ * @property {number} crosshairOpacity  0.1..1 in steps of 0.05, default 1
+ * @property {boolean} crosshairDynamic  the gap grows with movement and fire, default true
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
+ * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.55
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
@@ -1341,6 +1355,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} yaw          view yaw including recoil
  * @property {number} pitch
  * @property {number} fov          current vertical FOV in degrees
+ * @property {number} scopeFov     vertical FOV in degrees of the picture a scope lens shows (the aim FOV with the cosmetic kicks); equals fov unless a scopeOverlay gun is aiming
  * @property {number} speed        horizontal speed m/s
  * @property {number} adsProgress
  * @property {number} crouchT
@@ -2354,13 +2369,15 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/maps/reach.js`, `shared/maps/plan.js` | `spawnReachability`, `buildReachGrid`, `mapPlanSvg` (5.6) |
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
-| `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress)`, `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)` |
+| `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress, zoom = def.adsZoom)` (`zoom`: the lens step chosen on the client, 9.3 `getScopeZoom`), `nextZoomStep(def, zoom, dir)` (the step nearest `zoom`, a tie to the lower, moved by `sign(dir)` and held at the ends; `def.adsZoom` without steps), `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)` |
 | `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)`, `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone)` |
 | `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE meleeParams KNIFE_WIRE_INDEX heldWeaponWireIndex heldWeaponFromWire CAUSE_IDS causeIndex causeName` |
 | `shared/loadouts.js` | `LOADOUT_PRESETS DEFAULT_LOADOUT validateLoadout sanitizeLoadout loadoutsEqual matchPreset getPreset loadoutLabel botLoadout` |
 | `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
 | `shared/playerState.js` | see section 3 intro + `equipmentForKind(state, kind)` |
+| `shared/crosshair.js` | `CROSSHAIR_STYLES CROSSHAIR_COLORS CROSSHAIR_FIELDS CROSSHAIR_KEYS crosshairStepValue cleanCrosshairValue readCrosshair crosshairColorHex encodeCrosshair decodeCrosshair crosshairFigure crosshairVars crosshairGap crosshairRingRadius crosshairMarkPath` (9.1, 9.13) |
+| `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.85); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.85, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.85`) (9.3, 9.13) |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
 `pitchFromDir` in `math.js`; `verticalFov`, `zoomedFov`, `zoomSensitivityScale` in
@@ -3029,7 +3046,7 @@ writes `viewCamera`'s transform. Modes of the world camera:
 | Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
 |---|---|---|
 | `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
-| `'first'` | local player alive | eye position + view angles + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress)` |
+| `'first'` | local player alive | eye position + view angles + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
 | `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
 
@@ -3335,7 +3352,9 @@ setOverride(fn | null)                                     // dev: fn(frame) -> 
 Bindings (fixed): `W A S D` move · mouse look · `LMB` fire · `RMB` aim · `Shift` sprint ·
 `C` crouch (slide while sprinting; Ctrl is deliberately not a default: Ctrl+W closes the tab) · `Space` jump · `R` reload · `1` primary · `2` sidearm ·
 `3` knife (`KNIFE_SLOT`) · wheel down / up next / previous weapon (primary → sidearm → knife,
-wrapping; every slot always holds something, so none is skipped) · `Q` last weapon (the slot held
+wrapping; every slot always holds something, so none is skipped); wheel up / down also zoom a
+variable-zoom scope in / out while scoped (`zoomIn` / `zoomOut`; a zoom takes the press from weapon
+switching on the same key, and the pair raises no duplicate warning) · `Q` last weapon (the slot held
 before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
 `Enter` chat (all) · `Y` chat (team) · `L` loadout (while dead or before the round) · `Esc` pause ·
 `M` mute (core toggles the `muted` setting itself). In `'game'` mode `preventDefault` is applied to
@@ -3344,7 +3363,7 @@ in 7.7.
 
 **Stored bindings and the defaults.** `cleanBindings` fills every action a stored value lacks with its
 default, and a list the stored value does have is the player's own (shared keys and empty lists
-included). Saved settings are migrated, never reset; for a profile saved before the knife:
+included). Saved settings are migrated, never reset; for a profile saved before the knife (the zoom defaults reach every profile without zoom lists, so every older one):
 - A stored `Wheel` (the old single wheel code) on `swap`, where the old defaults put it, is dropped.
   On any other action it was the player's own choice, and it never costs them a keyboard key: the
   action keeps its other keys first, in their stored order, and the wheel fills the slots left (two
@@ -3359,6 +3378,11 @@ included). Saved settings are migrated, never reset; for a profile saved before 
 - When any action of the profile had a custom `Wheel` (one not on `swap`), `nextWeapon` and
   `prevWeapon` get no wheel default at all, even for a direction left free: that player uses the
   wheel for something else. They stay unbound unless the profile stored them.
+- `zoomIn` (`WheelUp`) and `zoomOut` (`WheelDown`), which such a profile has no entry for, follow the
+  same two rules (a custom `Wheel` anywhere leaves them unbound; so does any action other than
+  `nextWeapon` / `prevWeapon` holding their direction), except that `nextWeapon` and `prevWeapon`
+  holding the same direction does not block them: while scoped the zoom takes the press, and
+  otherwise the weapon switch gets it. A stored zoom list is always kept.
 
 Cleaning a cleaned object changes nothing.
 
@@ -3383,11 +3407,14 @@ Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `s
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
 their range, anything else invalid becomes the default.
 
+**Crosshair code.** `shared/crosshair.js` encodes the twelve `crosshair*` keys as `BL1-` + one token per field; a code that does not decode changes nothing.
+
 ```js
 // ctx.debug
 errors: Array<{ time, source, message, stack }>
 reportError(source: string, err)
-stats() -> { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players }
+stats() -> { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players, lensCalls }
+     // lensCalls: engine.getStats().lensCalls (the scope lens's world pass, 0 without a lens); the dev overlay adds "+N lens" after the calls
 registerCommand(name: string, fn: (...args) => any)        // callable as window.__bl.exec(name, ...args)
 log(...args)                                               // console.debug unless params.debug
 frame: FrameInfo                                           // the reused object of the current frame (7.2)
@@ -3455,7 +3482,12 @@ getServerTime() -> number                 // same as ctx.net.serverNow()
 getLocalState() -> PlayerState | null     // predicted, latest tick. READ-ONLY.
 getLocalView() -> LocalView               // always an object (active:false when there is no entity)
 getSpread() -> number                     // radians; currentSpread(local state), 0 without entity
-getScopeOverlay() -> number               // 0..1: scopeOverlay weapons only, smoothstep(0.85, 1, adsProgress)
+getScopeOverlay() -> number               // 0..1: scopeOverlayAmount(def, adsProgress) (5.7): scopeOverlay weapons only, and 0 outside the first-person camera (the free and death cameras arm no lens), smoothstep(0.85, 1, adsProgress)
+getScopeZoom() -> number [0]              // the zoom of the gun in the hands: the step chosen for it (kept per weapon for the page session,
+                                          // through deaths and switches), else its adsZoom; 0 without an entity, while dead, or with the knife
+stepScopeZoom(dir) -> boolean             // dir 1 | -1: one lens step in / out. true = the press was taken: alive, a gun in the hands and
+                                          // scopeZoomActive(def, adsProgress) (5.7); still true at an end stop. false = nothing changed.
+                                          // Client view only: never on the wire, never in PlayerState, never read by the sim or the bots
 getCrosshairTarget() -> { id, enemy, distance } | null   // first living player on the aim ray, not through walls and not through smoke
                                           // (segmentBlockedBySmoke with getSmokes() and getServerTime()), max 150 m
 getAimRay(outOrigin, outDir) -> boolean   // eye position and view direction
@@ -3476,7 +3508,9 @@ teleport(x, y, z, yaw, pitch)                             // offline mode: moves
 
 Behaviour summary (details in 7.5, 7.6, 8): owns view angles (mouse look:
 `yaw -= dx·0.0022·sensitivity·k`, `pitch -= dy·0.0022·sensitivity·k·(invertY ? -1 : 1)` with
-`k = lerp(1, zoomSensitivityScale(vfov, fovNow)·adsSensitivity, adsProgress)`), applies
+`k = lerp(1, zoomSensitivityScale(vfov, fovNow)·adsSensitivity, blend)`, where `blend` is `adsProgress`, or on a `scopeOverlay` gun `scopeOverlayAmount(def, adsProgress)` (its world stays at the hip FOV until the lens fades in, so the mouse stays at hip speed until then; at full scope both are 1), and `fovNow` is the
+aim FOV `adsFov(vfov, def, adsProgress, getScopeZoom())`, taken afresh for every look so a zoom step
+applies to the next mouse motion), applies
 `recoilKick` to them on every predicted shot and recovers toward the pre-burst aim at
 `def.recoil.recovery` rad/s while not firing (never beyond what the player has already pulled
 down), builds cmds, predicts, reconciles, emits events, interpolates, runs the camera rig.
@@ -3529,6 +3563,16 @@ setLighting(preset: LightingPreset)                 // sun, sky, PMREM environme
 setStaticLights(lights: LightDef[])                 // [] clears. The nearest MAP_ACTIVE_LIGHTS (6) to the camera are live, faded in / out
 flashLight(x, y, z, colorHex, intensity, range, duration)   // pooled dynamic point light (<= 3 live; reuses the oldest)
 setViewLight(sun: number, sky: number)              // 0..1 multipliers for the first-person layer's sun and image-based light (viewmodel calls each frame)
+setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for the NEXT render() only (every render() takes and clears it; the camera
+     // rig calls it each frame the scope is up, 7.6): `amount` 0..1 fades it in (above 1 counts as 1), `fovDeg` is the vertical FOV it
+     // shows (LocalView.scopeFov). An amount that is not a positive number, or a FOV that is not finite and within 0..180, means no lens.
+     // Never throws, before init included. The lens is a circle of radius round(canvasHeight × SCOPE_LENS) CSS px at the canvas centre
+     // (the HUD's own formula): a second render of `scene` alone (never viewScene) into a square target of the scene target's format,
+     // from `camera`'s pose at the FOV that keeps fovDeg's focal on screen, composited after the first-person layer. The picture sits on
+     // the buffer's pixel grid (an even span of buffer pixels around the pixel corner nearest the centre: at full resolution every pixel
+     // samples one texel centre); its resolution is that span × the preset's lens scale (low and medium below 1, high and ultra 1).
+     // While the lens is fully up (amount >= 1) the sun shadow map refreshes at half the preset's rate, back to full rate the frame
+     // the amount drops below 1
 screenFx: {
   pulseDamage(amount)            // 0..1 red vignette pulse, decays in ~0.6 s
   setDamage(level)               // 0..1 persistent vignette (low health)
@@ -3542,8 +3586,10 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
 resize(width, height)                               // engine subscribes to EV.RESIZE and calls this itself; public for the viewer
 update(dt, frame) ;  render(dt, frame)
 precompile(object3d) -> Promise<void>               // compile shaders off the critical path
-getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio }
-     // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately
+getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio, lensCalls, lensTriangles }
+     // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately, and so is
+     // the scope lens's world pass (lensCalls / lensTriangles, 0 without a lens; its masks and composite are not counted).
+     // shadowCalls / shadowTriangles are 0 on a frame whose shadow refresh a fully raised lens held back
 getMaxAnisotropy() -> number
 project(x, y, z, out: {x, y, behind}) -> out        // world -> CSS pixels of the canvas
 setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
@@ -3576,7 +3622,7 @@ Rendering contract: sRGB output, ACES filmic, `physicallyCorrectLights` semantic
 default), one shadow-casting sun (`renderer.shadowMap.type = THREE.PCFShadowMap`: three r187
 removed `PCFSoftShadowMap`, which now only warns and falls back; frustum ≈ 70 m, follows
 `camera` with texel snapping), `scene.environment` = PMREM of the lighting sky below (so every
-`MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → GTAO → bloom → grade
+`MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → scope lens (world only, composited as a circle) → GTAO → bloom → grade
 (+ screenFx, vignette, grain, CA) → AA → output. The number of lights in `scene` never changes
 after `init` (1 sun + 6 static + 3 dynamic, unused ones at intensity 0) so shaders never
 recompile mid-match. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`quality`), `RESIZE`.
@@ -3628,8 +3674,8 @@ recompile mid-match. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`qual
   water, cables, fixtures and backdrop), characters 50 (soldiers, held weapons, corpses, name
   tags, grenades), viewmodel 12, fx 10, engine 6 (sky dome and its own helpers; post passes are
   not counted), 2 spare. Sun shadow pass: ≤ 150 draw calls, ≤ 350k triangles (only the casters of
-  the table). Post chain ≤ 4 ms. `getStats()` reports the two passes separately, so the numbers
-  can be checked against these budgets.
+  the table). Post chain ≤ 4 ms. `getStats()` reports the two passes separately (and the scope
+  lens's world pass, when a scope is up), so the numbers can be checked against these budgets.
 - **Quality changes at run time.** `QualityParams` that apply live, the moment
   `QUALITY_CHANGED` fires: `pixelRatioMax`, `shadowMapSize`, `ao`, `bloom`, `aa`, `grain`,
   `anisotropy`, `particleScale`, `decalMax`, `staticLights`, `dynamicLights`. **`textureSize` and
@@ -3806,7 +3852,7 @@ bake ≤ 2.5 s).
 getMuzzleView(outPos: Vec3Like, outDir: Vec3Like) -> boolean      // TRUE pose of the muzzle anchor in viewScene (world coordinates): for things drawn IN viewScene
 getMuzzleWorld(out: Vec3Like) -> out | null          // FOV-corrected point for things drawn in the WORLD scene (tracers, flash light, smoke wisps)
 getEjectionWorld(outPos: Vec3Like, outDir: Vec3Like) -> boolean   // FOV-corrected port position and casing direction for the world scene
-getSway(out: {x, y}) -> out                          // cosmetic weapon sway in radians (yaw, pitch): moves the scope tube image only, never the aim (9.13)
+getSway(out: {x, y}) -> out                          // cosmetic weapon sway in radians (yaw, pitch): moves the scope vignette only, never the aim (9.13)
 isVisible() -> boolean
 ```
 
@@ -4129,7 +4175,7 @@ is under them). It loads on its own and fades in; a screen without it keeps its 
 
 Panels (modal, over the current screen; open one at a time): `loadout` (weapon lists with stat
 bars from `WeaponDef.ui`, presets, tactical choice, live 3D preview through
-`ctx.engine.setPreview` with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings`,
+`ctx.engine.setPreview` with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings` (tabs Controls, Crosshair, Video, Audio; the Crosshair tab has a live preview, the crosshair code and Scope surround),
 `controls` (from `ctx.input.getBindings()`), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
 MATCH), `join`. Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits
@@ -4180,13 +4226,13 @@ changes. Elements and their sources:
 
 | Element | Source |
 |---|---|
-| Scope overlay (first child of the layer): two stacked parts. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). **Scope tube / lens vignette**: the only part that moves, translated by `px = tan(sway) / tan(LocalView.fov / 2) × canvasHeight / 2` per axis, clamped to ±4% of the canvas height | `getScopeOverlay()` as opacity; `ctx.viewmodel?.getSway()` (radians) and `LocalView.fov` for the tube offset |
+| Scope overlay (first child of the layer; no opacity of its own). A body at `getScopeOverlay()` opacity holds, in order: a **veil** (clear inside the lens, `rgba(0,0,0,--hud-veil)` outside; `--hud-veil` is `scopeSurround`, clamped to `SCOPE_SURROUND`, default 0.55, written at init and on its `SETTINGS_CHANGED`), the **vignette** (the eye-box shadow, solid black from the lens edge, clipped to the lens so nothing shows beyond; it stays dark under sway), a **housing ring** on the lens edge (3 px × `--hud-k` dark outside, a 1 px glint inside), the **reticle** (clipped to the lens) and the **zoom readout** `${zoom}×` by the ring's lower right; a full-screen black **blink** sits over the body. The veil hole and the ring are fixed and concentric with the engine's scope lens: radius `round(canvasHeight × SCOPE_LENS)` (the same rounding as `lensRadius`), so they meet it exactly at every size. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). Veil, ring and reticle never move; only the **vignette** sways, translated by `px = tan(sway) / tan(LocalView.scopeFov / 2) × canvasHeight / 2` per axis (the sway is seen at the lens picture's FOV), clamped to ±4% of the canvas height. The **blink** is `0.9 × (1 − |2 × overlay − 1|)`: it peaks at overlay 0.5, where the viewmodel hides its rig, so the swap from the 3D rifle to the lens never pops. The **readout** shows at full opacity for 1.2 s, then fades over 0.25 s; it re-arms when the overlay rises from 0 and on every zoom change while scoped, and stays hidden at zoom 0 | `getScopeOverlay()` (body opacity, blink); `getScopeZoom()` (readout); setting `scopeSurround` (veil); `ctx.viewmodel?.getSway()` (radians) and `LocalView.scopeFov` (else `LocalView.fov`) for the vignette offset |
 | Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
 | Stamina bar under health, shown only when not full (fades out 450 ms after the pool fills; amber while winded; hidden while dead) | `getLocalState()` (`stamina`, `winded`) |
 | Ammo `mag / reserve`, weapon name, fire mode | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
 | Equipment counts | `lethalCount`, `tacticalCount`, `tactical` |
-| Crosshair (gap from spread; hidden while aiming, sprinting, dead, or scoped; red on an enemy) | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()` |
-| Hitmarker (white; red when `fatal`; distinct for `headshot`) | `HIT_DEALT` |
+| Crosshair (figure from `crosshairStyle`, Auto = per weapon class, and the other `crosshair*` settings; dynamic gap = projected spread, else the base gap `crosshairGap`; the knife is always a centre dot in the player's colour; hidden while aiming, sprinting, dead, or scoped; red on an enemy, the knife dot included). It is the shared `.bl-xhair` component, styled from `crosshairVars`; the vars are written only at init and on a `SETTINGS_CHANGED` for a `crosshair*` key | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()`, settings `crosshair*` (`shared/crosshair.js`) |
+| Hitmarker (colour from `crosshairHitColor`; red when `fatal`; distinct for `headshot`) | `HIT_DEALT`, setting `crosshairHitColor` |
 | Damage direction arcs | `LOCAL_DAMAGED` (`sx, sz` vs. the current view yaw, re-evaluated each frame for 1.5 s) |
 | Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()` |
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
@@ -4366,7 +4412,18 @@ scale with `clamp()` up to 4K.
   state would override each other.
 - Shared components the HUD may also use: `.bl-panel`, `.bl-label`, `.bl-title`, `.bl-btn`
   (+ `--primary`, `--ghost`, `--danger`), `.bl-input`, `.bl-select`, `.bl-slider`, `.bl-toggle`,
-  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd`, `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`.
+  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd`, `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`,
+  `.bl-xhair` (the crosshair figure: the HUD and the Settings preview both build it; owner sets
+  `--xh-px` and `--xh-line` on it or an ancestor, `crosshairVars` the rest; the component never declares
+  those two). Structure, built by both owners:
+
+  ```
+  div.bl-xhair[.is-<figure>][.is-dotted][.is-hostile]
+    b.bl-xhair__arm.bl-xhair__arm--r > i     (then --d, --l, --u, in this order)
+    i.bl-xhair__dot
+    svg.bl-xhair__ring  viewBox "-500 -500 1000 1000" > circle.bl-xhair__ringshadow, circle.bl-xhair__ringline (pathLength 100)
+    svg.bl-xhair__mark  same box                       > path.bl-xhair__markshadow, path.bl-xhair__markline
+  ```
 - A UI owner's private `dev/` harness imports `shared/ui/tokens.css` and `shared/ui/layers.css`
   (both exist) and the fonts exactly as `main.js` does; nobody keeps a private copy of the
   tokens.
@@ -4425,7 +4482,7 @@ window.__bl = {
   ready,                 // true once the app state is 'live' and the first frame of it has rendered
   state(),               // current AppState
   errors,                // ctx.debug.errors (uncaught errors, unhandled rejections, subsystem errors)
-  stats(),               // { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players }
+  stats(),               // { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players, lensCalls } (9.1)
   teleport(x, y, z, yawDeg, pitchDeg),
   setQuality(preset),
   exec(name, ...args),   // run a command registered with ctx.debug.registerCommand
@@ -4681,7 +4738,7 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 | fx | `client/src/fx` | `client/src/fx/index.js` | — | V `fx:<id>` with `--shots=4 --interval=250` for each effect |
 | audio | `client/src/audio` | `client/src/audio/index.js` | `tests/audio-*.test.js` (pure recipe / mix-table logic) | V `audio:<id>` (waveform + spectrogram image) for each weapon class, explosion, footstep classes; the earshot tools may be used on an `OfflineAudioContext` render if you can export one |
 | uishell | `client/src/ui/shell client/src/ui/styles` | `client/src/ui/shell/index.js` | — | V `ui:<screen>` for every screen and panel at 1280×720 and `--width=1920 --height=1080` |
-| hud | `client/src/ui/hud` | `client/src/ui/hud/index.js` | — | V `hud:full`, `hud:death`, `hud:scoreboard`, `hud:scope` |
+| hud | `client/src/ui/hud` | `client/src/ui/hud/index.js` | — | V `hud:full`, `hud:death`, `hud:scoreboard`, `hud:scope` (also `hud:scope:z4` / `:z6` / `:z10`) |
 | map-drydock / map-sandhaven | `node --check shared/maps/<id>.js` | — | `tests/map-<id>-*.test.js`: `validateMap(def)` is `[]`, ≥ 8 / 8 / 16 spawns, solid and prop budgets, **`spawnReachability(def)` returns `ok: true`** (`shared/maps/reach.js`; do not write your own flood fill), every walkable gap ≥ 1.0 m | `node -e "import('./shared/maps/index.js').then(async m => { const d = await m.loadMap('<id>'); console.log(d.solids.length, d.props.length, d.hash); })"`; **recipe P for every storey** (`y: 0` and the upper floor height) and look at the PNGs: lanes, cover every 5–8 m, sight lines, spawn safety, nothing coplanar; then `/?map=<id>&cam=…&mute=1` (world-only preview, 11.1) or V `map:<id>` from at least 6 `cam=` poses; `node --test tests/shared-determinism.test.js` (it scans your file for engine-dependent maths, 5.6) and recipe PAR with `--map=<id>`; recipe PLAY with `map=<id>` |
 
 The viewer and a skeleton of every peer exist (1.4), so most checks run in the real viewer or
@@ -4835,7 +4892,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `warden` | 0.3 | 3× | scope3x | no | 0.7 | 0.96 | 0.24 | 0.55 | 0.32 | — |
 | `vesper` | 0.17 | 1.15× | holo | no | 0.9 | 1.06 | 0.14 | 0.4 | 0.25 | — |
 | `hammer` | 0.26 | 1.1× | bead | no | 0.8 | 0.98 | 0.22 | 0.5 | 0.3 | 0.12 + 0.62 |
-| `longbow` | 0.4 | 8× | scope8x | yes | 0.45 | 0.92 | 0.3 | 0.65 | 0.38 | 0.22 + 1.1 |
+| `longbow` | 0.4 | 8× (steps 4 / 6 / 8 / 10) | scope8x | yes | 0.45 | 0.92 | 0.3 | 0.65 | 0.38 | 0.22 + 1.1 |
 | `bulwark` | 0.42 | 1.35× | holo | no | 0.55 | 0.86 | 0.34 | 0.75 | 0.42 | — |
 | `p9` | 0.14 | 1.1× | irons | no | 0.95 | 1.08 | 0.1 | 0.28 | 0.2 | — |
 | `judge` | 0.18 | 1.15× | irons | no | 0.9 | 1.06 | 0.12 | 0.32 | 0.22 | — |
