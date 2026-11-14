@@ -103,11 +103,13 @@ export function createCameraRig(g) {
     pose.yaw = v.yaw + f.yaw;
     pose.pitch = clamp(v.pitch + f.pitch, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
     pose.roll = f.roll;
-    // The frame is drawn with the aim FOV (CONTRACT 7.6: adsFov of the setting) times the cosmetic
-    // kick of sprint, slide and shot. LocalView.fov reports what is drawn, so whoever turns an
-    // angle into pixels (crosshair gap, scope tube) is exact while that kick is on.
-    pose.fov = r.aimFov * f.fovMul;
+    // The world is drawn with the world FOV (CONTRACT 7.6: adsFov of the setting at the chosen
+    // zoom) times the cosmetic kick of sprint, slide and shot. LocalView.fov reports what is drawn
+    // and LocalView.scopeFov what a scope lens shows, both with that kick, so whoever turns an
+    // angle into pixels (crosshair gap, scope tube) is exact while it is on.
+    pose.fov = r.worldFov * f.fovMul;
     v.fov = pose.fov;
+    v.scopeFov = r.aimFov * f.fovMul;
   }
 
   /**

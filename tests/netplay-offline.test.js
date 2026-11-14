@@ -9,6 +9,8 @@ import { createFakeCtx } from '../client/src/game/dev/harness.js';
 import { EV } from '../shared/events.js';
 import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION, KNIFE_SLOT, RAY, MELEE_KIND } from '../shared/constants.js';
 import { EQUIPMENT, WEAPONS, meleeParams } from '../shared/weapons.js';
+import { adsFov, zoomedFov } from '../shared/ballistics.js';
+import { angleDiff } from '../shared/math.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -16,6 +18,7 @@ import { simStatus } from '../shared/simStatus.js';
 const sim = simStatus();
 const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const close = (a, b, eps) => Math.abs(a - b) <= eps;
 
 let mapDef = null;
 let world = null;
@@ -484,4 +487,64 @@ test('offline: the loadout applies at once to a living player; leaving returns t
   assert.equal(h.getState(), 'menu');
   o.run(2);
   assert.deepEqual([game.getRoom(), game.getMatch(), game.getRemotePlayers().length, game.getLocalView().active], [null, null, 0, false]);
+});
+
+test('offline: the Longbow steps 4/6/8/10× while scoped, keeps the step per weapon and through death; the knife and the sidearm take none', { skip: needSim }, async () => {
+  const o = await offline({ dummies: 0 }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
+  const { game, h, run } = o;
+  const longbow = WEAPONS.longbow;
+  run(30);
+  const hip = game.getLocalView().fov;
+  /** Turn by 100 counts while aiming; returns the yaw it made. */
+  const look = () => {
+    const before = game.getLocalView().yaw;
+    h.input.dx = 100;
+    run(1, BUTTON.ADS);
+    return angleDiff(before, game.getLocalView().yaw);
+  };
+  // At the hip the scope is not up: the press is not taken and the zoom is the default.
+  assert.equal(game.stepScopeZoom(-1), false);
+  assert.equal(game.getScopeZoom(), 8);
+  run(60, BUTTON.ADS);
+  // The default step is today's 8x: the same picture and the same aim speed.
+  assert.ok(close(game.getLocalView().fov, adsFov(hip, longbow, 1), 1e-9), 'the world FOV at the default step');
+  assert.ok(close(game.getLocalView().scopeFov, adsFov(hip, longbow, 1), 1e-9), 'the lens FOV at the default step');
+  assert.ok(close(look(), (-0.0022 * 100) / 8, 1e-9), 'the aim speed at the default step');
+  assert.equal(game.stepScopeZoom(-1), true);
+  assert.equal(game.getScopeZoom(), 6);
+  run(3, BUTTON.ADS);
+  assert.ok(close(game.getLocalView().scopeFov, zoomedFov(hip, 6), 1e-6), 'the lens shows 6x');
+  // The ends: the steps stop at 4x and 10x, and a press there is still taken.
+  assert.equal(game.stepScopeZoom(-1), true);
+  assert.equal(game.stepScopeZoom(-1), true);
+  assert.equal(game.getScopeZoom(), 4);
+  for (let i = 0; i < 4; i++) assert.equal(game.stepScopeZoom(1), true, `press ${i + 1} up`);
+  assert.equal(game.getScopeZoom(), 10);
+  // The aim follows the step on the next frame.
+  assert.ok(close(look(), (-0.0022 * 100) / 10, 1e-9), 'the aim speed at 10x');
+  // The sidearm has no steps: it reports its own zoom and takes no press.
+  h.input.slot = 1;
+  run(40);
+  assert.equal(game.getLocalView().weaponId, 'p9');
+  assert.equal(game.getScopeZoom(), WEAPONS.p9.adsZoom);
+  run(60, BUTTON.ADS);
+  assert.equal(game.stepScopeZoom(1), false);
+  // The knife has no zoom at all, and ADS with it takes no press.
+  h.input.slot = KNIFE_SLOT;
+  run(40);
+  assert.equal(game.getScopeZoom(), 0);
+  run(30, BUTTON.ADS);
+  assert.equal(game.stepScopeZoom(1), false);
+  // Dead: no zoom and no press. The Longbow comes back at the step it was left on.
+  h.input.slot = 0;
+  o.exec('game.kill');
+  run(1);
+  assert.equal(game.getLocalView().alive, false);
+  assert.equal(game.getScopeZoom(), 0);
+  assert.equal(game.stepScopeZoom(-1), false);
+  o.exec('game.respawn');
+  run(40);
+  assert.equal(game.getLocalView().weaponId, 'longbow');
+  assert.equal(game.getScopeZoom(), 10);
+  assert.equal(h.errors.length, 0);
 });

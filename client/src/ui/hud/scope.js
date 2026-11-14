@@ -3,10 +3,11 @@
 // the view axis); only the tube follows the weapon's cosmetic sway, so the
 // lens shadow drifts the way a real eye box does. Opacity = getScopeOverlay().
 
+import { SCOPE_LENS } from '../../../../shared/scope.js';
 import { h, svg, flag, opacityCell, translateX, translateY } from './util.js';
 
 /** Lens radius as a fraction of the canvas height, and the limit of the tube's drift. */
-const LENS = 0.455;
+const LENS = SCOPE_LENS;
 const MAX_DRIFT = 0.04;
 const SWAY = { x: 0, y: 0 };
 
@@ -71,13 +72,15 @@ export function createScope(hud) {
         lensPx = r;
         el.style.setProperty('--hud-lens', `${r}px`);
       }
-      // px = tan(sway) / tan(vfov / 2) x height / 2 per axis, held within 4% of the height.
+      // px = tan(sway) / tan(scopeFov / 2) x height / 2 per axis, held within 4% of the height:
+      // the sway is seen through the lens, at the lens picture's FOV.
       SWAY.x = 0;
       SWAY.y = 0;
       const sway = hud.ctx.viewmodel?.getSway?.(SWAY) || SWAY;
       const limit = S.h * MAX_DRIFT;
-      let x = Math.tan(sway.x || 0) * S.focal;
-      let y = Math.tan(sway.y || 0) * S.focal;
+      const focal = S.h / 2 / Math.tan(((S.view.scopeFov || S.view.fov || 60) * Math.PI) / 360);
+      let x = Math.tan(sway.x || 0) * focal;
+      let y = Math.tan(sway.y || 0) * focal;
       x = x > limit ? limit : x < -limit ? -limit : x;
       y = y > limit ? limit : y < -limit ? -limit : y;
       // Yaw sway to the left moves the tube left; pitch sway up moves it up (screen y grows downward).

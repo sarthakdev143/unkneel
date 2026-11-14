@@ -742,14 +742,14 @@ function rigHarness(extra) {
   const mapDef = b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false });
   const camera = createFakeCamera();
   const state = { app: 'menu' };
-  const view = { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 100 };
+  const view = { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, scopeFov: 60, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 100 };
   const cur = { alive: true };
   const killer = { id: 7, x: 10, y: 0, z: -10, alive: true };
   const g = {
     ctx: { app: { getState: () => state.app }, settings: { get: () => 90 }, engine: { camera }, world: createWorld(mapDef), mapDef },
     you: 1,
     deathInfo: null,
-    local: { view, cur, render: { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, aimFov: verticalFov(90) }, hasEntity: () => true, getYaw: () => view.yaw },
+    local: { view, cur, render: { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, worldFov: verticalFov(90), aimFov: verticalFov(90) }, hasEntity: () => true, getYaw: () => view.yaw },
     getRemoteView: (id) => (id === 7 ? killer : null),
   };
   const rig = createCameraRig(g);
@@ -803,6 +803,18 @@ test('rig: cinematic in the menu, first person in a match, free camera on reques
   h.rig.setFree(null);
   h.step();
   assert.equal(h.rig.getMode(), 'first');
+});
+
+test('rig: first person draws worldFov and reports aimFov as LocalView.scopeFov', () => {
+  const h = rigHarness();
+  h.state.app = 'live';
+  h.g.local.render.worldFov = 70;
+  h.g.local.render.aimFov = 10;
+  h.step();
+  assert.equal(h.rig.getMode(), 'first');
+  assert.ok(Math.abs(h.camera.fov - 70) < 1e-9, 'the world is drawn at worldFov');
+  assert.equal(h.view.fov, h.camera.fov, 'LocalView.fov is the camera FOV');
+  assert.ok(Math.abs(h.view.scopeFov - 10) < 1e-9, 'the lens FOV is the aim FOV');
 });
 
 test('rig: the death camera eases out of the eye to third person, then turns to the killer', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {

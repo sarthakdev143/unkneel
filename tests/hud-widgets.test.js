@@ -53,7 +53,7 @@ function mockGame() {
   state.team = TEAM.ALPHA;
   const g = {
     state,
-    view: { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 74, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: state.weapons[0], health: 100 },
+    view: { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 74, scopeFov: 74, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: state.weapons[0], health: 100 },
     phase: PHASE.LIVE,
     timeLeft: 432000,
     match: { matchId: 7, mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimitMs: 600000, phase: PHASE.LIVE, phaseEndsAt: 0, teamScores: [12, 9], scores: [], sweeps: [] },
@@ -956,7 +956,9 @@ test('scope: opacity is getScopeOverlay(); only the tube follows the sway, clamp
   const drift = scope.querySelectorAll('.hud-scope__drift');
   const reticle = h.el('hud-scope__reticle');
   assert.equal(scope.style.opacity, '0');
-  h.game.view.fov = 9.4;
+  // The tube drifts by the lens picture's FOV, not the world camera's.
+  assert.equal(h.game.view.fov, 74);
+  h.game.view.scopeFov = 9.4;
   h.game.scope = 0.5;
   h.frames(1);
   assert.equal(scope.style.opacity, '0.5');

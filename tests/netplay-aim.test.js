@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAim, lookScale, recoveryDelay, RAD_PER_COUNT } from '../client/src/game/aim.js';
+import { createScopeZoom } from '../client/src/game/scopeZoom.js';
 import { WEAPON_LIST, WEAPONS } from '../shared/weapons.js';
 import { recoilKick, verticalFov, adsFov, shotSeed } from '../shared/ballistics.js';
 import { PITCH_LIMIT } from '../shared/constants.js';
@@ -90,6 +91,32 @@ test('sensitivity: aiming keeps the picture moving at one speed across every zoo
   }
   const scoped = adsFov(HIP, WEAPONS.longbow, 1);
   assert.ok(lookScale(1, 1, HIP, scoped, 1) < 0.0022 / 7, 'an 8x scope turns the view more than seven times slower');
+});
+
+test('through the lens the picture moves like the hip, times the ADS multiplier, at every zoom step', () => {
+  const speed = (scale, fov) => scale / Math.tan((fov * Math.PI) / 360);
+  const hip = speed(lookScale(1, 1, HIP, HIP, 0), HIP);
+  for (const z of [4, 6, 8, 10]) {
+    const fov = adsFov(HIP, WEAPONS.longbow, 1, z);
+    assert.ok(close(speed(lookScale(1, 0.6, HIP, fov, 1), fov), hip * 0.6, 1e-12), `${z}x: the ADS multiplier scales the hip speed`);
+    assert.ok(close(lookScale(1, 1, HIP, fov, 1), RAD_PER_COUNT / z, 1e-15), `${z}x turns the view ${z} times slower than the hip`);
+  }
+});
+
+test('zoom memory: every gun starts at its adsZoom; a step is kept per weapon and stops at the ends', () => {
+  const zoom = createScopeZoom();
+  for (const def of WEAPON_LIST) assert.equal(zoom.zoomFor(def), def.adsZoom, `${def.id} starts at today's zoom`);
+  const longbow = WEAPONS.longbow;
+  assert.equal(zoom.step(longbow, -1), true);
+  assert.equal(zoom.zoomFor(longbow), 6);
+  assert.equal(zoom.step(longbow, 1), true);
+  assert.equal(zoom.step(longbow, 1), true);
+  assert.equal(zoom.zoomFor(longbow), 10);
+  assert.equal(zoom.step(longbow, 1), false, 'nothing changes at the end stop');
+  assert.equal(zoom.zoomFor(longbow), 10);
+  assert.equal(zoom.step(WEAPONS.kr7, 1), false, 'a gun without steps takes none');
+  assert.equal(zoom.zoomFor(WEAPONS.kr7), WEAPONS.kr7.adsZoom);
+  assert.equal(createScopeZoom().zoomFor(longbow), longbow.adsZoom, 'each memory is its own');
 });
 
 test('recoil: every shot kicks; a third lands at once and all of it within a few frames', () => {

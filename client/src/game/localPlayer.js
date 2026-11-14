@@ -41,16 +41,19 @@ export function createLocalPlayer(g) {
   let errY = 0;
   let errZ = 0;
   let stepOffset = 0;
-  /** The FOV the aim maths uses: hip to ADS only, without cosmetic kicks. */
+  /** The FOV the aim maths uses: hip to the chosen zoom, without cosmetic kicks. */
   let aimFov = 60;
   let frameNow = 0;
   /** @type {import('../../../shared/types.js').LocalView} */
   const view = {
-    active: false, alive: false, firstPerson: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 60, speed: 0,
+    active: false, alive: false, firstPerson: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 60, scopeFov: 60, speed: 0,
     adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0,
   };
-  /** Render-time values only the camera rig needs. */
-  const render = { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, aimFov: 60 };
+  /**
+   * Render-time values only the camera rig needs: `worldFov` is the FOV the world is drawn with,
+   * `aimFov` the one a scope lens shows (both before the cosmetic kicks).
+   */
+  const render = { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, worldFov: 60, aimFov: 60 };
   /**
    * Dev counters next to the predictor's own (`game.netstats`). `hitches` counts frames so long
    * that fixed steps had to be dropped: each one starves the server of cmds and is the usual
@@ -95,6 +98,11 @@ export function createLocalPlayer(g) {
     return aimGun;
   };
   const hipFov = () => verticalFov(ctx.settings.get('fov'));
+  /** The aim FOV at an ADS progress: hip to the zoom step chosen for the gun (scopeZoom.js). */
+  function aimFovAt(ads) {
+    const def = aimDef();
+    return adsFov(hipFov(), def, ads, g.scopeZoom.zoomFor(def));
+  }
 
   /** Forget interpolation and smoothing: the next frame draws exactly `cur`. */
   function resetRender() {
@@ -149,7 +157,10 @@ export function createLocalPlayer(g) {
     ctx.input.consumeLook(look);
     const settings = ctx.settings;
     const alive = pred.hasEntity() && cur.alive;
-    const scale = lookScale(settings.get('sensitivity'), settings.get('adsSensitivity'), hipFov(), aimFov, alive ? view.adsProgress : 0);
+    const ads = alive ? view.adsProgress : 0;
+    // Taken afresh: a zoom step chosen since the last frame applies to this look.
+    aimFov = aimFovAt(ads);
+    const scale = lookScale(settings.get('sensitivity'), settings.get('adsSensitivity'), hipFov(), aimFov, ads);
     aim.look(look.dx, look.dy, scale, !!settings.get('invertY'));
     const def = aimDef();
     aim.update(dt, def.recoil.recovery, recoveryDelay(def.fireInterval));
@@ -226,7 +237,7 @@ export function createLocalPlayer(g) {
     const a = frame.alpha;
     const crouchT = lerp(prev.crouchT, cur.crouchT, a);
     const ads = cur.alive ? lerp(prev.adsProgress, cur.adsProgress, a) : 0;
-    aimFov = adsFov(hipFov(), aimDef(), ads);
+    aimFov = aimFovAt(ads);
     const vx = lerp(prev.vx, cur.vx, a);
     const vz = lerp(prev.vz, cur.vz, a);
     render.feetX = lerp(prev.x, cur.x, a) + errX;
@@ -234,13 +245,15 @@ export function createLocalPlayer(g) {
     render.feetZ = lerp(prev.z, cur.z, a) + errZ;
     render.strafe = vx * Math.cos(view.yaw) - vz * Math.sin(view.yaw);
     render.aimFov = aimFov;
+    render.worldFov = aimFov;
     view.alive = cur.alive;
     view.firstPerson = cur.alive && g.rig.getMode() === 'first';
     view.x = render.feetX;
     // The eye eases in and out of a crouch instead of moving at the sim's constant rate.
     view.y = render.feetY + eyeHeight(smoothstep(0, 1, crouchT)) + stepOffset;
     view.z = render.feetZ;
-    view.fov = aimFov;
+    view.fov = render.worldFov;
+    view.scopeFov = aimFov;
     view.speed = Math.sqrt(vx * vx + vz * vz);
     view.adsProgress = ads;
     view.crouchT = crouchT;

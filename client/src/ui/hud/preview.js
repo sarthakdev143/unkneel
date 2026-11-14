@@ -173,7 +173,8 @@ export const previews = {
         game.getLocalView = () => {
           const real = base.getLocalView();
           const def = WEAPONS[real.weaponId];
-          Object.assign(view, real, { adsProgress: 1, fov: adsFov(verticalFov(stage.ctx.settings.get('fov')), def, 1) });
+          const fov = adsFov(verticalFov(stage.ctx.settings.get('fov')), def, 1);
+          Object.assign(view, real, { adsProgress: 1, fov, scopeFov: fov });
           return view;
         };
         game.getScopeOverlay = () => 1;
