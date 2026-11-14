@@ -149,7 +149,9 @@ export const MOVE = Object.freeze({
   STRIDE_WALK: 1.55, // metres between footsteps
   STRIDE_SPRINT: 2.05,
   STRIDE_CROUCH: 1.25,
-  HARD_LANDING_SPEED: 9, // landSpeed above this is a "hard" landing (heavier FX)
+  // landSpeed at or above this is a "hard" landing (heavier FX; isHardLanding in ballistics.js):
+  // a walk-off of about 2 m under the fall gravity, as 9 m/s was before FALL_GRAVITY_MULT.
+  HARD_LANDING_SPEED: 10.3,
   // Weight (CONTRACT 5.2 rules 7, 9): a falling player (vy < 0 before the tick's gravity) falls
   // under GRAVITY × FALL_GRAVITY_MULT, so the rise and the apex are unchanged; a landing after more
   // than LAND_SLOW_AIRTIME in the air keeps LAND_SPEED_MULT of its horizontal speed, once.

@@ -10,7 +10,9 @@ import { MapBuilder } from '../shared/maps/builder.js';
 import { loadMap } from '../shared/maps/index.js';
 import { BUTTON, DT, MOVE, STEP_KIND, RELOAD } from '../shared/constants.js';
 import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
-import { fallDamage, moveSpeed } from '../shared/ballistics.js';
+import { fallDamage, moveSpeed, isHardLanding } from '../shared/ballistics.js';
+import { createSimEventEmitter } from '../shared/simEvents.js';
+import { EV } from '../shared/events.js';
 import { surfaceIndex } from '../shared/materials.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { yawFromDir } from '../shared/math.js';
@@ -703,8 +705,8 @@ test('falls: no damage below 5 m, linear to lethal at 14 m, measured from the hi
         // v = sqrt(2 g h) with the fall gravity (g × FALL_GRAVITY_MULT), within one tick of it.
         const fallG = MOVE.GRAVITY * MOVE.FALL_GRAVITY_MULT;
         assert.ok(Math.abs(out.landSpeed - Math.sqrt(2 * fallG * h)) < fallG * DT * 1.5, `fall of ${h} m: land speed ${out.landSpeed}`);
-        // A 9 m/s "hard" landing now comes from a 1.56 m drop: every one of these is hard.
-        assert.equal(out.landSpeed > MOVE.HARD_LANDING_SPEED, h > 1.6);
+        // A HARD_LANDING_SPEED (10.3 m/s) landing comes from a walk-off of about 2 m: every one of these is hard.
+        assert.equal(isHardLanding(out.landSpeed), true, `a fall of ${h} m is a hard landing (${out.landSpeed} m/s)`);
       } else {
         assert.equal(out.fallDamage, 0);
       }
@@ -724,6 +726,41 @@ test('falls: no damage below 5 m, linear to lethal at 14 m, measured from the hi
     if (out.landed && s.y < 1) damage = out.fallDamage;
   });
   assert.ok(damage > 5 && damage < 12, `jumping off 4.9 m: ${damage} damage (about (4.9 + 1.03 - 5) / 9 * 100)`);
+});
+
+test('hard landing (M2): a 0.55 m jump-off is not hard, a 2.1 m walk-off is, in the sim and in the land event', { skip }, () => {
+  const world = arena((b) => {
+    b.box([-10, 0, -1.5], [0, 0.55, 1.5], 'concrete');
+    b.box([-10, 0, 4.5], [0, 2.1, 7.5], 'concrete');
+  });
+  const lands = [];
+  const emitter = createSimEventEmitter((name, p) => {
+    if (name === EV.LAND && p.y < 0.1) lands.push({ speed: p.speed, hard: p.hard });
+  });
+  const landOff = (y, z, jump) => {
+    const a = actor(world, -1.2, y, z);
+    const prev = clonePlayerState(a.state);
+    a.step(FORWARD, 5);
+    if (jump) a.step(FORWARD | JUMP, 1);
+    let speed = -1;
+    a.step(FORWARD, 120, (out, s) => {
+      emitter.emitStep(out, prev, s, world);
+      if (out.landed && s.y < 0.1) speed = out.landSpeed;
+    });
+    return speed;
+  };
+  const hop = landOff(0.55, 0, true);
+  const drop = landOff(2.1, 6, false);
+  // A jump off 0.55 m falls 1.58 m: 9.17 m/s, hard under the old 9, not under HARD_LANDING_SPEED.
+  assert.ok(hop > 9 && hop < MOVE.HARD_LANDING_SPEED, `the 0.55 m jump-off lands at ${hop} m/s`);
+  assert.equal(isHardLanding(hop), false);
+  // The 2.1 m walk-off lands on the 10.3 m/s step of the fall speeds (20 + 26k) / 60, so the
+  // float residue must not decide it: isHardLanding takes it as at the threshold.
+  assert.ok(Math.abs(drop - MOVE.HARD_LANDING_SPEED) < 1e-9, `the 2.1 m walk-off lands at ${drop} m/s`);
+  assert.equal(isHardLanding(drop), true);
+  assert.equal(isHardLanding(MOVE.HARD_LANDING_SPEED - 1e-12), true, 'a residue under it is still the threshold');
+  assert.equal(isHardLanding(MOVE.HARD_LANDING_SPEED - 0.4), false, 'the next step down (9.87 m/s) is not');
+  assert.deepEqual(lands.map((l) => l.hard), [false, true], 'the land events say the same');
 });
 
 test('footsteps: one per stride on the surface underfoot, by gait', { skip }, () => {
