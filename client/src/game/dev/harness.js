@@ -13,11 +13,11 @@ import { decode, encodeSnapshot, S2C, encode, C2S } from '../../../../shared/pro
 import { stepPlayer } from '../../../../shared/sim/playerSim.js';
 import { stepMovement } from '../../../../shared/sim/movement.js';
 import {
-  createPlayerState, resetForSpawn, killPlayerState, clonePlayerState, createSimOut, resetSimOut, createInputCmd, copyInputCmd, playerFlags,
+  createPlayerState, resetForSpawn, killPlayerState, clonePlayerState, createSimOut, resetSimOut, createInputCmd, copyInputCmd, playerFlags, heldWeaponId,
 } from '../../../../shared/playerState.js';
 import { createCmdQueue, pushCmds, planTick, shiftCmd, flushCmdQueue, TICK_IDLE } from '../../../../shared/cmdQueue.js';
 import { DEFAULT_LOADOUT } from '../../../../shared/loadouts.js';
-import { weaponIndex, equipmentIndex, causeIndex } from '../../../../shared/weapons.js';
+import { weaponIndex, equipmentIndex, causeIndex, heldWeaponWireIndex } from '../../../../shared/weapons.js';
 import { createProjectile, launchProjectile, createProjectileOut, stepProjectile } from '../../../../shared/sim/projectiles.js';
 
 const MATCH_STATES = new Set(['loading', 'preround', 'live', 'postmatch']);
@@ -297,7 +297,7 @@ export function createMiniServer({ world, mapDef, startTime = 100000 }) {
       for (const p of server.players.values()) {
         if (p === human || !p.hasEntity) continue;
         const s = p.state;
-        others.push({ id: p.id, flags: playerFlags(s, server.time < p.firingUntil), x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, weapon: weaponIndex(s.weapons[s.slot]), health: Math.ceil(s.health) });
+        others.push({ id: p.id, flags: playerFlags(s, server.time < p.firingUntil), x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, weapon: heldWeaponWireIndex(heldWeaponId(s)), health: Math.ceil(s.health) });
       }
       const snap = {
         tick: server.tick, time: server.time, ack: human && human.hasEntity ? human.state.lastSeq : 0, phase: server.phase,

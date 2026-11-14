@@ -1,14 +1,14 @@
 // Hit zones: legs cylinder, torso cylinder, head sphere, following the stance
 // through crouchT. Checked against exact numbers and against a brute-force
-// ray march through the same shapes. Also the knife's back-stab rule, which
-// compares two bodies' facings (CONTRACT 6.4).
+// ray march through the same shapes. Also the knife against a body (CONTRACT
+// 6.4): the point of its axis it aims at, its target, and the back-stab rule.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rayVsPlayer, rayNearPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { HITBOX, ZONE, MOVE, MELEE_KIND, HEALTH_MAX } from '../shared/constants.js';
 import { hitboxLayout, eyeHeight, headHeight, chestHeight, zoneCenter } from '../shared/pose.js';
 import { mulberry32, dirFromAngles } from '../shared/math.js';
-import { isBackstab, meleeDamage } from '../shared/ballistics.js';
+import { isBackstab, meleeDamage, meleeAxisPoint, meleeTarget } from '../shared/ballistics.js';
 import { MELEE, meleeParams } from '../shared/weapons.js';
 import { simStatus } from '../shared/simStatus.js';
 
@@ -323,30 +323,130 @@ test('rayNearPlayer is a sound broad phase and an exact near-miss test', { skip 
   assert.equal(rayNearPlayer(3, 1, 0, 1, 0, 0, 50, 0, 0, 0), false, 'pointing away');
 });
 
-test("back-stab: the attacker's facing within 60 degrees of the victim's own", () => {
-  const D = Math.PI / 180;
-  for (const a of [0, 1, -2.5, Math.PI - 0.1, -Math.PI]) {
-    assert.equal(isBackstab(a, a), true, `${a}: right behind, same facing`);
-    for (const off of [30, 59, -59]) assert.equal(isBackstab(a, a + off * D), true, `${a}: ${off} degrees off`);
-    for (const off of [61, -61, 90, -90, 135]) assert.equal(isBackstab(a, a + off * D), false, `${a}: ${off} degrees off`);
-    assert.equal(isBackstab(a, a + Math.PI), false, `${a}: face to face`);
+/** Feet (x, z) `dist` metres from (ax, az) in the direction a yaw of `phi` faces (-sin, -cos). */
+const placed = (ax, az, phi, dist) => [ax - Math.sin(phi) * dist, az - Math.cos(phi) * dist];
+const DEG = Math.PI / 180;
+const KINDS = [MELEE_KIND.QUICK, MELEE_KIND.SLASH, MELEE_KIND.STAB];
+
+test("back-stab: the way from attacker to victim within 60 degrees of the victim's own facing", () => {
+  for (const phi of [0, 1, -2.5, Math.PI - 0.1, -Math.PI]) {
+    const [vx, vz] = placed(3, -2, phi, 1);
+    assert.equal(isBackstab(3, -2, vx, vz, phi), true, `${phi}: its back, straight on`);
+    for (const off of [30, 59, -59]) assert.equal(isBackstab(3, -2, vx, vz, phi + off * DEG), true, `${phi}: ${off} degrees off`);
+    for (const off of [61, -61, 90, -90, 135]) assert.equal(isBackstab(3, -2, vx, vz, phi + off * DEG), false, `${phi}: ${off} degrees off`);
+    assert.equal(isBackstab(3, -2, vx, vz, phi + Math.PI), false, `${phi}: face to face`);
   }
-  // Facings 0.2 rad apart across the +-pi seam, and yaws outside (-pi, pi], are the same rule.
-  assert.equal(isBackstab(Math.PI - 0.1, -Math.PI + 0.1), true);
-  assert.equal(isBackstab(-Math.PI + 0.1, Math.PI - 0.1), true);
-  assert.equal(isBackstab(0.3 + 2 * Math.PI, 0.3), true);
-  assert.equal(isBackstab(0.3 + 2 * Math.PI, 0.3 + Math.PI), false);
+  // Directions 0.2 rad apart across the +-pi seam, and yaws outside (-pi, pi], are the same rule.
+  const [sx, sz] = placed(0, 0, Math.PI - 0.1, 1);
+  assert.equal(isBackstab(0, 0, sx, sz, -Math.PI + 0.1), true);
+  const [tx, tz] = placed(0, 0, -Math.PI + 0.1, 1);
+  assert.equal(isBackstab(0, 0, tx, tz, Math.PI - 0.1), true);
+  const [ux, uz] = placed(0, 0, 0.3, 1);
+  assert.equal(isBackstab(0, 0, ux, uz, 0.3 + 2 * Math.PI), true);
+  assert.equal(isBackstab(0, 0, ux, uz, 0.3 + 3 * Math.PI), false);
+  // Overlapping bodies have no back to come from: at least MELEE.backstabMinDist apart.
+  const [nx, nz] = placed(0, 0, 0.7, 0.19);
+  assert.equal(isBackstab(0, 0, nx, nz, 0.7), false, '0.19 m apart');
+  const [fx, fz] = placed(0, 0, 0.7, 0.21);
+  assert.equal(isBackstab(0, 0, fx, fz, 0.7), true, '0.21 m apart');
+  assert.equal(isBackstab(0, 0, 0, 0, 0.7), false, 'one on top of the other');
   assert.equal(MELEE.backstabCos, 0.5, 'cos 60');
+  assert.equal(MELEE.backstabMinDist, 0.2);
 });
 
 test('melee damage: the attack kind decides it, except from behind, where every knife hit kills', () => {
-  const D = Math.PI / 180;
-  assert.deepEqual([MELEE_KIND.QUICK, MELEE_KIND.SLASH, MELEE_KIND.STAB].map((k) => meleeDamage(k, 0.4, 0.4 + Math.PI)), [150, 55, 150], 'from the front');
-  assert.deepEqual([MELEE_KIND.QUICK, MELEE_KIND.SLASH, MELEE_KIND.STAB].map((k) => meleeDamage(k, 0.4, 0.4 + 90 * D)), [150, 55, 150], 'from the side');
-  assert.deepEqual([MELEE_KIND.QUICK, MELEE_KIND.SLASH, MELEE_KIND.STAB].map((k) => meleeDamage(k, 0.4, 0.4 + 50 * D)), [150, 150, 150], 'from behind');
+  const [vx, vz] = placed(0, 0, 0.4, 1.2);
+  const hits = (victimYaw, x = vx, z = vz) => KINDS.map((k) => meleeDamage(k, 0, 0, x, z, victimYaw));
+  assert.deepEqual(hits(0.4 + Math.PI), [150, 55, 150], 'from the front');
+  assert.deepEqual(hits(0.4 + 90 * DEG), [150, 55, 150], 'from the side');
+  assert.deepEqual(hits(0.4 + 50 * DEG), [150, 150, 150], 'from behind');
+  const [ox, oz] = placed(0, 0, 0.4, 0.1);
+  assert.deepEqual(hits(0.4, ox, oz), [150, 55, 150], 'overlapping: no back-stab');
   for (const k of Object.values(MELEE_KIND)) {
-    assert.equal(meleeDamage(k, 1, 1 + Math.PI), meleeParams(k).damage);
-    assert.ok(meleeDamage(k, 1, 1) >= HEALTH_MAX, `kind ${k} from behind is lethal`);
+    assert.equal(meleeDamage(k, 0, 0, vx, vz, 0.4 + Math.PI), meleeParams(k).damage);
+    assert.ok(meleeDamage(k, 0, 0, vx, vz, 0.4) >= HEALTH_MAX, `kind ${k} from behind is lethal`);
   }
-  assert.equal(meleeDamage(99, 0, Math.PI), MELEE.damage, 'an unknown kind is the quick melee');
+  assert.equal(meleeDamage(99, 0, 0, vx, vz, 0.4 + Math.PI), MELEE.damage, 'an unknown kind is the quick melee');
+});
+
+test('the knife aims at the point of the body axis (legs top to head centre) nearest the aim ray', () => {
+  const L = hitboxLayout({ legsTop: 0, torsoTop: 0, headY: 0 }, 0);
+  const q = { x: 0, y: 0, z: 0 };
+  const eye = eyeHeight(0);
+  const dir = { x: 0, y: 0, z: -1 };
+  /** Eye at (0, eye, 0) looking at (x, y, z); the target's feet at (0, 0, -dist). */
+  const lookAt = (x, y, z) => {
+    const n = Math.hypot(x, y - eye, z);
+    dir.x = x / n;
+    dir.y = (y - eye) / n;
+    dir.z = z / n;
+  };
+  const axis = (dist) => meleeAxisPoint(q, 0, eye, 0, dir.x, dir.y, dir.z, 0, -dist, L.legsTop, L.headY);
+  for (const dist of [0.4, 0.7, 1.0, 2.0]) {
+    lookAt(0, eye, -dist);
+    axis(dist);
+    assert.deepEqual([q.x, q.z], [0, -dist], 'on the axis');
+    assert.ok(Math.abs(q.y - eye) < 1e-12, `${dist} m, level: at eye height (${q.y})`);
+    for (const y of [1.0, chestHeight(0), headHeight(0)]) {
+      lookAt(0, y, -dist);
+      axis(dist);
+      assert.ok(Math.abs(q.y - y) < 1e-9, `${dist} m, aimed at ${y}: that point (${q.y})`);
+    }
+    lookAt(0, 0.1, -dist);
+    axis(dist);
+    assert.ok(Math.abs(q.y - L.legsTop) < 1e-9, `${dist} m, aimed at the feet: the top of the legs (${q.y})`);
+    lookAt(0, 3, -dist);
+    axis(dist);
+    assert.ok(Math.abs(q.y - L.headY) < 1e-9, `${dist} m, aimed over the head: the head centre (${q.y})`);
+  }
+  // 25 degrees to the side, level: the point at eye height, 25 degrees off the aim.
+  dir.x = -Math.sin(25 * DEG);
+  dir.y = 0;
+  dir.z = -Math.cos(25 * DEG);
+  axis(1.5);
+  assert.ok(Math.abs(q.y - eye) < 1e-9);
+  const off = Math.acos((q.x * dir.x + (q.y - eye) * dir.y + q.z * dir.z) / Math.hypot(q.x, q.y - eye, q.z));
+  assert.ok(Math.abs(off - 25 * DEG) < 1e-9, `${off / DEG} degrees`);
+  // Behind the eye or straight up: the axis point nearest the eye, never NaN.
+  dir.x = 0;
+  dir.y = 0;
+  dir.z = 1;
+  axis(1);
+  assert.ok(Math.abs(q.y - eye) < 1e-9 && q.z === -1);
+  dir.z = 0;
+  dir.y = 1;
+  axis(1);
+  assert.ok(Number.isFinite(q.y) && q.y >= L.legsTop && q.y <= L.headY);
+});
+
+test('meleeTarget: the nearest body whose axis point is inside the attack reach and cone, with a clear line', () => {
+  const out = { index: -1, x: 0, y: 0, z: 0, dist: 0 };
+  const open = { lineOfSight: () => true };
+  const eye = eyeHeight(0);
+  // Eye at (0, eye, 0) looking level along -Z; candidates' feet on the floor.
+  const pick = (kind, xs, zs, world = open, crouch = xs.map(() => 0), dir = [0, 0, -1]) =>
+    meleeTarget(out, world, kind, 0, eye, 0, dir[0], dir[1], dir[2], xs, xs.map(() => 0), zs, crouch, xs.length);
+  // Point-blank: every kind takes the nearest of three bodies in front.
+  for (const k of KINDS) {
+    assert.equal(pick(k, [0, 0, 0.1], [-1.5, -0.4, -1.0]), 1, `kind ${k}`);
+    assert.ok(Math.abs(out.dist - 0.4) < 1e-9 && Math.abs(out.y - eye) < 1e-9 && out.index === 1);
+  }
+  // Reach is measured to the axis point: 2.2 m is for the stab only.
+  assert.deepEqual(KINDS.map((k) => pick(k, [0], [-2.2])), [-1, -1, 0]);
+  assert.equal(out.index, 0);
+  // Each kind's own cone: 25 degrees off the aim the slash (32) and quick (28) reach, the stab (18) does not.
+  const [sx, sz] = placed(0, 0, 25 * DEG, 1.5);
+  assert.deepEqual(KINDS.map((k) => pick(k, [sx], [sz])), [0, 0, -1]);
+  const [wx, wz] = placed(0, 0, 30 * DEG, 1.5);
+  assert.deepEqual(KINDS.map((k) => pick(k, [wx], [wz])), [-1, 0, -1], '30 degrees: the slash only');
+  // A wall in the way of the nearest: the next one.
+  const wall = { lineOfSight: (ax, ay, az, bx, by, bz) => bz < -0.5 };
+  assert.equal(pick(MELEE_KIND.QUICK, [0, 0], [-1.2, -0.4], wall), 0);
+  assert.equal(pick(MELEE_KIND.QUICK, [0], [-0.4], wall), -1);
+  assert.equal(out.index, -1);
+  // A crouched body is lower: looked at level from 0.5 m its head is 49 degrees down, out of every cone.
+  assert.equal(pick(MELEE_KIND.SLASH, [0], [-0.5], open, [1]), -1);
+  const dy = headHeight(1) - eye;
+  const n = Math.hypot(dy, 0.5);
+  assert.equal(pick(MELEE_KIND.SLASH, [0], [-0.5], open, [1], [0, dy / n, -0.5 / n]), 0, 'looked at, it is hit');
 });

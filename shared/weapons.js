@@ -731,9 +731,11 @@ export const MELEE = deepFreeze({
   drawTime: 0.3,
   holsterTime: 0.15,
   speedMult: 1.08,
-  // Any knife hit whose attacker faces within 60 degrees of the victim's own facing (cos 60 = 0.5)
-  // kills: ballistics.js isBackstab / meleeDamage.
+  // Any knife hit from behind kills (ballistics.js isBackstab / meleeDamage): the way from the
+  // attacker to the victim is within 60 degrees of the victim's own facing (cos 60 = 0.5), with the
+  // two at least backstabMinDist apart (overlapping bodies have no back to come from).
   backstabCos: 0.5,
+  backstabMinDist: 0.2,
   slash: { damage: 55, reach: 2.0, halfAngle: 32 * D, cooldown: 0.5, swingTime: 0.38, strikeDelay: 0.1 },
   stab: { damage: 150, reach: 2.3, halfAngle: 18 * D, cooldown: 1.05, swingTime: 0.75, strikeDelay: 0.32 },
 });

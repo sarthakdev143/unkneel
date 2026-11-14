@@ -176,7 +176,8 @@
  * @property {number} drawTime     seconds to bring the knife up as weapon 3
  * @property {number} holsterTime  seconds to put it away for a gun
  * @property {number} speedMult    movement speed factor while the knife is out (a gun's `mobility`)
- * @property {number} backstabCos  any knife hit is a back-stab (lethal) when the dot of the attacker's and the victim's horizontal facings is at least this (isBackstab)
+ * @property {number} backstabCos  any knife hit is a back-stab (lethal) when the horizontal way from attacker to victim and the victim's facing have at least this dot (isBackstab)
+ * @property {number} backstabMinDist  ... and the two are at least this far apart horizontally (metres)
  * @property {MeleeAttackDef} slash  fire with the knife out
  * @property {MeleeAttackDef} stab   ADS with the knife out
  */
@@ -704,7 +705,7 @@
  * with positions in cm and angles in mrad.
  * @typedef {Object} PublicPlayerState
  * @property {number} id
- * @property {number} flags   PFLAG.* bits: alive, crouched, sprinting, sliding, ads, reloading, firing, onGround, spawnProt, switching, equip, melee
+ * @property {number} flags   PFLAG.* bits: alive, crouched, sprinting, sliding, ads, reloading, firing, onGround, spawnProt, switching, equip, melee, stab
  * @property {number} x       feet centre
  * @property {number} y
  * @property {number} z
@@ -859,6 +860,7 @@
  * @property {number} surface  surface index for a world hit, else -1
  * @property {number} victim   player id for a player hit, else 0
  * @property {boolean} kill    the hit is fatal (the `hit` / `kill` events that follow say so too)
+ * @property {number} kind     MELEE_KIND.* of the attack: QUICK, SLASH or STAB
  */
 /**
  * @typedef {Object} ReloadEvent

@@ -5,12 +5,12 @@
 
 import { ZONE, HIT_KIND, RAY, PROJECTILE_RADIUS, MAX_PLAYERS, PHASE } from '../shared/constants.js';
 import { WEAPONS, EQUIPMENT, causeIndex, meleeParams } from '../shared/weapons.js';
-import { spreadDirection, computeDamage, explosionDamage, flashEffect, meleeDamage } from '../shared/ballistics.js';
+import { spreadDirection, computeDamage, explosionDamage, flashEffect, meleeDamage, meleeTarget } from '../shared/ballistics.js';
 import { createBulletTrace, createRayHit, traceDamageMul } from '../shared/sim/world.js';
 import { rayVsPlayer, rayNearPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { createProjectile, launchProjectile, createProjectileOut, stepProjectile } from '../shared/sim/projectiles.js';
-import { zoneCenter, getEyePos, chestHeight, headHeight } from '../shared/pose.js';
-import { dirFromAngles, detCos } from '../shared/math.js';
+import { getEyePos, chestHeight, headHeight } from '../shared/pose.js';
+import { dirFromAngles } from '../shared/math.js';
 import { killPlayer, logDamage } from './scoring.js';
 import { BLAST_AVOID_MS } from './spawns.js';
 
@@ -18,9 +18,9 @@ const _dir = { x: 0, y: 0, z: -1 };
 const _trace = createBulletTrace();
 const _hit = createPlayerHit();
 const _ray = createRayHit();
-const _pose = { x: 0, y: 0, z: 0, crouchT: 0, alive: false };
+const _pose = { x: 0, y: 0, z: 0, crouchT: 0, yaw: 0, alive: false };
 const _eye = { x: 0, y: 0, z: 0 };
-const _chest = { x: 0, y: 0, z: 0 };
+const _knife = { index: -1, x: 0, y: 0, z: 0, dist: 0 };
 const _flash = { intensity: 0, duration: 0 };
 const _projOut = createProjectileOut();
 
@@ -33,6 +33,7 @@ const _tx = new Float64Array(SLOTS);
 const _ty = new Float64Array(SLOTS);
 const _tz = new Float64Array(SLOTS);
 const _tCrouch = new Float64Array(SLOTS);
+const _tYaw = new Float64Array(SLOTS);
 const _dmg = new Float64Array(SLOTS);
 const _bestDmg = new Float64Array(SLOTS);
 const _zone = new Int8Array(SLOTS);
@@ -42,9 +43,10 @@ const _hz = new Float64Array(SLOTS);
 let _targetCount = 0;
 
 /**
- * Living enemies of `shooter` that can be damaged, each where the shooter saw
- * it (history at `rewindTime`). Teammates and spawn-protected players are not
- * targets and do not block bullets; after the result (PHASE.POST) nobody is.
+ * Living enemies of `shooter` that can be damaged, each where (and facing the
+ * way) the shooter saw it (history at `rewindTime`). Teammates and
+ * spawn-protected players are not targets and do not block bullets; after the
+ * result (PHASE.POST) nobody is.
  */
 function gatherTargets(match, shooter, rewindTime) {
   let n = 0;
@@ -63,11 +65,13 @@ function gatherTargets(match, shooter, rewindTime) {
       _ty[n] = _pose.y;
       _tz[n] = _pose.z;
       _tCrouch[n] = _pose.crouchT;
+      _tYaw[n] = _pose.yaw;
     } else {
       _tx[n] = t.x;
       _ty[n] = t.y;
       _tz[n] = t.z;
       _tCrouch[n] = t.crouchT;
+      _tYaw[n] = t.yaw;
     }
     _targets[n] = target;
     _dmg[n] = 0;
@@ -149,19 +153,20 @@ export function resolveShot(match, shooter, shot, rewindTime) {
 
 /**
  * Knife strike of the attack in `state.meleeKind` (quick, slash or stab, each
- * with its own reach, cone and damage: meleeParams): the nearest enemy chest
- * inside that reach and cone with a clear line, at its rewound pose; from
- * behind (isBackstab) it is lethal. Otherwise a world ray of the same reach
- * decides between a wall (with its surface, for the sound) and thin air.
- * The `melee` event comes first and says whether the hit kills.
+ * with its own reach, cone and damage: meleeParams), against every target at
+ * its rewound pose: the shared meleeTarget picks the body (the point of its
+ * axis nearest the aim), meleeDamage makes it lethal from behind (the
+ * victim's rewound position and facing). Otherwise a world ray of the same
+ * reach decides between a wall (with its surface, for the sound) and thin
+ * air. The `melee` event comes first, names the attack and says whether the
+ * hit kills.
  * @param {import('./match.js').Match} match @param {any} attacker MatchPlayer @param {number} rewindTime server ms
  */
 export function resolveMelee(match, attacker, rewindTime) {
   const s = attacker.state;
   const world = match.world;
-  const attack = meleeParams(s.meleeKind);
-  const reach = attack.reach;
-  const cosCone = detCos(attack.halfAngle);
+  const kind = s.meleeKind;
+  const reach = meleeParams(kind).reach;
   getEyePos(_eye, s);
   dirFromAngles(_dir, s.yaw, s.pitch);
   const ax = _dir.x;
@@ -171,39 +176,22 @@ export function resolveMelee(match, attacker, rewindTime) {
   const ey = _eye.y;
   const ez = _eye.z;
   gatherTargets(match, attacker, rewindTime);
-  let best = null;
-  let bestD = reach;
-  let bx = 0;
-  let by = 0;
-  let bz = 0;
-  for (let k = 0; k < _targetCount; k++) {
-    zoneCenter(_chest, _tx[k], _ty[k], _tz[k], _tCrouch[k], ZONE.TORSO);
-    const vx = _chest.x - ex;
-    const vy = _chest.y - ey;
-    const vz = _chest.z - ez;
-    const d = Math.sqrt(vx * vx + vy * vy + vz * vz);
-    if (d > bestD) continue;
-    if (d > 1e-4 && (vx * ax + vy * ay + vz * az) / d < cosCone) continue;
-    if (!world.lineOfSight(ex, ey, ez, _chest.x, _chest.y, _chest.z)) continue;
-    best = _targets[k];
-    bestD = d;
-    bx = _chest.x;
-    by = _chest.y;
-    bz = _chest.z;
-  }
-  releaseTargets();
-  if (best) {
-    // The victim's facing is its current one (the history keeps positions only).
-    const amount = meleeDamage(s.meleeKind, s.yaw, best.state.yaw);
-    const kill = best.state.health - amount <= 0;
-    match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.PLAYER, x: bx, y: by, z: bz, surface: -1, victim: best.id, kill });
-    applyDamage(match, best, attacker.id, amount, 'knife', ZONE.TORSO, bx, by, bz, ex, ey, ez);
+  const k = meleeTarget(_knife, world, kind, ex, ey, ez, ax, ay, az, _tx, _ty, _tz, _tCrouch, _targetCount);
+  if (k >= 0) {
+    const victim = _targets[k];
+    const amount = meleeDamage(kind, s.x, s.z, _tx[k], _tz[k], _tYaw[k]);
+    const kill = victim.state.health - amount <= 0;
+    const { x, y, z } = _knife;
+    releaseTargets();
+    match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.PLAYER, x, y, z, surface: -1, victim: victim.id, kill, kind });
+    applyDamage(match, victim, attacker.id, amount, 'knife', ZONE.TORSO, x, y, z, ex, ey, ez);
     return;
   }
+  releaseTargets();
   if (world.raycast(ex, ey, ez, ax, ay, az, reach, RAY.BULLET, _ray)) {
-    match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.WORLD, x: _ray.x, y: _ray.y, z: _ray.z, surface: _ray.surface, victim: 0, kill: false });
+    match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.WORLD, x: _ray.x, y: _ray.y, z: _ray.z, surface: _ray.surface, victim: 0, kill: false, kind });
   } else {
-    match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.NONE, x: ex + ax * reach, y: ey + ay * reach, z: ez + az * reach, surface: -1, victim: 0, kill: false });
+    match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.NONE, x: ex + ax * reach, y: ey + ay * reach, z: ez + az * reach, surface: -1, victim: 0, kill: false, kind });
   }
 }
 

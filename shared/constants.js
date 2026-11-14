@@ -289,6 +289,7 @@ export const PFLAG = Object.freeze({
   SWITCHING: 512,
   EQUIP: 1024, // cooking or winding up a grenade
   MELEE: 2048, // knife swing in progress
+  STAB: 4096, // ... and it is a stab (meleeKind STAB): others can show the stab from its first tick
 });
 export const FIRING_FLAG_MS = 150;
 

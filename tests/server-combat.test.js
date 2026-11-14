@@ -121,6 +121,20 @@ test('History: interpolates between ticks, clamps to its range and knows who was
   hist.record(3000, players);
   hist.sample(1, 2995, out);
   assert.equal(out.alive, false, 'dead in either neighbouring tick = not alive');
+
+  // The facing too (the knife's back-stab reads it), the short way round the +-pi seam.
+  const turner = new History();
+  const body = { id: 1, x: 0, y: 0, z: 0, crouchT: 0, alive: true, yaw: 3.0 };
+  const one = new Map([[1, { hasEntity: true, state: body }]]);
+  turner.record(1000, one);
+  body.yaw = -3.0;
+  turner.record(1010, one);
+  turner.sample(1, 1005, out);
+  assert.ok(Math.abs(Math.abs(out.yaw) - Math.PI) < 1e-9, `halfway from 3.0 to -3.0 is pi, not 0 (${out.yaw})`);
+  turner.sample(1, 1000, out);
+  assert.equal(out.yaw, 3.0);
+  turner.sample(1, 2000, out);
+  assert.equal(out.yaw, -3.0, 'clamped to the newest tick');
 });
 
 test('lag compensation: a shot hits where the target was at the rewind time', needsSim, () => {

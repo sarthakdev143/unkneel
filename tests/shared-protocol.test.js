@@ -6,10 +6,10 @@ import {
   packEvent, unpackEvent, EVENT_TYPES, EVENT_CODES, EVENT_WIRE, EVENT_HEADER_LENGTH, encodeSnapshot, encodeSnapshotPacked, decodeSnapshot,
   sanitizeName, sanitizeChat, normalizeRoomCode, generateRoomCode, inviteUrl, defaultRoomSettings, applyRoomSettings, validateClientMessage, cmdSlot,
 } from '../shared/protocol.js';
-import { BUTTON, BUTTON_MASK, PITCH_LIMIT, PFLAG, PHASE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, MAX_CMDS_PER_MESSAGE, MAX_SEQ, ANGLE_DECIMALS, TICK_MS, SNAPSHOT_EVERY, KNIFE_SLOT } from '../shared/constants.js';
+import { BUTTON, BUTTON_MASK, PITCH_LIMIT, PFLAG, PHASE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, MAX_CMDS_PER_MESSAGE, MAX_SEQ, ANGLE_DECIMALS, TICK_MS, SNAPSHOT_EVERY, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
 import { PLAYER_STATE_FIELDS, createPlayerState, playerStatesEqual, resetForSpawn, playerFlags } from '../shared/playerState.js';
 import { mulberry32, roundTo } from '../shared/math.js';
-import { WEAPON_IDS, KNIFE_WIRE_INDEX, heldWeaponFromWire } from '../shared/weapons.js';
+import { WEAPON_IDS, KNIFE_WIRE_INDEX, heldWeaponFromWire, meleeParams } from '../shared/weapons.js';
 import { createInterpolation } from '../client/src/game/interp.js';
 
 function randomState(seed) {
@@ -129,6 +129,23 @@ test('a held knife is KNIFE_WIRE_INDEX on the wire and knife on the far side', (
   assert.equal(views[0].weaponId, 'knife');
 });
 
+test('a stab in progress is PFLAG.STAB in the public flags, from its first tick to the end of its cooldown', () => {
+  const s = resetForSpawn(createPlayerState(4), 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  s.spawnProt = 0;
+  const flags = () => unpackPublicPlayer(packPublicFromState(s, playerFlags(s, false))).flags;
+  assert.ok(PFLAG.STAB > 0 && (PFLAG.STAB & (PFLAG.STAB - 1)) === 0, 'one bit');
+  for (const v of Object.values(PFLAG)) if (v !== PFLAG.STAB) assert.equal(v & PFLAG.STAB, 0, 'of its own');
+  assert.equal(flags() & (PFLAG.MELEE | PFLAG.STAB), 0, 'no swing');
+  s.slot = KNIFE_SLOT;
+  for (const [kind, want] of [[MELEE_KIND.STAB, PFLAG.MELEE | PFLAG.STAB], [MELEE_KIND.SLASH, PFLAG.MELEE], [MELEE_KIND.QUICK, PFLAG.MELEE]]) {
+    s.meleeKind = kind;
+    s.meleeTimer = meleeParams(kind).cooldown;
+    assert.equal(flags() & (PFLAG.MELEE | PFLAG.STAB), want, `kind ${kind}, swing start`);
+    s.meleeTimer = 0;
+    assert.equal(flags() & (PFLAG.MELEE | PFLAG.STAB), 0, `kind ${kind}, over`);
+  }
+});
+
 test('PlayerState packing is exact (reconciliation depends on it)', () => {
   for (let seed = 1; seed <= 50; seed++) {
     const s = randomState(seed);
@@ -176,7 +193,7 @@ const SAMPLE_EVENTS = [
   { type: 'spawn', id: 4, x: -20.5, y: 0, z: 6.5, yaw: -1.571, w0: 0, w1: 6, tac: 1 },
   { type: 'throw', id: 3, kind: 0, projId: 17, x: 1.1, y: 1.5, z: -2.25, vx: -12.34, vy: 4.5, vz: 9.87, fuse: 2.45 },
   { type: 'explode', kind: 0, x: 2.5, y: 0.06, z: 3.5, owner: 3, projId: 17 },
-  { type: 'melee', id: 3, hit: 2, x: 1, y: 1.4, z: 2, surface: -1, victim: 9, kill: true },
+  { type: 'melee', id: 3, hit: 2, x: 1, y: 1.4, z: 2, surface: -1, victim: 9, kill: true, kind: 2 },
   { type: 'reload', id: 3, w: 0, empty: true },
   { type: 'announce', code: 2, team: 0, id: 0 },
   { type: 'streak', id: 3, count: 3, team: 1, sweepUntil: 123456 },
@@ -317,7 +334,7 @@ test('room settings patches', () => {
 
 test('validateClientMessage accepts every well-formed client message and rejects the rest', () => {
   const good = [
-    { t: 'hello', v: 2, build: '1.0.0+abcdef01' },
+    { t: 'hello', v: PROTOCOL_VERSION, build: '1.0.0+abcdef01' },
     { t: 'hello', v: 1 },
     { t: 'createRoom', name: 'Rook', loadout: {}, settings: {} },
     { t: 'createRoom', name: 'Rook' },
@@ -337,6 +354,6 @@ test('validateClientMessage accepts every well-formed client message and rejects
   ];
   for (const m of good) assert.equal(validateClientMessage(m), null, JSON.stringify(m));
   assert.deepEqual(good.map((m) => m.t).filter((t, i, a) => a.indexOf(t) === i).sort(), Object.values(C2S).sort(), 'every C2S type is covered');
-  const bad = [null, {}, { t: 'welcome' }, { t: 'hello' }, { t: 'hello', v: 2, build: 7 }, { t: 'createRoom' }, { t: 'createRoom', name: 'a', settings: 5 }, { t: 'joinRoom', name: 'a' }, { t: 'setTeam', team: 3 }, { t: 'setLoadout' }, { t: 'updateSettings', settings: [] }, { t: 'kick', id: 'x' }, { t: 'chat' }, { t: 'chat', text: 'a', team: 1 }, { t: 'toString' }];
+  const bad = [null, {}, { t: 'welcome' }, { t: 'hello' }, { t: 'hello', v: PROTOCOL_VERSION, build: 7 }, { t: 'createRoom' }, { t: 'createRoom', name: 'a', settings: 5 }, { t: 'joinRoom', name: 'a' }, { t: 'setTeam', team: 3 }, { t: 'setLoadout' }, { t: 'updateSettings', settings: [] }, { t: 'kick', id: 'x' }, { t: 'chat' }, { t: 'chat', text: 'a', team: 1 }, { t: 'toString' }];
   for (const m of bad) assert.notEqual(validateClientMessage(m), null, JSON.stringify(m));
 });

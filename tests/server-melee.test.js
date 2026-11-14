@@ -9,11 +9,11 @@ import { createHarness } from '../server/testkit.js';
 import { resolveMelee } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
-import { PHASE, HIT_KIND, RAY, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, BUTTON, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
+import { PHASE, HIT_KIND, RAY, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, BUTTON, KNIFE_SLOT, MELEE_KIND, PFLAG } from '../shared/constants.js';
 import { CAUSE_IDS, meleeParams } from '../shared/weapons.js';
 import { SURFACE_IDS } from '../shared/materials.js';
 import { createRayHit } from '../shared/sim/world.js';
-import { eyeHeight, chestHeight } from '../shared/pose.js';
+import { eyeHeight, chestHeight, headHeight } from '../shared/pose.js';
 import { yawFromDir, pitchFromDir } from '../shared/math.js';
 
 before(async () => {
@@ -102,26 +102,29 @@ function capture(match, fn) {
 }
 
 /**
- * The first client's player at the start of an open lane, looking down it at
- * the chest of the second client's player `dist` metres along. The target
- * (alive, full health) faces `turn` radians off the attacker's own facing:
- * 0 = its back to the attacker, PI = face to face. Both poses are in the
- * lag-compensation history at `match.time`.
+ * The first client's player at the start of an open lane, the second client's
+ * player (alive, full health) `dist` metres down it.
+ * - `aimY`: the height above the target's feet the attacker looks at (default
+ *   its chest; eyeHeight(0) is level).
+ * - `off`: the attacker then turns its aim this far sideways (radians).
+ * - `turn`: the target faces this far off the lane direction (the way from
+ *   attacker to target): 0 = its back to the attacker, PI = face to face.
+ * Both poses are in the lag-compensation history at `match.time`.
  */
-function duel(h, dist, turn) {
+function duel(h, dist, { turn = Math.PI, aimY = chestHeight(0), off = 0 } = {}) {
   const match = h.match;
   const attacker = h.player(h.clients[0]);
   const target = h.player(h.clients[1]);
   const lane = findLane(match, 9);
   const yaw = yawFromDir(lane.dx, lane.dz);
   place(attacker, lane.x, lane.y, lane.z);
-  attacker.state.yaw = yaw;
-  attacker.state.pitch = pitchFromDir(dist, DROP, 0);
+  attacker.state.yaw = yaw + off;
+  attacker.state.pitch = pitchFromDir(dist, aimY - eyeHeight(0), 0);
   place(target, lane.x + lane.dx * dist, lane.y, lane.z + lane.dz * dist);
   Object.assign(target.state, { alive: true, health: HEALTH_MAX, yaw: yaw + turn });
   match.time += 100;
   match.history.record(match.time, match.players);
-  return { match, attacker, target };
+  return { match, attacker, target, yaw };
 }
 
 /** One strike of `kind` by `attacker` against what is there now. */
@@ -153,7 +156,10 @@ test('a slash deals 55, a stab 150, a quick melee 150', needsSim, () => {
     Object.assign(target.state, { alive: true, health: HEALTH_MAX });
   };
 
-  /** Hold `slot`, wait for free hands, press `button` for one tick: what the attacker's client was sent. */
+  /**
+   * Hold `slot`, wait for free hands, press `button` for one tick: what the attacker's client was
+   * sent, and the public flags the other client saw on the attacker until the strike.
+   */
   function swing(slot, button) {
     const s = attacker.state;
     a.slot = slot;
@@ -161,16 +167,23 @@ test('a slash deals 55, a stab 150, a quick melee 150', needsSim, () => {
     stand();
     a.events.length = 0;
     a.buttons = button;
-    h.tick();
-    a.buttons = 0;
-    h.runUntil(() => a.events.some((e) => e.type === 'melee'), 2);
-    return { kind: s.meleeKind, melee: a.events.find((e) => e.type === 'melee'), hit: a.events.find((e) => e.type === 'hit') };
+    let seen = 0;
+    for (let i = 0; i < 120 && !a.events.some((e) => e.type === 'melee'); i++) {
+      h.tick();
+      a.buttons = 0;
+      const row = b.players.find((p) => p.id === a.id);
+      if (row) seen |= row.flags;
+    }
+    return { kind: s.meleeKind, seen, melee: a.events.find((e) => e.type === 'melee'), hit: a.events.find((e) => e.type === 'hit') };
   }
 
   const quick = swing(0, BUTTON.MELEE);
   const slash = swing(KNIFE_SLOT, BUTTON.FIRE);
   const stab = swing(KNIFE_SLOT, BUTTON.ADS);
   assert.deepEqual([quick.kind, slash.kind, stab.kind], [QUICK, SLASH, STAB], 'V from the gun, fire and ADS on the knife');
+  assert.deepEqual([quick.melee.kind, slash.melee.kind, stab.melee.kind], [QUICK, SLASH, STAB], 'the melee event names the attack');
+  // Others see a stab coming from its first tick: PFLAG.STAB, besides the MELEE every swing shows.
+  assert.deepEqual([quick, slash, stab].map((r) => [(r.seen & PFLAG.MELEE) !== 0, (r.seen & PFLAG.STAB) !== 0]), [[true, false], [true, false], [true, true]]);
   for (const r of [quick, slash, stab]) {
     assert.equal(r.melee.hit, HIT_KIND.PLAYER, `kind ${r.kind}`);
     assert.equal(r.melee.victim, b.id);
@@ -187,7 +200,7 @@ test('a slash deals 55, a stab 150, a quick melee 150', needsSim, () => {
 test('the stab reaches 2.3 m and the slash does not', needsSim, () => {
   const h = live({ humans: 2 });
   // Eye to chest: hypot(2.15, 0.33) = 2.18 m, past the slash's 2.0 and inside the stab's 2.3.
-  const { match, attacker, target } = duel(h, 2.15, Math.PI);
+  const { match, attacker, target } = duel(h, 2.15);
   const misses = [];
   for (const kind of [SLASH, QUICK]) {
     const miss = strike(match, attacker, kind);
@@ -208,7 +221,7 @@ test('the stab reaches 2.3 m and the slash does not', needsSim, () => {
   assert.equal(target.state.alive, false);
 
   // A step further the stab misses too, and its miss ends at 2.3 m.
-  const far = duel(h, 2.45, Math.PI);
+  const far = duel(h, 2.45);
   const long = strike(match, far.attacker, STAB);
   assert.deepEqual(long.map((e) => e.type), ['melee']);
   assert.equal(long[0].hit, HIT_KIND.NONE);
@@ -230,7 +243,7 @@ test("a slash from behind (within 60° of the victim's facing) kills", needsSim,
     [Math.PI, 55, false, 'face to face'],
   ];
   for (const [turn, dmg, kill, label] of cases) {
-    const { match, attacker, target } = duel(h, 1.3, turn);
+    const { match, attacker, target } = duel(h, 1.3, { turn });
     const ev = strike(match, attacker, SLASH);
     assert.equal(ev[0].type, 'melee', label);
     assert.equal(ev[0].hit, HIT_KIND.PLAYER, label);
@@ -241,10 +254,86 @@ test("a slash from behind (within 60° of the victim's facing) kills", needsSim,
   }
   // From behind the stab and the quick melee are as lethal as they are from the front.
   for (const kind of [STAB, QUICK]) {
-    const { match, attacker } = duel(h, 1.3, 0);
+    const { match, attacker } = duel(h, 1.3, { turn: 0 });
     const ev = strike(match, attacker, kind);
     assert.equal(ev[1].dmg, 150, `kind ${kind}`);
     assert.equal(ev[0].kill, true);
+  }
+});
+
+test("a back-stab is decided by where the attacker stands, not where it looks; overlapping bodies have no back", needsSim, () => {
+  const h = live({ humans: 2 });
+  // The target 25 degrees to the side of the aim (inside the slash's 32).
+  const cases = [
+    // The attacker's facing is 50 degrees from the victim's, but the way to the victim is 75: its flank.
+    [{ off: 25 * DEG, turn: 75 * DEG }, 55, 'facings close, the blade at its flank'],
+    // The attacker's facing is 75 degrees from the victim's, but the way to the victim is 50: its back.
+    [{ off: 25 * DEG, turn: -50 * DEG }, 150, 'facings apart, the blade at its back'],
+  ];
+  for (const [opts, dmg, label] of cases) {
+    const { match, attacker } = duel(h, 1.3, { aimY: eyeHeight(0), ...opts });
+    const ev = strike(match, attacker, SLASH);
+    assert.equal(ev[0].hit, HIT_KIND.PLAYER, label);
+    assert.equal(ev[1].dmg, dmg, label);
+  }
+  // Bodies 0.1 m apart, the victim's back to the attacker: still no back-stab. At 0.3 m it is one.
+  for (const [dist, dmg] of [[0.1, 55], [0.3, 150]]) {
+    const { match, attacker } = duel(h, dist, { turn: 0, aimY: eyeHeight(0) });
+    const ev = strike(match, attacker, SLASH);
+    assert.equal(ev[0].hit, HIT_KIND.PLAYER, `${dist} m`);
+    assert.equal(ev[1].dmg, dmg, `${dist} m apart`);
+  }
+});
+
+test("the back-stab reads the victim's facing where the attacker saw it (rewound)", needsSim, () => {
+  const h = live({ humans: 2 });
+  for (const [then, now, dmg, label] of [
+    [0, Math.PI, 150, 'its back was turned when the attacker struck, it has turned round since'],
+    [Math.PI, 0, 55, 'it was facing the attacker, it has turned away since'],
+  ]) {
+    const { match, attacker, target, yaw } = duel(h, 1.3, { turn: then });
+    const seen = match.time;
+    target.state.yaw = yaw + now;
+    match.time += 200;
+    match.history.record(match.time, match.players);
+    attacker.state.meleeKind = SLASH;
+    const ev = capture(match, () => resolveMelee(match, attacker, seen));
+    assert.equal(ev[1].dmg, dmg, label);
+  }
+});
+
+test('every kind hits a standing enemy 0.4, 0.7 and 1.0 m away, aimed level, at the belt or at the head', needsSim, () => {
+  const h = live({ humans: 2 });
+  for (const dist of [0.4, 0.7, 1.0]) {
+    for (const [aimY, where] of [[eyeHeight(0), 'level'], [1.0, 'the belt'], [headHeight(0), 'the head']]) {
+      for (const kind of [QUICK, SLASH, STAB]) {
+        const { match, attacker, target } = duel(h, dist, { aimY });
+        const ev = strike(match, attacker, kind);
+        const label = `kind ${kind}, ${dist} m, aimed at ${where}`;
+        assert.equal(ev[0].hit, HIT_KIND.PLAYER, label);
+        assert.equal(ev[0].victim, target.id, label);
+        assert.equal(ev[1].dmg, meleeParams(kind).damage, label);
+      }
+    }
+  }
+});
+
+test('each kind has its own cone: 15° off the aim all three hit, 22° not the stab, 30° only the slash, 35° none', needsSim, () => {
+  const h = live({ humans: 2 });
+  const expect = [
+    [15, [true, true, true]],
+    [22, [true, true, false]],
+    [30, [false, true, false]],
+    [35, [false, false, false]],
+  ];
+  for (const [deg, want] of expect) {
+    for (const side of [1, -1]) {
+      const got = [QUICK, SLASH, STAB].map((kind) => {
+        const { match, attacker } = duel(h, 1.5, { aimY: eyeHeight(0), off: side * deg * DEG });
+        return strike(match, attacker, kind)[0].hit === HIT_KIND.PLAYER;
+      });
+      assert.deepEqual(got, want, `${side * deg} degrees off: quick, slash, stab`);
+    }
   }
 });
 

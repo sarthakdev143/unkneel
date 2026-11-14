@@ -11,10 +11,10 @@ import {
 } from '../../../shared/constants.js';
 import { defaultRoomSettings } from '../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT, weaponIndex, equipmentIndex, causeIndex, meleeParams } from '../../../shared/weapons.js';
-import { computeDamage, explosionDamage, meleeDamage } from '../../../shared/ballistics.js';
+import { computeDamage, explosionDamage, meleeDamage, meleeTarget } from '../../../shared/ballistics.js';
 import { resetForSpawn, killPlayerState, createPlayerState } from '../../../shared/playerState.js';
 import { chestHeight, headHeight, eyeHeight } from '../../../shared/pose.js';
-import { dirFromAngles, detCos } from '../../../shared/math.js';
+import { dirFromAngles } from '../../../shared/math.js';
 import { createRayHit, createMoveResult } from '../../../shared/sim/world.js';
 import { loadMap, defaultMapId } from '../../../shared/maps/index.js';
 
@@ -40,6 +40,13 @@ export function createOfflineAuthority(g) {
   const ray = createRayHit();
   /** Per-shot damage tally: [dummy, damage, best pellet damage, zone, x, y, z]. */
   const tally = [];
+  /** The knife's candidates (meleeTarget): dummies that can be hurt, their feet, their stance (they stand). */
+  const knife = { index: -1, x: 0, y: 0, z: 0, dist: 0 };
+  const knifeTargets = new Array(MAX_PLAYERS).fill(null);
+  const knifeX = new Float64Array(MAX_PLAYERS);
+  const knifeY = new Float64Array(MAX_PLAYERS);
+  const knifeZ = new Float64Array(MAX_PLAYERS);
+  const knifeCrouch = new Float64Array(MAX_PLAYERS);
   let started = false;
   let nextProjId = 1;
   let spawnIndex = 0;
@@ -244,11 +251,14 @@ export function createOfflineAuthority(g) {
     for (const e of tally) damageDummy(e.d, Math.round(e.dmg), def.id, e.zone, e.x, e.y, e.z, shot.ox, shot.oy, shot.oz);
   }
 
-  /** The knife by the server's rules (CONTRACT 6.4): the attack in `meleeKind`, lethal from behind. */
+  /**
+   * The knife by the server's rules (CONTRACT 6.4): the shared meleeTarget and meleeDamage
+   * against the dummies that can be hurt (standing, where they are: there is no rewind here).
+   */
   function resolveMelee() {
     const s = local();
-    const attack = meleeParams(s.meleeKind);
-    const reach = attack.reach;
+    const kind = s.meleeKind;
+    const reach = meleeParams(kind).reach;
     const ex = s.x;
     const ey = s.y + eyeHeight(s.crouchT);
     const ez = s.z;
@@ -256,31 +266,26 @@ export function createOfflineAuthority(g) {
     const ax = dir.x;
     const ay = dir.y;
     const az = dir.z;
-    const cosCone = detCos(attack.halfAngle);
-    let best = null;
-    let bestD = reach;
+    let n = 0;
     for (const d of dummies) {
       if (!d.alive || !d.enemy || d.prot > 0) continue;
-      const cy = d.y + chestHeight(0);
-      const vx = d.x - ex;
-      const vy = cy - ey;
-      const vz = d.z - ez;
-      const dist = Math.hypot(vx, vy, vz);
-      if (dist > bestD) continue;
-      if (dist > 1e-4 && (vx * ax + vy * ay + vz * az) / dist < cosCone) continue;
-      if (!ctx.world.lineOfSight(ex, ey, ez, d.x, cy, d.z)) continue;
-      best = d;
-      bestD = dist;
+      knifeTargets[n] = d;
+      knifeX[n] = d.x;
+      knifeY[n] = d.y;
+      knifeZ[n] = d.z;
+      n++;
     }
+    const k = meleeTarget(knife, ctx.world, kind, ex, ey, ez, ax, ay, az, knifeX, knifeY, knifeZ, knifeCrouch, n);
+    const best = k >= 0 ? knifeTargets[k] : null;
+    knifeTargets.fill(null, 0, n);
     if (best) {
-      const cy = best.y + chestHeight(0);
-      const amount = meleeDamage(s.meleeKind, s.yaw, best.yaw);
-      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.PLAYER, x: best.x, y: cy, z: best.z, surface: -1, victim: best.id, kill: best.health - amount <= 0 });
-      damageDummy(best, amount, 'knife', ZONE.TORSO, best.x, cy, best.z, ex, ey, ez);
+      const amount = meleeDamage(kind, s.x, s.z, best.x, best.z, best.yaw);
+      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.PLAYER, x: knife.x, y: knife.y, z: knife.z, surface: -1, victim: best.id, kill: best.health - amount <= 0, kind });
+      damageDummy(best, amount, 'knife', ZONE.TORSO, knife.x, knife.y, knife.z, ex, ey, ez);
     } else if (ctx.world.raycast(ex, ey, ez, ax, ay, az, reach, RAY.BULLET, ray)) {
-      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.WORLD, x: ray.x, y: ray.y, z: ray.z, surface: ray.surface, victim: 0, kill: false });
+      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.WORLD, x: ray.x, y: ray.y, z: ray.z, surface: ray.surface, victim: 0, kill: false, kind });
     } else {
-      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.NONE, x: ex + ax * reach, y: ey + ay * reach, z: ez + az * reach, surface: -1, victim: 0, kill: false });
+      emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.NONE, x: ex + ax * reach, y: ey + ay * reach, z: ez + az * reach, surface: -1, victim: 0, kill: false, kind });
     }
   }
 

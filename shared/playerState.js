@@ -288,7 +288,7 @@ export function playerFlags(s, firing) {
   if (s.spawnProt > 0) f |= PFLAG.SPAWN_PROT;
   if (s.switchTimer > 0) f |= PFLAG.SWITCHING;
   if (s.equipPhase === EQUIP_PHASE.COOK || s.equipPhase === EQUIP_PHASE.WINDUP) f |= PFLAG.EQUIP;
-  if (s.meleeTimer > 0) f |= PFLAG.MELEE;
+  if (s.meleeTimer > 0) f |= s.meleeKind === MELEE_KIND.STAB ? PFLAG.MELEE | PFLAG.STAB : PFLAG.MELEE;
   return f;
 }
 

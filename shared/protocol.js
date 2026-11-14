@@ -311,7 +311,7 @@ const EVENT_DEFS = [
   ['spawn', 4, [['id', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['yaw', 'r'], ['w0', 'i'], ['w1', 'i'], ['tac', 'i']]],
   ['throw', 5, [['id', 'i'], ['kind', 'i'], ['projId', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['vx', 'u'], ['vy', 'u'], ['vz', 'u'], ['fuse', 'u']]],
   ['explode', 6, [['kind', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['owner', 'i'], ['projId', 'i']]],
-  ['melee', 7, [['id', 'i'], ['hit', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['surface', 'i'], ['victim', 'i'], ['kill', 'b']]],
+  ['melee', 7, [['id', 'i'], ['hit', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['surface', 'i'], ['victim', 'i'], ['kill', 'b'], ['kind', 'i']]],
   ['reload', 8, [['id', 'i'], ['w', 'i'], ['empty', 'b']]],
   ['announce', 9, [['code', 'i'], ['team', 'i'], ['id', 'i']]],
   ['streak', 10, [['id', 'i'], ['count', 'i'], ['team', 'i'], ['sweepUntil', 'i']]],

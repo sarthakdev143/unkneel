@@ -1,10 +1,12 @@
 // Pure, fully deterministic ballistics helpers used by BOTH the server (truth)
 // and the client (prediction, tracers, crosshair). Nothing here reads global
-// state, allocates in the hot path, or depends on the collision world.
+// state, allocates in the hot path, or imports the collision world (the
+// knife's meleeTarget is handed one for its line-of-sight test).
 
 import { MAX_PEN_PATH, PEN_MIN_DAMAGE_MUL, ZONE, MOVE, SMOKE_BLOCK_FRACTION } from './constants.js';
-import { clamp, clamp01, lerp, smoothstep, hash2, hashToUnit, distPointSegment, detSinCos, TAU, DEG2RAD, RAD2DEG } from './math.js';
+import { clamp, clamp01, lerp, smoothstep, hash2, hashToUnit, distPointSegment, detSinCos, detCos, TAU, DEG2RAD, RAD2DEG } from './math.js';
 import { EQUIPMENT, MELEE, meleeParams } from './weapons.js';
+import { hitboxLayout } from './pose.js';
 
 /** @typedef {import('./types.js').Vec3Like} Vec3Like */
 /** @typedef {import('./types.js').WeaponDef} WeaponDef */
@@ -109,31 +111,110 @@ export function computeDamage(def, dist, zone, penMul) {
 }
 
 // -------------------------------------------------------------- knife -----
+// CONTRACT 6.4. The server (at the rewound poses) and offline mode (against its
+// dummies) resolve every knife strike with these three, so the two cannot drift.
+
+const _layout = { legsTop: 0, torsoTop: 0, headY: 0 };
+const _axis = { x: 0, y: 0, z: 0 };
+
 /**
- * Is a knife hit a back-stab? It is when the attacker's horizontal facing is
- * within 60 degrees of the victim's own (dot >= MELEE.backstabCos): the
- * victim is in the attacker's cone and looking the same way, so it is the
- * victim's back that the blade meets. The server and offline mode both call
- * this; it reads only the two yaws (pitch plays no part).
- * @param {number} attackerYaw @param {number} victimYaw radians, any range
+ * The point of a body's axis nearest an aim ray. The axis is the vertical
+ * segment at (x, z) from `bottom` to `top` (absolute heights: the top of the
+ * legs to the head centre); the ray starts at the eye and runs along the unit
+ * direction (dx, dy, dz), forwards only. Closest points of a segment and a
+ * ray: the unconstrained line-to-line height, clamped to the segment, then the
+ * ray parameter for it, clamped to the ray (and the height again for that).
+ * @param {{x:number, y:number, z:number}} out
+ * @returns {typeof out}
  */
-export function isBackstab(attackerYaw, victimYaw) {
-  detSinCos(attackerYaw, _sc);
-  const ax = -_sc[0];
-  const az = -_sc[1];
+export function meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top) {
+  const px = x - ex;
+  const pz = z - ez;
+  const hh = dx * dx + dz * dz;
+  // Where the aim passes the axis horizontally (looking straight up or down: at the eye).
+  const t = hh > 1e-12 ? (dx * px + dz * pz) / hh : 0;
+  let y = clamp(ey + t * dy, bottom, top);
+  // That axis point projected back onto the ray; behind the eye it is the eye itself.
+  if (dx * px + dy * (y - ey) + dz * pz < 0) y = clamp(ey, bottom, top);
+  out.x = x;
+  out.y = y;
+  out.z = z;
+  return out;
+}
+
+/**
+ * The target of one knife strike of `kind` (meleeParams: reach, halfAngle):
+ * among `count` candidate bodies (feet at xs/ys/zs[k], stance crouchTs[k]),
+ * the nearest whose axis point nearest the aim (meleeAxisPoint, legs top to
+ * head centre at that crouchT) is within the reach of the eye and inside the
+ * cone about the aim (dot >= detCos(halfAngle)), with a clear line to it.
+ * Writes `out.index` (-1: nobody), and for a target the point and distance.
+ * @param {{index:number, x:number, y:number, z:number, dist:number}} out
+ * @param {{lineOfSight(ax:number, ay:number, az:number, bx:number, by:number, bz:number):boolean}} world
+ * @param {number} kind MELEE_KIND.*
+ * @param {number} ex @param {number} ey @param {number} ez the attacker's eye
+ * @param {number} dx @param {number} dy @param {number} dz the unit aim direction
+ * @param {ArrayLike<number>} xs @param {ArrayLike<number>} ys @param {ArrayLike<number>} zs @param {ArrayLike<number>} crouchTs
+ * @param {number} count
+ * @returns {number} out.index
+ */
+export function meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count) {
+  const attack = meleeParams(kind);
+  const cosCone = detCos(attack.halfAngle);
+  let best = -1;
+  let bestD = attack.reach;
+  for (let k = 0; k < count; k++) {
+    hitboxLayout(_layout, crouchTs[k]);
+    meleeAxisPoint(_axis, ex, ey, ez, dx, dy, dz, xs[k], zs[k], ys[k] + _layout.legsTop, ys[k] + _layout.headY);
+    const vx = _axis.x - ex;
+    const vy = _axis.y - ey;
+    const vz = _axis.z - ez;
+    const d = Math.sqrt(vx * vx + vy * vy + vz * vz);
+    if (d > bestD) continue;
+    if (d > 1e-4 && (vx * dx + vy * dy + vz * dz) / d < cosCone) continue;
+    if (!world.lineOfSight(ex, ey, ez, _axis.x, _axis.y, _axis.z)) continue;
+    best = k;
+    bestD = d;
+    out.x = _axis.x;
+    out.y = _axis.y;
+    out.z = _axis.z;
+  }
+  out.index = best;
+  out.dist = best >= 0 ? bestD : 0;
+  return best;
+}
+
+/**
+ * Is a knife hit a back-stab? It is when the horizontal way from the attacker
+ * (ax, az) to the victim (vx, vz) is within 60 degrees of the victim's own
+ * facing (dot >= MELEE.backstabCos), so the blade meets its back, and the two
+ * are at least MELEE.backstabMinDist apart (overlapping bodies have no back to
+ * come from). Where the attacker looks plays no part; neither does pitch.
+ * @param {number} ax @param {number} az attacker position
+ * @param {number} vx @param {number} vz victim position (rewound, on the server)
+ * @param {number} victimYaw radians, any range (rewound, on the server)
+ */
+export function isBackstab(ax, az, vx, vz, victimYaw) {
+  const wx = vx - ax;
+  const wz = vz - az;
+  const d = Math.sqrt(wx * wx + wz * wz);
+  if (!(d >= MELEE.backstabMinDist)) return false;
   detSinCos(victimYaw, _sc);
-  return ax * -_sc[0] + az * -_sc[1] >= MELEE.backstabCos;
+  return (wx * -_sc[0] + wz * -_sc[1]) / d >= MELEE.backstabCos;
 }
 
 /**
  * Damage of one knife hit (CONTRACT 6.4): the attack kind's own number
  * (meleeParams), raised to the quick melee's lethal MELEE.damage for a
- * back-stab, so every kind kills from behind.
- * @param {number} kind MELEE_KIND.* (PlayerState.meleeKind) @param {number} attackerYaw @param {number} victimYaw
+ * back-stab (isBackstab), so every kind kills from behind.
+ * @param {number} kind MELEE_KIND.* (PlayerState.meleeKind)
+ * @param {number} ax @param {number} az attacker position
+ * @param {number} vx @param {number} vz victim position
+ * @param {number} victimYaw
  */
-export function meleeDamage(kind, attackerYaw, victimYaw) {
+export function meleeDamage(kind, ax, az, vx, vz, victimYaw) {
   const damage = meleeParams(kind).damage;
-  return isBackstab(attackerYaw, victimYaw) ? Math.max(damage, MELEE.damage) : damage;
+  return isBackstab(ax, az, vx, vz, victimYaw) ? Math.max(damage, MELEE.damage) : damage;
 }
 
 // -------------------------------------------------------- penetration -----

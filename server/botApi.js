@@ -6,6 +6,7 @@
 import { RAY } from '../shared/constants.js';
 import { segmentBlockedBySmoke } from '../shared/ballistics.js';
 import { getEyePos, chestHeight, headHeight } from '../shared/pose.js';
+import { heldWeaponId } from '../shared/playerState.js';
 
 /** What a brain that has nothing to say returns. */
 export const IDLE_INPUT = Object.freeze({ buttons: 0, yaw: 0, pitch: 0, slot: 0 });
@@ -109,7 +110,7 @@ export function createBotApi(match) {
         v.pitch = s.pitch;
         v.crouchT = s.crouchT;
         v.health = s.health;
-        v.weaponId = s.weapons[s.slot];
+        v.weaponId = heldWeaponId(s);
         v.protected = s.spawnProt > 0;
         v.firing = match.time < p.firingUntil;
         n++;

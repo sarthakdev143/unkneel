@@ -216,7 +216,7 @@ export function createServerEvents(g) {
         return;
       }
       case 'melee':
-        if (emit) bus.emit(EV.MELEE, { playerId: ev.id, local: ev.id === you, hit: ev.hit, x: ev.x, y: ev.y, z: ev.z, surface: surfaceId(ev.surface), victimId: ev.victim, kill: ev.kill === true });
+        if (emit) bus.emit(EV.MELEE, { playerId: ev.id, local: ev.id === you, hit: ev.hit, x: ev.x, y: ev.y, z: ev.z, surface: surfaceId(ev.surface), victimId: ev.victim, kill: ev.kill === true, kind: ev.kind });
         return;
       case 'reload': {
         if (!emit || ev.id === you) return;
