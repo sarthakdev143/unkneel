@@ -86,6 +86,90 @@
   text-align: right;
   text-transform: uppercase;
 }
+/* The Crosshair tab. The preview row stays at the top of the scroll area while the rows pass under it. */
+.sh-settings__row--sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bl-color-panel-solid);
+  box-shadow: 0 calc(8 * var(--u)) calc(10 * var(--u)) calc(-6 * var(--u)) rgba(0, 0, 0, 0.55);
+}
+.sh-settings__row--color,
+.sh-settings__row--grid {
+  grid-template-columns: minmax(0, 1fr) calc(440 * var(--u));
+}
+/* Ten styles: two rows of five. */
+.sh-settings__row--grid .bl-seg {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: auto;
+}
+.sh-settings__row--grid .bl-seg__opt {
+  min-height: calc(32 * var(--u));
+  padding: 0 var(--bl-space-2);
+}
+.sh-xhair {
+  /* The component never sets its own scale: one design px and the 2px line weight, unscaled. */
+  --xh-px: 1px;
+  --xh-line: 2px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--bl-space-2);
+  width: 100%;
+}
+.sh-xhair__plate {
+  position: relative;
+  height: 112px;
+  overflow: hidden;
+  border-radius: var(--bl-radius-1);
+}
+.sh-xhair__plate--light {
+  background: #d8d2c4;
+}
+.sh-xhair__plate--dark {
+  background: #1a1d21;
+}
+.sh-xhair__plate .bl-xhair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+.sh-settings__row--stack .sh-settings__control.sh-code {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--bl-space-2);
+}
+.sh-code__line {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-3);
+}
+.sh-code__line .bl-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--bl-font-mono);
+}
+.sh-colorpick {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-3);
+  width: 100%;
+}
+.sh-colorpick > .bl-seg {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sh-swatch {
+  flex: none;
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  padding: 0;
+  border: var(--bl-rule) solid var(--bl-color-rule);
+  background: none;
+  cursor: pointer;
+}
 .sh-settings__reset {
   display: flex;
   align-items: center;

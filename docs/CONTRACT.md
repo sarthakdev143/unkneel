@@ -4109,7 +4109,7 @@ is under them). It loads on its own and fades in; a screen without it keeps its 
 
 Panels (modal, over the current screen; open one at a time): `loadout` (weapon lists with stat
 bars from `WeaponDef.ui`, presets, tactical choice, live 3D preview through
-`ctx.engine.setPreview` with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings`,
+`ctx.engine.setPreview` with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings` (tabs Controls, Crosshair, Video, Audio; the Crosshair tab has a live preview, the crosshair code and Scope surround),
 `controls` (from `ctx.input.getBindings()`), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
 MATCH), `join`. Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits

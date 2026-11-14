@@ -4,11 +4,20 @@
 
 import { EV } from '../../../../shared/events.js';
 import { h, setText } from './dom.js';
-import { button, slider, toggle, segmented, tabs } from './controls.js';
+import { button, slider, toggle, segmented, tabs, textField } from './controls.js';
 import { dialog } from './frame.js';
 import { SETTING_NOTES } from './copy.js';
+import { CROSSHAIR_KEYS, CROSSHAIR_COLORS, readCrosshair, encodeCrosshair, crosshairColorHex } from '../../../../shared/crosshair.js';
+import { createCrosshairPreview } from './crosshairPreview.js';
+import { applyCrosshairCode, copyCrosshairCode } from './crosshairCode.js';
 
 const percent = (n) => `${Math.round(n * 100)}%`;
+const px = (n) => `${n} px`;
+const COLOR_OPTIONS = Object.keys(CROSSHAIR_COLORS).map((name) => ({ value: name, label: name.charAt(0).toUpperCase() + name.slice(1) }));
+const STYLE_OPTIONS = [
+  ['auto', 'Auto'], ['dot', 'Dot'], ['plus', 'Plus'], ['plusdot', 'Plus + dot'], ['t', 'T'], ['x', 'X'],
+  ['circle', 'Circle'], ['circledot', 'Circle + dot'], ['chevron', 'Chevron'], ['brackets', 'Brackets'],
+].map(([value, label]) => ({ value, label }));
 const HOLD_TOGGLE = [
   { value: false, label: 'Hold' },
   { value: true, label: 'Toggle' },
@@ -27,6 +36,7 @@ const SOUND_CHECK = [
 
 const TABS = [
   { id: 'controls', label: 'Controls' },
+  { id: 'crosshair', label: 'Crosshair' },
   { id: 'video', label: 'Video' },
   { id: 'audio', label: 'Audio' },
 ];
@@ -40,6 +50,23 @@ const ROWS = {
     { key: 'adsToggle', label: 'Aim', type: 'choice', options: HOLD_TOGGLE },
     { key: 'crouchToggle', label: 'Crouch', type: 'choice', options: HOLD_TOGGLE },
     { key: 'sprintToggle', label: 'Sprint', type: 'choice', options: [{ value: false, label: 'Hold' }, { value: true, label: 'Tap' }] },
+  ],
+  crosshair: [
+    { key: 'crosshairPreview', label: 'Preview', type: 'xhair-preview' },
+    { key: 'crosshairStyle', label: 'Style', type: 'choice', grid: true, options: STYLE_OPTIONS },
+    { key: 'crosshairColor', label: 'Colour', type: 'color' },
+    { key: 'crosshairSize', label: 'Size', type: 'slider', min: 1, max: 20, step: 1, format: px },
+    { key: 'crosshairThickness', label: 'Thickness', type: 'slider', min: 1, max: 6, step: 1, format: px },
+    { key: 'crosshairGap', label: 'Gap', type: 'slider', min: 0, max: 20, step: 1, format: px },
+    { key: 'crosshairDynamic', label: 'Dynamic gap', type: 'toggle' },
+    { key: 'crosshairOutline', label: 'Outline', type: 'toggle' },
+    { key: 'crosshairOutlineOpacity', label: 'Outline opacity', type: 'slider', min: 0, max: 1, step: 0.05, format: percent },
+    { key: 'crosshairDot', label: 'Centre dot', type: 'toggle' },
+    { key: 'crosshairDotSize', label: 'Dot size', type: 'slider', min: 1, max: 8, step: 1, format: px },
+    { key: 'crosshairOpacity', label: 'Opacity', type: 'slider', min: 0.1, max: 1, step: 0.05, format: percent },
+    { key: 'crosshairHitColor', label: 'Hit marker colour', type: 'color' },
+    { key: 'crosshairCode', label: 'Crosshair code', type: 'code' },
+    { key: 'scopeSurround', label: 'Scope surround', type: 'slider', min: 0, max: 0.8, step: 0.05, format: percent },
   ],
   video: [
     { key: 'quality', label: 'Graphics quality', type: 'choice', wide: true, options: ['auto', 'low', 'medium', 'high', 'ultra'].map((q) => ({ value: q, label: q })) },
@@ -67,6 +94,69 @@ export function createSettingsPanel(ctx, shell) {
   const controls = {};
   const groups = {};
   let armedTimer = null;
+  const preview = createCrosshairPreview();
+  /** The read-only field of the crosshair code, once its row is built. */
+  let codeOut = null;
+  const readXhair = () => readCrosshair((key) => ctx.settings.get(key));
+  /** The preview and the code follow the crosshair settings. */
+  function refreshCrosshair() {
+    const values = readXhair();
+    preview.update(values);
+    if (codeOut) codeOut.value = encodeCrosshair(values);
+  }
+
+  const textBlock = (row) => h('div.sh-settings__text', null, [h('span.sh-settings__label', { text: row.label }), h('span.sh-settings__note', { text: SETTING_NOTES[row.key] || '' })]);
+
+  /** A crosshair colour: the six presets and a custom colour picker. */
+  function colorControl(row) {
+    const seg = segmented({ options: COLOR_OPTIONS, value: ctx.settings.get(row.key), label: row.label, onChange: (v) => set(row.key, v) });
+    const input = h('input.sh-swatch', { type: 'color', 'aria-label': 'Custom', title: 'Custom colour' });
+    input.value = crosshairColorHex(ctx.settings.get(row.key));
+    input.addEventListener('input', () => set(row.key, input.value));
+    return {
+      el: h('div.sh-colorpick', null, [seg.el, input]),
+      set(v) {
+        seg.set(v);
+        input.value = crosshairColorHex(v);
+      },
+    };
+  }
+
+  /** The crosshair code: copy yours, apply a friend's. */
+  function codeRow(row) {
+    codeOut = textField({ label: 'Your crosshair code', cls: 'sh-code__field' });
+    codeOut.readOnly = true;
+    codeOut.value = encodeCrosshair(readXhair());
+    const copy = button('Copy', {
+      size: 'sm',
+      icon: 'copy',
+      sound: 'click',
+      onClick: async () => {
+        if (await copyCrosshairCode(codeOut.value, globalThis.navigator?.clipboard)) shell.toast('Crosshair code copied.', 'info');
+        else {
+          codeOut.select();
+          shell.toast('Select the code and press Ctrl+C to copy it.', 'info');
+        }
+      },
+    });
+    const apply = () => {
+      if (applyCrosshairCode(paste.value, set)) {
+        paste.value = '';
+        shell.toast('Crosshair applied.', 'info');
+      } else {
+        paste.classList.add('is-invalid');
+        shell.toast('That is not a crosshair code.', 'error');
+      }
+    };
+    const paste = textField({ label: 'Paste a crosshair code', placeholder: 'BL1-...', maxLength: 64, cls: 'sh-code__field', onEnter: apply });
+    return h('div.sh-settings__row.sh-settings__row--stack', null, [
+      textBlock(row),
+      h('div.sh-settings__control.sh-code', null, [
+        h('div.sh-code__line', null, [codeOut, copy]),
+        h('div.sh-code__line', null, [paste, button('Apply', { size: 'sm', sound: 'click', onClick: apply })]),
+      ]),
+    ]);
+  }
 
   function buildRow(row) {
     let control;
@@ -87,7 +177,14 @@ export function createSettingsPanel(ctx, shell) {
         h('div.sh-settings__control.sh-settings__previews', null, list),
       ]);
     }
-    if (row.type === 'slider') {
+    if (row.type === 'xhair-preview') {
+      // Not a setting: the live crosshair, kept in view at the top of the tab while the rows scroll.
+      return h('div.sh-settings__row.sh-settings__row--sticky', null, [textBlock(row), h('div.sh-settings__control', null, [preview.el])]);
+    }
+    if (row.type === 'code') return codeRow(row);
+    if (row.type === 'color') {
+      control = colorControl(row);
+    } else if (row.type === 'slider') {
       control = slider({ min: row.min, max: row.max, step: row.step, value: ctx.settings.get(row.key), label: row.label, format: row.format, onInput: (n) => set(row.key, n) });
     } else if (row.type === 'toggle') {
       state = h('span.sh-settings__state');
@@ -111,7 +208,8 @@ export function createSettingsPanel(ctx, shell) {
       control = segmented({ options: row.options, value: ctx.settings.get(row.key), label: row.label, onChange: (v) => set(row.key, v) });
     }
     controls[row.key] = control;
-    return h(`div.sh-settings__row${row.wide ? '.sh-settings__row--wide' : ''}`, null, [
+    const mod = row.type === 'color' ? '.sh-settings__row--color' : row.grid ? '.sh-settings__row--grid' : row.wide ? '.sh-settings__row--wide' : '';
+    return h(`div.sh-settings__row${mod}`, null, [
       h('div.sh-settings__text', null, [h('span.sh-settings__label', { text: row.label }), h('span.sh-settings__note', { text: SETTING_NOTES[row.key] || '' })]),
       h('div.sh-settings__control', null, [control.el]),
     ]);
@@ -158,6 +256,7 @@ export function createSettingsPanel(ctx, shell) {
 
   function sync() {
     for (const key of Object.keys(controls)) controls[key].set(ctx.settings.get(key));
+    refreshCrosshair();
   }
 
   const view = dialog({
@@ -173,6 +272,7 @@ export function createSettingsPanel(ctx, shell) {
 
   const off = ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
     if (controls[p.key]) controls[p.key].set(p.value);
+    if (CROSSHAIR_KEYS.includes(p.key)) refreshCrosshair();
   });
 
   return {
