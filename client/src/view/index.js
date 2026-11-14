@@ -24,7 +24,7 @@ import { createWeaponRig } from './weaponRig.js';
 import { createSample, sampleState, ACT } from './sample.js';
 import { createLayers } from './layers.js';
 import { createRecoil } from './recoil.js';
-import { createActions, knifeElbow, knifeBlade, knifeTrailWindow, KNIFE_FINISH_TIME } from './actions.js';
+import { createActions, knifeElbow, knifeBlade, knifeTrailWindow, KNIFE_FINISH_TIME, KNIFE_PIVOT } from './actions.js';
 import { createActionPose, resetActionPose, createCrossFade } from './choreo.js';
 import { createSpentCases } from './spentCases.js';
 import { createHitStop } from './hitStop.js';
@@ -280,7 +280,7 @@ export function createViewmodel() {
     );
     quatFromYXZ(knifeXf.q, layers.rot.x, layers.rot.y, layers.rot.z).multiply(q2);
     // x -> q (x - pivot) + pivot + offsets
-    pv.fromArray(t.pivot);
+    pv.fromArray(KNIFE_PIVOT);
     knifeXf.p.copy(pv).applyQuaternion(knifeXf.q).negate().add(pv).add(layers.pos);
     knifeXf.p.x += t.sprint.p[0] * sp + t.tacSprint.p[0] * tc + t.slide.p[0] * sl;
     knifeXf.p.y += t.sprint.p[1] * sp + t.tacSprint.p[1] * tc + t.slide.p[1] * sl;

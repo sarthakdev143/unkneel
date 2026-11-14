@@ -141,14 +141,13 @@ const WEAPON = {
  * The knife in the hands (weapon 3, which has no WeaponDef): the right hand holds it, the left
  * waits at the belt out of sight. The poses themselves are the knife tracks of actions.js; this
  * is what the rig around them needs. `sprint` and `slide` are added to the knife's frame about
- * `pivot` (the grip of the idle hold) like a gun's stance poses (degrees: pitch up, yaw left,
- * roll counter-clockwise).
+ * the grip of the idle hold (actions.js KNIFE_PIVOT) like a gun's stance poses (degrees: pitch
+ * up, yaw left, roll counter-clockwise).
  */
 export const KNIFE_TUNE = Object.freeze({
   /** Mass the motion layers feel (kg): a knife and a hand, light and quick. */
   weight: 1,
-  pivot: [0.15, -0.2, -0.38],
-  sprint: { p: [0.02, -0.07, 0.07], r: [-28, 12, 14] },
+  sprint: { p: [0.025, -0.03, 0.04], r: [-14, 10, 12] },
   tacSprint: { p: [0, 0.04, 0], r: [16, -6, -6] },
   slide: { p: [-0.02, -0.03, 0.03], r: [4, 6, 18] },
   /** Camera-space points the forearms aim at (the right one follows the hand, actions.js knifeElbow), and the shoulders. */

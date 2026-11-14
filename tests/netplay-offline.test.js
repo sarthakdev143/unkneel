@@ -271,7 +271,8 @@ test('offline: a knife hit kicks the camera toward the slash; a miss does not', 
       const cam = o.exec('game.cam');
       const v = game.getLocalView();
       pitch = Math.max(pitch, ((cam.pitch - v.pitch) * 180) / Math.PI);
-      yaw = Math.abs(yaw) > Math.abs(cam.yaw - v.yaw) ? yaw : ((cam.yaw - v.yaw) * 180) / Math.PI;
+      const y = ((cam.yaw - v.yaw) * 180) / Math.PI;
+      if (Math.abs(y) > Math.abs(yaw)) yaw = y;
     }
     o.run(40);
     assert.equal(h.names().slice(before).filter((n) => n === EV.MELEE).length, 1, 'one strike');

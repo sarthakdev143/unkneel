@@ -129,6 +129,8 @@ export const KNIFE_TRAIL_INNER = Object.freeze([0, -0.003, -0.21]);
 
 /** The ready hold: low at the right, the blade standing up and forward toward the middle, the edge out. */
 const HOLD = [0.15, -0.186, -0.38, -0.4, 0.74, -0.54, 0.45, 0.52, 0.73];
+/** The grip of the hold: what the motion layers and the stance poses turn the knife about (index.js). */
+export const KNIFE_PIVOT = Object.freeze(HOLD.slice(0, 3));
 /** A pose relative to the hold: offsets of the grip, then the blade and spine directions. */
 const near = (dx, dy, dz, b, s) => [HOLD[0] + dx, HOLD[1] + dy, HOLD[2] + dz, ...(b || HOLD.slice(3, 6)), ...(s || HOLD.slice(6, 9))];
 
@@ -216,7 +218,7 @@ export const KNIFE_CONTACT = Object.freeze({
 });
 /** Seconds of each attack (sim clock) during which the blade leaves a trail: from the cut to the end of the follow-through. */
 const TRAIL_WINDOW = {
-  [MELEE_KIND.SLASH]: [SL.strikeDelay * 0.72, SL.strikeDelay + 0.1],
+  [MELEE_KIND.SLASH]: [SL.strikeDelay * 0.8, SL.strikeDelay + 0.1],
   [MELEE_KIND.STAB]: [ST.strikeDelay * 0.88, ST.strikeDelay + 0.07],
 };
 

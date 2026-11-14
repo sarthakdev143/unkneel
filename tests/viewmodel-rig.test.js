@@ -12,7 +12,7 @@ import { MapBuilder } from '../shared/maps/builder.js';
 import { WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { KNIFE_SLOT } from '../shared/constants.js';
 import { createViewmodel } from '../client/src/view/index.js';
-import { createDriver } from '../client/src/view/dev/driver.js';
+import { createDriver, SCRIPTS } from '../client/src/view/dev/driver.js';
 import { createWeaponRig } from '../client/src/view/weaponRig.js';
 import { frame, frameMul } from '../client/src/view/mathx.js';
 
@@ -103,7 +103,7 @@ test('the knife is rigid in the fist and takes turns with the weapon', { skip },
   vm.dispose();
 });
 
-test('with the knife out the gun is holstered, the knife sits rigid in the right fist outside the draw flip, and the trail draws only during an attack', { skip }, () => {
+test('the knife sits rigid in the right fist outside the draw flip, and the trail draws only during an attack', { skip }, () => {
   const { driver, vm, rig } = stage('kr7', 'knife_combo');
   const first = new THREE.Vector3();
   const local = new THREE.Vector3();
@@ -143,6 +143,56 @@ test('with the knife out the gun is holstered, the knife sits rigid in the right
   assert.ok(trailFrames > 8, `the trail was drawn for ${trailFrames} ticks`);
   assert.ok(most <= 12, `at most ${most} draw calls`);
   vm.dispose();
+});
+
+test('the gun goes away for the knife and comes back for itself: knife, gun, knife', { skip }, () => {
+  const { driver, vm, rig } = stage('kr7', 'knife_switch');
+  let gunUp = 0;
+  let knifeUp = 0;
+  driver.stepTo(2.6, (dt, fr) => {
+    vm.update(dt, fr);
+    const st = driver.state;
+    const model = rig.children.find((c) => c.name === 'viewmodel-weapon:kr7');
+    const knife = rig.children.find((c) => c.name === 'prop:knife');
+    if (st.switchTimer > 0) return;
+    if (st.slot === KNIFE_SLOT) {
+      knifeUp++;
+      assert.ok(knife && knife.visible, 'the knife is in the hand');
+      if (model) assert.equal(model.visible, false, 'the gun is holstered while the knife is out');
+    } else {
+      gunUp++;
+      assert.ok(model && model.visible, 'the gun is up');
+      assert.ok(!knife || !knife.visible, 'and the knife is put away');
+    }
+  });
+  assert.ok(gunUp > 10 && knifeUp > 30, `the gun was up ${gunUp} ticks, the knife ${knifeUp}`);
+  assert.ok(rig.children.some((c) => c.name === 'viewmodel-weapon:kr7'), 'the gun was built and shown in between');
+  vm.dispose();
+});
+
+test('every knife script poses finitely, inside the draw budget and never near the eye (the stance poses included)', { skip }, () => {
+  const tip = new THREE.Vector3();
+  const pommel = new THREE.Vector3();
+  for (const script of SCRIPTS.filter((s) => s.startsWith('knife_'))) {
+    const { driver, vm, rig } = stage('kr7', script);
+    let shown = 0;
+    driver.stepTo(3, (dt, fr) => {
+      vm.update(dt, fr);
+      assert.ok(vm._dev.stats().calls <= 12, `${script}: ${vm._dev.stats().calls} draw calls`);
+      for (const side of [0, 1]) {
+        const p = rig.getObjectByName(`arm${side}:2`).position;
+        assert.ok(Number.isFinite(p.x + p.y + p.z), `${script}: hand ${side} finite`);
+      }
+      const knife = rig.children.find((c) => c.name === 'prop:knife');
+      if (!knife || !knife.visible) return;
+      shown++;
+      tip.set(0, 0.003, -0.236).applyQuaternion(knife.quaternion).add(knife.position);
+      pommel.set(0, 0, 0.066).applyQuaternion(knife.quaternion).add(knife.position);
+      assert.ok(-tip.z > 0.12 && -pommel.z > 0.12 && -knife.position.z > 0.12, `${script} at ${driver.time.toFixed(2)} s: the knife comes within 12 cm of the eye`);
+    });
+    assert.ok(shown > 30, `${script}: the knife was drawn for ${shown} ticks`);
+    vm.dispose();
+  }
 });
 
 test('a confirmed knife hit holds the blade for 55 ms, a kill twists it out, a miss just follows through', { skip }, () => {
