@@ -124,6 +124,7 @@ function createClient(manager, name) {
 export function createHarness({ humans = 2, settings = {}, bots = null, start = true, seed = 20261111, accounts = null } = {}) {
   const clock = { t: 5000 };
   const manager = new RoomManager({ now: () => clock.t, bots, random: mulberry32(seed), accounts });
+  if (accounts) accounts.onIdentityChanged = (conn) => manager.refreshPlayer(conn);
   // Keep the clock a hair ahead of the loop so every simulated tick steps exactly once
   // (adding 1000 / 60 repeatedly does not land on the same doubles as the loop's own sum).
   clock.t += 0.01;

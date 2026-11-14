@@ -45,6 +45,10 @@ export const C2S = Object.freeze({
   LOADED: 'loaded',
   INPUT: 'input',
   PING: 'ping',
+  EQUIP: 'equip',
+  SAVE_LOADOUT: 'saveLoadout',
+  SET_READY: 'setReady',
+  PLAY_AGAIN: 'playAgain',
 });
 /** Server -> client message types. */
 export const S2C = Object.freeze({
@@ -604,6 +608,10 @@ const CLIENT_CHECKS = {
   [C2S.LOADED]: () => null,
   [C2S.INPUT]: (m) => (Array.isArray(m.cmds) && m.cmds.length >= 1 && m.cmds.length <= MAX_CMDS_PER_MESSAGE ? null : 'cmds: 1..8 expected'),
   [C2S.PING]: (m) => (Number.isFinite(m.clientTime) ? null : 'clientTime: missing'),
+  [C2S.EQUIP]: (m) => (typeof m.kind !== 'string' ? 'kind: string required' : typeof m.id !== 'string' ? 'id: string required' : null),
+  [C2S.SAVE_LOADOUT]: (m) => (!Number.isInteger(m.slot) ? 'slot: integer required' : !isObj(m.loadout) ? 'loadout: object required' : null),
+  [C2S.SET_READY]: (m) => (typeof m.ready === 'boolean' ? null : 'ready: boolean required'),
+  [C2S.PLAY_AGAIN]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.loadout !== undefined && !isObj(m.loadout) ? 'loadout: object expected' : null),
 };
 
 /**

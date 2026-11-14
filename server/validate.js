@@ -14,6 +14,9 @@ const RAW_CODE_MAX = Math.max(64, ROOM_CODE_LENGTH);
 const ID_MAX = 64;
 /** A guest token is `g.<32 hex>.<43 base64url>`; anything longer is not one. */
 const GUEST_TOKEN_MAX = 200;
+const EQUIP_KINDS = new Set(['camo', 'card', 'title']);
+/** Loadout slots an account can ever have (shared/progression.js loadoutSlotsFor). */
+const LOADOUT_SLOTS_MAX = 3;
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v, max) => typeof v === 'string' && v.length <= max;
@@ -56,6 +59,10 @@ const CHECKS = {
   [C2S.UPDATE_SETTINGS]: (m) => checkSettings(m.settings),
   [C2S.KICK]: (m) => (isInt(m.id, 1, 255) ? null : 'id: 1..255 expected'),
   [C2S.CHAT]: (m) => (isStr(m.text, RAW_CHAT_MAX) ? null : 'text: too long'),
+  [C2S.EQUIP]: (m) => (!EQUIP_KINDS.has(m.kind) ? 'kind: camo, card or title' : isStr(m.id, ID_MAX) ? null : 'id: too long'),
+  [C2S.SAVE_LOADOUT]: (m) => (!isInt(m.slot, 0, LOADOUT_SLOTS_MAX - 1) ? 'slot: 0..2 expected' : !isObj(m.loadout) ? 'loadout: object required' : checkLoadout(m.loadout)),
+  [C2S.SET_READY]: (m) => (typeof m.ready === 'boolean' ? null : 'ready: boolean expected'),
+  [C2S.PLAY_AGAIN]: (m) => checkName(m) || checkLoadout(m.loadout),
 };
 
 /**

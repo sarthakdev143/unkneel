@@ -95,6 +95,8 @@ export async function startServer({
     log.warn(`bots module unavailable (${err && err.message}); bots will stand still`);
   }
   const rooms = new RoomManager({ bots, log, accounts });
+  // A sign-in or an equip changes a lobby card: the room is re-sent (6.7).
+  if (accounts) accounts.onIdentityChanged = (conn) => rooms.refreshPlayer(conn);
   let listeningPort = port;
   const proxyTrust = parseProxyTrust(trustProxy, proxyHops);
   const routes = accounts ? createAccountRoutes(accounts, { proxyTrust, production: !!accounts.production, log }) : null;

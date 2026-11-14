@@ -629,6 +629,13 @@
  * @property {Loadout} loadout
  * @property {number} ping      ms (0 for bots)
  * @property {boolean} loaded   in a running match and finished loading the map
+ * @property {number} level     the player's level (0 for bots, 1 for a human without an account record)
+ * @property {string} title     the equipped title's display name, '' = none (guests never have one)
+ * @property {string} card      the equipped player-card id, 'card_basic' by default
+ * @property {string} camo      the equipped camo id, 'stock' by default
+ * @property {boolean} supporter supported the game (the Supporter badge)
+ * @property {boolean} guest    a human playing without an account
+ * @property {boolean} ready    ready for the next match (lobby / end screen); cleared when a match starts
  */
 /**
  * @typedef {Object} RoomState  full lobby state, re-sent on every change

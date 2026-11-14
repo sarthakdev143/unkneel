@@ -11,6 +11,8 @@
 import { join } from 'node:path';
 import { SILENT_LOG } from '../log.js';
 import { S2C } from '../../shared/protocol.js';
+import { ERR } from '../../shared/constants.js';
+import { sanitizeLoadout } from '../../shared/loadouts.js';
 import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor, unlocksBetween } from '../../shared/progression.js';
 import { openStore } from './store.js';
 import {
@@ -44,6 +46,12 @@ export const INVITEE_BONUS_DAYS = 7;
 export const REFERRAL_SHARED_MATCHES = 3;
 /** Days a block of qualified friends adds. */
 const REFERRAL_BLOCK_DAYS = 30;
+
+/** The lobby card of a human the store knows nothing about. */
+const PLAIN_CARD = Object.freeze({ level: 1, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: true });
+const EQUIP_KINDS = new Set(['camo', 'card', 'title']);
+const SLOT_LEVELS = [1, 5, 15];
+const notAllowed = (message) => ({ code: ERR.NOT_ALLOWED, message });
 
 const DEFAULT_EQUIPPED = Object.freeze({ camo: 'stock', card: 'card_basic', title: '' });
 
@@ -281,6 +289,15 @@ export function createAccounts({
     });
   }
 
+  /** Tell the rooms a socket's card changed (they re-broadcast). */
+  function identityChanged(conn) {
+    try {
+      accounts.onIdentityChanged(conn);
+    } catch (err) {
+      log.error('accounts: identity change handler failed', err);
+    }
+  }
+
   /** The account a sign-in names, created when new. Runs inside a transaction. */
   function findOrCreateAccount({ sub, email, name, now, refCode }) {
     let row = store.getByGoogle(sub);
@@ -384,6 +401,7 @@ export function createAccounts({
       }, { kind: 'guest', profileId: 0, guestId: gid });
       conn.identity = identity;
       accounts.attach(conn);
+      accounts.refresh(conn);
       return reply;
     },
 
@@ -441,10 +459,83 @@ export function createAccounts({
 
     /** `profile` to every live socket of a profile. @param {number} profileId */
     pushProfile(profileId) {
-      for (const c of accounts.connectionsOf(profileId)) accounts.sendProfile(c);
+      for (const c of accounts.connectionsOf(profileId)) {
+        accounts.refresh(c);
+        accounts.sendProfile(c);
+      }
     },
 
-    /** Called after a socket's identity changed in place (Task 9 re-broadcasts its room). @type {(conn: any) => void} */
+    /**
+     * The lobby card of an identity: guests show their level only; accounts what they
+     * equipped, as long as they still own it.
+     * @param {Identity|null|undefined} identity
+     * @returns {{level: number, title: string, card: string, camo: string, supporter: boolean, guest: boolean}}
+     */
+    cosmetics(identity) {
+      const id = identity && identity.profileId > 0 ? identity.profileId : 0;
+      const row = id ? guard('cosmetics', () => store.getProfile(id), null) : null;
+      if (!row) return { ...PLAIN_CARD, guest: !identity || identity.kind !== 'account' };
+      const level = levelInfo(row.xp).level;
+      const eq = equippedOf(row, level);
+      return { level, title: eq.title ? UNLOCK_BY_ID[eq.title].name : '', card: eq.card, camo: eq.camo, supporter: row.supporter > 0, guest: row.kind !== 'account' };
+    },
+
+    /** Re-read a socket's lobby card (`conn.cosmetics`, what roomState shows). */
+    refresh(conn) {
+      conn.cosmetics = accounts.cosmetics(conn.identity);
+    },
+
+    /**
+     * Equip an owned camo, card or title (`id: ''` takes it off).
+     * @param {Identity|null|undefined} identity @param {string} kind @param {string} id
+     * @returns {null|{code: string, message: string}}
+     */
+    equip(identity, kind, id) {
+      if (!identity || identity.kind !== 'account' || !(identity.profileId > 0)) return notAllowed('Sign in to keep your unlocks.');
+      if (!EQUIP_KINDS.has(kind) || typeof id !== 'string') return notAllowed('Not unlocked yet.');
+      const result = guard('equip', () => store.transaction(() => {
+        const row = store.getProfile(identity.profileId);
+        if (!row) return 'down';
+        const level = levelInfo(row.xp).level;
+        const u = id && Object.hasOwn(UNLOCK_BY_ID, id) ? UNLOCK_BY_ID[id] : null;
+        if (id && (!u || u.kind !== kind || u.level > level)) return 'locked';
+        const equipped = { ...row.equipped };
+        if (id) equipped[kind] = id;
+        else delete equipped[kind];
+        store.updateProfile(row.id, { equipped });
+        return 'ok';
+      }), 'down');
+      if (result === 'locked') return notAllowed('Not unlocked yet.');
+      if (result !== 'ok') return notAllowed('Your progress cannot be saved right now.');
+      accounts.pushProfile(identity.profileId);
+      for (const c of accounts.connectionsOf(identity.profileId)) identityChanged(c);
+      return null;
+    },
+
+    /**
+     * Keep a loadout in one of the account's slots (1, a 2nd at level 5, a 3rd at 15).
+     * @param {Identity|null|undefined} identity @param {number} slot @param {any} loadout (sanitised here)
+     * @returns {null|{code: string, message: string}}
+     */
+    saveLoadout(identity, slot, loadout) {
+      if (!identity || identity.kind !== 'account' || !(identity.profileId > 0)) return notAllowed('Sign in to keep your loadouts.');
+      const result = guard('save loadout', () => store.transaction(() => {
+        const row = store.getProfile(identity.profileId);
+        if (!row) return 'down';
+        if (!Number.isInteger(slot) || slot < 0 || slot >= loadoutSlotsFor(levelInfo(row.xp).level)) return 'locked';
+        const loadouts = row.loadouts.slice(0, SLOT_LEVELS.length);
+        while (loadouts.length < slot) loadouts.push(sanitizeLoadout(undefined));
+        loadouts[slot] = sanitizeLoadout(loadout);
+        store.updateProfile(row.id, { loadouts });
+        return 'ok';
+      }), 'down');
+      if (result === 'locked') return notAllowed(Number.isInteger(slot) && slot > 0 && slot < SLOT_LEVELS.length ? `That loadout slot unlocks at level ${SLOT_LEVELS[slot]}.` : 'No such loadout slot.');
+      if (result !== 'ok') return notAllowed('Your progress cannot be saved right now.');
+      accounts.pushProfile(identity.profileId);
+      return null;
+    },
+
+    /** Called after a socket's identity or lobby card changed in place: the server re-broadcasts its room. @type {(conn: any) => void} */
     onIdentityChanged: () => {},
 
     /**
@@ -550,12 +641,9 @@ export function createAccounts({
       for (const c of [...conns]) {
         if (!c.identity || c.identity.guestId !== guestId) continue;
         c.identity = { ...c.identity, kind: 'account', profileId: accountId, guestId };
+        accounts.refresh(c);
         accounts.sendProfile(c);
-        try {
-          accounts.onIdentityChanged(c);
-        } catch (err) {
-          log.error('accounts: identity change handler failed', err);
-        }
+        identityChanged(c);
       }
     },
 
