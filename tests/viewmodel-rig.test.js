@@ -506,6 +506,29 @@ test('every reload, tactical and empty, poses finite hands on the stand-in rig a
   sweep('kr7', 'reload_fire', WEAPONS.kr7.reloadAmmoAt + 0.4);
 });
 
+test("the bulwark's cover opens rear edge up and goes home on reset", async () => {
+  const mod = await import('../client/src/models/weapons/index.js');
+  const weaponModels = mod.createWeaponModels();
+  await weaponModels.init({ materials: null, debug: { reportError() {} } });
+  const w = createWeaponRig({ weaponModels }, 'bulwark');
+  const cover = w.parts.cover;
+  assert.ok(cover, 'the real bulwark has a cover');
+  const lip = () => new THREE.Vector3().fromArray(cover.userData.grab).applyQuaternion(cover.quaternion).add(cover.position);
+  const shut = lip();
+  const p0 = cover.position.clone();
+  const q0 = cover.quaternion.clone();
+  const parts = { bolt: 0, boltLift: 0, pump: 0, swing: 0, spin: 0, hammer: 0, trigger: 0, cover: 1 };
+  w.applyParts(parts);
+  const up = lip();
+  assert.ok(up.y - shut.y > 0.15, `the rear lip rises ${((up.y - shut.y) * 100).toFixed(1)} cm`);
+  assert.ok(cover.position.distanceTo(p0) < 1e-9, 'it turns on its hinge');
+  w.resetParts();
+  assert.ok(cover.position.distanceTo(p0) < 1e-6 && cover.quaternion.angleTo(q0) < 1e-6, 'home on reset');
+  assert.ok(lip().distanceTo(shut) < 1e-6, 'the lip is back where it was');
+  // A stand-in has no cover: applyParts leaves it alone.
+  createWeaponRig(null, 'bulwark').applyParts(parts);
+});
+
 test('the revolver reload throws its empties and leaves the chambers empty until the loader seats', { skip }, () => {
   const { driver, vm, rig } = stage('judge', 'reload');
   const flying = [];

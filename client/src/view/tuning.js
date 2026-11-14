@@ -83,6 +83,24 @@ const HANDGUN = {
 
 const CLASS = { rifle: LONG_GUN, smg: LONG_GUN, shotgun: LONG_GUN, sniper: LONG_GUN, lmg: LONG_GUN, pistol: HANDGUN };
 
+/**
+ * The bulwark's feed cover (bulwark.js): its hinge pin in weapon space and how far the reload
+ * opens it (its `userData.open`). The cover is a model-only part, so a grip cannot name it as its
+ * node (tuningFor keeps only WeaponDef anchors and parts): the hand on it is a grip on `gripR`
+ * (the weapon origin) carried round the hinge instead.
+ */
+const BULWARK_HINGE = [0, 0.0777, -0.3508];
+const BULWARK_OPEN = 1.05;
+/** A grip on the bulwark's cover with the cover `u` (0..1) of the way open: turned about the hinge, rear edge up. */
+function onCover(grip, u) {
+  const a = -BULWARK_OPEN * u;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const turn = (v, o) => [v[0], o[1] + (v[1] - o[1]) * c - (v[2] - o[2]) * s, o[2] + (v[1] - o[1]) * s + (v[2] - o[2]) * c];
+  return { ...grip, at: turn(grip.at, BULWARK_HINGE), fingers: turn(grip.fingers, [0, 0, 0]), palm: turn(grip.palm, [0, 0, 0]) };
+}
+const COVER_GRIP = Object.freeze({ side: L, node: 'gripR', contact: 'palm', at: [-0.006, 0.116, -0.235], fingers: [0.8, 0.1, -0.6], palm: [0, -1, 0], pose: 'flat' });
+
 /** Per-weapon overrides (merged over the class; `grips` merge per grip). */
 const WEAPON = {
   kr7: {
@@ -140,8 +158,12 @@ const WEAPON = {
     kick: { back: 0.024, rise: 1.7, side: 0.7, roll: 1.7, stiff: 0.7 },
     grips: {
       mag: { side: L, node: 'mag', grab: true, contact: 'palm', at: [0, -0.004, 0], fingers: [0.95, 0.15, -0.25], palm: [0, 1, 0], pose: 'guard' },
-      // Flat of the hand on the feed cover.
-      cover: { side: L, node: 'gripR', contact: 'palm', at: [0, 0.128, -0.2], fingers: [0.8, 0.1, -0.6], palm: [0, -1, 0], pose: 'flat' },
+      // Flat of the hand on the shut feed cover, on its rail ahead of the sight; carried open with it (half way, all the way).
+      cover: COVER_GRIP,
+      coverMid: onCover(COVER_GRIP, 0.5),
+      coverUp: onCover(COVER_GRIP, 1),
+      // Flat of the hand on the feed tray under the raised cover, beside the feed way: laying the belt.
+      tray: { side: L, node: 'gripR', contact: 'palm', at: [-0.03, 0.08, -0.29], fingers: [0.45, 0, -0.89], palm: [0, -1, 0], pose: 'flat' },
     },
   },
   p9: {},

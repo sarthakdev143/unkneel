@@ -141,7 +141,8 @@ function railMount(t, o) {
   pen.box(o.w ?? 0.03, 0.009, o.len, { at: [0, o.y + 0.0015, o.z], bevel: 0.0014 });
   pen.box(0.006, 0.011, o.len * 0.82, { at: [-(o.w ?? 0.03) / 2 - 0.002, o.y - 0.002, o.z], bevel: 0.0012, fine: true });
   if (t.detail) {
-    const steel = t.hardware();
+    // oneFinish: the clamp bolts in the mount's own finish, so a mount on a moving part costs no extra draw call.
+    const steel = o.oneFinish ? pen : t.hardware();
     const n = o.bolts ?? 2;
     for (let k = 0; k < n; k++) {
       const dz = n === 1 ? 0 : ((k / (n - 1)) * 2 - 1) * o.len * 0.28;
@@ -206,7 +207,9 @@ export function redDot(t, o) {
  * Holographic sight: a low base carrying a hooded rectangular window, with
  * the ring-and-dot `reticle`.
  * @param {object} t the kit
- * @param {{z: number, y: number, finish?: string, color?: number}} o
+ * `oneFinish` draws the brightness pads, the screws, the knob and the mount bolts in the main
+ * finish too: one draw call (plus the glass) for a sight that rides a moving part.
+ * @param {{z: number, y: number, finish?: string, color?: number, oneFinish?: boolean}} o
  * @returns {{axisY: number, rearZ: number, frontZ: number}}
  */
 export function holoSight(t, o) {
@@ -220,7 +223,7 @@ export function holoSight(t, o) {
   const ww = 0.031;
   const wh = 0.023;
   const axisY = baseTop + 0.004 + wh / 2;
-  railMount(t, { finish, y: y + 0.003, z: o.z + 0.004, len: 0.07, w: 0.034, bolts: 1 });
+  railMount(t, { finish, y: y + 0.003, z: o.z + 0.004, len: 0.07, w: 0.034, bolts: 1, oneFinish: o.oneFinish });
   // Base: electronics housing, stepped down toward the front where the battery sits crosswise.
   const side = kit.round([[zr, y + 0.006, 0.002], [zr, baseTop, 0.003], [zf + 0.03, baseTop, 0.002], [zf + 0.024, baseTop - 0.004, 0.002], [zf, baseTop - 0.004, 0.004], [zf, y + 0.006, 0.002]]);
   pen.extrudeX(side, -0.018, 0.018, { bevel: 0.0016 });
@@ -241,9 +244,10 @@ export function holoSight(t, o) {
   pen.extrudeX(cheek, hi, hi + 0.0022, { holes: kit.detail ? [cheekHole] : [], bevel: 0.0007, mirrorX: true });
   pen.block(-hi - 0.0022, ht, hz0 + 0.012, hi + 0.0022, ht + 0.0022, hz1, { bevel: 0.0008 });
   if (kit.detail) {
-    const steel = t.hardware();
+    const steel = o.oneFinish ? pen : t.hardware();
+    const pads = o.oneFinish ? pen : t.pen('polymer');
     // Brightness pads at the rear, battery cap slot, hood screws.
-    for (const dx of [-0.007, 0.007]) t.pen('polymer').box(0.009, 0.006, 0.002, { at: [dx, y + 0.014, zr + 0.0004], bevel: 0.0008, fine: true });
+    for (const dx of [-0.007, 0.007]) pads.box(0.009, 0.006, 0.002, { at: [dx, y + 0.014, zr + 0.0004], bevel: 0.0008, fine: true });
     knob(pen, { axis: 'x', at: [0.0205, baseTop - 0.0075, zf + 0.011], r: 0.0075, h: 0.003, seg: 14 });
     steel.box(0.0008, 0.0014, 0.009, { at: [0.0237, baseTop - 0.0075, zf + 0.011], bevel: 0.0002, fine: true });
     screw(steel, { at: [hi + 0.0022, baseTop - 0.002, hz0 + 0.006], r: 0.0022, h: 0.0006, mirrorX: true });

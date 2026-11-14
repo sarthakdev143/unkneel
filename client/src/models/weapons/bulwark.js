@@ -143,27 +143,33 @@ function feed(kit) {
   steel.extrudeZ(rectPts(-hw - 0.0014, TRAY - 0.0006, hw + 0.0014, TT), FEED.z1, -0.059, { bevel: 0.0006, cap0: false, fine: true });
   const ramp = [[hw + 0.0065, TRAY - 0.0006], [hw + 0.0065, TT, 0.001], [-hw - 0.009, TT, 0.0015], [-hw - 0.0165, TT - 0.005, 0.005], [-hw - 0.0165, TRAY - 0.008, 0.001], [-hw - 0.0145, TRAY - 0.008, 0.001], [-hw - 0.0125, TRAY - 0.0006, 0.003]];
   steel.extrudeZ(kit.round(ramp, 2), Z_FRONT + 0.003, FEED.z1, { bevel: 0.0008 });
-  // Cover: one pressing bridging the feed way, hinged at the front, latched at the rear.
+  // Cover: one pressing bridging the feed way, hinged at the front, latched at the rear. It is a
+  // model-only part (CONTRACT 9.6, not in WeaponDef.parts) turning on the hinge pin: the first-person
+  // reload lifts it by `open` radians, rear edge up. It carries its rail and the sight, all in one
+  // finish (plus the sight's glass) so the moving cover costs one draw call; LOD 1 merges it.
+  const cover = kit.part('cover', { at: [0, TT + 0.0052, -0.3508], grab: [0, COVER + 0.002, -0.065], open: 1.05 });
+  const lid = cover.pen('alloy');
   const side = [
     [-0.058, TT], [-0.058, COVER - 0.007, 0.003], [-0.072, COVER, 0.005], [-0.32, COVER, 0.006], [-0.343, COVER - 0.013, 0.006], [-0.35, TT + 0.011, 0.003], [-0.35, TT],
     [FEED.z0, TT], [FEED.z0, TT + FEED.h, 0.002], [FEED.z1, TT + FEED.h, 0.002], [FEED.z1, TT],
   ];
-  alloy.extrudeX(kit.round(side), -cw, cw, { bevel: 0.003 });
-  // Feed pawl housing seen through the feed way, hinge pin.
+  lid.extrudeX(kit.round(side), -cw, cw, { bevel: 0.003 });
+  // Feed pawl housing seen through the feed way, hinge pin (both stay on the receiver).
   steel.block(-0.0175, TT, FEED.z0 + 0.001, 0.0175, TT + FEED.h + 0.001, FEED.z1 - 0.001, { bevel: 0.001 });
   steel.cyl(0.0046, W + 0.007, { axis: 'x', at: [0, TT + 0.0052, -0.3508], seg: 10, bevel: 0.0008 });
   const zHolo = -0.108;
-  picatinny(kit, { z0: -0.064, z1: -0.25, y: COVER - 0.0002, gaps: [[zHolo - 0.032, zHolo + 0.04]] });
-  sightAnchor(kit, holoSight(kit, { z: zHolo, y: COVER - 0.0002 + RAIL_HEIGHT }), 0.085);
-  pad(kit, { at: [cw, TT + 0.0095, -0.071], side: 1, w: 0.015, h: 0.009, ribs: 4, finish: 'gunmetal' });
-  pad(kit, { at: [-cw, TT + 0.0095, -0.071], side: -1, w: 0.015, h: 0.009, ribs: 4, finish: 'gunmetal' });
+  picatinny(cover, { z0: -0.064, z1: -0.25, y: COVER - 0.0002, gaps: [[zHolo - 0.032, zHolo + 0.04]] });
+  sightAnchor(kit, holoSight(cover, { z: zHolo, y: COVER - 0.0002 + RAIL_HEIGHT, oneFinish: true }), 0.085);
+  // The rear latch pads, in the cover's own finish.
+  pad(cover, { at: [cw, TT + 0.0095, -0.071], side: 1, w: 0.015, h: 0.009, ribs: 4, finish: 'alloy' });
+  pad(cover, { at: [-cw, TT + 0.0095, -0.071], side: -1, w: 0.015, h: 0.009, ribs: 4, finish: 'alloy' });
   if (kit.detail) {
-    // Pressed stiffeners along the skirts, the pawl hump over the feed way, hinge lugs.
-    alloy.extrudeX(slotPts(-0.165, TT + 0.0088, 0.13, 0.0075, 1), cw - 0.0005, cw + 0.0013, { bevel: 0, bevel1: 0.0008, cap0: false, mirrorX: true, fine: true });
-    alloy.extrudeX(kit.round([[-0.258, COVER - 0.001], [-0.266, COVER + 0.0042, 0.003], [-0.316, COVER + 0.0042, 0.004], [-0.326, COVER - 0.001]], 2), -0.016, 0.016, { bevel: 0.0022, fine: true });
+    // Pressed stiffeners along the skirts, the pawl hump over the feed way (on the cover), hinge lugs (on the receiver).
+    lid.extrudeX(slotPts(-0.165, TT + 0.0088, 0.13, 0.0075, 1), cw - 0.0005, cw + 0.0013, { bevel: 0, bevel1: 0.0008, cap0: false, mirrorX: true, fine: true });
+    lid.extrudeX(kit.round([[-0.258, COVER - 0.001], [-0.266, COVER + 0.0042, 0.003], [-0.316, COVER + 0.0042, 0.004], [-0.326, COVER - 0.001]], 2), -0.016, 0.016, { bevel: 0.0022, fine: true });
     alloy.box(0.006, 0.012, 0.012, { at: [hw - 0.004, TT + 0.0045, -0.3465], bevel: 0.0014, mirrorX: true, fine: true });
-    alloy.box(0.0044, 0.0024, 0.166, { at: [0.0205, COVER + 0.0004, -0.162], bevel: 0.001, mirrorX: true, fine: true });
-    rivets(steel, [[-0.24, COVER - 0.0125]], cw, 0.0022);
+    lid.box(0.0044, 0.0024, 0.166, { at: [0.0205, COVER + 0.0004, -0.162], bevel: 0.001, mirrorX: true, fine: true });
+    rivets(lid, [[-0.24, COVER - 0.0125]], cw, 0.0022);
   }
 }
 

@@ -40,6 +40,8 @@ export function createActionPose() {
       /** 0..1 of the hammer's cock and of the trigger's pull. */
       hammer: 0,
       trigger: 0,
+      /** 0..1 of the LMG feed cover's opening (a model-only part, CONTRACT 9.6). */
+      cover: 0,
     },
     /**
      * The magazine is hidden while it is out of sight being swapped for a fresh
@@ -70,7 +72,7 @@ export function resetActionPose(ap) {
   ap.gun.fill(0);
   ap.adsKeep = 0.15;
   const p = ap.parts;
-  p.bolt = p.boltLift = p.pump = p.swing = p.spin = p.hammer = p.trigger = 0;
+  p.bolt = p.boltLift = p.pump = p.swing = p.spin = p.hammer = p.trigger = p.cover = 0;
   ap.mag.visible = true;
   ap.mag.rounds = true;
   ap.gunHidden = false;

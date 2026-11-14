@@ -210,9 +210,12 @@ export function createWeaponRig(ctx, id) {
     },
     /**
      * Pose the mechanical parts from 0..1 values (CONTRACT 9.6 motion table).
-     * @param {{bolt: number, boltLift: number, pump: number, swing: number, spin: number, hammer: number, trigger: number}} v
+     * @param {{bolt: number, boltLift: number, pump: number, swing: number, spin: number, hammer: number, trigger: number, cover?: number}} v
      */
     applyParts(v) {
+      const cover = parts.cover;
+      // The LMG's feed cover (model-only): turned about its hinge (local X), rear edge up, by `open` radians.
+      if (cover && v.cover) cover.quaternion.copy(rest.cover.q).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), -(cover.userData.open || 0) * v.cover));
       const bolt = parts.bolt || parts.slide;
       if (bolt) {
         const r = rest[bolt.name];

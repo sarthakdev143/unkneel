@@ -45,9 +45,10 @@ function basePlan(def, empty, kind) {
     /** Support hand rows `[t0, t1, target, ease, arcX, arcY, arcZ]` (choreo.js kit.seq); `right`: the firing hand's. */
     hand: null,
     right: null,
-    /** 0..1 of the bolt's / slide's travel, of the manual bolt's lift. */
+    /** 0..1 of the bolt's / slide's travel, of the manual bolt's lift, of the LMG feed cover's opening. */
     bolt: null,
     lift: null,
+    cover: null,
     /** 0..1 into the reload pose; the bolt-gun cant. */
     gunW: null,
     boltW: null,
@@ -453,8 +454,87 @@ export const BUILDERS = Object.freeze({
     beat(p, 'mag_in', A);
     beat(p, 'bolt_close', p.boltDone);
   },
+  /**
+   * bulwark: the feed cover up, the old belt box off, a fresh one hooked on (seated on the
+   * insert tick), the belt laid on the tray, the cover slammed; empty adds the charging handle.
+   * The hand rides the cover open and slams it shut through a half-way grip, so it follows the
+   * cover's arc instead of cutting the chord.
+   */
   box(p) {
-    legacy(p);
+    const { A, D, empty } = p;
+    const pullLen = 0.17;
+    p.away = [-0.14, -0.33, -0.3];
+    // The old box keys, started at 0.36 A instead of 0.22 A.
+    const k = (f) => (0.36 + ((f - 0.22) * 0.64) / 0.78) * A;
+    p.mag = [
+      [0, 0, 0, 0, EASE.LIN],
+      [0.36 * A, 0, 0, 0, EASE.LIN],
+      [k(0.33), pullLen * 0.6, 6, 0, EASE.IN],
+      [k(0.45), pullLen, 22, 1, EASE.IO],
+      [k(0.53), pullLen, 16, 1, EASE.LIN],
+      [k(0.63), pullLen * 0.75, 15, 0.06, EASE.IO],
+      [k(0.76), pullLen * 0.55, 9, 0, EASE.IO],
+      [k(0.9), pullLen * 0.3, -3, 0, EASE.IO],
+      [A, 0, 0, 0, EASE.SNAP],
+    ];
+    p.magHidden = [0.53 * A, 0.63 * A];
+    p.sag = [0.06 * A, A + 0.8 * D];
+    // The cover: up (the hand rides it), held, slammed.
+    const up0 = 0.12 * A;
+    const up1 = 0.2 * A;
+    const dn0 = A + 0.32 * D;
+    const dn1 = A + 0.38 * D;
+    p.cover = [
+      [0, 0, EASE.LIN],
+      [up0, 0, EASE.LIN],
+      [up1, 1, EASE.OUT],
+      [dn0, 1, EASE.LIN],
+      [dn1, 0, EASE.SNAP],
+    ];
+    // Half open at 0.206 of an OUT window and at 0.794 of a SNAP one.
+    const upMid = up0 + 0.206 * (up1 - up0);
+    const dnMid = dn0 + 0.794 * (dn1 - dn0);
+    const hand = [
+      [0.04 * A, up0, 'cover', EASE.IO, -0.02, 0.04, 0.02],
+      [up0, upMid, 'coverMid', EASE.LIN],
+      [upMid, up1, 'coverUp', EASE.OUT],
+      // Down to the box under the gun, which comes off at 0.36 A.
+      [0.24 * A, 0.34 * A, 'mag', EASE.IO, -0.04, -0.02, 0.02],
+      // The fresh box seats on A; the hand lays the belt on the tray, goes up to the cover and slams it.
+      [A + 0.04 * D, A + 0.18 * D, 'tray', EASE.IO, -0.03, 0.03, 0.02],
+      [A + 0.22 * D, A + 0.3 * D, 'coverUp', EASE.IO, -0.02, 0.03, 0],
+      [dn0, dnMid, 'coverMid', EASE.SNAP],
+      [dnMid, dn1, 'cover', EASE.LIN],
+    ];
+    if (empty) {
+      hand.push([A + 0.44 * D, A + 0.54 * D, 'bolt', EASE.IO, -0.03, -0.01, 0.02]);
+      hand.push([A + 0.7 * D, A + 0.92 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.01]);
+      p.bolt = [
+        [0, LOCK_BACK, EASE.LIN],
+        [A + 0.54 * D, LOCK_BACK, EASE.LIN],
+        [A + 0.62 * D, 1, EASE.OUT],
+        [A + 0.63 * D, 1, EASE.LIN],
+        [A + 0.66 * D, 0, EASE.SNAP],
+      ];
+      p.boltDone = A + 0.66 * D;
+    } else {
+      hand.push([A + 0.44 * D, A + 0.86 * D, 'gripL', EASE.IO, -0.04, -0.02, 0.01]);
+    }
+    p.hand = hand;
+    p.gunW = [
+      [0, 0, EASE.LIN],
+      [0.17 * A, 1, EASE.IO],
+      [A + (empty ? 0.72 : 0.5) * D, 1, EASE.LIN],
+      [A + 0.97 * D, 0, EASE.IO],
+    ];
+    p.slap = dn1;
+    stripAt(p);
+    beat(p, 'cover_open', up1);
+    beat(p, 'mag_out', magLeaves(p.mag));
+    beat(p, 'mag_in', A);
+    beat(p, 'belt_lay', A + 0.18 * D);
+    beat(p, 'cover_close', dn1);
+    if (empty) beat(p, 'charge', p.boltDone);
   },
   pistol(p) {
     legacy(p);

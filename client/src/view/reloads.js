@@ -93,6 +93,15 @@ export function reloadPre(S, w, ap) {
   }
   if (plan.bolt) ap.parts.bolt = evalScalar(plan.bolt, t);
   if (plan.lift) ap.parts.boltLift = evalScalar(plan.lift, t);
+  if (plan.cover) {
+    // The feed cover: while it stands open the gun comes down and out a little, muzzle up, so the
+    // raised cover leans away from the eye and the hand on it is not a whole arm across the view.
+    const cv = evalScalar(plan.cover, t);
+    ap.parts.cover = cv;
+    g[1] += -0.06 * cv;
+    g[2] += -0.05 * cv;
+    g[3] += 5 * cv;
+  }
   ap.adsKeep = 1;
 }
 

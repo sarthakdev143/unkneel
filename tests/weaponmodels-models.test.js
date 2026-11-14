@@ -134,6 +134,25 @@ for (const id of WEAPON_IDS) {
   });
 }
 
+test('bulwark: a model-only cover on the hinge pin that opens by userData.open', { skip }, () => {
+  const hinge = [0, 0.0725 + 0.0052, -0.3508];
+  for (const lod of [0, 1]) {
+    const model = models.buildWeaponModel('bulwark', { lod });
+    const cover = model.userData.parts.cover;
+    assert.ok(cover, `lod ${lod}: userData.parts.cover`);
+    assert.equal(model.getObjectByName('cover'), cover, `lod ${lod}: the cover is the node`);
+    const off = Math.hypot(cover.position.x - hinge[0], cover.position.y - hinge[1], cover.position.z - hinge[2]);
+    assert.ok(off < 0.001, `lod ${lod}: the cover pivots on the hinge pin (${(off * 1000).toFixed(2)} mm off)`);
+    const open = cover.userData.open;
+    assert.ok(Number.isFinite(open) && open > 0.5 && open < 1.6, `lod ${lod}: userData.open ${open}`);
+    assert.ok(triple(cover.userData.grab), `lod ${lod}: the cover has a grab point`);
+    const m = measure(model);
+    assert.ok(m.meshes <= (lod === 0 ? 10 : 2), `lod ${lod}: ${m.meshes} meshes`);
+    assert.ok(m.triangles <= (lod === 0 ? 14000 : 1800), `lod ${lod}: ${m.triangles} triangles`);
+  }
+  assert.ok(!WEAPONS.bulwark.parts.includes('cover'), 'the cover is model-only: not in WeaponDef.parts');
+});
+
 for (const id of EQUIPMENT) {
   for (const lod of [0, 1]) {
     test(`equipment ${id} lod ${lod}`, { skip }, () => {

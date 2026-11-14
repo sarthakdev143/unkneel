@@ -259,6 +259,34 @@ test('longbow: the empty reload opens the bolt before the magazine comes out and
   assertStrip(tac, 'longbow tactical');
 });
 
+test('bulwark: cover up before the box comes off, slammed after the new one is on and the belt is laid; empty adds the handle', () => {
+  const def = WEAPONS.bulwark;
+  for (const empty of [false, true]) {
+    const plan = reloadPlan(def, empty);
+    const { A, D } = plan;
+    const name = `bulwark ${empty ? 'empty' : 'tactical'}`;
+    assert.ok(plan.cover, `${name}: has a cover track`);
+    assert.equal(evalScalar(plan.cover, 0), 0, `${name}: shut at the start`);
+    assert.equal(evalScalar(plan.cover, 0.2 * A), 1, `${name}: open by 0.2 A`);
+    assert.equal(evalScalar(plan.cover, A), 1, `${name}: still open at the insert`);
+    assert.equal(evalScalar(plan.cover, A + 0.38 * D), 0, `${name}: slammed by A + 0.38 D`);
+    const ids = ['cover_open', 'mag_out', 'mag_in', 'belt_lay', 'cover_close', ...(empty ? ['charge'] : [])];
+    const t = ids.map((id) => {
+      const b = beatOf(plan, id);
+      assert.ok(b, `${name}: ${id} beat`);
+      return b.t;
+    });
+    for (let i = 1; i < t.length; i++) assert.ok(t[i] > t[i - 1], `${name}: ${ids[i - 1]} before ${ids[i]}`);
+    near(beatOf(plan, 'mag_out').t, 0.36 * A, `${name}: the box comes off`);
+    near(beatOf(plan, 'cover_close').t, A + 0.38 * D, `${name}: the slam`);
+    near(plan.slap, A + 0.38 * D, `${name}: the gun jolts at the slam`);
+    assertStrip(plan, name);
+    if (!empty) assert.equal(plan.bolt, null, `${name}: the bolt is left alone`);
+    else near(beatOf(plan, 'charge').t, A + 0.66 * D, `${name}: the charge`);
+  }
+  assert.equal(createActionPose().parts.cover, 0, 'the action pose has a shut cover');
+});
+
 test('the state sampler follows the real sim through a reload, a cycle and a knife swing', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
   const world = pad();
   const st = createPlayerState(1);

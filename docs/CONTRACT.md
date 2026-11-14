@@ -3677,7 +3677,7 @@ listModels() -> string[]
   during the shotgun and revolver reloads; both are centred on their origin.
 - Anchors (both LODs) = `WeaponDef.anchors`: `muzzle`, `ejection`, `sight`, `gripR`, `gripL` on
   every weapon, plus `port` on the `hammer` and `load` on the `judge` (2.4).
-- Animatable parts = `WeaponDef.parts`, each a named child `Object3D` whose **rest transform is
+- Animatable parts = `WeaponDef.parts`, plus the model-only parts this table marks, each a named child `Object3D` whose **rest transform is
   its closed / inserted pose**. **The part's local origin is its attachment point on the weapon**
   (so the viewmodel can move, rotate and re-parent it predictably): `mag` — centre of the top of
   the magazine, inside the well; `bolt`, `slide`, `pump` — on the bore axis at their rest
@@ -3697,6 +3697,7 @@ listModels() -> string[]
 | `cylinder` | judge | rotate about local Z by 60° per shot; translate by `swing` for reloading | `{ swing: [x, y, z] }` |
 | `hammer` | judge | rotate about local X by `cock` | `{ cock }` radians |
 | `trigger` | all | rotate about local X by up to `pull` | `{ pull }` radians |
+| `cover` | bulwark (model only, not in WeaponDef.parts; merged at LOD 1 like every part) | rotate about local X by `open`, the rear edge rising | `{ open }` radians |
 
 - `model.userData = { weaponId, lod, length, anchors: {name: Object3D}, parts: {name: Object3D} }`.
   `tests/weaponmodels-*.test.js` assert, for every weapon and both LODs, that every name of
