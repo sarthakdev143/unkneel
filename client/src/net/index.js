@@ -11,6 +11,7 @@ import { PING_INTERVAL_MS, WS_CLOSE } from '../../../shared/constants.js';
 import { createClockSync } from './clockSync.js';
 import { isFinalClose, backoffDelayMs } from './reconnect.js';
 import { createLatencySim, parseLatencyParams } from './latencySim.js';
+import { createGuestStore, browserStorage } from './identity.js';
 
 /** The first pings of a connection are sent quickly so the clock converges before a match starts. */
 const PING_BURST = 5;
@@ -45,12 +46,14 @@ const realTimers = {
  * @param {{setTimeout: Function, clearTimeout: Function}} [options.timers]
  * @param {() => number} [options.random]
  * @param {boolean} [options.devTools] enable ?lag= / ?jitter= / ?loss= and `net.lag` / `net.drop` (default: development builds only)
+ * @param {{getItem(k: string): string|null, setItem(k: string, v: string): void}|null} [options.storage] where the guest token is kept (default: localStorage; null = memory only)
  */
 export function createNet(options = {}) {
   const now = options.now || (() => performance.now());
   const timers = options.timers || realTimers;
   const clock = createClockSync();
   const sim = createLatencySim({ now, setTimer: timers.setTimeout, clearTimer: timers.clearTimeout, random: options.random });
+  const guest = createGuestStore(options.storage === undefined ? browserStorage() : options.storage);
 
   let ctx = null;
   /** @type {WebSocket|null} */
@@ -126,6 +129,8 @@ export function createNet(options = {}) {
     if (msg.t === S2C.PONG) {
       onPong(msg, at);
     } else if (msg.t === S2C.WELCOME) {
+      // Stored before the status says open: an open handler may already sign in with it.
+      if (typeof msg.guestToken === 'string') guest.set(msg.guestToken);
       welcome = msg;
       attempt = 0;
       connectTimer = clearTimer(connectTimer);
@@ -200,7 +205,8 @@ export function createNet(options = {}) {
     counters.connects += 1;
     socket.onopen = () => {
       if (ws !== socket) return;
-      transmit(socket, encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID }));
+      const token = guest.get();
+      transmit(socket, encode(C2S.HELLO, token ? { v: PROTOCOL_VERSION, build: BUILD_ID, guest: token } : { v: PROTOCOL_VERSION, build: BUILD_ID }));
       pingLoop();
     };
     socket.onmessage = (e) => {
@@ -352,6 +358,8 @@ export function createNet(options = {}) {
      */
     serverTimeAt: (clientMs) => clock.serverNow(clientMs),
     getWelcome: () => welcome,
+    /** Private to the game module (sign-in merges this guest): the guest token, or null before the first welcome minted one. */
+    getGuestToken: () => guest.get(),
     dispose() {
       disconnect();
     },

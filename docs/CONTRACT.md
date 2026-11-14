@@ -1406,6 +1406,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
+ * @property {string|null} devlogin  ?devlogin=<name>: sign in as a local test account (servers with dev sign-in only)
  */
 /**
  * Render quality parameters (the `params` of EV.QUALITY_CHANGED; table in CONTRACT 9.4).
@@ -3482,6 +3483,11 @@ modules read the current state from the getters in their `onMatchStart`.
 | `HOST_CHANGED` | `room:host` | `{ id, name, isYou }` | game | shell (toast + host controls) | NET |
 | `CHAT` | `chat:message` | `{ from, name, text, teamOnly: boolean, relation: 'self'\|'friendly'\|'hostile'\|'system' }` | game | hud (in match), shell (lobby) | NET |
 | `LOADOUT_CHANGED` | `loadout:changed` | `{ loadout: Loadout, pending: boolean }` pending = takes effect at the next spawn (true only while the local player is alive in a `LIVE` match, or dead) | game | shell, hud | NET |
+| `PROFILE` | `account:profile` | `{ profile: ProfileView }` every `profile` message, and a sign-in answer; also while loading | game | shell (menu, profile, sign-in), hud | NET |
+| `MATCH_PROGRESS` | `account:progress` | `{ progress: MatchProgress }` what the match just played earned (after `MATCH_END`); also while loading | game | shell (post-match) | NET |
+| `CHALLENGE_TICK` | `account:challenge` | `{ tick: ChallengeTick }` a live challenge moved during a match | game | hud (challenge toast) | NET |
+| `ACCOUNT_STATUS` | `account:status` | `{ status: 'offline'\|'guest'\|'account'\|'signing-in', error: string }` | game | shell (sign-in panel) | NET |
+| `AD_STATE` | `account:ad` | `{ phase: 'idle'\|'starting'\|'watching'\|'claiming', endsAt: number, error: string }` a rewarded ad (endsAt: wall ms) | game | shell (unlock routes) | NET |
 
 ### 8.3 Match flow
 
@@ -3581,6 +3587,13 @@ consumers that predicted them can skip.
 | `UI_REQUEST_POINTER_LOCK` | `ui:pointerlock` | `{}` (emit only inside a user-gesture handler) | shell, hud | core | UI |
 | `UI_RETURN_TO_MENU` | `ui:returntomenu` | `{}` | shell | core (app: → `menu`, `ctx.net.connect()`) | UI |
 | `UI_SOUND` | `ui:sound` | `{ id: 'hover'\|'click'\|'back'\|'confirm'\|'error'\|'toggle'\|'tick' }` | shell, hud | audio | UI |
+| `UI_SIGN_IN` | `ui:signin` | `{ credential }` a Google ID token from the sign-in button | shell | game → `POST /api/auth/google { credential, guest }`; a refusal emits `NET_ERROR { code: 'SIGN_IN', message }` | UI |
+| `UI_SIGN_OUT` | `ui:signout` | `{}` | shell | game → `POST /api/auth/logout`, then reloads the page | UI |
+| `UI_WATCH_AD` | `ui:watchad` | `{}` | shell | game → `/api/ads/start`, wait `minMs`, `/api/ads/complete` (`AD_STATE`) | UI |
+| `UI_EQUIP` | `ui:equip` | `{ kind: UnlockKind, id }` (`id: ''` takes the kind off) | shell | game → `equip` | UI |
+| `UI_SAVE_LOADOUT` | `ui:saveloadout` | `{ slot: 0\|1\|2, loadout }` an account's loadout slot | shell | game → `saveLoadout` | UI |
+| `UI_SET_READY` | `ui:setready` | `{ ready: boolean }` | shell | game → `setReady` | UI |
+| `UI_PLAY_AGAIN` | `ui:playagain` | `{ name }` | shell | game: save the `callsign` setting, → `playAgain { name, loadout: getLoadout() }` | UI |
 
 **Leaving a room** (the local player stops being in a room: `UI_LEAVE_ROOM`, or a `kicked`
 message). `game` does, in this order: (1) clear its room and match state, so `getRoom()` and
@@ -3718,7 +3731,15 @@ serverNow() -> number                     // estimated server ms (0 before the f
 getWelcome() -> welcome payload | null
 ```
 
-`net` sends `hello {v: PROTOCOL_VERSION, build: BUILD_ID}` on open, handles `welcome`, `ping` /
+**The guest token.** `createNet({ storage })` keeps the server-signed guest token
+(`client/src/net/identity.js`, localStorage key `GUEST_KEY = 'unkneel.guest'`) in memory and in
+storage; a storage that is missing or throws is ignored, so a browser that blocks storage still
+holds a minted token for the page session. `hello` carries it as `guest` when there is one
+(from the very first page load, so the server keeps one row per browser). A `welcome` with
+`guestToken` stores it **before** `NET_STATUS open` is emitted. `getGuestToken() -> string | null`
+is private to `game`, like `serverTimeAt` (sign-in posts it, so the guest merges).
+
+`net` sends `hello {v: PROTOCOL_VERSION, build: BUILD_ID, guest?}` on open, handles `welcome`, `ping` /
 `pong` (offset = server time at the lowest-RTT sample of the last 10) and auto-reconnects with
 back-off 1, 2, 4, 8, 8… s after an unintentional close, emitting `NET_STATUS` each time.
 **The status is `'open'` only once `welcome` has arrived** (between socket open and `welcome` it
@@ -3763,6 +3784,13 @@ getScore(id) -> ScoreRow | null
 getResult() -> MatchResult | null
 isSweepActive() -> boolean                // enemies currently revealed to the local player
 getServerTime() -> number                 // same as ctx.net.serverNow()
+
+// account (game/account.js; the server's progression, 6.7)
+getProfile() -> ProfileView | null        // the latest `profile` (null before the server sent one, and offline)
+getProgress() -> MatchProgress | null     // only the `progress` whose matchId equals getResult()?.matchId
+getAccountConfig() -> AccountConfig | null   // welcome.accounts while connected
+getAccountStatus() -> { status: 'offline'|'guest'|'account'|'signing-in', error: string }
+getAdState() -> { phase: 'idle'|'starting'|'watching'|'claiming', endsAt: number, error: string }   // endsAt: wall ms
 
 // local player
 getLocalState() -> PlayerState | null     // predicted, latest tick. READ-ONLY.
@@ -4696,6 +4724,11 @@ scale with `clamp()` up to 4K.
 - **UI talks to the app only by emitting `UI_*` events and reads state only through the getters
   listed in 9.12 / 9.13.** It never calls `ctx.net.send`, never calls `ctx.settings.set`, never
   touches cameras or scenes (exceptions: `ctx.engine.setPreview`, `ctx.engine.screenFx.setBlur`).
+  Accounts go the same way: sign-in, sign-out, ads, equip and play again are `UI_*` intents that
+  `game` turns into socket messages or same-origin `fetch` calls; UI never calls `fetch` for them.
+  Two documented exceptions: the shell mounts Google's own sign-in button into an element of its
+  own (`googleButton.js`, which loads `accounts.google.com/gsi/client`), and the share buttons
+  open `wa.me` / `x.com` in a new tab.
 - Text fields stop key events from reaching `core/input` (`stopPropagation` on `keydown` /
   `keyup`); this is the second line of defence, since `core/input` already ignores key events
   whose target is an editable element or that were `defaultPrevented` (7.7). A UI handler that
@@ -4728,6 +4761,7 @@ invalid values are treated as absent. "Applied by" names the one module that act
 | `offline=1` | No server: `net` never connects, `game` runs a local match (9.3). | core, game |
 | `dummies=<n>` | With `offline`: `n` static remote players. | game |
 | `debug=1` | Verbose logging, error toasts, dev overlay in `#layer-dev`. | core, shell |
+| `devlogin=<name>` | Sign in as the local test account `<name>` (cleaned with `sanitizeName`, else `null`): after the first `NET_STATUS open`, `game` POSTs `/api/auth/dev` once, only when `welcome.accounts.dev` is true (6.7). | game |
 
 ### 11.2 `window.__bl` (installed by `core/debug.js`)
 

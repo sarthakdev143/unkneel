@@ -97,6 +97,19 @@ export const EV = Object.freeze({
   UI_REQUEST_POINTER_LOCK: 'ui:pointerlock',
   UI_RETURN_TO_MENU: 'ui:returntomenu',
   UI_SOUND: 'ui:sound',
+  // accounts (CONTRACT 8.2, 8.6)
+  PROFILE: 'account:profile',
+  MATCH_PROGRESS: 'account:progress',
+  CHALLENGE_TICK: 'account:challenge',
+  ACCOUNT_STATUS: 'account:status',
+  AD_STATE: 'account:ad',
+  UI_SIGN_IN: 'ui:signin',
+  UI_SIGN_OUT: 'ui:signout',
+  UI_WATCH_AD: 'ui:watchad',
+  UI_EQUIP: 'ui:equip',
+  UI_SAVE_LOADOUT: 'ui:saveloadout',
+  UI_SET_READY: 'ui:setready',
+  UI_PLAY_AGAIN: 'ui:playagain',
 });
 
 /** Every valid bus string (the values of EV). */

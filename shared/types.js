@@ -1041,6 +1041,7 @@
  * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
+ * @property {string|null} devlogin  ?devlogin=<name>: sign in as a local test account (servers with dev sign-in only)
  */
 /**
  * Render quality parameters (the `params` of EV.QUALITY_CHANGED; table in CONTRACT 9.4).

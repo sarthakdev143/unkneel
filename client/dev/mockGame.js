@@ -312,6 +312,12 @@ export function createMockGame(ctx, opts = {}) {
     getResult: () => null,
     isSweepActive: () => false,
     getServerTime: now,
+    // account (a viewer scene may set game.profile)
+    getProfile: () => game.profile || null,
+    getProgress: () => null,
+    getAccountConfig: () => null,
+    getAccountStatus: () => ({ status: game.profile ? game.profile.kind : 'offline', error: '' }),
+    getAdState: () => ({ phase: 'idle', endsAt: 0, error: '' }),
     // local player
     getLocalState: () => cur,
     getLocalView: () => view,

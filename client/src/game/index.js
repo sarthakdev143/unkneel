@@ -9,6 +9,7 @@
 //   grenades.js      grenades in flight, including the predicted own one
 //   cameraRig.js     the world camera (cameraFeel.js, cinematicPath.js)
 //   offline.js       ?offline=1, the client as its own authority
+//   account.js       profile / progress / challenge, sign-in and the account intents
 
 import { EV } from '../../../shared/events.js';
 import { TEAM, RAY, PFLAG } from '../../../shared/constants.js';
@@ -28,6 +29,7 @@ import { createCameraRig } from './cameraRig.js';
 import { createMeleeFeel } from './meleeFeel.js';
 import { createServerEvents } from './serverEvents.js';
 import { createOfflineAuthority } from './offline.js';
+import { createAccount } from './account.js';
 
 const CROSSHAIR_RANGE = 150;
 const NO_SCORES = Object.freeze([0, 0]);
@@ -83,6 +85,7 @@ export function createGame() {
   let ctx = null;
   let session = null;
   let serverEvents = null;
+  let account = null;
   let offlinePending = false;
   let wasLoading = false;
   let crosshairFrame = -1;
@@ -144,7 +147,7 @@ export function createGame() {
     }
     for (let i = 0; i < batch.length; i++) {
       try {
-        session.handleMessage(batch[i], i === newest);
+        if (!account.handleMessage(batch[i])) session.handleMessage(batch[i], i === newest);
       } catch (err) {
         ctx.debug.reportError('game.message', err);
       }
@@ -281,6 +284,8 @@ export function createGame() {
       serverEvents = createServerEvents(g);
       session = createSession(g);
       session.wire();
+      account = createAccount(g);
+      account.wire();
       if (g.offline) {
         g.authority = createOfflineAuthority(g);
         // The first time the app reaches the menu, the local match begins.
@@ -300,6 +305,7 @@ export function createGame() {
     update,
     dispose() {
       session?.dispose();
+      account?.dispose();
       for (const off of offs) off();
       offs.length = 0;
     },
@@ -335,6 +341,13 @@ export function createGame() {
       return false;
     },
     getServerTime: now,
+
+    // account (the server's progression; null / offline before it answers)
+    getProfile: () => account?.getProfile() || null,
+    getProgress: () => account?.getProgress() || null,
+    getAccountConfig: () => account?.getAccountConfig() || null,
+    getAccountStatus: () => account?.getAccountStatus() || { status: 'offline', error: '' },
+    getAdState: () => account?.getAdState() || { phase: 'idle', endsAt: 0, error: '' },
 
     // local player
     getLocalState: () => (g.local.hasEntity() ? g.local.cur : null),
