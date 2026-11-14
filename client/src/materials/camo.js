@@ -21,15 +21,32 @@ import { CAMO_PATTERN_KINDS, camoSpec } from '../../../shared/progression.js';
 
 /**
  * Per pattern kind: `size` = metres one pattern unit spans on a gun (a blotch is about one unit, so
- * 2-6 cm), and for the premium `metal` kind the surface it puts on (polished, fully metallic, clean).
+ * 2-6 cm), and for the premium `metal` kind the clean, polished surface it puts on (`premium`).
  */
 export const CAMO_KINDS = Object.freeze({
   woodland: Object.freeze({ size: 0.042 }),
   digital: Object.freeze({ size: 0.04 }),
   tiger: Object.freeze({ size: 0.045 }),
   splinter: Object.freeze({ size: 0.05 }),
-  metal: Object.freeze({ size: 0.07, metalness: 1, roughness: 0.3, wear: 0.12, wearRough: 0.18 }),
+  metal: Object.freeze({ size: 0.07, premium: true }),
 });
+
+/** Linear luminance of a THREE.Color. */
+const luminance = (c) => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+
+/**
+ * The surface a premium (metal kind) camo puts on. A light first colour is plating: fully metallic,
+ * it reflects in its own colour (gold). A dark one is deep gloss lacquer (metalness 0): a near-black
+ * METAL would reflect almost nothing and read flat, while lacquer keeps sharp white reflections.
+ * Either way the veins are polished metal (per pixel, blCamoVein) and the edges wear to the
+ * palette's brightest colour.
+ */
+function premiumSurface(uniforms) {
+  const colors = ['blCamoC0', 'blCamoC1', 'blCamoC2'].map((n) => uniforms[n].value);
+  const plated = luminance(colors[0]) > 0.1;
+  const edge = colors.reduce((a, b) => (luminance(b) > luminance(a) ? b : a));
+  return { metalness: plated ? 1 : 0, roughness: plated ? 0.24 : 0.13, wear: 0.12, wearRough: 0.16, wearColor: edge.clone() };
+}
 
 /** The shader's kind number: 0 = no camo, then CAMO_PATTERN_KINDS order from 1. @param {string|null} pattern */
 export function camoKindIndex(pattern) {
@@ -66,16 +83,18 @@ export function camoLook(id) {
   uniforms.blCamo.value.set(kind, 1 / kindDef.size, sx, sy);
   const pal = spec.palette;
   ['blCamoC0', 'blCamoC1', 'blCamoC2', 'blCamoC3'].forEach((name, i) => uniforms[name].value.setHex(pal[Math.min(i, pal.length - 1)]));
-  const surface = kindDef.metalness !== undefined ? kindDef : null;
+  const surface = kindDef.premium ? premiumSurface(uniforms) : null;
   return { id: spec.id, kind, pattern: spec.pattern, uniforms, mean: new THREE.Color().setHex(spec.tint), surface };
 }
 
 /**
  * Uniforms and functions (fragment, under BL_CAMO; needs the finish's vBlObjPos).
  * blCamo: x kind (0 none), y pattern units per metre, zw seed.
+ * blCamoVein: how much of the pixel is a premium vein (polished metal), for the later chunks.
  */
 export const CAMO_FRAG_PARS = /* glsl */ `
 #ifdef BL_CAMO
+	float blCamoVein;
 	uniform vec4 blCamo;
 	uniform vec3 blCamoC0;
 	uniform vec3 blCamoC1;
@@ -117,6 +136,7 @@ export const CAMO_FRAG_PARS = /* glsl */ `
 	// The camo colour at an object-space point (metres). foot = the pixel's footprint in metres.
 	vec3 blCamoColor( vec3 mean, vec3 pos, float foot ) {
 		float kind = blCamo.x;
+		blCamoVein = 0.0;
 		if ( kind < 0.5 ) return mean;
 		vec3 p = pos * blCamo.y + vec3( blCamo.z, blCamo.w, blCamo.z * 0.61 + blCamo.w * 0.37 );
 		// The footprint in pattern units: edges soften over it, and the pattern fades out as a
@@ -132,44 +152,67 @@ export const CAMO_FRAG_PARS = /* glsl */ `
 			vec3 o1 = blCamoNoise( q );
 			vec3 o2 = blCamoNoise( q * 2.07 + 11.3 );
 			col = mix( col, blCamoC1, blCamoStep( 0.53, o1.x * 0.66 + o2.x * 0.34, aa ) );
-			col = mix( col, blCamoC2, blCamoStep( 0.55, o1.y * 0.6 + o2.y * 0.4, aa ) );
-			col = mix( col, blCamoC3, blCamoStep( 0.6, o2.z * 0.62 + o1.z * 0.38, aa * 1.4 ) );
+			col = mix( col, blCamoC2, blCamoStep( 0.585, o1.y * 0.6 + o2.y * 0.4, aa ) );
+			col = mix( col, blCamoC3, blCamoStep( 0.648, o2.z * 0.62 + o1.z * 0.38, aa * 1.4 ) );
 		} else if ( kind < 2.5 ) {
 			// Digital: blotches built of square pixels (8 to a pattern unit).
 			vec3 q = ( floor( p * 8.0 ) + 0.5 ) * 0.125;
 			vec3 o1 = blCamoNoise( q );
 			vec3 o2 = blCamoNoise( q * 2.31 + 5.7 );
-			col = mix( col, blCamoC1, step( 0.52, o1.x * 0.6 + o2.x * 0.4 ) );
-			col = mix( col, blCamoC2, step( 0.55, o1.y * 0.55 + o2.y * 0.45 ) );
-			col = mix( col, blCamoC3, step( 0.6, o2.z * 0.6 + o1.z * 0.4 ) );
+			col = mix( col, blCamoC1, step( 0.525, o1.x * 0.6 + o2.x * 0.4 ) );
+			col = mix( col, blCamoC2, step( 0.58, o1.y * 0.55 + o2.y * 0.45 ) );
+			col = mix( col, blCamoC3, step( 0.642, o2.z * 0.6 + o1.z * 0.4 ) );
 		} else if ( kind < 3.5 ) {
-			// Tiger: long tapered strokes along the barrel (object Z), thin across it.
-			vec3 q = p * vec3( 0.5, 1.7, 0.28 );
-			q += vec3( 0.0, 0.42, 0.0 ) * sin( p.z * 0.9 + p.x * 0.7 ) + 0.25 * sin( p.zxy * 0.53 );
-			vec3 o1 = blCamoNoise( q );
-			vec3 o2 = blCamoNoise( q * vec3( 2.1, 1.9, 2.3 ) + 7.1 );
-			col = mix( col, blCamoC1, blCamoStep( 0.53, o1.x * 0.68 + o2.x * 0.32, aa * 1.7 ) );
-			col = mix( col, blCamoC2, blCamoStep( 0.56, o1.y * 0.55 + o2.y * 0.45, aa * 1.7 ) );
-			col = mix( col, blCamoC3, blCamoStep( 0.66, o2.z, aa * 1.7 ) );
+			// Tiger: broad soft patches of the second colour, and over them narrow dark strokes that
+			// run along the barrel (object Z) on every face and taper at both ends, with brushed,
+			// ragged edges: the fields are stretched along Z only.
+			float bend = 0.5 * sin( p.z * 0.45 + p.x * 0.6 ) + 0.22 * sin( p.z * 1.31 + 1.7 );
+			vec3 o1 = blCamoNoise( p * vec3( 1.1, 1.25, 0.3 ) + vec3( bend * 0.6, bend, 0.0 ) );
+			vec3 qs = p * vec3( 2.4, 2.6, 0.32 ) + vec3( bend * 1.6, bend * 2.6, 0.0 );
+			vec3 o2 = blCamoNoise( qs );
+			vec3 o3 = blCamoNoise( qs * vec3( 2.4, 2.2, 3.7 ) + 7.1 );
+			col = mix( col, blCamoC1, blCamoStep( 0.55, o1.x * 0.8 + o3.x * 0.2, aa * 1.3 ) );
+			col = mix( col, blCamoC2, blCamoStep( 0.615, o2.x * 0.78 + o3.y * 0.22, aa * 2.6 ) );
+			col = mix( col, blCamoC3, blCamoStep( 0.625, o2.y * 0.78 + o3.z * 0.22, aa * 2.6 ) * blCamoStep( 0.5, o1.z, aa ) );
 		} else if ( kind < 4.5 ) {
 			// Splinter: angular shards at two sizes, the domain turned off the gun's axes.
 			vec3 q = mat3( 0.82, 0.31, -0.48, -0.17, 0.93, 0.33, 0.55, -0.2, 0.81 ) * p;
 			vec3 o1 = blCamoShard( q );
 			vec3 o2 = blCamoShard( q * 2.13 + 3.3 );
 			col = mix( col, blCamoC1, blCamoStep( 0.52, o1.x * 0.7 + o2.x * 0.3, aa * 1.3 ) );
-			col = mix( col, blCamoC2, blCamoStep( 0.58, o1.y * 0.45 + o2.y * 0.55, aa * 1.3 ) );
-			col = mix( col, blCamoC3, blCamoStep( 0.62, o2.z * 0.7 + o1.z * 0.3, aa * 1.3 ) );
+			col = mix( col, blCamoC2, blCamoStep( 0.585, o1.y * 0.45 + o2.y * 0.55, aa * 1.3 ) );
+			col = mix( col, blCamoC3, blCamoStep( 0.642, o2.z * 0.7 + o1.z * 0.3, aa * 1.3 ) );
 		} else {
-			// Metal: a broad soft flow of the second colour, and thin veins of the third.
-			vec3 q = p + 0.4 * sin( p.yzx * 0.9 + p.zxy * 0.6 );
+			// Metal: a broad soft flow of the second colour, and cracks of the third: the level lines of
+			// the piecewise-linear field are polylines, so they kink like a real fracture, and they swell,
+			// thin out and vanish along their length (kintsugi), never an even contour line.
+			vec3 q = p + 0.35 * sin( p.yzx * 0.7 + p.zxy * 0.45 );
 			vec3 o1 = blCamoNoise( q );
-			vec3 o2 = blCamoNoise( q * 2.27 + 1.7 );
-			col = mix( col, blCamoC1, smoothstep( 0.38, 0.7, o1.x * 0.75 + o2.x * 0.25 ) );
-			float vein = abs( o1.y * 0.58 + o2.y * 0.42 - 0.5 );
-			col = mix( col, blCamoC2, 1.0 - blCamoStep( 0.016, vein, max( aa * 0.35, 0.004 ) ) );
+			vec3 s1 = blCamoShard( q * 1.35 + 4.1 );
+			vec3 s2 = blCamoShard( q * 3.1 + 9.7 );
+			col = mix( col, blCamoC1, smoothstep( 0.34, 0.8, o1.x ) );
+			float ridge = abs( s1.y * 0.72 + s2.y * 0.28 - 0.5 );
+			float width = 0.022 * smoothstep( 0.38, 0.72, o1.z * 0.75 + s2.z * 0.25 );
+			float va = max( aa * 0.35, 0.002 );
+			blCamoVein = clamp( ( width - ridge ) / va + 0.5, 0.0, 1.0 ) * smoothstep( 0.0, va, width ) * ( 1.0 - fade );
+			col = mix( col, blCamoC2, blCamoVein );
 		}
 		return mix( col, mean, fade );
 	}
+#endif
+`;
+
+/** Appended to the finish's roughness chunk: premium veins are polished. */
+export const CAMO_FRAG_ROUGH = /* glsl */ `
+#ifdef BL_CAMO
+	roughnessFactor = mix( roughnessFactor, 0.2, blCamoVein );
+#endif
+`;
+
+/** Put before the finish's metalness wear: premium veins are metal, whatever the base. */
+export const CAMO_FRAG_METAL = /* glsl */ `
+#ifdef BL_CAMO
+	metalnessFactor = mix( metalnessFactor, 1.0, blCamoVein );
 #endif
 `;
 

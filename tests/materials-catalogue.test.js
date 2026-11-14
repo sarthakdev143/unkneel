@@ -186,10 +186,15 @@ test('camo finishes (opts.camo): camo-capable materials share one program with s
   // A three-colour palette repeats its last colour.
   const ember = m.getFinish('polymer', { camo: 'ember' });
   assert.equal(ember.blUniforms.blCamoC3.value.getHex(), UNLOCK_BY_ID.ember.palette[2]);
-  // Premium metal: fully metallic and polished, whatever the finish under it.
+  // Premium metal: polished whatever the finish under it; a light base is plating (metallic), a dark
+  // one deep lacquer (a near-black metal reflects nothing); its edges wear to its brightest colour.
   assert.equal(gilded.blUniforms.blCamo.value.x, camoKindIndex('metal'));
   assert.equal(gilded.metalness, 1);
   assert.ok(gilded.roughness < olive.roughness, 'polished');
+  const apex = m.getFinish('polymer', { camo: 'apex' });
+  assert.equal(apex.metalness, 0, 'black lacquer');
+  assert.ok(apex.roughness < gilded.roughness, 'glossier than the plating');
+  assert.equal(new THREE.Color(...apex.blUniforms.blWearColor.value.toArray().slice(0, 3)).getHex(), UNLOCK_BY_ID.apex.palette[2], 'edges wear to gold');
   assert.equal(olive.metalness, plain.metalness, 'a painted camo keeps the coat');
   // Cached per camo; an unknown camo is stock (the cache stays bounded by the camo list).
   assert.equal(m.getFinish('paint', { ...coat, camo: 'olive' }), olive);
@@ -218,6 +223,8 @@ test('camo shader: the camo feature defines BL_CAMO and draws the pattern first 
   const body = fs.slice(fs.indexOf('vec3 blCamoColor('), fs.indexOf('#endif', fs.indexOf('vec3 blCamoColor(')));
   assert.ok(!/fwidth|dFdx|dFdy/.test(body), 'no derivatives inside the pattern branches');
   for (const kind of [1, 2, 3, 4]) assert.ok(body.includes(`kind < ${kind}.5`), `kind ${kind} has its branch`);
+  assert.ok(/metalnessFactor = mix\( metalnessFactor, 1\.0, blCamoVein \)[\s\S]*metalnessFactor = mix\( metalnessFactor, blWear\.w/.test(fs), 'premium veins are metal, before the edge wear');
+  assert.ok(fs.includes('roughnessFactor = mix( roughnessFactor, 0.2, blCamoVein )'), 'and polished');
   const plain = run({ kind: 'finish', triplanar: true });
   assert.ok(!plain.fragmentShader.includes('#define BL_CAMO'));
 });

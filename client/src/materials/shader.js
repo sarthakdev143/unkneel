@@ -17,7 +17,7 @@
 // A clone keeps its extensions (copy() carries them).
 
 import * as THREE from 'three';
-import { CAMO_FRAG_PARS, CAMO_FRAG_APPLY } from './camo.js';
+import { CAMO_FRAG_PARS, CAMO_FRAG_APPLY, CAMO_FRAG_ROUGH, CAMO_FRAG_METAL } from './camo.js';
 
 /**
  * @typedef {object} ShaderFeatures
@@ -263,9 +263,9 @@ diffuseColor.rgb = mix( diffuseColor.rgb, mix( blWearColor.rgb, diffuseColor.rgb
 roughnessFactor = mix( roughnessFactor, blWear.z, blWorn ) * blMask.g;
 roughnessFactor = min( 1.0, roughnessFactor + blCav * 0.25 );
 #endif
-`;
+${CAMO_FRAG_ROUGH}`;
 
-const FRAG_FINISH_METAL = /* glsl */ `
+const FRAG_FINISH_METAL = /* glsl */ `${CAMO_FRAG_METAL}
 metalnessFactor = mix( metalnessFactor, blWear.w, blWorn ) * ( 1.0 - blCav * 0.5 );
 `;
 

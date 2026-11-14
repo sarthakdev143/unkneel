@@ -160,7 +160,7 @@ export function createFinishes() {
 
   /**
    * The stand-in material. It cannot draw a camo pattern: a camo (getFinish `camo`) is its mean
-   * colour, metallic for the metal kind.
+   * colour; a premium (metal kind) one on a light base is metallic plating.
    */
   function localFinish(id, opts) {
     const camo = camoSpec(opts?.camo);
@@ -169,7 +169,7 @@ export function createFinishes() {
     if (mat) return mat;
     const f = LOCAL[id] || LOCAL.paint;
     if (!grain) grain = makeGrainTexture();
-    const metal = camo?.pattern === 'metal';
+    const metal = camo?.pattern === 'metal' && Math.max((camo.palette[0] >> 16) & 255, (camo.palette[0] >> 8) & 255) > 0x60;
     mat = new THREE.MeshStandardMaterial({
       color: new THREE.Color().setHex(camo ? camo.tint : opts?.tint ?? f.color),
       roughness: metal ? 0.3 : opts?.roughness ?? f.roughness,

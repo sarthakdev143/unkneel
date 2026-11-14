@@ -65,16 +65,17 @@ export const CAMO_PATTERN_KINDS = Object.freeze(['woodland', 'digital', 'tiger',
 
 /**
  * How much of a gun each palette slot covers, per kind (4 slots in palette order; a palette shorter
- * than 4 repeats its last colour, which takes the remaining slots). Measured on the shader's output
- * (tools in the camo batch report); the mean colour a camo fades to at range is weighted by it.
+ * than 4 repeats its last colour, which takes the remaining slots). Measured on the shader's own
+ * output by /dev/camoCover.html (re-run it after changing a pattern); the mean colour a camo fades
+ * to at range is weighted by it, so the fade shows no shift of colour.
  * @type {Readonly<Record<string, Readonly<{cover: ReadonlyArray<number>}>>>}
  */
 export const CAMO_PATTERNS = Object.freeze({
-  woodland: Object.freeze({ cover: Object.freeze([0.4, 0.25, 0.22, 0.13]) }),
-  digital: Object.freeze({ cover: Object.freeze([0.38, 0.27, 0.22, 0.13]) }),
-  tiger: Object.freeze({ cover: Object.freeze([0.5, 0.28, 0.22, 0]) }),
-  splinter: Object.freeze({ cover: Object.freeze([0.36, 0.28, 0.2, 0.16]) }),
-  metal: Object.freeze({ cover: Object.freeze([0.66, 0.28, 0.06, 0]) }),
+  woodland: Object.freeze({ cover: Object.freeze([0.363, 0.267, 0.233, 0.137]) }),
+  digital: Object.freeze({ cover: Object.freeze([0.353, 0.27, 0.236, 0.141]) }),
+  tiger: Object.freeze({ cover: Object.freeze([0.42, 0.255, 0.212, 0.113]) }),
+  splinter: Object.freeze({ cover: Object.freeze([0.338, 0.272, 0.225, 0.165]) }),
+  metal: Object.freeze({ cover: Object.freeze([0.59, 0.359, 0.051, 0]) }),
 });
 
 /**
@@ -128,9 +129,9 @@ export const UNLOCKS = Object.freeze([
   camo('cobalt', 24, 'Cobalt', 'digital', [0x3f63a8, 0x27427c, 0x7290bb, 0x151c2b]),
   camo('ember', 32, 'Ember', 'tiger', [0xbf7438, 0x8a3e1d, 0x191411]),
   camo('jade', 40, 'Jade', 'tiger', [0x5c9f85, 0x2f6654, 0x101a16]),
-  camo('obsidian', 50, 'Obsidian', 'metal', [0x1b1c21, 0x2c2a38, 0x55526a]),
-  camo('gilded', 75, 'Gilded', 'metal', [0xe0b45a, 0xb08436, 0xf0d08a]),
-  camo('apex', 100, 'Apex', 'metal', [0x17161b, 0x27252d, 0xf2b84b]),
+  camo('obsidian', 50, 'Obsidian', 'metal', [0x131418, 0x24222d, 0x6b6589]),
+  camo('gilded', 75, 'Gilded', 'metal', [0xe6bc62, 0xc89a48, 0xa27428]),
+  camo('apex', 100, 'Apex', 'metal', [0x141317, 0x232129, 0xf2b84b]),
   card('card_basic', 1, 'Field'),
   card('card_grid', 4, 'Grid'),
   card('card_stripes', 8, 'Hazard Stripe'),

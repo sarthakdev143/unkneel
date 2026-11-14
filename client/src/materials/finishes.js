@@ -204,8 +204,7 @@ export function createFinishStore(env) {
       const wearColor = new THREE.Vector4(1, 1, 1, 1);
       if (metal) {
         // Polished edges show the camo's brightest colour, the way plating wears to a shine.
-        const edge = camo.uniforms.blCamoC2.value;
-        wearColor.set(edge.r, edge.g, edge.b, 0);
+        wearColor.set(metal.wearColor.r, metal.wearColor.g, metal.wearColor.b, 0);
       } else if (w.color !== undefined) {
         scratchColor.setHex(w.color);
         wearColor.set(scratchColor.r, scratchColor.g, scratchColor.b, 0);
