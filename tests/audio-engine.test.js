@@ -11,6 +11,7 @@ import { createShotEvent } from '../shared/simEvents.js';
 import { createBank } from '../client/src/audio/bank.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring } from '../client/src/audio/wiring.js';
+import { createVitals } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
 import {
   CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT,
@@ -632,6 +633,33 @@ test('mix: every impact class has its own knife sound, and every surface gets it
   assert.equal(knifeImpact(undefined).id, 'knife:world');
 });
 
+test('vitals: heavy breathing below 35% stamina, faster as it falls, one gasp per winded spell', () => {
+  const calls = [];
+  const vitals = createVitals({
+    graph: { ac: { currentTime: 0 }, setMuffleHz() {}, release() {} },
+    bank: { get: (id) => ({ id }) },
+    player: { emit: (rec) => (calls.push(rec.id), 0), cancelGroup() {} },
+    isRunning: () => true,
+  });
+  const run = (n, hp, stamina, winded) => {
+    calls.length = 0;
+    for (let i = 0; i < n; i++) vitals.update(0.1, hp, stamina, winded);
+    return { breaths: calls.filter((id) => id === 'breath').length, gasps: calls.filter((id) => id === 'gasp').length, beats: calls.filter((id) => id === 'heartbeat').length };
+  };
+  assert.deepEqual(run(60, 100, 1, false), { breaths: 0, gasps: 0, beats: 0 }, 'a full pool is silent');
+  const n1 = run(60, 100, 0.3, false).breaths;
+  assert.ok(n1 >= 3, `breathing under 35%: ${n1} breaths in 6 s`);
+  const n2 = run(60, 100, 0.05, false).breaths;
+  assert.ok(n2 > n1, `faster near empty: ${n2} against ${n1}`);
+  assert.equal(run(1, 100, 0, true).gasps, 1, 'winded: one gasp');
+  assert.equal(run(20, 100, 0, true).gasps, 0, 'and only one per spell');
+  run(1, 100, 0.3, false);
+  assert.equal(run(1, 100, 0, true).gasps, 1, 'the next spell gasps again');
+  vitals.reset();
+  assert.equal(run(1, 100, 0, true).gasps, 1, 'after a reset (a new life) a winded update gasps');
+  assert.ok(run(20, 20, 1, false).beats >= 1, 'the heartbeat still plays at 20 hp');
+});
+
 test('wiring: movement, hits, grenades and match flow', () => {
   const w = wire();
   const last = () => w.graph.started.at(-1);
@@ -643,6 +671,19 @@ test('wiring: movement, hits, grenades and match flow', () => {
   assert.ok(last().spatial && Math.abs(own / last().gain - 0.5) < 1e-6, 'own steps play at half level');
   w.events.emit(EV.FOOTSTEP, { playerId: 2, local: false, x: 0, y: 0, z: -2, surface: 'wood_planks', kind: 'crouch' });
   assert.ok(last().gain < own * 2 * 0.6, 'crouched steps are quiet');
+  // A real landing of the local player also lands the body: a low thud, flat; a step off a kerb or someone else's landing does not.
+  w.events.emit(EV.LAND, { playerId: 1, local: true, x: 0, y: 0, z: 0, speed: 7.4, surface: 'concrete', hard: false });
+  assert.equal(idOf(w.bank, w.graph.started.at(-2)), 'land:concrete');
+  assert.equal(idOf(w.bank, last()), 'land_thud');
+  assert.equal(last().spatial, false, 'own body, not positional');
+  let before = w.graph.started.length;
+  w.events.emit(EV.LAND, { playerId: 1, local: true, x: 0, y: 0, z: 0, speed: 2, surface: 'concrete', hard: false });
+  assert.equal(w.graph.started.length, before + 1, 'a soft landing: the ground only');
+  assert.equal(idOf(w.bank, last()), 'land:concrete');
+  before = w.graph.started.length;
+  w.events.emit(EV.LAND, { playerId: 2, local: false, x: 0, y: 0, z: -2, speed: 7.4, surface: 'concrete', hard: false });
+  assert.equal(w.graph.started.length, before + 1, 'someone else: the ground only');
+  assert.equal(idOf(w.bank, last()), 'land:concrete');
 
   w.events.emit(EV.HIT_DEALT, { victimId: 2, damage: 30, zone: 1, headshot: false, fatal: false });
   assert.equal(idOf(w.bank, last()), 'hit:marker');

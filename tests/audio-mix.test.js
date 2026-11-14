@@ -6,7 +6,7 @@ import { SURFACE_LIST, FOOTSTEP_CLASSES, IMPACT_CLASSES } from '../shared/materi
 import {
   BUSES, BUS_VOLUME_KEY, CATEGORY, DISTANT_REPORT_M, HRTF_VOICES, LOOP_VOICES, MAX_VOICES, ONE_SHOT_VOICES, SPEED_OF_SOUND,
   STEP_KIND, WEAPON_LEVEL, WEAPON_REACH, airAbsorptionHz, busVolume, distanceGain, explosionLayers, footstepClass,
-  groundKind, groundKindOfSurface, gunfireLayers, healthMuffle, heartbeat, impactClassByIndex, masterVolume, muffleHz,
+  groundKind, groundKindOfSurface, gunfireLayers, healthMuffle, heartbeat, breathing, BREATH_FROM, impactClassByIndex, masterVolume, muffleHz,
   pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed,
 } from '../client/src/audio/mix.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
@@ -139,6 +139,20 @@ test('explosions are always late by distance', () => {
   explosionLayers(100, o);
   assert.equal(o.near, 0);
   assert.equal(o.far, 1);
+});
+
+test('breathing: none from BREATH_FROM up, louder and faster as the pool empties', () => {
+  assert.equal(BREATH_FROM, 0.35);
+  const at = (stamina) => breathing(stamina, { gain: -1, interval: -1 });
+  assert.equal(at(1).gain, 0);
+  assert.equal(at(0.35).gain, 0);
+  assert.equal(at(NaN).gain, 0, 'nothing for a missing pool');
+  assert.equal(at(1).interval, 1.6);
+  assert.ok(at(0.3).gain > 0, 'audible just under BREATH_FROM');
+  assert.ok(at(0.05).gain > at(0.3).gain && at(0.05).interval < at(0.3).interval, 'louder and faster as it empties');
+  assert.ok(at(0).interval >= 0.8, 'never a pant faster than 0.8 s');
+  const out = { gain: 0, interval: 0 };
+  assert.equal(breathing(0.2, out), out, 'fills and returns out');
 });
 
 test('muffle, low health and shell shock', () => {

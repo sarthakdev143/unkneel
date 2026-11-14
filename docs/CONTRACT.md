@@ -4088,18 +4088,18 @@ getSoundIds() -> string[]
 | `THROW` (remote) | throw whoosh at the position |
 | `PROJECTILE_BOUNCE`, `EXPLOSION` | grenade clink by surface; frag blast with debris tail (delayed by distance), flashbang crack, smoke hiss |
 | `FLASHED` | tinnitus tone + `setMuffle(intensity, duration)` |
-| `FOOTSTEP`, `JUMP`, `LAND`, `SLIDE` | per surface footstep class and kind; the local player's at 50% volume, non-positional |
+| `FOOTSTEP`, `JUMP`, `LAND`, `SLIDE` | per surface footstep class and kind; the local player's at 50% volume, non-positional. A local `LAND` faster than 4 m/s also plays `land_thud` (the body), flat, at `min(1, 0.4 + (speed − 4) / 8)`; a remote one never does |
 | `HIT_DEALT`, `LOCAL_DAMAGED`, `KILL`, `LOCAL_DIED`, `LOCAL_SPAWNED` | hitmarker tick (distinct headshot ding, kill confirm when `fatal`), hit-taken thud, death and respawn cues |
 | `MEDAL`, `SCORE_POPUP`, `SWEEP`, `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `MATCH_END` | stings and beeps (victory / defeat by `outcome`) |
 | `UI_SOUND` | `playUi(id)` |
 | `APP_STATE` | low tense drone in `menu` / `lobby`, faded out in a match |
 | `WORLD_LOADED` / `WORLD_UNLOADED` | ambience bed for `mapDef.lighting.ambience` + looping 3D emitters at props with `PropDef.emitter` (`generator`, `ac`, `fire`) |
-| every frame | heartbeat + master muffling below 35 hp from `LocalView.health` |
+| every frame | heartbeat + master muffling below 35 hp from `LocalView.health`; breathing below `BREATH_FROM` (35%) stamina from `getLocalState()` (`stamina`, `winded`; a full pool when nobody is alive), louder and quicker as the pool empties (`breathing()`, mix.js), and one `gasp` when `winded` turns true |
 | `SETTINGS_CHANGED` | volumes, mute |
 
 Budgets: ≤ 32 voices (steal the quietest), `init` ≤ 200 ms, `update` ≤ 0.2 ms. Reads:
-`ctx.engine.camera`, `ctx.game.getLocalView()`, `ctx.game.getRemotePlayer(id)`, `ctx.world`,
-`ctx.mapDef`, `ctx.settings`.
+`ctx.engine.camera`, `ctx.game.getLocalView()`, `ctx.game.getLocalState()`, `ctx.game.getRemotePlayer(id)`,
+`ctx.world`, `ctx.mapDef`, `ctx.settings`.
 
 ### 9.12 uishell — `ctx.shell`
 

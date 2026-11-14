@@ -72,7 +72,7 @@ test('catalogue: ids are unique and cover everything the game plays', () => {
   for (const c of IMPACT_CLASSES) assert.ok(byId.has(`impact:${c}`), c);
   for (const u of ['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick']) assert.ok(byId.has(`ui:${u}`), u);
   for (const id of [
-    'explosion:frag', 'explosion:frag_far', 'explosion:flash', 'explosion:smoke', 'tinnitus', 'heartbeat', 'hit:marker', 'hit:head', 'hit:kill', 'hit:taken',
+    'explosion:frag', 'explosion:frag_far', 'explosion:flash', 'explosion:smoke', 'tinnitus', 'heartbeat', 'breath', 'gasp', 'land_thud', 'hit:marker', 'hit:head', 'hit:kill', 'hit:taken',
     'crack', 'whizz', 'ricochet', 'bounce:hard', 'shell:rifle:hard', 'shell:pistol:metal', 'shell:shotgun:wood', 'shell:rifle:soft', 'cycle:pump', 'cycle:bolt_manual',
     'shell_insert', 'dry:rifle', 'dry:pistol', 'holster', 'draw:rifle', 'draw:pistol', 'ads:in', 'ads:out', 'pin_pull', 'throw', 'knife:swing', 'knife:flesh', 'knife:world',
     'knife:draw', 'knife:stab', 'knife:metal', 'knife:wood', 'knife:concrete', 'knife:miss',
@@ -452,6 +452,28 @@ test('what small speakers and a busy mix need: heartbeat body, debris that dies 
       const x = e.render(v).channels[0];
       const third = Math.floor(x.length / 3);
       assert.ok(db(rms(x, 2 * third, x.length)) < db(rms(x, 0, third)) - 12, `impact:${cls} ${v}: the spray thins out (${(db(rms(x, 2 * third, x.length)) - db(rms(x, 0, third))).toFixed(1)} dB)`);
+    }
+  }
+});
+
+test('the body under load: breaths are breathy, the gasp is short, the landing thud is low', () => {
+  for (const [id, variants] of [['breath', 4], ['gasp', 2], ['land_thud', 2]]) {
+    const e = byId.get(id);
+    assert.equal(e.cat, 'body', id);
+    assert.equal(e.variants, variants, id);
+    for (let v = 0; v < variants; v++) {
+      const x = e.render(v).channels[0];
+      const seconds = x.length / SR;
+      const spec = averageSpectrum(x, SR, 2048);
+      if (id === 'breath') {
+        assert.ok(seconds >= 0.7 && seconds <= 1.2, `breath ${v}: ${seconds.toFixed(2)} s`);
+        assert.ok(bandShare(spec, 300, 2500) >= 0.6, `breath ${v}: ${(bandShare(spec, 300, 2500) * 100).toFixed(0)}% between 300 and 2500 Hz`);
+      } else if (id === 'gasp') {
+        assert.ok(seconds <= 0.45, `gasp ${v}: ${seconds.toFixed(2)} s`);
+      } else {
+        assert.ok(bandShare(spec, 0, 250) >= 0.5, `land_thud ${v}: ${(bandShare(spec, 0, 250) * 100).toFixed(0)}% below 250 Hz`);
+        assert.ok(seconds <= 0.4, `land_thud ${v}: ${seconds.toFixed(2)} s`);
+      }
     }
   }
 });
