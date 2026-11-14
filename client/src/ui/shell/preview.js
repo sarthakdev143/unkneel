@@ -68,6 +68,12 @@ const VIEWS = {
   'profile:ad': { state: 'menu', panel: 'profile', tab: 'peek & fire', profile: { level: 22, lean: false, ads: { available: true, watched: 2, needed: 5 } }, script: 'ad' },
   'profile:invite': { state: 'menu', panel: 'profile', tab: 'invite', profile: { level: 22 } },
   'profile:guest': { state: 'menu', panel: 'profile', tab: 'peek & fire', profile: { kind: 'guest', level: 6, guestMatchesLeft: 1, streakDays: 2 } },
+  signin: { state: 'menu', panel: 'signin', profile: { kind: 'guest', level: 4 } },
+  'signin:unset': { state: 'menu', panel: 'signin', profile: { kind: 'guest', level: 4 }, config: { google: '' } },
+  'signin:busy': { state: 'menu', panel: 'signin', profile: { kind: 'guest', level: 4 }, script: 'busy' },
+  unlock: { state: 'live', panel: 'unlock', profile: { level: 22, lean: false, ads: { available: true, watched: 3, needed: 5 } } },
+  'unlock:guest': { state: 'live', panel: 'unlock', profile: { kind: 'guest', level: 5, lean: false, guestMatchesLeft: 0 } },
+  'pause:locked': { state: 'live', panel: 'pause', profile: { level: 22, lean: false } },
   toasts: { state: 'menu', script: 'toasts' },
   // the progression kit (accounts): every component on one sheet
   kit: { kit: true },
@@ -184,6 +190,7 @@ export const previews = {
       if (view.script === 'invalid') root.querySelector('.sh-menu__rooms .sh-action')?.click();
       if (view.script === 'map') root.querySelector('.bl-select__trigger')?.click();
       if (view.script === 'ad') fixture.setAdState({ phase: 'watching', endsAt: Date.now() + 12400, error: '' });
+      if (view.script === 'busy') fixture.setStatus('signing-in');
       if (view.script === 'toasts') {
         shell.toast('Invite link copied. Anyone who opens it joins this room.', 'info', 600000);
         shell.toast('Room codes are 5 characters.', 'warn', 600000);

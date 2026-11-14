@@ -15,6 +15,7 @@ import { loadMap } from '../shared/maps/index.js';
 import { createGlyph } from '../client/src/ui/hud/glyphs.js';
 import { createMockGame } from '../client/dev/mockGame.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { LEAN_LOCKED_MS } from '../client/src/ui/hud/hints.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -1015,5 +1016,82 @@ test('survives a missing peer and a full match cycle without reporting an error'
   h.hud.dispose();
   assert.equal(h.layer.children.length, 0, 'dispose removes the root');
   h.emit(EV.KILL, kill());
+  h.ok();
+});
+
+// ------------------------------------------------------------- accounts ---
+
+test('progress toast: a tick shows label and 4/10 with the bar at 0.4; a second tick of the same id updates in place; a different id waits; done says Challenge complete; 2400 ms later it hides; steady state writes nothing', opts, () => {
+  const h = harness();
+  const shown = () => h.has('hud-ptoast', 'is-active');
+  const tick = (id, label, progress, target, done = false) => h.emit(EV.CHALLENGE_TICK, { tick: { id, label, progress, target, done } });
+  assert.equal(shown(), false);
+  tick('d_kills', 'Get 10 kills', 4, 10);
+  h.frames(1);
+  assert.equal(shown(), true);
+  assert.equal(h.text('hud-ptoast__label'), 'Get 10 kills');
+  assert.equal(h.text('hud-ptoast__count'), '4/10');
+  assert.equal(h.el('hud-ptoast__fill').style.transform, 'scaleX(0.4)');
+  h.frames(60);
+  tick('d_kills', 'Get 10 kills', 5, 10);
+  h.frames(1);
+  assert.equal(h.text('hud-ptoast__count'), '5/10', 'the same challenge updates in place');
+  tick('d_heads', 'Get 8 headshot kills', 1, 8);
+  h.frames(1);
+  assert.equal(h.text('hud-ptoast__label'), 'Get 10 kills', 'another one waits its turn');
+  h.frames(Math.ceil(2400 / 16) - 3);
+  assert.equal(h.text('hud-ptoast__label'), 'Get 10 kills', 'the update re-armed the 2400 ms');
+  h.frames(6);
+  assert.equal(h.text('hud-ptoast__label'), 'Get 8 headshot kills', 'then the queued one shows');
+  assert.equal(h.text('hud-ptoast__count'), '1/8');
+  const sounds = () => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === 'complete').length;
+  tick('d_heads', 'Get 8 headshot kills', 8, 8, true);
+  h.frames(1);
+  assert.equal(h.text('hud-ptoast__title'), 'Challenge complete');
+  assert.ok(h.has('hud-ptoast', 'is-done'));
+  assert.equal(sounds(), 1, 'the complete chirp, once');
+  h.frames(Math.ceil(2400 / 16) + 2);
+  assert.equal(shown(), false, 'gone 2400 ms later');
+  h.frames(30);
+  const before = { ...h.dom.writes };
+  h.frames(240);
+  assert.deepEqual(h.dom.writes, before, 'a steady state writes nothing');
+  // Hidden while the scoreboard is held.
+  tick('w_kills', 'Get 150 kills', 97, 150);
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  assert.ok(h.has('hud-ptoast', 'is-held'));
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
+  h.frames(1);
+  assert.equal(h.has('hud-ptoast', 'is-held'), false);
+  h.ok();
+});
+
+test('lean lock card: LEAN_LOCKED shows "Peek & fire is locked" with the guest line (no link element); an account profile shows the pause-menu line; a second event re-arms LEAN_LOCKED_MS (3500); no UI_OPEN_PANEL and no UI_REQUEST_POINTER_LOCK is emitted', opts, () => {
+  assert.equal(LEAN_LOCKED_MS, 3500);
+  const h = harness();
+  const row = () => h.el('hud-hint--leanlocked');
+  const on = () => row().classList.contains('is-active');
+  h.game.getProfile = () => ({ kind: 'guest' });
+  h.emit(EV.LEAN_LOCKED, {});
+  h.frames(1);
+  assert.equal(on(), true);
+  assert.equal(h.dom.textOf(row()), 'Peek & fire is locked Sign in with Google for 30 days free');
+  assert.equal(row().querySelectorAll('a').length, 0, 'a link cannot be clicked under pointer lock');
+  assert.equal(h.el('hud-hint__unlock').tagName, 'SPAN');
+  // Pressed again 3 s in: it stays another full LEAN_LOCKED_MS.
+  h.frames(Math.round(3000 / 16));
+  h.emit(EV.LEAN_LOCKED, {});
+  h.frames(Math.round(3000 / 16));
+  assert.equal(on(), true, 're-armed');
+  h.frames(Math.round(700 / 16));
+  assert.equal(on(), false, 'gone LEAN_LOCKED_MS after the last press');
+  h.game.getProfile = () => ({ kind: 'account' });
+  h.emit(EV.LEAN_LOCKED, {});
+  h.frames(1);
+  assert.equal(h.text('hud-hint__unlock'), 'Unlock it from the pause menu: invite friends, watch ads or support the game');
+  const forbidden = h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL || name === EV.UI_REQUEST_POINTER_LOCK);
+  assert.deepEqual(forbidden, [], 'the card never opens a panel or touches the pointer lock');
   h.ok();
 });

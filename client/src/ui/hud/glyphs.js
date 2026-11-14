@@ -186,6 +186,11 @@ export const GLYPHS = Object.freeze({
     d: `M14 3l10 3.6v8.6c0 6.4-4.2 11-10 13.8C8.2 26.2 4 21.6 4 15.2V6.6z` + `M14 6.2v19.4c-4.4-2.4-7.2-5.8-7.2-10.6V8.8z`,
     rule: 'evenodd',
   },
+  // Peek & fire locked: a padlock.
+  lock: {
+    w: 24,
+    d: `M4.5 14h15v13h-15z` + `M7.5 14v-4a4.5 4.5 0 0 1 9 0v4h-2.6v-4a1.9 1.9 0 0 0-3.8 0v4z`,
+  },
 });
 
 export const GLYPH_IDS = Object.freeze(Object.keys(GLYPHS));

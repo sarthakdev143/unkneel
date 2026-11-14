@@ -3515,6 +3515,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `LOCAL_CYCLE` | `local:cycle` | `{ weaponId, action: 'bolt_manual'\|'pump' }` | game | viewmodel, audio, fx (casing) | PRED |
 | `LOCAL_MELEE` | `local:melee` | `{ stage: 'start'\|'strike', kind: MELEE_KIND.*, hit: HIT_KIND.*, surface: string }`; `hit` on `'strike'` is `game`'s own guess of what the strike meets (the server's rule against the interpolated enemies, else the world; 7.6), `NONE` on `'start'`; `surface` is the guessed world hit's `SurfaceId`, named as `MELEE` will name it (`getSurfaceByIndex(ray.surface).id`), `''` otherwise and on `'start'` | game | viewmodel (hit-stop), audio (the hit, at once) | PRED |
 | `LOCAL_EQUIP` | `local:equip` | `{ stage: 'cook'\|'windup'\|'throw', kind: EquipmentId }` | game | viewmodel, audio, hud | PRED |
+| `LEAN_LOCKED` | `local:leanlocked` | `{}` a lean press while peek & fire is locked (once per press; nothing latches) | core (input) | hud (the `leanlocked` hint row) | PRED |
 | `FOOTSTEP` | `move:footstep` | `{ playerId, local, x, y, z, surface: string, kind: 'walk'\|'sprint'\|'crouch' }` | game (local) / characters (remote) | audio, fx | PRED / DER |
 | `JUMP` | `move:jump` | `{ playerId, local, x, y, z, mantle }` (`mantle`: the press started a mantle, 5.2 rule 12; derived remote jumps leave it out) | game / characters | audio, viewmodel (local) | PRED / DER |
 | `LAND` | `move:land` | `{ playerId, local, x, y, z, speed, hard: boolean, surface: string }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
@@ -4446,7 +4447,7 @@ Budgets: ≤ 32 voices (steal the quietest), `init` ≤ 200 ms, `update` ≤ 0.2
 ### 9.12 uishell — `ctx.shell`
 
 ```js
-openPanel(name: 'loadout' | 'settings' | 'controls' | 'pause' | 'join' | 'profile' | null)
+openPanel(name: 'loadout' | 'settings' | 'controls' | 'pause' | 'join' | 'profile' | 'signin' | 'unlock' | null)
 getPanel() -> string | null
 isBlocking() -> boolean            // a panel that needs the cursor is open
 toast(text, kind = 'info', ms = 4000)
@@ -4479,7 +4480,13 @@ from `accessRoutes.js`: the `accessLine` status, then `routeRows`: sign in with 
 friends with its progress, watch ads (`UI_WATCH_AD`, a "Simulated ad (dev) · N s" cover while
 `AD_STATE` is `watching`), support the game (a new tab), battle pass "Coming soon"), INVITE
 (`inviteView`: the link, COPY, WhatsApp, X, the friends on their way; guests: "Sign in to get your
-invite link"); SIGN OUT for accounts → `UI_SIGN_OUT`). Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
+invite link"); SIGN OUT for accounts → `UI_SIGN_OUT`, SIGN IN for guests → `signin`), `signin` (menu, lobby,
+post-match: four benefit rows, Google's button → `UI_SIGN_IN`, a status line "Signing in…" or the
+`ACCOUNT_STATUS` error; it closes on a `PROFILE` whose `kind` is `account` and toasts "Signed in as
+{name}. Your progress is saved."), `unlock` (also in a match: "Peek & fire is locked" and
+`createAccessRoutes`). The pause menu shows UNLOCK PEEK & FIRE (→ `unlock`) while
+`ctx.game.canLean()` is false (before the lean batch: while `getProfile().access.lean` is false).
+Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits
 `UI_REQUEST_POINTER_LOCK` when the close came from a click or key press and, while a panel is
 open over a match, `ctx.engine.screenFx.setBlur(1)` is allowed (the one engine call besides
@@ -4542,6 +4549,8 @@ changes. Elements and their sources:
 | Score popups and medals | `SCORE_POPUP`, `MEDAL` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING` |
 | Hints: `RELOAD`, low ammo, spawn protection, grenade cook meter | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
+| Hint `leanlocked` (the peek & fire lock card, first in priority): "Peek & fire is locked" and one plain line (`span.hud-hint__sub.hud-hint__unlock`, never a link: it cannot be clicked under pointer lock): a guest's "Sign in with Google for 30 days free", an account's "Unlock it from the pause menu: invite friends, watch ads or support the game" (`leanUnlockLine`). From the frame after `LEAN_LOCKED` until `LEAN_LOCKED_MS` (3500) after the last one; it never emits `UI_OPEN_PANEL` and never touches the pointer lock | `LEAN_LOCKED`, `getProfile()?.kind` |
+| Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
 | `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots) |
 | Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND`; lines from `CHAT` |

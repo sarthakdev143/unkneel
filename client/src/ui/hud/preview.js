@@ -9,6 +9,8 @@
 //   hud:sweep  hud:flash  hud:fall  hud:glyphs  hud:mapbake (with map=<id>)
 //   hud:hits[:head|:kill|:killhead]   hitmarker and damage arcs, re-fired so any frame shows them
 //   hud:hints:<reload|low|empty|cook|protect|reloading>   one contextual hint, held still
+//   hud:hints:leanlocked[:guest]   the peek & fire lock card (an account's line, or a guest's), re-fired
+//   hud:progress[:done]   the live challenge toast (a challenge moving, or completed), re-fired
 // Extra URL params: backdrop=light|busy (a pale or noisy plate under the HUD,
 // to judge legibility), weapon=<id>, anim=<mock script>.
 
@@ -25,6 +27,8 @@ const SCENES = [
   'full', 'death', 'scoreboard', 'scope', 'combat', 'preround', 'waiting', 'ffa', 'chat', 'resume', 'sweep', 'flash', 'fall',
   'knife', 'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
   'glyphs', 'mapbake',
+  // accounts
+  'progress', 'progress:done', 'hints:leanlocked', 'hints:leanlocked:guest',
 ];
 /** Predicted-state fields pinned by the `hints:<name>` scenes (one hint each, held still). */
 const HINT_STATES = {
@@ -172,6 +176,10 @@ export const previews = {
         const pinned = {};
         game.getLocalState = () => Object.assign(pinned, base.getLocalState(), HINT_STATES[variant]);
       }
+      if (scene === 'hints' && variant === 'leanlocked') {
+        const kind = id.endsWith(':guest') ? 'guest' : 'account';
+        game.getProfile = () => ({ kind });
+      }
       if (scene === 'resume') inputMode = 'ui';
       if (scene === 'death') dev?.setDead({ killerName: 'Marlow', cause: stage.params.get('cause') || 'warden', headshot: true, killerHp: 46, respawnIn: 3.2 });
       if (scene === 'fall') {
@@ -236,6 +244,13 @@ export const previews = {
         at(0.2, () => emit(EV.SWEEP, { playerId: 1, team: 1, until: performance.now() + 15000, friendly: true }));
       }
       if (scene === 'death' || scene === 'fall') at(0.05, seedFeed);
+      // Accounts: re-fired so any frame shows them.
+      if (scene === 'hints' && variant === 'leanlocked') for (let t = 0.2; t < 600; t += 2.5) at(t, () => emit(EV.LEAN_LOCKED, {}));
+      if (scene === 'progress') {
+        at(0.05, seedFeed);
+        const done = variant === 'done';
+        for (let t = 0.2; t < 600; t += 2) at(t, () => emit(EV.CHALLENGE_TICK, { tick: done ? { id: 'd_heads', label: 'Get 8 headshot kills', progress: 8, target: 8, done: true } : { id: 'd_kills', label: 'Get 25 kills', progress: 17, target: 25, done: false } }));
+      }
       // The knife comes out a moment after the first frame, so the weapon list is lit (a change arms it).
       if (scene === 'knife') at(0.2, () => dev?.holdSlot(KNIFE_SLOT));
       if (scene === 'combat') {

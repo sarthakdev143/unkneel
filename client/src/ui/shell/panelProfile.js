@@ -102,6 +102,7 @@ export function createProfilePanel(ctx, shell) {
   const pages = { career, unlocks, access, invite };
   const tabBar = tabs({ label: 'Profile sections', items: TABS, value: 'career', onChange: (id) => showPage(id) });
   const signOut = button('Sign out', { variant: 'ghost', icon: 'exit', sound: 'back', onClick: () => emit(EV.UI_SIGN_OUT, {}) });
+  const signIn = button('Sign in', { variant: 'primary', icon: 'user', onClick: () => shell.openPanel('signin') });
   const footNote = h('span.sh-prof__foot');
   const view = dialog({
     name: 'profile',
@@ -109,7 +110,7 @@ export function createProfilePanel(ctx, shell) {
     title: 'Profile',
     width: 780,
     body: [h('div.sh-prof', null, [tabBar.el, h('div.sh-prof__pages', null, Object.values(pages))])],
-    foot: [signOut],
+    foot: [signIn, signOut],
     footNote,
     onClose: () => shell.closePanel(true),
   });
@@ -179,6 +180,7 @@ export function createProfilePanel(ctx, shell) {
     }
     // Foot.
     setClass(signOut, 'is-hidden', !account);
+    setClass(signIn, 'is-hidden', account || !profile || !config);
     setText(footNote, account ? 'Signed in with Google' : profile ? 'Playing as a guest: progress is kept on this browser' : '');
   }
 

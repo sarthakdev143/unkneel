@@ -215,3 +215,96 @@
   color: var(--bl-color-accent);
   filter: none;
 }
+
+/* ------------------------------------------------------- challenge toast --- */
+/* A challenge moved (progressToast.js): under the minimap, clear of the
+   crosshair and the killfeed. */
+.hud-ptoast {
+  position: absolute;
+  left: var(--hud-m);
+  top: calc(var(--hud-m) + var(--hud-px) * 228);
+  width: calc(var(--hud-px) * 236);
+  padding: calc(var(--hud-px) * 8) calc(var(--hud-px) * 11) calc(var(--hud-px) * 10);
+  background: var(--hud-backing);
+  border-left: calc(var(--hud-px) * 2) solid var(--bl-color-accent);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(calc(var(--hud-px) * -14), 0, 0);
+  transition: opacity var(--bl-dur-base) var(--bl-ease), transform var(--bl-dur-slow) var(--bl-ease), visibility 0s linear var(--bl-dur-base);
+}
+.hud-ptoast.is-active {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity var(--bl-dur-base) var(--bl-ease), transform var(--bl-dur-slow) var(--bl-ease);
+}
+.hud-ptoast.is-active.is-held {
+  opacity: 0;
+}
+.hud-ptoast__title {
+  color: var(--bl-color-accent);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--hud-xs);
+  letter-spacing: var(--bl-tracking-wider);
+  text-transform: uppercase;
+}
+.hud-ptoast__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--hud-px) * 10);
+  margin-top: calc(var(--hud-px) * 3);
+  font-size: var(--hud-sm);
+  font-weight: var(--bl-weight-semibold);
+  white-space: nowrap;
+}
+.hud-ptoast__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-ptoast__count {
+  flex: none;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.hud-ptoast__bar {
+  height: calc(var(--hud-px) * 3);
+  margin-top: calc(var(--hud-px) * 6);
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.hud-ptoast__fill {
+  display: block;
+  height: 100%;
+  background: var(--bl-color-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 320ms var(--bl-ease);
+}
+.hud-ptoast.is-done {
+  border-left-color: var(--bl-color-good);
+}
+.hud-ptoast.is-done .hud-ptoast__title {
+  color: var(--bl-color-good);
+}
+.hud-ptoast.is-done .hud-ptoast__fill {
+  background: var(--bl-color-good);
+}
+
+/* Peek & fire locked (hints.js): the lock, the line, how to unlock it. */
+.hud-hint--leanlocked .hud-hint__text {
+  color: var(--bl-color-warn);
+}
+.hud-hint--leanlocked .hud-hint__glyph {
+  color: var(--bl-color-warn);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-ptoast,
+  .hud-ptoast.is-active,
+  .hud-ptoast__fill {
+    transition: none;
+  }
+}

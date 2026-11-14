@@ -53,6 +53,7 @@ export const EV = Object.freeze({
   LOCAL_CYCLE: 'local:cycle',
   LOCAL_MELEE: 'local:melee',
   LOCAL_EQUIP: 'local:equip',
+  LEAN_LOCKED: 'local:leanlocked',
   FOOTSTEP: 'move:footstep',
   JUMP: 'move:jump',
   LAND: 'move:land',

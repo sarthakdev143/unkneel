@@ -337,3 +337,69 @@
     padding: calc(8 * var(--u)) calc(12 * var(--u));
   }
 }
+
+/* ------------------------------------------------------ sign-in panel -- */
+.sh-signin__benefits {
+  display: grid;
+  gap: calc(10 * var(--u));
+  margin: 0 0 calc(18 * var(--u));
+  padding: 0;
+  list-style: none;
+}
+.sh-signin__benefits li {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  font-size: var(--bl-text-md);
+}
+.sh-signin__benefiticon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  color: var(--bl-color-accent);
+  background: var(--bl-color-accent-dim);
+  border-radius: 50%;
+}
+.sh-signin__benefiticon .sh-icon {
+  width: calc(15 * var(--u));
+  height: calc(15 * var(--u));
+}
+.sh-signin__google {
+  min-height: calc(44 * var(--u));
+}
+.sh-dialog--signin.is-busy .sh-signin__google {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.sh-signin__status {
+  min-height: calc(20 * var(--u));
+  margin: calc(10 * var(--u)) 0 calc(4 * var(--u));
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+}
+.sh-signin__status.is-error {
+  color: var(--bl-color-warn);
+}
+
+/* The pause menu's way to the unlock panel, only while peek & fire is locked. */
+.sh-pause__unlock.is-hidden {
+  display: none;
+}
+.sh-pause__unlock .sh-icon {
+  color: var(--bl-color-accent);
+}
+/* The extra row must not push LEAVE MATCH out of a short window. */
+@media (max-height: 760px) {
+  .sh-dialog--pause:has(.sh-pause__unlock:not(.is-hidden)) .sh-dialog__sub {
+    display: none;
+  }
+  .sh-dialog--pause:has(.sh-pause__unlock:not(.is-hidden)) .sh-pause__menu {
+    gap: calc(4 * var(--u));
+    margin-top: var(--bl-space-3);
+  }
+  .sh-dialog--pause:has(.sh-pause__unlock:not(.is-hidden)) .sh-dialog__foot {
+    margin-top: var(--bl-space-3);
+  }
+}

@@ -31,6 +31,7 @@ import { createWeapon } from './weapon.js';
 import { createChat } from './chat.js';
 import { createDeathCard } from './deathCard.js';
 import { createScoreboard } from './scoreboard.js';
+import { createProgressToast } from './progressToast.js';
 import { registerHudCommands } from './commands.js';
 
 const DEG2RAD = Math.PI / 180;
@@ -259,6 +260,7 @@ export function createHud() {
       add('chat', createChat);
       add('deathCard', createDeathCard);
       add('scoreboard', createScoreboard);
+      add('progressToast', createProgressToast);
 
       hud.on(EV.RESIZE, () => {
         sizeDirty = true;
