@@ -14,6 +14,10 @@ const FORCED_REFETCH_MS = 60000;
 /** Expiry is allowed this much clock skew. */
 const SKEW_MS = 60000;
 const TOKEN_MAX = 4096;
+/** A JWKS fetch gives up after this long. */
+const JWKS_TIMEOUT_MS = 5000;
+/** Keys whose max-age ran out keep serving this long when Google cannot be reached. */
+const STALE_KEYS_MS = 24 * 3600 * 1000;
 
 /** Why a credential was refused. */
 export class AuthError extends Error {
@@ -38,21 +42,23 @@ function decodePart(part) {
 }
 
 /**
- * @param {{clientId: string, fetch?: typeof globalThis.fetch, now?: () => number}} opts
+ * @param {{clientId: string, fetch?: typeof globalThis.fetch, now?: () => number, timeoutMs?: number}} opts
  * @returns {{verify(idToken: string): Promise<{sub: string, email: string, name: string}>}}
  */
-export function createGoogleVerifier({ clientId, fetch = globalThis.fetch, now = Date.now }) {
+export function createGoogleVerifier({ clientId, fetch = globalThis.fetch, now = Date.now, timeoutMs = JWKS_TIMEOUT_MS }) {
   /** @type {Map<string, import('node:crypto').KeyObject>|null} */
   let keys = null;
   let expiresAt = 0;
   /** @type {Promise<Map<string, any>>|null} */
   let inflight = null;
   let lastForcedAt = -Infinity;
+  let fetchedAt = 0;
 
   async function download() {
     let res;
     try {
-      res = await fetch(JWKS_URL);
+      // A black-holed connection must not park every sign-in until the network gives up.
+      res = await fetch(JWKS_URL, { signal: AbortSignal.timeout(timeoutMs) });
     } catch (err) {
       throw new AuthError('jwks', err && err.message);
     }
@@ -74,8 +80,18 @@ export function createGoogleVerifier({ clientId, fetch = globalThis.fetch, now =
     }
     const m = /max-age=(\d+)/i.exec((res.headers && res.headers.get && res.headers.get('cache-control')) || '');
     keys = map;
-    expiresAt = now() + (m ? Number(m[1]) : DEFAULT_MAX_AGE_S) * 1000;
+    fetchedAt = now();
+    expiresAt = fetchedAt + (m ? Number(m[1]) : DEFAULT_MAX_AGE_S) * 1000;
     return map;
+  }
+
+  /** A refetch that failed: the last good keys still serve for STALE_KEYS_MS after they expired. */
+  async function refreshOrStale() {
+    try {
+      await refresh();
+    } catch (err) {
+      if (!keys || now() - expiresAt > STALE_KEYS_MS) throw err;
+    }
   }
 
   /** One fetch at a time: concurrent callers share it. */
@@ -89,7 +105,7 @@ export function createGoogleVerifier({ clientId, fetch = globalThis.fetch, now =
   }
 
   async function keyFor(kid) {
-    if (!keys || now() >= expiresAt) await refresh();
+    if (!keys || now() >= expiresAt) await refreshOrStale();
     let key = keys && keys.get(kid);
     if (!key && now() - lastForcedAt >= FORCED_REFETCH_MS) {
       // Google rotates its keys: a kid we have not seen may be brand new.

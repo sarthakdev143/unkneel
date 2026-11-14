@@ -2539,7 +2539,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 |---|---|
 | `server/index.js` | `async function startServer({ port, distDir, quiet, accounts = null }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). `accounts` is the accounts service (6.7); `null` = none (no identities, no `/api` routes, `welcome.accounts` all empty): tests inject `testAccounts()`, and only `main()` builds it from the environment (`createAccountsFromEnv`, after reading a `.env` in the working folder when there is one), so no test ever touches the real data folder. With accounts, the account routes (`/api/*`, `/r/<code>`: 6.7) answer before the static handler, and `close()` closes the store. Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). `index.html` goes out with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz`, `/api/` and `/r/` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
 | `server/clock.js` | `export function serverNow() -> number` = `Math.round(performance.now())`. THE server clock (2.3): nothing else on the server reads a clock for game purposes. |
-| `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt, identity, sessionProfileId; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
+| `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt, identity, sessionProfileId, leanFrozen, leanFrozenMatch, cosmetics; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
 | `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null, accounts = null }), accounts, create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), refreshPlayer(conn) (re-send the room of a socket whose lobby card changed), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
 | `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), setReady(id, ready), playAgain(id), onMatchResult(match), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
 | `server/match.js` | `class Match` — 6.2 |
@@ -2907,7 +2907,7 @@ machine and everyone behind an untrusted local proxy share one bucket) (429). JS
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /api/auth/google` | `{ credential: string ≤ 4096, guest?: string }` | 200 `{ profile, merged }` + `Set-Cookie: bl_session`; 401 `{ error: <AuthError reason> }`; 503 without a client id or a store |
+| `POST /api/auth/google` | `{ credential: string ≤ 4096, guest?: string }` | 200 `{ profile, merged }` + `Set-Cookie: bl_session`; 401 `{ error: <AuthError reason> }`; 503 `{ error: 'jwks' }` when Google's keys cannot be fetched (5 s timeout; the last good keys keep serving for a day after their max-age); 503 without a client id or a store |
 | `POST /api/auth/dev` | `{ name, guest? }` (`sanitizeName`) | 404 in production, else as above |
 | `POST /api/auth/logout` | `{}` | 204 + the cleared cookie; the account's session epoch moves on, so every older session ends |
 | `GET /r/<code>` | | 302 `Location: /`, plus `Set-Cookie: bl_ref=<code>` when the code is well-formed |
@@ -2960,7 +2960,7 @@ stored before the end).
   a replayed grant changes nothing) and pushes the new profile.
 - **Frozen per match.** When `Match.addPlayer` seats a human it sets `conn.leanFrozen =
   accounts.leanAllowed(identity)`; a grant or the 3rd guest match ending during that match changes
-  nothing until the next one. `leanFrozen` goes back to `null` when the match records that player,
+  nothing until the next one. `leanFrozen` goes back to `null` when the match that froze it (`conn.leanFrozenMatch`) records that player,
   when `Match.removePlayer` removes it, when it leaves its room (`Room.removePlayer`, `evictAll`) and
   when the room returns to the lobby. `profile.access.lean` reports the frozen value while there is
   one, so no profile push contradicts what the match enforces.
@@ -2991,10 +2991,12 @@ stored before the end).
 - `ReferralView` (accounts only, `null` for guests): `code`, `path`, `qualified`, `block` (N),
   `toNext` (`N − ((qualified − friendsSpent) mod N)`, or `N + friendsSpent − qualified` while
   fewer friends qualified than were spent), `pending` (friends not qualified yet, with their
-  shared matches).
+  shared matches; `name` is only the friend's initial, since invite links get posted publicly).
+  The `bl_ref` cookie gets `Secure` on an https page.
 
 **Buy Me a Coffee** (`server/accounts/support.js`, `POST /api/webhooks/bmc`).
-- No Origin / JSON checks (BMC's server calls it); the raw body (at most 64 KiB, else 413) is read
+- No Origin / JSON checks (BMC's server calls it), a loose limit of its own (`WEBHOOK_RATE`, 120 a
+  minute per address, else 429); the raw body (at most 64 KiB, else 413) is read
   before any parsing, because the signature is over those exact bytes.
 - No `BMC_WEBHOOK_SECRET` (or no store): 503. The signature is the hex HMAC-SHA256 of the raw bytes
   under the first of `x-signature-sha256`, `x-bmc-signature` present (`timingSafeEqual`, a length
@@ -3003,13 +3005,16 @@ stored before the end).
   the flat legacy `{ supporter_email, support_id, … }` (a live `coffee_purchase`). The email is
   lower-cased. A type outside `donation.created`, `membership.started`, `coffee_purchase` is 200
   `{ ok, ignored }`; in production a `live_mode: false` event is 200 `{ ok, test }`.
-- An event id seen before (`webhook_events`) is 200 `{ ok, duplicate }` with no grant.
+- Events are keyed `bmc:<type>:<id>`: one seen before (`webhook_events`) is 200 `{ ok, duplicate }` with
+  no grant.
 - **Matched:** every account whose Google email equals the supporter email gets +30 days (grant
-  ref = the event id) and `supporter = 1` (the Supporter badge). **Unmatched:** the event is held
+  ref `bmc:<type>:<id>:<profileId>`, so two accounts sharing an email both get them) and
+  `supporter = 1` (the Supporter badge). **Unmatched:** the event is held
   (`pending_support`) and granted, once, when that email first signs in with Google.
 - **Unconfirmed:** BMC's public docs pin neither the header nor every field. Every rejected or
-  unmatched delivery logs the header names and the keys it read, never the email, so the owner
-  can confirm them with the dashboard's "Send test".
+  unmatched delivery logs the header names and the keys it read, never the email (a refused or
+  malformed delivery at most once a minute), so the owner can confirm them with the dashboard's
+  "Send test".
 
 **Rewarded ads** (`server/accounts/ads.js`). No ad network is wired: a provider is an interface
 `{ id, start(profileId, wallMs) -> { sessionId, minMs }, verify(session, proof, wallMs) -> boolean }`

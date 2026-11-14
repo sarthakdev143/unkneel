@@ -10,6 +10,7 @@ import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
 import { sameOrigin, secureRequest, parseProxyTrust } from '../server/address.js';
 import { testAccounts } from '../server/accounts/testkit.js';
+import { createGoogleVerifier } from '../server/accounts/google.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 
@@ -197,6 +198,17 @@ test('wire: POST /api/auth/google from another Origin is 403; text/plain is 415;
     assert.equal(limited.status, 429);
   } finally {
     await fresh.server.close();
+  }
+});
+
+test('wire: Google unreachable (the JWKS cannot be fetched) is 503, not 401: the credential was not the problem (review Minor 1)', async () => {
+  const env = await serve({ google: createGoogleVerifier({ clientId: 'cid', fetch: async () => { throw new Error('offline'); } }) });
+  try {
+    const res = await post(env, '/api/auth/google', { credential: credential(env) });
+    assert.equal(res.status, 503);
+    assert.deepEqual(await res.json(), { error: 'jwks' });
+  } finally {
+    await env.server.close();
   }
 });
 

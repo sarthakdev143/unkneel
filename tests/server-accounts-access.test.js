@@ -212,6 +212,19 @@ test('access: leaving the room mid-match clears leanFrozen, so a grant pushed af
   assert.equal(c.conn.leanFrozen, null);
 });
 
+test('recordMatch clears only the freeze of the match it records: a next match that already started keeps its own (review Minor 3)', async () => {
+  const t = await testAccounts();
+  const conn = fakeConn();
+  t.accounts.bindHello(conn);
+  // The next match (2) froze this socket before the recording of match 1 ran.
+  conn.leanFrozen = false;
+  conn.leanFrozenMatch = 2;
+  t.accounts.recordMatch({ ...report(t, conn), matchId: 1 });
+  assert.equal(conn.leanFrozen, false, 'match 2 keeps its freeze');
+  t.accounts.recordMatch({ ...report(t, conn), matchId: 2 });
+  assert.equal(conn.leanFrozen, null);
+});
+
 test('grantDays: the same (source, ref) twice extends once', async () => {
   const t = await testAccounts();
   const { profileId } = t.accounts.signInDev('Rook');

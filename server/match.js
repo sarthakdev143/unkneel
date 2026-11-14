@@ -152,6 +152,7 @@ export class Match {
       // access, frozen for the whole match: a grant mid-match counts from the next one (6.7).
       p.live = accounts.liveChallenges(roomPlayer.conn.identity);
       roomPlayer.conn.leanFrozen = accounts.leanAllowed(roomPlayer.conn.identity);
+      roomPlayer.conn.leanFrozenMatch = this.matchId;
     }
     if (roomPlayer.isBot) {
       p.brain = IDLE_BRAIN;

@@ -30,6 +30,8 @@ const CREDENTIAL_MAX = 4096;
 const GUEST_MAX = 200;
 /** Requests per minute per address on the guarded routes. */
 const RATE = [30, 60000];
+/** Webhook deliveries per minute per address: far more than a payment provider sends, a cap on floods. */
+export const WEBHOOK_RATE = [120, 60000];
 /** Buckets kept before the oldest quiet ones are dropped. */
 const BUCKETS_MAX = 4096;
 
@@ -81,20 +83,30 @@ const optionalString = (v, max) => v === undefined || (typeof v === 'string' && 
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<boolean>}
  */
 export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust(''), production = false, log = SILENT_LOG } = {}) {
-  /** @type {Map<string, SlidingWindow>} address ('local' = this machine) -> window */
-  const buckets = new Map();
-
-  function rateLimited(req) {
-    const { ip } = clientAddress(req.socket?.remoteAddress, req.headers['x-forwarded-for'], proxyTrust);
-    const key = ip || 'local';
-    let w = buckets.get(key);
-    if (!w) {
-      if (buckets.size >= BUCKETS_MAX) buckets.delete(buckets.keys().next().value);
-      w = new SlidingWindow(RATE[0], RATE[1]);
+  /**
+   * A per-address limiter: true when the request is over the limit. Buckets are kept in
+   * least-recently-used order, so a flood of new addresses evicts the quiet ones first.
+   * @param {[number, number]} rate [requests, window ms]
+   */
+  function limiter(rate) {
+    /** @type {Map<string, SlidingWindow>} address ('local' = this machine) -> window */
+    const buckets = new Map();
+    return (req) => {
+      const { ip } = clientAddress(req.socket?.remoteAddress, req.headers['x-forwarded-for'], proxyTrust);
+      const key = ip || 'local';
+      let w = buckets.get(key);
+      if (w) {
+        buckets.delete(key);
+      } else {
+        if (buckets.size >= BUCKETS_MAX) buckets.delete(buckets.keys().next().value);
+        w = new SlidingWindow(rate[0], rate[1]);
+      }
       buckets.set(key, w);
-    }
-    return !w.allow(performance.now());
+      return !w.allow(performance.now());
+    };
   }
+  const rateLimited = limiter(RATE);
+  const webhookLimited = limiter(WEBHOOK_RATE);
 
   /**
    * The checks every guarded POST passes, then its JSON body.
@@ -140,7 +152,8 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
   }
 
   function signInFailed(res, err) {
-    if (err instanceof AuthError) return sendJson(res, 401, { error: err.reason });
+    // Google out of reach is the server's problem, not a bad credential.
+    if (err instanceof AuthError) return sendJson(res, err.reason === 'jwks' ? 503 : 401, { error: err.reason });
     if (err && err.message === 'store') return sendJson(res, 503, { error: 'unavailable' });
     log.error('accounts: sign-in failed', err);
     return sendJson(res, 500, { error: 'server' });
@@ -192,7 +205,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
   function referral(req, res, rawPath) {
     const code = decodeSegment(rawPath.slice(3)).toUpperCase();
     const headers = { Location: '/', 'Cache-Control': 'no-store' };
-    if (isReferralCode(code)) headers['Set-Cookie'] = refCookie(code);
+    if (isReferralCode(code)) headers['Set-Cookie'] = refCookie(code, secureRequest(req, proxyTrust));
     res.writeHead(302, headers);
     res.end();
     return true;
@@ -200,6 +213,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
 
   /** Buy Me a Coffee: no Origin / JSON checks (a server calls it); the raw bytes are what is signed. */
   async function bmcWebhook(req, res) {
+    if (webhookLimited(req)) return sendJson(res, 429, { error: 'rate' }, { 'Retry-After': '60' });
     const raw = await readBody(req, WEBHOOK_BODY_MAX);
     if (!raw) return sendJson(res, 413, { error: 'size' }, { Connection: 'close' });
     const out = accounts.supportWebhook(raw, req.headers);

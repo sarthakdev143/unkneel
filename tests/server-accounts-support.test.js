@@ -12,6 +12,7 @@ import { testAccounts } from '../server/accounts/testkit.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { BMC, verifyBmcSignature, parseBmcEvent } from '../server/accounts/support.js';
 import { createDevAdProvider, createAdSessions } from '../server/accounts/ads.js';
+import { WEBHOOK_RATE } from '../server/accounts/http.js';
 
 const DAY = 86400000;
 const SECRET = 'whsec_test_only';
@@ -105,6 +106,33 @@ test('bmc: the same event_id twice grants once', async () => {
     assert.equal(again.status, 200);
     assert.equal((await again.json()).duplicate, true);
     assert.equal(env.t.store.getProfile(profileId).leanUntil, before + 30 * DAY);
+  } finally {
+    await env.close();
+  }
+});
+
+test('bmc: an email shared by two accounts gives both the days; refused deliveries log at most once a minute (review Minors 13, 9)', async () => {
+  const env = await serve();
+  try {
+    const one = (await env.t.accounts.signInGoogle(credential(env.t, 'twin-a', 'twin@example.com'))).profileId;
+    const two = (await env.t.accounts.signInGoogle(credential(env.t, 'twin-b', 'twin@example.com'))).profileId;
+    const before = [one, two].map((id) => env.t.store.getProfile(id).leanUntil);
+    assert.equal((await hook(env, donation('twin@example.com', 'evt-twin'))).status, 200);
+    assert.deepEqual([one, two].map((id) => env.t.store.getProfile(id).leanUntil), before.map((u) => u + 30 * DAY));
+    const refusedBefore = env.lines.filter((l) => /refused/.test(l)).length;
+    for (let i = 0; i < 5; i++) assert.equal((await hook(env, donation('x@example.com', `evt-bad-${i}`), { secret: 'wrong' })).status, 401);
+    assert.equal(refusedBefore, 0);
+    assert.equal(env.lines.filter((l) => /refused/.test(l)).length, 1, 'one line, not five');
+  } finally {
+    await env.close();
+  }
+});
+
+test('bmc: the webhook has its own loose rate limit per address (review Minor 9)', async () => {
+  const env = await serve();
+  try {
+    for (let i = 0; i < WEBHOOK_RATE[0]; i++) assert.notEqual((await hook(env, '{}', { sign: false })).status, 429, `delivery ${i + 1}`);
+    assert.equal((await hook(env, '{}', { sign: false })).status, 429);
   } finally {
     await env.close();
   }

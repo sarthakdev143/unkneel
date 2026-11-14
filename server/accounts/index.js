@@ -184,7 +184,8 @@ export function createAccounts({
       block: n,
       // Spent friends stay spent when N changes: a deficit is made up first.
       toNext: unspent < 0 ? n - unspent : n - (unspent % n),
-      pending: store.pendingReferrals(row.id).map((p) => ({ name: p.name, matches: p.sharedMatches })),
+      // An initial, not the friend's Google name: invite links get posted publicly.
+      pending: store.pendingReferrals(row.id).map((p) => ({ name: p.name ? `${[...p.name][0]}.` : '?', matches: p.sharedMatches })),
     };
   }
 
@@ -416,6 +417,15 @@ export function createAccounts({
     }
   }
 
+  /** A log line for a site at most once a minute (deliveries from outside are not a log flood). */
+  function logOnce(site, message) {
+    const now = wallNow();
+    const last = loggedAt.get(site);
+    if (last !== undefined && now - last < LOG_EVERY_MS) return;
+    loggedAt.set(site, now);
+    log.warn(message);
+  }
+
   /** Tell the rooms a socket's card changed (they re-broadcast). */
   function identityChanged(conn) {
     try {
@@ -464,7 +474,7 @@ export function createAccounts({
     const { row, merged } = store.transaction(() => {
       const account = findOrCreateAccount({ sub, email, name: cleanDisplayName(name), now, refCode });
       // Support that arrived for this email before it had an account is granted now, once.
-      if (email) for (const held of store.takePendingSupport(email)) applySupport(account.id, held.ref, held.days, now);
+      if (email) for (const held of store.takePendingSupport(email)) applySupport(account.id, `${held.ref}:${account.id}`, held.days, now);
       return { row: account, merged: guestId ? accounts.mergeGuest(guestId, account.id) : 0 };
     });
     const sessionToken = signSession(secret, row.id, row.sessionEpoch, Math.floor(now / 1000));
@@ -888,7 +898,8 @@ export function createAccounts({
       for (const [profileId, sockets, progress, newGuest] of recorded) {
         if (newGuest) adoptGuestRow(newGuest, profileId);
         for (const pl of sockets) {
-          if (pl.conn.identity && pl.conn.identity.profileId === profileId) pl.conn.leanFrozen = null;
+          // Only the freeze of the match recorded here: a next match may already have frozen its own.
+          if (pl.conn.leanFrozenMatch === report.matchId) pl.conn.leanFrozen = null;
           pl.conn.sendMsg(S2C.PROGRESS, { progress });
         }
         accounts.pushProfile(profileId);
@@ -903,32 +914,34 @@ export function createAccounts({
     supportWebhook(raw, headers) {
       if (!bmcSecret || !store) return { status: 503, body: { error: 'unavailable' } };
       if (!verifyBmcSignature(raw, headers, bmcSecret)) {
-        log.warn(`accounts: bmc webhook refused (bad or missing signature): ${describeDelivery(headers, null)}`);
+        logOnce('bmc refused', `accounts: bmc webhook refused (bad or missing signature): ${describeDelivery(headers, null)}`);
         return { status: 401, body: { error: 'signature' } };
       }
       let json;
       try {
         json = JSON.parse(raw.toString('utf8'));
       } catch {
-        log.warn(`accounts: bmc webhook refused (not JSON): ${describeDelivery(headers, null)}`);
+        logOnce('bmc json', `accounts: bmc webhook refused (not JSON): ${describeDelivery(headers, null)}`);
         return { status: 400, body: { error: 'json' } };
       }
       const ev = parseBmcEvent(json);
       if (!ev) {
-        log.warn(`accounts: bmc webhook ignored (no supporter email or event id): ${describeDelivery(headers, json)}`);
+        logOnce('bmc ignored', `accounts: bmc webhook ignored (no supporter email or event id): ${describeDelivery(headers, json)}`);
         return { status: 200, body: { ok: true, ignored: true } };
       }
       if (!BMC.GRANT_TYPES.includes(ev.type)) return { status: 200, body: { ok: true, ignored: true } };
       if (production && !ev.live) return { status: 200, body: { ok: true, test: true } };
       const now = wallNow();
       const outcome = guard('bmc webhook', () => store.transaction(() => {
-        if (!store.markWebhook('bmc', ev.eventId, now)) return { duplicate: true };
+        // Keyed by type and id (ids of different event kinds may share numbers), and per account when granted.
+        const key = `bmc:${ev.type}:${ev.eventId}`;
+        if (!store.markWebhook('bmc', key, now)) return { duplicate: true };
         const matched = store.accountsByEmail(ev.email);
         if (matched.length === 0) {
-          store.addPendingSupport(ev.email, ev.eventId, BMC.DAYS, now);
+          store.addPendingSupport(ev.email, key, BMC.DAYS, now);
           return { held: true };
         }
-        for (const row of matched) applySupport(row.id, ev.eventId, BMC.DAYS, now);
+        for (const row of matched) applySupport(row.id, `${key}:${row.id}`, BMC.DAYS, now);
         return { granted: matched.map((r) => r.id) };
       }), null);
       if (!outcome) return { status: 503, body: { error: 'unavailable' } };

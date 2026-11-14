@@ -135,7 +135,7 @@ export function clearSessionCookie(secure) {
   return `${SESSION_COOKIE}=; ${BASE}; Max-Age=0${secure ? '; Secure' : ''}`;
 }
 
-/** @param {string} code a referral code */
-export function refCookie(code) {
-  return `${REF_COOKIE}=${code}; ${BASE}; Max-Age=${REF_MAX_AGE_S}`;
+/** @param {string} code a referral code @param {boolean} [secure] */
+export function refCookie(code, secure = false) {
+  return `${REF_COOKIE}=${code}; ${BASE}; Max-Age=${REF_MAX_AGE_S}${secure ? '; Secure' : ''}`;
 }

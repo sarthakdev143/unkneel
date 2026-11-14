@@ -96,3 +96,20 @@ test('google: a fetch that rejects or answers 500 throws AuthError("jwks"), neve
   assert.equal(await reason(flaky.verify(signer.sign(claims()))), 'jwks');
   assert.equal(await reason(flaky.verify(signer.sign(claims()))), 'resolved');
 });
+
+test('google: a JWKS fetch that hangs gives up after the timeout; an expired cache whose refetch fails keeps serving the last good keys for a day (review Minor 1)', async () => {
+  const hanging = createGoogleVerifier({ clientId: CID, fetch: (url, opts) => new Promise((resolve, reject) => opts?.signal?.addEventListener('abort', () => reject(new Error('aborted')))), timeoutMs: 50 });
+  const t0 = Date.now();
+  assert.equal(await reason(hanging.verify(signer.sign(claims()))), 'jwks');
+  assert.ok(Date.now() - t0 < 2000, 'it did not wait for the network to give up');
+
+  const clock = { now: Date.UTC(2026, 10, 14, 12) };
+  let down = false;
+  const v = createGoogleVerifier({ clientId: CID, now: () => clock.now, fetch: async (url) => (down ? Promise.reject(new Error('outage')) : signer.fetch(url)) });
+  assert.equal(await reason(v.verify(signer.sign(claims({}, clock.now)))), 'resolved');
+  down = true;
+  clock.now += 19800 * 1000 + 1; // past max-age
+  assert.equal(await reason(v.verify(signer.sign(claims({}, clock.now)))), 'resolved', 'stale keys are better than no sign-in');
+  clock.now += 24 * 3600 * 1000; // a day later still down
+  assert.equal(await reason(v.verify(signer.sign(claims({}, clock.now)))), 'jwks');
+});

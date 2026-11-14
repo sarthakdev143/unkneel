@@ -307,8 +307,12 @@ the account once), unlocks camos, cards and titles, and gives 30 days of peek & 
 1. In the Google Cloud console, create an OAuth client of type **Web application**.
 2. Under **Authorised JavaScript origins** add your site's `https://` address, and
    `http://localhost:3000` and `http://localhost:5173` for development.
-3. Set `GOOGLE_CLIENT_ID` to the client id, and `SESSION_SECRET` to the output of
-   `openssl rand -hex 32`. Restart the server.
+3. Set `GOOGLE_CLIENT_ID` to the client id. Restart the server.
+
+`SESSION_SECRET` signs every guest token and every session. Set it (the output of
+`openssl rand -hex 32`) **before the first public run**, or keep the file the server generates in
+`DATA_DIR/session-secret`: changing the secret later signs everyone out and turns every guest
+into a fresh one at level 1.
 
 Behind a reverse proxy, sign-in compares the page's host with the host the request reached, so
 the proxy must pass the `Host` header (Caddy does; nginx needs `proxy_set_header Host $host;`, as in
