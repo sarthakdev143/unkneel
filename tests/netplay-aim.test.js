@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createAim, lookScale, recoveryDelay, RAD_PER_COUNT } from '../client/src/game/aim.js';
 import { createScopeZoom } from '../client/src/game/scopeZoom.js';
 import { WEAPON_LIST, WEAPONS } from '../shared/weapons.js';
-import { recoilKick, verticalFov, adsFov, shotSeed } from '../shared/ballistics.js';
+import { recoilKick, verticalFov, adsFov, nextZoomStep, shotSeed } from '../shared/ballistics.js';
 import { PITCH_LIMIT } from '../shared/constants.js';
 
 const close = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
@@ -257,4 +257,27 @@ test('recoil: frame-rate independent, bounded by the pitch limit, cleared by set
   aim.setAngles(1, 0);
   run(aim, def, 1);
   assert.deepEqual([aim.getYaw(), aim.getPitch(), aim.isSettled()], [1, 0, true], 'a spawn carries no recoil over');
+});
+
+test('a zoom step with no direction (0, NaN, Infinity, undefined) keeps the current zoom and reports no change', () => {
+  const longbow = WEAPONS.longbow;
+  for (const dir of [0, -0, NaN, Infinity, -Infinity, undefined]) {
+    assert.equal(nextZoomStep(longbow, 6, dir), 6, `nextZoomStep dir ${dir}`);
+    const zoom = createScopeZoom();
+    zoom.step(longbow, -1);
+    assert.equal(zoom.step(longbow, dir), false, `step dir ${dir} reports no change`);
+    assert.equal(zoom.zoomFor(longbow), 6, `step dir ${dir} keeps the chosen step, never resets to adsZoom`);
+  }
+});
+
+test('at the default step every weapon aims exactly as before the zoom steps (world FOV, aim FOV, look scale)', () => {
+  const zoom = createScopeZoom();
+  for (const def of WEAPON_LIST) {
+    for (const ads of [0, 0.5, 1]) {
+      const old = adsFov(HIP, def, ads);
+      const now = adsFov(HIP, def, ads, zoom.zoomFor(def));
+      assert.equal(now, old, `${def.id} fov at ads ${ads}`);
+      assert.equal(lookScale(1, 0.8, HIP, now, ads), lookScale(1, 0.8, HIP, old, ads), `${def.id} look scale at ads ${ads}`);
+    }
+  }
 });

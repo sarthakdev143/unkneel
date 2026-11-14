@@ -746,3 +746,49 @@ test('stored bindings from before zoom: the wheel, unless the wheel already does
     assert.deepEqual(cleanBindings(c), c, 'a second pass changes nothing');
   }
 });
+
+test('zoom dispatch: a zoom that is taken skips the slot actions on the same key, mouse button or wheel, and nothing else', () => {
+  const scoped = (result = true) => {
+    const asked = [];
+    const h = harness({ game: { stepScopeZoom: (d) => (asked.push(d), result) } });
+    h.lock();
+    return { h, asked };
+  };
+  // mousedown: Mouse3 zoomIn + weapon1
+  let z = scoped();
+  z.h.input.setBinding('zoomIn', 1, 'Mouse3');
+  z.h.input.setBinding('weapon1', 1, 'Mouse3');
+  z.h.input.setDesiredSlot(1);
+  z.h.win.fire('mousedown', { button: 3, target: z.h.canvas });
+  assert.deepEqual(z.asked, [1]);
+  assert.equal(z.h.input.getDesiredSlot(), 1, 'the mouse button zoomed and did not draw the primary');
+  // keydown: KeyZ zoomIn + weapon2
+  z = scoped();
+  z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+  z.h.input.setBinding('weapon2', 1, 'KeyZ');
+  z.h.key('KeyZ');
+  assert.deepEqual(z.asked, [1]);
+  assert.equal(z.h.input.getDesiredSlot(), 0, 'the key zoomed and did not draw the sidearm');
+  // Not taken: the slot action fires.
+  z = scoped(false);
+  z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+  z.h.input.setBinding('weapon2', 1, 'KeyZ');
+  z.h.key('KeyZ');
+  assert.equal(z.h.input.getDesiredSlot(), 1, 'a zoom that is not taken leaves the key to the weapon');
+  // A non-slot action on a zoomed code still fires.
+  z = scoped();
+  z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+  z.h.input.setBinding('reload', 1, 'KeyZ');
+  z.h.key('KeyZ');
+  assert.equal(z.h.input.getButtons() & BUTTON.RELOAD, BUTTON.RELOAD, 'reload still fires');
+  assert.equal(z.h.input.getDesiredSlot(), 0);
+  // Only a true taken-press counts: a truthy non-boolean does not skip the slot actions.
+  for (const truthy of [1, 'yes', {}]) {
+    z = scoped(truthy);
+    z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+    z.h.input.setBinding('weapon2', 1, 'KeyZ');
+    z.h.key('KeyZ');
+    assert.equal(z.h.input.getDesiredSlot(), 1, `stepScopeZoom returning ${JSON.stringify(truthy)} is not a taken press`);
+  }
+});
+

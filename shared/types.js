@@ -76,7 +76,7 @@
  * @property {number} penPower        penetration power (see ballistics.penetrationCost)
  * @property {number} adsTime         seconds hip -> full ADS (same back)
  * @property {number} adsZoom         optical magnification at full ADS
- * @property {number[]} zoomSteps      lens zoom steps the player picks from while scoped (ascending, includes adsZoom); [] = fixed at adsZoom
+ * @property {number[]} zoomSteps     lens zoom steps the player picks from while scoped (ascending, includes adsZoom); [] = fixed at adsZoom
  * @property {number} adsMoveMult     move speed multiplier at full ADS
  * @property {'irons'|'bead'|'reddot'|'holo'|'scope3x'|'scope8x'} optic
  * @property {boolean} scopeOverlay   true: full-screen scope overlay replaces the model at full ADS
