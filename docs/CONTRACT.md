@@ -4121,7 +4121,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   feet do not slide), stance from `PFLAG` bits (crouched, sprinting, sliding, airborne = no
   `ON_GROUND`, ADS, reloading, switching, equip, melee), weapon from `weaponId` (`holdPose`),
   and the lean from `view.lean` (already interpolated, 7.5; missing = 0): with `a =
-  leanAmount(lean)` the pelvis shifts `a × LEAN_HIP_SHIFT` (0.10 m) toward it while the feet stay
+  leanAmount(lean)` the pelvis shifts `a × LEAN_HIP_SHIFT` (0.20 m, so the drawn head drops about the sim's 4 cm) toward it while the feet stay
   planted, the upper body turns about the forward axis at the lumbar joint until the drawn head
   sits on the leaned eye (`LEAN_DIST × a` sideways, solved per frame), the head rolls
   `leanRoll(lean)` (the first-person roll) and the weapon cants with it about the barrel, so the

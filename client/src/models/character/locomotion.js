@@ -19,8 +19,14 @@ import { solveLimb, ikResult, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, smooth
 import { leanAmount } from '../../../../shared/pose.js';
 
 const TAU = Math.PI * 2;
-/** Peek & fire: the pelvis shifts this far toward a full lean (the feet stay planted); the spine does the rest (upperBody). */
-export const LEAN_HIP_SHIFT = 0.1;
+/**
+ * Peek & fire: the pelvis shifts this far toward a full lean (the feet stay planted); the spine does
+ * the rest (upperBody). The bigger the hips' share, the less the spine bends for the same reach and the
+ * less the drawn head drops: at 0.2 it drops about the sim's LEAN_DROP (4 cm), so the drawn head
+ * stays on its hit zone. (A neck counter-roll cannot do this: a bent chain drops more than a straight
+ * one for the same reach; measured, it made the drop worse.)
+ */
+export const LEAN_HIP_SHIFT = 0.2;
 /** Ball of the foot to the ankle, in the foot's frame (module constants: never boxed when passed on). */
 const ANKLE_UP = FOOT.ankle;
 const BALL_AHEAD = FOOT.ball;

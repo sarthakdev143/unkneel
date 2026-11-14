@@ -705,9 +705,9 @@ test('lean: the head moves by the eye offset, standing and crouched, both sides;
       const o = leanOffset({ x: 0, y: 0, z: 0 }, 0, lean);
       const d = leaned.head.clone().sub(upright.head);
       const what = `lean ${lean}, ${flags & PFLAG.CROUCHED ? 'crouched' : 'standing'}: head moved (${d.x.toFixed(3)}, ${d.y.toFixed(3)}, ${d.z.toFixed(3)})`;
-      assert.ok(Math.abs(d.x - o.x) < 0.04, what);
-      assert.ok(Math.abs(d.z) < 0.04, what);
-      assert.ok(Math.abs(d.y - o.y) < 0.06, what);
+      assert.ok(Math.abs(d.x - o.x) < 0.03, what);
+      assert.ok(Math.abs(d.z) < 0.03, what);
+      assert.ok(Math.abs(d.y - o.y) < 0.03, what);
       assert.ok(leaned.footL.distanceTo(upright.footL) < 0.02 && leaned.footR.distanceTo(upright.footR) < 0.02, `${what}; the feet stay planted`);
     }
   }
