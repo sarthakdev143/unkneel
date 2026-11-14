@@ -23,7 +23,10 @@ test('defaults cover every key of the Settings typedef', () => {
   const { settings } = make();
   assert.deepEqual(SETTING_KEYS, [
     'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
-    'muted', 'quality', 'adsToggle', 'crouchToggle', 'showFps', 'showPing', 'sprintToggle', 'enemyHighlight', 'enemyColor', 'bindings',
+    'muted', 'quality', 'adsToggle', 'crouchToggle', 'showFps', 'showPing', 'sprintToggle', 'enemyHighlight', 'enemyColor',
+    'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
+    'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',
+    'scopeSurround', 'bindings',
   ]);
   const all = settings.getAll();
   assert.equal(all.enemyColor, 'red', 'the outline is red unless a player picks a colour they can see better');
@@ -39,6 +42,30 @@ test('defaults cover every key of the Settings typedef', () => {
   assert.equal(all.quality, 'auto');
   assert.equal(all.muted, false);
   assert.deepEqual(settings.defaults.loadout, { ...DEFAULT_LOADOUT });
+});
+
+test('crosshair and scope settings: defaults and cleaning', () => {
+  const { settings } = make();
+  const want = {
+    crosshairStyle: 'auto', crosshairColor: 'white', crosshairSize: 9, crosshairThickness: 2, crosshairGap: 3,
+    crosshairOutline: true, crosshairOutlineOpacity: 0.7, crosshairDot: false, crosshairDotSize: 2,
+    crosshairOpacity: 1, crosshairDynamic: true, crosshairHitColor: 'white', scopeSurround: 0.55,
+  };
+  for (const [key, def] of Object.entries(want)) assert.equal(settings.get(key), def, key);
+  settings.set('crosshairColor', '#FF0000');
+  assert.equal(settings.get('crosshairColor'), '#ff0000');
+  settings.set('crosshairColor', 'mauve');
+  assert.equal(settings.get('crosshairColor'), 'white');
+  settings.set('crosshairSize', 50);
+  assert.equal(settings.get('crosshairSize'), 20);
+  settings.set('scopeSurround', 0.95);
+  assert.equal(settings.get('scopeSurround'), 0.8);
+  settings.set('scopeSurround', -1);
+  assert.equal(settings.get('scopeSurround'), 0);
+  settings.set('crosshairStyle', 'x');
+  assert.equal(settings.get('crosshairStyle'), 'x');
+  settings.reset();
+  assert.equal(settings.get('crosshairStyle'), 'auto');
 });
 
 test('set clamps and validates, and emits only real changes', () => {

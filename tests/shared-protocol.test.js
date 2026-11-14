@@ -33,7 +33,13 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 4, '4: the melee press buffer (meleeBuffer in self); 3 was the knife');
+  assert.equal(PROTOCOL_VERSION, 6, '6: accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 was stamina, staminaDelay and winded replacing tacCharge in self; 4 the melee press buffer');
+  for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
+  assert.equal(S2C.PROFILE, 'profile');
+  assert.equal(S2C.PROGRESS, 'progress');
+  assert.equal(S2C.CHALLENGE, 'challenge');
+  assert.equal(validateClientMessage({ t: 'hello', v: PROTOCOL_VERSION, build: 'b', guest: 'g.x' }), null);
+  assert.ok(validateClientMessage({ t: 'hello', v: PROTOCOL_VERSION, build: 'b', guest: 7 }), 'guest must be a string');
 });
 
 test('hot message types are rejected in object form (every cmd must pass readCmd)', () => {
@@ -162,13 +168,14 @@ test('PlayerState packing is exact (reconciliation depends on it)', () => {
   assert.ok(playerStatesEqual(a, reuse));
   // every state field is on the wire
   assert.deepEqual(Object.keys(createPlayerState()), PLAYER_STATE_FIELDS.map((f) => f[0]));
-  // Protocol 4: the remembered melee press is the last element of `self` (69 in all), so a reconcile
-  // replays a buffered attack exactly as the server runs it.
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 69);
+  // Protocol 4: the remembered melee press is the last element of `self`, so a reconcile replays a
+  // buffered attack exactly as the server runs it. Protocol 5: the stamina pool (3 fields) replaces
+  // the tactical charge, and airTime follows fallPeakY (72 in all).
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 72);
   const buffered = createPlayerState(3);
   buffered.meleeBuffer = MELEE_KIND.STAB + 1;
   const wire = packPlayerState(buffered);
-  assert.equal(wire[68], MELEE_KIND.STAB + 1);
+  assert.equal(wire[PLAYER_STATE_WIRE_LENGTH - 1], MELEE_KIND.STAB + 1);
   assert.equal(unpackPlayerState(JSON.parse(JSON.stringify(wire))).meleeBuffer, MELEE_KIND.STAB + 1);
 });
 
@@ -357,11 +364,17 @@ test('validateClientMessage accepts every well-formed client message and rejects
     { t: 'chat', text: 'hi', team: true },
     { t: 'chat', text: 'hi' },
     { t: 'loaded' },
+    { t: 'hello', v: 1, build: 'b', guest: 'g.token' },
+    { t: 'equip', kind: 'camo', id: 'sand' },
+    { t: 'saveLoadout', slot: 1, loadout: { primary: 'kr7' } },
+    { t: 'setReady', ready: false },
+    { t: 'playAgain', name: 'Rook' },
+    { t: 'playAgain', name: 'Rook', loadout: { primary: 'kr7' } },
     decode(encodePing(5)),
     decode(encodeInput([{ seq: 1, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 }])),
   ];
   for (const m of good) assert.equal(validateClientMessage(m), null, JSON.stringify(m));
   assert.deepEqual(good.map((m) => m.t).filter((t, i, a) => a.indexOf(t) === i).sort(), Object.values(C2S).sort(), 'every C2S type is covered');
-  const bad = [null, {}, { t: 'welcome' }, { t: 'hello' }, { t: 'hello', v: PROTOCOL_VERSION, build: 7 }, { t: 'createRoom' }, { t: 'createRoom', name: 'a', settings: 5 }, { t: 'joinRoom', name: 'a' }, { t: 'setTeam', team: 3 }, { t: 'setLoadout' }, { t: 'updateSettings', settings: [] }, { t: 'kick', id: 'x' }, { t: 'chat' }, { t: 'chat', text: 'a', team: 1 }, { t: 'toString' }];
+  const bad = [null, {}, { t: 'welcome' }, { t: 'hello' }, { t: 'hello', v: PROTOCOL_VERSION, build: 7 }, { t: 'createRoom' }, { t: 'createRoom', name: 'a', settings: 5 }, { t: 'joinRoom', name: 'a' }, { t: 'setTeam', team: 3 }, { t: 'setLoadout' }, { t: 'updateSettings', settings: [] }, { t: 'kick', id: 'x' }, { t: 'chat' }, { t: 'chat', text: 'a', team: 1 }, { t: 'toString' }, { t: 'equip', kind: 'camo' }, { t: 'saveLoadout', slot: 'a', loadout: {} }, { t: 'saveLoadout', slot: 1 }, { t: 'setReady', ready: 1 }, { t: 'playAgain' }, { t: 'playAgain', name: 'a', loadout: 5 }];
   for (const m of bad) assert.notEqual(validateClientMessage(m), null, JSON.stringify(m));
 });

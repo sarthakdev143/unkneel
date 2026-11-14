@@ -100,7 +100,7 @@ export function createWiring(deps) {
     pin: rec('pin_pull'), throw: rec('throw'), jump: rec('jump'), vault: rec('vault'), slide: rec('slide'),
     marker: rec('hit:marker'), head: rec('hit:head'), kill: rec('hit:kill'), taken: rec('hit:taken'), bodyFall: rec('body_fall'),
     respawn: rec('respawn'), frag: rec('explosion:frag'), fragFar: rec('explosion:frag_far'), flash: rec('explosion:flash'),
-    smoke: rec('explosion:smoke'), pump: rec('cycle:pump'), shellInsert: rec('shell_insert'),
+    smoke: rec('explosion:smoke'), pump: rec('cycle:pump'), shellInsert: rec('shell_insert'), landThud: rec('land_thud'),
   };
   const sting = (name) => rec(`sting:${name}`);
 
@@ -392,8 +392,13 @@ export function createWiring(deps) {
   on(EV.LAND, (ev) => {
     const r = land[footstepClass(ev.surface)] || land.concrete;
     const g = Math.min(1.25, Math.max(0.35, (ev.speed || 0) / 9)) * (ev.hard ? 1.2 : 1);
-    if (ev.local) player.flat(r, g * 0.5);
-    else player.at(r, ev.x, ev.y + 0.1, ev.z, g);
+    if (ev.local) {
+      player.flat(r, g * 0.5);
+      // A real landing (faster than 4 m/s) also lands the body: a low thud under the ground's sound.
+      if ((ev.speed || 0) > 4) player.flat(sounds.landThud, Math.min(1, 0.4 + (ev.speed - 4) / 8));
+    } else {
+      player.at(r, ev.x, ev.y + 0.1, ev.z, g);
+    }
   });
   on(EV.SLIDE, (ev) => {
     const group = GROUP.SLIDE + (ev.local ? 0 : 1 + (ev.playerId & 255));

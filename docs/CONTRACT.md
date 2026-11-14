@@ -285,6 +285,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 | **Estimated server time** | ms | `ctx.net.serverNow()` = `performance.now() + offset` (min-RTT filtered) | converting server stamps to "seconds from now", `renderTime` |
 | **Animation time** | seconds | `FrameInfo.time` (pinned by `?time=`) | wind, water, idle sway, flicker |
 | **Sim timers** | seconds (floats) inside `PlayerState` | `stepPlayer` with `dt = DT` | all weapon / movement timers |
+| **Accounts wall clock** | ms since the Unix epoch | `wallNow()` of the accounts service (`Date.now` unless a test injects one), days are UTC (`utcDay(ms) = floor(ms / 86400000)`), weeks start Monday 00:00 UTC | everything an account stores: `createdAt`, `leanUntil`, streak and first-of-day days, challenge periods and `endsAt`, grants. Never used for game timing (6.7) |
 
 Rule: a stamp named `…At`, `until` or `time` is server ms; a field named `…Timer`, `…Time`,
 `…Delay`, `duration`, `dt` is seconds; anything ending `_MS` / `Ms` is milliseconds.
@@ -440,6 +441,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} penPower        penetration power (see ballistics.penetrationCost)
  * @property {number} adsTime         seconds hip -> full ADS (same back)
  * @property {number} adsZoom         optical magnification at full ADS
+ * @property {number[]} zoomSteps     lens zoom steps the player picks from while scoped (ascending, includes adsZoom); [] = fixed at adsZoom
  * @property {number} adsMoveMult     move speed multiplier at full ADS
  * @property {'irons'|'bead'|'reddot'|'holo'|'scope3x'|'scope8x'} optic
  * @property {boolean} scopeOverlay   true: full-screen scope overlay replaces the model at full ADS
@@ -779,7 +781,9 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
  * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
  * @property {boolean} tacSprinting    tactical sprint is active (sprinting, or airborne out of one)
- * @property {number} tacCharge       seconds of tactical sprint left in the charge (full = MOVE.TAC_SPRINT_TIME)
+ * @property {number} stamina         0..1 sprint pool (CONTRACT 5.2 rule 13), full = 1
+ * @property {number} staminaDelay    seconds until the pool starts to refill (STAMINA_DELAY after any spend)
+ * @property {boolean} winded          spent to 0; no sprint or tactical sprint until stamina is back to STAMINA_RESUME
  * @property {boolean} sliding
  * @property {number} slideTimer      seconds left in the slide
  * @property {number} slideCooldown   seconds until another slide may start
@@ -794,6 +798,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} mantleY1
  * @property {number} mantleZ1
  * @property {number} fallPeakY       highest y since last on ground (fall damage)
+ * @property {number} airTime         seconds airborne; kept through the landing tick, 0 from the next grounded tick
  * @property {number} stepDist        metres walked since the last footstep
  * @property {number} groundSurface   surface index under the feet, -1 airborne
  * @property {number} prevButtons     buttons of the previous cmd (edge detection)
@@ -993,6 +998,13 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Loadout} loadout
  * @property {number} ping      ms (0 for bots)
  * @property {boolean} loaded   in a running match and finished loading the map
+ * @property {number} level     the player's level (0 for bots, 1 for a human without an account record)
+ * @property {string} title     the equipped title's display name, '' = none (guests never have one)
+ * @property {string} card      the equipped player-card id, 'card_basic' by default
+ * @property {string} camo      the equipped camo id, 'stock' by default
+ * @property {boolean} supporter supported the game (the Supporter badge)
+ * @property {boolean} guest    a human playing without an account
+ * @property {boolean} ready    ready for the next match (lobby / end screen); cleared when a match starts
  */
 /**
  * @typedef {Object} RoomState  full lobby state, re-sent on every change
@@ -1289,6 +1301,19 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
  * @property {'red'|'yellow'|'magenta'} enemyColor  colour of that glow (colour-blind options), default 'red'
+ * @property {'auto'|'dot'|'plus'|'plusdot'|'t'|'x'|'circle'|'circledot'|'chevron'|'brackets'} crosshairStyle  default 'auto' (the weapon's own)
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairColor  default 'white'
+ * @property {number} crosshairSize  1..20 arm length in px at HUD scale 1, default 9
+ * @property {number} crosshairThickness  1..6, default 2
+ * @property {number} crosshairGap  0..20 base gap, default 3
+ * @property {boolean} crosshairOutline  default true
+ * @property {number} crosshairOutlineOpacity  0..1 in steps of 0.05, default 0.7
+ * @property {boolean} crosshairDot  centre dot, default false
+ * @property {number} crosshairDotSize  1..8, default 2
+ * @property {number} crosshairOpacity  0.1..1 in steps of 0.05, default 1
+ * @property {boolean} crosshairDynamic  the gap grows with movement and fire, default true
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
+ * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.55
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
@@ -1338,6 +1363,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} yaw          view yaw including recoil
  * @property {number} pitch
  * @property {number} fov          current vertical FOV in degrees
+ * @property {number} scopeFov     vertical FOV in degrees of the picture a scope lens shows (the aim FOV with the cosmetic kicks); equals fov unless a scopeOverlay gun is aiming
  * @property {number} speed        horizontal speed m/s
  * @property {number} adsProgress
  * @property {number} crouchT
@@ -1488,6 +1514,132 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {() => number} random                  match-seeded [0, 1)
  */
 
+// =============================================================== accounts ===
+
+/**
+ * What one match did for one human, from the server's own MatchPlayer tally (CONTRACT 6.7).
+ * @typedef {Object} MatchTally
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} headshots
+ * @property {number} bestStreak
+ * @property {number} shots      trigger pulls
+ * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
+ * @property {Record<CauseId, number>} killsBy  kills per cause
+ * @property {boolean} won
+ * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
+ * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day, challenges or lean count, except in its first 3 counted matches (A4); never counts for referrals
+ */
+/**
+ * One line of the post-match XP breakdown.
+ * @typedef {Object} XpLine
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'} key
+ * @property {string} label
+ * @property {number} count
+ * @property {number} xp
+ * @property {boolean} held   a guest's challenge XP: kept for them, banked when they sign in
+ */
+/**
+ * @typedef {Object} ChallengeView
+ * @property {string} id
+ * @property {'daily'|'weekly'} period
+ * @property {string} label
+ * @property {number} progress
+ * @property {number} target
+ * @property {number} xp
+ * @property {boolean} done
+ * @property {number} endsAt   ms epoch: the end of its UTC day / week
+ */
+/**
+ * @typedef {Object} CareerStats
+ * @property {number} matches
+ * @property {number} wins
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} headshots
+ * @property {number} shots
+ * @property {number} hits
+ * @property {string} favWeapon  the cause with the most kills, '' = none
+ */
+/**
+ * Peek & fire access and the ways to extend it.
+ * @typedef {Object} AccessView
+ * @property {boolean} lean
+ * @property {number} until            ms epoch the account's access ends, 0 for guests
+ * @property {number} guestMatchesLeft lean matches a guest has left, -1 for accounts
+ * @property {{available: boolean, watched: number, needed: number}} ads
+ * @property {'soon'} battlePass
+ */
+/**
+ * @typedef {Object} ReferralView
+ * @property {string} code
+ * @property {string} path       `/r/<code>`
+ * @property {number} qualified  friends who qualified
+ * @property {number} block      friends per +30 days (REFERRAL_BLOCK)
+ * @property {number} toNext     qualified friends still needed for the next +30 days
+ * @property {Array<{name: string, matches: number}>} pending  friends not qualified yet, with their shared matches
+ */
+/**
+ * Everything the client shows about the player outside a match.
+ * @typedef {Object} ProfileView
+ * @property {'guest'|'account'} kind
+ * @property {string} name
+ * @property {number} xp
+ * @property {number} level
+ * @property {number} into
+ * @property {number} need
+ * @property {number} heldXp
+ * @property {{camo: string, card: string, title: string}} equipped
+ * @property {string[]} owned   usable unlock ids: every unlock up to the level for accounts, none for guests
+ * @property {Loadout[]} loadouts
+ * @property {number} loadoutSlots
+ * @property {ChallengeView[]} challenges
+ * @property {{days: number, bonusXp: number}} streak  bonusXp = what the next first-of-day match adds
+ * @property {CareerStats} stats
+ * @property {AccessView} access
+ * @property {ReferralView|null} referral
+ * @property {boolean} supporter
+ * @property {boolean} degraded  the server has no working store: nothing is saved
+ */
+/**
+ * What the match just played earned (sent once per player after matchEnd).
+ * @typedef {Object} MatchProgress
+ * @property {number} matchId
+ * @property {boolean} counted
+ * @property {boolean} botsOnly   other humans were with the player for less than half of its live time (ruling A5)
+ * @property {number} xpFactor     what every XP line was multiplied by: 0.25 for bots only, 1 otherwise (and for a player's first 3 counted matches, ruling A4)
+ * @property {XpLine[]} lines
+ * @property {number} xpBefore
+ * @property {number} xpAfter
+ * @property {number} levelBefore
+ * @property {number} levelAfter
+ * @property {string[]} unlocked  unlocksBetween(levelBefore, levelAfter)
+ * @property {Array<{id: string, label: string, period: 'daily'|'weekly', before: number, after: number, target: number, done: boolean, xp: number}>} challenges
+ * @property {boolean} held       the player is a guest (challenge XP and unlocks wait for sign-in)
+ * @property {number} heldXp      the guest's held XP after this match
+ */
+/**
+ * A live challenge tick during a match.
+ * @typedef {Object} ChallengeTick
+ * @property {string} id
+ * @property {string} label
+ * @property {number} progress
+ * @property {number} target
+ * @property {boolean} done
+ */
+/**
+ * What the server's accounts can do (in `welcome`).
+ * @typedef {Object} AccountConfig
+ * @property {string} google        the Google client id, '' = sign-in not set up
+ * @property {boolean} dev          ?devlogin=<name> works (DEV_LOGIN=1, never in production)
+ * @property {string} support       the Buy Me a Coffee page, '' = not set up
+ * @property {boolean} ads          a rewarded-ad provider is configured
+ * @property {number} adsNeeded     ads per unlock
+ * @property {number} referralBlock friends per +30 days
+ */
+
 export {};
 ```
 
@@ -1512,9 +1664,12 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **4**: the melee press buffer,
-  `meleeBuffer` at the end of `self`; 3 was the knife, i.e. cmd `slot` 2, `KNIFE_WIRE_INDEX` in
-  `players`, `meleeKind` in `self`, `kill` on `melee`) and
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **6**: accounts, i.e. `hello.guest`,
+  `welcome.accounts` / `guestToken`, `profile`, `progress`, `challenge`, `equip`, `saveLoadout`,
+  `setReady`, `playAgain`; 5 was the stamina pool (`stamina`, `staminaDelay`, `winded` in `self`,
+  replacing `tacCharge`) and `airTime` (after `fallPeakY`, for the landing slow-down); 4 was the melee
+  press buffer, `meleeBuffer` at the end of `self`; 3 was the knife, i.e. cmd `slot` 2,
+  `KNIFE_WIRE_INDEX` in `players`, `meleeKind` in `self`, `kill` on `melee`) and
   `build: BUILD_ID` (`shared/build.js`: `GAME_VERSION` + a hash of every gameplay table, e.g.
   `1.0.0+3fa94c1d`). If either differs from the server's (a missing `build` counts as different)
   the server replies `error {code:'VERSION'}` and closes the socket with code 4001; the client
@@ -1533,7 +1688,9 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   `maxPayload: MAX_CLIENT_FRAME_BYTES` (4096); `ws` closes a socket that sends more.
 - Rate limits (server): `input` ≤ 120 messages/s, `chat` ≤ 4 per 3 s, everything else ≤ 20/s.
   Excess messages are dropped with `error {code:'RATE_LIMIT'}`; 5 violations within 10 s close the
-  socket (code 4008). A sequence gap in `input` (4.5) counts as one violation.
+  socket (code 4008). A sequence gap in `input` (4.5) counts as one violation. A counted address
+  opens at most 60 new sockets a minute (`CONNECTS_PER_ADDRESS` in `server/gateway.js`, 6.7): the
+  upgrade is refused with HTTP 429 beyond that.
 - Close codes (`WS_CLOSE`): 4001 version, 4008 abuse, 4009 server shutting down, 1000 normal. The
   client never auto-reconnects after 4001 or 4008 (9.2).
 
@@ -1541,7 +1698,7 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 
 | `t` (constant) | Fields | When / rules | Replies |
 |---|---|---|---|
-| `hello` (`C2S.HELLO`) | `v: number`, `build: string` | First message after the socket opens. | `welcome`, or `error VERSION` + close 4001 |
+| `hello` (`C2S.HELLO`) | `v: number`, `build: string`, `guest?: string` (the guest token the browser keeps, ≤ 200 chars) | First message after the socket opens. The first `hello` binds the socket's identity (6.7): the account of the session cookie of its upgrade, else the guest of `guest` (a new guest when it is missing, forged or merged). A repeated `hello` only gets its `welcome` again. | `welcome` then `profile`, or `error VERSION` + close 4001 |
 | `createRoom` | `name: string`, `loadout?: Loadout`, `settings?: Partial<RoomSettings>` | Not in a room. Name is cleaned with `sanitizeName` (null → `error NAME_INVALID`). Loadout through `sanitizeLoadout`. Settings through `applyRoomSettings(defaultRoomSettings(defaultMapId()), settings, availableMapIds())`: **any available map is accepted, dev maps included** (`?autoplay=1&map=testrange` must keep working after the real maps land); only the lobby picker is limited to `selectableMaps()`. Sender becomes host. | `roomState`; errors `ALREADY_IN_ROOM`, `NAME_INVALID`, `BAD_SETTINGS`, `SERVER_FULL` |
 | `joinRoom` | `code: string`, `name: string`, `loadout?: Loadout` | Code through `normalizeRoomCode`. Allowed in lobby and mid-match. If the room is full of bots, one bot leaves; full of humans → `ROOM_FULL`. Duplicate names get a ` 2`, ` 3` … suffix. | `roomState` to everyone; if a match is running in phase `LOADING`, `PREROUND` or `LIVE` also `matchStart` to the joiner. **While the match is in `PHASE.POST`** the joiner is added to the room only (no `matchStart`, no `Match.addPlayer`): it waits on the lobby screen for the `roomState` with phase `lobby`. Errors `ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`, `ALREADY_IN_ROOM` |
 | `quickPlay` | `name: string`, `loadout?: Loadout` | Joins the public room with the most humans that has a free human slot; otherwise creates a public room (default settings, `botCount: 7`) **and starts its match immediately**. | as `joinRoom` / `createRoom` (+ `matchStart`) |
@@ -1549,28 +1706,35 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 | `setTeam` | `team: 0\|1\|2` | Lobby only, TDM only (`0` = auto: smaller team). During a match → `NOT_ALLOWED`. | `roomState` |
 | `setLoadout` | `loadout: Loadout` | Any time in a room. Sanitised. Takes effect at the sender's **next spawn**, with one exception: if the sender has a living entity and the match phase is `PREROUND`, the server re-equips it at once: `resetForSpawn(state, state.x, state.y, state.z, state.yaw, loadout)` in place plus a `spawn` event (SPEC: the loadout can be changed during the pre-round). | `roomState` (+ `spawn` in snapshots in the pre-round case) |
 | `updateSettings` | `settings: Partial<RoomSettings>` | Host only, lobby only. `applyRoomSettings(current, settings, availableMapIds())`. Changing `mode` to `ffa` sets every team to 0; to `tdm` re-assigns teams alternately. Bot roster is re-synced. | `roomState`; errors `NOT_HOST`, `NOT_ALLOWED`, `BAD_SETTINGS`, `MAP_UNAVAILABLE` |
-| `startMatch` | — | Host only, lobby only. | `matchStart` to every human; errors `NOT_HOST`, `NOT_ALLOWED`, `MAP_UNAVAILABLE` |
+| `startMatch` | — | Host only, in the lobby or during `PHASE.POST` (the end screen: the finished match closes at once and the next one starts). | `matchStart` to every human; errors `NOT_HOST`, `NOT_ALLOWED`, `MAP_UNAVAILABLE` |
 | `kick` | `id: number` | Host only, any phase, human or bot target (kicking a bot lowers `botCount` by one). | `kicked` to the target, `roomState`; errors `NOT_HOST`, `NOT_ALLOWED` |
 | `chat` | `text: string`, `team?: boolean` | In a room. `sanitizeChat` (null → dropped). `team: true` reaches only the sender's team (ignored in FFA). | `chat` to the recipients |
 | `loaded` | — | Sent once per match when the client has built the map and is ready to play. Until then the player has no entity. | spawn follows in snapshots |
 | `input` (hot) | `[1, cmd, cmd, ...]`, each cmd `[seq, buttons, yaw, pitch, slot, rt]` | While the client has an entity (alive or dead): at the end of every frame in which the fixed step produced at least one cmd, ONE message with all of them (1..`MAX_CMDS_PER_MESSAGE` = 8), oldest first. Never an empty message. While dead every cmd has `buttons = 0` and `slot = 0` (7.5). | acknowledged by `ack` in snapshots |
 | `ping` (hot) | `[2, clientTime]` | Every `PING_INTERVAL_MS` (1 s) while connected. `clientTime` = `performance.now()` rounded. | `pong` |
+| `equip` (`C2S.EQUIP`) | `kind: 'camo'\|'card'\|'title'`, `id: string ≤ 64` | In a room or not. Accounts only (a guest gets `NOT_ALLOWED` "Sign in to keep your unlocks."); the id must be an unlock of that kind at or below the account's level ("Not unlocked yet."); `id: ''` takes it off. Putting on what is already on writes and sends nothing. `equip` and `saveLoadout` share one budget per profile across all its sockets, `ACCOUNT_WRITES` (6 writes per 3 s); beyond it, `RATE_LIMIT` "Too many changes. Wait a moment." | at the next `setImmediate`, coalesced: one `profile` per socket of the account and one `roomState` per room it is in |
+| `saveLoadout` (`C2S.SAVE_LOADOUT`) | `slot: 0..2`, `loadout: Loadout` | In a room or not. Accounts only ("Sign in to keep your loadouts."); `slot < loadoutSlotsFor(level)` ("That loadout slot unlocks at level 5 / 15."); the loadout goes through `sanitizeLoadout`; saving the same loadout writes nothing; the `equip` budget applies. | `profile` (coalesced as for `equip`) |
+| `setReady` (`C2S.SET_READY`) | `ready: boolean` | In a room, in the lobby or while the match is in `PHASE.POST`; cleared for everyone when the next match starts. | `roomState` |
+| `playAgain` (`C2S.PLAY_AGAIN`) | `name: string`, `loadout?: Loadout` | The end-screen PLAY AGAIN. Counted like opening a room (rate limit). **A public room** (`settings.isPublic`), in `PHASE.POST` or in the lobby: anyone's request starts the next match at once for everyone in it (the room stays together; while a match loads or plays it changes nothing: the first request wins). **A private room:** the host's starts the next match (as `startMatch`), anyone else's makes them ready. **Out of any room:** a Quick Play. A `loadout` is applied first. | `matchStart` / `roomState` |
 
 ### 4.3 Server → client
 
 | `t` (constant) | Fields | When |
 |---|---|---|
-| `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId` | Reply to `hello`. |
-| `roomState` | `room: RoomState`, `you: number` (recipient's player id) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags. Also sent during a match. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
+| `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId`, `accounts: AccountConfig` (all empty / false / 0 on a server without the accounts service), `guestToken?: string` (only when the server minted a new guest: the client stores it and sends it in every later `hello`) | Reply to `hello`. |
+| `profile` (`S2C.PROFILE`) | `profile: ProfileView` | Right after `welcome`, and on every change of 6.7 (sign-in rebind, a recorded match, an equip, a grant). Never sent by a server without the accounts service. |
+| `progress` (`S2C.PROGRESS`) | `progress: MatchProgress` | Once per human per match, after `matchEnd`, when the server has recorded what the match earned (6.7); followed by a `profile`. |
+| `challenge` (`S2C.CHALLENGE`) | `tick: ChallengeTick` | During a match, when a kill or an assist moved one of the recipient's active challenges (6.7). |
+| `roomState` | `room: RoomState`, `you: number` (recipient's player id) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags, `ready` flags, a lobby card that changed (sign-in, equip). Also sent during a match. Each `LobbyPlayer` carries its lobby card: `level`, `title`, `card`, `camo`, `supporter`, `guest` (the accounts cache it as `conn.cosmetics`, refreshed at bind, sign-in, every profile push and equip, so a broadcast reads no store) and `ready`. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
 | `matchStart` | `match: MatchInfo` (with `mapHash`) | To every human when the host starts; to a joiner right after their `roomState` when a match is running and not yet in `PHASE.POST`. |
 | `snapshot` (hot) | see 4.5 | Every `SNAPSHOT_EVERY` (2) ticks to every human in the match, from `matchStart` until the room returns to the lobby (including while the recipient is still loading: `self` is then `0`). One extra snapshot is forced on the tick the match enters `PHASE.POST` (6.3). |
-| `matchEnd` | `result: MatchResult` | Once, when the match enters `PHASE.POST`, **after** that tick's forced snapshot, so the deciding kill is always presented before the end screen. |
+| `matchEnd` | `result: MatchResult` | Once, when the match enters `PHASE.POST`, **after** that tick's forced snapshot, so the deciding kill is always presented before the end screen. With accounts, each human's `progress` follows after the tick (6.3, 6.7), never before. |
 | `chat` | `from: number` (0 = system), `name: string`, `team: boolean`, `text: string`, `time: number` | Player chat and system lines (`"Rook joined"`, `"Rook left"`, `"Vik is now the host"`). |
 | `pong` (hot) | `[4, clientTime, serverTime]` | Immediately on `ping` (in the socket handler, not on the next tick). `serverTime` = `serverNow()` (2.3). |
 | `error` | `code: string` (one of `ERR`), `message: string` (plain English, shown in a toast) | Any rejected request. Never fatal by itself. |
 | `kicked` | `reason: 'host'\|'idle'\|'server'` | The recipient was removed from its room (the socket stays open). Idle = no input change for 180 s during `LIVE`. The client handles it exactly like its own `leaveRoom` (8.6). |
 
-Return to lobby: `POSTMATCH_MS` (10 s) after `matchEnd` the server sets `room.phase = 'lobby'`
+Return to lobby: `POSTMATCH_MS` (10 s; `POSTMATCH_PUBLIC_MS`, 20 s, in a public room, where the rewards of 6.7 play out first) after `matchEnd` the server sets `room.phase = 'lobby'`
 (the host may start the next match sooner: `startMatch` during `POST` closes the finished match
 and starts a new one; no room ever starts a match by itself)
 and broadcasts `roomState`. A client that is in a match and receives a `roomState` with
@@ -1657,30 +1821,31 @@ same way, so a vanished client never lingers as a ghost.
 
 | # | field | kind | # | field | kind | # | field | kind |
 |---|---|---|---|---|---|---|---|---|
-| 0 | `id` | `n` | 22 | `slideDirX` | `n` | 47 | `fireCooldown` | `n` |
-| 1 | `team` | `n` | 23 | `slideDirZ` | `n` | 48 | `fireBuffer` | `n` |
-| 2 | `alive` | `b` | 24 | `mantleTimer` | `n` | 49 | `sprintOutTimer` | `n` |
-| 3 | `health` | `n` | 25 | `mantleTotal` | `n` | 50 | `adsProgress` | `n` |
-| 4 | `spawnProt` | `n` | 26 | `mantleX0` | `n` | 51 | `aiming` | `b` |
-| 5 | `x` | `n` | 27 | `mantleY0` | `n` | 52 | `bloom` | `n` |
-| 6 | `y` | `n` | 28 | `mantleZ0` | `n` | 53 | `burstShots` | `n` |
-| 7 | `z` | `n` | 29 | `mantleX1` | `n` | 54 | `burstTimer` | `n` |
-| 8 | `vx` | `n` | 30 | `mantleY1` | `n` | 55 | `cycleTimer` | `n` |
-| 9 | `vy` | `n` | 31 | `mantleZ1` | `n` | 56 | `reloadPhase` | `n` |
-| 10 | `vz` | `n` | 32 | `fallPeakY` | `n` | 57 | `reloadTimer` | `n` |
-| 11 | `yaw` | `n` | 33 | `stepDist` | `n` | 58 | `reloadEmpty` | `b` |
-| 12 | `pitch` | `n` | 34 | `groundSurface` | `n` | 59 | `reloadInserted` | `b` |
-| 13 | `onGround` | `b` | 35 | `prevButtons` | `n` | 60 | `lethalCount` | `n` |
-| 14 | `crouched` | `b` | 36 | `lastSeq` | `n` | 61 | `tacticalCount` | `n` |
-| 15 | `crouchT` | `n` | 37–38 | `weapons` | `w2` | 62 | `equipPhase` | `n` |
-| 16 | `sprinting` | `b` | 39 | `tactical` | `e` | 63 | `equipKind` | `n` |
-| 17 | `tacSprinting` | `b` | 40 | `slot` | `n` | 64 | `equipTimer` | `n` |
-| 18 | `tacCharge` | `n` | 41 | `nextSlot` | `n` | 65 | `cookTimer` | `n` |
-| 19 | `sliding` | `b` | 42 | `switchTimer` | `n` | 66 | `meleeTimer` | `n` |
-| 20 | `slideTimer` | `n` | 43–44 | `ammo` | `n2` | 67 | `meleeKind` | `n` |
-| 21 | `slideCooldown` | `n` | 45–46 | `reserve` | `n2` | 68 | `meleeBuffer` | `n` |
+| 0 | `id` | `n` | 23 | `slideCooldown` | `n` | 48–49 | `reserve` | `n2` |
+| 1 | `team` | `n` | 24 | `slideDirX` | `n` | 50 | `fireCooldown` | `n` |
+| 2 | `alive` | `b` | 25 | `slideDirZ` | `n` | 51 | `fireBuffer` | `n` |
+| 3 | `health` | `n` | 26 | `mantleTimer` | `n` | 52 | `sprintOutTimer` | `n` |
+| 4 | `spawnProt` | `n` | 27 | `mantleTotal` | `n` | 53 | `adsProgress` | `n` |
+| 5 | `x` | `n` | 28 | `mantleX0` | `n` | 54 | `aiming` | `b` |
+| 6 | `y` | `n` | 29 | `mantleY0` | `n` | 55 | `bloom` | `n` |
+| 7 | `z` | `n` | 30 | `mantleZ0` | `n` | 56 | `burstShots` | `n` |
+| 8 | `vx` | `n` | 31 | `mantleX1` | `n` | 57 | `burstTimer` | `n` |
+| 9 | `vy` | `n` | 32 | `mantleY1` | `n` | 58 | `cycleTimer` | `n` |
+| 10 | `vz` | `n` | 33 | `mantleZ1` | `n` | 59 | `reloadPhase` | `n` |
+| 11 | `yaw` | `n` | 34 | `fallPeakY` | `n` | 60 | `reloadTimer` | `n` |
+| 12 | `pitch` | `n` | 35 | `airTime` | `n` | 61 | `reloadEmpty` | `b` |
+| 13 | `onGround` | `b` | 36 | `stepDist` | `n` | 62 | `reloadInserted` | `b` |
+| 14 | `crouched` | `b` | 37 | `groundSurface` | `n` | 63 | `lethalCount` | `n` |
+| 15 | `crouchT` | `n` | 38 | `prevButtons` | `n` | 64 | `tacticalCount` | `n` |
+| 16 | `sprinting` | `b` | 39 | `lastSeq` | `n` | 65 | `equipPhase` | `n` |
+| 17 | `tacSprinting` | `b` | 40–41 | `weapons` | `w2` | 66 | `equipKind` | `n` |
+| 18 | `stamina` | `n` | 42 | `tactical` | `e` | 67 | `equipTimer` | `n` |
+| 19 | `staminaDelay` | `n` | 43 | `slot` | `n` | 68 | `cookTimer` | `n` |
+| 20 | `winded` | `b` | 44 | `nextSlot` | `n` | 69 | `meleeTimer` | `n` |
+| 21 | `sliding` | `b` | 45 | `switchTimer` | `n` | 70 | `meleeKind` | `n` |
+| 22 | `slideTimer` | `n` | 46–47 | `ammo` | `n2` | 71 | `meleeBuffer` | `n` |
 
-Total wire length: 69 elements.
+Total wire length: 72 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -1881,27 +2046,27 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    start of the tick), not crouched, not sliding, FIRE and ADS not held, `fireBuffer <= 0` (a
    buffered trigger press keeps the player out of sprint until its shot has been released, 5.3
    rule 7), `reloadPhase === RELOAD.NONE`, `equipPhase === EQUIP_PHASE.NONE`, no melee swing
-   (`isMeleeSwinging`). Sprinting never blocks on `switchTimer`. **Sprint is a ground state:**
+   (`isMeleeSwinging`), not winded (rule 13). Sprinting never blocks on `switchTimer`. **Sprint is a ground state:**
    `state.sprinting` is cleared at the end of the tick in which the player leaves the ground
    (jump or ledge), so the flag is never true while airborne (`PFLAG.SPRINTING`, the HUD and the
    viewmodel never see a "sprinting" jump); the acceleration of that tick still used sprint speed.
-   **Tactical sprint**: a `TAC_SPRINT` press edge on a sprinting tick with `tacCharge >=
-   TAC_SPRINT_MIN` starts one. It goes on while `TAC_SPRINT` stays held, `tacCharge > 0` and the
+   **Tactical sprint**: a `TAC_SPRINT` press edge on a sprinting tick with `stamina >=
+   STAMINA_TAC_MIN` starts one. It goes on while `TAC_SPRINT` stays held, `stamina > 0` and the
    player sprints, or is airborne with FORWARD held (it carries through a jump and goes on after
    the landing; `sprinting` itself is off in the air); once it ends only a new press starts the
-   next, so a held bit never pulses it back on. While it runs (the airborne carry included)
-   `tacCharge` runs down by `dt` and it ends at 0; while sprinting the target speed is
-   × `TAC_SPRINT_MULT` (8.94 m/s at most, never above `SLIDE_SPEED`; air control is unchanged).
-   Whenever none runs, mantles included, the charge refills by
-   `dt · TAC_SPRINT_TIME / TAC_RECHARGE_TIME` up to `TAC_SPRINT_TIME` (a spawn starts full). It
-   ends when the sprint ends on the ground, on a mantle, or when TAC_SPRINT is let go, and the
-   weapon then comes up `TAC_SPRINT_OUT_MULT` times slower (5.3: `sprintOutTimer`).
+   next, so a held bit never pulses it back on. While it runs (the airborne carry included) it
+   drains the stamina pool `STAMINA_TAC_DRAIN` times as fast as a sprint (rule 13), and it ends
+   when the pool empties; while sprinting the target speed is × `TAC_SPRINT_MULT` (8.94 m/s at
+   most, never above `SLIDE_SPEED`; air control is unchanged). It also ends when the sprint ends
+   on the ground, on a mantle, or when TAC_SPRINT is let go, and the weapon then comes up
+   `TAC_SPRINT_OUT_MULT` times slower (5.3: `sprintOutTimer`).
    The client asks with a second sprint press during a sprint, or a held double tap in hold mode,
    and keeps the bit for that sprint; it reads the predicted state so that each request is a press
    on a sprinting tick: a press while one runs changes nothing, a request made off a sprinting
    tick (in the air) is pressed again (one cmd without the bit) once the predicted player
-   sprints, a request refused on a sprinting tick (too little charge) is dropped, and once one
-   has run its course the bit drops until the next request.
+   sprints, a request refused on a sprinting tick (too little stamina) is dropped, a request made
+   while the predicted player is winded (rule 13) is dropped at once (never fired by itself when
+   the wind comes back), and once one has run its course the bit drops until the next request.
 3. **Acceleration**: on the ground the velocity moves in a straight line toward the wish velocity
    by at most `ACCEL_GROUND·dt` (`DECEL_GROUND·dt` when there is no input or when the wish
    opposes the current velocity) and lands exactly on it when within reach (a stop ends at
@@ -1913,9 +2078,12 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    second.
 5. **Slide**: on a CROUCH press edge while not crouched, `slideCooldown <= 0`, horizontal speed
    ≥ `SLIDE_MIN_SPEED`, and **this tick's sprint conditions hold** (everything in rule 2 except
-   the stance, judged on this tick's cmd, not on last tick's `sprinting` flag: the flag is down
+   the stance and the stamina gate, judged on this tick's cmd, not on last tick's `sprinting` flag: the flag is down
    while airborne, so a slide pressed on the first grounded tick after a sprint-jump would
-   otherwise silently become a crouch): `sliding = true`, `slideTimer = SLIDE_TIME`, slide
+   otherwise silently become a crouch; on that tick, after more than `LAND_SLOW_AIRTIME` in the
+   air, the minimum is `SLIDE_MIN_SPEED · LAND_SPEED_MULT`, so the landing slow-down of rule 9
+   never turns the slowest gun's sprint-jump slide into a crouch): `sliding = true`,
+   `slideTimer = SLIDE_TIME`, slide
    direction = current horizontal velocity direction, `crouched = true`, `sprinting = false`,
    `out.slideStart`. While sliding the velocity is the slide direction ×
    `lerp(SLIDE_END_SPEED, SLIDE_SPEED, slideTimer / SLIDE_TIME)` with no steering. The slide ends
@@ -1928,9 +2096,13 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    `vy = JUMP_VELOCITY`, `out.jumped`. There is **no coyote time and no jump buffer**: a press
    while airborne is lost (neither has a `PlayerState` field). A JUMP press with FORWARD held in
    front of a climbable ledge is a mantle instead (rule 12), and JUMP held in the air can start one.
-7. **Gravity**: `vy -= GRAVITY·dt`, clamped to `-TERMINAL_VELOCITY`, applied before the move of
-   the same tick. A standing jump therefore peaks at **1.034 m**: it clears 1.0 m cover from any
-   take-off distance and never 1.3 m (a mantle, rule 12, climbs chest-high cover).
+7. **Gravity**: `vy -= GRAVITY·dt`, × `FALL_GRAVITY_MULT` while falling (`vy < 0` before this
+   tick's gravity, i.e. after a jump's `vy = JUMP_VELOCITY`), clamped to `-TERMINAL_VELOCITY`,
+   applied before the move of the same tick. The rise is plain gravity, so the apex is unchanged:
+   a standing jump peaks at **1.034 m**: it clears 1.0 m cover from any take-off distance and
+   never 1.3 m (a mantle, rule 12, climbs chest-high cover). On flat ground a jump is 37 ticks of
+   flight (36 ending airborne) and lands at about 7.43 m/s; a sprint jump covers 4.26 m and a
+   slide jump 5.55 m; a `HARD_LANDING_SPEED` (9 m/s) landing comes from a 1.56 m drop.
 8. **Collision**: `world.moveBox(..., MOVE.HULL_HALF, hullHeight(crouched), v·dt, stepUp, move)` with
    `stepUp = MOVE.STEP_UP` when the player was on the ground before this move **and did not jump
    this tick**, else 0 (so step-up and the ground snap of 5.1 only act on a walking player; an
@@ -1939,10 +2111,15 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    `out.stepY = move.stepped` (signed; the camera rig smooths it, 7.5).
 9. **Landing**: only on a true airborne → grounded transition (the player was not on the ground
    before the move): `out.landed`, `out.landSpeed` = downward speed before impact,
-   `out.fallDamage = fallDamage(fallPeakY - y)`. A player kept on the ground by step-up or the
+   `out.fallDamage = fallDamage(fallPeakY - y)`, and, when `airTime > LAND_SLOW_AIRTIME` (more
+   than 9 airborne ticks), the horizontal velocity is × `LAND_SPEED_MULT`, once; the ground
+   acceleration takes over on the next tick. A player kept on the ground by step-up or the
    ground snap never lands, never loses `onGround` (so sprint, slide, jump, footsteps and hip
-   spread keep working on stairs and ramps). `fallPeakY` tracks the highest `y` while airborne and
-   equals `y` while grounded.
+   spread keep working on stairs and ramps) and is never slowed: never on step-up, snap or
+   mantle. `fallPeakY` tracks the highest `y` while airborne and equals `y` while grounded.
+   `airTime` grows by `dt` on every tick that ends airborne, is kept through the landing tick,
+   and is read (rule 5) and zeroed by the first tick that starts on the ground; a mantle zeroes
+   it on every tick (a climb is not airtime).
 10. **Footsteps**: while grounded, not sliding and moving faster than 1 m/s, `stepDist`
     accumulates horizontal distance; each time it passes the stride (`STRIDE_WALK`,
     `STRIDE_SPRINT`, `STRIDE_CROUCH`) emit `out.footstep` with `footstepSurface = groundSurface`
@@ -1974,10 +2151,29 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     with `landSpeed = 0`, no fall damage. While `mantleTimer > 0` the weapon is held as in a
     sprint (5.3: `sprintOutTimer = sprintOutTime`, no ADS), so it fires `sprintOutTime` after,
     and the hands are busy: no melee, throw, reload or shot starts mid-climb.
+13. **Stamina**: one pool, `stamina` 0..1 (full = 1, a spawn starts full, not winded). **Costs**:
+    a sprinting tick `dt / STAMINA_SPRINT_TIME` (full to empty in 8 s), a tactical sprint tick
+    `STAMINA_TAC_DRAIN` times that (the airborne carry included; 2.67 s from full), a jump
+    `STAMINA_JUMP`, a mantle start `STAMINA_MANTLE` (instead of the jump's cost), a slide start
+    `STAMINA_SLIDE`. The drain is judged on the tick's sprint flags before the end of the tick
+    takes `sprinting` down in the air, so a jump off a sprint pays the jump and that tick's drain.
+    The costs of one tick add up; the action always happens, and the pool clamps at 0. Any spend
+    sets `staminaDelay = STAMINA_DELAY`; otherwise `staminaDelay` runs down by `dt`, and once it is
+    0 the pool refills by `dt / STAMINA_REST_TIME` while crouched or at most 1 m/s horizontally
+    (after this tick's move: "standing"), else by `dt / STAMINA_WALK_TIME`, to exactly 1. Spent to
+    0 the player is **winded** (`winded = true`, a running tactical sprint ends): no sprint (rule 2)
+    and so no tactical sprint until the pool is back to `STAMINA_RESUME`; jumping, sliding (from
+    speed already carried) and mantling still work and still cost. Stopping a sprint above 0 never
+    winds: the player may sprint again at once. In ticks: a sprint from full lasts 480, a tactical
+    sprint 160; after a spend the pool waits 54 ticks and refills from the 55th; 0 → 30% takes 81
+    ticks standing and 117 walking, so a sprint held through exhaustion walks for 171 ticks and
+    sprints again by itself on the 172nd. The pool lives in `stepMovement` (one step at the end of
+    every path, the mantle's included), so the server's idle steps refill it too.
 
 Dead players are never passed to `stepMovement`. The server also calls `stepMovement` **alone**
 (no `stepWeapons`, `prevButtons` and `lastSeq` untouched) for the idle steps of a stalled player
-(6.3); it therefore MUST NOT depend on `stepWeapons` running in the same tick.
+(6.3); it therefore MUST NOT depend on `stepWeapons` running in the same tick. The stamina pool
+(rule 13) is part of `stepMovement`, so a coasted body rests and refills it like a predicted one.
 
 **Exact tick counts.** Every timer in `movement.js` and `weaponSim.js` is compared with a
 tolerance of 1e-9, so a duration is exactly `ceil(seconds × 60)` ticks whatever float residue
@@ -2314,16 +2510,19 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/simProbe.js` | `simProbe(mapDef, { ticks = 3000, seed }?) -> { hash, ticks, shots, throws, map }` — the cross-engine determinism probe (top of this section) |
 | `shared/cmdQueue.js` | `createCmdQueue()`, `pushCmds(q, cmds) -> accepted \| -1`, `planTick(q) -> n \| TICK_WAIT \| TICK_IDLE`, `shiftCmd(q)`, `flushCmdQueue(q)`, `TICK_WAIT`, `TICK_IDLE`, `CMD_CREDIT_START` — THE server input-queue policy of 4.5 and 6.3 step 3 (sequence rule, catch-up, step credit, starve grace), unit-tested; `server/match.js` MUST use it for every human player |
 | `shared/build.js` | `BUILD_ID`, `RULES_HASH` (4.1) |
+| `shared/progression.js` | `LEVEL_MAX` (100), `xpToNext(level)` (= 10·round((800 + 120(L−1) + 3(L−1)²) / 10), 0 at 100), `totalXpFor(level)`, `levelInfo(xp) -> { level, into, need }`, `LOADOUT_SLOT_LEVELS` ([1, 5, 15], the level each slot opens at; the validator and the service derive from it), `loadoutSlotsFor(level)` (1, +1 at 5, +1 at 15), `unlocksBetween(fromLevel, toLevel)` (ids with from < level <= to, by level, ties in table order), `UNLOCKS` (`{ id, kind: camo|card|title|badge|slot, level, name, tint? }`), `UNLOCK_BY_ID`, `CAMO_TINTS` (camo id -> 0xRRGGBB or null) — the progression tables (6.7); `UNLOCKS` is part of `RULES_HASH` |
 | `shared/maps/reach.js`, `shared/maps/plan.js` | `spawnReachability`, `buildReachGrid`, `mapPlanSvg` (5.6) |
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
-| `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress)`, `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)` |
+| `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress, zoom = def.adsZoom)` (`zoom`: the lens step chosen on the client, 9.3 `getScopeZoom`), `nextZoomStep(def, zoom, dir)` (the step nearest `zoom`, a tie to the lower, moved by `sign(dir)` and held at the ends; `def.adsZoom` without steps), `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)` |
 | `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)`, `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone)` |
 | `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE meleeParams KNIFE_WIRE_INDEX heldWeaponWireIndex heldWeaponFromWire CAUSE_IDS causeIndex causeName` |
 | `shared/loadouts.js` | `LOADOUT_PRESETS DEFAULT_LOADOUT validateLoadout sanitizeLoadout loadoutsEqual matchPreset getPreset loadoutLabel botLoadout` |
 | `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
 | `shared/playerState.js` | see section 3 intro + `equipmentForKind(state, kind)` |
+| `shared/crosshair.js` | `CROSSHAIR_STYLES CROSSHAIR_COLORS CROSSHAIR_FIELDS CROSSHAIR_KEYS crosshairStepValue cleanCrosshairValue readCrosshair crosshairColorHex encodeCrosshair decodeCrosshair crosshairFigure crosshairVars crosshairGap crosshairRingRadius crosshairMarkPath` (9.1, 9.13) |
+| `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.85); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.85, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.85`) (9.3, 9.13) |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
 `pitchFromDir` in `math.js`; `verticalFov`, `zoomedFov`, `zoomSensitivityScale` in
@@ -2391,12 +2590,13 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 
 | File | Exports |
 |---|---|
-| `server/index.js` | `async function startServer({ port, distDir, quiet }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). `index.html` goes out with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
+| `server/index.js` | `async function startServer({ port, distDir, quiet, accounts = null }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). `accounts` is the accounts service (6.7); `null` = none (no identities, no `/api` routes, `welcome.accounts` all empty): tests inject `testAccounts()`, and only `main()` builds it from the environment (`createAccountsFromEnv`, after reading a `.env` in the working folder when there is one), so no test ever touches the real data folder. With accounts, the account routes (`/api/*`, `/r/<code>`: 6.7) answer before the static handler, and `close()` closes the store. Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). `index.html` goes out with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz`, `/api/` and `/r/` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
 | `server/clock.js` | `export function serverNow() -> number` = `Math.round(performance.now())`. THE server clock (2.3): nothing else on the server reads a clock for game purposes. |
-| `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
-| `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null }), create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
-| `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
+| `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt, identity, sessionProfileId, leanFrozen, leanFrozenMatch, cosmetics; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
+| `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null, accounts = null }), accounts, create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), refreshPlayer(conn) (re-send the room of a socket whose lobby card changed), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
+| `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), setReady(id, ready), playAgain(id), onMatchResult(match), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
 | `server/match.js` | `class Match` — 6.2 |
+| `server/matchReport.js` | `buildMatchReport(match, wallMs) -> MatchReport` (`{ matchId, endedAt, wallMs, players: [{ id, conn, identity, team, tally: MatchTally }] }`): what each human did, frozen on the POST tick (6.3, 6.7) |
 | `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`) |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (LOS to head) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
@@ -2445,7 +2645,15 @@ class Match {
 state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQueue.js`: waiting cmds,
 `lastQueuedSeq`, `credit`, `starveTicks`), lastCmd, brain, respawnAt, lastDamageAt,
 damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, bestStreak, firingUntil,
-lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt }`.
+lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, joinedAt, shots, shotsHit,
+killsBy, live, liveSent, liveMs, companyMs }`. The last eight are the accounts tally (6.7): `joinedAt` = `Match.time` when the
+player entered the match; `shots` += 1 for every round fired (`runCmd`, `out.fired`); `shotsHit` += 1
+once per `resolveShot` that damaged anyone (a shotgun shell is one); `killsBy[cause]` += 1 per kill
+(`killPlayer`); `live` = the human's active challenges (`accounts.liveChallenges` at `addPlayer`,
+null for bots) and `liveSent` the progress last sent for each; `liveMs` / `companyMs` = the live
+time this human had a body, and the part of it another person had a body too (`samplePresence`
+in `server/matchReport.js`, once a second from the `LIVE` housekeeping of `matchFlow`). Nothing in
+the tally allocates per tick.
 
 ### 6.3 Tick order
 
@@ -2459,8 +2667,12 @@ lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt }`.
    `mode.getWinner(match).done` (score limit, or time limit: higher score wins, equal = draw).
    On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a
    snapshot is built and sent whatever `SNAPSHOT_EVERY` says) and only then `matchEnd` is sent, so
-   every client has drained the deciding kill before it sees the result.
-   `POST` (`POSTMATCH_MS`) → `room.onMatchEnded()`.
+   every client has drained the deciding kill before it sees the result. Right after `matchEnd`,
+   `room.onMatchResult(match)` freezes the `MatchReport` (`server/matchReport.js`: every human still in
+   the match, with its tally) and hands it to `accounts.recordMatch` in a `setImmediate`, after the
+   tick, inside try/catch (6.7): `progress` never arrives before `matchEnd`, and a slow or failing
+   store never delays the loop.
+   `POST` (`POSTMATCH_MS`, or `POSTMATCH_PUBLIC_MS` when `settings.isPublic`; `result.returnAt` says which) → `room.onMatchEnded()`.
    Announcements during `LIVE`: `ONE_MINUTE` at 60 s left, `LEAD_TAKEN` / `LEAD_LOST` / `TIED` on
    lead changes (TDM, at most one per 5 s), `NEAR_VICTORY` at 90% of the limit.
 3. **Players**, in ascending id order starting from a start index that rotates every tick:
@@ -2677,6 +2889,234 @@ Warm-up never blocks the shared loop: `prepareBots` only starts the work. The na
 slices of at most 2 ms, driven from the brains' `think()` calls (or a `setTimeout` chain), cached
 per `mapDef.hash` so a second match on the same map costs nothing, and until it is ready a brain
 runs a degraded mode (steer straight at its goal, stop at walls) instead of standing still.
+
+### 6.7 Accounts (`server/accounts/`)
+
+Guests and Google accounts, their progression and their peek & fire access, all computed and
+stored by the server. Rule I2 holds: `server/accounts/**` imports `shared/**`, Node built-ins and
+its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetch`.
+
+| File | Exports |
+|---|---|
+| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, grants, webhook events, pending support; `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction; `durable(fn)` is a transaction committed with `synchronous = FULL` (then back to NORMAL), used for the Buy Me a Coffee dedupe + grant and the sign-out epoch, so a paid grant acknowledged to BMC survives a power cut. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
+| `server/accounts/migrations.js` | `MIGRATIONS: {version, sql}[]`, each applied once in its own transaction and recorded in `migrations`. Append, never edit. |
+| `server/accounts/tokens.js` | `loadSecret`, `newGuestId`, `signGuest` / `verifyGuest` (`g.<32 hex>.<HMAC-SHA256 base64url>`), `signSession` / `verifySession` (`s.<profileId>.<epoch>.<iatSec>.<sig>`, 180 days, at most a day ahead), `parseCookies`, `sessionCookie`, `clearSessionCookie`, `refCookie` |
+| `server/accounts/google.js` | `createGoogleVerifier({ clientId, fetch, now }) -> { verify(idToken) }`, `AuthError` (`reason`: `malformed alg kid signature aud iss exp email jwks`), `JWKS_URL` |
+| `server/accounts/rules.js` | `XP`, `COUNTED_MATCH_MIN_MS`, `BOTS_ONLY_XP_FACTOR`, `utcDay`, `periods`, `touchStreak`, `streakBonus`, `CHALLENGES`, `drawChallenges`, `metricValue`, `scoreMatch` |
+| `server/accounts/index.js` | `createAccounts(opts)`, `createAccountsFromEnv({ env, dataDir, log })`, the `Identity` typedef |
+| `server/accounts/entitlements.js` | `GUEST_LEAN_MATCHES` (3), `leanOpen(row, wallMs)`, `accessFor(row, { wallMs, adsPerUnlock, adsAvailable })`, `extendLean(row, days, wallMs)`, `installLeanPolicy(accounts)` |
+| `server/accounts/live.js` | `tickChallenges(match, matchPlayer)`, `hasHumanCompany(match, matchPlayer)` |
+| `server/accounts/support.js` | `BMC` (`HEADERS`, `GRANT_TYPES`, `DAYS`), `verifyBmcSignature(rawBody, headers, secret)`, `parseBmcEvent(json)`, `describeDelivery(headers, json)` |
+| `server/accounts/ads.js` | `createDevAdProvider({ minMs })`, `createAdSessions(provider, { ttlMs }) -> { start, complete }` |
+| `server/accounts/referrals.js` | `REFERRAL_CODE_LENGTH` (6), `isReferralCode(s)`, `newReferralCode(random, taken)`, `sharedMatchPairs(report, referredByOf) -> [inviteeId, inviterId][]` |
+| `server/entitlements.js` | `leanAllowed(roomPlayer)`, `setLeanPolicy(policy \| null)` — the lean hook (the lean batch owns it and wires it into `runCmd` and `roomState`) |
+| `server/accounts/http.js` | `createAccountRoutes(accounts, { proxyTrust, production, log }) -> (req, res) => Promise<boolean>` |
+| `server/accounts/testkit.js` | tests only: `googleSigner()` (a local key pair standing in for Google's JWKS), `testAccounts(overrides)` |
+
+**Identity.** `conn.identity = { kind: 'guest'|'account', profileId, guestId }`. `profileId` 0 is a guest
+with no row yet (a fresh view: level 1, 3 lean matches, challenges drawn from its guest id) or,
+when the store is missing or failing, a socket nothing is saved for (degraded). A missing identity
+reads as a degraded guest.
+
+**Guest rows (I1).** A hello never writes a row. A guest's row is made by its first match that
+earned something (counted, or a kill or an assist), with streak day 1, inside the match-end
+transaction; every live socket of that guest adopts it (`ensureProfile` does the same on demand).
+A row-less guest whose match earned nothing still gets its (empty) `progress`; nothing is written.
+A guest's challenge draw is seeded with its guest id, so it is the same before and after the row
+exists. `maintain()` (at startup and once a day, `startServer` starts it) removes never-played,
+never-merged guest rows older than `GUEST_PRUNE_DAYS` (7) and challenge rows of periods older than
+`CHALLENGE_KEEP_DAYS` (14). The gateway lets a counted address open at most `CONNECTS_PER_ADDRESS`
+(60) new sockets a minute (twelve players behind one NAT fit); more are refused with HTTP 429 and
+the client's reconnect back-off retries.
+
+**Binding a socket** (the choices, and why):
+- The session is an **httpOnly** cookie (`bl_session`, `SameSite=Lax`, `Path=/`, 180 days, `Secure`
+  when the page is https). Script never sees it; the browser sends it on the same-origin WebSocket
+  **upgrade** by itself. `handleUpgrade` reads it only when `sameOrigin(req)` holds (no `Origin`
+  header, or the Origin's host is ours: `server/address.js`), so a page of another site, even a
+  same-site subdomain that SameSite would let through, never plays as the account. A mismatching
+  Origin never refuses the socket: it plays as a guest.
+- The guest token rides `hello.guest`; the browser keeps it in localStorage. `welcome.guestToken`
+  hands out a new one when the hello had none, a forged one, or one whose guest was merged.
+- Binding is a few synchronous keyed SQLite statements: no network, no `await`. A guest never waits.
+- Sign-in happens over HTTP and **rebinds by guest id**: every live socket whose identity has that
+  guest id becomes the account in place (it keeps its room and its player) and gets a `profile`.
+- The first bind of a UTC day touches the login streak of a profile with a row (yesterday → +1,
+  else 1): at most one write.
+
+**Sign-in and merge.** A Google ID token is checked against Google's JWKS (RS256, `aud` = the
+client id, issuer, expiry with 60 s of skew, a verified email). The JWKS is cached for its
+`Cache-Control` max-age; an unknown `kid` forces one refetch per minute. A new account starts with
+30 days of peek & fire. The browser's guest is merged into the account **once**: XP plus held XP,
+the career stats and the weapon kills add up, streak and day fields take the larger value, the
+guest's challenges are dropped and the guest row is marked `merged_into`. One account absorbs at most
+`GUEST_MERGE_CAP` (3) guests, ever: past that the player is still signed in and its sockets rebound,
+but the guest stays as it was and the reply says `mergeCapped: true`. `?devlogin=<name>`
+(`POST /api/auth/dev`) makes the local account `dev:<name>`; it works only with `DEV_LOGIN=1` and never with
+`NODE_ENV=production` (ruling A6: opt-in), else 404.
+
+**Routes.** Every `POST` under `/api/auth/` and `/api/ads/` needs an `Origin` header that
+`sameOrigin` accepts (403), `Content-Type: application/json` (415), a body of at most 16 KiB (413),
+valid JSON (400), and at most 30 requests a minute per counted address (`clientAddress`; this
+machine and everyone behind an untrusted local proxy share one bucket) (429). JSON answers carry
+`Cache-Control: no-store`.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/auth/google` | `{ credential: string ≤ 4096, guest?: string }` | 200 `{ profile, merged, mergeCapped }` + `Set-Cookie: bl_session`; 401 `{ error: <AuthError reason> }`; 503 `{ error: 'jwks' }` when Google's keys cannot be fetched (5 s timeout; the last good keys keep serving for a day after their max-age); 503 without a client id or a store |
+| `POST /api/auth/dev` | `{ name, guest? }` (`sanitizeName`) | 404 in production, else as above |
+| `POST /api/auth/logout` | `{}` | 204 + the cleared cookie; the account's session epoch moves on, so every older session ends |
+| `GET /r/<code>` | | 302 `Location: /`, plus `Set-Cookie: bl_ref=<code>` when the code is well-formed |
+| any other `/api/*` | | 404 JSON |
+
+**Recording a match.** On the POST tick `buildMatchReport(match, wallNow())` freezes, for every
+human still in the match: the tally (`MatchTally`: kills, deaths, assists, headshots, best streak,
+shots, hits, kills by cause), `won` (TDM: not a draw and its team won; FFA: it is the winner),
+`counted` (it had a body and `endTime − max(joinedAt, liveStartedAt) ≥ COUNTED_MATCH_MIN_MS`, 120 s
+of live play) and `botsOnly` (other people had a body for less than half of this player's own
+`liveMs`, ruling A5; two tabs of one guest are one person; with no sample yet, whether anyone else
+has a body at POST). After the tick, `recordMatch` records the whole match end in **one** transaction
+(one commit), each person in its own savepoint (a failure rolls back that person alone); one
+person on several sockets in the match is recorded once, from its tally with the most kills, and
+each of those sockets gets the same `progress`:
+`scoreMatch` (`server/accounts/rules.js`) turns the tally into XP lines, then XP, held XP, career
+stats, the day of the last counted match, weapon kills and challenge progress are written, and the
+player gets `progress` (`MatchProgress`) and then its `profile`. A failure for one player is logged
+and the next still records; with no store nothing is recorded (one log line). A player who left
+before the end is not in the report and gets nothing.
+
+| XP line | XP | When |
+|---|---|---|
+| `kills` / `assists` | 100 / 40 each | always |
+| `win` | 500 | counted and won |
+| `complete` | 250 | counted |
+| `firstOfDay` | 750 | counted, not bots-only, and the player's first such match of the UTC day of the **end** time |
+| `streak` | `100 × min(streakDays − 1, 6)` | with `firstOfDay` |
+| `challenge` | the challenge's XP | a challenge this match completed; a guest's is **held** (`heldXp`, banked when it signs in) |
+
+**Bots only (rulings A1, A4, A5).** A bots-only match (other people with the player for less than
+half of its live time, A5) pays every line × 0.25 (`BOTS_ONLY_XP_FACTOR`, rounded;
+`MatchProgress.xpFactor` says which) and never counts for first-of-day, the streak bonus,
+challenges or the guest's lean matches (`humanMatches`). A player's first `BOTS_ONLY_EXEMPT_MATCHES`
+(3) counted matches lift every one of those exclusions (A4, widened): full XP, first-of-day, the
+streak bonus, challenges and the lean count, so a new player's first Quick Play, lost with no kill,
+still pays 250 + 750 and pops level 2. A bots-only match never counts for referral shared matches,
+exempt or not. It always adds to the career stats and to `matches`.
+
+**Challenges.** Three daily and two weekly per player, drawn from `CHALLENGES` by a generator seeded
+with `<profileId>|<periodKey>` (`d<YYYY-MM-DD>`, `w<Monday's date>`), so nothing is stored before the
+first progress. `sum` challenges add each match's value, `max` ones keep the best single match;
+progress stops at the target. During a match, a kill or an assist that moves one of a human's
+active challenges sends it `challenge { tick }` (`server/accounts/live.js`; display only, nothing is
+stored before the end), but only while the match so far qualifies under A5 (`qualifiesNow`: other
+humans had a body for at least half of the player's live time so far; before the first sample,
+whether one has a body now). A match that is bots-only from the start shows no toast.
+
+**Peek & fire access** (`server/accounts/entitlements.js`).
+- `leanOpen(row, wallMs)`: no row (degraded) → yes; a guest → `humanMatches < GUEST_LEAN_MATCHES` (3:
+  counted matches with another human, ruling A1); an account → `leanUntil > wallMs`.
+- An account starts with `leanUntil = createdAt + 30 days`. A grant adds days with
+  `leanUntil = max(leanUntil, now) + days`, once per `(source, ref)` (`grantDays`, the `grants` table:
+  a replayed grant changes nothing) and pushes the new profile.
+- **Frozen per match.** When `Match.addPlayer` seats a human it sets `conn.leanFrozen =
+  accounts.leanAllowed(identity)`; a grant or the 3rd guest match ending during that match changes
+  nothing until the next one. `leanFrozen` goes back to `null` when the match that froze it (`conn.leanFrozenMatch`) records that player,
+  when `Match.removePlayer` removes it, when it leaves its room (`Room.removePlayer`, `evictAll`) and
+  when the room returns to the lobby. `profile.access.lean` reports the frozen value while there is
+  one, so no profile push contradicts what the match enforces.
+- **The hook.** `server/entitlements.js` (owned by the lean batch) exports `leanAllowed(roomPlayer)`
+  (true only when the installed policy returns exactly `true`; a throwing policy is false) and
+  `setLeanPolicy(policy | null)` (null = everyone may lean). `startServer` with accounts calls
+  `installLeanPolicy(accounts)`: bots always lean, a human leans by `conn.leanFrozen`, else by its live
+  access; `close()` restores the default. The lean batch masks `LEAN_BUTTONS` in `runCmd` and sends
+  `roomState.lean` per recipient from this same `leanAllowed`.
+- `AccessView` (in `profile.access`): `lean`, `until` (0 for guests), `guestMatchesLeft` (−1 for
+  accounts), `ads { available, watched, needed }`, `battlePass: 'soon'` (a placeholder, no route).
+
+**Referrals** (`server/accounts/referrals.js`).
+- Every account gets a code at creation: 6 characters of `ROOM_CODE_ALPHABET`, drawn again on a
+  collision. Its invite link is `/r/<code>`.
+- `GET /r/<code>` (the raw path, case-insensitive): a well-formed code is stored in the `bl_ref`
+  cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`, 30 days), then 302 to `/`; anything else is a 302
+  with no cookie. Whether an account owns the code is checked at sign-up, not here.
+- **Sign-up.** A **new** Google account (not a dev account, never an existing one) whose `bl_ref`
+  names another account gets `referredBy` once, a `referrals` row, and 37 days of peek & fire
+  instead of 30. A friend counts for one inviter only.
+- **Shared matches.** After each recorded match, every (invitee, inviter) pair that played it as
+  accounts, both counted, not bots-only (`sharedMatchPairs`) adds one shared match; at 3 the friend
+  is qualified (`qualifiedAt`).
+- **Blocks.** While `qualified − friendsSpent ≥ N` (`REFERRAL_BLOCK`, 3 by default): +30 days
+  (grant ref `block:<inviter>:<friendsSpent before the block>`, so a block pays once whatever N
+  becomes) and `friendsSpent += N`. Raising N later does not refund spent friends.
+- `ReferralView` (accounts only, `null` for guests): `code`, `path`, `qualified`, `block` (N),
+  `toNext` (`N − ((qualified − friendsSpent) mod N)`, or `N + friendsSpent − qualified` while
+  fewer friends qualified than were spent), `pending` (friends not qualified yet, with their
+  shared matches; `name` is only the friend's initial, since invite links get posted publicly).
+  The `bl_ref` cookie gets `Secure` on an https page.
+
+**Buy Me a Coffee** (`server/accounts/support.js`, `POST /api/webhooks/bmc`).
+- No Origin / JSON checks (BMC's server calls it), a loose limit of its own (`WEBHOOK_RATE`, 120 a
+  minute per address, else 429); the raw body (at most 64 KiB, else 413) is read
+  before any parsing, because the signature is over those exact bytes.
+- No `BMC_WEBHOOK_SECRET` (or no store): 503. The signature is the hex HMAC-SHA256 of the raw bytes
+  under the first of `x-signature-sha256`, `x-bmc-signature` present (`timingSafeEqual`, a length
+  mismatch is false): else 401. Not JSON: 400.
+- Both payload shapes are read: `{ type, live_mode, event_id, data: { supporter_email, id } }`, and
+  the flat legacy `{ supporter_email, support_id, … }` (a live `coffee_purchase`). The email is
+  lower-cased. A type outside `donation.created`, `membership.started`, `coffee_purchase` is 200
+  `{ ok, ignored }`; in production a `live_mode: false` event is 200 `{ ok, test }`.
+- Events are keyed `bmc:<type>:<id>`: one seen before (`webhook_events`) is 200 `{ ok, duplicate }` with
+  no grant.
+- **Matched:** every account whose Google email equals the supporter email gets +30 days (grant
+  ref `bmc:<type>:<id>:<profileId>`, so two accounts sharing an email both get them) and
+  `supporter = 1` (the Supporter badge). **Unmatched:** the event is held
+  (`pending_support`) and granted, once, when that email first signs in with Google.
+- **Unconfirmed:** BMC's public docs pin neither the header nor every field. Every rejected or
+  unmatched delivery logs the header names and the keys it read, never the email (a refused or
+  malformed delivery at most once a minute), so the owner can confirm them with the dashboard's
+  "Send test".
+
+**Rewarded ads** (`server/accounts/ads.js`). No ad network is wired: a provider is an interface
+`{ id, start(profileId, wallMs) -> { sessionId, minMs }, verify(session, proof, wallMs) -> boolean }`
+and the dev provider counts an ad as watched once `minMs` (3000) have passed. It runs only with
+`DEV_LOGIN=1` outside production (`AD_PROVIDER` unset or `dev`, ruling A6); `config().ads` says whether a
+provider is on. Sessions live in memory, one open per profile, single use, 10 minutes.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/ads/start` | `{}` | 404 without a provider; 401 `{ error: 'signin' }` without a session (guests); 200 `{ sessionId, minMs }` |
+| `POST /api/ads/complete` | `{ sessionId, proof? }` | 200 `{ profile }`; 409 `{ error: 'early' }` (the session stays open); 404 `{ error: 'unknown' }` for a used, replaced, expired or foreign session |
+
+Each completed ad adds one to `adsWatched`; at `ADS_PER_UNLOCK` (5) the count drops by 5 and the
+account gets +30 days (grant ref `ads:<profileId>:<sessionId>`). **Battle pass:** `access.battlePass`
+is the constant `'soon'`; there is no route.
+
+**Levels and unlocks.** `shared/progression.js` (5.7): levels 1–100. An account owns every unlock
+up to its level; a guest sees its level and its unlocks but owns none until it signs in.
+
+**Degraded mode.** With no store (it could not open) or a store that throws, sockets still bind
+(guests with signed tokens; a valid token keeps its id), `profile.degraded` is true, nothing is
+saved, peek & fire is **allowed** (fail open), sign-in answers 503, and the game plays on. Every
+store call goes through one guard that logs a failing call site at most once a minute
+(`accounts: <site> failed (<error>)`).
+
+**Wall clock.** Accounts use `wallNow()` (2.3), never `serverNow()`.
+
+**Environment** (read by `createAccountsFromEnv`; `main()` first loads a `.env` from the working
+folder when there is one, never overriding a variable already set; `.env.example` lists them):
+
+| Variable | Default | Use |
+|---|---|---|
+| `DATA_DIR` | `<repo>/data` (`/app/data` in the Docker image, a volume) | the database `breachline.db` (+ `-wal`) and `session-secret` |
+| `GOOGLE_CLIENT_ID` | `''` | Google sign-in; `''` = not set up (`welcome.accounts.google` is `''`, the route answers 503) |
+| `SESSION_SECRET` | generated | ≥ 32 characters; otherwise 32 random bytes (hex) are written once to `DATA_DIR/session-secret` (mode 0600), with a `warn` in production; an unwritable folder gives an in-memory secret and a `warn` |
+| `BMC_WEBHOOK_SECRET` | `''` | the Buy Me a Coffee webhook secret; `''` = the webhook answers 503 |
+| `BMC_PAGE_URL` | `''` | `welcome.accounts.support` |
+| `REFERRAL_BLOCK` | 3 | qualified friends per +30 days |
+| `ADS_PER_UNLOCK` | 5 | rewarded ads per +30 days |
+| `DEV_LOGIN` | off | `1` turns on dev sign-in and the simulated ad provider (ruling A6); ignored in production (with a `warn`) |
+| `AD_PROVIDER` | `dev` with `DEV_LOGIN=1`, else none | `dev` = the simulated provider, only with dev login on; anything else unknown is off (with a `warn`) |
+| `NODE_ENV` | | `production` (any case, trimmed) keeps dev sign-in and the dev ad provider off whatever `DEV_LOGIN` says, and acknowledges BMC test events without a grant |
 
 ---
 
@@ -2992,7 +3432,7 @@ writes `viewCamera`'s transform. Modes of the world camera:
 | Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
 |---|---|---|
 | `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
-| `'first'` | local player alive | eye position + view angles + step smoothing, landing dip, recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress)` |
+| `'first'` | local player alive | eye position + view angles + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
 | `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
 
@@ -3298,7 +3738,9 @@ setOverride(fn | null)                                     // dev: fn(frame) -> 
 Bindings (fixed): `W A S D` move · mouse look · `LMB` fire · `RMB` aim · `Shift` sprint ·
 `C` crouch (slide while sprinting; Ctrl is deliberately not a default: Ctrl+W closes the tab) · `Space` jump · `R` reload · `1` primary · `2` sidearm ·
 `3` knife (`KNIFE_SLOT`) · wheel down / up next / previous weapon (primary → sidearm → knife,
-wrapping; every slot always holds something, so none is skipped) · `Q` last weapon (the slot held
+wrapping; every slot always holds something, so none is skipped); wheel up / down also zoom a
+variable-zoom scope in / out while scoped (`zoomIn` / `zoomOut`; a zoom takes the press from weapon
+switching on the same key, and the pair raises no duplicate warning) · `Q` last weapon (the slot held
 before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
 `Enter` chat (all) · `Y` chat (team) · `L` loadout (while dead or before the round) · `Esc` pause ·
 `M` mute (core toggles the `muted` setting itself). In `'game'` mode `preventDefault` is applied to
@@ -3307,7 +3749,7 @@ in 7.7.
 
 **Stored bindings and the defaults.** `cleanBindings` fills every action a stored value lacks with its
 default, and a list the stored value does have is the player's own (shared keys and empty lists
-included). Saved settings are migrated, never reset; for a profile saved before the knife:
+included). Saved settings are migrated, never reset; for a profile saved before the knife (the zoom defaults reach every profile without zoom lists, so every older one):
 - A stored `Wheel` (the old single wheel code) on `swap`, where the old defaults put it, is dropped.
   On any other action it was the player's own choice, and it never costs them a keyboard key: the
   action keeps its other keys first, in their stored order, and the wheel fills the slots left (two
@@ -3322,6 +3764,11 @@ included). Saved settings are migrated, never reset; for a profile saved before 
 - When any action of the profile had a custom `Wheel` (one not on `swap`), `nextWeapon` and
   `prevWeapon` get no wheel default at all, even for a direction left free: that player uses the
   wheel for something else. They stay unbound unless the profile stored them.
+- `zoomIn` (`WheelUp`) and `zoomOut` (`WheelDown`), which such a profile has no entry for, follow the
+  same two rules (a custom `Wheel` anywhere leaves them unbound; so does any action other than
+  `nextWeapon` / `prevWeapon` holding their direction), except that `nextWeapon` and `prevWeapon`
+  holding the same direction does not block them: while scoped the zoom takes the press, and
+  otherwise the weapon switch gets it. A stored zoom list is always kept.
 
 Cleaning a cleaned object changes nothing.
 
@@ -3346,11 +3793,14 @@ Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `s
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
 their range, anything else invalid becomes the default.
 
+**Crosshair code.** `shared/crosshair.js` encodes the twelve `crosshair*` keys as `BL1-` + one token per field; a code that does not decode changes nothing.
+
 ```js
 // ctx.debug
 errors: Array<{ time, source, message, stack }>
 reportError(source: string, err)
-stats() -> { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players }
+stats() -> { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players, lensCalls }
+     // lensCalls: engine.getStats().lensCalls (the scope lens's world pass, 0 without a lens); the dev overlay adds "+N lens" after the calls
 registerCommand(name: string, fn: (...args) => any)        // callable as window.__bl.exec(name, ...args)
 log(...args)                                               // console.debug unless params.debug
 frame: FrameInfo                                           // the reused object of the current frame (7.2)
@@ -3418,7 +3868,12 @@ getServerTime() -> number                 // same as ctx.net.serverNow()
 getLocalState() -> PlayerState | null     // predicted, latest tick. READ-ONLY.
 getLocalView() -> LocalView               // always an object (active:false when there is no entity)
 getSpread() -> number                     // radians; currentSpread(local state), 0 without entity
-getScopeOverlay() -> number               // 0..1: scopeOverlay weapons only, smoothstep(0.85, 1, adsProgress)
+getScopeOverlay() -> number               // 0..1: scopeOverlayAmount(def, adsProgress) (5.7): scopeOverlay weapons only, and 0 outside the first-person camera (the free and death cameras arm no lens), smoothstep(0.85, 1, adsProgress)
+getScopeZoom() -> number [0]              // the zoom of the gun in the hands: the step chosen for it (kept per weapon for the page session,
+                                          // through deaths and switches), else its adsZoom; 0 without an entity, while dead, or with the knife
+stepScopeZoom(dir) -> boolean             // dir 1 | -1: one lens step in / out. true = the press was taken: alive, a gun in the hands and
+                                          // scopeZoomActive(def, adsProgress) (5.7); still true at an end stop. false = nothing changed.
+                                          // Client view only: never on the wire, never in PlayerState, never read by the sim or the bots
 getCrosshairTarget() -> { id, enemy, distance } | null   // first living player on the aim ray, not through walls and not through smoke
                                           // (segmentBlockedBySmoke with getSmokes() and getServerTime()), max 150 m
 getAimRay(outOrigin, outDir) -> boolean   // eye position and view direction
@@ -3439,7 +3894,9 @@ teleport(x, y, z, yaw, pitch)                             // offline mode: moves
 
 Behaviour summary (details in 7.5, 7.6, 8): owns view angles (mouse look:
 `yaw -= dx·0.0022·sensitivity·k`, `pitch -= dy·0.0022·sensitivity·k·(invertY ? -1 : 1)` with
-`k = lerp(1, zoomSensitivityScale(vfov, fovNow)·adsSensitivity, adsProgress)`), applies
+`k = lerp(1, zoomSensitivityScale(vfov, fovNow)·adsSensitivity, blend)`, where `blend` is `adsProgress`, or on a `scopeOverlay` gun `scopeOverlayAmount(def, adsProgress)` (its world stays at the hip FOV until the lens fades in, so the mouse stays at hip speed until then; at full scope both are 1), and `fovNow` is the
+aim FOV `adsFov(vfov, def, adsProgress, getScopeZoom())`, taken afresh for every look so a zoom step
+applies to the next mouse motion), applies
 `recoilKick` to them on every predicted shot and recovers toward the pre-burst aim at
 `def.recoil.recovery` rad/s while not firing (never beyond what the player has already pulled
 down), builds cmds, predicts, reconciles, emits events, interpolates, runs the camera rig.
@@ -3492,6 +3949,16 @@ setLighting(preset: LightingPreset)                 // sun, sky, PMREM environme
 setStaticLights(lights: LightDef[])                 // [] clears. The nearest MAP_ACTIVE_LIGHTS (6) to the camera are live, faded in / out
 flashLight(x, y, z, colorHex, intensity, range, duration)   // pooled dynamic point light (<= 3 live; reuses the oldest)
 setViewLight(sun: number, sky: number)              // 0..1 multipliers for the first-person layer's sun and image-based light (viewmodel calls each frame)
+setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for the NEXT render() only (every render() takes and clears it; the camera
+     // rig calls it each frame the scope is up, 7.6): `amount` 0..1 fades it in (above 1 counts as 1), `fovDeg` is the vertical FOV it
+     // shows (LocalView.scopeFov). An amount that is not a positive number, or a FOV that is not finite and within 0..180, means no lens.
+     // Never throws, before init included. The lens is a circle of radius round(canvasHeight × SCOPE_LENS) CSS px at the canvas centre
+     // (the HUD's own formula): a second render of `scene` alone (never viewScene) into a square target of the scene target's format,
+     // from `camera`'s pose at the FOV that keeps fovDeg's focal on screen, composited after the first-person layer. The picture sits on
+     // the buffer's pixel grid (an even span of buffer pixels around the pixel corner nearest the centre: at full resolution every pixel
+     // samples one texel centre); its resolution is that span × the preset's lens scale (low and medium below 1, high and ultra 1).
+     // While the lens is fully up (amount >= 1) the sun shadow map refreshes at half the preset's rate, back to full rate the frame
+     // the amount drops below 1
 screenFx: {
   pulseDamage(amount)            // 0..1 red vignette pulse, decays in ~0.6 s
   setDamage(level)               // 0..1 persistent vignette (low health)
@@ -3505,8 +3972,10 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
 resize(width, height)                               // engine subscribes to EV.RESIZE and calls this itself; public for the viewer
 update(dt, frame) ;  render(dt, frame)
 precompile(object3d) -> Promise<void>               // compile shaders off the critical path
-getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio }
-     // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately
+getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio, lensCalls, lensTriangles }
+     // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately, and so is
+     // the scope lens's world pass (lensCalls / lensTriangles, 0 without a lens; its masks and composite are not counted).
+     // shadowCalls / shadowTriangles are 0 on a frame whose shadow refresh a fully raised lens held back
 getMaxAnisotropy() -> number
 project(x, y, z, out: {x, y, behind}) -> out        // world -> CSS pixels of the canvas
 setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
@@ -3539,7 +4008,7 @@ Rendering contract: sRGB output, ACES filmic, `physicallyCorrectLights` semantic
 default), one shadow-casting sun (`renderer.shadowMap.type = THREE.PCFShadowMap`: three r187
 removed `PCFSoftShadowMap`, which now only warns and falls back; frustum ≈ 70 m, follows
 `camera` with texel snapping), `scene.environment` = PMREM of the lighting sky below (so every
-`MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → GTAO → bloom → grade
+`MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → scope lens (world only, composited as a circle) → GTAO → bloom → grade
 (+ screenFx, vignette, grain, CA) → AA → output. The number of lights in `scene` never changes
 after `init` (1 sun + 6 static + 3 dynamic, unused ones at intensity 0) so shaders never
 recompile mid-match. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`quality`), `RESIZE`.
@@ -3591,8 +4060,8 @@ recompile mid-match. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`qual
   water, cables, fixtures and backdrop), characters 50 (soldiers, held weapons, corpses, name
   tags, grenades), viewmodel 12, fx 10, engine 6 (sky dome and its own helpers; post passes are
   not counted), 2 spare. Sun shadow pass: ≤ 150 draw calls, ≤ 350k triangles (only the casters of
-  the table). Post chain ≤ 4 ms. `getStats()` reports the two passes separately, so the numbers
-  can be checked against these budgets.
+  the table). Post chain ≤ 4 ms. `getStats()` reports the two passes separately (and the scope
+  lens's world pass, when a scope is up), so the numbers can be checked against these budgets.
 - **Quality changes at run time.** `QualityParams` that apply live, the moment
   `QUALITY_CHANGED` fires: `pixelRatioMax`, `shadowMapSize`, `ao`, `bloom`, `aa`, `grain`,
   `anisotropy`, `particleScale`, `decalMax`, `staticLights`, `dynamicLights`. **`textureSize` and
@@ -3770,7 +4239,7 @@ bake ≤ 2.5 s).
 getMuzzleView(outPos: Vec3Like, outDir: Vec3Like) -> boolean      // TRUE pose of the muzzle anchor in viewScene (world coordinates): for things drawn IN viewScene
 getMuzzleWorld(out: Vec3Like) -> out | null          // FOV-corrected point for things drawn in the WORLD scene (tracers, flash light, smoke wisps)
 getEjectionWorld(outPos: Vec3Like, outDir: Vec3Like) -> boolean   // FOV-corrected port position and casing direction for the world scene
-getSway(out: {x, y}) -> out                          // cosmetic weapon sway in radians (yaw, pitch): moves the scope tube image only, never the aim (9.13)
+getSway(out: {x, y}) -> out                          // cosmetic weapon sway in radians (yaw, pitch): moves the scope vignette only, never the aim (9.13)
 isVisible() -> boolean
 ```
 
@@ -4056,18 +4525,18 @@ getSoundIds() -> string[]
 | `THROW` (remote) | throw whoosh at the position |
 | `PROJECTILE_BOUNCE`, `EXPLOSION` | grenade clink by surface; frag blast with debris tail (delayed by distance), flashbang crack, smoke hiss |
 | `FLASHED` | tinnitus tone + `setMuffle(intensity, duration)` |
-| `FOOTSTEP`, `JUMP`, `LAND`, `SLIDE` | per surface footstep class and kind; the local player's at 50% volume, non-positional |
+| `FOOTSTEP`, `JUMP`, `LAND`, `SLIDE` | per surface footstep class and kind; the local player's at 50% volume, non-positional. A local `LAND` faster than 4 m/s also plays `land_thud` (the body), flat, at `min(1, 0.4 + (speed − 4) / 8)`; a remote one never does |
 | `HIT_DEALT`, `LOCAL_DAMAGED`, `KILL`, `LOCAL_DIED`, `LOCAL_SPAWNED` | hitmarker tick (distinct headshot ding, kill confirm when `fatal`), hit-taken thud, death and respawn cues |
 | `MEDAL`, `SCORE_POPUP`, `SWEEP`, `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `MATCH_END` | stings and beeps (victory / defeat by `outcome`) |
 | `UI_SOUND` | `playUi(id)` |
 | `APP_STATE` | low tense drone in `menu` / `lobby`, faded out in a match |
 | `WORLD_LOADED` / `WORLD_UNLOADED` | ambience bed for `mapDef.lighting.ambience` + looping 3D emitters at props with `PropDef.emitter` (`generator`, `ac`, `fire`) |
-| every frame | heartbeat + master muffling below 35 hp from `LocalView.health` |
+| every frame | heartbeat + master muffling below 35 hp from `LocalView.health`; breathing below `BREATH_FROM` (35%) stamina from `getLocalState()` (`stamina`, `winded`; a full pool when nobody is alive), louder and quicker as the pool empties (`breathing()`, mix.js), and one `gasp` when `winded` turns true |
 | `SETTINGS_CHANGED` | volumes, mute |
 
 Budgets: ≤ 32 voices (steal the quietest), `init` ≤ 200 ms, `update` ≤ 0.2 ms. Reads:
-`ctx.engine.camera`, `ctx.game.getLocalView()`, `ctx.game.getRemotePlayer(id)`, `ctx.world`,
-`ctx.mapDef`, `ctx.settings`.
+`ctx.engine.camera`, `ctx.game.getLocalView()`, `ctx.game.getLocalState()`, `ctx.game.getRemotePlayer(id)`,
+`ctx.world`, `ctx.mapDef`, `ctx.settings`.
 
 ### 9.12 uishell — `ctx.shell`
 
@@ -4096,7 +4565,7 @@ is under them). It loads on its own and fades in; a screen without it keeps its 
 
 Panels (modal, over the current screen; open one at a time): `loadout` (weapon lists with stat
 bars from `WeaponDef.ui`, presets, tactical choice, live 3D preview through
-`ctx.engine.setPreview` with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings`,
+`ctx.engine.setPreview` with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings` (tabs Controls, Crosshair, Video, Audio; the Crosshair tab has a live preview, the crosshair code and Scope surround),
 `controls` (from `ctx.input.getBindings()`), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
 MATCH), `join`. Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits
@@ -4147,12 +4616,13 @@ changes. Elements and their sources:
 
 | Element | Source |
 |---|---|
-| Scope overlay (first child of the layer): two stacked parts. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). **Scope tube / lens vignette**: the only part that moves, translated by `px = tan(sway) / tan(LocalView.fov / 2) × canvasHeight / 2` per axis, clamped to ±4% of the canvas height | `getScopeOverlay()` as opacity; `ctx.viewmodel?.getSway()` (radians) and `LocalView.fov` for the tube offset |
+| Scope overlay (first child of the layer; no opacity of its own). A body at `getScopeOverlay()` opacity holds, in order: a **veil** (clear inside the lens, `rgba(0,0,0,--hud-veil)` outside; `--hud-veil` is `scopeSurround`, clamped to `SCOPE_SURROUND`, default 0.55, written at init and on its `SETTINGS_CHANGED`), the **vignette** (the eye-box shadow, solid black from the lens edge, clipped to the lens so nothing shows beyond; it stays dark under sway), a **housing ring** on the lens edge (3 px × `--hud-k` dark outside, a 1 px glint inside), the **reticle** (clipped to the lens) and the **zoom readout** `${zoom}×` by the ring's lower right; a full-screen black **blink** sits over the body. The veil hole and the ring are fixed and concentric with the engine's scope lens: radius `round(canvasHeight × SCOPE_LENS)` (the same rounding as `lensRadius`), so they meet it exactly at every size. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). Veil, ring and reticle never move; only the **vignette** sways, translated by `px = tan(sway) / tan(LocalView.scopeFov / 2) × canvasHeight / 2` per axis (the sway is seen at the lens picture's FOV), clamped to ±4% of the canvas height. The **blink** is `0.9 × (1 − |2 × overlay − 1|)`: it peaks at overlay 0.5, where the viewmodel hides its rig, so the swap from the 3D rifle to the lens never pops. The **readout** shows at full opacity for 1.2 s, then fades over 0.25 s; it re-arms when the overlay rises from 0 and on every zoom change while scoped, and stays hidden at zoom 0 | `getScopeOverlay()` (body opacity, blink); `getScopeZoom()` (readout); setting `scopeSurround` (veil); `ctx.viewmodel?.getSway()` (radians) and `LocalView.scopeFov` (else `LocalView.fov`) for the vignette offset |
 | Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
+| Stamina bar under health, shown only when not full (fades out 450 ms after the pool fills; amber while winded; hidden while dead) | `getLocalState()` (`stamina`, `winded`) |
 | Ammo `mag / reserve`, weapon name, fire mode | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
 | Equipment counts | `lethalCount`, `tacticalCount`, `tactical` |
-| Crosshair (gap from spread; hidden while aiming, sprinting, dead, or scoped; red on an enemy) | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()` |
-| Hitmarker (white; red when `fatal`; distinct for `headshot`) | `HIT_DEALT` |
+| Crosshair (figure from `crosshairStyle`, Auto = per weapon class, and the other `crosshair*` settings; dynamic gap = projected spread, else the base gap `crosshairGap`; the knife is always a centre dot in the player's colour; hidden while aiming, sprinting, dead, or scoped; red on an enemy, the knife dot included). It is the shared `.bl-xhair` component, styled from `crosshairVars`; the vars are written only at init and on a `SETTINGS_CHANGED` for a `crosshair*` key | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()`, settings `crosshair*` (`shared/crosshair.js`) |
+| Hitmarker (colour from `crosshairHitColor`; red when `fatal`; distinct for `headshot`) | `HIT_DEALT`, setting `crosshairHitColor` |
 | Damage direction arcs | `LOCAL_DAMAGED` (`sx, sz` vs. the current view yaw, re-evaluated each frame for 1.5 s) |
 | Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()` |
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
@@ -4332,7 +4802,18 @@ scale with `clamp()` up to 4K.
   state would override each other.
 - Shared components the HUD may also use: `.bl-panel`, `.bl-label`, `.bl-title`, `.bl-btn`
   (+ `--primary`, `--ghost`, `--danger`), `.bl-input`, `.bl-select`, `.bl-slider`, `.bl-toggle`,
-  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd`, `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`.
+  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd`, `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`,
+  `.bl-xhair` (the crosshair figure: the HUD and the Settings preview both build it; owner sets
+  `--xh-px` and `--xh-line` on it or an ancestor, `crosshairVars` the rest; the component never declares
+  those two). Structure, built by both owners:
+
+  ```
+  div.bl-xhair[.is-<figure>][.is-dotted][.is-hostile]
+    b.bl-xhair__arm.bl-xhair__arm--r > i     (then --d, --l, --u, in this order)
+    i.bl-xhair__dot
+    svg.bl-xhair__ring  viewBox "-500 -500 1000 1000" > circle.bl-xhair__ringshadow, circle.bl-xhair__ringline (pathLength 100)
+    svg.bl-xhair__mark  same box                       > path.bl-xhair__markshadow, path.bl-xhair__markline
+  ```
 - A UI owner's private `dev/` harness imports `shared/ui/tokens.css` and `shared/ui/layers.css`
   (both exist) and the fonts exactly as `main.js` does; nobody keeps a private copy of the
   tokens.
@@ -4391,7 +4872,7 @@ window.__bl = {
   ready,                 // true once the app state is 'live' and the first frame of it has rendered
   state(),               // current AppState
   errors,                // ctx.debug.errors (uncaught errors, unhandled rejections, subsystem errors)
-  stats(),               // { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players }
+  stats(),               // { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players, lensCalls } (9.1)
   teleport(x, y, z, yawDeg, pitchDeg),
   setQuality(preset),
   exec(name, ...args),   // run a command registered with ctx.debug.registerCommand
@@ -4655,7 +5136,7 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 | fx | `client/src/fx` | `client/src/fx/index.js` | — | V `fx:<id>` with `--shots=4 --interval=250` for each effect |
 | audio | `client/src/audio` | `client/src/audio/index.js` | `tests/audio-*.test.js` (pure recipe / mix-table logic) | V `audio:<id>` (waveform + spectrogram image) for each weapon class, explosion, footstep classes; the earshot tools may be used on an `OfflineAudioContext` render if you can export one |
 | uishell | `client/src/ui/shell client/src/ui/styles` | `client/src/ui/shell/index.js` | — | V `ui:<screen>` for every screen and panel at 1280×720 and `--width=1920 --height=1080` |
-| hud | `client/src/ui/hud` | `client/src/ui/hud/index.js` | — | V `hud:full`, `hud:death`, `hud:scoreboard`, `hud:scope` |
+| hud | `client/src/ui/hud` | `client/src/ui/hud/index.js` | — | V `hud:full`, `hud:death`, `hud:scoreboard`, `hud:scope` (also `hud:scope:z4` / `:z6` / `:z10`) |
 | map-drydock / map-sandhaven | `node --check shared/maps/<id>.js` | — | `tests/map-<id>-*.test.js`: `validateMap(def)` is `[]`, ≥ 8 / 8 / 16 spawns, solid and prop budgets, **`spawnReachability(def)` returns `ok: true`** (`shared/maps/reach.js`; do not write your own flood fill), every walkable gap ≥ 1.0 m | `node -e "import('./shared/maps/index.js').then(async m => { const d = await m.loadMap('<id>'); console.log(d.solids.length, d.props.length, d.hash); })"`; **recipe P for every storey** (`y: 0` and the upper floor height) and look at the PNGs: lanes, cover every 5–8 m, sight lines, spawn safety, nothing coplanar; then `/?map=<id>&cam=…&mute=1` (world-only preview, 11.1) or V `map:<id>` from at least 6 `cam=` poses; `node --test tests/shared-determinism.test.js` (it scans your file for engine-dependent maths, 5.6) and recipe PAR with `--map=<id>`; recipe PLAY with `map=<id>` |
 
 The viewer and a skeleton of every peer exist (1.4), so most checks run in the real viewer or
@@ -4676,8 +5157,8 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 4
-SIM_REVISION = 2                // bump when simulation behaviour changes without a table change (4.1)
+PROTOCOL_VERSION = 6
+SIM_REVISION = 3                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
 SNAPSHOT_EVERY = 2
@@ -4714,7 +5195,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_TIME: 3, TAC_RECHARGE_TIME: 4.5, TAC_SPRINT_MIN: 0.5, TAC_SPRINT_OUT_MULT: 1.6, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, FALL_GRAVITY_MULT: 1.3, LAND_SPEED_MULT: 0.82, LAND_SLOW_AIRTIME: 0.15, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25
@@ -4736,6 +5217,7 @@ PHASE_NAMES = ['loading', 'preround', 'live', 'post']
 LOAD_WAIT_MS = 10000
 PREROUND_MS = 5000
 POSTMATCH_MS = 10000
+POSTMATCH_PUBLIC_MS = 20000
 ANNOUNCE = {MATCH_LIVE: 1, ONE_MINUTE: 2, LEAD_TAKEN: 3, LEAD_LOST: 4, NEAR_VICTORY: 5, TIED: 6}
 ZONE = {HEAD: 0, TORSO: 1, LIMB: 2, NONE: 3}
 HIT_KIND = {NONE: 0, WORLD: 1, PLAYER: 2}
@@ -4809,7 +5291,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `warden` | 0.3 | 3× | scope3x | no | 0.7 | 0.96 | 0.24 | 0.55 | 0.32 | — |
 | `vesper` | 0.17 | 1.15× | holo | no | 0.9 | 1.06 | 0.14 | 0.4 | 0.25 | — |
 | `hammer` | 0.26 | 1.1× | bead | no | 0.8 | 0.98 | 0.22 | 0.5 | 0.3 | 0.12 + 0.62 |
-| `longbow` | 0.4 | 8× | scope8x | yes | 0.45 | 0.92 | 0.3 | 0.65 | 0.38 | 0.22 + 1.1 |
+| `longbow` | 0.4 | 8× (steps 4 / 6 / 8 / 10) | scope8x | yes | 0.45 | 0.92 | 0.3 | 0.65 | 0.38 | 0.22 + 1.1 |
 | `bulwark` | 0.42 | 1.35× | holo | no | 0.55 | 0.86 | 0.34 | 0.75 | 0.42 | — |
 | `p9` | 0.14 | 1.1× | irons | no | 0.95 | 1.08 | 0.1 | 0.28 | 0.2 | — |
 | `judge` | 0.18 | 1.15× | irons | no | 0.9 | 1.06 | 0.12 | 0.32 | 0.22 | — |

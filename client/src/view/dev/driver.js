@@ -14,7 +14,7 @@ import { createSimEventEmitter } from '../../../../shared/simEvents.js';
 import { WEAPONS, EQUIPMENT, MELEE } from '../../../../shared/weapons.js';
 import { DEFAULT_LOADOUT, sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { eyeHeight } from '../../../../shared/pose.js';
-import { smoothstep } from '../../../../shared/math.js';
+import { scopeOverlayAmount } from '../../../../shared/scope.js';
 
 export const SCRIPTS = Object.freeze([
   'idle', 'walk', 'strafe', 'sprint', 'sprintfire', 'jump', 'crouch', 'slide', 'look', 'fire', 'tap', 'ads', 'adsfire', 'reload', 'reload_empty',
@@ -234,7 +234,7 @@ export function createDriver(stageCtx, opts) {
   }
   /** @type {import('../../../../shared/types.js').LocalView} */
   const view = {
-    active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, speed: 0,
+    active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, scopeFov: 60, speed: 0,
     adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: def.id, health: 100,
   };
   const frame = { now: 0, dt: DT, time: 0, frame: 0, alpha: 1, serverTime: 0, renderTime: 0, state: 'live' };
@@ -294,10 +294,7 @@ export function createDriver(stageCtx, opts) {
   const game = {
     getLocalState: () => cur,
     getLocalView: () => view,
-    getScopeOverlay() {
-      const d = WEAPONS[view.weaponId];
-      return d && d.scopeOverlay ? smoothstep(0.85, 1, view.adsProgress) : 0;
-    },
+    getScopeOverlay: () => scopeOverlayAmount(WEAPONS[view.weaponId], view.adsProgress),
   };
   /** The stage ctx with this driver as the game and its own event bus. */
   const ctx = Object.create(stageCtx);

@@ -8,6 +8,7 @@ import { sanitizeLoadout } from '../shared/loadouts.js';
 import { availableMapIds, getMap, isMapAvailable, selectableMaps } from '../shared/maps/index.js';
 import { resetForSpawn } from '../shared/playerState.js';
 import { Match } from './match.js';
+import { buildMatchReport } from './matchReport.js';
 import { IdPool, BarList, JoinNotices } from './roomAccess.js';
 import { botToRemove, balanceBots, syncBots } from './roomBots.js';
 import { tdm } from './modes/tdm.js';
@@ -26,6 +27,9 @@ export const AUTO_START_MS = 8000;
 /** A lobby nobody has touched for this long is closed and its players sent back to the menu. */
 export const LOBBY_IDLE_MS = 15 * 60000;
 const fail = (code, message) => ({ code, message });
+/** Lobby cards (6.7): a bot shows no level; a human without an account record is a level-1 guest. */
+const BOT_CARD = Object.freeze({ level: 0, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: false });
+const HUMAN_CARD = Object.freeze({ level: 1, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: true });
 const byId = (a, b) => a.id - b.id;
 
 export class Room {
@@ -229,6 +233,7 @@ export class Room {
       record.conn.roomCode = null;
       record.conn.playerId = 0;
       record.conn.pingGrace = null;
+      record.conn.leanFrozen = null;
       if (reason === 'host' || reason === 'idle' || reason === 'server') record.conn.sendMsg(S2C.KICKED, { reason });
     }
     if (!record.isBot) this.log(`"${record.name}" ${reason === 'left' ? 'left' : `removed (${reason})`}`);
@@ -316,6 +321,42 @@ export class Room {
     return this._begin();
   }
 
+  /**
+   * Ready for the next match: in the lobby, or on the end screen. Cleared for everyone when a match starts.
+   * @param {number} id @param {boolean} ready
+   */
+  setReady(id, ready) {
+    const record = this.players.get(id);
+    if (!record) return fail(ERR.NOT_IN_ROOM);
+    const onEndScreen = this.phase === 'match' && this.match && this.match.phase === PHASE.POST;
+    if (this.phase !== 'lobby' && !onEndScreen) return fail(ERR.NOT_ALLOWED, 'Ready works in the lobby and on the end screen.');
+    record.ready = !!ready;
+    this.broadcastState();
+    return null;
+  }
+
+  /**
+   * PLAY AGAIN from the end screen or the lobby. A public room starts its next match at once
+   * for everyone in it, whoever asks (the first request wins; while a match loads or plays it
+   * changes nothing). In a private room the host starts it; anyone else becomes ready.
+   * @param {number} id
+   */
+  playAgain(id) {
+    if (!this.players.get(id)) return fail(ERR.NOT_IN_ROOM);
+    if (this.settings.isPublic) {
+      const onEndScreen = this.phase === 'match' && this.match && this.match.phase === PHASE.POST;
+      if (onEndScreen) {
+        this._toLobby();
+        this._rotateQuickPlayMap();
+      } else if (this.phase !== 'lobby') {
+        return null;
+      }
+      return this._begin();
+    }
+    if (id === this.hostId) return this.startMatch(id);
+    return this.setReady(id, true);
+  }
+
   /** Quick Play rooms move on to the next map between matches. */
   _rotateQuickPlayMap() {
     if (!this.autoStart || !this.settings.isPublic) return;
@@ -340,7 +381,10 @@ export class Room {
       this.logError(`could not start a match on ${this.settings.mapId}`, err);
       return fail(ERR.MAP_UNAVAILABLE);
     }
-    for (const p of this.players.values()) p.loaded = !!p.isBot;
+    for (const p of this.players.values()) {
+      p.loaded = !!p.isBot;
+      p.ready = false;
+    }
     this.match = match;
     this.phase = 'match';
     this.autoStartAt = 0;
@@ -399,10 +443,14 @@ export class Room {
   /** @returns {import('../shared/types.js').RoomState} */
   getState() {
     const inMatch = this.phase === 'match';
-    const players = [...this.players.values()].sort(byId).map((p) => ({
-      id: p.id, name: p.name, team: p.team, isBot: p.isBot, isHost: p.id === this.hostId, loadout: p.loadout,
-      ping: p.conn ? Math.round(p.conn.rtt) || 0 : 0, loaded: !!p.loaded && inMatch,
-    }));
+    const players = [...this.players.values()].sort(byId).map((p) => {
+      const c = p.isBot ? BOT_CARD : (p.conn && p.conn.cosmetics) || HUMAN_CARD;
+      return {
+        id: p.id, name: p.name, team: p.team, isBot: p.isBot, isHost: p.id === this.hostId, loadout: p.loadout,
+        ping: p.conn ? Math.round(p.conn.rtt) || 0 : 0, loaded: !!p.loaded && inMatch,
+        level: c.level, title: c.title, card: c.card, camo: c.camo, supporter: c.supporter, guest: c.guest, ready: !!p.ready,
+      };
+    });
     return { code: this.code, hostId: this.hostId, phase: this.phase, settings: { ...this.settings }, players, maxPlayers: MAX_PLAYERS };
   }
 
@@ -430,8 +478,37 @@ export class Room {
     // Nothing refers to the players who left during that match any more.
     this.ids.releaseHeld();
     this.lastActivityAt = this.now();
-    for (const p of this.players.values()) p.loaded = false;
+    for (const p of this.players.values()) {
+      p.loaded = false;
+      // Peek & fire is frozen per match: back in the lobby it is the live access again (6.7).
+      if (p.conn) p.conn.leanFrozen = null;
+    }
     this.syncBots();
+  }
+
+  /**
+   * Called by the match on the tick it enters POST, after `matchEnd` went out: the report is
+   * frozen now (before anyone leaves the end screen) and recorded after the tick, so a slow or
+   * failing store never delays the loop (6.7).
+   * @param {Match} match
+   */
+  onMatchResult(match) {
+    const accounts = this.manager.accounts;
+    if (!accounts) return;
+    let report;
+    try {
+      report = buildMatchReport(match, accounts.wallNow());
+    } catch (err) {
+      this.logError(`match #${match.matchId}: the report failed`, err);
+      return;
+    }
+    setImmediate(() => {
+      try {
+        accounts.recordMatch(report);
+      } catch (err) {
+        this.logError(`match #${match.matchId}: recording failed`, err);
+      }
+    });
   }
 
   /** Called by the match when its post-match time is over. */
@@ -488,6 +565,7 @@ export class Room {
       p.conn.roomCode = null;
       p.conn.playerId = 0;
       p.conn.pingGrace = null;
+      p.conn.leanFrozen = null;
       p.conn.sendMsg(S2C.KICKED, { reason });
     }
     this.log(`closing (${why})`);

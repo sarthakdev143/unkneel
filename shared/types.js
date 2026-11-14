@@ -76,6 +76,7 @@
  * @property {number} penPower        penetration power (see ballistics.penetrationCost)
  * @property {number} adsTime         seconds hip -> full ADS (same back)
  * @property {number} adsZoom         optical magnification at full ADS
+ * @property {number[]} zoomSteps     lens zoom steps the player picks from while scoped (ascending, includes adsZoom); [] = fixed at adsZoom
  * @property {number} adsMoveMult     move speed multiplier at full ADS
  * @property {'irons'|'bead'|'reddot'|'holo'|'scope3x'|'scope8x'} optic
  * @property {boolean} scopeOverlay   true: full-screen scope overlay replaces the model at full ADS
@@ -415,7 +416,9 @@
  * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
  * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
  * @property {boolean} tacSprinting    tactical sprint is active (sprinting, or airborne out of one)
- * @property {number} tacCharge       seconds of tactical sprint left in the charge (full = MOVE.TAC_SPRINT_TIME)
+ * @property {number} stamina         0..1 sprint pool (CONTRACT 5.2 rule 13), full = 1
+ * @property {number} staminaDelay    seconds until the pool starts to refill (STAMINA_DELAY after any spend)
+ * @property {boolean} winded          spent to 0; no sprint or tactical sprint until stamina is back to STAMINA_RESUME
  * @property {boolean} sliding
  * @property {number} slideTimer      seconds left in the slide
  * @property {number} slideCooldown   seconds until another slide may start
@@ -430,6 +433,7 @@
  * @property {number} mantleY1
  * @property {number} mantleZ1
  * @property {number} fallPeakY       highest y since last on ground (fall damage)
+ * @property {number} airTime         seconds airborne; kept through the landing tick, 0 from the next grounded tick
  * @property {number} stepDist        metres walked since the last footstep
  * @property {number} groundSurface   surface index under the feet, -1 airborne
  * @property {number} prevButtons     buttons of the previous cmd (edge detection)
@@ -629,6 +633,13 @@
  * @property {Loadout} loadout
  * @property {number} ping      ms (0 for bots)
  * @property {boolean} loaded   in a running match and finished loading the map
+ * @property {number} level     the player's level (0 for bots, 1 for a human without an account record)
+ * @property {string} title     the equipped title's display name, '' = none (guests never have one)
+ * @property {string} card      the equipped player-card id, 'card_basic' by default
+ * @property {string} camo      the equipped camo id, 'stock' by default
+ * @property {boolean} supporter supported the game (the Supporter badge)
+ * @property {boolean} guest    a human playing without an account
+ * @property {boolean} ready    ready for the next match (lobby / end screen); cleared when a match starts
  */
 /**
  * @typedef {Object} RoomState  full lobby state, re-sent on every change
@@ -925,6 +936,19 @@
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
  * @property {'red'|'yellow'|'magenta'} enemyColor  colour of that glow (colour-blind options), default 'red'
+ * @property {'auto'|'dot'|'plus'|'plusdot'|'t'|'x'|'circle'|'circledot'|'chevron'|'brackets'} crosshairStyle  default 'auto' (the weapon's own)
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairColor  default 'white'
+ * @property {number} crosshairSize  1..20 arm length in px at HUD scale 1, default 9
+ * @property {number} crosshairThickness  1..6, default 2
+ * @property {number} crosshairGap  0..20 base gap, default 3
+ * @property {boolean} crosshairOutline  default true
+ * @property {number} crosshairOutlineOpacity  0..1 in steps of 0.05, default 0.7
+ * @property {boolean} crosshairDot  centre dot, default false
+ * @property {number} crosshairDotSize  1..8, default 2
+ * @property {number} crosshairOpacity  0.1..1 in steps of 0.05, default 1
+ * @property {boolean} crosshairDynamic  the gap grows with movement and fire, default true
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
+ * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.55
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
@@ -974,6 +998,7 @@
  * @property {number} yaw          view yaw including recoil
  * @property {number} pitch
  * @property {number} fov          current vertical FOV in degrees
+ * @property {number} scopeFov     vertical FOV in degrees of the picture a scope lens shows (the aim FOV with the cosmetic kicks); equals fov unless a scopeOverlay gun is aiming
  * @property {number} speed        horizontal speed m/s
  * @property {number} adsProgress
  * @property {number} crouchT
@@ -1122,6 +1147,132 @@
  * @property {(id: number) => number} flashedUntil  server ms
  * @property {(team: number) => Spawn[]} spawns     0 = FFA list
  * @property {() => number} random                  match-seeded [0, 1)
+ */
+
+// =============================================================== accounts ===
+
+/**
+ * What one match did for one human, from the server's own MatchPlayer tally (CONTRACT 6.7).
+ * @typedef {Object} MatchTally
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} headshots
+ * @property {number} bestStreak
+ * @property {number} shots      trigger pulls
+ * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
+ * @property {Record<CauseId, number>} killsBy  kills per cause
+ * @property {boolean} won
+ * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
+ * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day, challenges or lean count, except in its first 3 counted matches (A4); never counts for referrals
+ */
+/**
+ * One line of the post-match XP breakdown.
+ * @typedef {Object} XpLine
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'} key
+ * @property {string} label
+ * @property {number} count
+ * @property {number} xp
+ * @property {boolean} held   a guest's challenge XP: kept for them, banked when they sign in
+ */
+/**
+ * @typedef {Object} ChallengeView
+ * @property {string} id
+ * @property {'daily'|'weekly'} period
+ * @property {string} label
+ * @property {number} progress
+ * @property {number} target
+ * @property {number} xp
+ * @property {boolean} done
+ * @property {number} endsAt   ms epoch: the end of its UTC day / week
+ */
+/**
+ * @typedef {Object} CareerStats
+ * @property {number} matches
+ * @property {number} wins
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} headshots
+ * @property {number} shots
+ * @property {number} hits
+ * @property {string} favWeapon  the cause with the most kills, '' = none
+ */
+/**
+ * Peek & fire access and the ways to extend it.
+ * @typedef {Object} AccessView
+ * @property {boolean} lean
+ * @property {number} until            ms epoch the account's access ends, 0 for guests
+ * @property {number} guestMatchesLeft lean matches a guest has left, -1 for accounts
+ * @property {{available: boolean, watched: number, needed: number}} ads
+ * @property {'soon'} battlePass
+ */
+/**
+ * @typedef {Object} ReferralView
+ * @property {string} code
+ * @property {string} path       `/r/<code>`
+ * @property {number} qualified  friends who qualified
+ * @property {number} block      friends per +30 days (REFERRAL_BLOCK)
+ * @property {number} toNext     qualified friends still needed for the next +30 days
+ * @property {Array<{name: string, matches: number}>} pending  friends not qualified yet, with their shared matches
+ */
+/**
+ * Everything the client shows about the player outside a match.
+ * @typedef {Object} ProfileView
+ * @property {'guest'|'account'} kind
+ * @property {string} name
+ * @property {number} xp
+ * @property {number} level
+ * @property {number} into
+ * @property {number} need
+ * @property {number} heldXp
+ * @property {{camo: string, card: string, title: string}} equipped
+ * @property {string[]} owned   usable unlock ids: every unlock up to the level for accounts, none for guests
+ * @property {Loadout[]} loadouts
+ * @property {number} loadoutSlots
+ * @property {ChallengeView[]} challenges
+ * @property {{days: number, bonusXp: number}} streak  bonusXp = what the next first-of-day match adds
+ * @property {CareerStats} stats
+ * @property {AccessView} access
+ * @property {ReferralView|null} referral
+ * @property {boolean} supporter
+ * @property {boolean} degraded  the server has no working store: nothing is saved
+ */
+/**
+ * What the match just played earned (sent once per player after matchEnd).
+ * @typedef {Object} MatchProgress
+ * @property {number} matchId
+ * @property {boolean} counted
+ * @property {boolean} botsOnly   other humans were with the player for less than half of its live time (ruling A5)
+ * @property {number} xpFactor     what every XP line was multiplied by: 0.25 for bots only, 1 otherwise (and for a player's first 3 counted matches, ruling A4)
+ * @property {XpLine[]} lines
+ * @property {number} xpBefore
+ * @property {number} xpAfter
+ * @property {number} levelBefore
+ * @property {number} levelAfter
+ * @property {string[]} unlocked  unlocksBetween(levelBefore, levelAfter)
+ * @property {Array<{id: string, label: string, period: 'daily'|'weekly', before: number, after: number, target: number, done: boolean, xp: number}>} challenges
+ * @property {boolean} held       the player is a guest (challenge XP and unlocks wait for sign-in)
+ * @property {number} heldXp      the guest's held XP after this match
+ */
+/**
+ * A live challenge tick during a match.
+ * @typedef {Object} ChallengeTick
+ * @property {string} id
+ * @property {string} label
+ * @property {number} progress
+ * @property {number} target
+ * @property {boolean} done
+ */
+/**
+ * What the server's accounts can do (in `welcome`).
+ * @typedef {Object} AccountConfig
+ * @property {string} google        the Google client id, '' = sign-in not set up
+ * @property {boolean} dev          ?devlogin=<name> works (DEV_LOGIN=1, never in production)
+ * @property {string} support       the Buy Me a Coffee page, '' = not set up
+ * @property {boolean} ads          a rewarded-ad provider is configured
+ * @property {number} adsNeeded     ads per unlock
+ * @property {number} referralBlock friends per +30 days
  */
 
 export {};

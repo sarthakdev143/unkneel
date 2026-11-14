@@ -45,6 +45,10 @@ export const C2S = Object.freeze({
   LOADED: 'loaded',
   INPUT: 'input',
   PING: 'ping',
+  EQUIP: 'equip',
+  SAVE_LOADOUT: 'saveLoadout',
+  SET_READY: 'setReady',
+  PLAY_AGAIN: 'playAgain',
 });
 /** Server -> client message types. */
 export const S2C = Object.freeze({
@@ -57,6 +61,9 @@ export const S2C = Object.freeze({
   PONG: 'pong',
   ERROR: 'error',
   KICKED: 'kicked',
+  PROFILE: 'profile',
+  PROGRESS: 'progress',
+  CHALLENGE: 'challenge',
 });
 /** First element of the array-encoded hot messages. */
 export const HOT = Object.freeze({ INPUT: 1, PING: 2, SNAPSHOT: 3, PONG: 4 });
@@ -587,7 +594,7 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const CLIENT_CHECKS = {
   // `build` is optional here on purpose: a stale client without it must reach the VERSION reply, not BAD_MESSAGE.
-  [C2S.HELLO]: (m) => (!Number.isInteger(m.v) ? 'v: integer required' : m.build !== undefined && typeof m.build !== 'string' ? 'build: string expected' : null),
+  [C2S.HELLO]: (m) => (!Number.isInteger(m.v) ? 'v: integer required' : m.build !== undefined && typeof m.build !== 'string' ? 'build: string expected' : m.guest !== undefined && typeof m.guest !== 'string' ? 'guest: string expected' : null),
   [C2S.CREATE_ROOM]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.settings !== undefined && !isObj(m.settings) ? 'settings: object expected' : null),
   [C2S.JOIN_ROOM]: (m) => (typeof m.name !== 'string' ? 'name: string required' : typeof m.code !== 'string' ? 'code: string required' : null),
   [C2S.QUICK_PLAY]: (m) => (typeof m.name !== 'string' ? 'name: string required' : null),
@@ -601,6 +608,10 @@ const CLIENT_CHECKS = {
   [C2S.LOADED]: () => null,
   [C2S.INPUT]: (m) => (Array.isArray(m.cmds) && m.cmds.length >= 1 && m.cmds.length <= MAX_CMDS_PER_MESSAGE ? null : 'cmds: 1..8 expected'),
   [C2S.PING]: (m) => (Number.isFinite(m.clientTime) ? null : 'clientTime: missing'),
+  [C2S.EQUIP]: (m) => (typeof m.kind !== 'string' ? 'kind: string required' : typeof m.id !== 'string' ? 'id: string required' : null),
+  [C2S.SAVE_LOADOUT]: (m) => (!Number.isInteger(m.slot) ? 'slot: integer required' : !isObj(m.loadout) ? 'loadout: object required' : null),
+  [C2S.SET_READY]: (m) => (typeof m.ready === 'boolean' ? null : 'ready: boolean required'),
+  [C2S.PLAY_AGAIN]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.loadout !== undefined && !isObj(m.loadout) ? 'loadout: object expected' : null),
 };
 
 /**

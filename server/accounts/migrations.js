@@ -1,0 +1,90 @@
+// The accounts database schema, as an ordered list of migrations. Each one
+// runs once, inside its own transaction, and is recorded in `migrations`.
+// Never edit a released migration: append a new version instead.
+
+/** @type {ReadonlyArray<{version: number, sql: string}>} */
+export const MIGRATIONS = Object.freeze([
+  Object.freeze({
+    version: 1,
+    sql: `
+CREATE TABLE profiles (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('guest','account')),
+  guest_id TEXT UNIQUE,
+  google_sub TEXT UNIQUE,
+  email TEXT,
+  name TEXT NOT NULL DEFAULT '',
+  merged_into INTEGER,
+  created_at INTEGER NOT NULL,
+  xp INTEGER NOT NULL DEFAULT 0,
+  held_xp INTEGER NOT NULL DEFAULT 0,
+  matches INTEGER NOT NULL DEFAULT 0,
+  human_matches INTEGER NOT NULL DEFAULT 0,
+  wins INTEGER NOT NULL DEFAULT 0,
+  kills INTEGER NOT NULL DEFAULT 0,
+  deaths INTEGER NOT NULL DEFAULT 0,
+  assists INTEGER NOT NULL DEFAULT 0,
+  headshots INTEGER NOT NULL DEFAULT 0,
+  shots INTEGER NOT NULL DEFAULT 0,
+  hits INTEGER NOT NULL DEFAULT 0,
+  last_match_day INTEGER NOT NULL DEFAULT -1,
+  streak_days INTEGER NOT NULL DEFAULT 0,
+  last_login_day INTEGER NOT NULL DEFAULT -1,
+  session_epoch INTEGER NOT NULL DEFAULT 0,
+  referral_code TEXT UNIQUE,
+  referred_by INTEGER,
+  lean_until INTEGER NOT NULL DEFAULT 0,
+  supporter INTEGER NOT NULL DEFAULT 0,
+  equipped TEXT NOT NULL DEFAULT '{}',
+  loadouts TEXT NOT NULL DEFAULT '[]',
+  ads_watched INTEGER NOT NULL DEFAULT 0,
+  friends_spent INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX profiles_email ON profiles(email);
+CREATE TABLE weapon_kills (
+  profile_id INTEGER NOT NULL,
+  weapon TEXT NOT NULL,
+  kills INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (profile_id, weapon)
+);
+CREATE TABLE challenges (
+  profile_id INTEGER NOT NULL,
+  period_key TEXT NOT NULL,
+  challenge_id TEXT NOT NULL,
+  progress INTEGER NOT NULL,
+  done_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (profile_id, period_key, challenge_id)
+);
+CREATE TABLE referrals (
+  invitee_id INTEGER PRIMARY KEY,
+  inviter_id INTEGER NOT NULL,
+  shared_matches INTEGER NOT NULL DEFAULT 0,
+  qualified_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX referrals_inviter ON referrals(inviter_id);
+CREATE TABLE grants (
+  id INTEGER PRIMARY KEY,
+  profile_id INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  days INTEGER NOT NULL,
+  ref TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE (source, ref)
+);
+CREATE TABLE webhook_events (
+  provider TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  received_at INTEGER NOT NULL,
+  PRIMARY KEY (provider, event_id)
+);
+CREATE TABLE pending_support (
+  id INTEGER PRIMARY KEY,
+  email TEXT NOT NULL,
+  ref TEXT UNIQUE,
+  days INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX pending_support_email ON pending_support(email);
+`,
+  }),
+]);

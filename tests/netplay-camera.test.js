@@ -107,10 +107,10 @@ test('explosion shake falls off with distance; landing dip grows with impact spe
 
   assert.equal(landingDip(1), 0, 'stepping off a kerb is nothing');
   const jump = landingDip(MOVE.JUMP_VELOCITY);
-  assert.ok(jump > 0.04 && jump < 0.08, `a jump dips ${jump} m`);
+  assert.ok(jump > 0.06 && jump < 0.1, `a jump dips ${jump} m`);
   assert.ok(landingDip(10) > jump * 1.5, 'a drop dips more');
   assert.ok(Math.abs(landingDip(8) - landingDip(4) - (landingDip(12) - landingDip(8))) < 1e-9, 'proportional to the impact speed');
-  assert.equal(landingDip(60), 0.16, 'capped');
+  assert.equal(landingDip(60), 0.22, 'capped');
 });
 
 /** Peak absolute value of one output field over `seconds`. */
@@ -220,7 +220,7 @@ test('feel: landing dips in proportion and springs back; a hard landing also sha
   };
   const jump = dipOf(6.6);
   const drop = dipOf(11);
-  assert.ok(jump.low < -0.04 && jump.low > -0.09, `jump landing dips ${jump.low}`);
+  assert.ok(jump.low < -0.06 && jump.low > -0.1, `jump landing dips ${jump.low}`);
   assert.ok(drop.low < jump.low * 1.6, 'a harder landing dips further');
   assert.ok(Math.abs(jump.rest) < 0.004, 'and the camera is back up a second later');
   assert.equal(dipOf(1).low, 0);
@@ -261,12 +261,29 @@ test('feel: head bob is subtle, follows the stride, and all but disappears while
   assert.ok(Math.abs(crossings - steps) <= 1.5, `${crossings} cycles for ${steps.toFixed(1)} steps`);
 });
 
+test('feel: each local footstep lands a quick dip on the footfall: deeper sprinting, shallower crouched, all but gone in ADS', () => {
+  const footfall = (kind, input = still) => {
+    const feel = createCameraFeel();
+    feel.onFootstep(kind);
+    return peak(feel, 'up', 0.3, input);
+  };
+  const walk = footfall('walk');
+  assert.ok(walk > 0.003 && walk < 0.006, `a walking footfall dips ${walk} m`);
+  assert.ok(footfall('sprint') > walk * 1.3, 'a sprinting footfall lands harder');
+  assert.ok(footfall('crouch') < walk, 'a crouched one softer');
+  assert.ok(footfall('walk', { ...still, ads: 1 }) < walk * 0.15, 'all but gone on the sights');
+  const feel = createCameraFeel();
+  feel.onFootstep('walk');
+  for (let i = 0; i < 30; i++) feel.update(1 / 120, i / 120, still);
+  assert.ok(Math.abs(feel.out.up) < 2e-4, `settled a quarter second later: ${feel.out.up}`);
+});
+
 test('feel: sprint opens the FOV, a slide opens it further and rolls the camera, ADS cancels both', () => {
   const run = { ...still, speed: MOVE.SPRINT_SPEED, sprinting: true };
   const feel = createCameraFeel();
   peak(feel, 'roll', 1.5, run);
   const sprintFov = feel.out.fovMul;
-  assert.ok(sprintFov > 1.035 && sprintFov < 1.06, `sprint FOV x${sprintFov}`);
+  assert.ok(sprintFov > 1.02 && sprintFov < 1.04, `sprint FOV x${sprintFov}`);
   peak(feel, 'roll', 0.6, { ...still, speed: MOVE.SLIDE_SPEED, sliding: true });
   assert.ok(feel.out.fovMul > sprintFov, 'slide kicks further');
   assert.ok(Math.abs(feel.out.roll) > 0.04 && Math.abs(feel.out.roll) < 0.09, `slide roll ${feel.out.roll}`);
@@ -742,14 +759,14 @@ function rigHarness(extra) {
   const mapDef = b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false });
   const camera = createFakeCamera();
   const state = { app: 'menu' };
-  const view = { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 100 };
+  const view = { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, scopeFov: 60, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 100 };
   const cur = { alive: true };
   const killer = { id: 7, x: 10, y: 0, z: -10, alive: true };
   const g = {
     ctx: { app: { getState: () => state.app }, settings: { get: () => 90 }, engine: { camera }, world: createWorld(mapDef), mapDef },
     you: 1,
     deathInfo: null,
-    local: { view, cur, render: { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, aimFov: verticalFov(90) }, hasEntity: () => true, getYaw: () => view.yaw },
+    local: { view, cur, render: { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, worldFov: verticalFov(90), aimFov: verticalFov(90) }, hasEntity: () => true, getYaw: () => view.yaw },
     getRemoteView: (id) => (id === 7 ? killer : null),
   };
   const rig = createCameraRig(g);
@@ -803,6 +820,53 @@ test('rig: cinematic in the menu, first person in a match, free camera on reques
   h.rig.setFree(null);
   h.step();
   assert.equal(h.rig.getMode(), 'first');
+});
+
+test('rig: first person draws worldFov and reports aimFov as LocalView.scopeFov', () => {
+  const h = rigHarness();
+  h.state.app = 'live';
+  h.g.local.render.worldFov = 70;
+  h.g.local.render.aimFov = 10;
+  h.step();
+  assert.equal(h.rig.getMode(), 'first');
+  assert.ok(Math.abs(h.camera.fov - 70) < 1e-9, 'the world is drawn at worldFov');
+  assert.equal(h.view.fov, h.camera.fov, 'LocalView.fov is the camera FOV');
+  assert.ok(Math.abs(h.view.scopeFov - 10) < 1e-9, 'the lens FOV is the aim FOV');
+});
+
+test('rig: the scope lens is armed only in first person, alive and scoped on a scope gun', () => {
+  /** One frame of a live match with the Longbow fully scoped, after `setup`; returns the setScopeLens calls. */
+  const frame = (setup) => {
+    const h = rigHarness();
+    const calls = [];
+    h.g.ctx.engine.setScopeLens = (...args) => calls.push(args);
+    h.state.app = 'live';
+    h.view.weaponId = 'longbow';
+    h.view.adsProgress = 1;
+    h.g.local.render.aimFov = 9.4;
+    setup?.(h);
+    h.step();
+    return { h, calls };
+  };
+  const scoped = frame();
+  assert.equal(scoped.h.rig.getMode(), 'first');
+  assert.ok(Math.abs(scoped.h.view.scopeFov - 9.4) < 1e-9);
+  assert.deepEqual(scoped.calls, [[1, scoped.h.view.scopeFov]], 'armed once, at the lens FOV');
+  assert.deepEqual(frame((h) => (h.view.adsProgress = 0.5)).calls, [], 'not yet up the scope');
+  assert.deepEqual(frame((h) => (h.view.weaponId = 'warden')).calls, [], 'a 3D optic has no lens');
+  const dead = frame((h) => {
+    h.cur.alive = false;
+    h.view.alive = false;
+  });
+  assert.equal(dead.h.rig.getMode(), 'death');
+  assert.deepEqual(dead.calls, [], 'the death camera');
+  // A view that says dead never arms it, even on a frame the rig is still in first person.
+  const dying = frame((h) => (h.view.alive = false));
+  assert.equal(dying.h.rig.getMode(), 'first');
+  assert.deepEqual(dying.calls, [], 'a dead view');
+  const free = frame((h) => h.rig.setFree({ x: 0, y: 2, z: 0, yaw: 0, pitch: 0 }));
+  assert.equal(free.h.rig.getMode(), 'free');
+  assert.deepEqual(free.calls, [], 'the free camera');
 });
 
 test('rig: the death camera eases out of the eye to third person, then turns to the killer', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {

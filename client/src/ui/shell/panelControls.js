@@ -10,10 +10,14 @@ import { h } from './dom.js';
 import { button } from './controls.js';
 import { dialog, kicker } from './frame.js';
 
-const GROUPS = [
-  ['move', 'Movement'],
-  ['combat', 'Combat'],
-  ['ui', 'Interface'],
+// Four columns, one section each (the Controls panel must fit 1366 x 657 without a scrollbar): the
+// weapon-slot, cycling and zoom actions get a section of their own.
+const WEAPON_ACTIONS = ['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'zoomIn', 'zoomOut', 'swap'];
+const COLUMNS = [
+  [['Movement', (r) => r.group === 'move']],
+  [['Combat', (r) => r.group === 'combat' && !WEAPON_ACTIONS.includes(r.action)]],
+  [['Weapons', (r) => WEAPON_ACTIONS.includes(r.action)]],
+  [['Interface', (r) => r.group === 'ui']],
 ];
 
 export function createControlsPanel(ctx, shell) {
@@ -31,7 +35,7 @@ export function createControlsPanel(ctx, shell) {
     kicker: 'Settings',
     title: 'Controls',
     sub: 'Click a key to change it, then press the new key, mouse button or wheel (Backspace clears it). Hover a key and press × to remove it.',
-    width: 1080,
+    width: 1180,
     body: [columns, status],
     foot: [reset, done],
     onClose: () => shell.closePanel(true),
@@ -137,11 +141,13 @@ export function createControlsPanel(ctx, shell) {
   function slot(row, index) {
     const code = row.codes[index];
     const text = code ? row.keys[index] : '—';
+    // The wheel caps are short here: four columns leave little width (the title and the capture keep the full label).
+    const shown = code === 'WheelUp' ? 'Wheel ▲' : code === 'WheelDown' ? 'Wheel ▼' : text;
     if (!row.rebindable) return h('span.bl-kbd.sh-keys__fixed', { text: row.keys[index] || '' });
     const el = h(`button.sh-keys__slot${code ? '' : '.is-empty'}`, {
       type: 'button',
       title: code ? `Change ${row.label} (${text})` : `Add a key for ${row.label}`,
-      text,
+      text: shown,
       data: { sound: 'click' },
     });
     el.addEventListener('click', (e) => {
@@ -185,8 +191,10 @@ export function createControlsPanel(ctx, shell) {
       return;
     }
     columns.replaceChildren(
-      ...GROUPS.map(([group, title]) =>
-        h('section.sh-keys__group', null, [kicker(title), h('div.sh-keys__list', null, rows.filter((r) => r.group === group).map(rowEl))]),
+      ...COLUMNS.map((sections) =>
+        h('div.sh-keys__col', null, sections.map(([title, pick]) =>
+          h('section.sh-keys__group', null, [kicker(title), h('div.sh-keys__list', null, rows.filter(pick).map(rowEl))]),
+        )),
       ),
     );
   }

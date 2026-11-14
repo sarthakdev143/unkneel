@@ -1,0 +1,267 @@
+// The HTTP side of accounts (CONTRACT 6.7): sign-in, sign-out, referral
+// links, and (later) the support webhook and rewarded ads. Runs in front of
+// the static handler; returns true when it answered the request.
+//
+// Every POST under /api/auth/ and /api/ads/ must come from a page of this
+// site (an Origin header whose host is ours), carry JSON of at most 16 KiB,
+// and stay under 30 requests a minute per address.
+
+import { sanitizeName } from '../../shared/protocol.js';
+import { SILENT_LOG } from '../log.js';
+import { clientAddress, sameOrigin, secureRequest, parseProxyTrust } from '../address.js';
+import { SlidingWindow } from '../limits.js';
+import { AuthError } from './google.js';
+import { sessionCookie, clearSessionCookie, parseCookies, refCookie, REF_COOKIE, verifyGuest } from './tokens.js';
+import { isReferralCode } from './referrals.js';
+
+function decodeSegment(s) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return '';
+  }
+}
+
+/** JSON bodies of the auth and ad routes. */
+export const BODY_MAX = 16 * 1024;
+/** The raw body of a webhook delivery. */
+export const WEBHOOK_BODY_MAX = 64 * 1024;
+const CREDENTIAL_MAX = 4096;
+const GUEST_MAX = 200;
+/** Requests per minute per address on the guarded routes. */
+const RATE = [30, 60000];
+/** Webhook deliveries per minute per address: far more than a payment provider sends, a cap on floods. */
+export const WEBHOOK_RATE = [120, 60000];
+/** Buckets kept before the oldest quiet ones are dropped. */
+const BUCKETS_MAX = 4096;
+
+const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+
+function sendJson(res, status, body, extra = {}) {
+  const text = body === undefined ? '' : JSON.stringify(body);
+  res.writeHead(status, { ...JSON_HEADERS, 'Content-Length': Buffer.byteLength(text), ...extra });
+  res.end(text);
+  return true;
+}
+
+/**
+ * The body of a request, up to `max` bytes.
+ * @returns {Promise<Buffer|null>} null when it is longer (the rest is discarded)
+ */
+export function readBody(req, max) {
+  return new Promise((resolve, reject) => {
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > max) {
+      req.resume();
+      resolve(null);
+      return;
+    }
+    const chunks = [];
+    let size = 0;
+    let over = false;
+    req.on('data', (chunk) => {
+      if (over) return;
+      size += chunk.length;
+      if (size > max) {
+        over = true;
+        chunks.length = 0;
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(over ? null : Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const optionalString = (v, max) => v === undefined || (typeof v === 'string' && v.length <= max);
+
+/**
+ * @param {ReturnType<import('./index.js').createAccounts>} accounts
+ * @param {{proxyTrust?: import('../address.js').ProxyTrust, production?: boolean, log?: import('../log.js').Logger}} [opts]
+ * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<boolean>}
+ */
+export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust(''), production = false, log = SILENT_LOG } = {}) {
+  /**
+   * A per-address limiter: true when the request is over the limit. Buckets are kept in
+   * least-recently-used order, so a flood of new addresses evicts the quiet ones first.
+   * @param {[number, number]} rate [requests, window ms]
+   */
+  function limiter(rate) {
+    /** @type {Map<string, SlidingWindow>} address ('local' = this machine) -> window */
+    const buckets = new Map();
+    return (req) => {
+      const { ip } = clientAddress(req.socket?.remoteAddress, req.headers['x-forwarded-for'], proxyTrust);
+      const key = ip || 'local';
+      let w = buckets.get(key);
+      if (w) {
+        buckets.delete(key);
+      } else {
+        if (buckets.size >= BUCKETS_MAX) buckets.delete(buckets.keys().next().value);
+        w = new SlidingWindow(rate[0], rate[1]);
+      }
+      buckets.set(key, w);
+      return !w.allow(performance.now());
+    };
+  }
+  const rateLimited = limiter(RATE);
+  const webhookLimited = limiter(WEBHOOK_RATE);
+
+  /**
+   * The checks every guarded POST passes, then its JSON body.
+   * @returns {Promise<{ok: true, body: any} | {ok: false}>} ok false = already answered
+   */
+  async function guarded(req, res) {
+    if (rateLimited(req)) {
+      sendJson(res, 429, { error: 'rate' }, { 'Retry-After': '60' });
+      return { ok: false };
+    }
+    if (req.headers.origin === undefined || !sameOrigin(req, proxyTrust)) {
+      sendJson(res, 403, { error: 'origin' });
+      return { ok: false };
+    }
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (type !== 'application/json') {
+      sendJson(res, 415, { error: 'json' });
+      return { ok: false };
+    }
+    const raw = await readBody(req, BODY_MAX);
+    if (!raw) {
+      sendJson(res, 413, { error: 'size' }, { Connection: 'close' });
+      return { ok: false };
+    }
+    let body;
+    try {
+      body = raw.length === 0 ? {} : JSON.parse(raw.toString('utf8'));
+    } catch {
+      sendJson(res, 400, { error: 'json' });
+      return { ok: false };
+    }
+    if (!isObj(body)) {
+      sendJson(res, 400, { error: 'json' });
+      return { ok: false };
+    }
+    return { ok: true, body };
+  }
+
+  /** 200 with the profile and the session cookie, after a sign-in. */
+  function signedIn(req, res, out, guestToken) {
+    const identity = { kind: 'account', profileId: out.profileId, guestId: verifyGuest(accounts.secret, guestToken) || '' };
+    return sendJson(res, 200, { profile: accounts.profileView(identity), merged: out.merged, mergeCapped: !!out.mergeCapped }, { 'Set-Cookie': sessionCookie(out.sessionToken, secureRequest(req, proxyTrust)) });
+  }
+
+  function signInFailed(res, err) {
+    // Google out of reach is the server's problem, not a bad credential.
+    if (err instanceof AuthError) return sendJson(res, err.reason === 'jwks' ? 503 : 401, { error: err.reason });
+    if (err && err.message === 'store') return sendJson(res, 503, { error: 'unavailable' });
+    log.error('accounts: sign-in failed', err);
+    return sendJson(res, 500, { error: 'server' });
+  }
+
+  async function google(req, res) {
+    const g = await guarded(req, res);
+    if (!g.ok) return true;
+    const { credential, guest } = g.body;
+    if (typeof credential !== 'string' || credential.length > CREDENTIAL_MAX || !optionalString(guest, GUEST_MAX)) return sendJson(res, 400, { error: 'fields' });
+    if (!accounts.config().google || !accounts.store) return sendJson(res, 503, { error: 'unavailable' });
+    const ref = parseCookies(req.headers.cookie)[REF_COOKIE];
+    try {
+      return signedIn(req, res, await accounts.signInGoogle(credential, guest, ref), guest);
+    } catch (err) {
+      return signInFailed(res, err);
+    }
+  }
+
+  async function dev(req, res) {
+    if (!accounts.config().dev) return sendJson(res, 404, { error: 'not found' });
+    const g = await guarded(req, res);
+    if (!g.ok) return true;
+    const { name, guest } = g.body;
+    const clean = typeof name === 'string' ? sanitizeName(name) : null;
+    if (!clean || !optionalString(guest, GUEST_MAX)) return sendJson(res, 400, { error: 'fields' });
+    if (!accounts.store) return sendJson(res, 503, { error: 'unavailable' });
+    try {
+      return signedIn(req, res, accounts.signInDev(clean, guest), guest);
+    } catch (err) {
+      return signInFailed(res, err);
+    }
+  }
+
+  async function logout(req, res) {
+    const g = await guarded(req, res);
+    if (!g.ok) return true;
+    const id = accounts.sessionFromCookie(req.headers.cookie);
+    if (id > 0) accounts.signOut(id);
+    res.writeHead(204, { 'Cache-Control': 'no-store', 'Set-Cookie': clearSessionCookie(secureRequest(req, proxyTrust)) });
+    res.end();
+    return true;
+  }
+
+  /**
+   * `/r/<code>`, read from the raw path (before any dot-segment is resolved): a well-formed code
+   * goes into the bl_ref cookie (whether an account owns it is checked at sign-up); always back to the game.
+   */
+  function referral(req, res, rawPath) {
+    const code = decodeSegment(rawPath.slice(3)).toUpperCase();
+    const headers = { Location: '/', 'Cache-Control': 'no-store' };
+    if (isReferralCode(code)) headers['Set-Cookie'] = refCookie(code, secureRequest(req, proxyTrust));
+    res.writeHead(302, headers);
+    res.end();
+    return true;
+  }
+
+  /** Buy Me a Coffee: no Origin / JSON checks (a server calls it); the raw bytes are what is signed. */
+  async function bmcWebhook(req, res) {
+    if (webhookLimited(req)) return sendJson(res, 429, { error: 'rate' }, { 'Retry-After': '60' });
+    const raw = await readBody(req, WEBHOOK_BODY_MAX);
+    if (!raw) return sendJson(res, 413, { error: 'size' }, { Connection: 'close' });
+    const out = accounts.supportWebhook(raw, req.headers);
+    return sendJson(res, out.status, out.body);
+  }
+
+  async function adStart(req, res) {
+    const g = await guarded(req, res);
+    if (!g.ok) return true;
+    if (!accounts.config().ads) return sendJson(res, 404, { error: 'not found' });
+    const id = accounts.sessionFromCookie(req.headers.cookie);
+    if (!id) return sendJson(res, 401, { error: 'signin' });
+    const session = accounts.adStart(id);
+    return session ? sendJson(res, 200, session) : sendJson(res, 404, { error: 'not found' });
+  }
+
+  async function adComplete(req, res) {
+    const g = await guarded(req, res);
+    if (!g.ok) return true;
+    if (!accounts.config().ads) return sendJson(res, 404, { error: 'not found' });
+    const id = accounts.sessionFromCookie(req.headers.cookie);
+    if (!id) return sendJson(res, 401, { error: 'signin' });
+    const { sessionId, proof } = g.body;
+    if (typeof sessionId !== 'string' || sessionId.length > 128) return sendJson(res, 400, { error: 'fields' });
+    const result = accounts.adComplete(id, sessionId, proof);
+    if (result === 'early') return sendJson(res, 409, { error: 'early' });
+    if (result !== 'ok') return sendJson(res, 404, { error: 'unknown' });
+    return sendJson(res, 200, { profile: accounts.profileView({ kind: 'account', profileId: id, guestId: '' }) });
+  }
+
+  const POST_ROUTES = {
+    '/api/auth/google': google, '/api/auth/dev': dev, '/api/auth/logout': logout,
+    '/api/webhooks/bmc': bmcWebhook, '/api/ads/start': adStart, '/api/ads/complete': adComplete,
+  };
+
+  return async function route(req, res) {
+    let pathname;
+    try {
+      pathname = new URL(req.url || '/', 'http://localhost').pathname;
+    } catch {
+      return false;
+    }
+    const method = req.method || 'GET';
+    const rawPath = String(req.url || '').split('?')[0];
+    if (rawPath.startsWith('/r/') && (method === 'GET' || method === 'HEAD')) return referral(req, res, rawPath);
+    if (pathname !== '/api' && !pathname.startsWith('/api/')) return false;
+    const handler = method === 'POST' && Object.hasOwn(POST_ROUTES, pathname) ? POST_ROUTES[pathname] : null;
+    if (handler) return handler(req, res);
+    return sendJson(res, 404, { error: 'not found' });
+  };
+}

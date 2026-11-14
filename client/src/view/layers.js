@@ -9,6 +9,19 @@ import { MOVE } from '../../../shared/constants.js';
 import { spring, springStep, springReset, smooth, ramp, clamp, angleDelta } from './mathx.js';
 
 const TAU = Math.PI * 2;
+/** The look lag is cut to this share of what it was (the gun follows the head more tightly). */
+const LOOK_LAG_SCALE = 0.65;
+/** Radians the weapon may trail the view by, in yaw and pitch (0.65 x 0.085 / 0.07). */
+const LAG_MAX_YAW = 0.055;
+const LAG_MAX_PITCH = 0.045;
+
+/**
+ * Share of a view turn the weapon trails by: heavier weapons lag more, the sights far less.
+ * @param {number} heavy weapon weight / 3.4 kg, clamped @param {number} ads 0..1 (smoothed)
+ */
+export function lookLag(heavy, ads) {
+  return (0.42 + 0.12 * heavy) * (1 - 0.72 * ads) * LOOK_LAG_SCALE;
+}
 
 export function createLayers() {
   const swayYaw = spring();
@@ -117,9 +130,9 @@ export function createLayers() {
       const dPitch = clamp(S.pitch - lastPitch, -0.35, 0.35);
       lastYaw = S.yaw;
       lastPitch = S.pitch;
-      const lag = (0.42 + 0.12 * heavy) * (1 - 0.72 * ads);
-      swayYaw.x = clamp(swayYaw.x - dYaw * lag, -0.085, 0.085);
-      swayPitch.x = clamp(swayPitch.x - dPitch * lag, -0.07, 0.07);
+      const lag = lookLag(heavy, ads);
+      swayYaw.x = clamp(swayYaw.x - dYaw * lag, -LAG_MAX_YAW, LAG_MAX_YAW);
+      swayPitch.x = clamp(swayPitch.x - dPitch * lag, -LAG_MAX_PITCH, LAG_MAX_PITCH);
       const k = 150 / heavy;
       const c = 18 / Math.sqrt(heavy);
       springStep(swayYaw, 0, k, c, dt);

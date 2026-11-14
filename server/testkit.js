@@ -16,7 +16,7 @@ let nextFakeId = 1;
  */
 export function fakeConn(ip = '') {
   const conn = {
-    id: nextFakeId++, ip, name: '', roomCode: null, playerId: 0, rtt: 12, frames: [], errors: [], cursor: 0, closed: 0,
+    id: nextFakeId++, ip, name: '', roomCode: null, playerId: 0, rtt: 12, frames: [], errors: [], cursor: 0, closed: 0, identity: null, sessionProfileId: 0,
     send(str) {
       conn.frames.push(str);
     },
@@ -45,9 +45,12 @@ export function fakeConn(ip = '') {
  */
 function createClient(manager, name) {
   const conn = fakeConn();
+  // With accounts, every scripted client says hello as a new guest first (6.7).
+  if (manager.accounts) manager.accounts.bindHello(conn);
   const c = {
     conn, name, seq: 0, ack: 0, self: null, players: [], events: [], order: [], snapshots: 0, time: 0, tick: 0, phase: -1,
     scores: null, teamScores: [0, 0], smokes: [], projectiles: [], room: null, match: null, result: null, chat: [], kicked: null,
+    progress: null, profile: null, ticks: [],
     buttons: 0, yaw: 0, pitch: 0, slot: 0, sending: true,
     get id() {
       return conn.playerId;
@@ -92,6 +95,15 @@ function createClient(manager, name) {
           case S2C.KICKED:
             c.kicked = msg.reason;
             break;
+          case S2C.PROGRESS:
+            c.progress = msg.progress;
+            break;
+          case S2C.PROFILE:
+            c.profile = msg.profile;
+            break;
+          case S2C.CHALLENGE:
+            c.ticks.push(msg.tick);
+            break;
           default:
         }
       }
@@ -107,10 +119,12 @@ function createClient(manager, name) {
  * @param {any} [opts.bots] bots module (null = bots stand still)
  * @param {boolean} [opts.start] start the match and report everyone loaded (default true)
  * @param {number} [opts.seed] seeds room codes, bot names and the match: the same seed replays the same match
+ * @param {any} [opts.accounts] an accounts service (server/accounts/testkit.js testAccounts): every client is bound as a guest
  */
-export function createHarness({ humans = 2, settings = {}, bots = null, start = true, seed = 20261111 } = {}) {
+export function createHarness({ humans = 2, settings = {}, bots = null, start = true, seed = 20261111, accounts = null } = {}) {
   const clock = { t: 5000 };
-  const manager = new RoomManager({ now: () => clock.t, bots, random: mulberry32(seed) });
+  const manager = new RoomManager({ now: () => clock.t, bots, random: mulberry32(seed), accounts });
+  if (accounts) accounts.onIdentityChanged = (conn) => manager.refreshPlayer(conn);
   // Keep the clock a hair ahead of the loop so every simulated tick steps exactly once
   // (adding 1000 / 60 repeatedly does not land on the same doubles as the loop's own sum).
   clock.t += 0.01;

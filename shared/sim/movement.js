@@ -1,4 +1,4 @@
-// Player movement step: stance, sprint, slide, jump, acceleration, gravity,
+// Player movement step: stance, sprint, stamina, slide, jump, acceleration, gravity,
 // collision through CollisionWorld.moveBox, landing / fall damage and
 // footsteps. The exported signatures and the rules are the CONTRACT
 // (docs/CONTRACT.md section 5.2); constants are MOVE.* in shared/constants.js.
@@ -132,8 +132,8 @@ function stepMantle(state, cmd, world, dt, out) {
   state.crouched = false;
   state.sprinting = false;
   state.tacSprinting = false;
-  rechargeTac(state, dt);
   state.fallPeakY = ny;
+  state.airTime = 0; // a climb is not airtime: the mantle never lands slowed (rule 9)
   out.stepY = 0;
   if (state.mantleTimer > 0) {
     state.onGround = false;
@@ -159,36 +159,51 @@ function stepMantle(state, cmd, world, dt, out) {
   out.fallDamage = 0;
 }
 
-/** The tactical charge refills over TAC_RECHARGE_TIME. */
-function rechargeTac(state, dt) {
-  if (state.tacCharge >= MOVE.TAC_SPRINT_TIME) return;
-  const full = state.tacCharge + (dt * MOVE.TAC_SPRINT_TIME) / MOVE.TAC_RECHARGE_TIME;
-  state.tacCharge = full < MOVE.TAC_SPRINT_TIME - TIMER_EPS ? full : MOVE.TAC_SPRINT_TIME;
-}
-
 /**
  * Tactical sprint (CONTRACT 5.2 rule 2): a TAC_SPRINT press on a sprint starts one (it needs
- * TAC_SPRINT_MIN of charge); it runs TAC_SPRINT_MULT faster while TAC_SPRINT stays held and the
- * charge lasts, carries through a jump (FORWARD held), and once it ends only a fresh press starts the
- * next. The charge refills over TAC_RECHARGE_TIME whenever the player is not tactical sprinting.
+ * STAMINA_TAC_MIN of stamina); it runs TAC_SPRINT_MULT faster while TAC_SPRINT stays held and the
+ * pool lasts, carries through a jump (FORWARD held), and once it ends only a fresh press starts the
+ * next. Its drain is stepMovement's (STAMINA_TAC_DRAIN times the sprint's).
  * @param {PlayerState} state @param {number} b cmd buttons @param {number} pressed press edges
- * @param {boolean} wasGround @param {number} dt
+ * @param {boolean} wasGround
  */
-function stepTacSprint(state, b, pressed, wasGround, dt) {
+function stepTacSprint(state, b, pressed, wasGround) {
   const held = (b & BUTTON.TAC_SPRINT) !== 0;
   if (state.tacSprinting) {
     const carried = !wasGround && (b & BUTTON.FORWARD) !== 0;
-    state.tacSprinting = held && (state.sprinting || carried) && state.tacCharge >= TIMER_EPS;
+    state.tacSprinting = held && (state.sprinting || carried) && state.stamina >= TIMER_EPS;
   } else {
-    state.tacSprinting = (pressed & BUTTON.TAC_SPRINT) !== 0 && state.sprinting && state.tacCharge >= MOVE.TAC_SPRINT_MIN;
+    state.tacSprinting = (pressed & BUTTON.TAC_SPRINT) !== 0 && state.sprinting && state.stamina >= MOVE.STAMINA_TAC_MIN;
   }
-  if (state.tacSprinting) {
-    const left = state.tacCharge - dt;
-    state.tacCharge = left > TIMER_EPS ? left : 0;
-    if (state.tacCharge <= 0) state.tacSprinting = false;
-  } else {
-    rechargeTac(state, dt);
+}
+
+/**
+ * The stamina pool (CONTRACT 5.2 rule 13), run once at the end of every stepMovement path (so the
+ * server's idle steps refill it too). A spend (the costs of this tick added up) lowers the pool,
+ * clamped at 0, and restarts the STAMINA_DELAY pause; spent to 0 the player is winded and a
+ * tactical sprint ends. Otherwise the pause runs down, then the pool refills: in STAMINA_REST_TIME
+ * crouched or at most FOOTSTEP_MIN_SPEED (after this tick's move), else in STAMINA_WALK_TIME.
+ * Winded ends once STAMINA_RESUME is back.
+ * @param {PlayerState} state @param {number} spend @param {number} dt
+ */
+function stepStamina(state, spend, dt) {
+  if (spend > 0) {
+    const left = state.stamina - spend;
+    state.stamina = left > TIMER_EPS ? left : 0;
+    state.staminaDelay = MOVE.STAMINA_DELAY;
+    if (state.stamina <= 0) {
+      state.winded = true;
+      state.tacSprinting = false;
+    }
+  } else if (state.staminaDelay > 0) {
+    const left = state.staminaDelay - dt;
+    state.staminaDelay = left > TIMER_EPS ? left : 0;
+  } else if (state.stamina < 1) {
+    const resting = state.crouched || state.vx * state.vx + state.vz * state.vz <= FOOTSTEP_MIN_SPEED * FOOTSTEP_MIN_SPEED;
+    const full = state.stamina + dt / (resting ? MOVE.STAMINA_REST_TIME : MOVE.STAMINA_WALK_TIME);
+    state.stamina = full < 1 - TIMER_EPS ? full : 1;
   }
+  if (state.winded && state.stamina >= MOVE.STAMINA_RESUME - TIMER_EPS) state.winded = false;
 }
 
 /** crouchT moves toward the stance at 1 / CROUCH_TIME per second. */
@@ -204,7 +219,8 @@ function blendCrouch(state, dt) {
 /**
  * Advance one player's movement by one tick. Reads cmd.buttons / cmd.yaw and
  * state.prevButtons (edges); writes position, velocity, onGround, crouched,
- * crouchT, sprinting, sliding + slide fields, fallPeakY, stepDist,
+ * crouchT, sprinting, tacSprinting, sliding + slide fields, mantle fields,
+ * the stamina pool (stamina, staminaDelay, winded), fallPeakY, airTime, stepDist,
  * groundSurface. Sets out.jumped / landed / landSpeed / fallDamage /
  * slideStart / slideEnd / footstep / footstepSurface / footstepKind / stepY
  * (= MoveResult.stepped of this tick's moveBox call).
@@ -224,6 +240,9 @@ export function stepMovement(state, cmd, world, dt, out) {
   const pressed = b & ~state.prevButtons;
   const crouchHeld = (b & BUTTON.CROUCH) !== 0;
   const wasGround = state.onGround;
+  // The airtime of the landing the last tick made (rule 9): read on the first grounded tick, then reset.
+  const landedFrom = wasGround ? state.airTime : 0;
+  if (wasGround) state.airTime = 0;
   // The gun in the hands, null for the knife: moveSpeed then uses MELEE.speedMult.
   const def = heldGunDef(state);
 
@@ -234,9 +253,12 @@ export function stepMovement(state, cmd, world, dt, out) {
   // ---- mantle in progress: it owns the tick ------------------------------------
   if (state.mantleTimer > 0) {
     stepMantle(state, cmd, world, dt, out);
+    stepStamina(state, 0, dt);
     blendCrouch(state, dt);
     return;
   }
+  // Stamina spent this tick (CONTRACT 5.2 rule 13): the costs add up and are taken at the end.
+  let spend = 0;
 
   // Everything sprinting needs except the stance: the keys, the ground, free hands.
   const sprintReady =
@@ -257,14 +279,17 @@ export function stepMovement(state, cmd, world, dt, out) {
   } else if ((pressed & BUTTON.CROUCH) !== 0 && sprintReady && !state.crouched && state.slideCooldown <= 0) {
     // "While sprinting" is judged on this tick's sprint conditions, not on last
     // tick's flag, so a slide also works on the first grounded tick after a
-    // sprint-jump lands (the flag itself is down while airborne).
+    // sprint-jump lands (the flag itself is down while airborne). That landing kept only
+    // LAND_SPEED_MULT of the speed (rule 9), so on that tick the minimum takes the same cut.
     const speed = Math.sqrt(state.vx * state.vx + state.vz * state.vz);
-    if (speed >= MOVE.SLIDE_MIN_SPEED) {
+    const minSpeed = landedFrom > MOVE.LAND_SLOW_AIRTIME + TIMER_EPS ? MOVE.SLIDE_MIN_SPEED * MOVE.LAND_SPEED_MULT : MOVE.SLIDE_MIN_SPEED;
+    if (speed >= minSpeed) {
       state.sliding = true;
       state.slideTimer = MOVE.SLIDE_TIME;
       state.slideDirX = state.vx / speed;
       state.slideDirZ = state.vz / speed;
       out.slideStart = true;
+      spend += MOVE.STAMINA_SLIDE;
     }
   }
 
@@ -284,6 +309,8 @@ export function stepMovement(state, cmd, world, dt, out) {
       if (state.sliding) endSlide(state, out);
       if (grounded) out.jumped = true;
       stepMantle(state, cmd, world, dt, out);
+      // A mantle costs STAMINA_MANTLE instead of a jump's cost.
+      stepStamina(state, spend + MOVE.STAMINA_MANTLE, dt);
       blendCrouch(state, dt);
       return;
     }
@@ -307,6 +334,7 @@ export function stepMovement(state, cmd, world, dt, out) {
     if (!state.crouched || standRoom === 1) {
       jumped = true;
       out.jumped = true;
+      spend += MOVE.STAMINA_JUMP;
       if (state.sliding) {
         // A jump out of a slide carries the slide's velocity into the air; the
         // hull follows the crouch key.
@@ -318,8 +346,13 @@ export function stepMovement(state, cmd, world, dt, out) {
   }
 
   // ---- sprint -------------------------------------------------------------
-  state.sprinting = sprintReady && !state.crouched && !state.sliding;
-  stepTacSprint(state, b, pressed, wasGround, dt);
+  // A winded player walks (rule 13); sprintReady itself stays stamina-free, it also gates slides.
+  state.sprinting = sprintReady && !state.winded && !state.crouched && !state.sliding;
+  stepTacSprint(state, b, pressed, wasGround);
+  // The drain is judged here, before the end of the tick takes the flag down in the air: a tactical
+  // sprint (its airborne carry included) STAMINA_TAC_DRAIN times as fast as a sprint.
+  if (state.tacSprinting) spend += (dt * MOVE.STAMINA_TAC_DRAIN) / MOVE.STAMINA_SPRINT_TIME;
+  else if (state.sprinting) spend += dt / MOVE.STAMINA_SPRINT_TIME;
 
   // ---- horizontal velocity ---------------------------------------------------
   if (state.sliding) {
@@ -383,7 +416,8 @@ export function stepMovement(state, cmd, world, dt, out) {
 
   // ---- vertical velocity -----------------------------------------------------
   if (jumped) state.vy = MOVE.JUMP_VELOCITY;
-  state.vy -= MOVE.GRAVITY * dt;
+  // Falling (vy < 0 before this tick's gravity) is heavier; the rise, and so the apex, is not.
+  state.vy -= MOVE.GRAVITY * (state.vy < 0 ? MOVE.FALL_GRAVITY_MULT : 1) * dt;
   if (state.vy < -MOVE.TERMINAL_VELOCITY) state.vy = -MOVE.TERMINAL_VELOCITY;
 
   // ---- collision -------------------------------------------------------------
@@ -406,6 +440,11 @@ export function stepMovement(state, cmd, world, dt, out) {
       out.landed = true;
       out.landSpeed = fallSpeed;
       out.fallDamage = fallDamage(state.fallPeakY - state.y);
+      // Weight: after real airtime the landing bites, once (step-ups and snaps never land).
+      if (state.airTime > MOVE.LAND_SLOW_AIRTIME + TIMER_EPS) {
+        state.vx *= MOVE.LAND_SPEED_MULT;
+        state.vz *= MOVE.LAND_SPEED_MULT;
+      }
     }
     state.fallPeakY = state.y;
     const solid = world.solids[_move.groundSolid];
@@ -414,6 +453,7 @@ export function stepMovement(state, cmd, world, dt, out) {
     if (_move.hitY) state.vy = 0;
     if (state.y > state.fallPeakY) state.fallPeakY = state.y;
     state.groundSurface = -1;
+    state.airTime += dt;
   }
   state.onGround = _move.onGround;
   // Sprint is a ground state: the tick that leaves the ground (jump, ledge) ends it. A tactical
@@ -438,6 +478,9 @@ export function stepMovement(state, cmd, world, dt, out) {
       out.footstepKind = kind;
     }
   }
+
+  // ---- stamina ------------------------------------------------------------------------
+  stepStamina(state, spend, dt);
 
   // ---- crouch blend (eye height, hit zones) ---------------------------------------
   blendCrouch(state, dt);

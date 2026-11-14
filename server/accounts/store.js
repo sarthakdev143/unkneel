@@ -1,0 +1,417 @@
+// The accounts store: node:sqlite (DatabaseSync, built into Node >= 22.13)
+// behind a small synchronous interface, so a Postgres store can replace it
+// later without touching its callers. Every method is synchronous and keyed;
+// the prepared statements are made once and reused.
+//
+// openStore never throws: when node:sqlite cannot load, or the file cannot be
+// opened or migrated, it logs one warning and returns null, and the server
+// plays on in degraded mode (CONTRACT 6.7).
+
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { SILENT_LOG } from '../log.js';
+import { MIGRATIONS } from './migrations.js';
+
+/**
+ * @typedef {Object} ProfileRow
+ * @property {number} id
+ * @property {'guest'|'account'} kind
+ * @property {string|null} guestId
+ * @property {string|null} googleSub
+ * @property {string|null} email
+ * @property {string} name
+ * @property {number|null} mergedInto
+ * @property {number} createdAt
+ * @property {number} xp
+ * @property {number} heldXp
+ * @property {number} matches
+ * @property {number} humanMatches counted matches with another human (the guest's 3 lean matches read this)
+ * @property {number} wins
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} headshots
+ * @property {number} shots
+ * @property {number} hits
+ * @property {number} lastMatchDay
+ * @property {number} streakDays
+ * @property {number} lastLoginDay
+ * @property {number} sessionEpoch
+ * @property {string|null} referralCode
+ * @property {number|null} referredBy
+ * @property {number} leanUntil
+ * @property {number} supporter
+ * @property {Record<string, string>} equipped
+ * @property {any[]} loadouts
+ * @property {number} adsWatched
+ * @property {number} friendsSpent
+ */
+
+const PROFILE_FIELDS = [
+  'id', 'kind', 'guestId', 'googleSub', 'email', 'name', 'mergedInto', 'createdAt', 'xp', 'heldXp', 'matches', 'humanMatches', 'wins',
+  'kills', 'deaths', 'assists', 'headshots', 'shots', 'hits', 'lastMatchDay', 'streakDays', 'lastLoginDay', 'sessionEpoch',
+  'referralCode', 'referredBy', 'leanUntil', 'supporter', 'equipped', 'loadouts', 'adsWatched', 'friendsSpent',
+];
+const snake = (name) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+/** camelCase field -> column */
+const COLUMN = Object.freeze(Object.fromEntries(PROFILE_FIELDS.map((f) => [f, snake(f)])));
+const JSON_FIELDS = new Set(['equipped', 'loadouts']);
+
+function parseJson(text, fallback) {
+  try {
+    const v = JSON.parse(text);
+    return v && typeof v === 'object' ? v : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** @returns {ProfileRow|null} */
+function toProfile(r) {
+  if (!r) return null;
+  const out = /** @type {any} */ ({});
+  for (const f of PROFILE_FIELDS) out[f] = r[COLUMN[f]];
+  out.equipped = parseJson(r.equipped, {});
+  out.loadouts = parseJson(r.loadouts, []);
+  if (!Array.isArray(out.loadouts)) out.loadouts = [];
+  return out;
+}
+
+let sqliteModule = null;
+
+/**
+ * node:sqlite, loaded once. Node prints an ExperimentalWarning the first time
+ * it loads; that one warning (it carries no code: matched by its name and
+ * text) is kept out of the server log, every other warning passes (ruling A2).
+ */
+export function loadSqlite() {
+  if (!sqliteModule) {
+    sqliteModule = (async () => {
+      const original = process.emitWarning;
+      process.emitWarning = function filtered(warning, ...args) {
+        const type = typeof args[0] === 'string' ? args[0] : args[0] && args[0].type;
+        const name = type || (warning && warning.name);
+        const text = typeof warning === 'string' ? warning : warning && warning.message;
+        if (name === 'ExperimentalWarning' && /^SQLite\b/.test(String(text))) return undefined;
+        return original.call(this, warning, ...args);
+      };
+      try {
+        return await import('node:sqlite');
+      } finally {
+        process.emitWarning = original;
+      }
+    })();
+  }
+  return sqliteModule;
+}
+
+export class Store {
+  /** @param {any} db a DatabaseSync */
+  constructor(db) {
+    this.db = db;
+    /** Migrations applied by this open. */
+    this.applied = 0;
+    this._depth = 0;
+    /** @type {Map<string, any>} */
+    this._statements = new Map();
+  }
+
+  /** A prepared statement, made once per SQL text. */
+  _q(sql) {
+    let st = this._statements.get(sql);
+    if (!st) {
+      st = this.db.prepare(sql);
+      this._statements.set(sql, st);
+    }
+    return st;
+  }
+
+  /** Bring the schema up to the last migration, each in its own transaction. */
+  migrate() {
+    this.db.exec('CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)');
+    const done = new Set(this.db.prepare('SELECT version FROM migrations').all().map((r) => r.version));
+    for (const m of MIGRATIONS) {
+      if (done.has(m.version)) continue;
+      this.transaction(() => {
+        this.db.exec(m.sql);
+        this.db.prepare('INSERT INTO migrations (version, applied_at) VALUES (?, ?)').run(m.version, Date.now());
+      });
+      this.applied++;
+    }
+  }
+
+  /**
+   * Run `fn` in one transaction (BEGIN IMMEDIATE / COMMIT, ROLLBACK on a throw).
+   * A nested call runs inline, inside the outer transaction.
+   * @template T @param {() => T} fn @returns {T}
+   */
+  transaction(fn) {
+    if (this._depth > 0) return fn();
+    this.db.exec('BEGIN IMMEDIATE');
+    this._depth++;
+    try {
+      const out = fn();
+      this._depth--;
+      this.db.exec('COMMIT');
+      return out;
+    } catch (err) {
+      this._depth = 0;
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // the transaction is already gone
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Run `fn` so that a throw undoes only its own writes: a SAVEPOINT inside a running
+   * transaction (one player's record inside one match-end transaction), else a transaction.
+   * @template T @param {() => T} fn @returns {T}
+   */
+  savepoint(fn) {
+    if (this._depth === 0) return this.transaction(fn);
+    const name = `sp${this._depth}`;
+    this.db.exec(`SAVEPOINT ${name}`);
+    this._depth++;
+    try {
+      const out = fn();
+      this._depth--;
+      this.db.exec(`RELEASE ${name}`);
+      return out;
+    } catch (err) {
+      this._depth--;
+      try {
+        this.db.exec(`ROLLBACK TO ${name}`);
+        this.db.exec(`RELEASE ${name}`);
+      } catch {
+        // the outer transaction is gone too: its own catch rolls back
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * A transaction committed with synchronous=FULL (an fsync), for writes that must survive a
+   * power cut: money acknowledged to a payment provider, a sign-out. Back to NORMAL afterwards.
+   * Inside a running transaction it runs inline (the outer one decides).
+   * @template T @param {() => T} fn @returns {T}
+   */
+  durable(fn) {
+    if (this._depth > 0) return fn();
+    this.db.exec('PRAGMA synchronous = FULL');
+    try {
+      return this.transaction(fn);
+    } finally {
+      this.db.exec('PRAGMA synchronous = NORMAL');
+    }
+  }
+
+  close() {
+    this._statements.clear();
+    try {
+      this.db.close();
+    } catch {
+      // already closed
+    }
+  }
+
+  // ---------------------------------------------------------- profiles ---
+  /** @param {number} id @returns {ProfileRow|null} */
+  getProfile(id) {
+    return toProfile(this._q('SELECT * FROM profiles WHERE id = ?').get(id));
+  }
+
+  /** @param {string} guestId @returns {ProfileRow|null} */
+  getByGuest(guestId) {
+    return toProfile(this._q('SELECT * FROM profiles WHERE guest_id = ?').get(guestId));
+  }
+
+  /** @param {string} sub @returns {ProfileRow|null} */
+  getByGoogle(sub) {
+    return toProfile(this._q('SELECT * FROM profiles WHERE google_sub = ?').get(sub));
+  }
+
+  /** @param {string} code @returns {ProfileRow|null} */
+  getByReferralCode(code) {
+    return toProfile(this._q('SELECT * FROM profiles WHERE referral_code = ?').get(code));
+  }
+
+  /** Accounts (not guests) whose Google email is `email`. @returns {ProfileRow[]} */
+  accountsByEmail(email) {
+    return this._q("SELECT * FROM profiles WHERE email = ? AND kind = 'account' ORDER BY id").all(email).map(toProfile);
+  }
+
+  /** @param {string} guestId @param {number} now @returns {ProfileRow} */
+  createGuest(guestId, now) {
+    const r = this._q("INSERT INTO profiles (kind, guest_id, created_at) VALUES ('guest', ?, ?)").run(guestId, now);
+    return /** @type {ProfileRow} */ (this.getProfile(Number(r.lastInsertRowid)));
+  }
+
+  /**
+   * @param {{googleSub: string, email: string, name: string, now: number, referralCode: string|null, leanUntil: number, referredBy: number|null}} a
+   * @returns {ProfileRow}
+   */
+  createAccount({ googleSub, email, name, now, referralCode, leanUntil, referredBy }) {
+    const r = this._q(
+      "INSERT INTO profiles (kind, google_sub, email, name, created_at, referral_code, lean_until, referred_by) VALUES ('account', ?, ?, ?, ?, ?, ?, ?)",
+    ).run(googleSub, email, name || '', now, referralCode ?? null, leanUntil || 0, referredBy ?? null);
+    return /** @type {ProfileRow} */ (this.getProfile(Number(r.lastInsertRowid)));
+  }
+
+  /**
+   * @param {number} id @param {Partial<ProfileRow>} patch camelCase fields; `equipped` / `loadouts` are JSON-encoded
+   * @throws on an unknown field (or `id`)
+   */
+  updateProfile(id, patch) {
+    const keys = Object.keys(patch).sort();
+    if (keys.length === 0) return;
+    for (const k of keys) {
+      if (k === 'id' || !Object.prototype.hasOwnProperty.call(COLUMN, k)) throw new Error(`updateProfile: unknown field "${k}"`);
+    }
+    const sql = `UPDATE profiles SET ${keys.map((k) => `${COLUMN[k]} = ?`).join(', ')} WHERE id = ?`;
+    const values = keys.map((k) => (JSON_FIELDS.has(k) ? JSON.stringify(patch[k]) : patch[k] ?? null));
+    this._q(sql).run(...values, id);
+  }
+
+  // ------------------------------------------------------- weapon kills ---
+  /** @param {number} id @param {Record<string, number>} killsBy */
+  addWeaponKills(id, killsBy) {
+    const st = this._q('INSERT INTO weapon_kills (profile_id, weapon, kills) VALUES (?, ?, ?) ON CONFLICT (profile_id, weapon) DO UPDATE SET kills = kills + excluded.kills');
+    for (const [weapon, n] of Object.entries(killsBy)) if (n > 0) st.run(id, weapon, n);
+  }
+
+  /** @returns {Array<{weapon: string, kills: number}>} */
+  weaponKills(id) {
+    return this._q('SELECT weapon, kills FROM weapon_kills WHERE profile_id = ? ORDER BY kills DESC, weapon').all(id).map((r) => ({ weapon: r.weapon, kills: r.kills }));
+  }
+
+  // --------------------------------------------------------- challenges ---
+  /** @param {number} id @param {string[]} periodKeys */
+  getChallenges(id, periodKeys) {
+    const st = this._q('SELECT period_key, challenge_id, progress, done_at FROM challenges WHERE profile_id = ? AND period_key = ?');
+    const out = [];
+    for (const key of periodKeys) {
+      for (const r of st.all(id, key)) out.push({ periodKey: r.period_key, challengeId: r.challenge_id, progress: r.progress, doneAt: r.done_at });
+    }
+    return out;
+  }
+
+  setChallenge(id, periodKey, challengeId, progress, doneAt) {
+    this._q(
+      'INSERT INTO challenges (profile_id, period_key, challenge_id, progress, done_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (profile_id, period_key, challenge_id) DO UPDATE SET progress = excluded.progress, done_at = excluded.done_at',
+    ).run(id, periodKey, challengeId, progress, doneAt);
+  }
+
+  deleteChallenges(id) {
+    this._q('DELETE FROM challenges WHERE profile_id = ?').run(id);
+  }
+
+  // -------------------------------------------------------- housekeeping ---
+  /** Guests already merged into this account. @param {number} accountId */
+  countMergedInto(accountId) {
+    return Number(this._q('SELECT COUNT(*) AS n FROM profiles WHERE merged_into = ?').get(accountId).n);
+  }
+
+  /** Remove guest rows that never played (and were never merged) made before `beforeMs`. @returns {number} rows removed */
+  pruneGuests(beforeMs) {
+    return Number(this._q("DELETE FROM profiles WHERE kind = 'guest' AND merged_into IS NULL AND matches = 0 AND xp = 0 AND held_xp = 0 AND created_at < ?").run(beforeMs).changes);
+  }
+
+  /** Remove challenge rows of periods that started before `isoDate` (YYYY-MM-DD). @returns {number} rows removed */
+  pruneChallenges(isoDate) {
+    return Number(this._q('DELETE FROM challenges WHERE substr(period_key, 2) < ?').run(isoDate).changes);
+  }
+
+  // ---------------------------------------------------------- referrals ---
+  /** @returns {{inviteeId: number, inviterId: number, sharedMatches: number, qualifiedAt: number}|null} */
+  getReferral(inviteeId) {
+    const r = this._q('SELECT * FROM referrals WHERE invitee_id = ?').get(inviteeId);
+    return r ? { inviteeId: r.invitee_id, inviterId: r.inviter_id, sharedMatches: r.shared_matches, qualifiedAt: r.qualified_at } : null;
+  }
+
+  addReferral(inviteeId, inviterId) {
+    this._q('INSERT INTO referrals (invitee_id, inviter_id) VALUES (?, ?)').run(inviteeId, inviterId);
+  }
+
+  /** @param {number} inviteeId @param {{sharedMatches: number, qualifiedAt: number}} r */
+  updateReferral(inviteeId, { sharedMatches, qualifiedAt }) {
+    this._q('UPDATE referrals SET shared_matches = ?, qualified_at = ? WHERE invitee_id = ?').run(sharedMatches, qualifiedAt, inviteeId);
+  }
+
+  countQualified(inviterId) {
+    return this._q('SELECT COUNT(*) AS n FROM referrals WHERE inviter_id = ? AND qualified_at > 0').get(inviterId).n;
+  }
+
+  /** Friends not yet qualified. @returns {Array<{inviteeId: number, name: string, sharedMatches: number}>} */
+  pendingReferrals(inviterId) {
+    return this._q(
+      'SELECT r.invitee_id, p.name, r.shared_matches FROM referrals r JOIN profiles p ON p.id = r.invitee_id WHERE r.inviter_id = ? AND r.qualified_at = 0 ORDER BY r.invitee_id',
+    ).all(inviterId).map((r) => ({ inviteeId: r.invitee_id, name: r.name, sharedMatches: r.shared_matches }));
+  }
+
+  // ------------------------------------- grants, webhooks, pending support ---
+  /** @returns {boolean} false when (source, ref) was granted before */
+  addGrant(profileId, source, days, ref, now) {
+    return this._q('INSERT OR IGNORE INTO grants (profile_id, source, days, ref, created_at) VALUES (?, ?, ?, ?, ?)').run(profileId, source, days, ref, now).changes === 1;
+  }
+
+  /** @returns {boolean} false when the event was seen before */
+  markWebhook(provider, eventId, now) {
+    return this._q('INSERT OR IGNORE INTO webhook_events (provider, event_id, received_at) VALUES (?, ?, ?)').run(provider, eventId, now).changes === 1;
+  }
+
+  /** @returns {boolean} false when that ref is already held */
+  addPendingSupport(email, ref, days, now) {
+    return this._q('INSERT OR IGNORE INTO pending_support (email, ref, days, created_at) VALUES (?, ?, ?, ?)').run(email, ref, days, now).changes === 1;
+  }
+
+  /** The held support of one email, removed as it is returned. @returns {Array<{ref: string, days: number}>} */
+  takePendingSupport(email) {
+    return this.transaction(() => {
+      const rows = this._q('SELECT ref, days FROM pending_support WHERE email = ? ORDER BY id').all(email).map((r) => ({ ref: r.ref, days: r.days }));
+      if (rows.length > 0) this._q('DELETE FROM pending_support WHERE email = ?').run(email);
+      return rows;
+    });
+  }
+}
+
+/**
+ * @param {{file: string, log?: import('../log.js').Logger}} opts file is a path (its folder is created) or ':memory:'
+ * @returns {Promise<Store|null>} null (after one warning) when the store cannot be used
+ */
+export async function openStore({ file, log = SILENT_LOG }) {
+  let sqlite;
+  try {
+    sqlite = await loadSqlite();
+  } catch (err) {
+    log.warn(`accounts: node:sqlite is not available (${err && err.message}); playing without saved progress`);
+    return null;
+  }
+  let db = null;
+  try {
+    const memory = file === ':memory:';
+    if (!memory) mkdirSync(dirname(file), { recursive: true });
+    db = new sqlite.DatabaseSync(file);
+    if (!memory) {
+      db.exec('PRAGMA journal_mode = WAL');
+      // WAL + NORMAL: durable across a process crash, at most the last commits lost on a power cut;
+      // a commit costs ~0.1 ms instead of a ~7 ms fsync on the loop every room ticks on (I3).
+      db.exec('PRAGMA synchronous = NORMAL');
+      // Another writer (an operator's sqlite3 session) blocks a statement this long at most.
+      db.exec('PRAGMA busy_timeout = 100');
+    }
+    const store = new Store(db);
+    store.migrate();
+    return store;
+  } catch (err) {
+    try {
+      db?.close();
+    } catch {
+      // never opened
+    }
+    log.warn(`accounts: could not open the database ${file} (${err && err.message}); playing without saved progress`);
+    return null;
+  }
+}

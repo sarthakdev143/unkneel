@@ -216,6 +216,25 @@ export function heartbeat(hp, out) {
   return out;
 }
 
+/** Breathing is heard below this much stamina (CONTRACT 5.2 rule 13). */
+export const BREATH_FROM = 0.35;
+/**
+ * Breath level 0..1 and seconds between breaths for a stamina value: none from BREATH_FROM up
+ * (or for a missing pool), louder and quicker as the pool empties.
+ * @param {number} stamina 0..1 @param {{gain: number, interval: number}} out
+ */
+export function breathing(stamina, out) {
+  if (!(stamina < BREATH_FROM)) {
+    out.gain = 0;
+    out.interval = 1.6;
+    return out;
+  }
+  const k = 1 - Math.max(0, stamina) / BREATH_FROM;
+  out.gain = 0.3 + 0.6 * k;
+  out.interval = 1.5 - 0.65 * k;
+  return out;
+}
+
 /**
  * Shell shock from a close frag: muffle amount and seconds, or 0 beyond 10 m.
  * @param {{amount: number, seconds: number}} out

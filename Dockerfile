@@ -21,8 +21,11 @@ RUN npx vite build
 FROM ${NODE_IMAGE}
 # BREACHLINE_CONTAINER tells the server its own addresses mean nothing outside:
 # the log then points at the published port instead of a bridge address.
+# DATA_DIR holds the accounts database and the generated session secret: a volume, so
+# progress outlives the container (mount it, e.g. -v ./data:/app/data).
 ENV NODE_ENV=production \
     PORT=3000 \
+    DATA_DIR=/app/data \
     BREACHLINE_CONTAINER=1
 WORKDIR /app
 COPY package.json ./
@@ -32,6 +35,8 @@ COPY --from=build /app/node_modules/ws ./node_modules/ws
 COPY shared ./shared
 COPY server ./server
 COPY --from=build /app/dist ./dist
+RUN mkdir -p /app/data && chown node:node /app/data
+VOLUME ["/app/data"]
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \

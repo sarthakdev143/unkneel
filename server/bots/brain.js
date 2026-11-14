@@ -4,7 +4,7 @@
 // The bot knows the match only through BotMatchApi and acts only through its
 // buttons and view angles, exactly as a player does.
 
-import { BUTTON, MOVE, PHASE } from '../../shared/constants.js';
+import { BUTTON, PHASE } from '../../shared/constants.js';
 import { WEAPON_IDS, WEAPONS } from '../../shared/weapons.js';
 import { recoilKick, shotSeed } from '../../shared/ballistics.js';
 import { eyeHeight } from '../../shared/pose.js';
@@ -26,6 +26,10 @@ import { considerUtility, dodgeGrenades } from './grenade.js';
 /** Walking a route without getting anywhere for this long: drop everything and scramble free. */
 const WATCHDOG_S = 3;
 const WATCHDOG_MOVE = 0.9;
+/** A winded bot (CONTRACT 5.2 rule 13) walks until its stamina is back to this, not just to STAMINA_RESUME. */
+const BOT_SPRINT_RESUME = 0.6;
+/** A bot starts a tactical sprint with at least this much stamina. */
+const BOT_TAC_STAMINA = 0.5;
 
 const _kick = { pitch: 0, yaw: 0 };
 
@@ -152,6 +156,7 @@ export class Bot {
     this.glanceYaw = 0;
     this.sprintMood = true;
     this.tacMood = false;
+    this.catchBreath = false; // winded on this life's last run: walking until BOT_SPRINT_RESUME
     this.wanderYaw = this.out.yaw;
     this.wanderUntil = 0;
 
@@ -218,8 +223,9 @@ export class Bot {
     this.huntGaveUpAt = -1e9;
     this.glanceAt = now + 1500 + this.api.random() * 3000;
     this.sprintMood = this.api.random() < this.skill.sprint;
-    // Whether this life's runs use the tactical sprint (the sim rations it by its charge).
+    // Whether this life's runs use the tactical sprint (the sim rations it by its stamina).
     this.tacMood = this.api.random() < (this.skill.tacSprint ?? 0);
+    this.catchBreath = false;
     this.wanderYaw = me.yaw;
     this.wanderUntil = 0;
   }
@@ -395,17 +401,20 @@ export class Bot {
     const out = this.out;
     const yaw = this.aim.yaw;
     let b = this.buttons;
+    // Stamina (CONTRACT 5.2 rule 13): once winded, the bot catches its breath before it runs again.
+    if (me.winded) this.catchBreath = true;
+    else if (me.stamina >= BOT_SPRINT_RESUME) this.catchBreath = false;
     const move = moveButtons(this.motion, yaw, this.wishX, this.wishZ);
     b |= move;
     if (this.crouch) {
       // Never CROUCH and SPRINT together: that is a slide, and a slide does not steer.
       b |= BUTTON.CROUCH;
-    } else if (this.sprint && isForwardOnly(move) && (b & (BUTTON.FIRE | BUTTON.ADS)) === 0) {
+    } else if (this.sprint && !this.catchBreath && isForwardOnly(move) && (b & (BUTTON.FIRE | BUTTON.ADS)) === 0) {
       b |= BUTTON.SPRINT;
       // A run with nobody in sight: the tactical sprint, if this life has the mood for it. The sim
       // starts one on a press only (CONTRACT 5.2 rule 2): the bit goes up once the run is a sprint
-      // and the charge is full, stays up while it lasts, and drops when it ends.
-      if (this.tacMood && this.targetId === 0 && (me.tacSprinting || (me.sprinting && me.tacCharge >= MOVE.TAC_SPRINT_TIME))) b |= BUTTON.TAC_SPRINT;
+      // with BOT_TAC_STAMINA in the pool, stays up while it lasts, and drops when it ends.
+      if (this.tacMood && this.targetId === 0 && (me.tacSprinting || (me.sprinting && me.stamina >= BOT_TAC_STAMINA))) b |= BUTTON.TAC_SPRINT;
     }
     if (this.jump && (me.prevButtons & BUTTON.JUMP) === 0) b |= BUTTON.JUMP;
     out.buttons = b;
