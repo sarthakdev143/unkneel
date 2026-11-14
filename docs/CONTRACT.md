@@ -3834,7 +3834,8 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   drives straight out to full reach at the strike. A swing starts from whichever comes first of
   its flags (`PFLAG.MELEE`, + `PFLAG.STAB` for a stab, from its first tick, in view time) and its
   strike's `MELEE` event (with `kind`, ahead of the interpolated view); the other one pairs with
-  it. Back-to-back swings that keep the flags up are told apart by their events: such a swing
+  it (a V with the knife out shows as a slash until its event: it then goes on from the same
+  point of the swing on the quick melee's timing, never jumping back). Back-to-back swings that keep the flags up are told apart by their events: such a swing
   starts from its event with its wind-up hurried into about `INTERP_DELAY_MS` (never under 55 %
   of its own), so it is drawn back and strikes near when the view does. A view that appears mid
   swing does not start one.

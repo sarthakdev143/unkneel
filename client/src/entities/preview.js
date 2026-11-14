@@ -16,7 +16,7 @@
 // soldier, to check that planted feet do not slide), variant=back|front|side|crumple&mirror=1 (dead),
 // fade=<0..1> (corpse stipple), scan=1 (the realistic scan soldier, as in the game, instead of the
 // procedural one). The knife swings start 0.4 s into each loop: a stab draws back by 0.64 s and
-// strikes at 0.72 s, a slash is cocked at 0.46 s and strikes at 0.5 s (freeze= those).
+// strikes at 0.72 s, a slash is cocked at 0.44 s and strikes at 0.5 s (freeze= those).
 
 import * as THREE from 'three';
 import { PFLAG, TEAM, MOVE, MELEE_KIND } from '../../../shared/constants.js';

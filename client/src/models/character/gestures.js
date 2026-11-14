@@ -67,8 +67,8 @@ const AT_HOLD = [...K.grip, ...K.forearm, ...K.thumb, 0, 0];
  */
 const SLASH_KEYS = [
   [0, ...AT_HOLD, EASE_IO],
-  [0.55, 0.3, 0.04, -0.17, -0.15, 0.95, -0.25, 0.3, 0, 1, -0.3, 0.04, EASE_OUT],
-  [1, 0.03, -0.05, -0.5, -0.45, -0.15, -0.88, 0, 1, 0, 0.1, -0.06, EASE_IN],
+  [0.4, 0.29, 0.03, -0.2, -0.15, 0.95, -0.25, 0.3, 0, 1, -0.28, 0.04, EASE_OUT],
+  [1, 0.04, -0.05, -0.5, -0.45, -0.15, -0.88, 0, 1, 0, 0.1, -0.06, EASE_IO],
   [1.32, -0.17, -0.27, -0.33, -0.8, -0.35, -0.5, -0.3, 1, 0, 0.38, -0.08, EASE_OUT],
   [2, ...AT_HOLD, EASE_IO],
 ];
@@ -245,10 +245,20 @@ export class Gestures {
    */
   meleeStruck(kind, held) {
     const stab = kind === MELEE_KIND.STAB;
-    const strike = meleeParams(kind).strikeDelay;
+    const attack = meleeParams(kind);
+    const strike = attack.strikeDelay;
     if (this.meleeT >= 0 && this.meleeWait === WAIT_STRIKE && (this.meleeKind === MELEE_KIND.STAB) === stab) {
       this.meleeWait = WAIT_NONE;
-      this.meleeKind = kind;
+      if (kind !== this.meleeKind) {
+        // A V with the knife out looked like a slash on the flags: go on from the same point of the
+        // swing (its phase) on the quick melee's clock, so the hand never jumps back.
+        const was = meleeParams(this.meleeKind);
+        const t = this.swingT;
+        const phase = t < was.strikeDelay ? t / was.strikeDelay : 1 + (t - was.strikeDelay) / (was.swingTime - was.strikeDelay);
+        this.swingT = phase < 1 ? phase * strike : strike + (phase - 1) * (attack.swingTime - strike);
+        this.meleeT = this.swingT;
+        this.meleeKind = kind;
+      }
       this.meleeWind = strike;
       return;
     }

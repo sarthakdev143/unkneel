@@ -328,6 +328,34 @@ test('the knife: back-to-back stabs that look continuous on the flags are told a
   s.dispose();
 });
 
+test('V with the knife out: the flags show a slash until the quick event lands; the cut goes on, it never snaps back', () => {
+  const QK = meleeParams(MELEE_KIND.QUICK);
+  for (const lag of [0, 0.03, 0.085, 0.09]) {
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'knife' });
+    const { hold, track } = knifeTrack(s, {
+      seconds: QK.cooldown + 0.1,
+      flagsAt: (t) => (t < QK.cooldown ? PFLAG.MELEE : 0),
+      events: [{ at: lag, kind: MELEE_KIND.QUICK }],
+    });
+    const what = `event ${lag} s after the flags`;
+    const across = track.filter((e, k) => k > 0 && track[k - 1].p.x >= hold.x - 0.05 && e.p.x < hold.x - 0.05);
+    assert.equal(across.length, 1, `${what}: one cut`);
+    // From the cocked point (right) to the end of the follow-through (left) the hand only goes left.
+    const xs = track.map((e) => e.p.x);
+    const cocked = xs.indexOf(Math.max(...xs));
+    const through = xs.indexOf(Math.min(...xs));
+    assert.ok(cocked < through, `${what}: cocked right, then through to the left`);
+    for (let k = cocked + 1; k <= through; k++) assert.ok(xs[k] <= xs[k - 1] + 0.01, `${what}: the hand goes back right by ${(xs[k] - xs[k - 1]).toFixed(3)} m at ${track[k].t.toFixed(3)} s`);
+    let worst = 0;
+    for (let k = 1; k < track.length; k++) worst = Math.max(worst, track[k].p.distanceTo(track[k - 1].p));
+    assert.ok(worst < 0.3, `${what}: largest grip move in one frame ${worst.toFixed(3)} m`);
+    assert.equal(s.anchors.handL.children.filter((o) => o.visible).length, 0, `${what}: no second knife in the left hand`);
+    const end = track.find((e) => e.t >= QK.swingTime + 0.08);
+    assert.ok(end.p.distanceTo(hold) < 0.02, `${what}: back in the hold by the quick swingTime`);
+    s.dispose();
+  }
+});
+
 test('the quick melee (V) from a gun keeps its own gesture: the knife in the left hand, the gun in the right', () => {
   const QK = meleeParams(MELEE_KIND.QUICK);
   for (const kind of [MELEE_KIND.QUICK, undefined]) {
