@@ -101,6 +101,11 @@ Removing `tacCharge` is atomic. The sim, every reader (client tac request, bots)
   - `STAMINA_RESUME: 0.3`
 - Removes `TAC_SPRINT_TIME`, `TAC_RECHARGE_TIME` and `TAC_SPRINT_MIN`. `TAC_SPRINT_MULT` 1.2 and `TAC_SPRINT_OUT_MULT` 1.6 stay.
 - Produces three `PlayerState` fields in place of `tacCharge`, right after `tacSprinting`: `['stamina','n',1]`, `['staminaDelay','n',0]`, `['winded','b',false]`. The `self` wire grows from 69 to 71.
+- **Why `winded` is a field, not derived:** stamina 0.2 with `staminaDelay` 0 is reached two ways:
+  - by stopping a sprint at 20%, and then the player may sprint;
+  - by refilling from 0, and then the player may not.
+
+  `sprinting` cannot tell them apart, because jump, ADS, fire and reload all clear it. Prediction compares every field, so the flag must be on the wire.
 - Produces, in `movement.js` (module-private), `stepStamina(state: PlayerState, spend: number, dt: number): void`, run once at the end of every `stepMovement` path:
   - **spend > 0:** `stamina = max(0, stamina − spend)` (snapped), and `staminaDelay = STAMINA_DELAY`. On reaching 0, also `winded = true` and `tacSprinting = false`.
   - **else, `staminaDelay > 0`:** it counts down by `dt` (snapped).
@@ -159,11 +164,11 @@ Removing `tacCharge` is atomic. The sim, every reader (client tac request, bots)
     - `winded ⇒ stamina < STAMINA_RESUME`
     - `tacSprinting ⇒ stamina > 0`
     - `prev.winded && s.sprinting` is a failure (`a winded player sprinted`)
-  - `tests/netplay-prediction.test.js`, `'reconcile: a long sprint through winded and back replays the pool exactly'`:
-    - Run 720 cmds of `FORWARD|SPRINT` with `yaw = -Math.PI / 2 + i * 0.012` (it circles on testrange).
+  - `tests/netplay-prediction.test.js`, `'reconcile: a sprint into the winded edge replays the pool exactly'`. History is `CMD_RING` = 120 deep, so the disagreeing ack must be recent:
+    - Step `FORWARD|SPRINT` cmds with `yaw = -Math.PI / 2 + i * 0.012` (it circles on testrange) until the truth's `winded` first goes true, at cmd `F`. Then step 10 more cmds, so `N = F + 10`.
     - Ack every other tick, 3 to 14 ticks back, as in the existing replay test. Every ack is `IN_SYNC`.
-    - The truth shows `winded` going true and later false.
-    - Then ack `truth[k]` with `stamina += 0.05`, at the first `k` where `winded` flips to true. That is `CORRECTED`, the replay equals the straight run (`diffStateFields` empty), and `pred.stats.fields.stamina >= 1`.
+    - Then ack `N − 20` with `stamina −= 0.01`. That pool empties about 5 cmds earlier, so the replay itself crosses the winded edge.
+    - Expect `CORRECTED`, a replay equal to the straight run from that state (`diffStateFields` empty), and `pred.stats.fields.stamina >= 1`.
 - [ ] **Step 3: Run them and confirm they fail.**
   - Run: `node --test tests/sim-movement.test.js tests/sim-determinism.test.js tests/netplay-prediction.test.js tests/shared-protocol.test.js tests/shared-rules.test.js`
   - Expected: FAIL (`stamina` undefined, PROTOCOL 4).
@@ -206,7 +211,7 @@ Removing `tacCharge` is atomic. The sim, every reader (client tac request, bots)
 - [ ] **Step 6: Update the CONTRACT.**
   - §3: paste `shared/types.js`.
   - 4.1 "Versioning": "currently **5**: the stamina pool (`stamina`, `staminaDelay`, `winded` in `self`, replacing `tacCharge`); 4 was the melee press buffer; …".
-  - 4.5: regenerate the table. The total is 71.
+  - 4.5: regenerate the table from `PLAYER_STATE_FIELDS` with a throwaway script; never hand-edit it. Use three column groups, rows of `| k | \`name\` | \`kind\` |`, and `k–k+1` with an en dash for `n2`/`w2`. The total is 71.
   - 5.2 rule 2:
     - Add "not winded (rule 13)" to the sprint conditions.
     - Rewrite the tactical paragraph around the pool: start at `stamina ≥ STAMINA_TAC_MIN`; drain at `STAMINA_TAC_DRAIN` × the sprint rate, the airborne carry included; it ends when the pool empties.
@@ -249,6 +254,7 @@ Removing `tacCharge` is atomic. The sim, every reader (client tac request, bots)
   - The landing tick leaves it unchanged.
   - The first tick that starts on the ground reads it, then zeroes it.
   - `stepMantle` zeroes it on every tick: a climb is not airtime.
+- **Why `airTime` is a field, not derived:** no existing field measures time in the air. `fallPeakY` measures height, and a jump up onto 1.0 m cover is airborne for about 0.4 s yet lands only a few centimetres below its peak, at about 1 m/s. Only a timer gets the spec's "> 0.15 s" right for it.
 - Produces these numbers, which Task 3 consumes: a flat jump lands at about 7.43 m/s `out.landSpeed`, after 37 ticks of motion (36 ticks ending airborne). A sprint jump covers 4.26 m (was 4.49), a slide jump 5.55 m (was 5.85). A 9 m/s "hard" landing now comes from a 1.56 m drop (was 2.03 m).
 
 - [ ] **Step 1: Write the failing tests** in `tests/sim-movement.test.js`.
@@ -296,7 +302,7 @@ Removing `tacCharge` is atomic. The sim, every reader (client tac request, bots)
 - [ ] **Step 4: Update the CONTRACT.**
   - §3: paste `shared/types.js`.
   - 4.1 "Versioning": add `airTime` to the protocol-5 sentence.
-  - 4.5: regenerate the table. The total is 72.
+  - 4.5: regenerate the table from `PLAYER_STATE_FIELDS`, in the same format as Task 1 (three column groups, an en dash for 2-wide kinds). The total is 72.
   - 5.2 rule 5: the landing exemption.
   - 5.2 rule 7: the fall multiplier, "the apex is unchanged: 1.034 m", 37 ticks of flight on flat ground, the sprint-jump distance 4.26 m and the slide-jump distance 5.55 m.
   - 5.2 rule 9: the slow-down, its airtime gate, and "never on step-up, snap or mantle".
@@ -306,8 +312,11 @@ Removing `tacCharge` is atomic. The sim, every reader (client tac request, bots)
   - Run: `node --test tests/sim-movement.test.js tests/sim-determinism.test.js tests/shared-reach.test.js tests/map-*.test.js tests/bots-nav.test.js tests/bots-brain.test.js tests/integration-botmatch.test.js tests/shared-contract.test.js`, then `npm test`.
   - Expected: all PASS.
   - `jumpClosure` in `shared-reach.test.js` stays as it is. Its symmetric `flight()` is an upper bound on the new, shorter arc, so the containment tests stay valid. Say so in the commit body.
-  - Mutation check: drop the `landedFrom` exemption and watch the Bulwark test fail. Use `<=` for the airtime gate and watch the 9-tick case fail.
-- [ ] **Step 6: Commit.** Message: `Movement weight: gravity x1.3 while falling (apex unchanged), landing x0.82 after >0.15 s airborne, airTime on the wire; SIM_REVISION 3`.
+  - A failing reach, map, nav or bot test is a finding to report, with the failing case. Never widen a threshold or an allowance (`GAP_TOP`, tick windows) to make it pass.
+  - Mutation checks:
+    - Drop the `landedFrom` exemption and watch the Bulwark test fail.
+    - Remove the airtime gate (slow every landing) and watch the 9-tick case fail.
+- [ ] **Step 6: Commit.** Message: `Movement weight: gravity x1.3 while falling (apex unchanged), landing x0.82 after >0.15 s airborne, airTime on the wire; SIM_REVISION 3`. Tasks 1 and 2 reach `main` together. They share protocol 5, and the `self` layout moves from 71 to 72 between them; `BUILD_ID` turns away a stale client either way.
 
 ### Task 3: Camera and gun weight (client)
 
@@ -446,7 +455,7 @@ Removing `tacCharge` is atomic. The sim, every reader (client tac request, bots)
   - `.is-full` has `opacity: 0` with `transition: opacity 600ms 450ms`; otherwise `opacity: 1` with a 150 ms transition.
 - Produces viewer ids `hud:stamina` and `hud:stamina:winded`:
   - A pinned `getLocalState`, as the `hints` scenes do.
-  - `hud:stamina` loops over 12 s: it drains 1 → 0 over 3 s, sits winded at 0 for 0.9 s, refills at the walking rate (winded until 0.3), then holds full so the bar fades.
+  - `hud:stamina` loops over 12 s. It drains 1 → 0 over 3 s and sits winded at 0 for 0.9 s. It then refills at the walking rate, empty to full in 6.5 s, staying winded until 0.3. The last 1.6 s it holds full, so the bar fades.
   - `hud:stamina:winded` is pinned at `stamina 0.15, winded true`.
 
 - [ ] **Step 1: Write the failing test.** In `tests/hud-widgets.test.js`, add `'stamina: a slim bar under health, hidden while full, filled to the predicted stamina, amber while winded'`:
@@ -463,6 +472,7 @@ Removing `tacCharge` is atomic. The sim, every reader (client tac request, bots)
 - [ ] **Step 3: Implement `stamina.js`, the vitals mount, the CSS and the two preview scenes.**
 - [ ] **Step 4: Run the tests and confirm they pass.** Then run `npm test`. The steady-state test `'a steady state writes nothing …'` must still pass.
 - [ ] **Step 5: Check it visually (recipe V).**
+  - On this Windows machine, `tools/shot.mjs` finds no Chromium by itself: set `CHROME_BIN` to a local `chrome.exe` first. If none is available, open the same viewer URLs in a browser instead.
   - Start `PORT=<port> VITE_PORT=<vport> npx vite --port <vport> --strictPort` in the background.
   - Run `node tools/shot.mjs "http://localhost:<vport>/dev/viewer.html?asset=hud:stamina" .shots/stamina/bar.png --waitFor="window.__viewer && (window.__viewer.ready || window.__viewer.error)" --shots=6 --interval=2000 --timeout=120000`.
   - Then shoot `hud:stamina:winded`, and `hud:stamina&backdrop=light`.
@@ -478,6 +488,8 @@ Removing `tacCharge` is atomic. The sim, every reader (client tac request, bots)
 
 **Files:**
 - None, unless a check fails. A failure is fixed in the task that owns the code, with a test first.
+- `tools/simparity.mjs` and `tools/shot.mjs` need `CHROME_BIN` set to a local `chrome.exe` on this Windows machine.
+- A failing reach, map, nav or parity result is reported, never loosened.
 
 - [ ] **Step 1: Run the full suite.**
   - Run: `npm test`
