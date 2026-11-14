@@ -3111,7 +3111,9 @@ whether one has a body now). A match that is bots-only from the start shows no t
   nothing until the next one. `leanFrozen` goes back to `null` when the match that froze it (`conn.leanFrozenMatch`) records that player,
   when `Match.removePlayer` removes it, when it leaves its room (`Room.removePlayer`, `evictAll`) and
   when the room returns to the lobby. `profile.access.lean` reports the frozen value while there is
-  one, so no profile push contradicts what the match enforces.
+  one, so no profile push contradicts what the match enforces. A human joining a running match is
+  seated (and so frozen) before the `roomState` that announces it goes out, as at match start, so
+  its first `roomState.lean` is the value `runCmd` masks with.
 - **The hook.** `server/entitlements.js` (owned by the lean batch) exports `leanAllowed(roomPlayer)`
   (true only when the installed policy returns exactly `true`; a throwing policy is false) and
   `setLeanPolicy(policy | null)` (null = everyone may lean). `startServer` with accounts calls

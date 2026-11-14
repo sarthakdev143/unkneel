@@ -198,12 +198,12 @@ export class Room {
     if (!this.hostId) this.hostId = record.id;
     this.lastActivityAt = now;
     this.syncBots();
-    this.broadcastState();
+    // Into a running match before the roster goes out: addPlayer freezes the newcomer's peek & fire
+    // access (accounts), so the roomState.lean it is sent is the value runCmd masks with.
     const match = this.openMatch();
-    if (match) {
-      match.addPlayer(record);
-      conn.sendMsg(S2C.MATCH_START, { match: match.getInfo() });
-    }
+    if (match) match.addPlayer(record);
+    this.broadcastState();
+    if (match) conn.sendMsg(S2C.MATCH_START, { match: match.getInfo() });
     if (announce) this.systemChat(`${record.name} joined`);
     if (!first) this._tellSchedule(conn, now);
     this.log(`"${record.name}" joined as #${record.id} (${this._census()})`);

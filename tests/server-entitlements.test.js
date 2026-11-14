@@ -75,6 +75,37 @@ test('lean access: held lean bits that are refused are not fresh input on every 
   }
 });
 
+test('lean access: a mid-match joiner is told the access the match froze for it, never a live answer that already changed', needsSim, () => {
+  const h = live();
+  // An accounts stand-in: the freeze in match.addPlayer asks leanAllowed, and here the access window
+  // ends at exactly that moment. The policy reads the frozen value first, else the live one (as
+  // server/accounts/entitlements.js installLeanPolicy does).
+  let open = true;
+  h.manager.accounts = {
+    leanAllowed() {
+      open = false;
+      return false;
+    },
+    liveChallenges: () => null,
+    bindHello: () => ({}),
+    sendProfile() {},
+    config: () => ({}),
+    recordMatch() {},
+    wallNow: () => 0,
+  };
+  try {
+    setLeanPolicy((rp) => !!rp && (rp.isBot || !rp.conn || (rp.conn.leanFrozen ?? open) === true));
+    const c = h.join('Late One', { loaded: false });
+    const record = h.room.players.get(c.id);
+    assert.equal(record.conn.leanFrozen, false, 'the match froze the access at the join');
+    assert.equal(c.lean, leanAllowed(record), 'the roomState it was sent says what the cmd mask will do');
+    assert.equal(c.lean, false);
+  } finally {
+    h.manager.accounts = null;
+    setLeanPolicy(null);
+  }
+});
+
 test('lean access: a policy that throws or answers anything but true locks the lean and never breaks the tick', needsSim, () => {
   const rp = { id: 1, isBot: false, conn: null };
   const logged = [];
