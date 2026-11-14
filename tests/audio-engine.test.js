@@ -13,7 +13,7 @@ import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring } from '../client/src/audio/wiring.js';
 import { createAudio } from '../client/src/audio/index.js';
 import {
-  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT, pumpDelay,
+  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT, pumpDelay, reloadTimeline,
 } from '../client/src/audio/mix.js';
 
 /** A graph that records what it is asked to start instead of making sound. */
@@ -32,6 +32,10 @@ function fakeGraph() {
     },
     releaseGroup(group, at, fade, except) {
       g.released.push({ group, at, fade, except });
+    },
+    /** Like the graph's: a voice of the group not started by `at` never sounds. */
+    dropPending(group, at) {
+      for (const s of g.started) if (s.group === group && s.when > at) s.dropped = true;
     },
     releaseAll(fade) {
       g.released.push({ all: true, fade });
@@ -351,6 +355,43 @@ test('wiring: local reload follows the stage events; cancel silences what was qu
   assert.ok(w.player.queued() >= 1);
   w.events.emit(EV.LOCAL_RELOAD, { stage: 'cancel', weaponId: 'kr7', empty: false, shell: false });
   assert.equal(w.player.queued(), 0);
+});
+
+test('wiring: a trigger cut silences the reload sounds still to come, even those the graph already holds', () => {
+  // The player hands a cue to the graph up to its look-ahead early, so a cut just before a beat
+  // finds that beat's sound scheduled on a strip, not queued. The bulwark's belt:lay, cut 30 ms
+  // before it sounds: it must not play. The seat that already sounds rings on.
+  const w = wire();
+  const def = WEAPONS.bulwark;
+  const cues = reloadTimeline(def, false);
+  const A = def.reloadAmmoAt;
+  const lay = cues.find((c) => c.id === 'belt:lay');
+  const t0 = w.graph.ac.currentTime;
+  w.events.emit(EV.LOCAL_RELOAD, { stage: 'start', weaponId: 'bulwark', empty: false, shell: false });
+  const step = (to) => {
+    for (let t = w.graph.ac.currentTime; t <= to + 1e-9; t += 1 / 60) {
+      w.graph.ac.currentTime = Math.min(t, to);
+      w.player.update();
+    }
+    w.graph.ac.currentTime = to;
+    w.player.update();
+  };
+  step(t0 + A);
+  w.events.emit(EV.LOCAL_RELOAD, { stage: 'insert', weaponId: 'bulwark', empty: false, shell: false });
+  const seat = w.graph.started.at(-1);
+  assert.equal(idOf(w.bank, seat), 'belt:box_on', 'the box seats on the insert');
+  step(t0 + lay.t - 0.03);
+  const held = w.graph.started.find((s) => idOf(w.bank, s) === 'belt:lay');
+  assert.ok(held && held.when > w.graph.ac.currentTime, 'belt:lay is already on the graph, due in 30 ms');
+  w.events.emit(EV.LOCAL_RELOAD, { stage: 'end', weaponId: 'bulwark', empty: false, shell: false });
+  for (const s of w.graph.started) {
+    if (s.group !== GROUP.RELOAD_LOCAL) continue;
+    const name = idOf(w.bank, s);
+    if (s.when > w.graph.ac.currentTime) assert.ok(s.dropped, `${name}, due after the cut, never sounds`);
+    else assert.ok(!s.dropped, `${name}, sounding at the cut, rings on`);
+  }
+  assert.ok(!seat.dropped, 'the seat rings on');
+  assert.equal(w.player.queued(), 0, 'and nothing is left queued');
 });
 
 test('wiring: shell reloads insert on every event and pump once when the tube was empty', () => {

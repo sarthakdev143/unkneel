@@ -463,6 +463,25 @@ export function createGraph(ac, opts = {}) {
       }
     },
 
+    /**
+     * Stop every voice of a group that has not started by `at`: it is never heard. What already
+     * sounds plays on (a reload cut by the trigger: the seat rings out, the rest never comes).
+     */
+    dropPending(group, at) {
+      if (!group) return;
+      for (let i = 0; i < voices.length; i++) {
+        const v = voices[i];
+        if (!v.active || v.group !== group || v.startTime <= at) continue;
+        // Its level was set for its start: take that back, and stop the source before it plays.
+        v.vol.gain.cancelScheduledValues(at);
+        stopSource(v.src, at);
+        v.active = false;
+        v.group = 0;
+        v.src = null;
+        v.endTime = at;
+      }
+    },
+
     /** Fade out every one-shot (muting: nothing may be left to finish when sound comes back). */
     releaseAll(fade = 0.05) {
       const t = ac.currentTime;

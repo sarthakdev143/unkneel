@@ -218,6 +218,17 @@ export function createPlayer(deps) {
       if (!queuedOnly) graph.releaseGroup(group, ac.currentTime, fade);
     },
 
+    /**
+     * Cut a group short: its queued cues are dropped, and so are the ones already handed to the
+     * graph (up to the look-ahead early) that have not started; what already sounds plays on.
+     */
+    cutGroup(group) {
+      for (let i = qCount - 1; i >= 0; i--) {
+        if (qGroup[i] === group) this.dropQueued(i);
+      }
+      graph.dropPending(group, ac.currentTime);
+    },
+
     dropQueued(i) {
       const last = --qCount;
       if (i !== last) {

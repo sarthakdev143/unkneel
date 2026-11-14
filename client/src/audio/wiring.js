@@ -233,8 +233,9 @@ export function createWiring(deps) {
         }
       }
     } else if (ev.stage === 'end') {
-      // a reload ended early by the trigger: what has not started yet never plays
-      player.cancelGroup(GROUP.RELOAD_LOCAL, 0, true);
+      // A reload ended early by the trigger: what has not started yet never plays, whether still
+      // queued or already on the graph; a seat that sounds rings on.
+      player.cutGroup(GROUP.RELOAD_LOCAL);
     } else if (ev.stage === 'cancel') {
       player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05, ev.shell);
     }

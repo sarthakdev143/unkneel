@@ -160,6 +160,25 @@ test('graph: releasing fades, releaseAll silences every one-shot', () => {
   assert.equal(graph.activeCount(), 0);
 });
 
+test('graph: dropping a group\'s pending voices stops what has not started, and leaves what sounds', () => {
+  const { ac, graph, buffer } = rig();
+  ac.currentTime = 1;
+  const ringing = graph.start(buffer(0.6), 'foley', 1, 0.5, 1, 22000, 0, 4, false, 0, 0, 0, 7);
+  const due = graph.start(buffer(0.3), 'foley', 1.04, 0.5, 1, 22000, 0, 4, false, 0, 0, 0, 7);
+  const other = graph.start(buffer(0.3), 'foley', 1.04, 0.5, 1, 22000, 0, 4, false, 0, 0, 0, 9);
+  const [sRinging, sDue, sOther] = ac.sources.slice(-3);
+  const ringingStop = sRinging.stoppedAt;
+  const otherStop = sOther.stoppedAt;
+  ac.currentTime = 1.01;
+  graph.dropPending(7, 1.01);
+  assert.ok(sDue.stoppedAt !== null && sDue.stoppedAt < sDue.startedAt, `the pending voice stops before it starts: never heard (${sDue.stoppedAt} vs ${sDue.startedAt})`);
+  assert.equal(sRinging.stoppedAt, ringingStop, 'the sounding one rings on');
+  assert.equal(sOther.stoppedAt, otherStop, 'another group is untouched');
+  assert.equal(graph.voices[ringing].active, true);
+  assert.equal(graph.voices[due].active, false, 'its strip is free');
+  assert.equal(graph.voices[other].active, true);
+});
+
 /** A minimal ctx around the real engine, on the fake context. */
 function engine(store = {}) {
   const events = createEventBus({ onError: (err) => { throw err; } });
