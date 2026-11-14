@@ -91,6 +91,10 @@ export function createMatchPlayer(match, roomPlayer) {
     live: null,
     /** @type {Record<string, number>} challenge id -> progress last sent in a tick */
     liveSent: {},
+    /** Live-phase ms this human had a body (sampled once a second, ruling A5). */
+    liveMs: 0,
+    /** Of those, the ms another human (a different person) with a body was in the match too. */
+    companyMs: 0,
   };
 }
 

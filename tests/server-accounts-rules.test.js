@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  XP, BOTS_ONLY_XP_FACTOR, COUNTED_MATCH_MIN_MS, CHALLENGES, utcDay, periods, touchStreak, streakBonus, drawChallenges, metricValue, scoreMatch,
+  XP, BOTS_ONLY_XP_FACTOR, BOTS_ONLY_EXEMPT_MATCHES, COUNTED_MATCH_MIN_MS, CHALLENGES, utcDay, periods, touchStreak, streakBonus, drawChallenges, metricValue, scoreMatch,
 } from '../server/accounts/rules.js';
 
 const DAY = 86400000;
@@ -88,15 +88,36 @@ test('scoreMatch: a bots-only match pays x0.25 and never counts for first-of-day
   const today = utcDay(NOV14_NOON);
   const def = byId('d_kills');
   const r = scoreMatch({
-    row: row({ streakDays: 4, lastMatchDay: today - 1 }), tally: tally({ kills: 12, assists: 3, won: true, botsOnly: true }), wallMs: NOV14_NOON,
+    row: row({ streakDays: 4, lastMatchDay: today - 1, matches: BOTS_ONLY_EXEMPT_MATCHES }), tally: tally({ kills: 12, assists: 3, won: true, botsOnly: true }), wallMs: NOV14_NOON,
     challenges: [{ def, periodKey: 'd2026-11-14', progress: 24, done: false }],
   });
   assert.equal(BOTS_ONLY_XP_FACTOR, 0.25);
+  assert.equal(r.xpFactor, 0.25);
   assert.deepEqual(r.lines.map((l) => [l.key, l.xp]), [['kills', 300], ['assists', 30], ['win', 125], ['complete', 63]]);
   assert.equal(r.xpGain, 518);
   assert.equal(r.firstOfDay, false);
   assert.equal(r.lastMatchDay, today - 1, 'the first-of-day bonus waits for a match with people');
   assert.deepEqual(r.challengeUpdates, []);
+});
+
+test('scoreMatch: a player\'s first BOTS_ONLY_EXEMPT_MATCHES counted matches are exempt from the bots-only x0.25, and still never count for first-of-day or challenges (ruling A4)', () => {
+  assert.equal(BOTS_ONLY_EXEMPT_MATCHES, 3);
+  const today = utcDay(NOV14_NOON);
+  const def = byId('d_kills');
+  const play = (matches, counted = true) => scoreMatch({
+    row: row({ lastMatchDay: today - 1, matches }), tally: tally({ kills: 12, assists: 3, won: true, botsOnly: true, counted }), wallMs: NOV14_NOON,
+    challenges: [{ def, periodKey: 'd2026-11-14', progress: 24, done: false }],
+  });
+  for (const matches of [0, 1, 2]) {
+    const r = play(matches);
+    assert.equal(r.xpFactor, 1, `counted match ${matches + 1}`);
+    assert.deepEqual(r.lines.map((l) => [l.key, l.xp]), [['kills', 1200], ['assists', 120], ['win', 500], ['complete', 250]]);
+    assert.equal(r.firstOfDay, false);
+    assert.deepEqual(r.challengeUpdates, []);
+  }
+  assert.equal(play(3).xpFactor, 0.25, 'the 4th counted match pays x0.25');
+  assert.equal(play(0, false).xpFactor, 0.25, 'an uncounted match is not one of the three');
+  assert.equal(scoreMatch({ row: row(), tally: tally({ kills: 1 }), wallMs: NOV14_NOON, challenges: [] }).xpFactor, 1, 'a match with people pays in full');
 });
 
 test('drawChallenges: 3 distinct dailies and 2 distinct weeklies, identical for the same (profile, period), different across ≥ 8 of 10 profiles', () => {

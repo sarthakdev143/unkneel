@@ -309,6 +309,7 @@ export function createAccounts({
         matchId: report.matchId,
         counted,
         botsOnly: !!tally.botsOnly,
+        xpFactor: score.xpFactor,
         lines: score.lines,
         xpBefore: row.xp,
         xpAfter,

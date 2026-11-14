@@ -282,11 +282,13 @@ test('live and record: alone with bots, kills tick nothing and the match pays x0
   h.drain();
   assert.deepEqual(a.ticks, [], 'no live tick in a bots-only match');
   age(h, 130000);
-  t.accounts.ensureProfile(a.conn);
+  // Past the first three counted matches, which pay in full (ruling A4).
+  t.store.updateProfile(t.accounts.ensureProfile(a.conn), { matches: 3 });
   const before = row(t, a);
   await finish(h);
   const p = progressOf(a);
   assert.equal(p.botsOnly, true);
+  assert.equal(p.xpFactor, 0.25);
   assert.equal(p.lines.find((l) => l.key === 'kills').xp, 25);
   assert.ok(!p.lines.some((l) => l.key === 'firstOfDay' || l.key === 'challenge'));
   assert.ok(p.challenges.every((c) => c.after === c.before));
@@ -326,14 +328,39 @@ test('report: two sockets of one guest are still one human (bots only); two gues
   const two = buildMatchReport(h.match, t.clock.now);
   assert.equal(two.players.length, 2);
   assert.ok(two.players.every((pl) => pl.tally.botsOnly === false));
-  // b's socket turns out to be a second tab of a's guest.
+  // b's socket turns out to be a second tab of a's guest: from now on neither has company.
   const token = t.accounts.bindHello({ id: -1, sessionProfileId: 0, sendMsg() {} }).guestToken;
   t.accounts.bindHello(a.conn, token);
   t.accounts.bindHello(b.conn, token);
+  for (const c of [a, b]) Object.assign(h.player(c), { liveMs: 0, companyMs: 0 });
+  h.run(2.5);
   const one = buildMatchReport(h.match, t.clock.now);
   assert.ok(one.players.every((pl) => pl.tally.botsOnly === true));
   assert.equal(one.wallMs, t.clock.now);
   assert.equal(one.endedAt, h.match.time);
+});
+
+test('report: bots only is decided by presence, not at the end: other humans with the player for less than half of its own live time (ruling A5)', async () => {
+  const { t, h } = await setup({ humans: 2 });
+  const [a, b] = h.clients;
+  const pa = h.player(a);
+  Object.assign(pa, { liveMs: 0, companyMs: 0 });
+  h.run(4);
+  assert.ok(pa.liveMs >= 3000 && pa.companyMs === pa.liveMs, `sampled together (${pa.companyMs} / ${pa.liveMs})`);
+  b.send('leaveRoom');
+  h.run(2);
+  const mate = (r) => r.players.find((pl) => pl.id === a.id).tally.botsOnly;
+  assert.equal(mate(buildMatchReport(h.match, t.clock.now)), false, 'the partner left seconds before the end: not bots only');
+  h.run(6);
+  assert.ok(pa.companyMs * 2 < pa.liveMs, `alone for most of it now (${pa.companyMs} / ${pa.liveMs})`);
+  assert.equal(mate(buildMatchReport(h.match, t.clock.now)), true);
+  assert.equal(h.match.phase, PHASE.LIVE, 'no forfeit yet');
+  // Bots are not company, and a body is needed to be counted.
+  const { h: solo } = await setup({ humans: 1, settings: { botCount: 2, mode: 'ffa' } });
+  const ps = solo.player(solo.clients[0]);
+  solo.run(2);
+  assert.ok(ps.liveMs > 0);
+  assert.equal(ps.companyMs, 0);
 });
 
 test('recordMatch: a throwing store logs once, sends nothing, and the room still returns to the lobby on time', async () => {

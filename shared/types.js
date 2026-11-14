@@ -1146,7 +1146,7 @@
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
- * @property {boolean} botsOnly  the only human in the match: XP x0.25, never counts for first-of-day, challenges, lean or referrals
+ * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25 after its first 3 counted matches (A4), never counts for first-of-day, challenges, lean or referrals
  */
 /**
  * One line of the post-match XP breakdown.
@@ -1225,7 +1225,8 @@
  * @typedef {Object} MatchProgress
  * @property {number} matchId
  * @property {boolean} counted
- * @property {boolean} botsOnly   the player was the only human: every line is x0.25
+ * @property {boolean} botsOnly   other humans were with the player for less than half of its live time (ruling A5)
+ * @property {number} xpFactor     what every XP line was multiplied by: 0.25 for bots only, 1 otherwise (and for a player's first 3 counted matches, ruling A4)
  * @property {XpLine[]} lines
  * @property {number} xpBefore
  * @property {number} xpAfter

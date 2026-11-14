@@ -28,6 +28,12 @@ export const COUNTED_MATCH_MIN_MS = 120000;
  * challenges, the guest's lean matches or referrals (ruling A1).
  */
 export const BOTS_ONLY_XP_FACTOR = 0.25;
+/**
+ * A player's first counted matches pay in full even with bots only (ruling A4: a new player's
+ * first Quick Play, which bots fill, must fill the XP bar). They still never count for first-of-day,
+ * challenges, the guest's lean matches or referrals.
+ */
+export const BOTS_ONLY_EXEMPT_MATCHES = 3;
 
 const DAY_MS = 86400000;
 
@@ -159,16 +165,19 @@ export function advance(def, before, value) {
 
 /**
  * Everything one match earns one player.
- * @param {{row: {kind: string, lastMatchDay: number, streakDays: number}, tally: MatchTally, wallMs: number,
+ * @param {{row: {kind: string, lastMatchDay: number, streakDays: number, matches?: number}, tally: MatchTally, wallMs: number,
  *   challenges: Array<{def: ChallengeDef, periodKey: string, progress: number, done: boolean}>}} input
  *   wallMs = the END of the match: it picks the day and the challenge periods
- * @returns {{lines: XpLine[], xpGain: number, heldGain: number, firstOfDay: boolean, lastMatchDay: number,
+ * @returns {{lines: XpLine[], xpGain: number, heldGain: number, xpFactor: number, firstOfDay: boolean, lastMatchDay: number,
  *   challengeUpdates: Array<{def: ChallengeDef, periodKey: string, before: number, after: number, done: boolean, completedNow: boolean}>}}
  */
 export function scoreMatch({ row, tally, wallMs, challenges }) {
   const today = utcDay(wallMs);
   const botsOnly = !!tally.botsOnly;
-  const scale = (xp) => (botsOnly ? Math.round(xp * BOTS_ONLY_XP_FACTOR) : xp);
+  // Ruling A4: the first counted matches pay in full, bots only or not.
+  const exempt = tally.counted && (row.matches || 0) < BOTS_ONLY_EXEMPT_MATCHES;
+  const xpFactor = botsOnly && !exempt ? BOTS_ONLY_XP_FACTOR : 1;
+  const scale = (xp) => (xpFactor === 1 ? xp : Math.round(xp * xpFactor));
   const guest = row.kind === 'guest';
   /** @type {XpLine[]} */
   const lines = [];
@@ -201,5 +210,5 @@ export function scoreMatch({ row, tally, wallMs, challenges }) {
     if (l.held) heldGain += l.xp;
     else xpGain += l.xp;
   }
-  return { lines, xpGain, heldGain, firstOfDay, lastMatchDay: tally.counted && !botsOnly ? today : row.lastMatchDay, challengeUpdates };
+  return { lines, xpGain, heldGain, xpFactor, firstOfDay, lastMatchDay: tally.counted && !botsOnly ? today : row.lastMatchDay, challengeUpdates };
 }

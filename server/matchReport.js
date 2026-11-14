@@ -22,6 +22,29 @@ function personKey(conn) {
 }
 
 /**
+ * Once a second of live play: every human with a body adds `ms` to its live time, and to its
+ * company time when another person (not a second tab of itself) has a body too (ruling A5).
+ * @param {import('./match.js').Match} match @param {number} ms
+ */
+export function samplePresence(match, ms) {
+  const order = match.order;
+  for (let i = 0; i < order.length; i++) {
+    const p = order[i];
+    if (p.brain || !p.hasEntity || !p.room.conn) continue;
+    p.liveMs += ms;
+    const me = personKey(p.room.conn);
+    for (let k = 0; k < order.length; k++) {
+      const o = order[k];
+      if (o === p || o.brain || !o.hasEntity || !o.room.conn) continue;
+      if (personKey(o.room.conn) !== me) {
+        p.companyMs += ms;
+        break;
+      }
+    }
+  }
+}
+
+/**
  * @param {import('./match.js').Match} match a match that has just entered POST (match.result is set)
  * @param {number} wallMs
  * @returns {MatchReport}
@@ -49,8 +72,12 @@ export function buildMatchReport(match, wallMs) {
       },
     });
   }
-  // Ruling A1: fewer than two different people with a body = a match against bots.
-  const botsOnly = people.size < 2;
-  for (const pl of players) pl.tally.botsOnly = botsOnly;
+  // Ruling A5: bots only = other people were with this player for less than half of its own live
+  // time. Without a single sample (a stay under a second) it falls back to who has a body now.
+  const nobodyNow = people.size < 2;
+  for (const pl of players) {
+    const p = match.players.get(pl.id);
+    pl.tally.botsOnly = p && p.liveMs > 0 ? p.companyMs * 2 < p.liveMs : nobodyNow;
+  }
   return { matchId: match.matchId, endedAt: match.time, wallMs, players };
 }

@@ -1511,7 +1511,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
- * @property {boolean} botsOnly  the only human in the match: XP x0.25, never counts for first-of-day, challenges, lean or referrals
+ * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25 after its first 3 counted matches (A4), never counts for first-of-day, challenges, lean or referrals
  */
 /**
  * One line of the post-match XP breakdown.
@@ -1590,7 +1590,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @typedef {Object} MatchProgress
  * @property {number} matchId
  * @property {boolean} counted
- * @property {boolean} botsOnly   the player was the only human: every line is x0.25
+ * @property {boolean} botsOnly   other humans were with the player for less than half of its live time (ruling A5)
+ * @property {number} xpFactor     what every XP line was multiplied by: 0.25 for bots only, 1 otherwise (and for a player's first 3 counted matches, ruling A4)
  * @property {XpLine[]} lines
  * @property {number} xpBefore
  * @property {number} xpAfter
@@ -2592,11 +2593,14 @@ state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQu
 `lastQueuedSeq`, `credit`, `starveTicks`), lastCmd, brain, respawnAt, lastDamageAt,
 damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, bestStreak, firingUntil,
 lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, joinedAt, shots, shotsHit,
-killsBy, live, liveSent }`. The last six are the accounts tally (6.7): `joinedAt` = `Match.time` when the
+killsBy, live, liveSent, liveMs, companyMs }`. The last eight are the accounts tally (6.7): `joinedAt` = `Match.time` when the
 player entered the match; `shots` += 1 for every round fired (`runCmd`, `out.fired`); `shotsHit` += 1
 once per `resolveShot` that damaged anyone (a shotgun shell is one); `killsBy[cause]` += 1 per kill
 (`killPlayer`); `live` = the human's active challenges (`accounts.liveChallenges` at `addPlayer`,
-null for bots) and `liveSent` the progress last sent for each. Nothing in the tally allocates per tick.
+null for bots) and `liveSent` the progress last sent for each; `liveMs` / `companyMs` = the live
+time this human had a body, and the part of it another person had a body too (`samplePresence`
+in `server/matchReport.js`, once a second from the `LIVE` housekeeping of `matchFlow`). Nothing in
+the tally allocates per tick.
 
 ### 6.3 Tick order
 
@@ -2912,8 +2916,9 @@ machine and everyone behind an untrusted local proxy share one bucket) (429). JS
 human still in the match: the tally (`MatchTally`: kills, deaths, assists, headshots, best streak,
 shots, hits, kills by cause), `won` (TDM: not a draw and its team won; FFA: it is the winner),
 `counted` (it had a body and `endTime − max(joinedAt, liveStartedAt) ≥ COUNTED_MATCH_MIN_MS`, 120 s
-of live play) and `botsOnly` (fewer than two different people with a body: two tabs of one guest
-are one person). After the tick, `recordMatch` records the whole match end in **one** transaction
+of live play) and `botsOnly` (other people had a body for less than half of this player's own
+`liveMs`, ruling A5; two tabs of one guest are one person; with no sample yet, whether anyone else
+has a body at POST). After the tick, `recordMatch` records the whole match end in **one** transaction
 (one commit), each person in its own savepoint (a failure rolls back that person alone); one
 person on several sockets in the match is recorded once, from its tally with the most kills, and
 each of those sockets gets the same `progress`:
@@ -2932,10 +2937,12 @@ before the end is not in the report and gets nothing.
 | `streak` | `100 × min(streakDays − 1, 6)` | with `firstOfDay` |
 | `challenge` | the challenge's XP | a challenge this match completed; a guest's is **held** (`heldXp`, banked when it signs in) |
 
-**Bots only (ruling A1).** A match whose only human is the player pays every line × 0.25
-(`BOTS_ONLY_XP_FACTOR`, rounded) and never counts for first-of-day, the streak bonus, challenges
-(no live ticks either), the guest's lean matches (`humanMatches`) or referral shared matches. It
-still adds to the career stats and to `matches`.
+**Bots only (rulings A1, A4, A5).** A bots-only match (other people with the player for less than
+half of its live time, A5) pays every line × 0.25 (`BOTS_ONLY_XP_FACTOR`, rounded;
+`MatchProgress.xpFactor` says which), except a player's first `BOTS_ONLY_EXEMPT_MATCHES` (3) counted
+matches, which pay in full (A4). Either way it never counts for first-of-day, the streak bonus,
+challenges (no live ticks either while the player is alone), the guest's lean matches
+(`humanMatches`) or referral shared matches. It still adds to the career stats and to `matches`.
 
 **Challenges.** Three daily and two weekly per player, drawn from `CHALLENGES` by a generator seeded
 with `<profileId>|<periodKey>` (`d<YYYY-MM-DD>`, `w<Monday's date>`), so nothing is stored before the
