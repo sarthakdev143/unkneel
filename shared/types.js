@@ -634,6 +634,13 @@
  * @property {Loadout} loadout
  * @property {number} ping      ms (0 for bots)
  * @property {boolean} loaded   in a running match and finished loading the map
+ * @property {number} level     the player's level (0 for bots, 1 for a human without an account record)
+ * @property {string} title     the equipped title's display name, '' = none (guests never have one)
+ * @property {string} card      the equipped player-card id, 'card_basic' by default
+ * @property {string} camo      the equipped camo id, 'stock' by default
+ * @property {boolean} supporter supported the game (the Supporter badge)
+ * @property {boolean} guest    a human playing without an account
+ * @property {boolean} ready    ready for the next match (lobby / end screen); cleared when a match starts
  */
 /**
  * @typedef {Object} RoomState  full lobby state, re-sent on every change
@@ -1146,6 +1153,132 @@
  * @property {(id: number) => number} flashedUntil  server ms
  * @property {(team: number) => Spawn[]} spawns     0 = FFA list
  * @property {() => number} random                  match-seeded [0, 1)
+ */
+
+// =============================================================== accounts ===
+
+/**
+ * What one match did for one human, from the server's own MatchPlayer tally (CONTRACT 6.7).
+ * @typedef {Object} MatchTally
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} headshots
+ * @property {number} bestStreak
+ * @property {number} shots      trigger pulls
+ * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
+ * @property {Record<CauseId, number>} killsBy  kills per cause
+ * @property {boolean} won
+ * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
+ * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day, challenges or lean count, except in its first 3 counted matches (A4); never counts for referrals
+ */
+/**
+ * One line of the post-match XP breakdown.
+ * @typedef {Object} XpLine
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'} key
+ * @property {string} label
+ * @property {number} count
+ * @property {number} xp
+ * @property {boolean} held   a guest's challenge XP: kept for them, banked when they sign in
+ */
+/**
+ * @typedef {Object} ChallengeView
+ * @property {string} id
+ * @property {'daily'|'weekly'} period
+ * @property {string} label
+ * @property {number} progress
+ * @property {number} target
+ * @property {number} xp
+ * @property {boolean} done
+ * @property {number} endsAt   ms epoch: the end of its UTC day / week
+ */
+/**
+ * @typedef {Object} CareerStats
+ * @property {number} matches
+ * @property {number} wins
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} headshots
+ * @property {number} shots
+ * @property {number} hits
+ * @property {string} favWeapon  the cause with the most kills, '' = none
+ */
+/**
+ * Peek & fire access and the ways to extend it.
+ * @typedef {Object} AccessView
+ * @property {boolean} lean
+ * @property {number} until            ms epoch the account's access ends, 0 for guests
+ * @property {number} guestMatchesLeft lean matches a guest has left, -1 for accounts
+ * @property {{available: boolean, watched: number, needed: number}} ads
+ * @property {'soon'} battlePass
+ */
+/**
+ * @typedef {Object} ReferralView
+ * @property {string} code
+ * @property {string} path       `/r/<code>`
+ * @property {number} qualified  friends who qualified
+ * @property {number} block      friends per +30 days (REFERRAL_BLOCK)
+ * @property {number} toNext     qualified friends still needed for the next +30 days
+ * @property {Array<{name: string, matches: number}>} pending  friends not qualified yet, with their shared matches
+ */
+/**
+ * Everything the client shows about the player outside a match.
+ * @typedef {Object} ProfileView
+ * @property {'guest'|'account'} kind
+ * @property {string} name
+ * @property {number} xp
+ * @property {number} level
+ * @property {number} into
+ * @property {number} need
+ * @property {number} heldXp
+ * @property {{camo: string, card: string, title: string}} equipped
+ * @property {string[]} owned   usable unlock ids: every unlock up to the level for accounts, none for guests
+ * @property {Loadout[]} loadouts
+ * @property {number} loadoutSlots
+ * @property {ChallengeView[]} challenges
+ * @property {{days: number, bonusXp: number}} streak  bonusXp = what the next first-of-day match adds
+ * @property {CareerStats} stats
+ * @property {AccessView} access
+ * @property {ReferralView|null} referral
+ * @property {boolean} supporter
+ * @property {boolean} degraded  the server has no working store: nothing is saved
+ */
+/**
+ * What the match just played earned (sent once per player after matchEnd).
+ * @typedef {Object} MatchProgress
+ * @property {number} matchId
+ * @property {boolean} counted
+ * @property {boolean} botsOnly   other humans were with the player for less than half of its live time (ruling A5)
+ * @property {number} xpFactor     what every XP line was multiplied by: 0.25 for bots only, 1 otherwise (and for a player's first 3 counted matches, ruling A4)
+ * @property {XpLine[]} lines
+ * @property {number} xpBefore
+ * @property {number} xpAfter
+ * @property {number} levelBefore
+ * @property {number} levelAfter
+ * @property {string[]} unlocked  unlocksBetween(levelBefore, levelAfter)
+ * @property {Array<{id: string, label: string, period: 'daily'|'weekly', before: number, after: number, target: number, done: boolean, xp: number}>} challenges
+ * @property {boolean} held       the player is a guest (challenge XP and unlocks wait for sign-in)
+ * @property {number} heldXp      the guest's held XP after this match
+ */
+/**
+ * A live challenge tick during a match.
+ * @typedef {Object} ChallengeTick
+ * @property {string} id
+ * @property {string} label
+ * @property {number} progress
+ * @property {number} target
+ * @property {boolean} done
+ */
+/**
+ * What the server's accounts can do (in `welcome`).
+ * @typedef {Object} AccountConfig
+ * @property {string} google        the Google client id, '' = sign-in not set up
+ * @property {boolean} dev          ?devlogin=<name> works (DEV_LOGIN=1, never in production)
+ * @property {string} support       the Buy Me a Coffee page, '' = not set up
+ * @property {boolean} ads          a rewarded-ad provider is configured
+ * @property {number} adsNeeded     ads per unlock
+ * @property {number} referralBlock friends per +30 days
  */
 
 export {};

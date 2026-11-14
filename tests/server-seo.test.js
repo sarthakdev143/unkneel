@@ -283,6 +283,8 @@ test('robots.txt and sitemap.xml are made per origin, and a robots.txt in dist/ 
   const text = robots.body.toString();
   assert.match(text, /^User-agent: \*$/m);
   assert.match(text, /^Disallow: \/ws$/m);
+  assert.match(text, /^Disallow: \/api\/$/m);
+  assert.match(text, /^Disallow: \/r\/$/m);
   assert.ok(!/^Disallow: \/\s*$/m.test(text), 'the page itself may be crawled');
   assert.match(text, new RegExp(`^Sitemap: ${ORIGIN}/sitemap\\.xml$`, 'm'));
   assert.equal(text, robotsTxt(ORIGIN));

@@ -285,6 +285,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 | **Estimated server time** | ms | `ctx.net.serverNow()` = `performance.now() + offset` (min-RTT filtered) | converting server stamps to "seconds from now", `renderTime` |
 | **Animation time** | seconds | `FrameInfo.time` (pinned by `?time=`) | wind, water, idle sway, flicker |
 | **Sim timers** | seconds (floats) inside `PlayerState` | `stepPlayer` with `dt = DT` | all weapon / movement timers |
+| **Accounts wall clock** | ms since the Unix epoch | `wallNow()` of the accounts service (`Date.now` unless a test injects one), days are UTC (`utcDay(ms) = floor(ms / 86400000)`), weeks start Monday 00:00 UTC | everything an account stores: `createdAt`, `leanUntil`, streak and first-of-day days, challenge periods and `endsAt`, grants. Never used for game timing (6.7) |
 
 Rule: a stamp named `…At`, `until` or `time` is server ms; a field named `…Timer`, `…Time`,
 `…Delay`, `duration`, `dt` is seconds; anything ending `_MS` / `Ms` is milliseconds.
@@ -998,6 +999,13 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Loadout} loadout
  * @property {number} ping      ms (0 for bots)
  * @property {boolean} loaded   in a running match and finished loading the map
+ * @property {number} level     the player's level (0 for bots, 1 for a human without an account record)
+ * @property {string} title     the equipped title's display name, '' = none (guests never have one)
+ * @property {string} card      the equipped player-card id, 'card_basic' by default
+ * @property {string} camo      the equipped camo id, 'stock' by default
+ * @property {boolean} supporter supported the game (the Supporter badge)
+ * @property {boolean} guest    a human playing without an account
+ * @property {boolean} ready    ready for the next match (lobby / end screen); cleared when a match starts
  */
 /**
  * @typedef {Object} RoomState  full lobby state, re-sent on every change
@@ -1512,6 +1520,132 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {() => number} random                  match-seeded [0, 1)
  */
 
+// =============================================================== accounts ===
+
+/**
+ * What one match did for one human, from the server's own MatchPlayer tally (CONTRACT 6.7).
+ * @typedef {Object} MatchTally
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} headshots
+ * @property {number} bestStreak
+ * @property {number} shots      trigger pulls
+ * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
+ * @property {Record<CauseId, number>} killsBy  kills per cause
+ * @property {boolean} won
+ * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
+ * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day, challenges or lean count, except in its first 3 counted matches (A4); never counts for referrals
+ */
+/**
+ * One line of the post-match XP breakdown.
+ * @typedef {Object} XpLine
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'} key
+ * @property {string} label
+ * @property {number} count
+ * @property {number} xp
+ * @property {boolean} held   a guest's challenge XP: kept for them, banked when they sign in
+ */
+/**
+ * @typedef {Object} ChallengeView
+ * @property {string} id
+ * @property {'daily'|'weekly'} period
+ * @property {string} label
+ * @property {number} progress
+ * @property {number} target
+ * @property {number} xp
+ * @property {boolean} done
+ * @property {number} endsAt   ms epoch: the end of its UTC day / week
+ */
+/**
+ * @typedef {Object} CareerStats
+ * @property {number} matches
+ * @property {number} wins
+ * @property {number} kills
+ * @property {number} deaths
+ * @property {number} assists
+ * @property {number} headshots
+ * @property {number} shots
+ * @property {number} hits
+ * @property {string} favWeapon  the cause with the most kills, '' = none
+ */
+/**
+ * Peek & fire access and the ways to extend it.
+ * @typedef {Object} AccessView
+ * @property {boolean} lean
+ * @property {number} until            ms epoch the account's access ends, 0 for guests
+ * @property {number} guestMatchesLeft lean matches a guest has left, -1 for accounts
+ * @property {{available: boolean, watched: number, needed: number}} ads
+ * @property {'soon'} battlePass
+ */
+/**
+ * @typedef {Object} ReferralView
+ * @property {string} code
+ * @property {string} path       `/r/<code>`
+ * @property {number} qualified  friends who qualified
+ * @property {number} block      friends per +30 days (REFERRAL_BLOCK)
+ * @property {number} toNext     qualified friends still needed for the next +30 days
+ * @property {Array<{name: string, matches: number}>} pending  friends not qualified yet, with their shared matches
+ */
+/**
+ * Everything the client shows about the player outside a match.
+ * @typedef {Object} ProfileView
+ * @property {'guest'|'account'} kind
+ * @property {string} name
+ * @property {number} xp
+ * @property {number} level
+ * @property {number} into
+ * @property {number} need
+ * @property {number} heldXp
+ * @property {{camo: string, card: string, title: string}} equipped
+ * @property {string[]} owned   usable unlock ids: every unlock up to the level for accounts, none for guests
+ * @property {Loadout[]} loadouts
+ * @property {number} loadoutSlots
+ * @property {ChallengeView[]} challenges
+ * @property {{days: number, bonusXp: number}} streak  bonusXp = what the next first-of-day match adds
+ * @property {CareerStats} stats
+ * @property {AccessView} access
+ * @property {ReferralView|null} referral
+ * @property {boolean} supporter
+ * @property {boolean} degraded  the server has no working store: nothing is saved
+ */
+/**
+ * What the match just played earned (sent once per player after matchEnd).
+ * @typedef {Object} MatchProgress
+ * @property {number} matchId
+ * @property {boolean} counted
+ * @property {boolean} botsOnly   other humans were with the player for less than half of its live time (ruling A5)
+ * @property {number} xpFactor     what every XP line was multiplied by: 0.25 for bots only, 1 otherwise (and for a player's first 3 counted matches, ruling A4)
+ * @property {XpLine[]} lines
+ * @property {number} xpBefore
+ * @property {number} xpAfter
+ * @property {number} levelBefore
+ * @property {number} levelAfter
+ * @property {string[]} unlocked  unlocksBetween(levelBefore, levelAfter)
+ * @property {Array<{id: string, label: string, period: 'daily'|'weekly', before: number, after: number, target: number, done: boolean, xp: number}>} challenges
+ * @property {boolean} held       the player is a guest (challenge XP and unlocks wait for sign-in)
+ * @property {number} heldXp      the guest's held XP after this match
+ */
+/**
+ * A live challenge tick during a match.
+ * @typedef {Object} ChallengeTick
+ * @property {string} id
+ * @property {string} label
+ * @property {number} progress
+ * @property {number} target
+ * @property {boolean} done
+ */
+/**
+ * What the server's accounts can do (in `welcome`).
+ * @typedef {Object} AccountConfig
+ * @property {string} google        the Google client id, '' = sign-in not set up
+ * @property {boolean} dev          ?devlogin=<name> works (DEV_LOGIN=1, never in production)
+ * @property {string} support       the Buy Me a Coffee page, '' = not set up
+ * @property {boolean} ads          a rewarded-ad provider is configured
+ * @property {number} adsNeeded     ads per unlock
+ * @property {number} referralBlock friends per +30 days
+ */
+
 export {};
 ```
 
@@ -1536,13 +1670,14 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **6**: lean (`lean` in `self`
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **7**: lean (`lean` in `self`
   after `crouchT`, `BUTTON.LEAN_LEFT` / `LEAN_RIGHT`, and `round(lean × 100)` as the 10th element
-  of each `players` row); 5 was the stamina pool
-  (`stamina`, `staminaDelay`, `winded` in `self`, replacing `tacCharge`) and `airTime` (after
-  `fallPeakY`, for the landing slow-down); 4 was the melee press
-  buffer, `meleeBuffer` at the end of `self`; 3 was the knife, i.e. cmd `slot` 2, `KNIFE_WIRE_INDEX`
-  in `players`, `meleeKind` in `self`, `kill` on `melee`) and
+  of each `players` row); 6 was accounts, i.e. `hello.guest`, `welcome.accounts` / `guestToken`,
+  `profile`, `progress`, `challenge`, `equip`, `saveLoadout`, `setReady`, `playAgain`; 5 was the
+  stamina pool (`stamina`, `staminaDelay`, `winded` in `self`, replacing `tacCharge`) and `airTime`
+  (after `fallPeakY`, for the landing slow-down); 4 was the melee press buffer, `meleeBuffer` at the
+  end of `self`; 3 was the knife, i.e. cmd `slot` 2, `KNIFE_WIRE_INDEX` in `players`, `meleeKind` in
+  `self`, `kill` on `melee`) and
   `build: BUILD_ID` (`shared/build.js`: `GAME_VERSION` + a hash of every gameplay table, e.g.
   `1.0.0+3fa94c1d`). If either differs from the server's (a missing `build` counts as different)
   the server replies `error {code:'VERSION'}` and closes the socket with code 4001; the client
@@ -1561,7 +1696,9 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   `maxPayload: MAX_CLIENT_FRAME_BYTES` (4096); `ws` closes a socket that sends more.
 - Rate limits (server): `input` ≤ 120 messages/s, `chat` ≤ 4 per 3 s, everything else ≤ 20/s.
   Excess messages are dropped with `error {code:'RATE_LIMIT'}`; 5 violations within 10 s close the
-  socket (code 4008). A sequence gap in `input` (4.5) counts as one violation.
+  socket (code 4008). A sequence gap in `input` (4.5) counts as one violation. A counted address
+  opens at most 60 new sockets a minute (`CONNECTS_PER_ADDRESS` in `server/gateway.js`, 6.7): the
+  upgrade is refused with HTTP 429 beyond that.
 - Close codes (`WS_CLOSE`): 4001 version, 4008 abuse, 4009 server shutting down, 1000 normal. The
   client never auto-reconnects after 4001 or 4008 (9.2).
 
@@ -1569,7 +1706,7 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 
 | `t` (constant) | Fields | When / rules | Replies |
 |---|---|---|---|
-| `hello` (`C2S.HELLO`) | `v: number`, `build: string` | First message after the socket opens. | `welcome`, or `error VERSION` + close 4001 |
+| `hello` (`C2S.HELLO`) | `v: number`, `build: string`, `guest?: string` (the guest token the browser keeps, ≤ 200 chars) | First message after the socket opens. The first `hello` binds the socket's identity (6.7): the account of the session cookie of its upgrade, else the guest of `guest` (a new guest when it is missing, forged or merged). A repeated `hello` only gets its `welcome` again. | `welcome` then `profile`, or `error VERSION` + close 4001 |
 | `createRoom` | `name: string`, `loadout?: Loadout`, `settings?: Partial<RoomSettings>` | Not in a room. Name is cleaned with `sanitizeName` (null → `error NAME_INVALID`). Loadout through `sanitizeLoadout`. Settings through `applyRoomSettings(defaultRoomSettings(defaultMapId()), settings, availableMapIds())`: **any available map is accepted, dev maps included** (`?autoplay=1&map=testrange` must keep working after the real maps land); only the lobby picker is limited to `selectableMaps()`. Sender becomes host. | `roomState`; errors `ALREADY_IN_ROOM`, `NAME_INVALID`, `BAD_SETTINGS`, `SERVER_FULL` |
 | `joinRoom` | `code: string`, `name: string`, `loadout?: Loadout` | Code through `normalizeRoomCode`. Allowed in lobby and mid-match. If the room is full of bots, one bot leaves; full of humans → `ROOM_FULL`. Duplicate names get a ` 2`, ` 3` … suffix. | `roomState` to everyone; if a match is running in phase `LOADING`, `PREROUND` or `LIVE` also `matchStart` to the joiner. **While the match is in `PHASE.POST`** the joiner is added to the room only (no `matchStart`, no `Match.addPlayer`): it waits on the lobby screen for the `roomState` with phase `lobby`. Errors `ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`, `ALREADY_IN_ROOM` |
 | `quickPlay` | `name: string`, `loadout?: Loadout` | Joins the public room with the most humans that has a free human slot; otherwise creates a public room (default settings, `botCount: 7`) **and starts its match immediately**. | as `joinRoom` / `createRoom` (+ `matchStart`) |
@@ -1577,28 +1714,35 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 | `setTeam` | `team: 0\|1\|2` | Lobby only, TDM only (`0` = auto: smaller team). During a match → `NOT_ALLOWED`. | `roomState` |
 | `setLoadout` | `loadout: Loadout` | Any time in a room. Sanitised. Takes effect at the sender's **next spawn**, with one exception: if the sender has a living entity and the match phase is `PREROUND`, the server re-equips it at once: `resetForSpawn(state, state.x, state.y, state.z, state.yaw, loadout)` in place plus a `spawn` event (SPEC: the loadout can be changed during the pre-round). | `roomState` (+ `spawn` in snapshots in the pre-round case) |
 | `updateSettings` | `settings: Partial<RoomSettings>` | Host only, lobby only. `applyRoomSettings(current, settings, availableMapIds())`. Changing `mode` to `ffa` sets every team to 0; to `tdm` re-assigns teams alternately. Bot roster is re-synced. | `roomState`; errors `NOT_HOST`, `NOT_ALLOWED`, `BAD_SETTINGS`, `MAP_UNAVAILABLE` |
-| `startMatch` | — | Host only, lobby only. | `matchStart` to every human; errors `NOT_HOST`, `NOT_ALLOWED`, `MAP_UNAVAILABLE` |
+| `startMatch` | — | Host only, in the lobby or during `PHASE.POST` (the end screen: the finished match closes at once and the next one starts). | `matchStart` to every human; errors `NOT_HOST`, `NOT_ALLOWED`, `MAP_UNAVAILABLE` |
 | `kick` | `id: number` | Host only, any phase, human or bot target (kicking a bot lowers `botCount` by one). | `kicked` to the target, `roomState`; errors `NOT_HOST`, `NOT_ALLOWED` |
 | `chat` | `text: string`, `team?: boolean` | In a room. `sanitizeChat` (null → dropped). `team: true` reaches only the sender's team (ignored in FFA). | `chat` to the recipients |
 | `loaded` | — | Sent once per match when the client has built the map and is ready to play. Until then the player has no entity. | spawn follows in snapshots |
 | `input` (hot) | `[1, cmd, cmd, ...]`, each cmd `[seq, buttons, yaw, pitch, slot, rt]` | While the client has an entity (alive or dead): at the end of every frame in which the fixed step produced at least one cmd, ONE message with all of them (1..`MAX_CMDS_PER_MESSAGE` = 8), oldest first. Never an empty message. While dead every cmd has `buttons = 0` and `slot = 0` (7.5). | acknowledged by `ack` in snapshots |
 | `ping` (hot) | `[2, clientTime]` | Every `PING_INTERVAL_MS` (1 s) while connected. `clientTime` = `performance.now()` rounded. | `pong` |
+| `equip` (`C2S.EQUIP`) | `kind: 'camo'\|'card'\|'title'`, `id: string ≤ 64` | In a room or not. Accounts only (a guest gets `NOT_ALLOWED` "Sign in to keep your unlocks."); the id must be an unlock of that kind at or below the account's level ("Not unlocked yet."); `id: ''` takes it off. Putting on what is already on writes and sends nothing. `equip` and `saveLoadout` share one budget per profile across all its sockets, `ACCOUNT_WRITES` (6 writes per 3 s); beyond it, `RATE_LIMIT` "Too many changes. Wait a moment." | at the next `setImmediate`, coalesced: one `profile` per socket of the account and one `roomState` per room it is in |
+| `saveLoadout` (`C2S.SAVE_LOADOUT`) | `slot: 0..2`, `loadout: Loadout` | In a room or not. Accounts only ("Sign in to keep your loadouts."); `slot < loadoutSlotsFor(level)` ("That loadout slot unlocks at level 5 / 15."); the loadout goes through `sanitizeLoadout`; saving the same loadout writes nothing; the `equip` budget applies. | `profile` (coalesced as for `equip`) |
+| `setReady` (`C2S.SET_READY`) | `ready: boolean` | In a room, in the lobby or while the match is in `PHASE.POST`; cleared for everyone when the next match starts. | `roomState` |
+| `playAgain` (`C2S.PLAY_AGAIN`) | `name: string`, `loadout?: Loadout` | The end-screen PLAY AGAIN. Counted like opening a room (rate limit). **A public room** (`settings.isPublic`), in `PHASE.POST` or in the lobby: anyone's request starts the next match at once for everyone in it (the room stays together; while a match loads or plays it changes nothing: the first request wins). **A private room:** the host's starts the next match (as `startMatch`), anyone else's makes them ready. **Out of any room:** a Quick Play. A `loadout` is applied first. | `matchStart` / `roomState` |
 
 ### 4.3 Server → client
 
 | `t` (constant) | Fields | When |
 |---|---|---|
-| `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId` | Reply to `hello`. |
-| `roomState` | `room: RoomState`, `you: number` (recipient's player id), `lean: boolean` (whether the recipient may lean: `leanAllowed`, `server/entitlements.js`; a client treats an absent field as allowed) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags. Also sent during a match. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
+| `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId`, `accounts: AccountConfig` (all empty / false / 0 on a server without the accounts service), `guestToken?: string` (only when the server minted a new guest: the client stores it and sends it in every later `hello`) | Reply to `hello`. |
+| `profile` (`S2C.PROFILE`) | `profile: ProfileView` | Right after `welcome`, and on every change of 6.7 (sign-in rebind, a recorded match, an equip, a grant). Never sent by a server without the accounts service. |
+| `progress` (`S2C.PROGRESS`) | `progress: MatchProgress` | Once per human per match, after `matchEnd`, when the server has recorded what the match earned (6.7); followed by a `profile`. |
+| `challenge` (`S2C.CHALLENGE`) | `tick: ChallengeTick` | During a match, when a kill or an assist moved one of the recipient's active challenges (6.7). |
+| `roomState` | `room: RoomState`, `you: number` (recipient's player id), `lean: boolean` (whether the recipient may lean: `leanAllowed`, `server/entitlements.js`; a client treats an absent field as allowed) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags, `ready` flags, a lobby card that changed (sign-in, equip). Also sent during a match. Each `LobbyPlayer` carries its lobby card: `level`, `title`, `card`, `camo`, `supporter`, `guest` (the accounts cache it as `conn.cosmetics`, refreshed at bind, sign-in, every profile push and equip, so a broadcast reads no store) and `ready`. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
 | `matchStart` | `match: MatchInfo` (with `mapHash`) | To every human when the host starts; to a joiner right after their `roomState` when a match is running and not yet in `PHASE.POST`. |
 | `snapshot` (hot) | see 4.5 | Every `SNAPSHOT_EVERY` (2) ticks to every human in the match, from `matchStart` until the room returns to the lobby (including while the recipient is still loading: `self` is then `0`). One extra snapshot is forced on the tick the match enters `PHASE.POST` (6.3). |
-| `matchEnd` | `result: MatchResult` | Once, when the match enters `PHASE.POST`, **after** that tick's forced snapshot, so the deciding kill is always presented before the end screen. |
+| `matchEnd` | `result: MatchResult` | Once, when the match enters `PHASE.POST`, **after** that tick's forced snapshot, so the deciding kill is always presented before the end screen. With accounts, each human's `progress` follows after the tick (6.3, 6.7), never before. |
 | `chat` | `from: number` (0 = system), `name: string`, `team: boolean`, `text: string`, `time: number` | Player chat and system lines (`"Rook joined"`, `"Rook left"`, `"Vik is now the host"`). |
 | `pong` (hot) | `[4, clientTime, serverTime]` | Immediately on `ping` (in the socket handler, not on the next tick). `serverTime` = `serverNow()` (2.3). |
 | `error` | `code: string` (one of `ERR`), `message: string` (plain English, shown in a toast) | Any rejected request. Never fatal by itself. |
 | `kicked` | `reason: 'host'\|'idle'\|'server'` | The recipient was removed from its room (the socket stays open). Idle = no input change for 180 s during `LIVE`. The client handles it exactly like its own `leaveRoom` (8.6). |
 
-Return to lobby: `POSTMATCH_MS` (10 s) after `matchEnd` the server sets `room.phase = 'lobby'`
+Return to lobby: `POSTMATCH_MS` (10 s; `POSTMATCH_PUBLIC_MS`, 20 s, in a public room, where the rewards of 6.7 play out first) after `matchEnd` the server sets `room.phase = 'lobby'`
 (the host may start the next match sooner: `startMatch` during `POST` closes the finished match
 and starts a new one; no room ever starts a match by itself)
 and broadcasts `roomState`. A client that is in a match and receives a `roomState` with
@@ -2443,6 +2587,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/simProbe.js` | `simProbe(mapDef, { ticks = 3000, seed }?) -> { hash, ticks, shots, throws, map }` — the cross-engine determinism probe (top of this section) |
 | `shared/cmdQueue.js` | `createCmdQueue()`, `pushCmds(q, cmds) -> accepted \| -1`, `planTick(q) -> n \| TICK_WAIT \| TICK_IDLE`, `shiftCmd(q)`, `flushCmdQueue(q)`, `TICK_WAIT`, `TICK_IDLE`, `CMD_CREDIT_START` — THE server input-queue policy of 4.5 and 6.3 step 3 (sequence rule, catch-up, step credit, starve grace), unit-tested; `server/match.js` MUST use it for every human player |
 | `shared/build.js` | `BUILD_ID`, `RULES_HASH` (4.1) |
+| `shared/progression.js` | `LEVEL_MAX` (100), `xpToNext(level)` (= 10·round((800 + 120(L−1) + 3(L−1)²) / 10), 0 at 100), `totalXpFor(level)`, `levelInfo(xp) -> { level, into, need }`, `LOADOUT_SLOT_LEVELS` ([1, 5, 15], the level each slot opens at; the validator and the service derive from it), `loadoutSlotsFor(level)` (1, +1 at 5, +1 at 15), `unlocksBetween(fromLevel, toLevel)` (ids with from < level <= to, by level, ties in table order), `UNLOCKS` (`{ id, kind: camo|card|title|badge|slot, level, name, tint? }`), `UNLOCK_BY_ID`, `CAMO_TINTS` (camo id -> 0xRRGGBB or null) — the progression tables (6.7); `UNLOCKS` is part of `RULES_HASH` |
 | `shared/maps/reach.js`, `shared/maps/plan.js` | `spawnReachability`, `buildReachGrid`, `mapPlanSvg` (5.6) |
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
@@ -2522,12 +2667,13 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 
 | File | Exports |
 |---|---|
-| `server/index.js` | `async function startServer({ port, distDir, quiet }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). `index.html` goes out with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
+| `server/index.js` | `async function startServer({ port, distDir, quiet, accounts = null }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). `accounts` is the accounts service (6.7); `null` = none (no identities, no `/api` routes, `welcome.accounts` all empty): tests inject `testAccounts()`, and only `main()` builds it from the environment (`createAccountsFromEnv`, after reading a `.env` in the working folder when there is one), so no test ever touches the real data folder. With accounts, the account routes (`/api/*`, `/r/<code>`: 6.7) answer before the static handler, and `close()` closes the store. Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). `index.html` goes out with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz`, `/api/` and `/r/` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
 | `server/clock.js` | `export function serverNow() -> number` = `Math.round(performance.now())`. THE server clock (2.3): nothing else on the server reads a clock for game purposes. |
-| `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
-| `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null }), create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
-| `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
+| `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt, identity, sessionProfileId, leanFrozen, leanFrozenMatch, cosmetics; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
+| `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null, accounts = null }), accounts, create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), refreshPlayer(conn) (re-send the room of a socket whose lobby card changed), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
+| `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), setReady(id, ready), playAgain(id), onMatchResult(match), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
 | `server/match.js` | `class Match` — 6.2 |
+| `server/matchReport.js` | `buildMatchReport(match, wallMs) -> MatchReport` (`{ matchId, endedAt, wallMs, players: [{ id, conn, identity, team, tally: MatchTally }] }`): what each human did, frozen on the POST tick (6.3, 6.7) |
 | `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
 | `server/entitlements.js` | `leanAllowed(roomPlayer) -> boolean` (peek & fire access: true only when the installed policy answers exactly `true`; a policy that throws or answers anything else locks the lean and never breaks the tick), `setLeanPolicy(policy \| null)` (the accounts batch installs one; `null` restores the default, which allows everyone) |
@@ -2577,7 +2723,15 @@ class Match {
 state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQueue.js`: waiting cmds,
 `lastQueuedSeq`, `credit`, `starveTicks`), lastCmd, brain, respawnAt, lastDamageAt,
 damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, bestStreak, firingUntil,
-lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt }`.
+lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, joinedAt, shots, shotsHit,
+killsBy, live, liveSent, liveMs, companyMs }`. The last eight are the accounts tally (6.7): `joinedAt` = `Match.time` when the
+player entered the match; `shots` += 1 for every round fired (`runCmd`, `out.fired`); `shotsHit` += 1
+once per `resolveShot` that damaged anyone (a shotgun shell is one); `killsBy[cause]` += 1 per kill
+(`killPlayer`); `live` = the human's active challenges (`accounts.liveChallenges` at `addPlayer`,
+null for bots) and `liveSent` the progress last sent for each; `liveMs` / `companyMs` = the live
+time this human had a body, and the part of it another person had a body too (`samplePresence`
+in `server/matchReport.js`, once a second from the `LIVE` housekeeping of `matchFlow`). Nothing in
+the tally allocates per tick.
 
 ### 6.3 Tick order
 
@@ -2591,8 +2745,12 @@ lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt }`.
    `mode.getWinner(match).done` (score limit, or time limit: higher score wins, equal = draw).
    On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a
    snapshot is built and sent whatever `SNAPSHOT_EVERY` says) and only then `matchEnd` is sent, so
-   every client has drained the deciding kill before it sees the result.
-   `POST` (`POSTMATCH_MS`) → `room.onMatchEnded()`.
+   every client has drained the deciding kill before it sees the result. Right after `matchEnd`,
+   `room.onMatchResult(match)` freezes the `MatchReport` (`server/matchReport.js`: every human still in
+   the match, with its tally) and hands it to `accounts.recordMatch` in a `setImmediate`, after the
+   tick, inside try/catch (6.7): `progress` never arrives before `matchEnd`, and a slow or failing
+   store never delays the loop.
+   `POST` (`POSTMATCH_MS`, or `POSTMATCH_PUBLIC_MS` when `settings.isPublic`; `result.returnAt` says which) → `room.onMatchEnded()`.
    Announcements during `LIVE`: `ONE_MINUTE` at 60 s left, `LEAD_TAKEN` / `LEAD_LOST` / `TIED` on
    lead changes (TDM, at most one per 5 s), `NEAR_VICTORY` at 90% of the limit.
 3. **Players**, in ascending id order starting from a start index that rotates every tick:
@@ -2819,6 +2977,234 @@ Warm-up never blocks the shared loop: `prepareBots` only starts the work. The na
 slices of at most 2 ms, driven from the brains' `think()` calls (or a `setTimeout` chain), cached
 per `mapDef.hash` so a second match on the same map costs nothing, and until it is ready a brain
 runs a degraded mode (steer straight at its goal, stop at walls) instead of standing still.
+
+### 6.7 Accounts (`server/accounts/`)
+
+Guests and Google accounts, their progression and their peek & fire access, all computed and
+stored by the server. Rule I2 holds: `server/accounts/**` imports `shared/**`, Node built-ins and
+its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetch`.
+
+| File | Exports |
+|---|---|
+| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, grants, webhook events, pending support; `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction; `durable(fn)` is a transaction committed with `synchronous = FULL` (then back to NORMAL), used for the Buy Me a Coffee dedupe + grant and the sign-out epoch, so a paid grant acknowledged to BMC survives a power cut. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
+| `server/accounts/migrations.js` | `MIGRATIONS: {version, sql}[]`, each applied once in its own transaction and recorded in `migrations`. Append, never edit. |
+| `server/accounts/tokens.js` | `loadSecret`, `newGuestId`, `signGuest` / `verifyGuest` (`g.<32 hex>.<HMAC-SHA256 base64url>`), `signSession` / `verifySession` (`s.<profileId>.<epoch>.<iatSec>.<sig>`, 180 days, at most a day ahead), `parseCookies`, `sessionCookie`, `clearSessionCookie`, `refCookie` |
+| `server/accounts/google.js` | `createGoogleVerifier({ clientId, fetch, now }) -> { verify(idToken) }`, `AuthError` (`reason`: `malformed alg kid signature aud iss exp email jwks`), `JWKS_URL` |
+| `server/accounts/rules.js` | `XP`, `COUNTED_MATCH_MIN_MS`, `BOTS_ONLY_XP_FACTOR`, `utcDay`, `periods`, `touchStreak`, `streakBonus`, `CHALLENGES`, `drawChallenges`, `metricValue`, `scoreMatch` |
+| `server/accounts/index.js` | `createAccounts(opts)`, `createAccountsFromEnv({ env, dataDir, log })`, the `Identity` typedef |
+| `server/accounts/entitlements.js` | `GUEST_LEAN_MATCHES` (3), `leanOpen(row, wallMs)`, `accessFor(row, { wallMs, adsPerUnlock, adsAvailable })`, `extendLean(row, days, wallMs)`, `installLeanPolicy(accounts)` |
+| `server/accounts/live.js` | `tickChallenges(match, matchPlayer)`, `hasHumanCompany(match, matchPlayer)` |
+| `server/accounts/support.js` | `BMC` (`HEADERS`, `GRANT_TYPES`, `DAYS`), `verifyBmcSignature(rawBody, headers, secret)`, `parseBmcEvent(json)`, `describeDelivery(headers, json)` |
+| `server/accounts/ads.js` | `createDevAdProvider({ minMs })`, `createAdSessions(provider, { ttlMs }) -> { start, complete }` |
+| `server/accounts/referrals.js` | `REFERRAL_CODE_LENGTH` (6), `isReferralCode(s)`, `newReferralCode(random, taken)`, `sharedMatchPairs(report, referredByOf) -> [inviteeId, inviterId][]` |
+| `server/entitlements.js` | `leanAllowed(roomPlayer)`, `setLeanPolicy(policy \| null)` — the lean hook (the lean batch owns it and wires it into `runCmd` and `roomState`) |
+| `server/accounts/http.js` | `createAccountRoutes(accounts, { proxyTrust, production, log }) -> (req, res) => Promise<boolean>` |
+| `server/accounts/testkit.js` | tests only: `googleSigner()` (a local key pair standing in for Google's JWKS), `testAccounts(overrides)` |
+
+**Identity.** `conn.identity = { kind: 'guest'|'account', profileId, guestId }`. `profileId` 0 is a guest
+with no row yet (a fresh view: level 1, 3 lean matches, challenges drawn from its guest id) or,
+when the store is missing or failing, a socket nothing is saved for (degraded). A missing identity
+reads as a degraded guest.
+
+**Guest rows (I1).** A hello never writes a row. A guest's row is made by its first match that
+earned something (counted, or a kill or an assist), with streak day 1, inside the match-end
+transaction; every live socket of that guest adopts it (`ensureProfile` does the same on demand).
+A row-less guest whose match earned nothing still gets its (empty) `progress`; nothing is written.
+A guest's challenge draw is seeded with its guest id, so it is the same before and after the row
+exists. `maintain()` (at startup and once a day, `startServer` starts it) removes never-played,
+never-merged guest rows older than `GUEST_PRUNE_DAYS` (7) and challenge rows of periods older than
+`CHALLENGE_KEEP_DAYS` (14). The gateway lets a counted address open at most `CONNECTS_PER_ADDRESS`
+(60) new sockets a minute (twelve players behind one NAT fit); more are refused with HTTP 429 and
+the client's reconnect back-off retries.
+
+**Binding a socket** (the choices, and why):
+- The session is an **httpOnly** cookie (`bl_session`, `SameSite=Lax`, `Path=/`, 180 days, `Secure`
+  when the page is https). Script never sees it; the browser sends it on the same-origin WebSocket
+  **upgrade** by itself. `handleUpgrade` reads it only when `sameOrigin(req)` holds (no `Origin`
+  header, or the Origin's host is ours: `server/address.js`), so a page of another site, even a
+  same-site subdomain that SameSite would let through, never plays as the account. A mismatching
+  Origin never refuses the socket: it plays as a guest.
+- The guest token rides `hello.guest`; the browser keeps it in localStorage. `welcome.guestToken`
+  hands out a new one when the hello had none, a forged one, or one whose guest was merged.
+- Binding is a few synchronous keyed SQLite statements: no network, no `await`. A guest never waits.
+- Sign-in happens over HTTP and **rebinds by guest id**: every live socket whose identity has that
+  guest id becomes the account in place (it keeps its room and its player) and gets a `profile`.
+- The first bind of a UTC day touches the login streak of a profile with a row (yesterday → +1,
+  else 1): at most one write.
+
+**Sign-in and merge.** A Google ID token is checked against Google's JWKS (RS256, `aud` = the
+client id, issuer, expiry with 60 s of skew, a verified email). The JWKS is cached for its
+`Cache-Control` max-age; an unknown `kid` forces one refetch per minute. A new account starts with
+30 days of peek & fire. The browser's guest is merged into the account **once**: XP plus held XP,
+the career stats and the weapon kills add up, streak and day fields take the larger value, the
+guest's challenges are dropped and the guest row is marked `merged_into`. One account absorbs at most
+`GUEST_MERGE_CAP` (3) guests, ever: past that the player is still signed in and its sockets rebound,
+but the guest stays as it was and the reply says `mergeCapped: true`. `?devlogin=<name>`
+(`POST /api/auth/dev`) makes the local account `dev:<name>`; it works only with `DEV_LOGIN=1` and never with
+`NODE_ENV=production` (ruling A6: opt-in), else 404.
+
+**Routes.** Every `POST` under `/api/auth/` and `/api/ads/` needs an `Origin` header that
+`sameOrigin` accepts (403), `Content-Type: application/json` (415), a body of at most 16 KiB (413),
+valid JSON (400), and at most 30 requests a minute per counted address (`clientAddress`; this
+machine and everyone behind an untrusted local proxy share one bucket) (429). JSON answers carry
+`Cache-Control: no-store`.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/auth/google` | `{ credential: string ≤ 4096, guest?: string }` | 200 `{ profile, merged, mergeCapped }` + `Set-Cookie: bl_session`; 401 `{ error: <AuthError reason> }`; 503 `{ error: 'jwks' }` when Google's keys cannot be fetched (5 s timeout; the last good keys keep serving for a day after their max-age); 503 without a client id or a store |
+| `POST /api/auth/dev` | `{ name, guest? }` (`sanitizeName`) | 404 in production, else as above |
+| `POST /api/auth/logout` | `{}` | 204 + the cleared cookie; the account's session epoch moves on, so every older session ends |
+| `GET /r/<code>` | | 302 `Location: /`, plus `Set-Cookie: bl_ref=<code>` when the code is well-formed |
+| any other `/api/*` | | 404 JSON |
+
+**Recording a match.** On the POST tick `buildMatchReport(match, wallNow())` freezes, for every
+human still in the match: the tally (`MatchTally`: kills, deaths, assists, headshots, best streak,
+shots, hits, kills by cause), `won` (TDM: not a draw and its team won; FFA: it is the winner),
+`counted` (it had a body and `endTime − max(joinedAt, liveStartedAt) ≥ COUNTED_MATCH_MIN_MS`, 120 s
+of live play) and `botsOnly` (other people had a body for less than half of this player's own
+`liveMs`, ruling A5; two tabs of one guest are one person; with no sample yet, whether anyone else
+has a body at POST). After the tick, `recordMatch` records the whole match end in **one** transaction
+(one commit), each person in its own savepoint (a failure rolls back that person alone); one
+person on several sockets in the match is recorded once, from its tally with the most kills, and
+each of those sockets gets the same `progress`:
+`scoreMatch` (`server/accounts/rules.js`) turns the tally into XP lines, then XP, held XP, career
+stats, the day of the last counted match, weapon kills and challenge progress are written, and the
+player gets `progress` (`MatchProgress`) and then its `profile`. A failure for one player is logged
+and the next still records; with no store nothing is recorded (one log line). A player who left
+before the end is not in the report and gets nothing.
+
+| XP line | XP | When |
+|---|---|---|
+| `kills` / `assists` | 100 / 40 each | always |
+| `win` | 500 | counted and won |
+| `complete` | 250 | counted |
+| `firstOfDay` | 750 | counted, not bots-only, and the player's first such match of the UTC day of the **end** time |
+| `streak` | `100 × min(streakDays − 1, 6)` | with `firstOfDay` |
+| `challenge` | the challenge's XP | a challenge this match completed; a guest's is **held** (`heldXp`, banked when it signs in) |
+
+**Bots only (rulings A1, A4, A5).** A bots-only match (other people with the player for less than
+half of its live time, A5) pays every line × 0.25 (`BOTS_ONLY_XP_FACTOR`, rounded;
+`MatchProgress.xpFactor` says which) and never counts for first-of-day, the streak bonus,
+challenges or the guest's lean matches (`humanMatches`). A player's first `BOTS_ONLY_EXEMPT_MATCHES`
+(3) counted matches lift every one of those exclusions (A4, widened): full XP, first-of-day, the
+streak bonus, challenges and the lean count, so a new player's first Quick Play, lost with no kill,
+still pays 250 + 750 and pops level 2. A bots-only match never counts for referral shared matches,
+exempt or not. It always adds to the career stats and to `matches`.
+
+**Challenges.** Three daily and two weekly per player, drawn from `CHALLENGES` by a generator seeded
+with `<profileId>|<periodKey>` (`d<YYYY-MM-DD>`, `w<Monday's date>`), so nothing is stored before the
+first progress. `sum` challenges add each match's value, `max` ones keep the best single match;
+progress stops at the target. During a match, a kill or an assist that moves one of a human's
+active challenges sends it `challenge { tick }` (`server/accounts/live.js`; display only, nothing is
+stored before the end), but only while the match so far qualifies under A5 (`qualifiesNow`: other
+humans had a body for at least half of the player's live time so far; before the first sample,
+whether one has a body now). A match that is bots-only from the start shows no toast.
+
+**Peek & fire access** (`server/accounts/entitlements.js`).
+- `leanOpen(row, wallMs)`: no row (degraded) → yes; a guest → `humanMatches < GUEST_LEAN_MATCHES` (3:
+  counted matches with another human, ruling A1); an account → `leanUntil > wallMs`.
+- An account starts with `leanUntil = createdAt + 30 days`. A grant adds days with
+  `leanUntil = max(leanUntil, now) + days`, once per `(source, ref)` (`grantDays`, the `grants` table:
+  a replayed grant changes nothing) and pushes the new profile.
+- **Frozen per match.** When `Match.addPlayer` seats a human it sets `conn.leanFrozen =
+  accounts.leanAllowed(identity)`; a grant or the 3rd guest match ending during that match changes
+  nothing until the next one. `leanFrozen` goes back to `null` when the match that froze it (`conn.leanFrozenMatch`) records that player,
+  when `Match.removePlayer` removes it, when it leaves its room (`Room.removePlayer`, `evictAll`) and
+  when the room returns to the lobby. `profile.access.lean` reports the frozen value while there is
+  one, so no profile push contradicts what the match enforces.
+- **The hook.** `server/entitlements.js` (owned by the lean batch) exports `leanAllowed(roomPlayer)`
+  (true only when the installed policy returns exactly `true`; a throwing policy is false) and
+  `setLeanPolicy(policy | null)` (null = everyone may lean). `startServer` with accounts calls
+  `installLeanPolicy(accounts)`: bots always lean, a human leans by `conn.leanFrozen`, else by its live
+  access; `close()` restores the default. The lean batch masks `LEAN_BUTTONS` in `runCmd` and sends
+  `roomState.lean` per recipient from this same `leanAllowed`.
+- `AccessView` (in `profile.access`): `lean`, `until` (0 for guests), `guestMatchesLeft` (−1 for
+  accounts), `ads { available, watched, needed }`, `battlePass: 'soon'` (a placeholder, no route).
+
+**Referrals** (`server/accounts/referrals.js`).
+- Every account gets a code at creation: 6 characters of `ROOM_CODE_ALPHABET`, drawn again on a
+  collision. Its invite link is `/r/<code>`.
+- `GET /r/<code>` (the raw path, case-insensitive): a well-formed code is stored in the `bl_ref`
+  cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`, 30 days), then 302 to `/`; anything else is a 302
+  with no cookie. Whether an account owns the code is checked at sign-up, not here.
+- **Sign-up.** A **new** Google account (not a dev account, never an existing one) whose `bl_ref`
+  names another account gets `referredBy` once, a `referrals` row, and 37 days of peek & fire
+  instead of 30. A friend counts for one inviter only.
+- **Shared matches.** After each recorded match, every (invitee, inviter) pair that played it as
+  accounts, both counted, not bots-only (`sharedMatchPairs`) adds one shared match; at 3 the friend
+  is qualified (`qualifiedAt`).
+- **Blocks.** While `qualified − friendsSpent ≥ N` (`REFERRAL_BLOCK`, 3 by default): +30 days
+  (grant ref `block:<inviter>:<friendsSpent before the block>`, so a block pays once whatever N
+  becomes) and `friendsSpent += N`. Raising N later does not refund spent friends.
+- `ReferralView` (accounts only, `null` for guests): `code`, `path`, `qualified`, `block` (N),
+  `toNext` (`N − ((qualified − friendsSpent) mod N)`, or `N + friendsSpent − qualified` while
+  fewer friends qualified than were spent), `pending` (friends not qualified yet, with their
+  shared matches; `name` is only the friend's initial, since invite links get posted publicly).
+  The `bl_ref` cookie gets `Secure` on an https page.
+
+**Buy Me a Coffee** (`server/accounts/support.js`, `POST /api/webhooks/bmc`).
+- No Origin / JSON checks (BMC's server calls it), a loose limit of its own (`WEBHOOK_RATE`, 120 a
+  minute per address, else 429); the raw body (at most 64 KiB, else 413) is read
+  before any parsing, because the signature is over those exact bytes.
+- No `BMC_WEBHOOK_SECRET` (or no store): 503. The signature is the hex HMAC-SHA256 of the raw bytes
+  under the first of `x-signature-sha256`, `x-bmc-signature` present (`timingSafeEqual`, a length
+  mismatch is false): else 401. Not JSON: 400.
+- Both payload shapes are read: `{ type, live_mode, event_id, data: { supporter_email, id } }`, and
+  the flat legacy `{ supporter_email, support_id, … }` (a live `coffee_purchase`). The email is
+  lower-cased. A type outside `donation.created`, `membership.started`, `coffee_purchase` is 200
+  `{ ok, ignored }`; in production a `live_mode: false` event is 200 `{ ok, test }`.
+- Events are keyed `bmc:<type>:<id>`: one seen before (`webhook_events`) is 200 `{ ok, duplicate }` with
+  no grant.
+- **Matched:** every account whose Google email equals the supporter email gets +30 days (grant
+  ref `bmc:<type>:<id>:<profileId>`, so two accounts sharing an email both get them) and
+  `supporter = 1` (the Supporter badge). **Unmatched:** the event is held
+  (`pending_support`) and granted, once, when that email first signs in with Google.
+- **Unconfirmed:** BMC's public docs pin neither the header nor every field. Every rejected or
+  unmatched delivery logs the header names and the keys it read, never the email (a refused or
+  malformed delivery at most once a minute), so the owner can confirm them with the dashboard's
+  "Send test".
+
+**Rewarded ads** (`server/accounts/ads.js`). No ad network is wired: a provider is an interface
+`{ id, start(profileId, wallMs) -> { sessionId, minMs }, verify(session, proof, wallMs) -> boolean }`
+and the dev provider counts an ad as watched once `minMs` (3000) have passed. It runs only with
+`DEV_LOGIN=1` outside production (`AD_PROVIDER` unset or `dev`, ruling A6); `config().ads` says whether a
+provider is on. Sessions live in memory, one open per profile, single use, 10 minutes.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/ads/start` | `{}` | 404 without a provider; 401 `{ error: 'signin' }` without a session (guests); 200 `{ sessionId, minMs }` |
+| `POST /api/ads/complete` | `{ sessionId, proof? }` | 200 `{ profile }`; 409 `{ error: 'early' }` (the session stays open); 404 `{ error: 'unknown' }` for a used, replaced, expired or foreign session |
+
+Each completed ad adds one to `adsWatched`; at `ADS_PER_UNLOCK` (5) the count drops by 5 and the
+account gets +30 days (grant ref `ads:<profileId>:<sessionId>`). **Battle pass:** `access.battlePass`
+is the constant `'soon'`; there is no route.
+
+**Levels and unlocks.** `shared/progression.js` (5.7): levels 1–100. An account owns every unlock
+up to its level; a guest sees its level and its unlocks but owns none until it signs in.
+
+**Degraded mode.** With no store (it could not open) or a store that throws, sockets still bind
+(guests with signed tokens; a valid token keeps its id), `profile.degraded` is true, nothing is
+saved, peek & fire is **allowed** (fail open), sign-in answers 503, and the game plays on. Every
+store call goes through one guard that logs a failing call site at most once a minute
+(`accounts: <site> failed (<error>)`).
+
+**Wall clock.** Accounts use `wallNow()` (2.3), never `serverNow()`.
+
+**Environment** (read by `createAccountsFromEnv`; `main()` first loads a `.env` from the working
+folder when there is one, never overriding a variable already set; `.env.example` lists them):
+
+| Variable | Default | Use |
+|---|---|---|
+| `DATA_DIR` | `<repo>/data` (`/app/data` in the Docker image, a volume) | the database `breachline.db` (+ `-wal`) and `session-secret` |
+| `GOOGLE_CLIENT_ID` | `''` | Google sign-in; `''` = not set up (`welcome.accounts.google` is `''`, the route answers 503) |
+| `SESSION_SECRET` | generated | ≥ 32 characters; otherwise 32 random bytes (hex) are written once to `DATA_DIR/session-secret` (mode 0600), with a `warn` in production; an unwritable folder gives an in-memory secret and a `warn` |
+| `BMC_WEBHOOK_SECRET` | `''` | the Buy Me a Coffee webhook secret; `''` = the webhook answers 503 |
+| `BMC_PAGE_URL` | `''` | `welcome.accounts.support` |
+| `REFERRAL_BLOCK` | 3 | qualified friends per +30 days |
+| `ADS_PER_UNLOCK` | 5 | rewarded ads per +30 days |
+| `DEV_LOGIN` | off | `1` turns on dev sign-in and the simulated ad provider (ruling A6); ignored in production (with a `warn`) |
+| `AD_PROVIDER` | `dev` with `DEV_LOGIN=1`, else none | `dev` = the simulated provider, only with dev login on; anything else unknown is off (with a `warn`) |
+| `NODE_ENV` | | `production` (any case, trimmed) keeps dev sign-in and the dev ad provider off whatever `DEV_LOGIN` says, and acknowledges BMC test events without a grant |
 
 ---
 
@@ -4877,7 +5263,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 6
+PROTOCOL_VERSION = 7
 SIM_REVISION = 4                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -4938,6 +5324,7 @@ PHASE_NAMES = ['loading', 'preround', 'live', 'post']
 LOAD_WAIT_MS = 10000
 PREROUND_MS = 5000
 POSTMATCH_MS = 10000
+POSTMATCH_PUBLIC_MS = 20000
 ANNOUNCE = {MATCH_LIVE: 1, ONE_MINUTE: 2, LEAD_TAKEN: 3, LEAD_LOST: 4, NEAR_VICTORY: 5, TIED: 6}
 ZONE = {HEAD: 0, TORSO: 1, LIMB: 2, NONE: 3}
 HIT_KIND = {NONE: 0, WORLD: 1, PLAYER: 2}

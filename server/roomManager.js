@@ -35,11 +35,13 @@ export class RoomManager {
    * @param {{now?: () => number, bots?: any, log?: import('./log.js').Logger, random?: () => number}} [opts]
    *   bots = the module loaded at boot, or null; random seeds matches and room codes (tests inject a seeded one)
    */
-  constructor({ now = serverNow, bots = null, log = SILENT_LOG, random = Math.random } = {}) {
+  constructor({ now = serverNow, bots = null, log = SILENT_LOG, random = Math.random, accounts = null } = {}) {
     this.now = now;
     this.bots = bots;
     this.log = log;
     this.random = random;
+    /** The accounts service (server/accounts, CONTRACT 6.7), or null. */
+    this.accounts = accounts;
     /** @type {Map<string, Room>} */
     this.rooms = new Map();
     this.loopTime = now();
@@ -208,6 +210,33 @@ export class RoomManager {
     return room;
   }
 
+  /**
+   * PLAY AGAIN: in a room, Room.playAgain (counted like opening a room, since a public room
+   * restarts for everyone); out of any room, a Quick Play.
+   */
+  _playAgain(conn, msg) {
+    const room = conn.roomCode ? this.rooms.get(conn.roomCode) : null;
+    if (!room) {
+      this.quickPlay(conn, msg);
+      return;
+    }
+    if (!this._creations.take(conn, this.now())) {
+      conn.error(ERR.RATE_LIMIT, 'Too many requests. Wait a moment.');
+      this._overBudget = true;
+      return;
+    }
+    room.touch();
+    if (msg.loadout) room.setLoadout(conn.playerId, msg.loadout);
+    const err = room.playAgain(conn.playerId);
+    if (err) conn.error(err.code, err.message);
+  }
+
+  /** A socket's lobby card changed (sign-in, equip): re-send its room. */
+  refreshPlayer(conn) {
+    const room = conn && conn.roomCode ? this.rooms.get(conn.roomCode) : null;
+    if (room && !room.destroyed) room.broadcastState();
+  }
+
   /** Leave the current room (also called when a socket closes). */
   leave(conn) {
     const room = conn.roomCode ? this.rooms.get(conn.roomCode) : null;
@@ -239,6 +268,22 @@ export class RoomManager {
       case C2S.LEAVE_ROOM:
         this.leave(conn);
         return true;
+      case C2S.EQUIP:
+      case C2S.SAVE_LOADOUT: {
+        // Account requests: they work in a room and outside one (the profile screen).
+        const accounts = this.accounts;
+        const err = !accounts
+          ? { code: ERR.NOT_ALLOWED, message: 'Accounts are not available on this server.' }
+          : msg.t === C2S.EQUIP
+            ? accounts.equip(conn.identity, msg.kind, msg.id)
+            : accounts.saveLoadout(conn.identity, msg.slot, msg.loadout);
+        if (err) conn.error(err.code, err.message);
+        return true;
+      }
+      case C2S.PLAY_AGAIN:
+        this._overBudget = false;
+        this._playAgain(conn, msg);
+        return !this._overBudget;
       default:
     }
     const room = conn.roomCode ? this.rooms.get(conn.roomCode) : null;
@@ -267,6 +312,9 @@ export class RoomManager {
         break;
       case C2S.KICK:
         err = room.kick(id, msg.id);
+        break;
+      case C2S.SET_READY:
+        err = room.setReady(id, msg.ready);
         break;
       case C2S.CHAT:
         err = room.chat(id, msg.text, msg.team);

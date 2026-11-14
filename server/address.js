@@ -147,3 +147,36 @@ export function requestOrigin(req, trust) {
   }
   return host ? `${scheme}://${host}` : '';
 }
+
+/** The host[:port] of an origin, lowercased, with a default port dropped; '' when it is not a URL. */
+function originHost(origin) {
+  try {
+    return new URL(origin).host.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Does the request come from a page of this site? True without an Origin header (not a browser
+ * page: the caller decides what that may do), else when the Origin's host[:port] is the host the
+ * request reached (requestOrigin, under the same proxy trust). Hosts only, not schemes: behind a
+ * TLS proxy the server does not trust, requestOrigin says http:// while the page says https://,
+ * and comparing schemes would refuse every sign-in. A foreign page still differs by host.
+ * @param {import('node:http').IncomingMessage} req @param {ProxyTrust} trust
+ */
+export function sameOrigin(req, trust) {
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  const own = requestOrigin(req, trust);
+  const host = originHost(String(origin));
+  return !!own && !!host && host === originHost(own);
+}
+
+/**
+ * Did the browser use https? Then cookies get the Secure flag.
+ * @param {import('node:http').IncomingMessage} req @param {ProxyTrust} trust
+ */
+export function secureRequest(req, trust) {
+  return String(req.headers.origin || '').toLowerCase().startsWith('https:') || requestOrigin(req, trust).startsWith('https:');
+}

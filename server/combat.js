@@ -149,10 +149,16 @@ export function resolveShot(match, shooter, shot, rewindTime) {
     }
   }
   match.emit({ type: 'fire', id: shooter.id, w: def.index, seq: shot.seq, ox, oy, oz, ends });
+  let hit = false;
   for (let k = 0; k < count; k++) {
     const amount = Math.round(_dmg[k]);
-    if (amount > 0) applyDamage(match, _targets[k], shooter.id, amount, def.id, _zone[k], _hx[k], _hy[k], _hz[k], ox, oy, oz);
+    if (amount > 0) {
+      hit = true;
+      applyDamage(match, _targets[k], shooter.id, amount, def.id, _zone[k], _hx[k], _hy[k], _hz[k], ox, oy, oz);
+    }
   }
+  // One shot that damaged anyone, however many pellets or targets (accuracy, 6.7).
+  if (hit) shooter.shotsHit += 1;
   releaseTargets();
 }
 

@@ -9,9 +9,10 @@ export const GAME_VERSION = '1.0.0';
  * 3: the knife (cmd slot 2, KNIFE_WIRE_INDEX in `players`, `meleeKind`, `kill` on the melee event).
  * 4: the melee press buffer (`meleeBuffer` at the end of `self`).
  * 5: stamina (stamina, staminaDelay, winded) replaces tacCharge in self, and airTime.
- * 6: lean (`lean` in self after crouchT; BUTTON.LEAN_LEFT / LEAN_RIGHT, BUTTON_MASK 65535; lean × 100 in each players row)
+ * 6: accounts: hello.guest, welcome.accounts / guestToken, profile, progress, challenge, equip, saveLoadout, setReady, playAgain.
+ * 7: lean (`lean` in self after crouchT; BUTTON.LEAN_LEFT / LEAN_RIGHT, BUTTON_MASK 65535; lean × 100 in each players row)
  */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -258,8 +259,10 @@ export const PHASE_NAMES = Object.freeze(['loading', 'preround', 'live', 'post']
 /** Max time the server waits in LOADING for humans to report `loaded`. */
 export const LOAD_WAIT_MS = 10000;
 export const PREROUND_MS = 5000;
-/** End screen before the room returns to its lobby (the host can Play Again sooner). */
+/** End screen of a private room before it returns to its lobby (the host can Play Again sooner). */
 export const POSTMATCH_MS = 10000;
+/** End screen of a public (Quick Play) room: the reward sequence, then the requeue countdown. */
+export const POSTMATCH_PUBLIC_MS = 20000;
 
 /** Announcement codes carried by `announce` events. */
 export const ANNOUNCE = Object.freeze({

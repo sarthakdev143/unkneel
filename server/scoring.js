@@ -8,6 +8,7 @@ import {
 } from '../shared/constants.js';
 import { WEAPONS, causeIndex } from '../shared/weapons.js';
 import { killPlayerState } from '../shared/playerState.js';
+import { tickChallenges } from './accounts/live.js';
 
 /** Entries kept per victim: more distinct hits than anyone survives inside the assist window. */
 const DAMAGE_LOG_SIZE = 16;
@@ -172,6 +173,7 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
     points = SCORE.KILL + (headshot ? SCORE.HEADSHOT : 0);
     killer.score.kills += 1;
     killer.score.score += points;
+    killer.killsBy[cause] = (killer.killsBy[cause] || 0) + 1;
     if (inLife) {
       killer.score.streak += 1;
       if (killer.score.streak > killer.bestStreak) killer.bestStreak = killer.score.streak;
@@ -189,4 +191,9 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
     killerHp: killer ? Math.ceil(Math.max(killer.state.health, 0)) : 0, x: s.x, y: s.y, z: s.z, dx, dz,
   });
   if (inLife && killer.score.streak % SWEEP_EVERY_KILLS === 0) grantSweep(match, killer);
+  // Live challenge ticks for the humans this kill moved (accounts, 6.7).
+  if (killer) {
+    tickChallenges(match, killer);
+    if (assists) for (let i = 0; i < assists.length; i++) tickChallenges(match, match.players.get(assists[i]));
+  }
 }

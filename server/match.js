@@ -146,6 +146,14 @@ export class Match {
     if (existing) return existing;
     const p = createMatchPlayer(this, roomPlayer);
     this.players.set(p.id, p);
+    const accounts = this.room?.manager?.accounts;
+    if (accounts && !roomPlayer.isBot && roomPlayer.conn) {
+      // A human's active challenges, for the live ticks of this match, and its peek & fire
+      // access, frozen for the whole match: a grant mid-match counts from the next one (6.7).
+      p.live = accounts.liveChallenges(roomPlayer.conn.identity);
+      roomPlayer.conn.leanFrozen = accounts.leanAllowed(roomPlayer.conn.identity);
+      roomPlayer.conn.leanFrozenMatch = this.matchId;
+    }
     if (roomPlayer.isBot) {
       p.brain = IDLE_BRAIN;
       if (this.bots) {
@@ -171,6 +179,7 @@ export class Match {
       // a broken brain must not block the removal
     }
     this.players.delete(id);
+    if (p.room.conn) p.room.conn.leanFrozen = null;
     this._reindex();
     // Once the result is out the header scores stay what it said, whoever leaves the end screen.
     if (this.phase !== PHASE.POST) this.mode.onRosterChange?.(this);
@@ -261,7 +270,11 @@ export class Match {
     this.history.record(time, this.players);
     if (enteredPost || this.tick % SNAPSHOT_EVERY === 0) sendSnapshots(this);
     // After the forced snapshot, so every client has seen the deciding kill first.
-    if (enteredPost) this.room?.broadcast(encode(S2C.MATCH_END, { result: this.result }));
+    if (enteredPost) {
+      this.room?.broadcast(encode(S2C.MATCH_END, { result: this.result }));
+      // What each human earned is frozen now and recorded after the tick (6.7).
+      this.room?.onMatchResult?.(this);
+    }
   }
 
   /** Step 5: smoke clouds and sweeps that have run out. */

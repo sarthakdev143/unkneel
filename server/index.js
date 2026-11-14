@@ -6,6 +6,9 @@
 // interfaces), MAX_CONNECTIONS (default 512), TRUST_PROXY (1 = believe the
 // X-Forwarded-For, -Proto and -Host of a proxy or tunnel on this machine; a list
 // of addresses = also of those proxies), PROXY_HOPS (proxies in front, default 1).
+// Accounts (CONTRACT 6.7): DATA_DIR, GOOGLE_CLIENT_ID, SESSION_SECRET,
+// BMC_WEBHOOK_SECRET, BMC_PAGE_URL, REFERRAL_BLOCK, ADS_PER_UNLOCK, AD_PROVIDER,
+// NODE_ENV; a .env file in the working folder is read first when present.
 
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
@@ -20,8 +23,15 @@ import { createStaticHandler } from './static.js';
 import { createGateway } from './gateway.js';
 import { parseProxyTrust } from './address.js';
 import { RoomManager } from './roomManager.js';
+import { createAccountsFromEnv } from './accounts/index.js';
+import { createAccountRoutes } from './accounts/http.js';
+import { installLeanPolicy } from './accounts/entitlements.js';
+import { setLeanPolicy } from './entitlements.js';
 
-const DEFAULT_DIST = resolve(fileURLToPath(new URL('..', import.meta.url)), 'dist');
+const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
+const DEFAULT_DIST = resolve(REPO_ROOT, 'dist');
+/** Where the accounts database and the generated session secret live unless DATA_DIR says otherwise. */
+export const DEFAULT_DATA_DIR = resolve(REPO_ROOT, 'data');
 
 function lanAddresses() {
   const out = [];
@@ -64,13 +74,15 @@ export function answerClientError(err, socket) {
 }
 
 /**
- * @param {{port?: number, distDir?: string, quiet?: boolean, host?: string, trustProxy?: string, proxyHops?: string}} [opts]
- *   port 0 picks a free port; trustProxy / proxyHops default to the TRUST_PROXY / PROXY_HOPS environment (address.js)
+ * @param {{port?: number, distDir?: string, quiet?: boolean, host?: string, trustProxy?: string, proxyHops?: string, accounts?: any}} [opts]
+ *   port 0 picks a free port; trustProxy / proxyHops default to the TRUST_PROXY / PROXY_HOPS environment (address.js);
+ *   accounts = the accounts service (server/accounts; main() builds it from the environment), null = none:
+ *   no identities, no /api routes (tests and tools stay off the real data folder)
  * @returns {Promise<{port: number, close: () => Promise<void>, rooms: RoomManager}>}
  */
 export async function startServer({
   port = Number(process.env.PORT || 3000), distDir = DEFAULT_DIST, quiet = false, host = process.env.HOST || undefined,
-  trustProxy = process.env.TRUST_PROXY, proxyHops = process.env.PROXY_HOPS,
+  trustProxy = process.env.TRUST_PROXY, proxyHops = process.env.PROXY_HOPS, accounts = null,
 } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`PORT must be an integer 0..65535 (got "${process.env.PORT}")`);
   const log = createLogger({ quiet });
@@ -82,9 +94,18 @@ export async function startServer({
   } catch (err) {
     log.warn(`bots module unavailable (${err && err.message}); bots will stand still`);
   }
-  const rooms = new RoomManager({ bots, log });
+  const rooms = new RoomManager({ bots, log, accounts });
+  // A sign-in or an equip changes a lobby card: the room is re-sent (6.7).
+  if (accounts) accounts.onIdentityChanged = (conn) => rooms.refreshPlayer(conn);
   let listeningPort = port;
   const proxyTrust = parseProxyTrust(trustProxy, proxyHops);
+  const routes = accounts ? createAccountRoutes(accounts, { proxyTrust, production: !!accounts.production, log }) : null;
+  // Peek & fire follows the accounts (6.7); without them everyone may lean.
+  if (accounts) {
+    installLeanPolicy(accounts);
+    // Never-played guests and old challenge rows are pruned now and once a day (I1).
+    accounts.startMaintenance();
+  }
   const serveStatic = createStaticHandler(distDir, {
     // Inside a container the interfaces are the container's own: no address worth sharing.
     // Bound to one address (HOST, e.g. loopback behind a proxy): only that one is reachable.
@@ -92,7 +113,8 @@ export async function startServer({
     proxyTrust,
   });
   const http = createServer((req, res) => {
-    serveStatic(req, res).catch((err) => {
+    // The accounts routes (/api, /r/) answer first; everything else is the static site.
+    (routes ? routes(req, res) : Promise.resolve(false)).then((answered) => (answered ? undefined : serveStatic(req, res))).catch((err) => {
       log.error(`http ${req.method} ${req.url} failed`, err);
       if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end();
@@ -107,6 +129,7 @@ export async function startServer({
     log,
     maxConnections: Math.max(1, Number(process.env.MAX_CONNECTIONS) || 512),
     proxyTrust,
+    accounts,
   });
   http.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
@@ -145,6 +168,10 @@ export async function startServer({
           rooms.destroyAll();
           http.closeAllConnections?.();
           await new Promise((done) => http.close(() => done(undefined)));
+          if (accounts) {
+            setLeanPolicy(null);
+            accounts.close();
+          }
           log.info('stopped');
         })();
       }
@@ -155,9 +182,23 @@ export async function startServer({
 
 async function main() {
   const log = createLogger();
+  // A .env next to where the server is started (never in tests: only here).
+  if (existsSync('.env')) {
+    try {
+      process.loadEnvFile('.env');
+    } catch (err) {
+      log.warn(`could not read .env (${err && err.message})`);
+    }
+  }
+  let accounts = null;
+  try {
+    accounts = await createAccountsFromEnv({ dataDir: DEFAULT_DATA_DIR, log });
+  } catch (err) {
+    log.error('accounts unavailable: players play as anonymous guests', err);
+  }
   let server;
   try {
-    server = await startServer();
+    server = await startServer({ accounts });
   } catch (err) {
     if (err && err.code === 'EADDRINUSE') log.error(`port ${process.env.PORT || 3000} is already in use: stop the other process or start with PORT=<free port>`);
     else log.error('could not start', err);

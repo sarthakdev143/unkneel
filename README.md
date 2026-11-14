@@ -10,7 +10,7 @@ are no accounts, no database, no telemetry and no requests to anyone but your ow
 
 ## Requirements
 
-- **To host:** Node.js 20 or newer and npm. Any OS. One TCP port (3000 by default).
+- **To host:** Node.js 22.13 or newer (24 recommended; accounts use its built-in `node:sqlite`) and npm. Any OS. One TCP port (3000 by default).
 - **To play:** a desktop browser with WebGL 2 (current Chrome, Edge or Firefox), keyboard and
   mouse. A discrete GPU is recommended; integrated graphics work on the `low` preset, and the
   quality adapts by itself when set to `auto`.
@@ -114,8 +114,12 @@ Any small Linux server is enough (one match of 12 costs about 3% of a core; see 
 # on the server, in the project folder
 npm ci
 npm run build
-PORT=3000 npm start
+NODE_ENV=production PORT=3000 npm start
 ```
+
+`NODE_ENV=production` is the safe setting for any server others can reach: test sign-in and
+simulated ads stay off whatever else is set (see [Accounts and sign-in](#accounts-and-sign-in-google)).
+Never set `DEV_LOGIN=1` on such a server.
 
 Open the port (`sudo ufw allow 3000/tcp`) and share `http://<server-ip>:3000`. The same port
 carries the web page and the game's WebSocket (`/ws`), so there is nothing else to open.
@@ -130,7 +134,7 @@ After=network.target
 
 [Service]
 WorkingDirectory=/opt/breachline
-Environment=PORT=3000
+Environment=PORT=3000 NODE_ENV=production
 ExecStart=/usr/bin/node server/index.js
 Restart=on-failure
 User=breachline
@@ -243,8 +247,13 @@ services:
   breachline:
     build: .
     ports: ["3000:3000"]
+    env_file: .env
+    volumes: ["./data:/app/data"]
     restart: unless-stopped
 ```
+
+The image keeps accounts and progress in `/app/data` (a volume): mount a folder there, as above,
+or progress is lost when the container is removed. See [Data and backups](#data-and-backups).
 
 ## Server options
 
@@ -257,6 +266,19 @@ Set through environment variables:
 | `MAX_CONNECTIONS` | `512` | Sockets accepted at once. |
 | `TRUST_PROXY` | off | `1`: believe `X-Forwarded-For` (and `X-Forwarded-Proto`, `X-Forwarded-Host`) from a proxy or tunnel on this machine. A list of addresses: also from those proxies. See the reverse proxy notes. |
 | `PROXY_HOPS` | `1` | How many proxies stand in front of the server (which entry of `X-Forwarded-For` is the player). |
+| `DATA_DIR` | `data/` in the project | Where the accounts database (`breachline.db`) and the generated session secret live. |
+| `GOOGLE_CLIENT_ID` | not set | The Google OAuth client id for "Sign in with Google". Not set: the button says sign-in is not set up. |
+| `SESSION_SECRET` | generated | Signs guest and session tokens; at least 32 characters. Not set: a random one is written to `DATA_DIR/session-secret` (with a warning in production). |
+| `BMC_WEBHOOK_SECRET` | not set | The Buy Me a Coffee webhook secret. Not set: the webhook answers 503. |
+| `BMC_PAGE_URL` | not set | Your Buy Me a Coffee page, for the "Support the game" card. |
+| `REFERRAL_BLOCK` | `3` | Friends who must qualify for each +30 days of peek & fire. |
+| `ADS_PER_UNLOCK` | `5` | Rewarded ads per +30 days of peek & fire. |
+| `DEV_LOGIN` | off | `1`: `?devlogin=<name>` test accounts and simulated rewarded ads, for local testing. Ignored with `NODE_ENV=production`. Never on a server others can reach. |
+| `AD_PROVIDER` | `dev` with `DEV_LOGIN=1`, else none | `dev` simulates a rewarded ad (3 s), only with `DEV_LOGIN=1`. No ad network is wired yet. |
+| `NODE_ENV` | not set | `production` keeps test sign-in and simulated ads off even with `DEV_LOGIN=1`, and acknowledges BMC test events without granting. |
+
+All of them can live in a `.env` file in the folder you start the server from (`.env.example`
+lists them); variables already set in the environment win.
 
 Fixed limits: 64 rooms, 12 players per room; per remote address 32 connections, 4 open rooms,
 12 new rooms and 16 joins a minute (connections from the machine itself are not counted unless
@@ -272,8 +294,62 @@ leaving, matches starting and ending) and nothing per tick.
 
 A player whose input has not changed for three minutes of live play is removed from the room. A
 lobby nobody has touched for fifteen minutes is closed; on a full server, a lobby that has been
-quiet for two minutes makes way for a new room. A Quick Play room starts its next match by
-itself eight seconds after the previous one ends.
+quiet for two minutes makes way for a new room. After a match the end screen stays up for 10 seconds in a private room (the host can start the
+next match sooner) and 20 seconds in a public room, where anyone's PLAY AGAIN starts the next
+match for everyone in it.
+
+### Accounts and sign-in (Google)
+
+Everyone can play as a guest: the browser keeps a signed guest token and the server keeps that
+guest's XP and stats. Signing in with Google keeps them for good (the guest's progress moves into
+the account once), unlocks camos, cards and titles, and gives 30 days of peek & fire.
+
+1. In the Google Cloud console, create an OAuth client of type **Web application**.
+2. Under **Authorised JavaScript origins** add your site's `https://` address, and
+   `http://localhost:3000` and `http://localhost:5173` for development.
+3. Set `GOOGLE_CLIENT_ID` to the client id. Restart the server.
+
+`SESSION_SECRET` signs every guest token and every session. Set it (the output of
+`openssl rand -hex 32`) **before the first public run**, or keep the file the server generates in
+`DATA_DIR/session-secret`: changing the secret later signs everyone out and turns every guest
+into a fresh one at level 1.
+
+Behind a reverse proxy, sign-in compares the page's host with the host the request reached, so
+the proxy must pass the `Host` header (Caddy does; nginx needs `proxy_set_header Host $host;`, as in
+the block above). Set `TRUST_PROXY` too, so the session cookie also gets `Secure` from
+`X-Forwarded-Proto`.
+
+For local testing without Google, start the server with `DEV_LOGIN=1` and open the game with
+`?devlogin=<name>`: it signs in as a local test account `dev:<name>`, and rewarded ads are
+simulated. Both are off unless `DEV_LOGIN=1` is set, and always off with `NODE_ENV=production`
+(the Docker image sets it): a test account starts with fresh peek & fire days, so never turn this
+on for a server others can reach.
+
+If the database cannot be opened (a read-only folder, a Node without `node:sqlite`), the server
+still runs: everyone plays as a guest, nothing is saved, peek & fire is open to all, and the log
+says why once.
+
+### Support and ads
+
+- **Buy Me a Coffee.** In your BMC dashboard, add a webhook to
+  `https://<your host>/api/webhooks/bmc` and set its secret as `BMC_WEBHOOK_SECRET`; set
+  `BMC_PAGE_URL` to your page. A supporter whose email matches a Google account gets 30 days of
+  peek & fire and the Supporter badge; an email without an account yet is granted when it first
+  signs in. BMC does not document its signature header or every payload field: press
+  **Send test** in the dashboard and read the server log line, which names the headers and fields
+  it received (never the email).
+- **Rewarded ads.** No ad network is connected yet. Until one is, the "watch ads" unlock shows as
+  coming soon; `DEV_LOGIN=1` simulates ads for local testing.
+- **Referrals.** Every account has an invite link `/r/<code>`. A friend who signs up through it
+  gets 37 days instead of 30, and every `REFERRAL_BLOCK` friends who play 3 matches with the
+  inviter (both signed in) add 30 days for the inviter.
+
+### Data and backups
+
+Accounts and progress live in `DATA_DIR/breachline.db` (SQLite) plus its `-wal` file; the
+generated session secret is `DATA_DIR/session-secret`. To back up, copy the folder while the
+server is stopped, or take a live copy with `sqlite3 data/breachline.db ".backup backup.db"`.
+With Docker, mount the folder: `-v ./data:/app/data` (the Compose snippet above does).
 
 ## Controls
 

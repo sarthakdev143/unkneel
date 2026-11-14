@@ -9,7 +9,7 @@ import { KICK_BAR_MS } from '../server/roomAccess.js';
 import { createHarness, fakeConn } from '../server/testkit.js';
 import { initMaps, getMap, registerMap, selectableMaps, defaultMapId } from '../shared/maps/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
-import { ERR, TEAM, PHASE, MAX_PLAYERS, POSTMATCH_MS, PREROUND_MS, CHAT_MAX, TICK_MS } from '../shared/constants.js';
+import { ERR, TEAM, PHASE, MAX_PLAYERS, POSTMATCH_MS, POSTMATCH_PUBLIC_MS, PREROUND_MS, CHAT_MAX, TICK_MS } from '../shared/constants.js';
 import { WEAPON_IDS } from '../shared/weapons.js';
 
 before(async () => {
@@ -383,7 +383,7 @@ test('Quick Play creates a public room with bots and starts at once; the next pl
   };
   pumpFor(PREROUND_MS + 200);
   room.match.phaseEndsAt = room.match.time + 50;
-  pumpFor(POSTMATCH_MS + 500);
+  pumpFor(POSTMATCH_PUBLIC_MS + 500);
   assert.equal(room.phase, 'lobby');
   pumpFor(AUTO_START_MS + 5000);
   assert.equal(room.phase, 'lobby', 'no automatic restart');
@@ -447,7 +447,7 @@ test('Quick Play prefers a room that is playing over one on its end screen', () 
   const line = got.filter((m) => m.t === S2C.CHAT).map((m) => m.text).find((t) => /match is ending \(\d+ s\): you will play the next one/.test(t));
   assert.ok(line, 'but it is told that it plays the next match');
   const seconds = Number(/\((\d+) s\)/.exec(line)[1]);
-  assert.ok(seconds >= 1 && seconds <= POSTMATCH_MS / 1000, `what is left of the end screen (${seconds} s)`);
+  assert.ok(seconds >= 1 && seconds <= POSTMATCH_PUBLIC_MS / 1000, `what is left of the end screen (${seconds} s)`);
 
   // A second public room in the middle of its match: one human only, but it plays now.
   const host = fakeConn();
