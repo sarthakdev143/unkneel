@@ -4181,6 +4181,7 @@ changes. Elements and their sources:
 |---|---|
 | Scope overlay (first child of the layer): two stacked parts. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). **Scope tube / lens vignette**: the only part that moves, translated by `px = tan(sway) / tan(LocalView.fov / 2) × canvasHeight / 2` per axis, clamped to ±4% of the canvas height | `getScopeOverlay()` as opacity; `ctx.viewmodel?.getSway()` (radians) and `LocalView.fov` for the tube offset |
 | Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
+| Stamina bar under health, shown only when not full (fades out 450 ms after the pool fills; amber while winded; hidden while dead) | `getLocalState()` (`stamina`, `winded`) |
 | Ammo `mag / reserve`, weapon name, fire mode | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
 | Equipment counts | `lethalCount`, `tacticalCount`, `tactical` |
 | Crosshair (gap from spread; hidden while aiming, sprinting, dead, or scoped; red on an enemy) | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()` |

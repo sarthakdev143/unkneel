@@ -1,10 +1,12 @@
-// Health: numeral, bar with a trailing damage ghost, low-health state, and the
-// operator's identity line (callsign and team). Bottom left.
+// Health: numeral, bar with a trailing damage ghost, low-health state, the
+// stamina bar under it (stamina.js), and the operator's identity line
+// (callsign and team). Bottom left.
 
 import { EV } from '../../../../shared/events.js';
 import { HEALTH_MAX, TEAM, TEAM_NAMES } from '../../../../shared/constants.js';
 import { h, textCell, intCell, flag, variant, scaleCell, pulse } from './util.js';
 import { createGlyph } from './glyphs.js';
+import { createStaminaBar } from './stamina.js';
 
 const LOW_HEALTH = 30;
 /** Seconds the ghost segment holds before it drains, and how fast it drains (fraction of the bar per second). */
@@ -27,6 +29,7 @@ export function createVitals(hud) {
   const ghostEl = h('i', 'hud-vitals__ghost', bar);
   const fillEl = h('i', 'hud-vitals__fill', bar);
   h('b', 'hud-vitals__notches', bar);
+  const stamina = createStaminaBar(col);
 
   const setNum = intCell(num, 100);
   const setName = textCell(name);
@@ -61,6 +64,7 @@ export function createVitals(hud) {
 
   return {
     update(S) {
+      stamina.update(S);
       if (setHidden(!S.alive)) {
         // Coming back from the dead: no ghost left over from the killing blow.
         ghost = S.view.health / HEALTH_MAX;
@@ -98,6 +102,7 @@ export function createVitals(hud) {
       ghostHold = 0;
       wasLow = false;
       flashPulse.stop();
+      stamina.reset();
     },
   };
 }

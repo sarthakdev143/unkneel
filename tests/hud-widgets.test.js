@@ -189,6 +189,42 @@ test('a steady state writes nothing to the DOM or the canvases', opts, () => {
   h.ok();
 });
 
+test('stamina: a slim bar under health, hidden while full, filled to the predicted stamina, amber while winded', opts, () => {
+  const h = harness();
+  h.frames(120); // past the HUD's own settling writes, as the steady-state test does
+  const bar = () => h.el('hud-vitals__stamina');
+  const has = (cls) => bar().classList.contains(cls);
+  assert.ok(bar(), 'the bar is mounted');
+  assert.ok(has('is-full'), 'a full pool: hidden');
+  h.game.state.stamina = 0.4;
+  h.frames(1);
+  assert.ok(!has('is-full'), 'spent: shown');
+  assert.equal(h.el('hud-vitals__sfill').style.transform, 'scaleX(0.4)');
+  assert.ok(!has('is-winded'));
+  h.game.state.stamina = 0;
+  h.game.state.winded = true;
+  h.frames(1);
+  assert.ok(has('is-winded'), 'winded: amber');
+  h.game.state.stamina = 1;
+  h.game.state.winded = false;
+  h.frames(1);
+  assert.ok(has('is-full') && !has('is-winded'), 'full again: fades out');
+  const before = { ...h.dom.writes };
+  h.frames(120);
+  assert.deepEqual(h.dom.writes, before, 'a steady pool writes nothing');
+  // Dying while winded, then a new life: the bar starts hidden (a full pool).
+  h.game.state.stamina = 0.1;
+  h.game.state.winded = true;
+  h.frames(1);
+  h.game.view.alive = false;
+  h.frames(1);
+  resetForSpawn(h.game.state, 0, 0, 0, 0, DEFAULT_LOADOUT);
+  h.game.view.alive = true;
+  h.frames(1);
+  assert.ok(has('is-full') && !has('is-winded'), 'respawned: full and hidden');
+  h.ok();
+});
+
 test('one shot fired writes a handful of nodes, not the HUD', opts, () => {
   const h = harness();
   h.frames(60);

@@ -39,6 +39,7 @@
   transform-origin: left bottom;
 }
 .hud-vitals__col {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: calc(var(--hud-px) * 8);
@@ -81,6 +82,28 @@
 .hud-vitals__bar > .hud-vitals__ghost {
   background: var(--bl-color-hostile);
 }
+/* Stamina (CONTRACT 5.2 rule 13): a slim bar just under the health bar, absolutely placed so it
+   never moves it; shown only while the pool is not full, fading out a moment after it fills. */
+.hud-vitals__stamina {
+  position: absolute;
+  left: 0;
+  top: calc(100% + var(--hud-px) * 4);
+  width: calc(var(--hud-px) * 168);
+  height: calc(var(--hud-px) * 2);
+  opacity: 1;
+  transition: opacity 150ms var(--bl-ease);
+}
+.hud-vitals__stamina.is-full {
+  opacity: 0;
+  transition: opacity 600ms var(--bl-ease) 450ms;
+}
+.hud-vitals__stamina > .hud-vitals__sfill {
+  background: var(--bl-color-text);
+}
+.hud-vitals__stamina.is-winded > .hud-vitals__sfill {
+  background: var(--bl-color-warn);
+}
+
 /* Quarter notches: barely there, a scale to read at a glance, not a ruler. */
 .hud-vitals__notches {
   position: absolute;

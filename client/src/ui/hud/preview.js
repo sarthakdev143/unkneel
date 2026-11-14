@@ -9,11 +9,13 @@
 //   hud:sweep  hud:flash  hud:fall  hud:glyphs  hud:mapbake (with map=<id>)
 //   hud:hits[:head|:kill|:killhead]   hitmarker and damage arcs, re-fired so any frame shows them
 //   hud:hints:<reload|low|empty|cook|protect|reloading>   one contextual hint, held still
+//   hud:stamina   the stamina bar over a 12 s loop: drained, winded, refilled at a walk, faded out
+//   hud:stamina:winded   pinned at 15%, winded
 // Extra URL params: backdrop=light|busy (a pale or noisy plate under the HUD,
 // to judge legibility), weapon=<id>, anim=<mock script>.
 
 import { EV } from '../../../../shared/events.js';
-import { PHASE, TEAM, ANNOUNCE, MEDALS, RELOAD, EQUIP_PHASE, EQUIP_KIND, KNIFE_SLOT } from '../../../../shared/constants.js';
+import { PHASE, TEAM, ANNOUNCE, MEDALS, RELOAD, EQUIP_PHASE, EQUIP_KIND, KNIFE_SLOT, MOVE } from '../../../../shared/constants.js';
 import { WEAPONS, CAUSE_IDS } from '../../../../shared/weapons.js';
 import { adsFov, verticalFov } from '../../../../shared/ballistics.js';
 import { createHud } from './index.js';
@@ -24,7 +26,7 @@ const ROSTER = ['Marlow', 'Okafor', 'Reyes', 'Lindqvist', 'Tanaka'];
 const SCENES = [
   'full', 'death', 'scoreboard', 'scope', 'combat', 'preround', 'waiting', 'ffa', 'chat', 'resume', 'sweep', 'flash', 'fall',
   'knife', 'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
-  'glyphs', 'mapbake',
+  'glyphs', 'mapbake', 'stamina', 'stamina:winded',
 ];
 /** Predicted-state fields pinned by the `hints:<name>` scenes (one hint each, held still). */
 const HINT_STATES = {
@@ -35,6 +37,31 @@ const HINT_STATES = {
   protect: { spawnProt: 0.9 },
   reloading: { ammo: [0, 12], reserve: [90, 36], reloadPhase: RELOAD.MAG, reloadTimer: 0.9, reloadEmpty: true },
 };
+
+/** Seconds of the hud:stamina loop: a 3 s drain, 0.9 s winded at 0, a refill at the walking rate, 1.6 s full. */
+const STAMINA_LOOP = 12;
+/** The pool the hud:stamina scenes pin, `t` seconds into the loop (negative: the winded still). */
+function staminaAt(t, out) {
+  const u = t < 0 ? -1 : t % STAMINA_LOOP;
+  const refill = 3.9 + MOVE.STAMINA_WALK_TIME;
+  if (u < 0) {
+    out.stamina = 0.15;
+    out.winded = true;
+  } else if (u < 3) {
+    out.stamina = 1 - u / 3;
+    out.winded = false;
+  } else if (u < 3.9) {
+    out.stamina = 0;
+    out.winded = true;
+  } else if (u < refill) {
+    out.stamina = (u - 3.9) / MOVE.STAMINA_WALK_TIME;
+    out.winded = out.stamina < MOVE.STAMINA_RESUME;
+  } else {
+    out.stamina = 1;
+    out.winded = false;
+  }
+  return out;
+}
 
 /** A pale or busy plate under the HUD: the worst cases for legibility. */
 function addBackdrop(overlay, kind) {
@@ -171,6 +198,10 @@ export const previews = {
       if (scene === 'hints' && HINT_STATES[variant]) {
         const pinned = {};
         game.getLocalState = () => Object.assign(pinned, base.getLocalState(), HINT_STATES[variant]);
+      }
+      if (scene === 'stamina') {
+        const pinned = {};
+        game.getLocalState = () => staminaAt(variant === 'winded' ? -1 : elapsed(), Object.assign(pinned, base.getLocalState()));
       }
       if (scene === 'resume') inputMode = 'ui';
       if (scene === 'death') dev?.setDead({ killerName: 'Marlow', cause: stage.params.get('cause') || 'warden', headshot: true, killerHp: 46, respawnIn: 3.2 });
