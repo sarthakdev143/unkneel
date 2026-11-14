@@ -58,11 +58,17 @@ export function reloadPre(S, w, ap) {
   }
   // Accents: the jerk of the magazine leaving (`strip`), the thump of the fresh one, the bolt going home.
   const A = plan.A;
-  const tug = bump(ramp(t, plan.strip[0], plan.strip[1]), 0.3);
+  const strip = bump(ramp(t, plan.strip[0], plan.strip[1]), 0.3);
   const seat = bump(ramp(t, A - 0.03, A + 0.16), 0.2);
-  g[1] += -0.007 * tug + 0.011 * seat;
-  g[3] += -1.2 * tug + 2.2 * seat;
-  g[5] += 2.5 * tug - 2 * seat;
+  g[1] += -0.007 * strip + 0.011 * seat;
+  g[3] += -1.2 * strip + 2.2 * seat;
+  g[5] += 2.5 * strip - 2 * seat;
+  if (plan.tugTest) {
+    // The hand tugs the seated magazine to check the latch; the gun comes down with it.
+    const tug = bump(ramp(t, plan.tugTest[0], plan.tugTest[1]), 0.4);
+    g[1] += -0.005 * tug;
+    g[3] += -1.5 * tug;
+  }
   if (plan.boltDone) {
     const home = bump(ramp(t, plan.boltDone - 0.02, plan.boltDone + 0.16), 0.2) * plan.homeKick;
     g[2] += -0.01 * home;

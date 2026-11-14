@@ -57,6 +57,8 @@ function basePlan(def, empty, kind) {
     homeKick: 1,
     /** [from, to] seconds: the gun's jerk as the magazine leaves. */
     strip: [0.24 * A, 0.42 * A],
+    /** [from, to] seconds: the hand tugs the seated magazine to check the latch, and the gun dips with it (null: none). */
+    tugTest: null,
     /** @type {Array<{id: string, t: number}>} */
     beats: [],
   };
@@ -226,10 +228,69 @@ function legacy(p) {
 
 // ------------------------------------------------------------------------------------
 
+/** The strip accent follows the gun's own magazine: from just before it leaves to as it clears. */
+function stripAt(p) {
+  const out = magLeaves(p.mag);
+  p.strip = [out - 0.01 * p.A, out + 0.17 * p.A];
+}
+
+/**
+ * A rifle magazine out of the well, down to the pouch, a fresh one back up, lined up under the
+ * well by `lineUp` (fraction of A) and pushed home at A. Keys: [leave, clear, pouch, pouchEnd, lineUp].
+ */
+function rifleMag(p, k, pullLen) {
+  const A = p.A;
+  p.mag = [
+    [0, 0, 0, 0, EASE.LIN],
+    [k[0] * A, 0, 0, 0, EASE.LIN],
+    [k[1] * A, pullLen, 10, 0, EASE.IN],
+    [k[2] * A, pullLen, 22, 1, EASE.IO],
+    [k[3] * A, pullLen, 16, 1, EASE.LIN],
+    [k[4] * A, pullLen * 0.92, 8, 0, EASE.IO],
+    [(k[4] + 0.04) * A, pullLen * 0.85, 0, 0, EASE.IO],
+    [A, 0, 0, 0, EASE.SNAP],
+  ];
+  p.magHidden = [(k[2] - 0.02) * A, (k[3] + 0.03) * A];
+}
+
 /** One builder per kind: fills the tracks and beats of a base plan. */
 export const BUILDERS = Object.freeze({
+  /**
+   * kr7: tilt, strip, the fresh magazine slapped home and tug-tested; on empty the support
+   * hand slaps the bolt catch on the left of the lower and the carrier runs home. Nobody
+   * touches the charging handle.
+   */
   rifle(p) {
-    legacy(p);
+    const { A, D, empty } = p;
+    p.away = [-0.2, -0.46, -0.24];
+    rifleMag(p, [0.25, 0.36, 0.5, 0.62, 0.83], 0.135);
+    p.tugTest = [A + 0.1 * D, A + 0.22 * D];
+    const hand = [[0.1 * A, 0.24 * A, 'mag', EASE.IO, -0.03, -0.03, 0.02]];
+    if (empty) {
+      // Off the magazine and onto the catch: a short flat-handed slap.
+      hand.push([A + 0.24 * D, A + 0.36 * D, 'release', EASE.IN, -0.02, 0.02, 0.02]);
+      hand.push([A + 0.46 * D, A + 0.8 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.01]);
+      p.bolt = [
+        [0, LOCK_BACK, EASE.LIN],
+        [A + 0.38 * D, LOCK_BACK, EASE.LIN],
+        [A + 0.41 * D, 0, EASE.SNAP],
+      ];
+      p.boltDone = A + 0.41 * D;
+      p.homeKick = 1.8;
+    } else {
+      hand.push([A + 0.26 * D, A + 0.62 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02]);
+    }
+    p.hand = hand;
+    p.gunW = [
+      [0, 0, EASE.LIN],
+      [0.17 * A, 1, EASE.IO],
+      [A + (empty ? 0.62 : 0.3) * D, 1, EASE.LIN],
+      [A + 0.97 * D, 0, EASE.IO],
+    ];
+    stripAt(p);
+    beat(p, 'mag_out', magLeaves(p.mag));
+    beat(p, 'mag_in', A);
+    if (empty) beat(p, 'release', p.boltDone);
   },
   marksman(p) {
     legacy(p);

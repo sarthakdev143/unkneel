@@ -123,6 +123,55 @@ test('every hand target a plan names exists on that gun', () => {
   }
 });
 
+/** Max of a scalar track over [0, T] in 1 ms steps. */
+function trackMax(keys, T) {
+  let m = -Infinity;
+  for (let t = 0; t <= T + 1e-9; t += 0.001) m = Math.max(m, evalScalar(keys, t));
+  return m;
+}
+const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} vs ${b}`);
+const beatOf = (plan, id) => plan.beats.find((b) => b.id === id);
+/** The rows of plan.hand after the first one that targets `name`. */
+function rowsAfter(rows, name) {
+  const i = rows.findIndex((r) => r[2] === name);
+  return i < 0 ? [] : rows.slice(i + 1);
+}
+/** The strip accent follows the gun's own magazine: [mag_out - 0.01 A, mag_out + 0.17 A]. */
+function assertStrip(plan, name) {
+  const out = beatOf(plan, 'mag_out').t;
+  near(plan.strip[0], out - 0.01 * plan.A, `${name}: strip starts with the magazine`);
+  near(plan.strip[1], out + 0.17 * plan.A, `${name}: strip ends`);
+}
+
+test('kr7: a tug test after the seat; on empty the support hand slaps the bolt release and never pulls the handle', () => {
+  const def = WEAPONS.kr7;
+  const out = new Float32Array(4);
+  for (const empty of [false, true]) {
+    const plan = reloadPlan(def, empty);
+    const { A, D, T } = plan;
+    const name = `kr7 ${empty ? 'empty' : 'tactical'}`;
+    assert.ok(plan.tugTest, `${name}: has a tug test`);
+    near(plan.tugTest[0], A + 0.1 * D, `${name}: tug from`);
+    near(plan.tugTest[1], A + 0.22 * D, `${name}: tug to`);
+    for (const row of rowsAfter(plan.hand, 'mag')) assert.ok(row[0] >= A + 0.22 * D - 1e-9, `${name}: the hand stays on the magazine through the tug (${row[2]} at ${row[0]})`);
+    for (let t = A; t <= T + 1e-9; t += 0.001) assert.equal(evalTrack(plan.mag, t, out, 3)[0], 0, `${name}: the magazine stays seated at ${t.toFixed(3)}`);
+    near(beatOf(plan, 'mag_out').t, 0.25 * A, `${name}: mag_out`);
+    assertStrip(plan, name);
+    if (!empty) {
+      assert.equal(plan.bolt, null, `${name}: the bolt is left alone`);
+      continue;
+    }
+    assert.ok(plan.hand.some((r) => r[2] === 'release'), `${name}: the hand goes to the bolt release`);
+    assert.ok(!plan.hand.some((r) => r[2] === 'bolt'), `${name}: never to the charging handle`);
+    assert.equal(evalScalar(plan.bolt, A + 0.37 * D), LOCK_BACK, `${name}: held open until the slap`);
+    assert.equal(evalScalar(plan.bolt, A + 0.42 * D), 0, `${name}: home after it`);
+    assert.ok(trackMax(plan.bolt, T) <= LOCK_BACK, `${name}: the bolt is never drawn past its lock`);
+    near(beatOf(plan, 'release').t, A + 0.41 * D, `${name}: the release beat`);
+    assert.ok(plan.homeKick > 1, `${name}: the gun jolts at the slap`);
+  }
+  assert.equal(tuningFor('kr7').grips.release.node, 'gripR', 'the release is a grip on the lower');
+});
+
 test('the state sampler follows the real sim through a reload, a cycle and a knife swing', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
   const world = pad();
   const st = createPlayerState(1);

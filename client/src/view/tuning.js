@@ -83,7 +83,13 @@ const CLASS = { rifle: LONG_GUN, smg: LONG_GUN, shotgun: LONG_GUN, sniper: LONG_
 
 /** Per-weapon overrides (merged over the class; `grips` merge per grip). */
 const WEAPON = {
-  kr7: { adsFov: 50 },
+  kr7: {
+    adsFov: 50,
+    grips: {
+      // Flat of the support hand on the bolt catch, the ribbed pad on the left of the lower (kr7.js), palm into the receiver.
+      release: { side: L, node: 'gripR', contact: 'palm', at: [-0.024, 0.034, -0.099], fingers: [0, 0.35, -0.94], palm: [1, 0, 0], pose: 'flat' },
+    },
+  },
   warden: {
     hip: { p: [0.13, -0.205, -0.35], r: [3.5, 5.5, -2.5] },
     adsFov: 37,
