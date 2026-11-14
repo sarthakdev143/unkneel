@@ -1289,6 +1289,19 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
  * @property {'red'|'yellow'|'magenta'} enemyColor  colour of that glow (colour-blind options), default 'red'
+ * @property {'auto'|'dot'|'plus'|'plusdot'|'t'|'x'|'circle'|'circledot'|'chevron'|'brackets'} crosshairStyle  default 'auto' (the weapon's own)
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairColor  default 'white'
+ * @property {number} crosshairSize  1..20 arm length in px at HUD scale 1, default 9
+ * @property {number} crosshairThickness  1..6, default 2
+ * @property {number} crosshairGap  0..20 base gap, default 3
+ * @property {boolean} crosshairOutline  default true
+ * @property {number} crosshairOutlineOpacity  0..1 in steps of 0.05, default 0.7
+ * @property {boolean} crosshairDot  centre dot, default false
+ * @property {number} crosshairDotSize  1..8, default 2
+ * @property {number} crosshairOpacity  0.1..1 in steps of 0.05, default 1
+ * @property {boolean} crosshairDynamic  the gap grows with movement and fire, default true
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
+ * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.55
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
@@ -3345,6 +3358,8 @@ Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `s
 `quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
 their range, anything else invalid becomes the default.
+
+**Crosshair code.** `shared/crosshair.js` encodes the twelve `crosshair*` keys as `BL1-` + one token per field; a code that does not decode changes nothing.
 
 ```js
 // ctx.debug
