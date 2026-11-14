@@ -12,9 +12,9 @@ import { UNLOCK_BY_ID, levelInfo } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass, pad2 } from './dom.js';
 import { button } from './controls.js';
 import { kicker } from './frame.js';
-import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ordinal, formatXp, unlockState } from './model.js';
+import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ordinal, formatXp, unlockState, nextUnlock } from './model.js';
 import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
-import { playerCard, levelBadge, xpBar, unlockTile } from './progressKit.js';
+import { playerCard, levelBadge, xpBar, unlockTile, nextChip } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
@@ -90,9 +90,11 @@ function rewardsPanel(ctx, shell) {
   const levelUp = h('span.sh-rw__levelup', { text: 'Level up' });
   const bar = xpBar('sh-xpbar--live.sh-rw__bar');
   const barText = h('span.sh-rw__bartext.sh-num');
+  // B6: on the final frame, what the next match is for.
+  const next = nextChip('sh-rw__next');
   const levelBlock = h('div.sh-rw__level', null, [
     h('div.sh-rw__badgebox', null, [ring, badge.el]),
-    h('div.sh-rw__levelbody', null, [h('div.sh-rw__levelhead', null, [h('span.sh-rw__levellabel', { text: 'Level' }), levelNum, levelUp]), bar.el, barText]),
+    h('div.sh-rw__levelbody', null, [h('div.sh-rw__levelhead', null, [h('span.sh-rw__levellabel', { text: 'Level' }), levelNum, levelUp]), bar.el, h('div.sh-rw__barfoot', null, [barText, next.el])]),
   ]);
   const unlockRow = h('div.sh-rw__unlockrow');
   const more = h('span.sh-rw__more.sh-num');
@@ -148,6 +150,7 @@ function rewardsPanel(ctx, shell) {
     });
     chalList.replaceChildren(...chalRows.map((r) => r.row));
     setClass(chals, 'is-hidden', chalRows.length === 0);
+    next.update(nextUnlock(progress.xpAfter));
     const note = factorNote(progress);
     setText(botsText, note);
     setClass(botsOnly, 'is-hidden', !note);
@@ -184,6 +187,7 @@ function rewardsPanel(ctx, shell) {
     const info = levelInfo(Math.round(view.xp));
     setText(barText, info.need > 0 ? `${formatXp(info.into)} / ${formatXp(info.need)} XP` : 'Max level');
     setClass(levelBlock, 'is-up', view.bursts > 0);
+    setClass(next.el, 'is-waiting', !view.finished);
     // The burst: a ring that grows and fades; the badge pops to the new level.
     if (view.burstT >= 0) {
       const p = view.burstT;

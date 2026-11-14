@@ -2,7 +2,7 @@
 // unit-tested under Node (tests/uishell-model.test.js).
 
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME } from '../../../../shared/constants.js';
-import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
+import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
 import { sanitizeLoadout, loadoutsEqual } from '../../../../shared/loadouts.js';
@@ -618,4 +618,33 @@ export function createSlotModel() {
       return !loadoutsEqual(saved(profile, index), sanitizeLoadout(loadout));
     },
   };
+}
+
+/** Which unlock leads among those of one level: the picture worth chasing first. */
+const NEXT_ORDER = { camo: 0, card: 1, slot: 2, title: 3, badge: 4 };
+const NEXT_NOUN = { camo: 'camo', card: 'card', title: 'title', badge: 'badge' };
+
+/**
+ * The next unlock past the level this XP reaches, and the XP still to go (B6: the "one more
+ * match" hook on the post-match final frame and the home card). From the server's XP and the
+ * shared table only: the client never computes a reward.
+ * @param {number} xp
+ * @returns {{unlock: import('../../../../shared/progression.js').Unlock, label: string, level: number, levels: number, xp: number}|null}
+ */
+export function nextUnlock(xp) {
+  const have = Math.max(0, Number(xp) || 0);
+  const level = levelInfo(have).level;
+  let best = null;
+  for (const u of UNLOCKS) {
+    if (u.level <= level) continue;
+    if (!best || u.level < best.level || (u.level === best.level && (NEXT_ORDER[u.kind] ?? 9) < (NEXT_ORDER[best.kind] ?? 9))) best = u;
+  }
+  if (!best) return null;
+  const noun = NEXT_NOUN[best.kind];
+  return { unlock: best, label: noun ? `${best.name} ${noun}` : best.name, level: best.level, levels: best.level - level, xp: Math.max(0, totalXpFor(best.level) - have) };
+}
+
+/** "Crimson camo · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */
+export function nextUnlockLine(next) {
+  return next ? `${next.label} · ${formatXp(next.xp)} XP` : '';
 }

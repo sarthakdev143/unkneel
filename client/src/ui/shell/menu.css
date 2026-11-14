@@ -210,8 +210,13 @@
 }
 .sh-menu__idfoot {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(2 * var(--u));
   min-height: calc(18 * var(--u));
+}
+.sh-menu__next {
+  cursor: pointer;
 }
 .sh-menu__access {
   display: inline-flex;

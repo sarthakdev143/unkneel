@@ -258,3 +258,32 @@ export function unlockTile(opts = {}) {
     },
   };
 }
+
+/**
+ * The next unlock and how far it is (B6): "NEXT [thumb] Crimson camo  3,400 XP", the real item's
+ * picture. Fed `nextUnlock(xp)` from model.js (server XP, shared table); null hides it.
+ * @param {string} [cls]
+ */
+export function nextChip(cls = '') {
+  const thumb = h('span.sh-next__thumb', { 'aria-hidden': 'true' });
+  const label = h('span.sh-next__label');
+  const xp = h('span.sh-next__xp.sh-num');
+  const el = h(`div.sh-next${cls ? `.${cls}` : ''}`, null, [h('span.sh-next__kicker', { text: 'Next' }), thumb, label, xp]);
+  let id = '';
+  return {
+    el,
+    /** @param {{unlock: any, label: string, level: number, xp: number}|null} next */
+    update(next) {
+      setClass(el, 'is-hidden', !next);
+      if (!next) return;
+      if (next.unlock.id !== id) {
+        id = next.unlock.id;
+        thumb.replaceChildren(thumbFor(next.unlock));
+        setText(label, next.label);
+        el.dataset.kind = next.unlock.kind;
+      }
+      setText(xp, `${formatXp(next.xp)} XP`);
+      el.title = `${next.label}: unlocks at level ${next.level}, ${formatXp(next.xp)} XP to go`;
+    },
+  };
+}

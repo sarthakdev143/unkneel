@@ -345,6 +345,26 @@ td.sh-board__score {
 .sh-post__return.is-quiet {
   opacity: 0.3;
 }
+/* B6: the bar's foot: "1,802 / 3,070 XP" and, on the final frame, the next unlock. */
+.sh-rw__barfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(12 * var(--u));
+  min-width: 0;
+}
+.sh-rw__next {
+  transition: opacity 400ms var(--bl-ease), transform 400ms var(--bl-ease);
+}
+.sh-rw__next.is-waiting {
+  opacity: 0;
+  transform: translateY(calc(4 * var(--u)));
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-rw__next {
+    transition: none;
+  }
+}
 .sh-post__returntext {
   display: flex;
   align-items: baseline;

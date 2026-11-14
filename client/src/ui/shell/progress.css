@@ -528,13 +528,33 @@ button.sh-utile:disabled {
   width: calc(13 * var(--u));
   height: calc(13 * var(--u));
 }
-.sh-utile[data-state='locked'] .sh-utile__thumb,
+/* B7: a locked item is shown as itself (desire needs a picture), a little dimmed, with a lock
+   badge on its corner and the level it needs. */
+.sh-utile[data-state='locked'] .sh-utile__thumb {
+  opacity: 0.8;
+  filter: saturate(0.8) brightness(0.85);
+}
 .sh-utile[data-state='locked'] .sh-utile__name {
-  opacity: 0.42;
-  filter: grayscale(0.7);
+  color: var(--bl-color-text-dim);
+}
+.sh-utile[data-state='locked'] .sh-utile__note {
+  color: var(--bl-color-text);
 }
 .sh-utile[data-state='locked'] .sh-utile__flag {
-  color: var(--bl-color-text-faint);
+  top: auto;
+  right: auto;
+  left: calc(38 * var(--u));
+  bottom: calc(5 * var(--u));
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  color: var(--bl-color-text);
+  background: rgba(10, 12, 14, 0.88);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--bl-rule) rgba(255, 255, 255, 0.2), 0 calc(1 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, 0.5);
+}
+.sh-utile[data-state='locked'] .sh-utile__flag .sh-icon {
+  width: calc(10 * var(--u));
+  height: calc(10 * var(--u));
 }
 .sh-utile[data-state='held'] .sh-utile__note {
   color: var(--bl-color-accent);
@@ -624,4 +644,62 @@ button.sh-utile:disabled {
   .sh-flame {
     transition: none;
   }
+}
+
+/* ------------------------------------------------------- next unlock -- */
+.sh-next {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  min-width: 0;
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xs);
+  letter-spacing: 0.08em;
+  line-height: calc(20 * var(--u));
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-next.is-hidden {
+  display: none;
+}
+.sh-next__kicker {
+  color: var(--bl-color-text-faint);
+}
+.sh-next__thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+}
+.sh-next__thumb .sh-swatch {
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  box-shadow: inset 0 0 0 var(--bl-rule) rgba(255, 255, 255, 0.25);
+}
+.sh-next__thumb .sh-utile__card {
+  width: calc(22 * var(--u));
+  height: calc(16 * var(--u));
+}
+.sh-next__thumb .sh-utile__plate,
+.sh-next__thumb .sh-utile__slot {
+  width: calc(20 * var(--u));
+  height: calc(18 * var(--u));
+}
+.sh-next__thumb .sh-utile__plate .sh-icon,
+.sh-next__thumb .sh-utile__slot .sh-icon {
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+}
+.sh-next__thumb .sh-badge {
+  --sh-badge-size: calc(20 * var(--u));
+}
+.sh-next__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-next__xp {
+  color: var(--bl-color-accent);
 }

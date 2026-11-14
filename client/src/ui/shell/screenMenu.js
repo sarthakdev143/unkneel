@@ -12,9 +12,9 @@ import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
 import { button, textField } from './controls.js';
 import { kicker, hint } from './frame.js';
-import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, accessLine, timeLeftLabel } from './model.js';
+import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, accessLine, timeLeftLabel, nextUnlock } from './model.js';
 import { CALLSIGN_HELP, REFRESH_HINT } from './copy.js';
-import { playerCard, challengeCard } from './progressKit.js';
+import { playerCard, challengeCard, nextChip } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 
 const PENDING_MS = 2500;
@@ -26,8 +26,8 @@ const REFRESH_DELAY_MS = 6000;
 const REFRESH_HINT_KEY = 'bl.refreshHintShown';
 const CALLSIGN_HINT = 'Shown to every player';
 const PLAY_SUB = 'Quick match: join a public match, or start one against bots.';
-const BANNER_LEAD = 'Sign in with Google:';
-const BANNER_REST = ' keep your progress, unlock peek & fire for 30 days';
+const BANNER_LEAD = 'Sign in with Google';
+const BANNER_REST = 'Keep your progress, unlock peek & fire for 30 days';
 const SUPPORT_TEXT = 'Keep the servers running. Supporters get a badge and 30 days of peek & fire.';
 /** Width of Google's button in the banner (CSS px; Google draws it, the shell does not scale it). */
 const GOOGLE_BUTTON_W = 240;
@@ -95,7 +95,10 @@ export function createMenuScreen(ctx, shell) {
     shell.openPanel('profile');
   });
   const access = h('button.sh-menu__access', { type: 'button', onclick: () => shell.openPanel('profile') });
-  const idFoot = h('div.sh-menu__idfoot', null, [access, nameHint]);
+  // B6: the next unlock and the XP to it, under the card (it opens the profile, like the card).
+  const next = nextChip('sh-menu__next');
+  next.el.addEventListener('click', () => shell.openPanel('profile'));
+  const idFoot = h('div.sh-menu__idfoot', null, [next.el, access, nameHint]);
   const identity = h('div.sh-menu__id', null, [card.el, idFoot]);
 
   /** The callsign, or null after marking the field (and saying why). */
@@ -256,6 +259,8 @@ export function createMenuScreen(ctx, shell) {
     if (clientId !== null) unmountGoogle = mountGoogleButton(googleSlot, { clientId, width: GOOGLE_BUTTON_W, onCredential: (credential) => emit(EV.UI_SIGN_IN, { credential }) });
   }
 
+  /** The banner kind last written (M4). */
+  let bannerShown = undefined;
   function paintAccount() {
     const game = ctx.game;
     const profile = game?.getProfile?.() || null;
@@ -274,6 +279,7 @@ export function createMenuScreen(ctx, shell) {
       streakDays: profile?.streak?.days || 0,
       bonusXp: profile?.streak?.bonusXp || 0,
     });
+    next.update(profile ? nextUnlock(profile.xp) : null);
     const now = Date.now();
     // Peek & fire, under the card (the guest banner says it for guests who have used theirs up).
     const line = profile ? accessLine(profile.access, now) : null;
@@ -293,17 +299,18 @@ export function createMenuScreen(ctx, shell) {
     }
     setClass(banner, 'is-hidden', !view.banner);
     setClass(banner, 'is-unset', view.banner === 'unset');
-    if (view.banner === 'unset') {
-      bannerText.replaceChildren(h('strong', { text: 'Progress is kept on this browser.' }), ' Sign-in is not set up on this server.');
-      bannerIcon.replaceChildren(icon('user'));
-      setGoogle(null);
-    } else if (view.banner === 'signin') {
-      if (bannerText.firstChild?.textContent !== BANNER_LEAD) bannerText.replaceChildren(h('strong', { text: BANNER_LEAD }), BANNER_REST);
-      bannerIcon.replaceChildren(icon('gift'));
-      setGoogle(config.google);
-    } else {
-      setGoogle(null);
+    // M4: the banner's text and icon are written when it changes, not every second.
+    if (view.banner !== bannerShown) {
+      bannerShown = view.banner;
+      if (view.banner === 'unset') {
+        bannerText.replaceChildren(h('strong', { text: 'Progress is kept on this browser.' }), ' Sign-in is not set up on this server.');
+        bannerIcon.replaceChildren(icon('user'));
+      } else if (view.banner === 'signin') {
+        bannerText.replaceChildren(h('strong', { text: BANNER_LEAD }), BANNER_REST);
+        bannerIcon.replaceChildren(icon('gift'));
+      }
     }
+    setGoogle(view.banner === 'signin' ? config.google : null);
     setClass(supportLink, 'is-hidden', !view.support);
     if (view.support && supportLink.getAttribute('href') !== config.support) supportLink.setAttribute('href', config.support);
   }

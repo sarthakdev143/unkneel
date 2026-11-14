@@ -585,21 +585,29 @@
   inset: 0;
   display: none;
   place-items: center;
-  color: var(--bl-color-text-dim);
-  background: rgba(8, 10, 12, 0.62);
+  color: var(--bl-color-text);
+  background: rgba(10, 12, 14, 0.9);
   border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--bl-rule) rgba(255, 255, 255, 0.2);
+}
+/* B7: a locked camo shows its own colour, a little dimmed, with a small lock on its corner. */
+.sh-camo[data-state='locked'],
+.sh-camo[data-state='held'] {
+  filter: saturate(0.85) brightness(0.85);
 }
 .sh-camo[data-state='locked'] .sh-camo__lock,
 .sh-camo[data-state='held'] .sh-camo__lock {
   display: grid;
+  inset: auto calc(-3 * var(--u)) calc(-3 * var(--u)) auto;
+  width: calc(13 * var(--u));
+  height: calc(13 * var(--u));
 }
 .sh-camo[data-state='held'] .sh-camo__lock {
   color: var(--bl-color-accent);
-  background: rgba(8, 10, 12, 0.4);
 }
 .sh-camo__lock .sh-icon {
-  width: calc(11 * var(--u));
-  height: calc(11 * var(--u));
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
 }
 @media (max-width: 1400px) {
   .sh-loadout__camos {

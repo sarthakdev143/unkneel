@@ -50,7 +50,10 @@ import {
   slotStates,
   slotSaver,
   createSlotModel,
+  nextUnlock,
+  nextUnlockLine,
 } from '../client/src/ui/shell/model.js';
+import { totalXpFor, LEVEL_MAX } from '../shared/progression.js';
 import { sanitizeName } from '../shared/protocol.js';
 import { NAME_MAX, GAME_NAME } from '../shared/constants.js';
 import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
@@ -656,4 +659,26 @@ test('slotSaver.drop: a change back to the saved copy drops the pending save of 
   saver.drop(1);
   saver.flush();
   assert.deepEqual(saves, [[1, KIT_B]], 'dropped');
+});
+
+test('nextUnlock (B6): the first unlock past the level the XP reaches, and the XP still to go, from the shared table; a camo first among ties; null at the top', () => {
+  const n = nextUnlock(totalXpFor(14) + 100);
+  assert.equal(n.unlock.id, 'slot_3');
+  assert.equal(n.level, 15);
+  assert.equal(n.levels, 1);
+  assert.equal(n.xp, totalXpFor(15) - totalXpFor(14) - 100);
+  assert.equal(n.label, 'Loadout slot 3');
+  assert.equal(nextUnlockLine(n), `Loadout slot 3 · ${formatXp(n.xp)} XP`);
+  const c = nextUnlock(totalXpFor(17));
+  assert.equal(c.unlock.id, 'crimson');
+  assert.equal(c.label, 'Crimson camo');
+  assert.equal(c.levels, 1);
+  // Level 100 holds a camo, a title and a badge: the camo is the picture worth chasing.
+  assert.equal(nextUnlock(totalXpFor(99)).unlock.id, 'apex');
+  // Level 5 holds a title and loadout slot 2: the slot first.
+  assert.equal(nextUnlock(totalXpFor(4)).unlock.id, 'slot_2');
+  // Level 10 holds a title and a badge: the title before the badge.
+  assert.equal(nextUnlock(totalXpFor(9)).label, 'Breacher title');
+  assert.equal(nextUnlock(totalXpFor(LEVEL_MAX)), null, 'nothing left');
+  assert.equal(nextUnlock(-50).level, 2, 'below zero reads as level 1');
 });
