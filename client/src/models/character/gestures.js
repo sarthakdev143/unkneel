@@ -353,11 +353,18 @@ export class Gestures {
         if ((this.reloadFlagSeen && !flags.reloading) || lost) this.reloadT = -1;
       } else if (this.reloadT >= this.reloadDur || cancelled || lost) this.reloadT = -1;
     }
-    const reloadOn = this.reloadT >= 0 || flags.reloading;
+    // A revolver's extra tilt (below) rides on the reload posture, so the posture holds until that
+    // tilt has eased off: both come down at reloadW's rate, one after the other, and a switch or a
+    // melee mid-reload never snaps the muzzle (each frame turns it no more than the posture's own
+    // ease-out does).
+    const tilted = Math.abs(this.reloadPitch) + Math.abs(this.reloadRoll) > 0.02;
+    const reloadOn = this.reloadT >= 0 || flags.reloading || tilted;
     this.reloadW += ((reloadOn ? 1 : 0) - this.reloadW) * Math.min(1, dt * 9);
-    this.reloadPitch = 0;
-    this.reloadRoll = 0;
-    if (this.reloadT >= 0 && this.reloadStyle === 'cylinder') {
+    if (this.reloadT < 0 || this.reloadStyle !== 'cylinder') {
+      const k = tilted ? 1 - Math.min(1, dt * 9) : 0;
+      this.reloadPitch *= k;
+      this.reloadRoll *= k;
+    } else {
       // The revolver tips muzzle up for the ejector, comes down a little for the loader, and the
       // wrist flicks the cylinder shut on the sound's beat (cylinderBeats of the view, mirrored).
       const t = this.reloadT;

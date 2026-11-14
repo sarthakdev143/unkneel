@@ -813,6 +813,51 @@ test('third-person revolver: muzzle up, the loader from the belt into the cylind
   s2.dispose();
 });
 
+test('third-person revolver: a reload cut short eases the gun out of its muzzle-up posture, no snap', () => {
+  const def = WEAPONS.judge;
+  const A = def.reloadAmmoAt;
+  for (const cut of ['flag', 'melee']) {
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'judge' });
+    run(s, makeView({ weaponId: 'judge' }), 0.3);
+    s.animator.reload(false);
+    run(s, makeView({ weaponId: 'judge', flags: BASE | PFLAG.RELOADING }), 0.4 * A);
+    let prev = muzzleDir(heldWeapon(s)).clone();
+    let worst = 0;
+    if (cut === 'melee') s.animator.melee();
+    // A switch drops the RELOADING flag; a melee ends the reload and raises its own flag.
+    run(s, makeView({ weaponId: 'judge', flags: cut === 'melee' ? BASE | PFLAG.MELEE : BASE }), 0.5, () => {
+      const d = muzzleDir(heldWeapon(s));
+      worst = Math.max(worst, (d.angleTo(prev) * 180) / Math.PI);
+      prev.copy(d);
+    });
+    // A switch: no faster than the reload posture's own ease-out. A melee: its first frame swings
+    // the gun down toward the left-hand stab (16 deg from idle, 25 from a pistol's reload posture);
+    // the revolver's held tilt adds to that swing but never a snap of its own (it used to: 46 deg).
+    const bound = cut === 'flag' ? 6 : 40;
+    assert.ok(worst < bound, `${cut}: the muzzle turns at most ${worst.toFixed(1)} deg in a frame (bound ${bound})`);
+    s.dispose();
+  }
+  // The tilt itself never falls in one frame, and the reload posture holds until it has eased off.
+  for (const melee of [false, true]) {
+    const g = new Gestures();
+    g.reload(false, def);
+    for (let t = DT; t <= 0.4 * A; t += DT) g.advance(DT, { reloading: true, equip: false, melee: false });
+    assert.ok(g.reloadPitch > 0.3, `the muzzle is tipped up mid-reload (${g.reloadPitch.toFixed(2)})`);
+    if (melee) g.melee(MELEE_KIND.QUICK, false, meleeParams(MELEE_KIND.QUICK).strikeDelay);
+    let pitch = g.reloadPitch;
+    let roll = g.reloadRoll;
+    for (let i = 0; i < 60; i++) {
+      g.advance(DT, { reloading: false, equip: false, melee });
+      const step = Math.abs(g.reloadPitch - pitch) + Math.abs(g.reloadRoll - roll);
+      assert.ok(step < 0.1, `frame ${i}: the tilt moves ${step.toFixed(3)} rad`);
+      if (Math.abs(g.reloadPitch) > 0.1) assert.ok(g.reloadW > 0.95, `frame ${i}: the posture holds under the tilt`);
+      pitch = g.reloadPitch;
+      roll = g.reloadRoll;
+    }
+    assert.ok(Math.abs(pitch) + Math.abs(roll) < 1e-3 && g.reloadW < 0.05, 'a second later the gun is out of the reload');
+  }
+});
+
 test('third-person longbow: the bolt hand works twice on empty, never on tactical', () => {
   const def = WEAPONS.longbow;
   const A = def.reloadEmptyAmmoAt;
