@@ -172,6 +172,38 @@ test('kr7: a tug test after the seat; on empty the support hand slaps the bolt r
   assert.equal(tuningFor('kr7').grips.release.node, 'gripR', 'the release is a grip on the lower');
 });
 
+test('warden: the magazine is lined up before it goes in; on empty the firing hand charges while the support hand holds the fore-end and the optic stays near the eye', () => {
+  const def = WEAPONS.warden;
+  const a = new Float32Array(4);
+  const b = new Float32Array(4);
+  for (const empty of [false, true]) {
+    const plan = reloadPlan(def, empty);
+    const { A, D } = plan;
+    const name = `warden ${empty ? 'empty' : 'tactical'}`;
+    evalTrack(plan.mag, 0.8 * A, a, 3);
+    evalTrack(plan.mag, 0.9 * A, b, 3);
+    for (let i = 0; i < 3; i++) assert.equal(a[i], b[i], `${name}: the fresh magazine is held still under the well (value ${i})`);
+    assert.ok(a[0] > 0, `${name}: and it is out of the well while lined up`);
+    near(beatOf(plan, 'mag_out').t, 0.3 * A, `${name}: mag_out`);
+    assertStrip(plan, name);
+    if (!empty) {
+      assert.equal(plan.right, null, `${name}: the firing hand stays on the grip`);
+      continue;
+    }
+    assert.ok(plan.right && plan.right.some((r) => r[2] === 'boltR' && r[0] >= A), `${name}: the firing hand goes to the handle after the insert`);
+    assert.ok(!plan.hand.some((r) => r[2] === 'bolt'), `${name}: the support hand never charges`);
+    const last = plan.hand[plan.hand.length - 1];
+    assert.equal(last[2], 'gripL', `${name}: the support hand ends on the fore-end`);
+    assert.ok(last[1] <= A + 0.3 * D + 1e-9, `${name}: and is there by A + 0.3 D`);
+    assert.ok(evalScalar(plan.gunW, A + 0.5 * D) <= 0.25, `${name}: the gun is nearly back in the hold for the charge`);
+    assert.equal(evalScalar(plan.bolt, A + 0.53 * D), 1, `${name}: the handle is fully back`);
+    assert.equal(evalScalar(plan.bolt, A + 0.57 * D), 0, `${name}: and let go`);
+    near(beatOf(plan, 'charge').t, A + 0.56 * D, `${name}: the charge beat`);
+    assert.equal(plan.boltW, null, `${name}: no cant`);
+  }
+  assert.equal(tuningFor('warden').grips.boltR.side, 0, 'boltR is a firing-hand grip');
+});
+
 test('the state sampler follows the real sim through a reload, a cycle and a knife swing', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
   const world = pad();
   const st = createPlayerState(1);

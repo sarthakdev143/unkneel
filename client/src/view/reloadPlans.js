@@ -292,8 +292,67 @@ export const BUILDERS = Object.freeze({
     beat(p, 'mag_in', A);
     if (empty) beat(p, 'release', p.boltDone);
   },
+  /**
+   * warden: a slower, deliberate change (the fresh magazine held level under the well, then
+   * pushed home, no slap). Empty: the support hand goes straight back to the fore-end, the gun
+   * comes nearly back into the hold, and the firing hand leaves the grip to rake the paddle
+   * handle ahead of the optic: the eye stays near the scope line.
+   */
   marksman(p) {
-    legacy(p);
+    const { A, D, empty } = p;
+    const pullLen = 0.14;
+    const lineUp = 0.08;
+    p.away = [-0.2, -0.46, -0.24];
+    p.mag = [
+      [0, 0, 0, 0, EASE.LIN],
+      [0.3 * A, 0, 0, 0, EASE.LIN],
+      [0.4 * A, pullLen, 10, 0, EASE.IN],
+      [0.52 * A, pullLen, 22, 1, EASE.IO],
+      [0.62 * A, pullLen, 16, 1, EASE.LIN],
+      [0.8 * A, lineUp, 0, 0, EASE.IO],
+      [0.9 * A, lineUp, 0, 0, EASE.LIN],
+      [A, 0, 0, 0, EASE.IO],
+    ];
+    p.magHidden = [0.5 * A, 0.65 * A];
+    const hand = [[0.12 * A, 0.28 * A, 'mag', EASE.IO, -0.03, -0.03, 0.02]];
+    if (empty) {
+      hand.push([A + 0.05 * D, A + 0.3 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02]);
+      // Over the optic to the handle, then up and back over it on the right before dropping to the grip.
+      p.right = [
+        [A + 0.3 * D, A + 0.44 * D, 'boltR', EASE.IO, 0.02, 0.05, 0],
+        [A + 0.62 * D, A + 0.72 * D, 'overR', EASE.IO, 0, 0.03, 0],
+        [A + 0.72 * D, A + 0.88 * D, 'gripR', EASE.IO, 0.02, 0, 0],
+      ];
+      p.bolt = [
+        [0, LOCK_BACK, EASE.LIN],
+        [A + 0.44 * D, LOCK_BACK, EASE.LIN],
+        [A + 0.52 * D, 1, EASE.OUT],
+        [A + 0.53 * D, 1, EASE.LIN],
+        [A + 0.56 * D, 0, EASE.SNAP],
+      ];
+      p.boltDone = A + 0.56 * D;
+      p.gunW = [
+        [0, 0, EASE.LIN],
+        [0.17 * A, 1, EASE.IO],
+        [A + 0.05 * D, 1, EASE.LIN],
+        [A + 0.3 * D, 0.2, EASE.IO],
+        [A + 0.75 * D, 0.2, EASE.LIN],
+        [A + 0.95 * D, 0, EASE.IO],
+      ];
+    } else {
+      hand.push([A + 0.1 * D, A + 0.6 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02]);
+      p.gunW = [
+        [0, 0, EASE.LIN],
+        [0.17 * A, 1, EASE.IO],
+        [A + 0.2 * D, 1, EASE.LIN],
+        [A + 0.97 * D, 0, EASE.IO],
+      ];
+    }
+    p.hand = hand;
+    stripAt(p);
+    beat(p, 'mag_out', magLeaves(p.mag));
+    beat(p, 'mag_in', A);
+    if (empty) beat(p, 'charge', p.boltDone);
   },
   smg(p) {
     legacy(p);

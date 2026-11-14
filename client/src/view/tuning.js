@@ -26,6 +26,8 @@ export const FREE = Object.freeze({
   lowL: { p: [-0.25, -0.47, -0.2], fingers: [0.3, -0.3, -0.9], palm: [0.85, 0.3, 0.3], pose: 'relaxed' },
   /** The same place, holding a fresh magazine. */
   pouchL: { p: [-0.25, -0.47, -0.2], fingers: [0.3, -0.3, -0.9], palm: [0.85, 0.3, 0.3], pose: 'mag' },
+  /** Firing hand lifted clear to the right of a hip-held long gun's optic, on its way back from a reach over the receiver. */
+  overR: { p: [0.215, -0.07, -0.4], fingers: [-0.2, -0.95, -0.25], palm: [-0.55, 0.05, 0.83], pose: 'relaxed' },
 });
 
 /** Shared by every long gun: firing hand on the pistol grip, support hand under the fore-end. */
@@ -95,6 +97,11 @@ const WEAPON = {
     adsFov: 37,
     adsArc: { dip: 0.016, roll: -6 },
     kick: { back: 0.024, rise: 2.8, side: 0.8, roll: 1.6, stiff: 0.85 },
+    grips: {
+      // The firing hand off the grip, over the receiver ahead of the optic, fingers hooked round the
+      // front of the paddle handle on the left (warden.js), to rake it back.
+      boltR: { side: R, node: 'bolt', grab: true, contact: 'fingers', at: [0.002, 0.004, -0.008], fingers: [-0.3, -0.92, -0.25], palm: [0.1, -0.25, 0.96], pose: 'hook' },
+    },
   },
   vesper: {
     hip: { p: [0.112, -0.168, -0.34], r: [3, 4.5, -2.5] },
