@@ -187,8 +187,8 @@
 /* ------------------------------------------------------------ controls -- */
 .sh-keys {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--bl-space-6);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--bl-space-5);
   align-items: start;
 }
 .sh-keys__col {
@@ -213,8 +213,8 @@
   justify-content: space-between;
   gap: var(--bl-space-3);
   /* Tight on purpose: the tallest column has eleven rows, and the panel must fit 1366 x 657 without a scrollbar. */
-  min-height: calc(33 * var(--u));
-  padding: calc(3 * var(--u)) 0;
+  min-height: calc(31 * var(--u));
+  padding: calc(2 * var(--u)) 0;
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-keys__label {
@@ -288,9 +288,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: calc(64 * var(--u));
+  min-width: calc(52 * var(--u));
   height: calc(26 * var(--u));
-  padding: 0 calc(8 * var(--u));
+  padding: 0 calc(6 * var(--u));
   background: var(--bl-color-fill-active);
   border: 0;
   border-radius: var(--bl-radius-1);
