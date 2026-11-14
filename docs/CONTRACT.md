@@ -4008,7 +4008,7 @@ getHeadWorld(playerId, out: Vec3Like) -> out | null
 buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId | 'knife' }) -> { object: THREE.Group, animator: SoldierAnimator }
 
 // SoldierAnimator
-setPose(view)        // any object with RemotePlayerView's x..flags fields + weaponId; call every frame
+setPose(view)        // any object with RemotePlayerView's x..flags fields + weaponId (+ lean, missing = 0); call every frame
 update(dt)
 fire() ; reload(empty) ; melee(kind?: number /* MELEE_KIND; else QUICK */) ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, dz, headshot)
 setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') for empty hands
@@ -4069,7 +4069,13 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   `PLAYER_LEFT`), posed from the view each frame: position / yaw directly, pitch through the
   spine, locomotion from `vx, vz` relative to yaw (walk / run cycle phase advanced by distance so
   feet do not slide), stance from `PFLAG` bits (crouched, sprinting, sliding, airborne = no
-  `ON_GROUND`, ADS, reloading, switching, equip, melee), weapon from `weaponId` (`holdPose`).
+  `ON_GROUND`, ADS, reloading, switching, equip, melee), weapon from `weaponId` (`holdPose`),
+  and the lean from `view.lean` (already interpolated, 7.5; missing = 0): with `a =
+  leanAmount(lean)` the pelvis shifts `a × LEAN_HIP_SHIFT` (0.10 m) toward it while the feet stay
+  planted, the upper body turns about the forward axis at the lumbar joint until the drawn head
+  sits on the leaned eye (`LEAN_DIST × a` sideways, solved per frame), the head rolls
+  `leanRoll(lean)` (the first-person roll) and the weapon cants with it about the barrel, so the
+  muzzle still points along the view. Hit zones follow the same offset (5.5).
 - **Visibility has one source: `view.alive`.** A remote soldier is shown exactly while its
   `RemotePlayerView.alive` is true (`game` reconciles that flag with the event timeline, 7.5).
   `PLAYER_DIED` never hides and `PLAYER_SPAWNED` never un-hides: by the time `PLAYER_DIED`
@@ -4587,7 +4593,7 @@ The viewer never imports a module eagerly. Kinds map to **dynamic imports**:
 | Kind | `preview.js` imported | Example ids |
 |---|---|---|
 | `weapon` | `client/src/models/weapons/preview.js` | `kr7`, `kr7@1` (lod 1), `frag`, `knife` |
-| `character` | `client/src/entities/preview.js` | `alpha`, `bravo`, `alpha:run`, `bravo:crouch` |
+| `character` | `client/src/entities/preview.js` | `alpha`, `bravo`, `alpha:run`, `bravo:crouch`, `alpha:leanleft`, `alpha:leanright`, `alpha:leanaim` (peek & fire at the sim's rates on a 2.8 s loop: in over `LEAN_IN_TIME`, held to 1.6 s, out over `LEAN_OUT_TIME`; `leanaim` aims too) |
 | `prop`, `map` | `client/src/world/preview.js` | `container_20`, `sedan:red`; `testrange` |
 | `material` | `client/src/materials/preview.js` | `concrete`, `plaster:3`, `finish:gunmetal` |
 | `fx` | `client/src/fx/preview.js` | `impact:metal`, `explosion:frag`, `smoke`, `tracer`, `muzzle:kr7` |

@@ -22,6 +22,9 @@ import * as THREE from 'three';
 import { B, LEN, ANCHORS } from './rig.js';
 import { solveLimb, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, decay } from './pose.js';
 import { holdOf, HOLD, knifeQuat } from './holdPoses.js';
+import { LEAN_HIP_SHIFT } from './locomotion.js';
+import { MOVE } from '../../../../shared/constants.js';
+import { leanAmount, leanRoll } from '../../../../shared/pose.js';
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
@@ -43,6 +46,10 @@ const A_L_INV = A_L.clone().conjugate();
 const PALM_L = new THREE.Vector3(0.014, -0.072, 0.004);
 /** Right eye in the head bone's frame. */
 const EYE = new THREE.Vector3(0.032, 0.073, -0.088);
+/** The head anchor (rig.js ANCHORS 'head') in the head bone's frame: what a lean must carry. */
+const HEAD_ANCHOR = new THREE.Vector3(0, 0.085, -0.008);
+/** The spine's share of a full lean's sideways reach (the hips do the rest, locomotion.js). */
+const LEAN_SPINE_REACH = MOVE.LEAN_DIST - LEAN_HIP_SHIFT;
 /** Left hand under a fore-end: fingers forward and across, heel of the hand low (weapon space). */
 const Q_GUARD = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.32, Math.PI / 2 + 0.16, 'YXZ'));
 /** Left hand wrapped round the firing hand of a pistol. */
@@ -90,6 +97,10 @@ export class UpperBody {
     this.weaponQuat = new THREE.Quaternion();
     /** The knife frame: the chest's rotation plus KNIFE_PITCH of the view pitch. */
     this.knifeQ = new THREE.Quaternion();
+    /** Peek & fire: the lumbar roll that carries the head over (solved per frame) and the head's own roll. */
+    this.leanSpine = 0;
+    this.leanHead = 0;
+    this.headAt = new THREE.Vector3();
   }
 
   reset() {
@@ -116,8 +127,14 @@ export class UpperBody {
     this.lowerW = Math.max(g.lowerW, this.switchW) * (1 - this.sprintW * 0.5);
     this.viewPitch = Math.max(-1.35, Math.min(1.35, S.pitch));
 
+    // Peek & fire: the head rolls the first-person roll; the spine bends until the drawn head sits
+    // on the leaned eye (leanOffset: the hips already carry LEAN_HIP_SHIFT of it).
+    const lean = S.lean || 0;
+    this.leanHead = leanRoll(lean);
+    this.leanSpine = 0;
     this.spine(S, pose, loco, g);
     this.head(pose, g);
+    if (lean !== 0) this.leanSpineSolve(S, pose, loco, g, leanAmount(lean));
     if (this.hold.knife) this.knifeFrame(pose, g);
     else this.aimFrame(g, weapon);
     this.otherFrames(pose, g);
@@ -126,6 +143,42 @@ export class UpperBody {
     this.solveArm(pose, 1, this.wristR, this.handQR);
     this.solveArm(pose, -1, this.wristL, this.handQL);
     this.placeWeapon(pose, weapon);
+  }
+
+  /**
+   * The lumbar roll of a lean (`a` = leanAmount): the head anchor must move LEAN_SPINE_REACH · a
+   * sideways (model +X is the soldier's right) on top of what the hips moved it. A first guess
+   * from the lever SPINE1 → head anchor, then one secant correction (the neck and the head's own
+   * roll make it not quite a rigid arc). Most of the bend is in the lowest joint: the lowest pivot
+   * drops the head least for the same reach.
+   */
+  leanSpineSolve(S, pose, loco, g, a) {
+    const want = LEAN_SPINE_REACH * a;
+    const x0 = this.headAnchorX(pose);
+    // The upper body turns about the forward axis at SPINE1: the lever is in the X-Y plane.
+    const sp = pose.mp[B.SPINE1];
+    const lx = this.headAt.x - sp.x;
+    const ly = this.headAt.y - sp.y;
+    const lever = Math.sqrt(lx * lx + ly * ly) || 0.5;
+    const s = want / lever;
+    // A negative roll carries the top of the spine toward +X.
+    let t = -Math.asin(s > 0.9 ? 0.9 : s < -0.9 ? -0.9 : s);
+    this.leanSpine = t;
+    this.spine(S, pose, loco, g);
+    this.head(pose, g);
+    const got = this.headAnchorX(pose) - x0;
+    if (got * want > 1e-6) {
+      t *= want / got;
+      this.leanSpine = t < -1 ? -1 : t > 1 ? 1 : t;
+      this.spine(S, pose, loco, g);
+      this.head(pose, g);
+    }
+  }
+
+  /** The head anchor's model-space x (its position is left in this.headAt). */
+  headAnchorX(pose) {
+    this.headAt.copy(HEAD_ANCHOR).applyQuaternion(pose.mq[B.HEAD]).add(pose.mp[B.HEAD]);
+    return this.headAt.x;
   }
 
   /** Spine: half of the view pitch, the chest squared (or bladed) to the aim over whatever the hips do. */
@@ -151,6 +204,17 @@ export class UpperBody {
     ANG[1] = yaw * 0.3;
     ANG[2] = roll * 0.3;
     quatYXZ(pose.lq[B.SPINE1]);
+    if (this.leanSpine !== 0) {
+      // A lean turns the whole upper body about the soldier's forward axis (model Z) at the lumbar
+      // joint, so its forward stoop is kept and the head only moves sideways and down.
+      ANG[0] = 0;
+      ANG[1] = 0;
+      ANG[2] = this.leanSpine;
+      quatYXZ(_q2);
+      const hips = pose.mq[B.PELVIS];
+      _q.copy(hips).conjugate().multiply(_q2).multiply(hips);
+      pose.lq[B.SPINE1].premultiply(_q);
+    }
     ANG[0] = pitch * 0.35;
     ANG[1] = yaw * 0.35;
     ANG[2] = roll * 0.35;
@@ -166,7 +230,8 @@ export class UpperBody {
     const sprintW = this.sprintW;
     ANG[0] = this.viewPitch * lerp(0.92, 0.4, sprintW) + sprintW * 0.1 + g.flinchP * 0.4;
     ANG[1] = g.torsoYaw * 0.3;
-    ANG[2] = this.hold.cheek * this.aimW + g.flinchR * 0.6;
+    // A lean rolls the head by the first-person roll (leanRoll), as the local camera does.
+    ANG[2] = this.hold.cheek * this.aimW + g.flinchR * 0.6 + this.leanHead;
     quatYXZ(_q);
     _q2.copy(pose.mq[B.SPINE3]).conjugate().multiply(_q);
     pose.lq[B.NECK].copy(IDENT);
@@ -183,9 +248,10 @@ export class UpperBody {
     const hold = this.hold;
     const run = this.run;
     const cyc = this.cyc;
+    // A lean cants the weapon with the head; the roll is about the barrel, so it still points along the view.
     ANG[0] = this.viewPitch;
     ANG[1] = 0;
-    ANG[2] = 0;
+    ANG[2] = this.leanHead;
     quatYXZ(this.aimQ);
     const sight = weapon ? weapon.anchors.sight.position : null;
     const ready = 1 - this.aimW;
