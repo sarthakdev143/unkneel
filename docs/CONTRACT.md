@@ -3917,7 +3917,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   its flags (`PFLAG.MELEE`, + `PFLAG.STAB` for a stab, from its first tick, in view time) and its
   strike's `MELEE` event (with `kind`, ahead of the interpolated view by at most `INTERP_DELAY_MS`: about 100 ms on a LAN or offline, but only 33-66 ms online, where the downstream lag and the snapshot batching eat into it); the other one pairs with
   it (a V with the knife out shows as a slash until its event: it then goes on from the same
-  point of the swing on the quick melee's timing, never jumping back). Back-to-back swings that keep the flags up (a held FIRE's chain of slashes always does, 5.3 rule 3) are told apart by their events: such a swing
+  point of the swing on the quick melee's timing, never jumping back). Back-to-back swings that keep the flags up (a held FIRE's chain of slashes always does, 5.3 rule 3, and so does a buffered press of the same kind: stab → stab, V → V) are told apart by their events: such a swing
   starts from its event with its wind-up hurried into about `INTERP_DELAY_MS` (a ceiling on the lead, not a constant; never under 70 %
   of its own, which only binds for the stab: its drive, the last 40 % of the wind-up, still takes
   about four frames), so it is drawn back and strikes near when the view does. A view that appears mid
@@ -4161,8 +4161,8 @@ changes. Elements and their sources:
 | Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND`; lines from `CHAT` |
 | Scoreboard (hold Tab) | `INPUT_ACTION scoreboard`, `getScores()`, `getRoom().players` |
-| Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [L]`) | `getDeathInfo()`, `getServerTime()` |
-| Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [L]`), and ignores the key otherwise |
+| Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [key]`) | `getDeathInfo()`, `getServerTime()`; the key cap is `ctx.input.keyFor('loadout')` (default L), read when the card appears; unbound → no cap, the button still opens the panel |
+| Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [key]`, or `Change loadout from the pause menu` when the key is unbound, refreshed on a bindings change), and ignores the key otherwise |
 | Flash fade of HUD elements | `FLASHED` |
 
 Reads only the getters named above, plus `ctx.input.getMode()`, `ctx.shell?.getPanel()`,
