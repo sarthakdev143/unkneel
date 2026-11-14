@@ -3272,7 +3272,7 @@ setOverride(fn | null)                                     // dev: fn(frame) -> 
 ```
 
 Bindings (fixed): `W A S D` move · mouse look · `LMB` fire · `RMB` aim · `Shift` sprint ·
-`Ctrl` / `C` crouch (slide while sprinting) · `Space` jump · `R` reload · `1` primary · `2` sidearm ·
+`C` crouch (slide while sprinting; Ctrl is deliberately not a default: Ctrl+W closes the tab) · `Space` jump · `R` reload · `1` primary · `2` sidearm ·
 `3` knife (`KNIFE_SLOT`) · wheel down / up next / previous weapon (primary → sidearm → knife,
 wrapping; every slot always holds something, so none is skipped) · `Q` last weapon (the slot held
 before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
