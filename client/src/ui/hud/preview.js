@@ -11,6 +11,7 @@
 //   hud:hints:<reload|low|empty|cook|protect|reloading>   one contextual hint, held still
 //   hud:stamina   the stamina bar over a 12 s loop: drained, winded, refilled at a walk, faded out
 //   hud:stamina:winded   pinned at 15%, winded
+//   hud:hints:leanlocked   a locked peek & fire press (EV.LEAN_LOCKED) every 2.5 s
 // Extra URL params: backdrop=light|busy (a pale or noisy plate under the HUD,
 // to judge legibility), weapon=<id>, anim=<mock script>.
 
@@ -26,7 +27,7 @@ const ROSTER = ['Marlow', 'Okafor', 'Reyes', 'Lindqvist', 'Tanaka'];
 const SCENES = [
   'full', 'death', 'scoreboard', 'scope', 'combat', 'preround', 'waiting', 'ffa', 'chat', 'resume', 'sweep', 'flash', 'fall',
   'knife', 'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
-  'glyphs', 'mapbake', 'stamina', 'stamina:winded',
+  'glyphs', 'mapbake', 'stamina', 'stamina:winded', 'hints:leanlocked',
 ];
 /** Predicted-state fields pinned by the `hints:<name>` scenes (one hint each, held still). */
 const HINT_STATES = {
@@ -262,6 +263,14 @@ export const previews = {
         });
       }
       if (scene === 'flash') at(0.3, () => emit(EV.FLASHED, { intensity: 0.85, duration: 6 }));
+      if (scene === 'hints' && variant === 'leanlocked') {
+        // A locked lean press now and then: the line shows for LEAN_LOCKED_MS each time.
+        const press = () => {
+          emit(EV.LEAN_LOCKED, {});
+          at(elapsed() + 2.5, press);
+        };
+        at(0.1, press);
+      }
       if (scene === 'sweep') {
         at(0.05, seedFeed);
         at(0.2, () => emit(EV.SWEEP, { playerId: 1, team: 1, until: performance.now() + 15000, friendly: true }));

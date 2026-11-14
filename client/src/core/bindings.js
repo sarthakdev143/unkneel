@@ -25,6 +25,8 @@ export const ACTIONS = Object.freeze(
     { action: 'sprint', label: 'Sprint', group: 'move', bit: BUTTON.SPRINT, note: 'press again while sprinting for a tactical sprint' },
     { action: 'crouch', label: 'Crouch / Slide', group: 'move', bit: BUTTON.CROUCH, note: 'press while sprinting to slide' },
     { action: 'jump', label: 'Jump', group: 'move', bit: BUTTON.JUMP },
+    { action: 'leanLeft', label: 'Lean left', group: 'move', bit: BUTTON.LEAN_LEFT, note: 'peek and fire round a corner' },
+    { action: 'leanRight', label: 'Lean right', group: 'move', bit: BUTTON.LEAN_RIGHT, note: 'peek and fire round a corner' },
     { action: 'fire', label: 'Fire', group: 'combat', bit: BUTTON.FIRE },
     { action: 'ads', label: 'Aim down sights', group: 'combat', bit: BUTTON.ADS },
     { action: 'reload', label: 'Reload', group: 'combat', bit: BUTTON.RELOAD },
@@ -61,6 +63,8 @@ export const DEFAULT_BINDINGS = Object.freeze({
   sprint: ['ShiftLeft'],
   crouch: ['KeyC'],
   jump: ['Space'],
+  leanLeft: ['KeyQ'],
+  leanRight: ['KeyE'],
   fire: ['Mouse0'],
   ads: ['Mouse2'],
   reload: ['KeyR'],
@@ -69,7 +73,7 @@ export const DEFAULT_BINDINGS = Object.freeze({
   weapon3: ['Digit3'],
   nextWeapon: ['WheelDown'],
   prevWeapon: ['WheelUp'],
-  swap: ['KeyQ'],
+  swap: ['KeyX'], // Q until peek & fire took Q / E (cleanBindings moves an old default)
   lethal: ['KeyG'],
   tactical: ['KeyF'],
   melee: ['KeyV'],
@@ -110,14 +114,20 @@ export function defaultBindings() {
  */
 const WHEEL_FILL = Object.freeze(['WheelDown', 'WheelUp']);
 /**
- * Actions a profile saved before the knife does not know, with the one default key each would
- * take: they get it only when no other action already holds it (cleanBindings).
+ * Actions a profile saved before the knife (or before peek & fire) does not know, with the one
+ * default key each would take: they get it only when no other action already holds it
+ * (cleanBindings).
  */
 const NEW_DEFAULTS = Object.freeze([
   ['weapon3', 'Digit3'],
   ['nextWeapon', 'WheelDown'],
   ['prevWeapon', 'WheelUp'],
+  ['leanLeft', 'KeyQ'],
+  ['leanRight', 'KeyE'],
 ]);
+/** swap's default before peek & fire took Q, and the key it moves to (cleanBindings). */
+const OLD_SWAP = 'KeyQ';
+const NEW_SWAP = 'KeyX';
 
 /** True for an action's stored list that holds the old 'Wheel' as the player's own choice (not swap's). */
 const customWheel = (id, list) => id !== 'swap' && Array.isArray(list) && list.includes('Wheel');
@@ -156,11 +166,19 @@ export function cleanBindings(value) {
   //   even for a direction left free: that player uses the wheel for something else.
   // A list the profile does have is always the player's own, shared keys and empty lists included.
   // Cleaning a cleaned object changes nothing: every action then has a list, and no 'Wheel' is left.
+  // And for profiles saved before peek & fire (neither a leanLeft nor a leanRight list):
+  // - swap that is exactly the old default ['KeyQ'] (also ['KeyQ', 'Wheel'], whose Wheel goes above)
+  //   moves to KeyX, unless another action holds KeyX; a customised swap is kept.
+  // - leanLeft / leanRight then take KeyQ / KeyE through NEW_DEFAULTS: only a key nobody holds.
   const out = defaultBindings();
   if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
   const stored = /** @type {any} */ (value);
   for (const id of ACTION_IDS) {
     if (Array.isArray(stored[id])) out[id] = cleanList(id, stored[id]);
+  }
+  const beforeLean = !Array.isArray(stored.leanLeft) && !Array.isArray(stored.leanRight);
+  if (beforeLean && out.swap.length === 1 && out.swap[0] === OLD_SWAP && !ACTION_IDS.some((id) => id !== 'swap' && out[id].includes(NEW_SWAP))) {
+    out.swap = [NEW_SWAP];
   }
   const wheelTaken = ACTION_IDS.some((id) => customWheel(id, stored[id]));
   for (const [id, code] of NEW_DEFAULTS) {

@@ -1289,6 +1289,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
  * @property {boolean} adsToggle        false = hold to aim (default)
  * @property {boolean} crouchToggle     false = hold to crouch (default)
+ * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
  * @property {boolean} showFps          default false
  * @property {boolean} showPing         default true
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
@@ -3183,16 +3184,22 @@ emits no `INPUT_ACTION` at all and prevents no default: keys belong to the UI.
   (`requestPointerLock({ unadjustedMovement: true })`) and falls back to a plain lock where
   that is refused.
 
-**Latches.** Toggle settings (`adsToggle`, `crouchToggle`) are resolved inside `input`; the sim
-only ever sees held bits. `input` clears both toggle latches on `LOCAL_DIED`, on `LOCAL_SPAWNED`
-and whenever its mode leaves `'game'`; a SPRINT press clears them too (so a toggled aim or crouch
-never blocks sprinting). Toggle aim is for sights: while the desired slot is `KNIFE_SLOT` the ADS
+**Latches.** Toggle settings (`adsToggle`, `crouchToggle`, `leanToggle`) are resolved inside
+`input`; the sim only ever sees held bits. `input` clears the toggle latches on `LOCAL_DIED`, on
+`LOCAL_SPAWNED` and whenever its mode leaves `'game'`; a SPRINT press clears them too (so a
+toggled aim, crouch or lean never blocks sprinting); a jump does not (a latched lean comes back
+after the landing, 5.2 rule 14). **Lean keys** (`leanLeft` / `leanRight`): a press while
+`ctx.game.canLean()` is `false` only emits `EV.LEAN_LOCKED` (nothing latches, nothing else
+changes). Otherwise it ends tap-sprint and a pending tactical request (as ADS and FIRE do: a lean
+key blocks sprint in the sim); in toggle mode `leanLatch = leanLatch === bit ? 0 : bit` (the same
+key again comes back to the centre, the other key switches sides) and the latched side replaces
+the held lean bits. Toggle aim is for sights: while the desired slot is `KNIFE_SLOT` the ADS
 button is momentary whatever `adsToggle` says (held follows the button, and every press is one
 rising edge, i.e. one stab, 5.3 rule 3), and choosing the knife clears the aim latch, so the first
 right-click after drawing it stabs and the gun after the knife comes up unaimed (gun to gun keeps
 the latch). `getDesiredSlot()` (0, 1 or `KNIFE_SLOT`) reflects 1 / 2 / 3 / next /
-previous / Q (last weapon) and is reset to 0 by `game` when the local player dies and again on every
-local spawn (`resetSlots()`, which also puts the sidearm behind Q: a knife held at death never comes back on it).
+previous / X (last weapon) and is reset to 0 by `game` when the local player dies and again on every
+local spawn (`resetSlots()`, which also puts the sidearm behind X: a knife held at death never comes back on it).
 
 ---
 
@@ -3284,6 +3291,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `JUMP` | `move:jump` | `{ playerId, local, x, y, z, mantle }` (`mantle`: the press started a mantle, 5.2 rule 12; derived remote jumps leave it out) | game / characters | audio, viewmodel (local) | PRED / DER |
 | `LAND` | `move:land` | `{ playerId, local, x, y, z, speed, hard: boolean, surface: string }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
 | `SLIDE` | `move:slide` | `{ playerId, local, stage: 'start'\|'end', x, y, z }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
+| `LEAN_LOCKED` | `local:leanlocked` | `{}`: a lean key was pressed while `ctx.game.canLean()` is false (once per press; nothing latches) | core (input) | hud | SYS |
 
 `stage` mapping from `SimOut`: `reloadStart` → `start`; `reloadInsert` → `insert`; `reloadEnd` →
 `end`; `reloadCancel` → `cancel`; `switchStart` → `holster`; the tick `state.slot` changes →
@@ -3419,8 +3427,9 @@ setOverride(fn | null)                                     // dev: fn(frame) -> 
 Bindings (fixed): `W A S D` move · mouse look · `LMB` fire · `RMB` aim · `Shift` sprint ·
 `C` crouch (slide while sprinting; Ctrl is deliberately not a default: Ctrl+W closes the tab) · `Space` jump · `R` reload · `1` primary · `2` sidearm ·
 `3` knife (`KNIFE_SLOT`) · wheel down / up next / previous weapon (primary → sidearm → knife,
-wrapping; every slot always holds something, so none is skipped) · `Q` last weapon (the slot held
-before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
+wrapping; every slot always holds something, so none is skipped) · `Q` / `E` lean left / right
+(hold, or toggle: `leanToggle`; 5.2 rule 14) · `X` last weapon (the slot held before the current
+one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
 `Enter` chat (all) · `Y` chat (team) · `L` loadout (while dead or before the round) · `Esc` pause ·
 `M` mute (core toggles the `muted` setting itself). In `'game'` mode `preventDefault` is applied to
 every bound key. Listener phase, editable targets and which actions fire in which mode are pinned
@@ -3443,6 +3452,14 @@ included). Saved settings are migrated, never reset; for a profile saved before 
 - When any action of the profile had a custom `Wheel` (one not on `swap`), `nextWeapon` and
   `prevWeapon` get no wheel default at all, even for a direction left free: that player uses the
   wheel for something else. They stay unbound unless the profile stored them.
+
+And for a profile saved before peek & fire (one with neither a `leanLeft` nor a `leanRight` list;
+a stored lean list is the player's own, so this runs once):
+- A `swap` that is exactly the old default `['KeyQ']` after cleaning (the older default
+  `['KeyQ', 'Wheel']` included, whose `Wheel` the rule above drops) becomes `['KeyX']`, unless
+  another action already holds `KeyX`. A customised `swap` is kept.
+- `leanLeft` (`KeyQ`) and `leanRight` (`KeyE`) then join the new-default rule above (the `weapon3`
+  rule): each gets its key only when no other action holds it; otherwise it is left unbound.
 
 Cleaning a cleaned object changes nothing.
 
@@ -4282,6 +4299,7 @@ changes. Elements and their sources:
 | Score popups and medals | `SCORE_POPUP`, `MEDAL` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING` |
 | Hints: `RELOAD`, low ammo, spawn protection, grenade cook meter | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
+| Hint: locked peek & fire ("Peek & fire is locked", then an `a.hud-hint__link` "How to unlock" to `LEAN_UNLOCK_HREF`, `'#unlock-lean'` until the accounts batch replaces it) | `LEAN_LOCKED`: shown from the next frame for `LEAN_LOCKED_MS` (2000); each event restarts it. Priority: under the cook meter, above spawn protection; live phase only, like every hint |
 | `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots) |
 | Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND`; lines from `CHAT` |

@@ -667,6 +667,36 @@ test('hints: one line at a time by priority', opts, () => {
   h.ok();
 });
 
+test('hints: a locked lean press shows "Peek & fire is locked" with its link for LEAN_LOCKED_MS, once per press', opts, async () => {
+  const { LEAN_LOCKED_MS, LEAN_UNLOCK_HREF } = await import('../client/src/ui/hud/hints.js');
+  const h = harness();
+  const active = () => h.el('hud-hints').querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--([\w-]+)/)[1]);
+  assert.deepEqual(active(), []);
+  h.emit(EV.LEAN_LOCKED, {});
+  h.frames(1);
+  assert.deepEqual(active(), ['lean-locked']);
+  assert.match(h.text('hud-hint--lean-locked'), /Peek & fire is locked/);
+  const link = h.el('hud-hint__link');
+  assert.equal(link.textContent, 'How to unlock');
+  assert.equal(link.getAttribute('href'), LEAN_UNLOCK_HREF);
+  h.frames(Math.ceil((LEAN_LOCKED_MS + 100) / 16));
+  assert.deepEqual(active(), [], 'gone after LEAN_LOCKED_MS');
+  h.emit(EV.LEAN_LOCKED, {});
+  h.frames(1);
+  assert.deepEqual(active(), ['lean-locked'], 'a second press shows it again');
+  // Cooking a grenade outranks it; spawn protection does not.
+  const s = h.game.state;
+  s.spawnProt = 1;
+  h.frames(1);
+  assert.deepEqual(active(), ['lean-locked'], 'above spawn protection');
+  s.equipPhase = EQUIP_PHASE.COOK;
+  s.equipKind = EQUIP_KIND.LETHAL;
+  s.cookTimer = 1;
+  h.frames(1);
+  assert.deepEqual(active(), ['cook'], 'COOK wins');
+  h.ok();
+});
+
 test('death card: killer, weapon, their health, respawn countdown; the loadout key', opts, () => {
   const h = harness();
   const panels = () => h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length;

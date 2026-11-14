@@ -39,6 +39,7 @@ const ROWS = {
     { key: 'invertY', label: 'Invert vertical look', type: 'toggle' },
     { key: 'adsToggle', label: 'Aim', type: 'choice', options: HOLD_TOGGLE },
     { key: 'crouchToggle', label: 'Crouch', type: 'choice', options: HOLD_TOGGLE },
+    { key: 'leanToggle', label: 'Lean', type: 'choice', options: HOLD_TOGGLE },
     { key: 'sprintToggle', label: 'Sprint', type: 'choice', options: [{ value: false, label: 'Hold' }, { value: true, label: 'Tap' }] },
   ],
   video: [

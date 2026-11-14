@@ -925,6 +925,7 @@
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
  * @property {boolean} adsToggle        false = hold to aim (default)
  * @property {boolean} crouchToggle     false = hold to crouch (default)
+ * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
  * @property {boolean} showFps          default false
  * @property {boolean} showPing         default true
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
