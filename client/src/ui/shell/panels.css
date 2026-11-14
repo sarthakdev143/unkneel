@@ -113,11 +113,19 @@
   --xh-px: 1px;
   --xh-line: 2px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  box-sizing: border-box;
+  min-width: 0;
   gap: var(--bl-space-2);
   width: 100%;
 }
+.sh-code__btn {
+  flex: none;
+  justify-content: center;
+  width: calc(96 * var(--u));
+}
 .sh-xhair__plate {
+  min-width: 0;
   position: relative;
   height: 112px;
   overflow: hidden;

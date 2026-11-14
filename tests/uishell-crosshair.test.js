@@ -28,6 +28,16 @@ test('applyCrosshairCode: garbage sets nothing and never throws', () => {
   }
 });
 
+test('applyCrosshairCode: a padded or upper-case code applies the same as the plain one', () => {
+  const plain = [];
+  applyCrosshairCode('BL1-5xff88003000a12e0r', (k, v) => plain.push([k, v]));
+  for (const code of ['  BL1-5xff88003000a12e0r\n', 'BL1-5XFF88003000A12E0R', 'bl1-5xff88003000a12e0r']) {
+    const calls = [];
+    assert.equal(applyCrosshairCode(code, (k, v) => calls.push([k, v])), true, code);
+    assert.deepEqual(calls, plain, code);
+  }
+});
+
 test('copyCrosshairCode: true only when the clipboard took the code', async () => {
   assert.equal(await copyCrosshairCode('BL1-0w8131e01i1w', undefined), false);
   assert.equal(await copyCrosshairCode('BL1-0w8131e01i1w', { writeText: () => Promise.reject(new Error('denied')) }), false);

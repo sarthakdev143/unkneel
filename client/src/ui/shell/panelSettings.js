@@ -128,12 +128,14 @@ export function createSettingsPanel(ctx, shell) {
     codeOut.readOnly = true;
     codeOut.value = encodeCrosshair(readXhair());
     const copy = button('Copy', {
+      cls: 'sh-code__btn',
       size: 'sm',
       icon: 'copy',
       sound: 'click',
       onClick: async () => {
         if (await copyCrosshairCode(codeOut.value, globalThis.navigator?.clipboard)) shell.toast('Crosshair code copied.', 'info');
         else {
+          codeOut.focus();
           codeOut.select();
           shell.toast('Select the code and press Ctrl+C to copy it.', 'info');
         }
@@ -153,7 +155,7 @@ export function createSettingsPanel(ctx, shell) {
       textBlock(row),
       h('div.sh-settings__control.sh-code', null, [
         h('div.sh-code__line', null, [codeOut, copy]),
-        h('div.sh-code__line', null, [paste, button('Apply', { size: 'sm', sound: 'click', onClick: apply })]),
+        h('div.sh-code__line', null, [paste, button('Apply', { size: 'sm', cls: 'sh-code__btn', sound: 'click', onClick: apply })]),
       ]),
     ]);
   }
