@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { DEFAULT_LIGHTING } from '../../shared/maps/builder.js';
+import { applyShaderPatches } from '../src/render/shaderPatches.js';
 
 const BACKGROUNDS = { studio: 0x2a2d30, dark: 0x0b0d0f };
 const GROUND_ALBEDO = 0.18;
@@ -100,10 +101,27 @@ function measureSkyIrradiance(renderer, skyScene) {
 measureSkyIrradiance.rgb = [0, 0, 0];
 
 /**
+ * The game's spot-light pools, all dark (render/lightPool.js): the first-person scene always holds 5,
+ * the world holds its preset's static + dynamic lights. Three compiles the light count into every
+ * lit shader, and the finishes take their lite path below 4 (render/shaderPatches.js), so only with
+ * these does the viewer draw finishes the way the game does at that preset.
+ */
+const GAME_VIEW_SPOTS = 5;
+function addDarkSpots(scene, count) {
+  for (let i = 0; i < count; i++) {
+    const light = new THREE.SpotLight(0xffffff, 0, 10, Math.PI, 0.02, 2);
+    light.position.set(0, -50 - i, 0);
+    scene.add(light, light.target);
+  }
+}
+
+/**
  * @param {HTMLCanvasElement} canvas
- * @param {{bg: string, ruler: boolean, quality: string, qualityParams: object, measure?: boolean}} opts
+ * @param {{bg: string, ruler: boolean, quality: string, qualityParams: object, measure?: boolean, gameLights?: boolean}} opts
+ *   gameLights (&lights=game): the game's dark spot-light pools and shader patches, so finishes take the game's lite / full path
  */
 export function createStage(canvas, opts) {
+  if (opts.gameLights) applyShaderPatches();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -175,6 +193,11 @@ export function createStage(canvas, opts) {
   const viewSun = new THREE.DirectionalLight(DEFAULT_LIGHTING.sunColor, DEFAULT_LIGHTING.sunIntensity);
   viewSun.position.copy(sunDir);
   viewScene.add(viewSun);
+  if (opts.gameLights) {
+    const q = opts.qualityParams || {};
+    addDarkSpots(scene, (q.staticLights ?? 6) + (q.dynamicLights ?? 3));
+    addDarkSpots(viewScene, GAME_VIEW_SPOTS);
+  }
 
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(1, 96),
