@@ -164,7 +164,7 @@ test('graph: dropping a group\'s pending voices stops what has not started, and 
   const { ac, graph, buffer } = rig();
   ac.currentTime = 1;
   const ringing = graph.start(buffer(0.6), 'foley', 1, 0.5, 1, 22000, 0, 4, false, 0, 0, 0, 7);
-  const due = graph.start(buffer(0.3), 'foley', 1.04, 0.5, 1, 22000, 0, 4, false, 0, 0, 0, 7);
+  const due = graph.start(buffer(0.3), 'foley', 1.04, 0.5, 1, 22000, 0.4, 4, false, 0, 0, 0, 7);
   const other = graph.start(buffer(0.3), 'foley', 1.04, 0.5, 1, 22000, 0, 4, false, 0, 0, 0, 9);
   const [sRinging, sDue, sOther] = ac.sources.slice(-3);
   const ringingStop = sRinging.stoppedAt;
@@ -177,6 +177,18 @@ test('graph: dropping a group\'s pending voices stops what has not started, and 
   assert.equal(graph.voices[ringing].active, true);
   assert.equal(graph.voices[due].active, false, 'its strip is free');
   assert.equal(graph.voices[other].active, true);
+  // The shot that cut the reload takes that strip at once: none of the dropped sound's settings,
+  // still scheduled for its old start, may land on it.
+  const shot = graph.start(buffer(0.2), 'ui', 1.01, 0.3, 1, 900, 0, 4, false, 0, 0, 0, 0);
+  assert.equal(shot, due, 'the freed strip is the one taken');
+  const v = graph.voices[shot];
+  const params = { vol: v.vol.gain, lp: v.lp.frequency, send: v.send.gain, flat: v.flat.gain, pan: v.pan.gain, world: v.to.world.gain, pre: v.to.pre.gain, direct: v.to.direct.gain };
+  for (const [name, p] of Object.entries(params)) {
+    assert.ok(near(p.valueAt(1.045), p.valueAt(1.015), 1e-9), `${name}: ${p.valueAt(1.015)} at the shot, ${p.valueAt(1.045)} past the dropped sound's start`);
+  }
+  assert.equal(v.lp.frequency.valueAt(1.045), 900);
+  assert.equal(v.send.gain.valueAt(1.045), 0);
+  assert.equal(v.vol.gain.valueAt(1.045), 0.3);
 });
 
 /** A minimal ctx around the real engine, on the fake context. */
