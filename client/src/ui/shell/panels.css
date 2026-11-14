@@ -212,7 +212,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--bl-space-3);
-  /* Tight on purpose: the tallest column has eleven rows, and the panel must fit 1366 x 657 without a scrollbar. */
+  /* Tight on purpose: the tallest column has eight rows, and the panel must fit 1366 x 657 without a scrollbar. */
   min-height: calc(31 * var(--u));
   padding: calc(2 * var(--u)) 0;
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);

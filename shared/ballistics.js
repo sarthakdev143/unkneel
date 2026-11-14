@@ -307,7 +307,7 @@ export function adsFov(verticalFovDeg, def, adsProgress, zoom = def.adsZoom) {
 }
 /**
  * The lens zoom one step on from `zoom`: the step nearest to it (a tie goes to the lower one),
- * moved by sign(dir) and held at the ends (a dir that is 0 or not finite keeps `zoom`). A gun without steps stays at its adsZoom.
+ * moved by sign(dir) and held at the ends (a dir that is 0 or not finite keeps `zoom`). A gun without steps is always at its adsZoom, whatever the dir.
  * @param {WeaponDef} def @param {number} zoom @param {number} dir
  */
 export function nextZoomStep(def, zoom, dir) {

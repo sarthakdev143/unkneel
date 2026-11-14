@@ -259,6 +259,11 @@ test('recoil: frame-rate independent, bounded by the pitch limit, cleared by set
   assert.deepEqual([aim.getYaw(), aim.getPitch(), aim.isSettled()], [1, 0, true], 'a spawn carries no recoil over');
 });
 
+test('a gun without zoom steps is always at its adsZoom, whatever the direction or the zoom passed in', () => {
+  const warden = WEAPONS.warden;
+  for (const dir of [-1, 0, 1, NaN]) assert.equal(nextZoomStep(warden, 99, dir), warden.adsZoom, `dir ${dir}`);
+});
+
 test('a zoom step with no direction (0, NaN, Infinity, undefined) keeps the current zoom and reports no change', () => {
   const longbow = WEAPONS.longbow;
   for (const dir of [0, -0, NaN, Infinity, -Infinity, undefined]) {
