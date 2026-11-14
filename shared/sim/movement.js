@@ -133,6 +133,7 @@ function stepMantle(state, cmd, world, dt, out) {
   state.sprinting = false;
   state.tacSprinting = false;
   state.fallPeakY = ny;
+  state.airTime = 0; // a climb is not airtime: the mantle never lands slowed (rule 9)
   out.stepY = 0;
   if (state.mantleTimer > 0) {
     state.onGround = false;
@@ -219,7 +220,7 @@ function blendCrouch(state, dt) {
  * Advance one player's movement by one tick. Reads cmd.buttons / cmd.yaw and
  * state.prevButtons (edges); writes position, velocity, onGround, crouched,
  * crouchT, sprinting, tacSprinting, sliding + slide fields, mantle fields,
- * the stamina pool (stamina, staminaDelay, winded), fallPeakY, stepDist,
+ * the stamina pool (stamina, staminaDelay, winded), fallPeakY, airTime, stepDist,
  * groundSurface. Sets out.jumped / landed / landSpeed / fallDamage /
  * slideStart / slideEnd / footstep / footstepSurface / footstepKind / stepY
  * (= MoveResult.stepped of this tick's moveBox call).
@@ -239,6 +240,9 @@ export function stepMovement(state, cmd, world, dt, out) {
   const pressed = b & ~state.prevButtons;
   const crouchHeld = (b & BUTTON.CROUCH) !== 0;
   const wasGround = state.onGround;
+  // The airtime of the landing the last tick made (rule 9): read on the first grounded tick, then reset.
+  const landedFrom = wasGround ? state.airTime : 0;
+  if (wasGround) state.airTime = 0;
   // The gun in the hands, null for the knife: moveSpeed then uses MELEE.speedMult.
   const def = heldGunDef(state);
 
@@ -275,9 +279,11 @@ export function stepMovement(state, cmd, world, dt, out) {
   } else if ((pressed & BUTTON.CROUCH) !== 0 && sprintReady && !state.crouched && state.slideCooldown <= 0) {
     // "While sprinting" is judged on this tick's sprint conditions, not on last
     // tick's flag, so a slide also works on the first grounded tick after a
-    // sprint-jump lands (the flag itself is down while airborne).
+    // sprint-jump lands (the flag itself is down while airborne). That landing kept only
+    // LAND_SPEED_MULT of the speed (rule 9), so on that tick the minimum takes the same cut.
     const speed = Math.sqrt(state.vx * state.vx + state.vz * state.vz);
-    if (speed >= MOVE.SLIDE_MIN_SPEED) {
+    const minSpeed = landedFrom > MOVE.LAND_SLOW_AIRTIME + TIMER_EPS ? MOVE.SLIDE_MIN_SPEED * MOVE.LAND_SPEED_MULT : MOVE.SLIDE_MIN_SPEED;
+    if (speed >= minSpeed) {
       state.sliding = true;
       state.slideTimer = MOVE.SLIDE_TIME;
       state.slideDirX = state.vx / speed;
@@ -410,7 +416,8 @@ export function stepMovement(state, cmd, world, dt, out) {
 
   // ---- vertical velocity -----------------------------------------------------
   if (jumped) state.vy = MOVE.JUMP_VELOCITY;
-  state.vy -= MOVE.GRAVITY * dt;
+  // Falling (vy < 0 before this tick's gravity) is heavier; the rise, and so the apex, is not.
+  state.vy -= MOVE.GRAVITY * (state.vy < 0 ? MOVE.FALL_GRAVITY_MULT : 1) * dt;
   if (state.vy < -MOVE.TERMINAL_VELOCITY) state.vy = -MOVE.TERMINAL_VELOCITY;
 
   // ---- collision -------------------------------------------------------------
@@ -433,6 +440,11 @@ export function stepMovement(state, cmd, world, dt, out) {
       out.landed = true;
       out.landSpeed = fallSpeed;
       out.fallDamage = fallDamage(state.fallPeakY - state.y);
+      // Weight: after real airtime the landing bites, once (step-ups and snaps never land).
+      if (state.airTime > MOVE.LAND_SLOW_AIRTIME + TIMER_EPS) {
+        state.vx *= MOVE.LAND_SPEED_MULT;
+        state.vz *= MOVE.LAND_SPEED_MULT;
+      }
     }
     state.fallPeakY = state.y;
     const solid = world.solids[_move.groundSolid];
@@ -441,6 +453,7 @@ export function stepMovement(state, cmd, world, dt, out) {
     if (_move.hitY) state.vy = 0;
     if (state.y > state.fallPeakY) state.fallPeakY = state.y;
     state.groundSurface = -1;
+    state.airTime += dt;
   }
   state.onGround = _move.onGround;
   // Sprint is a ground state: the tick that leaves the ground (jump, ledge) ends it. A tactical

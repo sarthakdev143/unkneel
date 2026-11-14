@@ -105,7 +105,9 @@ test('build identity and the state fields the revised rules need', () => {
   assert.ok(!names.includes('tacCharge'));
   assert.equal(names.indexOf('stamina'), names.indexOf('tacSprinting') + 1);
   assert.deepEqual(names.slice(names.indexOf('stamina'), names.indexOf('stamina') + 3), ['stamina', 'staminaDelay', 'winded']);
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 71); // + meleeKind (the knife slot), + meleeBuffer (the melee press buffer), tacCharge -> stamina, staminaDelay, winded
+  // The landing slow-down's airtime (CONTRACT 5.2 rule 9), right after fallPeakY.
+  assert.equal(names.indexOf('airTime'), names.indexOf('fallPeakY') + 1);
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 72); // + meleeKind (the knife slot), + meleeBuffer (the melee press buffer), tacCharge -> stamina, staminaDelay, winded, + airTime
   // The mantle (CONTRACT 5.2 rule 12) lives entirely in networked fields, right after the slide's.
   assert.deepEqual(names.slice(names.indexOf('slideDirZ') + 1, names.indexOf('slideDirZ') + 9), ['mantleTimer', 'mantleTotal', 'mantleX0', 'mantleY0', 'mantleZ0', 'mantleX1', 'mantleY1', 'mantleZ1']);
   const s = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });

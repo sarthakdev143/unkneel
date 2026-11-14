@@ -8,7 +8,7 @@ export const GAME_VERSION = '1.0.0';
  * Bumped whenever a wire layout or PLAYER_STATE_FIELDS changes; checked on `hello`.
  * 3: the knife (cmd slot 2, KNIFE_WIRE_INDEX in `players`, `meleeKind`, `kill` on the melee event).
  * 4: the melee press buffer (`meleeBuffer` at the end of `self`).
- * 5: stamina (stamina, staminaDelay, winded) replaces tacCharge in self.
+ * 5: stamina (stamina, staminaDelay, winded) replaces tacCharge in self, and airTime.
  */
 export const PROTOCOL_VERSION = 5;
 /**
@@ -17,8 +17,9 @@ export const PROTOCOL_VERSION = 5;
  * part of BUILD_ID, so a client still running older simulation code is told to
  * reload instead of mispredicting against the server.
  * 2: engine-independent trigonometry (detSinCos) on the whole simulation path.
+ * 3: fall gravity × FALL_GRAVITY_MULT and the landing slow-down (CONTRACT 5.2 rules 7, 9).
  */
-export const SIM_REVISION = 2;
+export const SIM_REVISION = 3;
 
 // ---------------------------------------------------------------- time ----
 export const TICK_RATE = 60;
@@ -136,6 +137,12 @@ export const MOVE = Object.freeze({
   STRIDE_SPRINT: 2.05,
   STRIDE_CROUCH: 1.25,
   HARD_LANDING_SPEED: 9, // landSpeed above this is a "hard" landing (heavier FX)
+  // Weight (CONTRACT 5.2 rules 7, 9): a falling player (vy < 0 before the tick's gravity) falls
+  // under GRAVITY × FALL_GRAVITY_MULT, so the rise and the apex are unchanged; a landing after more
+  // than LAND_SLOW_AIRTIME in the air keeps LAND_SPEED_MULT of its horizontal speed, once.
+  FALL_GRAVITY_MULT: 1.3,
+  LAND_SPEED_MULT: 0.82,
+  LAND_SLOW_AIRTIME: 0.15, // seconds: a hop up a step or a short drop is not slowed
   // Tactical sprint: a TAC_SPRINT press on a sprint starts one, held it goes on (CONTRACT 5.2 rule 2).
   // The fastest weapon (P9, mobility 1.08) runs 8.94 m/s: never faster than a slide.
   TAC_SPRINT_MULT: 1.2,

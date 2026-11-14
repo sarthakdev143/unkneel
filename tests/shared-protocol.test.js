@@ -164,8 +164,8 @@ test('PlayerState packing is exact (reconciliation depends on it)', () => {
   assert.deepEqual(Object.keys(createPlayerState()), PLAYER_STATE_FIELDS.map((f) => f[0]));
   // Protocol 4: the remembered melee press is the last element of `self`, so a reconcile replays a
   // buffered attack exactly as the server runs it. Protocol 5: the stamina pool (3 fields) replaces
-  // the tactical charge (71 in all).
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 71);
+  // the tactical charge, and airTime follows fallPeakY (72 in all).
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 72);
   const buffered = createPlayerState(3);
   buffered.meleeBuffer = MELEE_KIND.STAB + 1;
   const wire = packPlayerState(buffered);

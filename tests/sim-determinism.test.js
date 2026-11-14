@@ -214,6 +214,9 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
       if (s.tacSprinting && !(s.stamina > 0)) assert.fail(`a tactical sprint on an empty pool: ${where}`);
       if (prev.winded && s.sprinting) assert.fail(`a winded player sprinted: ${where}`);
       if (s.winded) windedTicks++;
+      // Airtime (CONTRACT 5.2 rule 9): never negative, 0 on a tick that starts and ends on the ground.
+      if (!(s.airTime >= 0)) assert.fail(`airTime ${s.airTime}: ${where}`);
+      if (prev.onGround && s.onGround && s.airTime !== 0) assert.fail(`airTime ${s.airTime} on the ground: ${where}`);
       if (s.crouched) crouchedTicks++;
       if (out.slideStart) slides++;
       if (out.stepY > 0) stepUps++;

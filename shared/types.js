@@ -432,6 +432,7 @@
  * @property {number} mantleY1
  * @property {number} mantleZ1
  * @property {number} fallPeakY       highest y since last on ground (fall damage)
+ * @property {number} airTime         seconds airborne; kept through the landing tick, 0 from the next grounded tick
  * @property {number} stepDist        metres walked since the last footstep
  * @property {number} groundSurface   surface index under the feet, -1 airborne
  * @property {number} prevButtons     buttons of the previous cmd (edge detection)

@@ -59,6 +59,8 @@ export const PLAYER_STATE_FIELDS = Object.freeze([
   ['mantleY1', 'n', 0],
   ['mantleZ1', 'n', 0],
   ['fallPeakY', 'n', 0],
+  // Seconds airborne, for the landing slow-down (CONTRACT 5.2 rule 9).
+  ['airTime', 'n', 0],
   ['stepDist', 'n', 0],
   ['groundSurface', 'n', -1],
   ['prevButtons', 'n', 0],

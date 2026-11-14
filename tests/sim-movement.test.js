@@ -193,15 +193,22 @@ test('jump: one per press, apex just over a metre, lands where physics says', { 
   let air = 1;
   let landedAt = -1;
   let jumps = 0;
+  let lastVy = a.state.vy;
   // JUMP stays held the whole time: no second jump in the air, no bunny hop on landing.
   a.step(JUMP, 120, (out, s, i) => {
     if (s.y > apex) apex = s.y;
     if (!s.onGround) air++;
     if (out.jumped) jumps++;
+    // Gravity on the way up, GRAVITY * FALL_GRAVITY_MULT on the way down (by vy before this tick's gravity).
+    if (!s.onGround && !out.landed) {
+      const g = lastVy < 0 ? MOVE.GRAVITY * MOVE.FALL_GRAVITY_MULT : MOVE.GRAVITY;
+      assert.ok(near(s.vy - lastVy, -g * DT, 1e-9), `tick ${i}: vy ${lastVy} -> ${s.vy}`);
+    }
+    lastVy = s.vy;
     if (out.landed) {
       assert.equal(landedAt, -1, 'lands once');
       landedAt = i;
-      assert.ok(out.landSpeed > 6 && out.landSpeed < MOVE.JUMP_VELOCITY + 0.4, `land speed ${out.landSpeed}`);
+      assert.ok(out.landSpeed > 7.2 && out.landSpeed < 7.7, `land speed ${out.landSpeed}`);
       assert.equal(out.fallDamage, 0);
     }
   });
@@ -214,7 +221,8 @@ test('jump: one per press, apex just over a metre, lands where physics says', { 
   b.step(JUMP, 1);
   assert.ok(!b.out.jumped && near(b.state.vy, vy - MOVE.GRAVITY * DT), 'no double jump');
   assert.ok(apex > 1.02 && apex < 1.1, `apex ${apex}`);
-  assert.ok(air >= 37 && air <= 40, `airtime ${air} ticks (2 * 6.6 / 20 s = 39.6)`);
+  assert.ok(Math.abs(apex - 1.0344) < 1e-3, `the apex is unchanged by the fall gravity: ${apex}`);
+  assert.ok(air >= 35 && air <= 37, `airtime ${air} ticks (rise 19 ticks at GRAVITY, fall at GRAVITY × FALL_GRAVITY_MULT: 36)`);
   assert.ok(landedAt > 0 && a.state.onGround && a.state.vy === 0 && near(a.state.y, 0, SKIN + 1e-9));
   assert.equal(a.state.fallPeakY, a.state.y);
   // Release and press again: jumps again.
@@ -504,13 +512,14 @@ test('slide: sprint + crouch, 0.75 s from 8.5 to 4.2 m/s with no steering, then 
     }
   });
   assert.ok(landed && slid);
-  // Fast but not sprinting (SPRINT released on landing): CROUCH is only a crouch.
+  // Fast but not sprinting (SPRINT released on landing): CROUCH is only a crouch. Pressed on the
+  // first grounded tick, while the landing (rule 9) still leaves more than SLIDE_MIN_SPEED.
   const r = actor(world, 0, 0, 35);
   r.step(FORWARD | SPRINT, 30);
   r.step(FORWARD | SPRINT | JUMP, 1);
   let tried = false;
   r.step(FORWARD, 60, (out, s) => {
-    if (!tried && s.onGround && !out.landed) {
+    if (!tried && out.landed) {
       tried = true;
       assert.ok(hspeed(s) > MOVE.SLIDE_MIN_SPEED, 'still carrying sprint speed');
       r.step(FORWARD | CROUCH, 1);
@@ -581,6 +590,75 @@ test('slide: ends against a wall, when the ground ends, and passes under low cov
   assert.ok(!s2.state.crouched && s2.state.sprinting, 'back on its feet and sprinting');
 });
 
+test('landing: after more than LAND_SLOW_AIRTIME in the air, horizontal speed × LAND_SPEED_MULT once, then the ground acceleration takes over; a short hop and a mantle are not slowed', { skip }, () => {
+  const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
+  // A KR-7 sprint jump, FORWARD | SPRINT held throughout.
+  const a = actor(world, -38, 0, 10);
+  a.step(FORWARD | SPRINT, 30);
+  a.step(FORWARD | SPRINT | JUMP, 1);
+  let landed = -1;
+  const speeds = [];
+  a.step(FORWARD | SPRINT, 60, (out, s, i) => {
+    if (out.landed && landed < 0) landed = i;
+    speeds.push(hspeed(s));
+  });
+  assert.ok(landed > 0, 'it landed');
+  assert.ok(near(speeds[landed], MOVE.SPRINT_SPEED * MOVE.LAND_SPEED_MULT, 1e-9), `landing tick: ${speeds[landed]}`);
+  assert.ok(speeds[landed + 1] > speeds[landed], 'the next tick accelerates again');
+  assert.ok(near(speeds[landed + 2], MOVE.SPRINT_SPEED), `back at sprint speed two ticks on: ${speeds[landed + 2]}`);
+  // A pinned landing: 9 ticks of airtime (0.15 s, not more than LAND_SLOW_AIRTIME) keep the speed, 10 do not.
+  const pinned = (airTime, z) => {
+    const p = actor(world, 0, 0.02, z);
+    p.state.onGround = false;
+    p.state.y = 0.02;
+    p.state.fallPeakY = 0.02;
+    p.state.vy = -1;
+    p.state.vx = 6;
+    p.state.airTime = airTime;
+    p.step(0, 1);
+    assert.ok(p.out.landed, 'the pinned state lands on its first tick');
+    const r = { speed: hspeed(p.state), onLanding: p.state.airTime };
+    p.step(0, 1);
+    r.after = p.state.airTime;
+    return r;
+  };
+  const hop = pinned(9 * DT, -20);
+  assert.equal(hop.speed, 6, 'a short hop keeps its speed');
+  assert.equal(hop.onLanding, 9 * DT, 'airTime holds its value on the landing tick');
+  assert.equal(hop.after, 0, 'and is 0 one grounded tick later');
+  const fall = pinned(10 * DT, -25);
+  assert.ok(near(fall.speed, 6 * MOVE.LAND_SPEED_MULT), `a real fall is slowed: ${fall.speed}`);
+  assert.equal(fall.onLanding, 10 * DT);
+  assert.equal(fall.after, 0);
+  // A mantle ends on its landed tick at MANTLE_EXIT_SPEED: never slowed.
+  const m = actor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
+  m.step(FORWARD | JUMP, 1);
+  assert.ok(m.state.mantleTimer > 0);
+  let mantleLanded = false;
+  for (let i = 0; i < 60 && !mantleLanded; i++) {
+    m.step(FORWARD, 1);
+    if (m.out.landed) {
+      mantleLanded = true;
+      assert.ok(near(hspeed(m.state), MOVE.MANTLE_EXIT_SPEED), `mantle exit ${hspeed(m.state)}`);
+    }
+  }
+  assert.ok(mantleLanded);
+});
+
+test('slide: a sprint-jump with the Bulwark still slides on the first grounded tick', { skip }, () => {
+  const a = actor(arena(), -38, 0, 0, EAST, { primary: 'bulwark', secondary: 'p9', tactical: 'flash' });
+  a.step(0, 60);
+  a.step(FORWARD | SPRINT, 30);
+  a.step(FORWARD | SPRINT | JUMP, 1);
+  assert.ok(a.out.jumped);
+  for (let i = 0; i < 120 && !a.out.landed; i++) a.step(FORWARD | SPRINT, 1);
+  assert.ok(a.out.landed, 'it landed');
+  // The landing slow-down leaves the slowest gun under SLIDE_MIN_SPEED: the exemption is exercised.
+  assert.ok(hspeed(a.state) < MOVE.SLIDE_MIN_SPEED, `landed at ${hspeed(a.state)}`);
+  a.step(FORWARD | SPRINT | CROUCH, 1);
+  assert.ok(a.out.slideStart, 'still a slide on the first grounded tick');
+});
+
 test('pressing into a wall at an angle keeps the full tangential speed', { skip }, () => {
   const world = arena((b) => b.wall([5, -30], [5, 30], { height: 3, thickness: 0.2 }));
   for (const [yaw, buttons, speed] of [[EAST + 0.6, FORWARD, MOVE.WALK_SPEED], [EAST - 0.9, FORWARD | SPRINT, MOVE.SPRINT_SPEED], [EAST + 0.3, FORWARD | CROUCH, MOVE.CROUCH_SPEED]]) {
@@ -621,9 +699,11 @@ test('falls: no damage below 5 m, linear to lethal at 14 m, measured from the hi
         assert.ok(near(out.fallDamage, expected, 1e-9), `fall of ${h} m: damage ${out.fallDamage} vs ${expected}`);
         if (h < MOVE.FALL_SAFE) assert.equal(out.fallDamage, 0);
         if (h >= MOVE.FALL_LETHAL) assert.equal(out.fallDamage, 100);
-        // v = sqrt(2 g h), within one tick of gravity.
-        assert.ok(Math.abs(out.landSpeed - Math.sqrt(2 * MOVE.GRAVITY * h)) < MOVE.GRAVITY * DT * 1.5, `fall of ${h} m: land speed ${out.landSpeed}`);
-        assert.equal(out.landSpeed > MOVE.HARD_LANDING_SPEED, h > 2.1);
+        // v = sqrt(2 g h) with the fall gravity (g × FALL_GRAVITY_MULT), within one tick of it.
+        const fallG = MOVE.GRAVITY * MOVE.FALL_GRAVITY_MULT;
+        assert.ok(Math.abs(out.landSpeed - Math.sqrt(2 * fallG * h)) < fallG * DT * 1.5, `fall of ${h} m: land speed ${out.landSpeed}`);
+        // A 9 m/s "hard" landing now comes from a 1.56 m drop: every one of these is hard.
+        assert.equal(out.landSpeed > MOVE.HARD_LANDING_SPEED, h > 1.6);
       } else {
         assert.equal(out.fallDamage, 0);
       }
