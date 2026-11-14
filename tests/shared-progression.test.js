@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LEVEL_MAX, xpToNext, totalXpFor, levelInfo, loadoutSlotsFor, unlocksBetween, UNLOCKS, UNLOCK_BY_ID, CAMO_TINTS,
+  CAMO_PATTERN_KINDS, CAMO_PATTERNS, CAMO_MAX_VALUE, CAMO_METAL_MAX, camoSpec, camoMean,
 } from '../shared/progression.js';
 
 test('curve: xpToNext 1→800, 2→920, 3→1050, 4→1190, 10→2120, 99→41370, 100→0; |totalXpFor(100) − 1616967| ≤ 500', () => {
@@ -53,10 +54,70 @@ test('unlocks: ids unique, every kind present, levels 1..100, every level 2..10 
   assert.equal(UNLOCK_BY_ID.t_centurion.level, 100);
   assert.equal(UNLOCK_BY_ID.card_gold.name, 'Gold Leaf');
   assert.equal(CAMO_TINTS.stock, null);
-  assert.equal(CAMO_TINTS.sand, 0xc8b48a);
-  assert.equal(CAMO_TINTS.apex, 0xf2b84b);
   assert.deepEqual(Object.keys(CAMO_TINTS), UNLOCKS.filter((u) => u.kind === 'camo').map((u) => u.id));
   assert.ok(Object.isFrozen(UNLOCKS) && Object.isFrozen(UNLOCKS[0]));
+});
+
+/** sRGB hex -> linear [r, g, b], the inverse of the sRGB transfer curve (an independent copy). */
+const linear = (hex) => [16, 8, 0].map((s) => {
+  const c = ((hex >> s) & 255) / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+});
+const brightest = (hex) => Math.max((hex >> 16) & 255, (hex >> 8) & 255, hex & 255) / 255;
+
+test('camo patterns: every camo but stock names a pattern kind and a palette of 2-4 colours; every kind is used; the top tiers (level 50+) are the premium metal; no two camos look alike', () => {
+  const camos = UNLOCKS.filter((u) => u.kind === 'camo');
+  assert.deepEqual(CAMO_PATTERN_KINDS, ['woodland', 'digital', 'tiger', 'splinter', 'metal']);
+  assert.equal(UNLOCK_BY_ID.stock.pattern, null);
+  assert.equal(UNLOCK_BY_ID.stock.palette, null);
+  assert.equal(camoSpec('stock'), null, 'stock draws the model\'s own finishes');
+  assert.equal(camoSpec('nope'), null);
+  assert.equal(camoSpec('card_grid'), null, 'not a camo');
+  const looks = new Set();
+  for (const u of camos.filter((c) => c.id !== 'stock')) {
+    assert.ok(CAMO_PATTERN_KINDS.includes(u.pattern), `${u.id}: pattern ${u.pattern}`);
+    assert.ok(Array.isArray(u.palette) && u.palette.length >= 2 && u.palette.length <= 4, `${u.id}: 2-4 colours`);
+    for (const c of u.palette) assert.ok(Number.isInteger(c) && c >= 0 && c <= 0xffffff, `${u.id}: ${c}`);
+    assert.ok(Object.isFrozen(u.palette));
+    assert.equal(camoSpec(u.id), u);
+    const look = `${u.pattern}:${u.palette.join(',')}`;
+    assert.ok(!looks.has(look), `${u.id} looks like another camo`);
+    looks.add(look);
+  }
+  for (const kind of CAMO_PATTERN_KINDS) assert.ok(camos.some((u) => u.pattern === kind), `${kind} is used`);
+  for (const u of camos) if (u.level >= 50) assert.equal(u.pattern, 'metal', `${u.id} (level ${u.level}) is a premium finish`);
+});
+
+test('camo cover and mean: each kind says how much of a gun each palette slot covers (4 slots, sum 1; a short palette\'s last colour takes the rest); tint = CAMO_TINTS = the cover-weighted mean, taken in linear light', () => {
+  for (const kind of CAMO_PATTERN_KINDS) {
+    const cover = CAMO_PATTERNS[kind].cover;
+    assert.equal(cover.length, 4, kind);
+    for (const w of cover) assert.ok(w >= 0 && w <= 1, `${kind}: ${w}`);
+    assert.ok(Math.abs(cover.reduce((a, b) => a + b, 0) - 1) < 1e-9, `${kind} covers the whole gun`);
+  }
+  for (const u of UNLOCKS.filter((c) => c.kind === 'camo' && c.pattern)) {
+    const cover = CAMO_PATTERNS[u.pattern].cover;
+    const want = [0, 0, 0];
+    cover.forEach((w, i) => linear(u.palette[Math.min(i, u.palette.length - 1)]).forEach((v, k) => (want[k] += w * v)));
+    const got = linear(u.tint);
+    for (let k = 0; k < 3; k++) assert.ok(Math.abs(got[k] - want[k]) < 0.004, `${u.id}: channel ${k} ${got[k]} vs ${want[k]}`);
+    assert.equal(CAMO_TINTS[u.id], u.tint);
+    assert.equal(camoMean(u.pattern, u.palette), u.tint);
+  }
+  // A two-colour palette: its second colour takes slots 1-3.
+  const two = camoMean('woodland', [0x000000, 0xffffff]);
+  const rest = 1 - CAMO_PATTERNS.woodland.cover[0];
+  assert.ok(Math.abs(linear(two)[0] - rest) < 0.004);
+});
+
+test('camo brightness: no painted palette colour is lighter than CAMO_MAX_VALUE (a white camo blows out in the sun); a metal one is reflectance, never diffuse, and stays under CAMO_METAL_MAX', () => {
+  assert.equal(CAMO_MAX_VALUE, 0.75);
+  assert.ok(CAMO_METAL_MAX > CAMO_MAX_VALUE && CAMO_METAL_MAX <= 1);
+  for (const u of UNLOCKS.filter((c) => c.kind === 'camo' && c.pattern)) {
+    const cap = u.pattern === 'metal' ? CAMO_METAL_MAX : CAMO_MAX_VALUE;
+    for (const c of u.palette) assert.ok(brightest(c) <= cap + 1e-9, `${u.id}: ${c.toString(16)} over ${cap}`);
+  }
+  assert.ok(brightest(UNLOCK_BY_ID.arctic.tint) > 0.55, 'arctic still reads light');
 });
 
 test('loadoutSlotsFor: 4→1, 5→2, 14→2, 15→3', () => {
