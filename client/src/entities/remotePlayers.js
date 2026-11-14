@@ -218,7 +218,8 @@ export function createRemotePlayers(env) {
       if (wantNear) lodBudget.budget--;
       const lod = wantNear ? 0 : 1;
       if (!e.soldier) {
-        e.soldier = env.pool.acquire(view.team, e.spawnWeapon || view.weaponId, lod);
+        // What the player holds now (the gun, or the knife), the spawn weapon only when the view has none.
+        e.soldier = env.pool.acquire(view.team, view.weaponId || e.spawnWeapon, lod);
         e.soldier.object.visible = false;
         e.shown = false;
         scene.add(e.soldier.object);

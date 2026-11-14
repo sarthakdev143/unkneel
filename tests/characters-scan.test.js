@@ -12,6 +12,7 @@ import { createKitMaterials } from '../client/src/models/character/kitMaterial.j
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { B, BONE_COUNT, BONE_NAMES, BIND } from '../client/src/models/character/rig.js';
 import { PFLAG } from '../shared/constants.js';
+import { WEAPONS } from '../shared/weapons.js';
 
 const DIR = new URL('../client/public/models/soldier/', import.meta.url);
 const bytes = readFileSync(new URL('soldier.bin', DIR));
@@ -158,6 +159,59 @@ test('with the scan loaded a soldier wears it: its mesh and skeleton, LOD and te
   const fallback = createSoldier(env, { team: 1, lod: 0 });
   assert.equal(fallback.mesh.geometry, soldierGeometry(0, 1), 'without the scan: the procedural soldier');
   fallback.dispose();
+});
+
+/** Where things are on a posed soldier, in its own frame (it stands at the origin facing -Z). */
+const at = (node) => new THREE.Vector3().setFromMatrixPosition(node.matrixWorld);
+
+/**
+ * The knife hold of CONTRACT 9.9, the same on the scan and on the procedural soldier: the knife and
+ * nothing else in the hands, its grip in the right hand, the blade up and forward, the hand out in
+ * front at the waist, the left hand off it.
+ */
+function assertHoldsKnife(s, what) {
+  s.object.updateMatrixWorld(true);
+  const guns = [];
+  s.object.traverse((o) => {
+    if (WEAPONS[o.userData?.weaponId]) guns.push(o.userData.weaponId);
+  });
+  assert.deepEqual(guns, [], `${what}: no gun drawn, held or slung`);
+  const held = s.animator.getWeaponObject();
+  assert.ok(held, `${what}: something in the hand`);
+  assert.equal(held.userData.weaponId, 'knife', `${what}: the knife is what is held`);
+  assert.equal(held.parent, s.anchors.handR, `${what}: in the right hand`);
+  const grip = at(held);
+  const tip = at(s.animator.getMuzzle());
+  assert.ok(grip.distanceTo(at(s.anchors.handR)) < 0.03, `${what}: grip ${grip.distanceTo(at(s.anchors.handR)).toFixed(3)} m from the right hand`);
+  assert.ok(tip.y > grip.y + 0.08 && tip.z < grip.z - 0.06, `${what}: the blade stands up and forward (tip ${tip.toArray().map((n) => n.toFixed(2))}, grip ${grip.toArray().map((n) => n.toFixed(2))})`);
+  assert.ok(grip.z < -0.2 && grip.x > 0.03 && grip.y > 0.95 && grip.y < 1.35, `${what}: the knife hand is out in front at the waist, right of centre (${grip.toArray().map((n) => n.toFixed(2))})`);
+  const palmL = new THREE.Vector3(0.014, -0.072, 0.004).applyMatrix4(s.bones[B.HAND_L].matrixWorld);
+  assert.ok(palmL.distanceTo(grip) > 0.22, `${what}: one-handed, the left palm ${palmL.distanceTo(grip).toFixed(2)} m from the grip`);
+}
+
+test('a remote soldier with weaponId knife holds the knife in the right hand, with no gun drawn', () => {
+  const tex = () => ({ color: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() });
+  const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, weaponId: 'knife' };
+  const check = (kind) => {
+    // Built for a knife holder, and built for a rifleman who then draws the knife.
+    for (const weaponId of ['knife', 'kr7']) {
+      const s = createSoldier(env, { team: 1, lod: 0, weaponId });
+      assert.equal(s.scan, kind === 'scan');
+      for (let i = 0; i < 40; i++) {
+        s.animator.setPose(view);
+        s.animator.update(1 / 60);
+      }
+      assertHoldsKnife(s, `${kind} soldier built with ${weaponId}`);
+      s.dispose();
+    }
+  };
+  setScanSoldier(asset, [tex(), tex()]);
+  try {
+    check('scan');
+  } finally {
+    clearScanSoldier();
+  }
+  check('procedural');
 });
 
 test('a failed load leaves the procedural soldier in place', async () => {

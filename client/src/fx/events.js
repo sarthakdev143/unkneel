@@ -3,11 +3,11 @@
 // (pooled) payloads and allocate nothing.
 
 import { EV } from '../../../shared/events.js';
-import { HIT_KIND, RAY } from '../../../shared/constants.js';
-import { WEAPONS } from '../../../shared/weapons.js';
+import { HIT_KIND, RAY, PFLAG } from '../../../shared/constants.js';
+import { WEAPONS, MELEE } from '../../../shared/weapons.js';
 import { getSurface, getSurfaceByIndex } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
-import { eyeHeight } from '../../../shared/pose.js';
+import { eyeHeight, hitboxLayout } from '../../../shared/pose.js';
 
 const DUSTY = { dirt: 1, sand: 1.15, gravel: 0.75 };
 const STEP_STRENGTH = { walk: 0.32, sprint: 0.55, crouch: 0.18 };
@@ -18,6 +18,38 @@ const LOW_HEALTH = 40;
 const PENDING = 12;
 const SLIDE_PUFF_SECONDS = 0.07;
 const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
+/** The torso band a knife wound bleeds from: the hitbox's legs-top to torso-top, inset by these (m). */
+const WOUND_INSET_LOW = 0.08;
+const WOUND_INSET_HIGH = 0.12;
+/** How far in front of the body axis a knife wound is drawn, toward the attacker (inside HITBOX.TORSO_RADIUS). */
+const WOUND_DEPTH = 0.2;
+const _band = { legsTop: 0, torsoTop: 0, headY: 0 };
+
+/**
+ * Where a knife wound bleeds (CONTRACT 9.10, `HIT`). A knife's hit point is on the victim's body
+ * axis at the height it was aimed (shared meleeTarget): face high when two players stand toe to
+ * toe. The blood goes on the torso: that height clamped into the torso band (hitboxLayout at the
+ * victim's stance, inset so it lands on the chest, not on the collar or the belt), and the point
+ * brought out from the axis to the front of the body, on the attacker's side.
+ * @param {{x: number, y: number, z: number}} out
+ * @param {number} x @param {number} y @param {number} z the hit point
+ * @param {number} sx @param {number} sz where the attacker struck from (horizontal)
+ * @param {number} feetY @param {number} crouchT the victim's feet height and crouch fraction
+ */
+export function knifeWound(out, x, y, z, sx, sz, feetY, crouchT) {
+  hitboxLayout(_band, crouchT);
+  const lo = feetY + _band.legsTop + WOUND_INSET_LOW;
+  const hi = feetY + _band.torsoTop - WOUND_INSET_HIGH;
+  out.y = y < lo ? lo : y > hi ? hi : y;
+  const dx = sx - x;
+  const dz = sz - z;
+  const d = Math.sqrt(dx * dx + dz * dz);
+  // Never past the attacker (bodies pressed together).
+  const k = d > 1e-4 ? Math.min(WOUND_DEPTH, d * 0.5) / d : 0;
+  out.x = x + dx * k;
+  out.z = z + dz * k;
+  return out;
+}
 
 /**
  * @param {any} ctx
@@ -30,6 +62,7 @@ export function wireEvents(ctx, fx, parts) {
   const offs = [];
   const hit = createRayHit();
   const muzzle = { x: 0, y: 0, z: 0 };
+  const wound = { x: 0, y: 0, z: 0 };
   const port = { x: 0, y: 0, z: 0 };
   const portDir = { x: 1, y: 0, z: 0 };
   /** Shots fired per weapon id, for WeaponDef.tracerEvery. */
@@ -134,12 +167,39 @@ export function wireEvents(ctx, fx, parts) {
     }
   });
 
+  /** A knife wound's point (knifeWound), when the victim's stance is known; false leaves the hit point. */
+  function woundOf(ev) {
+    let feetY = 0;
+    let crouchT = 0;
+    if (ev.victimLocal) {
+      // The local view's y is the eye.
+      const view = peers.localView();
+      if (!view) return false;
+      crouchT = view.crouchT || 0;
+      feetY = view.y - eyeHeight(crouchT);
+    } else {
+      const view = peers.remoteView(ev.victimId);
+      if (!view) return false;
+      crouchT = view.flags & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
+      feetY = view.y;
+    }
+    knifeWound(wound, ev.x, ev.y, ev.z, ev.sx, ev.sz, feetY, crouchT);
+    return true;
+  }
   on(EV.HIT, (ev) => {
     if (ev.cause === 'fall' || ev.cause === 'world') return;
     // The local player's own blood would be inside the camera.
     if (ev.victimLocal && peers.localView()?.firstPerson) return;
-    fx.spawnBlood(ev.x, ev.y, ev.z, ev.x - ev.sx, ev.y - ev.sy, ev.z - ev.sz);
-    if (ev.fatal) fx.spawnBlood(ev.x, ev.y, ev.z, ev.x - ev.sx, ev.y - ev.sy + 0.4, ev.z - ev.sz);
+    let x = ev.x;
+    let y = ev.y;
+    let z = ev.z;
+    if (ev.cause === MELEE.id && woundOf(ev)) {
+      x = wound.x;
+      y = wound.y;
+      z = wound.z;
+    }
+    fx.spawnBlood(x, y, z, x - ev.sx, y - ev.sy, z - ev.sz);
+    if (ev.fatal) fx.spawnBlood(x, y, z, x - ev.sx, y - ev.sy + 0.4, z - ev.sz);
   });
 
   on(EV.EXPLOSION, (ev) => {

@@ -7,10 +7,15 @@
 //
 // Layers, bottom to top: pelvis and legs (locomotion.js), spine / head / weapon
 // frame / arm IK (upperBody.js), one-shot actions (gestures.js), death (death.js).
+//
+// What is held is the view's weaponId: a gun, or 'knife' (weapon 3, held in the
+// right hand on its own one-handed hold). A swing starts from whichever comes
+// first of the flags (PFLAG.MELEE, PFLAG.STAB) and the strike event (melee(kind)),
+// and the other one pairs with it (gestures.js).
 
 import * as THREE from 'three';
-import { PFLAG } from '../../../../shared/constants.js';
-import { WEAPONS } from '../../../../shared/weapons.js';
+import { PFLAG, MELEE_KIND } from '../../../../shared/constants.js';
+import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { createRayHit } from '../../../../shared/sim/world.js';
 import { B } from './rig.js';
 import { Pose, smooth, ANG, quatYXZ } from './pose.js';
@@ -24,6 +29,11 @@ const TAU = Math.PI * 2;
 const AIM_HOLD = 1.1; // seconds the weapon stays up after the last shot
 const DEATH_BLEND = 0.24;
 const GRAVITY = 14;
+/** What the flags say of a swing: none, a cut (the quick melee, or the knife's slash), a stab. */
+const SWING_NONE = 0;
+const SWING_CUT = 1;
+const SWING_STAB = 2;
+const swingOf = (flags) => (flags & PFLAG.MELEE ? (flags & PFLAG.STAB ? SWING_STAB : SWING_CUT) : SWING_NONE);
 const _q = new THREE.Quaternion();
 const _root = new THREE.Quaternion();
 const _v = new THREE.Vector3();
@@ -48,6 +58,8 @@ export function createAnimator(soldier) {
     // Timers and memories live here, not in closure variables: a float in a closure slot is
     // re-boxed on every write, a float in an object field is updated in place.
     prevYaw: 0.5, fireClock: 99.5, airTime: 0.5, fallSpeed: 0.5,
+    /** The swing the last view's flags showed (SWING_*): a change to a swing starts one. */
+    swing: SWING_NONE,
   };
   S.prevYaw = 0;
   S.airTime = 0;
@@ -123,11 +135,16 @@ export function createAnimator(soldier) {
     partsDirty = false;
   }
 
+  /**
+   * What the hands hold: a gun, the knife ('knife'), or nothing (anything else, '' included:
+   * never whatever was held before, which matters to a soldier reused from the pool).
+   */
   function setWeapon(id) {
-    if (id === weaponId || !WEAPONS[id]) return;
-    weaponId = id;
+    const next = id === MELEE.id || WEAPONS[id] ? id : '';
+    if (next === weaponId) return;
+    weaponId = next;
     if (weapon) weapon.object.removeFromParent();
-    weapon = env.weapons.buildWeapon(id);
+    weapon = next ? env.weapons.buildWeapon(next) : null;
     partsDirty = false;
     drop.active = false;
     if (!weapon) return;
@@ -311,6 +328,14 @@ export function createAnimator(soldier) {
       S.flags = view.flags === undefined ? PFLAG.ALIVE | PFLAG.ON_GROUND : view.flags;
       if (view.weaponId && view.weaponId !== weaponId) setWeapon(view.weaponId);
       if (death.active) return;
+      // A swing on the flags from its first tick: a stab, else the knife's slash or the quick
+      // melee (the strike event then tells a V with the knife out from a slash).
+      const swing = swingOf(S.flags);
+      if (swing !== S.swing) {
+        S.swing = swing;
+        const held = weaponId === MELEE.id;
+        if (swing !== SWING_NONE) g.meleeSeen(swing === SWING_STAB ? MELEE_KIND.STAB : held ? MELEE_KIND.SLASH : MELEE_KIND.QUICK, held);
+      }
       object.position.x = S.x;
       object.position.y = S.y;
       object.position.z = S.z;
@@ -339,10 +364,17 @@ export function createAnimator(soldier) {
       g.fire(weapon?.def, holdOf(weapon?.def));
     },
     reload(empty) {
-      if (!death.active) g.reload(empty, weapon?.def);
+      // (The knife has nothing to reload.)
+      if (!death.active && weapon && !weapon.def.melee) g.reload(empty, weapon.def);
     },
-    melee() {
-      if (!death.active) g.melee();
+    /**
+     * A swing's strike (EV.MELEE): `kind` is MELEE_KIND.* (anything else: the quick melee). It
+     * pairs with the swing the flags already started, or starts one they did not show.
+     * @param {number} [kind]
+     */
+    melee(kind) {
+      if (death.active) return;
+      g.meleeStruck(kind === MELEE_KIND.SLASH || kind === MELEE_KIND.STAB ? kind : MELEE_KIND.QUICK, weaponId === MELEE.id);
     },
     throwEquip(kind) {
       if (!death.active) g.throwEquip(kind);
@@ -428,6 +460,8 @@ export function createAnimator(soldier) {
       fresh = true;
       S.fireClock = 99;
       S.airTime = 0;
+      // A swing already showing on the last view is not started part way.
+      S.swing = swingOf(S.flags);
       wasGround = true;
       g.reset();
       restoreParts();

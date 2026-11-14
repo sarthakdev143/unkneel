@@ -3781,12 +3781,13 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
 ```js
 getMuzzleWorld(playerId, out: Vec3Like) -> out | null     // third-person muzzle of that player's weapon
 getHeadWorld(playerId, out: Vec3Like) -> out | null
-buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId }) -> { object: THREE.Group, animator: SoldierAnimator }
+buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId | 'knife' }) -> { object: THREE.Group, animator: SoldierAnimator }
 
 // SoldierAnimator
 setPose(view)        // any object with RemotePlayerView's x..flags fields + weaponId; call every frame
 update(dt)
-fire() ; reload(empty) ; melee() ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, dz, headshot) ; setWeapon(weaponId)
+fire() ; reload(empty) ; melee(kind?: number /* MELEE_KIND; else QUICK */) ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, dz, headshot)
+setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') for empty hands
 ```
 
 - **Soldier**: a realistic scan when it has loaded, else the procedural soldier; both on the same
@@ -3811,6 +3812,32 @@ fire() ; reload(empty) ; melee() ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, d
     (`shared/constants.js`: ALPHA olive / tan, BRAVO navy / grey, neutral for FFA), plus the
     `armband` colour.
   The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1})` parented to `handR`.
+- **What is held follows `weaponId`, always** (`setWeapon`): a gun, the knife, or nothing, never
+  what the soldier held before. A soldier on screen swaps it the frame the view's `weaponId`
+  changes; a soldier built for a knife holder holds the knife; a soldier reused from the pool
+  (`client/src/entities/pool.js`: the bodies of players who left and of faded corpses) takes its
+  new owner's weapon in `acquire` (empty hands if none is given), before any view poses it; a
+  corpse drops what was held, the knife included (the local player's body takes the local view's
+  `weaponId`).
+- **The knife (weapon 3) in third person** (`weaponId === 'knife'`): `buildEquipmentModel('knife',
+  {lod: 1})` in the right hand in a hammer grip (the blade out of the thumb side), no gun drawn or
+  slung, on a one-handed hold of its own (`HOLD.knife`, posed from the chest, not from a sight
+  line): the first-person ready hold seen from outside, the knife low at the right and out in
+  front at the waist, the blade up and forward toward the middle, the edge out, rising and
+  dropping with part of the view pitch; the left hand waits at the belt; sprinting, the fist pumps
+  at the hip. Its point is the `getMuzzleWorld` anchor.
+- **Melee swings of remote players** play on the attack's own timing (`meleeParams(kind)`):
+  the quick melee (V, `MELEE_KIND.QUICK`) from a gun keeps its gesture (the knife comes out in
+  the left hand, the gun stays in the right); with the knife held, the slash (and a V) is a
+  diagonal cut of the knife hand, cocked up by the right shoulder, across the middle at the
+  strike, through to low left, and the stab is a thrust: the hand draws back to the hip, then
+  drives straight out to full reach at the strike. A swing starts from whichever comes first of
+  its flags (`PFLAG.MELEE`, + `PFLAG.STAB` for a stab, from its first tick, in view time) and its
+  strike's `MELEE` event (with `kind`, ahead of the interpolated view); the other one pairs with
+  it. Back-to-back swings that keep the flags up are told apart by their events: such a swing
+  starts from its event with its wind-up hurried into about `INTERP_DELAY_MS` (never under 55 %
+  of its own), so it is drawn back and strikes near when the view does. A view that appears mid
+  swing does not start one.
 - **RemotePlayers manager** (in `update`): one soldier per entry of
   `ctx.game.getRemotePlayers()` (created on first sight, removed when the id disappears or on
   `PLAYER_LEFT`), posed from the view each frame: position / yaw directly, pitch through the
@@ -3822,8 +3849,8 @@ fire() ; reload(empty) ; melee() ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, d
   `PLAYER_DIED` never hides and `PLAYER_SPAWNED` never un-hides: by the time `PLAYER_DIED`
   arrives `alive` is already false, and after `PLAYER_SPAWNED` it turns true by itself at the
   spawn position (no slide from the corpse).
-- **Events consumed**: `REMOTE_FIRE` (recoil twitch), `REMOTE_RELOAD`, `MELEE` and `THROW` (remote
-  only), `HIT` (flinch on a remote victim), `PLAYER_DIED` (spawn a corpse posed from the
+- **Events consumed**: `REMOTE_FIRE` (recoil twitch), `REMOTE_RELOAD`, `MELEE` (remote only: the
+  strike of a swing, by its `kind`) and `THROW` (remote only), `HIT` (flinch on a remote victim), `PLAYER_DIED` (spawn a corpse posed from the
   soldier's last rendered pose and thrown along `dx, dz`; **also for the local player**, built
   from `getLocalView()` / `getLocalState()`, so the death camera has a body), `PLAYER_SPAWNED`
   (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`,
@@ -3866,7 +3893,7 @@ effects directly; normal gameplay needs no calls):
 | `LOCAL_FIRE` | first-person muzzle flash: an object in `ctx.engine.viewScene` (`renderOrder = RENDER_ORDER.VIEW_FLASH`) at `ctx.viewmodel?.getMuzzleView(pos, dir)`, re-read every frame while the flash lives so it stays on the muzzle as the view turns (no flash when the viewmodel is hidden or missing: scoped rifles show none). From `ctx.viewmodel?.getMuzzleWorld()` (fallback: 0.5 m ahead of the eye, 0.12 m below), in the world scene: `ctx.engine.flashLight`, the smoke wisp, a tracer on every `tracerEvery`-th shot (per-weapon counter) to each pellet end. `spawnImpact` for every pellet impact; a casing from `getEjectionWorld` when `def.ejectOn === 'fire'` |
 | `LOCAL_CYCLE` | the casing for `ejectOn === 'cycle'` weapons |
 | `REMOTE_FIRE` | in the world scene, from `ctx.characters?.getMuzzleWorld(playerId)` (fallback: the shot origin pushed 0.6 m along the first pellet): muzzle flash (`firstPerson: false`), `flashLight`, tracers, `spawnImpact` per pellet impact; casing at the muzzle offset back 0.3 m; for `cycle` weapons the casing is delayed by `def.cycleDelay` |
-| `HIT` | blood mist at the point, directed along (point − source); none for `cause` `fall` / `world` |
+| `HIT` | blood mist at the point, directed along (point − source); none for `cause` `fall` / `world`. A `knife` hit's point is on the victim's body axis at the aimed height (face high toe to toe), so its blood goes on the torso instead: the height clamped into the torso band of the victim's stance (`hitboxLayout`, legs-top + 0.08 to torso-top − 0.12 m, feet from the remote view, or the local view's eye less `eyeHeight`), the point 0.2 m out from the axis toward the attacker (at most half the way); a victim the game no longer knows keeps the hit point |
 | `EXPLOSION` | `spawnExplosion`; frag: scorch decal on the ground, `flashLight`, `screenFx.shock(strength, 0.5)` with `strength = clamp01(1 − distance / 14)`; flash: white burst + `flashLight`; smoke: pop puff |
 | `FLASHED` | `screenFx.flash(intensity, duration)` |
 | `LOCAL_DAMAGED` | `screenFx.pulseDamage(clamp01(damage / 50))` |
@@ -4528,7 +4555,7 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 | environment | `client/src/world` | `client/src/world/index.js` | `tests/environment-*.test.js` (every `PROP_IDS` entry has a builder — pure registry check; a cancelled `buildMap` resolves `null` if the builder imports under Node) | V `prop:<id>` for every prop, `map:testrange` from 3 camera poses (`cam=`) |
 | weaponmodels | `client/src/models/weapons` | `client/src/models/weapons/index.js` | `tests/weaponmodels-*.test.js` (if the builders import under Node: every `WeaponDef.anchors` and `WeaponDef.parts` name present for all ids and both LODs, every part has a finite `userData.grab`) | V `weapon:<id>` for 8 weapons × 2 LODs + `frag`, `flash`, `smoke`, `knife`, `shell_12g`, `speedloader_44` |
 | viewmodel | `client/src/view` | `client/src/view/index.js` | — | V `viewmodel:<id>` and `viewmodel:<id>:<anim>` (`fire`, `reload`, `ads`, `sprint`, `switch`) with `--shots=4 --interval=400` |
-| characters | `client/src/models/character client/src/entities` | `client/src/entities/index.js` | — | V `character:alpha`, `character:bravo`, `:run`, `:crouch`, `:aim`, `:dead` with `ruler=1` |
+| characters | `client/src/models/character client/src/entities` | `client/src/entities/index.js` | — | V `character:alpha`, `character:bravo`, `:run`, `:crouch`, `:aim`, `:dead` with `ruler=1`; the knife: `:knife`, `:slash`, `:stab` (`scan=1` for the scan soldier) |
 | fx | `client/src/fx` | `client/src/fx/index.js` | — | V `fx:<id>` with `--shots=4 --interval=250` for each effect |
 | audio | `client/src/audio` | `client/src/audio/index.js` | `tests/audio-*.test.js` (pure recipe / mix-table logic) | V `audio:<id>` (waveform + spectrogram image) for each weapon class, explosion, footstep classes; the earshot tools may be used on an `OfflineAudioContext` render if you can export one |
 | uishell | `client/src/ui/shell client/src/ui/styles` | `client/src/ui/shell/index.js` | — | V `ui:<screen>` for every screen and panel at 1280×720 and `--width=1920 --height=1080` |

@@ -12,6 +12,9 @@ import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
 import { createCharacters } from '../client/src/entities/index.js';
+import { createSoldierPool } from '../client/src/entities/pool.js';
+import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
+import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { ENEMY_COLORS, enemyRimColor } from '../client/src/entities/remotePlayers.js';
 
 test('enemy outline colours: red by default, yellow and magenta for colour-blind players, all bright', () => {
@@ -46,7 +49,7 @@ async function setup(views) {
   const events = createEventBus();
   const errors = [];
   const scene = new THREE.Scene();
-  const state = { views, projectiles: [], target: null, local: null };
+  const state = { views, projectiles: [], target: null, local: null, localWeapon: 'vesper' };
   const game = {
     getRemotePlayers: () => state.views,
     getRemotePlayer: (id) => state.views.find((v) => v.id === id) || null,
@@ -55,7 +58,7 @@ async function setup(views) {
     getPlayerName: (id) => `Player ${id}`,
     getTeamOf: () => TEAM.ALPHA,
     getLocalState: () => state.local,
-    getLocalView: () => ({ active: true, alive: false, yaw: 0.4, pitch: 0, weaponId: 'vesper' }),
+    getLocalView: () => ({ active: true, alive: false, yaw: 0.4, pitch: 0, weaponId: state.localWeapon }),
   };
   const ctx = {
     events,
@@ -236,6 +239,105 @@ test('death: the soldier becomes a corpse that lingers, fades and is released', 
   assert.equal(visibleSoldiers(t.scene).length, 4);
   t.frame(Math.round((CORPSE_LINGER + 2.5) / DT));
   assert.equal(soldiersIn(t.scene).length, 2, 'both corpses are gone, the two living soldiers remain');
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
+
+/** What a soldier (or corpse) carries: every weapon model on it, by id ('knife' for the held knife). */
+function carried(object) {
+  const ids = [];
+  object.traverse((o) => {
+    if (o.userData?.weaponId) ids.push(o.userData.weaponId);
+  });
+  return ids.sort();
+}
+const soldierAt = (scene, x, z) => soldiersIn(scene).find((o) => Math.abs(o.position.x - x) < 1e-6 && Math.abs(o.position.z - z) < 1e-6);
+
+test('a soldier on screen changes what it holds with the view: the knife replaces the gun and back', async () => {
+  const views = [remote(2, { x: 3, z: -1 })];
+  const t = await setup(views);
+  t.frame(10);
+  const s = soldierAt(t.scene, 3, -1);
+  assert.deepEqual(carried(s), ['kr7']);
+  views[0].weaponId = 'knife';
+  t.frame(2);
+  assert.deepEqual(carried(s), ['knife'], 'switched to the knife: the rifle is gone');
+  views[0].weaponId = 'p9';
+  t.frame(2);
+  assert.deepEqual(carried(s), ['p9'], 'and back to a gun: the knife is gone');
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
+
+test('the pool: a soldier released by a gun holder and taken by a knife holder holds the knife at once', () => {
+  const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
+  const pool = createSoldierPool(() => env);
+  const rifleman = pool.acquire(TEAM.ALPHA, 'kr7', 0);
+  rifleman.animator.setPose(remote(2));
+  rifleman.animator.update(DT);
+  assert.deepEqual(carried(rifleman.object), ['kr7']);
+  pool.release(rifleman);
+  // Taken by a knife holder: checked straight after acquire, before any view has posed it.
+  const knifeman = pool.acquire(TEAM.BRAVO, 'knife', 1);
+  assert.equal(knifeman, rifleman, 'the released soldier is the one reused');
+  assert.deepEqual(carried(knifeman.object), ['knife'], 'the previous owner\'s rifle is not carried over');
+  // A corpse goes back with its weapon on the ground (dropped, then sunk): its next owner still gets its own.
+  knifeman.animator.die(0, 1, false, { variant: 'back' });
+  for (let i = 0; i < 60; i++) knifeman.animator.update(DT);
+  pool.release(knifeman);
+  const gunner = pool.acquire(TEAM.ALPHA, 'p9', 0);
+  assert.equal(gunner, rifleman);
+  assert.deepEqual(carried(gunner.object), ['p9']);
+  assert.equal(gunner.animator.getWeaponObject().parent, gunner.anchors.handR, 'back in the hand');
+  // An owner with nothing to show holds nothing, not the last owner's pistol.
+  pool.release(gunner);
+  assert.deepEqual(carried(pool.acquire(TEAM.ALPHA, '', 0).object), []);
+  pool.dispose();
+});
+
+test('through the manager: a gun holder\'s corpse goes back to the pool and comes out holding the next player\'s knife', async () => {
+  const views = [remote(2, { x: 1, z: 1 })];
+  const t = await setup(views);
+  t.frame(10);
+  views[0].alive = false;
+  views[0].flags = 0;
+  t.events.emit(EV.PLAYER_DIED, { playerId: 2, local: false, killerId: 3, cause: 'kr7', headshot: false, x: 1, y: 0, z: 1, dx: 0, dz: 1 });
+  t.frame(1);
+  const corpse = soldierAt(t.scene, 1, 1);
+  assert.ok(corpse);
+  assert.deepEqual(carried(corpse), ['kr7']);
+  t.frame(Math.round((CORPSE_LINGER + 2.5) / DT));
+  assert.equal(corpse.parent, null, 'released');
+  views.push(remote(4, { x: -3, z: 2, weaponId: 'knife' }));
+  t.frame(1);
+  const s = soldierAt(t.scene, -3, 2);
+  assert.equal(s, corpse, 'the pooled body is reused');
+  assert.deepEqual(carried(s), ['knife']);
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
+
+test('the corpse of a knife holder shows the knife, never a stale gun (remote and local)', async () => {
+  const views = [remote(2, { x: 1, z: 1, weaponId: 'knife' }), remote(3, { x: 5, z: 5 })];
+  const t = await setup(views);
+  t.frame(10);
+  views[0].alive = false;
+  views[0].flags = 0;
+  t.events.emit(EV.PLAYER_DIED, { playerId: 2, local: false, killerId: 3, cause: 'kr7', headshot: false, x: 1, y: 0, z: 1, dx: 0, dz: 1 });
+  t.frame(90);
+  assert.deepEqual(carried(soldierAt(t.scene, 1, 1)), ['knife'], 'the remote knife holder drops the knife');
+  // The rifleman leaves: his soldier goes back to the pool, still holding his kr7.
+  const rifleman = soldierAt(t.scene, 5, 5);
+  views.pop();
+  t.events.emit(EV.PLAYER_LEFT, { id: 3, name: 'Player 3', isBot: true });
+  // The local player dies holding the knife: the body is that pooled soldier, built from the local view.
+  t.state.local = { x: -4, y: 0, z: 2, vx: 0, vy: 0, vz: 0, yaw: 0.4, crouchT: 0, onGround: true, sliding: false };
+  t.state.localWeapon = 'knife';
+  t.events.emit(EV.PLAYER_DIED, { playerId: 1, local: true, killerId: 3, cause: 'knife', headshot: false, x: -4, y: 0, z: 2, dx: 1, dz: 0 });
+  t.frame(90);
+  const body = soldierAt(t.scene, -4, 2);
+  assert.equal(body, rifleman, 'the local body is the pooled rifleman');
+  assert.deepEqual(carried(body), ['knife']);
   assert.deepEqual(t.errors, []);
   t.characters.dispose();
 });

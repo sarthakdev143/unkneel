@@ -17,6 +17,7 @@ import { createKitMaterials } from '../models/character/kitMaterial.js';
 import { createWeaponRack } from '../models/character/weaponRack.js';
 import { disposeSoldierGeometry, soldierGeometry } from '../models/character/soldierMesh.js';
 import { createRemotePlayers } from './remotePlayers.js';
+import { createSoldierPool } from './pool.js';
 import { createCorpses } from './corpses.js';
 import { createGrenades } from './grenades.js';
 import { createNameTags } from './nameTags.js';
@@ -24,7 +25,6 @@ import { createNameTags } from './nameTags.js';
 /** Full-detail range in metres per quality preset, and how many soldiers may use it at once. */
 const LOD_NEAR = Object.freeze({ low: 9, medium: 16, high: 24, ultra: 34 });
 const LOD_MAX = Object.freeze({ low: 2, medium: 4, high: 6, ultra: 11 });
-const POOL_MAX = 10;
 const _m = new THREE.Vector3();
 
 export function createCharacters() {
@@ -39,36 +39,11 @@ export function createCharacters() {
   /** @type {ReturnType<typeof createGrenades>|null} */
   let grenades = null;
   const offs = [];
-  /** @type {any[]} */
-  const free = [];
   const lodBudget = { budget: 6 };
   let lodMax = 6;
   /** A view-shaped object for building the local player's corpse. */
   const localPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: 0, weaponId: 'kr7' };
-
-  const pool = {
-    acquire(team, weaponId, lod) {
-      env.materials.sync();
-      const soldier = free.pop();
-      if (soldier) {
-        soldier.setTeam(team);
-        soldier.setLod(lod);
-        if (weaponId) soldier.animator.setWeapon(weaponId);
-        return soldier;
-      }
-      return createSoldier(env, { team, lod, weaponId });
-    },
-    release(soldier) {
-      soldier.object.removeFromParent();
-      soldier.object.visible = true;
-      soldier.setFade(1);
-      if (free.length >= POOL_MAX) soldier.dispose();
-      else {
-        soldier.animator.reset();
-        free.push(soldier);
-      }
-    },
-  };
+  const pool = createSoldierPool(() => env);
 
   function applyQuality() {
     const preset = ctx.engine?.getQuality?.()?.preset || 'high';
@@ -153,7 +128,8 @@ export function createCharacters() {
       on(EV.REMOTE_FIRE, (p) => soldierOf(p.playerId)?.animator.fire());
       on(EV.REMOTE_RELOAD, (p) => soldierOf(p.playerId)?.animator.reload(!!p.empty));
       on(EV.MELEE, (p) => {
-        if (!p.local) soldierOf(p.playerId)?.animator.melee();
+        // The strike of a swing (its `kind`: quick, slash or stab); the view's flags show its start.
+        if (!p.local) soldierOf(p.playerId)?.animator.melee(p.kind);
       });
       on(EV.THROW, (p) => {
         if (!p.local) soldierOf(p.playerId)?.animator.throwEquip(p.kind);
@@ -215,8 +191,7 @@ export function createCharacters() {
       offs.length = 0;
       clearWorld();
       grenades?.dispose();
-      for (const soldier of free) soldier.dispose();
-      free.length = 0;
+      pool.dispose();
       env?.tags.dispose();
       env?.materials.dispose();
       env?.weapons.dispose();

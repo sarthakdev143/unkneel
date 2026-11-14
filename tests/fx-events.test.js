@@ -12,7 +12,8 @@ import { createShotEvent } from '../shared/simEvents.js';
 import { loadMap } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
 import { WEAPONS, EQUIPMENT } from '../shared/weapons.js';
-import { HIT_KIND, RENDER_ORDER } from '../shared/constants.js';
+import { HIT_KIND, RENDER_ORDER, PFLAG, HITBOX } from '../shared/constants.js';
+import { hitboxLayout } from '../shared/pose.js';
 import { createFx } from '../client/src/fx/index.js';
 
 const skip = simStatus().world ? false : 'shared/sim/world.js is a placeholder: no real impacts to test against';
@@ -218,6 +219,50 @@ test('a frag leaves fire, a light pulse and a scorch mark; a flashbang a light p
   assert.equal(stats().particles, 0, 'none inside the first-person camera');
   ctx.events.emit(EV.HIT, hit);
   assert.ok(stats().particles > 5);
+  fx.dispose();
+});
+
+test('a knife wound bleeds from the torso: the effect point is clamped into the torso band', async () => {
+  // The knife's hit point is on the victim's body axis at the aimed height (shared meleeTarget):
+  // face high when two players stand toe to toe. The blood belongs on the chest.
+  const remotes = [
+    { id: 3, alive: true, x: 4, y: 0, z: -4, flags: PFLAG.ALIVE | PFLAG.ON_GROUND },
+    { id: 5, alive: true, x: 4, y: 2, z: -4, flags: PFLAG.ALIVE | PFLAG.ON_GROUND | PFLAG.CROUCHED },
+  ];
+  const { ctx, fx, view } = await makeCtx();
+  ctx.game.getRemotePlayer = (id) => remotes.find((r) => r.id === id) || null;
+  const blood = [];
+  fx.spawnBlood = (...args) => blood.push(args);
+  const hit = { victimId: 3, attackerId: 2, damage: 55, zone: 1, x: 4, y: 1.62, z: -4, fatal: false, cause: 'knife', victimHp: 45, sx: 4, sy: 1.6, sz: -2.6, victimLocal: false, attackerLocal: false };
+  const stand = hitboxLayout({ legsTop: 0, torsoTop: 0, headY: 0 }, 0);
+  const crouch = hitboxLayout({ legsTop: 0, torsoTop: 0, headY: 0 }, 1);
+
+  ctx.events.emit(EV.HIT, hit);
+  let [x, y, z, dx, dy, dz] = blood.pop();
+  assert.ok(y > stand.legsTop && y < stand.torsoTop - 0.05, `standing victim: blood at ${y.toFixed(2)} m, inside the torso band ${stand.legsTop}-${stand.torsoTop}`);
+  assert.ok(z > -4 + 0.1 && z < -4 + HITBOX.TORSO_RADIUS + 0.01 && Math.abs(x - 4) < 1e-9, `on the front of the chest, toward the attacker (z ${z.toFixed(2)})`);
+  assert.ok(dz < 0 && Math.abs(dx) < 1e-9, 'sprayed away from the attacker');
+  assert.ok(Number.isFinite(dy));
+  // A low aim at the belt stays where it is; a crouched victim has a lower band.
+  ctx.events.emit(EV.HIT, { ...hit, y: 1.1 });
+  assert.ok(Math.abs(blood.pop()[1] - 1.1) < 1e-9, 'a hit already inside the band keeps its height');
+  ctx.events.emit(EV.HIT, { ...hit, victimId: 5, y: 2 + 1.02 });
+  y = blood.pop()[1];
+  assert.ok(y > 2 + crouch.legsTop && y < 2 + crouch.torsoTop, `crouched victim on a ledge: blood at ${y.toFixed(2)} m`);
+  // The local player as the victim, seen from the death camera: the view's y is the eye, not the feet.
+  view.firstPerson = false;
+  view.x = 4;
+  view.y = 5 + 1.62;
+  view.z = -4;
+  view.crouchT = 0;
+  ctx.events.emit(EV.HIT, { ...hit, victimId: 1, victimLocal: true, y: 5 + 1.62 });
+  y = blood.pop()[1];
+  assert.ok(y > 5 + stand.legsTop && y < 5 + stand.torsoTop, `local victim: blood at ${y.toFixed(2)} m`);
+  // Bullets are not moved, and a victim the game no longer knows bleeds where it was hit.
+  ctx.events.emit(EV.HIT, { ...hit, cause: 'kr7' });
+  assert.deepEqual(blood.pop().slice(0, 3), [4, 1.62, -4]);
+  ctx.events.emit(EV.HIT, { ...hit, victimId: 99 });
+  assert.deepEqual(blood.pop().slice(0, 3), [4, 1.62, -4]);
   fx.dispose();
 });
 

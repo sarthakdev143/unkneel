@@ -1,15 +1,18 @@
 // One-shot upper-body actions layered over the hold pose: recoil, reload (the
 // magazine leaves with the hand and comes back), shell-by-shell loading, pump
-// and bolt cycling, the knife slash and the grenade throw (both with the left
-// hand, so the weapon never leaves the right), hit flinch.
+// and bolt cycling, the quick knife slash and the grenade throw (both with the
+// left hand, so the weapon never leaves the right), hit flinch. With the knife
+// itself in the right hand (weapon 3), its slash and stab move that hand: the
+// knife frame of upperBody.js follows `strikePos` / `strikeQ`.
 //
 // The class only keeps timers and springs; `hands()` turns them into hand
 // targets once the weapon frame of this frame is known.
 
 import * as THREE from 'three';
-import { THROW_WINDUP, THROW_RECOVER } from '../../../../shared/constants.js';
-import { MELEE } from '../../../../shared/weapons.js';
-import { ANG, quatYXZ, BLEND, lerpBy, lerp, smooth, cubic, ramp } from './pose.js';
+import { THROW_WINDUP, THROW_RECOVER, MELEE_KIND, INTERP_DELAY_MS } from '../../../../shared/constants.js';
+import { meleeParams } from '../../../../shared/weapons.js';
+import { ANG, quatYXZ, BLEND, lerpBy, slerpBy, lerp, smooth, cubic, ramp } from './pose.js';
+import { HOLD, knifeQuat } from './holdPoses.js';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -23,6 +26,81 @@ const THROW_TIME = THROW_WINDUP + THROW_RECOVER;
 /** Hand positions on a part that carries no `userData.grab`. */
 const GRAB_HANDLE = Object.freeze([0, 0.02, 0]);
 const GRAB_BOLT = Object.freeze([0.05, 0, 0.03]);
+
+// ---- swings of a remote player -------------------------------------------------------------
+// A swing shows on two clocks: the view's flags (PFLAG.MELEE, + PFLAG.STAB) from its first tick,
+// interpolated INTERP_DELAY_MS or more behind, and the strike's EV.MELEE (with its `kind`) as soon
+// as the snapshot carrying it lands, so ahead of the view by about that delay. Either can come
+// first; the second one pairs with the swing the first one started instead of starting another.
+// Back-to-back swings can keep the flags up from one to the next: then only the event shows the
+// second one. A swing the event starts plays its wind-up in about that lead (never under WIND_MIN
+// of its own), so its strike lands near when the view shows it, wind-up and all, instead of a
+// whole wind-up late.
+/** The swing waits for nothing more. */
+const WAIT_NONE = 0;
+/** Started by the flags: its strike event is still to come. */
+const WAIT_STRIKE = 1;
+/** Started by the strike event: the flags may still show its start. */
+const WAIT_FLAG = 2;
+/** How long a swing the event started still takes its flag edge (the event leads by 0.25 s at most). */
+const PAIR_WINDOW = 0.3;
+/** How far a strike event runs ahead of the interpolated view (seconds). */
+const EVENT_LEAD = INTERP_DELAY_MS / 1000;
+/** The shortest wind-up of a swing the event started, as a share of its own. */
+const WIND_MIN = 0.55;
+
+// ---- the knife in the right hand: slash and stab ------------------------------------------------
+// Keys in the knife frame (the chest frame plus a share of the view pitch: upperBody.js
+// knifeFrame), at a phase: 0..1 is the wind-up to the strike (meleeParams(kind).strikeDelay),
+// 1..2 the rest of the swing (to swingTime), so every kind keeps its own timing. Rows:
+// [phase, grip xyz, forearm xyz, thumb xyz, torso yaw, torso pitch, ease into this key].
+const EASE_IO = 0;
+const EASE_IN = 1;
+const EASE_OUT = 2;
+const K = HOLD.knife;
+const AT_HOLD = [...K.grip, ...K.forearm, ...K.thumb, 0, 0];
+/**
+ * The slash: the quick melee's flat arc, mirrored onto the knife hand and run diagonally like the
+ * first-person cut: cocked up by the right shoulder with the blade over it (the chest turned
+ * right), the cut accelerating across the middle at the strike, the edge leading, through to low
+ * left (the chest turned left), back to the hold.
+ */
+const SLASH_KEYS = [
+  [0, ...AT_HOLD, EASE_IO],
+  [0.55, 0.3, 0.04, -0.17, -0.15, 0.95, -0.25, 0.3, 0, 1, -0.3, 0.04, EASE_OUT],
+  [1, 0.03, -0.05, -0.5, -0.45, -0.15, -0.88, 0, 1, 0, 0.1, -0.06, EASE_IN],
+  [1.32, -0.17, -0.27, -0.33, -0.8, -0.35, -0.5, -0.3, 1, 0, 0.38, -0.08, EASE_OUT],
+  [2, ...AT_HOLD, EASE_IO],
+];
+/**
+ * The stab, a thrust: the knife turns to point at the target, the hand draws back low to the hip
+ * (the right shoulder back: the wind-up an enemy can read), a short coil, then the arm drives
+ * straight out to full reach at the strike (the shoulder through, the body leaning in), sinks a
+ * little further, is snapped back and settles in the hold.
+ */
+const STAB_KEYS = [
+  [0, ...AT_HOLD, EASE_IO],
+  [0.375, 0.18, -0.15, -0.3, -0.1, -0.35, -0.93, 0, 1, 0, -0.08, 0, EASE_IO],
+  [0.66, 0.22, -0.28, -0.08, 0, -0.55, -0.83, 0, 1, 0, -0.25, 0.03, EASE_OUT],
+  [0.76, 0.225, -0.285, -0.07, 0, -0.55, -0.83, 0, 1, 0, -0.26, 0.03, EASE_IO],
+  [1, 0.07, -0.03, -0.55, -0.25, -0.4, -0.88, 0, 1, 0, 0.25, -0.1, EASE_IN],
+  [1.08, 0.065, -0.035, -0.58, -0.25, -0.4, -0.88, 0, 1, 0, 0.27, -0.11, EASE_OUT],
+  [1.3, 0.18, -0.15, -0.3, -0.1, -0.35, -0.93, 0, 1, 0, 0.05, -0.03, EASE_OUT],
+  [2, ...AT_HOLD, EASE_IO],
+];
+/** A key table compiled once: phase, grip, the weapon frame's rotation, torso, ease. */
+function compileKeys(rows) {
+  return rows.map((r) => ({
+    phase: r[0],
+    pos: new THREE.Vector3(r[1], r[2], r[3]),
+    q: knifeQuat([r[4], r[5], r[6]], [r[7], r[8], r[9]]),
+    yaw: r[10],
+    pitch: r[11],
+    ease: r[12],
+  }));
+}
+const SLASH = compileKeys(SLASH_KEYS);
+const STAB = compileKeys(STAB_KEYS);
 
 export class Gestures {
   constructor() {
@@ -46,8 +124,16 @@ export class Gestures {
     this.cycleDelay = 0;
     this.cycleDur = 0;
     this.cycleKind = '';
-    // Knife.
+    // Knife: seconds into the swing (-1: none), its kind (MELEE_KIND), whether it is the knife in
+    // the right hand (weapon 3) or the quick melee's knife in the left, how long its wind-up takes
+    // here (its strikeDelay, less for one its strike event started), what it still waits for
+    // (WAIT_*), and where it is on the attack's own timeline (seconds; advance()).
     this.meleeT = -1;
+    this.meleeKind = MELEE_KIND.QUICK;
+    this.meleeHeld = false;
+    this.meleeWind = 0;
+    this.meleeWait = WAIT_NONE;
+    this.swingT = 0;
     // Grenade: -1 idle, otherwise seconds into the throw; `cook` 0..1 raised-arm weight.
     this.throwT = -1;
     this.cook = 0;
@@ -71,12 +157,25 @@ export class Gestures {
     this.partTravel = 0;
     this.showKnife = false;
     this.showGrenade = false;
+    // Outputs of advance() for the knife in the right hand: its pose in the knife frame and how
+    // much of it to take (0 while no swing of that knife runs).
+    this.strikeW = 0;
+    this.strikePos = new THREE.Vector3();
+    this.strikeQ = new THREE.Quaternion();
+    this.swingYaw = 0;
+    this.swingPitch = 0;
   }
 
   reset() {
     this.kick = this.kickVel = 0;
     this.flinchP = this.flinchPV = this.flinchR = this.flinchRV = 0;
     this.reloadT = this.cycleT = this.meleeT = this.throwT = -1;
+    this.meleeKind = MELEE_KIND.QUICK;
+    this.meleeHeld = false;
+    this.meleeWind = 0;
+    this.meleeWait = WAIT_NONE;
+    this.swingT = 0;
+    this.strikeW = 0;
     this.cook = 0;
     this.throwLock = 0;
     this.reloadW = this.lowerW = this.torsoYaw = this.torsoPitch = 0;
@@ -114,9 +213,51 @@ export class Gestures {
     this.cycleT = -1;
   }
 
-  melee() {
+  /**
+   * Start a swing whose wind-up takes `wind` seconds (the attack's strikeDelay, or less).
+   * @param {number} kind MELEE_KIND.* @param {boolean} held the knife is in the right hand (weapon 3)
+   * @param {number} wind
+   */
+  melee(kind, held, wind) {
     this.meleeT = 0;
+    this.swingT = 0;
+    this.meleeWind = wind;
+    this.meleeKind = kind;
+    this.meleeHeld = held;
+    this.meleeWait = WAIT_NONE;
     this.reloadT = -1;
+  }
+
+  /** A swing seen on the view's flags at its first tick: start it, unless its strike event already did. */
+  meleeSeen(kind, held) {
+    const stab = kind === MELEE_KIND.STAB;
+    if (this.meleeT >= 0 && this.meleeWait === WAIT_FLAG && (this.meleeKind === MELEE_KIND.STAB) === stab && this.meleeT < PAIR_WINDOW) {
+      this.meleeWait = WAIT_NONE;
+      return;
+    }
+    this.melee(kind, held, meleeParams(kind).strikeDelay);
+    this.meleeWait = WAIT_STRIKE;
+  }
+
+  /**
+   * A swing's strike event: the swing the flags started (it takes the event's exact kind), or one
+   * they did not show, its wind-up hurried so the strike lands about when the view shows it.
+   */
+  meleeStruck(kind, held) {
+    const stab = kind === MELEE_KIND.STAB;
+    const strike = meleeParams(kind).strikeDelay;
+    if (this.meleeT >= 0 && this.meleeWait === WAIT_STRIKE && (this.meleeKind === MELEE_KIND.STAB) === stab) {
+      this.meleeWait = WAIT_NONE;
+      this.meleeKind = kind;
+      this.meleeWind = strike;
+      return;
+    }
+    // The view shows this strike about EVENT_LEAD from now: the wind-up gets that long, but never
+    // under WIND_MIN of its own (a stab's draw-back must still read), and never longer than it.
+    const floor = strike * WIND_MIN;
+    const wind = EVENT_LEAD > floor ? EVENT_LEAD : floor;
+    this.melee(kind, held, wind < strike ? wind : strike);
+    this.meleeWait = WAIT_FLAG;
   }
 
   throwEquip(kind) {
@@ -166,9 +307,15 @@ export class Gestures {
       this.cycleT += dt;
       if (this.cycleT >= this.cycleDelay + this.cycleDur) this.cycleT = -1;
     }
+    // Each kind on its own clock (meleeParams): the quick melee, the knife's slash and its stab.
+    // swingT is the time on that clock: the wind-up stretched from meleeWind to strikeDelay, then
+    // the rest of the swing as it comes.
+    const attack = meleeParams(this.meleeKind);
     if (this.meleeT >= 0) {
       this.meleeT += dt;
-      if (this.meleeT >= MELEE.swingTime) this.meleeT = -1;
+      const wind = this.meleeWind;
+      this.swingT = this.meleeT < wind ? (this.meleeT * attack.strikeDelay) / wind : attack.strikeDelay + this.meleeT - wind;
+      if (this.swingT >= attack.swingTime) this.meleeT = -1;
     }
     this.throwLock = Math.max(0, this.throwLock - dt);
     if (this.throwT >= 0) {
@@ -178,13 +325,20 @@ export class Gestures {
     const cooking = flags.equip && this.throwT < 0 && this.throwLock <= 0;
     this.cook += ((cooking ? 1 : 0) - this.cook) * Math.min(1, dt * (cooking ? 10 : 14));
 
-    // Torso follows the left arm: wind up to the left, swing through to the right.
     let yaw = 0;
     let pitch = 0;
     let lower = 0;
-    if (this.meleeT >= 0) {
-      const u = this.meleeT / MELEE.swingTime;
-      const wind = MELEE.strikeDelay / MELEE.swingTime;
+    this.strikeW = 0;
+    if (this.meleeT >= 0 && this.meleeHeld) {
+      // The knife in the right hand: its keys carry the torso.
+      this.heldSwing();
+      yaw += this.swingYaw;
+      pitch += this.swingPitch;
+    } else if (this.meleeT >= 0) {
+      // The quick melee's knife in the left hand. Torso follows the left arm: wind up to the left,
+      // swing through to the right.
+      const u = this.swingT / attack.swingTime;
+      const wind = attack.strikeDelay / attack.swingTime;
       yaw += u < wind ? 0.32 * smooth(u / wind) : lerp(0.32, -0.42, smooth((u - wind) / 0.3)) * (1 - smooth((u - 0.6) / 0.4));
       pitch -= 0.1 * cubic(ramp(u, wind, wind + 0.15)) * (1 - cubic(ramp(u, 0.6, 1)));
       lower = Math.max(lower, cubic(ramp(u, 0, 0.12)) * (1 - cubic(ramp(u, 0.7, 1))) * 0.75);
@@ -204,6 +358,31 @@ export class Gestures {
     this.torsoYaw = yaw;
     this.torsoPitch = pitch;
     this.lowerW = lower;
+  }
+
+  /** The knife in the right hand: this frame's pose of its swing (SLASH / STAB keys) and the torso's turn. */
+  heldSwing() {
+    const attack = meleeParams(this.meleeKind);
+    const keys = this.meleeKind === MELEE_KIND.STAB ? STAB : SLASH;
+    const t = this.swingT;
+    const strike = attack.strikeDelay;
+    const phase = t < strike ? t / strike : 1 + (t - strike) / (attack.swingTime - strike);
+    let k = 1;
+    while (k < keys.length - 1 && keys[k].phase < phase) k++;
+    const a = keys[k - 1];
+    const b = keys[k];
+    let u = (phase - a.phase) / (b.phase - a.phase);
+    u = u < 0 ? 0 : u > 1 ? 1 : u;
+    if (b.ease === EASE_IN) u *= u;
+    else if (b.ease === EASE_OUT) u = 1 - (1 - u) * (1 - u);
+    else u = u * u * (3 - 2 * u);
+    BLEND[0] = u;
+    lerpBy(this.strikePos.copy(a.pos), b.pos);
+    slerpBy(this.strikeQ.copy(a.q), b.q);
+    // Every swing starts and ends in the hold, so it is taken whole.
+    this.strikeW = 1;
+    this.swingYaw = a.yaw + (b.yaw - a.yaw) * u;
+    this.swingPitch = a.pitch + (b.pitch - a.pitch) * u;
   }
 
   /**
@@ -316,10 +495,11 @@ export class Gestures {
       }
     }
 
-    // ---- knife ----------------------------------------------------------------
-    if (this.meleeT >= 0) {
-      const u = this.meleeT / MELEE.swingTime;
-      const wind = MELEE.strikeDelay / MELEE.swingTime;
+    // ---- the quick melee's knife (left hand) ---------------------------------------
+    if (this.meleeT >= 0 && !this.meleeHeld) {
+      const attack = meleeParams(this.meleeKind);
+      const u = this.swingT / attack.swingTime;
+      const wind = attack.strikeDelay / attack.swingTime;
       // Aim-frame path: cocked at the left shoulder, a flat arc across the front, through to the right.
       if (u < wind) {
         const k = smooth(u / wind);

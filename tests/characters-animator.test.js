@@ -5,8 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { PFLAG, MOVE, TEAM } from '../shared/constants.js';
-import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
+import { PFLAG, MOVE, TEAM, MELEE_KIND } from '../shared/constants.js';
+import { WEAPONS, WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
@@ -208,6 +208,153 @@ test('gestures run without breaking the pose', () => {
   const pelvis = worldPoint(s.bones[B.PELVIS], 0, 0, 0);
   assert.ok(pelvis.y < 0.5, `sliding pelvis at ${pelvis.y.toFixed(2)}`);
   s.dispose();
+});
+
+// ---- the knife in third person -------------------------------------------------------------
+// Remote swings arrive on two clocks: the view's flags (PFLAG.MELEE, + PFLAG.STAB for a stab)
+// from the swing's first tick, interpolated about 0.1 s behind, and the strike's EV.MELEE (with
+// its `kind`) as soon as the snapshot carrying it lands. The scripts below are in view time.
+
+/** The knife grip in the soldier's own frame (it stands at the origin facing -Z). */
+function knifeGrip(s) {
+  s.object.updateMatrixWorld(true);
+  return new THREE.Vector3().setFromMatrixPosition(s.animator.getWeaponObject().matrixWorld);
+}
+
+/**
+ * Settle a knife holder, then play `seconds` of a script: `flagsAt(t)` are the view's extra flags
+ * at time t, `events` the strike events ({at, kind}) handed to animator.melee. Returns the hold
+ * and the grip track, `t` being the time since the script started at the end of each frame.
+ */
+function knifeTrack(s, { pitch = 0, seconds, flagsAt, events = [] }) {
+  const view = makeView({ weaponId: 'knife', pitch });
+  run(s, view, 0.6);
+  const hold = knifeGrip(s);
+  const track = [];
+  const frames = Math.round(seconds / DT);
+  for (let i = 0; i < frames; i++) {
+    const t = i * DT;
+    view.flags = BASE | flagsAt(t);
+    for (const e of events) {
+      if (!e.done && t >= e.at - 1e-9) {
+        e.done = true;
+        s.animator.melee(e.kind);
+      }
+    }
+    s.animator.setPose(view);
+    s.animator.update(DT);
+    track.push({ t: t + DT, p: knifeGrip(s) });
+  }
+  return { hold, track };
+}
+
+/** Times at which the grip goes past `line` metres ahead of the hold (one per thrust). */
+const thrusts = (hold, track, line = 0.1) => track.filter((e, k) => k > 0 && track[k - 1].p.z > hold.z - line && e.p.z <= hold.z - line).map((e) => e.t);
+/** Deepest point of the grip in a time window. */
+const deepest = (track, from, to) => track.filter((e) => e.t >= from && e.t <= to).reduce((a, b) => (b.p.z < a.p.z ? b : a));
+
+test('the knife: a stab is a thrust timed by meleeParams(STAB): drawn back, full reach at the strike, back in the hold', () => {
+  const ST = meleeParams(MELEE_KIND.STAB);
+  for (const pitch of [0, 0.55, -0.5]) {
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'knife' });
+    // The flags show the stab from its first tick; its strike event lands 0.2 s later.
+    const { hold, track } = knifeTrack(s, {
+      pitch,
+      seconds: ST.cooldown + 0.2,
+      flagsAt: (t) => (t < ST.cooldown ? PFLAG.MELEE | PFLAG.STAB : 0),
+      events: [{ at: 0.2, kind: MELEE_KIND.STAB }],
+    });
+    const what = `pitch ${pitch}`;
+    for (const e of track) assert.ok(Number.isFinite(e.p.x + e.p.y + e.p.z), `${what}: finite`);
+    const coil = track.find((e) => e.t >= ST.strikeDelay * 0.8);
+    assert.ok(coil.p.z > hold.z + 0.07, `${what}: drawn back before the thrust (${(coil.p.z - hold.z).toFixed(3)} m behind the hold)`);
+    const reach = deepest(track, 0, ST.swingTime);
+    assert.ok(Math.abs(reach.t - ST.strikeDelay) <= 0.06, `${what}: full reach at ${reach.t.toFixed(3)} s, the strike is at ${ST.strikeDelay} s`);
+    assert.ok(hold.z - reach.p.z > 0.15, `${what}: the arm drives out ${(hold.z - reach.p.z).toFixed(3)} m past the hold`);
+    assert.equal(thrusts(hold, track).length, 1, `${what}: one swing, one thrust (the strike event belongs to the swing the flags started)`);
+    const end = track.find((e) => e.t >= ST.swingTime + 0.08);
+    assert.ok(end.p.distanceTo(hold) < 0.02, `${what}: back in the hold by swingTime (${end.p.distanceTo(hold).toFixed(3)} m off)`);
+    s.dispose();
+  }
+});
+
+test('the knife: a slash cuts right to left across the front, timed by meleeParams(SLASH)', () => {
+  const SL = meleeParams(MELEE_KIND.SLASH);
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'knife' });
+  // A slash's strike event usually lands before the interpolated flags show the swing (0.12 s here).
+  const { hold, track } = knifeTrack(s, {
+    seconds: SL.cooldown + 0.3,
+    flagsAt: (t) => (t >= 0.12 && t < 0.12 + SL.cooldown ? PFLAG.MELEE : 0),
+    events: [{ at: 0, kind: MELEE_KIND.SLASH }],
+  });
+  const cocked = track.filter((e) => e.t < SL.strikeDelay).reduce((a, b) => (b.p.x > a.p.x ? b : a));
+  assert.ok(cocked.p.x > hold.x + 0.06 && cocked.p.y > hold.y + 0.06, `cocked up to the right first (${cocked.p.toArray().map((n) => n.toFixed(2))})`);
+  const across = track.filter((e, k) => k > 0 && track[k - 1].p.x >= hold.x - 0.05 && e.p.x < hold.x - 0.05);
+  assert.equal(across.length, 1, 'one cut: the late flag edge belongs to the swing the event started');
+  assert.ok(Math.abs(across[0].t - SL.strikeDelay) < 0.06, `the blade crosses the middle at ${across[0].t.toFixed(3)} s, the strike is at ${SL.strikeDelay} s`);
+  const left = track.reduce((a, b) => (b.p.x < a.p.x ? b : a));
+  assert.ok(left.p.x < hold.x - 0.22, `follows through to the left (${left.p.x.toFixed(2)})`);
+  const end = track.find((e) => e.t >= SL.swingTime + 0.08);
+  assert.ok(end.p.distanceTo(hold) < 0.02, `back in the hold by swingTime (${end.p.distanceTo(hold).toFixed(3)} m off)`);
+  s.dispose();
+});
+
+test('the knife: back-to-back stabs that look continuous on the flags are told apart by their strike events', () => {
+  const ST = meleeParams(MELEE_KIND.STAB);
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'knife' });
+  // Two stabs, the second starting the tick the first one's cooldown ends: the flags never drop.
+  // Each strike event lands 0.1 s before the view shows the strike.
+  const second = ST.cooldown;
+  const { hold, track } = knifeTrack(s, {
+    seconds: second + ST.swingTime + 0.2,
+    flagsAt: () => PFLAG.MELEE | PFLAG.STAB,
+    events: [{ at: ST.strikeDelay - 0.1, kind: MELEE_KIND.STAB }, { at: second + ST.strikeDelay - 0.1, kind: MELEE_KIND.STAB }],
+  });
+  const times = thrusts(hold, track);
+  assert.equal(times.length, 2, `two thrusts (${times.map((t) => t.toFixed(2))})`);
+  // The second is not a late replay of the whole wind-up (its full reach would come 0.22 s or more
+  // after its strike): the wind-up is hurried into the lead the event had, but still drawn back.
+  const event2 = second + ST.strikeDelay - 0.1;
+  const reach = deepest(track, second, second + ST.swingTime);
+  assert.ok(reach.t > second + ST.strikeDelay - 0.05 && reach.t < second + ST.strikeDelay + 0.15, `second thrust at full reach at ${reach.t.toFixed(3)} s, its strike is at ${(second + ST.strikeDelay).toFixed(3)} s`);
+  const back = track.filter((e) => e.t > event2 && e.t < reach.t).reduce((m, e) => Math.max(m, e.p.z - hold.z), -1);
+  assert.ok(back > 0.07, `the second stab draws back too (${back.toFixed(3)} m)`);
+  // Continuity: it starts from the hold, no teleport into the middle of a swing.
+  const start = track.filter((e) => e.t > event2 && e.t < event2 + 0.06);
+  for (let k = 1; k < start.length; k++) assert.ok(start[k].p.distanceTo(start[k - 1].p) < 0.09, 'the second swing starts from the hold');
+  let worst = 0;
+  for (let k = 1; k < track.length; k++) worst = Math.max(worst, track[k].p.distanceTo(track[k - 1].p));
+  assert.ok(worst < 0.35, `largest grip move in one frame ${worst.toFixed(3)} m (the thrust itself)`);
+  s.dispose();
+});
+
+test('the quick melee (V) from a gun keeps its own gesture: the knife in the left hand, the gun in the right', () => {
+  const QK = meleeParams(MELEE_KIND.QUICK);
+  for (const kind of [MELEE_KIND.QUICK, undefined]) {
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+    const view = makeView();
+    run(s, view, 0.5);
+    const left = () => s.anchors.handL.children.filter((o) => o.visible).length;
+    assert.equal(left(), 0);
+    let shown = 0;
+    let last = -1;
+    const frames = Math.round((QK.cooldown + 0.2) / DT);
+    for (let i = 0; i < frames; i++) {
+      const t = i * DT;
+      view.flags = BASE | (t < QK.cooldown ? PFLAG.MELEE : 0);
+      if (i === 3) s.animator.melee(kind);
+      s.animator.setPose(view);
+      s.animator.update(DT);
+      if (left() > 0) {
+        shown++;
+        last = t + DT;
+      }
+      assert.equal(s.animator.getWeaponObject().userData.weaponId, 'kr7', 'the rifle stays in the right hand');
+    }
+    assert.ok(shown > 10, `kind ${kind}: the knife comes out in the left hand (${shown} frames)`);
+    assert.ok(last <= QK.swingTime + 0.02 && last > QK.swingTime * 0.6, `kind ${kind}: put away by the end of the quick swing (${last.toFixed(2)} s)`);
+    s.dispose();
+  }
 });
 
 for (const variant of DEATH_VARIANTS) {

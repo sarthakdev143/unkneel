@@ -9,6 +9,10 @@
 // transform under `handR` absorbs whatever the arm could not reach, so the
 // muzzle direction is exact in every pose.
 //
+// The knife (weapon 3) has no sight line: knifeFrame() poses it from the chest
+// (HOLD.knife), a swing of it (Gestures.strike*) takes that frame over, and the
+// left hand stays off it ('free' support).
+//
 // update() is a chain of short steps that share their numbers through fields
 // and the scratch arrays of pose.js: a float passed to (or returned from) a
 // function the optimiser does not inline is boxed, and this runs for every
@@ -17,7 +21,7 @@
 import * as THREE from 'three';
 import { B, LEN, ANCHORS } from './rig.js';
 import { solveLimb, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, decay } from './pose.js';
-import { holdOf } from './holdPoses.js';
+import { holdOf, HOLD, knifeQuat } from './holdPoses.js';
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
@@ -52,6 +56,10 @@ const ELBOW_GUESS = new THREE.Vector3(0, LEN.lowerArm, 0);
 const MAX_REACH = (LEN.upperArm + LEN.lowerArm) * 0.985 + 0.03;
 /** Reach of the support arm with a relaxed bend in the elbow. */
 const EASY_REACH = (LEN.upperArm + LEN.lowerArm) * 0.965 + 0.03;
+/** The knife hold's weapon-frame rotation in the knife frame. */
+const Q_KNIFE = knifeQuat(HOLD.knife.forearm, HOLD.knife.thumb);
+/** Share of the view pitch the knife frame adds to the chest's own (which already has half of it). */
+const KNIFE_PITCH = 0.2;
 
 export class UpperBody {
   constructor() {
@@ -80,6 +88,8 @@ export class UpperBody {
     this.frame = { G: this.G, Qw: this.Qw, chest: this.chest, chestQ: null, aimQ: this.aimQ, weapon: null, anchorInvL: A_L_INV };
     this.weaponPos = new THREE.Vector3();
     this.weaponQuat = new THREE.Quaternion();
+    /** The knife frame: the chest's rotation plus KNIFE_PITCH of the view pitch. */
+    this.knifeQ = new THREE.Quaternion();
   }
 
   reset() {
@@ -108,7 +118,8 @@ export class UpperBody {
 
     this.spine(S, pose, loco, g);
     this.head(pose, g);
-    this.aimFrame(g, weapon);
+    if (this.hold.knife) this.knifeFrame(pose, g);
+    else this.aimFrame(g, weapon);
     this.otherFrames(pose, g);
     this.handTargets(pose, g, weapon);
     this.freeHands(pose, g);
@@ -190,6 +201,37 @@ export class UpperBody {
     this.Qw.copy(this.aimQ).multiply(_q);
   }
 
+  /**
+   * The knife (HOLD.knife): the grip out in front of the chest, the blade up and forward, in the
+   * knife frame (the chest plus a share of the view pitch, so the knife rises and drops with the
+   * look); a swing of it (Gestures.strikePos / strikeQ, same frame) takes the frame over.
+   */
+  knifeFrame(pose, g) {
+    const hold = this.hold;
+    const run = this.run;
+    const cyc = this.cyc;
+    // The gestures that work in the view's frame (the grenade throw) still need it.
+    ANG[0] = this.viewPitch;
+    ANG[1] = 0;
+    ANG[2] = 0;
+    quatYXZ(this.aimQ);
+    ANG[0] = this.viewPitch * KNIFE_PITCH;
+    quatYXZ(this.knifeQ).premultiply(pose.mq[B.SPINE3]);
+    // The fist bobs with the stride.
+    _v.x = hold.grip[0] + Math.sin(cyc) * 0.008 * run;
+    _v.y = hold.grip[1] + Math.sin(cyc * 2 + 0.8) * 0.01 * run;
+    _v.z = hold.grip[2];
+    this.G.copy(_v).applyQuaternion(this.knifeQ).add(this.chest);
+    this.Qw.copy(this.knifeQ).multiply(Q_KNIFE);
+    if (g.strikeW > 0.001) {
+      _v.copy(g.strikePos).applyQuaternion(this.knifeQ).add(this.chest);
+      _q.copy(this.knifeQ).multiply(g.strikeQ);
+      BLEND[0] = g.strikeW;
+      lerpBy(this.G, _v);
+      slerpBy(this.Qw, _q);
+    }
+  }
+
   /** Blend toward the reload posture, the lowered weapon and the sprint carry. */
   otherFrames(pose, g) {
     const hold = this.hold;
@@ -267,9 +309,22 @@ export class UpperBody {
       this.wristR.y += _u.y * k;
       this.wristR.z += _u.z * k;
     }
-    if (this.hold.support === 'wrap') {
+    const hold = this.hold;
+    if (hold.support === 'wrap') {
       this.supportQ.copy(Qw).multiply(Q_WRAP);
       this.support.copy(WRAP_POS).applyQuaternion(Qw).add(G);
+    } else if (hold.support === 'free') {
+      // One-handed (the knife): the left hand waits at the belt, in front of the hip, off the weapon.
+      const chestQ = pose.mq[B.SPINE3];
+      ANG[0] = hold.guardRot[0];
+      ANG[1] = hold.guardRot[1];
+      ANG[2] = hold.guardRot[2];
+      quatYXZ(_q);
+      this.supportQ.copy(chestQ).multiply(_q);
+      _v.x = hold.guard[0];
+      _v.y = hold.guard[1] + Math.abs(Math.sin(this.cyc)) * 0.012 * this.run;
+      _v.z = hold.guard[2];
+      this.support.copy(_v).applyQuaternion(chestQ).add(this.chest);
     } else {
       this.supportQ.copy(Qw).multiply(Q_GUARD);
       if (weapon) _v.copy(weapon.anchors.gripL.position);

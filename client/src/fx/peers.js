@@ -31,6 +31,16 @@ export function createPeers(ctx) {
       }
     },
 
+    /** @returns {import('../../../shared/types.js').RemotePlayerView | null} */
+    remoteView(id) {
+      try {
+        return ctx.game?.getRemotePlayer?.(id) || null;
+      } catch (err) {
+        fail('game.getRemotePlayer', err);
+        return null;
+      }
+    },
+
     /** False only when the viewmodel says it is hidden (scoped, dead); a missing viewmodel never shows a flash anyway. */
     viewmodelVisible() {
       try {

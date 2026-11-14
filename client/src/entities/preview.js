@@ -3,21 +3,26 @@
 //   character:alpha | bravo | neutral            idle soldier
 //   character:<team>:<anim>                      idle, walk, run, sprint, strafe, strafel, back, diag, crouch,
 //                                                crouchwalk, aim, aimup, aimdown, fire, reload, melee, throw,
-//                                                jump, slide, switch, turn, stance, dead, tpose
+//                                                jump, slide, switch, turn, stance, dead, tpose,
+//                                                knife (the knife hold), slash, stab (the knife's swings)
 //   character:squad[:<mock script>]              the real RemotePlayers manager over mock dummies (name tags, LOD,
 //                                                grenades with :throw); n=<count>, target=<id> (enemy tag)
 //
 // Without cam= the soldier is framed from its front right (the side the stage sun lights) and
-// plays in real time whatever the frame rate. Extra URL params: weapon=<id>, pitch=<deg>,
-// lod=0|1, freeze=<s> (simulate that long, then hold),
+// plays in real time whatever the frame rate. Extra URL params: weapon=<id> (or knife; knife,
+// slash and stab hold the knife by default, switch with the knife swaps it with the kr7),
+// pitch=<deg>, lod=0|1, freeze=<s> (simulate that long, then hold),
 // phase=<0..1> (hold at that point of the stride), chrono=<n>&every=<s> (n exposures of one moving
 // soldier, to check that planted feet do not slide), variant=back|front|side|crumple&mirror=1 (dead),
-// fade=<0..1> (corpse stipple).
+// fade=<0..1> (corpse stipple), scan=1 (the realistic scan soldier, as in the game, instead of the
+// procedural one). The knife swings start 0.4 s into each loop: a stab draws back by 0.64 s and
+// strikes at 0.72 s, a slash is cocked at 0.46 s and strikes at 0.5 s (freeze= those).
 
 import * as THREE from 'three';
-import { PFLAG, TEAM, MOVE } from '../../../shared/constants.js';
-import { WEAPONS, MELEE } from '../../../shared/weapons.js';
+import { PFLAG, TEAM, MOVE, MELEE_KIND } from '../../../shared/constants.js';
+import { WEAPONS, MELEE, meleeParams } from '../../../shared/weapons.js';
 import { createSoldier } from '../models/character/soldier.js';
+import { loadScanSoldier, scanSoldier } from '../models/character/scanSoldier.js';
 import { createKitMaterials } from '../models/character/kitMaterial.js';
 import { createWeaponRack } from '../models/character/weaponRack.js';
 import { Pose } from '../models/character/pose.js';
@@ -25,7 +30,23 @@ import { createCharacters } from './index.js';
 
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
 const STEP = 1 / 60;
-const ANIMS = ['idle', 'walk', 'run', 'sprint', 'strafe', 'strafel', 'back', 'diag', 'crouch', 'crouchwalk', 'stance', 'aim', 'aimup', 'aimdown', 'fire', 'reload', 'melee', 'throw', 'jump', 'slide', 'switch', 'turn', 'dead', 'tpose'];
+const ANIMS = ['idle', 'walk', 'run', 'sprint', 'strafe', 'strafel', 'back', 'diag', 'crouch', 'crouchwalk', 'stance', 'aim', 'aimup', 'aimdown', 'fire', 'reload', 'melee', 'throw', 'jump', 'slide', 'switch', 'turn', 'dead', 'tpose', 'knife', 'slash', 'stab'];
+/** Scenes that hold the knife unless weapon= says otherwise. */
+const KNIFE_ANIMS = new Set(['knife', 'slash', 'stab']);
+/** When a scripted knife swing starts in its loop (seconds). */
+const SWING_AT = 0.4;
+
+/**
+ * A knife swing every `period` seconds, as a remote player's arrives: the flags from its first
+ * tick (PFLAG.MELEE, + PFLAG.STAB) for its whole cooldown, its strike event 0.1 s before the view
+ * reaches the strike (the snapshot carrying it lands ahead of the interpolated view).
+ */
+function knifeSwing(v, t, p, kind, period) {
+  const attack = meleeParams(kind);
+  const u = t % period;
+  if (u > SWING_AT && u < SWING_AT + attack.cooldown) v.flags |= kind === MELEE_KIND.STAB ? PFLAG.MELEE | PFLAG.STAB : PFLAG.MELEE;
+  p.once(`strike${kind}`, Math.floor(t / period), u > SWING_AT + attack.strikeDelay - 0.1, () => p.animator.melee(kind));
+}
 
 /**
  * Scripts: (view, t, puppet) mutate the view for time t and trigger the
@@ -70,6 +91,7 @@ const SCRIPTS = {
   },
   fire(v, t, p) {
     const def = WEAPONS[v.weaponId];
+    if (!def) return; // (the knife fires nothing)
     const u = t % 1.8;
     if (u < 1.0) {
       v.flags |= PFLAG.FIRING;
@@ -79,6 +101,7 @@ const SCRIPTS = {
   },
   reload(v, t, p) {
     const def = WEAPONS[v.weaponId];
+    if (!def) return; // (nor reloads)
     const length = def.reloadType === 'shell' ? 2.6 : def.reloadTime;
     const u = t % (length + 1.4);
     if (u > 0.5 && u < 0.5 + length) v.flags |= PFLAG.RELOADING;
@@ -116,11 +139,14 @@ const SCRIPTS = {
   },
   switch(v, t, p) {
     const u = t % 2.4;
-    const other = WEAPONS[p.weaponId].slotType === 'primary' ? 'p9' : 'kr7';
+    const other = p.weaponId === MELEE.id || WEAPONS[p.weaponId].slotType !== 'primary' ? 'kr7' : 'p9';
     if (u > 0.6 && u < 1.2) v.flags |= PFLAG.SWITCHING;
     v.weaponId = Math.floor(t / 2.4) % 2 === 0 ? (u > 0.9 ? other : p.weaponId) : u > 0.9 ? p.weaponId : other;
   },
   turn: (v, t) => void (v.yaw = t * 1.4),
+  knife() {},
+  slash: (v, t, p) => knifeSwing(v, t, p, MELEE_KIND.SLASH, 1.4),
+  stab: (v, t, p) => knifeSwing(v, t, p, MELEE_KIND.STAB, 2),
   dead(v, t, p) {
     p.once('die', 0, t > 0.35, () => p.animator.die(0, 1, p.opts.headshot, p.opts.variant ? { variant: p.opts.variant, mirror: p.opts.mirror } : undefined));
   },
@@ -234,15 +260,18 @@ async function buildSquad(stage) {
 
 export const previews = {
   character: {
-    list: () => ['alpha', 'bravo', 'neutral', 'squad', ...ANIMS.slice(1).map((a) => `alpha:${a}`), 'bravo:run', 'bravo:crouch', 'bravo:aim', 'bravo:dead'],
+    list: () => ['alpha', 'bravo', 'neutral', 'squad', ...ANIMS.slice(1).map((a) => `alpha:${a}`), 'bravo:run', 'bravo:crouch', 'bravo:aim', 'bravo:dead', 'bravo:stab'],
     async build(id, stage) {
       const [teamName, animFromId] = id.split(':');
       if (teamName === 'squad') return buildSquad(stage);
       const q = stage.params;
       const anim = q.get('anim') || animFromId || 'idle';
       const requested = q.get('weapon');
-      const weaponId = requested && WEAPONS[requested] ? requested : 'kr7';
+      const weaponId = requested && (WEAPONS[requested] || requested === MELEE.id) ? requested : KNIFE_ANIMS.has(anim) ? MELEE.id : 'kr7';
       const lod = q.get('lod') === '1' ? 1 : 0;
+      // The realistic soldier, as the game shows it (characters.init loads it there; the viewer page
+      // is /dev/viewer.html, the asset is under /models/soldier/).
+      if (q.get('scan') === '1' && !scanSoldier() && !(await loadScanSoldier({ base: '../models/soldier/' }))) console.warn('character preview: the scan soldier did not load, showing the procedural one');
       const opts = {
         pitch: ((Number(q.get('pitch')) || 0) * Math.PI) / 180,
         variant: q.get('variant') || '',

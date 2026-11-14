@@ -1,10 +1,21 @@
 // Third-person weapons and equipment for the soldiers: the LOD 1 models of
 // ctx.weaponModels (CONTRACT 9.6), with a local stand-in when that module is
-// missing or throws, so a soldier is never empty-handed.
+// missing or throws, so a soldier is never empty-handed. The knife (weapon 3)
+// is held like a weapon: buildWeapon('knife') wraps the equipment model in the
+// frame the animator's hands work in.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { WEAPONS } from '../../../../shared/weapons.js';
+import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
+import { KNIFE_LEAN } from './holdPoses.js';
+
+/**
+ * What the animator reads of a held knife in place of a WeaponDef: its hold (holdPoses.js
+ * HOLD.knife), and that it neither cycles nor reloads.
+ */
+export const KNIFE_HOLD = Object.freeze({ id: MELEE.id, name: MELEE.name, holdPose: 'knife', length: 0.3, cycleTime: 0, cycleDelay: 0, action: 'none', reloadType: 'none', melee: true });
+/** The point of the knife model (origin at the grip, blade toward -Z, edge down: models/weapons/knife.js). */
+const KNIFE_POINT = Object.freeze([0, 0.003, -0.236]);
 
 /** Default anchors by hold class when a model lacks one: [gripL, sight, muzzleY]. */
 const CLASS_SHAPE = Object.freeze({
@@ -93,7 +104,9 @@ export function createWeaponRack(ctx) {
     let geometry = standins.get(key);
     if (!geometry) {
       if (kind === 'knife') {
-        geometry = mergeGeometries([part(0.022, 0.03, 0.11, 0, 0, 0.045), part(0.004, 0.028, 0.16, 0, 0.002, -0.09)].map((g) => g.toNonIndexed()));
+        // The real model's frame: origin mid-grip, guard at z = -0.06, the point at KNIFE_POINT.
+        const blade = -KNIFE_POINT[2] - 0.06;
+        geometry = mergeGeometries([part(0.022, 0.03, 0.12, 0, 0, 0), part(0.05, 0.034, 0.01, 0, 0, -0.06), part(0.004, 0.028, blade, 0, 0.002, -0.06 - blade / 2)].map((g) => g.toNonIndexed()));
       } else {
         const body = kind === 'frag' ? new THREE.SphereGeometry(0.033, 10, 8) : new THREE.CylinderGeometry(0.027, 0.027, 0.1, 10);
         const fuse = new THREE.CylinderGeometry(0.012, 0.014, 0.03, 8);
@@ -109,11 +122,35 @@ export function createWeaponRack(ctx) {
   }
 
   /**
-   * A fresh third-person weapon with every anchor the animator reads.
-   * @param {string} id weapon id
+   * The knife in the right hand: the equipment model turned into the hand's weapon frame (blade
+   * out of the thumb side, leaning KNIFE_LEAN toward the knuckles), its point as the `muzzle`.
+   */
+  function buildKnife() {
+    const object = new THREE.Group();
+    object.name = 'knife';
+    const model = buildEquipment('knife');
+    model.rotation.x = Math.PI / 2 - KNIFE_LEAN;
+    object.add(model);
+    model.updateMatrix();
+    const point = new THREE.Vector3(KNIFE_POINT[0], KNIFE_POINT[1], KNIFE_POINT[2]).applyMatrix4(model.matrix);
+    const anchors = {
+      muzzle: anchor(object, 'muzzle', point.toArray()),
+      // No sight line and no support hand: these only keep the weapon readers whole.
+      sight: anchor(object, 'sight', [0, 0.05, 0]),
+      gripL: anchor(object, 'gripL', [0, 0, 0]),
+    };
+    object.userData = { weaponId: MELEE.id, lod: 1, length: KNIFE_HOLD.length, anchors, parts: {} };
+    return { object, anchors, parts: {}, def: KNIFE_HOLD, shape: null };
+  }
+
+  /**
+   * A fresh third-person weapon with every anchor the animator reads; 'knife' is the knife held
+   * as weapon 3 (buildKnife).
+   * @param {string} id weapon id or 'knife'
    * @returns {{object: THREE.Group, anchors: Record<string, THREE.Object3D>, parts: Record<string, THREE.Object3D>, def: any, shape: any}|null}
    */
   function buildWeapon(id) {
+    if (id === MELEE.id) return buildKnife();
     const def = WEAPONS[id];
     if (!def) return null;
     let object = null;
