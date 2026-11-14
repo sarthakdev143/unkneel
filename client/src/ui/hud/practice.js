@@ -1,8 +1,10 @@
 // The practice range's tally, under the ping and FPS in the top right corner: shots fired, the
 // shots that hit (a shotgun's pellets or a second hit of the same round count once), accuracy and
-// headshots. Shown only in an offline session (?offline: the menu's Practice tab).
+// headshots. Shown only in an offline session (?offline: the menu's Practice tab). It tallies
+// gunfire only: a knife hit is neither a shot nor the last shot landing.
 
 import { EV } from '../../../../shared/events.js';
+import { HIT_KIND } from '../../../../shared/constants.js';
 import { h, intCell, textCell, flag } from './util.js';
 
 function stat(parent, label, cls) {
@@ -25,12 +27,24 @@ export function createPractice(hud) {
   let heads = 0;
   /** Whether the latest shot has already been counted as a hit. */
   let landed = true;
+  /** Our knife hits announced (MELEE comes before its damage) whose HIT_DEALT is still to come. */
+  let knifeOwed = 0;
 
   hud.on(EV.LOCAL_FIRE, () => {
     shots++;
     landed = false;
+    // A knife answer and its damage arrive together: anything still owed was a hit that dealt
+    // none (a spawn-protected target), and must not swallow this shot's hit.
+    knifeOwed = 0;
+  });
+  hud.on(EV.MELEE, (p) => {
+    if (p && p.local && p.hit === HIT_KIND.PLAYER) knifeOwed++;
   });
   hud.on(EV.HIT_DEALT, (p) => {
+    if (knifeOwed > 0) {
+      knifeOwed--;
+      return;
+    }
     if (!landed && shots > 0) {
       hits++;
       landed = true;

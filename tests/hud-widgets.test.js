@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
-import { PHASE, TEAM, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT } from '../shared/constants.js';
+import { PHASE, TEAM, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND } from '../shared/constants.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
@@ -929,6 +929,28 @@ test('practice tally: only in an offline session; shots, the shots that hit, acc
   assert.equal(h.text('hud-practice__hits'), '2');
   assert.equal(h.text('hud-practice__acc'), '50%');
   assert.equal(h.text('hud-practice__heads'), '1');
+  h.ok();
+});
+
+test('practice tally: a knife hit never counts as a shot that hit, even right after a missed shot', opts, () => {
+  const h = harness({ params: { offline: true } });
+  h.emit(EV.LOCAL_FIRE, { local: true, weaponId: 'kr7' }); // a miss
+  // The knife lands on a target: the answer, then its damage (the order the events arrive in).
+  h.emit(EV.MELEE, { playerId: 1, local: true, hit: HIT_KIND.PLAYER, victimId: 2, kill: false, kind: MELEE_KIND.SLASH, surface: '', x: 0, y: 1.6, z: 0 });
+  h.emit(EV.HIT_DEALT, { victimId: 2, damage: 55, zone: 1, headshot: false, fatal: false, x: 0, y: 1.6, z: 0 });
+  // A remote player's knife (not ours) changes nothing either way; the next shot still counts.
+  h.emit(EV.MELEE, { playerId: 3, local: false, hit: HIT_KIND.PLAYER, victimId: 2, kill: false, kind: MELEE_KIND.STAB, surface: '', x: 0, y: 1.6, z: 0 });
+  h.emit(EV.LOCAL_FIRE, { local: true, weaponId: 'kr7' });
+  h.emit(EV.HIT_DEALT, { victimId: 2, damage: 30, zone: 1, headshot: false, fatal: false, x: 0, y: 1, z: 0 });
+  // A knife hit that dealt no damage (a spawn-protected target): no HIT_DEALT follows, and the
+  // next shot that lands must still count.
+  h.emit(EV.MELEE, { playerId: 1, local: true, hit: HIT_KIND.PLAYER, victimId: 2, kill: false, kind: MELEE_KIND.SLASH, surface: '', x: 0, y: 1.6, z: 0 });
+  h.emit(EV.LOCAL_FIRE, { local: true, weaponId: 'kr7' });
+  h.emit(EV.HIT_DEALT, { victimId: 2, damage: 30, zone: 1, headshot: false, fatal: false, x: 0, y: 1, z: 0 });
+  h.frames(20);
+  assert.equal(h.text('hud-practice__shots'), '3');
+  assert.equal(h.text('hud-practice__hits'), '2', 'the knife hit is not the missed shot landing; a later shot that lands counts');
+  assert.equal(h.text('hud-practice__acc'), '67%');
   h.ok();
 });
 
