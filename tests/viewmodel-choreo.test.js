@@ -14,7 +14,7 @@ import { createPlayerState, resetForSpawn, createInputCmd, createSimOut, resetSi
 import { MapBuilder } from '../shared/maps/builder.js';
 import { reloadPlan } from '../client/src/view/reloads.js';
 import { reloadKind } from '../client/src/view/reloadPlans.js';
-import { handPre, cylinderBeats } from '../client/src/view/reloadsHand.js';
+import { handPre, cylinderBeats, shellEndBeats } from '../client/src/view/reloadsHand.js';
 import { evalTrack, evalScalar, spring, springStep, frame } from '../client/src/view/mathx.js';
 import { createSample, sampleState, ACT } from '../client/src/view/sample.js';
 import { createLayers } from '../client/src/view/layers.js';
@@ -334,6 +334,24 @@ test('judge: cylinder out, ejector slap, loader in on A, a twist, a flick shut; 
     const flick = Math.abs(pose(at('cyl_close'), empty).gun[5] - pose(at('cyl_close') + 0.12, empty).gun[5]);
     assert.ok(flick >= 10, `a flick of the wrist shuts it (${flick.toFixed(1)} deg)`);
   }
+});
+
+test("hammer: the rack plays only on an empty reload's close, also when cut short; its slam is the pump beat", () => {
+  const def = WEAPONS.hammer;
+  const pump = (t, empty) => {
+    const ap = createActionPose();
+    handPre({ def, reloadPhase: RELOAD.SHELL_END, reloadT: t, reloadEmpty: empty }, { tune: tuningFor('hammer') }, ap);
+    return ap.parts.pump;
+  };
+  const [slam] = shellEndBeats(def, true);
+  assert.ok(slam && slam.id === 'pump', 'an empty close has a pump beat');
+  let most = 0;
+  for (let t = 0; t < slam.t; t += 0.005) most = Math.max(most, pump(t, true));
+  assert.ok(most >= 0.99, `the fore-end is all the way back before the slam (${most.toFixed(3)})`);
+  assert.equal(pump(slam.t + 0.02, true), 0, 'home just after the slam');
+  assert.equal(pump(def.reloadEndEmptyTime, true), 0, 'home at the end');
+  for (let t = 0; t <= def.reloadEndTime + 1e-9; t += 0.005) assert.equal(pump(t, false), 0, `a tactical close never racks (${t.toFixed(3)} s)`);
+  assert.deepEqual(shellEndBeats(def, false), [], 'no pump beat on a tactical close');
 });
 
 test('the state sampler follows the real sim through a reload, a cycle and a knife swing', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {

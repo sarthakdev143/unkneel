@@ -529,6 +529,61 @@ test("the bulwark's cover opens rear edge up and goes home on reset", async () =
   createWeaponRig(null, 'bulwark').applyParts(parts);
 });
 
+test('the shell is in the fingers until its insert tick, and a cut-short reload ends with the hand on the pump', { skip }, () => {
+  {
+    const { driver, vm, rig } = stage('hammer', 'reload');
+    const seen = [];
+    let inserted = false;
+    driver.ctx.events.on(EV.LOCAL_RELOAD, (p) => {
+      if (p.stage === 'insert') inserted = true;
+    });
+    let inserts = 0;
+    driver.stepTo(3.2, (dt, fr) => {
+      vm.update(dt, fr);
+      const shell = rig.children.find((c) => c.name === 'prop:shell_12g');
+      seen.push(!!(shell && shell.visible));
+      if (inserted) {
+        inserted = false;
+        inserts++;
+        const i = seen.length - 1;
+        assert.equal(seen[i], false, `insert ${inserts}: the shell is in the tube, not the fingers, on its tick`);
+        assert.equal(seen[i - 6], true, `insert ${inserts}: it was in the fingers 0.1 s before`);
+      }
+    });
+    assert.equal(inserts, 4, 'four shells went in');
+    vm.dispose();
+  }
+  {
+    const { driver, vm, rig } = stage('hammer', 'reload_fire');
+    const ref = createWeaponRig(null, 'hammer');
+    const gun = frame();
+    const node = frame();
+    const target = frame();
+    let cancelAt = -1;
+    driver.ctx.events.on(EV.LOCAL_RELOAD, (p) => {
+      if (p.stage === 'cancel') cancelAt = driver.time;
+    });
+    driver.stepTo(2.2, (dt, fr) => {
+      vm.update(dt, fr);
+      if (cancelAt < 0 || Math.abs(driver.time - (cancelAt + 0.2)) > DT / 2) return;
+      const model = rig.children.find((c) => c.name === 'viewmodel-weapon:hammer');
+      gun.p.copy(model.position);
+      gun.q.copy(model.quaternion);
+      const g = ref.grips.gripL;
+      const n = model.userData.anchors[g.name] || model.userData.parts[g.name];
+      node.p.copy(n.position);
+      node.q.copy(n.quaternion);
+      frameMul(target, gun, node);
+      frameMul(target, target, g.local);
+      const off = target.p.distanceTo(rig.getObjectByName('arm1:2').position);
+      assert.ok(off < 0.005, `0.2 s after the cut the support hand is on the pump (${(off * 1000).toFixed(1)} mm off)`);
+      cancelAt = Infinity;
+    });
+    assert.equal(cancelAt, Infinity, 'the trigger cut the loop and the check ran');
+    vm.dispose();
+  }
+});
+
 test('the revolver reload throws its empties and leaves the chambers empty until the loader seats', { skip }, () => {
   const { driver, vm, rig } = stage('judge', 'reload');
   const flying = [];

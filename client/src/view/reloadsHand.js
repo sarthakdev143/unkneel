@@ -49,7 +49,9 @@ function shellPre(S, w, ap) {
   } else {
     const E = S.reloadEmpty ? def.reloadEndEmptyTime : def.reloadEndTime;
     const u = S.reloadT / E;
-    weight = 1 - smooth(ramp(u, 0.02, S.reloadEmpty ? 0.4 : 0.92));
+    // An empty close keeps a third of the roll through the rack, so the fore-end's stroke is seen
+    // across the line of sight rather than along it, then settles into the hold.
+    weight = S.reloadEmpty ? 1 - 0.65 * smooth(ramp(u, 0.02, 0.4)) - 0.35 * smooth(ramp(u, RACK_SLAM, 0.98)) : 1 - smooth(ramp(u, 0.02, 0.92));
     if (S.reloadEmpty) {
       // Chamber the first shell: rack the pump.
       const pump = evalScalar(RACK, u);
@@ -71,14 +73,26 @@ function shellPre(S, w, ap) {
   ap.adsKeep = 1;
 }
 
+/** The rack of an empty close, in fractions of `reloadEndEmptyTime`: back, held, slammed forward at RACK_SLAM. */
+const RACK_SLAM = 0.8;
 const RACK = [
   [0, 0, EASE.LIN],
   [0.42, 0, EASE.LIN],
   [0.6, 1, EASE.IO],
   [0.66, 1, EASE.LIN],
-  [0.8, 0, EASE.SNAP],
+  [RACK_SLAM, 0, EASE.SNAP],
   [1, 0, EASE.LIN],
 ];
+
+/**
+ * The pump beat of a shell gun's close: the rack's forward slam, in seconds into SHELL_END.
+ * Only an empty reload racks (a round must be chambered); a tactical close has none.
+ * @param {import('../../../shared/types.js').WeaponDef} def @param {boolean} empty
+ * @returns {Array<{id: 'pump', t: number}>}
+ */
+export function shellEndBeats(def, empty) {
+  return empty ? [{ id: 'pump', t: RACK_SLAM * def.reloadEndEmptyTime }] : [];
+}
 
 function shellPost(S, w, gun, ap, kit) {
   const def = S.def;
