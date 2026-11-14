@@ -2,7 +2,7 @@
 //
 //   character:alpha | bravo | neutral            idle soldier
 //   character:<team>:<anim>                      idle, walk, run, sprint, strafe, strafel, back, diag, crouch,
-//                                                crouchwalk, aim, aimup, aimdown, fire, reload, reload_empty,
+//                                                crouchwalk, aim, aimup, aimdown, fire, reload, reload_empty, reloadswitch,
 //                                                melee, throw, jump, slide, switch, turn, stance, dead, tpose,
 //                                                knife (the knife hold), slash, stab (the knife's swings),
 //                                                leanleft, leanright, leanaim (peek & fire at the sim's rates, 2.8 s loop)
@@ -12,7 +12,8 @@
 // Without cam= the soldier is framed from its front right (the side the stage sun lights) and
 // plays in real time whatever the frame rate. Extra URL params: weapon=<id> (or knife; knife,
 // slash and stab hold the knife by default, switch with the knife swaps it with the kr7),
-// pitch=<deg>, lod=0|1, freeze=<s> (simulate that long, then hold),
+// pitch=<deg>, lod=0|1, freeze=<s> (simulate that long, then hold), lean=<-1..1> (held through a
+// scene that sets none, e.g. a reload while leaning; positive leans right),
 // phase=<0..1> (hold at that point of the stride), chrono=<n>&every=<s> (n exposures of one moving
 // soldier, to check that planted feet do not slide), variant=back|front|side|crumple&mirror=1 (dead),
 // fade=<0..1> (corpse stipple), scan=1 (the realistic scan soldier, as in the game, instead of the
@@ -35,7 +36,7 @@ import { createCharacters } from './index.js';
 
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
 const STEP = 1 / 60;
-const ANIMS = ['idle', 'walk', 'run', 'sprint', 'strafe', 'strafel', 'back', 'diag', 'crouch', 'crouchwalk', 'stance', 'aim', 'aimup', 'aimdown', 'fire', 'reload', 'melee', 'throw', 'jump', 'slide', 'switch', 'turn', 'dead', 'tpose', 'knife', 'slash', 'stab', 'reload_empty', 'leanleft', 'leanright', 'leanaim'];
+const ANIMS = ['idle', 'walk', 'run', 'sprint', 'strafe', 'strafel', 'back', 'diag', 'crouch', 'crouchwalk', 'stance', 'aim', 'aimup', 'aimdown', 'fire', 'reload', 'melee', 'throw', 'jump', 'slide', 'switch', 'turn', 'dead', 'tpose', 'knife', 'slash', 'stab', 'reload_empty', 'reloadswitch', 'leanleft', 'leanright', 'leanaim'];
 /** Scenes that hold the knife unless weapon= says otherwise. */
 const KNIFE_ANIMS = new Set(['knife', 'slash', 'stab']);
 /** When a scripted knife swing starts in its loop (seconds). */
@@ -140,6 +141,25 @@ const SCRIPTS = {
   },
   reload: (v, t, p) => reloadLoop(v, t, p, false),
   reload_empty: (v, t, p) => reloadLoop(v, t, p, true),
+  // A tactical reload cut by a weapon switch 0.4 of the way to the insert (a revolver's tilt is up
+  // then), the other weapon drawn half-way through the switch, and back again in the next loop.
+  reloadswitch(v, t, p) {
+    const def = WEAPONS[p.weaponId];
+    if (!def) return;
+    const loop = Math.floor(t / 3.6);
+    const u = t % 3.6;
+    const cut = 0.5 + 0.4 * def.reloadAmmoAt;
+    const other = def.slotType !== 'primary' ? 'kr7' : 'p9';
+    if (loop % 2 === 0) {
+      if (u > 0.5 && u < cut) v.flags |= PFLAG.RELOADING;
+      p.once('reload', loop, u > 0.5, () => p.animator.reload(false));
+      if (u > cut && u < cut + 0.6) v.flags |= PFLAG.SWITCHING;
+      if (u > cut + 0.3) v.weaponId = other;
+    } else {
+      if (u < 0.6) v.flags |= PFLAG.SWITCHING;
+      v.weaponId = u > 0.3 ? p.weaponId : other;
+    }
+  },
   melee(v, t, p) {
     const u = t % 1.6;
     if (u > 0.4 && u < 0.4 + MELEE.swingTime) v.flags |= PFLAG.MELEE;
@@ -244,7 +264,7 @@ function makePuppet(env, team, anim, weaponId, lod, opts) {
       view.y = 0;
       view.yaw = 0;
       view.pitch = opts.pitch;
-      view.lean = 0;
+      view.lean = opts.lean;
       view.weaponId = weaponId;
       (SCRIPTS[anim] || SCRIPTS.idle)(view, puppet.time, puppet);
       const c = Math.cos(view.yaw);
@@ -328,6 +348,8 @@ export const previews = {
         variant: q.get('variant') || '',
         mirror: q.get('mirror') === '1',
         headshot: q.get('headshot') === '1',
+        // lean=<-1..1>: held through any scene that sets no lean of its own (a reload while leaning).
+        lean: Math.max(-1, Math.min(1, Number(q.get('lean')) || 0)),
         travel: false,
       };
       const env = makeEnv(stage.ctx);
