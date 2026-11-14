@@ -9,8 +9,8 @@ import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { loadMap } from '../shared/maps/index.js';
 import { BUTTON, DT, MOVE, STEP_KIND, RELOAD } from '../shared/constants.js';
-import { WEAPONS } from '../shared/weapons.js';
-import { fallDamage } from '../shared/ballistics.js';
+import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
+import { fallDamage, moveSpeed } from '../shared/ballistics.js';
 import { surfaceIndex } from '../shared/materials.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { yawFromDir } from '../shared/math.js';
@@ -193,15 +193,22 @@ test('jump: one per press, apex just over a metre, lands where physics says', { 
   let air = 1;
   let landedAt = -1;
   let jumps = 0;
+  let lastVy = a.state.vy;
   // JUMP stays held the whole time: no second jump in the air, no bunny hop on landing.
   a.step(JUMP, 120, (out, s, i) => {
     if (s.y > apex) apex = s.y;
     if (!s.onGround) air++;
     if (out.jumped) jumps++;
+    // Gravity on the way up, GRAVITY * FALL_GRAVITY_MULT on the way down (by vy before this tick's gravity).
+    if (!s.onGround && !out.landed) {
+      const g = lastVy < 0 ? MOVE.GRAVITY * MOVE.FALL_GRAVITY_MULT : MOVE.GRAVITY;
+      assert.ok(near(s.vy - lastVy, -g * DT, 1e-9), `tick ${i}: vy ${lastVy} -> ${s.vy}`);
+    }
+    lastVy = s.vy;
     if (out.landed) {
       assert.equal(landedAt, -1, 'lands once');
       landedAt = i;
-      assert.ok(out.landSpeed > 6 && out.landSpeed < MOVE.JUMP_VELOCITY + 0.4, `land speed ${out.landSpeed}`);
+      assert.ok(out.landSpeed > 7.2 && out.landSpeed < 7.7, `land speed ${out.landSpeed}`);
       assert.equal(out.fallDamage, 0);
     }
   });
@@ -214,7 +221,8 @@ test('jump: one per press, apex just over a metre, lands where physics says', { 
   b.step(JUMP, 1);
   assert.ok(!b.out.jumped && near(b.state.vy, vy - MOVE.GRAVITY * DT), 'no double jump');
   assert.ok(apex > 1.02 && apex < 1.1, `apex ${apex}`);
-  assert.ok(air >= 37 && air <= 40, `airtime ${air} ticks (2 * 6.6 / 20 s = 39.6)`);
+  assert.ok(Math.abs(apex - 1.0344) < 1e-3, `the apex is unchanged by the fall gravity: ${apex}`);
+  assert.ok(air >= 35 && air <= 37, `airtime ${air} ticks (rise 19 ticks at GRAVITY, fall at GRAVITY × FALL_GRAVITY_MULT: 36)`);
   assert.ok(landedAt > 0 && a.state.onGround && a.state.vy === 0 && near(a.state.y, 0, SKIN + 1e-9));
   assert.equal(a.state.fallPeakY, a.state.y);
   // Release and press again: jumps again.
@@ -504,13 +512,14 @@ test('slide: sprint + crouch, 0.75 s from 8.5 to 4.2 m/s with no steering, then 
     }
   });
   assert.ok(landed && slid);
-  // Fast but not sprinting (SPRINT released on landing): CROUCH is only a crouch.
+  // Fast but not sprinting (SPRINT released on landing): CROUCH is only a crouch. Pressed on the
+  // first grounded tick, while the landing (rule 9) still leaves more than SLIDE_MIN_SPEED.
   const r = actor(world, 0, 0, 35);
   r.step(FORWARD | SPRINT, 30);
   r.step(FORWARD | SPRINT | JUMP, 1);
   let tried = false;
   r.step(FORWARD, 60, (out, s) => {
-    if (!tried && s.onGround && !out.landed) {
+    if (!tried && out.landed) {
       tried = true;
       assert.ok(hspeed(s) > MOVE.SLIDE_MIN_SPEED, 'still carrying sprint speed');
       r.step(FORWARD | CROUCH, 1);
@@ -581,6 +590,75 @@ test('slide: ends against a wall, when the ground ends, and passes under low cov
   assert.ok(!s2.state.crouched && s2.state.sprinting, 'back on its feet and sprinting');
 });
 
+test('landing: after more than LAND_SLOW_AIRTIME in the air, horizontal speed × LAND_SPEED_MULT once, then the ground acceleration takes over; a short hop and a mantle are not slowed', { skip }, () => {
+  const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
+  // A KR-7 sprint jump, FORWARD | SPRINT held throughout.
+  const a = actor(world, -38, 0, 10);
+  a.step(FORWARD | SPRINT, 30);
+  a.step(FORWARD | SPRINT | JUMP, 1);
+  let landed = -1;
+  const speeds = [];
+  a.step(FORWARD | SPRINT, 60, (out, s, i) => {
+    if (out.landed && landed < 0) landed = i;
+    speeds.push(hspeed(s));
+  });
+  assert.ok(landed > 0, 'it landed');
+  assert.ok(near(speeds[landed], MOVE.SPRINT_SPEED * MOVE.LAND_SPEED_MULT, 1e-9), `landing tick: ${speeds[landed]}`);
+  assert.ok(speeds[landed + 1] > speeds[landed], 'the next tick accelerates again');
+  assert.ok(near(speeds[landed + 2], MOVE.SPRINT_SPEED), `back at sprint speed two ticks on: ${speeds[landed + 2]}`);
+  // A pinned landing: 9 ticks of airtime (0.15 s, not more than LAND_SLOW_AIRTIME) keep the speed, 10 do not.
+  const pinned = (airTime, z) => {
+    const p = actor(world, 0, 0.02, z);
+    p.state.onGround = false;
+    p.state.y = 0.02;
+    p.state.fallPeakY = 0.02;
+    p.state.vy = -1;
+    p.state.vx = 6;
+    p.state.airTime = airTime;
+    p.step(0, 1);
+    assert.ok(p.out.landed, 'the pinned state lands on its first tick');
+    const r = { speed: hspeed(p.state), onLanding: p.state.airTime };
+    p.step(0, 1);
+    r.after = p.state.airTime;
+    return r;
+  };
+  const hop = pinned(9 * DT, -20);
+  assert.equal(hop.speed, 6, 'a short hop keeps its speed');
+  assert.equal(hop.onLanding, 9 * DT, 'airTime holds its value on the landing tick');
+  assert.equal(hop.after, 0, 'and is 0 one grounded tick later');
+  const fall = pinned(10 * DT, -25);
+  assert.ok(near(fall.speed, 6 * MOVE.LAND_SPEED_MULT), `a real fall is slowed: ${fall.speed}`);
+  assert.equal(fall.onLanding, 10 * DT);
+  assert.equal(fall.after, 0);
+  // A mantle ends on its landed tick at MANTLE_EXIT_SPEED: never slowed.
+  const m = actor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
+  m.step(FORWARD | JUMP, 1);
+  assert.ok(m.state.mantleTimer > 0);
+  let mantleLanded = false;
+  for (let i = 0; i < 60 && !mantleLanded; i++) {
+    m.step(FORWARD, 1);
+    if (m.out.landed) {
+      mantleLanded = true;
+      assert.ok(near(hspeed(m.state), MOVE.MANTLE_EXIT_SPEED), `mantle exit ${hspeed(m.state)}`);
+    }
+  }
+  assert.ok(mantleLanded);
+});
+
+test('slide: a sprint-jump with the Bulwark still slides on the first grounded tick', { skip }, () => {
+  const a = actor(arena(), -38, 0, 0, EAST, { primary: 'bulwark', secondary: 'p9', tactical: 'flash' });
+  a.step(0, 60);
+  a.step(FORWARD | SPRINT, 30);
+  a.step(FORWARD | SPRINT | JUMP, 1);
+  assert.ok(a.out.jumped);
+  for (let i = 0; i < 120 && !a.out.landed; i++) a.step(FORWARD | SPRINT, 1);
+  assert.ok(a.out.landed, 'it landed');
+  // The landing slow-down leaves the slowest gun under SLIDE_MIN_SPEED: the exemption is exercised.
+  assert.ok(hspeed(a.state) < MOVE.SLIDE_MIN_SPEED, `landed at ${hspeed(a.state)}`);
+  a.step(FORWARD | SPRINT | CROUCH, 1);
+  assert.ok(a.out.slideStart, 'still a slide on the first grounded tick');
+});
+
 test('pressing into a wall at an angle keeps the full tangential speed', { skip }, () => {
   const world = arena((b) => b.wall([5, -30], [5, 30], { height: 3, thickness: 0.2 }));
   for (const [yaw, buttons, speed] of [[EAST + 0.6, FORWARD, MOVE.WALK_SPEED], [EAST - 0.9, FORWARD | SPRINT, MOVE.SPRINT_SPEED], [EAST + 0.3, FORWARD | CROUCH, MOVE.CROUCH_SPEED]]) {
@@ -621,9 +699,11 @@ test('falls: no damage below 5 m, linear to lethal at 14 m, measured from the hi
         assert.ok(near(out.fallDamage, expected, 1e-9), `fall of ${h} m: damage ${out.fallDamage} vs ${expected}`);
         if (h < MOVE.FALL_SAFE) assert.equal(out.fallDamage, 0);
         if (h >= MOVE.FALL_LETHAL) assert.equal(out.fallDamage, 100);
-        // v = sqrt(2 g h), within one tick of gravity.
-        assert.ok(Math.abs(out.landSpeed - Math.sqrt(2 * MOVE.GRAVITY * h)) < MOVE.GRAVITY * DT * 1.5, `fall of ${h} m: land speed ${out.landSpeed}`);
-        assert.equal(out.landSpeed > MOVE.HARD_LANDING_SPEED, h > 2.1);
+        // v = sqrt(2 g h) with the fall gravity (g × FALL_GRAVITY_MULT), within one tick of it.
+        const fallG = MOVE.GRAVITY * MOVE.FALL_GRAVITY_MULT;
+        assert.ok(Math.abs(out.landSpeed - Math.sqrt(2 * fallG * h)) < fallG * DT * 1.5, `fall of ${h} m: land speed ${out.landSpeed}`);
+        // A 9 m/s "hard" landing now comes from a 1.56 m drop: every one of these is hard.
+        assert.equal(out.landSpeed > MOVE.HARD_LANDING_SPEED, h > 1.6);
       } else {
         assert.equal(out.fallDamage, 0);
       }
@@ -746,6 +826,7 @@ test('stepMovement alone (the server idle step) coasts, falls and lands without 
   a.step(FORWARD | SPRINT, 12);
   const s = a.state;
   assert.ok(s.sprinting && s.onGround);
+  s.stamina = 0.5;
   const idle = createInputCmd();
   idle.yaw = s.yaw;
   idle.seq = 999;
@@ -759,6 +840,8 @@ test('stepMovement alone (the server idle step) coasts, falls and lands without 
   }
   assert.equal(landed, 1, 'walked off the deck on its momentum and landed');
   assert.ok(s.onGround && near(s.y, 0, SKIN + 1e-9) && hspeed(s) === 0 && !s.sprinting);
+  // The pool lives in stepMovement, so idle steps refill it: 54 delay ticks, then 66 standing ticks.
+  assert.ok(near(s.stamina, 0.5 + 66 / (MOVE.STAMINA_REST_TIME * 60), 1e-9), `idle steps refill the pool: ${s.stamina}`);
   for (const k of ['prevButtons', 'lastSeq', 'slot', 'switchTimer', 'fireCooldown', 'sprintOutTimer', 'adsProgress', 'bloom', 'reloadPhase', 'equipPhase', 'meleeTimer', 'spawnProt', 'health']) {
     assert.equal(s[k], frozen[k], `${k} untouched`);
   }
@@ -837,38 +920,185 @@ test('never stuck on walkable ground: the sim performs every flat, step and jump
   assert.ok(counts.flat > 15000 && counts.stepUp > 100 && counts.stepDown > 100 && counts.jump > 200, `coverage ${JSON.stringify(counts)}`);
 });
 
-// --------------------------------------------------------- tactical sprint ---
-test('tactical sprint: TAC_SPRINT on a sprint runs TAC_SPRINT_MULT faster until the charge is gone, then a plain sprint', { skip }, () => {
+// ---------------------------------------------- stamina and tactical sprint ---
+test('stamina: a sprint drains 1/STAMINA_SPRINT_TIME per second; at 0 the player is winded and walks, and the sprint comes back by itself at STAMINA_RESUME', { skip }, () => {
+  const a = actor(arena(), -38, 0, 0);
+  const sprintTicks = MOVE.STAMINA_SPRINT_TIME / DT; // 480
+  a.step(SPRINT | FORWARD, 60);
+  assert.ok(a.state.sprinting);
+  assert.ok(near(a.state.stamina, 1 - 60 / sprintTicks, 1e-9), `stamina ${a.state.stamina}`);
+  assert.equal(a.state.staminaDelay, MOVE.STAMINA_DELAY);
+  // Nearly spent: the sprint runs on until the pool is empty, and that tick is still a sprint.
+  a.state.stamina = 0.05;
+  let ticks = 0;
+  while (a.state.stamina > 0 && ticks < 100) {
+    a.step(SPRINT | FORWARD, 1);
+    ticks++;
+  }
+  assert.ok(Math.abs(ticks - 24) <= 1, `emptied after ${ticks} ticks`);
+  assert.equal(a.state.stamina, 0);
+  assert.equal(a.state.winded, true, 'winded');
+  assert.equal(a.state.sprinting, true, 'the tick that empties the pool is still a sprint');
+  // Winded: the same keys walk.
+  a.step(SPRINT | FORWARD, 1);
+  assert.equal(a.state.sprinting, false, 'no sprint while winded');
+  a.step(SPRINT | FORWARD, 3);
+  assert.ok(near(hspeed(a.state), MOVE.WALK_SPEED), `down to a walk within 4 ticks: ${hspeed(a.state)}`);
+  // Held on, the sprint comes back by itself once STAMINA_RESUME is back: one flip, no flicker.
+  const flips = [];
+  let was = a.state.sprinting;
+  a.step(SPRINT | FORWARD, 231, (out, s, i) => {
+    if (s.sprinting !== was) flips.push({ tick: 5 + i, on: s.sprinting, winded: s.winded });
+    was = s.sprinting;
+  });
+  assert.equal(flips.length, 1, `one flip: ${JSON.stringify(flips)}`);
+  assert.equal(flips[0].on, true);
+  assert.equal(flips[0].winded, false);
+  // 54 delay ticks, 117 ticks at the walking rate to 30%, then the next tick sprints.
+  assert.ok(Math.abs(flips[0].tick - 172) <= 1, `the sprint came back ${flips[0].tick} ticks after the pool emptied`);
+});
+
+test('stamina: recovery waits STAMINA_DELAY, then refills in STAMINA_REST_TIME standing or crouched and STAMINA_WALK_TIME on the move, and stops at exactly 1', { skip }, () => {
+  const world = arena();
+  const rest = MOVE.STAMINA_REST_TIME / DT; // 270 ticks
+  const walk = MOVE.STAMINA_WALK_TIME / DT; // 390 ticks
+  const refill = (buttons, z) => {
+    const a = actor(world, -30, 0, z);
+    if (buttons) a.step(buttons, 20);
+    a.state.stamina = 0.5;
+    a.state.staminaDelay = 0;
+    a.step(buttons, 60);
+    return a.state.stamina;
+  };
+  assert.ok(near(refill(0, 0), 0.5 + 60 / rest, 1e-9), 'standing');
+  assert.ok(near(refill(CROUCH, 5), 0.5 + 60 / rest, 1e-9), 'crouched');
+  assert.ok(near(refill(FORWARD, 10), 0.5 + 60 / walk, 1e-9), 'walking');
+  const c = actor(world, 0, 0, 15);
+  c.state.stamina = 0.999;
+  c.state.staminaDelay = 0;
+  c.step(0, 10);
+  assert.equal(c.state.stamina, 1, 'stops at exactly 1');
+  // A spend (here a jump from a full pool) holds the refill off for STAMINA_DELAY.
+  const d = actor(world, 0, 0, 20);
+  d.step(JUMP, 1);
+  assert.ok(d.out.jumped);
+  assert.ok(near(d.state.stamina, 1 - MOVE.STAMINA_JUMP, 1e-12), `after the jump: ${d.state.stamina}`);
+  assert.equal(d.state.staminaDelay, MOVE.STAMINA_DELAY);
+  const spent = d.state.stamina;
+  d.step(0, 54);
+  assert.equal(d.state.stamina, spent, 'no refill during the delay');
+  assert.equal(d.state.staminaDelay, 0);
+  d.step(0, 1);
+  assert.ok(d.state.stamina > spent, 'the refill starts on the 55th tick');
+});
+
+test('stamina: a jump costs STAMINA_JUMP, a slide STAMINA_SLIDE, a mantle STAMINA_MANTLE, each also on an empty pool, which leaves the player winded', { skip }, () => {
+  const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
+  // A slide start costs STAMINA_SLIDE; the slide tick is no sprint tick, so nothing drains on it.
+  const a = actor(world, -38, 0, 10);
+  a.step(SPRINT | FORWARD, 30);
+  const before = a.state.stamina;
+  a.step(SPRINT | FORWARD | CROUCH, 1);
+  assert.ok(a.out.slideStart && !a.state.sprinting);
+  assert.equal(a.state.stamina, before - MOVE.STAMINA_SLIDE);
+  // A mantle costs STAMINA_MANTLE and no jump (out.jumped is only its sound and camera).
+  const m = actor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
+  m.step(FORWARD | JUMP, 1);
+  assert.ok(m.state.mantleTimer > 0 && m.out.jumped, 'a mantle started');
+  assert.equal(m.state.stamina, 1 - MOVE.STAMINA_MANTLE);
+  // On an empty pool every action still happens; the pool clamps at 0 and the player is winded.
+  const j = actor(world, -38, 0, -20);
+  j.state.stamina = 0.04;
+  j.step(JUMP, 1);
+  assert.ok(j.out.jumped && j.state.vy > 0, 'it still jumps');
+  assert.equal(j.state.stamina, 0);
+  assert.equal(j.state.winded, true);
+  const w = actor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
+  w.state.stamina = 0;
+  w.state.winded = true;
+  w.step(FORWARD | JUMP, 1);
+  assert.ok(w.state.mantleTimer > 0, 'winded, it still climbs');
+  assert.equal(w.state.stamina, 0);
+  assert.equal(w.state.staminaDelay, MOVE.STAMINA_DELAY);
+  assert.equal(w.state.winded, true);
+  const s = actor(world, -38, 0, 20);
+  s.step(SPRINT | FORWARD, 30);
+  assert.ok(near(hspeed(s.state), MOVE.SPRINT_SPEED));
+  s.state.stamina = 0.03;
+  s.step(SPRINT | FORWARD | CROUCH, 1);
+  assert.ok(s.out.slideStart, 'it still slides');
+  assert.equal(s.state.stamina, 0);
+  assert.equal(s.state.winded, true);
+});
+
+test('winded walks never slide: every gun and the knife walk under SLIDE_MIN_SPEED, so landed under its LAND_SPEED_MULT exemption too', () => {
+  // Slides need this tick's sprint keys, not the sprint (rule 5), so a winded player slides from a walk
+  // the day a walk reaches SLIDE_MIN_SPEED (or, landed, SLIDE_MIN_SPEED × LAND_SPEED_MULT). Air control
+  // never adds speed past the walk, so the walk is the fastest a winded player moves.
+  const walks = [...WEAPON_LIST.map((w) => [w.id, moveSpeed(w, false, false, 0)]), ['knife', moveSpeed(null, false, false, 0)]];
+  for (const [id, v] of walks) {
+    assert.ok(v < MOVE.SLIDE_MIN_SPEED, `${id} walks at ${v} m/s, under SLIDE_MIN_SPEED ${MOVE.SLIDE_MIN_SPEED}`);
+    assert.ok(v * MOVE.LAND_SPEED_MULT < MOVE.SLIDE_MIN_SPEED * MOVE.LAND_SPEED_MULT, `${id}: a landed walk stays under the exemption`);
+  }
+});
+
+test('winded only from an empty pool: a sprint stopped at 20% starts again at once; a respawn refills the pool', { skip }, () => {
+  const world = arena();
+  const a = actor(world, -38, 0, 0);
+  a.state.stamina = 0.2;
+  a.state.winded = false;
+  a.step(SPRINT | FORWARD, 1);
+  assert.equal(a.state.sprinting, true, 'stopped at 20%: it sprints again');
+  const b = actor(world, -38, 0, 5);
+  b.state.stamina = 0.2;
+  b.state.winded = true;
+  b.step(SPRINT | FORWARD, 1);
+  assert.equal(b.state.sprinting, false, 'refilling from 0 to 20%: still winded');
+  const s = createPlayerState(4);
+  s.stamina = 0;
+  s.staminaDelay = 0.4;
+  s.winded = true;
+  resetForSpawn(s, 0, 0, 0, 0, KR7);
+  assert.deepEqual([s.stamina, s.staminaDelay, s.winded], [1, 0, false], 'a new life starts with a full pool');
+});
+
+test('tactical sprint: TAC_SPRINT on a sprint runs TAC_SPRINT_MULT faster and drains STAMINA_TAC_DRAIN times as fast; at 0 the player is winded', { skip }, () => {
   const TAC = BUTTON.TAC_SPRINT;
   const a = actor(arena(), -38, 0, 0);
   a.step(SPRINT | FORWARD, 20);
   assert.ok(a.state.sprinting && !a.state.tacSprinting);
-  assert.ok(near(a.state.tacCharge, MOVE.TAC_SPRINT_TIME), 'spawned with a full charge');
   const sprint = hspeed(a.state);
-  a.step(SPRINT | FORWARD | TAC, 20);
+  a.state.stamina = 1;
+  a.step(SPRINT | FORWARD | TAC, 1);
   assert.ok(a.state.tacSprinting, 'on');
+  assert.ok(near(1 - a.state.stamina, 3 / 480, 1e-12), `one tactical tick drains ${1 - a.state.stamina}`);
+  a.step(SPRINT | FORWARD | TAC, 19);
   assert.ok(near(hspeed(a.state), sprint * MOVE.TAC_SPRINT_MULT, 1e-9), `faster: ${hspeed(a.state)}`);
   assert.ok(hspeed(a.state) <= MOVE.SLIDE_SPEED, 'never faster than a slide');
-  // The charge runs down while it lasts, then it is a plain sprint even with TAC held.
+  // From a full pool it lasts STAMINA_SPRINT_TIME / STAMINA_TAC_DRAIN, then the player is winded.
   let ticks = 20;
   while (a.state.tacSprinting && ticks < 400) {
     a.step(SPRINT | FORWARD | TAC, 1);
     ticks++;
   }
-  assert.ok(Math.abs(ticks - MOVE.TAC_SPRINT_TIME / DT) <= 1, `lasted ${ticks} ticks`);
-  a.step(SPRINT | FORWARD | TAC, 20);
-  assert.ok(a.state.sprinting && !a.state.tacSprinting && near(hspeed(a.state), sprint, 1e-9), 'back to a plain sprint');
-  // Too little charge to start again; a full recharge takes TAC_RECHARGE_TIME.
-  a.step(SPRINT | FORWARD, 1);
+  assert.ok(Math.abs(ticks - 160) <= 1, `lasted ${ticks} ticks`);
+  assert.ok(!a.state.tacSprinting && a.state.winded && a.state.stamina === 0, 'spent: winded');
   a.step(SPRINT | FORWARD | TAC, 1);
-  assert.equal(a.state.tacSprinting, false, 'an empty charge does not restart it');
+  assert.ok(!a.state.sprinting && !a.state.tacSprinting, 'winded: neither a sprint nor a tactical one');
+  // Starting one needs STAMINA_TAC_MIN (the release tick drains, so the value is set after it).
   const b = actor(arena(), -38, 0, 0);
-  b.state.tacCharge = 0;
-  b.step(FORWARD, Math.ceil(MOVE.TAC_RECHARGE_TIME / DT));
-  assert.ok(near(b.state.tacCharge, MOVE.TAC_SPRINT_TIME), `recharged: ${b.state.tacCharge}`);
+  b.step(SPRINT | FORWARD, 20);
+  b.step(SPRINT | FORWARD, 1);
+  b.state.stamina = 0.24;
+  b.step(SPRINT | FORWARD | TAC, 1);
+  assert.equal(b.state.tacSprinting, false, 'under STAMINA_TAC_MIN: no start');
+  b.step(SPRINT | FORWARD, 1);
+  b.state.stamina = 0.25;
+  b.step(SPRINT | FORWARD | TAC, 1);
+  assert.equal(b.state.tacSprinting, true, 'at STAMINA_TAC_MIN: it starts');
 });
 
-test('tactical sprint: one per press; held on after the charge runs out it does not pulse back on', { skip }, () => {
+test('tactical sprint: one per press; held on after the pool runs dry it does not pulse back on', { skip }, () => {
   const TAC = BUTTON.TAC_SPRINT;
   const a = actor(arena(), -38, 0, 0);
   a.step(SPRINT | FORWARD, 10);
@@ -881,6 +1111,8 @@ test('tactical sprint: one per press; held on after the charge runs out it does 
   assert.equal(transitions, 2, 'on once, off once, over 10 s held');
   assert.equal(a.state.tacSprinting, false);
   // A fresh press (the client lets go of the bit and sets it again) starts the next one.
+  a.state.stamina = 1;
+  a.state.winded = false;
   a.step(SPRINT | FORWARD, 1);
   a.step(SPRINT | FORWARD | TAC, 1);
   assert.equal(a.state.tacSprinting, true);
@@ -1110,16 +1342,15 @@ test('mantle: a fall too fast to catch is not caught, and hurts as a fall', { sk
   assert.equal(fall(2.2).mantled, true, 'a short drop past the ledge is still caught');
 });
 
-test('mantle: no knife swing, throw or reload starts mid-climb; the tactical charge refills during it', { skip }, () => {
+test('mantle: no knife swing, throw or reload starts mid-climb; stamina waits out its delay during the climb', { skip }, () => {
   const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
   const a = actor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
-  a.state.tacCharge = 1;
   // Hands otherwise free: the spawn draw is over and a round is spent (so a reload could start).
   a.state.switchTimer = 0;
   a.state.ammo[a.state.slot] -= 1;
   a.step(FORWARD | JUMP, 1);
+  const stamina = a.state.stamina;
   a.step(FORWARD, 2);
-  const charge = a.state.tacCharge;
   assert.ok(a.state.lethalCount > 0, 'a grenade to throw');
   for (const press of [BUTTON.MELEE, BUTTON.LETHAL, BUTTON.RELOAD]) {
     const out = a.step(press, 1); // (the actor reuses one SimOut: read it before the next step)
@@ -1127,7 +1358,7 @@ test('mantle: no knife swing, throw or reload starts mid-climb; the tactical cha
     a.step(0, 1);
   }
   assert.ok(a.state.mantleTimer > 0, 'still climbing');
-  assert.ok(a.state.tacCharge > charge, 'the charge refills while climbing');
+  assert.equal(a.state.stamina, stamina, 'stamina waits out its delay during the climb');
 });
 
 test('mantle: no shooting or aiming on the way up, the weapon comes up after; replays are exact', { skip }, () => {

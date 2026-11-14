@@ -50,6 +50,21 @@ export const SETTING_NOTES = Object.freeze({
   soundCheck: 'Play the feedback sounds at your current levels.',
   volUi: 'Menu and interface sounds.',
   muted: 'Silences the game. M toggles this at any time.',
+  crosshairPreview: 'Your crosshair on a bright and a dark background. Auto changes with the weapon.',
+  crosshairStyle: 'Auto uses a different figure for each weapon class.',
+  crosshairColor: 'Pick a preset or any colour.',
+  crosshairSize: 'Length of each arm.',
+  crosshairThickness: 'Width of the lines.',
+  crosshairGap: 'Space between the centre and the arms.',
+  crosshairDynamic: 'The gap opens with your real bullet spread. Off keeps it fixed.',
+  crosshairOutline: 'A dark edge that keeps the crosshair readable on bright scenes.',
+  crosshairOutlineOpacity: 'How dark that edge is.',
+  crosshairDot: 'Adds a centre dot to any style.',
+  crosshairDotSize: 'Size of the centre dot.',
+  crosshairOpacity: 'How solid the crosshair is.',
+  crosshairHitColor: 'Colour of the marker when your shot lands. Kills stay red.',
+  crosshairCode: "Copy your crosshair as a short code, or paste a friend's.",
+  scopeSurround: "How dark the world around a sniper scope's lens is.",
 });
 
 export const CALLSIGN_HELP = '2 to 16 letters, digits, spaces or _ - . [ ]';

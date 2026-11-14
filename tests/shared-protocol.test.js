@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 5, '5: accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 4 was the melee press buffer');
+  assert.equal(PROTOCOL_VERSION, 6, '6: accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 was stamina, staminaDelay and winded replacing tacCharge in self; 4 the melee press buffer');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
@@ -168,13 +168,14 @@ test('PlayerState packing is exact (reconciliation depends on it)', () => {
   assert.ok(playerStatesEqual(a, reuse));
   // every state field is on the wire
   assert.deepEqual(Object.keys(createPlayerState()), PLAYER_STATE_FIELDS.map((f) => f[0]));
-  // Protocol 4: the remembered melee press is the last element of `self` (69 in all), so a reconcile
-  // replays a buffered attack exactly as the server runs it.
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 69);
+  // Protocol 4: the remembered melee press is the last element of `self`, so a reconcile replays a
+  // buffered attack exactly as the server runs it. Protocol 5: the stamina pool (3 fields) replaces
+  // the tactical charge, and airTime follows fallPeakY (72 in all).
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 72);
   const buffered = createPlayerState(3);
   buffered.meleeBuffer = MELEE_KIND.STAB + 1;
   const wire = packPlayerState(buffered);
-  assert.equal(wire[68], MELEE_KIND.STAB + 1);
+  assert.equal(wire[PLAYER_STATE_WIRE_LENGTH - 1], MELEE_KIND.STAB + 1);
   assert.equal(unpackPlayerState(JSON.parse(JSON.stringify(wire))).meleeBuffer, MELEE_KIND.STAB + 1);
 });
 

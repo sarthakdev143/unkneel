@@ -141,9 +141,13 @@ export function explosionTrauma(kind, distance) {
   return b[1] * k * k;
 }
 
-/** Metres the camera dips on landing, proportional to the impact speed (a jump: ~6 cm; capped). */
+/** Metres the camera dips per m/s of impact speed above 1.5, and at most. */
+const LAND_DIP_PER_MPS = 0.016;
+const LAND_DIP_MAX = 0.22;
+
+/** Metres the camera dips on landing, proportional to the impact speed (a jump, 7.4 m/s: ~9.5 cm; capped). */
 export function landingDip(speed) {
-  return clamp((speed - 1.5) * 0.012, 0, 0.16);
+  return clamp((speed - 1.5) * LAND_DIP_PER_MPS, 0, LAND_DIP_MAX);
 }
 
 // ---------------------------------------------------------------- feel ---
@@ -153,9 +157,12 @@ const BOB_ROLL = 0.0035;
 const BOB_SPRINT = 1.5;
 const BOB_CROUCH = 0.7;
 const BOB_ADS_FADE = 0.9;
+/** Metres a walking footfall drops the head (x BOB_SPRINT sprinting, x BOB_CROUCH crouched), on a quick spring. */
+const FOOTFALL_DIP = 0.0045;
+const FOOTFALL_OMEGA = 26;
 const STRAFE_ROLL = 0.014;
 const SLIDE_ROLL = 0.07;
-const SPRINT_FOV = 0.05;
+const SPRINT_FOV = 0.03;
 const SLIDE_FOV = 0.075;
 const SPRINT_FOV_FROM = 5.1;
 const SPRINT_FOV_FULL = 6.3;
@@ -232,7 +239,8 @@ export function createCameraFeel() {
   const dipPitch = createSpring(11);
   const kickPitch = createSpring(KICK_OMEGA);
   const kickYaw = createSpring(KICK_OMEGA);
-  const springs = [punchPitch, punchRoll, punchFov, flinchPitch, flinchYaw, flinchRoll, flinchSide, flinchDown, nudgeRoll, dip, dipPitch, kickPitch, kickYaw];
+  const footfall = createSpring(FOOTFALL_OMEGA);
+  const springs = [punchPitch, punchRoll, punchFov, flinchPitch, flinchYaw, flinchRoll, flinchSide, flinchDown, nudgeRoll, dip, dipPitch, kickPitch, kickYaw, footfall];
   const shake = createShake();
   const shakeOut = { pitch: 0, yaw: 0, roll: 0, x: 0, y: 0 };
   let bobPhase = 0;
@@ -327,9 +335,14 @@ export function createCameraFeel() {
       shake.addCapped(0.08 + 0.1 * k, NEAR_MISS_TRAUMA_CAP);
       nudgeRoll.punch(0.008 * (0.4 + k) * side);
     },
-    /** A local footstep: pull the bob onto the footfall so picture and sound agree. */
-    onFootstep() {
+    /**
+     * A local footstep: pull the bob onto the footfall so picture and sound agree, and land the
+     * foot: a quick dip of the head, deeper sprinting, shallower crouched.
+     * @param {'walk'|'sprint'|'crouch'} [kind] the EV.FOOTSTEP gait
+     */
+    onFootstep(kind = 'walk') {
       bobPhase += (Math.round(bobPhase) - bobPhase) * 0.6;
+      footfall.punch(-FOOTFALL_DIP * (kind === 'sprint' ? BOB_SPRINT : kind === 'crouch' ? BOB_CROUCH : 1));
     },
     /**
      * @param {number} dt seconds @param {number} time animation time, seconds
@@ -370,7 +383,7 @@ export function createCameraFeel() {
       fovKick = damp(fovKick, kick, kick > fovKick ? 6 : 9, dt);
 
       out.right = sway * BOB_SIDE * bob + clamp(flinchSide.x, -FLINCH_JOLT_MAX, FLINCH_JOLT_MAX) + shakeOut.x * shakeScale + fireX;
-      out.up = bobUp + dip.x + Math.max(flinchDown.x, -FLINCH_JOLT_MAX) + shakeOut.y * shakeScale + fireY;
+      out.up = bobUp + footfall.x * (1 - BOB_ADS_FADE * ads) + dip.x + Math.max(flinchDown.x, -FLINCH_JOLT_MAX) + shakeOut.y * shakeScale + fireY;
       out.pitch = punchPitch.x + clamp(flinchPitch.x, -AIM_FLINCH_PITCH, AIM_FLINCH_PITCH) + dipPitch.x + kickPitch.x + shakeOut.pitch * shakeScale;
       out.yaw = clamp(flinchYaw.x, -AIM_FLINCH_YAW, AIM_FLINCH_YAW) + kickYaw.x + shakeOut.yaw * shakeScale;
       out.roll = punchRoll.x + flinchRoll.x + nudgeRoll.x + strafeRoll + slideRoll - sway * BOB_ROLL * bob + shakeOut.roll * shakeScale + fireRoll;

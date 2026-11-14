@@ -10,6 +10,7 @@ import { cmdSlot } from '../../../shared/protocol.js';
 import { ACTIONS, actionDef, bindingConflicts, cleanBindings, cycleSlot, defaultBindings, keyLabel, isBindableCode, MAX_KEYS_PER_ACTION } from './bindings.js';
 
 /** UI actions carried by INPUT_ACTION. */
+const SLOT_ACTIONS = new Set(['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'swap']);
 const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'loadout']);
 /** A trackpad or a free-spinning wheel sends bursts: one weapon change per this many ms. */
 const WHEEL_GAP_MS = 140;
@@ -151,12 +152,14 @@ export function createInput({ ctx, win, doc }) {
       const s = localState();
       if (s) {
         if (s.tacSprinting) tacSeen = true;
-        // It ran its course (charge, a climb, a stall): the next one takes a new request.
+        // Winded (rule 13): refused outright, never kept to fire by itself when the wind comes back.
+        else if (s.winded) tacLatched = false;
+        // It ran its course (the pool, a climb, a stall): the next one takes a new request.
         else if (tacSeen) tacLatched = false;
         else if (tacSent && s.sprinting) {
           // Asked for off a sprinting tick (in the air, at the end of a reload): the press was lost, so
-          // it is made again. Refused on a sprinting tick (too little charge): the request is dropped.
-          if (s.tacCharge >= MOVE.TAC_SPRINT_MIN) tacGap = true;
+          // it is made again. Refused on a sprinting tick (too little stamina): the request is dropped.
+          if (s.stamina >= MOVE.STAMINA_TAC_MIN) tacGap = true;
           else tacLatched = false;
         }
       }
@@ -272,6 +275,24 @@ export function createInput({ ctx, win, doc }) {
     }
   }
 
+  /**
+   * A fresh press of one code: the actions bound to it. A zoom action goes first, and when the
+   * scope takes it (scoped on a zoom gun), the weapon-slot actions on the same code are skipped:
+   * a wheel tick then zooms and never switches weapons.
+   */
+  function pressCode(list) {
+    let zoomed = false;
+    for (const action of list) {
+      if (action !== 'zoomIn' && action !== 'zoomOut') continue;
+      if (ctx.game?.stepScopeZoom?.(action === 'zoomIn' ? 1 : -1) === true) zoomed = true;
+    }
+    for (const action of list) {
+      if (action === 'zoomIn' || action === 'zoomOut') continue;
+      if (zoomed && SLOT_ACTIONS.has(action)) continue;
+      press(action);
+    }
+  }
+
   function onKeyDown(e) {
     gesture();
     if (e.defaultPrevented || isEditable(e.target)) return;
@@ -288,7 +309,7 @@ export function createInput({ ctx, win, doc }) {
       if (!locked) emitAction('pause', true);
       return;
     }
-    if (list) for (const action of list) press(action);
+    if (list) pressCode(list);
   }
 
   function releaseScoreboard() {
@@ -318,7 +339,7 @@ export function createInput({ ctx, win, doc }) {
     if (!list) return;
     const fresh = !heldCodes.has(code);
     heldCodes.add(code);
-    if (fresh) for (const action of list) press(action);
+    if (fresh) pressCode(list);
   }
 
   function onMouseUp(e) {
@@ -345,7 +366,7 @@ export function createInput({ ctx, win, doc }) {
     if (now - lastWheelAt < WHEEL_GAP_MS) return;
     lastWheelAt = now;
     const list = actionsOf(e.deltaY < 0 ? 'WheelUp' : 'WheelDown');
-    if (list) for (const action of list) press(action);
+    if (list) pressCode(list);
   }
 
   function onContextMenu(e) {

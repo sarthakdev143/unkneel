@@ -76,6 +76,7 @@
  * @property {number} penPower        penetration power (see ballistics.penetrationCost)
  * @property {number} adsTime         seconds hip -> full ADS (same back)
  * @property {number} adsZoom         optical magnification at full ADS
+ * @property {number[]} zoomSteps     lens zoom steps the player picks from while scoped (ascending, includes adsZoom); [] = fixed at adsZoom
  * @property {number} adsMoveMult     move speed multiplier at full ADS
  * @property {'irons'|'bead'|'reddot'|'holo'|'scope3x'|'scope8x'} optic
  * @property {boolean} scopeOverlay   true: full-screen scope overlay replaces the model at full ADS
@@ -415,7 +416,9 @@
  * @property {number} crouchT         0 standing .. 1 crouched, smoothed (eye height, hit zones)
  * @property {boolean} sprinting       sprint is active; a ground state: cleared on the tick the player leaves the ground
  * @property {boolean} tacSprinting    tactical sprint is active (sprinting, or airborne out of one)
- * @property {number} tacCharge       seconds of tactical sprint left in the charge (full = MOVE.TAC_SPRINT_TIME)
+ * @property {number} stamina         0..1 sprint pool (CONTRACT 5.2 rule 13), full = 1
+ * @property {number} staminaDelay    seconds until the pool starts to refill (STAMINA_DELAY after any spend)
+ * @property {boolean} winded          spent to 0; no sprint or tactical sprint until stamina is back to STAMINA_RESUME
  * @property {boolean} sliding
  * @property {number} slideTimer      seconds left in the slide
  * @property {number} slideCooldown   seconds until another slide may start
@@ -430,6 +433,7 @@
  * @property {number} mantleY1
  * @property {number} mantleZ1
  * @property {number} fallPeakY       highest y since last on ground (fall damage)
+ * @property {number} airTime         seconds airborne; kept through the landing tick, 0 from the next grounded tick
  * @property {number} stepDist        metres walked since the last footstep
  * @property {number} groundSurface   surface index under the feet, -1 airborne
  * @property {number} prevButtons     buttons of the previous cmd (edge detection)
@@ -932,6 +936,19 @@
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
  * @property {'red'|'yellow'|'magenta'} enemyColor  colour of that glow (colour-blind options), default 'red'
+ * @property {'auto'|'dot'|'plus'|'plusdot'|'t'|'x'|'circle'|'circledot'|'chevron'|'brackets'} crosshairStyle  default 'auto' (the weapon's own)
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairColor  default 'white'
+ * @property {number} crosshairSize  1..20 arm length in px at HUD scale 1, default 9
+ * @property {number} crosshairThickness  1..6, default 2
+ * @property {number} crosshairGap  0..20 base gap, default 3
+ * @property {boolean} crosshairOutline  default true
+ * @property {number} crosshairOutlineOpacity  0..1 in steps of 0.05, default 0.7
+ * @property {boolean} crosshairDot  centre dot, default false
+ * @property {number} crosshairDotSize  1..8, default 2
+ * @property {number} crosshairOpacity  0.1..1 in steps of 0.05, default 1
+ * @property {boolean} crosshairDynamic  the gap grows with movement and fire, default true
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
+ * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.55
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
@@ -981,6 +998,7 @@
  * @property {number} yaw          view yaw including recoil
  * @property {number} pitch
  * @property {number} fov          current vertical FOV in degrees
+ * @property {number} scopeFov     vertical FOV in degrees of the picture a scope lens shows (the aim FOV with the cosmetic kicks); equals fov unless a scopeOverlay gun is aiming
  * @property {number} speed        horizontal speed m/s
  * @property {number} adsProgress
  * @property {number} crouchT
