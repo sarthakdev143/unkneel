@@ -13,7 +13,7 @@ import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring } from '../client/src/audio/wiring.js';
 import { createAudio } from '../client/src/audio/index.js';
 import {
-  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_STAB_THRUST,
+  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_STAB_THRUST, KNIFE_SWING_CUT,
 } from '../client/src/audio/mix.js';
 
 /** A graph that records what it is asked to start instead of making sound. */
@@ -440,7 +440,19 @@ test('wiring: a knife hit picks its sound by surface; a miss whooshes; the stab 
   assert.deepEqual(ids(answer(undefined)), ['knife:world']);
   // a body is flesh, a miss is the airy tail, never a hit
   assert.deepEqual(ids(answer('', HIT_KIND.PLAYER, { victimId: 2 })), ['knife:flesh']);
-  assert.deepEqual(ids(answer('', HIT_KIND.NONE)), ['knife:miss']);
+  // the tail takes over from the swing's cut, timed from the swing's start: on time when the answer
+  // comes with the strike (offline, LAN), at once when it comes later
+  w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE });
+  w.tick(meleeParams(MELEE_KIND.SLASH).strikeDelay);
+  const soon = answer('', HIT_KIND.NONE);
+  assert.deepEqual(ids(soon), ['knife:miss']);
+  const cutIn = KNIFE_SWING_CUT - meleeParams(MELEE_KIND.SLASH).strikeDelay;
+  assert.ok(cutIn > 0 && Math.abs(soon[0].when - (w.graph.ac.currentTime + cutIn)) < 1e-6, 'from the cut, not on top of it');
+  w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE });
+  w.tick(0.3);
+  const lateMiss = answer('', HIT_KIND.NONE);
+  assert.deepEqual(ids(lateMiss), ['knife:miss']);
+  assert.ok(Math.abs(lateMiss[0].when - w.graph.ac.currentTime) < 1e-9, 'a slow answer is not held back further');
   // our kill: the flesh, and under it a lower, quieter push of the blade going home
   const kill = answer('', HIT_KIND.PLAYER, { victimId: 2, kill: true });
   assert.deepEqual(ids(kill), ['knife:flesh', 'knife:flesh']);
@@ -456,7 +468,14 @@ test('wiring: a knife hit picks its sound by surface; a miss whooshes; the stab 
   assert.deepEqual(ids(stab), ['knife:stab', 'knife:metal']);
   assert.ok(stab.every((s) => s.spatial && s.x === 3 && s.z === -4), 'where it struck');
   assert.ok(Math.abs(stab[1].when - stab[0].when - KNIFE_STAB_THRUST) < 1e-9, 'its hit lands on the thrust');
-  assert.deepEqual(ids(remote(MELEE_KIND.SLASH, HIT_KIND.NONE, '')), ['knife:swing', 'knife:miss']);
+  assert.deepEqual(ids(remote(MELEE_KIND.STAB, HIT_KIND.NONE, '')), ['knife:stab', 'knife:miss'], 'a stab into the air: the tail from the thrust');
+  const whiff = remote(MELEE_KIND.SLASH, HIT_KIND.NONE, '');
+  assert.deepEqual(ids(whiff), ['knife:swing']);
+  assert.equal(w.player.queued(), 1, 'the tail waits for the cut');
+  const t0 = w.graph.ac.currentTime - 10;
+  at(t0 + KNIFE_SWING_CUT - 0.03);
+  assert.equal(idOf(w.bank, last()), 'knife:miss');
+  assert.ok(Math.abs(last().when - whiff[0].when - KNIFE_SWING_CUT) < 1e-9 && last().spatial && last().x === 3, 'from the cut, where it struck');
   assert.deepEqual(ids(remote(MELEE_KIND.QUICK, HIT_KIND.WORLD, 'wood_planks')), ['knife:swing', 'knife:wood']);
   assert.deepEqual(ids(remote(MELEE_KIND.SLASH, HIT_KIND.PLAYER, '', true)), ['knife:swing', 'knife:flesh'], 'no kill accent for someone else');
   assert.equal(w.player.queued(), 0);

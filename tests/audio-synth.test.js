@@ -10,7 +10,7 @@ import { buildCatalogue, SHOT_VARIANTS } from '../client/src/audio/synth/catalog
 import { renderShot, renderDistant, SHOT_VOICES } from '../client/src/audio/synth/weapons.js';
 import { friedlander, nWave, reflectionField, spread } from '../client/src/audio/synth/blast.js';
 import { outdoorIr, indoorIr } from '../client/src/audio/synth/ir.js';
-import { WEAPON_LEVEL, KNIFE_STAB_THRUST } from '../client/src/audio/mix.js';
+import { WEAPON_LEVEL, KNIFE_STAB_THRUST, KNIFE_SWING_CUT } from '../client/src/audio/mix.js';
 
 const catalogue = buildCatalogue();
 const byId = new Map(catalogue.map((e) => [e.id, e]));
@@ -523,7 +523,9 @@ test('the knife: a draw, a stab, three surfaces and a miss, short and never abov
   assert.ok(d['knife:stab'].centroidHz < d.swing.centroidHz * 0.6, `stab ${Math.round(d['knife:stab'].centroidHz)} Hz against the swing's ${Math.round(d.swing.centroidHz)}`);
   assert.ok(d['knife:stab'].low > d.swing.low * 2, `stab ${(d['knife:stab'].low * 100).toFixed(0)}% below 1 kHz against ${(d.swing.low * 100).toFixed(0)}%`);
   assert.ok(Math.abs(d['knife:stab'].at - KNIFE_STAB_THRUST) < 0.02, `the thrust peaks at ${(d['knife:stab'].at * 1000).toFixed(0)} ms, not ${KNIFE_STAB_THRUST * 1000}`);
-  // the miss is a tail: loudest early and falling away, where the swing builds to its cut; and quieter
+  // the miss is a tail: loudest early and falling away, where the swing builds to its cut (at
+  // KNIFE_SWING_CUT, where the wiring hands over to the tail); and quieter
+  assert.ok(Math.abs(d.swing.at - KNIFE_SWING_CUT) < 0.02, `the swing's cut is at ${(d.swing.at * 1000).toFixed(0)} ms, not ${KNIFE_SWING_CUT * 1000}`);
   assert.ok(d['knife:miss'].at < d.swing.at * 0.5, `the miss is loudest at ${(d['knife:miss'].at * 1000).toFixed(0)} ms, the swing at ${(d.swing.at * 1000).toFixed(0)}`);
   assert.ok(mean(takes('knife:miss'), loudness) < swingLoud - 2, 'a tail sits under the swing');
 });

@@ -9,7 +9,7 @@ import { heldGunDef } from '../../../shared/playerState.js';
 import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import {
-  KNIFE_STAB_THRUST, SHELL_MAX_PER_SECOND, SHELL_REMOTE_RANGE, SPEED_OF_SOUND, STEP_KIND, explosionLayers, footstepClass, groundKind,
+  KNIFE_STAB_THRUST, KNIFE_SWING_CUT, SHELL_MAX_PER_SECOND, SHELL_REMOTE_RANGE, SPEED_OF_SOUND, STEP_KIND, explosionLayers, footstepClass, groundKind,
   groundKindOfSurface, handlingFamily, knifeImpact, reloadTimeline, shellDelay, shellShock,
 } from './mix.js';
 import { GROUP } from './player.js';
@@ -17,12 +17,11 @@ import { GROUP } from './player.js';
 const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
 const MAX_IMPACTS_PER_SHOT = 3;
 const EYE_TO_FEET = 1.55;
+const STAB_STRIKE = meleeParams(MELEE_KIND.STAB).strikeDelay;
 /** The local stab's thrust is held through the wind-up so that its peak meets the strike. */
-const STAB_LEAD = meleeParams(MELEE_KIND.STAB).strikeDelay - KNIFE_STAB_THRUST;
+const STAB_LEAD = STAB_STRIKE - KNIFE_STAB_THRUST;
 /** Seconds after another player's swing starts sounding (its strike) that what the blade met is heard. */
 const REMOTE_HIT_DELAY = 0.06;
-/** Another player's miss: the tail follows the swing's cut. */
-const REMOTE_MISS_DELAY = 0.1;
 /** The local player's knife kill: a lower, quieter second push of the blade under the flesh hit. */
 const KILL_ACCENT = { gain: 0.5, rate: 0.62, delay: 0.035 };
 
@@ -105,6 +104,7 @@ export function createWiring(deps) {
 
   let lastShellAt = 0;
   let lastKillAt = -10;
+  let swingAt = -10; // when the local player's last swing started (deps.now())
   let nextMedalAt = 0;
   let localStepCount = 0;
   let insertAt = 0; // seconds into the local reload at which the ammo went in
@@ -258,6 +258,7 @@ export function createWiring(deps) {
   // strike, so the predicted 'strike' adds nothing and no outcome is ever heard twice.
   on(EV.LOCAL_MELEE, (ev) => {
     if (ev.stage !== 'start') return;
+    swingAt = deps.now();
     if (ev.kind === MELEE_KIND.STAB) player.flat(sounds.stab, 1, 1, STAB_LEAD, GROUP.MELEE_LOCAL);
     else player.flat(sounds.swing);
   });
@@ -279,14 +280,18 @@ export function createWiring(deps) {
       gain = k.gain;
       rate = k.rate;
     }
+    const stab = ev.kind === MELEE_KIND.STAB;
     if (ev.local) {
-      player.flat(hitRec, gain, rate);
+      // A miss's tail takes over from the swing's cut (the stab's strike), measured from the
+      // swing's start: on time when the answer comes at once (offline, LAN), at once when it is later.
+      const late = ev.hit === HIT_KIND.NONE ? Math.max(0, swingAt + (stab ? STAB_STRIKE : KNIFE_SWING_CUT) - deps.now()) : 0;
+      player.flat(hitRec, gain, rate, late);
       if (ev.kill && ev.hit === HIT_KIND.PLAYER) player.flat(sounds.knifeFlesh, KILL_ACCENT.gain, KILL_ACCENT.rate, KILL_ACCENT.delay);
     } else {
-      // Another player's strike: its swing where it stands (its own thrust for a stab), then what it met.
-      const stab = ev.kind === MELEE_KIND.STAB;
+      // Another player's strike: its swing where it stands (its own thrust for a stab), sounding from
+      // the strike, then what it met (on the thrust for a stab), or the tail of a miss from the cut.
       player.at(stab ? sounds.stab : sounds.swing, ev.x, ev.y, ev.z);
-      const late = ev.hit === HIT_KIND.NONE ? REMOTE_MISS_DELAY : stab ? KNIFE_STAB_THRUST : REMOTE_HIT_DELAY;
+      const late = stab ? KNIFE_STAB_THRUST : ev.hit === HIT_KIND.NONE ? KNIFE_SWING_CUT : REMOTE_HIT_DELAY;
       player.at(hitRec, ev.x, ev.y, ev.z, gain, rate, late);
     }
   });

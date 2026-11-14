@@ -354,6 +354,11 @@ export function knifeImpact(surfaceId) {
  * wind-up and starts this long before the strike (wiring.js).
  */
 export const KNIFE_STAB_THRUST = 0.075;
+/**
+ * Seconds into `knife:swing` at which it is loudest (the cut). A miss's airy tail takes over from
+ * there, so that it follows the swing instead of hiding under its peak (wiring.js).
+ */
+export const KNIFE_SWING_CUT = 0.14;
 
 /** Level and playback rate of a footstep by movement kind. */
 export const STEP_KIND = Object.freeze({
