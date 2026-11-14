@@ -116,6 +116,11 @@
 .hud-key.is-unbound {
   visibility: hidden;
 }
+/* In a one-line hint the cap leaves the line altogether, so the words start where the cap was. */
+.hud-death__loadout .hud-key.is-unbound,
+.hud-pre__hint .hud-key.is-unbound {
+  display: none;
+}
 .hud-tag {
   display: inline-block;
   padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 6) calc(var(--hud-px) * 2) calc(var(--hud-px) * 7);

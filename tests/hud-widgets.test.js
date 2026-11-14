@@ -672,6 +672,65 @@ test('death card: killer, weapon, their health, respawn countdown; the loadout k
   h.ok();
 });
 
+test('loadout hints follow the binding: an unbound loadout shows no key cap, and both lines still read', opts, () => {
+  const h = harness();
+  const preHint = () => h.dom.textOf(h.el('hud-pre__hint'));
+  const preCap = () => h.el('hud-pre__hint').querySelectorAll('.hud-key')[0];
+  const deathButton = () => h.dom.textOf(h.el('hud-death__loadout'));
+  const deathCap = () => h.el('hud-death__loadout').querySelectorAll('.hud-key')[0];
+  const phase = (p, state) => {
+    h.env.appState = state;
+    h.game.phase = p;
+    h.frames(1);
+  };
+  const die = () => {
+    h.game.view.alive = false;
+    h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 3000 };
+    h.frames(1);
+    assert.ok(h.has('hud-death', 'is-on'));
+  };
+  const respawn = () => {
+    h.game.view.alive = true;
+    h.game.death = null;
+    h.frames(1);
+  };
+  // No bindings to ask (previews, mocks): the default L.
+  phase(PHASE.PREROUND, 'preround');
+  assert.equal(preHint(), 'L Change loadout');
+  phase(PHASE.LIVE, 'live');
+  die();
+  assert.equal(deathButton(), 'L Change loadout');
+  respawn();
+  // The player's own key.
+  const keys = { loadout: 'K' };
+  h.ctx.input.keyFor = (action) => keys[action] ?? '';
+  phase(PHASE.PREROUND, 'preround');
+  assert.equal(preHint(), 'K Change loadout');
+  assert.ok(!preCap().classList.contains('is-unbound'));
+  // × removed it: no cap, and the pre-round line says where the loadout still is. A change of the
+  // bindings is picked up at once, not at the next phase.
+  keys.loadout = '';
+  h.emit(EV.SETTINGS_CHANGED, { key: 'bindings', value: {} });
+  h.frames(1);
+  assert.equal(preHint(), 'Change loadout from the pause menu');
+  assert.ok(preCap().classList.contains('is-unbound'), 'no key cap');
+  // The death card's line is a button: it reads "Change loadout" and still opens the panel.
+  phase(PHASE.LIVE, 'live');
+  die();
+  assert.equal(deathButton(), 'Change loadout');
+  assert.ok(deathCap().classList.contains('is-unbound'), 'no key cap');
+  const opened = h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length;
+  h.el('hud-death__loadout').fire('click');
+  assert.equal(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length, opened + 1);
+  // Bound again: the cap is back on the next death.
+  respawn();
+  keys.loadout = 'K';
+  die();
+  assert.equal(deathButton(), 'K Change loadout');
+  assert.ok(!deathCap().classList.contains('is-unbound'));
+  h.ok();
+});
+
 test('chat: Enter opens all, Y opens team; Enter sends, Esc cancels, keys never reach core', opts, () => {
   const h = harness();
   const input = h.el('hud-chat__input');

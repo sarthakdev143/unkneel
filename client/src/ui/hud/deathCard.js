@@ -5,7 +5,7 @@
 import { EV } from '../../../../shared/events.js';
 import { HEALTH_MAX, RESPAWN_DELAY } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
-import { h, textCell, intCell, flag, scaleCell, pulse } from './util.js';
+import { h, textCell, intCell, flag, scaleCell, pulse, boundKey } from './util.js';
 import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
 
 const RESPAWN_MS = RESPAWN_DELAY * 1000;
@@ -40,6 +40,8 @@ export function createDeathCard(hud) {
   button.type = 'button';
   button.tabIndex = -1;
   const loadoutKey = h('span', 'hud-key', button, 'L');
+  // No key bound to the loadout: no cap; the button still reads (and works as) Change loadout.
+  const setLoadoutUnbound = flag(loadoutKey, 'is-unbound');
   h('span', null, button, 'Change loadout');
   const nextEl = h('span', 'hud-death__next', foot);
   // Unlocked while dead: the full-screen resume prompt stays off (it would cover the card), so
@@ -110,7 +112,9 @@ export function createDeathCard(hud) {
       setUnlocked(!S.alive && S.mode === 'ui');
       if (setOn(on) && on) {
         enter.play();
-        loadoutKey.textContent = hud.ctx?.input?.keyFor?.('loadout') || 'L';
+        const key = boundKey(hud.ctx, 'loadout', 'L');
+        loadoutKey.textContent = key;
+        setLoadoutUnbound(key === '');
       }
       if (!on) {
         lastRespawnAt = -1;

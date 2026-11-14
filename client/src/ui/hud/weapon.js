@@ -5,7 +5,7 @@
 // and their warnings are left out, the carried guns and the grenades stay.
 
 import { WEAPONS, EQUIPMENT, LETHAL_ID, MELEE } from '../../../../shared/weapons.js';
-import { h, textCell, intCell, flag, scaleCell, pulse, strCache } from './util.js';
+import { h, textCell, intCell, flag, scaleCell, pulse, strCache, boundKey } from './util.js';
 import { createGlyph, setGlyph } from './glyphs.js';
 import { KNIFE_SLOT } from '../../../../shared/constants.js';
 
@@ -93,10 +93,7 @@ export function createWeapon(hud) {
    * Key labels follow the player's bindings: '' (no cap) for an action with no key. The default key
    * is shown only where there are no bindings to ask (previews and mocks without keyFor).
    */
-  const keyOf = (action, fallback) => {
-    const input = hud.ctx?.input;
-    return typeof input?.keyFor === 'function' ? input.keyFor(action) : fallback;
-  };
+  const keyOf = (action, fallback) => boundKey(hud.ctx, action, fallback);
 
   const setHidden = flag(el, 'is-hidden', true);
   const setName = textCell(nameEl);

@@ -7,6 +7,18 @@ export const SVG_NS = 'http://www.w3.org/2000/svg';
 const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
+ * The key label a HUD hint shows for `action`: the player's own binding, '' when the action has no
+ * key (no key cap then: `.hud-key.is-unbound`), and `fallback` only where there are no bindings to
+ * ask (previews and mocks without ctx.input.keyFor).
+ * @param {any} ctx @param {string} action @param {string} fallback
+ * @returns {string}
+ */
+export function boundKey(ctx, action, fallback) {
+  const input = ctx?.input;
+  return typeof input?.keyFor === 'function' ? input.keyFor(action) : fallback;
+}
+
+/**
  * @param {string} tag @param {string} [className] @param {Element|null} [parent] @param {string} [text]
  * @returns {HTMLElement}
  */

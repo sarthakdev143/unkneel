@@ -4,7 +4,7 @@
 
 import { EV } from '../../../../shared/events.js';
 import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES, MODE_NAMES } from '../../../../shared/constants.js';
-import { h, textCell, intCell, flag, variant, pulse } from './util.js';
+import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
 import { createGlyph } from './glyphs.js';
 
 const ENTER = [{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }];
@@ -51,7 +51,9 @@ export function createStatus(hud) {
   const countEl = h('span', 'hud-pre__num', countWrap);
   const loadout = h('div', 'hud-pre__hint', lower);
   const loadoutKey = h('span', 'hud-key', loadout, 'L');
-  h('span', null, loadout, 'Change loadout');
+  const loadoutLabel = h('span', null, loadout, 'Change loadout');
+  // No key bound to the loadout: no cap, and the line says where the loadout still is.
+  const setLoadoutUnbound = flag(loadoutKey, 'is-unbound');
   const setKicker = textCell(kicker);
   const setTeam = textCell(teamEl);
   const setTerms = textCell(termsEl);
@@ -147,6 +149,10 @@ export function createStatus(hud) {
     liveShownFor = id;
     show('Match live', match ? `First to ${match.scoreLimit} kills` : '', 'is-accent', 2600);
   }
+  // A key rebound or removed in Controls (the pause menu works during the pre-round): read it again.
+  hud.on(EV.SETTINGS_CHANGED, (p) => {
+    if (p && p.key === 'bindings') lastKeyPhase = -1;
+  });
   hud.on(EV.PHASE_CHANGED, (p) => {
     if (p.phase === PHASE.LIVE && p.prev === PHASE.PREROUND) announceLive();
   });
@@ -170,7 +176,10 @@ export function createStatus(hud) {
     update(S) {
       if (S.phase !== lastKeyPhase) {
         lastKeyPhase = S.phase;
-        loadoutKey.textContent = hud.ctx?.input?.keyFor?.('loadout') || 'L';
+        const key = boundKey(hud.ctx, 'loadout', 'L');
+        loadoutKey.textContent = key;
+        setLoadoutUnbound(key === '');
+        loadoutLabel.textContent = key === '' ? 'Change loadout from the pause menu' : 'Change loadout';
       }
       // Status line: WAITING FOR PLAYERS holds while the phase is LOADING; anything else times out.
       if (S.phase === PHASE.LOADING) {
