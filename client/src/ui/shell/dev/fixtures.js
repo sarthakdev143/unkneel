@@ -3,7 +3,7 @@
 // panel can be shown and exercised in the asset viewer without a server.
 
 import { EV } from '../../../../../shared/events.js';
-import { TEAM, PHASE, POSTMATCH_MS } from '../../../../../shared/constants.js';
+import { TEAM, PHASE, POSTMATCH_MS, POSTMATCH_PUBLIC_MS } from '../../../../../shared/constants.js';
 import { applyRoomSettings } from '../../../../../shared/protocol.js';
 import { sanitizeLoadout, botLoadout } from '../../../../../shared/loadouts.js';
 import { bindingConflicts } from '../../../core/bindings.js';
@@ -128,14 +128,14 @@ function buildResult(room, opts) {
     rows,
     mvpId: rows[0].id,
     durationMs: draw ? room.settings.timeLimit * 60000 : 512000,
-    returnAt: Date.now() + POSTMATCH_MS,
+    returnAt: Date.now() + (room.settings.isPublic ? POSTMATCH_PUBLIC_MS : POSTMATCH_MS),
   };
 }
 
 /**
  * @param {any} stage the viewer stage handed to `build`
  * @param {{mode?: 'tdm'|'ffa', host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean,
- *   profile?: object|null, progress?: object|null, config?: object|null, isPublic?: boolean}} [opts] profile / progress / config:
+ *   profile?: object|null, progress?: object|null, config?: object|null, isPublic?: boolean, uiSeek?: string|null}} [opts] profile / progress / config:
  *   what the account getters answer (makeProfile / makeProgress / DEMO_CONFIG; null = none)
  */
 export function createFixture(stage, opts = {}) {
@@ -250,7 +250,8 @@ export function createFixture(stage, opts = {}) {
   const ctx = {
     ...base,
     app: { getState: () => appState, getPrevState: () => 'boot', isInMatch: () => ['loading', 'preround', 'live', 'postmatch'].includes(appState), getLoadedMapId: () => 'drydock', loadWorld: () => Promise.resolve(false), version: 'viewer' },
-    params: { ...base.params, room: opts.room || null, offline: false, autoplay: false, nohud: false },
+    // uiSeek (fixtures only): freezes the post-match sequence at that instant (see screenPostmatch.js).
+    params: { ...base.params, room: opts.room || null, offline: false, autoplay: false, nohud: false, uiSeek: opts.uiSeek ?? null },
     dom: { ...base.dom, shell: stage.overlay, overlay: stage.overlay },
     input: {
       ...base.input,
@@ -410,7 +411,8 @@ function xpLines({ kills, assists, won, firstOfDay, streakDays, challenges, bots
   if (firstOfDay && !botsOnly) lines.push({ key: 'firstOfDay', label: 'First match of the day', count: 1, xp: 750, held: false });
   if (streakDays >= 2 && firstOfDay && !botsOnly) lines.push({ key: 'streak', label: `Streak day ${streakDays}`, count: streakDays, xp: Math.min(600, 100 * (streakDays - 1)), held: false });
   if (!botsOnly) for (const c of challenges) if (c.done && c.before < c.target) lines.push({ key: 'challenge', label: c.label, count: 1, xp: c.xp, held });
-  return lines;
+  // As the server: a line that earned nothing is not sent.
+  return lines.filter((l) => l.xp > 0);
 }
 
 /**

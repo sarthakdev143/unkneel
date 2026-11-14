@@ -11,7 +11,8 @@ import { EV } from '../../../../shared/events.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { createShell } from './index.js';
-import { createFixture, makeProfile, DEMO_CONFIG } from './dev/fixtures.js';
+import { createFixture, makeProfile, makeProgress, DEMO_CONFIG } from './dev/fixtures.js';
+import { buildTimeline } from './rewardTimeline.js';
 import { h } from './dom.js';
 import { kicker } from './frame.js';
 import { uiScale, unlockState } from './model.js';
@@ -36,10 +37,19 @@ const VIEWS = {
   loading: { state: 'loading', progress: 0.64 },
   'loading:ffa': { state: 'loading', mode: 'ffa', progress: 0.27 },
   'loading:testrange': { state: 'loading', map: 'testrange', progress: 0.64 },
-  postmatch: { state: 'postmatch', outcome: 'victory' },
-  'postmatch:defeat': { state: 'postmatch', outcome: 'defeat' },
-  'postmatch:draw': { state: 'postmatch', outcome: 'draw' },
-  'postmatch:ffa': { state: 'postmatch', mode: 'ffa', outcome: 'defeat' },
+  // post-match: `progress` is makeProgress options (null = none came); `seek` the frozen instant (uiSeek)
+  postmatch: { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end' },
+  'postmatch:mid': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: '1500' },
+  'postmatch:burst': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'burst' },
+  'postmatch:defeat': { state: 'postmatch', outcome: 'defeat', progress: { won: false, kills: 14, assists: 5, frac: 0.2, challenges: [[0, 9, 23]] }, seek: 'end' },
+  'postmatch:draw': { state: 'postmatch', outcome: 'draw', progress: { won: false, kills: 19, assists: 4, frac: 0.3, firstOfDay: false, challenges: [[0, 4, 23]] }, seek: 'end' },
+  'postmatch:ffa': { state: 'postmatch', mode: 'ffa', outcome: 'defeat', progress: { won: false, kills: 12, assists: 0, frac: 0.55, firstOfDay: false, challenges: [] }, seek: 'end' },
+  'postmatch:guest': { state: 'postmatch', outcome: 'victory', progress: { kind: 'guest', level: 2, frac: 0.4, kills: 9, assists: 3, streakDays: 1, challenges: [[0, 17, 25], [2, 1, 2]] }, profile: { kind: 'guest', level: 4, heldXp: 1400 }, seek: 'end' },
+  'postmatch:requeue': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end+3000' },
+  'postmatch:private': { state: 'postmatch', outcome: 'defeat', host: false, progress: { won: false, kills: 14, assists: 5, frac: 0.2, challenges: [[0, 9, 23]] }, seek: 'end' },
+  'postmatch:norewards': { state: 'postmatch', outcome: 'victory', progress: null, seek: 'end' },
+  'postmatch:big': { state: 'postmatch', outcome: 'victory', progress: { level: 1, frac: 0, kills: 24, assists: 6, challenges: [[0, 17, 25], [1, 3, 8]] }, seek: 'end' },
+  'postmatch:botsonly': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { botsOnly: true, kills: 31, assists: 4, frac: 0.7, challenges: [] }, seek: 'end' },
   disconnected: { state: 'disconnected' },
   'disconnected:version': { state: 'disconnected', version: true },
   loadout: { state: 'menu', panel: 'loadout' },
@@ -131,7 +141,14 @@ export const previews = {
       const account = {};
       if (view.profile !== undefined) account.profile = view.profile === null ? null : makeProfile(view.profile);
       if (view.config !== undefined) account.config = view.config === null ? null : { ...DEMO_CONFIG, ...view.config };
-      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, ...account });
+      if (view.progress !== undefined) account.progress = view.progress === null ? null : makeProgress(view.progress);
+      // `burst`: just under half way into the first level-up burst.
+      let seek = stage.params.get('uiSeek') ?? view.seek ?? null;
+      if (seek === 'burst' && account.progress) {
+        const b = buildTimeline(account.progress).steps.find((s) => s.kind === 'burst');
+        seek = b ? String(Math.round(b.at + b.dur * 0.45)) : 'end';
+      }
+      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, isPublic: view.isPublic, uiSeek: seek, ...account });
       const ctx = fixture.ctx;
       ctx.settings.set('callsign', view.callsign === undefined ? 'Vik' : view.callsign);
       if (view.map) fixture.room.settings.mapId = view.map;
