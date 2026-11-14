@@ -3533,7 +3533,9 @@ setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for t
      // (the HUD's own formula): a second render of `scene` alone (never viewScene) into a square target of the scene target's format,
      // from `camera`'s pose at the FOV that keeps fovDeg's focal on screen, composited after the first-person layer. The picture sits on
      // the buffer's pixel grid (an even span of buffer pixels around the pixel corner nearest the centre: at full resolution every pixel
-     // samples one texel centre); its resolution is that span × the preset's lens scale (low and medium below 1, high and ultra 1)
+     // samples one texel centre); its resolution is that span × the preset's lens scale (low and medium below 1, high and ultra 1).
+     // While the lens is fully up (amount >= 1) the sun shadow map refreshes at half the preset's rate, back to full rate the frame
+     // the amount drops below 1
 screenFx: {
   pulseDamage(amount)            // 0..1 red vignette pulse, decays in ~0.6 s
   setDamage(level)               // 0..1 persistent vignette (low health)
@@ -3549,7 +3551,8 @@ update(dt, frame) ;  render(dt, frame)
 precompile(object3d) -> Promise<void>               // compile shaders off the critical path
 getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio, lensCalls, lensTriangles }
      // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately, and so is
-     // the scope lens's world pass (lensCalls / lensTriangles, 0 without a lens; its masks and composite are not counted)
+     // the scope lens's world pass (lensCalls / lensTriangles, 0 without a lens; its masks and composite are not counted).
+     // shadowCalls / shadowTriangles are 0 on a frame whose shadow refresh a fully raised lens held back
 getMaxAnisotropy() -> number
 project(x, y, z, out: {x, y, behind}) -> out        // world -> CSS pixels of the canvas
 setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)

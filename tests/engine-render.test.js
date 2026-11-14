@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { MAP_ACTIVE_LIGHTS } from '../shared/constants.js';
-import { QUALITY, DETAIL, classifyGpu, createGovernor, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor } from '../client/src/render/quality.js';
+import { QUALITY, DETAIL, classifyGpu, createGovernor, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor, createShadowClock, SHADOW } from '../client/src/render/quality.js';
 import { createScreenFx } from '../client/src/render/screenFx.js';
 import { createShadowRig, SHADOW_EXTENT } from '../client/src/render/shadowRig.js';
 import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/src/render/lightPool.js';
@@ -487,6 +487,40 @@ test('scope lens: an armed lens is drawn once, then forgotten', () => {
   lens.arm(1, 7);
   lens.arm(0, 7);
   assert.equal(lens.take(), null, 'and a later "no lens" wins too');
+  // engine.update looks at the coming lens (the shadow clock) without taking it.
+  assert.equal(lens.peek(), null);
+  lens.arm(1, 7);
+  assert.deepEqual(lens.peek(), { amount: 1, fov: 7 });
+  assert.deepEqual(lens.peek(), { amount: 1, fov: 7 }, 'a look takes nothing');
+  assert.deepEqual(lens.take(), { amount: 1, fov: 7 });
+  assert.equal(lens.peek(), null, 'gone once taken');
+});
+
+test('shadows: half rate while the scope lens is fully up; the preset\'s own rate otherwise, from the frame it drops', () => {
+  const R = SHADOW.REFRESH;
+  const H = SHADOW.HELD;
+  const I = SHADOW.IDLE;
+  const run = (clock, every, amounts) => amounts.map((a) => clock.tick(every, a));
+  // Medium and up (every frame): fully scoped, every other frame; the frames between are held, not idle.
+  const clock = createShadowClock();
+  const scoped = run(clock, 1, [1, 1, 1, 1, 1, 1]);
+  assert.equal(scoped.filter((s) => s === R).length, 3);
+  for (let i = 1; i < scoped.length; i++) assert.notEqual(scoped[i], scoped[i - 1], `frame ${i}: alternating`);
+  assert.ok(scoped.every((s) => s === R || s === H));
+  // Fading in or out, unscoped, or dead (the rig arms no lens: amount 0): every frame.
+  for (const amounts of [[0.99, 0.99, 0.99, 0.99], [0, 0, 0, 0], [NaN, undefined, null, -1]]) {
+    assert.deepEqual(run(createShadowClock(), 1, amounts), [R, R, R, R], String(amounts));
+  }
+  // Back at full rate on the very frame the lens drops below 1, whatever the parity.
+  for (const lead of [1, 2]) {
+    const c = createShadowClock();
+    run(c, 1, Array(lead).fill(1));
+    assert.deepEqual(run(c, 1, [0.9, 0.9]), [R, R], `after ${lead} scoped frame(s)`);
+  }
+  // Low (every third frame): every sixth while fully scoped, the due frames between held.
+  const low = createShadowClock();
+  assert.deepEqual(run(low, 3, [0, 0, 0, 0, 0, 0]), [I, I, R, I, I, R]);
+  assert.deepEqual(run(low, 3, Array(12).fill(1)), [I, I, H, I, I, R, I, I, H, I, I, R]);
 });
 
 /** A renderer that only records what it is asked to draw: each render() costs 1 call and 1 triangle, the world 40 and 9000. */

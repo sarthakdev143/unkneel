@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { DEFAULT_LIGHTING } from '../../../shared/maps/builder.js';
-import { QUALITY, DETAIL, QUALITY_PRESETS, classifyGpu, createGovernor, pixelRatioCap, sharpenFor } from './quality.js';
+import { QUALITY, DETAIL, QUALITY_PRESETS, SHADOW, classifyGpu, createGovernor, createShadowClock, pixelRatioCap, sharpenFor } from './quality.js';
 import { createSky } from './sky.js';
 import { createShadowRig } from './shadowRig.js';
 import { createLightPool } from './lightPool.js';
@@ -59,8 +59,10 @@ export function createEngine() {
   let height = 1;
   let contextLost = false;
   let restorePending = false;
-  let frameCount = 0;
+  const shadowClock = createShadowClock();
   let shadowThisFrame = true;
+  /** This frame's shadow refresh was due but held back by a fully raised scope lens: its stats read 0. */
+  let shadowHeld = false;
   let dprPoll = 0;
   let lastDpr = 1;
   let gpuName = '';
@@ -383,8 +385,12 @@ export function createEngine() {
       // below, and project() until the end of the frame, sees this frame's pose.
       camera.updateMatrixWorld();
       sky.follow(camera);
-      frameCount += 1;
-      shadowThisFrame = frameCount % DETAIL[presetName].shadowEvery === 0 || renderer.shadowMap.needsUpdate;
+      // The rig armed this frame's lens in step 3. Fully raised, it costs a second world pass, and
+      // the sun shadows refresh at half rate until it drops below 1.
+      const coming = lensArm.peek();
+      const shadow = shadowClock.tick(DETAIL[presetName].shadowEvery, coming ? coming.amount : 0);
+      shadowThisFrame = shadow === SHADOW.REFRESH || renderer.shadowMap.needsUpdate;
+      shadowHeld = shadow === SHADOW.HELD && !shadowThisFrame;
       if (shadowThisFrame) {
         shadowRig.follow(camera);
         renderer.shadowMap.needsUpdate = true;
@@ -453,6 +459,10 @@ export function createEngine() {
       if (shadowPass) {
         stats.shadowCalls = probeCalls - maskCalls;
         stats.shadowTriangles = probeTriangles - maskTriangles;
+      } else if (shadowHeld) {
+        // Held back by the scope lens: no shadow pass was drawn this frame, and the stats say so.
+        stats.shadowCalls = 0;
+        stats.shadowTriangles = 0;
       }
       stats.drawCalls = info.render.calls - probeCalls;
       stats.triangles = info.render.triangles - probeTriangles;

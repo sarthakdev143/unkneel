@@ -60,7 +60,7 @@ export function lensTargetSize(radiusCss, pixelRatio, maxSize, scale = 1) {
 
 /**
  * The lens armed for the next render: `arm` (engine.setScopeLens) replaces whatever was armed,
- * `take` (engine.render) hands it over once. No lens for an amount that is not a positive number
+ * `take` (engine.render) hands it over once, `peek` only looks. No lens for an amount that is not a positive number
  * or a FOV that is not finite. Allocates nothing: `take` returns the same object every time.
  */
 export function createLensArm() {
@@ -78,6 +78,8 @@ export function createLensArm() {
       armed = false;
       return lens;
     },
+    /** The lens armed for the coming render, without taking it (engine.update's shadow clock). */
+    peek: () => (armed ? lens : null),
   };
 }
 

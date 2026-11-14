@@ -64,6 +64,27 @@ export function classifyGpu(gpu) {
 
 export { createGovernor, PIXEL_RATIO_MIN } from './governor.js';
 
+/** What the shadow clock makes of a frame: no refresh due, refresh, or due but held back by a scope lens. */
+export const SHADOW = Object.freeze({ IDLE: 0, REFRESH: 1, HELD: 2 });
+
+/**
+ * The sun shadow map's refresh schedule (engine.update): every `every` frames (DETAIL.shadowEvery),
+ * and half as often while a scope lens is fully up (`lensAmount >= 1`), when the lens's second world
+ * pass is drawn. The frame the lens drops below 1 is back on the preset's own schedule.
+ */
+export function createShadowClock() {
+  let frame = 0;
+  return {
+    /** @param {number} every @param {number} lensAmount this frame's scope lens (0 without one) */
+    tick(every, lensAmount) {
+      frame += 1;
+      const n = Math.max(1, Math.floor(every) || 1);
+      if (frame % n !== 0) return SHADOW.IDLE;
+      return lensAmount >= 1 && frame % (2 * n) !== 0 ? SHADOW.HELD : SHADOW.REFRESH;
+    },
+  };
+}
+
 /**
  * The largest pixel ratio the display and the preset allow, further limited so
  * the drawing buffer never exceeds `maxPixels` (a 4K frame by default) or the
