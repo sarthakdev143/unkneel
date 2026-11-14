@@ -90,6 +90,8 @@ export const PLAYER_STATE_FIELDS = Object.freeze([
   ['cookTimer', 'n', 0],
   ['meleeTimer', 'n', 0],
   ['meleeKind', 'n', MELEE_KIND.QUICK],
+  // A melee press made during the cooldown, after the strike: 0 none, else MELEE_KIND + 1 (CONTRACT 5.3 rule 3).
+  ['meleeBuffer', 'n', 0],
 ]);
 
 /** @param {number} [id] @returns {PlayerState} a dead, zeroed state with the default loadout */
@@ -234,6 +236,7 @@ export function killPlayerState(s) {
   s.cookTimer = 0;
   s.meleeTimer = 0;
   s.meleeKind = MELEE_KIND.QUICK;
+  s.meleeBuffer = 0;
   return s;
 }
 

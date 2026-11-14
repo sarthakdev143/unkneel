@@ -697,18 +697,22 @@ test('melee: strike after strikeDelay, hands busy for swingTime, cooldown, abort
   a.cmd.slot = 0;
   a.step(0, 1);
   assert.ok(!isMeleeSwinging(a.state), `the swing lasts ${MELEE.swingTime} s`);
-  // The hands are free again, but the knife is still cooling down.
+  // The hands are free again, but the knife is still cooling down: a V now starts nothing yet. It is
+  // remembered (the melee press buffer) and swings on the very tick the cooldown ends.
   a.step(MELEE_BTN, 1);
   assert.ok(!a.out.meleeStart);
+  assert.equal(a.state.meleeBuffer, MELEE_KIND.QUICK + 1, 'the V is remembered');
   a.step(0, ticks(MELEE.cooldown) - swing - 2);
-  assert.ok(a.state.meleeTimer > 0);
+  assert.ok(a.state.meleeTimer > 0 && a.count('meleeStart') === 1);
   a.step(0, 1);
-  assert.equal(a.state.meleeTimer, 0, `cooldown ${MELEE.cooldown} s`);
-  a.step(MELEE_BTN, 1);
-  assert.ok(a.out.meleeStart);
-  assert.equal(a.count('meleeStart'), 2);
+  assert.ok(a.out.meleeStart && a.state.meleeTimer === MELEE.cooldown && a.state.meleeBuffer === 0, `the remembered V swings as the ${MELEE.cooldown} s cooldown ends`);
+  assert.deepEqual(a.when('meleeStart', t), [ticks(MELEE.cooldown)]);
   a.step(0, 60);
   assert.equal(a.count('meleeStrike'), 2);
+  assert.equal(a.state.meleeTimer, 0);
+  a.step(MELEE_BTN, 1);
+  assert.ok(a.out.meleeStart, 'a V after the cooldown swings at once');
+  assert.equal(a.count('meleeStart'), 3);
   // Not while holstering; allowed while the new weapon is still coming up.
   const b = actor('kr7');
   b.cmd.slot = 1;
@@ -809,25 +813,28 @@ test('on the knife, fire is a slash and ADS a stab; each strikes once at its str
   const slash = meleeParams(MELEE_KIND.SLASH);
   const stab = meleeParams(MELEE_KIND.STAB);
   const b = drawKnife(actor('kr7'));
+  const tb = b.tick;
   b.step(FIRE, 1);
   b.step(0, ticks(slash.cooldown) - 2);
   b.step(ADS, 1);
-  assert.ok(!b.out.meleeStart, 'still cooling down from the slash');
+  assert.ok(!b.out.meleeStart, 'still cooling down from the slash: the stab waits');
   b.step(0, 1);
-  b.step(ADS, 1);
-  assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.STAB, 'the stab follows the slash cooldown');
+  assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.STAB, 'the stab starts as the slash cooldown ends');
   b.step(0, ticks(stab.cooldown) - 2);
   b.step(FIRE, 1);
-  assert.ok(!b.out.meleeStart, 'still cooling down from the stab');
-  // FIRE and ADS pressed on the same tick: fire wins (the slash).
+  assert.ok(!b.out.meleeStart, 'still cooling down from the stab: the slash waits');
   b.step(0, 1);
+  assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.SLASH, 'the slash starts as the stab cooldown ends');
+  assert.deepEqual(b.when('meleeStart', tb), [1, 1 + ticks(slash.cooldown), 1 + ticks(slash.cooldown) + ticks(stab.cooldown)]);
+  // FIRE and ADS pressed on the same tick: fire wins (the slash).
+  b.step(0, ticks(slash.cooldown));
   b.step(FIRE | ADS, 1);
   assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.SLASH);
 });
 
 test('the slash-to-stab unlock tick: blocked one tick before the cooldown ends, allowed on the tick it ends', { skip }, () => {
   // The slash starts on tick 0 and its cooldown ends on tick `ticks(cooldown)` (30): ADS pressed on tick 29
-  // is still blocked, on tick 30 it starts the stab. (The test above brackets it at 29 and 31.)
+  // is still blocked (it is remembered and starts the stab on tick 30), on tick 30 it starts the stab.
   const slash = meleeParams(MELEE_KIND.SLASH);
   const n = ticks(slash.cooldown);
   const at = (tick) => {
@@ -838,7 +845,10 @@ test('the slash-to-stab unlock tick: blocked one tick before the cooldown ends, 
     return b;
   };
   assert.equal(n, 30);
-  assert.ok(!at(n - 1).out.meleeStart, `ADS on tick ${n - 1} is blocked`);
+  const early = at(n - 1);
+  assert.ok(!early.out.meleeStart && early.state.meleeBuffer === MELEE_KIND.STAB + 1, `ADS on tick ${n - 1} is blocked, and remembered`);
+  early.step(0, 1);
+  assert.ok(early.out.meleeStart && early.state.meleeKind === MELEE_KIND.STAB, `so the stab still starts on tick ${n}`);
   const unlocked = at(n);
   assert.ok(unlocked.out.meleeStart && unlocked.state.meleeKind === MELEE_KIND.STAB, `ADS on tick ${n} starts the stab`);
 });
@@ -885,14 +895,19 @@ test('on the knife, FIRE held repeats the slash: each next one starts on the tic
   b.step(FIRE | ADS, gap - 1);
   b.step(FIRE | ADS | MELEE_BTN, 1);
   assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.QUICK, 'a V press on the tick the slash cooldown ends');
-  // Melee presses are not buffered: an ADS press during the cooldown (FIRE held) is dropped, and
-  // the held FIRE's slash follows when the cooldown ends.
+  // A press during the cooldown (after the strike) is remembered, and it beats the held repeat: an
+  // ADS press mid-cooldown with FIRE held is the next attack, the stab, as the cooldown ends; the
+  // held FIRE's slash takes over after the stab.
   const e = drawKnife(actor('kr7'));
   const te = e.tick;
   e.step(FIRE, gap / 3);
+  assert.ok(gap / 3 > ticks(slash.strikeDelay), 'the slash has struck');
   e.step(FIRE | ADS, gap);
-  assert.deepEqual(e.when('meleeStart', te), [1, 1 + gap], 'the ADS press mid-cooldown started nothing');
-  assert.equal(e.state.meleeKind, MELEE_KIND.SLASH, 'the next is the held FIRE\'s slash');
+  assert.deepEqual(e.when('meleeStart', te), [1, 1 + gap], 'the ADS press mid-cooldown started nothing then');
+  assert.equal(e.state.meleeKind, MELEE_KIND.STAB, 'the buffered stab, not the held FIRE\'s slash');
+  e.step(FIRE | ADS, ticks(stab.cooldown));
+  assert.deepEqual(e.when('meleeStart', te), [1, 1 + gap, 1 + gap + ticks(stab.cooldown)]);
+  assert.equal(e.state.meleeKind, MELEE_KIND.SLASH, 'then the held FIRE slashes again');
 
   // Held through the draw, like the trigger of an automatic: the first slash comes on the tick the
   // knife is up. Nothing while it comes up.
@@ -909,6 +924,144 @@ test('on the knife, FIRE held repeats the slash: each next one starts on the tic
   const d = actor('kr7');
   d.step(FIRE, 60);
   assert.ok(d.count('fired') > 5 && d.count('meleeStart') === 0);
+});
+
+test('melee press buffer: a press after the strike starts its attack on the exact tick the cooldown ends', { skip }, () => {
+  const slash = meleeParams(MELEE_KIND.SLASH);
+  const stab = meleeParams(MELEE_KIND.STAB);
+  const gap = ticks(slash.cooldown);
+  /** meleeStart ticks (since `since`) with the kind each one started. */
+  const starts = (since) => {
+    const kinds = [];
+    return { kinds, each: (out, s, tick) => out.meleeStart && kinds.push([tick - since, s.meleeKind]) };
+  };
+
+  // Slash, then the stab pressed 0.2 s later (FIRE let go): the stab starts on the tick the slash's
+  // cooldown ends, exactly where a press on that tick would put it, and strikes its own strikeDelay later.
+  const a = drawKnife(actor('kr7'));
+  const ta = a.tick;
+  const sa = starts(ta);
+  a.step(FIRE, 1, sa.each);
+  a.step(0, ticks(0.2) - 1, sa.each);
+  a.step(ADS, 1, sa.each);
+  assert.ok(!a.out.meleeStart && a.state.meleeBuffer === MELEE_KIND.STAB + 1, '0.2 s after the slash: the stab is remembered');
+  a.step(0, gap + ticks(stab.cooldown), sa.each);
+  assert.deepEqual(sa.kinds, [[1, MELEE_KIND.SLASH], [1 + gap, MELEE_KIND.STAB]], 'the stab on the cooldown-end tick');
+  assert.deepEqual(a.when('meleeStrike', ta), [1 + ticks(slash.strikeDelay), 1 + gap + ticks(stab.strikeDelay)]);
+  assert.equal(a.state.meleeBuffer, 0, 'consumed');
+
+  // V during a stab's cooldown is a quick melee as that cooldown ends (it used to be lost).
+  const b = drawKnife(actor('kr7'));
+  const tb = b.tick;
+  const sb = starts(tb);
+  b.step(ADS, 1, sb.each);
+  b.step(0, ticks(stab.swingTime), sb.each);
+  b.step(MELEE_BTN, 1, sb.each);
+  assert.equal(b.state.meleeBuffer, MELEE_KIND.QUICK + 1);
+  b.step(0, ticks(stab.cooldown), sb.each);
+  assert.deepEqual(sb.kinds, [[1, MELEE_KIND.STAB], [1 + ticks(stab.cooldown), MELEE_KIND.QUICK]]);
+  // ... and from a gun: V during the quick melee's own cooldown.
+  const g = actor('kr7');
+  const tg = g.tick;
+  g.step(MELEE_BTN, 1);
+  g.step(0, ticks(MELEE.strikeDelay) + 2);
+  g.step(MELEE_BTN, 1);
+  g.step(0, ticks(MELEE.cooldown));
+  assert.deepEqual(g.when('meleeStart', tg), [1, 1 + ticks(MELEE.cooldown)], 'a gun\'s V is remembered too');
+
+  // The latest press wins: stab, then V, then slash, all after the strike: the slash. Pressed the other way round: the stab.
+  for (const [order, want] of [[[ADS, MELEE_BTN, FIRE], MELEE_KIND.SLASH], [[FIRE, MELEE_BTN, ADS], MELEE_KIND.STAB], [[ADS, FIRE, MELEE_BTN], MELEE_KIND.QUICK]]) {
+    const c = drawKnife(actor('kr7'));
+    const tc = c.tick;
+    c.step(FIRE, 1);
+    c.step(0, ticks(slash.strikeDelay) + 1);
+    for (const button of order) {
+      c.step(button, 1);
+      assert.equal(c.state.meleeBuffer, (button === FIRE ? MELEE_KIND.SLASH : button === ADS ? MELEE_KIND.STAB : MELEE_KIND.QUICK) + 1, 'each press replaces the last');
+      c.step(0, 1);
+    }
+    c.step(0, gap);
+    assert.deepEqual(c.when('meleeStart', tc), [1, 1 + gap]);
+    assert.equal(c.state.meleeKind, want, `latest press wins (${want})`);
+  }
+  // A press on the cooldown-end tick itself is later still: it wins over the remembered one.
+  const d = drawKnife(actor('kr7'));
+  d.step(FIRE, 1);
+  d.step(0, gap - 2);
+  d.step(ADS, 1);
+  d.step(MELEE_BTN, 1);
+  assert.ok(d.out.meleeStart && d.state.meleeKind === MELEE_KIND.QUICK && d.state.meleeBuffer === 0, 'the V on the tick wins; the stab is gone');
+
+  // A press during the wind-up, or on the strike tick itself, is dropped as before: nothing follows.
+  // The slash starts on tick 1 and strikes on tick 1 + strikeDelay (7); only a press after that tick counts.
+  const strikeTick = 1 + ticks(slash.strikeDelay);
+  for (const [at, kept, label] of [[3, false, 'the wind-up'], [strikeTick, false, 'the strike tick'], [strikeTick + 1, true, 'the tick after the strike']]) {
+    const w = drawKnife(actor('kr7'));
+    const tw = w.tick;
+    w.step(FIRE, 1);
+    w.step(0, at - 2);
+    w.step(ADS, 1);
+    assert.equal(w.tick - tw, at);
+    assert.deepEqual(w.when('meleeStrike', tw), at >= strikeTick ? [strikeTick] : []);
+    assert.equal(w.state.meleeBuffer, kept ? MELEE_KIND.STAB + 1 : 0, `ADS on ${label} (tick ${at})`);
+    w.step(0, gap * 2);
+    assert.deepEqual(w.when('meleeStart', tw), kept ? [1, 1 + gap] : [1], `ADS on ${label}`);
+  }
+
+  // A switch clears it: a stab remembered, then 1 (after the swing): the gun comes up, no attack.
+  const s = drawKnife(actor('kr7'));
+  const ts = s.tick;
+  s.step(FIRE, 1);
+  s.step(0, ticks(slash.strikeDelay) + 2);
+  s.step(ADS, 1);
+  assert.equal(s.state.meleeBuffer, MELEE_KIND.STAB + 1);
+  s.step(0, ticks(slash.swingTime) - ticks(slash.strikeDelay) - 2);
+  assert.ok(!isMeleeSwinging(s.state) && s.state.meleeTimer > 0, 'the swing is over, the cooldown is not');
+  s.cmd.slot = 0;
+  s.step(0, 1);
+  assert.ok(s.out.switchStart && s.state.meleeBuffer === 0, 'the switch forgets the stab');
+  s.step(MELEE_BTN, 1);
+  assert.ok(s.state.meleeTimer > 0 && s.state.meleeBuffer === 0, 'and a V during the holster, still inside the cooldown, is not remembered');
+  s.step(0, 1 + ticks(MELEE.holsterTime) + ticks(WEAPONS.kr7.drawTime));
+  assert.deepEqual(s.when('meleeStart', ts), [1], 'no stab, not even with the gun up');
+  assert.ok(s.state.slot === 0 && s.state.switchTimer === 0);
+
+  // No longer possible on the cooldown tick: a V remembered, then a grenade still in the hands as the
+  // cooldown ends. The V is dropped there (not kept for later).
+  const n = actor('kr7');
+  const tn = n.tick;
+  n.step(MELEE_BTN, 1);
+  n.step(0, ticks(MELEE.strikeDelay) + 2);
+  n.step(MELEE_BTN, 1);
+  n.step(0, ticks(MELEE.swingTime));
+  n.step(TACTICAL, 1);
+  assert.ok(n.out.equipStart && n.state.meleeBuffer === MELEE_KIND.QUICK + 1, 'a flash thrown after the swing, the V still remembered');
+  const end = tn + 1 + ticks(MELEE.cooldown);
+  n.step(0, end - n.tick - 1);
+  assert.ok(n.state.meleeTimer > 0 && n.state.meleeBuffer === MELEE_KIND.QUICK + 1);
+  n.step(0, 1);
+  assert.ok(n.state.meleeTimer === 0 && n.state.equipPhase !== EQUIP_PHASE.NONE, 'the cooldown ends with the grenade in the hands');
+  assert.ok(!n.out.meleeStart && n.state.meleeBuffer === 0, 'the V is dropped on the cooldown tick');
+  n.step(0, ticks(THROW_WINDUP + THROW_RECOVER) + 5);
+  assert.deepEqual(n.when('meleeStart', tn), [1], 'never swung');
+
+  // Death and spawn clear it.
+  const k = drawKnife(actor('kr7'));
+  k.step(FIRE, 1);
+  k.step(0, ticks(slash.strikeDelay) + 2);
+  k.step(ADS, 1);
+  assert.equal(k.state.meleeBuffer, MELEE_KIND.STAB + 1);
+  killPlayerState(k.state);
+  assert.equal(k.state.meleeBuffer, 0, 'killPlayerState');
+  k.state.meleeBuffer = MELEE_KIND.STAB + 1;
+  resetForSpawn(k.state, 0, 0, 0, EAST, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  assert.equal(k.state.meleeBuffer, 0, 'resetForSpawn');
+  // Equipment is never remembered: LETHAL / TACTICAL pressed during a melee cooldown leave the buffer empty.
+  const q = actor('kr7');
+  q.step(MELEE_BTN, 1);
+  q.step(0, ticks(MELEE.strikeDelay) + 2);
+  q.step(LETHAL | TACTICAL, 1);
+  assert.equal(q.state.meleeBuffer, 0);
 });
 
 test('on the knife there is no ADS, no reload and no shot', { skip }, () => {
@@ -1218,6 +1371,7 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
   const rng = mulberry32(600613);
   let stabs = 0;
   let heldSlashes = 0;
+  let buffered = 0;
   for (const def of WEAPON_LIST) {
     const secondary = def.slotType === 'secondary' ? 'p9' : def.id === 'kr7' ? 'judge' : 'p9';
     const s = resetForSpawn(createPlayerState(11), 0, 0, 0, 0, { primary: def.id, secondary, tactical: rng() < 0.5 ? 'flash' : 'smoke' });
@@ -1312,21 +1466,33 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
         assert.ok(s.lethalCount === prev.lethalCount && s.tacticalCount === prev.tacticalCount);
       }
       if (out.equipStart) assert.ok(prev.equipPhase === EQUIP_PHASE.NONE && s.equipKind === out.equipStart && prev.switchTimer <= DT + 1e-9, `${label}: equipStart`);
+      // The melee press buffer: 0 or a kind + 1, only while a cooldown runs and no holster is under way.
+      assert.ok([0, 1, 2, 3].includes(s.meleeBuffer), `${label}: meleeBuffer ${s.meleeBuffer}`);
+      if (s.meleeBuffer !== 0) {
+        assert.ok(s.meleeTimer > 0 && s.nextSlot < 0 && !out.meleeStart, `${label}: a buffered press outside a cooldown`);
+        // Only a press after the strike tick is remembered, so never during the wind-up.
+        const p = meleeParams(s.meleeKind);
+        assert.ok(s.meleeTimer <= p.cooldown - p.strikeDelay + 1e-9, `${label}: remembered before the strike`);
+      }
       if (out.meleeStart) {
         swings++;
         kinds[s.meleeKind]++;
         assert.equal(s.meleeTimer, meleeParams(s.meleeKind).cooldown, `${label}: meleeStart`);
         if (s.meleeKind !== MELEE_KIND.QUICK) assert.ok(s.slot === KNIFE_SLOT && s.switchTimer === 0, `${label}: a slash or stab needs the knife up`);
-        // What starts each kind: V and the stab only on a press; the slash on a FIRE press or a held FIRE.
+        // What starts each kind: a press on this tick; else a press remembered during the cooldown that
+        // just ended (prev.meleeBuffer, consumed now); else, for the slash only, a held FIRE.
         const pressed = cmd.buttons & ~prev.prevButtons;
-        if (s.meleeKind === MELEE_KIND.QUICK) assert.ok(pressed & MELEE_BTN, `${label}: a quick melee without a V press`);
-        if (s.meleeKind === MELEE_KIND.STAB) assert.ok((pressed & ADS) !== 0 && (pressed & (FIRE | MELEE_BTN)) === 0, `${label}: a stab without an ADS press`);
+        // A press that asks for an attack: V anywhere, FIRE or ADS with the knife up (on a gun they shoot and aim).
+        const knifeUp = s.slot === KNIFE_SLOT && s.switchTimer === 0;
+        const anyPress = (pressed & MELEE_BTN) !== 0 || (knifeUp && (pressed & (FIRE | ADS)) !== 0);
+        const remembered = !anyPress && prev.meleeBuffer === s.meleeKind + 1;
+        if (remembered) buffered++;
+        assert.equal(s.meleeBuffer, 0, `${label}: the buffer is consumed when an attack starts`);
+        if (s.meleeKind === MELEE_KIND.QUICK) assert.ok((pressed & MELEE_BTN) !== 0 || remembered, `${label}: a quick melee without a V press`);
+        if (s.meleeKind === MELEE_KIND.STAB) assert.ok(((pressed & ADS) !== 0 && (pressed & (FIRE | MELEE_BTN)) === 0) || remembered, `${label}: a stab without an ADS press`);
         if (s.meleeKind === MELEE_KIND.SLASH) {
-          assert.ok((cmd.buttons & FIRE) !== 0 && (pressed & MELEE_BTN) === 0, `${label}: a slash without FIRE`);
-          if ((pressed & FIRE) === 0) {
-            assert.ok((pressed & ADS) === 0, `${label}: an ADS press beats a held FIRE`);
-            heldSlashes++;
-          }
+          assert.ok(((pressed & FIRE) !== 0 && (pressed & MELEE_BTN) === 0) || remembered || (!anyPress && prev.meleeBuffer === 0 && (cmd.buttons & FIRE) !== 0), `${label}: a slash without FIRE`);
+          if (!anyPress && !remembered) heldSlashes++;
         }
       }
       if (out.meleeStrike) strikes++;
@@ -1342,6 +1508,7 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
   // A stab needs an ADS press with no fire press on the knife, which this stream makes rare.
   assert.ok(stabs > 20, `stabs across the arsenal: ${stabs}`);
   assert.ok(heldSlashes > 50, `slashes repeated by a held FIRE across the arsenal: ${heldSlashes}`);
+  assert.ok(buffered > 20, `attacks started by a press remembered during a cooldown: ${buffered}`);
 });
 
 test('stepWeapons alone needs no world and no movement step', { skip }, () => {

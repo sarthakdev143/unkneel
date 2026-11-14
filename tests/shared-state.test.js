@@ -98,13 +98,15 @@ test('the held-weapon helpers know the knife (slot 2); the old names are aliases
   assert.deepEqual([s.weapons.length, s.ammo.length, s.reserve.length], [2, 2, 2], 'the knife has no gun-array entry');
   assert.equal(activeWeaponId, heldWeaponId);
   assert.equal(activeWeapon, heldGunDef);
-  // meleeKind is a plain networked number, stopped by death like the timer.
+  // meleeKind and meleeBuffer (protocol 4) are plain networked numbers, stopped by death like the timer.
   assert.deepEqual(PLAYER_STATE_FIELDS.find((f) => f[0] === 'meleeKind'), ['meleeKind', 'n', 0]);
-  assert.equal(PLAYER_STATE_FIELDS[PLAYER_STATE_FIELDS.length - 1][0], 'meleeKind', 'appended: the wire order of every older field is kept');
+  assert.deepEqual(PLAYER_STATE_FIELDS.find((f) => f[0] === 'meleeBuffer'), ['meleeBuffer', 'n', 0]);
+  assert.deepEqual(PLAYER_STATE_FIELDS.slice(-3).map((f) => f[0]), ['meleeTimer', 'meleeKind', 'meleeBuffer'], 'appended: the wire order of every older field is kept');
   s.meleeKind = MELEE_KIND.STAB;
   s.meleeTimer = 0.4;
+  s.meleeBuffer = MELEE_KIND.SLASH + 1;
   killPlayerState(s);
-  assert.deepEqual([s.meleeKind, s.meleeTimer], [MELEE_KIND.QUICK, 0]);
+  assert.deepEqual([s.meleeKind, s.meleeTimer, s.meleeBuffer], [MELEE_KIND.QUICK, 0, 0]);
 });
 
 test('killPlayerState stops everything but keeps the position', () => {

@@ -245,7 +245,7 @@ function fireShot(state, cmd, def, dt, out) {
  * Advance one player's weapon state by one tick, AFTER stepMovement of the
  * same tick. Reads cmd.buttons / cmd.slot (0, 1 or KNIFE_SLOT) / cmd.seq /
  * cmd.yaw / cmd.pitch and state.prevButtons; writes every weapon / equipment /
- * melee field of the state (including `aiming`, `fireBuffer` and `meleeKind`).
+ * melee field of the state (including `aiming`, `fireBuffer`, `meleeKind` and `meleeBuffer`).
  * Fills out.fired + out.shot (with shot.subTick), dryFire, cycleStart,
  * reload*, switch*, adsIn / adsOut (always paired through state.aiming),
  * meleeStart / meleeStrike (the attack is state.meleeKind), equipStart,
@@ -326,22 +326,34 @@ export function stepWeapons(state, cmd, dt, out) {
     out.switchStart = true;
     out.switchTo = cmd.slot;
   }
+  // A switch forgets a remembered melee press, and none is remembered while the holster runs (rule 3).
+  if (state.nextSlot >= 0) state.meleeBuffer = 0;
 
   // ---- 3. melee -----------------------------------------------------------------
   // The kind comes from a press: V is the quick melee from any weapon (even
-  // during a draw); with the knife up, fire is the slash and ADS the stab. Last
-  // of all a held FIRE is the slash again (hold-to-repeat): the next one starts
-  // on the tick the cooldown ends, like the trigger of an automatic. V and the
-  // stab never repeat. A press on that very tick wins over the held repeat; melee
-  // presses are not buffered, so one during the cooldown is dropped and the held
-  // FIRE's slash follows.
-  let kind = -1;
-  if ((pressed & BUTTON.MELEE) !== 0) kind = MELEE_KIND.QUICK;
-  else if (def === null && state.switchTimer <= 0) {
-    if ((pressed & BUTTON.FIRE) !== 0) kind = MELEE_KIND.SLASH;
-    else if ((pressed & BUTTON.ADS) !== 0) kind = MELEE_KIND.STAB;
-    else if ((b & BUTTON.FIRE) !== 0) kind = MELEE_KIND.SLASH;
+  // during a draw); with the knife up, fire is the slash and ADS the stab.
+  // A press made during the cooldown, after the running attack's strike tick,
+  // is remembered (meleeBuffer, the latest press wins) and starts on the tick
+  // the cooldown ends, as that press would have there; it is consumed on that
+  // tick whether or not it can start. Last of all a held FIRE is the slash
+  // again (hold-to-repeat), like the trigger of an automatic. V and the stab
+  // never repeat. On the tick the cooldown ends: a press on it, then the
+  // remembered press, then the held FIRE.
+  const knifeUp = def === null && state.switchTimer <= 0;
+  let press = -1;
+  if ((pressed & BUTTON.MELEE) !== 0) press = MELEE_KIND.QUICK;
+  else if (knifeUp) {
+    if ((pressed & BUTTON.FIRE) !== 0) press = MELEE_KIND.SLASH;
+    else if ((pressed & BUTTON.ADS) !== 0) press = MELEE_KIND.STAB;
   }
+  let buffered = -1;
+  if (state.meleeBuffer > 0 && state.meleeTimer <= 0) {
+    buffered = state.meleeBuffer - 1;
+    state.meleeBuffer = 0;
+    // The rules a press of that kind would meet now: the slash and the stab need the knife up.
+    if (buffered !== MELEE_KIND.QUICK && !knifeUp) buffered = -1;
+  }
+  const kind = press >= 0 ? press : buffered >= 0 ? buffered : knifeUp && (b & BUTTON.FIRE) !== 0 ? MELEE_KIND.SLASH : -1;
   if (kind >= 0 && state.meleeTimer <= 0 && state.equipPhase === EQUIP_PHASE.NONE && state.nextSlot < 0 && state.mantleTimer <= 0) {
     state.meleeKind = kind;
     state.meleeTimer = meleeParams(kind).cooldown;
@@ -352,6 +364,10 @@ export function stepWeapons(state, cmd, dt, out) {
     const attack = meleeParams(state.meleeKind);
     const strikeAt = attack.cooldown - attack.strikeDelay;
     if (meleeBefore > strikeAt + EPS && state.meleeTimer <= strikeAt + EPS) out.meleeStrike = true;
+    // Remembered: a press on a tick after the strike tick (the timer was already past the strike
+    // before this tick) while the cooldown still runs. One during the wind-up, on the strike tick
+    // or during a holster is dropped.
+    if (press >= 0 && state.meleeTimer > 0 && meleeBefore <= strikeAt + EPS && state.nextSlot < 0) state.meleeBuffer = press + 1;
   }
 
   // ---- 4. equipment ---------------------------------------------------------------

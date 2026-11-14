@@ -7,7 +7,9 @@ import { createPrediction, RECONCILE, CMD_RING, diffStateFields } from '../clien
 import { createGame } from '../client/src/game/index.js';
 import { connectClient } from '../client/src/game/dev/harness.js';
 import { EV } from '../shared/events.js';
-import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE } from '../shared/constants.js';
+import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
+import { meleeParams } from '../shared/weapons.js';
+import { packPlayerState, unpackPlayerState } from '../shared/protocol.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPlayerState, clonePlayerState, resetForSpawn, playerStatesEqual, createSimOut, resetSimOut, killPlayerState } from '../shared/playerState.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
@@ -135,6 +137,41 @@ test('reconcile: a replay on top of the server state equals the straight run', {
   stepPlayer(again, pred.cmds[(ack + 1) % CMD_RING], world, DT, out);
   assert.equal(pred.reconcile(again, ack + 1, world), RECONCILE.IN_SYNC);
   assert.equal(pred.stats.replays, 1);
+});
+
+test('reconcile: a stab remembered during a slash cooldown replays from the server\'s state to the same tick', { skip: needSim }, () => {
+  const pred = createPrediction();
+  const start = spawned();
+  pred.adopt(start);
+  const server = clonePlayerState(start);
+  const out = createSimOut();
+  const truth = [];
+  const starts = [];
+  // The knife comes up, a slash on cmd 91, the stab pressed 0.2 s (12 cmds) later, FIRE let go.
+  const buttonsAt = (i) => (i === 90 ? BUTTON.FIRE : i === 102 ? BUTTON.ADS : i % 50 < 20 ? BUTTON.FORWARD : 0);
+  const N = 220;
+  for (let i = 0; i < N; i++) {
+    const cmd = pred.step(world, -Math.PI / 2 + i * 0.002, 0.05, 1000 + i, buttonsAt(i), KNIFE_SLOT, true);
+    resetSimOut(out);
+    stepPlayer(server, cmd, world, DT, out);
+    if (out.meleeStart) starts.push([cmd.seq, server.meleeKind]);
+    truth.push(clonePlayerState(server));
+  }
+  const gap = Math.round(meleeParams(MELEE_KIND.SLASH).cooldown / DT);
+  assert.deepEqual(starts, [[91, MELEE_KIND.SLASH], [91 + gap, MELEE_KIND.STAB]], 'the server runs the remembered stab on the cooldown-end tick');
+  assert.ok(playerStatesEqual(pred.cur, server), 'and the prediction ran it on the same tick');
+  // A snapshot acknowledging a cmd while the stab waits, through the wire, disagreeing about x: the
+  // replay must start the stab on the same tick as the straight run from that state.
+  const ack = 110;
+  const sent = clonePlayerState(truth[ack - 1]);
+  assert.equal(sent.meleeBuffer, MELEE_KIND.STAB + 1, 'acked inside the buffer window');
+  sent.x += 0.3;
+  const self = unpackPlayerState(JSON.parse(JSON.stringify(packPlayerState(sent))));
+  const expected = clonePlayerState(self);
+  for (let seq = ack + 1; seq <= N; seq++) stepPlayer(expected, pred.cmds[seq % CMD_RING], world, DT, resetSimOut(out));
+  assert.equal(pred.reconcile(self, ack, world), RECONCILE.CORRECTED);
+  assert.ok(playerStatesEqual(pred.cur, expected), `replay equals straight run (differs in ${diffStateFields(pred.cur, expected)})`);
+  for (const k of ['meleeKind', 'meleeTimer', 'meleeBuffer']) assert.equal(pred.cur[k], server[k], `${k}: the stab replayed to the same tick as the server ran it`);
 });
 
 test('reconcile: adoption, stale cmds of an earlier entity, deaths and respawns', { skip: needSim }, () => {

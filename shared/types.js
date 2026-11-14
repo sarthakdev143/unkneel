@@ -462,6 +462,7 @@
  * @property {number} cookTimer       seconds the frag has been cooking
  * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > cooldown - swingTime of meleeKind)
  * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
+ * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)

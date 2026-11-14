@@ -826,6 +826,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} cookTimer       seconds the frag has been cooking
  * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > cooldown - swingTime of meleeKind)
  * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
+ * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -1511,8 +1512,9 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **3**: the knife, i.e. cmd
-  `slot` 2, `KNIFE_WIRE_INDEX` in `players`, `meleeKind` in `self`, `kill` on `melee`) and
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **4**: the melee press buffer,
+  `meleeBuffer` at the end of `self`; 3 was the knife, i.e. cmd `slot` 2, `KNIFE_WIRE_INDEX` in
+  `players`, `meleeKind` in `self`, `kill` on `melee`) and
   `build: BUILD_ID` (`shared/build.js`: `GAME_VERSION` + a hash of every gameplay table, e.g.
   `1.0.0+3fa94c1d`). If either differs from the server's (a missing `build` counts as different)
   the server replies `error {code:'VERSION'}` and closes the socket with code 4001; the client
@@ -1676,9 +1678,9 @@ same way, so a vanished client never lingers as a ghost.
 | 18 | `tacCharge` | `n` | 41 | `nextSlot` | `n` | 65 | `cookTimer` | `n` |
 | 19 | `sliding` | `b` | 42 | `switchTimer` | `n` | 66 | `meleeTimer` | `n` |
 | 20 | `slideTimer` | `n` | 43–44 | `ammo` | `n2` | 67 | `meleeKind` | `n` |
-| 21 | `slideCooldown` | `n` | 45–46 | `reserve` | `n2` |  |  |  |
+| 21 | `slideCooldown` | `n` | 45–46 | `reserve` | `n2` | 68 | `meleeBuffer` | `n` |
 
-Total wire length: 68 elements.
+Total wire length: 69 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -2034,27 +2036,44 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
    `switchTimer = newDef.drawTime` (`MELEE.drawTime` for the knife), and `fireCooldown`,
    `cycleTimer`, `bloom`, `burstShots`, `adsProgress`, `fireBuffer` reset to 0. When a draw ends:
    `out.switchEnd`. The weapon is usable only while `switchTimer <= 0`. (After a spawn the primary
-   is being drawn, whatever was held at death: `resetForSpawn` sets `slot = 0`.)
+   is being drawn, whatever was held at death: `resetForSpawn` sets `slot = 0`.) While a holster is
+   under way (`nextSlot >= 0`, from the tick of the request) `meleeBuffer = 0`: a switch forgets a
+   remembered melee press (rule 3).
 3. **Melee**. The attack kind comes from a press edge: MELEE (V) is `MELEE_KIND.QUICK` from any
    slot, even during a draw; with the knife out and up (`slot === KNIFE_SLOT`, `switchTimer <= 0`),
    FIRE is `SLASH` and, without a FIRE press, ADS is `STAB` (V wins over both, FIRE over ADS).
-   **Hold-to-repeat slash**: with the knife up and no V, FIRE or ADS press, a FIRE that is held
-   (`cmd.buttons & FIRE`) is `SLASH` again, so the next slash starts on the very tick `meleeTimer`
-   reaches 0 (one slash cooldown apart, 0.5 s, for as long as it is held; held through the knife's
-   draw, the first comes on the tick the draw ends, like the trigger of an automatic). A press wins
-   over the held repeat only on the tick the attack can start (an ADS press on the tick the cooldown
-   ends is the stab): melee presses are **not buffered**, so a V or ADS press during the cooldown is
-   dropped and, FIRE still held, the next attack is the held slash. V and the stab never repeat:
-   holding MELEE or ADS does nothing more. It starts when `meleeTimer <= 0`,
-   `equipPhase === NONE`, `nextSlot < 0`, `mantleTimer <= 0`: `meleeKind = kind`,
-   `meleeTimer = meleeParams(kind).cooldown`, `out.meleeStart`, abort any reload
-   (`out.reloadCancel`). `out.meleeStrike` on the tick `meleeTimer` crosses
+   It starts when `meleeTimer <= 0`, `equipPhase === NONE`, `nextSlot < 0`, `mantleTimer <= 0`:
+   `meleeKind = kind`, `meleeTimer = meleeParams(kind).cooldown`, `out.meleeStart`, abort any
+   reload (`out.reloadCancel`).
+   **Press buffer** (`meleeBuffer`: 0 = none, else the kind + 1). A press that cannot start because
+   the running attack is still cooling down is remembered when it comes on a tick **after** that
+   attack's strike tick (`meleeTimer` was already at or below `p.cooldown - p.strikeDelay` before
+   this tick's countdown) and the cooldown has not ended on this tick (`meleeTimer > 0` after it),
+   with no holster under way (`nextSlot < 0`): `meleeBuffer = kind + 1`, the latest press replacing
+   an earlier one. A press during the wind-up, on the strike tick itself or during a holster is
+   dropped. Equipment presses are never buffered. On the tick `meleeTimer` reaches 0 the buffer is
+   consumed, whatever happens: its attack starts exactly as a fresh press of that kind would there
+   (the same kind rule, the slash or stab only with the knife up, and the same start conditions);
+   if it cannot (a grenade in the hands, a mantle) it is dropped, not kept. So a stab pressed 0.2 s
+   after a slash starts on the very tick the slash's cooldown ends, and a V pressed during a stab's
+   cooldown is the next attack. Also cleared by a switch (rule 2), `killPlayerState` and
+   `resetForSpawn`.
+   **Hold-to-repeat slash**: with the knife up, no V, FIRE or ADS press and nothing buffered, a FIRE
+   that is held (`cmd.buttons & FIRE`) is `SLASH` again, so the next slash starts on the very tick
+   `meleeTimer` reaches 0 (one slash cooldown apart, 0.5 s, for as long as it is held; held through
+   the knife's draw, the first comes on the tick the draw ends, like the trigger of an automatic).
+   **On the tick the cooldown ends** the attack is, in this order: a press on that tick (the latest
+   press), then the buffered press, then the held FIRE's slash. So an ADS press made during a held
+   chain of slashes is the next attack, the stab, and the held FIRE takes over after it. V and the
+   stab never repeat: holding MELEE or ADS does nothing more.
+   `out.meleeStrike` on the tick `meleeTimer` crosses
    `p.cooldown - p.strikeDelay` (`p = meleeParams(meleeKind)`); `meleeKind` keeps its value after
    the attack, so the strike and the server know which one it was. While swinging
    (`isMeleeSwinging`, the first `p.swingTime` of the attack): no fire, ADS, reload, throw or
    switch. One `meleeTimer` serves every kind: no melee starts until the last one's cooldown ends.
-   (A chain of held slashes reloads the timer on the tick it reaches 0, so `PFLAG.MELEE` never
-   drops between two: others tell them apart by their `melee` events, 9.9.)
+   (A chain of held slashes, like a buffered attack, reloads the timer on the tick it reaches 0, so
+   `PFLAG.MELEE` never drops between two: others tell them apart by their `melee` events and by
+   `PFLAG.STAB`, 9.9.)
 4. **Equipment**.
    - LETHAL press edge, `lethalCount > 0`, hands not busy: `equipPhase = COOK`,
      `equipKind = LETHAL`, `equipTimer = 0`, `cookTimer = 0`, `out.equipStart = EQUIP_KIND.LETHAL`,
@@ -4640,7 +4659,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 3
+PROTOCOL_VERSION = 4
 SIM_REVISION = 2                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30

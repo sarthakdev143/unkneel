@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimEventEmitter, createShotEvent, fillLocalShot, fillRemoteShot, MAX_PELLETS } from '../shared/simEvents.js';
 import { EV } from '../shared/events.js';
-import { createPlayerState, resetForSpawn, clonePlayerState, createSimOut, resetSimOut } from '../shared/playerState.js';
+import { createPlayerState, resetForSpawn, clonePlayerState, copyPlayerState, createSimOut, resetSimOut, createInputCmd } from '../shared/playerState.js';
+import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createWorld } from '../shared/sim/world.js';
 import { loadMap } from '../shared/maps/index.js';
-import { DT, EQUIP_KIND, EQUIP_PHASE, HIT_KIND, STEP_KIND, RELOAD, KNIFE_SLOT } from '../shared/constants.js';
-import { WEAPONS, weaponIndex } from '../shared/weapons.js';
+import { BUTTON, DT, EQUIP_KIND, EQUIP_PHASE, HIT_KIND, STEP_KIND, RELOAD, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
+import { WEAPONS, weaponIndex, meleeParams } from '../shared/weapons.js';
 import { shotSeed } from '../shared/ballistics.js';
 import { surfaceIndex } from '../shared/materials.js';
 
@@ -200,6 +201,44 @@ test('the knife (slot 2): switch events name it, gun-only events skip it, nothin
   state.slot = 1;
   emitter.emitStep(out, prev, state, world);
   assert.deepEqual(events, [[EV.LOCAL_SWITCH, { stage: 'draw', fromId: 'knife', toId: 'judge', slot: 1 }]]);
+});
+
+test('a buffered attack reaches the client as an ordinary LOCAL_MELEE start, then its strike (view and audio need nothing new)', async () => {
+  const world = createWorld(await loadMap('testrange'));
+  const state = resetForSpawn(createPlayerState(4), -9, 0, 14.7, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  const prev = clonePlayerState(state);
+  const out = createSimOut();
+  const cmd = createInputCmd();
+  const seen = [];
+  const emitter = createSimEventEmitter((name, payload) => {
+    if (name === EV.LOCAL_MELEE) seen.push([cmd.seq, payload.stage]);
+  });
+  const step = (buttons, n = 1) => {
+    for (let i = 0; i < n; i++) {
+      copyPlayerState(prev, state);
+      cmd.seq += 1;
+      cmd.buttons = buttons;
+      stepPlayer(state, cmd, world, DT, resetSimOut(out));
+      emitter.emitStep(out, prev, state, world);
+    }
+  };
+  cmd.slot = KNIFE_SLOT;
+  step(0, 90);
+  assert.ok(state.slot === KNIFE_SLOT && state.switchTimer === 0, 'the knife is up');
+  const slash = meleeParams(MELEE_KIND.SLASH);
+  const stab = meleeParams(MELEE_KIND.STAB);
+  const t = cmd.seq;
+  const tick = (s) => Math.ceil(s / DT - 1e-6);
+  step(BUTTON.FIRE);
+  step(0, tick(slash.strikeDelay) + 2);
+  step(BUTTON.ADS);
+  assert.equal(state.meleeBuffer, MELEE_KIND.STAB + 1, 'the stab is remembered');
+  step(0, tick(slash.cooldown) + tick(stab.cooldown));
+  const at = 1 + tick(slash.cooldown);
+  assert.deepEqual(seen.map(([seq, stage]) => [seq - t, stage]), [
+    [1, 'start'], [1 + tick(slash.strikeDelay), 'strike'],
+    [at, 'start'], [at + tick(stab.strikeDelay), 'strike'],
+  ], 'the remembered stab: start on the cooldown-end tick, strike its own strikeDelay later');
 });
 
 test('a fired shot becomes a LOCAL_FIRE ShotEvent with one traced pellet per pellet', async () => {
