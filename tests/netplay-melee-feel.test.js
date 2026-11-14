@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
-import { HIT_KIND, MELEE_KIND, KNIFE_SLOT, PFLAG } from '../shared/constants.js';
+import { HIT_KIND, MELEE_KIND, KNIFE_SLOT, PFLAG, PHASE } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { createMeleeFeel, knifeKickYaw } from '../client/src/game/meleeFeel.js';
 
@@ -31,6 +31,7 @@ function game(views, yaw = 0, kind = MELEE_KIND.SLASH) {
   cur.meleeTimer = p.cooldown - p.strikeDelay;
   const kicks = [];
   const g = {
+    phase: PHASE.LIVE,
     ctx: { world: pad() },
     remotes: { views },
     rig: { feel: { kick: (pitch, yawDeg) => kicks.push([pitch, yawDeg]) }, getMode: () => 'first' },
@@ -65,6 +66,22 @@ test('melee feel: the world in reach is a predicted hit; nobody and nothing is a
   const far = game([body(0, -4)]);
   far.feel.onStart();
   assert.equal(far.feel.onStrike(far.cur), HIT_KIND.NONE);
+});
+
+test('melee feel: like the server, a spawn-protected enemy cannot be hit, and nothing can once the match is over', () => {
+  const prot = game([body(0, -1.2, { flags: PFLAG.ALIVE | PFLAG.SPAWN_PROT })]);
+  prot.feel.onStart();
+  assert.equal(prot.feel.onStrike(prot.cur), HIT_KIND.NONE, 'spawn protection');
+  assert.equal(prot.kicks.length, 0);
+  const post = game([body(0, -1.2)]);
+  post.g.phase = PHASE.POST;
+  post.feel.onStart();
+  assert.equal(post.feel.onStrike(post.cur), HIT_KIND.NONE, 'after the match');
+  const wallAfter = game([], -Math.PI / 2);
+  wallAfter.g.phase = PHASE.POST;
+  wallAfter.feel.onStart();
+  assert.equal(wallAfter.feel.onStrike(wallAfter.cur), HIT_KIND.NONE, 'not even the world');
+  assert.equal(post.kicks.length + wallAfter.kicks.length, 0);
 });
 
 test('melee feel: when the prediction missed, the server\'s hit still kicks, but only for this swing and while it is on', () => {

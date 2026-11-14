@@ -2954,8 +2954,9 @@ the way the blade travelled (left for the slash and for the quick melee with the
 hands, right for the quick melee from a gun, none for the stab), a critically damped spring that
 peaks about 38 ms after the hit and is gone within the slash's swing. It comes from **the strike's
 own guess** (`game/meleeFeel.js`): at the predicted strike `game` runs the server's rule
-(`meleeTarget` against the interpolated enemies, else a raycast of the world along the aim, within
-the attack's reach) and kicks at once; the guess rides on `LOCAL_MELEE` `'strike'` as `hit` for
+(`meleeTarget` against the interpolated enemies that are alive and not spawn-protected, else a
+raycast of the world along the aim, within the attack's reach; nothing at all in `PHASE.POST`) and
+kicks at once; the guess rides on `LOCAL_MELEE` `'strike'` as `hit` for
 the viewmodel's hit-stop (9.8). The authoritative `melee` event kicks only when the guess did not,
 once per swing, about that swing (same `kind`) and while it is still on; a later answer kicks
 nothing. A wrong guess costs one cosmetic kick, nothing else. It is the one cosmetic layer
@@ -3751,8 +3752,10 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   server's rule (`meleeTarget` against the interpolated enemies, else the world along the aim), so
   it lands on the strike frame instead of a round trip later; a wrong guess costs one cosmetic
   55 ms hold, nothing else. The server's answer (`EV.MELEE`, `local: true`) is the truth: it holds
-  the frame when the guess did not, but only if it is about the swing being shown (same `kind`, at
-  or past its `strikeDelay`); a stale answer is dropped. With `kill: true` and the knife in the
+  the frame when the guess did not, but only if it is about the swing being shown (same `kind`):
+  it waits until the drawn swing reaches its `strikeDelay` (offline it comes on the strike tick
+  itself, which a frame drawn early in the next step still shows a little before the strike), and
+  is dropped for another kind of swing or once the swing is over. With `kill: true` and the knife in the
   hands, and only if that answer comes within 0.2 s of the strike, the **finisher** plays on the
   view's clock after the hold (0.42 s): the knife takes over from the swing, goes to the wound at
   the bottom middle of the view (the point into it, under the crosshair), the blade turns hard

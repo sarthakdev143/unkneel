@@ -203,16 +203,22 @@ export function createViewmodel() {
     lag = 0;
     if (S.act === ACT.MELEE && S.meleeT >= 0) {
       const attack = meleeParams(S.meleeKind);
-      if (answer.pending && answer.kind === S.meleeKind && S.meleeT >= attack.strikeDelay - 1e-6) {
-        stopPending = true;
-        if (answer.kill && S.meleeT <= attack.strikeDelay + FINISH_WINDOW) finPending = true;
+      if (answer.pending) {
+        if (answer.kind !== S.meleeKind) answer.pending = false;
+        else if (S.meleeT >= attack.strikeDelay - 1e-6) {
+          // The drawn swing has reached its strike: the answer is about it.
+          stopPending = true;
+          if (answer.kill && S.meleeT <= attack.strikeDelay + FINISH_WINDOW) finPending = true;
+          answer.pending = false;
+        }
+        // Else it stays parked: offline the answer comes on the strike tick itself, which a frame
+        // drawn early in the next step still shows (back-dated by 1 - alpha ticks) just short of it.
       }
       if (stopPending) stop.trigger(S.meleeT, attack.swingTime);
       lag = stop.lag(S.meleeT, attack.swingTime);
       S.meleeT -= lag;
-    }
+    } else answer.pending = false; // No swing on: the answer is about one that is over.
     stopPending = false;
-    answer.pending = false;
     viewClock = clock - lag;
     return Math.max(0, dt - (lag - before));
   }

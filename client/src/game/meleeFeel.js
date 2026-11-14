@@ -9,7 +9,7 @@
 // kicks the camera only when the guess did not, for that same swing, while
 // it is still on. A wrong guess costs one cosmetic kick and hold, nothing else.
 
-import { HIT_KIND, MELEE_KIND, PFLAG, RAY, MAX_PLAYERS, KNIFE_SLOT } from '../../../shared/constants.js';
+import { HIT_KIND, MELEE_KIND, PFLAG, RAY, MAX_PLAYERS, KNIFE_SLOT, PHASE } from '../../../shared/constants.js';
 import { meleeParams } from '../../../shared/weapons.js';
 import { meleeTarget } from '../../../shared/ballistics.js';
 import { isMeleeSwinging } from '../../../shared/sim/weaponSim.js';
@@ -60,7 +60,8 @@ export function createMeleeFeel(g) {
    */
   function predict(state) {
     const world = g.ctx.world;
-    if (!world) return HIT_KIND.NONE;
+    // As the server: once the match is over a strike meets nothing.
+    if (!world || g.phase === PHASE.POST) return HIT_KIND.NONE;
     const kind = state.meleeKind;
     const ex = state.x;
     const ey = state.y + eyeHeight(state.crouchT);
@@ -70,7 +71,8 @@ export function createMeleeFeel(g) {
     let n = 0;
     for (let i = 0; i < views.length && n < MAX_PLAYERS; i++) {
       const v = views[i];
-      if (!v.alive || !v.enemy) continue;
+      // As the server: a spawn-protected body cannot be hurt.
+      if (!v.alive || !v.enemy || (v.flags & PFLAG.SPAWN_PROT) !== 0) continue;
       xs[n] = v.x;
       ys[n] = v.y;
       zs[n] = v.z;

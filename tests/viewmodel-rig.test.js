@@ -210,7 +210,7 @@ test('the draw-call count knows that a transparent double-sided material is draw
 });
 
 /** The knife's frames (camera space) of a script, tick by tick, with the time of its first strike. */
-function knifeRun(script, seconds, during) {
+function knifeRun(script, seconds, during, alpha = 1) {
   const { driver, vm, rig } = stage('kr7', script);
   const frames = [];
   let strikeAt = -1;
@@ -219,7 +219,8 @@ function knifeRun(script, seconds, during) {
   });
   driver.stepTo(seconds, (dt, fr) => {
     during?.(driver, strikeAt);
-    vm.update(dt, fr);
+    // A frame drawn `alpha` of the way into the step (the sampler shows the timers back-dated by (1 - alpha) ticks).
+    vm.update(dt, alpha === 1 ? fr : { ...fr, alpha });
     const knife = rig.children.find((c) => c.name === 'prop:knife');
     if (knife && knife.visible) frames.push({ time: driver.time, t: strikeAt >= 0 ? driver.time - strikeAt : -1, p: knife.position.clone(), q: knife.quaternion.clone(), tip: new THREE.Vector3(0, 0.003, -0.236).applyQuaternion(knife.quaternion).add(knife.position) });
   });
@@ -277,6 +278,21 @@ test('a confirmation for another swing, or too late for this one, neither holds 
   assert.ok(same(confirmedKill(0.36, 2), plain), 'too late: nothing');
   // In time: it holds and twists.
   assert.ok(!same(confirmedKill(0.05, 2), plain), 'in time it plays');
+});
+
+test('a kill answered on the strike tick plays the finisher whatever part of the tick the frame shows', { skip }, () => {
+  // Offline (and here) the server's answer comes on the very tick of the strike; a frame drawn
+  // early in the next step shows the swing a little before its strike. The answer must wait for
+  // the drawn swing to get there, not be dropped.
+  for (const alpha of [1, 0.5, 0.1]) {
+    for (const [kill, hit] of [['knife_slashkill', 'knife_slash'], ['knife_kill', 'knife_stab']]) {
+      const a = afterStrike(knifeRun(kill, 1.2, null, alpha));
+      const b = afterStrike(knifeRun(hit, 1.2, null, alpha));
+      let turn = 0;
+      for (let i = 0; i < Math.min(a.length, b.length); i++) turn = Math.max(turn, a[i].q.angleTo(b[i].q));
+      assert.ok(turn > 0.6, `${kill} at alpha ${alpha}: the finisher turns the knife ${((turn * 180) / Math.PI).toFixed(0)} deg from a plain hit`);
+    }
+  }
 });
 
 test('the knife eases out of the sprint pose instead of snapping, also into a slash', { skip }, () => {
