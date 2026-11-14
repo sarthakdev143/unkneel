@@ -471,7 +471,7 @@ const HARD_LANDING_EPS = 1e-6;
 /**
  * Is a landing at `speed` m/s (downward, at touchdown) a "hard" one (heavier FX)? At or above
  * MOVE.HARD_LANDING_SPEED, to HARD_LANDING_EPS: the fall speeds come in steps of
- * GRAVITY × FALL_GRAVITY_MULT × DT and 10.3 m/s is one of them (every walk-off of 1.97 to 2.13 m
+ * GRAVITY × FALL_GRAVITY_MULT × DT and 10.3 m/s is one of them (every walk-off of about 1.98 to 2.15 m
  * lands on it), so float residue never decides. The one test of it (CONTRACT 5.2 rule 7).
  * @param {number} speed
  */

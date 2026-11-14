@@ -2128,8 +2128,8 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    `isHardLanding(landSpeed)` (`shared/ballistics.js`, the one test of it, used by the sim's
    events, remote players and the camera): `landSpeed >= HARD_LANDING_SPEED − 1e-6`. The fall
    speeds come in steps of `GRAVITY·FALL_GRAVITY_MULT·dt` (0.43 m/s) and `HARD_LANDING_SPEED`
-   (10.3 m/s) is one of them, so float residue never decides: every walk-off of about 1.97 to
-   2.13 m lands on it and is hard (the old 9 m/s threshold was a 2.03 m walk-off before the fall
+   (10.3 m/s) is one of them, so float residue never decides: every walk-off of about 1.98 to
+   2.15 m lands on it and is hard (the old 9 m/s threshold was a 2.03 m walk-off before the fall
    gravity); a jump off 0.55 m (9.17 m/s) and off 1 m (10.03 m/s) is not.
 8. **Collision**: `world.moveBox(..., MOVE.HULL_HALF, hullHeight(crouched), v·dt, stepUp, move)` with
    `stepUp = MOVE.STEP_UP` when the player was on the ground before this move **and did not jump
@@ -2729,7 +2729,7 @@ class Match {
   addPlayer(roomPlayer)     // human or bot; humans get an entity only after onLoaded
   removePlayer(id)
   onInput(id, cmds) -> boolean   // pushCmds(player.cmdQueue, cmds); false = sequence gap (the caller counts a rate-limit violation)
-  onLoaded(id)
+  onLoaded(id) -> boolean   // gives the player its body; false = nothing changed (not in this match, e.g. sitting it out, or already loaded): the room re-sends roomState only on true
   getInfo() -> MatchInfo    // includes mapHash = mapDef.hash and serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one)
   emit(ev: GameEvent)       // stamp ev.tick = this.tick, append to this snapshot interval's event list, forward to bot brains
   random() -> number        // mulberry32(seed)
