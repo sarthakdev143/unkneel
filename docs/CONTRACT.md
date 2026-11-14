@@ -542,7 +542,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} speedMult    movement speed factor while the knife is out (a gun's `mobility`)
  * @property {number} backstabCos  any knife hit is a back-stab (lethal) when the horizontal way from attacker to victim and the victim's facing have at least this dot (isBackstab)
  * @property {number} backstabMinDist  ... and the two are at least this far apart horizontally (metres)
- * @property {MeleeAttackDef} slash  fire with the knife out
+ * @property {number} coneMax      the widest any attack's cone gets once widened toward the body by atan(torso radius / distance) (rad; meleeTarget)
+ * @property {MeleeAttackDef} slash  fire with the knife out (repeated while held)
  * @property {MeleeAttackDef} stab   ADS with the knife out
  */
 
@@ -2037,7 +2038,12 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
 3. **Melee**. The attack kind comes from a press edge: MELEE (V) is `MELEE_KIND.QUICK` from any
    slot, even during a draw; with the knife out and up (`slot === KNIFE_SLOT`, `switchTimer <= 0`),
    FIRE is `SLASH` and, without a FIRE press, ADS is `STAB` (V wins over both, FIRE over ADS).
-   Holding a button does not repeat the attack. It starts when `meleeTimer <= 0`,
+   **Hold-to-repeat slash**: with the knife up and no V, FIRE or ADS press, a FIRE that is held
+   (`cmd.buttons & FIRE`) is `SLASH` again, so the next slash starts on the very tick `meleeTimer`
+   reaches 0 (one slash cooldown apart, 0.5 s, for as long as it is held; held through the knife's
+   draw, the first comes on the tick the draw ends, like the trigger of an automatic). Any press
+   wins over the held repeat (an ADS press on the tick the cooldown ends is the stab). V and the stab
+   never repeat: holding MELEE or ADS does nothing more. It starts when `meleeTimer <= 0`,
    `equipPhase === NONE`, `nextSlot < 0`, `mantleTimer <= 0`: `meleeKind = kind`,
    `meleeTimer = meleeParams(kind).cooldown`, `out.meleeStart`, abort any reload
    (`out.reloadCancel`). `out.meleeStrike` on the tick `meleeTimer` crosses
@@ -2045,6 +2051,8 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
    the attack, so the strike and the server know which one it was. While swinging
    (`isMeleeSwinging`, the first `p.swingTime` of the attack): no fire, ADS, reload, throw or
    switch. One `meleeTimer` serves every kind: no melee starts until the last one's cooldown ends.
+   (A chain of held slashes reloads the timer on the tick it reaches 0, so `PFLAG.MELEE` never
+   drops between two: others tell them apart by their `melee` events, 9.9.)
 4. **Equipment**.
    - LETHAL press edge, `lethalCount > 0`, hands not busy: `equipPhase = COOK`,
      `equipKind = LETHAL`, `equipTimer = 0`, `cookTimer = 0`, `out.equipStart = EQUIP_KIND.LETHAL`,
@@ -2512,15 +2520,15 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
 - **Per shot**: sum pellet damage per victim, `Math.round`, `applyDamage` once per victim with the
   zone and point of the most damaging pellet. Then emit **`fire` first, then `hit` / `kill`**.
 - **Melee** (`meleeStrike`): the attack is the one in `state.meleeKind`, set when the swing
-  started (`MELEE_KIND.QUICK` = V from any slot, `SLASH` = fire with the knife out, `STAB` = ADS
-  with the knife out), and `p = meleeParams(meleeKind)` gives its numbers (13.3, the starting
-  values to tune):
+  started (`MELEE_KIND.QUICK` = V from any slot, `SLASH` = fire with the knife out, repeated while
+  held, `STAB` = ADS with the knife out), and `p = meleeParams(meleeKind)` gives its numbers (13.3;
+  the stab tuned against V, ruling R9: as lethal, slower to land and narrower, the longer reach):
 
-  | kind | damage | reach (m, eye to the axis point) | half-angle |
-  |---|---|---|---|
-  | `QUICK` | 150 | 2.0 | 28° |
-  | `SLASH` | 55 (two hits kill) | 2.0 | 32° |
-  | `STAB` | 150 | 2.3 | 18° |
+  | kind | damage | reach (m, eye to the axis point) | half-angle | strike delay (s) |
+  |---|---|---|---|---|
+  | `QUICK` | 150 | 2.0 | 28° | 0.14 |
+  | `SLASH` | 55 (two hits kill) | 2.0 | 32° | 0.1 |
+  | `STAB` | 150 | 2.4 | 20° | 0.24 |
 
   - **Target** (`meleeTarget`, shared by the server and offline mode): each candidate is taken at
     `history.sample(target, rewind)` exactly like a shot (a target strafing at 5 m/s moves a metre
@@ -2528,12 +2536,24 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
     its body axis nearest the aim ray (`meleeAxisPoint`): the vertical segment at its (x, z) from
     the top of the legs to the head centre (`hitboxLayout(crouchT).legsTop` → `.headY`, at the
     rewound `crouchT`), the ray from the eye along the aim, forwards only. The target is the
-    nearest candidate whose axis point is within `p.reach` of the eye, inside `p.halfAngle` of the
-    aim (`dot >= detCos(p.halfAngle)`), with `lineOfSight` from the eye to it. The hit point
-    (event, `hit`, blood) is that axis point; zone `TORSO`.
+    nearest candidate whose axis point is within `p.reach` of the eye (`d`, the eye to the axis
+    point), inside the attack's cone **widened toward it by the body**, with `lineOfSight` from
+    the eye to it: the angle between the aim and the axis point is at most
+    `min(p.halfAngle + atan(r / d), MELEE.coneMax)`, `r = HITBOX.TORSO_RADIUS` (0.3 m),
+    `MELEE.coneMax` 60°. Computed without `atan` (determinism across engines, 5): accept when
+    `dot >= max((d·cos h − r·sin h) / sqrt(d² + r²), detCos(MELEE.coneMax))`, `h = p.halfAngle`,
+    `dot` the cosine between the aim and the way to the axis point, `sin h` / `cos h` from
+    `detSinCos`; an axis point within 1e-4 m of the eye is always inside. The hit point (event,
+    `hit`, blood) is that axis point; zone `TORSO`.
     - Why an axis and not the chest centre: the chest is 0.33 m below the eye, so a level aim at
       a body half a metre away (players do not collide) misses it by 33°. Aimed level, at the
       belt or at the head, from 0.4 m to the reach, every kind hits a standing body in front.
+    - Why the body widens the cone: point-blank a body is wide (at 0.4 m the 0.3 m torso spans
+      ±37°), so a crosshair on a shoulder (the aim 0.25 m from the axis, 39° off it) must land:
+      at 0.4 m every cone opens by 37° (the stab to 57°, the others to the 60° cap). Far off it
+      opens little (1.5 m: +11°: the quick melee reaches 39° off the aim, the slash 43°, the stab
+      31°), so each kind keeps a cone of its own. A crouched body looked at level is missed from
+      0.3 m (its head 63° down), hit by V and the slash from 0.6 m, by every kind from 1 m.
   - **Back-stab** (`isBackstab(ax, az, vx, vz, victimYaw)`): the horizontal way from the attacker
     (its position now) to the victim (its rewound position) is within 60° of the victim's own
     facing (`(-sin yaw, -cos yaw)` of its **rewound** yaw: the facing the attacker saw), i.e.
@@ -3744,7 +3764,10 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   knife down out of the frame and brings it back. A **trail** (a ribbon of the last 12 samples of
   the blade's point, at least 10 ms apart, fading over 120 ms, additive, one draw call in a single
   pass (`forceSinglePass`; three draws a transparent double-sided material twice otherwise), no
-  allocation per frame) follows a slash or a stab through the cut only.
+  allocation per frame) follows a slash or a stab through the cut only. FIRE held (5.3 rule 3)
+  plays the slash again from the hold every cooldown: each `LOCAL_MELEE` `'start'` is a new swing,
+  with its own hit-stop, trail and sounds, and the hold shows between two (`swingTime` <
+  `cooldown`).
 - **A strike that lands**: the view's animation clock and the drawn swing are held for
   `HIT_STOP_MS = 55` (once per swing; too late in the swing to hold and catch up, nothing is held),
   then catch up so the drawn swing is back on the sim's clock by `swingTime`. The sim, its timers
@@ -3835,9 +3858,10 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   its flags (`PFLAG.MELEE`, + `PFLAG.STAB` for a stab, from its first tick, in view time) and its
   strike's `MELEE` event (with `kind`, ahead of the interpolated view); the other one pairs with
   it (a V with the knife out shows as a slash until its event: it then goes on from the same
-  point of the swing on the quick melee's timing, never jumping back). Back-to-back swings that keep the flags up are told apart by their events: such a swing
-  starts from its event with its wind-up hurried into about `INTERP_DELAY_MS` (never under 55 %
-  of its own), so it is drawn back and strikes near when the view does. A view that appears mid
+  point of the swing on the quick melee's timing, never jumping back). Back-to-back swings that keep the flags up (a held FIRE's chain of slashes always does, 5.3 rule 3) are told apart by their events: such a swing
+  starts from its event with its wind-up hurried into about `INTERP_DELAY_MS` (never under 70 %
+  of its own, which only binds for the stab: its drive, the last 40 % of the wind-up, still takes
+  about four frames), so it is drawn back and strikes near when the view does. A view that appears mid
   swing does not start one.
 - **RemotePlayers manager** (in `update`): one soldier per entry of
   `ctx.game.getRemotePlayers()` (created on first sight, removed when the id disappears or on
@@ -4364,7 +4388,7 @@ The viewer never imports a module eagerly. Kinds map to **dynamic imports**:
 | `prop`, `map` | `client/src/world/preview.js` | `container_20`, `sedan:red`; `testrange` |
 | `material` | `client/src/materials/preview.js` | `concrete`, `plaster:3`, `finish:gunmetal` |
 | `fx` | `client/src/fx/preview.js` | `impact:metal`, `explosion:frag`, `smoke`, `tracer`, `muzzle:kr7` |
-| `viewmodel` | `client/src/view/preview.js` | `kr7`, `kr7:reload`, `longbow:ads`, `hammer:fire`, `knife`, `knife:slash` (the knife, 9.8: `draw`, `idle`, `slash`, `stab`, `kill`, `slashkill`, `miss`, `quick`, `combo`, `walk`, `sprint`, `sprintstop`, `sprintslash`, `throw`, `switch`, `predicted`) |
+| `viewmodel` | `client/src/view/preview.js` | `kr7`, `kr7:reload`, `longbow:ads`, `hammer:fire`, `knife`, `knife:slash` (the knife, 9.8: `draw`, `idle`, `slash`, `stab`, `kill`, `slashkill`, `miss`, `quick`, `combo`, `walk`, `sprint`, `sprintstop`, `sprintslash`, `throw`, `switch`, `predicted`, `hold` (FIRE held: slashes back to back)) |
 | `audio` | `client/src/audio/preview.js` | `shot:kr7`, `explosion:frag` (draws waveform + spectrogram) |
 | `ui` | `client/src/ui/shell/preview.js` | `menu`, `lobby`, `loadout`, `settings`, `postmatch` |
 | `hud` | `client/src/ui/hud/preview.js` | `full`, `death`, `scoreboard`, `scope` |
@@ -4822,17 +4846,22 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 
 The top-level numbers are the quick melee (V, `MELEE_KIND.QUICK`). As weapon 3 (`KNIFE_SLOT`) the
 knife draws in `drawTime` 0.3 s, holsters in `holsterTime` 0.15 s, moves at `speedMult` 1.08, and
-attacks with `meleeParams(kind)` (starting values, tuned in a bot match):
+attacks with `meleeParams(kind)` (the stab tuned against the quick melee, ruling R9):
 
 | kind | button | damage | reach | halfAngle | cooldown | swingTime | strikeDelay |
 |---|---|---|---|---|---|---|---|
-| `SLASH` (`MELEE.slash`) | fire | 55 (two hits kill) | 2 | 32° | 0.5 | 0.38 | 0.1 |
-| `STAB` (`MELEE.stab`) | ADS | 150 | 2.3 | 18° | 1.05 | 0.75 | 0.32 |
+| `SLASH` (`MELEE.slash`) | fire (held: repeats, one per cooldown) | 55 (two hits kill) | 2 | 32° | 0.5 | 0.38 | 0.1 |
+| `STAB` (`MELEE.stab`) | ADS (press only) | 150 | 2.4 | 20° | 0.95 | 0.68 | 0.24 |
+
+The stab against V: as lethal, slower to land (0.24 s against 0.14) and narrower (20° against 28°),
+but it reaches 2.4 m (V 2.0). Its `swingTime` leaves 0.44 s from contact back to the hold, the
+0.43 s of its starting values (0.32 / 0.75): the wind-up is what got shorter.
 
 `backstabCos` 0.5 and `backstabMinDist` 0.2: any knife hit (quick, slash or stab) that comes from
 behind, i.e. the way from the attacker to the victim is within 60° of the victim's own facing and the
 two are at least 0.2 m apart, deals `MELEE.damage` 150 and kills (`isBackstab`, `meleeDamage`;
-resolved by the server and by offline mode, 6.4).
+resolved by the server and by offline mode, 6.4). `coneMax` 60°: every cone is widened toward the
+body by `atan(HITBOX.TORSO_RADIUS / d)` (`meleeTarget`, 6.4), never past it.
 
 **Kill causes** (`CAUSE_IDS`, wire index = row)
 

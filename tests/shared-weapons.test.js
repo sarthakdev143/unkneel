@@ -266,23 +266,31 @@ test('the knife: quick, slash and stab parameters, its draw, speed and back-stab
   assert.ok(Object.isFrozen(MELEE_KIND));
   const fields = ['damage', 'reach', 'halfAngle', 'cooldown', 'swingTime', 'strikeDelay'];
   const pick = (o) => Object.fromEntries(fields.map((k) => [k, o[k]]));
-  // QUICK is the V melee, unchanged: today's top-level numbers.
+  // QUICK is the V melee, unchanged: the top-level numbers.
   assert.deepEqual({ ...meleeParams(MELEE_KIND.QUICK) }, pick(MELEE));
   assert.deepEqual(pick(MELEE), { damage: 150, reach: 2.0, halfAngle: MELEE.halfAngle, cooldown: 0.9, swingTime: 0.55, strikeDelay: 0.14 });
   near(MELEE.halfAngle, 28 * DEG, 1e-12);
-  // The starting table (tuned later in a bot match, never silently).
+  // The table (tuned against the quick melee, ruling R9; never silently).
   const slash = meleeParams(MELEE_KIND.SLASH);
   const stab = meleeParams(MELEE_KIND.STAB);
+  const quick = meleeParams(MELEE_KIND.QUICK);
   assert.deepEqual(Object.keys(slash).sort(), [...fields].sort());
   assert.deepEqual(Object.keys(stab).sort(), [...fields].sort());
   assert.deepEqual({ ...slash, halfAngle: 0 }, { damage: 55, reach: 2.0, halfAngle: 0, cooldown: 0.5, swingTime: 0.38, strikeDelay: 0.1 });
-  assert.deepEqual({ ...stab, halfAngle: 0 }, { damage: 150, reach: 2.3, halfAngle: 0, cooldown: 1.05, swingTime: 0.75, strikeDelay: 0.32 });
+  assert.deepEqual({ ...stab, halfAngle: 0 }, { damage: 150, reach: 2.4, halfAngle: 0, cooldown: 0.95, swingTime: 0.68, strikeDelay: 0.24 });
   near(slash.halfAngle, 32 * DEG, 1e-12);
-  near(stab.halfAngle, 18 * DEG, 1e-12);
+  near(stab.halfAngle, 20 * DEG, 1e-12);
   assert.equal(slash, MELEE.slash, 'meleeParams hands out the definitions themselves');
   assert.equal(stab, MELEE.stab);
   // Two slashes kill, one stab kills; the stab out-reaches the slash.
   assert.ok(slash.damage < HEALTH_MAX && slash.damage * 2 >= HEALTH_MAX && stab.damage >= HEALTH_MAX && stab.reach > slash.reach);
+  // The stab against V (both kill in one): slower to land and narrower, but the longer reach.
+  assert.ok(stab.strikeDelay > quick.strikeDelay && stab.halfAngle < quick.halfAngle && stab.reach > quick.reach && stab.damage === quick.damage);
+  // Its follow-through, contact to the hold, keeps about the length it had at the starting values (0.43 s).
+  near(stab.swingTime - stab.strikeDelay, 0.44, 1e-12);
+  // Every cone, widened by the body at point-blank range (meleeTarget), stops at 60 degrees.
+  near(MELEE.coneMax, 60 * DEG, 1e-12);
+  for (const p of [quick, slash, stab]) assert.ok(p.halfAngle < MELEE.coneMax);
   // Every kind strikes inside its swing, and the swing ends before the cooldown does.
   for (const k of Object.values(MELEE_KIND)) {
     const p = meleeParams(k);

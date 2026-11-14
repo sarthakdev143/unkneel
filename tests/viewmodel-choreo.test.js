@@ -245,6 +245,47 @@ test('the swing clock is each attack\'s own: a slash, a stab and the quick melee
   }
 });
 
+test('FIRE held on the knife: every repeated slash is a swing of its own on the view clock, from the hold, the hold between', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
+  const p = meleeParams(MELEE_KIND.SLASH);
+  const hold = Math.round(2 / DT);
+  const gap = Math.ceil(p.cooldown / DT - 1e-6);
+  /** Run `hold + gap` ticks with the knife out, FIRE as `fireAt(i)` says, sampled twice a tick as frames are drawn. */
+  const run = (fireAt) => {
+    const { st, out, step, knifeOut } = knifeRun();
+    const S = createSample();
+    knifeOut();
+    const r = { starts: 0, swings: 0, worst: 0 };
+    let wasSwinging = false;
+    let last = null;
+    for (let i = 0; i < hold + gap; i++) {
+      step(fireAt(i) ? BUTTON.FIRE : 0, KNIFE_SLOT);
+      for (const alpha of [0.25, 1]) {
+        sampleState(S, st, view(st), alpha);
+        const f = knifeFrame(S, frame());
+        if (last) r.worst = Math.max(r.worst, f.p.distanceTo(last));
+        last = f.p.clone();
+      }
+      if (out.meleeStart) {
+        r.starts++;
+        assert.ok(S.act === ACT.MELEE && S.meleeKind === MELEE_KIND.SLASH && S.meleeT < 1e-9, `start ${r.starts}: a slash from its first frame (${S.meleeT})`);
+      }
+      const swinging = S.act === ACT.MELEE;
+      if (swinging && !wasSwinging) r.swings++;
+      wasSwinging = swinging;
+    }
+    return r;
+  };
+  const held = run((i) => i < hold);
+  const n = 1 + Math.floor((hold - 1) / gap);
+  assert.equal(held.starts, n, `${n} slashes in 2 s of holding`);
+  assert.equal(held.swings, n, 'each one a swing of its own: the view is back in the hold between two');
+  // No new jump where one slash hands over to the next: the grip moves no more between two frames
+  // than within one pressed slash.
+  const one = run((i) => i === 0);
+  assert.equal(one.starts, 1);
+  assert.ok(held.worst <= one.worst + 1e-9, `largest move between two frames ${held.worst.toFixed(4)} m, one slash ${one.worst.toFixed(4)} m`);
+});
+
 /** The tip of the blade (camera space) of the base choreography: the attack `kind`, `t` seconds into the swing. */
 function tipAt(kind, t, out = new THREE.Vector3()) {
   const S = { ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: kind, meleeT: t, finT: -1 };

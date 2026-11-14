@@ -46,8 +46,12 @@ const WAIT_FLAG = 2;
 const PAIR_WINDOW = 0.3;
 /** How far a strike event runs ahead of the interpolated view (seconds). */
 const EVENT_LEAD = INTERP_DELAY_MS / 1000;
-/** The shortest wind-up of a swing the event started, as a share of its own. */
-const WIND_MIN = 0.55;
+/**
+ * The shortest wind-up of a swing the event started, as a share of its own. It only binds for the
+ * stab (the slash and the quick melee take EVENT_LEAD): 0.17 s of its 0.24 s, about the 0.18 s it
+ * had at the 0.32 s stab, so a hurried thrust still drives out over four frames.
+ */
+const WIND_MIN = 0.7;
 
 // ---- the knife in the right hand: slash and stab ------------------------------------------------
 // Keys in the knife frame (the chest frame plus a share of the view pitch: upperBody.js
@@ -76,13 +80,16 @@ const SLASH_KEYS = [
  * The stab, a thrust: the knife turns to point at the target, the hand draws back low to the hip
  * (the right shoulder back: the wind-up an enemy can read), a short coil, then the arm drives
  * straight out to full reach at the strike (the shoulder through, the body leaning in), sinks a
- * little further, is snapped back and settles in the hold.
+ * little further, is snapped back and settles in the hold. The drive is the last 40% of the
+ * wind-up: 0.096 s at the stab's own 0.24 s, 0.067 s (four frames) when its strike event hurries it
+ * to WIND_MIN, so the thrust is never a one-frame jump; the shorter wind-up (0.32 s before) came
+ * out of the draw-back.
  */
 const STAB_KEYS = [
   [0, ...AT_HOLD, EASE_IO],
-  [0.375, 0.18, -0.15, -0.3, -0.1, -0.35, -0.93, 0, 1, 0, -0.08, 0, EASE_IO],
-  [0.66, 0.22, -0.28, -0.08, 0, -0.55, -0.83, 0, 1, 0, -0.25, 0.03, EASE_OUT],
-  [0.76, 0.225, -0.285, -0.07, 0, -0.55, -0.83, 0, 1, 0, -0.26, 0.03, EASE_IO],
+  [0.3, 0.18, -0.15, -0.3, -0.1, -0.35, -0.93, 0, 1, 0, -0.08, 0, EASE_IO],
+  [0.52, 0.22, -0.28, -0.08, 0, -0.55, -0.83, 0, 1, 0, -0.25, 0.03, EASE_OUT],
+  [0.6, 0.225, -0.285, -0.07, 0, -0.55, -0.83, 0, 1, 0, -0.26, 0.03, EASE_IO],
   [1, 0.07, -0.03, -0.55, -0.25, -0.4, -0.88, 0, 1, 0, 0.25, -0.1, EASE_IN],
   [1.08, 0.065, -0.035, -0.58, -0.25, -0.4, -0.88, 0, 1, 0, 0.27, -0.11, EASE_OUT],
   [1.3, 0.18, -0.15, -0.3, -0.1, -0.35, -0.93, 0, 1, 0, 0.05, -0.03, EASE_OUT],

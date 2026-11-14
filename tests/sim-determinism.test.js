@@ -76,6 +76,7 @@ test('identical cmd streams give bit-identical states and actions on every tick'
   const worldA = createWorld(map);
   const worldB = createWorld(map); // a second world instance: no hidden per-world state may leak into results
   const spawns = allSpawns(map);
+  let heldSlashes = 0;
   for (let run = 0; run < 6; run++) {
     const sp = spawns[(run * 7) % spawns.length];
     const a = resetForSpawn(createPlayerState(3 + run), sp.x, sp.y, sp.z, sp.yaw, loadoutFor(run));
@@ -87,12 +88,17 @@ test('identical cmd streams give bit-identical states and actions on every tick'
     for (let i = 1; i <= 4000; i++) {
       resetSimOut(outA);
       resetSimOut(outB);
-      stepPlayer(a, nextA(i), worldA, DT, outA);
+      const held = a.prevButtons;
+      const cmd = nextA(i);
+      stepPlayer(a, cmd, worldA, DT, outA);
       stepPlayer(b, nextB(i), worldB, DT, outB);
       if (!playerStatesEqual(a, b)) assert.fail(`states diverged at tick ${i} of run ${run}`);
       assert.deepEqual(outA, outB, `actions diverged at tick ${i} of run ${run}`);
+      // A slash started by a FIRE held from the tick before (hold-to-repeat), not by a press.
+      if (outA.meleeStart && a.meleeKind === MELEE_KIND.SLASH && (cmd.buttons & held & BUTTON.FIRE) !== 0) heldSlashes++;
     }
   }
+  assert.ok(heldSlashes > 10, `the streams repeated slashes by holding FIRE (${heldSlashes})`);
 });
 
 test('replaying from a mid-run copy reproduces the straight run (reconciliation property)', { skip }, async () => {
@@ -157,6 +163,7 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
   let shots = 0;
   let knifeTicks = 0;
   let knifeAttacks = 0;
+  let heldSlashes = 0;
   let maxY = 0;
   for (let ep = 0; ep < EPISODES; ep++) {
     const sp = spawns[ep % spawns.length];
@@ -206,6 +213,7 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
       if (out.fired) shots++;
       if (s.slot === KNIFE_SLOT) knifeTicks++;
       if (out.meleeStart && s.meleeKind !== MELEE_KIND.QUICK) knifeAttacks++;
+      if (out.meleeStart && s.meleeKind === MELEE_KIND.SLASH && (cmd.buttons & prev.prevButtons & BUTTON.FIRE) !== 0) heldSlashes++;
       if (s.y > maxY) maxY = s.y;
       assert.equal(s.lastSeq, i);
       assert.equal(s.prevButtons, cmd.buttons);
@@ -221,6 +229,7 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
   assert.ok(landings > 200, `landings happened (${landings})`);
   assert.ok(shots > 500, `shots happened (${shots})`);
   assert.ok(knifeTicks > 20000 && knifeAttacks > 200, `the knife was out (${knifeTicks} ticks) and used (${knifeAttacks} slashes and stabs)`);
+  assert.ok(heldSlashes > 100, `slashes repeated by a held FIRE (${heldSlashes})`);
   assert.ok(maxY > 1.4, `somebody climbed something (max y ${maxY.toFixed(2)})`);
 });
 

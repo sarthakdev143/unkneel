@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx } from '../client/src/game/dev/harness.js';
 import { EV } from '../shared/events.js';
-import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION, KNIFE_SLOT, RAY } from '../shared/constants.js';
-import { EQUIPMENT, WEAPONS } from '../shared/weapons.js';
+import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION, KNIFE_SLOT, RAY, MELEE_KIND } from '../shared/constants.js';
+import { EQUIPMENT, WEAPONS, meleeParams } from '../shared/weapons.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -276,6 +276,47 @@ test('offline: the knife slashes for 55 and stabs for 150; a slash in the back k
   o.run(30, BUTTON.ADS);
   assert.equal(game.getLocalView().fov, hipFov, 'the knife has no sights');
   assert.equal(game.getLocalView().weaponId, 'knife');
+});
+
+test('offline: FIRE held with the knife slashes again each time the cooldown ends; ADS held stabs once; a shoulder point-blank is a hit', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  const enemy = game.getRemotePlayers().find((d) => d.enemy);
+  o.run(40);
+  h.input.slot = KNIFE_SLOT;
+  o.run(40);
+  assert.equal(game.getLocalState().slot, KNIFE_SLOT, 'the knife is out');
+  const SL = meleeParams(MELEE_KIND.SLASH);
+  const gap = Math.round(SL.cooldown / DT);
+  /** Hold `button` for `frames` frames at nothing (the sky), then let go: how many strikes came of it, and whether the last one missed. */
+  const holdAtSky = (button, frames) => {
+    game.teleport(OPEN.x, OPEN.y, OPEN.z, 0, 1.0);
+    o.run(70);
+    const before = h.names().length;
+    o.run(frames, button);
+    o.run(70);
+    const names = h.names().slice(before);
+    return { strikes: names.filter((n) => n === EV.MELEE).length, misses: h.last(EV.MELEE).hit === HIT_KIND.NONE };
+  };
+  const hold = Math.round(2 / DT);
+  const held = holdAtSky(BUTTON.FIRE, hold);
+  assert.equal(held.strikes, 1 + Math.floor((hold - 1) / gap), `2 s of FIRE held: a slash every ${SL.cooldown} s`);
+  assert.ok(held.misses);
+  assert.equal(holdAtSky(BUTTON.ADS, hold).strikes, 1, '2 s of ADS held: one stab');
+  // Point-blank, the crosshair on the shoulder (the aim 0.25 m from the axis of a body 0.4 m away):
+  // the stab, the narrowest cone, still lands.
+  const side = enemy.x > 0 ? -1 : 1;
+  const off = Math.asin(0.25 / 0.4);
+  game.teleport(enemy.x + side * 0.4, enemy.y, enemy.z, side * (Math.PI / 2) + off, 0);
+  enemy.yaw = side * (Math.PI / 2) + Math.PI;
+  o.run(2);
+  const before = h.names().length;
+  o.run(1, BUTTON.ADS);
+  o.run(70);
+  assert.equal(h.names().slice(before).filter((n) => n === EV.MELEE).length, 1);
+  const m = h.last(EV.MELEE);
+  assert.deepEqual([m.hit, m.victimId, m.kind], [HIT_KIND.PLAYER, enemy.id, MELEE_KIND.STAB], 'the shoulder is a hit');
+  assert.equal(h.errors.length, 0);
 });
 
 test('offline: a knife hit kicks the camera toward the slash; a miss does not', { skip: needSim }, async () => {

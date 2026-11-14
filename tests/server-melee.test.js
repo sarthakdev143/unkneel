@@ -197,10 +197,11 @@ test('a slash deals 55, a stab 150, a quick melee 150', needsSim, () => {
   assert.deepEqual([quick.melee.kill, slash.melee.kill, stab.melee.kill], [true, false, true], 'the melee event says whether the hit killed');
 });
 
-test('the stab reaches 2.3 m and the slash does not', needsSim, () => {
+test('the stab reaches 2.4 m and the slash does not', needsSim, () => {
   const h = live({ humans: 2 });
-  // Eye to chest: hypot(2.15, 0.33) = 2.18 m, past the slash's 2.0 and inside the stab's 2.3.
-  const { match, attacker, target } = duel(h, 2.15);
+  assert.equal(meleeParams(STAB).reach, 2.4);
+  // Eye to chest: hypot(2.3, 0.33) = 2.32 m, past the slash's 2.0 and inside the stab's 2.4.
+  const { match, attacker, target } = duel(h, 2.3);
   const misses = [];
   for (const kind of [SLASH, QUICK]) {
     const miss = strike(match, attacker, kind);
@@ -220,12 +221,12 @@ test('the stab reaches 2.3 m and the slash does not', needsSim, () => {
   assert.equal(stab[1].dmg, 150);
   assert.equal(target.state.alive, false);
 
-  // A step further the stab misses too, and its miss ends at 2.3 m.
+  // A step further (eye to chest 2.47 m) the stab misses too, and its miss ends at 2.4 m.
   const far = duel(h, 2.45);
   const long = strike(match, far.attacker, STAB);
   assert.deepEqual(long.map((e) => e.type), ['melee']);
   assert.equal(long[0].hit, HIT_KIND.NONE);
-  assert.ok(Math.abs(fromEye(far.attacker, long[0]) - 2.3) < 0.01, `the stab's miss ends at 2.3 m (${fromEye(far.attacker, long[0])})`);
+  assert.ok(Math.abs(fromEye(far.attacker, long[0]) - 2.4) < 0.01, `the stab's miss ends at 2.4 m (${fromEye(far.attacker, long[0])})`);
   assert.equal(far.target.state.health, HEALTH_MAX);
   // A miss never killed anyone; the stab did.
   assert.deepEqual([...misses, long[0]].map((e) => e.kill), [false, false, false]);
@@ -318,13 +319,15 @@ test('every kind hits a standing enemy 0.4, 0.7 and 1.0 m away, aimed level, at 
   }
 });
 
-test('each kind has its own cone: 15° off the aim all three hit, 22° not the stab, 30° only the slash, 35° none', needsSim, () => {
+test('each kind has its own cone, widened by the body: at 1.5 m, 25° off the aim all three hit, 34° not the stab, 41° only the slash, 46° none', needsSim, () => {
   const h = live({ humans: 2 });
+  // Aimed level, 1.5 m from the axis point: + atan(0.3 / 1.5) = 11.3 degrees on each kind's
+  // half-angle, so the quick melee reaches 39.3 degrees, the slash 43.3, the stab 31.3.
   const expect = [
-    [15, [true, true, true]],
-    [22, [true, true, false]],
-    [30, [false, true, false]],
-    [35, [false, false, false]],
+    [25, [true, true, true]],
+    [34, [true, true, false]],
+    [41, [false, true, false]],
+    [46, [false, false, false]],
   ];
   for (const [deg, want] of expect) {
     for (const side of [1, -1]) {
@@ -333,6 +336,32 @@ test('each kind has its own cone: 15° off the aim all three hit, 22° not the s
         return strike(match, attacker, kind)[0].hit === HIT_KIND.PLAYER;
       });
       assert.deepEqual(got, want, `${side * deg} degrees off: quick, slash, stab`);
+    }
+  }
+});
+
+test('point-blank, a crosshair on the shoulder hits with every kind; past the 60° cap nothing does', needsSim, () => {
+  const h = live({ humans: 2 });
+  // 0.4 m away the aim turned 38.7 degrees passes 0.25 m from the body's axis: on its shoulder,
+  // inside the 0.3 m torso. + atan(0.3 / 0.4) = 36.9 degrees: the stab reaches 56.9, the others the cap.
+  const expect = [
+    [0.4, 38.7, [true, true, true], 'on the shoulder'],
+    [0.4, 58, [true, true, false], 'just past the shoulder'],
+    [0.4, 62, [false, false, false], 'past the 60 degree cap'],
+    [0.7, 20.9, [true, true, true], 'on the shoulder at 0.7 m'],
+  ];
+  for (const [dist, deg, want, label] of expect) {
+    for (const side of [1, -1]) {
+      const got = [QUICK, SLASH, STAB].map((kind) => {
+        const { match, attacker, target } = duel(h, dist, { aimY: eyeHeight(0), off: side * deg * DEG });
+        const ev = strike(match, attacker, kind);
+        if (ev[0].hit === HIT_KIND.PLAYER) {
+          assert.equal(ev[0].victim, target.id);
+          assert.equal(ev[1].dmg, meleeParams(kind).damage, `${label}: kind ${kind} deals its own damage`);
+        }
+        return ev[0].hit === HIT_KIND.PLAYER;
+      });
+      assert.deepEqual(got, want, `${label}, ${side * deg} degrees off at ${dist} m: quick, slash, stab`);
     }
   }
 });
@@ -352,7 +381,7 @@ test("a knife into a wall reports the wall's surface", needsSim, () => {
   place(other, away.x, away.y, away.z);
   match.history.record(match.time, match.players);
 
-  // The stab's 2.3 m meets the wall 2.15 m away.
+  // The stab's 2.4 m meets the wall 2.15 m away.
   const stab = strike(match, attacker, STAB);
   assert.deepEqual(stab.map((e) => e.type), ['melee']);
   assert.equal(stab[0].hit, HIT_KIND.WORLD);

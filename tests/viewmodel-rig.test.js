@@ -10,7 +10,7 @@ import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { WEAPON_IDS, meleeParams } from '../shared/weapons.js';
-import { KNIFE_SLOT } from '../shared/constants.js';
+import { KNIFE_SLOT, MELEE_KIND, DT } from '../shared/constants.js';
 import { createViewmodel } from '../client/src/view/index.js';
 import { createDriver, SCRIPTS } from '../client/src/view/dev/driver.js';
 import { createWeaponRig } from '../client/src/view/weaponRig.js';
@@ -255,6 +255,42 @@ test('a predicted hit holds the blade on the strike frame, before any confirmati
   // The same swing with no prediction and no confirmation follows straight through.
   const miss = afterStrike(knifeRun('knife_miss', 1.2));
   assert.equal(stillFrom(miss), 0);
+});
+
+test('FIRE held on the knife: each repeated slash is a new swing, with its own hit-stop on its own strike frame and its own trail', { skip }, () => {
+  // knife_hold: FIRE held through four slashes, each striking a body (guess and answer agree).
+  const { driver, vm, rig } = stage('kr7', 'knife_hold');
+  const SL = meleeParams(MELEE_KIND.SLASH);
+  const starts = [];
+  const strikes = [];
+  driver.ctx.events.on('local:melee', (p) => (p.stage === 'start' ? starts : strikes).push(driver.time));
+  const frames = [];
+  let trailOn = false;
+  let trails = 0;
+  driver.stepTo(2.2, (dt, fr) => {
+    vm.update(dt, fr);
+    const knife = rig.children.find((c) => c.name === 'prop:knife');
+    frames.push({ time: driver.time, p: knife.position.clone() });
+    const trail = rig.getObjectByName('viewmodel-knife-trail');
+    const on = !!(trail && trail.visible);
+    if (on && !trailOn) trails++;
+    trailOn = on;
+  });
+  vm.dispose();
+  assert.equal(starts.length, 4, `four slashes (${starts.map((t) => t.toFixed(2))})`);
+  for (let k = 1; k < starts.length; k++) assert.ok(Math.abs(starts[k] - starts[k - 1] - SL.cooldown) < 1e-6, 'one cooldown apart');
+  assert.equal(strikes.length, 4);
+  // Each strike holds its own frame for 55 ms (3 frames standing still), once: four holds in all.
+  const holds = [];
+  for (let i = 1; i < frames.length; i++) {
+    if (frames[i].p.distanceTo(frames[i - 1].p) >= 1e-7) continue;
+    if (holds.length && holds.at(-1).end === i - 1) holds.at(-1).end = i;
+    else holds.push({ from: frames[i - 1].time, end: i });
+  }
+  const swingHolds = holds.filter((h) => strikes.some((s) => Math.abs(h.from - s) < 1.5 * DT));
+  assert.equal(swingHolds.length, 4, `one hold per strike (holds at ${holds.map((h) => h.from.toFixed(3))})`);
+  for (const h of swingHolds) assert.equal(h.end - frames.findIndex((f) => f.time === h.from), 3, 'of 55 ms');
+  assert.equal(trails, 4, 'a trail per slash');
 });
 
 test('a confirmation for another swing, or too late for this one, neither holds the blade nor plays the finisher', { skip }, () => {

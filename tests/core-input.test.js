@@ -501,6 +501,18 @@ test('3 draws the knife; next and previous cycle primary, sidearm, knife; Q retu
   assert.equal(h.input.getDesiredSlot(), 0, 'an override slot out of range is the primary');
 });
 
+test('the mouse held down is FIRE in every cmd until it is let go, whatever is in the hands (the knife repeats its slash on it)', () => {
+  const h = harness();
+  h.lock();
+  h.key('Digit3');
+  h.up('Digit3');
+  assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT);
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  for (let i = 0; i < 5; i++) assert.equal(h.input.getButtons() & BUTTON.FIRE, BUTTON.FIRE, `cmd ${i}: held`);
+  h.win.fire('mouseup', { button: 0 });
+  assert.equal(h.input.getButtons() & BUTTON.FIRE, 0, 'let go');
+});
+
 test('swap is the last slot used', () => {
   const h = harness();
   h.lock();

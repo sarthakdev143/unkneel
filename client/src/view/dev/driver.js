@@ -22,7 +22,7 @@ export const SCRIPTS = Object.freeze([
   // With the knife in the hands (weapon 3).
   'knife_draw', 'knife_idle', 'knife_slash', 'knife_stab', 'knife_kill', 'knife_slashkill', 'knife_miss', 'knife_quick',
   'knife_combo', 'knife_walk', 'knife_sprint', 'knife_sprintstop', 'knife_sprintslash', 'knife_throw', 'knife_switch',
-  'knife_predicted',
+  'knife_predicted', 'knife_hold',
 ]);
 
 /**
@@ -41,6 +41,7 @@ const OUTCOMES = {
   knife_combo: ['hit', 'miss', 'kill', 'wall'],
   knife_sprintslash: ['hit'],
   knife_predicted: ['hit', 'hit'],
+  knife_hold: ['hit', 'hit', 'hit', 'hit'],
 };
 const UNCONFIRMED = new Set(['knife_predicted']);
 const hitOf = (outcome) => (outcome === 'miss' ? HIT_KIND.NONE : outcome === 'wall' ? HIT_KIND.WORLD : HIT_KIND.PLAYER);
@@ -165,6 +166,10 @@ function scriptInput(name, t, out) {
       break;
     case 'knife_predicted':
       if (within(t, 0.1, 0.13)) out.buttons = BUTTON.ADS;
+      break;
+    case 'knife_hold':
+      // FIRE held through four slashes (hold-to-repeat: one each slash cooldown), each one landing.
+      if (within(t, 0.1, 1.75)) out.buttons = BUTTON.FIRE;
       break;
     case 'knife_throw':
       if (within(t, 0.1, 0.5)) out.buttons = BUTTON.LETHAL;

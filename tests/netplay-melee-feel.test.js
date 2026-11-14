@@ -110,6 +110,25 @@ test('melee feel: when the prediction missed, the server\'s hit still kicks, but
   assert.equal(kicks.length, 1, 'too late to kick');
 });
 
+test('melee feel: like the server, the cone widens with the body: a crosshair on the shoulder point-blank is a hit, past the 60° cap a miss', () => {
+  // Facing -Z, aimed level: a body 0.4 m away, 38.7 degrees to the side (the aim passes 0.25 m from
+  // its axis, inside the 0.3 m torso); the stab's 20 degrees widen by atan(0.3 / 0.4) = 36.9 to 56.9.
+  const at = (deg, dist) => [dist * Math.sin((deg * Math.PI) / 180), -dist * Math.cos((deg * Math.PI) / 180)];
+  for (const kind of [MELEE_KIND.STAB, MELEE_KIND.SLASH, MELEE_KIND.QUICK]) {
+    for (const side of [1, -1]) {
+      const [x, z] = at(side * 38.7, 0.4);
+      const near = game([body(x, z)], 0, kind);
+      near.feel.onStart();
+      assert.equal(near.feel.onStrike(near.cur), HIT_KIND.PLAYER, `kind ${kind}: on the shoulder (${side})`);
+      assert.equal(near.kicks.length, 1);
+      const [fx, fz] = at(side * 62, 0.4);
+      const past = game([body(fx, fz)], 0, kind);
+      past.feel.onStart();
+      assert.equal(past.feel.onStrike(past.cur), HIT_KIND.NONE, `kind ${kind}: 62 degrees off is past every cone (${side})`);
+    }
+  }
+});
+
 test('melee feel: the kick follows the blade', () => {
   assert.ok(knifeKickYaw(MELEE_KIND.SLASH, true) > 0, 'the slash runs right to left');
   assert.ok(knifeKickYaw(MELEE_KIND.QUICK, true) > 0, 'so does V with the knife out');

@@ -431,22 +431,54 @@ test('meleeTarget: the nearest body whose axis point is inside the attack reach 
     assert.equal(pick(k, [0, 0, 0.1], [-1.5, -0.4, -1.0]), 1, `kind ${k}`);
     assert.ok(Math.abs(out.dist - 0.4) < 1e-9 && Math.abs(out.y - eye) < 1e-9 && out.index === 1);
   }
-  // Reach is measured to the axis point: 2.2 m is for the stab only.
+  // Reach is measured to the axis point: 2.2 and 2.35 m are for the stab (2.4) only, 2.45 m for nobody.
   assert.deepEqual(KINDS.map((k) => pick(k, [0], [-2.2])), [-1, -1, 0]);
   assert.equal(out.index, 0);
-  // Each kind's own cone: 25 degrees off the aim the slash (32) and quick (28) reach, the stab (18) does not.
-  const [sx, sz] = placed(0, 0, 25 * DEG, 1.5);
-  assert.deepEqual(KINDS.map((k) => pick(k, [sx], [sz])), [0, 0, -1]);
-  const [wx, wz] = placed(0, 0, 30 * DEG, 1.5);
-  assert.deepEqual(KINDS.map((k) => pick(k, [wx], [wz])), [-1, 0, -1], '30 degrees: the slash only');
+  assert.deepEqual(KINDS.map((k) => pick(k, [0], [-2.35])), [-1, -1, 0]);
+  assert.deepEqual(KINDS.map((k) => pick(k, [0], [-2.45])), [-1, -1, -1]);
+  /** Every kind against one standing body `dist` metres away, `deg` degrees off the level aim. */
+  const off = (deg, dist) => {
+    const [x, z] = placed(0, 0, deg * DEG, dist);
+    return KINDS.map((k) => pick(k, [x], [z]));
+  };
+  // Each kind's own cone, widened toward the body by atan(r / d), r the torso radius and d the eye
+  // to the axis point: 1.5 m away that adds atan(0.3 / 1.5) = 11.3 degrees, so the quick melee
+  // (28) reaches 39.3 degrees off the aim, the slash (32) 43.3 and the stab (20) 31.3.
+  for (const side of [1, -1]) {
+    assert.deepEqual(off(side * 25, 1.5), [0, 0, 0], `${side * 25} degrees at 1.5 m: every kind`);
+    assert.deepEqual(off(side * 30.5, 1.5), [0, 0, 0], `${side * 30.5} degrees at 1.5 m: still the stab (its 20 degrees: 18 would stop at 29.3)`);
+    assert.deepEqual(off(side * 34, 1.5), [0, 0, -1], `${side * 34} degrees at 1.5 m: not the stab`);
+    assert.deepEqual(off(side * 41, 1.5), [-1, 0, -1], `${side * 41} degrees at 1.5 m: the slash only`);
+    assert.deepEqual(off(side * 46, 1.5), [-1, -1, -1], `${side * 46} degrees at 1.5 m: none`);
+  }
+  // Point-blank the body is wide (0.4 m away the 0.3 m torso spans +-37 degrees) and the cones
+  // widen with it: + atan(0.3 / 0.4) = 36.9 degrees, the stab to 56.9, the others to the 60 degree
+  // cap (MELEE.coneMax). A crosshair on the shoulder (39 degrees off the axis: the aim passes 0.25 m
+  // from it, inside the torso) hits with every kind; 58 degrees off (the aim just past the torso)
+  // with all but the stab; 62 degrees off, past the cap, with none.
+  assert.ok(Math.abs(0.4 * Math.sin(38.7 * DEG) - 0.25) < 0.001);
+  for (const side of [1, -1]) {
+    assert.deepEqual(off(side * 38.7, 0.4), [0, 0, 0], `${side * 38.7} degrees at 0.4 m, on the shoulder: every kind`);
+    assert.deepEqual(off(side * 58, 0.4), [0, 0, -1], `${side * 58} degrees at 0.4 m: not the stab`);
+    assert.deepEqual(off(side * 62, 0.4), [-1, -1, -1], `${side * 62} degrees at 0.4 m: past the cap`);
+  }
+  // On the shoulder at 0.7 m (the aim 0.25 m from the axis, 21 degrees off it; + 23.2 degrees): every kind too.
+  assert.ok(Math.abs(0.7 * Math.sin(20.9 * DEG) - 0.25) < 0.001);
+  for (const side of [1, -1]) assert.deepEqual(off(side * 20.9, 0.7), [0, 0, 0], `${side * 20.9} degrees at 0.7 m, on the shoulder`);
   // A wall in the way of the nearest: the next one.
   const wall = { lineOfSight: (ax, ay, az, bx, by, bz) => bz < -0.5 };
   assert.equal(pick(MELEE_KIND.QUICK, [0, 0], [-1.2, -0.4], wall), 0);
   assert.equal(pick(MELEE_KIND.QUICK, [0], [-0.4], wall), -1);
   assert.equal(out.index, -1);
-  // A crouched body is lower: looked at level from 0.5 m its head is 49 degrees down, out of every cone.
-  assert.equal(pick(MELEE_KIND.SLASH, [0], [-0.5], open, [1]), -1);
+  // A crouched body is lower. Looked at level from 0.3 m its head is 63 degrees down, out of every
+  // cone even widened by the body (d = 0.65 m: + 24.7 degrees, the slash to 56.7). From 0.6 m it is
+  // 44 degrees down (d = 0.83 m: + 19.8): the quick melee (47.8) and the slash (51.8) reach it, the
+  // stab (39.8) does not. From 1 m, 30 degrees down (d = 1.16 m: + 14.5), every kind does.
+  const crouched = (dist) => KINDS.map((k) => pick(k, [0], [-dist], open, [1]));
+  assert.deepEqual(crouched(0.3), [-1, -1, -1], 'crouched, 0.3 m, aimed level');
+  assert.deepEqual(crouched(0.6), [0, 0, -1], 'crouched, 0.6 m, aimed level');
+  assert.deepEqual(crouched(1.0), [0, 0, 0], 'crouched, 1 m, aimed level');
   const dy = headHeight(1) - eye;
-  const n = Math.hypot(dy, 0.5);
-  assert.equal(pick(MELEE_KIND.SLASH, [0], [-0.5], open, [1], [0, dy / n, -0.5 / n]), 0, 'looked at, it is hit');
+  const n = Math.hypot(dy, 0.3);
+  assert.equal(pick(MELEE_KIND.STAB, [0], [-0.3], open, [1], [0, dy / n, -0.3 / n]), 0, 'looked at, it is hit');
 });

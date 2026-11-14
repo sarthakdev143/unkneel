@@ -3,7 +3,7 @@
 // state, allocates in the hot path, or imports the collision world (the
 // knife's meleeTarget is handed one for its line-of-sight test).
 
-import { MAX_PEN_PATH, PEN_MIN_DAMAGE_MUL, ZONE, MOVE, SMOKE_BLOCK_FRACTION } from './constants.js';
+import { MAX_PEN_PATH, PEN_MIN_DAMAGE_MUL, ZONE, MOVE, SMOKE_BLOCK_FRACTION, HITBOX } from './constants.js';
 import { clamp, clamp01, lerp, smoothstep, hash2, hashToUnit, distPointSegment, detSinCos, detCos, TAU, DEG2RAD, RAD2DEG } from './math.js';
 import { EQUIPMENT, MELEE, meleeParams } from './weapons.js';
 import { hitboxLayout } from './pose.js';
@@ -142,12 +142,21 @@ export function meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top) {
   return out;
 }
 
+/** cos MELEE.coneMax: no knife cone, however widened by the body, is wider. */
+const MELEE_CONE_MAX_COS = detCos(MELEE.coneMax);
+
 /**
  * The target of one knife strike of `kind` (meleeParams: reach, halfAngle):
  * among `count` candidate bodies (feet at xs/ys/zs[k], stance crouchTs[k]),
  * the nearest whose axis point nearest the aim (meleeAxisPoint, legs top to
  * head centre at that crouchT) is within the reach of the eye and inside the
- * cone about the aim (dot >= detCos(halfAngle)), with a clear line to it.
+ * cone about the aim widened toward it by the body, with a clear line to it.
+ * The cone: the angle between the aim and the axis point at most
+ * min(halfAngle + atan(r / d), MELEE.coneMax), r = HITBOX.TORSO_RADIUS and d
+ * the eye to the axis point; so a crosshair on a shoulder lands point-blank,
+ * where the torso spans +-37 degrees at 0.4 m. Tested without atan (not
+ * bit-identical between engines): cos(halfAngle + atan(r / d)) =
+ * (d cos halfAngle - r sin halfAngle) / sqrt(d^2 + r^2), the det* sine and cosine.
  * Writes `out.index` (-1: nobody), and for a target the point and distance.
  * @param {{index:number, x:number, y:number, z:number, dist:number}} out
  * @param {{lineOfSight(ax:number, ay:number, az:number, bx:number, by:number, bz:number):boolean}} world
@@ -160,7 +169,10 @@ export function meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top) {
  */
 export function meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count) {
   const attack = meleeParams(kind);
-  const cosCone = detCos(attack.halfAngle);
+  detSinCos(attack.halfAngle, _sc);
+  const sinHalf = _sc[0];
+  const cosHalf = _sc[1];
+  const r = HITBOX.TORSO_RADIUS;
   let best = -1;
   let bestD = attack.reach;
   for (let k = 0; k < count; k++) {
@@ -171,7 +183,12 @@ export function meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs
     const vz = _axis.z - ez;
     const d = Math.sqrt(vx * vx + vy * vy + vz * vz);
     if (d > bestD) continue;
-    if (d > 1e-4 && (vx * dx + vy * dy + vz * dz) / d < cosCone) continue;
+    if (d > 1e-4) {
+      // cos(halfAngle + atan(r / d)), never under cos(coneMax).
+      const wide = (d * cosHalf - r * sinHalf) / Math.sqrt(d * d + r * r);
+      const cosCone = wide > MELEE_CONE_MAX_COS ? wide : MELEE_CONE_MAX_COS;
+      if ((vx * dx + vy * dy + vz * dz) / d < cosCone) continue;
+    }
     if (!world.lineOfSight(ex, ey, ez, _axis.x, _axis.y, _axis.z)) continue;
     best = k;
     bestD = d;

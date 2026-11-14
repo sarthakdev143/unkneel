@@ -774,14 +774,16 @@ test('on the knife, fire is a slash and ADS a stab; each strikes once at its str
     const p = meleeParams(kind);
     const strikeAt = p.cooldown - p.strikeDelay;
     const a = drawKnife(actor('kr7'));
-    // Held through the whole attack and well past its cooldown: one press, one attack.
+    // One press, then two cooldowns: one attack. The stab's button stays held all the while (the
+    // stab is press-only); a held FIRE repeats the slash (the next test), so it is let go.
+    const after = kind === MELEE_KIND.STAB ? button : 0;
     a.step(button, 1);
     const t = a.tick;
     assert.ok(a.out.meleeStart && a.out.reloadCancel === false, `${name}: starts on the press`);
     assert.deepEqual([a.state.meleeKind, a.state.meleeTimer], [kind, p.cooldown], `${name}: meleeKind and its own cooldown`);
     assert.ok(isMeleeSwinging(a.state));
     let timerBefore = a.state.meleeTimer;
-    a.step(button, ticks(p.cooldown) * 2, (out, s, tick) => {
+    a.step(after, ticks(p.cooldown) * 2, (out, s, tick) => {
       if (out.meleeStrike) {
         assert.ok(timerBefore > strikeAt && s.meleeTimer <= strikeAt + 1e-9, `${name}: the strike is the tick meleeTimer crosses cooldown - strikeDelay`);
         assert.equal(s.meleeKind, kind, `${name}: the strike knows its kind`);
@@ -792,7 +794,7 @@ test('on the knife, fire is a slash and ADS a stab; each strikes once at its str
       timerBefore = s.meleeTimer;
     });
     assert.deepEqual(a.when('meleeStrike', t), [ticks(p.strikeDelay)], `${name}: one strike, strikeDelay (${p.strikeDelay} s) after the start`);
-    assert.equal(a.count('meleeStart', t), 0, `${name}: holding the button does not repeat the attack`);
+    assert.equal(a.count('meleeStart', t), 0, kind === MELEE_KIND.STAB ? 'stab: holding ADS does not repeat it' : 'slash: one press, one slash');
     assert.equal(a.state.meleeTimer, 0);
     // Released and pressed again: the next one.
     a.step(0, 1);
@@ -802,7 +804,8 @@ test('on the knife, fire is a slash and ADS a stab; each strikes once at its str
     assert.deepEqual([a.count('meleeStart'), a.count('meleeStrike')], [2, 2]);
     assertGunArrays(a.state, name);
   }
-  // The cooldown is the attack's own: a slash can follow a slash after 0.5 s, the stab only after 1.05 s.
+  // The cooldown is the attack's own: the next attack follows a slash after the slash's (0.5 s), a
+  // stab after the stab's (0.95 s).
   const slash = meleeParams(MELEE_KIND.SLASH);
   const stab = meleeParams(MELEE_KIND.STAB);
   const b = drawKnife(actor('kr7'));
@@ -822,6 +825,66 @@ test('on the knife, fire is a slash and ADS a stab; each strikes once at its str
   assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.SLASH);
 });
 
+test('on the knife, FIRE held repeats the slash: each next one starts on the tick the cooldown ends', { skip }, () => {
+  const slash = meleeParams(MELEE_KIND.SLASH);
+  const stab = meleeParams(MELEE_KIND.STAB);
+  const gap = ticks(slash.cooldown);
+  // FIRE held for 2 s: the press starts the first slash, and each next one starts exactly one
+  // cooldown after the last (its timer reaches 0 and is reloaded on the same tick).
+  const a = drawKnife(actor('kr7'));
+  const t = a.tick;
+  const hold = Math.round(2 / DT);
+  a.step(FIRE, hold, (out, s) => {
+    if (out.meleeStart) assert.equal(s.meleeKind, MELEE_KIND.SLASH, 'every one is a slash');
+    assert.ok(!out.fired && !s.aiming, 'no shot, no aim');
+  });
+  const n = 1 + Math.floor((hold - 1) / gap);
+  const starts = a.when('meleeStart', t);
+  assert.equal(starts.length, n, `${n} slashes in 2 s of holding (${starts})`);
+  assert.deepEqual(starts, Array.from({ length: n }, (_, k) => 1 + k * gap), 'one cooldown apart, the first on the press');
+  for (let k = 1; k < n; k++) assert.ok(Math.abs((starts[k] - starts[k - 1]) * DT - slash.cooldown) < 1e-9, `gap ${k}: exactly the cooldown`);
+  // Each strikes once, strikeDelay after its own start; the hands are free between two (swingTime < cooldown).
+  assert.deepEqual(a.when('meleeStrike', t), starts.map((s) => s + ticks(slash.strikeDelay)).filter((s) => s <= hold));
+  assert.ok(ticks(slash.swingTime) < gap, 'free hands between two slashes');
+  // Let go: the chain stops; the last one runs out its cooldown and nothing follows.
+  a.step(0, gap * 2);
+  assert.equal(a.count('meleeStart', t), n, 'no slash after the release');
+  assert.equal(a.state.meleeTimer, 0);
+  assertGunArrays(a.state, 'held slashes');
+
+  // A fresh press beats the held repeat: ADS pressed (FIRE still held) on the tick the slash's
+  // cooldown ends is the stab; the stab does not repeat; the held FIRE takes over when it is done.
+  const b = drawKnife(actor('kr7'));
+  b.step(FIRE, gap);
+  assert.ok(b.state.meleeTimer > 0 && b.state.meleeTimer <= DT + 1e-9, 'the slash cooldown ends next tick');
+  const tb = b.tick;
+  b.step(FIRE | ADS, 1);
+  assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.STAB, 'the ADS press wins over the held FIRE');
+  b.step(FIRE | ADS, ticks(stab.cooldown));
+  assert.deepEqual(b.when('meleeStart', tb), [1, 1 + ticks(stab.cooldown)], 'the next attack comes one stab cooldown later');
+  assert.equal(b.state.meleeKind, MELEE_KIND.SLASH, 'and it is the held FIRE\'s slash, not a second stab');
+  // V still wins over everything.
+  b.step(FIRE | ADS, gap - 1);
+  b.step(FIRE | ADS | MELEE_BTN, 1);
+  assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.QUICK, 'a V press on the tick the slash cooldown ends');
+
+  // Held through the draw, like the trigger of an automatic: the first slash comes on the tick the
+  // knife is up. Nothing while it comes up.
+  const c = actor('kr7');
+  c.cmd.slot = KNIFE_SLOT;
+  c.step(0, 1 + ticks(WEAPONS.kr7.holsterTime));
+  assert.ok(c.state.slot === KNIFE_SLOT && c.state.switchTimer > 0, 'the knife is coming up');
+  const tc = c.tick;
+  c.step(FIRE, ticks(MELEE.drawTime));
+  assert.deepEqual([c.when('switchEnd', tc), c.when('meleeStart', tc)], [[ticks(MELEE.drawTime)], [ticks(MELEE.drawTime)]], 'the slash on the tick the draw ends');
+  assert.equal(c.count('fired'), 0);
+
+  // A gun ignores it: FIRE held on the kr7 fires the kr7, it never slashes.
+  const d = actor('kr7');
+  d.step(FIRE, 60);
+  assert.ok(d.count('fired') > 5 && d.count('meleeStart') === 0);
+});
+
 test('on the knife there is no ADS, no reload and no shot', { skip }, () => {
   const a = drawKnife(actor('kr7'));
   // Partly and fully empty magazines: on a gun either would reload (the empty one by itself).
@@ -833,7 +896,7 @@ test('on the knife there is no ADS, no reload and no shot', { skip }, () => {
     assert.ok(s.reloadPhase === RELOAD.NONE && !out.reloadStart && !out.reloadInsert && !out.dryFire, 'no reload on the knife');
     assert.ok(!out.fired && !out.cycleStart && s.fireBuffer === 0, 'no shot on the knife');
   };
-  // ADS held far past the stab it starts (1.05 s): the hands are free again, and still no aim.
+  // ADS held far past the stab it starts (two of its cooldowns): the hands are free again, and still no aim.
   const stab = meleeParams(MELEE_KIND.STAB);
   a.step(ADS, 1, quiet);
   assert.ok(a.out.meleeStart && a.state.meleeKind === MELEE_KIND.STAB, 'the ADS press is the stab');
@@ -915,6 +978,9 @@ test('a reload in progress is aborted by switching to the knife, nothing inserte
   assert.ok(b.out.reloadCancel && b.state.reloadPhase === RELOAD.NONE);
   b.step(FIRE, ticks(def.holsterTime) + ticks(MELEE.drawTime) + 60);
   assert.equal(b.state.slot, KNIFE_SLOT);
+  assert.ok(b.count('meleeStart') >= 2 && b.count('fired') === 0, 'FIRE on the knife slashes (held: again and again), it never fires the gun');
+  // Let go, and let the last slash run out (no switch starts during a swing).
+  b.step(0, ticks(meleeParams(MELEE_KIND.SLASH).cooldown));
   b.cmd.slot = 0;
   b.step(0, 1 + ticks(MELEE.holsterTime) + ticks(def.drawTime));
   assert.ok(b.state.slot === 0 && canFire(b.state));
@@ -1127,6 +1193,7 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
   const world = yard();
   const rng = mulberry32(600613);
   let stabs = 0;
+  let heldSlashes = 0;
   for (const def of WEAPON_LIST) {
     const secondary = def.slotType === 'secondary' ? 'p9' : def.id === 'kr7' ? 'judge' : 'p9';
     const s = resetForSpawn(createPlayerState(11), 0, 0, 0, 0, { primary: def.id, secondary, tactical: rng() < 0.5 ? 'flash' : 'smoke' });
@@ -1226,6 +1293,17 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
         kinds[s.meleeKind]++;
         assert.equal(s.meleeTimer, meleeParams(s.meleeKind).cooldown, `${label}: meleeStart`);
         if (s.meleeKind !== MELEE_KIND.QUICK) assert.ok(s.slot === KNIFE_SLOT && s.switchTimer === 0, `${label}: a slash or stab needs the knife up`);
+        // What starts each kind: V and the stab only on a press; the slash on a FIRE press or a held FIRE.
+        const pressed = cmd.buttons & ~prev.prevButtons;
+        if (s.meleeKind === MELEE_KIND.QUICK) assert.ok(pressed & MELEE_BTN, `${label}: a quick melee without a V press`);
+        if (s.meleeKind === MELEE_KIND.STAB) assert.ok((pressed & ADS) !== 0 && (pressed & (FIRE | MELEE_BTN)) === 0, `${label}: a stab without an ADS press`);
+        if (s.meleeKind === MELEE_KIND.SLASH) {
+          assert.ok((cmd.buttons & FIRE) !== 0 && (pressed & MELEE_BTN) === 0, `${label}: a slash without FIRE`);
+          if ((pressed & FIRE) === 0) {
+            assert.ok((pressed & ADS) === 0, `${label}: an ADS press beats a held FIRE`);
+            heldSlashes++;
+          }
+        }
       }
       if (out.meleeStrike) strikes++;
       assert.ok(swings - strikes === 0 || swings - strikes === 1, `${label}: one strike per swing`);
@@ -1239,6 +1317,7 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
   }
   // A stab needs an ADS press with no fire press on the knife, which this stream makes rare.
   assert.ok(stabs > 20, `stabs across the arsenal: ${stabs}`);
+  assert.ok(heldSlashes > 50, `slashes repeated by a held FIRE across the arsenal: ${heldSlashes}`);
 });
 
 test('stepWeapons alone needs no world and no movement step', { skip }, () => {

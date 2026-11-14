@@ -266,8 +266,9 @@ test('the knife: a stab is a thrust timed by meleeParams(STAB): drawn back, full
     });
     const what = `pitch ${pitch}`;
     for (const e of track) assert.ok(Number.isFinite(e.p.x + e.p.y + e.p.z), `${what}: finite`);
-    const coil = track.find((e) => e.t >= ST.strikeDelay * 0.8);
+    const coil = track.filter((e) => e.t < ST.strikeDelay).reduce((a, b) => (b.p.z > a.p.z ? b : a));
     assert.ok(coil.p.z > hold.z + 0.07, `${what}: drawn back before the thrust (${(coil.p.z - hold.z).toFixed(3)} m behind the hold)`);
+    assert.ok(coil.t > ST.strikeDelay * 0.4 && coil.t < ST.strikeDelay - 0.05, `${what}: deepest in the second half of the wind-up (${coil.t.toFixed(3)} s), with time left to drive out`);
     const reach = deepest(track, 0, ST.swingTime);
     assert.ok(Math.abs(reach.t - ST.strikeDelay) <= 0.06, `${what}: full reach at ${reach.t.toFixed(3)} s, the strike is at ${ST.strikeDelay} s`);
     assert.ok(hold.z - reach.p.z > 0.15, `${what}: the arm drives out ${(hold.z - reach.p.z).toFixed(3)} m past the hold`);
@@ -312,19 +313,51 @@ test('the knife: back-to-back stabs that look continuous on the flags are told a
   });
   const times = thrusts(hold, track);
   assert.equal(times.length, 2, `two thrusts (${times.map((t) => t.toFixed(2))})`);
-  // The second is not a late replay of the whole wind-up (its full reach would come 0.22 s or more
-  // after its strike): the wind-up is hurried into the lead the event had, but still drawn back.
+  // The second is not a late replay of the whole wind-up (that would make contact strikeDelay after
+  // its event, 0.14 s after its strike, and reach full depth with the sink after it, ~0.035 s later):
+  // the wind-up is hurried into the lead the event had (never under WIND_MIN of its own), but still
+  // drawn back.
   const event2 = second + ST.strikeDelay - 0.1;
   const reach = deepest(track, second, second + ST.swingTime);
-  assert.ok(reach.t > second + ST.strikeDelay - 0.05 && reach.t < second + ST.strikeDelay + 0.15, `second thrust at full reach at ${reach.t.toFixed(3)} s, its strike is at ${(second + ST.strikeDelay).toFixed(3)} s`);
+  assert.ok(reach.t > second + ST.strikeDelay - 0.05, `second thrust at full reach at ${reach.t.toFixed(3)} s, its strike is at ${(second + ST.strikeDelay).toFixed(3)} s`);
+  assert.ok(reach.t < event2 + ST.strikeDelay, `second thrust at full reach at ${reach.t.toFixed(3)} s: before a whole wind-up after its event would even make contact (${(event2 + ST.strikeDelay).toFixed(3)} s)`);
   const back = track.filter((e) => e.t > event2 && e.t < reach.t).reduce((m, e) => Math.max(m, e.p.z - hold.z), -1);
   assert.ok(back > 0.07, `the second stab draws back too (${back.toFixed(3)} m)`);
   // Continuity: it starts from the hold, no teleport into the middle of a swing.
   const start = track.filter((e) => e.t > event2 && e.t < event2 + 0.06);
   for (let k = 1; k < start.length; k++) assert.ok(start[k].p.distanceTo(start[k - 1].p) < 0.09, 'the second swing starts from the hold');
+  // Even hurried, the thrust is a thrust: spread over frames (about four at 60 fps), never a jump.
   let worst = 0;
   for (let k = 1; k < track.length; k++) worst = Math.max(worst, track[k].p.distanceTo(track[k - 1].p));
   assert.ok(worst < 0.35, `largest grip move in one frame ${worst.toFixed(3)} m (the thrust itself)`);
+  s.dispose();
+});
+
+test('the knife: FIRE held, back-to-back slashes keep the flags up; each strike event is a cut of its own', () => {
+  const SL = meleeParams(MELEE_KIND.SLASH);
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'knife' });
+  // Hold-to-repeat: each slash starts on the tick the last one's cooldown ends, so the flags never
+  // drop between two. Each strike event lands 0.1 s before the view shows the strike.
+  const n = 4;
+  const strikes = Array.from({ length: n }, (_, k) => k * SL.cooldown + SL.strikeDelay);
+  const { hold, track } = knifeTrack(s, {
+    seconds: n * SL.cooldown + 0.3,
+    flagsAt: (t) => (t < n * SL.cooldown ? PFLAG.MELEE : 0),
+    events: strikes.map((at) => ({ at: at - 0.1, kind: MELEE_KIND.SLASH })),
+  });
+  const across = track.filter((e, k) => k > 0 && track[k - 1].p.x >= hold.x - 0.05 && e.p.x < hold.x - 0.05).map((e) => e.t);
+  assert.equal(across.length, n, `one cut per slash (${across.map((t) => t.toFixed(2))})`);
+  for (let k = 0; k < n; k++) assert.ok(Math.abs(across[k] - strikes[k]) < 0.06, `cut ${k} crosses the middle at ${across[k].toFixed(3)} s, its strike is at ${strikes[k].toFixed(3)} s`);
+  // Between two the hand is back in the hold (swingTime < cooldown), and it never jumps.
+  for (let k = 1; k < n; k++) {
+    const before = track.find((e) => e.t >= strikes[k] - 0.1 - DT);
+    assert.ok(before.p.distanceTo(hold) < 0.02, `in the hold before slash ${k} (${before.p.distanceTo(hold).toFixed(3)} m off)`);
+  }
+  let worst = 0;
+  for (let k = 1; k < track.length; k++) worst = Math.max(worst, track[k].p.distanceTo(track[k - 1].p));
+  assert.ok(worst < 0.3, `largest grip move in one frame ${worst.toFixed(3)} m`);
+  const end = track.find((e) => e.t >= strikes[n - 1] - SL.strikeDelay + SL.swingTime + 0.08);
+  assert.ok(end.p.distanceTo(hold) < 0.02, 'back in the hold after the last');
   s.dispose();
 });
 

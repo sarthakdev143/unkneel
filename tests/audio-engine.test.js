@@ -558,6 +558,40 @@ test('wiring: the knife\'s answer only corrects the strike\'s guess: every outco
   assert.deepEqual(ids(answer(HIT_KIND.PLAYER, '', { kind: MELEE_KIND.STAB })), []);
 });
 
+test('wiring: FIRE held on the knife, slashes back to back are each a swing of their own, with their own hit or tail', () => {
+  const w = wire();
+  const ids = (list) => list.map((s) => idOf(w.bank, s));
+  const since = (n) => w.graph.started.slice(n);
+  const SL = meleeParams(MELEE_KIND.SLASH);
+  const answer = (hit) => w.events.emit(EV.MELEE, { playerId: 1, local: true, hit, x: 0, y: 1.5, z: -1.5, surface: '', victimId: hit === HIT_KIND.PLAYER ? 2 : 0, kill: false, kind: MELEE_KIND.SLASH });
+  /** One slash of the chain: its start, its strike's guess, the answer `late` seconds after the strike, the rest of its cooldown. */
+  const slash = (hit, late) => {
+    const k = w.graph.started.length;
+    const q = w.player.queued();
+    w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE, surface: '' });
+    w.tick(SL.strikeDelay);
+    w.events.emit(EV.LOCAL_MELEE, { stage: 'strike', kind: MELEE_KIND.SLASH, hit, surface: '' });
+    w.tick(late);
+    answer(hit);
+    w.tick(SL.cooldown - SL.strikeDelay - late);
+    return [...ids(since(k)), ...Array(w.player.queued() - q).fill('queued')];
+  };
+  // Offline and online, hits and misses alike: one swing each, then its own outcome once.
+  for (const late of [0, 0.12]) {
+    for (let k = 0; k < 3; k++) assert.deepEqual(slash(HIT_KIND.PLAYER, late), ['knife:swing', 'knife:flesh'], `hit ${k}, answered ${late} s after the strike`);
+    for (let k = 0; k < 3; k++) assert.deepEqual(slash(HIT_KIND.NONE, late), ['knife:swing', 'knife:miss'], `miss ${k}, answered ${late} s after the strike`);
+  }
+  // At a ping longer than the chain's beat the answer of one slash comes after the next has started:
+  // it adds nothing to the new swing (no stale tail or hit on top of it).
+  w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE, surface: '' });
+  w.events.emit(EV.LOCAL_MELEE, { stage: 'strike', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE, surface: '' });
+  w.tick(SL.cooldown);
+  const k = w.graph.started.length;
+  w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE, surface: '' });
+  answer(HIT_KIND.NONE);
+  assert.deepEqual(ids(since(k)), ['knife:swing'], 'the late answer is not this swing\'s');
+});
+
 test('mix: every impact class has its own knife sound, and every surface gets its class\'s', () => {
   // The class a knife hit is chosen by, and the sound chosen for each (a missing class would fall
   // back to stone silently, so each is named here).

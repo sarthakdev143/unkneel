@@ -9,7 +9,8 @@
 //
 // Three weapon slots: the two guns of `state.weapons` (0, 1) and the knife
 // (KNIFE_SLOT). With the knife out there is no gun (`def` is null): fire is a
-// slash, the ADS button a stab, and the ADS, reload and fire rules do nothing.
+// slash (repeated while held), the ADS button a stab, and the ADS, reload and
+// fire rules do nothing.
 
 import { BUTTON, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE, FIRE_BUFFER, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, KNIFE_SLOT, MELEE_KIND } from '../constants.js';
 import { MELEE, EQUIPMENT, LETHAL_ID, meleeParams } from '../weapons.js';
@@ -327,13 +328,17 @@ export function stepWeapons(state, cmd, dt, out) {
   }
 
   // ---- 3. melee -----------------------------------------------------------------
-  // The kind comes from the press: V is the quick melee from any weapon (even
-  // during a draw); with the knife up, fire is the slash and ADS the stab.
+  // The kind comes from a press: V is the quick melee from any weapon (even
+  // during a draw); with the knife up, fire is the slash and ADS the stab. Last
+  // of all a held FIRE is the slash again (hold-to-repeat): the next one starts
+  // on the tick the cooldown ends, like the trigger of an automatic. V and the
+  // stab never repeat, and any press wins over the held repeat.
   let kind = -1;
   if ((pressed & BUTTON.MELEE) !== 0) kind = MELEE_KIND.QUICK;
   else if (def === null && state.switchTimer <= 0) {
     if ((pressed & BUTTON.FIRE) !== 0) kind = MELEE_KIND.SLASH;
     else if ((pressed & BUTTON.ADS) !== 0) kind = MELEE_KIND.STAB;
+    else if ((b & BUTTON.FIRE) !== 0) kind = MELEE_KIND.SLASH;
   }
   if (kind >= 0 && state.meleeTimer <= 0 && state.equipPhase === EQUIP_PHASE.NONE && state.nextSlot < 0 && state.mantleTimer <= 0) {
     state.meleeKind = kind;
