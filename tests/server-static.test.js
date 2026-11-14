@@ -16,7 +16,7 @@ import { startServer, answerClientError } from '../server/index.js';
 import { parseRange } from '../server/static.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
-import { WS_CLOSE } from '../shared/constants.js';
+import { WS_CLOSE, GAME_NAME } from '../shared/constants.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const INDEX = '<!doctype html><html><head><title>BREACHLINE</title></head><body><div id="app"></div></body></html>\n';
@@ -353,7 +353,7 @@ test('the CLI logs one line per lifecycle event, refuses a busy port and stops c
 }, async () => {
   const proc = startCli({ PORT: '0' });
   const port = await proc.listening;
-  assert.match(proc.out, /^\[server\] \d\d:\d\d:\d\d BREACHLINE \S+ listening on http:\/\/localhost:\d+ \(maps: .*testrange.*; bots: (on|off)\)$/m);
+  assert.match(proc.out, new RegExp(String.raw`^\[server\] \d\d:\d\d:\d\d ${GAME_NAME} \S+ listening on http://localhost:\d+ \(maps: .*testrange.*; bots: (on|off)\)$`, 'm'));
 
   const busy = startCli({ PORT: String(port) });
   busy.listening.catch(() => {});

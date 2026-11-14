@@ -2,7 +2,13 @@
 // (browser): no DOM, no three.js, no Node APIs in this file.
 // Units everywhere: metres, seconds, radians (unless a name ends in _MS or _DEG).
 
-export const GAME_NAME = 'BREACHLINE';
+/**
+ * The game's name, as the wordmark's two halves (the second is the accent half). Every
+ * user-facing occurrence comes from here (the page and manifest through server/static.js's
+ * tokens), so a rename is this one edit. Formerly BREACHLINE.
+ */
+export const GAME_NAME_PARTS = Object.freeze(['UN', 'KNEEL']);
+export const GAME_NAME = GAME_NAME_PARTS.join('');
 export const GAME_VERSION = '1.0.0';
 /**
  * Bumped whenever a wire layout or PLAYER_STATE_FIELDS changes; checked on `hello`.

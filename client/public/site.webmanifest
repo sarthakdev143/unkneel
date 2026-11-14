@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "BREACHLINE",
-  "short_name": "BREACHLINE",
-  "description": "Free multiplayer FPS in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots. No download, no account: share a link and play.",
+  "name": "__GAME_NAME__",
+  "short_name": "__GAME_NAME__",
+  "description": "Free multiplayer FPS in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots. No download; sign-in optional: share a link and play.",
   "lang": "en",
   "start_url": "/",
   "scope": "/",

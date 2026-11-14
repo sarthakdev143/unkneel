@@ -3,20 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>BREACHLINE: Free Multiplayer Tactical FPS in Your Browser</title>
-    <meta name="description" content="Free multiplayer FPS in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots. No download, no account: share a link and play." />
+    <title>__GAME_NAME__: Free Multiplayer Tactical FPS in Your Browser</title>
+    <meta name="description" content="Free multiplayer FPS in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots. No download; sign-in optional: share a link and play." />
     <meta name="theme-color" content="#07080a" />
     <!-- The origin placeholder below is this page's own scheme://host[:port], filled in per request
          by the game server (server/static.js): the game has no fixed address, and link previews
-         need absolute URLs. vite-ignore keeps Vite from treating these values as build assets. -->
+         need absolute URLs. vite-ignore keeps Vite from treating these values as build assets.
+         The name placeholders are filled from GAME_NAME_PARTS (shared/constants.js) the same way. -->
     <link rel="canonical" href="__SITE_ORIGIN__/" vite-ignore />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="BREACHLINE" />
-    <meta property="og:title" content="BREACHLINE: Free Multiplayer Tactical FPS in Your Browser" />
-    <meta property="og:description" content="Free multiplayer FPS in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots. No download, no account: share a link and play." />
+    <meta property="og:site_name" content="__GAME_NAME__" />
+    <meta property="og:title" content="__GAME_NAME__: Free Multiplayer Tactical FPS in Your Browser" />
+    <meta property="og:description" content="Free multiplayer FPS in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots. No download; sign-in optional: share a link and play." />
     <!-- No og:url: an app may link its card to it, and the card of an invite link must open the room. -->
     <meta property="og:image" content="__SITE_ORIGIN__/og-image.jpg" vite-ignore />
     <meta property="og:image:type" content="image/jpeg" />
@@ -29,10 +30,10 @@
       {
         "@context": "https://schema.org",
         "@type": "VideoGame",
-        "name": "BREACHLINE",
+        "name": "__GAME_NAME__",
         "url": "__SITE_ORIGIN__/",
         "image": "__SITE_ORIGIN__/og-image.jpg",
-        "description": "A free multiplayer tactical first-person shooter that runs in a desktop browser. Up to 12 players per room in Team Deathmatch or Free-For-All, with bots to fill the seats, on the maps Drydock and Sandhaven. No download and no account.",
+        "description": "A free multiplayer tactical first-person shooter that runs in a desktop browser. Up to 12 players per room in Team Deathmatch or Free-For-All, with bots to fill the seats, on the maps Drydock and Sandhaven. No download, and signing in is optional.",
         "genre": ["First-person shooter", "Tactical shooter"],
         "gamePlatform": "Web browser",
         "applicationCategory": "GameApplication",
@@ -83,15 +84,15 @@
       <div id="layer-overlay" class="bl-layer"></div>
       <div id="layer-dev" class="bl-layer"></div>
       <div id="boot-splash" role="status" aria-live="polite">
-        <div class="boot-mark">BREACH<span>LINE</span></div>
+        <div class="boot-mark">__GAME_NAME_HEAD__<span>__GAME_NAME_TAIL__</span></div>
         <div class="boot-rule"></div>
         <div class="boot-note" id="boot-note">Preparing</div>
       </div>
     </div>
     <noscript>
       <div class="noscript">
-        <h1>BREACH<span>LINE</span></h1>
-        <p>A free multiplayer tactical first-person shooter that runs in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots, on the maps Drydock and Sandhaven. No download and no account.</p>
+        <h1>__GAME_NAME_HEAD__<span>__GAME_NAME_TAIL__</span></h1>
+        <p>A free multiplayer tactical first-person shooter that runs in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots, on the maps Drydock and Sandhaven. No download, and signing in is optional.</p>
         <p>It needs JavaScript and WebGL 2. Turn JavaScript on and reload the page, in a current Chrome, Edge or Firefox on a computer with a keyboard and mouse.</p>
       </div>
     </noscript>

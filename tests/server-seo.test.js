@@ -4,16 +4,16 @@
 // the same way; the share image, icons and web app manifest go out with the right types.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { request } from 'node:http';
+import { request, createServer } from 'node:http';
 import { cp, mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { startServer } from '../server/index.js';
-import { SITE_ORIGIN_TOKEN, robotsTxt, sitemapXml } from '../server/static.js';
+import { SITE_ORIGIN_TOKEN, GAME_NAME_TOKEN, GAME_NAME_HEAD_TOKEN, GAME_NAME_TAIL_TOKEN, createStaticHandler, robotsTxt, sitemapXml } from '../server/static.js';
 import { cleanHost, parseProxyTrust, requestOrigin } from '../server/address.js';
-import { GAME_NAME, MAX_PLAYERS } from '../shared/constants.js';
+import { GAME_NAME, GAME_NAME_PARTS, MAX_PLAYERS } from '../shared/constants.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const HOST = 'play.example.com:8080';
@@ -96,6 +96,8 @@ test('the page names the origin it was opened at: canonical address, link previe
   assert.equal(res.headers['cache-control'], 'no-cache');
   const html = res.body.toString();
   assert.ok(!html.includes(SITE_ORIGIN_TOKEN), 'every placeholder is filled in');
+  assert.ok(!html.includes('__GAME_NAME'), 'every name token is filled in');
+  assert.ok(html.includes(`>${GAME_NAME_PARTS[0]}<span>${GAME_NAME_PARTS[1]}</span><`), 'the splash wordmark: the accent on the second half');
   assert.match(html, /<html lang="en">/);
   const page = head(html);
 
@@ -324,8 +326,12 @@ test('the share image, icons and web app manifest exist and go out with their ty
   const manifestRes = await raw(open, '/site.webmanifest');
   assert.equal(manifestRes.status, 200);
   assert.equal(manifestRes.headers['content-type'], 'application/manifest+json; charset=utf-8');
+  assert.equal(manifestRes.headers['cache-control'], 'no-cache', 'filled in per request, like the page');
+  assert.ok(manifestRes.headers.etag);
+  assert.ok(!manifestRes.body.toString().includes('__GAME_NAME'), 'no token left');
   const manifest = JSON.parse(manifestRes.body.toString());
   assert.equal(manifest.name, GAME_NAME);
+  assert.equal(manifest.short_name, GAME_NAME);
   assert.equal(manifest.start_url, '/');
   assert.equal(manifest.theme_color, '#07080a');
   for (const icon of manifest.icons) {
@@ -342,4 +348,24 @@ test('the share image, icons and web app manifest exist and go out with their ty
   assert.deepEqual([touch.body.readUInt32BE(16), touch.body.readUInt32BE(20)], [180, 180]);
   const feed = await raw(open, '/feed.xml');
   assert.equal(feed.headers['content-type'], 'application/xml; charset=utf-8');
+});
+
+test('the name tokens: one constant fills the page and the manifest; another name changes both', async () => {
+  assert.deepEqual([GAME_NAME_TOKEN, GAME_NAME_HEAD_TOKEN, GAME_NAME_TAIL_TOKEN], ['__GAME_NAME__', '__GAME_NAME_HEAD__', '__GAME_NAME_TAIL__']);
+  const source = await readFile(join(ROOT, 'client', 'index.html'), 'utf8');
+  assert.ok(source.includes(GAME_NAME_TOKEN) && source.includes(GAME_NAME_HEAD_TOKEN) && source.includes(GAME_NAME_TAIL_TOKEN), 'the page names itself only through the tokens');
+  const handler = createStaticHandler(dist, { gameName: ['TEST', 'NAME'] });
+  const server = createServer((req, res) => handler(req, res));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    const at = { port: server.address().port };
+    const page = head((await raw(at, '/')).body.toString());
+    assert.ok(page.title.startsWith('TESTNAME:'), page.title);
+    assert.equal(page.meta('og:site_name'), 'TESTNAME');
+    assert.equal(page.ld.name, 'TESTNAME');
+    const manifest = JSON.parse((await raw(at, '/site.webmanifest')).body.toString());
+    assert.equal(manifest.name, 'TESTNAME');
+  } finally {
+    await new Promise((done) => server.close(done));
+  }
 });

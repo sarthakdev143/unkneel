@@ -910,7 +910,7 @@
 // ================================================================= client ===
 
 /**
- * Persisted user settings (localStorage key 'breachline.settings.v1').
+ * Persisted user settings (localStorage key 'unkneel.settings.v1'; read once from 'breachline.settings.v1' when empty).
  * @typedef {Object} Settings
  * @property {string} callsign          '' until the player enters one
  * @property {Loadout} loadout

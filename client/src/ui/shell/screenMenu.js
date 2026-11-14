@@ -4,7 +4,7 @@
 
 import './menu.css';
 import { EV } from '../../../../shared/events.js';
-import { GAME_VERSION, NAME_MAX, ROOM_CODE_LENGTH } from '../../../../shared/constants.js';
+import { GAME_VERSION, GAME_NAME, GAME_NAME_PARTS, NAME_MAX, ROOM_CODE_LENGTH } from '../../../../shared/constants.js';
 import { sanitizeName, normalizeRoomCode } from '../../../../shared/protocol.js';
 import { loadoutLabel } from '../../../../shared/loadouts.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
@@ -22,10 +22,10 @@ const REFRESH_DELAY_MS = 6000;
 const REFRESH_HINT_KEY = 'bl.refreshHintShown';
 const CALLSIGN_HINT = 'Shown to every player';
 
-/** The BREACHLINE wordmark: a hairline cuts through the letters and runs on past them. */
+/** The wordmark (GAME_NAME_PARTS, the second half in the accent): a hairline cuts through the letters and runs on past them. */
 export function wordmark(cls = '') {
-  return h(`div.sh-wordmark${cls ? `.${cls}` : ''}`, { role: 'img', 'aria-label': 'BREACHLINE' }, [
-    h('div.sh-wordmark__type', { 'aria-hidden': 'true' }, [h('span', { text: 'BREACH' }), h('span.sh-wordmark__line-word', { text: 'LINE' })]),
+  return h(`div.sh-wordmark${cls ? `.${cls}` : ''}`, { role: 'img', 'aria-label': GAME_NAME }, [
+    h('div.sh-wordmark__type', { 'aria-hidden': 'true' }, [h('span', { text: GAME_NAME_PARTS[0] }), h('span.sh-wordmark__line-word', { text: GAME_NAME_PARTS[1] })]),
     h('div.sh-wordmark__rule', { 'aria-hidden': 'true' }),
   ]);
 }

@@ -1,6 +1,6 @@
-# BREACHLINE
+# UNKNEEL
 
-BREACHLINE is a multiplayer tactical first-person shooter that runs in a desktop browser. One
+UNKNEEL (formerly BREACHLINE) is a multiplayer tactical first-person shooter that runs in a desktop browser. One
 person starts the server, shares a link, and 2 to 12 players (optionally padded with bots) are in a
 match a few seconds later: Team Deathmatch or Free-For-All, eight weapons, grenades, loadouts,
 killstreaks, a lobby with chat, and an end-of-match scoreboard.
@@ -34,7 +34,7 @@ The server prints one line when it is up, including the address other machines o
 can use:
 
 ```
-[server] 18:04:11 BREACHLINE 1.0.0+a8e3a05b listening on http://localhost:3000 (maps: ...; bots: on)
+[server] 18:04:11 UNKNEEL 1.0.0+a8e3a05b listening on http://localhost:3000 (maps: ...; bots: on)
 [server] 18:04:11 on your network: http://192.168.1.20:3000
 ```
 
@@ -129,7 +129,7 @@ To keep it running after you log out, a systemd unit works well
 
 ```ini
 [Unit]
-Description=BREACHLINE game server
+Description=UNKNEEL game server
 After=network.target
 
 [Service]
