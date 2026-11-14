@@ -13,7 +13,8 @@ import { SILENT_LOG } from '../log.js';
 import { S2C } from '../../shared/protocol.js';
 import { ERR } from '../../shared/constants.js';
 import { sanitizeLoadout } from '../../shared/loadouts.js';
-import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor, unlocksBetween } from '../../shared/progression.js';
+import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor, unlocksBetween, LOADOUT_SLOT_LEVELS } from '../../shared/progression.js';
+import { SlidingWindow } from '../limits.js';
 import { openStore } from './store.js';
 import {
   loadSecret, newGuestId, signGuest, verifyGuest, signSession, verifySession, parseCookies, SESSION_COOKIE,
@@ -54,8 +55,10 @@ const ADS_UNLOCK_DAYS = 30;
 /** The lobby card of a human the store knows nothing about. */
 const PLAIN_CARD = Object.freeze({ level: 1, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: true });
 const EQUIP_KINDS = new Set(['camo', 'card', 'title']);
-const SLOT_LEVELS = [1, 5, 15];
 const notAllowed = (message) => ({ code: ERR.NOT_ALLOWED, message });
+/** Account writes (equip, saveLoadout) a profile may make: [writes, window ms] across all its sockets (I2). */
+export const ACCOUNT_WRITES = Object.freeze([6, 3000]);
+const TOO_MANY_WRITES = Object.freeze({ code: ERR.RATE_LIMIT, message: 'Too many changes. Wait a moment.' });
 
 const DEFAULT_EQUIPPED = Object.freeze({ camo: 'stock', card: 'card_basic', title: '' });
 
@@ -110,6 +113,11 @@ export function createAccounts({
   const loggedAt = new Map();
   let failing = false;
   let noStoreLogged = false;
+  /** @type {Map<number, SlidingWindow>} profile id -> its account-write budget */
+  const writeBudget = new Map();
+  /** @type {Map<number, boolean>} profiles to push at the next flush -> whether their rooms are re-sent too */
+  const pending = new Map();
+  let pushScheduled = false;
   /** @type {ReturnType<typeof setInterval>|null} */
   let maintenanceTimer = null;
 
@@ -366,6 +374,45 @@ export function createAccounts({
     };
   }
 
+  /** One account write by a profile (equip, saveLoadout), unless it used up ACCOUNT_WRITES (I2). */
+  function takeWrite(profileId) {
+    let w = writeBudget.get(profileId);
+    if (!w) {
+      if (writeBudget.size >= 4096) writeBudget.delete(writeBudget.keys().next().value);
+      w = new SlidingWindow(ACCOUNT_WRITES[0], ACCOUNT_WRITES[1]);
+      writeBudget.set(profileId, w);
+    }
+    return w.allow(performance.now());
+  }
+
+  /**
+   * Tell a profile's sockets (and, for a lobby-card change, their rooms) at the next
+   * setImmediate: changes in one loop turn are sent once, one roomState per room (I2).
+   */
+  function schedulePush(profileId, rooms) {
+    pending.set(profileId, (pending.get(profileId) || false) || rooms);
+    if (pushScheduled) return;
+    pushScheduled = true;
+    setImmediate(flushPushes);
+  }
+
+  function flushPushes() {
+    pushScheduled = false;
+    const batch = [...pending];
+    pending.clear();
+    const roomsSent = new Set();
+    for (const [profileId, rooms] of batch) {
+      for (const c of accounts.connectionsOf(profileId)) {
+        accounts.refresh(c);
+        accounts.sendProfile(c);
+        if (rooms && c.roomCode && !roomsSent.has(c.roomCode)) {
+          roomsSent.add(c.roomCode);
+          identityChanged(c);
+        }
+      }
+    }
+  }
+
   /** Tell the rooms a socket's card changed (they re-broadcast). */
   function identityChanged(conn) {
     try {
@@ -614,22 +661,19 @@ export function createAccounts({
     equip(identity, kind, id) {
       if (!identity || identity.kind !== 'account' || !(identity.profileId > 0)) return notAllowed('Sign in to keep your unlocks.');
       if (!EQUIP_KINDS.has(kind) || typeof id !== 'string') return notAllowed('Not unlocked yet.');
-      const result = guard('equip', () => store.transaction(() => {
-        const row = store.getProfile(identity.profileId);
-        if (!row) return 'down';
-        const level = levelInfo(row.xp).level;
-        const u = id && Object.hasOwn(UNLOCK_BY_ID, id) ? UNLOCK_BY_ID[id] : null;
-        if (id && (!u || u.kind !== kind || u.level > level)) return 'locked';
-        const equipped = { ...row.equipped };
-        if (id) equipped[kind] = id;
-        else delete equipped[kind];
-        store.updateProfile(row.id, { equipped });
-        return 'ok';
-      }), 'down');
-      if (result === 'locked') return notAllowed('Not unlocked yet.');
-      if (result !== 'ok') return notAllowed('Your progress cannot be saved right now.');
-      accounts.pushProfile(identity.profileId);
-      for (const c of accounts.connectionsOf(identity.profileId)) identityChanged(c);
+      const row = guard('equip', () => store.getProfile(identity.profileId), null);
+      if (!row) return notAllowed('Your progress cannot be saved right now.');
+      const level = levelInfo(row.xp).level;
+      const u = id && Object.hasOwn(UNLOCK_BY_ID, id) ? UNLOCK_BY_ID[id] : null;
+      if (id && (!u || u.kind !== kind || u.level > level)) return notAllowed('Not unlocked yet.');
+      // Already so: nothing to write, nothing to tell anyone (I2).
+      if ((row.equipped[kind] || '') === id) return null;
+      if (!takeWrite(row.id)) return TOO_MANY_WRITES;
+      const equipped = { ...row.equipped };
+      if (id) equipped[kind] = id;
+      else delete equipped[kind];
+      if (!guard('equip', () => (store.updateProfile(row.id, { equipped }), true), false)) return notAllowed('Your progress cannot be saved right now.');
+      schedulePush(row.id, true);
       return null;
     },
 
@@ -640,19 +684,18 @@ export function createAccounts({
      */
     saveLoadout(identity, slot, loadout) {
       if (!identity || identity.kind !== 'account' || !(identity.profileId > 0)) return notAllowed('Sign in to keep your loadouts.');
-      const result = guard('save loadout', () => store.transaction(() => {
-        const row = store.getProfile(identity.profileId);
-        if (!row) return 'down';
-        if (!Number.isInteger(slot) || slot < 0 || slot >= loadoutSlotsFor(levelInfo(row.xp).level)) return 'locked';
-        const loadouts = row.loadouts.slice(0, SLOT_LEVELS.length);
-        while (loadouts.length < slot) loadouts.push(sanitizeLoadout(undefined));
-        loadouts[slot] = sanitizeLoadout(loadout);
-        store.updateProfile(row.id, { loadouts });
-        return 'ok';
-      }), 'down');
-      if (result === 'locked') return notAllowed(Number.isInteger(slot) && slot > 0 && slot < SLOT_LEVELS.length ? `That loadout slot unlocks at level ${SLOT_LEVELS[slot]}.` : 'No such loadout slot.');
-      if (result !== 'ok') return notAllowed('Your progress cannot be saved right now.');
-      accounts.pushProfile(identity.profileId);
+      const row = guard('save loadout', () => store.getProfile(identity.profileId), null);
+      if (!row) return notAllowed('Your progress cannot be saved right now.');
+      if (!Number.isInteger(slot) || slot < 0 || slot >= loadoutSlotsFor(levelInfo(row.xp).level)) {
+        return notAllowed(Number.isInteger(slot) && slot > 0 && slot < LOADOUT_SLOT_LEVELS.length ? `That loadout slot unlocks at level ${LOADOUT_SLOT_LEVELS[slot]}.` : 'No such loadout slot.');
+      }
+      const loadouts = row.loadouts.slice(0, LOADOUT_SLOT_LEVELS.length);
+      while (loadouts.length < slot) loadouts.push(sanitizeLoadout(undefined));
+      loadouts[slot] = sanitizeLoadout(loadout);
+      if (JSON.stringify(loadouts) === JSON.stringify(row.loadouts)) return null;
+      if (!takeWrite(row.id)) return TOO_MANY_WRITES;
+      if (!guard('save loadout', () => (store.updateProfile(row.id, { loadouts }), true), false)) return notAllowed('Your progress cannot be saved right now.');
+      schedulePush(row.id, false);
       return null;
     },
 

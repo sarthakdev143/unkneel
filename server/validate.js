@@ -4,6 +4,7 @@
 
 import { validateClientMessage, C2S } from '../shared/protocol.js';
 import { NAME_MAX, CHAT_MAX, ROOM_CODE_LENGTH } from '../shared/constants.js';
+import { LOADOUT_SLOT_LEVELS } from '../shared/progression.js';
 
 /** Raw callsigns may carry characters sanitizeName strips; anything longer is not a callsign. */
 const RAW_NAME_MAX = NAME_MAX * 4;
@@ -15,8 +16,8 @@ const ID_MAX = 64;
 /** A guest token is `g.<32 hex>.<43 base64url>`; anything longer is not one. */
 const GUEST_TOKEN_MAX = 200;
 const EQUIP_KINDS = new Set(['camo', 'card', 'title']);
-/** Loadout slots an account can ever have (shared/progression.js loadoutSlotsFor). */
-const LOADOUT_SLOTS_MAX = 3;
+/** Loadout slots an account can ever have. */
+const LOADOUT_SLOTS_MAX = LOADOUT_SLOT_LEVELS.length;
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v, max) => typeof v === 'string' && v.length <= max;
