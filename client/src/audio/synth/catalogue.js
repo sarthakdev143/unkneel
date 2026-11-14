@@ -3,7 +3,7 @@
 //
 // Ids: `shot:<weapon>` (the shot; its tail is the engine's reverb),
 // `distant:<weapon>` (the far report), and the ids of the mechanism, foley,
-// impact, explosion, interface and ambience tables.
+// impact, explosion, interface, ambience and body tables.
 
 import { WEAPON_LIST } from '../../../../shared/weapons.js';
 import { renderShot, renderDistant } from './weapons.js';
@@ -13,6 +13,7 @@ import { impactSounds } from './impacts.js';
 import { explosionSounds } from './explosions.js';
 import { uiSounds } from './ui.js';
 import { ambienceSounds } from './ambience.js';
+import { bodySounds } from './body.js';
 
 /**
  * @typedef {Object} SoundEntry
@@ -35,7 +36,7 @@ export function buildCatalogue() {
     list.push({ id: `shot:${w.id}`, cat: 'shot', variants: SHOT_VARIANTS, heavy: true, render: (v) => renderShot(w.id, v) });
     list.push({ id: `distant:${w.id}`, cat: 'distant', variants: 2, heavy: true, render: (v) => renderDistant(w.id, v) });
   }
-  for (const group of [mechSounds(), foleySounds(), impactSounds(), explosionSounds(), uiSounds(), ambienceSounds()]) {
+  for (const group of [mechSounds(), foleySounds(), impactSounds(), explosionSounds(), uiSounds(), ambienceSounds(), bodySounds()]) {
     for (const e of group) list.push({ id: e.id, cat: e.cat, variants: e.variants, heavy: !!e.heavy, render: e.render });
   }
   return list;

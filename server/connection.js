@@ -73,6 +73,12 @@ export class Connection {
     this.identity = null;
     /** The account of a valid session cookie on the upgrade request (0 = none). */
     this.sessionProfileId = 0;
+    /** Peek & fire as frozen when this socket entered its current match (null = follow the live access, 6.7). @type {boolean|null} */
+    this.leanFrozen = null;
+    /** The match that froze it. */
+    this.leanFrozenMatch = 0;
+    /** This socket's lobby card (accounts.refresh), what roomState shows. @type {any} */
+    this.cosmetics = null;
     this.createdAt = clock();
     this._limits = {
       input: new SlidingWindow(LIMITS.input[0], LIMITS.input[1]),

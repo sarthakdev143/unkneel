@@ -246,7 +246,10 @@ export function createAudio() {
       updateListener();
       const v = ctx.game?.getLocalView?.();
       const hp = v && v.active && v.alive ? v.health : 100;
-      vitals.update(dt, hp);
+      // The stamina pool (CONTRACT 5.2 rule 13) of the predicted local player, full when nobody is alive.
+      const st = ctx.game?.getLocalState?.();
+      const living = !!(v && v.active && v.alive && st);
+      vitals.update(dt, hp, living ? st.stamina : 1, living ? st.winded : false);
       if (!isRunning()) return;
       player.update();
       scene.update(dt);

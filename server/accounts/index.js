@@ -13,7 +13,8 @@ import { SILENT_LOG } from '../log.js';
 import { S2C } from '../../shared/protocol.js';
 import { ERR } from '../../shared/constants.js';
 import { sanitizeLoadout } from '../../shared/loadouts.js';
-import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor, unlocksBetween } from '../../shared/progression.js';
+import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor, unlocksBetween, LOADOUT_SLOT_LEVELS } from '../../shared/progression.js';
+import { SlidingWindow } from '../limits.js';
 import { openStore } from './store.js';
 import {
   loadSecret, newGuestId, signGuest, verifyGuest, signSession, verifySession, parseCookies, SESSION_COOKIE,
@@ -54,10 +55,28 @@ const ADS_UNLOCK_DAYS = 30;
 /** The lobby card of a human the store knows nothing about. */
 const PLAIN_CARD = Object.freeze({ level: 1, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: true });
 const EQUIP_KINDS = new Set(['camo', 'card', 'title']);
-const SLOT_LEVELS = [1, 5, 15];
 const notAllowed = (message) => ({ code: ERR.NOT_ALLOWED, message });
+/** Account writes (equip, saveLoadout) a profile may make: [writes, window ms] across all its sockets (I2). */
+export const ACCOUNT_WRITES = Object.freeze([6, 3000]);
+const TOO_MANY_WRITES = Object.freeze({ code: ERR.RATE_LIMIT, message: 'Too many changes. Wait a moment.' });
 
 const DEFAULT_EQUIPPED = Object.freeze({ camo: 'stock', card: 'card_basic', title: '' });
+
+/** Guests one account may absorb, ever (one merge per browser it first signs in on, up to this many). */
+export const GUEST_MERGE_CAP = 3;
+/** Guest rows that never played are removed after this many days (I1). */
+export const GUEST_PRUNE_DAYS = 7;
+/** Challenge rows of periods that started more than this many days ago are removed. */
+export const CHALLENGE_KEEP_DAYS = 14;
+const MAINTENANCE_EVERY_MS = DAY_MS;
+
+/**
+ * What seeds a profile's challenge draw: a guest's id for guests (the same before and after it
+ * has a row), the profile id for accounts.
+ */
+function seedOf(row) {
+  return row.kind === 'guest' && row.guestId ? row.guestId : row.id;
+}
 
 /** A display name from Google: no control characters, trimmed, at most 32 characters. */
 function cleanDisplayName(name) {
@@ -83,19 +102,28 @@ function emptyStats() {
  * @param {any} [opts.adProvider]
  * @param {string} [opts.supportUrl]
  * @param {string} [opts.bmcSecret]
+ * @param {boolean} [opts.devLogin] `?devlogin=` test accounts (DEV_LOGIN=1); never in production whatever this says (A6)
  */
 export function createAccounts({
   store, secret, googleClientId = '', google = null, production = false, wallNow = Date.now, log = SILENT_LOG, referralBlock = 3,
-  adsPerUnlock = 5, adProvider = null, supportUrl = '', bmcSecret = '',
+  adsPerUnlock = 5, adProvider = null, supportUrl = '', bmcSecret = '', devLogin = false,
 }) {
   const verifier = google || (googleClientId ? createGoogleVerifier({ clientId: googleClientId }) : null);
   const adSessions = adProvider ? createAdSessions(adProvider) : null;
+  const devEnabled = !!devLogin && !production;
   /** @type {Set<any>} */
   const conns = new Set();
   /** site -> wall ms of its last log line */
   const loggedAt = new Map();
   let failing = false;
   let noStoreLogged = false;
+  /** @type {Map<number, SlidingWindow>} profile id -> its account-write budget */
+  const writeBudget = new Map();
+  /** @type {Map<number, boolean>} profiles to push at the next flush -> whether their rooms are re-sent too */
+  const pending = new Map();
+  let pushScheduled = false;
+  /** @type {ReturnType<typeof setInterval>|null} */
+  let maintenanceTimer = null;
 
   /**
    * Run one store call. On a throw: log the site (once a minute), remember
@@ -132,10 +160,10 @@ export function createAccounts({
 
   function challengeViews(row, now) {
     const p = periods(now);
-    const stored = store.getChallenges(row.id, [p.daily.key, p.weekly.key]);
+    const stored = row.id > 0 ? store.getChallenges(row.id, [p.daily.key, p.weekly.key]) : [];
     const out = [];
     for (const [period, info] of /** @type {const} */ ([['daily', p.daily], ['weekly', p.weekly]])) {
-      for (const def of drawChallenges(row.id, info.key, period)) {
+      for (const def of drawChallenges(seedOf(row), info.key, period)) {
         const s = stored.find((x) => x.periodKey === info.key && x.challengeId === def.id);
         out.push({
           id: def.id, period, label: def.label, progress: s ? Math.min(s.progress, def.target) : 0, target: def.target, xp: def.xp, done: !!(s && s.doneAt > 0), endsAt: info.endsAt,
@@ -158,7 +186,8 @@ export function createAccounts({
       block: n,
       // Spent friends stay spent when N changes: a deficit is made up first.
       toNext: unspent < 0 ? n - unspent : n - (unspent % n),
-      pending: store.pendingReferrals(row.id).map((p) => ({ name: p.name, matches: p.sharedMatches })),
+      // An initial, not the friend's Google name: invite links get posted publicly.
+      pending: store.pendingReferrals(row.id).map((p) => ({ name: p.name ? `${[...p.name][0]}.` : '?', matches: p.sharedMatches })),
     };
   }
 
@@ -199,7 +228,7 @@ export function createAccounts({
   }
 
   function statsOf(row) {
-    const top = store.weaponKills(row.id)[0];
+    const top = row.id > 0 ? store.weaponKills(row.id)[0] : null;
     return {
       matches: row.matches, wins: row.wins, kills: row.kills, deaths: row.deaths, assists: row.assists, headshots: row.headshots,
       shots: row.shots, hits: row.hits, favWeapon: top && top.kills > 0 ? top.weapon : '',
@@ -235,15 +264,27 @@ export function createAccounts({
    * @param {import('../matchReport.js').MatchReport} report
    * @returns {import('../../shared/types.js').MatchProgress|null}
    */
-  function recordOne(profileId, tally, report) {
+  function recordOne(person, tally, report) {
     return store.transaction(() => {
-      const row = store.getProfile(profileId);
-      if (!row) return null;
+      let row = person.profileId > 0 ? store.getProfile(person.profileId) : store.getByGuest(person.guestId);
+      // A guest merged by a sign-in that landed between the POST tick and now: its account takes the match.
+      if (row && row.mergedInto) row = store.getProfile(row.mergedInto);
+      // A guest's row is made by its first match that earned something (I1); one that earned
+      // nothing still gets its (empty) progress, from a row of defaults, and nothing is written.
+      let dry = false;
+      if (!row) {
+        if (person.profileId > 0 || !person.guestId) return null;
+        if (tally.counted || tally.kills > 0 || tally.assists > 0) row = createGuestRow(person.guestId, report.wallMs);
+        else {
+          row = virtualGuestRow(person.guestId);
+          dry = true;
+        }
+      }
       const per = periods(report.wallMs);
-      const stored = store.getChallenges(row.id, [per.daily.key, per.weekly.key]);
+      const stored = dry ? [] : store.getChallenges(row.id, [per.daily.key, per.weekly.key]);
       const challenges = [];
       for (const [period, key] of /** @type {const} */ ([['daily', per.daily.key], ['weekly', per.weekly.key]])) {
-        for (const def of drawChallenges(row.id, key, period)) {
+        for (const def of drawChallenges(seedOf(row), key, period)) {
           const s = stored.find((x) => x.periodKey === key && x.challengeId === def.id);
           challenges.push({ def, periodKey: key, progress: s ? s.progress : 0, done: !!(s && s.doneAt > 0) });
         }
@@ -251,10 +292,11 @@ export function createAccounts({
       const score = scoreMatch({ row, tally, wallMs: report.wallMs, challenges });
       const counted = !!tally.counted;
       // Ruling A1: a bots-only match is a career match, never one of a guest's lean matches.
-      const withPeople = counted && !tally.botsOnly;
+      // A4 (widened): a player's first counted matches count for the lean matches even with bots only.
+      const withPeople = counted && (!tally.botsOnly || score.exempt);
       const xpAfter = row.xp + score.xpGain;
       const heldAfter = row.heldXp + score.heldGain;
-      store.updateProfile(row.id, {
+      if (!dry) store.updateProfile(row.id, {
         xp: xpAfter,
         heldXp: heldAfter,
         matches: row.matches + (counted ? 1 : 0),
@@ -268,9 +310,9 @@ export function createAccounts({
         hits: row.hits + tally.hits,
         lastMatchDay: score.lastMatchDay,
       });
-      store.addWeaponKills(row.id, tally.killsBy);
+      if (!dry) store.addWeaponKills(row.id, tally.killsBy);
       for (const u of score.challengeUpdates) {
-        if (u.after === u.before && !u.completedNow) continue;
+        if (dry || (u.after === u.before && !u.completedNow)) continue;
         store.setChallenge(row.id, u.periodKey, u.def.id, u.after, u.done ? report.wallMs : 0);
       }
       const levelBefore = levelInfo(row.xp).level;
@@ -279,6 +321,7 @@ export function createAccounts({
         matchId: report.matchId,
         counted,
         botsOnly: !!tally.botsOnly,
+        xpFactor: score.xpFactor,
         lines: score.lines,
         xpBefore: row.xp,
         xpAfter,
@@ -290,8 +333,116 @@ export function createAccounts({
         })),
         held: row.kind === 'guest',
         heldXp: heldAfter,
+        profileId: row.id,
       };
     });
+  }
+
+  /** A guest's row, made with streak day 1, in one transaction (I1). @returns {ProfileRow} */
+  function createGuestRow(guestId, now) {
+    return store.transaction(() => {
+      const r = store.createGuest(guestId, now);
+      store.updateProfile(r.id, { streakDays: 1, lastLoginDay: utcDay(now) });
+      return /** @type {ProfileRow} */ (store.getProfile(r.id));
+    });
+  }
+
+  /** Every live socket of a row-less guest takes its new row. */
+  function adoptGuestRow(guestId, profileId) {
+    for (const c of conns) {
+      const id = c.identity;
+      if (!id || id.kind !== 'guest' || id.guestId !== guestId || id.profileId > 0) continue;
+      c.identity = { ...id, profileId };
+      accounts.refresh(c);
+    }
+  }
+
+  /** A guest that has no row yet, as a row of defaults (for its view and its challenge draw). */
+  function virtualGuestRow(guestId) {
+    return {
+      id: 0, kind: 'guest', guestId, googleSub: null, email: null, name: '', mergedInto: null, createdAt: wallNow(), xp: 0, heldXp: 0, matches: 0,
+      humanMatches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, lastMatchDay: -1, streakDays: 0, lastLoginDay: -1,
+      sessionEpoch: 0, referralCode: null, referredBy: null, leanUntil: 0, supporter: 0, equipped: {}, loadouts: [], adsWatched: 0, friendsSpent: 0,
+    };
+  }
+
+  /** The ProfileView of a row (a real one, or a row-less guest's virtual one). */
+  function buildView(row, conn) {
+    const now = wallNow();
+    const info = levelInfo(row.xp);
+    const account = row.kind === 'account';
+    return {
+      kind: row.kind, name: row.name, xp: row.xp, level: info.level, into: info.into, need: info.need, heldXp: row.heldXp,
+      equipped: equippedOf(row, info.level),
+      owned: account ? UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id) : [],
+      loadouts: account ? row.loadouts : [],
+      loadoutSlots: account ? loadoutSlotsFor(info.level) : 1,
+      challenges: challengeViews(row, now),
+      streak: { days: row.streakDays, bonusXp: streakBonus(row.streakDays) },
+      stats: statsOf(row),
+      access: accessOf(row, conn),
+      referral: account ? referralOf(row) : null,
+      supporter: row.supporter > 0,
+      degraded: false,
+    };
+  }
+
+  /** One account write by a profile (equip, saveLoadout), unless it used up ACCOUNT_WRITES (I2). */
+  function takeWrite(profileId) {
+    let w = writeBudget.get(profileId);
+    if (!w) {
+      if (writeBudget.size >= 4096) writeBudget.delete(writeBudget.keys().next().value);
+      w = new SlidingWindow(ACCOUNT_WRITES[0], ACCOUNT_WRITES[1]);
+      writeBudget.set(profileId, w);
+    }
+    return w.allow(performance.now());
+  }
+
+  /**
+   * Tell a profile's sockets (and, for a lobby-card change, their rooms) at the next
+   * setImmediate: changes in one loop turn are sent once, one roomState per room (I2).
+   */
+  function schedulePush(profileId, rooms) {
+    pending.set(profileId, (pending.get(profileId) || false) || rooms);
+    if (pushScheduled) return;
+    pushScheduled = true;
+    setImmediate(flushPushes);
+  }
+
+  function flushPushes() {
+    pushScheduled = false;
+    const batch = [...pending];
+    pending.clear();
+    const roomsSent = new Set();
+    // Every socket's card first, then the sends: a room re-sent for one tab shows the other tabs' new card too.
+    // It runs from setImmediate: a socket or a room that throws skips only itself, and is logged.
+    const each = (c, fn) => {
+      try {
+        fn(c);
+      } catch (err) {
+        logOnce('push', `accounts: profile push failed for connection #${c && c.id} (${(err && err.message) || err})`);
+      }
+    };
+    const sockets = batch.map(([profileId, rooms]) => [accounts.connectionsOf(profileId), rooms]);
+    for (const [list] of sockets) for (const c of list) each(c, accounts.refresh);
+    for (const [list, rooms] of sockets) {
+      for (const c of list) {
+        each(c, accounts.sendProfile);
+        if (rooms && c.roomCode && !roomsSent.has(c.roomCode)) {
+          roomsSent.add(c.roomCode);
+          each(c, identityChanged);
+        }
+      }
+    }
+  }
+
+  /** A log line for a site at most once a minute (deliveries from outside are not a log flood). */
+  function logOnce(site, message) {
+    const now = wallNow();
+    const last = loggedAt.get(site);
+    if (last !== undefined && now - last < LOG_EVERY_MS) return;
+    loggedAt.set(site, now);
+    log.warn(message);
   }
 
   /** Tell the rooms a socket's card changed (they re-broadcast). */
@@ -339,15 +490,19 @@ export function createAccounts({
     if (!store) throw new Error('store');
     const now = wallNow();
     const guestId = verifyGuest(secret, guestToken);
-    const { row, merged } = store.transaction(() => {
+    const { row, merged, mergeCapped } = store.transaction(() => {
       const account = findOrCreateAccount({ sub, email, name: cleanDisplayName(name), now, refCode });
       // Support that arrived for this email before it had an account is granted now, once.
-      if (email) for (const held of store.takePendingSupport(email)) applySupport(account.id, held.ref, held.days, now);
-      return { row: account, merged: guestId ? accounts.mergeGuest(guestId, account.id) : 0 };
+      if (email) for (const held of store.takePendingSupport(email)) applySupport(account.id, `${held.ref}:${account.id}`, held.days, now);
+      // At most GUEST_MERGE_CAP guests ever fold into one account: past that the player is signed in
+      // and the guest stays as it was (guest daily bonuses cannot be farmed into one account).
+      const g = guestId ? store.getByGuest(guestId) : null;
+      const capped = !!g && g.kind === 'guest' && !g.mergedInto && g.id !== account.id && store.countMergedInto(account.id) >= GUEST_MERGE_CAP;
+      return { row: account, merged: guestId && !capped ? accounts.mergeGuest(guestId, account.id) : 0, mergeCapped: capped };
     });
     const sessionToken = signSession(secret, row.id, row.sessionEpoch, Math.floor(now / 1000));
     if (guestId) accounts.rebindGuest(guestId, row.id);
-    return { profileId: row.id, sessionToken, merged };
+    return { profileId: row.id, sessionToken, merged, mergeCapped };
   }
 
   const accounts = {
@@ -369,7 +524,7 @@ export function createAccounts({
 
     /** @returns {AccountConfig} */
     config() {
-      return { google: googleClientId, dev: !production, support: supportUrl, ads: adProvider !== null, adsNeeded: adsPerUnlock, referralBlock };
+      return { google: googleClientId, dev: devEnabled, support: supportUrl, ads: adProvider !== null, adsNeeded: adsPerUnlock, referralBlock };
     },
 
     /**
@@ -412,8 +567,9 @@ export function createAccounts({
       const sessionId = conn.sessionProfileId > 0 ? conn.sessionProfileId : 0;
       /** @type {Identity} */
       const identity = guard('bind', () => {
-        const row = sessionId ? store.getProfile(sessionId) : guestRow || store.getByGuest(gid) || store.createGuest(gid, now);
-        if (!row || (sessionId && row.kind !== 'account')) return { kind: 'guest', profileId: 0, guestId: gid };
+        // A hello never writes a new row: a guest has none until it earns something (I1).
+        const row = sessionId ? store.getProfile(sessionId) : guestRow || store.getByGuest(gid);
+        if (!row || row.mergedInto || (sessionId && row.kind !== 'account')) return { kind: 'guest', profileId: 0, guestId: gid };
         const streak = touchStreak(row, utcDay(now));
         if (streak) store.updateProfile(row.id, streak);
         return { kind: row.kind, profileId: row.id, guestId: gid };
@@ -426,6 +582,48 @@ export function createAccounts({
 
     attach(conn) {
       conns.add(conn);
+    },
+
+    /**
+     * The row of a socket's guest, made now when it has none (with streak day 1, one
+     * transaction); every socket of that guest adopts it. Accounts return their id.
+     * @param {any} conn @returns {number} profile id, 0 when nothing can be saved
+     */
+    ensureProfile(conn) {
+      const idn = conn && conn.identity;
+      if (!idn) return 0;
+      if (idn.profileId > 0 || idn.kind !== 'guest' || !idn.guestId) return idn.profileId > 0 ? idn.profileId : 0;
+      const row = guard('guest row', () => {
+        const found = store.getByGuest(idn.guestId);
+        if (found && found.mergedInto) return null;
+        return found || createGuestRow(idn.guestId, wallNow());
+      }, null);
+      if (!row) return 0;
+      adoptGuestRow(idn.guestId, row.id);
+      return row.id;
+    },
+
+    /**
+     * Housekeeping (startup and daily): never-played guest rows older than GUEST_PRUNE_DAYS
+     * and challenge rows of periods older than CHALLENGE_KEEP_DAYS go.
+     * @returns {{guests: number, challenges: number}}
+     */
+    maintain() {
+      const now = wallNow();
+      const out = guard('maintenance', () => ({
+        guests: store.pruneGuests(now - GUEST_PRUNE_DAYS * DAY_MS),
+        challenges: store.pruneChallenges(new Date(now - CHALLENGE_KEEP_DAYS * DAY_MS).toISOString().slice(0, 10)),
+      }), { guests: 0, challenges: 0 });
+      if (out.guests || out.challenges) log.info(`accounts: removed ${out.guests} never-played guest(s) and ${out.challenges} old challenge row(s)`);
+      return out;
+    },
+
+    /** Run maintain() now and once a day until close(). */
+    startMaintenance() {
+      if (!store || maintenanceTimer) return;
+      accounts.maintain();
+      maintenanceTimer = setInterval(() => accounts.maintain(), MAINTENANCE_EVERY_MS);
+      maintenanceTimer.unref?.();
     },
 
     detach(conn) {
@@ -446,27 +644,14 @@ export function createAccounts({
      */
     profileView(identity, conn = null) {
       const id = identity && identity.profileId > 0 ? identity.profileId : 0;
-      if (!id) return degradedView(identity);
+      if (!id) {
+        // A guest that has not earned anything yet: a fresh view, not a broken store.
+        if (store && !failing && identity && identity.kind === 'guest' && identity.guestId) return buildView(virtualGuestRow(identity.guestId), conn);
+        return degradedView(identity);
+      }
       const view = guard('profile', () => {
         const row = store.getProfile(id);
-        if (!row) return null;
-        const now = wallNow();
-        const info = levelInfo(row.xp);
-        const account = row.kind === 'account';
-        return {
-          kind: row.kind, name: row.name, xp: row.xp, level: info.level, into: info.into, need: info.need, heldXp: row.heldXp,
-          equipped: equippedOf(row, info.level),
-          owned: account ? UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id) : [],
-          loadouts: account ? row.loadouts : [],
-          loadoutSlots: account ? loadoutSlotsFor(info.level) : 1,
-          challenges: challengeViews(row, now),
-          streak: { days: row.streakDays, bonusXp: streakBonus(row.streakDays) },
-          stats: statsOf(row),
-          access: accessOf(row, conn),
-          referral: account ? referralOf(row) : null,
-          supporter: row.supporter > 0,
-          degraded: false,
-        };
+        return row ? buildView(row, conn) : null;
       }, null);
       return view || degradedView(identity);
     },
@@ -512,22 +697,19 @@ export function createAccounts({
     equip(identity, kind, id) {
       if (!identity || identity.kind !== 'account' || !(identity.profileId > 0)) return notAllowed('Sign in to keep your unlocks.');
       if (!EQUIP_KINDS.has(kind) || typeof id !== 'string') return notAllowed('Not unlocked yet.');
-      const result = guard('equip', () => store.transaction(() => {
-        const row = store.getProfile(identity.profileId);
-        if (!row) return 'down';
-        const level = levelInfo(row.xp).level;
-        const u = id && Object.hasOwn(UNLOCK_BY_ID, id) ? UNLOCK_BY_ID[id] : null;
-        if (id && (!u || u.kind !== kind || u.level > level)) return 'locked';
-        const equipped = { ...row.equipped };
-        if (id) equipped[kind] = id;
-        else delete equipped[kind];
-        store.updateProfile(row.id, { equipped });
-        return 'ok';
-      }), 'down');
-      if (result === 'locked') return notAllowed('Not unlocked yet.');
-      if (result !== 'ok') return notAllowed('Your progress cannot be saved right now.');
-      accounts.pushProfile(identity.profileId);
-      for (const c of accounts.connectionsOf(identity.profileId)) identityChanged(c);
+      const row = guard('equip', () => store.getProfile(identity.profileId), null);
+      if (!row) return notAllowed('Your progress cannot be saved right now.');
+      const level = levelInfo(row.xp).level;
+      const u = id && Object.hasOwn(UNLOCK_BY_ID, id) ? UNLOCK_BY_ID[id] : null;
+      if (id && (!u || u.kind !== kind || u.level > level)) return notAllowed('Not unlocked yet.');
+      // Already so: nothing to write, nothing to tell anyone (I2).
+      if ((row.equipped[kind] || '') === id) return null;
+      if (!takeWrite(row.id)) return TOO_MANY_WRITES;
+      const equipped = { ...row.equipped };
+      if (id) equipped[kind] = id;
+      else delete equipped[kind];
+      if (!guard('equip', () => (store.updateProfile(row.id, { equipped }), true), false)) return notAllowed('Your progress cannot be saved right now.');
+      schedulePush(row.id, true);
       return null;
     },
 
@@ -538,19 +720,18 @@ export function createAccounts({
      */
     saveLoadout(identity, slot, loadout) {
       if (!identity || identity.kind !== 'account' || !(identity.profileId > 0)) return notAllowed('Sign in to keep your loadouts.');
-      const result = guard('save loadout', () => store.transaction(() => {
-        const row = store.getProfile(identity.profileId);
-        if (!row) return 'down';
-        if (!Number.isInteger(slot) || slot < 0 || slot >= loadoutSlotsFor(levelInfo(row.xp).level)) return 'locked';
-        const loadouts = row.loadouts.slice(0, SLOT_LEVELS.length);
-        while (loadouts.length < slot) loadouts.push(sanitizeLoadout(undefined));
-        loadouts[slot] = sanitizeLoadout(loadout);
-        store.updateProfile(row.id, { loadouts });
-        return 'ok';
-      }), 'down');
-      if (result === 'locked') return notAllowed(Number.isInteger(slot) && slot > 0 && slot < SLOT_LEVELS.length ? `That loadout slot unlocks at level ${SLOT_LEVELS[slot]}.` : 'No such loadout slot.');
-      if (result !== 'ok') return notAllowed('Your progress cannot be saved right now.');
-      accounts.pushProfile(identity.profileId);
+      const row = guard('save loadout', () => store.getProfile(identity.profileId), null);
+      if (!row) return notAllowed('Your progress cannot be saved right now.');
+      if (!Number.isInteger(slot) || slot < 0 || slot >= loadoutSlotsFor(levelInfo(row.xp).level)) {
+        return notAllowed(Number.isInteger(slot) && slot > 0 && slot < LOADOUT_SLOT_LEVELS.length ? `That loadout slot unlocks at level ${LOADOUT_SLOT_LEVELS[slot]}.` : 'No such loadout slot.');
+      }
+      const loadouts = row.loadouts.slice(0, LOADOUT_SLOT_LEVELS.length);
+      while (loadouts.length < slot) loadouts.push(sanitizeLoadout(undefined));
+      loadouts[slot] = sanitizeLoadout(loadout);
+      if (JSON.stringify(loadouts) === JSON.stringify(row.loadouts)) return null;
+      if (!takeWrite(row.id)) return TOO_MANY_WRITES;
+      if (!guard('save loadout', () => (store.updateProfile(row.id, { loadouts }), true), false)) return notAllowed('Your progress cannot be saved right now.');
+      schedulePush(row.id, false);
       return null;
     },
 
@@ -575,7 +756,7 @@ export function createAccounts({
      * @param {string} name a sanitised callsign @param {string} [guestToken]
      */
     signInDev(name, guestToken) {
-      if (production) throw new Error('dev sign-in is refused in production');
+      if (!devEnabled) throw new Error('dev sign-in is off (DEV_LOGIN=1 turns it on outside production)');
       const lower = String(name).toLowerCase();
       return signIn({ sub: `dev:${lower}`, email: `${lower}@dev.local`, name }, guestToken);
     },
@@ -610,7 +791,7 @@ export function createAccounts({
 
     /** Every session of the account ends (the epoch moves on). @param {number} profileId */
     signOut(profileId) {
-      guard('sign out', () => store.transaction(() => {
+      guard('sign out', () => store.durable(() => {
         const row = store.getProfile(profileId);
         if (row) store.updateProfile(profileId, { sessionEpoch: row.sessionEpoch + 1 });
       }), undefined);
@@ -624,6 +805,7 @@ export function createAccounts({
       return store.transaction(() => {
         const g = store.getByGuest(guestId);
         if (!g || g.kind !== 'guest' || g.mergedInto || g.id === accountId) return 0;
+        if (store.countMergedInto(accountId) >= GUEST_MERGE_CAP) return 0;
         const a = store.getProfile(accountId);
         if (!a) return 0;
         const moved = g.xp + g.heldXp;
@@ -672,14 +854,16 @@ export function createAccounts({
      * @returns {Array<{id: string, label: string, metric: string, mode: 'sum'|'max', target: number, base: number}>}
      */
     liveChallenges(identity) {
-      if (!identity || !(identity.profileId > 0)) return [];
+      const id = identity && identity.profileId > 0 ? identity.profileId : 0;
+      // A row-less guest has its challenges too (drawn from its guest id), with nothing done yet.
+      if (!identity || (!id && !(identity.kind === 'guest' && identity.guestId))) return [];
       return guard('live challenges', () => {
-        const id = identity.profileId;
         const p = periods(wallNow());
-        const stored = store.getChallenges(id, [p.daily.key, p.weekly.key]);
+        const stored = id ? store.getChallenges(id, [p.daily.key, p.weekly.key]) : [];
+        const seed = identity.kind === 'guest' && identity.guestId ? identity.guestId : id;
         const out = [];
         for (const [period, key] of /** @type {const} */ ([['daily', p.daily.key], ['weekly', p.weekly.key]])) {
-          for (const def of drawChallenges(id, key, period)) {
+          for (const def of drawChallenges(seed, key, period)) {
             const s = stored.find((x) => x.periodKey === key && x.challengeId === def.id);
             if (s && s.doneAt > 0) continue;
             out.push({ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, base: s ? Math.min(s.progress, def.target) : 0 });
@@ -691,7 +875,8 @@ export function createAccounts({
 
     /**
      * Record what a finished match earned each human (after the tick: Room.onMatchResult).
-     * One transaction per person; a failure for one is logged and the next still records.
+     * The whole match end is ONE transaction (one commit, I3); each person's record runs in
+     * its own savepoint, so a failure for one is logged and rolls back that person alone.
      * One person on several sockets in the match (tabs of one guest or account) is recorded
      * once, from its best tally (most kills, then the first), and every one of those sockets
      * gets the same `progress`, then the new `profile`.
@@ -705,26 +890,44 @@ export function createAccounts({
         }
         return;
       }
-      /** @type {Map<number, any[]>} profile id -> its players in the report */
+      /** @type {Map<string, {profileId: number, guestId: string, sockets: any[]}>} one entry per person */
       const people = new Map();
       for (const pl of report.players) {
-        const id = pl.identity && pl.identity.profileId > 0 ? pl.identity.profileId : 0;
-        if (!id) continue;
-        if (!people.has(id)) people.set(id, []);
-        people.get(id).push(pl);
+        const idn = pl.identity;
+        const profileId = idn && idn.profileId > 0 ? idn.profileId : 0;
+        const guestId = idn && idn.kind === 'guest' && idn.guestId ? idn.guestId : '';
+        const key = profileId ? `p${profileId}` : guestId ? `g${guestId}` : '';
+        if (!key) continue;
+        if (!people.has(key)) people.set(key, { profileId, guestId, sockets: [] });
+        people.get(key).sockets.push(pl);
       }
-      for (const [profileId, sockets] of people) {
-        let best = sockets[0];
-        for (const pl of sockets) if (pl.tally.kills > best.tally.kills) best = pl;
-        const progress = guard('record match', () => recordOne(profileId, best.tally, report), null);
-        if (!progress) continue;
+      /** @type {Array<[number, any[], any, string]>} profile id, sockets, progress, the guest id of a row made now */
+      const recorded = [];
+      const committed = guard('record match', () => {
+        store.transaction(() => {
+          for (const person of people.values()) {
+            const sockets = person.sockets;
+            let best = sockets[0];
+            for (const pl of sockets) if (pl.tally.kills > best.tally.kills) best = pl;
+            const result = guard('record match', () => store.savepoint(() => recordOne(person, best.tally, report)), null);
+            if (!result) continue;
+            const { profileId, ...progress } = result;
+            recorded.push([profileId, sockets, progress, person.profileId > 0 ? '' : person.guestId]);
+          }
+          guard('referrals', () => store.savepoint(() => referralPass(report)), undefined);
+        });
+        return true;
+      }, false);
+      if (!committed) return;
+      for (const [profileId, sockets, progress, newGuest] of recorded) {
+        if (newGuest && profileId > 0) adoptGuestRow(newGuest, profileId);
         for (const pl of sockets) {
-          if (pl.conn.identity && pl.conn.identity.profileId === profileId) pl.conn.leanFrozen = null;
+          // Only the freeze of the match recorded here: a next match may already have frozen its own.
+          if (pl.conn.leanFrozenMatch === report.matchId) pl.conn.leanFrozen = null;
           pl.conn.sendMsg(S2C.PROGRESS, { progress });
         }
         accounts.pushProfile(profileId);
       }
-      guard('referrals', () => referralPass(report), undefined);
     },
 
     /**
@@ -735,32 +938,35 @@ export function createAccounts({
     supportWebhook(raw, headers) {
       if (!bmcSecret || !store) return { status: 503, body: { error: 'unavailable' } };
       if (!verifyBmcSignature(raw, headers, bmcSecret)) {
-        log.warn(`accounts: bmc webhook refused (bad or missing signature): ${describeDelivery(headers, null)}`);
+        logOnce('bmc refused', `accounts: bmc webhook refused (bad or missing signature): ${describeDelivery(headers, null)}`);
         return { status: 401, body: { error: 'signature' } };
       }
       let json;
       try {
         json = JSON.parse(raw.toString('utf8'));
       } catch {
-        log.warn(`accounts: bmc webhook refused (not JSON): ${describeDelivery(headers, null)}`);
+        logOnce('bmc json', `accounts: bmc webhook refused (not JSON): ${describeDelivery(headers, null)}`);
         return { status: 400, body: { error: 'json' } };
       }
       const ev = parseBmcEvent(json);
       if (!ev) {
-        log.warn(`accounts: bmc webhook ignored (no supporter email or event id): ${describeDelivery(headers, json)}`);
+        logOnce('bmc ignored', `accounts: bmc webhook ignored (no supporter email or event id): ${describeDelivery(headers, json)}`);
         return { status: 200, body: { ok: true, ignored: true } };
       }
       if (!BMC.GRANT_TYPES.includes(ev.type)) return { status: 200, body: { ok: true, ignored: true } };
       if (production && !ev.live) return { status: 200, body: { ok: true, test: true } };
       const now = wallNow();
-      const outcome = guard('bmc webhook', () => store.transaction(() => {
-        if (!store.markWebhook('bmc', ev.eventId, now)) return { duplicate: true };
+      // Paid days BMC is told about must survive a power cut: committed with a full fsync.
+      const outcome = guard('bmc webhook', () => store.durable(() => {
+        // Keyed by type and id (ids of different event kinds may share numbers), and per account when granted.
+        const key = `bmc:${ev.type}:${ev.eventId}`;
+        if (!store.markWebhook('bmc', key, now)) return { duplicate: true };
         const matched = store.accountsByEmail(ev.email);
         if (matched.length === 0) {
-          store.addPendingSupport(ev.email, ev.eventId, BMC.DAYS, now);
+          store.addPendingSupport(ev.email, key, BMC.DAYS, now);
           return { held: true };
         }
-        for (const row of matched) applySupport(row.id, ev.eventId, BMC.DAYS, now);
+        for (const row of matched) applySupport(row.id, `${key}:${row.id}`, BMC.DAYS, now);
         return { granted: matched.map((r) => r.id) };
       }), null);
       if (!outcome) return { status: 503, body: { error: 'unavailable' } };
@@ -808,6 +1014,8 @@ export function createAccounts({
     },
 
     close() {
+      if (maintenanceTimer) clearInterval(maintenanceTimer);
+      maintenanceTimer = null;
       try {
         store?.close();
       } catch {
@@ -818,11 +1026,15 @@ export function createAccounts({
   return accounts;
 }
 
-/** AD_PROVIDER: 'dev' = the development provider; unset = none in production, 'dev' elsewhere. */
-function adProviderFromEnv(value, production, log) {
+/**
+ * AD_PROVIDER: the simulated 'dev' provider (also when unset) only with dev login on
+ * (DEV_LOGIN=1, never in production: ruling A6); no real network is wired yet.
+ */
+function adProviderFromEnv(value, devLogin, log) {
   const name = String(value || '').trim().toLowerCase();
-  if (name === 'dev' || (!name && !production)) return createDevAdProvider();
-  if (name && name !== 'none') log.warn(`accounts: AD_PROVIDER "${name}" is not known; rewarded ads are off`);
+  if ((name === 'dev' || !name) && devLogin) return createDevAdProvider();
+  if (name === 'dev') log.warn('accounts: AD_PROVIDER=dev needs DEV_LOGIN=1 outside production; rewarded ads are off');
+  else if (name && name !== 'none') log.warn(`accounts: AD_PROVIDER "${name}" is not known; rewarded ads are off`);
   return null;
 }
 
@@ -836,11 +1048,15 @@ function positiveInt(value, fallback) {
  * @param {{env?: Record<string, string|undefined>, dataDir: string, log?: import('../log.js').Logger}} opts
  */
 export async function createAccountsFromEnv({ env = process.env, dataDir, log = SILENT_LOG }) {
-  const production = env.NODE_ENV === 'production';
+  const production = String(env.NODE_ENV || '').trim().toLowerCase() === 'production';
   const dir = env.DATA_DIR || dataDir;
   const store = await openStore({ file: join(dir, 'breachline.db'), log });
   const secret = loadSecret({ env, dataDir: dir, production, log });
+  // Ruling A6: dev sign-in and simulated ads are opt-in, and never in production.
+  const devLogin = env.DEV_LOGIN === '1' && !production;
+  if (env.DEV_LOGIN === '1' && production) log.warn('accounts: DEV_LOGIN=1 is ignored in production');
   const accounts = createAccounts({
+    devLogin,
     store,
     secret,
     googleClientId: env.GOOGLE_CLIENT_ID || '',
@@ -850,7 +1066,7 @@ export async function createAccountsFromEnv({ env = process.env, dataDir, log = 
     adsPerUnlock: positiveInt(env.ADS_PER_UNLOCK, 5),
     supportUrl: env.BMC_PAGE_URL || '',
     bmcSecret: env.BMC_WEBHOOK_SECRET || '',
-    adProvider: adProviderFromEnv(env.AD_PROVIDER, production, log),
+    adProvider: adProviderFromEnv(env.AD_PROVIDER, devLogin, log),
   });
   log.info(`accounts: ${store ? `saving to ${join(dir, 'breachline.db')}` : 'no database (degraded: progress is not saved)'}; Google sign-in ${accounts.config().google ? 'on' : 'not set up'}`);
   return accounts;

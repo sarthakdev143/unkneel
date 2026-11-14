@@ -3,6 +3,7 @@
 // conditions (score, time, forfeit) and the idle kick that hang off it.
 
 import { PHASE, ANNOUNCE, PREROUND_MS, POSTMATCH_MS, POSTMATCH_PUBLIC_MS, TEAM, TICK_RATE } from '../shared/constants.js';
+import { samplePresence } from './matchReport.js';
 
 /** A human whose input has not changed for this long while the round is live is removed. */
 export const IDLE_KICK_MS = 180000;
@@ -197,6 +198,8 @@ export function stepPhase(match) {
       if (match.mode.hasTeams) announceLead(match, flow);
       announceNearVictory(match, flow);
       if (match.tick % HOUSEKEEPING_TICKS !== 0) return false;
+      // Who played with whom, for the bots-only rule of the accounts (6.7, ruling A5).
+      samplePresence(match, (HOUSEKEEPING_TICKS * 1000) / TICK_RATE);
       if (checkForfeit(match, flow)) return true;
       const idle = findIdle(match);
       // May destroy the room when it was the last human: the caller checks match.ended.

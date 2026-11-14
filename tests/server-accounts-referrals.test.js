@@ -129,7 +129,7 @@ test('referral: a new Google account with bl_ref of another account gets referre
 
   // The inviter's view.
   const view = t.accounts.profileView(inviter.conn.identity);
-  assert.deepEqual(view.referral, { code, path: `/r/${code}`, qualified: 0, block: 3, toNext: 3, pending: [{ name: 'Ufr', matches: 0 }] });
+  assert.deepEqual(view.referral, { code, path: `/r/${code}`, qualified: 0, block: 3, toNext: 3, pending: [{ name: 'U.', matches: 0 }] }, 'a friend shows as an initial: invite links get posted publicly (review Minor 12)');
   assert.equal(t.accounts.profileView(guest(t).conn.identity).referral, null, 'guests have no link');
 });
 

@@ -5,6 +5,7 @@
 //   session.js       room / match state, UI intents, the leave sequence
 //   serverEvents.js  authoritative events -> bus events
 //   localPlayer.js   view angles, cmds, prediction, the local view (aim.js, prediction.js)
+//   scopeZoom.js     the zoom step chosen per gun (client view only)
 //   interp.js        snapshot buffer, adaptive delay, remote views
 //   grenades.js      grenades in flight, including the predicted own one
 //   cameraRig.js     the world camera (cameraFeel.js, cinematicPath.js)
@@ -16,13 +17,15 @@ import { TEAM, RAY, PFLAG } from '../../../shared/constants.js';
 import { S2C } from '../../../shared/protocol.js';
 import { sanitizeLoadout } from '../../../shared/loadouts.js';
 import { WEAPONS } from '../../../shared/weapons.js';
-import { smoothstep, dirFromAngles } from '../../../shared/math.js';
+import { dirFromAngles } from '../../../shared/math.js';
 import { segmentBlockedBySmoke } from '../../../shared/ballistics.js';
+import { scopeOverlayAmount, scopeZoomActive } from '../../../shared/scope.js';
 import { rayVsPlayer, createPlayerHit } from '../../../shared/sim/hitboxes.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { selectableMaps } from '../../../shared/maps/index.js';
 import { createSession } from './session.js';
 import { createLocalPlayer } from './localPlayer.js';
+import { createScopeZoom } from './scopeZoom.js';
 import { createInterpolation } from './interp.js';
 import { createGrenades } from './grenades.js';
 import { createCameraRig } from './cameraRig.js';
@@ -63,6 +66,8 @@ export function createGame() {
     grenades: null,
     rig: null,
     authority: null,
+    /** The zoom step chosen per gun, for the page session (never on the wire). */
+    scopeZoom: createScopeZoom(),
     /** Dev counters for `game.netstats`. */
     counters: { shots: 0, hitsDealt: 0, hitsTaken: 0, kills: 0, deaths: 0 },
     /** FLOW / PRED / SRV events are held back while the app is loading (CONTRACT 8). */
@@ -196,6 +201,12 @@ export function createGame() {
     const views = g.remotes.views;
     for (let i = 0; i < views.length; i++) if (views[i].id === id) return views[i];
     return g.remotes.get(id) || (g.authority && g.match ? g.authority.getDummy(id) : null);
+  }
+
+  /** The gun in the local player's hands as drawn; null without an entity, while dead, or with the knife. */
+  function heldGun() {
+    const view = g.local.view;
+    return view.active && view.alive ? WEAPONS[view.weaponId] || null : null;
   }
 
   function getCrosshairTarget() {
@@ -353,11 +364,18 @@ export function createGame() {
     getLocalState: () => (g.local.hasEntity() ? g.local.cur : null),
     getLocalView: () => g.local.view,
     getSpread: () => g.local.getSpread(),
-    getScopeOverlay() {
-      const view = g.local.view;
-      if (!view.active || !view.alive) return 0;
-      const def = WEAPONS[view.weaponId];
-      return def && def.scopeOverlay ? smoothstep(0.85, 1, view.adsProgress) : 0;
+    // Only the first-person rig arms the scope lens (7.6), so no other camera shows the scope picture.
+    getScopeOverlay: () => (g.rig.getMode() === 'first' ? scopeOverlayAmount(heldGun(), g.local.view.adsProgress) : 0),
+    getScopeZoom() {
+      const def = heldGun();
+      return def ? g.scopeZoom.zoomFor(def) : 0;
+    },
+    stepScopeZoom(dir) {
+      const def = heldGun();
+      if (!scopeZoomActive(def, g.local.view.adsProgress)) return false;
+      // Taken even at an end stop, so the press is not passed on (the wheel would switch weapons).
+      g.scopeZoom.step(def, dir);
+      return true;
     },
     getCrosshairTarget,
     getAimRay(outOrigin, outDir) {

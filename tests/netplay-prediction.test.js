@@ -174,6 +174,53 @@ test('reconcile: a stab remembered during a slash cooldown replays from the serv
   for (const k of ['meleeKind', 'meleeTimer', 'meleeBuffer']) assert.equal(pred.cur[k], server[k], `${k}: the stab replayed to the same tick as the server ran it`);
 });
 
+test('reconcile: a sprint into the winded edge replays the pool exactly', { skip: needSim }, () => {
+  const pred = createPrediction();
+  const start = spawned();
+  pred.adopt(start);
+  const server = clonePlayerState(start);
+  const out = createSimOut();
+  const truth = [];
+  const run = BUTTON.FORWARD | BUTTON.SPRINT;
+  // Sprint in a wide circle until the pool runs dry (cmd F), then 10 cmds more. Every other tick a
+  // snapshot acknowledges a cmd from 3 to 14 ticks ago, and the prediction agrees with each.
+  let F = 0;
+  for (let i = 0; !F || truth.length < F + 10; i++) {
+    assert.ok(i < 1200, 'the pool runs dry');
+    const cmd = pred.step(world, -Math.PI / 2 + i * 0.012, 0, 1000 + i, run, 0, true);
+    stepPlayer(server, cmd, world, DT, resetSimOut(out));
+    truth.push(clonePlayerState(server));
+    assert.ok(playerStatesEqual(pred.cur, server), `prediction equals the authority at cmd ${cmd.seq}`);
+    if (i % 2 === 1) {
+      const ack = Math.max(1, cmd.seq - 3 - (i % 12));
+      assert.equal(pred.reconcile(clonePlayerState(truth[ack - 1]), ack, world), RECONCILE.IN_SYNC);
+    }
+    if (!F && server.winded) F = cmd.seq;
+  }
+  const N = F + 10;
+  assert.equal(truth.length, N);
+  assert.ok(F > 400, `a sprint from a full pool lasts about 8 s (winded at cmd ${F})`);
+  assert.equal(pred.stats.corrections, 0);
+  // The server disagrees about the pool at N - 20: a little less in it, so it empties about 5 cmds
+  // earlier and the replay itself crosses the winded edge.
+  const ack = N - 20;
+  const self = clonePlayerState(truth[ack - 1]);
+  assert.ok(!self.winded && self.stamina > 0.01);
+  self.stamina -= 0.01;
+  const expected = clonePlayerState(self);
+  let windedAt = 0;
+  for (let seq = ack + 1; seq <= N; seq++) {
+    stepPlayer(expected, pred.cmds[seq % CMD_RING], world, DT, resetSimOut(out));
+    if (!windedAt && expected.winded) windedAt = seq;
+  }
+  assert.ok(windedAt > ack && windedAt < F, `the replay runs dry at cmd ${windedAt}, before ${F}`);
+  assert.equal(pred.reconcile(self, ack, world), RECONCILE.CORRECTED);
+  assert.deepEqual(diffStateFields(pred.cur, expected), [], 'replay equals the straight run from the server state');
+  // Both timelines are winded at an empty pool by N, a few ticks apart into the STAMINA_DELAY pause:
+  // the correction is recorded against the pool's delay.
+  assert.ok(pred.cur.winded && pred.cur.stamina === 0 && pred.stats.fields.staminaDelay >= 1, `the correction is recorded against the pool: ${pred.stats.last}`);
+});
+
 test('reconcile: adoption, stale cmds of an earlier entity, deaths and respawns', { skip: needSim }, () => {
   const pred = createPrediction();
   assert.equal(pred.hasEntity(), false);

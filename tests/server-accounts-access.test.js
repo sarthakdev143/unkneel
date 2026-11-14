@@ -111,19 +111,24 @@ test('access: a guest leans in matches 1–3 (frozen at match start) and not in 
   }
 });
 
-test('access: an uncounted match, or a match with bots only, is not one of the guest\'s 3 (ruling A1)', async () => {
+test('access: an uncounted match is not one of the guest\'s 3; a bots-only match is among a player\'s first 3 counted matches, and not after (rulings A1, A4 widened)', async () => {
   const t = await testAccounts();
   const conn = fakeConn();
   t.accounts.bindHello(conn);
-  t.accounts.recordMatch(report(t, conn, { counted: false }));
+  t.accounts.recordMatch(report(t, conn, { counted: false, kills: 1 }));
+  assert.equal(lastProfile(conn).access.guestMatchesLeft, 3, 'not counted');
   t.accounts.recordMatch(report(t, conn, { botsOnly: true }));
-  t.accounts.recordMatch(report(t, conn, { botsOnly: true }));
-  t.accounts.recordMatch(report(t, conn, { botsOnly: true }));
-  assert.equal(lastProfile(conn).access.guestMatchesLeft, 3);
-  assert.equal(t.accounts.leanAllowed(conn.identity), true);
-  for (let i = 0; i < 3; i++) t.accounts.recordMatch(report(t, conn));
-  assert.equal(lastProfile(conn).access.guestMatchesLeft, 0);
-  assert.equal(t.accounts.leanAllowed(conn.identity), false);
+  assert.equal(lastProfile(conn).access.guestMatchesLeft, 2, 'the first counted match, bots only, is one of the three (A4)');
+
+  const old = await testAccounts();
+  const vet = fakeConn();
+  old.accounts.bindHello(vet);
+  old.store.updateProfile(old.accounts.ensureProfile(vet), { matches: 3 });
+  for (let i = 0; i < 3; i++) old.accounts.recordMatch(report(old, vet, { botsOnly: true }));
+  assert.equal(lastProfile(vet).access.guestMatchesLeft, 3, 'past the first three, bots-only matches never count (A1)');
+  for (let i = 0; i < 3; i++) old.accounts.recordMatch(report(old, vet));
+  assert.equal(lastProfile(vet).access.guestMatchesLeft, 0);
+  assert.equal(old.accounts.leanAllowed(vet.identity), false);
 });
 
 test('access: an account leans until createdAt + 30 d (clock injected), not after; extendLean stacks from the later of now and leanUntil', async () => {
@@ -210,6 +215,19 @@ test('access: leaving the room mid-match clears leanFrozen, so a grant pushed af
   assert.equal(typeof c.conn.leanFrozen, 'boolean');
   h2.room.evictAll('server', 'test');
   assert.equal(c.conn.leanFrozen, null);
+});
+
+test('recordMatch clears only the freeze of the match it records: a next match that already started keeps its own (review Minor 3)', async () => {
+  const t = await testAccounts();
+  const conn = fakeConn();
+  t.accounts.bindHello(conn);
+  // The next match (2) froze this socket before the recording of match 1 ran.
+  conn.leanFrozen = false;
+  conn.leanFrozenMatch = 2;
+  t.accounts.recordMatch({ ...report(t, conn), matchId: 1 });
+  assert.equal(conn.leanFrozen, false, 'match 2 keeps its freeze');
+  t.accounts.recordMatch({ ...report(t, conn), matchId: 2 });
+  assert.equal(conn.leanFrozen, null);
 });
 
 test('grantDays: the same (source, ref) twice extends once', async () => {

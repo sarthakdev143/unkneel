@@ -12,6 +12,7 @@ import { testAccounts } from '../server/accounts/testkit.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { BMC, verifyBmcSignature, parseBmcEvent } from '../server/accounts/support.js';
 import { createDevAdProvider, createAdSessions } from '../server/accounts/ads.js';
+import { WEBHOOK_RATE } from '../server/accounts/http.js';
 
 const DAY = 86400000;
 const SECRET = 'whsec_test_only';
@@ -100,11 +101,47 @@ test('bmc: the same event_id twice grants once', async () => {
   try {
     const { profileId } = await env.t.accounts.signInGoogle(credential(env.t, 's2', 'twice@example.com'));
     const before = env.t.store.getProfile(profileId).leanUntil;
+    // A paid grant BMC is told about survives a power cut: its transaction runs with synchronous=FULL.
+    const exec = env.t.store.db.exec.bind(env.t.store.db);
+    const seen = [];
+    env.t.store.db.exec = (sql) => {
+      seen.push(sql);
+      return exec(sql);
+    };
     assert.equal((await hook(env, donation('twice@example.com', 'evt-9'))).status, 200);
+    env.t.store.db.exec = exec;
+    assert.deepEqual(seen, ['PRAGMA synchronous = FULL', 'BEGIN IMMEDIATE', 'COMMIT', 'PRAGMA synchronous = NORMAL']);
     const again = await hook(env, donation('twice@example.com', 'evt-9'));
     assert.equal(again.status, 200);
     assert.equal((await again.json()).duplicate, true);
     assert.equal(env.t.store.getProfile(profileId).leanUntil, before + 30 * DAY);
+  } finally {
+    await env.close();
+  }
+});
+
+test('bmc: an email shared by two accounts gives both the days; refused deliveries log at most once a minute (review Minors 13, 9)', async () => {
+  const env = await serve();
+  try {
+    const one = (await env.t.accounts.signInGoogle(credential(env.t, 'twin-a', 'twin@example.com'))).profileId;
+    const two = (await env.t.accounts.signInGoogle(credential(env.t, 'twin-b', 'twin@example.com'))).profileId;
+    const before = [one, two].map((id) => env.t.store.getProfile(id).leanUntil);
+    assert.equal((await hook(env, donation('twin@example.com', 'evt-twin'))).status, 200);
+    assert.deepEqual([one, two].map((id) => env.t.store.getProfile(id).leanUntil), before.map((u) => u + 30 * DAY));
+    const refusedBefore = env.lines.filter((l) => /refused/.test(l)).length;
+    for (let i = 0; i < 5; i++) assert.equal((await hook(env, donation('x@example.com', `evt-bad-${i}`), { secret: 'wrong' })).status, 401);
+    assert.equal(refusedBefore, 0);
+    assert.equal(env.lines.filter((l) => /refused/.test(l)).length, 1, 'one line, not five');
+  } finally {
+    await env.close();
+  }
+});
+
+test('bmc: the webhook has its own loose rate limit per address (review Minor 9)', async () => {
+  const env = await serve();
+  try {
+    for (let i = 0; i < WEBHOOK_RATE[0]; i++) assert.notEqual((await hook(env, '{}', { sign: false })).status, 429, `delivery ${i + 1}`);
+    assert.equal((await hook(env, '{}', { sign: false })).status, 429);
   } finally {
     await env.close();
   }
@@ -202,19 +239,27 @@ test('ads: production without AD_PROVIDER has config().ads false and /api/ads/st
   } finally {
     await env.close();
   }
-  // The environment decides: unset is none in production and the dev provider elsewhere.
+  // Ruling A6: dev sign-in and the simulated ads are opt-in (DEV_LOGIN=1), and never in production.
   const dir = await mkdtemp(join(tmpdir(), 'bl-env-'));
+  const make = (env) => createAccountsFromEnv({ env: { DATA_DIR: dir, SESSION_SECRET: 'p'.repeat(40), ...env }, dataDir: dir });
   try {
-    const prod = await createAccountsFromEnv({ env: { NODE_ENV: 'production', DATA_DIR: dir, SESSION_SECRET: 'p'.repeat(40) }, dataDir: dir });
-    assert.equal(prod.config().ads, false);
-    prod.close();
-    const dev = await createAccountsFromEnv({ env: { DATA_DIR: dir, SESSION_SECRET: 'p'.repeat(40) }, dataDir: dir });
-    assert.equal(dev.config().ads, true);
-    dev.close();
-    const forced = await createAccountsFromEnv({ env: { NODE_ENV: 'production', AD_PROVIDER: 'dev', DATA_DIR: dir, SESSION_SECRET: 'p'.repeat(40), BMC_PAGE_URL: 'https://buymeacoffee.com/x' }, dataDir: dir });
-    assert.equal(forced.config().ads, true);
-    assert.equal(forced.config().support, 'https://buymeacoffee.com/x');
-    forced.close();
+    for (const [env, on] of [
+      [{}, false],
+      [{ AD_PROVIDER: 'dev' }, false],
+      [{ DEV_LOGIN: '1' }, true],
+      [{ DEV_LOGIN: '1', AD_PROVIDER: 'dev' }, true],
+      [{ NODE_ENV: 'production' }, false],
+      [{ NODE_ENV: 'production', DEV_LOGIN: '1', AD_PROVIDER: 'dev' }, false],
+      [{ NODE_ENV: ' Production ', DEV_LOGIN: '1' }, false],
+    ]) {
+      const a = await make(env);
+      assert.equal(a.config().ads, on, `ads with ${JSON.stringify(env)}`);
+      assert.equal(a.config().dev, on, `dev sign-in with ${JSON.stringify(env)}`);
+      a.close();
+    }
+    const withPage = await make({ BMC_PAGE_URL: 'https://buymeacoffee.com/x' });
+    assert.equal(withPage.config().support, 'https://buymeacoffee.com/x');
+    withPage.close();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

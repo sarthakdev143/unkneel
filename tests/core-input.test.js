@@ -20,7 +20,7 @@ function target() {
   };
 }
 
-function harness({ state = 'live', autoplay = false, settings = {} } = {}) {
+function harness({ state = 'live', autoplay = false, settings = {}, game } = {}) {
   const win = target();
   const doc = Object.assign(target(), { pointerLockElement: null, exitPointerLock() { doc.pointerLockElement = null; doc.fire('pointerlockchange'); } });
   const canvas = Object.assign(target(), { requests: 0, requestPointerLock() { canvas.requests++; } });
@@ -29,6 +29,7 @@ function harness({ state = 'live', autoplay = false, settings = {} } = {}) {
   const ctx = {
     events,
     params: { autoplay },
+    ...(game ? { game } : {}),
     dom: { canvas },
     app: { state, getState: () => ctx.app.state },
     settings: { get: (k) => values[k], set: (k, v) => (values[k] = v) },
@@ -425,7 +426,7 @@ test('tactical sprint: asking again while TAC_SPRINT is already sent lets go of 
 test('tactical sprint follows the predicted state: no cut while it runs, a lost request is pressed again, a spent one ends', () => {
   const TAC = BUTTON.TAC_SPRINT;
   const h = harness();
-  const st = { sprinting: true, tacSprinting: false, tacCharge: 3 };
+  const st = { sprinting: true, tacSprinting: false, stamina: 1 };
   h.ctx.game = { getLocalState: () => st };
   h.lock();
   h.key('KeyW');
@@ -444,9 +445,9 @@ test('tactical sprint follows the predicted state: no cut while it runs, a lost 
   assert.deepEqual(cmds(3), [TAC, TAC, TAC], 'no gap mid tactical sprint');
   // It runs dry: the bit drops and stays down while the sprint goes on.
   st.tacSprinting = false;
-  st.tacCharge = 0;
+  st.stamina = 0;
   assert.deepEqual(cmds(1), [0], 'a spent tactical sprint lets go of the bit');
-  st.tacCharge = 3;
+  st.stamina = 1;
   assert.deepEqual(cmds(4), [0, 0, 0, 0], 'and never presses it again by itself');
   // (b) Asked for in the air (not a sprinting tick): the press is lost, so it is made again on landing.
   st.sprinting = false;
@@ -456,16 +457,45 @@ test('tactical sprint follows the predicted state: no cut while it runs, a lost 
   assert.deepEqual(cmds(2), [0, TAC], 'landed: let go once, then a fresh press');
   st.tacSprinting = true; // the sim took it
   assert.deepEqual(cmds(3), [TAC, TAC, TAC]);
-  // Asked for with too little charge on a sprinting tick: the sim refuses it, and it is dropped
-  // (not started by itself later when the charge comes back).
+  // Asked for with too little stamina on a sprinting tick: the sim refuses it, and it is dropped
+  // (not started by itself later when the stamina comes back).
   st.tacSprinting = false;
-  st.tacCharge = 0.2;
+  st.stamina = 0.2;
   assert.deepEqual(cmds(1), [0], 'the spent one lets go');
   tap();
   assert.deepEqual(cmds(1), [TAC], 'the request is sent');
   assert.deepEqual(cmds(1), [0], 'refused on a sprinting tick: dropped');
-  st.tacCharge = 3;
+  st.stamina = 1;
   assert.deepEqual(cmds(4), [0, 0, 0, 0], 'never starts by itself');
+  h.input.dispose?.();
+});
+
+test('tactical sprint: a request made while winded is dropped, not fired when the wind comes back', () => {
+  const TAC = BUTTON.TAC_SPRINT;
+  const h = harness();
+  // Sprinting on a tapped sprint (the default), then the pool runs dry (CONTRACT 5.2 rule 13).
+  const st = { sprinting: true, tacSprinting: false, stamina: 0.5, winded: false };
+  h.ctx.game = { getLocalState: () => st };
+  h.lock();
+  h.key('KeyW');
+  const tap = () => {
+    h.key('ShiftLeft');
+    h.up('ShiftLeft');
+  };
+  const cmds = (n) => Array.from({ length: n }, () => h.input.getButtons() & TAC);
+  tap();
+  h.input.getButtons();
+  Object.assign(st, { sprinting: false, stamina: 0, winded: true });
+  // "Why did my sprint stop?": a tap while winded is a tactical request. It is refused at once.
+  tap();
+  assert.deepEqual(cmds(3), [0, 0, 0], 'no TAC_SPRINT while winded');
+  // The wind comes back at 30% and the latched sprint resumes: the old request must not fire.
+  Object.assign(st, { sprinting: true, stamina: 0.3, winded: false });
+  assert.deepEqual(cmds(6), [0, 0, 0, 0, 0, 0], 'no tactical sprint by itself after the recovery');
+  assert.ok((h.input.getButtons() & BUTTON.SPRINT) !== 0, 'the plain sprint is still on');
+  // A fresh request on a sprinting tick still works.
+  tap();
+  assert.deepEqual(cmds(1), [TAC]);
   h.input.dispose?.();
 });
 
@@ -691,3 +721,103 @@ test('cycleSlot wraps', () => {
   assert.equal(cycleSlot(0, -1, 2), 1);
   assert.equal(cycleSlot(0, -1, 3), 2);
 });
+
+test('zoom: the wheel zooms while scoped and keeps the weapon; otherwise it switches as before', () => {
+  const wheel = (h, deltaY) => h.canvas.fire('wheel', { deltaY, target: h.canvas });
+  const zoomHarness = (scoped) => {
+    const asked = [];
+    const h = harness({ game: { stepScopeZoom: (d) => (asked.push(d), scoped) } });
+    h.lock();
+    return { h, asked };
+  };
+  let z = zoomHarness(true);
+  wheel(z.h, -120);
+  assert.deepEqual(z.asked, [1]);
+  assert.equal(z.h.input.getDesiredSlot(), 0, 'scoped wheel up zooms in and keeps the weapon');
+  z = zoomHarness(true);
+  wheel(z.h, 120);
+  assert.deepEqual(z.asked, [-1]);
+  assert.equal(z.h.input.getDesiredSlot(), 0, 'scoped wheel down zooms out and keeps the weapon');
+  z = zoomHarness(false);
+  wheel(z.h, -120);
+  assert.deepEqual(z.asked, [1]);
+  assert.equal(z.h.input.getDesiredSlot(), KNIFE_SLOT, 'not scoped: previous weapon as before');
+  const bare = harness();
+  bare.lock();
+  wheel(bare, 120);
+  assert.equal(bare.input.getDesiredSlot(), 1, 'no ctx.game: next weapon, nothing throws');
+  z = zoomHarness(true);
+  z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+  z.h.key('KeyZ');
+  assert.deepEqual(z.asked, [1], 'a key bound to zoom in asks the same way');
+});
+
+test('zoom defaults share the wheel with weapon cycling without a warning', () => {
+  const d = defaultBindings();
+  assert.deepEqual([d.zoomIn, d.zoomOut], [['WheelUp'], ['WheelDown']]);
+  assert.deepEqual(bindingConflicts(d), {});
+  const b = defaultBindings();
+  b.jump = ['WheelUp'];
+  assert.deepEqual(bindingConflicts(b), { jump: ['prevWeapon', 'zoomIn'], prevWeapon: ['jump'], zoomIn: ['jump'] });
+});
+
+test('stored bindings from before zoom: the wheel, unless the wheel already does something else', () => {
+  const cases = [
+    [{ nextWeapon: ['WheelDown'], prevWeapon: ['WheelUp'] }, ['WheelUp'], ['WheelDown']],
+    [{ jump: ['Space', 'Wheel'] }, [], []],
+    [{ reload: ['KeyR', 'WheelUp'] }, [], ['WheelDown']],
+    [{ zoomIn: [] }, [], undefined],
+  ];
+  for (const [stored, zin, zout] of cases) {
+    const c = cleanBindings(stored);
+    assert.deepEqual(c.zoomIn, zin, JSON.stringify(stored));
+    if (zout) assert.deepEqual(c.zoomOut, zout, JSON.stringify(stored));
+    assert.deepEqual(cleanBindings(c), c, 'a second pass changes nothing');
+  }
+});
+
+test('zoom dispatch: a zoom that is taken skips the slot actions on the same key, mouse button or wheel, and nothing else', () => {
+  const scoped = (result = true) => {
+    const asked = [];
+    const h = harness({ game: { stepScopeZoom: (d) => (asked.push(d), result) } });
+    h.lock();
+    return { h, asked };
+  };
+  // mousedown: Mouse3 zoomIn + weapon1
+  let z = scoped();
+  z.h.input.setBinding('zoomIn', 1, 'Mouse3');
+  z.h.input.setBinding('weapon1', 1, 'Mouse3');
+  z.h.input.setDesiredSlot(1);
+  z.h.win.fire('mousedown', { button: 3, target: z.h.canvas });
+  assert.deepEqual(z.asked, [1]);
+  assert.equal(z.h.input.getDesiredSlot(), 1, 'the mouse button zoomed and did not draw the primary');
+  // keydown: KeyZ zoomIn + weapon2
+  z = scoped();
+  z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+  z.h.input.setBinding('weapon2', 1, 'KeyZ');
+  z.h.key('KeyZ');
+  assert.deepEqual(z.asked, [1]);
+  assert.equal(z.h.input.getDesiredSlot(), 0, 'the key zoomed and did not draw the sidearm');
+  // Not taken: the slot action fires.
+  z = scoped(false);
+  z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+  z.h.input.setBinding('weapon2', 1, 'KeyZ');
+  z.h.key('KeyZ');
+  assert.equal(z.h.input.getDesiredSlot(), 1, 'a zoom that is not taken leaves the key to the weapon');
+  // A non-slot action on a zoomed code still fires.
+  z = scoped();
+  z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+  z.h.input.setBinding('reload', 1, 'KeyZ');
+  z.h.key('KeyZ');
+  assert.equal(z.h.input.getButtons() & BUTTON.RELOAD, BUTTON.RELOAD, 'reload still fires');
+  assert.equal(z.h.input.getDesiredSlot(), 0);
+  // Only a true taken-press counts: a truthy non-boolean does not skip the slot actions.
+  for (const truthy of [1, 'yes', {}]) {
+    z = scoped(truthy);
+    z.h.input.setBinding('zoomIn', 1, 'KeyZ');
+    z.h.input.setBinding('weapon2', 1, 'KeyZ');
+    z.h.key('KeyZ');
+    assert.equal(z.h.input.getDesiredSlot(), 1, `stepScopeZoom returning ${JSON.stringify(truthy)} is not a taken press`);
+  }
+});
+

@@ -41,6 +41,40 @@ test('store: opens :memory:, applies every migration once and records it; a seco
   }
 });
 
+test('store: a file database runs WAL with synchronous NORMAL and a short busy timeout (I3)', async () => {
+  const dir = tempDir();
+  try {
+    const store = await openStore({ file: join(dir, 'p.db'), log: recordingLog() });
+    assert.equal(store.db.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
+    assert.equal(store.db.prepare('PRAGMA synchronous').get().synchronous, 1, 'NORMAL');
+    assert.ok(store.db.prepare('PRAGMA busy_timeout').get().timeout <= 100, 'a locked database never stalls the loop for long');
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('store: a savepoint inside a transaction rolls back only its own writes', async () => {
+  const store = await openStore({ file: ':memory:', log: recordingLog() });
+  const a = store.createGuest('1'.repeat(32), 1);
+  const b = store.createGuest('2'.repeat(32), 1);
+  store.transaction(() => {
+    store.savepoint(() => store.updateProfile(a.id, { xp: 10 }));
+    assert.throws(() => store.savepoint(() => {
+      store.updateProfile(b.id, { xp: 20 });
+      store.transaction(() => store.updateProfile(b.id, { kills: 2 })); // nested: inline
+      throw new Error('one player fails');
+    }), /one player fails/);
+    store.savepoint(() => store.updateProfile(a.id, { kills: 1 }));
+  });
+  assert.equal(store.getProfile(a.id).xp, 10);
+  assert.equal(store.getProfile(a.id).kills, 1);
+  assert.equal(store.getProfile(b.id).xp, 0, 'rolled back to the savepoint');
+  assert.equal(store.getProfile(b.id).kills, 0);
+  assert.equal(store.savepoint(() => 5), 5, 'outside a transaction it is one');
+  store.close();
+});
+
 test('store: a guest round-trips with every default; updateProfile maps camelCase, JSON-encodes equipped / loadouts and refuses unknown keys', async () => {
   const store = await openStore({ file: ':memory:', log: recordingLog() });
   const g = store.createGuest('a'.repeat(32), 1000);

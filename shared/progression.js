@@ -39,9 +39,14 @@ export function levelInfo(xp) {
   return { level, into: x - TOTAL[level], need: xpToNext(level) };
 }
 
-/** Loadout slots a level gives: 1, a second at 5, a third at 15. @param {number} level */
+/** The level each loadout slot opens at: the first at 1, a second at 5, a third at 15. */
+export const LOADOUT_SLOT_LEVELS = Object.freeze([1, 5, 15]);
+
+/** Loadout slots a level gives. @param {number} level */
 export function loadoutSlotsFor(level) {
-  return 1 + (level >= 5 ? 1 : 0) + (level >= 15 ? 1 : 0);
+  let n = 0;
+  for (const at of LOADOUT_SLOT_LEVELS) if (level >= at) n++;
+  return Math.max(1, n);
 }
 
 const camo = (id, level, name, tint) => ({ id, kind: 'camo', level, name, tint });

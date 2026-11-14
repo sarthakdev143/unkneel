@@ -4,6 +4,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness, fakeConn } from '../server/testkit.js';
 import { testAccounts } from '../server/accounts/testkit.js';
+import { ACCOUNT_WRITES } from '../server/accounts/index.js';
 import { initMaps } from '../shared/maps/index.js';
 import { PHASE, PREROUND_MS, ERR } from '../shared/constants.js';
 import { C2S, S2C, validateClientMessage } from '../shared/protocol.js';
@@ -16,6 +17,8 @@ before(async () => {
 });
 
 const DAY = 86400000;
+/** Profile pushes and room re-sends after an equip are coalesced to the next setImmediate (I2). */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 const rowOf = (h, c) => h.room.getState().players.find((p) => p.id === c.id);
 
 /** Turn a harness client into a signed-in account (as a sign-in rebind would). */
@@ -51,12 +54,13 @@ test('presence: roomState carries level, title, card, camo, supporter, guest and
   const t = await testAccounts();
   const h = createHarness({ humans: 2, settings: { botCount: 1 }, accounts: t.accounts, start: false });
   const [g, acct] = h.clients;
-  t.store.updateProfile(g.conn.identity.profileId, { xp: totalXpFor(3) });
+  t.store.updateProfile(t.accounts.ensureProfile(g.conn), { xp: totalXpFor(3) });
   t.accounts.refresh(g.conn);
   const id = signIn(t, acct, 'Rook');
   t.store.updateProfile(id, { xp: totalXpFor(4) });
   assert.equal(t.accounts.equip(acct.conn.identity, 'camo', 'sand'), null);
   assert.equal(t.accounts.equip(acct.conn.identity, 'title', 't_rifleman'), null);
+  await settle();
   h.room.broadcastState();
   h.drain();
   const players = g.room.players;
@@ -81,6 +85,7 @@ test('equip: an account equips an owned camo and the roster shows it; a guest ge
   t.store.updateProfile(id, { xp: totalXpFor(6) });
   t.accounts.refresh(a.conn);
   a.send(C2S.EQUIP, { kind: 'camo', id: 'olive' });
+  await settle();
   h.drain();
   assert.deepEqual(a.conn.errors, []);
   assert.equal(rowOf(h, a).camo, 'olive');
@@ -95,8 +100,10 @@ test('equip: an account equips an owned camo and the roster shows it; a guest ge
   a.send(C2S.EQUIP, { kind: 'card', id: 'sand' });
   assert.equal(a.conn.errors.at(-1).message, 'Not unlocked yet.', 'a camo is not a card');
   a.send(C2S.EQUIP, { kind: 'title', id: 't_operator' });
+  await settle();
   assert.equal(rowOf(h, a).title, 'Operator');
   a.send(C2S.EQUIP, { kind: 'title', id: '' });
+  await settle();
   assert.equal(rowOf(h, a).title, '', 'an empty id clears the title');
 
   // Equip works outside a room too (the profile screen).
@@ -105,6 +112,72 @@ test('equip: an account equips an owned camo and the roster shows it; a guest ge
   h.manager.handle(lone, { t: C2S.EQUIP, kind: 'card', id: 'card_grid' });
   assert.deepEqual(lone.errors, []);
   assert.equal(t.store.getProfile(id).equipped.card, 'card_grid');
+});
+
+test('equip: putting on what is already on writes nothing and sends nothing (I2)', async () => {
+  const t = await testAccounts();
+  const h = createHarness({ humans: 1, accounts: t.accounts, start: false });
+  const [a] = h.clients;
+  const id = signIn(t, a, 'Same');
+  t.store.updateProfile(id, { xp: totalXpFor(6) });
+  assert.equal(t.accounts.equip(a.conn.identity, 'camo', 'olive'), null);
+  await settle();
+  h.drain();
+  const writes = [];
+  const update = t.store.updateProfile.bind(t.store);
+  t.store.updateProfile = (pid, patch) => {
+    writes.push(patch);
+    return update(pid, patch);
+  };
+  const profilesBefore = a.order.filter((x) => x === S2C.PROFILE).length;
+  const roomsBefore = a.order.filter((x) => x === S2C.ROOM_STATE).length;
+  assert.equal(t.accounts.equip(a.conn.identity, 'camo', 'olive'), null);
+  assert.equal(t.accounts.equip(a.conn.identity, 'title', ''), null, 'taking off what is not on');
+  assert.equal(t.accounts.saveLoadout(a.conn.identity, 0, DEFAULT_LOADOUT), null);
+  assert.equal(t.accounts.saveLoadout(a.conn.identity, 0, DEFAULT_LOADOUT), null);
+  await settle();
+  h.drain();
+  assert.equal(writes.length, 1, 'only the first loadout save wrote');
+  assert.equal(a.order.filter((x) => x === S2C.PROFILE).length, profilesBefore + 1);
+  assert.equal(a.order.filter((x) => x === S2C.ROOM_STATE).length, roomsBefore, 'a loadout save re-sends no room');
+});
+
+test('equip and saveLoadout: at most ACCOUNT_WRITES writes per profile per window, across all its sockets; beyond that RATE_LIMIT (I2)', async () => {
+  const t = await testAccounts();
+  const { profileId } = t.accounts.signInDev('Spammer');
+  t.store.updateProfile(profileId, { xp: totalXpFor(20) });
+  const identity = { kind: 'account', profileId, guestId: '' };
+  const results = [];
+  // Every call is a real change (sand, olive, sand, …): the no-op short-cut never applies.
+  for (let i = 0; i < ACCOUNT_WRITES[0] + 2; i++) results.push(t.accounts.equip(identity, 'camo', i % 2 === 0 ? 'sand' : 'olive'));
+  assert.deepEqual(results.slice(0, ACCOUNT_WRITES[0]), new Array(ACCOUNT_WRITES[0]).fill(null));
+  assert.equal(results[ACCOUNT_WRITES[0]].code, ERR.RATE_LIMIT);
+  assert.equal(t.accounts.saveLoadout(identity, 0, LOADOUT_PRESETS[2].loadout).code, ERR.RATE_LIMIT, 'one budget for every account write');
+  const other = t.accounts.signInDev('Calm').profileId;
+  t.store.updateProfile(other, { xp: totalXpFor(20) });
+  assert.equal(t.accounts.equip({ kind: 'account', profileId: other, guestId: '' }, 'camo', 'sand'), null, 'another profile has its own budget');
+});
+
+test('equip: three changes in one loop turn send one profile per socket and one roomState per room (I2)', async () => {
+  const t = await testAccounts();
+  const h = createHarness({ humans: 2, accounts: t.accounts, start: false });
+  const [a, b] = h.clients;
+  const id = signIn(t, a, 'Burst');
+  t.store.updateProfile(id, { xp: totalXpFor(10) });
+  await settle();
+  h.drain();
+  const count = (c, type) => c.order.filter((x) => x === type).length;
+  const before = [count(a, S2C.PROFILE), count(a, S2C.ROOM_STATE), count(b, S2C.ROOM_STATE)];
+  a.send(C2S.EQUIP, { kind: 'camo', id: 'sand' });
+  a.send(C2S.EQUIP, { kind: 'card', id: 'card_grid' });
+  a.send(C2S.EQUIP, { kind: 'title', id: 't_breacher' });
+  h.drain();
+  assert.equal(count(a, S2C.PROFILE), before[0], 'nothing yet: coalesced');
+  await settle();
+  h.drain();
+  assert.deepEqual([count(a, S2C.PROFILE), count(a, S2C.ROOM_STATE), count(b, S2C.ROOM_STATE)], [before[0] + 1, before[1] + 1, before[2] + 1]);
+  const card = b.room.players.find((p) => p.id === a.id);
+  assert.deepEqual([card.camo, card.card, card.title], ['sand', 'card_grid', 'Breacher']);
 });
 
 test('saveLoadout: level 4 has 1 slot (slot 1 refused), level 5 has 2; a guest is refused', async () => {
@@ -126,6 +199,7 @@ test('saveLoadout: level 4 has 1 slot (slot 1 refused), level 5 has 2; a guest i
   assert.equal(saved.length, 2);
   assert.deepEqual(saved[0], DEFAULT_LOADOUT);
   assert.notEqual(saved[1].primary, 'not-a-gun', 'the loadout went through sanitizeLoadout');
+  await settle();
   h.drain();
   assert.equal(a.profile.loadouts.length, 2);
   g.send(C2S.SAVE_LOADOUT, { slot: 0, loadout: DEFAULT_LOADOUT });

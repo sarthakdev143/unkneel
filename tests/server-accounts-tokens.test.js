@@ -102,4 +102,6 @@ test('cookies: parseCookies survives garbage; sessionCookie carries HttpOnly, Sa
   for (const part of ['HttpOnly', 'SameSite=Lax', 'Path=/', 'Max-Age=0', 'Secure']) assert.ok(cleared.split('; ').includes(part), `${part} in ${cleared}`);
   const ref = refCookie('K7M2QX');
   for (const part of ['bl_ref=K7M2QX', 'HttpOnly', 'SameSite=Lax', 'Path=/', 'Max-Age=2592000']) assert.ok(ref.split('; ').includes(part), `${part} in ${ref}`);
+  assert.ok(!ref.includes('Secure'));
+  assert.ok(refCookie('K7M2QX', true).split('; ').includes('Secure'), 'Secure on an https page (review Minor 8)');
 });

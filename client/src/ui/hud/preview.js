@@ -4,19 +4,24 @@
 // timeline, so every element can be looked at without a server.
 //
 //   hud:full  hud:death  hud:scoreboard  hud:scope      (contract ids)
+//   hud:scope:z4|z6|z10   the scope at another zoom step (hud:scope is 8x)
 //   hud:combat  hud:preround  hud:waiting  hud:ffa  hud:chat  hud:resume
 //   hud:knife   the knife out: list, readout, crosshair
+//   hud:crosshair   the crosshair held at the hip, spread 0 (style=<id>, color=<preset|rrggbb>)
 //   hud:sweep  hud:flash  hud:fall  hud:glyphs  hud:mapbake (with map=<id>)
 //   hud:hits[:head|:kill|:killhead]   hitmarker and damage arcs, re-fired so any frame shows them
 //   hud:hints:<reload|low|empty|cook|protect|reloading>   one contextual hint, held still
+//   hud:stamina   the stamina bar over a 12 s loop: drained, winded, refilled at a walk, faded out
+//   hud:stamina:winded   pinned at 15%, winded
 //   hud:hints:leanlocked[:guest]   the peek & fire lock card (an account's line, or a guest's), re-fired
 //   hud:progress[:done]   the live challenge toast (a challenge moving, or completed), re-fired
 // Extra URL params: backdrop=light|busy (a pale or noisy plate under the HUD,
 // to judge legibility), weapon=<id>, anim=<mock script>.
 
 import { EV } from '../../../../shared/events.js';
-import { PHASE, TEAM, ANNOUNCE, MEDALS, RELOAD, EQUIP_PHASE, EQUIP_KIND, KNIFE_SLOT } from '../../../../shared/constants.js';
+import { PHASE, TEAM, ANNOUNCE, MEDALS, RELOAD, EQUIP_PHASE, EQUIP_KIND, KNIFE_SLOT, MOVE } from '../../../../shared/constants.js';
 import { WEAPONS, CAUSE_IDS } from '../../../../shared/weapons.js';
+import { CROSSHAIR_STYLES, CROSSHAIR_COLORS } from '../../../../shared/crosshair.js';
 import { adsFov, verticalFov } from '../../../../shared/ballistics.js';
 import { createHud } from './index.js';
 import { GLYPH_IDS, createGlyph } from './glyphs.js';
@@ -24,9 +29,9 @@ import { bakeMap } from './minimapBake.js';
 
 const ROSTER = ['Marlow', 'Okafor', 'Reyes', 'Lindqvist', 'Tanaka'];
 const SCENES = [
-  'full', 'death', 'scoreboard', 'scope', 'combat', 'preround', 'waiting', 'ffa', 'chat', 'resume', 'sweep', 'flash', 'fall',
-  'knife', 'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
-  'glyphs', 'mapbake',
+  'full', 'death', 'scoreboard', 'scope', 'scope:z4', 'scope:z6', 'scope:z10', 'combat', 'preround', 'waiting', 'ffa', 'chat', 'resume', 'sweep', 'flash', 'fall',
+  'knife', 'crosshair', 'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
+  'glyphs', 'mapbake', 'stamina', 'stamina:winded',
   // accounts
   'progress', 'progress:done', 'hints:leanlocked', 'hints:leanlocked:guest',
 ];
@@ -39,6 +44,31 @@ const HINT_STATES = {
   protect: { spawnProt: 0.9 },
   reloading: { ammo: [0, 12], reserve: [90, 36], reloadPhase: RELOAD.MAG, reloadTimer: 0.9, reloadEmpty: true },
 };
+
+/** Seconds of the hud:stamina loop: a 3 s drain, 0.9 s winded at 0, a refill at the walking rate, 1.6 s full. */
+const STAMINA_LOOP = 12;
+/** The pool the hud:stamina scenes pin, `t` seconds into the loop (negative: the winded still). */
+function staminaAt(t, out) {
+  const u = t < 0 ? -1 : t % STAMINA_LOOP;
+  const refill = 3.9 + MOVE.STAMINA_WALK_TIME;
+  if (u < 0) {
+    out.stamina = 0.15;
+    out.winded = true;
+  } else if (u < 3) {
+    out.stamina = 1 - u / 3;
+    out.winded = false;
+  } else if (u < 3.9) {
+    out.stamina = 0;
+    out.winded = true;
+  } else if (u < refill) {
+    out.stamina = (u - 3.9) / MOVE.STAMINA_WALK_TIME;
+    out.winded = out.stamina < MOVE.STAMINA_RESUME;
+  } else {
+    out.stamina = 1;
+    out.winded = false;
+  }
+  return out;
+}
 
 /** A pale or busy plate under the HUD: the worst cases for legibility. */
 function addBackdrop(overlay, kind) {
@@ -120,6 +150,15 @@ export const previews = {
       const weaponParam = stage.params.get('weapon');
       if (scene === 'scope' && !WEAPONS[weaponParam]?.scopeOverlay) dev?.setWeapon('longbow');
       dev?.setDummies(5);
+      if (scene === 'crosshair') {
+        // style=<id> and color=<preset or 6 hex digits> go through the settings before the HUD reads them.
+        const style = stage.params.get('style');
+        const color = stage.params.get('color');
+        if (WEAPONS[weaponParam]) dev?.setWeapon(weaponParam);
+        if (CROSSHAIR_STYLES.includes(style)) stage.ctx.settings.set('crosshairStyle', style);
+        if (color && Object.hasOwn(CROSSHAIR_COLORS, color)) stage.ctx.settings.set('crosshairColor', color);
+        else if (/^[0-9a-f]{6}$/i.test(color || '')) stage.ctx.settings.set('crosshairColor', `#${color}`);
+      }
       const room = base.getRoom();
       room.players[0].name = 'Vasquez';
       room.players.slice(1).forEach((p, i) => {
@@ -158,23 +197,32 @@ export const previews = {
         });
       }
       if (scene === 'sweep') game.isSweepActive = () => true;
+      if (scene === 'crosshair') game.getSpread = () => 0;
       if (scene === 'combat') game.getCrosshairTarget = () => ({ id: 2, enemy: true, distance: 14 });
       if (scene === 'scope' && !id.includes(':ads')) {
-        // Pinned at full zoom: a stable picture of the lens and reticle.
+        // Pinned at full zoom (8x, or `:z4` / `:z6` / `:z10`): a stable picture of the veil, ring and
+        // reticle. The world stays at the hip FOV, as in the game; the viewer has no lens pass.
+        const zoom = Number(/^z(\d+)$/.exec(variant)?.[1]) || 8;
         const view = Object.create(base.getLocalView());
         game.getLocalView = () => {
           const real = base.getLocalView();
           const def = WEAPONS[real.weaponId];
-          Object.assign(view, real, { adsProgress: 1, fov: adsFov(verticalFov(stage.ctx.settings.get('fov')), def, 1) });
+          const hip = verticalFov(stage.ctx.settings.get('fov'));
+          Object.assign(view, real, { adsProgress: 1, fov: hip, scopeFov: adsFov(hip, def, 1, zoom) });
           return view;
         };
         game.getScopeOverlay = () => 1;
+        game.getScopeZoom = () => zoom;
         game.getSpread = () => 0;
         if (id.includes(':sway')) sway = (out) => Object.assign(out, { x: 0.006 * Math.sin(elapsed() * 1.3), y: 0.004 * Math.cos(elapsed() * 0.9) });
       }
       if (scene === 'hints' && HINT_STATES[variant]) {
         const pinned = {};
         game.getLocalState = () => Object.assign(pinned, base.getLocalState(), HINT_STATES[variant]);
+      }
+      if (scene === 'stamina') {
+        const pinned = {};
+        game.getLocalState = () => staminaAt(variant === 'winded' ? -1 : elapsed(), Object.assign(pinned, base.getLocalState()));
       }
       if (scene === 'hints' && variant === 'leanlocked') {
         const kind = id.endsWith(':guest') ? 'guest' : 'account';

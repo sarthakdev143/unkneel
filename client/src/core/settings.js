@@ -5,6 +5,8 @@
 import { EV } from '../../../shared/events.js';
 import { sanitizeName } from '../../../shared/protocol.js';
 import { sanitizeLoadout, loadoutsEqual, DEFAULT_LOADOUT } from '../../../shared/loadouts.js';
+import { CROSSHAIR_FIELDS, cleanCrosshairValue } from '../../../shared/crosshair.js';
+import { SCOPE_SURROUND } from '../../../shared/scope.js';
 import { cleanBindings, defaultBindings } from './bindings.js';
 
 /** @typedef {import('../../../shared/types.js').Settings} Settings */
@@ -34,6 +36,11 @@ const num = (min, max, def) => ({
 const bool = (def) => ({ def, clean: (v) => (typeof v === 'boolean' ? v : def) });
 const oneOf = (list, def) => ({ def, clean: (v) => (list.includes(v) ? v : def) });
 
+/** The crosshair entries come from shared/crosshair.js, which also owns the share code. */
+const CROSSHAIR_SCHEMA = Object.fromEntries(
+  CROSSHAIR_FIELDS.map((f) => [f.key, { def: f.def, clean: (v) => cleanCrosshairValue(f.key, v) }]),
+);
+
 /** key -> { def, clean(value) -> valid value }. The key order is the Settings typedef's. */
 const SCHEMA = {
   callsign: { def: '', clean: (v) => sanitizeName(v) || '' },
@@ -58,6 +65,8 @@ const SCHEMA = {
   // An edge glow on enemy soldiers so they read against busy backgrounds.
   enemyHighlight: oneOf(['off', 'subtle', 'strong'], 'subtle'),
   enemyColor: oneOf(['red', 'yellow', 'magenta'], 'red'),
+  ...CROSSHAIR_SCHEMA,
+  scopeSurround: num(SCOPE_SURROUND.min, SCOPE_SURROUND.max, SCOPE_SURROUND.def),
   bindings: { def: defaultBindings(), clean: (v) => cleanBindings(v) },
 };
 

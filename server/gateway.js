@@ -24,6 +24,11 @@ const SHUTDOWN_GRACE_MS = 300;
 const CLOSE_POLICY = 1008;
 /** After a connection was closed for abuse its address gets no new socket for this long. */
 export const ABUSE_REFUSE_MS = 30000;
+/**
+ * New sockets one counted address may open: [sockets, window ms]. Twelve players behind one NAT
+ * reconnecting a few times a minute fit; a connect / hello / close loop does not (I1).
+ */
+export const CONNECTS_PER_ADDRESS = Object.freeze([60, 60000]);
 /** `welcome.accounts` of a server running without the accounts service. */
 const NO_ACCOUNTS = Object.freeze({ google: '', dev: false, support: '', ads: false, adsNeeded: 0, referralBlock: 0 });
 
@@ -52,6 +57,21 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
   const perAddress = new Map();
   /** @type {Map<string, number>} address -> server ms until which it gets no new socket */
   const refusedUntil = new Map();
+  /** @type {Map<string, number[]>} address -> server ms of its recent new sockets, oldest first */
+  const recentConnects = new Map();
+
+  /** One more new socket for this address, unless it opened CONNECTS_PER_ADDRESS in the window. */
+  function takeConnect(ip, now) {
+    let stamps = recentConnects.get(ip);
+    if (!stamps) {
+      stamps = [];
+      recentConnects.set(ip, stamps);
+    }
+    while (stamps.length > 0 && now - stamps[0] >= CONNECTS_PER_ADDRESS[1]) stamps.shift();
+    if (stamps.length >= CONNECTS_PER_ADDRESS[0]) return false;
+    stamps.push(now);
+    return true;
+  }
   let closing = false;
   let headerWarned = false;
   let proxyHinted = false;
@@ -192,6 +212,8 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
     const ip = addressOf(req);
     if (ip && (perAddress.get(ip) || 0) >= maxPerAddress) return refuse(socket, 429, 'Too Many Requests');
     if (ip && (refusedUntil.get(ip) || 0) > serverNow()) return refuse(socket, 429, 'Too Many Requests');
+    // The browser retries a refused socket with back-off: nothing breaks, the loop is just slowed down.
+    if (ip && !takeConnect(ip, serverNow())) return refuse(socket, 429, 'Too Many Requests');
     wss.handleUpgrade(req, socket, head, (ws) => {
       const conn = new Connection(ws, ip);
       // The httpOnly session cookie rides the same-origin upgrade (6.7); a page of another site never binds it.
@@ -234,6 +256,12 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
     if (refusedUntil.size > 0) {
       const serverTime = serverNow();
       for (const [ip, until] of refusedUntil) if (until <= serverTime) refusedUntil.delete(ip);
+    }
+    if (recentConnects.size > 0) {
+      const serverTime = serverNow();
+      for (const [ip, stamps] of recentConnects) {
+        if (stamps.length === 0 || serverTime - stamps[stamps.length - 1] >= CONNECTS_PER_ADDRESS[1]) recentConnects.delete(ip);
+      }
     }
   }, SWEEP_INTERVAL_MS);
   sweep.unref?.();

@@ -296,13 +296,27 @@ export function zoomedFov(verticalFovDeg, zoom) {
   return 2 * Math.atan(Math.tan((verticalFovDeg * DEG2RAD) / 2) / zoom) * RAD2DEG;
 }
 /**
- * World camera vertical FOV for the current ADS progress.
+ * Aim vertical FOV for the current ADS progress.
  * @param {number} verticalFovDeg hip vertical fov
  * @param {WeaponDef} def @param {number} adsProgress 0..1
+ * @param {number} [zoom] magnification at full ADS: the chosen lens step, else def.adsZoom
  */
-export function adsFov(verticalFovDeg, def, adsProgress) {
+export function adsFov(verticalFovDeg, def, adsProgress, zoom = def.adsZoom) {
   const t = smoothstep(0, 1, adsProgress);
-  return lerp(verticalFovDeg, zoomedFov(verticalFovDeg, def.adsZoom), t);
+  return lerp(verticalFovDeg, zoomedFov(verticalFovDeg, zoom), t);
+}
+/**
+ * The lens zoom one step on from `zoom`: the step nearest to it (a tie goes to the lower one),
+ * moved by sign(dir) and held at the ends (a dir that is 0 or not finite keeps `zoom`). A gun without steps is always at its adsZoom, whatever the dir.
+ * @param {WeaponDef} def @param {number} zoom @param {number} dir
+ */
+export function nextZoomStep(def, zoom, dir) {
+  const steps = def.zoomSteps;
+  if (!steps || steps.length === 0) return def.adsZoom;
+  if (!Number.isFinite(dir) || dir === 0) return zoom; // no direction: stay where it is
+  let at = 0;
+  for (let i = 1; i < steps.length; i++) if (Math.abs(steps[i] - zoom) < Math.abs(steps[at] - zoom)) at = i;
+  return steps[clamp(at + Math.sign(dir), 0, steps.length - 1)];
 }
 /** Mouse sensitivity scale that keeps on-screen speed constant while zoomed. */
 export function zoomSensitivityScale(verticalFovDeg, currentFovDeg) {

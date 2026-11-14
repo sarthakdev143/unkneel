@@ -10,6 +10,7 @@ import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
 import { sameOrigin, secureRequest, parseProxyTrust } from '../server/address.js';
 import { testAccounts } from '../server/accounts/testkit.js';
+import { createGoogleVerifier } from '../server/accounts/google.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 
@@ -108,8 +109,8 @@ test('wire: the same token on a second socket binds the same guest; a tampered o
   const a = await connect(main);
   const b = await connect(main, { guest: a.welcome.guestToken });
   assert.equal(b.welcome.guestToken, undefined, 'a known guest gets no new token');
-  const conns = [...main.t.accounts.connectionsOf(main.t.store.getByGuest(a.welcome.guestToken.split('.')[1]).id)];
-  assert.equal(conns.length, 2);
+  assert.equal(main.t.store.getByGuest(a.welcome.guestToken.split('.')[1]), null, 'a hello writes no guest row (I1)');
+  assert.deepEqual(b.profile.challenges, a.profile.challenges, 'the same guest: the same challenge draw');
   const tampered = `${a.welcome.guestToken.slice(0, -1)}${a.welcome.guestToken.endsWith('A') ? 'B' : 'A'}`;
   const c = await connect(main, { guest: tampered });
   assert.ok(c.welcome.guestToken);
@@ -135,6 +136,7 @@ test('wire: Google sign-in over HTTP sets an httpOnly SameSite=Lax cookie and re
     const body = await res.json();
     assert.equal(body.profile.kind, 'account');
     assert.equal(body.merged, 0);
+    assert.equal(body.mergeCapped, false, 'the reply says whether the guest was merged (GUEST_MERGE_CAP)');
     assert.equal(res.headers.get('cache-control'), 'no-store');
     const cookie = res.headers.get('set-cookie');
     assert.match(cookie, /^bl_session=s\./);
@@ -200,6 +202,17 @@ test('wire: POST /api/auth/google from another Origin is 403; text/plain is 415;
   }
 });
 
+test('wire: Google unreachable (the JWKS cannot be fetched) is 503, not 401: the credential was not the problem (review Minor 1)', async () => {
+  const env = await serve({ google: createGoogleVerifier({ clientId: 'cid', fetch: async () => { throw new Error('offline'); } }) });
+  try {
+    const res = await post(env, '/api/auth/google', { credential: credential(env) });
+    assert.equal(res.status, 503);
+    assert.deepEqual(await res.json(), { error: 'jwks' });
+  } finally {
+    await env.server.close();
+  }
+});
+
 test('sameOrigin: Vite dev (Host localhost:5173, Origin http://localhost:5173) passes; an untrusted TLS proxy (Host play.example.com, Origin https://play.example.com, no TRUST_PROXY) passes and secureRequest is true; a trusted proxy with X-Forwarded-Host and X-Forwarded-Proto https passes; Origin https://evil.example fails', () => {
   const req = (headers, peer = '127.0.0.1') => ({ headers, socket: { remoteAddress: peer } });
   const none = parseProxyTrust('');
@@ -221,15 +234,17 @@ test('sameOrigin: Vite dev (Host localhost:5173, Origin http://localhost:5173) p
   assert.equal(sameOrigin(req({ origin: 'http://play.example.com' }), none), false, 'no Host to compare with');
 });
 
-test('wire: /api/auth/dev is 404 when production', async () => {
-  const env = await serve({ production: true });
-  try {
-    assert.equal((await post(env, '/api/auth/dev', { name: 'Rook' })).status, 404);
-    const c = await connect(env);
-    assert.equal(c.welcome.accounts.dev, false);
-    close(c);
-  } finally {
-    await env.server.close();
+test('wire: /api/auth/dev is 404 when production, and when dev login is not switched on (A6)', async () => {
+  for (const overrides of [{ production: true, devLogin: true }, { devLogin: false }]) {
+    const env = await serve(overrides);
+    try {
+      assert.equal((await post(env, '/api/auth/dev', { name: 'Rook' })).status, 404, JSON.stringify(overrides));
+      const c = await connect(env);
+      assert.equal(c.welcome.accounts.dev, false);
+      close(c);
+    } finally {
+      await env.server.close();
+    }
   }
 });
 

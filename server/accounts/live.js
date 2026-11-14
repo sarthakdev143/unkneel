@@ -30,6 +30,14 @@ export function hasHumanCompany(match, p) {
   return false;
 }
 
+/**
+ * Does the match so far qualify as one with people (ruling A5)? Other humans were there for at
+ * least half of this player's live time so far; before the first sample, whether one is there now.
+ */
+export function qualifiesNow(match, p) {
+  return p.liveMs > 0 ? p.companyMs * 2 >= p.liveMs : hasHumanCompany(match, p);
+}
+
 /** What the match has added so far, as a MatchTally (not won, not counted: those are decided at the end). */
 function liveTally(p) {
   return {
@@ -46,7 +54,7 @@ export function tickChallenges(match, p) {
   const live = p && p.live;
   if (!live || live.length === 0) return;
   const conn = p.room.conn;
-  if (!conn || !hasHumanCompany(match, p)) return;
+  if (!conn || !qualifiesNow(match, p)) return;
   const tally = liveTally(p);
   for (let i = 0; i < live.length; i++) {
     const c = live[i];

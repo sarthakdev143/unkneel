@@ -56,6 +56,6 @@ export async function testAccounts(overrides = {}) {
   const signer = googleSigner();
   const clock = { now: TEST_WALL_START };
   const google = createGoogleVerifier({ clientId: 'cid', fetch: signer.fetch, now: () => clock.now });
-  const accounts = createAccounts({ secret: TEST_SECRET, googleClientId: 'cid', google, wallNow: () => clock.now, ...overrides, store });
+  const accounts = createAccounts({ secret: TEST_SECRET, googleClientId: 'cid', google, wallNow: () => clock.now, devLogin: true, ...overrides, store });
   return { accounts, store, signer, clock };
 }

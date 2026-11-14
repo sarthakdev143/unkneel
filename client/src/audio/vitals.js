@@ -1,7 +1,8 @@
 // What the player's own body does to the mix: the master muffle (flashbang,
-// shell shock, low health), the heartbeat below 35 hp and tinnitus.
+// shell shock, low health), the heartbeat below 35 hp, tinnitus, and the
+// breathing of a body out of stamina (heavier below 35%, a gasp when winded).
 
-import { heartbeat, healthMuffle, muffleHz } from './mix.js';
+import { heartbeat, healthMuffle, muffleHz, breathing } from './mix.js';
 import { GROUP } from './player.js';
 
 /**
@@ -15,7 +16,10 @@ import { GROUP } from './player.js';
 export function createVitals(deps) {
   const { graph, bank, player } = deps;
   const beat = { gain: 0, interval: 1 };
+  const breath = { gain: 0, interval: 1.6 };
   const heartRec = bank.get('heartbeat');
+  const breathRec = bank.get('breath');
+  const gaspRec = bank.get('gasp');
   const tinnitusRec = bank.get('tinnitus');
   // setMuffle impulse: `amount` at t0, held for a while, eased back to open by t0 + dur
   let impulse = 0;
@@ -23,6 +27,8 @@ export function createVitals(deps) {
   let impulseDur = 0;
   let applied = -1;
   let beatTimer = 0;
+  let breathTimer = 0;
+  let wasWinded = false;
 
   function impulseNow() {
     if (impulse <= 0 || impulseDur <= 0) return 0;
@@ -67,13 +73,17 @@ export function createVitals(deps) {
       impulse = 0;
       impulseDur = 0;
       beatTimer = 0;
+      breathTimer = 0;
+      wasWinded = false;
     },
 
     /**
      * @param {number} dt
      * @param {number} hp  the local player's health, or 100 when there is nobody alive to have a pulse
+     * @param {number} [stamina] the local player's stamina 0..1 (1 when nobody is alive)
+     * @param {boolean} [winded] spent to 0 (CONTRACT 5.2 rule 13): its start gasps once
      */
-    update(dt, hp) {
+    update(dt, hp, stamina = 1, winded = false) {
       if (impulseDur > 0) {
         impulseT += dt;
         if (impulseT >= impulseDur) {
@@ -81,6 +91,9 @@ export function createVitals(deps) {
           impulseDur = 0;
         }
       }
+      // The winded edge is tracked even while suspended, so a spell that began then never gasps late.
+      const gasp = winded && !wasWinded;
+      wasWinded = winded;
       if (!deps.isRunning()) return;
       const m = Math.max(impulseNow(), healthMuffle(hp));
       if (Math.abs(m - applied) > 0.012 || (m === 0 && applied !== 0)) {
@@ -96,6 +109,22 @@ export function createVitals(deps) {
         }
       } else {
         beatTimer = 0;
+      }
+      // Out of breath: one gasp as the pool runs dry, then breaths, heavier and quicker the emptier it is.
+      if (gasp) {
+        if (gaspRec) player.emit(gaspRec, false, 0, 0, 0, 0.9, 1, 0, 0, 1, 0, null);
+        breathing(stamina, breath);
+        breathTimer = breath.interval;
+      }
+      breathing(stamina, breath);
+      if (breath.gain > 0) {
+        breathTimer -= dt;
+        if (breathTimer <= 0) {
+          breathTimer = breath.interval;
+          if (breathRec) player.emit(breathRec, false, 0, 0, 0, breath.gain, 1, 0, 0, 1, 0, null);
+        }
+      } else {
+        breathTimer = 0;
       }
     },
 

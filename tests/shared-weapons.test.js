@@ -7,8 +7,9 @@ import {
 } from '../shared/weapons.js';
 import {
   shotSeed, computeSpread, spreadDirection, damageAtDistance, zoneMultiplier, computeDamage, penetrationCost, penetrationDamageMul,
-  recoilKick, verticalFov, zoomedFov, adsFov, zoomSensitivityScale, throwVelocity, throwOrigin, explosionDamage, flashEffect, smokeRadiusAt, moveSpeed, fallDamage,
+  recoilKick, verticalFov, zoomedFov, adsFov, nextZoomStep, zoomSensitivityScale, throwVelocity, throwOrigin, explosionDamage, flashEffect, smokeRadiusAt, moveSpeed, fallDamage,
 } from '../shared/ballistics.js';
+import { scopeOverlayAmount, scopeZoomActive } from '../shared/scope.js';
 import { ZONE, MOVE, HEALTH_MAX, PEN_MIN_DAMAGE_MUL, DT, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
 import { SURFACES } from '../shared/materials.js';
 import { PROPS } from '../shared/props.js';
@@ -224,6 +225,36 @@ test('fov helpers', () => {
   assert.ok(adsFov(60, WEAPONS.kr7, 0.5) < 60 && adsFov(60, WEAPONS.kr7, 0.5) > adsFov(60, WEAPONS.kr7, 1));
   near(zoomSensitivityScale(60, 60), 1);
   near(zoomSensitivityScale(60, zoomedFov(60, 4)), 0.25, 1e-9);
+  // The lens steps: the zoom argument replaces adsZoom, which stays the default.
+  const L = WEAPONS.longbow;
+  for (const z of L.zoomSteps) near(adsFov(60, L, 1, z), zoomedFov(60, z), 1e-9);
+  assert.equal(adsFov(60, L, 0.5), adsFov(60, L, 0.5, L.adsZoom), 'without a zoom it is adsZoom');
+  const steps = [
+    [L, 8, -1, 6], [L, 8, 1, 10], [L, 10, 1, 10], [L, 4, -1, 4], [L, 9.5, -1, 8], [WEAPONS.kr7, 1.25, 1, 1.25],
+    // A tie goes to the lower step.
+    [L, 7, 1, 8], [L, 7, -1, 4],
+  ];
+  for (const [def, zoom, dir, want] of steps) assert.equal(nextZoomStep(def, zoom, dir), want, `${def.id} from ${zoom} by ${dir}`);
+  assert.equal(scopeOverlayAmount(L, 0.85), 0);
+  assert.equal(scopeOverlayAmount(L, 1), 1);
+  assert.equal(scopeOverlayAmount(WEAPONS.warden, 1), 0);
+  assert.equal(scopeOverlayAmount(undefined, 1), 0);
+  assert.equal(scopeZoomActive(L, 0.86), true);
+  assert.equal(scopeZoomActive(L, 0.85), false);
+  assert.equal(scopeZoomActive(WEAPONS.warden, 1), false);
+  assert.equal(scopeZoomActive(null, 1), false);
+});
+
+test('zoom steps: only the Longbow has them, ascending, including its adsZoom', () => {
+  assert.deepEqual(WEAPONS.longbow.zoomSteps, [4, 6, 8, 10]);
+  assert.ok(Object.isFrozen(WEAPONS.longbow.zoomSteps));
+  for (const w of WEAPON_LIST) {
+    assert.ok(Array.isArray(w.zoomSteps) && Object.isFrozen(w.zoomSteps), `${w.id}.zoomSteps is a frozen list`);
+    if (w.id !== 'longbow') assert.deepEqual(w.zoomSteps, [], `${w.id} has no zoom steps`);
+    if (w.zoomSteps.length === 0) continue;
+    for (let i = 1; i < w.zoomSteps.length; i++) assert.ok(w.zoomSteps[i] > w.zoomSteps[i - 1], `${w.id} steps ascend`);
+    assert.ok(w.zoomSteps.includes(w.adsZoom), `${w.id} steps include its adsZoom`);
+  }
 });
 
 test('equipment, melee and kill causes', () => {
