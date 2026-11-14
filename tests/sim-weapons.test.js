@@ -1044,6 +1044,21 @@ test('melee press buffer: a press after the strike starts its attack on the exac
   assert.ok(!n.out.meleeStart && n.state.meleeBuffer === 0, 'the V is dropped on the cooldown tick');
   n.step(0, ticks(THROW_WINDUP + THROW_RECOVER) + 5);
   assert.deepEqual(n.when('meleeStart', tn), [1], 'never swung');
+  // The rules a fresh press meets are met again on the cooldown tick, whatever the state holds: a
+  // remembered slash or stab with a gun in the hands, or with the knife still coming up, is dropped.
+  // (In play a switch has already cleared it; these states are set by hand.)
+  for (const [label, knife] of [['a gun in the hands', false], ['the knife being drawn', true]]) {
+    const x = actor('kr7');
+    if (knife) {
+      x.state.slot = KNIFE_SLOT;
+      x.state.switchTimer = MELEE.drawTime;
+      x.cmd.slot = KNIFE_SLOT;
+    }
+    Object.assign(x.state, { meleeKind: MELEE_KIND.SLASH, meleeTimer: DT, meleeBuffer: MELEE_KIND.STAB + 1 });
+    x.step(0, 1);
+    assert.ok(x.state.nextSlot === -1 && x.state.slot === (knife ? KNIFE_SLOT : 0), `${label}: no switch involved`);
+    assert.ok(x.state.meleeTimer === 0 && !x.out.meleeStart && x.state.meleeBuffer === 0, `${label}: the stab is dropped`);
+  }
 
   // Death and spawn clear it.
   const k = drawKnife(actor('kr7'));
