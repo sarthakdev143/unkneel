@@ -16,7 +16,8 @@ import { DEFAULT_LOADOUT, sanitizeLoadout } from '../../shared/loadouts.js';
 import { defaultRoomSettings } from '../../shared/protocol.js';
 import { verticalFov, adsFov } from '../../shared/ballistics.js';
 import { eyeHeight, leanOffset } from '../../shared/pose.js';
-import { lerp, smoothstep, dirFromAngles } from '../../shared/math.js';
+import { lerp, dirFromAngles } from '../../shared/math.js';
+import { scopeOverlayAmount } from '../../shared/scope.js';
 
 export const MOCK_SCRIPTS = Object.freeze(['idle', 'walk', 'sprint', 'fire', 'reload', 'ads', 'switch', 'melee', 'throw', 'cycle', 'dead', 'leanleft', 'leanright', 'leanads']);
 
@@ -111,7 +112,7 @@ export function createMockGame(ctx, opts = {}) {
   };
   /** @type {import('../../shared/types.js').LocalView} */
   const view = {
-    active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, speed: 0,
+    active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, scopeFov: 60, speed: 0,
     adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: loadout.primary, health: 100, lean: 0,
   };
 
@@ -213,6 +214,7 @@ export function createMockGame(ctx, opts = {}) {
     view.yaw = spawn.yaw;
     view.pitch = 0;
     view.fov = def ? adsFov(verticalFov(ctx.settings.get('fov')), def, ads) : verticalFov(ctx.settings.get('fov'));
+    view.scopeFov = view.fov;
     view.speed = Math.hypot(cur.vx, cur.vz);
     view.adsProgress = ads;
     view.crouchT = crouchT;
@@ -333,10 +335,13 @@ export function createMockGame(ctx, opts = {}) {
     canLean: () => true,
     getLocalView: () => view,
     getSpread: () => (cur.alive ? currentSpread(cur) : 0),
-    getScopeOverlay() {
-      const def = WEAPONS[view.weaponId];
-      return cur.alive && def && def.scopeOverlay ? smoothstep(0.85, 1, view.adsProgress) : 0;
+    getScopeOverlay: () => (cur.alive && !free ? scopeOverlayAmount(WEAPONS[view.weaponId], view.adsProgress) : 0),
+    // The mock keeps every gun at its adsZoom and takes no zoom press.
+    getScopeZoom() {
+      const def = heldGunDef(cur);
+      return cur.alive && def ? def.adsZoom : 0;
     },
+    stepScopeZoom: () => false,
     getCrosshairTarget: () => null,
     getAimRay(outOrigin, outDir) {
       outOrigin.x = view.x;

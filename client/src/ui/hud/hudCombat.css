@@ -13,11 +13,11 @@
   width: 0;
   height: 0;
 }
+/* The figure itself is the shared .bl-xhair component (components.css); this is its place and scale. */
 .hud-cross {
-  --len: calc(var(--hud-px) * 9);
-  --thick: var(--hud-line);
+  --xh-px: var(--hud-px);
+  --xh-line: var(--hud-line);
 }
-.hud-cross__arm,
 .hud-hit__arm {
   position: absolute;
   left: 0;
@@ -25,100 +25,17 @@
   width: 0;
   height: 0;
 }
-.hud-cross__arm--r,
 .hud-hit__arm--r {
   transform: rotate(0deg);
 }
-.hud-cross__arm--d,
 .hud-hit__arm--d {
   transform: rotate(90deg);
 }
-.hud-cross__arm--l,
 .hud-hit__arm--l {
   transform: rotate(180deg);
 }
-.hud-cross__arm--u,
 .hud-hit__arm--u {
   transform: rotate(270deg);
-}
-.hud-cross__arm > i {
-  position: absolute;
-  left: 0;
-  top: calc(var(--thick) / -2);
-  width: var(--len);
-  height: var(--thick);
-  background: var(--bl-color-text);
-  box-shadow: 0 0 0 1px var(--hud-ink);
-  transform: translate3d(12px, 0, 0);
-  will-change: transform;
-}
-.hud-cross__dot {
-  display: none;
-  position: absolute;
-  left: calc(var(--hud-line) / -2);
-  top: calc(var(--hud-line) / -2);
-  width: var(--hud-line);
-  height: var(--hud-line);
-  background: var(--bl-color-text);
-  box-shadow: 0 0 0 1px var(--hud-ink);
-}
-/* One figure per weapon class. */
-.hud-cross.is-cross .hud-cross__dot,
-.hud-cross.is-tri .hud-cross__dot,
-.hud-cross.is-short .hud-cross__dot,
-.hud-cross.is-ring .hud-cross__dot,
-.hud-cross.is-knife .hud-cross__dot {
-  display: block;
-}
-.hud-cross.is-heavy {
-  --len: calc(var(--hud-px) * 13);
-}
-.hud-cross.is-fine {
-  --len: calc(var(--hud-px) * 12);
-}
-.hud-cross.is-tri .hud-cross__arm--u {
-  display: none;
-}
-.hud-cross.is-short {
-  --len: calc(var(--hud-px) * 6);
-}
-.hud-cross.is-ring .hud-cross__arm,
-.hud-cross.is-knife .hud-cross__arm {
-  display: none;
-}
-.hud-cross__ring {
-  display: none;
-  position: absolute;
-  left: calc(var(--hud-px) * -200);
-  top: calc(var(--hud-px) * -200);
-  width: calc(var(--hud-px) * 400);
-  height: calc(var(--hud-px) * 400);
-  overflow: visible;
-}
-.hud-cross.is-ring .hud-cross__ring {
-  display: block;
-}
-/* pathLength is 100: four arcs with the breaks on the axes. */
-.hud-cross__ringshadow {
-  fill: none;
-  stroke: var(--hud-ink);
-  stroke-width: 8;
-  stroke-dasharray: 20 5;
-  stroke-dashoffset: -2.5;
-}
-.hud-cross__ringline {
-  fill: none;
-  stroke: var(--bl-color-text);
-  stroke-width: 4;
-  stroke-dasharray: 19 6;
-  stroke-dashoffset: -3;
-}
-.hud-cross.is-hostile .hud-cross__arm > i,
-.hud-cross.is-hostile .hud-cross__dot {
-  background: var(--bl-color-hostile);
-}
-.hud-cross.is-hostile .hud-cross__ringline {
-  stroke: var(--bl-color-hostile);
 }
 
 /* -------------------------------------------------------------- hitmarker --- */
@@ -134,7 +51,7 @@
   top: calc(var(--hud-line) / -2);
   width: var(--len);
   height: var(--hud-line);
-  background: #fff;
+  background: var(--hud-hit-color, #fff);
   box-shadow: 0 0 0 1px var(--hud-ink);
 }
 .hud-hit.is-kill,
@@ -156,7 +73,7 @@
   top: calc(var(--hud-px) * -4.5);
   width: calc(var(--hud-px) * 9);
   height: calc(var(--hud-px) * 9);
-  border: var(--hud-line) solid #fff;
+  border: var(--hud-line) solid var(--hud-hit-color, #fff);
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--hud-ink), inset 0 0 0 1px var(--hud-ink);
 }

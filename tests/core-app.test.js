@@ -101,6 +101,15 @@ test('boot initialises in order, resizes once, connects once and enters the menu
   assert.equal(h.env.window.__bl.ready, false);
 });
 
+test('window.__bl.stats() reports the scope lens\'s draw calls (CONTRACT 9.1, 11.2)', async () => {
+  const h = await harness();
+  const stats = h.env.window.__bl.stats;
+  assert.deepEqual(Object.keys(stats()), ['fps', 'frameMs', 'drawCalls', 'triangles', 'textures', 'geometries', 'ping', 'players', 'lensCalls']);
+  assert.equal(stats().lensCalls, 0, 'an engine that reports no lens');
+  h.fakes.engine.getStats = () => ({ drawCalls: 120, triangles: 9000, textures: 0, geometries: 0, lensCalls: 37, lensTriangles: 4000 });
+  assert.deepEqual([stats().drawCalls, stats().lensCalls], [120, 37]);
+});
+
 test('a subsystem whose init throws is reported and left out; the app still boots', async () => {
   const h = await harness({ broken: 'engine' });
   assert.equal(h.ctx.engine, null);

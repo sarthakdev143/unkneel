@@ -10,6 +10,8 @@ import { EV } from '../shared/events.js';
 import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION, KNIFE_SLOT, RAY, MELEE_KIND, MOVE } from '../shared/constants.js';
 import { getEyePos } from '../shared/pose.js';
 import { EQUIPMENT, WEAPONS, meleeParams } from '../shared/weapons.js';
+import { adsFov, zoomedFov } from '../shared/ballistics.js';
+import { angleDiff } from '../shared/math.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -17,6 +19,7 @@ import { simStatus } from '../shared/simStatus.js';
 const sim = simStatus();
 const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const close = (a, b, eps) => Math.abs(a - b) <= eps;
 
 let mapDef = null;
 let world = null;
@@ -505,4 +508,129 @@ test('offline: the loadout applies at once to a living player; leaving returns t
   assert.equal(h.getState(), 'menu');
   o.run(2);
   assert.deepEqual([game.getRoom(), game.getMatch(), game.getRemotePlayers().length, game.getLocalView().active], [null, null, 0, false]);
+});
+
+test('offline: the Longbow steps 4/6/8/10× while scoped, keeps the step per weapon and through death; the knife and the sidearm take none', { skip: needSim }, async () => {
+  const o = await offline({ dummies: 0 }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
+  const { game, h, run } = o;
+  const longbow = WEAPONS.longbow;
+  run(30);
+  const hip = game.getLocalView().fov;
+  /** Turn by 100 counts while aiming; returns the yaw it made. */
+  const look = () => {
+    const before = game.getLocalView().yaw;
+    h.input.dx = 100;
+    run(1, BUTTON.ADS);
+    return angleDiff(before, game.getLocalView().yaw);
+  };
+  // At the hip the scope is not up: the press is not taken and the zoom is the default.
+  assert.equal(game.stepScopeZoom(-1), false);
+  assert.equal(game.getScopeZoom(), 8);
+  run(60, BUTTON.ADS);
+  // The default step is today's 8x: the same picture (in the lens; the world stays at the hip) and the same aim speed.
+  assert.ok(close(game.getLocalView().fov, hip, 1e-9), 'the world FOV stays at the hip');
+  assert.ok(close(game.getLocalView().scopeFov, adsFov(hip, longbow, 1), 1e-9), 'the lens FOV at the default step');
+  assert.ok(close(look(), (-0.0022 * 100) / 8, 1e-9), 'the aim speed at the default step');
+  assert.equal(game.stepScopeZoom(-1), true);
+  assert.equal(game.getScopeZoom(), 6);
+  run(3, BUTTON.ADS);
+  assert.ok(close(game.getLocalView().scopeFov, zoomedFov(hip, 6), 1e-6), 'the lens shows 6x');
+  // The ends: the steps stop at 4x and 10x, and a press there is still taken.
+  assert.equal(game.stepScopeZoom(-1), true);
+  assert.equal(game.stepScopeZoom(-1), true);
+  assert.equal(game.getScopeZoom(), 4);
+  for (let i = 0; i < 4; i++) assert.equal(game.stepScopeZoom(1), true, `press ${i + 1} up`);
+  assert.equal(game.getScopeZoom(), 10);
+  // The aim follows the step on the next frame.
+  assert.ok(close(look(), (-0.0022 * 100) / 10, 1e-9), 'the aim speed at 10x');
+  // The sidearm has no steps: it reports its own zoom and takes no press.
+  h.input.slot = 1;
+  run(40);
+  assert.equal(game.getLocalView().weaponId, 'p9');
+  assert.equal(game.getScopeZoom(), WEAPONS.p9.adsZoom);
+  run(60, BUTTON.ADS);
+  assert.equal(game.stepScopeZoom(1), false);
+  // The knife has no zoom at all, and ADS with it takes no press.
+  h.input.slot = KNIFE_SLOT;
+  run(40);
+  assert.equal(game.getScopeZoom(), 0);
+  run(30, BUTTON.ADS);
+  assert.equal(game.stepScopeZoom(1), false);
+  // Dead: no zoom and no press. The Longbow comes back at the step it was left on.
+  h.input.slot = 0;
+  o.exec('game.kill');
+  run(1);
+  assert.equal(game.getLocalView().alive, false);
+  assert.equal(game.getScopeZoom(), 0);
+  assert.equal(game.stepScopeZoom(-1), false);
+  o.exec('game.respawn');
+  run(40);
+  assert.equal(game.getLocalView().weaponId, 'longbow');
+  assert.equal(game.getScopeZoom(), 10);
+  assert.equal(h.errors.length, 0);
+});
+
+test('offline: the Longbow turns at hip speed while the world is still at the hip FOV, in and out; the Warden keeps its blend', { skip: needSim }, async () => {
+  /** Frames of 100-count turns while ADS rises (or falls): [adsProgress, yaw made] pairs. */
+  const sweep = async (primary, down) => {
+    const o = await offline({ dummies: 0 }, { loadout: { primary, secondary: 'p9', tactical: 'flash' } });
+    const { game, h, run } = o;
+    run(30);
+    if (!down) {
+      h.input.dx = 0;
+    } else {
+      run(60, BUTTON.ADS);
+    }
+    const out = [];
+    for (let i = 0; i < 40; i++) {
+      const before = game.getLocalView().yaw;
+      h.input.dx = 100;
+      run(1, down ? 0 : BUTTON.ADS);
+      out.push([game.getLocalView().adsProgress, Math.abs(angleDiff(before, game.getLocalView().yaw))]);
+    }
+    assert.equal(h.errors.length, 0);
+    return out;
+  };
+  const hipTurn = 0.0022 * 100;
+  for (const down of [false, true]) {
+    const longbow = (await sweep('longbow', down)).filter(([ads]) => ads > 0.05 && ads < 0.8);
+    assert.ok(longbow.length >= 2, `the sweep (${down ? 'out' : 'in'}) sees mid-aim frames`);
+    for (const [ads, turn] of longbow) assert.ok(close(turn, hipTurn, 1e-9), `Longbow at ads ${ads.toFixed(2)} turns at hip speed (${turn})`);
+    const warden = (await sweep('warden', down)).filter(([ads]) => ads > 0.2 && ads < 0.8);
+    assert.ok(warden.length >= 2);
+    for (const [ads, turn] of warden) assert.ok(turn < hipTurn - 1e-6, `Warden at ads ${ads.toFixed(2)} already slows with the zoom (${turn})`);
+  }
+});
+
+test('offline: scoped on the Longbow the world stays at the hip and the lens carries the zoom', { skip: needSim }, async () => {
+  const o = await offline({ dummies: 0 }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
+  const { game, h, run } = o;
+  const lenses = [];
+  h.ctx.engine.setScopeLens = (amount, fov) => lenses.push([amount, fov]);
+  run(30);
+  const hip = game.getLocalView().fov;
+  assert.deepEqual(lenses, [], 'no lens at the hip');
+  run(60, BUTTON.ADS);
+  const view = game.getLocalView();
+  assert.ok(close(view.fov, hip, 1e-6), `the world stays at the hip (${view.fov} vs ${hip})`);
+  assert.ok(close(view.scopeFov, zoomedFov(hip, 8), 1e-6), 'the lens shows 8x');
+  assert.deepEqual(lenses[lenses.length - 1], [1, view.scopeFov], 'and the rig armed it this frame, fully up');
+  assert.equal(game.getScopeOverlay(), 1, 'the scope picture is up');
+  // The free camera arms no lens, so the HUD must not draw the scope over it either.
+  game.setFreeCamera({ x: 0, y: 3, z: 0, yaw: 0, pitch: 0 });
+  run(2, BUTTON.ADS);
+  assert.equal(game.getScopeOverlay(), 0, 'no scope overlay in the free camera');
+
+  // A gun without an overlay zooms the world itself, as before, and arms no lens.
+  const w = await offline({ dummies: 0 }, { loadout: { primary: 'warden', secondary: 'p9', tactical: 'flash' } });
+  let wardenLenses = 0;
+  w.h.ctx.engine.setScopeLens = () => (wardenLenses += 1);
+  w.run(30);
+  const wHip = w.game.getLocalView().fov;
+  w.run(60, BUTTON.ADS);
+  const wView = w.game.getLocalView();
+  assert.ok(close(wView.fov, zoomedFov(wHip, 3), 1e-6), `the Warden's world zooms 3x (${wView.fov})`);
+  assert.equal(wView.scopeFov, wView.fov);
+  assert.equal(wardenLenses, 0);
+  assert.equal(h.errors.length + w.h.errors.length, 0);
 });

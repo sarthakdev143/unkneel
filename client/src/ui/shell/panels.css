@@ -86,6 +86,98 @@
   text-align: right;
   text-transform: uppercase;
 }
+/* The Crosshair tab. The preview row stays at the top of the scroll area while the rows pass under it. */
+.sh-settings__row--sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bl-color-panel-solid);
+  box-shadow: 0 calc(8 * var(--u)) calc(10 * var(--u)) calc(-6 * var(--u)) rgba(0, 0, 0, 0.55);
+}
+.sh-settings__row--color,
+.sh-settings__row--grid {
+  grid-template-columns: minmax(0, 1fr) calc(440 * var(--u));
+}
+/* Ten styles: two rows of five. */
+.sh-settings__row--grid .bl-seg {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: auto;
+}
+.sh-settings__row--grid .bl-seg__opt {
+  min-height: calc(32 * var(--u));
+  padding: 0 var(--bl-space-2);
+}
+.sh-xhair {
+  /* The component never sets its own scale: one design px and the 2px line weight, unscaled. */
+  --xh-px: 1px;
+  --xh-line: 2px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  box-sizing: border-box;
+  min-width: 0;
+  gap: var(--bl-space-2);
+  width: 100%;
+}
+.sh-code__btn {
+  flex: none;
+  justify-content: center;
+  width: calc(96 * var(--u));
+}
+.sh-xhair__plate {
+  min-width: 0;
+  position: relative;
+  height: 112px;
+  overflow: hidden;
+  border-radius: var(--bl-radius-1);
+}
+.sh-xhair__plate--light {
+  background: #d8d2c4;
+}
+.sh-xhair__plate--dark {
+  background: #1a1d21;
+}
+.sh-xhair__plate .bl-xhair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+.sh-settings__row--stack .sh-settings__control.sh-code {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--bl-space-2);
+}
+.sh-code__line {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-3);
+}
+.sh-code__line .bl-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--bl-font-mono);
+}
+.sh-colorpick {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-space-3);
+  width: 100%;
+}
+.sh-colorpick > .bl-seg {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sh-swatch {
+  flex: none;
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  padding: 0;
+  border: var(--bl-rule) solid var(--bl-color-rule);
+  background: none;
+  cursor: pointer;
+}
 .sh-settings__reset {
   display: flex;
   align-items: center;
@@ -95,9 +187,15 @@
 /* ------------------------------------------------------------ controls -- */
 .sh-keys {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--bl-space-6);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--bl-space-5);
   align-items: start;
+}
+.sh-keys__col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-space-6);
+  min-width: 0;
 }
 .sh-keys__group {
   display: flex;
@@ -114,9 +212,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--bl-space-3);
-  /* Tight on purpose: the combat column has twelve rows, and the panel must fit 1366 x 657 without a scrollbar. */
-  min-height: calc(33 * var(--u));
-  padding: calc(3 * var(--u)) 0;
+  /* Tight on purpose: the tallest column has eight rows, and the panel must fit 1366 x 657 without a scrollbar. */
+  min-height: calc(31 * var(--u));
+  padding: calc(2 * var(--u)) 0;
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-keys__label {
@@ -190,9 +288,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: calc(64 * var(--u));
+  min-width: calc(52 * var(--u));
   height: calc(26 * var(--u));
-  padding: 0 calc(8 * var(--u));
+  padding: 0 calc(6 * var(--u));
   background: var(--bl-color-fill-active);
   border: 0;
   border-radius: var(--bl-radius-1);

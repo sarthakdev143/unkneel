@@ -352,7 +352,9 @@ test('copy: tips are real sentences that agree with the catalogue, every setting
   assert.ok(headshot && headshot.includes(String(SCORE.HEADSHOT)), `the headshot tip must quote ${SCORE.HEADSHOT} points`);
   const assist = TIPS.find((t) => /^Assists count/.test(t));
   assert.ok(assist && assist.includes(String(SCORE.ASSIST)), `the assist tip must quote ${SCORE.ASSIST} points`);
-  for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'adsToggle', 'crouchToggle', 'fov', 'quality', 'showFps', 'showPing', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck']) {
+  for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'adsToggle', 'crouchToggle', 'fov', 'quality', 'showFps', 'showPing', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck',
+    'crosshairPreview', 'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairDynamic', 'crosshairOutline',
+    'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairHitColor', 'crosshairCode', 'scopeSurround']) {
     assert.ok(SETTING_NOTES[key] && SETTING_NOTES[key].length > 10, `setting "${key}" has no explanatory note`);
   }
   // CONTRACT 9.12: the quality control says what only applies at the next map load.

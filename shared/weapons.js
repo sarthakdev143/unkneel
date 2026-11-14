@@ -27,6 +27,7 @@ const BASE = {
   reloadEndEmptyTime: 0,
   cycleTime: 0,
   cycleDelay: 0,
+  zoomSteps: [],
   scopeOverlay: false,
   ejectOn: 'fire',
 };
@@ -315,6 +316,7 @@ const RAW = [
     penPower: 2.2,
     adsTime: 0.4,
     adsZoom: 8.0,
+    zoomSteps: [4, 6, 8, 10],
     adsMoveMult: 0.45,
     optic: 'scope8x',
     scopeOverlay: true,

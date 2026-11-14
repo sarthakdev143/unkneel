@@ -148,7 +148,11 @@ export const MOVE = Object.freeze({
   // than LAND_SLOW_AIRTIME in the air keeps LAND_SPEED_MULT of its horizontal speed, once.
   FALL_GRAVITY_MULT: 1.3,
   LAND_SPEED_MULT: 0.82,
-  LAND_SLOW_AIRTIME: 0.15, // seconds: a hop up a step or a short drop is not slowed
+  // Seconds. Steps and drops within STEP_UP never leave the ground (the snap), and every drop past it
+  // (10+ ticks) or jump (19+) is airborne longer than this, so in play every landing is slowed; the
+  // gate guards odd cases (a ramp crested faster than the snap, a head bump). Under 10 ticks it changes
+  // nothing; near 0.2 s it would exempt every walk-off up to about 0.6 m.
+  LAND_SLOW_AIRTIME: 0.15,
   // Tactical sprint: a TAC_SPRINT press on a sprint starts one, held it goes on (CONTRACT 5.2 rule 2).
   // The fastest weapon (P9, mobility 1.08) runs 8.94 m/s: never faster than a slide.
   TAC_SPRINT_MULT: 1.2,

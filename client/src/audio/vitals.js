@@ -91,6 +91,9 @@ export function createVitals(deps) {
           impulseDur = 0;
         }
       }
+      // The winded edge is tracked even while suspended, so a spell that began then never gasps late.
+      const gasp = winded && !wasWinded;
+      wasWinded = winded;
       if (!deps.isRunning()) return;
       const m = Math.max(impulseNow(), healthMuffle(hp));
       if (Math.abs(m - applied) > 0.012 || (m === 0 && applied !== 0)) {
@@ -108,12 +111,11 @@ export function createVitals(deps) {
         beatTimer = 0;
       }
       // Out of breath: one gasp as the pool runs dry, then breaths, heavier and quicker the emptier it is.
-      if (winded && !wasWinded) {
+      if (gasp) {
         if (gaspRec) player.emit(gaspRec, false, 0, 0, 0, 0.9, 1, 0, 0, 1, 0, null);
         breathing(stamina, breath);
         breathTimer = breath.interval;
       }
-      wasWinded = winded;
       breathing(stamina, breath);
       if (breath.gain > 0) {
         breathTimer -= dt;

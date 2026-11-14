@@ -255,6 +255,10 @@ test('tactical sprint: a roaming veteran uses it on its runs, never while it has
   let idle = 0; // TAC_SPRINT held on consecutive ticks that are not tactical sprinting: a dead bit
   let worstIdle = 0;
   let winded = 0;
+  // After a winded spell the bot catches its breath to 60% (BOT_SPRINT_RESUME), not just the sim's 30%.
+  let afterWind = false;
+  let resumes = 0;
+  let resumeLow = 1;
   roam.run(1800, (body, fields) => {
     if (fields.buttons & BUTTON.SPRINT) sprint++;
     if (body.state.tacSprinting) tac++;
@@ -264,6 +268,12 @@ test('tactical sprint: a roaming veteran uses it on its runs, never while it has
     assert.ok(!(fields.buttons & BUTTON.SPRINT) || !body.state.winded, 'no SPRINT while winded');
     assert.equal(fields.buttons & LEAN_BUTTONS, 0, 'bots never lean');
     if (body.state.winded) winded++;
+    if (body.state.winded) afterWind = true;
+    else if (afterWind && fields.buttons & BUTTON.SPRINT) {
+      afterWind = false;
+      resumes++;
+      resumeLow = Math.min(resumeLow, body.state.stamina);
+    }
     // A nearly spent pool, so it runs dry in the middle of a run (the roam's runs last a few ticks).
     if (body.state.tacSprinting && body.state.stamina > 0.03) body.state.stamina = 0.03;
     if (fields.buttons & BUTTON.TAC_SPRINT) {
@@ -279,6 +289,7 @@ test('tactical sprint: a roaming veteran uses it on its runs, never while it has
   assert.ok(worstIdle <= 2, `no TAC_SPRINT held to no effect (${worstIdle} ticks in a row)`);
   assert.ok(starts >= 2, `more than one tactical sprint in 30 s (${starts})`);
   assert.ok(winded > 0, `the pool ran dry on a run (${winded} winded ticks)`);
+  assert.ok(resumes > 0 && resumeLow >= 0.6, `it sprints again only from 60% (${resumes} resumes, lowest at ${resumeLow.toFixed(3)})`);
   const fight = duel('veteran', { seed: 5 });
   fight.sight = 'always';
   // Seeing is not noticing (reaction time, a back turned): once it has engaged (its first trigger

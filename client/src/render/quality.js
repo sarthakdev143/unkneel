@@ -25,10 +25,13 @@ export const QUALITY_PRESETS = Object.freeze(['low', 'medium', 'high', 'ultra'])
 export const DETAIL = Object.freeze({
   // bloomMips: levels of the bloom pyramid below half resolution. aoSlices x aoSteps: horizon
   // searches per pixel at half resolution. shadowEvery: render the sun shadow map every n-th frame.
-  low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 3, shadowSoftness: 1.0 }),
-  medium: preset({ bloomMips: 4, aoSlices: 0, aoSteps: 0, shadowEvery: 1, shadowSoftness: 1.3 }),
-  high: preset({ bloomMips: 5, aoSlices: 2, aoSteps: 4, shadowEvery: 1, shadowSoftness: 1.3 }),
-  ultra: preset({ bloomMips: 6, aoSlices: 3, aoSteps: 5, shadowEvery: 1, shadowSoftness: 1.0 }),
+  // lensScale: resolution of the scope lens picture, per buffer pixel it covers (scopeLens.js).
+  // On an HD 4000 most of the lens's cost is its draw calls; the part that scales with these pixels
+  // made medium at 0.75 measurably slower than at 0.6 (Task 6 report, fix round 1).
+  low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 3, shadowSoftness: 1.0, lensScale: 0.6 }),
+  medium: preset({ bloomMips: 4, aoSlices: 0, aoSteps: 0, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 0.6 }),
+  high: preset({ bloomMips: 5, aoSlices: 2, aoSteps: 4, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 1 }),
+  ultra: preset({ bloomMips: 6, aoSlices: 3, aoSteps: 5, shadowEvery: 1, shadowSoftness: 1.0, lensScale: 1 }),
 });
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/;
@@ -60,6 +63,27 @@ export function classifyGpu(gpu) {
 }
 
 export { createGovernor, PIXEL_RATIO_MIN } from './governor.js';
+
+/** What the shadow clock makes of a frame: no refresh due, refresh, or due but held back by a scope lens. */
+export const SHADOW = Object.freeze({ IDLE: 0, REFRESH: 1, HELD: 2 });
+
+/**
+ * The sun shadow map's refresh schedule (engine.update): every `every` frames (DETAIL.shadowEvery),
+ * and half as often while a scope lens is fully up (`lensAmount >= 1`), when the lens's second world
+ * pass is drawn. The frame the lens drops below 1 is back on the preset's own schedule.
+ */
+export function createShadowClock() {
+  let frame = 0;
+  return {
+    /** @param {number} every @param {number} lensAmount this frame's scope lens (0 without one) */
+    tick(every, lensAmount) {
+      frame += 1;
+      const n = Math.max(1, Math.floor(every) || 1);
+      if (frame % n !== 0) return SHADOW.IDLE;
+      return lensAmount >= 1 && frame % (2 * n) !== 0 ? SHADOW.HELD : SHADOW.REFRESH;
+    },
+  };
+}
 
 /**
  * The largest pixel ratio the display and the preset allow, further limited so
