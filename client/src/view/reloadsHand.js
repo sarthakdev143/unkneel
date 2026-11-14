@@ -19,6 +19,10 @@ const g6 = new Float32Array(6);
 const SHELL_GRIP = { at: [0, -0.004, 0.012], fingers: [0.15, 0.2, -0.97], palm: [0.35, 0.94, 0], contact: 'pinch' };
 /** Support hand on the speed loader's knob. */
 const LOADER_GRIP = { at: [0, 0, 0.026], fingers: [0.1, 0.15, -0.98], palm: [0.5, 0.85, 0.1], contact: 'pinch' };
+/** Support palm striking the ejector rod's tip from the front (gun space: palm back onto the tip, fingers up and left). */
+const ROD_GRIP = { at: [0, 0, 0], fingers: [-0.5, 0.86, 0], palm: [0, 0, 1], contact: 'palm' };
+/** The ejector rod's tip in the cylinder's frame: on its axis, ahead of the front face (judge.js). */
+const ROD_TIP = -0.075;
 /** The props in the hand bone that holds them. */
 const SHELL_LOCAL = heldLocal(frame(), 1, SHELL_GRIP);
 const LOADER_LOCAL = heldLocal(frame(), 1, LOADER_GRIP);
@@ -115,7 +119,27 @@ function shellPost(S, w, gun, ap, kit) {
 }
 
 // --------------------------------------------------------------- revolver ---
-// Seconds for a 1.9 s reloadAmmoAt (scaled to the real one): x, y, z, pitch, yaw, roll.
+// The tables below are in "design seconds": 1.9 s to the insert and 0.7 s after it (the
+// judge's own A and D). A design time s <= 1.9 plays at s / 1.9 * A, a later one at
+// A + (s - 1.9) / 0.7 * D, so the loader seats on the insert tick whatever the timings.
+const CYL_A = 1.9;
+const CYL_D = 0.7;
+
+/** [A, D] of a revolver reload. */
+function cylAD(def, empty) {
+  const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+  return [A, (empty ? def.reloadEmptyTime : def.reloadTime) - A];
+}
+/** Real seconds into the reload -> design seconds. */
+function toDesign(t, A, D) {
+  return t <= A ? (t / A) * CYL_A : CYL_A + ((t - A) / D) * CYL_D;
+}
+/** Design seconds -> real seconds into the reload. */
+function toReal(s, A, D) {
+  return s <= CYL_A ? (s / CYL_A) * A : A + ((s - CYL_A) / CYL_D) * D;
+}
+
+// x, y, z, pitch, yaw, roll.
 const CYL_GUN = [
   [0, 0, 0, 0, 0, 0, 0, EASE.LIN],
   [0.22, -0.03, 0.04, 0.0, 12, 12, 26, EASE.IO],
@@ -137,16 +161,34 @@ const CYL_SWING = [
   [2.3, 0, EASE.SNAP],
 ];
 
-/** When the palm hits the ejector rod (in the 1.9 s timeline): the top of the slap. */
+/** When the palm hits the ejector rod (design seconds): the top of the slap. */
 const EJECT_AT = 0.65;
+/** Design seconds: the cylinder is fully out, and shut again. */
+const CYL_OUT = 0.38;
+const CYL_SHUT = 2.3;
+/** The loader's twist after the insert (design seconds) and how far it turns. */
+const TWIST_END = CYL_A + 0.1 * CYL_D;
+const TWIST = (35 * Math.PI) / 180;
 
-function cylinderScale(def) {
-  return def.reloadAmmoAt / 1.9;
+/**
+ * The moments of a revolver reload a sound belongs to (seconds into the reload), sorted:
+ * the cylinder out, the ejector stroke, the loader in on the insert tick, the cylinder shut.
+ * @param {import('../../../shared/types.js').WeaponDef} def
+ * @returns {Array<{id: string, t: number}>}
+ */
+export function cylinderBeats(def) {
+  const [A, D] = cylAD(def, false);
+  return [
+    { id: 'cyl_open', t: toReal(CYL_OUT, A, D) },
+    { id: 'cyl_eject', t: toReal(EJECT_AT, A, D) },
+    { id: 'cyl_load', t: A },
+    { id: 'cyl_close', t: toReal(CYL_SHUT, A, D) },
+  ];
 }
 
 function cylinderPre(S, w, ap) {
-  const k = cylinderScale(S.def);
-  const t = S.reloadT / k;
+  const [A, D] = cylAD(S.def, S.reloadEmpty);
+  const t = toDesign(S.reloadT, A, D);
   evalTrack(CYL_GUN, t, g6, 6);
   for (let i = 0; i < 6; i++) ap.gun[i] += g6[i];
   // The ejector rod gets a slap: the gun drops and the cylinder spins.
@@ -159,17 +201,20 @@ function cylinderPre(S, w, ap) {
   ap.chambered = t < EJECT_AT || t >= 1.9;
   // Their open mouths show until the loader comes down over them.
   ap.bores = !ap.chambered && t < 1.62;
-  ap.ejectT = t >= EJECT_AT && t < 1.9 ? (t - EJECT_AT) * k : -1;
+  ap.ejectT = t >= EJECT_AT && t < CYL_A ? S.reloadT - toReal(EJECT_AT, A, D) : -1;
   // The loader seats the rounds with a small push.
   const seat = bump(ramp(t, 1.84, 2.02), 0.3);
   ap.gun[1] += -0.006 * seat;
   ap.gun[3] += -2 * seat;
+  // A flick of the wrist shuts the cylinder: the gun rolls out and back, the swing snapping home inside it.
+  const shut = toReal(CYL_SHUT, A, D);
+  ap.gun[5] += -18 * bump(ramp(S.reloadT, shut - 0.05, shut + 0.12), 0.35);
   ap.adsKeep = 1;
 }
 
 function cylinderPost(S, w, gun, ap, kit) {
-  const k = cylinderScale(S.def);
-  const t = S.reloadT / k;
+  const [A, D] = cylAD(S.def, S.reloadEmpty);
+  const t = toDesign(S.reloadT, A, D);
   setHand(ap, 0, kit.target('gripR'));
   const support = kit.target('gripL');
   const cradle = kit.target('cyl');
@@ -183,10 +228,20 @@ function cylinderPost(S, w, gun, ap, kit) {
   local.p.set(0, 0, 0.003);
   frameMul(obj, anchor, local);
   const home = handOn(kit.slot(), obj, LOADER_GRIP);
+  // The ejector rod's tip (it swings out with the cylinder; the cylinder's spin turns about it).
+  w.nodeFrame('cylinder', gun, obj);
+  local.p.set(0, 0, ROD_TIP);
+  frameMul(obj, obj, local);
+  obj.q.copy(gun.q);
+  const rod = kit.slot();
+  gripOn(rod, obj, 1, ROD_GRIP.at, ROD_GRIP.fingers, ROD_GRIP.palm, ROD_GRIP.contact);
+  rod.pose.set(POSES.flat);
   const out = kit.slot();
   let held = false;
-  if (t < 0.72) kit.blend(out, support, cradle, smooth(ramp(t, 0.02, 0.24)), -0.02, -0.02, 0.01);
-  else if (t < 1.2) kit.blend(out, cradle, low, smooth(ramp(t, 0.72, 1.0)), -0.04, -0.02, 0.03);
+  if (t < 0.5) kit.blend(out, support, cradle, smooth(ramp(t, 0.02, 0.24)), -0.02, -0.02, 0.01);
+  // The palm comes up over the muzzle-high cylinder and strikes the rod: the empties fly.
+  else if (t < 0.72) kit.blend(out, cradle, rod, ramp(t, 0.5, EJECT_AT) ** 2, -0.03, 0.02, 0.03);
+  else if (t < 1.2) kit.blend(out, rod, low, smooth(ramp(t, 0.72, 1.0)), -0.04, -0.02, 0.03);
   else if (t < 1.62) {
     kit.blend(out, low, approach, smooth(ramp(t, 1.2, 1.6)), -0.03, 0.03, 0.04);
     held = true;
@@ -194,12 +249,22 @@ function cylinderPost(S, w, gun, ap, kit) {
     kit.blend(out, approach, home, ramp(t, 1.64, 1.9) ** 2);
     held = true;
   } else if (t < 2.16) {
-    // The empty loader comes away and is dropped out of sight.
+    // The loader is twisted to let its rounds go (about the chamber axis, -Z of the `load`
+    // anchor), then the empty loader comes away and is dropped out of sight.
+    const turn = -TWIST * smooth(ramp(t, CYL_A, TWIST_END));
+    local.q.set(0, 0, Math.sin(turn / 2), Math.cos(turn / 2));
+    local.p.set(0, 0, 0.003);
+    frameMul(obj, anchor, local);
+    const twisted = handOn(kit.slot(), obj, LOADER_GRIP);
     local.p.set(0, 0, 0.05);
     frameMul(obj, anchor, local);
     const clear = handOn(kit.slot(), obj, LOADER_GRIP);
-    if (t < 1.98) kit.blend(out, home, clear, smooth(ramp(t, 1.9, 1.98)));
-    else kit.blend(out, clear, low, smooth(ramp(t, 1.98, 2.16)), -0.03, -0.02, 0.03);
+    local.q.identity();
+    if (t < TWIST_END) {
+      frameCopy(out, twisted);
+      out.pose.set(twisted.pose);
+    } else if (t < 2.03) kit.blend(out, twisted, clear, smooth(ramp(t, TWIST_END, 2.03)));
+    else kit.blend(out, clear, low, smooth(ramp(t, 2.03, 2.16)), -0.03, -0.02, 0.03);
     held = t < 2.1;
     ap.prop.bare = true;
   } else {

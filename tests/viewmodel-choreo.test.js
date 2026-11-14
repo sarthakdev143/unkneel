@@ -14,6 +14,7 @@ import { createPlayerState, resetForSpawn, createInputCmd, createSimOut, resetSi
 import { MapBuilder } from '../shared/maps/builder.js';
 import { reloadPlan } from '../client/src/view/reloads.js';
 import { reloadKind } from '../client/src/view/reloadPlans.js';
+import { handPre, cylinderBeats } from '../client/src/view/reloadsHand.js';
 import { evalTrack, evalScalar, spring, springStep, frame } from '../client/src/view/mathx.js';
 import { createSample, sampleState, ACT } from '../client/src/view/sample.js';
 import { createLayers } from '../client/src/view/layers.js';
@@ -309,6 +310,30 @@ test('p9: the thumb drops the magazine, the palm seats the new one, the thumb dr
     near(beatOf(plan, 'release').t, A + 0.41 * D, `${name}: the release beat`);
   }
   assert.equal(tuningFor('p9').grips.magBase.node, 'mag', 'magBase is on the magazine');
+});
+
+test('judge: cylinder out, ejector slap, loader in on A, a twist, a flick shut; the same on empty', () => {
+  const def = WEAPONS.judge;
+  const beats = cylinderBeats(def);
+  const ids = beats.map((b) => b.id);
+  assert.deepEqual(ids, ['cyl_open', 'cyl_eject', 'cyl_load', 'cyl_close'], 'the beats in order');
+  for (let i = 1; i < beats.length; i++) assert.ok(beats[i].t > beats[i - 1].t, `${ids[i - 1]} before ${ids[i]}`);
+  const at = (id) => beats.find((b) => b.id === id).t;
+  assert.ok(at('cyl_close') < def.reloadTime, 'closed before the end');
+  assert.equal(at('cyl_load'), def.reloadAmmoAt, 'the loader seats on the insert tick');
+  assert.equal(def.reloadEmptyAmmoAt, def.reloadAmmoAt, 'the empty reload has the same timing, so the same beats');
+  const pose = (t, empty) => {
+    const ap = createActionPose();
+    handPre({ def, reloadPhase: RELOAD.MAG, reloadT: t, reloadEmpty: empty }, { tune: tuningFor('judge') }, ap);
+    return ap;
+  };
+  for (const empty of [false, true]) {
+    const A = def.reloadAmmoAt;
+    assert.equal(pose(A, empty).parts.swing, 1, 'the cylinder is out at the insert');
+    assert.equal(pose(at('cyl_close') + 0.02, empty).parts.swing, 0, 'and shut after the close');
+    const flick = Math.abs(pose(at('cyl_close'), empty).gun[5] - pose(at('cyl_close') + 0.12, empty).gun[5]);
+    assert.ok(flick >= 10, `a flick of the wrist shuts it (${flick.toFixed(1)} deg)`);
+  }
 });
 
 test('the state sampler follows the real sim through a reload, a cycle and a knife swing', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
