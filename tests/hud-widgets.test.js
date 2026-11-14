@@ -12,6 +12,7 @@ import { PHASE, TEAM, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
+import { leanRoll } from '../shared/pose.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createGlyph } from '../client/src/ui/hud/glyphs.js';
 import { crosshairRingRadius, crosshairMarkPath } from '../shared/crosshair.js';
@@ -1059,6 +1060,33 @@ test('scope: the body fades with getScopeOverlay(); only the vignette follows th
   h.game.scope = 0;
   h.frames(1);
   assert.equal(h.el('hud-top').style.opacity, '1');
+  h.ok();
+});
+
+test('scope: leaning rolls the reticle with the lens picture; a steady lean writes nothing', opts, () => {
+  const h = harness();
+  h.game.scope = 1;
+  h.frames(190);
+  const reticle = h.el('hud-scope__reticle');
+  const base = reticle.style.transform;
+  assert.ok(!/rotate/.test(base), `upright: no roll (${base})`);
+  // The camera rolls leanRoll(lean) (positive raises the right side): the lens picture turns the
+  // other way on screen, and the reticle turns with it, so its wires stay on the picture.
+  h.game.view.lean = 1;
+  h.frames(2);
+  const right = reticle.style.transform;
+  const deg = (s) => Number((s.match(/rotate\((-?[\d.]+)deg\)/) || [])[1]);
+  assert.ok(Math.abs(deg(right) - (leanRoll(1) * 180) / Math.PI) < 0.06, `a right lean: ${right}`);
+  assert.match(right, /translateX\(-50%\)/, 'still centred');
+  h.game.view.lean = -1;
+  h.frames(2);
+  assert.ok(Math.abs(deg(reticle.style.transform) - (leanRoll(-1) * 180) / Math.PI) < 0.06, `a left lean: ${reticle.style.transform}`);
+  const steady = { ...h.dom.writes };
+  h.frames(300);
+  assert.deepEqual(h.dom.writes, steady, 'a steady lean writes nothing');
+  h.game.view.lean = 0;
+  h.frames(2);
+  assert.ok(!/rotate/.test(reticle.style.transform), `upright again: ${reticle.style.transform}`);
   h.ok();
 });
 
