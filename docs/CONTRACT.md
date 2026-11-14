@@ -2847,6 +2847,8 @@ its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetc
 | `server/accounts/index.js` | `createAccounts(opts)`, `createAccountsFromEnv({ env, dataDir, log })`, the `Identity` typedef |
 | `server/accounts/entitlements.js` | `GUEST_LEAN_MATCHES` (3), `leanOpen(row, wallMs)`, `accessFor(row, { wallMs, adsPerUnlock, adsAvailable })`, `extendLean(row, days, wallMs)`, `installLeanPolicy(accounts)` |
 | `server/accounts/live.js` | `tickChallenges(match, matchPlayer)`, `hasHumanCompany(match, matchPlayer)` |
+| `server/accounts/support.js` | `BMC` (`HEADERS`, `GRANT_TYPES`, `DAYS`), `verifyBmcSignature(rawBody, headers, secret)`, `parseBmcEvent(json)`, `describeDelivery(headers, json)` |
+| `server/accounts/ads.js` | `createDevAdProvider({ minMs })`, `createAdSessions(provider, { ttlMs }) -> { start, complete }` |
 | `server/accounts/referrals.js` | `REFERRAL_CODE_LENGTH` (6), `isReferralCode(s)`, `newReferralCode(random, taken)`, `sharedMatchPairs(report, referredByOf) -> [inviteeId, inviterId][]` |
 | `server/entitlements.js` | `leanAllowed(roomPlayer)`, `setLeanPolicy(policy \| null)` — the lean hook (the lean batch owns it and wires it into `runCmd` and `roomState`) |
 | `server/accounts/http.js` | `createAccountRoutes(accounts, { proxyTrust, production, log }) -> (req, res) => Promise<boolean>` |
@@ -2964,6 +2966,39 @@ stored before the end).
   `toNext` (`N − ((qualified − friendsSpent) mod N)`, or `N + friendsSpent − qualified` while
   fewer friends qualified than were spent), `pending` (friends not qualified yet, with their
   shared matches).
+
+**Buy Me a Coffee** (`server/accounts/support.js`, `POST /api/webhooks/bmc`).
+- No Origin / JSON checks (BMC's server calls it); the raw body (at most 64 KiB, else 413) is read
+  before any parsing, because the signature is over those exact bytes.
+- No `BMC_WEBHOOK_SECRET` (or no store): 503. The signature is the hex HMAC-SHA256 of the raw bytes
+  under the first of `x-signature-sha256`, `x-bmc-signature` present (`timingSafeEqual`, a length
+  mismatch is false): else 401. Not JSON: 400.
+- Both payload shapes are read: `{ type, live_mode, event_id, data: { supporter_email, id } }`, and
+  the flat legacy `{ supporter_email, support_id, … }` (a live `coffee_purchase`). The email is
+  lower-cased. A type outside `donation.created`, `membership.started`, `coffee_purchase` is 200
+  `{ ok, ignored }`; in production a `live_mode: false` event is 200 `{ ok, test }`.
+- An event id seen before (`webhook_events`) is 200 `{ ok, duplicate }` with no grant.
+- **Matched:** every account whose Google email equals the supporter email gets +30 days (grant
+  ref = the event id) and `supporter = 1` (the Supporter badge). **Unmatched:** the event is held
+  (`pending_support`) and granted, once, when that email first signs in with Google.
+- **Unconfirmed:** BMC's public docs pin neither the header nor every field. Every rejected or
+  unmatched delivery logs the header names and the keys it read, never the email, so the owner
+  can confirm them with the dashboard's "Send test".
+
+**Rewarded ads** (`server/accounts/ads.js`). No ad network is wired: a provider is an interface
+`{ id, start(profileId, wallMs) -> { sessionId, minMs }, verify(session, proof, wallMs) -> boolean }`
+and the dev provider counts an ad as watched once `minMs` (3000) have passed. `AD_PROVIDER=dev`
+turns it on; unset means none in production and `dev` elsewhere; `config().ads` says whether one is
+on. Sessions live in memory, one open per profile, single use, 10 minutes.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/ads/start` | `{}` | 404 without a provider; 401 `{ error: 'signin' }` without a session (guests); 200 `{ sessionId, minMs }` |
+| `POST /api/ads/complete` | `{ sessionId, proof? }` | 200 `{ profile }`; 409 `{ error: 'early' }` (the session stays open); 404 `{ error: 'unknown' }` for a used, replaced, expired or foreign session |
+
+Each completed ad adds one to `adsWatched`; at `ADS_PER_UNLOCK` (5) the count drops by 5 and the
+account gets +30 days (grant ref `ads:<profileId>:<sessionId>`). **Battle pass:** `access.battlePass`
+is the constant `'soon'`; there is no route.
 
 **Levels and unlocks.** `shared/progression.js` (5.7): levels 1–100. An account owns every unlock
 up to its level; a guest sees its level and its unlocks but owns none until it signs in.

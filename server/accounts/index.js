@@ -21,6 +21,8 @@ import {
 import { createGoogleVerifier } from './google.js';
 import { leanOpen, accessFor, extendLean } from './entitlements.js';
 import { isReferralCode, newReferralCode, sharedMatchPairs } from './referrals.js';
+import { BMC, verifyBmcSignature, parseBmcEvent, describeDelivery } from './support.js';
+import { createDevAdProvider, createAdSessions } from './ads.js';
 import { drawChallenges, periods, touchStreak, streakBonus, utcDay, scoreMatch } from './rules.js';
 
 /** @typedef {import('./store.js').Store} Store */
@@ -46,6 +48,8 @@ export const INVITEE_BONUS_DAYS = 7;
 export const REFERRAL_SHARED_MATCHES = 3;
 /** Days a block of qualified friends adds. */
 const REFERRAL_BLOCK_DAYS = 30;
+/** Days ADS_PER_UNLOCK watched ads add. */
+const ADS_UNLOCK_DAYS = 30;
 
 /** The lobby card of a human the store knows nothing about. */
 const PLAIN_CARD = Object.freeze({ level: 1, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: true });
@@ -85,6 +89,7 @@ export function createAccounts({
   adsPerUnlock = 5, adProvider = null, supportUrl = '', bmcSecret = '',
 }) {
   const verifier = google || (googleClientId ? createGoogleVerifier({ clientId: googleClientId }) : null);
+  const adSessions = adProvider ? createAdSessions(adProvider) : null;
   /** @type {Set<any>} */
   const conns = new Set();
   /** site -> wall ms of its last log line */
@@ -318,12 +323,26 @@ export function createAccounts({
   }
 
   /** The shared tail of Google and dev sign-in: account, merge, session, rebind. */
+  /**
+   * One support event for one account: +days once per ref, and the Supporter badge. Inside a transaction.
+   * @returns {boolean} true when the days were added (false for a ref granted before)
+   */
+  function applySupport(profileId, ref, days, now) {
+    const row = store.getProfile(profileId);
+    if (!row) return false;
+    const granted = store.addGrant(profileId, 'support', days, ref, now);
+    store.updateProfile(profileId, { supporter: 1, ...(granted ? { leanUntil: extendLean(row, days, now) } : {}) });
+    return granted;
+  }
+
   function signIn({ sub, email, name }, guestToken, refCode) {
     if (!store) throw new Error('store');
     const now = wallNow();
     const guestId = verifyGuest(secret, guestToken);
     const { row, merged } = store.transaction(() => {
       const account = findOrCreateAccount({ sub, email, name: cleanDisplayName(name), now, refCode });
+      // Support that arrived for this email before it had an account is granted now, once.
+      if (email) for (const held of store.takePendingSupport(email)) applySupport(account.id, held.ref, held.days, now);
       return { row: account, merged: guestId ? accounts.mergeGuest(guestId, account.id) : 0 };
     });
     const sessionToken = signSession(secret, row.id, row.sessionEpoch, Math.floor(now / 1000));
@@ -696,6 +715,86 @@ export function createAccounts({
       guard('referrals', () => referralPass(report), undefined);
     },
 
+    /**
+     * A Buy Me a Coffee delivery (`POST /api/webhooks/bmc`), its body exactly as received.
+     * @param {Buffer} raw @param {Record<string, any>} headers
+     * @returns {{status: number, body: object}}
+     */
+    supportWebhook(raw, headers) {
+      if (!bmcSecret || !store) return { status: 503, body: { error: 'unavailable' } };
+      if (!verifyBmcSignature(raw, headers, bmcSecret)) {
+        log.warn(`accounts: bmc webhook refused (bad or missing signature): ${describeDelivery(headers, null)}`);
+        return { status: 401, body: { error: 'signature' } };
+      }
+      let json;
+      try {
+        json = JSON.parse(raw.toString('utf8'));
+      } catch {
+        log.warn(`accounts: bmc webhook refused (not JSON): ${describeDelivery(headers, null)}`);
+        return { status: 400, body: { error: 'json' } };
+      }
+      const ev = parseBmcEvent(json);
+      if (!ev) {
+        log.warn(`accounts: bmc webhook ignored (no supporter email or event id): ${describeDelivery(headers, json)}`);
+        return { status: 200, body: { ok: true, ignored: true } };
+      }
+      if (!BMC.GRANT_TYPES.includes(ev.type)) return { status: 200, body: { ok: true, ignored: true } };
+      if (production && !ev.live) return { status: 200, body: { ok: true, test: true } };
+      const now = wallNow();
+      const outcome = guard('bmc webhook', () => store.transaction(() => {
+        if (!store.markWebhook('bmc', ev.eventId, now)) return { duplicate: true };
+        const matched = store.accountsByEmail(ev.email);
+        if (matched.length === 0) {
+          store.addPendingSupport(ev.email, ev.eventId, BMC.DAYS, now);
+          return { held: true };
+        }
+        for (const row of matched) applySupport(row.id, ev.eventId, BMC.DAYS, now);
+        return { granted: matched.map((r) => r.id) };
+      }), null);
+      if (!outcome) return { status: 503, body: { error: 'unavailable' } };
+      if (outcome.duplicate) return { status: 200, body: { ok: true, duplicate: true } };
+      if (outcome.held) {
+        log.warn(`accounts: bmc webhook unmatched (no account with that email yet; held until it signs in): ${describeDelivery(headers, json)}`);
+        return { status: 200, body: { ok: true, held: true } };
+      }
+      for (const id of outcome.granted) accounts.pushProfile(id);
+      return { status: 200, body: { ok: true, granted: outcome.granted.length } };
+    },
+
+    /**
+     * Start a rewarded ad for an account.
+     * @param {number} profileId @returns {{sessionId: string, minMs: number}|null} null without a provider
+     */
+    adStart(profileId) {
+      return adSessions ? adSessions.start(profileId, wallNow()) : null;
+    },
+
+    /**
+     * An ad was watched: one more toward ADS_PER_UNLOCK; at the count, +30 days and back to 0.
+     * @param {number} profileId @param {any} sessionId @param {any} proof
+     * @returns {'ok'|'early'|'unknown'}
+     */
+    adComplete(profileId, sessionId, proof) {
+      if (!adSessions || !store) return 'unknown';
+      const now = wallNow();
+      const result = adSessions.complete(profileId, sessionId, proof, now);
+      if (result !== 'ok') return result;
+      guard('ads', () => store.transaction(() => {
+        const row = store.getProfile(profileId);
+        if (!row) return;
+        const watched = row.adsWatched + 1;
+        if (watched < adsPerUnlock) {
+          store.updateProfile(profileId, { adsWatched: watched });
+          return;
+        }
+        // The ref names the session that completed the unlock: unique, and a replay grants nothing.
+        const granted = store.addGrant(profileId, 'ads', ADS_UNLOCK_DAYS, `ads:${profileId}:${sessionId}`, now);
+        store.updateProfile(profileId, { adsWatched: watched - adsPerUnlock, ...(granted ? { leanUntil: extendLean(row, ADS_UNLOCK_DAYS, now) } : {}) });
+      }), undefined);
+      accounts.pushProfile(profileId);
+      return 'ok';
+    },
+
     close() {
       try {
         store?.close();
@@ -705,6 +804,14 @@ export function createAccounts({
     },
   };
   return accounts;
+}
+
+/** AD_PROVIDER: 'dev' = the development provider; unset = none in production, 'dev' elsewhere. */
+function adProviderFromEnv(value, production, log) {
+  const name = String(value || '').trim().toLowerCase();
+  if (name === 'dev' || (!name && !production)) return createDevAdProvider();
+  if (name && name !== 'none') log.warn(`accounts: AD_PROVIDER "${name}" is not known; rewarded ads are off`);
+  return null;
 }
 
 function positiveInt(value, fallback) {
@@ -731,6 +838,7 @@ export async function createAccountsFromEnv({ env = process.env, dataDir, log = 
     adsPerUnlock: positiveInt(env.ADS_PER_UNLOCK, 5),
     supportUrl: env.BMC_PAGE_URL || '',
     bmcSecret: env.BMC_WEBHOOK_SECRET || '',
+    adProvider: adProviderFromEnv(env.AD_PROVIDER, production, log),
   });
   log.info(`accounts: ${store ? `saving to ${join(dir, 'breachline.db')}` : 'no database (degraded: progress is not saved)'}; Google sign-in ${accounts.config().google ? 'on' : 'not set up'}`);
   return accounts;
