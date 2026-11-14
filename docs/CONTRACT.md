@@ -4725,8 +4725,8 @@ friends with its progress, watch ads (`UI_WATCH_AD`, a "Simulated ad (dev) · N 
 invite link"); SIGN OUT for accounts → `UI_SIGN_OUT`, SIGN IN for guests → `signin`), `signin` (menu, lobby,
 post-match: four benefit rows, Google's button → `UI_SIGN_IN`, a status line "Signing in…" or the
 `ACCOUNT_STATUS` error; it closes on a `PROFILE` whose `kind` is `account` and toasts "Signed in as
-{name}. Your progress is saved."), `unlock` (also in a match: "Peek & fire is locked" and
-`createAccessRoutes`). The pause menu shows UNLOCK PEEK & FIRE (→ `unlock`) while
+{name}. Your progress is saved."), `unlock` (also in a match: the title is the status, "Peek & fire is locked" or the `accessLine` once
+unlocked, and `createAccessRoutes` without its own status row). The pause menu shows UNLOCK PEEK & FIRE (→ `unlock`) while
 `ctx.game.canLean()` is false (before the lean batch: while `getProfile().access.lean` is false).
 Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits

@@ -39,12 +39,16 @@
   min-height: 0;
   overflow-y: auto;
   padding-right: calc(4 * var(--u));
+  /* M11: a list that goes on fades out at the bottom instead of being cut mid-row. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28 * var(--u)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28 * var(--u)), transparent);
 }
 .sh-prof__page {
   display: flex;
   flex-direction: column;
   gap: calc(16 * var(--u));
-  padding-bottom: calc(4 * var(--u));
+  /* The last row scrolls clear of the fade. */
+  padding-bottom: calc(28 * var(--u));
 }
 .sh-prof__note {
   margin: 0;
@@ -175,6 +179,13 @@
 .sh-routes {
   display: grid;
   gap: calc(12 * var(--u));
+}
+.sh-routes--nostatus .sh-routes__status {
+  display: none;
+}
+/* M11: the unlock panel's last route is not flush on the dialog's edge. */
+.sh-dialog--unlock .sh-routes {
+  padding-bottom: calc(18 * var(--u));
 }
 .sh-routes__status {
   display: flex;

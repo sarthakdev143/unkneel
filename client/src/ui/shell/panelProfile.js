@@ -122,7 +122,10 @@ export function createProfilePanel(ctx, shell) {
     for (const [key, page] of Object.entries(pages)) setClass(page, 'is-hidden', key !== id);
   }
 
-  let key = '';
+  // M5: the panel is repainted for a new profile (every PROFILE is a new object) or a new minute
+  // (the weekly clocks), not every frame; the routes keep their own per-frame countdowns.
+  let paintedFor = undefined;
+  let paintedMinute = -1;
   function paint(force) {
     const game = ctx.game;
     const profile = game?.getProfile?.() || null;
@@ -130,9 +133,10 @@ export function createProfilePanel(ctx, shell) {
     const adState = game?.getAdState?.() || { phase: 'idle', endsAt: 0, error: '' };
     const now = Date.now();
     routes.update(profile, config, adState, now);
-    const next = profile ? `${profile.kind}|${profile.xp}|${JSON.stringify(profile.equipped)}|${profile.challenges.map((c) => c.progress).join(',')}|${profile.referral?.qualified}|${Math.floor(now / 60000)}` : 'none';
-    if (next === key && !force) return;
-    key = next;
+    const minute = Math.floor(now / 60000);
+    if (!force && profile === paintedFor && minute === paintedMinute) return;
+    paintedFor = profile;
+    paintedMinute = minute;
     const account = profile?.kind === 'account';
     const name = profile?.name || ctx.settings.get('callsign') || 'Operator';
     card.update({

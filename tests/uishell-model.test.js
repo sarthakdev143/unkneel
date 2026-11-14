@@ -412,7 +412,10 @@ test('accessLine: 23 days, ends today, 2 guest matches left, locked', () => {
   const account = (lean, until) => ({ lean, until, guestMatchesLeft: -1, ads, battlePass: 'soon' });
   assert.deepEqual(accessLine(account(true, now + 23 * DAY - HOUR), now), { tone: 'good', text: 'Peek & fire: 23 days left' });
   assert.deepEqual(accessLine(account(true, now + 2 * DAY), now), { tone: 'good', text: 'Peek & fire: 2 days left' });
-  assert.deepEqual(accessLine(account(true, now + 20 * HOUR), now), { tone: 'warn', text: 'Peek & fire: ends today' });
+  // M15: under a day it says how long, not "today" (which can be false at night).
+  assert.deepEqual(accessLine(account(true, now + 20 * HOUR), now), { tone: 'warn', text: 'Peek & fire: ends in 20h' });
+  assert.deepEqual(accessLine(account(true, now + 20 * HOUR - 1), now), { tone: 'warn', text: 'Peek & fire: ends in 20h' });
+  assert.deepEqual(accessLine(account(true, now + 30 * 60000), now), { tone: 'warn', text: 'Peek & fire: ends in 30m' });
   assert.deepEqual(accessLine({ lean: true, until: 0, guestMatchesLeft: 2, ads, battlePass: 'soon' }, now), { tone: 'good', text: 'Peek & fire: 2 guest matches left' });
   assert.deepEqual(accessLine({ lean: true, until: 0, guestMatchesLeft: 1, ads, battlePass: 'soon' }, now), { tone: 'warn', text: 'Peek & fire: 1 guest match left' });
   assert.deepEqual(accessLine(account(false, now - DAY), now), { tone: 'locked', text: 'Peek & fire locked' });

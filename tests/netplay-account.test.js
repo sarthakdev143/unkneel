@@ -3,7 +3,7 @@
 // sign-in / dev-login / ads calls (same-origin fetch) and the socket intents.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAccount } from '../client/src/game/account.js';
+import { createAccount, REQUEST_TIMEOUT_MS } from '../client/src/game/account.js';
 import { createNet } from '../client/src/net/index.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { S2C, C2S, decode, encode, PROTOCOL_VERSION } from '../shared/protocol.js';
@@ -49,6 +49,12 @@ function setup({ state = 'menu', config = CONFIG, params = {}, guest = 'g.tok', 
   const fetch = async (url, init) => {
     calls.push({ url, method: init.method, type: init.headers['Content-Type'], credentials: init.credentials, body: init.body ? JSON.parse(init.body) : null });
     const r = replies.shift() || { status: 200, body: {} };
+    // A hung server: nothing comes until the request is aborted.
+    if (r.hang) {
+      return new Promise((resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    }
     return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.body };
   };
   const sent = [];
@@ -116,6 +122,26 @@ test('account: getProgress only answers for the current result matchId', () => {
   assert.equal(a.account.getProgress(), null, 'a newer match');
   a.g.result = null;
   assert.equal(a.account.getProgress(), null);
+});
+
+test('account (M6): a sign-in the server never answers gives up after REQUEST_TIMEOUT_MS: the status comes back with "could not be reached", and a new sign-in works', async () => {
+  const a = setup();
+  a.open();
+  a.account.handleMessage({ t: S2C.PROFILE, profile: guestProfile() });
+  a.replies.push({ hang: true });
+  a.events.emit(EV.UI_SIGN_IN, { credential: 'c' });
+  await flush();
+  assert.equal(a.account.getAccountStatus().status, 'signing-in');
+  a.advance(REQUEST_TIMEOUT_MS - 1);
+  await flush();
+  assert.equal(a.account.getAccountStatus().status, 'signing-in', 'not before the deadline');
+  a.advance(1);
+  await flush();
+  assert.deepEqual(a.account.getAccountStatus(), { status: 'guest', error: 'The server could not be reached. Try again.' });
+  a.replies.push({ status: 200, body: { profile: accountProfile() } });
+  a.events.emit(EV.UI_SIGN_IN, { credential: 'c' });
+  await flush();
+  assert.equal(a.account.getAccountStatus().status, 'account', 'UI_SIGN_IN is not stuck');
 });
 
 test('account: UI_SIGN_IN posts {credential, guest}; a 401 {error:"exp"} emits NET_ERROR SIGN_IN "That sign-in expired. Try again." and restores the status', async () => {

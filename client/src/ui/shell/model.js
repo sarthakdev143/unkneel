@@ -365,9 +365,12 @@ export function accessLine(access, nowMs) {
     return { tone: n > 1 ? 'good' : 'warn', text: `Peek & fire: ${n} guest ${n === 1 ? 'match' : 'matches'} left` };
   }
   if (access.until > 0) {
-    const days = Math.ceil((access.until - nowMs) / DAY_MS);
+    const ms = access.until - nowMs;
+    const days = Math.ceil(ms / DAY_MS);
     if (days >= 2) return { tone: 'good', text: `Peek & fire: ${days} days left` };
-    return { tone: 'warn', text: 'Peek & fire: ends today' };
+    // Under a day: how long, not "today" (M15).
+    const left = ms >= HOUR_MS ? `${Math.ceil(ms / HOUR_MS)}h` : `${Math.max(1, Math.ceil(ms / MINUTE_MS))}m`;
+    return { tone: 'warn', text: `Peek & fire: ends in ${left}` };
   }
   return { tone: 'good', text: 'Peek & fire: on' };
 }

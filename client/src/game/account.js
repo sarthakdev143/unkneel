@@ -35,6 +35,9 @@ export function signInMessage(status, body) {
   return SIGN_IN_FAILED;
 }
 
+/** A sign-in or ad call the server never answers gives up after this long (M6). */
+export const REQUEST_TIMEOUT_MS = 15000;
+
 const realTimers = {
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   clearTimeout: (id) => clearTimeout(id),
@@ -91,15 +94,18 @@ export function createAccount(g, opts = {}) {
   }
 
   // ---------------------------------------------------------------- http ---
-  /** Same-origin JSON POST. Never throws: a network failure is status 0. */
+  /** Same-origin JSON POST. Never throws: a network failure, or no answer in REQUEST_TIMEOUT_MS, is status 0. */
   async function post(url, body) {
     if (!fetchFn) return { status: 0, body: null };
+    const abort = typeof AbortController === 'function' ? new AbortController() : null;
+    const deadline = abort ? timers.setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS) : null;
     try {
       const res = await fetchFn(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         body: JSON.stringify(body || {}),
+        signal: abort ? abort.signal : undefined,
       });
       let data = null;
       try {
@@ -110,6 +116,8 @@ export function createAccount(g, opts = {}) {
       return { status: res.status, body: data };
     } catch {
       return { status: 0, body: null };
+    } finally {
+      if (deadline !== null) timers.clearTimeout(deadline);
     }
   }
 
