@@ -16,6 +16,13 @@ const STYLE_CLASS = {
   revolver: 'is-short',
   shotgun: 'is-ring',
 };
+/** The knife has no spread: a small centre dot, no arms. */
+const KNIFE_STYLE = 'is-knife';
+/** The one place the figure is chosen: the knife, else the gun's class. */
+function styleFor(S) {
+  if (S.knife) return KNIFE_STYLE;
+  return STYLE_CLASS[S.def && S.def.class] || 'is-cross';
+}
 /** Smallest gap in px (at scale 1) so the arms never close over the aim point. */
 const MIN_GAP = 3;
 /** The gap follows the spread with this time constant (seconds): quick, but never a jump. */
@@ -54,7 +61,7 @@ export function createCrosshair(hud) {
   let lastGapKey = -1;
   let lastRing = -1;
   let shown = 0;
-  let weaponClass = '';
+  let figure = '';
 
   hud.on(EV.HIT_DEALT, (p) => {
     setHitKind(p.fatal ? (p.headshot ? 'is-killhead' : 'is-kill') : p.headshot ? 'is-head' : '');
@@ -87,10 +94,10 @@ export function createCrosshair(hud) {
       setOpacity(shown);
       if (shown <= 0) return;
 
-      const def = S.def;
-      if (def && def.class !== weaponClass) {
-        weaponClass = def.class;
-        setStyle(STYLE_CLASS[weaponClass] || 'is-cross');
+      const style = S.def || S.knife ? styleFor(S) : '';
+      if (style && style !== figure) {
+        figure = style;
+        setStyle(style);
       }
       // The spread cone on screen: tan(spread) / tan(vfov / 2) x height / 2 (S.focal is the last two terms).
       const want = Math.max(MIN_GAP * S.k, Math.tan(S.game.getSpread()) * S.focal);
@@ -101,7 +108,7 @@ export function createCrosshair(hud) {
         const t = translateX(px * 4);
         for (let i = 0; i < 4; i++) inners[i].style.transform = t;
       }
-      if (weaponClass === 'shotgun') {
+      if (figure === 'is-ring') {
         // The ring is the pellet cone itself. One viewBox unit is half a scaled pixel (800 units span 400k px).
         const r = Math.round(gap / (0.5 * S.k));
         if (r !== lastRing) {

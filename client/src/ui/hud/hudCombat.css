@@ -66,7 +66,8 @@
 .hud-cross.is-cross .hud-cross__dot,
 .hud-cross.is-tri .hud-cross__dot,
 .hud-cross.is-short .hud-cross__dot,
-.hud-cross.is-ring .hud-cross__dot {
+.hud-cross.is-ring .hud-cross__dot,
+.hud-cross.is-knife .hud-cross__dot {
   display: block;
 }
 .hud-cross.is-heavy {
@@ -81,7 +82,8 @@
 .hud-cross.is-short {
   --len: calc(var(--hud-px) * 6);
 }
-.hud-cross.is-ring .hud-cross__arm {
+.hud-cross.is-ring .hud-cross__arm,
+.hud-cross.is-knife .hud-cross__arm {
   display: none;
 }
 .hud-cross__ring {

@@ -7,6 +7,7 @@
 import { WEAPONS, EQUIPMENT, LETHAL_ID, MELEE } from '../../../../shared/weapons.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, strCache } from './util.js';
 import { createGlyph, setGlyph } from './glyphs.js';
+import { KNIFE_SLOT } from '../../../../shared/constants.js';
 
 /** A magazine at or below this fraction counts as low. */
 export const LOW_AMMO_FRACTION = 0.25;
@@ -57,7 +58,7 @@ export function createWeapon(hud) {
   const el = h('div', 'hud-weapon hud-plate is-hidden', hud.fade);
   // Inventory: both weapons, always on screen, the one in hand (or coming up) lit.
   const inv = h('div', 'hud-inv', el);
-  const rows = [invRow(inv), invRow(inv)];
+  const rows = [invRow(inv), invRow(inv), invRow(inv)];
   const setInvHot = flag(inv, 'is-hot');
   const title = h('div', 'hud-weapon__title', el);
   const nameEl = h('span', 'hud-weapon__name', title);
@@ -122,14 +123,25 @@ export function createWeapon(hud) {
 
       // Inventory strip: the weapon coming up is lit as soon as the switch starts.
       const wanted = s.nextSlot >= 0 ? s.nextSlot : s.slot;
-      const now = typeof performance !== 'undefined' ? performance.now() : 0;
+      const now = S.now; // the frame clock: a steady HUD stays steady under load
       if (wanted !== lastWanted) {
         if (lastWanted >= 0) hotUntil = now + INV_HOT_MS;
         lastWanted = wanted;
       }
       setInvHot(now < hotUntil);
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 3; i++) {
         const r = rows[i];
+        if (i === KNIFE_SLOT) {
+          // The knife: always carried, no magazine, so no counts and never dry.
+          if (r.id !== MELEE.id) {
+            r.id = MELEE.id;
+            setGlyph(r.glyph, MELEE.id);
+            r.setName(MELEE.name);
+          }
+          r.setKey(keyOf('weapon3', '3'));
+          r.setActive(i === wanted);
+          continue;
+        }
         const id = s.weapons[i];
         if (id !== r.id) {
           r.id = id;

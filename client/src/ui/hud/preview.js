@@ -5,6 +5,7 @@
 //
 //   hud:full  hud:death  hud:scoreboard  hud:scope      (contract ids)
 //   hud:combat  hud:preround  hud:waiting  hud:ffa  hud:chat  hud:resume
+//   hud:knife   the knife out: list, readout, crosshair
 //   hud:sweep  hud:flash  hud:fall  hud:glyphs  hud:mapbake (with map=<id>)
 //   hud:hits[:head|:kill|:killhead]   hitmarker and damage arcs, re-fired so any frame shows them
 //   hud:hints:<reload|low|empty|cook|protect|reloading>   one contextual hint, held still
@@ -12,8 +13,8 @@
 // to judge legibility), weapon=<id>, anim=<mock script>.
 
 import { EV } from '../../../../shared/events.js';
-import { PHASE, TEAM, ANNOUNCE, MEDALS, RELOAD, EQUIP_PHASE, EQUIP_KIND } from '../../../../shared/constants.js';
-import { WEAPONS, CAUSE_IDS } from '../../../../shared/weapons.js';
+import { PHASE, TEAM, ANNOUNCE, MEDALS, RELOAD, EQUIP_PHASE, EQUIP_KIND, KNIFE_SLOT } from '../../../../shared/constants.js';
+import { WEAPONS, CAUSE_IDS, MELEE } from '../../../../shared/weapons.js';
 import { adsFov, verticalFov } from '../../../../shared/ballistics.js';
 import { createHud } from './index.js';
 import { GLYPH_IDS, createGlyph } from './glyphs.js';
@@ -22,7 +23,7 @@ import { bakeMap } from './minimapBake.js';
 const ROSTER = ['Marlow', 'Okafor', 'Reyes', 'Lindqvist', 'Tanaka'];
 const SCENES = [
   'full', 'death', 'scoreboard', 'scope', 'combat', 'preround', 'waiting', 'ffa', 'chat', 'resume', 'sweep', 'flash', 'fall',
-  'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
+  'knife', 'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
   'glyphs', 'mapbake',
 ];
 /** Predicted-state fields pinned by the `hints:<name>` scenes (one hint each, held still). */
@@ -170,6 +171,14 @@ export const previews = {
       if (scene === 'hints' && HINT_STATES[variant]) {
         const pinned = {};
         game.getLocalState = () => Object.assign(pinned, base.getLocalState(), HINT_STATES[variant]);
+      }
+      if (scene === 'knife') {
+        game.getLocalState = () => {
+          const s = base.getLocalState();
+          s.slot = KNIFE_SLOT;
+          return s;
+        };
+        game.getLocalView = () => Object.assign(base.getLocalView(), { weaponId: MELEE.id });
       }
       if (scene === 'resume') inputMode = 'ui';
       if (scene === 'death') dev?.setDead({ killerName: 'Marlow', cause: stage.params.get('cause') || 'warden', headshot: true, killerHp: 46, respawnIn: 3.2 });

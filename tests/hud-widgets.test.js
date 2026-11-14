@@ -8,10 +8,11 @@ import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { PHASE, TEAM, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT } from '../shared/constants.js';
-import { WEAPONS, CAUSE_IDS, causeName } from '../shared/weapons.js';
+import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { loadMap } from '../shared/maps/index.js';
+import { createGlyph } from '../client/src/ui/hud/glyphs.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
@@ -212,9 +213,9 @@ test('weapon cluster: name, fire mode, magazine, reserve, equipment and the othe
   assert.equal(h.text('hud-weapon__res'), String(primary.reserve));
   // The inventory strip lists both weapons and lights the one in hand.
   const names = h.el('hud-inv').querySelectorAll('.hud-inv__name').map((n) => h.dom.textOf(n));
-  assert.deepEqual(names, [primary.name, secondary.name]);
+  assert.deepEqual(names, [primary.name, secondary.name, MELEE.name], 'three rows: primary, sidearm, knife');
   const lit = () => h.el('hud-inv').querySelectorAll('.hud-inv__row').map((n) => n.classList.contains('is-active'));
-  assert.deepEqual(lit(), [true, false]);
+  assert.deepEqual(lit(), [true, false, false]);
   const counts = h.el('hud-weapon__kit').querySelectorAll('.hud-equip__count').map((n) => h.dom.textOf(n));
   assert.deepEqual(counts, [String(h.game.state.lethalCount), String(h.game.state.tacticalCount)]);
   // Low and empty magazine states, then the swap to the secondary.
@@ -229,7 +230,7 @@ test('weapon cluster: name, fire mode, magazine, reserve, equipment and the othe
   h.game.state.slot = 1;
   h.frames(1);
   assert.equal(h.text('hud-weapon__name'), secondary.name);
-  assert.deepEqual(lit(), [false, true]);
+  assert.deepEqual(lit(), [false, true, false]);
   assert.equal(h.text('hud-weapon__mag'), String(secondary.magSize));
   h.ok();
 });
@@ -255,13 +256,23 @@ test('with the knife out the HUD runs 120 frames without an error and shows no a
   assert.ok(!h.has('hud-weapon', 'is-low') && !h.has('hud-weapon', 'is-empty'), 'no magazine warning');
   assert.deepEqual(hints(), [], 'no ammo hint');
   const names = h.el('hud-inv').querySelectorAll('.hud-inv__name').map((n) => h.dom.textOf(n));
-  assert.deepEqual(names, [primary.name, secondary.name], 'the strip still lists both guns');
+  assert.deepEqual(names, [primary.name, secondary.name, MELEE.name], 'the strip still lists both guns, then the knife');
   const lit = h.el('hud-inv').querySelectorAll('.hud-inv__row').map((n) => n.classList.contains('is-active'));
-  assert.deepEqual(lit, [false, false], 'neither gun is in the hands');
+  assert.deepEqual(lit, [false, false, true], 'the knife row is the lit one');
+  const keys = h.el('hud-inv').querySelectorAll('.hud-inv__key').map((n) => h.dom.textOf(n));
+  assert.equal(keys[2], '3');
+  assert.equal(h.text('hud-weapon__name'), MELEE.name, 'the readout names the knife');
+  assert.equal(h.text('hud-weapon__mode'), '', 'no fire mode tag');
+  const d = (node) => node.firstChild.getAttribute('d');
+  const knifeD = d(createGlyph('knife'));
+  assert.equal(d(h.el('hud-weapon__glyph')), knifeD, 'the readout draws the knife');
+  assert.equal(d(h.el('hud-inv').querySelectorAll('.hud-inv__glyph')[2]), knifeD, 'the knife row draws the knife');
+  assert.ok(h.has('hud-inv', 'is-hot'), 'changing weapons lights the strip');
   const counts = h.el('hud-weapon__kit').querySelectorAll('.hud-equip__count').map((n) => h.dom.textOf(n));
   assert.deepEqual(counts, [String(s.lethalCount), String(s.tacticalCount)]);
   // Steady with the knife out: nothing is rewritten (a NaN gauge would be, every frame).
-  h.frames(10);
+  h.frames(130); // past the strip's 1800 ms glow (frame clock): 113 frames at 16 ms
+  assert.equal(h.has('hud-inv', 'is-hot'), false, 'the strip has settled');
   const before = { ...h.dom.writes };
   h.frames(120);
   assert.deepEqual(h.dom.writes, before, 'two seconds of a steady knife must not touch the DOM');
@@ -281,6 +292,24 @@ test('with the knife out the HUD runs 120 frames without an error and shows no a
   assert.equal(h.text('hud-weapon__mag'), '2');
   assert.equal(h.text('hud-weapon__res'), String(s.reserve[0]));
   assert.deepEqual(hints(), ['low']);
+  h.ok();
+});
+
+test('the knife has its own crosshair: a dot; the gun figure comes back with the gun', opts, () => {
+  const h = harness();
+  const s = h.game.state;
+  s.weapons[0] = 'hammer';
+  h.game.view.weaponId = 'hammer';
+  h.frames(30);
+  assert.ok(h.has('hud-cross', 'is-ring'), 'a shotgun: the pellet ring');
+  s.slot = KNIFE_SLOT;
+  h.game.view.weaponId = 'knife';
+  h.frames(2);
+  assert.ok(h.has('hud-cross', 'is-knife') && !h.has('hud-cross', 'is-ring'), 'the knife: its own figure, not the ring');
+  s.slot = 0;
+  h.game.view.weaponId = 'hammer';
+  h.frames(2);
+  assert.ok(h.has('hud-cross', 'is-ring') && !h.has('hud-cross', 'is-knife'), 'back to the shotgun ring');
   h.ok();
 });
 
