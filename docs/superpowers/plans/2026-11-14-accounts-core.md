@@ -26,12 +26,15 @@
 - This plan runs after the aim-optics, stamina, lean and reloads plans on this branch. Those plans edit `shared/constants.js`, `shared/protocol.js`, `server/matchPlayers.js`, `server/combat.js` and the CONTRACT.
 - Anchor every edit by symbol name, never by line number.
 - **`PROTOCOL_VERSION`:**
-  - Task 5 sets it to *the value on the branch + 1*; read `shared/constants.js` first.
+  - Task 5 sets it to *the value on the branch + 1*: 7 if nothing after the lean batch's 6 bumped it. Read `shared/constants.js` first.
   - Tasks 6–10 add messages under that same bump, since nothing ships between them.
   - The pinning tests are `tests/shared-protocol.test.js` and `tests/shared-rules.test.js`.
-- **The lean hook:** if `docs/superpowers/plans/2026-11-14-lean.md` has landed, use its names for `leanAllowed(player)` and its client flag.
-  - Otherwise the interface is: "a server function `leanAllowed(player)` (player = MatchPlayer) whose `false` clears `BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT` in that player's cmds before the sim, plus a client flag delivered in welcome / room state".
-  - Task 7 fills it.
+- **The lean hook** (`docs/superpowers/plans/2026-11-14-lean.md`, Tasks 5 and 6):
+  - `server/entitlements.js` exports `leanAllowed(roomPlayer)` and `setLeanPolicy(policy | null)`. `runCmd` clears `LEAN_BUTTONS` when it is false.
+  - `roomState` carries a per-recipient `lean` boolean. The client sets `g.leanAllowed` from it and exposes `ctx.game.canLean()`, false outside a room.
+  - `core/input` emits `EV.LEAN_LOCKED` on a locked press. `client/src/ui/hud/hints.js` has a `lean-locked` row with the placeholders `LEAN_UNLOCK_HREF` and `LEAN_LOCKED_MS = 2000`.
+  - Core Task 7 installs the policy; UI Task 7 supplies the copy.
+  - `server/entitlements.js` (lean) and `server/accounts/entitlements.js` (this plan) are different files.
 
 ### Dependencies and imports
 - No new npm package. Use:
@@ -106,7 +109,7 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
 1. **The store dies mid-session** (every `DatabaseSync` call throws).
    - Sockets still get `welcome`, matches still play and end.
    - The profile says `degraded`, lean is allowed, and the log has one line per minute, not per call.
-   - Tests: Task 5 (`'store down: …'`) and Task 6 (`'recordMatch: a throwing store …'`).
+   - Tests: Task 4 (`'store throws: …'`), Task 5 (`'store down: …'`) and Task 6 (`'recordMatch: a throwing store …'`).
 2. **Sign-in while in a room, with a second tab open on the same guest.**
    - Both sockets are rebound in place and stay in their room.
    - The roster shows the new level and title, and there is no reconnect.
@@ -114,7 +117,7 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
 3. **A match that ends after UTC midnight, or on a Monday.**
    - First-of-day, the streak bonus and the challenge period come from the **end** time.
    - A second match that day gets no second bonus.
-   - Test: Task 6 (`'scoreMatch: the period is the end time …'`).
+   - Tests: Task 3 (`'scoreMatch: the period is the end time …'`) and Task 6 (`'record: a match ending after UTC midnight …'`).
 4. **Joining for the last 30 s, or leaving before the end.**
    - The late joiner gets kill XP only: no win, no completion, no first-of-day, not counted for the guest's 3 or for referrals.
    - The leaver gets nothing and no error.
@@ -434,6 +437,7 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
   - `'signInDev: refused when production; otherwise dev:<name> is one account per name'`.
   - `'profileView: a level-5 account owns every unlock up to 5 and has 2 loadout slots; a level-5 guest owns none but shows its level; 3 daily + 2 weekly challenges with endsAt'`.
   - `'store down: createAccounts({store: null}) binds guests with signed tokens, profileView says degraded, signInGoogle rejects with store'`.
+  - `'store throws: with a Proxy store whose every method throws, bindHello still binds a degraded guest with a signed token, profileView says degraded, and 50 binds within a minute log once per site'` (Review Focus 1).
 - [ ] **Step 2: Run them and confirm they fail.**
   - Run: `node --test tests/server-accounts-service.test.js`
   - Expected: FAIL (module missing).
@@ -474,7 +478,10 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
   - `S2C.PROFILE = 'profile'` `{ profile: ProfileView }`: sent right after `welcome` and on every change listed in 6.7.
   - `S2C.PROGRESS = 'progress'` and `S2C.CHALLENGE = 'challenge'` are declared now and sent from Task 6.
   - The four C2S types of Task 9 (`equip`, `saveLoadout`, `setReady`, `playAgain`) are added there, under this same version.
-- **`server/address.js`:** `export function sameOrigin(req, trust): boolean`. True when there is no `Origin` header, or it equals `requestOrigin(req, trust)`.
+- **`server/address.js`:** `export function sameOrigin(req, trust): boolean`.
+  - It is true when there is no `Origin` header, or when the Origin's **host[:port]** equals the host of `requestOrigin(req, trust)`.
+  - **Why hosts only:** a TLS proxy the server does not trust (Caddy on another machine with no `TRUST_PROXY`) makes `requestOrigin` say `http://` while the browser's Origin says `https://`. Comparing schemes would silently refuse every sign-in. A foreign page still differs by host.
+  - `secureRequest(req, trust): boolean` = the Origin header starts with `https:` or `requestOrigin` does. It decides the cookie's `Secure` flag.
 - **Gateway:** in `handleUpgrade`, `conn.sessionProfileId = accounts && sameOrigin(req, proxyTrust) ? accounts.sessionFromCookie(req.headers.cookie) : 0`. A mismatching Origin never refuses the socket.
   - On a good `hello`: `const extra = accounts?.bindHello(conn, msg.guest) || {}`, then `welcome(conn, extra)`, then `accounts?.sendProfile(conn)`.
   - `onClose`: `accounts?.detach(conn)`.
@@ -482,7 +489,7 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
 
 | Route | Rules | Answer |
 |---|---|---|
-| `POST /api/auth/google` | `{ credential: string ≤ 4096, guest?: string }` | 200 `{ profile, merged }` + `Set-Cookie: sessionCookie(token, origin is https)`; 401 `{ error: reason }`; 503 when no client id or no store |
+| `POST /api/auth/google` | `{ credential: string ≤ 4096, guest?: string }` | 200 `{ profile, merged }` + `Set-Cookie: sessionCookie(token, secureRequest(req))`; 401 `{ error: reason }`; 503 when no client id or no store |
 | `POST /api/auth/dev` | `{ name, guest? }`, name through `sanitizeName` | 404 when production; else as above |
 | `POST /api/auth/logout` | session cookie | 204 + `clearSessionCookie`; the epoch is bumped |
 | `GET /r/<code>` (Task 8 fills the body) | | 302 `Location: /` |
@@ -516,6 +523,7 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
         3. The room socket still gets snapshots: `playerId` is unchanged and there is no `kicked` or close.
       - `'wire: the session cookie on the upgrade binds the account; with Origin http://evil.example the cookie is ignored and the socket plays as a guest'`.
       - `'wire: POST /api/auth/google from another Origin is 403; text/plain is 415; 17 KiB is 413; 31 in a minute is 429'`.
+      - `'sameOrigin: Vite dev (Host localhost:5173, Origin http://localhost:5173) passes; an untrusted TLS proxy (Host play.example.com, Origin https://play.example.com, no TRUST_PROXY) passes and secureRequest is true; a trusted proxy with X-Forwarded-Host and X-Forwarded-Proto https passes; Origin https://evil.example fails'`. A unit test on `sameOrigin` / `secureRequest` with fake requests.
       - `'wire: /api/auth/dev is 404 when production'`.
       - `'wire: logout clears the cookie and a reconnect with the old cookie is a guest'`.
       - `'store down: with accounts built on store null the welcome arrives, profile.degraded is true and a quickPlay match starts'` (Review Focus 1).
@@ -591,6 +599,8 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
       - `levelAfter` = `levelInfo(xpAfter).level`.
     - `'record: a player present for 30 s of live play is not counted (kill XP only, matches unchanged); a player who left before the end gets nothing'` (Review Focus 4).
     - `'record: a level-up lists unlocksBetween(levelBefore, levelAfter) in progress.unlocked'`.
+    - `'record: a match ending after UTC midnight gives first-of-day and counts into the challenges of the new day; a second match that day gets neither bonus'` (Review Focus 3).
+      - Set `clock.now` to 23:58 UTC at the start and 00:01 at the POST tick.
     - `'live: the killer gets one challenge tick per changed challenge, assisters too, and nothing for challenges already done'`.
     - `'recordMatch: a throwing store logs once, sends nothing, and the room still returns to the lobby on time'` (Review Focus 1).
     - `'timing: matchEnd reaches the client before progress, and progress arrives within one setImmediate of the POST tick'`.
@@ -609,16 +619,17 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
 - Create: `server/accounts/entitlements.js`
 - Modify:
   - `server/accounts/index.js` (`profileView` access block; `leanAllowed`; `grantDays`)
-  - `server/match.js` (`addPlayer`: freeze `p.leanAllowed`)
-  - the lean batch's server hook: `leanAllowed(player)`, wherever the lean plan put it (search `leanAllowed` under `server/`)
-- Modify: `docs/CONTRACT.md` 6.7 (access rules) and the lean rows of 4.x / 5.2 that name the hook
+  - `server/match.js` (`addPlayer`: freeze `conn.leanFrozen`; `removePlayer`: clear it)
+  - `server/room.js` (`removePlayer`, `evictAll`: clear `conn.leanFrozen`)
+  - `server/index.js` (`installLeanPolicy(accounts)` after the accounts are created)
+- Modify: `docs/CONTRACT.md` 6.7 (access rules), and the 4.3 `roomState.lean` row (now "from the account's access, frozen per match")
 - Test: `tests/server-accounts-access.test.js`
 
 **Interfaces:**
 - Consumes:
   - Task 4: `ProfileRow`, `Accounts`.
   - Task 6: `recordMatch`, which clears `conn.leanFrozen`.
-  - The lean batch: `leanAllowed(player)` masking `BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT` server-side, and its client flag.
+  - The lean batch: `setLeanPolicy(policy)` from `server/entitlements.js` (`leanAllowed(roomPlayer)` masks `LEAN_BUTTONS` in `runCmd` and fills `roomState.lean`).
 - `entitlements.js`:
   - `leanOpen(row: ProfileRow | null, wallMs): boolean`:
     - no row (degraded) → true;
@@ -629,20 +640,24 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
 - `Accounts`:
   - `leanAllowed(identity): boolean`
   - `grantDays(profileId, source: 'referral'|'ads'|'support'|'invitee', days, ref): boolean`: idempotent through `store.addGrant`; on success it extends `leanUntil` and calls `pushProfile`
-- **The freeze:** at `Match.addPlayer` for a human, `p.leanAllowed = accounts ? accounts.leanAllowed(conn.identity) : true` and `conn.leanFrozen = p.leanAllowed`.
-  - When it differs from `conn.sentLean` (the last `access.lean` the client received), `sendProfile(conn)`.
+- **The freeze:** at `Match.addPlayer` for a human, `conn.leanFrozen = accounts.leanAllowed(conn.identity)`.
   - `profileView` reports `access.lean = conn.leanFrozen ?? leanOpen(row)` for that connection.
-  - `sendProfile` records `conn.sentLean = view.access.lean`.
-- **The hook:**
-  - the lean batch's `leanAllowed(player)` returns `player.brain ? true : player.leanAllowed !== false`;
-  - the lean batch's client flag (welcome / room state) is set from the same frozen value;
-  - the UI plan's Task 1 makes the client predict from `profile.access.lean`.
+  - `conn.leanFrozen = null` when:
+    - `recordMatch` records that player;
+    - `Match.removePlayer` removes that human;
+    - the connection leaves its room (`Room.removePlayer`, `evictAll`).
+  - So no later profile push shows a stale lock.
+- **The hook:** `installLeanPolicy(accounts): void` in `server/accounts/entitlements.js` calls `setLeanPolicy((rp) => rp.isBot || !rp.conn || (rp.conn.leanFrozen ?? accounts.leanAllowed(rp.conn.identity)) === true)`.
+  - So `runCmd` masks by the frozen value during a match.
+  - `roomState.lean` tells each human the same value: `_begin` adds the players before it broadcasts, and in the lobby it is the live access.
+  - The client's `canLean()` (lean batch) follows `roomState.lean`, and its prediction masks the same way.
 
 - [ ] **Step 1: Write the failing tests:**
-  - `'access: a guest leans in matches 1–3 (frozen at match start) and not in match 4; the 3rd match ending pushes a profile with lean false'`. Drive `recordMatch` with counted reports.
+  - `'access: a guest leans in matches 1–3 (frozen at match start; roomState.lean true) and not in match 4 (roomState.lean false); the 3rd match ending pushes a profile with access.lean false'`. Drive `recordMatch` with counted reports.
   - `'access: an account leans until createdAt + 30 d (clock injected), not after; extendLean stacks from the later of now and leanUntil'`.
-  - `'access: a grant mid-match does not change the frozen flag; the next addPlayer picks it up and sends a profile'`.
-  - `'hook: with leanAllowed false the server clears the lean bits before stepPlayer (state.lean stays 0 while the cmd holds LEAN_LEFT)'`. Use the lean batch's state field; if that batch named it differently, assert on its field.
+  - `'access: a grant mid-match does not change the frozen flag or roomState.lean; the next match picks it up'`.
+  - `'access: leaving the room mid-match clears leanFrozen, so a grant pushed afterwards says lean true'`.
+  - `'hook: after installLeanPolicy, a locked guest holding LEAN_RIGHT keeps state.lean 0 and prevButtons without lean bits; a bot is never refused'`. Call `setLeanPolicy(null)` in a `finally`.
   - `'grantDays: the same (source, ref) twice extends once'`.
   - `'degraded: no store → leanAllowed true'`.
 - [ ] **Step 2: Run them and confirm they fail.**
@@ -698,7 +713,7 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
 - Modify:
   - `server/accounts/index.js` (`cosmetics`, `equip`, `saveLoadout`; keep `identity.cosmetics` fresh)
   - `server/room.js` (`getState` card fields; `setReady`; `_begin` clears ready; `playAgain`)
-  - `server/roomManager.js` (`handle`: `EQUIP`, `SAVE_LOADOUT`, `SET_READY`, `PLAY_AGAIN`; `quickPlay(conn, msg, { skip, playingOnly })`; `refreshPlayer(conn)`)
+  - `server/roomManager.js` (`handle`: `EQUIP`, `SAVE_LOADOUT`, `SET_READY`, `PLAY_AGAIN`; `refreshPlayer(conn)`)
   - `server/validate.js` (the four checks)
   - `shared/protocol.js` (`CLIENT_CHECKS` for the four)
   - `shared/types.js` (`LobbyPlayer`)
@@ -732,9 +747,10 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
   - `C2S.SET_READY { ready: boolean }`:
     - in a room, in the lobby or while the match is in `PHASE.POST`;
     - cleared for everyone in `_begin`.
-  - `C2S.PLAY_AGAIN { name, loadout? }`:
-    - **the host:** `room.startMatch(id)`, as today;
-    - **anyone else in a public room:** leave the room, then `quickPlay(conn, msg, { skip: thatRoom, playingOnly: true })`, which joins a room whose match is live or pre-round, else a fresh bot room that starts at once;
+  - `C2S.PLAY_AGAIN { name, loadout? }` (`Room.playAgain(id)`):
+    - **any human in a public room** (`settings.isPublic`), in `PHASE.POST` or in the lobby: the room starts its next match at once (`_toLobby`, `_rotateQuickPlayMap`, `_begin`, the path `startMatch` takes from POST). Everyone in it comes along, so a Quick Play room stays together.
+      - While a match is already loading, pre-round or live, it is a no-op: the first request wins.
+    - **the host of a private room:** `startMatch(id)`, as today;
     - **anyone else in a private room:** `setReady(id, true)`.
 - **`RoomManager.refreshPlayer(conn)`:** if the conn is in a room, `broadcastState()`.
 
@@ -746,13 +762,14 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
   - `'equip: an account equips an owned camo and the roster shows it; a guest gets NOT_ALLOWED with the sign-in message; an unowned id is refused'`.
   - `'saveLoadout: level 4 has 1 slot (slot 1 refused), level 5 has 2; a guest is refused'`.
   - `'ready: setReady shows in roomState, is allowed in POST, and is cleared when the next match starts'`.
-  - `'playAgain: the host restarts the room at once from POST; a public non-host lands in a playing match (never a room in POST, never the room it left); a private non-host becomes ready'`.
+  - `'playAgain: in a public room a non-host request during POST starts the next match for both humans (same room code, both get matchStart); a second request while it loads changes nothing'`.
+  - `'playAgain: in a private room the host restarts from POST and a non-host becomes ready'`.
   - `'refresh: a sign-in rebind re-broadcasts the room with the account cosmetics'`.
 - [ ] **Step 2: Run them and confirm they fail.**
   - Run: `node --test tests/server-accounts-presence.test.js tests/server-rooms.test.js`
   - Expected: FAIL.
-- [ ] **Step 3: Implement it.** `playAgain` runs under the join budget, through `quickPlay`.
-- [ ] **Step 4: Run the tests and `npm test`.** Mutation check: let `quickPlay` accept rooms in POST, and watch the "never a room in POST" test fail.
+- [ ] **Step 3: Implement it.** `playAgain` counts under the room-request budget (`_creations`), like `startMatch`.
+- [ ] **Step 4: Run the tests and `npm test`.** Mutation check: make the public-room rule host-only, and watch the non-host test fail.
 - [ ] **Step 5: Commit.** Message: `Room presence: lobby cards (level, title, card, camo, supporter), equip and loadout slots checked on the server, ready, play again`.
 
 ### Task 10: Buy Me a Coffee webhook and rewarded-ad hooks
@@ -844,6 +861,9 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
     - the Compose snippet mounts `./data:/app/data`.
   - **Dev login:** `?devlogin=<name>`, refused when `NODE_ENV=production`.
   - **Degraded mode:** what players see.
+  - **Proxy note:**
+    - sign-in compares hosts, so the proxy must pass the `Host` header (Caddy does; nginx needs `proxy_set_header Host $host`, already in the README block);
+    - set `TRUST_PROXY` so the cookie also gets `Secure` from `X-Forwarded-Proto`.
 
 - [ ] **Step 1: Write the failing test** in `tests/server-docker.test.js`: `'docker: the runtime stage has a writable DATA_DIR volume owned by node'`. The second stage sets `DATA_DIR=/app/data`, `chown node:node /app/data` precedes `USER node`, and there is a `VOLUME` line.
 - [ ] **Step 2: Run it and confirm it fails.**

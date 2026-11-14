@@ -23,7 +23,11 @@
 ### Sequencing
 - This plan runs after `2026-11-14-accounts-core.md`, which runs after the aim-optics, stamina, lean and reloads plans.
 - Anchor every edit by symbol name, and append to lists such as `VIEWS` (shell preview) and `SCENES` (HUD preview).
-- Read the lean batch's code for its client flag and its locked hint before Tasks 1 and 7.
+- From the lean batch (`docs/superpowers/plans/2026-11-14-lean.md`):
+  - `ctx.game.canLean()` follows the per-recipient `roomState.lean` and is false outside a room.
+  - `core/input` emits `EV.LEAN_LOCKED` once per locked press.
+  - `client/src/ui/hud/hints.js` has the `lean-locked` row (`LEAN_UNLOCK_HREF`, `LEAN_LOCKED_MS`).
+  - This plan does not redefine them.
 
 ### Data and types
 - The shared types come from core Task 3 (`shared/types.js`) and are used verbatim: `ProfileView`, `ChallengeView`, `CareerStats`, `AccessView`, `ReferralView`, `AccountConfig`, `XpLine`, `MatchProgress` and `ChallengeTick`.
@@ -103,7 +107,7 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
    - A click or key during the count-up jumps to the final state exactly once, with no double sounds.
    - Esc during the requeue countdown cancels it and never also leaves the room.
    - PLAY AGAIN pressed twice sends one `playAgain`.
-   - Tests: Task 5 (`'timeline: seek to end …'`, `'requeue: …'`).
+   - Tests: Task 5 (`'timeline: seek to end …'`, and `'requeue: press twice sends once; cancel while counting …'`).
 4. **Pressing lean again and again while locked, mid-fight.**
    - The lock card shows once per press and never opens a panel, takes the pointer lock or blocks input.
    - It says the shortest truthful way to unlock.
@@ -134,14 +138,13 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
   - `S2C.PROFILE { profile }`, `S2C.PROGRESS { progress }`, `S2C.CHALLENGE { tick }`;
   - `C2S.EQUIP { kind, id }`, `C2S.SAVE_LOADOUT { slot, loadout }`, `C2S.SET_READY { ready }`, `C2S.PLAY_AGAIN { name, loadout }`;
   - the routes `POST /api/auth/google { credential, guest }` → `{ profile, merged }` or `{ error }`, `POST /api/auth/dev { name, guest }`, `POST /api/auth/logout`, `POST /api/ads/start` → `{ sessionId, minMs }`, and `POST /api/ads/complete { sessionId }`.
-- `identity.js`:
-  - `GUEST_KEY = 'bl.guest'`
-  - `loadGuestToken(storage): string | null`
-  - `saveGuestToken(storage, token): void`
-  - both never throw
+- `identity.js`: `GUEST_KEY = 'bl.guest'` and `createGuestStore(storage): { get(): string | null, set(token: string): void }`.
+  - It always keeps an in-memory copy and also writes to storage.
+  - A storage that is missing or throws is ignored, so a blocked-storage browser still holds its minted token for the whole page session (sign-in rebinding needs it).
 - **Net:**
-  - `hello` = `{ v, build, guest }` when a token is stored.
-  - On `welcome` with `guestToken`, save it before `NET_STATUS open` is emitted.
+  - `hello` = `{ v, build, guest }` when the store has a token.
+  - On `welcome` with `guestToken`, `set` it before `NET_STATUS open` is emitted.
+  - `ctx.net.getGuestToken(): string | null` is netplay-private, like `serverTimeAt`.
   - `profile` / `progress` / `challenge` are queued for `game`, like every other message.
 - **New `EV` entries** (`shared/events.js`):
 
@@ -163,7 +166,7 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
 - **`createAccount(g, { fetch = globalThis.fetch, reload = () => location.reload() })`** in `game/account.js`:
   - `wire()`, `dispose()`, and `handleMessage(msg): boolean` (true when it consumed a `profile` / `progress` / `challenge`).
   - Emitted events are **never** held back while loading.
-  - **Sign-in** (`UI_SIGN_IN`): POST the credential with the stored guest token. On an error answer it emits `ACCOUNT_STATUS { status: back to before, error }` and `NET_ERROR { code: 'SIGN_IN', message }`, with the message by `error`:
+  - **Sign-in** (`UI_SIGN_IN`): POST the credential with `ctx.net.getGuestToken()`. On an error answer it emits `ACCOUNT_STATUS { status: back to before, error }` and `NET_ERROR { code: 'SIGN_IN', message }`, with the message by `error`:
 
 | `error` | Message |
 |---|---|
@@ -188,14 +191,13 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
   - `getAccountConfig(): AccountConfig | null`
   - `getAccountStatus()`
   - `getAdState(): { phase, endsAt, error }`
-  - `canLean(): boolean`: offline → true; no profile yet → true; else `profile.access.lean`
-- **The lean flag:** the lean batch's client flag (prediction and HUD) is fed from `canLean()` on every `PROFILE`.
+- **The lean flag:** `canLean()` stays the lean batch's (from `roomState.lean`). Menus and panels show `profile.access` instead, which is valid outside a room.
 - **Params:** `parseParams` gains `devlogin: sanitizeName(q.get('devlogin')) || null`.
 
 - [ ] **Step 1: Write the failing tests.**
   - `tests/netplay-net.test.js`:
     - `'net: hello carries the stored guest token; a welcome with guestToken stores it before NET_STATUS open'`. Use a fake storage `{ getItem, setItem }`.
-    - `'net: a storage that throws is ignored (hello without guest)'`.
+    - `'net: a storage that throws is ignored: the first hello has no guest, the minted token is kept in memory, the reconnect hello carries it, and getGuestToken returns it'`.
   - `tests/netplay-account.test.js` (fake `fetch` recording calls, the bus from `shared/events.js`, a fake `net.send`):
     - `'account: profile / progress / challenge messages update the getters and emit PROFILE / MATCH_PROGRESS / CHALLENGE_TICK, also while the app is loading'`.
     - `'account: getProgress only answers for the current result matchId'`.
@@ -203,7 +205,7 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
     - `'account: devlogin posts once after the first open, never when config.dev is false'`.
     - `'account: UI_WATCH_AD goes starting → watching (endsAt = now + minMs) → claiming → idle; a 404 says ad unlocks are coming soon'`.
     - `'account: UI_EQUIP / UI_SAVE_LOADOUT / UI_SET_READY / UI_PLAY_AGAIN send equip / saveLoadout / setReady / playAgain (playAgain with the saved loadout)'`.
-    - `'account: canLean is true offline and before any profile, then follows profile.access.lean'`.
+    - `'account: a guest token minted while storage is blocked is what UI_SIGN_IN posts'`.
   - `tests/core-params.test.js`: `devlogin=Ann` gives `'Ann'`; `devlogin=<x>` gives the cleaned name or null.
 - [ ] **Step 2: Run them and confirm they fail.**
   - Run: `node --test tests/netplay-net.test.js tests/netplay-account.test.js tests/core-params.test.js`
@@ -342,8 +344,9 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
 ### Task 4: Home
 
 **Files:**
-- Modify: `client/src/ui/shell/screenMenu.js` (layout and content), `client/src/ui/shell/menu.css`, `client/src/ui/shell/preview.js` (`VIEWS`)
+- Modify: `client/src/ui/shell/screenMenu.js` (layout and content), `client/src/ui/shell/menu.css`, `client/src/ui/shell/model.js` (`homeView`), `client/src/ui/shell/preview.js` (`VIEWS`)
 - Modify: `docs/CONTRACT.md` 9.12 (the `menu` row)
+- Test: `tests/uishell-model.test.js`
 
 **Interfaces:**
 - Consumes:
@@ -362,7 +365,12 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
     - the "Support the game" card: "Keep the servers running. Supporters get a badge and 30 days of peek & fire.", linking to `config.support` in a new tab, hidden when `''`.
   - Below 760 px of height, the strip collapses to one row of three compact cards and the support card hides first.
 - **Two clicks:** with no valid callsign, PLAY emits `UI_SET_SETTING { key: 'callsign', value: defaultCallsign() }` and plays. Private room and Join still mark the field.
-- **Without a profile** (offline, connecting): the card shows the callsign only and no strip; the banner shows when `config.google !== ''` or the status is guest.
+- **`homeView({ profile, config, status, callsign }): { strip: boolean, banner: 'signin'|'unset'|null, support: boolean, needsName: boolean }`** in `model.js` decides what shows:
+  - `strip` = a profile with daily challenges;
+  - `banner` is null for an account or without a config (offline, connecting), `'unset'` when `config.google === ''`, else `'signin'`;
+  - `support` = `!!config?.support`;
+  - `needsName` = `!sanitizeName(callsign)`.
+- **Without a profile** (offline, connecting), the card shows the callsign only.
 - **Preview scenes** (`VIEWS`):
 
 | Scene | State |
@@ -374,14 +382,18 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
 | `menu:nosignin` | `config.google ''` |
 | `menu:new`, `menu:connecting`, `menu:invalid` | kept |
 
-- [ ] **Step 1: Build the layout and wire the data.** There is no new pure logic here; Task 3's tests cover the helpers.
-- [ ] **Step 2: Run `npm test`.**
-- [ ] **Step 3: Visual check.** Shoot every `menu*` scene at both sizes. Check:
+- [ ] **Step 1: Write the failing test** `'homeView: a guest with google set gets the signin banner; google "" gives unset; an account and an offline page get none; no profile means no strip; support follows config.support; an empty callsign needs a name'` in `tests/uishell-model.test.js`.
+- [ ] **Step 2: Run it and confirm it fails.**
+  - Run: `node --test tests/uishell-model.test.js`
+  - Expected: FAIL (`homeView` is not exported).
+- [ ] **Step 3: Implement `homeView`, then build the layout and wire the data through it.**
+- [ ] **Step 4: Run the tests and `npm test`.** Mutation check: show the banner to accounts, and watch the test fail.
+- [ ] **Step 5: Visual check.** Shoot every `menu*` scene at both sizes. Check:
   - PLAY is the largest control;
   - nothing overlaps at 1366 × 657, `menu:guest` included (Review Focus 5);
   - the backdrop stays visible in the middle third;
   - the focus ring shows with `&focus=.sh-action--hero`.
-- [ ] **Step 4: Commit.** Message: `Home: player card, one dominant PLAY, private / join / practice, daily challenges, guest sign-in banner, streak flame, support card`.
+- [ ] **Step 6: Commit.** Message: `Home: player card, one dominant PLAY, private / join / practice, daily challenges, guest sign-in banner, streak flame, support card`.
 
 ### Task 5: The post-match loop
 
@@ -404,7 +416,13 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
   - `sampleTimeline(tl, progress, t): RewardsView`, where `RewardsView = { lines: Array<{ shown: boolean, value: number }>, total: number, level: number, fraction: number, bursts: number, unlocks: number, more: number, challenges: Array<{ value: number, done: boolean }>, finished: boolean }`. Counts use easeOutCubic.
   - `soundsBetween(tl, t0, t1): string[]`: the sounds of the steps starting in `(t0, t1]`.
   - `rewardsState(progress, profile, msSinceShow): 'pending'|'play'|'none'|'degraded'`. It is `'pending'` until 3000 ms with nothing, then `'none'` (or `'degraded'` when `profile.degraded`).
-  - `requeueLeft(startedAt, now): number`: ms left, clamped at 0.
+  - `createRequeue({ auto: boolean })`: the PLAY AGAIN state machine. It is pure; the screen calls it and emits `UI_PLAY_AGAIN` when told to.
+    - The returned object is `{ state: 'idle'|'counting'|'cancelled'|'sent', start(now), cancel(): boolean, press(now): boolean, tick(now): boolean, left(now): number }`.
+    - `start` begins counting only when `auto` and still `idle`.
+    - `cancel` returns true (consumed) only while `counting`; it goes to `cancelled`.
+    - `press` returns true (send) only from `idle`, `counting` or `cancelled`; it goes to `sent`.
+    - `tick` returns true (send) once, when counting reaches `REQUEUE`.
+    - `left` is the ms left, clamped at 0.
 - **The screen:**
   - **Kept:** the slam (1900 ms) and the header.
   - **Body:** the left column holds the MVP card (the MVP's player card + stats) and "Your match". The right column holds the **rewards panel**:
@@ -419,13 +437,13 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
     - **PLAY AGAIN** (`sh-post__again`): the largest control, display type, its height `calc(88 * var(--u))`;
     - Leave room;
     - a small "Lobby in N".
-  - **PLAY AGAIN rules:**
-    - In a public room it shows a countdown bar inside the button plus "Cancel". At 0 it emits `UI_PLAY_AGAIN` once.
+  - **PLAY AGAIN rules** (the server rule of core Task 9: in a public room any player's `playAgain` starts the next match for the whole room, so a Quick Play room stays together):
+    - In a public room it shows a countdown bar inside the button plus "Cancel" (`createRequeue({ auto: true })`). At 0 it emits `UI_PLAY_AGAIN` once.
     - The countdown starts when the sequence finishes or is skipped, which is after the slam. With no rewards it starts when `rewardsState` leaves `'pending'`.
     - Worst case it fires at 1.9 + 9 + 8 = 18.9 s, inside the 20 s post-match.
     - In a private room a non-host sees **READY**, then "Ready, waiting for the host". The host sees PLAY AGAIN with no countdown.
-    - A press disables the button until the app state changes.
-  - **Skips:** a click or key during the sequence jumps to `finished`. Esc during the countdown cancels it; while counting, Esc is consumed by `onEscape`.
+    - A press goes through `requeue.press`, so a second press sends nothing.
+  - **Skips:** a click or key during the sequence jumps to `finished`. Esc during the countdown cancels it: the screen's `onEscape` returns `requeue.cancel()`, so it is consumed then and does nothing otherwise.
 - **Preview scenes** (each with `uiSeek` = `end` unless stated):
 
 | Scene | State |
@@ -447,7 +465,8 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
   - `'timeline: sample at 0 shows nothing; at total it is finished and equals the final state'`.
   - `'timeline: seek to end then sample again plays no sound twice (soundsBetween over the jump is empty)'` (Review Focus 3).
   - `'timeline: no progress → empty steps, finished at once, no rewards'`; `'rewardsState: pending until 3000 ms, then none, or degraded'` (Review Focus 1).
-  - `'requeue: requeueLeft counts REQUEUE down to 0 and stays 0'`.
+  - `'requeue: counts REQUEUE down to 0, tick sends exactly once, left stays 0'`.
+  - `'requeue: press twice sends once; cancel while counting is consumed and nothing is sent at 0; cancel when idle or sent is not consumed; press after cancel sends; auto false never counts'` (Review Focus 3).
 - [ ] **Step 2: Run them and confirm they fail.**
   - Run: `node --test tests/uishell-rewards.test.js`
   - Expected: FAIL.
@@ -466,15 +485,33 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
 
 **Files:**
 - Create: `client/src/ui/shell/panelProfile.js`, `client/src/ui/shell/accessRoutes.js`, `client/src/ui/shell/profile.css`
-- Modify: `client/src/ui/shell/index.js` (`PANEL_FACTORIES.profile`, `PANEL_STATES.profile = ['menu', 'lobby', 'postmatch']`), `client/src/ui/shell/preview.js`
+- Modify: `client/src/ui/shell/index.js` (`PANEL_FACTORIES.profile`, `PANEL_STATES.profile = ['menu', 'lobby', 'postmatch']`), `client/src/ui/shell/model.js` (`routeRows`, `inviteView`), `client/src/ui/shell/preview.js`
 - Modify: `docs/CONTRACT.md` 9.12 (`openPanel` names, the `profile` panel)
+- Test: `tests/uishell-model.test.js`
 
 **Interfaces:**
 - Consumes:
   - Task 1: the getters, `UI_EQUIP`, `UI_WATCH_AD`, `UI_SIGN_OUT`, `EV.AD_STATE`.
   - Task 3: `careerRows`, `unlockState`, `accessLine`, `shareLinks`, the kit.
   - `inviteTarget` (`model.js`) for the link origin.
-- **`accessRoutes.js`:** `createAccessRoutes(ctx, shell): { el, update(profile, config, adState, nowMs) }`. Task 7's unlock panel reuses it.
+- **`model.js` helpers:**
+  - `routeRows(profile, config, adState): Array<{ id: 'signin'|'invite'|'ads'|'support'|'pass', title, detail, state: 'action'|'busy'|'disabled'|'hidden', progress: [number, number] | null }>`
+    - **Guest:**
+      - `signin` is an action;
+      - `invite` is disabled with "Sign in to get your invite link";
+      - `ads` is disabled with "Sign in first";
+      - `support` is an action, or hidden when `''`;
+      - `pass` is disabled with "Coming soon".
+    - **Account:**
+      - `signin` is hidden;
+      - `invite` is an action with progress `[block − toNext, block]`;
+      - `ads` is an action with `[watched, needed]`; it is `busy` while `adState.phase !== 'idle'`, and disabled with "Coming soon" when `!config.ads`.
+  - `inviteView(referral, origin): { url, text, pending: string[] } | null`:
+    - `url` = origin + `referral.path`;
+    - `text` = `Play ${GAME_NAME} with me: free in the browser`;
+    - `pending` lines read like "Ann: 2 of 3 matches together";
+    - it is null without a referral.
+- **`accessRoutes.js`:** `createAccessRoutes(ctx, shell): { el, update(profile, config, adState, nowMs) }`. It renders `routeRows`, and Task 7's unlock panel reuses it.
   - It shows the `accessLine` status, then the routes in this order:
     1. **Sign in with Google**, guests only: "30 days of peek & fire, free".
     2. **Invite friends**: "+30 days for every 3 friends who play 3 matches with you", with the progress `qualified mod block`/`block` and the `toNext` text.
@@ -490,24 +527,31 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
   - **Foot:** Sign out (accounts only), which emits `UI_SIGN_OUT`.
 - **Preview scenes:** `profile` (account level 37, Career), `profile:unlocks`, `profile:access` (locked account, ads available, 2 of 3 friends), `profile:ad` (watching), `profile:invite`, `profile:guest`.
 
-- [ ] **Step 1: Build `accessRoutes.js` and the panel.** The texts come from the Interfaces above.
-- [ ] **Step 2: Run `npm test`.**
-- [ ] **Step 3: Visual check.** Shoot every `profile*` scene at both sizes. Check:
+- [ ] **Step 1: Write the failing tests** in `tests/uishell-model.test.js`:
+  - `'routeRows: a guest gets signin action, invite and ads disabled, pass coming soon; an account with ads off gets ads disabled "Coming soon"; watching makes ads busy; support "" is hidden; invite progress is [block − toNext, block]'`.
+  - `'inviteView: url is origin + path, the text names GAME_NAME, pending lines read "Ann: 2 of 3 matches together", null without a referral'`.
+- [ ] **Step 2: Run them and confirm they fail.**
+  - Run: `node --test tests/uishell-model.test.js`
+  - Expected: FAIL.
+- [ ] **Step 3: Implement the helpers, `accessRoutes.js` and the panel.**
+- [ ] **Step 4: Run the tests and `npm test`.** Mutation check: leave `signin` visible for accounts, and watch the routes test fail.
+- [ ] **Step 5: Visual check.** Shoot every `profile*` scene at both sizes. Check:
   - tabs are keyboard reachable;
   - camo swatches show their tint;
   - long names ellipsize;
   - the copy button gives the "Link copied" feedback, as the lobby's does.
-- [ ] **Step 4: Commit.** Message: `Profile: career stats and weekly challenges, unlocks you can equip, peek & fire status with every unlock route, referral link with WhatsApp / X / copy`.
+- [ ] **Step 6: Commit.** Message: `Profile: career stats and weekly challenges, unlocks you can equip, peek & fire status with every unlock route, referral link with WhatsApp / X / copy`.
 
 ### Task 7: Sign-in and unlock UI, the HUD challenge toast and the lean lock card
 
 **Files:**
 - Create: `client/src/ui/shell/panelSignin.js`, `client/src/ui/shell/panelUnlock.js`
-- Create: `client/src/ui/hud/progressToast.js`, plus `client/src/ui/hud/leanLock.js` **unless** the lean batch already made the locked hint (then give that file this copy and behaviour)
+- Create: `client/src/ui/hud/progressToast.js`
 - Modify:
   - `client/src/ui/shell/index.js` (`signin` in `['menu','lobby','postmatch']`; `unlock` in `['menu','lobby','postmatch','preround','live']`)
   - `client/src/ui/shell/panelPause.js` ("Unlock peek & fire" when `!ctx.game.canLean()`)
-  - `client/src/ui/hud/index.js` (mount both)
+  - `client/src/ui/hud/hints.js` (the lean batch's `lean-locked` row: the real copy)
+  - `client/src/ui/hud/index.js` (mount the toast)
   - `client/src/ui/hud/hudStatus.css`
   - `client/src/ui/hud/preview.js` (`SCENES`)
   - `client/src/ui/shell/preview.js`
@@ -517,7 +561,7 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
 **Interfaces:**
 - Consumes:
   - Task 1: `canLean`, `getProfile`, `getAccountConfig`, `getAccountStatus`, `EV.CHALLENGE_TICK`, `EV.ACCOUNT_STATUS`.
-  - The lean batch: its `INPUT_ACTION` ids for the two leans.
+  - The lean batch: `EV.LEAN_LOCKED` and the `lean-locked` hint row.
   - Task 6: `createAccessRoutes`.
 - **The `signin` panel:**
   - Headline "Sign in with Google".
@@ -534,24 +578,26 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
   - A tick for the same id replaces it in place; others queue, one visible at a time.
   - `done` reads "Challenge complete" and plays the `complete` sound.
   - It is hidden while the scoreboard is held. It writes nothing in a steady state.
-- **The lean lock card** (`createLeanLock(parent)`):
-  - On the `INPUT_ACTION` of either lean with `down` while `!ctx.game.canLean()` and the state is `live` or `preround`, it shows for 4000 ms, re-armed by each new press.
-  - It shows "Peek & fire is locked" and one line:
-    - guest: "Sign in with Google for 30 days free";
+- **The lean lock card:** the lean batch's `lean-locked` hint row, given its real copy. It still fires on `EV.LEAN_LOCKED`, once per press.
+  - It keeps "Peek & fire is locked".
+  - The placeholder link `a.hud-hint__link` / `LEAN_UNLOCK_HREF` becomes a plain line (`span.hud-hint__sub`), because a link cannot be clicked under pointer lock:
+    - guest (`ctx.game.getProfile()?.kind !== 'account'`): "Sign in with Google for 30 days free";
     - account: "Unlock it from the pause menu: invite friends, watch ads or support the game".
+  - `LEAN_UNLOCK_HREF` is deleted, and `LEAN_LOCKED_MS` goes from 2000 to 3500 so the second line can be read.
   - It never emits `UI_OPEN_PANEL` and never touches the pointer lock.
 - **Preview scenes:**
-  - HUD: `progress`, `progress:done`, `leanlock`, `leanlock:guest`.
+  - HUD: `progress`, `progress:done`, `hints:leanlocked` (account; it exists, re-pin it), `hints:leanlocked:guest`.
   - Shell: `signin`, `signin:unset` (no client id), `signin:busy`, `unlock`, `unlock:guest`, `pause:locked`.
 
 - [ ] **Step 1: Write the failing tests** in `tests/hud-widgets.test.js`, with the existing harness:
   - `'progress toast: a tick shows label and 4/10 with the bar at 0.4; a second tick of the same id updates in place; a different id waits; done says Challenge complete; 2400 ms later it hides; steady state writes nothing'`.
-  - `'lean lock card: a lean press while canLean is false shows the card with the guest line; holding writes nothing new; a second press re-arms 4000 ms; no UI_OPEN_PANEL and no pointer-lock event is emitted; with canLean true nothing shows'` (Review Focus 4).
+  - `'lean lock card: LEAN_LOCKED shows "Peek & fire is locked" with the guest line (no link element); an account profile shows the pause-menu line; a second event re-arms LEAN_LOCKED_MS (3500); no UI_OPEN_PANEL and no UI_REQUEST_POINTER_LOCK is emitted'` (Review Focus 4).
+    - This replaces the lean batch's `'hints: a locked lean press shows … with its link …'` test.
 - [ ] **Step 2: Run them and confirm they fail.**
   - Run: `node --test tests/hud-widgets.test.js`
   - Expected: FAIL.
-- [ ] **Step 3: Implement the two panels, the two HUD widgets, the pause row and the scenes.**
-- [ ] **Step 4: Run the tests and `npm test`.** Mutation check: let the lock card open the `unlock` panel, and watch the test fail.
+- [ ] **Step 3: Implement the two panels, the toast, the hint copy, the pause row and the scenes.**
+- [ ] **Step 4: Run the tests and `npm test`.** Mutation check: let the hint row emit `UI_OPEN_PANEL { panel: 'unlock' }`, and watch the test fail.
 - [ ] **Step 5: Visual check.** Shoot the HUD scenes at both sizes (they must not cover the crosshair or the minimap), then the shell scenes.
 - [ ] **Step 6: Commit.** Message: `Sign-in and unlock panels, pause menu unlock row, HUD challenge toast and the peek & fire lock card`.
 
@@ -564,8 +610,10 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
   - `client/src/ui/shell/screenLobby.js` (READY for non-hosts; "N of M ready" for the host; the camo in the kit block)
   - `client/src/ui/shell/panelLoadout.js` (slot tabs, camo row)
   - `client/src/ui/shell/loadout.css`
+  - `client/src/ui/shell/model.js` (`readySummary`, `slotStates`)
   - `client/src/ui/shell/preview.js`
 - Modify: `docs/CONTRACT.md` 9.12 (the lobby and loadout rows)
+- Test: `tests/uishell-model.test.js`
 
 **Interfaces:**
 - Consumes:
@@ -580,14 +628,21 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
   - a ready check (`.sh-roster__ready.is-ready`);
   - the kit label, the ping and the kick button, as today.
   - The rebuild signature adds `level`, `title`, `card`, `supporter` and `ready`.
+- **`model.js` helpers:**
+  - `readySummary(players: LobbyPlayer[], hostId): string`. It counts the humans other than the host: `'4 of 6 players ready'`, or `''` when there are none.
+  - `slotStates(profile: ProfileView | null): Array<{ state: 'open'|'locked'|'held', note: string }>`, with length 3:
+    - slot 1 is always open;
+    - slots 2 and 3 are open for an account with `loadoutSlots` > their index;
+    - otherwise they are `held` with "Sign in to keep" for a guest at or past level 5 / 15;
+    - otherwise they are `locked` with "Level 5" / "Level 15".
 - **Ready:**
   - A non-host sees **Ready / Not ready** (toggle, `UI_SET_READY`) beside where START is for the host.
-  - The host's status line reads "4 of 6 players ready" (humans only).
+  - The host's status line shows `readySummary`.
 - **Loadout panel:**
   - **Slot tabs** "Slot 1", "Slot 2", "Slot 3":
     - a locked tab shows "Level 5" / "Level 15", or "Sign in to keep" for a guest who reached that level;
     - selecting an unlocked tab applies `profile.loadouts[slot]` through `UI_SET_LOADOUT`;
-    - every change while a slot is selected also emits `UI_SAVE_LOADOUT { slot, loadout }`.
+    - for an account, every change while a slot is selected also emits `UI_SAVE_LOADOUT { slot, loadout }`. A guest's slot 1 is the local loadout and is never sent.
   - **Camo row:** swatches over `CAMO_TINTS` in `UNLOCKS` order.
     - owned → `UI_EQUIP { kind: 'camo', id }`;
     - locked → "Level N";
@@ -595,13 +650,19 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
   - The 3D preview passes the camo (Task 9).
 - **Preview scenes:** `lobby` (cards with levels, titles and 3 ready), `lobby:guest` (non-host, ready on), `loadout` (account level 16, slot 2 selected, crimson locked), `loadout:guest`.
 
-- [ ] **Step 1: Build it.**
-- [ ] **Step 2: Run `npm test`.** The existing roster-focus behaviour keeps working: focus survives a rebuild.
-- [ ] **Step 3: Visual check.** Shoot `lobby`, `lobby:guest`, `lobby:ffa`, `loadout` and `loadout:guest` at both sizes. Check:
+- [ ] **Step 1: Write the failing tests** in `tests/uishell-model.test.js`:
+  - `'readySummary: counts humans other than the host; bots never count; nobody else is ""'`.
+  - `'slotStates: account level 4 → open, locked Level 5, locked Level 15; account level 16 → three open; guest level 6 → open, held Sign in to keep, locked Level 15'`.
+- [ ] **Step 2: Run them and confirm they fail.**
+  - Run: `node --test tests/uishell-model.test.js`
+  - Expected: FAIL.
+- [ ] **Step 3: Implement the helpers, the roster cards, ready, the slot tabs and the camo row.**
+- [ ] **Step 4: Run the tests and `npm test`.** The existing roster-focus behaviour keeps working: focus survives a rebuild. Mutation check: count the host in `readySummary`, and watch the test fail.
+- [ ] **Step 5: Visual check.** Shoot `lobby`, `lobby:guest`, `lobby:ffa`, `loadout` and `loadout:guest` at both sizes. Check:
   - 12 rows still fit without scrolling at 1920 × 1080, and scroll inside the panel at 1366 × 657;
   - badges align;
   - ready checks read at a glance.
-- [ ] **Step 4: Commit.** Message: `Lobby cards with level badges, titles and ready state; loadout slots unlocked at 5 and 15; camo picker`.
+- [ ] **Step 6: Commit.** Message: `Lobby cards with level badges, titles and ready state; loadout slots unlocked at 5 and 15; camo picker`.
 
 ### Task 9: Camo tints on the weapon models
 
@@ -654,7 +715,7 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
     - `profile`, `profile:unlocks`, `profile:access`, `profile:ad`, `profile:invite`, `profile:guest`
     - `signin`, `signin:unset`, `signin:busy`, `unlock`, `unlock:guest`, `pause:locked`
     - `lobby`, `lobby:guest`, `lobby:ffa`, `loadout`, `loadout:guest`
-  - `hud:` scenes: `progress`, `progress:done`, `leanlock`, `leanlock:guest`.
+  - `hud:` scenes: `progress`, `progress:done`, `hints:leanlocked`, `hints:leanlocked:guest`.
 
   Add `&bg=sky` for the menu scenes, and again check `prefers-reduced-motion` for `postmatch:mid` (Chromium flag `--force-prefers-reduced-motion`), which must equal `postmatch`.
 - [ ] **Step 3: Play the loop end to end.**
@@ -663,7 +724,7 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
     1. Waits for `ctx.game.getProfile()?.kind === 'account'`.
     2. Emits `UI_CREATE_ROOM { name: 'Tester', settings: { mode: 'tdm', scoreLimit: 25, timeLimit: 5, botCount: 5, isPublic: true } }`, then `UI_START_MATCH`, through `window.__bl.ctx.events`.
     3. Waits for `ctx.app.getState() === 'postmatch'` and a non-null `ctx.game.getProgress()`.
-    4. Waits until the state leaves `postmatch` for `loading`: the 8 s requeue of a public room's host.
+    4. Waits until the state leaves `postmatch` for `loading`: the 8 s requeue of a public room.
   - The eval then returns the JSON `{ errors, progress, profile, states }`.
   - Shoot one more PNG while the post-match screen is up.
   - Expected:
