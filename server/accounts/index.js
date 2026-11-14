@@ -290,7 +290,8 @@ export function createAccounts({
       const score = scoreMatch({ row, tally, wallMs: report.wallMs, challenges });
       const counted = !!tally.counted;
       // Ruling A1: a bots-only match is a career match, never one of a guest's lean matches.
-      const withPeople = counted && !tally.botsOnly;
+      // A4 (widened): a player's first counted matches count for the lean matches even with bots only.
+      const withPeople = counted && (!tally.botsOnly || score.exempt);
       const xpAfter = row.xp + score.xpGain;
       const heldAfter = row.heldXp + score.heldGain;
       if (!dry) store.updateProfile(row.id, {

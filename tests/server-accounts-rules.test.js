@@ -100,7 +100,7 @@ test('scoreMatch: a bots-only match pays x0.25 and never counts for first-of-day
   assert.deepEqual(r.challengeUpdates, []);
 });
 
-test('scoreMatch: a player\'s first BOTS_ONLY_EXEMPT_MATCHES counted matches are exempt from the bots-only x0.25, and still never count for first-of-day or challenges (ruling A4)', () => {
+test('scoreMatch: a player\'s first BOTS_ONLY_EXEMPT_MATCHES counted matches lift every bots-only exclusion: full XP, first-of-day, the streak bonus and challenges (ruling A4, widened)', () => {
   assert.equal(BOTS_ONLY_EXEMPT_MATCHES, 3);
   const today = utcDay(NOV14_NOON);
   const def = byId('d_kills');
@@ -111,11 +111,20 @@ test('scoreMatch: a player\'s first BOTS_ONLY_EXEMPT_MATCHES counted matches are
   for (const matches of [0, 1, 2]) {
     const r = play(matches);
     assert.equal(r.xpFactor, 1, `counted match ${matches + 1}`);
-    assert.deepEqual(r.lines.map((l) => [l.key, l.xp]), [['kills', 1200], ['assists', 120], ['win', 500], ['complete', 250]]);
-    assert.equal(r.firstOfDay, false);
-    assert.deepEqual(r.challengeUpdates, []);
+    assert.equal(r.exempt, true);
+    assert.deepEqual(r.lines.map((l) => [l.key, l.xp]), [['kills', 1200], ['assists', 120], ['win', 500], ['complete', 250], ['firstOfDay', 750], ['challenge', 600]]);
+    assert.equal(r.firstOfDay, true);
+    assert.equal(r.lastMatchDay, today);
+    assert.deepEqual(r.challengeUpdates.map((u) => [u.after, u.completedNow]), [[25, true]]);
   }
-  assert.equal(play(3).xpFactor, 0.25, 'the 4th counted match pays x0.25');
+  const fourth = play(3);
+  assert.equal(fourth.xpFactor, 0.25, 'the 4th counted match pays x0.25');
+  assert.equal(fourth.exempt, false);
+  assert.equal(fourth.firstOfDay, false);
+  assert.deepEqual(fourth.challengeUpdates, []);
+  // The pin: a new player's first counted match, lost with 0 kills against bots only, crosses level 2.
+  const lost = scoreMatch({ row: row({ kind: 'guest', matches: 0, lastMatchDay: -1, streakDays: 1 }), tally: tally({ kills: 0, won: false, botsOnly: true }), wallMs: NOV14_NOON, challenges: [] });
+  assert.ok(lost.xpGain >= 800, `${lost.xpGain} XP reaches level 2`);
   assert.equal(play(0, false).xpFactor, 0.25, 'an uncounted match is not one of the three');
   assert.equal(scoreMatch({ row: row(), tally: tally({ kills: 1 }), wallMs: NOV14_NOON, challenges: [] }).xpFactor, 1, 'a match with people pays in full');
 });

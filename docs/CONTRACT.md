@@ -1511,7 +1511,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
- * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25 after its first 3 counted matches (A4), never counts for first-of-day, challenges, lean or referrals
+ * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day, challenges or lean count, except in its first 3 counted matches (A4); never counts for referrals
  */
 /**
  * One line of the post-match XP breakdown.
@@ -2941,17 +2941,21 @@ before the end is not in the report and gets nothing.
 
 **Bots only (rulings A1, A4, A5).** A bots-only match (other people with the player for less than
 half of its live time, A5) pays every line × 0.25 (`BOTS_ONLY_XP_FACTOR`, rounded;
-`MatchProgress.xpFactor` says which), except a player's first `BOTS_ONLY_EXEMPT_MATCHES` (3) counted
-matches, which pay in full (A4). Either way it never counts for first-of-day, the streak bonus,
-challenges (no live ticks either while the player is alone), the guest's lean matches
-(`humanMatches`) or referral shared matches. It still adds to the career stats and to `matches`.
+`MatchProgress.xpFactor` says which) and never counts for first-of-day, the streak bonus,
+challenges or the guest's lean matches (`humanMatches`). A player's first `BOTS_ONLY_EXEMPT_MATCHES`
+(3) counted matches lift every one of those exclusions (A4, widened): full XP, first-of-day, the
+streak bonus, challenges and the lean count, so a new player's first Quick Play, lost with no kill,
+still pays 250 + 750 and pops level 2. A bots-only match never counts for referral shared matches,
+exempt or not. It always adds to the career stats and to `matches`.
 
 **Challenges.** Three daily and two weekly per player, drawn from `CHALLENGES` by a generator seeded
 with `<profileId>|<periodKey>` (`d<YYYY-MM-DD>`, `w<Monday's date>`), so nothing is stored before the
 first progress. `sum` challenges add each match's value, `max` ones keep the best single match;
 progress stops at the target. During a match, a kill or an assist that moves one of a human's
 active challenges sends it `challenge { tick }` (`server/accounts/live.js`; display only, nothing is
-stored before the end).
+stored before the end), but only while the match so far qualifies under A5 (`qualifiesNow`: other
+humans had a body for at least half of the player's live time so far; before the first sample,
+whether one has a body now). A match that is bots-only from the start shows no toast.
 
 **Peek & fire access** (`server/accounts/entitlements.js`).
 - `leanOpen(row, wallMs)`: no row (degraded) → yes; a guest → `humanMatches < GUEST_LEAN_MATCHES` (3:

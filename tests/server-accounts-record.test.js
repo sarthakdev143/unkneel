@@ -299,6 +299,56 @@ test('live and record: alone with bots, kills tick nothing and the match pays x0
   assert.equal(h.room.settings.isPublic, false);
 });
 
+test('record: a new guest\'s first counted match, lost with 0 kills against bots only, levels up to 2 and is one of its lean matches (ruling A4, widened)', async () => {
+  const { t, h } = await setup({ humans: 1, settings: { botCount: 3, mode: 'ffa' } });
+  const [a] = h.clients;
+  const bot = [...h.match.players.values()].find((p) => p.brain);
+  killPlayer(h.match, h.player(a), bot.id, 'kr7', false, 0, 0, 0); // the bot wins, a has no kill
+  age(h, 130000);
+  await finish(h);
+  const p = progressOf(a);
+  assert.equal(p.botsOnly, true);
+  assert.equal(p.counted, true);
+  assert.equal(p.xpFactor, 1);
+  assert.deepEqual(p.lines.map((l) => l.key), ['complete', 'firstOfDay']);
+  assert.equal(p.levelBefore, 1);
+  assert.equal(p.levelAfter, 2, 'the level pop after match one');
+  assert.equal(row(t, a).humanMatches, 1, 'one of the guest\'s three lean matches');
+});
+
+test('live: a toast shows only while other humans have been there for at least half of the player\'s live time so far; a bots-only match from the start shows none (A5)', async () => {
+  const def = CHALLENGE_BY_ID.d_kills;
+  const liveOf = (base = 0) => [{ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, base }];
+  const { h: solo } = await setup({ humans: 1, settings: { botCount: 3, mode: 'ffa' } });
+  const [s] = solo.clients;
+  solo.player(s).live = liveOf();
+  solo.run(2);
+  const bot = [...solo.match.players.values()].find((p) => p.brain && p.state.alive);
+  killPlayer(solo.match, bot, s.id, 'kr7', false, 0, 0, 0);
+  solo.drain();
+  assert.deepEqual(s.ticks, [], 'bots only from the start: no toast');
+
+  // Alone with bots for a while, then somebody joins: company NOW, but not for half of the time so far.
+  const { h } = await setup({ humans: 1, settings: { botCount: 2, mode: 'ffa' } });
+  const [a] = h.clients;
+  const pa = h.player(a);
+  pa.live = liveOf();
+  Object.assign(pa, { liveMs: 0, companyMs: 0 });
+  h.run(6);
+  h.join('Latecomer');
+  h.run(1.2);
+  const target = () => [...h.match.players.values()].find((p) => p.brain && p.state.alive);
+  killPlayer(h.match, target(), a.id, 'kr7', false, 0, 0, 0);
+  h.drain();
+  assert.ok(pa.companyMs > 0 && pa.companyMs * 2 < pa.liveMs, `${pa.companyMs} / ${pa.liveMs}`);
+  assert.deepEqual(a.ticks, [], 'another human is here now, but not for half of the match so far: no toast');
+  h.run(8);
+  assert.ok(pa.companyMs * 2 >= pa.liveMs, `${pa.companyMs} / ${pa.liveMs}`);
+  killPlayer(h.match, target(), a.id, 'kr7', false, 0, 0, 0);
+  h.drain();
+  assert.equal(a.ticks.length, 1, 'once the match qualifies: a toast');
+});
+
 test('record: one person on two sockets in the same match is recorded once (one match, one lean match, one set of XP); both sockets get the progress', async () => {
   const { t, h } = await setup({ humans: 3 });
   const [a, b, c] = h.clients;

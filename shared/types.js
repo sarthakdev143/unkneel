@@ -1146,7 +1146,7 @@
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
- * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25 after its first 3 counted matches (A4), never counts for first-of-day, challenges, lean or referrals
+ * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day, challenges or lean count, except in its first 3 counted matches (A4); never counts for referrals
  */
 /**
  * One line of the post-match XP breakdown.

@@ -29,9 +29,9 @@ export const COUNTED_MATCH_MIN_MS = 120000;
  */
 export const BOTS_ONLY_XP_FACTOR = 0.25;
 /**
- * A player's first counted matches pay in full even with bots only (ruling A4: a new player's
- * first Quick Play, which bots fill, must fill the XP bar). They still never count for first-of-day,
- * challenges, the guest's lean matches or referrals.
+ * A player's first counted matches count in full even with bots only (ruling A4, widened: a new
+ * player's first Quick Play, which bots fill, must fill the XP bar and pop a level): full XP,
+ * first-of-day, the streak bonus, challenges and the guest's lean matches. Never referrals.
  */
 export const BOTS_ONLY_EXEMPT_MATCHES = 3;
 
@@ -168,7 +168,7 @@ export function advance(def, before, value) {
  * @param {{row: {kind: string, lastMatchDay: number, streakDays: number, matches?: number}, tally: MatchTally, wallMs: number,
  *   challenges: Array<{def: ChallengeDef, periodKey: string, progress: number, done: boolean}>}} input
  *   wallMs = the END of the match: it picks the day and the challenge periods
- * @returns {{lines: XpLine[], xpGain: number, heldGain: number, xpFactor: number, firstOfDay: boolean, lastMatchDay: number,
+ * @returns {{lines: XpLine[], xpGain: number, heldGain: number, xpFactor: number, exempt: boolean, firstOfDay: boolean, lastMatchDay: number,
  *   challengeUpdates: Array<{def: ChallengeDef, periodKey: string, before: number, after: number, done: boolean, completedNow: boolean}>}}
  */
 export function scoreMatch({ row, tally, wallMs, challenges }) {
@@ -176,7 +176,9 @@ export function scoreMatch({ row, tally, wallMs, challenges }) {
   const botsOnly = !!tally.botsOnly;
   // Ruling A4: the first counted matches pay in full, bots only or not.
   const exempt = tally.counted && (row.matches || 0) < BOTS_ONLY_EXEMPT_MATCHES;
-  const xpFactor = botsOnly && !exempt ? BOTS_ONLY_XP_FACTOR : 1;
+  // Ruling A4 (widened): those matches lift every bots-only exclusion (referrals excepted, elsewhere).
+  const excluded = botsOnly && !exempt;
+  const xpFactor = excluded ? BOTS_ONLY_XP_FACTOR : 1;
   const scale = (xp) => (xpFactor === 1 ? xp : Math.round(xp * xpFactor));
   const guest = row.kind === 'guest';
   /** @type {XpLine[]} */
@@ -188,13 +190,13 @@ export function scoreMatch({ row, tally, wallMs, challenges }) {
   add('assists', 'Assists', tally.assists, scale(tally.assists * XP.ASSIST));
   if (tally.counted && tally.won) add('win', 'Victory', 1, scale(XP.WIN));
   if (tally.counted) add('complete', 'Match complete', 1, scale(XP.COMPLETE));
-  const firstOfDay = tally.counted && !botsOnly && row.lastMatchDay !== today;
+  const firstOfDay = tally.counted && !excluded && row.lastMatchDay !== today;
   if (firstOfDay) {
     add('firstOfDay', 'First match of the day', 1, XP.FIRST_OF_DAY);
     add('streak', `Streak day ${row.streakDays}`, row.streakDays, streakBonus(row.streakDays));
   }
   const challengeUpdates = [];
-  if (!botsOnly) {
+  if (!excluded) {
     for (const c of challenges) {
       const before = Math.min(c.progress, c.def.target);
       const after = c.done ? before : advance(c.def, before, metricValue(c.def.metric, tally));
@@ -210,5 +212,5 @@ export function scoreMatch({ row, tally, wallMs, challenges }) {
     if (l.held) heldGain += l.xp;
     else xpGain += l.xp;
   }
-  return { lines, xpGain, heldGain, xpFactor, firstOfDay, lastMatchDay: tally.counted && !botsOnly ? today : row.lastMatchDay, challengeUpdates };
+  return { lines, xpGain, heldGain, xpFactor, exempt: botsOnly && exempt, firstOfDay, lastMatchDay: tally.counted && !excluded ? today : row.lastMatchDay, challengeUpdates };
 }
