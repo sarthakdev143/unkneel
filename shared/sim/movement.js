@@ -9,7 +9,7 @@
 import { BUTTON, LEAN_BUTTONS, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND, RAY, SOLID } from '../constants.js';
 import { heldGunDef } from '../playerState.js';
 import { moveSpeed, fallDamage } from '../ballistics.js';
-import { hullHeight } from '../pose.js';
+import { hullHeight, eyeHeight, leanOffset } from '../pose.js';
 import { detSinCos } from '../math.js';
 import { createMoveResult } from './world.js';
 import { isMeleeSwinging } from './weaponSim.js';
@@ -35,6 +35,10 @@ const SLIDE_STOP_SPEED = 1;
 const FOOTSTEP_MIN_SPEED = 1;
 /** Sideways inset of the head-clearance test: absorbs float noise on a hull that touches a wall. */
 const CLEARANCE_INSET = 1e-9;
+/** The lean's wall clamp (CONTRACT 5.2 rule 14): samples along the path, then halvings. */
+const LEAN_SWEEP_STEPS = 8;
+const LEAN_SWEEP_BISECT = 6;
+const _leanOff = { x: 0, y: 0, z: 0 };
 
 const MANTLE_PROBE_H = MOVE.MANTLE_PROBE_H;
 const MANTLE_MIN_AIR = MOVE.MANTLE_MIN_AIR;
@@ -236,6 +240,60 @@ function stepLean(state, dir, world, dt) {
     const shrunk = mag - dt / MOVE.LEAN_OUT_TIME;
     state.lean = shrunk > TIMER_EPS ? (lean > 0 ? shrunk : -shrunk) : 0;
   }
+  // The wall clamp runs on every tick with a lean, every path included: turning, crouching or
+  // walking into a wall shortens it on that very tick.
+  if (state.lean !== 0) state.lean = clampLean(state, world, state.lean);
+}
+
+/** Is the head box at progress `p` along the lean path clear? Its centre is exactly getEyePos's. */
+function headClear(state, world, eyeY, p) {
+  leanOffset(_leanOff, state.yaw, p);
+  const h = MOVE.LEAN_HEAD_HALF - CLEARANCE_INSET;
+  const x = state.x + _leanOff.x;
+  const y = eyeY + _leanOff.y;
+  const z = state.z + _leanOff.z;
+  return !world.overlapBox(x - h, y - h, z - h, x + h, y + h, z + h);
+}
+
+/**
+ * The wall clamp of a lean (CONTRACT 5.2 rule 14): the largest progress p (same sign as `lean`,
+ * |p| <= |lean|) whose head box (a cube of half LEAN_HEAD_HALF, centred on the eye that
+ * getEyePos computes for p) was tested clear. A head box swept from the unleaned eye: when the
+ * box enclosing both ends is clear the lean stands (open ground costs one overlapBox); else
+ * LEAN_SWEEP_STEPS samples spaced in progress, and LEAN_SWEEP_BISECT halvings between the last
+ * clear sample and the first blocked one. The stored value is always one that was tested.
+ * @param {PlayerState} state @param {CollisionWorld} world @param {number} lean
+ * @returns {number}
+ */
+function clampLean(state, world, lean) {
+  const h = MOVE.LEAN_HEAD_HALF - CLEARANCE_INSET;
+  const eyeY = state.y + eyeHeight(state.crouchT);
+  leanOffset(_leanOff, state.yaw, lean);
+  const ox = _leanOff.x;
+  const oy = _leanOff.y;
+  const oz = _leanOff.z;
+  const x0 = state.x + (ox < 0 ? ox : 0) - h;
+  const x1 = state.x + (ox > 0 ? ox : 0) + h;
+  const y0 = eyeY + (oy < 0 ? oy : 0) - h;
+  const y1 = eyeY + (oy > 0 ? oy : 0) + h;
+  const z0 = state.z + (oz < 0 ? oz : 0) - h;
+  const z1 = state.z + (oz > 0 ? oz : 0) + h;
+  if (!world.overlapBox(x0, y0, z0, x1, y1, z1)) return lean;
+  if (!headClear(state, world, eyeY, 0)) return 0;
+  let lo = 0;
+  for (let k = 1; k <= LEAN_SWEEP_STEPS; k++) {
+    let p = (lean * k) / LEAN_SWEEP_STEPS;
+    if (!headClear(state, world, eyeY, p)) {
+      for (let i = 0; i < LEAN_SWEEP_BISECT; i++) {
+        const mid = (lo + p) / 2;
+        if (headClear(state, world, eyeY, mid)) lo = mid;
+        else p = mid;
+      }
+      return lo;
+    }
+    lo = p;
+  }
+  return lean;
 }
 
 /**

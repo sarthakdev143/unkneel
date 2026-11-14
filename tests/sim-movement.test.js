@@ -15,6 +15,7 @@ import { surfaceIndex } from '../shared/materials.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { yawFromDir } from '../shared/math.js';
 import { simStatus } from '../shared/simStatus.js';
+import { leanAmount } from '../shared/pose.js';
 
 const st = simStatus();
 const skip = st.world && st.movement ? false : `placeholder sim: ${st.placeholders.join(', ')}`;
@@ -1570,4 +1571,91 @@ test('lean: death, respawn and the server idle step leave no lean', { skip }, ()
   s.lean = -1;
   resetForSpawn(s, 0, 0, 0, 0, KR7);
   assert.equal(s.lean, 0, 'spawn');
+});
+
+// ------------------------------------------------------- lean: the wall clamp ---
+/** The head box at the eye of `s` (half LEAN_HEAD_HALF − inset) overlaps a solid. */
+function headInWall(world, s, inset = 1e-7) {
+  const e = getEyePos({ x: 0, y: 0, z: 0 }, s);
+  const h = MOVE.LEAN_HEAD_HALF - inset;
+  return world.overlapBox(e.x - h, e.y - h, e.z - h, e.x + h, e.y + h, e.z + h);
+}
+
+test('lean: a wall cuts the lean short where the head box meets it, and it grows back once clear', { skip }, () => {
+  // Facing EAST the right vector is +Z; the wall face is 5 cm past the hull.
+  const world = arena((b) => b.box([-2, 0, 0.4], [2, 3, 0.6], 'concrete'));
+  const lo = 0.4 - MOVE.LEAN_HEAD_HALF - 0.003;
+  const hi = 0.4 - MOVE.LEAN_HEAD_HALF + 1e-9;
+  for (const stance of [0, CROUCH]) {
+    const a = leanActor(world);
+    const zs = [];
+    a.step(stance | LEAN_RIGHT, 20, (out, s) => zs.push(eyeOffset(s).z));
+    assert.ok(a.state.lean > 0 && a.state.lean < 1, `cut short (stance ${stance}): ${a.state.lean}`);
+    const z = eyeOffset(a.state).z;
+    assert.ok(z >= lo && z <= hi, `the head box stops at the wall (stance ${stance}): eye z offset ${z}`);
+    for (let i = zs.length - 5; i < zs.length; i++) assert.ok(Math.abs(zs[i] - zs[i - 1]) < 0.003, `steady against the wall: ${zs[i - 1]} -> ${zs[i]}`);
+    assert.ok(!headInWall(world, a.state));
+  }
+  // The open side leans fully; strafing away from the wall lets a right lean grow back to full.
+  const a = leanActor(world);
+  a.step(LEAN_LEFT, 12);
+  assert.equal(a.state.lean, -1);
+  let full = false;
+  for (let i = 0; i < 120 && !full; i++) {
+    const prev = a.state.lean;
+    a.step(LEFT | LEAN_RIGHT, 1);
+    assert.ok(Math.abs(a.state.lean) - Math.abs(prev) <= DT / MOVE.LEAN_IN_TIME + 1e-12, `never faster than the blend: ${prev} -> ${a.state.lean}`);
+    assert.ok(!headInWall(world, a.state));
+    full = a.state.lean === 1;
+  }
+  assert.ok(full, 'clear of the wall, the lean is full again');
+});
+
+test('lean: the sweep stops at a pillar the leaned head box alone would miss', { skip }, () => {
+  // Right ≈ (0.707, 0, 0.707). The full-lean head box starts at z 0.1187 and the hull ends at x 0.35,
+  // so both miss this pillar, but the head crosses it at about 78% of the offset.
+  const world = arena((b) => b.box([0.36, 0, 0.06], [0.4, 2.5, 0.1], 'concrete'));
+  const a = leanActor(world, 0, 0, 0, -Math.PI / 4);
+  a.step(LEAN_RIGHT, 20);
+  const amount = leanAmount(a.state.lean);
+  assert.ok(amount >= 0.77 && amount <= 0.79, `stopped at the pillar: leanAmount ${amount}`);
+  assert.ok(!headInWall(world, a.state), 'the stored lean was tested clear');
+  // A blend creeps up on the pillar a step at a time; a turn brings the whole path onto it in one tick.
+  // From a full lean the other way (yaw π/2: right is −Z), the sweep, not the end box, stops it.
+  const b = leanActor(world, 0, 0, 0, Math.PI / 2);
+  b.step(LEAN_RIGHT, 12);
+  assert.equal(b.state.lean, 1);
+  b.cmd.yaw = -Math.PI / 4;
+  b.step(LEAN_RIGHT, 1);
+  const turned = leanAmount(b.state.lean);
+  assert.ok(turned >= 0.77 && turned <= 0.79, `turned onto the pillar: leanAmount ${turned}`);
+  assert.ok(!headInWall(world, b.state));
+});
+
+test('lean: crouched in a 1.3 m crawl space the lean still works', { skip }, () => {
+  const world = arena((b) => b.box([5, 1.3, -2], [9, 3, 2], 'concrete'));
+  const a = actor(world, 2, 0, 0);
+  a.step(FORWARD | CROUCH, 150);
+  assert.ok(a.state.x > 6 && a.state.x < 8.5 && !canStand(a.state, world), `inside the crawl space (x ${a.state.x})`);
+  a.step(CROUCH | LEAN_RIGHT, 12);
+  assert.equal(a.state.lean, 1, 'the crouched head box (top 1.05 + 0.15 m) fits under the 1.3 m roof');
+});
+
+test('lean: turning, crouching and strafing in a corner never put the head in a wall', { skip }, () => {
+  const world = arena((b) => {
+    b.box([0.4, 0, -2], [0.6, 3, 2], 'concrete');
+    b.box([-2, 0, 0.4], [2, 3, 0.6], 'concrete');
+  });
+  const a = leanActor(world);
+  let partial = 0;
+  for (let i = 0; i < 140; i++) {
+    a.cmd.yaw += 0.09;
+    let buttons = LEAN_RIGHT;
+    if (Math.floor(i / 15) % 2 === 1) buttons |= CROUCH;
+    if (i >= 70 && i <= 100) buttons |= RIGHT;
+    a.step(buttons, 1);
+    assert.ok(!headInWall(world, a.state), `tick ${i}: the head box is clear (lean ${a.state.lean}, yaw ${a.state.yaw}, crouchT ${a.state.crouchT})`);
+    if (Math.abs(a.state.lean) > 0 && Math.abs(a.state.lean) < 1) partial++;
+  }
+  assert.ok(partial > 0, 'the walls cut the lean short on some ticks');
 });

@@ -2041,6 +2041,21 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     again from the landing tick). In ticks: held from the centre the lean is first 1 on the 10th
     tick; released from 1 it is first exactly 0 on the 9th.
 
+    **Wall clamp** (`clampLean`, run by `stepLean` after the blend on **every tick with `lean ≠
+    0`**, on every path, not only while blending in: turning, crouching, standing or walking into
+    a wall shortens the lean on that very tick). The head box at a progress `p` is a cube of half
+    `LEAN_HEAD_HALF − 1e-9`, centred on `(x, y + eyeHeight(crouchT), z) + leanOffset(yaw, p)`,
+    tested with `world.overlapBox` and the default mask `RAY.PLAYER`. With `c` the blended lean:
+    if the box enclosing the unleaned head box and the one at `c` is clear, `c` stands (open
+    ground costs one `overlapBox`); if the unleaned head box overlaps, the lean is 0; otherwise
+    `LEAN_SWEEP_STEPS` (8) samples `p = c·k/8` are tested in order, and at the first blocked one
+    `LEAN_SWEEP_BISECT` (6) halvings between it and the last clear progress keep the clear side.
+    The stored lean is the largest progress **tested clear**, bit for bit the eye `getEyePos`
+    computes, so the head box at the stored lean never overlaps a solid (the guarantee; nothing
+    stronger is claimed). Samples are at most 0.095 m of path apart (the eased slope is at most
+    2): only an obstacle thinner than that, grazed edge-on, can be stepped past, and even then the
+    stored head box is clear. It never crosses 0 and never grows the lean.
+
     **Speed and stamina.** Rule 1's `LEAN_SPEED_MULT`. Leaning spends no stamina and `winded`
     never blocks it; while a lean key blocks sprint the pool sees no sprint spend, so after
     `STAMINA_DELAY` it refills at the rest or walk rate by speed. A running tactical sprint ends

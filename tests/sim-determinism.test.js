@@ -171,6 +171,7 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
   let heldSlashes = 0;
   let maxY = 0;
   let leanTicks = 0;
+  let clampedTicks = 0;
   for (let ep = 0; ep < EPISODES; ep++) {
     const sp = spawns[ep % spawns.length];
     const s = resetForSpawn(createPlayerState(1 + (ep % 200)), sp.x, sp.y, sp.z, sp.yaw, loadoutFor(ep));
@@ -229,6 +230,18 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
       if (s.sprinting && (cmd.buttons & LEAN_BUTTONS) !== 0) assert.fail(`sprinting with a lean key held: ${where}`);
       if ((!s.onGround || s.sliding || s.mantleTimer > 0) && Math.abs(s.lean) > Math.abs(prev.lean)) assert.fail(`the lean grew in the air, a slide or a mantle (${prev.lean} -> ${s.lean}): ${where}`);
       if (Math.abs(s.lean) > 0.5) leanTicks++;
+      // The wall clamp: the leaned head box never overlaps a solid, and walls really cut leans short.
+      if (s.lean !== 0) {
+        const e = getEyePos({ x: 0, y: 0, z: 0 }, s);
+        const h = MOVE.LEAN_HEAD_HALF - TOL;
+        for (let o = 0; o < flat.length; o += 6) {
+          if (e.x - h < flat[o + 3] && e.x + h > flat[o] && e.y - h < flat[o + 4] && e.y + h > flat[o + 1] && e.z - h < flat[o + 5] && e.z + h > flat[o + 2]) {
+            assert.fail(`leaned head inside solid ${JSON.stringify(blockers[o / 6])} (lean ${s.lean}): ${where}`);
+          }
+        }
+        const held = (cmd.buttons & BUTTON.LEAN_RIGHT ? 1 : 0) - (cmd.buttons & BUTTON.LEAN_LEFT ? 1 : 0);
+        if (held === Math.sign(s.lean) && s.onGround && !s.sliding && s.mantleTimer === 0 && Math.abs(s.lean) < 1 && Math.abs(s.lean) <= Math.abs(prev.lean)) clampedTicks++;
+      }
       if (s.crouched) crouchedTicks++;
       if (out.slideStart) slides++;
       if (out.stepY > 0) stepUps++;
@@ -257,6 +270,7 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
   assert.ok(heldSlashes > 100, `slashes repeated by a held FIRE (${heldSlashes})`);
   assert.ok(maxY > 1.4, `somebody climbed something (max y ${maxY.toFixed(2)})`);
   assert.ok(leanTicks > 2000, `leaning happened (${leanTicks} ticks past half a lean)`);
+  assert.ok(clampedTicks > 0, `walls cut leans short (${clampedTicks} ticks)`);
 });
 
 test('the sim keeps PlayerState canonical: no stray fields, arrays reused, SimOut records reused', { skip }, async () => {
