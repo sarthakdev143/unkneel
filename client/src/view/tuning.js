@@ -162,6 +162,8 @@ const WEAPON = {
       cover: COVER_GRIP,
       coverMid: onCover(COVER_GRIP, 0.5),
       coverUp: onCover(COVER_GRIP, 1),
+      // Fingers hooked round the front of the cocking knob on the left wall (bulwark.js), palm back, to haul it rearward.
+      bolt: { at: [-0.008, 0.008, -0.004], fingers: [0.3, 0.1, -0.95], palm: [0.5, -0.85, 0.15] },
       // Flat of the hand on the feed tray under the raised cover, beside the feed way: laying the belt.
       tray: { side: L, node: 'gripR', contact: 'palm', at: [-0.03, 0.08, -0.29], fingers: [0.45, 0, -0.89], palm: [0, -1, 0], pose: 'flat' },
     },
