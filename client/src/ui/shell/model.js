@@ -5,6 +5,7 @@ import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAM
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
+import { sanitizeLoadout, loadoutsEqual } from '../../../../shared/loadouts.js';
 
 /**
  * UI scale for a viewport: 1 up to the 1440 x 960 design canvas, then
@@ -550,5 +551,71 @@ export function slotSaver(save, { wait = 1200, timers = { setTimeout: (fn, ms) =
       }, wait);
     },
     flush,
+    /** The change of `slot` went back to its saved copy: its pending save is not wanted. @param {number} slot */
+    drop(slot) {
+      if (!pending || pending.slot !== slot) return;
+      pending = null;
+      if (timer !== null) timers.clearTimeout(timer);
+      timer = null;
+    },
+  };
+}
+
+/**
+ * Which loadout slot an account is editing, and when a change may be saved into it (I2). One per
+ * page (the shell's): the first PROFILE of an account picks the slot whose saved loadout is the
+ * one in use; if none is, slot 1's saved loadout is put in use (the server wins over this
+ * browser); an empty slot takes the kit in use. Nothing is saved into a slot before that, so a
+ * second device never overwrites the server's slot 1 with its local kit.
+ */
+export function createSlotModel() {
+  let index = 0;
+  /** The account whose slot is known (its name), or null. */
+  let owner = null;
+  const account = (profile) => !!profile && profile.kind === 'account';
+  const saved = (profile, i) => (Array.isArray(profile.loadouts) && profile.loadouts[i] ? sanitizeLoadout(profile.loadouts[i]) : null);
+  const open = (profile, i) => slotStates(profile)[i]?.state === 'open';
+  return {
+    get index() {
+      return index;
+    },
+    /**
+     * Each PROFILE, and the loadout panel's show. Only the first one of an account does anything.
+     * @param {any} profile @param {any} inUse the loadout in use on this browser
+     * @returns {import('../../../../shared/types.js').Loadout|null} a saved loadout to put in use
+     */
+    sync(profile, inUse) {
+      if (!account(profile)) {
+        owner = null;
+        index = 0;
+        return null;
+      }
+      if (owner === profile.name) return null;
+      owner = profile.name;
+      const cur = sanitizeLoadout(inUse);
+      for (let i = 0; i < SLOT_LEVELS.length; i++) {
+        if (open(profile, i) && loadoutsEqual(saved(profile, i), cur)) {
+          index = i;
+          return null;
+        }
+      }
+      index = 0;
+      return saved(profile, 0);
+    },
+    /**
+     * A slot tab.
+     * @returns {{apply: import('../../../../shared/types.js').Loadout|null}|null} null = refused
+     */
+    pick(i, profile) {
+      if (!account(profile) || !open(profile, i) || i === index) return null;
+      index = i;
+      owner = profile.name;
+      return { apply: saved(profile, i) };
+    },
+    /** May this loadout be saved into the slot (an account's known, open slot, and a real change)? */
+    shouldSave(profile, loadout) {
+      if (!account(profile) || owner !== profile.name || !open(profile, index)) return false;
+      return !loadoutsEqual(saved(profile, index), sanitizeLoadout(loadout));
+    },
   };
 }

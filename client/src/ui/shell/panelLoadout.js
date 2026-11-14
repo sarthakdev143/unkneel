@@ -17,7 +17,7 @@ import { h, icon, setText, setClass } from './dom.js';
 import { button } from './controls.js';
 import { kicker, hint } from './frame.js';
 import { weaponGlyph } from './glyphs.js';
-import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, slotSaver } from './model.js';
+import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, slotSaver, createSlotModel } from './model.js';
 import { hexColor } from './progressKit.js';
 
 const CAMOS = UNLOCKS.filter((u) => u.kind === 'camo');
@@ -234,9 +234,9 @@ export function createLoadoutPanel(ctx, shell) {
 
   // ------------------------------------------------- slots and camo (accounts) ---
   // Loadout slots: 1 always, 2 at level 5, 3 at level 15. An account's slots live on the server
-  // (UI_SAVE_LOADOUT); a guest's one slot is the loadout kept on this browser.
-  let slotIndex = 0;
-  let applying = false;
+  // (UI_SAVE_LOADOUT); a guest's one slot is the loadout kept on this browser. Which slot is being
+  // edited, and whether a change may be saved into it, is the shell's slot model (I2).
+  const slots = shell.loadoutSlots || createSlotModel();
   // One save per burst of changes: the server allows 6 account writes per 3 s.
   const saver = slotSaver((slot, loadout) => ctx.events.emit(EV.UI_SAVE_LOADOUT, { slot, loadout }));
   const slotTabs = [0, 1, 2].map((i) => {
@@ -258,17 +258,17 @@ export function createLoadoutPanel(ctx, shell) {
     h('div.sh-loadout__acctgroup.sh-loadout__acctgroup--camo', null, [h('span.bl-label', null, ['Camo ', camoName]), camoRow]),
   ]);
 
+  /** Put a slot's saved loadout in use (not a change to save: it is the saved copy). */
+  function applySaved(loadout) {
+    if (loadout) ctx.events.emit(EV.UI_SET_LOADOUT, { loadout: { ...loadout } });
+  }
+
   function pickSlot(i) {
     const profile = ctx.game?.getProfile?.() || null;
-    if (slotStates(profile)[i].state !== 'open' || i === slotIndex) return;
     saver.flush();
-    slotIndex = i;
-    const saved = profile && profile.kind === 'account' ? profile.loadouts[i] : null;
-    if (saved) {
-      applying = true;
-      ctx.events.emit(EV.UI_SET_LOADOUT, { loadout: { ...saved } });
-      applying = false;
-    }
+    const picked = slots.pick(i, profile);
+    if (!picked) return;
+    applySaved(picked.apply);
     paintAccount();
   }
 
@@ -282,8 +282,8 @@ export function createLoadoutPanel(ctx, shell) {
     const states = slotStates(profile);
     slotTabs.forEach((t, i) => {
       const st = states[i];
-      setClass(t.b, 'is-active', i === slotIndex);
-      t.b.setAttribute('aria-selected', String(i === slotIndex));
+      setClass(t.b, 'is-active', i === slots.index);
+      t.b.setAttribute('aria-selected', String(i === slots.index));
       t.b.disabled = st.state !== 'open';
       setClass(t.b, 'is-held', st.state === 'held');
       setText(t.note, st.note);
@@ -355,9 +355,11 @@ export function createLoadoutPanel(ctx, shell) {
   });
   const off = ctx.events.on(EV.LOADOUT_CHANGED, (p) => {
     pending = !!p.pending;
-    // An account's change goes into the slot being edited (a guest's slot 1 is never sent).
+    // An account's change goes into the slot being edited, once that slot is known (a guest's
+    // slot 1 is never sent); back to the saved copy, nothing is saved.
     const profile = ctx.game?.getProfile?.();
-    if (!applying && profile && profile.kind === 'account' && slotStates(profile)[slotIndex].state === 'open') saver.change(slotIndex, p.loadout);
+    if (slots.shouldSave(profile, p.loadout)) saver.change(slots.index, p.loadout);
+    else saver.drop(slots.index);
     if (!mounted) return;
     paintEquipped();
     // A preset may have replaced the slot being looked at.
@@ -374,6 +376,8 @@ export function createLoadoutPanel(ctx, shell) {
       shown = '';
       modelFor = '';
       lastSlot = 'primary';
+      // A profile the shell has not synced yet (a test, the viewer): the slot is picked now.
+      applySaved(slots.sync(ctx.game?.getProfile?.() || null, current()));
       const overMatch = !!ctx.app?.isInMatch?.();
       viaEngine = !overMatch && typeof ctx.engine?.setPreview === 'function';
       setClass(el, 'sh-loadout--match', overMatch);
@@ -403,6 +407,7 @@ export function createLoadoutPanel(ctx, shell) {
       stage = null;
     },
     dispose() {
+      saver.flush();
       off();
       offProfile();
       clearTimeout(inspectTimer);

@@ -49,6 +49,7 @@ import {
   readySummary,
   slotStates,
   slotSaver,
+  createSlotModel,
 } from '../client/src/ui/shell/model.js';
 import { sanitizeName } from '../shared/protocol.js';
 import { NAME_MAX, GAME_NAME } from '../shared/constants.js';
@@ -586,4 +587,73 @@ test('slotSaver: changes in a burst save once (the last), a slot switch or a flu
   assert.deepEqual(saved.at(-1), [2, 'kr7'], 'a change for another slot first saves the pending one');
   run();
   assert.deepEqual(saved.at(-1), [0, 'p9']);
+});
+
+// I2: which loadout slot an account edits, and when a change may be saved into it.
+const KIT_A = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
+const KIT_B = { primary: 'longbow', secondary: 'p9', tactical: 'smoke' };
+const KIT_C = { primary: 'kr7', secondary: 'p9', tactical: 'smoke' };
+const acct = (loadouts, o = {}) => ({ kind: 'account', name: 'Vik', level: 20, loadoutSlots: 3, loadouts, ...o });
+
+test('slot model (I2): reload with slot 2 in use, then edit: the edit goes into slot 2, never over slot 1', () => {
+  const slots = createSlotModel();
+  const profile = acct([KIT_A, KIT_B]);
+  assert.equal(slots.shouldSave(profile, KIT_C), false, 'nothing is saved before the slot is known');
+  // The browser kept slot 2's kit as the loadout in use.
+  assert.equal(slots.sync(profile, KIT_B), null, 'the kit in use is slot 2: nothing to apply');
+  assert.equal(slots.index, 1);
+  assert.equal(slots.shouldSave(profile, KIT_C), true, 'the edit saves into slot 2');
+});
+
+test('slot model (I2): a fresh browser puts the server slot 1 in use instead of its local kit; an empty server slot takes the kit in use; identical slots pick the first', () => {
+  const fresh = createSlotModel();
+  assert.deepEqual(fresh.sync(acct([KIT_A]), KIT_C), KIT_A, 'the server wins');
+  assert.equal(fresh.index, 0);
+  const empty = createSlotModel();
+  assert.equal(empty.sync(acct([]), KIT_C), null, 'nothing saved yet: the local kit stays');
+  assert.equal(empty.shouldSave(acct([]), KIT_B), true, 'and the first edit makes slot 1');
+  const twins = createSlotModel();
+  assert.equal(twins.sync(acct([KIT_B, KIT_B]), KIT_B), null);
+  assert.equal(twins.index, 0, 'deterministic: the first matching slot');
+});
+
+test('slot model (I2): later PROFILE echoes never re-apply (an edit is waiting in the debounce); a guest never saves; a guest who signs in is synced then', () => {
+  const slots = createSlotModel();
+  const profile = acct([KIT_A]);
+  slots.sync(profile, KIT_A);
+  assert.equal(slots.sync(acct([KIT_A]), KIT_C), null, 'the echo after an equip: KIT_C (unsaved) stays');
+  const guest = { kind: 'guest', name: 'Vik', level: 6, loadoutSlots: 1, loadouts: [] };
+  const g = createSlotModel();
+  assert.equal(g.sync(guest, KIT_C), null);
+  assert.equal(g.shouldSave(guest, KIT_B), false, 'a guest slot is never sent');
+  assert.deepEqual(g.sync(acct([KIT_A]), KIT_C), KIT_A, 'signed in: the account is synced now');
+  assert.equal(g.shouldSave(acct([KIT_A]), KIT_B), true);
+});
+
+test('slot model (I2): a slot tab applies its saved kit (an empty one keeps the kit); a closed slot or the same one is refused; a change equal to the saved copy is not a save', () => {
+  const slots = createSlotModel();
+  const profile = acct([KIT_A, KIT_B]);
+  slots.sync(profile, KIT_A);
+  assert.deepEqual(slots.pick(1, profile), { apply: KIT_B });
+  assert.equal(slots.index, 1);
+  assert.equal(slots.pick(1, profile), null, 'already there');
+  assert.deepEqual(slots.pick(2, profile), { apply: null }, 'an empty slot: the kit in use becomes it');
+  assert.equal(slots.pick(2, acct([KIT_A, KIT_B], { loadoutSlots: 2 })), null, 'not open at this level');
+  slots.pick(0, profile);
+  assert.equal(slots.shouldSave(profile, KIT_A), false, 'the saved copy already');
+  assert.equal(slots.shouldSave(profile, KIT_C), true);
+});
+
+test('slotSaver.drop: a change back to the saved copy drops the pending save of that slot only', () => {
+  const saves = [];
+  const timers = { setTimeout: () => 1, clearTimeout: () => {} };
+  const saver = slotSaver((slot, loadout) => saves.push([slot, loadout]), { timers });
+  saver.change(1, KIT_B);
+  saver.drop(0);
+  saver.flush();
+  assert.deepEqual(saves, [[1, KIT_B]], 'another slot: kept');
+  saver.change(1, KIT_C);
+  saver.drop(1);
+  saver.flush();
+  assert.deepEqual(saves, [[1, KIT_B]], 'dropped');
 });

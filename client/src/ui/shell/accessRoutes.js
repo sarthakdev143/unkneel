@@ -28,12 +28,14 @@ export function createAccessRoutes(ctx, shell) {
   let unmountGoogle = null;
   let googleFor = null;
   let inviteUrl = '';
+  let copiedTimer = 0;
 
   function copyInvite(label) {
     if (!inviteUrl) return;
     const done = () => {
       setText(label, 'Link copied');
-      setTimeout(() => setText(label, 'Copy link'), 1800);
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => setText(label, 'Copy link'), 1800);
     };
     const manual = () => shell.toast(`Share this link: ${inviteUrl}`, 'info', 12000);
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(inviteUrl).then(done, manual);
@@ -136,6 +138,7 @@ export function createAccessRoutes(ctx, shell) {
     el,
     update,
     dispose() {
+      clearTimeout(copiedTimer);
       unmountGoogle?.();
     },
   };
