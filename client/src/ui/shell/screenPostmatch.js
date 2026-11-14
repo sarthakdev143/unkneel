@@ -397,8 +397,11 @@ export function createPostmatchScreen(ctx, shell) {
   );
   again.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    // While the slam or the sequence plays, the press is a skip (the window's handler), not a requeue.
-    if (!slamOver || (tl && lastT < tl.total)) {
+    // Never a requeue by accident (it moves a whole public room on): not while the slam, the
+    // sequence or a pending reward plays (the press is a skip then), not inside the grace after
+    // the slam's end or a skip, and never on a movement key (Space is jump: players mash it).
+    const busy = !slamOver || (tl && lastT < tl.total) || right.classList.contains('is-pending');
+    if (busy || moveCodes.has(e.code) || gate.settling(performance.now())) {
       e.preventDefault();
       return;
     }

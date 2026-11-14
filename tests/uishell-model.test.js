@@ -628,6 +628,7 @@ test('slot model (I2): later PROFILE echoes never re-apply (an edit is waiting i
   const profile = acct([KIT_A]);
   slots.sync(profile, KIT_A);
   assert.equal(slots.sync(acct([KIT_A]), KIT_C), null, 'the echo after an equip: KIT_C (unsaved) stays');
+  assert.equal(slots.sync(acct([KIT_A], { name: 'Viktor' }), KIT_C), null, 'a rename is not a new account: no re-sync');
   const guest = { kind: 'guest', name: 'Vik', level: 6, loadoutSlots: 1, loadouts: [] };
   const g = createSlotModel();
   assert.equal(g.sync(guest, KIT_C), null);

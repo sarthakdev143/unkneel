@@ -573,8 +573,8 @@ export function slotSaver(save, { wait = 1200, timers = { setTimeout: (fn, ms) =
  */
 export function createSlotModel() {
   let index = 0;
-  /** The account whose slot is known (its name), or null. */
-  let owner = null;
+  /** Has this page's account had its slot picked? (Signing out reloads the page; a rename must not re-sync.) */
+  let synced = false;
   const account = (profile) => !!profile && profile.kind === 'account';
   const saved = (profile, i) => (Array.isArray(profile.loadouts) && profile.loadouts[i] ? sanitizeLoadout(profile.loadouts[i]) : null);
   const open = (profile, i) => slotStates(profile)[i]?.state === 'open';
@@ -589,12 +589,12 @@ export function createSlotModel() {
      */
     sync(profile, inUse) {
       if (!account(profile)) {
-        owner = null;
+        synced = false;
         index = 0;
         return null;
       }
-      if (owner === profile.name) return null;
-      owner = profile.name;
+      if (synced) return null;
+      synced = true;
       const cur = sanitizeLoadout(inUse);
       for (let i = 0; i < SLOT_LEVELS.length; i++) {
         if (open(profile, i) && loadoutsEqual(saved(profile, i), cur)) {
@@ -612,12 +612,12 @@ export function createSlotModel() {
     pick(i, profile) {
       if (!account(profile) || !open(profile, i) || i === index) return null;
       index = i;
-      owner = profile.name;
+      synced = true;
       return { apply: saved(profile, i) };
     },
     /** May this loadout be saved into the slot (an account's known, open slot, and a real change)? */
     shouldSave(profile, loadout) {
-      if (!account(profile) || owner !== profile.name || !open(profile, index)) return false;
+      if (!account(profile) || !synced || !open(profile, index)) return false;
       return !loadoutsEqual(saved(profile, index), sanitizeLoadout(loadout));
     },
   };

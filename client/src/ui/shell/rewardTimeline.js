@@ -225,6 +225,10 @@ export function createSkipGate() {
       armedAt = now;
       return true;
     },
+    /** Still inside the grace of the last arm (the slam's end, a skip)? @param {number} now */
+    settling(now) {
+      return now - armedAt < SKIP_GRACE_MS;
+    },
     reset() {
       armedAt = 0;
     },
