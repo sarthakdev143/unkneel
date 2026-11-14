@@ -1,0 +1,339 @@
+/* Profile panel (panelProfile.js) and the peek & fire routes (accessRoutes.js),
+   which the unlock panel reuses. */
+
+.sh-dialog--profile {
+  height: min(100%, calc(680 * var(--u)));
+}
+.sh-dialog--profile .sh-dialog__body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sh-dialog--profile .sh-dialog__actions .is-hidden,
+.sh-dialog--signin .sh-dialog__actions .is-hidden {
+  display: none;
+}
+.sh-prof {
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--u));
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.sh-prof .is-hidden {
+  display: none;
+}
+.sh-prof__card {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sh-dialog--profile .sh-dialog__head {
+  align-items: center;
+  padding-bottom: var(--bl-space-3);
+}
+.sh-prof__tiles .sh-utile__kind {
+  display: none;
+}
+.sh-prof__pages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: calc(4 * var(--u));
+}
+.sh-prof__page {
+  display: flex;
+  flex-direction: column;
+  gap: calc(16 * var(--u));
+  padding-bottom: calc(4 * var(--u));
+}
+.sh-prof__note {
+  margin: 0;
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+  line-height: 1.45;
+}
+.sh-prof__lead {
+  margin: 0;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-xl);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.sh-prof__foot {
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+}
+
+/* Career: stat tiles, then this week's two challenges. */
+.sh-prof__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(8 * var(--u));
+}
+.sh-prof__stat {
+  display: grid;
+  gap: calc(4 * var(--u));
+  min-width: 0;
+  padding: calc(12 * var(--u)) calc(14 * var(--u));
+  background: var(--bl-color-fill);
+  border-radius: var(--bl-radius-2);
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule);
+}
+.sh-prof__statvalue {
+  overflow: hidden;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-xl);
+  line-height: 1.05;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sh-prof__statlabel {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xs);
+  letter-spacing: var(--bl-tracking-wide);
+  text-transform: uppercase;
+}
+.sh-prof__weekly {
+  display: grid;
+  gap: calc(8 * var(--u));
+}
+.sh-prof__weeklygrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(8 * var(--u));
+}
+.sh-prof__weeklygrid .sh-chal {
+  background: var(--bl-color-fill);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Unlocks: one grid per kind. */
+.sh-prof__group {
+  display: grid;
+  gap: calc(8 * var(--u));
+}
+.sh-prof__tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(8 * var(--u));
+}
+
+/* Invite. */
+.sh-prof__invitebody,
+.sh-prof__inviteguest {
+  display: grid;
+  gap: calc(12 * var(--u));
+}
+.sh-prof__linkrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: calc(8 * var(--u));
+}
+.sh-prof .sh-prof__link {
+  font-family: var(--bl-font-mono);
+  font-size: var(--bl-text-sm);
+  user-select: all;
+  -webkit-user-select: all;
+}
+.sh-prof__sharerow {
+  display: flex;
+  gap: calc(8 * var(--u));
+}
+.sh-prof__share {
+  text-decoration: none;
+}
+.sh-prof__pendingbox {
+  display: grid;
+  gap: calc(8 * var(--u));
+}
+.sh-prof__pending {
+  display: grid;
+  gap: calc(6 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-prof__pending li {
+  padding: calc(9 * var(--u)) calc(12 * var(--u));
+  background: var(--bl-color-fill);
+  border-radius: var(--bl-radius-1);
+  font-size: var(--bl-text-sm);
+}
+.sh-prof__pending li.is-empty {
+  color: var(--bl-color-text-dim);
+}
+.sh-prof__google {
+  min-height: calc(40 * var(--u));
+}
+
+/* ---------------------------------------------- peek & fire: the routes -- */
+.sh-routes {
+  display: grid;
+  gap: calc(12 * var(--u));
+}
+.sh-routes__status {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  padding: calc(12 * var(--u)) calc(14 * var(--u));
+  color: var(--bl-color-text-dim);
+  background: var(--bl-color-fill);
+  border-radius: var(--bl-radius-2);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-lg);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sh-routes__statusicon {
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+}
+.sh-routes__status[data-tone='good'] {
+  color: var(--bl-color-good);
+  background: rgba(111, 207, 142, 0.1);
+}
+.sh-routes__status[data-tone='warn'] {
+  color: var(--bl-color-warn);
+  background: rgba(242, 184, 75, 0.1);
+}
+.sh-routes__list {
+  display: grid;
+  gap: calc(8 * var(--u));
+}
+.sh-route {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  min-height: calc(64 * var(--u));
+  padding: calc(10 * var(--u)) calc(14 * var(--u));
+  background: var(--bl-color-fill);
+  border-radius: var(--bl-radius-2);
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule);
+  overflow: hidden;
+}
+.sh-route.is-hidden {
+  display: none;
+}
+.sh-route__icon {
+  display: grid;
+  place-items: center;
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  color: var(--bl-color-accent);
+  background: var(--bl-color-accent-dim);
+  border-radius: 50%;
+}
+.sh-route__icon .sh-icon {
+  width: calc(17 * var(--u));
+  height: calc(17 * var(--u));
+}
+.sh-route--ads .sh-route__icon path {
+  fill: currentColor;
+}
+.sh-route__body {
+  display: grid;
+  gap: calc(3 * var(--u));
+  min-width: 0;
+}
+.sh-route__title {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-md);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.sh-route__detail {
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+}
+.sh-route__meter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  margin-top: calc(3 * var(--u));
+}
+.sh-route__meter.is-hidden {
+  display: none;
+}
+.sh-route__count {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: var(--bl-text-xs);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.sh-route__note {
+  color: var(--bl-color-text-faint);
+  font-size: var(--bl-text-xs);
+}
+.sh-route__note:empty {
+  display: none;
+}
+.sh-route__note.is-error {
+  color: var(--bl-color-warn);
+}
+.sh-route__action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.sh-route__link {
+  text-decoration: none;
+}
+.sh-route__soon {
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-sm);
+  letter-spacing: var(--bl-tracking-wider);
+  text-transform: uppercase;
+}
+.sh-route.is-disabled .sh-route__icon {
+  color: var(--bl-color-text-faint);
+  background: var(--bl-color-fill-hover);
+}
+.sh-route.is-disabled .sh-route__title {
+  color: var(--bl-color-text-dim);
+}
+/* The rewarded ad playing: a cover over its own row. */
+.sh-route__overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--bl-color-text);
+  background: color-mix(in srgb, var(--bl-color-panel-solid) 92%, transparent);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: var(--bl-text-lg);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.sh-route__overlay.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (max-height: 760px) {
+  .sh-prof {
+    gap: calc(10 * var(--u));
+  }
+  .sh-route {
+    min-height: calc(56 * var(--u));
+    padding: calc(8 * var(--u)) calc(12 * var(--u));
+  }
+}

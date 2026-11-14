@@ -21,6 +21,7 @@ import { createSettingsPanel } from './panelSettings.js';
 import { createControlsPanel } from './panelControls.js';
 import { createPausePanel } from './panelPause.js';
 import { createJoinPanel } from './panelJoin.js';
+import { createProfilePanel } from './panelProfile.js';
 
 const SCREEN_FACTORIES = {
   menu: createMenuScreen,
@@ -35,6 +36,7 @@ const PANEL_FACTORIES = {
   controls: createControlsPanel,
   pause: createPausePanel,
   join: createJoinPanel,
+  profile: createProfilePanel,
 };
 /** App states in which each panel may open. */
 const PANEL_STATES = {
@@ -43,6 +45,7 @@ const PANEL_STATES = {
   controls: ['menu', 'lobby', 'preround', 'live'],
   pause: ['preround', 'live'],
   join: ['menu'],
+  profile: ['menu', 'lobby', 'postmatch'],
 };
 const PAUSE_ESC_GUARD_MS = 150;
 /** --bl-dur-base: a hidden view leaves the DOM this long after `hide` (CONTRACT 10.4). */

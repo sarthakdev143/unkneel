@@ -4446,7 +4446,7 @@ Budgets: ≤ 32 voices (steal the quietest), `init` ≤ 200 ms, `update` ≤ 0.2
 ### 9.12 uishell — `ctx.shell`
 
 ```js
-openPanel(name: 'loadout' | 'settings' | 'controls' | 'pause' | 'join' | null)
+openPanel(name: 'loadout' | 'settings' | 'controls' | 'pause' | 'join' | 'profile' | null)
 getPanel() -> string | null
 isBlocking() -> boolean            // a panel that needs the cursor is open
 toast(text, kind = 'info', ms = 4000)
@@ -4472,7 +4472,14 @@ Panels (modal, over the current screen; open one at a time): `loadout` (weapon l
 bars from `WeaponDef.ui`, presets, tactical choice, live 3D preview through
 `ctx.engine.setPreview` with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings`,
 `controls` (from `ctx.input.getBindings()`), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
-MATCH), `join`. Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
+MATCH), `join`, `profile` (menu, lobby, post-match: the player card as its title, tabs CAREER
+(`careerRows`, this week's two challenges), UNLOCKS (every unlock by kind as `unlockTile`s; a
+click on an owned camo, card or title emits `UI_EQUIP`), PEEK & FIRE (`createAccessRoutes`
+from `accessRoutes.js`: the `accessLine` status, then `routeRows`: sign in with Google, invite
+friends with its progress, watch ads (`UI_WATCH_AD`, a "Simulated ad (dev) · N s" cover while
+`AD_STATE` is `watching`), support the game (a new tab), battle pass "Coming soon"), INVITE
+(`inviteView`: the link, COPY, WhatsApp, X, the friends on their way; guests: "Sign in to get your
+invite link"); SIGN OUT for accounts → `UI_SIGN_OUT`). Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits
 `UI_REQUEST_POINTER_LOCK` when the close came from a click or key press and, while a panel is
 open over a match, `ctx.engine.screenFx.setBlur(1)` is allowed (the one engine call besides

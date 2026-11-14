@@ -44,9 +44,11 @@ import {
   careerRows,
   unlockState,
   homeView,
+  routeRows,
+  inviteView,
 } from '../client/src/ui/shell/model.js';
 import { sanitizeName } from '../shared/protocol.js';
-import { NAME_MAX } from '../shared/constants.js';
+import { NAME_MAX, GAME_NAME } from '../shared/constants.js';
 import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
 import { readFileSync, statSync } from 'node:fs';
 import { MAP_IDS } from '../shared/maps/index.js';
@@ -471,4 +473,48 @@ test('homeView: a guest with google set gets the signin banner; google "" gives 
   assert.equal(homeView({ profile: guest, config: { ...config, support: '' }, status: 'guest', callsign: 'Vik' }).support, false);
   assert.equal(homeView({ profile: guest, config, status: 'guest', callsign: '' }).needsName, true);
   assert.equal(homeView({ profile: guest, config, status: 'guest', callsign: ' x ' }).needsName, true, 'too short to be a callsign');
+});
+
+test('routeRows: a guest gets signin action, invite and ads disabled, pass coming soon; an account with ads off gets ads disabled "Coming soon"; watching makes ads busy; support "" is hidden; invite progress is [block − toNext, block]', () => {
+  const config = { google: 'g', dev: false, support: 'https://buymeacoffee.com/x', ads: true, adsNeeded: 5, referralBlock: 3 };
+  const idle = { phase: 'idle', endsAt: 0, error: '' };
+  const access = { lean: false, until: 0, guestMatchesLeft: 0, ads: { available: true, watched: 2, needed: 5 }, battlePass: 'soon' };
+  const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
+  const guest = byId(routeRows({ kind: 'guest', access, referral: null }, config, idle));
+  assert.deepEqual(Object.keys(guest), ['signin', 'invite', 'ads', 'support', 'pass'], 'in this order');
+  assert.equal(guest.signin.state, 'action');
+  assert.equal(guest.signin.title, 'Sign in with Google');
+  assert.equal(guest.signin.detail, '30 days of peek & fire, free');
+  assert.deepEqual([guest.invite.state, guest.invite.detail], ['disabled', 'Sign in to get your invite link']);
+  assert.deepEqual([guest.ads.state, guest.ads.detail], ['disabled', 'Sign in first']);
+  assert.equal(guest.support.state, 'action');
+  assert.deepEqual([guest.pass.state, guest.pass.detail], ['disabled', 'Coming soon']);
+
+  const referral = { code: 'K7M2QX', path: '/r/K7M2QX', qualified: 4, block: 3, toNext: 2, pending: [] };
+  const account = { kind: 'account', access: { ...access, until: 1 }, referral };
+  const a = byId(routeRows(account, config, idle));
+  assert.equal(a.signin.state, 'hidden');
+  assert.equal(a.invite.state, 'action');
+  assert.deepEqual(a.invite.progress, [1, 3], '[block − toNext, block]');
+  assert.equal(a.invite.detail, '+30 days for every 3 friends who play 3 matches with you');
+  assert.equal(a.ads.state, 'action');
+  assert.deepEqual(a.ads.progress, [2, 5]);
+  assert.equal(a.ads.detail, 'Watch 5 ads: +30 days');
+  assert.equal(a.support.detail, '+30 days and a Supporter badge');
+  const off = byId(routeRows(account, { ...config, ads: false }, idle));
+  assert.deepEqual([off.ads.state, off.ads.detail], ['disabled', 'Coming soon']);
+  const watching = byId(routeRows(account, config, { phase: 'watching', endsAt: 5, error: '' }));
+  assert.equal(watching.ads.state, 'busy');
+  const noSupport = byId(routeRows(account, { ...config, support: '' }, idle));
+  assert.equal(noSupport.support.state, 'hidden');
+  assert.equal(byId(routeRows(account, null, idle)).ads.state, 'disabled', 'not connected');
+});
+
+test('inviteView: url is origin + path, the text names GAME_NAME, pending lines read "Ann: 2 of 3 matches together", null without a referral', () => {
+  const referral = { code: 'K7M2QX', path: '/r/K7M2QX', qualified: 1, block: 3, toNext: 2, pending: [{ name: 'Ann', matches: 2 }, { name: 'Dex', matches: 0 }] };
+  const v = inviteView(referral, 'https://play.example');
+  assert.equal(v.url, 'https://play.example/r/K7M2QX');
+  assert.equal(v.text, `Play ${GAME_NAME} with me: free in the browser`);
+  assert.deepEqual(v.pending, ['Ann: 2 of 3 matches together', 'Dex: 0 of 3 matches together']);
+  assert.equal(inviteView(null, 'https://play.example'), null);
 });

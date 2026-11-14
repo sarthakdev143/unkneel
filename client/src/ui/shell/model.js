@@ -1,7 +1,7 @@
 // Pure presentation logic of the shell: no DOM, no ctx. Everything here is
 // unit-tested under Node (tests/uishell-model.test.js).
 
-import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES } from '../../../../shared/constants.js';
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME } from '../../../../shared/constants.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
@@ -436,4 +436,52 @@ export function homeView({ profile, config, status, callsign }) {
   let banner = null;
   if (config && !(profile && profile.kind === 'account') && status !== 'account') banner = config.google === '' ? 'unset' : 'signin';
   return { strip, banner, support: !!(config && config.support), needsName: !sanitizeName(callsign) };
+}
+
+/** Shared matches that make an invited friend count (the server's REFERRAL_SHARED_MATCHES, 6.7). */
+export const REFERRAL_MATCHES = 3;
+
+/**
+ * Every way to unlock peek & fire, in the order the profile and the unlock panel list them.
+ * @param {import('../../../../shared/types.js').ProfileView|null} profile
+ * @param {import('../../../../shared/types.js').AccountConfig|null} config
+ * @param {{phase: string}} adState
+ * @returns {Array<{id: 'signin'|'invite'|'ads'|'support'|'pass', title: string, detail: string, state: 'action'|'busy'|'disabled'|'hidden', progress: [number, number]|null}>}
+ */
+export function routeRows(profile, config, adState) {
+  const account = !!profile && profile.kind === 'account';
+  const referral = profile ? profile.referral : null;
+  const block = referral ? referral.block : config ? config.referralBlock : 3;
+  const ads = profile && profile.access ? profile.access.ads : null;
+  const needed = ads ? ads.needed : config ? config.adsNeeded : 5;
+  const row = (id, title, detail, state, progress = null) => ({ id, title, detail, state, progress });
+  let invite;
+  if (!account) invite = row('invite', 'Invite friends', 'Sign in to get your invite link', 'disabled');
+  else if (!referral) invite = row('invite', 'Invite friends', 'Your invite link is not ready yet', 'disabled');
+  else invite = row('invite', 'Invite friends', `+30 days for every ${block} friends who play ${REFERRAL_MATCHES} matches with you`, 'action', [Math.max(0, referral.block - referral.toNext), referral.block]);
+  let adsRow;
+  if (!account) adsRow = row('ads', 'Watch ads', 'Sign in first', 'disabled');
+  else if (!config || !config.ads) adsRow = row('ads', 'Watch ads', 'Coming soon', 'disabled');
+  else adsRow = row('ads', 'Watch ads', `Watch ${needed} ads: +30 days`, adState && adState.phase !== 'idle' ? 'busy' : 'action', [ads ? ads.watched : 0, needed]);
+  return [
+    row('signin', 'Sign in with Google', '30 days of peek & fire, free', account ? 'hidden' : 'action'),
+    invite,
+    adsRow,
+    row('support', 'Support the game', '+30 days and a Supporter badge', config && config.support ? 'action' : 'hidden'),
+    row('pass', 'Battle pass', 'Coming soon', 'disabled'),
+  ];
+}
+
+/**
+ * The invite link, its share text and the friends on their way.
+ * @param {import('../../../../shared/types.js').ReferralView|null} referral @param {string} origin
+ * @returns {{url: string, text: string, pending: string[]}|null}
+ */
+export function inviteView(referral, origin) {
+  if (!referral) return null;
+  return {
+    url: `${origin}${referral.path}`,
+    text: `Play ${GAME_NAME} with me: free in the browser`,
+    pending: (referral.pending || []).map((p) => `${p.name}: ${Math.min(p.matches, REFERRAL_MATCHES)} of ${REFERRAL_MATCHES} matches together`),
+  };
 }

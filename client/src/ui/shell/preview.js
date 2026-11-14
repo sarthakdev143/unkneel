@@ -61,6 +61,13 @@ const VIEWS = {
   'controls:dup': { state: 'menu', panel: 'controls', dupKeys: true },
   pause: { state: 'live', panel: 'pause' },
   join: { state: 'menu', panel: 'join', room: 'K7M2Q', callsign: '' },
+  // the profile panel (accounts)
+  profile: { state: 'menu', panel: 'profile', profile: { level: 37, frac: 0.35, equipped: { camo: 'cobalt', card: 'card_aurora', title: 't_warden' }, streakDays: 6, weekly: [96, 6] } },
+  'profile:unlocks': { state: 'menu', panel: 'profile', tab: 'unlocks', profile: { level: 16, frac: 0.5, equipped: { camo: 'olive', card: 'card_dusk', title: 't_vanguard' } } },
+  'profile:access': { state: 'menu', panel: 'profile', tab: 'peek & fire', profile: { level: 22, lean: false, ads: { available: true, watched: 2, needed: 5 }, referral: { code: 'K7M2QX', path: '/r/K7M2QX', qualified: 2, block: 3, toNext: 1, pending: [{ name: 'Ann', matches: 2 }] } } },
+  'profile:ad': { state: 'menu', panel: 'profile', tab: 'peek & fire', profile: { level: 22, lean: false, ads: { available: true, watched: 2, needed: 5 } }, script: 'ad' },
+  'profile:invite': { state: 'menu', panel: 'profile', tab: 'invite', profile: { level: 22 } },
+  'profile:guest': { state: 'menu', panel: 'profile', tab: 'peek & fire', profile: { kind: 'guest', level: 6, guestMatchesLeft: 1, streakDays: 2 } },
   toasts: { state: 'menu', script: 'toasts' },
   // the progression kit (accounts): every component on one sheet
   kit: { kit: true },
@@ -164,12 +171,19 @@ export const previews = {
       const tab = stage.params.get('tab') || view.tab;
       const root = stage.overlay;
 
-      if (tab) for (const el of root.querySelectorAll('.bl-tabs__tab')) if (el.textContent.toLowerCase() === tab) el.click();
+      if (tab) {
+        for (const el of root.querySelectorAll('.bl-tabs__tab')) {
+          if (el.textContent.toLowerCase() !== tab) continue;
+          el.click();
+          el.focus({ preventScroll: true });
+        }
+      }
       if (item) root.querySelector(`.sh-arm[data-id="${item}"]`)?.focus();
       // Private room asks for a callsign (PLAY never does: it makes one up).
       if (view.script === 'invalid') root.querySelector('.sh-menu__rooms .sh-action')?.removeAttribute('disabled');
       if (view.script === 'invalid') root.querySelector('.sh-menu__rooms .sh-action')?.click();
       if (view.script === 'map') root.querySelector('.bl-select__trigger')?.click();
+      if (view.script === 'ad') fixture.setAdState({ phase: 'watching', endsAt: Date.now() + 12400, error: '' });
       if (view.script === 'toasts') {
         shell.toast('Invite link copied. Anyone who opens it joins this room.', 'info', 600000);
         shell.toast('Room codes are 5 characters.', 'warn', 600000);
