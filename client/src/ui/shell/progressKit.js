@@ -6,6 +6,7 @@
 import './progress.css';
 import { CAMO_TINTS } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass } from './dom.js';
+import { paintCamoSwatch } from './camoSwatch.js';
 import { badgeTier, formatXp, timeLeftLabel } from './model.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -208,7 +209,7 @@ function thumbFor(unlock) {
   if (unlock.kind === 'camo') {
     const tint = CAMO_TINTS[unlock.id];
     const sw = h(`span.sh-swatch${tint === null || tint === undefined ? '.sh-swatch--stock' : ''}`);
-    if (tint !== null && tint !== undefined) sw.style.setProperty('--sh-swatch', hexColor(tint));
+    paintCamoSwatch(sw, unlock.id);
     return sw;
   }
   if (unlock.kind === 'card') return h(`span.sh-utile__card.sh-card--${unlock.id}`);
