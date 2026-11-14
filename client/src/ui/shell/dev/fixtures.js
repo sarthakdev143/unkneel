@@ -31,6 +31,8 @@ const BINDINGS = [
   ['weapon3', 'Melee weapon', 'combat', ['Digit3'], ['3']],
   ['nextWeapon', 'Next weapon', 'combat', ['WheelDown'], ['Wheel down']],
   ['prevWeapon', 'Previous weapon', 'combat', ['WheelUp'], ['Wheel up']],
+  ['zoomIn', 'Zoom in', 'combat', ['WheelUp'], ['Wheel up'], true, 'sniper scope only'],
+  ['zoomOut', 'Zoom out', 'combat', ['WheelDown'], ['Wheel down'], true, 'sniper scope only'],
   ['swap', 'Switch weapon', 'combat', ['KeyQ'], ['Q'], true, 'back to the weapon you had before'],
   ['lethal', 'Lethal', 'combat', ['KeyG'], ['G'], true, 'hold to cook'],
   ['tactical', 'Tactical', 'combat', ['KeyF'], ['F']],

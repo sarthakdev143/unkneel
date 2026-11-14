@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
+import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { PHASE, TEAM, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND } from '../shared/constants.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
@@ -13,6 +14,7 @@ import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createGlyph } from '../client/src/ui/hud/glyphs.js';
+import { crosshairRingRadius, crosshairMarkPath } from '../shared/crosshair.js';
 import { createMockGame } from '../client/dev/mockGame.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 
@@ -51,7 +53,7 @@ function mockGame() {
   state.team = TEAM.ALPHA;
   const g = {
     state,
-    view: { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 74, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: state.weapons[0], health: 100 },
+    view: { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 74, scopeFov: 74, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: state.weapons[0], health: 100 },
     phase: PHASE.LIVE,
     timeLeft: 432000,
     match: { matchId: 7, mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimitMs: 600000, phase: PHASE.LIVE, phaseEndsAt: 0, teamScores: [12, 9], scores: [], sweeps: [] },
@@ -63,6 +65,7 @@ function mockGame() {
     remotes: [2, 3, 4, 5, 6].map((id, i) => ({ id, name: NAMES[id], team: id <= 3 ? TEAM.ALPHA : TEAM.BRAVO, isBot: true, enemy: id > 3, alive: true, x: 4 + i * 3, y: 0, z: -6 - i, vx: 0, vy: 0, vz: 0, yaw: 0.4 * i, pitch: 0, flags: 0, weaponId: 'kr7', health: 100 })),
     spread: 0.02,
     scope: 0,
+    zoom: 8,
     target: null,
     sweep: false,
     death: null,
@@ -90,6 +93,7 @@ function mockGame() {
     getLocalView: () => g.view,
     getSpread: () => g.spread,
     getScopeOverlay: () => g.scope,
+    getScopeZoom: () => g.zoom,
     getCrosshairTarget: () => g.target,
     getDeathInfo: () => g.death,
     getRemotePlayers: () => g.remotes,
@@ -130,7 +134,7 @@ function harness({ params = {}, settings = {} } = {}) {
   hud.onMatchStart(game.match, mapDef);
   const root = layer.children[0];
   const api = {
-    dom, ctx, events, game, hud, env, errors, emitted, commands, root, layer,
+    dom, ctx, events, game, hud, env, values, errors, emitted, commands, root, layer,
     emit: (name, payload) => events.emit(name, payload),
     /** Run `n` frames of `ms` each. */
     frames(n = 1, ms = 16) {
@@ -186,6 +190,12 @@ test('a steady state writes nothing to the DOM or the canvases', opts, () => {
   const before = { ...h.dom.writes };
   h.frames(600);
   assert.deepEqual(h.dom.writes, before, 'ten seconds of an unchanged game must not touch the DOM');
+  // Scoped and steady: once the zoom readout has faded, nothing is written either.
+  h.game.scope = 1;
+  h.frames(190);
+  const scoped = { ...h.dom.writes };
+  h.frames(600);
+  assert.deepEqual(h.dom.writes, scoped, 'a steady scope must not touch the DOM');
   h.ok();
 });
 
@@ -412,7 +422,7 @@ test('compass bearing is (-yaw in degrees) mod 360', opts, () => {
 test('crosshair: gap is the projected spread; hidden while aiming, sprinting, scoped or dead; red on an enemy', opts, () => {
   const h = harness();
   const cross = h.el('hud-cross');
-  const arm = cross.querySelectorAll('.hud-cross__arm > i')[0];
+  const arm = cross.querySelectorAll('.bl-xhair__arm > i')[0];
   h.game.spread = 0.05;
   h.frames(40);
   const focal = 720 / 2 / Math.tan((h.game.view.fov * Math.PI) / 360);
@@ -443,6 +453,108 @@ test('crosshair: gap is the projected spread; hidden while aiming, sprinting, sc
   }
   assert.ok(!figures.has(undefined) && figures.size >= 5, `crosshair figures: ${[...figures]}`);
   h.ok();
+});
+
+/** Where the crosshair arms sit on screen at `spread`, once settled (the harness HUD scale is 1). */
+const settledGap = (h, spread) => Math.round(Math.tan(spread) * (720 / 2 / Math.tan((h.game.view.fov * Math.PI) / 360)));
+
+test('crosshair: Auto keeps the per-class figures and dots', opts, () => {
+  const h = harness();
+  const cross = h.el('hud-cross');
+  const classes = { ar: 'is-cross', lmg: 'is-heavy', br: 'is-fine', sniper: 'is-fine', smg: 'is-tri', pistol: 'is-short', revolver: 'is-short', shotgun: 'is-ring' };
+  const dotted = new Set(['ar', 'smg', 'pistol', 'revolver', 'shotgun']);
+  const figures = ['is-cross', 'is-heavy', 'is-fine', 'is-tri', 'is-short', 'is-ring'];
+  let seen = 0;
+  for (const [id, def] of Object.entries(WEAPONS)) {
+    h.game.state.weapons[0] = id;
+    h.frames(1);
+    const want = classes[def.class] || 'is-cross';
+    assert.deepEqual(figures.filter((c) => cross.classList.contains(c)), [want], `${id} (${def.class})`);
+    assert.equal(cross.classList.contains('is-dotted'), dotted.has(def.class) || !classes[def.class], `${id}: dot`);
+    seen++;
+  }
+  assert.ok(seen >= 8);
+  h.ok();
+});
+
+test('crosshair: the style setting picks the figure, live', opts, () => {
+  const h = harness();
+  const cross = h.el('hud-cross');
+  const pick = (style) => {
+    h.values.crosshairStyle = style;
+    h.emit(EV.SETTINGS_CHANGED, { key: 'crosshairStyle', value: style, prev: 'auto' });
+    h.frames(40);
+  };
+  h.game.spread = 0.05;
+  pick('x');
+  assert.ok(cross.classList.contains('is-x') && !cross.classList.contains('is-cross') && !cross.classList.contains('is-dotted'));
+  pick('plusdot');
+  assert.ok(cross.classList.contains('is-plus') && cross.classList.contains('is-dotted') && !cross.classList.contains('is-x'));
+  const gap = settledGap(h, 0.05);
+  const defaults = { crosshairSize: 9, crosshairDynamic: true };
+  pick('circle');
+  assert.ok(cross.classList.contains('is-circle'));
+  assert.equal(h.el('bl-xhair__ringline').getAttribute('r'), String(crosshairRingRadius('is-circle', gap, defaults, 1)));
+  assert.equal(h.el('bl-xhair__ringshadow').getAttribute('r'), h.el('bl-xhair__ringline').getAttribute('r'));
+  pick('chevron');
+  const d = crosshairMarkPath('is-chevron', gap, defaults, 1);
+  assert.ok(d.startsWith('M') && cross.classList.contains('is-chevron'));
+  assert.equal(h.el('bl-xhair__markline').getAttribute('d'), d);
+  assert.equal(h.el('bl-xhair__markshadow').getAttribute('d'), d);
+  // A size change redraws the mark at once.
+  h.values.crosshairSize = 4;
+  h.emit(EV.SETTINGS_CHANGED, { key: 'crosshairSize', value: 4, prev: 9 });
+  h.frames(2);
+  assert.equal(h.el('bl-xhair__markline').getAttribute('d'), crosshairMarkPath('is-chevron', gap, { crosshairSize: 4 }, 1));
+  assert.equal(cross.style.getPropertyValue('--xh-size'), '4');
+  h.ok();
+});
+
+test("crosshair: the knife is always a dot, in the player's colour", opts, () => {
+  const h = harness({ settings: { crosshairStyle: 'circle', crosshairDot: false, crosshairColor: 'green' } });
+  const cross = h.el('hud-cross');
+  h.game.state.slot = KNIFE_SLOT;
+  h.game.view.weaponId = 'knife';
+  h.frames(3);
+  assert.ok(cross.classList.contains('is-knife') && cross.classList.contains('is-dotted'));
+  assert.ok(!cross.classList.contains('is-circle'));
+  assert.equal(cross.style.getPropertyValue('--xh-color'), '#4dff6a');
+  h.ok();
+});
+
+test('crosshair: dynamic gap off holds the base gap whatever the spread', opts, () => {
+  const h = harness({ settings: { crosshairDynamic: false, crosshairGap: 5 } });
+  h.game.spread = 0.05;
+  h.frames(60);
+  const arm = h.el('hud-cross').querySelectorAll('.bl-xhair__arm > i')[0];
+  assert.equal(arm.style.transform, 'translate3d(5px,0,0)');
+  h.ok();
+});
+
+test('crosshair and hit-marker colours follow their settings, with no per-frame writes', opts, () => {
+  const h = harness();
+  const cross = h.el('hud-cross');
+  const hit = h.el('hud-hit');
+  h.values.crosshairColor = '#123456';
+  h.emit(EV.SETTINGS_CHANGED, { key: 'crosshairColor', value: '#123456', prev: 'white' });
+  h.values.crosshairHitColor = 'cyan';
+  h.emit(EV.SETTINGS_CHANGED, { key: 'crosshairHitColor', value: 'cyan', prev: 'white' });
+  h.frames(3);
+  assert.equal(cross.style.getPropertyValue('--xh-color'), '#123456');
+  assert.equal(hit.style.getPropertyValue('--hud-hit-color'), '#4de8ff');
+  h.frames(120);
+  const before = { ...h.dom.writes };
+  h.frames(600);
+  assert.deepEqual(h.dom.writes, before);
+  h.ok();
+});
+
+test('.bl-xhair never declares its scale units: the owner sets them, and every use has a fallback', () => {
+  const css = readFileSync(new URL('../client/src/ui/styles/components.css', import.meta.url), 'utf8');
+  assert.equal(/--xh-(px|line)\s*:/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), false, 'components.css loads after the HUD sheet and would override its --xh-px / --xh-line');
+  const uses = css.match(/var\(--xh-(px|line)[^)]*\)/g) || [];
+  assert.ok(uses.length >= 5);
+  for (const use of uses) assert.match(use, /^var\(--xh-(px, 1px|line, 2px)\)$/, use);
 });
 
 test('hitmarker tells a hit, a headshot and a kill apart', opts, () => {
@@ -846,17 +958,22 @@ test('click to resume: derived from input mode and panel, asks for the pointer i
   h.ok();
 });
 
-test('scope: opacity is getScopeOverlay(); only the tube follows the sway, clamped to 4% of the height', opts, () => {
+test('scope: the body fades with getScopeOverlay(); only the vignette follows the sway', opts, () => {
   const h = harness();
   const scope = h.el('hud-scope');
+  const body = h.el('hud-scope__body');
   const drift = scope.querySelectorAll('.hud-scope__drift');
   const reticle = h.el('hud-scope__reticle');
-  assert.equal(scope.style.opacity, '0');
-  h.game.view.fov = 9.4;
+  assert.equal(body.style.opacity, '0');
+  assert.equal(scope.style.opacity, '', 'the root has no opacity of its own');
+  // The vignette drifts by the lens picture's FOV, not the world camera's.
+  assert.equal(h.game.view.fov, 74);
+  h.game.view.scopeFov = 9.4;
   h.game.scope = 0.5;
   h.frames(1);
-  assert.equal(scope.style.opacity, '0.5');
+  assert.equal(body.style.opacity, '0.5');
   assert.ok(scope.classList.contains('is-on'));
+  assert.equal(scope.style.getPropertyValue('--hud-lens'), '328px');
   h.game.scope = 1;
   h.env.sway = { x: 0.001, y: -0.0005 };
   h.frames(1);
@@ -870,11 +987,68 @@ test('scope: opacity is getScopeOverlay(); only the tube follows the sway, clamp
   const limit = Math.round(720 * 0.04 * 4) / 4;
   assert.equal(drift[0].style.transform, `translate3d(${-limit}px,0,0)`);
   assert.equal(drift[1].style.transform, `translate3d(0,${limit}px,0)`);
+  for (const cls of ['hud-scope__veil', 'hud-scope__ring', 'hud-scope__lens']) assert.equal(h.el(cls).style.transform, '', `${cls} is fixed`);
   assert.equal(reticle.style.transform, '', 'the reticle never leaves the centre');
   assert.equal(h.el('hud-top').style.opacity, '0', 'header and compass step aside at full zoom');
   h.game.scope = 0;
   h.frames(1);
   assert.equal(h.el('hud-top').style.opacity, '1');
+  h.ok();
+});
+
+test('scope: the surround veil follows its setting', opts, () => {
+  const h = harness();
+  const scope = h.el('hud-scope');
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.55', 'the default when the setting is unset');
+  h.values.scopeSurround = 0.3;
+  h.emit(EV.SETTINGS_CHANGED, { key: 'scopeSurround', value: 0.3, prev: 0.55 });
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.3');
+  h.values.scopeSurround = 2;
+  h.emit(EV.SETTINGS_CHANGED, { key: 'scopeSurround', value: 2, prev: 0.3 });
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.8', 'clamped to the setting range');
+  h.values.scopeSurround = null;
+  h.emit(EV.SETTINGS_CHANGED, { key: 'scopeSurround', value: null, prev: 2 });
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.55', 'null falls back to the default, like undefined');
+  h.ok();
+});
+
+test('scope: a blink hides the swap from rifle to lens', opts, () => {
+  const h = harness();
+  const blink = h.el('hud-scope__blink');
+  const at = (amount) => {
+    h.game.scope = amount;
+    h.frames(1);
+    return blink.style.opacity;
+  };
+  assert.equal(at(0), '0');
+  assert.equal(at(0.25), '0.45');
+  assert.equal(at(0.5), '0.9');
+  assert.equal(at(1), '0');
+  h.ok();
+});
+
+test('scope: the zoom readout shows on scope-in and on every step, then fades', opts, () => {
+  const h = harness();
+  const zoom = h.el('hud-scope__zoom');
+  const text = () => h.dom.textOf(zoom);
+  assert.equal(zoom.style.opacity, '0');
+  h.game.scope = 1;
+  h.frames(1);
+  assert.equal(text(), '8×');
+  assert.equal(zoom.style.opacity, '1');
+  h.frames(100);
+  assert.equal(zoom.style.opacity, '0', 'faded after 1.2 s and 0.25 s');
+  h.game.zoom = 6;
+  h.frames(1);
+  assert.equal(text(), '6×');
+  assert.equal(zoom.style.opacity, '1', 'a zoom step re-arms it');
+  h.frames(100);
+  h.game.scope = 0;
+  h.frames(1);
+  h.game.zoom = 0;
+  h.game.scope = 1;
+  h.frames(1);
+  assert.equal(zoom.style.opacity, '0', 'no zoom: nothing to read');
   h.ok();
 });
 

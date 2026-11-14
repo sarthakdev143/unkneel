@@ -6,6 +6,8 @@
 import { RAY, SOLID, PITCH_LIMIT } from '../../../shared/constants.js';
 import { lerp, clamp, smoothstep, dampAngle, damp, wrapAngle, yawFromDir, pitchFromDir, forwardFromYaw } from '../../../shared/math.js';
 import { verticalFov } from '../../../shared/ballistics.js';
+import { scopeOverlayAmount } from '../../../shared/scope.js';
+import { WEAPONS } from '../../../shared/weapons.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { createCameraFeel, cinematicSway } from './cameraFeel.js';
 import { createCinematicPath } from './cinematicPath.js';
@@ -103,11 +105,18 @@ export function createCameraRig(g) {
     pose.yaw = v.yaw + f.yaw;
     pose.pitch = clamp(v.pitch + f.pitch, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
     pose.roll = f.roll;
-    // The frame is drawn with the aim FOV (CONTRACT 7.6: adsFov of the setting) times the cosmetic
-    // kick of sprint, slide and shot. LocalView.fov reports what is drawn, so whoever turns an
-    // angle into pixels (crosshair gap, scope tube) is exact while that kick is on.
-    pose.fov = r.aimFov * f.fovMul;
+    // The world is drawn with the world FOV (CONTRACT 7.6: adsFov of the setting at the chosen
+    // zoom; the hip FOV on a scope gun) times the cosmetic kick of sprint, slide and shot.
+    // LocalView.fov reports what is drawn and LocalView.scopeFov what a scope lens shows, both
+    // with that kick, so whoever turns an angle into pixels (crosshair gap, scope tube) is exact
+    // while it is on.
+    pose.fov = r.worldFov * f.fovMul;
     v.fov = pose.fov;
+    v.scopeFov = r.aimFov * f.fovMul;
+    // The scope picture is the engine's lens pass, armed for this frame only: no other camera
+    // mode arms it, so leaving the scope any way at all (death, a switch, the free camera) ends it.
+    const amount = v.alive ? scopeOverlayAmount(WEAPONS[v.weaponId], v.adsProgress) : 0;
+    if (amount > 0) ctx.engine?.setScopeLens?.(amount, v.scopeFov);
   }
 
   /**

@@ -3,7 +3,8 @@
 //   /dev/viewer.html?asset=ui:<id>            ids: previews.ui.list()
 //   &bg=dark|sky|studio                       backdrop behind the UI
 //   &focus=<css selector>                     focus an element (focus ring checks)
-//   &tab=<video|audio>                        settings: open on that tab
+//   &tab=<crosshair|video|audio>              settings: open on that tab
+//   &style=<crosshair style id>               settings:crosshair: the crosshairStyle to show
 // The real shell runs against a stand-in ctx (dev/fixtures.js); UI_* events
 // are answered the way the game would, so the previews are interactive.
 
@@ -35,6 +36,7 @@ const VIEWS = {
   loadout: { state: 'menu', panel: 'loadout' },
   'loadout:match': { state: 'live', panel: 'loadout' },
   settings: { state: 'menu', panel: 'settings' },
+  'settings:crosshair': { state: 'menu', panel: 'settings', tab: 'crosshair' },
   'settings:video': { state: 'menu', panel: 'settings', tab: 'video' },
   'settings:audio': { state: 'menu', panel: 'settings', tab: 'audio' },
   controls: { state: 'menu', panel: 'controls' },
@@ -69,6 +71,9 @@ export const previews = {
       fixture.setState(view.state);
       if (view.chat) fixture.seedChat();
       if (view.progress) ctx.events.emit(EV.LOAD_PROGRESS, { progress: view.progress, label: 'Building the static world' });
+      // settings:crosshair: &style=<id> picks the crosshair style before the panel reads it.
+      const style = stage.params.get('style');
+      if (style) ctx.settings.set('crosshairStyle', style);
       if (view.panel && view.panel !== 'join') shell.openPanel(view.panel);
       const tab = stage.params.get('tab') || view.tab;
       const root = stage.overlay;

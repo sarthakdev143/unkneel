@@ -742,14 +742,14 @@ function rigHarness(extra) {
   const mapDef = b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false });
   const camera = createFakeCamera();
   const state = { app: 'menu' };
-  const view = { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 100 };
+  const view = { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, scopeFov: 60, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 100 };
   const cur = { alive: true };
   const killer = { id: 7, x: 10, y: 0, z: -10, alive: true };
   const g = {
     ctx: { app: { getState: () => state.app }, settings: { get: () => 90 }, engine: { camera }, world: createWorld(mapDef), mapDef },
     you: 1,
     deathInfo: null,
-    local: { view, cur, render: { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, aimFov: verticalFov(90) }, hasEntity: () => true, getYaw: () => view.yaw },
+    local: { view, cur, render: { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, worldFov: verticalFov(90), aimFov: verticalFov(90) }, hasEntity: () => true, getYaw: () => view.yaw },
     getRemoteView: (id) => (id === 7 ? killer : null),
   };
   const rig = createCameraRig(g);
@@ -803,6 +803,53 @@ test('rig: cinematic in the menu, first person in a match, free camera on reques
   h.rig.setFree(null);
   h.step();
   assert.equal(h.rig.getMode(), 'first');
+});
+
+test('rig: first person draws worldFov and reports aimFov as LocalView.scopeFov', () => {
+  const h = rigHarness();
+  h.state.app = 'live';
+  h.g.local.render.worldFov = 70;
+  h.g.local.render.aimFov = 10;
+  h.step();
+  assert.equal(h.rig.getMode(), 'first');
+  assert.ok(Math.abs(h.camera.fov - 70) < 1e-9, 'the world is drawn at worldFov');
+  assert.equal(h.view.fov, h.camera.fov, 'LocalView.fov is the camera FOV');
+  assert.ok(Math.abs(h.view.scopeFov - 10) < 1e-9, 'the lens FOV is the aim FOV');
+});
+
+test('rig: the scope lens is armed only in first person, alive and scoped on a scope gun', () => {
+  /** One frame of a live match with the Longbow fully scoped, after `setup`; returns the setScopeLens calls. */
+  const frame = (setup) => {
+    const h = rigHarness();
+    const calls = [];
+    h.g.ctx.engine.setScopeLens = (...args) => calls.push(args);
+    h.state.app = 'live';
+    h.view.weaponId = 'longbow';
+    h.view.adsProgress = 1;
+    h.g.local.render.aimFov = 9.4;
+    setup?.(h);
+    h.step();
+    return { h, calls };
+  };
+  const scoped = frame();
+  assert.equal(scoped.h.rig.getMode(), 'first');
+  assert.ok(Math.abs(scoped.h.view.scopeFov - 9.4) < 1e-9);
+  assert.deepEqual(scoped.calls, [[1, scoped.h.view.scopeFov]], 'armed once, at the lens FOV');
+  assert.deepEqual(frame((h) => (h.view.adsProgress = 0.5)).calls, [], 'not yet up the scope');
+  assert.deepEqual(frame((h) => (h.view.weaponId = 'warden')).calls, [], 'a 3D optic has no lens');
+  const dead = frame((h) => {
+    h.cur.alive = false;
+    h.view.alive = false;
+  });
+  assert.equal(dead.h.rig.getMode(), 'death');
+  assert.deepEqual(dead.calls, [], 'the death camera');
+  // A view that says dead never arms it, even on a frame the rig is still in first person.
+  const dying = frame((h) => (h.view.alive = false));
+  assert.equal(dying.h.rig.getMode(), 'first');
+  assert.deepEqual(dying.calls, [], 'a dead view');
+  const free = frame((h) => h.rig.setFree({ x: 0, y: 2, z: 0, yaw: 0, pitch: 0 }));
+  assert.equal(free.h.rig.getMode(), 'free');
+  assert.deepEqual(free.calls, [], 'the free camera');
 });
 
 test('rig: the death camera eases out of the eye to third person, then turns to the killer', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
