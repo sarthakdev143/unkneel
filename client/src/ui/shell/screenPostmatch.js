@@ -230,10 +230,16 @@ function rewardsPanel(ctx, shell) {
     el,
     botsOnly,
     paint,
-    /** The account changed (a guest signed in): the prompt goes. */
+    /** The account changed (a guest signed in): the prompt goes, and nothing is "held" any more (M14). */
     refresh() {
       const profile = ctx.game?.getProfile?.();
-      if (profile && profile.kind === 'account') setClass(guest, 'is-hidden', true);
+      if (!profile || profile.kind !== 'account') return;
+      setClass(guest, 'is-hidden', true);
+      for (const r of rows) {
+        r.row.classList.remove('is-held');
+        r.row.querySelector('.sh-rw__heldtag')?.remove();
+      }
+      if (built) tiles.forEach((x, i) => x.tile.update(UNLOCK_BY_ID[built.unlocked[i]], unlockState(built.unlocked[i], profile) === 'equipped' ? 'equipped' : 'owned'));
     },
     reset() {
       built = null;
