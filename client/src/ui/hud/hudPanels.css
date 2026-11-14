@@ -317,22 +317,42 @@
 /* ----------------------------------------------------------------- scope --- */
 .hud-scope {
   --hud-lens: 328px;
+  --hud-veil: 0.55;
   position: absolute;
   inset: 0;
-  opacity: 0;
   visibility: hidden;
 }
 .hud-scope.is-on {
   visibility: visible;
+}
+.hud-scope__body {
+  position: absolute;
+  inset: 0;
+}
+/* The veil: clear inside the lens, a translucent black outside it. */
+.hud-scope__veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 50%,
+    transparent 0,
+    transparent var(--hud-lens),
+    rgba(0, 0, 0, var(--hud-veil)) var(--hud-lens)
+  );
+}
+.hud-scope__lens {
+  position: absolute;
+  inset: 0;
+  clip-path: circle(var(--hud-lens) at 50% 50%);
 }
 .hud-scope__drift {
   position: absolute;
   inset: 0;
   will-change: transform;
 }
-/* The tube: clear glass, a soft eye-box shadow toward the edge, then black. It
-   overhangs the canvas so the drift never uncovers a corner. */
-.hud-scope__tube {
+/* The vignette: a soft eye-box shadow toward the lens edge, and nothing beyond it. It overhangs
+   the canvas so the drift never uncovers the lens; the lens clip is what cuts it. */
+.hud-scope__vignette {
   position: absolute;
   inset: -12%;
   background: radial-gradient(
@@ -342,11 +362,11 @@
     rgba(0, 0, 0, 0.12) calc(var(--hud-lens) * 0.8),
     rgba(0, 0, 0, 0.42) calc(var(--hud-lens) * 0.93),
     rgba(0, 0, 0, 0.86) calc(var(--hud-lens) - 2px),
-    #000 var(--hud-lens)
+    rgba(0, 0, 0, 0) calc(var(--hud-lens) - 2px)
   );
 }
-/* Lens edge: a faint coating glint inside, the tube wall outside. */
-.hud-scope__rim {
+/* The housing: a dark ring just outside the lens edge, a faint coating glint just inside. */
+.hud-scope__ring {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -354,7 +374,24 @@
   height: calc(var(--hud-lens) * 2);
   margin: calc(var(--hud-lens) * -1) 0 0 calc(var(--hud-lens) * -1);
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1px rgba(150, 172, 190, 0.2), inset 0 0 calc(var(--hud-lens) * 0.06) rgba(0, 0, 0, 0.7);
+  box-shadow: 0 0 0 calc(3px * var(--hud-k)) rgba(14, 16, 18, 0.92), inset 0 0 0 1px rgba(150, 172, 190, 0.25);
+}
+/* The zoom readout, by the ring's lower right. */
+.hud-scope__zoom {
+  position: absolute;
+  left: calc(50% + var(--hud-lens) * 0.74);
+  top: calc(50% + var(--hud-lens) * 0.74);
+  font-size: calc(var(--hud-sm) * 1.25);
+  letter-spacing: var(--bl-tracking-wide);
+  color: var(--hud-dim);
+  text-shadow: var(--hud-shadow);
+  font-variant-numeric: tabular-nums;
+}
+/* Full-screen black over the swap from the 3D rifle to the lens. */
+.hud-scope__blink {
+  position: absolute;
+  inset: 0;
+  background: #000;
 }
 .hud-scope__reticle {
   position: absolute;
@@ -364,8 +401,9 @@
   aspect-ratio: 1;
   transform: translateX(-50%);
   overflow: visible;
+  clip-path: circle(var(--hud-lens) at 50% 50%);
 }
-/* Pure black, like the tube: the wires run on past the lens edge and must vanish there. */
+/* Pure black: the wires run on to the lens edge, where the clip ends them. */
 .hud-scope__fine line {
   stroke: #000;
   stroke-width: 1.5px;

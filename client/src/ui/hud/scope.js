@@ -1,23 +1,29 @@
-// The 8x scope picture: a black tube with a soft-edged lens, and the reticle.
-// The reticle never leaves the exact centre of the canvas (rounds leave along
-// the view axis); only the tube follows the weapon's cosmetic sway, so the
-// lens shadow drifts the way a real eye box does. Opacity = getScopeOverlay().
+// The see-through scope HUD. The engine draws the zoomed world into a fixed GL lens (a circle of
+// radius round(h x SCOPE_LENS) at the canvas centre); this is what surrounds and overlays it: a
+// translucent veil outside the lens, a housing ring on its edge, the reticle, an inner vignette
+// and the zoom readout. The reticle, veil and ring never move (rounds leave along the view axis);
+// only the vignette follows the weapon's cosmetic sway, so the eye-box shadow drifts like a real
+// one. Body opacity = getScopeOverlay(); a blink at mid scope-in hides the rifle -> lens swap.
 
-import { SCOPE_LENS } from '../../../../shared/scope.js';
-import { h, svg, flag, opacityCell, translateX, translateY } from './util.js';
+import { SCOPE_LENS, SCOPE_SURROUND } from '../../../../shared/scope.js';
+import { EV } from '../../../../shared/events.js';
+import { h, svg, flag, opacityCell, textCell, strCache, translateX, translateY } from './util.js';
 
-/** Lens radius as a fraction of the canvas height, and the limit of the tube's drift. */
+/** Lens radius as a fraction of the canvas height, and the limit of the vignette's drift. */
 const LENS = SCOPE_LENS;
 const MAX_DRIFT = 0.04;
 const SWAY = { x: 0, y: 0 };
+/** The zoom readout stays fully on for HOLD seconds, then fades over FADE. */
+const READOUT_HOLD = 1.2;
+const READOUT_FADE = 0.25;
+const zoomText = strCache((zoom) => `${zoom}×`);
 
 /** Reticle in a 1000 unit box (the canvas height) centred on the origin. */
 function buildReticle(parent) {
   const art = svg('svg', { class: 'hud-scope__reticle', viewBox: '-500 -500 1000 1000', 'aria-hidden': 'true' }, parent);
   const fine = svg('g', { class: 'hud-scope__fine' }, art);
   const post = svg('g', { class: 'hud-scope__post' }, art);
-  // The wires and posts run on past the lens edge by more than the tube can drift, so a
-  // swaying tube never uncovers a loose end; out there they are black on black.
+  // The wires and posts run on past the lens edge; the reticle's clip-path cuts them there.
   const reach = (LENS + MAX_DRIFT * 2) * 1000;
   const inner = 150;
   const gap = 9;
@@ -45,27 +51,64 @@ function buildReticle(parent) {
 }
 
 export function createScope(hud) {
-  // First child of the layer: everything else in the HUD draws over the tube.
+  // First child of the layer: everything else in the HUD draws over the scope.
   const el = h('div', 'hud-scope', null);
   hud.root.prepend(el);
-  const driftX = h('div', 'hud-scope__drift', el);
+  const body = h('div', 'hud-scope__body', el);
+  h('div', 'hud-scope__veil', body);
+  const lens = h('div', 'hud-scope__lens', body);
+  const driftX = h('div', 'hud-scope__drift', lens);
   const driftY = h('div', 'hud-scope__drift', driftX);
-  h('div', 'hud-scope__tube', driftY);
-  h('div', 'hud-scope__rim', driftY);
-  buildReticle(el);
+  h('div', 'hud-scope__vignette', driftY);
+  h('div', 'hud-scope__ring', body);
+  buildReticle(body);
+  const readout = h('div', 'hud-scope__zoom', body);
+  const setZoomText = textCell(readout, '');
+  const blink = h('div', 'hud-scope__blink', el);
 
   const setOn = flag(el, 'is-on');
-  const setOpacity = opacityCell(el, 0);
-  el.style.opacity = '0';
+  const setBody = opacityCell(body, 0);
+  const setBlink = opacityCell(blink, 0);
+  const setReadout = opacityCell(readout, 0);
+  body.style.opacity = '0';
+  blink.style.opacity = '0';
+  readout.style.opacity = '0';
   let lastX = 0;
   let lastY = 0;
   let lensPx = 0;
+  let prevScope = 0;
+  let prevZoom = 0;
+  let readoutAge = READOUT_HOLD + READOUT_FADE;
+
+  const writeVeil = () => {
+    const v = Number(hud.ctx.settings?.get?.('scopeSurround'));
+    const veil = Number.isFinite(v) ? Math.min(SCOPE_SURROUND.max, Math.max(SCOPE_SURROUND.min, v)) : SCOPE_SURROUND.def;
+    el.style.setProperty('--hud-veil', String(veil));
+  };
+  writeVeil();
+  hud.on(EV.SETTINGS_CHANGED, (p) => {
+    if (p && p.key === 'scopeSurround') writeVeil();
+  });
 
   return {
     update(S) {
       const amount = S.scope;
       setOn(amount > 0);
-      setOpacity(amount);
+      setBody(amount);
+      // Peaks at 0.9 at overlay 0.5, where the viewmodel hides its rig.
+      setBlink(amount > 0 && amount < 1 ? 0.9 * (1 - Math.abs(2 * amount - 1)) : 0);
+      const zoom = amount > 0 ? S.game.getScopeZoom?.() || 0 : 0;
+      if (amount > 0 && (prevScope <= 0 || zoom !== prevZoom)) readoutAge = 0;
+      prevScope = amount;
+      prevZoom = zoom;
+      if (zoom > 0) {
+        setZoomText(zoomText(zoom));
+        readoutAge += S.dt;
+        const fade = (readoutAge - READOUT_HOLD) / READOUT_FADE;
+        setReadout(fade <= 0 ? 1 : 1 - fade);
+      } else {
+        setReadout(0);
+      }
       if (amount <= 0) return;
       const r = Math.round(S.h * LENS);
       if (r !== lensPx) {
@@ -83,7 +126,7 @@ export function createScope(hud) {
       let y = Math.tan(sway.y || 0) * focal;
       x = x > limit ? limit : x < -limit ? -limit : x;
       y = y > limit ? limit : y < -limit ? -limit : y;
-      // Yaw sway to the left moves the tube left; pitch sway up moves it up (screen y grows downward).
+      // Yaw sway to the left moves the vignette left; pitch sway up moves it up (screen y grows downward).
       const qx = Math.round(-x * 4);
       const qy = Math.round(-y * 4);
       if (qx !== lastX) {

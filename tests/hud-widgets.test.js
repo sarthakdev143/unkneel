@@ -65,6 +65,7 @@ function mockGame() {
     remotes: [2, 3, 4, 5, 6].map((id, i) => ({ id, name: NAMES[id], team: id <= 3 ? TEAM.ALPHA : TEAM.BRAVO, isBot: true, enemy: id > 3, alive: true, x: 4 + i * 3, y: 0, z: -6 - i, vx: 0, vy: 0, vz: 0, yaw: 0.4 * i, pitch: 0, flags: 0, weaponId: 'kr7', health: 100 })),
     spread: 0.02,
     scope: 0,
+    zoom: 8,
     target: null,
     sweep: false,
     death: null,
@@ -92,6 +93,7 @@ function mockGame() {
     getLocalView: () => g.view,
     getSpread: () => g.spread,
     getScopeOverlay: () => g.scope,
+    getScopeZoom: () => g.zoom,
     getCrosshairTarget: () => g.target,
     getDeathInfo: () => g.death,
     getRemotePlayers: () => g.remotes,
@@ -188,6 +190,12 @@ test('a steady state writes nothing to the DOM or the canvases', opts, () => {
   const before = { ...h.dom.writes };
   h.frames(600);
   assert.deepEqual(h.dom.writes, before, 'ten seconds of an unchanged game must not touch the DOM');
+  // Scoped and steady: once the zoom readout has faded, nothing is written either.
+  h.game.scope = 1;
+  h.frames(190);
+  const scoped = { ...h.dom.writes };
+  h.frames(600);
+  assert.deepEqual(h.dom.writes, scoped, 'a steady scope must not touch the DOM');
   h.ok();
 });
 
@@ -950,19 +958,22 @@ test('click to resume: derived from input mode and panel, asks for the pointer i
   h.ok();
 });
 
-test('scope: opacity is getScopeOverlay(); only the tube follows the sway, clamped to 4% of the height', opts, () => {
+test('scope: the body fades with getScopeOverlay(); only the vignette follows the sway', opts, () => {
   const h = harness();
   const scope = h.el('hud-scope');
+  const body = h.el('hud-scope__body');
   const drift = scope.querySelectorAll('.hud-scope__drift');
   const reticle = h.el('hud-scope__reticle');
-  assert.equal(scope.style.opacity, '0');
-  // The tube drifts by the lens picture's FOV, not the world camera's.
+  assert.equal(body.style.opacity, '0');
+  assert.equal(scope.style.opacity, '', 'the root has no opacity of its own');
+  // The vignette drifts by the lens picture's FOV, not the world camera's.
   assert.equal(h.game.view.fov, 74);
   h.game.view.scopeFov = 9.4;
   h.game.scope = 0.5;
   h.frames(1);
-  assert.equal(scope.style.opacity, '0.5');
+  assert.equal(body.style.opacity, '0.5');
   assert.ok(scope.classList.contains('is-on'));
+  assert.equal(scope.style.getPropertyValue('--hud-lens'), '328px');
   h.game.scope = 1;
   h.env.sway = { x: 0.001, y: -0.0005 };
   h.frames(1);
@@ -976,11 +987,65 @@ test('scope: opacity is getScopeOverlay(); only the tube follows the sway, clamp
   const limit = Math.round(720 * 0.04 * 4) / 4;
   assert.equal(drift[0].style.transform, `translate3d(${-limit}px,0,0)`);
   assert.equal(drift[1].style.transform, `translate3d(0,${limit}px,0)`);
+  for (const cls of ['hud-scope__veil', 'hud-scope__ring', 'hud-scope__lens']) assert.equal(h.el(cls).style.transform, '', `${cls} is fixed`);
   assert.equal(reticle.style.transform, '', 'the reticle never leaves the centre');
   assert.equal(h.el('hud-top').style.opacity, '0', 'header and compass step aside at full zoom');
   h.game.scope = 0;
   h.frames(1);
   assert.equal(h.el('hud-top').style.opacity, '1');
+  h.ok();
+});
+
+test('scope: the surround veil follows its setting', opts, () => {
+  const h = harness();
+  const scope = h.el('hud-scope');
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.55', 'the default when the setting is unset');
+  h.values.scopeSurround = 0.3;
+  h.emit(EV.SETTINGS_CHANGED, { key: 'scopeSurround', value: 0.3, prev: 0.55 });
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.3');
+  h.values.scopeSurround = 2;
+  h.emit(EV.SETTINGS_CHANGED, { key: 'scopeSurround', value: 2, prev: 0.3 });
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.8', 'clamped to the setting range');
+  h.ok();
+});
+
+test('scope: a blink hides the swap from rifle to lens', opts, () => {
+  const h = harness();
+  const blink = h.el('hud-scope__blink');
+  const at = (amount) => {
+    h.game.scope = amount;
+    h.frames(1);
+    return blink.style.opacity;
+  };
+  assert.equal(at(0), '0');
+  assert.equal(at(0.25), '0.45');
+  assert.equal(at(0.5), '0.9');
+  assert.equal(at(1), '0');
+  h.ok();
+});
+
+test('scope: the zoom readout shows on scope-in and on every step, then fades', opts, () => {
+  const h = harness();
+  const zoom = h.el('hud-scope__zoom');
+  const text = () => h.dom.textOf(zoom);
+  assert.equal(zoom.style.opacity, '0');
+  h.game.scope = 1;
+  h.frames(1);
+  assert.equal(text(), '8×');
+  assert.equal(zoom.style.opacity, '1');
+  h.frames(100);
+  assert.equal(zoom.style.opacity, '0', 'faded after 1.2 s and 0.25 s');
+  h.game.zoom = 6;
+  h.frames(1);
+  assert.equal(text(), '6×');
+  assert.equal(zoom.style.opacity, '1', 'a zoom step re-arms it');
+  h.frames(100);
+  h.game.scope = 0;
+  h.frames(1);
+  h.game.zoom = 0;
+  h.game.scope = 1;
+  h.frames(1);
+  assert.equal(zoom.style.opacity, '0', 'no zoom: nothing to read');
   h.ok();
 });
 

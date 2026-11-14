@@ -4,6 +4,7 @@
 // timeline, so every element can be looked at without a server.
 //
 //   hud:full  hud:death  hud:scoreboard  hud:scope      (contract ids)
+//   hud:scope:z4|z6|z10   the scope at another zoom step (hud:scope is 8x)
 //   hud:combat  hud:preround  hud:waiting  hud:ffa  hud:chat  hud:resume
 //   hud:knife   the knife out: list, readout, crosshair
 //   hud:crosshair   the crosshair held at the hip, spread 0 (style=<id>, color=<preset|rrggbb>)
@@ -24,7 +25,7 @@ import { bakeMap } from './minimapBake.js';
 
 const ROSTER = ['Marlow', 'Okafor', 'Reyes', 'Lindqvist', 'Tanaka'];
 const SCENES = [
-  'full', 'death', 'scoreboard', 'scope', 'combat', 'preround', 'waiting', 'ffa', 'chat', 'resume', 'sweep', 'flash', 'fall',
+  'full', 'death', 'scoreboard', 'scope', 'scope:z4', 'scope:z6', 'scope:z10', 'combat', 'preround', 'waiting', 'ffa', 'chat', 'resume', 'sweep', 'flash', 'fall',
   'knife', 'crosshair', 'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
   'glyphs', 'mapbake',
 ];
@@ -168,16 +169,19 @@ export const previews = {
       if (scene === 'crosshair') game.getSpread = () => 0;
       if (scene === 'combat') game.getCrosshairTarget = () => ({ id: 2, enemy: true, distance: 14 });
       if (scene === 'scope' && !id.includes(':ads')) {
-        // Pinned at full zoom: a stable picture of the lens and reticle.
+        // Pinned at full zoom (8x, or `:z4` / `:z6` / `:z10`): a stable picture of the veil, ring and
+        // reticle. The world stays at the hip FOV, as in the game; the viewer has no lens pass.
+        const zoom = Number(/^z(\d+)$/.exec(variant)?.[1]) || 8;
         const view = Object.create(base.getLocalView());
         game.getLocalView = () => {
           const real = base.getLocalView();
           const def = WEAPONS[real.weaponId];
-          const fov = adsFov(verticalFov(stage.ctx.settings.get('fov')), def, 1);
-          Object.assign(view, real, { adsProgress: 1, fov, scopeFov: fov });
+          const hip = verticalFov(stage.ctx.settings.get('fov'));
+          Object.assign(view, real, { adsProgress: 1, fov: hip, scopeFov: adsFov(hip, def, 1, zoom) });
           return view;
         };
         game.getScopeOverlay = () => 1;
+        game.getScopeZoom = () => zoom;
         game.getSpread = () => 0;
         if (id.includes(':sway')) sway = (out) => Object.assign(out, { x: 0.006 * Math.sin(elapsed() * 1.3), y: 0.004 * Math.cos(elapsed() * 0.9) });
       }
