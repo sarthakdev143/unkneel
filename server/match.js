@@ -196,14 +196,19 @@ export class Match {
     return pushCmds(p.cmdQueue, cmds) >= 0;
   }
 
-  /** The client has built the map: give the player its body (in whatever phase the match is). */
+  /**
+   * The client has built the map: give the player its body (in whatever phase the match is).
+   * @returns {boolean} whether anything changed (false for a player not in this match, e.g. one
+   *   sitting it out, or one already loaded): the room re-sends its state only then
+   */
   onLoaded(id) {
     const p = this.players.get(id);
-    if (!p || p.loaded) return;
+    if (!p || p.loaded) return false;
     p.loaded = true;
     p.room.loaded = true;
     p.lastInputChangeAt = this.time;
     if (this.phase !== PHASE.LOADING && this.phase !== PHASE.POST) createEntity(this, p);
+    return true;
   }
 
   /** Used by matchFlow when the pre-round starts. */
