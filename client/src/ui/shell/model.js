@@ -519,3 +519,36 @@ export function slotStates(profile) {
     return { state: 'locked', note: `Level ${level}` };
   });
 }
+
+/**
+ * An account's loadout-slot saves, debounced: a burst of changes (browsing weapons) is one
+ * UI_SAVE_LOADOUT, since the server allows 6 account writes per 3 s (ACCOUNT_WRITES). A change
+ * for another slot, or flush() (a slot switch, the panel closing), saves the pending one at once.
+ * @param {(slot: number, loadout: any) => void} save
+ * @param {{wait?: number, timers?: {setTimeout: Function, clearTimeout: Function}}} [opts]
+ */
+export function slotSaver(save, { wait = 1200, timers = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id) } } = {}) {
+  let pending = null;
+  let timer = null;
+  function flush() {
+    if (timer !== null) timers.clearTimeout(timer);
+    timer = null;
+    if (!pending) return;
+    const { slot, loadout } = pending;
+    pending = null;
+    save(slot, loadout);
+  }
+  return {
+    /** @param {number} slot @param {any} loadout */
+    change(slot, loadout) {
+      if (pending && pending.slot !== slot) flush();
+      pending = { slot, loadout };
+      if (timer !== null) timers.clearTimeout(timer);
+      timer = timers.setTimeout(() => {
+        timer = null;
+        flush();
+      }, wait);
+    },
+    flush,
+  };
+}

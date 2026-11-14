@@ -17,7 +17,7 @@ import { h, icon, setText, setClass } from './dom.js';
 import { button } from './controls.js';
 import { kicker, hint } from './frame.js';
 import { weaponGlyph } from './glyphs.js';
-import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState } from './model.js';
+import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, slotSaver } from './model.js';
 import { hexColor } from './progressKit.js';
 
 const CAMOS = UNLOCKS.filter((u) => u.kind === 'camo');
@@ -237,6 +237,8 @@ export function createLoadoutPanel(ctx, shell) {
   // (UI_SAVE_LOADOUT); a guest's one slot is the loadout kept on this browser.
   let slotIndex = 0;
   let applying = false;
+  // One save per burst of changes: the server allows 6 account writes per 3 s.
+  const saver = slotSaver((slot, loadout) => ctx.events.emit(EV.UI_SAVE_LOADOUT, { slot, loadout }));
   const slotTabs = [0, 1, 2].map((i) => {
     const note = h('span.sh-slot__note');
     const b = h('button.sh-slot', { type: 'button', role: 'tab', data: { sound: 'toggle' }, onclick: () => pickSlot(i) }, [h('span.sh-slot__label', { text: `Slot ${i + 1}` }), note]);
@@ -259,6 +261,7 @@ export function createLoadoutPanel(ctx, shell) {
   function pickSlot(i) {
     const profile = ctx.game?.getProfile?.() || null;
     if (slotStates(profile)[i].state !== 'open' || i === slotIndex) return;
+    saver.flush();
     slotIndex = i;
     const saved = profile && profile.kind === 'account' ? profile.loadouts[i] : null;
     if (saved) {
@@ -354,7 +357,7 @@ export function createLoadoutPanel(ctx, shell) {
     pending = !!p.pending;
     // An account's change goes into the slot being edited (a guest's slot 1 is never sent).
     const profile = ctx.game?.getProfile?.();
-    if (!applying && profile && profile.kind === 'account' && slotStates(profile)[slotIndex].state === 'open') ctx.events.emit(EV.UI_SAVE_LOADOUT, { slot: slotIndex, loadout: p.loadout });
+    if (!applying && profile && profile.kind === 'account' && slotStates(profile)[slotIndex].state === 'open') saver.change(slotIndex, p.loadout);
     if (!mounted) return;
     paintEquipped();
     // A preset may have replaced the slot being looked at.
@@ -382,6 +385,7 @@ export function createLoadoutPanel(ctx, shell) {
     },
     hide() {
       mounted = false;
+      saver.flush();
       clearTimeout(inspectTimer);
       shell.setHole(null);
       modelFor = '';

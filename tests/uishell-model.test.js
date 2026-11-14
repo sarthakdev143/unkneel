@@ -48,6 +48,7 @@ import {
   inviteView,
   readySummary,
   slotStates,
+  slotSaver,
 } from '../client/src/ui/shell/model.js';
 import { sanitizeName } from '../shared/protocol.js';
 import { NAME_MAX, GAME_NAME } from '../shared/constants.js';
@@ -545,4 +546,44 @@ test('slotStates: account level 4 → open, locked Level 5, locked Level 15; acc
     { state: 'locked', note: 'Level 15' },
   ]);
   assert.deepEqual(slotStates(null).map((s) => s.state), ['open', 'locked', 'locked'], 'no profile yet');
+});
+
+test('slotSaver: changes in a burst save once (the last), a slot switch or a flush saves the pending one at once, nothing pending saves nothing', () => {
+  const t = { list: [], next: 1 };
+  const timers = {
+    setTimeout(fn, ms) {
+      const id = t.next++;
+      t.list.push({ id, ms, fn });
+      return id;
+    },
+    clearTimeout(id) {
+      t.list = t.list.filter((x) => x.id !== id);
+    },
+  };
+  const run = () => {
+    const due = t.list.splice(0);
+    for (const x of due) x.fn();
+  };
+  const saved = [];
+  const saver = slotSaver((slot, loadout) => saved.push([slot, loadout.primary]), { wait: 1200, timers });
+  saver.change(1, { primary: 'kr7' });
+  saver.change(1, { primary: 'vesper' });
+  saver.change(1, { primary: 'longbow' });
+  assert.deepEqual(saved, [], 'nothing yet: the account write budget is 6 per 3 s');
+  assert.equal(t.list.length, 1);
+  assert.equal(t.list[0].ms, 1200);
+  run();
+  assert.deepEqual(saved, [[1, 'longbow']], 'one save, the last loadout');
+  saver.change(1, { primary: 'hammer' });
+  saver.flush();
+  assert.deepEqual(saved.at(-1), [1, 'hammer'], 'flush (slot switch, panel closed) saves at once');
+  assert.equal(t.list.length, 0, 'and cancels the timer');
+  saver.flush();
+  run();
+  assert.equal(saved.length, 2, 'nothing pending: nothing saved');
+  saver.change(2, { primary: 'kr7' });
+  saver.change(0, { primary: 'p9' });
+  assert.deepEqual(saved.at(-1), [2, 'kr7'], 'a change for another slot first saves the pending one');
+  run();
+  assert.deepEqual(saved.at(-1), [0, 'p9']);
 });
