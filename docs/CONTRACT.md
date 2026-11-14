@@ -3287,10 +3287,19 @@ every bound key. Listener phase, editable targets and which actions fire in whic
 in 7.7.
 
 **Stored bindings and the defaults.** `cleanBindings` fills every action a stored value lacks with its
-default (a profile saved before the knife gets `weapon3` = `Digit3`, `nextWeapon` = `WheelDown`,
-`prevWeapon` = `WheelUp`), and drops a stored `Wheel` (the old single wheel code) on purpose. A stored
-custom binding that already uses `Digit3` for another action now shares it with `weapon3`: a duplicate the
-Controls panel warns about on both rows, not a key `cleanBindings` takes away.
+default, and a list the stored value does have is the player's own (shared keys and empty lists
+included). Saved settings are migrated, never reset; for a profile saved before the knife:
+- A stored `Wheel` (the old single wheel code) on `swap`, where the old defaults put it, is dropped.
+  On any other action it keeps that action on both directions: `Wheel` becomes `WheelUp`,
+  `WheelDown`. Both directions fill the action's two keys, so a key the cap would cut is the
+  oldest other one (`jump: ['Space', 'Wheel']` becomes `['WheelUp', 'WheelDown']`).
+- `weapon3` (`Digit3`), `nextWeapon` (`WheelDown`) and `prevWeapon` (`WheelUp`), which such a
+  profile has no entry for, get their default key only when no other action already holds it after
+  the step above; otherwise they are left unbound (the Controls row says "Not bound"). A key the
+  player had put on another action is never also given to a switch, which would swallow that
+  action on the same tick (5.3 rule 2 runs first).
+
+Cleaning a cleaned object changes nothing.
 
 **Press latch.** `getButtons()` is read once per fixed step, and at low frame rates a whole click
 can begin and end between two reads. `input` therefore latches every bit that goes down:

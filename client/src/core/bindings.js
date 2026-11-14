@@ -103,6 +103,34 @@ export function defaultBindings() {
   return out;
 }
 
+/** The two codes a stored 'Wheel' (the old single wheel code) becomes on any action but swap. */
+const WHEEL_BOTH = Object.freeze(['WheelUp', 'WheelDown']);
+/**
+ * Actions a profile saved before the knife does not know, with the one default key each would
+ * take: they get it only when no other action already holds it (cleanBindings).
+ */
+const NEW_DEFAULTS = Object.freeze([
+  ['weapon3', 'Digit3'],
+  ['nextWeapon', 'WheelDown'],
+  ['prevWeapon', 'WheelUp'],
+]);
+
+/** One stored key list, cleaned: see cleanBindings. */
+function cleanList(id, list) {
+  const wheel = id !== 'swap' && list.includes('Wheel');
+  const keys = [];
+  for (const code of list) {
+    if (wheel && code === 'Wheel') {
+      for (const dir of WHEEL_BOTH) if (!keys.includes(dir)) keys.push(dir);
+    } else if (isBindableCode(code) && !keys.includes(code)) keys.push(code);
+  }
+  // Both wheel directions fill the two keys an action holds: a key the cap would cut is the oldest
+  // other key (so ['Space', 'Wheel'] becomes ['WheelUp', 'WheelDown'] and Space goes), never a
+  // wheel direction.
+  if (wheel) while (keys.length > MAX_KEYS_PER_ACTION) keys.splice(keys.findIndex((c) => !WHEEL_BOTH.includes(c)), 1);
+  return keys.slice(0, MAX_KEYS_PER_ACTION);
+}
+
 /**
  * Validate a stored or edited bindings object: unknown actions are dropped,
  * missing ones get their defaults, keys are checked, duplicates within an
@@ -112,21 +140,24 @@ export function defaultBindings() {
  * @returns {Record<string, string[]>}
  */
 export function cleanBindings(value) {
-  // Intent: a stored 'Wheel' (the old single wheel code, RESERVED above) on any action is dropped on purpose,
-  // and nextWeapon / prevWeapon, which no stored value knows, get their WheelDown / WheelUp defaults.
-  // weapon3 likewise gets Digit3 by default; a stored custom binding that already uses Digit3 now shares it
-  // with weapon3: a duplicate the Controls panel warns about, not a key we steal.
+  // Intent, for profiles saved before the knife (CONTRACT 9.1, "Stored bindings"):
+  // - A stored 'Wheel' (the old single wheel code, RESERVED above) on swap, where the old defaults put
+  //   it, is dropped. On any other action it was the player's own choice, so that action keeps the
+  //   wheel in both directions (cleanList).
+  // - weapon3, nextWeapon and prevWeapon, which such a profile has no entry for, get their default key
+  //   only if no other action already holds it; otherwise they are left unbound. One press must never
+  //   start a switch on top of what the player had put on that key (the switch would swallow it).
+  // A list the profile does have is always the player's own, shared keys and empty lists included.
+  // Cleaning a cleaned object changes nothing: every action then has a list.
   const out = defaultBindings();
   if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  const stored = /** @type {any} */ (value);
   for (const id of ACTION_IDS) {
-    const list = /** @type {any} */ (value)[id];
-    if (!Array.isArray(list)) continue;
-    const keys = [];
-    for (const code of list) {
-      if (isBindableCode(code) && !keys.includes(code)) keys.push(code);
-      if (keys.length >= MAX_KEYS_PER_ACTION) break;
-    }
-    out[id] = keys;
+    if (Array.isArray(stored[id])) out[id] = cleanList(id, stored[id]);
+  }
+  for (const [id, code] of NEW_DEFAULTS) {
+    if (Array.isArray(stored[id])) continue;
+    if (ACTION_IDS.some((other) => other !== id && out[other].includes(code))) out[id] = [];
   }
   return out;
 }

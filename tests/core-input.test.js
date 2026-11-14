@@ -619,21 +619,59 @@ test('swap is the last slot used', () => {
   assert.equal(h.input.getDesiredSlot(), 1);
 });
 
-test('stored bindings with the old Wheel code migrate', () => {
+test('stored bindings with the old Wheel code migrate: on swap it is dropped, on any other action it keeps both directions', () => {
+  // swap (the old default): exactly as before. The Wheel goes and next / previous weapon get the wheel.
   const m = cleanBindings({ swap: ['KeyQ', 'Wheel'] });
   assert.deepEqual([m.swap, m.nextWeapon, m.prevWeapon], [['KeyQ'], ['WheelDown'], ['WheelUp']]);
-  assert.deepEqual(cleanBindings({ jump: ['Wheel'] }).jump, [], 'a stored Wheel is dropped');
+  const q = cleanBindings({ swap: ['Wheel'] });
+  assert.deepEqual([q.swap, q.nextWeapon, q.prevWeapon], [[], ['WheelDown'], ['WheelUp']]);
+  // A custom Wheel keeps its action on both directions, and next / previous weapon stay unbound.
+  const j = cleanBindings({ jump: ['Wheel'] });
+  assert.deepEqual([j.jump, j.nextWeapon, j.prevWeapon], [['WheelUp', 'WheelDown'], [], []]);
+  // Two keys at most per action: both wheel directions fill it, so the oldest other key (Space) goes.
+  const b = cleanBindings({ jump: ['Space', 'Wheel'] });
+  assert.deepEqual([b.jump, b.nextWeapon, b.prevWeapon], [['WheelUp', 'WheelDown'], [], []]);
+  assert.deepEqual(cleanBindings({ jump: ['Wheel', 'WheelUp'] }).jump, ['WheelUp', 'WheelDown'], 'no direction twice');
+  // Only the direction another action already holds is withheld from next / previous weapon.
+  const r = cleanBindings({ reload: ['KeyR', 'WheelUp'] });
+  assert.deepEqual([r.reload, r.nextWeapon, r.prevWeapon], [['KeyR', 'WheelUp'], ['WheelDown'], []]);
+  // A stored next / previous weapon is the player's own: kept as stored, a shared key and an empty list included.
+  const s = cleanBindings({ jump: ['Wheel'], nextWeapon: ['WheelDown'], prevWeapon: [] });
+  assert.deepEqual([s.jump, s.nextWeapon, s.prevWeapon], [['WheelUp', 'WheelDown'], ['WheelDown'], []]);
+  // setBinding / clearBinding clean the full object again: a second pass changes nothing.
+  for (const v of [m, q, j, b, r, s]) assert.deepEqual(cleanBindings(v), v);
   assert.deepEqual(cleanBindings({ jump: ['WheelUp'] }).jump, ['WheelUp']);
+  // In the game: the old wheel jump fires on both directions and changes no weapon.
+  for (const deltaY of [-120, 120]) {
+    const h = harness({ settings: { bindings: { jump: ['Space', 'Wheel'] } } });
+    h.lock();
+    h.canvas.fire('wheel', { deltaY, target: h.canvas });
+    assert.equal(h.input.getButtons() & BUTTON.JUMP, BUTTON.JUMP, `wheel ${deltaY < 0 ? 'up' : 'down'} jumps`);
+    assert.equal(h.input.getDesiredSlot(), 0, 'and changes no weapon');
+  }
 });
 
-test('stored bindings from before the knife get weapon3 = Digit3; a custom Digit3 is shared with it, not stolen', () => {
+test('stored bindings from before the knife get weapon3 = Digit3, unless Digit3 already does something else', () => {
   assert.deepEqual(cleanBindings({ weapon1: ['Digit1'] }).weapon3, ['Digit3']);
-  // A profile that already put Digit3 on another action keeps it there, and weapon3 gets its default too:
-  // a duplicate the Controls panel warns about on both rows.
-  const m = cleanBindings({ jump: ['Digit3'] });
-  assert.deepEqual([m.jump, m.weapon3], [['Digit3'], ['Digit3']]);
-  assert.deepEqual(bindingConflicts(m), { jump: ['weapon3'], weapon3: ['jump'] });
+  // A profile that already put Digit3 on another action keeps it there alone: weapon3 is left unbound
+  // ("Not bound"; the wheel still reaches the knife), so one press never also starts a switch.
+  const m = cleanBindings({ tactical: ['Digit3'] });
+  assert.deepEqual([m.tactical, m.weapon3], [['Digit3'], []]);
+  assert.deepEqual(bindingConflicts(m), {});
+  assert.deepEqual(cleanBindings(m), m, 'a second pass changes nothing');
+  // A stored weapon3 is the player's own: kept even on a shared key; an empty one stays empty.
+  const both = cleanBindings({ jump: ['Digit3'], weapon3: ['Digit3'] });
+  assert.deepEqual([both.jump, both.weapon3], [['Digit3'], ['Digit3']]);
+  assert.deepEqual(bindingConflicts(both), { jump: ['weapon3'], weapon3: ['jump'] });
+  assert.deepEqual(cleanBindings({ weapon3: [] }).weapon3, []);
   assert.deepEqual(bindingConflicts(null), {}, 'no bindings, no conflicts');
+  // In the game: 3 throws the tactical and stays on the gun.
+  const h = harness({ settings: { bindings: { tactical: ['Digit3'] } } });
+  h.lock();
+  h.key('Digit3');
+  assert.equal(h.input.getButtons() & BUTTON.TACTICAL, BUTTON.TACTICAL);
+  assert.equal(h.input.getDesiredSlot(), 0, 'no switch to the knife');
+  assert.deepEqual(h.input.getBindings().find((r) => r.action === 'weapon3').codes, []);
 });
 
 test('cycleSlot wraps', () => {
