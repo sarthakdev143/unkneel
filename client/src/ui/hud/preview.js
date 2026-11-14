@@ -14,7 +14,7 @@
 
 import { EV } from '../../../../shared/events.js';
 import { PHASE, TEAM, ANNOUNCE, MEDALS, RELOAD, EQUIP_PHASE, EQUIP_KIND, KNIFE_SLOT } from '../../../../shared/constants.js';
-import { WEAPONS, CAUSE_IDS, MELEE } from '../../../../shared/weapons.js';
+import { WEAPONS, CAUSE_IDS } from '../../../../shared/weapons.js';
 import { adsFov, verticalFov } from '../../../../shared/ballistics.js';
 import { createHud } from './index.js';
 import { GLYPH_IDS, createGlyph } from './glyphs.js';
@@ -172,14 +172,6 @@ export const previews = {
         const pinned = {};
         game.getLocalState = () => Object.assign(pinned, base.getLocalState(), HINT_STATES[variant]);
       }
-      if (scene === 'knife') {
-        game.getLocalState = () => {
-          const s = base.getLocalState();
-          s.slot = KNIFE_SLOT;
-          return s;
-        };
-        game.getLocalView = () => Object.assign(base.getLocalView(), { weaponId: MELEE.id });
-      }
       if (scene === 'resume') inputMode = 'ui';
       if (scene === 'death') dev?.setDead({ killerName: 'Marlow', cause: stage.params.get('cause') || 'warden', headshot: true, killerHp: 46, respawnIn: 3.2 });
       if (scene === 'fall') {
@@ -244,6 +236,8 @@ export const previews = {
         at(0.2, () => emit(EV.SWEEP, { playerId: 1, team: 1, until: performance.now() + 15000, friendly: true }));
       }
       if (scene === 'death' || scene === 'fall') at(0.05, seedFeed);
+      // The knife comes out a moment after the first frame, so the weapon list is lit (a change arms it).
+      if (scene === 'knife') at(0.2, () => dev?.holdSlot(KNIFE_SLOT));
       if (scene === 'combat') {
         const state = base.getLocalState();
         at(0.05, seedFeed);

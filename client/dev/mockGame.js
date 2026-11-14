@@ -9,7 +9,7 @@ import { BUTTON, DT, PHASE, TEAM, PFLAG, EQUIP_PHASE, MAX_PLAYERS } from '../../
 import { stepPlayer } from '../../shared/sim/playerSim.js';
 import { currentSpread } from '../../shared/sim/weaponSim.js';
 import { createProjectile, launchProjectile, createProjectileOut, stepProjectile } from '../../shared/sim/projectiles.js';
-import { createPlayerState, copyPlayerState, resetForSpawn, createInputCmd, createSimOut, resetSimOut } from '../../shared/playerState.js';
+import { createPlayerState, copyPlayerState, heldGunDef, heldWeaponId, resetForSpawn, createInputCmd, createSimOut, resetSimOut } from '../../shared/playerState.js';
 import { createSimEventEmitter } from '../../shared/simEvents.js';
 import { WEAPONS, PRIMARY_IDS, EQUIPMENT, causeName } from '../../shared/weapons.js';
 import { DEFAULT_LOADOUT, sanitizeLoadout } from '../../shared/loadouts.js';
@@ -126,7 +126,7 @@ export function createMockGame(ctx, opts = {}) {
     seq += 1;
     cmd.seq = seq;
     cmd.buttons = cur.alive ? input.buttons : 0;
-    cmd.slot = cur.alive ? input.slot : 0;
+    cmd.slot = cur.alive ? (heldSlot >= 0 ? heldSlot : input.slot) : 0;
     cmd.yaw = spawn.yaw;
     cmd.pitch = 0;
     cmd.rt = Math.round(now());
@@ -144,7 +144,8 @@ export function createMockGame(ctx, opts = {}) {
     prev.x = spawn.x;
     prev.z = spawn.z;
     // An endless supply keeps looping scripts going.
-    if (cur.reserve[cur.slot] === 0 && cur.ammo[cur.slot] === 0) cur.reserve[cur.slot] = WEAPONS[cur.weapons[cur.slot]].reserve;
+    const gun = heldGunDef(cur); // null with the knife out: no magazine to refill
+    if (gun && cur.reserve[cur.slot] === 0 && cur.ammo[cur.slot] === 0) cur.reserve[cur.slot] = gun.reserve;
     if (cur.lethalCount === 0 && cur.equipPhase === EQUIP_PHASE.NONE) cur.lethalCount = EQUIPMENT.frag.count;
     if (cur.tacticalCount === 0 && cur.equipPhase === EQUIP_PHASE.NONE) cur.tacticalCount = EQUIPMENT[cur.tactical].count;
     for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -185,7 +186,7 @@ export function createMockGame(ctx, opts = {}) {
       }
     }
     const a = acc / DT;
-    const def = WEAPONS[cur.weapons[cur.slot]];
+    const def = heldGunDef(cur);
     const ads = cur.alive ? lerp(prev.adsProgress, cur.adsProgress, a) : 0;
     const crouchT = lerp(prev.crouchT, cur.crouchT, a);
     view.alive = cur.alive;
@@ -195,14 +196,14 @@ export function createMockGame(ctx, opts = {}) {
     view.z = cur.z;
     view.yaw = spawn.yaw;
     view.pitch = 0;
-    view.fov = adsFov(verticalFov(ctx.settings.get('fov')), def, ads);
+    view.fov = def ? adsFov(verticalFov(ctx.settings.get('fov')), def, ads) : verticalFov(ctx.settings.get('fov'));
     view.speed = Math.hypot(cur.vx, cur.vz);
     view.adsProgress = ads;
     view.crouchT = crouchT;
     view.onGround = cur.onGround;
     view.sprinting = cur.sprinting;
     view.sliding = cur.sliding;
-    view.weaponId = def.id;
+    view.weaponId = heldWeaponId(cur);
     view.health = cur.health;
     if (frame) {
       frame.alpha = a;
@@ -213,7 +214,16 @@ export function createMockGame(ctx, opts = {}) {
     for (const p of projectiles) projectileViews.push({ id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz, owner: p.owner });
   }
 
+  /** A slot the scene pins (the knife for hud:knife), over the script's own; -1 = the script decides. */
+  let heldSlot = -1;
   const dev = {
+    holdSlot(slot) {
+      heldSlot = slot;
+      if (slot >= 0) {
+        cur.slot = slot; // straight into the hands (the sim also keeps it there)
+        copyPlayerState(prev, cur);
+      }
+    },
     /** Respawn the mock player with this weapon in hand. */
     setWeapon(id) {
       const def = WEAPONS[id];
@@ -308,7 +318,7 @@ export function createMockGame(ctx, opts = {}) {
     getSpread: () => (cur.alive ? currentSpread(cur) : 0),
     getScopeOverlay() {
       const def = WEAPONS[view.weaponId];
-      return cur.alive && def.scopeOverlay ? smoothstep(0.85, 1, view.adsProgress) : 0;
+      return cur.alive && def && def.scopeOverlay ? smoothstep(0.85, 1, view.adsProgress) : 0;
     },
     getCrosshairTarget: () => null,
     getAimRay(outOrigin, outDir) {

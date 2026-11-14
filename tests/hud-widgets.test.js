@@ -13,6 +13,7 @@ import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createGlyph } from '../client/src/ui/hud/glyphs.js';
+import { createMockGame } from '../client/dev/mockGame.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
@@ -311,6 +312,18 @@ test('the knife has its own crosshair: a dot; the gun figure comes back with the
   h.frames(2);
   assert.ok(h.has('hud-cross', 'is-ring') && !h.has('hud-cross', 'is-knife'), 'back to the shotgun ring');
   h.ok();
+});
+
+test('the dev mock game (behind the hud:knife preview) runs with the knife held without throwing', opts, () => {
+  const events = createEventBus();
+  const ctx = { events, mapDef, world: null, settings: { get: () => 90 } };
+  const game = createMockGame(ctx);
+  game.dev.holdSlot(KNIFE_SLOT);
+  for (let i = 0; i < 30; i++) game.update(0.016, {});
+  assert.equal(game.getLocalView().weaponId, 'knife');
+  assert.equal(game.getScopeOverlay(), 0);
+  assert.equal(game.getSpread(), 0);
+  assert.equal(game.getLocalState().slot, KNIFE_SLOT);
 });
 
 test('health: numeral, low state, and hidden while dead', opts, () => {
