@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
-import { WEAPON_IDS } from '../shared/weapons.js';
+import { WEAPON_IDS, meleeParams } from '../shared/weapons.js';
+import { KNIFE_SLOT } from '../shared/constants.js';
 import { createViewmodel } from '../client/src/view/index.js';
 import { createDriver } from '../client/src/view/dev/driver.js';
 import { createWeaponRig } from '../client/src/view/weaponRig.js';
@@ -100,6 +101,85 @@ test('the knife is rigid in the fist and takes turns with the weapon', { skip },
   assert.ok(drift < 1e-5, `the knife moved ${(drift * 1000).toFixed(3)} mm in the hand`);
   assert.equal(rig.children.find((c) => c.name === 'viewmodel-weapon:kr7').visible, true, 'the weapon is back after the swing');
   vm.dispose();
+});
+
+test('with the knife out the gun is holstered, the knife sits rigid in the right fist outside the draw flip, and the trail draws only during an attack', { skip }, () => {
+  const { driver, vm, rig } = stage('kr7', 'knife_combo');
+  const first = new THREE.Vector3();
+  const local = new THREE.Vector3();
+  const inv = new THREE.Quaternion();
+  let seen = 0;
+  let drift = 0;
+  let trailFrames = 0;
+  let most = 0;
+  const acts = new Set();
+  driver.stepTo(3.2, (dt, fr) => {
+    vm.update(dt, fr);
+    const st = driver.state;
+    const knife = rig.children.find((c) => c.name === 'prop:knife');
+    const model = rig.children.find((c) => c.name === 'viewmodel-weapon:kr7');
+    const trail = rig.getObjectByName('viewmodel-knife-trail');
+    most = Math.max(most, vm._dev.stats().calls);
+    if (st.slot !== KNIFE_SLOT) return;
+    assert.ok(vm.isVisible(), 'the rig is drawn with the knife in the hands');
+    if (model) assert.equal(model.visible, false, 'the gun is holstered while the knife is out');
+    const swinging = st.meleeTimer > meleeParams(st.meleeKind).cooldown - meleeParams(st.meleeKind).swingTime;
+    if (trail && trail.visible) {
+      trailFrames++;
+      assert.ok(swinging || st.meleeTimer > 0, 'the trail only follows an attack');
+    }
+    if (!knife || !knife.visible) return;
+    acts.add(st.switchTimer > 0 ? 'switch' : swinging ? 'swing' : 'idle');
+    // Rigid in the fist, except while it turns over in the fingers on the draw.
+    if (st.switchTimer > 0 && st.nextSlot < 0) return;
+    const hand = rig.getObjectByName('arm0:2');
+    local.copy(knife.position).sub(hand.position).applyQuaternion(inv.copy(hand.quaternion).invert());
+    if (seen++ === 0) first.copy(local);
+    drift = Math.max(drift, local.distanceTo(first));
+  });
+  assert.deepEqual([...acts].sort(), ['idle', 'swing', 'switch'], 'drawn, held and swung');
+  assert.ok(seen > 60, `the knife was in the hand for ${seen} ticks`);
+  assert.ok(drift < 1e-5, `the knife moved ${(drift * 1000).toFixed(3)} mm in the fist`);
+  assert.ok(trailFrames > 8, `the trail was drawn for ${trailFrames} ticks`);
+  assert.ok(most <= 12, `at most ${most} draw calls`);
+  vm.dispose();
+});
+
+test('a confirmed knife hit holds the blade for 55 ms, a kill twists it out, a miss just follows through', { skip }, () => {
+  /** The knife's frame (camera space) on every tick of a script, from the strike on. */
+  const run = (script) => {
+    const { driver, vm, rig } = stage('kr7', script);
+    const frames = [];
+    let strikeAt = -1;
+    driver.ctx.events.on('local:melee', (p) => {
+      if (p.stage === 'strike' && strikeAt < 0) strikeAt = driver.time;
+    });
+    driver.stepTo(1.4, (dt, fr) => {
+      vm.update(dt, fr);
+      const knife = rig.children.find((c) => c.name === 'prop:knife');
+      if (strikeAt >= 0 && knife) frames.push({ t: driver.time - strikeAt, p: knife.position.clone(), q: knife.quaternion.clone() });
+    });
+    vm.dispose();
+    return frames;
+  };
+  const still = (frames) => {
+    let n = 0;
+    for (let i = 1; i < frames.length && frames[i].p.distanceTo(frames[i - 1].p) < 1e-7; i++) n++;
+    return n;
+  };
+  const hit = run('knife_stab');
+  const miss = run('knife_miss');
+  const kill = run('knife_kill');
+  // At 60 Hz, 55 ms is three frames of a blade that does not move; a miss never stops.
+  assert.equal(still(hit), 3, `a hit holds the blade for ${still(hit)} frames`);
+  assert.equal(still(miss), 0, 'a miss follows through');
+  // The kill: the same stab, then the blade turns in the hand and comes back out.
+  let twist = 0;
+  for (let i = 0; i < Math.min(hit.length, kill.length); i++) twist = Math.max(twist, hit[i].q.angleTo(kill[i].q));
+  assert.ok(twist > 0.6, `the finisher turns the blade ${((twist * 180) / Math.PI).toFixed(0)} deg`);
+  const lastHit = hit[hit.length - 1];
+  const lastKill = kill[kill.length - 1];
+  assert.ok(lastHit.p.distanceTo(lastKill.p) < 1e-4 && lastHit.q.angleTo(lastKill.q) < 1e-3, 'and both end in the same idle hold');
 });
 
 test('a cooked grenade is only drawn while the weapon is down, and the rig stays in its draw budget', { skip }, () => {

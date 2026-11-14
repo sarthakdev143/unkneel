@@ -11,7 +11,9 @@
 // position and in the field of view, which leave the screen centre where it
 // is; what they add in pitch and yaw is bounded (AIM_* below) to less than a
 // player can tell from the crosshair. Only a blast at close quarters moves the
-// view further, for a moment.
+// view further, for a moment, and so does the kick of a knife that lands: no
+// shot can leave during a swing, and the kick has settled before the knife can
+// strike again.
 
 import { MOVE } from '../../../shared/constants.js';
 import { clamp, clamp01, lerp, damp, smoothstep, hash2, hashToUnit } from '../../../shared/math.js';
@@ -198,6 +200,12 @@ const AIM_LAND_PITCH = 0.005;
 const FLINCH_SIDE = 0.016;
 const FLINCH_DOWN = 0.007;
 const FLINCH_JOLT_MAX = 0.04;
+/**
+ * The kick of a knife that lands (rad/s): it peaks 1 / KICK_OMEGA (about 38 ms) after the hit
+ * and is all but gone by the end of the fastest swing (the slash's 0.38 s).
+ */
+const KICK_OMEGA = 26;
+const DEG = Math.PI / 180;
 
 /**
  * @typedef {Object} FeelInput what the rig knows about the local player this frame
@@ -222,7 +230,9 @@ export function createCameraFeel() {
   const nudgeRoll = createSpring(12);
   const dip = createSpring(13);
   const dipPitch = createSpring(11);
-  const springs = [punchPitch, punchRoll, punchFov, flinchPitch, flinchYaw, flinchRoll, flinchSide, flinchDown, nudgeRoll, dip, dipPitch];
+  const kickPitch = createSpring(KICK_OMEGA);
+  const kickYaw = createSpring(KICK_OMEGA);
+  const springs = [punchPitch, punchRoll, punchFov, flinchPitch, flinchYaw, flinchRoll, flinchSide, flinchDown, nudgeRoll, dip, dipPitch, kickPitch, kickYaw];
   const shake = createShake();
   const shakeOut = { pitch: 0, yaw: 0, roll: 0, x: 0, y: 0 };
   let bobPhase = 0;
@@ -297,6 +307,16 @@ export function createCameraFeel() {
       flinchYaw.punchToward(0.0015 * k * side, AIM_FLINCH_YAW);
       shake.addCapped(0.1 * k, HIT_TRAUMA_CAP);
     },
+    /**
+     * A knife strike of the local player landed: a short, sharp kick of the view that swings out
+     * to `pitchDeg` (up) and `yawDeg` (left; the way the blade travelled) and settles by itself.
+     * Beyond the aim rule's bounds, which is why only a knife that lands may do it (see the top).
+     * @param {number} pitchDeg @param {number} yawDeg
+     */
+    kick(pitchDeg, yawDeg) {
+      kickPitch.punch(pitchDeg * DEG);
+      kickYaw.punch(yawDeg * DEG);
+    },
     /** @param {string} kind equipment id @param {number} distance metres from the camera */
     onExplosion(kind, distance) {
       shake.add(explosionTrauma(kind, distance));
@@ -351,8 +371,8 @@ export function createCameraFeel() {
 
       out.right = sway * BOB_SIDE * bob + clamp(flinchSide.x, -FLINCH_JOLT_MAX, FLINCH_JOLT_MAX) + shakeOut.x * shakeScale + fireX;
       out.up = bobUp + dip.x + Math.max(flinchDown.x, -FLINCH_JOLT_MAX) + shakeOut.y * shakeScale + fireY;
-      out.pitch = punchPitch.x + clamp(flinchPitch.x, -AIM_FLINCH_PITCH, AIM_FLINCH_PITCH) + dipPitch.x + shakeOut.pitch * shakeScale;
-      out.yaw = clamp(flinchYaw.x, -AIM_FLINCH_YAW, AIM_FLINCH_YAW) + shakeOut.yaw * shakeScale;
+      out.pitch = punchPitch.x + clamp(flinchPitch.x, -AIM_FLINCH_PITCH, AIM_FLINCH_PITCH) + dipPitch.x + kickPitch.x + shakeOut.pitch * shakeScale;
+      out.yaw = clamp(flinchYaw.x, -AIM_FLINCH_YAW, AIM_FLINCH_YAW) + kickYaw.x + shakeOut.yaw * shakeScale;
       out.roll = punchRoll.x + flinchRoll.x + nudgeRoll.x + strafeRoll + slideRoll - sway * BOB_ROLL * bob + shakeOut.roll * shakeScale + fireRoll;
       out.fovMul = 1 + fovKick + punchFov.x;
       return out;

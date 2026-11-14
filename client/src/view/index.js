@@ -8,24 +8,35 @@
 // and props placed on it -> arms solved (arms.js). Whatever cannot be seen in
 // a frame (a weapon lowered under the view, the rounds of a seated magazine)
 // is not drawn: the rig stays inside its draw budget with a prop in the hand.
+//
+// With the knife in the hands (weapon 3) no gun is drawn: the knife's own
+// choreography poses the right hand, the motion layers and stance move the
+// knife as one transform, and the blade leaves a trail through a cut. A local
+// strike confirmed to have landed (EV.MELEE) holds the view's animation clock
+// for HIT_STOP_MS (hitStop.js); a kill with the knife adds the finisher.
 
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
-import { WEAPONS } from '../../../shared/weapons.js';
+import { HIT_KIND } from '../../../shared/constants.js';
+import { WEAPONS, meleeParams } from '../../../shared/weapons.js';
 import { createArms, RIGHT, LEFT } from './arms.js';
 import { createWeaponRig } from './weaponRig.js';
-import { createSample, sampleState } from './sample.js';
+import { createSample, sampleState, ACT } from './sample.js';
 import { createLayers } from './layers.js';
 import { createRecoil } from './recoil.js';
-import { createActions } from './actions.js';
+import { createActions, knifeElbow, knifeBlade, knifeTrailWindow, KNIFE_FINISH_TIME } from './actions.js';
 import { createActionPose, resetActionPose, createCrossFade } from './choreo.js';
 import { createSpentCases } from './spentCases.js';
+import { createHitStop } from './hitStop.js';
+import { createKnifeTrail, TRAIL_POINTS } from './knifeTrail.js';
 import { frame, frameBlend, frameMul, quatFromYXZ, smooth, clamp01, lerp, DEG } from './mathx.js';
-import { HIP_FOV } from './tuning.js';
+import { HIP_FOV, KNIFE_TUNE } from './tuning.js';
 
 /** Depth at which first-person points are handed to the world scene (CONTRACT 9.8). */
 const WORLD_DEPTH = 1.2;
 const PROP_IDS = ['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_44'];
+/** Seconds of swing between two samples of the blade for the trail (between frames too). */
+const TRAIL_STEP = 0.01;
 
 export function createViewmodel() {
   /** @type {any} */
@@ -63,6 +74,32 @@ export function createViewmodel() {
   const sway = { x: 0, y: 0 };
   /** Private dev overrides (preview.js): a hip pose to try, and drawing everything even where the rig would cull it. */
   const dev = { hip: null, noCull: false };
+
+  // ---- the knife (weapon 3) and the feel of a strike that lands ----
+  /** The rig is showing the knife (no gun): crossing between the two never cross-fades. */
+  let knifeMode = false;
+  /** The hit-stop of the running swing, and a confirmed hit waiting for the next frame to hold it. */
+  const stop = createHitStop();
+  let stopPending = false;
+  /** Seconds the drawn swing (and the view's clock) are behind the sim's, as of the last frame. */
+  let lag = 0;
+  /** The view's animation clock: the frame clock, held back by a hit-stop. */
+  let viewClock = 0;
+  /** The finisher of a knife kill: view clock it began at (-1: none), or waiting for the next frame. */
+  let finStart = -1;
+  let finPending = false;
+  /** The motion layers and stance as one camera-space transform of the knife. */
+  const knifeXf = frame();
+  const identity = frame();
+  /** 0..1 how much of the stance (sprint, slide) is on the knife: only in the hold. */
+  let stance = 1;
+  /** @type {ReturnType<typeof createKnifeTrail>|null} */
+  let trail = null;
+  /** Swing time of the last blade sample the trail took this swing (-1: none yet). */
+  let trailT = -1;
+  const tip = new THREE.Vector3();
+  const inner = new THREE.Vector3();
+  const pv = new THREE.Vector3();
 
   function weaponRig(id) {
     let w = rigs.get(id);
@@ -115,6 +152,37 @@ export function createViewmodel() {
     rig.visible = false;
     sway.x = 0;
     sway.y = 0;
+    resetStrike();
+    lag = 0;
+    trail?.clear();
+  }
+
+  /** Forget the hit-stop, the finisher and the trail of the swing (a new swing, a new life). */
+  function resetStrike() {
+    stop.reset();
+    stopPending = false;
+    finStart = -1;
+    finPending = false;
+    trailT = -1;
+  }
+
+  /**
+   * Hold the drawn swing for a confirmed hit and keep the view's clock in step with it: the clock
+   * stands still while the swing is held and runs a little fast while it catches up.
+   * @returns {number} seconds of the view's clock this frame
+   */
+  function holdSwing(dt) {
+    const before = lag;
+    lag = 0;
+    if (S.act === ACT.MELEE && S.meleeT >= 0) {
+      const end = meleeParams(S.meleeKind).swingTime;
+      if (stopPending) stop.trigger(S.meleeT, end);
+      lag = stop.lag(S.meleeT, end);
+      S.meleeT -= lag;
+    }
+    stopPending = false;
+    viewClock = clock - lag;
+    return Math.max(0, dt - (lag - before));
   }
 
   /** Rotate the gun frame by `dq` (camera space) about a camera-space point. */
@@ -195,6 +263,119 @@ export function createViewmodel() {
     }
   }
 
+  /** The motion layers and the stance (sprint, slide) as one transform of the knife, about the hold's grip. */
+  function composeKnifeXf(dt) {
+    const t = KNIFE_TUNE;
+    // The stance poses are for the hold: an attack, a throw or the holster takes the knife out of them.
+    const want = S.act === ACT.IDLE || S.act === ACT.DRAW ? 1 : 0;
+    stance += (want - stance) * (1 - Math.exp(-dt * 14));
+    const sp = layers.sprint * stance;
+    const sl = layers.slide * stance;
+    const tc = layers.tac * sp;
+    quatFromYXZ(
+      q2,
+      (t.sprint.r[0] * sp + t.tacSprint.r[0] * tc + t.slide.r[0] * sl) * DEG,
+      (t.sprint.r[1] * sp + t.tacSprint.r[1] * tc + t.slide.r[1] * sl) * DEG,
+      (t.sprint.r[2] * sp + t.tacSprint.r[2] * tc + t.slide.r[2] * sl) * DEG,
+    );
+    quatFromYXZ(knifeXf.q, layers.rot.x, layers.rot.y, layers.rot.z).multiply(q2);
+    // x -> q (x - pivot) + pivot + offsets
+    pv.fromArray(t.pivot);
+    knifeXf.p.copy(pv).applyQuaternion(knifeXf.q).negate().add(pv).add(layers.pos);
+    knifeXf.p.x += t.sprint.p[0] * sp + t.tacSprint.p[0] * tc + t.slide.p[0] * sl;
+    knifeXf.p.y += t.sprint.p[1] * sp + t.tacSprint.p[1] * tc + t.slide.p[1] * sl;
+    knifeXf.p.z += t.sprint.p[2] * sp + t.tacSprint.p[2] * tc + t.slide.p[2] * sl;
+  }
+
+  /**
+   * The trail of the blade: samples TRAIL_STEP apart along the swing since the last frame (taken
+   * from the knife's pure pose, so a 6-frame cut is still a curve), then the blade as drawn.
+   */
+  function updateTrail() {
+    if (S.act === ACT.MELEE && S.meleeT >= 0) {
+      const from = knifeTrailWindow(S.meleeKind, 0);
+      const to = knifeTrailWindow(S.meleeKind, 1);
+      if (trailT > S.meleeT + 1e-9) trailT = -1;
+      if (S.meleeT >= from && (trailT < 0 || trailT < to)) {
+        const now = Math.min(S.meleeT, to);
+        let t = trailT < 0 ? from : trailT + TRAIL_STEP;
+        for (let n = 0; t < now - 1e-6 && n < TRAIL_POINTS; t += TRAIL_STEP, n++) {
+          knifeBlade(S, t, knifeXf, tip, inner);
+          trail.push(tip, viewClock - (S.meleeT - t), inner);
+          trailT = t;
+        }
+        knifeBlade(S, now, knifeXf, tip, inner);
+        trail.push(tip, viewClock - (S.meleeT - now), inner);
+        if (now >= to) trailT = to;
+      }
+    }
+    trail.update(viewClock);
+  }
+
+  /** The rig's own FOV and light, the last step of every frame. */
+  function finishFrame(view, fov, dt) {
+    const engine = ctx.engine;
+    const cam = engine?.viewCamera;
+    if (cam && (fovDirty || Math.abs(cam.fov - fov) > 1e-4)) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+      fovDirty = false;
+    }
+    const open = ctx.environment?.getSkyVisibility?.(view.x, view.y, view.z);
+    const target = Number.isFinite(open) ? clamp01(open) : 1;
+    sky = sky < 0 ? target : sky + (target - sky) * (1 - Math.exp(-dt * 6));
+    engine?.setViewLight?.(sky, 0.35 + 0.65 * sky);
+    rig.updateMatrixWorld(true);
+  }
+
+  /** Weapon 3: the knife in the right hand, no gun. */
+  function updateKnife(dt, view) {
+    if (!knifeMode) {
+      knifeMode = true;
+      fade.reset();
+      trail.clear();
+    }
+    // The gun is holstered.
+    if (cur) {
+      cur.model.visible = false;
+      cur = null;
+    }
+    visible = true;
+    rig.visible = true;
+    arms.setTeam(S.team);
+    // The finisher of a kill runs on the view's clock: it waits out the hit-stop, then plays.
+    if (finPending) {
+      finStart = viewClock;
+      finPending = false;
+    }
+    S.finT = finStart >= 0 ? viewClock - finStart : -1;
+    if (S.finT >= KNIFE_FINISH_TIME) {
+      finStart = -1;
+      S.finT = -1;
+    }
+    composeKnifeXf(dt);
+    resetActionPose(ap);
+    actions.knife(S, ap, knifeXf);
+    fade.mark(actions.key(S), actions.atRest(S));
+    fade.fadeHands(ap, fade.weight(dt), identity);
+    for (let side = RIGHT; side <= LEFT; side++) {
+      const h = ap.hands[side];
+      arms.hands[side].p.copy(h.p);
+      arms.hands[side].q.copy(h.q);
+      arms.fingers[side].set(h.pose);
+      arms.shoulders[side].fromArray(KNIFE_TUNE.shoulders[side]);
+    }
+    knifeElbow(ap.hands[RIGHT], arms.elbows[RIGHT]);
+    arms.elbows[LEFT].fromArray(KNIFE_TUNE.elbows[LEFT]);
+    arms.solve();
+    placeProp(false);
+    cases?.update(-1, null, cylinder, 0);
+    updateTrail();
+    sway.x = layers.swayYaw;
+    sway.y = layers.swayPitch;
+    finishFrame(view, HIP_FOV, dt);
+  }
+
   function update(dt, frameInfo) {
     const game = ctx.game;
     const view = game?.getLocalView?.();
@@ -208,8 +389,22 @@ export function createViewmodel() {
       return;
     }
     clock = frameInfo && Number.isFinite(frameInfo.time) ? frameInfo.time : clock + dt;
-    layers.update(dt, S, clock, S.def.weight);
+    const dtView = holdSwing(dt);
+    layers.update(dtView, S, viewClock, S.knife ? KNIFE_TUNE.weight : S.def.weight);
     recoil.update(dt);
+    if (S.knife) {
+      updateKnife(dt, view);
+      return;
+    }
+    if (knifeMode) {
+      knifeMode = false;
+      fade.reset();
+      trail.clear();
+    }
+    // The finisher is the knife's: a quick melee from a gun has none.
+    finPending = false;
+    finStart = -1;
+    S.finT = -1;
     if ((game.getScopeOverlay?.() || 0) > 0.5) {
       // Behind the scope overlay the rig is not drawn, but its sway still moves the scope image (CONTRACT 9.13).
       visible = false;
@@ -268,21 +463,7 @@ export function createViewmodel() {
     } else cases?.update(-1, null, cylinder, 0);
 
     // ---- own FOV and light ----
-    const engine = ctx.engine;
-    const cam = engine?.viewCamera;
-    if (cam) {
-      const fov = lerp(HIP_FOV, tune.adsFov, adsT);
-      if (fovDirty || Math.abs(cam.fov - fov) > 1e-4) {
-        cam.fov = fov;
-        cam.updateProjectionMatrix();
-        fovDirty = false;
-      }
-    }
-    const open = ctx.environment?.getSkyVisibility?.(view.x, view.y, view.z);
-    const target = Number.isFinite(open) ? clamp01(open) : 1;
-    sky = sky < 0 ? target : sky + (target - sky) * (1 - Math.exp(-dt * 6));
-    engine?.setViewLight?.(sky, 0.35 + 0.65 * sky);
-    rig.updateMatrixWorld(true);
+    finishFrame(view, lerp(HIP_FOV, tune.adsFov, adsT), dt);
   }
 
   /** A point of the first-person layer -> the world-scene point that coincides on screen. */
@@ -317,6 +498,7 @@ export function createViewmodel() {
       arms = createArms(ctx);
       rig.add(arms.object);
       cases = createSpentCases(ctx, rig);
+      trail = createKnifeTrail(rig);
       rig.visible = false;
       if (engine?.viewCamera) {
         engine.viewCamera.add(rig);
@@ -341,7 +523,17 @@ export function createViewmodel() {
       });
       on(EV.LOCAL_ADS, (p) => layers.onAds(p.on));
       on(EV.LOCAL_MELEE, (p) => {
-        if (p.stage === 'start') prop('knife');
+        if (p.stage !== 'start') return;
+        prop('knife');
+        // A new swing: its own hit-stop and trail; it cuts a finisher still playing short.
+        resetStrike();
+      });
+      on(EV.MELEE, (p) => {
+        // The local player's blade met a body or the world (the confirmed outcome): hold the
+        // frame; a kill with the knife in the hands also plays the finisher. A miss follows through.
+        if (!p.local || p.hit === HIT_KIND.NONE) return;
+        stopPending = true;
+        if (p.kill) finPending = true;
       });
       on(EV.LOCAL_EQUIP, (p) => prop(p.kind));
       on(EV.LOCAL_SWITCH, (p) => {
@@ -362,6 +554,8 @@ export function createViewmodel() {
         layers.reset();
         recoil.reset();
         fade.reset();
+        resetStrike();
+        trail.clear();
       });
       on(EV.LOCAL_DIED, () => hide());
       on(EV.RESIZE, () => {
@@ -433,6 +627,8 @@ export function createViewmodel() {
       props.clear();
       cases?.dispose();
       cases = null;
+      trail?.dispose();
+      trail = null;
       arms?.dispose();
       arms = null;
       rig.removeFromParent();

@@ -3,8 +3,8 @@
 // frame's interpolation alpha, so a 60 Hz timer animates smoothly at any
 // refresh rate) and the interpolated LocalView.
 
-import { DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND } from '../../../shared/constants.js';
-import { WEAPONS, MELEE, LETHAL_ID } from '../../../shared/weapons.js';
+import { DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MELEE_KIND } from '../../../shared/constants.js';
+import { WEAPONS, MELEE, LETHAL_ID, meleeParams } from '../../../shared/weapons.js';
 import { heldWeaponId } from '../../../shared/playerState.js';
 
 export const ACT = Object.freeze({ IDLE: 0, HOLSTER: 1, DRAW: 2, RELOAD: 3, CYCLE: 4, MELEE: 5, EQUIP: 6 });
@@ -12,8 +12,11 @@ export const ACT = Object.freeze({ IDLE: 0, HOLSTER: 1, DRAW: 2, RELOAD: 3, CYCL
 export function createSample() {
   return {
     valid: false,
+    /** What is in the hands: a WeaponId, or 'knife' (weapon 3). */
     weaponId: '',
-    /** @type {import('../../../shared/types.js').WeaponDef|null} */
+    /** The knife is in the hands (weapon 3): `def` is null and the rig draws the knife and no gun. */
+    knife: false,
+    /** The gun in the hands; null with the knife. @type {import('../../../shared/types.js').WeaponDef|null} */
     def: null,
     team: 0,
     // view
@@ -47,8 +50,12 @@ export function createSample() {
     reloadInserted: false,
     /** Seconds since the shot that started a manual cycle (bolt / pump), -1 when none is running. */
     cycleT: -1,
-    /** Seconds into the knife swing, -1 when not swinging. */
+    /** Seconds into the knife swing, -1 when not swinging (as drawn: a hit-stop holds it back, index.js). */
     meleeT: -1,
+    /** MELEE_KIND.* of the running (or last) swing: quick, slash or stab. */
+    meleeKind: MELEE_KIND.QUICK,
+    /** View only (index.js): seconds into the finisher of a knife kill, -1 when none is playing. */
+    finT: -1,
     equipPhase: EQUIP_PHASE.NONE,
     /** Seconds into the current equipment phase. */
     equipT: 0,
@@ -75,12 +82,14 @@ function down(timer, back) {
  */
 export function sampleState(S, st, view, alpha) {
   const id = view.weaponId;
-  // Only a gun has a rig: with the knife in the hands ('knife' has no WeaponDef) nothing is drawn.
-  const def = WEAPONS[id];
-  S.valid = !!def;
-  if (!def) return S;
+  // A gun (its WeaponDef), or the knife, which has no WeaponDef and its own choreography.
+  const def = WEAPONS[id] || null;
+  const knife = id === MELEE.id;
+  S.valid = !!def || knife;
+  if (!S.valid) return S;
   S.weaponId = id;
   S.def = def;
+  S.knife = knife;
   S.yaw = view.yaw;
   S.pitch = view.pitch;
   S.speed = view.speed;
@@ -98,8 +107,8 @@ export function sampleState(S, st, view, alpha) {
     S.slideT = -1;
     S.tacSprint = false;
     S.sprintOut = 0;
-    S.ammo = def.magSize;
-    S.reserve = def.reserve;
+    S.ammo = def ? def.magSize : 0;
+    S.reserve = def ? def.reserve : 0;
     S.act = ACT.IDLE;
     S.reloadPhase = RELOAD.NONE;
     S.cycleT = -1;
@@ -122,18 +131,23 @@ export function sampleState(S, st, view, alpha) {
   const climbing = st.mantleTimer > 0;
   if (climbing) S.sprinting = true;
   S.tacSprint = st.tacSprinting && !climbing;
-  S.sprintOut = st.sprinting || climbing ? 1 : def.sprintOutTime > 0 ? Math.min(1, down(st.sprintOutTimer, back) / def.sprintOutTime) : 0;
-  S.ammo = st.ammo[st.slot];
-  S.reserve = st.reserve[st.slot];
+  // The knife has no sprint-out (it attacks straight out of a sprint), no magazine and no cycle.
+  const sprintOutTime = def ? def.sprintOutTime : 0;
+  S.sprintOut = st.sprinting || climbing ? 1 : sprintOutTime > 0 ? Math.min(1, down(st.sprintOutTimer, back) / sprintOutTime) : 0;
+  S.ammo = def ? st.ammo[st.slot] : 0;
+  S.reserve = def ? st.reserve[st.slot] : 0;
   S.reloadPhase = st.reloadPhase;
   S.reloadT = up(st.reloadTimer, back);
   S.reloadEmpty = st.reloadEmpty;
   S.reloadInserted = st.reloadInserted;
   const cycle = down(st.cycleTimer, back);
-  S.cycleT = cycle > 0 && def.cycleTime > 0 ? def.cycleDelay + def.cycleTime - cycle : -1;
+  S.cycleT = def && cycle > 0 && def.cycleTime > 0 ? def.cycleDelay + def.cycleTime - cycle : -1;
+  // Each attack on its own clock: the timer starts at its cooldown and the swing is its first swingTime.
+  const attack = meleeParams(st.meleeKind);
   const melee = down(st.meleeTimer, back);
-  const meleeT = MELEE.cooldown - melee;
-  S.meleeT = melee > 0 && meleeT < MELEE.swingTime ? Math.max(0, meleeT) : -1;
+  const meleeT = attack.cooldown - melee;
+  S.meleeKind = st.meleeKind;
+  S.meleeT = melee > 0 && meleeT < attack.swingTime ? Math.max(0, meleeT) : -1;
   S.equipPhase = st.equipPhase;
   S.equipT = up(st.equipTimer, back);
   S.cookT = up(st.cookTimer, back);
@@ -143,10 +157,10 @@ export function sampleState(S, st, view, alpha) {
   else if (st.equipPhase !== EQUIP_PHASE.NONE) S.act = ACT.EQUIP;
   else if (sw > 0 && st.nextSlot >= 0) {
     S.act = ACT.HOLSTER;
-    S.switchU = Math.max(0, Math.min(1, 1 - sw / def.holsterTime));
+    S.switchU = Math.max(0, Math.min(1, 1 - sw / (def ? def.holsterTime : MELEE.holsterTime)));
   } else if (sw > 0) {
     S.act = ACT.DRAW;
-    S.switchU = Math.max(0, Math.min(1, 1 - sw / def.drawTime));
+    S.switchU = Math.max(0, Math.min(1, 1 - sw / (def ? def.drawTime : MELEE.drawTime)));
   } else if (st.reloadPhase !== RELOAD.NONE) S.act = ACT.RELOAD;
   else if (S.cycleT >= 0) S.act = ACT.CYCLE;
   else S.act = ACT.IDLE;

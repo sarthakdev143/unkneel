@@ -9,7 +9,7 @@ import { isVisibleSolid, CLEARANCE, LIFT_MAX } from '../client/src/game/cinemati
 import { createCameraRig } from '../client/src/game/cameraRig.js';
 import { createFakeCamera } from '../client/src/game/dev/harness.js';
 import { MOVE, PITCH_LIMIT, RAY, SOLID } from '../shared/constants.js';
-import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
+import { WEAPONS, WEAPON_IDS, MELEE } from '../shared/weapons.js';
 import { loadMap, MAP_IDS } from '../shared/maps/index.js';
 import { verticalFov } from '../shared/ballistics.js';
 import { MapBuilder } from '../shared/maps/builder.js';
@@ -143,6 +143,39 @@ test('feel: recoil punch kicks up per shot, is halved while aiming, and returns 
   const light = createCameraFeel();
   light.onShot(WEAPONS.kr7.recoil.punch, 0, 1);
   assert.ok(peak(light, 'pitch', 0.3) < up * 0.4, 'a rifle round punches less than a .44');
+});
+
+test('feel: a knife hit kicks the view by its pitch and yaw and settles before the knife can strike again', () => {
+  const DEG = Math.PI / 180;
+  const feel = createCameraFeel();
+  feel.kick(1.2, 0.6);
+  let pitch = 0;
+  let yaw = 0;
+  let pitchAt = 0;
+  for (let i = 1; i <= 120; i++) {
+    feel.update(1 / 120, i / 120, still);
+    if (feel.out.pitch > pitch) {
+      pitch = feel.out.pitch;
+      pitchAt = i / 120;
+    }
+    yaw = Math.max(yaw, feel.out.yaw);
+  }
+  assert.ok(Math.abs(pitch - 1.2 * DEG) < 0.04 * 1.2 * DEG, `peaks at 1.2 deg of pitch (${(pitch / DEG).toFixed(3)})`);
+  assert.ok(Math.abs(yaw - 0.6 * DEG) < 0.04 * 0.6 * DEG, `and 0.6 deg of yaw toward the slash (${(yaw / DEG).toFixed(3)})`);
+  assert.ok(pitchAt < 0.06, `a sharp kick: the peak is ${(pitchAt * 1000).toFixed(0)} ms in`);
+  // Settled before the fastest knife attack (the slash's cooldown) can strike again.
+  const next = createCameraFeel();
+  next.kick(1.2, -0.6);
+  for (let i = 1; i <= 120 * MELEE.slash.cooldown; i++) next.update(1 / 120, i / 120, still);
+  assert.ok(Math.abs(next.out.pitch) < 0.02 * DEG && Math.abs(next.out.yaw) < 0.02 * DEG, 'settled');
+  const left = createCameraFeel();
+  left.kick(1.2, -0.6);
+  left.update(1 / 30, 1, still);
+  assert.ok(left.out.yaw < 0, 'a negative yaw kicks the other way');
+  left.reset();
+  assert.deepEqual([left.out.pitch, left.out.yaw], [0, 0]);
+  left.update(1 / 60, 2, still);
+  assert.deepEqual([left.out.pitch, left.out.yaw], [0, 0], 'reset clears it');
 });
 
 test('feel: automatic fire vibrates roll and position only, never the aim, and settles', () => {

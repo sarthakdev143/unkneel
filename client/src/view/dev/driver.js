@@ -2,14 +2,16 @@
 // real shared simulation, stepped tick by tick to an exact time, so a pose of
 // any animation can be frozen and looked at (preview.js: `vm=`, `at=`,
 // `sheet=`). It emits the local events through shared/simEvents.js on its own
-// bus. Production code never imports this file.
+// bus; for the knife scripts it also stands in for the server and announces
+// each strike's outcome (EV.MELEE: a hit, a miss or a kill, by script).
+// Production code never imports this file.
 
-import { createEventBus } from '../../../../shared/events.js';
-import { BUTTON, DT, EQUIP_PHASE } from '../../../../shared/constants.js';
+import { createEventBus, EV } from '../../../../shared/events.js';
+import { BUTTON, DT, EQUIP_PHASE, HIT_KIND, KNIFE_SLOT } from '../../../../shared/constants.js';
 import { stepPlayer } from '../../../../shared/sim/playerSim.js';
 import { createPlayerState, copyPlayerState, resetForSpawn, createInputCmd, createSimOut, resetSimOut, heldWeaponId } from '../../../../shared/playerState.js';
 import { createSimEventEmitter } from '../../../../shared/simEvents.js';
-import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
+import { WEAPONS, EQUIPMENT, MELEE } from '../../../../shared/weapons.js';
 import { DEFAULT_LOADOUT, sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { eyeHeight } from '../../../../shared/pose.js';
 import { smoothstep } from '../../../../shared/math.js';
@@ -17,7 +19,27 @@ import { smoothstep } from '../../../../shared/math.js';
 export const SCRIPTS = Object.freeze([
   'idle', 'walk', 'strafe', 'sprint', 'sprintfire', 'jump', 'crouch', 'slide', 'look', 'fire', 'tap', 'ads', 'adsfire', 'reload', 'reload_empty',
   'empty', 'dry', 'cycle', 'adscycle', 'switch', 'draw', 'melee', 'throw', 'tactical', 'smoke', 'cancel',
+  // With the knife in the hands (weapon 3).
+  'knife_draw', 'knife_idle', 'knife_slash', 'knife_stab', 'knife_kill', 'knife_slashkill', 'knife_miss', 'knife_quick',
+  'knife_combo', 'knife_walk', 'knife_sprint', 'knife_throw', 'knife_switch',
 ]);
+
+/**
+ * What each strike of a knife script meets, in order (the server's answer, EV.MELEE): 'hit' a
+ * body, 'wall', 'kill', or 'miss'. Strikes past the list miss.
+ */
+const OUTCOMES = {
+  knife_slash: ['hit', 'hit'],
+  knife_stab: ['hit', 'hit'],
+  knife_kill: ['kill', 'kill'],
+  knife_slashkill: ['kill', 'kill'],
+  knife_miss: ['miss', 'miss'],
+  knife_quick: ['hit', 'hit'],
+  knife_combo: ['hit', 'miss', 'kill', 'wall'],
+};
+
+/** Knife scripts start with the knife out; these two with its draw running. */
+const KNIFE_DRAWN = new Set(['knife_draw', 'knife_combo']);
 
 const within = (t, a, b) => t >= a && t < b;
 
@@ -96,6 +118,39 @@ function scriptInput(name, t, out) {
     case 'smoke':
       if (within(t, 0.02, 0.06)) out.buttons = BUTTON.TACTICAL;
       break;
+    // ---- the knife: fire is the slash, ADS the stab, V the quick melee ----
+    case 'knife_slash':
+    case 'knife_slashkill':
+      if (within(t, 0.1, 0.13) || within(t, 1.1, 1.13)) out.buttons = BUTTON.FIRE;
+      break;
+    case 'knife_stab':
+    case 'knife_kill':
+      if (within(t, 0.1, 0.13) || within(t, 1.4, 1.43)) out.buttons = BUTTON.ADS;
+      break;
+    case 'knife_miss':
+      if (within(t, 0.1, 0.13)) out.buttons = BUTTON.ADS;
+      if (within(t, 1.3, 1.33)) out.buttons = BUTTON.FIRE;
+      break;
+    case 'knife_quick':
+      if (within(t, 0.1, 0.13) || within(t, 1.2, 1.23)) out.buttons = BUTTON.MELEE;
+      break;
+    case 'knife_combo':
+      // Draw, a slash that lands, a slash at nothing, a stab that kills, a slash into a wall.
+      if (within(t, 0.7, 0.73) || within(t, 1.4, 1.43) || within(t, 3.2, 3.23)) out.buttons = BUTTON.FIRE;
+      if (within(t, 2.0, 2.03)) out.buttons = BUTTON.ADS;
+      break;
+    case 'knife_walk':
+      out.buttons = BUTTON.FORWARD;
+      break;
+    case 'knife_sprint':
+      if (t > 0.1) out.buttons = BUTTON.FORWARD | BUTTON.SPRINT;
+      break;
+    case 'knife_throw':
+      if (within(t, 0.1, 0.5)) out.buttons = BUTTON.LETHAL;
+      break;
+    case 'knife_switch':
+      if (within(t, 0.6, 1.6)) out.slot = 0;
+      break;
     default:
   }
   return out;
@@ -114,10 +169,23 @@ export function createDriver(stageCtx, opts) {
   const emitter = createSimEventEmitter((name, payload) => events.emit(name, payload));
   const def = WEAPONS[opts.weapon] || WEAPONS.kr7;
   const script = SCRIPTS.includes(opts.script) ? opts.script : 'idle';
+  const knife = script.startsWith('knife_');
   const loadout = sanitizeLoadout({ ...DEFAULT_LOADOUT, ...(def.slotType === 'primary' ? { primary: def.id } : { secondary: def.id }), tactical: script === 'smoke' ? 'smoke' : 'flash' });
-  const input = { buttons: 0, slot: 0, yaw: 0, pitch: 0, homeSlot: def.slotType === 'primary' ? 0 : 1 };
+  const input = { buttons: 0, slot: 0, yaw: 0, pitch: 0, homeSlot: knife ? KNIFE_SLOT : def.slotType === 'primary' ? 0 : 1 };
   let time = 0;
   let seq = 0;
+  let strikes = 0;
+  /** The server's answer to a strike of the local player (CONTRACT EV.MELEE), by script. */
+  const pMelee = { playerId: 1, local: true, hit: HIT_KIND.NONE, x: 0, y: 1.5, z: -1, surface: '', victimId: 0, kill: false, kind: 0 };
+  function strike() {
+    const outcome = (OUTCOMES[script] || [])[strikes++] || 'miss';
+    pMelee.hit = outcome === 'miss' ? HIT_KIND.NONE : outcome === 'wall' ? HIT_KIND.WORLD : HIT_KIND.PLAYER;
+    pMelee.surface = outcome === 'wall' ? 'concrete' : '';
+    pMelee.victimId = pMelee.hit === HIT_KIND.PLAYER ? 2 : 0;
+    pMelee.kill = outcome === 'kill';
+    pMelee.kind = cur.meleeKind;
+    events.emit(EV.MELEE, pMelee);
+  }
   /** @type {import('../../../../shared/types.js').LocalView} */
   const view = {
     active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 60, speed: 0,
@@ -130,12 +198,14 @@ export function createDriver(stageCtx, opts) {
     resetForSpawn(cur, 0, 0, 0, 0, loadout);
     cur.spawnProt = 0;
     cur.slot = input.homeSlot;
-    cur.switchTimer = script === 'draw' ? def.drawTime : 0;
+    cur.switchTimer = script === 'draw' ? def.drawTime : KNIFE_DRAWN.has(script) ? MELEE.drawTime : 0;
+    strikes = 0;
     if (script === 'reload' || script === 'cancel') cur.ammo[cur.slot] = Math.max(1, Math.floor(def.magSize / 3));
     if (script === 'reload_empty' || script === 'empty' || script === 'dry') cur.ammo[cur.slot] = 0;
     if (script === 'empty' || script === 'dry') cur.reserve[cur.slot] = 0;
     copyPlayerState(prev, cur);
     time = 0;
+    view.weaponId = heldWeaponId(cur);
   }
   spawn();
 
@@ -152,6 +222,7 @@ export function createDriver(stageCtx, opts) {
     resetSimOut(out);
     stepPlayer(cur, cmd, stageCtx.world, DT, out);
     emitter.emitStep(out, prev, cur, stageCtx.world);
+    if (knife && out.meleeStrike) strike();
     // Treadmill, like the viewer's mock: animate, but stay on the mark.
     cur.x = 0;
     cur.z = 0;

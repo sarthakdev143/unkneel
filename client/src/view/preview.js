@@ -3,6 +3,11 @@
 //
 //   viewmodel:kr7            idle
 //   viewmodel:kr7:reload     any mock script (fire, reload, ads, sprint, switch, melee, throw, cycle)
+//   viewmodel:knife          the knife (weapon 3) looping its combo: draw flip, a slash that lands,
+//                            a slash at nothing, a stab that kills (hit-stop, trail, finisher)
+//   viewmodel:knife:slash    one knife script looping: draw, idle, slash, stab, kill, slashkill,
+//                            miss, quick, combo, walk, sprint, throw, switch
+//                            (the camera kick of a hit is the game camera's, not drawn here)
 //
 // Private dev parameters (the owner's harness; the scripted player lives in dev/driver.js):
 //   vm=<script>&at=<s>[&rate=<x>]    deterministic: run <script> to exactly <s> seconds and hold
@@ -21,7 +26,11 @@ import { createDriver, SCRIPTS } from './dev/driver.js';
 
 /** The viewer's script names (CONTRACT 11.3) -> the harness scripts, and how long each runs before it loops. */
 const MOCK_TO_SCRIPT = { idle: 'idle', walk: 'walk', sprint: 'sprint', fire: 'fire', reload: 'reload_empty', ads: 'ads', switch: 'switch', melee: 'melee', throw: 'throw', cycle: 'tap' };
-const LOOP_SECONDS = { fire: 2, reload_empty: 3.4, ads: 2.4, switch: 2.4, melee: 1.5, throw: 2.6, tap: 1.6 };
+const LOOP_SECONDS = {
+  fire: 2, reload_empty: 3.4, ads: 2.4, switch: 2.4, melee: 1.5, throw: 2.6, tap: 1.6,
+  knife_draw: 1.2, knife_idle: 4, knife_slash: 1, knife_stab: 1.3, knife_kill: 1.4, knife_slashkill: 1.1, knife_miss: 2,
+  knife_quick: 1.1, knife_combo: 4, knife_walk: 3, knife_sprint: 2.5, knife_throw: 2.6, knife_switch: 2.6,
+};
 
 function numbers(text) {
   return (text || '').split(',').map(Number);
@@ -74,13 +83,18 @@ function createSheet(stage, times, label, stats) {
 
 export const previews = {
   viewmodel: {
-    list: () => [...WEAPON_IDS],
+    list: () => [...WEAPON_IDS, 'knife'],
     async build(id, stage) {
       const params = stage.params;
       const weapon = WEAPONS[id.split(':')[0]] ? id.split(':')[0] : 'kr7';
       let script = params.get('vm');
       let loop = 0;
-      if (!script && WEAPONS[weapon].slotType === 'secondary') {
+      if (!script && id.split(':')[0] === 'knife') {
+        // The knife is weapon 3: the scripted player holds it (the mock game only knows the guns).
+        const anim = params.get('anim') || id.split(':')[1] || 'combo';
+        script = SCRIPTS.includes(`knife_${anim}`) ? `knife_${anim}` : 'knife_combo';
+        loop = LOOP_SECONDS[script] || 0;
+      } else if (!script && WEAPONS[weapon].slotType === 'secondary') {
         // The viewer's mock game asks for slot 0 in every script, so it holsters a secondary
         // half a second after putting it in the hands. Secondaries are previewed with the
         // owner's scripted player instead, looping the same script names in real time.

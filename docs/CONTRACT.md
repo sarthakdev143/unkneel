@@ -2941,12 +2941,21 @@ writes `viewCamera`'s transform. Modes of the world camera:
 | Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
 |---|---|---|
 | `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
-| `'first'` | local player alive | eye position + view angles + step smoothing, landing dip, recoil punch, damage flinch, explosion shake; `fov = adsFov(verticalFov(settings.fov), def, adsProgress)` |
+| `'first'` | local player alive | eye position + view angles + step smoothing, landing dip, recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress)` |
 | `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
 
 `engine` only updates `aspect` on resize (both cameras). The `viewmodel` is the only writer of
 `engine.viewCamera.fov`. `game.init` applies `ctx.params.cam` through `setFreeCamera`.
+
+**Knife kick.** When the local player's knife strike lands (the authoritative `melee` event with
+`hit !== HIT_KIND.NONE`, a body or the world, while in first person), `game` kicks the camera
+(`cameraFeel.kick(pitchDeg, yawDeg)`): 1.2° up and 0.6° sideways the way the blade travelled
+(left for the slash and for the quick melee with the knife in the hands, right for the quick
+melee from a gun, none for the stab), a critically damped spring that peaks about 38 ms after
+the hit and is gone within the slash's swing. It is the one cosmetic layer besides a close blast
+that goes past the aim rule's pitch / yaw bounds: no shot can leave during a swing, and it has
+settled before the knife can strike again. A miss kicks nothing.
 
 ### 7.7 Input modes and pointer lock (`core/input.js`)
 
@@ -3122,7 +3131,7 @@ a `LOCAL_MELEE` is: `state.meleeKind` (5.3 rule 3).
 | `LOCAL_SPAWNED` | `local:spawned` | `{ x, y, z, yaw, loadout: Loadout }`; also emitted for a pre-round re-equip of the living local player (4.2 `setLoadout`) | game | viewmodel (rebuilds the weapons), hud, audio, fx, shell (closes `loadout`), core (input clears its toggle latches) | SRV |
 | `SCORE_POPUP` | `score:popup` | `{ points, label: 'KILL'\|'HEADSHOT'\|'ASSIST', medals: string[] }` for the local player | game | hud | SRV |
 | `MEDAL` | `score:medal` | `{ id, name }` one per medal earned by the local player | game | hud, audio | SRV |
-| `MELEE` | `combat:melee` | `{ playerId, local, hit (HIT_KIND.*), x, y, z, surface: string, victimId, kill: boolean, kind: MELEE_KIND.* }` the authoritative knife strike (wire `melee`, 6.4), the local player's own included (`local: true`); `kill`: the hit was fatal; `kind`: quick, slash or stab | game | characters, audio, fx | SRV |
+| `MELEE` | `combat:melee` | `{ playerId, local, hit (HIT_KIND.*), x, y, z, surface: string, victimId, kill: boolean, kind: MELEE_KIND.* }` the authoritative knife strike (wire `melee`, 6.4), the local player's own included (`local: true`); `kill`: the hit was fatal; `kind`: quick, slash or stab. A local one that hit is also the camera kick (7.6), emitted by `game` itself | game | characters, audio, fx, viewmodel (local: hit-stop, finisher) | SRV |
 | `THROW` | `combat:throw` | `{ playerId, local, kind: EquipmentId, projId, x, y, z, vx, vy, vz, fuse }` (launch position, velocity, seconds of fuse left: the wire `throw` event) | game | characters, audio | SRV |
 | `PROJECTILE_BOUNCE` | `proj:bounce` | `{ projId, kind, x, y, z, speed, surface: string }` | game | audio, fx | SRV |
 | `EXPLOSION` | `combat:explosion` | `{ kind: EquipmentId, x, y, z, ownerId, projId, distance }` distance from the world camera | game | fx, audio | SRV |
@@ -3707,9 +3716,32 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   `def.recoil` and `def.weight`), bolt / slide reciprocation per shot, `LAND` dip, `JUMP` lift,
   `LOCAL_DRY_FIRE` click, look-lag sway from view angle deltas, walk bob from
   `LocalView.speed`, idle breathing.
-- Hidden when `!LocalView.firstPerson` or `ctx.game.getScopeOverlay() > 0.5`. With the knife in the
-  hands (`LocalView.weaponId === 'knife'`, which has no `WeaponDef`) it draws nothing, so no gun is
-  shown; the gun is drawn through its holster and from its draw on.
+- Hidden when `!LocalView.firstPerson` or `ctx.game.getScopeOverlay() > 0.5`.
+- **The knife in the hands** (weapon 3: `LocalView.weaponId === 'knife'`, which has no
+  `WeaponDef`): no gun is drawn (it is holstered; the gun is drawn through its own holster and
+  from its draw on). The right hand holds the knife in a hammer grip, the left waits out of sight.
+  Every pose is keyed to the sim's own clocks: the draw (`MELEE.drawTime`) comes up from under the
+  frame and turns the knife one full turn about its blade in the opened fingers, caught into the
+  hold; the hold is low at the right, the blade up and toward the middle, moved by the motion
+  layers and the sprint / slide stance; the holster (`MELEE.holsterTime`) goes down and away.
+  The attacks run on `meleeParams(PlayerState.meleeKind)` (`meleeTimer` counts down from its
+  `cooldown`, the swing is its first `swingTime`) and reach their **contact pose exactly at the
+  strike** (`strikeDelay` into the swing, where the timer reads `cooldown - strikeDelay`), the
+  blade fastest there: the slash is a diagonal from high right to low left, the edge leading,
+  crossing the middle of the view at the strike; the stab winds up low at the right, coils and
+  thrusts the point onto the aim line; the quick melee (V) with the knife out is the slash on the
+  quick melee's clock. A grenade thrown with the knife out takes the knife down out of the frame
+  and brings it back. A **trail** (a ribbon of the last 12 samples of the blade's point, at least
+  10 ms apart, fading over 120 ms, additive, one draw call, no allocation per frame) follows a
+  slash or a stab through the cut only.
+- **A strike that lands** (`EV.MELEE` with `local: true` and `hit !== HIT_KIND.NONE`, the
+  confirmed outcome; a body or the world): the view's animation clock and the drawn swing are held
+  for `HIT_STOP_MS = 55` (once per swing; a confirmation too late in the swing to hold and catch up
+  is dropped), then catch up so the drawn swing is back on the sim's clock by `swingTime`. The
+  sim, its timers and the hit are never delayed. With `kill: true` and the knife in the hands, the
+  **finisher** plays on the view's clock after the hold: the blade turns in the wound and is
+  pulled back out along itself (0.42 s); the next swing's `LOCAL_MELEE` start cuts it. A miss
+  holds nothing and simply follows through. The camera kick of a hit is `game`'s (7.6).
 - Lighting: calls `ctx.engine.setViewLight(sun, sky)` each frame using
   `ctx.environment?.getSkyVisibility(eye)` so the weapon darkens indoors.
 - Own FOV: 55° vertical at the hip, blending per weapon while aiming so the sight picture matches
@@ -3717,8 +3749,10 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
 - Reads: `ctx.game.getLocalState()`, `getLocalView()`, `getScopeOverlay()`, `ctx.weaponModels`,
   `ctx.materials`, `ctx.engine`, `ctx.settings` (`fov`). Consumes: `LOCAL_FIRE`, `LOCAL_DRY_FIRE`,
   `LOCAL_RELOAD`, `LOCAL_SWITCH`, `LOCAL_CYCLE`, `LOCAL_MELEE`, `LOCAL_EQUIP`, `LOCAL_ADS`, `JUMP`,
-  `LAND`, `SLIDE` (local only), `LOCAL_SPAWNED`, `LOCAL_DIED`, `RESIZE`. Emits nothing.
-- Budget: ≤ 12 draw calls, ≤ 30k triangles, ≤ 0.3 ms per frame.
+  `LAND`, `SLIDE` (local only), `MELEE` (local only: hit-stop and finisher), `LOCAL_SPAWNED`,
+  `LOCAL_DIED`, `RESIZE`. Emits nothing.
+- Budget: ≤ 12 draw calls, ≤ 30k triangles, ≤ 0.3 ms per frame (the knife, the arms and its trail
+  are 7 calls).
 
 ### 9.9 characters — `ctx.characters`
 
@@ -4279,7 +4313,7 @@ The viewer never imports a module eagerly. Kinds map to **dynamic imports**:
 | `prop`, `map` | `client/src/world/preview.js` | `container_20`, `sedan:red`; `testrange` |
 | `material` | `client/src/materials/preview.js` | `concrete`, `plaster:3`, `finish:gunmetal` |
 | `fx` | `client/src/fx/preview.js` | `impact:metal`, `explosion:frag`, `smoke`, `tracer`, `muzzle:kr7` |
-| `viewmodel` | `client/src/view/preview.js` | `kr7`, `kr7:reload`, `longbow:ads`, `hammer:fire` |
+| `viewmodel` | `client/src/view/preview.js` | `kr7`, `kr7:reload`, `longbow:ads`, `hammer:fire`, `knife`, `knife:slash` (the knife, 9.8: `draw`, `idle`, `slash`, `stab`, `kill`, `slashkill`, `miss`, `quick`, `combo`, `walk`, `sprint`, `throw`, `switch`) |
 | `audio` | `client/src/audio/preview.js` | `shot:kr7`, `explosion:frag` (draws waveform + spectrogram) |
 | `ui` | `client/src/ui/shell/preview.js` | `menu`, `lobby`, `loadout`, `settings`, `postmatch` |
 | `hud` | `client/src/ui/hud/preview.js` | `full`, `death`, `scoreboard`, `scope` |

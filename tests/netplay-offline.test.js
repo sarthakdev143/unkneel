@@ -253,6 +253,44 @@ test('offline: the knife slashes for 55 and stabs for 150; a slash in the back k
   assert.equal(game.getLocalView().weaponId, 'knife');
 });
 
+test('offline: a knife hit kicks the camera toward the slash; a miss does not', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  const enemy = game.getRemotePlayers().find((d) => d.enemy);
+  o.run(40);
+  h.input.slot = KNIFE_SLOT;
+  o.run(40);
+  /** Swing once; the most the camera's pitch and yaw leave the aim over the next half second (degrees). */
+  const kickOf = (button) => {
+    const before = h.names().length;
+    o.run(1, button);
+    let pitch = 0;
+    let yaw = 0;
+    for (let i = 0; i < 30; i++) {
+      o.run(1);
+      const cam = o.exec('game.cam');
+      const v = game.getLocalView();
+      pitch = Math.max(pitch, ((cam.pitch - v.pitch) * 180) / Math.PI);
+      yaw = Math.abs(yaw) > Math.abs(cam.yaw - v.yaw) ? yaw : ((cam.yaw - v.yaw) * 180) / Math.PI;
+    }
+    o.run(40);
+    assert.equal(h.names().slice(before).filter((n) => n === EV.MELEE).length, 1, 'one strike');
+    return { pitch, yaw, hit: h.last(EV.MELEE).hit };
+  };
+  o.face(enemy, 1.2);
+  const slash = kickOf(BUTTON.FIRE);
+  assert.equal(slash.hit, HIT_KIND.PLAYER);
+  assert.ok(slash.pitch > 1 && slash.pitch < 1.3, `a slash that lands kicks the view up ${slash.pitch.toFixed(2)} deg`);
+  assert.ok(slash.yaw > 0.45 && slash.yaw < 0.7, `and to the left with the blade, ${slash.yaw.toFixed(2)} deg`);
+  // At the sky: nothing in reach.
+  game.teleport(OPEN.x, OPEN.y, OPEN.z, 0, 1.0);
+  o.run(60);
+  const miss = kickOf(BUTTON.FIRE);
+  assert.equal(miss.hit, HIT_KIND.NONE, 'nothing in reach');
+  assert.ok(Math.abs(miss.pitch) < 0.05 && Math.abs(miss.yaw) < 0.05, `a miss leaves the view alone (${miss.pitch.toFixed(3)}, ${miss.yaw.toFixed(3)})`);
+  assert.equal(h.errors.length, 0);
+});
+
 test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at the feet; respawn follows', { skip: needSim }, async () => {
   const o = await offline();
   const { game, h } = o;
