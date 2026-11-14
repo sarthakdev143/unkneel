@@ -6,7 +6,8 @@ import { createHarness } from '../server/testkit.js';
 import { leanAllowed, setLeanPolicy } from '../server/entitlements.js';
 import { initMaps } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
-import { BUTTON, LEAN_BUTTONS, PHASE, PREROUND_MS, SPAWN_PROTECTION } from '../shared/constants.js';
+import { BUTTON, LEAN_BUTTONS, PHASE, PREROUND_MS, SPAWN_PROTECTION, POSTMATCH_MS } from '../shared/constants.js';
+import { C2S } from '../shared/protocol.js';
 
 const status = simStatus();
 const needsSim = { skip: status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}` };
@@ -139,5 +140,53 @@ test('lean access: a policy that throws or answers anything but true locks the l
   } finally {
     console.error = error;
     setLeanPolicy(null);
+  }
+});
+
+test('lean access with the accounts service: a guest leans in its first 3 matches; in the 4th it is told so and its held lean bits never reach the sim', needsSim, async () => {
+  const { testAccounts } = await import('../server/accounts/testkit.js');
+  const { installLeanPolicy } = await import('../server/accounts/entitlements.js');
+  const t = await testAccounts();
+  installLeanPolicy(t.accounts);
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  try {
+    const h = createHarness({ humans: 2, accounts: t.accounts });
+    const [a] = h.clients;
+    for (let match = 1; match <= 3; match++) {
+      h.run(LIVE_AFTER);
+      assert.equal(h.match.phase, PHASE.LIVE);
+      if (match === 1) {
+        a.buttons = BUTTON.LEAN_RIGHT;
+        h.run(0.3);
+        assert.equal(a.lean, true, 'match 1: told it may lean');
+        assert.equal(h.player(a).state.lean, 1, 'match 1: it leans');
+        a.buttons = 0;
+      }
+      // A counted match (as server-accounts-access.test.js plays one), then back to the lobby.
+      h.match.liveStartedAt -= 130000;
+      for (const p of h.match.players.values()) p.joinedAt -= 130000;
+      h.match.phaseEndsAt = h.match.time + 20;
+      h.runUntil(() => h.match.phase === PHASE.POST, 2);
+      await settle();
+      h.drain();
+      h.run(POSTMATCH_MS / 1000 + 0.5);
+      assert.equal(h.room.phase, 'lobby');
+      h.clients[0].send(C2S.START_MATCH);
+      for (const c of h.clients) c.send(C2S.LOADED);
+      h.drain();
+    }
+    h.run(LIVE_AFTER);
+    assert.equal(h.match.phase, PHASE.LIVE);
+    assert.equal(a.conn.leanFrozen, false, 'match 4: frozen closed');
+    assert.equal(a.lean, false, 'match 4: roomState says no');
+    a.buttons = BUTTON.FORWARD | BUTTON.SPRINT | BUTTON.LEAN_RIGHT;
+    h.run(0.5);
+    const s = h.player(a).state;
+    assert.equal(s.lean, 0, 'the server masked the bits');
+    assert.ok(s.sprinting, 'and the refused bits do not block the sprint');
+    assert.equal(s.prevButtons & LEAN_BUTTONS, 0);
+  } finally {
+    setLeanPolicy(null);
+    await t.close?.();
   }
 });
