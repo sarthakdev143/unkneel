@@ -506,8 +506,8 @@ test('offline: the Longbow steps 4/6/8/10× while scoped, keeps the step per wea
   assert.equal(game.stepScopeZoom(-1), false);
   assert.equal(game.getScopeZoom(), 8);
   run(60, BUTTON.ADS);
-  // The default step is today's 8x: the same picture and the same aim speed.
-  assert.ok(close(game.getLocalView().fov, adsFov(hip, longbow, 1), 1e-9), 'the world FOV at the default step');
+  // The default step is today's 8x: the same picture (in the lens; the world stays at the hip) and the same aim speed.
+  assert.ok(close(game.getLocalView().fov, hip, 1e-9), 'the world FOV stays at the hip');
   assert.ok(close(game.getLocalView().scopeFov, adsFov(hip, longbow, 1), 1e-9), 'the lens FOV at the default step');
   assert.ok(close(look(), (-0.0022 * 100) / 8, 1e-9), 'the aim speed at the default step');
   assert.equal(game.stepScopeZoom(-1), true);
@@ -547,4 +547,32 @@ test('offline: the Longbow steps 4/6/8/10× while scoped, keeps the step per wea
   assert.equal(game.getLocalView().weaponId, 'longbow');
   assert.equal(game.getScopeZoom(), 10);
   assert.equal(h.errors.length, 0);
+});
+
+test('offline: scoped on the Longbow the world stays at the hip and the lens carries the zoom', { skip: needSim }, async () => {
+  const o = await offline({ dummies: 0 }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
+  const { game, h, run } = o;
+  const lenses = [];
+  h.ctx.engine.setScopeLens = (amount, fov) => lenses.push([amount, fov]);
+  run(30);
+  const hip = game.getLocalView().fov;
+  assert.deepEqual(lenses, [], 'no lens at the hip');
+  run(60, BUTTON.ADS);
+  const view = game.getLocalView();
+  assert.ok(close(view.fov, hip, 1e-6), `the world stays at the hip (${view.fov} vs ${hip})`);
+  assert.ok(close(view.scopeFov, zoomedFov(hip, 8), 1e-6), 'the lens shows 8x');
+  assert.deepEqual(lenses[lenses.length - 1], [1, view.scopeFov], 'and the rig armed it this frame, fully up');
+
+  // A gun without an overlay zooms the world itself, as before, and arms no lens.
+  const w = await offline({ dummies: 0 }, { loadout: { primary: 'warden', secondary: 'p9', tactical: 'flash' } });
+  let wardenLenses = 0;
+  w.h.ctx.engine.setScopeLens = () => (wardenLenses += 1);
+  w.run(30);
+  const wHip = w.game.getLocalView().fov;
+  w.run(60, BUTTON.ADS);
+  const wView = w.game.getLocalView();
+  assert.ok(close(wView.fov, zoomedFov(wHip, 3), 1e-6), `the Warden's world zooms 3x (${wView.fov})`);
+  assert.equal(wView.scopeFov, wView.fov);
+  assert.equal(wardenLenses, 0);
+  assert.equal(h.errors.length + w.h.errors.length, 0);
 });

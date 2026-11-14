@@ -50,8 +50,9 @@ export function createLocalPlayer(g) {
     adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0,
   };
   /**
-   * Render-time values only the camera rig needs: `worldFov` is the FOV the world is drawn with,
-   * `aimFov` the one a scope lens shows (both before the cosmetic kicks).
+   * Render-time values only the camera rig needs: `worldFov` is the FOV the world is drawn with
+   * (the hip FOV on a scopeOverlay gun, else the aim FOV), `aimFov` the one a scope lens shows
+   * (both before the cosmetic kicks).
    */
   const render = { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, worldFov: 60, aimFov: 60 };
   /**
@@ -245,7 +246,9 @@ export function createLocalPlayer(g) {
     render.feetZ = lerp(prev.z, cur.z, a) + errZ;
     render.strafe = vx * Math.cos(view.yaw) - vz * Math.sin(view.yaw);
     render.aimFov = aimFov;
-    render.worldFov = aimFov;
+    // A scope gun's zoom is the lens's alone (engine.setScopeLens): its world never zooms, so
+    // nothing has to zoom back out when the scope comes down.
+    render.worldFov = aimDef().scopeOverlay ? hipFov() : aimFov;
     view.alive = cur.alive;
     view.firstPerson = cur.alive && g.rig.getMode() === 'first';
     view.x = render.feetX;

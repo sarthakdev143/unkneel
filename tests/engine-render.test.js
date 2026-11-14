@@ -1,7 +1,8 @@
 // Pure logic of the engine (client/src/render): the quality table, the GPU
 // heuristic, the pixel-ratio governor, screen-effect envelopes, the shadow
-// rig's texel snapping, the light pools and the guards on the three.js shader
-// text the engine patches. No WebGL context is needed for any of it.
+// rig's texel snapping, the light pools, the guards on the three.js shader
+// text the engine patches and the scope lens pass (on a recording renderer).
+// No WebGL context is needed for any of it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -14,6 +15,10 @@ import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/s
 import { applyShaderPatches, restoreShaderPatches } from '../client/src/render/shaderPatches.js';
 import { skyShaderPatchable } from '../client/src/render/sky.js';
 import { createEngine, QUALITY as EXPORTED_QUALITY } from '../client/src/render/index.js';
+import { createLensArm, createScopeLens, lensRadius, lensCameraFov, lensTargetSize } from '../client/src/render/scopeLens.js';
+import { SCOPE_LENS } from '../shared/scope.js';
+import { adsFov, verticalFov } from '../shared/ballistics.js';
+import { WEAPONS } from '../shared/weapons.js';
 
 /**
  * Feed the governor `seconds` of frames. `frameMs` is a number or a function of the current ratio
@@ -343,11 +348,11 @@ test('createEngine exposes every member of CONTRACT 9.4 before init', () => {
   assert.equal(engine.viewCamera.parent, engine.viewScene, 'viewCamera is a child of viewScene');
   assert.ok(engine.sun.isDirectionalLight && engine.sun.castShadow);
   assert.ok(engine.uniforms.windDir.value.isVector2 && 'value' in engine.uniforms.time && 'value' in engine.uniforms.windStrength);
-  for (const name of ['init', 'setLighting', 'setStaticLights', 'flashLight', 'setViewLight', 'setQuality', 'getQuality', 'resize', 'update', 'render', 'precompile', 'getStats', 'getMaxAnisotropy', 'project', 'setPreview', 'dispose']) {
+  for (const name of ['init', 'setLighting', 'setStaticLights', 'flashLight', 'setViewLight', 'setScopeLens', 'setQuality', 'getQuality', 'resize', 'update', 'render', 'precompile', 'getStats', 'getMaxAnisotropy', 'project', 'setPreview', 'dispose']) {
     assert.equal(typeof engine[name], 'function', name);
   }
   for (const name of ['pulseDamage', 'setDamage', 'setDesaturation', 'flash', 'shock', 'setBlur', 'reset']) assert.equal(typeof engine.screenFx[name], 'function', `screenFx.${name}`);
-  assert.deepEqual(Object.keys(engine.getStats()), ['drawCalls', 'triangles', 'shadowCalls', 'shadowTriangles', 'textures', 'geometries', 'programs', 'pixelRatio']);
+  assert.deepEqual(Object.keys(engine.getStats()), ['drawCalls', 'triangles', 'shadowCalls', 'shadowTriangles', 'textures', 'geometries', 'programs', 'pixelRatio', 'lensCalls', 'lensTriangles']);
   const quality = engine.getQuality();
   assert.deepEqual(Object.keys(quality), ['preset', 'auto', 'pixelRatio', 'params']);
   // The light counts of both scenes are fixed from construction on: nothing recompiles when a light is used.
@@ -370,6 +375,7 @@ test('createEngine exposes every member of CONTRACT 9.4 before init', () => {
   engine.setPreview(null);
   engine.resize(800, 600);
   engine.update(0.016, { time: 0 });
+  engine.setScopeLens(1, 8);
   engine.render(0.016, { time: 0 });
   const out = engine.project(0, 0, -5, { x: 0, y: 0, behind: false });
   assert.equal(out.behind, false);
@@ -377,4 +383,149 @@ test('createEngine exposes every member of CONTRACT 9.4 before init', () => {
   assert.equal(engine.project(0, 0, 5, out).behind, true);
   assert.equal(engine.getMaxAnisotropy(), 1);
   return engine.precompile(engine.scene);
+});
+
+test('scope lens: the circle is the HUD\'s, the lens keeps the zoom, the target follows the pixel ratio', () => {
+  assert.equal(lensRadius(657), 299);
+  assert.equal(lensRadius(1080), 491);
+  for (const h of [657, 1080]) assert.equal(lensRadius(h), Math.round(h * SCOPE_LENS), `the HUD's formula at ${h}`);
+  // The lens is 0.91 h across, not h: its camera opens up so that on screen the focal is scopeFov's.
+  const longbow = WEAPONS.longbow;
+  for (const z of longbow.zoomSteps) {
+    const f = adsFov(verticalFov(103), longbow, 1, z);
+    const r = lensRadius(657);
+    const phi = lensCameraFov(f, r, 657);
+    const lensFocal = r / Math.tan((phi * Math.PI) / 360);
+    const scopeFocal = 657 / 2 / Math.tan((f * Math.PI) / 360);
+    assert.ok(Math.abs(lensFocal / scopeFocal - 1) < 1e-9, `${z}x: focal ${lensFocal} vs ${scopeFocal}`);
+  }
+  const f8 = adsFov(verticalFov(103), longbow, 1, 8);
+  assert.ok(Math.abs(lensCameraFov(f8, 540, 1080) - f8) < 1e-12, 'a lens as tall as the canvas is the scope FOV itself');
+  assert.equal(lensTargetSize(299, 1, 8192), 598);
+  assert.equal(lensTargetSize(299, 1.25, 8192), 748);
+  assert.equal(lensTargetSize(491, 2, 1024), 1024, 'held to the GPU limit');
+  assert.equal(lensTargetSize(1, 1, 8192), 16, 'never a degenerate target');
+});
+
+test('scope lens: an armed lens is drawn once, then forgotten', () => {
+  const lens = createLensArm();
+  assert.equal(lens.take(), null, 'nothing armed');
+  lens.arm(0.7, 9);
+  assert.deepEqual(lens.take(), { amount: 0.7, fov: 9 });
+  assert.equal(lens.take(), null, 'taken once');
+  for (const [amount, fov] of [[0, 9], [NaN, 9], [-1, 9], [1, NaN]]) {
+    lens.arm(amount, fov);
+    assert.equal(lens.take(), null, `arm(${amount}, ${fov})`);
+  }
+  lens.arm(0.5, 9);
+  lens.arm(1, 7);
+  assert.deepEqual(lens.take(), { amount: 1, fov: 7 }, 'the last arm of the frame wins');
+  lens.arm(1, 7);
+  lens.arm(0, 7);
+  assert.equal(lens.take(), null, 'and a later "no lens" wins too');
+});
+
+/** A renderer that only records what it is asked to draw: each render() costs 1 call and 1 triangle, the world 40 and 9000. */
+function fakeRenderer(world, maxTextureSize = 8192) {
+  const info = { render: { calls: 0, triangles: 0 } };
+  const log = [];
+  const compiled = [];
+  let current = null;
+  const snap = (uniforms) => Object.fromEntries(Object.entries(uniforms || {}).map(([k, u]) => [k, u.value && u.value.isVector2 ? u.value.clone() : u.value]));
+  return {
+    info,
+    log,
+    compiled,
+    capabilities: { maxTextureSize },
+    setRenderTarget(target) {
+      current = target;
+    },
+    getRenderTarget: () => current,
+    clear() {
+      log.push({ clear: true, target: current });
+    },
+    render(object, camera) {
+      const material = object === world ? null : object.material;
+      log.push({ object, camera: camera.clone(), target: current, material, uniforms: material ? snap(material.uniforms) : null });
+      info.render.calls += object === world ? 40 : 1;
+      info.render.triangles += object === world ? 9000 : 1;
+    },
+    compileAsync(group) {
+      compiled.push({ target: current, materials: group.children.map((m) => m.material) });
+      return Promise.resolve();
+    },
+  };
+}
+
+test('scope lens pass: the world alone, from the main camera\'s pose, into a target of the scene\'s format, resized only when its size changes', async () => {
+  const world = new THREE.Scene();
+  const renderer = fakeRenderer(world, 1024);
+  // The 8-bit fallback: a lens in another format would encode its colours twice (or not at all).
+  const sceneTarget = new THREE.WebGLRenderTarget(1366, 657, { type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, depthBuffer: true });
+  const lensPass = createScopeLens(renderer, sceneTarget);
+  const camera = new THREE.PerspectiveCamera(70, 1366 / 657, 0.05, 800);
+  camera.rotation.order = 'YXZ';
+  camera.position.set(1, 2, 3);
+  camera.rotation.set(0.1, 0.7, 0.02);
+  camera.layers.enable(5);
+  camera.updateMatrixWorld();
+  const f = adsFov(verticalFov(103), WEAPONS.longbow, 1, 8);
+  const lens = { amount: 1, fov: f, radius: lensRadius(657) };
+  const view = { heightCss: 657, pixelRatio: 1, bufferWidth: 1366, bufferHeight: 657 };
+
+  assert.deepEqual(lensPass.render(world, camera, lens, view), { calls: 40, triangles: 9000 }, 'the world pass only: the mask is not counted');
+  const draws = renderer.log.filter((e) => !e.clear);
+  assert.equal(draws.length, 2, 'the mask, then the world');
+  const [mask, pass] = draws;
+  const target = pass.target;
+  assert.ok(target && target !== sceneTarget);
+  assert.deepEqual([target.width, target.height], [598, 598]);
+  assert.deepEqual([target.texture.type, target.texture.colorSpace], [THREE.UnsignedByteType, THREE.SRGBColorSpace]);
+  assert.deepEqual([target.depthBuffer, target.texture.generateMipmaps, target.texture.minFilter], [true, false, THREE.LinearFilter]);
+  assert.equal(renderer.log[0].clear && renderer.log[0].target, target, 'cleared first');
+  assert.equal(mask.target, target);
+  assert.equal(mask.material.colorWrite, false);
+  assert.deepEqual([mask.material.depthTest, mask.material.depthFunc, mask.material.depthWrite], [true, THREE.AlwaysDepth, true], 'GL writes no depth while the depth test is off');
+  assert.ok(mask.uniforms.uCentre.equals(new THREE.Vector2(299, 299)) && mask.uniforms.uRadius === 300, 'outside the disc, with a texel of margin');
+  const c = pass.camera;
+  assert.ok(c.isPerspectiveCamera && c.aspect === 1);
+  assert.ok(Math.abs(c.fov - lensCameraFov(f, 299, 657)) < 1e-12);
+  assert.ok(c.position.equals(camera.position) && c.quaternion.equals(camera.quaternion));
+  assert.deepEqual([c.near, c.far, c.layers.mask], [camera.near, camera.far, camera.layers.mask]);
+
+  // Composite and hole: in the scene target's buffer pixels, centred.
+  const at = renderer.log.length;
+  lensPass.composite(sceneTarget, { ...lens, amount: 0.6 }, view);
+  const comp = renderer.log[at];
+  assert.equal(comp.target, sceneTarget);
+  assert.ok(comp.uniforms.uCentre.equals(new THREE.Vector2(683, 328.5)));
+  assert.deepEqual([comp.uniforms.uRadius, comp.uniforms.uAmount, comp.uniforms.tLens], [299, 0.6, target.texture]);
+  assert.deepEqual([comp.material.depthTest, comp.material.depthFunc, comp.material.depthWrite, comp.material.colorWrite], [true, THREE.AlwaysDepth, true, true]);
+  assert.deepEqual([comp.material.blending, comp.material.blendSrc, comp.material.blendDst], [THREE.CustomBlending, THREE.OneFactor, THREE.OneMinusSrcAlphaFactor], 'premultiplied');
+  lensPass.hole(sceneTarget, lens, { ...view, pixelRatio: 1.25, bufferWidth: 1707, bufferHeight: 821 });
+  const hole = renderer.log[renderer.log.length - 1];
+  assert.equal(hole.target, sceneTarget);
+  assert.equal(hole.material.colorWrite, false);
+  assert.ok(hole.uniforms.uCentre.equals(new THREE.Vector2(853.5, 410.5)) && hole.uniforms.uRadius === 299 * 1.25 - 1);
+
+  // The target follows the pixel ratio and the GPU limit, and is reallocated only when its size changes.
+  let freed = 0;
+  target.addEventListener('dispose', () => (freed += 1));
+  lensPass.render(world, camera, lens, view);
+  assert.equal(freed, 0, 'same size: kept');
+  lensPass.render(world, camera, lens, { ...view, pixelRatio: 1.25 });
+  assert.deepEqual([freed, target.width], [1, 748], 'a governor step resizes it and frees the old one');
+  const big = { heightCss: 1080, pixelRatio: 2, bufferWidth: 3840, bufferHeight: 2160 };
+  lensPass.render(world, camera, { ...lens, radius: lensRadius(1080) }, big);
+  assert.deepEqual([freed, target.width], [2, 1024], 'never above the GPU limit');
+  lensPass.render(world, camera, { ...lens, radius: lensRadius(1080) }, big);
+  assert.equal(freed, 2);
+
+  // Compiled for the scene target (init and every context restore): the composite and both masks.
+  await lensPass.precompile();
+  assert.equal(renderer.compiled.length, 1);
+  assert.equal(renderer.compiled[0].target, sceneTarget);
+  for (const m of [comp.material, mask.material, hole.material]) assert.ok(renderer.compiled[0].materials.includes(m), m.name);
+  lensPass.dispose();
+  assert.equal(freed, 3, 'dispose releases the target');
 });

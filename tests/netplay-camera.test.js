@@ -817,6 +817,41 @@ test('rig: first person draws worldFov and reports aimFov as LocalView.scopeFov'
   assert.ok(Math.abs(h.view.scopeFov - 10) < 1e-9, 'the lens FOV is the aim FOV');
 });
 
+test('rig: the scope lens is armed only in first person, alive and scoped on a scope gun', () => {
+  /** One frame of a live match with the Longbow fully scoped, after `setup`; returns the setScopeLens calls. */
+  const frame = (setup) => {
+    const h = rigHarness();
+    const calls = [];
+    h.g.ctx.engine.setScopeLens = (...args) => calls.push(args);
+    h.state.app = 'live';
+    h.view.weaponId = 'longbow';
+    h.view.adsProgress = 1;
+    h.g.local.render.aimFov = 9.4;
+    setup?.(h);
+    h.step();
+    return { h, calls };
+  };
+  const scoped = frame();
+  assert.equal(scoped.h.rig.getMode(), 'first');
+  assert.ok(Math.abs(scoped.h.view.scopeFov - 9.4) < 1e-9);
+  assert.deepEqual(scoped.calls, [[1, scoped.h.view.scopeFov]], 'armed once, at the lens FOV');
+  assert.deepEqual(frame((h) => (h.view.adsProgress = 0.5)).calls, [], 'not yet up the scope');
+  assert.deepEqual(frame((h) => (h.view.weaponId = 'warden')).calls, [], 'a 3D optic has no lens');
+  const dead = frame((h) => {
+    h.cur.alive = false;
+    h.view.alive = false;
+  });
+  assert.equal(dead.h.rig.getMode(), 'death');
+  assert.deepEqual(dead.calls, [], 'the death camera');
+  // A view that says dead never arms it, even on a frame the rig is still in first person.
+  const dying = frame((h) => (h.view.alive = false));
+  assert.equal(dying.h.rig.getMode(), 'first');
+  assert.deepEqual(dying.calls, [], 'a dead view');
+  const free = frame((h) => h.rig.setFree({ x: 0, y: 2, z: 0, yaw: 0, pitch: 0 }));
+  assert.equal(free.h.rig.getMode(), 'free');
+  assert.deepEqual(free.calls, [], 'the free camera');
+});
+
 test('rig: the death camera eases out of the eye to third person, then turns to the killer', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
   const h = rigHarness();
   h.state.app = 'live';

@@ -3009,7 +3009,7 @@ writes `viewCamera`'s transform. Modes of the world camera:
 | Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
 |---|---|---|
 | `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
-| `'first'` | local player alive | eye position + view angles + step smoothing, landing dip, recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`) |
+| `'first'` | local player alive | eye position + view angles + step smoothing, landing dip, recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
 | `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
 
@@ -3376,7 +3376,8 @@ their range, anything else invalid becomes the default.
 // ctx.debug
 errors: Array<{ time, source, message, stack }>
 reportError(source: string, err)
-stats() -> { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players }
+stats() -> { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players, lensCalls }
+     // lensCalls: engine.getStats().lensCalls (the scope lens's world pass, 0 without a lens); the dev overlay adds "+N lens" after the calls
 registerCommand(name: string, fn: (...args) => any)        // callable as window.__bl.exec(name, ...args)
 log(...args)                                               // console.debug unless params.debug
 frame: FrameInfo                                           // the reused object of the current frame (7.2)
@@ -3525,6 +3526,12 @@ setLighting(preset: LightingPreset)                 // sun, sky, PMREM environme
 setStaticLights(lights: LightDef[])                 // [] clears. The nearest MAP_ACTIVE_LIGHTS (6) to the camera are live, faded in / out
 flashLight(x, y, z, colorHex, intensity, range, duration)   // pooled dynamic point light (<= 3 live; reuses the oldest)
 setViewLight(sun: number, sky: number)              // 0..1 multipliers for the first-person layer's sun and image-based light (viewmodel calls each frame)
+setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for the NEXT render() only (every render() takes and clears it; the camera
+     // rig calls it each frame the scope is up, 7.6): `amount` 0..1 fades it in (above 1 counts as 1), `fovDeg` is the vertical FOV it
+     // shows (LocalView.scopeFov). An amount that is not a positive number, or a FOV that is not finite and within 0..180, means no lens.
+     // Never throws, before init included. The lens is a circle of radius round(canvasHeight × SCOPE_LENS) CSS px at the canvas centre
+     // (the HUD's own formula): a second render of `scene` alone (never viewScene) into a square target of the scene target's format,
+     // from `camera`'s pose at the FOV that keeps fovDeg's focal on screen, composited after the first-person layer
 screenFx: {
   pulseDamage(amount)            // 0..1 red vignette pulse, decays in ~0.6 s
   setDamage(level)               // 0..1 persistent vignette (low health)
@@ -3538,8 +3545,9 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
 resize(width, height)                               // engine subscribes to EV.RESIZE and calls this itself; public for the viewer
 update(dt, frame) ;  render(dt, frame)
 precompile(object3d) -> Promise<void>               // compile shaders off the critical path
-getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio }
-     // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately
+getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio, lensCalls, lensTriangles }
+     // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately, and so is
+     // the scope lens's world pass (lensCalls / lensTriangles, 0 without a lens; its masks and composite are not counted)
 getMaxAnisotropy() -> number
 project(x, y, z, out: {x, y, behind}) -> out        // world -> CSS pixels of the canvas
 setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
@@ -3572,7 +3580,7 @@ Rendering contract: sRGB output, ACES filmic, `physicallyCorrectLights` semantic
 default), one shadow-casting sun (`renderer.shadowMap.type = THREE.PCFShadowMap`: three r187
 removed `PCFSoftShadowMap`, which now only warns and falls back; frustum ≈ 70 m, follows
 `camera` with texel snapping), `scene.environment` = PMREM of the lighting sky below (so every
-`MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → GTAO → bloom → grade
+`MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → scope lens (world only, composited as a circle) → GTAO → bloom → grade
 (+ screenFx, vignette, grain, CA) → AA → output. The number of lights in `scene` never changes
 after `init` (1 sun + 6 static + 3 dynamic, unused ones at intensity 0) so shaders never
 recompile mid-match. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`quality`), `RESIZE`.
@@ -3624,8 +3632,8 @@ recompile mid-match. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`qual
   water, cables, fixtures and backdrop), characters 50 (soldiers, held weapons, corpses, name
   tags, grenades), viewmodel 12, fx 10, engine 6 (sky dome and its own helpers; post passes are
   not counted), 2 spare. Sun shadow pass: ≤ 150 draw calls, ≤ 350k triangles (only the casters of
-  the table). Post chain ≤ 4 ms. `getStats()` reports the two passes separately, so the numbers
-  can be checked against these budgets.
+  the table). Post chain ≤ 4 ms. `getStats()` reports the two passes separately (and the scope
+  lens's world pass, when a scope is up), so the numbers can be checked against these budgets.
 - **Quality changes at run time.** `QualityParams` that apply live, the moment
   `QUALITY_CHANGED` fires: `pixelRatioMax`, `shadowMapSize`, `ao`, `bloom`, `aa`, `grain`,
   `anisotropy`, `particleScale`, `decalMax`, `staticLights`, `dynamicLights`. **`textureSize` and
@@ -4431,7 +4439,7 @@ window.__bl = {
   ready,                 // true once the app state is 'live' and the first frame of it has rendered
   state(),               // current AppState
   errors,                // ctx.debug.errors (uncaught errors, unhandled rejections, subsystem errors)
-  stats(),               // { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players }
+  stats(),               // { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players, lensCalls } (9.1)
   teleport(x, y, z, yawDeg, pitchDeg),
   setQuality(preset),
   exec(name, ...args),   // run a command registered with ctx.debug.registerCommand
