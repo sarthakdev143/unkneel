@@ -312,3 +312,37 @@ export function createRequeue({ auto }) {
   };
   return r;
 }
+
+/**
+ * The words on PLAY AGAIN (L1): the label always says what a press does. After a Cancel in a
+ * public room it is PLAY AGAIN, as everyone's, while the room is on the end screen (a press moves
+ * the whole room on, this player included), and JOIN MATCH once the room plays a match this
+ * player sits out (`sittingOut`: a press seats them in it). Written into `out`, no allocation.
+ * @param {{label: string, sub: string}} out
+ * @param {'public'|'host'|'member'} role @param {string} state the requeue's
+ * @param {boolean} ready @param {boolean} refused @param {number} left ms of the countdown
+ * @param {boolean} sittingOut
+ * @returns {{label: string, sub: string}} out
+ */
+export function againWords(out, role, state, ready, refused, left, sittingOut) {
+  out.label = 'Play again';
+  if (role === 'member') {
+    out.label = ready ? 'Ready' : 'Ready up';
+    out.sub = ready ? 'Ready, waiting for the host' : 'Tell the host you are in';
+  } else if (state === 'sent') {
+    out.label = role === 'public' ? 'Joining' : 'Starting';
+    out.sub = 'The next match is loading';
+  } else if (role === 'public' && sittingOut) {
+    out.label = 'Join match';
+    out.sub = 'The match is under way without you';
+  } else if (state === 'counting') {
+    out.sub = `Next match in ${Math.ceil(left / 1000)}`;
+  } else if (role === 'public' && state === 'cancelled') {
+    out.sub = 'Cancelled: you sit the next one out';
+  } else if (refused) {
+    out.sub = "Couldn't start. Try again.";
+  } else {
+    out.sub = role === 'public' ? 'Same room, next map' : 'Start the next match';
+  }
+  return out;
+}
