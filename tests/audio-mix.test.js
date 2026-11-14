@@ -1,15 +1,19 @@
 // audio: the mix table and the pure mixing rules of client/src/audio/mix.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WEAPON_LIST } from '../shared/weapons.js';
+import { WEAPON_LIST, WEAPONS } from '../shared/weapons.js';
 import { SURFACE_LIST, FOOTSTEP_CLASSES, IMPACT_CLASSES } from '../shared/materials.js';
 import {
   BUSES, BUS_VOLUME_KEY, CATEGORY, DISTANT_REPORT_M, HRTF_VOICES, LOOP_VOICES, MAX_VOICES, ONE_SHOT_VOICES, SPEED_OF_SOUND,
   STEP_KIND, WEAPON_LEVEL, WEAPON_REACH, airAbsorptionHz, busVolume, distanceGain, explosionLayers, footstepClass,
   groundKind, groundKindOfSurface, gunfireLayers, healthMuffle, heartbeat, impactClassByIndex, masterVolume, muffleHz,
-  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed,
+  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay,
 } from '../client/src/audio/mix.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
+import { accentOf } from '../client/src/audio/synth/mech.js';
+// The view's beats, for the cross-check only (client modules may not import each other: CONTRACT I4).
+import { reloadPlan } from '../client/src/view/reloads.js';
+import { cylinderBeats, shellEndBeats } from '../client/src/view/reloadsHand.js';
 
 const catalogue = buildCatalogue();
 const ids = new Set(catalogue.map((e) => e.id));
@@ -222,11 +226,66 @@ test('reload timelines follow the weapon definitions', () => {
         if (c.phase === 'pre') assert.ok(c.t < ammoAt, `${def.id}: ${c.id} before the ammo-in point`);
         if (c.phase === 'post') assert.ok(c.t > ammoAt && c.t < total, `${def.id}: ${c.id} between ammo-in and the end`);
       }
-      const post = cues.filter((c) => c.phase === 'post');
-      if (def.reloadStyle !== 'cylinder') assert.equal(post.length, empty ? 1 : 0, `${def.id}: the action is worked only from empty`);
+      const want = RELOAD_CUES[def.id];
+      const list = [...want.tactical, ...(empty ? want.empty : [])].sort((a, b) => a[2] - b[2]);
+      assert.deepEqual(
+        cues.map((c) => `${c.id} ${c.phase}`),
+        list.map(([id, phase]) => `${id} ${phase}`),
+        `${def.id} ${empty ? 'empty' : 'tactical'}: its own cues, in order`,
+      );
     }
   }
 });
+
+/** Each gun's reload foley (ids and phases); the third column only orders them (the beat's place in the reload). */
+const RELOAD_CUES = {
+  kr7: { tactical: [['gear', 'pre', 0], ['mag_out:rifle', 'pre', 1], ['mag_in:rifle', 'insert', 2]], empty: [['release:rifle', 'post', 3]] },
+  warden: { tactical: [['gear', 'pre', 0], ['mag_out:rifle', 'pre', 1], ['mag_in:rifle', 'insert', 2]], empty: [['charge:rifle', 'post', 3]] },
+  vesper: { tactical: [['gear', 'pre', 0], ['mag_out:smg', 'pre', 1], ['mag_in:smg', 'insert', 2]], empty: [['charge:smg', 'post', 3]] },
+  longbow: { tactical: [['gear', 'pre', 0], ['mag_out:bolt', 'pre', 1], ['mag_in:bolt', 'insert', 2]], empty: [['bolt:open', 'pre', 0.5], ['bolt:close', 'post', 3]] },
+  bulwark: {
+    tactical: [['gear', 'pre', 0], ['belt:open', 'pre', 1], ['belt:box_off', 'pre', 2], ['belt:box_on', 'insert', 3], ['belt:lay', 'post', 4], ['belt:close', 'post', 5]],
+    empty: [['charge:lmg', 'post', 6]],
+  },
+  p9: { tactical: [['gear', 'pre', 0], ['mag_out:pistol', 'pre', 1], ['mag_in:pistol', 'insert', 2]], empty: [['release:pistol', 'post', 3]] },
+  judge: { tactical: [['gear', 'pre', 0], ['cyl:open', 'pre', 1], ['cyl:eject', 'pre', 2], ['cyl:load', 'insert', 3], ['cyl:close', 'post', 4]], empty: [] },
+};
+
+test('reload sounds land on the first-person beats, for every gun, tactical and empty', () => {
+  for (const def of WEAPON_LIST) {
+    for (const empty of [false, true]) {
+      const name = `${def.id} ${empty ? 'empty' : 'tactical'}`;
+      let beats;
+      if (def.reloadType === 'shell') {
+        const end = def.reloadStartTime + def.magSize * def.shellTime;
+        beats = shellEndBeats(def, empty).map((b) => ({ id: b.id, t: end + b.t }));
+      } else if (def.reloadStyle === 'cylinder') beats = cylinderBeats(def);
+      else beats = reloadPlan(def, empty).beats;
+      let landed = 0;
+      for (const c of reloadTimeline(def, empty)) {
+        if (!c.beat) continue;
+        const b = beats.find((x) => x.id === c.beat);
+        assert.ok(b, `${name}: ${c.id} lands on "${c.beat}", a beat of the first-person reload`);
+        const hit = c.t + accentOf(c.id);
+        assert.ok(Math.abs(hit - b.t) <= 0.02, `${name}: ${c.id} hits at ${hit.toFixed(3)} s, its beat is at ${b.t.toFixed(3)} s`);
+        landed++;
+      }
+      assert.ok(landed > 0 || (def.reloadType === 'shell' && !empty), `${name}: its sounds land on beats`);
+    }
+  }
+  // The new sounds start on their accent's side of the phase they belong to.
+  for (const id of ['release:rifle', 'release:pistol', 'bolt:open', 'bolt:close']) assert.ok(ids.has(id), `${id} is a catalogue sound`);
+});
+
+test("the pump's start: its slam lands on the rack's", () => {
+  const def = WEAPONS.hammer;
+  near(pumpDelay(def) + accentOf('cycle:pump'), shellEndBeats(def, true)[0].t, 'the pump slam is the rack slam');
+  assert.ok(pumpDelay(def) >= 0 && pumpDelay(def) < def.reloadEndEmptyTime, 'it starts inside the close');
+});
+
+function near(a, b, what) {
+  assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} vs ${b}`);
+}
 
 test('weapon mix: every sound class has a level and a reach; small calibres are subsonic', () => {
   const classes = new Set(WEAPON_LIST.map((w) => w.soundClass));

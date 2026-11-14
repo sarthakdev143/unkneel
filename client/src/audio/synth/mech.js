@@ -35,10 +35,54 @@ function magIn(rnd, f) {
   ]);
 }
 
+// The hit of each reload sound (seconds from its start to what it depicts): the reload timeline
+// starts a sound that much ahead of its first-person beat (mix.js reloadTimeline, accentOf below).
+/** Charging handle: drawn back over 0.085 s per unit of weight, let go, home this long after its start. */
+const chargeHome = (f) => 0.085 * f.weight + 0.07 + 0.05 * f.weight;
+/** Bolt or slide let go off its catch: no pull, a short run home. */
+const releaseHome = (f) => 0.022 + 0.014 * f.weight;
+/** The longbow's bolt: drawn fully back (bolt:open), its handle turned down and locked (bolt:close). */
+const BOLT_OPEN_BACK = 0.26;
+const BOLT_CLOSE_PUSHED = 0.17;
+const BOLT_CLOSE_LOCK = 0.26;
+/** The pump's forward slam, as a share of the hammer's cycle time. */
+const PUMP_FWD = 0.58;
+/** The belt box's feed cover hits its stop open, and is slammed shut. */
+const BELT_HIT = Object.freeze({ open: 0.15, close: 0.07 });
+/** The cylinder's crane hits its stop, the ejector rod bottoms, the cylinder latches. */
+const CYL_HIT = Object.freeze({ open: 0.09, eject: 0.05, close: 0.045 });
+
+/**
+ * Seconds from the start of a reload sound to the hit it depicts. 0 for the sounds whose hit is
+ * their start (magazine out, magazine in, the box hooking on, the loader's rounds, a shell).
+ * @param {string} id
+ */
+export function accentOf(id) {
+  const c = id.indexOf(':');
+  const kind = c < 0 ? id : id.slice(0, c);
+  const sub = c < 0 ? '' : id.slice(c + 1);
+  switch (kind) {
+    case 'charge':
+      return FAMILY[sub] ? chargeHome(FAMILY[sub]) : 0;
+    case 'release':
+      return FAMILY[sub] ? releaseHome(FAMILY[sub]) : 0;
+    case 'bolt':
+      return sub === 'open' ? BOLT_OPEN_BACK : sub === 'close' ? BOLT_CLOSE_LOCK : 0;
+    case 'cycle':
+      return sub === 'pump' ? PUMP_FWD * (WEAPONS.hammer?.cycleTime || 0.62) : 0;
+    case 'belt':
+      return BELT_HIT[sub] ?? 0;
+    case 'cyl':
+      return CYL_HIT[sub] ?? 0;
+    default:
+      return 0;
+  }
+}
+
 /** Charging handle / slide: pulled back against the spring, released, slams home. */
 function charge(rnd, f) {
   const back = 0.085 * f.weight;
-  const home = back + 0.07 + 0.05 * f.weight;
+  const home = chargeHome(f);
   return assemble(home + 0.25, [
     [scrape(rnd, back, f.hz * 0.45, f.hz * 0.8, 1.6, 0.7), 0, 0.6],
     [click(rnd, f.hz * 0.8, 0.007), back, 0.7],
@@ -49,11 +93,48 @@ function charge(rnd, f) {
   ]);
 }
 
+/** A bolt carrier or slide let go off its catch (bolt release, slide stop): the catch, a short run, the slam. */
+function release(rnd, f) {
+  const home = releaseHome(f);
+  return assemble(home + 0.25, [
+    [click(rnd, f.hz * 1.15, 0.004), 0, 0.5],
+    [scrape(rnd, home, f.hz * 0.9, f.hz * 0.55, 1.4, 0.4), 0.002, 0.3],
+    [thunk(rnd, f.body * 1.1, 0.03 * f.weight), home, 0.95],
+    [click(rnd, f.hz * 0.7, 0.009 * f.weight), home, 1],
+    [modal(Math.ceil(0.12 * SR), [[f.hz * 0.55, 0.03, 1], [f.hz * 0.83, 0.02, 0.6]], SR, rnd), home + 0.004, 0.16],
+  ]);
+}
+
+/** The longbow's bolt opened for a reload: the handle lifted off its lug, the bolt drawn back to its stop. */
+function boltOpen(rnd) {
+  const back = BOLT_OPEN_BACK;
+  return assemble(back + 0.2, [
+    [click(rnd, 2400, 0.006), 0, 0.6],
+    [thunk(rnd, 300, 0.015), 0, 0.3],
+    [scrape(rnd, back - 0.1, 700, 1500, 1.8, 0.75), 0.08, 0.7],
+    [click(rnd, 1700, 0.009), back, 0.9],
+    [thunk(rnd, 230, 0.025), back, 0.5],
+  ]);
+}
+
+/** ... and closed: the bolt pushed home over the fresh round, the handle turned down and locked. */
+function boltClose(rnd) {
+  const pushed = BOLT_CLOSE_PUSHED;
+  const locked = BOLT_CLOSE_LOCK;
+  return assemble(locked + 0.2, [
+    [scrape(rnd, pushed - 0.01, 1500, 800, 1.8, 0.75), 0, 0.7],
+    [click(rnd, 1500, 0.009), pushed, 0.85],
+    [thunk(rnd, 210, 0.03), pushed, 0.6],
+    [click(rnd, 2100, 0.007), locked, 0.75],
+    [thunk(rnd, 260, 0.02), locked, 0.5],
+  ]);
+}
+
 /** Pump action over the weapon's own cycle time: back (shuck), forward (clack). */
 function pump(rnd) {
   const total = WEAPONS.hammer?.cycleTime || 0.62;
   const back = total * 0.2;
-  const fwd = total * 0.58;
+  const fwd = total * PUMP_FWD;
   return assemble(total + 0.2, [
     [scrape(rnd, 0.1, 900, 1700, 1.3, 0.8), back - 0.1, 0.75],
     [thunk(rnd, 210, 0.035), back, 0.85],
@@ -98,8 +179,8 @@ const BELT = {
   open: (rnd) => assemble(0.4, [
     [click(rnd, 2600, 0.006), 0, 0.7],
     [scrape(rnd, 0.11, 600, 1100, 1.2, 0.6), 0.03, 0.4],
-    [thunk(rnd, 260, 0.03), 0.15, 0.7],
-    [click(rnd, 1500, 0.012), 0.15, 0.8],
+    [thunk(rnd, 260, 0.03), BELT_HIT.open, 0.7],
+    [click(rnd, 1500, 0.012), BELT_HIT.open, 0.8],
   ]),
   box_off: (rnd) => assemble(0.5, [
     [click(rnd, 2000, 0.007), 0, 0.6],
@@ -119,8 +200,8 @@ const BELT = {
   ]),
   close: (rnd) => assemble(0.4, [
     [scrape(rnd, 0.07, 1000, 600, 1.2, 0.5), 0, 0.35],
-    [thunk(rnd, 190, 0.045), 0.07, 1],
-    [click(rnd, 1300, 0.014), 0.07, 1],
+    [thunk(rnd, 190, 0.045), BELT_HIT.close, 1],
+    [click(rnd, 1300, 0.014), BELT_HIT.close, 1],
     [click(rnd, 2700, 0.006), 0.1, 0.6],
   ]),
 };
@@ -129,14 +210,14 @@ const CYLINDER = {
   open: (rnd) => assemble(0.32, [
     [click(rnd, 3400, 0.005), 0, 0.7],
     [scrape(rnd, 0.06, 1600, 2600, 1.6, 0.4), 0.02, 0.3],
-    [click(rnd, 2300, 0.009), 0.09, 0.8],
-    [thunk(rnd, 420, 0.016), 0.09, 0.4],
+    [click(rnd, 2300, 0.009), CYL_HIT.open, 0.8],
+    [thunk(rnd, 420, 0.016), CYL_HIT.open, 0.4],
   ]),
   eject(rnd) {
     // ejector rod, then six empties ringing off each other
     const x = assemble(0.75, [
       [scrape(rnd, 0.05, 2000, 3200, 1.6, 0.4), 0, 0.4],
-      [click(rnd, 2800, 0.005), 0.05, 0.7],
+      [click(rnd, 2800, 0.005), CYL_HIT.eject, 0.7],
     ]);
     for (let i = 0; i < 6; i++) {
       const f = 3900 * rr(rnd, 0.85, 1.2);
@@ -155,8 +236,8 @@ const CYLINDER = {
   ]),
   close: (rnd) => assemble(0.3, [
     [scrape(rnd, 0.04, 2600, 1700, 1.6, 0.4), 0, 0.3],
-    [click(rnd, 2100, 0.01), 0.045, 1],
-    [thunk(rnd, 380, 0.02), 0.045, 0.6],
+    [click(rnd, 2100, 0.01), CYL_HIT.close, 1],
+    [thunk(rnd, 380, 0.02), CYL_HIT.close, 0.6],
     [click(rnd, 3600, 0.005), 0.08, 0.5],
   ]),
 };
@@ -393,6 +474,11 @@ const TABLE = {
   'knife:wood': { variants: 3, peak: 0.8, make: knifeWood },
   'knife:concrete': { variants: 3, peak: 0.8, make: knifeConcrete },
   'knife:miss': { variants: 3, peak: 0.42, make: knifeMiss },
+  // Appended, never inserted: a sound's random seed is its index in this table.
+  'release:rifle': { variants: 2, peak: 0.8, make: (r) => release(r, FAMILY.rifle) },
+  'release:pistol': { variants: 2, peak: 0.65, make: (r) => release(r, FAMILY.pistol) },
+  'bolt:open': { variants: 2, peak: 0.7, make: boltOpen },
+  'bolt:close': { variants: 2, peak: 0.75, make: boltClose },
 };
 
 /** @returns {Array<{id: string, cat: string, variants: number, render: (variant: number) => import('./dsp.js').Rendered}>} */

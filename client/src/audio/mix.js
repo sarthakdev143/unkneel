@@ -6,6 +6,8 @@
 
 import { getSurface, getSurfaceByIndex, isSurfaceId } from '../../../shared/materials.js';
 import { WEAPONS } from '../../../shared/weapons.js';
+// (mech.js reads KNIFE_STAB_THRUST from this module only inside its builders, so the cycle is safe.)
+import { accentOf } from './synth/mech.js';
 
 export const SPEED_OF_SOUND = 343;
 /** Beyond this, gunfire is heard as a delayed, dull report (CONTRACT 9.11). */
@@ -369,23 +371,69 @@ export const STEP_KIND = Object.freeze({
 
 // ----------------------------------------------------------- weapons ----
 
-/** Which mechanism family a reload style uses for its magazine / charging sounds. */
-const RELOAD_FAMILY = { mag_rifle: 'rifle', mag_smg: 'smg', mag_pistol: 'pistol', mag_bolt: 'bolt', belt_box: 'lmg' };
-
 /**
  * @typedef {Object} FoleyCue
  * @property {number} t      seconds from the start of the reload
  * @property {string} id     sound id
  * @property {number} gain   0..1
  * @property {'pre'|'insert'|'post'} phase  before the ammo-in point, at it, or after it
+ * @property {string} beat   the first-person beat its hit lands on ('' for none)
  */
+
+/**
+ * Each gun's reload foley, keyed by the first-person beats it lands on. The beats are the
+ * view's (view/reloadPlans.js `beats`, view/reloadsHand.js `cylinderBeats`): the audio module
+ * may not import the view (CONTRACT I4), so this table keeps its own copy as shares of A (the
+ * insert time) and D (the time after it), and tests/audio-mix.test.js holds the two together.
+ * Rows: [sound id, beat id, share of A, share of D, phase], in the order of the reload.
+ */
+const RELOAD_KINDS = {
+  rifle: { tactical: [['mag_out:rifle', 'mag_out', 0.25, 0, 'pre'], ['mag_in:rifle', 'mag_in', 1, 0, 'insert']], empty: [['release:rifle', 'release', 1, 0.41, 'post']] },
+  marksman: { tactical: [['mag_out:rifle', 'mag_out', 0.3, 0, 'pre'], ['mag_in:rifle', 'mag_in', 1, 0, 'insert']], empty: [['charge:rifle', 'charge', 1, 0.56, 'post']] },
+  smg: { tactical: [['mag_out:smg', 'mag_out', 0.2, 0, 'pre'], ['mag_in:smg', 'mag_in', 1, 0, 'insert']], empty: [['charge:smg', 'charge', 1, 0.43, 'post']] },
+  // The bolt gun opens its bolt before the magazine comes out on an empty reload, so its magazine leaves later.
+  bolt: {
+    tactical: [['mag_out:bolt', 'mag_out', 0.25, 0, 'pre'], ['mag_in:bolt', 'mag_in', 1, 0, 'insert']],
+    empty: [['bolt:open', 'bolt_open', 0.26, 0, 'pre'], ['mag_out:bolt', 'mag_out', 0.44, 0, 'pre'], ['mag_in:bolt', 'mag_in', 1, 0, 'insert'], ['bolt:close', 'bolt_close', 1, 0.3, 'post']],
+  },
+  box: {
+    tactical: [
+      ['belt:open', 'cover_open', 0.2, 0, 'pre'], ['belt:box_off', 'mag_out', 0.36, 0, 'pre'], ['belt:box_on', 'mag_in', 1, 0, 'insert'],
+      ['belt:lay', 'belt_lay', 1, 0.18, 'post'], ['belt:close', 'cover_close', 1, 0.38, 'post'],
+    ],
+    empty: [['charge:lmg', 'charge', 1, 0.66, 'post']],
+  },
+  pistol: { tactical: [['mag_out:pistol', 'mag_out', 0.09, 0, 'pre'], ['mag_in:pistol', 'mag_in', 1, 0, 'insert']], empty: [['release:pistol', 'release', 1, 0.41, 'post']] },
+  cylinder: {
+    tactical: [
+      ['cyl:open', 'cyl_open', 0.38 / 1.9, 0, 'pre'], ['cyl:eject', 'cyl_eject', 0.65 / 1.9, 0, 'pre'], ['cyl:load', 'cyl_load', 1, 0, 'insert'],
+      ['cyl:close', 'cyl_close', 1, 0.4 / 0.7, 'post'],
+    ],
+    empty: [],
+  },
+};
+/** Which row set a gun uses: by id, else by its reload style (the view's reloadKind, mirrored). */
+const RELOAD_KIND_BY_ID = { kr7: 'rifle', warden: 'marksman', vesper: 'smg', longbow: 'bolt', bulwark: 'box', p9: 'pistol', judge: 'cylinder' };
+const RELOAD_KIND_BY_STYLE = { mag_rifle: 'rifle', mag_smg: 'smg', mag_bolt: 'bolt', belt_box: 'box', mag_pistol: 'pistol', cylinder: 'cylinder' };
+/** The rack's forward slam in a shell gun's close, as a share of reloadEndEmptyTime (view/reloadsHand.js RACK). */
+const RACK_SLAM = 0.8;
+
+/**
+ * Seconds from the start of an empty shell reload's close (SHELL_END) to the start of the pump
+ * cue: its slam lands on the rack's.
+ * @param {import('../../../shared/types.js').WeaponDef} def
+ */
+export function pumpDelay(def) {
+  return Math.max(0, RACK_SLAM * def.reloadEndEmptyTime - accentOf('cycle:pump'));
+}
 
 /**
  * Reload foley for a weapon as a timeline (CONTRACT 9.8: magazine out before
  * `reloadAmmoAt`, seated exactly at it, bolt / charging handle between the
- * ammo-in point and the end of an empty reload). A remote reload plays all
- * of it; the local player gets the `pre` cues on `start`, the `insert` cue
- * exactly on the event, and the `post` cues relative to that.
+ * ammo-in point and the end of an empty reload). Each sound starts so that its
+ * hit (`accentOf`) lands on the first-person beat it belongs to. A remote
+ * reload plays all of it; the local player gets the `pre` cues on `start`, the
+ * `insert` cue exactly on the event, and the `post` cues relative to that.
  * @param {import('../../../shared/types.js').WeaponDef} def
  * @param {boolean} empty
  * @param {number} [shells] shell reloads: how many shells to assume (remote)
@@ -394,38 +442,22 @@ const RELOAD_FAMILY = { mag_rifle: 'rifle', mag_smg: 'smg', mag_pistol: 'pistol'
 export function reloadTimeline(def, empty, shells = 0) {
   /** @type {FoleyCue[]} */
   const cues = [];
-  const cue = (t, id, gain, phase) => cues.push({ t, id, gain, phase });
-  cue(0.02, 'gear', 0.8, 'pre');
+  const cue = (t, id, gain, phase, beat) => cues.push({ t, id, gain, phase, beat });
+  cue(0.02, 'gear', 0.8, 'pre', '');
   if (def.reloadType === 'shell') {
     const count = shells > 0 ? shells : empty ? def.magSize : 3;
-    for (let i = 0; i < count; i++) cue(def.reloadStartTime + i * def.shellTime + def.shellAmmoAt, 'shell_insert', 1, 'insert');
-    if (empty) cue(def.reloadStartTime + count * def.shellTime + 0.12, 'cycle:pump', 0.9, 'post');
+    for (let i = 0; i < count; i++) cue(def.reloadStartTime + i * def.shellTime + def.shellAmmoAt, 'shell_insert', 1, 'insert', '');
+    if (empty) cue(def.reloadStartTime + count * def.shellTime + pumpDelay(def), 'cycle:pump', 0.9, 'post', 'pump');
     return cues;
   }
-  const a = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
-  const total = empty ? def.reloadEmptyTime : def.reloadTime;
-  const rest = Math.max(0, total - a);
-  const style = def.reloadStyle;
-  if (style === 'belt_box') {
-    cue(a * 0.08, 'belt:open', 1, 'pre');
-    cue(a * 0.3, 'belt:box_off', 1, 'pre');
-    cue(a * 0.62, 'belt:box_on', 1, 'pre');
-    cue(a * 0.82, 'belt:lay', 1, 'pre');
-    cue(a, 'belt:close', 1, 'insert');
-    if (empty) cue(a + rest * 0.4, 'charge:lmg', 1, 'post');
-  } else if (style === 'cylinder') {
-    cue(a * 0.1, 'cyl:open', 1, 'pre');
-    cue(a * 0.3, 'cyl:eject', 1, 'pre');
-    cue(a, 'cyl:load', 1, 'insert');
-    cue(a + rest * 0.5, 'cyl:close', 1, 'post');
-  } else {
-    const fam = RELOAD_FAMILY[style] || 'rifle';
-    cue(a * 0.2, `mag_out:${fam === 'lmg' ? 'rifle' : fam}`, 1, 'pre');
-    cue(a, `mag_in:${fam === 'lmg' ? 'rifle' : fam}`, 1, 'insert');
-    if (empty) {
-      if (style === 'mag_bolt') cue(a + rest * 0.12, 'cycle:bolt_manual', 0.9, 'post');
-      else cue(a + rest * 0.42, `charge:${fam === 'bolt' ? 'rifle' : fam}`, 1, 'post');
-    }
+  const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+  const D = Math.max(0, (empty ? def.reloadEmptyTime : def.reloadTime) - A);
+  const kind = RELOAD_KINDS[RELOAD_KIND_BY_ID[def.id] || RELOAD_KIND_BY_STYLE[def.reloadStyle] || 'rifle'];
+  const rows = empty && kind.empty.some((r) => r[1] === 'mag_out') ? kind.empty : empty ? [...kind.tactical, ...kind.empty] : kind.tactical;
+  for (const [id, beat, a, d, phase] of rows) {
+    const at = a * A + d * D;
+    // The insert cue starts exactly on the ammo-in point; the others so that their hit lands on the beat.
+    cue(phase === 'insert' ? A : Math.max(0, at - accentOf(id)), id, id.startsWith('bolt:') ? 0.9 : 1, phase, beat);
   }
   return cues;
 }

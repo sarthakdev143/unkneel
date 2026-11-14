@@ -13,7 +13,7 @@ import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring } from '../client/src/audio/wiring.js';
 import { createAudio } from '../client/src/audio/index.js';
 import {
-  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT,
+  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT, pumpDelay,
 } from '../client/src/audio/mix.js';
 
 /** A graph that records what it is asked to start instead of making sound. */
@@ -343,7 +343,7 @@ test('wiring: local reload follows the stage events; cancel silences what was qu
   w.events.emit(EV.LOCAL_RELOAD, { stage: 'insert', weaponId: 'kr7', empty: true, shell: false });
   assert.equal(idOf(w.bank, w.graph.started.at(-1)), 'mag_in:rifle', 'the magazine seats on the insert event');
   assert.ok(Math.abs(w.graph.started.at(-1).when - w.graph.ac.currentTime) < 1e-9);
-  assert.equal(w.player.queued(), 1, 'the charging handle follows');
+  assert.equal(w.player.queued(), 1, 'the bolt release follows');
   w.events.emit(EV.LOCAL_RELOAD, { stage: 'end', weaponId: 'kr7', empty: true, shell: false });
   assert.equal(w.player.queued(), 0, 'ended early by the trigger: the handle is never heard');
 
@@ -362,9 +362,22 @@ test('wiring: shell reloads insert on every event and pump once when the tube wa
   assert.equal(w.player.queued(), 0);
   w.local.reloadPhase = 4; // RELOAD.SHELL_END
   w.local.reloadEmpty = true;
+  const t0 = w.graph.ac.currentTime;
   w.wiring.update(0.016);
   w.wiring.update(0.016);
   assert.equal(w.player.queued(), 1, 'exactly one pump');
+  // Timed so its slam lands on the rack's slam (pumpDelay), not a fixed 0.12 s in.
+  const delay = pumpDelay(WEAPONS.hammer);
+  w.graph.ac.currentTime = t0 + delay - 0.1;
+  w.player.update();
+  assert.equal(w.player.queued(), 1, 'still waiting 0.1 s before its start');
+  for (let t = t0 + delay - 0.1; t <= t0 + delay + 0.04; t += 1 / 60) {
+    w.graph.ac.currentTime = t;
+    w.player.update();
+  }
+  const pump = w.graph.started.filter((s) => idOf(w.bank, s) === 'cycle:pump');
+  assert.equal(pump.length, 1, 'the pump has started');
+  assert.ok(Math.abs(pump[0].when - (t0 + delay)) < 1e-6, `it starts ${(pump[0].when - t0).toFixed(3)} s into the close, at pumpDelay ${delay.toFixed(3)} s`);
 });
 
 test('wiring: a knife hit picks its sound by surface; a miss whooshes; the stab has its own swing', () => {

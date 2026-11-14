@@ -10,7 +10,7 @@ import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/
 import { createRayHit } from '../../../shared/sim/world.js';
 import {
   KNIFE_STAB_THRUST, KNIFE_SWING_CUT, SHELL_MAX_PER_SECOND, SHELL_REMOTE_RANGE, SPEED_OF_SOUND, STEP_KIND, explosionLayers, footstepClass, groundKind,
-  groundKindOfSurface, handlingFamily, knifeImpact, reloadTimeline, shellDelay, shellShock,
+  groundKindOfSurface, handlingFamily, knifeImpact, pumpDelay, reloadTimeline, shellDelay, shellShock,
 } from './mix.js';
 import { GROUP } from './player.js';
 
@@ -484,7 +484,8 @@ export function createWiring(deps) {
       const shellEnd = !!st && st.reloadPhase === RELOAD.SHELL_END && !!st.reloadEmpty;
       if (shellEnd && !wasShellEnd) {
         const def = heldGunDef(st);
-        if (def && def.reloadType === 'shell') player.emit(sounds.pump, false, 0, 0, 0, 0.9, 1, 0.12, GROUP.RELOAD_LOCAL, 1, 0, null);
+        // Timed so its slam lands on the first-person rack's (pumpDelay).
+        if (def && def.reloadType === 'shell') player.emit(sounds.pump, false, 0, 0, 0, 0.9, 1, pumpDelay(def), GROUP.RELOAD_LOCAL, 1, 0, null);
       }
       wasShellEnd = shellEnd;
     },
