@@ -112,6 +112,10 @@
   color: var(--bl-color-text);
   text-shadow: none;
 }
+/* An action with no key (removed in Controls): no cap, its place kept so rows stay aligned. */
+.hud-key.is-unbound {
+  visibility: hidden;
+}
 .hud-tag {
   display: inline-block;
   padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 6) calc(var(--hud-px) * 2) calc(var(--hud-px) * 7);

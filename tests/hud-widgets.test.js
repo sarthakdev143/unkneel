@@ -296,6 +296,31 @@ test('with the knife out the HUD runs 120 frames without an error and shows no a
   h.ok();
 });
 
+test('inventory and grenade keys follow the bindings; an unbound action shows no key cap, its place kept', opts, () => {
+  const h = harness();
+  const keyCaps = () => [...h.el('hud-inv').querySelectorAll('.hud-inv__key'), ...h.el('hud-weapon__kit').querySelectorAll('.hud-key')];
+  const read = () => keyCaps().map((n) => (n.classList.contains('is-unbound') ? `(${h.dom.textOf(n)})` : h.dom.textOf(n)));
+  // Without bindings to ask (previews, mocks) the default keys are shown.
+  assert.deepEqual(read(), ['1', '2', '3', 'G', 'F']);
+  // The player's own keys; × removed weapon3 and the lethal: no cap, and no default key in their place.
+  const keys = { weapon1: 'Q', weapon2: 'E', weapon3: '', lethal: '', tactical: 'Mouse 4' };
+  h.ctx.input.keyFor = (action) => keys[action] ?? '';
+  h.frames(1);
+  assert.deepEqual(read(), ['Q', 'E', '()', '()', 'Mouse 4']);
+  // The row keeps its shape: the cap is still there (hidden), so the glyphs of the three rows line up.
+  assert.equal(h.el('hud-inv').querySelectorAll('.hud-inv__row')[2].children.length, h.el('hud-inv').querySelectorAll('.hud-inv__row')[0].children.length);
+  // Bound again: the cap comes back.
+  keys.weapon3 = '3';
+  h.frames(1);
+  assert.deepEqual(read(), ['Q', 'E', '3', '()', 'Mouse 4']);
+  // Steady (once the rest of the HUD has settled, as in the steady-state test): nothing is rewritten.
+  h.frames(120);
+  const before = { ...h.dom.writes };
+  h.frames(60);
+  assert.deepEqual(h.dom.writes, before);
+  h.ok();
+});
+
 test('the knife has its own crosshair: a dot; the gun figure comes back with the gun', opts, () => {
   const h = harness();
   const s = h.game.state;

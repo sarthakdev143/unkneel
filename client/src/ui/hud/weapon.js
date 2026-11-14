@@ -25,13 +25,26 @@ const cellStr = strCache((n) => `${100 / n}%`);
 /** The inventory strip stays bright this long after a weapon change, then settles. */
 const INV_HOT_MS = 1800;
 
+/**
+ * A key cap that follows the bindings. An unbound action ('') shows no cap: it is hidden but keeps
+ * its place, so the inventory rows (each its own grid) keep their glyphs lined up.
+ */
+function keyCell(el) {
+  const setText = textCell(el);
+  const setUnbound = flag(el, 'is-unbound');
+  return (label) => {
+    setText(label);
+    setUnbound(label === '');
+  };
+}
+
 function equipCell(parent) {
   const el = h('span', 'hud-equip', parent);
   const glyph = createGlyph(LETHAL_ID, 'hud-equip__glyph');
   el.append(glyph);
   const count = h('span', 'hud-equip__count', el);
   const key = h('span', 'hud-key', el);
-  return { el, glyph, setCount: intCell(count, 0), setEmpty: flag(el, 'is-empty'), setKey: textCell(key) };
+  return { el, glyph, setCount: intCell(count, 0), setEmpty: flag(el, 'is-empty'), setKey: keyCell(key) };
 }
 
 /** One carried weapon in the inventory strip: key, silhouette, name, magazine / reserve. */
@@ -46,7 +59,7 @@ function invRow(parent) {
     id: '',
     ammoKey: -1,
     glyph,
-    setKey: textCell(key),
+    setKey: keyCell(key),
     setName: textCell(name),
     setAmmo: textCell(ammo),
     setActive: flag(row, 'is-active'),
@@ -76,8 +89,14 @@ export function createWeapon(hud) {
   const kit = h('div', 'hud-weapon__kit', el);
   const lethal = equipCell(kit);
   const tactical = equipCell(kit);
-  /** Key labels follow the player's bindings. */
-  const keyOf = (action, fallback) => hud.ctx?.input?.keyFor?.(action) || fallback;
+  /**
+   * Key labels follow the player's bindings: '' (no cap) for an action with no key. The default key
+   * is shown only where there are no bindings to ask (previews and mocks without keyFor).
+   */
+  const keyOf = (action, fallback) => {
+    const input = hud.ctx?.input;
+    return typeof input?.keyFor === 'function' ? input.keyFor(action) : fallback;
+  };
 
   const setHidden = flag(el, 'is-hidden', true);
   const setName = textCell(nameEl);
