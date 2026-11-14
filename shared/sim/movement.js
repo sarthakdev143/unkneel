@@ -224,7 +224,7 @@ export function stepMovement(state, cmd, world, dt, out) {
   const pressed = b & ~state.prevButtons;
   const crouchHeld = (b & BUTTON.CROUCH) !== 0;
   const wasGround = state.onGround;
-  // The gun in the hands, null for the knife: moveSpeed then uses MELEE.speedMult (heldMobility).
+  // The gun in the hands, null for the knife: moveSpeed then uses MELEE.speedMult.
   const def = heldGunDef(state);
 
   if (state.slideCooldown > 0) {

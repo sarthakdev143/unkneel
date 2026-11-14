@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PLAYER_STATE_FIELDS, createPlayerState, copyPlayerState, clonePlayerState, playerStatesEqual, resetForSpawn, killPlayerState,
-  activeWeapon, activeWeaponId, heldWeaponId, heldGunDef, heldMobility, slotWeaponId, playerFlags, createInputCmd, copyInputCmd, createSimOut, resetSimOut, equipmentForKind,
+  activeWeapon, activeWeaponId, heldWeaponId, heldGunDef, slotWeaponId, playerFlags, createInputCmd, copyInputCmd, createSimOut, resetSimOut, equipmentForKind,
 } from '../shared/playerState.js';
 import * as playerSim from '../shared/sim/playerSim.js';
 import { stepMovement, canStand } from '../shared/sim/movement.js';
@@ -89,11 +89,11 @@ test('resetForSpawn equips the loadout and keeps identity', () => {
 test('the held-weapon helpers know the knife (slot 2); the old names are aliases', () => {
   const s = resetForSpawn(createPlayerState(3), 0, 0, 0, 0, LOADOUT);
   assert.equal(s.meleeKind, MELEE_KIND.QUICK);
-  assert.deepEqual([heldWeaponId(s), heldGunDef(s), heldMobility(s)], ['hammer', WEAPONS.hammer, WEAPONS.hammer.mobility]);
+  assert.deepEqual([heldWeaponId(s), heldGunDef(s)], ['hammer', WEAPONS.hammer]);
   s.slot = 1;
-  assert.deepEqual([heldWeaponId(s), heldGunDef(s), heldMobility(s)], ['judge', WEAPONS.judge, WEAPONS.judge.mobility]);
+  assert.deepEqual([heldWeaponId(s), heldGunDef(s)], ['judge', WEAPONS.judge]);
   s.slot = KNIFE_SLOT;
-  assert.deepEqual([heldWeaponId(s), heldGunDef(s), heldMobility(s)], ['knife', null, MELEE.speedMult]);
+  assert.deepEqual([heldWeaponId(s), heldGunDef(s)], ['knife', null]);
   assert.deepEqual([slotWeaponId(s, 0), slotWeaponId(s, 1), slotWeaponId(s, KNIFE_SLOT)], ['hammer', 'judge', 'knife']);
   assert.deepEqual([s.weapons.length, s.ammo.length, s.reserve.length], [2, 2, 2], 'the knife has no gun-array entry');
   assert.equal(activeWeaponId, heldWeaponId);
@@ -150,7 +150,7 @@ test('InputCmd and SimOut containers', () => {
 // The checks below only use behaviour that is true for the placeholder sim AND
 // must stay true for the real one.
 test('sim modules export the contract surface', async () => {
-  for (const name of ['stepPlayer', 'createPlayerState', 'copyPlayerState', 'clonePlayerState', 'playerStatesEqual', 'resetForSpawn', 'killPlayerState', 'createSimOut', 'resetSimOut', 'createInputCmd', 'copyInputCmd', 'playerFlags', 'activeWeapon', 'activeWeaponId', 'heldWeaponId', 'heldGunDef', 'heldMobility', 'slotWeaponId', 'PLAYER_STATE_FIELDS']) {
+  for (const name of ['stepPlayer', 'createPlayerState', 'copyPlayerState', 'clonePlayerState', 'playerStatesEqual', 'resetForSpawn', 'killPlayerState', 'createSimOut', 'resetSimOut', 'createInputCmd', 'copyInputCmd', 'playerFlags', 'activeWeapon', 'activeWeaponId', 'heldWeaponId', 'heldGunDef', 'slotWeaponId', 'PLAYER_STATE_FIELDS']) {
     assert.ok(name in playerSim, `playerSim.${name}`);
   }
   for (const fn of [stepMovement, canStand, stepWeapons, currentSpread, canFire, reloadProgress, isMeleeSwinging, createWorld, createMoveResult, createRayHit, createBulletTrace, traceDamageMul, rayVsPlayer, rayNearPlayer, createPlayerHit]) {

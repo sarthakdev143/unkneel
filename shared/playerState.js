@@ -260,10 +260,6 @@ export function heldWeaponId(s) {
 export function heldGunDef(s) {
   return s.slot === KNIFE_SLOT ? null : WEAPONS[s.weapons[s.slot]];
 }
-/** @param {PlayerState} s @returns {number} speed factor of the weapon in the hands (gun mobility, or MELEE.speedMult) */
-export function heldMobility(s) {
-  return s.slot === KNIFE_SLOT ? MELEE.speedMult : WEAPONS[s.weapons[s.slot]].mobility;
-}
 /** @deprecated use heldWeaponId (kept for one release) */
 export const activeWeaponId = heldWeaponId;
 /** @deprecated use heldGunDef, which is null for the knife (kept for one release) */

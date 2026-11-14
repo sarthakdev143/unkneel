@@ -20,6 +20,7 @@ import { createBotBrain, prepareBots } from '../server/bots/index.js';
 import { buildNavNow, clearNavCache } from '../server/bots/nav/cache.js';
 import { SKILLS } from '../server/bots/skill.js';
 import { ERRAND } from '../server/bots/errands.js';
+import { roam } from '../server/bots/roam.js';
 
 const status = simStatus();
 const skip = status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}`;
@@ -405,6 +406,32 @@ test('a silent, motionless enemy in the open is still found: by a veteran soon, 
     found[difficulty] = sum / n;
   }
   assert.ok(found.veteran <= found.recruit, `a veteran finds it sooner (${found.veteran.toFixed(1)} s) than a recruit (${found.recruit.toFixed(1)} s)`);
+});
+
+test('sitting in cover with the knife out is never "fit to come out": no ammo is read for slot 2', { skip }, () => {
+  // `me.ammo[me.slot] > 0` is `undefined > 0` on the knife slot. The guard is explicit (heldGunDef), so
+  // the test hands the bot a third ammo cell that would pass the check: only the guard keeps it in.
+  const arena = duel('veteran', { seed: 8 });
+  arena.run(60);
+  const body = arena.bodies.get(1);
+  const bot = body.brain.bot;
+  const me = body.state;
+  me.slot = KNIFE_SLOT;
+  me.switchTimer = 0;
+  me.health = 100;
+  me.reloadPhase = 0;
+  me.ammo = [30, 30, 30];
+  bot.cover.active = false;
+  bot.holding = true;
+  bot.errand = ERRAND.COVER;
+  bot.coverLow = false;
+  bot.coverMinUntil = 0;
+  bot.holdUntil = 1e9;
+  roam(bot, me, 5000, 1 / 60);
+  assert.equal(bot.holdUntil, 1e9, 'a bot on the knife does not shorten its stay in cover');
+  me.slot = 0;
+  roam(bot, me, 5000, 1 / 60);
+  assert.ok(bot.holdUntil <= 5300, 'control: with a gun up and ammo, it does come out soon');
 });
 
 test('a bot whose body is held on the knife slot keeps thinking: no fault, and no slash or stab by accident', { skip }, () => {

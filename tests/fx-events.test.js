@@ -13,7 +13,8 @@ import { loadMap } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
 import { WEAPONS, EQUIPMENT } from '../shared/weapons.js';
 import { HIT_KIND, RENDER_ORDER, PFLAG, HITBOX } from '../shared/constants.js';
-import { hitboxLayout } from '../shared/pose.js';
+import { hitboxLayout, eyeHeight } from '../shared/pose.js';
+import { smoothstep } from '../shared/math.js';
 import { createFx } from '../client/src/fx/index.js';
 
 const skip = simStatus().world ? false : 'shared/sim/world.js is a placeholder: no real impacts to test against';
@@ -263,6 +264,26 @@ test('a knife wound bleeds from the torso: the effect point is clamped into the 
   assert.deepEqual(blood.pop().slice(0, 3), [4, 1.62, -4]);
   ctx.events.emit(EV.HIT, { ...hit, victimId: 99 });
   assert.deepEqual(blood.pop().slice(0, 3), [4, 1.62, -4]);
+  fx.dispose();
+});
+
+test('a knife wound on the local victim finds the feet the way the local view finds the eye (eased crouch)', async () => {
+  const { ctx, fx, view } = await makeCtx();
+  const blood = [];
+  fx.spawnBlood = (...args) => blood.push(args);
+  const hit = { victimId: 1, attackerId: 2, damage: 55, zone: 1, x: 4, y: -100, z: -4, fatal: false, cause: 'knife', victimHp: 45, sx: 4, sy: 1.6, sz: -2.6, victimLocal: true, attackerLocal: false };
+  // localPlayer: view.y = feet + eyeHeight(smoothstep(0, 1, crouchT)) + stepOffset; crouchT is the raw sim value.
+  const crouchT = 0.25;
+  const feet = 5;
+  view.firstPerson = false;
+  view.x = 4;
+  view.z = -4;
+  view.crouchT = crouchT;
+  view.y = feet + eyeHeight(smoothstep(0, 1, crouchT));
+  ctx.events.emit(EV.HIT, hit);
+  const low = hitboxLayout({ legsTop: 0, torsoTop: 0, headY: 0 }, crouchT).legsTop + 0.08;
+  const y = blood.pop()[1];
+  assert.ok(Math.abs(y - (feet + low)) < 1e-6, `the wound clamps ${y.toFixed(4)} m, the feet are at ${feet}: want ${(feet + low).toFixed(4)}`);
   fx.dispose();
 });
 

@@ -8,6 +8,7 @@ import { WEAPONS, MELEE } from '../../../shared/weapons.js';
 import { getSurface, getSurfaceByIndex } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { eyeHeight, hitboxLayout } from '../../../shared/pose.js';
+import { smoothstep } from '../../../shared/math.js';
 
 const DUSTY = { dirt: 1, sand: 1.15, gravel: 0.75 };
 const STEP_STRENGTH = { walk: 0.32, sprint: 0.55, crouch: 0.18 };
@@ -176,7 +177,8 @@ export function wireEvents(ctx, fx, parts) {
       const view = peers.localView();
       if (!view) return false;
       crouchT = view.crouchT || 0;
-      feetY = view.y - eyeHeight(crouchT);
+      // The same easing localPlayer gives the eye (view.y = feet + eyeHeight(smoothstep(crouchT)) + step smoothing).
+      feetY = view.y - eyeHeight(smoothstep(0, 1, crouchT));
     } else {
       const view = peers.remoteView(ev.victimId);
       if (!view) return false;

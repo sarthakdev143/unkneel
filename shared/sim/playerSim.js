@@ -21,7 +21,6 @@ export {
   activeWeaponId,
   heldWeaponId,
   heldGunDef,
-  heldMobility,
   slotWeaponId,
   playerFlags,
   createInputCmd,

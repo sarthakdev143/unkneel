@@ -433,7 +433,7 @@ export function segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTime
 /**
  * Target ground speed for a movement state (before acceleration).
  * @param {WeaponDef|null} def the gun in the hands (heldGunDef); null for the
- *   knife, which moves at MELEE.speedMult (= heldMobility) and has no ADS
+ *   knife, which moves at MELEE.speedMult (the one place that rule lives) and has no ADS
  * @param {boolean} sprinting @param {boolean} crouched
  * @param {number} adsProgress 0..1
  */

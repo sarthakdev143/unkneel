@@ -127,6 +127,21 @@ test('every SimOut flag maps to the event and stage of CONTRACT 8.4', async () =
   assert.deepEqual(events, []);
 });
 
+test('a gun-to-gun switch on the tick the pump cycle ends: LOCAL_CYCLE names the gun holstered, not the one drawn', async () => {
+  const world = createWorld(await loadMap('testrange'));
+  const { state, events, emitter, out } = setup();
+  const prev = clonePlayerState(state);
+  assert.equal(prev.slot, 0);
+  // The timers rule runs before the switch rule: the hammer's pump starts, and the judge comes up, on one tick.
+  state.slot = 1;
+  out.cycleStart = true;
+  emitter.emitStep(out, prev, state, world);
+  assert.deepEqual(events, [
+    [EV.LOCAL_SWITCH, { stage: 'draw', fromId: 'hammer', toId: 'judge', slot: 1 }],
+    [EV.LOCAL_CYCLE, { weaponId: 'hammer', action: 'pump' }],
+  ]);
+});
+
 test('the knife (slot 2): switch events name it, gun-only events skip it, nothing throws', async () => {
   const world = createWorld(await loadMap('testrange'));
   const { state, events, emitter, out } = setup();

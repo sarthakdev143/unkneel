@@ -3,7 +3,7 @@
 // ADS, switching, bloom and seeded spread, melee, grenades.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stepPlayer, createPlayerState, resetForSpawn, killPlayerState, createSimOut, resetSimOut, createInputCmd, clonePlayerState, copyPlayerState, heldGunDef, heldWeaponId, heldMobility } from '../shared/sim/playerSim.js';
+import { stepPlayer, createPlayerState, resetForSpawn, killPlayerState, createSimOut, resetSimOut, createInputCmd, clonePlayerState, copyPlayerState, heldGunDef, heldWeaponId } from '../shared/sim/playerSim.js';
 import { stepWeapons, currentSpread, canFire, reloadProgress, isMeleeSwinging } from '../shared/sim/weaponSim.js';
 import { createProjectile, createProjectileOut, launchProjectile, stepProjectile } from '../shared/sim/projectiles.js';
 import { createWorld } from '../shared/sim/world.js';
@@ -825,6 +825,24 @@ test('on the knife, fire is a slash and ADS a stab; each strikes once at its str
   assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.SLASH);
 });
 
+test('the slash-to-stab unlock tick: blocked one tick before the cooldown ends, allowed on the tick it ends', { skip }, () => {
+  // The slash starts on tick 0 and its cooldown ends on tick `ticks(cooldown)` (30): ADS pressed on tick 29
+  // is still blocked, on tick 30 it starts the stab. (The test above brackets it at 29 and 31.)
+  const slash = meleeParams(MELEE_KIND.SLASH);
+  const n = ticks(slash.cooldown);
+  const at = (tick) => {
+    const b = drawKnife(actor('kr7'));
+    b.step(FIRE, 1);
+    b.step(0, tick - 1);
+    b.step(ADS, 1);
+    return b;
+  };
+  assert.equal(n, 30);
+  assert.ok(!at(n - 1).out.meleeStart, `ADS on tick ${n - 1} is blocked`);
+  const unlocked = at(n);
+  assert.ok(unlocked.out.meleeStart && unlocked.state.meleeKind === MELEE_KIND.STAB, `ADS on tick ${n} starts the stab`);
+});
+
 test('on the knife, FIRE held repeats the slash: each next one starts on the tick the cooldown ends', { skip }, () => {
   const slash = meleeParams(MELEE_KIND.SLASH);
   const stab = meleeParams(MELEE_KIND.STAB);
@@ -1054,7 +1072,6 @@ test('a spawn always starts on the primary', { skip }, () => {
 test('holding the knife the player moves at MELEE.speedMult', { skip }, () => {
   const near = (v, want) => Math.abs(v - want) < 1e-9;
   const a = drawKnife(actor('kr7'));
-  assert.equal(heldMobility(a.state), MELEE.speedMult);
   a.step(FORWARD, 60);
   assert.ok(near(hspeed(a.state), MOVE.WALK_SPEED * MELEE.speedMult), `walks at ${hspeed(a.state)}`);
   a.step(FORWARD | SPRINT, 60);
@@ -1063,7 +1080,6 @@ test('holding the knife the player moves at MELEE.speedMult', { skip }, () => {
   assert.ok(a.state.crouched && !a.state.sliding && near(hspeed(a.state), MOVE.CROUCH_SPEED * MELEE.speedMult), `crouch-walks at ${hspeed(a.state)}`);
   // A gun moves at its own mobility.
   const b = actor('bulwark');
-  assert.equal(heldMobility(b.state), WEAPONS.bulwark.mobility);
   b.step(FORWARD, 60);
   assert.ok(near(hspeed(b.state), MOVE.WALK_SPEED * WEAPONS.bulwark.mobility));
   assert.ok(MELEE.speedMult >= Math.max(...WEAPON_LIST.map((w) => w.mobility)), 'the knife is at least as quick as the quickest gun');

@@ -279,7 +279,7 @@ function hold(bot, me, now, dt) {
   const aim = bot.aim;
   if (bot.errand === ERRAND.COVER) {
     // In cover: face where the trouble was, get the weapon ready, come back out when fit.
-    const fit = me.health >= 70 && me.ammo[me.slot] > 0 && me.reloadPhase === 0;
+    const fit = me.health >= 70 && heldGunDef(me) !== null && me.ammo[me.slot] > 0 && me.reloadPhase === 0;
     if (fit && now >= bot.coverMinUntil) bot.holdUntil = Math.min(bot.holdUntil, now + 300);
     if (now < bot.lookUntil) lookAtPoint(bot, me, dt);
     else aim.look(Math.atan2(-(bot.threatX - me.x), -(bot.threatZ - me.z)), 0, dt, 1);
