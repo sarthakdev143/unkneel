@@ -138,6 +138,7 @@ test('stage roster: one soldier per entry on its slot, LOD 0, the team uniform a
   h.stage.setRoster(ROSTER, layout);
   h.frame();
   await flush();
+  h.frame(4);
   assert.equal(h.characters.built.length, 4);
   const at = { x: 0, z: 0, yaw: 0 };
   ROSTER.forEach((p, i) => {
@@ -193,6 +194,7 @@ test('stage roster: a changed roster updates in place: the same players keep the
   h.stage.setRoster(next, layout);
   h.frame();
   await flush();
+  h.frame(3);
   assert.equal(h.characters.built.length, 4, 'no body rebuilt');
   assert.deepEqual(bodies[1].log.weapons, ['vesper', 'bulwark'], 'Halden: only the gun');
   assert.deepEqual(bodies[0].log.camos, ['ember', 'dusk'], 'Vik: only the camo');
@@ -218,6 +220,21 @@ test('stage roster: a changed roster updates in place: the same players keep the
   h.stage.setRoster(crowd, layout);
   h.frame();
   assert.equal(h.stage.anchors([]).length, 6);
+});
+
+test('stage: compiled bodies come out one a frame, so their first draws (uploads, driver work) never pile into one frame', async () => {
+  const h = setup();
+  h.stage.setRoster(ROSTER, { origin: ORIGIN, slots: LAYOUTS.lineup6.slots });
+  const shown = () => h.characters.built.filter((s) => s.object.visible).length;
+  assert.equal(shown(), 0, 'hidden while compiling');
+  await flush();
+  assert.equal(shown(), 0, 'compiled, still waiting for its frame');
+  for (let i = 1; i <= 4; i++) {
+    h.frame();
+    assert.equal(shown(), i, `frame ${i}`);
+  }
+  h.frame(3);
+  assert.equal(shown(), 4);
 });
 
 test('stage: clear and hide free every body they built, and nothing is left in the scene', async () => {

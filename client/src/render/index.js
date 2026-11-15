@@ -17,6 +17,7 @@ import { createShadowRig } from './shadowRig.js';
 import { createLightPool } from './lightPool.js';
 import { createPost } from './post.js';
 import { createFocusEase } from './focus.js';
+import { shadowCasterProxies } from './shadowWarmup.js';
 import { createLensArm, createScopeLens, lensRadius } from './scopeLens.js';
 import { createScreenFx } from './screenFx.js';
 import { createLook } from './look.js';
@@ -109,6 +110,8 @@ export function createEngine() {
   const look = createLook();
   /** The stage's depth of field (setFocus): eased in and out, handed to the post chain each frame. */
   const focusEase = createFocusEase();
+  /** Depth materials that hold the shadow-pass programs precompile warmed (shadowWarmup.js). */
+  const shadowWarm = new Map();
   let lighting = DEFAULT_LIGHTING;
   let sunBase = 4.2;
   let envBase = 0.09;
@@ -541,6 +544,21 @@ export function createEngine() {
         // The program depends on the output: compile for the HDR target, not the canvas.
         renderer.setRenderTarget(post.sceneTarget);
         pending = renderer.compileAsync(object3d, first ? viewCamera : camera, first ? viewScene : scene);
+        // A world shadow caster's shadow-pass program too (three would build it in the first
+        // shadow pass that draws it, inside a frame): stand-ins with its depth material, compiled
+        // against the world's lights without its fog, as the shadow pass draws (shadowWarmup.js).
+        if (!first && renderer.shadowMap.enabled) {
+          const proxies = shadowCasterProxies(object3d, shadowWarm);
+          if (proxies.children.length > 0) {
+            const fog = scene.fog;
+            scene.fog = null;
+            try {
+              pending = Promise.all([pending, renderer.compileAsync(proxies, camera, scene)]);
+            } finally {
+              scene.fog = fog;
+            }
+          }
+        }
       } catch (err) {
         pending = Promise.reject(err);
       }
@@ -583,6 +601,8 @@ export function createEngine() {
       scene.environment = null;
       viewScene.environment = null;
       lights.dispose();
+      for (const m of shadowWarm.values()) m.dispose();
+      shadowWarm.clear();
       scene.remove(sun, sun.target, probe);
       shadowRig.dispose();
       probe.geometry.dispose();

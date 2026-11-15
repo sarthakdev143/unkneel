@@ -4104,7 +4104,9 @@ that the request waits and `anchors` / `freeSlots` are empty; a world unload tak
 (bodies freed, camera, lights, focus back) and the next world brings it back. Entering any other
 app state drops the request (each screen asks for its own when it mounts). Soldiers come from
 `ctx.characters.buildSoldier` at **LOD 0** (at most six, all near the camera); each is hidden until
-`engine.precompile` resolves for it, and a swapped gun likewise, so nothing compiles in a frame.
+`engine.precompile` resolves for it (shadow pass included), and a swapped gun likewise, so nothing
+compiles in a frame; compiled ones then appear one a frame (a first draw still costs the driver
+work of a new model).
 `show` again (or `setRoster`) updates in place by `id`: the same player keeps their body, a
 `team` change re-uniforms it (`setTeam`), a `weaponId` or `camo` change swaps only the gun, a
 newcomer takes a body someone left (up to six wait off stage), and only `clear` / `hide` dispose.
@@ -4223,6 +4225,10 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
 resize(width, height)                               // engine subscribes to EV.RESIZE and calls this itself; public for the viewer
 update(dt, frame) ;  render(dt, frame)
 precompile(object3d) -> Promise<void>               // compile shaders off the critical path
+     // For the world (not viewScene) it also compiles each shadow caster's shadow-pass depth program (render/shadowWarmup.js:
+     // stand-ins with its geometry, skeleton and instancing and a depth material dressed as three's shadow map dresses its own,
+     // compiled against the world's lights without its fog), which three would otherwise build synchronously in the first
+     // shadow pass that draws the caster (the first soldier on screen: a 100-200 ms frame on the HD 4000)
 getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio, lensCalls, lensTriangles }
      // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately, and so is
      // the scope lens's world passes (lensCalls / lensTriangles: its depth-first pass and its picture, 0 without a lens; its masks and

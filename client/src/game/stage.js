@@ -52,6 +52,8 @@ export function createStage(g, opts = {}) {
   const order = [];
   const spares = [];
   const freeEntries = [];
+  /** Compiled objects waiting for their frame to appear (compileThenShow). */
+  const reveal = [];
   let layoutNow = null;
   let warnedFor = '';
   const offs = [];
@@ -68,12 +70,17 @@ export function createStage(g, opts = {}) {
     }
   }
 
-  /** Show `object` once the GPU has its programs (they are compiled off the frame). */
+  /**
+   * Show `object` once the GPU has its programs (they are compiled off the frame), and then in a
+   * frame of its own (update reveals one a frame): a body's first draw still uploads its gun and
+   * makes the driver's first-draw work, and six of those in one frame were a 290 ms frame on the
+   * HD 4000.
+   */
   function compileThenShow(actor, object) {
     object.visible = false;
     const gen = ++actor.gen;
     const done = () => {
-      if (actor.gen === gen && !actor.gone) object.visible = true;
+      if (actor.gen === gen && !actor.gone) reveal.push({ actor, gen, object });
     };
     let pending = null;
     try {
@@ -230,6 +237,7 @@ export function createStage(g, opts = {}) {
     actors.clear();
     spares.length = 0;
     order.length = 0;
+    reveal.length = 0;
     layoutNow = null;
   }
 
@@ -333,6 +341,13 @@ export function createStage(g, opts = {}) {
       const mapId = ready();
       if (shown && mapId !== shown.mapId) unapply();
       if (!shown && mapId) apply(mapId);
+      // One compiled body (or swapped gun) appears a frame.
+      while (reveal.length > 0) {
+        const next = reveal.shift();
+        if (next.actor.gen !== next.gen || next.actor.gone) continue;
+        next.object.visible = true;
+        break;
+      }
       for (let i = 0; i < order.length; i++) {
         const actor = order[i];
         const animator = actor.soldier.animator;
