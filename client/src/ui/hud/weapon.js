@@ -1,24 +1,32 @@
-// Weapon cluster, bottom right: silhouette, name, fire mode, magazine and
-// reserve counts with a magazine gauge, the other carried weapon, and the
-// lethal / tactical counts. Everything is read from the predicted PlayerState.
-// With the knife out (S.knife; S.def is null) there is no magazine: the counts
-// and their warnings are left out, the carried guns and the grenades stay.
+// Weapon cluster, bottom right, on a glass plate that mirrors the vitals one:
+// name and fire mode, the silhouette, the magazine count over a thin magazine
+// bar (a tick per round for a small magazine), the reserve, and the lethal /
+// tactical chips; the carried weapons show above it for a moment after a
+// switch. Under 30% of the magazine the count turns amber; at 0 it turns red
+// with a pulsing RELOAD key hint. Everything is read from the predicted
+// PlayerState. With the knife out (S.knife; S.def is null) there is no
+// magazine: the counts and their warnings are left out, the carried guns and
+// the grenades stay.
 
 import { WEAPONS, EQUIPMENT, LETHAL_ID, MELEE } from '../../../../shared/weapons.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, strCache, boundKey } from './util.js';
 import { createGlyph, setGlyph } from './glyphs.js';
 import { KNIFE_SLOT } from '../../../../shared/constants.js';
 
-/** A magazine at or below this fraction counts as low. */
-export const LOW_AMMO_FRACTION = 0.25;
-/** Gauge divisions tried for a large magazine, best first: each division is a whole number of rounds. */
-const GAUGE_DIVISIONS = [10, 8, 15, 12, 6, 5];
+/** A magazine under this fraction of its size counts as low (the count's colour and the LOW AMMO hint). */
+export const LOW_AMMO_FRACTION = 0.3;
 
-/** How many cells the magazine gauge shows: one per round for small magazines, else an even split. */
+/** Low, not empty: under LOW_AMMO_FRACTION of the magazine. */
+export function isLowAmmo(mag, magSize) {
+  return mag > 0 && mag < magSize * LOW_AMMO_FRACTION;
+}
+
+/** The magazine bar's ticks: one per round for a magazine of up to this many rounds, a plain bar above. */
+const TICKED_MAX = 12;
+
+/** How many cells the magazine bar shows: one per round up to TICKED_MAX rounds, else one (plain). */
 export function gaugeCells(magSize) {
-  if (magSize <= 16) return Math.max(1, magSize);
-  for (const n of GAUGE_DIVISIONS) if (magSize % n === 0) return n;
-  return 10;
+  return magSize <= TICKED_MAX ? Math.max(1, magSize) : 1;
 }
 const cellStr = strCache((n) => `${100 / n}%`);
 
@@ -79,13 +87,19 @@ export function createWeapon(hud) {
   const main = h('div', 'hud-weapon__main', el);
   const glyph = createGlyph('kr7', 'hud-weapon__glyph');
   main.append(glyph);
-  const ammo = h('div', 'hud-weapon__ammo', main);
+  const readout = h('div', 'hud-weapon__readout', main);
+  const ammo = h('div', 'hud-weapon__ammo', readout);
   const magEl = h('span', 'hud-weapon__mag', ammo);
   h('i', 'hud-weapon__slash', ammo);
   const resEl = h('span', 'hud-weapon__res', ammo);
-  const gauge = h('div', 'hud-bar hud-weapon__gauge', el);
+  // The magazine bar under the count; an empty magazine puts the reload key in its place.
+  const under = h('div', 'hud-weapon__under', readout);
+  const gauge = h('div', 'hud-bar hud-weapon__gauge', under);
   const gaugeFill = h('i', 'hud-weapon__gaugefill', gauge);
   h('b', 'hud-weapon__gaugecuts', gauge);
+  const reloadEl = h('div', 'hud-weapon__reload', under);
+  const reloadKey = h('span', 'hud-key', reloadEl);
+  h('span', 'hud-weapon__reloadtext', reloadEl, 'Reload');
   const kit = h('div', 'hud-weapon__kit', el);
   const lethal = equipCell(kit);
   const tactical = equipCell(kit);
@@ -106,6 +120,9 @@ export function createWeapon(hud) {
   const setSwitching = flag(el, 'is-switching');
   const setMelee = flag(el, 'is-melee');
   const setGauge = scaleCell(gaugeFill);
+  const setTicked = flag(gauge, 'is-ticked');
+  const setReload = flag(el, 'is-reload');
+  const setReloadKey = keyCell(reloadKey);
   const shotTick = pulse(magEl, [{ transform: 'translate3d(0,2px,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: 90 });
   const refill = pulse(ammo, [{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 200 });
   const swap = pulse(title, [{ opacity: 0, transform: 'translate3d(8px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: 180 });
@@ -130,7 +147,11 @@ export function createWeapon(hud) {
         setName(def ? def.name : MELEE.name);
         setMode(def ? def.fireModeLabel : '');
         setGlyph(glyph, id);
-        if (def) gauge.style.setProperty('--hud-cell', cellStr(gaugeCells(def.magSize)));
+        if (def) {
+          const cells = gaugeCells(def.magSize);
+          gauge.style.setProperty('--hud-cell', cellStr(cells));
+          setTicked(cells > 1);
+        }
         lastMag = -1;
         swap.play();
       }
@@ -188,9 +209,11 @@ export function createWeapon(hud) {
         // Cached setters: these only touch the DOM when the magazine or the weapon changed.
         setGauge(mag / def.magSize);
         setEmpty(mag === 0);
-        setLow(mag > 0 && mag <= Math.ceil(def.magSize * LOW_AMMO_FRACTION));
+        setLow(isLowAmmo(mag, def.magSize));
         setRes(reserve);
         setDry(reserve === 0);
+        // Empty with rounds to load: the reload key, read from the bindings as it appears.
+        if (setReload(mag === 0 && reserve > 0) && mag === 0) setReloadKey(keyOf('reload', 'R'));
       } else {
         // The knife: no magazine, so no counts and no magazine warnings (a negative count is blank).
         setMag(-1);
@@ -198,6 +221,7 @@ export function createWeapon(hud) {
         setEmpty(false);
         setLow(false);
         setDry(false);
+        setReload(false);
         lastMag = -1;
       }
 

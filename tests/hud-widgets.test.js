@@ -1507,3 +1507,65 @@ test('vitals: the regen shimmer runs while health climbs and stops when it settl
   assert.ok(!regen(), 'respawned');
   h.ok();
 });
+
+test('weapon: the count turns amber under 30% of the magazine, red at 0 with a RELOAD key hint', opts, async () => {
+  const { isLowAmmo } = await import('../client/src/ui/hud/weapon.js');
+  assert.equal(isLowAmmo(9, 30), false, '30%');
+  assert.equal(isLowAmmo(8, 30), true);
+  assert.equal(isLowAmmo(1, 30), true);
+  assert.equal(isLowAmmo(0, 30), false, 'empty is its own state');
+  assert.equal(isLowAmmo(4, 12), false);
+  assert.equal(isLowAmmo(3, 12), true);
+  assert.equal(isLowAmmo(2, 5), false);
+  assert.equal(isLowAmmo(1, 5), true);
+  const h = harness();
+  const s = h.game.state;
+  const reloadOn = () => h.has('hud-weapon', 'is-reload');
+  s.ammo[0] = 9;
+  h.frames(1);
+  assert.ok(!h.has('hud-weapon', 'is-low'));
+  s.ammo[0] = 8;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-low') && !reloadOn());
+  s.ammo[0] = 0;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-empty') && reloadOn(), 'empty with rounds in reserve: reload');
+  assert.equal(h.dom.textOf(h.el('hud-weapon__reload')), 'R Reload');
+  s.reserve[0] = 0;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-empty') && !reloadOn(), 'nothing to reload with');
+  // The LOW AMMO hint under the crosshair agrees with the count's colour.
+  s.reserve[0] = 90;
+  s.ammo[0] = 8;
+  h.frames(1);
+  const hints = () => h.el('hud-hints').querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
+  assert.deepEqual(hints(), ['low']);
+  s.ammo[0] = 9;
+  h.frames(1);
+  assert.deepEqual(hints(), []);
+  h.ok();
+});
+
+test('weapon: the magazine bar has a tick per round up to 12 rounds and is plain above', opts, async () => {
+  const { gaugeCells } = await import('../client/src/ui/hud/weapon.js');
+  assert.equal(gaugeCells(12), 12);
+  assert.equal(gaugeCells(6), 6);
+  assert.equal(gaugeCells(5), 5);
+  assert.equal(gaugeCells(13), 1);
+  assert.equal(gaugeCells(30), 1);
+  assert.equal(gaugeCells(75), 1);
+  const h = harness();
+  const s = h.game.state;
+  assert.ok(!h.has('hud-weapon__gauge', 'is-ticked'), 'a 30-round magazine: a plain bar');
+  s.weapons[1] = 'judge';
+  s.ammo[1] = 6;
+  s.reserve[1] = 36;
+  s.slot = 1;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon__gauge', 'is-ticked'), 'six rounds: six ticks');
+  assert.equal(h.el('hud-weapon__gauge').style.getPropertyValue('--hud-cell'), `${100 / 6}%`);
+  s.ammo[1] = 3;
+  h.frames(1);
+  assert.equal(h.el('hud-weapon__gaugefill').style.transform, 'scaleX(0.5)');
+  h.ok();
+});

@@ -8,7 +8,7 @@ import { RELOAD, EQUIP_PHASE, EQUIP_KIND, SPAWN_PROTECTION, PHASE } from '../../
 import { EQUIPMENT, LETHAL_ID } from '../../../../shared/weapons.js';
 import { h, flag, scaleCell, pulse } from './util.js';
 import { createGlyph } from './glyphs.js';
-import { LOW_AMMO_FRACTION } from './weapon.js';
+import { isLowAmmo } from './weapon.js';
 
 const NONE = 0;
 const COOK = 1;
@@ -112,7 +112,7 @@ export function createHints(hud) {
     if (s.nextSlot >= 0 || s.switchTimer > 0) return NONE;
     const mag = s.ammo[s.slot];
     if (mag === 0) return s.reserve[s.slot] > 0 ? RELOAD_HINT : NO_AMMO;
-    if (mag <= Math.ceil(S.def.magSize * LOW_AMMO_FRACTION) && s.reserve[s.slot] > 0) return LOW_AMMO;
+    if (isLowAmmo(mag, S.def.magSize) && s.reserve[s.slot] > 0) return LOW_AMMO;
     return NONE;
   }
 

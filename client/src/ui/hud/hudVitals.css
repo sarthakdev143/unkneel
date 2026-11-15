@@ -185,37 +185,91 @@
 }
 
 /* ----------------------------------------------------------------- weapon --- */
+/* The vitals plate's mirror: dark at the right edge, gone by the left. A grid over the flattened
+   children (main and readout are display: contents):
+     name · mode            (title, right)
+     silhouette    30 / 120 (glyph, ammo)
+     G 1  F 2      ▬▬▬▬▬▬   (kit, the magazine bar or the reload key) */
 .hud-weapon {
   position: absolute;
   right: var(--hud-m);
   bottom: var(--hud-m);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: calc(var(--hud-px) * 9);
-  padding: calc(var(--hud-px) * 12) calc(var(--hud-px) * 14) calc(var(--hud-px) * 11) calc(var(--hud-px) * 16);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas:
+    'title title'
+    'glyph ammo'
+    'kit under';
+  align-items: center;
+  column-gap: calc(var(--hud-px) * 18);
+  row-gap: calc(var(--hud-px) * 5);
+  padding: calc(var(--hud-px) * 9) calc(var(--hud-px) * 14) calc(var(--hud-px) * 9) calc(var(--hud-px) * 46);
+  background: linear-gradient(to left, rgba(8, 10, 14, 0.72), rgba(8, 10, 14, 0.6) 80%, rgba(8, 10, 14, 0));
+  text-shadow: var(--hud-shadow-tight);
   opacity: 1;
   transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.hud-weapon::before,
+.hud-weapon::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+.hud-weapon::before {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(to left, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 70%);
+}
+.hud-weapon::after {
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--hud-px) * 2);
+  background: var(--bl-color-text);
+  opacity: 0.75;
+}
+.hud-weapon.is-low::after {
+  background: var(--bl-color-warn);
+}
+.hud-weapon.is-empty::after {
+  background: var(--bl-color-danger);
 }
 .hud-weapon.is-hidden {
   opacity: 0;
   visibility: hidden;
 }
+.hud-weapon__main,
+.hud-weapon__readout {
+  display: contents;
+}
 .hud-weapon__title {
+  grid-area: title;
+  justify-self: end;
   display: flex;
-  align-items: center;
-  gap: calc(var(--hud-px) * 9);
-  font-size: var(--hud-md);
+  align-items: baseline;
+  gap: calc(var(--hud-px) * 8);
+  font-size: calc(var(--hud-px) * 11);
+  font-weight: var(--bl-weight-bold);
+  letter-spacing: 0.14em;
+  margin-right: -0.14em;
+  line-height: 1;
   white-space: nowrap;
 }
-.hud-weapon__main {
-  display: flex;
-  align-items: flex-end;
-  gap: calc(var(--hud-px) * 18);
+.hud-weapon__mode.hud-tag {
+  padding: 0;
+  background: none;
+  font-size: calc(var(--hud-px) * 11);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.14em;
+  color: rgba(242, 243, 245, 0.6);
 }
 .hud-weapon__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 30);
-  margin-bottom: calc(var(--hud-px) * 1);
+  grid-area: glyph;
+  justify-self: end;
+  --hud-glyph-h: calc(var(--hud-px) * 28);
   opacity: 0.94;
   transition: opacity var(--bl-dur-fast) var(--bl-ease);
 }
@@ -223,30 +277,33 @@
   opacity: 0.4;
 }
 .hud-weapon__ammo {
+  grid-area: ammo;
+  justify-self: end;
   display: flex;
   align-items: baseline;
-  gap: calc(var(--hud-px) * 9);
+  gap: calc(var(--hud-px) * 6);
   transform-origin: right bottom;
 }
 .hud-weapon__mag {
   min-width: 2ch;
   text-align: right;
-  font-size: var(--hud-2xl);
+  font-size: calc(var(--hud-px) * 40);
   font-weight: var(--bl-weight-bold);
   letter-spacing: 0;
-  line-height: 0.8;
+  line-height: 0.9;
 }
 .hud-weapon__slash {
   align-self: center;
   width: var(--hud-line);
-  height: calc(var(--hud-px) * 18);
-  background: var(--bl-color-text-dim);
+  height: calc(var(--hud-px) * 14);
+  background: rgba(242, 243, 245, 0.6);
   transform: skewX(-16deg);
 }
 .hud-weapon__res {
   min-width: 3ch;
-  font-size: var(--hud-lg);
-  color: var(--hud-dim);
+  font-size: calc(var(--hud-px) * 16);
+  font-weight: var(--bl-weight-semibold);
+  color: rgba(242, 243, 245, 0.6);
   letter-spacing: 0.04em;
 }
 .hud-weapon__res.is-empty {
@@ -258,15 +315,28 @@
 .hud-weapon.is-empty .hud-weapon__mag {
   color: var(--bl-color-danger);
 }
-/* The knife has no magazine: no counts, no slash between them. */
-.hud-weapon.is-melee .hud-weapon__ammo {
+/* The knife has no magazine: no counts, no slash, no magazine bar. */
+.hud-weapon.is-melee .hud-weapon__ammo,
+.hud-weapon.is-melee .hud-weapon__under {
   display: none;
 }
+/* Under the count: the magazine bar, or (empty, rounds in reserve) the reload key, pulsing. */
+.hud-weapon__under {
+  grid-area: under;
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: calc(var(--hud-px) * 18);
+}
 .hud-weapon__gauge {
-  /* The numerals say it: no magazine bar. */
-  display: none;
-  width: calc(var(--hud-px) * 236);
-  height: calc(var(--hud-px) * 4);
+  --hud-cell: 100%;
+  width: 100%;
+  height: calc(var(--hud-px) * 3);
+  border-radius: 0;
+  background: rgba(242, 243, 245, 0.16);
+  box-shadow: none;
 }
 .hud-weapon__gauge > .hud-weapon__gaugefill {
   transform-origin: right center;
@@ -274,47 +344,101 @@
 .hud-weapon.is-low .hud-weapon__gaugefill {
   background: var(--bl-color-warn);
 }
-/* One cell per round for a small magazine, an even split of a large one (--hud-cell, set per weapon). */
-.hud-weapon__gauge {
-  --hud-cell: 10%;
-}
+/* A small magazine: a tick per round (--hud-cell, set per weapon); a large one is a plain bar. */
 .hud-weapon__gaugecuts {
+  display: none;
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(to right, transparent 0, transparent calc(var(--hud-cell) - 1px), var(--hud-ink) calc(var(--hud-cell) - 1px), var(--hud-ink) var(--hud-cell));
+  background: repeating-linear-gradient(to right, transparent 0, transparent calc(var(--hud-cell) - 2px), rgba(8, 10, 14, 0.9) calc(var(--hud-cell) - 2px), rgba(8, 10, 14, 0.9) var(--hud-cell));
 }
+.hud-weapon__gauge.is-ticked .hud-weapon__gaugecuts {
+  display: block;
+}
+.hud-weapon__reload {
+  display: none;
+  align-items: center;
+  gap: calc(var(--hud-px) * 6);
+  font-size: calc(var(--hud-px) * 12);
+  font-weight: var(--bl-weight-bold);
+  letter-spacing: 0.16em;
+  color: var(--bl-color-danger);
+  white-space: nowrap;
+}
+.hud-weapon__reload .hud-key {
+  min-width: calc(var(--hud-px) * 16);
+  height: calc(var(--hud-px) * 16);
+  font-size: calc(var(--hud-px) * 10);
+  background: var(--bl-color-danger);
+  color: #160807;
+}
+.hud-weapon.is-reload .hud-weapon__gauge {
+  display: none;
+}
+.hud-weapon.is-reload .hud-weapon__reload {
+  display: inline-flex;
+  animation: hud-reload-pulse 900ms ease-in-out infinite;
+}
+@keyframes hud-reload-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+/* Equipment: chips with the silhouette, the count and the key; a spent one dims. */
 .hud-weapon__kit {
+  grid-area: kit;
+  justify-self: end;
   display: flex;
   align-items: center;
-  gap: calc(var(--hud-px) * 14);
-  font-size: var(--hud-sm);
+  gap: calc(var(--hud-px) * 6);
 }
 .hud-equip {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--hud-px) * 6);
+  gap: calc(var(--hud-px) * 5);
+  height: calc(var(--hud-px) * 20);
+  padding: 0 calc(var(--hud-px) * 3) 0 calc(var(--hud-px) * 6);
+  border-radius: calc(var(--hud-px) * 2);
+  background: rgba(242, 243, 245, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(242, 243, 245, 0.06);
   transition: opacity var(--bl-dur-fast) var(--bl-ease);
 }
 .hud-equip.is-empty {
-  opacity: 0.4;
+  opacity: 0.38;
 }
 .hud-equip__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 17);
+  --hud-glyph-h: calc(var(--hud-px) * 14);
 }
 .hud-equip__count {
   min-width: 1ch;
-  font-size: var(--hud-md);
+  font-size: calc(var(--hud-px) * 13);
+  font-weight: var(--bl-weight-bold);
 }
+.hud-equip .hud-key {
+  min-width: calc(var(--hud-px) * 14);
+  height: calc(var(--hud-px) * 14);
+  padding: 0 calc(var(--hud-px) * 3);
+  font-size: calc(var(--hud-px) * 9);
+}
+
 /* ---------------------------------------------------------- inventory -- */
 /* Both carried weapons, shown while a weapon change is fresh (is-hot): the
    one in hand (or coming up) lit with an accent edge, the other sat back.
-   The rest of the time the strip is gone, and the corner is just the ammo. */
+   The rest of the time the strip is gone, and the corner is just the ammo.
+   It stands on the plate, outside its box, so the plate never grows. */
 .hud-inv {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--hud-px) * 6);
+  min-width: calc(var(--hud-px) * 250);
   display: flex;
   flex-direction: column;
-  align-self: stretch;
   gap: calc(var(--hud-px) * 3);
-  padding-bottom: calc(var(--hud-px) * 6);
+  padding: calc(var(--hud-px) * 4) 0;
+  background: linear-gradient(to left, rgba(8, 10, 14, 0.62), rgba(8, 10, 14, 0.48) 70%, rgba(8, 10, 14, 0));
   opacity: 0;
   transform: translate3d(0, calc(var(--hud-px) * 4), 0);
   transition: opacity var(--bl-dur-slow) var(--bl-ease), transform var(--bl-dur-slow) var(--bl-ease);
