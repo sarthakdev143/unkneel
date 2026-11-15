@@ -381,12 +381,15 @@
   box-shadow: 0 0 0 calc(var(--hud-px) * 1.5) rgba(255, 255, 255, 0.3), 0 0 0 calc(var(--hud-px) * 3) rgba(6, 8, 10, 0.35), 0 4px 18px rgba(0, 0, 0, 0.35);
   transition: box-shadow var(--bl-dur-slow) var(--bl-ease);
 }
-/* Heading index: the top of the dial is always straight ahead. */
+/* Heading index: the top of the dial is always straight ahead. It stands clear of the ring by more
+   than the N badge's radius (7 px, minimap.js), so facing north the badge never covers it; and it
+   paints over the canvas, in case rounding brings them together. */
 .hud-map__dial::before {
   content: '';
   position: absolute;
+  z-index: 1;
   left: 50%;
-  top: calc(var(--hud-px) * -10);
+  top: calc(var(--hud-px) * -15);
   width: var(--hud-line);
   height: calc(var(--hud-px) * 6);
   margin-left: calc(var(--hud-line) / -2);
