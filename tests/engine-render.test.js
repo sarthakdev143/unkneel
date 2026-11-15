@@ -436,7 +436,7 @@ test('createEngine exposes every member of CONTRACT 9.4 before init', () => {
   assert.equal(engine.viewCamera.parent, engine.viewScene, 'viewCamera is a child of viewScene');
   assert.ok(engine.sun.isDirectionalLight && engine.sun.castShadow);
   assert.ok(engine.uniforms.windDir.value.isVector2 && 'value' in engine.uniforms.time && 'value' in engine.uniforms.windStrength);
-  for (const name of ['init', 'setLighting', 'setStaticLights', 'setStageLights', 'flashLight', 'setViewLight', 'setScopeLens', 'setQuality', 'getQuality', 'resize', 'update', 'render', 'precompile', 'getStats', 'getMaxAnisotropy', 'project', 'setPreview', 'dispose']) {
+  for (const name of ['init', 'setLighting', 'setStaticLights', 'setStageLights', 'flashLight', 'setViewLight', 'setScopeLens', 'setFocus', 'setQuality', 'getQuality', 'resize', 'update', 'render', 'precompile', 'getStats', 'getMaxAnisotropy', 'project', 'setPreview', 'dispose']) {
     assert.equal(typeof engine[name], 'function', name);
   }
   for (const name of ['pulseDamage', 'setDamage', 'setDesaturation', 'flash', 'shock', 'setBlur', 'reset']) assert.equal(typeof engine.screenFx[name], 'function', `screenFx.${name}`);

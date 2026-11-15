@@ -4149,6 +4149,17 @@ setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for t
      // preset change (a preset sets the world's light count, which three keys programs on) and on a context restore, for every
      // preset and GPU that could use the pass whatever the latch says later (lensDepthFirstCandidate), never on a lost context,
      // so no scope-in compiles
+setFocus(focus: { distance, range, strength } | null)   // the stage's depth of field (no gameplay view uses it): metres, metres, 0..1.
+     // A world pixel's circle of confusion is smoothstep(distance, distance + range, its linear depth): everything nearer than the
+     // focus, and the first-person layer, stays sharp. The post chain blurs the background only (render/post.js: the scene at 1/2
+     // weighted by that circle and premultiplied, so nothing in focus bleeds into the blur, then 1/4 and 1/8, in three small
+     // targets of the scene's precision, its own: the pause blur keeps soft[]) and the final pass blends toward it by
+     // circle × strength. The blend lives in a variant of the final pass (FINAL_DOF_FRAGMENT: FINAL_FRAGMENT with the blend spliced
+     // in; FINAL_FRAGMENT itself is untouched) compiled at init with every preset's final pass on this GPU (post.precompile), so
+     // turning it on, off, or changing the preset under it compiles nothing. It fades in and out over FOCUS_FADE_S (0.5 s,
+     // render/focus.js; distance, range and strength glide while it is on); fully out, none of it runs, the final pass is the
+     // program it always was and its targets are freed. Anything that is not a positive distance and range with a finite
+     // strength, and a strength of 0, is null. Works on every preset and on the 8-bit path. Never throws, before init included
 screenFx: {
   pulseDamage(amount)            // 0..1 red vignette pulse, decays in ~0.6 s
   setDamage(level)               // 0..1 persistent vignette (low health)

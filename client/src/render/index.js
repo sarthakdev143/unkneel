@@ -16,6 +16,7 @@ import { createSky } from './sky.js';
 import { createShadowRig } from './shadowRig.js';
 import { createLightPool } from './lightPool.js';
 import { createPost } from './post.js';
+import { createFocusEase } from './focus.js';
 import { createLensArm, createScopeLens, lensRadius } from './scopeLens.js';
 import { createScreenFx } from './screenFx.js';
 import { createLook } from './look.js';
@@ -106,6 +107,8 @@ export function createEngine() {
   const lens = { amount: 0, fov: 0, radius: 0 };
   const lensView = { heightCss: 1, pixelRatio: 1, bufferWidth: 1, bufferHeight: 1, scale: 1, depthFirst: false };
   const look = createLook();
+  /** The stage's depth of field (setFocus): eased in and out, handed to the post chain each frame. */
+  const focusEase = createFocusEase();
   let lighting = DEFAULT_LIGHTING;
   let sunBase = 4.2;
   let envBase = 0.09;
@@ -370,6 +373,14 @@ export function createEngine() {
     setScopeLens(amount, fovDeg) {
       lensArm.arm(amount, fovDeg);
     },
+    /**
+     * The stage's depth of field (CONTRACT 9.4): `{ distance, range, strength }` (metres, metres,
+     * 0..1) or null. Fades in and out over FOCUS_FADE_S; while off the post chain runs exactly as
+     * without it. Never throws, before init included.
+     */
+    setFocus(next) {
+      focusEase.set(next);
+    },
     screenFx: fx.api,
     setQuality,
     getQuality: () => ({ preset: presetName, auto, pixelRatio, params: QUALITY[presetName] }),
@@ -425,6 +436,7 @@ export function createEngine() {
       lights.update(dt, time, camera);
       look.update(dt, skyVisibility());
       fx.update(dt);
+      post.setFocus(focusEase.update(dt));
       preview.update(dt);
 
       // The first-person layer shares the world camera's pose (CONTRACT 7.6).
