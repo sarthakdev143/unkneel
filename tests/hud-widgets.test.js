@@ -1602,6 +1602,55 @@ test('scoreboard: ping bars by level, and the MVP is the top score (kills break 
   h.ok();
 });
 
+test('death card: the respawn ring turns its right half, then its left, by transform only', opts, async () => {
+  const { ringTurns } = await import('../client/src/ui/hud/deathCard.js');
+  const out = [0, 0];
+  assert.deepEqual(ringTurns(0, out), [-135, 45], 'empty: both arcs hidden behind their clips');
+  assert.deepEqual(ringTurns(0.25, out), [-45, 45]);
+  assert.deepEqual(ringTurns(0.5, out), [45, 45], 'half: the right arc is full');
+  assert.deepEqual(ringTurns(0.75, out), [45, 135]);
+  assert.deepEqual(ringTurns(1, out), [45, 225], 'full circle');
+  assert.deepEqual(ringTurns(-0.2, out), [-135, 45], 'clamped');
+  assert.deepEqual(ringTurns(1.3, out), [45, 225], 'clamped');
+  const h = harness();
+  const halves = () => h.el('hud-death').querySelectorAll('.hud-death__arc').map((n) => n.style.transform);
+  h.game.view.alive = false;
+  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 40, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
+  h.frames(1); // the first frame is 16 ms into the countdown
+  const deg = (t) => Number(/-?[\d.]+/.exec(t)[0]);
+  assert.ok(Math.abs(deg(halves()[0]) + 135) <= 3 && halves()[1] === 'rotate(45deg)', `just died: an empty ring (${halves()})`);
+  h.frames(Math.round((RESPAWN_DELAY * 1000) / 16 / 2));
+  const [right, left] = halves();
+  assert.ok(Math.abs(deg(right) - 45) <= 3 && Math.abs(deg(left) - 45) <= 3, `half way: ${right} ${left}`);
+  const writes = h.dom.writes.style;
+  h.frames(1);
+  assert.ok(h.dom.writes.style - writes <= 1, 'one arc moves at a time: at most one style write a frame');
+  h.ok();
+});
+
+test('death card: the damage you dealt your killer this life', opts, () => {
+  const h = harness();
+  const dealt = (victimId, damage) => h.emit(EV.HIT_DEALT, { victimId, damage, zone: 1, headshot: false, fatal: false, x: 0, y: 0, z: 0 });
+  const die = (killerId, killerName) => {
+    h.game.view.alive = false;
+    h.game.death = { killerId, killerName, cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 40, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
+    h.frames(1);
+  };
+  dealt(4, 30);
+  dealt(5, 80);
+  dealt(4, 25);
+  die(4, 'Marlow');
+  assert.equal(h.text('hud-death__dealtnum'), '55', 'only the hits on the killer count');
+  // A new life starts the count again.
+  h.game.view.alive = true;
+  h.game.death = null;
+  h.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0 });
+  h.frames(1);
+  die(4, 'Marlow');
+  assert.equal(h.text('hud-death__dealtnum'), '0');
+  h.ok();
+});
+
 test('killfeed: a line holds for 6 s, then fades out', opts, () => {
   const h = harness();
   const row = () => h.el('hud-feed').querySelectorAll('.hud-feed__row')[0];

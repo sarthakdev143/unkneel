@@ -141,8 +141,8 @@
   position: absolute;
   left: 50%;
   bottom: calc(var(--hud-m) + var(--hud-px) * 36);
-  width: calc(var(--hud-px) * 600);
-  margin-left: calc(var(--hud-px) * -300);
+  width: calc(var(--hud-px) * 620);
+  margin-left: calc(var(--hud-px) * -310);
   opacity: 0;
   visibility: hidden;
   transition: opacity var(--bl-dur-base) var(--bl-ease), visibility 0s linear var(--bl-dur-base);
@@ -153,21 +153,30 @@
   visibility: visible;
   transition: opacity var(--bl-dur-slow) var(--bl-ease) 350ms;
 }
+/* The HUD's glass, edged in the enemy's red (neutral for a death without a killer). */
 .hud-death__panel {
+  --hud-tone: var(--bl-color-hostile);
+  --hud-tone-rgb: var(--hud-hostile-rgb);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: 'who hp spawn' 'foot foot foot';
-  padding: calc(var(--hud-px) * 18) calc(var(--hud-px) * 22) 0 calc(var(--hud-px) * 24);
+  grid-template-areas: 'who stats spawn' 'foot foot foot';
+  align-items: center;
+  padding: calc(var(--hud-px) * 16) calc(var(--hud-px) * 20) 0 calc(var(--hud-px) * 22);
   border: 0;
-  border-radius: var(--bl-radius-2);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), var(--bl-shadow-panel);
-  background: var(--bl-color-panel);
+  border-radius: calc(var(--hud-px) * 3);
+  background:
+    linear-gradient(to bottom, rgba(var(--hud-tone-rgb), 0.16), rgba(var(--hud-tone-rgb), 0) 55%),
+    rgba(8, 10, 14, 0.8);
+  box-shadow: inset 0 calc(var(--hud-px) * 2) 0 var(--hud-tone), var(--bl-shadow-panel);
   -webkit-backdrop-filter: blur(var(--bl-blur));
   backdrop-filter: blur(var(--bl-blur));
   text-shadow: none;
 }
-/* No edge stripe: the killer's name carries the red. */
+.hud-death__panel.is-world {
+  --hud-tone: var(--bl-color-text-dim);
+  --hud-tone-rgb: 163, 169, 177;
+}
 .hud-death__who {
   grid-area: who;
   min-width: 0;
@@ -175,15 +184,16 @@
 }
 .hud-death__kicker,
 .hud-death__hplabel,
+.hud-death__dealtlabel,
 .hud-death__spawnlabel {
-  font-size: var(--hud-xs);
+  font-size: calc(var(--hud-px) * 10);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: var(--bl-tracking-wide);
+  letter-spacing: 0.18em;
   color: var(--hud-dim);
   white-space: nowrap;
 }
 .hud-death__name {
-  margin-top: calc(var(--hud-px) * 8);
+  margin-top: calc(var(--hud-px) * 7);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -192,21 +202,25 @@
   letter-spacing: 0.06em;
   line-height: 0.9;
   color: var(--bl-color-hostile);
+  text-shadow: 0 0 calc(var(--hud-px) * 16) rgba(var(--hud-hostile-rgb), 0.3);
 }
 .hud-death__panel.is-world .hud-death__name {
   color: var(--bl-color-text);
+  text-shadow: none;
 }
 .hud-death__how {
   display: flex;
   align-items: center;
-  gap: calc(var(--hud-px) * 11);
+  gap: calc(var(--hud-px) * 10);
   height: calc(var(--hud-px) * 20);
-  margin-top: calc(var(--hud-px) * 11);
+  margin-top: calc(var(--hud-px) * 10);
   font-size: var(--hud-sm);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.08em;
   white-space: nowrap;
 }
 .hud-death__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 18);
+  --hud-glyph-h: calc(var(--hud-px) * 20);
   filter: none;
 }
 .hud-death__head {
@@ -218,44 +232,107 @@
 .hud-death__head.is-on {
   display: inline-block;
 }
+/* Their health and the damage you dealt them, side by side. */
+.hud-death__stats {
+  grid-area: stats;
+  display: flex;
+  gap: calc(var(--hud-px) * 18);
+  padding: 0 calc(var(--hud-px) * 20);
+  border-left: 1px solid var(--bl-color-rule-strong);
+}
+.hud-death__panel.is-world .hud-death__stats {
+  visibility: hidden;
+}
 .hud-death__hp,
-.hud-death__spawn {
+.hud-death__dealt {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  width: calc(var(--hud-px) * 122);
-  padding-left: calc(var(--hud-px) * 20);
-}
-.hud-death__hp {
-  grid-area: hp;
-}
-.hud-death__spawn {
-  grid-area: spawn;
-}
-.hud-death__panel.is-world .hud-death__hp {
-  visibility: hidden;
+  min-width: calc(var(--hud-px) * 70);
 }
 .hud-death__hpnum,
-.hud-death__spawnnum {
-  margin-top: calc(var(--hud-px) * 8);
-  font-size: var(--hud-2xl);
+.hud-death__dealtnum {
+  margin-top: calc(var(--hud-px) * 7);
+  font-size: calc(var(--hud-px) * 30);
   font-weight: var(--bl-weight-bold);
   letter-spacing: 0.01em;
   line-height: 0.9;
 }
-.hud-death__hpbar,
-.hud-death__spawnbar {
-  width: calc(var(--hud-px) * 96);
+.hud-death__hpbar {
+  width: 100%;
   height: calc(var(--hud-px) * 3);
-  margin-top: calc(var(--hud-px) * 11);
+  margin-top: calc(var(--hud-px) * 8);
+  border-radius: 0;
   box-shadow: none;
-  background: var(--bl-color-rule);
+  background: var(--bl-color-rule-strong);
 }
 .hud-death__hpbar > i {
   background: var(--bl-color-hostile);
 }
-.hud-death__spawnbar > i {
-  background: var(--bl-color-accent);
+/* The respawn countdown inside a ring that fills clockwise from twelve: two half rings, each
+   turned (transform only) behind a clip on its own half of the dial (deathCard.js ringTurns). */
+.hud-death__spawn {
+  grid-area: spawn;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--hud-px) * 6);
+  padding-left: calc(var(--hud-px) * 4);
+}
+.hud-death__ring {
+  --hud-ring-w: calc(var(--hud-px) * 3);
+  position: relative;
+  width: calc(var(--hud-px) * 58);
+  height: calc(var(--hud-px) * 58);
+}
+.hud-death__ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--hud-ring-w) solid rgba(242, 243, 245, 0.14);
+  border-radius: 50%;
+}
+.hud-death__half {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  overflow: hidden;
+}
+.hud-death__half--r {
+  right: 0;
+}
+.hud-death__half--l {
+  left: 0;
+}
+.hud-death__arc {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  width: 200%;
+  height: 100%;
+  border: var(--hud-ring-w) solid transparent;
+  border-top-color: var(--bl-color-accent);
+  border-right-color: var(--bl-color-accent);
+  border-radius: 50%;
+  transform: rotate(-135deg);
+}
+.hud-death__half--r > .hud-death__arc {
+  right: 0;
+}
+.hud-death__half--l > .hud-death__arc {
+  left: 0;
+  transform: rotate(45deg);
+}
+.hud-death__spawnnum {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--hud-px) * 24);
+  font-weight: var(--bl-weight-bold);
+  line-height: 1;
 }
 .hud-death__foot {
   grid-area: foot;
@@ -264,10 +341,10 @@
   justify-content: space-between;
   gap: calc(var(--hud-px) * 16);
   /* A fill out to the panel's edges, not a ruled line. */
-  margin: calc(var(--hud-px) * 18) calc(var(--hud-px) * -22) 0 calc(var(--hud-px) * -24);
-  padding: calc(var(--hud-px) * 10) calc(var(--hud-px) * 22) calc(var(--hud-px) * 10) calc(var(--hud-px) * 24);
-  border-radius: 0 0 var(--bl-radius-2) var(--bl-radius-2);
-  background: var(--bl-color-fill);
+  margin: calc(var(--hud-px) * 16) calc(var(--hud-px) * -20) 0 calc(var(--hud-px) * -22);
+  padding: calc(var(--hud-px) * 10) calc(var(--hud-px) * 20) calc(var(--hud-px) * 10) calc(var(--hud-px) * 22);
+  border-radius: 0 0 calc(var(--hud-px) * 3) calc(var(--hud-px) * 3);
+  background: rgba(255, 255, 255, 0.045);
 }
 .hud-death__loadout {
   display: inline-flex;
