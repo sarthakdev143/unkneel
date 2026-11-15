@@ -49,13 +49,16 @@ export function createPopups(hud) {
 
   // ------------------------------------------------------------------ medals ---
   const medal = h('div', 'hud-medal', hud.fade);
-  h('i', 'hud-medal__rule', medal);
+  const ruleL = h('i', 'hud-medal__rule hud-medal__rule--l', medal);
   h('i', 'hud-medal__pip', medal);
   const setMedalName = textCell(h('span', 'hud-medal__name', medal));
   h('i', 'hud-medal__pip', medal);
-  h('i', 'hud-medal__rule', medal);
+  const ruleR = h('i', 'hud-medal__rule hud-medal__rule--r', medal);
   const setMedalOn = flag(medal, 'is-on');
   const medalEnter = pulse(medal, [{ opacity: 0, transform: 'scale(1.22)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 200 });
+  // The banner family, smaller: the rules grow outward from the name as it lands.
+  const ruleGrow = [{ opacity: 0, transform: 'scaleX(0)' }, { opacity: 1, transform: 'scaleX(1)' }];
+  const rules = [ruleL, ruleR].map((r) => pulse(r, ruleGrow, { duration: 360, delay: 70, fill: 'backwards' }));
   /** Names waiting their turn: a fixed ring, nothing allocated per medal. */
   const queue = new Array(MEDAL_QUEUE).fill('');
   let queueHead = 0;
@@ -69,6 +72,8 @@ export function createPopups(hud) {
     setMedalName(name);
     setMedalOn(true);
     medalEnter.play();
+    rules[0].play();
+    rules[1].play();
     medalPhase = 1;
     medalAt = now;
     medalUntil = now + (queueLen > 0 ? MEDAL_QUEUED_MS : MEDAL_MS);

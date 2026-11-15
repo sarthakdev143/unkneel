@@ -24,9 +24,6 @@
   /* Keyline around thin light marks, and the soft plate behind text that must read on any scene. */
   --hud-ink: rgba(6, 8, 10, 0.72);
   --hud-backing: rgba(8, 10, 12, 0.34);
-  /* Scrims for free-standing centre text: a band that fades out sideways, never a box. */
-  --hud-band: linear-gradient(to right, rgba(6, 8, 10, 0), rgba(6, 8, 10, 0.36) 30%, rgba(6, 8, 10, 0.36) 70%, rgba(6, 8, 10, 0));
-  --hud-band-strong: linear-gradient(to right, rgba(6, 8, 10, 0), rgba(6, 8, 10, 0.6) 26%, rgba(6, 8, 10, 0.6) 74%, rgba(6, 8, 10, 0));
   /* No plates: type carries its own shadow, a tight edge for crispness and a soft halo for sunlit scenes. */
   --hud-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 2px var(--bl-color-hud-shadow), 0 0 calc(var(--hud-px) * 12) rgba(0, 0, 0, 0.5);
   /* Secondary type over the scene: hierarchy comes from size and weight, so it stays near-white.

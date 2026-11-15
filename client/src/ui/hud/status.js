@@ -8,20 +8,30 @@ import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js'
 import { createGlyph } from './glyphs.js';
 
 const ENTER = [{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }];
+/** The banner arrives with a quick scale and fade; its wings then grow outward from the plate. */
+const BANNER_ENTER = [{ opacity: 0, transform: 'scale(1.16)' }, { opacity: 1, transform: 'scale(1)' }];
+const WING_GROW = [{ opacity: 0, transform: 'scaleX(0)' }, { opacity: 1, transform: 'scaleX(1)' }];
 const TEAM_CLASS = ['is-solo', 'is-alpha', 'is-bravo'];
 
 export function createStatus(hud) {
   // ----------------------------------------------------------- status line ---
+  // A centred glass plate in the event's colour (hostile red, friendly blue, amber otherwise), with
+  // a thin line growing outward from each side, and the second line, if any, under it.
   const line = h('div', 'hud-status', hud.fade);
-  const titleEl = h('div', 'hud-status__title', line);
-  h('i', 'hud-status__rule', line);
+  const plate = h('div', 'hud-status__plate', line);
+  const wingL = h('i', 'hud-status__wing hud-status__wing--l', plate);
+  const titleEl = h('div', 'hud-status__title', plate);
+  const wingR = h('i', 'hud-status__wing hud-status__wing--r', plate);
   const subEl = h('div', 'hud-status__sub', line);
   const setTitle = textCell(titleEl);
   const setSub = textCell(subEl);
   const setLineOn = flag(line, 'is-on');
   const setPlain = flag(line, 'is-plain');
   const setTone = variant(line);
-  const lineEnter = pulse(line, ENTER, { duration: 200 });
+  const lineEnter = pulse(line, BANNER_ENTER, { duration: 220 });
+  const wingTiming = { duration: 420, delay: 90, fill: 'backwards', easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+  const wingsL = pulse(wingL, WING_GROW, wingTiming);
+  const wingsR = pulse(wingR, WING_GROW, wingTiming);
   let lineUntil = 0;
   let waiting = false;
   let lastKeyPhase = -1;
@@ -29,11 +39,13 @@ export function createStatus(hud) {
   function show(title, sub, tone, ms) {
     setTitle(title);
     setSub(sub || '');
-    // A title on its own closes up: no rule over an empty line.
+    // A title on its own: no second line under the plate.
     setPlain(!sub);
     setTone(tone || '');
     setLineOn(true);
     lineEnter.play();
+    wingsL.play();
+    wingsR.play();
     lineUntil = hud.now() + ms;
     waiting = false;
   }
