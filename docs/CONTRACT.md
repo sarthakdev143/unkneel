@@ -4126,14 +4126,21 @@ setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for t
      // the buffer's pixel grid (an even span of buffer pixels around the pixel corner nearest the centre: at full resolution every pixel
      // samples one texel centre); its resolution is that span × the preset's lens scale (low and medium below 1, high and ultra 1).
      // While the lens is fully up (amount >= 1) the sun shadow map refreshes at half the preset's rate, back to full rate the frame
-     // the amount drops below 1. On high and ultra (DETAIL.lensDepthFirst) the lens draws its occluders depth-only first, so its
-     // picture pass shades each pixel about once (the picture is unchanged): every mesh of `scene` that isLensOccluder() accepts
-     // (scopeLens.js: one material that declares `userData.lensOccluder`, opaque, normal blending, no alpha test or hash, depth
-     // test and write and colour write on, not back-faced, no wireframe or displacement map, allowOverride; never a skinned mesh),
-     // re-marked every lensed frame, is drawn with a depth-only material pushed back by a polygon offset. Layer 31 is the engine's:
-     // it marks those meshes and every light of `scene` for that pass; no other module uses three.js layers. The depth pass's programs
-     // are compiled at init, on every preset change (a preset sets the world's light count, which three keys programs on) and on a
-     // context restore, so no scope-in compiles
+     // the amount drops below 1. Where the lens fill dominates, the lens draws its occluders depth-only first, so its picture pass
+     // shades each pixel about once (the picture is unchanged). quality.js lensDepthFirst(preset, gpu, fillBound) decides: a
+     // full-resolution preset (high, ultra: DETAIL.lensDepthFirst), never a tile-based GPU (Apple, Adreno, Mali, PowerVR: they
+     // reject hidden fragments in hardware), and then any GPU classifyGpu does not rate 'high' (integrated, unknown), or a discrete
+     // one once the engine has latched `fillBound`: auto quality, the governor holding the pixel ratio below its cap with nothing
+     // on trial (provesFillBound); the latch resets on every preset change. Every mesh of `scene` that isLensOccluder() accepts
+     // (scopeLens.js: one material that declares `userData.lensOccluder`, opaque, normal blending, no alpha test or hash, a less
+     // or less-equal depth test, depth and colour writes on, no polygon offset pushing it back, no clipping planes or stencil
+     // writes, not back-faced, no wireframe or displacement map, allowOverride; never a skinned mesh) and that the picture camera
+     // sees, re-marked every lensed frame, is drawn with a depth-only material pushed back by a polygon offset (1, 4), sorted by
+     // mesh kind and then front to back. Layer 31 is the engine's: it marks those meshes and the lights of `scene` the picture
+     // camera sees, for that pass; no other module uses three.js layers. The depth pass's programs are compiled at init, on every
+     // preset change (a preset sets the world's light count, which three keys programs on) and on a context restore, for every
+     // preset and GPU that could use the pass whatever the latch says later (lensDepthFirstCandidate), never on a lost context,
+     // so no scope-in compiles
 screenFx: {
   pulseDamage(amount)            // 0..1 red vignette pulse, decays in ~0.6 s
   setDamage(level)               // 0..1 persistent vignette (low health)
@@ -4272,9 +4279,10 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   objects (`map`, `normalMap`, `roughnessMap`, …, `needsUpdate`), so meshes never hold a stale
   material; nothing is regenerated on the `QUALITY_CHANGED` event itself (9.4). `anisotropy`
   applies live.
-- **Lens occluders.** Every material the library makes carries `userData.lensOccluder`: `true`
+- **Lens occluders.** Every `LibraryMaterial` carries `userData.lensOccluder`: `true`
   unless it sways or was given a shader hook of the caller's (`onBeforeCompile` in its params:
-  glass). It promises that the material's vertices are where three puts them and that it never
+  glass). A material without the flag (the library's `glass` special finish, a plain
+  `MeshPhysicalMaterial`, and every material outside the library) is never an occluder. It promises that the material's vertices are where three puts them and that it never
   discards a fragment, so the scope lens may draw its meshes depth-first (9.4; the engine checks
   opacity, alpha test and the depth flags itself). Clones keep it; a module that patches a library
   material, or a clone of one, to move vertices or discard sets it `false` (characters' kit material

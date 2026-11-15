@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { DEFAULT_LIGHTING } from '../../../shared/maps/builder.js';
-import { QUALITY, DETAIL, QUALITY_PRESETS, SHADOW, classifyGpu, createGovernor, createShadowClock, pixelRatioCap, sharpenFor } from './quality.js';
+import { QUALITY, DETAIL, QUALITY_PRESETS, SHADOW, classifyGpu, createGovernor, createShadowClock, lensDepthFirst, lensDepthFirstCandidate, pixelRatioCap, provesFillBound, sharpenFor } from './quality.js';
 import { createSky } from './sky.js';
 import { createShadowRig } from './shadowRig.js';
 import { createLightPool } from './lightPool.js';
@@ -69,6 +69,13 @@ export function createEngine() {
   let disposed = false;
   /** Seconds spent at the pixel-ratio floor while still over budget (auto preset step-down). */
   let overBudget = 0;
+  /** The pixel-ratio cap applyPixelRatio last computed (the governor's ceiling). */
+  let pixelCap = 1;
+  /**
+   * Latched once the auto governor holds the ratio below its cap with nothing on trial: frames are
+   * limited by pixels, so a discrete GPU draws the scope lens depth-first too. Reset by a preset change.
+   */
+  let fillBound = false;
 
   const scene = new THREE.Scene();
   scene.name = 'world';
@@ -139,6 +146,7 @@ export function createEngine() {
     lastDpr = globalThis.devicePixelRatio || 1;
     const cap = pixelRatioCap(lastDpr, QUALITY[presetName].pixelRatioMax, width, height, renderer.capabilities.maxTextureSize || 8192);
     governor.setCap(cap);
+    pixelCap = cap;
     pixelRatio = auto ? governor.ratio : cap;
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
@@ -158,6 +166,16 @@ export function createEngine() {
     applyPixelRatio();
   }
 
+  /**
+   * The lens's composite and masks, and its depth-first pass wherever the preset could use it on this
+   * GPU (lensDepthFirstCandidate: whatever the fill-bound latch says later, so a latch that flips
+   * mid-match finds its programs compiled). Nothing on a lost context: the restore compiles again.
+   */
+  function precompileLens() {
+    if (!lensPass || contextLost) return;
+    lensPass.precompile(lensDepthFirstCandidate(presetName, gpuName) ? scene : undefined);
+  }
+
   function applyQuality(emit) {
     const params = QUALITY[presetName];
     const detail = DETAIL[presetName];
@@ -166,9 +184,10 @@ export function createEngine() {
     applyPixelRatio();
     shadowRig.setQuality(params.shadowMapSize, detail.shadowSoftness);
     lights.setLimits(params.staticLights, params.dynamicLights);
+    fillBound = false;
     // The preset sets how many lights the world has, and three keys every program on that count:
     // compile the lens's depth-first pass for the new count now, not at the first scope-in.
-    lensPass?.precompile(scene);
+    precompileLens();
     post?.configure(params, detail);
     if (renderer) renderer.shadowMap.needsUpdate = true;
     if (emit) ctx?.events.emit(EV.QUALITY_CHANGED, { preset: presetName, auto, params });
@@ -240,7 +259,7 @@ export function createEngine() {
     setLighting(lighting);
     renderer.shadowMap.needsUpdate = true;
     post?.precompile();
-    lensPass?.precompile(scene);
+    precompileLens();
   }
 
   function inScene(object, root) {
@@ -320,8 +339,8 @@ export function createEngine() {
       // An environment map and a fog exist from the first frame on, so no
       // material ever compiles for a state the match will not use.
       setLighting(DEFAULT_LIGHTING);
+      // (The lens compiled with the preset, in setQuality above.)
       post.precompile();
-      lensPass.precompile(scene);
       registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor });
     },
 
@@ -373,6 +392,7 @@ export function createEngine() {
           overBudget = 0;
         } else {
           if (governor.update(dt)) applyPixelRatio();
+          if (!fillBound && provesFillBound(auto, governor.ratio, pixelCap, governor.trial)) fillBound = true;
           // The pixel ratio is at its floor and frames are still slow: only a
           // cheaper preset helps. Step down one level (auto only, never up).
           overBudget = governor.atFloor && governor.frameMs > PRESET_STEP_MS ? overBudget + dt : 0;
@@ -428,8 +448,8 @@ export function createEngine() {
         lensView.bufferHeight = post.sceneTarget.height;
         // The preset's lens resolution, on top of the pixel ratio (which carries the governor's scale).
         lensView.scale = DETAIL[presetName].lensScale;
-        // Full-resolution presets draw the lens's occluders depth-only first (scopeLens.js).
-        lensView.depthFirst = DETAIL[presetName].lensDepthFirst;
+        // Where the lens fill dominates, its occluders are drawn depth-only first (scopeLens.js).
+        lensView.depthFirst = lensDepthFirst(presetName, gpuName, fillBound);
         scoped = lens.radius >= 1;
       }
 

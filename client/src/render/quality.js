@@ -28,8 +28,9 @@ export const DETAIL = Object.freeze({
   // lensScale: resolution of the scope lens picture, per buffer pixel it covers (scopeLens.js).
   // On an HD 4000 most of the lens's cost is its draw calls; the part that scales with these pixels
   // made medium at 0.75 measurably slower than at 0.6 (Task 6 report, fix round 1).
-  // lensDepthFirst: the lens draws its occluders depth-only before its picture (scopeLens.js). It halves
-  // the lens's fill at full resolution; at 0.6 the fill is small and the extra draws are not worth it.
+  // lensDepthFirst: the preset may draw the lens's occluders depth-only before its picture (scopeLens.js;
+  // per GPU, lensDepthFirst() below). It halves the lens's fill at full resolution; at 0.6 the fill is
+  // small and the extra draws are not worth it.
   low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 3, shadowSoftness: 1.0, lensScale: 0.6, lensDepthFirst: false }),
   medium: preset({ bloomMips: 4, aoSlices: 0, aoSteps: 0, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 0.6, lensDepthFirst: false }),
   high: preset({ bloomMips: 5, aoSlices: 2, aoSteps: 4, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 1, lensDepthFirst: true }),
@@ -62,6 +63,42 @@ export function classifyGpu(gpu) {
   if (INTEGRATED.test(name)) return 'low';
   // A string that names nothing we know (a browser's sanitised placeholder) is "unknown".
   return 'low';
+}
+
+/** Tile-based GPUs reject hidden opaque fragments in hardware: a depth-only pass there is pure cost. */
+const TILE_BASED = /apple|adreno|mali|powervr/;
+
+/**
+ * Whether the preset can draw the scope lens's occluders depth-first on this GPU at all: a
+ * full-resolution preset (DETAIL.lensDepthFirst) on a GPU that is not tile-based. What the engine
+ * compiles ahead, so that a later fill-bound latch never compiles in a scoped frame.
+ * @param {string} preset @param {string} gpuName the unmasked WebGL renderer string
+ */
+export function lensDepthFirstCandidate(preset, gpuName) {
+  if (!DETAIL[preset]?.lensDepthFirst) return false;
+  return !TILE_BASED.test(String(gpuName || '').toLowerCase());
+}
+
+/**
+ * Whether the scope lens draws its occluders depth-first (CONTRACT 9.4): where its fill dominates.
+ * That is a full-resolution preset on a GPU auto would not rate 'high' (integrated and unknown GPUs:
+ * the measured class, fill-bound), or a discrete GPU once the governor has proven it fill-bound
+ * (provesFillBound). Never on tile-based GPUs.
+ * @param {string} preset @param {string} gpuName @param {boolean} [fillBound]
+ */
+export function lensDepthFirst(preset, gpuName, fillBound = false) {
+  if (!lensDepthFirstCandidate(preset, gpuName)) return false;
+  return classifyGpu(gpuName) !== 'high' || !!fillBound;
+}
+
+/**
+ * Evidence that frames are limited by pixels: the auto governor holds the pixel ratio below its cap
+ * with no change on trial (it keeps a step down only when fewer pixels made frames at least 6%
+ * faster). The engine latches it until the next preset change.
+ * @param {boolean} auto @param {number} ratio @param {number} cap @param {string|null} trial
+ */
+export function provesFillBound(auto, ratio, cap, trial) {
+  return !!auto && ratio < cap - 1e-9 && !trial;
 }
 
 export { createGovernor, PIXEL_RATIO_MIN } from './governor.js';

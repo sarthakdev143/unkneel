@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { MAP_ACTIVE_LIGHTS } from '../shared/constants.js';
-import { QUALITY, DETAIL, classifyGpu, createGovernor, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor, createShadowClock, SHADOW } from '../client/src/render/quality.js';
+import { QUALITY, DETAIL, classifyGpu, createGovernor, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor, createShadowClock, SHADOW, lensDepthFirst, lensDepthFirstCandidate, provesFillBound } from '../client/src/render/quality.js';
 import { createScreenFx } from '../client/src/render/screenFx.js';
 import { createShadowRig, SHADOW_EXTENT } from '../client/src/render/shadowRig.js';
 import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/src/render/lightPool.js';
@@ -537,6 +537,10 @@ function fakeRenderer(world, maxTextureSize = 8192) {
     log,
     compiled,
     capabilities: { maxTextureSize },
+    opaqueSort: null,
+    setOpaqueSort(fn) {
+      this.opaqueSort = fn;
+    },
     setRenderTarget(target) {
       current = target;
     },
@@ -547,7 +551,7 @@ function fakeRenderer(world, maxTextureSize = 8192) {
     render(object, camera) {
       if (object === world && world.__throw) throw new Error('draw failed');
       const material = object === world ? null : object.material;
-      log.push({ object, camera: camera.clone(), target: current, material, uniforms: material ? snap(material.uniforms) : null, autoUpdate: object.matrixWorldAutoUpdate, override: object.isScene ? object.overrideMaterial : undefined });
+      log.push({ object, camera: camera.clone(), target: current, material, uniforms: material ? snap(material.uniforms) : null, autoUpdate: object.matrixWorldAutoUpdate, override: object.isScene ? object.overrideMaterial : undefined, sort: this.opaqueSort });
       info.render.calls += object === world ? 40 : 1;
       info.render.triangles += object === world ? 9000 : 1;
     },
@@ -662,6 +666,9 @@ test('scope lens occluders: library materials that keep three\'s vertex position
   assert.equal(isLensOccluder(libraryMesh()), true, 'a world surface');
   assert.equal(isLensOccluder(libraryMesh({}, { kind: 'finish' }, THREE.InstancedMesh)), true, 'an instanced prop finish');
   assert.equal(isLensOccluder(libraryMesh({ side: THREE.DoubleSide })), true, 'double sided: its front faces are in the picture too');
+  // A clone carries its source's flag, false included (Material.copy deep-copies userData after the constructor).
+  assert.equal(isLensOccluder(new THREE.Mesh(new THREE.BoxGeometry(), libraryMesh({}, { kind: 'finish', sway: true }).material.clone())), false, 'a clone of a sway finish stays out');
+  assert.equal(isLensOccluder(new THREE.Mesh(new THREE.BoxGeometry(), libraryMesh({ onBeforeCompile() {} }).material.clone())), false, 'a clone of a glass-hook material stays out');
   const clone = libraryMesh().material.clone();
   assert.equal(isLensOccluder(new THREE.Mesh(new THREE.BoxGeometry(), clone)), true, 'a clone keeps it (the environment\'s prop finishes)');
   assert.equal(LENS_OCCLUDER_LAYER, 31);
@@ -685,8 +692,15 @@ test('scope lens occluders: library materials that keep three\'s vertex position
     'a line': new THREE.Line(new THREE.BufferGeometry(), libraryMesh().material),
     'not a mesh': new THREE.Object3D(),
     'nothing at all': null,
+    'pushed back by a polygon offset of its own (the depth pass would replace it)': libraryMesh({ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    'a depth test other than less (or equal)': libraryMesh({ depthFunc: THREE.GreaterEqualDepth }),
+    'clipping planes': libraryMesh({ clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)] }),
+    'stencil writes': libraryMesh({ stencilWrite: true }),
   };
   for (const [what, o] of Object.entries(no)) assert.equal(isLensOccluder(o), false, what);
+  // Pulled forward (decal style) is fine: the depth pass then lies behind the picture's surface.
+  assert.equal(isLensOccluder(libraryMesh({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })), true, 'a negative offset');
+  assert.equal(isLensOccluder(libraryMesh({ depthFunc: THREE.LessDepth })), true, 'a strict less test');
   // A module that patches a library material to discard (the soldier's dissolve) does not inherit the claim.
   const kit = createKitMaterials({ materials: { getFinish: () => libraryMesh({}, { kind: 'finish' }).material } }).create();
   assert.equal(isLensOccluder(new THREE.Mesh(new THREE.BoxGeometry(), kit)), false, 'the kit material');
@@ -698,7 +712,12 @@ test('scope lens pass: depth first on presets that ask for it: the occluders dep
   const crates = libraryMesh({}, { kind: 'finish' }, THREE.InstancedMesh);
   const plain = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
   const glass = libraryMesh({ transparent: true, opacity: 0.2, depthWrite: false });
-  world.add(wall, crates, plain, glass);
+  const spot = new THREE.SpotLight();
+  const elsewhere = libraryMesh();
+  elsewhere.layers.set(3);
+  const hiddenLight = new THREE.PointLight();
+  hiddenLight.layers.set(3);
+  world.add(wall, crates, plain, glass, spot, elsewhere, hiddenLight);
   const renderer = fakeRenderer(world);
   const sceneTarget = new THREE.WebGLRenderTarget(1366, 657, { type: THREE.HalfFloatType });
   const lensPass = createScopeLens(renderer, sceneTarget);
@@ -718,7 +737,14 @@ test('scope lens pass: depth first on presets that ask for it: the occluders dep
   assert.equal(depth.camera.layers.mask, bit, 'the depth pass sees the occluders alone');
   const d = depth.override;
   assert.ok(d && d.colorWrite === false && d.depthWrite === true && d.depthTest === true, 'depth only');
-  assert.ok(d.polygonOffset && d.polygonOffsetFactor > 0 && d.polygonOffsetUnits > 0, 'pushed back a hair: the shaded surface always passes against its own depth');
+  assert.ok(d.polygonOffset && d.polygonOffsetFactor > 0 && d.polygonOffsetUnits >= 4, 'pushed back a few depth steps: the shaded surface passes against its own depth even if the two programs round apart');
+  // Sorted by mesh kind (one override program switch per kind, not per draw), then front to back.
+  assert.equal(typeof depth.sort, 'function', 'the depth pass has its own order');
+  const item = (id, z, kind) => ({ id, z, object: kind === 0 ? { isInstancedMesh: false } : { isInstancedMesh: true, instanceColor: kind === 2 ? {} : null } });
+  const items = [item(1, 5, 2), item(2, 9, 0), item(3, 1, 1), item(4, 2, 0), item(5, 3, 1), item(6, 0, 2)];
+  assert.deepEqual([...items].sort(depth.sort).map((it) => it.id), [4, 2, 3, 5, 6, 1]);
+  assert.equal(picture.sort, null, "the picture keeps three's own order");
+  assert.equal(renderer.opaqueSort, null, 'and the sort is put back');
   assert.equal(d.side, THREE.FrontSide);
   assert.equal(depth.autoUpdate, false, 'no matrix walk in either pass');
   assert.equal(picture.override, null, 'the picture is drawn with every object\'s own material');
@@ -726,6 +752,9 @@ test('scope lens pass: depth first on presets that ask for it: the occluders dep
   assert.equal(picture.autoUpdate, false);
   for (const o of [wall, crates]) assert.ok(o.layers.isEnabled(LENS_OCCLUDER_LAYER) && o.layers.isEnabled(0), o.material.name || o.type);
   for (const o of [plain, glass]) assert.equal(o.layers.isEnabled(LENS_OCCLUDER_LAYER), false);
+  assert.ok(spot.layers.isEnabled(LENS_OCCLUDER_LAYER), "the depth pass sees the picture's lights: no light-state churn");
+  assert.equal(elsewhere.layers.isEnabled(LENS_OCCLUDER_LAYER), false, 'an occluder the picture camera does not draw never occludes the lens');
+  assert.equal(hiddenLight.layers.isEnabled(LENS_OCCLUDER_LAYER), false, 'nor does the depth pass count a light the picture does not');
   assert.equal(world.overrideMaterial, null);
   assert.equal(world.matrixWorldAutoUpdate, true);
 
@@ -744,8 +773,50 @@ test('scope lens pass: depth first on presets that ask for it: the occluders dep
   world.__throw = true;
   assert.throws(() => lensPass.render(world, camera, lens, view), /draw failed/);
   assert.equal(world.overrideMaterial, null);
+  assert.equal(renderer.opaqueSort, null, 'the sort too');
   assert.equal(world.matrixWorldAutoUpdate, true);
   lensPass.dispose();
+});
+
+test('scope lens: depth first where the lens fill dominates: full-resolution presets, GPUs auto would not rate high, discrete GPUs once proven fill-bound, never tile-based GPUs', () => {
+  const hd4000 = 'ANGLE (Intel, Intel(R) HD Graphics 4000 Direct3D11 vs_5_0 ps_5_0, D3D11)';
+  const geforce = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)';
+  const tiles = ['Apple M1', 'Apple GPU', 'Adreno (TM) 650', 'Mali-G78', 'PowerVR Rogue GE8320'];
+  for (const q of ['high', 'ultra']) {
+    assert.equal(lensDepthFirst(q, hd4000), true, `HD 4000 on ${q}: the measured, fill-bound class`);
+    assert.equal(lensDepthFirst(q, ''), true, `an unknown GPU on ${q}`);
+    assert.equal(lensDepthFirst(q, 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11)'), true, `strong integrated on ${q}`);
+    assert.equal(lensDepthFirst(q, geforce), false, `discrete on ${q}: main's lens path until the governor proves it fill-bound`);
+    assert.equal(lensDepthFirst(q, geforce, true), true, `discrete on ${q}, fill-bound`);
+    for (const t of tiles) {
+      assert.equal(lensDepthFirst(q, t, true), false, `${t}: hidden-surface removal in hardware`);
+      assert.equal(lensDepthFirstCandidate(q, t), false, `${t}: nothing to precompile`);
+    }
+    assert.equal(lensDepthFirstCandidate(q, geforce), true, `discrete on ${q}: compiled ahead, so the latch never compiles in a scoped frame`);
+  }
+  for (const q of ['low', 'medium', 'nonsense', undefined]) {
+    for (const gpu of [hd4000, geforce, '']) {
+      assert.equal(lensDepthFirst(q, gpu, true), false, `${q} / ${gpu}`);
+      assert.equal(lensDepthFirstCandidate(q, gpu), false, `${q} / ${gpu}: nothing to precompile`);
+    }
+  }
+});
+
+test('fill-bound evidence: auto, the governor holding the ratio below its cap, no trial running', () => {
+  assert.equal(provesFillBound(true, 0.9, 1, null), true);
+  assert.equal(provesFillBound(false, 0.9, 1, null), false, 'a forced preset has no governor');
+  assert.equal(provesFillBound(true, 1, 1, null), false, 'at the cap');
+  assert.equal(provesFillBound(true, 0.9, 1, 'down'), false, 'a step still on trial proves nothing yet');
+  assert.equal(provesFillBound(true, 0.9, 1, 'up'), false);
+  // A fill-bound GPU: the governor keeps its step down. A GPU limited elsewhere: the step is undone.
+  const fill = createGovernor();
+  fill.reset(1.5);
+  run(fill, 5, fillBound);
+  assert.equal(provesFillBound(true, fill.ratio, 1.5, fill.trial), true, `fill-bound: ratio ${fill.ratio}`);
+  const elsewhere = createGovernor();
+  elsewhere.reset(1.5);
+  run(elsewhere, 5, 30);
+  assert.equal(provesFillBound(true, elsewhere.ratio, 1.5, elsewhere.trial), false, `limited elsewhere: ratio ${elsewhere.ratio}`);
 });
 
 test('scope lens: depth first on the full-resolution presets only', () => {

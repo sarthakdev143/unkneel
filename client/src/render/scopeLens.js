@@ -11,8 +11,9 @@
 //
 // At 8x through a busy range most lens pixels are covered several times over, and every covering
 // fragment is shaded at full cost (finer mips than the hip view samples, all lights, shadows, IBL).
-// On the full-resolution presets the lens therefore draws its occluders depth-only first
-// (DETAIL.lensDepthFirst, isLensOccluder): the picture pass then shades each pixel about once.
+// Where that fill dominates (quality.js lensDepthFirst: full-resolution presets, on GPUs not rated
+// 'high' or proven fill-bound, never tile-based ones) the lens draws its occluders depth-only first
+// (isLensOccluder): the picture pass then shades each pixel about once.
 // Measured on an Intel HD 4000 at 1366x657, high: the lens's GPU time 9.3 -> 4.6 ms.
 //
 // Both masks and the composite are a quad at window depth 0:
@@ -71,7 +72,9 @@ export const LENS_OCCLUDER_LAYER = 31;
  * Whether the lens may draw `object` depth-only ahead of its picture (CONTRACT 9.4): a mesh whose
  * material declares `userData.lensOccluder` (its vertices are where three puts them and it never
  * discards; the material library sets it) and that is drawn opaque, front faces up, testing and
- * writing depth, with nothing that moves its surface. Skinned meshes never are (the soldiers dissolve).
+ * writing depth with a less (or equal) test, with nothing that moves its surface or drops its pixels.
+ * The depth pass replaces the material, so nothing it would lose may matter: a polygon offset pushing
+ * it back, clipping planes, stencil writes. Skinned meshes never are (the soldiers dissolve).
  * @param {THREE.Object3D|null|undefined} object
  */
 export function isLensOccluder(object) {
@@ -85,6 +88,10 @@ export function isLensOccluder(object) {
     !m.alphaHash &&
     m.depthTest &&
     m.depthWrite &&
+    (m.depthFunc === THREE.LessEqualDepth || m.depthFunc === THREE.LessDepth) &&
+    !(m.polygonOffset && (m.polygonOffsetFactor > 0 || m.polygonOffsetUnits > 0)) &&
+    !m.clippingPlanes?.length &&
+    !m.stencilWrite &&
     m.colorWrite &&
     m.side !== THREE.BackSide &&
     !m.wireframe &&
@@ -92,6 +99,14 @@ export function isLensOccluder(object) {
     m.allowOverride !== false
   );
 }
+
+/** The kind of mesh three keys the depth program on: plain, instanced, instanced with colours. */
+const meshKind = (it) => (it.object.isInstancedMesh ? (it.object.instanceColor ? 2 : 1) : 0);
+/**
+ * The depth pass's order: by mesh kind (the one override material changes program once per kind, not
+ * at every alternation), then front to back (the depth pass's own early-z), then three's id.
+ */
+const depthFirstSort = (a, b) => meshKind(a) - meshKind(b) || a.z - b.z || a.id - b.id;
 
 /**
  * The lens armed for the next render: `arm` (engine.setScopeLens) replaces whatever was armed,
@@ -202,9 +217,10 @@ export function createScopeLens(renderer, sceneTarget) {
     { tLens: { value: target.texture }, uCentre: { value: new THREE.Vector2() }, uRadius: { value: 0 }, uOrigin: { value: new THREE.Vector2() }, uSpan: { value: 1 }, uAmount: { value: 0 } },
     { premultiplied: true, name: 'engine-lens-composite' },
   );
-  // Depth first: the occluders' depth, pushed back a hair so each shaded surface still passes against
-  // its own (the two programs need not agree to the last bit); everything behind it is then never shaded.
-  const depthMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  // Depth first: the occluders' depth, pushed back a few depth steps so each shaded surface still
+  // passes against its own (nothing declares gl_Position invariant: the two programs may round apart
+  // by an ulp or two); everything behind it is then never shaded. At 100 m, 4 steps are about 5 cm.
+  const depthMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 });
   depthMaterial.name = 'engine-lens-depth';
   // One of each kind of occluder mesh, to compile the depth pass ahead of the first scope-in: plain,
   // instanced and instanced with colours, each with and without normals (three keys programs on that too).
@@ -217,24 +233,32 @@ export function createScopeLens(renderer, sceneTarget) {
     depthKinds.add(new THREE.Mesh(geometry, depthMaterial), new THREE.InstancedMesh(geometry, depthMaterial, 1), tinted);
   }
   for (const o of depthKinds.children) o.frustumCulled = false;
-  // The lights take the layer too: the depth pass then sees the scene's own lights, and three does not
-  // rebuild every lit material's program state each time the light set of a pass changes.
+  // Only what the picture camera sees takes the layer: an occluder it never draws must not occlude the
+  // lens. The lights take it too, the same ones the picture counts: the depth pass then sees the scene's
+  // own light set, and three does not rebuild every lit material's program state each time the light
+  // set of a pass changes.
+  const occluderBit = (1 << LENS_OCCLUDER_LAYER) >>> 0;
+  let pictureMask = 1;
   const markOccluder = (o) => {
-    if (o.isLight || isLensOccluder(o)) o.layers.enable(LENS_OCCLUDER_LAYER);
+    const seen = (o.layers.mask & pictureMask & ~occluderBit) !== 0;
+    if (seen && (o.isLight || isLensOccluder(o))) o.layers.enable(LENS_OCCLUDER_LAYER);
     else if (o.layers.isEnabled(LENS_OCCLUDER_LAYER)) o.layers.disable(LENS_OCCLUDER_LAYER);
   };
   const drawn = { calls: 0, triangles: 0 };
 
   /** The occluders (marked afresh: a fade can turn one transparent), depth only, from the lens camera. */
   function drawOccluderDepth(scene) {
-    scene.traverse(markOccluder);
     const mask = camera.layers.mask;
+    pictureMask = mask;
+    scene.traverse(markOccluder);
     const override = scene.overrideMaterial;
     camera.layers.set(LENS_OCCLUDER_LAYER);
     scene.overrideMaterial = depthMaterial;
+    renderer.setOpaqueSort(depthFirstSort);
     try {
       renderer.render(scene, camera);
     } finally {
+      renderer.setOpaqueSort(null);
       scene.overrideMaterial = override;
       camera.layers.mask = mask;
     }
