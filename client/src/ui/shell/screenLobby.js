@@ -130,12 +130,16 @@ export function createLobbyScreen(ctx, shell) {
   const side = h('aside.st-side.st-glass', { 'aria-label': 'Other players' }, [mates, h('header.st-side__head', null, [sideVs, sideName, sideCount]), sideList, switchBtn]);
   let sideSig = '';
 
+  /** The ping bars of the rows on the strip, by player id: patched in place (pings refresh every 2 s). */
+  const pingEls = new Map();
+  const pingTitle = (p) => (p.ping > 0 ? `${Math.round(p.ping)} ms` : '');
   /** @param {ReturnType<typeof sideRow>} r @param {any} p */
   function sideRowEl(r, p) {
     const badge = levelBadge();
     badge.update(r.level);
     badge.el.classList.add('st-side__badge');
-    const bars = r.bars === null ? null : h('span.st-ping', { data: { level: String(r.bars) }, title: p.ping > 0 ? `${Math.round(p.ping)} ms` : '' }, [h('i'), h('i'), h('i'), h('i')]);
+    const bars = r.bars === null ? null : h('span.st-ping', { data: { level: String(r.bars) }, title: pingTitle(p) }, [h('i'), h('i'), h('i'), h('i')]);
+    if (bars) pingEls.set(r.id, bars);
     const kick = r.kick ? h('button.st-side__kick', { type: 'button', title: `Remove ${r.name}`, 'aria-label': `Remove ${r.name}`, data: { sound: 'back' }, onclick: () => emit(EV.UI_KICK, { id: r.id }) }, [icon('close')]) : null;
     return h(`li.st-side__row${r.bot ? '.is-bot' : ''}`, null, [
       r.bot ? h('span.st-side__bot', { text: 'Bot' }) : badge.el,
@@ -221,6 +225,7 @@ export function createLobbyScreen(ctx, shell) {
 
   // ----------------------------------------------------------------- cta ---
   const meter = h('span.st-meter', { 'aria-hidden': 'true' });
+  let meterSig = null;
   const status = h('span.st-cta__status');
   const setupLabel = h('span');
   const setupBtn = h('button.st-btn.st-btn--ghost', { type: 'button', data: { sound: 'confirm' }, onclick: () => toggleDrawer() }, [icon('gear'), setupLabel]);
@@ -366,14 +371,27 @@ export function createLobbyScreen(ctx, shell) {
     setClass(side, 'is-empty', strip.empty);
     const mateRows = extra.map((p) => sideRow(p, { you, host }));
     const rows = others.map((p) => sideRow(p, { you, host }));
-    const rowSig = (r) => `${r.id}:${r.name}:${r.host ? 1 : 0}:${r.bot ? 1 : 0}:${r.level}:${r.ready ? 1 : 0}:${r.bars}:${r.kick ? 1 : 0}`;
+    // Rows rebuild only when something but the ping changed (a rebuild drops a kick button's focus
+    // and hover); the ping bars are patched in place.
+    const rowSig = (r) => `${r.id}:${r.name}:${r.host ? 1 : 0}:${r.bot ? 1 : 0}:${r.level}:${r.ready ? 1 : 0}:${r.bars === null ? '-' : '+'}:${r.kick ? 1 : 0}`;
     const sig = `${strip.open}|${mateRows.map(rowSig).join(',')}|${rows.map(rowSig).join(',')}`;
     if (sig !== sideSig) {
       sideSig = sig;
+      pingEls.clear();
       matesList.replaceChildren(...mateRows.map((r, i) => sideRowEl(r, extra[i])));
       sideList.replaceChildren(...rows.map((r, i) => sideRowEl(r, others[i])));
       for (let i = 0; i < strip.open; i++) sideList.append(h('li.st-side__row.is-open', null, [h('span.st-side__open', { text: 'Open slot' })]));
     }
+    const patchPing = (r, p) => {
+      const bars = pingEls.get(r.id);
+      if (!bars) return;
+      const level = String(r.bars);
+      if (bars.dataset.level !== level) bars.dataset.level = level;
+      const title = pingTitle(p);
+      if (bars.title !== title) bars.title = title;
+    };
+    mateRows.forEach((r, i) => patchPing(r, extra[i]));
+    rows.forEach((r, i) => patchPing(r, others[i]));
     switchTeam = strip.switchTeam;
     setText(switchLabel, strip.switchLabel);
     setClass(switchBtn, 'is-hidden', !strip.canSwitch);
@@ -381,7 +399,11 @@ export function createLobbyScreen(ctx, shell) {
     // readiness
     const humans = room.players.filter((p) => !p.isBot && !p.isHost);
     const readyCount = humans.filter((p) => p.ready).length;
-    meter.replaceChildren(...humans.map((p) => h(`i${p.ready ? '.on' : ''}`)));
+    const meterNow = humans.map((p) => (p.ready ? 1 : 0)).join('');
+    if (meterNow !== meterSig) {
+      meterSig = meterNow;
+      meter.replaceChildren(...humans.map((p) => h(`i${p.ready ? '.on' : ''}`)));
+    }
     setClass(meter, 'is-hidden', humans.length === 0);
     meReady = !!me?.ready;
     const hostName = ctx.game.getPlayerName(room.hostId) || 'the host';

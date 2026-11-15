@@ -263,7 +263,7 @@ test('plates: one per soldier at its anchor; off when its anchor is missing or b
     assert.equal(off(vik), true, 'no anchor (not standing yet)');
     // A plate the list drops goes; clear empties the layer.
     plates.set([{ id: 2, name: 'Mira' }]);
-    assert.equal(plateOf(dom, plates.el, 'Vik'), undefined);
+    assert.ok(plateOf(dom, plates.el, 'Vik') === undefined);
     plates.clear();
     assert.equal(plates.el.children.length, 0);
   });
@@ -462,7 +462,7 @@ async function lobbyScreen(dom, { host = true, phase = 'lobby' } = {}) {
     },
   };
   const screen = createLobbyScreen(ctx, { openPanel() {}, toast() {} });
-  return { screen, room: r, sent, find: (cls) => dom.byClass(screen.el, cls) };
+  return { screen, room: r, sent, events, roomState: () => events.emit(EV.ROOM_STATE, r), find: (cls) => dom.byClass(screen.el, cls) };
 }
 
 /** A browser-ish global scope for a screen: window, location, the keyboard. */
@@ -489,7 +489,7 @@ test('lobby keys: the strip, the menu and the call to action are arrow groups; t
       assert.equal(lists.length, 2, 'your team and the other side');
       for (const list of lists) assert.equal(list.dataset.nav, 'v');
       assert.equal('autofocus' in l.find('st-btn--primary').dataset, false, 'Enter is chat, never START');
-      assert.equal(dom.document.activeElement, null, 'showing the lobby moves no focus');
+      assert.ok(dom.document.activeElement === null, 'showing the lobby moves no focus');
       l.screen.hide();
       l.screen.dispose();
     }),
@@ -512,14 +512,14 @@ test('lobby drawer: closed it is inert; open, the strip and the menu are, and th
         assert.ok(inside(dom.document.activeElement, drawer), `${host ? 'host' : 'guest'}: the focus goes into the drawer`);
         l.find('st-drawer__close').fire('click');
         assert.equal(drawer.inert, true);
-        assert.equal(dom.document.activeElement, setup, 'and back to the button that opened it');
+        assert.ok(dom.document.activeElement === setup, 'and back to the button that opened it');
         // Left with the drawer open (a match started): showing again closes it without a focus jump.
         setup.fire('click');
         l.screen.hide();
         dom.document.activeElement = null;
         l.screen.show();
         assert.equal(drawer.inert, true);
-        assert.equal(dom.document.activeElement, null, 'the drawer reset on show moves nothing');
+        assert.ok(dom.document.activeElement === null, 'the drawer reset on show moves nothing');
         l.screen.hide();
         l.screen.dispose();
       }
@@ -566,6 +566,35 @@ test('lobby setup while the room ends a match: the host\'s controls are locked, 
       for (const c of setupControls(dom, drawer)) assert.equal(c.disabled, true, 'updateSettings is lobby-only: no edit the server refuses');
       assert.equal(dom.textOf(l.find('st-btn--ghost')), 'Match rules');
       assert.match(dom.textOf(dom.byClass(drawer, 'st-drawer__ending')), /Match ending.*wrapping up/);
+      l.screen.hide();
+      l.screen.dispose();
+    }),
+  );
+});
+
+test('lobby strip: a ping change patches the bars in place (no rebuild: a focused kick keeps its focus); the ready meter only rebuilds on a ready change', domOpts, async () => {
+  await withPage(() =>
+    withDom(async (dom) => {
+      const l = await lobbyScreen(dom);
+      l.room.players.push(human(4, 'Rook', TEAM.BRAVO, { ping: 40 }));
+      l.screen.show();
+      const list = l.find('st-side').children.find((c) => c.classList.contains('st-side__list'));
+      const rook = list.children.find((row) => dom.textOf(row).includes('Rook'));
+      const bars = dom.byClass(rook, 'st-ping');
+      assert.equal(bars.dataset.level, '4');
+      const meter = l.find('st-meter');
+      const ticks = meter.children.slice();
+      l.room.players[3] = { ...l.room.players[3], ping: 200 };
+      l.roomState();
+      const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+      assert.ok(list.children.find((row) => dom.textOf(row).includes('Rook')) === rook, 'the same row');
+      assert.equal(bars.dataset.level, '1', 'its bars patched');
+      assert.equal(bars.title, '200 ms', 'and its tooltip (the property: in a browser it is the attribute)');
+      assert.ok(same(meter.children, ticks), 'nobody\'s readiness changed: the meter is not rebuilt');
+      l.room.players[3] = { ...l.room.players[3], ready: true };
+      l.roomState();
+      assert.ok(!same(meter.children, ticks));
+      assert.equal(meter.children.filter((i) => i.classList.contains('on')).length, 1);
       l.screen.hide();
       l.screen.dispose();
     }),
