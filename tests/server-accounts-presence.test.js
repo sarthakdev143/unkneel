@@ -218,8 +218,13 @@ test('ready: setReady shows in roomState, is allowed in POST, and is cleared whe
   h.drain();
   assert.equal(rowOf(h, b).ready, false, 'cleared when the match starts');
   h.run(PREROUND_MS / 1000 + 0.3);
+  // During a live match a ready changes nothing and says nothing (m5: it can only be a raced press).
+  for (const c of h.clients) c.order.length = 0;
   b.send(C2S.SET_READY, { ready: true });
-  assert.equal(b.conn.errors.at(-1).code, ERR.NOT_ALLOWED, 'not during a live match');
+  h.drain();
+  assert.deepEqual(b.conn.errors, [], 'no error during a live match');
+  assert.ok(!a.order.includes(S2C.ROOM_STATE) && !b.order.includes(S2C.ROOM_STATE), 'and no roomState');
+  assert.equal(rowOf(h, b).ready, false, 'not ready');
   endMatch(h);
   b.send(C2S.SET_READY, { ready: true });
   h.drain();
@@ -349,9 +354,33 @@ test('sit out L2: a Cancel that races the restart is ignored quietly: no error, 
   host.send(C2S.PLAY_AGAIN, { name: 'Host' });
   h.drain();
   assert.equal(h.match.players.has(other.id), true, 'in the next match as well');
-  // A ready (true) during a running match is still refused.
-  other.send(C2S.SET_READY, { ready: true });
-  assert.equal(other.conn.errors.at(-1).code, ERR.NOT_ALLOWED);
+});
+
+test('ready m5: a READY UP that races the host\'s start is ignored quietly too: no error, no roomState, and the member plays', async () => {
+  const t = await testAccounts();
+  const h = createHarness({ humans: 2, accounts: t.accounts, start: false });
+  const [host, member] = h.clients;
+  // Private room: the host starts just as the member's READY UP is on its way.
+  host.send(C2S.START_MATCH);
+  h.drain();
+  assert.equal(h.match.phase, PHASE.LOADING);
+  for (const c of h.clients) c.order.length = 0;
+  member.send(C2S.SET_READY, { ready: true });
+  h.drain();
+  assert.deepEqual(member.conn.errors, [], 'no "Ready works in the lobby" toast');
+  assert.ok(!host.order.includes(S2C.ROOM_STATE) && !member.order.includes(S2C.ROOM_STATE), 'nothing changed, nothing sent');
+  assert.equal(rowOf(h, member).ready, false);
+  assert.equal(h.match.players.has(member.id), true, 'they are in the match');
+  // The same on a private end screen racing the host's PLAY AGAIN.
+  for (const c of h.clients) c.send(C2S.LOADED);
+  h.drain();
+  endMatch(h);
+  host.send(C2S.PLAY_AGAIN, { name: 'Host' });
+  h.drain();
+  member.send(C2S.SET_READY, { ready: true });
+  h.drain();
+  assert.deepEqual(member.conn.errors, []);
+  assert.equal(h.match.players.has(member.id), true);
 });
 
 test('sit out L3: a host who cancelled and then starts from the public end screen plays the match it starts', () => {

@@ -337,10 +337,10 @@ export class Room {
     const record = this.players.get(id);
     if (!record) return fail(ERR.NOT_IN_ROOM);
     const onEndScreen = this.phase === 'match' && this.match && this.match.phase === PHASE.POST;
-    // A Cancel (not ready) that raced a restart: the player is simply in the next match (or already
-    // sitting it out). Nothing to change, nothing to send, no error toast (L2).
-    if (!ready && this.phase !== 'lobby' && !onEndScreen) return null;
-    if (this.phase !== 'lobby' && !onEndScreen) return fail(ERR.NOT_ALLOWED, 'Ready works in the lobby and on the end screen.');
+    // While a match loads or plays, a ready / not ready can only have raced the start (a Cancel on the
+    // end screen, L2; a READY UP in a private room, m5): the player is simply in that match, or already
+    // sits it out. Nothing to change, nothing to send, no error toast.
+    if (this.phase !== 'lobby' && !onEndScreen) return null;
     record.ready = !!ready;
     if (onEndScreen && this.settings.isPublic) record.sitOutNext = !ready;
     this.broadcastState();
