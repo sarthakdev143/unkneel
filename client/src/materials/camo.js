@@ -155,13 +155,18 @@ export const CAMO_FRAG_PARS = /* glsl */ `
 			col = mix( col, blCamoC2, blCamoStep( 0.585, o1.y * 0.6 + o2.y * 0.4, aa ) );
 			col = mix( col, blCamoC3, blCamoStep( 0.648, o2.z * 0.62 + o1.z * 0.38, aa * 1.4 ) );
 		} else if ( kind < 2.5 ) {
-			// Digital: blotches built of square pixels (8 to a pattern unit).
-			vec3 q = ( floor( p * 8.0 ) + 0.5 ) * 0.125;
+			// Digital: blotches built of square pixels (8 to a pattern unit). As those pixels shrink
+			// from about four screen pixels to under two they melt into the smooth blotches they are
+			// cut from (the same field), whose edges soften over the footprint: pixel edges that small
+			// cannot be seen, only crawl as the gun moves.
+			float melt = smoothstep( 0.05, 0.11, fp );
+			vec3 q = mix( ( floor( p * 8.0 ) + 0.5 ) * 0.125, p, melt );
+			float da = max( aa * 1.8 * melt, 1e-4 );
 			vec3 o1 = blCamoNoise( q );
 			vec3 o2 = blCamoNoise( q * 2.31 + 5.7 );
-			col = mix( col, blCamoC1, step( 0.525, o1.x * 0.6 + o2.x * 0.4 ) );
-			col = mix( col, blCamoC2, step( 0.58, o1.y * 0.55 + o2.y * 0.45 ) );
-			col = mix( col, blCamoC3, step( 0.642, o2.z * 0.6 + o1.z * 0.4 ) );
+			col = mix( col, blCamoC1, blCamoStep( 0.525, o1.x * 0.6 + o2.x * 0.4, da ) );
+			col = mix( col, blCamoC2, blCamoStep( 0.58, o1.y * 0.55 + o2.y * 0.45, da ) );
+			col = mix( col, blCamoC3, blCamoStep( 0.642, o2.z * 0.6 + o1.z * 0.4, da ) );
 		} else if ( kind < 3.5 ) {
 			// Tiger: broad soft patches of the second colour, and over them narrow dark strokes that
 			// run along the barrel (object Z) on every face and taper at both ends, with brushed,
