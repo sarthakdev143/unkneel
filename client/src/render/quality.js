@@ -103,6 +103,38 @@ export function provesFillBound(auto, ratio, cap, trial) {
 
 export { createGovernor, PIXEL_RATIO_MIN } from './governor.js';
 
+/** Auto quality: a preset whose frames stay above this at the lowest pixel ratio for PRESET_STEP_SECONDS steps down. */
+export const PRESET_STEP_MS = 24;
+export const PRESET_STEP_SECONDS = 4;
+/** The app states whose frames count toward that step: play, never a menu or a stage screen. */
+const PRESET_STEP_STATES = new Set(['preround', 'live']);
+
+/**
+ * Auto quality's one-way preset step down (it never steps back up, so it is for the session).
+ * Only gameplay frames count: the menu, the lobby and the end screen draw the stage (its depth of
+ * field, six close soldiers) at a cost a match never pays, and a few seconds there must not lower
+ * the preset for every match after. Time in another state also ends a run.
+ */
+export function createPresetStep() {
+  let over = 0;
+  return {
+    /**
+     * @param {number} dt seconds @param {string} state the app state @param {boolean} atFloor the
+     * governor's pixel ratio is at its floor @param {number} frameMs its smoothed frame time
+     * @returns {boolean} step the preset down now
+     */
+    update(dt, state, atFloor, frameMs) {
+      over = PRESET_STEP_STATES.has(state) && atFloor && frameMs > PRESET_STEP_MS ? over + dt : 0;
+      if (over < PRESET_STEP_SECONDS) return false;
+      over = 0;
+      return true;
+    },
+    reset() {
+      over = 0;
+    },
+  };
+}
+
 /** What the shadow clock makes of a frame: no refresh due, refresh, or due but held back by a scope lens. */
 export const SHADOW = Object.freeze({ IDLE: 0, REFRESH: 1, HELD: 2 });
 

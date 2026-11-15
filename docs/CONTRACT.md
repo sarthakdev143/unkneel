@@ -4248,7 +4248,11 @@ setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
 `QualityParams` per preset (`engine` exports `QUALITY`; `auto` picks one from the GPU string —
 software renderers and unknown GPUs → `low`, integrated → `medium`, else `high` — then scales
 `pixelRatio` between 0.6 and `pixelRatioMax` to hold the frame time under 16.7 ms: down 10% after
-2 s above 20 ms, up 5% after 5 s under 12 ms):
+2 s above 20 ms, up 5% after 5 s under 12 ms, in every state but a world build; at the floor,
+frames above 24 ms for 4 s step the preset down one level, never back up (`createPresetStep`,
+`render/quality.js`), and only `preround` / `live` frames count: the menu, lobby and post-match
+draw the stage, its depth of field (kept on every preset) and close soldiers, a cost no match
+pays):
 
 | Param | low | medium | high | ultra |
 |---|---|---|---|---|

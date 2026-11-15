@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { DEFAULT_LIGHTING } from '../../../shared/maps/builder.js';
-import { QUALITY, DETAIL, QUALITY_PRESETS, SHADOW, classifyGpu, createGovernor, createShadowClock, lensDepthFirst, lensDepthFirstCandidate, pixelRatioCap, provesFillBound, sharpenFor } from './quality.js';
+import { QUALITY, DETAIL, QUALITY_PRESETS, SHADOW, classifyGpu, createGovernor, createPresetStep, createShadowClock, lensDepthFirst, lensDepthFirstCandidate, pixelRatioCap, provesFillBound, sharpenFor } from './quality.js';
 import { createSky } from './sky.js';
 import { createShadowRig } from './shadowRig.js';
 import { createLightPool } from './lightPool.js';
@@ -34,9 +34,6 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 /** Frames of a fresh world or preset say nothing about steady load: the governor waits this long. */
 const GOVERNOR_GRACE_SECONDS = 3;
 const DPR_POLL_SECONDS = 1;
-/** Auto quality: a preset whose frames stay above this at the lowest pixel ratio for PRESET_STEP_SECONDS steps down. */
-const PRESET_STEP_MS = 24;
-const PRESET_STEP_SECONDS = 4;
 /**
  * Fraction of direct sun that reaches shadowed surfaces: a stand-in for the
  * first bounce off sunlit ground and walls. It warms the sky-blue fill toward
@@ -69,8 +66,8 @@ export function createEngine() {
   let lastDpr = 1;
   let gpuName = '';
   let disposed = false;
-  /** Seconds spent at the pixel-ratio floor while still over budget (auto preset step-down). */
-  let overBudget = 0;
+  /** Time spent at the pixel-ratio floor while still over budget, in play (auto preset step-down). */
+  const presetStep = createPresetStep();
   /** The pixel-ratio cap applyPixelRatio last computed (the governor's ceiling). */
   let pixelCap = 1;
   /**
@@ -407,15 +404,14 @@ export function createEngine() {
         const building = frame?.state === 'loading' || ctx.app?.getLoadedMapId?.() === null;
         if (building) {
           governor.pause(GOVERNOR_GRACE_SECONDS);
-          overBudget = 0;
+          presetStep.reset();
         } else {
           if (governor.update(dt)) applyPixelRatio();
           if (!fillBound && provesFillBound(auto, governor.ratio, pixelCap, governor.trial)) fillBound = true;
-          // The pixel ratio is at its floor and frames are still slow: only a
-          // cheaper preset helps. Step down one level (auto only, never up).
-          overBudget = governor.atFloor && governor.frameMs > PRESET_STEP_MS ? overBudget + dt : 0;
-          if (overBudget >= PRESET_STEP_SECONDS && presetName !== QUALITY_PRESETS[0]) {
-            overBudget = 0;
+          // The pixel ratio is at its floor and frames are still slow: only a cheaper preset
+          // helps. Step down one level (auto only, never up), on gameplay frames only: the
+          // stage screens' cost (depth of field, close soldiers) is not a match's.
+          if (presetStep.update(dt, frame?.state, governor.atFloor, governor.frameMs) && presetName !== QUALITY_PRESETS[0]) {
             presetName = QUALITY_PRESETS[Math.max(0, QUALITY_PRESETS.indexOf(presetName) - 1)];
             applyQuality(true);
           }

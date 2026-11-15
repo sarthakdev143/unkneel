@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { MAP_ACTIVE_LIGHTS } from '../shared/constants.js';
-import { QUALITY, DETAIL, classifyGpu, createGovernor, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor, createShadowClock, SHADOW, lensDepthFirst, lensDepthFirstCandidate, provesFillBound } from '../client/src/render/quality.js';
+import { QUALITY, DETAIL, classifyGpu, createGovernor, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor, createShadowClock, SHADOW, lensDepthFirst, lensDepthFirstCandidate, provesFillBound, createPresetStep, PRESET_STEP_MS, PRESET_STEP_SECONDS } from '../client/src/render/quality.js';
 import { createScreenFx } from '../client/src/render/screenFx.js';
 import { createShadowRig, SHADOW_EXTENT } from '../client/src/render/shadowRig.js';
 import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/src/render/lightPool.js';
@@ -72,6 +72,28 @@ test('auto: software, unknown and weak integrated GPUs are low, strong integrate
     'ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)': 'high',
   };
   for (const [gpu, expected] of Object.entries(cases)) assert.equal(classifyGpu(gpu), expected, gpu || '(empty)');
+});
+
+test('auto quality: the one-way preset step counts gameplay frames only; the menu, lobby and end screen (the stage, its depth of field) never lower it', () => {
+  const dt = 0.03;
+  const steps = (step, state, seconds, atFloor = true, frameMs = 30) => {
+    let n = 0;
+    for (let t = 0; t < seconds - 1e-9; t += dt) if (step.update(dt, state, atFloor, frameMs)) n++;
+    return n;
+  };
+  assert.deepEqual([PRESET_STEP_MS, PRESET_STEP_SECONDS], [24, 4]);
+  for (const state of ['menu', 'lobby', 'postmatch', 'loading', 'disconnected']) assert.equal(steps(createPresetStep(), state, 30), 0, `${state}: slow frames at the floor never step the preset`);
+  for (const state of ['preround', 'live']) {
+    const step = createPresetStep();
+    assert.equal(steps(step, state, 3.9), 0, `${state}: not before 4 s`);
+    assert.equal(steps(step, state, 0.2), 1, `${state}: then one step`);
+    assert.equal(steps(step, state, 3.9), 0, 'and the count starts again');
+  }
+  assert.equal(steps(createPresetStep(), 'live', 10, false), 0, 'above the floor the pixel ratio adapts instead');
+  assert.equal(steps(createPresetStep(), 'live', 10, true, 24), 0, 'at the line is not over it');
+  // Time on a stage screen is not counted, and it breaks a run: 3 s, the lobby, 3 s is no step.
+  const step = createPresetStep();
+  assert.equal(steps(step, 'live', 3) + steps(step, 'postmatch', 5) + steps(step, 'lobby', 5) + steps(step, 'live', 3), 0);
 });
 
 test('governor: down 10% after 1.5 s above 20 ms, never below the floor', () => {
