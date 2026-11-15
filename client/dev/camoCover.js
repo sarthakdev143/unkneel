@@ -24,6 +24,7 @@ void main() {
   gl_Position = vec4( position.xy, 0.0, 1.0 );
 }`;
 
+// One program per pattern kind (BL_CAMO_KIND), as the finishes compile them.
 const fragmentShader = /* glsl */ `
 #define BL_CAMO
 ${CAMO_FRAG_PARS}
@@ -35,20 +36,17 @@ void main() {
 const renderer = new THREE.WebGLRenderer();
 renderer.setSize(SIZE, SIZE, false);
 const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.FloatType });
-const material = new THREE.ShaderMaterial({
-  uniforms: {
+const uniforms = {
     uAxis: { value: 0 },
     blCamo: { value: new THREE.Vector4() },
     blCamoC0: { value: new THREE.Vector3(1, 0, 0) },
     blCamoC1: { value: new THREE.Vector3(0, 1, 0) },
     blCamoC2: { value: new THREE.Vector3(0, 0, 1) },
     blCamoC3: { value: new THREE.Vector3(0, 0, 0) },
-  },
-  vertexShader,
-  fragmentShader,
-});
+};
+const materials = Object.fromEntries(CAMO_PATTERN_KINDS.map((kind) => [kind, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { BL_CAMO_KIND: camoKindIndex(kind) } })]));
 const scene = new THREE.Scene();
-const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), materials.woodland);
 quad.frustumCulled = false;
 scene.add(quad);
 const camera = new THREE.Camera();
@@ -58,9 +56,10 @@ const result = {};
 const lines = [];
 for (const kind of CAMO_PATTERN_KINDS) {
   const w = [0, 0, 0, 0];
+  quad.material = materials[kind];
   for (let axis = 0; axis < 3; axis++) {
-    material.uniforms.uAxis.value = axis;
-    material.uniforms.blCamo.value.set(camoKindIndex(kind), 1 / CAMO_KINDS[kind].size, 11.7, 23.1);
+    uniforms.uAxis.value = axis;
+    uniforms.blCamo.value.set(camoKindIndex(kind), 1 / CAMO_KINDS[kind].size, 11.7, 23.1);
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
     renderer.readRenderTargetPixels(target, 0, 0, SIZE, SIZE, pixels);

@@ -162,8 +162,10 @@ export function createMaterials(options = {}) {
   }
 
   function getFinish(finishId, opts = {}) {
-    // A camo is keyed by the camo it resolves to: an unknown id is stock, so the cache stays bounded.
-    const camo = typeof opts.camo === 'string' ? camoLook(opts.camo).id : '';
+    // A camo is keyed by the camo it resolves to; stock and unknown ids are the plain finish itself, so
+    // the cache stays bounded and a stock gun shares its materials (and programs) with everything else.
+    const look = typeof opts.camo === 'string' ? camoLook(opts.camo) : null;
+    const camo = look && look.kind > 0 ? look.id : '';
     const key = `f:${finishId}:${opts.tint ?? ''}:${opts.wear ?? ''}:${opts.roughness ?? ''}:${opts.intensity ?? ''}:${opts.sway ? 1 : 0}:${camo}`;
     let mat = cache.get(key);
     if (mat) return mat;

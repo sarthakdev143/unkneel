@@ -324,6 +324,15 @@ export function createStage(canvas, opts) {
   }
 
   const noop = () => {};
+  function precompile(object3d) {
+    let first = false;
+    for (let o = object3d; o; o = o.parent) if (o === viewScene) first = true;
+    try {
+      return renderer.compileAsync(object3d, first ? viewCamera : camera, first ? viewScene : scene).then(noop, noop);
+    } catch {
+      return Promise.resolve();
+    }
+  }
   /** What previews see as ctx.engine: the real objects, a working flash light, inert screen effects. */
   const engine = {
     renderer,
@@ -354,7 +363,9 @@ export function createStage(canvas, opts) {
     setQuality: noop,
     getQuality: () => ({ preset: opts.quality || 'high', auto: false, pixelRatio: renderer.getPixelRatio(), params: opts.qualityParams }),
     resize,
-    precompile: () => Promise.resolve(),
+    // With &lights=game, as the engine's: compile an object's programs ahead, for the first-person
+    // scene when it sits under it, else the world (the camo warm-up is measured this way).
+    precompile: opts.gameLights ? precompile : () => Promise.resolve(),
     getStats: () => stats,
     getMaxAnisotropy: () => renderer.capabilities.getMaxAnisotropy(),
     project(x, y, z, out) {

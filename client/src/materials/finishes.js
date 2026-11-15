@@ -155,8 +155,9 @@ export function createFinishStore(env) {
   /**
    * @param {string} idIn
    * @param {{tint?: number, wear?: number, roughness?: number, intensity?: number, sway?: boolean, camo?: string}} opts
-   *   camo: a camo id (shared/progression.js) makes the finish camo-capable (camo.js): the pattern
-   *   replaces its colour, the camo's mean becomes `color`; 'stock' or an unknown id draws the finish
+   *   camo: a camo id (shared/progression.js) draws that camo's pattern in place of the finish colour
+   *   (camo.js; one program per pattern kind) and makes its mean the `color`; 'stock' or an unknown id is
+   *   the plain finish, with no camo code at all
    */
   function create(idIn, opts) {
     const id = FINISHES[idIn] ? idIn : FALLBACK_FINISH;
@@ -197,7 +198,8 @@ export function createFinishStore(env) {
       point(mat, rec);
     } else {
       // A camo's look; a premium metal one also puts on its own polished, clean surface.
-      const camo = typeof opts.camo === 'string' ? camoLook(opts.camo) : null;
+      const look = typeof opts.camo === 'string' ? camoLook(opts.camo) : null;
+      const camo = look && look.kind > 0 ? look : null;
       const metal = camo?.surface || null;
       const wearAmount = metal ? metal.wear : Math.max(0, Math.min(1, opts.wear ?? 0.3)) * (f.wearScale ?? 1);
       const w = f.wear;
@@ -216,7 +218,7 @@ export function createFinishStore(env) {
           metalness: metal ? metal.metalness : f.metal,
           normalScale: new THREE.Vector2(f.normal, f.normal),
         },
-        { kind: 'finish', triplanar: true, sway, ...(camo ? { camo: true } : {}) },
+        { kind: 'finish', triplanar: true, sway, ...(camo ? { camo: camo.kind } : {}) },
         {
           blDetail: { value: new THREE.Vector4(1 / f.tile, f.tone, f.cavity, 0) },
           blWear: { value: new THREE.Vector4(wearAmount, 0, Math.min(1, (metal ? metal.wearRough : w.rough) / ROUGH_MEAN), metal ? 1 : w.metal) },

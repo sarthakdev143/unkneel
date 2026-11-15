@@ -17,6 +17,7 @@ import { createDriver, SCRIPTS } from '../client/src/view/dev/driver.js';
 import { createWeaponRig } from '../client/src/view/weaponRig.js';
 import { BULWARK_HINGE, BULWARK_OPEN } from '../client/src/view/tuning.js';
 import { frame, frameMul } from '../client/src/view/mathx.js';
+import { CAMO_WARMUP } from '../shared/progression.js';
 
 const skip = simStatus().weapons ? false : 'weapon sim is a placeholder';
 
@@ -655,4 +656,34 @@ test('camo: a new local camo rebuilds the held gun at its next draw, never mid-r
   assert.equal(now.length, 1, 'the old gun left the rig');
   assert.notEqual(now[0], first);
   assert.equal(now[0].visible, true, 'the new gun is drawn');
+});
+
+test('camo programs: with the first gun the view also precompiles one hidden gun per camo pattern kind (CAMO_WARMUP), the real rig build, once; they leave the rig once compiled', { skip }, async () => {
+  const { driver, vm, rig } = stage('kr7', 'idle');
+  const built = [];
+  const models = driver.ctx.weaponModels;
+  driver.ctx.weaponModels = { ...models, buildWeaponModel: (id, o) => (built.push(`${id}:${o && o.camo}`), null) };
+  const compiled = [];
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  driver.ctx.engine.precompile = (o) => {
+    compiled.push({ o, kids: o.children.length, inRig: rig.getObjectById(o.id) === o, visible: o.visible });
+    return o.name === 'viewmodel-camo-warmup' ? gate : Promise.resolve();
+  };
+  driver.stepTo(0.3, (dt, fr) => vm.update(dt, fr));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const warm = compiled.filter((c) => c.o.name === 'viewmodel-camo-warmup');
+  assert.equal(warm.length, 1, 'one warm-up, with the first gun');
+  assert.equal(warm[0].kids, CAMO_WARMUP.length, 'a gun per pattern kind');
+  assert.ok(warm[0].inRig, 'compiled where the guns are drawn: the first-person scene');
+  assert.equal(warm[0].visible, false, 'never drawn');
+  assert.deepEqual(built, ['kr7:stock', ...CAMO_WARMUP.map((c) => `kr7:${c}`)]);
+  for (const mesh of warm[0].o.children.flatMap((c) => c.children)) if (mesh.isMesh) assert.equal(mesh.receiveShadow, false, 'the flags of a real viewmodel gun');
+  release();
+  await gate;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(rig.getObjectByName('viewmodel-camo-warmup'), undefined, 'dropped once compiled');
+  driver.stepTo(2, (dt, fr) => vm.update(dt, fr));
+  assert.equal(compiled.filter((c) => c.o.name === 'viewmodel-camo-warmup').length, 1, 'never again');
+  vm.dispose();
 });

@@ -202,8 +202,8 @@ export class Kit {
   /**
    * @param {{id: string, kind: 'weapon'|'equipment', lod: 0|1, def?: object|null, finishes: {get: Function, lens: Function, reticle: Function}}} cfg
    *   A kit always builds the model's own colours; a camo is the built model with its `alloy` and
-   *   `polymer` finishes swapped (assemble's `camo`, models/weapons/index.js). Those two are built
-   *   camo-capable ('stock', materials/camo.js), so a camo shares their shader program.
+   *   `polymer` finishes swapped (assemble's `camo`, models/weapons/index.js) for camo materials, whose
+   *   programs are precompiled with the stock ones (CAMO_WARMUP: the view and the characters).
    */
   constructor(cfg) {
     this.id = cfg.id;
@@ -423,9 +423,7 @@ export class Kit {
       if (node.name) geo.translate(-node.at[0], -node.at[1], -node.at[2]);
       const geometry = geo.toBufferGeometry();
       const lens = bucket.finishId === '@lens';
-      // The coat and the polymer are camo-capable even in stock: a camo later is new uniforms on
-      // the same program (getFinish `camo`), never a shader compile in a match.
-      const material = lens ? this.finishes.lens() : this.finishes.get(bucket.finishId, bucket.camo ? { ...(bucket.opts || {}), camo: 'stock' } : bucket.opts);
+      const material = lens ? this.finishes.lens() : this.finishes.get(bucket.finishId, bucket.opts);
       const mesh = new THREE.Mesh(geometry, material);
       if (bucket.camo && !camo.has(material)) camo.set(material, { finishId: bucket.finishId, opts: bucket.opts, source: bucket.camo });
       mesh.name = `${node.name || 'body'}:${lens ? 'sight_glass' : bucket.finishId}`;

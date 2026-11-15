@@ -290,36 +290,37 @@ test('camo (local finishes): a crimson KR-7 swaps only its coated (alloy) and po
   assert.ok(far.length <= 2 && far.every((m) => m.material.color.getHex() === CAMO_TINTS.crimson), 'third person: the whole two-call gun');
 });
 
-test('camo (materials module): the stock gun\'s coat and polymer are already camo-capable, so a camo is the same program with other uniforms: equipping one mid-match compiles nothing; draw calls are equal; steel is untouched', { skip }, async () => {
+test('camo (materials module): a stock gun is exactly the plain finishes, with no camo code (zero cost over main); a camo swaps its coat and polymer for that camo\'s materials, on one program per pattern kind; draw calls are equal; steel is untouched', { skip }, async () => {
   const materials = createMaterials({ textureSize: 64, loaders: {} });
   await materials.init({ debug: { reportError() {}, registerCommand() {} } });
   const real = mod.createWeaponModels({ prewarm: false });
   await real.init({ materials, debug: { reportError: (s, e) => assert.fail(`${s}: ${e && e.message}`) } });
+  const camoKeys = new Set();
   for (const id of WEAPON_IDS) {
     for (const lod of [0, 1]) {
       const stock = meshesOf(real.buildWeaponModel(id, { lod }));
-      const camoCapable = stock.filter((m) => m.material.blFeatures?.camo);
-      assert.ok(camoCapable.length > 0, `${id}@${lod}: its coat / polymer are camo-capable`);
-      for (const m of camoCapable) assert.equal(m.material.blUniforms.blCamo.value.x, 0, 'stock draws its own finish');
-      const programs = new Set(stock.map((m) => `${m.material.type}|${m.material.customProgramCacheKey()}`));
+      for (const m of stock) assert.equal(m.material.blFeatures?.camo, undefined, `${id}@${lod}: ${m.material.name} carries no camo code`);
+      assert.ok(stock.some((m) => m.material.customProgramCacheKey?.() === 'bl:finish:t'), `${id}@${lod}: the plain finish program`);
       for (const camo of ['olive', 'arctic', 'ember', 'slate', 'apex']) {
         const look = meshesOf(real.buildWeaponModel(id, { lod, camo }));
         assert.equal(look.length, stock.length, `${id}@${lod} ${camo}: equal draw calls`);
+        let swapped = 0;
         for (let i = 0; i < look.length; i++) {
           const m = look[i].material;
-          assert.ok(programs.has(`${m.type}|${m.customProgramCacheKey()}`), `${id}@${lod} ${camo}: ${m.name} needs no new program`);
-          if (stock[i].material.blFeatures?.camo) {
-            assert.notEqual(m, stock[i].material);
-            assert.equal(m.blUniforms.blCamo.value.x, CAMO_PATTERN_KINDS.indexOf(UNLOCK_BY_ID[camo].pattern) + 1, `${camo} draws its pattern`);
-            assert.equal(m.normalMap, stock[i].material.normalMap, 'the same detail maps');
-          } else {
-            assert.equal(m, stock[i].material, `${id}@${lod} ${camo}: ${m.name} is not camo'd`);
-          }
+          if (m === stock[i].material) continue;
+          swapped++;
+          const kind = CAMO_PATTERN_KINDS.indexOf(UNLOCK_BY_ID[camo].pattern) + 1;
+          assert.equal(m.blFeatures.camo, kind, `${camo} draws its pattern`);
+          assert.equal(m.customProgramCacheKey(), `bl:finish:tk${kind}`);
+          assert.equal(m.normalMap, stock[i].material.normalMap, 'the same detail maps');
+          camoKeys.add(m.customProgramCacheKey());
         }
+        assert.ok(swapped > 0, `${id}@${lod} ${camo}: the coat and polymer take it`);
       }
     }
   }
-  const p9 = meshesOf(real.buildWeaponModel('p9'));
+  assert.equal(camoKeys.size, 5, 'five camos of five kinds: five programs, whatever the weapon');
+  const p9 = meshesOf(real.buildWeaponModel('p9', { camo: 'olive' }));
   assert.ok(p9.some((m) => /gunmetal|steel/.test(m.material.name) && !m.material.blFeatures?.camo), 'bare steel stays plain');
   real.dispose();
   materials.dispose();

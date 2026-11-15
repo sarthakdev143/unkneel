@@ -171,6 +171,14 @@ export const UNLOCK_BY_ID = Object.freeze(Object.fromEntries(UNLOCKS.map((u) => 
 export const CAMO_TINTS = Object.freeze(Object.fromEntries(UNLOCKS.filter((u) => u.kind === 'camo').map((u) => [u.id, u.tint ?? null])));
 
 /**
+ * One camo per pattern kind (the first of each in table order). The weapon shader compiles one
+ * program per kind, shared by every camo of it, so a renderer that compiles these has compiled
+ * every camo's: the view and the characters do it with their first gun, so a camo equipped or
+ * seen mid-match compiles nothing.
+ */
+export const CAMO_WARMUP = Object.freeze(CAMO_PATTERN_KINDS.map((kind) => UNLOCKS.find((u) => u.kind === 'camo' && u.pattern === kind).id));
+
+/**
  * The camo an id names, when it draws a pattern: its Unlock (`pattern`, `palette`, `tint`); null for
  * stock, an unknown id or another kind of unlock (the model's own finishes).
  * @param {string|null|undefined} id @returns {Readonly<Unlock>|null}

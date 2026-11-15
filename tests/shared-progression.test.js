@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LEVEL_MAX, xpToNext, totalXpFor, levelInfo, loadoutSlotsFor, unlocksBetween, UNLOCKS, UNLOCK_BY_ID, CAMO_TINTS,
-  CAMO_PATTERN_KINDS, CAMO_PATTERNS, CAMO_MAX_VALUE, CAMO_METAL_MAX, camoSpec, camoMean,
+  CAMO_PATTERN_KINDS, CAMO_PATTERNS, CAMO_MAX_VALUE, CAMO_METAL_MAX, CAMO_WARMUP, camoSpec, camoMean,
 } from '../shared/progression.js';
 
 test('curve: xpToNext 1→800, 2→920, 3→1050, 4→1190, 10→2120, 99→41370, 100→0; |totalXpFor(100) − 1616967| ≤ 500', () => {
@@ -85,6 +85,9 @@ test('camo patterns: every camo but stock names a pattern kind and a palette of 
     looks.add(look);
   }
   for (const kind of CAMO_PATTERN_KINDS) assert.ok(camos.some((u) => u.pattern === kind), `${kind} is used`);
+  // The warm-up list: one camo per kind, in kind order (compiling them compiles every camo's program).
+  assert.deepEqual(CAMO_WARMUP.map((id) => UNLOCK_BY_ID[id].pattern), [...CAMO_PATTERN_KINDS]);
+  assert.ok(Object.isFrozen(CAMO_WARMUP));
   for (const u of camos) if (u.level >= 50) assert.equal(u.pattern, 'metal', `${u.id} (level ${u.level}) is a premium finish`);
 });
 

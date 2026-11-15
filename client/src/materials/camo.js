@@ -4,14 +4,16 @@
 // stretches with the UVs (finishes have none), wraps every face the same way
 // and moves with the part it is on. No textures.
 //
-// One program serves every camo: a camo-capable finish (getFinish's `camo`
-// option, the `camo` shader feature) compiles all five pattern kinds and
-// picks one by uniform, kind 0 drawing the finish as it is. A stock gun's
-// coated and polymer parts are camo-capable too, so equipping a camo swaps
-// uniforms and compiles nothing.
+// One program per pattern kind (getFinish's `camo` option, the `camo` shader
+// feature = BL_CAMO_KIND): only that pattern's code, shared by every camo of the
+// kind and both finishes; palette, scale and seed are uniforms. A stock gun gets
+// no camo code at all (its programs are exactly those of a gun before camos),
+// so the camo programs are precompiled apart: the view and the characters
+// compile one gun per kind (CAMO_WARMUP) with their first, and a camo equipped
+// or seen mid-match compiles nothing.
 //
 // Stability: the colour edges are smoothed over the pixel's footprint
-// (computed outside every branch, so the branches stay real ones on D3D) and
+// (computed once outside the pattern code, at the call site) and
 // the whole pattern fades to the camo's mean colour (the material's colour,
 // `camoMean`) as a blotch shrinks toward two pixels: a distant gun shows its
 // average, never sparkle.
@@ -61,9 +63,9 @@ function seedOf(id) {
 }
 
 /**
- * What a camo id puts on a camo-capable finish: the uniforms its pattern reads (fresh objects), the
+ * What a camo id puts on a finish: the uniforms its pattern reads (fresh objects), the
  * mean colour (linear, the material colour), and for the metal kind the surface it overrides.
- * Stock, an unknown id or null gives kind 0 (the finish draws its own colour).
+ * Stock, an unknown id or null gives kind 0: the plain finish (getFinish builds no camo code for it).
  * @param {string|null|undefined} id
  * @returns {{id: string, kind: number, pattern: string|null, uniforms: Record<string, {value: any}>, mean: THREE.Color|null, surface: object|null}}
  */
@@ -135,9 +137,7 @@ export const CAMO_FRAG_PARS = /* glsl */ `
 	}
 	// The camo colour at an object-space point (metres). foot = the pixel's footprint in metres.
 	vec3 blCamoColor( vec3 mean, vec3 pos, float foot ) {
-		float kind = blCamo.x;
 		blCamoVein = 0.0;
-		if ( kind < 0.5 ) return mean;
 		vec3 p = pos * blCamo.y + vec3( blCamo.z, blCamo.w, blCamo.z * 0.61 + blCamo.w * 0.37 );
 		// The footprint in pattern units: edges soften over it, and the pattern fades out as a
 		// blotch nears two pixels.
@@ -146,7 +146,10 @@ export const CAMO_FRAG_PARS = /* glsl */ `
 		if ( fade > 0.999 ) return mean;
 		float aa = clamp( fp * 0.9, 0.006, 0.5 );
 		vec3 col = blCamoC0;
-		if ( kind < 1.5 ) {
+		// One pattern per program (BL_CAMO_KIND, the CAMO_PATTERN_KINDS order from 1): no branch, and
+		// the smallest shader each pattern can have.
+	#if BL_CAMO_KIND == 1
+		{
 			// Woodland: soft-edged organic blotches; the darkest colour in small sharp ones.
 			vec3 q = p + 0.32 * sin( p.yzx * 1.31 + p.zxy * 0.73 );
 			vec3 o1 = blCamoNoise( q );
@@ -154,7 +157,9 @@ export const CAMO_FRAG_PARS = /* glsl */ `
 			col = mix( col, blCamoC1, blCamoStep( 0.53, o1.x * 0.66 + o2.x * 0.34, aa ) );
 			col = mix( col, blCamoC2, blCamoStep( 0.585, o1.y * 0.6 + o2.y * 0.4, aa ) );
 			col = mix( col, blCamoC3, blCamoStep( 0.648, o2.z * 0.62 + o1.z * 0.38, aa * 1.4 ) );
-		} else if ( kind < 2.5 ) {
+		}
+	#elif BL_CAMO_KIND == 2
+		{
 			// Digital: blotches built of square pixels (8 to a pattern unit). As those pixels shrink
 			// from about four screen pixels to under two they melt into the smooth blotches they are
 			// cut from (the same field), whose edges soften over the footprint: pixel edges that small
@@ -167,7 +172,9 @@ export const CAMO_FRAG_PARS = /* glsl */ `
 			col = mix( col, blCamoC1, blCamoStep( 0.525, o1.x * 0.6 + o2.x * 0.4, da ) );
 			col = mix( col, blCamoC2, blCamoStep( 0.58, o1.y * 0.55 + o2.y * 0.45, da ) );
 			col = mix( col, blCamoC3, blCamoStep( 0.642, o2.z * 0.6 + o1.z * 0.4, da ) );
-		} else if ( kind < 3.5 ) {
+		}
+	#elif BL_CAMO_KIND == 3
+		{
 			// Tiger: broad soft patches of the second colour, and over them narrow dark strokes that
 			// run along the barrel (object Z) on every face and taper at both ends, with brushed,
 			// ragged edges: the fields are stretched along Z only.
@@ -175,11 +182,25 @@ export const CAMO_FRAG_PARS = /* glsl */ `
 			vec3 o1 = blCamoNoise( p * vec3( 1.1, 1.25, 0.3 ) + vec3( bend * 0.6, bend, 0.0 ) );
 			vec3 qs = p * vec3( 2.4, 2.6, 0.32 ) + vec3( bend * 1.6, bend * 2.6, 0.0 );
 			vec3 o2 = blCamoNoise( qs );
-			vec3 o3 = blCamoNoise( qs * vec3( 2.4, 2.2, 3.7 ) + 7.1 );
-			col = mix( col, blCamoC1, blCamoStep( 0.55, o1.x * 0.8 + o3.x * 0.2, aa * 1.3 ) );
-			col = mix( col, blCamoC2, blCamoStep( 0.615, o2.x * 0.78 + o3.y * 0.22, aa * 2.6 ) );
-			col = mix( col, blCamoC3, blCamoStep( 0.625, o2.y * 0.78 + o3.z * 0.22, aa * 2.6 ) * blCamoStep( 0.5, o1.z, aa ) );
-		} else if ( kind < 4.5 ) {
+			// The third field only adds 0.2-0.22 of a 0..1 value to each threshold's field: where none
+			// of the three can reach its threshold's band whatever that value is (a stroke or patch
+			// interior, or open ground), it cannot change the pixel and is not computed.
+			float a1 = aa * 1.3;
+			float a2 = aa * 2.6;
+			float v1 = o1.x * 0.8;
+			float v2 = o2.x * 0.78;
+			float v3 = o2.y * 0.78;
+			bool settled = ( v1 + 0.2 <= 0.55 - a1 || v1 >= 0.55 + a1 )
+				&& ( v2 + 0.22 <= 0.615 - a2 || v2 >= 0.615 + a2 )
+				&& ( o1.z <= 0.5 - aa || v3 + 0.22 <= 0.625 - a2 || v3 >= 0.625 + a2 );
+			vec3 o3 = vec3( 0.5 );
+			if ( ! settled ) o3 = blCamoNoise( qs * vec3( 2.4, 2.2, 3.7 ) + 7.1 );
+			col = mix( col, blCamoC1, blCamoStep( 0.55, v1 + o3.x * 0.2, a1 ) );
+			col = mix( col, blCamoC2, blCamoStep( 0.615, v2 + o3.y * 0.22, a2 ) );
+			col = mix( col, blCamoC3, blCamoStep( 0.625, v3 + o3.z * 0.22, a2 ) * blCamoStep( 0.5, o1.z, aa ) );
+		}
+	#elif BL_CAMO_KIND == 4
+		{
 			// Splinter: angular shards at two sizes, the domain turned off the gun's axes.
 			vec3 q = mat3( 0.82, 0.31, -0.48, -0.17, 0.93, 0.33, 0.55, -0.2, 0.81 ) * p;
 			vec3 o1 = blCamoShard( q );
@@ -187,25 +208,36 @@ export const CAMO_FRAG_PARS = /* glsl */ `
 			col = mix( col, blCamoC1, blCamoStep( 0.52, o1.x * 0.7 + o2.x * 0.3, aa * 1.3 ) );
 			col = mix( col, blCamoC2, blCamoStep( 0.585, o1.y * 0.45 + o2.y * 0.55, aa * 1.3 ) );
 			col = mix( col, blCamoC3, blCamoStep( 0.642, o2.z * 0.7 + o1.z * 0.3, aa * 1.3 ) );
-		} else {
+		}
+	#else
+		{
 			// Metal: a broad soft flow of the second colour, and cracks of the third: the level lines of
 			// the piecewise-linear field are polylines, so they kink like a real fracture, and they swell,
 			// thin out and vanish along their length (kintsugi), never an even contour line.
 			vec3 q = p + 0.35 * sin( p.yzx * 0.7 + p.zxy * 0.45 );
 			vec3 o1 = blCamoNoise( q );
 			vec3 s1 = blCamoShard( q * 1.35 + 4.1 );
-			vec3 s2 = blCamoShard( q * 3.1 + 9.7 );
 			col = mix( col, blCamoC1, smoothstep( 0.34, 0.8, o1.x ) );
-			float ridge = abs( s1.y * 0.72 + s2.y * 0.28 - 0.5 );
-			float width = 0.036 * smoothstep( 0.42, 0.74, o1.z * 0.75 + s2.z * 0.25 );
 			// A crack is never drawn thinner than about a pixel (fp spans two to three: the footprint adds both
 			// screen axes; the crack field changes about 1.6 per pattern unit), only fainter in
 			// proportion: it keeps its average and never breaks into crawling dots at range.
 			float fpv = max( fp * 0.6, 0.002 );
-			float drawn = max( width, fpv );
-			blCamoVein = clamp( ( drawn - ridge ) / ( fpv * 0.5 ) + 0.5, 0.0, 1.0 ) * ( width / drawn ) * ( 1.0 - fade );
-			col = mix( col, blCamoC2, blCamoVein );
+			// The second crack field adds 0.28 of a 0..1 value to the ridge and 0.25 to the width
+			// field: where even its extremes leave the ridge beyond the widest crack that could be
+			// there, no crack shows, and it is not computed.
+			float lo = s1.y * 0.72 - 0.5;
+			float ridgeMin = max( 0.0, max( lo, - ( lo + 0.28 ) ) );
+			float widthMax = 0.036 * smoothstep( 0.42, 0.74, o1.z * 0.75 + 0.25 );
+			if ( ridgeMin < max( widthMax, fpv ) + fpv * 0.25 ) {
+				vec3 s2 = blCamoShard( q * 3.1 + 9.7 );
+				float ridge = abs( s1.y * 0.72 + s2.y * 0.28 - 0.5 );
+				float width = 0.036 * smoothstep( 0.42, 0.74, o1.z * 0.75 + s2.z * 0.25 );
+				float drawn = max( width, fpv );
+				blCamoVein = clamp( ( drawn - ridge ) / ( fpv * 0.5 ) + 0.5, 0.0, 1.0 ) * ( width / drawn ) * ( 1.0 - fade );
+				col = mix( col, blCamoC2, blCamoVein );
+			}
 		}
+	#endif
 		return mix( col, mean, fade );
 	}
 #endif

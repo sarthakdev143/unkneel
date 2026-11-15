@@ -157,26 +157,30 @@ test('every finish id resolves and is cached per options', async () => {
   m.dispose();
 });
 
-test('camo finishes (opts.camo): camo-capable materials share one program with stock, carry the pattern as uniforms and the mean as their colour; cached per camo, an unknown camo is stock', async () => {
+test('camo finishes (opts.camo): stock and unknown camos are the plain finish itself; a camo draws its pattern on one program per pattern kind, carries the palette as uniforms and the mean as its colour; cached per camo', async () => {
   const errors = [];
   const m = await make({}, errors);
   const coat = { tint: 0x2f3236, wear: 0.22, roughness: 0.58 };
   const plain = m.getFinish('paint', coat);
-  const stock = m.getFinish('paint', { ...coat, camo: 'stock' });
   const olive = m.getFinish('paint', { ...coat, camo: 'olive' });
+  const sand = m.getFinish('paint', { ...coat, camo: 'sand' });
   const olivePoly = m.getFinish('polymer', { camo: 'olive' });
   const gilded = m.getFinish('paint', { ...coat, camo: 'gilded' });
-  assert.notEqual(stock, plain, 'a camo-capable coat is its own material');
-  assert.equal(plain.blFeatures.camo, undefined, 'other finishes stay plain (no camo code)');
-  assert.notEqual(plain.customProgramCacheKey(), stock.customProgramCacheKey());
+  // Stock costs nothing: the very material (and program) a gun had before camos existed.
+  for (const id of ['stock', 'nope', 'card_grid']) assert.equal(m.getFinish('paint', { ...coat, camo: id }), plain, `${id}: the plain finish`);
+  assert.equal(m.getFinish('polymer', { camo: 'stock' }), m.getFinish('polymer'));
+  assert.equal(plain.blFeatures.camo, undefined, 'no camo code in a plain finish');
+  assert.equal(plain.customProgramCacheKey(), 'bl:finish:t');
+  // One program per pattern kind, shared by every camo of it and by both finishes.
+  assert.equal(olive.blFeatures.camo, camoKindIndex('woodland'));
+  assert.equal(olive.customProgramCacheKey(), `bl:finish:tk${camoKindIndex('woodland')}`);
+  assert.equal(sand.customProgramCacheKey(), olive.customProgramCacheKey(), 'two woodland camos, one program');
+  assert.equal(olivePoly.customProgramCacheKey(), olive.customProgramCacheKey(), 'coat and polymer, one program');
+  assert.notEqual(gilded.customProgramCacheKey(), olive.customProgramCacheKey(), 'another kind, another program');
   for (const mat of [olive, olivePoly, gilded]) {
-    assert.equal(mat.blFeatures.camo, true);
-    assert.equal(mat.customProgramCacheKey(), stock.customProgramCacheKey(), `${mat.name}: one program for stock and every camo`);
-    assert.equal(mat.type, stock.type);
+    assert.equal(mat.type, plain.type);
     assert.ok(mat.normalMap && mat.roughnessMap && !mat.map, `${mat.name}: the same texture slots as stock`);
   }
-  assert.equal(stock.blUniforms.blCamo.value.x, 0, 'stock draws the finish');
-  assert.equal(stock.color.getHex(), coat.tint);
   assert.equal(olive.blUniforms.blCamo.value.x, camoKindIndex('woodland'));
   assert.equal(olive.blUniforms.blCamoC0.value.getHex(), UNLOCK_BY_ID.olive.palette[0]);
   assert.equal(olive.blUniforms.blCamoC3.value.getHex(), UNLOCK_BY_ID.olive.palette[3]);
@@ -196,37 +200,38 @@ test('camo finishes (opts.camo): camo-capable materials share one program with s
   assert.ok(apex.roughness < gilded.roughness, 'glossier than the plating');
   assert.equal(new THREE.Color(...apex.blUniforms.blWearColor.value.toArray().slice(0, 3)).getHex(), UNLOCK_BY_ID.apex.palette[2], 'edges wear to gold');
   assert.equal(olive.metalness, plain.metalness, 'a painted camo keeps the coat');
-  // Cached per camo; an unknown camo is stock (the cache stays bounded by the camo list).
-  assert.equal(m.getFinish('paint', { ...coat, camo: 'olive' }), olive);
-  assert.equal(m.getFinish('paint', { ...coat, camo: 'nope' }), stock);
+  assert.equal(m.getFinish('paint', { ...coat, camo: 'olive' }), olive, 'cached per camo');
   const freed = new Set();
-  for (const mat of [stock, olive, olivePoly, gilded, ember]) mat.addEventListener('dispose', () => freed.add(mat));
+  for (const mat of [olive, olivePoly, gilded, ember, apex]) mat.addEventListener('dispose', () => freed.add(mat));
   assert.deepEqual(errors, []);
   m.dispose();
   assert.equal(freed.size, 5, 'dispose frees every camo material');
 });
 
-test('camo shader: the camo feature defines BL_CAMO and draws the pattern first in the finish chunk, before the lite / full split, with its footprint taken outside any branch', () => {
+test('camo shader: a finish without a camo gets no camo code at all; a camo one defines its pattern kind and draws it first in the finish chunk, before the lite / full split, with its footprint taken outside the pattern code', () => {
   const run = (features) => {
     const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     applyShaderFeatures(shader, features, camoLook('olive').uniforms);
     return shader;
   };
-  const camo = run({ kind: 'finish', triplanar: true, camo: true });
-  const fs = camo.fragmentShader;
-  assert.ok(fs.includes('#define BL_CAMO'));
-  assert.ok(camo.uniforms.blCamo && camo.uniforms.blCamoC0 && camo.uniforms.blCamoC3);
-  const apply = fs.indexOf('blCamoColor( diffuseColor.rgb');
-  assert.ok(apply > 0, 'the pattern is applied');
-  assert.ok(apply < fs.indexOf('#ifdef BL_LITE\nfloat roughnessFactor'), 'before the lite split: both paths draw it');
-  assert.ok(fs.lastIndexOf('fwidth( vBlObjPos )', apply) > fs.lastIndexOf('{', apply - 120), 'footprint taken at the call site');
-  const body = fs.slice(fs.indexOf('vec3 blCamoColor('), fs.indexOf('#endif', fs.indexOf('vec3 blCamoColor(')));
-  assert.ok(!/fwidth|dFdx|dFdy/.test(body), 'no derivatives inside the pattern branches');
-  for (const kind of [1, 2, 3, 4]) assert.ok(body.includes(`kind < ${kind}.5`), `kind ${kind} has its branch`);
-  assert.ok(/metalnessFactor = mix\( metalnessFactor, 1\.0, blCamoVein \)[\s\S]*metalnessFactor = mix\( metalnessFactor, blWear\.w/.test(fs), 'premium veins are metal, before the edge wear');
-  assert.ok(fs.includes('roughnessFactor = mix( roughnessFactor, 0.2, blCamoVein )'), 'and polished');
-  const plain = run({ kind: 'finish', triplanar: true });
-  assert.ok(!plain.fragmentShader.includes('#define BL_CAMO'));
+  const plain = run({ kind: 'finish', triplanar: true }).fragmentShader;
+  assert.ok(!/blCamo|BL_CAMO/.test(plain), 'the stock program carries no camo code');
+  for (const kind of [1, 2, 3, 4, 5]) {
+    const camo = run({ kind: 'finish', triplanar: true, camo: kind });
+    const fs = camo.fragmentShader;
+    assert.ok(fs.includes('#define BL_CAMO\n') && fs.includes(`#define BL_CAMO_KIND ${kind}\n`), `kind ${kind} compiles its own program`);
+    assert.ok(camo.uniforms.blCamo && camo.uniforms.blCamoC0 && camo.uniforms.blCamoC3);
+    const apply = fs.indexOf('blCamoColor( diffuseColor.rgb');
+    assert.ok(apply > 0, 'the pattern is applied');
+    assert.ok(apply < fs.indexOf('#ifdef BL_LITE\nfloat roughnessFactor'), 'before the lite split: both paths draw it');
+    assert.ok(fs.lastIndexOf('fwidth( vBlObjPos )', apply) > fs.lastIndexOf('{', apply - 120), 'footprint taken at the call site');
+    const body = fs.slice(fs.indexOf('vec3 blCamoColor('), fs.indexOf('return mix( col, mean, fade );'));
+    assert.ok(!/fwidth|dFdx|dFdy/.test(body), 'no derivatives inside the pattern code');
+    assert.ok(/metalnessFactor = mix\( metalnessFactor, 1\.0, blCamoVein \)[\s\S]*metalnessFactor = mix\( metalnessFactor, blWear\.w/.test(fs), 'premium veins are metal, before the edge wear');
+    assert.ok(fs.includes('roughnessFactor = mix( roughnessFactor, 0.2, blCamoVein )'), 'and polished');
+  }
+  const woodland = run({ kind: 'finish', triplanar: true, camo: 1 }).fragmentShader;
+  for (const line of ['#if BL_CAMO_KIND == 1', '#elif BL_CAMO_KIND == 2', '#elif BL_CAMO_KIND == 3', '#elif BL_CAMO_KIND == 4']) assert.ok(woodland.includes(line), `each pattern under its own #if (${line})`);
 });
 
 test('unknown ids fall back and are reported, never thrown', async () => {

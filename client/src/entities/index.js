@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
+import { CAMO_WARMUP } from '../../../shared/progression.js';
 import { PFLAG } from '../../../shared/constants.js';
 import { createSoldier } from '../models/character/soldier.js';
 import { loadScanSoldier, clearScanSoldier } from '../models/character/scanSoldier.js';
@@ -156,6 +157,18 @@ export function createCharacters() {
         const first = createSoldier(env, { team: 0, lod: 0, weaponId: 'kr7' });
         await ctx.engine?.precompile?.(first.object);
         pool.release(first);
+        // And every camo's program on the gun a soldier holds (a stock gun carries no camo code): one
+        // gun per pattern kind (CAMO_WARMUP), built the way the rack builds a held one, so a camo seen
+        // mid-match compiles nothing.
+        if (ctx.weaponModels) {
+          const camos = new THREE.Group();
+          for (const camo of CAMO_WARMUP) {
+            const held = env.weapons.buildWeapon('kr7', camo);
+            if (held) camos.add(held.object);
+          }
+          await ctx.engine?.precompile?.(camos);
+          camos.clear();
+        }
       } catch (err) {
         ctx.debug?.reportError?.('characters', err);
       }
