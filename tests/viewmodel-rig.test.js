@@ -507,24 +507,77 @@ test('every reload, tactical and empty, poses finite hands on the stand-in rig a
   sweep('kr7', 'reload_fire', WEAPONS.kr7.reloadAmmoAt + 0.4);
 });
 
-test('the real bulwark stays inside the 12-call viewmodel budget aimed and through its reloads (no headroom when aimed)', { skip }, async () => {
-  // Every other budget check runs on stand-ins; the bulwark's moving cover is a node of its own
-  // (one call, its sight's glass another), which leaves it at exactly 12 when aimed.
+/** The real weapon models, for the checks the stand-ins cannot make (draw calls, merged meshes). */
+async function realModels() {
   const mod = await import('../client/src/models/weapons/index.js');
-  const real = mod.createWeaponModels();
+  const real = mod.createWeaponModels({ prewarm: false });
   await real.init({ materials: null, debug: { reportError() {} } });
-  const most = {};
-  for (const script of ['idle', 'ads', 'adsfire', 'reload', 'reload_empty']) {
-    const { driver, vm } = stage('bulwark', script, real);
-    most[script] = 0;
-    driver.stepTo(script.startsWith('reload') ? WEAPONS.bulwark.reloadEmptyTime + 0.3 : 2, (dt, fr) => {
+  return real;
+}
+
+test('every real gun stays inside the 12-call viewmodel budget: at rest, firing, aimed, aimed firing and through both reloads', { skip }, async () => {
+  // The other budget checks run on stand-ins. The props of the hand-loaded reloads (the speed
+  // loader is 4 calls, a shell 3) put the judge at 15 and the hammer at 14 before the rig drew
+  // each material once (createWeaponRig: mergeByMaterial).
+  const real = await realModels();
+  const report = [];
+  for (const id of WEAPON_IDS) {
+    const def = WEAPONS[id];
+    const most = {};
+    for (const script of ['idle', 'fire', 'ads', 'adsfire', 'reload', 'reload_empty']) {
+      const { driver, vm } = stage(id, script, real);
+      most[script] = 0;
+      driver.stepTo(script.startsWith('reload') ? reloadSeconds(def, script === 'reload_empty') + 0.3 : 2, (dt, fr) => {
+        vm.update(dt, fr);
+        most[script] = Math.max(most[script], vm._dev.stats().calls);
+      });
+      vm.dispose();
+    }
+    report.push(`${id} ${JSON.stringify(most)}`);
+    for (const script in most) assert.ok(most[script] <= 12, `${id} ${script}: ${most[script]} draw calls\n${report.join('\n')}`);
+    assert.ok(most.idle > 4, `${id}: the real model is drawn (${most.idle} calls at rest)`);
+  }
+});
+
+test('one draw call per material: every piece of a merged mesh still moves with its own node, vertex for vertex, and the revolver still shows its empty chambers', { skip }, async () => {
+  const real = await realModels();
+  const p = new THREE.Vector3();
+  const want = new THREE.Vector3();
+  for (const [id, script, until] of [['judge', 'reload', 2.4], ['hammer', 'reload_empty', 4.6], ['bulwark', 'reload_empty', 5.5], ['longbow', 'reload_empty', 3.8]]) {
+    const { driver, vm, rig } = stage(id, script, real);
+    const w = createWeaponRig({ weaponModels: real }, id);
+    assert.ok(w.merged.length > 0, `${id}: something shares a material`);
+    w.dispose();
+    let checked = 0;
+    let worst = 0;
+    let mouths = 0;
+    let frame = 0;
+    driver.stepTo(until, (dt, fr) => {
       vm.update(dt, fr);
-      most[script] = Math.max(most[script], vm._dev.stats().calls);
+      if (rig.getObjectByName('viewmodel-chamber-mouths')?.visible) mouths++;
+      if (frame++ % 10) return;
+      const model = rig.children.find((c) => c.name === `viewmodel-weapon:${id}`);
+      if (!model.visible) return;
+      rig.updateMatrixWorld(true);
+      model.traverse((o) => {
+        if (!o.isSkinnedMesh) return;
+        o.skeleton.update();
+        for (const piece of o.userData.pieces) {
+          const src = piece.source.geometry.attributes.position;
+          for (let i = 0; i < src.count; i += 7) {
+            o.getVertexPosition(piece.first + i, p).applyMatrix4(o.matrixWorld);
+            want.fromBufferAttribute(src, i).applyMatrix4(piece.node.matrixWorld);
+            worst = Math.max(worst, p.distanceTo(want));
+            checked++;
+          }
+        }
+      });
     });
     vm.dispose();
-    assert.ok(most[script] <= 12, `bulwark ${script}: ${most[script]} draw calls`);
+    assert.ok(checked > 200, `${id}: ${checked} vertices checked`);
+    assert.ok(worst < 1e-5, `${id}: a merged vertex is ${(worst * 1000).toFixed(4)} mm off where its own node puts it`);
+    if (id === 'judge') assert.ok(mouths > 10, `the empty chambers show (${mouths} frames)`);
   }
-  assert.ok(most.ads > most.idle, `the real model is drawn (idle ${most.idle}, aimed ${most.ads})`);
 });
 
 test("the bulwark's cover opens rear edge up and goes home on reset", async () => {

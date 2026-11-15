@@ -55,6 +55,112 @@ function standIn(def) {
   return g;
 }
 
+const atRest = (o) => o.position.x === 0 && o.position.y === 0 && o.position.z === 0 && o.quaternion.x === 0 && o.quaternion.y === 0 && o.quaternion.z === 0 && o.scale.x === 1 && o.scale.y === 1 && o.scale.z === 1;
+
+/** Can these geometries be appended to one another: indexed, plain (not interleaved) attributes of the same layout, no groups or morphs? */
+function sameLayout(list) {
+  const first = list[0].geometry;
+  const names = Object.keys(first.attributes).sort();
+  for (const o of list) {
+    const g = o.geometry;
+    if (!g.index || g.groups.length || Object.keys(g.morphAttributes).length) return null;
+    const own = Object.keys(g.attributes).sort();
+    if (own.join() !== names.join()) return null;
+    for (const name of names) {
+      const a = g.attributes[name];
+      const b = first.attributes[name];
+      if (a.isInterleavedBufferAttribute || a.itemSize !== b.itemSize || a.normalized !== b.normalized || a.array.constructor !== b.array.constructor || a.array.length !== a.count * a.itemSize) return null;
+    }
+  }
+  return names;
+}
+
+/**
+ * One draw call per material. A kit model is one mesh per (node, finish), so a moving part in the
+ * body's finish (the revolver's cylinder in gunmetal, its hammer and trigger in worn steel, the
+ * shotgun's pump in polymer, a trigger) was a draw call of its own. Here the meshes that share a
+ * material become one SkinnedMesh, each piece bound rigidly to the node it sat on (the model, or
+ * its part): every part still moves on its own, and every vertex keeps its own coordinates (the
+ * finishes' object-space triplanar detail reads them), so nothing on screen changes.
+ * Left alone: `keep` (the magazine, hidden and handed about whole, and what cull() hides),
+ * see-through and ordered meshes, and anything that is not a plain kit mesh at rest on its node.
+ * @param {THREE.Object3D} model @param {Record<string, THREE.Object3D>} parts @param {Set<THREE.Object3D>} keep
+ * @returns {{mesh: THREE.SkinnedMesh, pieces: {node: THREE.Object3D, source: THREE.Mesh, first: number, count: number}[]}[]}
+ */
+function mergeByMaterial(model, parts, keep) {
+  const nodes = new Set([model, ...Object.values(parts)]);
+  /** @type {Map<THREE.Material, THREE.Mesh[]>} */
+  const groups = new Map();
+  model.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || keep.has(o) || !nodes.has(o.parent) || !atRest(o)) return;
+    const m = o.material;
+    if (!m || Array.isArray(m) || m.transparent || o.renderOrder !== 0) return;
+    let list = groups.get(m);
+    if (!list) groups.set(m, (list = []));
+    list.push(o);
+  });
+  const out = [];
+  for (const [material, list] of groups) {
+    if (list.length < 2) continue;
+    const names = sameLayout(list);
+    if (!names) continue;
+    const bones = [];
+    let vertices = 0;
+    let indices = 0;
+    for (const o of list) {
+      if (!bones.includes(o.parent)) bones.push(o.parent);
+      vertices += o.geometry.attributes.position.count;
+      indices += o.geometry.index.count;
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const name of names) {
+      const a = list[0].geometry.attributes[name];
+      const array = new a.array.constructor(vertices * a.itemSize);
+      let at = 0;
+      for (const o of list) {
+        array.set(o.geometry.attributes[name].array, at);
+        at += o.geometry.attributes[name].array.length;
+      }
+      geometry.setAttribute(name, new THREE.BufferAttribute(array, a.itemSize, a.normalized));
+    }
+    const skinIndex = new Uint16Array(vertices * 4);
+    const skinWeight = new Float32Array(vertices * 4);
+    const index = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    const pieces = [];
+    let first = 0;
+    let at = 0;
+    for (const o of list) {
+      const count = o.geometry.attributes.position.count;
+      const bone = bones.indexOf(o.parent);
+      for (let i = first; i < first + count; i++) {
+        skinIndex[i * 4] = bone;
+        skinWeight[i * 4] = 1;
+      }
+      const src = o.geometry.index.array;
+      for (let i = 0; i < src.length; i++) index[at + i] = src[i] + first;
+      at += src.length;
+      pieces.push({ node: o.parent, source: o, first, count });
+      first += count;
+    }
+    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4));
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    const mesh = new THREE.SkinnedMesh(geometry, material);
+    mesh.name = `merged:${list.map((o) => `${o.parent === model ? 'body' : o.parent.name}`).join('+')}`;
+    // Bind pose = each node's own frame: a vertex goes through its node's world matrix and back
+    // through the mesh's (attached), so the mesh may sit anywhere under the model.
+    mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4());
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.userData.pieces = pieces;
+    for (const o of list) o.removeFromParent();
+    model.add(mesh);
+    out.push({ mesh, pieces });
+  }
+  return out;
+}
+
 /**
  * @param {any} ctx
  * @param {string} id weapon id
@@ -94,6 +200,13 @@ export function createWeaponRig(ctx, id, camo = 'stock') {
   const cylinderRounds = meshesOf(parts.cylinder, 'brass');
   const reticle = model.getObjectByName('reticle') || null;
   const beltFed = def.reloadStyle === 'belt_box';
+  // The revolver's cylinder body (its chamber face; spentCases.js lays the empty mouths on it),
+  // found before the merge below takes it into the gunmetal mesh.
+  const cylinderBody = parts.cylinder ? parts.cylinder.children.find((c) => c.isMesh && !c.name.includes('brass')) || null : null;
+  const keep = new Set([...magRounds, ...cylinderRounds]);
+  if (reticle) keep.add(reticle);
+  parts.mag?.traverse((o) => keep.add(o));
+  const merged = mergeByMaterial(model, parts, keep);
 
   // The gun's frame in camera space that puts the sight anchor on the sight line of the eye,
   // looking down -Z: the anchor itself (CONTRACT 2.4), pushed out along that line by `adsPush`
@@ -145,6 +258,9 @@ export function createWeaponRig(ctx, id, camo = 'stock') {
     ads,
     grips,
     cylinderRounds,
+    cylinderBody,
+    /** The meshes drawn as one per material (mergeByMaterial), with the pieces each is made of. */
+    merged,
     /**
      * Hide what cannot be seen this frame.
      * @param {{rounds: boolean}} mag the magazine has cartridges in it
@@ -236,6 +352,11 @@ export function createWeaponRig(ctx, id, camo = 'stock') {
     },
     dispose() {
       model.removeFromParent();
+      // The merged meshes are this rig's own (the pieces' geometry is the model template's).
+      for (const { mesh } of merged) {
+        mesh.geometry.dispose();
+        mesh.skeleton.dispose();
+      }
     },
   };
 }

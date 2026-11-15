@@ -4480,9 +4480,15 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   `LOCAL_DIED`, `RESIZE`. Emits nothing.
 - Budget: ≤ 12 draw calls, ≤ 30k triangles, ≤ 0.3 ms per frame (the arms and the knife are 6
   calls, 7 with its trail). `_dev.stats()` counts a transparent double-sided material without
-  `forceSinglePass` as the two calls three makes of it. With the real models the bulwark sits at
-  exactly 12 when aimed (its moving feed cover is a node of its own): no headroom, and a test holds
-  it there.
+  `forceSinglePass` as the two calls three makes of it. **One draw call per material**: a kit
+  model is one mesh per (node, finish), so a moving part in the body's finish was a call of its
+  own; the rig (`weaponRig.js` mergeByMaterial) draws the meshes that share a material as one
+  SkinnedMesh, each piece bound rigidly to its own node (the model or its part), so every part still
+  moves on its own and every vertex keeps its own coordinates (nothing on screen changes). The
+  magazine (hidden and handed about whole), what `cull()` hides, see-through and ordered meshes stay
+  separate. With the real models every gun is at or under 12 at rest, firing, aimed and through both
+  reloads, and a test holds each there: the judge and the hammer peak at exactly 12 (the speed
+  loader is 4 calls, a shell 3) while their props are in the hand.
 
 ### 9.9 characters — `ctx.characters`
 
