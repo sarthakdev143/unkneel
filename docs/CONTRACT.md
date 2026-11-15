@@ -4604,7 +4604,9 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   list is released at once (the list already accounts for explosions and for the local player's
   predicted grenades, 9.3).
 - Reads: `ctx.game` getters above, `ctx.world`, `ctx.weaponModels`, `ctx.materials`, `ctx.engine`.
-- Budget: ≤ 4 draw calls and ≤ 0.15 ms per visible soldier (a reloading soldier's split magazine is one more, while it lasts); 11 remote players ≤ 50 draw calls.
+- Budget: ≤ 4 draw calls and ≤ 0.15 ms per visible soldier, + 1 while it reloads (its split
+  magazine, 9.6); 11 remote players ≤ 50 draw calls, + 1 per reloading soldier (a test counts the
+  scene with real `lod 1` weapons and all 11 reloading).
 
 ### 9.10 fx — `ctx.fx`
 
