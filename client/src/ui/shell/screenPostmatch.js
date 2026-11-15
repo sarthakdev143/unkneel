@@ -283,6 +283,8 @@ export function createPostmatchScreen(ctx, shell) {
 
   function setBoard(on) {
     setClass(right, 'is-board', on);
+    // The sheet covers the header's tally and your match (both on the board): they step aside.
+    setClass(el, 'is-board', on);
     setClass(tabSummary, 'is-on', !on);
     setClass(tabBoard, 'is-on', on);
   }

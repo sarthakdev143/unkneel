@@ -5,6 +5,9 @@
 import { h, icon, setText, setClass } from './dom.js';
 import { levelBadge } from './progressKit.js';
 
+/** An empty slot's stand-in reaches this high over its ground (metres): about a helmet's top. */
+export const GHOST_TOP_M = 1.8;
+
 /**
  * @typedef {object} PlateInfo
  * @property {number} id
@@ -33,7 +36,7 @@ export function createStagePlates(ctx, opts = {}) {
    * @type {Map<number, {el: HTMLElement, badge: ReturnType<typeof levelBadge>, name: HTMLElement, sub: HTMLElement, status: HTMLElement, rank: HTMLElement, kick: HTMLElement, sig: string, seen: boolean, placed: number, x: number, y: number}>}
    */
   const plates = new Map();
-  /** @type {Array<{el: HTMLElement, x: number, y: number}>} */
+  /** @type {Array<{el: HTMLElement, x: number, y: number, h: number}>} */
   const ghosts = [];
   const anchors = [];
   const free = [];
@@ -83,7 +86,7 @@ export function createStagePlates(ctx, opts = {}) {
     if (!ghosts[i]) {
       const el = h('button.st-ghost', { type: 'button', data: { sound: 'confirm' }, onclick: () => opts.onInvite?.() }, [icon('plus'), h('span', { text: 'Invite' })]);
       layer.append(el);
-      ghosts[i] = { el, x: NaN, y: NaN };
+      ghosts[i] = { el, x: NaN, y: NaN, h: NaN };
     }
     return ghosts[i];
   }
@@ -148,10 +151,23 @@ export function createStagePlates(ctx, opts = {}) {
         stage.freeSlots(free);
         for (let i = 0; i < free.length; i++) {
           const f = free[i];
-          engine.project(f.x, f.y, f.z, at);
+          const sized = typeof f.ground === 'number';
+          // A soldier's height at that slot: from a helmet's top down to its ground, projected (a
+          // fixed CSS height only fits one screen size). Without a ground, hung from the head mark.
+          engine.project(f.x, sized ? f.ground + GHOST_TOP_M : f.y, f.z, at);
           if (at.behind) continue;
           const g = ghost(shown++);
           moveTo(g, at, 'translate(-50%, 0)');
+          if (sized) {
+            const top = at.y;
+            engine.project(f.x, f.ground, f.z, at);
+            const height = Math.max(0, Math.round((at.y - top) * 10) / 10);
+            if (height !== g.h) {
+              g.h = height;
+              g.el.style.height = `${height.toFixed(1)}px`;
+            }
+          }
+          setClass(g.el, 'is-sized', sized);
           setClass(g.el, 'is-off', false);
         }
       }

@@ -312,6 +312,11 @@
   padding: calc(18 * var(--u)) calc(20 * var(--u));
   pointer-events: auto;
 }
+/* the sheet reaches over the header's tally and your match: they are on the board, so they step aside */
+.st-post.is-board .st-post__head .sh-post__tally,
+.st-post.is-board .st-post__head .sh-post__you {
+  visibility: hidden;
+}
 .st-post .st-post__main.is-board .sh-post__boards {
   display: grid;
   /* Up only on its tab: it keeps the glass blur the stage kit dropped (the podium behind must not

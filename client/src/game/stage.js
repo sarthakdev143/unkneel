@@ -438,8 +438,9 @@ export function createStage(g, opts = {}) {
     },
 
     /**
-     * Fills `out` with { index, x, y, z } over each empty slot of the stage on screen (entries owned
-     * here). Asked every frame by the plates: the slots are found (a ray each) once per stand.
+     * Fills `out` with { index, x, y, z, ground } over each empty slot of the stage on screen
+     * (entries owned here; `ground`: the slot's ground height). Asked every frame by the plates:
+     * the slots are found (a ray each) once per stand.
      */
     freeSlots(out) {
       const list = Array.isArray(out) ? out : [];
@@ -454,7 +455,8 @@ export function createStage(g, opts = {}) {
         freeEntries.length = 0;
         for (let i = order.length; i < slots.length; i++) {
           slotWorld(data.origin, slots[i], at);
-          freeEntries.push({ index: i, x: at.x, y: groundAt(at.x, at.z, data.origin.y || 0) + FREE_SLOT_UP, z: at.z });
+          const ground = groundAt(at.x, at.z, data.origin.y || 0);
+          freeEntries.push({ index: i, x: at.x, y: ground + FREE_SLOT_UP, z: at.z, ground });
         }
       }
       for (let i = 0; i < freeEntries.length; i++) list.push(freeEntries[i]);

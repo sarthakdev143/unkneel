@@ -4076,7 +4076,7 @@ stage: {
   hide()                                  // the soldiers, the camera, the lights and the focus
   anchors(out: any[]) -> out              // { id, x, y, z } per soldier shown: STAGE_ANCHOR_UP (0.32 m) over its head, over its slot (the plates do not breathe); none for a body still waiting for its compile
   slots(kind) -> number                   // 'lobby' 6, 'podium' 3, else 0
-  freeSlots(out: any[]) -> out            // { index, x, y, z } over each empty slot of the stage on screen (head height + 0.32 m): "+ INVITE" plates
+  freeSlots(out: any[]) -> out            // { index, x, y, z, ground } over each empty slot of the stage on screen (y: head height + 0.32 m; ground: the slot's ground height, so a stand-in can span a soldier's projected height): "+ INVITE" plates; found once per stand
   setRoster(roster, layout: { origin: { x, z, yaw }, slots: Array<{ x, z, yaw }> } | 'lineup6' | 'podium3')   // lower level: stand a roster anywhere
   clear()                                 // dispose every body setRoster / show built
   isShown() -> boolean ; getKind() -> 'lobby' | 'podium' | null

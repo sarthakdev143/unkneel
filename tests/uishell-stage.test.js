@@ -242,7 +242,7 @@ function fakeStage() {
     engine: {
       project(x, y, z, at) {
         at.x = x * 100;
-        at.y = y * 100;
+        at.y = (10 - y) * 100;
         at.behind = z < 0;
         return at;
       },
@@ -265,8 +265,8 @@ test('plates: one per soldier at its anchor; off when its anchor is missing or b
     const vik = plateOf(dom, plates.el, 'Vik');
     const mira = plateOf(dom, plates.el, 'Mira');
     const osei = plateOf(dom, plates.el, 'Osei');
-    assert.ok(vik.style.transform.startsWith('translate3d(300.0px, 400.0px, 0)'), vik.style.transform);
-    assert.ok(mira.style.transform.startsWith('translate3d(100.0px, 200.0px, 0)'), 'each id follows its own anchor');
+    assert.ok(vik.style.transform.startsWith('translate3d(300.0px, 600.0px, 0)'), vik.style.transform);
+    assert.ok(mira.style.transform.startsWith('translate3d(100.0px, 800.0px, 0)'), 'each id follows its own anchor');
     assert.equal(off(osei), true, 'behind the camera');
     assert.equal(off(vik) || off(mira), false);
     state.anchors = [{ id: 2, x: 1, y: 2, z: 1 }];
@@ -322,6 +322,22 @@ test('plates: ghost invites over free slots only when the screen offers invites'
     state.free = [];
     lobby.update();
     assert.equal(off(ghosts[0]), true);
+  });
+});
+
+test('plates: an empty slot\'s stand-in spans a soldier\'s height there, from its ground to a helmet\'s top, at any screen size', domOpts, async () => {
+  const { createStagePlates, GHOST_TOP_M } = await import('../client/src/ui/shell/stagePlates.js');
+  await withDom((dom) => {
+    const { state, ctx } = fakeStage();
+    // The fake projection puts y metres at (10 - y) * 100 px (screen y grows down): a slot on ground 0.5 m.
+    state.free = [{ index: 4, x: 2, y: 0.5 + 1.98, z: 1, ground: 0.5 }];
+    const plates = createStagePlates(ctx, { onInvite() {} });
+    plates.update();
+    const g = plates.el.children.find((el) => el.classList.contains('st-ghost'));
+    assert.ok(g.style.transform.startsWith(`translate3d(200.0px, ${((10 - 0.5 - GHOST_TOP_M) * 100).toFixed(1)}px, 0)`), g.style.transform);
+    assert.equal(g.style.height, `${(GHOST_TOP_M * 100).toFixed(1)}px`, 'a projected height, not a fixed one');
+    assert.equal(g.classList.contains('is-sized'), true);
+    assert.ok(GHOST_TOP_M > 1.6 && GHOST_TOP_M < 2);
   });
 });
 
@@ -422,10 +438,13 @@ test('post-match without progress: the podium and your match stay; the tabs stay
       assert.deepEqual(s.shown.at(-1), ['podium', [1, 2, 3]]);
       s.scoreboard.fire('click');
       assert.equal(s.main.classList.contains('is-board'), true);
+      assert.equal(s.screen.el.classList.contains('is-board'), true, 'the header\'s tally and your match step aside for the sheet');
+      assert.match(rulesFor('postmatchStage.css', '.st-post.is-board .st-post__head .sh-post__tally'), /visibility:\s*hidden/);
       s.screen.update(1 / 60, { time: 0 });
       s.summary.fire('click');
       s.screen.update(1 / 60, { time: 0 });
       assert.equal(s.main.classList.contains('is-board'), false, 'and the player can get back');
+      assert.equal(s.screen.el.classList.contains('is-board'), false);
       s.screen.hide();
       s.screen.dispose();
       const d = await endScreen(dom, { profile: { kind: 'account', degraded: true } });
@@ -652,6 +671,11 @@ test('the stage glass is a gradient only: no backdrop blur re-blurring the live 
   // The sheets up only while opened keep theirs: what they cover must not read through.
   assert.match(rulesFor('lobby.css', '.st-lobby.is-setup .st-drawer'), /backdrop-filter:\s*blur/);
   assert.match(rulesFor('postmatchStage.css', '.st-post .st-post__main.is-board .sh-post__boards'), /backdrop-filter:\s*blur/);
+});
+
+test('the end screen scales by --u alone: no tall-window rules enlarging the reward strip a second time', () => {
+  const css = readFileSync(new URL('../client/src/ui/shell/postmatch.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /@media\s*\(min-height:\s*900px\)/);
 });
 
 test('the podium\'s plates wait under the outcome slam, like every block of the end screen', () => {

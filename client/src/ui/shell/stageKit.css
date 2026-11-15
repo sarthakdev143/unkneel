@@ -1,5 +1,7 @@
 /* The stage kit: the thin layer the staged screens (lobby lineup, post-match podium) draw over the
-   live world. Every size rides --u (1px x --sh-k), so 1366 x 657 and 1920 x 1080 compose alike. */
+   live world. Every size rides --u (1px x --sh-k). uiScale holds k at 1 or more, so a 1366 x 657
+   window lays out at 1 px a u and 1920 x 1080 at 1.125: what sits in the world (the plates, the
+   empty slots' stand-ins) is placed and sized from the camera's projection instead. */
 
 .st-screen {
   --st-ink: #f4f1ea;
@@ -722,7 +724,8 @@
 .st-plate {
   margin-top: calc(22 * var(--u));
 }
-/* an empty lineup slot: a dashed stand-in the height of a soldier, hung from the slot's head mark */
+/* an empty lineup slot: a dashed stand-in the height of a soldier (stagePlates sizes it from the
+   slot's projection; this height, hung from the head mark, is the fallback without a ground) */
 .st-ghost {
   flex-direction: column;
   justify-content: center;
@@ -737,6 +740,10 @@
 .st-ghost svg {
   width: calc(22 * var(--u));
   height: calc(22 * var(--u));
+}
+/* sized from the slot's own projection (stagePlates): its top is a helmet's top already */
+.st-ghost.is-sized {
+  margin-top: 0;
 }
 .st-side__vs:empty {
   display: none;
