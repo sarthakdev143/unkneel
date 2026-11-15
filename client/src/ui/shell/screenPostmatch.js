@@ -14,7 +14,7 @@ import { UNLOCK_BY_ID, levelInfo } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass, pad2 } from './dom.js';
 import { button } from './controls.js';
 import { kicker } from './frame.js';
-import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ordinal, formatXp, unlockState, nextUnlock } from './model.js';
+import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ordinal, formatXp, unlockState, nextUnlock, podiumOf } from './model.js';
 import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
 import { playerCard, levelBadge, xpBar, unlockTile, nextChip } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
@@ -349,22 +349,17 @@ export function createPostmatchScreen(ctx, shell) {
     }
 
     // The podium: the top three by score stand on the stage, #1 in front.
-    const myTeam = mine ? mine.team : TEAM.NONE;
-    const top = [...r.rows].sort((a, b) => b.score - a.score).slice(0, 3);
     const myCamo = () => {
       const profile = ctx.game?.getProfile?.();
       return profile && profile.kind === 'account' ? profile.equipped?.camo || 'stock' : 'stock';
     };
-    const podium = top.map((row) => {
-      const p = ctx.game.getPlayer?.(row.id) || null;
-      return { row, p };
-    });
+    const podium = podiumOf(r, you).map((spot) => ({ ...spot, p: ctx.game.getPlayer?.(spot.row.id) || null }));
     ctx.game?.stage?.show?.(
       'podium',
       podium.map(({ row, p }) => ({ id: row.id, name: row.name, team: row.team, weaponId: p?.loadout?.primary || 'kr7', camo: row.id === you ? myCamo() : p?.camo || 'stock', you: row.id === you, bot: !!row.isBot })),
     );
     plates.set(
-      podium.map(({ row, p }, i) => {
+      podium.map(({ row, p, rank, mvp: first, side, stat: line }) => {
         const progress = row.id === you ? ctx.game?.getProgress?.() : null;
         return {
           id: row.id,
@@ -375,9 +370,10 @@ export function createPostmatchScreen(ctx, shell) {
           you: row.id === you,
           bot: !!row.isBot,
           ready: null,
-          side: r.mode === 'tdm' ? (row.team === myTeam ? 'ally' : 'enemy') : row.id === you ? 'ally' : 'enemy',
-          rank: i === 0 ? '#1' : `#${i + 1}`,
-          stat: `${row.kills} kills  /  ${kdRatio(row.kills, row.deaths)} K/D`,
+          side,
+          rank,
+          mvp: first,
+          stat: line,
         };
       }),
     );

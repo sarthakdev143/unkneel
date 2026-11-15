@@ -1,0 +1,250 @@
+// The staged lobby and post-match (CONTRACT 9.12): the pure helpers in client/src/ui/shell/model.js
+// that decide who stands on the stage, what the plates and the side strip say, and the podium; and
+// the nameplate layer (stagePlates.js) on the HUD's fake DOM.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as nodeModule from 'node:module';
+import { TEAM } from '../shared/constants.js';
+import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { LINEUP_SIZE, lobbySides, sideStrip, sideRow, lineupPlate, plateKick, podiumOf } from '../client/src/ui/shell/model.js';
+
+// stagePlates.js reaches progressKit.js, which imports its style sheet; under Node it is an empty module.
+const canStubCss = typeof nodeModule.registerHooks === 'function';
+if (canStubCss) {
+  nodeModule.registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      return nextLoad(url, context);
+    },
+  });
+}
+const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+
+const human = (id, name, team, more = {}) => ({ id, name, team, isBot: false, isHost: false, level: 4, ready: false, ping: 40, title: '', card: 'card_basic', ...more });
+const bot = (id, name, team) => ({ id, name, team, isBot: true, isHost: false, level: 0, ready: false, ping: 0, title: '', card: 'card_basic' });
+const room = (mode, players, maxPlayers = 12) => ({ code: 'ABCDE', hostId: players.find((p) => p.isHost)?.id ?? 0, phase: 'lobby', settings: { mode, mapId: 'drydock' }, players, maxPlayers });
+const ids = (list) => list.map((p) => p.id);
+
+// ------------------------------------------------------------- the lineup ---
+
+test('lobby sides, TDM: your team stands, you first then room order; the other team is the strip', () => {
+  const players = [human(1, 'Halden', TEAM.BRAVO, { isHost: true }), human(2, 'Vik', TEAM.ALPHA), bot(3, 'Osei', TEAM.ALPHA), bot(4, 'Holt', TEAM.BRAVO), human(5, 'Mira', TEAM.ALPHA)];
+  const s = lobbySides(room('tdm', players), 5);
+  assert.equal(s.tdm, true);
+  assert.equal(s.me, players[4]);
+  assert.equal(s.myTeam, TEAM.ALPHA);
+  assert.deepEqual(ids(s.lineup), [5, 2, 3], 'you, then your team in room order');
+  assert.deepEqual(ids(s.others), [1, 4]);
+  assert.equal(s.otherTeam, TEAM.BRAVO);
+  assert.equal(lobbySides(room('tdm', players), 1).otherTeam, TEAM.ALPHA);
+});
+
+test('lobby sides, FFA: everyone is on your side; the lineup stands the first six, the strip lists the rest', () => {
+  const players = Array.from({ length: 9 }, (_, i) => human(i + 1, `P${i + 1}`, TEAM.NONE));
+  const s = lobbySides(room('ffa', players), 4);
+  assert.equal(s.tdm, false);
+  assert.equal(LINEUP_SIZE, 6);
+  assert.deepEqual(ids(s.lineup), [4, 1, 2, 3, 5, 6]);
+  assert.deepEqual(ids(s.others), [7, 8, 9]);
+  assert.equal(s.otherTeam, TEAM.NONE);
+});
+
+test('lobby sides: a client missing from the room stands nobody of its own; a room without players is empty', () => {
+  const players = [human(1, 'A', TEAM.ALPHA), human(2, 'B', TEAM.BRAVO)];
+  const s = lobbySides(room('tdm', players), 9);
+  assert.equal(s.me, null);
+  assert.deepEqual(ids(s.lineup), [], 'no team to stand');
+  assert.deepEqual(ids(s.others), [1, 2]);
+  const f = lobbySides(room('ffa', players), 9);
+  assert.deepEqual(ids(f.lineup), [1, 2]);
+  assert.deepEqual(lobbySides(null, 1).lineup, []);
+});
+
+test('lobby sides: a TDM player still on TEAM.NONE stands with the others on no team', () => {
+  const players = [human(1, 'A', TEAM.NONE), human(2, 'B', TEAM.NONE), human(3, 'C', TEAM.BRAVO)];
+  const s = lobbySides(room('tdm', players), 1);
+  assert.deepEqual(ids(s.lineup), [1, 2]);
+  assert.deepEqual(ids(s.others), [3]);
+});
+
+// ------------------------------------------------------------- the strip ---
+
+test('side strip: FFA counts the room against its cap and hides when nobody is left over', () => {
+  const players = [human(1, 'A', 0), human(2, 'B', 0)];
+  const r = room('ffa', players, 12);
+  const strip = sideStrip(r, lobbySides(r, 1));
+  assert.deepEqual([strip.name, strip.vs, strip.count, strip.open, strip.empty, strip.canSwitch], ['Also in', '', '2 / 12', 0, true, false]);
+});
+
+test('side strip rows: level, bot, host, ready, ping bars, and the kick for the host only, never on yourself', () => {
+  const p = human(7, 'Rook', TEAM.BRAVO, { level: 0, ready: true, ping: 120 });
+  assert.deepEqual(sideRow(p, { you: 1, host: true }), { id: 7, name: 'Rook', level: 1, bot: false, host: false, ready: true, bars: 2, kick: true });
+  assert.equal(sideRow(p, { you: 1, host: false }).kick, false);
+  assert.equal(sideRow(p, { you: 7, host: true }).kick, false);
+  const b = sideRow(bot(8, 'Holt', TEAM.BRAVO), { you: 1, host: true });
+  assert.deepEqual([b.bot, b.ready, b.bars], [true, null, null], 'a bot has no ready state and no ping');
+  const h = sideRow(human(9, 'Host', TEAM.BRAVO, { isHost: true }), { you: 1, host: false });
+  assert.deepEqual([h.host, h.ready], [true, null], 'the host has no ready state');
+});
+
+// ------------------------------------------------------------- the plates ---
+
+test('lineup plates: you, host, bot, ready; in FFA everyone else is an enemy', () => {
+  const me = human(2, 'Vik', TEAM.ALPHA, { level: 12, title: 'Warden', card: 'card_dusk' });
+  assert.deepEqual(lineupPlate(me, 2, true), { id: 2, name: 'Vik', level: 12, title: 'Warden', card: 'card_dusk', you: true, host: false, bot: false, ready: false, side: 'ally' });
+  assert.equal(lineupPlate(human(3, 'M', 1, { ready: true }), 2, true).ready, true);
+  assert.equal(lineupPlate(human(3, 'M', 1, { isHost: true }), 2, true).ready, null);
+  assert.equal(lineupPlate(bot(4, 'O', 1), 2, true).ready, null);
+  assert.equal(lineupPlate(human(3, 'M', 0), 2, false).side, 'enemy');
+  assert.equal(lineupPlate(me, 2, false).side, 'ally');
+});
+
+test('plate kick: only the host sees it, and never on their own plate', () => {
+  assert.equal(plateKick({ you: false }, true), true);
+  assert.equal(plateKick({ you: true }, true), false);
+  assert.equal(plateKick({ you: false }, false), false);
+});
+
+// ------------------------------------------------------------- the podium ---
+
+const row = (id, name, team, score, kills = 0, deaths = 0, more = {}) => ({ id, name, team, score, kills, deaths, assists: 0, headshots: 0, isBot: false, ...more });
+
+test('podium: the top three by score, #1 first; ranks, sides and stat lines', () => {
+  const result = { mode: 'tdm', mvpId: 3, rows: [row(3, 'Mira', 1, 900, 9, 3), row(1, 'Vik', 1, 700, 7, 2), row(5, 'Holt', 2, 400, 4, 5), row(6, 'Osei', 2, 100, 1, 6)] };
+  const p = podiumOf(result, 1);
+  assert.deepEqual(p.map((s) => s.row.id), [3, 1, 5]);
+  assert.deepEqual(p.map((s) => s.rank), ['#1', '#2', '#3']);
+  assert.deepEqual(p.map((s) => s.side), ['ally', 'ally', 'enemy']);
+  assert.deepEqual(p.map((s) => s.you), [false, true, false]);
+  assert.equal(p[0].stat, '9 kills  /  3.00 K/D');
+});
+
+test('podium: fewer than three players stand fewer soldiers; no rows, nobody', () => {
+  const two = podiumOf({ mode: 'ffa', mvpId: 1, rows: [row(1, 'Vik', 0, 50, 5, 1), row(2, 'Rook', 0, 20, 2, 5)] }, 2);
+  assert.deepEqual(two.map((s) => [s.row.id, s.rank, s.side]), [[1, '#1', 'enemy'], [2, '#2', 'ally']]);
+  assert.equal(podiumOf({ mode: 'ffa', mvpId: 1, rows: [row(1, 'Vik', 0, 50)] }, 1).length, 1);
+  assert.deepEqual(podiumOf({ mode: 'ffa', mvpId: 0, rows: [] }, 1), []);
+  assert.deepEqual(podiumOf(null, 1), []);
+});
+
+// --------------------------------------------------- the plate layer (DOM) ---
+
+/** The HUD's fake DOM, plus the two things the shell's builders use that the HUD never needs. */
+function withDom(body) {
+  const saved = globalThis.document;
+  const dom = createFakeDom();
+  const make = dom.document.createElement;
+  dom.document.createElement = (tag) => {
+    const el = make(tag);
+    el.dataset = {};
+    el.replaceChildren = (...kids) => {
+      for (const k of [...el.children]) if (k.nodeType === 1) k.remove();
+      el.children.length = 0;
+      el.append(...kids);
+    };
+    return el;
+  };
+  dom.document.createElementNS = (ns, tag) => dom.document.createElement(tag);
+  globalThis.document = dom.document;
+  try {
+    return body(dom);
+  } finally {
+    globalThis.document = saved;
+  }
+}
+
+/** A stage and an engine that project x straight to the screen; z < 0 is behind the camera. */
+function fakeStage() {
+  const state = { anchors: [], free: [] };
+  const ctx = {
+    game: {
+      stage: {
+        anchors(out) {
+          out.length = 0;
+          out.push(...state.anchors);
+          return out;
+        },
+        freeSlots(out) {
+          out.length = 0;
+          out.push(...state.free);
+          return out;
+        },
+      },
+    },
+    engine: {
+      project(x, y, z, at) {
+        at.x = x * 100;
+        at.y = y * 100;
+        at.behind = z < 0;
+        return at;
+      },
+    },
+  };
+  return { state, ctx };
+}
+
+const plateOf = (dom, layer, name) => layer.children.find((el) => dom.byClass(el, 'st-plate__name') && dom.textOf(dom.byClass(el, 'st-plate__name')) === name);
+const off = (el) => el.classList.contains('is-off');
+
+test('plates: one per soldier at its anchor; off when its anchor is missing or behind the camera', domOpts, async () => {
+  const { createStagePlates } = await import('../client/src/ui/shell/stagePlates.js');
+  await withDom((dom) => {
+    const { state, ctx } = fakeStage();
+    const plates = createStagePlates(ctx);
+    plates.set([{ id: 1, name: 'Vik', you: true, level: 3 }, { id: 2, name: 'Mira', level: 5 }, { id: 3, name: 'Osei', bot: true }]);
+    state.anchors = [{ id: 2, x: 1, y: 2, z: 1 }, { id: 1, x: 3, y: 4, z: 1 }, { id: 3, x: 5, y: 6, z: -1 }];
+    plates.update();
+    const vik = plateOf(dom, plates.el, 'Vik');
+    const mira = plateOf(dom, plates.el, 'Mira');
+    const osei = plateOf(dom, plates.el, 'Osei');
+    assert.ok(vik.style.transform.startsWith('translate3d(300.0px, 400.0px, 0)'), vik.style.transform);
+    assert.ok(mira.style.transform.startsWith('translate3d(100.0px, 200.0px, 0)'), 'each id follows its own anchor');
+    assert.equal(off(osei), true, 'behind the camera');
+    assert.equal(off(vik) || off(mira), false);
+    state.anchors = [{ id: 2, x: 1, y: 2, z: 1 }];
+    plates.update();
+    assert.equal(off(vik), true, 'no anchor (not standing yet)');
+    // A plate the list drops goes; clear empties the layer.
+    plates.set([{ id: 2, name: 'Mira' }]);
+    assert.equal(plateOf(dom, plates.el, 'Vik'), undefined);
+    plates.clear();
+    assert.equal(plates.el.children.length, 0);
+  });
+});
+
+test('plates: ghost invites over free slots only when the screen offers invites', domOpts, async () => {
+  const { createStagePlates } = await import('../client/src/ui/shell/stagePlates.js');
+  await withDom((dom) => {
+    const { state, ctx } = fakeStage();
+    state.free = [{ index: 4, x: 1, y: 2, z: 1 }, { index: 5, x: 2, y: 2, z: -1 }];
+    const quiet = createStagePlates(ctx);
+    quiet.update();
+    assert.equal(quiet.el.children.filter((el) => el.classList.contains('st-ghost')).length, 0, 'the podium has none');
+    let invited = 0;
+    const lobby = createStagePlates(ctx, { onInvite: () => invited++ });
+    lobby.update();
+    const ghosts = lobby.el.children.filter((el) => el.classList.contains('st-ghost'));
+    assert.equal(ghosts.length, 1, 'the slot behind the camera gets none');
+    assert.equal(off(ghosts[0]), false);
+    ghosts[0].fire('click');
+    assert.equal(invited, 1);
+    state.free = [];
+    lobby.update();
+    assert.equal(off(ghosts[0]), true);
+  });
+});
+
+test('plates: the MVP style and the rank line come from the plate info', domOpts, async () => {
+  const { createStagePlates } = await import('../client/src/ui/shell/stagePlates.js');
+  await withDom((dom) => {
+    const { ctx } = fakeStage();
+    const plates = createStagePlates(ctx);
+    plates.set([{ id: 1, name: 'Mira', rank: '#1', mvp: true, stat: '9 kills' }, { id: 2, name: 'Vik', rank: '#2', mvp: false }]);
+    const mira = plateOf(dom, plates.el, 'Mira');
+    const vik = plateOf(dom, plates.el, 'Vik');
+    assert.equal(mira.classList.contains('st-plate--mvp'), true);
+    assert.equal(vik.classList.contains('st-plate--mvp'), false);
+    assert.equal(dom.textOf(dom.byClass(mira, 'st-plate__rank')), '#1');
+    assert.equal(dom.textOf(dom.byClass(mira, 'st-plate__sub')), '9 kills');
+  });
+});

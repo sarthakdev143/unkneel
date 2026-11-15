@@ -18,15 +18,13 @@ import { weaponGlyph } from './glyphs.js';
 import { paintCamoSwatch } from './camoSwatch.js';
 import { levelBadge } from './progressKit.js';
 import { createStagePlates } from './stagePlates.js';
-import { modeName, modeBrief, plural, inviteTarget, isLoopbackHost, readySummary, pingBars } from './model.js';
+import { modeName, modeBrief, plural, inviteTarget, isLoopbackHost, readySummary, lobbySides, sideStrip, sideRow, lineupPlate, plateKick } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
 const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All' };
-const TEAM_NAME = { [TEAM.ALPHA]: 'Alpha', [TEAM.BRAVO]: 'Bravo' };
 const CHAT_KEEP = 6;
 const CHAT_FADE_MS = 14000;
 const HOLD_MS = 1500;
-const LINEUP = 6;
 
 function field(label, control) {
   return h('div.st-field', null, [h('span.st-field__label', { text: label }), control]);
@@ -114,7 +112,7 @@ export function createLobbyScreen(ctx, shell) {
   const plates = createStagePlates(ctx, {
     onKick: (id) => emit(EV.UI_KICK, { id }),
     onInvite: copyInvite,
-    canKick: () => !!ctx.game?.isHost?.(),
+    canKick: (info) => plateKick(info, !!ctx.game?.isHost?.()),
   });
 
   // ------------------------------------------------------- the other side ---
@@ -128,17 +126,18 @@ export function createLobbyScreen(ctx, shell) {
   const side = h('aside.st-side.st-glass', { 'aria-label': 'Other players' }, [h('header.st-side__head', null, [sideVs, sideName, sideCount]), sideList, switchBtn]);
   let sideSig = '';
 
-  function sideRow(p, host) {
+  /** @param {ReturnType<typeof sideRow>} r @param {any} p */
+  function sideRowEl(r, p) {
     const badge = levelBadge();
-    badge.update(Math.max(1, p.level || 1));
+    badge.update(r.level);
     badge.el.classList.add('st-side__badge');
-    const bars = p.isBot ? null : h('span.st-ping', { data: { level: String(pingBars(p.ping)) }, title: p.ping > 0 ? `${Math.round(p.ping)} ms` : '' }, [h('i'), h('i'), h('i'), h('i')]);
-    const kick = host ? h('button.st-side__kick', { type: 'button', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}`, data: { sound: 'back' }, onclick: () => emit(EV.UI_KICK, { id: p.id }) }, [icon('close')]) : null;
-    return h(`li.st-side__row${p.isBot ? '.is-bot' : ''}`, null, [
-      p.isBot ? h('span.st-side__bot', { text: 'Bot' }) : badge.el,
-      h('span.st-side__nm', { text: p.name }),
-      p.isHost ? h('span.st-side__host', { title: 'Host' }, [icon('host')]) : null,
-      !p.isBot && !p.isHost ? h(`span.st-side__ready${p.ready ? '.is-ready' : ''}`, { title: p.ready ? 'Ready' : 'Not ready' }, [icon('check')]) : null,
+    const bars = r.bars === null ? null : h('span.st-ping', { data: { level: String(r.bars) }, title: p.ping > 0 ? `${Math.round(p.ping)} ms` : '' }, [h('i'), h('i'), h('i'), h('i')]);
+    const kick = r.kick ? h('button.st-side__kick', { type: 'button', title: `Remove ${r.name}`, 'aria-label': `Remove ${r.name}`, data: { sound: 'back' }, onclick: () => emit(EV.UI_KICK, { id: r.id }) }, [icon('close')]) : null;
+    return h(`li.st-side__row${r.bot ? '.is-bot' : ''}`, null, [
+      r.bot ? h('span.st-side__bot', { text: 'Bot' }) : badge.el,
+      h('span.st-side__nm', { text: r.name }),
+      r.host ? h('span.st-side__host', { title: 'Host' }, [icon('host')]) : null,
+      r.ready !== null ? h(`span.st-side__ready${r.ready ? '.is-ready' : ''}`, { title: r.ready ? 'Ready' : 'Not ready' }, [icon('check')]) : null,
       bars,
       kick,
     ]);
@@ -296,13 +295,6 @@ export function createLobbyScreen(ctx, shell) {
 
   // --------------------------------------------------------------- stage ---
   let stageSig = '';
-  /** Your side as the lineup: you first, then the rest in room order (FFA: everyone, nearest first). */
-  function lineupOf(room, you) {
-    const me = room.players.find((p) => p.id === you);
-    const tdm = room.settings.mode === 'tdm';
-    const mates = room.players.filter((p) => p.id !== you && (!tdm || p.team === me?.team));
-    return (me ? [me, ...mates] : mates).slice(0, LINEUP);
-  }
   function syncStage(room, you, lineup) {
     const stage = ctx.game?.stage;
     // Only the lobby on screen stands its lineup: room updates reach this screen while the end
@@ -336,42 +328,28 @@ export function createLobbyScreen(ctx, shell) {
     setText(rules, `First to ${s.scoreLimit}  /  ${s.timeLimit} min`);
 
     // the lineup and its plates
-    const lineup = lineupOf(room, you);
+    const sides = lobbySides(room, you);
+    const { lineup, others } = sides;
     syncStage(room, you, lineup);
-    plates.set(
-      lineup.map((p) => ({
-        id: p.id,
-        name: p.name,
-        level: p.level,
-        title: p.title,
-        card: p.card,
-        you: p.id === you,
-        host: !!p.isHost,
-        bot: !!p.isBot,
-        ready: p.isBot || p.isHost ? null : !!p.ready,
-        side: !tdm && p.id !== you ? 'enemy' : 'ally',
-      })),
-    );
+    plates.set(lineup.map((p) => lineupPlate(p, you, tdm)));
 
     // the other side
-    const myTeam = me?.team ?? TEAM.NONE;
-    const others = tdm ? room.players.filter((p) => p.team !== myTeam) : room.players.filter((p) => !lineup.includes(p));
-    const otherTeam = tdm ? (myTeam === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA) : TEAM.NONE;
-    const cap = tdm ? Math.floor(room.maxPlayers / 2) : room.maxPlayers;
-    setText(sideName, tdm ? TEAM_NAME[otherTeam] || 'Bravo' : 'Also in');
+    const strip = sideStrip(room, sides, { isEnding });
+    setText(sideName, strip.name);
     setClass(side, 'st-side--enemy', true);
-    setText(sideVs, tdm ? 'VS' : '');
-    setText(sideCount, tdm ? `${others.length} / ${cap}` : `${room.players.length} / ${room.maxPlayers}`);
-    setClass(side, 'is-empty', !tdm && others.length === 0);
-    const sig = `${host}|${tdm}|${others.map((p) => `${p.id}:${p.name}:${p.isHost ? 1 : 0}:${p.isBot ? 1 : 0}:${p.level}:${p.ready ? 1 : 0}:${pingBars(p.ping)}`).join(',')}`;
+    setText(sideVs, strip.vs);
+    setText(sideCount, strip.count);
+    setClass(side, 'is-empty', strip.empty);
+    const rows = others.map((p) => sideRow(p, { you, host }));
+    const sig = `${strip.open}|${rows.map((r) => `${r.id}:${r.name}:${r.host ? 1 : 0}:${r.bot ? 1 : 0}:${r.level}:${r.ready ? 1 : 0}:${r.bars}:${r.kick ? 1 : 0}`).join(',')}`;
     if (sig !== sideSig) {
       sideSig = sig;
-      sideList.replaceChildren(...others.map((p) => sideRow(p, host)));
-      for (let i = others.length; i < (tdm ? cap : 0); i++) sideList.append(h('li.st-side__row.is-open', null, [h('span.st-side__open', { text: 'Open slot' })]));
+      sideList.replaceChildren(...rows.map((r, i) => sideRowEl(r, others[i])));
+      for (let i = 0; i < strip.open; i++) sideList.append(h('li.st-side__row.is-open', null, [h('span.st-side__open', { text: 'Open slot' })]));
     }
-    switchTeam = otherTeam;
-    setText(switchLabel, `Join ${TEAM_NAME[otherTeam] || ''}`);
-    setClass(switchBtn, 'is-hidden', !tdm || isEnding || others.length >= cap);
+    switchTeam = strip.switchTeam;
+    setText(switchLabel, strip.switchLabel);
+    setClass(switchBtn, 'is-hidden', !strip.canSwitch);
 
     // readiness
     const humans = room.players.filter((p) => !p.isBot && !p.isHost);

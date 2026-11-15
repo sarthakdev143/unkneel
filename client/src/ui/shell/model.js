@@ -651,3 +651,117 @@ export function nextUnlock(xp) {
 export function nextUnlockLine(next) {
   return next ? `${next.label} · ${formatXp(next.xp)} XP` : '';
 }
+
+// ---------------------------------------------------- the staged screens ---
+// The lobby lineup and the post-match podium (CONTRACT 9.12): what stands on the stage, what its
+// plates say, and what the lobby lists on its side strip.
+
+/** Soldiers the lobby's lineup stands (ctx.game.stage.slots('lobby')). */
+export const LINEUP_SIZE = 6;
+const SIDE_NAME = { [TEAM.ALPHA]: 'Alpha', [TEAM.BRAVO]: 'Bravo' };
+
+/**
+ * The lobby's sides: your side stands on the stage as the lineup, you first and then the rest in
+ * room order (TDM: your team; FFA: everyone), at most `size`; the strip lists the other side (TDM:
+ * the other team; FFA: whoever the lineup has no room for).
+ * @template {{id: number, team: number}} P
+ * @param {{players: P[], settings: {mode: string}}} room @param {number} you
+ * @returns {{tdm: boolean, me: P|null, myTeam: number, lineup: P[], others: P[], otherTeam: number}}
+ */
+export function lobbySides(room, you, size = LINEUP_SIZE) {
+  const players = room?.players || [];
+  const tdm = room?.settings?.mode === 'tdm';
+  const me = players.find((p) => p.id === you) || null;
+  const myTeam = me ? me.team : TEAM.NONE;
+  const mates = players.filter((p) => p.id !== you && (!tdm || p.team === me?.team));
+  const lineup = (me ? [me, ...mates] : mates).slice(0, size);
+  const others = tdm ? players.filter((p) => p.team !== myTeam) : players.filter((p) => !lineup.includes(p));
+  const otherTeam = tdm ? (myTeam === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA) : TEAM.NONE;
+  return { tdm, me, myTeam, lineup, others, otherTeam };
+}
+
+/**
+ * The side strip's head, its open places and the team switch.
+ * @param {{players: any[], maxPlayers: number}} room @param {ReturnType<typeof lobbySides>} sides
+ * @param {{isEnding?: boolean}} [opts]
+ */
+export function sideStrip(room, sides, { isEnding = false } = {}) {
+  const { tdm, others, otherTeam } = sides;
+  const cap = tdm ? Math.floor(room.maxPlayers / 2) : room.maxPlayers;
+  return {
+    name: tdm ? SIDE_NAME[otherTeam] || 'Bravo' : 'Also in',
+    vs: tdm ? 'VS' : '',
+    count: tdm ? `${others.length} / ${cap}` : `${room.players.length} / ${room.maxPlayers}`,
+    open: tdm ? Math.max(0, cap - others.length) : 0,
+    empty: !tdm && others.length === 0,
+    switchTeam: otherTeam,
+    switchLabel: `Join ${SIDE_NAME[otherTeam] || ''}`,
+    canSwitch: tdm && !isEnding && others.length < cap,
+  };
+}
+
+/**
+ * One row of the side strip.
+ * @param {{id: number, name: string, isBot: boolean, isHost: boolean, level?: number, ready?: boolean, ping?: number}} p
+ * @param {{you: number, host: boolean}} view `host`: the local player is the host
+ */
+export function sideRow(p, { you, host }) {
+  return {
+    id: p.id,
+    name: p.name,
+    level: Math.max(1, p.level || 1),
+    bot: !!p.isBot,
+    host: !!p.isHost,
+    ready: p.isBot || p.isHost ? null : !!p.ready,
+    bars: p.isBot ? null : pingBars(p.ping),
+    kick: !!host && p.id !== you,
+  };
+}
+
+/**
+ * A lineup soldier's plate (stagePlates PlateInfo).
+ * @param {{id: number, name: string, isBot: boolean, isHost: boolean, level?: number, title?: string, card?: string, ready?: boolean}} p
+ * @param {number} you @param {boolean} tdm
+ */
+export function lineupPlate(p, you, tdm) {
+  return {
+    id: p.id,
+    name: p.name,
+    level: p.level,
+    title: p.title,
+    card: p.card,
+    you: p.id === you,
+    host: !!p.isHost,
+    bot: !!p.isBot,
+    ready: p.isBot || p.isHost ? null : !!p.ready,
+    side: !tdm && p.id !== you ? 'enemy' : 'ally',
+  };
+}
+
+/** Does a plate offer the host's kick? Only to the host, never on their own plate. @param {{you?: boolean}} info @param {boolean} amHost */
+export function plateKick(info, amHost) {
+  return !!amHost && !info.you;
+}
+
+/**
+ * The podium: the top three of a result by score, #1 in front, each with its plate's rank, side
+ * and stat line. Fewer than three rows stand fewer soldiers.
+ * @param {{mode: string, rows: Array<{id: number, team: number, kills: number, deaths: number, score: number}>}} result
+ * @param {number} you
+ */
+export function podiumOf(result, you) {
+  const rows = result?.rows || [];
+  const mine = rows.find((row) => row.id === you);
+  const myTeam = mine ? mine.team : TEAM.NONE;
+  return [...rows]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map((row, i) => ({
+      row,
+      rank: `#${i + 1}`,
+      mvp: i === 0,
+      you: row.id === you,
+      side: result.mode === 'tdm' ? (row.team === myTeam ? 'ally' : 'enemy') : row.id === you ? 'ally' : 'enemy',
+      stat: `${row.kills} kills  /  ${kdRatio(row.kills, row.deaths)} K/D`,
+    }));
+}

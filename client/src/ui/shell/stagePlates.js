@@ -18,12 +18,13 @@ import { levelBadge } from './progressKit.js';
  * @property {boolean|null} [ready] null: no ready state to show (the host, a bot)
  * @property {'ally'|'enemy'} [side]
  * @property {string} [rank] a podium rank line (`#1`), shown above the plate
+ * @property {boolean} [mvp] the podium's first place: the gold rank
  * @property {string} [stat] a podium stat line, shown under the name
  */
 
 /**
  * @param {any} ctx
- * @param {{onKick?: (id: number) => void, onInvite?: () => void, canKick?: () => boolean}} [opts]
+ * @param {{onKick?: (id: number) => void, onInvite?: () => void, canKick?: (info: PlateInfo) => boolean}} [opts] `canKick`: does this plate offer the kick (none without it)
  */
 export function createStagePlates(ctx, opts = {}) {
   const layer = h('div.st-plates');
@@ -67,12 +68,12 @@ export function createStagePlates(ctx, opts = {}) {
     setClass(p.el, 'st-plate--bot', !!info.bot);
     setClass(p.el, 'st-plate--enemy', info.side === 'enemy');
     setClass(p.el, 'st-plate--ranked', !!info.rank);
-    setClass(p.el, 'st-plate--mvp', info.rank === '#1');
+    setClass(p.el, 'st-plate--mvp', !!info.mvp);
     p.status.replaceChildren();
     if (info.host) p.status.append(h('span.st-plate__host', { title: 'Host' }, [icon('host')]));
     if (info.ready === true) p.status.append(h('span.st-plate__ready', { title: 'Ready', 'aria-label': 'Ready' }, [icon('check')]));
     else if (info.ready === false) p.status.append(h('span.st-plate__wait', { title: 'Not ready', 'aria-label': 'Not ready' }, [h('i'), h('i'), h('i')]));
-    setClass(p.kick, 'is-hidden', !!info.you || !opts.canKick?.());
+    setClass(p.kick, 'is-hidden', !opts.canKick?.(info));
   }
 
   function ghost(i) {
