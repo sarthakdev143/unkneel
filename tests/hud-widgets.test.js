@@ -432,7 +432,7 @@ test('score header: own team on the left by relationship, clock, and the FFA var
   h.game.ffa = true;
   h.game.match = { ...h.game.match, mode: 'ffa', scoreLimit: 25 };
   h.frames(1);
-  assert.deepEqual(labels(), ['You', 'Marlow']);
+  assert.deepEqual(labels(), ['You', 'Leader']);
   assert.deepEqual(nums(), ['10', '12']);
   assert.ok(h.has('hud-score', 'is-ffa'));
   // Final seconds, then an open-ended phase without a clock.
@@ -1361,5 +1361,64 @@ test('lean lock card priority (I4): under the cook meter, above spawn protection
   h.frames(1);
   assert.deepEqual(active(), [], 'never outside the live phase');
   h.game.phase = PHASE.LIVE;
+  h.ok();
+});
+
+// ------------------------------------------------------- HUD polish (ui-hud) ---
+
+test('score header: the clock turns amber under 1:00 and red under 0:10, by the time it shows', opts, async () => {
+  const { clockTone, CLOCK_TONE } = await import('../client/src/ui/hud/header.js');
+  assert.equal(clockTone(600000), CLOCK_TONE.NORMAL);
+  assert.equal(clockTone(60000), CLOCK_TONE.NORMAL, '1:00 is not under a minute');
+  assert.equal(clockTone(59001), CLOCK_TONE.NORMAL, 'still shows 1:00 (rounded up)');
+  assert.equal(clockTone(59000), CLOCK_TONE.WARN, '0:59');
+  assert.equal(clockTone(10000), CLOCK_TONE.WARN, '0:10 is not under ten seconds');
+  assert.equal(clockTone(9001), CLOCK_TONE.WARN, 'still shows 0:10');
+  assert.equal(clockTone(9000), CLOCK_TONE.FINAL, '0:09');
+  assert.equal(clockTone(1), CLOCK_TONE.FINAL);
+  const h = harness();
+  const tone = () => ['is-warn', 'is-final'].filter((c) => h.has('hud-score__clock', c)).join(',');
+  assert.equal(tone(), '');
+  h.game.timeLeft = 45000;
+  h.frames(1);
+  assert.equal(tone(), 'is-warn');
+  h.game.timeLeft = 8000;
+  h.frames(1);
+  assert.equal(tone(), 'is-final');
+  // Only a running clock in the live phase is coloured.
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  assert.equal(tone(), '');
+  h.ok();
+});
+
+test('score header: the leading side gets the leader backing, a tie neither; FFA reads YOU against LEADER', opts, async () => {
+  const { leaderOf } = await import('../client/src/ui/hud/header.js');
+  assert.equal(leaderOf(12, 9), 1);
+  assert.equal(leaderOf(3, 7), -1);
+  assert.equal(leaderOf(5, 5), 0);
+  assert.equal(leaderOf(0, 0), 0);
+  const h = harness();
+  const sides = () => h.el('hud-score').querySelectorAll('.hud-score__side').map((n) => n.classList.contains('is-leader'));
+  assert.deepEqual(sides(), [true, false], '12 against 9: own side leads');
+  h.game.match.teamScores = [9, 9];
+  h.frames(1);
+  assert.deepEqual(sides(), [false, false], 'a tie: no leader');
+  h.game.match.teamScores = [9, 15];
+  h.frames(1);
+  assert.deepEqual(sides(), [false, true]);
+  // Free-for-all: the best other player is the leader while they are ahead or level.
+  const labels = () => h.el('hud-score').querySelectorAll('.hud-score__label').map((n) => h.dom.textOf(n));
+  h.game.ffa = true;
+  h.game.match = { ...h.game.match, mode: 'ffa', scoreLimit: 25 };
+  h.frames(1);
+  assert.deepEqual(labels(), ['You', 'Leader']);
+  assert.deepEqual(sides(), [false, true]);
+  // Ahead of everyone: the other box is the runner-up.
+  h.game.scores.find((s) => s.id === 1).kills = 14;
+  h.emit(EV.SCORE_CHANGED, {});
+  h.frames(1);
+  assert.deepEqual(labels(), ['You', 'Runner-up']);
+  assert.deepEqual(sides(), [true, false]);
   h.ok();
 });
