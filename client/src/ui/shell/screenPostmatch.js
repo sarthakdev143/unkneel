@@ -279,9 +279,8 @@ export function createPostmatchScreen(ctx, shell) {
   const plates = createStagePlates(ctx);
   const tabSummary = h('button.st-tab.is-on', { type: 'button', data: { sound: 'toggle' }, onclick: () => setBoard(false) }, [h('span', { text: 'Summary' })]);
   const tabBoard = h('button.st-tab', { type: 'button', data: { sound: 'toggle' }, onclick: () => setBoard(true) }, [h('span', { text: 'Scoreboard' })]);
+  // Summary (the podium, your match, the rewards) and the final scoreboard: both always there.
   const tabs = h('nav.st-tabs.sh-block', { style: '--sh-i: 1', 'aria-label': 'Results' }, [tabSummary, tabBoard]);
-  // The tabs stand for the old toggle: without rewards there is nothing to switch to.
-  const boardToggle = tabs;
   const strip = h('div.st-post__strip', null, [rewards.el, rewards.botsOnly]);
   const right = h('section.st-post__main.sh-block', { style: '--sh-i: 3' }, [quiet, strip, boards]);
   let outcome = '';
@@ -289,10 +288,8 @@ export function createPostmatchScreen(ctx, shell) {
   let shownSeconds = -1;
   /** The length of this end screen: a public room shows it longer than a private one (POSTMATCH_PUBLIC_MS). */
   let countTotal = POSTMATCH_MS;
-  let showBoard = false;
 
   function setBoard(on) {
-    showBoard = on;
     setClass(right, 'is-board', on);
     setClass(tabSummary, 'is-on', !on);
     setClass(tabBoard, 'is-on', on);
@@ -599,20 +596,13 @@ export function createPostmatchScreen(ctx, shell) {
     const since = seek ? (seek.end ? Infinity : seek.extra) : t0 - shownAt;
     const st = rewardsState(progress, profile, since);
     setClass(right, 'is-pending', st === 'pending');
+    // Nothing to reward: the summary keeps the podium and your match, with the quiet line; the
+    // scoreboard stays a tab away.
     setClass(right, 'is-quiet', st === 'none' || st === 'degraded');
-    // Without rewards there is nothing to toggle to.
-    setClass(boardToggle, 'is-hidden', st !== 'play');
     setText(quiet, st === 'degraded' ? 'Progress is not being saved right now.' : '');
     if (st === 'play') {
       // A late progress plays from the start, as long as nothing was sent yet.
-      if (progress !== tlProgress && requeue.state !== 'sent') {
-        startSequence(progress);
-        // The scoreboard took the column while nothing came: the rewards get it back.
-        if (boardForced) {
-          boardForced = false;
-          setBoard(false);
-        }
-      }
+      if (progress !== tlProgress && requeue.state !== 'sent') startSequence(progress);
       // M3: after the final paint there is nothing left to sample.
       if (!tl || lastT >= tl.total) return;
       const frame = sequenceFrame(tl, seqStart, now(), reduced);
@@ -626,15 +616,10 @@ export function createPostmatchScreen(ctx, shell) {
         if (frame.countFrom >= 0) requeue.start(frame.countFrom);
       }
     } else if (st !== 'pending') {
-      // Nothing to reward: the scoreboard takes the column, the countdown starts.
-      if (!showBoard && !boardForced) {
-        boardForced = true;
-        setBoard(true);
-      }
+      // Nothing to reward: the countdown starts.
       requeue.start(shownAt + 3000);
     }
   }
-  let boardForced = false;
 
   function skip() {
     if (slamTimer) {
@@ -701,7 +686,6 @@ export function createPostmatchScreen(ctx, shell) {
       rewards.reset();
       paintKey = '';
       fillShown = '';
-      boardForced = false;
       setBoard(false);
       role = '';
       requeue = createRequeue({ auto: false });

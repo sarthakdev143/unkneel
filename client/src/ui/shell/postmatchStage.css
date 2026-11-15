@@ -307,8 +307,7 @@
   padding: calc(18 * var(--u)) calc(20 * var(--u));
   pointer-events: auto;
 }
-.st-post .st-post__main.is-board .sh-post__boards,
-.st-post .st-post__main.is-quiet:not(.is-board) .sh-post__boards {
+.st-post .st-post__main.is-board .sh-post__boards {
   display: grid;
 }
 .st-post .st-post__main.is-quiet .st-post__strip .sh-post__you {

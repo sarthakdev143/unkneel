@@ -147,11 +147,11 @@ function withDom(body) {
   };
   dom.document.createElementNS = (ns, tag) => dom.document.createElement(tag);
   globalThis.document = dom.document;
-  try {
-    return body(dom);
-  } finally {
-    globalThis.document = saved;
-  }
+  return Promise.resolve()
+    .then(() => body(dom))
+    .finally(() => {
+      globalThis.document = saved;
+    });
 }
 
 /** A stage and an engine that project x straight to the screen; z < 0 is behind the camera. */
@@ -248,6 +248,86 @@ test('plates: the MVP style and the rank line come from the plate info', domOpts
     assert.equal(dom.textOf(dom.byClass(mira, 'st-plate__rank')), '#1');
     assert.equal(dom.textOf(dom.byClass(mira, 'st-plate__sub')), '9 kills');
   });
+});
+
+// ------------------------------------------------- the end screen (DOM) ---
+
+/** A finished FFA match, a room, and the end screen on the fake DOM, seeked to its end. */
+async function endScreen(dom, { profile = { kind: 'guest', degraded: false }, progress = null } = {}) {
+  const { createPostmatchScreen } = await import('../client/src/ui/shell/screenPostmatch.js');
+  const { createEventBus } = await import('../shared/events.js');
+  const result = {
+    matchId: 1, mode: 'ffa', reason: 'score', mapId: 'drydock', durationMs: 60000, draw: false, winnerId: 1, winnerTeam: 0, teamScores: [0, 0], mvpId: 1, returnAt: 20000,
+    rows: [row(1, 'Mira', 0, 900, 9, 3), row(2, 'Vik', 0, 700, 7, 2), row(3, 'Holt', 0, 400, 4, 5)],
+  };
+  const shown = [];
+  const ctx = {
+    events: createEventBus(),
+    params: { uiSeek: 'end' },
+    settings: { get: () => '' },
+    input: null,
+    engine: { project: (x, y, z, at) => at },
+    game: {
+      getResult: () => result,
+      getLocalId: () => 2,
+      getPlayer: () => null,
+      getProgress: () => progress,
+      getProfile: () => profile,
+      getAccountConfig: () => null,
+      getRoom: () => ({ settings: { isPublic: false }, players: [] }),
+      isHost: () => true,
+      getServerTime: () => 0,
+      stage: { show: (kind, roster) => shown.push([kind, roster.map((r) => r.id)]), hide() {}, anchors: (out) => ((out.length = 0), out), freeSlots: (out) => ((out.length = 0), out) },
+    },
+  };
+  const screen = createPostmatchScreen(ctx, { sound() {}, toast() {} });
+  screen.show();
+  screen.update(1 / 60, { time: 0 });
+  const main = dom.byClass(screen.el, 'st-post__main');
+  const tabs = dom.byClass(screen.el, 'st-tabs');
+  const [summary, scoreboard] = tabs.children;
+  return { screen, main, tabs, summary, scoreboard, shown, quiet: dom.byClass(screen.el, 'sh-post__quiet') };
+}
+
+/** A window the screens can listen on. */
+function withWindow(body) {
+  const saved = globalThis.window;
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  return Promise.resolve(body()).finally(() => {
+    globalThis.window = saved;
+  });
+}
+
+test('post-match without progress: the podium and your match stay; the tabs stay, and the scoreboard is never forced', domOpts, async () => {
+  await withWindow(() =>
+    withDom(async (dom) => {
+      const s = await endScreen(dom);
+      assert.equal(s.main.classList.contains('is-quiet'), true, 'nothing to reward');
+      assert.equal(s.main.classList.contains('is-board'), false, 'the summary (podium, your match) stays up');
+      assert.equal(s.tabs.classList.contains('is-hidden'), false, 'the tabs stay');
+      assert.deepEqual(s.shown.at(-1), ['podium', [1, 2, 3]]);
+      s.scoreboard.fire('click');
+      assert.equal(s.main.classList.contains('is-board'), true);
+      s.screen.update(1 / 60, { time: 0 });
+      s.summary.fire('click');
+      s.screen.update(1 / 60, { time: 0 });
+      assert.equal(s.main.classList.contains('is-board'), false, 'and the player can get back');
+      s.screen.hide();
+      s.screen.dispose();
+      const d = await endScreen(dom, { profile: { kind: 'account', degraded: true } });
+      assert.equal(dom.textOf(d.quiet), 'Progress is not being saved right now.');
+      assert.equal(d.main.classList.contains('is-board'), false);
+      assert.equal(d.tabs.classList.contains('is-hidden'), false);
+      d.screen.hide();
+      d.screen.dispose();
+    }),
+  );
+});
+
+test('the scoreboard sheet shows only on its tab', () => {
+  const sheet = (sel) => rulesFor('postmatchStage.css', sel);
+  assert.match(sheet('.st-post .st-post__main.is-board .sh-post__boards'), /display:\s*grid/);
+  assert.equal(sheet('.st-post .st-post__main.is-quiet:not(.is-board) .sh-post__boards'), '', 'never on the quiet state alone');
 });
 
 // ------------------------------------------------------- the style sheets ---
