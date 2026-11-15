@@ -768,22 +768,22 @@ export function plateKick(info, amHost) {
 }
 
 /**
- * The podium: the top three of a result by score, #1 in front, each with its plate's rank, side
- * and stat line. Fewer than three rows stand fewer soldiers.
- * @param {{mode: string, rows: Array<{id: number, team: number, kills: number, deaths: number, score: number}>}} result
+ * The podium: the result's first three rows (the server sorts them by score, then kills, deaths
+ * and id), #1 in front, each with its plate's rank, side and stat line; the gold MVP plate is the
+ * match's MVP (`mvpId`, 0 when nobody scored). Fewer than three rows stand fewer soldiers.
+ * @param {{mode: string, mvpId: number, rows: Array<{id: number, team: number, kills: number, deaths: number, score: number}>}} result
  * @param {number} you
  */
 export function podiumOf(result, you) {
   const rows = result?.rows || [];
   const mine = rows.find((row) => row.id === you);
   const myTeam = mine ? mine.team : TEAM.NONE;
-  return [...rows]
-    .sort((a, b) => b.score - a.score)
+  return rows
     .slice(0, 3)
     .map((row, i) => ({
       row,
       rank: `#${i + 1}`,
-      mvp: i === 0,
+      mvp: row.id === result.mvpId,
       you: row.id === you,
       side: result.mode === 'tdm' ? (row.team === myTeam ? 'ally' : 'enemy') : row.id === you ? 'ally' : 'enemy',
       stat: `${row.kills} kills  /  ${kdRatio(row.kills, row.deaths)} K/D`,

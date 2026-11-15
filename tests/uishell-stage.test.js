@@ -169,6 +169,17 @@ test('podium: the top three by score, #1 first; ranks, sides and stat lines', ()
   assert.equal(p[0].stat, '9 kills  /  3.00 K/D');
 });
 
+test('podium: the server\'s order stands (score, then kills, deaths, id); the gold MVP plate is the match MVP, nobody when nobody scored', () => {
+  // Tied on score: the server put Holt first on kills.
+  const tied = { mode: 'ffa', mvpId: 5, rows: [row(5, 'Holt', 0, 300, 6, 2), row(1, 'Vik', 0, 300, 3, 2), row(2, 'Mira', 0, 100, 1, 1)] };
+  const p = podiumOf(tied, 1);
+  assert.deepEqual(p.map((s) => s.row.id), [5, 1, 2]);
+  assert.deepEqual(p.map((s) => s.mvp), [true, false, false]);
+  const nobody = podiumOf({ mode: 'ffa', mvpId: 0, rows: [row(1, 'Vik', 0, 0), row(2, 'Mira', 0, 0)] }, 1);
+  assert.deepEqual(nobody.map((s) => s.rank), ['#1', '#2']);
+  assert.deepEqual(nobody.map((s) => s.mvp), [false, false], 'no MVP on the board, none on the podium');
+});
+
 test('podium: fewer than three players stand fewer soldiers; no rows, nobody', () => {
   const two = podiumOf({ mode: 'ffa', mvpId: 1, rows: [row(1, 'Vik', 0, 50, 5, 1), row(2, 'Rook', 0, 20, 2, 5)] }, 2);
   assert.deepEqual(two.map((s) => [s.row.id, s.rank, s.side]), [[1, '#1', 'enemy'], [2, '#2', 'ally']]);
