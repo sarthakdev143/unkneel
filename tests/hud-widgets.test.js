@@ -1442,3 +1442,68 @@ test('compass: cardinal letters, intercardinals, and degree numbers only every 3
   assert.equal(label(390), `${MARK.DEGREE}:30`);
   assert.equal(label(360), `${MARK.CARDINAL}:N`);
 });
+
+test('vitals: the bar turns amber under 50 and red under 25, by the number shown', opts, async () => {
+  const { healthTone, HEALTH_TONE } = await import('../client/src/ui/hud/vitals.js');
+  assert.equal(healthTone(100), HEALTH_TONE.OK);
+  assert.equal(healthTone(50), HEALTH_TONE.OK);
+  assert.equal(healthTone(49.2), HEALTH_TONE.OK, 'shows 50');
+  assert.equal(healthTone(49), HEALTH_TONE.HURT);
+  assert.equal(healthTone(25), HEALTH_TONE.HURT);
+  assert.equal(healthTone(24.5), HEALTH_TONE.HURT, 'shows 25');
+  assert.equal(healthTone(24), HEALTH_TONE.LOW);
+  assert.equal(healthTone(1), HEALTH_TONE.LOW);
+  const h = harness();
+  const tone = () => ['is-hurt', 'is-low'].filter((c) => h.has('hud-vitals', c)).join(',');
+  assert.equal(tone(), '');
+  h.game.view.health = 40;
+  h.frames(1);
+  assert.equal(tone(), 'is-hurt');
+  h.game.view.health = 20;
+  h.frames(1);
+  assert.equal(tone(), 'is-low');
+  h.game.view.health = 100;
+  h.frames(1);
+  assert.equal(tone(), '');
+  h.ok();
+});
+
+test('vitals: a hit leaves a trail that holds 0.35 s, then drains to the new health', opts, () => {
+  const h = harness();
+  const ghost = () => Number(/scaleX\(([\d.]+)\)/.exec(h.el('hud-vitals__ghost').style.transform)[1]);
+  h.game.view.health = 60;
+  h.emit(EV.LOCAL_DAMAGED, { attackerId: 4, damage: 40, health: 60, cause: 'kr7', zone: 1, sx: 10, sy: 1.5, sz: 0 });
+  h.frames(22); // 0.352 s
+  assert.equal(ghost(), 1, 'held');
+  h.frames(4); // 0.416 s
+  assert.ok(ghost() < 1 && ghost() > 0.6, `draining: ${ghost()}`);
+  h.frames(60);
+  assert.equal(ghost(), 0.6, 'down to the health left');
+  h.ok();
+});
+
+test('vitals: the regen shimmer runs while health climbs and stops when it settles', opts, () => {
+  const h = harness();
+  const regen = () => h.has('hud-vitals', 'is-regen');
+  h.game.view.health = 50;
+  h.frames(60);
+  assert.ok(!regen(), 'a hit is not a heal');
+  for (let i = 0; i < 10; i++) {
+    h.game.view.health += 1;
+    h.frames(3);
+  }
+  assert.ok(regen(), 'climbing');
+  h.frames(40);
+  assert.ok(!regen(), 'settled');
+  const before = { ...h.dom.writes };
+  h.frames(120);
+  assert.deepEqual(h.dom.writes, before, 'a settled bar writes nothing');
+  // A new life starts full: that is not a heal either.
+  h.game.view.alive = false;
+  h.frames(2);
+  h.game.view.health = 100;
+  h.game.view.alive = true;
+  h.frames(1);
+  assert.ok(!regen(), 'respawned');
+  h.ok();
+});

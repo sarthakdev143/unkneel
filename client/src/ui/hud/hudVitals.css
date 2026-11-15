@@ -3,16 +3,53 @@
    view: no plates, no frames. */
 
 /* ----------------------------------------------------------------- vitals --- */
+/* A glass plate, dark at the left edge and gone by the right: the cross, the number, the bar. */
 .hud-vitals {
+  /* The tone of the readout: white, amber under 50, red under 25 (vitals.js). */
+  --hud-vtone: var(--bl-color-text);
   position: absolute;
   left: var(--hud-m);
   bottom: var(--hud-m);
+  box-sizing: border-box;
   display: flex;
-  align-items: flex-end;
-  gap: calc(var(--hud-px) * 12);
-  padding: calc(var(--hud-px) * 12) calc(var(--hud-px) * 16) calc(var(--hud-px) * 12) calc(var(--hud-px) * 14);
+  align-items: center;
+  gap: calc(var(--hud-px) * 8);
+  width: calc(var(--hud-px) * 260);
+  height: calc(var(--hud-px) * 56);
+  padding: 0 calc(var(--hud-px) * 40) 0 calc(var(--hud-px) * 14);
+  /* The glass holds its weight under the whole bar and fades out only past its end. */
+  background: linear-gradient(to right, rgba(8, 10, 14, 0.72), rgba(8, 10, 14, 0.6) 80%, rgba(8, 10, 14, 0));
+  text-shadow: var(--hud-shadow-tight);
   opacity: 1;
   transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+/* The lit top edge of the glass, and a slim edge at the left in the readout's tone. */
+.hud-vitals::before,
+.hud-vitals::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+.hud-vitals::before {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(to right, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 70%);
+}
+.hud-vitals::after {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--hud-px) * 2);
+  background: var(--hud-vtone);
+  opacity: 0.75;
+}
+.hud-vitals.is-hurt {
+  --hud-vtone: var(--bl-color-warn);
+}
+.hud-vitals.is-low {
+  --hud-vtone: var(--bl-color-hostile);
 }
 .hud-vitals.is-hidden {
   opacity: 0;
@@ -22,74 +59,105 @@
 .hud-vitals__flash {
   position: absolute;
   inset: calc(var(--hud-px) * -40) calc(var(--hud-px) * -60) calc(var(--hud-px) * -40) calc(var(--hud-px) * -40);
-  background: radial-gradient(ellipse at 20% 70%, rgba(255, 90, 78, 0.34), rgba(255, 90, 78, 0) 62%);
+  background: radial-gradient(ellipse at 20% 60%, rgba(255, 90, 78, 0.38), rgba(255, 90, 78, 0) 62%);
   opacity: 0;
   pointer-events: none;
 }
 .hud-vitals__icon {
-  --hud-glyph-h: calc(var(--hud-px) * 16);
-  margin-bottom: calc(var(--hud-px) * 6);
+  --hud-glyph-h: calc(var(--hud-px) * 18);
+  color: var(--hud-vtone);
 }
 .hud-vitals__num {
-  min-width: calc(var(--hud-px) * 60);
-  font-size: var(--hud-2xl);
+  min-width: calc(var(--hud-px) * 54);
+  font-size: calc(var(--hud-px) * 34);
   font-weight: var(--bl-weight-bold);
   letter-spacing: 0;
-  line-height: 0.8;
-  transform-origin: left bottom;
+  line-height: 1;
+  color: var(--bl-color-text);
+  transform-origin: left center;
+}
+.hud-vitals.is-low .hud-vitals__num {
+  color: var(--bl-color-hostile);
 }
 .hud-vitals__col {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--hud-px) * 8);
-  padding-bottom: calc(var(--hud-px) * 1);
+  flex: 1;
+  min-width: 0;
+  margin-top: calc(var(--hud-px) * 2);
 }
 .hud-vitals__meta {
   /* Who you are is not news to you: the identity line stays in the DOM for the tests and the
      spectator view, and off screen. */
   display: none !important;
-  align-items: center;
-  gap: calc(var(--hud-px) * 7);
-  font-size: var(--hud-xs);
-  letter-spacing: var(--bl-tracking-wider);
-  white-space: nowrap;
 }
-.hud-vitals__chip {
-  width: calc(var(--hud-px) * 7);
-  height: calc(var(--hud-px) * 7);
-  background: var(--bl-color-text-dim);
-  box-shadow: 0 0 0 1px var(--hud-ink);
-}
-.hud-vitals__chip.is-alpha {
-  background: var(--bl-color-alpha);
-}
-.hud-vitals__chip.is-bravo {
-  background: var(--bl-color-bravo);
-}
-.hud-vitals__name {
-  max-width: calc(var(--hud-px) * 128);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.hud-vitals__team {
-  color: var(--hud-dim);
-}
+/* Four segments, 3 px apart: one fill and one trail under a mask, so a change is one write. */
 .hud-vitals__bar {
-  width: calc(var(--hud-px) * 168);
-  height: calc(var(--hud-px) * 4);
+  --hud-gap: calc(var(--hud-px) * 1.5);
+  width: 100%;
+  height: calc(var(--hud-px) * 6);
+  border-radius: 0;
+  background: rgba(242, 243, 245, 0.16);
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 calc(25% - var(--hud-gap)), transparent 0, transparent calc(25% + var(--hud-gap)),
+    #000 0, #000 calc(50% - var(--hud-gap)), transparent 0, transparent calc(50% + var(--hud-gap)),
+    #000 0, #000 calc(75% - var(--hud-gap)), transparent 0, transparent calc(75% + var(--hud-gap)),
+    #000 0
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(25% - var(--hud-gap)), transparent 0, transparent calc(25% + var(--hud-gap)),
+    #000 0, #000 calc(50% - var(--hud-gap)), transparent 0, transparent calc(50% + var(--hud-gap)),
+    #000 0, #000 calc(75% - var(--hud-gap)), transparent 0, transparent calc(75% + var(--hud-gap)),
+    #000 0
+  );
 }
+.hud-vitals__bar > .hud-vitals__fill {
+  overflow: hidden;
+  background: var(--hud-vtone);
+}
+/* The damage trail: red behind the fill (pale on a red bar, where red would not show). */
 .hud-vitals__bar > .hud-vitals__ghost {
   background: var(--bl-color-hostile);
 }
-/* Stamina (CONTRACT 5.2 rule 13): a slim bar just under the health bar, absolutely placed so it
+.hud-vitals.is-low .hud-vitals__bar > .hud-vitals__ghost {
+  background: rgba(242, 243, 245, 0.55);
+}
+/* Health climbing: a cool sheen runs along the fill (transform only, while is-regen is on). */
+.hud-vitals__shimmer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  background: linear-gradient(to right, rgba(170, 220, 255, 0), rgba(190, 230, 255, 0.95) 50%, rgba(170, 220, 255, 0));
+  opacity: 0;
+  transform: translate3d(-100%, 0, 0);
+}
+.hud-vitals.is-regen .hud-vitals__shimmer {
+  opacity: 1;
+  animation: hud-shimmer 850ms linear infinite;
+}
+@keyframes hud-shimmer {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(222%, 0, 0);
+  }
+}
+/* Stamina (CONTRACT 5.2 rule 13): a thin bar just under the health bar, absolutely placed so it
    never moves it; shown only while the pool is not full, fading out a moment after it fills. */
 .hud-vitals__stamina {
   position: absolute;
   left: 0;
   top: calc(100% + var(--hud-px) * 4);
-  width: calc(var(--hud-px) * 168);
-  height: calc(var(--hud-px) * 2);
+  width: 100%;
+  height: calc(var(--hud-px) * 3);
+  border-radius: 0;
+  background: rgba(242, 243, 245, 0.14);
+  box-shadow: none;
   opacity: 1;
   transition: opacity 150ms var(--bl-ease);
 }
@@ -98,30 +166,10 @@
   transition: opacity 600ms var(--bl-ease) 450ms;
 }
 .hud-vitals__stamina > .hud-vitals__sfill {
-  background: var(--bl-color-text);
+  background: rgba(242, 243, 245, 0.82);
 }
 .hud-vitals__stamina.is-winded > .hud-vitals__sfill {
   background: var(--bl-color-warn);
-}
-
-/* Quarter notches: barely there, a scale to read at a glance, not a ruler. */
-.hud-vitals__notches {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)) 25% 0 / 1px 100% no-repeat,
-    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)) 50% 0 / 1px 100% no-repeat,
-    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)) 75% 0 / 1px 100% no-repeat;
-}
-.hud-vitals.is-low .hud-vitals__num,
-.hud-vitals.is-low .hud-vitals__icon {
-  color: var(--bl-color-hostile);
-}
-.hud-vitals.is-low .hud-vitals__bar > .hud-vitals__fill {
-  background: var(--bl-color-hostile);
-}
-.hud-vitals.is-low .hud-vitals__bar > .hud-vitals__ghost {
-  background: rgba(230, 232, 234, 0.42);
 }
 .hud-vitals.is-low .hud-vitals__icon {
   animation: hud-beat 900ms var(--bl-ease) infinite;
