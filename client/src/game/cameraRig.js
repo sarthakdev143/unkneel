@@ -1,10 +1,12 @@
-// The only writer of the world camera (CONTRACT 7.6). Four modes: the menu
+// The only writer of the world camera (CONTRACT 7.6). Five modes: the menu
 // cinematic (a spline through the map's shots), first person (the eye plus the
 // cosmetic layers of cameraFeel.js), the death camera (eases out of the body
-// to a third-person view, then turns to the killer) and the fixed free camera.
+// to a third-person view, then turns to the killer), the stage (the lobby /
+// post-match shot: its own FOV, a slow drift, eased changes) and the fixed
+// free camera.
 
 import { RAY, SOLID, PITCH_LIMIT } from '../../../shared/constants.js';
-import { lerp, clamp, smoothstep, dampAngle, damp, wrapAngle, yawFromDir, pitchFromDir, forwardFromYaw } from '../../../shared/math.js';
+import { lerp, clamp, smoothstep, dampAngle, damp, wrapAngle, angleDiff, yawFromDir, pitchFromDir, forwardFromYaw } from '../../../shared/math.js';
 import { verticalFov } from '../../../shared/ballistics.js';
 import { scopeOverlayAmount } from '../../../shared/scope.js';
 import { WEAPONS } from '../../../shared/weapons.js';
@@ -37,6 +39,30 @@ const DEATH_TURN_S = 0.9;
 const KILLER_AIM_UP = 1.3;
 /** The camera may tip a little past the aim limit (punch at a steep angle), never over the pole. */
 const CAMERA_PITCH_LIMIT = PITCH_LIMIT + 0.012;
+/** Seconds a change of stage shot takes (smootherstep on position, yaw, pitch and FOV). */
+export const STAGE_EASE_S = 1.2;
+const TAU = Math.PI * 2;
+const smootherstep = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * A stage shot as the rig keeps it, or null when it is not one (a missing or non-finite field).
+ * The drift is optional: no drift, or one without a positive period, holds the camera still.
+ * @param {any} shot { x, y, z, yaw, pitch (radians), fov (vertical degrees), drift?: { amp (m), period (s), yaw (rad) } }
+ */
+function stageShot(shot) {
+  if (!shot || typeof shot !== 'object') return null;
+  for (const k of ['x', 'y', 'z', 'yaw', 'pitch', 'fov']) if (!finite(shot[k])) return null;
+  const d = shot.drift;
+  const drift = d && finite(d.amp) && finite(d.period) && d.period > 0 ? { amp: d.amp, period: d.period, yaw: finite(d.yaw) ? d.yaw : 0 } : null;
+  return { x: shot.x, y: shot.y, z: shot.z, yaw: shot.yaw, pitch: clamp(shot.pitch, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT), fov: clamp(shot.fov, 5, 120), drift };
+}
+
+function sameShot(a, b) {
+  if (a.x !== b.x || a.y !== b.y || a.z !== b.z || a.yaw !== b.yaw || a.pitch !== b.pitch || a.fov !== b.fov) return false;
+  if (!a.drift || !b.drift) return a.drift === b.drift;
+  return a.drift.amp === b.drift.amp && a.drift.period === b.drift.period && a.drift.yaw === b.drift.yaw;
+}
 
 /** @param {any} g shared game state */
 export function createCameraRig(g) {
@@ -52,17 +78,28 @@ export function createCameraRig(g) {
   const pose = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, fov: CINEMATIC_FOV, valid: false };
   /** @type {{x:number, y:number, z:number, yaw:number, pitch:number}|null} */
   let free = null;
-  /** @type {'cinematic'|'first'|'death'|'free'} */
+  /** @type {'cinematic'|'first'|'death'|'free'|'stage'} */
   let mode = 'cinematic';
   let path = null;
   let pathMap = null;
   const death = { time: 0, fromX: 0, fromY: 0, fromZ: 0, fromFov: DEATH_FOV, fromRoll: 0, yaw: 0, pitch: 0, backYaw: 0 };
+  /** The stage shot (stageShot), or null. */
+  let stage = null;
+  /** Where the camera was when the shot last changed; `stageT` seconds of the ease have run. */
+  const stageFrom = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: CINEMATIC_FOV };
+  let stageT = STAGE_EASE_S;
 
+  // Priority: the dev free camera, first person while alive in a match, the stage, the death
+  // camera, the menu cinematic. The stage only exists in the lobby and after a match; in a match
+  // it never takes the eye from a living player.
   function decideMode() {
     if (free) return 'free';
     const state = ctx.app.getState();
     const local = g.local;
-    if ((state === 'preround' || state === 'live') && local.hasEntity()) return local.cur.alive ? 'first' : 'death';
+    const inMatch = (state === 'preround' || state === 'live') && local.hasEntity();
+    if (inMatch && local.cur.alive) return 'first';
+    if (stage) return 'stage';
+    if (inMatch) return 'death';
     return 'cinematic';
   }
 
@@ -82,9 +119,48 @@ export function createCameraRig(g) {
       death.backYaw = g.local.getYaw();
     } else if (next === 'first') {
       feel.reset();
+    } else if (next === 'stage') {
+      // Arriving on the stage from any other mode cuts to the shot: the line from a flight or an
+      // eye to the stage is not known to be clear of the scenery.
+      stageT = STAGE_EASE_S;
     }
     mode = next;
     return mode;
+  }
+
+  /** The stage shot, eased from where the camera was when it changed, with its drift (CONTRACT 7.6). */
+  function stageCamera(dt, frame) {
+    stageT = Math.min(STAGE_EASE_S, stageT + (dt > 0 ? dt : 0));
+    let x = stage.x;
+    let z = stage.z;
+    let yaw = stage.yaw;
+    const d = stage.drift;
+    if (d) {
+      // A lateral dolly along the shot's right vector and a tiny yaw that follows it, so the
+      // subject stays near the centre: a function of the frame time only (?time= freezes it).
+      const s = Math.sin((TAU * frame.time) / d.period);
+      const off = d.amp * s;
+      x += Math.cos(stage.yaw) * off;
+      z -= Math.sin(stage.yaw) * off;
+      yaw += d.yaw * s;
+    }
+    if (stageT >= STAGE_EASE_S) {
+      pose.x = x;
+      pose.y = stage.y;
+      pose.z = z;
+      pose.yaw = yaw;
+      pose.pitch = stage.pitch;
+      pose.fov = stage.fov;
+    } else {
+      const e = smootherstep(stageT / STAGE_EASE_S);
+      pose.x = lerp(stageFrom.x, x, e);
+      pose.y = lerp(stageFrom.y, stage.y, e);
+      pose.z = lerp(stageFrom.z, z, e);
+      pose.yaw = stageFrom.yaw + angleDiff(stageFrom.yaw, yaw) * e;
+      pose.pitch = lerp(stageFrom.pitch, stage.pitch, e);
+      pose.fov = lerp(stageFrom.fov, stage.fov, e);
+    }
+    pose.roll = 0;
   }
 
   function firstPerson(dt, frame) {
@@ -244,6 +320,8 @@ export function createCameraRig(g) {
       firstPerson(dt, frame);
     } else if (mode === 'death') {
       deathCamera(dt, frame);
+    } else if (mode === 'stage') {
+      stageCamera(dt, frame);
     } else {
       ok = cinematic(frame);
     }
@@ -268,6 +346,33 @@ export function createCameraRig(g) {
     setFree(next) {
       free = next ? { x: next.x, y: next.y, z: next.z, yaw: next.yaw || 0, pitch: next.pitch || 0 } : null;
     },
+    /**
+     * The stage shot (CONTRACT 7.6), or null to leave the stage. A new shot while the stage is on
+     * screen eases there over STAGE_EASE_S from wherever the camera is; the first one cuts. The
+     * same shot again changes nothing; a shot with a field that is not a finite number is null.
+     */
+    setStage(shot) {
+      const next = stageShot(shot);
+      if (!next) {
+        stage = null;
+        return;
+      }
+      if (stage && sameShot(stage, next)) return;
+      if (mode === 'stage' && stage && pose.valid) {
+        stageFrom.x = pose.x;
+        stageFrom.y = pose.y;
+        stageFrom.z = pose.z;
+        stageFrom.yaw = pose.yaw;
+        stageFrom.pitch = pose.pitch;
+        stageFrom.fov = pose.fov;
+        stageT = 0;
+      } else {
+        stageT = STAGE_EASE_S;
+      }
+      stage = next;
+    },
+    /** The stage shot the rig holds (a copy is not made: read-only). */
+    getStage: () => stage,
     /** Signed side of a world point relative to the camera: +1 right, -1 left (0 straight ahead / behind). */
     sideOf(x, z) {
       const dx = x - pose.x;

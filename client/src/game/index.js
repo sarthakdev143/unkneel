@@ -400,6 +400,9 @@ export function createGame() {
     getSmokes: () => g.smokes,
     getInterpDelay: () => g.remotes.getDelay(),
 
+    // stage (the lobby / post-match lineup, CONTRACT 7.6)
+    setStageCamera: (shot) => g.rig.setStage(shot),
+
     // dev
     setFreeCamera: (pose) => g.rig.setFree(pose),
     teleport(x, y, z, yaw = 0, pitch = 0) {

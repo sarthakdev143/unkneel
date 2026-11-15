@@ -3554,7 +3554,8 @@ writes `viewCamera`'s transform. Modes of the world camera:
 
 | Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
 |---|---|---|
-| `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
+| `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world, with no stage shot | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
+| `'stage'` | a stage shot is set (`ctx.game.setStageCamera(shot)`, normally by `ctx.game.stage.show`) and the local player is not alive in a match | the shot `{x, y, z, yaw, pitch` (radians)`, fov` (vertical degrees, never the player's setting)`, drift?: {amp` m`, period` s`, yaw` rad`}}`. The drift is a lateral dolly of `amp · sin(2π · frame.time / period)` along the shot's right vector `(cos yaw, 0, −sin yaw)` with the yaw offset by `drift.yaw` times the same sine (so the subject stays near the centre): a function of `frame.time` only, so `?time=` freezes it. A new shot while the stage is on screen eases there from wherever the camera is over `STAGE_EASE_S` (1.2 s, accumulated `dt`, so a pinned `?time=` still arrives), smootherstep on position, yaw (the short way), pitch and FOV; arriving on the stage from any other mode cuts to the shot. A shot with a field that is not a finite number counts as `null`; `null` leaves the stage, back to whatever mode the rig would be in. Priority: `'free'` > `'first'` (alive in a match) > `'stage'` > `'death'` > `'cinematic'` |
 | `'first'` | local player alive | eye position (the leaned sim eye: `leanOffset` of each state from its own yaw, lerped between the two, so at `alpha = 1` it is `getEyePos(cur)` plus the crouch easing and step smoothing) + view angles, roll += `leanRoll(view.lean)` (the viewmodel is head-locked and rolls with it) + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
 | `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
@@ -4046,7 +4047,7 @@ getCrosshairTarget() -> { id, enemy, distance } | null   // first living player 
                                           // (segmentBlockedBySmoke with getSmokes() and getServerTime()), max 150 m
 getAimRay(outOrigin, outDir) -> boolean   // eye position and view direction
 getDeathInfo() -> { killerId, killerName, cause, causeName, headshot, killerHp, respawnAt } | null   // while dead
-getCameraMode() -> 'cinematic' | 'first' | 'death' | 'free'
+getCameraMode() -> 'cinematic' | 'first' | 'death' | 'free' | 'stage'
 
 // remote entities (interpolated at frame.renderTime; `alive` reconciled with events per 7.5)
 getRemotePlayers() -> RemotePlayerView[]  // every other entity, alive or dead; array and objects reused each frame
@@ -4054,6 +4055,9 @@ getRemotePlayer(id) -> RemotePlayerView | null
 getProjectiles() -> Array<{ id, kind: EquipmentId, x, y, z, vx, vy, vz, owner }>   // every grenade to draw this frame (below)
 getSmokes() -> Array<{ id, x, y, z, radius, until }>     // SmokeState list as the server sent it (radius = full radius; use smokeRadiusNow for the current one)
 getInterpDelay() -> number                // ms, the current interpolation delay (7.5)
+
+// stage (the lobby / post-match lineup)
+setStageCamera(shot: { x, y, z, yaw, pitch, fov, drift?: { amp, period, yaw } } | null)   // the 'stage' camera mode (7.6); radians, fov in vertical degrees
 
 // dev
 setFreeCamera(pose: { x, y, z, yaw, pitch } | null)       // radians
