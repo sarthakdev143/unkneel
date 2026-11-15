@@ -77,6 +77,12 @@ export const CAMO_PATTERNS = Object.freeze({
   splinter: Object.freeze({ cover: Object.freeze([0.338, 0.272, 0.225, 0.165]) }),
   metal: Object.freeze({ cover: Object.freeze([0.585, 0.356, 0.059, 0]) }),
 });
+/**
+ * The pattern source the cover above was measured on: the FNV-1a hash of CAMO_FRAG_PARS
+ * (client/src/materials/camo.js). A test fails when the shader changes and this does not: re-run
+ * /dev/camoCover.html (it prints both), update the cover, then this.
+ */
+export const CAMO_COVER_SHADER = '2d29b70a';
 
 /**
  * No painted camo colour is lighter than this (its brightest channel, 0..1): a white camo would
@@ -172,9 +178,9 @@ export const CAMO_TINTS = Object.freeze(Object.fromEntries(UNLOCKS.filter((u) =>
 
 /**
  * One camo per pattern kind (the first of each in table order). The weapon shader compiles one
- * program per kind, shared by every camo of it, so a renderer that compiles these has compiled
- * every camo's: the view and the characters do it with their first gun, so a camo equipped or
- * seen mid-match compiles nothing.
+ * program per kind (and three one per mesh kind, plain or skinned), shared by every camo of it:
+ * weaponModels.buildCamoWarmup draws these on both mesh kinds, and the view and the characters
+ * compile that at their init, so a camo equipped or seen mid-match compiles nothing.
  */
 export const CAMO_WARMUP = Object.freeze(CAMO_PATTERN_KINDS.map((kind) => UNLOCKS.find((u) => u.kind === 'camo' && u.pattern === kind).id));
 

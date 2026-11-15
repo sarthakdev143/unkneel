@@ -8,10 +8,10 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { SURFACE_IDS, isSurfaceId, resolveTint } from '../shared/materials.js';
-import { UNLOCK_BY_ID } from '../shared/progression.js';
+import { UNLOCK_BY_ID, CAMO_COVER_SHADER } from '../shared/progression.js';
 import { createMaterials } from '../client/src/materials/index.js';
 import { applyShaderFeatures } from '../client/src/materials/shader.js';
-import { camoLook, camoKindIndex } from '../client/src/materials/camo.js';
+import { camoLook, camoKindIndex, CAMO_FRAG_PARS } from '../client/src/materials/camo.js';
 
 const SURFACE_DIR = new URL('../client/src/materials/surfaces/', import.meta.url);
 const FILES = readdirSync(SURFACE_DIR).filter((f) => f.endsWith('.js') && f !== 'README-FORMAT.js');
@@ -232,6 +232,12 @@ test('camo shader: a finish without a camo gets no camo code at all; a camo one 
   }
   const woodland = run({ kind: 'finish', triplanar: true, camo: 1 }).fragmentShader;
   for (const line of ['#if BL_CAMO_KIND == 1', '#elif BL_CAMO_KIND == 2', '#elif BL_CAMO_KIND == 3', '#elif BL_CAMO_KIND == 4']) assert.ok(woodland.includes(line), `each pattern under its own #if (${line})`);
+});
+
+test('camo cover: CAMO_PATTERNS.cover was measured on the pattern source as it is (a changed pattern needs /dev/camoCover.html re-run, its cover and CAMO_COVER_SHADER updated)', () => {
+  let hash = 2166136261;
+  for (let i = 0; i < CAMO_FRAG_PARS.length; i++) hash = Math.imul(hash ^ CAMO_FRAG_PARS.charCodeAt(i), 16777619) >>> 0;
+  assert.equal(hash.toString(16).padStart(8, '0'), CAMO_COVER_SHADER, 'the pattern changed: re-measure the cover');
 });
 
 test('unknown ids fall back and are reported, never thrown', async () => {

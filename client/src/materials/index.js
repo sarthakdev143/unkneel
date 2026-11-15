@@ -22,7 +22,7 @@ import { createJob, createScheduler } from './scheduler.js';
 import { createSurfaceStore, makeDataTexture, textureBytes } from './library.js';
 import { createFinishStore, FINISH_IDS } from './finishes.js';
 import { LibraryMaterial } from './shader.js';
-import { camoLook } from './camo.js';
+import { camoSpec } from '../../../shared/progression.js';
 
 const MACRO_SIZE = 256;
 /** A generation job usually takes about this many scheduler steps; only used to shape progress. */
@@ -164,8 +164,7 @@ export function createMaterials(options = {}) {
   function getFinish(finishId, opts = {}) {
     // A camo is keyed by the camo it resolves to; stock and unknown ids are the plain finish itself, so
     // the cache stays bounded and a stock gun shares its materials (and programs) with everything else.
-    const look = typeof opts.camo === 'string' ? camoLook(opts.camo) : null;
-    const camo = look && look.kind > 0 ? look.id : '';
+    const camo = (typeof opts.camo === 'string' && camoSpec(opts.camo)?.id) || '';
     const key = `f:${finishId}:${opts.tint ?? ''}:${opts.wear ?? ''}:${opts.roughness ?? ''}:${opts.intensity ?? ''}:${opts.sway ? 1 : 0}:${camo}`;
     let mat = cache.get(key);
     if (mat) return mat;

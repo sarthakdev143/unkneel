@@ -44,6 +44,11 @@ test('unlocks: ids unique, every kind present, levels 1..100, every level 2..10 
   assert.deepEqual(unlocksBetween(5, 5), []);
   assert.deepEqual(unlocksBetween(9, 10), ['t_breacher', 'badge_10']);
   assert.equal(UNLOCKS.filter((u) => u.kind === 'camo').length, 12);
+  // Equips are stored by id: a rename or a re-level would orphan saved camos. The tints feed RULES_HASH.
+  assert.deepEqual(UNLOCKS.filter((u) => u.kind === 'camo').map((u) => [u.id, u.level, u.tint]), [
+    ['stock', 1, null], ['sand', 3, 0x907a57], ['olive', 6, 0x5e5f3c], ['slate', 9, 0x6b757f], ['arctic', 12, 0x8f979c], ['crimson', 18, 0x724541],
+    ['cobalt', 24, 0x476498], ['ember', 32, 0x925428], ['jade', 40, 0x427763], ['obsidian', 50, 0x252430], ['gilded', 75, 0xd9ae58], ['apex', 100, 0x473623],
+  ]);
   assert.equal(UNLOCKS.filter((u) => u.kind === 'card').length, 10);
   assert.equal(UNLOCKS.filter((u) => u.kind === 'title').length, 16);
   assert.deepEqual(UNLOCKS.filter((u) => u.kind === 'badge').map((u) => [u.id, u.level, u.name]), [

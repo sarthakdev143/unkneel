@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { CAMO_FRAG_PARS } from '../src/materials/camo.js';
 import { CAMO_KINDS, camoKindIndex } from '../src/materials/camo.js';
-import { CAMO_PATTERN_KINDS, CAMO_PATTERNS } from '../../shared/progression.js';
+import { CAMO_PATTERN_KINDS, CAMO_PATTERNS, CAMO_COVER_SHADER } from '../../shared/progression.js';
 
 const SIZE = 1024;
 const SPAN = 3;
@@ -79,6 +79,9 @@ for (const kind of CAMO_PATTERN_KINDS) {
   lines.push(`${kind.padEnd(9)} measured [${cover.map((c) => c.toFixed(3)).join(', ')}]   table [${CAMO_PATTERNS[kind].cover.join(', ')}]`);
 }
 renderer.setRenderTarget(null);
+let hash = 2166136261;
+for (let i = 0; i < CAMO_FRAG_PARS.length; i++) hash = Math.imul(hash ^ CAMO_FRAG_PARS.charCodeAt(i), 16777619) >>> 0;
+lines.push(`pattern source ${hash.toString(16).padStart(8, '0')}   CAMO_COVER_SHADER ${CAMO_COVER_SHADER}`);
 document.getElementById('out').textContent = lines.join('\n');
 console.log(`CAMO COVER ${JSON.stringify(result)}`);
 window.__cover = result;

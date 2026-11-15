@@ -56,7 +56,7 @@ function woodland(rnd, c) {
 
 /** Square pixels, 4 to a side unit, in clusters: a cell takes a layer when it falls in one of its blobs. */
 function digital(rnd, c) {
-  const blobs = [1, 2, 3].map((layer) => Array.from({ length: layer === 3 ? 4 : 4 }, () => [rnd() * S, rnd() * S, (layer === 3 ? 3.5 : 6) + rnd() * 4]));
+  const blobs = [1, 2, 3].map((layer) => Array.from({ length: 4 }, () => [rnd() * S, rnd() * S, (layer === 3 ? 3.5 : 6) + rnd() * 4]));
   let out = '';
   for (let y = 0; y < S; y += 4) {
     for (let x = 0; x < S; x += 4) {
