@@ -73,7 +73,6 @@ export function createStagePlates(ctx, opts = {}) {
     if (info.host) p.status.append(h('span.st-plate__host', { title: 'Host' }, [icon('host')]));
     if (info.ready === true) p.status.append(h('span.st-plate__ready', { title: 'Ready', 'aria-label': 'Ready' }, [icon('check')]));
     else if (info.ready === false) p.status.append(h('span.st-plate__wait', { title: 'Not ready', 'aria-label': 'Not ready' }, [h('i'), h('i'), h('i')]));
-    setClass(p.kick, 'is-hidden', !opts.canKick?.(info));
   }
 
   function ghost(i) {
@@ -95,6 +94,9 @@ export function createStagePlates(ctx, opts = {}) {
         keep.add(info.id);
         const p = plates.get(info.id) || makePlate(info.id);
         paint(p, info);
+        // Whether *you* may kick is not in the plate's info (you can inherit host with no plate
+        // changing): checked on every set, a class toggle only when it flips.
+        setClass(p.kick, 'is-hidden', !opts.canKick?.(info));
       }
       for (const [id, p] of plates) {
         if (keep.has(id)) continue;

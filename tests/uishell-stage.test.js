@@ -287,6 +287,30 @@ test('plates: ghost invites over free slots only when the screen offers invites'
   });
 });
 
+test('plates: the kick follows a host change even when no plate changed (HOST_CHANGED re-renders the same list)', domOpts, async () => {
+  const { createStagePlates } = await import('../client/src/ui/shell/stagePlates.js');
+  await withDom((dom) => {
+    const { ctx } = fakeStage();
+    let amHost = false;
+    const kicked = [];
+    const plates = createStagePlates(ctx, { onKick: (id) => kicked.push(id), canKick: (info) => plateKick(info, amHost) });
+    const list = [{ id: 1, name: 'Vik', you: true }, { id: 2, name: 'Mira' }, { id: 3, name: 'Osei', bot: true }];
+    const kickOf = (name) => dom.byClass(plateOf(dom, plates.el, name), 'st-plate__kick');
+    plates.set(list);
+    for (const name of ['Vik', 'Mira', 'Osei']) assert.equal(kickOf(name).classList.contains('is-hidden'), true, `${name}: not the host`);
+    amHost = true; // the host left: you inherit it
+    plates.set(list.map((x) => ({ ...x })));
+    assert.equal(kickOf('Vik').classList.contains('is-hidden'), true, 'never on your own plate');
+    assert.equal(kickOf('Mira').classList.contains('is-hidden'), false, 'every teammate, not only plates that changed');
+    assert.equal(kickOf('Osei').classList.contains('is-hidden'), false);
+    kickOf('Mira').fire('click');
+    assert.deepEqual(kicked, [2]);
+    amHost = false;
+    plates.set(list);
+    assert.equal(kickOf('Mira').classList.contains('is-hidden'), true);
+  });
+});
+
 test('plates: the MVP style and the rank line come from the plate info', domOpts, async () => {
   const { createStagePlates } = await import('../client/src/ui/shell/stagePlates.js');
   await withDom((dom) => {
