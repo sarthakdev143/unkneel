@@ -2113,7 +2113,9 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    (which jumps), when the player leaves the ground, or when blocked to under 1 m/s. Afterwards
    the player stays crouched while CROUCH is held, else stands if `canStand`. A slide is exactly
    45 ticks. A jump out of a slide carries the slide's velocity into the air unchanged (no
-   acceleration step on that tick).
+   acceleration step on that tick). The mantle (rule 12) is judged before a slide start: a CROUCH
+   press that comes with a mantle on the same tick (CROUCH + JUMP at a ledge while sprinting) starts
+   no slide at all: no `STAMINA_SLIDE`, no `slideStart` / `slideEnd`, no `slideCooldown`.
 6. **Jump**: on a JUMP press edge while on the ground (and, if crouched, `canStand`):
    `vy = JUMP_VELOCITY`, `out.jumped`. There is **no coyote time and no jump buffer**: a press
    while airborne is lost (neither has a `PlayerState` field). A JUMP press with FORWARD held in
@@ -2184,9 +2186,9 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     `STAMINA_TAC_DRAIN` times that (the airborne carry included; it ends at `STAMINA_TAC_END`,
     rule 2: 2.33 s from full, then 1 s of plain sprint to 0), a jump
     `STAMINA_JUMP`, a mantle start `STAMINA_MANTLE` (instead of the jump's cost), a slide start
-    `STAMINA_SLIDE` (refunded when a mantle ends that slide on its own start tick: a CROUCH + JUMP
-    press at a ledge while sprinting pays `STAMINA_MANTLE` once; a slide from an earlier tick keeps
-    its cost). The drain is judged on the tick's sprint flags before the end of the tick
+    `STAMINA_SLIDE` (a CROUCH + JUMP press at a ledge while sprinting is a mantle and no slide at
+    all, rule 5: it pays `STAMINA_MANTLE` once; a slide from an earlier tick that a mantle ends
+    keeps its cost). The drain is judged on the tick's sprint flags before the end of the tick
     takes `sprinting` down in the air, so a jump off a sprint pays the jump and that tick's drain.
     The costs of one tick add up; the action always happens, and the pool clamps at 0. Any spend
     sets `staminaDelay = STAMINA_DELAY`; otherwise `staminaDelay` runs down by `dt`, and once it is

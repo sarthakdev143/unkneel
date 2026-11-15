@@ -1081,7 +1081,7 @@ test('stamina: a jump costs STAMINA_JUMP, a slide STAMINA_SLIDE, a mantle STAMIN
   assert.equal(s.state.winded, true);
 });
 
-test('stamina (M6): a slide the mantle ends on its own start tick costs nothing, so CROUCH + JUMP at a ledge pays STAMINA_MANTLE once; a slide from an earlier tick keeps its cost', { skip }, () => {
+test('stamina (M6): CROUCH + JUMP at a ledge while sprinting is a mantle and no slide at all (one cost, no slide events or cooldown); a slide from an earlier tick keeps its cost', { skip }, () => {
   const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
   const face = 5 - MOVE.HULL_HALF;
   /** Sprint at the crate from 10 m out until the hull front is within 0.2 m of its face. */
@@ -1092,19 +1092,24 @@ test('stamina (M6): a slide the mantle ends on its own start tick costs nothing,
     assert.ok(a.state.sprinting && hspeed(a.state) >= MOVE.SLIDE_MIN_SPEED, 'sprinting at the ledge');
     return a;
   };
-  // CROUCH + JUMP on one tick: the slide starts, the mantle ends it on that tick; one cost.
+  // There, CROUCH alone slides: the slide conditions hold on that tick (the case is not vacuous).
+  const c = runUp(0);
+  c.step(SPRINT | FORWARD | CROUCH, 1);
+  assert.ok(c.out.slideStart && c.state.sliding, 'CROUCH alone slides at the ledge');
+  // CROUCH + JUMP on one tick: the mantle wins and the slide never happens at all (fix-wave ruling):
+  // one cost, no slide events, no slide cooldown, nothing of the slide left in the state.
   const a = runUp(0);
   const before = a.state.stamina;
   a.step(SPRINT | FORWARD | CROUCH | JUMP, 1);
-  assert.ok(a.out.slideStart && a.out.slideEnd, 'the slide started and ended on this tick');
   assert.ok(a.state.mantleTimer > 0 && !a.state.sliding, 'a mantle');
+  assert.ok(!a.out.slideStart && !a.out.slideEnd, 'no slide start or end event');
+  assert.equal(a.state.slideCooldown, 0, 'no slide cooldown');
   assert.ok(near(a.state.stamina, before - MOVE.STAMINA_MANTLE, 1e-12), `paid ${before - a.state.stamina}, the mantle's ${MOVE.STAMINA_MANTLE} only`);
-  // The same as a plain JUMP there.
+  // Exactly a plain JUMP mantle from the same spot, but for the held CROUCH bit.
   const p = runUp(0);
-  const plainBefore = p.state.stamina;
   p.step(SPRINT | FORWARD | JUMP, 1);
   assert.ok(p.state.mantleTimer > 0 && !p.out.slideStart);
-  assert.ok(near(before - a.state.stamina, plainBefore - p.state.stamina, 1e-12), 'one cost, as a plain mantle');
+  for (const k of Object.keys(p.state)) if (k !== 'prevButtons') assert.deepEqual(a.state[k], p.state[k], `${k}: as a plain mantle`);
   // A slide started on an earlier tick was a slide: it keeps its cost and the mantle adds its own.
   const s = actor(world, -5, 0, 0);
   s.step(SPRINT | FORWARD, 1);

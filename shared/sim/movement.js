@@ -355,31 +355,17 @@ export function stepMovement(state, cmd, world, dt, out) {
     state.equipPhase === EQUIP_PHASE.NONE &&
     !isMeleeSwinging(state);
 
-  // ---- slide: run down the timer, or start one --------------------------
-  let slideStarted = false;
-  if (state.sliding) {
+  // ---- slide in progress: run down the timer -------------------------------
+  const wasSliding = state.sliding;
+  if (wasSliding) {
     const left = state.slideTimer - dt;
     state.slideTimer = left > TIMER_EPS ? left : 0;
     if (state.slideTimer <= 0) endSlide(state, out);
-  } else if ((pressed & BUTTON.CROUCH) !== 0 && sprintReady && !state.crouched && state.slideCooldown <= 0) {
-    // "While sprinting" is judged on this tick's sprint conditions, not on last
-    // tick's flag, so a slide also works on the first grounded tick after a
-    // sprint-jump lands (the flag itself is down while airborne). That landing kept only
-    // LAND_SPEED_MULT of the speed (rule 9), so on that tick the minimum takes the same cut.
-    const speed = Math.sqrt(state.vx * state.vx + state.vz * state.vz);
-    const minSpeed = landedFrom > MOVE.LAND_SLOW_AIRTIME + TIMER_EPS ? MOVE.SLIDE_MIN_SPEED * MOVE.LAND_SPEED_MULT : MOVE.SLIDE_MIN_SPEED;
-    if (speed >= minSpeed) {
-      state.sliding = true;
-      state.slideTimer = MOVE.SLIDE_TIME;
-      state.slideDirX = state.vx / speed;
-      state.slideDirZ = state.vz / speed;
-      out.slideStart = true;
-      slideStarted = true;
-      spend += MOVE.STAMINA_SLIDE;
-    }
   }
 
   // ---- mantle: JUMP + FORWARD at a ledge, on a press from the ground or held in the air ------
+  // Judged before a slide start (the mantle reads nothing a start would change): CROUCH + JUMP at a
+  // ledge while sprinting is a mantle and no slide at all (rule 5: no cost, no event, no cooldown).
   const forwardOnly = (b & BUTTON.FORWARD) !== 0 && (b & BUTTON.BACK) === 0;
   if (forwardOnly) {
     const grounded = (pressed & BUTTON.JUMP) !== 0 && wasGround;
@@ -393,8 +379,6 @@ export function stepMovement(state, cmd, world, dt, out) {
       (airborne && tryMantle(state, cmd.yaw, world, airMin, MOVE.MANTLE_MAX_AIR))
     ) {
       if (state.sliding) endSlide(state, out);
-      // A slide that started on this very tick never ran: its STAMINA_SLIDE is refunded (one cost).
-      if (slideStarted) spend -= MOVE.STAMINA_SLIDE;
       if (grounded) out.jumped = true;
       stepMantle(state, cmd, world, dt, out);
       // A mantle costs STAMINA_MANTLE instead of a jump's cost.
@@ -402,6 +386,24 @@ export function stepMovement(state, cmd, world, dt, out) {
       blendCrouch(state, dt);
       stepLean(state, 0, world, dt);
       return;
+    }
+  }
+
+  // ---- slide start ---------------------------------------------------------------
+  if (!wasSliding && (pressed & BUTTON.CROUCH) !== 0 && sprintReady && !state.crouched && state.slideCooldown <= 0) {
+    // "While sprinting" is judged on this tick's sprint conditions, not on last
+    // tick's flag, so a slide also works on the first grounded tick after a
+    // sprint-jump lands (the flag itself is down while airborne). That landing kept only
+    // LAND_SPEED_MULT of the speed (rule 9), so on that tick the minimum takes the same cut.
+    const speed = Math.sqrt(state.vx * state.vx + state.vz * state.vz);
+    const minSpeed = landedFrom > MOVE.LAND_SLOW_AIRTIME + TIMER_EPS ? MOVE.SLIDE_MIN_SPEED * MOVE.LAND_SPEED_MULT : MOVE.SLIDE_MIN_SPEED;
+    if (speed >= minSpeed) {
+      state.sliding = true;
+      state.slideTimer = MOVE.SLIDE_TIME;
+      state.slideDirX = state.vx / speed;
+      state.slideDirZ = state.vz / speed;
+      out.slideStart = true;
+      spend += MOVE.STAMINA_SLIDE;
     }
   }
 
