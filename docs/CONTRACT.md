@@ -4105,7 +4105,8 @@ the loaded world actually changes, not when the room's pick does: a host's new m
 lineup up through the backdrop's debounce and `loadMap`, and `show` again updates it in place. The
 world unload that starts the next build takes it away (bodies freed, lights and focus back) while
 the camera holds the stage shot through the build (no flyover); the next world's stage then cuts
-in (the rig is given `null`, then the new shot). Entering any other app state, or `hide`, drops the
+in (the rig is given `null`, then the new shot), and a next world without stage data lets the
+shot go (`null`: the rig's own camera). Entering any other app state, or `hide`, drops the
 request, frees every body (a direct `setRoster`'s too) and lets the camera go (each screen asks
 for its own when it mounts). Soldiers come from
 `ctx.characters.buildSoldier` at **LOD 0** (at most six, all near the camera); each is hidden until

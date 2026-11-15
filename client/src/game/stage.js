@@ -65,6 +65,8 @@ export function createStage(g, opts = {}) {
   let layoutNow = null;
   /** The rig has a shot of ours: on screen, or held through a world load (unapply). */
   let shotHeld = false;
+  /** ready() found the world it wants loaded, with no stage data for the kind. */
+  let noStage = false;
   let warnedFor = '';
   const offs = [];
   const at = { x: 0, z: 0, yaw: 0 };
@@ -284,6 +286,7 @@ export function createStage(g, opts = {}) {
 
   /** The world a stage first stands in: the room's map in the lobby, else whatever is loaded. */
   function ready() {
+    noStage = false;
     if (!request) return null;
     const state = ctx.app?.getState?.();
     const dev = state === 'menu' && !!ctx.params?.stage;
@@ -296,6 +299,7 @@ export function createStage(g, opts = {}) {
     }
     const data = stages[mapId];
     if (!data || !data[request.kind]) {
+      noStage = true;
       if (warnedFor !== mapId) {
         warnedFor = mapId;
         ctx.debug?.log?.(`stage: no stage data for ${mapId}`);
@@ -398,6 +402,9 @@ export function createStage(g, opts = {}) {
       if (!shown) {
         const mapId = ready();
         if (mapId) apply(mapId);
+        // A held shot waits for the next world's stage; a world without one lets it go (the rig
+        // takes its own camera back rather than a still shot of a spot on the old map).
+        else if (shotHeld && noStage) unapply();
       }
       // One compiled body (or swapped gun) appears a frame.
       while (reveal.length > 0) {

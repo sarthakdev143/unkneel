@@ -397,6 +397,23 @@ test('stage: a host\'s new pick keeps the lineup up until the new world replaces
   const shot = shotWorld(TEST_STAGES.othermap.lobby.origin, TEST_STAGES.othermap.lobby.shot, 0);
   for (const k of ['x', 'y', 'z', 'yaw', 'pitch', 'fov']) assert.ok(near(h.calls.shots.at(-1)[k], shot[k]), `shot ${k}`);
   assert.ok(near(h.stage.anchors([])[0].x, slotWorld(TEST_STAGES.othermap.lobby.origin, LAYOUTS.lineup6.slots[0]).x), 'standing on the new map');
+  // A held shot waits for the next world's stage: a pick of a world without stage data lets it go
+  // once that world is loaded (the rig's own camera, not a still shot of a spot on the old map).
+  h.g.room.settings.mapId = 'nostage';
+  h.stage.show('lobby', ROSTER);
+  h.app.mapId = null;
+  h.frame();
+  assert.notEqual(h.calls.shots.at(-1), null, 'held through the build');
+  h.app.mapId = 'nostage';
+  h.frame(2);
+  assert.equal(h.stage.isShown(), false);
+  assert.equal(h.calls.shots.at(-1), null, 'no stage there: the shot is let go');
+  h.g.room.settings.mapId = 'othermap';
+  h.app.mapId = 'othermap';
+  h.frame();
+  await flush();
+  h.frame(4);
+  assert.equal(h.stage.isShown(), true, 'and the next world with a stage stands it again');
   // A held shot is let go when the lobby is left mid-load (a match starts), and by hide.
   h.app.mapId = null;
   h.frame();
