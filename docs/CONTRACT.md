@@ -4288,7 +4288,9 @@ listModels() -> string[]
   - **The `lod 1` reload split.** `lod 1` merges every part into its two meshes, so a magazine
     could not leave the gun. A model with a `mag` part also carries a hidden copy of itself, the
     **reload split** (`models/weapons/index.js`): the body without the magazine, and the magazine
-    as one mesh on its `mag` node, in one of the whole model's two materials. Its meshes have
+    as one mesh on its `mag` node. `lod 1` draws the magazine in one finish, its first pen's (the
+    magazine body), merged or not, so the split draws the same triangles in each material as the
+    whole model and a swap changes no colour, stock or camo. Its meshes have
     `userData.reloadSplit` (hidden), the whole model's `userData.reloadWhole`; both are the same
     triangles in the same place, and the split draws one call more. Instances keep a template's
     hidden meshes hidden; a hidden mesh costs no draw call, and the budget counts what is drawn.

@@ -36,6 +36,8 @@ export const FINISH = Object.freeze({
   sight_dot: Object.freeze({ id: 'paint', opts: Object.freeze({ tint: 0xe6e8e0, wear: 0.1 }), lod: 'metal' }),
 });
 
+/** The part lod 1 draws in one finish (its first pen's), so the reload split never changes its colour. */
+const ONE_FINISH_PART = 'mag';
 const LOD1_BODY = new Set(['polymer', 'rubber', 'plastic', 'wood_stock', 'fabric', 'webbing', 'leather', 'paint']);
 
 /**
@@ -293,13 +295,16 @@ export class Kit {
       const body = preset ? preset.lod === 'body' : LOD1_BODY.has(finishId);
       id = body ? this.lodFinishes.body : this.lodFinishes.metal;
       o = body ? this.lodFinishes.bodyOpts : this.lodFinishes.metalOpts;
-      if (this.keepPart && node.name === this.keepPart) {
-        // The reload split (models/weapons/index.js): this part stays on its own node, in one
-        // finish (its first pen's), so it is one more draw call that can move.
+      const keep = !!this.keepPart && node.name === this.keepPart;
+      if (keep || node.name === ONE_FINISH_PART) {
+        // The magazine is drawn in one finish, its first pen's (every model draws the magazine
+        // body first), merged or not: the reload split (models/weapons/index.js) keeps it on its
+        // own node as one more draw call that can move, and swapping to it changes no colour.
         if (!this.keepFinish) this.keepFinish = { id, o };
         id = this.keepFinish.id;
         o = this.keepFinish.o;
-      } else target = this.root;
+      }
+      if (!keep) target = this.root;
       preset = FINISH[id];
     }
     // A camo takes the coated bodies (alloy) and the polymer furniture; bare steel stays steel.

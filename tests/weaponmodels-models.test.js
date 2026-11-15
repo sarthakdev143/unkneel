@@ -174,6 +174,24 @@ test('lod 1 reload split: a magazine gun carries a hidden copy of itself with th
     const materials = new Set(whole.map((o) => o.material));
     for (const o of split) assert.ok(materials.has(o.material), `${id}: ${o.name} brings a material of its own`);
   }
+  // No colour changes when a soldier swaps to the split and back: material for material, the split
+  // draws the same triangles as the whole model (lod 1 draws the magazine in one finish, merged or
+  // not), stock and under a camo.
+  const camo = Object.keys(CAMO_TINTS).find((c) => c !== 'stock');
+  for (const id of WEAPON_IDS.filter((w) => WEAPONS[w].parts.includes('mag'))) {
+    for (const opts of [{ lod: 1 }, { lod: 1, camo }]) {
+      const model = models.buildWeaponModel(id, opts);
+      const per = { whole: new Map(), split: new Map() };
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        const side = o.userData.reloadSplit ? per.split : o.userData.reloadWhole ? per.whole : null;
+        if (side) side.set(o.material, (side.get(o.material) || 0) + tris([o]));
+      });
+      const name = `${id}${opts.camo ? ` (${opts.camo})` : ''}`;
+      assert.deepEqual([...per.split.keys()].map((m) => per.split.get(m)), [...per.split.keys()].map((m) => per.whole.get(m)), `${name}: the split draws other triangles in some material than the whole model`);
+      assert.equal(per.split.size, per.whole.size, `${name}: the split uses ${per.split.size} materials, the whole model ${per.whole.size}`);
+    }
+  }
 });
 
 test('bulwark: a model-only cover on the hinge pin that opens by userData.open', { skip }, () => {
