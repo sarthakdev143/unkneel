@@ -6,8 +6,8 @@
   --st-mute: rgba(244, 241, 234, 0.64);
   --st-faint: rgba(244, 241, 234, 0.38);
   --st-line: rgba(255, 255, 255, 0.12);
-  --st-gold: #f5b83f;
-  --st-gold-hi: #ffd47a;
+  --st-gold: var(--bl-color-cta, #f5b83f);
+  --st-gold-hi: color-mix(in srgb, var(--st-gold), #fff 30%);
   --st-ok: #4fd283;
   --st-ally: var(--bl-color-friendly, #4da3ff);
   --st-enemy: var(--bl-color-hostile, #ff5b4f);
@@ -87,8 +87,8 @@
 .st-chip {
   padding: calc(5 * var(--u)) calc(8 * var(--u));
   color: var(--st-gold);
-  background: rgba(245, 184, 63, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(245, 184, 63, 0.42);
+  background: color-mix(in srgb, var(--st-gold) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-gold) 42%, transparent);
   font: 700 calc(10 * var(--u)) / 1 var(--bl-font-display);
   letter-spacing: 0.22em;
   text-transform: uppercase;
@@ -364,7 +364,7 @@
 .st-plate--you .st-plate__body {
   padding: calc(6 * var(--u)) calc(14 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u));
   border-bottom-color: var(--st-gold);
-  box-shadow: 0 calc(10 * var(--u)) calc(26 * var(--u)) rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(245, 184, 63, 0.35);
+  box-shadow: 0 calc(10 * var(--u)) calc(26 * var(--u)) rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--st-gold) 35%, transparent);
 }
 .st-plate--you .st-plate__name {
   font-size: calc(18 * var(--u));
@@ -388,7 +388,7 @@
   color: var(--st-gold);
   font-size: calc(30 * var(--u));
   letter-spacing: 0.04em;
-  text-shadow: 0 0 calc(18 * var(--u)) rgba(245, 184, 63, 0.5);
+  text-shadow: 0 0 calc(18 * var(--u)) color-mix(in srgb, var(--st-gold) 50%, transparent);
 }
 
 /* ghost "+ invite" plates over empty lineup slots */
@@ -459,7 +459,7 @@
   color: #17120a;
   background: linear-gradient(180deg, var(--st-gold-hi), var(--st-gold));
   clip-path: polygon(0 0, 100% 0, 100% 70%, calc(100% - 16 * var(--u)) 100%, 0 100%);
-  box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(245, 184, 63, 0.22);
+  box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) color-mix(in srgb, var(--st-gold) 22%, transparent);
 }
 .st-btn--primary svg {
   width: calc(20 * var(--u));
@@ -665,7 +665,7 @@
   max-width: calc(440 * var(--u));
   padding: calc(10 * var(--u)) calc(16 * var(--u));
   background: rgba(10, 12, 17, 0.78);
-  box-shadow: inset 0 0 0 1px rgba(245, 184, 63, 0.35);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-gold) 35%, transparent);
   font-size: calc(13 * var(--u));
 }
 .st-banner b {
@@ -687,8 +687,8 @@
   animation: st-pulse 1.4s infinite;
 }
 @keyframes st-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(245, 184, 63, 0.6); }
-  100% { box-shadow: 0 0 0 calc(12 * var(--u)) rgba(245, 184, 63, 0); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--st-gold) 60%, transparent); }
+  100% { box-shadow: 0 0 0 calc(12 * var(--u)) color-mix(in srgb, var(--st-gold) 0%, transparent); }
 }
 .st-screen.is-ending .st-banner {
   display: flex;

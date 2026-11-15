@@ -637,6 +637,14 @@ function rulesFor(file, selector) {
   return out.join(';');
 }
 
+test('the stage gold is the CTA token: home, lobby and end screen derive it, none hard-codes it', () => {
+  for (const file of ['stageKit.css', 'lobby.css', 'postmatchStage.css', 'menuStage.css']) {
+    const css = readFileSync(new URL(`../client/src/ui/shell/${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(css, /245,\s*184,\s*63|#f5b83f\s*;|#ffd47a/i, `${file}: a hard-coded gold`);
+  }
+  assert.match(rulesFor('stageKit.css', '.st-screen'), /--st-gold:\s*var\(--bl-color-cta/);
+});
+
 test('the stage glass is a gradient only: no backdrop blur re-blurring the live world every frame', () => {
   const glass = rulesFor('stageKit.css', '.st-glass');
   assert.match(glass, /background:\s*var\(--st-glass\)/);

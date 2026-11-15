@@ -210,7 +210,7 @@
   gap: calc(6 * var(--u));
   padding: calc(5 * var(--u)) calc(9 * var(--u));
   border: 0;
-  border-left: calc(2 * var(--u)) solid rgba(245, 184, 63, 0.65);
+  border-left: calc(2 * var(--u)) solid color-mix(in srgb, var(--st-gold) 65%, transparent);
   background: rgba(255, 255, 255, 0.06);
   font: 600 calc(11 * var(--u)) / 1 var(--bl-font-display);
   letter-spacing: 0.12em;
@@ -247,7 +247,7 @@
 .st-post .sh-rw__totalvalue {
   font: 700 calc(46 * var(--u)) / 0.9 var(--bl-font-display);
   color: var(--st-gold);
-  text-shadow: 0 0 calc(22 * var(--u)) rgba(245, 184, 63, 0.35);
+  text-shadow: 0 0 calc(22 * var(--u)) color-mix(in srgb, var(--st-gold) 35%, transparent);
 }
 .st-post .sh-rw__unlocks {
   grid-area: unlocks;
@@ -336,7 +336,7 @@
   color: #17120a;
   background: linear-gradient(180deg, var(--st-gold-hi), var(--st-gold));
   clip-path: polygon(0 0, 100% 0, 100% 70%, calc(100% - 16 * var(--u)) 100%, 0 100%);
-  box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(245, 184, 63, 0.22);
+  box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) color-mix(in srgb, var(--st-gold) 22%, transparent);
 }
 .st-post .sh-post__againfill {
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.55));
