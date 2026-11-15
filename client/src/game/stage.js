@@ -11,7 +11,7 @@
 import { EV } from '../../../shared/events.js';
 import { PFLAG } from '../../../shared/constants.js';
 import { createRayHit } from '../../../shared/sim/world.js';
-import { STAGES, LAYOUTS, KIND_LAYOUT, slotWorld, shotWorld } from './stages.js';
+import { STAGES, LAYOUTS, KIND_LAYOUT, DEMO_ROSTERS, slotWorld, shotWorld } from './stages.js';
 
 /** Name plates float this far over the head (anchors). */
 export const STAGE_ANCHOR_UP = 0.32;
@@ -271,12 +271,13 @@ export function createStage(g, opts = {}) {
     const groundY = groundAt(origin.x, origin.z, origin.y || 0);
     // (The rig ignores the same shot again; a new one eases there.)
     g.rig.setStage(shotWorld(origin, spot.shot, groundY));
-    // Lights and focus are the map's: set once per world, so a roster change never restarts their fade.
-    if (!shown || shown.mapId !== mapId) {
-      ctx.engine?.setStageLights?.(data.lights || null);
-      ctx.engine?.setFocus?.(data.focus || null);
-    }
-    shown = { mapId, kind, roster: request.roster };
+    // A kind's own lights and focus, else the map's; set only when they change, so a roster
+    // change never restarts their fade.
+    const lights = spot.lights || data.lights || null;
+    const focus = spot.focus || data.focus || null;
+    if (!shown || shown.lights !== lights) ctx.engine?.setStageLights?.(lights);
+    if (!shown || shown.focus !== focus) ctx.engine?.setFocus?.(focus);
+    shown = { mapId, kind, roster: request.roster, lights, focus };
   }
 
   /** Take the stage off screen: bodies freed, camera, lights and focus back. */
@@ -326,6 +327,9 @@ export function createStage(g, opts = {}) {
 
     /** Per frame (game.update, before the camera rig decides). */
     update(dt) {
+      // ?stage= (dev): the menu stands that stage with a demo roster.
+      const dev = ctx.params?.stage;
+      if (!request && dev && DEMO_ROSTERS[dev] && ctx.app?.getState?.() === 'menu') request = { kind: dev, roster: DEMO_ROSTERS[dev] };
       const mapId = ready();
       if (shown && mapId !== shown.mapId) unapply();
       if (!shown && mapId) apply(mapId);

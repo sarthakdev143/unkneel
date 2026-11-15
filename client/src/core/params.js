@@ -9,6 +9,7 @@ import { isMapId } from '../../../shared/maps/index.js';
 /** @typedef {import('../../../shared/types.js').Params} Params */
 
 const QUALITY_PRESETS = ['low', 'medium', 'high', 'ultra'];
+const STAGE_KINDS = ['lobby', 'podium'];
 
 /** A flag is on when present and not explicitly switched off (`?debug`, `?debug=1`). */
 function flag(q, name) {
@@ -53,6 +54,7 @@ export function parseParams(search) {
   const map = q.get('map');
   const mode = q.get('mode');
   const quality = q.get('quality');
+  const stage = q.get('stage');
   const time = q.has('time') && q.get('time') !== '' ? Number(q.get('time')) : NaN;
   return {
     room: normalizeRoomCode(q.get('room') ?? undefined),
@@ -73,5 +75,6 @@ export function parseParams(search) {
     classicSoldier: flag(q, 'classicsoldier'),
     debug: flag(q, 'debug'),
     devlogin: sanitizeName(q.get('devlogin')) || null,
+    stage: stage && STAGE_KINDS.includes(stage) ? /** @type {any} */ (stage) : null,
   };
 }

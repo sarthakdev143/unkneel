@@ -1066,6 +1066,7 @@
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
  * @property {string|null} devlogin  ?devlogin=<name>: sign in as a local test account (servers with dev sign-in only)
+ * @property {'lobby'|'podium'|null} stage  ?stage=lobby|podium: that stage stands in the menu, with a demo roster (dev)
  */
 /**
  * Render quality parameters (the `params` of EV.QUALITY_CHANGED; table in CONTRACT 9.4).

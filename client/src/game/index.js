@@ -34,6 +34,7 @@ import { createServerEvents } from './serverEvents.js';
 import { createOfflineAuthority } from './offline.js';
 import { createAccount } from './account.js';
 import { createStage } from './stage.js';
+import { STAGES } from './stages.js';
 
 const CROSSHAIR_RANGE = 150;
 const NO_SCORES = Object.freeze([0, 0]);
@@ -299,6 +300,8 @@ export function createGame() {
     const reg = (name, fn) => ctx.debug.registerCommand?.(name, fn);
     reg('game.netstats', netstats);
     reg('game.cam', () => ({ mode: g.rig.getMode(), ...g.rig.pose }));
+    // Stage tuning (?stage=): the live STAGES table; edit an entry, then stage.show() again.
+    reg('game.stagedata', () => STAGES);
     // Manual checks of the camera layers: game.shake 0.8, game.explode frag 4, game.flinch 40 1
     reg('game.shake', (amount = 0.6) => g.rig.feel.shake.add(Number(amount) || 0));
     reg('game.explode', (kind = 'frag', distance = 4) => g.rig.feel.onExplosion(String(kind), Number(distance) || 0));

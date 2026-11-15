@@ -1433,6 +1433,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
  * @property {string|null} devlogin  ?devlogin=<name>: sign in as a local test account (servers with dev sign-in only)
+ * @property {'lobby'|'podium'|null} stage  ?stage=lobby|podium: that stage stands in the menu, with a demo roster (dev)
  */
 /**
  * Render quality parameters (the `params` of EV.QUALITY_CHANGED; table in CONTRACT 9.4).
@@ -4076,12 +4077,15 @@ teleport(x, y, z, yaw, pitch)                             // offline mode: moves
 
 **The stage** (`game/stage.js`, data in `game/stages.js`): the lobby lineup and the post-match
 podium stood in the live world. `show(kind, roster)` takes the loaded map's stage data
-(`STAGES[mapId]`: `{ lobby: { origin, shot }, podium: { origin, shot }, lights, focus }`) and
+(`STAGES[mapId]`: `{ lobby: { origin, shot, lights?, focus? }, podium: { ... }, lights, focus }`, a
+kind's own lights and focus winning over the map's; the lights built from one stage-space rig,
+`LIGHT_RIG` / `stageLights(origin)`, key light first; every slot checked against the map's
+solids by `tests/netplay-stages.test.js`: level, clear, framed at 16:9, in plain view) and
 the kind's layout (`'lobby'` → `LAYOUTS.lineup6`, a chevron with slot 0 front centre; `'podium'`
 → `LAYOUTS.podium3`, #1 front centre, #2 behind on the camera's left, #3 on its right), stands the
 roster on its slots (extra entries are not drawn), and sets the camera
 (`setStageCamera(shotWorld(origin, shot, ground))`), `engine.setStageLights(lights)` and
-`engine.setFocus(focus)` (those two once per world, so a roster change never restarts their fade).
+`engine.setFocus(focus)` (each only when it changes, so a roster change never restarts their fade).
 It applies only in `lobby` (when the loaded world is the room's `settings.mapId`: app keeps it
 loaded, 7.1), `postmatch` (whatever world is loaded), or `menu` with `?stage=` (11.1); before
 that the request waits and `anchors` / `freeSlots` are empty; a world unload takes the stage away
@@ -5209,6 +5213,7 @@ invalid values are treated as absent. "Applied by" names the one module that act
 | `dummies=<n>` | With `offline`: `n` static remote players. | game |
 | `debug=1` | Verbose logging, error toasts, dev overlay in `#layer-dev`. | core, shell |
 | `devlogin=<name>` | Sign in as the local test account `<name>` (cleaned with `sanitizeName`, else `null`): after the first `NET_STATUS open`, `game` POSTs `/api/auth/dev` once, only when `welcome.accounts.dev` is true (6.7). | game |
+| `stage=lobby\|podium` | That stage (9.3 `ctx.game.stage`) stands in the menu's backdrop world with a demo roster (one gun of every class; three for the podium), its camera, lights and depth of field, without a room: for screenshots and tuning `game/stages.js`. The dev command `game.stagedata` returns the live `STAGES` table (edit an entry, then `ctx.game.stage.show(kind, roster)` again). Anything else is `null`. | game |
 
 ### 11.2 `window.__bl` (installed by `core/debug.js`)
 
