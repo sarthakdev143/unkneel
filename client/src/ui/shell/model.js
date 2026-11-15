@@ -144,17 +144,6 @@ export function outcomeOf(result, localId, localTeam) {
 }
 
 /**
- * Open places to show under one roster group: the room's places split evenly between the
- * groups, never more than the room has free.
- * @param {number} maxPlayers @param {number} groupCount @param {number} groupSize
- * @param {number} free places left in the whole room
- */
-export function openSlots(maxPlayers, groupCount, groupSize, free) {
-  const share = Math.ceil(maxPlayers / Math.max(1, groupCount));
-  return Math.max(0, Math.min(free, share - groupSize));
-}
-
-/**
  * The local player's team as the key the colour remap uses (base.css, :root[data-own-team]):
  * every surface then shows your team in friendly blue and the other in hostile red, the way
  * the HUD always has. Null outside a team (Free-For-All, not in the roster, no room).
@@ -204,17 +193,6 @@ export function netStatusView(s) {
   }
   if (s.status === 'closed') return { text: 'No connection', detail: 'Retrying shortly', tone: 'danger', online: false };
   return { text: 'Standing by', detail: 'Not connected', tone: 'idle', online: false };
-}
-
-/**
- * Splits lobby players into the groups the roster shows.
- * @template {{team: number}} P
- * @param {P[]} players @param {'tdm'|'ffa'} mode
- * @returns {Array<{team: number, name: string, players: P[]}>}
- */
-export function rosterGroups(players, mode) {
-  if (mode !== 'tdm') return [{ team: TEAM.NONE, name: 'No teams', players: players.slice() }];
-  return [TEAM.ALPHA, TEAM.BRAVO].map((team) => ({ team, name: TEAM_NAMES[team], players: players.filter((p) => p.team === team) }));
 }
 
 /**

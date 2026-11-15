@@ -315,9 +315,6 @@
 .st-post .st-post__main.is-board .sh-post__boards {
   display: grid;
 }
-.st-post .st-post__main.is-quiet .st-post__strip .sh-post__you {
-  display: flex;
-}
 
 /* ---------------------------------------------------------------- foot -- */
 .st-post .st-post__foot {

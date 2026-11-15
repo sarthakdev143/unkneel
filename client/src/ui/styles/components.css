@@ -158,7 +158,7 @@
   opacity: 0.38;
   cursor: default;
 }
-/* The one call to action: white, dark ink. */
+/* The one call to action: the CTA gold (--bl-color-cta), dark ink. */
 .bl-btn--primary {
   background: var(--bl-color-cta);
   color: var(--bl-color-cta-ink);
@@ -170,8 +170,8 @@
 .bl-btn--primary:hover:not(:disabled)::before {
   opacity: 0.1;
 }
-/* Keyboard focus on the white button (panels focus it on open): a light ring a little further
-   out, the fill left white. Greying it as well read as a disabled, double-framed button. */
+/* Keyboard focus on the gold button (panels focus it on open): a light ring a little further
+   out, the fill left as it is. Greying it as well read as a disabled, double-framed button. */
 .bl-btn--primary:focus-visible {
   outline-color: rgba(255, 255, 255, 0.38);
   outline-offset: 3px;

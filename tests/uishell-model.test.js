@@ -18,7 +18,6 @@ import {
   reasonLabel,
   winnerLine,
   netStatusView,
-  rosterGroups,
   matchHonours,
   pingBars,
   ordinal,
@@ -34,7 +33,6 @@ import {
   refreshHintDue,
   practiceUrl,
   ownTeamKey,
-  openSlots,
   badgeTier,
   formatXp,
   timeLeftLabel,
@@ -72,18 +70,6 @@ test('key art: every map has a still under client/public/keyart, small enough ne
   }
   assert.equal(keyArtUrl('nowhere'), null, 'an unknown map has no art (the flat background stays)');
   assert.equal(keyArtUrl(''), null);
-});
-
-test('openSlots: free places split evenly between the groups, one count per group (shown as one line)', () => {
-  // 12 places, two teams of 5 and 4: six each, so 1 and 2 open.
-  assert.equal(openSlots(12, 2, 5, 3), 1);
-  assert.equal(openSlots(12, 2, 4, 3), 2);
-  // A lopsided room never shows more open places than the room has.
-  assert.equal(openSlots(12, 2, 0, 1), 1);
-  assert.equal(openSlots(12, 2, 7, 1), 0, 'a team over its half has none');
-  // FFA: one group holds every place.
-  assert.equal(openSlots(12, 1, 9, 3), 3);
-  assert.equal(openSlots(12, 2, 6, 0), 0, 'a full room');
 });
 
 test('ownTeamKey: the local player\'s team names the colour remap; none in FFA or out of a room', () => {
@@ -250,24 +236,6 @@ test('netStatusView: only an open connection is online', () => {
   assert.equal(netStatusView({ status: 'open', offline: true }).online, false);
   assert.equal(netStatusView({ status: 'open', available: false }).online, false);
   assert.ok(netStatusView({ status: 'open', ping: -4, available: true }).detail.startsWith('0'));
-});
-
-test('rosterGroups: two teams in TDM, one list in FFA', () => {
-  const players = [
-    { id: 1, team: TEAM.ALPHA },
-    { id: 2, team: TEAM.BRAVO },
-    { id: 3, team: TEAM.ALPHA },
-  ];
-  const tdm = rosterGroups(players, 'tdm');
-  assert.deepEqual(tdm.map((g) => [g.team, g.name, g.players.map((p) => p.id)]), [
-    [TEAM.ALPHA, TEAM_NAMES[TEAM.ALPHA], [1, 3]],
-    [TEAM.BRAVO, TEAM_NAMES[TEAM.BRAVO], [2]],
-  ]);
-  const ffa = rosterGroups(players, 'ffa');
-  assert.equal(ffa.length, 1);
-  assert.equal(ffa[0].team, TEAM.NONE);
-  assert.equal(ffa[0].players.length, 3);
-  assert.notEqual(ffa[0].players, players, 'returns a copy');
 });
 
 test('matchHonours: the leader of each column, ties to the higher-placed row, empty columns left out', () => {

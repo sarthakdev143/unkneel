@@ -53,7 +53,7 @@ const VIEWS = {
   'postmatch:cancelled': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end+3000', script: 'cancel' },
   'postmatch:private': { state: 'postmatch', outcome: 'defeat', host: false, progress: { won: false, kills: 14, assists: 5, frac: 0.2, challenges: [[0, 9, 23]] }, seek: 'end' },
   'postmatch:norewards': { state: 'postmatch', outcome: 'victory', progress: null, seek: 'end' },
-  // live, not frozen: nothing for 3.5 s (the scoreboard takes the column), then the progress plays from the start
+  // live, not frozen: nothing for 3.5 s (the quiet summary: podium and your match), then the progress plays from the start
   'postmatch:late': { state: 'postmatch', outcome: 'victory', progress: null, late: { challenges: [[0, 17, 25], [1, 3, 8]] } },
   'postmatch:big': { state: 'postmatch', outcome: 'victory', progress: { level: 1, frac: 0, kills: 24, assists: 6, challenges: [[0, 17, 25], [1, 3, 8]] }, seek: 'end' },
   'postmatch:botsonly': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { botsOnly: true, kills: 31, assists: 4, frac: 0.7, challenges: [] }, seek: 'end' },

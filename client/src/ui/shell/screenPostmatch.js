@@ -1,8 +1,8 @@
-// Post-match (CONTRACT 9.12): the outcome slam, the header and tally, the MVP
-// and your match on the left, the rewards on the right (XP lines count up, the
-// bar fills with a burst per level, unlocks flip in, challenges tick), the
-// scoreboard behind a toggle, and one huge PLAY AGAIN that a public room counts
-// down into the next match. Every motion is sampled from rewardTimeline.js.
+// Post-match (CONTRACT 9.12), staged in the map: the outcome slam, then the top three standing
+// on the podium (ctx.game.stage 'podium') under their plates, the outcome, tally and your match
+// as a title over it, the rewards in one strip along the bottom (XP lines count up, the bar fills
+// with a burst per level, unlocks flip in), the final scoreboard on a tab, and PLAY AGAIN, which a
+// public room counts down into the next match. Every motion is sampled from rewardTimeline.js.
 
 import './postmatch.css';
 import './stageKit.css';
@@ -16,7 +16,7 @@ import { button } from './controls.js';
 import { kicker } from './frame.js';
 import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ordinal, formatXp, unlockState, nextUnlock, podiumOf } from './model.js';
 import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
-import { playerCard, levelBadge, xpBar, unlockTile, nextChip } from './progressKit.js';
+import { levelBadge, xpBar, unlockTile, nextChip } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 import { createStagePlates } from './stagePlates.js';
 
@@ -263,14 +263,6 @@ export function createPostmatchScreen(ctx, shell) {
   const banner = h('h1.sh-post__banner');
   const line = h('div.sh-post__line');
   const tally = h('div.sh-post__tally');
-  const mvpCard = playerCard({ compact: true, cls: 'sh-post__mvpcard' });
-  const mvpStats = h('div.sh-post__mvpstats');
-  const mvpScore = h('span.sh-post__mvppoints.sh-num');
-  const mvp = h('aside.sh-post__mvp.bl-panel.sh-block', { style: '--sh-i: 2', 'aria-label': 'Most valuable player' }, [
-    h('div.sh-post__mvphead', null, [kicker('Match MVP'), h('div.sh-post__mvpscore', null, [mvpScore, h('span.sh-stat__label', { text: 'Score' })])]),
-    mvpCard.el,
-    mvpStats,
-  ]);
   const yours = h('aside.sh-post__you', { 'aria-label': 'Your match' });
   const rewards = rewardsPanel(ctx, shell);
   const quiet = h('p.sh-post__quiet');
@@ -318,21 +310,6 @@ export function createPostmatchScreen(ctx, shell) {
     } else {
       const lead = r.rows[0];
       tally.replaceChildren(h('div.sh-post__side', null, [h('span.sh-post__team', { text: 'Top kills' }), h('span.sh-post__points.sh-num', { text: String(lead ? lead.kills : 0) })]));
-    }
-
-    // The MVP: their own player card (level, title, card), then the numbers.
-    const best = r.rows.find((row) => row.id === r.mvpId);
-    setClass(mvp, 'is-empty', !best);
-    if (best) {
-      const p = ctx.game.getPlayer?.(best.id) || null;
-      // Your own level as the rewards beside it end (the room's card is from before the match).
-      const progress = best.id === you ? ctx.game?.getProgress?.() : null;
-      const level = progress ? levelInfo(progress.xpAfter).level : p && !p.isBot ? p.level || 1 : 0;
-      mvpCard.update({ name: best.name, level, title: p?.title || (best.isBot ? 'Bot' : ''), card: p?.card, supporter: !!p?.supporter, guest: !!p?.guest, streakDays: 0, into: 0, need: 0 });
-      setText(mvpScore, formatXp(best.score));
-      mvpStats.replaceChildren(stat('Kills', best.kills), stat('Deaths', best.deaths), stat('Assists', best.assists), stat('Headshots', best.headshots), stat('Streak', best.bestStreak), stat('K / D', kdRatio(best.kills, best.deaths)));
-    } else {
-      mvpStats.replaceChildren(h('p.sh-note', { text: 'Nobody put points on the board this match.' }));
     }
 
     // The local player's own line (the podium may not hold them).
@@ -455,7 +432,6 @@ export function createPostmatchScreen(ctx, shell) {
     h('div.bl-bar.bl-bar--neutral.sh-post__returnbar', null, [countFill]),
   ]);
 
-  void mvp;
   const el = h('div.sh-screen.st-screen.st-post.sh-post', null, [
     h('div.st-shade.st-shade--top'),
     h('div.st-shade.st-shade--bottom'),

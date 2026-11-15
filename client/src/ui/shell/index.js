@@ -158,13 +158,13 @@ export function createShell() {
 
   /**
    * The engine's backdrop blur (soft blur + dim of the world, CONTRACT 9.4) is
-   * on while the player reads something that is not the world: any open panel,
-   * the end-of-match screen and the disconnected overlay. The shell is its only
-   * user, so it also always switches it off again.
+   * on while the player reads something that is not the world: any open panel
+   * and the disconnected overlay. The end screen stands the podium in the world
+   * (ctx.game.stage), so it stays sharp under the results. The shell is the
+   * blur's only user, so it also always switches it off again.
    */
   function syncBlur() {
     const s = state();
-    // Post-match stands the podium in the world (ctx.game.stage): it stays sharp under the results.
     const want = stack.length > 0 || s === 'disconnected';
     if (want === blurOn) return;
     blurOn = want;

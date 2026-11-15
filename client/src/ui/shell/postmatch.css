@@ -1,6 +1,7 @@
-/* Post-match: outcome and tally on top, the MVP and your match on the left,
-   the rewards (the scoreboard behind a toggle) on the right, the way out and
-   one huge PLAY AGAIN at the bottom. */
+/* Post-match, its parts: the outcome and tally, your match, the rewards kit (lines, total,
+   level and bar, unlocks, challenges, the guest prompt), the scoreboard, the foot with PLAY
+   AGAIN, and the slam. The staged screen lays them out over the podium (postmatchStage.css,
+   imported after this sheet). */
 
 .sh-post {
   --sh-outcome: var(--bl-color-text-dim);
@@ -20,12 +21,6 @@
   width: 100%;
   max-width: calc(1440 * var(--u));
   margin: 0 auto;
-}
-.sh-post > .sh-post__shade {
-  position: absolute;
-  inset: 0;
-  max-width: none;
-  background: color-mix(in srgb, var(--bl-color-bg) 70%, transparent);
 }
 
 /* -------------------------------------------------------------- header -- */
@@ -110,22 +105,7 @@
   background: var(--bl-color-rule-strong);
 }
 
-/* ---------------------------------------------------------------- body -- */
-.sh-post__body {
-  display: grid;
-  grid-template-columns: calc(310 * var(--u)) minmax(0, 1fr);
-  gap: var(--bl-space-4);
-  min-height: 0;
-}
-.sh-post__body > * {
-  min-height: 0;
-}
-.sh-post__left {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bl-space-4);
-}
-.sh-post .sh-post__mvp,
+/* ----------------------------------------------------------- your match -- */
 .sh-post .sh-post__you {
   display: flex;
   flex-direction: column;
@@ -153,44 +133,6 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--bl-space-3);
-}
-.sh-post__mvpname {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--bl-space-3);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-2xl);
-  letter-spacing: 0.06em;
-  line-height: 1;
-  overflow-wrap: anywhere;
-}
-.sh-post .sh-post__mvpteam--alpha {
-  border-color: var(--bl-color-alpha);
-  color: var(--bl-color-alpha);
-}
-.sh-post .sh-post__mvpteam--bravo {
-  border-color: var(--bl-color-bravo);
-  color: var(--bl-color-bravo);
-}
-.sh-post__mvpscore {
-  display: flex;
-  align-items: baseline;
-  gap: var(--bl-space-2);
-  padding-bottom: var(--bl-space-3);
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
-}
-.sh-post__mvppoints {
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-3xl);
-  line-height: 0.9;
-}
-.sh-post__mvpstats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--bl-space-4) var(--bl-space-3);
 }
 .sh-stat {
   display: flex;
@@ -513,48 +455,7 @@ td.sh-board__score {
   }
 }
 
-/* ------------------------------------------------------------ the MVP -- */
-.sh-post__mvphead {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--bl-space-3);
-}
-.sh-post__mvpcard {
-  background: var(--bl-color-fill);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.sh-post__mvpcard .sh-pcard__xp {
-  display: none;
-}
-.sh-post__mvp.is-empty .sh-post__mvpcard,
-.sh-post__mvp.is-empty .sh-post__mvpscore {
-  display: none;
-}
-
-/* ---------------------------------------------------- the right column -- */
-.sh-post .sh-post__right {
-  display: flex;
-  flex-direction: column;
-  gap: calc(10 * var(--u));
-  min-width: 0;
-  min-height: 0;
-  padding: calc(14 * var(--u)) calc(20 * var(--u)) calc(16 * var(--u));
-  overflow: hidden;
-}
-.sh-post__righthead {
-  display: flex;
-  align-items: center;
-  gap: var(--bl-space-3);
-  min-height: calc(28 * var(--u));
-}
-.sh-post__righthead .bl-btn {
-  margin-left: auto;
-}
-.sh-post__righthead .bl-btn.is-hidden {
-  display: none;
-}
+/* ----------------------------------------------------- results column -- */
 .sh-post__quiet {
   margin: 0;
   color: var(--bl-color-warn);
@@ -563,7 +464,7 @@ td.sh-board__score {
 .sh-post__quiet:empty {
   display: none;
 }
-/* The scoreboard behind its toggle; with nothing to reward it takes the column. */
+/* The scoreboard, on its tab (postmatchStage.css shows it on .is-board). */
 .sh-post .sh-post__boards {
   display: none;
   flex: 1 1 auto;
@@ -573,17 +474,6 @@ td.sh-board__score {
   min-height: 0;
   padding: 0;
   overflow-y: auto;
-}
-.sh-post__right.is-board .sh-post__boards {
-  display: grid;
-}
-.sh-post__right.is-board .sh-rw,
-.sh-post__right.is-pending .sh-rw,
-.sh-post__right.is-quiet .sh-rw {
-  display: none;
-}
-.sh-post__right.is-quiet:not(.is-board) .sh-post__boards {
-  display: grid;
 }
 
 /* ---------------------------------------------------------- rewards -- */
@@ -1064,7 +954,6 @@ td.sh-board__score {
   .sh-post__head {
     padding-bottom: var(--bl-space-3);
   }
-  .sh-post .sh-post__mvp,
   .sh-post .sh-post__you {
     gap: var(--bl-space-2);
     padding: calc(14 * var(--u)) calc(16 * var(--u));
@@ -1084,10 +973,6 @@ td.sh-board__score {
   }
   .sh-post__foot {
     height: calc(98 * var(--u));
-  }
-  .sh-post .sh-post__right {
-    gap: calc(6 * var(--u));
-    padding: calc(10 * var(--u)) calc(18 * var(--u)) calc(12 * var(--u));
   }
   .sh-rw__left,
   .sh-rw__right {
@@ -1150,14 +1035,6 @@ td.sh-board__score {
 /* A tall window (1080p and up): the rewards grow into the room instead of a stretched,
    half-empty panel; the body takes its own height, centred between header and foot. */
 @media (min-height: 900px) {
-  .sh-post__body {
-    align-self: center;
-    align-items: start;
-  }
-  .sh-post .sh-post__right {
-    gap: calc(14 * var(--u));
-    padding: calc(20 * var(--u)) calc(26 * var(--u)) calc(24 * var(--u));
-  }
   .sh-rw {
     gap: calc(40 * var(--u));
   }
