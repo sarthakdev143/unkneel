@@ -355,15 +355,21 @@ test('the loader leaves anisotropy to the quality preset: no fixed value of its 
 
 test('characters: the scan textures take the preset\'s anisotropy (held to the GPU), uploaded at init and again on a preset change', async () => {
   const tex = () => ({ color: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() });
-  // Registered before init and kept: ?classicsoldier skips the download, which Node cannot do.
-  setScanSoldier(asset, [tex(), tex()]);
+  // The scan lands where a real download lands it: after init's first applyQuality, when init asks
+  // whether to load it (Node cannot download; ?classicsoldier then skips the fetch). So only the
+  // call after the load can upload it here.
   const events = createEventBus();
   const r = uploadRecorder();
   let preset = 'high';
   let maxAniso = 16;
   const ctx = {
     events,
-    params: { classicSoldier: true },
+    params: {
+      get classicSoldier() {
+        if (!scanSoldier()) setScanSoldier(asset, [tex(), tex()]);
+        return true;
+      },
+    },
     game: { getRemotePlayers: () => [], getProjectiles: () => [], getCrosshairTarget: () => null, getPlayerName: () => '', getTeamOf: () => 0, getLocalState: () => null, getLocalView: () => null },
     engine: { scene: new THREE.Scene(), camera: { position: new THREE.Vector3() }, renderer: r, getQuality: () => ({ preset, params: QUALITY[preset] }), getMaxAnisotropy: () => maxAniso },
     debug: { reportError: (s, e) => assert.fail(`${s}: ${e}`) },
