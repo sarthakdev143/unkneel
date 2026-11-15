@@ -148,7 +148,8 @@ export function createWeaponRack(ctx) {
    * as weapon 3 (buildKnife).
    * @param {string} id weapon id or 'knife'
    * @param {string} [camo] the owner's equipped camo (LobbyPlayer.camo)
-   * @returns {{object: THREE.Group, anchors: Record<string, THREE.Object3D>, parts: Record<string, THREE.Object3D>, def: any, shape: any}|null}
+   * @returns {{object: THREE.Group, anchors: Record<string, THREE.Object3D>, parts: Record<string, THREE.Object3D>, def: any, shape: any, split?: {whole: THREE.Mesh[], split: THREE.Mesh[]}|null}|null}
+   *   `split`: the whole model's meshes and the reload split's (null when the model has none)
    */
   function buildWeapon(id, camo) {
     if (id === MELEE.id) return buildKnife();
@@ -168,7 +169,18 @@ export function createWeaponRack(ctx) {
       anchors[name] = found[name] || object.getObjectByName(name) || anchor(object, name, name === 'muzzle' ? [0, shape.bore, -(def.length - shape.stock)] : shape[name]);
     }
     shadows(object);
-    return { object, anchors, parts: object.userData?.parts || {}, def, shape };
+    // The lod 1 reload split (models/weapons/index.js): what a reload swaps in for the whole model.
+    // The loose magazine casts no shadow, so the split costs one colour-pass call and nothing more.
+    const parts = object.userData?.parts || {};
+    const whole = [];
+    const split = [];
+    object.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.userData.reloadSplit) split.push(o);
+      else if (o.userData.reloadWhole) whole.push(o);
+    });
+    for (const o of split) if (o.parent === parts.mag) o.castShadow = false;
+    return { object, anchors, parts, def, shape, split: split.length && whole.length ? { whole, split } : null };
   }
 
   /**

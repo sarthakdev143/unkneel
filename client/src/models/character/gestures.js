@@ -38,7 +38,18 @@ const Q_MAG = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0
 export const POUCH = new THREE.Vector3(-0.08, -0.04, -0.2);
 /** The belt at the left hip: shells, a revolver's speed loader (chest frame). */
 export const BELT = new THREE.Vector3(-0.15, -0.3, -0.12);
+/** The shotgun's shells: the front of the belt, left of the buckle (chest frame), a shorter trip to the port than the hip. */
+export const SHELLS = new THREE.Vector3(-0.11, -0.26, -0.19);
 const THROW_TIME = THROW_WINDUP + THROW_RECOVER;
+/**
+ * A reload that lets go of the support hand part way (the shotgun's loop ends on the flag, a cut
+ * on a shot or a switch) eases the hand from where it was back to the gun over this long (s),
+ * instead of snapping it there in one frame.
+ */
+export const RELOAD_RELEASE = 0.4;
+/** Seconds the shotgun's support hand takes to leave the fore-end for its first shell (0.2 s threw it 9.6 cm a frame). */
+const SHELL_REACH = 0.45;
+const _rq = new THREE.Quaternion();
 /** Hand positions on a part that carries no `userData.grab`. */
 const GRAB_HANDLE = Object.freeze([0, 0.02, 0]);
 const GRAB_BOLT = Object.freeze([0.05, 0, 0.03]);
@@ -151,6 +162,16 @@ export class Gestures {
     this.reloadA = 0.6;
     this.reloadFlagSeen = false;
     this.shellT = 0;
+    // The support hand of a reload, in the chest frame, and how much of it, as of the last frame it
+    // ran; `releaseT` (-1: none) is the time since a reload let go of it (RELOAD_RELEASE).
+    this.handW = 0;
+    this.handPos = new THREE.Vector3();
+    this.handQ = new THREE.Quaternion();
+    // The magazine in that hand (magW, magPos as of that frame): it rides home with the release.
+    this.handMagW = 0;
+    this.handMagPos = new THREE.Vector3();
+    this.releaseT = -1;
+    this.wasReloading = false;
     // Pump / bolt cycle after a shot.
     this.cycleT = -1;
     this.cycleDelay = 0;
@@ -217,6 +238,9 @@ export class Gestures {
     this.throwLock = 0;
     this.reloadW = this.lowerW = this.torsoYaw = this.torsoPitch = 0;
     this.reloadPitch = this.reloadRoll = 0;
+    this.handW = 0;
+    this.releaseT = -1;
+    this.wasReloading = false;
     this.leftW = this.rightW = this.magW = this.partTravel = 0;
     this.showKnife = this.showGrenade = this.magHidden = this.showLoader = false;
   }
@@ -353,6 +377,17 @@ export class Gestures {
         if ((this.reloadFlagSeen && !flags.reloading) || lost) this.reloadT = -1;
       } else if (this.reloadT >= this.reloadDur || cancelled || lost) this.reloadT = -1;
     }
+    // A reload that let go of the support hand (here, or on a shot) eases it back to the gun; a
+    // knife or a grenade that takes the hand takes it at once.
+    const reloading = this.reloadT >= 0;
+    if (reloading) this.releaseT = -1;
+    else if (this.wasReloading) this.releaseT = this.handW > 0.01 ? 0 : -1;
+    else if (this.releaseT >= 0) {
+      this.releaseT += dt;
+      if (this.releaseT >= RELOAD_RELEASE) this.releaseT = -1;
+    }
+    if (this.meleeT >= 0 || this.throwT >= 0 || this.cook > 0.05) this.releaseT = -1;
+    this.wasReloading = reloading;
     // A revolver's extra tilt (below) rides on the reload posture, so the posture holds until that
     // tilt has eased off: both come down at reloadW's rate, one after the other, and a switch or a
     // melee mid-reload never snaps the muzzle (each frame turns it no more than the posture's own
@@ -377,6 +412,10 @@ export class Gestures {
 
     if (this.cycleT >= 0) {
       this.cycleT += dt;
+      // A pump waits for the support hand a cut shell loop is still bringing back from the belt
+      // (RELOAD_RELEASE): it racks once the hand is on it, not under an empty fore-end.
+      const travelFrom = this.cycleDelay + 0.05 * this.cycleDur;
+      if (this.cycleKind === 'pump' && this.releaseT >= 0 && this.cycleT > travelFrom) this.cycleT = travelFrom;
       if (this.cycleT >= this.cycleDelay + this.cycleDur) this.cycleT = -1;
     }
     // Each kind on its own clock (meleeParams): the quick melee, the knife's slash and its stab.
@@ -493,18 +532,20 @@ export class Gestures {
     if (this.reloadT >= 0 && w) {
       this.leftQuat.copy(f.Qw).multiply(Q_MAG);
       if (this.reloadStyle === 'shell') {
-        // Shells go from the belt into the loading port, one per `shellEach`.
+        // Shells go from the front of the belt into the loading port, one per `shellEach`.
         const port = w.object.userData?.anchors?.port;
         if (port) _a.copy(port.position);
         else _a.set(0, 0, -0.14);
         _a.applyQuaternion(f.Qw).add(f.G);
-        _b.copy(BELT).applyQuaternion(f.chestQ).add(f.chest);
+        _b.copy(SHELLS).applyQuaternion(f.chestQ).add(f.chest);
         const u = (Math.max(0, this.shellT - this.shellStart * 0.4) % this.shellEach) / this.shellEach;
-        const toPort = u < 0.55 ? smooth(u / 0.55) : 1 - smooth((u - 0.7) / 0.3);
+        // Up to the port by 0.55 of the shell, pushed home, back down from 0.6 (a return over 0.3 threw the elbow 8 cm a frame).
+        const toPort = u < 0.55 ? smooth(u / 0.55) : 1 - smooth((u - 0.6) / 0.4);
         this.leftPos.copy(_b);
         BLEND[0] = toPort;
         lerpBy(this.leftPos, _a);
-        this.leftW = smooth(this.shellT / 0.2);
+        // The hand leaves the fore-end over SHELL_REACH: the belt is the far end of the body from it.
+        this.leftW = smooth(this.shellT / SHELL_REACH);
       } else {
         // Keyed to the sim's insert time A (the magazine is back in the well on that tick) and to
         // D, the time after it, like the first-person reload and its sounds.
@@ -528,6 +569,25 @@ export class Gestures {
         if (this.reloadStyle === 'box') this.boxHands(f, w, t, A, D, wx, wy, wz);
         else if (this.reloadStyle === 'cylinder') this.cylinderHands(f, w, t, A, D, wx, wy, wz);
         else this.magHands(f, w, t, A, D, wx, wy, wz);
+      }
+      // Kept in the chest's frame for a release (advance()): the hand stays with the body, not
+      // with the gun, which is coming out of its reload posture at the same time.
+      this.handW = this.leftW;
+      _rq.copy(f.chestQ).conjugate();
+      this.handPos.copy(this.leftPos).sub(f.chest).applyQuaternion(_rq);
+      this.handQ.copy(_rq).multiply(this.leftQuat);
+      this.handMagW = this.magW;
+      this.handMagPos.copy(this.magPos);
+    } else if (this.releaseT >= 0 && w) {
+      // Let go part way: from where the hand was, back onto the gun; a magazine in it rides home
+      // with it, drawn (it may have been in the pouch, hidden, when the reload was cut).
+      const k = 1 - smooth(this.releaseT / RELOAD_RELEASE);
+      this.leftPos.copy(this.handPos).applyQuaternion(f.chestQ).add(f.chest);
+      this.leftQuat.copy(f.chestQ).multiply(this.handQ);
+      this.leftW = this.handW * k;
+      if (this.handMagW > 0) {
+        this.magW = this.handMagW * k;
+        this.magPos.copy(this.handMagPos);
       }
     }
     this.cycleHands(f, w);

@@ -166,8 +166,9 @@ function stepMantle(state, cmd, world, dt, out) {
 /**
  * Tactical sprint (CONTRACT 5.2 rule 2): a TAC_SPRINT press on a sprint starts one (it needs
  * STAMINA_TAC_MIN of stamina); it runs TAC_SPRINT_MULT faster while TAC_SPRINT stays held and the
- * pool lasts, carries through a jump (FORWARD held), and once it ends only a fresh press starts the
- * next. Its drain is stepMovement's (STAMINA_TAC_DRAIN times the sprint's).
+ * player sprints, carries through a jump (FORWARD held), and once it ends only a fresh press starts
+ * the next. Its drain is stepMovement's (STAMINA_TAC_DRAIN times the sprint's); the pool ends it in
+ * one place, stepStamina, on the spend that takes it to STAMINA_TAC_END (a plain sprint goes on).
  * @param {PlayerState} state @param {number} b cmd buttons @param {number} pressed press edges
  * @param {boolean} wasGround
  */
@@ -175,7 +176,7 @@ function stepTacSprint(state, b, pressed, wasGround) {
   const held = (b & BUTTON.TAC_SPRINT) !== 0;
   if (state.tacSprinting) {
     const carried = !wasGround && (b & BUTTON.FORWARD) !== 0;
-    state.tacSprinting = held && (state.sprinting || carried) && state.stamina >= TIMER_EPS;
+    state.tacSprinting = held && (state.sprinting || carried);
   } else {
     state.tacSprinting = (pressed & BUTTON.TAC_SPRINT) !== 0 && state.sprinting && state.stamina >= MOVE.STAMINA_TAC_MIN;
   }
@@ -184,10 +185,10 @@ function stepTacSprint(state, b, pressed, wasGround) {
 /**
  * The stamina pool (CONTRACT 5.2 rule 13), run once at the end of every stepMovement path (so the
  * server's idle steps refill it too). A spend (the costs of this tick added up) lowers the pool,
- * clamped at 0, and restarts the STAMINA_DELAY pause; spent to 0 the player is winded and a
- * tactical sprint ends. Otherwise the pause runs down, then the pool refills: in STAMINA_REST_TIME
- * crouched or at most FOOTSTEP_MIN_SPEED (after this tick's move), else in STAMINA_WALK_TIME.
- * Winded ends once STAMINA_RESUME is back.
+ * clamped at 0, and restarts the STAMINA_DELAY pause; spent to STAMINA_TAC_END a tactical sprint
+ * ends (the plain sprint goes on), spent to 0 the player is winded. Otherwise the pause runs down,
+ * then the pool refills: in STAMINA_REST_TIME crouched or at most FOOTSTEP_MIN_SPEED (after this
+ * tick's move), else in STAMINA_WALK_TIME. Winded ends once STAMINA_RESUME is back.
  * @param {PlayerState} state @param {number} spend @param {number} dt
  */
 function stepStamina(state, spend, dt) {
@@ -195,10 +196,9 @@ function stepStamina(state, spend, dt) {
     const left = state.stamina - spend;
     state.stamina = left > TIMER_EPS ? left : 0;
     state.staminaDelay = MOVE.STAMINA_DELAY;
-    if (state.stamina <= 0) {
-      state.winded = true;
-      state.tacSprinting = false;
-    }
+    // Within TIMER_EPS: from full the 140th tactical tick lands on STAMINA_TAC_END give or take float residue.
+    if (state.stamina <= MOVE.STAMINA_TAC_END + TIMER_EPS) state.tacSprinting = false;
+    if (state.stamina <= 0) state.winded = true;
   } else if (state.staminaDelay > 0) {
     const left = state.staminaDelay - dt;
     state.staminaDelay = left > TIMER_EPS ? left : 0;
@@ -355,29 +355,17 @@ export function stepMovement(state, cmd, world, dt, out) {
     state.equipPhase === EQUIP_PHASE.NONE &&
     !isMeleeSwinging(state);
 
-  // ---- slide: run down the timer, or start one --------------------------
-  if (state.sliding) {
+  // ---- slide in progress: run down the timer -------------------------------
+  const wasSliding = state.sliding;
+  if (wasSliding) {
     const left = state.slideTimer - dt;
     state.slideTimer = left > TIMER_EPS ? left : 0;
     if (state.slideTimer <= 0) endSlide(state, out);
-  } else if ((pressed & BUTTON.CROUCH) !== 0 && sprintReady && !state.crouched && state.slideCooldown <= 0) {
-    // "While sprinting" is judged on this tick's sprint conditions, not on last
-    // tick's flag, so a slide also works on the first grounded tick after a
-    // sprint-jump lands (the flag itself is down while airborne). That landing kept only
-    // LAND_SPEED_MULT of the speed (rule 9), so on that tick the minimum takes the same cut.
-    const speed = Math.sqrt(state.vx * state.vx + state.vz * state.vz);
-    const minSpeed = landedFrom > MOVE.LAND_SLOW_AIRTIME + TIMER_EPS ? MOVE.SLIDE_MIN_SPEED * MOVE.LAND_SPEED_MULT : MOVE.SLIDE_MIN_SPEED;
-    if (speed >= minSpeed) {
-      state.sliding = true;
-      state.slideTimer = MOVE.SLIDE_TIME;
-      state.slideDirX = state.vx / speed;
-      state.slideDirZ = state.vz / speed;
-      out.slideStart = true;
-      spend += MOVE.STAMINA_SLIDE;
-    }
   }
 
   // ---- mantle: JUMP + FORWARD at a ledge, on a press from the ground or held in the air ------
+  // Judged before a slide start (the mantle reads nothing a start would change): CROUCH + JUMP at a
+  // ledge while sprinting is a mantle and no slide at all (rule 5: no cost, no event, no cooldown).
   const forwardOnly = (b & BUTTON.FORWARD) !== 0 && (b & BUTTON.BACK) === 0;
   if (forwardOnly) {
     const grounded = (pressed & BUTTON.JUMP) !== 0 && wasGround;
@@ -398,6 +386,24 @@ export function stepMovement(state, cmd, world, dt, out) {
       blendCrouch(state, dt);
       stepLean(state, 0, world, dt);
       return;
+    }
+  }
+
+  // ---- slide start ---------------------------------------------------------------
+  if (!wasSliding && (pressed & BUTTON.CROUCH) !== 0 && sprintReady && !state.crouched && state.slideCooldown <= 0) {
+    // "While sprinting" is judged on this tick's sprint conditions, not on last
+    // tick's flag, so a slide also works on the first grounded tick after a
+    // sprint-jump lands (the flag itself is down while airborne). That landing kept only
+    // LAND_SPEED_MULT of the speed (rule 9), so on that tick the minimum takes the same cut.
+    const speed = Math.sqrt(state.vx * state.vx + state.vz * state.vz);
+    const minSpeed = landedFrom > MOVE.LAND_SLOW_AIRTIME + TIMER_EPS ? MOVE.SLIDE_MIN_SPEED * MOVE.LAND_SPEED_MULT : MOVE.SLIDE_MIN_SPEED;
+    if (speed >= minSpeed) {
+      state.sliding = true;
+      state.slideTimer = MOVE.SLIDE_TIME;
+      state.slideDirX = state.vx / speed;
+      state.slideDirZ = state.vz / speed;
+      out.slideStart = true;
+      spend += MOVE.STAMINA_SLIDE;
     }
   }
 

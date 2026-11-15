@@ -174,6 +174,9 @@ export function quatFromBasis(q) {
   return q;
 }
 
+/** The last stretch of an arm's reach (m) that solveLimb eases into instead of clamping at. */
+export const ARM_SOFT = 0.02;
+
 /**
  * Two-bone IK in model space. The upper joint position `pose.mp[upper]` must
  * be current. Writes the model-space rotations of `upper`, `helper` (half the
@@ -214,7 +217,11 @@ export function solveLimb(pose, upper, helper, lower, end, target, pole, arm) {
   const max = (l1 + l2) * 0.998;
   // (A knee folds to about 155 degrees: a foot that comes closer to the hip than that is held off.)
   const min = arm ? Math.abs(l1 - l2) + 0.02 : 0.16;
-  const dc = d > max ? max : d < min ? min : d;
+  let dc = d > max ? max : d < min ? min : d;
+  // An arm eases into its lockout instead of hitting it: the last ARM_SOFT of reach is approached
+  // asymptotically, so a hand target that comes back inside reach bends the elbow out over a few
+  // frames, not 5 cm in one (near full stretch the elbow's offset changes fastest with the reach).
+  if (arm && d > max - ARM_SOFT) dc = max - ARM_SOFT * Math.exp(-(d - max + ARM_SOFT) / ARM_SOFT);
   // Pole made perpendicular to the reach.
   let k = pole.x * ax + pole.y * ay + pole.z * az;
   let px = pole.x - ax * k;

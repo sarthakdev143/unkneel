@@ -10,7 +10,7 @@ import { simStatus } from '../shared/simStatus.js';
 import { C2S } from '../shared/protocol.js';
 import {
   PHASE, BUTTON, ZONE, EQUIP_PHASE, PREROUND_MS, RESPAWN_DELAY, SPAWN_PROTECTION, TICK_MS, CMD_QUEUE_MAX, CMD_CREDIT_PER_TICK,
-  CMD_CREDIT_MAX, CMD_STARVE_GRACE_TICKS, MOVE, MAX_CMDS_PER_MESSAGE,
+  CMD_CREDIT_MAX, CMD_STARVE_GRACE_TICKS, MOVE, MAX_CMDS_PER_MESSAGE, RELOAD,
 } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';
 
@@ -66,6 +66,31 @@ test('a 3-tick starve with FIRE held on a semi-automatic causes no second shot',
   a.buttons = BUTTON.FIRE;
   h.run(0.3);
   assert.equal(shots(), 2);
+});
+
+test('auto-reload: the server reloads a magazine emptied with FIRE held without the trigger being let go, and a held automatic fires again after it', needsSim, () => {
+  for (const primary of ['warden', 'kr7']) {
+    const h = live({ primary, secondary: 'p9', tactical: 'flash' });
+    const [a, b] = h.clients;
+    const def = WEAPONS[primary];
+    const s = h.player(a).state;
+    s.ammo[0] = 1;
+    const reserve = s.reserve[0];
+    b.events.length = 0;
+    a.buttons = BUTTON.FIRE;
+    h.run(0.5);
+    const shots = () => b.events.filter((e) => e.type === 'fire' && e.id === a.id).length;
+    assert.equal(shots(), 1, `${primary}: the last round`);
+    assert.equal(a.buttons, BUTTON.FIRE, 'never let go');
+    assert.ok(s.reloadPhase !== RELOAD.NONE && s.reloadEmpty, `${primary}: the server is reloading with the trigger held`);
+    assert.equal(s.reserve[0] + s.ammo[0], reserve, 'nothing fired or lost meanwhile');
+    h.run(def.reloadEmptyTime + 0.2);
+    assert.equal(s.reloadPhase, RELOAD.NONE);
+    // Still held: an automatic resumes, a semi-automatic waits for a fresh press.
+    assert.equal(shots() > 1, def.fireMode === 'auto', `${primary}: ${shots()} rounds after the reload with the trigger held`);
+    h.drain();
+    assert.deepEqual(a.conn.errors, []);
+  }
 });
 
 test('a 3-tick starve while cooking a grenade does not throw it, and ADS stays up', needsSim, () => {

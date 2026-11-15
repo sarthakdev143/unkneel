@@ -83,7 +83,15 @@ test('the constants digest of 13.1 quotes the real values', () => {
   const part = section('### 13.1 Constants digest', '### 13.2');
   const block = part.match(/```js\n([\s\S]*?)\n```/)[1];
   let checked = 0;
+  // An entry may run on over indented lines (TEAM_KIT): join them to the line that names it.
+  const entries = [];
   for (const line of block.split('\n')) {
+    if (/^\s+\S/.test(line) && entries.length && !/^[A-Z][A-Z0-9_]* = /.test(line)) entries[entries.length - 1] += ` ${line.trim()}`;
+    else entries.push(line);
+  }
+  /** Every leaf a number, at any depth (TEAM_KIT's per-team kits). */
+  const numericTree = (o) => o && typeof o === 'object' && !Array.isArray(o) && Object.values(o).every((v) => typeof v === 'number' || numericTree(v));
+  for (const line of entries) {
     const m = line.match(/^([A-Z][A-Z0-9_]*) = ([^/]+?)\s*(\/\/.*)?$/);
     if (!m || !(m[1] in constants)) continue;
     const actual = constants[m[1]];
@@ -99,6 +107,11 @@ test('the constants digest of 13.1 quotes the real values', () => {
     } else if (actual && typeof actual === 'object' && !Array.isArray(actual) && Object.values(actual).every((v) => typeof v === 'number')) {
       const quoted = Object.fromEntries([...text.matchAll(/([A-Za-z_][A-Za-z0-9_]*): (-?[0-9.]+)/g)].map((x) => [x[1], Number(x[2])]));
       assert.deepEqual(quoted, { ...actual }, m[1]);
+      checked++;
+    } else if (numericTree(actual)) {
+      // A nested object literal: keys quoted, hex as decimal, then JSON.
+      const json = text.replace(/([{,]\s*)([A-Za-z_0-9]+):/g, '$1"$2":').replace(/0x[0-9a-fA-F]+/g, (h) => String(parseInt(h, 16)));
+      assert.deepEqual(JSON.parse(json), JSON.parse(JSON.stringify(actual)), m[1]);
       checked++;
     }
   }

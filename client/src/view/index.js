@@ -544,6 +544,7 @@ export function createViewmodel() {
     w.model.position.copy(gun.p);
     w.model.quaternion.copy(gun.q);
     w.applyParts(ap.parts);
+    w.syncMaterials();
     actions.post(S, w, gun, ap, recoil);
     if (w.parts.mag) w.parts.mag.visible = ap.mag.visible;
     fade.fadeHands(ap, mix, gun);

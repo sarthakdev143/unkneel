@@ -320,10 +320,8 @@ export class RoomManager {
         err = room.chat(id, msg.text, msg.team);
         break;
       case C2S.LOADED:
-        if (room.match && room.players.get(id)?.loaded === false) {
-          room.match.onLoaded(id);
-          room.broadcastState();
-        }
+        // A stray LOADED (a player sitting the match out, L5) changes nothing and sends nothing.
+        if (room.match && room.players.get(id)?.loaded === false && room.match.onLoaded(id)) room.broadcastState();
         break;
       default:
         conn.error(ERR.BAD_MESSAGE);

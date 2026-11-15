@@ -31,7 +31,7 @@ Stamina replaces `tacCharge`. It is a shared-sim field, predicted, and on the se
 | | Value |
 |---|---|
 | Plain sprint | full → empty in 8 s |
-| Tactical sprint | 3× drain (≈ 2.7 s of tac sprint from full, close to today's 3 s); needs ≥ 25% to start |
+| Tactical sprint | 3× drain; ends at 12.5% (STAMINA_TAC_END), giving way to a plain sprint (≈ 2.33 s of tac sprint from full, then ≈ 1 s of plain sprint to 0; follow-up FU-SIM M1); needs ≥ 25% to start |
 | Jump | 10% |
 | Mantle | 8% |
 | Slide start | 6% |

@@ -13,7 +13,7 @@ import { h, icon, setText, setClass, pad2 } from './dom.js';
 import { button } from './controls.js';
 import { kicker } from './frame.js';
 import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ordinal, formatXp, unlockState, nextUnlock } from './model.js';
-import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
+import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
 import { playerCard, levelBadge, xpBar, unlockTile, nextChip } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 
@@ -434,6 +434,9 @@ export function createPostmatchScreen(ctx, shell) {
   /** 'public' counts down; 'host' starts; 'member' says ready (private rooms, CONTRACT 9.12). */
   let role = 'host';
   let ready = false;
+  /** The room plays a match this player sits out (I5): PLAY AGAIN reads JOIN MATCH (L1). */
+  let sittingOut = false;
+  const words = { label: '', sub: '' };
   let shownAt = 0;
   let seek = null;
   /** The sequence: its timeline, the progress it plays, its start on the screen clock, the last sampled time. */
@@ -464,6 +467,7 @@ export function createPostmatchScreen(ctx, shell) {
     }
     const me = room?.players?.find((p) => p.id === ctx.game?.getLocalId?.());
     ready = !!me?.ready;
+    sittingOut = !!me?.sittingOut;
   }
 
   function send() {
@@ -500,24 +504,7 @@ export function createPostmatchScreen(ctx, shell) {
     const t = now();
     const counting = requeue.state === 'counting';
     const left = requeue.left(t);
-    let label = 'Play again';
-    let sub = '';
-    if (role === 'member') {
-      label = ready ? 'Ready' : 'Ready up';
-      sub = ready ? 'Ready, waiting for the host' : 'Tell the host you are in';
-    } else if (requeue.state === 'sent') {
-      label = role === 'public' ? 'Joining' : 'Starting';
-      sub = 'The next match is loading';
-    } else if (counting) {
-      sub = `Next match in ${Math.ceil(left / 1000)}`;
-    } else if (role === 'public' && requeue.state === 'cancelled') {
-      label = 'Join next match';
-      sub = 'You sit the next one out';
-    } else if (refused) {
-      sub = "Couldn't start. Try again.";
-    } else {
-      sub = role === 'public' ? 'Same room, next map' : 'Start the next match';
-    }
+    const { label, sub } = againWords(words, role, requeue.state, ready, refused, left, sittingOut);
     const key = `${label}|${sub}|${counting}|${requeue.state}|${ready}`;
     if (key !== paintKey) {
       paintKey = key;
