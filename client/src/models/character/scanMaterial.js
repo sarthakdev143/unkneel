@@ -26,10 +26,12 @@ if ( kitFade < 0.999 ) {
  * green channel within 6 % of the top, by `leadRamp`) and the colour is a colour at all (`sat`:
  * chroma over brightness, measured on square roots of the linear channels, near the sRGB values,
  * so a dark grey does not pass for a colour), it becomes a tan of the same luminance (`tan`). The
- * saturation gate keeps every grey as it is: metal, grey straps and webbing, soles, the print's
- * grey patches (the green lead alone let a grey through whenever its green was a hair the highest).
+ * saturation gate keeps the gear's greys as they are: metal, grey straps and webbing, soles (the
+ * green lead alone let a grey through whenever its green was a hair the highest). A pale grey is
+ * the print's pale patch, uniform fabric, and is tinted (`bright`: linear luminance): on the scan's
+ * atlas every grey of the gear is darker than 0.15, the print's pale patches run to 0.3.
  */
-export const DESERT = Object.freeze({ lead: 0.94, leadRamp: 0.02, sat: Object.freeze([0.07, 0.13]), tan: Object.freeze([1.32, 1.06, 0.7]) });
+export const DESERT = Object.freeze({ lead: 0.94, leadRamp: 0.02, sat: Object.freeze([0.07, 0.13]), bright: Object.freeze([0.15, 0.2]), tan: Object.freeze([1.32, 1.06, 0.7]) });
 
 const smooth = (a, b, t) => {
   const u = b > a ? Math.max(0, Math.min(1, (t - a) / (b - a))) : t >= a ? 1 : 0;
@@ -41,8 +43,8 @@ export function desertShift(r, g, b, out) {
   const green = g - Math.max(r, b) * DESERT.lead;
   const top = Math.sqrt(Math.max(r, g, b));
   const sat = (top - Math.sqrt(Math.min(r, g, b))) / Math.max(top, 1e-4);
-  const k = smooth(0, DESERT.leadRamp, green) * smooth(DESERT.sat[0], DESERT.sat[1], sat);
   const L = r * 0.299 + g * 0.587 + b * 0.114;
+  const k = smooth(0, DESERT.leadRamp, green) * Math.max(smooth(DESERT.sat[0], DESERT.sat[1], sat), smooth(DESERT.bright[0], DESERT.bright[1], L));
   out[0] = r + (L * DESERT.tan[0] - r) * k;
   out[1] = g + (L * DESERT.tan[1] - g) * k;
   out[2] = b + (L * DESERT.tan[2] - b) * k;
@@ -57,8 +59,8 @@ if ( kitTeam > 0.5 ) {
 	vec3 kq = sqrt( max( kc, vec3( 0.0 ) ) );
 	float kTop = max( kq.r, max( kq.g, kq.b ) );
 	float kSat = ( kTop - min( kq.r, min( kq.g, kq.b ) ) ) / max( kTop, 1e-4 );
-	float kMask = smoothstep( 0.0, ${f(DESERT.leadRamp)}, kGreen ) * smoothstep( ${f(DESERT.sat[0])}, ${f(DESERT.sat[1])}, kSat );
 	float kL = dot( kc, vec3( 0.299, 0.587, 0.114 ) );
+	float kMask = smoothstep( 0.0, ${f(DESERT.leadRamp)}, kGreen ) * max( smoothstep( ${f(DESERT.sat[0])}, ${f(DESERT.sat[1])}, kSat ), smoothstep( ${f(DESERT.bright[0])}, ${f(DESERT.bright[1])}, kL ) );
 	diffuseColor.rgb = mix( kc, vec3( kL * ${f(DESERT.tan[0])}, kL * ${f(DESERT.tan[1])}, kL * ${f(DESERT.tan[2])} ), kMask );
 }
 `;

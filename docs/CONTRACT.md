@@ -4525,8 +4525,10 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     the baked maps with the same `kitRim` (enemy edge glow) and `kitFade` (corpse dissolve); team
     BRAVO's print is shifted to desert tan (`scanMaterial.js` DESERT: a tan of the same luminance
     only where green leads and the colour is a colour at all, its saturation measured on square
-    roots of the linear channels; never a grey (metal, grey straps and webbing, soles) nor skin),
-    ALPHA and FFA keep the woodland print.
+    roots of the linear channels, or is pale: the print's pale grey patches, linear luminance over
+    0.15–0.2; never the gear's darker greys (metal, grey straps and webbing, soles) nor skin), ALPHA
+    and FFA keep the woodland print. The olive webbing and pouches share the print's colours and
+    are tinted with it (no colour rule separates them; a per-texel fabric mask would).
   - **Procedural**: proportioned to a 1.80 m human (helmet, plate carrier with pouches, fatigues,
     gloves, boots, knee pads), rigid-skinned. Kit colours from `TEAM_KIT[team]`
     (`shared/constants.js`: ALPHA olive with tan gear, BRAVO desert tan with grey gear, neutral for FFA), plus the

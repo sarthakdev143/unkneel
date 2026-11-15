@@ -308,15 +308,15 @@ test("team BRAVO's desert tint: the print's coloured greens turn tan; greys (met
     return [c.r, c.g, c.b];
   };
   const out = [0, 0, 0];
-  // Sampled from the scan's atlas (lod0-color.jpg): every one of these is a grey a green channel a
-  // hair above red and blue used to let through (the light grey fully, the buckle by a third).
+  // Sampled from the scan's atlas (lod0-color.jpg): the gear's greys (buckles, straps, soles, metal),
+  // which a green channel a hair above red and blue used to let through (the buckle by a third), are
+  // all darker than linear luminance 0.15; the print's pale patches are paler and stay tinted.
   const keep = {
     'buckle grey': 0x535452,
-    'light grey patch': 0xb4b6b3,
+    'buckle highlight': 0x6a6b68,
     'grey strap': 0x3b3c38,
     'blue-grey metal': 0x494b4d,
     sole: 0x262724,
-    'mid grey': 0x8a8c89,
     skin: 0x957a68,
   };
   for (const [name, hex] of Object.entries(keep)) {
@@ -324,7 +324,7 @@ test("team BRAVO's desert tint: the print's coloured greens turn tan; greys (met
     desertShift(c[0], c[1], c[2], out);
     for (let k = 0; k < 3; k++) assert.ok(Math.abs(out[k] - c[k]) < 1e-6, `${name}: channel ${k} ${c[k].toFixed(4)} -> ${out[k].toFixed(4)}`);
   }
-  for (const [name, hex] of Object.entries({ 'light print green': 0x96a08c, 'print green': 0x7a8a62, 'pale olive': 0x9aa070 })) {
+  for (const [name, hex] of Object.entries({ 'light print green': 0x96a08c, 'print green': 0x7a8a62, 'pale olive': 0x9aa070, 'pale print patch': 0xb4b6b3, 'print grey patch': 0x9a9c98 })) {
     const c = lin(hex);
     desertShift(c[0], c[1], c[2], out);
     assert.ok(out[0] > out[1] && out[1] > out[2], `${name}: tan, red over green over blue (${out.map((v) => v.toFixed(3))})`);
@@ -335,7 +335,8 @@ test("team BRAVO's desert tint: the print's coloured greens turn tan; greys (met
   const shader = { uniforms: {}, fragmentShader: '#include <common>\n#include <map_fragment>\n#include <emissivemap_fragment>' };
   mat.onBeforeCompile(shader);
   const f = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
-  for (const piece of ['vec3 kq = sqrt( max( kc, vec3( 0.0 ) ) );', `* ${f(DESERT.lead)}`, `smoothstep( 0.0, ${f(DESERT.leadRamp)}, kGreen )`, `smoothstep( ${f(DESERT.sat[0])}, ${f(DESERT.sat[1])}, kSat )`, `kL * ${f(DESERT.tan[0])}, kL * ${f(DESERT.tan[1])}, kL * ${f(DESERT.tan[2])}`]) {
+  const mask = `float kMask = smoothstep( 0.0, ${f(DESERT.leadRamp)}, kGreen ) * max( smoothstep( ${f(DESERT.sat[0])}, ${f(DESERT.sat[1])}, kSat ), smoothstep( ${f(DESERT.bright[0])}, ${f(DESERT.bright[1])}, kL ) );`;
+  for (const piece of ['vec3 kq = sqrt( max( kc, vec3( 0.0 ) ) );', `* ${f(DESERT.lead)}`, mask, `kL * ${f(DESERT.tan[0])}, kL * ${f(DESERT.tan[1])}, kL * ${f(DESERT.tan[2])}`]) {
     assert.ok(shader.fragmentShader.includes(piece), `the shader has ${piece}`);
   }
   mat.dispose();
