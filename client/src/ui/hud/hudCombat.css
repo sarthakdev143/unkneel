@@ -323,12 +323,13 @@
   white-space: nowrap;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 160ms linear, visibility 0s linear 160ms;
+  /* translate (a transform property) eases the step-down below; the rest is opacity. */
+  transition: opacity 160ms linear, visibility 0s linear 160ms, translate 160ms var(--bl-ease);
 }
 .hud-medal.is-on {
   opacity: 1;
   visibility: visible;
-  transition: opacity 0s linear;
+  transition: opacity 0s linear, translate 160ms var(--bl-ease);
 }
 /* A banner with a second line reaches a little lower: the medal line steps down out of its way.
    The `translate` property, not `transform`, so it composes with the medal's entrance animation. */

@@ -272,8 +272,8 @@
   min-width: calc(var(--hud-px) * 80);
   padding: calc(var(--hud-px) * 2) calc(var(--hud-px) * 12) 0;
   background: var(--hud-glass-strong);
+  /* The underline's colour changes at once (no colour transition): the time pulses instead. */
   border-bottom: calc(var(--hud-px) * 3) solid rgba(242, 243, 245, 0.2);
-  transition: border-color var(--bl-dur-base) var(--bl-ease);
 }
 .hud-score__time {
   display: block;
