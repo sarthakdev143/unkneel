@@ -9,6 +9,12 @@
 // centre, and at full resolution every buffer pixel samples one texel centre.
 // Presets below high draw it at a fraction of that resolution (lensScale).
 //
+// At 8x through a busy range most lens pixels are covered several times over, and every covering
+// fragment is shaded at full cost (finer mips than the hip view samples, all lights, shadows, IBL).
+// On the full-resolution presets the lens therefore draws its occluders depth-only first
+// (DETAIL.lensDepthFirst, isLensOccluder): the picture pass then shades each pixel about once.
+// Measured on an Intel HD 4000 at 1366x657, high: the lens's GPU time 9.3 -> 4.6 ms.
+//
 // Both masks and the composite are a quad at window depth 0:
 // - the hole keeps the hip world out of a fully raised lens (no fill spent on
 //   what the lens covers);
@@ -56,6 +62,35 @@ export function lensSpan(radiusCss, pixelRatio) {
  */
 export function lensTargetSize(radiusCss, pixelRatio, maxSize, scale = 1) {
   return Math.min(2 * Math.floor(maxSize / 2), 2 * Math.max(8, Math.ceil(radiusCss * pixelRatio * scale)));
+}
+
+/** The three.js layer the engine keeps for the scope lens's occluders (CONTRACT 9.4: no other module uses layers). */
+export const LENS_OCCLUDER_LAYER = 31;
+
+/**
+ * Whether the lens may draw `object` depth-only ahead of its picture (CONTRACT 9.4): a mesh whose
+ * material declares `userData.lensOccluder` (its vertices are where three puts them and it never
+ * discards; the material library sets it) and that is drawn opaque, front faces up, testing and
+ * writing depth, with nothing that moves its surface. Skinned meshes never are (the soldiers dissolve).
+ * @param {THREE.Object3D|null|undefined} object
+ */
+export function isLensOccluder(object) {
+  if (!object || !object.isMesh || object.isSkinnedMesh) return false;
+  const m = object.material;
+  if (!m || Array.isArray(m) || m.userData?.lensOccluder !== true) return false;
+  return (
+    !m.transparent &&
+    m.blending === THREE.NormalBlending &&
+    !(m.alphaTest > 0) &&
+    !m.alphaHash &&
+    m.depthTest &&
+    m.depthWrite &&
+    m.colorWrite &&
+    m.side !== THREE.BackSide &&
+    !m.wireframe &&
+    !m.displacementMap &&
+    m.allowOverride !== false
+  );
 }
 
 /**
@@ -167,7 +202,43 @@ export function createScopeLens(renderer, sceneTarget) {
     { tLens: { value: target.texture }, uCentre: { value: new THREE.Vector2() }, uRadius: { value: 0 }, uOrigin: { value: new THREE.Vector2() }, uSpan: { value: 1 }, uAmount: { value: 0 } },
     { premultiplied: true, name: 'engine-lens-composite' },
   );
+  // Depth first: the occluders' depth, pushed back a hair so each shaded surface still passes against
+  // its own (the two programs need not agree to the last bit); everything behind it is then never shaded.
+  const depthMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  depthMaterial.name = 'engine-lens-depth';
+  // One of each kind of occluder mesh, to compile the depth pass ahead of the first scope-in: plain,
+  // instanced and instanced with colours, each with and without normals (three keys programs on that too).
+  const normalGeometry = quadGeometry.clone();
+  normalGeometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(18).fill(0).map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
+  const depthKinds = new THREE.Group();
+  for (const geometry of [quadGeometry, normalGeometry]) {
+    const tinted = new THREE.InstancedMesh(geometry, depthMaterial, 1);
+    tinted.setColorAt(0, new THREE.Color(1, 1, 1));
+    depthKinds.add(new THREE.Mesh(geometry, depthMaterial), new THREE.InstancedMesh(geometry, depthMaterial, 1), tinted);
+  }
+  for (const o of depthKinds.children) o.frustumCulled = false;
+  // The lights take the layer too: the depth pass then sees the scene's own lights, and three does not
+  // rebuild every lit material's program state each time the light set of a pass changes.
+  const markOccluder = (o) => {
+    if (o.isLight || isLensOccluder(o)) o.layers.enable(LENS_OCCLUDER_LAYER);
+    else if (o.layers.isEnabled(LENS_OCCLUDER_LAYER)) o.layers.disable(LENS_OCCLUDER_LAYER);
+  };
   const drawn = { calls: 0, triangles: 0 };
+
+  /** The occluders (marked afresh: a fade can turn one transparent), depth only, from the lens camera. */
+  function drawOccluderDepth(scene) {
+    scene.traverse(markOccluder);
+    const mask = camera.layers.mask;
+    const override = scene.overrideMaterial;
+    camera.layers.set(LENS_OCCLUDER_LAYER);
+    scene.overrideMaterial = depthMaterial;
+    try {
+      renderer.render(scene, camera);
+    } finally {
+      scene.overrideMaterial = override;
+      camera.layers.mask = mask;
+    }
+  }
 
   function draw(material, dest) {
     quad.material = material;
@@ -190,8 +261,9 @@ export function createScopeLens(renderer, sceneTarget) {
      * @param {THREE.Scene} scene the world (never the first-person layer); drawn just before, so its matrices are current
      * @param {THREE.PerspectiveCamera} worldCamera
      * @param {{amount: number, fov: number, radius: number}} lens radius in CSS pixels
-     * @param {{heightCss: number, pixelRatio: number, bufferWidth: number, bufferHeight: number, scale: number}} view
-     * @returns {{calls: number, triangles: number}} what the world pass alone cost (reused object)
+     * @param {{heightCss: number, pixelRatio: number, bufferWidth: number, bufferHeight: number, scale: number, depthFirst?: boolean}} view
+     *   depthFirst: draw the occluders depth-only first (the preset's DETAIL.lensDepthFirst)
+     * @returns {{calls: number, triangles: number}} what the world passes alone cost (reused object)
      */
     render(scene, worldCamera, lens, view) {
       const size = lensTargetSize(lens.radius, view.pixelRatio, renderer.capabilities.maxTextureSize || 8192, view.scale);
@@ -219,6 +291,7 @@ export function createScopeLens(renderer, sceneTarget) {
       const autoUpdate = scene.matrixWorldAutoUpdate;
       scene.matrixWorldAutoUpdate = false;
       try {
+        if (view.depthFirst) drawOccluderDepth(scene);
         renderer.render(scene, camera);
       } finally {
         scene.matrixWorldAutoUpdate = autoUpdate;
@@ -244,14 +317,32 @@ export function createScopeLens(renderer, sceneTarget) {
       draw(hole, dest);
     },
 
-    /** Compile the composite and both masks for the scene target, so the first scope-in compiles nothing. */
-    precompile() {
-      return fullscreen.compile([composite, hole, edge], sceneTarget);
+    /**
+     * Compile the composite and both masks for the scene target, and the depth-first pass for `scene`'s
+     * lights on each kind of occluder mesh, so the first scope-in compiles nothing.
+     * @param {THREE.Scene} [scene] the world
+     */
+    precompile(scene) {
+      const passes = fullscreen.compile([composite, hole, edge], sceneTarget);
+      if (!scene) return passes;
+      const previous = renderer.getRenderTarget();
+      let depth;
+      try {
+        // The lens target has the scene target's format, so a program for one serves the other.
+        renderer.setRenderTarget(sceneTarget);
+        depth = renderer.compileAsync(depthKinds, camera, scene);
+      } catch (err) {
+        depth = Promise.reject(err);
+      }
+      renderer.setRenderTarget(previous);
+      return Promise.all([passes, depth.then(() => {}, () => {})]).then(() => {});
     },
 
     dispose() {
       target.dispose();
-      for (const material of [composite, hole, edge]) material.dispose();
+      for (const material of [composite, hole, edge, depthMaterial]) material.dispose();
+      for (const o of depthKinds.children) if (o.isInstancedMesh) o.dispose();
+      normalGeometry.dispose();
       quadGeometry.dispose();
       fullscreen.dispose();
     },

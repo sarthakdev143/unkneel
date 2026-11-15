@@ -97,7 +97,7 @@ export function createEngine() {
   /** The scope lens: armed by the camera rig each frame (setScopeLens), drawn by the next render only. */
   const lensArm = createLensArm();
   const lens = { amount: 0, fov: 0, radius: 0 };
-  const lensView = { heightCss: 1, pixelRatio: 1, bufferWidth: 1, bufferHeight: 1, scale: 1 };
+  const lensView = { heightCss: 1, pixelRatio: 1, bufferWidth: 1, bufferHeight: 1, scale: 1, depthFirst: false };
   const look = createLook();
   let lighting = DEFAULT_LIGHTING;
   let sunBase = 4.2;
@@ -237,7 +237,7 @@ export function createEngine() {
     setLighting(lighting);
     renderer.shadowMap.needsUpdate = true;
     post?.precompile();
-    lensPass?.precompile();
+    lensPass?.precompile(scene);
   }
 
   function inScene(object, root) {
@@ -318,7 +318,7 @@ export function createEngine() {
       // material ever compiles for a state the match will not use.
       setLighting(DEFAULT_LIGHTING);
       post.precompile();
-      lensPass.precompile();
+      lensPass.precompile(scene);
       registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor });
     },
 
@@ -425,6 +425,8 @@ export function createEngine() {
         lensView.bufferHeight = post.sceneTarget.height;
         // The preset's lens resolution, on top of the pixel ratio (which carries the governor's scale).
         lensView.scale = DETAIL[presetName].lensScale;
+        // Full-resolution presets draw the lens's occluders depth-only first (scopeLens.js).
+        lensView.depthFirst = DETAIL[presetName].lensDepthFirst;
         scoped = lens.radius >= 1;
       }
 

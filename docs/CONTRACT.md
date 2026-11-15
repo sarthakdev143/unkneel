@@ -4098,7 +4098,12 @@ setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for t
      // the buffer's pixel grid (an even span of buffer pixels around the pixel corner nearest the centre: at full resolution every pixel
      // samples one texel centre); its resolution is that span × the preset's lens scale (low and medium below 1, high and ultra 1).
      // While the lens is fully up (amount >= 1) the sun shadow map refreshes at half the preset's rate, back to full rate the frame
-     // the amount drops below 1
+     // the amount drops below 1. On high and ultra (DETAIL.lensDepthFirst) the lens draws its occluders depth-only first, so its
+     // picture pass shades each pixel about once (the picture is unchanged): every mesh of `scene` that isLensOccluder() accepts
+     // (scopeLens.js: one material that declares `userData.lensOccluder`, opaque, normal blending, no alpha test or hash, depth
+     // test and write and colour write on, not back-faced, no wireframe or displacement map, allowOverride; never a skinned mesh),
+     // re-marked every lensed frame, is drawn with a depth-only material pushed back by a polygon offset. Layer 31 is the engine's:
+     // it marks those meshes and every light of `scene` for that pass; no other module uses three.js layers
 screenFx: {
   pulseDamage(amount)            // 0..1 red vignette pulse, decays in ~0.6 s
   setDamage(level)               // 0..1 persistent vignette (low health)
@@ -4114,7 +4119,8 @@ update(dt, frame) ;  render(dt, frame)
 precompile(object3d) -> Promise<void>               // compile shaders off the critical path
 getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio, lensCalls, lensTriangles }
      // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately, and so is
-     // the scope lens's world pass (lensCalls / lensTriangles, 0 without a lens; its masks and composite are not counted).
+     // the scope lens's world passes (lensCalls / lensTriangles: its depth-first pass and its picture, 0 without a lens; its masks and
+     // composite are not counted).
      // shadowCalls / shadowTriangles are 0 on a frame whose shadow refresh a fully raised lens held back
 getMaxAnisotropy() -> number
 project(x, y, z, out: {x, y, behind}) -> out        // world -> CSS pixels of the canvas
@@ -4236,6 +4242,13 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   objects (`map`, `normalMap`, `roughnessMap`, …, `needsUpdate`), so meshes never hold a stale
   material; nothing is regenerated on the `QUALITY_CHANGED` event itself (9.4). `anisotropy`
   applies live.
+- **Lens occluders.** Every material the library makes carries `userData.lensOccluder`: `true`
+  unless it sways or was given a shader hook of the caller's (`onBeforeCompile` in its params:
+  glass). It promises that the material's vertices are where three puts them and that it never
+  discards a fragment, so the scope lens may draw its meshes depth-first (9.4; the engine checks
+  opacity, alpha test and the depth flags itself). Clones keep it; a module that patches a library
+  material, or a clone of one, to move vertices or discard sets it `false` (characters' kit material
+  replaces its `userData`, which drops it).
 - **Tint**: albedo textures are authored *tint-ready* (neutral, average luminance ≈ 0.75) and are
   multiplied by a tint. `vertexColors: true` → the tint comes from the mesh's `color` attribute
   (linear RGB, the tint ONLY: the environment does not multiply light into it); otherwise

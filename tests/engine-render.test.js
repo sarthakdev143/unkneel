@@ -15,7 +15,9 @@ import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/s
 import { applyShaderPatches, restoreShaderPatches } from '../client/src/render/shaderPatches.js';
 import { skyShaderPatchable } from '../client/src/render/sky.js';
 import { createEngine, QUALITY as EXPORTED_QUALITY } from '../client/src/render/index.js';
-import { createLensArm, createScopeLens, lensRadius, lensCameraFov, lensSpan, lensTargetSize } from '../client/src/render/scopeLens.js';
+import { createLensArm, createScopeLens, lensRadius, lensCameraFov, lensSpan, lensTargetSize, isLensOccluder, LENS_OCCLUDER_LAYER } from '../client/src/render/scopeLens.js';
+import { LibraryMaterial } from '../client/src/materials/shader.js';
+import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { SCOPE_LENS } from '../shared/scope.js';
 import { adsFov, verticalFov } from '../shared/ballistics.js';
 import { WEAPONS } from '../shared/weapons.js';
@@ -543,13 +545,14 @@ function fakeRenderer(world, maxTextureSize = 8192) {
       log.push({ clear: true, target: current });
     },
     render(object, camera) {
+      if (object === world && world.__throw) throw new Error('draw failed');
       const material = object === world ? null : object.material;
-      log.push({ object, camera: camera.clone(), target: current, material, uniforms: material ? snap(material.uniforms) : null, autoUpdate: object.matrixWorldAutoUpdate });
+      log.push({ object, camera: camera.clone(), target: current, material, uniforms: material ? snap(material.uniforms) : null, autoUpdate: object.matrixWorldAutoUpdate, override: object.isScene ? object.overrideMaterial : undefined });
       info.render.calls += object === world ? 40 : 1;
       info.render.triangles += object === world ? 9000 : 1;
     },
-    compileAsync(group) {
-      compiled.push({ target: current, materials: group.children.map((m) => m.material) });
+    compileAsync(group, camera, targetScene) {
+      compiled.push({ target: current, materials: group.children.map((m) => m.material), objects: group.children, targetScene: targetScene || null });
       return Promise.resolve();
     },
   };
@@ -629,11 +632,122 @@ test('scope lens pass: the world alone, from the main camera\'s pose, into a tar
   lensPass.render(world, camera, lens, { ...view, scale: 0.6 });
   assert.deepEqual([freed, target.width], [3, 360], 'a lighter preset draws it smaller');
 
-  // Compiled for the scene target (init and every context restore): the composite and both masks.
-  await lensPass.precompile();
-  assert.equal(renderer.compiled.length, 1);
+  // Compiled for the scene target (init and every context restore): the composite and both masks, and
+  // the depth-first material for the world's lights, on a plain and an instanced mesh.
+  await lensPass.precompile(world);
+  assert.equal(renderer.compiled.length, 2);
   assert.equal(renderer.compiled[0].target, sceneTarget);
   for (const m of [comp.material, mask.material, hole.material]) assert.ok(renderer.compiled[0].materials.includes(m), m.name);
+  const depth = renderer.compiled[1];
+  assert.equal(depth.target, sceneTarget, 'the lens target\'s format');
+  assert.equal(depth.targetScene, world, 'for the world\'s lights and fog');
+  assert.ok(depth.materials.length >= 2 && depth.materials.every((m) => m === depth.materials[0] && m.colorWrite === false));
+  // three keys a program on these too: each kind with and without normals, instanced with and without colours.
+  for (const normals of [true, false]) {
+    const kinds = depth.objects.filter((o) => !!o.geometry.getAttribute('normal') === normals);
+    assert.ok(kinds.some((o) => o.isMesh && !o.isInstancedMesh), `a plain mesh, normals ${normals}`);
+    assert.ok(kinds.some((o) => o.isInstancedMesh && !o.instanceColor), `an instanced mesh, normals ${normals}`);
+    assert.ok(kinds.some((o) => o.isInstancedMesh && o.instanceColor), `an instanced mesh with colours, normals ${normals}`);
+  }
   lensPass.dispose();
   assert.equal(freed, 4, 'dispose releases the target');
+});
+
+const libraryMesh = (params, features, Kind = THREE.Mesh) => {
+  const m = new LibraryMaterial(params, features || { kind: 'surface', world: true });
+  return Kind === THREE.InstancedMesh ? new THREE.InstancedMesh(new THREE.BoxGeometry(), m, 2) : new Kind(new THREE.BoxGeometry(), m);
+};
+
+test('scope lens occluders: library materials that keep three\'s vertex positions and never discard, opaque and writing depth', () => {
+  assert.equal(isLensOccluder(libraryMesh()), true, 'a world surface');
+  assert.equal(isLensOccluder(libraryMesh({}, { kind: 'finish' }, THREE.InstancedMesh)), true, 'an instanced prop finish');
+  assert.equal(isLensOccluder(libraryMesh({ side: THREE.DoubleSide })), true, 'double sided: its front faces are in the picture too');
+  const clone = libraryMesh().material.clone();
+  assert.equal(isLensOccluder(new THREE.Mesh(new THREE.BoxGeometry(), clone)), true, 'a clone keeps it (the environment\'s prop finishes)');
+  assert.equal(LENS_OCCLUDER_LAYER, 31);
+  const no = {
+    'a material that does not say so': new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()),
+    'wind sway (moves its vertices)': libraryMesh({}, { kind: 'finish', sway: true }),
+    'a shader hook of its own (glass)': libraryMesh({ onBeforeCompile() {} }),
+    transparent: libraryMesh({ transparent: true, opacity: 0.3 }),
+    'alpha test (discards)': libraryMesh({ alphaTest: 0.5 }),
+    'alpha hash (discards)': libraryMesh({ alphaHash: true }),
+    'no depth write': libraryMesh({ depthWrite: false }),
+    'no depth test': libraryMesh({ depthTest: false }),
+    'no colour write': libraryMesh({ colorWrite: false }),
+    'back faces only': libraryMesh({ side: THREE.BackSide }),
+    wireframe: libraryMesh({ wireframe: true }),
+    'a displacement map': libraryMesh({ displacementMap: new THREE.Texture() }),
+    'additive blending': libraryMesh({ blending: THREE.AdditiveBlending }),
+    'no override allowed': libraryMesh({ allowOverride: false }),
+    'a skinned mesh (the soldiers dissolve)': libraryMesh({}, null, THREE.SkinnedMesh),
+    'several materials': new THREE.Mesh(new THREE.BoxGeometry(), [libraryMesh().material, libraryMesh().material]),
+    'a line': new THREE.Line(new THREE.BufferGeometry(), libraryMesh().material),
+    'not a mesh': new THREE.Object3D(),
+    'nothing at all': null,
+  };
+  for (const [what, o] of Object.entries(no)) assert.equal(isLensOccluder(o), false, what);
+  // A module that patches a library material to discard (the soldier's dissolve) does not inherit the claim.
+  const kit = createKitMaterials({ materials: { getFinish: () => libraryMesh({}, { kind: 'finish' }).material } }).create();
+  assert.equal(isLensOccluder(new THREE.Mesh(new THREE.BoxGeometry(), kit)), false, 'the kit material');
+});
+
+test('scope lens pass: depth first on presets that ask for it: the occluders depth-only, then the picture, and the scene put back', () => {
+  const world = new THREE.Scene();
+  const wall = libraryMesh();
+  const crates = libraryMesh({}, { kind: 'finish' }, THREE.InstancedMesh);
+  const plain = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const glass = libraryMesh({ transparent: true, opacity: 0.2, depthWrite: false });
+  world.add(wall, crates, plain, glass);
+  const renderer = fakeRenderer(world);
+  const sceneTarget = new THREE.WebGLRenderTarget(1366, 657, { type: THREE.HalfFloatType });
+  const lensPass = createScopeLens(renderer, sceneTarget);
+  const camera = new THREE.PerspectiveCamera(70, 1366 / 657, 0.05, 800);
+  camera.updateMatrixWorld();
+  const lens = { amount: 1, fov: 9, radius: lensRadius(657) };
+  const view = { heightCss: 657, pixelRatio: 1, bufferWidth: 1366, bufferHeight: 657, scale: 1, depthFirst: true };
+  const bit = (1 << LENS_OCCLUDER_LAYER) >>> 0; // three keeps layer masks unsigned
+
+  assert.deepEqual(lensPass.render(world, camera, lens, view), { calls: 80, triangles: 18000 }, 'both world passes are the lens\'s draw calls');
+  const passes = renderer.log.filter((e) => e.object === world);
+  assert.equal(passes.length, 2);
+  const [depth, picture] = passes;
+  const target = picture.target;
+  assert.equal(depth.target, target, 'into the lens target, after its clear and edge mask');
+  assert.ok(renderer.log.findIndex((e) => e.object === world) > renderer.log.findIndex((e) => e.material?.name === 'engine-lens-edge'), 'the corners stay masked');
+  assert.equal(depth.camera.layers.mask, bit, 'the depth pass sees the occluders alone');
+  const d = depth.override;
+  assert.ok(d && d.colorWrite === false && d.depthWrite === true && d.depthTest === true, 'depth only');
+  assert.ok(d.polygonOffset && d.polygonOffsetFactor > 0 && d.polygonOffsetUnits > 0, 'pushed back a hair: the shaded surface always passes against its own depth');
+  assert.equal(d.side, THREE.FrontSide);
+  assert.equal(depth.autoUpdate, false, 'no matrix walk in either pass');
+  assert.equal(picture.override, null, 'the picture is drawn with every object\'s own material');
+  assert.equal(picture.camera.layers.mask, camera.layers.mask, 'and sees what the world camera sees');
+  assert.equal(picture.autoUpdate, false);
+  for (const o of [wall, crates]) assert.ok(o.layers.isEnabled(LENS_OCCLUDER_LAYER) && o.layers.isEnabled(0), o.material.name || o.type);
+  for (const o of [plain, glass]) assert.equal(o.layers.isEnabled(LENS_OCCLUDER_LAYER), false);
+  assert.equal(world.overrideMaterial, null);
+  assert.equal(world.matrixWorldAutoUpdate, true);
+
+  // Marked afresh every lensed frame: a material that turns transparent (a fade) drops out.
+  wall.material.transparent = true;
+  lensPass.render(world, camera, lens, view);
+  assert.equal(wall.layers.isEnabled(LENS_OCCLUDER_LAYER), false);
+  assert.ok(crates.layers.isEnabled(LENS_OCCLUDER_LAYER));
+
+  // A preset that does not ask for it: one pass, as before.
+  const at = renderer.log.length;
+  assert.deepEqual(lensPass.render(world, camera, lens, { ...view, depthFirst: false }), { calls: 40, triangles: 9000 });
+  assert.deepEqual(renderer.log.slice(at).filter((e) => e.object === world).map((e) => e.override), [null]);
+
+  // A throw in either pass leaves the scene and its flags as they were.
+  world.__throw = true;
+  assert.throws(() => lensPass.render(world, camera, lens, view), /draw failed/);
+  assert.equal(world.overrideMaterial, null);
+  assert.equal(world.matrixWorldAutoUpdate, true);
+  lensPass.dispose();
+});
+
+test('scope lens: depth first on the full-resolution presets only', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(DETAIL).map(([k, v]) => [k, v.lensDepthFirst])), { low: false, medium: false, high: true, ultra: true });
 });

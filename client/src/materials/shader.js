@@ -353,6 +353,11 @@ export class LibraryMaterial extends THREE.MeshStandardMaterial {
     this.blFeatures = features || { kind: 'plain' };
     /** @type {Record<string, {value: unknown}>} */
     this.blUniforms = uniforms || {};
+    // CONTRACT 9.5: the scope lens may draw this material's meshes depth-first. True while the
+    // library's own shader is the whole story: no sway (it moves vertices) and no hook of the
+    // caller's (glass). The engine checks the rest (opacity, alpha test, depth flags) at draw time;
+    // whoever patches a clone to move vertices or discard sets it false (or replaces userData).
+    this.userData.lensOccluder = !this.blFeatures.sway && !Object.prototype.hasOwnProperty.call(this, 'onBeforeCompile');
   }
 
   onBeforeCompile(shader) {

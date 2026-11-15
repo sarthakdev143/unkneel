@@ -28,10 +28,12 @@ export const DETAIL = Object.freeze({
   // lensScale: resolution of the scope lens picture, per buffer pixel it covers (scopeLens.js).
   // On an HD 4000 most of the lens's cost is its draw calls; the part that scales with these pixels
   // made medium at 0.75 measurably slower than at 0.6 (Task 6 report, fix round 1).
-  low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 3, shadowSoftness: 1.0, lensScale: 0.6 }),
-  medium: preset({ bloomMips: 4, aoSlices: 0, aoSteps: 0, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 0.6 }),
-  high: preset({ bloomMips: 5, aoSlices: 2, aoSteps: 4, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 1 }),
-  ultra: preset({ bloomMips: 6, aoSlices: 3, aoSteps: 5, shadowEvery: 1, shadowSoftness: 1.0, lensScale: 1 }),
+  // lensDepthFirst: the lens draws its occluders depth-only before its picture (scopeLens.js). It halves
+  // the lens's fill at full resolution; at 0.6 the fill is small and the extra draws are not worth it.
+  low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 3, shadowSoftness: 1.0, lensScale: 0.6, lensDepthFirst: false }),
+  medium: preset({ bloomMips: 4, aoSlices: 0, aoSteps: 0, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 0.6, lensDepthFirst: false }),
+  high: preset({ bloomMips: 5, aoSlices: 2, aoSteps: 4, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 1, lensDepthFirst: true }),
+  ultra: preset({ bloomMips: 6, aoSlices: 3, aoSteps: 5, shadowEvery: 1, shadowSoftness: 1.0, lensScale: 1, lensDepthFirst: true }),
 });
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/;
