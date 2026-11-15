@@ -720,6 +720,36 @@ test('the revolver reload throws its empties and leaves the chambers empty until
   vm.dispose();
 });
 
+test('camo rebuild frees the merged meshes: each merged geometry and the rig skeleton of the old gun are disposed, once', { skip }, async () => {
+  // The merged geometry and the skeleton are the rig's own; a camo change rebuilds the rig, so a
+  // leak there would grow with every camo the player tries.
+  const real = await realModels();
+  const { driver, vm, rig } = stage('judge', 'idle', real);
+  let camo = 'stock';
+  driver.ctx.game.getLocalId = () => 1;
+  driver.ctx.game.getPlayer = () => ({ id: 1, camo });
+  driver.stepTo(0.3, (dt, fr) => vm.update(dt, fr));
+  const old = rig.children.find((c) => c.name === 'viewmodel-weapon:judge');
+  const skinned = [];
+  old.traverse((o) => o.isSkinnedMesh && skinned.push(o));
+  assert.ok(skinned.length >= 2, `the judge draws ${skinned.length} merged meshes`);
+  const freed = new Map(skinned.map((o) => [o.geometry, 0]));
+  for (const g of freed.keys()) g.addEventListener('dispose', () => freed.set(g, freed.get(g) + 1));
+  const skeleton = skinned[0].skeleton;
+  let skeletonFreed = 0;
+  const free = skeleton.dispose.bind(skeleton);
+  skeleton.dispose = () => {
+    skeletonFreed++;
+    free();
+  };
+  camo = 'crimson';
+  driver.stepTo(0.6, (dt, fr) => vm.update(dt, fr));
+  assert.notEqual(rig.children.find((c) => c.name === 'viewmodel-weapon:judge'), old, 'the gun was rebuilt');
+  assert.deepEqual([...freed.values()], skinned.map(() => 1), 'every merged geometry disposed once');
+  assert.equal(skeletonFreed, 1, 'the rig skeleton disposed once');
+  vm.dispose();
+});
+
 test('camo: a new local camo rebuilds the held gun at its next draw, never mid-reload, and the gun stays drawn', { skip }, () => {
   const { driver, vm, rig } = stage('kr7', 'reload');
   const built = [];

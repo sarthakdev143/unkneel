@@ -1155,6 +1155,41 @@ test('lean while reloading: the hands still reach the gun, no elbow swings, the 
   }
 });
 
+test('lean while reloading at 144 fps: no elbow moves faster than 3.6 m/s (the 6 cm a 60 fps frame), so the limit is a speed, not a step per frame', () => {
+  const step = 1 / 144;
+  const ELBOW_SPEED = 3.6;
+  const steps = (s, view, seconds, each) => {
+    for (let i = 0, n = Math.round(seconds / step); i < n; i++) {
+      s.animator.setPose(view);
+      s.animator.update(step);
+      each?.();
+    }
+  };
+  for (const id of WEAPON_IDS.filter((w) => WEAPONS[w].magSize > 0)) {
+    for (const empty of [false, true]) {
+      for (const lean of [0, 1, -1]) {
+        const name = `${id} ${empty ? 'empty' : 'tactical'} lean ${lean}`;
+        const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
+        steps(s, makeView({ weaponId: id, lean }), 0.6);
+        s.animator.reload(empty);
+        const P = s.animator.pose;
+        const elbows = [B.LOARM_L, B.LOARM_R];
+        const prev = elbows.map((j) => P.mp[j].clone());
+        let fastest = 0;
+        const each = () =>
+          elbows.forEach((j, k) => {
+            fastest = Math.max(fastest, P.mp[j].distanceTo(prev[k]) / step);
+            prev[k].copy(P.mp[j]);
+          });
+        steps(s, makeView({ weaponId: id, lean, flags: BASE | PFLAG.RELOADING }), reloadSpan(WEAPONS[id], empty), each);
+        steps(s, makeView({ weaponId: id, lean }), 1.0, each);
+        assert.ok(fastest < ELBOW_SPEED, `${name}: an elbow moves at ${fastest.toFixed(2)} m/s`);
+        s.dispose();
+      }
+    }
+  }
+});
+
 test('throws, a cook and the quick melee keep both elbows clear of the head: the elbow swing limit belongs to reloads only', () => {
   // The limit on how fast an elbow's plane turns (upperBody.limitSwing) smooths a reload. On a
   // throw it kept the left elbow on the midline at head height for about four frames (6.8 cm from
@@ -1259,7 +1294,7 @@ test('third-person reload at range (real lod 1 models): the magazine leaves the 
       if (magazine) {
         assert.equal(most, rest.calls + 1, `${name}: ${most} draw calls while reloading against ${rest.calls} at rest`);
         assert.ok(away > 0.1, `${name}: the magazine mesh is drawn at most ${(away * 100).toFixed(1)} cm out of the well`);
-      } else assert.ok(most <= rest.calls + 2, `${name}: ${most} draw calls while reloading (its own props)`);
+      } else assert.equal(most, rest.calls, `${name}: ${most} draw calls while reloading against ${rest.calls} (its props hang on the hand, not the gun)`);
       assert.equal(mostCasters, rest.casters, `${name}: ${mostCasters} shadow casters while reloading against ${rest.casters}`);
       // Held RELOAD_SPLIT_HOLD after the reload (a reload straight after does not flicker), then the whole model.
       run(s, makeView({ weaponId: id }), RELOAD_SPLIT_HOLD - 0.1);
