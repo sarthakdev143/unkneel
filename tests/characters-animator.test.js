@@ -11,7 +11,7 @@ import { rayVsPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { WEAPONS, WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
 import { RELOAD_SPLIT_HOLD, DEATH_BLEND } from '../client/src/models/character/animator.js';
-import { WIND_MIN, EVENT_LEAD, Gestures, POUCH } from '../client/src/models/character/gestures.js';
+import { WIND_MIN, EVENT_LEAD, Gestures, POUCH, RELOAD_RELEASE } from '../client/src/models/character/gestures.js';
 // The audio's beats, for the cross-check only (client modules may not import each other: CONTRACT I4).
 import { reloadTimeline } from '../client/src/audio/mix.js';
 import { cylinderBeats } from '../client/src/view/reloadsHand.js';
@@ -1268,6 +1268,37 @@ test('third-person reload at range (real lod 1 models): the magazine leaves the 
       assert.deepEqual(weaponDraws(s), rest, `${name}: the whole model again after the hold`);
       s.dispose();
     }
+  }
+});
+
+test('third-person reload cancelled part way (real lod 1 models): the magazine rides home with the hand, drawn all the way, never more than 6 cm a frame', { skip: realModels ? false : 'weapon models do not load under Node' }, () => {
+  // The sim cancels a magazine reload on a switch (its holster keeps the old gun up a moment).
+  // The support hand eases back over RELOAD_RELEASE; the magazine used to drop into the well in
+  // one frame (the bulwark's box from hidden at the hip to shown in the gun, 40.6 cm).
+  for (const id of ['kr7', 'p9', 'bulwark']) {
+    const def = WEAPONS[id];
+    const A = def.reloadAmmoAt;
+    const s = createSoldier(realEnv, { team: TEAM.ALPHA, lod: 1, weaponId: id });
+    run(s, makeView({ weaponId: id }), 0.5);
+    const mag = s.animator.getWeaponObject().userData.parts.mag;
+    const drawn = () => mag.visible && mag.children.some((o) => o.isMesh && o.visible);
+    const rest = mag.position.clone();
+    s.animator.reload(false);
+    run(s, makeView({ weaponId: id, flags: BASE | PFLAG.RELOADING }), 0.6 * A);
+    const prev = mag.position.clone();
+    let step = 0;
+    let hidden = 0;
+    let frames = 0;
+    run(s, makeView({ weaponId: id }), RELOAD_RELEASE + 0.2, () => {
+      step = Math.max(step, mag.position.distanceTo(prev));
+      prev.copy(mag.position);
+      if (frames++ * DT < RELOAD_RELEASE && !drawn()) hidden++;
+    });
+    assert.ok(step < 0.06, `${id}: the magazine moves ${(step * 100).toFixed(1)} cm in one frame after the cancel`);
+    assert.equal(hidden, 0, `${id}: the magazine is not drawn for ${hidden} frames on its way home`);
+    // (By then the split's hold is over: the whole model draws the magazine again.)
+    assert.ok(mag.position.distanceTo(rest) < 1e-9, `${id}: home at the end`);
+    s.dispose();
   }
 });
 

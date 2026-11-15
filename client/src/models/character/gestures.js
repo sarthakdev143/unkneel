@@ -167,6 +167,9 @@ export class Gestures {
     this.handW = 0;
     this.handPos = new THREE.Vector3();
     this.handQ = new THREE.Quaternion();
+    // The magazine in that hand (magW, magPos as of that frame): it rides home with the release.
+    this.handMagW = 0;
+    this.handMagPos = new THREE.Vector3();
     this.releaseT = -1;
     this.wasReloading = false;
     // Pump / bolt cycle after a shot.
@@ -569,11 +572,19 @@ export class Gestures {
       _rq.copy(f.chestQ).conjugate();
       this.handPos.copy(this.leftPos).sub(f.chest).applyQuaternion(_rq);
       this.handQ.copy(_rq).multiply(this.leftQuat);
+      this.handMagW = this.magW;
+      this.handMagPos.copy(this.magPos);
     } else if (this.releaseT >= 0 && w) {
-      // Let go part way: from where the hand was, back onto the gun.
+      // Let go part way: from where the hand was, back onto the gun; a magazine in it rides home
+      // with it, drawn (it may have been in the pouch, hidden, when the reload was cut).
+      const k = 1 - smooth(this.releaseT / RELOAD_RELEASE);
       this.leftPos.copy(this.handPos).applyQuaternion(f.chestQ).add(f.chest);
       this.leftQuat.copy(f.chestQ).multiply(this.handQ);
-      this.leftW = this.handW * (1 - smooth(this.releaseT / RELOAD_RELEASE));
+      this.leftW = this.handW * k;
+      if (this.handMagW > 0) {
+        this.magW = this.handMagW * k;
+        this.magPos.copy(this.handMagPos);
+      }
     }
     this.cycleHands(f, w);
   }
