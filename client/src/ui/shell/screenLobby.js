@@ -100,12 +100,12 @@ export function createLobbyScreen(ctx, shell) {
   }
 
   // ------------------------------------------------------------------ nav ---
-  const navBtn = (label, glyph, onClick, cls = '') => h(`button.st-nav__btn${cls}`, { type: 'button', data: { sound: 'confirm' }, onclick: onClick }, [icon(glyph), h('span', { text: label })]);
+  const navBtn = (label, glyph, onClick, cls = '', sound = 'confirm') => h(`button.st-nav__btn${cls}`, { type: 'button', data: { sound }, onclick: onClick }, [icon(glyph), h('span', { text: label })]);
   const nav = h('nav.st-nav', { 'aria-label': 'Lobby menu', data: { nav: 'h' } }, [
     navBtn('Loadout', 'grid', () => shell.openPanel('loadout')),
     navBtn('Settings', 'gear', () => shell.openPanel('settings')),
     navBtn('Controls', 'mouse', () => shell.openPanel('controls')),
-    navBtn('Leave', 'exit', () => emit(EV.UI_LEAVE_ROOM, {}), '.st-nav__btn--leave'),
+    navBtn('Leave', 'exit', () => emit(EV.UI_LEAVE_ROOM, {}), '.st-nav__btn--leave', 'back'),
   ]);
 
   // --------------------------------------------------------------- plates ---

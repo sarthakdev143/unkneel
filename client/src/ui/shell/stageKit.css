@@ -201,11 +201,11 @@
 }
 
 /* ---------------------------------------------------------------- glass -- */
+/* A gradient, no backdrop blur: over the live world a blur is redone every frame (the strip is
+   always up in TDM), the cost the HUD dropped from its death card. */
 .st-glass {
   background: var(--st-glass);
   box-shadow: 0 calc(18 * var(--u)) calc(40 * var(--u)) rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  -webkit-backdrop-filter: blur(calc(6 * var(--u)));
-  backdrop-filter: blur(calc(6 * var(--u)));
 }
 
 /* --------------------------------------------------------------- plates -- */

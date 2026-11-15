@@ -500,6 +500,7 @@ test('lobby keys: the strip, the menu and the call to action are arrow groups; t
       assert.equal(lists.length, 2, 'your team and the other side');
       for (const list of lists) assert.equal(list.dataset.nav, 'v');
       assert.equal('autofocus' in l.find('st-btn--primary').dataset, false, 'Enter is chat, never START');
+      assert.equal(l.find('st-nav__btn--leave').dataset.sound, 'back', 'leaving sounds like going back');
       assert.ok(dom.document.activeElement === null, 'showing the lobby moves no focus');
       l.screen.hide();
       l.screen.dispose();
@@ -635,6 +636,12 @@ function rulesFor(file, selector) {
   for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (m[1].trim().split(/\s*,\s*/).includes(selector)) out.push(m[2]);
   return out.join(';');
 }
+
+test('the stage glass is a gradient only: no backdrop blur re-blurring the live world every frame', () => {
+  const glass = rulesFor('stageKit.css', '.st-glass');
+  assert.match(glass, /background:\s*var\(--st-glass\)/);
+  assert.doesNotMatch(glass, /backdrop-filter/);
+});
 
 test('the podium\'s plates wait under the outcome slam, like every block of the end screen', () => {
   assert.match(rulesFor('postmatchStage.css', '.sh-post.is-slam .st-plates'), /opacity:\s*0/);
