@@ -54,6 +54,9 @@ export function createStage(g, opts = {}) {
   const freeEntries = [];
   /** Compiled objects waiting for their frame to appear (compileThenShow). */
   const reveal = [];
+  /** object -> the serial of its latest compileThenShow; an entry of an older one is dropped. */
+  const waiting = new WeakMap();
+  let revealSerial = 0;
   let layoutNow = null;
   let warnedFor = '';
   const offs = [];
@@ -78,9 +81,12 @@ export function createStage(g, opts = {}) {
    */
   function compileThenShow(actor, object) {
     object.visible = false;
-    const gen = ++actor.gen;
+    // Each object keeps its own latest compile: a gun swapped while its body still waits never
+    // cancels the body's reveal (they are separate objects, revealed separately).
+    const gen = ++revealSerial;
+    waiting.set(object, gen);
     const done = () => {
-      if (actor.gen === gen && !actor.gone) reveal.push({ actor, gen, object });
+      if (waiting.get(object) === gen && !actor.gone) reveal.push({ actor, gen, object });
     };
     let pending = null;
     try {
@@ -101,7 +107,6 @@ export function createStage(g, opts = {}) {
       weaponId: entry.weaponId || '',
       camo: '',
       seed: -1,
-      gen: 0,
       gone: false,
       headUp: 1.66,
       measured: false,
@@ -214,6 +219,13 @@ export function createStage(g, opts = {}) {
           actor.anchor.id = entry.id;
           actor.seed = -1;
           actor.soldier.animator.reset?.();
+          // A gun that was still waiting to appear when its player left: the body's own compile
+          // (below) covers it, so it comes back shown with the body.
+          const gun = actor.soldier.animator.getWeaponObject?.();
+          if (gun) {
+            waiting.delete(gun);
+            gun.visible = true;
+          }
         } else {
           // (buildSoldier already holds the entry's gun and uniform.)
           actor = buildActor(entry);
@@ -344,7 +356,8 @@ export function createStage(g, opts = {}) {
       // One compiled body (or swapped gun) appears a frame.
       while (reveal.length > 0) {
         const next = reveal.shift();
-        if (next.actor.gen !== next.gen || next.actor.gone) continue;
+        if (waiting.get(next.object) !== next.gen || next.actor.gone) continue;
+        waiting.delete(next.object);
         next.object.visible = true;
         break;
       }

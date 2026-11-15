@@ -237,6 +237,36 @@ test('stage: compiled bodies come out one a frame, so their first draws (uploads
   assert.equal(shown(), 4);
 });
 
+test('stage: a gun changed while its body still waits to appear: both appear; a body left with its gun still waiting comes back armed', async () => {
+  const h = setup();
+  const layout = { origin: ORIGIN, slots: LAYOUTS.lineup6.slots };
+  h.stage.setRoster(ROSTER, layout);
+  // The lobby fires again before anything has compiled or appeared: Vik switched guns.
+  const next = ROSTER.map((p) => ({ ...p }));
+  next[0].weaponId = 'warden';
+  h.stage.setRoster(next, layout);
+  await flush();
+  h.frame(10);
+  for (const s of h.characters.built) {
+    assert.equal(s.object.visible, true, `${s.log.opts.weaponId}: the body appears`);
+    assert.equal(s.animator.getWeaponObject().visible, true, `${s.log.weapons.at(-1)}: and its gun`);
+  }
+  // Bishop changes camo and leaves before the new gun appears; a newcomer with the same gun and
+  // camo takes his body: it must not stand there empty-handed.
+  const bishop = h.characters.built[3];
+  const recamo = next.map((p) => ({ ...p }));
+  recamo[3].camo = 'jade';
+  h.stage.setRoster(recamo, layout);
+  assert.equal(bishop.animator.getWeaponObject().visible, false, 'the new gun waits for its compile');
+  h.stage.setRoster(recamo.slice(0, 3), layout);
+  h.stage.setRoster([...recamo.slice(0, 3), { id: 77, name: 'Rook', team: TEAM.ALPHA, weaponId: 'hammer', camo: 'jade' }], layout);
+  await flush();
+  h.frame(10);
+  assert.equal(h.characters.built.length, 4, 'Bishop\'s body');
+  assert.equal(bishop.object.visible, true);
+  assert.equal(bishop.animator.getWeaponObject().visible, true, 'armed');
+});
+
 test('stage: clear and hide free every body they built, and nothing is left in the scene', async () => {
   const h = setup();
   h.stage.setRoster(ROSTER, { origin: ORIGIN, slots: LAYOUTS.lineup6.slots });
