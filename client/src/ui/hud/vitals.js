@@ -112,8 +112,10 @@ export function createVitals(hud) {
       }
       setGhost(ghost);
 
-      // Climbing: the shimmer runs, and keeps running a moment between the steps of a regen.
+      // Climbing: the shimmer runs, and keeps running a moment between the steps of a regen; a hit
+      // stops it at once (no sheen over the new trail).
       if (lastHealth >= 0 && health > lastHealth) regenLeft = REGEN_HOLD;
+      else if (health < lastHealth) regenLeft = 0;
       else if (regenLeft > 0) regenLeft -= S.dt;
       lastHealth = health;
       setRegen(regenLeft > 0 && frac < 1);

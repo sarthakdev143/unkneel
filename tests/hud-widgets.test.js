@@ -1508,6 +1508,23 @@ test('vitals: the regen shimmer runs while health climbs and stops when it settl
   h.ok();
 });
 
+test('vitals: a hit stops the regen sheen on the next frame (review M1)', opts, () => {
+  const h = harness();
+  const regen = () => h.has('hud-vitals', 'is-regen');
+  h.game.view.health = 50;
+  h.frames(60);
+  for (let i = 0; i < 5; i++) {
+    h.game.view.health += 1;
+    h.frames(2);
+  }
+  assert.ok(regen(), 'climbing');
+  h.game.view.health = 30;
+  h.emit(EV.LOCAL_DAMAGED, { attackerId: 4, damage: 25, health: 30, cause: 'kr7', zone: 1, sx: 10, sy: 1.5, sz: 0 });
+  h.frames(1);
+  assert.ok(!regen(), 'hit: no sheen over the new trail');
+  h.ok();
+});
+
 test('weapon: the count turns amber under 30% of the magazine, red at 0 with a RELOAD key hint', opts, async () => {
   const { isLowAmmo } = await import('../client/src/ui/hud/weapon.js');
   assert.equal(isLowAmmo(9, 30), false, '30%');
