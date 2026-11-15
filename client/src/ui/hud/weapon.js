@@ -11,7 +11,7 @@
 import { WEAPONS, EQUIPMENT, LETHAL_ID, MELEE } from '../../../../shared/weapons.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, strCache, boundKey } from './util.js';
 import { createGlyph, setGlyph } from './glyphs.js';
-import { KNIFE_SLOT } from '../../../../shared/constants.js';
+import { KNIFE_SLOT, RELOAD } from '../../../../shared/constants.js';
 
 /** A magazine under this fraction of its size counts as low (the count's colour and the LOW AMMO hint). */
 export const LOW_AMMO_FRACTION = 0.3;
@@ -212,8 +212,10 @@ export function createWeapon(hud) {
         setLow(isLowAmmo(mag, def.magSize));
         setRes(reserve);
         setDry(reserve === 0);
-        // Empty with rounds to load: the reload key, read from the bindings as it appears.
-        if (setReload(mag === 0 && reserve > 0) && mag === 0) setReloadKey(keyOf('reload', 'R'));
+        // Empty with rounds to load and not already reloading: the reload key, read from the
+        // bindings as it appears.
+        const prompt = mag === 0 && reserve > 0 && s.reloadPhase === RELOAD.NONE;
+        if (setReload(prompt) && prompt) setReloadKey(keyOf('reload', 'R'));
       } else {
         // The knife: no magazine, so no counts and no magazine warnings (a negative count is blank).
         setMag(-1);

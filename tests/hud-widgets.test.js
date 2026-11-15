@@ -1531,6 +1531,15 @@ test('weapon: the count turns amber under 30% of the magazine, red at 0 with a R
   h.frames(1);
   assert.ok(h.has('hud-weapon', 'is-empty') && reloadOn(), 'empty with rounds in reserve: reload');
   assert.equal(h.dom.textOf(h.el('hud-weapon__reload')), 'R Reload');
+  // Already reloading: no prompt to press the key (the centre line says RELOADING).
+  s.reloadPhase = RELOAD.MAG;
+  s.reloadTimer = 1;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-empty') && !reloadOn(), 'reloading: the prompt steps aside');
+  s.reloadPhase = RELOAD.NONE;
+  s.reloadTimer = 0;
+  h.frames(1);
+  assert.ok(reloadOn());
   s.reserve[0] = 0;
   h.frames(1);
   assert.ok(h.has('hud-weapon', 'is-empty') && !reloadOn(), 'nothing to reload with');
