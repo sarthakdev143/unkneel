@@ -2,7 +2,9 @@
 // baked once per world into an off-screen canvas; each frame is one rotated
 // blit plus a handful of blips, and nothing is redrawn while nothing moved.
 // Teammates are always shown; enemies for MINIMAP_FIRE_PING seconds at the
-// spot they fired from, or live while a Recon Sweep reveals them.
+// spot they fired from, or live while a Recon Sweep reveals them. The canvas
+// overhangs the dial by MARGIN on every side, so the amber N can ride the
+// frame ring itself; the map and the blips are clipped to the disc.
 
 import { EV } from '../../../../shared/events.js';
 import { MINIMAP_FIRE_PING } from '../../../../shared/constants.js';
@@ -12,6 +14,8 @@ import { bakeMap } from './minimapBake.js';
 /** Diameter in px at scale 1, and the world radius it shows. */
 const SIZE = 176;
 const RANGE_M = 34;
+/** The canvas overhang around the dial (px at scale 1): room for the N badge centred on the ring. */
+const MARGIN = 10;
 const TAU = Math.PI * 2;
 const PING_MS = MINIMAP_FIRE_PING * 1000;
 /** The dial is redrawn at most this often (ms): a turn at 144 Hz does not need 144 blits. */
@@ -34,7 +38,9 @@ export function createMinimap(hud) {
   /** @type {ReturnType<typeof bakeMap>|null} */
   let baked = null;
   let mapDef = null;
+  /** Canvas side and the dial's diameter within it, in device px. */
   let px = 0;
+  let dialPx = 0;
   let unit = 1;
   let lastSig = NaN;
   let lastDrawAt = 0;
@@ -60,9 +66,11 @@ export function createMinimap(hud) {
   }
 
   function resize(S) {
-    const want = Math.round(SIZE * S.k * S.dpr);
-    if (want === px) return;
+    const dial = Math.round(SIZE * S.k * S.dpr);
+    const want = dial + 2 * Math.round(MARGIN * S.k * S.dpr);
+    if (want === px && dial === dialPx) return;
     px = want;
+    dialPx = dial;
     unit = S.k * S.dpr;
     canvas.width = canvas.height = px;
     drawNorth();
@@ -74,7 +82,7 @@ export function createMinimap(hud) {
     baked = null;
     if (!mapDef || px === 0) return;
     try {
-      baked = bakeMap(mapDef, (px / 2 / RANGE_M) * 1.5);
+      baked = bakeMap(mapDef, (dialPx / 2 / RANGE_M) * 1.5);
     } catch (err) {
       hud.ctx.debug?.reportError('hud.minimap', err);
     }
@@ -140,7 +148,8 @@ export function createMinimap(hud) {
 
   function draw(S, remotes, sweep) {
     const c = px / 2;
-    const radius = c - unit;
+    const rim = dialPx / 2;
+    const radius = rim - unit;
     const ppm = radius / RANGE_M;
     const view = S.view;
     const sin = S.sinYaw;
@@ -148,6 +157,11 @@ export function createMinimap(hud) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
     g.clearRect(0, 0, px, px);
+    // Everything but the N badge stays inside the disc.
+    g.save();
+    g.beginPath();
+    g.arc(c, c, rim, 0, TAU);
+    g.clip();
 
     if (baked) {
       // World (x, z) -> screen: rotate clockwise by the view yaw so that "ahead" is up.
@@ -260,9 +274,10 @@ export function createMinimap(hud) {
       g.fill();
     }
 
-    // North badge riding just inside the rim: north (0, -1) rotated by the yaw is (sin, -cos).
-    const nr = radius - 9 * unit;
-    g.drawImage(north, c + sin * nr - north.width / 2, c - cos * nr - north.height / 2);
+    g.restore();
+
+    // North badge riding the frame ring: north (0, -1) rotated by the yaw is (sin, -cos).
+    g.drawImage(north, c + sin * rim - north.width / 2, c - cos * rim - north.height / 2);
   }
 
   return {

@@ -368,13 +368,14 @@
   top: var(--hud-m);
   width: calc(var(--hud-px) * 176);
 }
+/* A dark glass disc in a crisp 1.5 px frame ring; the amber N rides the ring (minimap.js). */
 .hud-map__dial {
   position: relative;
   width: calc(var(--hud-px) * 176);
   height: calc(var(--hud-px) * 176);
   border-radius: 50%;
-  background: rgba(8, 10, 12, 0.5);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 4px 18px rgba(0, 0, 0, 0.35);
+  background: radial-gradient(circle, rgba(8, 10, 14, 0.5) 40%, rgba(8, 10, 14, 0.7));
+  box-shadow: 0 0 0 calc(var(--hud-px) * 1.5) rgba(255, 255, 255, 0.3), 0 0 0 calc(var(--hud-px) * 3) rgba(6, 8, 10, 0.35), 0 4px 18px rgba(0, 0, 0, 0.35);
   transition: box-shadow var(--bl-dur-slow) var(--bl-ease);
 }
 /* Heading index: the top of the dial is always straight ahead. */
@@ -382,32 +383,40 @@
   content: '';
   position: absolute;
   left: 50%;
-  top: calc(var(--hud-px) * -9);
+  top: calc(var(--hud-px) * -10);
   width: var(--hud-line);
-  height: calc(var(--hud-px) * 7);
+  height: calc(var(--hud-px) * 6);
   margin-left: calc(var(--hud-line) / -2);
   background: var(--bl-color-text);
   box-shadow: 0 0 0 1px var(--hud-ink);
 }
+/* The canvas overhangs the disc by 10 px a side, for the N badge on the ring. */
 .hud-map__canvas {
+  position: absolute;
+  left: calc(var(--hud-px) * -10);
+  top: calc(var(--hud-px) * -10);
   display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
+  width: calc(100% + var(--hud-px) * 20);
+  height: calc(100% + var(--hud-px) * 20);
 }
 .hud-map.is-sweep .hud-map__dial {
-  box-shadow: 0 0 0 1px var(--bl-color-friendly), 0 0 calc(var(--hud-px) * 14) rgba(79, 168, 255, 0.3);
+  box-shadow: 0 0 0 calc(var(--hud-px) * 1.5) var(--bl-color-friendly), 0 0 calc(var(--hud-px) * 14) rgba(79, 168, 255, 0.35);
 }
 .hud-map__label {
   display: flex;
   justify-content: center;
-  margin-top: calc(var(--hud-px) * 10);
+  margin-top: calc(var(--hud-px) * 12);
 }
 .hud-map__zone {
-  font-size: var(--hud-xs);
-  letter-spacing: var(--bl-tracking-wider);
+  padding: calc(var(--hud-px) * 4) calc(var(--hud-px) * 9) calc(var(--hud-px) * 3) calc(var(--hud-px) * 9 + 0.2em);
+  background: rgba(8, 10, 14, 0.52);
+  font-size: calc(var(--hud-px) * 10);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.2em;
+  line-height: 1;
   white-space: nowrap;
-  color: var(--hud-dim);
+  color: rgba(242, 243, 245, 0.88);
+  text-shadow: var(--hud-shadow-tight);
 }
 
 /* ------------------------------------------------- killfeed and net stats --- */
