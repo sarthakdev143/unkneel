@@ -745,6 +745,23 @@ export function lineupPlate(p, you, tdm) {
   };
 }
 
+/**
+ * The lobby's match setup and its "match ending" note. The host edits the setup in the lobby only:
+ * while the room still plays a match this client is not in, the server refuses updateSettings, so
+ * the drawer is read-only for everyone, says why, and its button reads MATCH RULES.
+ * @param {{host: boolean, isEnding: boolean, sittingOut?: boolean}} s `sittingOut`: this player sits that match out
+ */
+export function lobbySetup({ host, isEnding, sittingOut = false }) {
+  const editable = !!host && !isEnding;
+  return {
+    editable,
+    label: editable ? 'Game setup' : 'Match rules',
+    tag: host ? 'You are host' : 'Host only',
+    bannerTitle: sittingOut ? 'Match in progress' : 'Match ending',
+    bannerNote: sittingOut ? 'You are sitting this one out. Join whenever you like.' : 'The last match is wrapping up. The lobby opens for everyone as soon as it does.',
+  };
+}
+
 /** Does a plate offer the host's kick? Only to the host, never on their own plate. @param {{you?: boolean}} info @param {boolean} amHost */
 export function plateKick(info, amHost) {
   return !!amHost && !info.you;

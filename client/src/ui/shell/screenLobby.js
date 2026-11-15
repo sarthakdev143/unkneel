@@ -18,7 +18,7 @@ import { weaponGlyph } from './glyphs.js';
 import { paintCamoSwatch } from './camoSwatch.js';
 import { levelBadge } from './progressKit.js';
 import { createStagePlates } from './stagePlates.js';
-import { modeName, modeBrief, plural, inviteTarget, isLoopbackHost, readySummary, lobbySides, sideStrip, sideRow, lineupPlate, plateKick } from './model.js';
+import { modeName, modeBrief, plural, inviteTarget, isLoopbackHost, readySummary, lobbySides, sideStrip, sideRow, lineupPlate, plateKick, lobbySetup } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
 const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All' };
@@ -248,7 +248,11 @@ export function createLobbyScreen(ctx, shell) {
   const mapBlurb = h('p.st-drawer__blurb');
   const visNote = h('p.st-drawer__note');
   const drawerClose = h('button.st-drawer__close', { type: 'button', 'aria-label': 'Close match setup', data: { sound: 'back' }, onclick: () => toggleDrawer(false) }, [icon('close')]);
+  // While the room ends a match the setup is locked: the drawer says why (the screen's banner).
+  const endTitle = h('b');
+  const endNote = h('span');
   const drawerBody = h('div.st-drawer__body', { data: { nav: 'v' } }, [
+    h('div.st-drawer__ending', { role: 'status' }, [endTitle, endNote]),
     field('Map', controls.mapId.el),
     mapBlurb,
     field('Mode', controls.mode.el),
@@ -281,7 +285,8 @@ export function createLobbyScreen(ctx, shell) {
   }
   let mapSig = '';
   let scoreMode = '';
-  function syncSetup(room, host) {
+  /** @param {any} room @param {ReturnType<typeof lobbySetup>} setup */
+  function syncSetup(room, setup) {
     const s = room.settings;
     const maps = ctx.game.getSelectableMaps?.() || [];
     const options = maps.some((m) => m.id === s.mapId) ? maps : [...maps, { id: s.mapId, name: getMapMeta(s.mapId)?.name || s.mapId, blurb: getMapMeta(s.mapId)?.blurb || '' }];
@@ -300,12 +305,14 @@ export function createLobbyScreen(ctx, shell) {
     controls.botCount.set(shownValue('botCount', s.botCount));
     controls.botDifficulty.set(shownValue('botDifficulty', s.botDifficulty));
     controls.isPublic.set(shownValue('isPublic', s.isPublic));
-    for (const key of Object.keys(controls)) controls[key].setDisabled(!host);
+    for (const key of Object.keys(controls)) controls[key].setDisabled(!setup.editable);
     setText(mapBlurb, options.find((m) => m.id === s.mapId)?.blurb || '');
     setText(drawerBrief, modeBrief(s.mode));
     setText(visNote, s.isPublic ? 'Public rooms can be found through Quick Play.' : 'Private rooms are reached by code or invite link only.');
-    setText(drawerTag, host ? 'You are host' : 'Host only');
-    setText(setupLabel, host ? 'Game setup' : 'Match rules');
+    setText(drawerTag, setup.tag);
+    setText(setupLabel, setup.label);
+    setText(endTitle, setup.bannerTitle);
+    setText(endNote, setup.bannerNote);
   }
 
   // --------------------------------------------------------------- stage ---
@@ -409,12 +416,13 @@ export function createLobbyScreen(ctx, shell) {
     setClass(primary, 'is-ready', !host && !sittingOut && meReady);
     setClass(primary, 'is-go', host && !isEnding && humans.length > 0 && readyCount === humans.length);
 
-    // banner
+    // banner (on the screen and in the setup drawer)
+    const setup = lobbySetup({ host, isEnding, sittingOut });
     setClass(el, 'is-ending', isEnding);
-    setText(bannerTitle, sittingOut ? 'Match in progress' : 'Match ending');
-    setText(bannerNote, sittingOut ? 'You are sitting this one out. Join whenever you like.' : 'The last match is wrapping up. The lobby opens for everyone as soon as it does.');
+    setText(bannerTitle, setup.bannerTitle);
+    setText(bannerNote, setup.bannerNote);
 
-    syncSetup(room, host);
+    syncSetup(room, setup);
   }
 
   const el = h('div.sh-screen.st-screen.st-lobby', null, [

@@ -308,3 +308,23 @@
 .st-drawer__note {
   color: var(--st-faint);
 }
+/* the room still ends a match: the setup is locked, and says why */
+.st-drawer__ending {
+  display: none;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  padding: calc(10 * var(--u)) calc(14 * var(--u));
+  font-size: calc(13 * var(--u));
+  line-height: 1.45;
+  color: var(--st-mute);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-gold) 35%, transparent);
+}
+.st-drawer__ending b {
+  font: 700 calc(13 * var(--u)) / 1 var(--bl-font-display);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--st-gold);
+}
+.st-lobby.is-ending .st-drawer__ending {
+  display: flex;
+}

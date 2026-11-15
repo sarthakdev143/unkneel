@@ -7,7 +7,7 @@ import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { TEAM } from '../shared/constants.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
-import { LINEUP_SIZE, lobbySides, sideStrip, sideRow, lineupPlate, plateKick, podiumOf } from '../client/src/ui/shell/model.js';
+import { LINEUP_SIZE, lobbySides, sideStrip, sideRow, lineupPlate, plateKick, podiumOf, lobbySetup } from '../client/src/ui/shell/model.js';
 
 // stagePlates.js reaches progressKit.js, which imports its style sheet; under Node it is an empty module.
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -385,11 +385,11 @@ test('the scoreboard sheet shows only on its tab', () => {
 // ---------------------------------------------------- the lobby (DOM) ---
 
 /** A host's TDM lobby on the fake DOM. */
-async function lobbyScreen(dom, { host = true } = {}) {
+async function lobbyScreen(dom, { host = true, phase = 'lobby' } = {}) {
   const { createLobbyScreen } = await import('../client/src/ui/shell/screenLobby.js');
   const { createEventBus, EV } = await import('../shared/events.js');
   const players = [human(1, 'Vik', TEAM.ALPHA, { isHost: host }), human(2, 'Mira', TEAM.ALPHA, { isHost: !host }), bot(3, 'Holt', TEAM.BRAVO)];
-  const r = { ...room('tdm', players), settings: { mode: 'tdm', mapId: 'drydock', scoreLimit: 50, timeLimit: 10, botCount: 1, botDifficulty: 'regular', isPublic: false } };
+  const r = { ...room('tdm', players), phase, settings: { mode: 'tdm', mapId: 'drydock', scoreLimit: 50, timeLimit: 10, botCount: 1, botDifficulty: 'regular', isPublic: false } };
   const events = createEventBus();
   const sent = [];
   for (const name of [EV.UI_KICK, EV.UI_SET_TEAM, EV.UI_UPDATE_ROOM_SETTINGS]) events.on(name, (p) => sent.push([name, p]));
@@ -472,6 +472,51 @@ test('lobby drawer: closed it is inert; open, the strip and the menu are, and th
         l.screen.hide();
         l.screen.dispose();
       }
+    }),
+  );
+});
+
+test('lobby setup: the host edits it in the lobby only; while the room ends a match it reads as the rules', () => {
+  assert.deepEqual(lobbySetup({ host: true, isEnding: false, sittingOut: false }).editable, true);
+  assert.equal(lobbySetup({ host: true, isEnding: false }).label, 'Game setup');
+  const ending = lobbySetup({ host: true, isEnding: true, sittingOut: false });
+  assert.deepEqual([ending.editable, ending.label, ending.bannerTitle], [false, 'Match rules', 'Match ending']);
+  assert.equal(lobbySetup({ host: true, isEnding: true, sittingOut: true }).bannerTitle, 'Match in progress');
+  const guest = lobbySetup({ host: false, isEnding: false });
+  assert.deepEqual([guest.editable, guest.label, guest.tag], [false, 'Match rules', 'Host only']);
+});
+
+/** Every control of the match setup, by the classes the controls carry. */
+function setupControls(dom, drawer) {
+  const out = [];
+  const walk = (n) => {
+    if (n.nodeType !== 1) return;
+    if (['bl-seg__opt', 'bl-select__trigger', 'bl-stepper__btn'].some((c) => n.classList.contains(c))) out.push(n);
+    n.children.forEach(walk);
+  };
+  walk(drawer);
+  return out;
+}
+
+test('lobby setup while the room ends a match: the host\'s controls are locked, the drawer says why, the button reads MATCH RULES', domOpts, async () => {
+  await withPage(() =>
+    withDom(async (dom) => {
+      const open = await lobbyScreen(dom, { host: true });
+      open.screen.show();
+      const live = setupControls(dom, open.find('st-drawer'));
+      assert.ok(live.length > 10);
+      assert.ok(live.some((c) => !c.disabled), 'the host edits the lobby\'s setup');
+      assert.equal(dom.textOf(open.find('st-btn--ghost')), 'Game setup');
+      open.screen.hide();
+      open.screen.dispose();
+      const l = await lobbyScreen(dom, { host: true, phase: 'match' });
+      l.screen.show();
+      const drawer = l.find('st-drawer');
+      for (const c of setupControls(dom, drawer)) assert.equal(c.disabled, true, 'updateSettings is lobby-only: no edit the server refuses');
+      assert.equal(dom.textOf(l.find('st-btn--ghost')), 'Match rules');
+      assert.match(dom.textOf(dom.byClass(drawer, 'st-drawer__ending')), /Match ending.*wrapping up/);
+      l.screen.hide();
+      l.screen.dispose();
     }),
   );
 });
