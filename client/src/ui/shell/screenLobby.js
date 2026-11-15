@@ -123,7 +123,11 @@ export function createLobbyScreen(ctx, shell) {
   const switchLabel = h('span');
   const switchBtn = h('button.st-side__switch', { type: 'button', data: { sound: 'toggle' }, onclick: () => emit(EV.UI_SET_TEAM, { team: switchTeam }) }, [icon('swap'), switchLabel]);
   let switchTeam = TEAM.NONE;
-  const side = h('aside.st-side.st-glass', { 'aria-label': 'Other players' }, [h('header.st-side__head', null, [sideVs, sideName, sideCount]), sideList, switchBtn]);
+  // Your teammates the lineup has no room for (a TDM team can outgrow the stage's six).
+  const matesCount = h('span.st-side__count');
+  const matesList = h('ol.st-side__list');
+  const mates = h('section.st-side__mates', { 'aria-label': 'Your team' }, [h('header.st-side__head', null, [h('span.st-side__name', { text: 'Your team' }), matesCount]), matesList]);
+  const side = h('aside.st-side.st-glass', { 'aria-label': 'Other players' }, [mates, h('header.st-side__head', null, [sideVs, sideName, sideCount]), sideList, switchBtn]);
   let sideSig = '';
 
   /** @param {ReturnType<typeof sideRow>} r @param {any} p */
@@ -329,21 +333,26 @@ export function createLobbyScreen(ctx, shell) {
 
     // the lineup and its plates
     const sides = lobbySides(room, you);
-    const { lineup, others } = sides;
+    const { lineup, extra, others } = sides;
     syncStage(room, you, lineup);
     plates.set(lineup.map((p) => lineupPlate(p, you, tdm)));
 
-    // the other side
-    const strip = sideStrip(room, sides, { isEnding });
+    // your team's overflow, then the other side
+    const strip = sideStrip(room, sides);
+    setClass(mates, 'is-hidden', !strip.mates);
+    setText(matesCount, strip.matesCount);
     setText(sideName, strip.name);
     setClass(side, 'st-side--enemy', true);
     setText(sideVs, strip.vs);
     setText(sideCount, strip.count);
     setClass(side, 'is-empty', strip.empty);
+    const mateRows = extra.map((p) => sideRow(p, { you, host }));
     const rows = others.map((p) => sideRow(p, { you, host }));
-    const sig = `${strip.open}|${rows.map((r) => `${r.id}:${r.name}:${r.host ? 1 : 0}:${r.bot ? 1 : 0}:${r.level}:${r.ready ? 1 : 0}:${r.bars}:${r.kick ? 1 : 0}`).join(',')}`;
+    const rowSig = (r) => `${r.id}:${r.name}:${r.host ? 1 : 0}:${r.bot ? 1 : 0}:${r.level}:${r.ready ? 1 : 0}:${r.bars}:${r.kick ? 1 : 0}`;
+    const sig = `${strip.open}|${mateRows.map(rowSig).join(',')}|${rows.map(rowSig).join(',')}`;
     if (sig !== sideSig) {
       sideSig = sig;
+      matesList.replaceChildren(...mateRows.map((r, i) => sideRowEl(r, extra[i])));
       sideList.replaceChildren(...rows.map((r, i) => sideRowEl(r, others[i])));
       for (let i = 0; i < strip.open; i++) sideList.append(h('li.st-side__row.is-open', null, [h('span.st-side__open', { text: 'Open slot' })]));
     }

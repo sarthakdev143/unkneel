@@ -61,6 +61,55 @@ test('lobby sides: a client missing from the room stands nobody of its own; a ro
   assert.deepEqual(lobbySides(null, 1).lineup, []);
 });
 
+test('lobby sides, TDM: teammates beyond the six on stage are kept as the overflow (the server caps no team)', () => {
+  const players = [
+    ...Array.from({ length: 9 }, (_, i) => human(i + 1, `A${i + 1}`, TEAM.ALPHA)),
+    human(20, 'B1', TEAM.BRAVO),
+  ];
+  const s = lobbySides(room('tdm', players), 3);
+  assert.deepEqual(ids(s.lineup), [3, 1, 2, 4, 5, 6]);
+  assert.deepEqual(ids(s.extra), [7, 8, 9], 'players 7 and up are somewhere');
+  assert.deepEqual(ids(s.others), [20]);
+  assert.deepEqual(lobbySides(room('tdm', players.slice(0, 6)), 3).extra, [], 'six fit');
+  // FFA: the rest of the room is the strip itself, nobody is overflow.
+  assert.deepEqual(lobbySides(room('ffa', players), 3).extra, []);
+  assert.deepEqual(lobbySides(room('tdm', players), 99).extra, [], 'not in the room: no team of yours');
+});
+
+test('side strip, TDM: the other team counted without a cap, the switch whenever the server allows it, open places from the room', () => {
+  const alpha = Array.from({ length: 3 }, (_, i) => human(i + 1, `A${i + 1}`, TEAM.ALPHA));
+  const bravo = Array.from({ length: 7 }, (_, i) => human(i + 10, `B${i + 1}`, TEAM.BRAVO));
+  const r = room('tdm', [...alpha, ...bravo], 12);
+  const strip = sideStrip(r, lobbySides(r, 1));
+  assert.deepEqual([strip.name, strip.vs, strip.count, strip.empty], ['Bravo', 'VS', '7', false]);
+  assert.equal(strip.canSwitch, true, 'seven on the other side: still a switch (no team cap)');
+  assert.equal(strip.switchTeam, TEAM.BRAVO);
+  assert.equal(strip.switchLabel, 'Join Bravo');
+  assert.equal(strip.open, 0, 'two seats left in the room, none shown past six rows');
+  const small = room('tdm', [human(1, 'A', TEAM.ALPHA), human(2, 'B', TEAM.BRAVO)], 12);
+  assert.equal(sideStrip(small, lobbySides(small, 1)).open, 5, 'up to six rows, while the room has seats');
+  const full = room('tdm', [human(1, 'A', TEAM.ALPHA), human(2, 'B', TEAM.BRAVO), human(3, 'C', TEAM.ALPHA)], 3);
+  assert.equal(sideStrip(full, lobbySides(full, 1)).open, 0, 'a full room has no open place');
+  const ending = { ...r, phase: 'match' };
+  assert.equal(sideStrip(ending, lobbySides(ending, 1)).canSwitch, false, 'teams are locked during a match');
+  const away = lobbySides(r, 99);
+  assert.equal(sideStrip(r, away).canSwitch, false, 'not in the room');
+  const ffa = room('ffa', [human(1, 'A', 0)], 12);
+  assert.equal(sideStrip(ffa, lobbySides(ffa, 1)).canSwitch, false);
+});
+
+test('side strip, TDM: your team section lists the overflow, counted, with the host kick', () => {
+  const players = Array.from({ length: 8 }, (_, i) => human(i + 1, `A${i + 1}`, TEAM.ALPHA, i === 0 ? { isHost: true } : {}));
+  const r = room('tdm', players, 12);
+  const sides = lobbySides(r, 1);
+  const strip = sideStrip(r, sides);
+  assert.deepEqual([strip.mates, strip.matesCount], [true, '+2']);
+  const rows = sides.extra.map((p) => sideRow(p, { you: 1, host: true }));
+  assert.deepEqual(rows.map((x) => [x.id, x.kick]), [[7, true], [8, true]]);
+  const few = room('tdm', players.slice(0, 4), 12);
+  assert.equal(sideStrip(few, lobbySides(few, 1)).mates, false);
+});
+
 test('lobby sides: a TDM player still on TEAM.NONE stands with the others on no team', () => {
   const players = [human(1, 'A', TEAM.NONE), human(2, 'B', TEAM.NONE), human(3, 'C', TEAM.BRAVO)];
   const s = lobbySides(room('tdm', players), 1);

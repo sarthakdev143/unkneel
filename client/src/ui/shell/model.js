@@ -663,10 +663,11 @@ const SIDE_NAME = { [TEAM.ALPHA]: 'Alpha', [TEAM.BRAVO]: 'Bravo' };
 /**
  * The lobby's sides: your side stands on the stage as the lineup, you first and then the rest in
  * room order (TDM: your team; FFA: everyone), at most `size`; the strip lists the other side (TDM:
- * the other team; FFA: whoever the lineup has no room for).
+ * the other team; FFA: whoever the lineup has no room for) and, in TDM, your teammates the lineup
+ * has no room for (`extra`: the server caps no team, so a team can outgrow the stage).
  * @template {{id: number, team: number}} P
  * @param {{players: P[], settings: {mode: string}}} room @param {number} you
- * @returns {{tdm: boolean, me: P|null, myTeam: number, lineup: P[], others: P[], otherTeam: number}}
+ * @returns {{tdm: boolean, me: P|null, myTeam: number, lineup: P[], extra: P[], others: P[], otherTeam: number}}
  */
 export function lobbySides(room, you, size = LINEUP_SIZE) {
   const players = room?.players || [];
@@ -674,29 +675,35 @@ export function lobbySides(room, you, size = LINEUP_SIZE) {
   const me = players.find((p) => p.id === you) || null;
   const myTeam = me ? me.team : TEAM.NONE;
   const mates = players.filter((p) => p.id !== you && (!tdm || p.team === me?.team));
-  const lineup = (me ? [me, ...mates] : mates).slice(0, size);
+  const side = me ? [me, ...mates] : mates;
+  const lineup = side.slice(0, size);
+  const extra = tdm ? side.slice(size) : [];
   const others = tdm ? players.filter((p) => p.team !== myTeam) : players.filter((p) => !lineup.includes(p));
   const otherTeam = tdm ? (myTeam === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA) : TEAM.NONE;
-  return { tdm, me, myTeam, lineup, others, otherTeam };
+  return { tdm, me, myTeam, lineup, extra, others, otherTeam };
 }
 
 /**
- * The side strip's head, its open places and the team switch.
- * @param {{players: any[], maxPlayers: number}} room @param {ReturnType<typeof lobbySides>} sides
- * @param {{isEnding?: boolean}} [opts]
+ * The side strip: your team's overflow (TDM), the other side's head, its open places and the team
+ * switch. No team has a cap (the server's setTeam takes any team in the lobby), so a TDM side is
+ * counted plainly and the switch shows whenever the server allows one; the open places are the
+ * room's free seats, as many as fill the other side to six rows. FFA counts the room against its cap.
+ * @param {{players: any[], maxPlayers: number, phase?: string}} room @param {ReturnType<typeof lobbySides>} sides
  */
-export function sideStrip(room, sides, { isEnding = false } = {}) {
-  const { tdm, others, otherTeam } = sides;
-  const cap = tdm ? Math.floor(room.maxPlayers / 2) : room.maxPlayers;
+export function sideStrip(room, sides) {
+  const { tdm, me, extra, others, otherTeam } = sides;
+  const free = Math.max(0, room.maxPlayers - room.players.length);
   return {
+    mates: extra.length > 0,
+    matesCount: `+${extra.length}`,
     name: tdm ? SIDE_NAME[otherTeam] || 'Bravo' : 'Also in',
     vs: tdm ? 'VS' : '',
-    count: tdm ? `${others.length} / ${cap}` : `${room.players.length} / ${room.maxPlayers}`,
-    open: tdm ? Math.max(0, cap - others.length) : 0,
+    count: tdm ? String(others.length) : `${room.players.length} / ${room.maxPlayers}`,
+    open: tdm ? Math.max(0, Math.min(free, LINEUP_SIZE - others.length)) : 0,
     empty: !tdm && others.length === 0,
     switchTeam: otherTeam,
     switchLabel: `Join ${SIDE_NAME[otherTeam] || ''}`,
-    canSwitch: tdm && !isEnding && others.length < cap,
+    canSwitch: tdm && !!me && room.phase === 'lobby',
   };
 }
 

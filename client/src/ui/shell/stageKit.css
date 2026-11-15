@@ -738,3 +738,11 @@
 .st-side__vs:empty {
   display: none;
 }
+/* your teammates beyond the six on stage, over the other side */
+.st-side__mates {
+  margin-bottom: calc(14 * var(--u));
+}
+.st-side .st-side__mates .st-side__name {
+  font-size: calc(15 * var(--u));
+  color: var(--st-ally);
+}
