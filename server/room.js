@@ -312,6 +312,9 @@ export class Room {
 
   startMatch(id) {
     if (id !== this.hostId) return fail(ERR.NOT_HOST);
+    // The host who starts a match plays it, whatever they cancelled on the end screen before (L3).
+    const host = this.players.get(id);
+    if (host) host.sitOutNext = false;
     // "Play again" from the end screen: the finished match is closed at once
     // and the next one starts, instead of waiting out the results countdown.
     if (this.phase === 'match' && this.match && this.match.phase === PHASE.POST) {
@@ -334,7 +337,10 @@ export class Room {
     const record = this.players.get(id);
     if (!record) return fail(ERR.NOT_IN_ROOM);
     const onEndScreen = this.phase === 'match' && this.match && this.match.phase === PHASE.POST;
-    if (this.phase !== 'lobby' && !onEndScreen) return fail(ERR.NOT_ALLOWED, 'Ready works in the lobby and on the end screen.');
+    // While a match loads or plays, a ready / not ready can only have raced the start (a Cancel on the
+    // end screen, L2; a READY UP in a private room, m5): the player is simply in that match, or already
+    // sits it out. Nothing to change, nothing to send, no error toast.
+    if (this.phase !== 'lobby' && !onEndScreen) return null;
     record.ready = !!ready;
     if (onEndScreen && this.settings.isPublic) record.sitOutNext = !ready;
     this.broadcastState();

@@ -45,7 +45,7 @@ function remote(id, over = {}) {
   return { id, name: `Player ${id}`, team: id % 2 ? TEAM.ALPHA : TEAM.BRAVO, isBot: true, enemy: id % 2 === 0, alive: true, x: id * 2, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: BASE, weaponId: 'kr7', health: 100, ...over };
 }
 
-async function setup(views) {
+async function setup(views, extra = {}) {
   const events = createEventBus();
   const errors = [];
   const scene = new THREE.Scene();
@@ -68,6 +68,7 @@ async function setup(views) {
     debug: { reportError: (source, err) => errors.push(err) },
     materials: null,
     weaponModels: null,
+    ...extra,
   };
   const characters = createCharacters();
   await characters.init(ctx);
@@ -394,6 +395,37 @@ test('budget: 11 remote soldiers within 50 draw calls and 0.15 ms each', async (
   console.log(`characters: ${perSoldier.toFixed(4)} ms per soldier per frame, ${calls} draw calls, ${triangles} triangles for 11 soldiers`);
   assert.ok(perSoldier < 0.15, `${perSoldier.toFixed(3)} ms per soldier`);
   t.characters.dispose();
+});
+
+test('budget with real lod 1 weapons: 11 remote soldiers within 50 draw calls, and one call more per soldier while it reloads (the split magazine)', async () => {
+  const mod = await import('../client/src/models/weapons/index.js');
+  const weaponModels = mod.createWeaponModels({ prewarm: false });
+  await weaponModels.init({ materials: null, debug: { reportError() {} } });
+  const guns = ['kr7', 'vesper', 'warden', 'p9', 'longbow', 'bulwark'];
+  const views = [];
+  for (let i = 0; i < 11; i++) views.push(remote(i + 2, { x: (i % 4) * 2 - 3, z: -Math.floor(i / 4) * 3, weaponId: guns[i % guns.length] }));
+  const t = await setup(views, { weaponModels });
+  const count = () => {
+    let calls = 0;
+    t.scene.traverseVisible((o) => {
+      if (o.isMesh || o.isSprite) calls += Array.isArray(o.material) ? o.material.length : 1;
+    });
+    return calls;
+  };
+  t.frame(60);
+  const rest = count();
+  assert.ok(rest <= 50, `${rest} draw calls at rest`);
+  for (const v of views) {
+    v.flags = BASE | PFLAG.RELOADING;
+    t.events.emit(EV.REMOTE_RELOAD, { playerId: v.id, weaponId: v.weaponId, empty: false, x: v.x, y: v.y, z: v.z });
+  }
+  // 0.25 s in: every magazine is out of its well and in the hand (none is in the pouch yet).
+  t.frame(15);
+  const reloading = count();
+  assert.equal(reloading, rest + views.length, `${reloading} draw calls with all 11 reloading against ${rest} at rest`);
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+  weaponModels.dispose();
 });
 
 test('feet find the real ground: a step under one foot', { skip: simStatus().world ? false : 'shared/sim/world.js is a placeholder' }, async () => {

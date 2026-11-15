@@ -3,7 +3,7 @@
 // record they need is resolved once, here, at creation.
 
 import { EV } from '../../../shared/events.js';
-import { ANNOUNCE, HIT_KIND, MELEE_KIND, PHASE, RELOAD } from '../../../shared/constants.js';
+import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, PHASE, RELOAD } from '../../../shared/constants.js';
 import { MELEE, WEAPON_LIST, meleeParams } from '../../../shared/weapons.js';
 import { heldGunDef } from '../../../shared/playerState.js';
 import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/materials.js';
@@ -391,7 +391,8 @@ export function createWiring(deps) {
   });
   on(EV.LAND, (ev) => {
     const r = land[footstepClass(ev.surface)] || land.concrete;
-    const g = Math.min(1.25, Math.max(0.35, (ev.speed || 0) / 9)) * (ev.hard ? 1.2 : 1);
+    // Full level where a hard landing starts (HARD_LANDING_SPEED): a jump's landing is about 0.72.
+    const g = Math.min(1.25, Math.max(0.35, (ev.speed || 0) / MOVE.HARD_LANDING_SPEED)) * (ev.hard ? 1.2 : 1);
     if (ev.local) {
       player.flat(r, g * 0.5);
       // A real landing (faster than 4 m/s) also lands the body: a low thud under the ground's sound.

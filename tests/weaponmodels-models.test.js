@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import * as THREE from 'three';
 import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
 import { CAMO_TINTS } from '../shared/progression.js';
 import { FINISH, camoTint, CAMO_MAX_VALUE } from '../client/src/models/weapons/lib/kit.js';
@@ -35,7 +36,8 @@ function measure(object) {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   object.updateMatrixWorld(true);
-  object.traverse((o) => {
+  // What is drawn: a hidden mesh (lod 1's reload split, below) costs no draw call.
+  object.traverseVisible((o) => {
     if (!o.isMesh) return;
     meshes++;
     triangles += o.geometry.index.count / 3;
@@ -135,6 +137,62 @@ for (const id of WEAPON_IDS) {
     }
   });
 }
+
+test('lod 1 reload split: a magazine gun carries a hidden copy of itself with the magazine as a mesh of its own, one more draw call, the same triangles in the same place', { skip }, () => {
+  const tris = (list) => list.reduce((n, o) => n + o.geometry.index.count / 3, 0);
+  const box = (list) => {
+    const b = new THREE.Box3();
+    for (const o of list) b.expandByObject(o);
+    return b;
+  };
+  for (const id of WEAPON_IDS) {
+    const def = WEAPONS[id];
+    const model = models.buildWeaponModel(id, { lod: 1 });
+    model.updateMatrixWorld(true);
+    const whole = [];
+    const split = [];
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.userData.reloadSplit) split.push(o);
+      else if (o.userData.reloadWhole) whole.push(o);
+    });
+    if (!def.parts.includes('mag')) {
+      assert.equal(split.length, 0, `${id}: no magazine, no split`);
+      continue;
+    }
+    assert.ok(whole.length >= 1 && whole.length <= 2, `${id}: ${whole.length} whole meshes`);
+    assert.ok(whole.every((o) => o.visible) && split.every((o) => !o.visible), `${id}: the whole model is drawn, the split is not`);
+    assert.ok(split.length <= whole.length + 1, `${id}: the split draws ${split.length} calls against ${whole.length}`);
+    const mag = model.userData.parts.mag;
+    const onMag = split.filter((o) => o.parent === mag);
+    assert.equal(onMag.length, 1, `${id}: the magazine is one mesh on its node`);
+    assert.equal(tris(split), tris(whole), `${id}: the split is the same triangles`);
+    const a = box(whole);
+    const b = box(split);
+    assert.ok(a.min.distanceTo(b.min) < 1e-4 && a.max.distanceTo(b.max) < 1e-4, `${id}: the split sits where the whole model does`);
+    // Every mesh of the split is in a finish the whole model already draws (a camo swaps them alike).
+    const materials = new Set(whole.map((o) => o.material));
+    for (const o of split) assert.ok(materials.has(o.material), `${id}: ${o.name} brings a material of its own`);
+  }
+  // No colour changes when a soldier swaps to the split and back: material for material, the split
+  // draws the same triangles as the whole model (lod 1 draws the magazine in one finish, merged or
+  // not), stock and under a camo.
+  const camo = Object.keys(CAMO_TINTS).find((c) => c !== 'stock');
+  for (const id of WEAPON_IDS.filter((w) => WEAPONS[w].parts.includes('mag'))) {
+    for (const opts of [{ lod: 1 }, { lod: 1, camo }]) {
+      const model = models.buildWeaponModel(id, opts);
+      const per = { whole: new Map(), split: new Map() };
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        const side = o.userData.reloadSplit ? per.split : o.userData.reloadWhole ? per.whole : null;
+        if (side) side.set(o.material, (side.get(o.material) || 0) + tris([o]));
+      });
+      const name = `${id}${opts.camo ? ` (${opts.camo})` : ''}`;
+      assert.deepEqual([...per.split.keys()].map((m) => per.split.get(m)), [...per.split.keys()].map((m) => per.whole.get(m)), `${name}: the split draws other triangles in some material than the whole model`);
+      assert.equal(per.split.size, per.whole.size, `${name}: the split uses ${per.split.size} materials, the whole model ${per.whole.size}`);
+    }
+  }
+});
 
 test('bulwark: a model-only cover on the hinge pin that opens by userData.open', { skip }, () => {
   const hinge = [0, 0.0725 + 0.0052, -0.3508];

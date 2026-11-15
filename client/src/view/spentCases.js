@@ -165,7 +165,8 @@ export function createSpentCases(ctx, parent) {
   function build(w) {
     const cyl = w.parts.cylinder;
     const heads = w.cylinderRounds[0] || null;
-    const body = cyl ? cyl.children.find((c) => c.isMesh && !c.name.includes('brass')) : null;
+    // (The rig keeps the cylinder body for this: its mesh may be drawn merged with the frame's.)
+    const body = cyl ? w.cylinderBody || cyl.children.find((c) => c.isMesh && !c.name.includes('brass')) || null : null;
     layout = chamberLayout(heads, body);
     let material = null;
     try {

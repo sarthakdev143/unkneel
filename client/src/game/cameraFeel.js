@@ -16,6 +16,7 @@
 // strike again.
 
 import { MOVE } from '../../../shared/constants.js';
+import { isHardLanding } from '../../../shared/ballistics.js';
 import { clamp, clamp01, lerp, damp, smoothstep, hash2, hashToUnit } from '../../../shared/math.js';
 
 const TAU = Math.PI * 2;
@@ -297,7 +298,7 @@ export function createCameraFeel() {
       if (d <= 0) return;
       dip.punch(-d);
       dipPitch.punch(-Math.min(d * 0.04, AIM_LAND_PITCH));
-      if (speed > MOVE.HARD_LANDING_SPEED) shake.add(0.12 + 0.02 * (speed - MOVE.HARD_LANDING_SPEED));
+      if (isHardLanding(speed)) shake.add(0.12 + 0.02 * Math.max(0, speed - MOVE.HARD_LANDING_SPEED));
     },
     /**
      * The local player was hit: the head rolls and is knocked away from the source, the view

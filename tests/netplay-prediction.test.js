@@ -7,7 +7,7 @@ import { createPrediction, RECONCILE, CMD_RING, diffStateFields } from '../clien
 import { createGame } from '../client/src/game/index.js';
 import { connectClient } from '../client/src/game/dev/harness.js';
 import { EV } from '../shared/events.js';
-import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
+import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { packPlayerState, unpackPlayerState } from '../shared/protocol.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
@@ -219,6 +219,96 @@ test('reconcile: a sprint into the winded edge replays the pool exactly', { skip
   // Both timelines are winded at an empty pool by N, a few ticks apart into the STAMINA_DELAY pause:
   // the correction is recorded against the pool's delay.
   assert.ok(pred.cur.winded && pred.cur.stamina === 0 && pred.stats.fields.staminaDelay >= 1, `the correction is recorded against the pool: ${pred.stats.last}`);
+});
+
+test('reconcile (m4): a tactical sprint that gives way to a plain sprint replays the edge on the server\'s cmd', { skip: needSim }, () => {
+  const pred = createPrediction();
+  const start = spawned();
+  pred.adopt(start);
+  const server = clonePlayerState(start);
+  const out = createSimOut();
+  const truth = [];
+  const TAC = BUTTON.TAC_SPRINT;
+  // Walk 10 cmds (a full pool stays full), then SPRINT + TAC from cmd 11: a tactical sprint from full,
+  // in a wide circle, then held on through the edge into the plain sprint.
+  const K = 10;
+  const N = K + 190;
+  let tacFrom = 0;
+  let tacTo = 0;
+  for (let i = 0; i < N; i++) {
+    const buttons = i < K ? BUTTON.FORWARD : BUTTON.FORWARD | BUTTON.SPRINT | TAC;
+    const cmd = pred.step(world, -Math.PI / 2 + i * 0.012, 0, 1000 + i, buttons, 0, true);
+    const was = server.tacSprinting;
+    stepPlayer(server, cmd, world, DT, resetSimOut(out));
+    if (!was && server.tacSprinting) tacFrom = cmd.seq;
+    if (was && !server.tacSprinting) tacTo = cmd.seq;
+    truth.push(clonePlayerState(server));
+    assert.ok(playerStatesEqual(pred.cur, server), `prediction equals the authority at cmd ${cmd.seq}`);
+  }
+  assert.equal(tacFrom, K + 1, 'the tactical sprint starts on the first SPRINT + TAC cmd, from a full pool');
+  // The edge: tacSprinting is down after the 140th tactical cmd, at STAMINA_TAC_END, and the sprint goes on.
+  assert.equal(tacTo - tacFrom + 1, 140, `it ran ${tacTo - tacFrom + 1} cmds`);
+  assert.ok(Math.abs(truth[tacTo - 1].stamina - MOVE.STAMINA_TAC_END) < 1e-9 && truth[tacTo - 1].sprinting, 'at the line, still sprinting');
+  assert.ok(truth[tacTo].sprinting && !truth[tacTo].tacSprinting && !truth[tacTo].winded, 'then a plain sprint');
+  // A snapshot acknowledging a cmd 10 before the edge, through the wire, disagreeing about x: the
+  // replay crosses the edge on the server's cmd and equals the straight run from that state.
+  const ack = tacTo - 10;
+  const sent = clonePlayerState(truth[ack - 1]);
+  assert.ok(sent.tacSprinting, 'acked inside the tactical sprint');
+  sent.x += 0.3;
+  const self = unpackPlayerState(JSON.parse(JSON.stringify(packPlayerState(sent))));
+  const expected = clonePlayerState(self);
+  let edge = 0;
+  for (let seq = ack + 1; seq <= N; seq++) {
+    const was = expected.tacSprinting;
+    stepPlayer(expected, pred.cmds[seq % CMD_RING], world, DT, resetSimOut(out));
+    if (was && !expected.tacSprinting) edge = seq;
+  }
+  assert.equal(edge, tacTo, 'the straight run from the server state crosses the edge on the same cmd');
+  assert.equal(pred.reconcile(self, ack, world), RECONCILE.CORRECTED);
+  assert.deepEqual(diffStateFields(pred.cur, expected), [], 'replay equals the straight run from the server state');
+  assert.ok(pred.cur.sprinting && !pred.cur.tacSprinting, 'the replay ends in the plain sprint');
+});
+
+test('reconcile: an auto-reload with the trigger held replays to the tick the server ran it', { skip: needSim }, () => {
+  const pred = createPrediction();
+  const start = createPlayerState(1);
+  start.team = TEAM.ALPHA;
+  const sp = mapDef.spawns.alpha[0];
+  // The Judge: a semi-auto with a 20-tick fire interval capped at AUTO_RELOAD_WAIT, so the window
+  // between the last shot and the reload it starts by itself (the trigger held) is 11 ticks wide.
+  resetForSpawn(start, sp.x, sp.y, sp.z, sp.yaw, { primary: 'judge', secondary: 'p9', tactical: 'flash' });
+  start.ammo[0] = 1;
+  pred.adopt(start);
+  const server = clonePlayerState(start);
+  const out = createSimOut();
+  const truth = [];
+  let shotAt = 0;
+  let reloadAt = 0;
+  const N = 140; // the ack below stays within CMD_RING (120) of the last cmd
+  for (let i = 0; i < N; i++) {
+    const cmd = pred.step(world, sp.yaw, 0, 1000 + i, i >= 20 ? BUTTON.FIRE : 0, 0, true);
+    stepPlayer(server, cmd, world, DT, resetSimOut(out));
+    if (out.fired) shotAt = cmd.seq;
+    if (out.reloadStart) reloadAt = cmd.seq;
+    truth.push(clonePlayerState(server));
+    assert.ok(playerStatesEqual(pred.cur, server), `prediction equals the authority at cmd ${cmd.seq}`);
+  }
+  assert.equal(shotAt, 21, 'the last round on the press');
+  assert.equal(reloadAt, shotAt + 11, 'the server starts the reload AUTO_RELOAD_WAIT after a round from rest, the trigger held');
+  // A snapshot acknowledging a cmd inside that window, through the wire, disagreeing about x: the
+  // replay starts the reload on the same tick as the server did.
+  const ack = shotAt + 8;
+  const sent = clonePlayerState(truth[ack - 1]);
+  assert.ok(sent.ammo[0] === 0 && sent.fireCooldown > 0, 'acked inside the fire interval');
+  sent.x += 0.3;
+  const self = unpackPlayerState(JSON.parse(JSON.stringify(packPlayerState(sent))));
+  const expected = clonePlayerState(self);
+  for (let seq = ack + 1; seq <= N; seq++) stepPlayer(expected, pred.cmds[seq % CMD_RING], world, DT, resetSimOut(out));
+  assert.equal(pred.reconcile(self, ack, world), RECONCILE.CORRECTED);
+  assert.deepEqual(diffStateFields(pred.cur, expected), [], 'replay equals the straight run from the server state');
+  for (const k of ['reloadPhase', 'reloadTimer', 'reloadInserted', 'fireCooldown']) assert.equal(pred.cur[k], server[k], `${k}: the reload replayed to the same tick as the server ran it`);
+  assert.deepEqual([pred.cur.ammo[0], pred.cur.reserve[0]], [server.ammo[0], server.reserve[0]]);
 });
 
 test('reconcile: a lean replays exactly', { skip: needSim }, () => {

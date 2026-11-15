@@ -32,7 +32,18 @@ const _u = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _pole = new THREE.Vector3();
+const _axis = new THREE.Vector3();
+const _last = new THREE.Vector3();
+const _side = new THREE.Vector3();
 const IDENT = new THREE.Quaternion();
+/**
+ * How fast the elbow may swing about the shoulder-wrist line (m/s): the pole of the arm IK follows
+ * the hand's rotation, and where it passes close to that line its plane turns fast (the Longbow's
+ * empty reload, leaning left, threw the elbow 14.6 cm in one frame). 1.8 m/s is 3 cm a 60 fps frame;
+ * slower swings are not touched. Only while a reload owns the arms (swingLimit): a throw or a melee
+ * swings the arm round outside, and held to this the elbow would cross the head.
+ */
+const ELBOW_SWING = 1.8;
 const ONE = new THREE.Vector3(1, 1, 1);
 
 const anchorRow = (name) => ANCHORS.find((row) => row[0] === name);
@@ -101,11 +112,19 @@ export class UpperBody {
     this.leanSpine = 0;
     this.leanHead = 0;
     this.headAt = new THREE.Vector3();
+    /** Each arm's elbow plane last frame (the IK pole across the reach, model space); `poleFresh` snaps both. */
+    this.poleL = new THREE.Vector3(-1, 0, 0);
+    this.poleR = new THREE.Vector3(1, 0, 0);
+    this.poleFresh = true;
+    /** The swing limit runs this frame: a reload owns the arms (and no throw, cook or melee does). */
+    this.swingLimit = false;
+    this.dt = 0.5;
   }
 
   reset() {
     this.sprintW = 0;
     this.switchW = 0;
+    this.poleFresh = true;
   }
 
   /**
@@ -118,6 +137,10 @@ export class UpperBody {
    */
   update(dt, S, pose, loco, g, weapon) {
     this.hold = holdOf(weapon?.def);
+    this.dt = dt;
+    // Only a reload (or its hand easing back) has its elbow swing limited: a throw, a cook or a
+    // melee swings the arm round outside, and the limit would hold the elbow across the head.
+    this.swingLimit = (g.reloadW > 0.01 || g.releaseT >= 0) && !(g.throwT >= 0 || g.cook > 0.05 || g.meleeT >= 0);
     this.cyc = loco.phase * Math.PI * 2;
     this.run = loco.run;
     const sprintTarget = S.sprint > 0.5 && loco.run > 0.5 && !g.busy && S.air < 0.5 ? 1 : 0;
@@ -142,6 +165,7 @@ export class UpperBody {
     this.freeHands(pose, g);
     this.solveArm(pose, 1, this.wristR, this.handQR);
     this.solveArm(pose, -1, this.wristL, this.handQL);
+    this.poleFresh = false;
     this.placeWeapon(pose, weapon);
   }
 
@@ -487,6 +511,7 @@ export class UpperBody {
     _pole.x = (_pole.x / len) * 0.55 + _w.x;
     _pole.y = (_pole.y / len) * 0.55 + _w.y;
     _pole.z = (_pole.z / len) * 0.55 + _w.z;
+    this.limitSwing(pose.mp[upper], wrist, right ? this.poleR : this.poleL);
     solveLimb(pose, upper, elbow, lower, hand, wrist, _pole, true);
     // Half of the hand's twist about the forearm goes into the forearm itself.
     pose.mq[hand].copy(handQ);
@@ -500,6 +525,48 @@ export class UpperBody {
     pose.toLocal(elbow);
     pose.toLocal(lower);
     pose.toLocal(hand);
+  }
+
+  /**
+   * The elbow's plane (the pole `_pole` taken across the shoulder-wrist line) turns toward where
+   * it wants to be no faster than ELBOW_SWING carries the elbow; `last` is that arm's plane of the
+   * last frame and becomes this frame's. `_pole` leaves as the unit pole solveLimb is given.
+   */
+  limitSwing(shoulder, wrist, last) {
+    const ax = wrist.x - shoulder.x;
+    const ay = wrist.y - shoulder.y;
+    const az = wrist.z - shoulder.z;
+    const d = Math.sqrt(ax * ax + ay * ay + az * az);
+    if (d < 1e-5) return;
+    _axis.set(ax / d, ay / d, az / d);
+    _pole.addScaledVector(_axis, -_axis.dot(_pole));
+    const pl = _pole.length();
+    // (Along the reach line the pole means nothing: solveLimb picks its own.)
+    if (pl < 1e-6) return;
+    _pole.multiplyScalar(1 / pl);
+    if (!this.poleFresh && this.swingLimit) {
+      _last.copy(last).addScaledVector(_axis, -_axis.dot(last));
+      const ll = _last.length();
+      if (ll > 1e-6) {
+        _last.multiplyScalar(1 / ll);
+        const c = _last.dot(_pole);
+        const turn = Math.acos(c > 1 ? 1 : c < -1 ? -1 : c);
+        // The elbow sits `bend` off the reach line (solveLimb's triangle): a turn of the plane moves it bend × turn.
+        const u = LEN.upperArm;
+        const l = LEN.lowerArm;
+        const dc = d > (u + l) * 0.998 ? (u + l) * 0.998 : d < u - l + 0.02 ? u - l + 0.02 : d;
+        const along = (u * u - l * l + dc * dc) / (2 * dc);
+        const bend = Math.sqrt(Math.max(0, u * u - along * along));
+        const most = (ELBOW_SWING * this.dt) / (bend > 0.02 ? bend : 0.02);
+        if (turn > most) {
+          // Rotate last frame's plane toward this one's about the reach line, by `most`.
+          _side.crossVectors(_axis, _last);
+          const toward = _side.dot(_pole) < 0 ? -Math.sin(most) : Math.sin(most);
+          _pole.copy(_last).multiplyScalar(Math.cos(most)).addScaledVector(_side, toward);
+        }
+      }
+    }
+    last.copy(_pole);
   }
 
   /** The weapon's local transform under `handR` makes up the difference between the hand and (G, Qw). */

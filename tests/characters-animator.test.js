@@ -10,7 +10,8 @@ import { leanOffset } from '../shared/pose.js';
 import { rayVsPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { WEAPONS, WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
-import { WIND_MIN, EVENT_LEAD, Gestures, POUCH } from '../client/src/models/character/gestures.js';
+import { RELOAD_SPLIT_HOLD, DEATH_BLEND } from '../client/src/models/character/animator.js';
+import { WIND_MIN, EVENT_LEAD, Gestures, POUCH, RELOAD_RELEASE } from '../client/src/models/character/gestures.js';
 // The audio's beats, for the cross-check only (client modules may not import each other: CONTRACT I4).
 import { reloadTimeline } from '../client/src/audio/mix.js';
 import { cylinderBeats } from '../client/src/view/reloadsHand.js';
@@ -20,8 +21,8 @@ import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { soldierGeometry, soldierStats } from '../client/src/models/character/soldierMesh.js';
 import { B, BONE_NAMES, BONE_COUNT, FOOT } from '../client/src/models/character/rig.js';
 import { strideFor } from '../client/src/models/character/gait.js';
-import { DEATH_VARIANTS } from '../client/src/models/character/death.js';
-import { ANG, BASIS, BLEND, quatYXZ, quatZXY, quatFromBasis, slerpBy } from '../client/src/models/character/pose.js';
+import { DEATH_VARIANTS, Death } from '../client/src/models/character/death.js';
+import { ANG, BASIS, BLEND, quatYXZ, quatZXY, quatFromBasis, slerpBy, Pose, smooth } from '../client/src/models/character/pose.js';
 
 const DT = 1 / 60;
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
@@ -582,6 +583,71 @@ test('continuity: no joint jumps through any change of stance', () => {
   s.dispose();
 });
 
+// The joint blend between two poses (animator.js updateDead): at die() the living pose is frozen,
+// and every bone's local rotation goes from it to the fall's own pose along the slerp, smooth(t /
+// DEATH_BLEND) of the way (the pelvis along the line), so nothing pops on the first dead frame and
+// the fall alone shows from DEATH_BLEND on. The reference fall is an independent Death fed the same
+// random numbers ('side' draws none before its start; the hit comes from the side it falls to, so
+// the root takes no extra turn).
+test('death blend: every joint leaves the living pose along the slerp to the fall, smooth(t / DEATH_BLEND) of the way: no pop on the first frame, the fall alone after', () => {
+  for (const mirror of [false, true]) {
+    const name = `side${mirror ? ' (mirrored)' : ''}`;
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+    // Running and aiming: a pose far from the start of the fall.
+    const view = makeView({ vz: -MOVE.WALK_SPEED, flags: BASE | PFLAG.ADS });
+    run(s, view, 0.7);
+    const P = s.animator.pose;
+    const from = new Pose();
+    from.copy(P);
+    s.object.updateMatrixWorld(true);
+    const prev = s.bones.map((b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld));
+    let seed = 7;
+    const rng = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    const random = Math.random;
+    Math.random = rng;
+    try {
+      s.animator.die(mirror ? -1 : 1, 0, false, { variant: 'side', mirror });
+    } finally {
+      Math.random = random;
+    }
+    seed = 7;
+    const ref = new Death();
+    const refPose = new Pose();
+    ref.start('side', mirror, rng, from, false);
+    const want = new THREE.Quaternion();
+    const wantPelvis = new THREE.Vector3();
+    const p = new THREE.Vector3();
+    let t = 0;
+    let off = 0;
+    let first = 0;
+    let step = 0;
+    for (let f = 0; f < Math.round(0.5 / DT); f++) {
+      run(s, view, DT);
+      t += DT;
+      ref.update(DT, refPose);
+      const w = t >= DEATH_BLEND ? 1 : smooth(t / DEATH_BLEND);
+      for (let i = 0; i < BONE_COUNT; i++) {
+        want.copy(from.lq[i]).slerp(refPose.lq[i], w);
+        off = Math.max(off, P.lq[i].angleTo(want));
+      }
+      wantPelvis.lerpVectors(from.pelvis, refPose.pelvis, w);
+      off = Math.max(off, P.pelvis.distanceTo(wantPelvis));
+      // (Frame to frame only while the blend runs: after it the fall's own keys move the body.)
+      for (let i = 0; i < BONE_COUNT; i++) {
+        p.setFromMatrixPosition(s.bones[i].matrixWorld);
+        const d = p.distanceTo(prev[i]);
+        if (f === 0) first = Math.max(first, d);
+        if (t <= DEATH_BLEND + DT) step = Math.max(step, d);
+        prev[i].copy(p);
+      }
+    }
+    assert.ok(off < 1e-5, `${name}: a joint is ${off.toExponential(2)} off the blend of the living pose and the fall`);
+    assert.ok(first < 0.03, `${name}: a joint jumps ${(first * 100).toFixed(1)} cm on the first dead frame`);
+    assert.ok(step < 0.15, `${name}: a joint moves ${(step * 100).toFixed(1)} cm in one frame of the blend`);
+    s.dispose();
+  }
+});
+
 test('a soldier that appears crouched and still is already down on one knee', () => {
   const s = createSoldier(env, { team: TEAM.BRAVO, weaponId: 'kr7' });
   const view = makeView({ flags: BASE | PFLAG.CROUCHED });
@@ -1011,47 +1077,338 @@ test('lean: the head rolls 11 degrees into the lean; the barrel stays on the vie
   }
 });
 
-test('lean while reloading: the hands still reach the gun, nothing jumps, the well is met on A as upright', () => {
+/** Seconds a third-person reload runs: the timed styles end at T; the shotgun loads a full tube and pumps on empty. */
+function reloadSpan(def, empty) {
+  if (def.reloadType === 'shell') return def.reloadStartTime + def.magSize * def.shellTime + (empty ? def.reloadEndEmptyTime : def.reloadEndTime);
+  return empty ? def.reloadEmptyTime : def.reloadTime;
+}
+
+test('lean while reloading: the hands still reach the gun, no elbow swings, the well is met on A as upright', () => {
   // Lean (spine and head roll, hip shift) and the reload (posture, keyed hands, the revolver's
-  // tilt) both drive the upper body; leaning either way must not stretch an arm past its reach,
-  // move a hand or an elbow more than the continuity bound in a frame, or move the hand at the
-  // insert tick off the spot it reaches upright.
-  const cases = [['kr7', true], ['judge', false], ['bulwark', false], ['longbow', true], ['p9', true]];
-  for (const [id, empty] of cases) {
-    const def = WEAPONS[id];
-    const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
-    const T = empty ? def.reloadEmptyTime : def.reloadTime;
-    const seen = {};
-    for (const lean of [0, 1, -1]) {
-      const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
-      run(s, makeView({ weaponId: id, lean }), 0.6);
-      s.animator.reload(empty);
-      const P = s.animator.pose;
-      const joints = [B.HAND_L, B.HAND_R, B.LOARM_L, B.LOARM_R];
-      const prev = joints.map((j) => P.mp[j].clone());
-      let jump = 0;
-      let reach = 0;
-      let atA = null;
-      let t = 0;
-      run(s, makeView({ weaponId: id, lean, flags: BASE | PFLAG.RELOADING }), T + 0.4, () => {
-        t += DT;
-        joints.forEach((j, k) => {
-          const p = P.mp[j];
-          assert.ok(Number.isFinite(p.x + p.y + p.z), `${id} lean ${lean}: ${BONE_NAMES[j]} finite`);
-          jump = Math.max(jump, p.distanceTo(prev[k]));
+  // tilt) both drive the upper body. For every gun, tactical and empty, upright and leaning either
+  // way: no elbow moves more than 6 cm in a 60 fps frame (the arm IK's pole is what swung it: the
+  // Longbow's empty reload leaning left threw the left elbow 14.6 cm in one frame), no hand more
+  // than the continuity bound, no arm stretches past its reach (or past its upright reach), and
+  // the support hand on the insert tick sits on the gun where it does upright.
+  const ELBOW_STEP = 0.06;
+  const guns = WEAPON_IDS.filter((id) => WEAPONS[id].magSize > 0);
+  assert.equal(guns.length, 8, 'every gun');
+  for (const id of guns) {
+    for (const empty of [false, true]) {
+      const def = WEAPONS[id];
+      const shell = def.reloadType === 'shell';
+      const A = shell ? -1 : empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+      const T = reloadSpan(def, empty);
+      const seen = {};
+      for (const lean of [0, 1, -1]) {
+        const name = `${id} ${empty ? 'empty' : 'tactical'} lean ${lean}`;
+        const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
+        run(s, makeView({ weaponId: id, lean }), 0.6);
+        s.animator.reload(empty);
+        const P = s.animator.pose;
+        const hands = [B.HAND_L, B.HAND_R];
+        const elbows = [B.LOARM_L, B.LOARM_R];
+        const prevHand = hands.map((j) => P.mp[j].clone());
+        const prevElbow = elbows.map((j) => P.mp[j].clone());
+        let hand = 0;
+        let elbow = 0;
+        let elbowAt = '';
+        let reach = 0;
+        let atA = null;
+        let t = 0;
+        const step = (joints, prev, k) => {
+          const p = P.mp[joints[k]];
+          assert.ok(Number.isFinite(p.x + p.y + p.z), `${name}: ${BONE_NAMES[joints[k]]} finite`);
+          const d = p.distanceTo(prev[k]);
           prev[k].copy(p);
-        });
-        reach = Math.max(reach, P.mp[B.HAND_L].distanceTo(P.mp[B.UPARM_L]), P.mp[B.HAND_R].distanceTo(P.mp[B.UPARM_R]));
-        if (!atA && t >= A) atA = heldWeapon(s).worldToLocal(worldPoint(s.bones[B.HAND_L], 0.014, -0.072, 0.004));
-      });
-      seen[lean] = { jump, reach, atA };
-      s.dispose();
-    }
-    for (const lean of [1, -1]) {
-      const name = `${id} ${empty ? 'empty' : 'tactical'} lean ${lean}`;
-      assert.ok(seen[lean].reach <= Math.max(0.545, seen[0].reach + 0.01), `${name}: an arm reaches ${seen[lean].reach.toFixed(3)} m (upright ${seen[0].reach.toFixed(3)})`);
-      assert.ok(seen[lean].jump < 0.2, `${name}: a hand or elbow moves ${(seen[lean].jump * 100).toFixed(1)} cm in a frame`);
-      assert.ok(seen[lean].atA.distanceTo(seen[0].atA) < 0.01, `${name}: the support hand on A is ${(seen[lean].atA.distanceTo(seen[0].atA) * 100).toFixed(1)} cm off its upright spot on the gun`);
+          return d;
+        };
+        // The reload flag for the whole reload, then the view without it (a shotgun's loop ends on that).
+        const each = () => {
+          t += DT;
+          for (let k = 0; k < 2; k++) {
+            hand = Math.max(hand, step(hands, prevHand, k));
+            const d = step(elbows, prevElbow, k);
+            if (d > elbow) {
+              elbow = d;
+              elbowAt = `${BONE_NAMES[elbows[k]]} at ${t.toFixed(3)} s`;
+            }
+          }
+          reach = Math.max(reach, P.mp[B.HAND_L].distanceTo(P.mp[B.UPARM_L]), P.mp[B.HAND_R].distanceTo(P.mp[B.UPARM_R]));
+          if (A >= 0 && !atA && t >= A) atA = heldWeapon(s).worldToLocal(worldPoint(s.bones[B.HAND_L], 0.014, -0.072, 0.004));
+        };
+        run(s, makeView({ weaponId: id, lean, flags: BASE | PFLAG.RELOADING }), T, each);
+        // A second past the reload: the hand eases back and the posture lets go, and the elbow
+        // limit hands back to the plain pole (upperBody swingLimit) with no swing of its own.
+        run(s, makeView({ weaponId: id, lean }), 1.0, each);
+        assert.ok(elbow < ELBOW_STEP, `${name}: an elbow moves ${(elbow * 100).toFixed(1)} cm in one frame (${elbowAt})`);
+        assert.ok(hand < 0.2, `${name}: a hand moves ${(hand * 100).toFixed(1)} cm in one frame`);
+        seen[lean] = { reach, atA };
+        s.dispose();
+      }
+      for (const lean of [1, -1]) {
+        const name = `${id} ${empty ? 'empty' : 'tactical'} lean ${lean}`;
+        assert.ok(seen[lean].reach <= Math.max(0.545, seen[0].reach + 0.01), `${name}: an arm reaches ${seen[lean].reach.toFixed(3)} m (upright ${seen[0].reach.toFixed(3)})`);
+        if (A >= 0) assert.ok(seen[lean].atA.distanceTo(seen[0].atA) < 0.01, `${name}: the support hand on A is ${(seen[lean].atA.distanceTo(seen[0].atA) * 100).toFixed(1)} cm off its upright spot on the gun`);
+      }
     }
   }
+});
+
+test('lean while reloading at 144 fps: no elbow moves faster than 3.6 m/s (the 6 cm a 60 fps frame), so the limit is a speed, not a step per frame', () => {
+  const step = 1 / 144;
+  const ELBOW_SPEED = 3.6;
+  const steps = (s, view, seconds, each) => {
+    for (let i = 0, n = Math.round(seconds / step); i < n; i++) {
+      s.animator.setPose(view);
+      s.animator.update(step);
+      each?.();
+    }
+  };
+  for (const id of WEAPON_IDS.filter((w) => WEAPONS[w].magSize > 0)) {
+    for (const empty of [false, true]) {
+      for (const lean of [0, 1, -1]) {
+        const name = `${id} ${empty ? 'empty' : 'tactical'} lean ${lean}`;
+        const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
+        steps(s, makeView({ weaponId: id, lean }), 0.6);
+        s.animator.reload(empty);
+        const P = s.animator.pose;
+        const elbows = [B.LOARM_L, B.LOARM_R];
+        const prev = elbows.map((j) => P.mp[j].clone());
+        let fastest = 0;
+        const each = () =>
+          elbows.forEach((j, k) => {
+            fastest = Math.max(fastest, P.mp[j].distanceTo(prev[k]) / step);
+            prev[k].copy(P.mp[j]);
+          });
+        steps(s, makeView({ weaponId: id, lean, flags: BASE | PFLAG.RELOADING }), reloadSpan(WEAPONS[id], empty), each);
+        steps(s, makeView({ weaponId: id, lean }), 1.0, each);
+        assert.ok(fastest < ELBOW_SPEED, `${name}: an elbow moves at ${fastest.toFixed(2)} m/s`);
+        s.dispose();
+      }
+    }
+  }
+});
+
+test('throws, a cook and the quick melee keep both elbows clear of the head: the elbow swing limit belongs to reloads only', () => {
+  // The limit on how fast an elbow's plane turns (upperBody.limitSwing) smooths a reload. On a
+  // throw it kept the left elbow on the midline at head height for about four frames (6.8 cm from
+  // the head joint on a kr7 throw, 10.1 cm on a p9 cook and throw); without it the arm swings round
+  // outside as before (27.2 cm, 18.8 cm).
+  const once = (s, k) => (s[k] ? false : (s[k] = true));
+  const cases = [
+    ['throw (kr7)', 'kr7', 1.2, (s, v, t) => {
+      v.flags = BASE | (t < 0.3 ? PFLAG.EQUIP : 0);
+      if (t >= 0.3 && once(s, 'thrown')) s.animator.throwEquip('frag');
+    }],
+    ['cook and throw (p9)', 'p9', 1.6, (s, v, t) => {
+      v.flags = BASE | (t < 0.8 ? PFLAG.EQUIP : 0);
+      if (t >= 0.8 && once(s, 'thrown')) s.animator.throwEquip('frag');
+    }],
+    ['throw that cuts a reload (kr7)', 'kr7', 1.6, (s, v, t) => {
+      if (once(s, 'reload')) s.animator.reload(false);
+      v.flags = BASE | (t < 0.4 ? PFLAG.RELOADING : t < 0.7 ? PFLAG.EQUIP : 0);
+      if (t >= 0.7 && once(s, 'thrown')) s.animator.throwEquip('frag');
+    }],
+    ['quick melee (kr7)', 'kr7', 1.2, (s, v, t) => {
+      v.flags = BASE | (t < 0.6 ? PFLAG.MELEE : 0);
+      if (t >= 0.1 && once(s, 'struck')) s.animator.melee(MELEE_KIND.QUICK);
+    }],
+  ];
+  for (const [name, id, seconds, script] of cases) {
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
+    const view = makeView({ weaponId: id });
+    run(s, view, 0.6);
+    const P = s.animator.pose;
+    let near = Infinity;
+    let at = 0;
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      script(s, view, i * DT);
+      run(s, view, DT);
+      for (const j of [B.LOARM_L, B.LOARM_R]) {
+        const d = P.mp[j].distanceTo(P.mp[B.HEAD]);
+        if (d < near) {
+          near = d;
+          at = i * DT;
+        }
+      }
+    }
+    assert.ok(near >= 0.15, `${name}: an elbow comes ${(near * 100).toFixed(1)} cm from the head at ${at.toFixed(2)} s`);
+    s.dispose();
+  }
+});
+
+// ---- the reload read at range: lod 1's magazine as a mesh of its own while a reload runs ----------
+const realModels = await (async () => {
+  try {
+    const mod = await import('../client/src/models/weapons/index.js');
+    const models = mod.createWeaponModels({ prewarm: false });
+    await models.init({ materials: null, debug: { reportError() {} } });
+    return models;
+  } catch {
+    return null;
+  }
+})();
+const realEnv = realModels && { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack({ weaponModels: realModels }) };
+
+/** What a soldier's held weapon costs now: meshes drawn, and of those the shadow casters. */
+function weaponDraws(s) {
+  let calls = 0;
+  let casters = 0;
+  s.animator.getWeaponObject().traverseVisible((o) => {
+    if (!o.isMesh) return;
+    calls++;
+    if (o.castShadow) casters++;
+  });
+  return { calls, casters };
+}
+
+test('third-person reload at range (real lod 1 models): the magazine leaves the gun as a mesh of its own, one draw call more and no more shadow casters, only while a reload runs and RELOAD_SPLIT_HOLD after', { skip: realModels ? false : 'weapon models do not load under Node' }, () => {
+  for (const id of WEAPON_IDS) {
+    const def = WEAPONS[id];
+    const magazine = def.parts.includes('mag');
+    for (const empty of [false, true]) {
+      const name = `${id} ${empty ? 'empty' : 'tactical'}`;
+      const s = createSoldier(realEnv, { team: TEAM.ALPHA, lod: 1, weaponId: id });
+      run(s, makeView({ weaponId: id }), 0.5);
+      const rest = weaponDraws(s);
+      assert.ok(rest.calls <= 2, `${name}: ${rest.calls} draw calls at rest`);
+      const mag = s.animator.getWeaponObject().userData.parts.mag;
+      const magRest = mag ? mag.position.clone() : null;
+      const T = reloadSpan(def, empty);
+      const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+      s.animator.reload(empty);
+      let most = rest.calls;
+      let mostCasters = rest.casters;
+      let away = 0;
+      let t = 0;
+      const each = () => {
+        t += DT;
+        const d = weaponDraws(s);
+        most = Math.max(most, d.calls);
+        mostCasters = Math.max(mostCasters, d.casters);
+        // The magazine mesh is drawn away from the well (the hand pulls it 15 cm down by 0.28 A).
+        if (magazine && t < A && mag.visible && mag.children.some((o) => o.isMesh && o.visible)) away = Math.max(away, mag.position.distanceTo(magRest));
+      };
+      run(s, makeView({ weaponId: id, flags: BASE | PFLAG.RELOADING }), T, each);
+      if (magazine) {
+        assert.equal(most, rest.calls + 1, `${name}: ${most} draw calls while reloading against ${rest.calls} at rest`);
+        assert.ok(away > 0.1, `${name}: the magazine mesh is drawn at most ${(away * 100).toFixed(1)} cm out of the well`);
+      } else assert.equal(most, rest.calls, `${name}: ${most} draw calls while reloading against ${rest.calls} (its props hang on the hand, not the gun)`);
+      assert.equal(mostCasters, rest.casters, `${name}: ${mostCasters} shadow casters while reloading against ${rest.casters}`);
+      // Held RELOAD_SPLIT_HOLD after the reload (a reload straight after does not flicker), then the whole model.
+      run(s, makeView({ weaponId: id }), RELOAD_SPLIT_HOLD - 0.1);
+      if (magazine) assert.equal(weaponDraws(s).calls, rest.calls + 1, `${name}: still split just after the reload`);
+      run(s, makeView({ weaponId: id }), 0.2);
+      assert.deepEqual(weaponDraws(s), rest, `${name}: the whole model again after the hold`);
+      s.dispose();
+    }
+  }
+});
+
+test('third-person reload cancelled part way (real lod 1 models): the magazine rides home with the hand, drawn all the way, never more than 6 cm a frame', { skip: realModels ? false : 'weapon models do not load under Node' }, () => {
+  // The sim cancels a magazine reload on a switch (its holster keeps the old gun up a moment).
+  // The support hand eases back over RELOAD_RELEASE; the magazine used to drop into the well in
+  // one frame (the bulwark's box from hidden at the hip to shown in the gun, 40.6 cm).
+  for (const id of ['kr7', 'p9', 'bulwark']) {
+    const def = WEAPONS[id];
+    const A = def.reloadAmmoAt;
+    const s = createSoldier(realEnv, { team: TEAM.ALPHA, lod: 1, weaponId: id });
+    run(s, makeView({ weaponId: id }), 0.5);
+    const mag = s.animator.getWeaponObject().userData.parts.mag;
+    const drawn = () => mag.visible && mag.children.some((o) => o.isMesh && o.visible);
+    const rest = mag.position.clone();
+    s.animator.reload(false);
+    run(s, makeView({ weaponId: id, flags: BASE | PFLAG.RELOADING }), 0.6 * A);
+    const prev = mag.position.clone();
+    let step = 0;
+    let hidden = 0;
+    let frames = 0;
+    run(s, makeView({ weaponId: id }), RELOAD_RELEASE + 0.2, () => {
+      step = Math.max(step, mag.position.distanceTo(prev));
+      prev.copy(mag.position);
+      if (frames++ * DT < RELOAD_RELEASE && !drawn()) hidden++;
+    });
+    assert.ok(step < 0.06, `${id}: the magazine moves ${(step * 100).toFixed(1)} cm in one frame after the cancel`);
+    assert.equal(hidden, 0, `${id}: the magazine is not drawn for ${hidden} frames on its way home`);
+    // (By then the split's hold is over: the whole model draws the magazine again.)
+    assert.ok(mag.position.distanceTo(rest) < 1e-9, `${id}: home at the end`);
+    s.dispose();
+  }
+});
+
+test('third-person shotgun (real lod 1): a shot that cuts the shell loop racks the pump only once the support hand is back on it, and still racks it', { skip: realModels ? false : 'weapon models do not load under Node' }, () => {
+  // The hand eases back from the belt over RELOAD_RELEASE; the pump used to start 0.15 s after the
+  // shot with the hand still 59 cm away. About 9-13 cm is the hand's resting offset from gripL.
+  const s = createSoldier(realEnv, { team: TEAM.ALPHA, lod: 1, weaponId: 'hammer' });
+  run(s, makeView({ weaponId: 'hammer' }), 0.5);
+  const w = s.animator.getWeaponObject();
+  const pump = w.userData.parts.pump;
+  const pumpRest = pump.position.clone();
+  const grip = w.userData.anchors.gripL;
+  const P = s.animator.pose;
+  s.animator.reload(false);
+  run(s, makeView({ weaponId: 'hammer', flags: BASE | PFLAG.RELOADING }), 1.3);
+  s.animator.fire();
+  const hand = new THREE.Vector3();
+  const at = new THREE.Vector3();
+  const prev = [P.mp[B.LOARM_L].clone(), P.mp[B.LOARM_R].clone()];
+  let worst = 0;
+  let travel = 0;
+  let elbow = 0;
+  run(s, makeView({ weaponId: 'hammer', flags: BASE | PFLAG.FIRING }), 1.2, () => {
+    const moved = pump.position.distanceTo(pumpRest);
+    travel = Math.max(travel, moved);
+    if (moved > 0.01) worst = Math.max(worst, s.bones[B.HAND_L].getWorldPosition(hand).distanceTo(grip.getWorldPosition(at)));
+    [B.LOARM_L, B.LOARM_R].forEach((j, k) => {
+      elbow = Math.max(elbow, P.mp[j].distanceTo(prev[k]));
+      prev[k].copy(P.mp[j]);
+    });
+  });
+  assert.ok(travel > 0.08, `the pump racks (${(travel * 100).toFixed(1)} cm)`);
+  assert.ok(worst < 0.15, `the pump moves with the support hand ${(worst * 100).toFixed(1)} cm off its grip`);
+  assert.ok(elbow < 0.06, `an elbow moves ${(elbow * 100).toFixed(1)} cm in one frame`);
+  s.dispose();
+});
+
+test('third-person reload split: back-to-back reloads switch once each way; a weapon switch or a death goes back to the whole model', { skip: realModels ? false : 'weapon models do not load under Node' }, () => {
+  const def = WEAPONS.kr7;
+  const s = createSoldier(realEnv, { team: TEAM.BRAVO, lod: 1, weaponId: 'kr7' });
+  run(s, makeView(), 0.5);
+  // (The draw count also dips while the magazine is in the pouch: watch the whole model itself.)
+  const whole = () => {
+    let shown = false;
+    s.animator.getWeaponObject().traverse((o) => {
+      if (o.isMesh && o.userData.reloadWhole && o.visible) shown = true;
+    });
+    return shown;
+  };
+  let last = whole();
+  let flips = 0;
+  const watch = () => {
+    const now = whole();
+    if (now !== last) flips++;
+    last = now;
+  };
+  for (let k = 0; k < 2; k++) {
+    s.animator.reload(false);
+    run(s, makeView({ flags: BASE | PFLAG.RELOADING }), def.reloadTime, watch);
+    run(s, makeView(), RELOAD_SPLIT_HOLD * 0.5, watch);
+  }
+  run(s, makeView(), RELOAD_SPLIT_HOLD + 0.1, watch);
+  assert.equal(flips, 2, `the whole model was swapped ${flips} times over two reloads in a row`);
+  // A switch mid-reload: the new gun comes up whole.
+  s.animator.reload(false);
+  run(s, makeView({ flags: BASE | PFLAG.RELOADING }), 0.4);
+  assert.equal(weaponDraws(s).calls, 3);
+  run(s, makeView({ weaponId: 'vesper', flags: BASE | PFLAG.SWITCHING }), 0.1);
+  assert.equal(weaponDraws(s).calls, 2, 'the vesper comes up whole');
+  // A death mid-reload: the dropped gun is whole.
+  s.animator.reload(false);
+  run(s, makeView({ weaponId: 'vesper', flags: BASE | PFLAG.RELOADING }), 0.4);
+  assert.equal(weaponDraws(s).calls, 3);
+  s.animator.die(0, 1, false, { variant: 'back' });
+  run(s, makeView({ weaponId: 'vesper' }), 0.2);
+  assert.equal(weaponDraws(s).calls, 2, 'the dropped gun is whole');
+  s.dispose();
 });

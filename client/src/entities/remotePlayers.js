@@ -6,7 +6,8 @@
 
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
-import { PFLAG, MOVE, STEP_KIND_NAMES, STEP_KIND } from '../../../shared/constants.js';
+import { PFLAG, STEP_KIND_NAMES, STEP_KIND } from '../../../shared/constants.js';
+import { isHardLanding } from '../../../shared/ballistics.js';
 import { SURFACE_IDS } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 
@@ -155,7 +156,7 @@ export function createRemotePlayers(env) {
         landEv.y = view.y;
         landEv.z = view.z;
         landEv.speed = e.fall;
-        landEv.hard = e.fall > MOVE.HARD_LANDING_SPEED;
+        landEv.hard = isHardLanding(e.fall);
         landEv.surface = surfaceAt(view.x, view.y, view.z);
         ctx.events.emit(EV.LAND, landEv);
       }

@@ -3,7 +3,7 @@
 // what the rewards column says when no progress comes (Review Focus 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TIMING, SKIP_GRACE_MS, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, factorNote, createSkipGate, sequenceFrame } from '../client/src/ui/shell/rewardTimeline.js';
+import { TIMING, SKIP_GRACE_MS, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, againWords, factorNote, createSkipGate, sequenceFrame } from '../client/src/ui/shell/rewardTimeline.js';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
 import { levelInfo } from '../shared/progression.js';
 
@@ -169,6 +169,32 @@ test('requeue: press twice sends once; cancel while counting is consumed and not
   assert.equal(c.cancel(), false);
   assert.equal(c.press(5), true);
   assert.equal(c.press(6), false);
+});
+
+test('againWords (L1): after a Cancel the label says what a press does: PLAY AGAIN like everyone while the room is on the end screen, JOIN MATCH once it plays a match this player sits out', () => {
+  const w = { label: '', sub: '' };
+  const words = (role, state, { ready = false, refused = false, left = 0, sittingOut = false } = {}) => {
+    againWords(w, role, state, ready, refused, left, sittingOut);
+    return [w.label, w.sub];
+  };
+  const everyone = words('public', 'idle');
+  assert.deepEqual(everyone, ['Play again', 'Same room, next map']);
+  // Cancelled on the end screen: a press is a PLAY AGAIN (it moves the whole public room on).
+  const [label, sub] = words('public', 'cancelled');
+  assert.equal(label, everyone[0], 'the same label as everyone else');
+  assert.notEqual(label, 'Join next match');
+  assert.match(sub, /sit the next one out/, 'and the sub-line says the Cancel stands until then');
+  // The room moved on without them: a press seats them in that match.
+  assert.equal(words('public', 'cancelled', { sittingOut: true })[0], 'Join match');
+  assert.equal(words('public', 'idle', { sittingOut: true })[0], 'Join match');
+  assert.deepEqual(words('public', 'sent', { sittingOut: true }), ['Joining', 'The next match is loading'], 'sent: joining');
+  // The other states keep their words.
+  assert.deepEqual(words('public', 'counting', { left: 4200 }), ['Play again', 'Next match in 5']);
+  assert.deepEqual(words('host', 'sent'), ['Starting', 'The next match is loading']);
+  assert.deepEqual(words('host', 'idle', { refused: true }), ['Play again', "Couldn't start. Try again."]);
+  assert.deepEqual(words('host', 'idle'), ['Play again', 'Start the next match']);
+  assert.deepEqual(words('member', 'idle'), ['Ready up', 'Tell the host you are in']);
+  assert.deepEqual(words('member', 'idle', { ready: true }), ['Ready', 'Ready, waiting for the host']);
 });
 
 test('factorNote: the bots-only note follows xpFactor (an exempt first match has botsOnly but xpFactor 1); an older server without xpFactor falls back to botsOnly', () => {
