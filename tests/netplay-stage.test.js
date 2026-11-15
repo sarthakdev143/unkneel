@@ -313,17 +313,21 @@ test('stage: show takes the map\'s shot, lights, focus and layout once the room\
   assert.ok(near(h.calls.shots.at(-1).fov, 36));
   assert.ok(near(h.characters.built[0].log.poses.at(-1).x, slotWorld(TEST_STAGES.testmap.podium.origin, LAYOUTS.podium3.slots[0]).x), '#1 front centre of the podium');
   assert.equal(h.characters.built.length, 4, 'the same bodies');
-  // The world goes away (a reload): the stage leaves with it and comes back on the new world.
+  // The world goes away (a reload): the stage leaves with it (the camera holds its shot through the
+  // load) and comes back on the new world, cut to rather than eased.
+  const podiumShot = h.calls.shots.at(-1);
   h.app.mapId = null;
   h.frame();
   assert.equal(h.stage.isShown(), false);
   assert.deepEqual(h.stage.anchors([]), []);
-  assert.equal(h.calls.shots.at(-1), null);
+  assert.equal(h.calls.shots.at(-1), podiumShot, 'the shot holds while the world loads');
   assert.equal(h.calls.lights.at(-1), null);
   assert.equal(h.calls.focus.at(-1), null);
   h.app.mapId = 'testmap';
   h.frame();
   assert.equal(h.stage.isShown(), true);
+  assert.equal(h.calls.shots.at(-2), null, 'a cut to the new world\'s shot');
+  assert.ok(near(h.calls.shots.at(-1).fov, 36));
   // A match starts: the stage is dropped, not just hidden.
   h.app.state = 'loading';
   h.events.emit(EV.APP_STATE, { state: 'loading', prev: 'lobby' });
@@ -348,6 +352,61 @@ test('stage: show takes the map\'s shot, lights, focus and layout once the room\
   h.stage.show('podium', ROSTER);
   h.frame(2);
   assert.equal(h.stage.isShown(), false);
+});
+
+test('stage: a host\'s new pick keeps the lineup up until the new world replaces the old one; the shot holds through the load, then cuts to the new stage', async () => {
+  const h = setup();
+  h.stage.show('lobby', ROSTER);
+  h.frame();
+  await flush();
+  h.frame(4);
+  const lineupShot = h.calls.shots.at(-1);
+  assert.ok(lineupShot);
+  const mark = h.calls.shots.length;
+  const sameShot = (s) => !!s && ['x', 'y', 'z', 'yaw', 'pitch', 'fov'].every((k) => s[k] === lineupShot[k]);
+  // The host picks othermap: the room says so at once (and the lobby shows its lineup again);
+  // the world is still testmap through the backdrop's debounce and loadMap.
+  h.g.room.settings.mapId = 'othermap';
+  h.stage.show('lobby', ROSTER.map((p) => ({ ...p })));
+  h.frame(5);
+  assert.equal(h.stage.isShown(), true, 'the stage stays while its world is loaded');
+  assert.equal(h.stage.anchors([]).length, 4);
+  assert.equal(h.characters.disposed, 0, 'no body dropped and rebuilt');
+  assert.ok(h.calls.shots.slice(mark).every(sameShot), 'no flyover over the old map: the lineup\'s shot, never null');
+  assert.equal(h.calls.focus.at(-1), TEST_STAGES.testmap.focus);
+  // The backdrop build starts: the old world is unloaded.
+  h.app.mapId = null;
+  h.frame(3);
+  assert.equal(h.stage.isShown(), false);
+  assert.deepEqual(h.stage.anchors([]), []);
+  assert.equal(h.characters.disposed, 4, 'the bodies go with their world');
+  assert.ok(h.calls.shots.slice(mark).every(sameShot), 'the camera holds the shot through the build');
+  assert.deepEqual([h.calls.lights.at(-1), h.calls.focus.at(-1)], [null, null]);
+  // The new world: its own stage, cut to.
+  h.app.mapId = 'othermap';
+  h.frame();
+  await flush();
+  h.frame(4);
+  assert.equal(h.stage.isShown(), true);
+  assert.equal(h.calls.shots.at(-2), null, 'a cut, not an ease from a spot on the old map');
+  const shot = shotWorld(TEST_STAGES.othermap.lobby.origin, TEST_STAGES.othermap.lobby.shot, 0);
+  for (const k of ['x', 'y', 'z', 'yaw', 'pitch', 'fov']) assert.ok(near(h.calls.shots.at(-1)[k], shot[k]), `shot ${k}`);
+  assert.ok(near(h.stage.anchors([])[0].x, slotWorld(TEST_STAGES.othermap.lobby.origin, LAYOUTS.lineup6.slots[0]).x), 'standing on the new map');
+  // A held shot is let go when the lobby is left mid-load (a match starts), and by hide.
+  h.app.mapId = null;
+  h.frame();
+  assert.notEqual(h.calls.shots.at(-1), null);
+  h.app.state = 'loading';
+  h.events.emit(EV.APP_STATE, { state: 'loading', prev: 'lobby' });
+  assert.equal(h.calls.shots.at(-1), null);
+  const k = setup();
+  k.stage.show('lobby', ROSTER);
+  k.frame();
+  k.app.mapId = null;
+  k.frame();
+  assert.notEqual(k.calls.shots.at(-1), null);
+  k.stage.hide();
+  assert.equal(k.calls.shots.at(-1), null);
 });
 
 test('game: while a stage stands, nobody else does: the remote players and grenades are hidden, and come back after', async () => {

@@ -4098,11 +4098,15 @@ the kind's layout (`'lobby'` → `LAYOUTS.lineup6`, a chevron with slot 0 front 
 roster on its slots (extra entries are not drawn), and sets the camera
 (`setStageCamera(shotWorld(origin, shot, ground))`), `engine.setStageLights(lights)` and
 `engine.setFocus(focus)` (each only when it changes, so a roster change never restarts their fade).
-It applies only in `lobby` (when the loaded world is the room's `settings.mapId`: app keeps it
-loaded, 7.1), `postmatch` (whatever world is loaded), or `menu` with `?stage=` (11.1); before
-that the request waits and `anchors` / `freeSlots` are empty; a world unload takes the stage away
-(bodies freed, camera, lights, focus back) and the next world brings it back. Entering any other
-app state drops the request (each screen asks for its own when it mounts). Soldiers come from
+It first applies in `lobby` when the loaded world is the room's `settings.mapId` (app keeps it
+loaded, 7.1), in `postmatch` on whatever world is loaded, or in `menu` with `?stage=` (11.1);
+before that the request waits and `anchors` / `freeSlots` are empty. Once standing it stays until
+the loaded world actually changes, not when the room's pick does: a host's new map leaves the
+lineup up through the backdrop's debounce and `loadMap`, and `show` again updates it in place. The
+world unload that starts the next build takes it away (bodies freed, lights and focus back) while
+the camera holds the stage shot through the build (no flyover); the next world's stage then cuts
+in (the rig is given `null`, then the new shot). Entering any other app state, or `hide`, drops the
+request and lets the camera go (each screen asks for its own when it mounts). Soldiers come from
 `ctx.characters.buildSoldier` at **LOD 0** (at most six, all near the camera); each is hidden until
 `engine.precompile` resolves for it (shadow pass included), and a swapped gun likewise, so nothing
 compiles in a frame; compiled ones then appear one a frame (a first draw still costs the driver

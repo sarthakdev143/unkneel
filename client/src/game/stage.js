@@ -3,7 +3,9 @@
 // camera), placed on a layout's slots (stages.js), given an idle seeded per player, their camo
 // and their team's uniform, and animated every frame from game.update. show(kind, roster) also
 // takes the map's camera shot, lights and depth of field; it waits for the room's own world (the
-// lobby keeps it loaded as the backdrop, app.js) and leaves with it.
+// lobby keeps it loaded as the backdrop, app.js), stays until that world is actually replaced (a
+// host's new pick does not take it down by itself), and leaves with it, the camera holding the
+// shot through the next world's build.
 //
 // A body is reused: the same player keeps theirs through any roster change (a new gun or camo
 // swaps only the gun), a newcomer takes a body someone left, and only clear() / hide() dispose.
@@ -58,6 +60,8 @@ export function createStage(g, opts = {}) {
   const waiting = new WeakMap();
   let revealSerial = 0;
   let layoutNow = null;
+  /** The rig has a shot of ours: on screen, or held through a world load (unapply). */
+  let shotHeld = false;
   let warnedFor = '';
   const offs = [];
   const at = { x: 0, z: 0, yaw: 0 };
@@ -258,7 +262,24 @@ export function createStage(g, opts = {}) {
     disposeAll();
   }
 
-  /** The required world: the room's map in the lobby, else whatever is loaded. */
+  /** The loaded world's map id, or null while none is (a build under way). */
+  function loadedMap() {
+    const mapId = ctx.app?.getLoadedMapId?.() ?? null;
+    return mapId && ctx.mapDef?.id === mapId ? mapId : null;
+  }
+
+  /**
+   * Does the stage on screen still stand? It stays as long as its own world is loaded: a host's
+   * new pick in the lobby takes it down only when that pick's world replaces this one (CONTRACT 9.3).
+   */
+  function standing() {
+    if (!request || !shown) return false;
+    const state = ctx.app?.getState?.();
+    if (!STAGE_STATES.has(state) && !(state === 'menu' && !!ctx.params?.stage)) return false;
+    return loadedMap() === shown.mapId && !!stages[shown.mapId]?.[request.kind];
+  }
+
+  /** The world a stage first stands in: the room's map in the lobby, else whatever is loaded. */
   function ready() {
     if (!request) return null;
     const state = ctx.app?.getState?.();
@@ -289,8 +310,12 @@ export function createStage(g, opts = {}) {
     const lay = LAYOUTS[KIND_LAYOUT[kind]];
     setRoster(request.roster, { origin, slots: lay.slots });
     const groundY = groundAt(origin.x, origin.z, origin.y || 0);
-    // (The rig ignores the same shot again; a new one eases there.)
+    // (The rig ignores the same shot again; a new one eases there.) A shot held through a world
+    // load is let go first, so the new world's stage cuts in: the line from a spot on the old map
+    // is not known to be clear of the new one's scenery.
+    if (!shown && shotHeld) g.rig.setStage(null);
     g.rig.setStage(shotWorld(origin, spot.shot, groundY));
+    shotHeld = true;
     // A kind's own lights and focus, else the map's; set only when they change, so a roster
     // change never restarts their fade.
     const lights = spot.lights || data.lights || null;
@@ -300,14 +325,27 @@ export function createStage(g, opts = {}) {
     shown = { mapId, kind, roster: request.roster, lights, focus };
   }
 
-  /** Take the stage off screen: bodies freed, camera, lights and focus back. */
-  function unapply() {
-    if (!shown) return;
-    shown = null;
-    disposeAll();
-    g.rig.setStage(null);
-    ctx.engine?.setStageLights?.(null);
-    ctx.engine?.setFocus?.(null);
+  /**
+   * Take the stage off screen: bodies freed, lights and focus back, and the camera too unless
+   * `hold`: its world is being replaced (a lobby backdrop build), so the camera keeps the shot
+   * through the load (no flyover) until the next world's stage cuts in or the request is dropped.
+   */
+  function unapply(hold = false) {
+    if (shown) {
+      shown = null;
+      disposeAll();
+      ctx.engine?.setStageLights?.(null);
+      ctx.engine?.setFocus?.(null);
+    }
+    if (!hold && shotHeld) {
+      shotHeld = false;
+      g.rig.setStage(null);
+    }
+  }
+
+  /** The stage on screen no longer stands: why decides whether the camera holds its shot. */
+  function takeDown() {
+    unapply(!!request && loadedMap() !== shown.mapId);
   }
 
   // A stage belongs to the screen that asked for it: entering any state that has none drops it
@@ -327,11 +365,11 @@ export function createStage(g, opts = {}) {
     show(kind, roster) {
       if (!KIND_LAYOUT[kind]) return;
       request = { kind, roster: Array.isArray(roster) ? roster : [] };
-      // Already up on this world: update in place (same bodies, new slots, new data if the kind changed).
+      // Already up on its world: update in place (same bodies, new slots, new data if the kind
+      // changed), even when the room has picked another map that is not loaded yet.
       if (shown) {
-        const mapId = ready();
-        if (mapId === shown.mapId) apply(mapId);
-        else unapply();
+        if (standing()) apply(shown.mapId);
+        else takeDown();
       }
     },
 
@@ -350,9 +388,11 @@ export function createStage(g, opts = {}) {
       // ?stage= (dev): the menu stands that stage with a demo roster.
       const dev = ctx.params?.stage;
       if (!request && dev && DEMO_ROSTERS[dev] && ctx.app?.getState?.() === 'menu') request = { kind: dev, roster: DEMO_ROSTERS[dev] };
-      const mapId = ready();
-      if (shown && mapId !== shown.mapId) unapply();
-      if (!shown && mapId) apply(mapId);
+      if (shown && !standing()) takeDown();
+      if (!shown) {
+        const mapId = ready();
+        if (mapId) apply(mapId);
+      }
       // One compiled body (or swapped gun) appears a frame.
       while (reveal.length > 0) {
         const next = reveal.shift();
