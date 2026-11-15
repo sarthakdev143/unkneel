@@ -74,7 +74,7 @@
   letter-spacing: 0;
   line-height: 1;
   color: var(--bl-color-text);
-  transform-origin: left center;
+  transform-origin: center center;
 }
 .hud-vitals.is-low .hud-vitals__num {
   color: var(--bl-color-hostile);

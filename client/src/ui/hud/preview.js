@@ -13,6 +13,7 @@
 //   hud:hints:<reload|low|empty|cook|protect|reloading>   one contextual hint, held still
 //   hud:stamina   the stamina bar over a 12 s loop: drained, winded, refilled at a walk, faded out
 //   hud:stamina:winded   pinned at 15%, winded
+//   hud:regen   a hit to 35, a beat, then health climbing back to full (the trail, then the regen sheen), on a loop
 //   hud:hints:leanlocked[:guest]   the peek & fire lock card (an account's line, or a guest's), a press every 2.5 s
 //   hud:progress[:done]   the live challenge toast (a challenge moving, or completed), re-fired
 // Extra URL params: backdrop=light|busy (a pale or noisy plate under the HUD,
@@ -31,7 +32,7 @@ const ROSTER = ['Marlow', 'Okafor', 'Reyes', 'Lindqvist', 'Tanaka'];
 const SCENES = [
   'full', 'death', 'scoreboard', 'scope', 'scope:z4', 'scope:z6', 'scope:z10', 'combat', 'preround', 'waiting', 'ffa', 'chat', 'resume', 'sweep', 'flash', 'fall',
   'knife', 'crosshair', 'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
-  'glyphs', 'mapbake', 'stamina', 'stamina:winded',
+  'glyphs', 'mapbake', 'stamina', 'stamina:winded', 'regen',
   // accounts
   'progress', 'progress:done', 'hints:leanlocked', 'hints:leanlocked:guest',
 ];
@@ -336,6 +337,24 @@ export const previews = {
           });
         };
         at(0.3, loop);
+      }
+      if (scene === 'regen') {
+        const state = base.getLocalState();
+        // A hit to 35, a beat for the trail to drain, then a climb of 2 a tick back to full.
+        const loop = () => {
+          const t0 = elapsed();
+          at(t0 + 0.3, () => {
+            state.health = 35;
+            emit(EV.LOCAL_DAMAGED, { attackerId: 3, damage: 65, health: 35, cause: 'kr7', zone: 1, sx: state.x + 9, sy: 1.5, sz: state.z + 3 });
+          });
+          for (let i = 1; i <= 33; i++) {
+            at(t0 + 1.6 + i * 0.09, () => {
+              state.health = Math.min(100, 35 + i * 2);
+            });
+          }
+          at(t0 + 6, loop);
+        };
+        at(0.1, loop);
       }
       if (scene === 'hits') {
         const state = base.getLocalState();
