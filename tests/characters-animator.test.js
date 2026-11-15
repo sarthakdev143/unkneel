@@ -1302,6 +1302,40 @@ test('third-person reload cancelled part way (real lod 1 models): the magazine r
   }
 });
 
+test('third-person shotgun (real lod 1): a shot that cuts the shell loop racks the pump only once the support hand is back on it, and still racks it', { skip: realModels ? false : 'weapon models do not load under Node' }, () => {
+  // The hand eases back from the belt over RELOAD_RELEASE; the pump used to start 0.15 s after the
+  // shot with the hand still 59 cm away. About 9-13 cm is the hand's resting offset from gripL.
+  const s = createSoldier(realEnv, { team: TEAM.ALPHA, lod: 1, weaponId: 'hammer' });
+  run(s, makeView({ weaponId: 'hammer' }), 0.5);
+  const w = s.animator.getWeaponObject();
+  const pump = w.userData.parts.pump;
+  const pumpRest = pump.position.clone();
+  const grip = w.userData.anchors.gripL;
+  const P = s.animator.pose;
+  s.animator.reload(false);
+  run(s, makeView({ weaponId: 'hammer', flags: BASE | PFLAG.RELOADING }), 1.3);
+  s.animator.fire();
+  const hand = new THREE.Vector3();
+  const at = new THREE.Vector3();
+  const prev = [P.mp[B.LOARM_L].clone(), P.mp[B.LOARM_R].clone()];
+  let worst = 0;
+  let travel = 0;
+  let elbow = 0;
+  run(s, makeView({ weaponId: 'hammer', flags: BASE | PFLAG.FIRING }), 1.2, () => {
+    const moved = pump.position.distanceTo(pumpRest);
+    travel = Math.max(travel, moved);
+    if (moved > 0.01) worst = Math.max(worst, s.bones[B.HAND_L].getWorldPosition(hand).distanceTo(grip.getWorldPosition(at)));
+    [B.LOARM_L, B.LOARM_R].forEach((j, k) => {
+      elbow = Math.max(elbow, P.mp[j].distanceTo(prev[k]));
+      prev[k].copy(P.mp[j]);
+    });
+  });
+  assert.ok(travel > 0.08, `the pump racks (${(travel * 100).toFixed(1)} cm)`);
+  assert.ok(worst < 0.15, `the pump moves with the support hand ${(worst * 100).toFixed(1)} cm off its grip`);
+  assert.ok(elbow < 0.06, `an elbow moves ${(elbow * 100).toFixed(1)} cm in one frame`);
+  s.dispose();
+});
+
 test('third-person reload split: back-to-back reloads switch once each way; a weapon switch or a death goes back to the whole model', { skip: realModels ? false : 'weapon models do not load under Node' }, () => {
   const def = WEAPONS.kr7;
   const s = createSoldier(realEnv, { team: TEAM.BRAVO, lod: 1, weaponId: 'kr7' });

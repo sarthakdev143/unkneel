@@ -412,6 +412,10 @@ export class Gestures {
 
     if (this.cycleT >= 0) {
       this.cycleT += dt;
+      // A pump waits for the support hand a cut shell loop is still bringing back from the belt
+      // (RELOAD_RELEASE): it racks once the hand is on it, not under an empty fore-end.
+      const travelFrom = this.cycleDelay + 0.05 * this.cycleDur;
+      if (this.cycleKind === 'pump' && this.releaseT >= 0 && this.cycleT > travelFrom) this.cycleT = travelFrom;
       if (this.cycleT >= this.cycleDelay + this.cycleDur) this.cycleT = -1;
     }
     // Each kind on its own clock (meleeParams): the quick melee, the knife's slash and its stab.
