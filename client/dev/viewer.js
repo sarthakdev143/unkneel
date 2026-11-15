@@ -210,7 +210,7 @@ async function main() {
   const weapon = query.get('weapon') || (scripted && WEAPONS[head] ? head : null);
   ctx.game = createMockGame(ctx, { weapon, script: scripted ? anim : null });
   // For harnesses (dev only): the renderer (info.programs) and the ctx (the mock player's camo).
-  viewer.dev = { renderer: stage.renderer, scene: stage.scene, ctx };
+  viewer.dev = { renderer: stage.renderer, scene: stage.scene, camera: stage.camera, ctx };
   if (scripted && !simStatus().weapons) console.log('VIEWER NOTE sim placeholder');
 
   const mod = await load(KINDS[kind]);
