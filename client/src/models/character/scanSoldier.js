@@ -127,6 +127,33 @@ export function scanSoldier() {
 }
 
 /**
+ * Give every texture of the registered scan (all LODs) `anisotropy` samples (the quality preset's,
+ * held to the GPU's limit by the caller) and, with a renderer, upload them now: the first soldier
+ * on screen must not upload its maps mid-frame, and a changed anisotropy only takes with a fresh
+ * upload. An unchanged anisotropy asks for no new upload.
+ * @param {number} anisotropy whole samples, at least 1
+ * @param {{initTexture: (t: THREE.Texture) => void}|null} [renderer]
+ * @returns {number} how many textures were set up (0 without a scan)
+ */
+export function prepareScanTextures(anisotropy, renderer) {
+  if (!scan) return 0;
+  const value = Math.max(1, Math.floor(anisotropy) || 1);
+  let n = 0;
+  for (const set of scan.textures) {
+    for (const t of [set.color, set.normal, set.orm]) {
+      if (!t) continue;
+      if (t.anisotropy !== value) {
+        t.anisotropy = value;
+        t.needsUpdate = true;
+      }
+      renderer?.initTexture?.(t);
+      n++;
+    }
+  }
+  return n;
+}
+
+/**
  * Fetch soldier.bin and its textures; on any failure, or if it takes longer than `timeoutMs`
  * (the boot waits on this), the procedural soldier stays, for the whole session: a scan that
  * arrives late is dropped, never swapped in under soldiers already built.
@@ -159,9 +186,9 @@ export async function loadScanSoldier(opts = {}) {
             return t;
           }),
         );
+        // Anisotropy is the quality preset's: characters sets it (prepareScanTextures).
         for (const t of [color, normal, orm]) {
           t.flipY = false; // glTF texture convention: the bake writes v = 0 at the top
-          t.anisotropy = 4;
           t.needsUpdate = true;
         }
         color.colorSpace = THREE.SRGBColorSpace;

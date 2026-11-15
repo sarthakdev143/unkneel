@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { PFLAG } from '../../../shared/constants.js';
 import { createSoldier } from '../models/character/soldier.js';
-import { loadScanSoldier, clearScanSoldier } from '../models/character/scanSoldier.js';
+import { loadScanSoldier, clearScanSoldier, prepareScanTextures } from '../models/character/scanSoldier.js';
 import { createKitMaterials } from '../models/character/kitMaterial.js';
 import { createWeaponRack } from '../models/character/weaponRack.js';
 import { disposeSoldierGeometry, soldierGeometry } from '../models/character/soldierMesh.js';
@@ -50,6 +50,25 @@ export function createCharacters() {
     players?.setLodNear(LOD_NEAR[preset] || LOD_NEAR.high);
     lodMax = LOD_MAX[preset] || LOD_MAX.high;
     env?.materials.sync();
+    prepareScan();
+  }
+
+  /** The scan soldier's maps: the preset's anisotropy (held to the GPU), uploaded now rather than at first sight. */
+  function prepareScan() {
+    const engine = ctx?.engine;
+    let want = 1;
+    let max = 1;
+    try {
+      want = engine?.getQuality?.()?.params?.anisotropy ?? 1;
+      max = engine?.getMaxAnisotropy?.() ?? 1;
+    } catch {
+      want = max = 1;
+    }
+    try {
+      prepareScanTextures(Math.min(want, max || 1), engine?.renderer ?? null);
+    } catch (err) {
+      ctx?.debug?.reportError?.('characters', err);
+    }
   }
 
   function clearWorld() {
@@ -148,6 +167,8 @@ export function createCharacters() {
         const scan = await loadScanSoldier();
         if (!scan && typeof window !== 'undefined') ctx.debug?.log?.('characters: the scan soldier did not load, using the procedural one');
       }
+      // Its maps go up behind the loading screen, at the preset's anisotropy.
+      prepareScan();
       // Generate the cloth finish, build both meshes and compile the soldier's shader now,
       // not when the first enemy comes into view.
       await env.materials.warmup();

@@ -5,7 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import * as THREE from 'three';
-import { parseScanAsset, setScanSoldier, clearScanSoldier, scanSoldier, loadScanSoldier } from '../client/src/models/character/scanSoldier.js';
+import { parseScanAsset, setScanSoldier, clearScanSoldier, scanSoldier, loadScanSoldier, prepareScanTextures } from '../client/src/models/character/scanSoldier.js';
+import { createCharacters } from '../client/src/entities/index.js';
+import { EV, createEventBus } from '../shared/events.js';
+import { QUALITY } from '../client/src/render/quality.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
 import { soldierGeometry } from '../client/src/models/character/soldierMesh.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
@@ -299,4 +302,90 @@ test('a loaded scan sets its textures up, and clearing it frees them', async () 
     clearScanSoldier();
   }
   assert.ok(made.every((t) => t.disposed), 'no texture left on the GPU');
+});
+
+/** The six textures of a registered scan (colour, normal, ORM for each LOD). */
+const scanTextures = () => scanSoldier().textures.flatMap((set) => [set.color, set.normal, set.orm]);
+/** A renderer that only records uploads: each initTexture with the anisotropy the texture had then. */
+const uploadRecorder = () => {
+  const uploads = [];
+  return { uploads, initTexture: (t) => uploads.push([t, t.anisotropy, t.version]) };
+};
+
+test('scan textures: the anisotropy asked for on every LOD, uploaded now, re-uploaded only when it changes', () => {
+  const tex = () => ({ color: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() });
+  assert.equal(prepareScanTextures(8, uploadRecorder()), 0, 'no scan: nothing to do, no throw');
+  setScanSoldier(asset, [tex(), tex()]);
+  try {
+    const all = scanTextures();
+    const r = uploadRecorder();
+    assert.equal(prepareScanTextures(8, r), 6);
+    assert.deepEqual(all.map((t) => t.anisotropy), Array(6).fill(8));
+    assert.deepEqual(r.uploads.map(([t]) => t), all, 'each uploaded once, before any soldier is drawn');
+    assert.ok(r.uploads.every(([, a]) => a === 8), 'uploaded with the new anisotropy, not before it');
+    const versions = all.map((t) => t.version);
+    prepareScanTextures(8, r);
+    assert.deepEqual(all.map((t) => t.version), versions, 'the same anisotropy: no new upload is asked for');
+    prepareScanTextures(2, r);
+    assert.deepEqual(all.map((t) => t.anisotropy), Array(6).fill(2));
+    assert.ok(all.every((t, i) => t.version > versions[i]), 'a changed anisotropy takes a fresh upload');
+    assert.deepEqual(r.uploads.slice(-6).map(([t, a, v]) => [t, a, v]), all.map((t) => [t, 2, t.version]), 'and gets it at once');
+    for (const bad of [0, -3, NaN, undefined]) {
+      prepareScanTextures(bad, null);
+      assert.ok(all.every((t) => t.anisotropy === 1), `${bad}: at least 1`);
+    }
+    prepareScanTextures(4.7, null);
+    assert.ok(all.every((t) => t.anisotropy === 4), 'whole samples');
+  } finally {
+    clearScanSoldier();
+  }
+});
+
+test('the loader leaves anisotropy to the quality preset: no fixed value of its own', async () => {
+  const loadTexture = async () => new THREE.Texture();
+  const ok = await loadScanSoldier({ fetchImpl: async () => okResponse(), loadTexture, timeoutMs: 5000 });
+  try {
+    assert.equal(ok, true);
+    assert.ok(scanTextures().every((t) => t.anisotropy === new THREE.Texture().anisotropy), 'three\'s default until characters applies the preset');
+  } finally {
+    clearScanSoldier();
+  }
+});
+
+test('characters: the scan textures take the preset\'s anisotropy (held to the GPU), uploaded at init and again on a preset change', async () => {
+  const tex = () => ({ color: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() });
+  // Registered before init and kept: ?classicsoldier skips the download, which Node cannot do.
+  setScanSoldier(asset, [tex(), tex()]);
+  const events = createEventBus();
+  const r = uploadRecorder();
+  let preset = 'high';
+  let maxAniso = 16;
+  const ctx = {
+    events,
+    params: { classicSoldier: true },
+    game: { getRemotePlayers: () => [], getProjectiles: () => [], getCrosshairTarget: () => null, getPlayerName: () => '', getTeamOf: () => 0, getLocalState: () => null, getLocalView: () => null },
+    engine: { scene: new THREE.Scene(), camera: { position: new THREE.Vector3() }, renderer: r, getQuality: () => ({ preset, params: QUALITY[preset] }), getMaxAnisotropy: () => maxAniso },
+    debug: { reportError: (s, e) => assert.fail(`${s}: ${e}`) },
+    materials: null,
+    weaponModels: null,
+  };
+  const characters = createCharacters();
+  try {
+    await characters.init(ctx);
+    const all = scanTextures();
+    assert.deepEqual(all.map((t) => t.anisotropy), Array(6).fill(QUALITY.high.anisotropy));
+    for (const t of all) assert.ok(r.uploads.some(([u, a]) => u === t && a === QUALITY.high.anisotropy), 'uploaded during init, not at first sight');
+    preset = 'low';
+    let n = r.uploads.length;
+    events.emit(EV.QUALITY_CHANGED, { preset, auto: false, params: QUALITY.low });
+    assert.deepEqual(all.map((t) => t.anisotropy), Array(6).fill(QUALITY.low.anisotropy));
+    assert.deepEqual(r.uploads.slice(n).map(([u, a]) => [u, a]), all.map((t) => [t, QUALITY.low.anisotropy]), 're-uploaded on the preset change');
+    preset = 'ultra';
+    maxAniso = 4;
+    events.emit(EV.QUALITY_CHANGED, { preset, auto: false, params: QUALITY.ultra });
+    assert.ok(all.every((t) => t.anisotropy === 4), 'never above what the GPU can do');
+  } finally {
+    characters.dispose();
+    clearScanSoldier();
+  }
 });

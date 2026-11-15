@@ -28,7 +28,7 @@ import * as THREE from 'three';
 import { PFLAG, TEAM, MOVE, MELEE_KIND } from '../../../shared/constants.js';
 import { WEAPONS, MELEE, meleeParams } from '../../../shared/weapons.js';
 import { createSoldier } from '../models/character/soldier.js';
-import { loadScanSoldier, scanSoldier } from '../models/character/scanSoldier.js';
+import { loadScanSoldier, scanSoldier, prepareScanTextures } from '../models/character/scanSoldier.js';
 import { createKitMaterials } from '../models/character/kitMaterial.js';
 import { createWeaponRack } from '../models/character/weaponRack.js';
 import { Pose } from '../models/character/pose.js';
@@ -343,6 +343,9 @@ export const previews = {
       // The realistic soldier, as the game shows it (characters.init loads it there; the viewer page
       // is /dev/viewer.html, the asset is under /models/soldier/).
       if (q.get('scan') === '1' && !scanSoldier() && !(await loadScanSoldier({ base: '../models/soldier/' }))) console.warn('character preview: the scan soldier did not load, showing the procedural one');
+      // Its maps at the viewer's quality preset, as characters.init sets them in the game.
+      const engine = stage.ctx?.engine;
+      if (scanSoldier()) prepareScanTextures(Math.min(engine?.getQuality?.()?.params?.anisotropy ?? 1, engine?.getMaxAnisotropy?.() ?? 1), engine?.renderer ?? null);
       const opts = {
         pitch: ((Number(q.get('pitch')) || 0) * Math.PI) / 180,
         variant: q.get('variant') || '',

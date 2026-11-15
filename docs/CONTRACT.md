@@ -4517,7 +4517,10 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     `?classicsoldier=1` keeps the procedural soldier for the session. `parseScanAsset` refuses a
     file this build cannot use (format word and header version 1, 24 bones, two LODs, every array
     the length its counts imply, every index and bone in range, three texture names per LOD), so a
-    stale cached `soldier.bin` falls back at boot instead of throwing in the frame loop. Its material is the standard one on
+    stale cached `soldier.bin` falls back at boot instead of throwing in the frame loop. Its maps (both LODs) take the quality
+    preset's `anisotropy`, held to `engine.getMaxAnisotropy()` (`prepareScanTextures`), and `characters` uploads them with
+    `engine.renderer.initTexture` in `init` and again on every `QUALITY_CHANGED`, so the first soldier on screen uploads
+    nothing. Its material is the standard one on
     the baked maps with the same `kitRim` (enemy edge glow) and `kitFade` (corpse dissolve); team
     BRAVO's print is shifted to desert tan (only where green leads: cloth, webbing, helmet, boots;
     never skin), ALPHA and FFA keep the woodland print.
