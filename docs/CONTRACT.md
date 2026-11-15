@@ -2068,13 +2068,13 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    (jump or ledge), so the flag is never true while airborne (`PFLAG.SPRINTING`, the HUD and the
    viewmodel never see a "sprinting" jump); the acceleration of that tick still used sprint speed.
    **Tactical sprint**: a `TAC_SPRINT` press edge on a sprinting tick with `stamina >=
-   STAMINA_TAC_MIN` starts one. It goes on while `TAC_SPRINT` stays held, `stamina >
-   STAMINA_TAC_END` and the
+   STAMINA_TAC_MIN` starts one. It goes on while `TAC_SPRINT` stays held and the
    player sprints, or is airborne with FORWARD held (it carries through a jump and goes on after
    the landing; `sprinting` itself is off in the air); once it ends only a new press starts the
    next, so a held bit never pulses it back on. While it runs (the airborne carry included) it
    drains the stamina pool `STAMINA_TAC_DRAIN` times as fast as a sprint (rule 13), and it ends
-   on the tick a spend (its drain, a jump, …) takes the pool to `STAMINA_TAC_END` (within
+   on the tick a spend (its drain, a jump, …) takes the pool to `STAMINA_TAC_END` (the one place
+   the pool ends it: `stepStamina`; within
    1e-9), which is still a tactical tick: **it gives way to a plain sprint**, which goes on at sprint
    speed if SPRINT is held (from full: 140 tactical ticks, 2.33 s, then 60 plain ones, 1 s, and
    winded at 0 on the 200th; the weapon-out of that plain sprint is the plain one, no

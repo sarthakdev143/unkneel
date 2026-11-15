@@ -1219,6 +1219,20 @@ test('tactical sprint: TAC_SPRINT on a sprint runs TAC_SPRINT_MULT faster and dr
   assert.equal(b.state.tacSprinting, true, 'at STAMINA_TAC_MIN: it starts');
 });
 
+test('tactical sprint (m3): the pool ends it in one place, the spend that reaches STAMINA_TAC_END; the continue gate reads only the keys and the sprint', { skip }, () => {
+  const TAC = BUTTON.TAC_SPRINT;
+  const a = actor(arena(), -38, 0, 0);
+  a.step(SPRINT | FORWARD, 20);
+  a.step(SPRINT | FORWARD | TAC, 5);
+  assert.ok(a.state.tacSprinting);
+  // No sim state has a running tactical sprint at or under the line (stepStamina ends it on the spend
+  // that reaches it); a pool set there from outside gives one last tactical tick, ended by that tick's spend.
+  a.state.stamina = 0.1;
+  a.step(SPRINT | FORWARD | TAC, 1);
+  assert.ok(near(0.1 - a.state.stamina, MOVE.STAMINA_TAC_DRAIN / (MOVE.STAMINA_SPRINT_TIME / DT), 1e-12), `a tactical tick's drain: ${0.1 - a.state.stamina}`);
+  assert.ok(!a.state.tacSprinting && a.state.sprinting, 'then a plain sprint');
+});
+
 test('tactical sprint: one per press; held on after the pool runs dry it does not pulse back on', { skip }, () => {
   const TAC = BUTTON.TAC_SPRINT;
   const a = actor(arena(), -38, 0, 0);

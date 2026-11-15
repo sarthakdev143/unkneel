@@ -166,9 +166,9 @@ function stepMantle(state, cmd, world, dt, out) {
 /**
  * Tactical sprint (CONTRACT 5.2 rule 2): a TAC_SPRINT press on a sprint starts one (it needs
  * STAMINA_TAC_MIN of stamina); it runs TAC_SPRINT_MULT faster while TAC_SPRINT stays held and the
- * pool stays above STAMINA_TAC_END, carries through a jump (FORWARD held), and once it ends only a
- * fresh press starts the next. Its drain is stepMovement's (STAMINA_TAC_DRAIN times the sprint's),
- * and stepStamina ends it when a spend takes the pool to STAMINA_TAC_END (a plain sprint goes on).
+ * player sprints, carries through a jump (FORWARD held), and once it ends only a fresh press starts
+ * the next. Its drain is stepMovement's (STAMINA_TAC_DRAIN times the sprint's); the pool ends it in
+ * one place, stepStamina, on the spend that takes it to STAMINA_TAC_END (a plain sprint goes on).
  * @param {PlayerState} state @param {number} b cmd buttons @param {number} pressed press edges
  * @param {boolean} wasGround
  */
@@ -176,7 +176,7 @@ function stepTacSprint(state, b, pressed, wasGround) {
   const held = (b & BUTTON.TAC_SPRINT) !== 0;
   if (state.tacSprinting) {
     const carried = !wasGround && (b & BUTTON.FORWARD) !== 0;
-    state.tacSprinting = held && (state.sprinting || carried) && state.stamina > MOVE.STAMINA_TAC_END + TIMER_EPS;
+    state.tacSprinting = held && (state.sprinting || carried);
   } else {
     state.tacSprinting = (pressed & BUTTON.TAC_SPRINT) !== 0 && state.sprinting && state.stamina >= MOVE.STAMINA_TAC_MIN;
   }
