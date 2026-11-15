@@ -1637,26 +1637,59 @@ test('death card: the respawn ring turns its right half, then its left, by trans
   h.ok();
 });
 
-test('death card: the damage you dealt your killer this life', opts, () => {
+/** The death-card helpers: a server-confirmed hit (EV.HIT) and a death to `killerId`. */
+function dealtHarness() {
   const h = harness();
-  const dealt = (victimId, damage) => h.emit(EV.HIT_DEALT, { victimId, damage, zone: 1, headshot: false, fatal: false, x: 0, y: 0, z: 0 });
-  const die = (killerId, killerName) => {
+  const hit = (victimId, damage, { fatal = false, victimHp = 50, attackerLocal = true } = {}) =>
+    h.emit(EV.HIT, { victimId, attackerId: attackerLocal ? 1 : 6, damage, zone: 1, x: 0, y: 0, z: 0, fatal, cause: 'kr7', victimHp, sx: 0, sy: 0, sz: 0, victimLocal: false, attackerLocal });
+  const die = (killerId, killerName, killerHp = 40) => {
     h.game.view.alive = false;
-    h.game.death = { killerId, killerName, cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 40, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
+    h.game.death = { killerId, killerName, cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
     h.frames(1);
   };
-  dealt(4, 30);
-  dealt(5, 80);
-  dealt(4, 25);
+  const respawn = () => {
+    h.game.view.alive = true;
+    h.game.death = null;
+    h.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0 });
+    h.frames(1);
+  };
+  return { h, hit, die, respawn };
+}
+
+test('death card: the damage you dealt your killer this life', opts, () => {
+  const { h, hit, die, respawn } = dealtHarness();
+  hit(4, 30, { victimHp: 70 });
+  hit(5, 80, { victimHp: 20 });
+  hit(4, 25, { victimHp: 45 });
+  hit(4, 40, { victimHp: 5, attackerLocal: false });
   die(4, 'Marlow');
-  assert.equal(h.text('hud-death__dealtnum'), '55', 'only the hits on the killer count');
+  assert.equal(h.text('hud-death__dealtnum'), '55', 'only your hits on the killer count');
   // A new life starts the count again.
-  h.game.view.alive = true;
-  h.game.death = null;
-  h.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0 });
-  h.frames(1);
+  respawn();
   die(4, 'Marlow');
   assert.equal(h.text('hud-death__dealtnum'), '0');
+  h.ok();
+});
+
+test("death card: the killer's earlier life is not counted", opts, () => {
+  const { h, hit, die } = dealtHarness();
+  // You kill Marlow; he respawns and kills you before you touch him again.
+  hit(4, 100, { fatal: true, victimHp: 0 });
+  h.frames(10);
+  h.emit(EV.PLAYER_SPAWNED, { playerId: 4, local: false, x: 0, y: 0, z: 0, yaw: 0, primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  h.frames(10);
+  die(4, 'Marlow', 100);
+  assert.equal(h.text('hud-death__dealtnum'), '0');
+  h.ok();
+});
+
+test('death card: in a trade, the killing blow counts only the health they had left', opts, () => {
+  const { h, hit, die } = dealtHarness();
+  hit(4, 30, { victimHp: 70 });
+  h.frames(5);
+  hit(4, 150, { fatal: true, victimHp: 0 });
+  die(4, 'Marlow', 0);
+  assert.equal(h.text('hud-death__dealtnum'), '100', 'not 180');
   h.ok();
 });
 

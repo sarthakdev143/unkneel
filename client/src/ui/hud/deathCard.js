@@ -1,12 +1,14 @@
 // Death card, lower centre while the local player is dead: who did it (in the
-// enemy colour) and with what, how much health they had left, the damage you
-// dealt them this life, the respawn countdown inside a ring that fills as it
-// runs, and the way to change loadout for the next life. Everything comes
-// from getDeathInfo(), except the damage dealt: the server-confirmed
-// HIT_DEALT events of this life, summed per victim.
+// enemy colour) and with what, how much health they had left, the damage your
+// hits landed on their current life, the respawn countdown inside a ring that
+// fills as it runs, and the way to change loadout for the next life.
+// Everything comes from getDeathInfo(), except the damage dealt: the
+// server-confirmed EV.HIT events (every client sees every hit), summed per
+// victim over that victim's current life, a killing blow counting only the
+// health they had left.
 
 import { EV } from '../../../../shared/events.js';
-import { HEALTH_MAX, RESPAWN_DELAY } from '../../../../shared/constants.js';
+import { HEALTH_MAX, RESPAWN_DELAY, REGEN_DELAY, REGEN_RATE } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, boundKey, rotateDeg } from './util.js';
 import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
@@ -102,11 +104,33 @@ export function createDeathCard(hud) {
   let nextPrimary = '';
   let nextSecondary = '';
   let nextTactical = '';
-  /** Damage dealt this life, by victim id (ids are below 256, as everywhere in the HUD). */
+  /**
+   * Damage your hits landed on each player's current life; what each had left after the last hit
+   * anyone landed on them, and when (frame ms). Ids are below 256, as everywhere in the HUD.
+   */
   const dealtTo = new Float32Array(256);
+  const hpSeen = new Float32Array(256).fill(HEALTH_MAX);
+  const seenAt = new Float64Array(256);
 
-  hud.on(EV.HIT_DEALT, (p) => {
-    dealtTo[p.victimId & 255] += p.damage > 0 ? p.damage : 0;
+  // EV.HIT fires for every hit on every player, before the HIT_DEALT of the same server event.
+  hud.on(EV.HIT, (p) => {
+    const id = p.victimId & 255;
+    const now = hud.now();
+    if (p.attackerLocal && !p.victimLocal) {
+      const dmg = p.damage > 0 ? p.damage : 0;
+      // A hit that left them standing landed in full; a killing blow only what they had left
+      // (their last seen health plus any regen since).
+      const regen = Math.max(0, (now - seenAt[id]) / 1000 - REGEN_DELAY) * REGEN_RATE;
+      dealtTo[id] += p.fatal ? Math.min(dmg, hpSeen[id] + regen, HEALTH_MAX) : dmg;
+    }
+    hpSeen[id] = p.victimHp;
+    seenAt[id] = now;
+  });
+  // Their next life starts at 0 (not on their death: a trade must still show what you landed).
+  hud.on(EV.PLAYER_SPAWNED, (p) => {
+    const id = p.playerId & 255;
+    dealtTo[id] = 0;
+    hpSeen[id] = HEALTH_MAX;
   });
   hud.on(EV.LOCAL_SPAWNED, () => {
     dealtTo.fill(0);
@@ -184,6 +208,7 @@ export function createDeathCard(hud) {
       lastRespawnAt = -1;
       nextPrimary = '';
       dealtTo.fill(0);
+      hpSeen.fill(HEALTH_MAX);
     },
   };
 }
