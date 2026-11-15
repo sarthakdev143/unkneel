@@ -457,3 +457,43 @@ test('feet find the real ground: a step under one foot', { skip: simStatus().wor
   assert.ok(right.z > -0.08 && Math.abs(right.y) < 0.03, `rear foot on the floor: ${right.y.toFixed(3)} at z ${right.z.toFixed(2)}`);
   characters.dispose();
 });
+
+test('camo programs: init compiles, after the stock soldier, the world camo warm-up (weaponModels.buildCamoWarmup, plain meshes); a preset change compiles both again', async () => {
+  const scene = new THREE.Scene();
+  const compiled = [];
+  const asked = [];
+  const events = createEventBus();
+  const ctx = {
+    events,
+    game: { getRemotePlayers: () => [], getRemotePlayer: () => null, getProjectiles: () => [], getCrosshairTarget: () => null, getPlayerName: () => '' },
+    engine: {
+      scene,
+      camera: { position: new THREE.Vector3(0, 1.6, 5) },
+      getQuality: () => ({ preset: 'high' }),
+      async precompile(o) {
+        compiled.push(o.name);
+      },
+    },
+    world: createWorld(pad()),
+    debug: { reportError: (source, err) => assert.fail(`${source}: ${err && err.message}`) },
+    weaponModels: {
+      buildWeaponModel: () => null,
+      buildEquipmentModel: () => new THREE.Group(),
+      buildCamoWarmup(opts) {
+        asked.push(opts);
+        const g = new THREE.Group();
+        g.name = 'camo-warmup';
+        return g;
+      },
+    },
+  };
+  const characters = createCharacters();
+  await characters.init(ctx);
+  assert.deepEqual(compiled, ['soldier', 'camo-warmup'], 'the stock soldier, then the camo programs');
+  assert.deepEqual(asked, [undefined], 'plain meshes: a held gun is plain');
+  events.emit(EV.QUALITY_CHANGED, { preset: 'low' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(compiled, ['soldier', 'camo-warmup', 'soldier', 'camo-warmup'], 'again for the new light count');
+  characters.dispose();
+});

@@ -64,7 +64,7 @@ const SCRIPTED = new Set(['viewmodel', 'character', 'hud']);
 const FIRST_PERSON = new Set(['viewmodel', 'hud']);
 /** The QualityParams table of CONTRACT 9.4, for the engine shim's getQuality(). */
 const QUALITY = {
-  low: { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 3, dynamicLights: 1, aoBakeSamples: 8 },
+  low: { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 2, dynamicLights: 1, aoBakeSamples: 8 },
   medium: { pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 },
   high: { pixelRatioMax: 1.5, shadowMapSize: 2048, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 8, particleScale: 1.0, decalMax: 256, staticLights: 6, dynamicLights: 3, aoBakeSamples: 16 },
   ultra: { pixelRatioMax: 2.0, shadowMapSize: 4096, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 16, particleScale: 1.3, decalMax: 512, staticLights: 6, dynamicLights: 3, aoBakeSamples: 24 },
@@ -148,7 +148,7 @@ async function main() {
   await Promise.race([Promise.all([styles, fonts]), new Promise((resolve) => setTimeout(resolve, 3000))]);
 
   if (!kind) {
-    note(`BREACHLINE asset viewer\n\n?asset=<kind>:<id>   kinds: ${Object.keys(KINDS).join(', ')}\n&list=1 lists the ids of a kind\n&cam=x,y,z,yawDeg,pitchDeg  &bg=studio|sky|dark  &spin=1  &ruler=1  &time=<s>\n&anim=${MOCK_SCRIPTS.join('|')}  &weapon=<id>  &map=<id>`, false);
+    note(`BREACHLINE asset viewer\n\n?asset=<kind>:<id>   kinds: ${Object.keys(KINDS).join(', ')}\n&list=1 lists the ids of a kind\n&cam=x,y,z,yawDeg,pitchDeg  &bg=studio|sky|dark  &spin=1  &ruler=1  &time=<s>\n&anim=${MOCK_SCRIPTS.join('|')}  &weapon=<id>  &map=<id>  &camo=<id>\n&lights=game  the game's dark spot-light pools: finishes take the game's lite / full shader path for &quality=`, false);
     viewer.ready = true;
     return;
   }
@@ -156,7 +156,7 @@ async function main() {
 
   const canvas = document.getElementById('gl');
   const quality = params.quality || 'high';
-  const stage = createStage(canvas, { bg: query.get('bg') || 'studio', ruler: query.get('ruler') === '1', quality, qualityParams: QUALITY[quality], measure: query.get('measure') === '1' });
+  const stage = createStage(canvas, { bg: query.get('bg') || 'studio', ruler: query.get('ruler') === '1', quality, qualityParams: QUALITY[quality], measure: query.get('measure') === '1', gameLights: query.get('lights') === 'game' });
   viewer.info.envIntensity = stage.envIntensity;
   const resize = () => stage.resize(canvas.clientWidth, canvas.clientHeight);
   resize();
@@ -209,6 +209,8 @@ async function main() {
   const anim = query.get('anim') || (scripted && sub >= 0 ? id.slice(sub + 1) : '') || 'idle';
   const weapon = query.get('weapon') || (scripted && WEAPONS[head] ? head : null);
   ctx.game = createMockGame(ctx, { weapon, script: scripted ? anim : null });
+  // For harnesses (dev only): the renderer (info.programs) and the ctx (the mock player's camo).
+  viewer.dev = { renderer: stage.renderer, scene: stage.scene, camera: stage.camera, ctx };
   if (scripted && !simStatus().weapons) console.log('VIEWER NOTE sim placeholder');
 
   const mod = await load(KINDS[kind]);

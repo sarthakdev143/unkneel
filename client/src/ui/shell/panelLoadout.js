@@ -18,7 +18,7 @@ import { button } from './controls.js';
 import { kicker, hint } from './frame.js';
 import { weaponGlyph } from './glyphs.js';
 import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, slotSaver, createSlotModel } from './model.js';
-import { hexColor } from './progressKit.js';
+import { paintCamoSwatch } from './camoSwatch.js';
 
 const CAMOS = UNLOCKS.filter((u) => u.kind === 'camo');
 
@@ -248,7 +248,8 @@ export function createLoadoutPanel(ctx, shell) {
   const camoName = h('span.sh-loadout__camoname');
   const swatches = CAMOS.map((u) => {
     const sw = h(`button.sh-camo${CAMO_TINTS[u.id] === null ? '.sh-camo--stock' : ''}`, { type: 'button', data: { sound: 'confirm' }, onclick: () => pickCamo(u) });
-    if (CAMO_TINTS[u.id] !== null) sw.style.setProperty('--sh-swatch', hexColor(CAMO_TINTS[u.id]));
+    // A small picture of the camo's own pattern (camoSwatch.js), not a flat colour.
+    paintCamoSwatch(sw, u.id);
     sw.append(h('span.sh-camo__lock', { 'aria-hidden': 'true' }, [icon('lock')]));
     return { u, sw };
   });

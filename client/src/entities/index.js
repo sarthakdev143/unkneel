@@ -45,6 +45,28 @@ export function createCharacters() {
   const localPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: 0, weaponId: 'kr7' };
   const pool = createSoldierPool(() => env);
 
+  /** Set once init has compiled the programs below; a preset change compiles them again. */
+  let warmed = false;
+
+  /**
+   * Compile the soldier's program and every camo's held-gun program for the world as it is lit now,
+   * so neither an enemy nor a camo compiles at first sight in a match. Run at init and after each
+   * preset change (the number of lights in the world, which every program holds, follows the preset).
+   * The camo part is one plain mesh per pattern kind (weaponModels.buildCamoWarmup): a held gun is plain
+   * meshes, and a stock gun carries no camo code.
+   */
+  async function warmPrograms() {
+    try {
+      const first = createSoldier(env, { team: 0, lod: 0, weaponId: 'kr7' });
+      await ctx.engine?.precompile?.(first.object);
+      pool.release(first);
+      const camos = ctx.weaponModels?.buildCamoWarmup?.() || null;
+      if (camos) await ctx.engine?.precompile?.(camos);
+    } catch (err) {
+      ctx.debug?.reportError?.('characters', err);
+    }
+  }
+
   function applyQuality() {
     const preset = ctx.engine?.getQuality?.()?.preset || 'high';
     players?.setLodNear(LOD_NEAR[preset] || LOD_NEAR.high);
@@ -69,6 +91,11 @@ export function createCharacters() {
     } catch (err) {
       ctx?.debug?.reportError?.('characters', err);
     }
+  }
+
+  function onQualityChanged() {
+    applyQuality();
+    if (warmed) warmPrograms();
   }
 
   function clearWorld() {
@@ -143,7 +170,7 @@ export function createCharacters() {
       on(EV.PLAYER_LEFT, (p) => players?.remove(p.id));
       on(EV.WORLD_UNLOADED, clearWorld);
       on(EV.WORLD_LOADED, () => env.materials.sync());
-      on(EV.QUALITY_CHANGED, applyQuality);
+      on(EV.QUALITY_CHANGED, onQualityChanged);
       on(EV.REMOTE_FIRE, (p) => soldierOf(p.playerId)?.animator.fire());
       on(EV.REMOTE_RELOAD, (p) => soldierOf(p.playerId)?.animator.reload(!!p.empty));
       on(EV.MELEE, (p) => {
@@ -173,13 +200,8 @@ export function createCharacters() {
       // not when the first enemy comes into view.
       await env.materials.warmup();
       for (const lod of [0, 1]) soldierGeometry(lod, 0);
-      try {
-        const first = createSoldier(env, { team: 0, lod: 0, weaponId: 'kr7' });
-        await ctx.engine?.precompile?.(first.object);
-        pool.release(first);
-      } catch (err) {
-        ctx.debug?.reportError?.('characters', err);
-      }
+      await warmPrograms();
+      warmed = true;
     },
     onMatchStart() {
       clearWorld();

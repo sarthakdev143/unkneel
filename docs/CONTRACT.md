@@ -2617,7 +2617,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/simProbe.js` | `simProbe(mapDef, { ticks = 3000, seed }?) -> { hash, ticks, shots, throws, map }` — the cross-engine determinism probe (top of this section) |
 | `shared/cmdQueue.js` | `createCmdQueue()`, `pushCmds(q, cmds) -> accepted \| -1`, `planTick(q) -> n \| TICK_WAIT \| TICK_IDLE`, `shiftCmd(q)`, `flushCmdQueue(q)`, `TICK_WAIT`, `TICK_IDLE`, `CMD_CREDIT_START` — THE server input-queue policy of 4.5 and 6.3 step 3 (sequence rule, catch-up, step credit, starve grace), unit-tested; `server/match.js` MUST use it for every human player |
 | `shared/build.js` | `BUILD_ID`, `RULES_HASH` (4.1) |
-| `shared/progression.js` | `LEVEL_MAX` (100), `xpToNext(level)` (= 10·round((800 + 120(L−1) + 3(L−1)²) / 10), 0 at 100), `totalXpFor(level)`, `levelInfo(xp) -> { level, into, need }`, `LOADOUT_SLOT_LEVELS` ([1, 5, 15], the level each slot opens at; the validator and the service derive from it), `loadoutSlotsFor(level)` (1, +1 at 5, +1 at 15), `unlocksBetween(fromLevel, toLevel)` (ids with from < level <= to, by level, ties in table order), `UNLOCKS` (`{ id, kind: camo|card|title|badge|slot, level, name, tint? }`), `UNLOCK_BY_ID`, `CAMO_TINTS` (camo id -> 0xRRGGBB or null) — the progression tables (6.7); `UNLOCKS` is part of `RULES_HASH` |
+| `shared/progression.js` | `LEVEL_MAX` (100), `xpToNext(level)` (= 10·round((800 + 120(L−1) + 3(L−1)²) / 10), 0 at 100), `totalXpFor(level)`, `levelInfo(xp) -> { level, into, need }`, `LOADOUT_SLOT_LEVELS` ([1, 5, 15], the level each slot opens at; the validator and the service derive from it), `loadoutSlotsFor(level)` (1, +1 at 5, +1 at 15), `unlocksBetween(fromLevel, toLevel)` (ids with from < level <= to, by level, ties in table order), `UNLOCKS` (`{ id, kind: camo|card|title|badge|slot, level, name, tint?, pattern?, palette? }`: a camo names a `pattern` of `CAMO_PATTERN_KINDS` (`woodland`, `digital`, `tiger`, `splinter`, `metal`, the premium solid of the level 50+ camos) and a `palette` of 2–4 sRGB colours, `tint` = `camoMean(pattern, palette)`; stock's three are null), `UNLOCK_BY_ID`, `CAMO_PATTERNS` (kind -> `{ cover }`: the share of a gun each of 4 palette slots covers, a short palette's last colour taking the rest), `camoMean(pattern, palette)` (the cover-weighted mean in linear light, as sRGB 0xRRGGBB: what a camo averages to at range), `camoSpec(id)` (the camo Unlock when it draws a pattern; null for stock, unknown ids and other kinds), `CAMO_WARMUP` (one camo id per pattern kind: the camos `weaponModels.buildCamoWarmup` compiles, one program per pattern kind × mesh kind), `CAMO_COVER_SHADER` (the hash of the pattern source the cover was measured on), `CAMO_TINTS` (camo id -> its mean 0xRRGGBB, or null for stock), `CAMO_MAX_VALUE` (0.75: no painted palette colour is brighter) and `CAMO_METAL_MAX` (0.95, for `metal` palettes, which are reflectance) — the progression tables (6.7); `UNLOCKS` is part of `RULES_HASH` |
 | `shared/maps/reach.js`, `shared/maps/plan.js` | `spawnReachability`, `buildReachGrid`, `mapPlanSvg` (5.6) |
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
@@ -4183,7 +4183,7 @@ software renderers and unknown GPUs → `low`, integrated → `medium`, else `hi
 | `anisotropy` | 2 | 4 | 8 | 16 |
 | `particleScale` | 0.4 | 0.7 | 1.0 | 1.3 |
 | `decalMax` | 64 | 128 | 256 | 512 |
-| `staticLights` | 3 | 4 | 6 | 6 |
+| `staticLights` | 2 | 4 | 6 | 6 |
 | `dynamicLights` | 1 | 2 | 3 | 3 |
 | `aoBakeSamples` | 8 | 12 | 16 | 24 |
 
@@ -4192,9 +4192,11 @@ default), one shadow-casting sun (`renderer.shadowMap.type = THREE.PCFShadowMap`
 removed `PCFSoftShadowMap`, which now only warns and falls back; frustum ≈ 70 m, follows
 `camera` with texel snapping), `scene.environment` = PMREM of the lighting sky below (so every
 `MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → scope lens (world only, composited as a circle) → GTAO → bloom → grade
-(+ screenFx, vignette, grain, CA) → AA → output. The number of lights in `scene` never changes
-after `init` (1 sun + 6 static + 3 dynamic, unused ones at intensity 0) so shaders never
-recompile mid-match. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`quality`), `RESIZE`.
+(+ screenFx, vignette, grain, CA) → AA → output. The world holds 1 sun + a pool of 6 static + 3
+dynamic spot lights; the light count changes only with the preset (`lights.setLimits` hides the
+slots above `staticLights` + `dynamicLights`, unused visible ones sit at intensity 0), so shaders
+never recompile mid-match. Low has 2 static + 1 dynamic = 3 spot lights, under the lite-path
+threshold of 4 (`render/shaderPatches.js`); the first-person scene always keeps its 5 mirrors. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`quality`), `RESIZE`.
 
 - **Canvas.** The renderer is created on `ctx.dom.canvas` (`#gl`, laid out by
   `shared/ui/layers.css`) and sized with `renderer.setSize(width, height, false)` (never writes
@@ -4258,7 +4260,17 @@ recompile mid-match. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`qual
 getMaterial(surfaceId, opts?) -> THREE.MeshStandardMaterial        // cached per (surfaceId, opts)
    // opts: { vertexColors = false, world = false, tint?: 0xRRGGBB, side?, sway = false }
 getFinish(finishId, opts?) -> THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial   // cached
-   // opts: { tint?: 0xRRGGBB, wear = 0.3 (0..1), roughness?, intensity? (emissive), sway = false }
+   // opts: { tint?: 0xRRGGBB, wear = 0.3 (0..1), roughness?, intensity? (emissive), sway = false, camo?: string }
+   // camo: a camo id (shared/progression.js) draws that camo (client/src/materials/camo.js): its pattern
+   // (CAMO_PATTERN_KINDS, drawn in the shader from object-space position, no textures) replaces the finish colour
+   // before tone, cavity and edge wear, on the lite path too; `color` becomes the camo's mean (camoMean), which the
+   // pattern fades to as a blotch nears two pixels; the `metal` kind also makes the finish metallic and polished.
+   // 'stock' and unknown ids return the plain finish itself: no camo code, so a stock gun's programs are exactly
+   // those of a gun before camos. A camo compiles one program per pattern kind (BL_CAMO_KIND), shared by every camo
+   // of the kind and every finish (palette, scale and seed are uniforms), and three keeps a program per mesh kind
+   // (plain or skinned). weaponModels.buildCamoWarmup builds every pattern kind × mesh kind from the finishes; the
+   // view compiles it at its init, the characters at theirs and after a preset change, so a camo equipped or seen
+   // mid-match compiles nothing.
 getTileSize(surfaceId) -> number          // metres covered by one texture repeat
 getImpactColor(surfaceId, tint?) -> number   // sRGB hex for dust / debris of that surface
 warmup(ids: string[], onProgress?: (fraction) => void) -> Promise<void>   // generate ahead, time-sliced; ids are surface ids and 'finish:<id>'
@@ -4324,10 +4336,11 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
 
 ```js
 buildWeaponModel(id: WeaponId, opts?: { lod?: 0 | 1, camo?: string }) -> THREE.Group      // a fresh instance; geometry and materials are shared
-                                          // camo: an equipped camo id; only the kit's `alloy` and `polymer` finishes change, to getFinish(…, { tint: camoTint(finish, CAMO_TINTS[camo]) })
-                                          // (lib/kit.js: a lerp from the finish's own colour, CAMO_MIX alloy 0.45 / polymer 0.7, never over CAMO_MAX_VALUE 0.75): the stock
-                                          // template instanced with those two finishes swapped, cached per (id, lod, camo), sharing the stock geometry (no build at a spawn);
-                                          // 'stock', an unknown id or a null tint builds today's materials
+                                          // camo: an equipped camo id; only the kit's `alloy` and `polymer` finishes change, to getFinish(…, { camo }) (9.5: the camo's
+                                          // pattern; without ctx.materials the stand-in is its mean colour). A stock gun is exactly the plain finishes (no camo code);
+                                          // a camo's programs, per pattern kind × mesh kind, are precompiled by the view and the characters (buildCamoWarmup): equal draw calls.
+                                          // The stock template instanced with the two finishes swapped, cached per (id, lod, camo id) — at most one per camo of the
+                                          // list — sharing the stock geometry (no build at a spawn); 'stock', an unknown id or another kind of unlock builds stock
 buildEquipmentModel(id: 'frag' | 'flash' | 'smoke' | 'knife' | 'shell_12g' | 'speedloader_44', opts?: { lod?: 0 | 1 }) -> THREE.Group
 listModels() -> string[]
 ```
@@ -4447,7 +4460,7 @@ getSway(out: {x, y}) -> out                          // cosmetic weapon sway in 
 isVisible() -> boolean
 ```
 
-The held gun is built with the local player's camo (`LobbyPlayer.camo` from `getPlayer(getLocalId())`): when it changes (a `ROOM_STATE` after `equip`), the gun is rebuilt on its next draw, never while a reload is in progress.
+The held gun is built with the local player's camo (`LobbyPlayer.camo` from `getPlayer(getLocalId())`): when it changes (a `ROOM_STATE` after `equip`), the gun is rebuilt on its next draw, never while a reload is in progress. At its init the view also precompiles, in the first-person scene, every camo program: `weaponModels.buildCamoWarmup({ skinned: true })` (one plain and one skinned mesh per camo pattern kind, since a rig draws a finish shared by several meshes as one skinned mesh), hidden and dropped once compiled: a stock gun carries no camo code, and a camo equipped mid-match must find its programs ready.
 
 Two frames, two getters. `viewScene` is in world coordinates and is drawn with `viewCamera`'s own
 (narrower) FOV, so a point of the weapon does not project to the same screen position as the
@@ -4585,7 +4598,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     gloves, boots, knee pads), rigid-skinned. Kit colours from `TEAM_KIT[team]`
     (`shared/constants.js`: ALPHA olive with tan gear, BRAVO desert tan with grey gear, neutral for FFA), plus the
     `armband` colour.
-  The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1, camo})` parented to `handR`, with `camo` the owner's `LobbyPlayer.camo` read at each spawn (`animator.setCamo`).
+  The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1, camo})` parented to `handR`, with `camo` the owner's `LobbyPlayer.camo` read at each spawn (`animator.setCamo`). `characters.init` precompiles, after the stock soldier, every camo's held-gun program (`weaponModels.buildCamoWarmup()`: one plain mesh per pattern kind), and does both again after a preset change (the world's light count, which every program holds, follows it), so neither an enemy nor a camo compiles at first sight in a match.
   While a reload runs, and `RELOAD_SPLIT_HOLD` (0.5 s) after it, the soldier shows the weapon's
   reload split (9.6) instead of the whole model, so the magazine (the LMG's box) visibly leaves the
   well with the hand, goes to the pouch and comes back: one more colour-pass draw call per
@@ -4797,7 +4810,7 @@ Key art: one in-engine still per map, `client/public/keyart/<mapId>.webp` (1600 
 the loading screen (drifting slowly) and the lobby (still, since the lobby's glass panels blur what
 is under them). It loads on its own and fades in; a screen without it keeps its flat background.
 
-Panels (modal, over the current screen; open one at a time): `loadout` (loadout slot tabs SLOT 1-3 from `slotStates`: slot 2 at level 5, slot 3 at 15, "Sign in to keep" for a guest who reached it; picking an open slot applies `profile.loadouts[slot]` through `UI_SET_LOADOUT`, and an account's changes are saved to the selected slot with `UI_SAVE_LOADOUT`, one save per burst (`slotSaver`, 1200 ms trailing, flushed on a slot switch and when the panel closes: the server allows 6 account writes per 3 s; a change back to the saved copy drops the pending save). Which slot is selected is the shell's `createSlotModel` (one per page): an account's first `PROFILE` on the page (once: a rename does not re-sync; signing out reloads) selects the slot whose saved loadout is the one in use; if none is, `profile.loadouts[0]` is put in use (`UI_SET_LOADOUT`: the server wins over this browser); an empty slot takes the kit in use; nothing is saved into a slot before it is selected this way, so a second device never overwrites slot 1 with its local kit; the camo row over `CAMO_TINTS` in `UNLOCKS` order: owned → `UI_EQUIP {kind: 'camo'}`, locked "Level N", guest-held "sign in to keep"; weapon lists with stat
+Panels (modal, over the current screen; open one at a time): `loadout` (loadout slot tabs SLOT 1-3 from `slotStates`: slot 2 at level 5, slot 3 at 15, "Sign in to keep" for a guest who reached it; picking an open slot applies `profile.loadouts[slot]` through `UI_SET_LOADOUT`, and an account's changes are saved to the selected slot with `UI_SAVE_LOADOUT`, one save per burst (`slotSaver`, 1200 ms trailing, flushed on a slot switch and when the panel closes: the server allows 6 account writes per 3 s; a change back to the saved copy drops the pending save). Which slot is selected is the shell's `createSlotModel` (one per page): an account's first `PROFILE` on the page (once: a rename does not re-sync; signing out reloads) selects the slot whose saved loadout is the one in use; if none is, `profile.loadouts[0]` is put in use (`UI_SET_LOADOUT`: the server wins over this browser); an empty slot takes the kit in use; nothing is saved into a slot before it is selected this way, so a second device never overwrites slot 1 with its local kit; the camo row in `UNLOCKS` order, each swatch a small picture of that camo's own pattern in its own palette (`camoSwatch.js`: an SVG in the swatch's `--sh-swatch-pattern` layer over its mean colour; the unlock tiles' camo pictures use it too; stock keeps its plain swatch; a locked or held one keeps its dimming and lock badge): owned → `UI_EQUIP {kind: 'camo'}`, locked "Level N", guest-held "sign in to keep"; weapon lists with stat
 bars from `WeaponDef.ui`, presets, tactical choice, live 3D preview through
 `ctx.engine.setPreview` with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings` (tabs Controls, Crosshair, Video, Audio; the Crosshair tab has a live preview, the crosshair code and Scope surround),
 `controls` (from `ctx.input.getBindings()`), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
@@ -5146,7 +5159,13 @@ map) and **`game.netstats`** (7.5: reconcile and correction counters).
 `http://localhost:<port>/dev/viewer.html?asset=<kind>:<id>` renders one asset on a neutral stage.
 Extra params: `cam=x,y,z,yawDeg,pitchDeg`, `bg=studio|sky|dark`, `spin=0|1`, `ruler=1` (1.8 m
 figure + 1 m grid), `quality=`, `time=<s>`, `anim=<name>` (viewmodel / character / fx previews),
-`weapon=<id>`, `map=<id>`, `list=1` (index of ids for the kind).
+`weapon=<id>`, `map=<id>`, `list=1` (index of ids for the kind), `camo=<id>` (weapon, viewmodel and
+character previews: the gun in that camo), `lights=game` (the game's spot-light pools, all dark,
+and the engine's shader patches: the first-person scene holds 5, the world its preset's static +
+dynamic lights, so finishes take the lite / full path the game takes at `quality=`; without it
+every viewer scene is lite; it also makes `ctx.engine.precompile` compile for real, as the engine's). `window.__viewer.dev` = `{ renderer, scene, camera, ctx }` for
+harnesses (program counts, GPU timer queries, a mock player's camo); `/dev/camoCover.html`
+measures the camo pattern cover (`CAMO_PATTERNS`).
 
 `asset` is split at the **first** `:` into `kind` and `id`; the `id` (which may itself contain
 `:`) is passed to `build` unchanged. For the `viewmodel`, `character` and `hud` kinds the viewer

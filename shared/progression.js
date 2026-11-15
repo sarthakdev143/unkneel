@@ -3,7 +3,10 @@
 // server decides who owns what; the client only shows it. Pure data and math.
 
 /** @typedef {'camo'|'card'|'title'|'badge'|'slot'} UnlockKind */
-/** @typedef {{id: string, kind: UnlockKind, level: number, name: string, tint?: number|null}} Unlock */
+/**
+ * @typedef {{id: string, kind: UnlockKind, level: number, name: string, tint?: number|null, pattern?: string|null, palette?: ReadonlyArray<number>|null}} Unlock
+ *   a camo carries `pattern` (CAMO_PATTERN_KINDS), `palette` (2-4 sRGB colours) and `tint` (their mean); stock's are null
+ */
 
 export const LEVEL_MAX = 100;
 
@@ -49,7 +52,72 @@ export function loadoutSlotsFor(level) {
   return Math.max(1, n);
 }
 
-const camo = (id, level, name, tint) => ({ id, kind: 'camo', level, name, tint });
+/**
+ * The pattern kinds a camo is drawn in (the weapon finish shader, client/src/materials/camo.js),
+ * in the shader's order (kind 1..5):
+ *   woodland  organic blotches, the darkest colour in thin branch-like shapes
+ *   digital   the same kind of blotches built of square pixels
+ *   tiger     long tapered brush strokes along the barrel
+ *   splinter  angular shards, cut by straight planes
+ *   metal     a premium solid: polished metal in the first colour, a soft flow of the second, veins of the third
+ */
+export const CAMO_PATTERN_KINDS = Object.freeze(['woodland', 'digital', 'tiger', 'splinter', 'metal']);
+
+/**
+ * How much of a gun each palette slot covers, per kind (4 slots in palette order; a palette shorter
+ * than 4 repeats its last colour, which takes the remaining slots). Measured on the shader's own
+ * output by /dev/camoCover.html (re-run it after changing a pattern); the mean colour a camo fades
+ * to at range is weighted by it, so the fade shows no shift of colour.
+ * @type {Readonly<Record<string, Readonly<{cover: ReadonlyArray<number>}>>>}
+ */
+export const CAMO_PATTERNS = Object.freeze({
+  woodland: Object.freeze({ cover: Object.freeze([0.363, 0.267, 0.233, 0.137]) }),
+  digital: Object.freeze({ cover: Object.freeze([0.353, 0.27, 0.236, 0.141]) }),
+  tiger: Object.freeze({ cover: Object.freeze([0.42, 0.255, 0.212, 0.113]) }),
+  splinter: Object.freeze({ cover: Object.freeze([0.338, 0.272, 0.225, 0.165]) }),
+  metal: Object.freeze({ cover: Object.freeze([0.585, 0.356, 0.059, 0]) }),
+});
+/**
+ * The pattern source the cover above was measured on: the FNV-1a hash of CAMO_FRAG_PARS
+ * (client/src/materials/camo.js). A test fails when the shader changes and this does not: re-run
+ * /dev/camoCover.html (it prints both), update the cover, then this.
+ */
+export const CAMO_COVER_SHADER = '2d29b70a';
+
+/**
+ * No painted camo colour is lighter than this (its brightest channel, 0..1): a white camo would
+ * blow out in the sun.
+ */
+export const CAMO_MAX_VALUE = 0.75;
+/** A metal camo's colours are its reflectance (a metal has no diffuse colour to blow out): gold may be bright. */
+export const CAMO_METAL_MAX = 0.95;
+
+const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toSrgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+
+/**
+ * The colour a camo averages to: its palette weighted by the kind's cover, taken in linear light (the
+ * way the eye sees a distant gun). Third-person guns fade to it at range; it is also CAMO_TINTS.
+ * @param {string} pattern a CAMO_PATTERN_KINDS id @param {ReadonlyArray<number>} palette sRGB 0xRRGGBB
+ * @returns {number} sRGB 0xRRGGBB
+ */
+export function camoMean(pattern, palette) {
+  const cover = (CAMO_PATTERNS[pattern] || CAMO_PATTERNS.woodland).cover;
+  const sum = [0, 0, 0];
+  cover.forEach((w, i) => {
+    const hex = palette[Math.min(i, palette.length - 1)];
+    [16, 8, 0].forEach((s, k) => (sum[k] += w * toLinear(((hex >> s) & 255) / 255)));
+  });
+  return sum.reduce((hex, v) => (hex << 8) | Math.round(Math.min(1, Math.max(0, toSrgb(v))) * 255), 0);
+}
+
+/** A camo: its pattern kind and 2-4 sRGB colours, and the mean colour (`tint`) they average to. Stock has none. */
+const camo = (id, level, name, pattern, palette) => ({
+  id, kind: 'camo', level, name,
+  tint: pattern ? camoMean(pattern, palette) : null,
+  pattern: pattern || null,
+  palette: palette ? Object.freeze([...palette]) : null,
+});
 const item = (kind) => (id, level, name) => ({ id, kind, level, name });
 const card = item('card');
 const title = item('title');
@@ -58,18 +126,18 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
 /** @type {ReadonlyArray<Readonly<Unlock>>} in table order: camos, cards, titles, badges, slots */
 export const UNLOCKS = Object.freeze([
-  camo('stock', 1, 'Stock', null),
-  camo('sand', 3, 'Sand', 0xc8b48a),
-  camo('olive', 6, 'Olive Drab', 0x7f8a5a),
-  camo('slate', 9, 'Slate', 0x6d7a86),
-  camo('arctic', 12, 'Arctic', 0xdfe6ea),
-  camo('crimson', 18, 'Crimson', 0xa8443c),
-  camo('cobalt', 24, 'Cobalt', 0x3f63a8),
-  camo('ember', 32, 'Ember', 0xd0773a),
-  camo('jade', 40, 'Jade', 0x4f9a7e),
-  camo('obsidian', 50, 'Obsidian', 0x2a2b30),
-  camo('gilded', 75, 'Gilded', 0xd8b25a),
-  camo('apex', 100, 'Apex', 0xf2b84b),
+  camo('stock', 1, 'Stock', null, null),
+  camo('sand', 3, 'Sand', 'woodland', [0xb59d72, 0x8e7550, 0x6a5539, 0x3b3126]),
+  camo('olive', 6, 'Olive Drab', 'woodland', [0x767a4e, 0x4a5a33, 0x5c4630, 0x1f201b]),
+  camo('slate', 9, 'Slate', 'splinter', [0x6f7c88, 0x4b5660, 0x99a2aa, 0x262b31]),
+  camo('arctic', 12, 'Arctic', 'digital', [0xb6bdbf, 0x8e98a0, 0x64707a, 0x384149]),
+  camo('crimson', 18, 'Crimson', 'splinter', [0x8e2b25, 0x561b19, 0x2b2c30, 0x8f8a84]),
+  camo('cobalt', 24, 'Cobalt', 'digital', [0x3f63a8, 0x27427c, 0x7290bb, 0x151c2b]),
+  camo('ember', 32, 'Ember', 'tiger', [0xbf7438, 0x8a3e1d, 0x191411]),
+  camo('jade', 40, 'Jade', 'tiger', [0x5c9f85, 0x2f6654, 0x101a16]),
+  camo('obsidian', 50, 'Obsidian', 'metal', [0x131418, 0x24222d, 0x6b6589]),
+  camo('gilded', 75, 'Gilded', 'metal', [0xe6bc62, 0xc89a48, 0xb8893a]),
+  camo('apex', 100, 'Apex', 'metal', [0x141317, 0x232129, 0xf2b84b]),
   card('card_basic', 1, 'Field'),
   card('card_grid', 4, 'Grid'),
   card('card_stripes', 8, 'Hazard Stripe'),
@@ -105,8 +173,26 @@ export const UNLOCKS = Object.freeze([
 /** @type {Readonly<Record<string, Readonly<Unlock>>>} */
 export const UNLOCK_BY_ID = Object.freeze(Object.fromEntries(UNLOCKS.map((u) => [u.id, u])));
 
-/** Camo id -> tint (0xRRGGBB) for the weapon models; null = the model's own colours. */
+/** Camo id -> its mean colour (0xRRGGBB, `camoMean`); null = the model's own colours (stock). */
 export const CAMO_TINTS = Object.freeze(Object.fromEntries(UNLOCKS.filter((u) => u.kind === 'camo').map((u) => [u.id, u.tint ?? null])));
+
+/**
+ * One camo per pattern kind (the first of each in table order). The weapon shader compiles one
+ * program per kind (and three one per mesh kind, plain or skinned), shared by every camo of it:
+ * weaponModels.buildCamoWarmup draws these on both mesh kinds, and the view and the characters
+ * compile that at their init, so a camo equipped or seen mid-match compiles nothing.
+ */
+export const CAMO_WARMUP = Object.freeze(CAMO_PATTERN_KINDS.map((kind) => UNLOCKS.find((u) => u.kind === 'camo' && u.pattern === kind).id));
+
+/**
+ * The camo an id names, when it draws a pattern: its Unlock (`pattern`, `palette`, `tint`); null for
+ * stock, an unknown id or another kind of unlock (the model's own finishes).
+ * @param {string|null|undefined} id @returns {Readonly<Unlock>|null}
+ */
+export function camoSpec(id) {
+  const u = typeof id === 'string' && Object.hasOwn(UNLOCK_BY_ID, id) ? UNLOCK_BY_ID[id] : null;
+  return u && u.kind === 'camo' && u.pattern ? u : null;
+}
 
 /**
  * Unlock ids with fromLevel < level <= toLevel, by level, ties in table order.

@@ -6,8 +6,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
+import * as THREE from 'three';
 import { SURFACE_IDS, isSurfaceId, resolveTint } from '../shared/materials.js';
+import { UNLOCK_BY_ID, CAMO_COVER_SHADER } from '../shared/progression.js';
 import { createMaterials } from '../client/src/materials/index.js';
+import { applyShaderFeatures } from '../client/src/materials/shader.js';
+import { camoLook, camoKindIndex, CAMO_FRAG_PARS } from '../client/src/materials/camo.js';
 
 const SURFACE_DIR = new URL('../client/src/materials/surfaces/', import.meta.url);
 const FILES = readdirSync(SURFACE_DIR).filter((f) => f.endsWith('.js') && f !== 'README-FORMAT.js');
@@ -151,6 +155,89 @@ test('every finish id resolves and is cached per options', async () => {
   assert.equal(m.getFinish('gunmetal').clone().blFeatures.kind, 'finish', 'a clone keeps the shader features');
   assert.deepEqual(errors, []);
   m.dispose();
+});
+
+test('camo finishes (opts.camo): stock and unknown camos are the plain finish itself; a camo draws its pattern on one program per pattern kind, carries the palette as uniforms and the mean as its colour; cached per camo', async () => {
+  const errors = [];
+  const m = await make({}, errors);
+  const coat = { tint: 0x2f3236, wear: 0.22, roughness: 0.58 };
+  const plain = m.getFinish('paint', coat);
+  const olive = m.getFinish('paint', { ...coat, camo: 'olive' });
+  const sand = m.getFinish('paint', { ...coat, camo: 'sand' });
+  const olivePoly = m.getFinish('polymer', { camo: 'olive' });
+  const gilded = m.getFinish('paint', { ...coat, camo: 'gilded' });
+  // Stock costs nothing: the very material (and program) a gun had before camos existed.
+  for (const id of ['stock', 'nope', 'card_grid']) assert.equal(m.getFinish('paint', { ...coat, camo: id }), plain, `${id}: the plain finish`);
+  assert.equal(m.getFinish('polymer', { camo: 'stock' }), m.getFinish('polymer'));
+  assert.equal(plain.blFeatures.camo, undefined, 'no camo code in a plain finish');
+  assert.equal(plain.customProgramCacheKey(), 'bl:finish:t');
+  // One program per pattern kind, shared by every camo of it and by both finishes.
+  assert.equal(olive.blFeatures.camo, camoKindIndex('woodland'));
+  assert.equal(olive.customProgramCacheKey(), `bl:finish:tk${camoKindIndex('woodland')}`);
+  assert.equal(sand.customProgramCacheKey(), olive.customProgramCacheKey(), 'two woodland camos, one program');
+  assert.equal(olivePoly.customProgramCacheKey(), olive.customProgramCacheKey(), 'coat and polymer, one program');
+  assert.notEqual(gilded.customProgramCacheKey(), olive.customProgramCacheKey(), 'another kind, another program');
+  for (const mat of [olive, olivePoly, gilded]) {
+    assert.equal(mat.type, plain.type);
+    assert.ok(mat.normalMap && mat.roughnessMap && !mat.map, `${mat.name}: the same texture slots as stock`);
+  }
+  assert.equal(olive.blUniforms.blCamo.value.x, camoKindIndex('woodland'));
+  assert.equal(olive.blUniforms.blCamoC0.value.getHex(), UNLOCK_BY_ID.olive.palette[0]);
+  assert.equal(olive.blUniforms.blCamoC3.value.getHex(), UNLOCK_BY_ID.olive.palette[3]);
+  assert.equal(olive.color.getHex(), UNLOCK_BY_ID.olive.tint, 'the colour is the camo mean: the fade target and the fallback');
+  assert.equal(olivePoly.color.getHex(), UNLOCK_BY_ID.olive.tint);
+  assert.ok(olive.blUniforms.blCamo.value.y > 1 / 0.07 && olive.blUniforms.blCamo.value.y < 1 / 0.02, 'a blotch is 2-7 cm');
+  // A three-colour palette repeats its last colour.
+  const ember = m.getFinish('polymer', { camo: 'ember' });
+  assert.equal(ember.blUniforms.blCamoC3.value.getHex(), UNLOCK_BY_ID.ember.palette[2]);
+  // Premium metal: polished whatever the finish under it; a light base is plating (metallic), a dark
+  // one deep lacquer (a near-black metal reflects nothing); its edges wear to its brightest colour.
+  assert.equal(gilded.blUniforms.blCamo.value.x, camoKindIndex('metal'));
+  assert.equal(gilded.metalness, 1);
+  assert.ok(gilded.roughness < olive.roughness, 'polished');
+  const apex = m.getFinish('polymer', { camo: 'apex' });
+  assert.equal(apex.metalness, 0, 'black lacquer');
+  assert.ok(apex.roughness < gilded.roughness, 'glossier than the plating');
+  assert.equal(new THREE.Color(...apex.blUniforms.blWearColor.value.toArray().slice(0, 3)).getHex(), UNLOCK_BY_ID.apex.palette[2], 'edges wear to gold');
+  assert.equal(olive.metalness, plain.metalness, 'a painted camo keeps the coat');
+  assert.equal(m.getFinish('paint', { ...coat, camo: 'olive' }), olive, 'cached per camo');
+  const freed = new Set();
+  for (const mat of [olive, olivePoly, gilded, ember, apex]) mat.addEventListener('dispose', () => freed.add(mat));
+  assert.deepEqual(errors, []);
+  m.dispose();
+  assert.equal(freed.size, 5, 'dispose frees every camo material');
+});
+
+test('camo shader: a finish without a camo gets no camo code at all; a camo one defines its pattern kind and draws it first in the finish chunk, before the lite / full split, with its footprint taken outside the pattern code', () => {
+  const run = (features) => {
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    applyShaderFeatures(shader, features, camoLook('olive').uniforms);
+    return shader;
+  };
+  const plain = run({ kind: 'finish', triplanar: true }).fragmentShader;
+  assert.ok(!/blCamo|BL_CAMO/.test(plain), 'the stock program carries no camo code');
+  for (const kind of [1, 2, 3, 4, 5]) {
+    const camo = run({ kind: 'finish', triplanar: true, camo: kind });
+    const fs = camo.fragmentShader;
+    assert.ok(fs.includes('#define BL_CAMO\n') && fs.includes(`#define BL_CAMO_KIND ${kind}\n`), `kind ${kind} compiles its own program`);
+    assert.ok(camo.uniforms.blCamo && camo.uniforms.blCamoC0 && camo.uniforms.blCamoC3);
+    const apply = fs.indexOf('blCamoColor( diffuseColor.rgb');
+    assert.ok(apply > 0, 'the pattern is applied');
+    assert.ok(apply < fs.indexOf('#ifdef BL_LITE\nfloat roughnessFactor'), 'before the lite split: both paths draw it');
+    assert.ok(fs.lastIndexOf('fwidth( vBlObjPos )', apply) > fs.lastIndexOf('{', apply - 120), 'footprint taken at the call site');
+    const body = fs.slice(fs.indexOf('vec3 blCamoColor('), fs.indexOf('return mix( col, mean, fade );'));
+    assert.ok(!/fwidth|dFdx|dFdy/.test(body), 'no derivatives inside the pattern code');
+    assert.ok(/metalnessFactor = mix\( metalnessFactor, 1\.0, blCamoVein \)[\s\S]*metalnessFactor = mix\( metalnessFactor, blWear\.w/.test(fs), 'premium veins are metal, before the edge wear');
+    assert.ok(fs.includes('roughnessFactor = mix( roughnessFactor, 0.2, blCamoVein )'), 'and polished');
+  }
+  const woodland = run({ kind: 'finish', triplanar: true, camo: 1 }).fragmentShader;
+  for (const line of ['#if BL_CAMO_KIND == 1', '#elif BL_CAMO_KIND == 2', '#elif BL_CAMO_KIND == 3', '#elif BL_CAMO_KIND == 4']) assert.ok(woodland.includes(line), `each pattern under its own #if (${line})`);
+});
+
+test('camo cover: CAMO_PATTERNS.cover was measured on the pattern source as it is (a changed pattern needs /dev/camoCover.html re-run, its cover and CAMO_COVER_SHADER updated)', () => {
+  let hash = 2166136261;
+  for (let i = 0; i < CAMO_FRAG_PARS.length; i++) hash = Math.imul(hash ^ CAMO_FRAG_PARS.charCodeAt(i), 16777619) >>> 0;
+  assert.equal(hash.toString(16).padStart(8, '0'), CAMO_COVER_SHADER, 'the pattern changed: re-measure the cover');
 });
 
 test('unknown ids fall back and are reported, never thrown', async () => {

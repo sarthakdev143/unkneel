@@ -11,10 +11,14 @@
 //   finish    object-space triplanar detail (no UVs needed, real-world texel
 //             density on any mesh), curvature-driven edge wear and cavity dirt.
 //   sway      wind displacement by the `sway` vertex attribute.
+//   camo      finish: a procedural camo pattern in place of the finish colour
+//             (camo.js), one program per pattern kind. Its code is only added to
+//             a camo material: a finish without it compiles exactly as before.
 //
 // A clone keeps its extensions (copy() carries them).
 
 import * as THREE from 'three';
+import { CAMO_FRAG_PARS, CAMO_FRAG_APPLY, CAMO_FRAG_ROUGH, CAMO_FRAG_METAL } from './camo.js';
 
 /**
  * @typedef {object} ShaderFeatures
@@ -23,6 +27,7 @@ import * as THREE from 'three';
  * @property {boolean} [sway]
  * @property {boolean} [coatMetal] surface: grey tints read as bare metal (uniform blCoatMetal)
  * @property {boolean} [triplanar] finish: detail maps are projected in object space
+ * @property {number} [camo] finish: the camo pattern kind drawn (1..5, camo.js; uniforms blCamo*); needs triplanar
  */
 
 const VERT_PARS = /* glsl */ `
@@ -307,6 +312,8 @@ export function applyShaderFeatures(shader, features, uniforms) {
   if (features.sway) defines.push('#define BL_SWAY');
   if (features.coatMetal) defines.push('#define BL_COAT_METAL');
   if (features.triplanar) defines.push('#define BL_TRIPLANAR');
+  const camo = features.camo && features.triplanar ? features.camo : 0;
+  if (camo) defines.push('#define BL_CAMO', `#define BL_CAMO_KIND ${camo}`);
   const head = `${defines.join('\n')}\n`;
 
   let vs = shader.vertexShader;
@@ -316,7 +323,7 @@ export function applyShaderFeatures(shader, features, uniforms) {
   shader.vertexShader = vs;
 
   let fs = shader.fragmentShader;
-  fs = replaceOnce(fs, '#include <common>', `${head}#include <common>\n${FRAG_PARS}`, 'fragment');
+  fs = replaceOnce(fs, '#include <common>', `${head}#include <common>\n${FRAG_PARS}${camo ? CAMO_FRAG_PARS : ''}`, 'fragment');
   if (features.kind === 'surface') {
     fs = replaceOnce(fs, '#include <map_fragment>', FRAG_SURFACE_COLOR, 'fragment');
     fs = replaceOnce(fs, '#include <color_fragment>', '', 'fragment');
@@ -324,8 +331,10 @@ export function applyShaderFeatures(shader, features, uniforms) {
     fs = replaceOnce(fs, '#include <aomap_fragment>', `#include <aomap_fragment>\n${FRAG_WORLD_AO}`, 'fragment');
   }
   if (features.triplanar) {
-    fs = replaceOnce(fs, '#include <roughnessmap_fragment>', FRAG_FINISH_ROUGH, 'fragment');
-    fs = replaceOnce(fs, '#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${FRAG_FINISH_METAL}`, 'fragment');
+    // The camo pattern comes first (both paths: the loadout preview stage is always lite), so the
+    // finish's tone, cavity and wear act on it; a finish without a camo gets none of its code.
+    fs = replaceOnce(fs, '#include <roughnessmap_fragment>', camo ? `${CAMO_FRAG_APPLY}${FRAG_FINISH_ROUGH}${CAMO_FRAG_ROUGH}` : FRAG_FINISH_ROUGH, 'fragment');
+    fs = replaceOnce(fs, '#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${camo ? CAMO_FRAG_METAL : ''}${FRAG_FINISH_METAL}`, 'fragment');
     fs = replaceOnce(fs, '#include <normal_fragment_maps>', FRAG_FINISH_NORMAL, 'fragment');
   }
   shader.fragmentShader = fs;
@@ -333,7 +342,7 @@ export function applyShaderFeatures(shader, features, uniforms) {
 
 /** @param {ShaderFeatures} f */
 function featureKey(f) {
-  return `bl:${f.kind}:${f.world ? 'w' : ''}${f.sway ? 's' : ''}${f.coatMetal ? 'c' : ''}${f.triplanar ? 't' : ''}`;
+  return `bl:${f.kind}:${f.world ? 'w' : ''}${f.sway ? 's' : ''}${f.coatMetal ? 'c' : ''}${f.triplanar ? 't' : ''}${f.camo && f.triplanar ? `k${f.camo}` : ''}`;
 }
 
 /**

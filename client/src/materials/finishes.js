@@ -9,6 +9,7 @@ import { createJob } from './scheduler.js';
 import { makeDataTexture, textureBytes } from './library.js';
 import { FINISH_PACKS } from './finishPacks.js';
 import { LibraryMaterial } from './shader.js';
+import { camoLook } from './camo.js';
 
 /** The mean of a pack's relative roughness channel; `roughness` is divided by it so the average comes out as specified. */
 const ROUGH_MEAN = 0.8;
@@ -153,7 +154,10 @@ export function createFinishStore(env) {
 
   /**
    * @param {string} idIn
-   * @param {{tint?: number, wear?: number, roughness?: number, intensity?: number, sway?: boolean}} opts
+   * @param {{tint?: number, wear?: number, roughness?: number, intensity?: number, sway?: boolean, camo?: string}} opts
+   *   camo: a camo id (shared/progression.js) draws that camo's pattern in place of the finish colour
+   *   (camo.js; one program per pattern kind) and makes its mean the `color`; 'stock' or an unknown id is
+   *   the plain finish, with no camo code at all
    */
   function create(idIn, opts) {
     const id = FINISHES[idIn] ? idIn : FALLBACK_FINISH;
@@ -193,25 +197,33 @@ export function createFinishStore(env) {
       rec.materials.push(mat);
       point(mat, rec);
     } else {
-      const wearAmount = Math.max(0, Math.min(1, opts.wear ?? 0.3)) * (f.wearScale ?? 1);
+      // A camo's look; a premium metal one also puts on its own polished, clean surface.
+      const look = typeof opts.camo === 'string' ? camoLook(opts.camo) : null;
+      const camo = look && look.kind > 0 ? look : null;
+      const metal = camo?.surface || null;
+      const wearAmount = metal ? metal.wear : Math.max(0, Math.min(1, opts.wear ?? 0.3)) * (f.wearScale ?? 1);
       const w = f.wear;
       const wearColor = new THREE.Vector4(1, 1, 1, 1);
-      if (w.color !== undefined) {
+      if (metal) {
+        // Polished edges show the camo's brightest colour, the way plating wears to a shine.
+        wearColor.set(metal.wearColor.r, metal.wearColor.g, metal.wearColor.b, 0);
+      } else if (w.color !== undefined) {
         scratchColor.setHex(w.color);
         wearColor.set(scratchColor.r, scratchColor.g, scratchColor.b, 0);
       } else wearColor.set(w.lift, w.lift, w.lift, 1);
       mat = new LibraryMaterial(
         {
-          color: new THREE.Color().setHex(tint),
-          roughness: Math.min(1, (opts.roughness ?? f.rough) / ROUGH_MEAN),
-          metalness: f.metal,
+          color: camo?.mean ? camo.mean.clone() : new THREE.Color().setHex(tint),
+          roughness: Math.min(1, (metal ? metal.roughness : opts.roughness ?? f.rough) / ROUGH_MEAN),
+          metalness: metal ? metal.metalness : f.metal,
           normalScale: new THREE.Vector2(f.normal, f.normal),
         },
-        { kind: 'finish', triplanar: true, sway },
+        { kind: 'finish', triplanar: true, sway, ...(camo ? { camo: camo.kind } : {}) },
         {
           blDetail: { value: new THREE.Vector4(1 / f.tile, f.tone, f.cavity, 0) },
-          blWear: { value: new THREE.Vector4(wearAmount, 0, Math.min(1, w.rough / ROUGH_MEAN), w.metal) },
+          blWear: { value: new THREE.Vector4(wearAmount, 0, Math.min(1, (metal ? metal.wearRough : w.rough) / ROUGH_MEAN), metal ? 1 : w.metal) },
           blWearColor: { value: wearColor },
+          ...(camo ? camo.uniforms : {}),
           ...swayUniforms,
         },
       );

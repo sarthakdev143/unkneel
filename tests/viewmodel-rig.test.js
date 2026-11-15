@@ -17,6 +17,9 @@ import { createDriver, SCRIPTS } from '../client/src/view/dev/driver.js';
 import { createWeaponRig } from '../client/src/view/weaponRig.js';
 import { BULWARK_HINGE, BULWARK_OPEN } from '../client/src/view/tuning.js';
 import { frame, frameMul } from '../client/src/view/mathx.js';
+import { CAMO_WARMUP } from '../shared/progression.js';
+import { createMaterials } from '../client/src/materials/index.js';
+import { createWeaponModels } from '../client/src/models/weapons/index.js';
 
 const skip = simStatus().weapons ? false : 'weapon sim is a placeholder';
 
@@ -778,4 +781,89 @@ test('camo: a new local camo rebuilds the held gun at its next draw, never mid-r
   assert.equal(now.length, 1, 'the old gun left the rig');
   assert.notEqual(now[0], first);
   assert.equal(now[0].visible, true, 'the new gun is drawn');
+});
+
+test('camo programs: at its init the view compiles the camo warm-up (weaponModels.buildCamoWarmup, plain and skinned) hidden in the first-person scene, once, and drops it; building guns warms nothing more', { skip }, async () => {
+  const viewCamera = new THREE.PerspectiveCamera(55, 16 / 9, 0.01, 10);
+  const viewScene = new THREE.Scene();
+  viewScene.add(viewCamera);
+  const compiled = [];
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const asked = [];
+  const ctx = {
+    world: pad(),
+    engine: {
+      viewCamera,
+      camera: new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 1000),
+      viewScene,
+      setViewLight() {},
+      precompile(o) {
+        let inView = false;
+        for (let n = o; n; n = n.parent) if (n === viewScene) inView = true;
+        compiled.push({ name: o.name, inView, visible: o.visible });
+        return o.name === 'camo-warmup' ? gate : Promise.resolve();
+      },
+    },
+    materials: null,
+    weaponModels: {
+      buildWeaponModel: () => null,
+      buildEquipmentModel: () => new THREE.Group(),
+      buildCamoWarmup(opts) {
+        asked.push(opts);
+        const g = new THREE.Group();
+        g.name = 'camo-warmup';
+        g.visible = false;
+        return g;
+      },
+    },
+  };
+  const driver = createDriver(ctx, { weapon: 'kr7', script: 'idle' });
+  const vm = createViewmodel();
+  vm.init(driver.ctx);
+  const rig = vm._dev.rig;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const warm = compiled.filter((c) => c.name === 'camo-warmup');
+  assert.equal(warm.length, 1, 'compiled at init, before any gun');
+  assert.deepEqual(asked, [{ skinned: true }], 'plain and skinned meshes: a rig draws shared finishes skinned');
+  assert.ok(warm[0].inView, 'in the first-person scene');
+  assert.equal(warm[0].visible, false, 'never drawn');
+  release();
+  await gate;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(rig.getObjectByName('camo-warmup'), undefined, 'dropped once compiled');
+  driver.stepTo(1, (dt, fr) => vm.update(dt, fr));
+  assert.equal(compiled.filter((c) => c.name === 'camo-warmup').length, 1, 'never again: a gun built warms nothing');
+  vm.dispose();
+});
+
+test('camo programs (I1): the warm-up holds every (pattern kind program, plain or skinned) a real first-person rig draws a camo with, for every weapon and every camo kind', { skip }, async () => {
+  const materials = createMaterials({ textureSize: 64, loaders: {} });
+  await materials.init({ debug: { reportError() {}, registerCommand() {} } });
+  const models = createWeaponModels({ prewarm: false });
+  await models.init({ materials, debug: { reportError: (s, e) => assert.fail(`${s}: ${e && e.message}`) } });
+  const ctx = { weaponModels: models, materials };
+  const pairs = (root) => {
+    const out = new Set();
+    root.traverse((o) => {
+      if (o.isMesh && o.material?.blFeatures?.camo) out.add(`${o.material.customProgramCacheKey()}|${o.isSkinnedMesh ? 'skinned' : 'plain'}`);
+    });
+    return out;
+  };
+  const needed = new Set();
+  for (const id of WEAPON_IDS) {
+    for (const camo of CAMO_WARMUP) {
+      const rig = createWeaponRig(ctx, id, camo);
+      for (const p of pairs(rig.model)) needed.add(p);
+    }
+  }
+  assert.ok([...needed].some((p) => p.endsWith('|skinned')), 'some rigs draw a camo skinned (the merge by material)');
+  const warm = models.buildCamoWarmup({ skinned: true });
+  const have = pairs(warm);
+  for (const p of needed) assert.ok(have.has(p), `the warm-up misses ${p}`);
+  assert.equal(warm.visible, false);
+  const plainOnly = pairs(models.buildCamoWarmup());
+  assert.ok([...plainOnly].every((p) => p.endsWith('|plain')) && plainOnly.size === CAMO_WARMUP.length, 'the world warm-up: one plain mesh per kind');
+  models.dispose();
+  materials.dispose();
 });

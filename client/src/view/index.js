@@ -581,6 +581,19 @@ export function createViewmodel() {
         engine.viewCamera.fov = HIP_FOV;
         engine.viewCamera.updateProjectionMatrix();
         engine.precompile?.(arms.object)?.catch?.(() => {});
+        // Every camo's programs, at load: a stock gun carries no camo code, so a camo equipped
+        // mid-match must find its programs ready. One plain and one skinned mesh per pattern kind
+        // (weaponModels.buildCamoWarmup; a rig draws a finish shared by several meshes skinned),
+        // compiled hidden in the first-person scene and dropped. The engine's lighting, environment
+        // and the five view lights exist from its init on, so these are the match's programs.
+        const camos = ctx.weaponModels?.buildCamoWarmup?.({ skinned: true }) || null;
+        if (camos && engine.precompile) {
+          rig.add(camos);
+          const drop = () => camos.removeFromParent();
+          Promise.resolve()
+            .then(() => engine.precompile(camos))
+            .then(drop, drop);
+        }
       }
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
       on(EV.LOCAL_FIRE, (shot) => {

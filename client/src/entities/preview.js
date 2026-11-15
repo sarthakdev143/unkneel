@@ -16,7 +16,8 @@
 // scene that sets none, e.g. a reload while leaning; positive leans right),
 // phase=<0..1> (hold at that point of the stride), chrono=<n>&every=<s> (n exposures of one moving
 // soldier, to check that planted feet do not slide), variant=back|front|side|crumple&mirror=1 (dead),
-// fade=<0..1> (corpse stipple), scan=1 (the realistic scan soldier, as in the game, instead of the
+// fade=<0..1> (corpse stipple), camo=<id> (the held gun in that camo, as animator.setCamo puts it on at a
+// spawn), scan=1 (the realistic scan soldier, as in the game, instead of the
 // procedural one). The knife swings start 0.4 s into each loop: a stab draws back by 0.54 s and
 // strikes at 0.64 s, a slash is cocked at 0.44 s and strikes at 0.5 s (freeze= those).
 // reload and reload_empty start 0.5 s into each loop (animator.reload(false | true)) and hold
@@ -229,6 +230,7 @@ function makeEnv(ctx) {
 /** One scripted soldier. */
 function makePuppet(env, team, anim, weaponId, lod, opts) {
   const soldier = createSoldier(env, { team, lod, weaponId });
+  if (opts.camo) soldier.animator.setCamo(opts.camo);
   const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, mx: 0, mz: 0, flags: BASE, weaponId, lean: 0 };
   const fired = new Map();
   const puppet = {
@@ -354,6 +356,7 @@ export const previews = {
         // lean=<-1..1>: held through any scene that sets no lean of its own (a reload while leaning).
         lean: Math.max(-1, Math.min(1, Number(q.get('lean')) || 0)),
         travel: false,
+        camo: q.get('camo') || '',
       };
       const env = makeEnv(stage.ctx);
       await env.materials.warmup();

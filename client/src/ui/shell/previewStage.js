@@ -49,6 +49,8 @@ export function createPreviewStage(host) {
   const centre = new THREE.Vector3();
   const extent = new THREE.Vector3();
   let object = null;
+  /** The object whose programs are ready: until then the canvas keeps its last frame. */
+  let ready = null;
   let angle = 0;
   let width = 0;
   let height = 0;
@@ -86,10 +88,23 @@ export function createPreviewStage(host) {
       // Turn about the object's centre, not its authored origin.
       holder.position.copy(centre).multiplyScalar(-1);
       angle = 0;
+      // Compile its programs off the frame (a camo's, a weapon not shown yet): this canvas shares the
+      // game's thread, and over a match a synchronous link would stall the game. Until they are
+      // ready the canvas keeps its last frame.
+      const shown = object;
+      ready = null;
+      const done = () => {
+        if (object === shown) ready = shown;
+      };
+      try {
+        renderer.compileAsync(holder, camera, scene).then(done, done);
+      } catch {
+        done();
+      }
     },
     /** @param {number} dt seconds @param {number} spin rad/s */
     render(dt, spin) {
-      if (!object || !canvas.isConnected) return;
+      if (!object || ready !== object || !canvas.isConnected) return;
       resize();
       if (width < 4 || height < 4) return;
       angle += spin * dt;
