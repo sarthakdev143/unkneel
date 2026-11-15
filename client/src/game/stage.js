@@ -53,7 +53,10 @@ export function createStage(g, opts = {}) {
   /** Actors in slot order (the anchors' order). */
   const order = [];
   const spares = [];
+  /** The free slots of the stand on screen (freeSlots), found for `freeFor` (a `shown`) with `freeFrom` soldiers. */
   const freeEntries = [];
+  let freeFor = null;
+  let freeFrom = -1;
   /** Compiled objects waiting for their frame to appear (compileThenShow). */
   const reveal = [];
   /** object -> the serial of its latest compileThenShow; an entry of an older one is dropped. */
@@ -434,7 +437,10 @@ export function createStage(g, opts = {}) {
       return lay ? lay.slots.length : 0;
     },
 
-    /** Fills `out` with { index, x, y, z } over each empty slot of the stage on screen (entries owned here). */
+    /**
+     * Fills `out` with { index, x, y, z } over each empty slot of the stage on screen (entries owned
+     * here). Asked every frame by the plates: the slots are found (a ray each) once per stand.
+     */
     freeSlots(out) {
       const list = Array.isArray(out) ? out : [];
       list.length = 0;
@@ -442,17 +448,16 @@ export function createStage(g, opts = {}) {
       const data = stages[shown.mapId]?.[shown.kind];
       if (!data) return list;
       const slots = layoutNow.slots;
-      for (let i = order.length; i < slots.length; i++) {
-        const k = i - order.length;
-        let e = freeEntries[k];
-        if (!e) e = freeEntries[k] = { index: 0, x: 0, y: 0, z: 0 };
-        slotWorld(data.origin, slots[i], at);
-        e.index = i;
-        e.x = at.x;
-        e.z = at.z;
-        e.y = groundAt(at.x, at.z, data.origin.y || 0) + FREE_SLOT_UP;
-        list.push(e);
+      if (freeFor !== shown || freeFrom !== order.length) {
+        freeFor = shown;
+        freeFrom = order.length;
+        freeEntries.length = 0;
+        for (let i = order.length; i < slots.length; i++) {
+          slotWorld(data.origin, slots[i], at);
+          freeEntries.push({ index: i, x: at.x, y: groundAt(at.x, at.z, data.origin.y || 0) + FREE_SLOT_UP, z: at.z });
+        }
       }
+      for (let i = 0; i < freeEntries.length; i++) list.push(freeEntries[i]);
       return list;
     },
 

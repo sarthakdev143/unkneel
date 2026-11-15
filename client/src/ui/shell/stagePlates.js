@@ -28,14 +28,18 @@ import { levelBadge } from './progressKit.js';
  */
 export function createStagePlates(ctx, opts = {}) {
   const layer = h('div.st-plates');
-  /** @type {Map<number, {el: HTMLElement, badge: ReturnType<typeof levelBadge>, name: HTMLElement, sub: HTMLElement, status: HTMLElement, rank: HTMLElement, kick: HTMLElement, sig: string, seen: boolean}>} */
+  /**
+   * `placed`: the update() it was last placed in; `x`, `y`: where its transform puts it.
+   * @type {Map<number, {el: HTMLElement, badge: ReturnType<typeof levelBadge>, name: HTMLElement, sub: HTMLElement, status: HTMLElement, rank: HTMLElement, kick: HTMLElement, sig: string, seen: boolean, placed: number, x: number, y: number}>}
+   */
   const plates = new Map();
-  /** @type {HTMLElement[]} */
+  /** @type {Array<{el: HTMLElement, x: number, y: number}>} */
   const ghosts = [];
   const anchors = [];
   const free = [];
   const at = { x: 0, y: 0, behind: false };
   let order = 0;
+  let frame = 0;
 
   function makePlate(id) {
     const badge = levelBadge();
@@ -47,7 +51,7 @@ export function createStagePlates(ctx, opts = {}) {
     const kick = h('button.st-plate__kick', { type: 'button', title: 'Remove from the room', 'aria-label': 'Remove from the room', data: { sound: 'back' }, onclick: () => opts.onKick?.(id) }, [icon('close')]);
     const card = h('span.st-plate__card');
     const el = h('div.st-plate', null, [rank, h('div.st-plate__body', null, [card, badge.el, h('span.st-plate__id', null, [name, sub]), status, kick])]);
-    const plate = { el, badge, name, sub, status, rank, kick, card, sig: '', seen: false };
+    const plate = { el, badge, name, sub, status, rank, kick, card, sig: '', seen: false, placed: 0, x: NaN, y: NaN };
     plates.set(id, plate);
     layer.append(el);
     return plate;
@@ -79,9 +83,19 @@ export function createStagePlates(ctx, opts = {}) {
     if (!ghosts[i]) {
       const el = h('button.st-ghost', { type: 'button', data: { sound: 'confirm' }, onclick: () => opts.onInvite?.() }, [icon('plus'), h('span', { text: 'Invite' })]);
       layer.append(el);
-      ghosts[i] = el;
+      ghosts[i] = { el, x: NaN, y: NaN };
     }
     return ghosts[i];
+  }
+
+  /** Place `item` ({el, x, y}) at the projection `at`, to a tenth of a pixel; no write when it did not move. */
+  function moveTo(item, at, anchor) {
+    const x = Math.round(at.x * 10) / 10;
+    const y = Math.round(at.y * 10) / 10;
+    if (x === item.x && y === item.y) return;
+    item.x = x;
+    item.y = y;
+    item.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) ${anchor}`;
   }
 
   return {
@@ -105,13 +119,13 @@ export function createStagePlates(ctx, opts = {}) {
       }
     },
 
-    /** Every frame while shown: follow the soldiers. */
+    /** Every frame while shown: follow the soldiers. A frame where nothing moved writes nothing. */
     update() {
       const stage = ctx.game?.stage;
       const engine = ctx.engine;
       const live = !!(stage?.anchors && engine?.project);
       if (live) stage.anchors(anchors);
-      const placed = new Set();
+      const stamp = ++frame;
       if (live) {
         for (let i = 0; i < anchors.length; i++) {
           const a = anchors[i];
@@ -119,8 +133,8 @@ export function createStagePlates(ctx, opts = {}) {
           if (!p) continue;
           engine.project(a.x, a.y, a.z, at);
           if (at.behind) continue;
-          placed.add(a.id);
-          p.el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          p.placed = stamp;
+          moveTo(p, at, 'translate(-50%, -100%)');
           if (!p.seen) {
             p.seen = true;
             p.el.style.setProperty('--st-i', String(order++ % 8));
@@ -128,7 +142,7 @@ export function createStagePlates(ctx, opts = {}) {
           }
         }
       }
-      for (const [id, p] of plates) setClass(p.el, 'is-off', !placed.has(id));
+      for (const p of plates.values()) setClass(p.el, 'is-off', p.placed !== stamp);
       let shown = 0;
       if (live && stage.freeSlots && opts.onInvite) {
         stage.freeSlots(free);
@@ -137,17 +151,17 @@ export function createStagePlates(ctx, opts = {}) {
           engine.project(f.x, f.y, f.z, at);
           if (at.behind) continue;
           const g = ghost(shown++);
-          g.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, 0)`;
-          setClass(g, 'is-off', false);
+          moveTo(g, at, 'translate(-50%, 0)');
+          setClass(g.el, 'is-off', false);
         }
       }
-      for (let i = shown; i < ghosts.length; i++) setClass(ghosts[i], 'is-off', true);
+      for (let i = shown; i < ghosts.length; i++) setClass(ghosts[i].el, 'is-off', true);
     },
 
     clear() {
       for (const p of plates.values()) p.el.remove();
       plates.clear();
-      for (const g of ghosts) g.remove();
+      for (const g of ghosts) g.el.remove();
       ghosts.length = 0;
       order = 0;
     },

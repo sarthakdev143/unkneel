@@ -188,8 +188,12 @@ function withDom(body) {
     const el = make(tag);
     el.dataset = {};
     const props = {};
-    const style = { setProperty: (n, v) => void (props[n] = String(v)), removeProperty: (n) => void delete props[n], getPropertyValue: (n) => props[n] || '' };
-    el.style = new Proxy(style, { get: (t, k) => (k in t ? t[k] : props[k] || ''), set: (t, k, v) => ((props[k] = String(v)), true) });
+    const write = (n, v) => {
+      props[n] = String(v);
+      dom.writes.style++;
+    };
+    const style = { setProperty: write, removeProperty: (n) => void delete props[n], getPropertyValue: (n) => props[n] || '' };
+    el.style = new Proxy(style, { get: (t, k) => (k in t ? t[k] : props[k] || ''), set: (t, k, v) => (write(k, v), true) });
     el.replaceChildren = (...kids) => {
       for (const k of [...el.children]) if (k.nodeType === 1) k.remove();
       el.children.length = 0;
@@ -262,6 +266,29 @@ test('plates: one per soldier at its anchor; off when its anchor is missing or b
     assert.equal(plateOf(dom, plates.el, 'Vik'), undefined);
     plates.clear();
     assert.equal(plates.el.children.length, 0);
+  });
+});
+
+test('plates: a frame where nothing moved writes nothing (no style, class or tree write)', domOpts, async () => {
+  const { createStagePlates } = await import('../client/src/ui/shell/stagePlates.js');
+  await withDom((dom) => {
+    const { state, ctx } = fakeStage();
+    const plates = createStagePlates(ctx, { onInvite() {} });
+    plates.set([{ id: 1, name: 'Vik' }, { id: 2, name: 'Mira' }]);
+    state.anchors = [{ id: 1, x: 1, y: 2, z: 1 }, { id: 2, x: 3, y: 4, z: 1 }];
+    state.free = [{ index: 4, x: 5, y: 2, z: 1 }];
+    plates.update();
+    plates.update();
+    const before = { ...dom.writes };
+    plates.update();
+    assert.deepEqual(dom.writes, before, 'a still frame');
+    state.anchors[0] = { id: 1, x: 1.0004, y: 2, z: 1 };
+    plates.update();
+    assert.deepEqual(dom.writes, before, 'under a tenth of a pixel is still');
+    state.anchors[0] = { id: 1, x: 1.5, y: 2, z: 1 };
+    plates.update();
+    assert.equal(dom.writes.style - before.style, 1, 'one plate moved: one write');
+    assert.ok(plateOf(dom, plates.el, 'Vik').style.transform.startsWith('translate3d(150.0px'));
   });
 });
 

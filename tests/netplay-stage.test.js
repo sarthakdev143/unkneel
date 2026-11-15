@@ -466,6 +466,27 @@ test('stage: slots per kind; free lineup slots float over head height', () => {
     assert.ok(near(f.x, at.x) && near(f.z, at.z));
     assert.ok(f.y > 1.8, 'above head height');
   });
+  // The ground under the free slots is found once per stand, not per frame (the plates ask every frame).
+  let rays = 0;
+  h.ctx.world = {
+    groundAt(x, y, z, down, hit) {
+      rays += 1;
+      hit.y = 0.25;
+      return true;
+    },
+  };
+  h.stage.show('lobby', ROSTER.slice(0, 3));
+  h.frame();
+  const first = h.stage.freeSlots([]);
+  assert.equal(first.length, 3);
+  assert.ok(near(first[0].y, 0.25 + 1.66 + STAGE_ANCHOR_UP), 'on the ground the world reports');
+  const rays0 = rays;
+  for (let i = 0; i < 5; i++) h.stage.freeSlots([]);
+  assert.equal(rays, rays0, 'no ray per frame');
+  h.stage.show('lobby', ROSTER);
+  h.frame();
+  assert.equal(h.stage.freeSlots([]).length, 2, 'a roster change finds them again');
+  h.ctx.world = null;
   h.stage.show('lobby', [...ROSTER, { id: 99, team: 1, weaponId: 'p9' }, { id: 98, team: 1, weaponId: 'judge' }]);
   h.frame();
   assert.equal(h.stage.freeSlots([]).length, 0);
