@@ -1,0 +1,311 @@
+/* Post-match, staged: the podium stands in the map (ctx.game.stage 'podium') under its plates,
+   the outcome is a title over it, and your match, XP and unlocks sit in one strip along the
+   bottom. The scoreboard is a tab. Layout only: the reward internals keep postmatch.css. */
+
+.st-post.sh-post {
+  display: block;
+  padding: 0;
+}
+.st-post.sh-post > * {
+  max-width: none;
+  margin: 0;
+  width: auto;
+}
+/* postmatch.css makes every child of .sh-post relative: the stage layers stay absolute. */
+.st-post.sh-post > .st-shade,
+.st-post.sh-post > .st-plates {
+  position: absolute;
+}
+.st-post.sh-post > .st-plates {
+  inset: 0;
+}
+
+/* ------------------------------------------------------------- outcome -- */
+.st-post .st-post__head {
+  position: absolute;
+  left: var(--st-pad);
+  top: calc(26 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(10 * var(--u));
+  padding: 0;
+  border: 0;
+}
+.st-post .sh-post__titles {
+  gap: calc(6 * var(--u));
+}
+.st-post .sh-post__titles .bl-kicker,
+.st-post .sh-post__titles > :first-child {
+  color: var(--st-mute);
+}
+.st-post .sh-post__banner {
+  padding-left: 0;
+  font-size: calc(88 * var(--u));
+  letter-spacing: 0.06em;
+  line-height: 0.86;
+  background: linear-gradient(180deg, #fff 35%, color-mix(in srgb, var(--sh-outcome) 55%, #fff));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 calc(3 * var(--u)) calc(22 * var(--u)) rgba(0, 0, 0, 0.45));
+}
+.st-post .sh-post__banner::before {
+  display: none;
+}
+.st-post .sh-post__line {
+  font-size: calc(14 * var(--u));
+  letter-spacing: 0.2em;
+  color: var(--st-mute);
+}
+.st-post .sh-post__tally {
+  gap: calc(14 * var(--u));
+}
+.st-post .sh-post__points {
+  font-size: calc(36 * var(--u));
+}
+.st-post .sh-post__team {
+  font-size: calc(14 * var(--u));
+  letter-spacing: 0.2em;
+}
+.st-post .sh-post__versus {
+  width: calc(14 * var(--u));
+  background: var(--st-faint);
+}
+
+/* ----------------------------------------------------------------- tabs -- */
+.st-tabs {
+  position: absolute;
+  right: calc(40 * var(--u));
+  top: calc(30 * var(--u));
+  display: flex;
+  gap: calc(4 * var(--u));
+}
+.st-tab {
+  height: calc(34 * var(--u));
+  padding: 0 calc(16 * var(--u));
+  font: 700 calc(12 * var(--u)) / 1 var(--bl-font-display);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--st-mute);
+  background: rgba(10, 12, 17, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  transition: color 160ms, background 160ms;
+}
+.st-tab:hover,
+.st-tab:focus-visible {
+  color: var(--st-ink);
+}
+.st-tab.is-on {
+  color: #121315;
+  background: var(--st-ink);
+  box-shadow: none;
+}
+
+/* ---------------------------------------------------------------- strip -- */
+.st-post .st-post__main {
+  position: absolute;
+  left: var(--st-pad);
+  right: calc(40 * var(--u));
+  bottom: calc(96 * var(--u));
+}
+.st-post .st-post__strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: calc(36 * var(--u));
+}
+.st-post .st-post__main.is-board .st-post__strip,
+.st-post .st-post__main.is-pending .sh-rw,
+.st-post .st-post__main.is-quiet .sh-rw {
+  display: none;
+}
+
+/* your match */
+.st-post .sh-post__you {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+}
+.st-post .sh-post__youhead {
+  display: flex;
+  align-items: baseline;
+  gap: calc(12 * var(--u));
+}
+.st-post .sh-post__place {
+  font: 700 calc(12 * var(--u)) / 1 var(--bl-font-display);
+  letter-spacing: 0.16em;
+  color: var(--st-gold);
+}
+.st-post .sh-post__youstats {
+  display: flex;
+  gap: calc(22 * var(--u));
+}
+.st-post .sh-stat {
+  display: flex;
+  flex-direction: column;
+  gap: calc(5 * var(--u));
+}
+.st-post .sh-stat__value {
+  font: 700 calc(30 * var(--u)) / 0.9 var(--bl-font-display);
+}
+.st-post .sh-stat__label {
+  font: 600 calc(9 * var(--u)) / 1 var(--bl-font-display);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--st-mute);
+}
+
+/* rewards, laid flat: level + bar over the reward chips, the total and the unlocks beside */
+.st-post .sh-rw {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'level total unlocks'
+    'lines total unlocks'
+    'guest guest guest';
+  column-gap: calc(28 * var(--u));
+  row-gap: calc(8 * var(--u));
+  align-items: end;
+}
+.st-post .sh-rw__left,
+.st-post .sh-rw__right {
+  display: contents;
+}
+.st-post .sh-rw__level {
+  grid-area: level;
+  padding: 0;
+  gap: calc(14 * var(--u));
+}
+.st-post .sh-rw__badgebox {
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+}
+.st-post .sh-rw__badgebox .sh-badge {
+  --sh-badge-size: calc(46 * var(--u));
+}
+.st-post .sh-rw__lines {
+  grid-area: lines;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: calc(6 * var(--u));
+  max-height: calc(24 * var(--u));
+  overflow: hidden;
+}
+.st-post .sh-rw__line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: calc(6 * var(--u));
+  padding: calc(5 * var(--u)) calc(9 * var(--u));
+  border: 0;
+  border-left: calc(2 * var(--u)) solid rgba(245, 184, 63, 0.65);
+  background: rgba(255, 255, 255, 0.06);
+  font: 600 calc(11 * var(--u)) / 1 var(--bl-font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--st-mute);
+}
+.st-post .sh-rw__linelabel,
+.st-post .sh-rw__linecount {
+  font: inherit;
+  color: inherit;
+}
+.st-post .sh-rw__linecount:empty {
+  display: none;
+}
+.st-post .sh-rw__linevalue {
+  font: 700 calc(12 * var(--u)) / 1 var(--bl-font-display);
+  color: var(--st-gold);
+}
+.st-post .sh-rw__total {
+  grid-area: total;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(6 * var(--u));
+  padding: 0;
+  border: 0;
+}
+.st-post .sh-rw__totallabel {
+  font: 600 calc(10 * var(--u)) / 1 var(--bl-font-display);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--st-mute);
+}
+.st-post .sh-rw__totalvalue {
+  font: 800 calc(46 * var(--u)) / 0.9 var(--bl-font-display);
+  color: var(--st-gold);
+  text-shadow: 0 0 calc(22 * var(--u)) rgba(245, 184, 63, 0.35);
+}
+.st-post .sh-rw__unlocks {
+  grid-area: unlocks;
+}
+.st-post .sh-rw__unlocks .bl-kicker,
+.st-post .sh-rw__unlocks > :first-child {
+  margin-bottom: calc(6 * var(--u));
+}
+.st-post .sh-rw__chalbox {
+  display: none;
+}
+.st-post .sh-rw__guest {
+  grid-area: guest;
+}
+.st-post .sh-rw__bots {
+  position: absolute;
+  right: 0;
+  top: calc(-28 * var(--u));
+}
+
+/* the scoreboard tab: a glass sheet over the stage */
+.st-post .sh-post__boards {
+  position: fixed;
+  left: 50%;
+  top: calc(150 * var(--u));
+  bottom: calc(112 * var(--u));
+  width: min(calc(1000 * var(--u)), calc(100% - 2 * var(--st-pad)));
+  transform: translateX(-50%);
+  padding: calc(18 * var(--u)) calc(20 * var(--u));
+  pointer-events: auto;
+}
+.st-post .st-post__main.is-board .sh-post__boards,
+.st-post .st-post__main.is-quiet:not(.is-board) .sh-post__boards {
+  display: grid;
+}
+.st-post .st-post__main.is-quiet .st-post__strip .sh-post__you {
+  display: flex;
+}
+
+/* ---------------------------------------------------------------- foot -- */
+.st-post .st-post__foot {
+  position: absolute;
+  left: var(--st-pad);
+  right: calc(40 * var(--u));
+  bottom: calc(22 * var(--u));
+  height: calc(62 * var(--u));
+  border: 0;
+  pointer-events: none;
+}
+.st-post .st-post__foot > * {
+  pointer-events: auto;
+}
+.st-post .sh-post__again {
+  width: calc(320 * var(--u));
+  height: calc(60 * var(--u));
+  border-radius: 0;
+  color: #17120a;
+  background: linear-gradient(180deg, var(--st-gold-hi), var(--st-gold));
+  clip-path: polygon(0 0, 100% 0, 100% 70%, calc(100% - 16 * var(--u)) 100%, 0 100%);
+  box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(245, 184, 63, 0.22);
+}
+.st-post .sh-post__againfill {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.55));
+}
+.st-post .sh-post__againicon {
+  background: rgba(23, 18, 10, 0.12);
+  color: #17120a;
+}

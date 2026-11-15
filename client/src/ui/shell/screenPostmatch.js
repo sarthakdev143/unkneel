@@ -5,6 +5,8 @@
 // down into the next match. Every motion is sampled from rewardTimeline.js.
 
 import './postmatch.css';
+import './stageKit.css';
+import './postmatchStage.css';
 import { EV } from '../../../../shared/events.js';
 import { TEAM, TEAM_NAMES, TEAM_KEYS, POSTMATCH_MS, ERR } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
@@ -16,6 +18,7 @@ import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ord
 import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
 import { playerCard, levelBadge, xpBar, unlockTile, nextChip } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
+import { createStagePlates } from './stagePlates.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
 /** How long the full-screen outcome holds before the results take over. */
@@ -269,11 +272,16 @@ export function createPostmatchScreen(ctx, shell) {
   const yours = h('aside.sh-post__you.bl-panel.sh-block', { style: '--sh-i: 3', 'aria-label': 'Your match' });
   const rewards = rewardsPanel(ctx, shell);
   const quiet = h('p.sh-post__quiet');
-  const boards = h('section.sh-post__boards', { 'aria-label': 'Final scoreboard' });
-  const boardToggle = button('Scoreboard', { variant: 'ghost', size: 'sm', icon: 'grid', onClick: () => setBoard(!showBoard) });
-  const rightTitle = kicker('Rewards');
-  const rightHead = h('div.sh-post__righthead', null, [rightTitle, rewards.botsOnly, boardToggle]);
-  const right = h('section.sh-post__right.bl-panel.sh-block', { style: '--sh-i: 3' }, [rightHead, quiet, rewards.el, boards]);
+  const boards = h('section.sh-post__boards.st-glass', { 'aria-label': 'Final scoreboard' });
+  // The podium stands on the stage (ctx.game.stage 'podium'); its plates name the top three.
+  const plates = createStagePlates(ctx);
+  const tabSummary = h('button.st-tab.is-on', { type: 'button', data: { sound: 'toggle' }, onclick: () => setBoard(false) }, [h('span', { text: 'Summary' })]);
+  const tabBoard = h('button.st-tab', { type: 'button', data: { sound: 'toggle' }, onclick: () => setBoard(true) }, [h('span', { text: 'Scoreboard' })]);
+  const tabs = h('nav.st-tabs.sh-block', { style: '--sh-i: 1', 'aria-label': 'Results' }, [tabSummary, tabBoard]);
+  // The tabs stand for the old toggle: without rewards there is nothing to switch to.
+  const boardToggle = tabs;
+  const strip = h('div.st-post__strip', null, [yours, rewards.el, rewards.botsOnly]);
+  const right = h('section.st-post__main.sh-block', { style: '--sh-i: 3' }, [quiet, strip, boards]);
   let outcome = '';
   let rendered = 0;
   let shownSeconds = -1;
@@ -284,8 +292,8 @@ export function createPostmatchScreen(ctx, shell) {
   function setBoard(on) {
     showBoard = on;
     setClass(right, 'is-board', on);
-    setText(boardToggle.querySelector('span'), on ? 'Rewards' : 'Scoreboard');
-    setText(rightTitle, on ? 'Final scoreboard' : 'Rewards');
+    setClass(tabSummary, 'is-on', !on);
+    setClass(tabBoard, 'is-on', on);
   }
 
   function render() {
@@ -328,15 +336,49 @@ export function createPostmatchScreen(ctx, shell) {
       mvpStats.replaceChildren(h('p.sh-note', { text: 'Nobody put points on the board this match.' }));
     }
 
-    // The local player's own line, unless the MVP card already says it all.
+    // The local player's own line (the podium may not hold them).
     const place = mine ? r.rows.indexOf(mine) + 1 : 0;
-    yours.classList.toggle('is-hidden', !mine || mine.id === r.mvpId);
+    yours.classList.toggle('is-hidden', !mine);
     if (mine) {
       yours.replaceChildren(
         h('div.sh-post__youhead', null, [kicker('Your match'), h('span.sh-post__place.sh-num', { text: `${ordinal(place)} of ${r.rows.length}` })]),
-        h('div.sh-post__youstats', null, [stat('Score', mine.score), stat('Kills', mine.kills), stat('Deaths', mine.deaths), stat('Assists', mine.assists)]),
+        h('div.sh-post__youstats', null, [stat('Kills', mine.kills), stat('Deaths', mine.deaths), stat('Assists', mine.assists), stat('Headshots', mine.headshots), stat('K / D', kdRatio(mine.kills, mine.deaths))]),
       );
     }
+
+    // The podium: the top three by score stand on the stage, #1 in front.
+    const myTeam = mine ? mine.team : TEAM.NONE;
+    const top = [...r.rows].sort((a, b) => b.score - a.score).slice(0, 3);
+    const myCamo = () => {
+      const profile = ctx.game?.getProfile?.();
+      return profile && profile.kind === 'account' ? profile.equipped?.camo || 'stock' : 'stock';
+    };
+    const podium = top.map((row) => {
+      const p = ctx.game.getPlayer?.(row.id) || null;
+      return { row, p };
+    });
+    ctx.game?.stage?.show?.(
+      'podium',
+      podium.map(({ row, p }) => ({ id: row.id, name: row.name, team: row.team, weaponId: p?.loadout?.primary || 'kr7', camo: row.id === you ? myCamo() : p?.camo || 'stock', you: row.id === you, bot: !!row.isBot })),
+    );
+    plates.set(
+      podium.map(({ row, p }, i) => {
+        const progress = row.id === you ? ctx.game?.getProgress?.() : null;
+        return {
+          id: row.id,
+          name: row.name,
+          level: progress ? levelInfo(progress.xpAfter).level : p?.level || 1,
+          title: p?.title || '',
+          card: p?.card,
+          you: row.id === you,
+          bot: !!row.isBot,
+          ready: null,
+          side: r.mode === 'tdm' ? (row.team === myTeam ? 'ally' : 'enemy') : row.id === you ? 'ally' : 'enemy',
+          rank: i === 0 ? '#1' : `#${i + 1}`,
+          stat: `${row.kills} kills  /  ${kdRatio(row.kills, row.deaths)} K/D`,
+        };
+      }),
+    );
 
     boards.classList.toggle('sh-post__boards--dense', r.rows.length > 9);
     if (r.mode === 'tdm') {
@@ -418,11 +460,15 @@ export function createPostmatchScreen(ctx, shell) {
     h('div.bl-bar.bl-bar--neutral.sh-post__returnbar', null, [countFill]),
   ]);
 
-  const el = h('div.sh-screen.sh-post', null, [
-    h('div.sh-post__shade.sh-block'),
-    h('header.sh-post__head.sh-block', { style: '--sh-i: 0' }, [h('div.sh-post__titles', null, [context, banner, line]), tally]),
-    h('div.sh-post__body', null, [h('div.sh-post__left', null, [mvp, yours]), right]),
-    h('footer.sh-post__foot.sh-block', { style: '--sh-i: 4' }, [
+  void mvp;
+  const el = h('div.sh-screen.st-screen.st-post.sh-post', null, [
+    h('div.st-shade.st-shade--top'),
+    h('div.st-shade.st-shade--bottom'),
+    plates.el,
+    h('header.sh-post__head.st-post__head.sh-block', { style: '--sh-i: 0' }, [h('div.sh-post__titles', null, [context, banner, line]), tally]),
+    tabs,
+    right,
+    h('footer.sh-post__foot.st-post__foot.sh-block', { style: '--sh-i: 4' }, [
       h('div.sh-post__footleft', null, [button('Leave room', { variant: 'danger', icon: 'exit', sound: 'back', onClick: () => ctx.events.emit(EV.UI_LEAVE_ROOM, {}) }), lobbyIn]),
       h('div.sh-post__actions', null, [cancel, again]),
     ]),
@@ -676,6 +722,8 @@ export function createPostmatchScreen(ctx, shell) {
     hide() {
       outcome = '';
       endSlam(false);
+      plates.clear();
+      ctx.game?.stage?.hide?.();
     },
     onEscape: () => cancelRequeue(),
     update() {
@@ -683,6 +731,7 @@ export function createPostmatchScreen(ctx, shell) {
       if (!r) return;
       // A client that finished loading after the match ended gets its result a moment later.
       if (!rendered) render();
+      plates.update();
       const msToLobby = Math.max(0, r.returnAt - (ctx.game.getServerTime?.() || 0));
       const seconds = Math.ceil(msToLobby / 1000);
       if (msToLobby > countTotal) countTotal = msToLobby;
