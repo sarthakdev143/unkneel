@@ -243,6 +243,10 @@
 .st-lobby.is-setup .st-drawer {
   transform: none;
   pointer-events: auto;
+  /* Up only while the host edits: it keeps the glass blur the stage kit dropped (the call to
+     action under it must not read through). */
+  -webkit-backdrop-filter: blur(calc(6 * var(--u)));
+  backdrop-filter: blur(calc(6 * var(--u)));
 }
 .st-lobby.is-setup .st-side,
 .st-lobby.is-setup .st-nav {

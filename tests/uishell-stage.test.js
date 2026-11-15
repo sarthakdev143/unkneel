@@ -649,6 +649,9 @@ test('the stage glass is a gradient only: no backdrop blur re-blurring the live 
   const glass = rulesFor('stageKit.css', '.st-glass');
   assert.match(glass, /background:\s*var\(--st-glass\)/);
   assert.doesNotMatch(glass, /backdrop-filter/);
+  // The sheets up only while opened keep theirs: what they cover must not read through.
+  assert.match(rulesFor('lobby.css', '.st-lobby.is-setup .st-drawer'), /backdrop-filter:\s*blur/);
+  assert.match(rulesFor('postmatchStage.css', '.st-post .st-post__main.is-board .sh-post__boards'), /backdrop-filter:\s*blur/);
 });
 
 test('the podium\'s plates wait under the outcome slam, like every block of the end screen', () => {

@@ -314,6 +314,10 @@
 }
 .st-post .st-post__main.is-board .sh-post__boards {
   display: grid;
+  /* Up only on its tab: it keeps the glass blur the stage kit dropped (the podium behind must not
+     read through the table). */
+  -webkit-backdrop-filter: blur(calc(6 * var(--u)));
+  backdrop-filter: blur(calc(6 * var(--u)));
 }
 
 /* ---------------------------------------------------------------- foot -- */
