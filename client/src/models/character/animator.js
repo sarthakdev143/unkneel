@@ -27,7 +27,12 @@ import { holdOf } from './holdPoses.js';
 
 const TAU = Math.PI * 2;
 const AIM_HOLD = 1.1; // seconds the weapon stays up after the last shot
-const DEATH_BLEND = 0.24;
+/**
+ * Seconds a death takes to leave the living pose: every bone's local rotation goes along the slerp
+ * from the pose at die() to the fall's own, smooth(t / DEATH_BLEND) of the way, the pelvis along
+ * the line (updateDead), so nothing pops on the first dead frame.
+ */
+export const DEATH_BLEND = 0.24;
 /**
  * Seconds a soldier keeps its weapon's reload split (lod 1's magazine as a mesh of its own,
  * weaponRack.js) after a reload ends: a reload straight after does not swap the meshes back and

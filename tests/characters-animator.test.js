@@ -10,7 +10,7 @@ import { leanOffset } from '../shared/pose.js';
 import { rayVsPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { WEAPONS, WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
-import { RELOAD_SPLIT_HOLD } from '../client/src/models/character/animator.js';
+import { RELOAD_SPLIT_HOLD, DEATH_BLEND } from '../client/src/models/character/animator.js';
 import { WIND_MIN, EVENT_LEAD, Gestures, POUCH } from '../client/src/models/character/gestures.js';
 // The audio's beats, for the cross-check only (client modules may not import each other: CONTRACT I4).
 import { reloadTimeline } from '../client/src/audio/mix.js';
@@ -21,8 +21,8 @@ import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { soldierGeometry, soldierStats } from '../client/src/models/character/soldierMesh.js';
 import { B, BONE_NAMES, BONE_COUNT, FOOT } from '../client/src/models/character/rig.js';
 import { strideFor } from '../client/src/models/character/gait.js';
-import { DEATH_VARIANTS } from '../client/src/models/character/death.js';
-import { ANG, BASIS, BLEND, quatYXZ, quatZXY, quatFromBasis, slerpBy } from '../client/src/models/character/pose.js';
+import { DEATH_VARIANTS, Death } from '../client/src/models/character/death.js';
+import { ANG, BASIS, BLEND, quatYXZ, quatZXY, quatFromBasis, slerpBy, Pose, smooth } from '../client/src/models/character/pose.js';
 
 const DT = 1 / 60;
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
@@ -581,6 +581,71 @@ test('continuity: no joint jumps through any change of stance', () => {
   }
   assert.ok(worst < 0.33, `largest move in one frame: ${(worst * 100).toFixed(1)} cm (${where})`);
   s.dispose();
+});
+
+// The joint blend between two poses (animator.js updateDead): at die() the living pose is frozen,
+// and every bone's local rotation goes from it to the fall's own pose along the slerp, smooth(t /
+// DEATH_BLEND) of the way (the pelvis along the line), so nothing pops on the first dead frame and
+// the fall alone shows from DEATH_BLEND on. The reference fall is an independent Death fed the same
+// random numbers ('side' draws none before its start; the hit comes from the side it falls to, so
+// the root takes no extra turn).
+test('death blend: every joint leaves the living pose along the slerp to the fall, smooth(t / DEATH_BLEND) of the way: no pop on the first frame, the fall alone after', () => {
+  for (const mirror of [false, true]) {
+    const name = `side${mirror ? ' (mirrored)' : ''}`;
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+    // Running and aiming: a pose far from the start of the fall.
+    const view = makeView({ vz: -MOVE.WALK_SPEED, flags: BASE | PFLAG.ADS });
+    run(s, view, 0.7);
+    const P = s.animator.pose;
+    const from = new Pose();
+    from.copy(P);
+    s.object.updateMatrixWorld(true);
+    const prev = s.bones.map((b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld));
+    let seed = 7;
+    const rng = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    const random = Math.random;
+    Math.random = rng;
+    try {
+      s.animator.die(mirror ? -1 : 1, 0, false, { variant: 'side', mirror });
+    } finally {
+      Math.random = random;
+    }
+    seed = 7;
+    const ref = new Death();
+    const refPose = new Pose();
+    ref.start('side', mirror, rng, from, false);
+    const want = new THREE.Quaternion();
+    const wantPelvis = new THREE.Vector3();
+    const p = new THREE.Vector3();
+    let t = 0;
+    let off = 0;
+    let first = 0;
+    let step = 0;
+    for (let f = 0; f < Math.round(0.5 / DT); f++) {
+      run(s, view, DT);
+      t += DT;
+      ref.update(DT, refPose);
+      const w = t >= DEATH_BLEND ? 1 : smooth(t / DEATH_BLEND);
+      for (let i = 0; i < BONE_COUNT; i++) {
+        want.copy(from.lq[i]).slerp(refPose.lq[i], w);
+        off = Math.max(off, P.lq[i].angleTo(want));
+      }
+      wantPelvis.lerpVectors(from.pelvis, refPose.pelvis, w);
+      off = Math.max(off, P.pelvis.distanceTo(wantPelvis));
+      // (Frame to frame only while the blend runs: after it the fall's own keys move the body.)
+      for (let i = 0; i < BONE_COUNT; i++) {
+        p.setFromMatrixPosition(s.bones[i].matrixWorld);
+        const d = p.distanceTo(prev[i]);
+        if (f === 0) first = Math.max(first, d);
+        if (t <= DEATH_BLEND + DT) step = Math.max(step, d);
+        prev[i].copy(p);
+      }
+    }
+    assert.ok(off < 1e-5, `${name}: a joint is ${off.toExponential(2)} off the blend of the living pose and the fall`);
+    assert.ok(first < 0.03, `${name}: a joint jumps ${(first * 100).toFixed(1)} cm on the first dead frame`);
+    assert.ok(step < 0.15, `${name}: a joint moves ${(step * 100).toFixed(1)} cm in one frame of the blend`);
+    s.dispose();
+  }
 });
 
 test('a soldier that appears crouched and still is already down on one knee', () => {
