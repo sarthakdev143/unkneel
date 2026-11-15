@@ -1,6 +1,9 @@
 // Scoreboard, shown while Tab is held. Team Deathmatch: the local player's
-// team on the left, the opposition on the right; Free-For-All: one table. The
-// rows are a fixed pool, refreshed ten times a second and only while visible.
+// team on the left, the opposition on the right, each under a header in its
+// side's colour with the team score in a box; Free-For-All: one table. Your
+// row is lit amber, every human's ping has signal bars, and the match's top
+// score is marked MVP. The rows are a fixed pool, refreshed ten times a second
+// and only while visible.
 
 import { EV } from '../../../../shared/events.js';
 import { TEAM, TEAM_NAMES, MODE_NAMES, MAX_PLAYERS } from '../../../../shared/constants.js';
@@ -14,6 +17,35 @@ const COLUMNS = [
   ['Score', 'Score'],
   ['Ping', 'Ping'],
 ];
+
+/** Ping (ms) at or under each step earns that many bars: 4 up to 40, 3 up to 80, 2 up to 150, else 1. */
+const PING_STEPS = [40, 80, 150];
+const BARS_CLASS = ['is-p0', 'is-p1', 'is-p2', 'is-p3', 'is-p4'];
+
+/** Signal bars for a ping in ms: 4 (best) to 1; 0 for no ping at all (a bot, reported as -1). */
+export function pingLevel(ping) {
+  if (!(ping >= 0)) return 0;
+  let bars = 4;
+  for (const step of PING_STEPS) {
+    if (ping <= step) return bars;
+    bars -= 1;
+  }
+  return bars;
+}
+
+/**
+ * The MVP: the highest score in the match, more kills breaking a tie, then the first listed;
+ * 0 while nobody has scored.
+ * @param {ReadonlyArray<{id: number, score: number, kills: number}>} rows
+ */
+export function mvpOf(rows) {
+  let best = null;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!best || r.score > best.score || (r.score === best.score && r.kills > best.kills)) best = r;
+  }
+  return best && best.score > 0 ? best.id : 0;
+}
 
 const limitStr = strCache((n) => `First to ${n}`);
 const countStr = strCache((n) => (n === 1 ? '1 operator' : `${n} operators`));
@@ -37,10 +69,11 @@ function table(parent, modifier) {
     const pname = h('span', 'hud-board__name', player);
     const tag = h('span', 'hud-board__tag', player);
     const stat = () => intCell(h('span', 'hud-board__stat', row), -1);
-    rows.push({
+    const cells = {
       setFree: flag(row, 'is-free', true),
       setSelf: flag(row, 'is-self'),
       setDead: flag(row, 'is-dead'),
+      setMvp: flag(row, 'is-mvp'),
       setRank: intCell(rank, -1),
       setName: textCell(pname),
       setTag: textCell(tag),
@@ -48,9 +81,18 @@ function table(parent, modifier) {
       deaths: stat(),
       assists: stat(),
       score: stat(),
-      ping: intCell(h('span', 'hud-board__stat hud-board__stat--ping', row), -1),
+      setBars: null,
+      ping: null,
       name: null,
-    });
+    };
+    // Ping: signal bars (no text, so the row still reads as its numbers) before the number.
+    const pingEl = h('span', 'hud-board__stat hud-board__stat--ping', row);
+    const bars = h('i', 'hud-board__bars is-p0', pingEl);
+    for (let b = 0; b < 4; b++) h('b', null, bars);
+    cells.setBars = variant(bars);
+    cells.setBars('is-p0');
+    cells.ping = intCell(pingEl, -1);
+    rows.push(cells);
   }
   return { el, rows, setName: textCell(name), setCount: textCell(count), setTotal: intCell(total, -1), setTone: variant(el), setHidden: flag(el, 'is-hidden'), used: 0 };
 }
@@ -79,6 +121,8 @@ export function createScoreboard(hud) {
   let held = false;
   let next = 0;
   let lastCount = -1;
+  /** The id marked MVP on this refresh (0: none). */
+  let mvp = 0;
 
   hud.on(EV.INPUT_ACTION, (p) => {
     if (p.action !== 'scoreboard') return;
@@ -109,7 +153,10 @@ export function createScoreboard(hud) {
     cells.deaths(score.deaths);
     cells.assists(score.assists);
     cells.score(score.score);
-    cells.ping(player && player.isBot ? -1 : score.ping);
+    const ping = player && player.isBot ? -1 : score.ping;
+    cells.ping(ping);
+    cells.setBars(BARS_CLASS[pingLevel(ping)]);
+    cells.setMvp(score.id === mvp);
     return row;
   }
 
@@ -133,6 +180,7 @@ export function createScoreboard(hud) {
     setSolo(ffa);
 
     const scores = game.getScores();
+    mvp = mvpOf(scores);
     left.used = 0;
     right.used = 0;
     if (ffa) {

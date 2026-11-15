@@ -4896,7 +4896,7 @@ changes. Elements and their sources:
 | `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots) |
 | Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND`; lines from `CHAT` |
-| Scoreboard (hold Tab) | `INPUT_ACTION scoreboard`, `getScores()`, `getRoom().players` |
+| Scoreboard (hold Tab): your row amber, ping signal bars for humans (`pingLevel`: 4 up to 40 ms, 3 up to 80, 2 up to 150, else 1; none for a bot), the match's top score marked MVP (`mvpOf`: more kills break a tie; none while nobody has scored) | `INPUT_ACTION scoreboard`, `getScores()`, `getRoom().players` |
 | Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [key]`) | `getDeathInfo()`, `getServerTime()`; the key cap is `ctx.input.keyFor('loadout')` (default L), read when the card appears; unbound → no cap, the button still opens the panel |
 | Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [key]`, or `Change loadout from the pause menu` when the key is unbound, refreshed on a bindings change), and ignores the key otherwise |
 | Flash fade of HUD elements | `FLASHED` |

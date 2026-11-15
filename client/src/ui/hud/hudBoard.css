@@ -94,44 +94,67 @@
 .hud-board__table.is-hidden {
   display: none;
 }
+/* Each side's header in its colour: the name, the head count, and the team score in a box like the
+   score header's. */
+.hud-board__table {
+  --hud-team: var(--bl-color-text);
+  --hud-team-rgb: 242, 243, 245;
+}
+.hud-board__table.is-friendly {
+  --hud-team: var(--bl-color-friendly);
+  --hud-team-rgb: var(--hud-friendly-rgb);
+}
+.hud-board__table.is-hostile {
+  --hud-team: var(--bl-color-hostile);
+  --hud-team-rgb: var(--hud-hostile-rgb);
+}
 .hud-board__teamhead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: calc(var(--hud-px) * 10);
-  padding: 0 calc(var(--hud-px) * 8) calc(var(--hud-px) * 8);
-  border-bottom: 2px solid var(--bl-color-rule-strong);
-}
-.hud-board__table.is-friendly .hud-board__teamhead {
-  border-bottom-color: var(--bl-color-friendly);
-  color: var(--bl-color-friendly);
-}
-.hud-board__table.is-hostile .hud-board__teamhead {
-  border-bottom-color: var(--bl-color-hostile);
-  color: var(--bl-color-hostile);
+  height: calc(var(--hud-px) * 44);
+  padding: 0 0 0 calc(var(--hud-px) * 12);
+  background: linear-gradient(to right, rgba(var(--hud-team-rgb), 0.2), rgba(var(--hud-team-rgb), 0.04) 70%);
+  box-shadow: inset calc(var(--hud-px) * 3) 0 0 var(--hud-team);
+  color: var(--hud-team);
 }
 .hud-board__teamname {
   font-size: var(--hud-lg);
   font-weight: var(--bl-weight-bold);
-  letter-spacing: var(--bl-tracking-wide);
+  letter-spacing: 0.16em;
 }
 .hud-board__teamcount {
   flex: 1;
   font-size: var(--hud-xs);
   font-weight: var(--bl-weight-medium);
+  letter-spacing: 0.12em;
   color: var(--bl-color-text-dim);
 }
 .hud-board__teamscore {
-  font-size: var(--hud-xl);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(var(--hud-px) * 64);
+  height: 100%;
+  padding: calc(var(--hud-px) * 2) calc(var(--hud-px) * 12) 0;
+  background: rgba(8, 10, 14, 0.62);
+  border-bottom: calc(var(--hud-px) * 3) solid var(--hud-team);
+  font-size: calc(var(--hud-px) * 28);
   font-weight: var(--bl-weight-bold);
+  letter-spacing: 0.01em;
+  line-height: 1;
   color: var(--bl-color-text);
-  letter-spacing: 0.02em;
+}
+.hud-board__teamscore:empty {
+  display: none;
 }
 .hud-board__cols,
 .hud-board__row {
   display: grid;
   grid-template-columns:
     calc(var(--hud-px) * 22) minmax(0, 1fr) calc(var(--hud-px) * 34) calc(var(--hud-px) * 34) calc(var(--hud-px) * 34)
-    calc(var(--hud-px) * 58) calc(var(--hud-px) * 46);
+    calc(var(--hud-px) * 58) calc(var(--hud-px) * 58);
   align-items: center;
   column-gap: calc(var(--hud-px) * 4);
   height: calc(var(--hud-px) * 28);
@@ -141,18 +164,27 @@
   height: calc(var(--hud-px) * 26);
   font-size: var(--hud-xs);
   font-weight: var(--bl-weight-medium);
+  letter-spacing: 0.12em;
   color: var(--bl-color-text-dim);
 }
 .hud-board__row {
   border-top: 1px solid rgba(230, 232, 234, 0.07);
   font-size: var(--hud-sm);
 }
+.hud-board__row:nth-child(even of .hud-board__row) {
+  background: rgba(255, 255, 255, 0.02);
+}
 .hud-board__row.is-free {
   display: none;
 }
+/* Your row: amber, with an amber edge. */
 .hud-board__row.is-self {
-  background: var(--bl-color-accent-dim);
-  box-shadow: inset 2px 0 0 var(--bl-color-accent);
+  background: linear-gradient(to right, rgba(var(--hud-amber-rgb), 0.24), rgba(var(--hud-amber-rgb), 0.07) 70%);
+  box-shadow: inset calc(var(--hud-px) * 3) 0 0 var(--bl-color-accent);
+}
+.hud-board__row.is-self .hud-board__name {
+  color: var(--bl-color-accent);
+  font-weight: var(--bl-weight-bold);
 }
 .hud-board__rank {
   font-size: var(--hud-xs);
@@ -184,12 +216,63 @@
 .hud-board__tag:empty {
   display: none;
 }
+/* The match's top score. */
+.hud-board__row.is-mvp .hud-board__player::after {
+  content: 'MVP';
+  flex: none;
+  padding: calc(var(--hud-px) * 2) calc(var(--hud-px) * 5) calc(var(--hud-px) * 1) calc(var(--hud-px) * 6);
+  border-radius: var(--bl-radius-1);
+  background: var(--bl-color-accent);
+  font-size: var(--hud-xs);
+  font-weight: var(--bl-weight-bold);
+  letter-spacing: 0.12em;
+  color: var(--bl-color-accent-ink);
+}
 .hud-board__stat {
   text-align: right;
 }
 .hud-board__row .hud-board__stat--ping {
   color: var(--bl-color-text-dim);
 }
+/* Signal bars before the ping: lit from the left, green, amber or red by level; none for a bot. */
+.hud-board__bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: calc(var(--hud-px) * 1.5);
+  height: calc(var(--hud-px) * 11);
+  margin-right: calc(var(--hud-px) * 6);
+  vertical-align: calc(var(--hud-px) * -1);
+}
+.hud-board__bars > b {
+  width: calc(var(--hud-px) * 3);
+  background: rgba(255, 255, 255, 0.16);
+}
+.hud-board__bars > b:nth-child(1) {
+  height: 30%;
+}
+.hud-board__bars > b:nth-child(2) {
+  height: 55%;
+}
+.hud-board__bars > b:nth-child(3) {
+  height: 78%;
+}
+.hud-board__bars > b:nth-child(4) {
+  height: 100%;
+}
+.hud-board__bars.is-p0 {
+  display: none;
+}
+.hud-board__bars.is-p4 > b,
+.hud-board__bars.is-p3 > b:nth-child(-n + 3) {
+  background: var(--bl-color-good);
+}
+.hud-board__bars.is-p2 > b:nth-child(-n + 2) {
+  background: var(--bl-color-warn);
+}
+.hud-board__bars.is-p1 > b:nth-child(1) {
+  background: var(--bl-color-danger);
+}
+
 .hud-board__foot {
   display: flex;
   justify-content: space-between;

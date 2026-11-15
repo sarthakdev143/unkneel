@@ -1570,6 +1570,38 @@ test('weapon: the magazine bar has a tick per round up to 12 rounds and is plain
   h.ok();
 });
 
+test('scoreboard: ping bars by level, and the MVP is the top score (kills break a tie)', opts, async () => {
+  const { pingLevel, mvpOf } = await import('../client/src/ui/hud/scoreboard.js');
+  assert.equal(pingLevel(-1), 0, 'a bot has no ping');
+  assert.equal(pingLevel(0), 4);
+  assert.equal(pingLevel(40), 4);
+  assert.equal(pingLevel(41), 3);
+  assert.equal(pingLevel(80), 3);
+  assert.equal(pingLevel(81), 2);
+  assert.equal(pingLevel(150), 2);
+  assert.equal(pingLevel(151), 1);
+  assert.equal(pingLevel(999), 1);
+  assert.equal(mvpOf([{ id: 3, score: 300, kills: 3 }, { id: 7, score: 500, kills: 4 }, { id: 2, score: 100, kills: 1 }]), 7);
+  assert.equal(mvpOf([{ id: 1, score: 500, kills: 5 }, { id: 2, score: 500, kills: 6 }]), 2, 'level on score: more kills');
+  assert.equal(mvpOf([{ id: 1, score: 500, kills: 5 }, { id: 2, score: 500, kills: 5 }]), 1, 'level on both: the first listed');
+  assert.equal(mvpOf([{ id: 1, score: 0, kills: 0 }, { id: 2, score: 0, kills: 0 }]), 0, 'nobody has scored: no MVP');
+  assert.equal(mvpOf([]), 0);
+  const h = harness();
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  const rows = h.el('hud-board').querySelectorAll('.hud-board__row').filter((r) => !r.classList.contains('is-free'));
+  const mvps = rows.filter((r) => r.classList.contains('is-mvp')).map((r) => h.dom.textOf(h.dom.byClass(r, 'hud-board__name')));
+  assert.deepEqual(mvps, ['Marlow'], 'one MVP, wherever their table is');
+  const self = rows.find((r) => r.classList.contains('is-self'));
+  assert.ok(h.dom.byClass(self, 'hud-board__bars').classList.contains('is-p4'), '31 ms: full bars');
+  const bot = rows.find((r) => h.dom.textOf(h.dom.byClass(r, 'hud-board__name')) === 'Okafor');
+  assert.ok(h.dom.byClass(bot, 'hud-board__bars').classList.contains('is-p0'), 'a bot: no bars');
+  h.game.scores.find((s) => s.id === 1).ping = 120;
+  h.frames(8);
+  assert.ok(h.dom.byClass(self, 'hud-board__bars').classList.contains('is-p2'));
+  h.ok();
+});
+
 test('killfeed: a line holds for 6 s, then fades out', opts, () => {
   const h = harness();
   const row = () => h.el('hud-feed').querySelectorAll('.hud-feed__row')[0];
