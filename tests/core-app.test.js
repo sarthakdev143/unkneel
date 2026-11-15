@@ -30,6 +30,29 @@ function fakeEnv(search = '') {
     now: () => 0,
     requestFrame: () => 1,
     cancelFrame() {},
+    // Timers on a clock the test moves (advance).
+    clock: 0,
+    timers: new Set(),
+    setTimeout(fn, ms) {
+      const t = { fn, at: env.clock + (ms || 0) };
+      env.timers.add(t);
+      return t;
+    },
+    clearTimeout(t) {
+      env.timers.delete(t);
+    },
+    advance(ms) {
+      const end = env.clock + ms;
+      for (;;) {
+        let next = null;
+        for (const t of env.timers) if (t.at <= end && (!next || t.at < next.at)) next = t;
+        if (!next) break;
+        env.timers.delete(next);
+        env.clock = next.at;
+        next.fn();
+      }
+      env.clock = end;
+    },
   };
   return env;
 }
@@ -215,6 +238,74 @@ test('app.profile: off by default; on, it times every frame step and reports the
   }
   assert.ok(Number.isFinite(report.total));
   assert.equal(profile(), null, 'reading it switches it off');
+});
+
+test('the lobby keeps the room\'s map loaded as the backdrop: loaded on joining, again 400 ms after the host last changed it, never when it is already there, never over a match load', async () => {
+  const h = await harness();
+  const built = [];
+  const build = h.fakes.environment.buildMap;
+  h.fakes.environment.buildMap = async (mapDef, opts) => {
+    built.push(mapDef.id);
+    return build(mapDef, opts);
+  };
+  const room = (mapId) => ({ code: 'K7M2P', settings: { mapId } });
+  const roomState = async (mapId) => {
+    h.state.room = room(mapId);
+    h.emit(EV.ROOM_STATE, { room: h.state.room, you: 1 });
+    await settle();
+  };
+  // Joining: the room's map at once.
+  h.state.room = room('drydock');
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  await settle();
+  assert.equal(h.app.getState(), 'lobby');
+  assert.deepEqual(built, ['drydock']);
+  assert.equal(h.app.getLoadedMapId(), 'drydock');
+  // The same map again (ready toggles, a new player...): nothing.
+  await roomState('drydock');
+  h.env.advance(1000);
+  await settle();
+  assert.deepEqual(built, ['drydock'], 'no reload of the world that is up');
+  // The host picks Sandhaven: 400 ms later, not before.
+  await roomState('sandhaven');
+  h.env.advance(399);
+  await settle();
+  assert.deepEqual(built, ['drydock'], 'debounced');
+  h.env.advance(1);
+  await settle();
+  assert.deepEqual(built, ['drydock', 'sandhaven']);
+  assert.equal(h.app.getLoadedMapId(), 'sandhaven');
+  // Clicking through the list: only where the host stops, 400 ms after the last pick; a room
+  // update that does not change the map does not hold the load back.
+  await roomState('testrange');
+  h.env.advance(200);
+  await roomState('drydock');
+  h.env.advance(300);
+  await roomState('drydock');
+  h.env.advance(100);
+  await settle();
+  assert.deepEqual(built, ['drydock', 'sandhaven', 'drydock'], 'one load, of the last pick');
+  // A match load is never interrupted: a pick pending when the match comes is dropped.
+  await roomState('sandhaven');
+  await h.incoming(1);
+  h.env.advance(1000);
+  await settle();
+  assert.equal(h.app.getState(), 'preround');
+  assert.deepEqual(built, ['drydock', 'sandhaven', 'drydock', 'testrange'], 'the match\'s world only');
+  // Back to the lobby on the match's world; the room's map follows (once, at once).
+  h.state.match = null;
+  h.emit(EV.MATCH_CLOSED, {});
+  await settle();
+  assert.equal(h.app.getState(), 'lobby');
+  assert.deepEqual(built, ['drydock', 'sandhaven', 'drydock', 'testrange', 'sandhaven']);
+  // Leaving the lobby cancels a pending pick.
+  await roomState('drydock');
+  h.state.room = null;
+  h.emit(EV.ROOM_LEFT, { reason: 'left' });
+  h.env.advance(1000);
+  await settle();
+  assert.equal(h.app.getState(), 'menu');
+  assert.equal(built.at(-1), 'sandhaven', 'no backdrop load from the menu');
 });
 
 test('a superseded load never starts the match', async () => {

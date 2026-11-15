@@ -3289,6 +3289,18 @@ its backdrop builds.
    nothing. It is not awaited: the menu sits on `--bl-color-bg` until `WORLD_LOADED`, and a failed
    build (reported, not thrown) leaves the menu fully usable.
 
+**Lobby backdrop.** In `lobby` the loaded world is the room's own map
+(`ctx.game.getRoom().settings.mapId`, when `isMapAvailable`), because the lobby's stage stands
+in it (9.3 `ctx.game.stage`): on every `APP_STATE` into `lobby` app loads it at once if it is not
+the loaded world, and on `ROOM_STATE` (the host picked another map) LOBBY_BACKDROP_DEBOUNCE_MS
+(400 ms) after the last change of map (a room update that does not change the map does not hold
+a pending pick back). It is `loadMap` + `loadWorld` with the match load's stale checks (after each
+`await` it stops if the app left `lobby` or the room's map moved on); it never starts outside
+`lobby`, so it never interrupts a match load (a `MATCH_INCOMING` supersedes a backdrop build in
+flight, 7.4), and leaving `lobby` drops a pending pick. `postmatch` keeps the match's world (the
+podium stands in the map just played). Env timers (`env.setTimeout` / `env.clearTimeout`,
+falling back to the globals) make the debounce testable.
+
 `client/index.html` carries a static, inline-styled `#boot-splash` (the wordmark and a thin
 indeterminate progress rule, using the literal token values) so the page is never blank while
 modules download and initialise. Its head carries the search and link-preview metadata (title,
