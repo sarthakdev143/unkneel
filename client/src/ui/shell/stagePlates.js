@@ -1,0 +1,152 @@
+// Nameplates over the stage soldiers (lobby lineup, post-match podium): one DOM plate per
+// soldier, placed every frame at the screen projection of its head anchor
+// (ctx.game.stage.anchors), and ghost "+ INVITE" plates over the empty lineup slots.
+
+import { h, icon, setText, setClass } from './dom.js';
+import { levelBadge } from './progressKit.js';
+
+/**
+ * @typedef {object} PlateInfo
+ * @property {number} id
+ * @property {string} name
+ * @property {number} [level]
+ * @property {string} [title]
+ * @property {string} [card]
+ * @property {boolean} [you]
+ * @property {boolean} [host]
+ * @property {boolean} [bot]
+ * @property {boolean|null} [ready] null: no ready state to show (the host, a bot)
+ * @property {'ally'|'enemy'} [side]
+ * @property {string} [rank] a podium rank line (`#1`), shown above the plate
+ * @property {string} [stat] a podium stat line, shown under the name
+ */
+
+/**
+ * @param {any} ctx
+ * @param {{onKick?: (id: number) => void, onInvite?: () => void, canKick?: () => boolean}} [opts]
+ */
+export function createStagePlates(ctx, opts = {}) {
+  const layer = h('div.st-plates');
+  /** @type {Map<number, {el: HTMLElement, badge: ReturnType<typeof levelBadge>, name: HTMLElement, sub: HTMLElement, status: HTMLElement, rank: HTMLElement, kick: HTMLElement, sig: string, seen: boolean}>} */
+  const plates = new Map();
+  /** @type {HTMLElement[]} */
+  const ghosts = [];
+  const anchors = [];
+  const free = [];
+  const at = { x: 0, y: 0, behind: false };
+  let order = 0;
+
+  function makePlate(id) {
+    const badge = levelBadge();
+    badge.el.classList.add('st-plate__badge');
+    const name = h('span.st-plate__name');
+    const sub = h('span.st-plate__sub');
+    const status = h('span.st-plate__status');
+    const rank = h('span.st-plate__rank');
+    const kick = h('button.st-plate__kick', { type: 'button', title: 'Remove from the room', 'aria-label': 'Remove from the room', data: { sound: 'back' }, onclick: () => opts.onKick?.(id) }, [icon('close')]);
+    const card = h('span.st-plate__card');
+    const el = h('div.st-plate', null, [rank, h('div.st-plate__body', null, [card, badge.el, h('span.st-plate__id', null, [name, sub]), status, kick])]);
+    const plate = { el, badge, name, sub, status, rank, kick, card, sig: '', seen: false };
+    plates.set(id, plate);
+    layer.append(el);
+    return plate;
+  }
+
+  /** @param {any} p @param {PlateInfo} info */
+  function paint(p, info) {
+    const sig = JSON.stringify(info);
+    if (sig === p.sig) return;
+    p.sig = sig;
+    setText(p.name, info.name);
+    setText(p.sub, info.stat || (info.bot ? 'Bot' : info.title || (info.you ? 'You' : '')));
+    if (!info.bot) p.badge.update(Math.max(1, info.level || 1));
+    setClass(p.badge.el, 'is-hidden', !!info.bot);
+    p.card.className = `st-plate__card sh-card--${info.bot ? 'card_basic' : info.card || 'card_basic'}`;
+    setText(p.rank, info.rank || '');
+    setClass(p.el, 'st-plate--you', !!info.you);
+    setClass(p.el, 'st-plate--bot', !!info.bot);
+    setClass(p.el, 'st-plate--enemy', info.side === 'enemy');
+    setClass(p.el, 'st-plate--ranked', !!info.rank);
+    setClass(p.el, 'st-plate--mvp', info.rank === '#1');
+    p.status.replaceChildren();
+    if (info.host) p.status.append(h('span.st-plate__host', { title: 'Host' }, [icon('host')]));
+    if (info.ready === true) p.status.append(h('span.st-plate__ready', { title: 'Ready', 'aria-label': 'Ready' }, [icon('check')]));
+    else if (info.ready === false) p.status.append(h('span.st-plate__wait', { title: 'Not ready', 'aria-label': 'Not ready' }, [h('i'), h('i'), h('i')]));
+    setClass(p.kick, 'is-hidden', !!info.you || !opts.canKick?.());
+  }
+
+  function ghost(i) {
+    if (!ghosts[i]) {
+      const el = h('button.st-ghost', { type: 'button', data: { sound: 'confirm' }, onclick: () => opts.onInvite?.() }, [icon('plus'), h('span', { text: 'Invite' })]);
+      layer.append(el);
+      ghosts[i] = el;
+    }
+    return ghosts[i];
+  }
+
+  return {
+    el: layer,
+
+    /** @param {PlateInfo[]} list */
+    set(list) {
+      const keep = new Set();
+      for (const info of list) {
+        keep.add(info.id);
+        const p = plates.get(info.id) || makePlate(info.id);
+        paint(p, info);
+      }
+      for (const [id, p] of plates) {
+        if (keep.has(id)) continue;
+        p.el.remove();
+        plates.delete(id);
+      }
+    },
+
+    /** Every frame while shown: follow the soldiers. */
+    update() {
+      const stage = ctx.game?.stage;
+      const engine = ctx.engine;
+      const live = !!(stage?.anchors && engine?.project);
+      if (live) stage.anchors(anchors);
+      const placed = new Set();
+      if (live) {
+        for (let i = 0; i < anchors.length; i++) {
+          const a = anchors[i];
+          const p = plates.get(a.id);
+          if (!p) continue;
+          engine.project(a.x, a.y, a.z, at);
+          if (at.behind) continue;
+          placed.add(a.id);
+          p.el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          if (!p.seen) {
+            p.seen = true;
+            p.el.style.setProperty('--st-i', String(order++ % 8));
+            p.el.classList.add('is-in');
+          }
+        }
+      }
+      for (const [id, p] of plates) setClass(p.el, 'is-off', !placed.has(id));
+      let shown = 0;
+      if (live && stage.freeSlots && opts.onInvite) {
+        stage.freeSlots(free);
+        for (let i = 0; i < free.length; i++) {
+          const f = free[i];
+          engine.project(f.x, f.y, f.z, at);
+          if (at.behind) continue;
+          const g = ghost(shown++);
+          g.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          setClass(g, 'is-off', false);
+        }
+      }
+      for (let i = shown; i < ghosts.length; i++) setClass(ghosts[i], 'is-off', true);
+    },
+
+    clear() {
+      for (const p of plates.values()) p.el.remove();
+      plates.clear();
+      for (const g of ghosts) g.remove();
+      ghosts.length = 0;
+      order = 0;
+    },
+  };
+}
