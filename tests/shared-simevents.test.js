@@ -26,7 +26,7 @@ test('every SimOut flag maps to the event and stage of CONTRACT 8.4', async () =
 
   out.jumped = true;
   out.landed = true;
-  out.landSpeed = 9.5;
+  out.landSpeed = 11;
   out.slideStart = true;
   out.slideEnd = true;
   out.footstep = true;
@@ -36,7 +36,7 @@ test('every SimOut flag maps to the event and stage of CONTRACT 8.4', async () =
   emitter.emitStep(out, prev, state, world);
   assert.deepEqual(events.map((e) => e[0]), [EV.JUMP, EV.LAND, EV.SLIDE, EV.SLIDE, EV.FOOTSTEP]);
   assert.deepEqual(events[0][1], { playerId: 4, local: true, x: -9, y: 0, z: 14.7, mantle: false });
-  assert.deepEqual(events[1][1], { playerId: 4, local: true, x: -9, y: 0, z: 14.7, speed: 9.5, hard: true, surface: 'metal_plate' });
+  assert.deepEqual(events[1][1], { playerId: 4, local: true, x: -9, y: 0, z: 14.7, speed: 11, hard: true, surface: 'metal_plate' });
   assert.equal(events[2][1].stage, 'start');
   assert.equal(events[3][1].stage, 'end');
   assert.deepEqual([events[4][1].surface, events[4][1].kind], ['gravel', 'sprint']);

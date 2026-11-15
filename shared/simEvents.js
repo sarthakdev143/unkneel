@@ -6,11 +6,11 @@
 // emits. Pure: no DOM, no three.js; allocation-free after creation.
 
 import { EV } from './events.js';
-import { DT, EQUIP_KIND, EQUIP_PHASE, HIT_KIND, MOVE, STEP_KIND_NAMES, MAX_PENETRATIONS } from './constants.js';
+import { DT, EQUIP_KIND, EQUIP_PHASE, HIT_KIND, STEP_KIND_NAMES, MAX_PENETRATIONS } from './constants.js';
 import { WEAPONS, WEAPON_LIST, LETHAL_ID, getWeaponByIndex } from './weapons.js';
 import { heldGunDef, heldWeaponId, slotWeaponId } from './playerState.js';
 import { getSurfaceByIndex, DEFAULT_SURFACE_ID } from './materials.js';
-import { spreadDirection } from './ballistics.js';
+import { spreadDirection, isHardLanding } from './ballistics.js';
 import { createBulletTrace } from './sim/world.js';
 
 /** @typedef {import('./types.js').PlayerState} PlayerState */
@@ -239,7 +239,7 @@ export function createSimEventEmitter(emit) {
       if (out.landed) {
         at(pLand, state);
         pLand.speed = out.landSpeed;
-        pLand.hard = out.landSpeed > MOVE.HARD_LANDING_SPEED;
+        pLand.hard = isHardLanding(out.landSpeed);
         pLand.surface = surfaceId(state.groundSurface);
         emit(EV.LAND, pLand);
       }

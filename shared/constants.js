@@ -149,7 +149,9 @@ export const MOVE = Object.freeze({
   STRIDE_WALK: 1.55, // metres between footsteps
   STRIDE_SPRINT: 2.05,
   STRIDE_CROUCH: 1.25,
-  HARD_LANDING_SPEED: 9, // landSpeed above this is a "hard" landing (heavier FX)
+  // landSpeed at or above this is a "hard" landing (heavier FX; isHardLanding in ballistics.js):
+  // a walk-off of about 2 m under the fall gravity, as 9 m/s was before FALL_GRAVITY_MULT.
+  HARD_LANDING_SPEED: 10.3,
   // Weight (CONTRACT 5.2 rules 7, 9): a falling player (vy < 0 before the tick's gravity) falls
   // under GRAVITY × FALL_GRAVITY_MULT, so the rise and the apex are unchanged; a landing after more
   // than LAND_SLOW_AIRTIME in the air keeps LAND_SPEED_MULT of its horizontal speed, once.
@@ -170,6 +172,9 @@ export const MOVE = Object.freeze({
   STAMINA_SPRINT_TIME: 8, // seconds of plain sprint from full to empty
   STAMINA_TAC_DRAIN: 3, // a tactical sprint drains this many times as fast
   STAMINA_TAC_MIN: 0.25, // needed to start a tactical sprint
+  // A tactical sprint that takes the pool down to here ends: the player sprints on at plain speed
+  // (1 s of it, from here to 0). From full it lasts (1 - 0.125) / (3 / 8) = 2.33 s.
+  STAMINA_TAC_END: 0.125,
   STAMINA_JUMP: 0.1,
   STAMINA_MANTLE: 0.08, // instead of the jump's cost
   STAMINA_SLIDE: 0.06, // at the slide start
@@ -368,6 +373,12 @@ export const STEP_KIND_NAMES = Object.freeze(['walk', 'sprint', 'crouch']);
  * SHELL_END phase, so those delays always end in the shot (CONTRACT 5.3).
  */
 export const FIRE_BUFFER = 0.1;
+/**
+ * Seconds, on the fire clock (fireCooldown): an empty magazine with FIRE held reloads by itself
+ * once min(fireInterval, AUTO_RELOAD_WAIT) has passed since its last round (CONTRACT 5.3 rule 6):
+ * an automatic on the tick its next round would have fired, a slow gun after 0.2 s.
+ */
+export const AUTO_RELOAD_WAIT = 0.2;
 
 // ------------------------------------------------------------ equipment ---
 /** Seconds between a throw command and the projectile leaving the hand. */

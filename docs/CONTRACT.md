@@ -1718,15 +1718,15 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 | `setTeam` | `team: 0\|1\|2` | Lobby only, TDM only (`0` = auto: smaller team). During a match → `NOT_ALLOWED`. | `roomState` |
 | `setLoadout` | `loadout: Loadout` | Any time in a room. Sanitised. Takes effect at the sender's **next spawn**, with one exception: if the sender has a living entity and the match phase is `PREROUND`, the server re-equips it at once: `resetForSpawn(state, state.x, state.y, state.z, state.yaw, loadout)` in place plus a `spawn` event (SPEC: the loadout can be changed during the pre-round). | `roomState` (+ `spawn` in snapshots in the pre-round case) |
 | `updateSettings` | `settings: Partial<RoomSettings>` | Host only, lobby only. `applyRoomSettings(current, settings, availableMapIds())`. Changing `mode` to `ffa` sets every team to 0; to `tdm` re-assigns teams alternately. Bot roster is re-synced. | `roomState`; errors `NOT_HOST`, `NOT_ALLOWED`, `BAD_SETTINGS`, `MAP_UNAVAILABLE` |
-| `startMatch` | — | Host only, in the lobby or during `PHASE.POST` (the end screen: the finished match closes at once and the next one starts). | `matchStart` to every human; errors `NOT_HOST`, `NOT_ALLOWED`, `MAP_UNAVAILABLE` |
+| `startMatch` | — | Host only, in the lobby or during `PHASE.POST` (the end screen: the finished match closes at once and the next one starts). The host plays the match it starts: a Cancel it made on a public end screen (`setReady false`) is cleared. | `matchStart` to every human; errors `NOT_HOST`, `NOT_ALLOWED`, `MAP_UNAVAILABLE` |
 | `kick` | `id: number` | Host only, any phase, human or bot target (kicking a bot lowers `botCount` by one). | `kicked` to the target, `roomState`; errors `NOT_HOST`, `NOT_ALLOWED` |
 | `chat` | `text: string`, `team?: boolean` | In a room. `sanitizeChat` (null → dropped). `team: true` reaches only the sender's team (ignored in FFA). | `chat` to the recipients |
-| `loaded` | — | Sent once per match when the client has built the map and is ready to play. Until then the player has no entity. | spawn follows in snapshots |
+| `loaded` | — | Sent once per match when the client has built the map and is ready to play. Until then the player has no entity. One from a player who is not in the match (sitting it out) or already loaded changes nothing and sends nothing. | spawn follows in snapshots |
 | `input` (hot) | `[1, cmd, cmd, ...]`, each cmd `[seq, buttons, yaw, pitch, slot, rt]` | While the client has an entity (alive or dead): at the end of every frame in which the fixed step produced at least one cmd, ONE message with all of them (1..`MAX_CMDS_PER_MESSAGE` = 8), oldest first. Never an empty message. While dead every cmd has `buttons = 0` and `slot = 0` (7.5). | acknowledged by `ack` in snapshots |
 | `ping` (hot) | `[2, clientTime]` | Every `PING_INTERVAL_MS` (1 s) while connected. `clientTime` = `performance.now()` rounded. | `pong` |
 | `equip` (`C2S.EQUIP`) | `kind: 'camo'\|'card'\|'title'`, `id: string ≤ 64` | In a room or not. Accounts only (a guest gets `NOT_ALLOWED` "Sign in to keep your unlocks."); the id must be an unlock of that kind at or below the account's level ("Not unlocked yet."); `id: ''` takes it off. Putting on what is already on writes and sends nothing. `equip` and `saveLoadout` share one budget per profile across all its sockets, `ACCOUNT_WRITES` (6 writes per 3 s); beyond it, `RATE_LIMIT` "Too many changes. Wait a moment." | at the next `setImmediate`, coalesced: one `profile` per socket of the account and one `roomState` per room it is in |
 | `saveLoadout` (`C2S.SAVE_LOADOUT`) | `slot: 0..2`, `loadout: Loadout` | In a room or not. Accounts only ("Sign in to keep your loadouts."); `slot < loadoutSlotsFor(level)` ("That loadout slot unlocks at level 5 / 15."); the loadout goes through `sanitizeLoadout`; saving the same loadout writes nothing; the `equip` budget applies. | `profile` (coalesced as for `equip`) |
-| `setReady` (`C2S.SET_READY`) | `ready: boolean` | In a room, in the lobby or while the match is in `PHASE.POST`; cleared for everyone when the next match starts. **On a public room's end screen** `ready: false` also means "not this time" (the requeue's Cancel): the next match starts without that player (no `matchStart`; `sittingOut: true` in `roomState`, out of its load, its teams and its bot count) while they stay in the room; `ready: true` takes it back. It lasts one match: cleared when the player joins (`playAgain`) and when the room returns to its lobby. | `roomState` |
+| `setReady` (`C2S.SET_READY`) | `ready: boolean` | In a room, in the lobby or while the match is in `PHASE.POST`; cleared for everyone when the next match starts. **On a public room's end screen** `ready: false` also means "not this time" (the requeue's Cancel): the next match starts without that player (no `matchStart`; `sittingOut: true` in `roomState`, out of its load, its teams and its bot count) while they stay in the room; `ready: true` takes it back. **A `setReady` while a match loads or plays** (one that raced the start: a Cancel on the end screen, a READY UP in a private room; the player is simply in that match, or already sits it out) is ignored quietly: no change, no `roomState`, no error. It lasts one match: cleared when the player joins (`playAgain`) and when the room returns to its lobby. | `roomState` |
 | `playAgain` (`C2S.PLAY_AGAIN`) | `name: string`, `loadout?: Loadout` | The end-screen PLAY AGAIN. Counted like opening a room (rate limit). **A public room** (`settings.isPublic`), in `PHASE.POST` or in the lobby: anyone's request starts the next match at once for everyone in it (the room stays together; while a match loads or plays it changes nothing: the first request wins). **A private room:** the host's starts the next match (as `startMatch`), anyone else's makes them ready. **Sitting out** (`sittingOut`): seats the player in the running match like a newcomer (`matchStart` to them), or on its end screen just counts them in for the next one. **Out of any room:** a Quick Play. A `loadout` is applied first. | `matchStart` / `roomState` |
 
 ### 4.3 Server → client
@@ -2070,12 +2070,17 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    (jump or ledge), so the flag is never true while airborne (`PFLAG.SPRINTING`, the HUD and the
    viewmodel never see a "sprinting" jump); the acceleration of that tick still used sprint speed.
    **Tactical sprint**: a `TAC_SPRINT` press edge on a sprinting tick with `stamina >=
-   STAMINA_TAC_MIN` starts one. It goes on while `TAC_SPRINT` stays held, `stamina > 0` and the
+   STAMINA_TAC_MIN` starts one. It goes on while `TAC_SPRINT` stays held and the
    player sprints, or is airborne with FORWARD held (it carries through a jump and goes on after
    the landing; `sprinting` itself is off in the air); once it ends only a new press starts the
    next, so a held bit never pulses it back on. While it runs (the airborne carry included) it
    drains the stamina pool `STAMINA_TAC_DRAIN` times as fast as a sprint (rule 13), and it ends
-   when the pool empties; while sprinting the target speed is × `TAC_SPRINT_MULT` (8.94 m/s at
+   on the tick a spend (its drain, a jump, …) takes the pool to `STAMINA_TAC_END` (the one place
+   the pool ends it: `stepStamina`; within
+   1e-9), which is still a tactical tick: **it gives way to a plain sprint**, which goes on at sprint
+   speed if SPRINT is held (from full: 140 tactical ticks, 2.33 s, then 60 plain ones, 1 s, and
+   winded at 0 on the 200th; the weapon-out of that plain sprint is the plain one, no
+   `TAC_SPRINT_OUT_MULT`); while sprinting the target speed is × `TAC_SPRINT_MULT` (8.94 m/s at
    most, never above `SLIDE_SPEED`; air control is unchanged). It also ends when the sprint ends
    on the ground, on a mantle, or when TAC_SPRINT is let go, and the weapon then comes up
    `TAC_SPRINT_OUT_MULT` times slower (5.3: `sprintOutTimer`).
@@ -2110,7 +2115,9 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    (which jumps), when the player leaves the ground, or when blocked to under 1 m/s. Afterwards
    the player stays crouched while CROUCH is held, else stands if `canStand`. A slide is exactly
    45 ticks. A jump out of a slide carries the slide's velocity into the air unchanged (no
-   acceleration step on that tick).
+   acceleration step on that tick). The mantle (rule 12) is judged before a slide start: a CROUCH
+   press that comes with a mantle on the same tick (CROUCH + JUMP at a ledge while sprinting) starts
+   no slide at all: no `STAMINA_SLIDE`, no `slideStart` / `slideEnd`, no `slideCooldown`.
 6. **Jump**: on a JUMP press edge while on the ground (and, if crouched, `canStand`):
    `vy = JUMP_VELOCITY`, `out.jumped`. There is **no coyote time and no jump buffer**: a press
    while airborne is lost (neither has a `PlayerState` field). A JUMP press with FORWARD held in
@@ -2121,7 +2128,13 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
    a standing jump peaks at **1.034 m**: it clears 1.0 m cover from any take-off distance and
    never 1.3 m (a mantle, rule 12, climbs chest-high cover). On flat ground a jump is 37 ticks of
    flight (36 ending airborne) and lands at about 7.43 m/s; a sprint jump covers 4.26 m and a
-   slide jump 5.55 m; a `HARD_LANDING_SPEED` (9 m/s) landing comes from a 1.56 m drop.
+   slide jump 5.55 m. A landing is **hard** (heavier FX: `LAND.hard`, the camera shake) when
+   `isHardLanding(landSpeed)` (`shared/ballistics.js`, the one test of it, used by the sim's
+   events, remote players and the camera): `landSpeed >= HARD_LANDING_SPEED − 1e-6`. The fall
+   speeds come in steps of `GRAVITY·FALL_GRAVITY_MULT·dt` (0.43 m/s) and `HARD_LANDING_SPEED`
+   (10.3 m/s) is one of them, so float residue never decides: every walk-off of about 1.98 to
+   2.15 m lands on it and is hard (the old 9 m/s threshold was a 2.03 m walk-off before the fall
+   gravity); a jump off 0.55 m (9.17 m/s) and off 1 m (10.03 m/s) is not.
 8. **Collision**: `world.moveBox(..., MOVE.HULL_HALF, hullHeight(crouched), v·dt, stepUp, move)` with
    `stepUp = MOVE.STEP_UP` when the player was on the ground before this move **and did not jump
    this tick**, else 0 (so step-up and the ground snap of 5.1 only act on a walking player; an
@@ -2172,19 +2185,23 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     and the hands are busy: no melee, throw, reload or shot starts mid-climb.
 13. **Stamina**: one pool, `stamina` 0..1 (full = 1, a spawn starts full, not winded). **Costs**:
     a sprinting tick `dt / STAMINA_SPRINT_TIME` (full to empty in 8 s), a tactical sprint tick
-    `STAMINA_TAC_DRAIN` times that (the airborne carry included; 2.67 s from full), a jump
+    `STAMINA_TAC_DRAIN` times that (the airborne carry included; it ends at `STAMINA_TAC_END`,
+    rule 2: 2.33 s from full, then 1 s of plain sprint to 0), a jump
     `STAMINA_JUMP`, a mantle start `STAMINA_MANTLE` (instead of the jump's cost), a slide start
-    `STAMINA_SLIDE`. The drain is judged on the tick's sprint flags before the end of the tick
+    `STAMINA_SLIDE` (a CROUCH + JUMP press at a ledge while sprinting is a mantle and no slide at
+    all, rule 5: it pays `STAMINA_MANTLE` once; a slide from an earlier tick that a mantle ends
+    keeps its cost). The drain is judged on the tick's sprint flags before the end of the tick
     takes `sprinting` down in the air, so a jump off a sprint pays the jump and that tick's drain.
     The costs of one tick add up; the action always happens, and the pool clamps at 0. Any spend
     sets `staminaDelay = STAMINA_DELAY`; otherwise `staminaDelay` runs down by `dt`, and once it is
     0 the pool refills by `dt / STAMINA_REST_TIME` while crouched or at most 1 m/s horizontally
     (after this tick's move: "standing"), else by `dt / STAMINA_WALK_TIME`, to exactly 1. Spent to
-    0 the player is **winded** (`winded = true`, a running tactical sprint ends): no sprint (rule 2)
+    `STAMINA_TAC_END` a running tactical sprint ends (rule 2); spent to
+    0 the player is **winded** (`winded = true`): no sprint (rule 2)
     and so no tactical sprint until the pool is back to `STAMINA_RESUME`; jumping, sliding (from
     speed already carried) and mantling still work and still cost. Stopping a sprint above 0 never
     winds: the player may sprint again at once. In ticks: a sprint from full lasts 480, a tactical
-    sprint 160; after a spend the pool waits 54 ticks and refills from the 55th; 0 → 30% takes 81
+    sprint 140 (then 60 of plain sprint); after a spend the pool waits 54 ticks and refills from the 55th; 0 → 30% takes 81
     ticks standing and 117 walking, so a sprint held through exhaustion walks for 171 ticks and
     sprints again by itself on the 172nd. The pool lives in `stepMovement` (one step at the end of
     every path, the mantle's included), so the server's idle steps refill it too.
@@ -2368,7 +2385,16 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
    `LOCAL_SPAWNED`).
 6. **Reload**. May start when `reloadPhase === NONE`, hands not busy, `cycleTimer <= 0`,
    `ammo < magSize`, `reserve > 0`, and one of: RELOAD press edge; the magazine is empty and FIRE
-   is not held; the magazine is empty and FIRE has a press edge. `out.dryFire` is set on a FIRE
+   is not held; the magazine is empty and FIRE has a press edge; the magazine is empty and
+   `fireCooldown <= max(0, fireInterval − AUTO_RELOAD_WAIT)` (**auto-reload**: emptied with the
+   trigger held, the reload starts by itself once `min(fireInterval, AUTO_RELOAD_WAIT)` (0.2 s) has
+   passed since the last round, on the fire clock that `fireCooldown` keeps (rule 7): an automatic
+   on the tick its next round would have fired, e.g. 5 ticks after the KR-7's last round in a held
+   burst (4 when that round was fired from rest, where the clock starts a tick early); a slower gun
+   12 ticks after a round fired on time, 11 after one fired from rest (the Warden 9 and the P9 8,
+   whose intervals are shorter); a release during that wait starts it at once; an empty gun drawn
+   with FIRE held reloads on its `switchEnd` tick). Held on through the reload, the trigger obeys rule 7: an automatic fires
+   again on the `reloadEnd` tick, every other mode needs a fresh press. `out.dryFire` is set on a FIRE
    press edge with an empty magazine **only when the weapon is idle** (hands not busy and
    `reloadPhase === NONE` at that moment), whether or not a reload can start; a press with an
    empty magazine during `SHELL_START` / `SHELL_LOOP` does nothing at all (no click, no
@@ -2595,7 +2621,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/maps/reach.js`, `shared/maps/plan.js` | `spawnReachability`, `buildReachGrid`, `mapPlanSvg` (5.6) |
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
-| `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress, zoom = def.adsZoom)` (`zoom`: the lens step chosen on the client, 9.3 `getScopeZoom`), `nextZoomStep(def, zoom, dir)` (the step nearest `zoom`, a tie to the lower, moved by `sign(dir)` and held at the ends; `def.adsZoom` without steps), `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)` |
+| `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress, zoom = def.adsZoom)` (`zoom`: the lens step chosen on the client, 9.3 `getScopeZoom`), `nextZoomStep(def, zoom, dir)` (the step nearest `zoom`, a tie to the lower, moved by `sign(dir)` and held at the ends; `def.adsZoom` without steps), `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)`, `isHardLanding(speed)` (5.2 rule 7) |
 | `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)` (the leaned eye), `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0)`, `leanAmount(lean)`, `leanOffset(out, yaw, lean)`, `leanRoll(lean)` (5.2 rule 14, 5.5) |
 | `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE meleeParams KNIFE_WIRE_INDEX heldWeaponWireIndex heldWeaponFromWire CAUSE_IDS causeIndex causeName` |
 | `shared/loadouts.js` | `LOADOUT_PRESETS DEFAULT_LOADOUT validateLoadout sanitizeLoadout loadoutsEqual matchPreset getPreset loadoutLabel botLoadout` |
@@ -2690,7 +2716,7 @@ every join, leave, settings change (also mid-match: a joining human evicts a bot
 is back-filled). Bots take names from `BOT_NAMES` of the bots module loaded at boot (so lobby
 bots have real callsigns from the first `roomState`; fallback `"Unit 7"` style only when the
 module failed to load), a loadout from `botLoadout(id)`, and in TDM always join the smaller team.
-Human team default: the smaller team (ties → ALPHA). The map id of a room is validated against
+Human team default: the smaller team (ties → ALPHA), counting only the players on the field: those sitting the running match out (`sittingOut`) do not count. The map id of a room is validated against
 `availableMapIds()` (4.2).
 
 ### 6.2 `Match`
@@ -2710,7 +2736,7 @@ class Match {
   addPlayer(roomPlayer)     // human or bot; humans get an entity only after onLoaded
   removePlayer(id)
   onInput(id, cmds) -> boolean   // pushCmds(player.cmdQueue, cmds); false = sequence gap (the caller counts a rate-limit violation)
-  onLoaded(id)
+  onLoaded(id) -> boolean   // gives the player its body; false = nothing changed (not in this match, e.g. sitting it out, or already loaded): the room re-sends roomState only on true
   getInfo() -> MatchInfo    // includes mapHash = mapDef.hash and serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one)
   emit(ev: GameEvent)       // stamp ev.tick = this.tick, append to this snapshot interval's event list, forward to bot brains
   random() -> number        // mulberry32(seed)
@@ -4737,7 +4763,7 @@ Root screens (exactly one, chosen by `APP_STATE`), mounted in `#layer-shell`:
 | `lobby` | `lobby` | room code + COPY INVITE LINK (`inviteUrl(origin, code)` to the clipboard, where `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only), player list by team with host / bot / ping / loadout label, team switch (TDM), host controls (map from `getSelectableMaps()`, mode, score limit, time limit, bots 0–11, bot difficulty, public / private, kick, START MATCH), non-hosts see the settings read-only, LOADOUT, SETTINGS, chat, LEAVE. Roster rows are player cards (`lobbyRoster.js`): the card background as a strip, the level badge (humans), name, title, Supporter mark and a ready check (`LobbyPlayer.level/title/card/supporter/ready`). Non-hosts get READY UP / READY (a toggle, `UI_SET_READY`) in START's place; the host's status line is `readySummary` ("4 of 6 players ready"). The kit block shows the camo. While the room plays a match this client is not in, the setup shows "Match ending"; when the local player sits it out (`sittingOut`, I5) it says "Match in progress: you are sitting this one out", the status line "Sitting this match out", and JOIN MATCH in START's place (`UI_PLAY_AGAIN`: seated in the running match). |
 | `loading` | `loading` | map name, mode, progress bar (`LOAD_PROGRESS`), rotating tips, over the map's key art. |
 | (none) | `preround`, `live` | shell shows nothing unless a panel is open. |
-| `postmatch` | `postmatch` | The reward loop. The VICTORY / DEFEAT / DRAW slam (1900 ms, skippable) and header (`MATCH_END.outcome`, tally); left: the match MVP (their player card from `getPlayer(mvpId)`, score and stats) and your match; right: the rewards from `getProgress()`, sampled every frame from `rewardTimeline.js` (`buildTimeline` / `sampleTimeline` / `soundsBetween`): XP lines count up, the total, the level badge and XP bar with a burst per level gained (at most 3) and, on the final frame, the next unlock beside the bar's numbers (`nextUnlock(progress.xpAfter)`: the first unlock above the level reached, a camo first among ties, and the XP to it; never a reward computed here), unlock cards flipping in (at most 4, then "+N more"), challenges ticking (one completed this match ticks with its own XP line, which carries the chime), "Bots only: XP ×0.25" from `progress.xpFactor` (`factorNote`; a player's first 3 counted matches have `botsOnly` with `xpFactor` 1 and show nothing), and for guests "Sign in to keep this XP" with Google's button and "+N challenge XP is waiting". The whole sequence lasts at most `SEQUENCE_MAX` (9000 ms), less when the lobby comes back sooner (`buildTimeline(progress, returnAt − now − 1500)`, at least `SEQUENCE_MIN` 2500 ms). A fresh click or key skips the slam, then the sequence, to its end (no sound twice), through `createSkipGate`: never an auto-repeat, a modifier, Esc, Tab or one of the player's movement keys, and only `SKIP_GRACE_MS` (400 ms) after the screen shows, the slam ends or the last skip. With no progress after 3000 ms (`rewardsState`) the column shows the final scoreboard ("Progress is not being saved right now." for a degraded store), never a spinner; a late progress plays from the start unless PLAY AGAIN was sent. The scoreboard (`result.rows`) is behind a toggle. Foot: LEAVE ROOM, "Lobby in N" (to `result.returnAt`; dimmed while PLAY AGAIN counts), and **PLAY AGAIN** (`sh-post__again`, 88 u tall, the largest control; `createRequeue`): in a public room it counts `REQUEUE` (8000 ms) down after the sequence, Esc or CANCEL stop it (`onEscape` consumed only while counting) and send `UI_SET_READY {ready: false}`: since anyone's PLAY AGAIN moves a public room on, the player sits that next match out (`setReady`), and the button reads JOIN NEXT MATCH "You sit the next one out" (a press is a PLAY AGAIN), at 0 or on a press it emits `UI_PLAY_AGAIN` once and disables (the room-request budget); a refusal (`NET_ERROR` `RATE_LIMIT`, `MAP_UNAVAILABLE`, `NOT_ALLOWED`, `NOT_HOST` or `NOT_IN_ROOM` within 5 s) brings it back with "Couldn't start. Try again."; it takes the focus when the slam ends and fires on a fresh Enter / Space only: never while the slam, the sequence or a pending reward plays (the press is a skip then), never within `SKIP_GRACE_MS` of the slam's end or a skip, never on a movement key (Space is jump); a countdown that cannot end 1500 ms before `returnAt` fires then. In a private room the host's PLAY AGAIN starts the next match (`UI_PLAY_AGAIN`); others get READY UP (`UI_SET_READY`, a toggle: "Ready, waiting for the host"). Reduced motion: the final state at once, silently, and the countdown counts its full `REQUEUE` from that frame (`sequenceFrame`). |
+| `postmatch` | `postmatch` | The reward loop. The VICTORY / DEFEAT / DRAW slam (1900 ms, skippable) and header (`MATCH_END.outcome`, tally); left: the match MVP (their player card from `getPlayer(mvpId)`, score and stats) and your match; right: the rewards from `getProgress()`, sampled every frame from `rewardTimeline.js` (`buildTimeline` / `sampleTimeline` / `soundsBetween`): XP lines count up, the total, the level badge and XP bar with a burst per level gained (at most 3) and, on the final frame, the next unlock beside the bar's numbers (`nextUnlock(progress.xpAfter)`: the first unlock above the level reached, a camo first among ties, and the XP to it; never a reward computed here), unlock cards flipping in (at most 4, then "+N more"), challenges ticking (one completed this match ticks with its own XP line, which carries the chime), "Bots only: XP ×0.25" from `progress.xpFactor` (`factorNote`; a player's first 3 counted matches have `botsOnly` with `xpFactor` 1 and show nothing), and for guests "Sign in to keep this XP" with Google's button and "+N challenge XP is waiting". The whole sequence lasts at most `SEQUENCE_MAX` (9000 ms), less when the lobby comes back sooner (`buildTimeline(progress, returnAt − now − 1500)`, at least `SEQUENCE_MIN` 2500 ms). A fresh click or key skips the slam, then the sequence, to its end (no sound twice), through `createSkipGate`: never an auto-repeat, a modifier, Esc, Tab or one of the player's movement keys, and only `SKIP_GRACE_MS` (400 ms) after the screen shows, the slam ends or the last skip. With no progress after 3000 ms (`rewardsState`) the column shows the final scoreboard ("Progress is not being saved right now." for a degraded store), never a spinner; a late progress plays from the start unless PLAY AGAIN was sent. The scoreboard (`result.rows`) is behind a toggle. Foot: LEAVE ROOM, "Lobby in N" (to `result.returnAt`; dimmed while PLAY AGAIN counts), and **PLAY AGAIN** (`sh-post__again`, 88 u tall, the largest control; `createRequeue`): in a public room it counts `REQUEUE` (8000 ms) down after the sequence, Esc or CANCEL stop it (`onEscape` consumed only while counting) and send `UI_SET_READY {ready: false}`: since anyone's PLAY AGAIN moves a public room on, the player sits that next match out (`setReady`), and the button says what a press does (`againWords`, `rewardTimeline.js`): PLAY AGAIN, as everyone's, with "Cancelled: you sit the next one out" while the room is on the end screen (a press is a PLAY AGAIN: it moves the public room on, this player included), and JOIN MATCH once the room plays a match this player sits out (`sittingOut`: a press seats them in it), at 0 or on a press it emits `UI_PLAY_AGAIN` once and disables (the room-request budget); a refusal (`NET_ERROR` `RATE_LIMIT`, `MAP_UNAVAILABLE`, `NOT_ALLOWED`, `NOT_HOST` or `NOT_IN_ROOM` within 5 s) brings it back with "Couldn't start. Try again."; it takes the focus when the slam ends and fires on a fresh Enter / Space only: never while the slam, the sequence or a pending reward plays (the press is a skip then), never within `SKIP_GRACE_MS` of the slam's end or a skip, never on a movement key (Space is jump); a countdown that cannot end 1500 ms before `returnAt` fires then. In a private room the host's PLAY AGAIN starts the next match (`UI_PLAY_AGAIN`); others get READY UP (`UI_SET_READY`, a toggle: "Ready, waiting for the host"). Reduced motion: the final state at once, silently, and the countdown counts its full `REQUEUE` from that frame (`sequenceFrame`). |
 | `disconnected` | `disconnected` | "CONNECTION LOST" (or the version message), RETURN TO MENU (`UI_RETURN_TO_MENU`); mounted in `#layer-overlay`. |
 
 Key art: one in-engine still per map, `client/public/keyart/<mapId>.webp` (1600 x 900, at most
@@ -5401,7 +5427,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 9, FALL_GRAVITY_MULT: 1.3, LAND_SPEED_MULT: 0.82, LAND_SLOW_AIRTIME: 0.15, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, LEAN_DIST: 0.38, LEAN_DROP: 0.04, LEAN_ROLL_DEG: 11, LEAN_IN_TIME: 0.16, LEAN_OUT_TIME: 0.14, LEAN_SPEED_MULT: 0.85, LEAN_HEAD_HALF: 0.15, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 10.3, FALL_GRAVITY_MULT: 1.3, LAND_SPEED_MULT: 0.82, LAND_SLOW_AIRTIME: 0.15, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_TAC_END: 0.125, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, LEAN_DIST: 0.38, LEAN_DROP: 0.04, LEAN_ROLL_DEG: 11, LEAN_IN_TIME: 0.16, LEAN_OUT_TIME: 0.14, LEAN_SPEED_MULT: 0.85, LEAN_HEAD_HALF: 0.15, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25
@@ -5442,6 +5468,7 @@ KNIFE_SLOT = 2
 MELEE_KIND = {QUICK: 0, SLASH: 1, STAB: 2}
 STEP_KIND = {WALK: 0, SPRINT: 1, CROUCH: 2}
 FIRE_BUFFER = 0.1
+AUTO_RELOAD_WAIT = 0.2          // s on the fire clock: the longest a held trigger waits for the auto-reload (5.3 rule 6)
 THROW_WINDUP = 0.18
 THROW_RECOVER = 0.38
 PROJECTILE_RADIUS = 0.06
