@@ -348,6 +348,10 @@ export function createEngine() {
     setStaticLights(list) {
       lights.setStaticLights(list);
     },
+    /** The stage's lights (LightDef[]) ahead of the map's in the static slots, or null (CONTRACT 9.4). */
+    setStageLights(list) {
+      lights.setStageLights(Array.isArray(list) ? list : null);
+    },
     flashLight(x, y, z, colorHex, intensity, range, duration) {
       lights.flash(x, y, z, colorHex, intensity, range, duration);
     },

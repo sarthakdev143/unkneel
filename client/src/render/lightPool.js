@@ -8,6 +8,11 @@
 // The first-person scene mirrors the three dynamic lights and the two static
 // lights that matter most at the eye, so a muzzle flash or a lamp overhead
 // lights the weapon like it lights the wall next to it.
+//
+// Stage lights (the lobby / post-match lineup) are definitions of their own,
+// kept apart from the map's so a world load cannot drop them: while set they
+// take the static slots first, in list order (low's two slots show the first
+// two), and the map's nearest lights get whatever slots are left.
 
 import * as THREE from 'three';
 import { MAP_ACTIVE_LIGHTS } from '../../../shared/constants.js';
@@ -88,6 +93,39 @@ function flickerFactor(amount, time, seed) {
 }
 
 /**
+ * Slot definitions of a LightDef list (entries without a position are skipped).
+ * @param {any} lights LightDef[]
+ * @param {boolean} stage stage lights rank ahead of every map light
+ */
+function parseDefs(lights, stage) {
+  const out = [];
+  const list = Array.isArray(lights) ? lights : [];
+  for (let i = 0; i < list.length; i++) {
+    const l = list[i];
+    if (!l || !Array.isArray(l.pos)) continue;
+    const dir = Array.isArray(l.dir) ? l.dir : [0, -1, 0];
+    const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+    out.push({
+      x: l.pos[0], y: l.pos[1], z: l.pos[2],
+      color: new THREE.Color().setHex(l.color ?? 0xffe2b8),
+      intensity: Math.max(0, Number(l.intensity) || 0),
+      range: Math.max(0.5, Number(l.range) || 10),
+      spot: l.kind === 'spot',
+      dx: dir[0] / len, dy: dir[1] / len, dz: dir[2] / len,
+      angle: Number(l.angle) || 0.7,
+      flicker: Math.min(1, Math.max(0, Number(l.flicker) || 0)),
+      seed: (i * 7.31 + l.pos[0] * 0.37 + l.pos[2] * 0.91) % 97,
+      stage,
+      /** Stage lights keep their list order. */
+      rank: out.length,
+      score: 0,
+      slot: -1,
+    });
+  }
+  return out;
+}
+
+/**
  * @param {THREE.Scene} scene
  * @param {THREE.Scene} viewScene
  */
@@ -103,8 +141,13 @@ export function createLightPool(scene, viewScene) {
   const viewStatics = [];
   for (let i = 0; i < VIEW_STATIC_LIGHTS; i++) viewStatics.push(makeLight(viewScene, `engine-view-static-${i}`));
 
-  /** @type {Array<{x:number,y:number,z:number,color:THREE.Color,intensity:number,range:number,spot:boolean,dx:number,dy:number,dz:number,angle:number,flicker:number,seed:number,score:number,slot:number}>} */
+  /**
+   * The map's definitions, then the stage's (so the map's indices never move).
+   * @type {Array<{x:number,y:number,z:number,color:THREE.Color,intensity:number,range:number,spot:boolean,dx:number,dy:number,dz:number,angle:number,flicker:number,seed:number,stage:boolean,rank:number,score:number,slot:number}>}
+   */
   let defs = [];
+  let mapDefs = [];
+  let stageDefs = [];
   let order = [];
   let rankIn = 0;
   let staticLimit = MAP_ACTIVE_LIGHTS;
@@ -142,6 +185,11 @@ export function createLightPool(scene, viewScene) {
     const p = camera.position;
     for (let i = 0; i < defs.length; i++) {
       const d = defs[i];
+      if (d.stage) {
+        // Ahead of every map light, in the order they were given.
+        d.score = -1e9 + d.rank;
+        continue;
+      }
       const dx = d.x - p.x;
       const dy = d.y - p.y;
       const dz = d.z - p.z;
@@ -191,37 +239,36 @@ export function createLightPool(scene, viewScene) {
     mirrorStatic(viewStatics[1], b);
   }
 
+  /** Every slot is released and the definitions are the map's then the stage's; the next update ranks them. */
+  function rebuild() {
+    for (const slot of statics) release(slot);
+    defs = mapDefs.concat(stageDefs);
+    order = [];
+    for (let i = 0; i < defs.length; i++) {
+      defs[i].slot = -1;
+      order.push(i);
+    }
+    rankIn = 0;
+  }
+
   return {
     statics,
     dynamics,
 
     /** @param {import('../../../shared/types.js').LightDef[]} lights */
     setStaticLights(lights) {
-      for (const slot of statics) release(slot);
-      defs = [];
-      order = [];
-      const list = Array.isArray(lights) ? lights : [];
-      for (let i = 0; i < list.length; i++) {
-        const l = list[i];
-        if (!l || !Array.isArray(l.pos)) continue;
-        const dir = Array.isArray(l.dir) ? l.dir : [0, -1, 0];
-        const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
-        defs.push({
-          x: l.pos[0], y: l.pos[1], z: l.pos[2],
-          color: new THREE.Color().setHex(l.color ?? 0xffe2b8),
-          intensity: Math.max(0, Number(l.intensity) || 0),
-          range: Math.max(0.5, Number(l.range) || 10),
-          spot: l.kind === 'spot',
-          dx: dir[0] / len, dy: dir[1] / len, dz: dir[2] / len,
-          angle: Number(l.angle) || 0.7,
-          flicker: Math.min(1, Math.max(0, Number(l.flicker) || 0)),
-          seed: (i * 7.31 + l.pos[0] * 0.37 + l.pos[2] * 0.91) % 97,
-          score: 0,
-          slot: -1,
-        });
-        order.push(order.length);
-      }
-      rankIn = 0;
+      mapDefs = parseDefs(lights, false);
+      rebuild();
+    },
+
+    /**
+     * The stage's lights (LightDef[]), or null: while set they take the static slots first, in
+     * list order, ahead of the map's. The slots and the light count are the same as ever.
+     * @param {import('../../../shared/types.js').LightDef[]|null} lights
+     */
+    setStageLights(lights) {
+      stageDefs = parseDefs(lights, true);
+      rebuild();
     },
 
     /** Pooled dynamic point light; the oldest one is reused when all are busy. */
@@ -305,6 +352,7 @@ export function createLightPool(scene, viewScene) {
     info() {
       return {
         defs: defs.length,
+        stage: stageDefs.length,
         live: statics.filter((s) => s.def >= 0).map((s) => ({ def: s.def, fade: +s.fade.toFixed(2), intensity: +s.light.intensity.toFixed(2) })),
         dynamic: dynamics.filter((d) => d.age < d.duration).length,
       };
@@ -329,6 +377,8 @@ export function createLightPool(scene, viewScene) {
         light.dispose();
       }
       defs = [];
+      mapDefs = [];
+      stageDefs = [];
       order = [];
     },
   };

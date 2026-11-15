@@ -4119,6 +4119,10 @@ uniforms: { time: {value}, windDir: {value: THREE.Vector2}, windStrength: {value
 
 setLighting(preset: LightingPreset)                 // sun, sky, PMREM environment, fog, exposure, grade, wind
 setStaticLights(lights: LightDef[])                 // [] clears. The nearest MAP_ACTIVE_LIGHTS (6) to the camera are live, faded in / out
+setStageLights(lights: LightDef[] | null)           // the stage's lights (lobby / post-match lineup), kept apart from the map's (a world load
+     // keeps them): while set they take the static slots first, in list order, then the map's nearest get what is left, so the
+     // preset's staticLights (low: 2) show the first ones: put the key light first. Same slots, same light count: nothing recompiles.
+     // null (or anything not an array) gives the map its slots back. Both calls release every slot; the new ones fade in.
 flashLight(x, y, z, colorHex, intensity, range, duration)   // pooled dynamic point light (<= 3 live; reuses the oldest)
 setViewLight(sun: number, sky: number)              // 0..1 multipliers for the first-person layer's sun and image-based light (viewmodel calls each frame)
 setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for the NEXT render() only (every render() takes and clears it; the camera
