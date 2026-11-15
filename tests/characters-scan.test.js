@@ -7,11 +7,12 @@ import { readFileSync, existsSync } from 'node:fs';
 import * as THREE from 'three';
 import { parseScanAsset, setScanSoldier, clearScanSoldier, scanSoldier, loadScanSoldier } from '../client/src/models/character/scanSoldier.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
+import { createScanMaterial, desertShift, DESERT } from '../client/src/models/character/scanMaterial.js';
 import { soldierGeometry } from '../client/src/models/character/soldierMesh.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { B, BONE_COUNT, BONE_NAMES, BIND } from '../client/src/models/character/rig.js';
-import { PFLAG } from '../shared/constants.js';
+import { PFLAG, TEAM, TEAM_KIT } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';
 
 const DIR = new URL('../client/public/models/soldier/', import.meta.url);
@@ -299,4 +300,56 @@ test('a loaded scan sets its textures up, and clearing it frees them', async () 
     clearScanSoldier();
   }
   assert.ok(made.every((t) => t.disposed), 'no texture left on the GPU');
+});
+
+test("team BRAVO's desert tint: the print's coloured greens turn tan; greys (metal, grey straps, soles) and skin keep their colour; the shader runs the same rule", () => {
+  const lin = (hex) => {
+    const c = new THREE.Color().setHex(hex);
+    return [c.r, c.g, c.b];
+  };
+  const out = [0, 0, 0];
+  // Sampled from the scan's atlas (lod0-color.jpg): every one of these is a grey a green channel a
+  // hair above red and blue used to let through (the light grey fully, the buckle by a third).
+  const keep = {
+    'buckle grey': 0x535452,
+    'light grey patch': 0xb4b6b3,
+    'grey strap': 0x3b3c38,
+    'blue-grey metal': 0x494b4d,
+    sole: 0x262724,
+    'mid grey': 0x8a8c89,
+    skin: 0x957a68,
+  };
+  for (const [name, hex] of Object.entries(keep)) {
+    const c = lin(hex);
+    desertShift(c[0], c[1], c[2], out);
+    for (let k = 0; k < 3; k++) assert.ok(Math.abs(out[k] - c[k]) < 1e-6, `${name}: channel ${k} ${c[k].toFixed(4)} -> ${out[k].toFixed(4)}`);
+  }
+  for (const [name, hex] of Object.entries({ 'light print green': 0x96a08c, 'print green': 0x7a8a62, 'pale olive': 0x9aa070 })) {
+    const c = lin(hex);
+    desertShift(c[0], c[1], c[2], out);
+    assert.ok(out[0] > out[1] && out[1] > out[2], `${name}: tan, red over green over blue (${out.map((v) => v.toFixed(3))})`);
+    assert.ok(out[0] - out[2] > c[0] - c[2] + 0.02, `${name}: warmer than it was`);
+  }
+  // The shader carries the same numbers.
+  const mat = createScanMaterial({ color: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() }, 2);
+  const shader = { uniforms: {}, fragmentShader: '#include <common>\n#include <map_fragment>\n#include <emissivemap_fragment>' };
+  mat.onBeforeCompile(shader);
+  const f = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
+  for (const piece of ['vec3 kq = sqrt( max( kc, vec3( 0.0 ) ) );', `* ${f(DESERT.lead)}`, `smoothstep( 0.0, ${f(DESERT.leadRamp)}, kGreen )`, `smoothstep( ${f(DESERT.sat[0])}, ${f(DESERT.sat[1])}, kSat )`, `kL * ${f(DESERT.tan[0])}, kL * ${f(DESERT.tan[1])}, kL * ${f(DESERT.tan[2])}`]) {
+    assert.ok(shader.fragmentShader.includes(piece), `the shader has ${piece}`);
+  }
+  mat.dispose();
+});
+
+test("the first-person sleeves wear the third person's uniform: BRAVO's kit fabric is ALPHA's through the scan's desert shift (tan, not navy)", () => {
+  // The sleeves (view/arms.js) and the procedural soldier take TEAM_KIT; the scan turns BRAVO's
+  // woodland print tan with DESERT. ALPHA's kit fabric stands for that print, so BRAVO's is the
+  // same tan of its luminance.
+  const a = new THREE.Color().setHex(TEAM_KIT[TEAM.ALPHA].fabric);
+  const L = a.r * 0.299 + a.g * 0.587 + a.b * 0.114;
+  const want = new THREE.Color().setRGB(L * DESERT.tan[0], L * DESERT.tan[1], L * DESERT.tan[2]);
+  const got = new THREE.Color().setHex(TEAM_KIT[TEAM.BRAVO].fabric);
+  const hex = (c) => c.getHexString();
+  for (const k of ['r', 'g', 'b']) assert.ok(Math.abs(got[k] - want[k]) < 0.004, `BRAVO fabric #${hex(got)}, the desert shift of ALPHA's is #${hex(want)}`);
+  assert.ok(got.r > got.g && got.g > got.b, `BRAVO fabric #${hex(got)} is a tan`);
 });

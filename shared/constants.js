@@ -391,12 +391,14 @@ export const SMOKE_BLOCK_FRACTION = 0.85;
 // ------------------------------------------------------------ rendering ---
 /**
  * Team kit colours for 3D models (sRGB 0xRRGGBB), shared by the third-person
- * soldier and the first-person sleeves / gloves so both agree.
+ * soldier and the first-person sleeves / gloves so both agree. BRAVO's fabric
+ * is ALPHA's through the scan soldier's desert shift (its luminance as tan,
+ * scanMaterial.js DESERT): the uniform the third person shows BRAVO in.
  */
 export const TEAM_KIT = Object.freeze({
   0: Object.freeze({ fabric: 0x6b6a58, gear: 0x4a4a40, glove: 0x2b2b28, armband: 0x9aa1a7 }),
   1: Object.freeze({ fabric: 0x6f6a45, gear: 0x8a7a55, glove: 0x3a3426, armband: 0xb7a66a }),
-  2: Object.freeze({ fabric: 0x2f3a4a, gear: 0x4a5058, glove: 0x1f2328, armband: 0x6f86a8 }),
+  2: Object.freeze({ fabric: 0x776b58, gear: 0x4a5058, glove: 0x1f2328, armband: 0x6f86a8 }),
 });
 /** three.js renderOrder of every transparent layer, so three owners never fight over sorting. */
 export const RENDER_ORDER = Object.freeze({

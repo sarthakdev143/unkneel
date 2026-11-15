@@ -258,10 +258,12 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 ### 2.2 Identity
 
 - Teams: `TEAM.NONE = 0` (FFA / unassigned), `TEAM.ALPHA = 1`, `TEAM.BRAVO = 2`.
-  ALPHA kit is olive / tan (`--bl-color-alpha`), BRAVO dark navy / grey (`--bl-color-bravo`).
+  In the UI, ALPHA is olive / tan (`--bl-color-alpha`) and BRAVO dark navy / grey (`--bl-color-bravo`).
   3D models (third-person soldiers and first-person sleeves / gloves) take their kit colours from
   `TEAM_KIT[team]` in `shared/constants.js` (`fabric`, `gear`, `glove`, `armband`; `TEAM_KIT[0]`
-  is the neutral FFA kit), never from private values.
+  is the neutral FFA kit), never from private values. In 3D, ALPHA wears the woodland print (an
+  olive kit) and BRAVO the same print shifted to desert tan (9.9); BRAVO's kit `fabric` is ALPHA's
+  through that shift, so its first-person sleeves are the tan its soldiers wear, not the UI's navy.
   UI always colours by **relationship**: friendly `--bl-color-friendly` (`#4fa8ff`), hostile
   `--bl-color-hostile` (`#ff5a4e`) (in FFA everyone else is hostile). In the HUD's score header
   the side is shown by a short mark under each score and by its bar, never by coloured small type. Surfaces that paint a team with `--bl-color-alpha` / `--bl-color-bravo` (lobby
@@ -4519,11 +4521,13 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     the length its counts imply, every index and bone in range, three texture names per LOD), so a
     stale cached `soldier.bin` falls back at boot instead of throwing in the frame loop. Its material is the standard one on
     the baked maps with the same `kitRim` (enemy edge glow) and `kitFade` (corpse dissolve); team
-    BRAVO's print is shifted to desert tan (only where green leads: cloth, webbing, helmet, boots;
-    never skin), ALPHA and FFA keep the woodland print.
+    BRAVO's print is shifted to desert tan (`scanMaterial.js` DESERT: a tan of the same luminance
+    only where green leads and the colour is a colour at all, its saturation measured on square
+    roots of the linear channels; never a grey (metal, grey straps and webbing, soles) nor skin),
+    ALPHA and FFA keep the woodland print.
   - **Procedural**: proportioned to a 1.80 m human (helmet, plate carrier with pouches, fatigues,
     gloves, boots, knee pads), rigid-skinned. Kit colours from `TEAM_KIT[team]`
-    (`shared/constants.js`: ALPHA olive / tan, BRAVO navy / grey, neutral for FFA), plus the
+    (`shared/constants.js`: ALPHA olive with tan gear, BRAVO desert tan with grey gear, neutral for FFA), plus the
     `armband` colour.
   The held weapon is `ctx.weaponModels.buildWeaponModel(id, {lod: 1, camo})` parented to `handR`, with `camo` the owner's `LobbyPlayer.camo` read at each spawn (`animator.setCamo`).
   While a reload runs, and `RELOAD_SPLIT_HOLD` (0.5 s) after it, the soldier shows the weapon's
@@ -5441,7 +5445,7 @@ PROJECTILE_REST_SPEED = 0.9
 SMOKE_BLOCK_FRACTION = 0.85
 TEAM_KIT = {0: {fabric: 0x6b6a58, gear: 0x4a4a40, glove: 0x2b2b28, armband: 0x9aa1a7},
             1: {fabric: 0x6f6a45, gear: 0x8a7a55, glove: 0x3a3426, armband: 0xb7a66a},
-            2: {fabric: 0x2f3a4a, gear: 0x4a5058, glove: 0x1f2328, armband: 0x6f86a8}}
+            2: {fabric: 0x776b58, gear: 0x4a5058, glove: 0x1f2328, armband: 0x6f86a8}}
 RENDER_ORDER = {STATIC_DECAL: 1, FX_DECAL: 2, WATER: 3, PARTICLES: 10, SMOKE: 11, NAME_TAG: 20, VIEW_FLASH: 30}
 DECAL_OFFSET = {STATIC: 0.005, FX: 0.01}
 MAP_MAX_LIGHTS = 16
