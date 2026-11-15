@@ -374,7 +374,7 @@
   border-bottom-color: var(--st-enemy);
 }
 .st-plate__rank {
-  font: 800 calc(13 * var(--u)) / 1 var(--bl-font-display);
+  font: 700 calc(13 * var(--u)) / 1 var(--bl-font-display);
   letter-spacing: 0.24em;
   color: var(--st-mute);
   text-transform: uppercase;
@@ -452,7 +452,7 @@
   justify-content: space-between;
   padding: 0 calc(22 * var(--u)) 0 calc(26 * var(--u));
   font-size: calc(23 * var(--u));
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.14em;
   color: #17120a;
   background: linear-gradient(180deg, var(--st-gold-hi), var(--st-gold));

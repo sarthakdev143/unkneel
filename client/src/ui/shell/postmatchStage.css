@@ -238,7 +238,7 @@
   color: var(--st-mute);
 }
 .st-post .sh-rw__totalvalue {
-  font: 800 calc(46 * var(--u)) / 0.9 var(--bl-font-display);
+  font: 700 calc(46 * var(--u)) / 0.9 var(--bl-font-display);
   color: var(--st-gold);
   text-shadow: 0 0 calc(22 * var(--u)) rgba(245, 184, 63, 0.35);
 }

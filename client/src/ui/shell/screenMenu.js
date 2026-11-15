@@ -5,6 +5,7 @@
 // needs the server is disabled until it answers.
 
 import './menu.css';
+import './menuStage.css';
 import { EV } from '../../../../shared/events.js';
 import { GAME_VERSION, GAME_NAME, GAME_NAME_PARTS, NAME_MAX, ROOM_CODE_LENGTH } from '../../../../shared/constants.js';
 import { sanitizeName, normalizeRoomCode } from '../../../../shared/protocol.js';

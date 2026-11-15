@@ -4952,8 +4952,8 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-color-text: #f2f3f5;
   --bl-color-text-dim: #a3a9b1;
   --bl-color-text-faint: #6c727a;
-  --bl-color-cta: #f2f3f5;
-  --bl-color-cta-ink: #0a0c0e;
+  --bl-color-cta: #f5b83f;
+  --bl-color-cta-ink: #17120a;
   --bl-color-accent: #f2b84b;
   --bl-color-accent-dim: rgba(242, 184, 75, 0.16);
   --bl-color-accent-ink: #15100a;
