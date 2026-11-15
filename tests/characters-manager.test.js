@@ -16,7 +16,6 @@ import { createSoldierPool } from '../client/src/entities/pool.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { ENEMY_COLORS, enemyRimColor } from '../client/src/entities/remotePlayers.js';
-import { CAMO_WARMUP } from '../shared/progression.js';
 
 test('enemy outline colours: red by default, yellow and magenta for colour-blind players, all bright', () => {
   assert.deepEqual(Object.keys(ENEMY_COLORS), ['red', 'yellow', 'magenta']);
@@ -459,41 +458,42 @@ test('feet find the real ground: a step under one foot', { skip: simStatus().wor
   characters.dispose();
 });
 
-test('camo programs: init precompiles, after the stock soldier, one held gun per camo pattern kind (CAMO_WARMUP), built by the weapon rack at LOD 1 like a remote player\'s', async () => {
+test('camo programs: init compiles, after the stock soldier, the world camo warm-up (weaponModels.buildCamoWarmup, plain meshes); a preset change compiles both again', async () => {
   const scene = new THREE.Scene();
-  const built = [];
   const compiled = [];
-  const weaponModels = {
-    buildWeaponModel(id, o) {
-      built.push(`${id}@${o.lod}:${o.camo}`);
-      const g = new THREE.Group();
-      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.8), new THREE.MeshBasicMaterial()));
-      return g;
-    },
-    buildEquipmentModel: () => new THREE.Group(),
-  };
+  const asked = [];
+  const events = createEventBus();
   const ctx = {
-    events: createEventBus(),
+    events,
     game: { getRemotePlayers: () => [], getRemotePlayer: () => null, getProjectiles: () => [], getCrosshairTarget: () => null, getPlayerName: () => '' },
     engine: {
       scene,
       camera: { position: new THREE.Vector3(0, 1.6, 5) },
       getQuality: () => ({ preset: 'high' }),
       async precompile(o) {
-        const meshes = [];
-        o.traverse((m) => m.isMesh && meshes.push(m));
-        compiled.push({ name: o.name, kids: o.children.length, shadows: meshes.every((m) => m.castShadow && m.receiveShadow) });
+        compiled.push(o.name);
       },
     },
     world: createWorld(pad()),
     debug: { reportError: (source, err) => assert.fail(`${source}: ${err && err.message}`) },
-    weaponModels,
+    weaponModels: {
+      buildWeaponModel: () => null,
+      buildEquipmentModel: () => new THREE.Group(),
+      buildCamoWarmup(opts) {
+        asked.push(opts);
+        const g = new THREE.Group();
+        g.name = 'camo-warmup';
+        return g;
+      },
+    },
   };
   const characters = createCharacters();
   await characters.init(ctx);
-  assert.equal(compiled.length, 2, 'the stock soldier, then the camo guns');
-  assert.equal(compiled[1].kids, CAMO_WARMUP.length, 'a gun per pattern kind');
-  assert.ok(compiled[1].shadows, 'with the flags the rack gives a held gun');
-  assert.deepEqual(built.slice(-CAMO_WARMUP.length), CAMO_WARMUP.map((c) => `kr7@1:${c}`));
+  assert.deepEqual(compiled, ['soldier', 'camo-warmup'], 'the stock soldier, then the camo programs');
+  assert.deepEqual(asked, [undefined], 'plain meshes: a held gun is plain');
+  events.emit(EV.QUALITY_CHANGED, { preset: 'low' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(compiled, ['soldier', 'camo-warmup', 'soldier', 'camo-warmup'], 'again for the new light count');
   characters.dispose();
 });

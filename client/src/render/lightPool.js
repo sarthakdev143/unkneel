@@ -1,6 +1,7 @@
-// The fixed light pools (CONTRACT 9.4). The world scene always holds exactly
-// 6 static + 3 dynamic lights; unused ones sit at intensity 0, so the light
-// counts in every material's shader never change and nothing recompiles in a
+// The fixed light pools (CONTRACT 9.4). The world scene holds a pool of 6 static
+// + 3 dynamic lights; setLimits hides the slots above the preset's counts and
+// unused visible ones sit at intensity 0, so the light counts in every
+// material's shader change only with the preset and nothing recompiles in a
 // match. All nine are SpotLights: a cone of pi is a point light in three's
 // spot shader, which lets one pool serve both LightDef kinds in any mix.
 //
@@ -255,8 +256,9 @@ export function createLightPool(scene, viewScene) {
       // Slots above the limit leave the scene altogether (visible = false):
       // three then compiles the light loop for the lights that are really in
       // use instead of evaluating dark ones for every pixel. This recompiles
-      // once per quality change, never during play. With 2 or fewer spot
-      // lights the shaders also take their lite path (shaderPatches.js).
+      // once per quality change, never during play. With 3 or fewer spot
+      // lights (low: 2 static + 1 dynamic) the shaders also take their lite
+      // path (shaderPatches.js: NUM_SPOT_LIGHTS < 4).
       for (let i = 0; i < statics.length; i++) {
         const on = i < staticLimit;
         if (!on) release(statics[i]);

@@ -11,8 +11,9 @@
 // Built models are cached as templates per (id, lod): `build*Model` returns a
 // fresh node tree that shares the template's geometry and materials.
 
+import * as THREE from 'three';
 import { WEAPONS, WEAPON_IDS } from '../../../../shared/weapons.js';
-import { camoSpec } from '../../../../shared/progression.js';
+import { camoSpec, CAMO_WARMUP } from '../../../../shared/progression.js';
 import { Kit, instantiate, BUDGET } from './lib/kit.js';
 import { createFinishes, WEAPON_FINISHES } from './lib/finishes.js';
 import { standinWeapon, standinEquipment } from './lib/standin.js';
@@ -83,6 +84,46 @@ export function createWeaponModels(options = {}) {
       return;
     }
     specs.set(spec.id, spec);
+  }
+
+  /** @type {{plain: THREE.BufferGeometry, skinned: THREE.BufferGeometry}|null} the camo warm-up's tiny shapes */
+  let warmShapes = null;
+
+  /**
+   * Every camo program, to precompile (CONTRACT 9.6): for each pattern kind (CAMO_WARMUP), a mesh in
+   * that kind's camo finish, and with `skinned` also a one-bone SkinnedMesh in it (the first-person rig
+   * draws a finish shared by several meshes as one skinned mesh, a program of its own). Built from
+   * the finishes, not from a gun, so it holds whatever guns are or are not loaded. Hidden; the caller
+   * compiles it in its scene and drops it (the finishes and the shapes stay owned here).
+   * @param {{skinned?: boolean}} [opts]
+   * @returns {THREE.Group}
+   */
+  function buildCamoWarmup(opts = {}) {
+    if (!warmShapes) {
+      const plain = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+      const skinned = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+      const n = skinned.attributes.position.count;
+      skinned.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(n * 4), 4));
+      skinned.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 === 0 ? 1 : 0)), 4));
+      warmShapes = { plain, skinned };
+    }
+    const group = new THREE.Group();
+    group.name = 'camo-warmup';
+    group.visible = false;
+    for (const camo of CAMO_WARMUP) {
+      const material = finishes.get('polymer', { camo });
+      const mesh = new THREE.Mesh(warmShapes.plain, material);
+      mesh.name = `camo-warmup:${camo}`;
+      group.add(mesh);
+      if (!opts.skinned) continue;
+      const bone = new THREE.Bone();
+      const skin = new THREE.SkinnedMesh(warmShapes.skinned, material);
+      skin.name = `camo-warmup:${camo}:skinned`;
+      skin.add(bone);
+      skin.bind(new THREE.Skeleton([bone]));
+      group.add(skin);
+    }
+    return group;
   }
 
   function dropTemplates() {
@@ -168,6 +209,14 @@ export function createWeaponModels(options = {}) {
     for (const o of group.children) if (o.isMesh) o.userData.reloadWhole = true;
     for (const o of meshes) {
       const onMag = o.parent.name === 'mag';
+      if (onMag) {
+        // The camo (and the finishes' detail) reads the object-space position: keep the loose
+        // magazine's vertices in weapon space, where the whole model's merged magazine has them,
+        // and offset the mesh instead, so nothing on it shifts when a soldier swaps the split in.
+        const at = o.parent.position;
+        o.geometry.translate(at.x, at.y, at.z);
+        o.position.set(-at.x, -at.y, -at.z);
+      }
       o.removeFromParent();
       o.visible = false;
       o.name = `${o.name}:split`;
@@ -291,6 +340,7 @@ export function createWeaponModels(options = {}) {
     },
     buildWeaponModel,
     buildEquipmentModel,
+    buildCamoWarmup,
     listModels: () => [...WEAPON_IDS, ...EQUIPMENT_MODELS],
     /**
      * Private (tests and the dev preview): build statistics of one model.
@@ -303,6 +353,9 @@ export function createWeaponModels(options = {}) {
     /** Private (tests): how many templates are cached (stock and camo; bounded by the model and camo lists). */
     cacheSize: () => templates.size,
     dispose() {
+      warmShapes?.plain.dispose();
+      warmShapes?.skinned.dispose();
+      warmShapes = null;
       clearTimeout(warmTimer);
       warmTimer = 0;
       dropTemplates();

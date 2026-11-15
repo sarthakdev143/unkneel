@@ -195,6 +195,26 @@ test('lod 1 reload split: a magazine gun carries a hidden copy of itself with th
   }
 });
 
+test('reload split: the loose magazine keeps its vertices in weapon space (its mesh is offset instead), so a camo and the finish detail on it do not shift when a soldier swaps the split in', { skip }, () => {
+  const v = new THREE.Vector3();
+  const w = new THREE.Vector3();
+  for (const id of WEAPON_IDS.filter((x) => WEAPONS[x].parts.includes('mag'))) {
+    const model = models.buildWeaponModel(id, { lod: 1, camo: 'olive' });
+    model.updateMatrixWorld(true);
+    const loose = [];
+    model.traverse((o) => o.isMesh && o.userData.reloadSplit && o.parent === model.userData.parts.mag && loose.push(o));
+    assert.equal(loose.length, 1, id);
+    const pos = loose[0].geometry.attributes.position;
+    let worst = 0;
+    for (let i = 0; i < pos.count; i += 7) {
+      v.fromBufferAttribute(pos, i);
+      w.copy(v).applyMatrix4(loose[0].matrixWorld);
+      worst = Math.max(worst, v.distanceTo(w));
+    }
+    assert.ok(worst < 1e-6, `${id}: the pattern reads weapon-space positions at rest (${worst})`);
+  }
+});
+
 test('bulwark: a model-only cover on the hinge pin that opens by userData.open', { skip }, () => {
   const hinge = [0, 0.0725 + 0.0052, -0.3508];
   for (const lod of [0, 1]) {
