@@ -319,19 +319,22 @@
 .hud-compass {
   position: relative;
   width: calc(var(--hud-px) * 340);
-  height: calc(var(--hud-px) * 50);
+  height: calc(var(--hud-px) * 52);
 }
+/* The tape rides a faint glass strip; both fade out toward the ends. */
 .hud-compass__tape {
   display: block;
   width: 100%;
-  height: calc(var(--hud-px) * 26);
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 24%, #000 76%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 24%, #000 76%, transparent);
+  height: calc(var(--hud-px) * 28);
+  background: linear-gradient(to bottom, rgba(8, 10, 14, 0.12), rgba(8, 10, 14, 0.4));
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
 }
+/* The centre tick: an amber pointer under the tape, the bearing box hanging from it. */
 .hud-compass__mark {
   position: absolute;
   left: 50%;
-  top: calc(var(--hud-px) * 27);
+  top: calc(var(--hud-px) * 28);
   width: 0;
   height: 0;
   margin-left: calc(var(--hud-px) * -4);
@@ -343,13 +346,22 @@
 .hud-compass__read {
   position: absolute;
   left: 50%;
-  top: calc(var(--hud-px) * 34);
-  width: calc(var(--hud-px) * 44);
-  margin-left: calc(var(--hud-px) * -22);
-  padding: calc(var(--hud-px) * 3) 0 calc(var(--hud-px) * 2) 0.12em;
+  top: calc(var(--hud-px) * 33);
+  box-sizing: border-box;
+  min-width: calc(var(--hud-px) * 40);
+  height: calc(var(--hud-px) * 18);
+  padding: calc(var(--hud-px) * 4) calc(var(--hud-px) * 6) 0;
+  transform: translateX(-50%);
+  background: var(--hud-glass-strong);
+  box-shadow: inset 0 0 0 1px var(--hud-glass-edge);
+  border-radius: calc(var(--hud-px) * 2);
   text-align: center;
-  font-size: var(--hud-xs);
+  font-size: calc(var(--hud-px) * 11);
+  font-weight: var(--bl-weight-bold);
   letter-spacing: 0.12em;
+  text-indent: 0.12em;
+  line-height: 1;
+  text-shadow: var(--hud-shadow-tight);
 }
 
 /* ---------------------------------------------------------------- minimap --- */

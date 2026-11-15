@@ -1422,3 +1422,23 @@ test('score header: the leading side gets the leader backing, a tie neither; FFA
   assert.deepEqual(sides(), [true, false]);
   h.ok();
 });
+
+test('compass: cardinal letters, intercardinals, and degree numbers only every 30 degrees', opts, async () => {
+  const { compassLabel, MARK } = await import('../client/src/ui/hud/compass.js');
+  const label = (d) => {
+    const m = compassLabel(d);
+    return m ? `${m.kind}:${m.text}` : '';
+  };
+  assert.equal(label(0), `${MARK.CARDINAL}:N`);
+  assert.equal(label(90), `${MARK.CARDINAL}:E`);
+  assert.equal(label(180), `${MARK.CARDINAL}:S`);
+  assert.equal(label(270), `${MARK.CARDINAL}:W`);
+  assert.equal(label(45), `${MARK.INTER}:NE`);
+  assert.equal(label(315), `${MARK.INTER}:NW`);
+  for (const d of [30, 60, 120, 150, 210, 240, 300, 330]) assert.equal(label(d), `${MARK.DEGREE}:${d}`, `${d}`);
+  for (const d of [5, 15, 75, 105, 345, 355]) assert.equal(label(d), '', `${d}: no number`);
+  // The tape wraps: -30 and 390 name the same bearings as 330 and 30.
+  assert.equal(label(-30), `${MARK.DEGREE}:330`);
+  assert.equal(label(390), `${MARK.DEGREE}:30`);
+  assert.equal(label(360), `${MARK.CARDINAL}:N`);
+});
