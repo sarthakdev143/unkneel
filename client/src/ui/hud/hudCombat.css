@@ -179,11 +179,14 @@
   gap: calc(var(--hud-px) * 9);
   height: calc(var(--hud-px) * 26);
   padding: 0 calc(var(--hud-px) * 11);
-  background: var(--hud-backing);
+  /* The HUD's glass, so the line holds over a muzzle flash or open sky. */
+  background: var(--hud-glass);
+  box-shadow: inset 0 1px 0 var(--hud-glass-edge);
   font-size: var(--hud-sm);
+  font-weight: var(--bl-weight-bold);
   letter-spacing: var(--bl-tracking-wider);
   white-space: nowrap;
-  text-shadow: none;
+  text-shadow: var(--hud-shadow-tight);
   transform: translateX(-50%);
   opacity: 0;
   visibility: hidden;
