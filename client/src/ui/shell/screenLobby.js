@@ -12,7 +12,7 @@ import { inviteUrl, sanitizeChat } from '../../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
-import { h, icon, setText, setClass } from './dom.js';
+import { h, icon, setText, setClass, focusEl, focusables } from './dom.js';
 import { segmented, stepper, select } from './controls.js';
 import { weaponGlyph } from './glyphs.js';
 import { paintCamoSwatch } from './camoSwatch.js';
@@ -101,7 +101,7 @@ export function createLobbyScreen(ctx, shell) {
 
   // ------------------------------------------------------------------ nav ---
   const navBtn = (label, glyph, onClick, cls = '') => h(`button.st-nav__btn${cls}`, { type: 'button', data: { sound: 'confirm' }, onclick: onClick }, [icon(glyph), h('span', { text: label })]);
-  const nav = h('nav.st-nav', { 'aria-label': 'Lobby menu' }, [
+  const nav = h('nav.st-nav', { 'aria-label': 'Lobby menu', data: { nav: 'h' } }, [
     navBtn('Loadout', 'grid', () => shell.openPanel('loadout')),
     navBtn('Settings', 'gear', () => shell.openPanel('settings')),
     navBtn('Controls', 'mouse', () => shell.openPanel('controls')),
@@ -119,13 +119,13 @@ export function createLobbyScreen(ctx, shell) {
   const sideVs = h('span.st-side__vs', { text: 'VS' });
   const sideName = h('span.st-side__name');
   const sideCount = h('span.st-side__count');
-  const sideList = h('ol.st-side__list');
+  const sideList = h('ol.st-side__list', { data: { nav: 'v' } });
   const switchLabel = h('span');
   const switchBtn = h('button.st-side__switch', { type: 'button', data: { sound: 'toggle' }, onclick: () => emit(EV.UI_SET_TEAM, { team: switchTeam }) }, [icon('swap'), switchLabel]);
   let switchTeam = TEAM.NONE;
   // Your teammates the lineup has no room for (a TDM team can outgrow the stage's six).
   const matesCount = h('span.st-side__count');
-  const matesList = h('ol.st-side__list');
+  const matesList = h('ol.st-side__list', { data: { nav: 'v' } });
   const mates = h('section.st-side__mates', { 'aria-label': 'Your team' }, [h('header.st-side__head', null, [h('span.st-side__name', { text: 'Your team' }), matesCount]), matesList]);
   const side = h('aside.st-side.st-glass', { 'aria-label': 'Other players' }, [mates, h('header.st-side__head', null, [sideVs, sideName, sideCount]), sideList, switchBtn]);
   let sideSig = '';
@@ -227,8 +227,9 @@ export function createLobbyScreen(ctx, shell) {
   const primaryLabel = h('span');
   const primaryGo = icon('arrow', 'st-btn__go');
   const primaryDone = icon('check', 'st-btn__done');
-  const primary = h('button.st-btn.st-btn--primary', { type: 'button', data: { sound: 'confirm', autofocus: '' }, onclick: () => primaryAction() }, [primaryLabel, primaryGo, primaryDone]);
-  const cta = h('footer.st-cta', null, [h('div.st-cta__ready', null, [meter, status]), h('div.st-cta__row', null, [setupBtn, primary])]);
+  // (No autofocus: Enter in the lobby opens the chat, never START.)
+  const primary = h('button.st-btn.st-btn--primary', { type: 'button', data: { sound: 'confirm' }, onclick: () => primaryAction() }, [primaryLabel, primaryGo, primaryDone]);
+  const cta = h('footer.st-cta', null, [h('div.st-cta__ready', null, [meter, status]), h('div.st-cta__row', { data: { nav: 'h' } }, [setupBtn, primary])]);
   let primaryAction = () => {};
   let meReady = false;
 
@@ -247,26 +248,36 @@ export function createLobbyScreen(ctx, shell) {
   const mapBlurb = h('p.st-drawer__blurb');
   const visNote = h('p.st-drawer__note');
   const drawerClose = h('button.st-drawer__close', { type: 'button', 'aria-label': 'Close match setup', data: { sound: 'back' }, onclick: () => toggleDrawer(false) }, [icon('close')]);
-  const drawer = h('section.st-drawer.st-glass', { 'aria-label': 'Match setup', 'aria-hidden': 'true' }, [
-    h('header.st-drawer__head', null, [h('h2', { text: 'Match setup' }), drawerTag, drawerClose]),
-    h('div.st-drawer__body', { data: { nav: 'v' } }, [
-      field('Map', controls.mapId.el),
-      mapBlurb,
-      field('Mode', controls.mode.el),
-      drawerBrief,
-      field('Score limit', controls.scoreLimit.el),
-      field('Time limit', controls.timeLimit.el),
-      field('Bots', controls.botCount.el),
-      field('Bot skill', controls.botDifficulty.el),
-      field('Visibility', controls.isPublic.el),
-      visNote,
-    ]),
+  const drawerBody = h('div.st-drawer__body', { data: { nav: 'v' } }, [
+    field('Map', controls.mapId.el),
+    mapBlurb,
+    field('Mode', controls.mode.el),
+    drawerBrief,
+    field('Score limit', controls.scoreLimit.el),
+    field('Time limit', controls.timeLimit.el),
+    field('Bots', controls.botCount.el),
+    field('Bot skill', controls.botDifficulty.el),
+    field('Visibility', controls.isPublic.el),
+    visNote,
   ]);
+  const drawer = h('section.st-drawer.st-glass', { 'aria-label': 'Match setup' }, [h('header.st-drawer__head', null, [h('h2', { text: 'Match setup' }), drawerTag, drawerClose]), drawerBody]);
+  drawer.inert = true;
   let drawerOpen = false;
-  function toggleDrawer(force) {
-    drawerOpen = typeof force === 'boolean' ? force : !drawerOpen;
+  /**
+   * Opens or closes the setup drawer. Only what can be seen takes the focus: the closed drawer
+   * (off screen by a transform) is inert, and so are the strip and the menu it covers. A real
+   * change moves the focus in (the first control, or Close when none is enabled) and back out to
+   * GAME SETUP; `moveFocus` false resets quietly (the screen showing).
+   */
+  function toggleDrawer(force, moveFocus = true) {
+    const next = typeof force === 'boolean' ? force : !drawerOpen;
+    const changed = next !== drawerOpen;
+    drawerOpen = next;
     setClass(el, 'is-setup', drawerOpen);
-    drawer.setAttribute('aria-hidden', drawerOpen ? 'false' : 'true');
+    drawer.inert = !drawerOpen;
+    side.inert = drawerOpen;
+    nav.inert = drawerOpen;
+    if (changed && moveFocus) focusEl(drawerOpen ? focusables(drawerBody)[0] || drawerClose : setupBtn);
   }
   let mapSig = '';
   let scoreMode = '';
@@ -464,7 +475,7 @@ export function createLobbyScreen(ctx, shell) {
       held.clear();
       stageSig = '';
       sideSig = '';
-      toggleDrawer(false);
+      toggleDrawer(false, false);
       window.addEventListener('keydown', onKey, true);
       render();
       paintKit();

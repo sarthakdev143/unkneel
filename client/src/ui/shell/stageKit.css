@@ -350,7 +350,9 @@
   color: var(--st-mute);
   transition: width 160ms var(--st-ease), color 160ms;
 }
-.st-plate:hover .st-plate__kick {
+.st-plate:hover .st-plate__kick,
+.st-plate:focus-within .st-plate__kick,
+.st-plate__kick:focus-visible {
   width: calc(18 * var(--u));
 }
 .st-plate__kick:hover {

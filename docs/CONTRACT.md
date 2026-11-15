@@ -4963,7 +4963,9 @@ Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `RO
 Reads: `ctx.game` getters (room, match, result, loadout), `ctx.settings.get`,
 `ctx.net.getStatus/getPing`, `ctx.input.getBindings`, `ctx.app.getState`, `ctx.params` (`room`,
 `nohud`, `autoplay`, `debug`), `ctx.engine.setPreview`, `ctx.weaponModels`. Emits: every `UI_*` except `UI_CHAT_OPEN`. Fully keyboard navigable (Tab /
-Shift+Tab / Enter / Esc / arrows in lists), focus ring visible, `UI_SOUND` on hover / click.
+Shift+Tab / Enter / Esc / arrows in lists, each list a `data-nav` group; a closed or covered part
+of a screen, such as the lobby's setup drawer, is `inert` and out of the Tab order, and a control
+shown only on hover shows on focus too), focus ring visible, `UI_SOUND` on hover / click.
 
 ### 9.13 hud — `ctx.hud`
 

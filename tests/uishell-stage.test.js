@@ -187,6 +187,9 @@ function withDom(body) {
   dom.document.createElement = (tag) => {
     const el = make(tag);
     el.dataset = {};
+    const props = {};
+    const style = { setProperty: (n, v) => void (props[n] = String(v)), removeProperty: (n) => void delete props[n], getPropertyValue: (n) => props[n] || '' };
+    el.style = new Proxy(style, { get: (t, k) => (k in t ? t[k] : props[k] || ''), set: (t, k, v) => ((props[k] = String(v)), true) });
     el.replaceChildren = (...kids) => {
       for (const k of [...el.children]) if (k.nodeType === 1) k.remove();
       el.children.length = 0;
@@ -377,6 +380,114 @@ test('the scoreboard sheet shows only on its tab', () => {
   const sheet = (sel) => rulesFor('postmatchStage.css', sel);
   assert.match(sheet('.st-post .st-post__main.is-board .sh-post__boards'), /display:\s*grid/);
   assert.equal(sheet('.st-post .st-post__main.is-quiet:not(.is-board) .sh-post__boards'), '', 'never on the quiet state alone');
+});
+
+// ---------------------------------------------------- the lobby (DOM) ---
+
+/** A host's TDM lobby on the fake DOM. */
+async function lobbyScreen(dom, { host = true } = {}) {
+  const { createLobbyScreen } = await import('../client/src/ui/shell/screenLobby.js');
+  const { createEventBus, EV } = await import('../shared/events.js');
+  const players = [human(1, 'Vik', TEAM.ALPHA, { isHost: host }), human(2, 'Mira', TEAM.ALPHA, { isHost: !host }), bot(3, 'Holt', TEAM.BRAVO)];
+  const r = { ...room('tdm', players), settings: { mode: 'tdm', mapId: 'drydock', scoreLimit: 50, timeLimit: 10, botCount: 1, botDifficulty: 'regular', isPublic: false } };
+  const events = createEventBus();
+  const sent = [];
+  for (const name of [EV.UI_KICK, EV.UI_SET_TEAM, EV.UI_UPDATE_ROOM_SETTINGS]) events.on(name, (p) => sent.push([name, p]));
+  const ctx = {
+    events,
+    params: {},
+    settings: { get: (k) => (k === 'loadout' ? { primary: 'kr7', secondary: 'p9', tactical: 'flashbang' } : '') },
+    engine: { project: (x, y, z, at) => at },
+    game: {
+      getRoom: () => r,
+      getLocalId: () => 1,
+      isHost: () => host,
+      getMatch: () => null,
+      getPlayerName: (id) => players.find((p) => p.id === id)?.name || '',
+      getSelectableMaps: () => [{ id: 'drydock', name: 'Drydock', blurb: '' }],
+      getLoadout: () => null,
+      getProfile: () => null,
+      stage: { show() {}, hide() {}, anchors: (out) => ((out.length = 0), out), freeSlots: (out) => ((out.length = 0), out) },
+    },
+  };
+  const screen = createLobbyScreen(ctx, { openPanel() {}, toast() {} });
+  return { screen, room: r, sent, find: (cls) => dom.byClass(screen.el, cls) };
+}
+
+/** A browser-ish global scope for a screen: window, location, the keyboard. */
+function withPage(body) {
+  const saved = { window: globalThis.window, location: globalThis.location };
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  globalThis.location = { hostname: 'unkneel.test', origin: 'https://unkneel.test' };
+  return Promise.resolve(body()).finally(() => Object.assign(globalThis, saved));
+}
+
+const inside = (node, root) => {
+  for (let n = node; n; n = n.parentElement) if (n === root) return true;
+  return false;
+};
+
+test('lobby keys: the strip, the menu and the call to action are arrow groups; the primary does not claim the focus', domOpts, async () => {
+  await withPage(() =>
+    withDom(async (dom) => {
+      const l = await lobbyScreen(dom);
+      l.screen.show();
+      assert.equal(l.find('st-nav').dataset.nav, 'h');
+      assert.equal(l.find('st-cta__row').dataset.nav, 'h');
+      const lists = l.find('st-side').children.flatMap((c) => (c.classList.contains('st-side__list') ? [c] : c.children.filter((k) => k.classList?.contains('st-side__list'))));
+      assert.equal(lists.length, 2, 'your team and the other side');
+      for (const list of lists) assert.equal(list.dataset.nav, 'v');
+      assert.equal('autofocus' in l.find('st-btn--primary').dataset, false, 'Enter is chat, never START');
+      assert.equal(dom.document.activeElement, null, 'showing the lobby moves no focus');
+      l.screen.hide();
+      l.screen.dispose();
+    }),
+  );
+});
+
+test('lobby drawer: closed it is inert; open, the strip and the menu are, and the focus goes in and comes back to GAME SETUP', domOpts, async () => {
+  await withPage(() =>
+    withDom(async (dom) => {
+      for (const host of [true, false]) {
+        const l = await lobbyScreen(dom, { host });
+        l.screen.show();
+        const drawer = l.find('st-drawer');
+        const side = l.find('st-side');
+        const nav = l.find('st-nav');
+        const setup = l.find('st-btn--ghost');
+        assert.deepEqual([drawer.inert, side.inert, nav.inert], [true, false, false], 'closed: out of the Tab order');
+        setup.fire('click');
+        assert.deepEqual([drawer.inert, side.inert, nav.inert], [false, true, true], 'open: only what can be seen');
+        assert.ok(inside(dom.document.activeElement, drawer), `${host ? 'host' : 'guest'}: the focus goes into the drawer`);
+        l.find('st-drawer__close').fire('click');
+        assert.equal(drawer.inert, true);
+        assert.equal(dom.document.activeElement, setup, 'and back to the button that opened it');
+        // Left with the drawer open (a match started): showing again closes it without a focus jump.
+        setup.fire('click');
+        l.screen.hide();
+        dom.document.activeElement = null;
+        l.screen.show();
+        assert.equal(drawer.inert, true);
+        assert.equal(dom.document.activeElement, null, 'the drawer reset on show moves nothing');
+        l.screen.hide();
+        l.screen.dispose();
+      }
+    }),
+  );
+});
+
+test('focusables: nothing under an inert ancestor (the closed drawer) is in the Tab order', async () => {
+  const { focusables } = await import('../client/src/ui/shell/dom.js');
+  const el = (inert) => ({ getAttribute: () => null, offsetParent: {}, getClientRects: () => [1], closest: (sel) => (sel === '[inert]' && inert ? {} : null) });
+  const a = el(false);
+  const b = el(true);
+  const c = el(false);
+  assert.deepEqual(focusables({ querySelectorAll: () => [a, b, c] }), [a, c]);
+});
+
+test('a focused plate kick is visible (it is 0 wide until hovered)', () => {
+  assert.match(rulesFor('stageKit.css', '.st-plate:focus-within .st-plate__kick'), /width:\s*calc\(18/);
+  assert.match(rulesFor('stageKit.css', '.st-plate__kick:focus-visible'), /width:\s*calc\(18/);
 });
 
 // ------------------------------------------------------- the style sheets ---

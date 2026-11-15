@@ -108,12 +108,14 @@ export function icon(name, cls = '') {
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
-/** Visible, enabled, tabbable elements inside `root`, in DOM order. */
+/** Visible, enabled, tabbable elements inside `root`, in DOM order (none under an `inert` ancestor). */
 export function focusables(root) {
   const out = [];
   for (const el of root.querySelectorAll(FOCUSABLE)) {
     if (el.getAttribute('tabindex') === '-1') continue;
     if (el.offsetParent === null && el.getClientRects().length === 0) continue;
+    // Off-screen by a transform still has client rects (a closed drawer): inert says it is out.
+    if (el.closest('[inert]')) continue;
     out.push(el);
   }
   return out;
