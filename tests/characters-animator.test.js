@@ -1138,7 +1138,9 @@ test('lean while reloading: the hands still reach the gun, no elbow swings, the 
           if (A >= 0 && !atA && t >= A) atA = heldWeapon(s).worldToLocal(worldPoint(s.bones[B.HAND_L], 0.014, -0.072, 0.004));
         };
         run(s, makeView({ weaponId: id, lean, flags: BASE | PFLAG.RELOADING }), T, each);
-        run(s, makeView({ weaponId: id, lean }), 0.4, each);
+        // A second past the reload: the hand eases back and the posture lets go, and the elbow
+        // limit hands back to the plain pole (upperBody swingLimit) with no swing of its own.
+        run(s, makeView({ weaponId: id, lean }), 1.0, each);
         assert.ok(elbow < ELBOW_STEP, `${name}: an elbow moves ${(elbow * 100).toFixed(1)} cm in one frame (${elbowAt})`);
         assert.ok(hand < 0.2, `${name}: a hand moves ${(hand * 100).toFixed(1)} cm in one frame`);
         seen[lean] = { reach, atA };
@@ -1150,6 +1152,54 @@ test('lean while reloading: the hands still reach the gun, no elbow swings, the 
         if (A >= 0) assert.ok(seen[lean].atA.distanceTo(seen[0].atA) < 0.01, `${name}: the support hand on A is ${(seen[lean].atA.distanceTo(seen[0].atA) * 100).toFixed(1)} cm off its upright spot on the gun`);
       }
     }
+  }
+});
+
+test('throws, a cook and the quick melee keep both elbows clear of the head: the elbow swing limit belongs to reloads only', () => {
+  // The limit on how fast an elbow's plane turns (upperBody.limitSwing) smooths a reload. On a
+  // throw it kept the left elbow on the midline at head height for about four frames (6.8 cm from
+  // the head joint on a kr7 throw, 10.1 cm on a p9 cook and throw); without it the arm swings round
+  // outside as before (27.2 cm, 18.8 cm).
+  const once = (s, k) => (s[k] ? false : (s[k] = true));
+  const cases = [
+    ['throw (kr7)', 'kr7', 1.2, (s, v, t) => {
+      v.flags = BASE | (t < 0.3 ? PFLAG.EQUIP : 0);
+      if (t >= 0.3 && once(s, 'thrown')) s.animator.throwEquip('frag');
+    }],
+    ['cook and throw (p9)', 'p9', 1.6, (s, v, t) => {
+      v.flags = BASE | (t < 0.8 ? PFLAG.EQUIP : 0);
+      if (t >= 0.8 && once(s, 'thrown')) s.animator.throwEquip('frag');
+    }],
+    ['throw that cuts a reload (kr7)', 'kr7', 1.6, (s, v, t) => {
+      if (once(s, 'reload')) s.animator.reload(false);
+      v.flags = BASE | (t < 0.4 ? PFLAG.RELOADING : t < 0.7 ? PFLAG.EQUIP : 0);
+      if (t >= 0.7 && once(s, 'thrown')) s.animator.throwEquip('frag');
+    }],
+    ['quick melee (kr7)', 'kr7', 1.2, (s, v, t) => {
+      v.flags = BASE | (t < 0.6 ? PFLAG.MELEE : 0);
+      if (t >= 0.1 && once(s, 'struck')) s.animator.melee(MELEE_KIND.QUICK);
+    }],
+  ];
+  for (const [name, id, seconds, script] of cases) {
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
+    const view = makeView({ weaponId: id });
+    run(s, view, 0.6);
+    const P = s.animator.pose;
+    let near = Infinity;
+    let at = 0;
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      script(s, view, i * DT);
+      run(s, view, DT);
+      for (const j of [B.LOARM_L, B.LOARM_R]) {
+        const d = P.mp[j].distanceTo(P.mp[B.HEAD]);
+        if (d < near) {
+          near = d;
+          at = i * DT;
+        }
+      }
+    }
+    assert.ok(near >= 0.15, `${name}: an elbow comes ${(near * 100).toFixed(1)} cm from the head at ${at.toFixed(2)} s`);
+    s.dispose();
   }
 });
 

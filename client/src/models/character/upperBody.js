@@ -40,7 +40,8 @@ const IDENT = new THREE.Quaternion();
  * How fast the elbow may swing about the shoulder-wrist line (m/s): the pole of the arm IK follows
  * the hand's rotation, and where it passes close to that line its plane turns fast (the Longbow's
  * empty reload, leaning left, threw the elbow 14.6 cm in one frame). 1.8 m/s is 3 cm a 60 fps frame;
- * slower swings are not touched.
+ * slower swings are not touched. Only while a reload owns the arms (swingLimit): a throw or a melee
+ * swings the arm round outside, and held to this the elbow would cross the head.
  */
 const ELBOW_SWING = 1.8;
 const ONE = new THREE.Vector3(1, 1, 1);
@@ -115,6 +116,8 @@ export class UpperBody {
     this.poleL = new THREE.Vector3(-1, 0, 0);
     this.poleR = new THREE.Vector3(1, 0, 0);
     this.poleFresh = true;
+    /** The swing limit runs this frame: a reload owns the arms (and no throw, cook or melee does). */
+    this.swingLimit = false;
     this.dt = 0.5;
   }
 
@@ -135,6 +138,9 @@ export class UpperBody {
   update(dt, S, pose, loco, g, weapon) {
     this.hold = holdOf(weapon?.def);
     this.dt = dt;
+    // Only a reload (or its hand easing back) has its elbow swing limited: a throw, a cook or a
+    // melee swings the arm round outside, and the limit would hold the elbow across the head.
+    this.swingLimit = (g.reloadW > 0.01 || g.releaseT >= 0) && !(g.throwT >= 0 || g.cook > 0.05 || g.meleeT >= 0);
     this.cyc = loco.phase * Math.PI * 2;
     this.run = loco.run;
     const sprintTarget = S.sprint > 0.5 && loco.run > 0.5 && !g.busy && S.air < 0.5 ? 1 : 0;
@@ -538,7 +544,7 @@ export class UpperBody {
     // (Along the reach line the pole means nothing: solveLimb picks its own.)
     if (pl < 1e-6) return;
     _pole.multiplyScalar(1 / pl);
-    if (!this.poleFresh) {
+    if (!this.poleFresh && this.swingLimit) {
       _last.copy(last).addScaledVector(_axis, -_axis.dot(last));
       const ll = _last.length();
       if (ll > 1e-6) {
