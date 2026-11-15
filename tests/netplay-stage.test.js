@@ -434,6 +434,18 @@ test('game: while a stage stands, nobody else does: the remote players and grena
   assert.equal(early.stage.slots('lobby'), 0);
 });
 
+test('stage: soldiers a direct setRoster stood go when the app leaves the stage states (they would hide every enemy in a match)', () => {
+  const h = setup();
+  h.stage.setRoster(ROSTER, 'lineup6');
+  h.frame();
+  assert.equal(h.stage.isShown(), true);
+  h.app.state = 'loading';
+  h.events.emit(EV.APP_STATE, { state: 'loading', prev: 'lobby' });
+  assert.equal(h.stage.isShown(), false);
+  assert.equal(h.characters.disposed, 4);
+  assert.equal(h.scene.children.filter((o) => o.isGroup).length, 0);
+});
+
 test('stage: slots per kind; free lineup slots float over head height', () => {
   const h = setup();
   assert.equal(h.stage.slots('lobby'), 6);

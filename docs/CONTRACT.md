@@ -4106,7 +4106,8 @@ lineup up through the backdrop's debounce and `loadMap`, and `show` again update
 world unload that starts the next build takes it away (bodies freed, lights and focus back) while
 the camera holds the stage shot through the build (no flyover); the next world's stage then cuts
 in (the rig is given `null`, then the new shot). Entering any other app state, or `hide`, drops the
-request and lets the camera go (each screen asks for its own when it mounts). Soldiers come from
+request, frees every body (a direct `setRoster`'s too) and lets the camera go (each screen asks
+for its own when it mounts). Soldiers come from
 `ctx.characters.buildSoldier` at **LOD 0** (at most six, all near the camera); each is hidden until
 `engine.precompile` resolves for it (shadow pass included), and a swapped gun likewise, so nothing
 compiles in a frame; compiled ones then appear one a frame (a first draw still costs the driver

@@ -356,6 +356,9 @@ export function createStage(g, opts = {}) {
         if (STAGE_STATES.has(p?.state)) return;
         request = null;
         unapply();
+        // Bodies a direct setRoster stood go too: left standing into a match, isShown() would
+        // hide every remote player and grenade.
+        disposeAll();
       }),
     );
   }
