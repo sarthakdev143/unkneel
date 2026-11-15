@@ -75,7 +75,7 @@ export const CAMO_PATTERNS = Object.freeze({
   digital: Object.freeze({ cover: Object.freeze([0.353, 0.27, 0.236, 0.141]) }),
   tiger: Object.freeze({ cover: Object.freeze([0.42, 0.255, 0.212, 0.113]) }),
   splinter: Object.freeze({ cover: Object.freeze([0.338, 0.272, 0.225, 0.165]) }),
-  metal: Object.freeze({ cover: Object.freeze([0.59, 0.359, 0.051, 0]) }),
+  metal: Object.freeze({ cover: Object.freeze([0.585, 0.356, 0.059, 0]) }),
 });
 
 /**
@@ -130,7 +130,7 @@ export const UNLOCKS = Object.freeze([
   camo('ember', 32, 'Ember', 'tiger', [0xbf7438, 0x8a3e1d, 0x191411]),
   camo('jade', 40, 'Jade', 'tiger', [0x5c9f85, 0x2f6654, 0x101a16]),
   camo('obsidian', 50, 'Obsidian', 'metal', [0x131418, 0x24222d, 0x6b6589]),
-  camo('gilded', 75, 'Gilded', 'metal', [0xe6bc62, 0xc89a48, 0xa27428]),
+  camo('gilded', 75, 'Gilded', 'metal', [0xe6bc62, 0xc89a48, 0xb8893a]),
   camo('apex', 100, 'Apex', 'metal', [0x141317, 0x232129, 0xf2b84b]),
   card('card_basic', 1, 'Field'),
   card('card_grid', 4, 'Grid'),

@@ -192,9 +192,13 @@ export const CAMO_FRAG_PARS = /* glsl */ `
 			vec3 s2 = blCamoShard( q * 3.1 + 9.7 );
 			col = mix( col, blCamoC1, smoothstep( 0.34, 0.8, o1.x ) );
 			float ridge = abs( s1.y * 0.72 + s2.y * 0.28 - 0.5 );
-			float width = 0.022 * smoothstep( 0.38, 0.72, o1.z * 0.75 + s2.z * 0.25 );
-			float va = max( aa * 0.35, 0.002 );
-			blCamoVein = clamp( ( width - ridge ) / va + 0.5, 0.0, 1.0 ) * smoothstep( 0.0, va, width ) * ( 1.0 - fade );
+			float width = 0.036 * smoothstep( 0.42, 0.74, o1.z * 0.75 + s2.z * 0.25 );
+			// A crack is never drawn thinner than about a pixel (fp spans two to three: the footprint adds both
+			// screen axes; the crack field changes about 1.6 per pattern unit), only fainter in
+			// proportion: it keeps its average and never breaks into crawling dots at range.
+			float fpv = max( fp * 0.6, 0.002 );
+			float drawn = max( width, fpv );
+			blCamoVein = clamp( ( drawn - ridge ) / ( fpv * 0.5 ) + 0.5, 0.0, 1.0 ) * ( width / drawn ) * ( 1.0 - fade );
 			col = mix( col, blCamoC2, blCamoVein );
 		}
 		return mix( col, mean, fade );
