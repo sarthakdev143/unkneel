@@ -1,7 +1,8 @@
 // Killfeed, top right: killer, the weapon's silhouette, a headshot tag, the
-// victim. Names are coloured by their relationship to the local player; lines
-// that involve the local player are set off. Joins and departures appear in
-// the same list as quiet notes.
+// victim, each line on its own glass row that slides in from the right and
+// fades out after 6 s. Names are coloured by their relationship to the local
+// player; lines that involve the local player get an amber edge. Joins and
+// departures appear in the same list as quiet notes.
 
 import { EV } from '../../../../shared/events.js';
 import { h, textCell, flag, variant } from './util.js';
@@ -9,7 +10,7 @@ import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
 import { createList } from './list.js';
 
 const ROWS = 6;
-const LIFE_MS = 6500;
+const LIFE_MS = 6000;
 const NOTE_MS = 4500;
 const TONE = { self: 'is-self', friendly: 'is-friendly', hostile: 'is-hostile' };
 
@@ -21,6 +22,8 @@ export function createFeed(hud) {
     life: LIFE_MS,
     insert: 'end',
     rowVar: 'var(--hud-feed-row)',
+    // A new line slides in from the screen edge.
+    enter: [{ opacity: 0, transform: 'translate3d(28px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }],
     createItem: () => ({ note: '', killer: '', victim: '', cause: 'world', headshot: false, killerTone: '', victimTone: '', own: false }),
     createCells(row) {
       const box = h('div', 'hud-feed__box', row);

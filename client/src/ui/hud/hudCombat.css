@@ -56,8 +56,33 @@
 }
 .hud-hit.is-kill,
 .hud-hit.is-killhead {
-  --len: calc(var(--hud-px) * 13);
-  --gap: calc(var(--hud-px) * 8);
+  --len: calc(var(--hud-px) * 14);
+  --gap: calc(var(--hud-px) * 7);
+}
+/* The kill confirm's flash (crosshair.js): a white X over the red one and a soft glow behind it,
+   gone in a sixth of a second. Opacity only; it rides the marker's own turn and scale. */
+.hud-hit__flash {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+.hud-hit__flash::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--hud-px) * -22);
+  top: calc(var(--hud-px) * -22);
+  width: calc(var(--hud-px) * 44);
+  height: calc(var(--hud-px) * 44);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.18) 45%, rgba(255, 255, 255, 0) 70%);
+}
+.hud-hit.is-kill .hud-hit__flash .hud-hit__arm > i,
+.hud-hit.is-killhead .hud-hit__flash .hud-hit__arm > i {
+  background: #fff;
+  box-shadow: 0 0 calc(var(--hud-px) * 6) rgba(255, 255, 255, 0.8);
 }
 .hud-hit.is-kill .hud-hit__arm > i,
 .hud-hit.is-killhead .hud-hit__arm > i {
@@ -154,11 +179,14 @@
   gap: calc(var(--hud-px) * 9);
   height: calc(var(--hud-px) * 26);
   padding: 0 calc(var(--hud-px) * 11);
-  background: var(--hud-backing);
+  /* The HUD's glass, so the line holds over a muzzle flash or open sky. */
+  background: var(--hud-glass);
+  box-shadow: inset 0 1px 0 var(--hud-glass-edge);
   font-size: var(--hud-sm);
+  font-weight: var(--bl-weight-bold);
   letter-spacing: var(--bl-tracking-wider);
   white-space: nowrap;
-  text-shadow: none;
+  text-shadow: var(--hud-shadow-tight);
   transform: translateX(-50%);
   opacity: 0;
   visibility: hidden;
@@ -207,7 +235,7 @@
 
 /* ------------------------------------------------------- popups and medals --- */
 .hud-pop {
-  --hud-pop-row: calc(var(--hud-px) * 22);
+  --hud-pop-row: calc(var(--hud-px) * 24);
   position: absolute;
   left: 50%;
   top: calc(50% + var(--hud-px) * 120);
@@ -222,14 +250,20 @@
 .hud-root.is-dead .hud-pop {
   transform: translate3d(0, calc(var(--hud-px) * -190), 0);
 }
+/* The running total of a flurry: amber, bold, on its own small glass. */
 .hud-pop__total {
+  width: fit-content;
   height: calc(var(--hud-px) * 30);
-  background: var(--hud-band);
+  margin: 0 auto calc(var(--hud-px) * 3);
+  padding: 0 calc(var(--hud-px) * 12);
+  background: var(--hud-glass);
+  box-shadow: inset 0 calc(var(--hud-px) * -2) 0 rgba(var(--hud-amber-rgb), 0.85);
   font-size: var(--hud-xl);
   font-weight: var(--bl-weight-bold);
   letter-spacing: 0.04em;
   line-height: calc(var(--hud-px) * 31);
   color: var(--bl-color-accent);
+  text-shadow: var(--hud-shadow-tight);
   opacity: 0;
   transition: opacity var(--bl-dur-slow) var(--bl-ease);
 }
@@ -239,16 +273,22 @@
 .hud-poplist {
   height: calc(var(--hud-pop-row) * 4);
 }
+/* Each line of points: a slim glass pill sized to its text. */
 .hud-poplist__row {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: calc(var(--hud-px) * 10);
-  height: var(--hud-pop-row);
-  background: var(--hud-band);
+  width: fit-content;
+  height: calc(var(--hud-pop-row) - var(--hud-px) * 3);
+  margin: 0 auto calc(var(--hud-px) * 3);
+  padding: 0 calc(var(--hud-px) * 10);
+  background: rgba(8, 10, 14, 0.5);
   font-size: var(--hud-sm);
+  font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--bl-tracking-wider);
   white-space: nowrap;
+  text-shadow: var(--hud-shadow-tight);
   opacity: 1;
   transition: opacity 200ms linear;
 }
@@ -263,7 +303,8 @@
   font-weight: var(--bl-weight-bold);
 }
 
-/* One medal at a time, on the line between the status text and the crosshair. */
+/* One medal at a time, on the line between the banners and the crosshair: the banner family,
+   smaller. The name sits on a glass plate, its rules grow outward as it lands (popups.js). */
 .hud-medal {
   position: absolute;
   left: 50%;
@@ -273,12 +314,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--hud-px) * 10);
-  height: calc(var(--hud-px) * 32);
-  background: var(--hud-band);
-  font-size: var(--hud-lg);
+  gap: calc(var(--hud-px) * 8);
+  height: calc(var(--hud-px) * 30);
+  font-size: calc(var(--hud-px) * 16);
   font-weight: var(--bl-weight-bold);
-  letter-spacing: var(--bl-tracking-wider);
+  letter-spacing: 0.16em;
   color: var(--bl-color-accent);
   white-space: nowrap;
   opacity: 0;
@@ -290,16 +330,34 @@
   visibility: visible;
   transition: opacity 0s linear;
 }
+/* A banner with a second line reaches a little lower: the medal line steps down out of its way.
+   The `translate` property, not `transform`, so it composes with the medal's entrance animation. */
+.hud-fade:has(.hud-status.is-on:not(.is-plain)) .hud-medal {
+  translate: 0 calc(var(--hud-px) * 20);
+}
 .hud-medal__name {
-  margin: 0 calc(var(--hud-px) * 4) 0 calc(var(--hud-px) * 4 + var(--bl-tracking-wider));
+  padding: calc(var(--hud-px) * 6) calc(var(--hud-px) * 14) calc(var(--hud-px) * 5) calc(var(--hud-px) * 14 + 0.16em);
+  background:
+    linear-gradient(to bottom, rgba(var(--hud-amber-rgb), 0.12), rgba(var(--hud-amber-rgb), 0) 70%),
+    var(--hud-glass-strong);
+  box-shadow: inset 0 1px 0 var(--hud-glass-edge), inset 0 calc(var(--hud-px) * -2) 0 rgba(var(--hud-amber-rgb), 0.85);
+  line-height: 1;
+  text-shadow: var(--hud-shadow-tight), 0 0 calc(var(--hud-px) * 12) rgba(var(--hud-amber-rgb), 0.35);
 }
 .hud-medal__rule {
-  width: calc(var(--hud-px) * 44);
+  width: calc(var(--hud-px) * 52);
   height: var(--hud-line);
-  background: var(--bl-color-accent);
-  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
+  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.25);
 }
-/* A diamond stud closing each rule. */
+.hud-medal__rule--l {
+  background: linear-gradient(to left, var(--bl-color-accent), rgba(var(--hud-amber-rgb), 0));
+  transform-origin: right center;
+}
+.hud-medal__rule--r {
+  background: linear-gradient(to right, var(--bl-color-accent), rgba(var(--hud-amber-rgb), 0));
+  transform-origin: left center;
+}
+/* A diamond stud at the inner end of each rule. */
 .hud-medal__pip {
   width: calc(var(--hud-px) * 6);
   height: calc(var(--hud-px) * 6);

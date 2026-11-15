@@ -432,7 +432,7 @@ test('score header: own team on the left by relationship, clock, and the FFA var
   h.game.ffa = true;
   h.game.match = { ...h.game.match, mode: 'ffa', scoreLimit: 25 };
   h.frames(1);
-  assert.deepEqual(labels(), ['You', 'Marlow']);
+  assert.deepEqual(labels(), ['You', 'Leader']);
   assert.deepEqual(nums(), ['10', '12']);
   assert.ok(h.has('hud-score', 'is-ffa'));
   // Final seconds, then an open-ended phase without a clock.
@@ -1361,5 +1361,314 @@ test('lean lock card priority (I4): under the cook meter, above spawn protection
   h.frames(1);
   assert.deepEqual(active(), [], 'never outside the live phase');
   h.game.phase = PHASE.LIVE;
+  h.ok();
+});
+
+// ------------------------------------------------------- HUD polish (ui-hud) ---
+
+test('score header: the clock turns amber under 1:00 and red under 0:10, by the time it shows', opts, async () => {
+  const { clockTone, CLOCK_TONE } = await import('../client/src/ui/hud/header.js');
+  assert.equal(clockTone(600000), CLOCK_TONE.NORMAL);
+  assert.equal(clockTone(60000), CLOCK_TONE.NORMAL, '1:00 is not under a minute');
+  assert.equal(clockTone(59001), CLOCK_TONE.NORMAL, 'still shows 1:00 (rounded up)');
+  assert.equal(clockTone(59000), CLOCK_TONE.WARN, '0:59');
+  assert.equal(clockTone(10000), CLOCK_TONE.WARN, '0:10 is not under ten seconds');
+  assert.equal(clockTone(9001), CLOCK_TONE.WARN, 'still shows 0:10');
+  assert.equal(clockTone(9000), CLOCK_TONE.FINAL, '0:09');
+  assert.equal(clockTone(1), CLOCK_TONE.FINAL);
+  const h = harness();
+  const tone = () => ['is-warn', 'is-final'].filter((c) => h.has('hud-score__clock', c)).join(',');
+  assert.equal(tone(), '');
+  h.game.timeLeft = 45000;
+  h.frames(1);
+  assert.equal(tone(), 'is-warn');
+  h.game.timeLeft = 8000;
+  h.frames(1);
+  assert.equal(tone(), 'is-final');
+  // Only a running clock in the live phase is coloured.
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  assert.equal(tone(), '');
+  h.ok();
+});
+
+test('score header: the leading side gets the leader backing, a tie neither; FFA reads YOU against LEADER', opts, async () => {
+  const { leaderOf } = await import('../client/src/ui/hud/header.js');
+  assert.equal(leaderOf(12, 9), 1);
+  assert.equal(leaderOf(3, 7), -1);
+  assert.equal(leaderOf(5, 5), 0);
+  assert.equal(leaderOf(0, 0), 0);
+  const h = harness();
+  const sides = () => h.el('hud-score').querySelectorAll('.hud-score__side').map((n) => n.classList.contains('is-leader'));
+  assert.deepEqual(sides(), [true, false], '12 against 9: own side leads');
+  h.game.match.teamScores = [9, 9];
+  h.frames(1);
+  assert.deepEqual(sides(), [false, false], 'a tie: no leader');
+  h.game.match.teamScores = [9, 15];
+  h.frames(1);
+  assert.deepEqual(sides(), [false, true]);
+  // Free-for-all: the best other player is the leader while they are ahead or level.
+  const labels = () => h.el('hud-score').querySelectorAll('.hud-score__label').map((n) => h.dom.textOf(n));
+  h.game.ffa = true;
+  h.game.match = { ...h.game.match, mode: 'ffa', scoreLimit: 25 };
+  h.frames(1);
+  assert.deepEqual(labels(), ['You', 'Leader']);
+  assert.deepEqual(sides(), [false, true]);
+  // Ahead of everyone: the other box is the runner-up.
+  h.game.scores.find((s) => s.id === 1).kills = 14;
+  h.emit(EV.SCORE_CHANGED, {});
+  h.frames(1);
+  assert.deepEqual(labels(), ['You', 'Runner-up']);
+  assert.deepEqual(sides(), [true, false]);
+  h.ok();
+});
+
+test('compass: cardinal letters, intercardinals, and degree numbers only every 30 degrees', opts, async () => {
+  const { compassLabel, MARK } = await import('../client/src/ui/hud/compass.js');
+  const label = (d) => {
+    const m = compassLabel(d);
+    return m ? `${m.kind}:${m.text}` : '';
+  };
+  assert.equal(label(0), `${MARK.CARDINAL}:N`);
+  assert.equal(label(90), `${MARK.CARDINAL}:E`);
+  assert.equal(label(180), `${MARK.CARDINAL}:S`);
+  assert.equal(label(270), `${MARK.CARDINAL}:W`);
+  assert.equal(label(45), `${MARK.INTER}:NE`);
+  assert.equal(label(315), `${MARK.INTER}:NW`);
+  for (const d of [30, 60, 120, 150, 210, 240, 300, 330]) assert.equal(label(d), `${MARK.DEGREE}:${d}`, `${d}`);
+  for (const d of [5, 15, 75, 105, 345, 355]) assert.equal(label(d), '', `${d}: no number`);
+  // The tape wraps: -30 and 390 name the same bearings as 330 and 30.
+  assert.equal(label(-30), `${MARK.DEGREE}:330`);
+  assert.equal(label(390), `${MARK.DEGREE}:30`);
+  assert.equal(label(360), `${MARK.CARDINAL}:N`);
+});
+
+test('vitals: the bar turns amber under 50 and red under 25, by the number shown', opts, async () => {
+  const { healthTone, HEALTH_TONE } = await import('../client/src/ui/hud/vitals.js');
+  assert.equal(healthTone(100), HEALTH_TONE.OK);
+  assert.equal(healthTone(50), HEALTH_TONE.OK);
+  assert.equal(healthTone(49.2), HEALTH_TONE.OK, 'shows 50');
+  assert.equal(healthTone(49), HEALTH_TONE.HURT);
+  assert.equal(healthTone(25), HEALTH_TONE.HURT);
+  assert.equal(healthTone(24.5), HEALTH_TONE.HURT, 'shows 25');
+  assert.equal(healthTone(24), HEALTH_TONE.LOW);
+  assert.equal(healthTone(1), HEALTH_TONE.LOW);
+  const h = harness();
+  const tone = () => ['is-hurt', 'is-low'].filter((c) => h.has('hud-vitals', c)).join(',');
+  assert.equal(tone(), '');
+  h.game.view.health = 40;
+  h.frames(1);
+  assert.equal(tone(), 'is-hurt');
+  h.game.view.health = 20;
+  h.frames(1);
+  assert.equal(tone(), 'is-low');
+  h.game.view.health = 100;
+  h.frames(1);
+  assert.equal(tone(), '');
+  h.ok();
+});
+
+test('vitals: a hit leaves a trail that holds 0.35 s, then drains to the new health', opts, () => {
+  const h = harness();
+  const ghost = () => Number(/scaleX\(([\d.]+)\)/.exec(h.el('hud-vitals__ghost').style.transform)[1]);
+  h.game.view.health = 60;
+  h.emit(EV.LOCAL_DAMAGED, { attackerId: 4, damage: 40, health: 60, cause: 'kr7', zone: 1, sx: 10, sy: 1.5, sz: 0 });
+  h.frames(22); // 0.352 s
+  assert.equal(ghost(), 1, 'held');
+  h.frames(4); // 0.416 s
+  assert.ok(ghost() < 1 && ghost() > 0.6, `draining: ${ghost()}`);
+  h.frames(60);
+  assert.equal(ghost(), 0.6, 'down to the health left');
+  h.ok();
+});
+
+test('vitals: the regen shimmer runs while health climbs and stops when it settles', opts, () => {
+  const h = harness();
+  const regen = () => h.has('hud-vitals', 'is-regen');
+  h.game.view.health = 50;
+  h.frames(60);
+  assert.ok(!regen(), 'a hit is not a heal');
+  for (let i = 0; i < 10; i++) {
+    h.game.view.health += 1;
+    h.frames(3);
+  }
+  assert.ok(regen(), 'climbing');
+  h.frames(40);
+  assert.ok(!regen(), 'settled');
+  const before = { ...h.dom.writes };
+  h.frames(120);
+  assert.deepEqual(h.dom.writes, before, 'a settled bar writes nothing');
+  // A new life starts full: that is not a heal either.
+  h.game.view.alive = false;
+  h.frames(2);
+  h.game.view.health = 100;
+  h.game.view.alive = true;
+  h.frames(1);
+  assert.ok(!regen(), 'respawned');
+  h.ok();
+});
+
+test('weapon: the count turns amber under 30% of the magazine, red at 0 with a RELOAD key hint', opts, async () => {
+  const { isLowAmmo } = await import('../client/src/ui/hud/weapon.js');
+  assert.equal(isLowAmmo(9, 30), false, '30%');
+  assert.equal(isLowAmmo(8, 30), true);
+  assert.equal(isLowAmmo(1, 30), true);
+  assert.equal(isLowAmmo(0, 30), false, 'empty is its own state');
+  assert.equal(isLowAmmo(4, 12), false);
+  assert.equal(isLowAmmo(3, 12), true);
+  assert.equal(isLowAmmo(2, 5), false);
+  assert.equal(isLowAmmo(1, 5), true);
+  const h = harness();
+  const s = h.game.state;
+  const reloadOn = () => h.has('hud-weapon', 'is-reload');
+  s.ammo[0] = 9;
+  h.frames(1);
+  assert.ok(!h.has('hud-weapon', 'is-low'));
+  s.ammo[0] = 8;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-low') && !reloadOn());
+  s.ammo[0] = 0;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-empty') && reloadOn(), 'empty with rounds in reserve: reload');
+  assert.equal(h.dom.textOf(h.el('hud-weapon__reload')), 'R Reload');
+  // Already reloading: no prompt to press the key (the centre line says RELOADING).
+  s.reloadPhase = RELOAD.MAG;
+  s.reloadTimer = 1;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-empty') && !reloadOn(), 'reloading: the prompt steps aside');
+  s.reloadPhase = RELOAD.NONE;
+  s.reloadTimer = 0;
+  h.frames(1);
+  assert.ok(reloadOn());
+  s.reserve[0] = 0;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-empty') && !reloadOn(), 'nothing to reload with');
+  // The LOW AMMO hint under the crosshair agrees with the count's colour.
+  s.reserve[0] = 90;
+  s.ammo[0] = 8;
+  h.frames(1);
+  const hints = () => h.el('hud-hints').querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
+  assert.deepEqual(hints(), ['low']);
+  s.ammo[0] = 9;
+  h.frames(1);
+  assert.deepEqual(hints(), []);
+  h.ok();
+});
+
+test('weapon: the magazine bar has a tick per round up to 12 rounds and is plain above', opts, async () => {
+  const { gaugeCells } = await import('../client/src/ui/hud/weapon.js');
+  assert.equal(gaugeCells(12), 12);
+  assert.equal(gaugeCells(6), 6);
+  assert.equal(gaugeCells(5), 5);
+  assert.equal(gaugeCells(13), 1);
+  assert.equal(gaugeCells(30), 1);
+  assert.equal(gaugeCells(75), 1);
+  const h = harness();
+  const s = h.game.state;
+  assert.ok(!h.has('hud-weapon__gauge', 'is-ticked'), 'a 30-round magazine: a plain bar');
+  s.weapons[1] = 'judge';
+  s.ammo[1] = 6;
+  s.reserve[1] = 36;
+  s.slot = 1;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon__gauge', 'is-ticked'), 'six rounds: six ticks');
+  assert.equal(h.el('hud-weapon__gauge').style.getPropertyValue('--hud-cell'), `${100 / 6}%`);
+  s.ammo[1] = 3;
+  h.frames(1);
+  assert.equal(h.el('hud-weapon__gaugefill').style.transform, 'scaleX(0.5)');
+  h.ok();
+});
+
+test('scoreboard: ping bars by level, and the MVP is the top score (kills break a tie)', opts, async () => {
+  const { pingLevel, mvpOf } = await import('../client/src/ui/hud/scoreboard.js');
+  assert.equal(pingLevel(-1), 0, 'a bot has no ping');
+  assert.equal(pingLevel(0), 4);
+  assert.equal(pingLevel(40), 4);
+  assert.equal(pingLevel(41), 3);
+  assert.equal(pingLevel(80), 3);
+  assert.equal(pingLevel(81), 2);
+  assert.equal(pingLevel(150), 2);
+  assert.equal(pingLevel(151), 1);
+  assert.equal(pingLevel(999), 1);
+  assert.equal(mvpOf([{ id: 3, score: 300, kills: 3 }, { id: 7, score: 500, kills: 4 }, { id: 2, score: 100, kills: 1 }]), 7);
+  assert.equal(mvpOf([{ id: 1, score: 500, kills: 5 }, { id: 2, score: 500, kills: 6 }]), 2, 'level on score: more kills');
+  assert.equal(mvpOf([{ id: 1, score: 500, kills: 5 }, { id: 2, score: 500, kills: 5 }]), 1, 'level on both: the first listed');
+  assert.equal(mvpOf([{ id: 1, score: 0, kills: 0 }, { id: 2, score: 0, kills: 0 }]), 0, 'nobody has scored: no MVP');
+  assert.equal(mvpOf([]), 0);
+  const h = harness();
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  const rows = h.el('hud-board').querySelectorAll('.hud-board__row').filter((r) => !r.classList.contains('is-free'));
+  const mvps = rows.filter((r) => r.classList.contains('is-mvp')).map((r) => h.dom.textOf(h.dom.byClass(r, 'hud-board__name')));
+  assert.deepEqual(mvps, ['Marlow'], 'one MVP, wherever their table is');
+  const self = rows.find((r) => r.classList.contains('is-self'));
+  assert.ok(h.dom.byClass(self, 'hud-board__bars').classList.contains('is-p4'), '31 ms: full bars');
+  const bot = rows.find((r) => h.dom.textOf(h.dom.byClass(r, 'hud-board__name')) === 'Okafor');
+  assert.ok(h.dom.byClass(bot, 'hud-board__bars').classList.contains('is-p0'), 'a bot: no bars');
+  h.game.scores.find((s) => s.id === 1).ping = 120;
+  h.frames(8);
+  assert.ok(h.dom.byClass(self, 'hud-board__bars').classList.contains('is-p2'));
+  h.ok();
+});
+
+test('death card: the respawn ring turns its right half, then its left, by transform only', opts, async () => {
+  const { ringTurns } = await import('../client/src/ui/hud/deathCard.js');
+  const out = [0, 0];
+  assert.deepEqual(ringTurns(0, out), [-135, 45], 'empty: both arcs hidden behind their clips');
+  assert.deepEqual(ringTurns(0.25, out), [-45, 45]);
+  assert.deepEqual(ringTurns(0.5, out), [45, 45], 'half: the right arc is full');
+  assert.deepEqual(ringTurns(0.75, out), [45, 135]);
+  assert.deepEqual(ringTurns(1, out), [45, 225], 'full circle');
+  assert.deepEqual(ringTurns(-0.2, out), [-135, 45], 'clamped');
+  assert.deepEqual(ringTurns(1.3, out), [45, 225], 'clamped');
+  const h = harness();
+  const halves = () => h.el('hud-death').querySelectorAll('.hud-death__arc').map((n) => n.style.transform);
+  h.game.view.alive = false;
+  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 40, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
+  h.frames(1); // the first frame is 16 ms into the countdown
+  const deg = (t) => Number(/-?[\d.]+/.exec(t)[0]);
+  assert.ok(Math.abs(deg(halves()[0]) + 135) <= 3 && halves()[1] === 'rotate(45deg)', `just died: an empty ring (${halves()})`);
+  h.frames(Math.round((RESPAWN_DELAY * 1000) / 16 / 2));
+  const [right, left] = halves();
+  assert.ok(Math.abs(deg(right) - 45) <= 3 && Math.abs(deg(left) - 45) <= 3, `half way: ${right} ${left}`);
+  const writes = h.dom.writes.style;
+  h.frames(1);
+  assert.ok(h.dom.writes.style - writes <= 1, 'one arc moves at a time: at most one style write a frame');
+  h.ok();
+});
+
+test('death card: the damage you dealt your killer this life', opts, () => {
+  const h = harness();
+  const dealt = (victimId, damage) => h.emit(EV.HIT_DEALT, { victimId, damage, zone: 1, headshot: false, fatal: false, x: 0, y: 0, z: 0 });
+  const die = (killerId, killerName) => {
+    h.game.view.alive = false;
+    h.game.death = { killerId, killerName, cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 40, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
+    h.frames(1);
+  };
+  dealt(4, 30);
+  dealt(5, 80);
+  dealt(4, 25);
+  die(4, 'Marlow');
+  assert.equal(h.text('hud-death__dealtnum'), '55', 'only the hits on the killer count');
+  // A new life starts the count again.
+  h.game.view.alive = true;
+  h.game.death = null;
+  h.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0 });
+  h.frames(1);
+  die(4, 'Marlow');
+  assert.equal(h.text('hud-death__dealtnum'), '0');
+  h.ok();
+});
+
+test('killfeed: a line holds for 6 s, then fades out', opts, () => {
+  const h = harness();
+  const row = () => h.el('hud-feed').querySelectorAll('.hud-feed__row')[0];
+  h.emit(EV.KILL, kill());
+  h.frames(368); // 5.888 s
+  assert.ok(!row().classList.contains('is-free') && !row().classList.contains('is-leaving'), 'still up just short of 6 s');
+  h.frames(8); // 6.016 s
+  assert.ok(row().classList.contains('is-leaving'), 'fading at 6 s');
+  h.frames(14);
+  assert.ok(row().classList.contains('is-free'), 'gone once faded');
   h.ok();
 });

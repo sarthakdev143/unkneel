@@ -1,14 +1,42 @@
-// Death card, lower centre while the local player is dead: who did it and with
-// what, how much health they had left, the respawn countdown, and the way to
-// change loadout for the next life. Everything comes from getDeathInfo().
+// Death card, lower centre while the local player is dead: who did it (in the
+// enemy colour) and with what, how much health they had left, the damage you
+// dealt them this life, the respawn countdown inside a ring that fills as it
+// runs, and the way to change loadout for the next life. Everything comes
+// from getDeathInfo(), except the damage dealt: the server-confirmed
+// HIT_DEALT events of this life, summed per victim.
 
 import { EV } from '../../../../shared/events.js';
 import { HEALTH_MAX, RESPAWN_DELAY } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
-import { h, textCell, intCell, flag, scaleCell, pulse, boundKey } from './util.js';
+import { h, textCell, intCell, flag, scaleCell, pulse, boundKey, rotateDeg } from './util.js';
 import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
 
 const RESPAWN_MS = RESPAWN_DELAY * 1000;
+
+/**
+ * The respawn ring's two arcs for progress `p` (0..1): each is a half ring (two borders, rotated),
+ * shown through a clip on its own half of the dial. The right one turns from -135 to 45 degrees over
+ * the first half, the left one from 45 to 225 over the second, so the ring fills clockwise from
+ * twelve o'clock by transform alone.
+ * @param {number} p @param {number[]} out [right, left] in degrees
+ */
+export function ringTurns(p, out) {
+  const t = p <= 0 ? 0 : p >= 1 ? 1 : p;
+  out[0] = -135 + 360 * Math.min(t, 0.5);
+  out[1] = 45 + 360 * Math.max(t - 0.5, 0);
+  return out;
+}
+
+/** A transform cell for an arc: rotation quantised to half a degree, written only when it moved. */
+function arcCell(node) {
+  let last = NaN;
+  return (deg) => {
+    const q = Math.round(deg * 2);
+    if (q === last) return;
+    last = q;
+    node.style.transform = rotateDeg(q);
+  };
+}
 
 export function createDeathCard(hud) {
   const el = h('div', 'hud-death', hud.fade);
@@ -23,17 +51,22 @@ export function createDeathCard(hud) {
   const causeEl = h('span', 'hud-death__cause', how);
   const headEl = h('span', 'hud-tag hud-death__head', how, 'Headshot');
 
-  const hp = h('div', 'hud-death__hp', panel);
+  const stats = h('div', 'hud-death__stats', panel);
+  const hp = h('div', 'hud-death__hp', stats);
   h('div', 'hud-death__hplabel', hp, 'Their health');
   const hpNum = h('div', 'hud-death__hpnum', hp);
   const hpBar = h('div', 'hud-bar hud-death__hpbar', hp);
   const hpFill = h('i', null, hpBar);
+  const dealtEl = h('div', 'hud-death__dealt', stats);
+  h('div', 'hud-death__dealtlabel', dealtEl, 'You dealt');
+  const dealtNum = h('div', 'hud-death__dealtnum', dealtEl);
 
   const spawn = h('div', 'hud-death__spawn', panel);
-  h('div', 'hud-death__spawnlabel', spawn, 'Respawn in');
-  const spawnNum = h('div', 'hud-death__spawnnum', spawn);
-  const spawnBar = h('div', 'hud-bar hud-death__spawnbar', spawn);
-  const spawnFill = h('i', null, spawnBar);
+  const ring = h('div', 'hud-death__ring', spawn);
+  const arcR = h('i', 'hud-death__arc', h('b', 'hud-death__half hud-death__half--r', ring));
+  const arcL = h('i', 'hud-death__arc', h('b', 'hud-death__half hud-death__half--l', ring));
+  const spawnNum = h('div', 'hud-death__spawnnum', ring);
+  h('div', 'hud-death__spawnlabel', spawn, 'Respawn');
 
   const foot = h('div', 'hud-death__foot', panel);
   const button = h('button', 'hud-death__loadout', foot);
@@ -57,15 +90,27 @@ export function createDeathCard(hud) {
   const setUnlocked = flag(panel, 'is-unlocked');
   const setHp = intCell(hpNum, -1);
   const setHpFill = scaleCell(hpFill);
+  const setDealt = intCell(dealtNum, -1);
   const setSpawn = intCell(spawnNum, -1);
-  const setSpawnFill = scaleCell(spawnFill);
+  const setArcR = arcCell(arcR);
+  const setArcL = arcCell(arcL);
   const setNext = textCell(nextEl);
   const enter = pulse(panel, [{ opacity: 0, transform: 'translate3d(0,14px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: 220, delay: 350, fill: 'backwards' });
+  const turns = [0, 0];
 
   let lastRespawnAt = -1;
   let nextPrimary = '';
   let nextSecondary = '';
   let nextTactical = '';
+  /** Damage dealt this life, by victim id (ids are below 256, as everywhere in the HUD). */
+  const dealtTo = new Float32Array(256);
+
+  hud.on(EV.HIT_DEALT, (p) => {
+    dealtTo[p.victimId & 255] += p.damage > 0 ? p.damage : 0;
+  });
+  hud.on(EV.LOCAL_SPAWNED, () => {
+    dealtTo.fill(0);
+  });
 
   button.addEventListener('click', () => {
     hud.emit(EV.UI_SOUND, { id: 'click' });
@@ -90,6 +135,7 @@ export function createDeathCard(hud) {
     const health = Math.max(0, Math.min(HEALTH_MAX, Math.ceil(info.killerHp || 0)));
     setHp(health);
     setHpFill(health / HEALTH_MAX);
+    setDealt(world ? 0 : Math.round(dealtTo[info.killerId & 255]));
   }
 
   function describeLoadout(game) {
@@ -127,7 +173,9 @@ export function createDeathCard(hud) {
       describeLoadout(S.game);
       const left = Math.max(0, info.respawnAt - S.game.getServerTime());
       setSpawn(Math.ceil(left / 1000));
-      setSpawnFill(1 - Math.min(1, left / RESPAWN_MS));
+      ringTurns(1 - Math.min(1, left / RESPAWN_MS), turns);
+      setArcR(turns[0]);
+      setArcL(turns[1]);
     },
     hidden() {
       setOn(false);
@@ -135,6 +183,7 @@ export function createDeathCard(hud) {
     reset() {
       lastRespawnAt = -1;
       nextPrimary = '';
+      dealtTo.fill(0);
     },
   };
 }
