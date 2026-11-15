@@ -539,6 +539,46 @@ test('every real gun stays inside the 12-call viewmodel budget: at rest, firing,
   }
 });
 
+test('merged meshes: one skeleton per rig, and their own copy of each material, so none is drawn both skinned and plain; the copy follows its finish', { skip }, async () => {
+  // One skeleton: one bone texture upload a frame per rig. A material drawn by a skinned and a plain
+  // mesh in one frame (the p9's polymer: the merged body and the magazine) makes three re-derive
+  // the program at each switch.
+  const real = await realModels();
+  for (const id of WEAPON_IDS) {
+    const w = createWeaponRig({ weaponModels: real }, id);
+    const skinned = new Set();
+    const plain = new Set();
+    const skeletons = new Set();
+    w.model.traverse((o) => {
+      if (!o.isMesh) return;
+      (o.isSkinnedMesh ? skinned : plain).add(o.material);
+      if (o.isSkinnedMesh) skeletons.add(o.skeleton);
+    });
+    assert.ok(skeletons.size <= 1, `${id}: ${skeletons.size} skeletons`);
+    for (const m of skinned) assert.ok(!plain.has(m), `${id}: ${m.name} is drawn skinned and plain`);
+    w.dispose();
+  }
+  // The library points fresh textures into its finishes as they are generated: the copy follows.
+  const w = createWeaponRig({ weaponModels: real }, 'judge');
+  const { mesh, pieces } = w.merged[0];
+  const src = pieces[0].source.material;
+  assert.notEqual(mesh.material, src, 'the merged mesh draws with a copy');
+  const saved = { map: src.map, roughness: src.roughness };
+  const tex = new THREE.Texture();
+  try {
+    src.map = tex;
+    src.roughness = 0.123;
+    w.syncMaterials();
+    assert.equal(mesh.material.map, tex, 'the copy takes the new map');
+    assert.equal(mesh.material.roughness, 0.123, 'and the new roughness');
+  } finally {
+    src.map = saved.map;
+    src.roughness = saved.roughness;
+    w.syncMaterials();
+    w.dispose();
+  }
+});
+
 test('one draw call per material: every piece of a merged mesh still moves with its own node, vertex for vertex, and the revolver still shows its empty chambers', { skip }, async () => {
   const real = await realModels();
   const p = new THREE.Vector3();

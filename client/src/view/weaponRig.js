@@ -75,17 +75,54 @@ function sameLayout(list) {
   return names;
 }
 
+/** What a finish's twin copies from it on a change (the library points fresh maps into its finishes as they are generated). */
+const TWIN_MAPS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap', 'alphaMap'];
+/** @type {WeakMap<THREE.Material, THREE.Material>} each finish's copy for skinned drawing, shared by every rig */
+const TWINS = new WeakMap();
+
+/** Copy what a finish has now into its twin when it changed (a map pointed in, a property set). */
+function syncTwin(src, twin) {
+  let changed = twin.userData.twinOf !== src.version || twin.roughness !== src.roughness || twin.metalness !== src.metalness;
+  for (let i = 0; i < TWIN_MAPS.length && !changed; i++) if (twin[TWIN_MAPS[i]] !== src[TWIN_MAPS[i]]) changed = true;
+  if (!changed) return;
+  const name = twin.name;
+  twin.copy(src);
+  twin.name = name;
+  twin.userData.twinOf = src.version;
+  twin.needsUpdate = true;
+}
+
+/**
+ * The material a merged (skinned) mesh draws with: a copy of the finish, made once and shared by
+ * every rig, so a finish that also draws plain meshes (the magazine, the rounds) is never drawn
+ * skinned and plain in one frame (three re-derives the program at each such switch). A copy keeps
+ * the library's shader extensions and shares their uniforms (materials/shader.js copy()).
+ */
+function twinOf(src) {
+  let twin = TWINS.get(src);
+  if (!twin) {
+    twin = src.clone();
+    twin.name = `${src.name || 'material'}:skinned`;
+    twin.userData.twinOf = src.version;
+    TWINS.set(src, twin);
+  }
+  syncTwin(src, twin);
+  return twin;
+}
+
 /**
  * One draw call per material. A kit model is one mesh per (node, finish), so a moving part in the
  * body's finish (the revolver's cylinder in gunmetal, its hammer and trigger in worn steel, the
  * shotgun's pump in polymer, a trigger) was a draw call of its own. Here the meshes that share a
  * material become one SkinnedMesh, each piece bound rigidly to the node it sat on (the model, or
  * its part): every part still moves on its own, and every vertex keeps its own coordinates (the
- * finishes' object-space triplanar detail reads them), so nothing on screen changes.
+ * finishes' object-space triplanar detail reads them), so nothing on screen changes. All the merged
+ * meshes of a rig share one skeleton (one bone texture upload a frame) and draw with their finish's
+ * twin (twinOf).
  * Left alone: `keep` (the magazine, hidden and handed about whole, and what cull() hides),
  * see-through and ordered meshes, and anything that is not a plain kit mesh at rest on its node.
  * @param {THREE.Object3D} model @param {Record<string, THREE.Object3D>} parts @param {Set<THREE.Object3D>} keep
- * @returns {{mesh: THREE.SkinnedMesh, pieces: {node: THREE.Object3D, source: THREE.Mesh, first: number, count: number}[]}[]}
+ * @returns {{mesh: THREE.SkinnedMesh, source: THREE.Material, pieces: {node: THREE.Object3D, source: THREE.Mesh, first: number, count: number}[]}[]}
  */
 function mergeByMaterial(model, parts, keep) {
   const nodes = new Set([model, ...Object.values(parts)]);
@@ -99,16 +136,24 @@ function mergeByMaterial(model, parts, keep) {
     if (!list) groups.set(m, (list = []));
     list.push(o);
   });
-  const out = [];
+  const merges = [];
+  const bones = [];
   for (const [material, list] of groups) {
     if (list.length < 2) continue;
     const names = sameLayout(list);
     if (!names) continue;
-    const bones = [];
+    for (const o of list) if (!bones.includes(o.parent)) bones.push(o.parent);
+    merges.push({ material, list, names });
+  }
+  if (!merges.length) return [];
+  // Bind pose = each node's own frame: a vertex goes through its node's world matrix and back
+  // through the mesh's (attached), so a mesh may sit anywhere under the model.
+  const skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
+  const out = [];
+  for (const { material, list, names } of merges) {
     let vertices = 0;
     let indices = 0;
     for (const o of list) {
-      if (!bones.includes(o.parent)) bones.push(o.parent);
       vertices += o.geometry.attributes.position.count;
       indices += o.geometry.index.count;
     }
@@ -145,18 +190,16 @@ function mergeByMaterial(model, parts, keep) {
     geometry.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4));
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
-    const mesh = new THREE.SkinnedMesh(geometry, material);
+    const mesh = new THREE.SkinnedMesh(geometry, twinOf(material));
     mesh.name = `merged:${list.map((o) => `${o.parent === model ? 'body' : o.parent.name}`).join('+')}`;
-    // Bind pose = each node's own frame: a vertex goes through its node's world matrix and back
-    // through the mesh's (attached), so the mesh may sit anywhere under the model.
-    mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4());
+    mesh.bind(skeleton, new THREE.Matrix4());
     mesh.frustumCulled = false;
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.userData.pieces = pieces;
     for (const o of list) o.removeFromParent();
     model.add(mesh);
-    out.push({ mesh, pieces });
+    out.push({ mesh, source: material, pieces });
   }
   return out;
 }
@@ -261,6 +304,10 @@ export function createWeaponRig(ctx, id, camo = 'stock') {
     cylinderBody,
     /** The meshes drawn as one per material (mergeByMaterial), with the pieces each is made of. */
     merged,
+    /** Each frame: the merged meshes' material twins take what their finishes have now. */
+    syncMaterials() {
+      for (let i = 0; i < merged.length; i++) syncTwin(merged[i].source, merged[i].mesh.material);
+    },
     /**
      * Hide what cannot be seen this frame.
      * @param {{rounds: boolean}} mag the magazine has cartridges in it
@@ -352,11 +399,10 @@ export function createWeaponRig(ctx, id, camo = 'stock') {
     },
     dispose() {
       model.removeFromParent();
-      // The merged meshes are this rig's own (the pieces' geometry is the model template's).
-      for (const { mesh } of merged) {
-        mesh.geometry.dispose();
-        mesh.skeleton.dispose();
-      }
+      // The merged geometry and the skeleton are this rig's own (the pieces' geometry is the model
+      // template's, the twins are shared by every rig).
+      for (const { mesh } of merged) mesh.geometry.dispose();
+      if (merged.length) merged[0].mesh.skeleton.dispose();
     },
   };
 }
