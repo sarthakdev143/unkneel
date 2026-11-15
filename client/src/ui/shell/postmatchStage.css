@@ -5,6 +5,9 @@
 .st-post.sh-post {
   display: block;
   padding: 0;
+  /* The stage kit lets clicks through to the world; this screen takes them all, so a click
+     anywhere skips the slam, then the sequence (CONTRACT 9.12). */
+  pointer-events: auto;
 }
 .st-post.sh-post > * {
   max-width: none;

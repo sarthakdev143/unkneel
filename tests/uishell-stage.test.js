@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
+import { readFileSync } from 'node:fs';
 import { TEAM } from '../shared/constants.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { LINEUP_SIZE, lobbySides, sideStrip, sideRow, lineupPlate, plateKick, podiumOf } from '../client/src/ui/shell/model.js';
@@ -247,4 +248,19 @@ test('plates: the MVP style and the rank line come from the plate info', domOpts
     assert.equal(dom.textOf(dom.byClass(mira, 'st-plate__rank')), '#1');
     assert.equal(dom.textOf(dom.byClass(mira, 'st-plate__sub')), '9 kills');
   });
+});
+
+// ------------------------------------------------------- the style sheets ---
+
+/** The declarations of every rule whose selector list holds exactly `selector` (comments dropped). */
+function rulesFor(file, selector) {
+  const css = readFileSync(new URL(`../client/src/ui/shell/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const out = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (m[1].trim().split(/\s*,\s*/).includes(selector)) out.push(m[2]);
+  return out.join(';');
+}
+
+test('post-match takes the pointer: a click anywhere on the end screen reaches its skip (the stage kit lets clicks through)', () => {
+  assert.match(rulesFor('stageKit.css', '.st-screen'), /pointer-events:\s*none/, 'the kit default');
+  assert.match(rulesFor('postmatchStage.css', '.st-post.sh-post'), /pointer-events:\s*auto/);
 });
