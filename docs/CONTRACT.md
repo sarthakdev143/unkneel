@@ -5071,7 +5071,13 @@ map) and **`game.netstats`** (7.5: reconcile and correction counters).
 `http://localhost:<port>/dev/viewer.html?asset=<kind>:<id>` renders one asset on a neutral stage.
 Extra params: `cam=x,y,z,yawDeg,pitchDeg`, `bg=studio|sky|dark`, `spin=0|1`, `ruler=1` (1.8 m
 figure + 1 m grid), `quality=`, `time=<s>`, `anim=<name>` (viewmodel / character / fx previews),
-`weapon=<id>`, `map=<id>`, `list=1` (index of ids for the kind).
+`weapon=<id>`, `map=<id>`, `list=1` (index of ids for the kind), `camo=<id>` (weapon, viewmodel and
+character previews: the gun in that camo), `lights=game` (the game's spot-light pools, all dark,
+and the engine's shader patches: the first-person scene holds 5, the world its preset's static +
+dynamic lights, so finishes take the lite / full path the game takes at `quality=`; without it
+every viewer scene is lite). `window.__viewer.dev` = `{ renderer, scene, camera, ctx }` for
+harnesses (program counts, GPU timer queries, a mock player's camo); `/dev/camoCover.html`
+measures the camo pattern cover (`CAMO_PATTERNS`).
 
 `asset` is split at the **first** `:` into `kind` and `id`; the `id` (which may itself contain
 `:`) is passed to `build` unchanged. For the `viewmodel`, `character` and `hud` kinds the viewer
