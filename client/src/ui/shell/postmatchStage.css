@@ -357,3 +357,14 @@
 .st-post .sh-rw__level {
   max-width: calc(560 * var(--u));
 }
+.st-post .st-post__head .sh-post__you {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: none;
+  box-shadow: none;
+  text-shadow: 0 1px calc(10 * var(--u)) rgba(0, 0, 0, 0.75);
+}
+.st-post .st-post__head .sh-post__you::before,
+.st-post .st-post__head .sh-post__you::after {
+  display: none;
+}

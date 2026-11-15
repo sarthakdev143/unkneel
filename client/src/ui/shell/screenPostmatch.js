@@ -271,7 +271,7 @@ export function createPostmatchScreen(ctx, shell) {
     mvpCard.el,
     mvpStats,
   ]);
-  const yours = h('aside.sh-post__you.bl-panel.sh-block', { style: '--sh-i: 3', 'aria-label': 'Your match' });
+  const yours = h('aside.sh-post__you', { 'aria-label': 'Your match' });
   const rewards = rewardsPanel(ctx, shell);
   const quiet = h('p.sh-post__quiet');
   const boards = h('section.sh-post__boards.st-glass', { 'aria-label': 'Final scoreboard' });
