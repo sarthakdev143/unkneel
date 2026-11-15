@@ -4103,7 +4103,9 @@ setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for t
      // (scopeLens.js: one material that declares `userData.lensOccluder`, opaque, normal blending, no alpha test or hash, depth
      // test and write and colour write on, not back-faced, no wireframe or displacement map, allowOverride; never a skinned mesh),
      // re-marked every lensed frame, is drawn with a depth-only material pushed back by a polygon offset. Layer 31 is the engine's:
-     // it marks those meshes and every light of `scene` for that pass; no other module uses three.js layers
+     // it marks those meshes and every light of `scene` for that pass; no other module uses three.js layers. The depth pass's programs
+     // are compiled at init, on every preset change (a preset sets the world's light count, which three keys programs on) and on a
+     // context restore, so no scope-in compiles
 screenFx: {
   pulseDamage(amount)            // 0..1 red vignette pulse, decays in ~0.6 s
   setDamage(level)               // 0..1 persistent vignette (low health)

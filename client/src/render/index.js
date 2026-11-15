@@ -166,6 +166,9 @@ export function createEngine() {
     applyPixelRatio();
     shadowRig.setQuality(params.shadowMapSize, detail.shadowSoftness);
     lights.setLimits(params.staticLights, params.dynamicLights);
+    // The preset sets how many lights the world has, and three keys every program on that count:
+    // compile the lens's depth-first pass for the new count now, not at the first scope-in.
+    lensPass?.precompile(scene);
     post?.configure(params, detail);
     if (renderer) renderer.shadowMap.needsUpdate = true;
     if (emit) ctx?.events.emit(EV.QUALITY_CHANGED, { preset: presetName, auto, params });
