@@ -2382,11 +2382,14 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
 6. **Reload**. May start when `reloadPhase === NONE`, hands not busy, `cycleTimer <= 0`,
    `ammo < magSize`, `reserve > 0`, and one of: RELOAD press edge; the magazine is empty and FIRE
    is not held; the magazine is empty and FIRE has a press edge; the magazine is empty and
-   `fireCooldown <= 0` (**auto-reload**: emptied with the trigger held, the reload starts by itself
-   once the last shot's fire interval is over, on the tick the next round would have fired, e.g.
-   4 ticks after the KR-7's last round, 19 after the Judge's, 79 after the Longbow's; a release
-   during that interval starts it at once; an empty gun drawn with FIRE held reloads on its
-   `switchEnd` tick). Held on through the reload, the trigger obeys rule 7: an automatic fires
+   `fireCooldown <= max(0, fireInterval − AUTO_RELOAD_WAIT)` (**auto-reload**: emptied with the
+   trigger held, the reload starts by itself once `min(fireInterval, AUTO_RELOAD_WAIT)` (0.2 s) has
+   passed since the last round, on the fire clock that `fireCooldown` keeps (rule 7): an automatic
+   on the tick its next round would have fired, e.g. 5 ticks after the KR-7's last round in a held
+   burst (4 when that round was fired from rest, where the clock starts a tick early); a slower gun
+   12 ticks after a round fired on time, 11 after one fired from rest (the Warden 9 and the P9 8,
+   whose intervals are shorter); a release during that wait starts it at once; an empty gun drawn
+   with FIRE held reloads on its `switchEnd` tick). Held on through the reload, the trigger obeys rule 7: an automatic fires
    again on the `reloadEnd` tick, every other mode needs a fresh press. `out.dryFire` is set on a FIRE
    press edge with an empty magazine **only when the weapon is idle** (hands not busy and
    `reloadPhase === NONE` at that moment), whether or not a reload can start; a press with an
@@ -5433,6 +5436,7 @@ KNIFE_SLOT = 2
 MELEE_KIND = {QUICK: 0, SLASH: 1, STAB: 2}
 STEP_KIND = {WALK: 0, SPRINT: 1, CROUCH: 2}
 FIRE_BUFFER = 0.1
+AUTO_RELOAD_WAIT = 0.2          // s on the fire clock: the longest a held trigger waits for the auto-reload (5.3 rule 6)
 THROW_WINDUP = 0.18
 THROW_RECOVER = 0.38
 PROJECTILE_RADIUS = 0.06

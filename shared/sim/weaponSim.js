@@ -12,7 +12,7 @@
 // slash (repeated while held), the ADS button a stab, and the ADS, reload and
 // fire rules do nothing.
 
-import { BUTTON, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE, FIRE_BUFFER, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, KNIFE_SLOT, MELEE_KIND } from '../constants.js';
+import { BUTTON, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE, FIRE_BUFFER, AUTO_RELOAD_WAIT, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, KNIFE_SLOT, MELEE_KIND } from '../constants.js';
 import { MELEE, EQUIPMENT, LETHAL_ID, meleeParams } from '../weapons.js';
 import { heldGunDef } from '../playerState.js';
 import { computeSpread, shotSeed, throwOrigin, throwVelocity } from '../ballistics.js';
@@ -405,8 +405,11 @@ export function stepWeapons(state, cmd, dt, out) {
   } else if (!busy && state.cycleTimer <= 0 && state.ammo[slot] < def.magSize && state.reserve[slot] > 0) {
     const empty = state.ammo[slot] === 0;
     // An empty magazine reloads by itself: at once on a release or a pull, and with the trigger
-    // still held once the last shot's fire interval is over (the tick the next round would have fired).
-    if ((pressed & BUTTON.RELOAD) !== 0 || (empty && (!fireHeld || firePress || state.fireCooldown <= EPS))) {
+    // still held once min(fireInterval, AUTO_RELOAD_WAIT) has passed since the last round, on the
+    // fire clock (fireCooldown counts the interval down): an automatic on the tick its next round
+    // would have fired, a slow gun 0.2 s after its round.
+    const heldDone = def.fireInterval > AUTO_RELOAD_WAIT ? def.fireInterval - AUTO_RELOAD_WAIT : 0;
+    if ((pressed & BUTTON.RELOAD) !== 0 || (empty && (!fireHeld || firePress || state.fireCooldown <= heldDone + EPS))) {
       state.reloadEmpty = empty;
       state.reloadTimer = 0;
       state.reloadInserted = false;

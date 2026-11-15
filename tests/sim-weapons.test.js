@@ -8,7 +8,7 @@ import { stepWeapons, currentSpread, canFire, reloadProgress, isMeleeSwinging } 
 import { createProjectile, createProjectileOut, launchProjectile, stepProjectile } from '../shared/sim/projectiles.js';
 import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
-import { BUTTON, DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND, FIRE_BUFFER, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, RAY, KNIFE_SLOT, MELEE_KIND, ZONE } from '../shared/constants.js';
+import { BUTTON, DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND, FIRE_BUFFER, AUTO_RELOAD_WAIT, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, RAY, KNIFE_SLOT, MELEE_KIND, ZONE } from '../shared/constants.js';
 import { WEAPONS, WEAPON_LIST, MELEE, EQUIPMENT, meleeParams } from '../shared/weapons.js';
 import { shotSeed, computeSpread, spreadDirection, throwVelocity, throwOrigin } from '../shared/ballistics.js';
 import { eyeHeight, getEyePos, headHeight } from '../shared/pose.js';
@@ -101,6 +101,11 @@ function assertGunArrays(state, label = '') {
 }
 
 const hspeed = (s) => Math.hypot(s.vx, s.vz);
+/**
+ * Ticks from a last round fired from rest (fireCooldown at its -dt floor) to the auto-reload with
+ * FIRE held: min(fireInterval, AUTO_RELOAD_WAIT) on the fire clock, which starts a tick early from rest.
+ */
+const heldWait = (def) => ticks(Math.min(def.fireInterval, AUTO_RELOAD_WAIT) - DT);
 
 // ---------------------------------------------------------- fire rate -----
 test('fire rate: every weapon holds its rpm over 10 s to well under 1 %, on an exact sub-tick grid', { skip }, () => {
@@ -263,9 +268,9 @@ test('magazine reload: timings, accounting, empty variant, partial reserve, refu
     b.step(FIRE, 1);
     assert.ok(b.out.fired && b.state.ammo[0] === 0);
     const shot = b.tick;
-    b.step(FIRE, ticks(def.fireInterval - DT) + 5);
-    const t1 = shot + ticks(def.fireInterval - DT);
-    assert.deepEqual(b.when('reloadStart', shot), [ticks(def.fireInterval - DT)], `${def.id}: the reload starts when the fire interval ends, the trigger still held`);
+    b.step(FIRE, heldWait(def) + 5);
+    const t1 = shot + heldWait(def);
+    assert.deepEqual(b.when('reloadStart', shot), [heldWait(def)], `${def.id}: the reload starts when the fire interval ends (at most AUTO_RELOAD_WAIT), the trigger still held`);
     assert.equal(b.count('dryFire'), 0, 'holding is not a new pull');
     assert.ok(b.state.reloadEmpty);
     b.step(0, ticks(def.reloadEmptyTime) + 5);
@@ -304,7 +309,7 @@ test('auto-reload: emptied with the trigger held, every gun reloads by itself wh
     a.step(FIRE, 1);
     assert.ok(a.out.fired && a.state.ammo[0] === 0, `${def.id}: the last round`);
     const shot = a.tick;
-    const due = ticks(def.fireInterval - DT);
+    const due = heldWait(def);
     // Held through the fire interval: nothing, no click; on its last tick the reload starts.
     a.step(FIRE, due - 1);
     assert.equal(a.state.reloadPhase, RELOAD.NONE, `${def.id}: not before the fire interval ends`);
@@ -358,6 +363,53 @@ test('auto-reload: emptied with the trigger held, every gun reloads by itself wh
   const drawn = d.when('switchEnd').at(-1); // the P9's (the first is the spawn draw)
   assert.deepEqual(d.when('reloadStart'), [drawn], 'the reload starts on the switchEnd tick');
   assert.equal(d.count('dryFire'), 0);
+});
+
+test('auto-reload in a held burst (m1): an automatic reloads on the tick its next round would have fired; a slow gun waits at most AUTO_RELOAD_WAIT, 12 ticks after a round on time, 11 after one from rest', { skip }, () => {
+  for (const def of WEAPON_LIST.filter((w) => w.fireMode === 'auto')) {
+    // Two guns held from rest: one empties after 3 rounds, the other fires a 4th.
+    const three = actor(def.id);
+    const four = actor(def.id);
+    three.state.ammo[0] = 3;
+    four.state.ammo[0] = 4;
+    const start = three.tick;
+    three.step(FIRE, 30);
+    four.step(FIRE, 30);
+    assert.equal(three.count('fired', start), 3);
+    const fourth = four.when('fired', start)[3];
+    assert.ok(fourth > 0, `${def.id}: a 4th round`);
+    assert.deepEqual(three.when('reloadStart', start), [fourth], `${def.id}: the reload starts on the tick the 4th round fires on the other gun`);
+    const last = three.when('fired', start)[2];
+    assert.ok(fourth - last >= heldWait(def), `${def.id}: ${fourth - last} ticks after its last round in a burst (${heldWait(def)} from rest)`);
+  }
+  // The Judge's 20-tick interval is capped at AUTO_RELOAD_WAIT: 11 ticks after a round from rest,
+  // 12 after a round fired on time (a press buffered before the gun was ready).
+  const judge = WEAPONS.judge;
+  assert.ok(judge.fireInterval > AUTO_RELOAD_WAIT && judge.fireMode === 'semi');
+  const rest = actor('judge');
+  rest.state.ammo[0] = 1;
+  rest.step(FIRE, 1);
+  const restShot = rest.tick;
+  rest.step(FIRE, 30);
+  assert.deepEqual(rest.when('reloadStart', restShot), [11], 'from rest: 11 ticks');
+  const onTime = actor('judge');
+  onTime.state.ammo[0] = 2;
+  onTime.step(FIRE, 1);
+  onTime.step(0, ticks(judge.fireInterval) - 4);
+  onTime.step(FIRE, 40);
+  const shots = onTime.when('fired');
+  assert.equal(shots.length, 2);
+  assert.equal(shots[1] - shots[0], ticks(judge.fireInterval - DT), 'the second round on the first tick it could fire');
+  assert.deepEqual(onTime.when('reloadStart', shots[1]), [12], 'on time: 12 ticks');
+  // The Longbow and the Hammer no longer wait out their whole interval.
+  for (const id of ['longbow', 'hammer']) {
+    const a = actor(id);
+    a.state.ammo[0] = 1;
+    a.step(FIRE, 1);
+    const shot = a.tick;
+    a.step(FIRE, 20);
+    assert.deepEqual(a.when('reloadStart', shot), [11], `${id}: 11 ticks after a round from rest, not ${ticks(WEAPONS[id].fireInterval - DT)}`);
+  }
 });
 
 test('magazine reload: cancel loses nothing, a pull after the insert ends it and fires at once', { skip }, () => {

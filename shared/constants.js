@@ -373,6 +373,12 @@ export const STEP_KIND_NAMES = Object.freeze(['walk', 'sprint', 'crouch']);
  * SHELL_END phase, so those delays always end in the shot (CONTRACT 5.3).
  */
 export const FIRE_BUFFER = 0.1;
+/**
+ * Seconds, on the fire clock (fireCooldown): an empty magazine with FIRE held reloads by itself
+ * once min(fireInterval, AUTO_RELOAD_WAIT) has passed since its last round (CONTRACT 5.3 rule 6):
+ * an automatic on the tick its next round would have fired, a slow gun after 0.2 s.
+ */
+export const AUTO_RELOAD_WAIT = 0.2;
 
 // ------------------------------------------------------------ equipment ---
 /** Seconds between a throw command and the projectile leaving the hand. */

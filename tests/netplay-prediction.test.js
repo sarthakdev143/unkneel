@@ -226,8 +226,8 @@ test('reconcile: an auto-reload with the trigger held replays to the tick the se
   const start = createPlayerState(1);
   start.team = TEAM.ALPHA;
   const sp = mapDef.spawns.alpha[0];
-  // The Judge: a semi-auto with a 20-tick fire interval, so the window between the last shot and
-  // the reload it starts by itself (the trigger held) is wide.
+  // The Judge: a semi-auto with a 20-tick fire interval capped at AUTO_RELOAD_WAIT, so the window
+  // between the last shot and the reload it starts by itself (the trigger held) is 11 ticks wide.
   resetForSpawn(start, sp.x, sp.y, sp.z, sp.yaw, { primary: 'judge', secondary: 'p9', tactical: 'flash' });
   start.ammo[0] = 1;
   pred.adopt(start);
@@ -236,7 +236,7 @@ test('reconcile: an auto-reload with the trigger held replays to the tick the se
   const truth = [];
   let shotAt = 0;
   let reloadAt = 0;
-  const N = 150; // the ack below stays within CMD_RING (120) of the last cmd
+  const N = 140; // the ack below stays within CMD_RING (120) of the last cmd
   for (let i = 0; i < N; i++) {
     const cmd = pred.step(world, sp.yaw, 0, 1000 + i, i >= 20 ? BUTTON.FIRE : 0, 0, true);
     stepPlayer(server, cmd, world, DT, resetSimOut(out));
@@ -246,10 +246,10 @@ test('reconcile: an auto-reload with the trigger held replays to the tick the se
     assert.ok(playerStatesEqual(pred.cur, server), `prediction equals the authority at cmd ${cmd.seq}`);
   }
   assert.equal(shotAt, 21, 'the last round on the press');
-  assert.equal(reloadAt, shotAt + 19, 'the server starts the reload when the fire interval ends, the trigger held');
+  assert.equal(reloadAt, shotAt + 11, 'the server starts the reload AUTO_RELOAD_WAIT after a round from rest, the trigger held');
   // A snapshot acknowledging a cmd inside that window, through the wire, disagreeing about x: the
   // replay starts the reload on the same tick as the server did.
-  const ack = shotAt + 10;
+  const ack = shotAt + 8;
   const sent = clonePlayerState(truth[ack - 1]);
   assert.ok(sent.ammo[0] === 0 && sent.fireCooldown > 0, 'acked inside the fire interval');
   sent.x += 0.3;
