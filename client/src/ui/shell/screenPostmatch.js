@@ -157,7 +157,9 @@ function rewardsPanel(ctx, shell) {
     const note = factorNote(progress);
     setText(botsText, note);
     setClass(botsOnly, 'is-hidden', !note);
-    setClass(guest, 'is-hidden', !progress.held);
+    // A guest is asked to sign in only where sign-in exists (a server without Google says nothing).
+    const signIn = ctx.game?.getAccountConfig?.()?.google;
+    setClass(guest, 'is-hidden', !progress.held || !signIn);
     setText(heldNote, progress.heldXp > 0 ? `+${formatXp(progress.heldXp)} challenge XP is waiting. Your level stays on this browser either way.` : 'Your level and XP stay on this browser either way.');
     const config = ctx.game?.getAccountConfig?.() || null;
     const want = progress.held && config ? config.google : null;
@@ -280,7 +282,7 @@ export function createPostmatchScreen(ctx, shell) {
   const tabs = h('nav.st-tabs.sh-block', { style: '--sh-i: 1', 'aria-label': 'Results' }, [tabSummary, tabBoard]);
   // The tabs stand for the old toggle: without rewards there is nothing to switch to.
   const boardToggle = tabs;
-  const strip = h('div.st-post__strip', null, [yours, rewards.el, rewards.botsOnly]);
+  const strip = h('div.st-post__strip', null, [rewards.el, rewards.botsOnly]);
   const right = h('section.st-post__main.sh-block', { style: '--sh-i: 3' }, [quiet, strip, boards]);
   let outcome = '';
   let rendered = 0;
@@ -465,7 +467,7 @@ export function createPostmatchScreen(ctx, shell) {
     h('div.st-shade.st-shade--top'),
     h('div.st-shade.st-shade--bottom'),
     plates.el,
-    h('header.sh-post__head.st-post__head.sh-block', { style: '--sh-i: 0' }, [h('div.sh-post__titles', null, [context, banner, line]), tally]),
+    h('header.sh-post__head.st-post__head.sh-block', { style: '--sh-i: 0' }, [h('div.sh-post__titles', null, [context, banner, line]), tally, yours]),
     tabs,
     right,
     h('footer.sh-post__foot.st-post__foot.sh-block', { style: '--sh-i: 4' }, [

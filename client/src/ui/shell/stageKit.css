@@ -714,3 +714,27 @@
 .st-btn--primary.is-ready .st-btn__done {
   display: block;
 }
+
+/* plates sit just over the helmet (the stage anchor is a little above the head) */
+.st-plate {
+  margin-top: calc(22 * var(--u));
+}
+/* an empty lineup slot: a dashed stand-in the height of a soldier, hung from the slot's head mark */
+.st-ghost {
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(10 * var(--u));
+  width: calc(112 * var(--u));
+  height: calc(270 * var(--u));
+  padding: 0;
+  margin-top: calc(36 * var(--u));
+  background: linear-gradient(180deg, rgba(10, 12, 17, 0.28), rgba(10, 12, 17, 0.08));
+  outline: 1px dashed rgba(244, 241, 234, 0.28);
+}
+.st-ghost svg {
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+}
+.st-side__vs:empty {
+  display: none;
+}

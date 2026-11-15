@@ -305,7 +305,9 @@ export function createLobbyScreen(ctx, shell) {
   }
   function syncStage(room, you, lineup) {
     const stage = ctx.game?.stage;
-    if (!stage?.show) return;
+    // Only the lobby on screen stands its lineup: room updates reach this screen while the end
+    // screen shows, and the podium is that screen's.
+    if (!shown || !stage?.show) return;
     const camoOf = (p) => (p.id === you ? equippedCamo() : p.camo || 'stock');
     const roster = lineup.map((p) => ({ id: p.id, name: p.name, team: p.team, weaponId: p.loadout?.primary || 'kr7', camo: camoOf(p), you: p.id === you, bot: !!p.isBot }));
     const sig = `${room.settings.mapId}|${roster.map((r) => `${r.id}:${r.team}:${r.weaponId}:${r.camo}`).join(',')}`;
@@ -356,9 +358,9 @@ export function createLobbyScreen(ctx, shell) {
     const others = tdm ? room.players.filter((p) => p.team !== myTeam) : room.players.filter((p) => !lineup.includes(p));
     const otherTeam = tdm ? (myTeam === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA) : TEAM.NONE;
     const cap = tdm ? Math.floor(room.maxPlayers / 2) : room.maxPlayers;
-    setText(sideName, tdm ? TEAM_NAME[otherTeam] || 'Bravo' : 'Players');
+    setText(sideName, tdm ? TEAM_NAME[otherTeam] || 'Bravo' : 'Also in');
     setClass(side, 'st-side--enemy', true);
-    setText(sideVs, tdm ? 'VS' : 'Also');
+    setText(sideVs, tdm ? 'VS' : '');
     setText(sideCount, tdm ? `${others.length} / ${cap}` : `${room.players.length} / ${room.maxPlayers}`);
     setClass(side, 'is-empty', !tdm && others.length === 0);
     const sig = `${host}|${tdm}|${others.map((p) => `${p.id}:${p.name}:${p.isHost ? 1 : 0}:${p.isBot ? 1 : 0}:${p.level}:${p.ready ? 1 : 0}:${pingBars(p.ping)}`).join(',')}`;

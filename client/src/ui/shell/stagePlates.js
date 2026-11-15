@@ -134,7 +134,7 @@ export function createStagePlates(ctx, opts = {}) {
           engine.project(f.x, f.y, f.z, at);
           if (at.behind) continue;
           const g = ghost(shown++);
-          g.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          g.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, 0)`;
           setClass(g, 'is-off', false);
         }
       }

@@ -163,11 +163,10 @@
 /* rewards, laid flat: level + bar over the reward chips, the total and the unlocks beside */
 .st-post .sh-rw {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   grid-template-areas:
-    'level total unlocks'
-    'lines total unlocks'
-    'guest guest guest';
+    'level total unlocks guest'
+    'lines total unlocks guest';
   column-gap: calc(28 * var(--u));
   row-gap: calc(8 * var(--u));
   align-items: end;
@@ -252,8 +251,41 @@
 .st-post .sh-rw__chalbox {
   display: none;
 }
+/* the guest prompt: one small column beside the unlocks, not a box across the strip */
 .st-post .sh-rw__guest {
   grid-area: guest;
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+  max-width: calc(200 * var(--u));
+  padding: 0 0 0 calc(16 * var(--u));
+  margin: 0;
+  border: 0;
+  border-left: 1px solid var(--st-line);
+  background: none;
+  box-shadow: none;
+}
+.st-post .sh-rw__guest strong {
+  font: 700 calc(11 * var(--u)) / 1.2 var(--bl-font-display);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--st-gold);
+}
+.st-post .sh-rw__heldnote {
+  font-size: calc(11 * var(--u));
+  line-height: 1.35;
+  color: var(--st-mute);
+}
+.st-post .sh-rw__google:empty {
+  display: none;
+}
+/* the level block, compact: one line of head, the bar, its foot */
+.st-post .sh-rw__levelhead {
+  gap: calc(8 * var(--u));
+}
+.st-post .sh-rw__levelnum {
+  font-size: calc(26 * var(--u));
 }
 .st-post .sh-rw__bots {
   position: absolute;
@@ -308,4 +340,20 @@
 .st-post .sh-post__againicon {
   background: rgba(23, 18, 10, 0.12);
   color: #17120a;
+}
+
+/* your match sits under the outcome; the strip is the rewards' alone */
+.st-post .st-post__strip {
+  grid-template-columns: minmax(0, 1fr);
+}
+.st-post .st-post__head .sh-post__you {
+  margin-top: calc(10 * var(--u));
+  padding-top: calc(12 * var(--u));
+  border-top: 1px solid var(--st-line);
+}
+.st-post .st-post__head .sh-stat__value {
+  font-size: calc(24 * var(--u));
+}
+.st-post .sh-rw__level {
+  max-width: calc(560 * var(--u));
 }

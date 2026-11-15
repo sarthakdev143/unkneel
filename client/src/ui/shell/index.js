@@ -164,7 +164,8 @@ export function createShell() {
    */
   function syncBlur() {
     const s = state();
-    const want = stack.length > 0 || s === 'postmatch' || s === 'disconnected';
+    // Post-match stands the podium in the world (ctx.game.stage): it stays sharp under the results.
+    const want = stack.length > 0 || s === 'disconnected';
     if (want === blurOn) return;
     blurOn = want;
     ctx.engine?.screenFx?.setBlur?.(want ? 1 : 0);
