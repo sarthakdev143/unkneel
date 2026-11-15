@@ -250,8 +250,10 @@
   width: 100%;
   height: calc(var(--hud-px) * 4);
   border-radius: 0;
+  /* The dark track reads on a bright scene, its faint light edge on a dark one, so a short fill
+     always sits in a visible bar. */
   background: rgba(8, 10, 14, 0.58);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px rgba(242, 243, 245, 0.16);
   overflow: visible;
 }
 .hud-score__bar > i {
