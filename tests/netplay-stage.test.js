@@ -219,19 +219,23 @@ test('stage roster: a changed roster updates in place: the same players keep the
   const crowd = Array.from({ length: 8 }, (_, i) => ({ id: 100 + i, team: TEAM.ALPHA, weaponId: 'kr7', camo: 'stock' }));
   h.stage.setRoster(crowd, layout);
   h.frame();
+  await flush();
+  h.frame(6);
   assert.equal(h.stage.anchors([]).length, 6);
 });
 
-test('stage: compiled bodies come out one a frame, so their first draws (uploads, driver work) never pile into one frame', async () => {
+test('stage: compiled bodies come out one a frame, so their first draws (uploads, driver work) never pile into one frame; a body\'s anchor (its plate) comes with it', async () => {
   const h = setup();
   h.stage.setRoster(ROSTER, { origin: ORIGIN, slots: LAYOUTS.lineup6.slots });
   const shown = () => h.characters.built.filter((s) => s.object.visible).length;
   assert.equal(shown(), 0, 'hidden while compiling');
+  assert.deepEqual(h.stage.anchors([]), [], 'no plate floats over a body not there yet');
   await flush();
   assert.equal(shown(), 0, 'compiled, still waiting for its frame');
   for (let i = 1; i <= 4; i++) {
     h.frame();
     assert.equal(shown(), i, `frame ${i}`);
+    assert.deepEqual(h.stage.anchors([]).map((a) => a.id), ROSTER.slice(0, i).map((p) => p.id), `frame ${i}: the anchors of the bodies shown`);
   }
   h.frame(3);
   assert.equal(shown(), 4);
@@ -299,6 +303,7 @@ test('stage: show takes the map\'s shot, lights, focus and layout once the room\
   h.app.mapId = 'testmap';
   h.frame();
   await flush();
+  h.frame(4);
   assert.equal(h.stage.isShown(), true);
   assert.equal(h.characters.built.length, 4);
   const shot = shotWorld(ORIGIN, TEST_STAGES.testmap.lobby.shot, 0);

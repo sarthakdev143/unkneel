@@ -21,6 +21,11 @@
 }
 .st-post.sh-post > .st-plates {
   inset: 0;
+  transition: opacity 320ms var(--st-ease);
+}
+/* the plates are not a .sh-block: they wait under the outcome slam like the blocks do */
+.sh-post.is-slam .st-plates {
+  opacity: 0;
 }
 
 /* ------------------------------------------------------------- outcome -- */

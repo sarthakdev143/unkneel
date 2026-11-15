@@ -569,6 +569,10 @@ function rulesFor(file, selector) {
   return out.join(';');
 }
 
+test('the podium\'s plates wait under the outcome slam, like every block of the end screen', () => {
+  assert.match(rulesFor('postmatchStage.css', '.sh-post.is-slam .st-plates'), /opacity:\s*0/);
+});
+
 test('post-match takes the pointer: a click anywhere on the end screen reaches its skip (the stage kit lets clicks through)', () => {
   assert.match(rulesFor('stageKit.css', '.st-screen'), /pointer-events:\s*none/, 'the kit default');
   assert.match(rulesFor('postmatchStage.css', '.st-post.sh-post'), /pointer-events:\s*auto/);

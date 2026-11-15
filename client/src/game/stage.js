@@ -417,11 +417,14 @@ export function createStage(g, opts = {}) {
     isShown: () => shown !== null || order.length > 0,
     getKind: () => (shown ? shown.kind : null),
 
-    /** Fills `out` with { id, x, y, z } per soldier, STAGE_ANCHOR_UP over its head (entries owned here). */
+    /**
+     * Fills `out` with { id, x, y, z } per soldier shown, STAGE_ANCHOR_UP over its head (entries
+     * owned here). A body still waiting for its compile has none, so no plate floats over nobody.
+     */
     anchors(out) {
       const list = Array.isArray(out) ? out : [];
       list.length = 0;
-      for (let i = 0; i < order.length; i++) list.push(order[i].anchor);
+      for (let i = 0; i < order.length; i++) if (order[i].soldier.object.visible) list.push(order[i].anchor);
       return list;
     },
 
