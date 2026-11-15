@@ -212,9 +212,9 @@ export function createWeapon(hud) {
         setLow(isLowAmmo(mag, def.magSize));
         setRes(reserve);
         setDry(reserve === 0);
-        // Empty with rounds to load and not already reloading: the reload key, read from the
-        // bindings as it appears.
-        const prompt = mag === 0 && reserve > 0 && s.reloadPhase === RELOAD.NONE;
+        // Empty with rounds to load, not already reloading and not switching away (the centre hint
+        // steps aside then too): the reload key, read from the bindings as it appears.
+        const prompt = mag === 0 && reserve > 0 && s.reloadPhase === RELOAD.NONE && s.nextSlot < 0 && !(s.switchTimer > 0);
         if (setReload(prompt) && prompt) setReloadKey(keyOf('reload', 'R'));
       } else {
         // The knife: no magazine, so no counts and no magazine warnings (a negative count is blank).

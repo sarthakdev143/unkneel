@@ -1557,6 +1557,17 @@ test('weapon: the count turns amber under 30% of the magazine, red at 0 with a R
   s.reloadTimer = 0;
   h.frames(1);
   assert.ok(reloadOn());
+  // Switching away from the empty gun: the prompt steps aside, as the centre hint does (review M2).
+  s.nextSlot = 1;
+  h.frames(1);
+  assert.ok(!reloadOn(), 'a switch has started');
+  s.nextSlot = -1;
+  s.switchTimer = 0.3;
+  h.frames(1);
+  assert.ok(!reloadOn(), 'the switch is still running');
+  s.switchTimer = 0;
+  h.frames(1);
+  assert.ok(reloadOn(), 'back on the empty gun, idle');
   s.reserve[0] = 0;
   h.frames(1);
   assert.ok(h.has('hud-weapon', 'is-empty') && !reloadOn(), 'nothing to reload with');
