@@ -1433,6 +1433,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
  * @property {string|null} devlogin  ?devlogin=<name>: sign in as a local test account (servers with dev sign-in only)
+ * @property {'lobby'|'podium'|null} stage  ?stage=lobby|podium: that stage stands in the menu, with a demo roster (dev)
  */
 /**
  * Render quality parameters (the `params` of EV.QUALITY_CHANGED; table in CONTRACT 9.4).
@@ -3288,6 +3289,18 @@ its backdrop builds.
    nothing. It is not awaited: the menu sits on `--bl-color-bg` until `WORLD_LOADED`, and a failed
    build (reported, not thrown) leaves the menu fully usable.
 
+**Lobby backdrop.** In `lobby` the loaded world is the room's own map
+(`ctx.game.getRoom().settings.mapId`, when `isMapAvailable`), because the lobby's stage stands
+in it (9.3 `ctx.game.stage`): on every `APP_STATE` into `lobby` app loads it at once if it is not
+the loaded world, and on `ROOM_STATE` (the host picked another map) LOBBY_BACKDROP_DEBOUNCE_MS
+(400 ms) after the last change of map (a room update that does not change the map does not hold
+a pending pick back). It is `loadMap` + `loadWorld` with the match load's stale checks (after each
+`await` it stops if the app left `lobby` or the room's map moved on); it never starts outside
+`lobby`, so it never interrupts a match load (a `MATCH_INCOMING` supersedes a backdrop build in
+flight, 7.4), and leaving `lobby` drops a pending pick. `postmatch` keeps the match's world (the
+podium stands in the map just played). Env timers (`env.setTimeout` / `env.clearTimeout`,
+falling back to the globals) make the debounce testable.
+
 `client/index.html` carries a static, inline-styled `#boot-splash` (the wordmark and a thin
 indeterminate progress rule, using the literal token values) so the page is never blank while
 modules download and initialise. Its head carries the search and link-preview metadata (title,
@@ -3554,7 +3567,8 @@ writes `viewCamera`'s transform. Modes of the world camera:
 
 | Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
 |---|---|---|
-| `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
+| `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world, with no stage shot | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
+| `'stage'` | a stage shot is set (`ctx.game.setStageCamera(shot)`, normally by `ctx.game.stage.show`) and the local player is not alive in a match | the shot `{x, y, z, yaw, pitch` (radians)`, fov` (vertical degrees, never the player's setting)`, drift?: {amp` m`, period` s`, yaw` rad`}}`. The drift is a lateral dolly of `amp · sin(2π · frame.time / period)` along the shot's right vector `(cos yaw, 0, −sin yaw)` with the yaw offset by `drift.yaw` times the same sine (so the subject stays near the centre): a function of `frame.time` only, so `?time=` freezes it. A new shot while the stage is on screen eases there from wherever the camera is over `STAGE_EASE_S` (1.2 s, accumulated `dt`, so a pinned `?time=` still arrives), smootherstep on position, yaw (the short way), pitch and FOV; arriving on the stage from any other mode cuts to the shot. A shot with a field that is not a finite number counts as `null`; `null` leaves the stage, back to whatever mode the rig would be in. Priority: `'free'` > `'first'` (alive in a match) > `'stage'` > `'death'` > `'cinematic'` |
 | `'first'` | local player alive | eye position (the leaned sim eye: `leanOffset` of each state from its own yaw, lerped between the two, so at `alpha = 1` it is `getEyePos(cur)` plus the crouch easing and step smoothing) + view angles, roll += `leanRoll(view.lean)` (the viewmodel is head-locked and rolls with it) + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
 | `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
@@ -4046,7 +4060,7 @@ getCrosshairTarget() -> { id, enemy, distance } | null   // first living player 
                                           // (segmentBlockedBySmoke with getSmokes() and getServerTime()), max 150 m
 getAimRay(outOrigin, outDir) -> boolean   // eye position and view direction
 getDeathInfo() -> { killerId, killerName, cause, causeName, headshot, killerHp, respawnAt } | null   // while dead
-getCameraMode() -> 'cinematic' | 'first' | 'death' | 'free'
+getCameraMode() -> 'cinematic' | 'first' | 'death' | 'free' | 'stage'
 
 // remote entities (interpolated at frame.renderTime; `alive` reconciled with events per 7.5)
 getRemotePlayers() -> RemotePlayerView[]  // every other entity, alive or dead; array and objects reused each frame
@@ -4055,10 +4069,52 @@ getProjectiles() -> Array<{ id, kind: EquipmentId, x, y, z, vx, vy, vz, owner }>
 getSmokes() -> Array<{ id, x, y, z, radius, until }>     // SmokeState list as the server sent it (radius = full radius; use smokeRadiusNow for the current one)
 getInterpDelay() -> number                // ms, the current interpolation delay (7.5)
 
+// stage (the lobby / post-match lineup)
+setStageCamera(shot: { x, y, z, yaw, pitch, fov, drift?: { amp, period, yaw } } | null)   // the 'stage' camera mode (7.6); radians, fov in vertical degrees
+stage: {
+  show(kind: 'lobby' | 'podium', roster: Array<{ id, name, team, weaponId, camo, you, bot, ... }>)   // display order: 'lobby' "you" first, 'podium' ranks 1, 2, 3
+  hide()                                  // the soldiers, the camera, the lights and the focus
+  anchors(out: any[]) -> out              // { id, x, y, z } per soldier: STAGE_ANCHOR_UP (0.32 m) over its head, over its slot (the plates do not breathe)
+  slots(kind) -> number                   // 'lobby' 6, 'podium' 3, else 0
+  freeSlots(out: any[]) -> out            // { index, x, y, z } over each empty slot of the stage on screen (head height + 0.32 m): "+ INVITE" plates
+  setRoster(roster, layout: { origin: { x, z, yaw }, slots: Array<{ x, z, yaw }> } | 'lineup6' | 'podium3')   // lower level: stand a roster anywhere
+  clear()                                 // dispose every body setRoster / show built
+  isShown() -> boolean ; getKind() -> 'lobby' | 'podium' | null
+}
+
 // dev
 setFreeCamera(pose: { x, y, z, yaw, pitch } | null)       // radians
 teleport(x, y, z, yaw, pitch)                             // offline mode: moves the local player; online: free camera
 ```
+
+**The stage** (`game/stage.js`, data in `game/stages.js`): the lobby lineup and the post-match
+podium stood in the live world. `show(kind, roster)` takes the loaded map's stage data
+(`STAGES[mapId]`: `{ lobby: { origin, shot, lights?, focus? }, podium: { ... }, lights, focus }`, a
+kind's own lights and focus winning over the map's; the lights built from one stage-space rig,
+`LIGHT_RIG` / `stageLights(origin)`, key light first; every slot checked against the map's
+solids by `tests/netplay-stages.test.js`: level, clear, framed at 16:9, in plain view) and
+the kind's layout (`'lobby'` → `LAYOUTS.lineup6`, a chevron with slot 0 front centre; `'podium'`
+→ `LAYOUTS.podium3`, #1 front centre, #2 behind on the camera's left, #3 on its right), stands the
+roster on its slots (extra entries are not drawn), and sets the camera
+(`setStageCamera(shotWorld(origin, shot, ground))`), `engine.setStageLights(lights)` and
+`engine.setFocus(focus)` (each only when it changes, so a roster change never restarts their fade).
+It applies only in `lobby` (when the loaded world is the room's `settings.mapId`: app keeps it
+loaded, 7.1), `postmatch` (whatever world is loaded), or `menu` with `?stage=` (11.1); before
+that the request waits and `anchors` / `freeSlots` are empty; a world unload takes the stage away
+(bodies freed, camera, lights, focus back) and the next world brings it back. Entering any other
+app state drops the request (each screen asks for its own when it mounts). Soldiers come from
+`ctx.characters.buildSoldier` at **LOD 0** (at most six, all near the camera); each is hidden until
+`engine.precompile` resolves for it (shadow pass included), and a swapped gun likewise, so nothing
+compiles in a frame; compiled ones then appear one a frame (a first draw still costs the driver
+work of a new model).
+`show` again (or `setRoster`) updates in place by `id`: the same player keeps their body, a
+`team` change re-uniforms it (`setTeam`), a `weaponId` or `camo` change swaps only the gun, a
+newcomer takes a body someone left (up to six wait off stage), and only `clear` / `hide` dispose.
+Each soldier gets `animator.setIdle(null, seedOf(id))` (9.9: the class's idle on a seed of its
+own), is posed `ALIVE | ON_GROUND` at its slot (the ground from `world.groundAt`) and animated
+every frame from `game.update` (before the camera rig picks its mode). While a stage stands,
+`getRemotePlayers()` and `getProjectiles()` return `[]`, so the characters module draws no remote
+soldier, name tag or grenade in it.
 
 Behaviour summary (details in 7.5, 7.6, 8): owns view angles (mouse look:
 `yaw -= dx·0.0022·sensitivity·k`, `pitch -= dy·0.0022·sensitivity·k·(invertY ? -1 : 1)` with
@@ -4115,6 +4171,10 @@ uniforms: { time: {value}, windDir: {value: THREE.Vector2}, windStrength: {value
 
 setLighting(preset: LightingPreset)                 // sun, sky, PMREM environment, fog, exposure, grade, wind
 setStaticLights(lights: LightDef[])                 // [] clears. The nearest MAP_ACTIVE_LIGHTS (6) to the camera are live, faded in / out
+setStageLights(lights: LightDef[] | null)           // the stage's lights (lobby / post-match lineup), kept apart from the map's (a world load
+     // keeps them): while set they take the static slots first, in list order, then the map's nearest get what is left, so the
+     // preset's staticLights (low: 2) show the first ones: put the key light first. Same slots, same light count: nothing recompiles.
+     // null (or anything not an array) gives the map its slots back. Both calls release every slot; the new ones fade in.
 flashLight(x, y, z, colorHex, intensity, range, duration)   // pooled dynamic point light (<= 3 live; reuses the oldest)
 setViewLight(sun: number, sky: number)              // 0..1 multipliers for the first-person layer's sun and image-based light (viewmodel calls each frame)
 setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for the NEXT render() only (every render() takes and clears it; the camera
@@ -4141,6 +4201,17 @@ setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for t
      // preset change (a preset sets the world's light count, which three keys programs on) and on a context restore, for every
      // preset and GPU that could use the pass whatever the latch says later (lensDepthFirstCandidate), never on a lost context,
      // so no scope-in compiles
+setFocus(focus: { distance, range, strength } | null)   // the stage's depth of field (no gameplay view uses it): metres, metres, 0..1.
+     // A world pixel's circle of confusion is smoothstep(distance, distance + range, its linear depth): everything nearer than the
+     // focus, and the first-person layer, stays sharp. The post chain blurs the background only (render/post.js: the scene at 1/2
+     // weighted by that circle and premultiplied, so nothing in focus bleeds into the blur, then 1/4 and 1/8, in three small
+     // targets of the scene's precision, its own: the pause blur keeps soft[]) and the final pass blends toward it by
+     // circle × strength. The blend lives in a variant of the final pass (FINAL_DOF_FRAGMENT: FINAL_FRAGMENT with the blend spliced
+     // in; FINAL_FRAGMENT itself is untouched) compiled at init with every preset's final pass on this GPU (post.precompile), so
+     // turning it on, off, or changing the preset under it compiles nothing. It fades in and out over FOCUS_FADE_S (0.5 s,
+     // render/focus.js; distance, range and strength glide while it is on); fully out, none of it runs, the final pass is the
+     // program it always was and its targets are freed. Anything that is not a positive distance and range with a finite
+     // strength, and a strength of 0, is null. Works on every preset and on the 8-bit path. Never throws, before init included
 screenFx: {
   pulseDamage(amount)            // 0..1 red vignette pulse, decays in ~0.6 s
   setDamage(level)               // 0..1 persistent vignette (low health)
@@ -4154,6 +4225,10 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
 resize(width, height)                               // engine subscribes to EV.RESIZE and calls this itself; public for the viewer
 update(dt, frame) ;  render(dt, frame)
 precompile(object3d) -> Promise<void>               // compile shaders off the critical path
+     // For the world (not viewScene) it also compiles each shadow caster's shadow-pass depth program (render/shadowWarmup.js:
+     // stand-ins with its geometry, skeleton and instancing and a depth material dressed as three's shadow map dresses its own,
+     // compiled against the world's lights without its fog), which three would otherwise build synchronously in the first
+     // shadow pass that draws the caster (the first soldier on screen: a 100-200 ms frame on the HD 4000)
 getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio, lensCalls, lensTriangles }
      // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately, and so is
      // the scope lens's world passes (lensCalls / lensTriangles: its depth-first pass and its picture, 0 without a lens; its masks and
@@ -4561,14 +4636,39 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
 ```js
 getMuzzleWorld(playerId, out: Vec3Like) -> out | null     // third-person muzzle of that player's weapon
 getHeadWorld(playerId, out: Vec3Like) -> out | null
-buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId | 'knife' }) -> { object: THREE.Group, animator: SoldierAnimator }
+buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId | 'knife' }) -> { object: THREE.Group, animator: SoldierAnimator, anchors: { handR, handL, head, chest }, setTeam(team), setLod(lod), dispose() }
+     // a soldier its caller owns (previews, the loadout stage, the game's stage): in no manager's list; the caller poses it every
+     // frame and disposes it (dispose takes it out of its parent, frees its skeleton and gives back its material)
 
 // SoldierAnimator
 setPose(view)        // any object with RemotePlayerView's x..flags fields + weaponId (+ lean, missing = 0); call every frame
 update(dt)
 fire() ; reload(empty) ; melee(kind?: number /* MELEE_KIND; else QUICK */) ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, dz, headshot)
 setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') for empty hands
+setIdle(style: 0 | 1 | 2 | 3 | null | false, seed?: number)   // the stage idle (below); null = the held weapon's class, false = off
+getIdle() -> { style, seed, auto } | null
 ```
+
+- **Stage idle** (`models/character/idle.js`, for the lobby / post-match stage; no match view
+  uses it): how a soldier stands when it is on show. Styles (`IDLE_STYLES`): **0** low ready
+  (muzzle down about 35°, angled across to the left so the support hand stays on the fore-end
+  within the rig's reach), **1** port arms (across the chest, muzzle up by the left shoulder),
+  **2** weight on the right leg, the gun low in the right hand at the side and the left arm
+  hanging, **3** a heavy gun resting (muzzle down about 55°, a wider stance, softer knees). Each
+  has its own foot marks (the feet snap to them when the style or seed changes, so a soldier set
+  up on the stage never shuffles into place, then stay planted), and adds breathing (the chest
+  rocks and the shoulders lift, one breath every 3.6–4.8 s), a slow weight shift (1.1–1.9 cm of
+  hip every 7–11 s) and occasional small head turns (a new glance every 2.8–4.6 s, about a third
+  of them straight ahead, up to ±0.32 rad), all from the integer `seed` and the animator's own
+  clock: never `Math.random`, so a seed always moves the same and six seeds never move in step.
+  The plain breath and sway (on the clock alone) give way to them. `null` picks the style of the
+  held weapon's class (`idleStyleFor`: rifle 0, sniper 1, SMG and pistol 2, shotgun and LMG 3; the
+  knife and empty hands 2) and follows weapon changes; a chosen style stays. The gun is posed in
+  the chest frame (it rides the breath), its muzzle never lower than 0.2 m. Moving, crouching,
+  aiming or an action eases out of the idle (and back in after); `false` eases back to the ready
+  stance. Guarded by `tests/characters-idle.test.js`: every gun in every style keeps its elbows
+  under 6 cm a frame, the palms, the muzzle and the stock clear of the torso, the muzzle off the
+  ground and the feet fixed.
 
 - **Soldier**: a realistic scan when it has loaded, else the procedural soldier; both on the same
   24-bone skeleton and procedural animator, anchors `handR`, `handL`, `head`, `chest` (2.4), one
@@ -5131,6 +5231,7 @@ invalid values are treated as absent. "Applied by" names the one module that act
 | `dummies=<n>` | With `offline`: `n` static remote players. | game |
 | `debug=1` | Verbose logging, error toasts, dev overlay in `#layer-dev`. | core, shell |
 | `devlogin=<name>` | Sign in as the local test account `<name>` (cleaned with `sanitizeName`, else `null`): after the first `NET_STATUS open`, `game` POSTs `/api/auth/dev` once, only when `welcome.accounts.dev` is true (6.7). | game |
+| `stage=lobby\|podium` | That stage (9.3 `ctx.game.stage`) stands in the menu's backdrop world with a demo roster (one gun of every class; three for the podium), its camera, lights and depth of field, without a room: for screenshots and tuning `game/stages.js`. The dev command `game.stagedata` returns the live `STAGES` table (edit an entry, then `ctx.game.stage.show(kind, roster)` again). Anything else is `null`. | game |
 
 ### 11.2 `window.__bl` (installed by `core/debug.js`)
 

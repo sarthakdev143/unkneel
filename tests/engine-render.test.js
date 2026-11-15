@@ -325,6 +325,92 @@ test('light pools: constant light counts, nearest lights live, the oldest flash 
   for (const s of pool.statics) assert.equal(s.light.intensity, 0);
 });
 
+/**
+ * What three keys a lit program on (WebGLLights: the lights drawn, by kind, with shadows and
+ * cookies): equal keys before and after mean no material recompiles.
+ */
+function lightProgramKey(root) {
+  const key = { dir: 0, spot: 0, point: 0, other: 0, shadows: 0, maps: 0 };
+  root.traverseVisible((o) => {
+    if (!o.isLight) return;
+    if (o.isDirectionalLight) key.dir += 1;
+    else if (o.isSpotLight) key.spot += 1;
+    else if (o.isPointLight) key.point += 1;
+    else key.other += 1;
+    if (o.castShadow) key.shadows += 1;
+    if (o.map) key.maps += 1;
+  });
+  return key;
+}
+
+test('stage lights take the static slots first, in list order, never change the light count, survive a world load, and null gives the map its lights back', () => {
+  const scene = new THREE.Scene();
+  const pool = createLightPool(scene, new THREE.Scene());
+  const map = [];
+  for (let i = 0; i < 12; i++) map.push({ kind: 'point', pos: [i * 10, 3, 0], color: 0xffe2b8, intensity: 40, range: 10, dir: [0, -1, 0], angle: 0.7, flicker: 0, fixture: 'bulb' });
+  const stage = [
+    { kind: 'spot', pos: [100, 4, 100], color: 0xfff0dd, intensity: 90, range: 14, dir: [0, -1, -0.5], angle: 0.5, flicker: 0, fixture: 'none' },
+    { kind: 'point', pos: [102, 2, 98], color: 0x9fb8ff, intensity: 30, range: 9, dir: [0, -1, 0], angle: 0.7, flicker: 0.4, fixture: 'none' },
+    { kind: 'spot', pos: [98, 3, 103], color: 0xffd2a0, intensity: 60, range: 12, dir: [0, -0.5, 1], angle: 0.6, flicker: 0, fixture: 'none' },
+  ];
+  pool.setStaticLights(map);
+  pool.setLimits(2, 1); // low: 2 static + 1 dynamic, the lite shader path
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(52, 1.6, 0);
+  const settle = () => {
+    for (let i = 0; i < 40; i++) pool.update(0.05, i * 0.05, camera);
+  };
+  settle();
+  const lowKey = lightProgramKey(scene);
+  assert.deepEqual(lowKey, { dir: 0, spot: 3, point: 0, other: 0, shadows: 0, maps: 0 });
+  const mapLive = pool.info().live.map((l) => l.def).sort((a, b) => a - b);
+  assert.deepEqual(mapLive, [5, 6], 'the map\'s nearest two');
+
+  pool.setStageLights(stage);
+  settle();
+  let live = pool.info().live;
+  assert.equal(live.length, 2, 'low still has two static slots');
+  assert.deepEqual(live.map((l) => l.def).sort((a, b) => a - b), [12, 13], 'the first two stage lights, ahead of every map light (map indices stay 0..11)');
+  const positions = pool.statics.filter((s) => s.def >= 0).map((s) => s.light.position.toArray());
+  assert.deepEqual(positions.sort(), [stage[0].pos, stage[1].pos].sort());
+  const key = pool.statics.find((s) => s.def === 12);
+  assert.ok(Math.abs(key.light.intensity - 90 * STATIC_LIGHT_SCALE) < 1e-6, 'the key light at its own intensity, faded in');
+  assert.ok(Math.abs(key.light.angle - 0.5) < 1e-9 && key.light.distance === 14, 'a spot keeps its cone and range');
+  assert.equal(pool.info().stage, 3);
+  assert.deepEqual(lightProgramKey(scene), lowKey, 'same lights drawn: no program recompiles');
+
+  // More slots: every stage light first, then the map's nearest.
+  pool.setLimits(4, 2);
+  settle();
+  const mid = lightProgramKey(scene);
+  live = pool.info().live.map((l) => l.def).sort((a, b) => a - b);
+  assert.deepEqual(live, [5, 12, 13, 14]);
+  pool.setStageLights(stage);
+  settle();
+  assert.deepEqual(lightProgramKey(scene), mid, 'setting them again changes no light count');
+
+  // A world load replaces the map's lights; the stage keeps its own.
+  const other = map.map((l, i) => ({ ...l, pos: [i * 10, 3, 50] }));
+  pool.setStaticLights(other);
+  settle();
+  live = pool.info().live.map((l) => l.def).sort((a, b) => a - b);
+  assert.deepEqual(live.filter((d) => d >= 12), [12, 13, 14], 'the stage lights outlive a world load');
+
+  // null: the map's lights take the slots back.
+  pool.setStaticLights(map);
+  pool.setLimits(2, 1);
+  pool.setStageLights(null);
+  settle();
+  assert.equal(pool.info().stage, 0);
+  assert.deepEqual(pool.info().live.map((l) => l.def).sort((a, b) => a - b), [5, 6]);
+  assert.deepEqual(lightProgramKey(scene), lowKey);
+  // Garbage is no stage at all.
+  pool.setStageLights([null, { kind: 'point' }, 7]);
+  settle();
+  assert.equal(pool.info().stage, 0);
+  assert.deepEqual(pool.info().live.map((l) => l.def).sort((a, b) => a - b), [5, 6]);
+});
+
 test('the three.js shader text the engine patches is still there', () => {
   const lights = THREE.ShaderChunk.lights_fragment_begin;
   const shadows = THREE.ShaderChunk.shadowmap_pars_fragment;
@@ -350,7 +436,7 @@ test('createEngine exposes every member of CONTRACT 9.4 before init', () => {
   assert.equal(engine.viewCamera.parent, engine.viewScene, 'viewCamera is a child of viewScene');
   assert.ok(engine.sun.isDirectionalLight && engine.sun.castShadow);
   assert.ok(engine.uniforms.windDir.value.isVector2 && 'value' in engine.uniforms.time && 'value' in engine.uniforms.windStrength);
-  for (const name of ['init', 'setLighting', 'setStaticLights', 'flashLight', 'setViewLight', 'setScopeLens', 'setQuality', 'getQuality', 'resize', 'update', 'render', 'precompile', 'getStats', 'getMaxAnisotropy', 'project', 'setPreview', 'dispose']) {
+  for (const name of ['init', 'setLighting', 'setStaticLights', 'setStageLights', 'flashLight', 'setViewLight', 'setScopeLens', 'setFocus', 'setQuality', 'getQuality', 'resize', 'update', 'render', 'precompile', 'getStats', 'getMaxAnisotropy', 'project', 'setPreview', 'dispose']) {
     assert.equal(typeof engine[name], 'function', name);
   }
   for (const name of ['pulseDamage', 'setDamage', 'setDesaturation', 'flash', 'shock', 'setBlur', 'reset']) assert.equal(typeof engine.screenFx[name], 'function', `screenFx.${name}`);
@@ -371,6 +457,7 @@ test('createEngine exposes every member of CONTRACT 9.4 before init', () => {
   assert.deepEqual(kinds(engine.viewScene), { dir: 1, spot: 5, other: 0 });
   // Calls that peers may make before or without a renderer never throw.
   engine.setStaticLights([]);
+  engine.setStageLights(null);
   engine.flashLight(0, 1, 0, 0xffffff, 10, 5, 0.1);
   engine.setViewLight(0.5, 0.5);
   engine.screenFx.reset();

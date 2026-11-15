@@ -16,6 +16,8 @@ import { createSky } from './sky.js';
 import { createShadowRig } from './shadowRig.js';
 import { createLightPool } from './lightPool.js';
 import { createPost } from './post.js';
+import { createFocusEase } from './focus.js';
+import { shadowCasterProxies } from './shadowWarmup.js';
 import { createLensArm, createScopeLens, lensRadius } from './scopeLens.js';
 import { createScreenFx } from './screenFx.js';
 import { createLook } from './look.js';
@@ -106,6 +108,10 @@ export function createEngine() {
   const lens = { amount: 0, fov: 0, radius: 0 };
   const lensView = { heightCss: 1, pixelRatio: 1, bufferWidth: 1, bufferHeight: 1, scale: 1, depthFirst: false };
   const look = createLook();
+  /** The stage's depth of field (setFocus): eased in and out, handed to the post chain each frame. */
+  const focusEase = createFocusEase();
+  /** Depth materials that hold the shadow-pass programs precompile warmed (shadowWarmup.js). */
+  const shadowWarm = new Map();
   let lighting = DEFAULT_LIGHTING;
   let sunBase = 4.2;
   let envBase = 0.09;
@@ -348,6 +354,10 @@ export function createEngine() {
     setStaticLights(list) {
       lights.setStaticLights(list);
     },
+    /** The stage's lights (LightDef[]) ahead of the map's in the static slots, or null (CONTRACT 9.4). */
+    setStageLights(list) {
+      lights.setStageLights(Array.isArray(list) ? list : null);
+    },
     flashLight(x, y, z, colorHex, intensity, range, duration) {
       lights.flash(x, y, z, colorHex, intensity, range, duration);
     },
@@ -365,6 +375,14 @@ export function createEngine() {
      */
     setScopeLens(amount, fovDeg) {
       lensArm.arm(amount, fovDeg);
+    },
+    /**
+     * The stage's depth of field (CONTRACT 9.4): `{ distance, range, strength }` (metres, metres,
+     * 0..1) or null. Fades in and out over FOCUS_FADE_S; while off the post chain runs exactly as
+     * without it. Never throws, before init included.
+     */
+    setFocus(next) {
+      focusEase.set(next);
     },
     screenFx: fx.api,
     setQuality,
@@ -421,6 +439,7 @@ export function createEngine() {
       lights.update(dt, time, camera);
       look.update(dt, skyVisibility());
       fx.update(dt);
+      post.setFocus(focusEase.update(dt));
       preview.update(dt);
 
       // The first-person layer shares the world camera's pose (CONTRACT 7.6).
@@ -525,6 +544,21 @@ export function createEngine() {
         // The program depends on the output: compile for the HDR target, not the canvas.
         renderer.setRenderTarget(post.sceneTarget);
         pending = renderer.compileAsync(object3d, first ? viewCamera : camera, first ? viewScene : scene);
+        // A world shadow caster's shadow-pass program too (three would build it in the first
+        // shadow pass that draws it, inside a frame): stand-ins with its depth material, compiled
+        // against the world's lights without its fog, as the shadow pass draws (shadowWarmup.js).
+        if (!first && renderer.shadowMap.enabled) {
+          const proxies = shadowCasterProxies(object3d, shadowWarm);
+          if (proxies.children.length > 0) {
+            const fog = scene.fog;
+            scene.fog = null;
+            try {
+              pending = Promise.all([pending, renderer.compileAsync(proxies, camera, scene)]);
+            } finally {
+              scene.fog = fog;
+            }
+          }
+        }
       } catch (err) {
         pending = Promise.reject(err);
       }
@@ -567,6 +601,8 @@ export function createEngine() {
       scene.environment = null;
       viewScene.environment = null;
       lights.dispose();
+      for (const m of shadowWarm.values()) m.dispose();
+      shadowWarm.clear();
       scene.remove(sun, sun.target, probe);
       shadowRig.dispose();
       probe.geometry.dispose();

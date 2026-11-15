@@ -220,14 +220,24 @@ export function createCharacters() {
     getMuzzleWorld: (playerId, out) => anchorWorld(playerId, 'muzzle', out),
     getHeadWorld: (playerId, out) => anchorWorld(playerId, 'head', out),
     /**
+     * A soldier its caller owns (previews, the shell's loadout stage, the game's lobby / post-match
+     * stage): it is in no manager's list, so the caller adds it to a scene, poses it every frame
+     * and disposes it.
      * @param {{team: 0|1|2, lod?: 0|1, weaponId?: string}} opts
-     * @returns {{object: THREE.Group, animator: any}}
+     * @returns {{object: THREE.Group, animator: any, anchors: Record<string, THREE.Object3D>, setTeam: (team: number) => void, setLod: (lod: number) => void, dispose: () => void}}
      */
     buildSoldier(opts) {
       if (!env) env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null), pool, tags: createNameTags() };
       env.materials.sync();
       const soldier = createSoldier(env, opts || { team: 0 });
-      return { object: soldier.object, animator: soldier.animator };
+      return {
+        object: soldier.object,
+        animator: soldier.animator,
+        anchors: soldier.anchors,
+        setTeam: (team) => soldier.setTeam(team),
+        setLod: (lod) => soldier.setLod(lod),
+        dispose: () => soldier.dispose(),
+      };
     },
     dispose() {
       for (const off of offs) off();

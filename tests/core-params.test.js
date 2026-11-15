@@ -7,8 +7,14 @@ test('absent parameters are null, false or 0', () => {
   assert.deepEqual(parseParams(''), {
     room: null, autoplay: false, map: null, mode: null, bots: null, botplay: false, cam: null, quality: null,
     mute: false, nohud: false, time: null, offline: false, dummies: 0, moving: false, hostile: false, classicSoldier: false, debug: false,
-    devlogin: null,
+    devlogin: null, stage: null,
   });
+});
+
+test('stage: the lobby or the podium stage in the menu (dev), else null', () => {
+  assert.equal(parseParams('?stage=lobby').stage, 'lobby');
+  assert.equal(parseParams('?stage=podium&quality=low').stage, 'podium');
+  for (const junk of ['?stage=', '?stage=1', '?stage=LOBBY', '?stage=arena']) assert.equal(parseParams(junk).stage, null, junk);
 });
 
 test('the practice recipe parses: offline, the range, targets that move', () => {

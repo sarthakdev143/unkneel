@@ -81,6 +81,8 @@ const FRAME_STEPS = [
 const HIDDEN_STEPS = 1;
 const HIDDEN_INTERVAL_MS = 100;
 const ERROR_REPORT_INTERVAL_MS = 1000;
+/** The lobby backdrop follows the host's map pick this long after the last change (7.1). */
+const LOBBY_BACKDROP_DEBOUNCE_MS = 400;
 /** A frame hook that has thrown this many frames in a row is switched off. */
 const DISABLE_AFTER_FAILURES = 240;
 const MATCH_STATES = new Set(['loading', 'preround', 'live', 'postmatch']);
@@ -232,6 +234,66 @@ export function createApp(options = {}) {
   }
 
   // ---------------------------------------------------------- world load ---
+  const setTimer = (fn, ms) => (env.setTimeout ? env.setTimeout(fn, ms) : setTimeout(fn, ms));
+  const clearTimer = (t) => (env.clearTimeout ? env.clearTimeout(t) : clearTimeout(t));
+  /** The lobby backdrop's pending load: the map it is for, and its debounce timer. */
+  let backdropPending = null;
+  let backdropTimer = null;
+
+  function cancelLobbyBackdrop() {
+    if (backdropTimer !== null) clearTimer(backdropTimer);
+    backdropTimer = null;
+    backdropPending = null;
+  }
+
+  /** The room's map, when this client has it. */
+  function roomMapId() {
+    const id = ctx.game?.getRoom?.()?.settings?.mapId;
+    return typeof id === 'string' && maps.isMapAvailable(id) ? id : null;
+  }
+
+  /**
+   * CONTRACT 7.1: in the lobby the room's own map is the loaded world (the stage stands in it).
+   * `delayMs` debounces the host clicking through the map list; a load never starts outside the
+   * lobby, so a match load is never interrupted (it supersedes a backdrop build instead).
+   */
+  function syncLobbyBackdrop(delayMs) {
+    if (state !== 'lobby') return;
+    const id = roomMapId();
+    if (!id || (id === worldLoader.getLoadedMapId() && !worldLoader.isLoading())) {
+      cancelLobbyBackdrop();
+      return;
+    }
+    // Already waiting for this pick: an unrelated room update does not hold it back.
+    if (backdropPending === id && backdropTimer !== null) return;
+    cancelLobbyBackdrop();
+    if (delayMs > 0) {
+      backdropPending = id;
+      backdropTimer = setTimer(() => {
+        backdropTimer = null;
+        backdropPending = null;
+        loadLobbyBackdrop(id);
+      }, delayMs);
+    } else {
+      loadLobbyBackdrop(id);
+    }
+  }
+
+  /** The match load's stale checks: the app left the lobby, or the room moved on to another map. */
+  async function loadLobbyBackdrop(id) {
+    const stale = () => disposed || state !== 'lobby' || roomMapId() !== id;
+    if (stale()) return;
+    let mapDef = null;
+    try {
+      mapDef = await maps.loadMap(id);
+    } catch (err) {
+      debug.reportError('backdrop', err);
+      return;
+    }
+    if (!mapDef || stale()) return;
+    await worldLoader.loadWorld(mapDef);
+  }
+
   function startBackdrop() {
     if (params.autoplay || params.offline) return; // a match load follows at once
     const id = params.map && maps.isMapAvailable(params.map) ? params.map : maps.selectableMaps()[0]?.id;
@@ -277,6 +339,13 @@ export function createApp(options = {}) {
         events.emit(EV.UI_START_MATCH, {});
       }
     });
+    // The lobby's backdrop is the room's map: at once on entering the lobby, debounced when the
+    // host changes it; leaving the lobby drops a pending pick.
+    events.on(EV.APP_STATE, (p) => {
+      if (p.state === 'lobby') syncLobbyBackdrop(0);
+      else cancelLobbyBackdrop();
+    });
+    events.on(EV.ROOM_STATE, () => syncLobbyBackdrop(LOBBY_BACKDROP_DEBOUNCE_MS));
     events.on(EV.ROOM_LEFT, (p) => {
       if (state !== 'lobby' || !p || (p.reason !== 'left' && p.reason !== 'kicked')) return;
       params.room = null;
@@ -521,6 +590,7 @@ export function createApp(options = {}) {
     disposed = true;
     env.cancelFrame(frameId);
     if (hiddenTimer !== null) clearInterval(hiddenTimer);
+    cancelLobbyBackdrop();
     env.window.removeEventListener('resize', emitResize);
     env.window.removeEventListener('pagehide', flushSettings);
     env.window.removeEventListener('beforeunload', onBeforeUnload);

@@ -81,11 +81,17 @@ export class Locomotion {
     this.markYaw = 0;
     /** 0..1: how much the legs are in the running cycle (drives upper-body bob). */
     this.run = 0;
+    /** The stage idle (idle.js, set by the animator): its foot marks (null: HOME), and its hips this frame. */
+    this.idleMarks = null;
+    this.idleW = 0;
+    this.idleX = 0;
+    this.idleRoll = 0;
+    this.idleDrop = 0;
   }
 
   /** @param {boolean} [kneeling] start down on one knee (a soldier that appears crouched and still) */
   reset(kneeling) {
-    const marks = kneeling ? KNEEL : HOME;
+    const marks = kneeling ? KNEEL : this.idleMarks || HOME;
     for (const f of this.feet) {
       f.planted = true;
       f.timed = false;
@@ -116,7 +122,8 @@ export class Locomotion {
     this.landDip = 0;
     this.landVel = 0;
     this.run = 0;
-    this.lean = kneeling ? 0.2 : 0.12;
+    // (Standing, the stage idle leans less: updatePelvis's standing lean.)
+    this.lean = kneeling ? 0.2 : 0.12 * (1 - 0.6 * this.idleW);
     this.reachDrop = 0;
     this.idleStepCool = 0;
   }
@@ -138,7 +145,7 @@ export class Locomotion {
   /** Where foot `f` wants to stand when not in a stride. */
   mark(f, out) {
     const k = this.kneel;
-    const h = HOME[f.index];
+    const h = (this.idleMarks || HOME)[f.index];
     const n = KNEEL[f.index];
     out.x = lerp(h.x, n.x, k);
     out.y = 0;
@@ -256,13 +263,14 @@ export class Locomotion {
     let h = lerp(standH, crouchH, S.crouch);
     h = lerp(h, 1.0, S.air * 0.6);
     h = lerp(h, 0.27, S.slide);
-    this.height = h + bob + Math.max(-0.22, this.landDip) * (1 - S.slide);
-    const idleSway = Math.sin(S.time * 0.55) * 0.012 * (1 - this.run) * (1 - S.crouch);
+    this.height = h + bob + Math.max(-0.22, this.landDip) * (1 - S.slide) - this.idleDrop;
+    // (The stage idle has a weight shift of its own, on its seed: this one is on the clock alone.)
+    const idleSway = Math.sin(S.time * 0.55) * 0.012 * (1 - this.run) * (1 - S.crouch) * (1 - this.idleW);
     // Weight moves over the stance foot.
     this.sway = Math.sin(cyc + duty * Math.PI) * -0.018 * this.run * (1 - sprintAmt * 0.4) + idleSway;
     const fwdSpeed = -S.mvz;
     const leanTarget =
-      0.12 * (1 - this.run) * (1 - S.crouch) +
+      0.12 * (1 - this.run) * (1 - S.crouch) * (1 - 0.6 * this.idleW) +
       (runAmt * 0.14 + sprintAmt * 0.17) * (fwdSpeed < 0 ? -1 : 1) * Math.min(1, Math.abs(fwdSpeed) / 3) +
       S.crouch * lerp(0.42, 0.2, this.kneelDown);
     this.lean = lerp(leanTarget, this.lean, decay(9, dt));
@@ -273,13 +281,13 @@ export class Locomotion {
     this.hipZ = lerp(lerp(hipZ, 0.06, S.slide), this.hipZ, decay(12, dt));
     const sideLean = (S.mvx / Math.max(S.speed, 1)) * 0.05 * this.run;
     // A lean carries the hips a little toward it; the planted feet do not follow (their targets are their own).
-    pose.pelvis.x = this.sway + leanAmount(S.lean || 0) * LEAN_HIP_SHIFT;
+    pose.pelvis.x = this.sway + leanAmount(S.lean || 0) * LEAN_HIP_SHIFT + this.idleX;
     pose.pelvis.y = this.height;
     pose.pelvis.z = this.hipZ;
-    // Sliding: sat back on the right hip.
+    // Sliding: sat back on the right hip. The stage idle rolls the hips over the standing leg.
     ANG[0] = -this.lean * (1 - S.slide) + 0.55 * S.slide + S.air * 0.06;
     ANG[1] = this.hipYaw + this.twist;
-    ANG[2] = this.roll - sideLean - 0.22 * S.slide;
+    ANG[2] = this.roll - sideLean - 0.22 * S.slide + this.idleRoll;
     quatYXZ(pose.lq[B.PELVIS]);
     pose.fk(B.PELVIS);
     this.footTarget(this.feet[0], S);

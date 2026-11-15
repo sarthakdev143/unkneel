@@ -13,6 +13,12 @@
 // afterimage add three small downsamples (1/2, 1/4, 1/8) only while they are
 // on screen.
 //
+// The stage's depth of field (setFocus) adds a background-only blur chain of
+// its own (1/2 weighted by the circle of confusion, then 1/4 and 1/8) and
+// swaps the final pass for a variant compiled at init (FINAL_DOF_FRAGMENT).
+// Off, none of it runs and the final pass is the program it always was; its
+// three small targets are freed.
+//
 // Cost in texture taps per output pixel (the unit that scales with fill rate):
 //   low     5 on flat areas, 9 on edges (FXAA)                               one pass
 //   medium  the same + 2 aberration + 1 bloom tap, and the bloom pyramid
@@ -29,7 +35,8 @@
 import * as THREE from 'three';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { createFullscreen, passMaterial } from './fullscreen.js';
-import { AO_FRAGMENT, AO_BLUR_FRAGMENT, DOWNSAMPLE_FRAGMENT, UPSAMPLE_FRAGMENT, FINAL_FRAGMENT } from './postShaders.js';
+import { AO_FRAGMENT, AO_BLUR_FRAGMENT, DOWNSAMPLE_FRAGMENT, UPSAMPLE_FRAGMENT, FINAL_FRAGMENT, FINAL_DOF_FRAGMENT, DOF_DOWN_FRAGMENT } from './postShaders.js';
+import { QUALITY, DETAIL, QUALITY_PRESETS } from './quality.js';
 
 /** Bloom starts above this exposed scene value: a white wall in full sun (about 0.7 after exposure) stays far below it. */
 const BLOOM_THRESHOLD = 1.25;
@@ -89,6 +96,8 @@ export function createPost(renderer) {
   for (let i = 0; i < MAX_BLOOM_MIPS; i++) bloomMips.push(colorTarget(hdrType, hdrSpace, { name: `engine-bloom-${i}` }));
   const soft = [0, 1, 2].map((i) => colorTarget(hdrType, hdrSpace, { name: `engine-soft-${i}` }));
   const after = colorTarget(hdrType, hdrSpace, { name: 'engine-afterimage' });
+  // The depth of field's own chain: the pause blur keeps soft[] (both can be on after a match).
+  const dof = [0, 1, 2].map((i) => colorTarget(hdrType, hdrSpace, { name: `engine-dof-${i}` }));
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   black.needsUpdate = true;
 
@@ -113,6 +122,11 @@ export function createPost(renderer) {
     uFxA: { value: new THREE.Vector4(0, 0, 0, 0) },
     uFxB: { value: new THREE.Vector4(0, 0, 0, 0) },
     uSharpen: { value: 0 },
+    // Read by the depth-of-field variant only (FINAL_DOF_FRAGMENT).
+    tDof: { value: dof[2].texture },
+    tDofMid: { value: dof[1].texture },
+    uDofTexel: { value: new THREE.Vector2(1, 1) },
+    uFocus: { value: new THREE.Vector3(5, 5, 0) },
   };
   const aoUniforms = {
     tDepth: u.tDepth,
@@ -127,6 +141,10 @@ export function createPost(renderer) {
   const downMaterial = passMaterial(DOWNSAMPLE_FRAGMENT, downUniforms, { name: 'engine-downsample' });
   const upUniforms = { tSrc: { value: null }, uSrcTexel: { value: new THREE.Vector2() }, uWeight: { value: 1 } };
   const upMaterial = passMaterial(UPSAMPLE_FRAGMENT, upUniforms, { additive: true, name: 'engine-upsample' });
+  const dofPreUniforms = { tSrc: { value: scene.texture }, uSrcTexel: u.uTexel, tDepth: u.tDepth, uNearFar: u.uNearFar, uFocus: u.uFocus };
+  const dofPreMaterial = passMaterial(DOF_DOWN_FRAGMENT, dofPreUniforms, { defines: { DOF_PREFILTER: '' }, name: 'engine-dof-prefilter' });
+  const dofDownUniforms = { tSrc: { value: null }, uSrcTexel: { value: new THREE.Vector2() }, tDepth: u.tDepth, uNearFar: u.uNearFar, uFocus: u.uFocus };
+  const dofDownMaterial = passMaterial(DOF_DOWN_FRAGMENT, dofDownUniforms, { name: 'engine-dof-down' });
 
   /** @type {Map<string, THREE.ShaderMaterial>} */
   const aoMaterials = new Map();
@@ -135,8 +153,25 @@ export function createPost(renderer) {
   let smaa = null;
   let cfg = { ao: false, bloom: false, smaa: false, grain: false, bloomMips: 0, aoSlices: 2, aoSteps: 4 };
   let finalMaterial = null;
+  let finalDofMaterial = null;
   let aoMaterial = null;
   let debugView = 0;
+  /** The depth of field to draw this frame (setFocus), and whether its targets hold memory. */
+  const focus = { on: false, distance: 0, range: 0, strength: 0 };
+  let dofLive = false;
+
+  /** What a preset runs on this GPU (configure; precompile walks every preset with it). */
+  function configFor(params, detail) {
+    return {
+      ao: hdr && !!params.ao && detail.aoSlices > 0,
+      bloom: hdr && !!params.bloom && detail.bloomMips > 0,
+      smaa: params.aa === 'smaa',
+      grain: !!params.grain,
+      bloomMips: Math.min(MAX_BLOOM_MIPS, Math.max(2, detail.bloomMips | 0)),
+      aoSlices: Math.max(1, detail.aoSlices | 0),
+      aoSteps: Math.max(2, detail.aoSteps | 0),
+    };
+  }
 
   function getAoMaterial(slices, steps) {
     const key = `${slices}x${steps}`;
@@ -148,8 +183,9 @@ export function createPost(renderer) {
     return m;
   }
 
-  function getFinalMaterial(c) {
-    const key = `${c.smaa ? 's' : 'f'}${c.ao ? 'a' : '-'}${c.bloom ? 'b' : '-'}${c.grain ? 'g' : '-'}`;
+  /** The final pass for a configuration; `dof` picks the depth-of-field variant (same defines, its own source). */
+  function getFinalMaterial(c, dof = false) {
+    const key = `${c.smaa ? 's' : 'f'}${c.ao ? 'a' : '-'}${c.bloom ? 'b' : '-'}${c.grain ? 'g' : '-'}${dof ? 'd' : ''}`;
     let m = finalMaterials.get(key);
     if (!m) {
       const defines = {};
@@ -157,10 +193,23 @@ export function createPost(renderer) {
       if (c.ao) defines.USE_AO = '';
       if (c.bloom) defines.USE_BLOOM = '';
       if (c.grain) defines.USE_GRAIN = '';
-      m = passMaterial(FINAL_FRAGMENT, u, { defines, name: `engine-final-${key}` });
+      m = passMaterial(dof ? FINAL_DOF_FRAGMENT : FINAL_FRAGMENT, u, { defines, name: `engine-final-${key}` });
       finalMaterials.set(key, m);
     }
     return m;
+  }
+
+  /** The background-only blur chain of the depth of field (postShaders.js DOF_DOWN_FRAGMENT). */
+  function runDofChain() {
+    u.uFocus.value.set(focus.distance, focus.range, focus.strength);
+    fullscreen.draw(dofPreMaterial, dof[0]);
+    for (let i = 1; i < dof.length; i++) {
+      dofDownUniforms.tSrc.value = dof[i - 1].texture;
+      dofDownUniforms.uSrcTexel.value.set(1 / dof[i - 1].width, 1 / dof[i - 1].height);
+      fullscreen.draw(dofDownMaterial, dof[i]);
+    }
+    u.uDofTexel.value.set(1 / dof[2].width, 1 / dof[2].height);
+    dofLive = true;
   }
 
   function resizeTargets() {
@@ -174,6 +223,7 @@ export function createPost(renderer) {
     aoBlur.setSize(hw, hh);
     for (let i = 0; i < bloomMips.length; i++) bloomMips[i].setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)));
     for (let i = 0; i < soft.length; i++) soft[i].setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)));
+    for (let i = 0; i < dof.length; i++) dof[i].setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)));
     after.setSize(soft[2].width, soft[2].height);
     smaa?.setSize(w, h);
     u.uTexel.value.set(1 / w, 1 / h);
@@ -217,15 +267,7 @@ export function createPost(renderer) {
      * @param {{bloomMips: number, aoSlices: number, aoSteps: number}} detail
      */
     configure(params, detail) {
-      const next = {
-        ao: hdr && !!params.ao && detail.aoSlices > 0,
-        bloom: hdr && !!params.bloom && detail.bloomMips > 0,
-        smaa: params.aa === 'smaa',
-        grain: !!params.grain,
-        bloomMips: Math.min(MAX_BLOOM_MIPS, Math.max(2, detail.bloomMips | 0)),
-        aoSlices: Math.max(1, detail.aoSlices | 0),
-        aoSteps: Math.max(2, detail.aoSteps | 0),
-      };
+      const next = configFor(params, detail);
       // Free what the new preset no longer draws into (targets re-allocate on first use).
       if (cfg.ao && !next.ao) {
         ao.dispose();
@@ -240,7 +282,23 @@ export function createPost(renderer) {
         smaa.setSize(size.x, size.y);
       }
       finalMaterial = getFinalMaterial(cfg);
+      finalDofMaterial = getFinalMaterial(cfg, true);
       aoMaterial = cfg.ao ? getAoMaterial(cfg.aoSlices, cfg.aoSteps) : null;
+    },
+
+    /**
+     * The stage's depth of field for the next frames (the engine's eased focus, focus.js), or
+     * null: off. A strength that is not above 0, or a distance or range that is not a positive
+     * number, is off. Allocates nothing.
+     * @param {{distance: number, range: number, strength: number}|null} next
+     */
+    setFocus(next) {
+      const ok = !!next && next.strength > 0 && next.distance > 0 && next.range > 0 && Number.isFinite(next.distance + next.range + next.strength);
+      focus.on = ok;
+      if (!ok) return;
+      focus.distance = next.distance;
+      focus.range = next.range;
+      focus.strength = Math.min(1, next.strength);
     },
 
     /**
@@ -249,12 +307,34 @@ export function createPost(renderer) {
      * @returns {Promise<void>}
      */
     precompile() {
-      const toTarget = [aoBlurMaterial, downMaterial, upMaterial];
+      const toTarget = [aoBlurMaterial, downMaterial, upMaterial, dofPreMaterial, dofDownMaterial];
       const toScreen = [getFinalMaterial({ smaa: false, ao: false, bloom: false, grain: false }), getFinalMaterial({ smaa: false, ao: false, bloom: true, grain: true })];
       if (hdr) {
         toTarget.push(getAoMaterial(2, 4), getAoMaterial(3, 5), getFinalMaterial({ smaa: true, ao: true, bloom: true, grain: true }));
       }
-      return Promise.all([fullscreen.compile(toTarget, soft[2]), fullscreen.compile(toScreen, null)]).then(() => {});
+      // Every preset's final pass as this GPU runs it, with and without the depth of field, for
+      // the output it draws to (SMAA's input target, else the canvas): the stage can turn the
+      // focus on, and auto quality can change the preset under it, without a compile in a frame.
+      // With float targets soft[2] has the SMAA input's output (no colour space), so the SMAA
+      // passes compile against it, as they always did; the 8-bit path has to bind the SMAA input
+      // itself, which is freed again unless this preset draws into it.
+      const toLdr = [];
+      for (const name of QUALITY_PRESETS) {
+        const c = configFor(QUALITY[name], DETAIL[name]);
+        for (const m of [getFinalMaterial(c), getFinalMaterial(c, true)]) {
+          const list = c.smaa ? (hdr ? toTarget : toLdr) : toScreen;
+          if (!list.includes(m)) list.push(m);
+        }
+      }
+      const jobs = [fullscreen.compile(toTarget, soft[2]), fullscreen.compile(toScreen, null)];
+      if (toLdr.length > 0) {
+        jobs.push(
+          fullscreen.compile(toLdr, ldr).then(() => {
+            if (!cfg.smaa) ldr.dispose();
+          }),
+        );
+      }
+      return Promise.all(jobs).then(() => {});
     },
 
     /**
@@ -298,6 +378,14 @@ export function createPost(renderer) {
         u.uBloom.value = 0;
       }
 
+      if (focus.on) {
+        runDofChain();
+      } else if (dofLive) {
+        // Off: its targets go back (they reallocate on the next use).
+        for (const target of dof) target.dispose();
+        dofLive = false;
+      }
+
       const blurring = fx.blur > 0.002;
       if (blurring || fx.capture) {
         runSoftChain();
@@ -315,11 +403,12 @@ export function createPost(renderer) {
       u.uFxA.value.set(fx.damage, fx.desaturation, fx.flash, fx.afterimage);
       u.uFxB.value.set(fx.shock, fx.blur, fx.suppression, debugView);
 
+      const final = focus.on ? finalDofMaterial : finalMaterial;
       if (cfg.smaa && smaa) {
-        fullscreen.draw(finalMaterial, ldr);
+        fullscreen.draw(final, ldr);
         smaa.render(renderer, null, ldr);
       } else {
-        fullscreen.draw(finalMaterial, null);
+        fullscreen.draw(final, null);
       }
       renderer.setRenderTarget(null);
     },
@@ -334,17 +423,18 @@ export function createPost(renderer) {
       const passes = [];
       if (cfg.ao) passes.push(`gtao ${cfg.aoSlices}x${cfg.aoSteps} @1/2`, 'ao-blur x2 @1/2');
       if (cfg.bloom) passes.push(`bloom ${cfg.bloomMips} down + ${cfg.bloomMips - 1} up`);
+      if (focus.on) passes.push(`dof 1/2 + 1/4 + 1/8 (focus ${focus.distance.toFixed(1)} m +${focus.range.toFixed(1)}, ${focus.strength.toFixed(2)})`);
       const sharp = u.uSharpen.value;
-      passes.push(`final${cfg.smaa ? '' : '+fxaa'}${sharp > 0 ? '+sharpen' : ''}${cfg.ao ? '+ao' : ''}${cfg.bloom ? '+bloom' : ''}${cfg.grain ? '+grain+ca' : ''}`);
+      passes.push(`final${cfg.smaa ? '' : '+fxaa'}${sharp > 0 ? '+sharpen' : ''}${cfg.ao ? '+ao' : ''}${cfg.bloom ? '+bloom' : ''}${cfg.grain ? '+grain+ca' : ''}${focus.on ? '+dof' : ''}`);
       if (cfg.smaa) passes.push('smaa x3');
       return { hdr, width: size.x, height: size.y, passes, sharpen: Math.round(sharp * 100) / 100 };
     },
 
     dispose() {
-      for (const target of [scene, ldr, ao, aoBlur, after, ...bloomMips, ...soft]) target.dispose();
+      for (const target of [scene, ldr, ao, aoBlur, after, ...bloomMips, ...soft, ...dof]) target.dispose();
       scene.depthTexture?.dispose();
       black.dispose();
-      for (const m of [...aoMaterials.values(), ...finalMaterials.values(), aoBlurMaterial, downMaterial, upMaterial]) m.dispose();
+      for (const m of [...aoMaterials.values(), ...finalMaterials.values(), aoBlurMaterial, downMaterial, upMaterial, dofPreMaterial, dofDownMaterial]) m.dispose();
       smaa?.dispose();
       fullscreen.dispose();
     },

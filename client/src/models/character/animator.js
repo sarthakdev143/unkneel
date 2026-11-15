@@ -24,6 +24,7 @@ import { UpperBody } from './upperBody.js';
 import { Gestures } from './gestures.js';
 import { Death } from './death.js';
 import { holdOf } from './holdPoses.js';
+import { Idle, IDLE_STYLES, idleStyleFor } from './idle.js';
 
 const TAU = Math.PI * 2;
 const AIM_HOLD = 1.1; // seconds the weapon stays up after the last shot
@@ -61,6 +62,8 @@ export function createAnimator(soldier) {
   const upper = new UpperBody();
   const g = new Gestures();
   const death = new Death();
+  /** The stage idle (setIdle): off until asked for. */
+  const idle = new Idle();
 
   /** Smoothed inputs shared by the layers. */
   const S = {
@@ -73,6 +76,8 @@ export function createAnimator(soldier) {
     prevYaw: 0.5, fireClock: 99.5, airTime: 0.5, fallSpeed: 0.5,
     /** The swing the last view's flags showed (SWING_*): a change to a swing starts one. */
     swing: SWING_NONE,
+    /** The stage idle (idle.js); its weight `w` is 0 whenever it is off. */
+    idle,
   };
   S.prevYaw = 0;
   S.airTime = 0;
@@ -158,10 +163,28 @@ export function createAnimator(soldier) {
    * What the hands hold: a gun, the knife ('knife'), or nothing (anything else, '' included:
    * never whatever was held before, which matters to a soldier reused from the pool).
    */
+  /**
+   * Take a stage idle style (IDLE_STYLES index): the feet's marks change with it, so the next
+   * update snaps to it (a soldier set up on the stage never shuffles into place).
+   */
+  function useIdleStyle(style) {
+    if (idle.def === IDLE_STYLES[style] && idle.style === style) return;
+    idle.style = style;
+    idle.def = IDLE_STYLES[style];
+    loco.idleMarks = idle.def.marks;
+    fresh = true;
+  }
+
+  /** An automatic idle follows the class of what is held (idleStyleFor). */
+  function idleFollowsWeapon() {
+    if (idle.on && idle.auto) useIdleStyle(idleStyleFor(weaponId && weaponId !== MELEE.id ? WEAPONS[weaponId] : null));
+  }
+
   function setWeapon(id) {
     const next = id === MELEE.id || WEAPONS[id] ? id : '';
     if (next === weaponId) return;
     weaponId = next;
+    idleFollowsWeapon();
     if (weapon) weapon.object.removeFromParent();
     weapon = next ? env.weapons.buildWeapon(next, camo) : null;
     partsDirty = false;
@@ -321,6 +344,12 @@ export function createAnimator(soldier) {
 
   function updateAlive(dt) {
     smoothInputs(dt);
+    // The stage idle first: the hips (weight shift) and the feet's marks go to the legs.
+    idle.update(dt, S, g.busy, fresh);
+    loco.idleW = idle.w;
+    loco.idleX = idle.hipX * idle.w;
+    loco.idleRoll = idle.hipRoll * idle.w;
+    loco.idleDrop = idle.hipDrop * idle.w;
     if (fresh) {
       loco.reset(S.crouch > 0.5 && S.speed < 0.3 && S.air < 0.5 && S.slide < 0.5);
       upper.reset();
@@ -518,6 +547,37 @@ export function createAnimator(soldier) {
     },
     setWeapon,
     setCamo,
+    /**
+     * The stage idle (CONTRACT 9.9): `style` 0 low ready, 1 port arms, 2 weight on one leg with
+     * the gun low in one hand, 3 a heavy gun resting; null (or anything not 0..3) picks the
+     * style of the held weapon's class (idleStyleFor) and follows weapon changes; false turns it
+     * off (the pose eases back to the ready stance). `seed` (an integer) sets the breathing, the
+     * weight shift and the head turns. A change of style or seed snaps on the next update; the
+     * same call again changes nothing. Moving, crouching, aiming or an action lets go of it.
+     * @param {number|null|false} style @param {number} [seed]
+     */
+    setIdle(style, seed) {
+      if (style === false) {
+        idle.on = false;
+        loco.idleMarks = null;
+        return;
+      }
+      const s = Math.floor(Number(seed));
+      const nextSeed = Number.isFinite(s) ? s : 0;
+      const auto = !(style === 0 || style === 1 || style === 2 || style === 3);
+      const wasOn = idle.on;
+      idle.on = true;
+      idle.auto = auto;
+      if (!wasOn || nextSeed !== idle.seed) {
+        idle.setSeed(nextSeed);
+        fresh = true;
+      }
+      if (!wasOn) idle.def = null;
+      if (auto) idleFollowsWeapon();
+      else useIdleStyle(style);
+    },
+    /** The idle as set: { style, seed, auto }, or null while off. */
+    getIdle: () => (idle.on ? { style: idle.style, seed: idle.seed, auto: idle.auto } : null),
     /** Back to a living, neutral state (respawn, pooled reuse). The next update snaps to the view. */
     reset() {
       death.active = false;

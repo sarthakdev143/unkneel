@@ -452,6 +452,87 @@ void main() {
 }
 `;
 
+// ------------------------------------------------------ depth of field ----
+// The stage's depth of field (CONTRACT 9.4 setFocus; no gameplay view uses it). A world pixel's
+// circle of confusion goes from 0 at the focus distance to 1 at distance + range (uFocus.xy);
+// whatever is nearer than the focus, and the first-person layer, stays sharp. The strength
+// (uFocus.z) scales the blend toward the blurred background in the final pass only.
+const FOCUS = /* glsl */ `
+uniform vec3 uFocus;
+float focusCoc( float raw ) {
+  if ( raw < ${VIEW_DEPTH_RANGE.toFixed(2)} ) return 0.0;
+  return smoothstep( uFocus.x, uFocus.x + uFocus.y, linearDepth( raw ) );
+}
+`;
+
+// The background-only blur chain. DOF_PREFILTER (scene -> 1/2): each texel is the 2x2 block of
+// scene pixels it covers, each weighted by how far behind the focus it is and premultiplied
+// (rgb * w, w), so nothing in focus or in front of it enters the blur. Without it (1/2 -> 1/4 ->
+// 1/8): four bilinear taps, a 4x4 box of the level above. The final pass divides by w, so no
+// soldier's colour bleeds into the blurred background round his silhouette.
+export const DOF_DOWN_FRAGMENT = /* glsl */ `
+${DEPTH}
+${FOCUS}
+uniform sampler2D tSrc;
+uniform vec2 uSrcTexel;
+varying vec2 vUv;
+#ifdef DOF_PREFILTER
+vec4 weighed( vec2 uv ) {
+  vec3 c = textureLod( tSrc, uv, 0.0 ).rgb;
+  float w = clamp( focusCoc( textureLod( tDepth, uv, 0.0 ).r ) * 8.0, 0.0, 1.0 );
+  if ( any( isnan( c ) ) || any( isinf( c ) ) ) return vec4( 0.0 );
+  // A hot pixel (the sun disc) would bloom into a disc of its own: held to a bright white.
+  return vec4( min( c, vec3( 32.0 ) ) * w, w );
+}
+#endif
+void main() {
+  #ifdef DOF_PREFILTER
+    vec2 h = 0.5 * uSrcTexel;
+    vec4 s = weighed( vUv + vec2( - h.x, - h.y ) ) + weighed( vUv + vec2( h.x, - h.y ) )
+      + weighed( vUv + vec2( - h.x, h.y ) ) + weighed( vUv + vec2( h.x, h.y ) );
+  #else
+    vec2 o = uSrcTexel;
+    vec4 s = textureLod( tSrc, vUv + vec2( - o.x, - o.y ), 0.0 ) + textureLod( tSrc, vUv + vec2( o.x, - o.y ), 0.0 )
+      + textureLod( tSrc, vUv + vec2( - o.x, o.y ), 0.0 ) + textureLod( tSrc, vUv + vec2( o.x, o.y ), 0.0 );
+  #endif
+  gl_FragColor = s * 0.25;
+}
+`;
+
+const DOF_UNIFORMS_AT = 'uniform float uSharpen;\n';
+const DOF_BLEND_AT = '  if ( blur > 0.002 ) {\n    vec2 o = uBlurTexel;';
+const DOF_DECLARE = /* glsl */ `uniform sampler2D tDof;
+uniform sampler2D tDofMid;
+uniform vec2 uDofTexel;
+${FOCUS}`;
+const DOF_BLEND = /* glsl */ `  // ---- depth of field: behind the focus, toward the background-only blur (1/4 and 1/8 resolution)
+  {
+    float coc = focusCoc( textureLod( tDepth, uv, 0.0 ).r );
+    if ( coc > 0.001 ) {
+      vec2 o = uDofTexel * 0.5;
+      vec4 far = textureLod( tDof, uv + vec2( - o.x, - o.y ), 0.0 ) + textureLod( tDof, uv + vec2( o.x, - o.y ), 0.0 )
+        + textureLod( tDof, uv + vec2( - o.x, o.y ), 0.0 ) + textureLod( tDof, uv + vec2( o.x, o.y ), 0.0 );
+      vec4 bg = mix( textureLod( tDofMid, uv, 0.0 ), far * 0.25, smoothstep( 0.25, 0.9, coc ) );
+      // Where almost nothing around is background (inside a silhouette's edge) the pixel keeps its own colour.
+      col = mix( col, bg.rgb / max( bg.a, 1e-4 ), coc * uFocus.z * smoothstep( 0.02, 0.3, bg.a ) );
+    }
+  }
+`;
+
+function insertOnce(source, anchor, text, before) {
+  const at = source.indexOf(anchor);
+  if (at < 0 || source.indexOf(anchor, at + 1) >= 0) throw new Error(`postShaders: the depth of field anchor ${JSON.stringify(anchor.slice(0, 24))} is not in the final pass exactly once`);
+  const cut = before ? at : at + anchor.length;
+  return source.slice(0, cut) + text + source.slice(cut);
+}
+
+/**
+ * The final pass with the depth of field: FINAL_FRAGMENT with the blend spliced in before the
+ * pause blur. FINAL_FRAGMENT itself is never touched, so with the focus off the program is the
+ * one the chain always ran.
+ */
+export const FINAL_DOF_FRAGMENT = insertOnce(insertOnce(FINAL_FRAGMENT, DOF_UNIFORMS_AT, DOF_DECLARE, false), DOF_BLEND_AT, DOF_BLEND, true);
+
 // ------------------------------------------------------------- preview ----
 // Tone-mapped blit of the preview stage into its panel rectangle, over a quiet
 // dark backdrop. Premultiplied output, blended ONE / ONE_MINUS_SRC_ALPHA.

@@ -973,3 +973,157 @@ test('the menu camera only steers clear of what is drawn: never of an invisible 
   assert.equal(isVisibleSolid({ flags: SOLID.PROP | SOLID.NO_RENDER }), true, 'a prop box is drawn');
   assert.equal(isVisibleSolid({ flags: 0 }), true, 'a wall');
 });
+
+// ---------------------------------------------------------------- stage ---
+// The lobby / post-match stage (CONTRACT 7.6 'stage'): a fixed shot with its own FOV, a slow
+// drift, 1.2 s smootherstep eases between shots, and null back to whatever the rig would do.
+const SHOT_A = { x: 2, y: 1.3, z: 6, yaw: 0.3, pitch: -0.05, fov: 38 };
+const SHOT_B = { x: -4, y: 2.1, z: 9, yaw: -0.5, pitch: 0.1, fov: 52 };
+const smootherstep = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+const camPose = (c) => ({ x: c.position.x, y: c.position.y, z: c.position.z, pitch: c.rotation.x, yaw: c.rotation.y, roll: c.rotation.z, fov: c.fov });
+const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
+
+test('rig: the stage shot outranks the menu cinematic, draws its own FOV and returns to the cinematic on null', () => {
+  const h = rigHarness();
+  h.step();
+  assert.equal(h.rig.getMode(), 'cinematic');
+  h.rig.setStage(SHOT_A);
+  h.step();
+  assert.equal(h.rig.getMode(), 'stage');
+  const p = camPose(h.camera);
+  assert.deepEqual([p.x, p.y, p.z, p.pitch, p.yaw, p.roll], [2, 1.3, 6, -0.05, 0.3, 0], 'entering the stage cuts to the shot (no drift asked for)');
+  assert.equal(p.fov, 38, 'the shot\'s vertical FOV, not the player\'s setting (90) nor the cinematic\'s');
+  assert.equal(h.camera.rotation.order, 'YXZ');
+  assert.equal(h.rig.pose.valid, true);
+  for (const state of ['lobby', 'postmatch', 'loading']) {
+    h.state.app = state;
+    h.step();
+    assert.equal(h.rig.getMode(), 'stage', state);
+  }
+  h.state.app = 'menu';
+  h.rig.setStage(null);
+  h.step();
+  assert.equal(h.rig.getMode(), 'cinematic', 'null: back to the mode the rig would be in');
+  assert.equal(h.camera.fov, 50);
+  // Bad input never reaches the camera: a shot with a non-finite field is no shot.
+  h.rig.setStage({ ...SHOT_A, x: NaN });
+  h.step();
+  assert.equal(h.rig.getMode(), 'cinematic');
+});
+
+test('rig: changing the stage shot eases position, yaw (the short way), pitch and FOV over 1.2 s with smootherstep, on frame time even when ?time= pins it', () => {
+  const h = rigHarness();
+  h.rig.setStage({ ...SHOT_A, yaw: 3.0 });
+  h.step();
+  const to = { ...SHOT_B, yaw: -3.0 };
+  h.rig.setStage(to);
+  // ?time= pins frame.time: the ease must run on dt, or a pinned screenshot would never arrive.
+  const pinned = h.frame.time;
+  const step = (dt) => {
+    h.rig.decide();
+    h.rig.apply(dt, h.frame);
+    h.frame.time = pinned;
+  };
+  const from = { x: 2, y: 1.3, z: 6, yaw: 3.0, pitch: -0.05, fov: 38 };
+  const check = (t) => {
+    const e = smootherstep(t / 1.2);
+    const p = camPose(h.camera);
+    for (const k of ['x', 'y', 'z', 'pitch', 'fov']) assert.ok(near(p[k], from[k] + (to[k] - from[k]) * e, 1e-6), `${k} at ${t} s: ${p[k]}`);
+    // 3.0 -> -3.0 is 0.283 rad across the back, not 6 rad through the front.
+    const yaw = 3.0 + (2 * Math.PI - 6.0) * e;
+    assert.ok(near(Math.cos(p.yaw), Math.cos(yaw), 1e-6) && near(Math.sin(p.yaw), Math.sin(yaw), 1e-6), `yaw at ${t} s: ${p.yaw} (want ${yaw})`);
+  };
+  let t = 0;
+  for (const dt of [0.1, 0.2, 0.3]) {
+    step(dt);
+    t += dt;
+    check(t);
+  }
+  for (let i = 0; i < 6; i++) {
+    step(0.1);
+    t += 0.1;
+  }
+  check(1.2);
+  step(0.5);
+  const p = camPose(h.camera);
+  assert.deepEqual([p.x, p.y, p.z, p.pitch, p.fov], [to.x, to.y, to.z, to.pitch, to.fov], 'settled exactly on the shot');
+  assert.ok(near(Math.cos(p.yaw), Math.cos(-3.0)) && near(Math.sin(p.yaw), Math.sin(-3.0)));
+  // A new shot part way through an ease starts from where the camera is, not from either shot.
+  h.rig.setStage(SHOT_A);
+  step(0.3);
+  const mid = camPose(h.camera);
+  h.rig.setStage(SHOT_B);
+  step(1e-6);
+  const after = camPose(h.camera);
+  assert.ok(Math.hypot(after.x - mid.x, after.y - mid.y, after.z - mid.z) < 1e-4, 'no jump when the shot changes mid-ease');
+  // Setting the same shot again changes nothing.
+  for (let i = 0; i < 20; i++) step(0.1);
+  h.rig.setStage({ ...SHOT_B });
+  step(0.05);
+  const same = camPose(h.camera);
+  assert.deepEqual([same.x, same.y, same.z], [SHOT_B.x, SHOT_B.y, SHOT_B.z]);
+});
+
+test('rig: the stage drift is a slow lateral dolly with a tiny yaw, inside its bounds and deterministic from time', () => {
+  const drift = { amp: 0.12, period: 9, yaw: 0.015 };
+  const shot = { ...SHOT_A, drift };
+  const a = rigHarness();
+  const b = rigHarness();
+  a.rig.setStage(shot);
+  b.rig.setStage(shot);
+  let lateral = 0;
+  let yawSpan = 0;
+  let prev = null;
+  for (let i = 0; i < 20 * 30; i++) {
+    a.step(1 / 30);
+    // Another rig at the same frame time draws the same pose, whatever its own frame history.
+    b.frame.time = a.frame.time;
+    b.rig.decide();
+    b.rig.apply(0.25, b.frame);
+    const p = camPose(a.camera);
+    const q = camPose(b.camera);
+    for (const k of ['x', 'y', 'z', 'yaw', 'pitch', 'fov']) assert.equal(p[k], q[k], `deterministic ${k}`);
+    // Sideways only: the offset lies along the shot's right vector (cos yaw, 0, -sin yaw).
+    const dx = p.x - shot.x;
+    const dz = p.z - shot.z;
+    const side = dx * Math.cos(shot.yaw) - dz * Math.sin(shot.yaw);
+    const along = -dx * Math.sin(shot.yaw) - dz * Math.cos(shot.yaw);
+    assert.ok(Math.abs(along) < 1e-9, 'no dolly in or out');
+    assert.equal(p.y, shot.y);
+    assert.equal(p.pitch, shot.pitch);
+    assert.equal(p.fov, shot.fov);
+    assert.ok(Math.abs(side) <= drift.amp + 1e-9, `lateral ${side}`);
+    assert.ok(Math.abs(p.yaw - shot.yaw) <= drift.yaw + 1e-9, `yaw ${p.yaw - shot.yaw}`);
+    lateral = Math.max(lateral, Math.abs(side));
+    yawSpan = Math.max(yawSpan, Math.abs(p.yaw - shot.yaw));
+    if (prev) assert.ok(Math.hypot(p.x - prev.x, p.z - prev.z) < 0.01, 'slow: under 1 cm a frame');
+    prev = p;
+  }
+  assert.ok(lateral > drift.amp * 0.95 && yawSpan > drift.yaw * 0.95, `it does move: ${lateral} m, ${yawSpan} rad`);
+});
+
+test('rig: the stage is ignored while the local player is alive in a match; the free camera outranks it', () => {
+  const h = rigHarness();
+  h.rig.setStage(SHOT_A);
+  h.state.app = 'live';
+  h.step();
+  assert.equal(h.rig.getMode(), 'first', 'alive in a match: first person');
+  h.cur.alive = false;
+  h.view.alive = false;
+  h.step();
+  assert.equal(h.rig.getMode(), 'stage', 'not alive: the stage outranks the death camera');
+  h.cur.alive = true;
+  h.view.alive = true;
+  h.step();
+  assert.equal(h.rig.getMode(), 'first');
+  h.state.app = 'postmatch';
+  h.step();
+  assert.equal(h.rig.getMode(), 'stage');
+  assert.deepEqual([h.camera.position.x, h.camera.position.y, h.camera.position.z, h.camera.fov], [2, 1.3, 6, 38], 'back on the stage: a cut to the shot');
+  h.rig.setFree({ x: 0, y: 3, z: 0, yaw: 0, pitch: 0 });
+  h.step();
+  assert.equal(h.rig.getMode(), 'free', 'the dev free camera wins');
+  h.rig.setFree(null);
+  h.step();
+  assert.equal(h.rig.getMode(), 'stage');
+});
