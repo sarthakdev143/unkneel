@@ -4587,7 +4587,30 @@ setPose(view)        // any object with RemotePlayerView's x..flags fields + wea
 update(dt)
 fire() ; reload(empty) ; melee(kind?: number /* MELEE_KIND; else QUICK */) ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, dz, headshot)
 setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') for empty hands
+setIdle(style: 0 | 1 | 2 | 3 | null | false, seed?: number)   // the stage idle (below); null = the held weapon's class, false = off
+getIdle() -> { style, seed, auto } | null
 ```
+
+- **Stage idle** (`models/character/idle.js`, for the lobby / post-match stage; no match view
+  uses it): how a soldier stands when it is on show. Styles (`IDLE_STYLES`): **0** low ready
+  (muzzle down about 35°, angled across to the left so the support hand stays on the fore-end
+  within the rig's reach), **1** port arms (across the chest, muzzle up by the left shoulder),
+  **2** weight on the right leg, the gun low in the right hand at the side and the left arm
+  hanging, **3** a heavy gun resting (muzzle down about 55°, a wider stance, softer knees). Each
+  has its own foot marks (the feet snap to them when the style or seed changes, so a soldier set
+  up on the stage never shuffles into place, then stay planted), and adds breathing (the chest
+  rocks and the shoulders lift, one breath every 3.6–4.8 s), a slow weight shift (1.1–1.9 cm of
+  hip every 7–11 s) and occasional small head turns (a new glance every 2.8–4.6 s, about a third
+  of them straight ahead, up to ±0.32 rad), all from the integer `seed` and the animator's own
+  clock: never `Math.random`, so a seed always moves the same and six seeds never move in step.
+  The plain breath and sway (on the clock alone) give way to them. `null` picks the style of the
+  held weapon's class (`idleStyleFor`: rifle 0, sniper 1, SMG and pistol 2, shotgun and LMG 3; the
+  knife and empty hands 2) and follows weapon changes; a chosen style stays. The gun is posed in
+  the chest frame (it rides the breath), its muzzle never lower than 0.2 m. Moving, crouching,
+  aiming or an action eases out of the idle (and back in after); `false` eases back to the ready
+  stance. Guarded by `tests/characters-idle.test.js`: every gun in every style keeps its elbows
+  under 6 cm a frame, the palms, the muzzle and the stock clear of the torso, the muzzle off the
+  ground and the feet fixed.
 
 - **Soldier**: a realistic scan when it has loaded, else the procedural soldier; both on the same
   24-bone skeleton and procedural animator, anchors `handR`, `handL`, `head`, `chest` (2.4), one

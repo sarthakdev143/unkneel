@@ -22,6 +22,7 @@ import * as THREE from 'three';
 import { B, LEN, ANCHORS } from './rig.js';
 import { solveLimb, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, decay } from './pose.js';
 import { holdOf, HOLD, knifeQuat } from './holdPoses.js';
+import { HANG_WRIST, HANG_ROT } from './idle.js';
 import { LEAN_HIP_SHIFT } from './locomotion.js';
 import { MOVE } from '../../../../shared/constants.js';
 import { leanAmount, leanRoll } from '../../../../shared/pose.js';
@@ -78,6 +79,8 @@ const EASY_REACH = (LEN.upperArm + LEN.lowerArm) * 0.965 + 0.03;
 const Q_KNIFE = knifeQuat(HOLD.knife.forearm, HOLD.knife.thumb);
 /** Share of the view pitch the knife frame adds to the chest's own (which already has half of it). */
 const KNIFE_PITCH = 0.2;
+/** The stage idle never points a muzzle lower than this above the soldier's feet (metres). */
+const IDLE_MUZZLE_CLEAR = 0.2;
 
 export class UpperBody {
   constructor() {
@@ -119,6 +122,9 @@ export class UpperBody {
     /** The swing limit runs this frame: a reload owns the arms (and no throw, cook or melee does). */
     this.swingLimit = false;
     this.dt = 0.5;
+    /** The stage idle (idle.js) of this frame and its weight. */
+    this.idle = null;
+    this.idleW = 0;
   }
 
   reset() {
@@ -138,6 +144,8 @@ export class UpperBody {
   update(dt, S, pose, loco, g, weapon) {
     this.hold = holdOf(weapon?.def);
     this.dt = dt;
+    this.idle = S.idle || null;
+    this.idleW = this.idle && this.idle.def ? this.idle.w : 0;
     // Only a reload (or its hand easing back) has its elbow swing limited: a throw, a cook or a
     // melee swings the arm round outside, and the limit would hold the elbow across the head.
     this.swingLimit = (g.reloadW > 0.01 || g.releaseT >= 0) && !(g.throwT >= 0 || g.cook > 0.05 || g.meleeT >= 0);
@@ -159,7 +167,10 @@ export class UpperBody {
     this.head(pose, g);
     if (lean !== 0) this.leanSpineSolve(S, pose, loco, g, leanAmount(lean));
     if (this.hold.knife) this.knifeFrame(pose, g);
-    else this.aimFrame(g, weapon);
+    else {
+      this.aimFrame(g, weapon);
+      if (this.idleW > 0.001) this.idleFrame(pose, weapon);
+    }
     this.otherFrames(pose, g);
     this.handTargets(pose, g, weapon);
     this.freeHands(pose, g);
@@ -208,8 +219,12 @@ export class UpperBody {
   /** Spine: half of the view pitch, the chest squared (or bladed) to the aim over whatever the hips do. */
   spine(S, pose, loco, g) {
     const sprintW = this.sprintW;
-    const blade = this.hold.blade * (1 - sprintW) * (1 - this.lowerW * 0.5) * (1 - S.slide * 0.5);
-    const breath = Math.sin(S.time * 1.7) * 0.012 * (1 - this.run * 0.5);
+    const iw = this.idleW;
+    const idle = this.idle;
+    // On the stage the chest turns most of the way back to the front (the style keeps a share of the blade).
+    const blade = this.hold.blade * (1 - sprintW) * (1 - this.lowerW * 0.5) * (1 - S.slide * 0.5) * (1 - iw * (1 - (iw > 0 ? idle.def.blade : 1)));
+    // The stage idle breathes on its own seed; the plain breath is on the clock alone (every soldier in step).
+    const breath = Math.sin(S.time * 1.7) * 0.012 * (1 - this.run * 0.5) * (1 - iw) + (iw > 0 ? idle.breath * 0.016 * iw : 0);
     // Sprinting drives the shoulders against the hips; otherwise the chest stays square to the aim.
     const counter = lerp(0.95, 0.35, sprintW);
     const yaw = -(loco.hipYaw + loco.twist * counter) + blade + g.torsoYaw - loco.twist * sprintW * 0.6;
@@ -220,9 +235,10 @@ export class UpperBody {
       g.flinchP * 0.5 +
       g.torsoPitch -
       S.crouch * (1 - S.slide) * lerp(0.14, 0.06, loco.kneel) -
-      // Weight forward behind the weapon when standing.
-      0.07 * (1 - S.crouch) * (1 - sprintW) * (1 - S.slide);
-    const roll = -loco.roll * 0.8 + g.flinchR * 0.5 + 0.2 * S.slide;
+      // Weight forward behind the weapon when standing (less of it standing easy on the stage).
+      0.07 * (1 - S.crouch) * (1 - sprintW) * (1 - S.slide) * (1 - 0.6 * iw);
+    // The idle's hips roll over the standing leg; the spine takes most of it back, the shoulders stay level.
+    const roll = -loco.roll * 0.8 + g.flinchR * 0.5 + 0.2 * S.slide - loco.idleRoll * 0.85;
     // Shares: 0.3 in the lumbar joint, 0.35 in each of the two above it.
     ANG[0] = pitch * 0.3;
     ANG[1] = yaw * 0.3;
@@ -252,8 +268,10 @@ export class UpperBody {
   /** Head: looks along the view; rolls onto the stock when aiming a long gun. */
   head(pose, g) {
     const sprintW = this.sprintW;
-    ANG[0] = this.viewPitch * lerp(0.92, 0.4, sprintW) + sprintW * 0.1 + g.flinchP * 0.4;
-    ANG[1] = g.torsoYaw * 0.3;
+    const iw = this.idleW;
+    ANG[0] = this.viewPitch * lerp(0.92, 0.4, sprintW) + sprintW * 0.1 + g.flinchP * 0.4 + (iw > 0 ? this.idle.headPitch * iw : 0);
+    // On the stage the head glances about (idle.js), from wherever the chest faces.
+    ANG[1] = g.torsoYaw * 0.3 + (iw > 0 ? this.idle.headYaw * iw : 0);
     // A lean rolls the head by the first-person roll (leanRoll), as the local camera does.
     ANG[2] = this.hold.cheek * this.aimW + g.flinchR * 0.6 + this.leanHead;
     quatYXZ(_q);
@@ -320,6 +338,33 @@ export class UpperBody {
       lerpBy(this.G, _v);
       slerpBy(this.Qw, _q);
     }
+  }
+
+  /**
+   * The stage idle's hold (idle.js IDLE_STYLES): the grip and the gun's rotation in the chest
+   * frame, so the gun rides the chest as it breathes and shifts; blended in by the idle's weight.
+   */
+  idleFrame(pose, weapon) {
+    const def = this.idle.def;
+    const chestQ = pose.mq[B.SPINE3];
+    _v.set(def.grip[0], def.grip[1], def.grip[2]).applyQuaternion(chestQ).add(this.chest);
+    // A long barrel pointed down from a low grip would reach the ground: the muzzle stays a hand
+    // above it (the Longbow held at the side), whatever the style asks.
+    let pitch = def.rot[0];
+    const reach = weapon ? -weapon.anchors.muzzle.position.z : 0;
+    if (reach > 0.05) {
+      const k = (_v.y - IDLE_MUZZLE_CLEAR) / reach;
+      const lowest = -Math.asin(k > 1 ? 1 : k < 0 ? 0 : k);
+      if (pitch < lowest) pitch = lowest;
+    }
+    ANG[0] = pitch;
+    ANG[1] = def.rot[1];
+    ANG[2] = def.rot[2];
+    quatYXZ(_q);
+    _q.premultiply(chestQ);
+    BLEND[0] = this.idleW;
+    lerpBy(this.G, _v);
+    slerpBy(this.Qw, _q);
   }
 
   /** Blend toward the reload posture, the lowered weapon and the sprint carry. */
@@ -452,6 +497,19 @@ export class UpperBody {
 
   /** Hands that have left the weapon: a gesture's own target, the free arm of a pistol sprint, the bolt hand. */
   freeHands(pose, g) {
+    if (this.idleW > 0.001 && this.idle.def.support === 'hang' && !this.hold.knife) {
+      // The stage idle's free arm: hanging at the left side, the hand relaxed.
+      const chestQ = pose.mq[B.SPINE3];
+      _v.set(HANG_WRIST[0], HANG_WRIST[1] + this.idle.breath * 0.003, HANG_WRIST[2]).applyQuaternion(chestQ).add(this.chest);
+      ANG[0] = HANG_ROT[0];
+      ANG[1] = HANG_ROT[1];
+      ANG[2] = HANG_ROT[2];
+      quatYXZ(_q);
+      _q.premultiply(chestQ);
+      BLEND[0] = this.idleW * (1 - g.leftW);
+      lerpBy(this.wristL, _v);
+      slerpBy(this.handQL, _q);
+    }
     if (g.leftW > 0.001) {
       // A gesture owns the hand: its own point of the hand goes to its own target.
       _v.copy(g.leftAnchor ? A_L_POS : PALM_L).applyQuaternion(g.leftQuat).negate().add(g.leftPos);
@@ -496,7 +554,8 @@ export class UpperBody {
     const up = Math.max(-0.2, Math.min(1, (_u.y + 0.02) / 0.35));
     ANG[0] = 0;
     ANG[1] = side * fwd * 0.3;
-    ANG[2] = side * up * 0.2;
+    // (The stage idle's breath lifts both shoulders a little.)
+    ANG[2] = side * up * 0.2 + (this.idleW > 0 ? side * this.idle.breath * 0.02 * this.idleW : 0);
     quatYXZ(pose.lq[clav]);
     pose.fk(clav);
     pose.place(upper);
