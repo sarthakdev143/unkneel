@@ -315,15 +315,26 @@ export function createPost(renderer) {
       // Every preset's final pass as this GPU runs it, with and without the depth of field, for
       // the output it draws to (SMAA's input target, else the canvas): the stage can turn the
       // focus on, and auto quality can change the preset under it, without a compile in a frame.
+      // With float targets soft[2] has the SMAA input's output (no colour space), so the SMAA
+      // passes compile against it, as they always did; the 8-bit path has to bind the SMAA input
+      // itself, which is freed again unless this preset draws into it.
       const toLdr = [];
       for (const name of QUALITY_PRESETS) {
         const c = configFor(QUALITY[name], DETAIL[name]);
         for (const m of [getFinalMaterial(c), getFinalMaterial(c, true)]) {
-          const list = c.smaa ? toLdr : toScreen;
+          const list = c.smaa ? (hdr ? toTarget : toLdr) : toScreen;
           if (!list.includes(m)) list.push(m);
         }
       }
-      return Promise.all([fullscreen.compile(toTarget, soft[2]), fullscreen.compile(toScreen, null), fullscreen.compile(toLdr, ldr)]).then(() => {});
+      const jobs = [fullscreen.compile(toTarget, soft[2]), fullscreen.compile(toScreen, null)];
+      if (toLdr.length > 0) {
+        jobs.push(
+          fullscreen.compile(toLdr, ldr).then(() => {
+            if (!cfg.smaa) ldr.dispose();
+          }),
+        );
+      }
+      return Promise.all(jobs).then(() => {});
     },
 
     /**

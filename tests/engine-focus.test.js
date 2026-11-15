@@ -140,6 +140,24 @@ test('depth of field on: a variant compiled at init, behind a background-only bl
   }
 });
 
+test('precompiling every preset\'s final pass leaves no SMAA target allocated on a preset without SMAA', async () => {
+  for (const hdr of [true, false]) {
+    for (const preset of QUALITY_PRESETS) {
+      const { r, post } = setup(preset, hdr);
+      const pending = post.precompile();
+      const ldrCompiles = r.compiled.filter((c) => c.target?.texture?.name === 'engine-ldr');
+      let freed = 0;
+      for (const c of ldrCompiles) c.target.addEventListener('dispose', () => (freed += 1));
+      await pending;
+      const smaa = QUALITY[preset].aa === 'smaa';
+      if (hdr) assert.equal(ldrCompiles.length, 0, `${preset}: an HDR GPU compiles the SMAA input pass against an HDR target of the same output (as main did)`);
+      else if (!smaa) assert.ok(ldrCompiles.length > 0 && freed >= 1, `${preset}: the 8-bit SMAA input target bound for the compile is freed again`);
+      else assert.equal(freed, 0, `${preset}: an SMAA preset keeps it`);
+      post.dispose();
+    }
+  }
+});
+
 test('depth of field: its targets are freed when it goes off and come back when it is on again', () => {
   const { r, post } = setup('medium', true);
   post.setFocus(FOCUS);
