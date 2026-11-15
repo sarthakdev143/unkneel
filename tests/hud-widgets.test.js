@@ -1569,3 +1569,16 @@ test('weapon: the magazine bar has a tick per round up to 12 rounds and is plain
   assert.equal(h.el('hud-weapon__gaugefill').style.transform, 'scaleX(0.5)');
   h.ok();
 });
+
+test('killfeed: a line holds for 6 s, then fades out', opts, () => {
+  const h = harness();
+  const row = () => h.el('hud-feed').querySelectorAll('.hud-feed__row')[0];
+  h.emit(EV.KILL, kill());
+  h.frames(368); // 5.888 s
+  assert.ok(!row().classList.contains('is-free') && !row().classList.contains('is-leaving'), 'still up just short of 6 s');
+  h.frames(8); // 6.016 s
+  assert.ok(row().classList.contains('is-leaving'), 'fading at 6 s');
+  h.frames(14);
+  assert.ok(row().classList.contains('is-free'), 'gone once faded');
+  h.ok();
+});
