@@ -171,7 +171,9 @@
   border-top: 1px solid rgba(230, 232, 234, 0.07);
   font-size: var(--hud-sm);
 }
-.hud-board__row:nth-child(even of .hud-board__row) {
+/* Stripes on every second rank. A plain :nth-child (each table is head, column row, then the rows, so
+   the parity is the rank's): it must not outrank .is-self below, or your row loses its amber wash. */
+.hud-board__row:nth-child(even) {
   background: rgba(255, 255, 255, 0.02);
 }
 .hud-board__row.is-free {

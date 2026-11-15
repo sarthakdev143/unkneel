@@ -1508,6 +1508,23 @@ test('vitals: the regen shimmer runs while health climbs and stops when it settl
   h.ok();
 });
 
+test('vitals: a hit stops the regen sheen on the next frame (review M1)', opts, () => {
+  const h = harness();
+  const regen = () => h.has('hud-vitals', 'is-regen');
+  h.game.view.health = 50;
+  h.frames(60);
+  for (let i = 0; i < 5; i++) {
+    h.game.view.health += 1;
+    h.frames(2);
+  }
+  assert.ok(regen(), 'climbing');
+  h.game.view.health = 30;
+  h.emit(EV.LOCAL_DAMAGED, { attackerId: 4, damage: 25, health: 30, cause: 'kr7', zone: 1, sx: 10, sy: 1.5, sz: 0 });
+  h.frames(1);
+  assert.ok(!regen(), 'hit: no sheen over the new trail');
+  h.ok();
+});
+
 test('weapon: the count turns amber under 30% of the magazine, red at 0 with a RELOAD key hint', opts, async () => {
   const { isLowAmmo } = await import('../client/src/ui/hud/weapon.js');
   assert.equal(isLowAmmo(9, 30), false, '30%');
@@ -1540,6 +1557,17 @@ test('weapon: the count turns amber under 30% of the magazine, red at 0 with a R
   s.reloadTimer = 0;
   h.frames(1);
   assert.ok(reloadOn());
+  // Switching away from the empty gun: the prompt steps aside, as the centre hint does (review M2).
+  s.nextSlot = 1;
+  h.frames(1);
+  assert.ok(!reloadOn(), 'a switch has started');
+  s.nextSlot = -1;
+  s.switchTimer = 0.3;
+  h.frames(1);
+  assert.ok(!reloadOn(), 'the switch is still running');
+  s.switchTimer = 0;
+  h.frames(1);
+  assert.ok(reloadOn(), 'back on the empty gun, idle');
   s.reserve[0] = 0;
   h.frames(1);
   assert.ok(h.has('hud-weapon', 'is-empty') && !reloadOn(), 'nothing to reload with');
@@ -1637,26 +1665,133 @@ test('death card: the respawn ring turns its right half, then its left, by trans
   h.ok();
 });
 
-test('death card: the damage you dealt your killer this life', opts, () => {
+/** The death-card helpers: a server-confirmed hit (EV.HIT) and a death to `killerId`. */
+function dealtHarness() {
   const h = harness();
-  const dealt = (victimId, damage) => h.emit(EV.HIT_DEALT, { victimId, damage, zone: 1, headshot: false, fatal: false, x: 0, y: 0, z: 0 });
-  const die = (killerId, killerName) => {
+  const hit = (victimId, damage, { fatal = false, victimHp = 50, attackerLocal = true } = {}) =>
+    h.emit(EV.HIT, { victimId, attackerId: attackerLocal ? 1 : 6, damage, zone: 1, x: 0, y: 0, z: 0, fatal, cause: 'kr7', victimHp, sx: 0, sy: 0, sz: 0, victimLocal: false, attackerLocal });
+  const die = (killerId, killerName, killerHp = 40) => {
     h.game.view.alive = false;
-    h.game.death = { killerId, killerName, cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 40, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
+    h.game.death = { killerId, killerName, cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
     h.frames(1);
   };
-  dealt(4, 30);
-  dealt(5, 80);
-  dealt(4, 25);
+  const respawn = () => {
+    h.game.view.alive = true;
+    h.game.death = null;
+    h.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0 });
+    h.frames(1);
+  };
+  return { h, hit, die, respawn };
+}
+
+test('death card: the damage you dealt your killer this life', opts, () => {
+  const { h, hit, die, respawn } = dealtHarness();
+  hit(4, 30, { victimHp: 70 });
+  hit(5, 80, { victimHp: 20 });
+  hit(4, 25, { victimHp: 45 });
+  hit(4, 40, { victimHp: 5, attackerLocal: false });
   die(4, 'Marlow');
-  assert.equal(h.text('hud-death__dealtnum'), '55', 'only the hits on the killer count');
+  assert.equal(h.text('hud-death__dealtnum'), '55', 'only your hits on the killer count');
   // A new life starts the count again.
-  h.game.view.alive = true;
-  h.game.death = null;
-  h.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0 });
-  h.frames(1);
+  respawn();
   die(4, 'Marlow');
   assert.equal(h.text('hud-death__dealtnum'), '0');
+  h.ok();
+});
+
+test("death card: the killer's earlier life is not counted", opts, () => {
+  const { h, hit, die } = dealtHarness();
+  // You kill Marlow; he respawns and kills you before you touch him again.
+  hit(4, 100, { fatal: true, victimHp: 0 });
+  h.frames(10);
+  h.emit(EV.PLAYER_SPAWNED, { playerId: 4, local: false, x: 0, y: 0, z: 0, yaw: 0, primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  h.frames(10);
+  die(4, 'Marlow', 100);
+  assert.equal(h.text('hud-death__dealtnum'), '0');
+  h.ok();
+});
+
+test('death card: in a trade, the killing blow counts only the health they had left', opts, () => {
+  const { h, hit, die } = dealtHarness();
+  hit(4, 30, { victimHp: 70 });
+  h.frames(5);
+  hit(4, 150, { fatal: true, victimHp: 0 });
+  die(4, 'Marlow', 0);
+  assert.equal(h.text('hud-death__dealtnum'), '100', 'not 180');
+  h.ok();
+});
+
+// Motion (review M4): the fake DOM's animate() counts plays and cancels per element, so the pulses
+// that answer the owner's complaint are exercised, not just their classes.
+test('motion: a point scored bumps the number and flashes the box once; a fresh frame or a drop plays nothing', opts, () => {
+  const h = harness();
+  const ownSide = () => h.el('hud-score').querySelectorAll('.hud-score__side')[0];
+  const plays = () => {
+    const side = ownSide();
+    return [h.dom.byClass(side, 'hud-score__num').plays, h.dom.byClass(side, 'hud-score__flash').plays];
+  };
+  const before = plays();
+  h.game.match.teamScores = [13, 9];
+  h.frames(1);
+  assert.deepEqual(plays().map((n, i) => n - before[i]), [1, 1], '12 -> 13: one bump, one flash');
+  h.frames(30);
+  assert.deepEqual(plays().map((n, i) => n - before[i]), [1, 1], 'and nothing more while it holds');
+  const settled = plays();
+  // A team switch is a fresh frame: the numbers change without a pop.
+  h.game.room.players[0].team = TEAM.BRAVO;
+  h.frames(1);
+  assert.deepEqual(plays(), settled, 'team switch: no pop');
+  h.game.room.players[0].team = TEAM.ALPHA;
+  h.frames(1);
+  // A score that goes down (a correction) does not pop either.
+  h.game.match.teamScores = [10, 9];
+  h.frames(1);
+  assert.deepEqual(plays(), settled, 'a drop: no pop');
+  h.ok();
+});
+
+test('motion: the coloured clock pulses once per second shown, the white one never', opts, () => {
+  const h = harness();
+  const ticks = () => h.el('hud-score__time').plays;
+  const start = ticks();
+  for (const left of [65000, 64500, 64000, 63000, 62000]) {
+    h.game.timeLeft = left;
+    h.frames(1);
+  }
+  assert.equal(ticks() - start, 0, 'over a minute: no pulse');
+  for (const left of [59500, 59000, 58500, 58000, 57500, 57000, 56500]) {
+    h.game.timeLeft = left;
+    h.frames(1);
+  }
+  assert.equal(ticks() - start, 3, '0:59, 0:58, 0:57');
+  h.ok();
+});
+
+test('motion: a kill plays the white flash; a plain hit stops it', opts, () => {
+  const h = harness();
+  const flash = h.el('hud-hit__flash');
+  const dealt = (fatal) => h.emit(EV.HIT_DEALT, { victimId: 4, damage: 30, zone: 1, headshot: false, fatal, x: 0, y: 0, z: 0 });
+  const p0 = flash.plays;
+  dealt(true);
+  assert.equal(flash.plays - p0, 1, 'kill: one flash');
+  const c0 = flash.cancels;
+  dealt(false);
+  assert.equal(flash.plays - p0, 1, 'a plain hit does not flash');
+  assert.ok(flash.cancels > c0, 'and stops a flash under way');
+  h.ok();
+});
+
+test('motion: a banner grows its wings and a medal its rules, once each', opts, () => {
+  const h = harness();
+  const wings = () => h.el('hud-status').querySelectorAll('.hud-status__wing').map((n) => n.plays);
+  const rules = () => h.el('hud-medal').querySelectorAll('.hud-medal__rule').map((n) => n.plays);
+  const w0 = wings();
+  h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 2, id: 0, relation: 'hostile' });
+  assert.deepEqual(wings().map((n, i) => n - w0[i]), [1, 1]);
+  const r0 = rules();
+  h.emit(EV.MEDAL, { id: 'double_kill', name: 'Double kill' });
+  h.frames(1);
+  assert.deepEqual(rules().map((n, i) => n - r0[i]), [1, 1]);
   h.ok();
 });
 
