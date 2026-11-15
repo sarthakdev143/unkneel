@@ -12,7 +12,7 @@ import { createSoldier } from '../client/src/models/character/soldier.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { B, BONE_NAMES } from '../client/src/models/character/rig.js';
-import { IDLE_STYLES, idleStyleFor } from '../client/src/models/character/idle.js';
+import { IDLE_STYLES, idleStyleFor, Idle } from '../client/src/models/character/idle.js';
 
 const DT = 1 / 60;
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
@@ -46,6 +46,35 @@ function segDist(p, a, b) {
   return _b.sub(_a.multiplyScalar(t)).length();
 }
 const point = (node, x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z).applyMatrix4(node.matrixWorld);
+
+test('idle: off and fully let go, it costs nothing a frame (every soldier in a match runs it)', () => {
+  const idle = new Idle();
+  let glances = 0;
+  const glance = idle.glance.bind(idle);
+  idle.glance = (k) => {
+    glances++;
+    return glance(k);
+  };
+  const S = { time: 3, speed: 0, crouch: 0, aim: 0, slide: 0, air: 0 };
+  for (let i = 0; i < 30; i++) idle.update(DT, S, false, false);
+  assert.equal(idle.w, 0);
+  assert.equal(glances, 0, 'off with no weight left: no work');
+  idle.on = true;
+  idle.update(DT, S, false, false);
+  assert.ok(glances > 0, 'on: it runs');
+  assert.ok(idle.w > 0);
+  // Switched off, it eases out (still computed) until the weight is gone.
+  idle.on = false;
+  let frames = 0;
+  while (idle.w > 0 && frames < 600) {
+    idle.update(DT, S, false, false);
+    frames++;
+  }
+  assert.equal(idle.w, 0);
+  glances = 0;
+  idle.update(DT, S, false, false);
+  assert.equal(glances, 0);
+});
 
 test('idle: a style per weapon class, 0..3, and every style is a table of its own', () => {
   const want = { rifle: 0, sniper: 1, smg: 2, pistol: 2, shotgun: 3, lmg: 3 };

@@ -141,6 +141,9 @@ export class Idle {
    * @param {boolean} snap the animator's fresh frame: the weight jumps to its target
    */
   update(dt, S, busy, snap) {
+    // Off and fully let go: nothing reads the outputs (every reader scales them by w), and every
+    // soldier in a match runs this a frame.
+    if (!this.on && this.w === 0) return;
     const want = this.on && S.speed < 0.3 && S.crouch < 0.5 && S.aim < 0.5 && S.slide < 0.5 && S.air < 0.5 && !busy ? 1 : 0;
     this.w = snap ? want : want + (this.w - want) * decay(6, dt);
     if (this.w < 1e-4) this.w = 0;
