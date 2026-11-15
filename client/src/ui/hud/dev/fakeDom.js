@@ -174,6 +174,21 @@ export function createFakeDom() {
         node.fire('blur');
       },
       getContext: () => (node._ctx = node._ctx || context2d()),
+      /** Web Animations, counted: `plays` and `cancels` on the element, `writes.anim` for every play. */
+      plays: 0,
+      cancels: 0,
+      animate() {
+        return {
+          playState: 'idle',
+          play() {
+            node.plays++;
+            writes.anim++;
+          },
+          cancel() {
+            node.cancels++;
+          },
+        };
+      },
       /** `.a > b`, `.a`, `b` and descendant chains of those: enough for the HUD. */
       querySelectorAll(selector) {
         const parts = selector.split('>').map((s) => s.trim());

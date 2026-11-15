@@ -1721,6 +1721,80 @@ test('death card: in a trade, the killing blow counts only the health they had l
   h.ok();
 });
 
+// Motion (review M4): the fake DOM's animate() counts plays and cancels per element, so the pulses
+// that answer the owner's complaint are exercised, not just their classes.
+test('motion: a point scored bumps the number and flashes the box once; a fresh frame or a drop plays nothing', opts, () => {
+  const h = harness();
+  const ownSide = () => h.el('hud-score').querySelectorAll('.hud-score__side')[0];
+  const plays = () => {
+    const side = ownSide();
+    return [h.dom.byClass(side, 'hud-score__num').plays, h.dom.byClass(side, 'hud-score__flash').plays];
+  };
+  const before = plays();
+  h.game.match.teamScores = [13, 9];
+  h.frames(1);
+  assert.deepEqual(plays().map((n, i) => n - before[i]), [1, 1], '12 -> 13: one bump, one flash');
+  h.frames(30);
+  assert.deepEqual(plays().map((n, i) => n - before[i]), [1, 1], 'and nothing more while it holds');
+  const settled = plays();
+  // A team switch is a fresh frame: the numbers change without a pop.
+  h.game.room.players[0].team = TEAM.BRAVO;
+  h.frames(1);
+  assert.deepEqual(plays(), settled, 'team switch: no pop');
+  h.game.room.players[0].team = TEAM.ALPHA;
+  h.frames(1);
+  // A score that goes down (a correction) does not pop either.
+  h.game.match.teamScores = [10, 9];
+  h.frames(1);
+  assert.deepEqual(plays(), settled, 'a drop: no pop');
+  h.ok();
+});
+
+test('motion: the coloured clock pulses once per second shown, the white one never', opts, () => {
+  const h = harness();
+  const ticks = () => h.el('hud-score__time').plays;
+  const start = ticks();
+  for (const left of [65000, 64500, 64000, 63000, 62000]) {
+    h.game.timeLeft = left;
+    h.frames(1);
+  }
+  assert.equal(ticks() - start, 0, 'over a minute: no pulse');
+  for (const left of [59500, 59000, 58500, 58000, 57500, 57000, 56500]) {
+    h.game.timeLeft = left;
+    h.frames(1);
+  }
+  assert.equal(ticks() - start, 3, '0:59, 0:58, 0:57');
+  h.ok();
+});
+
+test('motion: a kill plays the white flash; a plain hit stops it', opts, () => {
+  const h = harness();
+  const flash = h.el('hud-hit__flash');
+  const dealt = (fatal) => h.emit(EV.HIT_DEALT, { victimId: 4, damage: 30, zone: 1, headshot: false, fatal, x: 0, y: 0, z: 0 });
+  const p0 = flash.plays;
+  dealt(true);
+  assert.equal(flash.plays - p0, 1, 'kill: one flash');
+  const c0 = flash.cancels;
+  dealt(false);
+  assert.equal(flash.plays - p0, 1, 'a plain hit does not flash');
+  assert.ok(flash.cancels > c0, 'and stops a flash under way');
+  h.ok();
+});
+
+test('motion: a banner grows its wings and a medal its rules, once each', opts, () => {
+  const h = harness();
+  const wings = () => h.el('hud-status').querySelectorAll('.hud-status__wing').map((n) => n.plays);
+  const rules = () => h.el('hud-medal').querySelectorAll('.hud-medal__rule').map((n) => n.plays);
+  const w0 = wings();
+  h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 2, id: 0, relation: 'hostile' });
+  assert.deepEqual(wings().map((n, i) => n - w0[i]), [1, 1]);
+  const r0 = rules();
+  h.emit(EV.MEDAL, { id: 'double_kill', name: 'Double kill' });
+  h.frames(1);
+  assert.deepEqual(rules().map((n, i) => n - r0[i]), [1, 1]);
+  h.ok();
+});
+
 test('killfeed: a line holds for 6 s, then fades out', opts, () => {
   const h = harness();
   const row = () => h.el('hud-feed').querySelectorAll('.hud-feed__row')[0];
