@@ -56,8 +56,33 @@
 }
 .hud-hit.is-kill,
 .hud-hit.is-killhead {
-  --len: calc(var(--hud-px) * 13);
-  --gap: calc(var(--hud-px) * 8);
+  --len: calc(var(--hud-px) * 14);
+  --gap: calc(var(--hud-px) * 7);
+}
+/* The kill confirm's flash (crosshair.js): a white X over the red one and a soft glow behind it,
+   gone in a sixth of a second. Opacity only; it rides the marker's own turn and scale. */
+.hud-hit__flash {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+.hud-hit__flash::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--hud-px) * -22);
+  top: calc(var(--hud-px) * -22);
+  width: calc(var(--hud-px) * 44);
+  height: calc(var(--hud-px) * 44);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.18) 45%, rgba(255, 255, 255, 0) 70%);
+}
+.hud-hit.is-kill .hud-hit__flash .hud-hit__arm > i,
+.hud-hit.is-killhead .hud-hit__flash .hud-hit__arm > i {
+  background: #fff;
+  box-shadow: 0 0 calc(var(--hud-px) * 6) rgba(255, 255, 255, 0.8);
 }
 .hud-hit.is-kill .hud-hit__arm > i,
 .hud-hit.is-killhead .hud-hit__arm > i {

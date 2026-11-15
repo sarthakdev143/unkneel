@@ -40,6 +40,9 @@ export function createCrosshair(hud) {
   const hit = h('div', 'hud-hit', hud.fade);
   buildArms(hit, 'hud-hit');
   h('i', 'hud-hit__ring', hit);
+  // The kill confirm's flash: a white copy of the X and a soft glow, over the red X for a moment.
+  const flashEl = h('b', 'hud-hit__flash', hit);
+  buildArms(flashEl, 'hud-hit');
 
   const setStyle = variant(el);
   const setDotted = flag(el, 'is-dotted');
@@ -48,7 +51,19 @@ export function createCrosshair(hud) {
   const setHitKind = variant(hit);
   el.style.opacity = '0';
   const hitPulse = pulse(hit, [{ opacity: 1, transform: 'rotate(45deg) scale(1.3)' }, { opacity: 1, transform: 'rotate(45deg) scale(1)', offset: 0.3 }, { opacity: 0, transform: 'rotate(45deg) scale(1)' }], { duration: 260, easing: 'linear' });
-  const killPulse = pulse(hit, [{ opacity: 1, transform: 'rotate(45deg) scale(0.8)' }, { opacity: 1, transform: 'rotate(45deg) scale(1.25)', offset: 0.25 }, { opacity: 1, transform: 'rotate(45deg) scale(1.2)', offset: 0.6 }, { opacity: 0, transform: 'rotate(45deg) scale(1.6)' }], { duration: 480, easing: 'linear' });
+  // A kill: the red X turns in from a quarter-twist and snaps past its size, settles, holds, fades.
+  const killPulse = pulse(
+    hit,
+    [
+      { opacity: 0.4, transform: 'rotate(18deg) scale(0.45)', easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)' },
+      { opacity: 1, transform: 'rotate(45deg) scale(1.22)', offset: 0.16 },
+      { opacity: 1, transform: 'rotate(45deg) scale(1)', offset: 0.3 },
+      { opacity: 1, transform: 'rotate(45deg) scale(1)', offset: 0.72 },
+      { opacity: 0, transform: 'rotate(45deg) scale(1.1)' },
+    ],
+    { duration: 560, easing: 'linear' },
+  );
+  const killFlash = pulse(flashEl, [{ opacity: 1 }, { opacity: 0.9, offset: 0.3 }, { opacity: 0 }], { duration: 170, easing: 'linear' });
 
   // The crosshair* settings: read at init and again when one changes, never per frame.
   const settings = hud.ctx.settings;
@@ -95,14 +110,17 @@ export function createCrosshair(hud) {
     if (p.fatal) {
       hitPulse.stop();
       killPulse.play();
+      killFlash.play();
     } else {
       killPulse.stop();
+      killFlash.stop();
       hitPulse.play();
     }
   });
   hud.on(EV.LOCAL_DIED, () => {
     hitPulse.stop();
     killPulse.stop();
+    killFlash.stop();
   });
 
   /** Ring radius or mark path for the current figure and gap, written only when it changed. */
@@ -172,6 +190,7 @@ export function createCrosshair(hud) {
     reset() {
       hitPulse.stop();
       killPulse.stop();
+      killFlash.stop();
     },
   };
 }
