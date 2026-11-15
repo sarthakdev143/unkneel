@@ -33,9 +33,12 @@ import { createMeleeFeel } from './meleeFeel.js';
 import { createServerEvents } from './serverEvents.js';
 import { createOfflineAuthority } from './offline.js';
 import { createAccount } from './account.js';
+import { createStage } from './stage.js';
 
 const CROSSHAIR_RANGE = 150;
 const NO_SCORES = Object.freeze([0, 0]);
+/** What the remote getters show while a stage stands in the world: nobody else. */
+const NO_VIEWS = Object.freeze([]);
 
 export function createGame() {
   /** Shared by the files of this module. */
@@ -103,6 +106,27 @@ export function createGame() {
   const aim = { x: 0, y: 0, z: -1 };
   const offs = [];
   const batch = [];
+  const EMPTY = [];
+  /**
+   * ctx.game.stage (CONTRACT 9.3): exists before init; every call is a no-op (and every list
+   * empty) until the stage is built in init.
+   */
+  const stage = {
+    show: (kind, roster) => g.stage?.show(kind, roster),
+    hide: () => g.stage?.hide(),
+    anchors: (out) => (g.stage ? g.stage.anchors(out) : clearOut(out)),
+    slots: (kind) => (g.stage ? g.stage.slots(kind) : 0),
+    freeSlots: (out) => (g.stage ? g.stage.freeSlots(out) : clearOut(out)),
+    setRoster: (roster, layout) => g.stage?.setRoster(roster, layout),
+    clear: () => g.stage?.clear(),
+    isShown: () => !!g.stage?.isShown(),
+    getKind: () => g.stage?.getKind() ?? null,
+  };
+  function clearOut(out) {
+    const list = Array.isArray(out) ? out : EMPTY;
+    list.length = 0;
+    return list;
+  }
 
   const silent = () => ctx.app.getState() === 'loading';
   // Offline the frame clock is the match clock, so stamps (smokes, respawns) keep working.
@@ -190,6 +214,8 @@ export function createGame() {
     // c, d) fixed steps, one input message, alpha
     g.local.step(dt, frame);
     session.countdown();
+    // The lobby / post-match stage: its soldiers, and its shot before the rig picks a mode.
+    g.stage?.update(dt);
     // e) the local render state and the grenades
     g.rig.decide();
     g.local.updateView(dt, frame);
@@ -292,6 +318,7 @@ export function createGame() {
       g.remotes = createInterpolation({ isEnemy, getPlayerInfo: getPlayer });
       g.grenades = createGrenades(g);
       g.rig = createCameraRig(g);
+      g.stage = createStage(g);
       g.melee = createMeleeFeel(g);
       g.local = createLocalPlayer(g);
       serverEvents = createServerEvents(g);
@@ -317,6 +344,7 @@ export function createGame() {
     },
     update,
     dispose() {
+      g.stage?.dispose();
       session?.dispose();
       account?.dispose();
       for (const off of offs) off();
@@ -393,15 +421,16 @@ export function createGame() {
     getDeathInfo: () => (g.localDead ? g.deathInfo : null),
     getCameraMode: () => g.rig.getMode(),
 
-    // remote entities
-    getRemotePlayers: () => g.remotes.views,
+    // remote entities (nobody else stands in the world while a stage does)
+    getRemotePlayers: () => (g.stage?.isShown() ? NO_VIEWS : g.remotes.views),
     getRemotePlayer: getRemoteView,
-    getProjectiles: () => g.grenades.views,
+    getProjectiles: () => (g.stage?.isShown() ? NO_VIEWS : g.grenades.views),
     getSmokes: () => g.smokes,
     getInterpDelay: () => g.remotes.getDelay(),
 
-    // stage (the lobby / post-match lineup, CONTRACT 7.6)
+    // stage (the lobby / post-match lineup, CONTRACT 7.6, 9.3)
     setStageCamera: (shot) => g.rig.setStage(shot),
+    stage,
 
     // dev
     setFreeCamera: (pose) => g.rig.setFree(pose),

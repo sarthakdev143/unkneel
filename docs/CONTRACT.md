@@ -4058,11 +4058,45 @@ getInterpDelay() -> number                // ms, the current interpolation delay
 
 // stage (the lobby / post-match lineup)
 setStageCamera(shot: { x, y, z, yaw, pitch, fov, drift?: { amp, period, yaw } } | null)   // the 'stage' camera mode (7.6); radians, fov in vertical degrees
+stage: {
+  show(kind: 'lobby' | 'podium', roster: Array<{ id, name, team, weaponId, camo, you, bot, ... }>)   // display order: 'lobby' "you" first, 'podium' ranks 1, 2, 3
+  hide()                                  // the soldiers, the camera, the lights and the focus
+  anchors(out: any[]) -> out              // { id, x, y, z } per soldier: STAGE_ANCHOR_UP (0.32 m) over its head, over its slot (the plates do not breathe)
+  slots(kind) -> number                   // 'lobby' 6, 'podium' 3, else 0
+  freeSlots(out: any[]) -> out            // { index, x, y, z } over each empty slot of the stage on screen (head height + 0.32 m): "+ INVITE" plates
+  setRoster(roster, layout: { origin: { x, z, yaw }, slots: Array<{ x, z, yaw }> } | 'lineup6' | 'podium3')   // lower level: stand a roster anywhere
+  clear()                                 // dispose every body setRoster / show built
+  isShown() -> boolean ; getKind() -> 'lobby' | 'podium' | null
+}
 
 // dev
 setFreeCamera(pose: { x, y, z, yaw, pitch } | null)       // radians
 teleport(x, y, z, yaw, pitch)                             // offline mode: moves the local player; online: free camera
 ```
+
+**The stage** (`game/stage.js`, data in `game/stages.js`): the lobby lineup and the post-match
+podium stood in the live world. `show(kind, roster)` takes the loaded map's stage data
+(`STAGES[mapId]`: `{ lobby: { origin, shot }, podium: { origin, shot }, lights, focus }`) and
+the kind's layout (`'lobby'` → `LAYOUTS.lineup6`, a chevron with slot 0 front centre; `'podium'`
+→ `LAYOUTS.podium3`, #1 front centre, #2 behind on the camera's left, #3 on its right), stands the
+roster on its slots (extra entries are not drawn), and sets the camera
+(`setStageCamera(shotWorld(origin, shot, ground))`), `engine.setStageLights(lights)` and
+`engine.setFocus(focus)` (those two once per world, so a roster change never restarts their fade).
+It applies only in `lobby` (when the loaded world is the room's `settings.mapId`: app keeps it
+loaded, 7.1), `postmatch` (whatever world is loaded), or `menu` with `?stage=` (11.1); before
+that the request waits and `anchors` / `freeSlots` are empty; a world unload takes the stage away
+(bodies freed, camera, lights, focus back) and the next world brings it back. Entering any other
+app state drops the request (each screen asks for its own when it mounts). Soldiers come from
+`ctx.characters.buildSoldier` at **LOD 0** (at most six, all near the camera); each is hidden until
+`engine.precompile` resolves for it, and a swapped gun likewise, so nothing compiles in a frame.
+`show` again (or `setRoster`) updates in place by `id`: the same player keeps their body, a
+`team` change re-uniforms it (`setTeam`), a `weaponId` or `camo` change swaps only the gun, a
+newcomer takes a body someone left (up to six wait off stage), and only `clear` / `hide` dispose.
+Each soldier gets `animator.setIdle(null, seedOf(id))` (9.9: the class's idle on a seed of its
+own), is posed `ALIVE | ON_GROUND` at its slot (the ground from `world.groundAt`) and animated
+every frame from `game.update` (before the camera rig picks its mode). While a stage stands,
+`getRemotePlayers()` and `getProjectiles()` return `[]`, so the characters module draws no remote
+soldier, name tag or grenade in it.
 
 Behaviour summary (details in 7.5, 7.6, 8): owns view angles (mouse look:
 `yaw -= dx·0.0022·sensitivity·k`, `pitch -= dy·0.0022·sensitivity·k·(invertY ? -1 : 1)` with
@@ -4580,7 +4614,9 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
 ```js
 getMuzzleWorld(playerId, out: Vec3Like) -> out | null     // third-person muzzle of that player's weapon
 getHeadWorld(playerId, out: Vec3Like) -> out | null
-buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId | 'knife' }) -> { object: THREE.Group, animator: SoldierAnimator }
+buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId | 'knife' }) -> { object: THREE.Group, animator: SoldierAnimator, anchors: { handR, handL, head, chest }, setTeam(team), setLod(lod), dispose() }
+     // a soldier its caller owns (previews, the loadout stage, the game's stage): in no manager's list; the caller poses it every
+     // frame and disposes it (dispose takes it out of its parent, frees its skeleton and gives back its material)
 
 // SoldierAnimator
 setPose(view)        // any object with RemotePlayerView's x..flags fields + weaponId (+ lean, missing = 0); call every frame

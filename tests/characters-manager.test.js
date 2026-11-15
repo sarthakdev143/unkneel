@@ -90,8 +90,27 @@ test('public surface of CONTRACT 9.9', async () => {
   // buildSoldier works without a ctx (previews, the shell's loadout stage).
   const built = c.buildSoldier({ team: TEAM.BRAVO, lod: 1, weaponId: 'p9' });
   assert.ok(built.object.isGroup);
-  for (const fn of ['setPose', 'update', 'fire', 'reload', 'melee', 'throwEquip', 'flinch', 'die', 'setWeapon']) assert.equal(typeof built.animator[fn], 'function', fn);
+  for (const fn of ['setPose', 'update', 'fire', 'reload', 'melee', 'throwEquip', 'flinch', 'die', 'setWeapon', 'setCamo', 'setIdle', 'getIdle']) assert.equal(typeof built.animator[fn], 'function', fn);
   for (const name of ['handR', 'handL', 'head', 'chest']) assert.ok(built.object.getObjectByName(name), name);
+  // The caller owns it (the game's stage): the head anchor for plates, a uniform change, and a dispose that leaves no trace.
+  // (Booleans only: a failed comparison of two soldier graphs would print them whole.)
+  assert.ok(built.anchors.head?.isObject3D && built.anchors.head.parent?.isBone && built.anchors.head.parent.name === 'head', 'the head anchor, on the head bone');
+  const mesh = built.object.getObjectByName('soldier-body');
+  const kit = mesh.material;
+  built.setTeam(TEAM.ALPHA);
+  built.setLod(0);
+  const scene = new THREE.Scene();
+  scene.add(built.object);
+  let skeletonFreed = 0;
+  const free = mesh.skeleton.dispose.bind(mesh.skeleton);
+  mesh.skeleton.dispose = () => {
+    skeletonFreed += 1;
+    free();
+  };
+  built.dispose();
+  assert.equal(built.object.parent, null, 'out of the scene');
+  assert.equal(skeletonFreed, 1, 'its skeleton freed');
+  assert.ok(kit, 'it had a material of its own to give back');
 });
 
 test('one soldier per remote view, shown exactly while the view is alive', async () => {
