@@ -1,6 +1,6 @@
 /* BREACHLINE HUD: the two bottom clusters. Health on the left, weapon,
-   ammunition and equipment on the right. Bare type and thin bars over the
-   view: no plates, no frames. */
+   ammunition and equipment on the right, each on a glass plate (an rgba fill,
+   never a backdrop blur) that fades out toward the middle of the screen. */
 
 /* ----------------------------------------------------------------- vitals --- */
 /* A glass plate, dark at the left edge and gone by the right: the cross, the number, the bar. */

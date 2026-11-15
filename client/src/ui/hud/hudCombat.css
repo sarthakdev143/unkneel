@@ -330,9 +330,10 @@
   visibility: visible;
   transition: opacity 0s linear;
 }
-/* A banner with a second line reaches a little lower: the medal line steps down out of its way. */
+/* A banner with a second line reaches a little lower: the medal line steps down out of its way.
+   The `translate` property, not `transform`, so it composes with the medal's entrance animation. */
 .hud-fade:has(.hud-status.is-on:not(.is-plain)) .hud-medal {
-  transform: translate3d(0, calc(var(--hud-px) * 20), 0);
+  translate: 0 calc(var(--hud-px) * 20);
 }
 .hud-medal__name {
   padding: calc(var(--hud-px) * 6) calc(var(--hud-px) * 14) calc(var(--hud-px) * 5) calc(var(--hud-px) * 14 + 0.16em);

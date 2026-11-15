@@ -24,7 +24,8 @@
   /* Keyline around thin light marks, and the soft plate behind text that must read on any scene. */
   --hud-ink: rgba(6, 8, 10, 0.72);
   --hud-backing: rgba(8, 10, 12, 0.34);
-  /* No plates: type carries its own shadow, a tight edge for crispness and a soft halo for sunlit scenes. */
+  /* Type over the open scene carries its own shadow, a tight edge for crispness and a soft halo for
+     sunlit scenes; type on glass uses --hud-shadow-tight. */
   --hud-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 2px var(--bl-color-hud-shadow), 0 0 calc(var(--hud-px) * 12) rgba(0, 0, 0, 0.5);
   /* Secondary type over the scene: hierarchy comes from size and weight, so it stays near-white.
      The shell's grey (--bl-color-text-dim) is for panels; on sky or sandstone it disappears. */
@@ -78,9 +79,9 @@
 }
 
 /* ----------------------------------------------------------------- atoms --- */
-/* A plate: the soft dark backing that keeps a cluster readable on sunlit concrete or open sky. */
-/* A cluster: no box at all. The class marks the HUD's information groups; their type carries
-   the shadow that keeps it readable on sunlit concrete or open sky. */
+/* A cluster: the class marks the HUD's information groups and draws nothing itself. Each widget's own
+   sheet, loaded after this one, gives it its glass, which keeps it readable on sunlit concrete or
+   open sky. */
 .hud-plate {
   border: 0;
   background: none;
