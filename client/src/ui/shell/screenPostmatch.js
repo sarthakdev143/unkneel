@@ -474,7 +474,9 @@ export function createPostmatchScreen(ctx, shell) {
     const name = ctx.settings.get('callsign') || ctx.game?.getPlayerName?.(ctx.game?.getLocalId?.()) || '';
     sentAt = performance.now();
     refused = false;
-    ctx.events.emit(EV.UI_PLAY_AGAIN, { name });
+    const submit = () => ctx.events.emit(EV.UI_PLAY_AGAIN, { name });
+    if (ctx.portal?.name) void ctx.portal.commercialBreak().then(submit, submit);
+    else submit();
   }
 
   function onAgain() {

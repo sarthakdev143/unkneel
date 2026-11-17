@@ -3872,6 +3872,7 @@ consumeLook(out: {dx, dy}) -> out                          // mouse counts since
 getDesiredSlot() -> 0 | 1 | 2 ;  setDesiredSlot(slot)       // 2 = KNIFE_SLOT; setDesiredSlot takes cmdSlot(slot): anything else is 0
 resetSlots()                                               // death / spawn (game): desired slot 0 and the sidearm (1) behind Q, as on a fresh spawn
 isPointerLocked() -> boolean ;  requestPointerLock() ;  exitPointerLock()
+setBlocked(boolean)                                          // suppresses input until false; clears held input on block
 isDown(action) -> boolean                                  // held UI actions, e.g. 'scoreboard'
 getBindings() -> Array<{ action, label, keys: string[] }>  // display order, for the Controls screen
 setOverride(fn | null)                                     // dev: fn(frame) -> { buttons, dx, dy, slot } replaces the devices (botplay); slot through cmdSlot
@@ -4906,6 +4907,34 @@ Reads only the getters named above, plus `ctx.input.getMode()`, `ctx.shell?.getP
 `UI_CHAT_OPEN`, `UI_CHAT_SEND`, `UI_OPEN_PANEL`, `UI_REQUEST_POINTER_LOCK`, `UI_SOUND`. The chat
 field's Enter / Esc handler calls `preventDefault()` + `stopPropagation()` (7.7). Budget: `update` ≤ 0.4 ms, no layout thrash (transform /
 opacity animations only), minimap redraw ≤ 0.3 ms.
+
+---
+
+### 9.14 platform — `ctx.portal`
+
+`client/src/platform/portal.js` is off unless `?portal=crazygames` or `?portal=poki` is present. It
+loads only the selected portal's official SDK script, and every operation safely no-ops if the SDK
+is unavailable. The app reports boot/match loading, live play, pauses, local death/respawn, and
+post-match transitions. Ads are requested at a post-match PLAY AGAIN, not on navigation to the menu
+(CrazyGames prohibits ads on navigational buttons). Game input is blocked before the request; audio
+is muted only when playback starts. Input and audio are restored on finish, failure, or the
+30-second fallback. Requests are throttled to one per three minutes.
+
+```js
+name -> 'crazygames' | 'poki' | null
+init() -> Promise<SDK|null>
+loadingStart() ; loadingStop()
+gameplayStart() ; gameplayStop()
+commercialBreak() -> Promise<void>
+inviteLink(roomCode) -> string | null
+inviteRoomFromUrl() -> string | null
+prepareInviteLink(roomCode) -> Promise<string|null> // Poki's shareableURL is asynchronous
+roomJoined(roomCode) ; roomLeft()                   // CrazyGames room presence
+```
+
+The CrazyGames adapter uses HTML5 SDK v3. Poki uses the HTML5 SDK. `?portal=` is not retained by
+the address-bar room-link update; portal share APIs generate their own invite URLs. Platform
+submission constraints and current testing links are in `docs/PORTALS.md`.
 
 ---
 

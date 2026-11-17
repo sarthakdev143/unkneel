@@ -13,6 +13,8 @@ import { createInput } from './core/input.js';
 import { createDebug } from './core/debug.js';
 import { createWorldLoader } from './core/worldLoader.js';
 import { createBotplay } from './core/botplay.js';
+import { createPortal } from './platform/portal.js';
+import { normalizeRoomCode } from '../../shared/protocol.js';
 
 /** @typedef {import('../../shared/types.js').AppState} AppState */
 
@@ -134,6 +136,12 @@ export function createApp(options = {}) {
   let hiddenTimer = null;
   let matchStarted = false;
   let autoplayStage = params.autoplay && !params.offline ? 'wait' : 'off';
+  let portalHasInput = false;
+  let portalDead = false;
+  let adRequested = false;
+  let adActive = false;
+  let mutedBeforeAd = false;
+  let inertBeforeAd = false;
   /** @type {Array<{name: string, key: string, method: string, failures: number, reportedAt: number, disabled: boolean}>} */
   const steps = FRAME_STEPS.map(([key, method]) => ({ name: `${key}.${method}`, key, method, failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 }));
   const inputStep = { name: 'input.update', failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 };
@@ -168,8 +176,39 @@ export function createApp(options = {}) {
     audio: null,
     hud: null,
     shell: null,
+    portal: null,
     world: null,
     mapDef: null,
+  };
+  const portalEnv = { ...env };
+  const portal = createPortal(params, portalEnv);
+  ctx.portal = portal;
+  portalEnv.onAdRequest = () => {
+    if (adRequested) return;
+    adRequested = true;
+    inertBeforeAd = !!ctx.dom.app?.inert;
+    if (ctx.dom.app) ctx.dom.app.inert = true;
+    ctx.input?.setBlocked(true);
+  };
+  portalEnv.onAdStart = () => {
+    if (adActive) return;
+    adActive = true;
+    mutedBeforeAd = ctx.settings.get('muted');
+    ctx.settings.set('muted', true);
+  };
+  portalEnv.onAdEnd = () => {
+    if (!adActive) return;
+    adActive = false;
+    ctx.settings.set('muted', mutedBeforeAd);
+  };
+  portalEnv.onAdFinished = () => {
+    if (!adRequested) return;
+    adRequested = false;
+    try {
+      if (ctx.dom.app) ctx.dom.app.inert = inertBeforeAd;
+    } finally {
+      ctx.input?.setBlocked(false);
+    }
   };
   const worldLoader = createWorldLoader(ctx, { createWorld: options.createWorld || createWorld });
 
@@ -231,6 +270,17 @@ export function createApp(options = {}) {
     releasePointer();
   }
 
+  function syncPortalGameplay() {
+    if (!portal.name) return;
+    const canPlay =
+      state === 'live' &&
+      !portalDead &&
+      !ctx.shell?.isBlocking?.() &&
+      (portal.name !== 'poki' || portalHasInput);
+    if (canPlay) portal.gameplayStart();
+    else portal.gameplayStop();
+  }
+
   // ---------------------------------------------------------- world load ---
   function startBackdrop() {
     if (params.autoplay || params.offline) return; // a match load follows at once
@@ -268,10 +318,28 @@ export function createApp(options = {}) {
 
   // -------------------------------------------------------- state machine ---
   function wireStateMachine() {
+    events.on(EV.APP_STATE, syncPortalGameplay);
+    events.on(EV.UI_PANEL_CHANGED, syncPortalGameplay);
+    events.on(EV.POINTER_LOCK, (p) => {
+      if (p?.locked) portalHasInput = true;
+      syncPortalGameplay();
+    });
+    events.on(EV.LOCAL_DIED, () => {
+      portalDead = true;
+      syncPortalGameplay();
+    });
+    events.on(EV.LOCAL_SPAWNED, () => {
+      portalDead = false;
+      syncPortalGameplay();
+    });
     events.on(EV.ROOM_JOINED, (p) => {
       if (state !== 'menu') return;
       setState('lobby');
-      if (p && p.room) setAddress(`/?room=${p.room.code}`);
+      if (p && p.room) {
+        portal.roomJoined(p.room.code);
+        portal.prepareInviteLink(p.room.code);
+        setAddress(`/?room=${p.room.code}${portal.name ? `&portal=${portal.name}` : ''}`);
+      }
       if (autoplayStage === 'created') {
         autoplayStage = 'done';
         events.emit(EV.UI_START_MATCH, {});
@@ -279,21 +347,24 @@ export function createApp(options = {}) {
     });
     events.on(EV.ROOM_LEFT, (p) => {
       if (state !== 'lobby' || !p || (p.reason !== 'left' && p.reason !== 'kicked')) return;
+      portal.roomLeft();
       params.room = null;
       setState('menu');
-      setAddress('/');
+      setAddress(portal.name ? `/?portal=${portal.name}` : '/');
     });
     events.on(EV.MATCH_INCOMING, (p) => {
       if (!p || !p.match) return;
       // 'loading' is accepted too: a newer match simply supersedes the load in progress.
       if (state !== 'lobby' && state !== 'menu' && state !== 'postmatch' && state !== 'loading') return;
       const fromMatch = state === 'postmatch';
+      portal.loadingStart();
       setState('loading');
       if (fromMatch) endMatch();
       loadMatch(p.match).catch((err) => debug.reportError('loadMatch', err));
     });
     events.on(EV.MATCH_READY, () => {
       if (state !== 'loading') return;
+      portal.loadingStop();
       const phase = ctx.game ? ctx.game.getPhase() : PHASE.LIVE;
       setState(phase === PHASE.LIVE ? 'live' : phase === PHASE.POST ? 'postmatch' : 'preround');
     });
@@ -307,12 +378,13 @@ export function createApp(options = {}) {
     });
     events.on(EV.MATCH_CLOSED, () => {
       if (!MATCH_STATES.has(state)) return;
+      portal.loadingStop();
       const toLobby = !!ctx.game?.getRoom();
       setState(toLobby ? 'lobby' : 'menu');
       endMatch();
       if (!toLobby) {
         params.room = null;
-        setAddress('/');
+        setAddress(portal.name ? `/?portal=${portal.name}` : '/');
       }
     });
     events.on(EV.NET_STATUS, (p) => {
@@ -329,6 +401,7 @@ export function createApp(options = {}) {
       if (p.status === 'closed' && !p.intentional && state !== 'menu' && state !== 'boot' && state !== 'disconnected') disconnect();
     });
     events.on(EV.NET_ERROR, (p) => {
+      if (p?.code === 'VERSION') portal.loadingStop();
       if (p && p.code === 'VERSION' && state !== 'disconnected') disconnect();
     });
     events.on(EV.UI_RETURN_TO_MENU, () => {
@@ -452,6 +525,13 @@ export function createApp(options = {}) {
   async function boot() {
     if (booted) return app;
     booted = true;
+    if (portal.name) {
+      portal.loadingStart();
+      await portal.init();
+      const invitedRoom = portal.inviteRoomFromUrl();
+      if (invitedRoom) params.room = normalizeRoomCode(invitedRoom) || params.room;
+    }
+    if (disposed) return app;
     ctx.input = createInput({ ctx, win: env.window, doc });
     debug.install(ctx);
     // Determinism check: this hash must equal the server's for the same map
@@ -504,6 +584,7 @@ export function createApp(options = {}) {
     doc.addEventListener('visibilitychange', onVisibility);
     emitResize();
     if (!params.offline) guard('net.connect', () => ctx.net?.connect());
+    if (portal.name) await portal.loadingStop();
     setState('menu');
     const splash = doc.getElementById('boot-splash');
     if (splash) {
@@ -521,6 +602,10 @@ export function createApp(options = {}) {
     disposed = true;
     env.cancelFrame(frameId);
     if (hiddenTimer !== null) clearInterval(hiddenTimer);
+    portalEnv.onAdEnd();
+    portalEnv.onAdFinished();
+    portal.gameplayStop();
+    portal.loadingStop();
     env.window.removeEventListener('resize', emitResize);
     env.window.removeEventListener('pagehide', flushSettings);
     env.window.removeEventListener('beforeunload', onBeforeUnload);

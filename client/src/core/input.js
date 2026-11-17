@@ -65,6 +65,7 @@ export function createInput({ ctx, win, doc }) {
   let lastSlot = 1;
   let locked = false;
   let panelBlocking = false;
+  let inputBlocked = false;
   let chatOpen = false;
   let gestureSeen = false;
   let scoreboardDown = false;
@@ -112,7 +113,8 @@ export function createInput({ ctx, win, doc }) {
 
   function refreshMode() {
     let next = 'ui';
-    if (chatOpen) next = 'chat';
+    if (inputBlocked) next = 'ui';
+    else if (chatOpen) next = 'chat';
     else if (inMatchState() && !panelBlocking && (locked || params.autoplay || override !== null)) next = 'game';
     if (next !== mode) {
       const wasGame = mode === 'game';
@@ -322,6 +324,7 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function onKeyDown(e) {
+    if (inputBlocked) return;
     gesture();
     if (e.defaultPrevented || isEditable(e.target)) return;
     const code = e.code;
@@ -354,6 +357,7 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function onMouseDown(e) {
+    if (inputBlocked) return;
     gesture();
     if (e.target !== canvas) return;
     if (refreshMode() !== 'game') {
@@ -381,13 +385,13 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function onMouseMove(e) {
-    if (!locked || mode !== 'game') return;
+    if (inputBlocked || !locked || mode !== 'game') return;
     lookX += e.movementX || 0;
     lookY += e.movementY || 0;
   }
 
   function onWheel(e) {
-    if (mode !== 'game' || e.target !== canvas) return;
+    if (inputBlocked || mode !== 'game' || e.target !== canvas) return;
     e.preventDefault?.();
     if (!e.deltaY) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -506,6 +510,12 @@ export function createInput({ ctx, win, doc }) {
     /** Step 2 of the frame: settle the mode and run the dev override, if any. */
     update(frame) {
       refreshMode();
+      if (inputBlocked) {
+        overrideButtons = 0;
+        lookX = 0;
+        lookY = 0;
+        return;
+      }
       if (override) {
         const o = override(frame) || null;
         overrideButtons = o ? o.buttons | 0 : 0;
@@ -519,6 +529,10 @@ export function createInput({ ctx, win, doc }) {
     getMode: () => mode,
     /** Bits held now OR pressed since the previous call; 0 outside 'game' mode. */
     getButtons() {
+      if (inputBlocked) {
+        pressLatch = 0;
+        return 0;
+      }
       if (mode !== 'game') {
         pressLatch = 0;
         tacSent = false;
@@ -535,8 +549,8 @@ export function createInput({ ctx, win, doc }) {
     },
     /** @param {{dx:number, dy:number}} out mouse counts since the last call (dy > 0 = moved down) */
     consumeLook(out) {
-      out.dx = mode === 'game' ? lookX : 0;
-      out.dy = mode === 'game' ? lookY : 0;
+      out.dx = !inputBlocked && mode === 'game' ? lookX : 0;
+      out.dy = !inputBlocked && mode === 'game' ? lookY : 0;
       lookX = 0;
       lookY = 0;
       return out;
@@ -555,6 +569,20 @@ export function createInput({ ctx, win, doc }) {
       lastSlot = 1;
     },
     isPointerLocked: () => locked,
+    setBlocked(blocked) {
+      inputBlocked = !!blocked;
+      if (inputBlocked) {
+        heldCodes.clear();
+        clearLatches();
+        sprintLatched = false;
+        tacLatched = false;
+        pressLatch = 0;
+        lookX = 0;
+        lookY = 0;
+        releaseScoreboard();
+      }
+      refreshMode();
+    },
     requestPointerLock,
     exitPointerLock,
     isDown: (action) => (action === 'scoreboard' ? scoreboardDown : false),
