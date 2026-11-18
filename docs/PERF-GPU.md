@@ -190,8 +190,9 @@ after review):
   preset steps down after 3 s, also as an experiment judged at one scale: the new preset starts at
   the scale the old one had and the governor holds it while the step is judged; kept only if frames
   got faster or on time, else undone to the exact preset and ratio it left, and no step down for
-  five minutes (doubling). A 50 Hz panel, a browser frame cap or a CPU-bound machine therefore never
-  loses its preset (tested). It climbs back one preset, never above the one auto started from, only
+  five minutes (doubling). A 50 Hz panel, a browser frame cap or a CPU-bound machine therefore keeps
+  its preset (tested), but since the undo waits for a safe point too, each try holds the lower
+  preset until the next one (a death a minute: about three minutes in the first half hour). It climbs back one preset, never above the one auto started from, only
   on 20 s of proven headroom (full scale, frames on time, GPU under 9 ms by the timer queries,
   `render()` under 8 ms), never within a minute of a step down; a climb that is over budget within
   30 s is taken back after 2 s (to the exact preset and ratio) and doubles the wait.
@@ -284,7 +285,9 @@ event-loop delay p99 of about 31 ms is Windows timer granularity; snapshots stil
 - **A preset step still hitches, at a safe point.** On the death card or behind a screen it is
   out of play, but it is still a compile (130 ms on the death card in the browser test, 450 ms
   measured earlier for medium -> low). A player who never dies keeps an over-budget preset until
-  the next round or screen; the scale covers what it can meanwhile.
+  the next round or screen; the scale covers what it can meanwhile. The other way round, a step
+  that bought nothing (a 50 Hz panel, a frame cap) holds the lower preset until the next safe point
+  before its undo: with a death a minute, about three minutes in the first half hour (tested).
 - **Confirm auto on a real 60 Hz display.** Headless cannot (40 Hz pacing, or uncapped queues). A
   headed run on the laptop's own screen would show where it settles; from the GPU times it should
   be about 0.85-0.9 scale at 60 fps.

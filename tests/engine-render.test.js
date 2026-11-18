@@ -255,6 +255,28 @@ test('safe points: the world hidden or building, every app state but live, and t
   assert.equal(isSafePoint(false, 'live', null), true, 'no game');
 });
 
+test('auto quality with safe points: a 50 Hz display keeps its preset, but each undone try holds the lower one until the next safe point', () => {
+  // 20 ms a frame on every preset; the local player dies once a minute (a 4 s death card, the only
+  // safe point). A try is taken at a death, judged no faster in play, and its undo waits for the
+  // next death: a minute on the lower preset per try, the tries 5, 10, 20 minutes apart.
+  const aq = createAutoQuality({ presets: AQ_PRESETS, capFor: () => 1 });
+  aq.start('high');
+  const steps = [];
+  let lower = 0;
+  for (let t = 0; t < 1800; t += 0.02) {
+    const safe = t % 60 < 4;
+    const out = aq.update(0.02, { counted: true, safe });
+    if (out.preset) {
+      assert.equal(safe, true, `a step at ${t.toFixed(1)} s is at a safe point`);
+      steps.push(out.preset);
+    }
+    if (aq.preset !== 'high') lower += 0.02;
+  }
+  assert.equal(aq.preset, 'high', 'keeps its preset');
+  assert.deepEqual(steps, ['medium', 'high', 'medium', 'high', 'medium', 'high'], 'three tries in half an hour, each undone');
+  assert.ok(lower <= 200, `${lower.toFixed(0)} s of thirty minutes on the lower preset (about one minute per try)`);
+});
+
 test('auto quality: preset steps and neighbour compiles happen only at safe points, never in the live phase', () => {
   const aq = createAutoQuality({ presets: AQ_PRESETS, capFor: () => 1 });
   aq.start('high');

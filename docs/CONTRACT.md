@@ -4399,7 +4399,8 @@ the new preset starts at the scale the old one had (a fraction of its cap) and t
 while the step is judged; 6 s later it is kept only if frames got at least 6% faster or on time,
 else undone to the exact preset and ratio it left, and no step down for 300 s, doubling after each
 further undone try up to an hour (a display or frame cap slower than 60 Hz, or a
-CPU-bound machine, never loses its preset). It climbs back one preset (never above the one auto
+CPU-bound machine, keeps its preset; since the undo too waits for a safe point, each try holds the
+lower preset until the next one: with a death a minute, about three minutes in the first half hour). It climbs back one preset (never above the one auto
 started from) only after 20 s of proven headroom — full scale, frames on time, GPU time (timer
 queries, read without waiting, switched on only while a climb is possible) under 9 ms and
 `render()` CPU time under 8 ms — and never within 60 s of a step down; a climb over budget for 2 s
