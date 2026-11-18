@@ -71,8 +71,8 @@ GPU ms saved per frame on low, drydock / railyard (same build, the switch flippe
 | Static lamps 2 -> 1 / 2 -> 0 | 0.7 / 1.2 | 1.1 / 2.4 | **kept 1 on low** |
 | Lamps without the GGX highlight | 0 | - | dropped |
 | First-person layer on the lite path (viewLite) | 0.4-0.5 | 0.5 | **kept on low** |
-| Opaque objects nearest first (frontToBack) | 0.6 | 2.6 | **kept on low**; costs 1-4 ms more CPU |
-| FXAA off | 1.0 | 1.1 | kept on: jaggies; its taps made cheaper instead (-0.26) |
+| Opaque objects nearest first (frontToBack) | 0 (-0.6 to +0.3 over runs) | 2.6 | **kept on low**; costs 1-4 ms more CPU; testrange +0.35 (noise) |
+| FXAA off | 1.0 | 1.1 | kept on: jaggies. Its corner taps were made cheaper (same result, scalar luma): -0.26 ms in one A/B, not confirmed by the interleaved final runs |
 | R11F_G11F_B10F scene target | 0.4 | 0.15 | dropped: within noise |
 | Sun shadow map off | 1.0-1.3 (avg) | - | kept: refresh every 3rd frame, 3-4 ms when it runs |
 | Fog off | 0.2 | - | kept |
@@ -80,6 +80,18 @@ GPU ms saved per frame on low, drydock / railyard (same build, the switch flippe
 | Soldiers hidden | 0.3 | - | kept |
 | HUD hidden (DOM) | ~0 GPU | - | no measured HUD cost |
 | The world behind an opaque menu screen | 25.0 | - | **removed**: the world is not drawn there any more |
+
+These do not add up: each is measured alone against the same base, and the world pass is limited
+by per-pixel shading, so removing one cost lets others show (drydock's kept switches sum to about
+3.4 ms alone; together they saved 1.6). Single-run differences under about 0.5 ms are noise on
+this shared machine.
+
+Not measured in this pass (from the brief's list): shadow map size and cascades (the engine has
+one 1024 map on low and no cascades; the shadow pass is 1 ms on average, so they were not
+chased), water and the sky dome on their own (the sky already draws last), the minimap bake (a
+one-off at load), soldier skinning and LOD on their own (all soldiers hidden: 0.3 ms GPU,
+`characters.update` 0.3-0.5 ms CPU), particle and decal overdraw in a fight (everything
+transparent hidden at rest: 0.6 ms).
 
 ## What changed
 
@@ -98,8 +110,18 @@ See the commits on `perf-pass` for each change with its numbers:
 
 ## Result (low, full resolution)
 
-Baseline build (`main` plus the timer) against this branch, interleaved, 2 repeats x 2 spots x 6
-headings each, GPU ms per frame (median over repeats):
+**Live 7-bot TDM** (`--mode=match`: the local player driven by the bot, 4 windows of 5 s per run,
+3 runs per build, interleaved; the final build), GPU ms per frame, medians:
+
+| Map | GPU total | world | first-person | post | shadow (avg) | 1% low at 40 Hz pacing | draws (median / max) | `engine.render` CPU |
+|---|---|---|---|---|---|---|---|---|
+| drydock | 18.27 -> **16.91** (-7%) | 11.63 -> 10.58 | 1.77 -> 1.49 | 3.80 -> 3.75 | 1.19 -> 1.05 | 37.9 -> 37.0 | 113 / 144 -> 107 / 123 | 7.6 -> 7.9 ms |
+| railyard | 20.77 -> **18.05** (-13%) | 14.42 -> 11.79 | 1.77 -> 1.44 | 3.88 -> 3.67 | 0.89 -> 0.94 | 19.3 -> 37.7 | 81 / 104 -> 78 / 102 | 5.7 -> 5.8 ms |
+
+**Offline practice** (fixed spots and headings: the same frames every run), the baseline build
+(`main` plus the timer) against this branch before `2d31c69` (which only changes which material
+object instanced props use), interleaved, 2 repeats x 2 spots x 6 headings each, GPU ms per frame
+(median over repeats):
 
 | Map | before: total | after: total | change | world | first-person | post | shadow (avg) | 1% low at 40 Hz pacing (before -> after) |
 |---|---:|---:|---:|---|---|---|---|---|
@@ -121,8 +143,15 @@ noise), -2.6 ms on railyard, so it stays. Railyard's large win is its lamps (20-
 1 ms each) and its backdrop.
 
 The 40 Hz pacing hides what this means for 60 Hz: a frame needs its GPU time plus about 1-2 ms of
-compositing, so at full resolution low now sits at 17-19 ms on every map (before: 17-25 ms). The
-auto governor below closes the rest with the render scale.
+compositing, so at full resolution low now sits at 17-20 ms (before: 17-25 ms). The auto governor
+below closes the rest with the render scale.
+
+Look: fixed views on every map at low and medium, before and after (`.shots/looks`, not
+committed), compared with a pixel diff: at medium 0.01-0.07% of pixels differ by more than 8/255
+(idle animation, the same between two runs of one build); at low 0.2-0.3% (the second lamp's
+pool and the lamp light on the gun in hand). No shader errors on any map at either preset; the
+only console message is the existing `isnan()` warning of the final pass. With the world hidden
+the menu reports 0 draw calls and looks as before.
 
 ## Auto quality
 
@@ -147,7 +176,7 @@ What it does now (`client/src/render/governor.js`, CONTRACT 9.4):
 - **Settings -> Video** keeps `auto` as the default (the shell's existing control; `shell/` was
   out of bounds for this pass, so there is no new UI).
 
-Measured (`--quality=auto --uncapped`, before = the old governor, after = this branch; the
+Uncapped runs (`--quality=auto --uncapped`; the old governor against the 18 ms draft of this one; the
 ratio is what each settled on, the GPU time is at that ratio):
 
 | Map | before: ratio | before: mean fps | before: GPU ms | after: ratio | after: mean fps | after: GPU ms | longest frame before -> after |
@@ -157,17 +186,18 @@ ratio is what each settled on, the GPU time is at that ratio):
 | railyard | 0.79 | 52.5 | 15.2 | 0.60 | 85.2 | 9.5 | 2131 -> 596 ms |
 | testrange | 0.71 | 75.8 | 9.8 | 0.87 | 85.9 | 11.1 | 870 -> 118 ms |
 
-(The "after" runs used the 18 ms budget. They showed the flaw the next commit fixed: on
-sandhaven the smoothed interval hovered around 18 ms and never stayed above it, so the scale
-never moved. The 17 ms budget with the on-time rule is covered by the unit tests, not by a
-browser run. The longest frames are the governor's own steps: every ratio change resizes the
-canvas and the targets, 1-2 s uncapped, 50-100 ms paced.)
+**This table is not before/after evidence for the governor**: uncapped, both governors read the
+command queue's noise, not a display. It is listed for what it did show: on sandhaven the 18 ms
+draft's smoothed interval hovered around 18 ms and never stayed above it, so the scale never
+moved (the next commit's 17 ms budget and on-time rule answer that; they are covered by unit
+tests, not by a browser run). The longest frames are the governors' own steps: every ratio change
+resizes the canvas and the targets, 1-2 s uncapped, 50-100 ms paced.
 
 Headless Chrome cannot show the governor at a real 60 Hz: paced it runs at 40 Hz (every frame
 reads 25 ms, so any governor walks to its floor), and uncapped the intervals swing with the
 command queue (so it reads over budget at high throughput and settles low: 0.6-0.66 here). The
 unit tests model a vsync display instead (`tests/engine-render.test.js`, "auto quality on a 60 Hz
-display"). From the paced GPU times: at full scale low needs 16.3-17.4 ms of GPU plus about
+display"). From the paced GPU times: at full scale low needs 16.0-17.4 ms of GPU plus about
 1.5 ms of compositing, so on this laptop's 60 Hz panel auto should settle near 0.85-0.9 scale
 (GPU about 13-14 ms) and hold 60 fps, where the old governor sat at full scale and 49 fps.
 
