@@ -7,7 +7,7 @@ import './progress.css';
 import { CAMO_TINTS } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass } from './dom.js';
 import { paintCamoSwatch } from './camoSwatch.js';
-import { badgeTier, formatXp, timeLeftLabel } from './model.js';
+import { badgeTier, formatXp, timeLeftLabel, unlockNote } from './model.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Pointy-top hexagons in a 40 x 46 box: the frame, and the plate inside it. */
@@ -238,9 +238,10 @@ export function unlockTile(opts = {}) {
   let shownState = '';
   return {
     el,
-    /** @param {import('../../../../shared/progression.js').Unlock} unlock @param {'owned'|'equipped'|'held'|'locked'} state */
-    update(unlock, state) {
+    /** @param {import('../../../../shared/progression.js').Unlock} unlock @param {'owned'|'equipped'|'held'|'locked'} state @param {{google?: string}|null} [config] */
+    update(unlock, state, config) {
       if (!unlock) return;
+      const shown = `${state}|${config && config.google === '' ? 'local' : 'auth'}`;
       if (unlock.id !== id) {
         id = unlock.id;
         thumb.replaceChildren(thumbFor(unlock));
@@ -250,11 +251,12 @@ export function unlockTile(opts = {}) {
         el.dataset.id = unlock.id;
         shownState = '';
       }
-      if (state === shownState) return;
-      shownState = state;
+      if (shown === shownState) return;
+      shownState = shown;
       el.dataset.state = state;
-      flag.replaceChildren(state === 'locked' ? icon('lock') : state === 'equipped' ? icon('check') : '');
-      setText(note, state === 'locked' ? `Level ${unlock.level}` : state === 'held' ? 'Sign in to keep' : state === 'equipped' ? 'Equipped' : '');
+      const ask = !(config && config.google === '');
+      flag.replaceChildren(state === 'locked' || (state === 'held' && ask) ? icon('lock') : state === 'equipped' ? icon('check') : '');
+      setText(note, unlockNote(state, unlock.level, config));
       if (opts.button) el.disabled = state === 'locked' || state === 'held';
     },
   };

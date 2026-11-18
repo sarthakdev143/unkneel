@@ -24,9 +24,12 @@ export const LEAN_LOCKED_TEXT = 'Peek & fire is locked';
 /**
  * The shortest truthful way to unlock it. Plain text: a link cannot be clicked under pointer lock.
  * @param {{kind?: string}|null|undefined} profile
+ * @param {{google?: string}|null} [config] omitted, or Google configured: the sign-in line. `google === ''`: local progress.
  */
-export function leanUnlockLine(profile) {
-  return profile && profile.kind === 'account' ? 'Unlock it from the pause menu: invite friends, watch ads or support the game' : 'Sign in with Google for 30 days free';
+export function leanUnlockLine(profile, config) {
+  if (profile && profile.kind === 'account') return 'Unlock it from the pause menu: invite friends, watch ads or support the game';
+  if (config && config.google === '') return 'Progress is kept on this browser';
+  return 'Sign in with Google for 30 days free';
 }
 /** The cook meter turns to its warning colour for the last part of the fuse. */
 const COOK_DANGER = 0.68;
@@ -121,7 +124,7 @@ export function createHints(hud) {
       if (leanPressed) {
         leanPressed = false;
         leanUntil = S.now + LEAN_LOCKED_MS;
-        const line = leanUnlockLine(hud.ctx?.game?.getProfile?.());
+        const line = leanUnlockLine(hud.ctx?.game?.getProfile?.(), hud.ctx?.game?.getAccountConfig?.());
         if (leanLine.textContent !== line) leanLine.textContent = line;
       }
       const next = pick(S);

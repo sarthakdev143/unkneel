@@ -80,7 +80,9 @@ export function createProfilePanel(ctx, shell) {
     h('div.sh-prof__pendingbox', null, [kicker('Friends on their way'), pending]),
   ]);
   const inviteGoogle = h('div.sh-prof__google');
-  const inviteGuest = h('div.sh-prof__inviteguest', null, [h('p.sh-prof__lead', { text: 'Sign in to get your invite link' }), h('p.sh-prof__note', { text: 'Every friend who signs in and plays with you counts toward 30 more days of peek & fire.' }), inviteGoogle]);
+  const inviteLead = h('p.sh-prof__lead', { text: 'Sign in to get your invite link' });
+  const inviteGuestNote = h('p.sh-prof__note', { text: 'Every friend who signs in and plays with you counts toward 30 more days of peek & fire.' });
+  const inviteGuest = h('div.sh-prof__inviteguest', null, [inviteLead, inviteGuestNote, inviteGoogle]);
   const invite = h('div.sh-prof__page', { data: { page: 'invite' } }, [inviteBody, inviteGuest]);
   let unmountGoogle = null;
   let googleFor = null;
@@ -100,6 +102,7 @@ export function createProfilePanel(ctx, shell) {
 
   // ---------------------------------------------------------------- frame ---
   const pages = { career, unlocks, access, invite };
+  const pagesEl = h('div.sh-prof__pages', null, Object.values(pages));
   const tabBar = tabs({ label: 'Profile sections', items: TABS, value: 'career', vertical: true, onChange: (id) => showPage(id) });
   const signOut = button('Sign out', { variant: 'ghost', icon: 'exit', sound: 'back', onClick: () => emit(EV.UI_SIGN_OUT, {}) });
   const signIn = button('Sign in', { variant: 'primary', icon: 'user', onClick: () => shell.openPanel('signin') });
@@ -109,7 +112,8 @@ export function createProfilePanel(ctx, shell) {
     kicker: 'Operator',
     title: 'Profile',
     page: true,
-    body: [h('div.sh-prof', null, [tabBar.el, h('div.sh-prof__pages', null, Object.values(pages))])],
+    scroll: pagesEl,
+    body: [h('div.sh-prof', null, [tabBar.el, pagesEl])],
     foot: [signIn, signOut, hint('Esc', 'Back')],
     footNote,
     onClose: () => shell.closePanel(true),
@@ -138,6 +142,7 @@ export function createProfilePanel(ctx, shell) {
     paintedFor = profile;
     paintedMinute = minute;
     const account = profile?.kind === 'account';
+    const unset = !!(config && config.google === '');
     const name = profile?.name || ctx.settings.get('callsign') || 'Operator';
     card.update({
       name,
@@ -161,8 +166,8 @@ export function createProfilePanel(ctx, shell) {
     });
     setClass(weeklyBox, 'is-hidden', week.length === 0);
     // Unlocks.
-    for (const { u, tile } of tiles) tile.update(u, unlockState(u.id, profile));
-    setText(unlockNote, !profile ? 'Your unlocks show once the server answers.' : account ? 'Click an unlocked camo, card or title to equip it.' : 'Unlocks you reach as a guest are kept once you sign in.');
+    for (const { u, tile } of tiles) tile.update(u, unlockState(u.id, profile), config);
+    setText(unlockNote, !profile ? 'Your unlocks show once the server answers.' : account ? 'Click an unlocked camo, card or title to equip it.' : unset ? 'Progress is kept on this browser.' : 'Unlocks you reach as a guest are kept once you sign in.');
     // Invite.
     const target = inviteTarget(location.origin, location.hostname, null);
     const inv = inviteView(account ? profile.referral : null, target.origin);
@@ -176,7 +181,9 @@ export function createProfilePanel(ctx, shell) {
       setText(inviteHow, `Every ${profile.referral.block} friends who sign in and play 3 matches with you add 30 days of peek & fire. Invited friends get 7 extra days.`);
       pending.replaceChildren(...(inv.pending.length ? inv.pending.map((t) => h('li', { text: t })) : [h('li.is-empty', { text: 'Nobody yet. Share your link to start.' })]));
     }
-    const want = !inv && profile && !account && config ? config.google : null;
+    setText(inviteLead, unset ? 'Progress is kept on this browser' : 'Sign in to get your invite link');
+    setText(inviteGuestNote, unset ? 'An invite link is part of an account. What you play here stays on this browser.' : 'Every friend who signs in and plays with you counts toward 30 more days of peek & fire.');
+    const want = !inv && profile && !account && config && config.google ? config.google : null;
     if (want !== googleFor) {
       googleFor = want;
       unmountGoogle?.();
@@ -184,7 +191,7 @@ export function createProfilePanel(ctx, shell) {
     }
     // Foot.
     setClass(signOut, 'is-hidden', !account);
-    setClass(signIn, 'is-hidden', account || !profile || !config);
+    setClass(signIn, 'is-hidden', account || !profile || !config || unset);
     setText(footNote, account ? 'Signed in with Google' : profile ? 'Playing as a guest: progress is kept on this browser' : '');
   }
 

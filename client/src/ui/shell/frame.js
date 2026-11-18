@@ -11,6 +11,50 @@ import { PANEL_PLATES } from './model.js';
 // under /dev/). Outside Vite (Node tests) there is no base and the path stays relative.
 const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
 
+/**
+ * A scroller sized by its parent. `is-more` is set only while content sits below the fold, so
+ * the fade is the sign that a row continues and the last row is whole once it has been scrolled up.
+ * @param {HTMLElement} el
+ */
+export function bindScrollFade(el) {
+  if (!el || typeof el.addEventListener !== 'function') return { sync() {}, dispose() {} };
+  el.classList?.add?.('sh-scroll');
+  const sync = () => {
+    // Under 12px is leftover padding, not a hidden row. The fade is 28px tall, so a smaller
+    // remainder would dim a panel that already fits. A real row (LEAVE MATCH) is taller.
+    const more = (Number(el.scrollHeight) || 0) - (Number(el.clientHeight) || 0) - (Number(el.scrollTop) || 0) > 12;
+    el.classList?.toggle?.('is-more', more);
+  };
+  el.addEventListener('scroll', sync, { passive: true });
+  let ro = null;
+  if (typeof ResizeObserver === 'function') {
+    ro = new ResizeObserver(sync);
+    try {
+      ro.observe(el);
+    } catch {
+      ro = null;
+    }
+  }
+  let mo = null;
+  if (typeof MutationObserver === 'function') {
+    mo = new MutationObserver(sync);
+    try {
+      mo.observe(el, { childList: true, subtree: true, attributes: true });
+    } catch {
+      mo = null;
+    }
+  }
+  sync();
+  return {
+    sync,
+    dispose() {
+      ro?.disconnect();
+      mo?.disconnect();
+      el.removeEventListener('scroll', sync);
+    },
+  };
+}
+
 /** Tracked section label with a leading tick. */
 export function kicker(text, plain = false) {
   return h(`div.sh-kicker${plain ? '.sh-kicker--plain' : ''}`, { text });
@@ -51,7 +95,9 @@ export function ground(opts) {
  * - `page`: a full-screen page on its own ground (the Settings plate, or the match behind a
  *   scrim): the game's name over a large thin title at the top left, the body under it, the
  *   foot along the bottom as key hints.
- * @param {{name: string, kicker: string, title: string, sub?: string, width?: number, page?: boolean, body: Array<Node|null>,
+ * `scroll`: `true` scrolls the body; an element scrolls that element (the settings list, the
+ * profile pages) so the page chrome stays put. A small dialog scrolls its body.
+ * @param {{name: string, kicker: string, title: string, sub?: string, width?: number, page?: boolean, scroll?: boolean|HTMLElement, body: Array<Node|null>,
  *   foot?: Array<Node|null>, footNote?: Node|null, onClose?: () => void}} opts
  */
 export function dialog(opts) {
@@ -71,6 +117,8 @@ export function dialog(opts) {
     foot,
   ]);
   if (opts.width && !page) box.style.setProperty('--sh-dialog-w', String(opts.width));
+  const scroller = opts.scroll && opts.scroll !== true ? opts.scroll : !page || opts.scroll === true ? body : null;
+  const fade = scroller ? bindScrollFade(scroller) : null;
   const el = h(`div.sh-modal.sh-modal--${opts.name}${page ? '.sh-modal--page' : ''}`, null, page ? [ground({ plate: PANEL_PLATES.settings }), box] : [box]);
-  return { el, box, head, close, body, title, sub };
+  return { el, box, head, close, body, title, sub, syncScroll: () => fade?.sync() };
 }

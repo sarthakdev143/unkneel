@@ -276,12 +276,14 @@ export function createSettingsPanel(ctx, shell) {
     refreshCrosshair();
   }
 
+  const settingsBody = h('div.sh-settings__body', null, TABS.map((tab) => groups[tab.id]));
   const view = dialog({
     name: 'settings',
     kicker: 'Options',
     title: 'Settings',
     page: true,
-    body: [strip.el, aside, h('div.sh-settings__body', null, TABS.map((tab) => groups[tab.id]))],
+    scroll: settingsBody,
+    body: [strip.el, aside, settingsBody],
     footNote: h('div.sh-settings__reset', null, [reset, h('span.sh-note.sh-note--faint', { text: 'Keeps your callsign and loadout.' })]),
     foot: [button('Done', { variant: 'primary', kbd: 'Esc', sound: 'back', onClick: () => shell.closePanel(true) })],
     onClose: () => shell.closePanel(true),
