@@ -694,6 +694,19 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} thickness  metres
  */
 /**
+ * Visual cylinder. Not collision: the client meshes it into the surface batch.
+ * `omit` radians, centred on world down, are left open (0 = a full tube).
+ * @typedef {Object} Round
+ * @property {Vec3Tuple} a       one end of the axis
+ * @property {Vec3Tuple} b       the other end
+ * @property {number} radius
+ * @property {string} surface    surface id
+ * @property {number} tint       resolved sRGB colour
+ * @property {number} segs       quads around the visible arc, 4..24
+ * @property {boolean} caps
+ * @property {number} omit       radians centred on world down
+ */
+/**
  * @typedef {Object} CameraShot  one key of the menu / loading cinematic path
  * @property {Vec3Tuple} pos
  * @property {Vec3Tuple} look
@@ -709,6 +722,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} skyMie         mieCoefficient
  * @property {number} skyMieG        mieDirectionalG
  * @property {number} ambientIntensity  image-based lighting multiplier
+ * @property {number} interiorAmbient  0..1 extra ambient the baker adds under roofs (0 = none)
  * @property {number} fogColor       sRGB 0xRRGGBB
  * @property {number} fogDensity     exponential fog density
  * @property {number} exposure       tone mapping exposure
@@ -737,6 +751,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Opening[]} openings
  * @property {RampVisual[]} ramps
  * @property {Cable[]} cables
+ * @property {Round[]} rounds          visual cylinders (MapBuilder.cylinder); not collision
  * @property {{y:number, min:Vec2Tuple, max:Vec2Tuple}|null} water  water plane (level y) or null
  * @property {CameraShot[]} cinematic       at least 2 shots
  * @property {number} hash                  uint32 of the collision data and spawns; the server sends it as MatchInfo.mapHash and the client refuses to play on a mismatch
@@ -2580,7 +2595,7 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | Method | Purpose |
 |---|---|
 | `new MapBuilder({id, name, blurb})` | |
-| `stretch({x: [[a, gap], ...], z: [...]})` | Optional, before `bounds()`: opens the map up along seam lines. Every coordinate beyond `+a` moves `+gap` (beyond `-a`, `-gap`), applied after `mirror()` to final positions, so a mirrored map stays fair. Boxes across a seam stretch (ground, long walls, roofs, slabs); props, lights, spawns, decals, cables and openings move whole. Throws when a seam would cross a flight of stairs, a ramp, a door or a window. `stretchCoord(seams, v)` / `unstretchCoord(seams, w)` map one coordinate between the authored plan and the built map; `world(fn)` runs `fn` with coordinates taken as already stretched (for what must fill a seam's new space). |
+| `stretch({x: [[a, gap], ...], z: [...]})` | Optional, before `bounds()`: opens the map up along seam lines. Every coordinate beyond `+a` moves `+gap` (beyond `-a`, `-gap`), applied after `mirror()` to final positions, so a mirrored map stays fair. Boxes across a seam stretch (ground, long walls, roofs, slabs); props, lights, spawns, decals, cables, rounds and openings move whole. Throws when a seam would cross a flight of stairs, a ramp, a door or a window. `stretchCoord(seams, v)` / `unstretchCoord(seams, w)` map one coordinate between the authored plan and the built map; `world(fn)` runs `fn` with coordinates taken as already stretched (for what must fill a seam's new space). |
 | `bounds(min3, max3)` | The sealed playable volume. Call first (after `stretch()`, if any). |
 | `ground(surface, {y = 0, tint})` | Ground slab under the whole map (top at `y`, 1 m below the bounds, 2 m beyond them). |
 | `seal()` | Invisible barriers just outside all four sides and above the bounds. |
@@ -2596,6 +2611,7 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | `barrier(min3, max3)` | Invisible, blocks players and grenades (not bullets or sight). |
 | `clip(min3, max3)` | Player clip: invisible, only the movement of players and bots collides with it (`SOLID.CLIP`; kind `barrier`). |
 | `trim(min3, max3, surface, {tint})` | Visible detail nothing collides with. |
+| `cylinder(a3, b3, radius, surface, {tint, segs = 8, caps, omit = 0})` | Visual cylinder from `a` to `b`. Not collision: stored on `MapDef.rounds` and meshed by the client. `segs` is the quad count around the visible arc (4..24). `omit` radians, centred on world down, are left open (0 = a full tube). `caps` defaults on for a full tube and off when a wedge is omitted. |
 | `prop(type, x, y, z, yawDeg = 0, {variant, text, light})` → index | Catalogue prop. Colliding props rotate in 90° steps only. Default variant is a deterministic pick by position. Props with a `light` add a `LightDef` unless `light: false`. |
 | `decal(kind, pos3, {normal = [0,1,0], size = [1,1], rot, color, text, opacity})` | Static decal (`DECAL_KINDS`). `rot` in **degrees** (stored in radians). In-plane basis, pinned by the `Decal` typedef: `v` (up of lettering) = +Y on walls, −Z (north) on floors and ceilings; `u` (width) = `cross(v, normal)`; `rot` turns counter-clockwise seen from the side the normal points to; `arrow` points along +u. |
 | `light(pos3, {kind, color, intensity, range, dir, angle, flicker, fixture})` | Static fill light (≤ `MAP_MAX_LIGHTS` = 16 per map). |

@@ -52,6 +52,33 @@ const fromBravo = field(def.spawns.bravo.map((s) => grid.nodeAt(s.x, s.y, s.z)))
 const seconds = (steps) => (steps * grid.cell) / 1.2 / MOVE.SPRINT_SPEED;
 const nodeOf = (p) => grid.nodeAt(p[0], p[1], p[2], 0.6);
 
+/** Steps to walk onto `goal`: each step is a neighbour that can move toward it. */
+function fieldToward(goal) {
+  const dist = new Int32Array(grid.nodeCount).fill(-1);
+  if (goal < 0) return dist;
+  dist[goal] = 0;
+  let frontier = [goal];
+  while (frontier.length) {
+    const next = [];
+    for (const a of frontier) {
+      const col = grid.nodeCol[a];
+      const ix = col % grid.nx;
+      const iz = (col - ix) / grid.nx;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const jx = ix + dx;
+        const jz = iz + dz;
+        if (jx < 0 || jz < 0 || jx >= grid.nx || jz >= grid.nz) continue;
+        const nc = jx + jz * grid.nx;
+        for (let c = grid.colStart[nc]; c < grid.colStart[nc + 1]; c++) {
+          if (dist[c] < 0 && grid.canMove(c, a)) { dist[c] = dist[a] + 1; next.push(c); }
+        }
+      }
+    }
+    frontier = next;
+  }
+  return dist;
+}
+
 test('freight lane, tower and engine house are connected both ways and nothing reachable is a trap', () => {
   const spots = {
     'north rail path': [0, 0, -35.6],
@@ -197,6 +224,83 @@ test('the north rail path is the long sight line; a spawn does not look down it'
     }
   }
   assert.ok(deepest < 28, `a spawn sees ${deepest.toFixed(1)} m into a lane`);
+});
+
+test('a shot at tank height meets the shell, and the wagon sign is on it', { skip: needWorld }, () => {
+  const tanks = def.rounds.filter((r) => r.surface === 'painted_metal' && r.radius > 0.5);
+  assert.equal(tanks.length, 2);
+  const hit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, solid: -1, surface: 0 };
+  const y = 1.6;
+  for (const tank of tanks) {
+    const dy = y - tank.a[1];
+    const half = Math.sqrt(tank.radius * tank.radius - dy * dy);
+    const zc = tank.a[2];
+    const x = (tank.a[0] + tank.b[0]) / 2;
+    for (const dir of [1, -1]) {
+      const shellZ = zc + dir * half;
+      const ok = world.raycast(x, y, shellZ + dir * 4, 0, 0, -dir, 8, RAY.BULLET, hit);
+      assert.ok(ok, `ray hits the ${x < 0 ? 'west' : 'east'} tank from the ${dir > 0 ? 'south' : 'north'}`);
+      const miss = Math.abs(hit.z - shellZ);
+      assert.ok(miss <= 0.15, `hit z ${hit.z.toFixed(3)} is ${miss.toFixed(3)} m off the shell at ${shellZ.toFixed(3)}`);
+    }
+  }
+  for (const text of ['WAGON 03', 'WAGON 08']) {
+    const sign = def.decals.find((d) => d.text === text);
+    assert.ok(sign, text);
+    const tank = tanks.find((t) => Math.sign(t.a[0]) === Math.sign(sign.pos[0]));
+    const half = Math.sqrt(tank.radius * tank.radius - (sign.pos[1] - tank.a[1]) ** 2);
+    const shellZ = tank.a[2] + Math.sign(sign.normal[2]) * half;
+    const miss = Math.abs(sign.pos[2] - shellZ);
+    assert.ok(miss <= 0.15, `${text} at z ${sign.pos[2].toFixed(3)} is ${miss.toFixed(3)} m off the shell`);
+  }
+});
+
+test('a low shot passes the open belly between a wagon\'s wheel sets', { skip: needWorld }, () => {
+  const hit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, solid: -1, surface: 0 };
+  // Centre boxcar south face z = -28.6; west tank south face z = -20.2. x is midway between the bogies.
+  const shots = [
+    { name: 'centre boxcar', x: 0, face: -28.6 },
+    { name: 'west tank', x: -28.5, face: -20.2 },
+  ];
+  for (const shot of shots) {
+    const ok = world.raycast(shot.x, 0.25, shot.face + 2, 0, 0, -1, 8, RAY.BULLET, hit);
+    assert.ok(ok, `${shot.name}: the centre sill still stops a shot`);
+    assert.ok(hit.z < shot.face - 0.4, `${shot.name}: low shot stopped at z ${hit.z.toFixed(3)}, on the outer skin`);
+  }
+});
+
+test('every spawn reaches the shed within about 1.4× a straight walk', () => {
+  // A 4-connected grid turns a diagonal into about √2. 1.45 is "about 1.4×" plus the snap onto a node.
+  const LIMIT = 1.45;
+  const goals = {
+    centre: [0, 0, 28],
+    west: [-30, 0, 22],
+    east: [30, 0, 22],
+  };
+  const toward = {};
+  for (const [name, p] of Object.entries(goals)) {
+    const n = nodeOf(p);
+    assert.ok(n >= 0 && reach[n] === 1, `${name} is standing floor inside the shed`);
+    toward[name] = fieldToward(n);
+  }
+  const bad = [];
+  for (const team of ['alpha', 'bravo']) {
+    const bay = team === 'alpha' ? 'west' : 'east';
+    for (const s of def.spawns[team]) {
+      const from = grid.nodeAt(s.x, s.y, s.z);
+      for (const name of ['centre', bay]) {
+        const steps = from < 0 ? -1 : toward[name][from];
+        const p = goals[name];
+        const straight = Math.hypot(s.x - p[0], s.z - p[2]);
+        const walked = steps * grid.cell;
+        const ratio = walked / straight;
+        if (!(steps >= 0 && ratio <= LIMIT)) {
+          bad.push(`${team} ${s.x.toFixed(1)},${s.z.toFixed(1)} → ${name}: ${steps < 0 ? 'no path' : `${ratio.toFixed(2)}× (${walked.toFixed(1)} / ${straight.toFixed(1)} m)`}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
 });
 
 test('open ground has cover within a short sprint, and walkable gaps stay at least 1.0 m', () => {

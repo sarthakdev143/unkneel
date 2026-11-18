@@ -31,6 +31,7 @@ export const DEFAULT_LIGHTING = Object.freeze({
   skyMie: 0.005,
   skyMieG: 0.8,
   ambientIntensity: 1.0,
+  interiorAmbient: 0,
   fogColor: 0xb9c2c8,
   fogDensity: 0.006,
   exposure: 1.0,

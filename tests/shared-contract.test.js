@@ -22,6 +22,14 @@ function section(startHeading, endHeading) {
   return doc.slice(a, b);
 }
 
+test('cylinder, rounds and interiorAmbient are in the types and the map section', () => {
+  const types = read('shared/types.js');
+  assert.match(types, /@property \{number\} interiorAmbient/);
+  assert.match(types, /@property \{Round\[\]\} rounds/);
+  const maps = section('### 5.6 `shared/maps/`', '### 5.7');
+  assert.match(maps, /`cylinder\(a3, b3, radius, surface/);
+});
+
 test('section 3 reproduces shared/types.js verbatim', () => {
   const part = section('## 3. Data shapes', '## 4. Protocol');
   const m = part.match(/```js\n([\s\S]*?)\n```/);

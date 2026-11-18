@@ -83,7 +83,6 @@ export function build() {
     embankmentHalf(mb);
     wagonsHalf(mb);
     catwalkHalf(mb);
-    shedHalf(mb);
     spawns(mb);
     zones(mb);
     halfDress(mb);
@@ -206,6 +205,10 @@ function gates(b) {
       { at: 7.2, width: 3.2 },
       { at: 31, width: 3.2 },
       { at: 55, width: 3.2 },
+      // Beside the south screen door. The cheek in front of it keeps the two openings off one line.
+      { at: 59.2, width: 2.8 },
+      // South yard. Offset from every screen door, so the extra gate does not open a spawn sight line.
+      { at: 70, width: 3.2 },
     ],
   });
   // Cheeks in the pocket between the two walls. Their z ranges are every line
@@ -216,12 +219,14 @@ function gates(b) {
     [-20.32, -14.24],
     [-9.12, -1.26],
     [3.57, 9.67],
-    [16.37, 20.69],
+    [16.37, 22.4],
+    // The south gate looks toward the south screen door. This cheek cuts that diagonal.
+    [24.4, 28.2],
   ]) b.wall([-41.6, z0], [-41.6, z1], cheek);
   const screenHoles = [[-27.8, -24.2], [-3.8, -0.2], [20.2, 23.8]];
   dressFace(b, 'z', -38.25, -1, -39.6, 43.6, 5, screenHoles);
   dressFace(b, 'z', -37.75, 1, -39.6, 43.6, 5, screenHoles);
-  const innerHoles = [[-34.4, -31.2], [-10.6, -7.4], [13.4, 16.6]];
+  const innerHoles = [[-34.4, -31.2], [-10.6, -7.4], [13.4, 16.6], [17.8, 20.6], [28.4, 31.6]];
   dressFace(b, 'z', -45.4, -1, -39.6, 43.6, 4.2, innerHoles);
   dressFace(b, 'z', -45.0, 1, -39.6, 43.6, 4.2, innerHoles);
 }
@@ -234,13 +239,15 @@ function linkWalls(b) {
     tint: 2,
     topClip: 12.6,
     openings: [
+      // The strip beside the screen, so the alley into the engine house is a lane and not a dead end.
+      { at: 0.8, width: 1.6 },
       { at: 8, width: 3.2 },
       { at: 22, width: 3.2 },
     ],
   };
   b.wall([LANE_X0, -14.3], [LINK_X1, -14.3], opt);
   b.wall([LANE_X0, 12.25], [LINK_X1, 12.25], opt);
-  const linkHoles = [[-31.35, -28.15], [-17.35, -14.15]];
+  const linkHoles = [[-37.75, -36.15], [-31.35, -28.15], [-17.35, -14.15]];
   dressFace(b, 'x', -14.5, -1, LANE_X0 + 0.1, LINK_X1 - 0.1, 3.4, linkHoles);
   dressFace(b, 'x', -14.1, 1, LANE_X0 + 0.1, LINK_X1 - 0.1, 3.4, linkHoles);
   dressFace(b, 'x', 12.05, -1, LANE_X0 + 0.1, LINK_X1 - 0.1, 3.4, linkHoles);
@@ -434,7 +441,17 @@ function rollingStock(b, x0, x1, z0, z1, tint, graffiti, isTank) {
     b.trim([x1 - 0.36, 0.9, zc - 0.42], [x1 - 0.16, 1.95, zc + 0.42], 'painted_metal', { tint: cap });
     b.trim([x0 + 0.6, 2.14, zc - 0.1], [x1 - 0.6, 2.24, zc + 0.1], 'metal_plate', { tint: 2 });
     b.trim([(x0 + x1) / 2 - 0.16, 2.22, zc - 0.12], [(x0 + x1) / 2 + 0.16, 2.3, zc + 0.12], 'metal_plate', { tint: 0 });
-    b.trim([x0 + 5.6, 1.2, z1 - 0.02], [x0 + 6.6, 1.6, z1 - 0.006], 'metal_plate', { tint: 2 });
+    // Number plate on the south equator, 2 cm clear of the shell, so the stencil sits on metal.
+    const plateZ = zc + 0.956;
+    const px = (x0 + x1) / 2;
+    b.trim([px - 1.7, 1.16, zc + 0.94], [px + 1.7, 1.58, plateZ], 'metal_plate', { tint: 2 });
+    b.decal('stencil_text', [px, 1.4, plateZ], {
+      normal: [0, 0, 1],
+      size: [3.2, 0.38],
+      color: CREAM,
+      opacity: 0.85,
+      text: b.isMirrored ? 'WAGON 08' : 'WAGON 03',
+    });
     return;
   }
   b.trim([x0 + 0.2, 0.5, z1 - 0.02], [x1 - 0.2, 0.64, z1 - 0.008], 'metal_plate', { tint: 1 });
@@ -537,20 +554,94 @@ function lid(b, x0, y, z0, x1, z1) {
   b.clip([x0, y, z0], [x1, CEIL, z1]);
 }
 
+// Faces that sit on a visible plate. NO_RENDER so the trim stays the skin; holes land on that skin.
+const SKIN = SOLID.NO_RENDER;
+// Round or buried shapes. A decal here would float off the mesh.
+const HIDDEN = SOLID.NO_RENDER | SOLID.NO_DECAL;
+
+/** Bogies and the centre sill. The belly between the wheel sets stays open below the frame. */
+function undercarriage(b, x0, x1, z0, z1) {
+  const len = x1 - x0;
+  const zc = (z0 + z1) / 2;
+  for (const t of [0.24, 0.76]) {
+    const cx = x0 + len * t;
+    b.box([cx - 0.66, 0.02, z0 - 0.12], [cx + 0.66, 0.5, z0 + 0.28], 'metal_plate', { kind: 'block', flags: HIDDEN });
+    b.box([cx - 0.66, 0.02, z1 - 0.28], [cx + 0.66, 0.5, z1 + 0.12], 'metal_plate', { kind: 'block', flags: HIDDEN });
+  }
+  b.box([x0 + 0.35, 0.22, zc - 0.07], [x1 - 0.35, 0.5, zc + 0.07], 'metal_plate', { kind: 'block', flags: SKIN });
+}
+
+/** The visible underframe plate, y 0.48–0.62. Collision is that plate, not the air beside it. */
+function framePlate(b, x0, x1, z0, z1) {
+  b.box([x0 + 0.12, 0.48, z0 + 0.14], [x1 - 0.12, 0.62, z1 - 0.14], 'metal_plate', { kind: 'block', flags: SKIN });
+}
+
+/**
+ * AABB bands inside the tank shell (radius 0.92 about y = 1.22). Each band's
+ * face is the narrowest chord in it, and bands split until that face is within
+ * 0.08 m of the widest chord, so a shot meets the visible barrel.
+ */
+function shell(b, x0, x1, zc) {
+  const cy = 1.22;
+  const r = 0.92;
+  const yHi = cy + r;
+  const xA = x0 + 0.3;
+  const xB = x1 - 0.3;
+  const half = (y) => {
+    const dy = y - cy;
+    const h2 = r * r - dy * dy;
+    return h2 > 0 ? Math.sqrt(h2) : 0;
+  };
+  let y = 0.7;
+  while (y < yHi - 0.0005) {
+    let y1 = Math.min(yHi, y + 0.24);
+    const spread = () => {
+      let mx = 0;
+      let mn = r;
+      for (let i = 0; i <= 8; i++) {
+        const w = half(y + ((y1 - y) * i) / 8);
+        if (w > mx) mx = w;
+        if (w < mn) mn = w;
+      }
+      return mx - mn;
+    };
+    while (y1 - y > 0.016 && spread() > 0.08) y1 = y + (y1 - y) * 0.5;
+    let face = r;
+    for (let i = 0; i <= 8; i++) {
+      const w = half(y + ((y1 - y) * i) / 8);
+      if (w < face) face = w;
+    }
+    if (face > 0.04) {
+      b.box([xA, y, zc - face], [xB, y1, zc + face], 'painted_metal', { kind: 'block', flags: HIDDEN });
+    }
+    y = y1;
+  }
+}
+
 function boxcar(b, x0, z0, x1, z1, tint, graffiti) {
-  b.box([x0, 0, z0], [x1, BOX_H, z1], 'metal_rust', { kind: 'block', flags: SOLID.NO_RENDER });
+  undercarriage(b, x0, x1, z0, z1);
+  framePlate(b, x0, x1, z0, z1);
+  b.box([x0, 0.62, z0], [x1, BOX_H, z1], 'metal_rust', { kind: 'block', flags: SKIN });
   lid(b, x0, BOX_H, z0, x1, z1);
   rollingStock(b, x0, x1, z0, z1, tint, graffiti, false);
 }
 
 function tank(b, x0, z0, x1, z1, tint) {
-  b.box([x0, 0, z0], [x1, BOX_H, z1], 'metal_rust', { kind: 'block', flags: SOLID.NO_RENDER });
-  lid(b, x0, BOX_H, z0, x1, z1);
+  const zc = (z0 + z1) / 2;
+  undercarriage(b, x0, x1, z0, z1);
+  framePlate(b, x0, x1, z0, z1);
+  shell(b, x0, x1, zc);
+  // End plates and the top walkway, on the trims that draw them.
+  b.box([x0 + 0.16, 0.9, zc - 0.42], [x0 + 0.36, 1.95, zc + 0.42], 'painted_metal', { kind: 'block', flags: SKIN });
+  b.box([x1 - 0.36, 0.9, zc - 0.42], [x1 - 0.16, 1.95, zc + 0.42], 'painted_metal', { kind: 'block', flags: SKIN });
+  b.box([x0 + 0.6, 2.14, zc - 0.1], [x1 - 0.6, 2.24, zc + 0.1], 'metal_plate', { kind: 'block', flags: SKIN });
+  // The barrel is not a floor. The frame wings outside this clip stay as the ledge they look like.
+  b.clip([x0 + 0.15, 0.72, zc - 0.96], [x1 - 0.15, CEIL, zc + 0.96]);
   rollingStock(b, x0, x1, z0, z1, tint, false, true);
 }
 
 function flatcar(b, x0, z0, x1, z1, load) {
-  b.box([x0, 0, z0], [x1, 0.5, z1], 'metal_rust', { kind: 'block', flags: SOLID.NO_RENDER });
+  undercarriage(b, x0, x1, z0, z1);
   b.box([x0, 0.5, z0], [x1, FLAT, z1], 'wood_planks', { kind: 'block', flags: SOLID.NO_RENDER });
   // End clips leave the long faces open: one is the stair, the other is the mantle bay.
   b.clip([x0 - 0.4, FLAT, z0], [x0, CEIL, z1]);
@@ -680,8 +771,20 @@ function shedShell(b) {
       { at: 65.75, width: 3.4 },
     ],
   });
-  b.box([-36.2, 0, 14.35], [-35.75, 7.05, 43.15], 'metal_corrugated', { kind: 'wall', tint: 3 });
-  b.box([35.75, 0, 14.35], [36.2, 7.05, 43.15], 'metal_corrugated', { kind: 'wall', tint: 3 });
+  // One bay door in each long wall, from the freight gap through the south screen door, so the shed is a lane.
+  const sideDoor = {
+    height: 7.05,
+    thickness: 0.45,
+    surface: 'metal_corrugated',
+    tint: 3,
+    topClip: 8.95,
+    openings: [
+      // One bay door: the north freight gap and the south screen door, with the pier between them gone.
+      { at: 5.15, width: 8.6, head: 4.8, frame: '' },
+    ],
+  };
+  b.wall([-35.975, 14.35], [-35.975, 43.15], sideDoor);
+  b.wall([35.975, 14.35], [35.975, 43.15], sideDoor);
   b.roof([-36.2, 13.95], [36.2, 44], 7.05, 'metal_corrugated', { thickness: 0.28, tint: 4 });
   lid(b, -35.75, 7.33, 14.35, 35.75, 43.15);
   // Break the shed into bays. The column on the centre line of z = 30 stops the end-to-end shot.
@@ -697,10 +800,6 @@ function catwalkHalf(b) {
   b.floor([-32, 14.7], [-10, 16.9], F1, 'metal_plate', { thickness: 0.2, tint: 2 });
   b.stairs({ at: [-28, 0, 19.2], dir: '-z', rise: F1, run: 2.3, width: 1.45, surface: 'metal_plate', tint: 1 });
   b.stairs({ at: [-16, 0, 19.2], dir: '-z', rise: F1, run: 2.3, width: 1.45, surface: 'metal_plate', tint: 1 });
-}
-
-function shedHalf(b) {
-  // Nothing structural on this side beyond what shedShell builds once. Props live in halfDress.
 }
 
 // --------------------------------------------------------------- skyline ---
@@ -849,7 +948,6 @@ function halfDress(b) {
     ['barrel', -50.4, 28.5, 0, 'rust'],
     ['barrel', -50.4, 29.2, 0, 'blue'],
     ['crate_wood_s', -50.2, 32.4],
-    ['burning_barrel', -46.6, 1.2, 0, 'default', 0],
     ['sign_board', -39.5, -26, 90, 'default', 0, m ? 'EAST FREIGHT' : 'WEST FREIGHT'],
     ['sign_board', -39.5, -2, 90, 'default', 0, m ? 'EAST LADDER' : 'WEST LADDER'],
     ['sign_board', -39.5, 22, 90, 'default', 0, m ? 'EAST SHED' : 'WEST SHED'],
@@ -887,7 +985,7 @@ function halfDress(b) {
     ['pallet', -46.0, -33.6, 90],
     ['locker_row', -37.42, 9.6, 90],
     ['pipe_run', -36.9, -17.4, 90],
-    ['barrel', -34.6, 19.6, 0, 'rust'],
+    ['barrel', -34.2, 27.4, 0, 'rust'],
     ['cable_spool', -34.4, 40.2, 90],
     ['traffic_cone', -36.4, -14.8, 20],
     ['traffic_cone', -36.2, 12.6, 40],
@@ -895,9 +993,8 @@ function halfDress(b) {
     ['traffic_cone', -9.4, 12.4, 70],
   ]);
 
-  // The burning barrel would add a light. The yards already have their floods.
-  // Re-place is wrong; suppress by not using the auto light. put() cannot pass light:false.
-  // Handled below.
+  // The yards already have their floods. The barrel stays; its point light would spend two of the sixteen slots.
+  b.prop('burning_barrel', -46.6, 0, 1.2, 0, { light: false });
 
   b.light([-44.2, 4.2, 0], { kind: 'spot', color: SODIUM, intensity: 200, range: 20, angle: 1.2, dir: [-0.5, -0.75, 0.1], fixture: 'flood' });
   // Over the pit and still inside the engine-house volume, so the west (and mirrored east) bay stays lit on low quality.
@@ -909,7 +1006,6 @@ function halfDress(b) {
   wallDecal(b, 'stencil_text', [-28.2, 1.45, -28.6], [0, 0, 1], [3.4, 0.4], { text: m ? 'WAGON 07' : 'WAGON 02', color: CREAM, opacity: 0.9 });
   wallDecal(b, 'rust_streak', [-30, 1.2, -28.6], [0, 0, 1], [0.8, 1.7], { opacity: 0.55 });
   wallDecal(b, 'grime', [-28, 1.15, -28.6], [0, 0, 1], [6, 0.5], { opacity: 0.4 });
-  wallDecal(b, 'stencil_text', [-28, 1.4, -20.2], [0, 0, 1], [3.2, 0.38], { text: m ? 'WAGON 08' : 'WAGON 03', color: CREAM, opacity: 0.85 });
   wallDecal(b, 'hazard_stripes', [-15.5, 0.7, -32.6], [0, 0, -1], [2.4, 0.35], { opacity: 0.8 });
   wallDecal(b, 'stencil_text', [-38.25, 1.6, -31.2], [-1, 0, 0], [1.8, 0.32], { text: m ? 'GATE E' : 'GATE W', color: SODIUM, opacity: 0.9 });
   wallDecal(b, 'grime', [-37.75, 0.5, -12], [1, 0, 0], [6, 0.6], { opacity: 0.35 });
