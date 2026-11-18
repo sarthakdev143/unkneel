@@ -18,11 +18,12 @@ import { sendSnapshots, scoreRows } from './snapshot.js';
 import { tdm } from './modes/tdm.js';
 import { ffa } from './modes/ffa.js';
 import { gungame } from './modes/gungame.js';
+import { killconfirmed } from './modes/killconfirmed.js';
 
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
 /** @typedef {import('../shared/types.js').MatchInfo} MatchInfo */
 
-const MODES = { tdm, ffa, gungame };
+const MODES = { tdm, ffa, gungame, killconfirmed };
 const BLAST_SLOTS = 8;
 let nextMatchId = 1;
 
@@ -81,6 +82,9 @@ export class Match {
     /** @type {import('../shared/types.js').SweepInfo[]} */
     this.sweeps = [];
     this.teamScores = [0, 0];
+    /** Dog tags. Null outside Kill Confirmed, so other modes cannot grow one by accident. */
+    this.tags = this.mode.id === 'killconfirmed' ? [] : null;
+    this.nextTagId = 1;
     /** @type {GameEvent[]} events since the last snapshot */
     this.events = [];
     this.history = new History();
@@ -238,6 +242,7 @@ export class Match {
       teamScores: [this.teamScores[0], this.teamScores[1]],
       scores: scoreRows(this),
       sweeps: this.sweeps.map((s) => ({ team: s.team, id: s.id, until: Math.round(s.until) })),
+      tags: this.tags ? this.tags.map((t) => ({ id: t.id, x: t.x, y: t.y, z: t.z, team: t.team })) : [],
     };
   }
 
@@ -271,6 +276,7 @@ export class Match {
     if (this.ended) return;
     stepPlayers(this);
     stepProjectiles(this, DT);
+    this.mode.step?.(this);
     this._expire(time);
     stepRegenAndRespawn(this);
     this.history.record(time, this.players);

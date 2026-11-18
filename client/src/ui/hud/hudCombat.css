@@ -262,6 +262,9 @@
   color: var(--bl-color-accent);
   font-weight: var(--bl-weight-bold);
 }
+.hud-poplist__row.is-nopoints .hud-pop__pts {
+  display: none;
+}
 
 /* One medal at a time, on the line between the status text and the crosshair. */
 .hud-medal {

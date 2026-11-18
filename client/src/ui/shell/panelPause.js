@@ -2,7 +2,7 @@
 // pressed in a match. The match keeps running behind it.
 
 import { EV } from '../../../../shared/events.js';
-import { TEAM_NAMES } from '../../../../shared/constants.js';
+import { TEAM_NAMES, isTeamMode } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass } from './dom.js';
 import { button } from './controls.js';
@@ -66,7 +66,7 @@ export function createPausePanel(ctx, shell) {
     const match = ctx.game?.getMatch?.();
     if (!match) return;
     setText(where, `${getMapMeta(match.mapId)?.name || match.mapId}  /  ${modeName(match.mode)}`);
-    const teams = match.mode === 'tdm';
+    const teams = isTeamMode(match.mode);
     setClass(score, 'is-hidden', !teams);
     if (teams) {
       const s = ctx.game.getTeamScores?.() || [0, 0];

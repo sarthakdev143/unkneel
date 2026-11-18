@@ -16,7 +16,13 @@ const MEDAL_LEAVE_MS = 160;
 const MEDAL_QUEUE = 8;
 /** Points earned closer together than this add up in the total. */
 const TOTAL_WINDOW_MS = 3200;
-const LABELS = { KILL: 'Kill', HEADSHOT: 'Headshot kill', ASSIST: 'Assist' };
+const LABELS = {
+  KILL: 'Kill',
+  HEADSHOT: 'Headshot kill',
+  ASSIST: 'Assist',
+  'KILL CONFIRMED': 'Kill confirmed',
+  'KILL DENIED': 'Kill denied',
+};
 
 export function createPopups(hud) {
   const el = h('div', 'hud-pop', hud.fade);
@@ -38,11 +44,12 @@ export function createPopups(hud) {
       const label = h('span', 'hud-pop__label', row);
       const pts = h('span', 'hud-pop__pts', row);
       h('span', null, pts, '+');
-      return { setLabel: textCell(label), setPoints: intCell(h('span', null, pts), 0) };
+      return { row, setLabel: textCell(label), setPoints: intCell(h('span', null, pts), 0) };
     },
     render(c, item) {
       c.setLabel(item.label);
       c.setPoints(item.points);
+      c.row.classList.toggle('is-nopoints', !(item.points > 0));
     },
     enter: [{ opacity: 0, transform: 'translate3d(-10px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }],
   });
@@ -113,11 +120,13 @@ export function createPopups(hud) {
     points = p.points | 0;
     label = LABELS[p.label] || String(p.label || '');
     rows.push(fillRow, now);
-    sum = now < sumUntil ? sum + points : points;
-    sumUntil = now + TOTAL_WINDOW_MS;
-    setTotal(sum);
-    setTotalOn(true);
-    totalBump.play();
+    if (points > 0) {
+      sum = now < sumUntil ? sum + points : points;
+      sumUntil = now + TOTAL_WINDOW_MS;
+      setTotal(sum);
+      setTotalOn(true);
+      totalBump.play();
+    }
   });
   hud.on(EV.MEDAL, (p) => {
     const name = String(p.name || '');

@@ -126,7 +126,7 @@ export function createScoreboard(hud) {
     const map = hud.ctx.mapDef;
     setMap(map ? map.name : match.mapId);
     setMode(MODE_NAMES[match.mode] || match.mode);
-    setLimit(match.mode === 'gungame' ? 'Climb to the knife' : limitStr(match.scoreLimit));
+    setLimit(match.mode === 'gungame' ? 'Climb to the knife' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : limitStr(match.scoreLimit));
     const leftMs = game.getPhaseTimeLeft();
     setClock(leftMs > 0 ? clockStr(leftMs) : '');
     setRoom(room ? roomStr(room.code) : '');
