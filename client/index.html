@@ -68,25 +68,50 @@
     </script>
     <style>
       /* Only the boot splash (and the no-JavaScript notice) is styled here (literal token values):
-         it must look right before any style sheet or script has loaded. */
+         it must look right before any style sheet or script has loaded. The splash is the first
+         frame a portal iframe shows: the thin tracked wordmark over the menu plate, a stage line
+         and a percentage hairline the boot's real steps drive (CONTRACT 7.1). Inline CSS only;
+         the plate is its single request, started by the small script under the splash. */
       html, body { margin: 0; height: 100%; background: #07080a; }
       #boot-splash {
         position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 24px; background: #07080a; color: #f2f3f5;
-        font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase;
+        align-items: center; justify-content: center; gap: 28px; overflow: hidden;
+        background: #07080a; color: #f2f3f5;
+        font-family: 'Barlow', system-ui, sans-serif; text-transform: uppercase;
         transition: opacity 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
       }
       #boot-splash.is-leaving { opacity: 0; pointer-events: none; }
-      #boot-splash .boot-mark { font-size: 56px; font-weight: 700; letter-spacing: 0.24em; margin-right: -0.24em; line-height: 1; }
-      #boot-splash .boot-mark span { color: #f2b84b; }
-      #boot-splash .boot-rule { position: relative; width: 240px; height: 1px; background: rgba(230, 232, 234, 0.14); overflow: hidden; }
-      #boot-splash .boot-rule::after {
-        content: ''; position: absolute; top: 0; left: 0; width: 80px; height: 1px; background: #f2b84b;
-        animation: boot-slide 1.3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+      #boot-splash .boot-plate {
+        position: absolute; inset: 0; background: center / cover no-repeat;
+        opacity: 0; transition: opacity 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
       }
-      #boot-splash .boot-note { font-size: 12px; font-weight: 500; letter-spacing: 0.14em; margin-right: -0.14em; color: #a3a9b1; }
-      @keyframes boot-slide { from { transform: translateX(-80px); } to { transform: translateX(240px); } }
-      @media (prefers-reduced-motion: reduce) { #boot-splash .boot-rule::after { animation: none; width: 100%; opacity: 0.5; } }
+      #boot-splash .boot-plate.is-ready { opacity: 1; }
+      #boot-splash .boot-veil {
+        position: absolute; inset: 0;
+        background:
+          linear-gradient(180deg, rgba(4, 6, 9, 0.5) 0%, rgba(4, 6, 9, 0.66) 55%, rgba(4, 6, 9, 0.82) 100%),
+          radial-gradient(120% 90% at 50% 45%, rgba(4, 6, 9, 0.18) 40%, rgba(4, 6, 9, 0.66) 100%);
+      }
+      #boot-splash .boot-mark {
+        position: relative; font-size: clamp(40px, 6vw, 56px); font-weight: 200;
+        letter-spacing: 0.32em; margin-right: -0.32em; line-height: 1;
+      }
+      #boot-splash .boot-mark span { color: #f2b84b; }
+      #boot-splash .boot-progress { position: relative; display: flex; flex-direction: column; gap: 10px; width: min(320px, 72vw); }
+      #boot-splash .boot-rule { position: relative; height: 1px; background: rgba(230, 232, 234, 0.14); overflow: hidden; }
+      #boot-splash .boot-fill {
+        position: absolute; inset: 0; background: #f2b84b;
+        transform: scaleX(0); transform-origin: left center;
+        transition: transform 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      }
+      #boot-splash .boot-meta {
+        display: flex; justify-content: space-between; gap: 16px;
+        font-size: 11px; font-weight: 500; letter-spacing: 0.22em; color: #a3a9b1;
+      }
+      #boot-splash .boot-pct { color: #f2f3f5; font-variant-numeric: tabular-nums; }
+      @media (prefers-reduced-motion: reduce) {
+        #boot-splash .boot-plate, #boot-splash .boot-fill { transition: none; }
+      }
       /* Without JavaScript the splash would wait forever: the notice covers it. */
       .noscript {
         position: fixed; inset: 0; z-index: 60; box-sizing: border-box; overflow: auto; padding: 24px 16px;
@@ -106,10 +131,30 @@
       <div id="layer-overlay" class="bl-layer"></div>
       <div id="layer-dev" class="bl-layer"></div>
       <div id="boot-splash" role="status" aria-live="polite">
+        <div class="boot-plate" id="boot-plate" aria-hidden="true"></div>
+        <div class="boot-veil" aria-hidden="true"></div>
         <div class="boot-mark">__GAME_NAME_HEAD__<span>__GAME_NAME_TAIL__</span></div>
-        <div class="boot-rule"></div>
-        <div class="boot-note" id="boot-note">Preparing</div>
+        <div class="boot-progress">
+          <div class="boot-rule"><i class="boot-fill" id="boot-fill"></i></div>
+          <div class="boot-meta"><span id="boot-stage">Preparing</span><span class="boot-pct" id="boot-pct">0%</span></div>
+        </div>
       </div>
+      <script>
+        /* The splash's single request: the menu plate, page-relative like the soldier preloads
+           (a leading slash would miss when the build is served from a subfolder). It fades in
+           once it has loaded; a plate that never arrives leaves the flat dark background. */
+        (function () {
+          var plate = document.getElementById('boot-plate');
+          var img = new Image();
+          // Low priority: on a slow link the game's own scripts come first.
+          img.fetchPriority = 'low';
+          img.onload = function () {
+            plate.style.backgroundImage = 'url("' + img.src + '")';
+            plate.classList.add('is-ready');
+          };
+          img.src = 'art/menu.webp';
+        })();
+      </script>
     </div>
     <noscript>
       <div class="noscript">

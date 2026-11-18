@@ -30,6 +30,9 @@ export function createRoster(ctx, opts = {}) {
 
   function playerRow(p, you, canKick) {
     const self = p.id === you;
+    // Your own row and the host's never ellipsize their name: the LVL tag and the title chip
+    // are dropped first (the row's grid loses the level column), other players give way before them.
+    const keep = self || p.isHost;
     const cell = p.isBot ? null : pingCell();
     if (cell) pings.set(p.id, cell);
     const kick =
@@ -43,7 +46,7 @@ export function createRoster(ctx, opts = {}) {
     const ready = asks
       ? h(`span.sh-roster__ready${p.ready ? '.is-ready' : ''}`, { title: p.ready ? 'Ready' : 'Not ready', 'aria-label': p.ready ? 'Ready' : 'Not ready' }, [icon('check'), h('span', { text: 'Ready' })])
       : h('span.sh-roster__ready.is-empty');
-    return h(`div.sh-roster__row${self ? '.sh-roster__row--self' : ''}${p.isBot ? '.sh-roster__row--bot' : ''}`, null, [
+    return h(`div.sh-roster__row${self ? '.sh-roster__row--self' : ''}${p.isHost ? '.sh-roster__row--host' : ''}${p.isBot ? '.sh-roster__row--bot' : ''}`, null, [
       // The player card's background, as a short stroke at the head of the row.
       h(`span.sh-roster__strip.sh-card--${p.isBot ? 'card_basic' : p.card || 'card_basic'}`, { 'aria-hidden': 'true' }),
       h('span.sh-roster__name', null, [
@@ -51,9 +54,9 @@ export function createRoster(ctx, opts = {}) {
         p.supporter ? h('span.sh-roster__supporter', { title: 'Supports the game' }, [icon('coffee')]) : null,
         p.isHost ? h('span.sh-roster__mark', { text: 'Host' }) : null,
         self ? h('span.sh-roster__mark.sh-roster__mark--you', { text: 'You' }) : null,
-        p.title ? h('span.sh-roster__title', { text: p.title }) : null,
+        !keep && p.title ? h('span.sh-roster__title', { text: p.title }) : null,
       ]),
-      p.isBot ? h('span.sh-roster__level.sh-roster__level--bot', { text: 'Bot' }) : h('span.sh-roster__level.sh-num', null, [h('i', { text: 'Lvl' }), h('span', { text: String(Math.max(1, p.level || 1)) })]),
+      keep ? null : p.isBot ? h('span.sh-roster__level.sh-roster__level--bot', { text: 'Bot' }) : h('span.sh-roster__level.sh-num', null, [h('i', { text: 'Lvl' }), h('span', { text: String(Math.max(1, p.level || 1)) })]),
       h('span.sh-roster__kit', { text: loadoutLabel(p.loadout) }),
       cell ? cell.el : h('span.sh-ping.sh-ping--bot'),
       ready,

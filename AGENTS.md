@@ -91,6 +91,7 @@ Useful URLs on a running build:
     - Pages come through the Worker. The game's WebSocket goes straight to the tunnel through `<meta name="unkneel-server">` (`client/src/net/endpoint.js`).
     - A watchdog restarts a tunnel that stops answering.
     - The server runs with `TRUST_PROXY=1 PROXY_HOPS=2`.
+    - **The public server on port 3000 runs from its own worktree, `../unkneel-live`, pinned to `main`**, with `DATA_DIR` pointing at this checkout's `data/`. Never use port 3000 yourself, never kill node processes you did not start (stop yours by PID), and never restart the public server from your branch.
 - **UI direction, chosen by the owner:** **cinematic minimal** (concept 2 in `../unkneel-art/ui-concepts/direction-2/`).
   - Full-bleed AI key-art plates (`client/public/art/*`, `client/public/keyart/*`).
   - Thin, wide-tracked Barlow titles (weight 200/300, 28 px and up only).

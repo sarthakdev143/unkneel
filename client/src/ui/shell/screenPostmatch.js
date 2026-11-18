@@ -132,10 +132,12 @@ function rewardsPanel(ctx) {
     lastBursts = 0;
     rows = progress.lines.map((line) => {
       const value = h('span.sh-rw__linevalue.sh-num');
+      // One itemized row per source: the label and its multiplier, a dotted leader, the amount.
       const row = h(`span.sh-rw__line${line.held ? '.is-held' : ''}`, null, [
         h('span.sh-rw__linelabel', { text: line.label }),
         line.count > 1 ? h('span.sh-rw__linecount.sh-num', { text: `×${line.count}` }) : null,
         line.held ? h('span.sh-rw__heldtag', null, [icon('lock'), h('span', { text: 'Held' })]) : null,
+        h('span.sh-rw__lineleader', { 'aria-hidden': 'true' }),
         value,
       ]);
       return { row, value, t: -1 };

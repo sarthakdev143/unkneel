@@ -261,8 +261,10 @@ export function closeOpenSelect() {
 }
 
 /**
- * Custom list box: a trigger showing the value and a popup of options.
- * @param {{options: Array<{value: any, label: string, hint?: string}>, value: any, label?: string, onChange?: (value: any) => void}} opts
+ * Custom list box: a trigger showing the value and a popup of options. An option may carry a
+ * `thumb` (an image URL, e.g. a map's key-art plate): it shows beside the label in the list and
+ * beside the value in the trigger.
+ * @param {{options: Array<{value: any, label: string, hint?: string, thumb?: string}>, value: any, label?: string, onChange?: (value: any) => void}} opts
  */
 export function select(opts) {
   let options = opts.options;
@@ -271,10 +273,11 @@ export function select(opts) {
   let open = false;
   let disabled = false;
   const valueEl = h('span.bl-select__value');
+  const thumbEl = h('span.bl-select__thumb', { 'aria-hidden': 'true' });
   const caret = icon('chevron', 'bl-select__caret');
   caret.setAttribute('viewBox', '0 0 10 6');
   caret.firstChild.setAttribute('d', 'M1 1l4 4 4-4');
-  const trigger = h('button.bl-select__trigger', { type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': opts.label, data: { sound: 'click' } }, [valueEl, caret]);
+  const trigger = h('button.bl-select__trigger', { type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': opts.label, data: { sound: 'click' } }, [thumbEl, valueEl, caret]);
   const menu = h('div.bl-select__menu', { role: 'listbox', 'aria-label': opts.label });
   const el = h('div.bl-select', null, [trigger, menu]);
   /** @type {HTMLElement[]} */
@@ -287,16 +290,22 @@ export function select(opts) {
   function sync() {
     const at = options.findIndex((o) => o.value === current);
     valueEl.textContent = at >= 0 ? options[at].label : '';
+    const thumb = at >= 0 ? options[at].thumb : '';
+    thumbEl.style.backgroundImage = thumb ? `url("${thumb}")` : '';
+    thumbEl.style.display = thumb ? '' : 'none';
     items.forEach((item, i) => item.setAttribute('aria-selected', String(i === at)));
     trigger.disabled = disabled;
   }
   function build() {
-    items = options.map((o, i) =>
-      h('div.bl-select__option', { role: 'option', data: { sound: 'confirm' }, onclick: () => choose(i), onpointermove: () => { if (active !== i) { active = i; paintActive(); } } }, [
+    items = options.map((o, i) => {
+      const thumb = o.thumb ? h('span.bl-select__thumb', { 'aria-hidden': 'true' }) : null;
+      if (thumb) thumb.style.backgroundImage = `url("${o.thumb}")`;
+      return h(`div.bl-select__option${o.thumb ? '.bl-select__option--thumb' : ''}`, { role: 'option', data: { sound: 'confirm' }, onclick: () => choose(i), onpointermove: () => { if (active !== i) { active = i; paintActive(); } } }, [
+        thumb,
         h('span', { text: o.label }),
         o.hint ? h('span.bl-select__hint', { text: o.hint }) : null,
-      ]),
-    );
+      ]);
+    });
     menu.replaceChildren(...items);
     sync();
   }
