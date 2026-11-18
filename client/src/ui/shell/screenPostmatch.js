@@ -451,6 +451,7 @@ export function createPostmatchScreen(ctx, shell) {
   /** When PLAY AGAIN went out, and whether the server refused it (M1). */
   let sentAt = -Infinity;
   let refused = false;
+  let generation = 0;
   const submitAgain = createPlayAgainSender({
     commercialBreak: () => (ctx.portal?.name ? ctx.portal.commercialBreak() : null),
     onSent: () => {
@@ -479,8 +480,9 @@ export function createPostmatchScreen(ctx, shell) {
   }
 
   function send(userInitiated = false) {
+    const pressGeneration = generation;
     const name = ctx.settings.get('callsign') || ctx.game?.getPlayerName?.(ctx.game?.getLocalId?.()) || '';
-    submitAgain(userInitiated, name);
+    submitAgain(userInitiated, name, () => generation === pressGeneration);
   }
 
   function onAgain() {
@@ -643,6 +645,7 @@ export function createPostmatchScreen(ctx, shell) {
   return {
     el,
     show() {
+      generation++;
       rendered = 0;
       shownSeconds = -1;
       countTotal = POSTMATCH_MS;
@@ -680,6 +683,7 @@ export function createPostmatchScreen(ctx, shell) {
       paintAgain();
     },
     hide() {
+      generation++;
       outcome = '';
       endSlam(false);
     },
@@ -707,6 +711,7 @@ export function createPostmatchScreen(ctx, shell) {
       paintAgain();
     },
     dispose() {
+      generation++;
       clearTimeout(slamTimer);
       rewards.dispose();
       for (const off of offs) off();

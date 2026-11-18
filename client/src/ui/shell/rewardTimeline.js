@@ -313,10 +313,11 @@ export function createRequeue({ auto }) {
   return r;
 }
 
-/** Submit immediately for automatic requeues; only an explicit press may await a portal ad. */
+/** Automatic requeues submit immediately; a stale screen can cancel a delayed user submit. */
 export function createPlayAgainSender({ commercialBreak, onSent, submit }) {
-  return (userInitiated, value) => {
+  return (userInitiated, value, isCurrent) => {
     const send = () => {
+      if (isCurrent && !isCurrent()) return;
       onSent();
       submit(value);
     };
