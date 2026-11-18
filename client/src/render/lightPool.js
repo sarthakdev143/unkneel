@@ -244,8 +244,11 @@ export function createLightPool(scene, viewScene) {
       placeFlash(pick.mirror, x, y, z, colorHex, range, pick.peak);
     },
 
-    /** Live counts from QualityParams (the pool sizes themselves never change). */
-    setLimits(staticLights, dynamicLights) {
+    /**
+     * Live counts from QualityParams (the pool sizes themselves never change). `viewLite`
+     * (DETAIL.viewLite): the first-person scene drops the dynamic mirrors above the limit too.
+     */
+    setLimits(staticLights, dynamicLights, viewLite = false) {
       staticLimit = Math.max(0, Math.min(MAP_ACTIVE_LIGHTS, staticLights | 0));
       dynamicLimit = Math.max(1, Math.min(DYNAMIC_LIGHTS, dynamicLights | 0));
       for (let i = dynamicLimit; i < dynamics.length; i++) {
@@ -265,10 +268,13 @@ export function createLightPool(scene, viewScene) {
         statics[i].light.visible = on;
       }
       for (let i = 0; i < dynamics.length; i++) dynamics[i].light.visible = i < dynamicLimit;
-      // The first-person scene keeps all of its mirrors whatever the preset
-      // (unused ones sit at intensity 0): it stays above the lite threshold,
-      // so the weapon in hand always gets its full finish. It covers a large
-      // part of the screen, but only one object's worth of draw calls.
+      // The first-person scene keeps all of its mirrors (unused ones sit at
+      // intensity 0): it stays above the lite threshold, so the weapon in hand
+      // gets its full finish. It covers a large part of the screen, but only
+      // one object's worth of draw calls. With `viewLite` it keeps the preset's
+      // counts instead (low: 1 static + 1 dynamic mirror, the lite path).
+      for (let i = 0; i < dynamics.length; i++) dynamics[i].mirror.visible = !viewLite || i < dynamicLimit;
+      for (let i = 0; i < viewStatics.length; i++) viewStatics[i].visible = !viewLite || i < staticLimit;
       rankIn = 0;
     },
 

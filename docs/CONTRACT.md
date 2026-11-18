@@ -4377,7 +4377,7 @@ software renderers and unknown GPUs → `low`, integrated → `medium`, else `hi
 | `anisotropy` | 2 | 4 | 8 | 16 |
 | `particleScale` | 0.4 | 0.7 | 1.0 | 1.3 |
 | `decalMax` | 64 | 128 | 256 | 512 |
-| `staticLights` | 2 | 4 | 6 | 6 |
+| `staticLights` | 1 | 4 | 6 | 6 |
 | `dynamicLights` | 1 | 2 | 3 | 3 |
 | `aoBakeSamples` | 8 | 12 | 16 | 24 |
 
@@ -4389,8 +4389,14 @@ removed `PCFSoftShadowMap`, which now only warns and falls back; frustum ≈ 70 
 (+ screenFx, vignette, grain, CA) → AA → output. The world holds 1 sun + a pool of 6 static + 3
 dynamic spot lights; the light count changes only with the preset (`lights.setLimits` hides the
 slots above `staticLights` + `dynamicLights`, unused visible ones sit at intensity 0), so shaders
-never recompile mid-match. Low has 2 static + 1 dynamic = 3 spot lights, under the lite-path
-threshold of 4 (`render/shaderPatches.js`); the first-person scene always keeps its 5 mirrors. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`quality`), `RESIZE`.
+never recompile mid-match. Low has 1 static + 1 dynamic = 2 spot lights, under the lite-path
+threshold of 4 (`render/shaderPatches.js`: one shadow tap, and the finishes' lite path). The
+first-person scene keeps its 5 mirrors on every preset but `low`, where it keeps only the
+preset's counts (1 static mirror, 1 dynamic), so it
+takes the lite path too. On `low` the engine also draws opaque objects nearest first
+(`renderer.setOpaqueSort`: render order, then distance, before material), so the depth test
+rejects hidden pixels before they are shaded; the environment draws the opaque backdrop at render
+order 1000 (after every other opaque object, before the sky dome) on every preset. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`quality`), `RESIZE`.
 
 - **Canvas.** The renderer is created on `ctx.dom.canvas` (`#gl`, laid out by
   `shared/ui/layers.css`) and sized with `renderer.setSize(width, height, false)` (never writes

@@ -93,6 +93,8 @@ const EXPERIMENTS = {
   base: '',
   // Render scale: the same frames at fewer pixels.
   scale90: `c.debug.exec('engine.scale', 0.9)`,
+  scale85: `c.debug.exec('engine.scale', 0.85)`,
+  scale80: `c.debug.exec('engine.scale', 0.8)`,
   scale75: `c.debug.exec('engine.scale', 0.75)`,
   scale60: `c.debug.exec('engine.scale', 0.6)`,
   scale50: `c.debug.exec('engine.scale', 0.5)`,
@@ -109,6 +111,14 @@ const EXPERIMENTS = {
   notransparent: `e.scene.traverse((o) => { const m = o.material; if (m && !Array.isArray(m) && m.transparent) o.visible = false; })`,
   nowater: `e.scene.traverse((o) => { if (o.name === 'water') o.visible = false; })`,
   nobackdrop: `e.scene.traverse((o) => { if (o.name && o.name.startsWith('backdrop')) o.visible = false; })`,
+  noplumes: `e.scene.traverse((o) => { if (o.name === 'backdrop:plumes') o.visible = false; })`,
+  nocards: `e.scene.traverse((o) => { if (o.name === 'backdrop:cards') o.visible = false; })`,
+  noterrain: `e.scene.traverse((o) => { if (o.name === 'backdrop:terrain') o.visible = false; })`,
+  nosets: `e.scene.traverse((o) => { if (o.name && o.name.startsWith('backdrop:set')) o.visible = false; })`,
+  // The opaque backdrop drawn after the world (early depth rejects what walls hide), as the sky dome is.
+  backlate: `e.scene.traverse((o) => { if (o.isMesh && o.name && o.name.startsWith('backdrop:') && o.name !== 'backdrop:plumes') o.renderOrder = 1000; })`,
+  // Opaque objects front to back by distance before material (less overdraw, more state changes).
+  f2b: `e.renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id)`,
   nosky: `e.scene.traverse((o) => { if (o.isMesh && o.name && /sky/i.test(o.name)) o.visible = false; })`,
   // The first-person layer (arms and weapon).
   noview: `e.viewScene.traverse((o) => { if (o.isMesh) o.visible = false; })`,

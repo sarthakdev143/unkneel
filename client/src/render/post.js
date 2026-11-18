@@ -133,7 +133,7 @@ export function createPost(renderer) {
   /** @type {Map<string, THREE.ShaderMaterial>} */
   const finalMaterials = new Map();
   let smaa = null;
-  let cfg = { ao: false, bloom: false, smaa: false, grain: false, bloomMips: 0, aoSlices: 2, aoSteps: 4 };
+  let cfg = { ao: false, bloom: false, smaa: false, fxaa: true, grain: false, bloomMips: 0, aoSlices: 2, aoSteps: 4 };
   let finalMaterial = null;
   let aoMaterial = null;
   let debugView = 0;
@@ -149,11 +149,13 @@ export function createPost(renderer) {
   }
 
   function getFinalMaterial(c) {
-    const key = `${c.smaa ? 's' : 'f'}${c.ao ? 'a' : '-'}${c.bloom ? 'b' : '-'}${c.grain ? 'g' : '-'}`;
+    // FXAA unless SMAA runs after this pass or the preset turns it off (DETAIL.fxaa false).
+    const fxaa = !c.smaa && c.fxaa !== false;
+    const key = `${c.smaa ? 's' : fxaa ? 'f' : 'n'}${c.ao ? 'a' : '-'}${c.bloom ? 'b' : '-'}${c.grain ? 'g' : '-'}`;
     let m = finalMaterials.get(key);
     if (!m) {
       const defines = {};
-      if (!c.smaa) defines.AA_FXAA = '';
+      if (fxaa) defines.AA_FXAA = '';
       if (c.ao) defines.USE_AO = '';
       if (c.bloom) defines.USE_BLOOM = '';
       if (c.grain) defines.USE_GRAIN = '';
@@ -221,6 +223,7 @@ export function createPost(renderer) {
         ao: hdr && !!params.ao && detail.aoSlices > 0,
         bloom: hdr && !!params.bloom && detail.bloomMips > 0,
         smaa: params.aa === 'smaa',
+        fxaa: params.aa === 'fxaa' && detail.fxaa !== false,
         grain: !!params.grain,
         bloomMips: Math.min(MAX_BLOOM_MIPS, Math.max(2, detail.bloomMips | 0)),
         aoSlices: Math.max(1, detail.aoSlices | 0),
@@ -250,7 +253,11 @@ export function createPost(renderer) {
      */
     precompile() {
       const toTarget = [aoBlurMaterial, downMaterial, upMaterial];
-      const toScreen = [getFinalMaterial({ smaa: false, ao: false, bloom: false, grain: false }), getFinalMaterial({ smaa: false, ao: false, bloom: true, grain: true })];
+      const toScreen = [
+        getFinalMaterial({ smaa: false, ao: false, bloom: false, grain: false }),
+        getFinalMaterial({ smaa: false, fxaa: false, ao: false, bloom: false, grain: false }),
+        getFinalMaterial({ smaa: false, ao: false, bloom: true, grain: true }),
+      ];
       if (hdr) {
         toTarget.push(getAoMaterial(2, 4), getAoMaterial(3, 5), getFinalMaterial({ smaa: true, ao: true, bloom: true, grain: true }));
       }
@@ -335,7 +342,7 @@ export function createPost(renderer) {
       if (cfg.ao) passes.push(`gtao ${cfg.aoSlices}x${cfg.aoSteps} @1/2`, 'ao-blur x2 @1/2');
       if (cfg.bloom) passes.push(`bloom ${cfg.bloomMips} down + ${cfg.bloomMips - 1} up`);
       const sharp = u.uSharpen.value;
-      passes.push(`final${cfg.smaa ? '' : '+fxaa'}${sharp > 0 ? '+sharpen' : ''}${cfg.ao ? '+ao' : ''}${cfg.bloom ? '+bloom' : ''}${cfg.grain ? '+grain+ca' : ''}`);
+      passes.push(`final${cfg.fxaa ? '+fxaa' : ''}${sharp > 0 ? '+sharpen' : ''}${cfg.ao ? '+ao' : ''}${cfg.bloom ? '+bloom' : ''}${cfg.grain ? '+grain+ca' : ''}`);
       if (cfg.smaa) passes.push('smaa x3');
       return { hdr, width: size.x, height: size.y, passes, sharpen: Math.round(sharp * 100) / 100 };
     },

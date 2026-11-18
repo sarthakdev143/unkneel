@@ -8,9 +8,10 @@ const preset = (p) => Object.freeze(p);
 
 /** @type {Readonly<Record<'low'|'medium'|'high'|'ultra', Readonly<QualityParams>>>} */
 export const QUALITY = Object.freeze({
-  // low keeps two static + one dynamic light in the world: 3 spot lights or
+  // low keeps one static + one dynamic light in the world (each lamp in range cost 0.5-1.1 ms of an
+  // HD 4000 frame at 1366x768, docs/PERF-GPU.md): 3 spot lights or
   // fewer switch every world shader to its lite path (shaderPatches.js, materials/shader.js).
-  low: preset({ pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 2, dynamicLights: 1, aoBakeSamples: 8 }),
+  low: preset({ pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 }),
   medium: preset({ pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 }),
   high: preset({ pixelRatioMax: 1.5, shadowMapSize: 2048, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 8, particleScale: 1.0, decalMax: 256, staticLights: 6, dynamicLights: 3, aoBakeSamples: 16 }),
   ultra: preset({ pixelRatioMax: 2.0, shadowMapSize: 4096, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 16, particleScale: 1.3, decalMax: 512, staticLights: 6, dynamicLights: 3, aoBakeSamples: 24 }),
@@ -31,10 +32,17 @@ export const DETAIL = Object.freeze({
   // lensDepthFirst: the preset may draw the lens's occluders depth-only before its picture (scopeLens.js;
   // per GPU, lensDepthFirst() below). It halves the lens's fill at full resolution; at 0.6 the fill is
   // small and the extra draws are not worth it.
-  low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 3, shadowSoftness: 1.0, lensScale: 0.6, lensDepthFirst: false }),
-  medium: preset({ bloomMips: 4, aoSlices: 0, aoSteps: 0, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 0.6, lensDepthFirst: false }),
-  high: preset({ bloomMips: 5, aoSlices: 2, aoSteps: 4, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 1, lensDepthFirst: true }),
-  ultra: preset({ bloomMips: 6, aoSlices: 3, aoSteps: 5, shadowEvery: 1, shadowSoftness: 1.0, lensScale: 1, lensDepthFirst: true }),
+  // viewLite (low; measured on an HD 4000 at 1366x768, docs/PERF-GPU.md): the first-person layer
+  // keeps only the preset's light counts in its mirrors, so it takes the lite shader path too
+  // (0.4-0.5 ms). frontToBack (low): opaque objects are drawn nearest first instead of grouped by
+  // material, so the depth test rejects hidden pixels before they are shaded (0.6-2.6 ms of GPU
+  // for 1-4 ms more CPU from the extra state changes: the trade a fill-bound GPU wants). fxaa:
+  // false skips FXAA in the final pass (about 0.7 ms there; kept on every preset, the switch is for
+  // A/B runs: `engine.tune fxaa false`).
+  low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 3, shadowSoftness: 1.0, lensScale: 0.6, lensDepthFirst: false, viewLite: true, frontToBack: true, fxaa: true }),
+  medium: preset({ bloomMips: 4, aoSlices: 0, aoSteps: 0, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 0.6, lensDepthFirst: false, viewLite: false, frontToBack: false, fxaa: true }),
+  high: preset({ bloomMips: 5, aoSlices: 2, aoSteps: 4, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 1, lensDepthFirst: true, viewLite: false, frontToBack: false, fxaa: true }),
+  ultra: preset({ bloomMips: 6, aoSlices: 3, aoSteps: 5, shadowEvery: 1, shadowSoftness: 1.0, lensScale: 1, lensDepthFirst: true, viewLite: false, frontToBack: false, fxaa: true }),
 });
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/;
