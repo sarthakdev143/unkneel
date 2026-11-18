@@ -648,6 +648,70 @@ test('death blend: every joint leaves the living pose along the slerp to the fal
   }
 });
 
+// The leg pole is the keyed knee. Around the blend crossover that knee can sit almost on the
+// thigh-foot line, and the hint's sign flips: the solved knee (still bent by tens of centimetres)
+// swaps sides for a frame or two and snaps back. Body forward is model -Z (the rig faces -Z).
+// A real reversal straightens the knee; a pole flip keeps a long offset and only changes sign.
+test('death blend: the knee bend keeps its side through the crossover', () => {
+  const s = createSoldier(env, { team: TEAM.BRAVO, weaponId: 'kr7' });
+  const view = makeView({ yaw: 0.2, flags: BASE | PFLAG.CROUCHED });
+  run(s, view, 36 * DT);
+  let seed = 3;
+  const rng = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const random = Math.random;
+  Math.random = rng;
+  try {
+    // The shot comes from the front-left, so the pre-roll that picks a side is skipped and the
+    // fall's own perturbation (seeded below) puts the keyed left knee on the thigh-foot line.
+    s.animator.die(-1, 1, false, { variant: 'back', mirror: true });
+  } finally {
+    Math.random = random;
+  }
+  s.animator.setGround(0, 0);
+  const hip = new THREE.Vector3();
+  const knee = new THREE.Vector3();
+  const foot = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+  const off = new THREE.Vector3();
+  const inv = new THREE.Quaternion();
+  const fwd = new THREE.Vector3(0, 0, -1);
+  const legs = [
+    [B.THIGH_L, B.SHIN_L, B.FOOT_L, 'left'],
+    [B.THIGH_R, B.SHIN_R, B.FOOT_R, 'right'],
+  ];
+  const prev = [0, 0];
+  const prevMag = [0, 0];
+  let bent = 0;
+  const frames = Math.round((DEATH_BLEND + 0.05) / DT);
+  for (let f = 0; f < frames; f++) {
+    run(s, view, DT);
+    inv.copy(s.object.quaternion).invert();
+    for (let i = 0; i < legs.length; i++) {
+      const [thigh, shin, ankle, name] = legs[i];
+      s.bones[thigh].getWorldPosition(hip);
+      s.bones[shin].getWorldPosition(knee);
+      s.bones[ankle].getWorldPosition(foot);
+      hip.applyQuaternion(inv);
+      knee.applyQuaternion(inv);
+      foot.applyQuaternion(inv);
+      axis.subVectors(foot, hip);
+      const al = axis.lengthSq() || 1;
+      const t = off.subVectors(knee, hip).dot(axis) / al;
+      off.copy(knee).sub(hip).addScaledVector(axis, -t);
+      const mag = off.length();
+      const sign = Math.sign(off.dot(fwd));
+      if (mag > 0.08) bent++;
+      if (prev[i] !== 0 && sign !== 0 && sign !== prev[i] && mag > 0.05 && prevMag[i] > 0.05) {
+        assert.fail(`${name} knee flips bend side at t=${s.animator.death.t.toFixed(3)} (offset ${(mag * 100).toFixed(1)} cm)`);
+      }
+      prev[i] = sign;
+      prevMag[i] = mag;
+    }
+  }
+  assert.ok(bent > 10, 'the knees were bent, so the sign check had something to hold');
+  s.dispose();
+});
+
 test('a soldier that appears crouched and still is already down on one knee', () => {
   const s = createSoldier(env, { team: TEAM.BRAVO, weaponId: 'kr7' });
   const view = makeView({ flags: BASE | PFLAG.CROUCHED });
