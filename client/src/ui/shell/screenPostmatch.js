@@ -15,6 +15,7 @@ import { h, icon, setText, setClass } from './dom.js';
 import { button } from './controls.js';
 import { kicker } from './frame.js';
 import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, formatXp, unlockState, nextUnlock, OUTCOME_PLATES } from './model.js';
+import { createLivingPlate, PLATE_LOOPS } from './livingPlate.js';
 import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, createPlayAgainSender, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
 import { xpBar, unlockTile, nextChip } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
@@ -274,8 +275,11 @@ export function createPostmatchScreen(ctx, shell) {
   const plateImg = h('div.sh-post__plateimg');
   const plate = h('div.sh-post__plate', { 'aria-hidden': 'true' }, [plateImg, h('div.sh-post__scrim')]);
   let plateFor = '';
+  // Victory and defeat come alive (livingPlate.js); a draw keeps its greyed still.
+  const living = createLivingPlate(plateImg);
   function setPlate(result) {
     const src = OUTCOME_PLATES[result] || OUTCOME_PLATES.draw;
+    living.set(result === 'victory' || result === 'defeat' ? PLATE_LOOPS[src] || null : null);
     if (src === plateFor) return;
     plateFor = src;
     plateImg.classList.remove('is-ready');
@@ -634,6 +638,7 @@ export function createPostmatchScreen(ctx, shell) {
     el,
     show() {
       generation++;
+      living.setActive(true);
       rendered = 0;
       shownSeconds = -1;
       countTotal = POSTMATCH_MS;
@@ -670,6 +675,7 @@ export function createPostmatchScreen(ctx, shell) {
     },
     hide() {
       generation++;
+      living.setActive(false);
       outcome = '';
       endSlam(false);
     },
@@ -699,6 +705,7 @@ export function createPostmatchScreen(ctx, shell) {
     dispose() {
       generation++;
       clearTimeout(slamTimer);
+      living.dispose();
       rewards.dispose();
       for (const off of offs) off();
     },

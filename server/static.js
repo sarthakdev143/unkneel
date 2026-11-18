@@ -61,6 +61,8 @@ const MIME = {
   '.webm': 'audio/webm',
   '.flac': 'audio/flac',
   '.wav': 'audio/wav',
+  // living plate loops (client/public/art/loops)
+  '.mp4': 'video/mp4',
 };
 
 /**

@@ -15,6 +15,7 @@ import { textField } from './controls.js';
 import { hint } from './frame.js';
 import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, accessLine, timeLeftLabel, nextUnlock, callsignForRoom, callsignEditInvalid } from './model.js';
 import { armClick } from './menuNav.js';
+import { createLivingPlate, PLATE_LOOPS } from './livingPlate.js';
 import { createMenuJoinFeedback } from './menuJoin.js';
 import { CALLSIGN_HELP, REFRESH_HINT } from './copy.js';
 import { challengeCard, nextChip, xpBar, streakFlame } from './progressKit.js';
@@ -259,6 +260,9 @@ export function createMenuScreen(ctx, shell) {
     }),
   );
   const backdrop = h('div.sh-menu__backdrop', { 'aria-hidden': 'true' }, [art, embers, h('div.sh-menu__shade')]);
+  // The plate comes alive: its loop fades in over the still while the menu shows (livingPlate.js).
+  const living = createLivingPlate(art);
+  living.set(PLATE_LOOPS['art/menu.webp']);
 
   function netView() {
     const net = ctx.net;
@@ -471,6 +475,7 @@ export function createMenuScreen(ctx, shell) {
     el,
     show() {
       menuShown = true;
+      living.setActive(true);
       checkRefresh();
       pendingUntil = 0;
       const saved = ctx.settings.get('callsign') || '';
@@ -485,6 +490,7 @@ export function createMenuScreen(ctx, shell) {
     },
     hide() {
       menuShown = false;
+      living.setActive(false);
     },
     update() {
       syncEnabled(false);
@@ -497,6 +503,7 @@ export function createMenuScreen(ctx, shell) {
     },
     dispose() {
       for (const off of offs) off();
+      living.dispose();
       unmountGoogle?.();
     },
   };
