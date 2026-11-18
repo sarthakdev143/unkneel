@@ -461,7 +461,7 @@ export function createWiring(deps) {
     player.flat(sting(BIG_MEDALS.has(ev.id) ? 'medal_big' : 'medal'), 1, 1, delay);
   });
   on(EV.SCORE_POPUP, (ev) => {
-    if (ev.label === 'ASSIST') player.flat(sting('score'));
+    if (ev.label === 'ASSIST' || ev.label === 'KILL CONFIRMED' || ev.label === 'KILL DENIED') player.flat(sting('score'));
   });
   on(EV.SWEEP, (ev) => player.flat(sting(ev.friendly ? 'sweep' : 'sweep_enemy')));
   on(EV.ANNOUNCE, (ev) => {

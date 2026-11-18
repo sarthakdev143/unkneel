@@ -63,6 +63,8 @@ export function createMatchPlayer(match, roomPlayer) {
     damageLogHead: 0,
     score: { id: roomPlayer.id, kills: 0, deaths: 0, assists: 0, score: 0, ping: 0, streak: 0 },
     headshots: 0,
+    confirms: 0,
+    denies: 0,
     bestStreak: 0,
     firingUntil: 0,
     lastKillAt: -1e9,

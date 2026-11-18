@@ -22,7 +22,8 @@ import { createJob, createScheduler } from './scheduler.js';
 import { createSurfaceStore, makeDataTexture, textureBytes } from './library.js';
 import { createFinishStore, FINISH_IDS } from './finishes.js';
 import { LibraryMaterial } from './shader.js';
-import { camoSpec } from '../../../shared/progression.js';
+import { camoSpec, CAMO_PATTERN_KINDS } from '../../../shared/progression.js';
+import { camoBake, retainCamoBakes, releaseCamoBakes } from './camo.js';
 
 const MACRO_SIZE = 256;
 /** A generation job usually takes about this many scheduler steps; only used to shape progress. */
@@ -52,6 +53,7 @@ function mixHex(a, b, t) {
  *   the quality values used when no engine is present
  */
 export function createMaterials(options = {}) {
+  retainCamoBakes();
   /** @type {any} */
   let ctx = null;
   /** @type {Map<string, THREE.Material>} */
@@ -93,7 +95,9 @@ export function createMaterials(options = {}) {
   const macroUniform = { value: null };
 
   const surfaces = createSurfaceStore({ textureSize, anisotropy, pool, report, loaders: options.loaders });
-  const finishes = createFinishStore({ textureSize, anisotropy, pool, report, swayUniforms });
+  /** True while the active preset is `low`: camo finishes sample a bake instead of the procedural shader. */
+  let camoLow = false;
+  const finishes = createFinishStore({ textureSize, anisotropy, pool, report, swayUniforms, camoLite: () => camoLow });
 
   /** Four independent low-frequency noises (RGBA), sampled in world space by `world` materials. */
   function macro() {
@@ -173,6 +177,7 @@ export function createMaterials(options = {}) {
       report('materials', new Error(`unknown finish "${finishId}", using paint`));
     }
     mat = finishes.create(finishId, opts);
+    if (mat.blUniforms?.blCamoMap) uploadTexture(mat.blUniforms.blCamoMap.value);
     if (scheduler.idle()) pool.clear();
     cache.set(key, mat);
     return mat;
@@ -245,6 +250,56 @@ export function createMaterials(options = {}) {
     if (scheduler.idle()) pool.clear();
   }
 
+  function uploadTexture(tex) {
+    const renderer = ctx?.engine?.renderer;
+    if (!renderer || typeof renderer.initTexture !== 'function' || !tex) return;
+    try {
+      renderer.initTexture(tex);
+    } catch {
+      // The first draw uploads it instead.
+    }
+  }
+
+  /** Point a camo material at its kind's bake. Shared, so a second call leaves the uniform in place. */
+  function attachCamoBake(mat) {
+    if (!mat?.blFeatures?.camo || mat.blUniforms?.blCamoMap) return;
+    const pattern = CAMO_PATTERN_KINDS[mat.blFeatures.camo - 1];
+    if (!pattern) return;
+    const tex = camoBake(pattern);
+    mat.blUniforms.blCamoMap = { value: tex };
+    uploadTexture(tex);
+  }
+
+  /**
+   * Swap every cached camo material between the procedural shader and the bake.
+   * The material object stays (CONTRACT 9.5); three recompiles because the program key changed.
+   */
+  function applyCamoPreset(preset) {
+    const low = preset === 'low';
+    if (low === camoLow) return;
+    camoLow = low;
+    for (const mat of cache.values()) {
+      const features = mat.blFeatures;
+      if (!features?.camo || !features.triplanar) continue;
+      if (low) attachCamoBake(mat);
+      features.camoLite = low;
+      mat.needsUpdate = true;
+    }
+  }
+
+  function readPreset() {
+    try {
+      return ctx?.engine?.getQuality?.()?.preset || 'high';
+    } catch {
+      return 'high';
+    }
+  }
+
+  function onQuality(payload) {
+    applyAnisotropy();
+    applyCamoPreset(typeof payload?.preset === 'string' ? payload.preset : readPreset());
+  }
+
   function applyAnisotropy() {
     const value = anisotropy();
     const touch = (tex) => {
@@ -285,7 +340,8 @@ export function createMaterials(options = {}) {
       }
       // Every surface module is tiny; loading them all here keeps getMaterial() synchronous.
       await surfaces.loadDefs();
-      if (ctx?.events?.on) subscriptions.push(ctx.events.on(EV.QUALITY_CHANGED, applyAnisotropy));
+      camoLow = readPreset() === 'low';
+      if (ctx?.events?.on) subscriptions.push(ctx.events.on(EV.QUALITY_CHANGED, onQuality));
       ctx?.debug?.registerCommand?.('materials.stats', stats);
     },
     getMaterial,
@@ -319,6 +375,8 @@ export function createMaterials(options = {}) {
       finishes.dispose();
       if (macroTexture) macroTexture.dispose();
       macroTexture = null;
+      releaseCamoBakes();
+      camoLow = false;
       macroUniform.value = null;
       pool.clear();
     },

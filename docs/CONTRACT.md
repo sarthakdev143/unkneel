@@ -379,7 +379,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'|'gungame'} ModeId */
+/** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
 /** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
@@ -1050,6 +1050,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {[number, number]} teamScores  [ALPHA, BRAVO]
  * @property {ScoreRow[]} scores
  * @property {SweepInfo[]} sweeps
+ * @property {Array<{id:number, x:number, y:number, z:number, team:number}>} tags  dog tags on the ground when the message is sent; empty outside Kill Confirmed
  */
 /**
  * @typedef {Object} ResultRow  final scoreboard row (self-contained: survives players leaving)
@@ -1288,7 +1289,31 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} rung  1-based ladder rung after the change
  * @property {boolean} up
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent) & EventStamp} GameEvent */
+/**
+ * A Kill Confirmed dog tag dropped where a player died.
+ * @typedef {Object} TagEvent
+ * @property {'tag'} type
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {TeamId} team  the victim's team
+ */
+/**
+ * Somebody took a dog tag. `confirm` scores the killer's team; a deny does not.
+ * @typedef {Object} TagTakeEvent
+ * @property {'tagtake'} type
+ * @property {number} id
+ * @property {number} by  the player who took it
+ * @property {boolean} confirm
+ */
+/**
+ * A dog tag expired, or its owner left the match.
+ * @typedef {Object} TagEndEvent
+ * @property {'tagend'} type
+ * @property {number} id
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1516,7 +1541,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  */
 /**
  * The only view of a match a bot brain may use (CONTRACT 6.6). Arrays returned
- * by players(), projectiles(), smokes(), heard() are reused: never retain them.
+ * by players(), projectiles(), smokes(), heard(), tags() are reused: never retain them.
  * @typedef {Object} BotMatchApi
  * @property {import('./sim/world.js').CollisionWorld} world
  * @property {MapDef} mapDef
@@ -1533,6 +1558,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {(id: number) => HeardSound[]} heard   drained on call
  * @property {() => Array<{id:number, kind:number, x:number, y:number, z:number, vx:number, vy:number, vz:number, owner:number, team:number, fuseLeft:number}>} projectiles
  * @property {() => SmokeState[]} smokes
+ * @property {() => Array<{id:number, x:number, y:number, z:number, team:number, victim:number}>} tags  dog tags; empty outside Kill Confirmed
  * @property {(id: number) => number} flashedUntil  server ms
  * @property {(team: number) => Spawn[]} spawns     0 = FFA list
  * @property {() => number} random                  match-seeded [0, 1)
@@ -1551,6 +1577,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} shots      trigger pulls
  * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
  * @property {Record<CauseId, number>} killsBy  kills per cause
+ * @property {number} confirms   Kill Confirmed tags taken from the enemy
+ * @property {number} denies     Kill Confirmed tags denied for a teammate
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
  * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day, challenges or lean count, except in its first 3 counted matches (A4); never counts for referrals
@@ -1558,7 +1586,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'confirms'|'denies'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp
@@ -1695,7 +1723,9 @@ fixed address and names the tunnel so play skips the Worker hop.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **8**: the Gun Game `rung` event,
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **9**: Kill Confirmed dog tags,
+  `tag` code 13 (`id`, `x`, `y`, `z`, `team`), `tagtake` code 14 (`id`, `by`, `confirm`), `tagend`
+  code 15 (`id`); `matchStart` also carries `match.tags`, the tags still on the ground (`id`, `x`, `y`, `z`, `team`; an empty list outside Kill Confirmed); 8 was the Gun Game `rung` event,
   code 12, fields `id`, `rung`, `up`; 7 was lean (`lean` in `self`
   after `crouchT`, `BUTTON.LEAN_LEFT` / `LEAN_RIGHT`, and `round(lean × 100)` as the 10th element
   of each `players` row); 6 was accounts, i.e. `hello.guest`, `welcome.accounts` / `guestToken`,
@@ -1905,6 +1935,9 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `streak` | 10 | `id:i` `count:i` `team:i` `sweepUntil:i` |
 | `bounce` | 11 | `projId:i` `kind:i` `x:p` `y:p` `z:p` `speed:d` `surface:i` |
 | `rung` | 12 | `id:i` `rung:i` `up:b` |
+| `tag` | 13 | `id:i` `x:p` `y:p` `z:p` `team:i` |
+| `tagtake` | 14 | `id:i` `by:i` `confirm:b` |
+| `tagend` | 15 | `id:i` |
 
 ### 4.6 `shared/protocol.js` API
 
@@ -2733,14 +2766,14 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
 | `server/entitlements.js` | `leanAllowed(roomPlayer) -> boolean` (peek & fire access: true only when the installed policy answers exactly `true`; a policy that throws or answers anything else locks the lean and never breaks the tick), `setLeanPolicy(policy \| null)` (the accounts batch installs one; `null` restores the default, which allows everyone) |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (LOS to head) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
-| `server/modes/tdm.js`, `server/modes/ffa.js`, `server/modes/gungame.js` | `export const tdm` / `export const ffa` / `export const gungame` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause) (two `MatchPlayer`s; updates `match.teamScores`; `cause` is the kill's cause id, which only Gun Game reads), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. Gun Game adds `armSpawn(player)` (after `resetForSpawn`, both gun slots become the ladder weapon, reserve `GUN_GAME_RESERVE`, tactical count 0, lethal count 0; the knife rung draws `KNIFE_SLOT`) and `clampSlot(player)` (the only slot that rung allows; `runCmd` applies it before the sim). A kill promotes one rung and equips it at once, without a respawn. A `knife` cause also demotes the victim one rung, never below 1, and emits no demotion when they are already on 1; the lower gun is equipped on the next spawn. A `knife` kill while already on the last rung sets `gunWin` and does not promote; any other cause on that rung does neither. `getWinner` ends on that kill (`reason: 'score'`) or on time (`reason: 'time'`): highest rung, then kills; a shared rung and kill count, or nobody off rung 1, is a draw. The score limit does not end it. `teamScores[0]` stays the leader's kill count. The lobby loadout is stored but ignored, and `setLoadout` during the match returns `NOT_ALLOWED`. |
+| `server/modes/tdm.js`, `server/modes/ffa.js`, `server/modes/gungame.js`, `server/modes/killconfirmed.js` | `export const tdm` / `export const ffa` / `export const gungame` / `export const killconfirmed` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause) (two `MatchPlayer`s; updates `match.teamScores`; `cause` is the kill's cause id, which only Gun Game reads), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. Gun Game adds `armSpawn(player)` (after `resetForSpawn`, both gun slots become the ladder weapon, reserve `GUN_GAME_RESERVE`, tactical count 0, lethal count 0; the knife rung draws `KNIFE_SLOT`) and `clampSlot(player)` (the only slot that rung allows; `runCmd` applies it before the sim). A kill promotes one rung and equips it at once, without a respawn. A `knife` cause also demotes the victim one rung, never below 1, and emits no demotion when they are already on 1; the lower gun is equipped on the next spawn. A `knife` kill while already on the last rung sets `gunWin` and does not promote; any other cause on that rung does neither. `getWinner` ends on that kill (`reason: 'score'`) or on time (`reason: 'time'`): highest rung, then kills; a shared rung and kill count, or nobody off rung 1, is a draw. The score limit does not end it. `teamScores[0]` stays the leader's kill count. The lobby loadout is stored but ignored, and `setLoadout` during the match returns `NOT_ALLOWED`. Kill Confirmed (`id: 'killconfirmed'`, `hasTeams: true`) scores confirms, not kills: `onKill` does nothing. `onDeath(match, killer, victim)` drops a server-owned dog tag at the death position, including a fall, a world kill, or a suicide, and emits `tag`. When the body is on the ground the tag sits `TAG_LIFT` (0.55 m) above the feet, so a death on the edge of a ledge stays on that ledge instead of falling through the gap under the body's centre. When the body is airborne, the height is the floor under that point (`world.groundAt`, the ray starting 0.3 m above the feet) plus `TAG_LIFT`; when the ray hits nothing, the height is the death height plus `TAG_LIFT`. `step(match)` runs only while `phase === LIVE`, after projectiles: a living player other than the victim within `TAG_RADIUS` (1.2 m) of the tag centre, measured in 3D from a body point 0.9 m above the feet, takes it. The lowest id in range wins, and one tag is taken once. An enemy confirms it: the killer's team (or the collector's team when the killer had no opposing team) scores +1, `confirms` += 1 and the personal score gains `SCORE.CONFIRM` (100). A teammate denies it: no team score, `denies` += 1 and `SCORE.DENY` (50). Either take emits `tagtake`. Tags older than `TAG_LIFE_MS` (30 s) emit `tagend` and go. `onRosterChange` does the same at once for a tag whose victim has left. `getWinner` is the TDM rule on those confirm scores: first to the score limit (25 / 50 / 75), or the higher score at the time limit; a tie at time is a draw. The deciding confirm is noticed on the next tick, because step 2 runs `getWinner` before `mode.step`. |
 
 Room rules: max `MAX_PLAYERS` (12) including bots. Bot roster target =
 `min(settings.botCount, MAX_PLAYERS - humans)`; `syncBots()` adds / removes bots to hit it after
 every join, leave, settings change (also mid-match: a joining human evicts a bot, a leaving human
 is back-filled). Bots take names from `BOT_NAMES` of the bots module loaded at boot (so lobby
 bots have real callsigns from the first `roomState`; fallback `"Unit 7"` style only when the
-module failed to load), a loadout from `botLoadout(id)`, and in TDM always join the smaller team.
+module failed to load), a loadout from `botLoadout(id)`, and in a team mode (TDM or Kill Confirmed) always join the smaller team.
 Human team default: the smaller team (ties → ALPHA), counting only the players on the field: those sitting the running match out (`sittingOut`) do not count. The map id of a room is validated against
 `availableMapIds()` (4.2).
 
@@ -2756,13 +2789,14 @@ class Match {
   players;                  // Map<id, MatchPlayer>
   projectiles; smokes;      // arrays
   teamScores;               // [alpha, bravo]
+  tags; nextTagId;          // dog tags in Kill Confirmed (else tags is null); ids start at 1
   // lifecycle
   step(time)                // one tick at server time `time` (order in 6.3); called only by RoomManager.pump
   addPlayer(roomPlayer)     // human or bot; humans get an entity only after onLoaded
   removePlayer(id)
   onInput(id, cmds) -> boolean   // pushCmds(player.cmdQueue, cmds); false = sequence gap (the caller counts a rate-limit violation)
   onLoaded(id) -> boolean   // gives the player its body; false = nothing changed (not in this match, e.g. sitting it out, or already loaded): the room re-sends roomState only on true
-  getInfo() -> MatchInfo    // includes mapHash = mapDef.hash and serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one)
+  getInfo() -> MatchInfo    // includes mapHash = mapDef.hash, serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one), and tags (a copy of the live dog tags as id, x, y, z, team; an empty list outside Kill Confirmed)
   emit(ev: GameEvent)       // stamp ev.tick = this.tick, append to this snapshot interval's event list, forward to bot brains
   random() -> number        // mulberry32(seed)
   dispose()
@@ -2777,7 +2811,7 @@ class Match {
 `MatchPlayer`: `{ id, room (the Room's player record: name, team, isBot, loadout, conn),
 state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQueue.js`: waiting cmds,
 `lastQueuedSeq`, `credit`, `starveTicks`), lastCmd, brain, respawnAt, lastDamageAt,
-damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, bestStreak, firingUntil,
+damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, confirms, denies, bestStreak, firingUntil,
 lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, joinedAt, shots, shotsHit,
 killsBy, live, liveSent, liveMs, companyMs, rung, gunWin }`. `rung` is the Gun Game ladder step (1 in every other mode). `gunWin` is set when that player got the winning knife kill on the knife rung; `match.gunWinnerId` remembers who did it first. The last eight before those two are the accounts tally (6.7): `joinedAt` = `Match.time` when the
 player entered the match; `shots` += 1 for every round fired (`runCmd`, `out.fired`); `shotsHit` += 1
@@ -2797,8 +2831,8 @@ the tally allocates per tick.
    `LOAD_WAIT_MS`; entities are created and spawned at that moment (bots always count as loaded;
    a human who reports `loaded` later gets its entity then, in whatever phase the match is).
    `PREROUND` (`PREROUND_MS`) → `LIVE` (emit `announce MATCH_LIVE`). `LIVE` → `POST` when
-   `mode.getWinner(match).done` (TDM and FFA: score limit, or time limit: higher score wins, equal = draw.
-   Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it).
+   `mode.getWinner(match).done` (TDM, FFA and Kill Confirmed: score limit, or time limit: higher score wins, equal = draw.
+   Kill Confirmed's score is confirms, not kills. Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it).
    On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a
    snapshot is built and sent whatever `SNAPSHOT_EVERY` says) and only then `matchEnd` is sent, so
    every client has drained the deciding kill before it sees the result. Right after `matchEnd`,
@@ -2858,6 +2892,7 @@ the tally allocates per tick.
    measured to that chest point;
    spawn-protected players are immune, 6.4); smoke → add a `SmokeState`
    (`until = time + duration·1000`); flash → `flashEffect` per bot → `flashedUntil`.
+   Then `mode.step(match)` when the mode defines one. Kill Confirmed uses it, and only while the phase is still `LIVE`: collect dog tags (a death earlier in this tick can be confirmed on the same tick), then drop any tag whose age is at least `TAG_LIFE_MS`. A confirm that reaches the score limit is noticed on the next tick, because step 2 already ran `getWinner`.
 5. **Smokes** past `until` are removed.
 6. **Regeneration**: living, `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
    (cap `HEALTH_MAX`).
@@ -3006,7 +3041,7 @@ are reused each tick, do not retain them):
 
 | Member | Meaning |
 |---|---|
-| `world: CollisionWorld`, `mapDef: MapDef`, `mode: 'tdm'\|'ffa'` | read-only |
+| `world: CollisionWorld`, `mapDef: MapDef`, `mode: 'tdm'\|'ffa'\|'gungame'\|'killconfirmed'` | read-only |
 | `time(): number`, `tick(): number`, `phase(): number` | server ms, tick, `PHASE.*` |
 | `self(id): PlayerState` | the bot's OWN full state (read-only): ammo, timers, health, position |
 | `players(): BotPlayerView[]` | every entity incl. the bot itself: `{ id, team, alive, x, y, z, vx, vy, vz, yaw, pitch, crouchT, health, weaponId, protected, firing }` |
@@ -3019,6 +3054,7 @@ are reused each tick, do not retain them):
 | `smokes(): SmokeState[]` | active clouds |
 | `flashedUntil(id): number` | server ms until which that bot is blind |
 | `spawns(team): Spawn[]` | map spawn list (`0` = FFA) |
+| `tags(): Array<{ id, x, y, z, team, victim }>` | live dog tags; an empty reused list outside Kill Confirmed. Do not retain the array or its entries |
 | `random(): number` | match-seeded `[0, 1)`; brains MUST NOT use `Math.random` |
 
 Bots act through input only: aim by returning `yaw` / `pitch`, shoot with `BUTTON.FIRE`, etc. The
@@ -3029,6 +3065,15 @@ The brains choose slot 0 or 1, never the knife: their knife is `BUTTON.MELEE` (t
 any weapon). The gun in the hands is read through `heldGunDef(self)`, which is `null` while the knife
 is out (until the gun is back up). On those ticks a brain presses neither `FIRE` (the slash), `ADS`
 (the stab) nor `RELOAD`.
+
+In Kill Confirmed, a brain that is not in a fight moves to the nearest dog tag within `TAG_SEEK`
+(15 m). It skips its own tag (`victim` is its id) and any tag that does not resolve to a nav node
+on the main component (a ledge a player can mantle and a bot cannot climb). A tag whose route
+fails is skipped for the rest of that life. An enemy tag weighs twice a friendly one. It does not
+seek outside that range, while fighting, while hurt (health under 72 within 6 s of being hit),
+while holding, while on a cover errand, while a cover search is active, or while hunting. A
+hurt-cover run that has already finished does not keep it off tags. An enemy that appears ends a
+tag errand.
 
 Warm-up never blocks the shared loop: `prepareBots` only starts the work. The nav grid is built in
 slices of at most 2 ms, driven from the brains' `think()` calls (or a `setTimeout` chain), cached
@@ -3115,8 +3160,8 @@ machine and everyone behind an untrusted local proxy share one bucket) (429). JS
 | any other `/api/*` | | 404 JSON |
 
 **Recording a match.** On the POST tick `buildMatchReport(match, wallNow())` freezes, for every
-human still in the match: the tally (`MatchTally`: kills, deaths, assists, headshots, best streak,
-shots, hits, kills by cause), `won` (TDM: not a draw and its team won; FFA: it is the winner),
+human still in the match: the tally (`MatchTally`: kills, deaths, assists, headshots, confirms, denies, best streak,
+shots, hits, kills by cause), `won` (a team mode: not a draw and its team won; FFA and Gun Game: it is the winner),
 `counted` (it had a body and `endTime − max(joinedAt, liveStartedAt) ≥ COUNTED_MATCH_MIN_MS`, 120 s
 of live play) and `botsOnly` (other people had a body for less than half of this player's own
 `liveMs`, ruling A5; two tabs of one guest are one person; with no sample yet, whether anyone else
@@ -3138,6 +3183,7 @@ before the end is not in the report and gets nothing.
 | `firstOfDay` | 750 | counted, not bots-only, and the player's first such match of the UTC day of the **end** time |
 | `streak` | `100 × min(streakDays − 1, 6)` | with `firstOfDay` |
 | `challenge` | the challenge's XP | a challenge this match completed; a guest's is **held** (`heldXp`, banked when it signs in) |
+| `confirms` / `denies` | 100 / 50 each | a Kill Confirmed confirm or deny (`XP.CONFIRM`, `XP.DENY`); a zero count adds no line |
 
 **Bots only (rulings A1, A4, A5).** A bots-only match (other people with the player for less than
 half of its live time, A5) pays every line × 0.25 (`BOTS_ONLY_XP_FACTOR`, rounded;
@@ -3816,6 +3862,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `SCORE_CHANGED` | `match:score` | `{ teamScores: [a, b], scores: ScoreRow[] }` | game | hud | FLOW |
 | `ANNOUNCE` | `match:announce` | `{ code (ANNOUNCE.*), team, id, relation: 'friendly'\|'hostile'\|'neutral' }` | game | hud (status line), audio | FLOW |
 | `GUN_RUNG` | `match:rung` | `{ playerId, rung, up: boolean, weaponId }` a Gun Game promotion (`up: true`) or demotion. `weaponId` is the ladder weapon for `rung` | game | hud (the local player's rung line), viewmodel (prebuilds the next rung's rig) | FLOW |
+| `DOG_TAG` | `world:dogtag` | `{ action: 'spawn'\|'take'\|'end', id, x?, y?, z?, team?, by?, confirm? }` a Kill Confirmed dog tag appeared, was taken, or expired. `team` is the victim's team on spawn | game | characters (the plates) | SRV |
 | `SWEEP` | `match:sweep` | `{ playerId, team, until, friendly: boolean }` a Recon Sweep started | game | hud (minimap + banner), audio | FLOW |
 
 ### 8.4 Local player — predicted
@@ -3864,7 +3911,7 @@ a `LOCAL_MELEE` is: `state.meleeKind` (5.3 rule 3).
 | `PLAYER_SPAWNED` | `player:spawned` | `{ playerId, local, x, y, z, yaw, primary, secondary, tactical }`; for a remote player the soldier becomes visible later, when its view turns `alive` (7.5) | game | characters, audio, fx | SRV |
 | `LOCAL_DIED` | `local:died` | `{ killerId, killerName, cause, headshot, killerHp, respawnAt }` | game | hud (death card), viewmodel, audio, shell, core (input clears its toggle latches) | SRV |
 | `LOCAL_SPAWNED` | `local:spawned` | `{ x, y, z, yaw, loadout: Loadout }`; also emitted for a pre-round re-equip of the living local player (4.2 `setLoadout`) | game | viewmodel (rebuilds the weapons), hud, audio, fx, shell (closes `loadout`), core (input clears its toggle latches) | SRV |
-| `SCORE_POPUP` | `score:popup` | `{ points, label: 'KILL'\|'HEADSHOT'\|'ASSIST', medals: string[] }` for the local player | game | hud | SRV |
+| `SCORE_POPUP` | `score:popup` | `{ points, label: 'KILL'\|'HEADSHOT'\|'ASSIST'\|'KILL CONFIRMED'\|'KILL DENIED', medals: string[] }` for the local player. A confirm carries `points: SCORE.CONFIRM` and a deny carries `points: SCORE.DENY`. The HUD reads those two labels as "Kill confirmed" and "Kill denied", the same case as "Kill" and "Assist", and shows the points | game | hud, audio | SRV |
 | `MEDAL` | `score:medal` | `{ id, name }` one per medal earned by the local player | game | hud, audio | SRV |
 | `MELEE` | `combat:melee` | `{ playerId, local, hit (HIT_KIND.*), x, y, z, surface: string, victimId, kill: boolean, kind: MELEE_KIND.* }` the authoritative knife strike (wire `melee`, 6.4), the local player's own included (`local: true`); `kill`: the hit was fatal; `kind`: quick, slash or stab. A local one that hit is also the camera kick (7.6), emitted by `game` itself | game | characters, audio, fx, viewmodel (local: hit-stop, finisher) | SRV |
 | `THROW` | `combat:throw` | `{ playerId, local, kind: EquipmentId, projId, x, y, z, vx, vy, vz, fuse }` (launch position, velocity, seconds of fuse left: the wire `throw` event) | game | characters, audio | SRV |
@@ -3941,6 +3988,13 @@ How `game` derives the local-only SRV events while draining a snapshot (in event
   `PROJECTILE_BOUNCE`; `announce` → `ANNOUNCE`; `streak` with `sweepUntil > 0` → `SWEEP`;
   `rung` → `GUN_RUNG` `{ playerId: ev.id, rung: ev.rung, up: ev.up, weaponId }` where `weaponId`
   is the ladder id for that rung (`shared/gungame.js`).
+- `tag` → `DOG_TAG` `{ action: 'spawn', id, x, y, z, team }` and the tag is recorded on
+  `getMatch().tags`. `tagtake` → `DOG_TAG` `{ action: 'take', id, by, confirm }` and that id is
+  dropped from the list, and when `by` is the local player also
+  `SCORE_POPUP` `{ points: confirm ? SCORE.CONFIRM : SCORE.DENY, label: confirm ? 'KILL CONFIRMED' : 'KILL DENIED', medals: [] }`.
+  `tagend` → `DOG_TAG` `{ action: 'end', id }` and that id is dropped from the list. The three tag
+  events are applied even while the app is still loading, so a tag that dropped before the world
+  was shown is still on the ground.
 - `explode` → drop that projectile from `getProjectiles()`, then `EXPLOSION`; if
   `kind === 'flash'` and the local player is alive:
   `flashEffect(out, EQUIPMENT.flash, dist, dot(viewDir, dirToFlash), ctx.world.lineOfSight(eye, flash))`
@@ -4350,7 +4404,8 @@ threshold of 4 (`render/shaderPatches.js`); the first-person scene always keeps 
   ≤ 700k triangles, split as environment 170 (static world 60 + props 110, including decals,
   water, cables, fixtures and backdrop), characters 50 (soldiers, held weapons, corpses, name
   tags, grenades), viewmodel 12, fx 10, engine 6 (sky dome and its own helpers; post passes are
-  not counted), 2 spare. Sun shadow pass: ≤ 150 draw calls, ≤ 350k triangles (only the casters of
+  not counted), 2 spare. Kill Confirmed dog tags are at most 2 more draws, taken from that spare,
+  and only while a tag is on the ground. Sun shadow pass: ≤ 150 draw calls, ≤ 350k triangles (only the casters of
   the table). Post chain ≤ 4 ms. `getStats()` reports the two passes separately (and the scope
   lens's world pass, when a scope is up), so the numbers can be checked against these budgets.
 - **Quality changes at run time.** `QualityParams` that apply live, the moment
@@ -4368,15 +4423,20 @@ getMaterial(surfaceId, opts?) -> THREE.MeshStandardMaterial        // cached per
 getFinish(finishId, opts?) -> THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial   // cached
    // opts: { tint?: 0xRRGGBB, wear = 0.3 (0..1), roughness?, intensity? (emissive), sway = false, camo?: string }
    // camo: a camo id (shared/progression.js) draws that camo (client/src/materials/camo.js): its pattern
-   // (CAMO_PATTERN_KINDS, drawn in the shader from object-space position, no textures) replaces the finish colour
+   // (CAMO_PATTERN_KINDS, drawn in the shader from object-space position) replaces the finish colour
    // before tone, cavity and edge wear, on the lite path too; `color` becomes the camo's mean (camoMean), which the
    // pattern fades to as a blotch nears two pixels; the `metal` kind also makes the finish metallic and polished.
    // 'stock' and unknown ids return the plain finish itself: no camo code, so a stock gun's programs are exactly
-   // those of a gun before camos. A camo compiles one program per pattern kind (BL_CAMO_KIND), shared by every camo
-   // of the kind and every finish (palette, scale and seed are uniforms), and three keeps a program per mesh kind
-   // (plain or skinned). weaponModels.buildCamoWarmup builds every pattern kind × mesh kind from the finishes; the
-   // view compiles it at its init, the characters at theirs and after a preset change, so a camo equipped or seen
-   // mid-match compiles nothing.
+   // those of a gun before camos. On medium, high and ultra a camo compiles one program per pattern kind
+   // (BL_CAMO_KIND), shared by every camo of the kind and every finish (palette, scale and seed are uniforms),
+   // and three keeps a program per mesh kind (plain or skinned). The procedural pattern is not used on low:
+   // each kind is baked once into a 64² texture (mix weights in RGB, a premium vein in A) and sampled triplanar,
+   // and every kind shares that one program (`bl:finish:tkL`). The material object does not change with the preset:
+   // QUALITY_CHANGED sets `camoLite` on it. A match that starts on low never compiles the procedural camo.
+   // weaponModels.buildCamoWarmup builds every pattern kind × mesh kind from the finishes; the
+   // view compiles it at its init and again when the preset crosses low (the first-person scene keeps its lights,
+   // so a light-count change does not rebuild those programs), the characters at theirs and after every preset
+   // change, so a camo equipped or seen mid-match compiles nothing.
 getTileSize(surfaceId) -> number          // metres covered by one texture repeat
 getImpactColor(surfaceId, tint?) -> number   // sRGB hex for dust / debris of that surface
 warmup(ids: string[], onProgress?: (fraction) => void) -> Promise<void>   // generate ahead, time-sliced; ids are surface ids and 'finish:<id>'
@@ -4761,8 +4821,8 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   strike of a swing, by its `kind`) and `THROW` (remote only), `HIT` (flinch on a remote victim), `PLAYER_DIED` (spawn a corpse posed from the
   soldier's last rendered pose and thrown along `dx, dz`; **also for the local player**, built
   from `getLocalView()` / `getLocalState()`, so the death camera has a body), `PLAYER_SPAWNED`
-  (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`,
-  `QUALITY_CHANGED`. Corpses linger `CORPSE_LINGER` (10 s) then fade.
+  (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`, `MATCH_CLOSED`,
+  `DOG_TAG`, `QUALITY_CHANGED`. Corpses linger `CORPSE_LINGER` (10 s) then fade.
 - **Events emitted** (DER, `local: false`): `FOOTSTEP` (stride by accumulated distance, surface
   from `ctx.world.groundAt`), `JUMP` / `LAND` (`ON_GROUND` flag edges), `SLIDE` (`SLIDING` flag
   edges). Only for players within 40 m of the camera.
@@ -4776,6 +4836,14 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   `ctx.game.getProjectiles()`, spinning along its velocity; an entry that disappears from the
   list is released at once (the list already accounts for explosions and for the local player's
   predicted grenades, 9.3).
+- **Dog tags** (Kill Confirmed): one shared `BoxGeometry` and two `InstancedMesh` plates
+  (`MeshBasicMaterial`, unlit, no shadow), friendly blue `#4fa8ff` when the tag's team is the
+  local team and hostile red `#ff5a4e` otherwise. They spin and bob. Empty counts stay at 0 and
+  the group is hidden, so a match with no tags draws nothing. `characters.init` compiles both
+  programs through `engine.precompile` before the first drop. `DOG_TAG` spawns, takes and ends
+  them. `onMatchStart` does not clear them: it shows every entry of `match.tags` (a joiner's
+  match info, and any tag event applied while the world was loading). `WORLD_UNLOADED`,
+  `MATCH_CLOSED` and `onMatchEnd` clear them. At most 2 draws.
 - Reads: `ctx.game` getters above, `ctx.world`, `ctx.weaponModels`, `ctx.materials`, `ctx.engine`.
 - Budget: ≤ 4 draw calls and ≤ 0.15 ms per visible soldier, + 1 while it reloads (its split
   magazine, 9.6); 11 remote players ≤ 50 draw calls, + 1 per reloading soldier (a test counts the
@@ -4995,10 +5063,10 @@ changes. Elements and their sources:
 | Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()` |
 | Touch controls (during a match while touch is enabled; hidden while dead, while a blocking panel is open, and while chat is open): floating joystick, drag-look zone and action buttons; the weapon cluster sits at bottom centre | `ctx.input` touch methods; sizes and opacity from settings |
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
-| Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
+| Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`) | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
-| Score popups and medals | `SCORE_POPUP`, `MEDAL` |
-| Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit) |
+| Score popups and medals | `SCORE_POPUP`, `MEDAL`. Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
+| Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints: `RELOAD`, low ammo, spawn protection, grenade cook meter | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Hint `leanlocked` (the peek & fire lock card): "Peek & fire is locked" and one plain line (`span.hud-hint__sub.hud-hint__unlock`, never a link: it cannot be clicked under pointer lock): a guest's "Sign in with Google for 30 days free", an account's "Unlock it from the pause menu: invite friends, watch ads or support the game" (`leanUnlockLine`). From the frame after `LEAN_LOCKED` until `LEAN_LOCKED_MS` (3500) after the last one; it never emits `UI_OPEN_PANEL` and never touches the pointer lock. Priority: under the cook meter, above spawn protection; live phase only, like every hint | `LEAN_LOCKED`, `getProfile()?.kind` |
 | Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
@@ -5577,7 +5645,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 8
+PROTOCOL_VERSION = 9
 SIM_REVISION = 4                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -5593,8 +5661,8 @@ MAX_PLAYERS = 12
 MAX_BOTS = 11
 TEAM = {NONE: 0, ALPHA: 1, BRAVO: 2}
 TEAM_NAMES = ['', 'ALPHA', 'BRAVO']
-MODE_IDS = ['tdm', 'ffa', 'gungame']
-MODE_NAMES = {tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game'}
+MODE_IDS = ['tdm', 'ffa', 'gungame', 'killconfirmed']
+MODE_NAMES = {tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed'}
 BOT_DIFFICULTIES = ['recruit', 'regular', 'veteran']
 NAME_MIN = 2
 NAME_MAX = 16
@@ -5624,7 +5692,7 @@ RESPAWN_DELAY = 4
 SPAWN_PROTECTION = 1.5
 CORPSE_LINGER = 10
 KILL_PLANE_MARGIN = 6
-SCORE = {KILL: 100, HEADSHOT: 25, ASSIST: 50}
+SCORE = {KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50}
 ASSIST_MIN_DAMAGE = 30
 ASSIST_WINDOW = 8
 MULTIKILL_WINDOW = 4
@@ -5674,8 +5742,12 @@ MAP_MAX_LIGHTS = 16
 MAP_ACTIVE_LIGHTS = 6
 MIN_TEAM_SPAWNS = 8
 MIN_FFA_SPAWNS = 16
-SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], gungame: [9]}
-DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, gungame: 9}
+SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], gungame: [9], killconfirmed: [25, 50, 75]}
+DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, gungame: 9, killconfirmed: 50}
+TAG_RADIUS = 1.2
+TAG_LIFE_MS = 30000
+TAG_LIFT = 0.55
+TAG_SEEK = 15
 TIME_LIMITS = [5, 10, 15, 20]
 DEFAULT_TIME_LIMIT = 10
 DEFAULT_BOT_COUNT = 5
@@ -6121,7 +6193,7 @@ and the joiner would wait in the lobby showing `MATCH ENDING`) → `MATCH_INCOMI
 `onMatchStart(ctx.game.getMatch(), mapDef)` → `MATCH_READY` → app reads `ctx.game.getPhase()`
 (`LIVE`) → app state `live`; `game` sends `loaded` → server gives the player an entity and spawns
 it → `spawn` event + `snapshot.self` → `PLAYER_SPAWNED`, `LOCAL_SPAWNED`. Already-running state arrives through `MatchInfo` (scores,
-sweeps), `snapshot.players` (everyone, with weapons), `snapshot.smokes` (→ `SMOKE_START` with
+sweeps, and the dog tags still on the ground), `snapshot.players` (everyone, with weapons), `snapshot.smokes` (→ `SMOKE_START` with
 `age`), `RoomState` (names, teams).
 
 **(d) A flashbang detonates near the local player while they look away.**

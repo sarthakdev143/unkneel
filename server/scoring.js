@@ -183,6 +183,7 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
     medals = awardMedals(match, killer, victim, cause, headshot, dist, inLife);
     match.mode.onKill(match, killer, victim, cause);
   }
+  match.mode.onDeath?.(match, killer, victim);
   clearDamageLog(victim);
   match.scoresDirty = true;
   match.emit({

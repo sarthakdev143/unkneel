@@ -701,6 +701,25 @@ test('score popups add up within a flurry; medals take the line one after anothe
   h.ok();
 });
 
+test('a kill and a confirm add up as their real scores, and a deny reads like an assist', opts, () => {
+  const h = harness();
+  const rows = (hud) => hud.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
+  h.emit(EV.SCORE_POPUP, { points: SCORE.CONFIRM, label: 'KILL CONFIRMED', medals: [] });
+  h.frames(1);
+  assert.equal(h.text('hud-pop__total'), `+ ${SCORE.KILL + SCORE.CONFIRM}`);
+  assert.equal(h.dom.textOf(rows(h)[0]), `Kill confirmed + ${SCORE.CONFIRM}`);
+  h.ok();
+
+  const denied = harness();
+  denied.emit(EV.SCORE_POPUP, { points: SCORE.DENY, label: 'KILL DENIED', medals: [] });
+  denied.frames(1);
+  const row = rows(denied)[0];
+  assert.equal(denied.dom.textOf(row), `Kill denied + ${SCORE.DENY}`);
+  assert.equal(row.classList.contains('is-nopoints'), false, 'a deny shows its points');
+  denied.ok();
+});
+
 test('status line: waiting, announcements, sweeps; pre-round splash and countdown', opts, () => {
   const h = harness();
   const title = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
