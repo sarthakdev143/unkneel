@@ -15,13 +15,16 @@ import { h, icon, setText, setClass } from './dom.js';
 import { button, textField, segmented, stepper, select } from './controls.js';
 import { kicker, hint } from './frame.js';
 import { createRoster } from './lobbyRoster.js';
-import { createKeyArt } from './keyart.js';
+import { createKeyArt, keyArtUrl } from './keyart.js';
 import { modeName, modeBrief, matchTerms, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
 const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed' };
 const CHAT_KEEP = 80;
 const HOLD_MS = 1500;
+// The public folder sits at the app's base, wherever the page itself is (the dev viewer lives
+// under /dev/). Outside Vite (Node tests) there is no base and the path stays relative.
+const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
 
 /** A setting row: the label, a dotted leader, the control on the right. */
 function field(label, control) {
@@ -120,6 +123,8 @@ export function createLobbyScreen(ctx, shell) {
   const fields = h('div.sh-lobby__fields', { data: { nav: 'v' } }, [
     field('Map', controls.mapId.el),
     field('Mode', controls.mode.el),
+    // The mode in a sentence, under its control: for everyone, at every height (UI review §2).
+    brief,
     scoreField,
     field('Time limit', controls.timeLimit.el),
     field('Bots', controls.botCount.el),
@@ -145,7 +150,7 @@ export function createLobbyScreen(ctx, shell) {
     const sig = options.map((m) => m.id).join(',');
     if (sig !== mapSig) {
       mapSig = sig;
-      controls.mapId.setOptions(options.map((m) => ({ value: m.id, label: m.name, hint: m.blurb || '' })), s.mapId);
+      controls.mapId.setOptions(options.map((m) => ({ value: m.id, label: m.name, hint: m.blurb || '', thumb: keyArtUrl(m.id) ? BASE + keyArtUrl(m.id) : '' })), s.mapId);
     } else controls.mapId.set(shownValue('mapId', s.mapId));
     const mode = shownValue('mode', s.mode);
     if (scoreMode !== mode) {
@@ -269,7 +274,6 @@ export function createLobbyScreen(ctx, shell) {
       h('div.sh-lobby__room', null, [h('span.sh-lobby__roomlabel', { text: 'Room' }), code, visibility, copyBtn]),
       modeTitle,
       terms,
-      brief,
     ]),
     setup,
     roster.el,

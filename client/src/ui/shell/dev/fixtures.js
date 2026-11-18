@@ -12,6 +12,7 @@ import { LEVEL_MAX, UNLOCKS, levelInfo, totalXpFor, xpToNext, loadoutSlotsFor, u
 const MAPS = [
   { id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour. A long quay sight line, an open crossing between the stacks and a warehouse interior.' },
   { id: 'sandhaven', name: 'Sandhaven', blurb: 'Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard.' },
+  { id: 'railyard', name: 'Railyard', blurb: 'Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks.' },
 ];
 
 /** The default bindings (core/bindings.js) in the shape ctx.input.getBindings() returns. */
