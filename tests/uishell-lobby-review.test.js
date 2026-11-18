@@ -21,6 +21,7 @@ if (canStubCss) {
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createLobbyScreen } = canStubCss ? await import('../client/src/ui/shell/screenLobby.js') : { createLobbyScreen: null };
 const { createRoster } = canStubCss ? await import('../client/src/ui/shell/lobbyRoster.js') : { createRoster: null };
+const { createFixture } = canStubCss ? await import('../client/src/ui/shell/dev/fixtures.js') : { createFixture: null };
 
 /** Enough of a document for the lobby screen and roster to build and render. */
 function installDocument() {
@@ -281,6 +282,13 @@ test('the map picker shows each map\'s key-art plate as a thumbnail', opts, () =
     assert.ok(modeOptions.length > 0);
     assert.ok(modeOptions.every((o) => !o.querySelector('.bl-select__thumb')), 'the mode list stays text-only');
     screen.dispose();
+
+    const guest = mountLobby({ host: false });
+    const guestMap = guest.screen.el.querySelectorAll('.bl-select__trigger').find((t) => t.getAttribute('aria-label') === 'Map');
+    const guestThumb = guestMap.querySelector('.bl-select__thumb');
+    assert.ok(guestThumb && guestThumb.style.display !== 'none', 'a non-host still sees the map plate beside the row');
+    assert.match(guestThumb.style.backgroundImage, /keyart\/drydock\.webp/);
+    guest.screen.dispose();
   });
 });
 
@@ -311,4 +319,19 @@ test('the mode explainer sits under the mode control, for hosts and non-hosts, a
     assert.equal(guestBrief.textContent, modeBrief('tdm'));
     guest.screen.dispose();
   });
+});
+
+test('the preview seats Kill Confirmed on alternating teams, the way the server does', opts, () => {
+  const stage = () => ({
+    overlay: {},
+    ctx: { events: createEventBus(), settings: { get: () => DEFAULT_LOADOUT, set() {} }, params: {}, dom: {}, input: {} },
+  });
+  const kc = createFixture(stage(), { mode: 'killconfirmed', bots: 1 });
+  assert.ok(kc.room.players.length >= 2);
+  assert.ok(kc.room.players.every((p) => p.team === TEAM.ALPHA || p.team === TEAM.BRAVO), 'Kill Confirmed is a team mode');
+  assert.ok(kc.room.players.some((p) => p.team === TEAM.ALPHA) && kc.room.players.some((p) => p.team === TEAM.BRAVO));
+  kc.dispose();
+  const ffa = createFixture(stage(), { mode: 'ffa', bots: 0 });
+  assert.ok(ffa.room.players.every((p) => p.team === TEAM.NONE), 'Free-For-All stays teamless');
+  ffa.dispose();
 });

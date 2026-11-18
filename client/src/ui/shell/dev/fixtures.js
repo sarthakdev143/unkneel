@@ -3,7 +3,7 @@
 // panel can be shown and exercised in the asset viewer without a server.
 
 import { EV } from '../../../../../shared/events.js';
-import { TEAM, PHASE, POSTMATCH_MS, POSTMATCH_PUBLIC_MS } from '../../../../../shared/constants.js';
+import { TEAM, PHASE, POSTMATCH_MS, POSTMATCH_PUBLIC_MS, isTeamMode } from '../../../../../shared/constants.js';
 import { applyRoomSettings } from '../../../../../shared/protocol.js';
 import { sanitizeLoadout, botLoadout } from '../../../../../shared/loadouts.js';
 import { bindingConflicts } from '../../../core/bindings.js';
@@ -74,7 +74,7 @@ function buildPlayers(mode, botCount, hostId) {
   for (const [name, loadout, ping] of HUMANS) players.push({ id: id++, name, team: 0, isBot: false, isHost: false, loadout, ping, loaded: false, ...CARDS[name], ready: false, sittingOut: false });
   for (let i = 0; i < Math.min(botCount, BOTS.length); i++) players.push({ id, name: BOTS[i], team: 0, isBot: true, isHost: false, loadout: botLoadout(id++), ping: 0, loaded: false, ...BOT_CARD, ready: false, sittingOut: false });
   players.forEach((p, i) => {
-    p.team = mode === 'tdm' ? (i % 2 === 0 ? TEAM.ALPHA : TEAM.BRAVO) : TEAM.NONE;
+    p.team = isTeamMode(mode) ? (i % 2 === 0 ? TEAM.ALPHA : TEAM.BRAVO) : TEAM.NONE;
     p.isHost = p.id === hostId;
   });
   return players;
