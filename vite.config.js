@@ -84,11 +84,22 @@ function bootPreloads() {
 }
 
 function precompressDist() {
+  // The directory Vite actually wrote. `vite build --outDir` (the size test's temp build) must
+  // compress that directory; a hard-coded dist/ would compress a different tree, or a stale one.
+  let outDir = resolve(import.meta.dirname, 'dist');
   return {
     name: 'precompress-dist',
     apply: 'build',
+    configResolved(config) {
+      // outDir stays relative to the Vite root (`client/`). Resolve it here; a bare
+      // `../dist` would be read from the process cwd and miss the build.
+      outDir = resolve(config.root, config.build.outDir);
+    },
     async closeBundle() {
-      const n = await writePrecompressed(resolve(import.meta.dirname, 'dist'));
+      // The size test measures the JS and CSS Vite emitted. Brotli-11 of the whole tree does not
+      // change those bytes, and it blows the CPU budgets of the other tests when it runs beside them.
+      if (process.env.BREACHLINE_SKIP_PRECOMPRESS === '1') return;
+      const n = await writePrecompressed(outDir);
       console.log(`[precompress] ${n} files`);
     },
   };

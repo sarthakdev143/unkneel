@@ -1,16 +1,62 @@
-// The JS and CSS the first screen can reach from dist/index.html (the entry, its
+// The JS and CSS the first screen can reach from the built index.html (the entry, its
 // modulepreloads, and every chunk those files name). Gzip of that set must stay
-// within 10% of the size measured after the load-speed work. Run `npx vite build`
-// first: this test does not build (a Vite build inside the parallel suite blows
-// the CPU budgets of other tests).
-import { test } from 'node:test';
+// within 10% of the size measured after the load-speed work. The build runs here, into
+// a temp directory, the way server-static and server-seo serve a directory they made
+// themselves: a checkout with no dist/, or a stale one, must not decide the result.
+// Precompress is off for this build. It does not change the JS or CSS bytes, and brotli-11
+// of the whole tree during the parallel suite blows the CPU budgets named in AGENTS.md.
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, stat } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadScanSoldier, clearScanSoldier } from '../client/src/models/character/scanSoldier.js';
 
-const DIST = resolve(fileURLToPath(new URL('../dist/', import.meta.url)));
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+/** @type {string} */
+let DIST;
+/** @type {string} */
+let scratch;
+
+/** `vite build` into `outDir`. Precompress stays off so the suite does not brotli the whole tree. */
+function viteBuild(outDir) {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(process.execPath, [
+      join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'),
+      'build',
+      '--outDir', outDir,
+      '--logLevel', 'warn',
+    ], {
+      cwd: ROOT,
+      env: { ...process.env, BREACHLINE_SKIP_PRECOMPRESS: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    const keep = (chunk) => {
+      out = (out + chunk).slice(-8000);
+    };
+    child.stdout.on('data', keep);
+    child.stderr.on('data', keep);
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0) resolvePromise();
+      else reject(new Error(`vite build exited ${code}\n${out}`));
+    });
+  });
+}
+
+before(async () => {
+  scratch = await mkdtemp(join(tmpdir(), 'breachline-build-size-'));
+  DIST = join(scratch, 'dist');
+  await viteBuild(DIST);
+}, { timeout: 180_000 });
+
+after(async () => {
+  if (scratch) await rm(scratch, { recursive: true, force: true });
+});
 
 /**
  * Gzip size (level 9) of the JS and CSS reachable from the built index.html,
@@ -46,7 +92,7 @@ async function initialAssets() {
   try {
     await stat(index);
   } catch {
-    assert.fail('run npx vite build');
+    assert.fail('the temp vite build wrote no index.html');
   }
   const seen = new Set();
   const queue = [index];
@@ -87,4 +133,65 @@ test('initial JS and CSS stay within 10% of the measured gzip size', async () =>
   for (const file of files) actual += gzipSync(await readFile(file), { level: 9 }).length;
   const limit = Math.ceil(INITIAL_JS_CSS_GZIP * 1.1);
   assert.ok(actual <= limit, `initial JS+CSS gzip is ${actual} bytes; budget is ${limit} (${INITIAL_JS_CSS_GZIP} + 10%)`);
+});
+
+/** Inline scripts of a built page, in order. */
+function inlineScripts(html) {
+  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+    .filter((m) => !/\bsrc\s*=/i.test(m[1]) && !/type\s*=\s*["']application\/ld\+json["']/i.test(m[1]))
+    .map((m) => m[2]);
+}
+
+/**
+ * The hrefs the soldier preload script appends for this query string.
+ * The script assigns `link.href` before the browser resolves it, which is the URL it asks for.
+ * @param {string} html
+ * @param {string} search
+ * @returns {string[]}
+ */
+function soldierPreloadHrefs(html, search) {
+  const body = inlineScripts(html).find((s) => s.includes('soldier.bin'));
+  assert.ok(body, 'built index.html has no soldier preload script');
+  /** @type {string[]} */
+  const hrefs = [];
+  const document = {
+    head: { appendChild(link) { hrefs.push(link.href); } },
+    createElement() { return {}; },
+  };
+  const run = new Function('document', 'location', 'URLSearchParams', body);
+  run(document, { search }, URLSearchParams);
+  return hrefs;
+}
+
+/** Every URL `loadScanSoldier` requests for the default page-relative base. */
+async function soldierLoaderUrls() {
+  const bin = await readFile(join(ROOT, 'client', 'public', 'models', 'soldier', 'soldier.bin'));
+  const buffer = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength);
+  /** @type {string[]} */
+  const urls = [];
+  try {
+    const ok = await loadScanSoldier({
+      timeoutMs: 5000,
+      fetchImpl: async (url) => {
+        urls.push(String(url));
+        return { ok: true, arrayBuffer: async () => buffer };
+      },
+      loadTexture: async (url) => {
+        urls.push(String(url));
+        return { dispose() {} };
+      },
+    });
+    assert.equal(ok, true, 'loadScanSoldier did not accept soldier.bin');
+  } finally {
+    clearScanSoldier();
+  }
+  return urls;
+}
+
+test('soldier preload hrefs in the built index.html are the urls the loader requests', async () => {
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  const preloads = soldierPreloadHrefs(html, '');
+  const requested = await soldierLoaderUrls();
+  assert.deepEqual([...preloads].sort(), [...requested].sort());
+  assert.equal(soldierPreloadHrefs(html, '?classicsoldier=1').length, 0, '?classicsoldier=1 preloads nothing');
 });

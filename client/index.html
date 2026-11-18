@@ -7,7 +7,9 @@
       /* The scan soldier (~1.4 MB) otherwise starts only once characters.init runs.
          ?classicsoldier=1 keeps the procedural soldier and must not fetch these.
          as=fetch / as=image with CORS anonymous matches loadScanSoldier (credentials
-         omitted) and TextureLoader, so the browser does not download them again. */
+         omitted) and TextureLoader, so the browser does not download them again.
+         The href is page-relative, the same string the loader fetches (models/soldier/...).
+         A leading slash would miss, or fetch twice, when the build is served from a subfolder. */
       (function () {
         var q = new URLSearchParams(location.search);
         var v = (q.get('classicsoldier') || '').toLowerCase();
@@ -16,7 +18,7 @@
         for (var i = 0; i < files.length; i++) {
           var link = document.createElement('link');
           link.rel = 'preload';
-          link.href = '/models/soldier/' + files[i];
+          link.href = 'models/soldier/' + files[i];
           link.as = i === 0 ? 'fetch' : 'image';
           link.crossOrigin = 'anonymous';
           document.head.appendChild(link);

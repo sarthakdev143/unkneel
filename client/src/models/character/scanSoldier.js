@@ -1,5 +1,5 @@
 // The realistic soldier (CONTRACT 9.9): a CC0 scan, decimated, re-baked and bound to our 24-bone
-// skeleton by tools/assets/soldier, loaded from /models/soldier/ at boot. While it is not loaded
+// skeleton by tools/assets/soldier, loaded from models/soldier/ (page-relative) at boot. While it is not loaded
 // (Node, a failed request) createSoldier keeps building the procedural soldier.
 //
 // soldier.bin: 'BLSD', version, JSON length, the JSON header (offsets of every array), the arrays.
