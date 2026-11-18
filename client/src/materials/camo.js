@@ -342,6 +342,12 @@ function hashAt(px, py, pz) {
   return [fract((x + y) * z), fract(2 * x * y), fract((x + y) * x)];
 }
 
+/** Lattice index wrapped onto one tile. The bake repeats every CAMO_BAKE_SPAN units. */
+function imod(i, m) {
+  const r = i % m;
+  return r < 0 ? r + m : r;
+}
+
 function noiseAt(px, py, pz) {
   const ix = Math.floor(px);
   const iy = Math.floor(py);
@@ -352,7 +358,7 @@ function noiseAt(px, py, pz) {
   const ux = fx * fx * (3 - 2 * fx);
   const uy = fy * fy * (3 - 2 * fy);
   const uz = fz * fz * (3 - 2 * fz);
-  const h = (x, y, z) => hashAt(ix + x, iy + y, iz + z);
+  const h = (x, y, z) => hashAt(imod(ix + x, CAMO_BAKE_SPAN), imod(iy + y, CAMO_BAKE_SPAN), imod(iz + z, CAMO_BAKE_SPAN));
   const m3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
   const a = m3(h(0, 0, 0), h(1, 0, 0), ux);
   const b = m3(h(0, 1, 0), h(1, 1, 0), ux);
@@ -380,7 +386,7 @@ function shardAt(px, py, pz) {
   const hi = fx * i1x + fy * i1y + fz * i1z;
   const lo = Math.min(fx, fy, fz);
   const mid = fx + fy + fz - hi - lo;
-  const h = (x, y, z) => hashAt(ix + x, iy + y, iz + z);
+  const h = (x, y, z) => hashAt(imod(ix + x, CAMO_BAKE_SPAN), imod(iy + y, CAMO_BAKE_SPAN), imod(iz + z, CAMO_BAKE_SPAN));
   const a = h(0, 0, 0);
   const b = h(i1x, i1y, i1z);
   const c = h(i2x, i2y, i2z);
@@ -389,14 +395,20 @@ function shardAt(px, py, pz) {
   return [w(0), w(1), w(2)];
 }
 
+/**
+ * One sine cycle per tile, so a warp of x lines up with x + CAMO_BAKE_SPAN.
+ * Scales below are integers: an integer multiple of the tile lands on the same lattice point.
+ */
+const TILE_TURN = (Math.PI * 2) / CAMO_BAKE_SPAN;
+
 /** Mix weights (C1, C2, C3) and the premium vein, the channels the low shader samples. */
 const BAKERS = {
   woodland(x, y, z, aa) {
-    const qx = x + 0.32 * Math.sin(y * 1.31 + z * 0.73);
-    const qy = y + 0.32 * Math.sin(z * 1.31 + x * 0.73);
-    const qz = z + 0.32 * Math.sin(x * 1.31 + y * 0.73);
+    const qx = x + 0.32 * Math.sin(y * TILE_TURN + z * TILE_TURN);
+    const qy = y + 0.32 * Math.sin(z * TILE_TURN + x * TILE_TURN);
+    const qz = z + 0.32 * Math.sin(x * TILE_TURN + y * TILE_TURN);
     const o1 = noiseAt(qx, qy, qz);
-    const o2 = noiseAt(qx * 2.07 + 11.3, qy * 2.07 + 11.3, qz * 2.07 + 11.3);
+    const o2 = noiseAt(qx * 2 + 11.3, qy * 2 + 11.3, qz * 2 + 11.3);
     return [stepAA(0.53, o1[0] * 0.66 + o2[0] * 0.34, aa), stepAA(0.585, o1[1] * 0.6 + o2[1] * 0.4, aa), stepAA(0.648, o2[2] * 0.62 + o1[2] * 0.38, aa * 1.4), 0];
   },
   digital(x, y, z, aa) {
@@ -405,17 +417,17 @@ const BAKERS = {
     const qz = (Math.floor(z * 8) + 0.5) * 0.125;
     const da = Math.max(aa * 1e-4, 1e-4);
     const o1 = noiseAt(qx, qy, qz);
-    const o2 = noiseAt(qx * 2.31 + 5.7, qy * 2.31 + 5.7, qz * 2.31 + 5.7);
+    const o2 = noiseAt(qx * 2 + 5.7, qy * 2 + 5.7, qz * 2 + 5.7);
     return [stepAA(0.525, o1[0] * 0.6 + o2[0] * 0.4, da), stepAA(0.58, o1[1] * 0.55 + o2[1] * 0.45, da), stepAA(0.642, o2[2] * 0.6 + o1[2] * 0.4, da), 0];
   },
   tiger(x, y, z, aa) {
-    const bend = 0.5 * Math.sin(z * 0.45 + x * 0.6) + 0.22 * Math.sin(z * 1.31 + 1.7);
-    const o1 = noiseAt(x * 1.1 + bend * 0.6, y * 1.25 + bend, z * 0.3);
-    const sx = x * 2.4 + bend * 1.6;
-    const sy = y * 2.6 + bend * 2.6;
-    const sz = z * 0.32;
+    const bend = 0.5 * Math.sin(z * TILE_TURN + x * TILE_TURN) + 0.22 * Math.sin(z * TILE_TURN * 2 + 1.7);
+    const o1 = noiseAt(x * 2 + bend * 0.6, y * 2 + bend, z);
+    const sx = x * 4 + bend * 1.6;
+    const sy = y * 4 + bend * 2.6;
+    const sz = z;
     const o2 = noiseAt(sx, sy, sz);
-    const o3 = noiseAt(sx * 2.4 + 7.1, sy * 2.2 + 7.1, sz * 3.7 + 7.1);
+    const o3 = noiseAt(sx * 2 + 7.1, sy * 2 + 7.1, sz * 2 + 7.1);
     const a1 = aa * 1.3;
     const a2 = aa * 2.6;
     return [
@@ -426,21 +438,23 @@ const BAKERS = {
     ];
   },
   splinter(x, y, z, aa) {
-    const qx = 0.82 * x - 0.17 * y + 0.55 * z;
-    const qy = 0.31 * x + 0.93 * y - 0.2 * z;
-    const qz = -0.48 * x + 0.33 * y + 0.81 * z;
+    // Integer shear: the tile's lattice maps onto itself, so the shards still turn off the axes
+    // and the bake meets at the wrap. A free rotation does not.
+    const qx = x + z;
+    const qy = y + x;
+    const qz = z + y - x;
     const o1 = shardAt(qx, qy, qz);
-    const o2 = shardAt(qx * 2.13 + 3.3, qy * 2.13 + 3.3, qz * 2.13 + 3.3);
+    const o2 = shardAt(qx * 2 + 3.3, qy * 2 + 3.3, qz * 2 + 3.3);
     const a = aa * 1.3;
     return [stepAA(0.52, o1[0] * 0.7 + o2[0] * 0.3, a), stepAA(0.585, o1[1] * 0.45 + o2[1] * 0.55, a), stepAA(0.642, o2[2] * 0.7 + o1[2] * 0.3, a), 0];
   },
   metal(x, y, z) {
-    const qx = x + 0.35 * Math.sin(y * 0.7 + z * 0.45);
-    const qy = y + 0.35 * Math.sin(z * 0.7 + x * 0.45);
-    const qz = z + 0.35 * Math.sin(x * 0.7 + y * 0.45);
+    const qx = x + 0.35 * Math.sin(y * TILE_TURN + z * TILE_TURN);
+    const qy = y + 0.35 * Math.sin(z * TILE_TURN + x * TILE_TURN);
+    const qz = z + 0.35 * Math.sin(x * TILE_TURN + y * TILE_TURN);
     const o1 = noiseAt(qx, qy, qz);
-    const s1 = shardAt(qx * 1.35 + 4.1, qy * 1.35 + 4.1, qz * 1.35 + 4.1);
-    const s2 = shardAt(qx * 3.1 + 9.7, qy * 3.1 + 9.7, qz * 3.1 + 9.7);
+    const s1 = shardAt(qx * 2 + 4.1, qy * 2 + 4.1, qz * 2 + 4.1);
+    const s2 = shardAt(qx * 3 + 9.7, qy * 3 + 9.7, qz * 3 + 9.7);
     const ridge = Math.abs(s1[1] * 0.72 + s2[1] * 0.28 - 0.5);
     const width = 0.036 * smooth(0.42, 0.74, o1[2] * 0.75 + s2[2] * 0.25);
     const fpv = 0.012;
@@ -476,7 +490,8 @@ export function camoBake(pattern) {
     const v = ((y + 0.5) / CAMO_BAKE_SIZE) * CAMO_BAKE_SPAN;
     for (let x = 0; x < CAMO_BAKE_SIZE; x++) {
       const u = ((x + 0.5) / CAMO_BAKE_SIZE) * CAMO_BAKE_SPAN;
-      const w = bake(u, v, u * 0.37, aa);
+      // z tracks u. A fractional slice (u * 0.37) shifts by a partial cell at the wrap and seams.
+      const w = bake(u, v, u, aa);
       const o = (y * CAMO_BAKE_SIZE + x) * 4;
       data[o] = Math.round(clamp01(w[0]) * 255);
       data[o + 1] = Math.round(clamp01(w[1]) * 255);

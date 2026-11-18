@@ -8,11 +8,11 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { SURFACE_IDS, isSurfaceId, resolveTint } from '../shared/materials.js';
-import { UNLOCK_BY_ID, CAMO_COVER_SHADER } from '../shared/progression.js';
+import { UNLOCK_BY_ID, CAMO_COVER_SHADER, CAMO_PATTERN_KINDS } from '../shared/progression.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { createMaterials } from '../client/src/materials/index.js';
 import { applyShaderFeatures } from '../client/src/materials/shader.js';
-import { camoLook, camoKindIndex, CAMO_FRAG_PARS } from '../client/src/materials/camo.js';
+import { camoLook, camoKindIndex, camoBake, CAMO_FRAG_PARS } from '../client/src/materials/camo.js';
 
 const SURFACE_DIR = new URL('../client/src/materials/surfaces/', import.meta.url);
 const FILES = readdirSync(SURFACE_DIR).filter((f) => f.endsWith('.js') && f !== 'README-FORMAT.js');
@@ -233,6 +233,18 @@ test('camo shader: a finish without a camo gets no camo code at all; a camo one 
   }
   const woodland = run({ kind: 'finish', triplanar: true, camo: 1 }).fragmentShader;
   for (const line of ['#if BL_CAMO_KIND == 1', '#elif BL_CAMO_KIND == 2', '#elif BL_CAMO_KIND == 3', '#elif BL_CAMO_KIND == 4']) assert.ok(woodland.includes(line), `each pattern under its own #if (${line})`);
+});
+
+test('low camo bakes tile: the wrap is no sharper than an interior step, on both axes', () => {
+  for (const kind of CAMO_PATTERN_KINDS) {
+    const tex = camoBake(kind);
+    const { data, width, height } = tex.image;
+    assert.equal(width, height);
+    for (const vertical of [false, true]) {
+      const ratio = seamRatio(data, width, 4, vertical);
+      assert.ok(ratio <= 1.5, `${kind} ${vertical ? 'vertical' : 'horizontal'} wrap is ${ratio.toFixed(2)}× the sharpest interior step`);
+    }
+  }
 });
 
 test('low preset bakes camo into one shared program; medium and high keep the procedural pattern', async () => {
