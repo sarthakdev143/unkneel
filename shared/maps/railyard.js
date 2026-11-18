@@ -19,6 +19,7 @@
 // catwalks are at 3.2 m, each with two stairs.
 
 import { MapBuilder } from './builder.js';
+import { SOLID } from '../constants.js';
 
 const BLURB = 'Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks.';
 
@@ -45,16 +46,16 @@ export function build() {
     timeOfDay: 'dusk',
     sunDir: [-0.62, 0.22, -0.75],
     sunColor: 0xff8a45,
-    sunIntensity: 2.4,
+    sunIntensity: 3.2,
     skyTurbidity: 3.4,
     skyRayleigh: 2.2,
     skyMie: 0.009,
     skyMieG: 0.84,
-    ambientIntensity: 0.72,
+    ambientIntensity: 1.5,
     fogColor: 0xc4845c,
-    fogDensity: 0.008,
-    exposure: 1.02,
-    grade: { temperature: 0.42, tint: 0.05, contrast: 1.1, saturation: 0.88, splitTone: 0.48, vignette: 0.46 },
+    fogDensity: 0.005,
+    exposure: 1.16,
+    grade: { temperature: 0.42, tint: 0.05, contrast: 1.02, saturation: 0.94, splitTone: 0.48, vignette: 0.28 },
     windDir: [0.35, -0.94],
     windStrength: 0.22,
     dust: 0.12,
@@ -65,6 +66,8 @@ export function build() {
   b.perimeter({ height: 8, thickness: 0.6, surface: 'concrete', tint: 3, y: 0 });
   floors(b);
   embankment(b);
+  perimeterDress(b);
+  tracks(b);
   wagonsCentre(b);
   tower(b);
   shedShell(b);
@@ -88,10 +91,12 @@ export function build() {
   b.zone('tower_c', 'SWITCH TOWER', [-8, -14.5], [8, 12.05]);
   b.zone('house_c', 'ENGINE HOUSE', [-8, 12.05], [8, 44]);
 
-  b.light([0, 2.5, 3], { color: SODIUM, intensity: 26, range: 9, fixture: 'bulb' });
-  b.light([0, 5.1, 3.2], { color: 0xffc090, intensity: 20, range: 8, fixture: 'tube' });
-  b.light([0, 6.2, -30.4], { color: 0xff9944, intensity: 40, range: 18, fixture: 'flood' });
-  b.light([0, 5.8, 30], { color: 0xffb070, intensity: 48, range: 18, fixture: 'tube' });
+  b.light([0, 2.5, 3], { color: SODIUM, intensity: 36, range: 10, fixture: 'bulb' });
+  b.light([0, 5.1, 3.2], { color: 0xffc090, intensity: 48, range: 9, fixture: 'tube' });
+  b.light([0, 7.4, -32], { kind: 'spot', color: SODIUM, intensity: 280, range: 30, angle: 1.25, dir: [0, -0.8, 0.15], fixture: 'flood' });
+  b.light([0, 6.2, 28], { kind: 'spot', color: 0xeef4ff, intensity: 280, range: 22, angle: 1.2, dir: [0, -1, 0], fixture: 'tube' });
+  b.light([0, 6.4, -1.45], { kind: 'spot', color: SODIUM, intensity: 90, range: 14, angle: 1.0, dir: [0, -0.55, 0.5], fixture: 'flood' });
+  b.light([0, 2.85, 22], { kind: 'spot', color: 0xeef4ff, intensity: 320, range: 18, angle: 1.3, dir: [0, -1, 0], fixture: 'tube' });
 
   // Menu fly-through, one level above the roofs so the drone does not dive
   // into the shed or climb back out. The loop stays inside the yard.
@@ -136,7 +141,8 @@ function cutSlab(b, x0, z0, x1, z1, yTop, surface, holes, tint) {
 
 function floors(b) {
   cutSlab(b, LANE_X0, -40, -LANE_X0, -14.5, 0, 'gravel', [], 1);
-  cutSlab(b, LANE_X0, -14.5, -LANE_X0, 12.05, 0, 'asphalt', [], 2);
+  cutSlab(b, LANE_X0, -14.5, -LANE_X0, 7.5, 0, 'asphalt', [], 2);
+  cutSlab(b, LANE_X0, 7.5, -LANE_X0, 12.05, 0, 'concrete', [], 0);
   const pits = [[-24, 21.5, -16, 28.5], [16, 21.5, 24, 28.5]];
   cutSlab(b, LANE_X0, 12.05, -LANE_X0, 44, 0, 'concrete', pits, 1);
   for (const [x0, z0, x1, z1] of pits) {
@@ -152,10 +158,21 @@ function embankment(b) {
   // Retaining wall along the north edge of the tracks, stopped at the screens.
   b.box([LANE_X0, 0, -39.5], [-LANE_X0, 4.4, -37.2], 'concrete', { kind: 'wall', tint: 2 });
   b.box([-36, 0, 43.15], [36, 7.05, 44], 'concrete', { kind: 'wall', tint: 2 });
+  dressFace(b, 'x', -37.2, 1, LANE_X0, -LANE_X0, 4.4, []);
+  northFence(b, LANE_X0 + 0.4, -LANE_X0 - 0.4);
+  dressShedBack(b);
 }
 
 function embankmentHalf(b) {
   b.box([-52, 0, -39.5], [-38.25, 4.4, -37.2], 'concrete', { kind: 'wall', tint: 2 });
+  dressFace(b, 'x', -37.2, 1, -51.6, -38.6, 4.4, []);
+  northFence(b, -51.4, -38.8);
+}
+
+/** Inner faces of the boundary walls. The spawn lane looks straight at these. */
+function perimeterDress(b) {
+  dressFace(b, 'z', -52, 1, -36.8, 43.2, 7.2, []);
+  dressFace(b, 'z', 52, -1, -36.8, 43.2, 7.2, []);
 }
 
 // ----------------------------------------------------------------- gates ---
@@ -197,6 +214,12 @@ function gates(b) {
     [3.57, 9.67],
     [16.37, 20.69],
   ]) b.wall([-41.6, z0], [-41.6, z1], cheek);
+  const screenHoles = [[-27.8, -24.2], [-3.8, -0.2], [20.2, 23.8]];
+  dressFace(b, 'z', -38.25, -1, -39.6, 43.6, 5, screenHoles);
+  dressFace(b, 'z', -37.75, 1, -39.6, 43.6, 5, screenHoles);
+  const innerHoles = [[-34.4, -31.2], [-10.6, -7.4], [13.4, 16.6]];
+  dressFace(b, 'z', -45.4, -1, -39.6, 43.6, 4.2, innerHoles);
+  dressFace(b, 'z', -45.0, 1, -39.6, 43.6, 4.2, innerHoles);
 }
 
 function linkWalls(b) {
@@ -213,6 +236,288 @@ function linkWalls(b) {
   };
   b.wall([LANE_X0, -14.3], [LINK_X1, -14.3], opt);
   b.wall([LANE_X0, 12.25], [LINK_X1, 12.25], opt);
+  const linkHoles = [[-31.35, -28.15], [-17.35, -14.15]];
+  dressFace(b, 'x', -14.5, -1, LANE_X0 + 0.1, LINK_X1 - 0.1, 3.4, linkHoles);
+  dressFace(b, 'x', -14.1, 1, LANE_X0 + 0.1, LINK_X1 - 0.1, 3.4, linkHoles);
+  dressFace(b, 'x', 12.05, -1, LANE_X0 + 0.1, LINK_X1 - 0.1, 3.4, linkHoles);
+  dressFace(b, 'x', 12.45, 1, LANE_X0 + 0.1, LINK_X1 - 0.1, 3.4, linkHoles);
+}
+
+// --------------------------------------------------------- visual detail ---
+
+function segments(a0, a1, holes) {
+  const cuts = holes.filter((h) => h[1] > a0 && h[0] < a1).sort((p, q) => p[0] - q[0]);
+  const out = [];
+  let cursor = a0;
+  for (const h of cuts) {
+    const h0 = Math.max(h[0], a0);
+    const h1 = Math.min(h[1], a1);
+    if (h0 - cursor > 0.9) out.push([cursor, h0]);
+    cursor = Math.max(cursor, h1);
+  }
+  if (a1 - cursor > 0.9) out.push([cursor, a1]);
+  return out;
+}
+
+/** Corrugated bays, a brick plinth and a concrete cap on one wall face. `dir` is the proud direction. */
+function dressFace(b, axis, face, dir, a0, a1, height, holes) {
+  const skin = 0.018;
+  const off = 0.006;
+  const extra = 0.012;
+  const lo = dir > 0 ? face + off : face - off - skin;
+  const hi = dir > 0 ? face + off + skin : face - off;
+  const back = 0.006;
+  const plo = dir > 0 ? lo + back : lo - extra;
+  const phi = dir > 0 ? hi + extra : hi - back;
+  const capY0 = Math.max(height - 0.2, 3.3);
+  const north = Math.abs(face + 37.2) < 0.02;
+  const brick0 = north ? 0.02 : 0.05;
+  const brick1 = north ? 0.68 : 0.76;
+  const put = (y0, y1, u0, u1, f0, f1, surface, tint) => {
+    if (y1 - y0 < 0.08 || u1 - u0 < 0.12 || f1 - f0 < 0.008) return;
+    if (axis === 'z') b.trim([f0, y0, u0], [f1, y1, u1], surface, { tint });
+    else b.trim([u0, y0, f0], [u1, y1, f1], surface, { tint });
+  };
+  for (const [a, c] of segments(a0, a1, holes)) {
+    put(brick0, brick1, a + 0.08, c - 0.08, lo, hi, 'brick', 1);
+    const n = Math.max(1, Math.round((c - a) / 7.2));
+    const step = (c - a) / n;
+    for (let i = 0; i < n; i++) {
+      const s0 = a + i * step;
+      const s1 = a + (i + 1) * step;
+      put(0.86, height - 0.38, s0 + 0.16, s1 - 0.46, lo, hi, 'metal_corrugated', i % 3 === 1 ? 4 : 0);
+      put(0.04, capY0 - 0.1, s1 - 0.38, s1 - 0.1, plo, phi, 'concrete', 2);
+    }
+    put(0.04, capY0 - 0.1, a + 0.06, a + 0.34, plo, phi, 'concrete', 2);
+    put(capY0, height + 0.04, a + 0.04, c - 0.04, plo, phi, 'concrete', 0);
+    const mid = (a + c) / 2;
+    const w = Math.min(4.2, (c - a) * 0.55);
+    if (axis === 'z') b.decal('grime', [face, 0.42, mid], { normal: [dir, 0, 0], size: [w, 0.62], opacity: 0.38 });
+    else b.decal('grime', [mid, 0.42, face], { normal: [0, 0, dir], size: [w, 0.62], opacity: 0.38 });
+  }
+}
+
+function northFence(b, x0, x1) {
+  if (x1 - x0 < 1) return;
+  b.box([x0, 4.48, -38.55], [x1, 4.62, -38.28], 'metal_plate', { kind: 'block', tint: 1 });
+  b.box([x0, 5.12, -38.5], [x1, 5.24, -38.32], 'metal_plate', { kind: 'block', tint: 2 });
+  const n = Math.max(1, Math.round((x1 - x0) / 5.2));
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + 0.3 + ((x1 - x0 - 0.6) * i) / n;
+    b.box([x, 4.4, -38.64], [x + 0.14, 5.5, -38.2], 'metal_rust', { kind: 'block', tint: 1 });
+  }
+}
+
+function dressShedBack(b) {
+  const z0 = 43.132;
+  const zSkin = 43.14;
+  const zPil = 43.147;
+  b.trim([-33.6, 0.05, z0], [33.6, 0.72, zSkin], 'brick', { tint: 2 });
+  for (let i = 0, x = -33.6; x < 33.4; i++, x += 7.4) {
+    const x1 = Math.min(33.6, x + 7.4);
+    b.trim([x + 0.28, 0.84, z0], [x1 - 0.4, 6.35, zSkin], 'metal_corrugated', { tint: i % 2 === 0 ? 0 : 4 });
+    b.trim([x1 - 0.34, 0.05, z0 + 0.006], [x1 - 0.08, 6.4, zPil], 'concrete', { tint: 2 });
+  }
+  b.trim([-35.4, 6.45, 42.82], [35.4, 7.12, 43.14], 'concrete', { tint: 1 });
+}
+
+function track(b, z, x0, x1) {
+  const step = 1.2;
+  const n = Math.floor((x1 - x0) / step);
+  const stairs = [
+    [-16.4, -35.05, -14.6, -32.45],
+    [14.6, -35.05, 16.4, -32.45],
+    [-14.9, -20.05, -13.1, -17.85],
+    [13.1, -20.05, 14.9, -17.85],
+    [-28.95, 16.7, -27.05, 19.45],
+    [-16.95, 16.7, -15.05, 19.45],
+    [15.05, 16.7, 16.95, 19.45],
+    [27.05, 16.7, 28.95, 19.45],
+  ];
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + i * step;
+    const sz0 = z - 1.12;
+    const sz1 = z + 1.12;
+    const x1s = x + 0.2;
+    if (stairs.some((s) => x1s > s[0] && x < s[2] && sz1 > s[1] && sz0 < s[3])) continue;
+    b.trim([x, 0.02, sz0], [x1s, 0.042, sz1], 'wood_planks', { tint: 3 });
+  }
+  for (const gz of [-0.72, 0.72]) {
+    b.trim([x0, 0.046, z + gz - 0.05], [x1, 0.054, z + gz + 0.05], 'metal_plate', { tint: 2 });
+  }
+  b.trim([x0 - 0.15, 0.004, z - 1.5], [x1 + 0.15, 0.016, z + 1.5], 'gravel', { tint: 2 });
+}
+
+function bufferStop(b, x, z) {
+  b.box([x, 0, z - 0.5], [x + 0.26, 0.78, z - 0.24], 'painted_metal', { kind: 'block', tint: 3 });
+  b.box([x, 0, z + 0.24], [x + 0.26, 0.78, z + 0.5], 'painted_metal', { kind: 'block', tint: 3 });
+  b.box([x - 0.02, 0.58, z - 0.46], [x + 0.22, 0.74, z + 0.46], 'painted_metal', { kind: 'block', tint: 3 });
+  b.decal('hazard_stripes', [x + 0.22, 0.66, z], { normal: [1, 0, 0], size: [0.55, 0.12], opacity: 0.8 });
+}
+
+function turnout(b, x0, z0, x1, z1) {
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const xa = x0 + ((x1 - x0) * i) / n;
+    const xb = x0 + ((x1 - x0) * (i + 1)) / n - 0.02;
+    const za = z0 + ((z1 - z0) * i) / n;
+    const zb = z0 + ((z1 - z0) * (i + 1)) / n;
+    b.trim([xa, 0.056, Math.min(za, zb) - 0.025], [xb, 0.059, Math.max(za, zb) + 0.025], 'metal_plate', { tint: 0 });
+  }
+}
+
+function tracks(b) {
+  track(b, -35.55, -35.4, 35.4);
+  track(b, -30.6, -35.4, 35.4);
+  track(b, -22.25, -35.4, 35.4);
+  track(b, -16.55, -35.4, 35.4);
+  track(b, 18, -32.2, 32.2);
+  track(b, 33, -32.2, 32.2);
+  turnout(b, -6, -16.55 + 1.02, 4, -20.6);
+  turnout(b, 10, -35.55 - 1.02, 18, -31.15);
+  for (const z of [-35.55, -30.6, -16.55]) {
+    bufferStop(b, -36.5, z);
+    bufferStop(b, 36.24, z);
+  }
+  for (const x of [-24, -8, 8, 24]) b.prop('power_pole', x, 0, -36.95, 0);
+  b.cable([-24, 7.5, -36.95], [-8, 7.5, -36.95], { sag: 0.55 });
+  b.cable([-8, 7.35, -36.95], [8, 7.35, -36.95], { sag: 0.7 });
+  b.cable([8, 7.5, -36.95], [24, 7.5, -36.95], { sag: 0.55 });
+  b.cable([-24, 6.7, -36.95], [-8, 6.7, -36.95], { sag: 0.4 });
+  b.cable([8, 6.7, -36.95], [24, 6.7, -36.95], { sag: 0.4 });
+}
+
+function runningGear(b, x0, x1, z0, z1) {
+  const len = x1 - x0;
+  for (const t of [0.24, 0.76]) {
+    const cx = x0 + len * t;
+    b.trim([cx - 0.62, 0.16, z0 + 0.12], [cx + 0.62, 0.32, z0 + 0.24], 'metal_plate', { tint: 0 });
+    b.trim([cx - 0.62, 0.16, z1 - 0.24], [cx + 0.62, 0.32, z1 - 0.12], 'metal_plate', { tint: 0 });
+    for (const wx of [-0.32, 0.32]) {
+      b.trim([cx + wx - 0.13, 0.04, z0 + 0.05], [cx + wx + 0.13, 0.38, z0 + 0.14], 'rubber', { tint: 0 });
+      b.trim([cx + wx - 0.05, 0.13, z0 + 0.028], [cx + wx + 0.05, 0.28, z0 + 0.044], 'metal_plate', { tint: 2 });
+      b.trim([cx + wx - 0.13, 0.04, z1 - 0.14], [cx + wx + 0.13, 0.38, z1 - 0.05], 'rubber', { tint: 0 });
+      b.trim([cx + wx - 0.05, 0.13, z1 - 0.044], [cx + wx + 0.05, 0.28, z1 - 0.028], 'metal_plate', { tint: 2 });
+    }
+  }
+  const zc = (z0 + z1) / 2;
+  b.trim([x0 + 0.35, 0.24, zc - 0.07], [x1 - 0.35, 0.4, zc + 0.07], 'metal_plate', { tint: 1 });
+  b.trim([x0 + 0.006, 0.4, zc - 0.09], [x0 + 0.1, 0.56, zc + 0.09], 'metal_plate', { tint: 0 });
+  b.trim([x1 - 0.1, 0.4, zc - 0.09], [x1 - 0.006, 0.56, zc + 0.09], 'metal_plate', { tint: 0 });
+}
+
+function rollingStock(b, x0, x1, z0, z1, tint, graffiti, isTank) {
+  runningGear(b, x0, x1, z0, z1);
+  b.trim([x0 + 0.12, 0.48, z0 + 0.14], [x1 - 0.12, 0.62, z1 - 0.14], 'metal_plate', { tint: 1 });
+  if (isTank) {
+    const zc = (z0 + z1) / 2;
+    const bands = [
+      [0.58, 0.74, 0.38], [0.74, 0.92, 0.58], [0.92, 1.1, 0.74], [1.1, 1.28, 0.86],
+      [1.28, 1.48, 0.96], [1.48, 1.68, 0.96], [1.68, 1.86, 0.84], [1.86, 2.02, 0.66], [2.02, 2.16, 0.44],
+    ];
+    for (const [y0, y1, hz] of bands) {
+      b.trim([x0 + 0.4, y0, zc - hz], [x1 - 0.4, y1, zc + hz], 'painted_metal', { tint });
+    }
+    const cap = tint === 3 ? 5 : 1;
+    b.trim([x0 + 0.16, 0.9, zc - 0.42], [x0 + 0.36, 1.95, zc + 0.42], 'painted_metal', { tint: cap });
+    b.trim([x1 - 0.36, 0.9, zc - 0.42], [x1 - 0.16, 1.95, zc + 0.42], 'painted_metal', { tint: cap });
+    b.trim([x0 + 0.6, 2.14, zc - 0.1], [x1 - 0.6, 2.24, zc + 0.1], 'metal_plate', { tint: 2 });
+    b.trim([(x0 + x1) / 2 - 0.16, 2.22, zc - 0.12], [(x0 + x1) / 2 + 0.16, 2.3, zc + 0.12], 'metal_plate', { tint: 0 });
+    b.trim([x0 + 5.6, 1.2, z1 - 0.02], [x0 + 6.6, 1.6, z1 - 0.006], 'metal_plate', { tint: 2 });
+    return;
+  }
+  b.trim([x0 + 0.2, 0.5, z1 - 0.02], [x1 - 0.2, 0.64, z1 - 0.008], 'metal_plate', { tint: 1 });
+  b.trim([x0 + 0.014, 0.66, z0 + 0.014], [x1 - 0.014, BOX_H - 0.16, z1 - 0.014], 'metal_corrugated', { tint });
+  b.trim([x0 + 0.04, BOX_H - 0.11, z0 + 0.04], [x1 - 0.04, BOX_H - 0.012, z1 - 0.04], 'metal_corrugated', { tint });
+  b.trim([x0 + 0.03, BOX_H - 0.18, z0 + 0.008], [x1 - 0.03, BOX_H - 0.1, z0 + 0.05], 'metal_plate', { tint: 0 });
+  b.trim([x0 + 0.03, BOX_H - 0.18, z1 - 0.05], [x1 - 0.03, BOX_H - 0.1, z1 - 0.008], 'metal_plate', { tint: 0 });
+  b.trim([x0 + 0.008, BOX_H - 0.18, z0 + 0.06], [x0 + 0.045, BOX_H - 0.1, z1 - 0.06], 'metal_plate', { tint: 0 });
+  b.trim([x1 - 0.045, BOX_H - 0.18, z0 + 0.06], [x1 - 0.008, BOX_H - 0.1, z1 - 0.06], 'metal_plate', { tint: 0 });
+  const door0 = x0 + (x1 - x0) * 0.42;
+  const door1 = door0 + 1.35;
+  b.trim([door0, 0.78, z1 - 0.01], [door1, BOX_H - 0.28, z1 - 0.003], 'metal_corrugated', { tint: tint === 0 ? 2 : 4 });
+  b.trim([x0 + 0.2, BOX_H - 0.27, z1 - 0.007], [x1 - 0.2, BOX_H - 0.2, z1 - 0.002], 'metal_plate', { tint: 2 });
+  b.trim([door0 - 0.04, 0.72, z1 - 0.007], [door1 + 0.04, 0.78, z1 - 0.002], 'metal_plate', { tint: 2 });
+  const rib = (x) => b.trim([x, 0.74, z1 - 0.01], [x + 0.06, BOX_H - 0.3, z1 - 0.004], 'metal_plate', { tint: 1 });
+  rib(x0 + 0.55);
+  rib(x1 - 0.7);
+  if (graffiti) {
+    const gx0 = x0 + 0.7;
+    b.trim([gx0, 1.05, z1 - 0.009], [gx0 + 1.7, 1.92, z1 - 0.003], 'painted_metal', { tint: 6 });
+    b.decal('graffiti', [gx0 + 0.85, 1.48, z1 - 0.003], { normal: [0, 0, 1], size: [1.45, 0.7], opacity: 0.9 });
+  }
+}
+
+function sealedLoad(b, x0, z0, x1, z1, paint) {
+  b.clip([x0, FLAT, z0], [x1, CEIL, z1]);
+  paint(b, x0 + 0.08, z0 + 0.08, x1 - 0.08, z1 - 0.08);
+}
+
+function container(b, x0, z0, x1, z1, tint) {
+  b.trim([x0, FLAT + 0.04, z0], [x1, FLAT + 1.2, z1], 'metal_corrugated', { tint });
+  b.trim([x0 + 0.05, FLAT + 1.16, z0 + 0.05], [x1 - 0.05, FLAT + 1.28, z1 - 0.05], 'metal_corrugated', { tint: 0 });
+  b.trim([x0 + 0.15, FLAT + 0.35, z1 - 0.04], [x0 + (x1 - x0) * 0.55, FLAT + 1.05, z1 - 0.01], 'metal_plate', { tint: 1 });
+}
+
+function timber(b, x0, z0, x1, z1) {
+  b.trim([x0, FLAT + 0.04, z0], [x1, FLAT + 0.26, z1], 'wood_planks', { tint: 1 });
+  b.trim([x0, FLAT + 0.3, z0 + 0.06], [x1, FLAT + 0.5, z1 - 0.06], 'wood_planks', { tint: 2 });
+  b.trim([x0, FLAT + 0.54, z0 + 0.12], [x1, FLAT + 0.74, z1 - 0.12], 'wood_planks', { tint: 0 });
+  const zc = (z0 + z1) / 2;
+  b.trim([x0 + 0.2, FLAT + 0.08, zc - 0.05], [x0 + 0.32, FLAT + 0.82, zc + 0.05], 'metal_plate', { tint: 1 });
+  b.trim([x1 - 0.32, FLAT + 0.08, zc - 0.05], [x1 - 0.2, FLAT + 0.82, zc + 0.05], 'metal_plate', { tint: 1 });
+}
+
+function coils(b, x0, z0, x1, z1) {
+  const zc = (z0 + z1) / 2;
+  const span = (x1 - x0) / 2;
+  for (const ox of [0, span]) {
+    const bands = [[0.08, 0.42, 0.28], [0.42, 0.72, 0.4], [0.72, 0.92, 0.26]];
+    for (const [y0, y1, hz] of bands) {
+      b.trim([x0 + ox + 0.08, FLAT + y0, zc - hz], [x0 + ox + span - 0.08, FLAT + y1, zc + hz], 'metal_plate', { tint: 0 });
+    }
+  }
+}
+
+function stairRail(b, x0, x1, z0, z1, y0 = 0) {
+  b.trim([x0, y0 + 0.48, z0], [x1, y0 + 0.56, z1], 'metal_plate', { tint: 1 });
+  b.trim([x0, y0 + 0.92, z0 + 0.008], [x1, y0 + 1.0, z1 - 0.008], 'metal_plate', { tint: 0 });
+  b.trim([x0 + 0.06, y0 + 0.02, z0 + 0.012], [x0 + 0.12, y0 + 0.88, z1 - 0.012], 'metal_plate', { tint: 2 });
+  b.trim([x1 - 0.12, y0 + 0.02, z0 + 0.012], [x1 - 0.06, y0 + 0.88, z1 - 0.012], 'metal_plate', { tint: 2 });
+}
+
+function towerSkin(b) {
+  const brickN = (x0, x1, y0, y1) => b.trim([x0, y0, -1.03], [x1, y1, -1.008], 'brick', { tint: 1 });
+  const brickS = (x0, x1, y0, y1) => b.trim([x0, y0, 7.008], [x1, y1, 7.03], 'brick', { tint: 1 });
+  for (const [x0, x1] of [[-5.65, -4.55], [-2.45, 2.45], [4.55, 5.65]]) {
+    brickN(x0, x1, 0.06, 3.28);
+    brickS(x0, x1, 0.06, 3.28);
+  }
+  brickN(-5.65, -1.78, 3.55, 6.32);
+  brickN(1.78, 5.65, 3.55, 6.32);
+  brickN(-1.7, 1.7, 3.55, 4.08);
+  brickS(-5.65, -1.5, 3.55, 6.32);
+  brickS(1.5, 5.65, 3.55, 6.32);
+  brickS(-1.42, 1.42, 3.55, 4.02);
+  b.trim([-5.9, 3.28, -1.046], [5.9, 3.46, -1.006], 'concrete', { tint: 0 });
+  b.trim([-5.9, 3.28, 7.006], [5.9, 3.46, 7.046], 'concrete', { tint: 0 });
+  b.trim([-1.45, 4.3, -0.9], [1.45, 5.02, -0.82], 'glass');
+  b.trim([-0.035, 4.36, -0.91], [0.035, 4.96, -0.8], 'metal_plate', { tint: 2 });
+  b.trim([-1.15, 4.26, 6.8], [1.15, 5.08, 6.88], 'glass');
+  b.trim([-0.03, 4.32, 6.78], [0.03, 5.02, 6.9], 'metal_plate', { tint: 2 });
+  // Side jambs, outside the stair doors (opening z 0.32..3.32).
+  for (const sign of [-1, 1]) {
+    const face = sign < 0 ? -5.8 : 5.8;
+    const x0 = sign < 0 ? face - 0.028 : face + 0.006;
+    const x1 = sign < 0 ? face - 0.006 : face + 0.028;
+    for (const [z0, z1] of [[-0.85, 0.22], [3.42, 6.55]]) {
+      b.trim([x0, 0.06, z0], [x1, 6.3, z1], 'brick', { tint: 0 });
+    }
+    b.trim([x0, 4.85, 0.28], [x1, 6.3, 3.22], 'brick', { tint: 0 });
+  }
+  b.trim([-6.22, 6.82, -1.42], [6.22, 7.0, 7.42], 'metal_corrugated', { tint: 2 });
+  b.trim([-6.15, 6.48, -1.38], [6.15, 6.78, -1.12], 'metal_plate', { tint: 1 });
+  b.trim([-6.15, 6.48, 7.12], [6.15, 6.78, 7.38], 'metal_plate', { tint: 1 });
 }
 
 // ---------------------------------------------------------------- wagons ---
@@ -221,21 +526,46 @@ function lid(b, x0, y, z0, x1, z1) {
   b.clip([x0, y, z0], [x1, CEIL, z1]);
 }
 
-function boxcar(b, x0, z0, x1, z1, tint) {
-  b.box([x0, 0, z0], [x1, BOX_H, z1], 'metal_rust', { kind: 'block', tint });
+function boxcar(b, x0, z0, x1, z1, tint, graffiti) {
+  b.box([x0, 0, z0], [x1, BOX_H, z1], 'metal_rust', { kind: 'block', flags: SOLID.NO_RENDER });
   lid(b, x0, BOX_H, z0, x1, z1);
+  rollingStock(b, x0, x1, z0, z1, tint, graffiti, false);
 }
 
-function flatcar(b, x0, z0, x1, z1) {
-  b.box([x0, 0, z0], [x1, 0.5, z1], 'metal_rust', { kind: 'block', tint: 4 });
-  b.box([x0, 0.5, z0], [x1, FLAT, z1], 'wood_planks', { kind: 'block', tint: 2 });
+function tank(b, x0, z0, x1, z1, tint) {
+  b.box([x0, 0, z0], [x1, BOX_H, z1], 'metal_rust', { kind: 'block', flags: SOLID.NO_RENDER });
+  lid(b, x0, BOX_H, z0, x1, z1);
+  rollingStock(b, x0, x1, z0, z1, tint, false, true);
+}
+
+function flatcar(b, x0, z0, x1, z1, load) {
+  b.box([x0, 0, z0], [x1, 0.5, z1], 'metal_rust', { kind: 'block', flags: SOLID.NO_RENDER });
+  b.box([x0, 0.5, z0], [x1, FLAT, z1], 'wood_planks', { kind: 'block', flags: SOLID.NO_RENDER });
   // End clips leave the long faces open: one is the stair, the other is the mantle bay.
   b.clip([x0 - 0.4, FLAT, z0], [x0, CEIL, z1]);
   b.clip([x1, FLAT, z0], [x1 + 0.4, CEIL, z1]);
+  runningGear(b, x0, x1, z0, z1);
+  b.trim([x0 + 0.08, FLAT - 0.09, z0 + 0.1], [x1 - 0.08, FLAT, z1 - 0.1], 'wood_planks', { tint: 1 });
+  b.trim([x0 + 0.05, 0.5, z0 + 0.004], [x1 - 0.05, 0.96, z0 + 0.08], 'metal_plate', { tint: 1 });
+  b.trim([x0 + 0.05, 0.5, z1 - 0.08], [x1 - 0.05, 0.96, z1 - 0.004], 'metal_plate', { tint: 1 });
+  b.trim([x0 + 0.012, 0.5, z0 + 0.12], [x0 + 0.08, 0.86, z1 - 0.12], 'metal_plate', { tint: 0 });
+  b.trim([x1 - 0.08, 0.5, z0 + 0.12], [x1 - 0.012, 0.86, z1 - 0.12], 'metal_plate', { tint: 0 });
+  const pockets = 4;
+  for (let i = 1; i < pockets; i++) {
+    const x = x0 + ((x1 - x0) * i) / pockets;
+    b.trim([x - 0.05, 1.3, z0 + 0.02], [x + 0.05, 1.46, z0 + 0.1], 'metal_plate', { tint: 2 });
+    b.trim([x - 0.05, 1.3, z1 - 0.1], [x + 0.05, 1.46, z1 - 0.02], 'metal_plate', { tint: 2 });
+  }
+  if (load === 'mixed') {
+    sealedLoad(b, x0 + 0.12, z0 + 0.12, x0 + 2.85, z1 - 0.12, (tb, a, c, d, e) => container(tb, a, c, d, e, 3));
+    sealedLoad(b, x1 - 2.7, z0 + 0.16, x1 - 0.16, z1 - 0.16, timber);
+  } else if (load === 'coils') {
+    sealedLoad(b, x0 + 0.15, z0 + 0.35, x0 + 2.35, z1 - 0.35, coils);
+  }
 }
 
 function wagonsCentre(b) {
-  boxcar(b, -6.4, -32.6, 6.4, -28.6, 3);
+  boxcar(b, -6.4, -32.6, 6.4, -28.6, 1, false);
   // Signal bridge over the clear north path. Above head height, so it is not a ghost in the walkway.
   // Two chords and short hangers, inset so no two trims share a face.
   b.trim([-22, 5.15, -36.02], [22, 5.32, -35.18], 'metal_plate', { tint: 2 });
@@ -249,12 +579,12 @@ function wagonsCentre(b) {
 }
 
 function wagonsHalf(b) {
-  boxcar(b, -34.2, -32.6, -22.2, -28.6, 1);
-  flatcar(b, -20.2, -32.6, -10.8, -28.2);
+  boxcar(b, -34.2, -32.6, -22.2, -28.6, b.isMirrored ? 0 : 2, true);
+  flatcar(b, -20.2, -32.6, -10.8, -28.2, 'mixed');
   b.stairs({ at: [-15.5, 0, -34.9], dir: '+z', rise: FLAT, run: 2.3, width: 1.4, surface: 'metal_plate', tint: 1 });
 
-  boxcar(b, -34, -24.8, -23, -20.2, 5);
-  flatcar(b, -18, -24.2, -10, -19.8);
+  tank(b, -34, -24.8, -23, -20.2, b.isMirrored ? 2 : 3);
+  flatcar(b, -18, -24.2, -10, -19.8, 'coils');
   b.stairs({ at: [-14, 0, -18], dir: '-z', rise: FLAT, run: 1.8, width: 1.4, surface: 'metal_plate', tint: 1 });
 }
 
@@ -285,6 +615,7 @@ function tower(b) {
     ...wall,
     openings: [
       { at: 2.3, width: 1.8, head: 2.15 },
+      { at: 5.8, width: 2.6, sill: 4.15, head: 5.2, kind: 'window', frame: 'metal_plate', clip: true },
       { at: 9.3, width: 1.8, head: 2.15 },
     ],
   });
@@ -308,8 +639,16 @@ function tower(b) {
   lid(b, x0, 6.79, z0, x1, z1);
   b.stairs({ at: [-9.8, 0, 1.82], dir: '+x', rise: F1, run: 2.6, width: 1.5, surface: 'metal_plate', tint: 1 });
   b.stairs({ at: [9.8, 0, 1.82], dir: '-x', rise: F1, run: 2.6, width: 1.5, surface: 'metal_plate', tint: 1 });
+  stairRail(b, -9.7, -7.25, 0.9, 1.02);
+  stairRail(b, -9.7, -7.25, 2.66, 2.78);
+  stairRail(b, 7.25, 9.7, 0.9, 1.02);
+  stairRail(b, 7.25, 9.7, 2.66, 2.78);
+  stairRail(b, -7.5, -5.9, 0.42, 0.52, F1);
+  stairRail(b, 5.9, 7.5, 0.42, 0.52, F1);
+  b.prop('sign_board', 0, 0, 7.55, 180, { text: 'SWITCH TOWER' });
   b.trim([-0.12, 6.79, 2.4], [0.12, 9.2, 2.7], 'metal_plate', { tint: 0 });
   b.trim([-0.7, 8.7, 2.35], [0.7, 8.95, 2.75], 'painted_metal', { tint: 4 });
+  towerSkin(b);
 }
 
 // ------------------------------------------------------------------ shed ---
@@ -531,6 +870,14 @@ function halfDress(b) {
     ['ammo_crate', -18.4, 23.4, 0, 'tan', PIT],
     ['cardboard_boxes', -27.4, 20.4],
     ['pallet', -11.5, 22.6],
+    ['street_light', -36.45, -27.2, 0],
+    ['street_light', -36.4, 6.2, 0],
+    ['cable_spool', -47.4, -35.4, 0],
+    ['pallet', -46.0, -33.6, 90],
+    ['locker_row', -37.42, 9.6, 90],
+    ['pipe_run', -36.9, -17.4, 90],
+    ['barrel', -34.6, 19.6, 0, 'rust'],
+    ['cable_spool', -34.4, 40.2, 90],
     ['traffic_cone', -36.4, -14.8, 20],
     ['traffic_cone', -36.2, 12.6, 40],
     ['traffic_cone', -9.2, -14.8, 10],
@@ -541,14 +888,15 @@ function halfDress(b) {
   // Re-place is wrong; suppress by not using the auto light. put() cannot pass light:false.
   // Handled below.
 
-  b.light([-44.2, 4.2, 0], { color: SODIUM, intensity: 32, range: 14, fixture: 'flood' });
-  b.light([-18, 5.5, 28], { color: 0xffc090, intensity: 52, range: 18, fixture: 'tube' });
-  b.light([-24, 5.4, -27], { color: 0xff8a3a, intensity: 24, range: 12, fixture: 'flood' });
-  b.light([-22, 4.0, 1], { color: SODIUM, intensity: 18, range: 10, fixture: 'bulb' });
+  b.light([-44.2, 4.2, 0], { kind: 'spot', color: SODIUM, intensity: 200, range: 20, angle: 1.2, dir: [-0.5, -0.75, 0.1], fixture: 'flood' });
+  b.light([-18, 5.8, 26], { kind: 'spot', color: 0xeef4ff, intensity: 260, range: 20, angle: 1.2, dir: [0, -1, 0], fixture: 'tube' });
+  b.light([-36.45, 6.3, -28.7], { kind: 'spot', color: SODIUM, intensity: 200, range: 22, angle: 1.1, dir: [0.35, -0.75, 0.25], fixture: 'flood' });
+  b.light([-36.4, 6.3, 4.7], { kind: 'spot', color: SODIUM, intensity: 160, range: 18, angle: 1.05, dir: [0.4, -0.8, 0], fixture: 'flood' });
+  b.clip([-37.75, 1.9, 8.6], [-37.1, CEIL, 10.6]);
 
   wallDecal(b, 'stencil_text', [-28.2, 1.45, -28.6], [0, 0, 1], [3.4, 0.4], { text: m ? 'WAGON 07' : 'WAGON 02', color: CREAM, opacity: 0.9 });
   wallDecal(b, 'rust_streak', [-30, 1.2, -28.6], [0, 0, 1], [0.8, 1.7], { opacity: 0.55 });
-  wallDecal(b, 'grime', [-28, 0.45, -28.6], [0, 0, 1], [8, 0.7], { opacity: 0.4 });
+  wallDecal(b, 'grime', [-28, 1.15, -28.6], [0, 0, 1], [6, 0.5], { opacity: 0.4 });
   wallDecal(b, 'stencil_text', [-28, 1.4, -20.2], [0, 0, 1], [3.2, 0.38], { text: m ? 'WAGON 08' : 'WAGON 03', color: CREAM, opacity: 0.85 });
   wallDecal(b, 'hazard_stripes', [-15.5, 0.7, -32.6], [0, 0, -1], [2.4, 0.35], { opacity: 0.8 });
   wallDecal(b, 'stencil_text', [-38.25, 1.6, -31.2], [-1, 0, 0], [1.8, 0.32], { text: m ? 'GATE E' : 'GATE W', color: SODIUM, opacity: 0.9 });
