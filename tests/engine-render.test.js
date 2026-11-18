@@ -227,6 +227,10 @@ test('auto quality: a display slower than 60 Hz is not mistaken for a slow GPU (
     assert.equal(run.preset, 2, `${ms} ms a frame whatever the preset: still on the preset it started on`);
     assert.ok(run.steps.length <= 4, `${ms} ms: ${run.steps.length} steps in ten minutes (a tried step and its undo every five)`);
   }
+  // Each undone trial doubles the wait before the next (5, 10, 20 min ...): 3 tries in half an hour, not 6.
+  const long = autoQuality(1800, () => 25);
+  assert.equal(long.preset, 2);
+  assert.ok(long.steps.length <= 6, `${long.steps.length} steps in thirty minutes`);
 });
 
 test('auto quality: a GPU too slow for its preset steps down until the frames fit, and stays', () => {

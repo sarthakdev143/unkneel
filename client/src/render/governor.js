@@ -216,12 +216,14 @@ const LADDER_PROBATION = 30;
 const LADDER_TRIAL_SECONDS = 6;
 const LADDER_DOWN_GAIN = 0.94;
 const LADDER_BLOCK_SECONDS = 300;
+const LADDER_BLOCK_MAX_SECONDS = 3600;
 const EPS = 1e-6;
 
 /**
  * Auto quality's preset steps (CONTRACT 9.4), with hysteresis. Down one preset after 3 s over
  * budget while the pixel-ratio governor is stuck, kept only if it makes frames faster (else
- * undone, and no step down for five minutes); up one only after 20 s of proven headroom (the
+ * undone, and no step down for five minutes, doubling after each further undone try up to an
+ * hour); up one only after 20 s of proven headroom (the
  * engine's evidence: full scale, GPU and CPU time well under budget) and never within a minute
  * of a step down; a climb that is over budget within 30 s is taken back after 2 s and doubles that
  * minute (up to ten). The engine says whether a step exists in either direction (never above the
@@ -236,6 +238,8 @@ export function createPresetLadder() {
   /** The step down on trial: frame time before it and seconds left. */
   let trial = null;
   let blockLeft = 0;
+  /** The next block after an undone trial (doubles each time, up to an hour). */
+  let blockFor = LADDER_BLOCK_SECONDS;
   return {
     reset() {
       downFor = upFor = 0;
@@ -243,6 +247,7 @@ export function createPresetLadder() {
       upWait = LADDER_UP_WAIT_FIRST;
       trial = null;
       blockLeft = 0;
+      blockFor = LADDER_BLOCK_SECONDS;
     },
     /** A step down being judged (diagnostics). */
     get trial() {
@@ -266,7 +271,9 @@ export function createPresetLadder() {
         downFor = upFor = 0;
         if (!(s.frameMs <= before * LADDER_DOWN_GAIN || s.frameMs <= ON_TIME_MS)) {
           // Fewer lights and effects bought nothing: the limit is not the GPU's work. Put it back.
-          blockLeft = LADDER_BLOCK_SECONDS;
+          blockLeft = blockFor;
+          // A display or frame cap does not change: each failed try waits twice as long for the next.
+          blockFor = Math.min(LADDER_BLOCK_MAX_SECONDS, blockFor * 2);
           return 1;
         }
         return 0;
