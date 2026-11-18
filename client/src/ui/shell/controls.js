@@ -375,13 +375,21 @@ export function select(opts) {
 }
 
 /**
- * A tab strip. Left / Right move between tabs.
- * @param {{items: Array<{id: string, label: string}>, value: string, label?: string, onChange?: (id: string) => void}} opts
+ * A tab strip. Left / Right move between tabs; a vertical strip (a page's category list) also
+ * takes Up / Down.
+ * @param {{items: Array<{id: string, label: string}>, value: string, label?: string, vertical?: boolean, onChange?: (id: string) => void}} opts
  */
 export function tabs(opts) {
   let current = opts.value;
-  const cells = opts.items.map((item) => h('button.bl-tabs__tab', { type: 'button', role: 'tab', text: item.label, data: { sound: 'toggle' }, onclick: () => pick(item.id) }));
-  const el = h('div.bl-tabs', { role: 'tablist', 'aria-label': opts.label }, cells);
+  const back = opts.vertical ? ['ArrowLeft', 'ArrowUp'] : ['ArrowLeft'];
+  const forward = opts.vertical ? ['ArrowRight', 'ArrowDown'] : ['ArrowRight'];
+  const cells = opts.items.map((item) =>
+    h('button.bl-tabs__tab', { type: 'button', role: 'tab', data: { sound: 'toggle' }, onclick: () => pick(item.id) }, [
+      opts.vertical ? h('span.bl-tabs__chev', { 'aria-hidden': 'true' }) : null,
+      h('span.bl-tabs__label', { text: item.label }),
+    ]),
+  );
+  const el = h(`div.bl-tabs${opts.vertical ? '.bl-tabs--vertical' : ''}`, { role: 'tablist', 'aria-label': opts.label, 'aria-orientation': opts.vertical ? 'vertical' : null }, cells);
   function sync() {
     cells.forEach((cell, i) => {
       const on = opts.items[i].id === current;
@@ -396,7 +404,7 @@ export function tabs(opts) {
     if (opts.onChange) opts.onChange(id);
   }
   el.addEventListener('keydown', (e) => {
-    const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    const dir = forward.includes(e.key) ? 1 : back.includes(e.key) ? -1 : 0;
     if (!dir) return;
     e.preventDefault();
     e.stopPropagation();

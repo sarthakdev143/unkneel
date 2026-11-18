@@ -122,6 +122,39 @@ test('capture: a sideways scroll (deltaY 0) binds nothing; wheel up and down bin
   }
 });
 
+test('tabs: a vertical strip (the pages’ category lists) also steps with Up / Down; a plain one does not', async () => {
+  install();
+  try {
+    const { tabs } = await import('../client/src/ui/shell/controls.js');
+    const items = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }];
+    const picked = [];
+    const sounds = [];
+    const hadCustomEvent = 'CustomEvent' in globalThis;
+    if (!hadCustomEvent) globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+    const strip = tabs({ items, value: 'a', vertical: true, onChange: (id) => picked.push(id) });
+    strip.el.dispatchEvent = (e) => sounds.push(e.detail);
+    assert.ok(strip.el.classList.contains('bl-tabs--vertical'));
+    assert.equal(strip.el.attributes['aria-orientation'], 'vertical');
+    assert.equal(strip.el.fire('keydown', { key: 'ArrowDown' }).defaultPrevented, true);
+    assert.equal(strip.value, 'b');
+    strip.el.fire('keydown', { key: 'ArrowUp' });
+    strip.el.fire('keydown', { key: 'ArrowUp' });
+    assert.equal(strip.value, 'c', 'Up from the first wraps to the last, as Left does');
+    strip.el.fire('keydown', { key: 'ArrowRight' });
+    assert.equal(strip.value, 'a', 'Left / Right still step');
+    assert.deepEqual(picked, ['b', 'a', 'c', 'a']);
+    assert.deepEqual(sounds, ['toggle', 'toggle', 'toggle', 'toggle']);
+    const plain = tabs({ items, value: 'a' });
+    assert.equal(plain.el.classList.contains('bl-tabs--vertical'), false);
+    assert.equal(plain.el.fire('keydown', { key: 'ArrowDown' }).defaultPrevented, false, 'Down is left to the shell (it walks the panel)');
+    assert.equal(plain.value, 'a');
+    if (!hadCustomEvent) delete globalThis.CustomEvent;
+  } finally {
+    delete globalThis.document;
+    delete globalThis.window;
+  }
+});
+
 test('layout: the lean rows sit at the top of the Combat column, not in Movement (the panel fits 1366 x 657)', async () => {
   install();
   try {

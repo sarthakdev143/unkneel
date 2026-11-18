@@ -1,54 +1,65 @@
 /* Form controls of the shared bl- component set (imported by components.css):
    input, select (native and the custom list box), slider, toggle, segmented
    control, stepper and tabs. No default browser control is ever visible.
-   Filled, never outlined: a field is a soft fill that brightens on hover and
-   takes an accent ring when focused; the current choice of a set is the
-   brightest fill. */
+   The cinematic look: type and hairlines on the art, no fills and no glass. A
+   field is a line to write on; a slider a hairline with a tick; a choice is a
+   row of tracked words with the current one lit and underlined; a toggle a
+   thin ring with a dot. The accent is kept for the focused field and the
+   chevron of a page's current category. Motion is transform and opacity. */
 
 /* ---------------------------------------------------------------- input -- */
 .bl-input {
   display: block;
   width: 100%;
   height: var(--bl-control-h);
-  padding: 0 var(--bl-space-3);
-  background: var(--bl-color-fill);
+  padding: 0 calc(2px * var(--bl-ui-scale, 1));
+  background: transparent;
   border: 0;
-  border-radius: var(--bl-radius-1);
-  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule);
+  border-radius: 0;
+  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-hairline);
   color: var(--bl-color-text);
   caret-color: var(--bl-color-accent);
   font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-medium);
   font-size: var(--bl-text-md);
+  letter-spacing: 0.04em;
   line-height: 1;
   pointer-events: auto;
+  transition: box-shadow var(--bl-dur-fast) var(--bl-ease);
+}
+.bl-input::placeholder {
+  color: var(--bl-color-text-faint);
+  opacity: 1;
 }
 .bl-input:hover:not(:disabled) {
-  background: var(--bl-color-fill-hover);
+  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 rgba(255, 255, 255, 0.55);
 }
 .bl-input:focus,
 .bl-input:focus-visible {
   outline: none;
-  background: var(--bl-color-fill-hover);
-  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-accent);
+  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-accent);
 }
 .bl-input:disabled {
   opacity: 0.38;
 }
 .bl-input.is-invalid {
-  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-danger);
+  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-danger);
+}
+.bl-input[readonly] {
+  color: var(--bl-color-text-dim);
 }
 
 /* --------------------------------------------------------------- select -- */
 /* A native select given the class still loses its system look when closed. */
 select.bl-select {
   height: var(--bl-control-h);
-  padding: 0 var(--bl-space-6) 0 var(--bl-space-3);
-  background: var(--bl-color-fill)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a3a9b1' stroke-width='1.5'/%3E%3C/svg%3E")
-    no-repeat right var(--bl-space-3) center / calc(10px * var(--bl-ui-scale, 1)) auto;
+  padding: 0 var(--bl-space-6) 0 calc(2px * var(--bl-ui-scale, 1));
+  background: transparent
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a3a9b1' stroke-width='1.2'/%3E%3C/svg%3E")
+    no-repeat right calc(2px * var(--bl-ui-scale, 1)) center / calc(9px * var(--bl-ui-scale, 1)) auto;
   border: 0;
-  border-radius: var(--bl-radius-1);
+  border-radius: 0;
+  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-hairline);
   color: var(--bl-color-text);
   font-family: var(--bl-font-body);
   font-size: var(--bl-text-md);
@@ -67,25 +78,27 @@ select.bl-select {
   gap: var(--bl-space-3);
   width: 100%;
   height: var(--bl-control-h);
-  padding: 0 var(--bl-space-3);
-  background: var(--bl-color-fill-hover);
+  padding: 0 calc(2px * var(--bl-ui-scale, 1));
+  background: transparent;
   border: 0;
-  border-radius: var(--bl-radius-1);
+  border-radius: 0;
+  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-hairline);
   color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-md);
-  letter-spacing: var(--bl-tracking-wide);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-sm);
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   text-align: left;
+  transition: box-shadow var(--bl-dur-fast) var(--bl-ease);
 }
 .bl-select__trigger:hover:not(:disabled),
 .bl-select.is-open .bl-select__trigger {
-  background: var(--bl-color-fill-active);
+  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 rgba(255, 255, 255, 0.6);
 }
 .bl-select__trigger:disabled {
   cursor: default;
-  background: var(--bl-color-fill);
+  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-rule);
 }
 .bl-select__trigger:disabled .bl-select__caret {
   visibility: hidden;
@@ -96,7 +109,8 @@ select.bl-select {
   white-space: nowrap;
 }
 .bl-select__caret {
-  width: calc(10px * var(--bl-ui-scale, 1));
+  flex: none;
+  width: calc(9px * var(--bl-ui-scale, 1));
   height: calc(6px * var(--bl-ui-scale, 1));
   color: var(--bl-color-text-dim);
   transition: transform var(--bl-dur-fast) var(--bl-ease);
@@ -104,6 +118,7 @@ select.bl-select {
 .bl-select.is-open .bl-select__caret {
   transform: rotate(180deg);
 }
+/* The popup: a solid dark field with a hairline edge (no glass). */
 .bl-select__menu {
   position: absolute;
   left: 0;
@@ -112,41 +127,54 @@ select.bl-select {
   z-index: 5;
   display: none;
   max-height: calc(260px * var(--bl-ui-scale, 1));
-  padding: var(--bl-space-1);
+  padding: var(--bl-space-1) 0;
   overflow-y: auto;
-  background: var(--bl-color-panel-raised);
-  -webkit-backdrop-filter: blur(var(--bl-blur));
-  backdrop-filter: blur(var(--bl-blur));
+  background: rgba(8, 10, 13, 0.97);
   border: 0;
-  border-radius: var(--bl-radius-2);
-  box-shadow: var(--bl-shadow-panel);
+  border-radius: 0;
+  box-shadow:
+    inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong),
+    var(--bl-shadow-panel);
 }
 .bl-select.is-open .bl-select__menu {
   display: block;
 }
 .bl-select__option {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: calc(2px * var(--bl-ui-scale, 1));
-  padding: var(--bl-space-2) var(--bl-space-3);
-  border-radius: var(--bl-radius-1);
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-md);
-  letter-spacing: var(--bl-tracking-wide);
+  gap: calc(3px * var(--bl-ui-scale, 1));
+  padding: var(--bl-space-2) var(--bl-space-3) var(--bl-space-2) var(--bl-space-5);
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-sm);
+  letter-spacing: 0.16em;
   line-height: 1.2;
   text-transform: uppercase;
   cursor: pointer;
 }
 .bl-select__option.is-active {
-  background: var(--bl-color-fill-hover);
+  color: var(--bl-color-text);
+  background: rgba(255, 255, 255, 0.05);
 }
 .bl-select__option[aria-selected='true'] {
-  color: var(--bl-color-accent);
+  color: var(--bl-color-text);
+}
+/* The current option: the accent chevron in the gutter. */
+.bl-select__option[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  left: calc(10px * var(--bl-ui-scale, 1));
+  top: calc(var(--bl-space-2) + 0.6em - 3px * var(--bl-ui-scale, 1));
+  width: calc(5px * var(--bl-ui-scale, 1));
+  height: calc(5px * var(--bl-ui-scale, 1));
+  border-top: calc(1.5px * var(--bl-ui-scale, 1)) solid var(--bl-color-accent);
+  border-right: calc(1.5px * var(--bl-ui-scale, 1)) solid var(--bl-color-accent);
+  transform: rotate(45deg);
 }
 .bl-select__hint {
-  color: var(--bl-color-text-dim);
+  color: var(--bl-color-text-faint);
   font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-regular);
   font-size: var(--bl-text-xs);
@@ -156,12 +184,13 @@ select.bl-select {
 }
 
 /* --------------------------------------------------------------- slider -- */
+/* A hairline with the filled part lit and a thin vertical tick for the thumb. */
 .bl-slider {
   /* --bl-f (0..1) is written by the control; the fill ends under the thumb's centre. */
   --bl-f: 0.5;
-  --bl-thumb-w: calc(14px * var(--bl-ui-scale, 1));
+  --bl-thumb-w: calc(2px * var(--bl-ui-scale, 1));
   --bl-thumb-h: calc(14px * var(--bl-ui-scale, 1));
-  --bl-track-h: calc(3px * var(--bl-ui-scale, 1));
+  --bl-track-h: max(1px, var(--bl-rule, 1px));
   --bl-fill: calc(var(--bl-thumb-w) / 2 + (100% - var(--bl-thumb-w)) * var(--bl-f));
   display: block;
   width: 100%;
@@ -172,8 +201,8 @@ select.bl-select {
 }
 .bl-slider::-webkit-slider-runnable-track {
   height: var(--bl-track-h);
-  border-radius: var(--bl-track-h);
-  background: linear-gradient(to right, var(--bl-color-text) 0, var(--bl-color-text) var(--bl-fill), var(--bl-color-fill-active) var(--bl-fill), var(--bl-color-fill-active) 100%);
+  border-radius: 0;
+  background: linear-gradient(to right, rgba(242, 243, 245, 0.78) 0, rgba(242, 243, 245, 0.78) var(--bl-fill), rgba(255, 255, 255, 0.16) var(--bl-fill), rgba(255, 255, 255, 0.16) 100%);
 }
 .bl-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -182,46 +211,41 @@ select.bl-select {
   margin-top: calc((var(--bl-track-h) - var(--bl-thumb-h)) / 2);
   background: var(--bl-color-text);
   border: 0;
-  border-radius: 50%;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  border-radius: 0;
+  box-shadow: 0 0 calc(6px * var(--bl-ui-scale, 1)) rgba(0, 0, 0, 0.6);
   transition: transform var(--bl-dur-fast) var(--bl-ease);
 }
 .bl-slider::-moz-range-track {
   height: var(--bl-track-h);
-  border-radius: var(--bl-track-h);
-  background: var(--bl-color-fill-active);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.16);
 }
 .bl-slider::-moz-range-progress {
   height: var(--bl-track-h);
-  border-radius: var(--bl-track-h);
-  background: var(--bl-color-text);
+  border-radius: 0;
+  background: rgba(242, 243, 245, 0.78);
 }
 .bl-slider::-moz-range-thumb {
   width: var(--bl-thumb-w);
   height: var(--bl-thumb-h);
   background: var(--bl-color-text);
   border: 0;
-  border-radius: 50%;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  border-radius: 0;
 }
 .bl-slider:hover::-webkit-slider-thumb,
 .bl-slider:active::-webkit-slider-thumb {
-  transform: scale(1.15);
-}
-.bl-slider:hover::-moz-range-thumb,
-.bl-slider:active::-moz-range-thumb {
-  background: #fff;
+  transform: scaleY(1.3);
 }
 .bl-slider:focus-visible {
   outline: none;
 }
+/* Keyboard focus: the tick takes the accent. */
 .bl-slider:focus-visible::-webkit-slider-thumb {
-  outline: 2px solid var(--bl-color-accent);
-  outline-offset: 2px;
+  background: var(--bl-color-accent);
+  transform: scaleY(1.3);
 }
 .bl-slider:focus-visible::-moz-range-thumb {
-  outline: 2px solid var(--bl-color-accent);
-  outline-offset: 2px;
+  background: var(--bl-color-accent);
 }
 .bl-slider:disabled {
   opacity: 0.38;
@@ -229,40 +253,50 @@ select.bl-select {
 }
 
 /* --------------------------------------------------------------- toggle -- */
+/* A thin ring with a dot: off, the dot rests dim on the left; on, it lights and moves right. */
 .bl-toggle {
   position: relative;
   flex: none;
-  width: calc(38px * var(--bl-ui-scale, 1));
-  height: calc(22px * var(--bl-ui-scale, 1));
-  background: var(--bl-color-fill-active);
+  width: calc(32px * var(--bl-ui-scale, 1));
+  height: calc(16px * var(--bl-ui-scale, 1));
+  background: transparent;
   border: 0;
-  border-radius: calc(11px * var(--bl-ui-scale, 1));
+  border-radius: calc(8px * var(--bl-ui-scale, 1));
+  box-shadow: inset 0 0 0 var(--bl-rule, 1px) rgba(255, 255, 255, 0.28);
   cursor: pointer;
   pointer-events: auto;
-  transition: background var(--bl-dur-base) var(--bl-ease);
+  transition: box-shadow var(--bl-dur-base) var(--bl-ease);
 }
 .bl-toggle::before {
   content: '';
   position: absolute;
-  left: calc(3px * var(--bl-ui-scale, 1));
+  left: calc(4px * var(--bl-ui-scale, 1));
   top: 50%;
-  width: calc(16px * var(--bl-ui-scale, 1));
-  height: calc(16px * var(--bl-ui-scale, 1));
-  margin-top: calc(-8px * var(--bl-ui-scale, 1));
-  background: var(--bl-color-text-dim);
+  width: calc(8px * var(--bl-ui-scale, 1));
+  height: calc(8px * var(--bl-ui-scale, 1));
+  margin-top: calc(-4px * var(--bl-ui-scale, 1));
+  background: var(--bl-color-text-faint);
   border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  transition: transform var(--bl-dur-base) var(--bl-ease);
+  transition:
+    transform var(--bl-dur-base) var(--bl-ease),
+    background var(--bl-dur-base) var(--bl-ease);
+}
+.bl-toggle:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 var(--bl-rule, 1px) rgba(255, 255, 255, 0.5);
 }
 .bl-toggle:hover:not(:disabled)::before {
-  background: var(--bl-color-text);
+  background: var(--bl-color-text-dim);
 }
 .bl-toggle:checked {
-  background: var(--bl-color-accent);
+  box-shadow: inset 0 0 0 var(--bl-rule, 1px) rgba(255, 255, 255, 0.7);
 }
 .bl-toggle:checked::before {
-  background: var(--bl-color-accent-ink);
+  background: var(--bl-color-text);
   transform: translateX(calc(16px * var(--bl-ui-scale, 1)));
+}
+.bl-toggle:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 var(--bl-rule, 1px) var(--bl-color-accent);
 }
 .bl-toggle:disabled {
   opacity: 0.38;
@@ -270,150 +304,148 @@ select.bl-select {
 }
 
 /* ---------------------------------------------------- segmented control -- */
+/* Tracked words in a row; the current one is lit with a hairline under it. */
 .bl-seg {
   display: inline-grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: calc(2px * var(--bl-ui-scale, 1));
+  grid-auto-columns: max-content;
+  justify-content: start;
+  align-items: stretch;
+  column-gap: calc(22px * var(--bl-ui-scale, 1));
   height: var(--bl-control-h);
-  padding: calc(3px * var(--bl-ui-scale, 1));
-  background: var(--bl-color-fill);
+  padding: 0;
+  background: none;
   border: 0;
-  border-radius: var(--bl-radius-1);
+  border-radius: 0;
   pointer-events: auto;
 }
 .bl-seg__opt {
   position: relative;
-  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 var(--bl-space-3);
+  /* The tracking leaves a gap after the last letter: give it back on the left. */
+  padding: 0 0 0 0.2em;
   border: 0;
-  border-radius: calc(2px * var(--bl-ui-scale, 1));
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
+  border-radius: 0;
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
+  font-size: calc(12px * var(--bl-ui-scale, 1));
+  letter-spacing: 0.2em;
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
 }
 .bl-seg__opt::before {
   content: '';
   position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
+  left: 0.2em;
+  right: 0.2em;
+  bottom: calc(8px * var(--bl-ui-scale, 1));
+  height: max(1px, var(--bl-rule, 1px));
   background: var(--bl-color-text);
-  opacity: 0;
-  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+  transform: scaleX(0);
+  transition: transform var(--bl-dur-base) var(--bl-ease);
 }
-.bl-seg__opt:hover:not(:disabled) {
-  color: var(--bl-color-text);
+.bl-seg__opt:hover:not(:disabled),
+.bl-seg__opt:focus-visible {
+  color: var(--bl-color-text-dim);
 }
-.bl-seg__opt:hover:not(:disabled)::before {
-  opacity: 0.06;
+.bl-seg__opt:focus-visible,
+.bl-tabs__tab:focus-visible {
+  outline: max(1px, var(--bl-rule, 1px)) solid rgba(255, 255, 255, 0.4);
+  outline-offset: calc(4px * var(--bl-ui-scale, 1));
 }
-/* The current choice: the brightest fill and white text. */
+/* The current choice: white, underlined. */
 .bl-seg__opt[aria-checked='true'] {
   color: var(--bl-color-text);
 }
 .bl-seg__opt[aria-checked='true']::before {
-  opacity: 0.16;
+  transform: scaleX(1);
 }
 /* Read-only: the value stays legible, the choices recede. */
 .bl-seg.is-disabled .bl-seg__opt {
-  color: var(--bl-color-text-faint);
+  color: rgba(108, 114, 122, 0.6);
   cursor: default;
 }
-.bl-seg.is-disabled .bl-seg__opt:hover::before {
-  opacity: 0;
-}
 .bl-seg.is-disabled .bl-seg__opt[aria-checked='true'] {
-  color: var(--bl-color-text);
+  color: var(--bl-color-text-dim);
 }
 .bl-seg.is-disabled .bl-seg__opt[aria-checked='true']::before {
-  opacity: 0.1;
+  background: var(--bl-color-text-faint);
 }
 
 /* -------------------------------------------------------------- stepper -- */
+/* The value between two small chevrons, on a hairline. */
 .bl-stepper {
   display: inline-grid;
-  grid-template-columns: var(--bl-control-h) minmax(0, 1fr) var(--bl-control-h);
+  grid-template-columns: calc(30px * var(--bl-ui-scale, 1)) minmax(0, 1fr) calc(30px * var(--bl-ui-scale, 1));
   align-items: stretch;
   height: var(--bl-control-h);
-  background: var(--bl-color-fill);
+  background: transparent;
   border: 0;
-  border-radius: var(--bl-radius-1);
-  overflow: hidden;
+  border-radius: 0;
+  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-hairline);
   pointer-events: auto;
 }
 .bl-stepper__btn {
-  position: relative;
-  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: center;
+  color: var(--bl-color-text-dim);
+  transition: color var(--bl-dur-fast) var(--bl-ease);
+}
+.bl-stepper__btn:hover:not(:disabled) {
   color: var(--bl-color-text);
 }
-.bl-stepper__btn::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--bl-color-text);
-  opacity: 0;
-  transition: opacity var(--bl-dur-fast) var(--bl-ease);
-}
-.bl-stepper__btn:hover:not(:disabled)::before {
-  opacity: 0.08;
-}
-.bl-stepper__btn:active:not(:disabled)::before {
-  opacity: 0.14;
-}
 .bl-stepper__btn:disabled {
-  color: var(--bl-color-text-faint);
+  color: rgba(108, 114, 122, 0.5);
 }
 .bl-stepper__btn > svg {
-  width: calc(12px * var(--bl-ui-scale, 1));
-  height: calc(12px * var(--bl-ui-scale, 1));
+  width: calc(11px * var(--bl-ui-scale, 1));
+  height: calc(11px * var(--bl-ui-scale, 1));
 }
 .bl-stepper__value {
   display: flex;
   align-items: center;
   justify-content: center;
   border: 0;
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-lg);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-medium);
+  font-size: var(--bl-text-md);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
   line-height: 1;
 }
 /* Read-only: just the value. */
 .bl-stepper.is-disabled {
   grid-template-columns: minmax(0, 1fr);
+  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-rule);
 }
 .bl-stepper.is-disabled .bl-stepper__btn {
   display: none;
 }
 
 /* ----------------------------------------------------------------- tabs -- */
+/* A strip of tracked words over a hairline; the current one is lit and underlined. */
 .bl-tabs {
   display: flex;
-  gap: var(--bl-space-5);
+  gap: calc(28px * var(--bl-ui-scale, 1));
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
   pointer-events: auto;
 }
 .bl-tabs__tab {
   position: relative;
+  display: flex;
+  align-items: center;
   height: var(--bl-control-h);
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-display);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-md);
-  letter-spacing: var(--bl-tracking-wide);
+  font-size: calc(12px * var(--bl-ui-scale, 1));
+  letter-spacing: 0.22em;
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
@@ -423,9 +455,9 @@ select.bl-select {
   content: '';
   position: absolute;
   left: 0;
-  right: var(--bl-tracking-wide);
+  right: 0.22em;
   bottom: calc(-1 * var(--bl-rule));
-  height: calc(2px * var(--bl-ui-scale, 1));
+  height: max(1px, var(--bl-rule, 1px));
   background: var(--bl-color-text);
   transform: scaleX(0);
   transform-origin: left center;
@@ -441,14 +473,80 @@ select.bl-select {
   transform: scaleX(1);
 }
 
+/* A page's category list: one column of tracked words on a vertical hairline. The current
+   one is lit, its stretch of the hairline turns white, and an accent chevron points at the
+   page it opens. */
+.bl-tabs--vertical {
+  flex-direction: column;
+  gap: 0;
+  border-bottom: 0;
+  border-left: var(--bl-rule) solid var(--bl-color-rule-strong);
+}
+.bl-tabs--vertical .bl-tabs__tab {
+  justify-content: space-between;
+  gap: var(--bl-space-3);
+  width: 100%;
+  height: calc(50px * var(--bl-ui-scale, 1));
+  padding: 0 calc(10px * var(--bl-ui-scale, 1)) 0 calc(22px * var(--bl-ui-scale, 1));
+  color: rgba(236, 240, 244, 0.46);
+  font-weight: var(--bl-weight-regular);
+  font-size: calc(19px * var(--bl-ui-scale, 1));
+  letter-spacing: 0.2em;
+}
+.bl-tabs--vertical .bl-tabs__label {
+  order: 0;
+}
+.bl-tabs--vertical .bl-tabs__chev {
+  order: 1;
+  flex: none;
+  width: calc(7px * var(--bl-ui-scale, 1));
+  height: calc(7px * var(--bl-ui-scale, 1));
+  border-top: calc(1.5px * var(--bl-ui-scale, 1)) solid var(--bl-color-accent);
+  border-right: calc(1.5px * var(--bl-ui-scale, 1)) solid var(--bl-color-accent);
+  opacity: 0;
+  transform: translate3d(calc(-6px * var(--bl-ui-scale, 1)), 0, 0) rotate(45deg);
+  transition:
+    opacity var(--bl-dur-base) var(--bl-ease),
+    transform var(--bl-dur-slow) var(--bl-ease);
+}
+.bl-tabs--vertical .bl-tabs__tab::after {
+  left: calc(-1 * var(--bl-rule));
+  right: auto;
+  top: calc(12px * var(--bl-ui-scale, 1));
+  bottom: calc(12px * var(--bl-ui-scale, 1));
+  width: calc(2px * var(--bl-ui-scale, 1));
+  height: auto;
+  transform: scaleY(0);
+  transform-origin: center;
+}
+/* Focus stays on the current category (a roving tab stop): it is lit already, no ring. */
+.bl-tabs--vertical .bl-tabs__tab:focus-visible {
+  outline: none;
+}
+.bl-tabs--vertical .bl-tabs__tab:hover {
+  color: rgba(236, 240, 244, 0.78);
+}
+.bl-tabs--vertical .bl-tabs__tab[aria-selected='true'] {
+  color: var(--bl-color-text);
+  font-weight: var(--bl-weight-medium);
+}
+.bl-tabs--vertical .bl-tabs__tab[aria-selected='true']::after {
+  transform: scaleY(1);
+}
+.bl-tabs--vertical .bl-tabs__tab[aria-selected='true'] .bl-tabs__chev {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) rotate(45deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .bl-input,
   .bl-select__caret,
   .bl-toggle,
   .bl-toggle::before,
   .bl-seg__opt::before,
-  .bl-stepper__btn::before,
   .bl-tabs__tab,
   .bl-tabs__tab::after,
+  .bl-tabs__chev,
   .bl-slider::-webkit-slider-thumb {
     transition-duration: 1ms;
   }
