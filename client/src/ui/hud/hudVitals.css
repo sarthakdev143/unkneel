@@ -186,6 +186,37 @@
   align-items: flex-end;
   gap: calc(var(--hud-px) * 18);
 }
+/* LOW AMMO / NO AMMO: tracked caps on the counter they describe, not a line under the crosshair. */
+.hud-weapon__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(var(--hud-px) * 5);
+}
+.hud-weapon__warn {
+  display: none;
+}
+.hud-weapon__warn.is-on {
+  display: flex;
+  justify-content: flex-end;
+}
+.hud-weapon__warn > .hud-hint {
+  position: static;
+  display: none;
+  height: auto;
+  padding: 0;
+  background: none;
+  gap: calc(var(--hud-px) * 8);
+  font-size: calc(var(--hud-px) * 10.5);
+  letter-spacing: var(--hud-track-wide);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9);
+  transform: none;
+}
+.hud-weapon__warn > .hud-hint.is-active {
+  display: flex;
+  opacity: 1;
+  visibility: visible;
+}
 .hud-weapon__glyph {
   --hud-glyph-h: calc(var(--hud-px) * 24);
   margin-bottom: calc(var(--hud-px) * 2);
