@@ -77,7 +77,7 @@ Useful URLs on a running build:
 
 ## Current state (2026-11-18, night)
 
-- **`main`:** everything below is merged after review (usually 2–4 review rounds) and is live on the owner's PC at :3000 and at **https://unkneel.sarthak-fathom.workers.dev**.
+- **`main`:** everything below is merged after review (usually 2–4 review rounds) and is live on the owner's PC at :3000 and at **https://unkneel.pages.dev** (also unkneel.sarthak-fathom.workers.dev).
   - Gameplay: movement, stamina, lean, scopes, crosshairs, the knife, per-gun reloads, camos, accounts and progression.
   - Modes: TDM, FFA, **Gun Game** and **Kill Confirmed** (`server/modes/*`; PROTOCOL 9).
   - Maps: Drydock, Sandhaven, **Railyard** (a dusk freight yard) and Test Range.
