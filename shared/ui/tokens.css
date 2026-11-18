@@ -11,6 +11,7 @@
   --bl-color-panel-raised: rgba(22, 26, 30, 0.94);
   --bl-color-rule: rgba(255, 255, 255, 0.07);
   --bl-color-rule-strong: rgba(255, 255, 255, 0.16);
+  --bl-color-hairline: rgba(255, 255, 255, 0.3);
   --bl-color-fill: rgba(255, 255, 255, 0.045);
   --bl-color-fill-hover: rgba(255, 255, 255, 0.085);
   --bl-color-fill-active: rgba(255, 255, 255, 0.14);
@@ -44,6 +45,7 @@
   --bl-font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --bl-font-body: 'Barlow', system-ui, sans-serif;
   --bl-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --bl-font-title: 'Barlow', system-ui, sans-serif;
   --bl-text-xs: 11px;
   --bl-text-sm: 13px;
   --bl-text-md: 15px;
@@ -52,13 +54,17 @@
   --bl-text-2xl: 36px;
   --bl-text-3xl: 56px;
   --bl-text-4xl: 88px;
-  /* loaded faces: Barlow (body) 400 500 600; Barlow Condensed (display) 500 600 700 */
+  /* loaded faces: Barlow 200 300 (titles, 28 px and up only) and 400 500 600 (body);
+     Barlow Condensed (display) 500 600 700 */
+  --bl-weight-thin: 200;
+  --bl-weight-light: 300;
   --bl-weight-regular: 400;
   --bl-weight-medium: 500;
   --bl-weight-semibold: 600;
   --bl-weight-bold: 700;
   --bl-tracking-wide: 0.06em;
   --bl-tracking-wider: 0.12em;
+  --bl-tracking-title: 0.2em;
   --bl-leading: 1.4;
   /* shape */
   --bl-radius-0: 0;
