@@ -3,6 +3,28 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      /* The scan soldier (~1.4 MB) otherwise starts only once characters.init runs.
+         ?classicsoldier=1 keeps the procedural soldier and must not fetch these.
+         as=fetch / as=image with CORS anonymous matches loadScanSoldier (credentials
+         omitted) and TextureLoader, so the browser does not download them again.
+         The href is page-relative, the same string the loader fetches (models/soldier/...).
+         A leading slash would miss, or fetch twice, when the build is served from a subfolder. */
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var v = (q.get('classicsoldier') || '').toLowerCase();
+        if (q.has('classicsoldier') && v !== '0' && v !== 'false' && v !== 'off' && v !== 'no') return;
+        var files = ['soldier.bin', 'lod0-color.jpg', 'lod0-normal.jpg', 'lod0-orm.jpg', 'lod1-color.jpg', 'lod1-normal.jpg', 'lod1-orm.jpg'];
+        for (var i = 0; i < files.length; i++) {
+          var link = document.createElement('link');
+          link.rel = 'preload';
+          link.href = 'models/soldier/' + files[i];
+          link.as = i === 0 ? 'fetch' : 'image';
+          link.crossOrigin = 'anonymous';
+          document.head.appendChild(link);
+        }
+      })();
+    </script>
     <title>__GAME_NAME__: Free Multiplayer Tactical FPS in Your Browser</title>
     <meta name="description" content="Free multiplayer FPS in your browser: Team Deathmatch and Free-For-All for up to 12 players, with bots. No download; sign-in optional: share a link and play." />
     <meta name="theme-color" content="#07080a" />

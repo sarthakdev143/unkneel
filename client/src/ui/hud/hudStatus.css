@@ -151,6 +151,9 @@
   line-height: 0.9;
   color: var(--bl-color-text);
 }
+.hud-pre__hint.is-hidden {
+  display: none;
+}
 .hud-pre__hint {
   display: inline-flex;
   align-items: center;

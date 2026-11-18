@@ -9,6 +9,7 @@ import './hudCombat.css';
 import './hudStatus.css';
 import './hudPanels.css';
 import './hudBoard.css';
+import './hudTouch.css';
 import { EV } from '../../../../shared/events.js';
 import { PHASE, TEAM, KNIFE_SLOT } from '../../../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
@@ -33,6 +34,7 @@ import { createDeathCard } from './deathCard.js';
 import { createScoreboard } from './scoreboard.js';
 import { createProgressToast } from './progressToast.js';
 import { registerHudCommands } from './commands.js';
+import { createTouchControls } from '../../input/touchControls.js';
 
 const DEG2RAD = Math.PI / 180;
 /**
@@ -261,6 +263,7 @@ export function createHud() {
       add('deathCard', createDeathCard);
       add('scoreboard', createScoreboard);
       add('progressToast', createProgressToast);
+      add('touchControls', createTouchControls);
 
       hud.on(EV.RESIZE, () => {
         sizeDirty = true;
@@ -292,6 +295,8 @@ export function createHud() {
         const phase = game.getPhase();
         const view = game.getLocalView();
         const dead = view.active && !view.alive;
+        // Gun Game equips the ladder. The loadout panel answers NOT_ALLOWED, so the key stays shut.
+        if (game.getMatch()?.mode === 'gungame') return;
         if (dead || phase === PHASE.LOADING || phase === PHASE.PREROUND) ctx.events.emit(EV.UI_OPEN_PANEL, { panel: 'loadout' });
       });
       hud.on(EV.MATCH_END, () => {

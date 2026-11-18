@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SURFACE_LIST, SURFACE_IDS, SURFACES, FOOTSTEP_CLASSES, IMPACT_CLASSES, getSurface, getSurfaceByIndex, surfaceIndex, isSurfaceId, resolveTint } from '../shared/materials.js';
 import { PROP_LIST, PROP_IDS, PROPS, PROP_CATEGORIES, getProp, isPropId, rotateQuarter, propWorldBoxes, yawToQuarter } from '../shared/props.js';
-import { MOVE, MEDAL, MEDALS, medalIds, BUTTON, BUTTON_MASK, LEAN_BUTTONS, PFLAG, SOLID, RAY, DECAL_KINDS, HITBOX, TICK_RATE, DT, SNAPSHOT_EVERY, ROOM_CODE_ALPHABET, SCORE_LIMITS, DEFAULT_SCORE_LIMIT, TIME_LIMITS, DEFAULT_TIME_LIMIT } from '../shared/constants.js';
+import { MOVE, MEDAL, MEDALS, medalIds, BUTTON, BUTTON_MASK, LEAN_BUTTONS, PFLAG, SOLID, RAY, DECAL_KINDS, HITBOX, TICK_RATE, DT, SNAPSHOT_EVERY, ROOM_CODE_ALPHABET, MODE_IDS, SCORE_LIMITS, DEFAULT_SCORE_LIMIT, TIME_LIMITS, DEFAULT_TIME_LIMIT } from '../shared/constants.js';
 import { eyeHeight, hullHeight, getEyePos, hitboxLayout, chestHeight, headHeight, zoneCenter, leanAmount, leanOffset, leanRoll } from '../shared/pose.js';
 
 test('surface catalogue has the 20 spec surfaces with complete data', () => {
@@ -164,7 +164,7 @@ test('constants are self-consistent', () => {
   assert.equal(new Set(DECAL_KINDS).size, DECAL_KINDS.length);
   assert.equal(ROOM_CODE_ALPHABET.length, 31);
   for (const ch of 'ILO01') assert.ok(!ROOM_CODE_ALPHABET.includes(ch));
-  assert.ok(SCORE_LIMITS.tdm.includes(DEFAULT_SCORE_LIMIT.tdm) && SCORE_LIMITS.ffa.includes(DEFAULT_SCORE_LIMIT.ffa));
+  for (const id of MODE_IDS) assert.ok(SCORE_LIMITS[id].includes(DEFAULT_SCORE_LIMIT[id]), id);
   assert.ok(TIME_LIMITS.includes(DEFAULT_TIME_LIMIT));
   assert.ok(HITBOX.STAND.headY + HITBOX.HEAD_RADIUS <= MOVE.HULL_STAND + 1e-9);
   assert.ok(HITBOX.CROUCH.headY + HITBOX.HEAD_RADIUS <= MOVE.HULL_CROUCH + 1e-9);

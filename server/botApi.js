@@ -34,6 +34,10 @@ function createProjectileView() {
   return { id: 0, kind: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, owner: 0, team: 0, fuseLeft: 0 };
 }
 
+function createTagView() {
+  return { id: 0, x: 0, y: 0, z: 0, team: 0, victim: 0 };
+}
+
 /**
  * Queue a sound for every bot within earshot (`BotMatchApi.heard`). Sound
  * records are pooled per bot, so gunfire and footsteps cost no garbage.
@@ -80,6 +84,8 @@ export function createBotApi(match) {
   /** @type {ReturnType<typeof createProjectileView>[]} */
   const projViews = [];
   const projPool = [];
+  const tagViews = [];
+  const tagPool = [];
   const smokeBlocked = (ax, ay, az, bx, by, bz) => segmentBlockedBySmoke(ax, ay, az, bx, by, bz, match.smokes, match.time);
   const lineOfSight = (ax, ay, az, bx, by, bz) => match.world.lineOfSight(ax, ay, az, bx, by, bz, RAY.BULLET) && !smokeBlocked(ax, ay, az, bx, by, bz);
 
@@ -178,6 +184,28 @@ export function createBotApi(match) {
     },
 
     smokes: () => match.smokes,
+
+    tags() {
+      const list = match.tags;
+      if (!list || list.length === 0) {
+        while (tagViews.length) tagPool.push(tagViews.pop());
+        return tagViews;
+      }
+      let n = 0;
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        const v = n < tagViews.length ? tagViews[n] : (tagViews[n] = tagPool.pop() || createTagView());
+        v.id = t.id;
+        v.x = t.x;
+        v.y = t.y;
+        v.z = t.z;
+        v.team = t.team;
+        v.victim = t.victim;
+        n++;
+      }
+      while (tagViews.length > n) tagPool.push(tagViews.pop());
+      return tagViews;
+    },
     flashedUntil: (id) => match.players.get(id)?.flashedUntil || 0,
     spawns: (team) => (team === 1 ? match.mapDef.spawns.alpha : team === 2 ? match.mapDef.spawns.bravo : match.mapDef.spawns.ffa),
     random: () => match.random(),

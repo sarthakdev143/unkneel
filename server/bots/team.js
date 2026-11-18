@@ -6,7 +6,7 @@
 // everyone, as it is for players through the minimap: a firing weapon gives
 // its position away for a couple of seconds.
 
-import { MINIMAP_FIRE_PING } from '../../shared/constants.js';
+import { MINIMAP_FIRE_PING, isTeamMode } from '../../shared/constants.js';
 
 const MAX_ID = 256;
 /** A call-out or a minimap ping older than this (ms) is no longer worth walking toward. */
@@ -87,7 +87,7 @@ export class Board {
    * @param {string} mode 'tdm' | 'ffa' @param {number} team @param {number} botId
    */
   side(mode, team, botId) {
-    const key = mode === 'tdm' && team > 0 ? team : 1000 + botId;
+    const key = isTeamMode(mode) && team > 0 ? team : 1000 + botId;
     let side = this.sides.get(key);
     if (!side) {
       side = new Side(this.grid.zoneCount);

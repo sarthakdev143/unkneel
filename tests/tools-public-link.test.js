@@ -20,7 +20,11 @@ test('the Worker forwards to exactly the tunnel and names the address players us
   // The body and method go through untouched (WebSocket upgrades ride on the headers).
   assert.match(src, /method: request\.method, headers, body: request\.body/);
   // A tunnel that is down shows a plain "restarting" page, not Cloudflare's error page.
-  assert.match(src, /res\.status >= 520 && res\.status <= 530 \? down\(\) : res/);
+  assert.match(src, /if \(res\.status >= 520 && res\.status <= 530\) return down\(\);/);
+  // Pages name the tunnel as the game server (wss), uncached, so play skips the Worker's hop.
+  assert.match(src, /meta name="unkneel-server" content="' \+ ORIGIN\.replace\('https:\/\/', 'wss:\/\/'\)/);
+  assert.match(src, /page\.headers\.set\('Cache-Control', 'no-store'\)/);
+  assert.match(src, /page\.headers\.delete\('ETag'\)/);
 });
 
 test('the Worker is never deployed pointing anywhere but a quick tunnel', () => {

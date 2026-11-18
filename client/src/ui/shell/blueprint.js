@@ -135,7 +135,7 @@ export function drawBlueprint(canvas, mapDef, opts = {}) {
   if ('letterSpacing' in g) g.letterSpacing = `${(1.6 * k).toFixed(1)}px`;
 
   // Team staging areas first (TDM only): they are what the player looks for.
-  if (opts.mode !== 'ffa' && mapDef.spawns) {
+  if (opts.mode !== 'ffa' && opts.mode !== 'gungame' && mapDef.spawns) {
     g.font = `700 ${fontPx}px ${display}`;
     for (const [team, list, label] of [[TEAM.ALPHA, mapDef.spawns.alpha, 'ALPHA'], [TEAM.BRAVO, mapDef.spawns.bravo, 'BRAVO']]) {
       const c = centroid(list);

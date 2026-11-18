@@ -701,6 +701,25 @@ test('score popups add up within a flurry; medals take the line one after anothe
   h.ok();
 });
 
+test('a kill and a confirm add up as their real scores, and a deny reads like an assist', opts, () => {
+  const h = harness();
+  const rows = (hud) => hud.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
+  h.emit(EV.SCORE_POPUP, { points: SCORE.CONFIRM, label: 'KILL CONFIRMED', medals: [] });
+  h.frames(1);
+  assert.equal(h.text('hud-pop__total'), `+ ${SCORE.KILL + SCORE.CONFIRM}`);
+  assert.equal(h.dom.textOf(rows(h)[0]), `Kill confirmed + ${SCORE.CONFIRM}`);
+  h.ok();
+
+  const denied = harness();
+  denied.emit(EV.SCORE_POPUP, { points: SCORE.DENY, label: 'KILL DENIED', medals: [] });
+  denied.frames(1);
+  const row = rows(denied)[0];
+  assert.equal(denied.dom.textOf(row), `Kill denied + ${SCORE.DENY}`);
+  assert.equal(row.classList.contains('is-nopoints'), false, 'a deny shows its points');
+  denied.ok();
+});
+
 test('status line: waiting, announcements, sweeps; pre-round splash and countdown', opts, () => {
   const h = harness();
   const title = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
@@ -1361,5 +1380,151 @@ test('lean lock card priority (I4): under the cook meter, above spawn protection
   h.frames(1);
   assert.deepEqual(active(), [], 'never outside the live phase');
   h.game.phase = PHASE.LIVE;
+  h.ok();
+});
+
+test('the shrinking header columns belong to Gun Game only', () => {
+  const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
+  const body = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = css.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`));
+    assert.ok(m, `${selector} has a rule`);
+    return m[1];
+  };
+  const score = body('.hud-score');
+  assert.match(score, /grid-template-columns:\s*1fr auto 1fr/, 'TDM and FFA keep the columns from main');
+  assert.doesNotMatch(score, /minmax\(\s*0\s*,\s*1fr\s*\)/, 'the base header must not let the sides shrink to nothing');
+  const gun = body('.hud-score.is-gungame');
+  assert.match(gun, /grid-template-columns:\s*minmax\(\s*0\s*,\s*1fr\s*\)\s*max-content\s*minmax\(\s*0\s*,\s*1fr\s*\)/);
+  const clock = body('.hud-score__clock');
+  assert.doesNotMatch(clock, /width:\s*max-content/, 'the clock width from main is unchanged outside Gun Game');
+});
+
+test('gun game marks its header, and TDM and FFA do not', opts, () => {
+  const h = harness();
+  assert.equal(h.has('hud-score', 'is-gungame'), false, 'TDM has no Gun Game header');
+  h.game.match = { ...h.game.match, mode: 'ffa', scoreLimit: 25 };
+  h.frames(1);
+  assert.equal(h.has('hud-score', 'is-gungame'), false, 'FFA has no Gun Game header');
+  assert.ok(h.has('hud-score', 'is-ffa'));
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.frames(1);
+  assert.ok(h.has('hud-score', 'is-gungame'), 'Gun Game marks the header');
+  assert.ok(h.has('hud-score', 'is-ffa'), 'Gun Game still uses the callsign widths');
+  h.game.match = { ...h.game.match, mode: 'tdm', scoreLimit: 50 };
+  h.frames(1);
+  assert.equal(h.has('hud-score', 'is-gungame'), false, 'leaving Gun Game drops the mark');
+  h.ok();
+});
+
+test('gun game header shows the rung and the next weapon', opts, () => {
+  const h = harness();
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), '4 / 9 · NEXT: WARDEN-H');
+  assert.ok(h.has('hud-score', 'is-ffa'));
+  h.game.state.slot = KNIFE_SLOT;
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), '9 / 9 · NEXT: WIN');
+  h.game.view.alive = false;
+  h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'vesper' });
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), '3 / 9 · NEXT: KR-7');
+  h.ok();
+});
+
+test('gun game header ignores every other player\'s rung', opts, () => {
+  const h = harness();
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.game.view.alive = false;
+  h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'vesper' });
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), '3 / 9 · NEXT: KR-7');
+  h.emit(EV.GUN_RUNG, { playerId: 4, rung: 9, up: true, weaponId: 'knife' });
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), '3 / 9 · NEXT: KR-7', 'another promotion must not replace the local rung');
+  h.ok();
+});
+
+test('gun game: the loadout key does not open the panel', opts, () => {
+  const h = harness();
+  const panels = () => h.emitted.filter(([name, p]) => name === EV.UI_OPEN_PANEL && p.panel === 'loadout').length;
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.game.view.alive = false;
+  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 3000 };
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 0, 'dead in Gun Game: L does not open the loadout');
+  h.game.view.alive = true;
+  h.game.death = null;
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 0, 'pre-round in Gun Game: L does not open the loadout');
+  h.game.phase = PHASE.LOADING;
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 0, 'loading in Gun Game: L does not open the loadout');
+  h.game.match = { ...h.game.match, mode: 'tdm', scoreLimit: 50 };
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 1, 'TDM pre-round: L still opens the loadout');
+  h.ok();
+});
+
+test('gun game hides the loadout prompts and the other modes keep them', opts, () => {
+  const h = harness();
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  assert.ok(h.el('hud-pre__hint').classList.contains('is-hidden'), 'no change-loadout line before a Gun Game round');
+  h.env.appState = 'live';
+  h.game.phase = PHASE.LIVE;
+  h.game.view.alive = false;
+  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 3000 };
+  h.frames(1);
+  assert.ok(h.has('hud-death', 'is-on'));
+  assert.ok(h.el('hud-death__loadout').classList.contains('is-hidden'), 'the death card does not offer a loadout');
+  h.game.view.alive = true;
+  h.game.death = null;
+  h.game.match = { ...h.game.match, mode: 'tdm', scoreLimit: 50 };
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  assert.ok(!h.el('hud-pre__hint').classList.contains('is-hidden'));
+  h.ok();
+});
+
+test('gun game splash and scoreboard follow the ladder, not a kill limit', opts, () => {
+  const h = harness();
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.game.timeLeft = 4200;
+  h.frames(1);
+  assert.match(h.text('hud-pre__terms'), /knife/i);
+  assert.doesNotMatch(h.text('hud-pre__terms'), /First to/);
+  assert.equal(h.text('hud-pre__team'), 'Every operator for themselves');
+  h.game.phase = PHASE.LIVE;
+  h.game.timeLeft = 600000;
+  h.env.appState = 'live';
+  h.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  h.frames(1);
+  assert.equal(h.text('hud-status__title'), 'Match live');
+  assert.match(h.text('hud-status'), /knife/i);
+  assert.doesNotMatch(h.text('hud-status'), /First to/);
+
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  assert.ok(h.has('hud-board', 'is-solo'), 'gun game is one table');
+  const tables = h.el('hud-board').querySelectorAll('.hud-board__table');
+  const shown = tables[0].querySelectorAll('.hud-board__row').filter((r) => !r.classList.contains('is-free'));
+  assert.equal(shown.length, 6, 'every operator is listed');
+  assert.ok(tables[1].classList.contains('is-hidden'));
+  assert.match(h.text('hud-board__limit'), /knife/i);
+  assert.doesNotMatch(h.text('hud-board__limit'), /First to/);
   h.ok();
 });

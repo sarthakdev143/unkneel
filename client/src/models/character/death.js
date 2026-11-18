@@ -82,9 +82,61 @@ const NEGATE = [F.px, F.pw, F.pr, F.sy, F.sr, F.hy, F.hr];
 
 const _v = new THREE.Vector3();
 const _pole = new THREE.Vector3();
+const _saved = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _hip = new THREE.Vector3();
 const cur = new Float64Array(N);
+/**
+ * A keyed knee this close to the thigh-foot line (metres) is not a bend hint: the perpendicular
+ * is noise and its sign flips between frames. The body's knee-forward axis stands in on the
+ * first frame (the rig faces -Z, so knees bend toward -Z).
+ */
+const POLE_DEGEN = 0.05;
+const KNEE_FORWARD = new THREE.Vector3(0, 0.25, -1);
+
+/** Length of `_pole` perpendicular to the hip → foot-target line. */
+function poleGap() {
+  const ax = _v.x - _hip.x;
+  const ay = _v.y - _hip.y;
+  const az = _v.z - _hip.z;
+  const d2 = ax * ax + ay * ay + az * az;
+  let px = _pole.x;
+  let py = _pole.y;
+  let pz = _pole.z;
+  if (d2 > 1e-10) {
+    const k = (px * ax + py * ay + pz * az) / d2;
+    px -= ax * k;
+    py -= ay * k;
+    pz -= az * k;
+  }
+  return Math.hypot(px, py, pz);
+}
+
+/** Sign of a knee's offset along model forward (0, 0, -1). Positive is the rig's knee-forward. */
+function kneeSign(pose, thigh, shin, foot) {
+  const H = pose.mp[thigh];
+  const K = pose.mp[shin];
+  const F = pose.mp[foot];
+  const ax = F.x - H.x;
+  const ay = F.y - H.y;
+  const az = F.z - H.z;
+  const d2 = ax * ax + ay * ay + az * az || 1;
+  const t = ((K.x - H.x) * ax + (K.y - H.y) * ay + (K.z - H.z) * az) / d2;
+  const s = -(K.z - H.z - az * t);
+  return s < 0 ? -1 : 1;
+}
+
+/** Sign of the solved knee's offset along model forward (0, 0, -1). `_v` is still the foot target. */
+function bendSide(pose, thigh, shin) {
+  const H = pose.mp[thigh];
+  const K = pose.mp[shin];
+  const ax = _v.x - H.x;
+  const ay = _v.y - H.y;
+  const az = _v.z - H.z;
+  const d2 = ax * ax + ay * ay + az * az || 1;
+  const t = ((K.x - H.x) * ax + (K.y - H.y) * ay + (K.z - H.z) * az) / d2;
+  return -(K.z - H.z - az * t);
+}
 
 function ease(kind, t) {
   if (kind === 1) return t * t;
@@ -109,6 +161,14 @@ export class Death {
     this.startPelvisY = 1;
     this.plantL = new THREE.Vector3();
     this.plantR = new THREE.Vector3();
+    /** Last accepted leg pole, so a degenerate keyed knee cannot flip the bend side. */
+    this.poleL = new THREE.Vector3();
+    this.poleR = new THREE.Vector3();
+    this.poleKnownL = false;
+    this.poleKnownR = false;
+    /** Bend side at the moment of death (+1 = model forward). Held through the blend. */
+    this.sideL = 1;
+    this.sideR = 1;
     this.done = false;
   }
 
@@ -164,6 +224,13 @@ export class Death {
     this.startPelvisY = pose.pelvis.y;
     this.plantL.copy(pose.mp[B.FOOT_L]);
     this.plantR.copy(pose.mp[B.FOOT_R]);
+    this.poleL.set(0, 0, 0);
+    this.poleR.set(0, 0, 0);
+    this.poleKnownL = false;
+    this.poleKnownR = false;
+    // The side the knees already had. The blend must not swing a bent knee to the other side.
+    this.sideL = kneeSign(pose, B.THIGH_L, B.SHIN_L, B.FOOT_L);
+    this.sideR = kneeSign(pose, B.THIGH_R, B.SHIN_R, B.FOOT_R);
   }
 
   /** Interpolated spec at the current time, into the module scratch `cur`. */
@@ -281,16 +348,58 @@ export class Death {
     const floor = 0.075;
     if (_v.y < floor) _v.y = floor;
     if (settle > 0 && _v.y < 0.3) _v.y += (floor - _v.y) * settle;
-    // Bend toward where the keyed knee is, but never through the floor.
+    // Bend toward where the keyed knee is, but never through the floor. When that knee sits on
+    // the thigh-foot line the hint's sign is noise: keep this leg's last pole (knee-forward on
+    // the first frame) so the bend side cannot flip for a frame.
     _hip.copy(pose.mp[thigh]);
     _pole.copy(pose.mp[shin]);
     if (_pole.y < 0.09) _pole.y = 0.09;
     _pole.sub(_hip);
+    const left = thigh === B.THIGH_L;
+    const memory = left ? this.poleL : this.poleR;
+    const known = left ? this.poleKnownL : this.poleKnownR;
+    const weak = poleGap() < POLE_DEGEN;
+    if (weak) {
+      if (known) _pole.copy(memory);
+      else _pole.copy(KNEE_FORWARD);
+    }
     _q.copy(pose.lq[foot]);
     solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+    // Remember the pole that aimed this solve. The floor lift below is a one-frame correction;
+    // storing the lifted pole makes the next weak frame lift it again and the knee climbs.
+    if (left) this.poleKnownL = true;
+    else this.poleKnownR = true;
+    memory.copy(_pole);
     if (pose.mp[shin].y < 0.08) {
+      _saved.copy(_pole);
+      const before = bendSide(pose, thigh, shin);
       _pole.y = Math.abs(_pole.y) + _pole.length() + 0.2;
       solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+      // The lift swings the pole up. On a weak hint that swing is the flip: put the pole back.
+      if (weak && bendSide(pose, thigh, shin) * before < 0) {
+        _pole.copy(_saved);
+        solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+      }
+    }
+    // The blend slerps the living knee into this one for 0.24 s. A bent knee on the other side
+    // swings across as the weight passes halfway, which reads as a one-frame flip.
+    const want = left ? this.sideL : this.sideR;
+    if (this.t <= 0.3 && bendSide(pose, thigh, shin) * want < 0) {
+      _pole.set(0, 0.25, want > 0 ? -1 : 1);
+      solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+      if (pose.mp[shin].y < 0.08) {
+        _saved.copy(_pole);
+        _pole.y = Math.abs(_pole.y) + _pole.length() + 0.2;
+        solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+        if (bendSide(pose, thigh, shin) * want < 0) {
+          _pole.copy(_saved);
+          solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+        }
+      }
+      // Direction only. A kept lift's inflated y would be lifted again next frame.
+      memory.copy(_pole);
+      const ml = memory.length();
+      if (ml > 1e-8) memory.multiplyScalar(1 / ml);
     }
     pose.mq[foot].copy(pose.mq[shin]).multiply(_q);
     // Toes and heel stay above the floor too.

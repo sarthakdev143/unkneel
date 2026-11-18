@@ -53,7 +53,17 @@ export default {
     try {
       const res = await fetch(target, { method: request.method, headers, body: request.body, redirect: 'manual' });
       // 52x: Cloudflare could not reach the tunnel (the PC or the game server is down).
-      return res.status >= 520 && res.status <= 530 ? down() : res;
+      if (res.status >= 520 && res.status <= 530) return down();
+      if (!(res.headers.get('Content-Type') || '').includes('text/html')) return res;
+      // Pages name the tunnel as the game server (CONTRACT 4), so play skips this Worker's hop.
+      // Never cached: the tunnel's address changes when it restarts.
+      const page = new Response(res.body, res);
+      page.headers.set('Cache-Control', 'no-store');
+      page.headers.delete('ETag');
+      page.headers.delete('Last-Modified');
+      return new HTMLRewriter()
+        .on('head', { element: (el) => el.prepend('<meta name="unkneel-server" content="' + ORIGIN.replace('https://', 'wss://') + '">', { html: true }) })
+        .transform(page);
     } catch {
       return down();
     }

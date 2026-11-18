@@ -171,7 +171,7 @@ export function createFixture(stage, opts = {}) {
     getPlayer: player,
     getPlayerName: (id) => player(id)?.name || '',
     getTeamOf: (id) => player(id)?.team || 0,
-    isEnemy: (id) => id !== you && (room.settings.mode === 'ffa' || player(id)?.team !== player(you)?.team),
+    isEnemy: (id) => id !== you && (room.settings.mode !== 'tdm' || player(id)?.team !== player(you)?.team),
     getSelectableMaps: () => MAPS,
     getLoadout: () => sanitizeLoadout(base.settings.get('loadout')),
     getMatch: () => match,

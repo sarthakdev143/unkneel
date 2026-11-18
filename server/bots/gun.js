@@ -73,6 +73,9 @@ export class Gun {
 
   /** Which slot to hold, given the fight (or the lack of one). */
   _chooseSlot(me, fighting, dist) {
+    // Both slots are the same gun (Gun Game forces that). Asking for the sidearm
+    // only makes the server clamp it back, and the mismatch keeps this bot "switching".
+    if (me.weapons[0] === me.weapons[1]) return 0;
     const primary = WEAPONS[me.weapons[0]];
     const role = getRole(primary.id);
     const primaryLeft = me.ammo[0] + me.reserve[0];
@@ -109,7 +112,11 @@ export class Gun {
     /** The gun in the hands; null while the knife is out (never chosen: only until the gun is back up). */
     const def = heldGunDef(me);
     let buttons = 0;
-    const switching = me.switchTimer > 0 || me.nextSlot >= 0 || me.slot !== this.slot;
+    // A knife already in the hands (Gun Game's last rung, or a tick before the gun is back)
+    // is not a weapon switch: the bot still asks for a gun slot, and that mismatch must not
+    // block the swing. FIRE stays up; a slash is the sim's reading of FIRE with the knife out.
+    const knifeOut = def === null;
+    const switching = me.switchTimer > 0 || me.nextSlot >= 0 || (!knifeOut && me.slot !== this.slot);
     const reloading = me.reloadPhase !== RELOAD.NONE;
     const busy = switching || me.equipPhase !== EQUIP_PHASE.NONE;
 
@@ -118,14 +125,16 @@ export class Gun {
     if (sees && shootable && dist < MELEE.reach - 0.25 && aimError < 0.35 && now >= this.meleeAt && !busy) {
       this.meleeAt = now + MELEE.cooldown * 1000 + 150;
       this.firedLast = false;
+      this.outranged = false;
       return BUTTON.MELEE;
     }
     // The knife in the hands: FIRE would be a slash and ADS a stab, and there is nothing to reload.
-    if (def === null) {
+    // Out of reach the brain has to close; a holstered rifle's range must not keep it standing.
+    if (knifeOut) {
       this.firedLast = false;
       this.burstLeft = 0;
-      this.outranged = false;
-      this.why = WHY.BUSY;
+      this.outranged = dist > MELEE.reach;
+      this.why = WHY.RANGE;
       return 0;
     }
     const role = getRole(def.id);

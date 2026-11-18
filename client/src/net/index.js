@@ -12,6 +12,7 @@ import { createClockSync } from './clockSync.js';
 import { isFinalClose, backoffDelayMs } from './reconnect.js';
 import { createLatencySim, parseLatencyParams } from './latencySim.js';
 import { createGuestStore, browserStorage } from './identity.js';
+import { socketUrl, readServerMeta } from './endpoint.js';
 
 /** The first pings of a connection are sent quickly so the clock converges before a match starts. */
 const PING_BURST = 5;
@@ -81,6 +82,8 @@ export function createNet(options = {}) {
 
   const getLocation = () => options.location || globalThis.location || { protocol: 'http:', host: 'localhost', search: '' };
   const getSocketClass = () => options.WebSocket || globalThis.WebSocket;
+  /** A game server the page names (endpoint.js), or '' for the page's own host. */
+  const getServer = () => (options.server !== undefined ? options.server : readServerMeta(globalThis.document));
 
   function setStatus(next) {
     status = next;
@@ -190,7 +193,7 @@ export function createNet(options = {}) {
     unansweredSince = NONE;
     wakeDueAt = NONE;
     const loc = getLocation();
-    const url = `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/ws`;
+    const url = socketUrl(loc, getServer());
     setStatus('connecting');
     let socket;
     try {

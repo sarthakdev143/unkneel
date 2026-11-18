@@ -99,6 +99,7 @@ export function createSession(g) {
     m.scores = g.scores;
     g.sweeps = (m.sweeps || []).slice();
     m.sweeps = g.sweeps;
+    if (!Array.isArray(m.tags)) m.tags = [];
     // Always announced, also while loading: a newer match supersedes the load in progress (CONTRACT 7.1).
     bus.emit(EV.MATCH_INCOMING, { match: m });
   }
@@ -110,7 +111,7 @@ export function createSession(g) {
     if (g.silent()) return;
     let outcome = 'defeat';
     if (r.draw) outcome = 'draw';
-    else if (r.mode === 'ffa' ? r.winnerId === g.you : r.winnerTeam === g.getTeamOf(g.you)) outcome = 'victory';
+    else if ((r.mode === 'ffa' || r.mode === 'gungame') ? r.winnerId === g.you : r.winnerTeam === g.getTeamOf(g.you)) outcome = 'victory';
     bus.emit(EV.MATCH_END, { result: r, outcome });
   }
 

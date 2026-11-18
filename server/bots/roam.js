@@ -6,7 +6,7 @@
 // answered by two bots, not by the whole team. Sitting in cover and holding a
 // position are here too: they are what an errand ends in.
 
-import { BUTTON, RAY } from '../../shared/constants.js';
+import { BUTTON, RAY, isTeamMode } from '../../shared/constants.js';
 import { WEAPONS } from '../../shared/weapons.js';
 import { heldGunDef } from '../../shared/playerState.js';
 import { createRayHit } from '../../shared/sim/world.js';
@@ -18,6 +18,7 @@ import { NODE } from './nav/grid.js';
 import { bestLead } from './team.js';
 import { ALERT } from './senses.js';
 import { seekCover, pumpCover } from './cover.js';
+import { skipTag } from './tags.js';
 import {
   ERRAND, COVER, dist2, spawnCentre, sampleNear, releaseTraffic, claimTraffic, endErrand, setErrand, requestRoute, startHunt,
   vantageFree, vantageWeight, takeVantage,
@@ -38,7 +39,7 @@ function chooseErrand(bot, me, now) {
   if (!grid.ready) return false;
   const rnd = api.random;
   const role = getRole(WEAPONS[me.weapons[0]].id);
-  const teams = api.mode === 'tdm' && me.team > 0;
+  const teams = isTeamMode(api.mode) && me.team > 0;
   const roll = rnd();
   // With few enemies about there is little point in waiting for one to walk past.
   const sparse = bot.senses.enemies < 3 ? bot.senses.enemies / 3 : 1;
@@ -132,7 +133,7 @@ function chooseErrand(bot, me, now) {
 function degraded(bot, me, now, dt) {
   const api = bot.api;
   if (now >= bot.wanderUntil) {
-    const home = api.mode === 'tdm' && me.team > 0 ? spawnCentre(api, me.team === 1 ? 2 : 1, _pt) : null;
+    const home = isTeamMode(api.mode) && me.team > 0 ? spawnCentre(api, me.team === 1 ? 2 : 1, _pt) : null;
     const b = api.world.bounds;
     const gx = home ? home.x : (b.min[0] + b.max[0]) * 0.5;
     const gz = home ? home.z : (b.min[2] + b.max[2]) * 0.5;
@@ -384,6 +385,7 @@ export function roam(bot, me, now, dt) {
   if (state === ROUTE.FAILED) {
     bot.stats.pathFails++;
     if (bot.errand === ERRAND.HUNT) bot.huntGaveUpAt = now;
+    if (bot.errand === ERRAND.TAG) skipTag(bot, bot.tagId);
     endErrand(bot);
     // No way from here to anywhere (standing on something the grid has no way off): shove off it.
     if (route.lastFail === FAIL.UNREACHABLE || route.lastFail === FAIL.NO_START) {
@@ -397,6 +399,7 @@ export function roam(bot, me, now, dt) {
     if (now - bot.requestAt > 250 || state === ROUTE.PLANNING) {
       if (bot.requestFails > 6) {
         bot.stats.pathFails++;
+        if (bot.errand === ERRAND.TAG) skipTag(bot, bot.tagId);
         endErrand(bot);
       } else requestRoute(bot, me, now);
     }
