@@ -153,6 +153,22 @@ pool and the lamp light on the gun in hand). No shader errors on any map at eith
 only console message is the existing `isnan()` warning of the final pass. With the world hidden
 the menu reports 0 draw calls and looks as before.
 
+An enemy under a second lamp, on low (review check). Low now has one static lamp slot: the lamp
+nearest the camera (by distance minus half its range). Railyard's engine house, with an enemy dummy
+1.5 m off a lamp that ranks second from the camera, so the old two slots lit it and the new single
+slot does not (confirmed from the light pool's live slots in each build). Mean luminance of the
+enemy's own pixels, and of the floor around it:
+
+| Scene | enemy before | enemy after | floor before | floor after |
+|---|---:|---:|---:|---:|
+| enemy 15 m away, facing the camera | 55.5 | 55.2 | 18.2 | 18.0 |
+| enemy 20 m away, across the shed | 46.9 | 46.9 | 26.3 | 22.4 |
+
+The enemy reads the same: the enemy highlight (an emissive edge glow with a little fill,
+`models/character/kitMaterial.js`) carries it, not the lamp. What low loses is the second lamp's pool on the floor around it
+(15% darker there), which is scenery. So no rim or second lamp was added back. (Screenshots:
+`railyard-low-lamp2-enemy*.png` in the report's before/after folders.)
+
 ## Auto quality
 
 What it does now (`client/src/render/governor.js`, CONTRACT 9.4):
