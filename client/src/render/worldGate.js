@@ -2,8 +2,10 @@
 // (shared/screens.js) the engine skips the shadow map, the world, the first-person layer, the
 // scope lens and the post chain: the canvas keeps its last picture under the screen and the GPU
 // is free for the shell. Hiding still draws a couple of frames, and so does a world load or a
-// preset change while hidden, so textures and buffers upload behind the screen (as they did
-// before) and the first frame of a match is not the one that pays for them. Pure logic.
+// preset change while hidden, so their textures and buffers upload behind the screen (the menu's
+// backdrop world, a preset step behind a screen). A match load is not covered: WORLD_LOADED and
+// MATCH_READY run in the same task, the state leaves loading before the next frame, and the
+// match's first frames pay for the uploads as they did before. Pure logic.
 
 export const WORLD_WARM_FRAMES = 2;
 

@@ -466,7 +466,8 @@ export function createEngine() {
         canvas.removeEventListener('webglcontextrestored', onRestored);
       });
       offs.push(ctx.events.on(EV.RESIZE, (p) => resize(p.width, p.height)));
-      // A world built behind an opaque screen uploads its textures and buffers there, not in the match's first frame.
+      // A world built behind an opaque screen uploads its textures and buffers there (the menu backdrop; a match load
+      // leaves the loading state in the same task, so its first frames pay for them: CONTRACT 9.4 setWorldVisible).
       // ... and auto quality compiles the presets it may step to for the new world's materials (at its next safe point).
       offs.push(
         ctx.events.on(EV.WORLD_LOADED, () => {
