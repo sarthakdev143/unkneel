@@ -24,11 +24,13 @@
 //         and its ratio becomes a ceiling.
 //   ceiling  the lowest ratio measured over budget. No probe reaches it while it
 //         holds: a probe halves the distance instead, and none is tried for a
-//         gain under 3%. It holds 5 minutes where the frames were only just over
-//         budget (a load at the knee stays at the knee; on a vsync display
-//         nothing else would show that it moved), doubling each time the same
-//         knee is found again (up to an hour), else until the next probe is due
-//         twice over. A clearly lighter load clears it.
+//         gain under 3% (except the last step to full scale: a preset climb
+//         needs it). It first holds 12 s, and twice as long each time a failure
+//         repeats near it (the load has not moved), up to an hour; 5 minutes at
+//         least where a steady load is only just over budget (no heavy frame for
+//         a minute: a load at the knee stays at the knee, while the tail of a
+//         fight must not hold the scale down after it ends; on a vsync display
+//         nothing else shows either). A clearly lighter load clears any ceiling.
 //   free  after 5 s under 12 ms, 5% up without a trial.
 //
 // The result is the sharpest ratio that does not cost frames, held still: full
@@ -86,8 +88,12 @@ const PROBE_FIRST_SECONDS = 6;
 const PROBE_MAX_SECONDS = 120;
 /** How long a ceiling found only just over budget holds. */
 const CEILING_MARGINAL_SECONDS = 300;
-/** ...doubling, up to this, each time the same knee (within 1%) is found again. */
-const CEILING_MARGINAL_MAX_SECONDS = 3600;
+/** Any other ceiling first holds this long (two first probe waits)... */
+const CEILING_FIRST_SECONDS = 12;
+/** ...and every hold doubles, up to this, while failures repeat near the last one (from 10% below it upward). */
+const CEILING_MAX_SECONDS = 3600;
+/** A knee counts as steady (the long hold) only after this long with no heavy frame (over 18 ms): not a fight's tail. */
+const KNEE_STEADY_SECONDS = 60;
 const EPS_RATIO = 1e-9;
 
 export function createGovernor() {
@@ -104,9 +110,10 @@ export function createGovernor() {
   let probeWait = PROBE_FIRST_SECONDS;
   let probeIn = PROBE_FIRST_SECONDS;
   /**
-   * After a probe failed: the frame time once the ratio has held still for a trial's length (the
-   * reference), and the seconds left until it is read. A load clearly lighter than that, at an
-   * unchanged ratio, resets the back-off and the ceiling (a step of the governor's own is no lighter load).
+   * After a ceiling was set (a failed probe, or a step down): the frame time once the ratio has held
+   * still for a trial's length (the reference), and the seconds left until it is read. A load clearly
+   * lighter than that, at an unchanged ratio, resets the back-off and the ceiling (a step of the
+   * governor's own is no lighter load).
    */
   let fail = null;
   let lastRatio = 1;
@@ -124,9 +131,11 @@ export function createGovernor() {
   /** No probe reaches this ratio until `ceilingLeft` runs out (0: none). */
   let ceiling = 0;
   let ceilingLeft = 0;
-  /** The last knee found only just over budget, and how long its next ceiling holds. */
+  /** The last ratio found over budget, and how long its ceiling held (the next near it holds twice that). */
   let knee = 0;
-  let kneeHold = CEILING_MARGINAL_SECONDS;
+  let kneeHold = 0;
+  /** Seconds since a heavy frame (smoothed, over 18 ms): a fight, not a load at the knee. */
+  let sinceHeavy = Infinity;
 
   const floor = () => Math.min(cap, Math.max(PIXEL_RATIO_MIN, cap * SCALE_FLOOR));
   /** A block holds while it runs and the frames are no clearly heavier load than the one it was proven on. */
@@ -142,21 +151,26 @@ export function createGovernor() {
     fail = null;
     ceiling = ceilingLeft = 0;
     knee = 0;
-    kneeHold = CEILING_MARGINAL_SECONDS;
+    kneeHold = 0;
+    sinceHeavy = Infinity;
   }
 
-  /** `r` measured over budget: no probe reaches it for a while (longer when only just over). */
+  /**
+   * `r` measured over budget: no probe reaches it for a while. Near the last one (the same knee, or
+   * above it) the hold doubles: the load has not moved. A steady load only just over budget (no
+   * heavy frame for a minute) holds at least 5 minutes; anything else starts at 12 s, so the tail of
+   * a fight does not hold the scale down after it ends (on a vsync display nothing else shows that).
+   */
   function setCeiling(r, frameMs) {
-    let holdFor = 2 * probeWait;
-    if (frameMs <= MARGINAL_MS) {
-      // The same knee again: the load has not moved, so the next look waits twice as long.
-      kneeHold = knee > 0 && Math.abs(r - knee) <= knee * 0.01 ? Math.min(CEILING_MARGINAL_MAX_SECONDS, kneeHold * 2) : CEILING_MARGINAL_SECONDS;
-      knee = r;
-      holdFor = kneeHold;
-    }
+    const near = knee > 0 && r >= knee * 0.9 - EPS_RATIO;
+    kneeHold = near ? Math.min(CEILING_MAX_SECONDS, kneeHold * 2) : CEILING_FIRST_SECONDS;
+    if (frameMs <= MARGINAL_MS && sinceHeavy >= KNEE_STEADY_SECONDS) kneeHold = Math.max(kneeHold, CEILING_MARGINAL_SECONDS);
+    knee = r;
     if (ceilingLeft > 0 && ceiling > 0 && ceiling < r - EPS_RATIO) return;
     ceiling = r;
-    ceilingLeft = Math.max(ceilingLeft, holdFor);
+    ceilingLeft = Math.max(ceilingLeft, kneeHold);
+    // Whatever set it (a failed probe or a step down), a clearly lighter load clears it.
+    fail = { armIn: TRIAL_SECONDS, ms: 0 };
   }
 
   /** A probe that cost frames (undone, or followed by a step down while settling). */
@@ -170,6 +184,8 @@ export function createGovernor() {
   function probeTarget() {
     let to = Math.min(cap, ratio * STEP_UP_PROBE);
     if (ceilingLeft > 0 && to > ceiling * 0.97) to = Math.min(to, Math.sqrt(ratio * ceiling));
+    // The last step to full scale is always worth trying, however small (a preset climb needs full scale).
+    if (to >= cap - EPS_RATIO) return to;
     return to >= ratio * PROBE_MIN_GAIN - EPS_RATIO ? to : 0;
   }
 
@@ -249,6 +265,7 @@ export function createGovernor() {
         return false;
       }
       ema += (ms - ema) * Math.min(1, dt / SMOOTHING_SECONDS);
+      sinceHeavy = ema > MARGINAL_MS ? 0 : sinceHeavy + dt;
       const before = ratio;
       if (blockLeft > 0) {
         blockLeft -= dt;
@@ -334,7 +351,7 @@ export function createGovernor() {
         probeIn = Math.min(probeIn, PROBE_FIRST_SECONDS);
         ceiling = ceilingLeft = 0;
         knee = 0;
-        kneeHold = CEILING_MARGINAL_SECONDS;
+        kneeHold = 0;
       }
 
       const stop = blocked() ? blockRatio : 0;

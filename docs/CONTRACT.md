@@ -4388,11 +4388,14 @@ probe), or when the frames were over budget before and cost no more (the limit i
 lower ratio is tried either). A kept probe is a success once it has held 15 s; one undone, or
 followed by a step down within those 15 s, failed: the wait before the next doubles (6 s to 120 s) and its ratio becomes a ceiling,
 which no probe reaches while it holds (a probe halves the distance instead, and none is tried for a
-gain under 3%): 300 s where the frames there were only just over budget (a kept step down from a
-steady load only just over sets one too), doubling each time the same knee (within 1%) is found
-again, up to an hour, else two probe waits; a load 20% lighter at an unchanged
-ratio clears it. 5% up after 5 s under 12 ms. On a 60 Hz display a full-scale cost of 17 to 20 ms
-settles in at most two changes and stays. When the scale cannot help (at
+gain under 3%, except the last step to full scale, which a preset climb needs). A ceiling first holds
+12 s and twice as long each time a failure repeats near it (from 10% below it upward; a lower ratio
+holding does not reset that), up to an hour; at least 300 s where a steady load is only just over
+budget there (no heavy frame, over 18 ms smoothed, for 60 s: a load at the knee, not the tail of a
+fight; a kept step down from such a load sets one too). A load 20% lighter at an unchanged ratio
+clears any ceiling. 5% up after 5 s under 12 ms. On a 60 Hz display a full-scale cost of 17 to 20 ms
+settles in at most two changes and stays, and after a fight (21 to 35 ms of work at full scale for
+40 s, then 12 ms) the scale is back at full within 90 s. When the scale cannot help (at
 its floor, or a step down bought nothing: `governor.stuck`) the preset ladder (`createPresetLadder`)
 steps the preset down after 3 s, as an experiment judged at one scale (`render/autoQuality.js`):
 the new preset starts at the scale the old one had (a fraction of its cap) and the governor holds it

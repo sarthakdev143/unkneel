@@ -497,6 +497,59 @@ test('governor on a 50 Hz display (or a frame cap): each undone step down double
   assert.equal(g.stuck, true, 'the scale cannot help: the preset ladder may try');
 });
 
+/** A 60 Hz display that pipelines frames: a frame takes its work or the vsync interval, whichever is longer. */
+const pipelined = (ms) => Math.max(16.7, ms);
+/** A strictly double-buffered 60 Hz display: a frame takes whole vsync intervals. */
+const strictVsync = (ms) => Math.ceil(ms / 16.7 - 1e-9) * 16.7;
+
+test('governor on a 60 Hz display: after a fight it is back at full scale within 90 s, whatever the fight', () => {
+  // 40 s of a fight costing 21-35 ms of work at full scale, then 12 ms: the governor dips, then must
+  // find its way back up though the display reads 16.7 ms at every ratio that fits.
+  for (const [name, display] of [['pipelined', pipelined], ['strict', strictVsync], ['saturating', vsync]]) {
+    for (const fight of [21, 24, 27, 30, 33, 35]) {
+      const g = createGovernor();
+      g.reset(1);
+      let t = 0;
+      let back = -1;
+      while (t < 40 + 300 && back < 0) {
+        const ms = display((t < 40 ? fight : 12) * g.ratio * g.ratio);
+        g.update(ms / 1000);
+        if (t >= 40 && g.ratio >= 1 - 1e-9 && !g.trial) back = t - 40;
+        t += ms / 1000;
+      }
+      assert.ok(back >= 0 && back <= 90, `${name}, fight ${fight} ms: back at full scale after ${back < 0 ? 'never' : `${back.toFixed(0)} s`} (ratio ${g.ratio.toFixed(3)})`);
+    }
+  }
+});
+
+test('governor: a clearly lighter load clears a ceiling a step down set, too', () => {
+  // A display that shows the work (144 Hz): a steady load just over budget sets a long ceiling at full
+  // scale by stepping down from it; then the load drops by a quarter (not under 12 ms, so no free step).
+  const g = createGovernor();
+  g.reset(1);
+  run(g, 90, (r) => Math.max(6.9, 18 * r * r));
+  assert.ok(g.ratio < 1 && g.ceiling >= 1 - 1e-9, `stepped down under a ceiling at full scale (ratio ${g.ratio.toFixed(3)}, ceiling ${g.ceiling})`);
+  run(g, 30, (r) => Math.max(6.9, 14 * r * r));
+  assert.equal(g.ratio, 1, 'back at full scale within 30 s of the lighter load');
+});
+
+test('governor: the last step to full scale is taken however small (0.975, 0.98, 0.99 at a light load)', () => {
+  for (const from of [0.975, 0.98, 0.99]) {
+    for (const [name, display] of [['pipelined', pipelined], ['strict', strictVsync], ['saturating', vsync]]) {
+      const g = createGovernor();
+      g.reset(1);
+      g.restart(1, from);
+      let t = 0;
+      while (t < 30 && !(g.ratio >= 1 - 1e-9 && !g.trial)) {
+        const ms = display(12 * g.ratio * g.ratio);
+        g.update(ms / 1000);
+        t += ms / 1000;
+      }
+      assert.ok(g.ratio >= 1 - 1e-9, `${name} from ${from}: ${g.ratio.toFixed(3)} after ${t.toFixed(0)} s`);
+    }
+  }
+});
+
 test('governor on a 60 Hz display: the probe back to a knee it failed at waits twice as long each time', () => {
   // 17.5 ms of work at full scale: the knee is just under full scale. Every 5 minutes for half an hour
   // would be a probe to full scale and its undo each time (11 changes); doubling holds: 5 at most.
