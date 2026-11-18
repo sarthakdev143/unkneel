@@ -7,3 +7,6 @@ dist/
 .superpowers/
 data/
 .env
+
+# Living plate renders (frames and previews)
+tools/living-plates/out/
