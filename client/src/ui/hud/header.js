@@ -38,6 +38,7 @@ export function createHeader(hud) {
   const setOpen = flag(clock, 'is-open');
   const setFinal = flag(clock, 'is-final');
   const setFfa = flag(el, 'is-ffa');
+  const setGunGame = flag(el, 'is-gungame');
   const setPractice = flag(el, 'is-practice');
   const tick = pulse(timeEl, [{ transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 200 });
 
@@ -128,6 +129,7 @@ export function createHeader(hud) {
         // The practice range (an offline session) is not a race to a score.
         setLimit(practice ? 'Practice range' : mode === 'gungame' ? limitLine(S) : `First to ${limit}`);
         setFfa(mode === 'ffa' || mode === 'gungame');
+        setGunGame(mode === 'gungame');
         setPractice(practice);
       }
       if (!practice && mode === 'gungame') setLimit(limitLine(S));

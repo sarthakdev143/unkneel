@@ -166,11 +166,18 @@
 }
 .hud-score {
   display: grid;
-  /* minmax(0, 1fr) lets the sides shrink so a long rung line keeps the centre. */
-  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+  grid-template-columns: 1fr auto 1fr;
   align-items: stretch;
   column-gap: calc(var(--hud-px) * 14);
   padding: 0 calc(var(--hud-px) * 14);
+}
+/* minmax(0, 1fr) lets the sides shrink so a long rung line keeps the centre.
+   TDM and FFA stay on the rule above: at portal iframe sizes their names must not ellipsize. */
+.hud-score.is-gungame {
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+}
+.hud-score.is-gungame .hud-score__clock {
+  width: max-content;
 }
 .hud-score__side {
   display: flex;
@@ -258,7 +265,6 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  width: max-content;
   min-width: calc(var(--hud-px) * 92);
   min-height: calc(var(--hud-px) * 46);
   padding: calc(var(--hud-px) * 5) calc(var(--hud-px) * 12) calc(var(--hud-px) * 4);

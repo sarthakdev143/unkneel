@@ -1364,6 +1364,40 @@ test('lean lock card priority (I4): under the cook meter, above spawn protection
   h.ok();
 });
 
+test('the shrinking header columns belong to Gun Game only', () => {
+  const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
+  const body = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = css.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`));
+    assert.ok(m, `${selector} has a rule`);
+    return m[1];
+  };
+  const score = body('.hud-score');
+  assert.match(score, /grid-template-columns:\s*1fr auto 1fr/, 'TDM and FFA keep the columns from main');
+  assert.doesNotMatch(score, /minmax\(\s*0\s*,\s*1fr\s*\)/, 'the base header must not let the sides shrink to nothing');
+  const gun = body('.hud-score.is-gungame');
+  assert.match(gun, /grid-template-columns:\s*minmax\(\s*0\s*,\s*1fr\s*\)\s*max-content\s*minmax\(\s*0\s*,\s*1fr\s*\)/);
+  const clock = body('.hud-score__clock');
+  assert.doesNotMatch(clock, /width:\s*max-content/, 'the clock width from main is unchanged outside Gun Game');
+});
+
+test('gun game marks its header, and TDM and FFA do not', opts, () => {
+  const h = harness();
+  assert.equal(h.has('hud-score', 'is-gungame'), false, 'TDM has no Gun Game header');
+  h.game.match = { ...h.game.match, mode: 'ffa', scoreLimit: 25 };
+  h.frames(1);
+  assert.equal(h.has('hud-score', 'is-gungame'), false, 'FFA has no Gun Game header');
+  assert.ok(h.has('hud-score', 'is-ffa'));
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.frames(1);
+  assert.ok(h.has('hud-score', 'is-gungame'), 'Gun Game marks the header');
+  assert.ok(h.has('hud-score', 'is-ffa'), 'Gun Game still uses the callsign widths');
+  h.game.match = { ...h.game.match, mode: 'tdm', scoreLimit: 50 };
+  h.frames(1);
+  assert.equal(h.has('hud-score', 'is-gungame'), false, 'leaving Gun Game drops the mark');
+  h.ok();
+});
+
 test('gun game header shows the rung and the next weapon', opts, () => {
   const h = harness();
   h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
@@ -1390,6 +1424,34 @@ test('gun game header ignores every other player\'s rung', opts, () => {
   h.emit(EV.GUN_RUNG, { playerId: 4, rung: 9, up: true, weaponId: 'knife' });
   h.frames(1);
   assert.equal(h.text('hud-score__limit'), '3 / 9 · NEXT: KR-7', 'another promotion must not replace the local rung');
+  h.ok();
+});
+
+test('gun game: the loadout key does not open the panel', opts, () => {
+  const h = harness();
+  const panels = () => h.emitted.filter(([name, p]) => name === EV.UI_OPEN_PANEL && p.panel === 'loadout').length;
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.game.view.alive = false;
+  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 3000 };
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 0, 'dead in Gun Game: L does not open the loadout');
+  h.game.view.alive = true;
+  h.game.death = null;
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 0, 'pre-round in Gun Game: L does not open the loadout');
+  h.game.phase = PHASE.LOADING;
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 0, 'loading in Gun Game: L does not open the loadout');
+  h.game.match = { ...h.game.match, mode: 'tdm', scoreLimit: 50 };
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 1, 'TDM pre-round: L still opens the loadout');
   h.ok();
 });
 

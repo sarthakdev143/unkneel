@@ -8,12 +8,12 @@ import { createGame } from '../client/src/game/index.js';
 import { connectClient } from '../client/src/game/dev/harness.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { createLocalPlayer } from '../client/src/game/localPlayer.js';
-import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE } from '../shared/constants.js';
+import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE, RESPAWN_DELAY } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { packPlayerState, unpackPlayerState } from '../shared/protocol.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPlayerState, clonePlayerState, resetForSpawn, playerStatesEqual, createSimOut, resetSimOut, killPlayerState, heldWeaponId } from '../shared/playerState.js';
-import { equipGunGame, gunGameSlot } from '../shared/gungame.js';
+import { equipGunGame, gunGameSlot, gunGameWeapon } from '../shared/gungame.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
@@ -712,4 +712,133 @@ test('gun game: the local rung, not the predicted slot, chooses the cmd', { skip
   hands.setSlot(1);
   hands.step();
   assert.equal(hands.local.cur.nextSlot, 1);
+});
+
+/**
+ * Client and server 10 ticks apart each way, as in the promotion test. The server
+ * clamps every applied cmd to the rung. `onServer` runs after that cmd, so a kill
+ * or a respawn is in the snapshot of that seq.
+ * @param {{ rung: number, ticks: number, onServer: Function, onAck?: Function, watch: Function }} o
+ */
+function runAtLag(o) {
+  const pred = createPrediction();
+  const start = spawned();
+  equipGunGame(start, o.rung);
+  start.switchTimer = 0;
+  pred.adopt(clonePlayerState(start));
+  pred.setGunRung(o.rung);
+
+  const server = clonePlayerState(start);
+  const serverRung = { v: o.rung };
+  const out = createSimOut();
+  const DELAY = 10;
+  const sent = [];
+  const truth = [];
+  let serverSeq = 0;
+  const told = { v: 0 };
+  const frames = [];
+
+  for (let tick = 1; tick <= o.ticks; tick++) {
+    const wasDead = !pred.cur.alive;
+    // The devices keep asking for the lobby primary. Only the rung may say otherwise.
+    const cmd = pred.step(world, -Math.PI / 2, 0, 0, 0, 0, true);
+    sent.push({ seq: cmd.seq, buttons: cmd.buttons, yaw: cmd.yaw, pitch: cmd.pitch, slot: cmd.slot, rt: cmd.rt, dead: wasDead });
+
+    while (serverSeq < tick - DELAY) {
+      serverSeq += 1;
+      const src = sent[serverSeq - 1];
+      resetSimOut(out);
+      stepPlayer(server, { ...src, slot: gunGameSlot(serverRung.v) }, world, DT, out);
+      o.onServer({ serverSeq, server, serverRung });
+      truth[serverSeq] = clonePlayerState(server);
+    }
+
+    const ack = tick - 2 * DELAY;
+    if (ack >= 1 && truth[ack]) {
+      pred.reconcile(clonePlayerState(truth[ack]), ack, world);
+      if (o.onAck) o.onAck({ tick, ack, pred, told });
+    }
+    if (o.watch({ tick, ack, pred, told })) {
+      frames.push({ tick, weapon: heldWeaponId(pred.cur), next: pred.cur.nextSlot, slot: pred.cur.slot });
+    }
+  }
+  return { pred, server, sent, frames };
+}
+
+const DIE_AT = 40;
+const RESPAWN_AT = DIE_AT + Math.round(RESPAWN_DELAY / DT);
+
+function respawnOn(server, rung) {
+  const sp = mapDef.spawns.alpha[4];
+  resetForSpawn(server, sp.x, sp.y, sp.z, sp.yaw, DEFAULT_LOADOUT);
+  equipGunGame(server, rung);
+}
+
+test('gun game: a knife-rung respawn at 10+10 ticks shows only the knife; TDM and FFA dead cmds stay slot 0', { skip: needSim }, () => {
+  const tdm = createPrediction();
+  tdm.adopt(spawned());
+  killPlayerState(tdm.cur);
+  const tdmDead = tdm.step(world, 0.4, 0, 0, BUTTON.FORWARD | BUTTON.FIRE, 1, true);
+  assert.deepEqual([tdmDead.buttons, tdmDead.slot], [0, 0], 'TDM and FFA dead cmds still carry slot 0');
+
+  const gun = createPrediction();
+  const onGun = spawned();
+  equipGunGame(onGun, 4);
+  onGun.switchTimer = 0;
+  gun.adopt(clonePlayerState(onGun));
+  gun.setGunRung(4);
+  killPlayerState(gun.cur);
+  const gunDead = gun.step(world, 0, 0, 0, BUTTON.FIRE, 1, true);
+  assert.equal(gunDead.slot, 0, 'a gun rung is still slot 0 while dead');
+
+  const run = runAtLag({
+    rung: 9,
+    ticks: RESPAWN_AT + 40,
+    onServer({ serverSeq, server }) {
+      if (serverSeq === DIE_AT) killPlayerState(server);
+      if (serverSeq === RESPAWN_AT) respawnOn(server, 9);
+    },
+    watch({ ack, pred }) {
+      return ack >= RESPAWN_AT && pred.cur.alive;
+    },
+  });
+
+  assert.ok(run.frames.length > 15, `frames after the respawn: ${run.frames.length}`);
+  const other = run.frames.filter((f) => f.weapon !== 'knife' || f.next !== -1);
+  assert.equal(other.length, 0, `a knife-rung respawn showed another weapon: ${JSON.stringify(other.slice(0, 4))}`);
+  const deadSlots = run.sent.filter((c) => c.dead).map((c) => c.slot);
+  assert.ok(deadSlots.length > 20, `the client predicted the death (${deadSlots.length} cmds)`);
+  assert.ok(deadSlots.every((slot) => slot === KNIFE_SLOT), `dead knife-rung cmds carried ${[...new Set(deadSlots)].join(',')}`);
+  assert.equal(heldWeaponId(run.server), 'knife');
+  assert.equal(heldWeaponId(run.pred.cur), 'knife');
+});
+
+test('gun game: a demotion respawn at 10+10 ticks shows only the lower gun', { skip: needSim }, () => {
+  const lower = gunGameWeapon(8);
+  const run = runAtLag({
+    rung: 9,
+    ticks: RESPAWN_AT + 40,
+    onServer({ serverSeq, server, serverRung }) {
+      if (serverSeq === DIE_AT) {
+        killPlayerState(server);
+        serverRung.v = 8;
+      }
+      if (serverSeq === RESPAWN_AT) respawnOn(server, serverRung.v);
+    },
+    onAck({ ack, pred, told }) {
+      if (told.v === 0 && ack >= DIE_AT) {
+        told.v = ack;
+        pred.setGunRung(8);
+      }
+    },
+    watch({ ack, pred }) {
+      return ack >= RESPAWN_AT && pred.cur.alive;
+    },
+  });
+
+  assert.ok(run.frames.length > 15, `frames after the respawn: ${run.frames.length}`);
+  const other = run.frames.filter((f) => f.weapon !== lower || f.next !== -1);
+  assert.equal(other.length, 0, `a demotion showed something other than ${lower}: ${JSON.stringify(other.slice(0, 4))}`);
+  assert.equal(heldWeaponId(run.server), lower);
+  assert.equal(heldWeaponId(run.pred.cur), lower);
 });

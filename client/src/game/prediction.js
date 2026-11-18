@@ -112,8 +112,10 @@ export function createPrediction() {
 
   /**
    * One fixed step: build the cmd for `seq + 1`, predict with it, remember both.
-   * A dead player sends neutral cmds (buttons 0, slot 0) and outside the LIVE
-   * phase the buttons are cleared; look stays free in every case.
+   * A dead player sends buttons 0. The dead slot is 0, except in Gun Game, where
+   * it is the rung's slot: the server clamps to that, and replaying a 0 would
+   * holster the knife into the lobby primary. Outside the LIVE phase the buttons
+   * are cleared; look stays free in every case.
    * @param {import('../../../shared/sim/world.js').CollisionWorld} world
    * @param {number} yaw @param {number} pitch view angles (quantised here)
    * @param {number} rt server ms remote players are drawn at this frame
@@ -132,7 +134,7 @@ export function createPrediction() {
     cmd.rt = rt > 0 ? Math.round(rt) : 0;
     if (!cur.alive) {
       cmd.buttons = 0;
-      cmd.slot = 0;
+      cmd.slot = gunRung > 0 ? cmdSlot(gunGameSlot(gunRung)) : 0;
     } else {
       cmd.buttons = live ? buttons : 0;
       // The server applies the same rule to the wire value (readCmd), so prediction steps what it will.
