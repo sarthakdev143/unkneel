@@ -1,7 +1,8 @@
 /* The shared bl- components (CONTRACT 10.3), used by the shell and the HUD.
    Sizes come from the tokens; raw pixel values are multiplied by
    --bl-ui-scale (1 unless a root sets it) so a scaled root scales everything.
-   Motion is opacity / transform only. The form controls live in controls.css.
+   Motion is opacity / transform only (a hover may fade a colour or a hairline:
+   paint, never layout). The form controls live in controls.css.
 
    The look is cinematic minimal: tracked capitals and hairlines on the art.
    Buttons are outlined, never filled slabs; the primary one takes the warm

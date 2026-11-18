@@ -4829,8 +4829,8 @@ unlocked, and `createAccessRoutes` without its own status row). The pause menu s
 `ctx.game.canLean()` is false (before the lean batch: while `getProfile().access.lean` is false).
 Settings, Controls, Profile and Loadout are full-screen pages (`frame.js`: `dialog({page: true})` and
 `ground()`): a key-art plate (`PANEL_PLATES`, `model.js`) under them, except that over a running match
-(the shell root's `data-ground="match"`, from `panelGround(state)`) Settings, Controls and Profile show
-the match behind a dark scrim; the Loadout plate is opaque everywhere. Pause, join, sign-in and unlock
+(the shell root's `data-ground="match"`, from `panelGround(state)`) Settings and Controls show the
+match behind a dark scrim; the Loadout plate is opaque everywhere. Pause, join, sign-in and unlock
 are small centred dialogs. Neither uses `backdrop-filter`.
 Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits

@@ -386,6 +386,11 @@ export function createLoadoutPanel(ctx, shell) {
       modelFor = '';
       stage?.set(null);
       built.clear();
+      // Closed outside a match: the stage's WebGL context is not carried into the next match.
+      if (!ctx.app?.isInMatch?.()) {
+        stage?.dispose();
+        stage = null;
+      }
     },
     update(dt) {
       if (stage) stage.render(dt, spinRate());

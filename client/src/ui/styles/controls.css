@@ -5,7 +5,8 @@
    field is a line to write on; a slider a hairline with a tick; a choice is a
    row of tracked words with the current one lit and underlined; a toggle a
    thin ring with a dot. The accent is kept for the focused field and the
-   chevron of a page's current category. Motion is transform and opacity. */
+   chevron of a page's current category. Motion is transform and opacity; on
+   hover a colour or a hairline may fade (paint only, never layout). */
 
 /* ---------------------------------------------------------------- input -- */
 .bl-input {

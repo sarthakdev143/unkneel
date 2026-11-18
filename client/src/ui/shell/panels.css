@@ -612,7 +612,7 @@
   top: 0;
   left: 0;
   width: calc(56 * var(--u));
-  height: max(1px, var(--bl-rule));
+  height: calc(2 * var(--u));
   background: var(--bl-color-danger);
   opacity: 0.85;
 }
