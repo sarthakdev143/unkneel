@@ -32,7 +32,11 @@ export const TIPS = Object.freeze([
 export const SETTING_NOTES = Object.freeze({
   sensitivity: 'How far the view turns for a given mouse movement.',
   adsSensitivity: 'Multiplier applied while aiming down sights. Scoped weapons are also slowed by their zoom.',
-  invertY: 'Moving the mouse forward looks down instead of up.',
+  invertY: 'Invert vertical look for mouse, touch and gamepad.',
+  touchSensitivity: 'How far the view turns for a given touch drag.',
+  touchButtonOpacity: 'How visible the in-match touch buttons are.',
+  touchButtonSize: 'Touch target size in CSS pixels; controls stay at least 56 px.',
+  gamepadSensitivity: 'How quickly the view turns with the right stick.',
   adsToggle: 'Hold the aim button to aim, or press once to stay aimed.',
   crouchToggle: 'Hold the crouch key to stay low, or press once to switch stance.',
   leanToggle: 'Hold a lean key to lean round a corner, or press once to stay leaned: the same key again comes back, the other key switches sides.',

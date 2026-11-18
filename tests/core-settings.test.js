@@ -22,7 +22,7 @@ function make(opts = {}) {
 test('defaults cover every key of the Settings typedef', () => {
   const { settings } = make();
   assert.deepEqual(SETTING_KEYS, [
-    'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
+    'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
     'muted', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'sprintToggle', 'enemyHighlight', 'enemyColor',
     'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',
@@ -42,6 +42,10 @@ test('defaults cover every key of the Settings typedef', () => {
   assert.equal(all.callsign, '');
   assert.deepEqual(all.loadout, { ...DEFAULT_LOADOUT });
   assert.equal(all.sensitivity, 1);
+  assert.equal(all.touchSensitivity, 1);
+  assert.equal(all.touchButtonOpacity, 0.72);
+  assert.equal(all.touchButtonSize, 64);
+  assert.equal(all.gamepadSensitivity, 1);
   assert.equal(all.fov, 103);
   assert.equal(all.volMaster, 0.8);
   assert.equal(all.quality, 'auto');
@@ -131,6 +135,24 @@ test('values persist and stored garbage is cleaned on load', () => {
   assert.equal(dirty.settings.get('muted'), false);
   const broken = createSettings({ storage: { getItem: () => '{not json', setItem() {} } });
   assert.equal(broken.get('fov'), 103);
+});
+
+test('touch and gamepad preferences validate and persist in the existing settings record', () => {
+  const first = make();
+  first.settings.set('touchSensitivity', 8);
+  first.settings.set('touchButtonOpacity', 0);
+  first.settings.set('touchButtonSize', 90);
+  first.settings.set('gamepadSensitivity', 0.5);
+  first.settings.flush();
+  assert.deepEqual(
+    ['touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'].map((key) => first.storage.read()[key]),
+    [4, 0.2, 64, 0.5],
+  );
+  const second = make({ storage: first.storage });
+  assert.deepEqual(
+    ['touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'].map((key) => second.settings.get(key)),
+    [4, 0.2, 64, 0.5],
+  );
 });
 
 test('reset restores everything except callsign and loadout, one event per changed key', () => {

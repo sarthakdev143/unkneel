@@ -20,15 +20,17 @@ function target() {
   };
 }
 
-function harness({ state = 'live', autoplay = false, settings = {}, game } = {}) {
+function harness({ state = 'live', autoplay = false, touch, coarsePointer = false, settings = {}, game } = {}) {
   const win = target();
+  win.matchMedia = (query) => ({ matches: query === '(pointer: coarse)' && coarsePointer });
+  win.navigator = { getGamepads: () => [] };
   const doc = Object.assign(target(), { pointerLockElement: null, exitPointerLock() { doc.pointerLockElement = null; doc.fire('pointerlockchange'); } });
   const canvas = Object.assign(target(), { requests: 0, requestPointerLock() { canvas.requests++; } });
   const events = createEventBus();
   const values = { adsToggle: false, crouchToggle: false, muted: false, ...settings };
   const ctx = {
     events,
-    params: { autoplay },
+    params: { autoplay, ...(touch === undefined ? {} : { touch }) },
     ...(game ? { game } : {}),
     dom: { canvas },
     app: { state, getState: () => ctx.app.state },
@@ -966,3 +968,65 @@ test('zoom dispatch: a zoom that is taken skips the slot actions on the same key
   }
 });
 
+test('touch movement, look and actions enter the same predicted BUTTON and look path', () => {
+  const h = harness({ touch: true, settings: { touchSensitivity: 1.5 } });
+  h.input.update({});
+  assert.equal(h.input.getMode(), 'game');
+  h.input.setTouchMove(-0.8, -0.95, true);
+  h.input.setTouchButton('fire', true, 1);
+  h.input.setTouchButton('tactical', true, 2);
+  assert.equal(h.input.getButtons(), BUTTON.FORWARD | BUTTON.LEFT | BUTTON.SPRINT | BUTTON.FIRE | BUTTON.TACTICAL);
+  h.input.addTouchLook(8, -4);
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 12, dy: -6 });
+  h.input.setTouchButton('fire', false, 1);
+  h.input.setTouchMove(0, 0, false);
+  assert.equal(h.input.getButtons() & (BUTTON.FORWARD | BUTTON.LEFT | BUTTON.SPRINT | BUTTON.FIRE), 0);
+});
+
+test('coarse pointer enables touch controls and touch=0 forces them off', () => {
+  const coarse = harness({ coarsePointer: true });
+  coarse.input.update({});
+  assert.equal(coarse.input.isTouchEnabled(), true);
+  assert.equal(coarse.input.getMode(), 'game');
+  const forcedOff = harness({ coarsePointer: true, touch: false });
+  forcedOff.input.update({});
+  assert.equal(forcedOff.input.isTouchEnabled(), false);
+  assert.equal(forcedOff.input.getMode(), 'ui');
+});
+
+test('a connected gamepad feeds held bits, weapon swap, scoreboard edges and pause', () => {
+  const h = harness({ settings: { gamepadSensitivity: 1 } });
+  const down = new Set([0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  const pad = {
+    index: 0, connected: true, axes: [-0.8, -0.8, 0.55, -0.4],
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.has(i), value: down.has(i) ? 1 : 0 })),
+  };
+  h.win.navigator.getGamepads = () => [pad];
+  h.win.fire('gamepadconnected', { gamepad: { index: 0 } });
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'game');
+  assert.equal(h.input.getDesiredSlot(), 1, 'Y swaps to the previous weapon');
+  assert.equal(h.input.getButtons(),
+    BUTTON.FORWARD | BUTTON.LEFT | BUTTON.JUMP | BUTTON.ADS | BUTTON.RELOAD | BUTTON.SPRINT |
+      BUTTON.FIRE | BUTTON.MELEE | BUTTON.LETHAL | BUTTON.TACTICAL | BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT);
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 3.58148243801653, dy: -1.5185950413223146 });
+  assert.ok(h.input.isDown('scoreboard'));
+  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true']);
+  down.delete(8);
+  down.delete(9);
+  pad.buttons = pad.buttons.map((button, i) => ({ pressed: down.has(i), value: down.has(i) ? 1 : 0 }));
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.isDown('scoreboard'), false);
+  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'scoreboard:false']);
+});
+
+test('a gamepad button press activates input even if connection notification was missed', () => {
+  const h = harness();
+  h.win.navigator.getGamepads = () => [{
+    index: 0, connected: true, axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 7, value: i === 7 ? 1 : 0 })),
+  }];
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'game');
+  assert.equal(h.input.getButtons() & BUTTON.FIRE, BUTTON.FIRE);
+});
