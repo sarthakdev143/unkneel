@@ -88,3 +88,21 @@ test('engine: render() skips every pass on a hidden frame, keeps the preview and
   assert.match(hidden, /stats\.drawCalls = stats\.triangles = stats\.shadowCalls = stats\.shadowTriangles = stats\.lensCalls = stats\.lensTriangles = 0;/);
   assert.match(hidden, /preview\.render\(/, 'the preview stage still draws');
 });
+
+test('engine: auto quality steps presets and compiles neighbours only where autoQuality.js says (safe points, CONTRACT 9.4)', () => {
+  const src = source('client/src/render/index.js');
+  const update = block(src, 'update(dt, frame) {');
+  // The engine tells it whether this frame is a safe point...
+  assert.match(update, /const safe = isSafePoint\(building, frame\?\.state, ctx\.game\?\.getLocalView\?\.\(\)\);/);
+  assert.match(update, /autoq\.update\(dt, \{ counted: !building, safe,/);
+  // ...and the neighbour compile has one caller: the controller's verdict (none on start, WORLD_LOADED or a step).
+  const calls = src.split('precompileNeighbours(').length - 1;
+  assert.equal(calls, 2, 'its definition and one call');
+  assert.match(update, /if \(out\.precompile\) precompileNeighbours\(\);/);
+  // An auto step applies the preset the controller chose, keeping the governor's ratio for it.
+  const step = block(update, 'if (out.preset) {');
+  assert.match(step, /presetName = out\.preset;\s*applyQuality\(true, false\);/);
+  assert.equal(src.split('applyQuality(true, false)').length - 1, 1, 'nowhere else');
+  // WORLD_LOADED asks for a compile at the next safe point instead of compiling.
+  assert.match(src, /ctx\.events\.on\(EV\.WORLD_LOADED, \(\) => \{\s*worldGate\.warm\(\);\s*autoq\.invalidate\(\);\s*\}\)/);
+});
