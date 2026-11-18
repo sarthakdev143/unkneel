@@ -4389,7 +4389,8 @@ lower ratio is tried either). A kept probe is a success once it has held 15 s; o
 followed by a step down within those 15 s, failed: the wait before the next doubles (6 s to 120 s) and its ratio becomes a ceiling,
 which no probe reaches while it holds (a probe halves the distance instead, and none is tried for a
 gain under 3%): 300 s where the frames there were only just over budget (a kept step down from a
-steady load only just over sets one too), else two probe waits; a load 20% lighter at an unchanged
+steady load only just over sets one too), doubling each time the same knee (within 1%) is found
+again, up to an hour, else two probe waits; a load 20% lighter at an unchanged
 ratio clears it. 5% up after 5 s under 12 ms. On a 60 Hz display a full-scale cost of 17 to 20 ms
 settles in at most two changes and stays. When the scale cannot help (at
 its floor, or a step down bought nothing: `governor.stuck`) the preset ladder (`createPresetLadder`)

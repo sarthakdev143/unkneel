@@ -475,6 +475,16 @@ test('governor on a 50 Hz display (or a frame cap): each undone step down double
   assert.equal(g.stuck, true, 'the scale cannot help: the preset ladder may try');
 });
 
+test('governor on a 60 Hz display: the probe back to a knee it failed at waits twice as long each time', () => {
+  // 17.5 ms of work at full scale: the knee is just under full scale. Every 5 minutes for half an hour
+  // would be a probe to full scale and its undo each time (11 changes); doubling holds: 5 at most.
+  const g = createGovernor();
+  g.reset(1);
+  const t = trace(g, 1800, (r) => vsync(17.5 * r * r));
+  assert.ok(t.changes <= 5, `${t.changes} scale changes in thirty minutes`);
+  assert.ok(g.ratio < 1 && vsync(17.5 * g.ratio * g.ratio) <= GOVERNOR_OVER_MS);
+});
+
 test('governor: a probe is kept only clearly under budget (16.9 ms), so the 17 ms step down never follows one', () => {
   assert.equal(PROBE_KEEP_MS, 16.9);
   assert.ok(PROBE_KEEP_MS < GOVERNOR_OVER_MS, 'a hysteresis band between keeping a probe and stepping down');

@@ -18,15 +18,17 @@
 //         unless a step down just bought nothing there), kept only if the frames
 //         stay clearly within budget (16.9 ms, under the 17 ms that steps down:
 //         the band between them is the hysteresis), or cost nothing (over budget
-//         before and after alike: the limit is elsewhere). A probe undone, or
-//         followed by a step down within 5 s, failed: the wait before the next
-//         doubles (6 s .. 120 s) and its ratio becomes a ceiling.
+//         before and after alike: the limit is elsewhere). A kept probe is a
+//         success once it has held 15 s; one undone, or followed by a step down
+//         before then, failed: the wait before the next doubles (6 s .. 120 s)
+//         and its ratio becomes a ceiling.
 //   ceiling  the lowest ratio measured over budget. No probe reaches it while it
 //         holds: a probe halves the distance instead, and none is tried for a
 //         gain under 3%. It holds 5 minutes where the frames were only just over
 //         budget (a load at the knee stays at the knee; on a vsync display
-//         nothing else would show that it moved), else until the next probe is
-//         due twice over. A clearly lighter load clears it.
+//         nothing else would show that it moved), doubling each time the same
+//         knee is found again (up to an hour), else until the next probe is due
+//         twice over. A clearly lighter load clears it.
 //   free  after 5 s under 12 ms, 5% up without a trial.
 //
 // The result is the sharpest ratio that does not cost frames, held still: full
@@ -84,6 +86,8 @@ const PROBE_FIRST_SECONDS = 6;
 const PROBE_MAX_SECONDS = 120;
 /** How long a ceiling found only just over budget holds. */
 const CEILING_MARGINAL_SECONDS = 300;
+/** ...doubling, up to this, each time the same knee (within 1%) is found again. */
+const CEILING_MARGINAL_MAX_SECONDS = 3600;
 const EPS_RATIO = 1e-9;
 
 export function createGovernor() {
@@ -120,6 +124,9 @@ export function createGovernor() {
   /** No probe reaches this ratio until `ceilingLeft` runs out (0: none). */
   let ceiling = 0;
   let ceilingLeft = 0;
+  /** The last knee found only just over budget, and how long its next ceiling holds. */
+  let knee = 0;
+  let kneeHold = CEILING_MARGINAL_SECONDS;
 
   const floor = () => Math.min(cap, Math.max(PIXEL_RATIO_MIN, cap * SCALE_FLOOR));
   /** A block holds while it runs and the frames are no clearly heavier load than the one it was proven on. */
@@ -134,11 +141,19 @@ export function createGovernor() {
     probeIn = PROBE_FIRST_SECONDS;
     fail = null;
     ceiling = ceilingLeft = 0;
+    knee = 0;
+    kneeHold = CEILING_MARGINAL_SECONDS;
   }
 
   /** `r` measured over budget: no probe reaches it for a while (longer when only just over). */
   function setCeiling(r, frameMs) {
-    const holdFor = frameMs <= MARGINAL_MS ? CEILING_MARGINAL_SECONDS : 2 * probeWait;
+    let holdFor = 2 * probeWait;
+    if (frameMs <= MARGINAL_MS) {
+      // The same knee again: the load has not moved, so the next look waits twice as long.
+      kneeHold = knee > 0 && Math.abs(r - knee) <= knee * 0.01 ? Math.min(CEILING_MARGINAL_MAX_SECONDS, kneeHold * 2) : CEILING_MARGINAL_SECONDS;
+      knee = r;
+      holdFor = kneeHold;
+    }
     if (ceilingLeft > 0 && ceiling > 0 && ceiling < r - EPS_RATIO) return;
     ceiling = r;
     ceilingLeft = Math.max(ceilingLeft, holdFor);
@@ -318,6 +333,8 @@ export function createGovernor() {
         probeWait = PROBE_FIRST_SECONDS;
         probeIn = Math.min(probeIn, PROBE_FIRST_SECONDS);
         ceiling = ceilingLeft = 0;
+        knee = 0;
+        kneeHold = CEILING_MARGINAL_SECONDS;
       }
 
       const stop = blocked() ? blockRatio : 0;
