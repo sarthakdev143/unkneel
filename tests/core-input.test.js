@@ -111,6 +111,23 @@ test('outside game mode nothing is reported and nothing is prevented', () => {
   assert.deepEqual(h.actions, []);
 });
 
+test('input can be blocked for an ad and resumes without leaking held input', () => {
+  const h = harness();
+  h.lock();
+  h.key('KeyW');
+  assert.equal(h.input.getButtons(), BUTTON.FORWARD);
+  h.input.setBlocked(true);
+  assert.equal(h.input.getMode(), 'ui');
+  assert.equal(h.input.getButtons(), 0);
+  h.key('Space');
+  assert.equal(h.input.getButtons(), 0);
+  h.input.setBlocked(false);
+  assert.equal(h.input.getMode(), 'game');
+  assert.equal(h.input.getButtons(), 0, 'keys held before or during the ad are discarded');
+  h.key('KeyW');
+  assert.equal(h.input.getButtons(), BUTTON.FORWARD);
+});
+
 test('key events from text fields or already handled by the UI are ignored', () => {
   const h = harness();
   h.lock();
@@ -965,4 +982,3 @@ test('zoom dispatch: a zoom that is taken skips the slot actions on the same key
     assert.equal(z.h.input.getDesiredSlot(), 1, `stepScopeZoom returning ${JSON.stringify(truthy)} is not a taken press`);
   }
 });
-
