@@ -1,5 +1,5 @@
 // The realistic soldier (CONTRACT 9.9): a CC0 scan, decimated, re-baked and bound to our 24-bone
-// skeleton by tools/assets/soldier, loaded from /models/soldier/ at boot. While it is not loaded
+// skeleton by tools/assets/soldier, loaded from models/soldier/ (page-relative) at boot. While it is not loaded
 // (Node, a failed request) createSoldier keeps building the procedural soldier.
 //
 // soldier.bin: 'BLSD', version, JSON length, the JSON header (offsets of every array), the arrays.
@@ -173,7 +173,8 @@ export async function loadScanSoldier(opts = {}) {
   /** @type {THREE.Texture[]} */
   const loaded = [];
   const load = (async () => {
-    const res = await fetchImpl(`${base}soldier.bin`, abort ? { signal: abort.signal } : undefined);
+    // credentials omitted so this matches the index.html preload (as=fetch, CORS anonymous).
+    const res = await fetchImpl(`${base}soldier.bin`, abort ? { signal: abort.signal, credentials: 'omit' } : { credentials: 'omit' });
     if (!res.ok) return false;
     const asset = parseScanAsset(await res.arrayBuffer());
     const loader = opts.loadTexture || ((url) => new THREE.TextureLoader().loadAsync(url));

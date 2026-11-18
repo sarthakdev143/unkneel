@@ -1,7 +1,8 @@
 // Static hosting of the built client (dist/): safe path resolution, MIME
 // types, cache policy (hashed assets immutable, index.html revalidated),
-// conditional requests, cached gzip / brotli for text responses, and single
-// byte ranges for everything else (music streams through <audio>).
+// conditional requests, cached gzip / brotli for text responses (a build-time
+// .br / .gz sibling when it is not older than the file, otherwise on the fly),
+// and single byte ranges for everything else (music streams through <audio>).
 //
 // index.html names its own origin (canonical address, link previews), and the
 // game has no fixed address: the page is filled in per request with the origin
@@ -89,10 +90,11 @@ export function parseRange(header, size) {
   if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) return 'bad';
   return { start, end };
 }
-/** Types worth compressing; fonts and images already are. */
-const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.map', '.webmanifest', '.svg', '.txt', '.xml', '.wasm']);
-const COMPRESS_MIN_BYTES = 1024;
-const COMPRESS_MAX_BYTES = 16 * 1024 * 1024;
+/** Types worth compressing; fonts and images already are. `.bin` is soldier.bin. */
+export const COMPRESSIBLE_EXTENSIONS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.map', '.webmanifest', '.svg', '.txt', '.xml', '.wasm', '.bin']);
+const COMPRESSIBLE = COMPRESSIBLE_EXTENSIONS;
+export const COMPRESS_MIN_BYTES = 1024;
+export const COMPRESS_MAX_BYTES = 16 * 1024 * 1024;
 /** Upper bound for compressed copies kept in memory. */
 const CACHE_MAX_BYTES = 64 * 1024 * 1024;
 
@@ -310,8 +312,11 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
     return realIndexPath;
   }
 
-  /** Compressed copy of a file, made once per version and kept in memory. */
-  function getCompressed(file, tag, encoding) {
+  /**
+   * Encoded bytes of a file: the build-time sibling when it is not older than
+   * the file, otherwise a fresh compress. One copy per version, kept in memory.
+   */
+  function getCompressed(file, tag, encoding, info) {
     let entry = compressed.get(file);
     if (!entry || entry.tag !== tag) {
       if (entry) cachedBytes -= entry.bytes;
@@ -321,7 +326,7 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
     const key = encoding === 'br' ? 'br' : 'gz';
     if (!entry[key]) {
       const slot = entry;
-      entry[key] = readFile(file).then((raw) => compress(raw, key === 'br' ? 'br' : 'gzip')).then((buf) => {
+      entry[key] = readEncoded(file, info, encoding).then((buf) => {
         slot.bytes += buf.length;
         cachedBytes += buf.length;
         return buf;
@@ -331,6 +336,14 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
       });
     }
     return entry[key];
+  }
+
+  /** @param {string} file @param {import('node:fs').Stats} info @param {'br'|'gzip'} encoding */
+  async function readEncoded(file, info, encoding) {
+    const sibling = `${file}.${encoding === 'br' ? 'br' : 'gz'}`;
+    const sib = await statFile(sibling);
+    if (sib && sib.mtimeMs >= info.mtimeMs) return readFile(sibling);
+    return compress(await readFile(file), encoding);
   }
 
   return async function handle(req, res) {
@@ -352,6 +365,12 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
     // Hidden files, and names Windows would read as another file: an alternate data stream
     // ("index.html::$DATA") or a trailing dot or space ("index.html.").
     for (let i = 0; i < segments.length; i++) if (/^\.|:|[. ]$/.test(segments[i])) return plain(res, 404, 'Not found');
+    // name.js.br / name.js.gz are build artifacts, not URLs, while the plain file exists.
+    if (pathname.endsWith('.br') || pathname.endsWith('.gz')) {
+      const plainName = pathname.slice(0, pathname.lastIndexOf('.'));
+      const plainFile = join(root, plainName);
+      if (plainFile !== root && plainFile.startsWith(root + sep) && await statFile(plainFile)) return plain(res, 404, 'Not found');
+    }
 
     let file = join(root, pathname);
     if (file !== root && !file.startsWith(root + sep)) return plain(res, 403, 'Forbidden');
@@ -408,7 +427,7 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
       if (encoding) {
         let body = null;
         try {
-          body = await getCompressed(file, tag, encoding);
+          body = await getCompressed(file, tag, encoding, info);
         } catch {
           body = null; // fall through to the uncompressed file
         }

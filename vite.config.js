@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { musicManifest } from './tools/music.mjs';
 import { fillTokens } from './shared/siteTokens.js';
+import { writePrecompressed } from './server/precompress.js';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
 
@@ -30,13 +31,87 @@ const siteTokensInDev = {
   },
 };
 
+/**
+ * One chunk per folder boot always loads, so the many small dynamic imports
+ * are not extra round trips. Dependencies stay out of the chunk
+ * (includeDependenciesRecursively: false): pulling three and shared/ in made
+ * one chunk import the other.
+ * @param {string} part forward-slash path fragment
+ * @param {string} [skip] fragment that must not match (dev-only files)
+ */
+function inFolder(part, skip) {
+  return (id) => {
+    const n = id.replaceAll('\\', '/');
+    return n.includes(part) && !(skip && n.includes(skip));
+  };
+}
+
+/** modulepreload the large chunks boot imports, and the large chunks those import (three, with render). */
+function bootPreloads() {
+  const MIN = 8000;
+  return {
+    name: 'boot-preloads',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const bundle = ctx.bundle;
+        if (!bundle) return undefined;
+        const chunks = Object.values(bundle).filter((item) => item.type === 'chunk');
+        const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+        const dynamic = new Set();
+        for (const chunk of chunks) for (const name of chunk.dynamicImports || []) dynamic.add(name);
+        const want = (chunk) => chunk && !chunk.isEntry && (chunk.code?.length || 0) >= MIN;
+        /** @type {import('vite').HtmlTagDescriptor[]} */
+        const tags = [];
+        const seen = new Set();
+        for (const name of dynamic) {
+          const chunk = byName.get(name);
+          if (!want(chunk)) continue;
+          for (const file of [chunk.fileName, ...(chunk.imports || [])]) {
+            const item = byName.get(file);
+            if (!want(item)) continue;
+            const href = `/${file}`;
+            if (seen.has(href) || html.includes(`href="${href}"`) || html.includes(`href='${href}'`)) continue;
+            seen.add(href);
+            tags.push({ tag: 'link', injectTo: 'head', attrs: { rel: 'modulepreload', crossorigin: true, href } });
+          }
+        }
+        return tags;
+      },
+    },
+  };
+}
+
+function precompressDist() {
+  // The directory Vite actually wrote. `vite build --outDir` (the size test's temp build) must
+  // compress that directory; a hard-coded dist/ would compress a different tree, or a stale one.
+  let outDir = resolve(import.meta.dirname, 'dist');
+  return {
+    name: 'precompress-dist',
+    apply: 'build',
+    configResolved(config) {
+      // outDir stays relative to the Vite root (`client/`). Resolve it here; a bare
+      // `../dist` would be read from the process cwd and miss the build.
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      // The size test measures the JS and CSS Vite emitted. Brotli-11 of the whole tree does not
+      // change those bytes, and it blows the CPU budgets of the other tests when it runs beside them.
+      if (process.env.BREACHLINE_SKIP_PRECOMPRESS === '1') return;
+      const n = await writePrecompressed(outDir);
+      console.log(`[precompress] ${n} files`);
+    },
+  };
+}
+
 // Client lives in ./client, shared simulation code in ./shared (imported by
 // both the browser bundle and the Node server), production bundle in ./dist.
 export default defineConfig({
   root: 'client',
   publicDir: 'public',
   // drop-in music: client/public/music/<slot>.<ext> -> music/manifest.json
-  plugins: [musicManifest(), siteTokensInDev],
+  plugins: [musicManifest(), siteTokensInDev, bootPreloads(), precompressDist()],
   // One dependency cache per dev-server port: several dev servers run side by
   // side on this machine, and a shared cache is rewritten under a running
   // server whenever another one discovers a new three/addons import.
@@ -48,6 +123,17 @@ export default defineConfig({
     chunkSizeWarningLimit: 2500,
     rollupOptions: {
       input: { main: resolve(import.meta.dirname, 'client/index.html') },
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 30, includeDependenciesRecursively: false },
+            { name: 'shared', test: /[\\/]shared[\\/]/, priority: 20, includeDependenciesRecursively: false },
+            { name: 'materials', test: inFolder('/client/src/materials/', '/client/src/materials/dev/'), priority: 10, includeDependenciesRecursively: false },
+            { name: 'weapon-models', test: inFolder('/client/src/models/weapons/'), priority: 10, includeDependenciesRecursively: false },
+            { name: 'world', test: inFolder('/client/src/world/', '/client/src/world/dev/'), priority: 10, includeDependenciesRecursively: false },
+          ],
+        },
+      },
     },
   },
   server: {
