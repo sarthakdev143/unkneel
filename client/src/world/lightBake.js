@@ -23,7 +23,7 @@ const SKY_RANGE = 70;
 const RAY_RANGE = 32;
 const GOLDEN = 2.399963229728653;
 const LIFT = 0.02;
-const VERSION = 4;
+const VERSION = 6;
 /** In-plane steps tried for a sample that starts inside a solid: the four sides, then the diagonals. */
 const NUDGES = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, 1, 1, -1, -1, -1];
 
@@ -154,9 +154,14 @@ function fingerprint(position, normal, count) {
  * @param {import('../../../shared/sim/world.js').CollisionWorld} world
  * @param {ReturnType<typeof createSkyField>} sky
  * @param {number} rayCount rays per evaluation (QualityParams.aoBakeSamples)
+ * @param {number} [indoorAmbient] map-local fill for surfaces under a roof.
+ *   0 leaves every map on the outdoor model. A closed ceiling is clamped up
+ *   toward this value so a shed reads as dim rather than black; open ground
+ *   is untouched because its upward ray misses.
  */
-export function createBaker(world, sky, rayCount) {
+export function createBaker(world, sky, rayCount, indoorAmbient = 0) {
   const rays = Math.max(4, Math.min(64, Math.round(rayCount || 16)));
+  const indoor = indoorAmbient > 0 ? indoorAmbient : 0;
   const dirs = hemisphere(rays, 0.35);
   const hit = createRayHit();
   const top = ceilingOf(world);
@@ -221,6 +226,7 @@ export function createBaker(world, sky, rayCount) {
 
       let light = 0;
       let open = 0;
+      let skyHits = 0;
       for (let i = 0; i < rays; i++) {
         const a = dirs[i * 3];
         const b = dirs[i * 3 + 1];
@@ -234,6 +240,7 @@ export function createBaker(world, sky, rayCount) {
           // Below the horizon nothing is sky: far ground is lit ground.
           light += dy >= -0.02 ? 1 : BOUNCE;
           open += 1;
+          skyHits += 1;
           continue;
         }
         const t = hit.t;
@@ -243,7 +250,19 @@ export function createBaker(world, sky, rayCount) {
       baker.cast += rays;
       const ambient = light / rays;
       const floor = FLOOR * (0.45 + 0.55 * (open / rays));
-      return ambient > floor ? ambient : floor;
+      let result = ambient > floor ? ambient : floor;
+      // Under a roof the outdoor model collapses to FLOOR, so a ceiling is black
+      // even when the map's ambient is high. A surface that already sees the sky
+      // (an outside wall, the yard) is left alone.
+      if (indoor > result && skyHits / rays < 0.42 && oy < top) {
+        const reach = Math.min(16, top - oy);
+        if (reach > 0.05 && world.raycast(ox, oy, oz, 0, 1, 0, reach, RAY.BULLET, hit)) {
+          baker.cast += 1;
+          const lifted = indoor * (0.72 + 0.28 * (skyHits / rays));
+          if (lifted > result) result = lifted;
+        }
+      }
+      return result;
     },
     /** Metres above the walkable surface below a point just off a face (0..4). */
     height(px, py, pz, nx, ny, nz) {

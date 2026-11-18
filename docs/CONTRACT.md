@@ -63,7 +63,8 @@ something, work around it inside your own module and report the gap in your fina
 | `hud` | `client/src/ui/hud/*` | `hud` | `ui/hud/index.js` → `createHud()` |
 | `map-drydock` | `shared/maps/drydock.js` | — | `export function build()` |
 | `map-sandhaven` | `shared/maps/sandhaven.js` | — | `export function build()` |
-| architect | `docs/CONTRACT.md`, `vite.config.js`, `shared/**` except `shared/sim/*` bodies and the two map files. This includes `shared/events.js` (`EV` + the bus), `shared/simEvents.js`, `shared/simStatus.js`, `shared/build.js`, `shared/cmdQueue.js`, `shared/simProbe.js`, `shared/maps/reach.js`, `shared/maps/plan.js`, `shared/ui/tokens.css`, `shared/ui/layers.css` and `tests/shared-*.test.js` | — | — |
+| `map-railyard` | `shared/maps/railyard.js` | — | `export function build()` |
+| architect | `docs/CONTRACT.md`, `vite.config.js`, `shared/**` except `shared/sim/*` bodies and the map files (`drydock.js`, `sandhaven.js`, `railyard.js`). This includes `shared/events.js` (`EV` + the bus), `shared/simEvents.js`, `shared/simStatus.js`, `shared/build.js`, `shared/cmdQueue.js`, `shared/simProbe.js`, `shared/maps/reach.js`, `shared/maps/plan.js`, `shared/ui/tokens.css`, `shared/ui/layers.css` and `tests/shared-*.test.js` | — | — |
 
 Tests: every owner may add `tests/<owner>-*.test.js` (flat, no sub-folders; `npm test` runs
 `node --test tests/*.test.js`; rules in section 12, block T). Screenshots go to `.shots/<owner>/`.
@@ -162,7 +163,7 @@ scoreboard, death card, scope overlay, the click-to-resume prompt. MUST NOT: ope
 panels itself (emit `UI_OPEN_PANEL`), write settings, compute gameplay values that a getter
 already provides.
 
-**map-drydock / map-sandhaven** — One file each, built only with `MapBuilder` (5.6), returning a
+**map-drydock / map-sandhaven / map-railyard** — One file each, built only with `MapBuilder` (5.6), returning a
 valid `MapDef` from `build()`. MUST NOT: bypass `finish()` validation options (`sealed`,
 spawn minimums stay at their defaults), use props or surfaces that are not in section 13, place
 visible geometry that is coplanar with another visible face.
@@ -213,7 +214,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 | audio | API-complete and silent; creates no `AudioContext` |
 | uishell | Functional menu, lobby, loading, post-match, disconnected, panels and toasts with minimal styling. No transitions, tips, stat bars, 3D weapon preview or UI sounds |
 | hud | Plain text for health, ammo, score, timer, killfeed, death line, scoreboard, crosshair from the real spread, `CLICK TO RESUME`. No minimap, compass, hitmarkers, damage arcs, medals, scope overlay or chat field |
-| maps | Only `testrange` (dev map) exists; `drydock.js` and `sandhaven.js` are not written. Until one of them builds, `selectableMaps()` offers `testrange` |
+| maps | `drydock`, `sandhaven` and `railyard` are playable; `testrange` stays the dev map. `selectableMaps()` offers the three playable maps |
 
 **Deviations from SPEC wording** (this file wins for these):
 
@@ -693,6 +694,19 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} thickness  metres
  */
 /**
+ * Visual cylinder. Not collision: the client meshes it into the surface batch.
+ * `omit` radians, centred on world down, are left open (0 = a full tube).
+ * @typedef {Object} Round
+ * @property {Vec3Tuple} a       one end of the axis
+ * @property {Vec3Tuple} b       the other end
+ * @property {number} radius
+ * @property {string} surface    surface id
+ * @property {number} tint       resolved sRGB colour
+ * @property {number} segs       quads around the visible arc, 4..24
+ * @property {boolean} caps
+ * @property {number} omit       radians centred on world down
+ */
+/**
  * @typedef {Object} CameraShot  one key of the menu / loading cinematic path
  * @property {Vec3Tuple} pos
  * @property {Vec3Tuple} look
@@ -708,6 +722,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} skyMie         mieCoefficient
  * @property {number} skyMieG        mieDirectionalG
  * @property {number} ambientIntensity  image-based lighting multiplier
+ * @property {number} interiorAmbient  0..1 extra ambient the baker adds under roofs (0 = none)
  * @property {number} fogColor       sRGB 0xRRGGBB
  * @property {number} fogDensity     exponential fog density
  * @property {number} exposure       tone mapping exposure
@@ -736,6 +751,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Opening[]} openings
  * @property {RampVisual[]} ramps
  * @property {Cable[]} cables
+ * @property {Round[]} rounds          visual cylinders (MapBuilder.cylinder); not collision
  * @property {{y:number, min:Vec2Tuple, max:Vec2Tuple}|null} water  water plane (level y) or null
  * @property {CameraShot[]} cinematic       at least 2 shots
  * @property {number} hash                  uint32 of the collision data and spawns; the server sends it as MatchInfo.mapHash and the client refuses to play on a mismatch
@@ -2550,11 +2566,11 @@ less) a lean round a corner is rare, and the stab and slash keep their simple ax
 with the catalogue id / name, authors the map and returns `b.finish()`. Nothing else is required;
 the registry finds the file by id. `build()` MUST be deterministic and side-effect free.
 
-**Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `testrange`
-(dev-only). Files are loaded lazily inside `try/catch`, so a missing or broken map file just
-leaves that map unavailable and nobody edits the registry when a map lands. Under Vite the
-loader is an `import.meta.glob` over the three literal file names (one lazy chunk per map file
-that exists, no request and no 404 for one that does not); under Node and esbuild it is a
+**Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `railyard`, `testrange`
+(dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
+leaves that map unavailable. Under Vite the
+loader is an `import.meta.glob` over the four literal file names (one lazy chunk per map file
+that exists, no request and no 404 for one that does not); the list must name every catalogue id. Under Node and esbuild it is a
 variable dynamic import. `loadMap(id)` may be called at any time, also while `initMaps()` is
 still running: concurrent callers share one import. A map file added while a Vite dev server is
 running is picked up on the next page load (restart the dev server if it is not).
@@ -2579,7 +2595,7 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | Method | Purpose |
 |---|---|
 | `new MapBuilder({id, name, blurb})` | |
-| `stretch({x: [[a, gap], ...], z: [...]})` | Optional, before `bounds()`: opens the map up along seam lines. Every coordinate beyond `+a` moves `+gap` (beyond `-a`, `-gap`), applied after `mirror()` to final positions, so a mirrored map stays fair. Boxes across a seam stretch (ground, long walls, roofs, slabs); props, lights, spawns, decals, cables and openings move whole. Throws when a seam would cross a flight of stairs, a ramp, a door or a window. `stretchCoord(seams, v)` / `unstretchCoord(seams, w)` map one coordinate between the authored plan and the built map; `world(fn)` runs `fn` with coordinates taken as already stretched (for what must fill a seam's new space). |
+| `stretch({x: [[a, gap], ...], z: [...]})` | Optional, before `bounds()`: opens the map up along seam lines. Every coordinate beyond `+a` moves `+gap` (beyond `-a`, `-gap`), applied after `mirror()` to final positions, so a mirrored map stays fair. Boxes across a seam stretch (ground, long walls, roofs, slabs); props, lights, spawns, decals, cables, rounds and openings move whole. Throws when a seam would cross a flight of stairs, a ramp, a door or a window. `stretchCoord(seams, v)` / `unstretchCoord(seams, w)` map one coordinate between the authored plan and the built map; `world(fn)` runs `fn` with coordinates taken as already stretched (for what must fill a seam's new space). |
 | `bounds(min3, max3)` | The sealed playable volume. Call first (after `stretch()`, if any). |
 | `ground(surface, {y = 0, tint})` | Ground slab under the whole map (top at `y`, 1 m below the bounds, 2 m beyond them). |
 | `seal()` | Invisible barriers just outside all four sides and above the bounds. |
@@ -2595,6 +2611,7 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | `barrier(min3, max3)` | Invisible, blocks players and grenades (not bullets or sight). |
 | `clip(min3, max3)` | Player clip: invisible, only the movement of players and bots collides with it (`SOLID.CLIP`; kind `barrier`). |
 | `trim(min3, max3, surface, {tint})` | Visible detail nothing collides with. |
+| `cylinder(a3, b3, radius, surface, {tint, segs = 8, caps, omit = 0})` | Visual cylinder from `a` to `b`. Not collision: stored on `MapDef.rounds` and meshed by the client. `segs` is the quad count around the visible arc (4..24). `omit` radians, centred on world down, are left open (0 = a full tube). `caps` defaults on for a full tube and off when a wedge is omitted. |
 | `prop(type, x, y, z, yawDeg = 0, {variant, text, light})` → index | Catalogue prop. Colliding props rotate in 90° steps only. Default variant is a deterministic pick by position. Props with a `light` add a `LightDef` unless `light: false`. |
 | `decal(kind, pos3, {normal = [0,1,0], size = [1,1], rot, color, text, opacity})` | Static decal (`DECAL_KINDS`). `rot` in **degrees** (stored in radians). In-plane basis, pinned by the `Decal` typedef: `v` (up of lettering) = +Y on walls, −Z (north) on floors and ceilings; `u` (width) = `cross(v, normal)`; `rot` turns counter-clockwise seen from the side the normal points to; `arrow` points along +u. |
 | `light(pos3, {kind, color, intensity, range, dir, angle, flicker, fixture})` | Static fill light (≤ `MAP_MAX_LIGHTS` = 16 per map). |
@@ -5557,7 +5574,7 @@ always stop them by exact port: `lsof -ti tcp:<port> | xargs -r kill`.
 | engine | 4140 / 4141 | hud | 4230 / 4231 |
 | materials | 4150 / 4151 | map-drydock | 4240 / 4241 |
 | environment | 4160 / 4161 | map-sandhaven | 4250 / 4251 |
-| weaponmodels | 4170 / 4171 | | |
+| weaponmodels | 4170 / 4171 | map-railyard | 4260 / 4261 |
 
 ---
 
@@ -5656,7 +5673,7 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 | audio | `client/src/audio` | `client/src/audio/index.js` | `tests/audio-*.test.js` (pure recipe / mix-table logic) | V `audio:<id>` (waveform + spectrogram image) for each weapon class, explosion, footstep classes; the earshot tools may be used on an `OfflineAudioContext` render if you can export one |
 | uishell | `client/src/ui/shell client/src/ui/styles` | `client/src/ui/shell/index.js` | — | V `ui:<screen>` for every screen and panel at 1280×720 and `--width=1920 --height=1080` |
 | hud | `client/src/ui/hud` | `client/src/ui/hud/index.js` | — | V `hud:full`, `hud:death`, `hud:scoreboard`, `hud:scope` (also `hud:scope:z4` / `:z6` / `:z10`) |
-| map-drydock / map-sandhaven | `node --check shared/maps/<id>.js` | — | `tests/map-<id>-*.test.js`: `validateMap(def)` is `[]`, ≥ 8 / 8 / 16 spawns, solid and prop budgets, **`spawnReachability(def)` returns `ok: true`** (`shared/maps/reach.js`; do not write your own flood fill), every walkable gap ≥ 1.0 m | `node -e "import('./shared/maps/index.js').then(async m => { const d = await m.loadMap('<id>'); console.log(d.solids.length, d.props.length, d.hash); })"`; **recipe P for every storey** (`y: 0` and the upper floor height) and look at the PNGs: lanes, cover every 5–8 m, sight lines, spawn safety, nothing coplanar; then `/?map=<id>&cam=…&mute=1` (world-only preview, 11.1) or V `map:<id>` from at least 6 `cam=` poses; `node --test tests/shared-determinism.test.js` (it scans your file for engine-dependent maths, 5.6) and recipe PAR with `--map=<id>`; recipe PLAY with `map=<id>` |
+| map-drydock / map-sandhaven / map-railyard | `node --check shared/maps/<id>.js` | — | `tests/map-<id>-*.test.js`: `validateMap(def)` is `[]`, ≥ 8 / 8 / 16 spawns, solid and prop budgets, **`spawnReachability(def)` returns `ok: true`** (`shared/maps/reach.js`; do not write your own flood fill), every walkable gap ≥ 1.0 m | `node -e "import('./shared/maps/index.js').then(async m => { const d = await m.loadMap('<id>'); console.log(d.solids.length, d.props.length, d.hash); })"`; **recipe P for every storey** (`y: 0` and the upper floor height) and look at the PNGs: lanes, cover every 5–8 m, sight lines, spawn safety, nothing coplanar; then `/?map=<id>&cam=…&mute=1` (world-only preview, 11.1) or V `map:<id>` from at least 6 `cam=` poses; `node --test tests/shared-determinism.test.js` (it scans your file for engine-dependent maths, 5.6) and recipe PAR with `--map=<id>`; recipe PLAY with `map=<id>` |
 
 The viewer and a skeleton of every peer exist (1.4), so most checks run in the real viewer or
 the real app. When a peer cannot yet show what you need (its skeleton is a no-op there, or its
@@ -6023,7 +6040,7 @@ roofs and the dead tree's trunk have one so that no rail, fence top, rack or tru
 along. Each is tall enough that no jump or drop from ground players walk to lands on it, and
 gap jumps from that ground open no high ground beyond a per-map allowance (tests/shared-reach:
 Drydock the container tops at deck height, Sandhaven its first-floor terraces with their parapets
-and the ruin's broken wall tops up to 4.4 m, the test range nothing), and no route ends on a roof
+and the ruin's broken wall tops up to 4.4 m, Railyard nothing, the test range nothing), and no route ends on a roof
 above first-floor level (3.3 m; Sandhaven's market hall roofs carry clip lids).
 
 **decals** (`PropDef.decals` / `PropBox.decals`): the visible faces coincide with the collision
@@ -6163,9 +6180,10 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 |---|---|---|---|---|
 | `drydock` | Drydock | no | `shared/maps/drydock.js` | Container port at golden hour. A long quay sight line, a tight container maze and a warehouse interior. |
 | `sandhaven` | Sandhaven | no | `shared/maps/sandhaven.js` | Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard. |
+| `railyard` | Railyard | no | `shared/maps/railyard.js` | Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks. |
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 
-Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock), `desert` (Sandhaven), `range` (Proving Ground). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, and Railyard at dusk), `desert` (Sandhaven), `range` (Proving Ground). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
 
 ---
 

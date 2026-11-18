@@ -24,6 +24,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const API = 'https://api.cloudflare.com/client/v4';
 const RESTART_MS = 5000;
+/** Tunnel health checks: how often, how long each may take, how many failures in a row restart it. */
+const HEALTH_EVERY_MS = 60_000;
+const HEALTH_TIMEOUT_MS = 15_000;
+const HEALTH_FAILS = 3;
 
 /** The quick tunnel's address in a line of cloudflared's log, or null. @param {string} line */
 export function parseTunnelUrl(line) {
@@ -116,6 +120,26 @@ export async function deployWorker(creds, name, origin) {
   return `https://${name}.${sub.subdomain}.workers.dev`;
 }
 
+/**
+ * Counts failed tunnel health checks: `record(ok)` is true once `limit` checks in a row have
+ * failed (a quick tunnel can die while cloudflared keeps running), then the count starts over.
+ * @param {number} limit
+ */
+export function createWatchdog(limit) {
+  let failures = 0;
+  return {
+    record(ok) {
+      failures = ok ? 0 : failures + 1;
+      if (failures < limit) return false;
+      failures = 0;
+      return true;
+    },
+    reset() {
+      failures = 0;
+    },
+  };
+}
+
 function cloudflaredPath() {
   if (process.env.CLOUDFLARED) return process.env.CLOUDFLARED;
   for (const p of [join(homedir(), 'cloudflared.exe'), join(homedir(), 'cloudflared', 'cloudflared.exe')]) if (existsSync(p)) return p;
@@ -128,10 +152,16 @@ async function main() {
   const creds = credentials();
   const bin = cloudflaredPath();
   let stopping = false;
+  /** The live tunnel's address once the Worker points at it, else null. */
+  let tunnelUrl = null;
+  let child = null;
+  const dog = createWatchdog(HEALTH_FAILS);
 
   const start = () => {
     console.log(`[public-link] starting a tunnel to http://localhost:${port}`);
-    const child = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+    tunnelUrl = null;
+    dog.reset();
+    child = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
     let deployed = false;
     const onData = (chunk) => {
       if (deployed) return;
@@ -139,7 +169,10 @@ async function main() {
       if (!url) return;
       deployed = true;
       deployWorker(creds, name, url).then(
-        (link) => console.log(`[public-link] live: ${link}  (tunnel ${url})`),
+        (link) => {
+          tunnelUrl = url;
+          console.log(`[public-link] live: ${link}  (tunnel ${url})`);
+        },
         (err) => console.error(`[public-link] could not deploy the Worker: ${err.message}`),
       );
     };
@@ -157,7 +190,24 @@ async function main() {
     return child;
   };
 
-  let child = start();
+  start();
+  // A quick tunnel can stop answering while cloudflared keeps running (a network change, an
+  // edge reset). Check it through its own address; after a few failures in a row, restart it:
+  // the exit handler starts a new tunnel and redeploys the Worker to its new address.
+  setInterval(async () => {
+    if (!tunnelUrl || stopping) return;
+    let ok = false;
+    try {
+      ok = (await fetch(`${tunnelUrl}/healthz`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) })).ok;
+    } catch {
+      ok = false;
+    }
+    if (dog.record(ok)) {
+      console.error(`[public-link] the tunnel stopped answering (${HEALTH_FAILS} checks); restarting it`);
+      tunnelUrl = null;
+      child?.kill();
+    }
+  }, HEALTH_EVERY_MS).unref?.();
   const stop = () => {
     stopping = true;
     child?.kill();

@@ -31,6 +31,7 @@ export const DEFAULT_LIGHTING = Object.freeze({
   skyMie: 0.005,
   skyMieG: 0.8,
   ambientIntensity: 1.0,
+  interiorAmbient: 0,
   fogColor: 0xb9c2c8,
   fogDensity: 0.006,
   exposure: 1.0,
@@ -146,6 +147,8 @@ export class MapBuilder {
     this._openings = [];
     this._ramps = [];
     this._cables = [];
+    /** Visual cylinders (wheels, tanks). Not collision; the client meshes them. */
+    this._rounds = [];
     this._cinematic = [];
     this._bounds = null;
     this._minimap = null;
@@ -353,6 +356,34 @@ export class MapBuilder {
   /** Decorative detail: drawn, but neither players nor bullets collide with it. */
   trim(min, max, surface, opts = {}) {
     return this.box(min, max, surface, { ...opts, flags: SOLID.PLAYER_PASS | SOLID.BULLET_PASS, kind: 'trim' });
+  }
+
+  /**
+   * Visual cylinder from `a` to `b`. Not collision: the client meshes it into
+   * the surface batch. `segs` is the quad count around the visible arc (4..24).
+   * `omit` radians, centred on world down, are left open (0 = a full tube).
+   * `caps` defaults on for a full tube and off when a wedge is omitted.
+   * Endpoints only — the ring is built on the client, so this stays deterministic.
+   * @param {number[]} a @param {number[]} b @param {number} radius
+   * @param {string} surface
+   * @param {{tint?: number, segs?: number, caps?: boolean, omit?: number}} [opts]
+   */
+  cylinder(a, b, radius, surface, opts = {}) {
+    if (!isSurfaceId(surface)) throw new Error(`MapBuilder.cylinder: unknown surface "${surface}"`);
+    if (!(radius > 0)) throw new Error('MapBuilder.cylinder: radius must be positive');
+    const segs = Math.max(4, Math.min(24, opts.segs || 8));
+    const omit = opts.omit > 0 ? opts.omit : 0;
+    this._rounds.push({
+      a: this._tpos(a),
+      b: this._tpos(b),
+      radius,
+      surface,
+      tint: resolveTint(surface, opts.tint),
+      segs,
+      caps: opts.caps !== undefined ? !!opts.caps : omit <= 0,
+      omit,
+    });
+    return this;
   }
 
   /**
@@ -840,6 +871,7 @@ export class MapBuilder {
       openings: this._openings,
       ramps: this._ramps,
       cables: this._cables,
+      rounds: this._rounds,
       water: this._water,
       cinematic,
       hash: 0,

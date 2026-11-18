@@ -2,7 +2,20 @@
 // the Worker it deploys, the .env it reads). The network side is exercised by hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTunnelUrl, workerSource, parseEnv } from '../tools/public-link.mjs';
+import { parseTunnelUrl, workerSource, parseEnv, createWatchdog } from '../tools/public-link.mjs';
+
+test('the watchdog restarts a tunnel only after several failed checks in a row', () => {
+  const dog = createWatchdog(3);
+  assert.equal(dog.record(false), false);
+  assert.equal(dog.record(false), false);
+  assert.equal(dog.record(true), false, 'a good check resets the count');
+  assert.equal(dog.record(false), false);
+  assert.equal(dog.record(false), false);
+  assert.equal(dog.record(false), true, 'the third failure in a row asks for a restart');
+  assert.equal(dog.record(false), false, 'the count starts over after asking');
+  dog.reset();
+  assert.equal(dog.record(false), false);
+});
 
 test('the tunnel address is read from cloudflared log lines, and nothing else is taken for it', () => {
   assert.equal(parseTunnelUrl('2026-11-18T10:00:00Z INF |  https://brave-otter-nine.trycloudflare.com  |'), 'https://brave-otter-nine.trycloudflare.com');
