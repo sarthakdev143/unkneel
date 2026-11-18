@@ -4350,6 +4350,14 @@ setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
      // draws `object` on a neutral lit stage into the screen rectangle of the DOM element (a
      // transparent hole in a page above the canvas), scissored on the main canvas; null turns it off.
      // The shell no longer uses it (its loadout plate is opaque: 9.12); the render harness does
+setWorldVisible(visible: boolean)
+     // false while an opaque shell screen covers the canvas (shared/screens.js OPAQUE_SCREENS: menu, lobby, loading,
+     // postmatch; the shell calls it whenever its root screen changes, 9.12). Hidden, render() draws no shadow map,
+     // world, first-person layer, scope lens or post chain (the canvas keeps its last picture, under the screen), except
+     // WORLD_WARM_FRAMES (2) frames after hiding, after WORLD_LOADED and after a preset change or context restore, so
+     // textures and buffers still upload behind the screen. update() keeps running; the auto governor does not count
+     // hidden frames and waits its grace period after the world shows again. Anything but `false` shows it (default).
+     // getStats() reads 0 draws on a hidden frame
 ```
 
 `QualityParams` per preset (`engine` exports `QUALITY`; `auto` picks one from the GPU string —
@@ -5047,7 +5055,10 @@ Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits
 `UI_REQUEST_POINTER_LOCK` when the close came from a click or key press and, while a panel is
 open over a match, `ctx.engine.screenFx.setBlur(1)` is allowed (the shell's one engine call; it also
-reads `ctx.engine.getQuality()` for the loadout stage's caps).
+reads `ctx.engine.getQuality()` for the loadout stage's caps). Whenever its root screen changes the
+shell also calls `ctx.engine.setWorldVisible(worldVisibleUnder(screen))` (`shared/screens.js`): the
+opaque screens (menu, lobby, loading, postmatch) hide the world, no screen (a match) and the
+disconnected overlay show it, and panels never change it. `dispose` shows it again.
 
 Keys and pause (the rules of 7.7, from the shell's side):
 
@@ -5350,7 +5361,7 @@ scale with `clamp()` up to 4K.
   removed in `dispose`.
 - **UI talks to the app only by emitting `UI_*` events and reads state only through the getters
   listed in 9.12 / 9.13.** It never calls `ctx.net.send`, never calls `ctx.settings.set`, never
-  touches cameras or scenes (exception: `ctx.engine.screenFx.setBlur`; the loadout panel draws its weapon
+  touches cameras or scenes (exceptions: `ctx.engine.screenFx.setBlur` and `ctx.engine.setWorldVisible`; the loadout panel draws its weapon
   on its own stage, `previewStage.js`).
   Accounts go the same way: sign-in, sign-out, ads, equip and play again are `UI_*` intents that
   `game` turns into socket messages or same-origin `fetch` calls; UI never calls `fetch` for them.

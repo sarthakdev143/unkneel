@@ -25,6 +25,7 @@ import { applyShaderPatches, restoreShaderPatches } from './shaderPatches.js';
 import { VIEW_DEPTH_RANGE } from './postShaders.js';
 import { registerEngineCommands } from './commands.js';
 import { createGpuTimer } from './gpuTimer.js';
+import { createWorldGate } from './worldGate.js';
 
 export { QUALITY };
 
@@ -108,6 +109,10 @@ export function createEngine() {
   const stats = { drawCalls: 0, triangles: 0, shadowCalls: 0, shadowTriangles: 0, textures: 0, geometries: 0, programs: 0, pixelRatio: 1, lensCalls: 0, lensTriangles: 0 };
   /** The scope lens: armed by the camera rig each frame (setScopeLens), drawn by the next render only. */
   const lensArm = createLensArm();
+  /** Behind an opaque shell screen the world is not drawn (setWorldVisible, worldGate.js). */
+  const worldGate = createWorldGate();
+  /** This frame's verdict of the gate (taken in update, read by render). */
+  let drawWorld = true;
   const lens = { amount: 0, fov: 0, radius: 0 };
   const lensView = { heightCss: 1, pixelRatio: 1, bufferWidth: 1, bufferHeight: 1, scale: 1, depthFirst: false };
   const look = createLook();
@@ -199,6 +204,7 @@ export function createEngine() {
     governor.pause(GOVERNOR_GRACE_SECONDS);
     applyPixelRatio();
     shadowRig.setQuality(params.shadowMapSize, detail.shadowSoftness);
+    worldGate.warm();
     lights.setLimits(params.staticLights, params.dynamicLights);
     fillBound = false;
     // The preset sets how many lights the world has, and three keys every program on that count:
@@ -276,6 +282,7 @@ export function createEngine() {
     renderer.shadowMap.needsUpdate = true;
     post?.precompile();
     precompileLens();
+    worldGate.warm();
   }
 
   function inScene(object, root) {
@@ -339,6 +346,8 @@ export function createEngine() {
         canvas.removeEventListener('webglcontextrestored', onRestored);
       });
       offs.push(ctx.events.on(EV.RESIZE, (p) => resize(p.width, p.height)));
+      // A world built behind an opaque screen uploads its textures and buffers there, not in the match's first frame.
+      offs.push(ctx.events.on(EV.WORLD_LOADED, () => worldGate.warm()));
       offs.push(
         ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
           if (p.key === 'quality') setQuality(p.value);
@@ -403,7 +412,8 @@ export function createEngine() {
       if (auto && !(pinnedRatio > 0)) {
         // While a world is building (the loading screen, or the menu backdrop)
         // frames are slow for reasons the pixel ratio cannot fix: do not count them.
-        const building = frame?.state === 'loading' || ctx.app?.getLoadedMapId?.() === null;
+        // Behind an opaque screen nothing of the world is drawn: those frames say nothing either.
+        const building = frame?.state === 'loading' || ctx.app?.getLoadedMapId?.() === null || !worldGate.visible;
         if (building) {
           governor.pause(GOVERNOR_GRACE_SECONDS);
           overBudget = 0;
@@ -420,6 +430,8 @@ export function createEngine() {
           }
         }
       }
+
+      drawWorld = worldGate.frame();
 
       // The camera rig has written the world camera (frame step 3): everything
       // below, and project() until the end of the frame, sees this frame's pose.
@@ -450,6 +462,13 @@ export function createEngine() {
       // Taken by every render, drawn or not: a lens armed before a lost frame is never drawn late.
       const armed = lensArm.take();
       if (!renderer || contextLost || gl.isContextLost()) return;
+      if (!drawWorld) {
+        // Covered by an opaque screen: no shadow map, world, first-person layer, lens or post.
+        // The canvas keeps its last picture under the screen (it is not presented again).
+        stats.drawCalls = stats.triangles = stats.shadowCalls = stats.shadowTriangles = stats.lensCalls = stats.lensTriangles = 0;
+        preview.render(ctx.dom.canvas, width, height, pixelRatio, frame ? frame.time : 0);
+        return;
+      }
       const info = renderer.info;
       info.reset();
       probed = false;
@@ -571,6 +590,18 @@ export function createEngine() {
       out.x = (v.x * 0.5 + 0.5) * width;
       out.y = (-v.y * 0.5 + 0.5) * height;
       return out;
+    },
+
+    /**
+     * Whether the world is drawn (CONTRACT 9.4): false while an opaque shell screen covers the
+     * canvas (shared/screens.js). The sim, the net and every update keep running; only the GPU
+     * passes stop, after a couple of warm-up frames. Anything but `false` shows it.
+     */
+    setWorldVisible(visible) {
+      const was = worldGate.visible;
+      worldGate.setVisible(visible);
+      // The first frames back pay for whatever uploads: the governor does not count them.
+      if (!was && worldGate.visible) governor.pause(GOVERNOR_GRACE_SECONDS);
     },
 
     setPreview(opts) {
