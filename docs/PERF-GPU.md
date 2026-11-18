@@ -171,24 +171,36 @@ The enemy reads the same: the enemy highlight (an emissive edge glow with a litt
 
 ## Auto quality
 
-What it does now (`client/src/render/governor.js`, CONTRACT 9.4):
+What it does now (`client/src/render/governor.js` and `autoQuality.js`, CONTRACT 9.4; revised
+after review):
 
-- **Target 60 fps.** The render scale steps down 10% after 1.5 s with the smoothed frame time
-  above 17 ms (was 20 ms: the old governor accepted 50 fps), to a floor of 60% of the preset's cap
-  (was 50%). Every step is an experiment: kept if frames got 6% faster *or on time* (17 ms or
-  less: on a 60 Hz display the last step to 60 fps gains only about 5%), else undone and blocked
-  for 90 s. Up by probes that are taken back when they cost frames.
+- **Target 60 fps.** The render scale steps down after 1.5 s with the smoothed frame time
+  above 17 ms (was 20 ms: the old governor accepted 50 fps), 5% when only just over (18 ms or less),
+  10% above, to a floor of 60% of the preset's cap (was 50%). Every step is an experiment: kept if
+  frames got 6% faster, *on time* (17 ms or less), or rid of a quarter of their excess over 16.7 ms
+  (vsync compresses a step's gain), else undone and blocked for 90 s, doubling with each further
+  undone step (a 50 Hz panel: 10 changes in 30 minutes, was 40).
+- **Hysteresis on the way up.** Probes are kept only at or under 16.9 ms, clearly under the 17 ms
+  that steps down; a probe undone, or followed by a step down within 5 s, failed: the back-off
+  doubles and its ratio becomes a ceiling that no probe reaches for 5 minutes where the frames were
+  only just over budget. No probe while over budget (more pixels can only cost more) unless a step
+  down just bought nothing there. On a 60 Hz model with 17-20 ms of work at full scale: 0-2 scale
+  changes in 5 minutes (the first version of this branch: 43-47).
 - **Preset ladder.** When the scale cannot help (at its floor, or a step down bought nothing) the
-  preset steps down after 3 s, also as an experiment: kept only if frames got faster or on time,
-  else undone and no step down for five minutes. A 50 Hz panel, a browser frame cap or a CPU-bound
-  machine therefore never loses its preset (tested). It climbs back one preset, never above the
-  one auto started from, only on 20 s of proven headroom (full scale, frames on time, GPU under
-  9 ms by the timer queries, `render()` under 8 ms), never within a minute of a step down; a climb
-  that is over budget within 30 s is taken back after 2 s and doubles the wait.
-- **No compile on a step** for the world and first-person programs: the neighbour presets are
-  compiled ahead (at start, on `WORLD_LOADED`, after a step, a second after any new program). Not
-  covered: materials other modules make in answer to `QUALITY_CHANGED` (camo bakes, character
-  LOD); a medium -> low step compiled 17 programs in one 450 ms frame in the browser test.
+  preset steps down after 3 s, also as an experiment judged at one scale: the new preset starts at
+  the scale the old one had and the governor holds it while the step is judged; kept only if frames
+  got faster or on time, else undone to the exact preset and ratio it left, and no step down for
+  five minutes (doubling). A 50 Hz panel, a browser frame cap or a CPU-bound machine therefore never
+  loses its preset (tested). It climbs back one preset, never above the one auto started from, only
+  on 20 s of proven headroom (full scale, frames on time, GPU under 9 ms by the timer queries,
+  `render()` under 8 ms), never within a minute of a step down; a climb that is over budget within
+  30 s is taken back after 2 s (to the exact preset and ratio) and doubles the wait.
+- **No compile in live play.** A preset step compiles shaders (its light counts, and what other
+  modules make in answer to `QUALITY_CHANGED`), so steps and the compiles of the neighbour presets
+  happen only at safe points: the world hidden or loading, preround, post-match, or the local
+  player dead (the death card). In live play only the scale moves. In the browser, stuck over budget
+  from medium: no step while alive; killed at 30 s, the step to low came on the death card with one
+  130 ms frame there, and no program was compiled after the respawn.
 - **Settings -> Video** keeps `auto` as the default (the shell's existing control; `shell/` was
   out of bounds for this pass, so there is no new UI).
 
@@ -269,8 +281,10 @@ event-loop delay p99 of about 31 ms is Windows timer granularity; snapshots stil
 - **A governor step resizes the canvas.** Every ratio change reallocates the drawing buffer and
   the post targets (50-100 ms paced, 1-2 s with uncapped queues). Rendering into a fixed-size
   target through a viewport and upscaling in the final pass would make steps free.
-- **Steps compile what other modules create on `QUALITY_CHANGED`** (camo bakes, character LOD):
-  one 450 ms frame for medium -> low in the browser test.
+- **A preset step still hitches, at a safe point.** On the death card or behind a screen it is
+  out of play, but it is still a compile (130 ms on the death card in the browser test, 450 ms
+  measured earlier for medium -> low). A player who never dies keeps an over-budget preset until
+  the next round or screen; the scale covers what it can meanwhile.
 - **Confirm auto on a real 60 Hz display.** Headless cannot (40 Hz pacing, or uncapped queues). A
   headed run on the laptop's own screen would show where it settles; from the GPU times it should
   be about 0.85-0.9 scale at 60 fps.
