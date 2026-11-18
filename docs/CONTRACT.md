@@ -4379,12 +4379,14 @@ above that, 20% under 30 fps; each step kept only if within 2.5 s the frames are
 (`ON_TIME_MS`, 17 ms), at least 6% faster, or rid of a quarter of their excess over 16.7 ms (on a
 vsync display a step's gain shows compressed); else undone and no lower ratio for 90 s, doubling
 with each further undone step up to 30 minutes and back to 90 s once a step helps (a display or
-frame cap slower than 60 Hz never gets faster: five tries in half an hour, not twenty). Up by 10%
-probes (none while over budget, where more pixels can only cost more, unless a step down just
-bought nothing there), kept only at or under `PROBE_KEEP_MS` (16.9 ms: the band up to 17 ms is the hysteresis, so
-no step down follows a kept probe), or when the frames were over budget before and cost no more
-(the limit is elsewhere: no lower ratio is tried either). A probe undone, or followed by a step down
-within 5 s, failed: the wait before the next doubles (6 s to 120 s) and its ratio becomes a ceiling,
+frame cap slower than 60 Hz never gets faster: five tries in half an hour, not twenty). A block
+holds only while the frames stay within 10% of where it was proven; a clearly heavier load lifts it,
+so a step down can help again. Up by 10% probes (none while over budget, where more pixels can only
+cost more, unless a block says a step down just bought nothing there), kept only at or under
+`PROBE_KEEP_MS` (16.9 ms: the band up to 17 ms is the hysteresis, so no step down follows a kept
+probe), or when the frames were over budget before and cost no more (the limit is elsewhere: no
+lower ratio is tried either). A kept probe is a success once it has held 15 s; one undone, or
+followed by a step down within those 15 s, failed: the wait before the next doubles (6 s to 120 s) and its ratio becomes a ceiling,
 which no probe reaches while it holds (a probe halves the distance instead, and none is tried for a
 gain under 3%): 300 s where the frames there were only just over budget (a kept step down from a
 steady load only just over sets one too), else two probe waits; a load 20% lighter at an unchanged

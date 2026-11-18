@@ -433,6 +433,37 @@ test('governor: over budget at its floor in a changing fight, it does not probe 
   assert.equal(g.stuck, true);
 });
 
+test('governor: blocked where pixels were free, a swinging load does not let probes creep the ratio up', () => {
+  // The browser case: a 40 Hz frame cap (25 ms floor) over a fill-bound load swinging ±25%. Under the
+  // cap pixels are free (a step down there buys nothing: blocked); above it they are not. Each probe
+  // must be judged against the frame time where the block proved them free, not a noisy "before".
+  const g = createGovernor();
+  g.reset(1);
+  let t = 0;
+  const late = [];
+  let changes = 0;
+  while (t < 300) {
+    const ms = Math.max(25, 25 * (g.ratio / 0.64) ** 2 * (1 + 0.25 * Math.sin((2 * Math.PI * t) / 13)));
+    if (g.update(ms / 1000)) changes += 1;
+    // (a probe on trial is not where the ratio sits: an undone one lasts 2.5 s)
+    if (t > 60 && g.trial !== 'up') late.push(g.ratio);
+    t += ms / 1000;
+  }
+  const top = Math.max(...late);
+  assert.ok(top <= 0.72, `stays near 0.64 (sat at up to ${top.toFixed(2)})`);
+  assert.ok(changes <= 30, `${changes} scale changes in five minutes`);
+});
+
+test('governor: a clearly heavier load lifts a block, so a step down can help again', () => {
+  // CPU-bound at 20 ms (a step down buys nothing: blocked), then a fill-bound fight at twice that.
+  const g = createGovernor();
+  g.reset(1);
+  run(g, 10, 20);
+  assert.equal(g.stuck, true, 'blocked: the scale cannot help');
+  run(g, 6, (r) => 40 * r * r);
+  assert.ok(g.ratio < 0.95, `the fight is fill-bound: it steps down within the block (${g.ratio.toFixed(2)})`);
+});
+
 test('governor on a 50 Hz display (or a frame cap): each undone step down doubles the wait before the next', () => {
   // 20 ms a frame whatever the ratio: no step down ever helps.
   const g = createGovernor();

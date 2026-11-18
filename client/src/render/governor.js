@@ -71,10 +71,12 @@ const TRIAL_SECONDS = 2.5;
 const DOWN_GAIN = 0.94;
 /** ...or take away this share of their excess over a 60 Hz frame (on vsync a step's gain shows compressed). */
 const DOWN_EXCESS_SHARE = 0.25;
-/** A probe over budget is kept when it costs less than this: the pixels were free. */
+/** A probe over budget is kept when it costs less than this: the pixels are free. */
 const UP_FREE = 1.02;
+/** Frames this much slower than where a block proved pixels free: the load changed, the block no longer holds. */
+const BLOCK_LIFT = 1.1;
 /** A step down this soon after a kept probe means the probe failed after all. */
-const SETTLE_SECONDS = 5;
+const SETTLE_SECONDS = 15;
 const BLOCK_SECONDS = 90;
 /** The block after each further undone step down doubles up to this (a display slower than 60 Hz stays slower). */
 const BLOCK_MAX_SECONDS = 1800;
@@ -111,6 +113,8 @@ export function createGovernor() {
   /** No step below this ratio until `blockLeft` runs out (a step that did not help). */
   let blockRatio = 0;
   let blockLeft = 0;
+  /** The frame time where the block was proven (a step down from there bought nothing). */
+  let blockMs = 0;
   /** The block the next undone step down sets: doubles with each, back to 90 s once a step down helps. */
   let blockFor = BLOCK_SECONDS;
   /** No probe reaches this ratio until `ceilingLeft` runs out (0: none). */
@@ -118,6 +122,8 @@ export function createGovernor() {
   let ceilingLeft = 0;
 
   const floor = () => Math.min(cap, Math.max(PIXEL_RATIO_MIN, cap * SCALE_FLOOR));
+  /** A block holds while it runs and the frames are no clearly heavier load than the one it was proven on. */
+  const blocked = () => blockLeft > 0 && !(ema > blockMs * BLOCK_LIFT);
 
   function startOver() {
     above = below = 0;
@@ -178,7 +184,7 @@ export function createGovernor() {
      */
     get stuck() {
       if (trial || !(ema > OVER_MS)) return false;
-      return ratio <= floor() + EPS_RATIO || (blockLeft > 0 && ratio <= blockRatio + EPS_RATIO);
+      return ratio <= floor() + EPS_RATIO || (blocked() && ratio <= blockRatio + EPS_RATIO);
     },
     /** Start over at the cap (preset change, auto switched on). */
     reset(maxRatio) {
@@ -236,7 +242,11 @@ export function createGovernor() {
       if (ceilingLeft > 0) ceilingLeft -= dt;
       if (settle) {
         settle.left -= dt;
-        if (settle.left <= 0) settle = null;
+        if (settle.left <= 0) {
+          // The probe held: only now is it a success, and the back-off starts over.
+          settle = null;
+          probeWait = PROBE_FIRST_SECONDS;
+        }
       }
       if (held > 0) {
         held -= dt;
@@ -258,6 +268,7 @@ export function createGovernor() {
               ratio = t.from;
               blockRatio = t.from;
               blockLeft = blockFor;
+              blockMs = ema;
               blockFor = Math.min(BLOCK_MAX_SECONDS, blockFor * 2);
             } else {
               // Fewer pixels helped: pixels matter again.
@@ -269,11 +280,9 @@ export function createGovernor() {
             }
           } else if (ema <= PROBE_KEEP_MS) {
             // Clearly within budget at the higher ratio: kept, and watched for a while.
-            probeWait = PROBE_FIRST_SECONDS;
             settle = { ratio: t.to, left: SETTLE_SECONDS };
           } else if (t.frameMs > OVER_MS && ema <= t.frameMs * UP_FREE) {
             // Over budget before and after alike (probed only where a step down just bought nothing): the pixels are free.
-            probeWait = PROBE_FIRST_SECONDS;
             blockRatio = Math.max(blockRatio, t.to);
             blockLeft = Math.max(blockLeft, BLOCK_SECONDS);
           } else {
@@ -311,7 +320,8 @@ export function createGovernor() {
         ceiling = ceilingLeft = 0;
       }
 
-      if (above >= OVER_SECONDS && ratio > Math.max(floor(), blockRatio) + EPS_RATIO) {
+      const stop = blocked() ? blockRatio : 0;
+      if (above >= OVER_SECONDS && ratio > Math.max(floor(), stop) + EPS_RATIO) {
         if (settle) {
           // The probe this ratio came from did not hold after all.
           probeFailed(settle.ratio, ema);
@@ -321,13 +331,13 @@ export function createGovernor() {
         // reaches a playable ratio in a few seconds instead of ten.
         const from = ratio;
         const step = ema > 33 ? STEP_DOWN_FAST : ema > MARGINAL_MS ? STEP_DOWN : STEP_DOWN_FINE;
-        ratio = Math.max(floor(), blockRatio, ratio * step);
+        ratio = Math.max(floor(), stop, ratio * step);
         trial = { dir: 'down', from, to: ratio, frameMs: ema, left: TRIAL_SECONDS, steadyMs: aboveFromMs };
         above = below = 0;
       } else if (below >= UNDER_SECONDS && ratio < cap) {
         ratio = Math.min(cap, ratio * STEP_UP);
         below = 0;
-      } else if (ratio < cap && (ema <= OVER_MS || blockLeft > 0)) {
+      } else if (ratio < cap && (ema <= OVER_MS || blocked())) {
         // (Over budget, more pixels can only cost more: no probe, unless a step down just proved them free.)
         probeIn -= dt;
         if (probeIn <= 0) {
