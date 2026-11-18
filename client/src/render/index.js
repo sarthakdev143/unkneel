@@ -24,6 +24,7 @@ import { createFullscreen } from './fullscreen.js';
 import { applyShaderPatches, restoreShaderPatches } from './shaderPatches.js';
 import { VIEW_DEPTH_RANGE } from './postShaders.js';
 import { registerEngineCommands } from './commands.js';
+import { createGpuTimer } from './gpuTimer.js';
 
 export { QUALITY };
 
@@ -76,6 +77,10 @@ export function createEngine() {
    * limited by pixels, so a discrete GPU draws the scope lens depth-first too. Reset by a preset change.
    */
   let fillBound = false;
+  /** GPU time per pass (dev / benchmark: `engine.gpu on`); issues no query until switched on. */
+  let gpuTimer = null;
+  /** A pixel ratio pinned by the `engine.scale` dev command (benchmarks); 0 = none. */
+  let pinnedRatio = 0;
 
   const scene = new THREE.Scene();
   scene.name = 'world';
@@ -131,6 +136,8 @@ export function createEngine() {
   probe.onBeforeRender = () => {
     if (probed || !renderer) return;
     probed = true;
+    // The shadow pass is over: the rest of renderer.render(scene) is the world's colour pass.
+    gpuTimer?.mark('world');
     probeCalls = renderer.info.render.calls;
     probeTriangles = renderer.info.render.triangles;
   };
@@ -147,13 +154,22 @@ export function createEngine() {
     const cap = pixelRatioCap(lastDpr, QUALITY[presetName].pixelRatioMax, width, height, renderer.capabilities.maxTextureSize || 8192);
     governor.setCap(cap);
     pixelCap = cap;
-    pixelRatio = auto ? governor.ratio : cap;
+    pixelRatio = pinnedRatio > 0 ? pinnedRatio : auto ? governor.ratio : cap;
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
     renderer.getDrawingBufferSize(bufferSize);
     post?.setSize(bufferSize.x, bufferSize.y);
     post?.setSharpen(sharpenFor(pixelRatio / lastDpr));
     stats.pixelRatio = pixelRatio;
+  }
+
+  /** Dev / benchmark: render at a fixed pixel ratio (0 or less hands it back to the preset and governor). */
+  function pinPixelRatio(ratio) {
+    const r = Number(ratio);
+    pinnedRatio = Number.isFinite(r) && r > 0 ? clamp(r, 0.25, 4) : 0;
+    applyPixelRatio();
+    governor.pause(GOVERNOR_GRACE_SECONDS);
+    return pixelRatio;
   }
 
   function resize(w, h) {
@@ -285,6 +301,7 @@ export function createEngine() {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
       gl = renderer.getContext();
       gpuName = readGpuName();
+      gpuTimer = createGpuTimer(gl);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       // The post chain tone-maps; these only govern what is ever drawn straight to the canvas.
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -341,7 +358,7 @@ export function createEngine() {
       setLighting(DEFAULT_LIGHTING);
       // (The lens compiled with the preset, in setQuality above.)
       post.precompile();
-      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor });
+      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor, getGpuTimer: () => gpuTimer, pinPixelRatio });
     },
 
     setLighting,
@@ -383,7 +400,7 @@ export function createEngine() {
         // Dragging the window to another monitor or zooming changes this without a resize.
         if ((globalThis.devicePixelRatio || 1) !== lastDpr) applyPixelRatio();
       }
-      if (auto) {
+      if (auto && !(pinnedRatio > 0)) {
         // While a world is building (the loading screen, or the menu backdrop)
         // frames are slow for reasons the pixel ratio cannot fix: do not count them.
         const building = frame?.state === 'loading' || ctx.app?.getLoadedMapId?.() === null;
@@ -436,6 +453,8 @@ export function createEngine() {
       const info = renderer.info;
       info.reset();
       probed = false;
+      gpuTimer?.beginFrame();
+      gpuTimer?.mark('world');
       const shadowPass = renderer.shadowMap.needsUpdate;
       let scoped = false;
       if (armed) {
@@ -465,7 +484,10 @@ export function createEngine() {
         maskCalls = info.render.calls;
         maskTriangles = info.render.triangles;
       }
+      // Up to the probe (first in the opaque list), renderer.render(scene) draws the sun's shadow map.
+      gpuTimer?.mark('shadow');
       renderer.render(scene, camera);
+      gpuTimer?.mark('view');
       // The first-person layer owns the front slice of the depth range: it can
       // never sink into a wall, and the world's depth survives for the post chain.
       gl.depthRange(0, VIEW_DEPTH_RANGE);
@@ -496,14 +518,18 @@ export function createEngine() {
       stats.lensCalls = 0;
       stats.lensTriangles = 0;
       if (scoped) {
+        gpuTimer?.mark('lens');
         const drawn = lensPass.render(scene, camera, lens, lensView);
         stats.lensCalls = drawn.calls;
         stats.lensTriangles = drawn.triangles;
         lensPass.composite(post.sceneTarget, lens, lensView);
       }
 
+      gpuTimer?.mark('post');
       post.render(camera, look.values, fx.out, frame ? frame.time : 0);
+      gpuTimer?.mark('other');
       preview.render(ctx.dom.canvas, width, height, pixelRatio, frame ? frame.time : 0);
+      gpuTimer?.endFrame();
 
       stats.textures = info.memory.textures;
       stats.geometries = info.memory.geometries;
@@ -574,6 +600,8 @@ export function createEngine() {
       viewScene.remove(viewSun, viewSun.target);
       viewSun.dispose();
       restoreShaderPatches();
+      gpuTimer?.dispose();
+      gpuTimer = null;
       renderer?.dispose();
       renderer = null;
       sky = post = lensPass = preview = previewQuad = null;
