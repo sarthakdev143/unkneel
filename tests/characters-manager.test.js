@@ -489,11 +489,11 @@ test('camo programs: init compiles, after the stock soldier, the world camo warm
   };
   const characters = createCharacters();
   await characters.init(ctx);
-  assert.deepEqual(compiled, ['soldier', 'camo-warmup'], 'the stock soldier, then the camo programs');
+  assert.deepEqual(compiled, ['soldier', 'camo-warmup', 'dogtags'], 'the stock soldier, then the camo programs, then both dog-tag tints');
   assert.deepEqual(asked, [undefined], 'plain meshes: a held gun is plain');
   events.emit(EV.QUALITY_CHANGED, { preset: 'low' });
   await new Promise((resolve) => setTimeout(resolve, 0));
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(compiled, ['soldier', 'camo-warmup', 'soldier', 'camo-warmup'], 'again for the new light count');
+  assert.deepEqual(compiled, ['soldier', 'camo-warmup', 'dogtags', 'soldier', 'camo-warmup'], 'the lit programs again for the new light count; the unlit tags stay');
   characters.dispose();
 });

@@ -15,12 +15,13 @@ import { leanAllowed } from './entitlements.js';
 import { tdm } from './modes/tdm.js';
 import { ffa } from './modes/ffa.js';
 import { gungame } from './modes/gungame.js';
+import { killconfirmed } from './modes/killconfirmed.js';
 
 /** Unanswered pings (2 s apart) tolerated from a player in a room, and while it loads a match map. */
 const ROOM_PING_MISSES = 15;
 const LOADING_PING_MISSES = 30;
 
-const MODES = { tdm, ffa, gungame };
+const MODES = { tdm, ffa, gungame, killconfirmed };
 /**
  * Kept for callers that schedule a start themselves; rooms no longer start a
  * match on their own after one ends (players found that surprising).

@@ -15,6 +15,7 @@ function termsOf(match) {
   const minutes = Math.round(match.timeLimitMs / 60000);
   const clock = minutes > 0 ? `  ·  ${minutes} minute limit` : '';
   if (match.mode === 'gungame') return `Climb the ladder to the knife${clock}`;
+  if (match.mode === 'killconfirmed') return `First to ${match.scoreLimit} confirms${clock}`;
   return `First to ${match.scoreLimit} kills${clock}`;
 }
 
@@ -155,7 +156,7 @@ export function createStatus(hud) {
     const id = match ? match.matchId : 0;
     if (id === liveShownFor) return;
     liveShownFor = id;
-    const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins' : `First to ${match.scoreLimit} kills`;
+    const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : `First to ${match.scoreLimit} kills`;
     show('Match live', sub, 'is-accent', 2600);
   }
   // A key rebound or removed in Controls (the pause menu works during the pre-round): read it again.

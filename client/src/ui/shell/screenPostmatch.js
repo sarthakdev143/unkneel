@@ -6,7 +6,7 @@
 
 import './postmatch.css';
 import { EV } from '../../../../shared/events.js';
-import { TEAM, TEAM_NAMES, TEAM_KEYS, POSTMATCH_MS, ERR } from '../../../../shared/constants.js';
+import { TEAM, TEAM_NAMES, TEAM_KEYS, POSTMATCH_MS, ERR, isTeamMode } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { UNLOCK_BY_ID, levelInfo } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass, pad2 } from './dom.js';
@@ -299,10 +299,10 @@ export function createPostmatchScreen(ctx, shell) {
     setText(banner, BANNER[result] || BANNER.draw);
     setText(line, winnerLine(r));
     setText(slamWord, BANNER[result] || BANNER.draw);
-    setText(slamLine, r.mode === 'tdm' ? `${r.teamScores[0]}  —  ${r.teamScores[1]}` : winnerLine(r));
+    setText(slamLine, isTeamMode(r.mode) ? `${r.teamScores[0]}  —  ${r.teamScores[1]}` : winnerLine(r));
     setText(context, `${reasonLabel(r.reason)}  /  ${getMapMeta(r.mapId)?.name || r.mapId}  /  ${modeName(r.mode)}  /  ${formatClock(r.durationMs)}`);
 
-    if (r.mode === 'tdm') {
+    if (isTeamMode(r.mode)) {
       tally.replaceChildren(
         h('div.sh-post__side.sh-post__side--alpha', null, [h('span.sh-post__team', { text: TEAM_NAMES[TEAM.ALPHA] }), h('span.sh-post__points.sh-num', { text: String(r.teamScores[0]) })]),
         h('span.sh-post__versus', { 'aria-hidden': 'true' }),
@@ -339,7 +339,7 @@ export function createPostmatchScreen(ctx, shell) {
     }
 
     boards.classList.toggle('sh-post__boards--dense', r.rows.length > 9);
-    if (r.mode === 'tdm') {
+    if (isTeamMode(r.mode)) {
       boards.classList.add('sh-post__boards--teams');
       boards.replaceChildren(
         board(r.rows.filter((row) => row.team === TEAM.ALPHA), { title: TEAM_NAMES[TEAM.ALPHA], team: TEAM.ALPHA, you, mvp: r.mvpId }),

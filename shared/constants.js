@@ -18,8 +18,9 @@ export const GAME_VERSION = '1.0.0';
  * 6: accounts: hello.guest, welcome.accounts / guestToken, profile, progress, challenge, equip, saveLoadout, setReady, playAgain.
  * 7: lean (`lean` in self after crouchT; BUTTON.LEAN_LEFT / LEAN_RIGHT, BUTTON_MASK 65535; lean × 100 in each players row)
  * 8: Gun Game `rung` event (id, rung, up). The rung is not a player-state field.
+ * 9: Kill Confirmed dog tags (`tag`, `tagtake`, `tagend`).
  */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -60,9 +61,14 @@ export const MAX_BOTS = 11;
 export const TEAM = Object.freeze({ NONE: 0, ALPHA: 1, BRAVO: 2 });
 export const TEAM_NAMES = Object.freeze(['', 'ALPHA', 'BRAVO']);
 export const TEAM_KEYS = Object.freeze(['ffa', 'alpha', 'bravo']);
-export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame' });
-export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame']);
-export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game' });
+export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame', KILLCONFIRMED: 'killconfirmed' });
+export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed']);
+export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed' });
+
+/** Team Deathmatch and Kill Confirmed share a side. Free-for-all and Gun Game do not. @param {string} mode */
+export function isTeamMode(mode) {
+  return mode === MODE.TDM || mode === MODE.KILLCONFIRMED;
+}
 export const BOT_DIFFICULTIES = Object.freeze(['recruit', 'regular', 'veteran']);
 export const NAME_MIN = 2;
 export const NAME_MAX = 16;
@@ -226,7 +232,7 @@ export const CORPSE_LINGER = 10;
 export const KILL_PLANE_MARGIN = 6; // below bounds.min.y - this => death by 'world'
 
 // ------------------------------------------------------------- scoring ----
-export const SCORE = Object.freeze({ KILL: 100, HEADSHOT: 25, ASSIST: 50 });
+export const SCORE = Object.freeze({ KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50 });
 export const ASSIST_MIN_DAMAGE = 30;
 export const ASSIST_WINDOW = 8;
 export const MULTIKILL_WINDOW = 4;
@@ -460,8 +466,17 @@ export const SCORE_LIMITS = Object.freeze({
   ffa: Object.freeze([15, 25, 35, 50]),
   // The ladder length. The match ends on a knife-rung kill or on time, not on this number.
   gungame: Object.freeze([9]),
+  // Confirms. A deny does not score.
+  killconfirmed: Object.freeze([25, 50, 75]),
 });
-export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 9 });
+export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 9, killconfirmed: 50 });
+
+/** Kill Confirmed dog tags. Server-owned; the sim does not see them. */
+export const TAG_RADIUS = 1.2;
+export const TAG_LIFE_MS = 30000;
+export const TAG_LIFT = 0.55;
+/** A bot not in a fight walks to a tag inside this many metres. */
+export const TAG_SEEK = 15;
 /** Minutes. */
 export const TIME_LIMITS = Object.freeze([5, 10, 15, 20]);
 export const DEFAULT_TIME_LIMIT = 10;

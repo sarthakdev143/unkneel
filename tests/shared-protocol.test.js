@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 8, '8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
+  assert.equal(PROTOCOL_VERSION, 9, '9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
@@ -229,6 +229,9 @@ const SAMPLE_EVENTS = [
   { type: 'streak', id: 3, count: 3, team: 1, sweepUntil: 123456 },
   { type: 'bounce', projId: 17, kind: 0, x: 2.5, y: 0.06, z: 3.5, speed: 6.3, surface: 2 },
   { type: 'rung', id: 3, rung: 4, up: true },
+  { type: 'tag', id: 7, x: 1.25, y: 0.55, z: -3.5, team: 2 },
+  { type: 'tagtake', id: 7, by: 3, confirm: true },
+  { type: 'tagend', id: 8 },
 ].map((ev, i) => ({ ...ev, tick: SNAP_TICK - (i % SNAPSHOT_EVERY) }));
 
 test('every event type packs, unpacks and re-packs identically', () => {

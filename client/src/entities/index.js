@@ -1,6 +1,7 @@
 // ctx.characters (CONTRACT 9.9): third-person soldiers for every remote
-// player, their corpses (and the local player's), name tags and the grenades
-// in flight; emits the derived movement events of remote players.
+// player, their corpses (and the local player's), name tags, Kill Confirmed
+// dog tags and the grenades in flight; emits the derived movement events of
+// remote players.
 //
 //   models/character/*   the soldier: skeleton, one skinned mesh, material, animator
 //   remotePlayers.js     one soldier per interpolated view, LOD, tags, derived events
@@ -21,6 +22,7 @@ import { createSoldierPool } from './pool.js';
 import { createCorpses } from './corpses.js';
 import { createGrenades } from './grenades.js';
 import { createNameTags } from './nameTags.js';
+import { createDogTags } from './dogtags.js';
 
 /** Full-detail range in metres per quality preset, and how many soldiers may use it at once. */
 const LOD_NEAR = Object.freeze({ low: 9, medium: 16, high: 24, ultra: 34 });
@@ -38,6 +40,8 @@ export function createCharacters() {
   let corpses = null;
   /** @type {ReturnType<typeof createGrenades>|null} */
   let grenades = null;
+  /** @type {ReturnType<typeof createDogTags>|null} */
+  let dogtags = null;
   const offs = [];
   const lodBudget = { budget: 6 };
   let lodMax = 6;
@@ -102,6 +106,14 @@ export function createCharacters() {
     players?.clear();
     corpses?.clear();
     grenades?.clear();
+    dogtags?.clear();
+  }
+
+  /** A dog tag appeared, was taken, or expired. Take and end both drop the plate. */
+  function onDogTag(ev) {
+    if (!dogtags) return;
+    if (ev.action === 'spawn') dogtags.spawn(ev);
+    else dogtags.remove(ev.id);
   }
 
   /** PLAYER_DIED: the soldier becomes the corpse; the local player gets one built from the predicted state. */
@@ -169,6 +181,8 @@ export function createCharacters() {
       const soldierOf = (id) => players?.get(id)?.soldier || null;
       on(EV.PLAYER_LEFT, (p) => players?.remove(p.id));
       on(EV.WORLD_UNLOADED, clearWorld);
+      on(EV.MATCH_CLOSED, clearWorld);
+      on(EV.DOG_TAG, onDogTag);
       on(EV.WORLD_LOADED, () => env.materials.sync());
       on(EV.QUALITY_CHANGED, onQualityChanged);
       on(EV.REMOTE_FIRE, (p) => soldierOf(p.playerId)?.animator.fire());
@@ -201,6 +215,16 @@ export function createCharacters() {
       await env.materials.warmup();
       for (const lod of [0, 1]) soldierGeometry(lod, 0);
       await warmPrograms();
+      // Two shared plates. Compile both tints now, then hide them until a tag drops.
+      dogtags = createDogTags();
+      if (ctx.engine?.scene) ctx.engine.scene.add(dogtags.object);
+      dogtags.prime();
+      try {
+        await ctx.engine?.precompile?.(dogtags.object);
+      } catch (err) {
+        ctx.debug?.reportError?.('characters', err);
+      }
+      dogtags.clear();
       warmed = true;
     },
     onMatchStart() {
@@ -216,6 +240,8 @@ export function createCharacters() {
       players.update(dt, lodBudget);
       corpses.update(dt);
       grenades.update(dt);
+      const you = ctx.game?.getLocalId?.() || 0;
+      dogtags?.update(dt, ctx.game?.getTeamOf?.(you) || 0);
     },
     getMuzzleWorld: (playerId, out) => anchorWorld(playerId, 'muzzle', out),
     getHeadWorld: (playerId, out) => anchorWorld(playerId, 'head', out),
@@ -234,6 +260,11 @@ export function createCharacters() {
       offs.length = 0;
       clearWorld();
       grenades?.dispose();
+      if (dogtags) {
+        dogtags.object.removeFromParent();
+        dogtags.dispose();
+        dogtags = null;
+      }
       pool.dispose();
       env?.tags.dispose();
       env?.materials.dispose();

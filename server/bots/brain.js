@@ -22,6 +22,7 @@ import { ERRAND, ERRAND_NAMES, COVER, endErrand, startHunt } from './errands.js'
 import { roam } from './roam.js';
 import { fight } from './fight.js';
 import { considerUtility, dodgeGrenades } from './grenade.js';
+import { seekTag } from './tags.js';
 
 /** Walking a route without getting anywhere for this long: drop everything and scramble free. */
 const WATCHDOG_S = 3;
@@ -313,7 +314,8 @@ export class Bot {
       fight(this, me, target, now, dt);
     } else {
       if (this.fightId) this._fightOver(me, now);
-      if (!considerUtility(this, me, now, dt)) roam(this, me, now, dt);
+      const seeking = seekTag(this, me, now);
+      if (seeking || !considerUtility(this, me, now, dt)) roam(this, me, now, dt);
     }
     this._finish(me, now, dt);
     return out;

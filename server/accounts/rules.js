@@ -19,7 +19,7 @@ import { WEAPONS } from '../../shared/weapons.js';
  * @property {'sum'|'max'} mode sum adds each match's value; max keeps the best single match
  */
 
-export const XP = Object.freeze({ KILL: 100, ASSIST: 40, WIN: 500, COMPLETE: 250, FIRST_OF_DAY: 750, STREAK_STEP: 100, STREAK_MAX_STEPS: 6 });
+export const XP = Object.freeze({ KILL: 100, ASSIST: 40, WIN: 500, COMPLETE: 250, FIRST_OF_DAY: 750, STREAK_STEP: 100, STREAK_MAX_STEPS: 6, CONFIRM: 100, DENY: 50 });
 /** Live play a player must have been present for, for the match to count (win, completion, first-of-day). */
 export const COUNTED_MATCH_MIN_MS = 120000;
 /**
@@ -188,6 +188,10 @@ export function scoreMatch({ row, tally, wallMs, challenges }) {
   };
   add('kills', 'Kills', tally.kills, scale(tally.kills * XP.KILL));
   add('assists', 'Assists', tally.assists, scale(tally.assists * XP.ASSIST));
+  const confirms = tally.confirms || 0;
+  const denies = tally.denies || 0;
+  add('confirms', 'Confirms', confirms, scale(confirms * XP.CONFIRM));
+  add('denies', 'Denies', denies, scale(denies * XP.DENY));
   if (tally.counted && tally.won) add('win', 'Victory', 1, scale(XP.WIN));
   if (tally.counted) add('complete', 'Match complete', 1, scale(XP.COMPLETE));
   const firstOfDay = tally.counted && !excluded && row.lastMatchDay !== today;

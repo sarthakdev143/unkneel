@@ -12,7 +12,7 @@
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'|'gungame'} ModeId */
+/** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
 /** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
@@ -921,7 +921,31 @@
  * @property {number} rung  1-based ladder rung after the change
  * @property {boolean} up
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent) & EventStamp} GameEvent */
+/**
+ * A Kill Confirmed dog tag dropped where a player died.
+ * @typedef {Object} TagEvent
+ * @property {'tag'} type
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {TeamId} team  the victim's team
+ */
+/**
+ * Somebody took a dog tag. `confirm` scores the killer's team; a deny does not.
+ * @typedef {Object} TagTakeEvent
+ * @property {'tagtake'} type
+ * @property {number} id
+ * @property {number} by  the player who took it
+ * @property {boolean} confirm
+ */
+/**
+ * A dog tag expired, or its owner left the match.
+ * @typedef {Object} TagEndEvent
+ * @property {'tagend'} type
+ * @property {number} id
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1144,7 +1168,7 @@
  */
 /**
  * The only view of a match a bot brain may use (CONTRACT 6.6). Arrays returned
- * by players(), projectiles(), smokes(), heard() are reused: never retain them.
+ * by players(), projectiles(), smokes(), heard(), tags() are reused: never retain them.
  * @typedef {Object} BotMatchApi
  * @property {import('./sim/world.js').CollisionWorld} world
  * @property {MapDef} mapDef
@@ -1161,6 +1185,7 @@
  * @property {(id: number) => HeardSound[]} heard   drained on call
  * @property {() => Array<{id:number, kind:number, x:number, y:number, z:number, vx:number, vy:number, vz:number, owner:number, team:number, fuseLeft:number}>} projectiles
  * @property {() => SmokeState[]} smokes
+ * @property {() => Array<{id:number, x:number, y:number, z:number, team:number, victim:number}>} tags  dog tags; empty outside Kill Confirmed
  * @property {(id: number) => number} flashedUntil  server ms
  * @property {(team: number) => Spawn[]} spawns     0 = FFA list
  * @property {() => number} random                  match-seeded [0, 1)
@@ -1179,6 +1204,8 @@
  * @property {number} shots      trigger pulls
  * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
  * @property {Record<CauseId, number>} killsBy  kills per cause
+ * @property {number} confirms   Kill Confirmed tags taken from the enemy
+ * @property {number} denies     Kill Confirmed tags denied for a teammate
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
  * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day, challenges or lean count, except in its first 3 counted matches (A4); never counts for referrals
@@ -1186,7 +1213,7 @@
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'confirms'|'denies'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp

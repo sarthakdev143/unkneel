@@ -239,6 +239,22 @@ export function createServerEvents(g) {
         bus.emit(EV.GUN_RUNG, { playerId: ev.id, rung: ev.rung, up: ev.up === true, weaponId: gunGameWeapon(ev.rung) });
         return;
       }
+      case 'tag':
+        bus.emit(EV.DOG_TAG, { action: 'spawn', id: ev.id, x: ev.x, y: ev.y, z: ev.z, team: ev.team });
+        return;
+      case 'tagtake':
+        bus.emit(EV.DOG_TAG, { action: 'take', id: ev.id, by: ev.by, confirm: ev.confirm === true });
+        if (emit && ev.by === you) {
+          bus.emit(EV.SCORE_POPUP, {
+            points: ev.confirm === true ? 1 : 0,
+            label: ev.confirm === true ? 'KILL CONFIRMED' : 'KILL DENIED',
+            medals: [],
+          });
+        }
+        return;
+      case 'tagend':
+        bus.emit(EV.DOG_TAG, { action: 'end', id: ev.id });
+        return;
       case 'announce': {
         if (!emit) return;
         let rel = 'neutral';
