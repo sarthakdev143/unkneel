@@ -70,14 +70,15 @@
   animation: none;
 }
 /* Both plates are bright where the title sits: a scrim from the top left and a fall-off from the
-   left for the scoreboard, a band along the foot, a lighter one up the right for the rewards. */
+   left for the scoreboard, a band along the foot, and a deep one up the right so the unlock and
+   challenge rows read over the plate's brightest smoke. */
 .sh-post__scrim {
   position: absolute;
   inset: 0;
   background:
     radial-gradient(70% 70% at 0% 0%, rgba(4, 6, 9, 0.82) 0%, rgba(4, 6, 9, 0.5) 55%, transparent 100%),
     linear-gradient(90deg, rgba(4, 6, 9, 0.9) 0%, rgba(4, 6, 9, 0.72) 30%, rgba(4, 6, 9, 0.24) 50%, transparent 62%),
-    linear-gradient(270deg, rgba(4, 6, 9, 0.66) 0%, rgba(4, 6, 9, 0.34) 24vw, transparent 38vw),
+    linear-gradient(270deg, rgba(4, 6, 9, 0.88) 0%, rgba(4, 6, 9, 0.62) 18vw, rgba(4, 6, 9, 0.34) 30vw, transparent 42vw),
     linear-gradient(0deg, rgba(4, 6, 9, 0.84) 0%, rgba(4, 6, 9, 0.3) calc(170 * var(--u)), transparent calc(300 * var(--u))),
     radial-gradient(120% 90% at 60% 45%, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
 }
@@ -114,7 +115,7 @@
   color: var(--bl-color-text);
   font-family: var(--bl-font-title);
   font-weight: var(--bl-weight-thin);
-  font-size: clamp(calc(60 * var(--u)), 11.4vh, calc(132 * var(--u)));
+  font-size: clamp(calc(56 * var(--u)), 10.4vh, calc(132 * var(--u)));
   letter-spacing: 0.26em;
   line-height: 0.95;
   text-transform: uppercase;
@@ -189,7 +190,7 @@
   display: flex;
   flex-direction: column;
   gap: calc(10 * var(--u));
-  margin-top: clamp(calc(14 * var(--u)), 3.2vh, calc(40 * var(--u)));
+  margin-top: clamp(calc(12 * var(--u)), 2.8vh, calc(40 * var(--u)));
 }
 .sh-post__board .sh-kicker,
 .sh-rw .sh-kicker,
@@ -198,7 +199,7 @@
   letter-spacing: 0.32em;
 }
 .sh-post__boards {
-  --sh-board-row: clamp(calc(22 * var(--u)), 3.7vh, calc(36 * var(--u)));
+  --sh-board-row: clamp(calc(20 * var(--u)), 3.7vh, calc(36 * var(--u)));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: calc(26 * var(--u));
@@ -207,7 +208,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .sh-post__boards--dense {
-  --sh-board-row: clamp(calc(19 * var(--u)), 3.1vh, calc(32 * var(--u)));
+  --sh-board-row: clamp(calc(16 * var(--u)), 3.1vh, calc(32 * var(--u)));
 }
 .sh-board {
   --sh-team: var(--bl-color-text);
@@ -345,7 +346,7 @@ td.sh-board__score {
 
 /* ---------------------------------------------------------- XP progress -- */
 .sh-rw {
-  margin-top: clamp(calc(16 * var(--u)), 3.4vh, calc(40 * var(--u)));
+  margin-top: clamp(calc(12 * var(--u)), 2.8vh, calc(40 * var(--u)));
 }
 /* Pending, the rewards keep their room (nothing jumps when they arrive); with none they go. */
 .sh-post.is-pending .sh-rw,
@@ -457,7 +458,7 @@ td.sh-board__score {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: baseline;
-  margin-top: calc(10 * var(--u));
+  margin-top: calc(8 * var(--u));
 }
 .sh-rw__levelside {
   display: flex;
@@ -498,33 +499,44 @@ td.sh-board__score {
   white-space: nowrap;
   text-shadow: 0 0 calc(18 * var(--u)) rgba(242, 184, 75, 0.35);
 }
-/* The XP lines: a quiet run of tracked type that fills in as each one counts. */
+/* The XP lines: main's vertical itemization in the cinematic skin — one hairline row per source,
+   the label and its multiplier, a dotted leader, the amount. Each rises in as it counts. */
 .sh-rw__lines {
   display: flex;
-  flex-wrap: wrap;
-  gap: calc(7 * var(--u)) calc(22 * var(--u));
-  margin-top: calc(14 * var(--u));
+  flex-direction: column;
+  margin-top: calc(10 * var(--u));
 }
 .sh-rw__line {
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
   gap: calc(7 * var(--u));
+  flex: none;
+  height: clamp(calc(15 * var(--u)), 2.4vh, calc(24 * var(--u)));
+  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
   font-size: calc(10.5 * var(--u));
   letter-spacing: 0.15em;
-  line-height: 1.3;
+  line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
   opacity: 0;
   will-change: transform, opacity;
+}
+.sh-rw__lineleader {
+  flex: 1 1 auto;
+  min-width: calc(12 * var(--u));
+  height: calc(2 * var(--u));
+  align-self: center;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.22) 0 calc(0.7 * var(--u)), transparent calc(0.9 * var(--u))) repeat-x left center / calc(6 * var(--u)) calc(2 * var(--u));
 }
 .sh-rw__linecount {
   color: var(--bl-color-text-faint);
   letter-spacing: 0.06em;
 }
 .sh-rw__linevalue {
+  margin-left: auto;
   color: rgba(242, 184, 75, 0.92);
   letter-spacing: 0.08em;
 }
@@ -1100,13 +1112,51 @@ td.sh-board__score {
   }
 }
 
-/* A tall window (1080p and up): the rows breathe. */
+/* A tall window (1080p and up): the itemized rows breathe. */
 @media (min-height: 900px) {
-  .sh-rw__lines {
-    gap: calc(9 * var(--u)) calc(26 * var(--u));
-  }
   .sh-rw__line {
     font-size: calc(11.5 * var(--u));
+  }
+}
+
+/* A short window with a full room: the dense scoreboard and the itemized list compress together,
+   so twelve rows and every XP source still fit above the foot (nothing clips at 591 px). */
+@media (max-height: 700px) {
+  .sh-post__banner {
+    margin-top: calc(6 * var(--u));
+    font-size: clamp(calc(52 * var(--u)), 9vh, calc(132 * var(--u)));
+  }
+  .sh-post__line {
+    margin-top: calc(6 * var(--u));
+  }
+  .sh-post__board {
+    gap: calc(8 * var(--u));
+    margin-top: calc(10 * var(--u));
+  }
+  .sh-post__boards--dense {
+    --sh-board-row: clamp(calc(14 * var(--u)), 3.1vh, calc(32 * var(--u)));
+  }
+  .sh-post__boards--dense .sh-board th {
+    height: calc(18 * var(--u));
+  }
+  .sh-post__boards--dense .sh-board__nametext,
+  .sh-post__boards--dense td.sh-board__num {
+    font-size: calc(12 * var(--u));
+  }
+  .sh-rw {
+    margin-top: calc(10 * var(--u));
+  }
+  .sh-rw__barbox {
+    margin-top: calc(8 * var(--u));
+  }
+  .sh-rw__levelfoot {
+    margin-top: calc(6 * var(--u));
+  }
+  .sh-rw__lines {
+    margin-top: calc(8 * var(--u));
+  }
+  .sh-rw__line {
+    height: calc(14 * var(--u));
   }
 }
 

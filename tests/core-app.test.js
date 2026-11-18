@@ -12,7 +12,7 @@ const settle = async () => {
 };
 
 function fakeEnv(search = '') {
-  const element = () => ({ classList: { add() {}, remove() {} }, remove() {}, append() {}, appendChild() {}, addEventListener() {}, removeEventListener() {}, clientWidth: 1280, clientHeight: 720 });
+  const element = () => ({ classList: { add() {}, remove() {} }, remove() {}, append() {}, appendChild() {}, addEventListener() {}, removeEventListener() {}, style: {}, textContent: '', clientWidth: 1280, clientHeight: 720 });
   const elements = {};
   const urls = [];
   const assigned = [];
@@ -20,6 +20,7 @@ function fakeEnv(search = '') {
   const env = {
     urls,
     scripts,
+    elements,
     window: { addEventListener() {}, removeEventListener() {}, innerWidth: 1280, innerHeight: 720 },
     document: {
       hidden: false, pointerLockElement: null, exitPointerLock() {}, addEventListener() {}, removeEventListener() {},
@@ -114,6 +115,59 @@ test('the app with no portal query inserts no SDK script', async () => {
   const h = await harness();
   assert.deepEqual(h.env.scripts, []);
   h.app.dispose();
+});
+
+test('boot reports real stages and an honest percentage to the splash (UI review §3)', async () => {
+  const env = fakeEnv();
+  const seen = [];
+  // Each subsystem reads the splash as its init starts: the stage line must name the step
+  // about to run, and the percentage must be the share of steps already done.
+  const record = (key) => ({
+    init() {
+      seen.push([env.elements['boot-stage'].textContent, env.elements['boot-pct'].textContent]);
+    },
+  });
+  const fakes = { net: record('net'), engine: record('engine'), shell: record('shell') };
+  const subsystems = Object.keys(fakes).map((key) => ({ key, factory: 'make', load: async () => ({ make: () => fakes[key] }) }));
+  const app = createApp({
+    env,
+    subsystems,
+    createWorld: () => ({}),
+    maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] },
+  });
+  // main.js reports the fonts/styles step before boot; 2 + 3 subsystems = 5 steps in total.
+  app.bootStep('Loading interface', 0);
+  assert.equal(env.elements['boot-stage'].textContent, 'Loading interface');
+  assert.equal(env.elements['boot-pct'].textContent, '0%');
+  assert.equal(env.elements['boot-fill'].style.transform, 'scaleX(0.000)');
+  await app.boot();
+  assert.deepEqual(seen, [
+    ['Preparing the network', '40%'],
+    ['Building the renderer', '60%'],
+    ['Opening the menus', '80%'],
+  ]);
+  assert.equal(env.elements['boot-stage'].textContent, 'Ready');
+  assert.equal(env.elements['boot-pct'].textContent, '100%');
+  assert.equal(env.elements['boot-fill'].style.transform, 'scaleX(1.000)');
+  app.dispose();
+});
+
+test('a broken subsystem still advances the boot percentage to the end', async () => {
+  const env = fakeEnv();
+  const subsystems = [
+    { key: 'engine', factory: 'make', load: async () => ({ make: () => ({ init() { throw new Error('broken'); } }) }) },
+    { key: 'game', factory: 'make', load: async () => ({ make: () => ({ init() {} }) }) },
+  ];
+  const app = createApp({
+    env,
+    subsystems,
+    createWorld: () => ({}),
+    maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] },
+  });
+  await app.boot();
+  assert.equal(env.elements['boot-pct'].textContent, '100%');
+  assert.equal(app.getState(), 'menu');
+  app.dispose();
 });
 
 test('window.__bl.stats() reports the scope lens\'s draw calls (CONTRACT 9.1, 11.2)', async () => {
