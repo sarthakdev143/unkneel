@@ -181,11 +181,15 @@ after review):
   (vsync compresses a step's gain), else undone and blocked for 90 s, doubling with each further
   undone step (a 50 Hz panel: 10 changes in 30 minutes, was 40).
 - **Hysteresis on the way up.** Probes are kept only at or under 16.9 ms, clearly under the 17 ms
-  that steps down; a probe undone, or followed by a step down within 5 s, failed: the back-off
-  doubles and its ratio becomes a ceiling that no probe reaches for 5 minutes where the frames were
-  only just over budget. No probe while over budget (more pixels can only cost more) unless a step
-  down just bought nothing there. On a 60 Hz model with 17-20 ms of work at full scale: 0-2 scale
-  changes in 5 minutes (the first version of this branch: 43-47).
+  that steps down; a kept probe is a success once it has held 15 s, and one undone, or followed by
+  a step down before then, failed: the back-off doubles and its ratio becomes a ceiling that no
+  probe reaches for 5 minutes where the frames were only just over budget (doubling each time the
+  same knee is found again). No probe while over budget (more pixels can only cost more) unless a
+  step down just bought nothing there, and that block holds only while the load stays within 10% of
+  where it was proven. On a 60 Hz model with 17-20 ms of work at full scale: 0-2 scale changes in
+  5 minutes and 5 in 30 (the first version of this branch: 43-47 in 5 minutes). Under a 40 Hz cap
+  with a fight swinging the load 25%, the ratio no longer creeps up while stuck (sat at 0.69 at
+  most, was 0.76; in the browser from medium: held 0.64, was 0.64 -> 0.81 with frames 26 -> 46 ms).
 - **Preset ladder.** When the scale cannot help (at its floor, or a step down bought nothing) the
   preset steps down after 3 s, also as an experiment judged at one scale: the new preset starts at
   the scale the old one had and the governor holds it while the step is judged; kept only if frames
