@@ -1,6 +1,7 @@
 // A stable public address for the game on this PC, free, with no domain:
 //
-//   players -> https://<worker>.<subdomain>.workers.dev  (a tiny Cloudflare Worker, fixed address)
+//   players -> https://unkneel.pages.dev                 (a Pages project, fixed address: the one to share)
+//              https://<worker>.<subdomain>.workers.dev  (the same code as a Worker, for links already out)
 //           -> https://<random>.trycloudflare.com          (a Cloudflare quick tunnel, new each start)
 //           -> http://localhost:PORT                        (npm run play)
 //
@@ -121,6 +122,31 @@ export async function deployWorker(creds, name, origin) {
 }
 
 /**
+ * The deployment for the Pages project: no static files (every request goes to `_worker.js`, the
+ * same forwarding code as the Worker), on the production branch so <project>.pages.dev serves it.
+ * @param {string} origin
+ */
+export function pagesDeployForm(origin) {
+  const source = workerSource(origin);
+  const form = new FormData();
+  form.append('manifest', '{}');
+  form.append('branch', 'main');
+  form.append('_worker.js', new Blob([source], { type: 'application/javascript+module' }), '_worker.js');
+  return form;
+}
+
+/** Deploys the forwarding code to the Pages project (created on first use); returns its address. */
+export async function deployPages(creds, project, origin) {
+  const base = `/accounts/${creds.account}/pages/projects`;
+  let info = await api(creds, `${base}/${project}`).catch(() => null);
+  if (!info) {
+    info = await api(creds, base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: project, production_branch: 'main' }) });
+  }
+  await api(creds, `${base}/${project}/deployments`, { method: 'POST', body: pagesDeployForm(origin) });
+  return `https://${info.subdomain || `${project}.pages.dev`}`;
+}
+
+/**
  * Counts failed tunnel health checks: `record(ok)` is true once `limit` checks in a row have
  * failed (a quick tunnel can die while cloudflared keeps running), then the count starts over.
  * @param {number} limit
@@ -149,6 +175,7 @@ function cloudflaredPath() {
 async function main() {
   const port = Number(process.env.PORT || 3000);
   const name = process.env.WORKER_NAME || 'unkneel';
+  const project = process.env.PAGES_PROJECT || 'unkneel';
   const creds = credentials();
   const bin = cloudflaredPath();
   let stopping = false;
@@ -168,13 +195,17 @@ async function main() {
       const url = parseTunnelUrl(chunk.toString());
       if (!url) return;
       deployed = true;
-      deployWorker(creds, name, url).then(
-        (link) => {
+      // Both front doors point at the new tunnel: the Pages address (the one to share) and the
+      // older workers.dev address (links already out there keep working).
+      Promise.allSettled([deployPages(creds, project, url), deployWorker(creds, name, url)]).then(([pages, worker]) => {
+        if (pages.status === 'rejected') console.error(`[public-link] could not deploy the Pages project: ${pages.reason.message}`);
+        if (worker.status === 'rejected') console.error(`[public-link] could not deploy the Worker: ${worker.reason.message}`);
+        const links = [pages, worker].filter((r) => r.status === 'fulfilled').map((r) => r.value);
+        if (links.length) {
           tunnelUrl = url;
-          console.log(`[public-link] live: ${link}  (tunnel ${url})`);
-        },
-        (err) => console.error(`[public-link] could not deploy the Worker: ${err.message}`),
-      );
+          console.log(`[public-link] live: ${links.join('  and  ')}  (tunnel ${url})`);
+        }
+      });
     };
     child.stdout.on('data', onData);
     child.stderr.on('data', onData);
