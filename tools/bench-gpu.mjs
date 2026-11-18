@@ -4,12 +4,15 @@
 //   node tools/bench-gpu.mjs [--url=http://localhost:3000] [--maps=drydock,sandhaven,railyard,testrange]
 //        [--quality=low|medium|high|ultra|auto] [--exp=base,noshadow,...] [--repeat=3]
 //        [--spots=3] [--headings=8] [--frames=60] [--settle=20] [--sweep=<deg> --seconds=6]
-//        [--mode=views|match] [--bots=7] [--samples=6] [--width=1366] [--height=768]
-//        [--shots=.shots/bench] [--out=.shots/bench/result.json] [--trace] [--list]
+//        [--mode=views|match|menu] [--bots=7] [--samples=6] [--width=1366] [--height=768] [--uncapped]
+//        [--builds=before=<url>,after=<url>] [--shots=.shots/bench] [--out=.shots/bench/result.json] [--trace] [--list]
 //
 // Needs a running build of the game (npm run play, or `PORT=xxxx node server/index.js` after a
-// build). Drives the system Chrome headless on the real GPU (ANGLE / Direct3D 11) with vsync and
-// the frame-rate limit off, so a frame's interval is what the machine needs to make it.
+// build). Drives the system Chrome headless on the real GPU (ANGLE / Direct3D 11). By default the
+// browser paces frames itself (headless Chrome on this machine: 40 Hz, so 39.8 fps means "the
+// frame fit"; GPU time per pass is then exact, every frame's queries resolve). --uncapped turns
+// vsync and the frame-rate limit off: read `mean` (frames over time = throughput) there; its
+// medians and 1% low swing with the GPU command queue filling and draining.
 //
 // mode=views (default): an offline practice match (?offline=1) with 7 dummies (8 players). The
 //   local player stands on fixed spots of the map (team spawns), and at each spot looks along
@@ -20,6 +23,8 @@
 //   speed, so use it to find heavy headings, not to compare).
 // mode=match: a live match against bots (?autoplay=1&botplay=1&bots=7) with the local player
 //   driven by the bot: `samples` windows of --seconds each. Not repeatable frame for frame.
+// mode=menu: the home screen with the map's world loaded behind it, `samples` windows.
+// --builds runs every experiment against each build in turn (before/after a change, interleaved).
 //
 // Reported per run: fps median (median over headings of each heading's median), the worst
 // heading's median, the 1% low (1000 / the 99th percentile of all measured intervals), GPU ms per
@@ -46,6 +51,13 @@ const flags = Object.fromEntries(
 );
 const num = (v, d) => (v === undefined || v === true || !Number.isFinite(Number(v)) ? d : Number(v));
 const BASE = String(flags.url || 'http://localhost:3000').replace(/\/$/, '');
+/** --builds=before=http://localhost:3317,after=http://localhost:3318: the same runs against several builds, interleaved. */
+const BUILDS = flags.builds
+  ? String(flags.builds).split(',').map((kv) => {
+      const i = kv.indexOf('=');
+      return { label: kv.slice(0, i), url: kv.slice(i + 1).replace(/\/$/, '') };
+    })
+  : [{ label: '', url: BASE }];
 const MAPS = String(flags.maps || 'drydock,sandhaven,railyard,testrange').split(',').filter(Boolean);
 const QUALITY = String(flags.quality || 'low');
 const EXPS = String(flags.exp || 'base').split(',').filter(Boolean);
@@ -64,6 +76,12 @@ const BOTS = num(flags.bots, 7);
 const SHOTS = flags.shots ? resolve(String(flags.shots === true ? '.shots/bench' : flags.shots)) : null;
 const OUT = flags.out ? resolve(String(flags.out)) : null;
 const TRACE = !!flags.trace;
+/**
+ * --uncapped: vsync and the frame-rate limit off. Frames then queue ahead of the GPU, so short
+ * windows swing between fast and blocked frames: read fpsMean (frames over time, the machine's
+ * throughput), not the medians. Default: the browser's own 60 Hz, as players see it.
+ */
+const UNCAPPED = !!flags.uncapped;
 const CHROME = process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
 /**
@@ -120,18 +138,20 @@ const quantile = (a, p) => {
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
 
-function urlFor(map) {
+function urlFor(map, base) {
   const q = new URLSearchParams({ map, mute: '1' });
   if (QUALITY !== 'auto') q.set('quality', QUALITY);
   if (MODE === 'match') {
     q.set('autoplay', '1');
     q.set('botplay', '1');
     q.set('bots', String(BOTS));
+  } else if (MODE === 'menu') {
+    // The home screen, with the map's world loaded behind it.
   } else {
     q.set('offline', '1');
     q.set('dummies', '7');
   }
-  return `${BASE}/?${q}`;
+  return `${base}/?${q}`;
 }
 
 async function launch() {
@@ -140,7 +160,7 @@ async function launch() {
     executablePath: CHROME,
     headless: true,
     args: [
-      '--headless=new', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit',
+      '--headless=new', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', ...(UNCAPPED ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
       '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     ],
   });
@@ -174,6 +194,9 @@ async function measure(page, opts) {
     for (let i = 0; i < o.settle; i++) await nextFrame();
     ctx.debug.exec('engine.gpu', 'reset');
     ctx.debug.exec('app.profile', 'on');
+    // Programs before and after: a shader compiled inside the window is a hitch the precompile missed.
+    const programs0 = engine.getStats().programs;
+    const longest = { ms: 0, at: -1 };
     const intervals = [];
     const calls = [];
     const tris = [];
@@ -212,6 +235,7 @@ async function measure(page, opts) {
       engine.render = render;
     }
     const cpu = ctx.debug.exec('app.profile');
+    for (let i = 0; i < intervals.length; i++) if (intervals[i] > longest.ms) { longest.ms = intervals[i]; longest.at = i; }
     const gpu = ctx.debug.exec('engine.gpu', o.trace ? 'trace' : undefined);
     const info = ctx.debug.exec('engine.info');
     const sorted = [...intervals].sort((a, b) => a - b);
@@ -224,8 +248,10 @@ async function measure(page, opts) {
       msMedian: q(0.5),
       msP99: q(0.99),
       fps: 1000 / q(0.5),
+      fpsMean: (1000 * intervals.length) / Math.max(1, intervals.reduce((a, b) => a + b, 0)),
       intervals: intervals.map((v) => Math.round(v * 100) / 100),
-      gpu: gpu && gpu.enabled && gpu.frames > 0 ? { frames: gpu.frames, total: gpu.total.mean, ...Object.fromEntries(Object.entries(gpu.passes).map(([k, v]) => [k, v.mean])) } : null,
+      // A timer that is on but timed no frame: nothing was drawn (the world hidden behind a screen).
+      gpu: gpu && gpu.enabled ? { frames: gpu.frames, total: gpu.frames > 0 ? gpu.total.mean : 0, ...Object.fromEntries(Object.entries(gpu.passes).map(([k, v]) => [k, gpu.frames > 0 ? v.mean : 0])) } : null,
       gpuTrace: gpu?.trace ?? null,
       renderMs: rs.length ? rs[rs.length >> 1] : 0,
       renderTrace: o.trace ? renderMs.map((v) => Math.round(v * 10) / 10) : null,
@@ -235,6 +261,8 @@ async function measure(page, opts) {
       cpuSteps: cpu ? cpu.ms : null,
       pixelRatio: info.pixelRatio,
       preset: info.preset,
+      programsAdded: engine.getStats().programs - programs0,
+      longestMs: Math.round(longest.ms),
     };
   }, opts);
 }
@@ -261,14 +289,19 @@ async function settleAuto(page, hold = 6, max = 75) {
   return { settled: false, seconds: max };
 }
 
-async function runPage(browser, map, exp) {
+async function runPage(browser, map, exp, base) {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(urlFor(map));
+  await page.goto(urlFor(map, base));
   // Play has the pointer locked: the click-to-resume veil of an unlocked page is not part of a frame.
   await page.addStyleTag({ content: '.hud-resume { display: none !important; }' });
-  await page.waitForFunction(() => window.__bl?.ready && window.__bl.ctx?.mapDef, null, { timeout: 300000, polling: 500 });
+  if (MODE === 'menu') {
+    // The home screen with its backdrop world built (ready only turns true in a match).
+    await page.waitForFunction(() => window.__bl?.state?.() === 'menu' && window.__bl.ctx?.app?.getLoadedMapId?.(), null, { timeout: 300000, polling: 500 });
+  } else {
+    await page.waitForFunction(() => window.__bl?.ready && window.__bl.ctx?.mapDef, null, { timeout: 300000, polling: 500 });
+  }
   // Settle: textures upload, the light pool ranks, the bots spread out.
   await page.waitForTimeout(MODE === 'match' ? 8000 : 4000);
   await page.evaluate(() => window.__bl.ctx.debug.exec('engine.gpu', 'on'));
@@ -289,7 +322,7 @@ async function runPage(browser, map, exp) {
   }
   const auto = QUALITY === 'auto' ? await settleAuto(page) : null;
   const samples = [];
-  if (MODE === 'match') {
+  if (MODE === 'match' || MODE === 'menu') {
     for (let i = 0; i < SAMPLES; i++) samples.push({ spot: i, ...(await measure(page, { pose: null, settle: 0, frames: 0, sweep: 0, seconds: SECONDS, trace: TRACE })) });
   } else {
     const spots = await spotsFor(page);
@@ -315,10 +348,10 @@ async function runPage(browser, map, exp) {
 }
 
 /** One map and experiment in a browser of its own: a GPU process that dies takes only this run with it. */
-async function runMap(map, exp) {
+async function runMap(map, exp, base) {
   const browser = await launch();
   try {
-    return await runPage(browser, map, exp);
+    return await runPage(browser, map, exp, base);
   } finally {
     await browser.close().catch(() => {});
   }
@@ -332,6 +365,7 @@ function summarise(samples) {
   const gpu = samples.every((s) => s.gpu) ? Object.fromEntries(PASSES.map((k) => [k, r2(pick((s) => s.gpu[k]))])) : null;
   return {
     fpsMedian: r1(pick((s) => s.fps)),
+    fpsMean: r1((1000 * pooled.length) / Math.max(1, pooled.reduce((a, b) => a + b, 0))),
     fpsWorst: r1(Math.min(...samples.map((s) => s.fps))),
     fpsLow1: r1(1000 / quantile(pooled, 0.99)),
     gpu,
@@ -342,26 +376,31 @@ function summarise(samples) {
     shadowCalls: Math.max(...samples.map((s) => s.shadowCalls)),
     pixelRatio: r2(pick((s) => s.pixelRatio)),
     preset: samples[0]?.preset,
+    programsAdded: samples.reduce((n, s) => n + (s.programsAdded || 0), 0),
+    longestMs: Math.max(...samples.map((s) => s.longestMs || 0)),
   };
 }
 
 function line(label, s) {
   const g = s.gpu;
   return (
-    `${label}  fps ${String(s.fpsMedian).padStart(5)} worst ${String(s.fpsWorst).padStart(5)} 1% ${String(s.fpsLow1).padStart(5)}  ` +
+    `${label}  mean ${String(s.fpsMean).padStart(5)} fps ${String(s.fpsMedian).padStart(5)} worst ${String(s.fpsWorst).padStart(5)} 1% ${String(s.fpsLow1).padStart(5)}  ` +
     (g ? `gpu ${String(g.total).padStart(5)} [sh ${g.shadow} w ${g.world} v ${g.view} l ${g.lens} p ${g.post}]  ` : '') +
-    `render ${s.renderMs} ms  ${s.drawCalls}/${s.drawCallsMax} calls  sh ${s.shadowCalls}  ${Math.round(s.triangles / 1000)}k tris  pr ${s.pixelRatio} ${s.preset}`
+    `render ${s.renderMs} ms  ${s.drawCalls}/${s.drawCallsMax} calls  sh ${s.shadowCalls}  ${Math.round(s.triangles / 1000)}k tris  pr ${s.pixelRatio} ${s.preset}` +
+    (s.longestMs ? `  longest ${s.longestMs} ms` : '') +
+    (s.programsAdded ? `  +${s.programsAdded} programs` : '')
   );
 }
 
-const results = { when: new Date().toISOString(), url: BASE, quality: QUALITY, mode: MODE, size: [WIDTH, HEIGHT], cpus: os.cpus().length, spots: SPOTS, headings: HEADINGS, frames: FRAMES, runs: [] };
+const results = { when: new Date().toISOString(), uncapped: UNCAPPED, builds: BUILDS, quality: QUALITY, mode: MODE, size: [WIDTH, HEIGHT], cpus: os.cpus().length, spots: SPOTS, headings: HEADINGS, frames: FRAMES, runs: [] };
+const variants = BUILDS.flatMap((build) => EXPS.map((name) => ({ build, name, label: BUILDS.length > 1 ? `${build.label}/${name}` : name })));
 for (let rep = 0; rep < REPEAT; rep++) {
   for (const map of MAPS) {
-    for (const exp of EXPS) {
+    for (const { build, name, label: exp } of variants) {
       const t0 = Date.now();
       let out;
       try {
-        out = await runMap(map, exp);
+        out = await runMap(map, name, build.url);
       } catch (err) {
         console.log(`${map.padEnd(10)} ${exp.padEnd(14)} rep ${rep}  FAILED: ${String(err.message || err).split('\n')[0]}`);
         continue;
@@ -396,6 +435,7 @@ results.table = Object.fromEntries(
       {
         runs: list.length,
         fpsMedian: pick((s) => s.fpsMedian),
+        fpsMean: pick((s) => s.fpsMean),
         fpsWorst: pick((s) => s.fpsWorst),
         fpsLow1: pick((s) => s.fpsLow1),
         gpu,
