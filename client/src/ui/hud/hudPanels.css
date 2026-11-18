@@ -202,9 +202,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--bl-font-title);
-  font-size: calc(var(--hud-px) * 36);
+  font-size: calc(var(--hud-px) * 32);
   font-weight: var(--bl-weight-light);
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   line-height: 0.9;
   color: var(--bl-color-hostile);
 }

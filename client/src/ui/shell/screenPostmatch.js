@@ -49,10 +49,13 @@ function board(rows, opts) {
   ]);
   const body = rows.map((row) =>
     h(`tr${row.id === opts.you ? '.sh-board__row--self' : ''}${row.isBot ? '.sh-board__row--bot' : ''}`, null, [
+      // The name gives way (an ellipsis) before the marks do: MVP is the only mark of the MVP.
       h('td.sh-board__name', null, [
-        h('span.sh-board__nametext', { text: row.name }),
-        row.id === opts.you ? h('span.sh-board__mark', { text: 'You' }) : null,
-        row.id === opts.mvp ? h('span.sh-board__mark.sh-board__mark--mvp', { text: 'MVP' }) : null,
+        h('div.sh-board__who', null, [
+          h('span.sh-board__nametext', { text: row.name }),
+          row.id === opts.you ? h('span.sh-board__mark', { text: 'You' }) : null,
+          row.id === opts.mvp ? h('span.sh-board__mark.sh-board__mark--mvp', { text: 'MVP' }) : null,
+        ]),
       ]),
       ...cols.map(([, , key]) => h(`td.sh-board__num.sh-num${key === 'score' ? '.sh-board__score' : ''}`, { text: String(row[key]) })),
     ]),
@@ -92,11 +95,12 @@ function rewardsPanel(ctx) {
   // B6: on the final frame, what the next match is for.
   const next = nextChip('sh-rw__next');
   const levelBlock = h('div.sh-rw__level', null, [
-    h('div.sh-rw__levelhead', null, [kicker('XP progress'), levelUp, botsOnly, h('span.sh-rw__headright', null, [barText, next.el])]),
+    h('div.sh-rw__levelhead', null, [kicker('XP progress'), levelUp, h('span.sh-rw__headright', null, [barText, next.el])]),
     h('div.sh-rw__barbox', null, [bar.el, ring]),
     h('div.sh-rw__levelfoot', null, [
       h('span.sh-rw__levelside', null, [h('span', { text: 'Level' }), levelNum]),
-      totalValue,
+      // The total, and beside it why it is smaller in a bots-only match.
+      h('span.sh-rw__totalbox', null, [totalValue, botsOnly]),
       h('span.sh-rw__levelside.sh-rw__levelside--next', null, [h('span', { text: 'Level' }), nextLevel]),
     ]),
     lineList,
@@ -311,7 +315,9 @@ export function createPostmatchScreen(ctx, shell) {
     setText(slamWord, BANNER[result] || BANNER.draw);
     setText(context, `${reasonLabel(r.reason)}  ·  ${getMapMeta(r.mapId)?.name || r.mapId}  ·  ${modeName(r.mode)}  ·  ${formatClock(r.durationMs)}`);
 
-    if (r.mode === 'tdm') {
+    // Team modes show the teams' score and their two tables; the rest a winner and one table.
+    const teams = r.mode === 'tdm';
+    if (teams) {
       const score = () => [
         h('span.sh-post__team.sh-post__team--alpha', { text: TEAM_NAMES[TEAM.ALPHA] }),
         h('span.sh-post__points.sh-num', { text: String(r.teamScores[0]) }),
@@ -330,7 +336,7 @@ export function createPostmatchScreen(ctx, shell) {
     }
 
     // The final scoreboard: one table in FFA, the two teams side by side in TDM.
-    if (r.mode === 'tdm') {
+    if (teams) {
       boards.classList.add('sh-post__boards--teams');
       boards.replaceChildren(
         board(r.rows.filter((row) => row.team === TEAM.ALPHA), { title: TEAM_NAMES[TEAM.ALPHA], team: TEAM.ALPHA, you, mvp: r.mvpId }),
@@ -340,7 +346,7 @@ export function createPostmatchScreen(ctx, shell) {
       boards.classList.remove('sh-post__boards--teams');
       boards.replaceChildren(board(r.rows, { title: 'Player', team: 0, you, mvp: r.mvpId, wide: true }));
     }
-    boards.classList.toggle('sh-post__boards--dense', r.rows.length > (r.mode === 'tdm' ? 10 : 8));
+    boards.classList.toggle('sh-post__boards--dense', r.rows.length > (teams ? 10 : 8));
   }
 
   // ----------------------------------------------------------- the slam ---

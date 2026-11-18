@@ -261,14 +261,18 @@
 }
 td.sh-board__name {
   position: relative;
-  overflow: hidden;
   padding-left: calc(14 * var(--u));
-  text-overflow: ellipsis;
 }
-td.sh-board__name > * {
-  vertical-align: baseline;
+.sh-board__who {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
 }
 .sh-board__nametext {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: rgba(236, 240, 244, 0.88);
   font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-medium);
@@ -280,6 +284,7 @@ td.sh-board__name > * {
   color: var(--bl-color-text-dim);
 }
 .sh-board__mark {
+  flex: none;
   margin-left: calc(8 * var(--u));
   color: var(--bl-color-text-faint);
   font-family: var(--bl-font-body);
@@ -478,6 +483,11 @@ td.sh-board__score {
   letter-spacing: 0.06em;
   transform-origin: left 70%;
   will-change: transform;
+}
+.sh-rw__totalbox {
+  display: inline-flex;
+  align-items: baseline;
+  gap: calc(16 * var(--u));
 }
 .sh-rw__totalvalue {
   color: var(--bl-color-accent);

@@ -310,6 +310,11 @@
   color: var(--hud-dim);
   white-space: nowrap;
 }
+/* Gun Game's limit line is the rung and the next gun: tighter, so the callsigns either side keep room. */
+.hud-score.is-gungame .hud-score__limit {
+  margin-right: -0.14em;
+  letter-spacing: 0.14em;
+}
 .hud-score__clock.is-open .hud-score__time {
   display: none;
 }
