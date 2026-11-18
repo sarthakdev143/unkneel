@@ -208,6 +208,27 @@ export function createMaterialAccess(getCtx) {
     emissive,
     /** Keep a material the environment built itself; disposed with the module. */
     own,
+    /**
+     * The same material for instanced props. three keys a program on instancing, so one material
+     * drawn by instanced props and by plain meshes (the static world, merged props) switched
+     * program at every change between them, every frame: getProgram -> getParameters each time,
+     * 2.7 ms of CPU a frame and 120 KB of garbage in a bot match on drydock (docs/PERF-GPU.md).
+     * One clone per material keeps each on its own program; three shares the program itself (same
+     * key), so nothing compiles twice. Mirrored like the finish clones (sync() after a warmup).
+     */
+    instanced(material) {
+      if (!material) return material;
+      return own(`inst:${material.uuid}`, () => {
+        const clone = material.clone();
+        clone.name = material.name;
+        // Hooks set on the instance (withBakedAmbient, glass) are not part of clone().
+        for (const hook of ['onBeforeCompile', 'customProgramCacheKey']) {
+          if (Object.prototype.hasOwnProperty.call(material, hook)) clone[hook] = material[hook];
+        }
+        mirrors.push({ clone, source: material });
+        return clone;
+      });
+    },
     /** Resolve a prop slot descriptor (props/toolkit.js). */
     resolve(desc) {
       switch (desc.kind) {

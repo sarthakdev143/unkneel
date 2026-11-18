@@ -99,6 +99,18 @@ test('buildMap reports labelled progress and a complete handle', { skip: SKIP_WO
   assert.ok(darkest < 0.2, `nothing in the world is dark (min bake ${darkest})`);
   assert.ok(brightest > 0.95, `nothing in the world sees the sky (max bake ${brightest})`);
 
+  // three keys a program on instancing: a material shared by instanced props and plain meshes
+  // would switch program at every change between them, every frame (getParameters churn). Each
+  // material serves one kind of mesh.
+  const instancedMats = new Set();
+  const plainMats = new Set();
+  handle.group.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) (o.isInstancedMesh ? instancedMats : plainMats).add(m);
+  });
+  assert.ok(instancedMats.size > 0, 'the range has instanced props');
+  for (const m of instancedMats) assert.ok(!plainMats.has(m), `${m.name}: drawn by instanced and plain meshes both`);
+
   // The opaque backdrop draws after everything else that is opaque (and before the sky dome at
   // 1e6), so the depth test rejects what the walls hide before it is shaded; its transparent
   // smoke keeps the default order of the transparent list.
