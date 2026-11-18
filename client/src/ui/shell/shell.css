@@ -305,13 +305,13 @@
 }
 /* Over a running match the match itself is the ground: the engine blurs it, this darkens it
    enough that the HUD under the shell does not read through the page. */
-.sh-root[data-ground='match'] .sh-ground:not(.sh-ground--always) {
+.sh-modal[data-ground='match'] .sh-ground:not(.sh-ground--always) {
   background: rgba(4, 6, 9, 0.86);
 }
-.sh-root[data-ground='match'] .sh-ground:not(.sh-ground--always) .sh-ground__plate {
+.sh-modal[data-ground='match'] .sh-ground:not(.sh-ground--always) .sh-ground__plate {
   display: none;
 }
-.sh-root[data-ground='match'] .sh-ground:not(.sh-ground--always) .sh-ground__shade {
+.sh-modal[data-ground='match'] .sh-ground:not(.sh-ground--always) .sh-ground__shade {
   background:
     linear-gradient(90deg, rgba(4, 6, 9, 0.7) 0%, rgba(4, 6, 9, 0.3) 45%, transparent 75%),
     linear-gradient(0deg, rgba(4, 6, 9, 0.6) 0%, transparent calc(140 * var(--u)));
@@ -321,6 +321,11 @@
 .sh-modal.is-entering .sh-ground,
 .sh-modal.is-leaving .sh-ground {
   opacity: 0;
+}
+/* Leaving, it fades on the same curve as the page's blocks, so the type never stands bare on the
+   screen underneath. */
+.sh-modal.is-leaving .sh-ground {
+  transition-timing-function: var(--bl-ease-in);
 }
 .sh-modal--page.is-leaving ~ .sh-modal .sh-ground,
 .sh-modal.sh-loadout.is-leaving ~ .sh-modal .sh-ground {

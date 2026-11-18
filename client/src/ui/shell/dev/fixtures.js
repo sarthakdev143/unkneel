@@ -248,9 +248,6 @@ export function createFixture(stage, opts = {}) {
   ];
 
   const engine = base.engine ? { ...base.engine } : null;
-  // The viewer's stage accepts setPreview as a no-op; without the method the
-  // loadout panel draws the weapon on its own preview stage instead.
-  if (engine) delete engine.setPreview;
 
   const ROWS = bindingRows(!!opts.dupKeys);
   const ctx = {

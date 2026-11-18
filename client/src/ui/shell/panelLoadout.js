@@ -8,7 +8,8 @@
 // opaque everywhere (over a match the HUD must not read through), so the
 // weapon is drawn on the panel's own transparent stage (previewStage.js) and
 // floats on the plate; a window onto the main canvas would only show the
-// plate's hole.
+// plate's hole. stageHost.js keeps that stage: its caps, its lifetime, a lost
+// WebGL context.
 
 import './loadout.css';
 import { EV } from '../../../../shared/events.js';
@@ -22,6 +23,7 @@ import { kicker, hint, ground } from './frame.js';
 import { weaponGlyph } from './glyphs.js';
 import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, slotSaver, createSlotModel, PANEL_PLATES } from './model.js';
 import { paintCamoSwatch } from './camoSwatch.js';
+import { createStageHost } from './stageHost.js';
 
 const CAMOS = UNLOCKS.filter((u) => u.kind === 'camo');
 
@@ -47,8 +49,6 @@ export function createLoadoutPanel(ctx, shell) {
   let lastSlot = 'primary';
   let pending = false;
   let inspectTimer = null;
-  let stage = null;
-  let stageLoading = false;
   let mounted = false;
   const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const spinRate = () => (reduceMotion && reduceMotion.matches ? 0 : 0.5);
@@ -95,6 +95,14 @@ export function createLoadoutPanel(ctx, shell) {
   const unavailable = h('div.sh-loadout__unavailable', null, [h('span.bl-label', { text: 'Preview unavailable' }), h('p.sh-note', { text: 'The weapon models did not load. The statistics below are still accurate.' })]);
   // The window stays clear of text: the stage fits the weapon to the whole rectangle.
   const viewport = h('div.sh-loadout__viewport.sh-block', { style: '--sh-i: 2' }, [unavailable]);
+  const stage = createStageHost({
+    host: viewport,
+    load: () => import('./previewStage.js'),
+    quality: () => ctx.engine?.getQuality?.() || null,
+    inMatch: () => !!ctx.app?.isInMatch?.(),
+    onEmpty: (on) => setClass(viewport, 'is-empty', on),
+    report: (err) => ctx.debug?.reportError?.('shell:loadout-preview', err),
+  });
   const item = h('header.sh-loadout__item.sh-block', { style: '--sh-i: 2' }, [
     h('div.sh-loadout__title', null, [itemClass, itemName]),
     h('div.sh-loadout__facts', null, [h('div.sh-loadout__tagrow', null, [itemTags, itemState]), itemDesc]),
@@ -144,29 +152,7 @@ export function createLoadoutPanel(ctx, shell) {
     modelFor = id;
     const object = modelOf(id);
     setClass(viewport, 'is-empty', !object);
-    if (stage) return stage.set(object);
-    if (!object || stageLoading) return undefined;
-    stageLoading = true;
-    import('./previewStage.js').then(
-      (mod) => {
-        stageLoading = false;
-        try {
-          stage = mod.createPreviewStage(viewport);
-          // The inspected item may have changed while the module loaded.
-          modelFor = '';
-          if (mounted) showModel(shown);
-        } catch (err) {
-          setClass(viewport, 'is-empty', true);
-          ctx.debug?.reportError?.('shell:loadout-preview', err);
-        }
-      },
-      (err) => {
-        stageLoading = false;
-        setClass(viewport, 'is-empty', true);
-        ctx.debug?.reportError?.('shell:loadout-preview', err);
-      },
-    );
-    return undefined;
+    stage.set(object);
   }
 
   /** Fills the preview and data panels for one weapon or piece of equipment. */
@@ -375,6 +361,7 @@ export function createLoadoutPanel(ctx, shell) {
       // A profile the shell has not synced yet (a test, the viewer): the slot is picked now.
       applySaved(slots.sync(ctx.game?.getProfile?.() || null, current()));
       setClass(el, 'sh-loadout--match', !!ctx.app?.isInMatch?.());
+      stage.show();
       paintEquipped();
       paintAccount();
       present(current().primary);
@@ -384,30 +371,23 @@ export function createLoadoutPanel(ctx, shell) {
       saver.flush();
       clearTimeout(inspectTimer);
       modelFor = '';
-      stage?.set(null);
       built.clear();
-      // Closed outside a match: the stage's WebGL context is not carried into the next match.
-      if (!ctx.app?.isInMatch?.()) {
-        stage?.dispose();
-        stage = null;
-      }
+      // The weapon fades out with the page; then the stage goes (over a match it is kept, empty).
+      stage.hide();
     },
     update(dt) {
-      if (stage) stage.render(dt, spinRate());
+      stage.render(dt, spinRate());
     },
     /** The match is over: the panel's own stage (and its WebGL context) is not needed until the panel opens again. */
     release() {
-      if (mounted) return;
-      stage?.dispose();
-      stage = null;
+      stage.release();
     },
     dispose() {
       saver.flush();
       off();
       offProfile();
       clearTimeout(inspectTimer);
-      stage?.dispose();
-      stage = null;
+      stage.dispose();
     },
   };
 }

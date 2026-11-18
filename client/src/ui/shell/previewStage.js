@@ -1,28 +1,51 @@
 // The loadout panel's own stage. The panel paints an opaque key-art plate
 // everywhere (and over a match the HUD lies between the main canvas and the
-// panel), so a window onto the main canvas (ctx.engine.setPreview) would show
-// nothing: the weapon turns slowly in this transparent canvas instead, floating
-// on the plate. Lighting and framing follow the engine's preview. Loaded
-// lazily: three.js stays out of the shell's own chunk.
+// panel), so a window onto the main canvas would show nothing: the weapon
+// turns slowly in this transparent canvas instead, floating on the plate.
+// Lighting and framing follow the engine's preview. Loaded lazily: three.js
+// stays out of the shell's own chunk. stageHost.js decides when one exists.
+//
+// It is a second WebGL canvas, drawn while a match may still be rendering
+// behind the panel, on hardware as weak as an Intel HD 4000, so it is cheap
+// by construction (model.stageQuality): the pixel ratio and multisampling of
+// the quality in use, at most STAGE_FPS frames a second and none while
+// nothing moves or changes (model.createFrameGate), its size from a
+// ResizeObserver (no layout read per frame), and the PMREM studio environment
+// built once, when the first weapon arrives, only where no match runs (else a
+// fixed fill light). A lost context is reported (onLost) and never drawn into.
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createFrameGate } from './model.js';
 
 const ELEVATION = 0.16;
 /** Weapons are authored facing -Z: a quarter turn shows the profile, muzzle to the left. */
 const BASE_YAW = Math.PI / 2;
 const FIT_MARGIN = 1.08;
 
-/** @param {HTMLElement} host the viewport element; the canvas fills it */
-export function createPreviewStage(host) {
+/**
+ * @param {HTMLElement} host the viewport element; the canvas fills it
+ * @param {{pixelRatio?: number, antialias?: boolean, env?: 'room'|'fill', envSize?: number, onLost?: () => void}} [opts]
+ *   from model.stageQuality (the defaults are its cheapest)
+ */
+export function createPreviewStage(host, opts = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'sh-loadout__canvas';
   canvas.setAttribute('aria-hidden', 'true');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+  let lost = false;
+  const onLost = (e) => {
+    // Keep the canvas restorable, never draw into it again; the host drops this stage.
+    e.preventDefault();
+    lost = true;
+    opts.onLost?.();
+  };
+  canvas.addEventListener('webglcontextlost', onLost);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !!opts.antialias, alpha: true, powerPreference: 'low-power' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;
   renderer.setClearColor(0x000000, 0);
+  renderer.setPixelRatio(Number(opts.pixelRatio) > 0 ? Number(opts.pixelRatio) : 1);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.02, 60);
@@ -38,13 +61,23 @@ export function createPreviewStage(host) {
   const fill = new THREE.DirectionalLight(0xe8ecf2, 0.9);
   fill.position.set(1.5, -0.6, 2.8);
   scene.add(key, rim, fill);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const env = pmrem.fromScene(room, 0.03);
-  room.dispose?.();
-  pmrem.dispose();
-  scene.environment = env.texture;
+  const room = opts.env === 'room';
+  // Without the studio environment: a sky / floor fill so the metal is not black (no PMREM pass).
+  const sky = room ? null : new THREE.HemisphereLight(0xdfe6ee, 0x2a2622, 2.2);
+  if (sky) scene.add(sky);
+  /** The PMREM studio, built once, when the first weapon arrives (its programs compile with it). */
+  let env = null;
+  function ensureEnvironment() {
+    if (!room || env) return;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const studio = new RoomEnvironment();
+    env = pmrem.fromScene(studio, 0.03, 0.1, 100, { size: Number(opts.envSize) > 0 ? Number(opts.envSize) : 128 });
+    studio.dispose?.();
+    pmrem.dispose();
+    scene.environment = env.texture;
+  }
 
+  const gate = createFrameGate();
   const box = new THREE.Box3();
   const centre = new THREE.Vector3();
   const extent = new THREE.Vector3();
@@ -54,6 +87,16 @@ export function createPreviewStage(host) {
   let angle = 0;
   let width = 0;
   let height = 0;
+  /** The host's size is read again only when it changed (ResizeObserver), not every frame. */
+  let sized = false;
+  const observer =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => {
+          sized = false;
+          gate.invalidate();
+        })
+      : null;
+  observer?.observe(host);
 
   function resize() {
     const w = host.clientWidth;
@@ -61,8 +104,8 @@ export function createPreviewStage(host) {
     if (w === width && h === height) return;
     width = w;
     height = h;
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setSize(Math.max(1, w), Math.max(1, h), false);
+    gate.invalidate();
   }
 
   host.prepend(canvas);
@@ -74,9 +117,11 @@ export function createPreviewStage(host) {
       object = next || null;
       if (!object) {
         // Leave nothing of the last weapon on the canvas.
-        renderer.clear();
+        if (!lost) renderer.clear();
         return;
       }
+      if (lost) return;
+      ensureEnvironment();
       holder.position.set(0, 0, 0);
       holder.add(object);
       pivot.rotation.set(0, 0, 0);
@@ -94,7 +139,9 @@ export function createPreviewStage(host) {
       const shown = object;
       ready = null;
       const done = () => {
-        if (object === shown) ready = shown;
+        if (object !== shown) return;
+        ready = shown;
+        gate.invalidate();
       };
       try {
         renderer.compileAsync(holder, camera, scene).then(done, done);
@@ -104,10 +151,14 @@ export function createPreviewStage(host) {
     },
     /** @param {number} dt seconds @param {number} spin rad/s */
     render(dt, spin) {
-      if (!object || ready !== object || !canvas.isConnected) return;
-      resize();
-      if (width < 4 || height < 4) return;
+      if (lost || !object || ready !== object || !canvas.isConnected) return;
       angle += spin * dt;
+      if (!sized || !observer) {
+        resize();
+        sized = true;
+      }
+      if (width < 4 || height < 4) return;
+      if (!gate.tick(dt, spin > 0)) return;
       const aspect = width / height;
       const tanV = Math.tan((camera.fov * Math.PI) / 360);
       const sweep = Math.hypot(extent.x, extent.z) / 2;
@@ -124,11 +175,13 @@ export function createPreviewStage(host) {
     dispose() {
       if (object) holder.remove(object);
       object = null;
+      observer?.disconnect();
+      canvas.removeEventListener('webglcontextlost', onLost);
       canvas.remove();
-      env.dispose();
+      env?.dispose();
       renderer.dispose();
       // Hand the WebGL context back now instead of waiting for garbage collection.
-      renderer.forceContextLoss();
+      if (!lost) renderer.forceContextLoss();
     },
   };
 }

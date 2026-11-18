@@ -78,8 +78,6 @@ export function createShell() {
   let loadoutOpenedDead = false;
   let blurOn = false;
   let returnFocus = null;
-  let holeEl = null;
-  let holeKey = '';
   let dismissedJoin = null;
   const leaving = new Map();
   const offs = [];
@@ -102,6 +100,10 @@ export function createShell() {
     view.el.inert = false;
     view.el.classList.remove('is-leaving');
     view.el.classList.add('is-entering');
+    // What a full-screen panel stands on (frame.js ground): a plate, or the match behind a scrim.
+    // Stamped on the panel itself when it mounts, so one still fading out keeps its own ground
+    // when the state changes under it (a match ending closes every panel).
+    if (host === panelHost) view.el.dataset.ground = panelGround(state());
     host.append(view.el);
     try {
       view.show(params);
@@ -178,7 +180,6 @@ export function createShell() {
     scrim.classList.toggle('is-active', open);
     screenHost.classList.toggle('is-covered', open);
     screenHost.inert = open;
-    if (!open) setHole(null);
     syncBlur();
     syncKeys();
     ctx.events.emit(EV.UI_PANEL_CHANGED, { panel: name, blocking: open });
@@ -274,30 +275,7 @@ export function createShell() {
     return !!screen?.onEscape?.();
   }
 
-  // --------------------------------------------------------- scrim, scale ---
-  /** The scrim leaves this element's rectangle open (the 3D preview behind a panel). */
-  function setHole(el) {
-    holeEl = el || null;
-    if (!holeEl) {
-      holeKey = '';
-      scrim.style.clipPath = '';
-    }
-  }
-
-  function updateHole() {
-    if (!holeEl || !holeEl.isConnected) return;
-    const r = holeEl.getBoundingClientRect();
-    const o = scrim.getBoundingClientRect();
-    const l = Math.round(r.left - o.left);
-    const t = Math.round(r.top - o.top);
-    const rr = Math.round(r.right - o.left);
-    const b = Math.round(r.bottom - o.top);
-    const key = `${l},${t},${rr},${b}`;
-    if (key === holeKey) return;
-    holeKey = key;
-    scrim.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${l}px ${t}px, ${l}px ${b}px, ${rr}px ${b}px, ${rr}px ${t}px, ${l}px ${t}px)`;
-  }
-
+  // --------------------------------------------------------------- scale ---
   function applyScale(width, height) {
     if (!(width > 0) || !(height > 0)) return;
     const k = uiScale(width, height);
@@ -327,8 +305,6 @@ export function createShell() {
       scrim = h('div.sh-scrim');
       panelHost = h('div.sh-panels');
       root = h('div.sh-root', null, [screenHost, scrim, panelHost]);
-      // What a full-screen panel stands on (frame.js ground): a plate, or the match behind a scrim.
-      root.dataset.ground = panelGround(state());
       overlayRoot = h('div.sh-root.sh-root--overlay');
       ctx.dom.shell.append(root);
       ctx.dom.overlay.append(overlayRoot);
@@ -356,7 +332,6 @@ export function createShell() {
         // The room as it stands now, not only as the last ROOM_STATE said (a screen can come up
         // on a room this shell never heard announced).
         setOwnTeam(p.state === 'menu' ? null : ownTeamKey(ctx.game?.getRoom?.(), ctx.game?.getLocalId?.()));
-        root.dataset.ground = panelGround(p.state);
         showScreen(p.state);
         syncBlur();
       });
@@ -413,10 +388,7 @@ export function createShell() {
       if (!screen && stack.length === 0) return;
       screen?.update?.(dt, frame);
       const name = top();
-      if (name) {
-        panels[name].update?.(dt, frame);
-        updateHole();
-      }
+      if (name) panels[name].update?.(dt, frame);
     },
 
     onMatchEnd() {
@@ -435,7 +407,6 @@ export function createShell() {
     // Private to the shell's own screens and panels (CONTRACT 9, intro).
     closePanel,
     closeAll,
-    setHole,
     sound: (id) => sounds?.play(id),
     loadoutSlots,
     /** The join prompt for a share link is offered once per code. */

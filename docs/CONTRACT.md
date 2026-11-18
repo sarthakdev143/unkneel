@@ -4163,7 +4163,8 @@ getMaxAnisotropy() -> number
 project(x, y, z, out: {x, y, behind}) -> out        // world -> CSS pixels of the canvas
 setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
      // draws `object` on a neutral lit stage into the screen rectangle of the DOM element (a
-     // transparent hole in a shell panel), scissored on the main canvas; null turns it off
+     // transparent hole in a page above the canvas), scissored on the main canvas; null turns it off.
+     // The shell no longer uses it (its loadout plate is opaque: 9.12); the render harness does
 ```
 
 `QualityParams` per preset (`engine` exports `QUALITY`; `auto` picks one from the GPU string —
@@ -4812,7 +4813,15 @@ is under them). It loads on its own and fades in; a screen without it keeps its 
 
 Panels (modal, over the current screen; open one at a time): `loadout` (loadout slot tabs SLOT 1-3 from `slotStates`: slot 2 at level 5, slot 3 at 15, "Sign in to keep" for a guest who reached it; picking an open slot applies `profile.loadouts[slot]` through `UI_SET_LOADOUT`, and an account's changes are saved to the selected slot with `UI_SAVE_LOADOUT`, one save per burst (`slotSaver`, 1200 ms trailing, flushed on a slot switch and when the panel closes: the server allows 6 account writes per 3 s; a change back to the saved copy drops the pending save). Which slot is selected is the shell's `createSlotModel` (one per page): an account's first `PROFILE` on the page (once: a rename does not re-sync; signing out reloads) selects the slot whose saved loadout is the one in use; if none is, `profile.loadouts[0]` is put in use (`UI_SET_LOADOUT`: the server wins over this browser); an empty slot takes the kit in use; nothing is saved into a slot before it is selected this way, so a second device never overwrites slot 1 with its local kit; the camo row in `UNLOCKS` order, each swatch a small picture of that camo's own pattern in its own palette (`camoSwatch.js`: an SVG in the swatch's `--sh-swatch-pattern` layer over its mean colour; the unlock tiles' camo pictures use it too; stock keeps its plain swatch; a locked or held one keeps its dimming and lock badge): owned → `UI_EQUIP {kind: 'camo'}`, locked "Level N", guest-held "sign in to keep"; weapon lists with stat
 bars from `WeaponDef.ui`, presets, tactical choice, live 3D preview on the panel's own transparent stage
-(`previewStage.js`; the page paints an opaque plate, so a window onto the main canvas would show nothing) with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings` (tabs Controls, Crosshair, Video, Audio; the Crosshair tab has a live preview, the crosshair code and Scope surround),
+(`previewStage.js`; the page paints an opaque plate, so a window onto the main canvas would show nothing) with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`.
+`stageHost.js` keeps that stage: made when the panel first shows a weapon (never after the panel closed
+while the module loaded), with the caps of `model.stageQuality(ctx.engine.getQuality(), devicePixelRatio, overMatch)`:
+pixel ratio 1 (1.5 on high and ultra, never above the screen's), no multisampling on low, the PMREM studio
+environment built once per stage only where no match runs (else a fixed fill light: no PMREM pass on a live
+frame), remade when those change; drawn at most `STAGE_FPS` (30) times a second and not while nothing moves or
+changes (`createFrameGate`); kept for the page's fade, then freed outside a match, kept (empty) between opens
+over a match until the match ends; a lost WebGL context (`webglcontextlost`, default prevented) drops it and
+the next show makes a new one), `settings` (tabs Controls, Crosshair, Video, Audio; the Crosshair tab has a live preview, the crosshair code and Scope surround),
 `controls` (from `ctx.input.getBindings()`), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
 MATCH), `join`, `profile` (menu, lobby, post-match: the player card in its header, tabs CAREER
 (`careerRows`, this week's two challenges), UNLOCKS (every unlock by kind as `unlockTile`s; a
@@ -4829,14 +4838,15 @@ unlocked, and `createAccessRoutes` without its own status row). The pause menu s
 `ctx.game.canLean()` is false (before the lean batch: while `getProfile().access.lean` is false).
 Settings, Controls, Profile and Loadout are full-screen pages (`frame.js`: `dialog({page: true})` and
 `ground()`): a key-art plate (`PANEL_PLATES`, `model.js`) under them, except that over a running match
-(the shell root's `data-ground="match"`, from `panelGround(state)`) Settings and Controls show the
-match behind a dark scrim; the Loadout plate is opaque everywhere. Pause, join, sign-in and unlock
+(`data-ground="match"`, from `panelGround(state)`, stamped on each panel when it mounts, so a page still
+fading out keeps its own) Settings and Controls show the match behind a dark scrim; the Loadout plate is
+opaque everywhere. Pause, join, sign-in and unlock
 are small centred dialogs. Neither uses `backdrop-filter`.
 Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits
 `UI_REQUEST_POINTER_LOCK` when the close came from a click or key press and, while a panel is
-open over a match, `ctx.engine.screenFx.setBlur(1)` is allowed (the one engine call besides
-`setPreview`).
+open over a match, `ctx.engine.screenFx.setBlur(1)` is allowed (the shell's one engine call; it also
+reads `ctx.engine.getQuality()` for the loadout stage's caps).
 
 Keys and pause (the rules of 7.7, from the shell's side):
 
@@ -4867,7 +4877,7 @@ Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `RO
 
 Reads: `ctx.game` getters (room, match, result, loadout), `ctx.settings.get`,
 `ctx.net.getStatus/getPing`, `ctx.input.getBindings`, `ctx.app.getState`, `ctx.params` (`room`,
-`nohud`, `autoplay`, `debug`), `ctx.weaponModels`. Emits: every `UI_*` except `UI_CHAT_OPEN`. Fully keyboard navigable (Tab /
+`nohud`, `autoplay`, `debug`), `ctx.engine.getQuality`, `ctx.weaponModels`. Emits: every `UI_*` except `UI_CHAT_OPEN`. Fully keyboard navigable (Tab /
 Shift+Tab / Enter / Esc / arrows in lists), focus ring visible, `UI_SOUND` on hover / click.
 
 ### 9.13 hud — `ctx.hud`
@@ -5103,7 +5113,8 @@ scale with `clamp()` up to 4K.
   removed in `dispose`.
 - **UI talks to the app only by emitting `UI_*` events and reads state only through the getters
   listed in 9.12 / 9.13.** It never calls `ctx.net.send`, never calls `ctx.settings.set`, never
-  touches cameras or scenes (exceptions: `ctx.engine.setPreview`, `ctx.engine.screenFx.setBlur`).
+  touches cameras or scenes (exception: `ctx.engine.screenFx.setBlur`; the loadout panel draws its weapon
+  on its own stage, `previewStage.js`).
   Accounts go the same way: sign-in, sign-out, ads, equip and play again are `UI_*` intents that
   `game` turns into socket messages or same-origin `fetch` calls; UI never calls `fetch` for them.
   Two documented exceptions: the shell mounts Google's own sign-in button into an element of its

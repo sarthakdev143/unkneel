@@ -25,6 +25,63 @@ export const PANEL_PLATES = Object.freeze({
   loadout: 'art/loadout.webp',
 });
 
+/** Frames the loadout's own stage draws per second, at most. */
+export const STAGE_FPS = 30;
+
+/**
+ * The loadout stage's renderer settings (CONTRACT 9.12). It is a second WebGL canvas, drawn while a
+ * match may still be rendering behind the panel, on hardware as weak as an Intel HD 4000: one pixel
+ * per CSS pixel (1.5 at most on high and ultra, never above the screen's ratio), no multisampling on
+ * low, and the studio's PMREM environment only where no match runs; on low, and over a match, a
+ * fixed fill light stands in for it, so no PMREMGenerator pass ever runs on a live frame.
+ * @param {{preset?: string}|null|undefined} quality the engine's getQuality() (the preset in use, auto resolved)
+ * @param {number} dpr the screen's device pixel ratio
+ * @param {boolean} [overMatch] a match is running behind the panel
+ * @returns {{pixelRatio: number, antialias: boolean, env: 'room'|'fill', envSize: number}}
+ */
+export function stageQuality(quality, dpr, overMatch = false) {
+  const preset = quality && typeof quality.preset === 'string' ? quality.preset : 'low';
+  const rich = preset === 'high' || preset === 'ultra';
+  const low = preset !== 'medium' && !rich;
+  const ratio = Number(dpr) > 0 ? Number(dpr) : 1;
+  return {
+    pixelRatio: Math.min(rich ? 1.5 : 1, ratio),
+    antialias: !low,
+    env: low || overMatch ? 'fill' : 'room',
+    envSize: rich ? 256 : 128,
+  };
+}
+
+/**
+ * When the loadout stage draws: at most `fps` frames a second, and only while the weapon turns or
+ * something changed since the last frame drawn (`invalidate`). Fed every frame's dt; the cadence
+ * carries over between frames so an odd display rate still averages `fps`, but idle time is never
+ * owed (a change after a still spell draws once, not in a burst).
+ * @param {number} [fps]
+ */
+export function createFrameGate(fps = STAGE_FPS) {
+  const step = 1 / fps;
+  let wait = 0;
+  let dirty = true;
+  return {
+    invalidate() {
+      dirty = true;
+    },
+    /** @param {number} dt seconds since the last tick @param {boolean} moving @returns {boolean} draw this frame */
+    tick(dt, moving) {
+      wait -= Math.max(0, Number(dt) || 0);
+      if (!moving && !dirty) {
+        if (wait < 0) wait = 0;
+        return false;
+      }
+      if (wait > 1e-4) return false;
+      wait = Math.max(wait, -step) + step;
+      dirty = false;
+      return true;
+    },
+  };
+}
+
 /**
  * UI scale for a viewport: 1 up to the 1440 x 960 design canvas, then
  * proportional to the smaller axis ratio, capped at 3 (CONTRACT 10.2: 1280 x 720 up to 4K).

@@ -23,8 +23,9 @@ export function hint(key, label) {
 
 /**
  * What a full-screen page stands on: a key-art plate (faded in once it has loaded) under a
- * shade that darkens it where the type sits. Over a running match (the shell root's
- * `data-ground="match"`) a page shows the match through a dark scrim instead, unless `always`.
+ * shade that darkens it where the type sits. Over a running match (`data-ground="match"` on the
+ * panel, which index.js stamps when it mounts) a page shows the match through a dark scrim instead,
+ * unless `always`.
  * The blur is in the plate itself: nothing here uses backdrop-filter.
  * @param {{plate: string, always?: boolean, cls?: string}} opts plate: a PANEL_PLATES path
  */
