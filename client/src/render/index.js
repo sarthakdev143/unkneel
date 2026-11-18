@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { DEFAULT_LIGHTING } from '../../../shared/maps/builder.js';
-import { QUALITY, DETAIL, QUALITY_PRESETS, SHADOW, classifyGpu, createGovernor, createShadowClock, lensDepthFirst, lensDepthFirstCandidate, pixelRatioCap, provesFillBound, sharpenFor } from './quality.js';
+import { QUALITY, DETAIL, QUALITY_PRESETS, SHADOW, GOVERNOR_OVER_MS, classifyGpu, createGovernor, createPresetLadder, createShadowClock, lensDepthFirst, lensDepthFirstCandidate, pixelRatioCap, provesFillBound, sharpenFor } from './quality.js';
 import { createSky } from './sky.js';
 import { createShadowRig } from './shadowRig.js';
 import { createLightPool } from './lightPool.js';
@@ -34,9 +34,14 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 /** Frames of a fresh world or preset say nothing about steady load: the governor waits this long. */
 const GOVERNOR_GRACE_SECONDS = 3;
 const DPR_POLL_SECONDS = 1;
-/** Auto quality: a preset whose frames stay above this at the lowest pixel ratio for PRESET_STEP_SECONDS steps down. */
-const PRESET_STEP_MS = 24;
-const PRESET_STEP_SECONDS = 4;
+/**
+ * Auto quality's evidence of headroom for a preset climb (createPresetLadder): frames on time at
+ * full scale with the GPU (timer queries, read without waiting) and engine.render's CPU time both
+ * well under the 16.7 ms of a 60 Hz frame.
+ */
+const ROOMY_FRAME_MS = 17.5;
+const ROOMY_GPU_MS = 9;
+const ROOMY_CPU_MS = 8;
 /**
  * Fraction of direct sun that reaches shadowed surfaces: a stand-in for the
  * first bounce off sunlit ground and walls. It warms the sky-blue fill toward
@@ -77,8 +82,17 @@ export function createEngine() {
   let lastDpr = 1;
   let gpuName = '';
   let disposed = false;
-  /** Seconds spent at the pixel-ratio floor while still over budget (auto preset step-down). */
-  let overBudget = 0;
+  /** Auto quality's preset steps (down when the pixel-ratio governor is stuck, up on proven headroom). */
+  const ladder = createPresetLadder();
+  /** The preset auto started from (classifyGpu): the ladder never climbs above it. */
+  let autoCeiling = 'low';
+  /** The GPU timer was switched on by auto quality (for headroom evidence), not by a dev command. */
+  let timerByLadder = false;
+  /** engine.render's CPU time, smoothed (ms). */
+  let renderMs = 0;
+  /** Programs the renderer held when the neighbours were last compiled; more since then = new materials to compile ahead. */
+  let programsSeen = 0;
+  let neighboursIn = -1;
   /** The pixel-ratio cap applyPixelRatio last computed (the governor's ceiling). */
   let pixelCap = 1;
   /**
@@ -230,6 +244,8 @@ export function createEngine() {
   function applyQuality(emit) {
     const params = QUALITY[presetName];
     detail = detailNow();
+    // Headroom measured on the previous preset says nothing about this one.
+    if (timerByLadder) gpuTimer?.reset();
     governor.reset(pixelRatioCap(globalThis.devicePixelRatio || 1, params.pixelRatioMax, width, height));
     governor.pause(GOVERNOR_GRACE_SECONDS);
     applyPixelRatio();
@@ -247,10 +263,77 @@ export function createEngine() {
     if (emit) ctx?.events.emit(EV.QUALITY_CHANGED, { preset: presetName, auto, params });
   }
 
+  /** Dev / benchmark (`engine.autoFrom <preset>`): auto quality as if the GPU had rated `preset`. */
+  function autoFrom(preset) {
+    if (!QUALITY_PRESETS.includes(preset)) return null;
+    auto = true;
+    presetName = preset;
+    autoCeiling = preset;
+    ladder.reset();
+    applyQuality(true);
+    precompileNeighbours();
+    return engine.getQuality();
+  }
+
   function setQuality(next) {
     auto = !QUALITY_PRESETS.includes(next);
     presetName = auto ? classifyGpu(gpuName) : next;
+    autoCeiling = presetName;
+    ladder.reset();
     applyQuality(true);
+    precompileNeighbours();
+  }
+
+  /**
+   * Compile the world's and the first-person layer's programs for another preset now, off the
+   * critical path (KHR_parallel_shader_compile where the browser has it): what three keys them on
+   * that differs between presets is the light count of each scene (lightPool.compileAs). Nothing
+   * visible changes; the light state is put back before returning.
+   */
+  function precompilePreset(name) {
+    if (!renderer || contextLost || !post || !QUALITY[name]) return;
+    const q = QUALITY[name];
+    const d = { ...DETAIL[name], ...tune };
+    const target = renderer.getRenderTarget();
+    lights.compileAs(d.staticLights ?? q.staticLights, d.dynamicLights ?? q.dynamicLights, !!d.viewLite, () => {
+      try {
+        renderer.setRenderTarget(post.sceneTarget);
+        renderer.compileAsync(scene, camera).catch(noop);
+        renderer.compileAsync(viewScene, viewCamera).catch(noop);
+      } catch (err) {
+        ctx?.debug?.reportError?.('engine.precompilePreset', err);
+      } finally {
+        renderer.setRenderTarget(target);
+      }
+    });
+  }
+
+  /**
+   * Auto quality may step to the preset below (down to low) or back up to the one it started from:
+   * compile both neighbours now, so no step ever compiles in a frame (CONTRACT 9.4).
+   */
+  function precompileNeighbours() {
+    if (!auto || !renderer) return;
+    const at = QUALITY_PRESETS.indexOf(presetName);
+    const ceiling = QUALITY_PRESETS.indexOf(autoCeiling);
+    if (at > 0) precompilePreset(QUALITY_PRESETS[at - 1]);
+    if (at < ceiling) precompilePreset(QUALITY_PRESETS[at + 1]);
+    programsSeen = renderer.info.programs ? renderer.info.programs.length : 0;
+  }
+
+  /** Auto quality's evidence of headroom for a climb (the GPU timer runs only while a climb is possible). */
+  function roomy(canUp) {
+    const want = canUp && worldGate.visible;
+    if (want && gpuTimer && !gpuTimer.enabled) {
+      gpuTimer.enable(true);
+      timerByLadder = true;
+    } else if (!want && timerByLadder && gpuTimer) {
+      gpuTimer.enable(false);
+      timerByLadder = false;
+    }
+    if (!want || !gpuTimer?.enabled) return false;
+    const recent = gpuTimer.recent;
+    return governor.ratio >= pixelCap - 1e-9 && !governor.trial && governor.frameMs <= ROOMY_FRAME_MS && recent > 0 && recent <= ROOMY_GPU_MS && renderMs <= ROOMY_CPU_MS;
   }
 
   /** @param {import('../../../shared/types.js').LightingPreset} preset */
@@ -379,7 +462,13 @@ export function createEngine() {
       });
       offs.push(ctx.events.on(EV.RESIZE, (p) => resize(p.width, p.height)));
       // A world built behind an opaque screen uploads its textures and buffers there, not in the match's first frame.
-      offs.push(ctx.events.on(EV.WORLD_LOADED, () => worldGate.warm()));
+      // ... and auto quality compiles the presets it may step to for the new world's materials.
+      offs.push(
+        ctx.events.on(EV.WORLD_LOADED, () => {
+          worldGate.warm();
+          precompileNeighbours();
+        }),
+      );
       offs.push(
         ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
           if (p.key === 'quality') setQuality(p.value);
@@ -399,7 +488,7 @@ export function createEngine() {
       setLighting(DEFAULT_LIGHTING);
       // (The lens compiled with the preset, in setQuality above.)
       post.precompile();
-      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor, getGpuTimer: () => gpuTimer, pinPixelRatio, tuneDetail });
+      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor, getGpuTimer: () => gpuTimer, pinPixelRatio, tuneDetail, autoFrom });
     },
 
     setLighting,
@@ -448,19 +537,35 @@ export function createEngine() {
         const building = frame?.state === 'loading' || ctx.app?.getLoadedMapId?.() === null || !worldGate.visible;
         if (building) {
           governor.pause(GOVERNOR_GRACE_SECONDS);
-          overBudget = 0;
+          roomy(false);
         } else {
           if (governor.update(dt)) applyPixelRatio();
           if (!fillBound && provesFillBound(auto, governor.ratio, pixelCap, governor.trial)) fillBound = true;
-          // The pixel ratio is at its floor and frames are still slow: only a
-          // cheaper preset helps. Step down one level (auto only, never up).
-          overBudget = governor.atFloor && governor.frameMs > PRESET_STEP_MS ? overBudget + dt : 0;
-          if (overBudget >= PRESET_STEP_SECONDS && presetName !== QUALITY_PRESETS[0]) {
-            overBudget = 0;
-            presetName = QUALITY_PRESETS[Math.max(0, QUALITY_PRESETS.indexOf(presetName) - 1)];
+          // The scale cannot help (at its floor, or fewer pixels bought nothing): a cheaper preset.
+          // Proven headroom at full scale: back up toward the preset auto started from.
+          const at = QUALITY_PRESETS.indexOf(presetName);
+          const canUp = at < QUALITY_PRESETS.indexOf(autoCeiling);
+          const step = ladder.update(dt, { over: governor.frameMs > GOVERNOR_OVER_MS, stuck: governor.stuck, roomy: roomy(canUp), canDown: at > 0, canUp, frameMs: governor.frameMs });
+          if (step !== 0) {
+            presetName = QUALITY_PRESETS[at + step];
             applyQuality(true);
+            // Its neighbours, compiled before the next step can need them.
+            precompileNeighbours();
           }
         }
+      } else {
+        roomy(false);
+      }
+
+      // Materials that came after the last neighbour compile (soldiers, a new weapon, effects):
+      // compile them for the presets auto may step to as well, a moment later.
+      if (auto && renderer.info.programs && renderer.info.programs.length !== programsSeen) {
+        programsSeen = renderer.info.programs.length;
+        if (neighboursIn <= 0) neighboursIn = 1;
+      }
+      if (neighboursIn > 0) {
+        neighboursIn -= dt;
+        if (neighboursIn <= 0) precompileNeighbours();
       }
 
       drawWorld = worldGate.frame();
@@ -501,6 +606,7 @@ export function createEngine() {
         preview.render(ctx.dom.canvas, width, height, pixelRatio, frame ? frame.time : 0);
         return;
       }
+      const renderStart = performance.now();
       const info = renderer.info;
       info.reset();
       probed = false;
@@ -586,6 +692,7 @@ export function createEngine() {
       stats.geometries = info.memory.geometries;
       stats.programs = info.programs ? info.programs.length : 0;
       stats.pixelRatio = pixelRatio;
+      renderMs += (performance.now() - renderStart - renderMs) * 0.1;
     },
 
     /**

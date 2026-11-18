@@ -7,9 +7,10 @@
 // 25 ms a frame at full and at half resolution alike). So every change is an
 // experiment that is kept only if it works:
 //
-//   down  after 1.5 s above 20 ms, 10% (20% under 30 fps); kept only if the
-//         frames get at least 6% faster within 2.5 s, otherwise undone and no
-//         lower ratio is tried for 90 s;
+//   down  after 1.5 s above 18 ms (the 60 fps target with a margin for vsync
+//         jitter), 10% (20% under 30 fps), never below 60% of the cap; kept only
+//         if the frames get at least 6% faster within 2.5 s, otherwise undone
+//         and no lower ratio is tried for 90 s;
 //   up    below the cap, a 10% step every few seconds; taken back if the frames
 //         get 8% slower and over budget, and the wait before the next one
 //         doubles (6 s .. 120 s) until the load clearly drops;
@@ -17,12 +18,19 @@
 //
 // The result is the sharpest ratio that does not cost frames: full resolution
 // on a machine limited elsewhere, a dip only while heavy effects fill the screen.
-// (A GPU timer query was tried as the signal and dropped: on ANGLE / Direct3D 11
-// it misses compositing, reads low exactly when the frame is GPU-bound, and
-// polling it every frame stalled the HD 4000 down to a frame a second.)
+// When neither helps (at the floor, or a step down that bought nothing) the
+// governor is `stuck` and the engine's preset ladder (createPresetLadder) steps
+// the preset down. (The frame interval stays the signal for all of this: GPU
+// timer queries miss the browser's compositing. tools/bench-gpu.mjs reads them
+// without ever waiting on a result, and so does the ladder's headroom check.)
 
+/** The lowest pixel ratio the governor ever renders at, whatever the cap. */
 export const PIXEL_RATIO_MIN = 0.5;
-const OVER_MS = 20;
+/** The lowest render scale, as a fraction of the preset's cap (CONTRACT 9.4). */
+export const SCALE_FLOOR = 0.6;
+/** Sustained frames slower than this (smoothed) are over budget: 60 fps with a margin. */
+export const GOVERNOR_OVER_MS = 18;
+const OVER_MS = GOVERNOR_OVER_MS;
 const OVER_SECONDS = 1.5;
 const UNDER_MS = 12;
 const UNDER_SECONDS = 5;
@@ -59,7 +67,7 @@ export function createGovernor() {
   let blockRatio = 0;
   let blockLeft = 0;
 
-  const floor = () => Math.min(PIXEL_RATIO_MIN, cap);
+  const floor = () => Math.min(cap, Math.max(PIXEL_RATIO_MIN, cap * SCALE_FLOOR));
 
   function startOver() {
     above = below = 0;
@@ -84,6 +92,14 @@ export function createGovernor() {
     /** At the lowest ratio it may use: only a cheaper preset can help now. */
     get atFloor() {
       return ratio <= floor() + 1e-9;
+    },
+    /**
+     * Over budget with nothing left to try: at the floor, or a step down from here just failed to
+     * buy frames (the limit is elsewhere). Only a cheaper preset can help.
+     */
+    get stuck() {
+      if (trial || !(ema > OVER_MS)) return false;
+      return ratio <= floor() + 1e-9 || (blockLeft > 0 && ratio <= blockRatio + 1e-9);
     },
     /** Start over at the cap (preset change, auto switched on). */
     reset(maxRatio) {
@@ -175,6 +191,107 @@ export function createGovernor() {
         }
       }
       return ratio !== before;
+    },
+  };
+}
+
+const LADDER_DOWN_SECONDS = 3;
+/** Over budget this long within the probation after a climb takes the climb back. */
+const LADDER_REVERT_SECONDS = 2;
+/** Headroom must hold this long before a preset climbs back... */
+const LADDER_UP_SECONDS = 20;
+/** ...and never sooner than this after a step down (doubling after a climb that failed, up to the max). */
+const LADDER_UP_WAIT_FIRST = 60;
+const LADDER_UP_WAIT_MAX = 600;
+/** A step down this soon after a climb means the climb failed. */
+const LADDER_PROBATION = 30;
+/**
+ * A step down is an experiment, like the governor's: judged this long after it (the governor's
+ * grace period, then frames of the new preset) and kept only if frames got at least 6% faster.
+ * One that bought nothing is undone (a display or a frame cap slower than 60 Hz, a CPU-bound
+ * machine) and no step down is tried again for five minutes.
+ */
+const LADDER_TRIAL_SECONDS = 6;
+const LADDER_DOWN_GAIN = 0.94;
+const LADDER_BLOCK_SECONDS = 300;
+const EPS = 1e-6;
+
+/**
+ * Auto quality's preset steps (CONTRACT 9.4), with hysteresis. Down one preset after 3 s over
+ * budget while the pixel-ratio governor is stuck, kept only if it makes frames faster (else
+ * undone, and no step down for five minutes); up one only after 20 s of proven headroom (the
+ * engine's evidence: full scale, GPU and CPU time well under budget) and never within a minute
+ * of a step down; a climb that is over budget within 30 s is taken back after 2 s and doubles that
+ * minute (up to ten). The engine says whether a step exists in either direction (never above the
+ * preset auto started from). Pure logic.
+ */
+export function createPresetLadder() {
+  let downFor = 0;
+  let upFor = 0;
+  let sinceDown = Infinity;
+  let sinceUp = Infinity;
+  let upWait = LADDER_UP_WAIT_FIRST;
+  /** The step down on trial: frame time before it and seconds left. */
+  let trial = null;
+  let blockLeft = 0;
+  return {
+    reset() {
+      downFor = upFor = 0;
+      sinceDown = sinceUp = Infinity;
+      upWait = LADDER_UP_WAIT_FIRST;
+      trial = null;
+      blockLeft = 0;
+    },
+    /** A step down being judged (diagnostics). */
+    get trial() {
+      return !!trial;
+    },
+    /**
+     * @param {number} dt seconds
+     * @param {{over: boolean, stuck: boolean, roomy: boolean, canDown: boolean, canUp: boolean, frameMs: number}} s
+     *   frameMs: the governor's smoothed frame time
+     * @returns {-1|0|1} the preset step to take now
+     */
+    update(dt, s) {
+      sinceDown += dt;
+      sinceUp += dt;
+      if (blockLeft > 0) blockLeft -= dt;
+      if (trial) {
+        trial.left -= dt;
+        if (trial.left > EPS) return 0;
+        const before = trial.frameMs;
+        trial = null;
+        downFor = upFor = 0;
+        if (!(s.frameMs <= before * LADDER_DOWN_GAIN)) {
+          // Fewer lights and effects bought nothing: the limit is not the GPU's work. Put it back.
+          blockLeft = LADDER_BLOCK_SECONDS;
+          return 1;
+        }
+        return 0;
+      }
+      // Right after a climb, frames over budget are the climb's fault: no need to wait for the scale.
+      const probation = sinceUp < LADDER_PROBATION;
+      const canDown = s.canDown && (probation || blockLeft <= 0);
+      downFor = s.over && (s.stuck || probation) && canDown ? downFor + dt : 0;
+      upFor = s.roomy && s.canUp ? upFor + dt : 0;
+      if (downFor >= (probation && !s.stuck ? LADDER_REVERT_SECONDS : LADDER_DOWN_SECONDS) - EPS) {
+        downFor = upFor = 0;
+        if (probation) {
+          // Taking back a failed climb is no experiment: the higher preset was just measured.
+          upWait = Math.min(LADDER_UP_WAIT_MAX, upWait * 2);
+        } else {
+          trial = { frameMs: s.frameMs, left: LADDER_TRIAL_SECONDS };
+        }
+        sinceDown = 0;
+        sinceUp = Infinity;
+        return -1;
+      }
+      if (upFor >= LADDER_UP_SECONDS - EPS && sinceDown >= upWait - EPS) {
+        upFor = 0;
+        sinceUp = 0;
+        return 1;
+      }
+      return 0;
     },
   };
 }

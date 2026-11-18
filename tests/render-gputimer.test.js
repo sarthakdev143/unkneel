@@ -95,6 +95,7 @@ test('gpu timer: off until enabled; then each pass is timed and attributed', () 
   assert.equal(r.passes.post.median, 1.5);
   assert.equal(r.passes.lens.median, 0, 'a pass that never ran reads 0');
   assert.equal(r.total.median, 10.5);
+  assert.ok(Math.abs(timer.recent - 10.5) < 1e-9, 'the smoothed recent total');
   assert.equal(state.blockingReads, 0, 'never reads a result before it is available');
   for (const name of GPU_PASSES) assert.ok(name in r.passes);
 });
@@ -122,6 +123,7 @@ test('gpu timer: a disjoint event drops the frames in flight; reset clears the s
   const r = timer.read();
   assert.ok(r.disjoint >= 1);
   timer.reset();
+  assert.equal(timer.recent, 0);
   assert.equal(timer.read().frames, 0);
   timer.enable(false);
   assert.equal(state.open, null, 'disabling never leaves a query open');

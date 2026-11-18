@@ -17,6 +17,8 @@ export const GPU_PASSES = Object.freeze(['shadow', 'world', 'view', 'lens', 'pos
 
 const DEFAULT_RING = 32;
 const KEEP = 4096;
+/** Weight of each new frame in `recent` (about the last second at 60 fps). */
+const RECENT_WEIGHT = 0.05;
 
 function summary(values) {
   const n = values.length;
@@ -51,6 +53,7 @@ export function createGpuTimer(gl, opts = {}) {
   let frames = 0;
   let skipped = 0;
   let disjoint = 0;
+  let recent = 0;
   const sums = Object.fromEntries(GPU_PASSES.map((name) => [name, 0]));
 
   function closeOpen() {
@@ -88,6 +91,7 @@ export function createGpuTimer(gl, opts = {}) {
       }
       for (const name of GPU_PASSES) keep(samples[name], sums[name]);
       keep(totals, total);
+      recent = recent > 0 ? recent + (total - recent) * RECENT_WEIGHT : total;
       frames += 1;
       s.pending = false;
     }
@@ -95,6 +99,10 @@ export function createGpuTimer(gl, opts = {}) {
 
   return {
     supported,
+    /** Smoothed GPU ms per frame over the last second or so of timed frames (0 until one resolves). */
+    get recent() {
+      return recent;
+    },
     get enabled() {
       return enabled;
     },
@@ -153,6 +161,7 @@ export function createGpuTimer(gl, opts = {}) {
       for (const name of GPU_PASSES) samples[name].length = 0;
       totals.length = 0;
       frames = skipped = disjoint = 0;
+      recent = 0;
     },
     dispose() {
       this.enable(false);

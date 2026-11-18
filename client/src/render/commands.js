@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 
 /**
  * @param {any} ctx
- * @param {{engine: any, fx: any, lights: any, shadowRig: any, getPost: () => any, getSky: () => any, getGpu: () => string, getLook: () => any, getGovernor: () => any, getGpuTimer?: () => any, pinPixelRatio?: (ratio: number) => number, tuneDetail?: (key?: string, value?: any) => any}} parts
+ * @param {{engine: any, fx: any, lights: any, shadowRig: any, getPost: () => any, getSky: () => any, getGpu: () => string, getLook: () => any, getGovernor: () => any, getGpuTimer?: () => any, pinPixelRatio?: (ratio: number) => number, tuneDetail?: (key?: string, value?: any) => any, autoFrom?: (preset: string) => any}} parts
  */
 export function registerEngineCommands(ctx, parts) {
   const register = ctx?.debug?.registerCommand;
@@ -23,6 +23,7 @@ export function registerEngineCommands(ctx, parts) {
       pixelRatio: quality.pixelRatio,
       frameMs: Math.round(governor.frameMs * 10) / 10,
       trial: governor.trial,
+      stuck: governor.stuck,
       post: parts.getPost()?.describe() ?? null,
       shadow: shadowRig.info(),
       lights: lights.info(),
@@ -104,6 +105,9 @@ export function registerEngineCommands(ctx, parts) {
 
   // engine.tune <key> <value> | <key> | (nothing) -> override / clear one switch of the preset's engine detail (A/B checks)
   register('engine.tune', (key, value) => parts.tuneDetail?.(key, value) ?? null);
+
+  // engine.autoFrom <preset> -> auto quality starting from (and never climbing above) that preset: tests the ladder on any GPU
+  register('engine.autoFrom', (preset) => parts.autoFrom?.(String(preset)) ?? null);
 
   register('engine.quality', (preset) => {
     if (preset !== undefined) engine.setQuality(String(preset));

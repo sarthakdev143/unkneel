@@ -4361,9 +4361,24 @@ setWorldVisible(visible: boolean)
 ```
 
 `QualityParams` per preset (`engine` exports `QUALITY`; `auto` picks one from the GPU string —
-software renderers and unknown GPUs → `low`, integrated → `medium`, else `high` — then scales
-`pixelRatio` between 0.6 and `pixelRatioMax` to hold the frame time under 16.7 ms: down 10% after
-2 s above 20 ms, up 5% after 5 s under 12 ms):
+software renderers, unknown GPUs and weak integrated ones → `low`, strong integrated → `medium`,
+discrete → `high` — then holds 60 fps (`render/governor.js`): the pixel ratio scales between
+`SCALE_FLOOR` (0.6) × its cap (never under 0.5) and `pixelRatioMax`, down 10% (20% under 30 fps)
+after 1.5 s with the smoothed frame time above `GOVERNOR_OVER_MS` (18 ms), each step kept only if it
+makes frames at least 6% faster (else undone and no lower ratio for 90 s), up by probes that are
+taken back when they cost frames, and 5% up after 5 s under 12 ms. When the scale cannot help (at
+its floor, or a step down bought nothing: `governor.stuck`) the preset ladder (`createPresetLadder`)
+steps the preset down after 3 s, as an experiment: 6 s later it is kept only if frames got at least
+6% faster, else undone and no step down for 300 s (a display or frame cap slower than 60 Hz, or a
+CPU-bound machine, never loses its preset). It climbs back one preset (never above the one auto
+started from) only after 20 s of proven headroom — full scale, frames on time, GPU time (timer
+queries, read without waiting, switched on only while a climb is possible) under 9 ms and
+`render()` CPU time under 8 ms — and never within 60 s of a step down; a climb over budget for 2 s
+within 30 s of it is taken back and doubles that wait, up to 600 s. Auto compiles the world's and
+the first-person layer's programs for the presets it may step to (the neighbours) when it starts,
+at every `WORLD_LOADED`, after every step and a second after any new program appears; materials a
+module creates only in answer to `QUALITY_CHANGED` still compile on the step. Hidden frames
+(`setWorldVisible(false)`), world builds and a few seconds after any change are not counted):
 
 | Param | low | medium | high | ultra |
 |---|---|---|---|---|

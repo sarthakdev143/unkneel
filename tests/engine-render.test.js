@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { MAP_ACTIVE_LIGHTS } from '../shared/constants.js';
-import { QUALITY, DETAIL, classifyGpu, createGovernor, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor, createShadowClock, SHADOW, lensDepthFirst, lensDepthFirstCandidate, provesFillBound } from '../client/src/render/quality.js';
+import { QUALITY, DETAIL, classifyGpu, createGovernor, createPresetLadder, GOVERNOR_OVER_MS, SCALE_FLOOR, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor, createShadowClock, SHADOW, lensDepthFirst, lensDepthFirstCandidate, provesFillBound } from '../client/src/render/quality.js';
 import { createScreenFx } from '../client/src/render/screenFx.js';
 import { createShadowRig, SHADOW_EXTENT } from '../client/src/render/shadowRig.js';
 import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/src/render/lightPool.js';
@@ -86,32 +86,158 @@ test('auto: software, unknown and weak integrated GPUs are low, strong integrate
   for (const [gpu, expected] of Object.entries(cases)) assert.equal(classifyGpu(gpu), expected, gpu || '(empty)');
 });
 
-test('governor: down 10% after 1.5 s above 20 ms, never below the floor', () => {
+test('governor: down 10% after 1.5 s above 18 ms (60 fps with a margin), never below 60% of the cap', () => {
+  assert.equal(GOVERNOR_OVER_MS, 18);
+  assert.equal(SCALE_FLOOR, 0.6);
   const g = createGovernor();
   g.reset(1.5);
   assert.equal(run(g, 1.2, fillBound), 0, 'not yet after 1.2 s');
   assert.equal(run(g, 1.0, fillBound), 1, 'one step once 1.5 s have passed');
   assert.ok(Math.abs(g.ratio - 1.35) < 1e-9);
+  assert.equal(g.stuck, false);
   // a GPU that is slow at any ratio, but faster with every step down, ends at the floor
   run(g, 120, (r) => 20 + 60 * r * r);
-  assert.equal(g.ratio, PIXEL_RATIO_MIN);
+  assert.ok(Math.abs(g.ratio - 1.5 * SCALE_FLOOR) < 1e-9, `floor ${g.ratio}`);
+  assert.equal(g.atFloor, true);
+  assert.equal(g.stuck, true, 'at the floor and over budget: only a cheaper preset helps');
+  // the floor is relative to the cap, but never under the absolute minimum
+  const d = createGovernor();
+  d.reset(1.0);
+  run(d, 120, (r) => 20 + 60 * r * r);
+  assert.ok(Math.abs(d.ratio - 0.6) < 1e-9);
+  const tiny = createGovernor();
+  tiny.reset(0.6);
+  run(tiny, 120, (r) => 20 + 60 * r * r);
+  assert.ok(tiny.ratio >= PIXEL_RATIO_MIN - 1e-9);
   // a fill-bound one stops where the budget holds
   const f = createGovernor();
   f.reset(1.5);
   run(f, 60, fillBound);
-  assert.ok(f.ratio < 1.35 && fillBound(f.ratio) <= 20.5, `settled at ${f.ratio.toFixed(2)} (${fillBound(f.ratio).toFixed(1)} ms)`);
+  // (read it between probes: an up-probe on trial is taken back if it costs frames)
+  for (let i = 0; i < 100 && f.trial; i++) run(f, 0.1, fillBound);
+  assert.ok(f.ratio < 1.35 && fillBound(f.ratio) <= 18.5, `settled at ${f.ratio.toFixed(2)} (${fillBound(f.ratio).toFixed(1)} ms)`);
+  assert.equal(f.stuck, false);
 });
 
-test('governor: fewer pixels that do not buy frames are taken back', () => {
+test('governor: fewer pixels that do not buy frames are taken back, and the governor reports itself stuck', () => {
   // A laptop limited by geometry and the CPU: 25 ms a frame at any resolution.
   const g = createGovernor();
   g.reset(1.0);
   run(g, 2, 25);
   assert.ok(g.ratio < 1, 'one step is tried');
+  assert.equal(g.stuck, false, 'not while the step is on trial');
   run(g, 3, 25);
   assert.equal(g.ratio, 1, 'and undone: the frames did not get faster');
+  assert.equal(g.stuck, true, 'a step down did not help: the preset must give');
   run(g, 60, 25);
   assert.equal(g.ratio, 1, 'no lower ratio is tried again for a while');
+  // A lighter load (the fight is over) is not stuck.
+  run(g, 3, 14);
+  assert.equal(g.stuck, false);
+});
+
+test('preset ladder: a climb that costs frames is taken back within 2 s, without waiting for the scale', () => {
+  const ladder = createPresetLadder();
+  const tick = (tenths, s) => {
+    const steps = [];
+    for (let i = 0; i < tenths; i++) {
+      const step = ladder.update(0.1, s);
+      if (step) steps.push(step);
+    }
+    return steps;
+  };
+  const roomy = { over: false, stuck: false, roomy: true, canDown: true, canUp: true, frameMs: 16 };
+  const slow = { over: true, stuck: false, roomy: false, canDown: true, canUp: true, frameMs: 24 };
+  assert.deepEqual(tick(200, roomy), [1]);
+  assert.deepEqual(tick(19, slow), []);
+  assert.deepEqual(tick(1, slow), [-1], 'over budget for 2 s right after the climb');
+  assert.deepEqual(tick(400, slow), [], 'after that only a stuck governor steps down');
+});
+
+test('preset ladder: down when stuck over budget, up only on proven headroom, and longer waits after a failed climb', () => {
+  const ladder = createPresetLadder();
+  // Runs `tenths` updates of 0.1 s each (integer counts: no float drift in the test itself).
+  const tick = (tenths, s) => {
+    const steps = [];
+    for (let i = 0; i < tenths; i++) {
+      const step = ladder.update(0.1, s);
+      if (step) steps.push(step);
+    }
+    return steps;
+  };
+  const stuck = { over: true, stuck: true, roomy: false, canDown: true, canUp: true, frameMs: 30 };
+  const fine = { over: false, stuck: false, roomy: false, canDown: true, canUp: true, frameMs: 16 };
+  const roomy = { over: false, stuck: false, roomy: true, canDown: true, canUp: true, frameMs: 16 };
+  assert.deepEqual(tick(29, stuck), [], 'not before 3 s');
+  assert.deepEqual(tick(1, stuck), [-1], 'one step down at 3 s');
+  // Every step down is an experiment: 6 s later it is kept only if frames got at least 6% faster.
+  const better = { ...stuck, frameMs: 25 };
+  assert.deepEqual(tick(59, better), [], 'nothing else while it is on trial');
+  assert.deepEqual(tick(1, better), [], '25 ms after 30 ms: kept');
+  assert.deepEqual(tick(29, better), []);
+  assert.deepEqual(tick(1, better), [-1], 'still stuck: the next preset down');
+  assert.deepEqual(tick(60, better), [1], 'no faster than before it (25 ms): undone');
+  assert.deepEqual(tick(2900, better), [], 'and no step down for five minutes');
+  assert.deepEqual(tick(50, { ...stuck, canDown: false }), [], 'nothing below the lowest preset');
+  assert.deepEqual(tick(50, { ...stuck, stuck: false }), [], 'not while the scale can still help');
+  assert.deepEqual(tick(50, { ...stuck, over: false }), [], 'not while the frames hold');
+  // Headroom: never within a minute of a step down, and only on 20 s of evidence.
+  assert.deepEqual(tick(200, roomy), [1], 'climbs on sustained headroom');
+  // Over budget again soon after the climb: back down at once, and the next climb waits twice as long.
+  assert.deepEqual(tick(20, { ...stuck, stuck: false }), [-1]);
+  assert.deepEqual(tick(1000, roomy), [], 'the failed climb doubled the wait (120 s)');
+  assert.deepEqual(tick(300, roomy), [1]);
+  assert.deepEqual(tick(300, fine), []);
+  assert.deepEqual(tick(300, { ...roomy, canUp: false }), [], 'never above the preset auto started from');
+  // Headroom that does not last is no evidence.
+  assert.deepEqual(tick(190, roomy).concat(tick(1, fine), tick(190, roomy)), []);
+  ladder.reset();
+  assert.deepEqual(tick(200, roomy), [1], 'after a reset the first climb needs only the evidence');
+});
+
+/**
+ * The governor and the ladder together, as the engine drives them: `frameMs(preset, ratio)` is
+ * what a frame costs. Returns the steps taken and the preset at the end (0 low .. 2 high).
+ */
+function autoQuality(seconds, frameMs, start = 2) {
+  const g = createGovernor();
+  const ladder = createPresetLadder();
+  g.reset(1);
+  let preset = start;
+  const steps = [];
+  for (let t = 0; t < seconds; ) {
+    const ms = frameMs(preset, g.ratio);
+    const dt = ms / 1000;
+    g.update(dt);
+    const step = ladder.update(dt, { over: g.frameMs > GOVERNOR_OVER_MS, stuck: g.stuck, roomy: false, canDown: preset > 0, canUp: preset < start, frameMs: g.frameMs });
+    if (step) {
+      preset += step;
+      steps.push(step);
+      g.reset(1);
+      g.pause(3);
+    }
+    t += dt;
+  }
+  return { steps, preset };
+}
+
+test('auto quality: a display slower than 60 Hz is not mistaken for a slow GPU (no preset is lost to it)', () => {
+  for (const ms of [20, 25, 33.4]) {
+    const run = autoQuality(600, () => ms);
+    assert.equal(run.preset, 2, `${ms} ms a frame whatever the preset: still on the preset it started on`);
+    assert.ok(run.steps.length <= 4, `${ms} ms: ${run.steps.length} steps in ten minutes (a tried step and its undo every five)`);
+  }
+});
+
+test('auto quality: a GPU too slow for its preset steps down until the frames fit, and stays', () => {
+  // Limited by geometry and lights, not pixels: the scale cannot help, the preset can.
+  const run = autoQuality(120, (preset) => [14, 24, 30][preset]);
+  assert.equal(run.preset, 0);
+  assert.deepEqual(run.steps, [-1, -1]);
+  // Fill-bound at full scale on medium: the scale takes it, the preset stays.
+  const fill = autoQuality(120, (preset, ratio) => [10, 22, 40][preset] * ratio * ratio, 1);
+  assert.equal(fill.preset, 1);
+  assert.deepEqual(fill.steps, []);
 });
 
 test('governor: after a fight it climbs back to full resolution even when the display never reads under 12 ms', () => {
@@ -125,13 +251,13 @@ test('governor: after a fight it climbs back to full resolution even when the di
 });
 
 test('governor: a probe that costs frames is taken back, and the next one waits longer', () => {
-  // A GPU at its limit: 20.5 ms at ratio 0.9, under budget one step lower.
+  // A GPU at its limit: 18.5 ms at ratio 0.9, under budget one step lower.
   const g = createGovernor();
   g.reset(1.0);
-  const ms = (r) => 20.5 * (r / 0.9) ** 2;
+  const ms = (r) => 18.5 * (r / 0.9) ** 2;
   run(g, 20, ms);
   const settled = g.ratio;
-  assert.ok(settled < 0.9 && ms(settled) <= 20, `settled at ${settled.toFixed(2)}`);
+  assert.ok(settled < 0.9 && ms(settled) <= 18, `settled at ${settled.toFixed(2)}`);
   const changes = run(g, 120, ms);
   assert.ok(changes <= 10, `${changes} changes in two minutes: the back-off spaces the probes out`);
   assert.ok(Math.abs(g.ratio - settled) < 1e-9, 'and every probe is taken back');

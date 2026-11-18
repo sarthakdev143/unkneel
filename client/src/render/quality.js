@@ -109,7 +109,7 @@ export function provesFillBound(auto, ratio, cap, trial) {
   return !!auto && ratio < cap - 1e-9 && !trial;
 }
 
-export { createGovernor, PIXEL_RATIO_MIN } from './governor.js';
+export { createGovernor, createPresetLadder, PIXEL_RATIO_MIN, SCALE_FLOOR, GOVERNOR_OVER_MS } from './governor.js';
 
 /** What the shadow clock makes of a frame: no refresh due, refresh, or due but held back by a scope lens. */
 export const SHADOW = Object.freeze({ IDLE: 0, REFRESH: 1, HELD: 2 });

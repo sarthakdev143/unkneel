@@ -245,6 +245,34 @@ export function createLightPool(scene, viewScene) {
     },
 
     /**
+     * Run `fn` with the light counts of another preset in force (only which slots are visible:
+     * what three keys the programs on), and put this preset's back. Nothing is released and no
+     * light changes: the engine compiles another preset's programs ahead with it.
+     * @param {number} staticLights @param {number} dynamicLights @param {boolean} viewLite @param {() => void} fn
+     */
+    compileAs(staticLights, dynamicLights, viewLite, fn) {
+      const all = [...statics.map((x) => x.light), ...dynamics.map((x) => x.light), ...dynamics.map((x) => x.mirror), ...viewStatics];
+      const was = all.map((light) => light.visible);
+      const s = Math.max(0, Math.min(MAP_ACTIVE_LIGHTS, staticLights | 0));
+      const d = Math.max(1, Math.min(DYNAMIC_LIGHTS, dynamicLights | 0));
+      try {
+        for (let i = 0; i < statics.length; i++) statics[i].light.visible = i < s;
+        for (let i = 0; i < dynamics.length; i++) {
+          dynamics[i].light.visible = i < d;
+          dynamics[i].mirror.visible = !viewLite || i < d;
+        }
+        for (let i = 0; i < viewStatics.length; i++) {
+          viewStatics[i].visible = !viewLite || i < s;
+        }
+        fn();
+      } finally {
+        all.forEach((light, i) => {
+          light.visible = was[i];
+        });
+      }
+    },
+
+    /**
      * Live counts from QualityParams (the pool sizes themselves never change). `viewLite`
      * (DETAIL.viewLite): the first-person scene drops the dynamic mirrors above the limit too.
      */
