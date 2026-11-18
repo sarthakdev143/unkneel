@@ -187,6 +187,22 @@ test('living plate: a refused autoplay keeps the still, and is not retried', asy
   }
 });
 
+test('living plate: a browser without media playback keeps the still, and nothing throws', () => {
+  const e = setup();
+  try {
+    const doc = { ...e.doc, createElement: (tag) => createFakeDom().document.createElement(tag) };
+    const lp = createLivingPlate(e.host, { env: OK, doc });
+    lp.set('art/loops/menu.mp4');
+    lp.setActive(true);
+    assert.doesNotThrow(() => e.run());
+    assert.equal(e.inHost().length, 0, 'no inert video left in the plate');
+    lp.setActive(false);
+    assert.doesNotThrow(() => e.run());
+  } finally {
+    e.restore();
+  }
+});
+
 test('living plate: a broken file keeps the still', () => {
   const e = setup();
   try {

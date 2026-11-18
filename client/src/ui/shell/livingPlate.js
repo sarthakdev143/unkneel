@@ -99,6 +99,11 @@ export function createLivingPlate(host, opts = {}) {
     if (!showing() || !src || video || refused || dead.has(src)) return;
     const v = doc.createElement('video');
     const mine = src;
+    // No media playback here (an old engine, a test DOM): the still is the plate.
+    if (typeof v.play !== 'function') {
+      refused = true;
+      return;
+    }
     v.className = 'sh-living';
     v.muted = true;
     v.loop = true;
