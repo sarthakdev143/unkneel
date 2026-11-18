@@ -9,6 +9,7 @@ import { readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { SURFACE_IDS, isSurfaceId, resolveTint } from '../shared/materials.js';
 import { UNLOCK_BY_ID, CAMO_COVER_SHADER } from '../shared/progression.js';
+import { createEventBus, EV } from '../shared/events.js';
 import { createMaterials } from '../client/src/materials/index.js';
 import { applyShaderFeatures } from '../client/src/materials/shader.js';
 import { camoLook, camoKindIndex, CAMO_FRAG_PARS } from '../client/src/materials/camo.js';
@@ -232,6 +233,96 @@ test('camo shader: a finish without a camo gets no camo code at all; a camo one 
   }
   const woodland = run({ kind: 'finish', triplanar: true, camo: 1 }).fragmentShader;
   for (const line of ['#if BL_CAMO_KIND == 1', '#elif BL_CAMO_KIND == 2', '#elif BL_CAMO_KIND == 3', '#elif BL_CAMO_KIND == 4']) assert.ok(woodland.includes(line), `each pattern under its own #if (${line})`);
+});
+
+test('low preset bakes camo into one shared program; medium and high keep the procedural pattern', async () => {
+  const compile = (mat) => {
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    mat.onBeforeCompile(shader);
+    return shader;
+  };
+  const errors = [];
+  const debug = { reportError: (source, err) => errors.push(`${source}: ${err && err.message}`), registerCommand() {} };
+  const events = createEventBus();
+  const quality = { preset: 'high', params: { textureSize: 128, anisotropy: 8 } };
+  const m = createMaterials({ textureSize: 128 });
+  await m.init({ engine: { getQuality: () => quality, getMaxAnisotropy: () => 16 }, events, debug });
+  const setPreset = (preset) => {
+    quality.preset = preset;
+    events.emit(EV.QUALITY_CHANGED, { preset, auto: false, params: quality.params });
+  };
+  const coat = { tint: 0x2f3236, wear: 0.22 };
+  const olive = m.getFinish('paint', { ...coat, camo: 'olive' });
+  const sand = m.getFinish('paint', { ...coat, camo: 'sand' });
+  const gilded = m.getFinish('paint', { ...coat, camo: 'gilded' });
+  const woodland = camoKindIndex('woodland');
+  assert.equal(olive.customProgramCacheKey(), `bl:finish:tk${woodland}`);
+  assert.equal(sand.customProgramCacheKey(), olive.customProgramCacheKey());
+  assert.notEqual(gilded.customProgramCacheKey(), olive.customProgramCacheKey());
+  assert.equal(olive.blUniforms.blCamoMap, undefined, 'high does not sample a camo texture');
+  const high = compile(olive);
+  const highHashes = high.fragmentShader.split('blCamoHash(').length - 1;
+  assert.ok(highHashes >= 8, 'the procedural pattern evaluates the hash lattice');
+  assert.ok(!high.fragmentShader.includes('blCamoMap'), 'high has no camo texture');
+
+  setPreset('low');
+
+  assert.equal(olive.blFeatures.camoLite, true);
+  assert.equal(olive.customProgramCacheKey(), 'bl:finish:tkL');
+  assert.equal(sand.customProgramCacheKey(), 'bl:finish:tkL');
+  assert.equal(gilded.customProgramCacheKey(), 'bl:finish:tkL', 'every kind shares the low program');
+  assert.equal(olive.blUniforms.blCamoMap.value, sand.blUniforms.blCamoMap.value, 'one bake per kind');
+  assert.notEqual(olive.blUniforms.blCamoMap.value, gilded.blUniforms.blCamoMap.value);
+  const tex = olive.blUniforms.blCamoMap.value;
+  assert.equal(tex.image.width, tex.image.height);
+  assert.ok(tex.image.width <= 64, 'the bake stays small');
+  assert.equal(tex.colorSpace, THREE.NoColorSpace, 'weights, not sRGB colours');
+  const bytes = tex.image.data;
+  let varies = false;
+  for (let i = 4; i < bytes.length; i += 4) {
+    if (bytes[i] !== bytes[0] || bytes[i + 1] !== bytes[1]) {
+      varies = true;
+      break;
+    }
+  }
+  assert.ok(varies, 'the woodland bake is a pattern, not a flat fill');
+  const low = compile(olive);
+  assert.ok(!/blCamoNoise|blCamoHash|blCamoShard/.test(low.fragmentShader), 'no procedural noise on low');
+  const bakeStart = low.fragmentShader.indexOf('uniform sampler2D blCamoMap');
+  const bakeEnd = low.fragmentShader.indexOf('diffuseColor.rgb = mix( blCamoCol', bakeStart);
+  const bake = low.fragmentShader.slice(bakeStart, bakeEnd);
+  assert.ok(bakeStart > 0 && bakeEnd > bakeStart, 'the low pattern is the bake');
+  assert.ok(!/sin\(/.test(bake), 'the bake path does not evaluate the procedural warp');
+  assert.equal(low.fragmentShader.split('texture2D( blCamoMap').length - 1, 3, 'three triplanar taps');
+  assert.ok(low.fragmentShader.includes('#define BL_CAMO_BAKE'));
+  assert.ok(!low.fragmentShader.includes('BL_CAMO_KIND'), 'kinds differ by the texture, not the program');
+  assert.ok(low.uniforms.blCamoMap);
+  const lowUniforms = (low.fragmentShader.match(/\buniform\b/g) || []).length;
+  const highUniforms = (high.fragmentShader.match(/\buniform\b/g) || []).length;
+  assert.equal(lowUniforms, highUniforms + 1, 'low adds one sampler and nothing else');
+
+  setPreset('medium');
+  assert.notEqual(olive.blFeatures.camoLite, true);
+  assert.equal(olive.customProgramCacheKey(), `bl:finish:tk${woodland}`);
+  assert.notEqual(gilded.customProgramCacheKey(), olive.customProgramCacheKey());
+  const medium = compile(olive);
+  assert.ok(medium.fragmentShader.includes('blCamoNoise'));
+  assert.ok(!medium.fragmentShader.includes('blCamoMap'));
+  assert.equal(medium.fragmentShader, high.fragmentShader, 'medium and high compile the same camo shader');
+
+  setPreset('low');
+  const ember = m.getFinish('polymer', { camo: 'ember' });
+  assert.equal(ember.customProgramCacheKey(), 'bl:finish:tkL');
+  assert.ok(ember.blUniforms.blCamoMap?.value?.isTexture);
+
+  const startedLow = createMaterials({ textureSize: 128 });
+  const q2 = { preset: 'low', params: { textureSize: 512, anisotropy: 2 } };
+  await startedLow.init({ engine: { getQuality: () => q2, getMaxAnisotropy: () => 16 }, events: createEventBus(), debug });
+  const born = startedLow.getFinish('paint', { ...coat, camo: 'olive' });
+  assert.equal(born.customProgramCacheKey(), 'bl:finish:tkL', 'a match that starts on low never builds the procedural program');
+  assert.deepEqual(errors, []);
+  m.dispose();
+  startedLow.dispose();
 });
 
 test('camo cover: CAMO_PATTERNS.cover was measured on the pattern source as it is (a changed pattern needs /dev/camoCover.html re-run, its cover and CAMO_COVER_SHADER updated)', () => {
