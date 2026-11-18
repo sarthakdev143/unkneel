@@ -1363,3 +1363,50 @@ test('lean lock card priority (I4): under the cook meter, above spawn protection
   h.game.phase = PHASE.LIVE;
   h.ok();
 });
+
+test('gun game header shows the rung and the next weapon', opts, () => {
+  const h = harness();
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), '4 / 9 · NEXT: WARDEN-H');
+  assert.ok(h.has('hud-score', 'is-ffa'));
+  h.game.state.slot = KNIFE_SLOT;
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), '9 / 9 · NEXT: WIN');
+  h.game.view.alive = false;
+  h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'vesper' });
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), '3 / 9 · NEXT: KR-7');
+  h.ok();
+});
+
+test('gun game splash and scoreboard follow the ladder, not a kill limit', opts, () => {
+  const h = harness();
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.game.timeLeft = 4200;
+  h.frames(1);
+  assert.match(h.text('hud-pre__terms'), /knife/i);
+  assert.doesNotMatch(h.text('hud-pre__terms'), /First to/);
+  assert.equal(h.text('hud-pre__team'), 'Every operator for themselves');
+  h.game.phase = PHASE.LIVE;
+  h.game.timeLeft = 600000;
+  h.env.appState = 'live';
+  h.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  h.frames(1);
+  assert.equal(h.text('hud-status__title'), 'Match live');
+  assert.match(h.text('hud-status'), /knife/i);
+  assert.doesNotMatch(h.text('hud-status'), /First to/);
+
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  assert.ok(h.has('hud-board', 'is-solo'), 'gun game is one table');
+  const tables = h.el('hud-board').querySelectorAll('.hud-board__table');
+  const shown = tables[0].querySelectorAll('.hud-board__row').filter((r) => !r.classList.contains('is-free'));
+  assert.equal(shown.length, 6, 'every operator is listed');
+  assert.ok(tables[1].classList.contains('is-hidden'));
+  assert.match(h.text('hud-board__limit'), /knife/i);
+  assert.doesNotMatch(h.text('hud-board__limit'), /First to/);
+  h.ok();
+});

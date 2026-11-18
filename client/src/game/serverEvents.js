@@ -6,6 +6,7 @@
 import { EV } from '../../../shared/events.js';
 import { SNAPSHOT_EVERY, DT, PFLAG, ZONE, SCORE, RESPAWN_DELAY, MEDALS, HIT_KIND, medalIds } from '../../../shared/constants.js';
 import { WEAPON_IDS, EQUIPMENT_IDS, EQUIPMENT, CAUSE_IDS, causeName } from '../../../shared/weapons.js';
+import { gunGameWeapon } from '../../../shared/gungame.js';
 import { getSurfaceByIndex } from '../../../shared/materials.js';
 import { createShotEvent, fillRemoteShot } from '../../../shared/simEvents.js';
 import { flashEffect } from '../../../shared/ballistics.js';
@@ -233,6 +234,11 @@ export function createServerEvents(g) {
           bus.emit(EV.PROJECTILE_BOUNCE, { projId: ev.projId, kind: EQUIPMENT_IDS[ev.kind] || 'frag', x: ev.x, y: ev.y, z: ev.z, speed: ev.speed, surface: surfaceId(ev.surface) });
         }
         return;
+      case 'rung': {
+        if (!emit) return;
+        bus.emit(EV.GUN_RUNG, { playerId: ev.id, rung: ev.rung, up: ev.up === true, weaponId: gunGameWeapon(ev.rung) });
+        return;
+      }
       case 'announce': {
         if (!emit) return;
         let rel = 'neutral';

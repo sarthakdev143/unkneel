@@ -12,7 +12,7 @@
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'} ModeId */
+/** @typedef {'tdm'|'ffa'|'gungame'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
 /** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
@@ -912,7 +912,16 @@
  * @property {number} speed    impact speed m/s
  * @property {number} surface  surface index
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent) & EventStamp} GameEvent */
+/**
+ * Gun Game moved a player one rung. `up` is a promotion; false is a demotion.
+ * The victim of a demotion is already dead: the lower weapon is equipped on respawn.
+ * @typedef {Object} RungEvent
+ * @property {'rung'} type
+ * @property {number} id
+ * @property {number} rung  1-based ladder rung after the change
+ * @property {boolean} up
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 

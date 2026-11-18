@@ -17,7 +17,7 @@ import { createKeyArt } from './keyart.js';
 import { modeName, modeBrief, rulesLine, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
-const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All' };
+const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game' };
 const CHAT_KEEP = 80;
 const HOLD_MS = 1500;
 

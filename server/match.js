@@ -17,11 +17,12 @@ import { createMatchPlayer, createEntity, emitSpawn, stepPlayers, stepRegenAndRe
 import { sendSnapshots, scoreRows } from './snapshot.js';
 import { tdm } from './modes/tdm.js';
 import { ffa } from './modes/ffa.js';
+import { gungame } from './modes/gungame.js';
 
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
 /** @typedef {import('../shared/types.js').MatchInfo} MatchInfo */
 
-const MODES = { tdm, ffa };
+const MODES = { tdm, ffa, gungame };
 const BLAST_SLOTS = 8;
 let nextMatchId = 1;
 

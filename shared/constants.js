@@ -17,8 +17,9 @@ export const GAME_VERSION = '1.0.0';
  * 5: stamina (stamina, staminaDelay, winded) replaces tacCharge in self, and airTime.
  * 6: accounts: hello.guest, welcome.accounts / guestToken, profile, progress, challenge, equip, saveLoadout, setReady, playAgain.
  * 7: lean (`lean` in self after crouchT; BUTTON.LEAN_LEFT / LEAN_RIGHT, BUTTON_MASK 65535; lean × 100 in each players row)
+ * 8: Gun Game `rung` event (id, rung, up). The rung is not a player-state field.
  */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -59,9 +60,9 @@ export const MAX_BOTS = 11;
 export const TEAM = Object.freeze({ NONE: 0, ALPHA: 1, BRAVO: 2 });
 export const TEAM_NAMES = Object.freeze(['', 'ALPHA', 'BRAVO']);
 export const TEAM_KEYS = Object.freeze(['ffa', 'alpha', 'bravo']);
-export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa' });
-export const MODE_IDS = Object.freeze(['tdm', 'ffa']);
-export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All' });
+export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame' });
+export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame']);
+export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game' });
 export const BOT_DIFFICULTIES = Object.freeze(['recruit', 'regular', 'veteran']);
 export const NAME_MIN = 2;
 export const NAME_MAX = 16;
@@ -457,8 +458,10 @@ export const DECAL_KINDS = Object.freeze([
 export const SCORE_LIMITS = Object.freeze({
   tdm: Object.freeze([25, 50, 75, 100]),
   ffa: Object.freeze([15, 25, 35, 50]),
+  // The ladder length. The match ends on a knife-rung kill or on time, not on this number.
+  gungame: Object.freeze([9]),
 });
-export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25 });
+export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 9 });
 /** Minutes. */
 export const TIME_LIMITS = Object.freeze([5, 10, 15, 20]);
 export const DEFAULT_TIME_LIMIT = 10;

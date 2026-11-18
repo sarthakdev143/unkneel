@@ -44,6 +44,7 @@ export const EV = Object.freeze({
   SCORE_CHANGED: 'match:score',
   ANNOUNCE: 'match:announce',
   SWEEP: 'match:sweep',
+  GUN_RUNG: 'match:rung',
   // ---- 8.4 local player, predicted -----------------------------------------
   LOCAL_FIRE: 'local:fire',
   LOCAL_DRY_FIRE: 'local:dryfire',
