@@ -5,7 +5,7 @@
 // aim.js (view angles) and prediction.js (cmd ring, replay).
 
 import { EV } from '../../../shared/events.js';
-import { DT, PHASE, MAX_STEPS_PER_FRAME, MAX_CMDS_PER_MESSAGE, HIT_KIND, LEAN_BUTTONS, KNIFE_SLOT } from '../../../shared/constants.js';
+import { DT, PHASE, MAX_STEPS_PER_FRAME, MAX_CMDS_PER_MESSAGE, HIT_KIND, LEAN_BUTTONS } from '../../../shared/constants.js';
 import { lerp, smoothstep } from '../../../shared/math.js';
 import { currentSpread } from '../../../shared/sim/weaponSim.js';
 import { copyPlayerState, heldGunDef, heldWeaponId } from '../../../shared/playerState.js';
@@ -90,6 +90,19 @@ export function createLocalPlayer(g) {
     g.emit(name, payload);
   }
   const emitter = createSimEventEmitter(emitLocal);
+
+  // Gun Game's slot is the rung the server has told us (prediction.setGunRung), never the
+  // predicted `cur.slot`. A reconcile that holsters back to the old gun would otherwise
+  // keep asking for it. The rung event arrives after that snapshot's reconcile.
+  g.events.on(EV.MATCH_INCOMING, (p) => {
+    pred.setGunRung(p && p.match && p.match.mode === 'gungame' ? 1 : 0);
+  });
+  g.events.on(EV.GUN_RUNG, (p) => {
+    if (p && p.playerId === g.you) pred.setGunRung(p.rung);
+  });
+  g.events.on(EV.MATCH_CLOSED, () => {
+    pred.setGunRung(0);
+  });
 
   /**
    * The gun the aim maths reads (recoil recovery, the ADS zoom): the one in the hands, or with the
@@ -179,9 +192,8 @@ export function createLocalPlayer(g) {
     // Peek & fire access (CONTRACT 9.3): masked exactly as the server masks it, before prediction,
     // so prediction, prevButtons and the wire agree with the authority.
     if (!g.leanAllowed) buttons &= ~LEAN_BUTTONS;
-    // Gun Game forces the ladder slot. The server clamps the same way (matchPlayers.runCmd).
-    let slot = ctx.input.getDesiredSlot();
-    if (g.match && g.match.mode === 'gungame') slot = cur.slot === KNIFE_SLOT ? KNIFE_SLOT : 0;
+    // Gun Game's ladder slot is applied inside the predictor from the authoritative rung.
+    const slot = ctx.input.getDesiredSlot();
     const cmd = pred.step(ctx.world, aim.getYaw(), aim.getPitch(), frame.renderTime, buttons, slot, g.phase === PHASE.LIVE);
     const out = pred.out;
     stepOffset -= out.stepY;

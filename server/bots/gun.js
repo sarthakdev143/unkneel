@@ -73,6 +73,9 @@ export class Gun {
 
   /** Which slot to hold, given the fight (or the lack of one). */
   _chooseSlot(me, fighting, dist) {
+    // Both slots are the same gun (Gun Game forces that). Asking for the sidearm
+    // only makes the server clamp it back, and the mismatch keeps this bot "switching".
+    if (me.weapons[0] === me.weapons[1]) return 0;
     const primary = WEAPONS[me.weapons[0]];
     const role = getRole(primary.id);
     const primaryLeft = me.ammo[0] + me.reserve[0];

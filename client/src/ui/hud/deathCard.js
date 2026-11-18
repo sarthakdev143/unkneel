@@ -60,6 +60,7 @@ export function createDeathCard(hud) {
   const setSpawn = intCell(spawnNum, -1);
   const setSpawnFill = scaleCell(spawnFill);
   const setNext = textCell(nextEl);
+  const setLoadoutHidden = flag(button, 'is-hidden');
   const enter = pulse(panel, [{ opacity: 0, transform: 'translate3d(0,14px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: 220, delay: 350, fill: 'backwards' });
 
   let lastRespawnAt = -1;
@@ -107,6 +108,7 @@ export function createDeathCard(hud) {
 
   return {
     update(S) {
+      setLoadoutHidden(S.game.getMatch()?.mode === 'gungame');
       const info = S.alive ? null : S.game.getDeathInfo();
       const on = !!info && S.view.active;
       setUnlocked(!S.alive && S.mode === 'ui');

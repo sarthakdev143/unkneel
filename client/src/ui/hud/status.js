@@ -62,6 +62,7 @@ export function createStatus(hud) {
   const loadoutLabel = h('span', null, loadout, 'Change loadout');
   // No key bound to the loadout: no cap, and the line says where the loadout still is.
   const setLoadoutUnbound = flag(loadoutKey, 'is-unbound');
+  const setLoadoutHidden = flag(loadout, 'is-hidden');
   const setKicker = textCell(kicker);
   const setTeam = textCell(teamEl);
   const setTerms = textCell(termsEl);
@@ -183,6 +184,7 @@ export function createStatus(hud) {
     /** Dev / preview entry: show any line. */
     show,
     update(S) {
+      setLoadoutHidden(S.game.getMatch()?.mode === 'gungame');
       if (S.phase !== lastKeyPhase) {
         lastKeyPhase = S.phase;
         const key = boundKey(hud.ctx, 'loadout', 'L');

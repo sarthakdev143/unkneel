@@ -56,7 +56,7 @@ export function gunGameLine(rung) {
 
 /**
  * Put `state` on `rung` immediately: both gun slots (or the knife), full magazines,
- * a deep reserve, no tacticals, and the new weapon drawing. Health, position and
+ * a deep reserve, no tacticals, no frags, and the new weapon drawing. Health, position and
  * spawn protection are left alone.
  * @param {import('./types.js').PlayerState} state
  * @param {number} rung 1-based
@@ -83,6 +83,7 @@ export function equipGunGame(state, rung) {
   state.burstTimer = 0;
   state.nextSlot = -1;
   state.tacticalCount = 0;
+  state.lethalCount = 0;
   if (id === MELEE.id) {
     state.slot = KNIFE_SLOT;
     state.switchTimer = MELEE.drawTime;

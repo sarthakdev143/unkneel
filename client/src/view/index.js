@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { HIT_KIND } from '../../../shared/constants.js';
 import { WEAPONS, meleeParams } from '../../../shared/weapons.js';
+import { gunGameWeapon, rungOfWeapon } from '../../../shared/gungame.js';
 import { createArms, RIGHT, LEFT } from './arms.js';
 import { createWeaponRig } from './weaponRig.js';
 import { createSample, sampleState, ACT } from './sample.js';
@@ -153,6 +154,14 @@ export function createViewmodel() {
       ctx.engine?.precompile?.(w.model)?.catch?.(() => {});
     }
     return w || null;
+  }
+
+  /** The rung after `id`, built and compiled before a promotion has to draw it. The knife has no rig. */
+  function prebuildNext(id) {
+    const rung = rungOfWeapon(id);
+    if (!rung) return;
+    const next = gunGameWeapon(rung + 1);
+    if (WEAPONS[next]) weaponRig(next);
   }
 
   function prop(id) {
@@ -639,10 +648,16 @@ export function createViewmodel() {
       on(EV.LOCAL_SWITCH, (p) => {
         if (p.stage === 'holster') weaponRig(p.toId);
       });
+      on(EV.GUN_RUNG, (p) => {
+        if (!p || p.playerId !== ctx.game?.getLocalId?.()) return;
+        const next = gunGameWeapon((p.rung | 0) + 1);
+        if (WEAPONS[next]) weaponRig(next);
+      });
       on(EV.LOCAL_SPAWNED, (p) => {
         // Everything this life can put in the hands, built before it is needed.
         weaponRig(p.loadout.primary);
         weaponRig(p.loadout.secondary);
+        if (ctx.game?.getMatch?.()?.mode === 'gungame') prebuildNext(p.loadout.primary);
         prop('knife');
         prop('frag');
         prop(p.loadout.tactical);

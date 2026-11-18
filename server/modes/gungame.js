@@ -1,6 +1,6 @@
 // Gun Game: a free-for-all on a fixed weapon ladder. teamScores[0] carries the
 // leader's kill count (the wire's scoreAlpha), as in FFA. The rung lives on the
-// MatchPlayer; a kill on the knife rung sets gunWin, which the next tick ends on.
+// MatchPlayer; a knife kill on the knife rung sets gunWin, which the next tick ends on.
 
 import { TEAM, PHASE } from '../../shared/constants.js';
 import { GUN_GAME_LENGTH, equipGunGame, gunGameSlot } from '../../shared/gungame.js';
@@ -64,7 +64,7 @@ export const gungame = {
 
   /**
    * A kill promotes the killer. A knife kill also demotes the victim, never below rung 1.
-   * A kill while already on the knife wins; the rung does not go past the ladder.
+   * A knife kill while already on the knife wins; any other cause does not. The rung does not go past the ladder.
    * @param {import('../match.js').Match} match
    * @param {any} killer @param {any} victim MatchPlayers
    * @param {string} [cause]
@@ -73,8 +73,11 @@ export const gungame = {
     if (killer && killer !== victim && killer.score.kills > match.teamScores[0]) match.teamScores[0] = killer.score.kills;
     if (!killer || killer === victim) return;
     if ((killer.rung || 1) >= GUN_GAME_LENGTH) {
-      killer.gunWin = true;
-      if (!match.gunWinnerId) match.gunWinnerId = killer.id;
+      // Only the knife wins. A frag or a gun on the last rung leaves the match live.
+      if (cause === 'knife') {
+        killer.gunWin = true;
+        if (!match.gunWinnerId) match.gunWinnerId = killer.id;
+      }
     } else {
       killer.rung = (killer.rung || 1) + 1;
       if (killer.state.alive) equipGunGame(killer.state, killer.rung);

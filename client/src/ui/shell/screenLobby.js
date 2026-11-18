@@ -105,11 +105,12 @@ export function createLobbyScreen(ctx, shell) {
   };
   const mapBlurb = h('p.sh-note.sh-lobby__blurb');
   const visibilityNote = h('p.sh-note.sh-note--faint.sh-lobby__visnote');
+  const scoreField = field('Score limit', controls.scoreLimit.el);
   const fields = h('div.sh-lobby__fields', { data: { nav: 'v' } }, [
     field('Map', controls.mapId.el, true),
     mapBlurb,
     field('Mode', controls.mode.el, true),
-    field('Score limit', controls.scoreLimit.el),
+    scoreField,
     field('Time limit', controls.timeLimit.el),
     field('Bots', controls.botCount.el),
     field('Bot skill', controls.botDifficulty.el),
@@ -149,6 +150,7 @@ export function createLobbyScreen(ctx, shell) {
     controls.botCount.set(shownValue('botCount', s.botCount));
     controls.botDifficulty.set(shownValue('botDifficulty', s.botDifficulty));
     controls.isPublic.set(shownValue('isPublic', s.isPublic));
+    setClass(scoreField, 'is-hidden', s.mode === 'gungame');
     for (const key of Object.keys(controls)) controls[key].setDisabled(!host);
     setText(mapBlurb, options.find((m) => m.id === s.mapId)?.blurb || '');
     setText(visibilityNote, s.isPublic ? 'Public rooms can be found through Quick Play.' : 'Private rooms are reached by code or invite link only.');

@@ -16,6 +16,7 @@ import {
   PLAYER_STATE_FIELDS, createPlayerState, copyPlayerState, playerStatesEqual, createInputCmd, createSimOut, resetSimOut,
 } from '../../../shared/playerState.js';
 import { cmdSlot } from '../../../shared/protocol.js';
+import { gunGameSlot } from '../../../shared/gungame.js';
 
 /** @typedef {import('../../../shared/types.js').PlayerState} PlayerState */
 /** @typedef {import('../../../shared/types.js').InputCmd} InputCmd */
@@ -61,6 +62,15 @@ export function createPrediction() {
   let seq = 0;
   /** Cmds up to this seq were built for an earlier entity and are never replayed. */
   let baseSeq = 0;
+  /** Last cmd seq a snapshot acknowledged. Unacked cmds are the ones after it. */
+  let lastAck = 0;
+  /**
+   * Gun Game rung the server has told us. 0 means this prediction is not in Gun Game,
+   * and the cmd slot is whatever the caller asked for. The ladder slot comes from the
+   * rung, never from the predicted `cur.slot`: a reconcile that holsters back to the
+   * old gun would otherwise keep asking for it.
+   */
+  let gunRung = 0;
 
   /** Take a full server state as the truth (first entity of a match, offline spawn). */
   function adopt(state) {
@@ -68,11 +78,36 @@ export function createPrediction() {
     copyPlayerState(prev, state);
     hasEntity = true;
     baseSeq = seq;
+    lastAck = seq;
   }
 
   function drop() {
     hasEntity = false;
     baseSeq = seq;
+  }
+
+  /** Point every cmd the server has not acknowledged at `slot`. */
+  function rewriteUnacked(slot) {
+    const want = cmdSlot(slot);
+    const first = Math.max(lastAck + 1, baseSeq + 1, seq - CMD_RING + 1);
+    for (let s = first; s <= seq; s++) {
+      const cmd = cmds[s % CMD_RING];
+      if (cmd.seq === s) cmd.slot = want;
+    }
+  }
+
+  /**
+   * The local Gun Game rung, from a `rung` event (0 leaves Gun Game).
+   * A change rewrites the unacked ring: those cmds already left carrying the old
+   * slot, and the server clamps them to the new one. Replaying them unclamped
+   * starts a holster back to the gun the promotion just took away.
+   * @param {number} rung 1-based, or 0 when this match is not Gun Game
+   */
+  function setGunRung(rung) {
+    const next = rung | 0;
+    if (next === gunRung) return;
+    gunRung = next;
+    if (next > 0) rewriteUnacked(gunGameSlot(next));
   }
 
   /**
@@ -101,7 +136,8 @@ export function createPrediction() {
     } else {
       cmd.buttons = live ? buttons : 0;
       // The server applies the same rule to the wire value (readCmd), so prediction steps what it will.
-      cmd.slot = cmdSlot(slot);
+      // Gun Game: the rung, not the predicted slot. runCmd clamps the same way from MatchPlayer.rung.
+      cmd.slot = cmdSlot(gunRung > 0 ? gunGameSlot(gunRung) : slot);
     }
     resetSimOut(out);
     stepPlayer(cur, cmd, world, DT, out);
@@ -123,6 +159,7 @@ export function createPrediction() {
       adopt(self);
       return RECONCILE.ADOPTED;
     }
+    if (ack > lastAck) lastAck = ack;
     stats.reconciles += 1;
     // Fast path: the server state equals what was predicted after `ack`.
     // (health and team are the server's alone: damage and regeneration are
@@ -191,6 +228,7 @@ export function createPrediction() {
     drop,
     step,
     reconcile,
+    setGunRung,
     hasEntity: () => hasEntity,
     getSeq: () => seq,
   };

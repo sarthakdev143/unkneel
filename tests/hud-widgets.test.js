@@ -1380,6 +1380,43 @@ test('gun game header shows the rung and the next weapon', opts, () => {
   h.ok();
 });
 
+test('gun game header ignores every other player\'s rung', opts, () => {
+  const h = harness();
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.game.view.alive = false;
+  h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'vesper' });
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), '3 / 9 · NEXT: KR-7');
+  h.emit(EV.GUN_RUNG, { playerId: 4, rung: 9, up: true, weaponId: 'knife' });
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), '3 / 9 · NEXT: KR-7', 'another promotion must not replace the local rung');
+  h.ok();
+});
+
+test('gun game hides the loadout prompts and the other modes keep them', opts, () => {
+  const h = harness();
+  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  assert.ok(h.el('hud-pre__hint').classList.contains('is-hidden'), 'no change-loadout line before a Gun Game round');
+  h.env.appState = 'live';
+  h.game.phase = PHASE.LIVE;
+  h.game.view.alive = false;
+  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 3000 };
+  h.frames(1);
+  assert.ok(h.has('hud-death', 'is-on'));
+  assert.ok(h.el('hud-death__loadout').classList.contains('is-hidden'), 'the death card does not offer a loadout');
+  h.game.view.alive = true;
+  h.game.death = null;
+  h.game.match = { ...h.game.match, mode: 'tdm', scoreLimit: 50 };
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  assert.ok(!h.el('hud-pre__hint').classList.contains('is-hidden'));
+  h.ok();
+});
+
 test('gun game splash and scoreboard follow the ladder, not a kill limit', opts, () => {
   const h = harness();
   h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };

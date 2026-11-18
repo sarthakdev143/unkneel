@@ -22,3 +22,20 @@ test('knife rung: the bot keeps the knife and swings when the target is in reach
   assert.equal(far & (BUTTON.MELEE | BUTTON.FIRE | BUTTON.ADS), 0);
   assert.equal(gun.outranged, true);
 });
+
+test('longbow rung: the bot fires at 8 m and melees at 1.2 m', () => {
+  const gun = new Gun({ random: () => 0 }, { pauseScale: 1, burstScale: 1, tapScale: 1, trigger: 1 });
+  const state = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'longbow', secondary: 'p9', tactical: 'smoke' });
+  equipGunGame(state, 8);
+  state.switchTimer = 0;
+  state.adsProgress = 1;
+  state.onGround = true;
+  const shot = gun.fight(state, 8, 0, true, true, 10000, DT);
+  assert.equal(gun.slot, 0, 'both slots are the longbow, so the bot stays on slot 0');
+  assert.equal(shot & BUTTON.FIRE, BUTTON.FIRE);
+  assert.equal(shot & BUTTON.MELEE, 0);
+  const swing = gun.fight(state, 1.2, 0, true, true, 11000, DT);
+  assert.equal(gun.slot, 0);
+  assert.equal(swing & BUTTON.MELEE, BUTTON.MELEE);
+  assert.equal(swing & BUTTON.FIRE, 0);
+});

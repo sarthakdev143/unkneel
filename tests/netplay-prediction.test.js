@@ -6,12 +6,14 @@ import assert from 'node:assert/strict';
 import { createPrediction, RECONCILE, CMD_RING, diffStateFields } from '../client/src/game/prediction.js';
 import { createGame } from '../client/src/game/index.js';
 import { connectClient } from '../client/src/game/dev/harness.js';
-import { EV } from '../shared/events.js';
+import { EV, createEventBus } from '../shared/events.js';
+import { createLocalPlayer } from '../client/src/game/localPlayer.js';
 import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { packPlayerState, unpackPlayerState } from '../shared/protocol.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
-import { createPlayerState, clonePlayerState, resetForSpawn, playerStatesEqual, createSimOut, resetSimOut, killPlayerState } from '../shared/playerState.js';
+import { createPlayerState, clonePlayerState, resetForSpawn, playerStatesEqual, createSimOut, resetSimOut, killPlayerState, heldWeaponId } from '../shared/playerState.js';
+import { equipGunGame, gunGameSlot } from '../shared/gungame.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
@@ -567,4 +569,147 @@ test('loop: a client hitch is absorbed by the starve grace; a stalled client is 
   walk(120);
   assert.equal(c.stats().corrections, settled, 'back in step afterwards');
   assert.equal(c.game.getPhase(), PHASE.LIVE);
+});
+
+test('gun game: the knife promotion converges at 10+10 ticks, the server clamping every cmd', { skip: needSim }, () => {
+  const pred = createPrediction();
+  const start = spawned();
+  equipGunGame(start, 8);
+  start.switchTimer = 0;
+  pred.adopt(clonePlayerState(start));
+  pred.setGunRung(8);
+
+  const server = clonePlayerState(start);
+  let serverRung = 8;
+  const out = createSimOut();
+  // One way is 10 ticks, so a cmd is applied 10 ticks after it is built and the
+  // snapshot of that apply arrives 10 ticks after that (20 cmds in flight).
+  const DELAY = 10;
+  const PROMOTE_AT = 40;
+  /** Cmds as they were sent. Rewriting the ring must not change what the server already received. */
+  const sent = [];
+  const truth = [];
+  let serverSeq = 0;
+  let toldAt = 0;
+
+  const N = 120;
+  for (let tick = 1; tick <= N; tick++) {
+    // The player never asks for the knife. Only the rung may.
+    const cmd = pred.step(world, -Math.PI / 2, 0, 0, 0, 0, true);
+    sent.push({ seq: cmd.seq, buttons: cmd.buttons, yaw: cmd.yaw, pitch: cmd.pitch, slot: cmd.slot, rt: cmd.rt });
+
+    while (serverSeq < tick - DELAY) {
+      serverSeq += 1;
+      const src = sent[serverSeq - 1];
+      resetSimOut(out);
+      stepPlayer(server, { ...src, slot: gunGameSlot(serverRung) }, world, DT, out);
+      if (serverSeq === PROMOTE_AT) {
+        serverRung = 9;
+        equipGunGame(server, 9);
+      }
+      truth[serverSeq] = clonePlayerState(server);
+    }
+
+    const ack = tick - 2 * DELAY;
+    if (ack >= 1 && truth[ack]) {
+      // Same order as a snapshot: reconcile the body, then the rung event.
+      pred.reconcile(clonePlayerState(truth[ack]), ack, world);
+      if (toldAt === 0 && ack >= PROMOTE_AT) {
+        toldAt = tick;
+        pred.setGunRung(9);
+      }
+    }
+
+    // The snapshot that carries the rung is reconciled before the event, so the
+    // next tick is the first one that replays the rewritten cmds.
+    if (toldAt > 0 && tick > toldAt) {
+      assert.equal(pred.cur.slot, KNIFE_SLOT, `tick ${tick}: the predicted slot stays the knife`);
+      assert.equal(heldWeaponId(pred.cur), 'knife', `tick ${tick}: the hands stay on the knife`);
+      assert.equal(pred.cur.nextSlot, -1, `tick ${tick}: no holster back to the longbow`);
+    }
+  }
+
+  assert.ok(toldAt > 0, 'the rung event arrived');
+  assert.equal(server.slot, KNIFE_SLOT);
+  assert.equal(heldWeaponId(server), 'knife');
+  assert.equal(pred.cur.slot, KNIFE_SLOT);
+  assert.equal(heldWeaponId(pred.cur), 'knife');
+  assert.equal(pred.cur.nextSlot, -1);
+});
+
+/** The local player with devices that never ask for the knife. */
+function localHands() {
+  const events = createEventBus();
+  let want = 0;
+  const g = {
+    you: 1,
+    match: { mode: 'gungame' },
+    phase: PHASE.LIVE,
+    leanAllowed: true,
+    offline: true,
+    events,
+    emit: (name, payload) => events.emit(name, payload),
+    counters: { shots: 0 },
+    remotes: { views: [] },
+    scopeZoom: { zoomFor: () => 1 },
+    rig: { feel: { onFootstep() {}, onShot() {}, onLand() {} } },
+    melee: { onStart() {}, onStrike() { return 0; }, strikeSurface() { return ''; } },
+    authority: { afterStep() {} },
+    ctx: {
+      world,
+      events,
+      input: {
+        getButtons: () => 0,
+        getDesiredSlot: () => want,
+        consumeLook(look) { look.dx = 0; look.dy = 0; },
+      },
+      settings: { get: () => 0 },
+      app: { getState: () => 'live' },
+      net: null,
+    },
+  };
+  const local = createLocalPlayer(g);
+  const frame = { state: 'live', renderTime: 0, now: 0 };
+  return {
+    g,
+    events,
+    local,
+    setSlot(slot) { want = slot; },
+    step() { local.step(DT, frame); },
+  };
+}
+
+test('gun game: the local rung, not the predicted slot, chooses the cmd', { skip: needSim }, () => {
+  const hands = localHands();
+  const bow = spawned();
+  equipGunGame(bow, 8);
+  bow.switchTimer = 0;
+  hands.local.adopt(bow);
+  // The devices and the hands both say slot 0. Only the rung event may ask for the knife.
+  hands.events.emit(EV.MATCH_INCOMING, { match: { mode: 'gungame' } });
+  hands.events.emit(EV.GUN_RUNG, { playerId: 1, rung: 9, up: true, weaponId: 'knife' });
+  hands.step();
+  assert.equal(hands.local.cur.nextSlot, KNIFE_SLOT, 'the promotion holsters to the knife');
+
+  // A new match starts back on rung 1, even though the last life ended on the knife.
+  const fresh = spawned();
+  equipGunGame(fresh, 1);
+  fresh.switchTimer = 0;
+  hands.local.adopt(fresh);
+  hands.events.emit(EV.MATCH_INCOMING, { match: { mode: 'gungame' } });
+  hands.step();
+  assert.equal(hands.local.cur.slot, 0);
+  assert.equal(hands.local.cur.nextSlot, -1, 'rung 1 stays on the pistol');
+
+  // Someone else's promotion is not this body's rung.
+  hands.events.emit(EV.GUN_RUNG, { playerId: 4, rung: 9, up: true, weaponId: 'knife' });
+  hands.step();
+  assert.equal(hands.local.cur.slot, 0);
+  assert.equal(hands.local.cur.nextSlot, -1);
+
+  // Out of the match, the devices choose again, even while the room mode is still Gun Game.
+  hands.events.emit(EV.MATCH_CLOSED, {});
+  hands.setSlot(1);
+  hands.step();
+  assert.equal(hands.local.cur.nextSlot, 1);
 });

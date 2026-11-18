@@ -57,6 +57,7 @@ test('a kill promotes the killer one rung and switches the weapon at once', () =
   assert.equal(killer.state.weapons[0], 'p9');
   assert.equal(killer.state.weapons[1], 'p9');
   assert.equal(killer.state.tacticalCount, 0);
+  assert.equal(killer.state.lethalCount, 0, 'the ladder spawn carries no frags');
   assert.ok(killer.state.reserve[0] >= 999, 'reserve is generous on the ladder gun');
   killer.state.health = 40;
   const ev = kill(h.match, killer, victim, 'p9');
@@ -191,6 +192,7 @@ test('the server forces the ladder gun and rejects a loadout change during the m
   assert.equal(player.state.weapons[1], 'p9');
   assert.equal(heldWeaponId(player.state), 'p9');
   assert.equal(player.state.tacticalCount, 0);
+  assert.equal(player.state.lethalCount, 0, 'the ladder spawn carries no frags');
   assert.ok(player.state.reserve[0] >= 999);
 
   client.conn.errors.length = 0;
@@ -206,9 +208,12 @@ test('the server forces the ladder gun and rejects a loadout change during the m
   assert.equal(player.state.weapons[0], 'p9');
   assert.equal(player.state.weapons[1], 'p9');
   assert.equal(player.state.tacticalCount, 0);
+  assert.equal(player.state.lethalCount, 0);
 
-  client.slot = 1;
+  // Both slots hold the pistol, so asking for slot 1 proves nothing. The knife is the other weapon.
+  client.slot = KNIFE_SLOT;
   h.run(0.3);
+  assert.equal(player.state.slot, 0, 'a gun rung ignores a knife request');
   assert.equal(heldWeaponId(player.state), 'p9');
 });
 
@@ -223,6 +228,55 @@ test('a player on the knife cannot switch back to a gun', () => {
   assert.equal(killer.state.slot, KNIFE_SLOT);
   assert.equal(heldWeaponId(killer.state), 'knife');
   assert.equal(h.match.phase, PHASE.LIVE);
+});
+
+test('a kill that is not the knife does not win the last rung', () => {
+  const h = live();
+  const killer = h.player(h.clients[0]);
+  const victim = h.player(h.clients[1]);
+  for (let i = 0; i < 8; i++) kill(h.match, killer, victim, 'p9');
+  assert.equal(killer.rung, 9);
+  assert.equal(heldWeaponId(killer.state), 'knife');
+  kill(h.match, killer, victim, 'frag');
+  assert.equal(killer.rung, 9);
+  assert.equal(killer.gunWin, false);
+  assert.ok(!h.match.gunWinnerId);
+  h.tick();
+  assert.equal(h.match.phase, PHASE.LIVE, 'the match is still live');
+  const won = kill(h.match, killer, victim, 'knife');
+  assert.equal(won.filter((e) => e.type === 'rung' && e.id === killer.id && e.up === true).length, 0);
+  h.tick();
+  assert.equal(h.match.phase, PHASE.POST);
+  assert.equal(h.match.result.winnerId, killer.id);
+});
+
+test('a suicide or a fall leaves the rung unchanged', () => {
+  const h = live();
+  const a = h.player(h.clients[0]);
+  const b = h.player(h.clients[1]);
+  kill(h.match, a, b, 'p9');
+  assert.equal(a.rung, 2);
+  applyDamage(h.match, a, a.id, 400, 'p9', ZONE.TORSO, a.state.x, a.state.y + 1, a.state.z, a.state.x, a.state.y + 1.6, a.state.z);
+  assert.equal(a.state.alive, false);
+  assert.equal(a.rung, 2, 'a suicide does not promote or demote');
+  kill(h.match, b, a, 'p9');
+  assert.equal(b.rung, 2);
+  applyDamage(h.match, b, 0, 400, 'fall', ZONE.TORSO, b.state.x, b.state.y + 1, b.state.z, b.state.x, b.state.y, b.state.z);
+  assert.equal(b.state.alive, false);
+  assert.equal(b.rung, 2, 'a fall does not promote or demote');
+});
+
+test('a mid-match joiner is armed at rung 1', () => {
+  const h = live();
+  const late = h.join('Late');
+  const player = h.player(late);
+  assert.ok(player, 'the joiner has a body');
+  assert.equal(player.rung, 1);
+  assert.equal(player.state.weapons[0], 'p9');
+  assert.equal(player.state.weapons[1], 'p9');
+  assert.equal(heldWeaponId(player.state), 'p9');
+  assert.equal(player.state.tacticalCount, 0);
+  assert.equal(player.state.lethalCount, 0);
 });
 
 test('a bot climbs the ladder when it is credited with a kill', () => {
