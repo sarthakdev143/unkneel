@@ -16,11 +16,20 @@ function fakeEnv(search = '') {
   const elements = {};
   const urls = [];
   const assigned = [];
+  const scripts = [];
   const env = {
     urls,
+    scripts,
     window: { addEventListener() {}, removeEventListener() {}, innerWidth: 1280, innerHeight: 720 },
     document: {
       hidden: false, pointerLockElement: null, exitPointerLock() {}, addEventListener() {}, removeEventListener() {},
+      createElement: (tagName) => ({ tagName }),
+      head: {
+        appendChild(script) {
+          scripts.push(script);
+          queueMicrotask(() => script.onerror?.());
+        },
+      },
       getElementById: (id) => elements[id] || (elements[id] = element()),
     },
     location: { search, pathname: '/game/', assign: (url) => assigned.push(url) },
@@ -99,6 +108,12 @@ test('boot initialises in order, resizes once, connects once and enters the menu
   assert.equal(h.env.window.__bl.app, h.app);
   assert.equal(h.env.window.__bl.state(), 'menu');
   assert.equal(h.env.window.__bl.ready, false);
+});
+
+test('the app with no portal query inserts no SDK script', async () => {
+  const h = await harness();
+  assert.deepEqual(h.env.scripts, []);
+  h.app.dispose();
 });
 
 test('window.__bl.stats() reports the scope lens\'s draw calls (CONTRACT 9.1, 11.2)', async () => {
@@ -192,10 +207,10 @@ test('leaving mid-match goes to the menu; without a started match onMatchEnd is 
   assert.equal(h.calls.length, 0, 'MATCH_CLOSED is ignored outside a match');
 });
 
-test('practice (an offline session): leaving goes back to the menu page, without the practice query', async () => {
-  const h = await harness({ search: '?offline=1&map=testrange&dummies=5&moving=1' });
+test('practice (an offline session): leaving goes back to the menu page, retaining only the portal query', async () => {
+  const h = await harness({ search: '?offline=1&portal=poki&map=testrange&dummies=5&moving=1' });
   h.emit(EV.UI_LEAVE_ROOM, {});
-  assert.deepEqual(h.env.assigned, ['/game/'], 'the same page without its query');
+  assert.deepEqual(h.env.assigned, ['/game/?portal=poki'], 'practice flags are removed but portal mode is retained');
   // Online, leaving is the session's business: no page load.
   const online = await harness();
   online.emit(EV.UI_LEAVE_ROOM, {});

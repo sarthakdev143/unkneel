@@ -75,18 +75,33 @@ Useful URLs on a running build:
    - the sim time-budget tests.
 8. **Look at your change.** For anything visual, build it and take a screenshot. The repo's `playwright-core` with the system Chrome, run headless with `--use-angle=d3d11 --enable-gpu`, works. Judge the picture yourself before you call it done.
 
-## Current state (2026-11-18)
+## Current state (2026-11-18, evening)
 
 - **`main`:** all gameplay batches are merged:
   - movement, stamina, lean, scopes and crosshairs;
   - knife, per-gun reloads, camos;
   - accounts and progression;
   - the HUD and shell from the earlier passes.
-  - It is live on the owner's PC at :3000.
-- **Branch `ui-lobby`:** NOT merged, on purpose.
-  - What it holds: an in-world lobby and post-match stage (`client/src/game/stage.js`), rewritten lobby and post-match screens, and a redesigned HUD. It is reviewed and passes its tests.
-  - Why not: the owner rejected the look. The bar is a big-studio or AAA feel, and in-engine close-ups of the one soldier model read as cheap.
-  - Do not merge it without the owner's explicit yes.
+  - Also merged:
+    - the CrazyGames / Poki SDK adapter (`client/src/platform/portal.js`, off unless `?portal=`; checklist in `docs/PORTALS.md`);
+    - `npm run public` (a fixed free address through a Cloudflare Worker plus a quick tunnel; see the README).
+  - It runs on the owner's PC at :3000 with `TRUST_PROXY=1 PROXY_HOPS=2`.
+- **UI direction, chosen by the owner:** **cinematic minimal** (concept 2 in `../unkneel-art/ui-concepts/direction-2/`).
+  - Full-bleed AI key-art plates (`client/public/art/*`, `client/public/keyart/*`).
+  - Thin, wide-tracked Barlow titles (weight 200/300, 28 px and up only).
+  - Small tracked caps labels, hairline rules, an accent chevron for the selected item.
+  - No glass panels, no `backdrop-filter`, no filled CTA slabs.
+- **Branches in flight:**
+  - `ui-cinematic` (the home and loading screens in that direction);
+  - `ui-cinematic-panels` (settings, controls, profile and loadout);
+  - `gungame` (Gun Game mode, under review);
+  - `killconfirmed` (from `gungame`);
+  - `touch-gamepad`;
+  - `loadspeed`;
+  - the death-knee and camo-cost bug branch.
+
+  Each is reviewed before it merges.
+- **Branch `ui-lobby`:** superseded by the cinematic direction. Do not merge it.
 - **Owner config, not set yet:**
   - `GOOGLE_CLIENT_ID` and `SESSION_SECRET`;
   - the Buy Me a Coffee URL and `BMC_WEBHOOK_SECRET`;
@@ -95,8 +110,8 @@ Useful URLs on a running build:
 
 ## Backlog, by priority
 
-1. **Launch for free:** host publicly (Cloudflare Tunnel from the owner's PC, a stable link) and harden for production.
-2. **Web game portals (CrazyGames, Poki):** an SDK adapter (ad breaks, gameplay start and stop, loading progress, invite links), off unless `?portal=` is set. Plus a submission checklist and the store art.
+1. **Launch for free:** `npm run public` exists (link: `https://unkneel.sarthak-fathom.workers.dev`); it is live once `cloudflared` is installed on the owner's PC. Next: production hardening.
+2. **Web game portals (CrazyGames, Poki):** the SDK adapter is merged. Left: store covers at 2K (generated in Flow, see `../unkneel-art/store/`), a 15–20 s gameplay preview video, and portal QA.
 3. **More content for retention:** new modes (Gun Game, Kill Confirmed, Domination) and more maps.
 4. **Mobile and touch controls, and gamepad support:** portals get a lot of mobile traffic.
 5. **Bugs:**

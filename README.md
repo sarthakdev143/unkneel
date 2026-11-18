@@ -228,6 +228,24 @@ For a game that is open to strangers, start the server with `TRUST_PROXY=1` (see
 so the limits and kicks apply per player. Either way the invite link's preview (picture and
 title in WhatsApp or Discord) points at the tunnel's `https://` address.
 
+#### A link that never changes, free (Cloudflare Worker + quick tunnel)
+
+A quick tunnel's address changes every time it starts. `npm run public` keeps one fixed address
+instead, `https://unkneel.<your-subdomain>.workers.dev`, with no domain and no cost:
+
+1. Install `cloudflared` (put `cloudflared.exe` in your user folder or on `PATH`, or set
+   `CLOUDFLARED=<path>`).
+2. In `.env` at the repo root: `CLOUDFLARE_API_TOKEN` (an account token with **Workers Scripts:
+   Edit**) and `CLOUDFLARE_ACCOUNT_ID`.
+3. Start the game behind it: `TRUST_PROXY=1 PROXY_HOPS=2 npm run play`, and in a second terminal
+   `npm run public`.
+
+`npm run public` starts a quick tunnel to `localhost:3000` (`PORT` to change), deploys a small
+Worker (`WORKER_NAME`, default `unkneel`) that forwards everything, WebSockets included, to that
+tunnel, and redeploys it whenever the tunnel restarts. While the PC or the server is down the
+link shows "UNKNEEL is restarting". The Worker free plan allows 100,000 requests a day; a
+WebSocket counts once, however long the match.
+
 ### Docker
 
 ```sh
