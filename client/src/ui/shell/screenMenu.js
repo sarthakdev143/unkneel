@@ -20,7 +20,8 @@ import { mountGoogleButton } from './googleButton.js';
 
 const PENDING_MS = 2500;
 /** The menu's key-art plate (client/public). */
-const PLATE_URL = 'art/menu.webp';
+// At the app's base (as keyart.js does), so the dev viewer under /dev/ finds it too.
+const PLATE_URL = `${(import.meta.env && import.meta.env.BASE_URL) || './'}art/menu.webp`;
 /** The 40 Hz screen check (model.refreshCap): frames sampled, when, and how often the hint may repeat. */
 const REFRESH_SAMPLES = 90;
 const REFRESH_DELAY_MS = 6000;

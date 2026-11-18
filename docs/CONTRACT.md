@@ -4811,10 +4811,10 @@ the loading screen (drifting slowly) and the lobby (still, since the lobby's gla
 is under them). It loads on its own and fades in; a screen without it keeps its flat background.
 
 Panels (modal, over the current screen; open one at a time): `loadout` (loadout slot tabs SLOT 1-3 from `slotStates`: slot 2 at level 5, slot 3 at 15, "Sign in to keep" for a guest who reached it; picking an open slot applies `profile.loadouts[slot]` through `UI_SET_LOADOUT`, and an account's changes are saved to the selected slot with `UI_SAVE_LOADOUT`, one save per burst (`slotSaver`, 1200 ms trailing, flushed on a slot switch and when the panel closes: the server allows 6 account writes per 3 s; a change back to the saved copy drops the pending save). Which slot is selected is the shell's `createSlotModel` (one per page): an account's first `PROFILE` on the page (once: a rename does not re-sync; signing out reloads) selects the slot whose saved loadout is the one in use; if none is, `profile.loadouts[0]` is put in use (`UI_SET_LOADOUT`: the server wins over this browser); an empty slot takes the kit in use; nothing is saved into a slot before it is selected this way, so a second device never overwrites slot 1 with its local kit; the camo row in `UNLOCKS` order, each swatch a small picture of that camo's own pattern in its own palette (`camoSwatch.js`: an SVG in the swatch's `--sh-swatch-pattern` layer over its mean colour; the unlock tiles' camo pictures use it too; stock keeps its plain swatch; a locked or held one keeps its dimming and lock badge): owned → `UI_EQUIP {kind: 'camo'}`, locked "Level N", guest-held "sign in to keep"; weapon lists with stat
-bars from `WeaponDef.ui`, presets, tactical choice, live 3D preview through
-`ctx.engine.setPreview` with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings` (tabs Controls, Crosshair, Video, Audio; the Crosshair tab has a live preview, the crosshair code and Scope surround),
+bars from `WeaponDef.ui`, presets, tactical choice, live 3D preview on the panel's own transparent stage
+(`previewStage.js`; the page paints an opaque plate, so a window onto the main canvas would show nothing) with `ctx.weaponModels.buildWeaponModel(id, {lod: 0})`), `settings` (tabs Controls, Crosshair, Video, Audio; the Crosshair tab has a live preview, the crosshair code and Scope surround),
 `controls` (from `ctx.input.getBindings()`), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
-MATCH), `join`, `profile` (menu, lobby, post-match: the player card as its title, tabs CAREER
+MATCH), `join`, `profile` (menu, lobby, post-match: the player card in its header, tabs CAREER
 (`careerRows`, this week's two challenges), UNLOCKS (every unlock by kind as `unlockTile`s; a
 click on an owned camo, card or title emits `UI_EQUIP`), PEEK & FIRE (`createAccessRoutes`
 from `accessRoutes.js`: the `accessLine` status, then `routeRows`: sign in with Google, invite
@@ -4827,6 +4827,11 @@ post-match: four benefit rows, Google's button → `UI_SIGN_IN`, a status line "
 {name}. Your progress is saved."), `unlock` (also in a match: the title is the status, "Peek & fire is locked" or the `accessLine` once
 unlocked, and `createAccessRoutes` without its own status row). The pause menu shows UNLOCK PEEK & FIRE (→ `unlock`) while
 `ctx.game.canLean()` is false (before the lean batch: while `getProfile().access.lean` is false).
+Settings, Controls, Profile and Loadout are full-screen pages (`frame.js`: `dialog({page: true})` and
+`ground()`): a key-art plate (`PANEL_PLATES`, `model.js`) under them, except that over a running match
+(the shell root's `data-ground="match"`, from `panelGround(state)`) Settings, Controls and Profile show
+the match behind a dark scrim; the Loadout plate is opaque everywhere. Pause, join, sign-in and unlock
+are small centred dialogs. Neither uses `backdrop-filter`.
 Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits
 `UI_REQUEST_POINTER_LOCK` when the close came from a click or key press and, while a panel is
@@ -4862,7 +4867,7 @@ Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `RO
 
 Reads: `ctx.game` getters (room, match, result, loadout), `ctx.settings.get`,
 `ctx.net.getStatus/getPing`, `ctx.input.getBindings`, `ctx.app.getState`, `ctx.params` (`room`,
-`nohud`, `autoplay`, `debug`), `ctx.engine.setPreview`, `ctx.weaponModels`. Emits: every `UI_*` except `UI_CHAT_OPEN`. Fully keyboard navigable (Tab /
+`nohud`, `autoplay`, `debug`), `ctx.weaponModels`. Emits: every `UI_*` except `UI_CHAT_OPEN`. Fully keyboard navigable (Tab /
 Shift+Tab / Enter / Esc / arrows in lists), focus ring visible, `UI_SOUND` on hover / click.
 
 ### 9.13 hud — `ctx.hud`

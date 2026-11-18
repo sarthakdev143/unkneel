@@ -2,11 +2,13 @@
 // WeaponDef.ui and a turning 3D preview. Hover or focus inspects a weapon,
 // a click equips it. The loadout only ever changes through UI_SET_LOADOUT.
 //
-// The preview is the engine's (ctx.engine.setPreview draws into a clear window
-// of this panel on the main canvas) wherever nothing else is on screen: menu
-// and lobby. Over a match the HUD sits between the canvas and this panel, so
-// a window onto the canvas would show the crosshair across the weapon: there
-// the panel is opaque and draws the weapon on its own small stage instead.
+// A full-screen page on the armoury plate: the weapons as a numbered list down
+// the left, the inspected weapon large on the right with its numbers on
+// hairlines under it, the camos as a row of small swatches. The plate is
+// opaque everywhere (over a match the HUD must not read through), so the
+// weapon is drawn on the panel's own transparent stage (previewStage.js) and
+// floats on the plate; a window onto the main canvas would only show the
+// plate's hole.
 
 import './loadout.css';
 import { EV } from '../../../../shared/events.js';
@@ -15,9 +17,10 @@ import { LOADOUT_PRESETS, matchPreset, sanitizeLoadout } from '../../../../share
 import { UNLOCKS, CAMO_TINTS } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass } from './dom.js';
 import { button } from './controls.js';
-import { kicker, hint } from './frame.js';
+import { GAME_NAME } from '../../../../shared/constants.js';
+import { kicker, hint, ground } from './frame.js';
 import { weaponGlyph } from './glyphs.js';
-import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, slotSaver, createSlotModel } from './model.js';
+import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, slotSaver, createSlotModel, PANEL_PLATES } from './model.js';
 import { paintCamoSwatch } from './camoSwatch.js';
 
 const CAMOS = UNLOCKS.filter((u) => u.kind === 'camo');
@@ -47,7 +50,6 @@ export function createLoadoutPanel(ctx, shell) {
   let stage = null;
   let stageLoading = false;
   let mounted = false;
-  let viaEngine = false;
   const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const spinRate = () => (reduceMotion && reduceMotion.matches ? 0 : 0.5);
 
@@ -68,7 +70,7 @@ export function createLoadoutPanel(ctx, shell) {
     rows[id] = row;
     return row;
   }
-  const lists = h('aside.sh-loadout__lists.bl-panel.bl-panel--ticks.sh-block', { style: '--sh-i: 1', data: { nav: 'v' }, 'aria-label': 'Weapons' },
+  const lists = h('aside.sh-loadout__lists.sh-block', { style: '--sh-i: 1', data: { nav: 'v' }, 'aria-label': 'Weapons' },
     SLOTS.map(([slot, title, ids]) => h('section.sh-loadout__slot', null, [h('header.sh-loadout__slothead', null, [kicker(title)]), h('div.bl-list', null, ids.map((id) => armRow(slot, id)))])),
   );
   lists.addEventListener('pointerleave', () => inspect(current()[lastSlot], true));
@@ -91,8 +93,8 @@ export function createLoadoutPanel(ctx, shell) {
   const itemDesc = h('p.sh-loadout__desc');
   const itemState = h('span.bl-tag');
   const unavailable = h('div.sh-loadout__unavailable', null, [h('span.bl-label', { text: 'Preview unavailable' }), h('p.sh-note', { text: 'The weapon models did not load. The statistics below are still accurate.' })]);
-  // The window stays clear of text: the engine fits the weapon to the whole rectangle.
-  const viewport = h('div.sh-loadout__viewport.bl-panel.bl-panel--ticks.sh-block', { style: '--sh-i: 2' }, [unavailable]);
+  // The window stays clear of text: the stage fits the weapon to the whole rectangle.
+  const viewport = h('div.sh-loadout__viewport.sh-block', { style: '--sh-i: 2' }, [unavailable]);
   const item = h('header.sh-loadout__item.sh-block', { style: '--sh-i: 2' }, [
     h('div.sh-loadout__title', null, [itemClass, itemName]),
     h('div.sh-loadout__facts', null, [h('div.sh-loadout__tagrow', null, [itemTags, itemState]), itemDesc]),
@@ -109,7 +111,7 @@ export function createLoadoutPanel(ctx, shell) {
   const statBlock = h('div.sh-loadout__stats', null, bars.map((b) => b.el));
   const specs = h('dl.sh-loadout__specs');
   const notes = h('ul.sh-loadout__notes');
-  const data = h('section.sh-loadout__data.bl-panel.sh-block', { style: '--sh-i: 3', 'aria-label': 'Statistics' }, [statBlock, specs, notes]);
+  const data = h('section.sh-loadout__data.sh-block', { style: '--sh-i: 3', 'aria-label': 'Statistics' }, [specs, statBlock, notes]);
 
   function paintSpecs(pairs) {
     specs.replaceChildren(...pairs.map(([label, value]) => h('div.sh-loadout__spec', null, [h('dt', { text: label }), h('dd.sh-num', { text: value })])));
@@ -142,11 +144,6 @@ export function createLoadoutPanel(ctx, shell) {
     modelFor = id;
     const object = modelOf(id);
     setClass(viewport, 'is-empty', !object);
-    if (viaEngine) {
-      ctx.engine.setPreview(object ? { object, element: viewport, spin: spinRate(), fov: 30 } : null);
-      return undefined;
-    }
-    // Over a match, or without an engine preview: the shell's own small stage.
     if (stage) return stage.set(object);
     if (!object || stageLoading) return undefined;
     stageLoading = true;
@@ -254,10 +251,9 @@ export function createLoadoutPanel(ctx, shell) {
     return { u, sw };
   });
   const camoRow = h('div.sh-loadout__camos', { data: { nav: 'h' }, role: 'group', 'aria-label': 'Camo' }, swatches.map((x) => x.sw));
-  const acct = h('div.sh-loadout__acct.sh-block', { style: '--sh-i: 1' }, [
-    h('div.sh-loadout__acctgroup', null, [h('span.bl-label', { text: 'Loadout slot' }), slotRow]),
-    h('div.sh-loadout__acctgroup.sh-loadout__acctgroup--camo', null, [h('span.bl-label', null, ['Camo ', camoName]), camoRow]),
-  ]);
+  // The slots stand under the page title; the camos under the weapon's numbers.
+  const slotGroup = h('div.sh-loadout__slotgroup', null, [h('span.bl-label', { text: 'Loadout slot' }), slotRow]);
+  const camoGroup = h('div.sh-loadout__camogroup.sh-block', { style: '--sh-i: 3' }, [h('span.bl-label', null, ['Camo ', camoName]), camoRow]);
 
   /** Put a slot's saved loadout in use (not a change to save: it is the saved copy). */
   function applySaved(loadout) {
@@ -305,7 +301,7 @@ export function createLoadoutPanel(ctx, shell) {
   // -------------------------------------------------------------- footer ---
   const carried = h('p.sh-loadout__carried', { text: `Always carried: ${EQUIPMENT[LETHAL_ID].name} x ${EQUIPMENT[LETHAL_ID].count}, ${MELEE.name}` });
   const pendingNote = h('p.sh-loadout__pending', { text: 'Applies on your next spawn.' });
-  const done = button('Done', { variant: 'primary', size: 'lg', sound: 'back', onClick: () => shell.closePanel(true) });
+  const done = button('Done', { variant: 'primary', sound: 'back', onClick: () => shell.closePanel(true) });
 
   function paintPresets() {
     const preset = matchPreset(current());
@@ -331,13 +327,12 @@ export function createLoadoutPanel(ctx, shell) {
   }
 
   const el = h('div.sh-modal.sh-loadout', null, [
-    h('div.sh-loadout__shade.sh-block'),
+    ground({ plate: PANEL_PLATES.loadout, always: true, cls: 'sh-loadout__ground' }),
     h('header.sh-loadout__head.sh-block', { style: '--sh-i: 0' }, [
-      h('div.sh-loadout__titles', null, [kicker('Armoury'), h('h2.bl-title', { text: 'Loadout' })]),
+      h('div.sh-loadout__titles', null, [h('div.sh-dialog__brand', { text: GAME_NAME }), h('h2.sh-loadout__heading', { text: 'Loadout' }), slotGroup]),
       h('div.sh-loadout__presetblock', null, [h('div.sh-loadout__presetrow', null, [h('span.bl-label', { text: 'Presets' }), presets]), presetNote]),
     ]),
-    acct,
-    h('div.sh-loadout__body', null, [lists, h('div.sh-loadout__stage', null, [item, viewport, data])]),
+    h('div.sh-loadout__body', null, [lists, h('div.sh-loadout__stage', null, [item, viewport, data, camoGroup])]),
     h('footer.sh-loadout__foot.sh-block', { style: '--sh-i: 4' }, [
       h('div.sh-loadout__footnotes', null, [carried, pendingNote]),
       h('div.sh-loadout__footright', null, [hint('Esc', 'Close'), done]),
@@ -379,11 +374,7 @@ export function createLoadoutPanel(ctx, shell) {
       lastSlot = 'primary';
       // A profile the shell has not synced yet (a test, the viewer): the slot is picked now.
       applySaved(slots.sync(ctx.game?.getProfile?.() || null, current()));
-      const overMatch = !!ctx.app?.isInMatch?.();
-      viaEngine = !overMatch && typeof ctx.engine?.setPreview === 'function';
-      setClass(el, 'sh-loadout--match', overMatch);
-      setClass(viewport, 'is-fallback', !viaEngine);
-      shell.setHole(viaEngine ? viewport : null);
+      setClass(el, 'sh-loadout--match', !!ctx.app?.isInMatch?.());
       paintEquipped();
       paintAccount();
       present(current().primary);
@@ -392,18 +383,16 @@ export function createLoadoutPanel(ctx, shell) {
       mounted = false;
       saver.flush();
       clearTimeout(inspectTimer);
-      shell.setHole(null);
       modelFor = '';
-      if (viaEngine) ctx.engine?.setPreview?.(null);
       stage?.set(null);
       built.clear();
     },
     update(dt) {
-      if (stage && !viaEngine) stage.render(dt, spinRate());
+      if (stage) stage.render(dt, spinRate());
     },
-    /** The match is over: the panel's own stage (and its WebGL context) is not needed until the next one. */
+    /** The match is over: the panel's own stage (and its WebGL context) is not needed until the panel opens again. */
     release() {
-      if (mounted && !viaEngine) return;
+      if (mounted) return;
       stage?.dispose();
       stage = null;
     },

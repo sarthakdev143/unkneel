@@ -10,7 +10,7 @@ import { h, focusEl } from './dom.js';
 import { createSounds } from './sounds.js';
 import { createKeys } from './keys.js';
 import { createToasts } from './toasts.js';
-import { uiScale, ownTeamKey, createSlotModel } from './model.js';
+import { uiScale, ownTeamKey, createSlotModel, panelGround } from './model.js';
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
 import { createLoadingScreen } from './screenLoading.js';
@@ -327,6 +327,8 @@ export function createShell() {
       scrim = h('div.sh-scrim');
       panelHost = h('div.sh-panels');
       root = h('div.sh-root', null, [screenHost, scrim, panelHost]);
+      // What a full-screen panel stands on (frame.js ground): a plate, or the match behind a scrim.
+      root.dataset.ground = panelGround(state());
       overlayRoot = h('div.sh-root.sh-root--overlay');
       ctx.dom.shell.append(root);
       ctx.dom.overlay.append(overlayRoot);
@@ -354,6 +356,7 @@ export function createShell() {
         // The room as it stands now, not only as the last ROOM_STATE said (a screen can come up
         // on a room this shell never heard announced).
         setOwnTeam(p.state === 'menu' ? null : ownTeamKey(ctx.game?.getRoom?.(), ctx.game?.getLocalId?.()));
+        root.dataset.ground = panelGround(p.state);
         showScreen(p.state);
         syncBlur();
       });

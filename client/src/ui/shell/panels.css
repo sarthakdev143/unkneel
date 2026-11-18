@@ -1,5 +1,6 @@
-/* The dialog panels: settings, controls, pause, join; and the disconnected
-   overlay. (The loadout panel has its own sheet.) */
+/* The panels: the Settings and Controls pages, the pause and join dialogs; and the
+   disconnected overlay. (The loadout and profile panels have their own sheets.) Cinematic
+   minimal: rows of tracked capitals between hairlines, the controls on the right, no fills. */
 
 .sh-dialog:focus-visible,
 .sh-lost__box:focus-visible {
@@ -7,49 +8,112 @@
 }
 
 /* ------------------------------------------------------------ settings -- */
+/* The page: the category list down the left (and, on the Crosshair tab, the live preview under
+   it), the rows of the open category in one column on the right. */
+.sh-dialog--settings .sh-dialog__body {
+  display: grid;
+  grid-template-columns: calc(268 * var(--u)) minmax(0, calc(1040 * var(--u)));
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: clamp(calc(32 * var(--u)), 4.2vw, calc(72 * var(--u)));
+  min-height: 0;
+}
+.sh-dialog--settings .bl-tabs {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: start;
+}
+.sh-settings__aside {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  margin-top: clamp(calc(16 * var(--u)), 3.4vh, calc(32 * var(--u)));
+  padding-left: calc(22 * var(--u));
+}
+.sh-settings__aside[hidden] {
+  display: none;
+}
 .sh-settings__body {
-  min-height: calc(340 * var(--u));
-  padding-top: var(--bl-space-2);
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-height: 0;
+  padding: 0 calc(10 * var(--u)) calc(28 * var(--u)) 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* A list that goes on fades out at the bottom instead of being cut mid-row. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28 * var(--u)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28 * var(--u)), transparent);
 }
 .sh-settings__group {
   display: flex;
   flex-direction: column;
+  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
 }
 .sh-settings__group[hidden] {
   display: none;
 }
+/* A row: the label (and its note) on the left, the control on the right, a hairline under it. */
 .sh-settings__row {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) calc(320 * var(--u));
+  grid-template-columns: minmax(0, 1fr) calc(352 * var(--u));
   align-items: center;
-  gap: var(--bl-space-6);
-  min-height: calc(68 * var(--u));
-  padding: var(--bl-space-3) 0;
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
+  gap: calc(32 * var(--u));
+  min-height: clamp(calc(54 * var(--u)), 8.4vh, calc(64 * var(--u)));
+  padding: calc(9 * var(--u)) calc(4 * var(--u)) calc(9 * var(--u)) calc(14 * var(--u));
+  border-bottom: var(--bl-rule) solid var(--bl-color-rule-strong);
+  transition: background-color var(--bl-dur-fast) var(--bl-ease);
 }
-.sh-settings__row:last-child {
-  border-bottom: 0;
+.sh-settings__row:hover {
+  background-color: rgba(255, 255, 255, 0.025);
 }
-.sh-settings__row--wide {
-  grid-template-columns: minmax(0, 1fr) calc(400 * var(--u));
+/* The row being worked on: an accent chevron in the gutter. */
+.sh-settings__row::before {
+  content: '';
+  position: absolute;
+  left: calc(-8 * var(--u));
+  top: 50%;
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  margin-top: calc(-3 * var(--u));
+  border-top: calc(1.5 * var(--u)) solid var(--bl-color-accent);
+  border-right: calc(1.5 * var(--u)) solid var(--bl-color-accent);
+  opacity: 0;
+  transform: translate3d(calc(-6 * var(--u)), 0, 0) rotate(45deg);
+  transition:
+    opacity var(--bl-dur-base) var(--bl-ease),
+    transform var(--bl-dur-slow) var(--bl-ease);
+}
+.sh-settings__row:focus-within::before {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) rotate(45deg);
+}
+.sh-settings__row--wide,
+.sh-settings__row--color,
+.sh-settings__row--grid {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .sh-settings__text {
   display: flex;
   flex-direction: column;
-  gap: calc(3 * var(--u));
+  gap: calc(5 * var(--u));
   min-width: 0;
 }
 .sh-settings__label {
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-lg);
-  letter-spacing: var(--bl-tracking-wide);
-  line-height: 1.15;
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-regular);
+  font-size: calc(15 * var(--u));
+  letter-spacing: 0.2em;
+  line-height: 1.2;
   text-transform: uppercase;
 }
 .sh-settings__note {
-  color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
+  max-width: calc(440 * var(--u));
+  color: var(--bl-color-text-faint);
+  font-size: calc(12.5 * var(--u));
   line-height: 1.4;
 }
 .sh-settings__control {
@@ -57,56 +121,46 @@
   justify-content: flex-end;
   min-width: 0;
 }
-.sh-settings__control > .sh-slider,
-.sh-settings__control > .bl-seg {
+.sh-settings__control > .sh-slider {
   width: 100%;
 }
 .sh-settings__row--stack {
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--bl-space-3);
+  gap: calc(12 * var(--u));
+  padding-top: calc(14 * var(--u));
+  padding-bottom: calc(14 * var(--u));
 }
 .sh-settings__previews {
   flex-wrap: wrap;
   justify-content: flex-start;
-  gap: var(--bl-space-2);
+  gap: calc(8 * var(--u));
 }
 .sh-settings__switch {
   display: inline-flex;
   align-items: center;
-  gap: var(--bl-space-3);
+  gap: calc(14 * var(--u));
   pointer-events: auto;
 }
 .sh-settings__state {
-  min-width: calc(28 * var(--u));
+  min-width: calc(30 * var(--u));
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
+  font-size: calc(12 * var(--u));
+  letter-spacing: 0.2em;
   text-align: right;
   text-transform: uppercase;
 }
-/* The Crosshair tab. The preview row stays at the top of the scroll area while the rows pass under it. */
-.sh-settings__row--sticky {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--bl-color-panel-solid);
-  box-shadow: 0 calc(8 * var(--u)) calc(10 * var(--u)) calc(-6 * var(--u)) rgba(0, 0, 0, 0.55);
-}
-.sh-settings__row--color,
-.sh-settings__row--grid {
-  grid-template-columns: minmax(0, 1fr) calc(440 * var(--u));
-}
-/* Ten styles: two rows of five. */
+/* Ten crosshair styles: two rows of five words. */
 .sh-settings__row--grid .bl-seg {
   grid-auto-flow: row;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(5, max-content);
+  justify-content: end;
+  row-gap: 0;
   height: auto;
 }
 .sh-settings__row--grid .bl-seg__opt {
   min-height: calc(32 * var(--u));
-  padding: 0 var(--bl-space-2);
 }
 .sh-xhair {
   /* The component never sets its own scale: one design px and the 2px line weight, unscaled. */
@@ -116,7 +170,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   box-sizing: border-box;
   min-width: 0;
-  gap: var(--bl-space-2);
+  gap: calc(6 * var(--u));
   width: 100%;
 }
 .sh-code__btn {
@@ -129,13 +183,13 @@
   position: relative;
   height: 112px;
   overflow: hidden;
-  border-radius: var(--bl-radius-1);
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong);
 }
 .sh-xhair__plate--light {
   background: #d8d2c4;
 }
 .sh-xhair__plate--dark {
-  background: #1a1d21;
+  background: #14171b;
 }
 .sh-xhair__plate .bl-xhair {
   position: absolute;
@@ -147,48 +201,76 @@
 .sh-settings__row--stack .sh-settings__control.sh-code {
   flex-direction: column;
   align-items: stretch;
-  gap: var(--bl-space-2);
+  gap: calc(6 * var(--u));
 }
 .sh-code__line {
   display: flex;
   align-items: center;
-  gap: var(--bl-space-3);
+  gap: calc(16 * var(--u));
 }
 .sh-code__line .bl-input {
   flex: 1 1 auto;
   min-width: 0;
   font-family: var(--bl-font-mono);
+  font-size: var(--bl-text-sm);
+  letter-spacing: 0.02em;
 }
 .sh-colorpick {
   display: flex;
   align-items: center;
-  gap: var(--bl-space-3);
-  width: 100%;
+  gap: calc(18 * var(--u));
 }
 .sh-colorpick > .bl-seg {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
 }
-.sh-swatch {
+/* The custom colour: a small square swatch in a hairline frame. */
+.sh-colorpick > .sh-swatch {
   flex: none;
-  width: calc(36 * var(--u));
-  height: calc(36 * var(--u));
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
   padding: 0;
-  border: var(--bl-rule) solid var(--bl-color-rule);
+  border: 0;
+  border-radius: 0;
   background: none;
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-hairline);
   cursor: pointer;
+}
+.sh-colorpick > .sh-swatch::-webkit-color-swatch-wrapper {
+  padding: calc(3 * var(--u));
+}
+.sh-colorpick > .sh-swatch::-webkit-color-swatch {
+  border: 0;
+  border-radius: 0;
 }
 .sh-settings__reset {
   display: flex;
   align-items: center;
-  gap: var(--bl-space-4);
+  gap: calc(14 * var(--u));
+}
+.sh-settings__reset .sh-note {
+  font-size: calc(12 * var(--u));
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-settings__row,
+  .sh-settings__row::before {
+    transition-duration: 1ms;
+  }
 }
 
 /* ------------------------------------------------------------ controls -- */
+/* The page: four columns of actions, each with its key caps on the right. Tight on purpose:
+   the tallest column has eight rows and the page must fit 1366 x 657 without a scrollbar. */
+.sh-dialog--controls .sh-dialog__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
 .sh-keys {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--bl-space-5);
+  gap: clamp(calc(24 * var(--u)), 2.8vw, calc(48 * var(--u)));
   align-items: start;
 }
 .sh-keys__col {
@@ -200,7 +282,7 @@
 .sh-keys__group {
   display: flex;
   flex-direction: column;
-  gap: var(--bl-space-2);
+  gap: calc(10 * var(--u));
 }
 .sh-keys__list {
   display: flex;
@@ -212,9 +294,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--bl-space-3);
-  /* Tight on purpose: the tallest column has eight rows, and the panel must fit 1366 x 657 without a scrollbar. */
-  min-height: calc(31 * var(--u));
-  padding: calc(2 * var(--u)) 0;
+  min-height: clamp(calc(33 * var(--u)), 5.4vh, calc(42 * var(--u)));
+  padding: calc(2 * var(--u)) 0 calc(2 * var(--u)) calc(2 * var(--u));
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-keys__label {
@@ -223,7 +304,10 @@
   min-width: 0;
 }
 .sh-keys__name {
+  color: var(--bl-color-text);
   font-weight: var(--bl-weight-medium);
+  font-size: calc(13.5 * var(--u));
+  letter-spacing: 0.04em;
   line-height: 1.2;
 }
 .sh-keys__note {
@@ -248,24 +332,25 @@
 }
 .sh-keys__remove {
   position: absolute;
-  top: calc(-6 * var(--u));
-  right: calc(-6 * var(--u));
+  top: calc(-7 * var(--u));
+  right: calc(-7 * var(--u));
   width: calc(16 * var(--u));
   height: calc(16 * var(--u));
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--bl-color-fill-active);
-  border: var(--bl-rule) solid var(--bl-color-rule-strong);
+  background: #0b0d10;
+  border: 0;
   border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-hairline);
   color: var(--bl-color-text-dim);
   font-size: var(--bl-text-xs);
   line-height: 1;
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--bl-dur-fast) var(--bl-ease), color var(--bl-dur-fast) var(--bl-ease), border-color var(--bl-dur-fast) var(--bl-ease);
+  transition: opacity var(--bl-dur-fast) var(--bl-ease), color var(--bl-dur-fast) var(--bl-ease);
 }
 .sh-keys__cap:hover .sh-keys__remove,
 .sh-keys__cap:focus-within .sh-keys__remove {
@@ -275,59 +360,58 @@
 .sh-keys__remove:hover,
 .sh-keys__remove:focus-visible {
   color: var(--bl-color-accent);
-  border-color: var(--bl-color-accent);
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-accent);
   outline: none;
 }
 .sh-keys__caps {
   display: flex;
   flex: none;
-  gap: var(--bl-space-1);
+  gap: calc(6 * var(--u));
 }
-/* A rebindable key slot: reads as a keycap, behaves as a button. */
+/* A rebindable key slot: a key cap in a hairline frame that behaves as a button. */
 .sh-keys__slot {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: calc(52 * var(--u));
+  min-width: calc(50 * var(--u));
   height: calc(26 * var(--u));
-  padding: 0 calc(6 * var(--u));
-  background: var(--bl-color-fill-active);
+  padding: 0 calc(7 * var(--u)) 0 calc(8 * var(--u));
+  background: none;
   border: 0;
-  border-radius: var(--bl-radius-1);
-  box-shadow: inset 0 calc(-1 * var(--u)) 0 rgba(0, 0, 0, 0.35);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong);
   color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-sm);
-  letter-spacing: 0.04em;
+  font-size: calc(11.5 * var(--u));
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: border-color var(--bl-dur-fast) var(--bl-ease), background var(--bl-dur-fast) var(--bl-ease), color var(--bl-dur-fast) var(--bl-ease);
+  transition: box-shadow var(--bl-dur-fast) var(--bl-ease), color var(--bl-dur-fast) var(--bl-ease);
 }
 .sh-keys__slot:hover,
 .sh-keys__slot:focus-visible {
-  border-color: var(--bl-color-accent);
+  box-shadow: inset 0 0 0 var(--bl-rule) rgba(255, 255, 255, 0.7);
   outline: none;
 }
 .sh-keys__slot.is-empty {
   color: var(--bl-color-text-faint);
-  border-style: dashed;
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule);
 }
+/* Waiting for a key: the cap takes the accent and its words pulse (opacity only). */
 .sh-keys__slot.is-capturing {
-  background: var(--bl-color-accent);
-  border-color: var(--bl-color-accent);
-  color: var(--bl-color-accent-ink);
+  color: var(--bl-color-accent);
+  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-accent);
   animation: sh-keys-blink 0.9s steps(2, jump-none) infinite;
 }
 @keyframes sh-keys-blink {
   50% {
-    background: var(--bl-color-accent-dim);
-    color: var(--bl-color-text);
+    opacity: 0.45;
   }
 }
 .sh-keys__fixed {
-  min-width: calc(64 * var(--u));
-  opacity: 0.7;
+  min-width: calc(62 * var(--u));
+  opacity: 0.6;
 }
 .sh-keys__status {
   min-height: 1.4em;
@@ -339,17 +423,17 @@
 .sh-pause__info {
   display: flex;
   flex-direction: column;
-  gap: var(--bl-space-2);
-  padding: var(--bl-space-3) 0;
-  border-top: var(--bl-rule) solid var(--bl-color-rule);
+  gap: calc(8 * var(--u));
+  padding: calc(12 * var(--u)) 0 calc(14 * var(--u));
+  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-pause__where {
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.24em;
   line-height: 1.2;
   text-transform: uppercase;
 }
@@ -362,17 +446,17 @@
 .sh-pause__score {
   display: flex;
   align-items: baseline;
-  gap: var(--bl-space-2);
-  font-family: var(--bl-font-display);
+  gap: calc(10 * var(--u));
   text-transform: uppercase;
 }
 .sh-pause__score.is-hidden {
   visibility: hidden;
 }
 .sh-pause__team {
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wider);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.22em;
 }
 .sh-pause__team--alpha {
   color: var(--bl-color-alpha);
@@ -382,29 +466,78 @@
 }
 .sh-pause__points,
 .sh-pause__clock {
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-xl);
+  font-family: var(--bl-font-title);
+  font-weight: var(--bl-weight-light);
+  font-size: calc(28 * var(--u));
+  letter-spacing: 0.04em;
   line-height: 1;
 }
 .sh-pause__clock {
   color: var(--bl-color-text-dim);
-  font-weight: var(--bl-weight-semibold);
 }
 .sh-pause__dash {
   align-self: center;
   width: calc(10 * var(--u));
-  height: calc(2 * var(--u));
-  background: var(--bl-color-rule-strong);
+  height: max(1px, var(--bl-rule));
+  background: var(--bl-color-hairline);
 }
+/* The menu: RESUME framed in the accent, then a column of tracked words that light, with an
+   accent chevron, under the pointer or the focus. */
 .sh-pause__menu {
   display: flex;
   flex-direction: column;
-  gap: var(--bl-space-2);
-  margin-top: var(--bl-space-4);
+  gap: calc(2 * var(--u));
+  margin-top: calc(18 * var(--u));
+}
+.sh-pause__menu > .bl-btn--primary {
+  margin-bottom: calc(10 * var(--u));
 }
 .sh-pause__menu > .bl-rule {
-  margin: var(--bl-space-2) 0;
+  margin: calc(8 * var(--u)) 0;
+}
+.sh-pause__menu > .bl-btn--ghost,
+.sh-pause__menu > .bl-btn--danger {
+  justify-content: flex-start;
+  height: calc(38 * var(--u));
+  padding: 0 0 0 calc(22 * var(--u));
+  box-shadow: none;
+  font-size: calc(13 * var(--u));
+  letter-spacing: 0.24em;
+}
+.sh-pause__menu > .bl-btn--ghost::before,
+.sh-pause__menu > .bl-btn--danger::before {
+  inset: 50% auto auto calc(2 * var(--u));
+  z-index: 0;
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  margin-top: calc(-3 * var(--u));
+  background: none;
+  border-top: calc(1.5 * var(--u)) solid var(--bl-color-accent);
+  border-right: calc(1.5 * var(--u)) solid var(--bl-color-accent);
+  opacity: 0;
+  transform: translate3d(calc(-6 * var(--u)), 0, 0) rotate(45deg);
+  transition:
+    opacity var(--bl-dur-base) var(--bl-ease),
+    transform var(--bl-dur-slow) var(--bl-ease);
+}
+.sh-pause__menu > .bl-btn--danger::before {
+  border-color: var(--bl-color-danger);
+}
+.sh-pause__menu > .bl-btn--ghost:hover:not(:disabled),
+.sh-pause__menu > .bl-btn--ghost:focus-visible,
+.sh-pause__menu > .bl-btn--danger:hover:not(:disabled),
+.sh-pause__menu > .bl-btn--danger:focus-visible {
+  box-shadow: none;
+}
+.sh-pause__menu > .bl-btn--ghost:hover:not(:disabled)::before,
+.sh-pause__menu > .bl-btn--ghost:focus-visible::before,
+.sh-pause__menu > .bl-btn--danger:hover:not(:disabled)::before,
+.sh-pause__menu > .bl-btn--danger:focus-visible::before {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) rotate(45deg);
+}
+.sh-pause__menu > .bl-btn--danger > svg {
+  display: none;
 }
 .sh-dialog--pause .sh-dialog__foot {
   justify-content: flex-start;
@@ -416,23 +549,23 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--bl-space-4);
-  padding: var(--bl-space-3) 0;
-  border-top: var(--bl-rule) solid var(--bl-color-rule);
+  padding: calc(14 * var(--u)) 0;
+  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-join__code {
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-2xl);
-  letter-spacing: 0.24em;
+  margin-right: -0.32em;
+  font-family: var(--bl-font-title);
+  font-weight: var(--bl-weight-light);
+  font-size: calc(36 * var(--u));
+  letter-spacing: 0.32em;
   line-height: 1;
-  margin-right: -0.24em;
 }
 .sh-join__field {
   display: flex;
   flex-direction: column;
-  gap: var(--bl-space-2);
-  margin-top: var(--bl-space-4);
+  gap: calc(4 * var(--u));
+  margin-top: calc(20 * var(--u));
 }
 .sh-join__note {
   min-height: calc(38 * var(--u));
@@ -443,6 +576,8 @@
 }
 
 /* -------------------------------------------------------- disconnected -- */
+/* The same small dialog: a solid dark field with a hairline edge and a thin title, the mark a
+   thin ring in the danger colour. */
 .sh-lost {
   display: flex;
   align-items: center;
@@ -453,46 +588,72 @@
 .sh-lost__shade {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--bl-color-bg) 84%, transparent);
+  background: color-mix(in srgb, var(--bl-color-bg) 86%, transparent);
 }
 .sh-lost .sh-lost__box {
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--bl-space-5) var(--bl-space-5);
-  width: min(100%, calc(560 * var(--u)));
-  padding: var(--bl-space-6);
+  width: min(100%, calc(580 * var(--u)));
+  padding: calc(32 * var(--u));
+  background: rgba(8, 10, 13, 0.94);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 0;
+  box-shadow:
+    inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong),
+    0 calc(30 * var(--u)) calc(90 * var(--u)) rgba(0, 0, 0, 0.6);
+}
+.sh-root .sh-lost .sh-lost__box.bl-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(56 * var(--u));
+  height: max(1px, var(--bl-rule));
+  background: var(--bl-color-danger);
+  opacity: 0.85;
 }
 .sh-lost__mark {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: calc(56 * var(--u));
-  height: calc(56 * var(--u));
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
   border-radius: 50%;
-  background: color-mix(in srgb, var(--bl-color-danger) 14%, transparent);
+  box-shadow: inset 0 0 0 var(--bl-rule) color-mix(in srgb, var(--bl-color-danger) 55%, transparent);
   color: var(--bl-color-danger);
 }
 .sh-lost__mark > svg {
-  width: calc(26 * var(--u));
-  height: calc(26 * var(--u));
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
 }
 .sh-lost__copy {
   display: flex;
   flex-direction: column;
-  gap: var(--bl-space-2);
+  gap: calc(10 * var(--u));
+}
+.sh-lost .sh-lost__copy .bl-title {
+  margin: 0 -0.16em 0 calc(-2 * var(--u));
+  font-family: var(--bl-font-title);
+  font-weight: var(--bl-weight-thin);
+  font-size: calc(36 * var(--u));
+  letter-spacing: 0.16em;
+  line-height: 1.05;
 }
 .sh-lost__detail {
-  margin-top: var(--bl-space-2);
+  margin: calc(4 * var(--u)) 0 0;
   color: var(--bl-color-text-dim);
-  line-height: 1.5;
+  font-size: var(--bl-text-sm);
+  line-height: 1.55;
 }
 .sh-lost__actions {
   grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
   gap: var(--bl-space-3);
-  padding-top: var(--bl-space-4);
+  padding-top: calc(18 * var(--u));
   border-top: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-lost__actions .bl-btn.is-hidden {

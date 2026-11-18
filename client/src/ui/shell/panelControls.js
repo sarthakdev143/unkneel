@@ -25,7 +25,7 @@ const COLUMNS = [
 export function createControlsPanel(ctx, shell) {
   const columns = h('div.sh-keys');
   const status = h('p.sh-note.sh-keys__status', { 'aria-live': 'polite' });
-  const done = button('Done', { variant: 'primary', sound: 'back', onClick: () => shell.closePanel(true) });
+  const done = button('Done', { variant: 'primary', kbd: 'Esc', sound: 'back', onClick: () => shell.closePanel(true) });
   const reset = button('Reset to defaults', { variant: 'ghost', icon: 'reload', sound: 'click', onClick: () => {
     stopCapture();
     ctx.input?.resetBindings?.();
@@ -37,7 +37,7 @@ export function createControlsPanel(ctx, shell) {
     kicker: 'Settings',
     title: 'Controls',
     sub: 'Click a key to change it, then press the new key, mouse button or wheel (Backspace clears it). Hover a key and press × to remove it.',
-    width: 1180,
+    page: true,
     body: [columns, status],
     foot: [reset, done],
     onClose: () => shell.closePanel(true),

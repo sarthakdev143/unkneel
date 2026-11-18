@@ -9,7 +9,7 @@ import { EV } from '../../../../shared/events.js';
 import { UNLOCKS, UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass } from './dom.js';
 import { button, tabs } from './controls.js';
-import { dialog, kicker } from './frame.js';
+import { dialog, kicker, hint } from './frame.js';
 import { careerRows, unlockState, inviteView, inviteTarget, shareLinks } from './model.js';
 import { playerCard, challengeCard, unlockTile } from './progressKit.js';
 import { createAccessRoutes } from './accessRoutes.js';
@@ -100,7 +100,7 @@ export function createProfilePanel(ctx, shell) {
 
   // ---------------------------------------------------------------- frame ---
   const pages = { career, unlocks, access, invite };
-  const tabBar = tabs({ label: 'Profile sections', items: TABS, value: 'career', onChange: (id) => showPage(id) });
+  const tabBar = tabs({ label: 'Profile sections', items: TABS, value: 'career', vertical: true, onChange: (id) => showPage(id) });
   const signOut = button('Sign out', { variant: 'ghost', icon: 'exit', sound: 'back', onClick: () => emit(EV.UI_SIGN_OUT, {}) });
   const signIn = button('Sign in', { variant: 'primary', icon: 'user', onClick: () => shell.openPanel('signin') });
   const footNote = h('span.sh-prof__foot');
@@ -108,15 +108,15 @@ export function createProfilePanel(ctx, shell) {
     name: 'profile',
     kicker: 'Operator',
     title: 'Profile',
-    width: 780,
+    page: true,
     body: [h('div.sh-prof', null, [tabBar.el, h('div.sh-prof__pages', null, Object.values(pages))])],
-    foot: [signIn, signOut],
+    foot: [signIn, signOut, hint('Esc', 'Back')],
     footNote,
     onClose: () => shell.closePanel(true),
   });
 
-  // The player card is the dialog's title (the name is on it); the dialog keeps its accessible name.
-  view.box.querySelector('.sh-dialog__titles')?.replaceWith(card.el);
+  // The player card stands in the page's header, across from the title (the name is on it).
+  view.head.insertBefore(card.el, view.close);
 
   function showPage(id) {
     for (const [key, page] of Object.entries(pages)) setClass(page, 'is-hidden', key !== id);

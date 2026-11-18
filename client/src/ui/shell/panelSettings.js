@@ -181,8 +181,9 @@ export function createSettingsPanel(ctx, shell) {
       ]);
     }
     if (row.type === 'xhair-preview') {
-      // Not a setting: the live crosshair, kept in view at the top of the tab while the rows scroll.
-      return h('div.sh-settings__row.sh-settings__row--sticky', null, [textBlock(row), h('div.sh-settings__control', null, [preview.el])]);
+      // Not a setting: the live crosshair. It stands under the category list (the aside), in
+      // view while the tab's rows scroll.
+      return null;
     }
     if (row.type === 'code') return codeRow(row);
     if (row.type === 'color') {
@@ -218,13 +219,22 @@ export function createSettingsPanel(ctx, shell) {
     ]);
   }
 
-  for (const tab of TABS) groups[tab.id] = h('div.sh-settings__group', { role: 'tabpanel', 'aria-label': tab.label, hidden: tab.id !== 'controls', data: { nav: 'v' } }, ROWS[tab.id].map(buildRow));
+  for (const tab of TABS) groups[tab.id] = h('div.sh-settings__group', { role: 'tabpanel', 'aria-label': tab.label, hidden: tab.id !== 'controls', data: { nav: 'v' } }, ROWS[tab.id].map(buildRow).filter(Boolean));
+  // The Crosshair tab's live preview, under the category list: always in view beside its rows.
+  const previewRow = ROWS.crosshair.find((row) => row.type === 'xhair-preview');
+  const aside = h('aside.sh-settings__aside', { hidden: true, 'aria-label': previewRow.label }, [
+    h('span.sh-settings__label', { text: previewRow.label }),
+    preview.el,
+    h('span.sh-settings__note', { text: SETTING_NOTES[previewRow.key] || '' }),
+  ]);
   const strip = tabs({
     items: TABS,
     value: 'controls',
+    vertical: true,
     label: 'Settings sections',
     onChange: (id) => {
       for (const tab of TABS) groups[tab.id].hidden = tab.id !== id;
+      aside.hidden = id !== 'crosshair';
     },
   });
 
@@ -266,10 +276,10 @@ export function createSettingsPanel(ctx, shell) {
     name: 'settings',
     kicker: 'Options',
     title: 'Settings',
-    width: 820,
-    body: [strip.el, h('div.sh-settings__body', null, TABS.map((tab) => groups[tab.id]))],
+    page: true,
+    body: [strip.el, aside, h('div.sh-settings__body', null, TABS.map((tab) => groups[tab.id]))],
     footNote: h('div.sh-settings__reset', null, [reset, h('span.sh-note.sh-note--faint', { text: 'Keeps your callsign and loadout.' })]),
-    foot: [button('Done', { variant: 'primary', sound: 'back', onClick: () => shell.closePanel(true) })],
+    foot: [button('Done', { variant: 'primary', kbd: 'Esc', sound: 'back', onClick: () => shell.closePanel(true) })],
     onClose: () => shell.closePanel(true),
   });
 

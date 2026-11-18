@@ -74,7 +74,7 @@
   pointer-events: auto;
 }
 /* A view fades block by block, never as a whole: an ancestor with opacity
-   below 1 would switch off the backdrop blur of the panels inside it. */
+   below 1 would switch off the backdrop blur of the panels inside it (the lobby's). */
 .sh-block {
   transition:
     opacity var(--bl-dur-base) var(--bl-ease),
@@ -95,35 +95,72 @@
 }
 
 /* -------------------------------------------------------------- dialog -- */
+/* A small dialog (pause, join, sign-in, unlock, confirms): centred, a solid dark field with a
+   hairline edge, the kicker over a thin large title. No glass and no rounded corners. */
 .sh-modal .sh-dialog {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: min(100%, calc(var(--sh-dialog-w, 560) * var(--u)));
   max-height: 100%;
   padding: 0;
+  color: var(--bl-color-text);
+  background: rgba(8, 10, 13, 0.94);
+  box-shadow:
+    inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong),
+    0 calc(30 * var(--u)) calc(90 * var(--u)) rgba(0, 0, 0, 0.6);
+  pointer-events: auto;
+}
+/* One warm stroke along the top edge, from the left: the only accent on a dialog. */
+.sh-modal .sh-dialog:not(.sh-dialog--page)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(56 * var(--u));
+  height: max(1px, var(--bl-rule));
+  background: var(--bl-color-accent);
+  opacity: 0.85;
 }
 .sh-dialog__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--bl-space-5);
-  padding: var(--bl-panel-pad) var(--bl-panel-pad) var(--bl-space-4);
+  padding: calc(30 * var(--u)) calc(32 * var(--u)) calc(20 * var(--u));
 }
 .sh-dialog__titles {
   display: flex;
   flex-direction: column;
-  gap: var(--bl-space-2);
+  gap: calc(10 * var(--u));
   min-width: 0;
+}
+.sh-modal .sh-dialog__title {
+  margin: 0 -0.16em 0 calc(-2 * var(--u));
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-title);
+  font-weight: var(--bl-weight-thin);
+  font-size: calc(40 * var(--u));
+  letter-spacing: 0.16em;
+  line-height: 1.02;
+  text-transform: uppercase;
 }
 .sh-dialog__sub {
   max-width: calc(520 * var(--u));
+  margin: 0;
   color: var(--bl-color-text-dim);
   font-size: var(--bl-text-sm);
+  line-height: 1.5;
+}
+.sh-dialog__close.bl-btn {
+  flex: none;
+  margin: calc(-6 * var(--u)) calc(-10 * var(--u)) 0 0;
+  color: var(--bl-color-text-faint);
 }
 .sh-dialog__body {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 0 var(--bl-panel-pad);
+  padding: 0 calc(32 * var(--u));
   overflow-y: auto;
 }
 .sh-dialog__foot {
@@ -132,7 +169,7 @@
   justify-content: space-between;
   gap: var(--bl-space-4);
   margin-top: var(--bl-space-5);
-  padding: var(--bl-space-4) var(--bl-panel-pad);
+  padding: calc(18 * var(--u)) calc(32 * var(--u)) calc(22 * var(--u));
   border-top: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-dialog__actions {
@@ -140,6 +177,154 @@
   align-items: center;
   gap: var(--bl-space-3);
   margin-left: auto;
+}
+
+/* ---------------------------------------------------------------- page -- */
+/* A full-screen page (settings, controls, profile): on its own ground, the game's name over a
+   large thin title at the top left, the body under it, key hints along the foot. Laid out for a
+   laptop browser (1366 x 657 at --sh-k 1) with the same margins as the home screen. */
+.sh-modal--page {
+  display: block;
+  padding: 0;
+}
+.sh-modal .sh-dialog--page {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: auto;
+  max-height: none;
+  padding: clamp(calc(20 * var(--u)), 5.5vh, calc(52 * var(--u))) clamp(calc(32 * var(--u)), 5vw, calc(80 * var(--u))) 0;
+  background: none;
+  box-shadow: none;
+}
+.sh-dialog--page .sh-dialog__head {
+  align-items: flex-start;
+  padding: 0 0 clamp(calc(18 * var(--u)), 4.2vh, calc(40 * var(--u)));
+}
+.sh-dialog--page .sh-dialog__titles {
+  gap: calc(12 * var(--u));
+}
+.sh-dialog__brand {
+  padding-left: calc(3 * var(--u));
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(13 * var(--u));
+  letter-spacing: 0.34em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.sh-modal .sh-dialog--page .sh-dialog__title {
+  margin-left: calc(-3 * var(--u));
+  font-size: clamp(calc(46 * var(--u)), 8.6vh, calc(66 * var(--u)));
+  letter-spacing: 0.2em;
+  line-height: 1;
+}
+.sh-dialog--page .sh-dialog__sub {
+  max-width: calc(620 * var(--u));
+  padding-left: calc(3 * var(--u));
+}
+.sh-dialog--page .sh-dialog__close.bl-btn {
+  margin: 0 calc(-8 * var(--u)) 0 0;
+}
+.sh-dialog--page .sh-dialog__body {
+  padding: 0;
+  overflow: visible;
+}
+.sh-dialog--page .sh-dialog__foot {
+  margin-top: 0;
+  padding: calc(14 * var(--u)) 0 calc(20 * var(--u));
+}
+/* The foot of a page is key hints: its buttons lose their frame and read as `[KEY] LABEL`. */
+.sh-dialog--page .sh-dialog__foot .bl-btn {
+  height: calc(32 * var(--u));
+  padding: 0 calc(4 * var(--u));
+  box-shadow: none;
+  color: var(--bl-color-text-dim);
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.22em;
+}
+.sh-dialog--page .sh-dialog__foot .bl-btn::before {
+  content: none;
+}
+.sh-dialog--page .sh-dialog__foot .bl-btn:hover:not(:disabled),
+.sh-dialog--page .sh-dialog__foot .bl-btn:focus-visible {
+  color: var(--bl-color-text);
+  box-shadow: none;
+}
+/* Keyboard focus on a hint: a hairline under it, not a frame. */
+.sh-dialog--page .sh-dialog__foot .bl-btn:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-decoration-thickness: max(1px, var(--bl-rule));
+  text-underline-offset: calc(6 * var(--u));
+}
+.sh-dialog--page .sh-dialog__foot .bl-btn--primary {
+  color: var(--bl-color-text);
+}
+.sh-dialog--page .sh-dialog__foot .bl-btn--danger {
+  color: var(--bl-color-danger);
+}
+.sh-dialog--page .sh-dialog__actions {
+  gap: calc(28 * var(--u));
+}
+/* A key on a button reads first, in brackets: [ESC] DONE. */
+.sh-modal .bl-btn > .bl-kbd {
+  order: -1;
+}
+
+/* -------------------------------------------------------------- ground -- */
+/* What a page stands on (frame.js ground): a plate fading in once it has loaded, under a shade
+   that is darkest where the type sits. */
+.sh-ground {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #06080b;
+  pointer-events: auto;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.sh-ground__plate {
+  position: absolute;
+  inset: -2%;
+  background: center / cover no-repeat;
+  opacity: 0;
+  transition: opacity 600ms var(--bl-ease);
+}
+.sh-ground__plate.is-ready {
+  opacity: 1;
+}
+.sh-ground__shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(4, 6, 9, 0.72) 0%, rgba(4, 6, 9, 0.38) 34%, rgba(4, 6, 9, 0.08) 62%, transparent 80%),
+    linear-gradient(0deg, rgba(4, 6, 9, 0.7) 0%, transparent calc(140 * var(--u))),
+    linear-gradient(180deg, rgba(4, 6, 9, 0.5) 0%, transparent calc(200 * var(--u)));
+}
+/* Over a running match the match itself is the ground: the engine blurs it, this darkens it
+   enough that the HUD under the shell does not read through the page. */
+.sh-root[data-ground='match'] .sh-ground:not(.sh-ground--always) {
+  background: rgba(4, 6, 9, 0.86);
+}
+.sh-root[data-ground='match'] .sh-ground:not(.sh-ground--always) .sh-ground__plate {
+  display: none;
+}
+.sh-root[data-ground='match'] .sh-ground:not(.sh-ground--always) .sh-ground__shade {
+  background:
+    linear-gradient(90deg, rgba(4, 6, 9, 0.7) 0%, rgba(4, 6, 9, 0.3) 45%, transparent 75%),
+    linear-gradient(0deg, rgba(4, 6, 9, 0.6) 0%, transparent calc(140 * var(--u)));
+}
+/* The ground fades with its page; from one page straight to another it is there at once, so
+   the screen underneath never shows between them. */
+.sh-modal.is-entering .sh-ground,
+.sh-modal.is-leaving .sh-ground {
+  opacity: 0;
+}
+.sh-modal--page.is-leaving ~ .sh-modal .sh-ground,
+.sh-modal.sh-loadout.is-leaving ~ .sh-modal .sh-ground {
+  transition: none;
 }
 
 /* ------------------------------------------------------------- helpers -- */
@@ -158,10 +343,10 @@
   align-items: center;
   gap: var(--bl-space-2);
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-xs);
-  letter-spacing: 0.14em;
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.28em;
   line-height: 1.2;
   text-transform: uppercase;
   white-space: nowrap;
@@ -182,17 +367,36 @@
   align-items: center;
   gap: var(--bl-space-4);
 }
+/* A key hint, `[KEY] LABEL`: the key in brackets, the label in faint tracked capitals. */
 .sh-hint {
   display: inline-flex;
   align-items: center;
-  gap: var(--bl-space-2);
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
+  gap: calc(6 * var(--u));
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.2em;
   text-transform: uppercase;
   white-space: nowrap;
+}
+.sh-hint .bl-kbd,
+.sh-modal .bl-btn > .bl-kbd {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  box-shadow: none;
+  color: var(--bl-color-text-dim);
+  font: inherit;
+  letter-spacing: 0.12em;
+}
+.sh-hint .bl-kbd::before,
+.sh-modal .bl-btn > .bl-kbd::before {
+  content: '[';
+}
+.sh-hint .bl-kbd::after,
+.sh-modal .bl-btn > .bl-kbd::after {
+  content: ']';
 }
 .sh-slider {
   display: grid;
@@ -201,12 +405,12 @@
   gap: var(--bl-space-4);
 }
 .sh-slider__value {
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-lg);
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-medium);
+  font-size: calc(15 * var(--u));
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   line-height: 1;
   text-align: right;
 }
@@ -227,10 +431,10 @@
 }
 .sh-toast__kind {
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-xs);
-  letter-spacing: var(--bl-tracking-wider);
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.24em;
   line-height: 1.2;
   text-transform: uppercase;
 }

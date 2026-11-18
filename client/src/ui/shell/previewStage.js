@@ -1,9 +1,9 @@
-// The loadout panel's own stage, used where ctx.engine.setPreview cannot be:
-// over a match (the HUD lies between the main canvas and the panel), when the
-// engine failed to start, and in the asset viewer, whose stage has no
-// preview. One object turning slowly on a small studio stage in its own
-// canvas; lighting and framing follow the engine's preview so the two are
-// interchangeable. Loaded lazily: three.js stays out of the shell's own chunk.
+// The loadout panel's own stage. The panel paints an opaque key-art plate
+// everywhere (and over a match the HUD lies between the main canvas and the
+// panel), so a window onto the main canvas (ctx.engine.setPreview) would show
+// nothing: the weapon turns slowly in this transparent canvas instead, floating
+// on the plate. Lighting and framing follow the engine's preview. Loaded
+// lazily: three.js stays out of the shell's own chunk.
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';

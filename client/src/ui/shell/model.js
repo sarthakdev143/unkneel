@@ -8,6 +8,24 @@ import { sanitizeName } from '../../../../shared/protocol.js';
 import { sanitizeLoadout, loadoutsEqual } from '../../../../shared/loadouts.js';
 
 /**
+ * What a full-screen panel stands on: a running match (preround, live) stays behind a dark
+ * scrim, under the engine's own blur; every other screen is covered by a key-art plate.
+ * @param {string|null|undefined} state the app state
+ * @returns {'match'|'plate'}
+ */
+export function panelGround(state) {
+  return state === 'preround' || state === 'live' ? 'match' : 'plate';
+}
+
+/** The plates the full-screen panels paint (paths under client/public, relative to the app's base). */
+export const PANEL_PLATES = Object.freeze({
+  /** Settings, Controls and Profile: the menu art, blurred and darkened into the image itself. */
+  settings: 'art/settings.webp',
+  /** Loadout: the armoury. */
+  loadout: 'art/loadout.webp',
+});
+
+/**
  * UI scale for a viewport: 1 up to the 1440 x 960 design canvas, then
  * proportional to the smaller axis ratio, capped at 3 (CONTRACT 10.2: 1280 x 720 up to 4K).
  * @param {number} width @param {number} height CSS px
