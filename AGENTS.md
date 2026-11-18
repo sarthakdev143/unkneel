@@ -75,49 +75,51 @@ Useful URLs on a running build:
    - the sim time-budget tests.
 8. **Look at your change.** For anything visual, build it and take a screenshot. The repo's `playwright-core` with the system Chrome, run headless with `--use-angle=d3d11 --enable-gpu`, works. Judge the picture yourself before you call it done.
 
-## Current state (2026-11-18, evening)
+## Current state (2026-11-18, night)
 
-- **`main`:** all gameplay batches are merged:
-  - movement, stamina, lean, scopes and crosshairs;
-  - knife, per-gun reloads, camos;
-  - accounts and progression;
-  - the HUD and shell from the earlier passes.
-  - Also merged:
-    - the CrazyGames / Poki SDK adapter (`client/src/platform/portal.js`, off unless `?portal=`; checklist in `docs/PORTALS.md`);
-    - `npm run public` (a fixed free address through a Cloudflare Worker plus a quick tunnel; see the README).
-  - It runs on the owner's PC at :3000 with `TRUST_PROXY=1 PROXY_HOPS=2`.
+- **`main`:** everything below is merged after review (usually 2–4 review rounds) and is live on the owner's PC at :3000 and at **https://unkneel.pages.dev** (also unkneel.sarthak-fathom.workers.dev).
+  - Gameplay: movement, stamina, lean, scopes, crosshairs, the knife, per-gun reloads, camos, accounts and progression.
+  - Modes: TDM, FFA, **Gun Game** and **Kill Confirmed** (`server/modes/*`; PROTOCOL 9).
+  - Maps: Drydock, Sandhaven, **Railyard** (a dusk freight yard) and Test Range.
+  - **Touch controls and gamepad** (`client/src/input/*`). The last-used device decides pointer lock.
+  - **Load speed:**
+    - precompressed brotli and gzip siblings at build (`server/precompress.js`);
+    - immutable caching for hashed assets;
+    - a build-size budget test.
+  - **Portals:** the CrazyGames and Poki adapter (`client/src/platform/portal.js`, off unless `?portal=`; checklist in `docs/PORTALS.md`).
+  - **Hosting:** `npm run public` (a Cloudflare Worker at a fixed address, plus a quick tunnel to the PC).
+    - Pages come through the Worker. The game's WebSocket goes straight to the tunnel through `<meta name="unkneel-server">` (`client/src/net/endpoint.js`).
+    - A watchdog restarts a tunnel that stops answering.
+    - The server runs with `TRUST_PROXY=1 PROXY_HOPS=2`.
 - **UI direction, chosen by the owner:** **cinematic minimal** (concept 2 in `../unkneel-art/ui-concepts/direction-2/`).
   - Full-bleed AI key-art plates (`client/public/art/*`, `client/public/keyart/*`).
   - Thin, wide-tracked Barlow titles (weight 200/300, 28 px and up only).
   - Small tracked caps labels, hairline rules, an accent chevron for the selected item.
   - No glass panels, no `backdrop-filter`, no filled CTA slabs.
-- **Branches in flight:**
-  - `ui-cinematic` (the home and loading screens in that direction);
-  - `ui-cinematic-panels` (settings, controls, profile and loadout);
-  - `gungame` (Gun Game mode, under review);
-  - `killconfirmed` (from `gungame`);
-  - `touch-gamepad`;
-  - `loadspeed`;
-  - the death-knee and camo-cost bug branch.
-
-  Each is reviewed before it merges.
+- **Branch `ui-cinematic`:** every screen rebuilt in that direction: home, loading, settings, controls, profile, loadout, the dialogs, lobby, post-match and HUD.
+  - It is reviewed, merged with the current main, and its tests pass.
+  - It waits only for the **owner's approval** before it merges to main. The owner previews it at :3100.
 - **Branch `ui-lobby`:** superseded by the cinematic direction. Do not merge it.
 - **Owner config, not set yet:**
   - `GOOGLE_CLIENT_ID` and `SESSION_SECRET`;
   - the Buy Me a Coffee URL and `BMC_WEBHOOK_SECRET`;
   - an ad network.
   - Cloudflare credentials are in `.env`. Never print or commit them.
+- **Line endings:** the repo is LF. Never write files through Python's text mode on Windows, which converts to CRLF and breaks the contract tests. Use Node or your edit tools.
 
 ## Backlog, by priority
 
-1. **Launch for free:** `npm run public` exists (link: `https://unkneel.sarthak-fathom.workers.dev`); it is live once `cloudflared` is installed on the owner's PC. Next: production hardening.
-2. **Web game portals (CrazyGames, Poki):** the SDK adapter is merged. Left: store covers at 2K (generated in Flow, see `../unkneel-art/store/`), a 15–20 s gameplay preview video, and portal QA.
-3. **More content for retention:** new modes (Gun Game, Kill Confirmed, Domination) and more maps.
-4. **Mobile and touch controls, and gamepad support:** portals get a lot of mobile traffic.
-5. **Bugs:**
-   - a death-fall knee flips in one frame after the blend (leg IK in `client/src/models/character/death.js`);
+1. **Ship `ui-cinematic`** once the owner approves.
+   - Then generate a Railyard loading plate in the same Flow style as the other three, since `keyart/railyard.webp` is an engine render.
+   - Generate an empty-armoury loadout plate too.
+2. **Submit to the web game portals** (CrazyGames, Poki): `docs/PORTALS.md`.
+   - Store covers: generated in Flow (`../unkneel-art/store/`); download the 2K versions.
+   - A 15–20 s gameplay preview video (record on the owner's PC; headless capture is too choppy).
+   - Portal QA with `?portal=`.
+3. **Production hardening** of the self-hosted server: monitoring, backups of `data/`, rate limits under real load.
+4. **More content:** Domination; more maps; weekly challenges and leaderboards.
+5. **Bugs and polish:**
    - the Bravo olive webbing tint needs a fabric mask;
-   - a corpse can lie near the podium;
-   - the stage focus and light fade bleeds into the preround (ui-lobby branch);
-   - a camo costs about +2 ms on low.
-6. **The UI and art direction:** the owner wants a AAA feel across every screen. Key art prompts for Google Flow and Imagen are in `../unkneel-art/ART-PROMPTS.md`.
+   - Railyard's engine-house lane gets about 12–19% of bot time (target 20%+);
+   - the knee fix's weak-pole guard has no failing test;
+   - skipping world rendering behind opaque shell screens would save power on weak GPUs.

@@ -2,7 +2,16 @@
 // the Worker it deploys, the .env it reads). The network side is exercised by hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTunnelUrl, workerSource, parseEnv, createWatchdog } from '../tools/public-link.mjs';
+import { parseTunnelUrl, workerSource, parseEnv, createWatchdog, pagesDeployForm } from '../tools/public-link.mjs';
+
+test('the Pages deployment is the same forwarding code as the Worker, with no static files', async () => {
+  const origin = 'https://brave-otter-nine.trycloudflare.com';
+  const form = pagesDeployForm(origin);
+  assert.equal(form.get('manifest'), '{}', 'every request goes to _worker.js');
+  assert.equal(form.get('branch'), 'main', 'the production branch, so unkneel.pages.dev serves it');
+  assert.equal(await form.get('_worker.js').text(), workerSource(origin));
+  assert.throws(() => pagesDeployForm('https://evil.example.com'), /not a quick tunnel address/);
+});
 
 test('the watchdog restarts a tunnel only after several failed checks in a row', () => {
   const dog = createWatchdog(3);
