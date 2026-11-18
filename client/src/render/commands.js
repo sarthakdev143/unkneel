@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 
 /**
  * @param {any} ctx
- * @param {{engine: any, fx: any, lights: any, shadowRig: any, getPost: () => any, getSky: () => any, getGpu: () => string, getLook: () => any, getGovernor: () => any, getGpuTimer?: () => any, pinPixelRatio?: (ratio: number) => number}} parts
+ * @param {{engine: any, fx: any, lights: any, shadowRig: any, getPost: () => any, getSky: () => any, getGpu: () => string, getLook: () => any, getGovernor: () => any, getGpuTimer?: () => any, pinPixelRatio?: (ratio: number) => number, tuneDetail?: (key?: string, value?: any) => any}} parts
  */
 export function registerEngineCommands(ctx, parts) {
   const register = ctx?.debug?.registerCommand;
@@ -101,6 +101,9 @@ export function registerEngineCommands(ctx, parts) {
 
   // engine.scale <ratio> | off -> pin the pixel ratio (benchmarks: render scale without resizing the window)
   register('engine.scale', (ratio) => parts.pinPixelRatio?.(ratio === 'off' ? 0 : ratio) ?? null);
+
+  // engine.tune <key> <value> | <key> | (nothing) -> override / clear one switch of the preset's engine detail (A/B checks)
+  register('engine.tune', (key, value) => parts.tuneDetail?.(key, value) ?? null);
 
   register('engine.quality', (preset) => {
     if (preset !== undefined) engine.setQuality(String(preset));

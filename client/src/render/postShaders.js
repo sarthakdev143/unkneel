@@ -284,14 +284,20 @@ vec3 toSrgb( vec3 c ) {
 vec3 squash( vec3 c ) { return c / ( 1.0 + luma( c ) * uExposure ); }
 vec3 expand( vec3 c ) { return c / max( 1.0 - luma( c ) * uExposure, 1e-3 ); }
 float edgeLuma( vec3 squashed ) { return sqrt( luma( squashed ) * uExposure ); }
+// edgeLuma( squash( c ) ) in scalars: squash scales every channel by one factor, so the luma of
+// the squashed colour is the squashed luma (the same value, without a vector divide per tap).
+float tapLuma( vec2 uv ) {
+  float l = luma( fetch( uv ) ) * uExposure;
+  return sqrt( l / ( 1.0 + l ) );
+}
 vec3 antialias( vec2 uv, out vec3 centre ) {
   centre = fetch( uv );
-  vec3 m = squash( centre );
-  float lNW = edgeLuma( squash( fetch( uv + vec2( - 1.0, - 1.0 ) * uTexel ) ) );
-  float lNE = edgeLuma( squash( fetch( uv + vec2( 1.0, - 1.0 ) * uTexel ) ) );
-  float lSW = edgeLuma( squash( fetch( uv + vec2( - 1.0, 1.0 ) * uTexel ) ) );
-  float lSE = edgeLuma( squash( fetch( uv + vec2( 1.0, 1.0 ) * uTexel ) ) );
-  float lM = edgeLuma( m );
+  float lNW = tapLuma( uv + vec2( - 1.0, - 1.0 ) * uTexel );
+  float lNE = tapLuma( uv + vec2( 1.0, - 1.0 ) * uTexel );
+  float lSW = tapLuma( uv + vec2( - 1.0, 1.0 ) * uTexel );
+  float lSE = tapLuma( uv + vec2( 1.0, 1.0 ) * uTexel );
+  float lC = luma( centre ) * uExposure;
+  float lM = sqrt( lC / ( 1.0 + lC ) );
   float lMin = min( lM, min( min( lNW, lNE ), min( lSW, lSE ) ) );
   float lMax = max( lM, max( max( lNW, lNE ), max( lSW, lSE ) ) );
   if ( lMax - lMin < max( 0.03, lMax * 0.11 ) ) return centre;

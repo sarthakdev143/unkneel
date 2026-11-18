@@ -41,7 +41,7 @@ const fillBound = (r) => 30 * (r / 1.5) ** 2;
 
 test('QUALITY is the table of CONTRACT 9.4', () => {
   assert.deepEqual(Object.keys(QUALITY), ['low', 'medium', 'high', 'ultra']);
-  assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 2, dynamicLights: 1, aoBakeSamples: 8 });
+  assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 });
   assert.deepEqual(QUALITY.medium, { pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 });
   assert.deepEqual(QUALITY.high, { pixelRatioMax: 1.5, shadowMapSize: 2048, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 8, particleScale: 1.0, decalMax: 256, staticLights: 6, dynamicLights: 3, aoBakeSamples: 16 });
   assert.deepEqual(QUALITY.ultra, { pixelRatioMax: 2.0, shadowMapSize: 4096, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 16, particleScale: 1.3, decalMax: 512, staticLights: 6, dynamicLights: 3, aoBakeSamples: 24 });
@@ -50,6 +50,18 @@ test('QUALITY is the table of CONTRACT 9.4', () => {
     assert.ok(DETAIL[name], `${name} has engine detail`);
     assert.equal(DETAIL[name].bloomMips > 0, QUALITY[name].bloom, `${name}: bloom levels match the bloom flag`);
     assert.equal(DETAIL[name].aoSlices > 0, QUALITY[name].ao, `${name}: AO slices match the ao flag`);
+  }
+});
+
+test('DETAIL: only low takes the lite first-person layer and the front-to-back opaque order; medium and up are as before', () => {
+  assert.deepEqual(
+    { viewLite: DETAIL.low.viewLite, frontToBack: DETAIL.low.frontToBack, fxaa: DETAIL.low.fxaa },
+    { viewLite: true, frontToBack: true, fxaa: true },
+  );
+  for (const name of ['medium', 'high', 'ultra']) {
+    const d = DETAIL[name];
+    assert.deepEqual({ viewLite: d.viewLite, frontToBack: d.frontToBack, fxaa: d.fxaa }, { viewLite: false, frontToBack: false, fxaa: true }, name);
+    assert.equal(d.shadowEvery, 1, `${name} refreshes its shadow map every frame`);
   }
 });
 

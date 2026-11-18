@@ -44,6 +44,14 @@ const PRESET_STEP_SECONDS = 4;
  */
 const SUN_BOUNCE = 0.07;
 
+/**
+ * Opaque order of DETAIL.frontToBack: render order first (the pass probe, the backdrop and the sky
+ * dome keep their places), then nearest first, regardless of material.
+ */
+function frontToBack(a, b) {
+  return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
+}
+
 export function createEngine() {
   let ctx = null;
   /** @type {THREE.WebGLRenderer|null} */
@@ -82,6 +90,11 @@ export function createEngine() {
   let gpuTimer = null;
   /** A pixel ratio pinned by the `engine.scale` dev command (benchmarks); 0 = none. */
   let pinnedRatio = 0;
+  /** Dev overrides of the preset's DETAIL (`engine.tune key value`): A/B one switch at a time. */
+  const tune = {};
+  /** The preset's engine detail with any dev overrides (set by applyQuality). */
+  let detail = DETAIL[presetName];
+  const detailNow = () => Object.freeze({ ...DETAIL[presetName], ...tune });
 
   const scene = new THREE.Scene();
   scene.name = 'world';
@@ -168,6 +181,23 @@ export function createEngine() {
     stats.pixelRatio = pixelRatio;
   }
 
+  /**
+   * Dev / benchmark: override one DETAIL switch of the running preset (`engine.tune key value`;
+   * no value clears it, no key clears all), then re-apply the preset. Returns the detail in force.
+   */
+  function tuneDetail(key, value) {
+    if (key === undefined || key === null || key === '') {
+      for (const k of Object.keys(tune)) delete tune[k];
+    } else if (value === undefined || value === null || value === '') {
+      delete tune[key];
+    } else {
+      const n = Number(value);
+      tune[key] = value === 'true' ? true : value === 'false' ? false : Number.isFinite(n) && String(value).trim() !== '' ? n : value;
+    }
+    applyQuality(true);
+    return detail;
+  }
+
   /** Dev / benchmark: render at a fixed pixel ratio (0 or less hands it back to the preset and governor). */
   function pinPixelRatio(ratio) {
     const r = Number(ratio);
@@ -199,18 +229,20 @@ export function createEngine() {
 
   function applyQuality(emit) {
     const params = QUALITY[presetName];
-    const detail = DETAIL[presetName];
+    detail = detailNow();
     governor.reset(pixelRatioCap(globalThis.devicePixelRatio || 1, params.pixelRatioMax, width, height));
     governor.pause(GOVERNOR_GRACE_SECONDS);
     applyPixelRatio();
     shadowRig.setQuality(params.shadowMapSize, detail.shadowSoftness);
     worldGate.warm();
-    lights.setLimits(params.staticLights, params.dynamicLights);
+    lights.setLimits(detail.staticLights ?? params.staticLights, detail.dynamicLights ?? params.dynamicLights, !!detail.viewLite);
     fillBound = false;
     // The preset sets how many lights the world has, and three keys every program on that count:
     // compile the lens's depth-first pass for the new count now, not at the first scope-in.
     precompileLens();
     post?.configure(params, detail);
+    // Nearest first where the GPU is fill-bound (DETAIL.frontToBack); three's material grouping elsewhere.
+    renderer?.setOpaqueSort(detail.frontToBack ? frontToBack : null);
     if (renderer) renderer.shadowMap.needsUpdate = true;
     if (emit) ctx?.events.emit(EV.QUALITY_CHANGED, { preset: presetName, auto, params });
   }
@@ -367,7 +399,7 @@ export function createEngine() {
       setLighting(DEFAULT_LIGHTING);
       // (The lens compiled with the preset, in setQuality above.)
       post.precompile();
-      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor, getGpuTimer: () => gpuTimer, pinPixelRatio });
+      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor, getGpuTimer: () => gpuTimer, pinPixelRatio, tuneDetail });
     },
 
     setLighting,
@@ -440,7 +472,7 @@ export function createEngine() {
       // The rig armed this frame's lens in step 3. Fully raised, it costs a second world pass, and
       // the sun shadows refresh at half rate until it drops below 1.
       const coming = lensArm.peek();
-      const shadow = shadowClock.tick(DETAIL[presetName].shadowEvery, coming ? coming.amount : 0);
+      const shadow = shadowClock.tick(detail.shadowEvery, coming ? coming.amount : 0);
       shadowThisFrame = shadow === SHADOW.REFRESH || renderer.shadowMap.needsUpdate;
       shadowHeld = shadow === SHADOW.HELD && !shadowThisFrame;
       if (shadowThisFrame) {
@@ -485,7 +517,7 @@ export function createEngine() {
         lensView.bufferWidth = post.sceneTarget.width;
         lensView.bufferHeight = post.sceneTarget.height;
         // The preset's lens resolution, on top of the pixel ratio (which carries the governor's scale).
-        lensView.scale = DETAIL[presetName].lensScale;
+        lensView.scale = detail.lensScale;
         // Where the lens fill dominates, its occluders are drawn depth-only first (scopeLens.js).
         lensView.depthFirst = lensDepthFirst(presetName, gpuName, fillBound);
         scoped = lens.radius >= 1;
