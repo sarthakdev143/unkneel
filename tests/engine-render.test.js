@@ -414,6 +414,25 @@ test('governor on a 60 Hz display: a full-scale cost at the budget settles in a 
   }
 });
 
+test('governor: over budget at its floor in a changing fight, it does not probe its way back up', () => {
+  // Pixels matter (fill-bound), the load swings ±15% over 7 s: at the floor the frames are 21-29 ms.
+  // A higher ratio only makes it worse; the preset ladder is what can help (it is stuck).
+  const g = createGovernor();
+  g.reset(1);
+  let t = 0;
+  const ratios = [];
+  let changes = 0;
+  while (t < 300) {
+    const ms = 25 * (g.ratio / 0.6) ** 2 * (1 + 0.15 * Math.sin((2 * Math.PI * t) / 7));
+    if (g.update(ms / 1000)) changes += 1;
+    if (t > 30) ratios.push(g.ratio);
+    t += ms / 1000;
+  }
+  assert.ok(Math.max(...ratios) <= 0.6 + 1e-9, `stays at its floor (reached ${Math.max(...ratios).toFixed(2)})`);
+  assert.ok(changes <= 6, `${changes} scale changes in five minutes`);
+  assert.equal(g.stuck, true);
+});
+
 test('governor on a 50 Hz display (or a frame cap): each undone step down doubles the wait before the next', () => {
   // 20 ms a frame whatever the ratio: no step down ever helps.
   const g = createGovernor();

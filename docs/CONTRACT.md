@@ -4377,7 +4377,8 @@ above that, 20% under 30 fps; each step kept only if within 2.5 s the frames are
 vsync display a step's gain shows compressed); else undone and no lower ratio for 90 s, doubling
 with each further undone step up to 30 minutes and back to 90 s once a step helps (a display or
 frame cap slower than 60 Hz never gets faster: five tries in half an hour, not twenty). Up by 10%
-probes, kept only at or under `PROBE_KEEP_MS` (16.9 ms: the band up to 17 ms is the hysteresis, so
+probes (none while over budget, where more pixels can only cost more, unless a step down just
+bought nothing there), kept only at or under `PROBE_KEEP_MS` (16.9 ms: the band up to 17 ms is the hysteresis, so
 no step down follows a kept probe), or when the frames were over budget before and cost no more
 (the limit is elsewhere: no lower ratio is tried either). A probe undone, or followed by a step down
 within 5 s, failed: the wait before the next doubles (6 s to 120 s) and its ratio becomes a ceiling,

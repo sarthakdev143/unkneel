@@ -14,7 +14,8 @@
 //         a quarter of their excess over a 60 Hz frame; otherwise undone and no lower
 //         ratio is tried for 90 s (doubling with every undone step, up to half
 //         an hour: a display slower than 60 Hz never gets faster).
-//   up    below the cap, a 10% probe every few seconds, kept only if the frames
+//   up    below the cap, a 10% probe every few seconds (none while over budget,
+//         unless a step down just bought nothing there), kept only if the frames
 //         stay clearly within budget (16.9 ms, under the 17 ms that steps down:
 //         the band between them is the hysteresis), or cost nothing (over budget
 //         before and after alike: the limit is elsewhere). A probe undone, or
@@ -271,7 +272,7 @@ export function createGovernor() {
             probeWait = PROBE_FIRST_SECONDS;
             settle = { ratio: t.to, left: SETTLE_SECONDS };
           } else if (t.frameMs > OVER_MS && ema <= t.frameMs * UP_FREE) {
-            // Over budget before and after alike: the pixels are free, and fewer would not help either.
+            // Over budget before and after alike (probed only where a step down just bought nothing): the pixels are free.
             probeWait = PROBE_FIRST_SECONDS;
             blockRatio = Math.max(blockRatio, t.to);
             blockLeft = Math.max(blockLeft, BLOCK_SECONDS);
@@ -326,7 +327,8 @@ export function createGovernor() {
       } else if (below >= UNDER_SECONDS && ratio < cap) {
         ratio = Math.min(cap, ratio * STEP_UP);
         below = 0;
-      } else if (ratio < cap) {
+      } else if (ratio < cap && (ema <= OVER_MS || blockLeft > 0)) {
+        // (Over budget, more pixels can only cost more: no probe, unless a step down just proved them free.)
         probeIn -= dt;
         if (probeIn <= 0) {
           const to = probeTarget();
