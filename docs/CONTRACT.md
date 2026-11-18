@@ -4387,14 +4387,17 @@ steady load only just over sets one too), else two probe waits; a load 20% light
 ratio clears it. 5% up after 5 s under 12 ms. On a 60 Hz display a full-scale cost of 17 to 20 ms
 settles in at most two changes and stays. When the scale cannot help (at
 its floor, or a step down bought nothing: `governor.stuck`) the preset ladder (`createPresetLadder`)
-steps the preset down after 3 s, as an experiment: 6 s later it is kept only if frames got at least
-6% faster or on time, else undone and no step down for 300 s, doubling after each further undone
-try up to an hour (a display or frame cap slower than 60 Hz, or a
+steps the preset down after 3 s, as an experiment judged at one scale (`render/autoQuality.js`):
+the new preset starts at the scale the old one had (a fraction of its cap) and the governor holds it
+while the step is judged; 6 s later it is kept only if frames got at least 6% faster or on time,
+else undone to the exact preset and ratio it left, and no step down for 300 s, doubling after each
+further undone try up to an hour (a display or frame cap slower than 60 Hz, or a
 CPU-bound machine, never loses its preset). It climbs back one preset (never above the one auto
 started from) only after 20 s of proven headroom — full scale, frames on time, GPU time (timer
 queries, read without waiting, switched on only while a climb is possible) under 9 ms and
 `render()` CPU time under 8 ms — and never within 60 s of a step down; a climb over budget for 2 s
-within 30 s of it is taken back and doubles that wait, up to 600 s. Auto compiles the world's and
+within 30 s of it is taken back (to the exact preset and ratio it left) and doubles that wait, up to
+600 s. Auto compiles the world's and
 the first-person layer's programs for the presets it may step to (the neighbours) when it starts,
 at every `WORLD_LOADED`, after every step and a second after any new program appears; materials a
 module creates only in answer to `QUALITY_CHANGED` still compile on the step. Hidden frames

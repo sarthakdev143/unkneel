@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { MAP_ACTIVE_LIGHTS } from '../shared/constants.js';
 import { QUALITY, DETAIL, classifyGpu, createGovernor, createPresetLadder, GOVERNOR_OVER_MS, PROBE_KEEP_MS, SCALE_FLOOR, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor, createShadowClock, SHADOW, lensDepthFirst, lensDepthFirstCandidate, provesFillBound } from '../client/src/render/quality.js';
+import { createAutoQuality } from '../client/src/render/autoQuality.js';
 import { createScreenFx } from '../client/src/render/screenFx.js';
 import { createShadowRig, SHADOW_EXTENT } from '../client/src/render/shadowRig.js';
 import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/src/render/lightPool.js';
@@ -212,31 +213,76 @@ test('preset ladder: down when stuck over budget, up only on proven headroom, an
   assert.deepEqual(tick(200, roomy), [1], 'after a reset the first climb needs only the evidence');
 });
 
+const AQ_PRESETS = ['low', 'medium', 'high'];
 /**
- * The governor and the ladder together, as the engine drives them: `frameMs(preset, ratio)` is
- * what a frame costs. Returns the steps taken and the preset at the end (0 low .. 2 high).
+ * Auto quality as the engine runs it (createAutoQuality): `frameMs(preset, ratio, t)` is what a
+ * frame costs (preset 0 low .. 2 high), `headroom(preset, ratio, t)` the engine's GPU and CPU
+ * evidence for a climb. Returns the preset steps taken, the preset and ratio at the end, the scale
+ * changes, and the seconds spent on frames slower than 33 ms.
  */
-function autoQuality(seconds, frameMs, start = 2) {
-  const g = createGovernor();
-  const ladder = createPresetLadder();
-  g.reset(1);
-  let preset = start;
+function autoQuality(seconds, frameMs, start = 2, headroom = () => false) {
+  const aq = createAutoQuality({ presets: AQ_PRESETS, capFor: () => 1 });
+  aq.start(AQ_PRESETS[start]);
   const steps = [];
+  let ratioChanges = 0;
+  let slow = 0;
   for (let t = 0; t < seconds; ) {
-    const ms = frameMs(preset, g.ratio);
+    const at = AQ_PRESETS.indexOf(aq.preset);
+    const ms = frameMs(at, aq.governor.ratio, t);
     const dt = ms / 1000;
-    g.update(dt);
-    const step = ladder.update(dt, { over: g.frameMs > GOVERNOR_OVER_MS, stuck: g.stuck, roomy: false, canDown: preset > 0, canUp: preset < start, frameMs: g.frameMs });
-    if (step) {
-      preset += step;
-      steps.push(step);
-      g.reset(1);
-      g.pause(3);
-    }
+    const out = aq.update(dt, { counted: true, headroom: headroom(at, aq.governor.ratio, t) });
+    if (out.preset) steps.push(AQ_PRESETS.indexOf(out.preset) - at);
+    else if (out.ratio) ratioChanges += 1;
+    if (ms > 33) slow += dt;
     t += dt;
   }
-  return { steps, preset };
+  return { steps, preset: AQ_PRESETS.indexOf(aq.preset), ratio: aq.governor.ratio, ratioChanges, slow };
 }
+
+test('auto quality: a preset step is judged at the scale it left, and an undo returns to the exact preset and scale', () => {
+  // Fill-bound: low 25 ms, medium 50 ms at full scale. Medium at its scale floor (0.6) is 18 ms,
+  // over budget and stuck: low at the same 0.6 is 9 ms, a clear gain, so the step is kept, and the
+  // scale climbs back on low. (Judged against low at full scale it looked like no gain: undone to
+  // medium at full scale, 12 s of 38-60 ms frames, and the same again at 5, 10 and 20 minutes.)
+  const run = autoQuality(1800, (preset, ratio) => [25, 50][preset] * ratio * ratio, 1);
+  assert.equal(run.preset, 0, 'ends on low');
+  assert.deepEqual(run.steps, [-1], 'one step down, never undone, never repeated');
+  assert.ok(run.slow <= 6, `${run.slow.toFixed(1)} s of frames over 33 ms in thirty minutes (the first walk down only)`);
+  assert.ok(run.ratio > 0.75 && 25 * run.ratio * run.ratio <= 17.5, `low settles at ${run.ratio.toFixed(2)}`);
+});
+
+test('auto quality: a step down that bought nothing is undone to the exact preset and ratio it left', () => {
+  const aq = createAutoQuality({ presets: AQ_PRESETS, capFor: () => 1 });
+  aq.start('medium');
+  // A fight dips medium's scale, then the frames are 25 ms on any preset at any scale (CPU-bound).
+  const ms = (preset, ratio, t) => (t < 8 ? 50 * ratio * ratio : 25);
+  const seen = [];
+  for (let t = 0; t < 60; ) {
+    const at = AQ_PRESETS.indexOf(aq.preset);
+    const ratio = aq.governor.ratio;
+    const dt = ms(at, ratio, t) / 1000;
+    const out = aq.update(dt, { counted: true });
+    if (out.preset) seen.push({ from: AQ_PRESETS[at], to: out.preset, before: ratio, after: aq.governor.ratio, kind: aq.ladder.lastStep });
+    t += dt;
+  }
+  assert.equal(seen.length, 2, JSON.stringify(seen));
+  const [down, undo] = seen;
+  assert.equal(down.kind, 'down');
+  assert.ok(down.before < 0.9, `the step left medium below full scale (${down.before.toFixed(3)})`);
+  assert.ok(Math.abs(down.after - down.before) < 1e-9, 'low starts at the same scale');
+  assert.equal(undo.kind, 'undo');
+  assert.equal(undo.to, 'medium');
+  assert.ok(Math.abs(undo.after - down.before) < 1e-9, `back to ${down.before.toFixed(3)} exactly, not ${undo.after.toFixed(3)}`);
+});
+
+test('auto quality: after a heavy spell it climbs back on proven headroom', () => {
+  // High is limited by geometry for the first minute (24 ms at any scale), 12 ms after; medium 14 ms.
+  const ms = (preset, ratio, t) => (preset === 2 ? (t < 60 ? 24 : 12) : [10, 14][preset]);
+  const run = autoQuality(240, ms, 2, (preset, ratio, t) => t > 60);
+  assert.deepEqual(run.steps, [-1, 1], 'down to medium in the heavy spell, back to high on headroom');
+  assert.equal(run.preset, 2);
+  assert.equal(run.ratio, 1);
+});
 
 test('auto quality: a display slower than 60 Hz is not mistaken for a slow GPU (no preset is lost to it)', () => {
   for (const ms of [20, 25, 33.4]) {

@@ -92,6 +92,8 @@ export function createGovernor() {
   let aboveFromMs = 0;
   let below = 0;
   let hold = 0;
+  /** Seconds the ratio is held while frames are still measured (a preset step on trial: compared at one scale). */
+  let held = 0;
   let probeWait = PROBE_FIRST_SECONDS;
   let probeIn = PROBE_FIRST_SECONDS;
   /**
@@ -120,6 +122,7 @@ export function createGovernor() {
     above = below = 0;
     trial = null;
     settle = null;
+    held = 0;
     probeWait = PROBE_FIRST_SECONDS;
     probeIn = PROBE_FIRST_SECONDS;
     fail = null;
@@ -184,6 +187,23 @@ export function createGovernor() {
       blockFor = BLOCK_SECONDS;
       startOver();
     },
+    /**
+     * A preset step: start at startRatio (the scale the last preset had, or the exact ratio an undo
+     * returns to) under the new cap. What it learned of the display (the doubling block) is kept.
+     */
+    restart(maxRatio, startRatio) {
+      cap = maxRatio;
+      ratio = Math.max(floor(), Math.min(cap, startRatio));
+      blockRatio = blockLeft = 0;
+      startOver();
+    },
+    /** Hold the ratio for `seconds` of counted frames, still measuring them (after any pause). */
+    hold(seconds) {
+      held = Math.max(held, seconds);
+      above = below = 0;
+      trial = null;
+      settle = null;
+    },
     /** The cap moved (devicePixelRatio or preset): keep the earned scale where possible. */
     setCap(maxRatio) {
       cap = maxRatio;
@@ -216,6 +236,10 @@ export function createGovernor() {
       if (settle) {
         settle.left -= dt;
         if (settle.left <= 0) settle = null;
+      }
+      if (held > 0) {
+        held -= dt;
+        return false;
       }
 
       if (trial) {
@@ -336,7 +360,7 @@ const LADDER_PROBATION = 30;
  * One that bought nothing is undone (a display or a frame cap slower than 60 Hz, a CPU-bound
  * machine) and no step down is tried again for five minutes.
  */
-const LADDER_TRIAL_SECONDS = 6;
+export const LADDER_TRIAL_SECONDS = 6;
 const LADDER_DOWN_GAIN = 0.94;
 const LADDER_BLOCK_SECONDS = 300;
 const LADDER_BLOCK_MAX_SECONDS = 3600;
@@ -363,14 +387,21 @@ export function createPresetLadder() {
   let blockLeft = 0;
   /** The next block after an undone trial (doubles each time, up to an hour). */
   let blockFor = LADDER_BLOCK_SECONDS;
+  /** @type {'down'|'undo'|'up'|'revert'|null} */
+  let lastStep = null;
   return {
     reset() {
+      lastStep = null;
       downFor = upFor = 0;
       sinceDown = sinceUp = Infinity;
       upWait = LADDER_UP_WAIT_FIRST;
       trial = null;
       blockLeft = 0;
       blockFor = LADDER_BLOCK_SECONDS;
+    },
+    /** The kind of the last step returned: a step down, its undo, a climb, or a climb taken back. */
+    get lastStep() {
+      return lastStep;
     },
     /** A step down being judged (diagnostics). */
     get trial() {
@@ -397,6 +428,7 @@ export function createPresetLadder() {
           blockLeft = blockFor;
           // A display or frame cap does not change: each failed try waits twice as long for the next.
           blockFor = Math.min(LADDER_BLOCK_MAX_SECONDS, blockFor * 2);
+          lastStep = 'undo';
           return 1;
         }
         return 0;
@@ -411,8 +443,10 @@ export function createPresetLadder() {
         if (probation) {
           // Taking back a failed climb is no experiment: the higher preset was just measured.
           upWait = Math.min(LADDER_UP_WAIT_MAX, upWait * 2);
+          lastStep = 'revert';
         } else {
           trial = { frameMs: s.frameMs, left: LADDER_TRIAL_SECONDS };
+          lastStep = 'down';
         }
         sinceDown = 0;
         sinceUp = Infinity;
@@ -421,6 +455,7 @@ export function createPresetLadder() {
       if (upFor >= LADDER_UP_SECONDS - EPS && sinceDown >= upWait - EPS) {
         upFor = 0;
         sinceUp = 0;
+        lastStep = 'up';
         return 1;
       }
       return 0;
