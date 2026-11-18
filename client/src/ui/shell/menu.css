@@ -281,7 +281,19 @@
 }
 .sh-menu__joinrow.is-open {
   display: flex;
+  flex-wrap: wrap;
   animation: sh-menu-open var(--bl-dur-slow) var(--bl-ease);
+}
+.sh-menu__joinnote {
+  flex: 1 0 100%;
+  margin: calc(6 * var(--u)) 0 0;
+  color: var(--bl-color-danger);
+  font-size: var(--bl-text-xs);
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+}
+.sh-menu__joinnote:empty {
+  display: none;
 }
 @keyframes sh-menu-open {
   from {
@@ -349,7 +361,8 @@
 }
 .sh-menu__caption {
   max-width: calc(400 * var(--u));
-  min-height: 1.45em;
+  /* Two lines, always: swapping the caption must not move the list under the pointer. */
+  min-height: 2.9em;
   margin: 0;
   color: var(--bl-color-text-dim);
   font-size: var(--bl-text-sm);
@@ -500,9 +513,13 @@
 }
 .sh-menu .sh-mid__next {
   cursor: pointer;
+  color: var(--bl-color-text);
   font-family: var(--bl-font-body);
-  font-size: calc(10 * var(--u));
+  font-size: var(--bl-text-xs);
   letter-spacing: 0.18em;
+}
+.sh-menu .sh-mid__next .sh-next__kicker {
+  color: var(--bl-color-text);
 }
 .sh-mid__access {
   padding: 0;
@@ -517,7 +534,7 @@
   cursor: pointer;
 }
 .sh-mid__access[data-tone='good'] {
-  color: var(--bl-color-good);
+  color: var(--bl-color-accent);
 }
 .sh-mid__access[data-tone='warn'] {
   color: var(--bl-color-warn);
@@ -532,6 +549,11 @@
   flex-direction: column;
   gap: calc(20 * var(--u));
   padding-bottom: calc(26 * var(--u));
+}
+/* Local scrim so the challenge rows and the reset clock read over the plate. No blur. */
+.sh-menu .sh-side__chal {
+  padding: calc(14 * var(--u)) calc(16 * var(--u)) calc(12 * var(--u));
+  background: linear-gradient(90deg, rgba(4, 6, 9, 0.28), rgba(4, 6, 9, 0.78) 22%, rgba(4, 6, 9, 0.72));
 }
 .sh-side__head {
   display: flex;

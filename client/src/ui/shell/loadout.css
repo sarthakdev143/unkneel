@@ -363,6 +363,18 @@
   row-gap: clamp(calc(8 * var(--u)), 1.8vh, calc(20 * var(--u)));
   min-height: 0;
 }
+.sh-loadout__vs {
+  grid-column: 1 / -1;
+  margin: 0 0 calc(6 * var(--u));
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-xs);
+  letter-spacing: 0.18em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+.sh-loadout__vs:empty {
+  display: none;
+}
 /* What is being looked at: class and name on the left, the facts on the right. */
 .sh-loadout__item {
   display: flex;

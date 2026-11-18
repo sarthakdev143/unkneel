@@ -4,6 +4,7 @@
 import { EV } from '../../../../shared/events.js';
 import { NAME_MAX } from '../../../../shared/constants.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
+import { joinFieldError } from './model.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { button, textField } from './controls.js';
 import { dialog } from './frame.js';
@@ -15,6 +16,7 @@ export function createJoinPanel(ctx, shell) {
   let pendingUntil = 0;
   let stateKey = '';
   let invalid = false;
+  let refusal = '';
   const code = h('div.sh-join__code', { 'aria-label': 'Room code' });
   // One line under the field: what happens next, or what is wrong with the callsign.
   const note = h('p.sh-note.sh-join__note', { role: 'status' });
@@ -39,6 +41,7 @@ export function createJoinPanel(ctx, shell) {
     const room = ctx.params.room;
     if (!room) return cancel();
     if (joinBtn.disabled) return undefined;
+    refusal = '';
     const name = sanitizeName(field.value);
     if (!name) {
       markName(true);
@@ -53,12 +56,13 @@ export function createJoinPanel(ctx, shell) {
   function sync() {
     const online = ctx.params.offline ? false : ctx.net?.getStatus?.() === 'open';
     const pending = performance.now() < pendingUntil;
-    const key = `${online}|${pending}|${invalid}`;
+    const key = `${online}|${pending}|${invalid}|${refusal}`;
     if (key === stateKey) return;
     stateKey = key;
     joinBtn.disabled = !online || pending;
-    setClass(note, 'is-invalid', invalid);
-    setText(note, invalid ? `A callsign is ${CALLSIGN_HELP}.` : pending ? 'Asking the room to let you in.' : online ? 'You join the room as soon as you confirm. If a match is running you drop straight into it.' : 'Waiting for the server connection.');
+    setClass(note, 'is-invalid', invalid || !!refusal);
+    setClass(code, 'is-invalid', !!refusal);
+    setText(note, refusal ? refusal : invalid ? `A callsign is ${CALLSIGN_HELP}.` : pending ? 'Asking the room to let you in.' : online ? 'You join the room as soon as you confirm. If a match is running you drop straight into it.' : 'Waiting for the server connection.');
   }
 
   const view = dialog({
@@ -75,8 +79,15 @@ export function createJoinPanel(ctx, shell) {
     onClose: cancel,
   });
 
-  const off = ctx.events.on(EV.NET_ERROR, () => {
+  const off = ctx.events.on(EV.NET_ERROR, (error) => {
     pendingUntil = 0;
+    const message = joinFieldError(error);
+    if (message) {
+      refusal = message;
+      shell.toast(message, 'error');
+    }
+    stateKey = '';
+    sync();
   });
 
   return {
@@ -88,7 +99,9 @@ export function createJoinPanel(ctx, shell) {
       setText(code, ctx.params.room || '');
       field.value = ctx.settings.get('callsign') || '';
       invalid = false;
+      refusal = '';
       field.classList.remove('is-invalid');
+      code.classList.remove('is-invalid');
       sync();
     },
     hide() {

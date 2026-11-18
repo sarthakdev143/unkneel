@@ -27,9 +27,6 @@
   min-height: 0;
   overflow-y: auto;
   padding-right: calc(10 * var(--u));
-  /* M11: a list that goes on fades out at the bottom instead of being cut mid-row. */
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28 * var(--u)), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 28 * var(--u)), transparent);
 }
 .sh-prof__page {
   display: flex;

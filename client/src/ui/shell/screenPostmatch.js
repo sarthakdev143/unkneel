@@ -114,7 +114,8 @@ function rewardsPanel(ctx) {
   const chals = h('div.sh-rw__chalbox', null, [kicker('Challenges'), chalList]);
   const googleSlot = h('div.sh-rw__google');
   const heldNote = h('span.sh-rw__heldnote');
-  const guest = h('div.sh-rw__guest', null, [h('strong', { text: 'Sign in to keep this XP' }), heldNote, googleSlot]);
+  const guestLead = h('strong', { text: 'Sign in to keep this XP' });
+  const guest = h('div.sh-rw__guest', null, [guestLead, heldNote, googleSlot]);
   const side = h('div.sh-rw__side', null, [unlocks, chals, guest]);
 
   let rows = [];
@@ -142,11 +143,12 @@ function rewardsPanel(ctx) {
     });
     lineList.replaceChildren(...rows.map((r) => r.row));
     const profile = ctx.game?.getProfile?.() || null;
+    const config = ctx.game?.getAccountConfig?.() || null;
     const shown = progress.unlocked.slice(0, TIMING.MAX_UNLOCK_CARDS);
     tiles = shown.map((id) => {
       const tile = unlockTile();
-      // A guest reaches the level but keeps the unlock only by signing in.
-      tile.update(UNLOCK_BY_ID[id], progress.held ? 'held' : unlockState(id, profile) === 'equipped' ? 'equipped' : 'owned');
+      // A guest reaches the level but keeps the unlock only by signing in (or locally, when sign-in is unset).
+      tile.update(UNLOCK_BY_ID[id], progress.held ? 'held' : unlockState(id, profile) === 'equipped' ? 'equipped' : 'owned', config);
       return { tile, t: -1 };
     });
     unlockRow.replaceChildren(...tiles.map((x) => x.tile.el));
@@ -170,9 +172,9 @@ function rewardsPanel(ctx) {
     setText(botsText, note);
     setClass(botsOnly, 'is-hidden', !note);
     setClass(guest, 'is-hidden', !progress.held);
+    setText(guestLead, config && config.google === '' ? 'Progress is kept on this browser' : 'Sign in to keep this XP');
     setText(heldNote, progress.heldXp > 0 ? `+${formatXp(progress.heldXp)} challenge XP is waiting. Your level stays on this browser either way.` : 'Your level and XP stay on this browser either way.');
-    const config = ctx.game?.getAccountConfig?.() || null;
-    const want = progress.held && config ? config.google : null;
+    const want = progress.held && config && config.google ? config.google : null;
     if (want !== googleFor) {
       googleFor = want;
       unmountGoogle?.();

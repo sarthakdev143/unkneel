@@ -19,9 +19,9 @@ import { UNLOCKS, CAMO_TINTS } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass } from './dom.js';
 import { button } from './controls.js';
 import { GAME_NAME } from '../../../../shared/constants.js';
-import { kicker, hint, ground } from './frame.js';
+import { kicker, hint, ground, bindScrollFade } from './frame.js';
 import { weaponGlyph } from './glyphs.js';
-import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, slotSaver, createSlotModel, PANEL_PLATES } from './model.js';
+import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, unlockNote, statDeltaText, statCompareLabel, slotSaver, createSlotModel, PANEL_PLATES } from './model.js';
 import { paintCamoSwatch } from './camoSwatch.js';
 import { createStageHost } from './stageHost.js';
 
@@ -116,7 +116,8 @@ export function createLoadoutPanel(ctx, shell) {
     const el = h('div.sh-statbar', null, [h('span.sh-statbar__label', { text: label }), h('div.sh-statbar__track', null, [h('div.bl-bar.bl-bar--neutral.bl-bar--segmented', null, [fill]), mark]), value, delta]);
     return { key, el, fill, mark, value, delta };
   });
-  const statBlock = h('div.sh-loadout__stats', null, bars.map((b) => b.el));
+  const vsEquipped = h('p.sh-loadout__vs');
+  const statBlock = h('div.sh-loadout__stats', null, [vsEquipped, ...bars.map((b) => b.el)]);
   const specs = h('dl.sh-loadout__specs');
   const notes = h('ul.sh-loadout__notes');
   const data = h('section.sh-loadout__data.sh-block', { style: '--sh-i: 3', 'aria-label': 'Statistics' }, [specs, statBlock, notes]);
@@ -173,17 +174,20 @@ export function createLoadoutPanel(ctx, shell) {
       setText(itemName, weapon.name);
       setText(itemDesc, weapon.desc);
       itemTags.replaceChildren(...[weapon.caliber, weapon.fireModeLabel, OPTIC_NAMES[weapon.optic] || weapon.optic].map((t) => h('span.bl-tag', { text: t })));
+      const diffs = [];
       for (const bar of bars) {
         const v = weapon.ui[bar.key];
         const ref = base ? base.ui[bar.key] : v;
         bar.fill.style.transform = `scaleX(${(v / 100).toFixed(3)})`;
         setText(bar.value, String(v));
         const diff = equipped ? 0 : v - ref;
-        setText(bar.delta, diff === 0 ? '' : diff > 0 ? `+${diff}` : `−${-diff}`);
+        diffs.push(diff);
+        setText(bar.delta, statDeltaText(diff));
         bar.delta.dataset.sign = diff > 0 ? 'up' : diff < 0 ? 'down' : '';
         bar.mark.style.left = `${ref}%`;
         setClass(bar.mark, 'is-active', diff !== 0);
       }
+      setText(vsEquipped, statCompareLabel(diffs));
       setClass(data, 'is-equipment', false);
       paintSpecs(weaponSpecs(weapon));
     } else {
@@ -193,6 +197,12 @@ export function createLoadoutPanel(ctx, shell) {
       setText(itemDesc, item.desc);
       itemTags.replaceChildren(h('span.bl-tag', { text: `x ${item.count}` }), h('span.bl-tag', { text: 'F to throw' }));
       setClass(data, 'is-equipment', true);
+      setText(vsEquipped, '');
+      for (const bar of bars) {
+        setText(bar.delta, '');
+        bar.delta.dataset.sign = '';
+        setClass(bar.mark, 'is-active', false);
+      }
       paintSpecs(equipmentSpecs(item));
       notes.replaceChildren(...equipmentNotes(item).map((line) => h('li', { text: line })));
     }
@@ -262,7 +272,8 @@ export function createLoadoutPanel(ctx, shell) {
 
   function paintAccount() {
     const profile = ctx.game?.getProfile?.() || null;
-    const states = slotStates(profile);
+    const config = ctx.game?.getAccountConfig?.() || null;
+    const states = slotStates(profile, config);
     slotTabs.forEach((t, i) => {
       const st = states[i];
       setClass(t.b, 'is-active', i === slots.index);
@@ -278,7 +289,7 @@ export function createLoadoutPanel(ctx, shell) {
       if (st === 'equipped') equipped = u.id;
       sw.dataset.state = st;
       sw.disabled = st === 'locked' || st === 'held';
-      sw.title = st === 'locked' ? `${u.name}: Level ${u.level}` : st === 'held' ? `${u.name}: sign in to keep` : u.name;
+      sw.title = st === 'locked' || st === 'held' ? `${u.name}: ${unlockNote(st, u.level, config)}` : u.name;
       sw.setAttribute('aria-label', sw.title);
     }
     setText(camoName, CAMOS.find((u) => u.id === equipped)?.name || 'Stock');
@@ -312,13 +323,17 @@ export function createLoadoutPanel(ctx, shell) {
     setClass(pendingNote, 'is-active', pending);
   }
 
+  const stageCol = h('div.sh-loadout__stage', null, [item, viewport, data, camoGroup]);
+  bindScrollFade(lists);
+  bindScrollFade(stageCol);
+
   const el = h('div.sh-modal.sh-loadout', null, [
     ground({ plate: PANEL_PLATES.loadout, always: true, cls: 'sh-loadout__ground' }),
     h('header.sh-loadout__head.sh-block', { style: '--sh-i: 0' }, [
       h('div.sh-loadout__titles', null, [h('div.sh-dialog__brand', { text: GAME_NAME }), h('h2.sh-loadout__heading', { text: 'Loadout' }), slotGroup]),
       h('div.sh-loadout__presetblock', null, [h('div.sh-loadout__presetrow', null, [h('span.bl-label', { text: 'Presets' }), presets]), presetNote]),
     ]),
-    h('div.sh-loadout__body', null, [lists, h('div.sh-loadout__stage', null, [item, viewport, data, camoGroup])]),
+    h('div.sh-loadout__body', null, [lists, stageCol]),
     h('footer.sh-loadout__foot.sh-block', { style: '--sh-i: 4' }, [
       h('div.sh-loadout__footnotes', null, [carried, pendingNote]),
       h('div.sh-loadout__footright', null, [hint('Esc', 'Close'), done]),
