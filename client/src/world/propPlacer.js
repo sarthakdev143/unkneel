@@ -206,7 +206,8 @@ export async function placeProps(args) {
         const geometry = part.mesh.build();
         if (!geometry) continue;
         geometries.push(geometry);
-        const mesh = new THREE.InstancedMesh(geometry, access.resolve(part.desc), insts.length);
+        // Its own material instance: one shared with plain meshes would switch program every frame.
+        const mesh = new THREE.InstancedMesh(geometry, access.instanced(access.resolve(part.desc)), insts.length);
         mesh.name = `props:${g.id}:${part.key}`;
         for (let i = 0; i < insts.length; i++) {
           mesh.setMatrixAt(i, instanceMatrix(insts[i], matrix));
