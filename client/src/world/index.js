@@ -21,7 +21,7 @@ import { createWorld } from '../../../shared/sim/world.js';
 import { createSlicer } from './util.js';
 import { createMaterialAccess } from './materialAccess.js';
 import { meshStaticWorld, CELL } from './staticWorld.js';
-import { buildTrimSolids, meshRamps } from './worldTrim.js';
+import { buildTrimSolids, meshRamps, meshRounds } from './worldTrim.js';
 import { bakeSamples, createBaker, createSkyField } from './lightBake.js';
 import { createPropRegistry } from './propRegistry.js';
 import { buildSingleProp, emitMarkings, placeProps } from './propPlacer.js';
@@ -145,6 +145,7 @@ export function createEnvironment() {
       for (const s of mapDef.solids) warm.add(s.surface);
       for (const s of trims) warm.add(s.surface);
       for (const r of mapDef.ramps) warm.add(r.surface);
+      for (const r of mapDef.rounds || []) warm.add(r.surface);
       // Prop models are built here too, so the surfaces and finishes they use are known before the warm-up.
       const used = new Map();
       for (const inst of mapDef.props) {
@@ -190,13 +191,15 @@ export function createEnvironment() {
       if (!mesh) return null;
       if (await slicer.pause()) return null;
       meshRamps(mapDef, mesh, tileSize, CELL + 0.25);
+      meshRounds(mapDef, mesh, tileSize);
       if (await slicer.pause()) return null;
 
       // ---- 2. baked light ------------------------------------------------------
       onProgress(0.42, 'Baking light');
       slicer.stage = 'bake';
       const rays = quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS;
-      const baker = world ? createBaker(world, /** @type {any} */ (skyFor(world)), rays) : null;
+      const indoor = Number(mapDef.lighting && mapDef.lighting.interiorAmbient) || 0;
+      const baker = world ? createBaker(world, /** @type {any} */ (skyFor(world)), rays, indoor) : null;
       let bake = null;
       const bakeStart = performance.now();
       if (baker) {

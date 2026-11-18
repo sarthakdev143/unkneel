@@ -326,6 +326,19 @@
  * @property {number} thickness  metres
  */
 /**
+ * Visual cylinder. Not collision: the client meshes it into the surface batch.
+ * `omit` radians, centred on world down, are left open (0 = a full tube).
+ * @typedef {Object} Round
+ * @property {Vec3Tuple} a       one end of the axis
+ * @property {Vec3Tuple} b       the other end
+ * @property {number} radius
+ * @property {string} surface    surface id
+ * @property {number} tint       resolved sRGB colour
+ * @property {number} segs       quads around the visible arc, 4..24
+ * @property {boolean} caps
+ * @property {number} omit       radians centred on world down
+ */
+/**
  * @typedef {Object} CameraShot  one key of the menu / loading cinematic path
  * @property {Vec3Tuple} pos
  * @property {Vec3Tuple} look
@@ -341,6 +354,7 @@
  * @property {number} skyMie         mieCoefficient
  * @property {number} skyMieG        mieDirectionalG
  * @property {number} ambientIntensity  image-based lighting multiplier
+ * @property {number} interiorAmbient  0..1 extra ambient the baker adds under roofs (0 = none)
  * @property {number} fogColor       sRGB 0xRRGGBB
  * @property {number} fogDensity     exponential fog density
  * @property {number} exposure       tone mapping exposure
@@ -369,6 +383,7 @@
  * @property {Opening[]} openings
  * @property {RampVisual[]} ramps
  * @property {Cable[]} cables
+ * @property {Round[]} rounds          visual cylinders (MapBuilder.cylinder); not collision
  * @property {{y:number, min:Vec2Tuple, max:Vec2Tuple}|null} water  water plane (level y) or null
  * @property {CameraShot[]} cinematic       at least 2 shots
  * @property {number} hash                  uint32 of the collision data and spawns; the server sends it as MatchInfo.mapHash and the client refuses to play on a mismatch
