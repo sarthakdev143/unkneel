@@ -77,8 +77,8 @@
         transition: opacity 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
       }
       #boot-splash.is-leaving { opacity: 0; pointer-events: none; }
-      #boot-splash .boot-mark { font-size: 56px; font-weight: 700; letter-spacing: 0.24em; margin-right: -0.24em; line-height: 1; }
-      #boot-splash .boot-mark span { color: #f2b84b; }
+      /* The same mark as the home wordmark: thin, wide-tracked, one colour. */
+      #boot-splash .boot-mark { font-size: 56px; font-weight: 300; letter-spacing: 0.3em; margin-right: -0.3em; line-height: 1; }
       #boot-splash .boot-rule { position: relative; width: 240px; height: 1px; background: rgba(230, 232, 234, 0.14); overflow: hidden; }
       #boot-splash .boot-rule::after {
         content: ''; position: absolute; top: 0; left: 0; width: 80px; height: 1px; background: #f2b84b;
@@ -93,8 +93,7 @@
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
         background: #07080a; color: #f2f3f5; font-family: Arial, sans-serif; font-size: 16px; line-height: 1.5; text-align: center;
       }
-      .noscript h1 { margin: 0 -0.24em 0 0; font-family: 'Arial Narrow', sans-serif; font-size: 48px; font-weight: 700; letter-spacing: 0.24em; line-height: 1; }
-      .noscript h1 span { color: #f2b84b; }
+      .noscript h1 { margin: 0 -0.3em 0 0; font-family: Arial, sans-serif; font-size: 48px; font-weight: 300; letter-spacing: 0.3em; line-height: 1; }
       .noscript p { margin: 0; max-width: 36em; color: #a3a9b1; }
     </style>
   </head>

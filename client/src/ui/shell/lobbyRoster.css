@@ -107,6 +107,10 @@
 }
 .sh-roster__row--self {
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.02) 70%, transparent);
+  /* The rows are tall for the boss row: its marks take the second line, so the name never clips. */
+  height: auto;
+  min-height: var(--sh-row-h);
+  padding-block: calc(3 * var(--u));
 }
 /* The player card's background, as a short stroke at the head of the row. */
 .sh-roster__strip {
@@ -119,9 +123,18 @@
 }
 .sh-roster__name {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: calc(8 * var(--u));
+  row-gap: calc(1 * var(--u));
   min-width: 0;
+}
+.sh-roster__row--self .sh-roster__nametext {
+  /* Your own name wraps instead of disappearing: it is the one row you must be able to read. */
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
 }
 .sh-roster__nametext {
   overflow: hidden;

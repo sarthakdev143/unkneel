@@ -482,7 +482,7 @@
   background: var(--bl-color-accent);
 }
 .sh-mid__xp {
-  color: var(--bl-color-text-faint);
+  color: var(--bl-color-text-dim);
   font-size: calc(10 * var(--u));
   font-weight: var(--bl-weight-semibold);
   letter-spacing: 0.12em;
@@ -499,7 +499,7 @@
   gap: calc(4 * var(--u));
 }
 .sh-mid__hint {
-  color: var(--bl-color-text-faint);
+  color: var(--bl-color-text-dim);
   font-size: var(--bl-text-xs);
   opacity: 0;
   transition: opacity var(--bl-dur-base) var(--bl-ease);
@@ -571,7 +571,7 @@
   text-transform: uppercase;
 }
 .sh-side__resets {
-  color: var(--bl-color-text-faint);
+  color: var(--bl-color-text-dim);
   font-size: calc(11 * var(--u));
   letter-spacing: 0.06em;
 }
