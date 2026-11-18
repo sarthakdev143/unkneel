@@ -605,6 +605,25 @@ export function createViewmodel() {
         }
       }
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
+      // The first-person scene keeps its lights when the preset drops, so a light-count compile
+      // never rebuilds this rig's camo programs. Low uses a different camo shader (a baked map):
+      // compile it here, before the next frame, on the way into and out of that preset.
+      let camoProgramsLow = false;
+      try {
+        camoProgramsLow = engine?.getQuality?.()?.preset === 'low';
+      } catch {
+        camoProgramsLow = false;
+      }
+      on(EV.QUALITY_CHANGED, (payload) => {
+        const low = payload?.preset === 'low';
+        if (low === camoProgramsLow || !engine?.precompile) return;
+        camoProgramsLow = low;
+        const next = ctx.weaponModels?.buildCamoWarmup?.({ skinned: true }) || null;
+        if (!next) return;
+        rig.add(next);
+        const drop = () => next.removeFromParent();
+        Promise.resolve().then(() => engine.precompile(next)).then(drop, drop);
+      });
       on(EV.LOCAL_FIRE, (shot) => {
         const w = rigs.get(shot.weaponId);
         if (w) recoil.fire(w.def, w.tune.kick, shot, S.ads);

@@ -4343,15 +4343,20 @@ getMaterial(surfaceId, opts?) -> THREE.MeshStandardMaterial        // cached per
 getFinish(finishId, opts?) -> THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial   // cached
    // opts: { tint?: 0xRRGGBB, wear = 0.3 (0..1), roughness?, intensity? (emissive), sway = false, camo?: string }
    // camo: a camo id (shared/progression.js) draws that camo (client/src/materials/camo.js): its pattern
-   // (CAMO_PATTERN_KINDS, drawn in the shader from object-space position, no textures) replaces the finish colour
+   // (CAMO_PATTERN_KINDS, drawn in the shader from object-space position) replaces the finish colour
    // before tone, cavity and edge wear, on the lite path too; `color` becomes the camo's mean (camoMean), which the
    // pattern fades to as a blotch nears two pixels; the `metal` kind also makes the finish metallic and polished.
    // 'stock' and unknown ids return the plain finish itself: no camo code, so a stock gun's programs are exactly
-   // those of a gun before camos. A camo compiles one program per pattern kind (BL_CAMO_KIND), shared by every camo
-   // of the kind and every finish (palette, scale and seed are uniforms), and three keeps a program per mesh kind
-   // (plain or skinned). weaponModels.buildCamoWarmup builds every pattern kind × mesh kind from the finishes; the
-   // view compiles it at its init, the characters at theirs and after a preset change, so a camo equipped or seen
-   // mid-match compiles nothing.
+   // those of a gun before camos. On medium, high and ultra a camo compiles one program per pattern kind
+   // (BL_CAMO_KIND), shared by every camo of the kind and every finish (palette, scale and seed are uniforms),
+   // and three keeps a program per mesh kind (plain or skinned). The procedural pattern is not used on low:
+   // each kind is baked once into a 64² texture (mix weights in RGB, a premium vein in A) and sampled triplanar,
+   // and every kind shares that one program (`bl:finish:tkL`). The material object does not change with the preset:
+   // QUALITY_CHANGED sets `camoLite` on it. A match that starts on low never compiles the procedural camo.
+   // weaponModels.buildCamoWarmup builds every pattern kind × mesh kind from the finishes; the
+   // view compiles it at its init and again when the preset crosses low (the first-person scene keeps its lights,
+   // so a light-count change does not rebuild those programs), the characters at theirs and after every preset
+   // change, so a camo equipped or seen mid-match compiles nothing.
 getTileSize(surfaceId) -> number          // metres covered by one texture repeat
 getImpactColor(surfaceId, tint?) -> number   // sRGB hex for dust / debris of that surface
 warmup(ids: string[], onProgress?: (fraction) => void) -> Promise<void>   // generate ahead, time-sliced; ids are surface ids and 'finish:<id>'
