@@ -6,6 +6,7 @@
 import './shell.css';
 import './panels.css';
 import { EV } from '../../../../shared/events.js';
+import { worldVisibleUnder } from '../../../../shared/screens.js';
 import { h, focusEl } from './dom.js';
 import { createSounds } from './sounds.js';
 import { createKeys } from './keys.js';
@@ -155,6 +156,8 @@ export function createShell() {
     if (screen) unmount(screen);
     screen = next;
     if (screen) mount(screen, name === 'disconnected' ? overlayRoot : screenHost);
+    // An opaque screen covers the canvas: the engine stops drawing the world under it (CONTRACT 9.4).
+    ctx.engine?.setWorldVisible?.(worldVisibleUnder(screen ? name : null));
     syncKeys();
   }
 
@@ -425,6 +428,7 @@ export function createShell() {
       stack.length = 0;
       if (blurOn) ctx.engine?.screenFx?.setBlur?.(0);
       blurOn = false;
+      ctx.engine?.setWorldVisible?.(true);
       setOwnTeam(null);
       for (const timer of leaving.values()) clearTimeout(timer);
       leaving.clear();
