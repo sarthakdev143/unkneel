@@ -290,6 +290,17 @@ test('governor on a 60 Hz display: a full-scale cost at the budget settles in a 
   }
 });
 
+test('governor on a 50 Hz display (or a frame cap): each undone step down doubles the wait before the next', () => {
+  // 20 ms a frame whatever the ratio: no step down ever helps.
+  const g = createGovernor();
+  g.reset(1);
+  const t = trace(g, 1800, () => 20);
+  assert.equal(g.ratio, 1, 'ends where it started');
+  // tries at about 0, 1.5, 4.5, 10.5 and 22.5 minutes (90 s doubling): five tries, each a step and its undo
+  assert.ok(t.changes <= 10, `${t.changes} scale changes in thirty minutes`);
+  assert.equal(g.stuck, true, 'the scale cannot help: the preset ladder may try');
+});
+
 test('governor: a probe is kept only clearly under budget (16.9 ms), so the 17 ms step down never follows one', () => {
   assert.equal(PROBE_KEEP_MS, 16.9);
   assert.ok(PROBE_KEEP_MS < GOVERNOR_OVER_MS, 'a hysteresis band between keeping a probe and stepping down');

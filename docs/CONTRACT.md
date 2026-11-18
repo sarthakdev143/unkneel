@@ -4374,7 +4374,9 @@ discrete → `high` — then holds 60 fps (`render/governor.js`): the pixel rati
 smoothed frame time above `GOVERNOR_OVER_MS` (17 ms): 5% when only just over (18 ms or less), 10%
 above that, 20% under 30 fps; each step kept only if within 2.5 s the frames are on time
 (`ON_TIME_MS`, 17 ms), at least 6% faster, or rid of a quarter of their excess over 16.7 ms (on a
-vsync display a step's gain shows compressed); else undone and no lower ratio for 90 s. Up by 10%
+vsync display a step's gain shows compressed); else undone and no lower ratio for 90 s, doubling
+with each further undone step up to 30 minutes and back to 90 s once a step helps (a display or
+frame cap slower than 60 Hz never gets faster: five tries in half an hour, not twenty). Up by 10%
 probes, kept only at or under `PROBE_KEEP_MS` (16.9 ms: the band up to 17 ms is the hysteresis, so
 no step down follows a kept probe), or when the frames were over budget before and cost no more
 (the limit is elsewhere: no lower ratio is tried either). A probe undone, or followed by a step down

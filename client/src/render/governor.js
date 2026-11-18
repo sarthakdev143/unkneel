@@ -75,6 +75,8 @@ const UP_FREE = 1.02;
 /** A step down this soon after a kept probe means the probe failed after all. */
 const SETTLE_SECONDS = 5;
 const BLOCK_SECONDS = 90;
+/** The block after each further undone step down doubles up to this (a display slower than 60 Hz stays slower). */
+const BLOCK_MAX_SECONDS = 1800;
 const PROBE_FIRST_SECONDS = 6;
 const PROBE_MAX_SECONDS = 120;
 /** How long a ceiling found only just over budget holds. */
@@ -106,6 +108,8 @@ export function createGovernor() {
   /** No step below this ratio until `blockLeft` runs out (a step that did not help). */
   let blockRatio = 0;
   let blockLeft = 0;
+  /** The block the next undone step down sets: doubles with each, back to 90 s once a step down helps. */
+  let blockFor = BLOCK_SECONDS;
   /** No probe reaches this ratio until `ceilingLeft` runs out (0: none). */
   let ceiling = 0;
   let ceilingLeft = 0;
@@ -177,6 +181,7 @@ export function createGovernor() {
       cap = maxRatio;
       ratio = maxRatio;
       blockRatio = blockLeft = 0;
+      blockFor = BLOCK_SECONDS;
       startOver();
     },
     /** The cap moved (devicePixelRatio or preset): keep the earned scale where possible. */
@@ -227,8 +232,13 @@ export function createGovernor() {
               // Fewer pixels did not buy frames: the limit is elsewhere.
               ratio = t.from;
               blockRatio = t.from;
-              blockLeft = BLOCK_SECONDS;
-            } else if (t.frameMs <= MARGINAL_MS && t.steadyMs <= t.frameMs + 0.25) {
+              blockLeft = blockFor;
+              blockFor = Math.min(BLOCK_MAX_SECONDS, blockFor * 2);
+            } else {
+              // Fewer pixels helped: pixels matter again.
+              blockFor = BLOCK_SECONDS;
+            }
+            if (helped && t.frameMs <= MARGINAL_MS && t.steadyMs <= t.frameMs + 0.25) {
               // A steady load only just over budget at `from`: it stays over there; do not probe back to it soon.
               setCeiling(t.from, t.frameMs);
             }
