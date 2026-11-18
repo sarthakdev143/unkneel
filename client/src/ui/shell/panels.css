@@ -42,9 +42,6 @@
   padding: 0 calc(10 * var(--u)) calc(28 * var(--u)) 0;
   overflow-x: hidden;
   overflow-y: auto;
-  /* A list that goes on fades out at the bottom instead of being cut mid-row. */
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28 * var(--u)), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 28 * var(--u)), transparent);
 }
 .sh-settings__group {
   display: flex;
@@ -260,8 +257,8 @@
 }
 
 /* ------------------------------------------------------------ controls -- */
-/* The page: four columns of actions, each with its key caps on the right. Tight on purpose:
-   the tallest column has eight rows and the page must fit 1366 x 657 without a scrollbar. */
+/* The page: four columns of actions, each with its key caps on the right. Tight on a 1366 x 657
+   laptop; shorter viewports scroll this body (sh-scroll) instead of clipping a row. */
 .sh-dialog--controls .sh-dialog__body {
   display: flex;
   flex-direction: column;
@@ -349,14 +346,7 @@
   font-size: var(--bl-text-xs);
   line-height: 1;
   cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--bl-dur-fast) var(--bl-ease), color var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-keys__cap:hover .sh-keys__remove,
-.sh-keys__cap:focus-within .sh-keys__remove {
-  opacity: 1;
-  pointer-events: auto;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
 }
 .sh-keys__remove:hover,
 .sh-keys__remove:focus-visible {

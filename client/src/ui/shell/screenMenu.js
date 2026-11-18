@@ -13,7 +13,9 @@ import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
 import { textField } from './controls.js';
 import { hint } from './frame.js';
-import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, accessLine, timeLeftLabel, nextUnlock } from './model.js';
+import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, accessLine, timeLeftLabel, nextUnlock, callsignForRoom, callsignEditInvalid } from './model.js';
+import { armClick } from './menuNav.js';
+import { createMenuJoinFeedback } from './menuJoin.js';
 import { CALLSIGN_HELP, REFRESH_HINT } from './copy.js';
 import { challengeCard, nextChip, xpBar, streakFlame } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
@@ -44,12 +46,13 @@ export function wordmark(cls = '') {
   ]);
 }
 
-/** One entry of the list: a chevron that slides in on focus, the label. */
+/** One entry of the list: a chevron that slides in on focus, the label. The first press activates. */
 function item(label, opts) {
-  const el = h(`button.sh-mi${opts.cls ? `.${opts.cls}` : ''}`, { type: 'button', onclick: opts.onClick, data: { sound: opts.sound || 'confirm', caption: opts.caption || '' }, title: opts.title }, [
+  const el = h(`button.sh-mi${opts.cls ? `.${opts.cls}` : ''}`, { type: 'button', data: { sound: opts.sound || 'confirm', caption: opts.caption || '' }, title: opts.title }, [
     h('span.sh-mi__chev', { 'aria-hidden': 'true' }),
     h('span.sh-mi__label', { text: label }),
   ]);
+  armClick(el, opts.onClick);
   return el;
 }
 
@@ -85,6 +88,11 @@ export function createMenuScreen(ctx, shell) {
       paintAccount();
     },
     onCommit: (value) => {
+      if (callsignEditInvalid(value)) {
+        markName(true);
+        return;
+      }
+      markName(false);
       const name = sanitizeName(value);
       if (name && name !== ctx.settings.get('callsign')) emit(EV.UI_SET_SETTING, { key: 'callsign', value: name });
     },
@@ -119,14 +127,25 @@ export function createMenuScreen(ctx, shell) {
   let cardId = 'card_basic';
   let chipKey = '';
 
-  /** The callsign, or null after marking the field (and saying why). */
-  function readName() {
-    const name = sanitizeName(callsign.value);
-    if (name) return name;
-    markName(true);
-    shell.sound('error');
-    focusEl(callsign);
-    return null;
+  /**
+   * A callsign for PRIVATE ROOM and JOIN. Empty becomes Operator-NNNN, the way PLAY does.
+   * A name the player typed that cannot be used is the only red helper, and only here (submit)
+   * or when the field is committed.
+   */
+  function nameForRoom() {
+    if (callsignEditInvalid(callsign.value)) {
+      markName(true);
+      shell.sound('error');
+      focusEl(callsign);
+      return null;
+    }
+    const name = callsignForRoom(callsign.value);
+    if (!sanitizeName(callsign.value)) {
+      callsign.value = name;
+      markName(false);
+      emit(EV.UI_SET_SETTING, { key: 'callsign', value: name });
+    }
+    return name;
   }
   function go(event, payload, name) {
     if (!name) return;
@@ -147,23 +166,28 @@ export function createMenuScreen(ctx, shell) {
 
   // ---------------------------------------------------------------- list ---
   const quick = item('Play', { cls: 'sh-mi--play', caption: PLAY_SUB, onClick: play });
-  const create = item('Private room', { caption: 'Open a room for your squad and share its code.', onClick: () => go(EV.UI_CREATE_ROOM, {}, readName()) });
+  const create = item('Private room', { caption: 'Open a room for your squad and share its code.', onClick: () => go(EV.UI_CREATE_ROOM, {}, nameForRoom()) });
   const joinItem = item('Join with code', { sound: 'click', caption: `Enter the ${ROOM_CODE_LENGTH}-character code a friend sent you.`, onClick: () => toggleJoin() });
   const practice = item('Practice', {
     caption: 'Weapons and movement against targets. No server needed.',
     onClick: () => location.assign(practiceUrl(location.pathname)),
   });
+  const joinNote = h('p.sh-menu__joinnote', { role: 'status' });
   const code = textField({
     cls: 'sh-menu__code',
     maxLength: ROOM_CODE_LENGTH,
     placeholder: 'Room code',
     label: 'Room code',
     filter: cleanRoomCode,
-    onInput: () => syncEnabled(true),
+    onInput: () => {
+      joinNote.textContent = '';
+      joinNote.classList.remove('is-invalid');
+      syncEnabled(true);
+    },
     onEnter: () => join(),
   });
   const joinBtn = h('button.sh-menu__joinbtn', { type: 'button', onclick: () => join(), data: { sound: 'confirm' } }, [h('span', { text: 'Join' }), icon('arrow')]);
-  const joinRow = h('div.sh-menu__joinrow', { role: 'group', 'aria-label': 'Join with code' }, [code, joinBtn]);
+  const joinRow = h('div.sh-menu__joinrow', { role: 'group', 'aria-label': 'Join with code' }, [code, joinBtn, joinNote]);
   function toggleJoin(open = !joinRow.classList.contains('is-open')) {
     setClass(joinRow, 'is-open', open);
     setClass(joinItem, 'is-open', open);
@@ -178,7 +202,7 @@ export function createMenuScreen(ctx, shell) {
       focusEl(code);
       return;
     }
-    go(EV.UI_JOIN_ROOM, { code: room }, readName());
+    go(EV.UI_JOIN_ROOM, { code: room }, nameForRoom());
   }
   const door = (label, panel, caption) => item(label, { cls: 'sh-mi--door', sound: 'click', caption, onClick: () => shell.openPanel(panel) });
   const doors = [
@@ -386,7 +410,9 @@ export function createMenuScreen(ctx, shell) {
     }),
     ctx.events.on(EV.NET_ERROR, () => {
       pendingUntil = 0;
+      syncEnabled(true);
     }),
+    createMenuJoinFeedback(ctx.events, { code, note: joinNote, toast: (text, kind) => shell.toast(text, kind) }),
     ctx.events.on(EV.PROFILE, (p) => {
       // A player without a callsign on this browser plays under the name their profile has.
       const known = sanitizeName(p.profile?.name || '');

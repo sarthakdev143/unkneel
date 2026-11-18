@@ -499,6 +499,55 @@ export function defaultCallsign(random = Math.random) {
   return `Operator-${String(n).padStart(4, '0')}`;
 }
 
+/**
+ * The callsign a room action uses. An empty field gets `defaultCallsign()`; a name the player
+ * typed is kept when it is valid.
+ * @param {string} raw @param {() => number} [random]
+ */
+export function callsignForRoom(raw, random = Math.random) {
+  return sanitizeName(raw) || defaultCallsign(random);
+}
+
+/**
+ * A red callsign helper is for a name the player typed that cannot be used. An empty field is
+ * not one: room actions fill it with `defaultCallsign()` instead of scolding.
+ * @param {string} value
+ */
+export function callsignEditInvalid(value) {
+  const raw = String(value ?? '');
+  if (!raw.trim()) return false;
+  return !sanitizeName(raw);
+}
+
+/** Google sign-in is not offered on this server. An omitted config keeps today's copy. */
+function signInUnset(config) {
+  return !!config && config.google === '';
+}
+
+const JOIN_REFUSALS = new Set(['ROOM_NOT_FOUND', 'ROOM_FULL', 'NAME_INVALID']);
+
+/**
+ * The message a join field shows for a refusal of the room request. Other `NET_ERROR`s (a
+ * version mismatch, a preview-only quick play) are not about the code the player typed.
+ * @param {{code?: string, message?: string}|null|undefined} error
+ * @returns {string|null}
+ */
+export function joinFieldError(error) {
+  if (!error || !JOIN_REFUSALS.has(error.code)) return null;
+  return typeof error.message === 'string' && error.message ? error.message : 'The server refused that request.';
+}
+
+/** A loadout stat compared with the equipped weapon. Blank when it matches. @param {number} diff */
+export function statDeltaText(diff) {
+  if (!diff) return '';
+  return diff > 0 ? `+${diff}` : `−${-diff}`;
+}
+
+/** 'vs equipped' while any previewed stat differs; '' when the preview is the equipped item. @param {number[]} diffs */
+export function statCompareLabel(diffs) {
+  return (diffs || []).some((d) => d !== 0) ? 'vs equipped' : '';
+}
+
 /** A percentage with at most one decimal (`40%`, `31.4%`). */
 function percent(part, whole) {
   const v = Math.round((part / whole) * 1000) / 10;
@@ -520,6 +569,22 @@ export function careerRows(stats) {
     ['Headshots', s.kills > 0 ? `${s.headshots} (${percent(s.headshots, s.kills)})` : String(s.headshots)],
     ['Favourite weapon', s.favWeapon ? causeName(s.favWeapon) : '—'],
   ];
+}
+
+/**
+ * The line under an unlock. With Google configured (or before the server answers) a guest who
+ * reached it reads "Sign in to keep" and a locked one reads "Level N". With sign-in unset those
+ * become local-progress and level terms, and nothing asks them to sign in.
+ * @param {'owned'|'equipped'|'held'|'locked'} state
+ * @param {number} level
+ * @param {{google?: string}|null} [config]
+ */
+export function unlockNote(state, level, config) {
+  const unset = signInUnset(config);
+  if (state === 'locked') return unset ? `Unlocks at level ${level}` : `Level ${level}`;
+  if (state === 'held') return unset ? 'Progress is kept on this browser' : 'Sign in to keep';
+  if (state === 'equipped') return 'Equipped';
+  return '';
 }
 
 /**
@@ -567,17 +632,20 @@ export function routeRows(profile, config, adState) {
   const block = referral ? referral.block : config ? config.referralBlock : 3;
   const ads = profile && profile.access ? profile.access.ads : null;
   const needed = ads ? ads.needed : config ? config.adsNeeded : 5;
+  const unset = signInUnset(config);
   const row = (id, title, detail, state, progress = null) => ({ id, title, detail, state, progress });
   let invite;
-  if (!account) invite = row('invite', 'Invite friends', 'Sign in to get your invite link', 'disabled');
+  if (!account) invite = unset ? row('invite', 'Invite friends', 'Progress is kept on this browser', 'hidden') : row('invite', 'Invite friends', 'Sign in to get your invite link', 'disabled');
   else if (!referral) invite = row('invite', 'Invite friends', 'Your invite link is not ready yet', 'disabled');
   else invite = row('invite', 'Invite friends', `+30 days for every ${block} friends who play ${REFERRAL_MATCHES} matches with you`, 'action', [Math.max(0, referral.block - referral.toNext), referral.block]);
   let adsRow;
-  if (!account) adsRow = row('ads', 'Watch ads', 'Sign in first', 'disabled');
+  if (!account) adsRow = unset ? row('ads', 'Watch ads', 'Progress is kept on this browser', 'hidden') : row('ads', 'Watch ads', 'Sign in first', 'disabled');
   else if (!config || !config.ads) adsRow = row('ads', 'Watch ads', 'Coming soon', 'disabled');
   else adsRow = row('ads', 'Watch ads', `Watch ${needed} ads: +30 days`, adState && adState.phase !== 'idle' ? 'busy' : 'action', [ads ? ads.watched : 0, needed]);
   return [
-    row('signin', 'Sign in with Google', '30 days of peek & fire, free', account ? 'hidden' : 'action'),
+    unset
+      ? row('signin', 'Peek & fire', 'Progress is kept on this browser', 'hidden')
+      : row('signin', 'Sign in with Google', '30 days of peek & fire, free', account ? 'hidden' : 'action'),
     invite,
     adsRow,
     row('support', 'Support the game', '+30 days and a Supporter badge', config && config.support ? 'action' : 'hidden'),
@@ -624,12 +692,13 @@ const SLOT_LEVELS = [1, 5, 15];
  * @param {import('../../../../shared/types.js').ProfileView|null} profile
  * @returns {Array<{state: 'open'|'locked'|'held', note: string}>}
  */
-export function slotStates(profile) {
+export function slotStates(profile, config) {
+  const unset = signInUnset(config);
   return SLOT_LEVELS.map((level, i) => {
     if (i === 0) return { state: 'open', note: '' };
     if (profile && profile.kind === 'account' && profile.loadoutSlots > i) return { state: 'open', note: '' };
-    if (profile && profile.kind !== 'account' && profile.level >= level) return { state: 'held', note: 'Sign in to keep' };
-    return { state: 'locked', note: `Level ${level}` };
+    if (profile && profile.kind !== 'account' && profile.level >= level) return { state: 'held', note: unset ? 'Progress is kept on this browser' : 'Sign in to keep' };
+    return { state: 'locked', note: unset ? `Unlocks at level ${level}` : `Level ${level}` };
   });
 }
 

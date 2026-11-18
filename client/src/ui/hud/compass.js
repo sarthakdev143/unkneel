@@ -40,15 +40,15 @@ export function createCompass(hud) {
     const s = strip.getContext('2d');
     s.textAlign = 'center';
     s.textBaseline = 'alphabetic';
-    // No band behind the scale: every tick and label carries its own soft shadow (the CSS mask
-    // fades the tape out at both ends).
-    s.shadowColor = 'rgba(0, 0, 0, 0.9)';
-    s.shadowBlur = 5 * unit;
+    // Bright muted ink (#eceff3, the HUD's near-white) plus a soft 1px shadow, baked once.
+    // A 0.6 grey tick disappears on a noon sky; the CSS mask still fades the tape at both ends.
+    s.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    s.shadowBlur = Math.max(1, Math.round(unit));
     s.shadowOffsetY = Math.max(1, Math.round(unit));
     const base = hh - Math.round(2 * unit);
     const line = Math.max(1, Math.round(unit));
     // A hairline along the foot of the scale, the ticks standing on it.
-    s.fillStyle = 'rgba(242, 243, 245, 0.5)';
+    s.fillStyle = 'rgba(236, 239, 243, 0.86)';
     s.fillRect(0, base, strip.width, line);
     for (let d = -SPAN / 2 - 5; d <= 360 + SPAN / 2 + 5; d += 5) {
       const deg = ((d % 360) + 360) % 360;
@@ -56,14 +56,14 @@ export function createCompass(hud) {
       const major = deg % 45 === 0;
       const mid = deg % 15 === 0;
       const tall = (major ? 7 : mid ? 5 : 3) * unit;
-      s.fillStyle = major ? '#f2f3f5' : mid ? 'rgba(242, 243, 245, 0.86)' : 'rgba(242, 243, 245, 0.6)';
+      s.fillStyle = major ? '#f2f3f5' : mid ? 'rgba(236, 239, 243, 0.96)' : 'rgba(236, 239, 243, 0.92)';
       s.fillRect(x, base - tall, line, tall);
       if (!mid) continue;
       const name = major ? NAMES[deg / 45] : String(deg);
       const cardinal = major && deg % 90 === 0;
       s.font = `${cardinal ? 600 : 500} ${Math.round((cardinal ? 12.5 : major ? 11 : 10) * unit)}px ${FONT}`;
       const y = base - 10.5 * unit;
-      s.fillStyle = deg === 0 ? '#f2b84b' : cardinal ? '#f2f3f5' : major ? 'rgba(242, 243, 245, 0.94)' : 'rgba(242, 243, 245, 0.8)';
+      s.fillStyle = deg === 0 ? '#f2b84b' : cardinal ? '#f2f3f5' : major ? '#eceff3' : 'rgba(236, 239, 243, 0.94)';
       s.fillText(name, x, y);
     }
     lastKey = -1;

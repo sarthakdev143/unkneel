@@ -24,9 +24,12 @@ export const LEAN_LOCKED_TEXT = 'Peek & fire is locked';
 /**
  * The shortest truthful way to unlock it. Plain text: a link cannot be clicked under pointer lock.
  * @param {{kind?: string}|null|undefined} profile
+ * @param {{google?: string}|null} [config] omitted, or Google configured: the sign-in line. `google === ''`: local progress.
  */
-export function leanUnlockLine(profile) {
-  return profile && profile.kind === 'account' ? 'Unlock it from the pause menu: invite friends, watch ads or support the game' : 'Sign in with Google for 30 days free';
+export function leanUnlockLine(profile, config) {
+  if (profile && profile.kind === 'account') return 'Unlock it from the pause menu: invite friends, watch ads or support the game';
+  if (config && config.google === '') return 'Progress is kept on this browser';
+  return 'Sign in with Google for 30 days free';
 }
 /** The cook meter turns to its warning colour for the last part of the fuse. */
 const COOK_DANGER = 0.68;
@@ -86,7 +89,10 @@ export function createHints(hud) {
 
   const rows = [null, cook, protect, reloading, reload, empty, low, leanLocked];
   const nudge = pulse(el, [{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 160 });
+  const nudgeEmpty = pulse(empty.el, [{ transform: 'scale(1.06)' }, { transform: 'scale(1)' }], { duration: 160 });
   let active = NONE;
+  /** Set once the ammo hints have been moved onto the weapon cluster. */
+  let setWarnOn = null;
   /** A locked lean press (core/input): shown from the next frame for LEAN_LOCKED_MS; each press restarts it. */
   let leanPressed = false;
   let leanUntil = -Infinity;
@@ -96,7 +102,8 @@ export function createHints(hud) {
 
   // A dry trigger pull makes the reload / no-ammo line jump once.
   hud.on(EV.LOCAL_DRY_FIRE, () => {
-    if (active === RELOAD_HINT || active === NO_AMMO) nudge.play();
+    if (active === RELOAD_HINT) nudge.play();
+    else if (active === NO_AMMO) nudgeEmpty.play();
   });
 
   function pick(S) {
@@ -121,7 +128,7 @@ export function createHints(hud) {
       if (leanPressed) {
         leanPressed = false;
         leanUntil = S.now + LEAN_LOCKED_MS;
-        const line = leanUnlockLine(hud.ctx?.game?.getProfile?.());
+        const line = leanUnlockLine(hud.ctx?.game?.getProfile?.(), hud.ctx?.game?.getAccountConfig?.());
         if (leanLine.textContent !== line) leanLine.textContent = line;
       }
       const next = pick(S);
@@ -130,6 +137,11 @@ export function createHints(hud) {
         if (rows[active]) rows[active].show(false);
         if (rows[next]) rows[next].show(true);
         active = next;
+        const host = low.el.parentElement;
+        if (host && host.classList.contains('hud-weapon__warn')) {
+          if (!setWarnOn) setWarnOn = flag(host, 'is-on');
+          setWarnOn(next === LOW_AMMO || next === NO_AMMO);
+        }
       }
       if (active === NONE) return;
       const s = S.state;

@@ -183,6 +183,24 @@ select.bl-select {
   line-height: 1.35;
   text-transform: none;
 }
+/* An option's picture (a map's key-art plate): beside the label in the list, beside the value
+   in the trigger. Decoration only; the label carries the name. */
+.bl-select__thumb {
+  flex: none;
+  width: calc(44px * var(--bl-ui-scale, 1));
+  height: calc(26px * var(--bl-ui-scale, 1));
+  background: center / cover no-repeat;
+  box-shadow: inset 0 0 0 var(--bl-rule) rgba(255, 255, 255, 0.16);
+}
+.bl-select__option--thumb {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: calc(12px * var(--bl-ui-scale, 1));
+  align-items: center;
+}
+.bl-select__option--thumb .bl-select__thumb {
+  grid-row: 1 / 3;
+}
 
 /* --------------------------------------------------------------- slider -- */
 /* A hairline with the filled part lit and a thin vertical tick for the thumb. */

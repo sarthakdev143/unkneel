@@ -594,6 +594,40 @@ test('slotStates: account level 4 → open, locked Level 5, locked Level 15; acc
   assert.deepEqual(slotStates(null).map((s) => s.state), ['open', 'locked', 'locked'], 'no profile yet');
 });
 
+test('routeRows: google "" hides sign-in and the guest rungs that need it; a configured server keeps the sign-in rows', () => {
+  const idle = { phase: 'idle', endsAt: 0, error: '' };
+  const guest = { kind: 'guest', access: null, referral: null };
+  const unset = { google: '', dev: false, support: 'https://buymeacoffee.com/x', ads: true, adsNeeded: 5, referralBlock: 3 };
+  const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
+  const hidden = byId(routeRows(guest, unset, idle));
+  assert.equal(hidden.signin.state, 'hidden');
+  assert.equal(hidden.invite.state, 'hidden');
+  assert.equal(hidden.ads.state, 'hidden');
+  assert.equal(hidden.support.state, 'action');
+  assert.deepEqual([hidden.pass.state, hidden.pass.detail], ['disabled', 'Coming soon']);
+  assert.equal(JSON.stringify(routeRows(guest, unset, idle)).includes('Sign in'), false);
+  const set = byId(routeRows(guest, { ...unset, google: 'g' }, idle));
+  assert.equal(set.signin.state, 'action');
+  assert.equal(set.signin.title, 'Sign in with Google');
+  assert.deepEqual([set.invite.state, set.invite.detail], ['disabled', 'Sign in to get your invite link']);
+  assert.deepEqual([set.ads.state, set.ads.detail], ['disabled', 'Sign in first']);
+});
+
+test('slotStates: a guest on a server with no Google sign-in is not sent to sign in', () => {
+  const guest = { kind: 'guest', level: 6, loadoutSlots: 1 };
+  assert.deepEqual(slotStates(guest, { google: '' }), [
+    { state: 'open', note: '' },
+    { state: 'held', note: 'Progress is kept on this browser' },
+    { state: 'locked', note: 'Unlocks at level 15' },
+  ]);
+  assert.deepEqual(slotStates(guest, { google: 'g' }), [
+    { state: 'open', note: '' },
+    { state: 'held', note: 'Sign in to keep' },
+    { state: 'locked', note: 'Level 15' },
+  ]);
+  assert.equal(JSON.stringify(slotStates({ kind: 'guest', level: 20, loadoutSlots: 1 }, { google: '' })).includes('Sign in'), false);
+});
+
 test('slotSaver: changes in a burst save once (the last), a slot switch or a flush saves the pending one at once, nothing pending saves nothing', () => {
   const t = { list: [], next: 1 };
   const timers = {
