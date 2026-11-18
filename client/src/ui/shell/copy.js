@@ -35,7 +35,7 @@ export const SETTING_NOTES = Object.freeze({
   invertY: 'Invert vertical look for mouse, touch and gamepad.',
   touchSensitivity: 'How far the view turns for a given touch drag.',
   touchButtonOpacity: 'How visible the in-match touch buttons are.',
-  touchButtonSize: 'Touch target size in CSS pixels; controls stay at least 56 px.',
+  touchButtonSize: 'Scales the mobile touch-control layout.',
   gamepadSensitivity: 'How quickly the view turns with the right stick.',
   adsToggle: 'Hold the aim button to aim, or press once to stay aimed.',
   crouchToggle: 'Hold the crouch key to stay low, or press once to switch stance.',

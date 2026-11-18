@@ -3653,14 +3653,21 @@ Touch UI is enabled when `matchMedia('(pointer: coarse)').matches`, unless `?tou
 on or `?touch=0` forces it off. It is shown only during a match. The left floating joystick uses a
 0.12 radial deadzone, clamps to a unit vector and maps the four directions to existing movement
 bits; crossing 90% of its radius holds sprint. Drag on the right half contributes look deltas;
-the Fire button can be dragged at the same time. `touchSensitivity` multiplies touch deltas before
-the usual aim sensitivity, ADS scaling and `invertY`. Button presses use the same input actions,
-toggle latches and `BUTTON` bits as keyboard and mouse.
+either Fire button can be dragged at the same time. The mobile-FPS layout places a left Fire above
+the joystick, a large Fire with ADS / jump / crouch / reload around it on the right, equipment and
+knife controls near the right edge, lean at the top of the right half, and scoreboard / pause beside
+the ping readout. The bottom-centre weapon panel is the swap hit target. At the default 64 px touch
+size, round controls range from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales
+their size from 56/64 to 1. A transparent 200 × 160 px swap hit area covers the weapon panel.
+`touchSensitivity` multiplies touch deltas before the usual aim sensitivity, ADS scaling and
+`invertY`. Button presses use the same input actions, toggle latches and `BUTTON` bits as keyboard
+and mouse.
 
-Touch targets are at least 56 CSS px and leave the screen centre clear. Pointer events support
-simultaneous move, look and button pointers; `touch-action: none` prevents page gestures in the
-match. The first touch requests fullscreen and landscape locking where supported; both are
-optional. Portrait mode shows a rotate hint.
+Buttons have faint icon rings, and the swap hit area is at least 48 px tall; the remaining right-side
+space stays available for looking. Pointer events support simultaneous move, look and button
+pointers; `touch-action: none` prevents page gestures in the match. The first touch requests
+fullscreen and landscape locking where supported; both are optional. Portrait mode shows a rotate
+hint.
 
 The standard Gamepad API is sampled once per `input.update`. A `gamepadconnected` event or a
 button press activates it. Left stick directions map to the existing movement bits; right-stick

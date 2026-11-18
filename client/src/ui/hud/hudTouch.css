@@ -1,5 +1,6 @@
 .hud-touch {
   --touch-size: 64px;
+  --touch-scale: 1;
   --touch-opacity: 0.72;
   position: absolute;
   inset: 0;
@@ -12,9 +13,13 @@
   display: none;
 }
 .hud-root.is-touch .hud-weapon {
-  left: calc(50% - 200px);
+  left: 50%;
   right: auto;
-  align-items: flex-start;
+  align-items: center;
+  transform: translateX(-50%);
+}
+.hud-root.is-touch .hud-practice {
+  top: calc(var(--hud-m) + var(--hud-px) * 268);
 }
 .hud-touch__zone {
   position: absolute;
@@ -23,6 +28,7 @@
   width: 50%;
   pointer-events: auto;
   touch-action: none;
+  z-index: 0;
 }
 .hud-touch__move-zone {
   left: 0;
@@ -32,37 +38,144 @@
 }
 .hud-touch__controls {
   position: absolute;
-  right: max(10px, env(safe-area-inset-right));
-  bottom: max(8px, env(safe-area-inset-bottom));
-  display: grid;
-  grid-template-columns: repeat(5, var(--touch-size));
-  grid-auto-rows: var(--touch-size);
-  gap: 4px;
+  inset: 0;
   pointer-events: none;
+  z-index: 2;
 }
 .hud-touch__button {
+  position: absolute;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 56px;
-  min-height: 56px;
-  padding: 3px;
-  border: 1px solid rgba(242, 243, 245, 0.5);
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 1.5px solid rgba(242, 243, 245, 0.35);
   border-radius: 50%;
-  background: rgba(9, 12, 15, 0.52);
+  background: rgba(9, 12, 15, 0.22);
   color: #f2f3f5;
   opacity: var(--touch-opacity);
-  font: 600 10px/1 var(--bl-font-display, sans-serif);
-  letter-spacing: 0.04em;
-  text-shadow: 0 1px 3px #000;
+  scale: var(--touch-scale);
+  transform: translate(-50%, -50%);
+  transition: transform 110ms ease, opacity 110ms ease;
   pointer-events: auto;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
+.hud-touch__button svg {
+  display: block;
+  width: 48%;
+  height: 48%;
+  overflow: visible;
+  pointer-events: none;
+}
 .hud-touch__button.is-down {
-  border-color: var(--bl-color-accent, #f2b84b);
-  background: rgba(242, 184, 75, 0.48);
+  transform: translate(-50%, -50%) scale(0.92);
   opacity: 1;
+}
+.hud-touch__button:focus-visible {
+  outline: 2px solid rgba(242, 243, 245, 0.9);
+  outline-offset: 3px;
+}
+.hud-touch__button--fire-left {
+  width: 56px;
+  height: 56px;
+  left: 20%;
+  top: 38%;
+}
+.hud-touch__button--fire {
+  width: 84px;
+  height: 84px;
+  left: 84%;
+  top: 64%;
+  opacity: min(1, calc(var(--touch-opacity) + 0.16));
+}
+.hud-touch__button--ads {
+  width: 60px;
+  height: 60px;
+  left: 72%;
+  top: 50%;
+}
+.hud-touch__button--jump {
+  width: 60px;
+  height: 60px;
+  left: 93%;
+  top: 82%;
+}
+.hud-touch__button--crouch {
+  width: 52px;
+  height: 52px;
+  left: 76%;
+  top: 86%;
+}
+.hud-touch__button--reload {
+  width: 48px;
+  height: 48px;
+  left: 88%;
+  top: 40%;
+}
+.hud-touch__button--melee {
+  width: 40px;
+  height: 40px;
+  left: 96%;
+  top: 30%;
+}
+.hud-touch__button--tactical {
+  width: 40px;
+  height: 40px;
+  left: 96%;
+  top: 41%;
+}
+.hud-touch__button--lethal {
+  width: 40px;
+  height: 40px;
+  left: 96%;
+  top: 52%;
+}
+.hud-touch__button--lean-left {
+  width: 40px;
+  height: 32px;
+  left: 60%;
+  top: 22%;
+  border-radius: 999px;
+}
+.hud-touch__button--lean-right {
+  width: 40px;
+  height: 32px;
+  left: 66%;
+  top: 22%;
+  border-radius: 999px;
+}
+.hud-touch__button--scoreboard {
+  width: 36px;
+  height: 36px;
+  left: calc(100% - 126px);
+  top: 20px;
+}
+.hud-touch__button--pause {
+  width: 36px;
+  height: 36px;
+  left: calc(100% - 84px);
+  top: 20px;
+}
+.hud-touch__button--swap-target {
+  left: 50%;
+  top: auto;
+  bottom: 8px;
+  width: 200px;
+  height: 160px;
+  min-width: 48px;
+  min-height: 48px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  opacity: 0;
+  scale: 1;
+  transform: translateX(-50%);
+}
+.hud-touch__button--swap-target.is-down {
+  transform: translateX(-50%) scale(0.92);
+  opacity: 0;
 }
 .hud-touch__joystick {
   position: absolute;
@@ -72,6 +185,7 @@
   height: calc(var(--touch-size) * 1.7);
   pointer-events: none;
   touch-action: none;
+  z-index: 1;
 }
 .hud-touch__joystick.is-hidden {
   display: none;

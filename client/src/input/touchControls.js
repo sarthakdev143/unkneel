@@ -1,11 +1,66 @@
-import { h } from '../ui/hud/util.js';
+import { h, svg } from '../ui/hud/util.js';
 import { joystickVector } from './math.js';
 
 const TOUCH_BUTTONS = [
-  ['fire', 'FIRE'], ['ads', 'ADS'], ['jump', 'JUMP'], ['reload', 'RELOAD'], ['crouch', 'CROUCH'],
-  ['swap', 'SWAP'], ['melee', 'KNIFE'], ['tactical', 'TACT'], ['lethal', 'LETHAL'],
-  ['leanLeft', 'LEAN L'], ['leanRight', 'LEAN R'], ['scoreboard', 'SCORE'], ['pause', 'PAUSE'],
+  ['fire', 'Fire', 'fire-left'], ['fire', 'Fire', 'fire'],
+  ['ads', 'Aim down sights', 'ads'], ['jump', 'Jump', 'jump'], ['crouch', 'Crouch', 'crouch'], ['reload', 'Reload', 'reload'],
+  ['swap', 'Swap weapon', 'swap-target'], ['melee', 'Knife', 'melee'], ['tactical', 'Tactical grenade', 'tactical'], ['lethal', 'Lethal grenade', 'lethal'],
+  ['leanLeft', 'Lean left', 'lean-left'], ['leanRight', 'Lean right', 'lean-right'], ['scoreboard', 'Scoreboard', 'scoreboard'], ['pause', 'Pause', 'pause'],
 ];
+
+const TOUCH_GLYPHS = {
+  fire: [
+    ['circle', { cx: 12, cy: 12, r: 6 }],
+    ['path', { d: 'M12 2v4m0 12v4M2 12h4m12 0h4' }],
+    ['circle', { cx: 12, cy: 12, r: 1 }],
+  ],
+  ads: [
+    ['circle', { cx: 12, cy: 12, r: 8 }],
+    ['circle', { cx: 12, cy: 12, r: 3 }],
+    ['path', { d: 'M12 1v4m0 14v4M1 12h4m14 0h4' }],
+  ],
+  jump: [['path', { d: 'M5 14l7-7 7 7M12 7v11' }]],
+  crouch: [['path', { d: 'M5 10l7 7 7-7M12 17V6' }]],
+  reload: [
+    ['path', { d: 'M20 11a8 8 0 1 0 1 4' }],
+    ['path', { d: 'M20 4v7h-7' }],
+  ],
+  melee: [['path', { d: 'M5 19 18 6l3-1-1 3L7 21l-2-2Zm7-7 3 3' }]],
+  tactical: [
+    ['path', { d: 'M9 7h6v2a6 6 0 1 1-6 0V7Z' }],
+    ['path', { d: 'M10 7V4h4v3m-2-3V2h4l2 2' }],
+  ],
+  lethal: [
+    ['path', { d: 'M9 7h6v2a6 6 0 1 1-6 0V7Z' }],
+    ['path', { d: 'M10 7V4h4v3m-2-3V2h4l2 2' }],
+    ['path', { d: 'M8 13h8' }],
+  ],
+  leanLeft: [['path', { d: 'm19 5-11 7 11 7M9 12H4m0 0 4-4m-4 4 4 4' }]],
+  leanRight: [['path', { d: 'm5 5 11 7-11 7m6-7h9m0 0-4-4m4 4-4 4' }]],
+  scoreboard: [
+    ['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2 }],
+    ['path', { d: 'M8 8h9M8 12h9M8 16h9' }],
+    ['circle', { cx: 6, cy: 8, r: 0.5 }],
+    ['circle', { cx: 6, cy: 12, r: 0.5 }],
+    ['circle', { cx: 6, cy: 16, r: 0.5 }],
+  ],
+  pause: [['path', { d: 'M8 5v14M16 5v14' }]],
+};
+
+function addGlyph(button, action) {
+  if (action === 'swap') return;
+  const icon = svg('svg', {
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.7',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+    focusable: 'false',
+  }, button);
+  for (const [tag, attrs] of TOUCH_GLYPHS[action]) svg(tag, attrs, icon);
+}
 
 export function createTouchControls(hud) {
   const { ctx } = hud;
@@ -18,14 +73,13 @@ export function createTouchControls(hud) {
   h('i', 'hud-touch__ring', joystick);
   const knob = h('i', 'hud-touch__knob', joystick);
   const controls = h('div', 'hud-touch__controls', root);
-  const buttons = new Map();
-  for (const [action, label] of TOUCH_BUTTONS) {
-    const button = h('button', 'hud-touch__button', controls, label);
+  for (const [action, label, position] of TOUCH_BUTTONS) {
+    const button = h('button', `hud-touch__button hud-touch__button--${position}`, controls);
     button.type = 'button';
     button.setAttribute('aria-label', label);
     button.setAttribute('aria-pressed', 'false');
     button.setAttribute('data-touch-action', action);
-    buttons.set(action, button);
+    addGlyph(button, action);
   }
   const rotate = h('div', 'hud-touch__rotate', root, 'ROTATE YOUR DEVICE');
   rotate.setAttribute('aria-live', 'polite');
@@ -59,7 +113,7 @@ export function createTouchControls(hud) {
     for (const [id, pointer] of pointers) {
       if (pointer.action) {
         input.setTouchButton?.(pointer.action, false, id);
-        const button = buttons.get(pointer.action);
+        const button = pointer.button;
         button?.classList.remove('is-down');
         button?.setAttribute('aria-pressed', 'false');
       }
@@ -78,7 +132,7 @@ export function createTouchControls(hud) {
     const id = e.pointerId;
     if (button) {
       const action = button.getAttribute('data-touch-action');
-      pointers.set(id, { type: 'button', action, lastX: e.clientX, lastY: e.clientY });
+      pointers.set(id, { type: 'button', action, button, lastX: e.clientX, lastY: e.clientY });
       button.classList.add('is-down');
       button.setAttribute('aria-pressed', 'true');
       input.setTouchButton?.(action, true, id);
@@ -127,7 +181,7 @@ export function createTouchControls(hud) {
     pointers.delete(e.pointerId);
     if (pointer.action) {
       input.setTouchButton?.(pointer.action, false, e.pointerId);
-      const button = buttons.get(pointer.action);
+      const button = pointer.button;
       button?.classList.remove('is-down');
       button?.setAttribute('aria-pressed', 'false');
     }
@@ -162,6 +216,7 @@ export function createTouchControls(hud) {
       if (size !== lastSize) {
         lastSize = size;
         root.style.setProperty('--touch-size', `${size}px`);
+        root.style.setProperty('--touch-scale', String(size / 64));
       }
       if (opacity !== lastOpacity) {
         lastOpacity = opacity;
