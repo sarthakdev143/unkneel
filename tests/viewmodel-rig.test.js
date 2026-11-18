@@ -51,6 +51,30 @@ function stage(weapon, script, real = null) {
   return { driver, vm, rig: vm._dev.rig };
 }
 
+test('gun game prebuilds the next rung on spawn and on the local rung event', { skip }, () => {
+  const { driver, vm, rig } = stage('kr7', 'idle');
+  const compiled = [];
+  driver.ctx.engine.precompile = (model) => {
+    compiled.push(model.name);
+    return Promise.resolve();
+  };
+  driver.ctx.game.getLocalId = () => 1;
+  const names = () => rig.children.map((c) => c.name);
+  driver.ctx.events.emit(EV.LOCAL_SPAWNED, { loadout: { primary: 'kr7', secondary: 'p9', tactical: 'smoke' } });
+  assert.ok(names().includes('viewmodel-weapon:kr7'));
+  assert.ok(!names().includes('viewmodel-weapon:warden'), 'a match that is not Gun Game builds only the loadout');
+  driver.ctx.game.getMatch = () => ({ mode: 'gungame' });
+  driver.ctx.events.emit(EV.LOCAL_SPAWNED, { loadout: { primary: 'p9', secondary: 'p9', tactical: 'smoke' } });
+  assert.ok(names().includes('viewmodel-weapon:judge'), 'spawn builds the next rung before it is drawn');
+  assert.ok(compiled.includes('viewmodel-weapon:judge'), 'and precompiles it');
+  driver.ctx.events.emit(EV.GUN_RUNG, { playerId: 1, rung: 2, up: true, weaponId: 'judge' });
+  assert.ok(names().includes('viewmodel-weapon:vesper'));
+  assert.ok(compiled.includes('viewmodel-weapon:vesper'));
+  driver.ctx.events.emit(EV.GUN_RUNG, { playerId: 4, rung: 5, up: true, weaponId: 'warden' });
+  assert.ok(!names().includes('viewmodel-weapon:hammer'), 'another player\'s rung does not build a rig');
+  vm.dispose();
+});
+
 test('hands stay on the weapon through every shot', { skip }, () => {
   const gun = frame();
   const node = frame();

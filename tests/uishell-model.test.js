@@ -208,6 +208,10 @@ test('mode copy names the real rules', () => {
   assert.match(rulesLine('tdm', 50, 10), /10 minute/);
   assert.match(modeBrief('tdm'), /Alpha against Bravo/);
   assert.match(modeBrief('ffa'), /themselves/);
+  assert.equal(modeName('gungame'), 'Gun Game');
+  assert.match(modeBrief('gungame'), /knife/i);
+  assert.match(rulesLine('gungame', 9, 10), /10 minute/);
+  assert.doesNotMatch(rulesLine('gungame', 9, 10), /First to 9 kills/);
 });
 
 test('outcomeOf derives the local outcome from a MatchResult', () => {
@@ -221,6 +225,9 @@ test('outcomeOf derives the local outcome from a MatchResult', () => {
   assert.equal(outcomeOf(ffa, 5, 0), 'defeat');
   // Nobody won (everyone left): never a victory for player id 0.
   assert.equal(outcomeOf({ ...ffa, winnerId: 0 }, 0, 0), 'defeat');
+  const gun = { mode: 'gungame', draw: false, winnerTeam: 0, winnerId: 4 };
+  assert.equal(outcomeOf(gun, 4, 0), 'victory');
+  assert.equal(outcomeOf(gun, 5, 0), 'defeat');
   assert.equal(outcomeOf(null, 1, 1), 'draw');
 });
 
@@ -232,6 +239,7 @@ test('reasonLabel and winnerLine', () => {
   const rows = [{ id: 4, name: 'Rook' }, { id: 1, name: 'Vik' }];
   assert.equal(winnerLine({ mode: 'tdm', draw: false, winnerTeam: TEAM.BRAVO, winnerId: 0, rows }), `${TEAM_NAMES[TEAM.BRAVO]} wins the match`);
   assert.equal(winnerLine({ mode: 'ffa', draw: false, winnerTeam: 0, winnerId: 4, rows }), 'Rook takes the match');
+  assert.equal(winnerLine({ mode: 'gungame', draw: false, winnerTeam: 0, winnerId: 4, rows }), 'Rook takes the match');
   assert.equal(winnerLine({ mode: 'ffa', draw: false, winnerTeam: 0, winnerId: 9, rows }), 'Match complete');
   assert.match(winnerLine({ mode: 'tdm', draw: true, winnerTeam: 0, winnerId: 0, rows }), /level/);
   assert.equal(winnerLine(null), '');

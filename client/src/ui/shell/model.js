@@ -188,14 +188,16 @@ export function kdRatio(kills, deaths) {
 
 /**
  * The rules of a match in one line.
- * @param {'tdm'|'ffa'} mode @param {number} scoreLimit @param {number} minutes
+ * @param {'tdm'|'ffa'|'gungame'} mode @param {number} scoreLimit @param {number} minutes
  */
 export function rulesLine(mode, scoreLimit, minutes) {
+  if (mode === 'gungame') return `Climb the ladder to the knife  /  ${minutes} minute limit`;
   return `First to ${scoreLimit} kills  /  ${minutes} minute limit`;
 }
 
-/** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'} mode */
+/** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'|'gungame'} mode */
 export function modeBrief(mode) {
+  if (mode === 'gungame') return 'Everyone starts on the same gun. A kill moves you up the ladder, a knife kill knocks the victim down, and the first kill with the knife wins.';
   return mode === 'ffa'
     ? 'Every operator for themselves. The first to reach the kill limit wins; if time runs out, the highest score takes it.'
     : 'Alpha against Bravo. The first team to reach the kill limit wins; if time runs out, the team ahead takes it.';
@@ -214,7 +216,7 @@ export function modeName(mode) {
  */
 export function outcomeOf(result, localId, localTeam) {
   if (!result || result.draw) return 'draw';
-  if (result.mode === 'ffa') return result.winnerId !== 0 && result.winnerId === localId ? 'victory' : 'defeat';
+  if (result.mode === 'ffa' || result.mode === 'gungame') return result.winnerId !== 0 && result.winnerId === localId ? 'victory' : 'defeat';
   return result.winnerTeam !== TEAM.NONE && result.winnerTeam === localTeam ? 'victory' : 'defeat';
 }
 
@@ -257,7 +259,7 @@ export function reasonLabel(reason) {
 export function winnerLine(result) {
   if (!result) return '';
   if (result.draw) return 'Scores level at the whistle';
-  if (result.mode === 'ffa') {
+  if (result.mode === 'ffa' || result.mode === 'gungame') {
     const row = result.rows.find((r) => r.id === result.winnerId);
     return row ? `${row.name} takes the match` : 'Match complete';
   }
@@ -284,7 +286,7 @@ export function netStatusView(s) {
 /**
  * Splits lobby players into the groups the roster shows.
  * @template {{team: number}} P
- * @param {P[]} players @param {'tdm'|'ffa'} mode
+ * @param {P[]} players @param {'tdm'|'ffa'|'gungame'} mode
  * @returns {Array<{team: number, name: string, players: P[]}>}
  */
 export function rosterGroups(players, mode) {

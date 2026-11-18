@@ -135,7 +135,7 @@ export function createGame() {
   }
   function isEnemy(id) {
     if (!g.room || !id || id === g.you) return false;
-    if (g.room.settings.mode === 'ffa') return true;
+    if (g.room.settings.mode === 'ffa' || g.room.settings.mode === 'gungame') return true;
     return getTeamOf(id) !== getTeamOf(g.you);
   }
   function getLoadout() {

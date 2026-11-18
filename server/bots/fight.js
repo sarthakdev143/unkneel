@@ -10,8 +10,8 @@
 // everything here then works from that remembered spot, never from where the
 // enemy really is.
 
-import { BUTTON, RELOAD, ZONE } from '../../shared/constants.js';
-import { WEAPONS } from '../../shared/weapons.js';
+import { BUTTON, RELOAD, ZONE, KNIFE_SLOT } from '../../shared/constants.js';
+import { WEAPONS, MELEE } from '../../shared/weapons.js';
 import { heldGunDef } from '../../shared/playerState.js';
 import { eyeHeight, zoneCenter } from '../../shared/pose.js';
 import { getRole } from './skill.js';
@@ -244,15 +244,20 @@ export function fight(bot, me, target, now, dt) {
   if (considerGrenade(bot, me, seen, dist, sees, now)) return;
 
   // ---- stance ----------------------------------------------------------------
-  // The gun in the hands; with the knife out, the gun the bot is bringing up (brains never choose the knife).
+  // The gun in the hands. With the knife out, ignore the holstered gun's range: a
+  // longbow's stance would park a Gun Game bot on the last rung and the match
+  // would never end. Brains still ask for a gun slot, so a normal life holsters it.
+  const knifeOut = heldGunDef(me) === null && me.slot === KNIFE_SLOT;
   const def = heldGunDef(me) || WEAPONS[me.weapons[bot.gun.slot]];
-  const role = getRole(def.id);
+  const role = knifeOut
+    ? { near: 0, ideal: MELEE.reach, far: MELEE.reach, adsFrom: 99, scoped: false }
+    : getRole(def.id);
   if (now >= bot.styleAt) {
     bot.styleAt = now + 260 + rnd() * 240;
     const reloading = me.reloadPhase !== RELOAD.NONE;
     let style = STYLE.STRAFE;
-    // Not a round left anywhere: the knife it is.
-    if (me.ammo[0] + me.reserve[0] + me.ammo[1] + me.reserve[1] === 0) style = STYLE.ADVANCE;
+    // Not a round left anywhere, or the knife is the weapon: get into reach.
+    if (knifeOut || me.ammo[0] + me.reserve[0] + me.ammo[1] + me.reserve[1] === 0) style = STYLE.ADVANCE;
     else if (role.scoped && dist >= role.near && !reloading) style = STYLE.STAND;
     else if (dist < role.near && !reloading) style = STYLE.BACKOFF;
     else if (sees && (bot.gun.outranged || dist > role.ideal * 1.7)) style = STYLE.ADVANCE;

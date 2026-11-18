@@ -292,6 +292,8 @@ export function createHud() {
         const phase = game.getPhase();
         const view = game.getLocalView();
         const dead = view.active && !view.alive;
+        // Gun Game equips the ladder. The loadout panel answers NOT_ALLOWED, so the key stays shut.
+        if (game.getMatch()?.mode === 'gungame') return;
         if (dead || phase === PHASE.LOADING || phase === PHASE.PREROUND) ctx.events.emit(EV.UI_OPEN_PANEL, { panel: 'loadout' });
       });
       hud.on(EV.MATCH_END, () => {
