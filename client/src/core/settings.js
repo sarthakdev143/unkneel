@@ -50,7 +50,7 @@ const SCHEMA = {
   invertY: bool(false),
   touchSensitivity: num(0.2, 4, 1),
   touchButtonOpacity: num(0.2, 1, 0.72),
-  touchButtonSize: num(56, 64, 64),
+  touchButtonSize: num(48, 88, 64),
   gamepadSensitivity: num(0.2, 4, 1),
   fov: num(70, 110, DEFAULT_FOV),
   volMaster: num(0, 1, 0.8),

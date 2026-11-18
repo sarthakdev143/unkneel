@@ -91,6 +91,19 @@ export function createLocalPlayer(g) {
   }
   const emitter = createSimEventEmitter(emitLocal);
 
+  // Gun Game's slot is the rung the server has told us (prediction.setGunRung), never the
+  // predicted `cur.slot`. A reconcile that holsters back to the old gun would otherwise
+  // keep asking for it. The rung event arrives after that snapshot's reconcile.
+  g.events.on(EV.MATCH_INCOMING, (p) => {
+    pred.setGunRung(p && p.match && p.match.mode === 'gungame' ? 1 : 0);
+  });
+  g.events.on(EV.GUN_RUNG, (p) => {
+    if (p && p.playerId === g.you) pred.setGunRung(p.rung);
+  });
+  g.events.on(EV.MATCH_CLOSED, () => {
+    pred.setGunRung(0);
+  });
+
   /**
    * The gun the aim maths reads (recoil recovery, the ADS zoom): the one in the hands, or with the
    * knife out the last one held, whose kick is still being recovered (the knife never aims, so its
@@ -179,6 +192,7 @@ export function createLocalPlayer(g) {
     // Peek & fire access (CONTRACT 9.3): masked exactly as the server masks it, before prediction,
     // so prediction, prevButtons and the wire agree with the authority.
     if (!g.leanAllowed) buttons &= ~LEAN_BUTTONS;
+    // Gun Game's ladder slot is applied inside the predictor from the authoritative rung.
     const slot = ctx.input.getDesiredSlot();
     const cmd = pred.step(ctx.world, aim.getYaw(), aim.getPitch(), frame.renderTime, buttons, slot, g.phase === PHASE.LIVE);
     const out = pred.out;

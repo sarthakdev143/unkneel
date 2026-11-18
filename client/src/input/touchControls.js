@@ -1,3 +1,4 @@
+import { EV } from '../../../shared/events.js';
 import { h, svg } from '../ui/hud/util.js';
 import { joystickVector } from './math.js';
 
@@ -73,6 +74,7 @@ export function createTouchControls(hud) {
   h('i', 'hud-touch__ring', joystick);
   const knob = h('i', 'hud-touch__knob', joystick);
   const controls = h('div', 'hud-touch__controls', root);
+  let swapButton = null;
   for (const [action, label, position] of TOUCH_BUTTONS) {
     const button = h('button', `hud-touch__button hud-touch__button--${position}`, controls);
     button.type = 'button';
@@ -80,6 +82,7 @@ export function createTouchControls(hud) {
     button.setAttribute('aria-pressed', 'false');
     button.setAttribute('data-touch-action', action);
     addGlyph(button, action);
+    if (action === 'swap') swapButton = button;
   }
   const rotate = h('div', 'hud-touch__rotate', root, 'ROTATE YOUR DEVICE');
   rotate.setAttribute('aria-live', 'polite');
@@ -88,25 +91,67 @@ export function createTouchControls(hud) {
   const pointers = new Map();
   let movePointer = null;
   let shown = false;
+  let panelBlocking = false;
+  let chatOpen = false;
+  // Set only after fullscreen succeeds. A refusal leaves it clear so the next gesture retries.
   let immersiveRequested = false;
+  let fullscreenPending = false;
   let lastSize = 0;
   let lastOpacity = -1;
+  let swapW = -1;
+  let swapH = -1;
+  let swapL = -1;
+  let swapT = -1;
+  const fullscreenDoc = ctx.dom.app?.ownerDocument || null;
 
-  function requestImmersive() {
-    if (immersiveRequested) return;
-    immersiveRequested = true;
+  hud.on?.(EV.UI_PANEL_CHANGED, (p) => {
+    panelBlocking = !!(p && p.blocking);
+  });
+  hud.on?.(EV.UI_CHAT_OPEN, (p) => {
+    chatOpen = !!(p && p.open);
+  });
+
+  function lockLandscape() {
     try {
-      const result = ctx.dom.app?.requestFullscreen?.();
-      result?.catch?.(() => {});
-    } catch {
-      // Fullscreen is optional and can be refused by the browser.
-    }
-    try {
-      const result = ctx.dom.app?.ownerDocument?.defaultView?.screen?.orientation?.lock?.('landscape');
+      const result = fullscreenDoc?.defaultView?.screen?.orientation?.lock?.('landscape');
       result?.catch?.(() => {});
     } catch {
       // Orientation locking is not supported on every mobile browser.
     }
+  }
+
+  function onFullscreenChange() {
+    if (fullscreenDoc?.fullscreenElement) {
+      immersiveRequested = true;
+      fullscreenPending = false;
+      lockLandscape();
+    } else {
+      immersiveRequested = false;
+      fullscreenPending = false;
+    }
+  }
+
+  function requestImmersive() {
+    if (immersiveRequested || fullscreenPending) return;
+    const ask = ctx.dom.app?.requestFullscreen;
+    if (typeof ask !== 'function') return;
+    let result;
+    try {
+      result = ask.call(ctx.dom.app);
+    } catch {
+      return;
+    }
+    if (result && typeof result.then === 'function') {
+      fullscreenPending = true;
+      result.then(() => {
+        fullscreenPending = false;
+        immersiveRequested = true;
+      }, () => {
+        fullscreenPending = false;
+      });
+      return;
+    }
+    if (fullscreenDoc?.fullscreenElement) immersiveRequested = true;
   }
 
   function stopPointers() {
@@ -127,7 +172,6 @@ export function createTouchControls(hud) {
   function onPointerDown(e) {
     if (!shown) return;
     e.preventDefault();
-    requestImmersive();
     const button = e.target.closest?.('[data-touch-action]');
     const id = e.pointerId;
     if (button) {
@@ -174,6 +218,15 @@ export function createTouchControls(hud) {
     pointer.lastY = e.clientY;
   }
 
+  function onPointerUp(e) {
+    requestImmersive();
+    onPointerEnd(e);
+  }
+
+  function onTouchEnd() {
+    requestImmersive();
+  }
+
   function onPointerEnd(e) {
     const pointer = pointers.get(e.pointerId);
     if (!pointer) return;
@@ -195,22 +248,53 @@ export function createTouchControls(hud) {
 
   root.addEventListener('pointerdown', onPointerDown, { passive: false });
   root.addEventListener('pointermove', onPointerMove, { passive: false });
-  root.addEventListener('pointerup', onPointerEnd, { passive: false });
+  root.addEventListener('pointerup', onPointerUp, { passive: false });
   root.addEventListener('pointercancel', onPointerEnd, { passive: false });
   root.addEventListener('lostpointercapture', onPointerEnd);
+  root.addEventListener('touchend', onTouchEnd, { passive: false });
   root.addEventListener('contextmenu', (e) => e.preventDefault());
   win.addEventListener?.('blur', stopPointers);
+  fullscreenDoc?.addEventListener?.('fullscreenchange', onFullscreenChange);
+
+  function placeSwap() {
+    const weapon = hud.root.querySelector?.('.hud-weapon');
+    if (!swapButton || !weapon || typeof weapon.getBoundingClientRect !== 'function') return;
+    if (typeof hud.root.getBoundingClientRect !== 'function') return;
+    const weaponRect = weapon.getBoundingClientRect();
+    const rootRect = hud.root.getBoundingClientRect();
+    if (!weaponRect || !(weaponRect.width > 0) || !(weaponRect.height > 0)) return;
+    const width = Math.round(weaponRect.width + 24);
+    const height = Math.round(weaponRect.height + 24);
+    const left = Math.round((weaponRect.left - (rootRect.left || 0)) + weaponRect.width / 2);
+    const top = Math.round((weaponRect.top - (rootRect.top || 0)) + weaponRect.height / 2);
+    if (width === swapW && height === swapH && left === swapL && top === swapT) return;
+    swapW = width;
+    swapH = height;
+    swapL = left;
+    swapT = top;
+    swapButton.style.width = `${width}px`;
+    swapButton.style.height = `${height}px`;
+    swapButton.style.left = `${left}px`;
+    swapButton.style.top = `${top}px`;
+    swapButton.style.bottom = 'auto';
+    swapButton.style.transform = 'translate(-50%, -50%)';
+  }
 
   return {
     update() {
-      const next = input.isTouchEnabled?.() === true && input.getMode?.() === 'game' &&
-        (ctx.app.getState() === 'preround' || ctx.app.getState() === 'live');
+      const state = ctx.app.getState();
+      const inMatch = state === 'preround' || state === 'live';
+      const dead = hud.root.classList.contains('is-dead');
+      // Shown before the first touch, so that touch can become the last-used device.
+      // Hidden while dead so the death card's buttons stay clickable.
+      const next = input.isTouchEnabled?.() === true && inMatch && !dead && !panelBlocking && !chatOpen;
       if (next !== shown) {
         shown = next;
         hud.root.classList.toggle('is-touch', shown);
         root.classList.toggle('is-hidden', !shown);
         if (!shown) stopPointers();
       }
+      if (shown) placeSwap();
       const size = ctx.settings.get('touchButtonSize') ?? 64;
       const opacity = ctx.settings.get('touchButtonOpacity') ?? 0.72;
       if (size !== lastSize) {
@@ -227,10 +311,12 @@ export function createTouchControls(hud) {
       stopPointers();
       root.removeEventListener('pointerdown', onPointerDown);
       root.removeEventListener('pointermove', onPointerMove);
-      root.removeEventListener('pointerup', onPointerEnd);
+      root.removeEventListener('pointerup', onPointerUp);
       root.removeEventListener('pointercancel', onPointerEnd);
       root.removeEventListener('lostpointercapture', onPointerEnd);
+      root.removeEventListener('touchend', onTouchEnd);
       win.removeEventListener?.('blur', stopPointers);
+      fullscreenDoc?.removeEventListener?.('fullscreenchange', onFullscreenChange);
       root.remove();
     },
   };

@@ -49,7 +49,7 @@ const ROWS = {
     { key: 'invertY', label: 'Invert vertical look', type: 'toggle' },
     { key: 'touchSensitivity', label: 'Touch sensitivity', type: 'slider', min: 0.2, max: 4, step: 0.1, format: (n) => `${n.toFixed(1)}x` },
     { key: 'touchButtonOpacity', label: 'Touch button opacity', type: 'slider', min: 0.2, max: 1, step: 0.05, format: percent },
-    { key: 'touchButtonSize', label: 'Touch button size', type: 'slider', min: 56, max: 64, step: 2, format: px },
+    { key: 'touchButtonSize', label: 'Touch button size', type: 'slider', min: 48, max: 88, step: 2, format: px },
     { key: 'gamepadSensitivity', label: 'Gamepad sensitivity', type: 'slider', min: 0.2, max: 4, step: 0.1, format: (n) => `${n.toFixed(1)}x` },
     { key: 'adsToggle', label: 'Aim', type: 'choice', options: HOLD_TOGGLE },
     { key: 'crouchToggle', label: 'Crouch', type: 'choice', options: HOLD_TOGGLE },

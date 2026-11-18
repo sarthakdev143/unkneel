@@ -326,6 +326,7 @@ const EVENT_DEFS = [
   ['announce', 9, [['code', 'i'], ['team', 'i'], ['id', 'i']]],
   ['streak', 10, [['id', 'i'], ['count', 'i'], ['team', 'i'], ['sweepUntil', 'i']]],
   ['bounce', 11, [['projId', 'i'], ['kind', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['speed', 'd'], ['surface', 'i']]],
+  ['rung', 12, [['id', 'i'], ['rung', 'i'], ['up', 'b']]],
 ];
 const EVENT_BY_TYPE = new Map(EVENT_DEFS.map((d) => [d[0], d]));
 const EVENT_BY_CODE = new Map(EVENT_DEFS.map((d) => [d[1], d]));
@@ -530,9 +531,9 @@ export function generateRoomCode(rng = Math.random) {
   for (let i = 0; i < ROOM_CODE_LENGTH; i++) s += ROOM_CODE_ALPHABET[Math.floor(rng() * ROOM_CODE_ALPHABET.length)];
   return s;
 }
-/** @param {string} origin e.g. location.origin @param {string} code */
-export function inviteUrl(origin, code) {
-  return `${origin}/?room=${code}`;
+/** @param {string} origin e.g. location.origin @param {string} code @param {string|null} [portal] */
+export function inviteUrl(origin, code, portal = null) {
+  return `${origin}/?${portal ? `portal=${encodeURIComponent(portal)}&` : ''}room=${code}`;
 }
 
 /** @param {string} mapId @returns {RoomSettings} */
@@ -566,7 +567,7 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
     s.mapId = patch.mapId;
   }
   if ('mode' in patch) {
-    if (!MODE_IDS.includes(patch.mode)) return { ok: false, error: 'mode: must be tdm or ffa' };
+    if (!MODE_IDS.includes(patch.mode)) return { ok: false, error: 'mode: must be tdm, ffa or gungame' };
     s.mode = patch.mode;
   }
   if ('scoreLimit' in patch) {

@@ -257,7 +257,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 
 ### 2.2 Identity
 
-- Teams: `TEAM.NONE = 0` (FFA / unassigned), `TEAM.ALPHA = 1`, `TEAM.BRAVO = 2`.
+- Teams: `TEAM.NONE = 0` (FFA, Gun Game, or unassigned), `TEAM.ALPHA = 1`, `TEAM.BRAVO = 2`.
   In the UI, ALPHA is olive / tan (`--bl-color-alpha`) and BRAVO dark navy / grey (`--bl-color-bravo`).
   3D models (third-person soldiers and first-person sleeves / gloves) take their kit colours from
   `TEAM_KIT[team]` in `shared/constants.js` (`fabric`, `gear`, `glove`, `armband`; `TEAM_KIT[0]`
@@ -265,7 +265,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
   olive kit) and BRAVO the same print shifted to desert tan (9.9); BRAVO's kit `fabric` is ALPHA's
   through that shift, so its first-person sleeves are the tan its soldiers wear, not the UI's navy.
   UI always colours by **relationship**: friendly `--bl-color-friendly` (`#4fa8ff`), hostile
-  `--bl-color-hostile` (`#ff5a4e`) (in FFA everyone else is hostile). In the HUD's score header
+  `--bl-color-hostile` (`#ff5a4e`) (in FFA and Gun Game everyone else is hostile). In the HUD's score header
   the side is shown by a short mark under each score and by its bar, never by coloured small type. Surfaces that paint a team with `--bl-color-alpha` / `--bl-color-bravo` (lobby
   roster, loading plan, pre-round splash, post-match) follow it too: the shell names the local
   player's team on the document root (`data-own-team="alpha|bravo"`, from `ROOM_STATE` and on every
@@ -379,7 +379,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'} ModeId */
+/** @typedef {'tdm'|'ffa'|'gungame'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
 /** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
@@ -1279,7 +1279,16 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} speed    impact speed m/s
  * @property {number} surface  surface index
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent) & EventStamp} GameEvent */
+/**
+ * Gun Game moved a player one rung. `up` is a promotion; false is a demotion.
+ * The victim of a demotion is already dead: the lower weapon is equipped on respawn.
+ * @typedef {Object} RungEvent
+ * @property {'rung'} type
+ * @property {number} id
+ * @property {number} rung  1-based ladder rung after the change
+ * @property {boolean} up
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1293,7 +1302,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} invertY          default false
  * @property {number} touchSensitivity  0.2..4 multiplier for touch drag look, default 1
  * @property {number} touchButtonOpacity 0.2..1, default 0.72
- * @property {number} touchButtonSize   56..64 px, default 64
+ * @property {number} touchButtonSize   48..88 px, default 64
  * @property {number} gamepadSensitivity 0.2..4 multiplier for right-stick look, default 1
  * @property {number} fov               70..110 horizontal degrees at 16:9, default 103
  * @property {number} volMaster         0..1, default 0.8
@@ -1665,6 +1674,13 @@ export {};
 One WebSocket per client at `ws(s)://<location.host>/ws`. Text frames only, JSON, reliable and
 ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 
+A page may name another game server with `<meta name="unkneel-server" content="wss://host">`
+(`client/src/net/endpoint.js`): the socket then goes to `wss://host/ws`. Only a bare origin is
+taken (no path, query or credentials), an https page only ever connects with `wss`, and anything
+else falls back to the page's own host. Used by a portal that hosts the client files on its own
+domain, and by the public link's Worker (`tools/public-link.mjs`), which serves the page at a
+fixed address and names the tunnel so play skips the Worker hop.
+
 ### 4.1 Framing and versioning
 
 - **Cold messages** are objects `{"t": "<type>", ...fields}` — encode with `encode(type, fields)`.
@@ -1679,7 +1695,8 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **7**: lean (`lean` in `self`
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **8**: the Gun Game `rung` event,
+  code 12, fields `id`, `rung`, `up`; 7 was lean (`lean` in `self`
   after `crouchT`, `BUTTON.LEAN_LEFT` / `LEAN_RIGHT`, and `round(lean × 100)` as the 10th element
   of each `players` row); 6 was accounts, i.e. `hello.guest`, `welcome.accounts` / `guestToken`,
   `profile`, `progress`, `challenge`, `equip`, `saveLoadout`, `setReady`, `playAgain`; 5 was the
@@ -1721,13 +1738,13 @@ ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 | `quickPlay` | `name: string`, `loadout?: Loadout` | Joins the public room with the most humans that has a free human slot; otherwise creates a public room (default settings, `botCount: 7`) **and starts its match immediately**. | as `joinRoom` / `createRoom` (+ `matchStart`) |
 | `leaveRoom` | — | Leaves the room (and its match). No reply: the client returns to the menu at once. | `roomState` to the others |
 | `setTeam` | `team: 0\|1\|2` | Lobby only, TDM only (`0` = auto: smaller team). During a match → `NOT_ALLOWED`. | `roomState` |
-| `setLoadout` | `loadout: Loadout` | Any time in a room. Sanitised. Takes effect at the sender's **next spawn**, with one exception: if the sender has a living entity and the match phase is `PREROUND`, the server re-equips it at once: `resetForSpawn(state, state.x, state.y, state.z, state.yaw, loadout)` in place plus a `spawn` event (SPEC: the loadout can be changed during the pre-round). | `roomState` (+ `spawn` in snapshots in the pre-round case) |
-| `updateSettings` | `settings: Partial<RoomSettings>` | Host only, lobby only. `applyRoomSettings(current, settings, availableMapIds())`. Changing `mode` to `ffa` sets every team to 0; to `tdm` re-assigns teams alternately. Bot roster is re-synced. | `roomState`; errors `NOT_HOST`, `NOT_ALLOWED`, `BAD_SETTINGS`, `MAP_UNAVAILABLE` |
+| `setLoadout` | `loadout: Loadout` | Any time in a room, except Gun Game once the room has left the lobby (`NOT_ALLOWED`, "Gun Game chooses the weapon."). Sanitised. Takes effect at the sender's **next spawn**, with one exception: if the sender has a living entity and the match phase is `PREROUND`, the server re-equips it at once: `resetForSpawn(state, state.x, state.y, state.z, state.yaw, loadout)` in place plus a `spawn` event (SPEC: the loadout can be changed during the pre-round). Gun Game ignores the stored loadout at spawn and equips the ladder weapon instead. | `roomState` (+ `spawn` in snapshots in the pre-round case) |
+| `updateSettings` | `settings: Partial<RoomSettings>` | Host only, lobby only. `applyRoomSettings(current, settings, availableMapIds())`. Changing `mode` to one without teams (`ffa`, `gungame`) sets every team to 0; to `tdm` re-assigns teams alternately. Bot roster is re-synced. | `roomState`; errors `NOT_HOST`, `NOT_ALLOWED`, `BAD_SETTINGS`, `MAP_UNAVAILABLE` |
 | `startMatch` | — | Host only, in the lobby or during `PHASE.POST` (the end screen: the finished match closes at once and the next one starts). The host plays the match it starts: a Cancel it made on a public end screen (`setReady false`) is cleared. | `matchStart` to every human; errors `NOT_HOST`, `NOT_ALLOWED`, `MAP_UNAVAILABLE` |
 | `kick` | `id: number` | Host only, any phase, human or bot target (kicking a bot lowers `botCount` by one). | `kicked` to the target, `roomState`; errors `NOT_HOST`, `NOT_ALLOWED` |
-| `chat` | `text: string`, `team?: boolean` | In a room. `sanitizeChat` (null → dropped). `team: true` reaches only the sender's team (ignored in FFA). | `chat` to the recipients |
+| `chat` | `text: string`, `team?: boolean` | In a room. `sanitizeChat` (null → dropped). `team: true` reaches only the sender's team (ignored when the mode has no teams: FFA and Gun Game). | `chat` to the recipients |
 | `loaded` | — | Sent once per match when the client has built the map and is ready to play. Until then the player has no entity. One from a player who is not in the match (sitting it out) or already loaded changes nothing and sends nothing. | spawn follows in snapshots |
-| `input` (hot) | `[1, cmd, cmd, ...]`, each cmd `[seq, buttons, yaw, pitch, slot, rt]` | While the client has an entity (alive or dead): at the end of every frame in which the fixed step produced at least one cmd, ONE message with all of them (1..`MAX_CMDS_PER_MESSAGE` = 8), oldest first. Never an empty message. While dead every cmd has `buttons = 0` and `slot = 0` (7.5). | acknowledged by `ack` in snapshots |
+| `input` (hot) | `[1, cmd, cmd, ...]`, each cmd `[seq, buttons, yaw, pitch, slot, rt]` | While the client has an entity (alive or dead): at the end of every frame in which the fixed step produced at least one cmd, ONE message with all of them (1..`MAX_CMDS_PER_MESSAGE` = 8), oldest first. Never an empty message. While dead every cmd has `buttons = 0`. `slot` is `0`, except in Gun Game, where it is the rung's slot (7.5). | acknowledged by `ack` in snapshots |
 | `ping` (hot) | `[2, clientTime]` | Every `PING_INTERVAL_MS` (1 s) while connected. `clientTime` = `performance.now()` rounded. | `pong` |
 | `equip` (`C2S.EQUIP`) | `kind: 'camo'\|'card'\|'title'`, `id: string ≤ 64` | In a room or not. Accounts only (a guest gets `NOT_ALLOWED` "Sign in to keep your unlocks."); the id must be an unlock of that kind at or below the account's level ("Not unlocked yet."); `id: ''` takes it off. Putting on what is already on writes and sends nothing. `equip` and `saveLoadout` share one budget per profile across all its sockets, `ACCOUNT_WRITES` (6 writes per 3 s); beyond it, `RATE_LIMIT` "Too many changes. Wait a moment." | at the next `setImmediate`, coalesced: one `profile` per socket of the account and one `roomState` per room it is in |
 | `saveLoadout` (`C2S.SAVE_LOADOUT`) | `slot: 0..2`, `loadout: Loadout` | In a room or not. Accounts only ("Sign in to keep your loadouts."); `slot < loadoutSlotsFor(level)` ("That loadout slot unlocks at level 5 / 15."); the loadout goes through `sanitizeLoadout`; saving the same loadout writes nothing; the `equip` budget applies. | `profile` (coalesced as for `equip`) |
@@ -1826,7 +1843,9 @@ same way, so a vanished client never lingers as a ghost.
   packs it, `heldWeaponFromWire(index)` gives back the `WeaponId` or `'knife'` (the first gun for
   anything unknown); `RemotePlayerView.weaponId` is that id.
 - `timeLeft`: ms left in the current phase; 0 when open-ended (`LOADING`).
-- In FFA `scoreAlpha` is the leader's kill count and `scoreBravo` is 0.
+- In FFA `scoreAlpha` is the leader's kill count and `scoreBravo` is 0. Gun Game uses the same
+  pair (leader kills, then 0). The rung is not a field of `self`: the held weapon is the rung, and
+  each promotion or demotion is a `rung` event.
 - `scores` is sent when any row changed since the last snapshot to that client and at least once
   per second (ping refresh); otherwise `0`.
 - Every event is delivered to every recipient exactly once (snapshots are reliable).
@@ -1885,6 +1904,7 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `announce` | 9 | `code:i` `team:i` `id:i` |
 | `streak` | 10 | `id:i` `count:i` `team:i` `sweepUntil:i` |
 | `bounce` | 11 | `projId:i` `kind:i` `x:p` `y:p` `z:p` `speed:d` `surface:i` |
+| `rung` | 12 | `id:i` `rung:i` `up:b` |
 
 ### 4.6 `shared/protocol.js` API
 
@@ -2713,7 +2733,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
 | `server/entitlements.js` | `leanAllowed(roomPlayer) -> boolean` (peek & fire access: true only when the installed policy answers exactly `true`; a policy that throws or answers anything else locks the lean and never breaks the tick), `setLeanPolicy(policy \| null)` (the accounts batch installs one; `null` restores the default, which allows everyone) |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (LOS to head) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
-| `server/modes/tdm.js`, `server/modes/ffa.js` | `export const tdm` / `export const ffa` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim) (two `MatchPlayer`s; updates `match.teamScores`), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }` |
+| `server/modes/tdm.js`, `server/modes/ffa.js`, `server/modes/gungame.js` | `export const tdm` / `export const ffa` / `export const gungame` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause) (two `MatchPlayer`s; updates `match.teamScores`; `cause` is the kill's cause id, which only Gun Game reads), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. Gun Game adds `armSpawn(player)` (after `resetForSpawn`, both gun slots become the ladder weapon, reserve `GUN_GAME_RESERVE`, tactical count 0, lethal count 0; the knife rung draws `KNIFE_SLOT`) and `clampSlot(player)` (the only slot that rung allows; `runCmd` applies it before the sim). A kill promotes one rung and equips it at once, without a respawn. A `knife` cause also demotes the victim one rung, never below 1, and emits no demotion when they are already on 1; the lower gun is equipped on the next spawn. A `knife` kill while already on the last rung sets `gunWin` and does not promote; any other cause on that rung does neither. `getWinner` ends on that kill (`reason: 'score'`) or on time (`reason: 'time'`): highest rung, then kills; a shared rung and kill count, or nobody off rung 1, is a draw. The score limit does not end it. `teamScores[0]` stays the leader's kill count. The lobby loadout is stored but ignored, and `setLoadout` during the match returns `NOT_ALLOWED`. |
 
 Room rules: max `MAX_PLAYERS` (12) including bots. Bot roster target =
 `min(settings.botCount, MAX_PLAYERS - humans)`; `syncBots()` adds / removes bots to hit it after
@@ -2759,7 +2779,7 @@ state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQu
 `lastQueuedSeq`, `credit`, `starveTicks`), lastCmd, brain, respawnAt, lastDamageAt,
 damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, bestStreak, firingUntil,
 lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, joinedAt, shots, shotsHit,
-killsBy, live, liveSent, liveMs, companyMs }`. The last eight are the accounts tally (6.7): `joinedAt` = `Match.time` when the
+killsBy, live, liveSent, liveMs, companyMs, rung, gunWin }`. `rung` is the Gun Game ladder step (1 in every other mode). `gunWin` is set when that player got the winning knife kill on the knife rung; `match.gunWinnerId` remembers who did it first. The last eight before those two are the accounts tally (6.7): `joinedAt` = `Match.time` when the
 player entered the match; `shots` += 1 for every round fired (`runCmd`, `out.fired`); `shotsHit` += 1
 once per `resolveShot` that damaged anyone (a shotgun shell is one); `killsBy[cause]` += 1 per kill
 (`killPlayer`); `live` = the human's active challenges (`accounts.liveChallenges` at `addPlayer`,
@@ -2777,7 +2797,8 @@ the tally allocates per tick.
    `LOAD_WAIT_MS`; entities are created and spawned at that moment (bots always count as loaded;
    a human who reports `loaded` later gets its entity then, in whatever phase the match is).
    `PREROUND` (`PREROUND_MS`) → `LIVE` (emit `announce MATCH_LIVE`). `LIVE` → `POST` when
-   `mode.getWinner(match).done` (score limit, or time limit: higher score wins, equal = draw).
+   `mode.getWinner(match).done` (TDM and FFA: score limit, or time limit: higher score wins, equal = draw.
+   Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it).
    On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a
    snapshot is built and sent whatever `SNAPSHOT_EVERY` says) and only then `matchEnd` is sent, so
    every client has drained the deciding kill before it sees the result. Right after `matchEnd`,
@@ -2843,8 +2864,9 @@ the tally allocates per tick.
 7. **Respawn**: dead, has entity, `time ≥ respawnAt`, phase `PREROUND` or `LIVE` → `pickSpawn`,
    `resetForSpawn(state, x, y, z, yaw, sanitizeLoadout(room.loadout))`, `flushCmdQueue` (queued
    cmds are dropped, `lastQueuedSeq` is kept), `spawn` event. The cmds applied around a respawn are harmless by
-   construction: a client sends `buttons = 0, slot = 0` for as long as it believes it is dead
-   (7.5), so they neither move the fresh body nor start a weapon switch.
+   construction: a client sends `buttons = 0` for as long as it believes it is dead, and a slot that is
+   already what the respawn draws (`0` outside Gun Game, the rung's slot in Gun Game; 7.5), so they neither
+   move the fresh body nor start a weapon switch.
 8. `history.record(time, players)`.
 9. Every `SNAPSHOT_EVERY` ticks (and on the tick that enters `POST`): build and send one snapshot
    per human (4.5; events packed with `packEvent(ev, tick)`), then clear the event list.
@@ -3470,8 +3492,9 @@ stalled body by itself (6.3 idle steps) and the client reconciles when it return
 is `preround` or `live`): `prev ← cur`; build the cmd (`seq + 1`, quantised view angles,
 `rt = round(frame.renderTime)`, and
 `buttons` / `slot` = `input.getButtons()` / `cmdSlot(input.getDesiredSlot())` while the predicted state is
-alive and the phase is `LIVE`; `buttons = 0` when the phase is not `LIVE`; **`buttons = 0` and
-`slot = 0` while the predicted state is dead** — look stays free); `resetSimOut(out)`;
+alive and the phase is `LIVE`; `buttons = 0` when the phase is not `LIVE`; **`buttons = 0` while the
+predicted state is dead, and `slot = 0` except in Gun Game, where the dead slot is the rung's slot
+`cmdSlot(gunGameSlot(rung))`** — look stays free). In Gun Game an alive slot is that same rung slot, from the rung the server has told this client (`GUN_RUNG` for the local player only), not from the predicted `cur.slot`: the rung starts at 1 on `MATCH_INCOMING` when the mode is Gun Game, and returns to "not Gun Game" (the devices choose the slot) on `MATCH_CLOSED` or a match that is not Gun Game. A rung change rewrites the slot of every cmd the server has not acknowledged, because those cmds already left carrying the old slot and the server clamps them to the new one. `resetSimOut(out)`;
 `stepPlayer(cur, cmd, ctx.world, DT, out)`; remember the cmd (ring of 120); translate `out` into
 events with the `emitStep(out, prev, cur, ctx.world)` of `shared/simEvents.js`. If more than `DT`
 remains after `MAX_STEPS_PER_FRAME` (5) steps the backlog is dropped. Rendering uses
@@ -3483,9 +3506,11 @@ not part of that error: the camera rig adds `−stepY` to an eye-height offset t
 
 Why dead cmds are neutral: the server respawns a player before the client knows (one-way latency
 + up to 33 ms + a frame). Every cmd sent in that window was built while the client still
-believed it was dead; with `buttons = 0, slot = 0` those cmds cannot walk the fresh body along the
+believed it was dead; with `buttons = 0` and a slot that is already what the respawn draws (`0`
+outside Gun Game, the rung's slot in Gun Game) those cmds cannot walk the fresh body along the
 death-camera yaw or start a switch to the weapon the player died with (which would cost a second
-of unarmed swapping inside the spawn protection). `game` also calls `input.resetSlots()`
+of unarmed swapping inside the spawn protection; on the knife rung a dead `slot = 0` is that
+switch, into the lobby primary). `game` also calls `input.resetSlots()`
 when it drains the local player's `kill` event, and again on its `spawn`.
 
 **Reconciliation.** On a snapshot with `self`: discard remembered cmds with `seq <= ack`; copy
@@ -3588,9 +3613,19 @@ a swing, and it has settled before the knife can strike again. A miss kicks noth
 
 `input.getMode()` is `'game'` only when app state is `preround` or `live`, no shell panel is
 blocking (`EV.UI_PANEL_CHANGED {blocking}`) and chat is closed (`EV.UI_CHAT_OPEN`), and one of
-pointer lock, `params.autoplay`, a dev override, touch mode or an active gamepad is present.
-Otherwise it is `'ui'` (or `'chat'`), where `getButtons()` returns 0 and `consumeLook` returns
-zeros.
+pointer lock, `params.autoplay`, a dev override, or the last-used device being touch or a gamepad
+is present. Otherwise it is `'ui'` (or `'chat'`), where `getButtons()` returns 0 and
+`consumeLook` returns zeros.
+
+**Last-used device.** Pointer lock follows whichever device was used last. A mouse movement, a
+click, or a keyboard key makes keyboard and mouse active again: `UI_REQUEST_POINTER_LOCK` and a
+canvas click then request the lock, and mouse look works once the lock is held. A gamepad button,
+or a stick past its deadzone, makes the gamepad the last-used device; a touch makes touch the
+last-used device. Either plays in `'game'` without a lock, so Resume does not ask for the lock
+until the mouse or a key takes over. Connecting a pad does not switch the device by itself.
+`setBlocked(true)` (an ad break) forces `'ui'` and drops held keys, look, gamepad polling and
+touch sources — no look, no buttons, no menu click, no Escape or arrows, and Start does not
+pause — without changing which device was last. While blocked, the touch setters do nothing.
 
 **Listeners.** `core/input` registers its key listeners on `window` in the **bubble** phase and
 ignores every key event that (a) has `event.defaultPrevented`, or (b) targets an `input`,
@@ -3606,8 +3641,10 @@ an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the 
 
 **Pointer lock and pause.**
 
-- Clicking the canvas in a match requests pointer lock. Shell buttons that resume play emit
-  `EV.UI_REQUEST_POINTER_LOCK` from inside their click handler (a user gesture).
+- Clicking the canvas in a match requests pointer lock when the last-used device is keyboard and
+  mouse (a click itself makes it so, and that click is not also a shot). Shell buttons that
+  resume play emit `EV.UI_REQUEST_POINTER_LOCK` from inside their click handler (a user gesture);
+  `core` honours it only for keyboard and mouse, and not while `setBlocked` is set.
 - `core` listens to `pointerlockchange` and `pointerlockerror` and emits
   `EV.POINTER_LOCK {locked}` **only when the lock state really changed**. A refused request (the
   pointer was not locked and still is not) emits nothing: it is not a lost lock. So
@@ -3615,9 +3652,11 @@ an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the 
   to remember the previous state.
 - Esc has exactly one handler per situation. Pointer locked: the browser consumes Esc and drops
   the lock → `POINTER_LOCK {locked:false}` → the shell opens `pause`. Mode `'game'` without a
-  lock (`?autoplay`): `core` emits `INPUT_ACTION {action:'pause', down:true}` → the shell opens
-  `pause`. A panel is open (mode `'ui'`): the shell's own key handler closes the top panel and
-  consumes Escape. Gamepad Start opens pause or closes it to resume.
+  lock (`?autoplay`, or the last-used device is touch or a gamepad): `core` emits
+  `INPUT_ACTION {action:'pause', down:true}` → the shell opens `pause`, and that key makes
+  keyboard and mouse the last-used device again. A panel is open (mode `'ui'`): the shell's own
+  key handler closes the top panel and consumes Escape. Gamepad Start opens pause or closes it
+  to resume.
 - The shell opens `pause` on `POINTER_LOCK {locked:false}` only when the app state is `preround`
   or `live`, `getPanel() === null`, chat is closed, and neither `params.nohud` nor
   `params.autoplay` is set. The match keeps running.
@@ -3650,29 +3689,36 @@ local spawn (`resetSlots()`, which also puts the sidearm behind X: a knife held 
 ### 7.8 Touch and gamepad input (`client/src/input/`)
 
 Touch UI is enabled when `matchMedia('(pointer: coarse)').matches`, unless `?touch=1` forces it
-on or `?touch=0` forces it off. It is shown only during a match. The left floating joystick uses a
-0.12 radial deadzone, clamps to a unit vector and maps the four directions to existing movement
-bits; crossing 90% of its radius holds sprint. Drag on the right half contributes look deltas;
-either Fire button can be dragged at the same time. The mobile-FPS layout places a left Fire above
-the joystick, a large Fire with ADS / jump / crouch / reload around it on the right, equipment and
-knife controls near the right edge, lean at the top of the right half, and scoreboard / pause beside
-the ping readout. The bottom-centre weapon panel is the swap hit target. At the default 64 px touch
-size, round controls range from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales
-their size from 56/64 to 1. A transparent 200 × 160 px swap hit area covers the weapon panel.
+on or `?touch=0` forces it off. The controls show during a match (`preround` or `live`) even
+before the first touch, and they hide while the player is dead, while a blocking panel is open,
+and while chat is open. The left floating joystick uses a 0.12 radial deadzone, clamps to a unit
+vector and maps the four directions to existing movement bits; crossing 90% of its radius holds
+sprint. Drag on the right half contributes look deltas; either Fire button can be dragged at the
+same time. The mobile-FPS layout places a left Fire above the joystick, a large Fire with ADS /
+jump / crouch / reload around it on the right, equipment and knife controls near the right edge,
+lean pills below the compass, and scoreboard / pause beside the ping readout. The weapon cluster
+sits at bottom centre and is the swap hit target: the hit area is that panel plus 12 px on every
+side, and at least 48 px. `touchButtonSize` is 48..88 px, default 64. At 64, round controls range
+from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales them by size/64.
 `touchSensitivity` multiplies touch deltas before the usual aim sensitivity, ADS scaling and
 `invertY`. Button presses use the same input actions, toggle latches and `BUTTON` bits as keyboard
 and mouse.
 
-Buttons have faint icon rings, and the swap hit area is at least 48 px tall; the remaining right-side
-space stays available for looking. Pointer events support simultaneous move, look and button
-pointers; `touch-action: none` prevents page gestures in the match. The first touch requests
-fullscreen and landscape locking where supported; both are optional. Portrait mode shows a rotate
-hint.
+Buttons have faint icon rings; the remaining right-side space stays available for looking. Pointer
+events support simultaneous move, look and button pointers; `touch-action: none` prevents page
+gestures in the match. Fullscreen, and then the landscape orientation lock, are requested on
+`pointerup` or `touchend` (those count as a user activation); `pointerdown` does not. A refused
+request is retried on the next such gesture, and the requested flag is set only after the request
+succeeds. The orientation lock runs only after `fullscreenchange`, once fullscreen is active.
+Portrait mode shows a rotate hint.
 
-The standard Gamepad API is sampled once per `input.update`. A `gamepadconnected` event or a
-button press activates it. Left stick directions map to the existing movement bits; right-stick
-axes use a 0.12 deadzone and squared response curve, scaled by `gamepadSensitivity`. No aim assist
-is applied. Buttons map as follows (no new wire bits or server behavior):
+Only a pad with `gamepad.mapping === 'standard'` is read, so a throttle or a pedal resting at -1
+cannot spin the view. The list is indexed once per `input.update` (null slots are skipped, so a
+pad in a later slot keeps working). A button, or a stick past its radial deadzone, makes the
+gamepad the last-used device; connecting one does not. Each stick uses one radial deadzone and a
+squared curve (move 0.18, look 0.12), not a deadzone per axis. Left stick directions map to the
+existing movement bits; right-stick axes are scaled by `gamepadSensitivity`. No aim assist is
+applied. Buttons map as follows (no new wire bits or server behavior):
 
 | Gamepad | Existing input |
 |---|---|
@@ -3687,8 +3733,10 @@ is applied. Buttons map as follows (no new wire bits or server behavior):
 | Start / Back | pause / held scoreboard |
 
 In shell screens, the D-pad sends the existing arrow-key navigation, A clicks the focused button,
-B sends Escape, and Start resumes from the pause panel. The gamepad and touch paths both reach the
-existing `InputCmd` (`buttons`, `yaw`, `pitch`, `slot`, `rt`); the server protocol is unchanged.
+B sends Escape, and Start resumes from the pause panel. A button that did one of those must be
+released before it counts in the game, so the A that clicked Resume is not also a jump and the B
+that closed the panel is not also a crouch. The gamepad and touch paths both reach the existing
+`InputCmd` (`buttons`, `yaw`, `pitch`, `slot`, `rt`); the server protocol is unchanged.
 
 ---
 
@@ -3767,6 +3815,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `MATCH_END` | `match:end` | `{ result: MatchResult, outcome: 'victory'\|'defeat'\|'draw' }` | game | core (app), shell (end screen), audio, hud | FLOW |
 | `SCORE_CHANGED` | `match:score` | `{ teamScores: [a, b], scores: ScoreRow[] }` | game | hud | FLOW |
 | `ANNOUNCE` | `match:announce` | `{ code (ANNOUNCE.*), team, id, relation: 'friendly'\|'hostile'\|'neutral' }` | game | hud (status line), audio | FLOW |
+| `GUN_RUNG` | `match:rung` | `{ playerId, rung, up: boolean, weaponId }` a Gun Game promotion (`up: true`) or demotion. `weaponId` is the ladder weapon for `rung` | game | hud (the local player's rung line), viewmodel (prebuilds the next rung's rig) | FLOW |
 | `SWEEP` | `match:sweep` | `{ playerId, team, until, friendly: boolean }` a Recon Sweep started | game | hud (minimap + banner), audio | FLOW |
 
 ### 8.4 Local player — predicted
@@ -3889,7 +3938,9 @@ How `game` derives the local-only SRV events while draining a snapshot (in event
   spawn yaw and the pitch to 0. A `spawn` for a player who is already alive is a pre-round
   re-equip (4.2 `setLoadout`): the view angles stay as they are.
 - `throw` → `THROW`; `melee` → `MELEE`; `reload` (not local) → `REMOTE_RELOAD`; `bounce` →
-  `PROJECTILE_BOUNCE`; `announce` → `ANNOUNCE`; `streak` with `sweepUntil > 0` → `SWEEP`.
+  `PROJECTILE_BOUNCE`; `announce` → `ANNOUNCE`; `streak` with `sweepUntil > 0` → `SWEEP`;
+  `rung` → `GUN_RUNG` `{ playerId: ev.id, rung: ev.rung, up: ev.up, weaponId }` where `weaponId`
+  is the ladder id for that rung (`shared/gungame.js`).
 - `explode` → drop that projectile from `getProjectiles()`, then `EXPLOSION`; if
   `kind === 'flash'` and the local player is alive:
   `flashEffect(out, EQUIPMENT.flash, dist, dot(viewDir, dirToFlash), ctx.world.lineOfSight(eye, flash))`
@@ -3924,6 +3975,7 @@ setTouchButton(action, down, pointerId)                    // touch controls map
 getDesiredSlot() -> 0 | 1 | 2 ;  setDesiredSlot(slot)       // 2 = KNIFE_SLOT; setDesiredSlot takes cmdSlot(slot): anything else is 0
 resetSlots()                                               // death / spawn (game): desired slot 0 and the sidearm (1) behind Q, as on a fresh spawn
 isPointerLocked() -> boolean ;  requestPointerLock() ;  exitPointerLock()
+setBlocked(boolean)                                          // suppresses input until false; clears held input on block
 isDown(action) -> boolean                                  // held UI actions, e.g. 'scoreboard'
 getBindings() -> Array<{ action, label, keys: string[] }>  // display order, for the Controls screen
 setOverride(fn | null)                                     // dev: fn(frame) -> { buttons, dx, dy, slot } replaces the devices (botplay); slot through cmdSlot
@@ -4528,7 +4580,7 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
 - Lives in `ctx.engine.viewScene` as a child of `ctx.engine.viewCamera` (whose transform
   `engine` writes, 7.6; the viewmodel only writes its `fov`). Owns the arms (sleeves and gloves
   coloured from `TEAM_KIT[team]`) and one `lod 0` model per loadout weapon (built on
-  `LOCAL_SPAWNED`, cached by id), the frag / flash / smoke and knife models, and the loose
+  `LOCAL_SPAWNED`, cached by id; in Gun Game that spawn, and the local player's `GUN_RUNG`, also prebuild and precompile the next rung's rig so a promotion does not compile a shader on the kill frame — the knife has no rig), the frag / flash / smoke and knife models, and the loose
   `shell_12g` / `speedloader_44` props of the hand-loaded reloads. Hands are placed on a part's
   `userData.grab` point and on the `gripR` / `gripL` / `port` / `load` anchors (9.6).
 - **Pose is a pure function of the predicted `PlayerState` wherever a timer exists**:
@@ -4796,13 +4848,15 @@ and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles,
 play(soundId: string, opts?: { x?, y?, z?, volume = 1, pitch = 1, bus?, delay = 0 })    // positional when x, y, z are given
 playUi(id: 'hover' | 'click' | 'back' | 'confirm' | 'error' | 'toggle' | 'tick')
 setMuffle(amount: number, seconds: number)       // master low-pass 0 (open) .. 1 (closed), eased over `seconds`
+setTransientMute(muted: boolean)                 // temporary master-gain mute; never changes ctx.settings
 isUnlocked() -> boolean
 getSoundIds() -> string[]
 ```
 
 - Graph: sources → bus (`weapons`, `foley`, `impacts`, `ambience`, `ui`, `music`) → compressor /
   limiter → master. Volumes: `volMaster` × (`volEffects` for weapons / foley / impacts,
-  `volAmbience` for ambience, `volMusic` for music, `volUi` for ui); `muted` silences the master.
+  `volAmbience` for ambience, `volMusic` for music, `volUi` for ui); `muted` silences the master,
+  as does `setTransientMute(true)` without changing settings.
   Drop-in tracks (`client/public/music/<menu|match|victory|defeat>.<ext>`, listed by the build in
   `music/manifest.json`, see docs/MUSIC.md) stream through the music bus in place of the synthesised
   menu theme and end-of-match stings. 3D sources use
@@ -4853,7 +4907,7 @@ Root screens (exactly one, chosen by `APP_STATE`), mounted in `#layer-shell`:
 | Screen | App state | Content and actions |
 |---|---|---|
 | `menu` | `menu` | Home. Top bar: the wordmark from `GAME_NAME_PARTS` (`shared/constants.js`: the first half plain, the second in the accent; `aria-label` = `GAME_NAME`), tabs PROFILE, LOADOUT, SETTINGS, CONTROLS, and the player card (`progressKit.playerCard`: card background, avatar initial, level badge, the callsign field edited in place, title, XP bar, Supporter mark, streak flame from day 2; a click outside the field opens `profile`) with the next unlock (`nextChip(nextUnlock(profile.xp))`: "NEXT [the item] Crimson camo 3,400 XP", opens `profile`) and the peek & fire line (`accessLine`) under it. Bottom left: the place (`On location`), one dominant **PLAY** (`sh-action--hero`, Quick Play, the largest control; with no valid callsign it sets `callsign` to `defaultCallsign()` through `UI_SET_SETTING` and plays: one click into a match), and under it PRIVATE ROOM, JOIN WITH CODE (5-char field) and PRACTICE (`practiceUrl`). Bottom right, bottom up: the three daily challenges (`challengeCard`) with one reset clock, the guest sign-in banner (headline "Sign in with Google", line "Keep your progress, unlock peek & fire for 30 days", written only when the banner kind changes, and Google's button → `UI_SIGN_IN`; "Sign-in is not set up on this server" when `config.google === ''`), and the "Support the game" card (a new tab to `config.support`, hidden when `''` and below 760 px of height). `homeView` (model.js) decides what shows; without a profile (offline, connecting) the card is the callsign only. Footer: version tag (`GAME_VERSION`), connection status (`NET_STATUS` + ping). With `params.room` set it opens the `join` prompt for that code. Buttons that need the server are disabled while not `open`; PLAY's second line says why. |
-| `lobby` | `lobby` | room code + COPY INVITE LINK (`inviteUrl(origin, code)` to the clipboard, where `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only), player list by team with host / bot / ping / loadout label, team switch (TDM), host controls (map from `getSelectableMaps()`, mode, score limit, time limit, bots 0–11, bot difficulty, public / private, kick, START MATCH), non-hosts see the settings read-only, LOADOUT, SETTINGS, chat, LEAVE. Roster rows are player cards (`lobbyRoster.js`): the card background as a strip, the level badge (humans), name, title, Supporter mark and a ready check (`LobbyPlayer.level/title/card/supporter/ready`). Non-hosts get READY UP / READY (a toggle, `UI_SET_READY`) in START's place; the host's status line is `readySummary` ("4 of 6 players ready"). The kit block shows the camo. While the room plays a match this client is not in, the setup shows "Match ending"; when the local player sits it out (`sittingOut`, I5) it says "Match in progress: you are sitting this one out", the status line "Sitting this match out", and JOIN MATCH in START's place (`UI_PLAY_AGAIN`: seated in the running match). |
+| `lobby` | `lobby` | room code + COPY INVITE LINK (portal share URL, or `inviteUrl(origin, code, portal)` when the SDK link is unavailable; the fallback retains `?portal=<name>&room=<code>`. `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only), player list by team with host / bot / ping / loadout label, team switch (TDM), host controls (map from `getSelectableMaps()`, mode, score limit, time limit, bots 0–11, bot difficulty, public / private, kick, START MATCH). Gun Game hides the score-limit field: the mode has one option and the limit does not end the match, non-hosts see the settings read-only, LOADOUT, SETTINGS, chat, LEAVE. Roster rows are player cards (`lobbyRoster.js`): the card background as a strip, the level badge (humans), name, title, Supporter mark and a ready check (`LobbyPlayer.level/title/card/supporter/ready`). Non-hosts get READY UP / READY (a toggle, `UI_SET_READY`) in START's place; the host's status line is `readySummary` ("4 of 6 players ready"). The kit block shows the camo. While the room plays a match this client is not in, the setup shows "Match ending"; when the local player sits it out (`sittingOut`, I5) it says "Match in progress: you are sitting this one out", the status line "Sitting this match out", and JOIN MATCH in START's place (`UI_PLAY_AGAIN`: seated in the running match). |
 | `loading` | `loading` | map name, mode, progress bar (`LOAD_PROGRESS`), rotating tips, over the map's key art. |
 | (none) | `preround`, `live` | shell shows nothing unless a panel is open. |
 | `postmatch` | `postmatch` | The reward loop. The VICTORY / DEFEAT / DRAW slam (1900 ms, skippable) and header (`MATCH_END.outcome`, tally); left: the match MVP (their player card from `getPlayer(mvpId)`, score and stats) and your match; right: the rewards from `getProgress()`, sampled every frame from `rewardTimeline.js` (`buildTimeline` / `sampleTimeline` / `soundsBetween`): XP lines count up, the total, the level badge and XP bar with a burst per level gained (at most 3) and, on the final frame, the next unlock beside the bar's numbers (`nextUnlock(progress.xpAfter)`: the first unlock above the level reached, a camo first among ties, and the XP to it; never a reward computed here), unlock cards flipping in (at most 4, then "+N more"), challenges ticking (one completed this match ticks with its own XP line, which carries the chime), "Bots only: XP ×0.25" from `progress.xpFactor` (`factorNote`; a player's first 3 counted matches have `botsOnly` with `xpFactor` 1 and show nothing), and for guests "Sign in to keep this XP" with Google's button and "+N challenge XP is waiting". The whole sequence lasts at most `SEQUENCE_MAX` (9000 ms), less when the lobby comes back sooner (`buildTimeline(progress, returnAt − now − 1500)`, at least `SEQUENCE_MIN` 2500 ms). A fresh click or key skips the slam, then the sequence, to its end (no sound twice), through `createSkipGate`: never an auto-repeat, a modifier, Esc, Tab or one of the player's movement keys, and only `SKIP_GRACE_MS` (400 ms) after the screen shows, the slam ends or the last skip. With no progress after 3000 ms (`rewardsState`) the column shows the final scoreboard ("Progress is not being saved right now." for a degraded store), never a spinner; a late progress plays from the start unless PLAY AGAIN was sent. The scoreboard (`result.rows`) is behind a toggle. Foot: LEAVE ROOM, "Lobby in N" (to `result.returnAt`; dimmed while PLAY AGAIN counts), and **PLAY AGAIN** (`sh-post__again`, 88 u tall, the largest control; `createRequeue`): in a public room it counts `REQUEUE` (8000 ms) down after the sequence, Esc or CANCEL stop it (`onEscape` consumed only while counting) and send `UI_SET_READY {ready: false}`: since anyone's PLAY AGAIN moves a public room on, the player sits that next match out (`setReady`), and the button says what a press does (`againWords`, `rewardTimeline.js`): PLAY AGAIN, as everyone's, with "Cancelled: you sit the next one out" while the room is on the end screen (a press is a PLAY AGAIN: it moves the public room on, this player included), and JOIN MATCH once the room plays a match this player sits out (`sittingOut`: a press seats them in it), at 0 or on a press it emits `UI_PLAY_AGAIN` once and disables (the room-request budget); a refusal (`NET_ERROR` `RATE_LIMIT`, `MAP_UNAVAILABLE`, `NOT_ALLOWED`, `NOT_HOST` or `NOT_IN_ROOM` within 5 s) brings it back with "Couldn't start. Try again."; it takes the focus when the slam ends and fires on a fresh Enter / Space only: never while the slam, the sequence or a pending reward plays (the press is a skip then), never within `SKIP_GRACE_MS` of the slam's end or a skip, never on a movement key (Space is jump); a countdown that cannot end 1500 ms before `returnAt` fires then. In a private room the host's PLAY AGAIN starts the next match (`UI_PLAY_AGAIN`); others get READY UP (`UI_SET_READY`, a toggle: "Ready, waiting for the host"). Reduced motion: the final state at once, silently, and the countdown counts its full `REQUEUE` from that frame (`sequenceFrame`). |
@@ -4939,21 +4993,21 @@ changes. Elements and their sources:
 | Hitmarker (colour from `crosshairHitColor`; red when `fatal`; distinct for `headshot`) | `HIT_DEALT`, setting `crosshairHitColor` |
 | Damage direction arcs | `LOCAL_DAMAGED` (`sx, sz` vs. the current view yaw, re-evaluated each frame for 1.5 s) |
 | Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()` |
-| Touch controls (only with touch mode during a match): floating joystick, drag-look zone and action buttons; the weapon cluster moves left of the targets | `ctx.input` touch methods; sizes and opacity from settings |
+| Touch controls (during a match while touch is enabled; hidden while dead, while a blocking panel is open, and while chat is open): floating joystick, drag-look zone and action buttons; the weapon cluster sits at bottom centre | `ctx.input` touch methods; sizes and opacity from settings |
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
-| Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA: own kills vs. leader; offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
+| Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`) | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
 | Score popups and medals | `SCORE_POPUP`, `MEDAL` |
-| Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING` |
+| Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit) |
 | Hints: `RELOAD`, low ammo, spawn protection, grenade cook meter | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Hint `leanlocked` (the peek & fire lock card): "Peek & fire is locked" and one plain line (`span.hud-hint__sub.hud-hint__unlock`, never a link: it cannot be clicked under pointer lock): a guest's "Sign in with Google for 30 days free", an account's "Unlock it from the pause menu: invite friends, watch ads or support the game" (`leanUnlockLine`). From the frame after `LEAN_LOCKED` until `LEAN_LOCKED_MS` (3500) after the last one; it never emits `UI_OPEN_PANEL` and never touches the pointer lock. Priority: under the cook meter, above spawn protection; live phase only, like every hint | `LEAN_LOCKED`, `getProfile()?.kind` |
 | Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
 | `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots) |
 | Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND`; lines from `CHAT` |
-| Scoreboard (hold Tab) | `INPUT_ACTION scoreboard`, `getScores()`, `getRoom().players` |
-| Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [key]`) | `getDeathInfo()`, `getServerTime()`; the key cap is `ctx.input.keyFor('loadout')` (default L), read when the card appears; unbound → no cap, the button still opens the panel |
-| Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [key]`, or `Change loadout from the pause menu` when the key is unbound, refreshed on a bindings change), and ignores the key otherwise |
+| Scoreboard (hold Tab) | `INPUT_ACTION scoreboard`, `getScores()`, `getRoom().players`. One table in FFA and Gun Game (Gun Game's limit reads "Climb to the knife"); two team tables in TDM |
+| Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [key]`) | `getDeathInfo()`, `getServerTime()`; the key cap is `ctx.input.keyFor('loadout')` (default L), read when the card appears; unbound → no cap, the button still opens the panel. Gun Game hides the button (`is-hidden`): a loadout save is `NOT_ALLOWED` |
+| Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [key]`, or `Change loadout from the pause menu` when the key is unbound, refreshed on a bindings change), and ignores the key otherwise. Gun Game hides that pre-round line (`is-hidden`) |
 | Flash fade of HUD elements | `FLASHED` |
 
 Reads only the getters named above, plus `ctx.input.getMode()`, `ctx.shell?.getPanel()`,
@@ -4961,6 +5015,40 @@ Reads only the getters named above, plus `ctx.input.getMode()`, `ctx.shell?.getP
 `UI_CHAT_OPEN`, `UI_CHAT_SEND`, `UI_OPEN_PANEL`, `UI_REQUEST_POINTER_LOCK`, `UI_SOUND`. The chat
 field's Enter / Esc handler calls `preventDefault()` + `stopPropagation()` (7.7). Budget: `update` ≤ 0.4 ms, no layout thrash (transform /
 opacity animations only), minimap redraw ≤ 0.3 ms.
+
+---
+
+### 9.14 platform — `ctx.portal`
+
+`client/src/platform/portal.js` is off unless `?portal=crazygames` or `?portal=poki` is present. It
+loads only the selected portal's official SDK script, and every operation safely no-ops if the SDK
+is unavailable. App and UI boot proceed while SDK initialization runs; early lifecycle hooks keep
+their latest state or no-op, and SDK initialization failure never blocks the game. The app reports
+boot/match loading, live play, pauses, local death/respawn, and post-match transitions. Ads run only
+after an explicit post-match PLAY AGAIN press, never on automatic requeue or the return-margin path
+(CrazyGames prohibits ads on navigational buttons). Game input is blocked before the request; audio
+is muted transiently only when playback starts and never changes the saved mute preference. Input
+and audio are restored on finish, failure, thrown SDK calls, or the 30-second fallback. Requests are
+throttled to one per three minutes. A user-triggered `UI_PLAY_AGAIN` is emitted after the ad resolves,
+so its 5 s refusal window starts at submission; automatic requests submit directly. Poki's
+`gameLoadingFinished` conversion metric is called once
+after the first completed app load when the SDK is available, even if SDK init finishes late, and
+never again for later matches. Invite fallbacks and leaving Practice retain `?portal=<name>`.
+
+```js
+name -> 'crazygames' | 'poki' | null
+init() -> Promise<SDK|null>
+loadingStart() ; loadingStop()
+gameplayStart() ; gameplayStop()
+commercialBreak() -> Promise<void>
+inviteLink(roomCode) -> string | null
+inviteRoomFromUrl() -> string | null
+prepareInviteLink(roomCode) -> Promise<string|null> // Poki's shareableURL is asynchronous
+roomJoined(roomCode) ; roomLeft()                   // CrazyGames room presence
+```
+
+The CrazyGames adapter uses HTML5 SDK v3. Poki uses the HTML5 SDK. Platform submission constraints
+and current testing links are in `docs/PORTALS.md`.
 
 ---
 
@@ -5458,7 +5546,7 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 | sim | `shared/sim` | — | `tests/sim-*.test.js`: determinism (same cmds → identical states), collision / step-up / **ground snap: walking and sprinting down the testrange stairs and ramp never clears `onGround` and never sets `out.landed`** / slide / fall damage, raycast and `traceBullet` (wood wall passes, concrete stops, crate prop passes for the shotgun), every weapon rule of 5.3 including: one FIRE tap while sprinting gives exactly one shot `sprintOutTime` later for all 8 weapons and sprint resumes afterwards; one press during `SHELL_LOOP` gives exactly one shot after `SHELL_END`; `adsIn` / `adsOut` always pair; `subTick` keeps a held burst on the `fireInterval` grid; `rayVsPlayer` zones; no stray `PlayerState` fields. The existing `tests/shared-*.test.js` must still pass (among them `shared-determinism`: no engine-dependent `Math` on the simulation path), and `simStatus().all` must stay `true` | `node -e "import('./shared/sim/playerSim.js')"`; recipe SIM; recipe PAR after any change |
 | server | `server` (excluding `server/bots`) + `node --check tools/botclient.mjs` | — | `tests/server-*.test.js`: room lifecycle, host promotion, settings validation (a room on `testrange` is accepted after a non-dev map was registered), join during `POST` gets no `matchStart`, an in-process match with stub brains running 60 simulated seconds, **clock**: after a simulated 500 ms stall `pump(t)` leaves `t − match.time < TICK_MS`; **input**: a 3-tick starve while LETHAL / FIRE / ADS are held causes no throw, no second shot and no ADS drop; 180 cmds/s are simulated at ≤ 1.05 steps per tick; a `seq` gap is rejected and re-based; a cold `{"t":"input"}` frame is refused; **respawn**: die on slot 1 → no `switchStart` in the first second after the spawn; spawn protection blocks frag damage; `matchEnd` is sent after the snapshot carrying the last kill; lag-comp history (shot and melee); snapshot encode / decode. Combat tests fabricate a `ShotAction` and call `resolveShot` directly, and skip per `simStatus()`. `tests/integration-botmatch.test.js`: real bots on `testrange`, 60 simulated seconds, at least one kill, no exception, no NaN (skips while `server/bots/index.js` is absent or `simStatus().all` is false) | `PORT=<port> node server/index.js &` then `curl -s localhost:<port>/healthz`; `node tools/botclient.mjs --url=ws://localhost:<port>/ws --n=4 --seconds=10`; kill by port. `README.md` commands are run once as written |
 | bots | `server/bots` | — | `tests/bots-*.test.js`: nav grid on `testrange` connects every spawn pair and agrees with `spawnReachability` (skip per `simStatus().world`), `prepareBots` returns within 2 ms, a brain against a fake `BotMatchApi` never returns NaN and never fires without `canSee`, think time budget | — |
-| netplay | `client/src/net client/src/game` | `client/src/game/index.js` and `client/src/net/index.js` | `tests/netplay-*.test.js`: interpolation buffer incl. the adaptive `interpDelay`, the death / respawn rules for `RemotePlayerView.alive`, reconciliation (replay equals straight run), dead cmds carry `buttons 0 / slot 0`, the leave sequence order of 8.6, clock sync filter, no reconnect after close 4001 / 4008 (pure logic files must import without a DOM) | `/?offline=1&map=testrange&dummies=4&mute=1` → `--waitFor="window.__bl && window.__bl.ready"`; recipe PLAY, where `game.netstats` must show corrections only for the join, deaths and respawns (a healthy local run: about 5 in 1500 reconciles, none naming `x`, `z`, `vx` or `vz` alone); recipe PAR |
+| netplay | `client/src/net client/src/game` | `client/src/game/index.js` and `client/src/net/index.js` | `tests/netplay-*.test.js`: interpolation buffer incl. the adaptive `interpDelay`, the death / respawn rules for `RemotePlayerView.alive`, reconciliation (replay equals straight run), dead cmds carry `buttons 0 / slot 0` (Gun Game: the rung's slot; a knife-rung respawn at 10+10 ticks shows only the knife), the leave sequence order of 8.6, clock sync filter, no reconnect after close 4001 / 4008 (pure logic files must import without a DOM) | `/?offline=1&map=testrange&dummies=4&mute=1` → `--waitFor="window.__bl && window.__bl.ready"`; recipe PLAY, where `game.netstats` must show corrections only for the join, deaths and respawns (a healthy local run: about 5 in 1500 reconciles, none naming `x`, `z`, `vx` or `vz` alone); recipe PAR |
 | engine | `client/src/render` | `client/src/render/index.js` | — | own harness `client/src/render/dev/harness.html` (sky, sun shadow, a few test meshes, every `screenFx` call) → shots per quality preset |
 | materials | `client/src/materials` | `client/src/materials/index.js` | `tests/materials-*.test.js` (catalogue coverage: every `SURFACE_IDS` entry and finish id resolves) | V `material:<id>` for all 20 surfaces + finishes (a contact sheet is fine) |
 | environment | `client/src/world` | `client/src/world/index.js` | `tests/environment-*.test.js` (every `PROP_IDS` entry has a builder — pure registry check; a cancelled `buildMap` resolves `null` if the builder imports under Node) | V `prop:<id>` for every prop, `map:testrange` from 3 camera poses (`cam=`) |
@@ -5489,7 +5577,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 7
+PROTOCOL_VERSION = 8
 SIM_REVISION = 4                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -5505,8 +5593,8 @@ MAX_PLAYERS = 12
 MAX_BOTS = 11
 TEAM = {NONE: 0, ALPHA: 1, BRAVO: 2}
 TEAM_NAMES = ['', 'ALPHA', 'BRAVO']
-MODE_IDS = ['tdm', 'ffa']
-MODE_NAMES = {tdm: 'Team Deathmatch', ffa: 'Free-For-All'}
+MODE_IDS = ['tdm', 'ffa', 'gungame']
+MODE_NAMES = {tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game'}
 BOT_DIFFICULTIES = ['recruit', 'regular', 'veteran']
 NAME_MIN = 2
 NAME_MAX = 16
@@ -5586,8 +5674,8 @@ MAP_MAX_LIGHTS = 16
 MAP_ACTIVE_LIGHTS = 6
 MIN_TEAM_SPAWNS = 8
 MIN_FFA_SPAWNS = 16
-SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50]}
-DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25}
+SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], gungame: [9]}
+DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, gungame: 9}
 TIME_LIMITS = [5, 10, 15, 20]
 DEFAULT_TIME_LIMIT = 10
 DEFAULT_BOT_COUNT = 5

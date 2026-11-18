@@ -27,20 +27,65 @@ const isPressed = (buttons, index) => {
   return !!button && (button.pressed === true || (Number(button.value) || 0) >= 0.5);
 };
 
-/** Standard browser Gamepad mapping, expressed only as accepted BUTTON bits plus discrete actions. */
+/** One stick, written in place. Deadzone and curve are radial, so a diagonal is not shortened twice. */
+function curveStick(x, y, deadzone, exponent, out) {
+  const ax = clamp(Number.isFinite(x) ? x : 0, -1, 1);
+  const ay = clamp(Number.isFinite(y) ? y : 0, -1, 1);
+  const mag = Math.hypot(ax, ay);
+  if (!(mag > deadzone)) {
+    out.x = 0;
+    out.y = 0;
+    return out;
+  }
+  const limited = mag > 1 ? 1 : mag;
+  const scaled = ((limited - deadzone) / (1 - deadzone)) ** exponent;
+  const k = scaled / mag;
+  out.x = ax * k;
+  out.y = ay * k;
+  return out;
+}
+
+const moveStick = { x: 0, y: 0 };
+const lookStick = { x: 0, y: 0 };
+const frameOut = {
+  moveX: 0, moveY: 0, lookX: 0, lookY: 0, buttons: 0,
+  actions: { swap: false, scoreboard: false, pause: false },
+};
+
+function zeroFrame(out) {
+  out.moveX = 0;
+  out.moveY = 0;
+  out.lookX = 0;
+  out.lookY = 0;
+  out.buttons = 0;
+  out.actions.swap = false;
+  out.actions.scoreboard = false;
+  out.actions.pause = false;
+  return out;
+}
+
+/**
+ * Standard browser Gamepad mapping, expressed only as accepted BUTTON bits plus discrete actions.
+ * The returned object is reused. A pad whose mapping is not `'standard'` contributes nothing:
+ * a throttle or pedal resting at -1 must not spin the view.
+ */
 export function gamepadFrame(pad) {
-  const axes = pad?.axes || [];
-  const buttons = pad?.buttons || [];
-  const moveX = curveAxis(axes[0]);
-  const moveY = curveAxis(axes[1]);
-  const lookX = curveAxis(axes[2], 0.12, 2);
-  const lookY = curveAxis(axes[3], 0.12, 2);
+  const out = frameOut;
+  if (!pad || pad.mapping !== 'standard') return zeroFrame(out);
+  const axes = pad.axes || [];
+  const buttons = pad.buttons || [];
+  curveStick(axes[0], axes[1], 0.18, 2, moveStick);
+  curveStick(axes[2], axes[3], 0.12, 2, lookStick);
+  out.moveX = moveStick.x;
+  out.moveY = moveStick.y;
+  out.lookX = lookStick.x;
+  out.lookY = lookStick.y;
   const held = (index) => isPressed(buttons, index);
   let bits = 0;
-  if (moveY < 0) bits |= BUTTON.FORWARD;
-  if (moveY > 0) bits |= BUTTON.BACK;
-  if (moveX < 0) bits |= BUTTON.LEFT;
-  if (moveX > 0) bits |= BUTTON.RIGHT;
+  if (out.moveY < 0) bits |= BUTTON.FORWARD;
+  if (out.moveY > 0) bits |= BUTTON.BACK;
+  if (out.moveX < 0) bits |= BUTTON.LEFT;
+  if (out.moveX > 0) bits |= BUTTON.RIGHT;
   if (held(0)) bits |= BUTTON.JUMP; // A
   if (held(1)) bits |= BUTTON.CROUCH; // B
   if (held(2)) bits |= BUTTON.RELOAD; // X
@@ -52,8 +97,9 @@ export function gamepadFrame(pad) {
   if (held(11)) bits |= BUTTON.MELEE; // R3
   if (held(12)) bits |= BUTTON.LETHAL; // D-pad up
   if (held(13)) bits |= BUTTON.TACTICAL; // D-pad down
-  return {
-    moveX, moveY, lookX, lookY, buttons: bits,
-    actions: { swap: held(3), scoreboard: held(8), pause: held(9) }, // Y, Back, Start
-  };
+  out.buttons = bits;
+  out.actions.swap = held(3); // Y
+  out.actions.scoreboard = held(8); // Back
+  out.actions.pause = held(9); // Start
+  return out;
 }

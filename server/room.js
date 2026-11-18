@@ -14,12 +14,13 @@ import { botToRemove, balanceBots, syncBots } from './roomBots.js';
 import { leanAllowed } from './entitlements.js';
 import { tdm } from './modes/tdm.js';
 import { ffa } from './modes/ffa.js';
+import { gungame } from './modes/gungame.js';
 
 /** Unanswered pings (2 s apart) tolerated from a player in a room, and while it loads a match map. */
 const ROOM_PING_MISSES = 15;
 const LOADING_PING_MISSES = 30;
 
-const MODES = { tdm, ffa };
+const MODES = { tdm, ffa, gungame };
 /**
  * Kept for callers that schedule a start themselves; rooms no longer start a
  * match on their own after one ends (players found that surprising).
@@ -265,7 +266,7 @@ export class Room {
     const record = this.players.get(id);
     if (!record) return fail(ERR.NOT_IN_ROOM);
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Teams are locked during a match.');
-    if (!this.mode.hasTeams) return fail(ERR.NOT_ALLOWED, 'Free-For-All has no teams.');
+    if (!this.mode.hasTeams) return fail(ERR.NOT_ALLOWED, 'This mode has no teams.');
     record.team = team === TEAM.ALPHA || team === TEAM.BRAVO ? team : this.mode.assignTeam(this, record);
     balanceBots(this);
     this.broadcastState();
@@ -275,6 +276,8 @@ export class Room {
   setLoadout(id, loadout) {
     const record = this.players.get(id);
     if (!record) return fail(ERR.NOT_IN_ROOM);
+    // Gun Game ignores the lobby gun once the match exists: the ladder is the loadout.
+    if (this.settings.mode === 'gungame' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Gun Game chooses the weapon.');
     record.loadout = sanitizeLoadout(loadout);
     const match = this.match;
     const mp = match?.players.get(id);
@@ -303,7 +306,7 @@ export class Room {
     return null;
   }
 
-  /** A mode change: no teams in FFA, alternating teams (in id order) in TDM. */
+  /** A mode change: no teams outside TDM, alternating teams (in id order) in TDM. */
   _reassignTeams() {
     const list = [...this.players.values()].sort(byId);
     const teams = this.mode.hasTeams;

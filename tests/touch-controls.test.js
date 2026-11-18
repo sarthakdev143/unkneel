@@ -97,8 +97,8 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
     melee: ['40px', '96%', '30%'],
     tactical: ['40px', '96%', '41%'],
     lethal: ['40px', '96%', '52%'],
-    'lean-left': ['40px', '60%', '22%', '32px'],
-    'lean-right': ['40px', '66%', '22%', '32px'],
+    'lean-left': ['40px', '60%', '30%', '32px'],
+    'lean-right': ['40px', '66%', '30%', '32px'],
     scoreboard: ['36px', 'calc(100% - 126px)', '20px'],
     pause: ['36px', 'calc(100% - 84px)', '20px'],
   };
@@ -115,10 +115,9 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
   assert.match(touchCss, /\.hud-root\.is-touch \.hud-weapon\s*\{[^}]*left:\s*50%;/s, 'the weapon panel sits at bottom centre on touch');
   assert.match(touchCss, /\.hud-root\.is-touch \.hud-practice\s*\{\s*top:\s*calc\(var\(--hud-m\) \+ var\(--hud-px\) \* 268\);/, 'the practice tally clears the left Fire target on touch');
   const swap = rule('swap-target');
-  assert.equal(swap.width, '200px');
-  assert.equal(swap.height, '160px', 'the swap target covers the full bottom-centre weapon panel');
-  assert.equal(swap.left, '50%');
   assert.equal(swap['min-height'], '48px', 'the weapon-panel hit area remains at least 48 px tall');
+  assert.equal(swap['min-width'], '48px');
+  assert.ok(swap.width !== '200px' && swap.height !== '160px', 'the swap target is not a fixed 200 by 160 box');
 });
 
 test('simultaneous FIRE buttons release independently and either FIRE drag still looks', () => {
@@ -140,4 +139,106 @@ test('simultaneous FIRE buttons release independently and either FIRE drag still
   } finally {
     h.close();
   }
+});
+
+test('the swap hit area is the weapon panel plus 12 px on every side', () => {
+  const h = setup();
+  try {
+    const weapon = h.dom.document.createElement('div');
+    weapon.className = 'hud-weapon';
+    weapon.getBoundingClientRect = () => ({ left: 300, top: 280, width: 180, height: 70, right: 480, bottom: 350 });
+    h.root.parentElement.append(weapon);
+    h.root.parentElement.getBoundingClientRect = () => ({ left: 0, top: 0, width: 844, height: 390, right: 844, bottom: 390 });
+    h.controls.update({ w: 844, h: 390, k: 0.65 });
+    const swap = buttonFor(h.buttons, 'swap', 'swap-target');
+    assert.equal(swap.style.width, '204px');
+    assert.equal(swap.style.height, '94px');
+    assert.equal(swap.style.left, '390px');
+    assert.equal(swap.style.top, '315px');
+  } finally {
+    h.close();
+  }
+});
+
+test('touch controls hide while the player is dead', () => {
+  const h = setup();
+  try {
+    assert.equal(h.root.classList.contains('is-hidden'), false);
+    h.root.parentElement.classList.add('is-dead');
+    h.controls.update();
+    assert.equal(h.root.classList.contains('is-hidden'), true);
+    assert.match(touchCss, /\.hud-root\.is-dead \.hud-touch\s*\{[^}]*pointer-events:\s*none/s);
+  } finally {
+    h.close();
+  }
+});
+
+test('fullscreen is requested on pointerup, retried after a refusal, and orientation locks after fullscreenchange', async () => {
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  const dom = createFakeDom();
+  globalThis.document = dom.document;
+  globalThis.window = { innerWidth: 844, innerHeight: 390, addEventListener() {}, removeEventListener() {} };
+  const locks = [];
+  let calls = 0;
+  let settle = null;
+  const app = {
+    requestFullscreen() {
+      calls += 1;
+      return new Promise((resolve, reject) => { settle = { resolve, reject }; });
+    },
+  };
+  const doc = dom.document;
+  const listeners = {};
+  doc.addEventListener = (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); };
+  doc.removeEventListener = (type, fn) => { listeners[type] = (listeners[type] || []).filter((f) => f !== fn); };
+  doc.fire = (type) => { for (const fn of listeners[type] || []) fn({ type }); };
+  doc.fullscreenElement = null;
+  doc.defaultView = { screen: { orientation: { lock(mode) { locks.push(mode); return Promise.resolve(); } } } };
+  app.ownerDocument = doc;
+  const hud = {
+    root: dom.document.createElement('div'),
+    ctx: {
+      dom: { app },
+      app: { getState: () => 'live' },
+      settings: { get: () => 64 },
+      input: { isTouchEnabled: () => true, getMode: () => 'game', setTouchButton() {}, addTouchLook() {}, setTouchMove() {} },
+    },
+  };
+  const controls = createTouchControls(hud);
+  controls.update();
+  const root = all(hud.root, (node) => node.classList?.contains('hud-touch'))[0];
+  try {
+    root.fire('pointerdown', { target: root, pointerId: 1, clientX: 20, clientY: 20 });
+    assert.equal(calls, 0, 'pointerdown is not a user activation for fullscreen');
+    root.fire('pointerup', { target: root, pointerId: 1, clientX: 20, clientY: 20 });
+    assert.equal(calls, 1);
+    settle.reject(new Error('denied'));
+    await Promise.resolve();
+    root.fire('pointerup', { target: root, pointerId: 2, clientX: 20, clientY: 20 });
+    assert.equal(calls, 2, 'a refused request is tried on the next gesture');
+    settle.resolve();
+    await Promise.resolve();
+    assert.deepEqual(locks, [], 'orientation is not locked before fullscreen is active');
+    doc.fullscreenElement = app;
+    doc.fire('fullscreenchange');
+    assert.deepEqual(locks, ['landscape']);
+    root.fire('pointerup', { target: root, pointerId: 3, clientX: 20, clientY: 20 });
+    assert.equal(calls, 2, 'a request that succeeded is not repeated');
+    root.fire('touchend', { target: root });
+    assert.equal(calls, 2, 'touchend does not ask again once fullscreen is up');
+  } finally {
+    controls.dispose();
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
+
+test('the contract puts the weapon cluster at bottom centre and lets the last-used device decide pointer lock', () => {
+  const doc = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
+  assert.equal(doc.includes('moves left of the targets'), false);
+  assert.match(doc, /last-used device/);
+  assert.match(doc, /48\.\.88 px, default 64/);
 });

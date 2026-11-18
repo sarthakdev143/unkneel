@@ -141,17 +141,21 @@ test('touch and gamepad preferences validate and persist in the existing setting
   const first = make();
   first.settings.set('touchSensitivity', 8);
   first.settings.set('touchButtonOpacity', 0);
+  first.settings.set('touchButtonSize', 40);
+  assert.equal(first.settings.get('touchButtonSize'), 48, 'the touch buttons can shrink to 48');
+  first.settings.set('touchButtonSize', 80);
+  assert.equal(first.settings.get('touchButtonSize'), 80, 'the touch buttons can grow past 64');
   first.settings.set('touchButtonSize', 90);
   first.settings.set('gamepadSensitivity', 0.5);
   first.settings.flush();
   assert.deepEqual(
     ['touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'].map((key) => first.storage.read()[key]),
-    [4, 0.2, 64, 0.5],
+    [4, 0.2, 88, 0.5],
   );
   const second = make({ storage: first.storage });
   assert.deepEqual(
     ['touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'].map((key) => second.settings.get(key)),
-    [4, 0.2, 64, 0.5],
+    [4, 0.2, 88, 0.5],
   );
 });
 

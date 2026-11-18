@@ -26,6 +26,7 @@ test('gamepad axis curve applies a deadzone and clamps out-of-range axes', () =>
 
 test('standard gamepad mapping produces accepted button bits and UI actions', () => {
   const pad = {
+    mapping: 'standard',
     axes: [-0.8, -0.8, 0.55, -0.4],
     buttons: Array.from({ length: 17 }, (_, i) => {
       const pressed = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(i);
@@ -44,4 +45,42 @@ test('touch mode query overrides the coarse-pointer default', () => {
   assert.equal(parseParams('').touch, null);
   assert.equal(parseParams('?touch=1').touch, true);
   assert.equal(parseParams('?touch=0').touch, false);
+});
+
+test('only a standard-mapped pad is read, so a resting pedal cannot spin the view', () => {
+  const axes = [-1, -1, -1, -1];
+  const buttons = Array.from({ length: 8 }, () => ({ pressed: false, value: 0 }));
+  const throttle = gamepadFrame({ mapping: '', axes, buttons });
+  assert.equal(throttle.buttons, 0);
+  assert.equal(throttle.lookX, 0);
+  assert.equal(throttle.lookY, 0);
+  assert.equal(throttle.moveX, 0);
+  const flight = gamepadFrame({ mapping: 'xr-standard', axes, buttons });
+  assert.equal(flight.lookX, 0);
+  assert.equal(flight.lookY, 0);
+  const standard = gamepadFrame({ mapping: 'standard', axes: [0, 0, 0.5, 0], buttons });
+  assert.ok(standard.lookX > 0);
+});
+
+test('each stick uses a radial deadzone, so a diagonal inside the per-axis deadzone still moves', () => {
+  // 0.15 on each axis is inside the 0.18 per-axis deadzone and would be dropped.
+  // The radial magnitude is about 0.212, outside it.
+  const pad = {
+    mapping: 'standard',
+    axes: [0.15, 0.15, 0.08, 0.08],
+    buttons: [],
+  };
+  const mapped = gamepadFrame(pad);
+  assert.ok(mapped.moveX > 0 && mapped.moveY > 0, `move ${mapped.moveX}, ${mapped.moveY}`);
+  const axial = Math.hypot(mapped.moveX, mapped.moveY);
+  const mag = Math.hypot(0.15, 0.15);
+  const expect = ((Math.min(1, mag) - 0.18) / 0.82) ** 2;
+  assert.ok(Math.abs(axial - expect) < 1e-9, `radial length ${axial} vs ${expect}`);
+  assert.equal(mapped.lookX, 0, 'a look diagonal inside 0.12 stays at rest');
+  assert.equal(mapped.lookY, 0);
+});
+
+test('gamepadFrame reuses one result object', () => {
+  const pad = { mapping: 'standard', axes: [0, 0, 0, 0], buttons: [] };
+  assert.equal(gamepadFrame(pad), gamepadFrame(pad));
 });

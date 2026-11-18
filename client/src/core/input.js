@@ -75,13 +75,19 @@ export function createInput({ ctx, win, doc }) {
   let lastSlot = 1;
   let locked = false;
   let panelBlocking = false;
+  let inputBlocked = false;
   let chatOpen = false;
   let gestureSeen = false;
   let scoreboardDown = false;
   let lastWheelAt = -1e9;
-  let gamepadActive = false;
+  /** @type {'kbm'|'gamepad'|'touch'} whichever device was used last. Pointer lock follows kbm. */
+  let activeDevice = 'kbm';
   let gamepadIndex = null;
-  let previousGamepad = { buttons: 0, swap: false, scoreboard: false, pause: false };
+  const previousGamepad = { buttons: 0, swap: false, scoreboard: false, pause: false };
+  const dpadWasDown = [false, false, false, false];
+  /** A button held through a menu action stays quiet in the game until it is released. */
+  const needsRelease = new Set();
+  let gamepadEngaged = false;
   let touchAutoSprint = false;
   /** @type {'game'|'ui'|'chat'} */
   let mode = 'ui';
@@ -126,8 +132,10 @@ export function createInput({ ctx, win, doc }) {
 
   function refreshMode() {
     let next = 'ui';
-    if (chatOpen) next = 'chat';
-    else if (inMatchState() && !panelBlocking && (locked || params.autoplay || override !== null || touchEnabled || gamepadActive)) next = 'game';
+    const devicePlays = activeDevice === 'touch' || activeDevice === 'gamepad';
+    if (inputBlocked) next = 'ui';
+    else if (chatOpen) next = 'chat';
+    else if (inMatchState() && !panelBlocking && (locked || params.autoplay || override !== null || devicePlays)) next = 'game';
     if (next !== mode) {
       const wasGame = mode === 'game';
       mode = /** @type {any} */ (next);
@@ -346,6 +354,13 @@ export function createInput({ ctx, win, doc }) {
     'forward', 'back', 'left', 'right', 'jump', 'crouch', 'sprint', 'fire', 'ads', 'reload',
     'melee', 'lethal', 'tactical', 'leanLeft', 'leanRight',
   ];
+  const GAMEPAD_HELD = GAMEPAD_BITS.concat(['swap', 'scoreboard', 'pause']);
+  const DPAD_MENU = [
+    { index: 12, key: 'ArrowUp' },
+    { index: 13, key: 'ArrowDown' },
+    { index: 14, key: 'ArrowLeft' },
+    { index: 15, key: 'ArrowRight' },
+  ];
 
   function dispatchMenuKey(key) {
     const target = doc.activeElement || win;
@@ -353,65 +368,161 @@ export function createInput({ ctx, win, doc }) {
     target.dispatchEvent(new win.KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }));
   }
 
+  function padButtonDown(buttons, index) {
+    const button = buttons?.[index];
+    return !!button && (button.pressed === true || (Number(button.value) || 0) >= 0.5);
+  }
+
+  function gamepadActionDown(mapped, action) {
+    if (action === 'swap') return mapped.actions.swap;
+    if (action === 'scoreboard') return mapped.actions.scoreboard;
+    if (action === 'pause') return mapped.actions.pause;
+    const bit = actionDef(action)?.bit || 0;
+    return bit !== 0 && (mapped.buttons & bit) !== 0;
+  }
+
+  function releaseGamepadSources() {
+    if (gamepadEngaged) {
+      for (let i = 0; i < GAMEPAD_HELD.length; i++) setVirtualAction('gamepad', GAMEPAD_HELD[i], false);
+      gamepadEngaged = false;
+    }
+    previousGamepad.buttons = 0;
+    previousGamepad.swap = false;
+    previousGamepad.scoreboard = false;
+    previousGamepad.pause = false;
+    dpadWasDown[0] = false;
+    dpadWasDown[1] = false;
+    dpadWasDown[2] = false;
+    dpadWasDown[3] = false;
+  }
+
+  function releaseTouchSources() {
+    for (const [action, sources] of virtualSources) {
+      const drop = [];
+      for (const source of sources) {
+        if (typeof source === 'string' && source.startsWith('touch:')) drop.push(source);
+      }
+      for (let i = 0; i < drop.length; i++) setVirtualAction(drop[i], action, false);
+    }
+    touchAutoSprint = false;
+  }
+
+  /** Keyboard, mouse movement or a click: pointer-lock behaviour comes back. */
+  function useKeyboardMouse() {
+    if (activeDevice === 'kbm') return;
+    activeDevice = 'kbm';
+    releaseGamepadSources();
+    releaseTouchSources();
+  }
+
+  function usablePad(pad) {
+    return !!pad && pad.connected !== false && pad.mapping === 'standard';
+  }
+
+  function onPadGone() {
+    const was = gamepadIndex !== null || activeDevice === 'gamepad' || gamepadEngaged || needsRelease.size > 0;
+    gamepadIndex = null;
+    if (!was) return;
+    if (activeDevice === 'gamepad') activeDevice = 'kbm';
+    needsRelease.clear();
+    releaseGamepadSources();
+    refreshMode();
+  }
+
+  function selectPad(pads) {
+    const n = pads.length | 0;
+    if (gamepadIndex !== null) {
+      const current = pads[gamepadIndex];
+      if (usablePad(current)) return current;
+    }
+    for (let i = 0; i < n; i++) {
+      const candidate = pads[i];
+      if (!usablePad(candidate)) continue;
+      gamepadIndex = Number.isInteger(candidate.index) ? candidate.index : i;
+      return candidate;
+    }
+    return null;
+  }
+
+  function padBusy(buttons, mapped) {
+    const n = buttons ? buttons.length | 0 : 0;
+    for (let i = 0; i < n; i++) if (padButtonDown(buttons, i)) return true;
+    return mapped.moveX !== 0 || mapped.moveY !== 0 || mapped.lookX !== 0 || mapped.lookY !== 0;
+  }
+
+  function armMenuButtons(mapped) {
+    for (let i = 0; i < GAMEPAD_HELD.length; i++) {
+      const action = GAMEPAD_HELD[i];
+      if (gamepadActionDown(mapped, action)) needsRelease.add(action);
+      else needsRelease.delete(action);
+    }
+  }
+
+  function applyGamepad(mapped, inGame) {
+    for (let i = 0; i < GAMEPAD_HELD.length; i++) {
+      const action = GAMEPAD_HELD[i];
+      const down = gamepadActionDown(mapped, action);
+      if (needsRelease.has(action)) {
+        if (!down) needsRelease.delete(action);
+        setVirtualAction('gamepad', action, false);
+      } else if (!inGame && action !== 'pause') {
+        setVirtualAction('gamepad', action, false);
+      } else {
+        setVirtualAction('gamepad', action, down);
+      }
+    }
+    gamepadEngaged = true;
+  }
+
   function pollGamepad(frame) {
-    let pads;
+    if (inputBlocked) {
+      releaseGamepadSources();
+      return;
+    }
+    let pads = null;
     try {
-      pads = win.navigator?.getGamepads?.() || [];
+      pads = win.navigator?.getGamepads?.() || null;
     } catch {
       return;
     }
-    let pad = gamepadIndex === null ? null : pads[gamepadIndex];
-    if (!pad || pad.connected === false) {
-      pad = Array.from(pads).find((candidate) => candidate?.connected !== false) || null;
-      gamepadIndex = pad ? (Number.isInteger(pad.index) ? pad.index : 0) : null;
+    if (!pads) {
+      onPadGone();
+      return;
     }
+    const pad = selectPad(pads);
     if (!pad) {
-      if (gamepadActive) {
-        gamepadActive = false;
-        for (const action of GAMEPAD_BITS) setVirtualAction('gamepad', action, false);
-        for (const action of ['swap', 'scoreboard', 'pause']) setVirtualAction('gamepad', action, false);
-        previousGamepad = { buttons: 0, swap: false, scoreboard: false, pause: false };
-        refreshMode();
-      }
+      onPadGone();
       return;
     }
     const mapped = gamepadFrame(pad);
-    const buttonDown = (index) => {
-      const button = pad.buttons?.[index];
-      return !!button && (button.pressed === true || (Number(button.value) || 0) >= 0.5);
-    };
-    if (!gamepadActive && pad.buttons?.some((button) => button?.pressed || (Number(button?.value) || 0) >= 0.5)) {
-      gamepadActive = true;
-      refreshMode();
+    const buttons = pad.buttons;
+    if (padBusy(buttons, mapped) && activeDevice !== 'gamepad') {
+      activeDevice = 'gamepad';
+      releaseTouchSources();
     }
-    const inGame = gamepadActive && refreshMode() === 'game';
-    if (inGame) {
-      for (const action of GAMEPAD_BITS) {
-        const bit = actionDef(action)?.bit || 0;
-        setVirtualAction('gamepad', action, (mapped.buttons & bit) !== 0);
+    const inGame = activeDevice === 'gamepad' && refreshMode() === 'game';
+    if (activeDevice !== 'gamepad') {
+      releaseGamepadSources();
+      return;
+    }
+    if (!inGame) {
+      const pressed = mapped.buttons & ~previousGamepad.buttons;
+      applyGamepad(mapped, false);
+      if ((pressed & BUTTON.JUMP) !== 0 && doc.activeElement?.matches?.('button')) doc.activeElement.click();
+      if ((pressed & BUTTON.CROUCH) !== 0) dispatchMenuKey('Escape');
+      for (let i = 0; i < DPAD_MENU.length; i++) {
+        const down = padButtonDown(buttons, DPAD_MENU[i].index);
+        if (down && !dpadWasDown[i]) dispatchMenuKey(DPAD_MENU[i].key);
+        dpadWasDown[i] = down;
       }
-      setVirtualAction('gamepad', 'swap', mapped.actions.swap);
-      setVirtualAction('gamepad', 'scoreboard', mapped.actions.scoreboard);
-      setVirtualAction('gamepad', 'pause', mapped.actions.pause);
+      armMenuButtons(mapped);
+    } else {
+      applyGamepad(mapped, true);
       const dt = Math.max(0, Math.min(0.1, Number(frame?.dt) || 0));
       const sensitivity = ctx.settings.get('gamepadSensitivity') || 1;
       lookX += mapped.lookX * dt * 900 * sensitivity;
       lookY += mapped.lookY * dt * 900 * sensitivity;
-    } else {
-      for (const action of GAMEPAD_BITS) setVirtualAction('gamepad', action, false);
-      setVirtualAction('gamepad', 'swap', false);
-      setVirtualAction('gamepad', 'scoreboard', false);
-      setVirtualAction('gamepad', 'pause', mapped.actions.pause);
-      const pressed = mapped.buttons & ~previousGamepad.buttons;
-      if (pressed & BUTTON.JUMP && doc.activeElement?.matches?.('button')) doc.activeElement.click();
-      if (pressed & BUTTON.CROUCH) dispatchMenuKey('Escape');
-      const menuKeys = [
-        [12, 'ArrowUp'], [13, 'ArrowDown'], [14, 'ArrowLeft'], [15, 'ArrowRight'],
-      ];
-      for (const [index, key] of menuKeys) {
-        if (buttonDown(index) && !previousGamepad[`dpad${index}`]) dispatchMenuKey(key);
-        previousGamepad[`dpad${index}`] = buttonDown(index);
-      }
+      for (let i = 0; i < DPAD_MENU.length; i++) dpadWasDown[i] = padButtonDown(buttons, DPAD_MENU[i].index);
     }
     previousGamepad.buttons = mapped.buttons;
     previousGamepad.swap = mapped.actions.swap;
@@ -420,19 +531,15 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function onGamepadConnected(e) {
-    gamepadIndex = Number.isInteger(e.gamepad?.index) ? e.gamepad.index : null;
-    gamepadActive = true;
-    refreshMode();
+    const pad = e.gamepad;
+    if (!pad || pad.mapping !== 'standard') return;
+    if (gamepadIndex === null && Number.isInteger(pad.index)) gamepadIndex = pad.index;
   }
 
   function onGamepadDisconnected(e) {
-    if (gamepadIndex !== null && e.gamepad?.index !== gamepadIndex) return;
+    if (gamepadIndex !== null && e.gamepad && e.gamepad.index !== gamepadIndex) return;
     gamepadIndex = null;
-    gamepadActive = false;
-    for (const action of GAMEPAD_BITS) setVirtualAction('gamepad', action, false);
-    for (const action of ['swap', 'scoreboard', 'pause']) setVirtualAction('gamepad', action, false);
-    previousGamepad = { buttons: 0, swap: false, scoreboard: false, pause: false };
-    refreshMode();
+    releaseGamepadSources();
   }
 
   /**
@@ -454,13 +561,20 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function onKeyDown(e) {
+    if (inputBlocked) return;
     gesture();
     if (e.defaultPrevented || isEditable(e.target)) return;
     const code = e.code;
+    const wasGame = mode === 'game';
+    useKeyboardMouse();
     const list = actionsOf(code);
     const fresh = !e.repeat && !heldCodes.has(code);
     if (list) heldCodes.add(code);
-    if (refreshMode() !== 'game') return;
+    if (refreshMode() !== 'game') {
+      // Esc while a gamepad or a touch was playing (no lock) still opens pause.
+      if (code === 'Escape' && wasGame && !locked && !e.repeat) emitAction('pause', true);
+      return;
+    }
     if (list || code === 'Escape') e.preventDefault?.();
     if (!fresh) return;
     if (code === 'Escape') {
@@ -486,7 +600,9 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function onMouseDown(e) {
+    if (inputBlocked) return;
     gesture();
+    useKeyboardMouse();
     if (e.target !== canvas) return;
     if (refreshMode() !== 'game') {
       // The click that captures the mouse is not also a shot.
@@ -513,13 +629,15 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function onMouseMove(e) {
+    if (inputBlocked) return;
+    if ((e.movementX || e.movementY) && activeDevice !== 'kbm') useKeyboardMouse();
     if (!locked || mode !== 'game') return;
     lookX += e.movementX || 0;
     lookY += e.movementY || 0;
   }
 
   function onWheel(e) {
-    if (mode !== 'game' || e.target !== canvas) return;
+    if (inputBlocked || mode !== 'game' || e.target !== canvas) return;
     e.preventDefault?.();
     if (!e.deltaY) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -611,7 +729,7 @@ export function createInput({ ctx, win, doc }) {
       refreshMode();
     }),
     events.on(EV.UI_REQUEST_POINTER_LOCK, () => {
-      if (inMatchState() && !touchEnabled && !gamepadActive) requestPointerLock();
+      if (!inputBlocked && inMatchState() && activeDevice === 'kbm') requestPointerLock();
     }),
     events.on(EV.LOCAL_DIED, () => {
       clearLatches();
@@ -645,6 +763,12 @@ export function createInput({ ctx, win, doc }) {
     update(frame) {
       pollGamepad(frame);
       refreshMode();
+      if (inputBlocked) {
+        overrideButtons = 0;
+        lookX = 0;
+        lookY = 0;
+        return;
+      }
       if (override) {
         const o = override(frame) || null;
         overrideButtons = o ? o.buttons | 0 : 0;
@@ -658,6 +782,13 @@ export function createInput({ ctx, win, doc }) {
     getMode: () => mode,
     isTouchEnabled: () => touchEnabled,
     setTouchMove(x, y, sprint) {
+      if (!touchEnabled || inputBlocked) return;
+      const live = x < -0.18 || x > 0.18 || y < -0.18 || y > 0.18 || !!sprint;
+      if (live && activeDevice !== 'touch') {
+        activeDevice = 'touch';
+        releaseGamepadSources();
+        refreshMode();
+      }
       setVirtualAction('touch:move', 'forward', y < -0.18);
       setVirtualAction('touch:move', 'back', y > 0.18);
       setVirtualAction('touch:move', 'left', x < -0.18);
@@ -665,15 +796,32 @@ export function createInput({ ctx, win, doc }) {
       touchAutoSprint = !!sprint;
     },
     addTouchLook(dx, dy) {
+      if (!touchEnabled || inputBlocked) return;
+      if ((dx || dy) && activeDevice !== 'touch') {
+        activeDevice = 'touch';
+        releaseGamepadSources();
+        refreshMode();
+      }
+      if (activeDevice !== 'touch') return;
       const delta = touchLookDelta(dx, dy, ctx.settings.get('touchSensitivity') || 1);
       lookX += delta.dx;
       lookY += delta.dy;
     },
     setTouchButton(action, down, pointerId = 'button') {
-      if (touchEnabled) setVirtualAction(`touch:${pointerId}`, action, !!down);
+      if (!touchEnabled || inputBlocked) return;
+      if (down && activeDevice !== 'touch') {
+        activeDevice = 'touch';
+        releaseGamepadSources();
+        refreshMode();
+      }
+      setVirtualAction(`touch:${pointerId}`, action, !!down);
     },
     /** Bits held now OR pressed since the previous call; 0 outside 'game' mode. */
     getButtons() {
+      if (inputBlocked) {
+        pressLatch = 0;
+        return 0;
+      }
       if (mode !== 'game') {
         pressLatch = 0;
         tacSent = false;
@@ -690,8 +838,8 @@ export function createInput({ ctx, win, doc }) {
     },
     /** @param {{dx:number, dy:number}} out mouse counts since the last call (dy > 0 = moved down) */
     consumeLook(out) {
-      out.dx = mode === 'game' ? lookX : 0;
-      out.dy = mode === 'game' ? lookY : 0;
+      out.dx = !inputBlocked && mode === 'game' ? lookX : 0;
+      out.dy = !inputBlocked && mode === 'game' ? lookY : 0;
       lookX = 0;
       lookY = 0;
       return out;
@@ -710,6 +858,23 @@ export function createInput({ ctx, win, doc }) {
       lastSlot = 1;
     },
     isPointerLocked: () => locked,
+    setBlocked(blocked) {
+      inputBlocked = !!blocked;
+      if (inputBlocked) {
+        heldCodes.clear();
+        clearLatches();
+        sprintLatched = false;
+        tacLatched = false;
+        pressLatch = 0;
+        lookX = 0;
+        lookY = 0;
+        touchAutoSprint = false;
+        releaseGamepadSources();
+        releaseTouchSources();
+        releaseScoreboard();
+      }
+      refreshMode();
+    },
     requestPointerLock,
     exitPointerLock,
     isDown: (action) => (action === 'scoreboard' ? scoreboardDown : false),
