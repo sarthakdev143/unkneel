@@ -331,6 +331,18 @@
   width: calc(var(--hud-px) * 340);
   height: calc(var(--hud-px) * 50);
 }
+/* A faint band behind the tape. The ticks are canvas pixels; the band is what holds them when the
+   sky is brighter than the radial shade above the score. Static: the compass only fades. */
+.hud-compass::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--hud-px) * 28);
+  background: var(--hud-band);
+  pointer-events: none;
+}
 .hud-compass__tape {
   display: block;
   width: 100%;
@@ -375,8 +387,10 @@
   width: calc(var(--hud-px) * 176);
   height: calc(var(--hud-px) * 176);
   border-radius: 50%;
-  background: rgba(8, 10, 12, 0.5);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.26), 0 0 0 2px rgba(6, 8, 10, 0.35), 0 4px 18px rgba(0, 0, 0, 0.35);
+  /* One dark disc, indoors and out. The bake is mostly transparent, so a pale base lets the
+     world through and the footprints swing from black to sand. */
+  background: rgba(6, 8, 10, 0.86);
+  box-shadow: 0 0 0 1px rgba(242, 243, 245, 0.42);
   transition: box-shadow var(--bl-dur-slow) var(--bl-ease);
 }
 /* Heading index: the top of the dial is always straight ahead. */
@@ -398,20 +412,35 @@
   border-radius: 50%;
 }
 .hud-map.is-sweep .hud-map__dial {
-  box-shadow: 0 0 0 1px var(--bl-color-friendly), 0 0 calc(var(--hud-px) * 14) rgba(79, 168, 255, 0.3);
+  box-shadow: 0 0 0 1px var(--bl-color-friendly);
 }
 .hud-map__label {
+  position: relative;
   display: flex;
   justify-content: center;
   margin-top: calc(var(--hud-px) * 10);
 }
+/* The callout sits on open sky beside the dial, outside the score's shade. */
+.hud-map__label::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(100% + var(--hud-px) * 36);
+  height: calc(100% + var(--hud-px) * 10);
+  transform: translate(-50%, -50%);
+  background: var(--hud-band);
+  pointer-events: none;
+}
 .hud-map__zone {
+  position: relative;
   margin-right: calc(var(--hud-track-wide) * -1);
   font-size: calc(var(--hud-px) * 10.5);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--hud-track-wide);
   white-space: nowrap;
-  color: var(--hud-dim);
+  color: #eceff3;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9);
 }
 
 /* ------------------------------------------------- killfeed and net stats --- */

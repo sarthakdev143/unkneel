@@ -89,7 +89,10 @@ export function createHints(hud) {
 
   const rows = [null, cook, protect, reloading, reload, empty, low, leanLocked];
   const nudge = pulse(el, [{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 160 });
+  const nudgeEmpty = pulse(empty.el, [{ transform: 'scale(1.06)' }, { transform: 'scale(1)' }], { duration: 160 });
   let active = NONE;
+  /** Set once the ammo hints have been moved onto the weapon cluster. */
+  let setWarnOn = null;
   /** A locked lean press (core/input): shown from the next frame for LEAN_LOCKED_MS; each press restarts it. */
   let leanPressed = false;
   let leanUntil = -Infinity;
@@ -99,7 +102,8 @@ export function createHints(hud) {
 
   // A dry trigger pull makes the reload / no-ammo line jump once.
   hud.on(EV.LOCAL_DRY_FIRE, () => {
-    if (active === RELOAD_HINT || active === NO_AMMO) nudge.play();
+    if (active === RELOAD_HINT) nudge.play();
+    else if (active === NO_AMMO) nudgeEmpty.play();
   });
 
   function pick(S) {
@@ -133,6 +137,11 @@ export function createHints(hud) {
         if (rows[active]) rows[active].show(false);
         if (rows[next]) rows[next].show(true);
         active = next;
+        const host = low.el.parentElement;
+        if (host && host.classList.contains('hud-weapon__warn')) {
+          if (!setWarnOn) setWarnOn = flag(host, 'is-on');
+          setWarnOn(next === LOW_AMMO || next === NO_AMMO);
+        }
       }
       if (active === NONE) return;
       const s = S.state;

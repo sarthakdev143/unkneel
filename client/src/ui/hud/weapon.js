@@ -79,7 +79,14 @@ export function createWeapon(hud) {
   const main = h('div', 'hud-weapon__main', el);
   const glyph = createGlyph('kr7', 'hud-weapon__glyph');
   main.append(glyph);
-  const ammo = h('div', 'hud-weapon__ammo', main);
+  const stack = h('div', 'hud-weapon__stack', main);
+  // Low / no ammo are created with the other hints, then anchored here, above the counter.
+  const warn = h('div', 'hud-weapon__warn', stack);
+  const lowHint = hud.fade.querySelector('.hud-hint--low');
+  const emptyHint = hud.fade.querySelector('.hud-hint--empty');
+  if (lowHint) warn.append(lowHint);
+  if (emptyHint) warn.append(emptyHint);
+  const ammo = h('div', 'hud-weapon__ammo', stack);
   const magEl = h('span', 'hud-weapon__mag', ammo);
   h('i', 'hud-weapon__slash', ammo);
   const resEl = h('span', 'hud-weapon__res', ammo);
