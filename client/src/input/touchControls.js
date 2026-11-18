@@ -1,0 +1,331 @@
+import { EV } from '../../../shared/events.js';
+import { h, svg } from '../ui/hud/util.js';
+import { joystickVector } from './math.js';
+
+const TOUCH_BUTTONS = [
+  ['fire', 'Fire', 'fire-left'], ['fire', 'Fire', 'fire'],
+  ['ads', 'Aim down sights', 'ads'], ['jump', 'Jump', 'jump'], ['crouch', 'Crouch', 'crouch'], ['reload', 'Reload', 'reload'],
+  ['swap', 'Swap weapon', 'swap-target'], ['melee', 'Knife', 'melee'], ['tactical', 'Tactical grenade', 'tactical'], ['lethal', 'Lethal grenade', 'lethal'],
+  ['leanLeft', 'Lean left', 'lean-left'], ['leanRight', 'Lean right', 'lean-right'], ['scoreboard', 'Scoreboard', 'scoreboard'], ['pause', 'Pause', 'pause'],
+];
+
+const TOUCH_GLYPHS = {
+  fire: [
+    ['circle', { cx: 12, cy: 12, r: 6 }],
+    ['path', { d: 'M12 2v4m0 12v4M2 12h4m12 0h4' }],
+    ['circle', { cx: 12, cy: 12, r: 1 }],
+  ],
+  ads: [
+    ['circle', { cx: 12, cy: 12, r: 8 }],
+    ['circle', { cx: 12, cy: 12, r: 3 }],
+    ['path', { d: 'M12 1v4m0 14v4M1 12h4m14 0h4' }],
+  ],
+  jump: [['path', { d: 'M5 14l7-7 7 7M12 7v11' }]],
+  crouch: [['path', { d: 'M5 10l7 7 7-7M12 17V6' }]],
+  reload: [
+    ['path', { d: 'M20 11a8 8 0 1 0 1 4' }],
+    ['path', { d: 'M20 4v7h-7' }],
+  ],
+  melee: [['path', { d: 'M5 19 18 6l3-1-1 3L7 21l-2-2Zm7-7 3 3' }]],
+  tactical: [
+    ['path', { d: 'M9 7h6v2a6 6 0 1 1-6 0V7Z' }],
+    ['path', { d: 'M10 7V4h4v3m-2-3V2h4l2 2' }],
+  ],
+  lethal: [
+    ['path', { d: 'M9 7h6v2a6 6 0 1 1-6 0V7Z' }],
+    ['path', { d: 'M10 7V4h4v3m-2-3V2h4l2 2' }],
+    ['path', { d: 'M8 13h8' }],
+  ],
+  leanLeft: [['path', { d: 'm19 5-11 7 11 7M9 12H4m0 0 4-4m-4 4 4 4' }]],
+  leanRight: [['path', { d: 'm5 5 11 7-11 7m6-7h9m0 0-4-4m4 4-4 4' }]],
+  scoreboard: [
+    ['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2 }],
+    ['path', { d: 'M8 8h9M8 12h9M8 16h9' }],
+    ['circle', { cx: 6, cy: 8, r: 0.5 }],
+    ['circle', { cx: 6, cy: 12, r: 0.5 }],
+    ['circle', { cx: 6, cy: 16, r: 0.5 }],
+  ],
+  pause: [['path', { d: 'M8 5v14M16 5v14' }]],
+};
+
+function addGlyph(button, action) {
+  if (action === 'swap') return;
+  const icon = svg('svg', {
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.7',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+    focusable: 'false',
+  }, button);
+  for (const [tag, attrs] of TOUCH_GLYPHS[action]) svg(tag, attrs, icon);
+}
+
+export function createTouchControls(hud) {
+  const { ctx } = hud;
+  const input = ctx.input;
+  const win = ctx.dom.app?.ownerDocument?.defaultView || globalThis.window;
+  const root = h('div', 'hud-touch is-hidden', hud.root);
+  const moveZone = h('div', 'hud-touch__zone hud-touch__move-zone', root);
+  const lookZone = h('div', 'hud-touch__zone hud-touch__look-zone', root);
+  const joystick = h('div', 'hud-touch__joystick is-hidden', root);
+  h('i', 'hud-touch__ring', joystick);
+  const knob = h('i', 'hud-touch__knob', joystick);
+  const controls = h('div', 'hud-touch__controls', root);
+  let swapButton = null;
+  for (const [action, label, position] of TOUCH_BUTTONS) {
+    const button = h('button', `hud-touch__button hud-touch__button--${position}`, controls);
+    button.type = 'button';
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-pressed', 'false');
+    button.setAttribute('data-touch-action', action);
+    addGlyph(button, action);
+    if (action === 'swap') swapButton = button;
+  }
+  const rotate = h('div', 'hud-touch__rotate', root, 'ROTATE YOUR DEVICE');
+  rotate.setAttribute('aria-live', 'polite');
+
+  /** @type {Map<number, any>} */
+  const pointers = new Map();
+  let movePointer = null;
+  let shown = false;
+  let panelBlocking = false;
+  let chatOpen = false;
+  // Set only after fullscreen succeeds. A refusal leaves it clear so the next gesture retries.
+  let immersiveRequested = false;
+  let fullscreenPending = false;
+  let lastSize = 0;
+  let lastOpacity = -1;
+  let swapW = -1;
+  let swapH = -1;
+  let swapL = -1;
+  let swapT = -1;
+  const fullscreenDoc = ctx.dom.app?.ownerDocument || null;
+
+  hud.on?.(EV.UI_PANEL_CHANGED, (p) => {
+    panelBlocking = !!(p && p.blocking);
+  });
+  hud.on?.(EV.UI_CHAT_OPEN, (p) => {
+    chatOpen = !!(p && p.open);
+  });
+
+  function lockLandscape() {
+    try {
+      const result = fullscreenDoc?.defaultView?.screen?.orientation?.lock?.('landscape');
+      result?.catch?.(() => {});
+    } catch {
+      // Orientation locking is not supported on every mobile browser.
+    }
+  }
+
+  function onFullscreenChange() {
+    if (fullscreenDoc?.fullscreenElement) {
+      immersiveRequested = true;
+      fullscreenPending = false;
+      lockLandscape();
+    } else {
+      immersiveRequested = false;
+      fullscreenPending = false;
+    }
+  }
+
+  function requestImmersive() {
+    if (immersiveRequested || fullscreenPending) return;
+    const ask = ctx.dom.app?.requestFullscreen;
+    if (typeof ask !== 'function') return;
+    let result;
+    try {
+      result = ask.call(ctx.dom.app);
+    } catch {
+      return;
+    }
+    if (result && typeof result.then === 'function') {
+      fullscreenPending = true;
+      result.then(() => {
+        fullscreenPending = false;
+        immersiveRequested = true;
+      }, () => {
+        fullscreenPending = false;
+      });
+      return;
+    }
+    if (fullscreenDoc?.fullscreenElement) immersiveRequested = true;
+  }
+
+  function stopPointers() {
+    for (const [id, pointer] of pointers) {
+      if (pointer.action) {
+        input.setTouchButton?.(pointer.action, false, id);
+        const button = pointer.button;
+        button?.classList.remove('is-down');
+        button?.setAttribute('aria-pressed', 'false');
+      }
+    }
+    pointers.clear();
+    movePointer = null;
+    joystick.classList.add('is-hidden');
+    input.setTouchMove?.(0, 0, false);
+  }
+
+  // A mouse on a tablet or a touchscreen laptop must reach the canvas. Touch and pen stay here.
+  function mousePointer(e) {
+    return e.pointerType === 'mouse';
+  }
+
+  function onPointerDown(e) {
+    if (!shown || mousePointer(e)) return;
+    e.preventDefault();
+    const button = e.target.closest?.('[data-touch-action]');
+    const id = e.pointerId;
+    if (button) {
+      const action = button.getAttribute('data-touch-action');
+      pointers.set(id, { type: 'button', action, button, lastX: e.clientX, lastY: e.clientY });
+      button.classList.add('is-down');
+      button.setAttribute('aria-pressed', 'true');
+      input.setTouchButton?.(action, true, id);
+      button.setPointerCapture?.(id);
+      return;
+    }
+    if (e.target.closest?.('.hud-touch__move-zone') && movePointer === null) {
+      const size = lastSize || 64;
+      const radius = size * 0.68;
+      const visualRadius = size * 0.85;
+      const centerX = Math.max(visualRadius + 8, Math.min(e.clientX, win.innerWidth / 2 - visualRadius - 8));
+      const centerY = Math.max(visualRadius + 8, Math.min(e.clientY, win.innerHeight - visualRadius - 8));
+      movePointer = id;
+      pointers.set(id, { type: 'move', x: e.clientX, y: e.clientY, radius });
+      joystick.style.transform = `translate3d(${centerX}px,${centerY}px,0) translate(-50%,-50%)`;
+      knob.style.transform = 'translate(-50%,-50%)';
+      joystick.classList.remove('is-hidden');
+      e.target.setPointerCapture?.(id);
+      return;
+    }
+    if (e.target.closest?.('.hud-touch__look-zone')) {
+      pointers.set(id, { type: 'look', lastX: e.clientX, lastY: e.clientY });
+      e.target.setPointerCapture?.(id);
+    }
+  }
+
+  function onPointerMove(e) {
+    if (mousePointer(e)) return;
+    const pointer = pointers.get(e.pointerId);
+    if (!pointer) return;
+    e.preventDefault();
+    if (pointer.type === 'move') {
+      const vector = joystickVector(e.clientX - pointer.x, e.clientY - pointer.y, pointer.radius);
+      knob.style.transform = `translate(-50%,-50%) translate3d(${vector.x * pointer.radius}px,${vector.y * pointer.radius}px,0)`;
+      input.setTouchMove?.(vector.x, vector.y, vector.sprint);
+    } else if (pointer.type === 'look' || pointer.action === 'fire') {
+      input.addTouchLook?.(e.clientX - pointer.lastX, e.clientY - pointer.lastY);
+    }
+    pointer.lastX = e.clientX;
+    pointer.lastY = e.clientY;
+  }
+
+  function onPointerUp(e) {
+    if (mousePointer(e)) return;
+    requestImmersive();
+    onPointerEnd(e);
+  }
+
+  function onTouchEnd() {
+    requestImmersive();
+  }
+
+  function onPointerEnd(e) {
+    if (mousePointer(e)) return;
+    const pointer = pointers.get(e.pointerId);
+    if (!pointer) return;
+    e.preventDefault();
+    pointers.delete(e.pointerId);
+    if (pointer.action) {
+      input.setTouchButton?.(pointer.action, false, e.pointerId);
+      const button = pointer.button;
+      button?.classList.remove('is-down');
+      button?.setAttribute('aria-pressed', 'false');
+    }
+    if (pointer.type === 'move') {
+      movePointer = null;
+      joystick.classList.add('is-hidden');
+      knob.style.transform = 'translate(-50%,-50%)';
+      input.setTouchMove?.(0, 0, false);
+    }
+  }
+
+  root.addEventListener('pointerdown', onPointerDown, { passive: false });
+  root.addEventListener('pointermove', onPointerMove, { passive: false });
+  root.addEventListener('pointerup', onPointerUp, { passive: false });
+  root.addEventListener('pointercancel', onPointerEnd, { passive: false });
+  root.addEventListener('lostpointercapture', onPointerEnd);
+  root.addEventListener('touchend', onTouchEnd, { passive: false });
+  root.addEventListener('contextmenu', (e) => e.preventDefault());
+  win.addEventListener?.('blur', stopPointers);
+  fullscreenDoc?.addEventListener?.('fullscreenchange', onFullscreenChange);
+
+  function placeSwap() {
+    const weapon = hud.root.querySelector?.('.hud-weapon');
+    if (!swapButton || !weapon || typeof weapon.getBoundingClientRect !== 'function') return;
+    if (typeof hud.root.getBoundingClientRect !== 'function') return;
+    const weaponRect = weapon.getBoundingClientRect();
+    const rootRect = hud.root.getBoundingClientRect();
+    if (!weaponRect || !(weaponRect.width > 0) || !(weaponRect.height > 0)) return;
+    const width = Math.round(weaponRect.width + 24);
+    const height = Math.round(weaponRect.height + 24);
+    const left = Math.round((weaponRect.left - (rootRect.left || 0)) + weaponRect.width / 2);
+    const top = Math.round((weaponRect.top - (rootRect.top || 0)) + weaponRect.height / 2);
+    if (width === swapW && height === swapH && left === swapL && top === swapT) return;
+    swapW = width;
+    swapH = height;
+    swapL = left;
+    swapT = top;
+    swapButton.style.width = `${width}px`;
+    swapButton.style.height = `${height}px`;
+    swapButton.style.left = `${left}px`;
+    swapButton.style.top = `${top}px`;
+    swapButton.style.bottom = 'auto';
+    swapButton.style.transform = 'translate(-50%, -50%)';
+  }
+
+  return {
+    update() {
+      const state = ctx.app.getState();
+      const inMatch = state === 'preround' || state === 'live';
+      const dead = hud.root.classList.contains('is-dead');
+      // Shown before the first touch, so that touch can become the last-used device.
+      // Hidden while dead so the death card's buttons stay clickable.
+      const next = input.isTouchEnabled?.() === true && inMatch && !dead && !panelBlocking && !chatOpen;
+      if (next !== shown) {
+        shown = next;
+        hud.root.classList.toggle('is-touch', shown);
+        root.classList.toggle('is-hidden', !shown);
+        if (!shown) stopPointers();
+      }
+      if (shown) placeSwap();
+      const size = ctx.settings.get('touchButtonSize') ?? 64;
+      const opacity = ctx.settings.get('touchButtonOpacity') ?? 0.72;
+      if (size !== lastSize) {
+        lastSize = size;
+        root.style.setProperty('--touch-size', `${size}px`);
+        root.style.setProperty('--touch-scale', String(size / 64));
+      }
+      if (opacity !== lastOpacity) {
+        lastOpacity = opacity;
+        root.style.setProperty('--touch-opacity', String(opacity));
+      }
+    },
+    dispose() {
+      stopPointers();
+      root.removeEventListener('pointerdown', onPointerDown);
+      root.removeEventListener('pointermove', onPointerMove);
+      root.removeEventListener('pointerup', onPointerUp);
+      root.removeEventListener('pointercancel', onPointerEnd);
+      root.removeEventListener('lostpointercapture', onPointerEnd);
+      root.removeEventListener('touchend', onTouchEnd);
+      win.removeEventListener?.('blur', stopPointers);
+      fullscreenDoc?.removeEventListener?.('fullscreenchange', onFullscreenChange);
+      root.remove();
+    },
+  };
+}

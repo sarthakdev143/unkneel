@@ -958,6 +958,10 @@
  * @property {number} sensitivity       0.1..10, default 1 (1 = 0.0022 rad per mouse count)
  * @property {number} adsSensitivity    0.2..2 multiplier while aiming, default 1
  * @property {boolean} invertY          default false
+ * @property {number} touchSensitivity  0.2..4 multiplier for touch drag look, default 1
+ * @property {number} touchButtonOpacity 0.2..1, default 0.72
+ * @property {number} touchButtonSize   48..88 px, default 64
+ * @property {number} gamepadSensitivity 0.2..4 multiplier for right-stick look, default 1
  * @property {number} fov               70..110 horizontal degrees at 16:9, default 103
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
@@ -1099,6 +1103,7 @@
  * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
+ * @property {boolean|null} touch      ?touch=1 enables touch controls; ?touch=0 disables; absent uses coarse-pointer detection
  * @property {string|null} devlogin  ?devlogin=<name>: sign in as a local test account (servers with dev sign-in only)
  */
 /**

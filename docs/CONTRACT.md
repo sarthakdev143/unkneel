@@ -1325,6 +1325,10 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} sensitivity       0.1..10, default 1 (1 = 0.0022 rad per mouse count)
  * @property {number} adsSensitivity    0.2..2 multiplier while aiming, default 1
  * @property {boolean} invertY          default false
+ * @property {number} touchSensitivity  0.2..4 multiplier for touch drag look, default 1
+ * @property {number} touchButtonOpacity 0.2..1, default 0.72
+ * @property {number} touchButtonSize   48..88 px, default 64
+ * @property {number} gamepadSensitivity 0.2..4 multiplier for right-stick look, default 1
  * @property {number} fov               70..110 horizontal degrees at 16:9, default 103
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
@@ -1466,6 +1470,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
+ * @property {boolean|null} touch      ?touch=1 enables touch controls; ?touch=0 disables; absent uses coarse-pointer detection
  * @property {string|null} devlogin  ?devlogin=<name>: sign in as a local test account (servers with dev sign-in only)
  */
 /**
@@ -3652,11 +3657,28 @@ a swing, and it has settled before the knife can strike again. A miss kicks noth
 
 ### 7.7 Input modes and pointer lock (`core/input.js`)
 
-`input.getMode()` is `'game'` only when: app state is `preround` or `live`, the pointer is locked
-(or `params.autoplay`, or a dev override is installed with `setOverride`, i.e. `?botplay=1`), no
-shell panel is blocking (`EV.UI_PANEL_CHANGED {blocking}`) and chat is closed
-(`EV.UI_CHAT_OPEN`). Otherwise `'ui'` (or `'chat'`), in which `getButtons()` returns 0 and
+`input.getMode()` is `'game'` only when app state is `preround` or `live`, no shell panel is
+blocking (`EV.UI_PANEL_CHANGED {blocking}`) and chat is closed (`EV.UI_CHAT_OPEN`), and one of
+pointer lock, `params.autoplay`, a dev override, or the last-used device being touch or a gamepad
+is present. Otherwise it is `'ui'` (or `'chat'`), where `getButtons()` returns 0 and
 `consumeLook` returns zeros.
+
+**Last-used device.** Pointer lock follows whichever device was used last. A mouse movement, a
+click, or a keyboard key makes keyboard and mouse active again: `UI_REQUEST_POINTER_LOCK` and a
+canvas click then request the lock, and mouse look works once the lock is held. With the pointer
+locked the browser eats Esc, so that hand-back is the mousedown and the mousemove. A mouse event
+that belongs to a touch does not count: `sourceCapabilities.firesTouchEvents`, or any mouse event
+within 800 ms of a touch or pen pointer. A finger on the shell's Resume therefore stays on touch,
+and the phone does not ask for a lock it will refuse. A gamepad button, or either stick past 0.5
+on the raw axes (before the move and look deadzones), makes the gamepad the last-used device; a
+touch or a pen makes touch the last-used device. A stick inside that, including one resting at
+0.15, does not take the device back. Either plays in `'game'` without a lock, so Resume does not
+ask for the lock until the mouse or a key takes over. Connecting a pad does not switch the device
+by itself. `setBlocked(true)` (an ad break) forces `'ui'` and drops held keys, look, gamepad
+polling and touch sources — no look, no buttons, no menu click, no Escape or arrows, and Start
+does not pause — without changing which device was last. Buttons still held when the block ends
+stay quiet until they are released, so Start does not pause and A or the d-pad does not jump or
+throw. While blocked, the touch setters do nothing.
 
 **Listeners.** `core/input` registers its key listeners on `window` in the **bubble** phase and
 ignores every key event that (a) has `event.defaultPrevented`, or (b) targets an `input`,
@@ -3665,15 +3687,19 @@ toggle, no `preventDefault`. A UI handler that consumes a key (Esc closing a pan
 sending chat) MUST call `preventDefault()` and `stopPropagation()` on it; because UI layers sit
 below `window` in the bubble order, the same key press can then never reach `core` as well.
 
-**`INPUT_ACTION` by mode.** Down-edges of `scoreboard`, `chat_all`, `chat_team`, `loadout` and
-`pause` are emitted only while the mode is `'game'`; the release edge of `scoreboard`
-(`down: false`) is always delivered so it can never stick. In `'ui'` and `'chat'` mode `core`
-emits no `INPUT_ACTION` at all and prevents no default: keys belong to the UI.
+**`INPUT_ACTION` by mode.** Down-edges of `scoreboard`, `chat_all`, `chat_team` and `loadout` are
+emitted only while the mode is `'game'`; the release edge of `scoreboard` (`down: false`) is
+always delivered so it can never stick. Pause is also emitted for gamepad Start so it can resume
+an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the shell.
 
 **Pointer lock and pause.**
 
-- Clicking the canvas in a match requests pointer lock. Shell buttons that resume play emit
-  `EV.UI_REQUEST_POINTER_LOCK` from inside their click handler (a user gesture).
+- Clicking the canvas in a match requests pointer lock when the last-used device is keyboard and
+  mouse (a click itself makes it so, and that click is not also a shot). A mouse click on the touch
+  layer (a zone or a button) counts as a canvas click: it covers the canvas. The click-to-resume
+  prompt asks for the lock from its own click handler only, so one click sends one request. Shell buttons
+  that resume play emit `EV.UI_REQUEST_POINTER_LOCK` from inside their click handler (a user gesture);
+  `core` honours it only for keyboard and mouse, and not while `setBlocked` is set.
 - `core` listens to `pointerlockchange` and `pointerlockerror` and emits
   `EV.POINTER_LOCK {locked}` **only when the lock state really changed**. A refused request (the
   pointer was not locked and still is not) emits nothing: it is not a lost lock. So
@@ -3681,9 +3707,11 @@ emits no `INPUT_ACTION` at all and prevents no default: keys belong to the UI.
   to remember the previous state.
 - Esc has exactly one handler per situation. Pointer locked: the browser consumes Esc and drops
   the lock → `POINTER_LOCK {locked:false}` → the shell opens `pause`. Mode `'game'` without a
-  lock (`?autoplay`): `core` emits `INPUT_ACTION {action:'pause', down:true}` → the shell opens
-  `pause`. A panel is open (mode `'ui'`): the shell's own key handler closes the top panel and
-  consumes the event. `pause` only ever means **open** (idempotent), never toggle.
+  lock (`?autoplay`, or the last-used device is touch or a gamepad): `core` emits
+  `INPUT_ACTION {action:'pause', down:true}` → the shell opens `pause`, and that key makes
+  keyboard and mouse the last-used device again. A panel is open (mode `'ui'`): the shell's own
+  key handler closes the top panel and consumes Escape. Gamepad Start opens pause or closes it
+  to resume.
 - The shell opens `pause` on `POINTER_LOCK {locked:false}` only when the app state is `preround`
   or `live`, `getPanel() === null`, chat is closed, and neither `params.nohud` nor
   `params.autoplay` is set. The match keeps running.
@@ -3712,6 +3740,61 @@ right-click after drawing it stabs and the gun after the knife comes up unaimed 
 the latch). `getDesiredSlot()` (0, 1 or `KNIFE_SLOT`) reflects 1 / 2 / 3 / next /
 previous / X (last weapon) and is reset to 0 by `game` when the local player dies and again on every
 local spawn (`resetSlots()`, which also puts the sidearm behind X: a knife held at death never comes back on it).
+
+### 7.8 Touch and gamepad input (`client/src/input/`)
+
+Touch UI is enabled when `matchMedia('(pointer: coarse)').matches`, unless `?touch=1` forces it
+on or `?touch=0` forces it off. The controls show during a match (`preround` or `live`) even
+before the first touch, and they hide while the player is dead, while a blocking panel is open,
+and while chat is open. The left floating joystick uses a 0.12 radial deadzone, clamps to a unit
+vector and maps the four directions to existing movement bits; crossing 90% of its radius holds
+sprint. Drag on the right half contributes look deltas; either Fire button can be dragged at the
+same time. The mobile-FPS layout places a left Fire above the joystick, a large Fire with ADS /
+jump / crouch / reload around it on the right, equipment and knife controls near the right edge,
+lean pills below the compass, and scoreboard / pause beside the ping readout. The weapon cluster
+sits at bottom centre and is the swap hit target: the hit area is that panel plus 12 px on every
+side, and at least 48 px. `touchButtonSize` is 48..88 px, default 64. At 64, round controls range
+from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales them by size/64.
+`touchSensitivity` multiplies touch deltas before the usual aim sensitivity, ADS scaling and
+`invertY`. Button presses use the same input actions, toggle latches and `BUTTON` bits as keyboard
+and mouse.
+
+Buttons have faint icon rings; the remaining right-side space stays available for looking. Pointer
+events support simultaneous move, look and button pointers; `touch-action: none` prevents page
+gestures in the match. The layer handles `pointerType` `touch` and `pen` only. A mouse pointer is
+not captured, and its `pointerdown` is not cancelled, so the click still reaches `core` (a mouse
+click on a zone is a canvas click, 7.7). Fullscreen, and then the landscape orientation lock, are
+requested on `pointerup` or `touchend` (those count as a user activation); `pointerdown` does not. A refused
+request is retried on the next such gesture, and the requested flag is set only after the request
+succeeds. The orientation lock runs only after `fullscreenchange`, once fullscreen is active.
+Portrait mode shows a rotate hint.
+
+Only a pad with `gamepad.mapping === 'standard'` is read, so a throttle or a pedal resting at -1
+cannot spin the view. The list is indexed once per `input.update` (null slots are skipped, so a
+pad in a later slot keeps working). A button, or either stick past 0.5 on the raw axes, makes the
+gamepad the last-used device; connecting one does not. A stick inside 0.5 does not. Each stick
+uses one radial deadzone and a squared curve (move 0.18, look 0.12) once the pad is already the
+device, not a deadzone per axis. Left stick directions map to the existing movement bits;
+right-stick axes are scaled by `gamepadSensitivity`. No aim assist is
+applied. Buttons map as follows (no new wire bits or server behavior):
+
+| Gamepad | Existing input |
+|---|---|
+| Left stick | `FORWARD`, `BACK`, `LEFT`, `RIGHT` |
+| Right stick | look deltas |
+| RT / LT | `FIRE` / `ADS` |
+| A / B / X | `JUMP` / `CROUCH` / `RELOAD` |
+| Y | last-weapon `swap` |
+| L3 / R3 | `SPRINT` / `MELEE` (quick knife) |
+| LB / RB | `LEAN_LEFT` / `LEAN_RIGHT` |
+| D-pad up / down | `LETHAL` / `TACTICAL` |
+| Start / Back | pause / held scoreboard |
+
+In shell screens, the D-pad sends the existing arrow-key navigation, A clicks the focused button,
+B sends Escape, and Start resumes from the pause panel. A button that did one of those must be
+released before it counts in the game, so the A that clicked Resume is not also a jump and the B
+that closed the panel is not also a crouch. The gamepad and touch paths both reach the existing
+`InputCmd` (`buttons`, `yaw`, `pitch`, `slot`, `rt`); the server protocol is unchanged.
 
 ---
 
@@ -3950,7 +4033,11 @@ mid-range discrete GPU. Every skeleton in the tree already exposes every member 
 update(frame)
 getMode() -> 'game' | 'ui' | 'chat'                       // 7.7
 getButtons() -> number                                     // BUTTON bits held now OR pressed since the previous call (press latch, below); 0 unless mode is 'game'
-consumeLook(out: {dx, dy}) -> out                          // mouse counts since the last call (dy > 0 = moved down); zeros unless 'game'
+consumeLook(out: {dx, dy}) -> out                          // device look counts since the last call (dy > 0 = moved down); zeros unless 'game'
+isTouchEnabled() -> boolean
+setTouchMove(x, y, autoSprint)                             // touch joystick; cardinal directions become existing movement bits
+addTouchLook(dx, dy)                                       // touch drag delta, multiplied by touchSensitivity
+setTouchButton(action, down, pointerId)                    // touch controls mapped to existing actions
 getDesiredSlot() -> 0 | 1 | 2 ;  setDesiredSlot(slot)       // 2 = KNIFE_SLOT; setDesiredSlot takes cmdSlot(slot): anything else is 0
 resetSlots()                                               // death / spawn (game): desired slot 0 and the sidearm (1) behind Q, as on a fresh spawn
 isPointerLocked() -> boolean ;  requestPointerLock() ;  exitPointerLock()
@@ -4021,6 +4108,8 @@ reset()                    // every key back to its default EXCEPT callsign and 
 
 Storage key `unkneel.settings.v1` (`SETTINGS_KEY`); when it is empty, the settings saved under the former name (`LEGACY_SETTINGS_KEY = 'breachline.settings.v1'`) are read once and written to the new key at once. `loadout` is always stored sanitised; `callsign` is stored
 through `sanitizeName` ('' if invalid). URL params `quality` and `mute` override without persisting.
+Touch and gamepad sensitivity, touch-button opacity and size are validated and persisted like the
+other settings.
 Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `showPing: true`,
 `quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
@@ -4984,6 +5073,7 @@ changes. Elements and their sources:
 | Hitmarker (colour from `crosshairHitColor`; red when `fatal`; distinct for `headshot`) | `HIT_DEALT`, setting `crosshairHitColor` |
 | Damage direction arcs | `LOCAL_DAMAGED` (`sx, sz` vs. the current view yaw, re-evaluated each frame for 1.5 s) |
 | Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()` |
+| Touch controls (during a match while touch is enabled; hidden while dead, while a blocking panel is open, and while chat is open): floating joystick, drag-look zone and action buttons; the weapon cluster sits at bottom centre | `ctx.input` touch methods; sizes and opacity from settings |
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
 | Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`) | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
@@ -5244,7 +5334,7 @@ scale with `clamp()` up to 4K.
 ### 11.1 URL parameters (parsed by `core` into `ctx.params`)
 
 `ctx.params` has the shape of the `Params` typedef (section 3): absent parameters are `null`
-(`room`, `map`, `mode`, `bots`, `cam`, `quality`, `time`), `false` (flags) or `0` (`dummies`);
+(`room`, `map`, `mode`, `bots`, `cam`, `quality`, `time`, `touch`), `false` (flags) or `0` (`dummies`);
 invalid values are treated as absent. "Applied by" names the one module that acts on a parameter.
 
 | Param | Effect | Applied by |
@@ -5259,6 +5349,7 @@ invalid values are treated as absent. "Applied by" names the one module that act
 | `quality=low\|medium\|high\|ultra` | Lock a preset for this session (not persisted). | core (settings override) → engine |
 | `mute=1` | Silence audio for this session. | core (settings override) → audio |
 | `nohud=1` | `ctx.hud.setVisible(false)`, no pause-on-unlock and no shell panels in a match. | hud (`init`), shell |
+| `touch=1\|0` | Force touch controls on or off; absent uses coarse-pointer detection. | core, hud |
 | `time=<s>` | Pin `FrameInfo.time` (wind, water, idle sway, flicker) to that value for reproducible screenshots. | core |
 | `offline=1` | No server: `net` never connects, `game` runs a local match (9.3). | core, game |
 | `dummies=<n>` | With `offline`: `n` static remote players. | game |
