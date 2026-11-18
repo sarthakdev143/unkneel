@@ -1,4 +1,4 @@
-/* BREACHLINE HUD: everything around the aim point. Crosshair, hitmarker,
+/* UNKNEEL HUD: everything around the aim point. Crosshair, hitmarker,
    damage arcs, the hint line, score popups and the medal line. Positions are
    relative to the screen centre in scaled px, so the stack keeps its spacing
    at every resolution. */
@@ -153,10 +153,11 @@
   align-items: center;
   gap: calc(var(--hud-px) * 9);
   height: calc(var(--hud-px) * 26);
-  padding: 0 calc(var(--hud-px) * 11);
+  padding: 0 calc(var(--hud-px) * 12);
   background: var(--hud-backing);
-  font-size: var(--hud-sm);
-  letter-spacing: var(--bl-tracking-wider);
+  font-size: calc(var(--hud-px) * 11.5);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.22em;
   white-space: nowrap;
   text-shadow: none;
   transform: translateX(-50%);
@@ -174,10 +175,11 @@
 }
 .hud-hint__bar {
   width: calc(var(--hud-px) * 110);
-  height: calc(var(--hud-px) * 3);
 }
 .hud-hint__sub {
   color: var(--hud-dim);
+  font-weight: var(--bl-weight-medium);
+  letter-spacing: 0.08em;
 }
 .hud-hint--reload .hud-hint__text {
   color: var(--bl-color-accent);
@@ -225,9 +227,9 @@
 .hud-pop__total {
   height: calc(var(--hud-px) * 30);
   background: var(--hud-band);
-  font-size: var(--hud-xl);
-  font-weight: var(--bl-weight-bold);
-  letter-spacing: 0.04em;
+  font-size: calc(var(--hud-px) * 22);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.12em;
   line-height: calc(var(--hud-px) * 31);
   color: var(--bl-color-accent);
   opacity: 0;
@@ -246,8 +248,9 @@
   gap: calc(var(--hud-px) * 10);
   height: var(--hud-pop-row);
   background: var(--hud-band);
-  font-size: var(--hud-sm);
-  letter-spacing: var(--bl-tracking-wider);
+  font-size: calc(var(--hud-px) * 11.5);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.2em;
   white-space: nowrap;
   opacity: 1;
   transition: opacity 200ms linear;
@@ -260,7 +263,8 @@
 }
 .hud-pop__pts {
   color: var(--bl-color-accent);
-  font-weight: var(--bl-weight-bold);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.08em;
 }
 
 /* One medal at a time, on the line between the status text and the crosshair. */
@@ -276,9 +280,9 @@
   gap: calc(var(--hud-px) * 10);
   height: calc(var(--hud-px) * 32);
   background: var(--hud-band);
-  font-size: var(--hud-lg);
-  font-weight: var(--bl-weight-bold);
-  letter-spacing: var(--bl-tracking-wider);
+  font-size: calc(var(--hud-px) * 16);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.3em;
   color: var(--bl-color-accent);
   white-space: nowrap;
   opacity: 0;
@@ -291,18 +295,18 @@
   transition: opacity 0s linear;
 }
 .hud-medal__name {
-  margin: 0 calc(var(--hud-px) * 4) 0 calc(var(--hud-px) * 4 + var(--bl-tracking-wider));
+  margin: 0 calc(var(--hud-px) * 6) 0 calc(var(--hud-px) * 6 + 0.3em);
 }
 .hud-medal__rule {
-  width: calc(var(--hud-px) * 44);
-  height: var(--hud-line);
+  width: calc(var(--hud-px) * 48);
+  height: max(1px, calc(var(--hud-line) * 0.75));
   background: var(--bl-color-accent);
   box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
 }
 /* A diamond stud closing each rule. */
 .hud-medal__pip {
-  width: calc(var(--hud-px) * 6);
-  height: calc(var(--hud-px) * 6);
+  width: calc(var(--hud-px) * 5);
+  height: calc(var(--hud-px) * 5);
   background: var(--bl-color-accent);
   box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
   transform: rotate(45deg);

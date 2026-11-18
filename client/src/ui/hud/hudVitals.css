@@ -1,6 +1,9 @@
-/* BREACHLINE HUD: the two bottom clusters. Health on the left, weapon,
-   ammunition and equipment on the right. Bare type and thin bars over the
-   view: no plates, no frames. */
+/* UNKNEEL HUD: the two bottom clusters. Health on the left ("HP 100" and a
+   hairline bar), weapon, ammunition and equipment on the right ("24 / 120"
+   under the weapon's name). Bare type and hairline bars over the view: no
+   plates, no frames. The numerals are Barlow at a regular weight, tracked,
+   with the HUD's shadow: lighter than a slab, never hairline-thin on a
+   bright scene. */
 
 /* ----------------------------------------------------------------- vitals --- */
 .hud-vitals {
@@ -26,17 +29,31 @@
   opacity: 0;
   pointer-events: none;
 }
+/* The cross gave way to the word: "HP" leads the numeral (below). */
 .hud-vitals__icon {
   --hud-glyph-h: calc(var(--hud-px) * 16);
-  margin-bottom: calc(var(--hud-px) * 6);
+  display: none;
 }
 .hud-vitals__num {
-  min-width: calc(var(--hud-px) * 60);
-  font-size: var(--hud-2xl);
-  font-weight: var(--bl-weight-bold);
-  letter-spacing: 0;
+  min-width: calc(var(--hud-px) * 88);
+  font-size: calc(var(--hud-px) * 34);
+  font-weight: var(--bl-weight-medium);
+  letter-spacing: 0.04em;
   line-height: 0.8;
+  white-space: nowrap;
+  /* The HUD's shadow and one wider halo: a lighter numeral still stands off a sunlit wall. */
+  text-shadow: var(--hud-shadow), 0 0 calc(var(--hud-px) * 22) rgba(0, 0, 0, 0.32);
   transform-origin: left bottom;
+}
+.hud-vitals__num::before {
+  content: 'HP';
+  display: inline-block;
+  margin-right: calc(var(--hud-px) * 9);
+  color: var(--hud-dim);
+  font-size: calc(var(--hud-px) * 13);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.16em;
+  vertical-align: calc(var(--hud-px) * 1);
 }
 .hud-vitals__col {
   position: relative;
@@ -77,7 +94,6 @@
 }
 .hud-vitals__bar {
   width: calc(var(--hud-px) * 168);
-  height: calc(var(--hud-px) * 4);
 }
 .hud-vitals__bar > .hud-vitals__ghost {
   background: var(--bl-color-hostile);
@@ -87,9 +103,9 @@
 .hud-vitals__stamina {
   position: absolute;
   left: 0;
-  top: calc(100% + var(--hud-px) * 4);
+  top: calc(100% + var(--hud-px) * 5);
   width: calc(var(--hud-px) * 168);
-  height: calc(var(--hud-px) * 2);
+  height: max(1px, calc(var(--hud-line) / 2));
   opacity: 1;
   transition: opacity 150ms var(--bl-ease);
 }
@@ -114,6 +130,7 @@
     linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)) 75% 0 / 1px 100% no-repeat;
 }
 .hud-vitals.is-low .hud-vitals__num,
+.hud-vitals.is-low .hud-vitals__num::before,
 .hud-vitals.is-low .hud-vitals__icon {
   color: var(--bl-color-hostile);
 }
@@ -123,7 +140,8 @@
 .hud-vitals.is-low .hud-vitals__bar > .hud-vitals__ghost {
   background: rgba(230, 232, 234, 0.42);
 }
-.hud-vitals.is-low .hud-vitals__icon {
+.hud-vitals.is-low .hud-vitals__icon,
+.hud-vitals.is-low .hud-vitals__num::before {
   animation: hud-beat 900ms var(--bl-ease) infinite;
 }
 @keyframes hud-beat {
@@ -156,8 +174,11 @@
 .hud-weapon__title {
   display: flex;
   align-items: center;
-  gap: calc(var(--hud-px) * 9);
-  font-size: var(--hud-md);
+  gap: calc(var(--hud-px) * 12);
+  margin-right: calc(var(--hud-track-wide) * -1);
+  font-size: calc(var(--hud-px) * 12.5);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: var(--hud-track-wide);
   white-space: nowrap;
 }
 .hud-weapon__main {
@@ -166,9 +187,9 @@
   gap: calc(var(--hud-px) * 18);
 }
 .hud-weapon__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 30);
-  margin-bottom: calc(var(--hud-px) * 1);
-  opacity: 0.94;
+  --hud-glyph-h: calc(var(--hud-px) * 24);
+  margin-bottom: calc(var(--hud-px) * 2);
+  opacity: 0.8;
   transition: opacity var(--bl-dur-fast) var(--bl-ease);
 }
 .hud-weapon.is-switching .hud-weapon__glyph {
@@ -177,29 +198,33 @@
 .hud-weapon__ammo {
   display: flex;
   align-items: baseline;
-  gap: calc(var(--hud-px) * 9);
+  gap: calc(var(--hud-px) * 11);
   transform-origin: right bottom;
 }
 .hud-weapon__mag {
   min-width: 2ch;
+  text-shadow: var(--hud-shadow), 0 0 calc(var(--hud-px) * 22) rgba(0, 0, 0, 0.32);
   text-align: right;
-  font-size: var(--hud-2xl);
-  font-weight: var(--bl-weight-bold);
-  letter-spacing: 0;
+  font-size: calc(var(--hud-px) * 38);
+  font-weight: var(--bl-weight-medium);
+  letter-spacing: 0.03em;
   line-height: 0.8;
 }
+/* The slash between the counts: a hairline, keylined. */
 .hud-weapon__slash {
   align-self: center;
-  width: var(--hud-line);
-  height: calc(var(--hud-px) * 18);
-  background: var(--bl-color-text-dim);
-  transform: skewX(-16deg);
+  width: max(1px, calc(var(--hud-line) * 0.75));
+  height: calc(var(--hud-px) * 20);
+  background: rgba(236, 239, 243, 0.78);
+  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.4);
+  transform: skewX(-18deg);
 }
 .hud-weapon__res {
   min-width: 3ch;
-  font-size: var(--hud-lg);
+  font-size: calc(var(--hud-px) * 19);
+  font-weight: var(--bl-weight-medium);
   color: var(--hud-dim);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
 }
 .hud-weapon__res.is-empty {
   color: var(--bl-color-danger);
@@ -238,8 +263,9 @@
 .hud-weapon__kit {
   display: flex;
   align-items: center;
-  gap: calc(var(--hud-px) * 14);
+  gap: calc(var(--hud-px) * 16);
   font-size: var(--hud-sm);
+  font-weight: var(--bl-weight-semibold);
 }
 .hud-equip {
   display: inline-flex;
@@ -284,8 +310,8 @@
   height: calc(var(--hud-px) * 24);
   padding: 0 calc(var(--hud-px) * 8) 0 calc(var(--hud-px) * 10);
   color: var(--hud-dim);
-  font-size: var(--hud-sm);
-  letter-spacing: 0.06em;
+  font-size: calc(var(--hud-px) * 12);
+  letter-spacing: var(--hud-track);
   text-transform: uppercase;
   white-space: nowrap;
   transition: color var(--bl-dur-fast) var(--bl-ease), background var(--bl-dur-fast) var(--bl-ease);
@@ -294,9 +320,9 @@
   content: '';
   position: absolute;
   left: 0;
-  top: calc(var(--hud-px) * 3);
-  bottom: calc(var(--hud-px) * 3);
-  width: calc(var(--hud-px) * 3);
+  top: calc(var(--hud-px) * 4);
+  bottom: calc(var(--hud-px) * 4);
+  width: var(--hud-line);
   background: transparent;
   transition: background var(--bl-dur-fast) var(--bl-ease);
 }

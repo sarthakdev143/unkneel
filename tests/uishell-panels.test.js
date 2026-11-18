@@ -33,6 +33,12 @@ test('no glass: the lobby and the post-match screen stand on their art, and no s
   }
 });
 
+test('no glass in the HUD: nothing over the running match blurs it (the death card counts every frame)', () => {
+  for (const path of ['hud/hud.css', 'hud/hudVitals.css', 'hud/hudCombat.css', 'hud/hudStatus.css', 'hud/hudPanels.css', 'hud/hudBoard.css']) {
+    assert.deepEqual(glassRules(sheet(path)), [], path);
+  }
+});
+
 test('panelGround: a running match is behind the panels in preround and live; every other screen gets a plate', () => {
   for (const state of ['preround', 'live']) assert.equal(panelGround(state), 'match', state);
   for (const state of ['boot', 'menu', 'lobby', 'loading', 'postmatch', 'disconnected', '', undefined, null]) assert.equal(panelGround(state), 'plate', String(state));

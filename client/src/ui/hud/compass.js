@@ -11,7 +11,8 @@ const HEIGHT = 26;
 const SPAN = 130;
 const RAD2DEG = 180 / Math.PI;
 const NAMES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
+/** Barlow at the weights main.js waits for (500, 600): the tape is baked once, the face must be there. */
+const FONT = '"Barlow", system-ui, sans-serif';
 
 export function createCompass(hud) {
   const el = h('div', 'hud-compass', hud.top);
@@ -41,25 +42,28 @@ export function createCompass(hud) {
     s.textBaseline = 'alphabetic';
     // No band behind the scale: every tick and label carries its own soft shadow (the CSS mask
     // fades the tape out at both ends).
-    s.shadowColor = 'rgba(0, 0, 0, 0.85)';
-    s.shadowBlur = 4 * unit;
+    s.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    s.shadowBlur = 5 * unit;
     s.shadowOffsetY = Math.max(1, Math.round(unit));
     const base = hh - Math.round(2 * unit);
     const line = Math.max(1, Math.round(unit));
+    // A hairline along the foot of the scale, the ticks standing on it.
+    s.fillStyle = 'rgba(242, 243, 245, 0.5)';
+    s.fillRect(0, base, strip.width, line);
     for (let d = -SPAN / 2 - 5; d <= 360 + SPAN / 2 + 5; d += 5) {
       const deg = ((d % 360) + 360) % 360;
       const x = Math.round((d + SPAN / 2) * pxPerDeg);
       const major = deg % 45 === 0;
       const mid = deg % 15 === 0;
-      const tall = (major ? 8 : mid ? 6 : 3.5) * unit;
-      s.fillStyle = major ? '#f2f3f5' : mid ? 'rgba(242, 243, 245, 0.88)' : 'rgba(242, 243, 245, 0.62)';
+      const tall = (major ? 7 : mid ? 5 : 3) * unit;
+      s.fillStyle = major ? '#f2f3f5' : mid ? 'rgba(242, 243, 245, 0.86)' : 'rgba(242, 243, 245, 0.6)';
       s.fillRect(x, base - tall, line, tall);
       if (!mid) continue;
       const name = major ? NAMES[deg / 45] : String(deg);
       const cardinal = major && deg % 90 === 0;
-      s.font = `${cardinal ? 700 : 600} ${Math.round((cardinal ? 14 : major ? 12 : 11) * unit)}px ${FONT}`;
+      s.font = `${cardinal ? 600 : 500} ${Math.round((cardinal ? 12.5 : major ? 11 : 10) * unit)}px ${FONT}`;
       const y = base - 10.5 * unit;
-      s.fillStyle = deg === 0 ? '#f2b84b' : cardinal ? '#f2f3f5' : major ? 'rgba(242, 243, 245, 0.94)' : 'rgba(242, 243, 245, 0.84)';
+      s.fillStyle = deg === 0 ? '#f2b84b' : cardinal ? '#f2f3f5' : major ? 'rgba(242, 243, 245, 0.94)' : 'rgba(242, 243, 245, 0.8)';
       s.fillText(name, x, y);
     }
     lastKey = -1;

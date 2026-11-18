@@ -4918,7 +4918,11 @@ setVisible(visible: boolean)       // false with ?nohud=1
 ```
 
 Mounted in `#layer-hud`, shown only in `preround` and `live`. DOM writes happen only when a value
-changes. Elements and their sources:
+changes. The look is the menus' cinematic minimal one, held legible over a bright scene: Barlow in tracked
+capitals, "HP 100" bottom left and "24 / 120" under the weapon's name bottom right in numerals of regular
+weight with the HUD shadow and a soft halo, hairline bars with a dark keyline, the score header and the compass
+(a hairline scale) at top centre over a soft shade, and no glass: the death card and the scoreboard are dark
+fields with a hairline edge. Elements and their sources:
 
 | Element | Source |
 |---|---|
@@ -5105,15 +5109,17 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
 }
 ```
 
-Usage rules: labels and headings are `--bl-font-display`, upper-case, `--bl-tracking-wide` (big
-titles `--bl-tracking-wider`); body copy and inputs `--bl-font-body`. **Only loaded faces may be
+Usage rules (the cinematic direction): large titles are `--bl-font-title` (Barlow) at weight 200 / 300,
+28 px and up only, upper-case and widely tracked; labels, the HUD and body copy are `--bl-font-body`
+(labels upper-case and tracked); `--bl-font-display` stays for what still uses it. **Only loaded faces may be
 used** (anything else is a synthesised, smeared face): `--bl-font-display` with weights 500 / 600
-/ 700 only, `--bl-font-body` with weights 400 / 500 / 600 only. Numbers that tick (ammo,
-timers, scores) use `font-variant-numeric: tabular-nums`. Panels: `--bl-color-panel` +
-`backdrop-filter: blur(var(--bl-blur))` + a 1 px `--bl-color-rule` border, radius ≤
-`--bl-radius-2`. Accent amber is for the primary action and the current selection only. No
-gradients as decoration, no drop shadows on panels (HUD text gets a 1 px `--bl-color-hud-shadow`
-text-shadow for legibility), no emoji, no default browser controls (inputs, selects, range,
+/ 700 only, `--bl-font-body` with weights 400 / 500 / 600 (and the title weights 200 / 300 at 28 px and
+up). Numbers that tick (ammo, timers, scores) use `font-variant-numeric: tabular-nums`; over a running
+match they are never thinner than 400 on the open view (the light title weights only on a dark field). No glass: nothing in the shell or the HUD uses `backdrop-filter`;
+a panel is a solid dark field with a 1 px hairline edge, square. Accent amber is for the primary action and
+the current selection only. No gradients as decoration (a scrim or a band behind type is not decoration),
+no drop shadows on panels (HUD text gets the `--bl-color-hud-shadow` text-shadow and a soft halo for
+legibility), no emoji, no default browser controls (inputs, selects, range,
 checkbox and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms,
 `--bl-ease`; honour `prefers-reduced-motion`. Minimum supported viewport 1280 × 720; layouts
 scale with `clamp()` up to 4K.
