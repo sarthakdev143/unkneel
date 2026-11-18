@@ -1,7 +1,7 @@
 // Pure presentation logic of the shell: no DOM, no ctx. Everything here is
 // unit-tested under Node (tests/uishell-model.test.js).
 
-import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME } from '../../../../shared/constants.js';
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME, isTeamMode } from '../../../../shared/constants.js';
 import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
@@ -195,12 +195,14 @@ export function kdRatio(kills, deaths) {
  */
 export function rulesLine(mode, scoreLimit, minutes) {
   if (mode === 'gungame') return `Climb the ladder to the knife  /  ${minutes} minute limit`;
+  if (mode === 'killconfirmed') return `First to ${scoreLimit} confirms  /  ${minutes} minute limit`;
   return `First to ${scoreLimit} kills  /  ${minutes} minute limit`;
 }
 
 /** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'|'gungame'} mode */
 export function modeBrief(mode) {
   if (mode === 'gungame') return 'Everyone starts on the same gun. A kill moves you up the ladder, a knife kill knocks the victim down, and the first kill with the knife wins.';
+  if (mode === 'killconfirmed') return 'Alpha against Bravo. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.';
   return mode === 'ffa'
     ? 'Every operator for themselves. The first to reach the kill limit wins; if time runs out, the highest score takes it.'
     : 'Alpha against Bravo. The first team to reach the kill limit wins; if time runs out, the team ahead takes it.';
@@ -257,7 +259,7 @@ export function groupTally(size, maxPlayers, groupCount) {
  * @param {string} mapName @param {string} mode @param {number} scoreLimit @param {number} minutes
  */
 export function matchTerms(mapName, mode, scoreLimit, minutes) {
-  const goal = mode === 'gungame' ? 'First kill with the knife' : `First to ${scoreLimit}`;
+  const goal = mode === 'gungame' ? 'First kill with the knife' : mode === 'killconfirmed' ? `First to ${scoreLimit} confirms` : `First to ${scoreLimit}`;
   return [mapName, goal, `${minutes} min`].filter(Boolean).join(' · ');
 }
 
@@ -320,7 +322,7 @@ export function netStatusView(s) {
  * @returns {Array<{team: number, name: string, players: P[]}>}
  */
 export function rosterGroups(players, mode) {
-  if (mode !== 'tdm') return [{ team: TEAM.NONE, name: 'No teams', players: players.slice() }];
+  if (!isTeamMode(mode)) return [{ team: TEAM.NONE, name: 'No teams', players: players.slice() }];
   return [TEAM.ALPHA, TEAM.BRAVO].map((team) => ({ team, name: TEAM_NAMES[team], players: players.filter((p) => p.team === team) }));
 }
 

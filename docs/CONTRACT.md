@@ -379,7 +379,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'|'gungame'} ModeId */
+/** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
 /** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
@@ -1050,6 +1050,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {[number, number]} teamScores  [ALPHA, BRAVO]
  * @property {ScoreRow[]} scores
  * @property {SweepInfo[]} sweeps
+ * @property {Array<{id:number, x:number, y:number, z:number, team:number}>} tags  dog tags on the ground when the message is sent; empty outside Kill Confirmed
  */
 /**
  * @typedef {Object} ResultRow  final scoreboard row (self-contained: survives players leaving)
@@ -1288,7 +1289,31 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} rung  1-based ladder rung after the change
  * @property {boolean} up
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent) & EventStamp} GameEvent */
+/**
+ * A Kill Confirmed dog tag dropped where a player died.
+ * @typedef {Object} TagEvent
+ * @property {'tag'} type
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {TeamId} team  the victim's team
+ */
+/**
+ * Somebody took a dog tag. `confirm` scores the killer's team; a deny does not.
+ * @typedef {Object} TagTakeEvent
+ * @property {'tagtake'} type
+ * @property {number} id
+ * @property {number} by  the player who took it
+ * @property {boolean} confirm
+ */
+/**
+ * A dog tag expired, or its owner left the match.
+ * @typedef {Object} TagEndEvent
+ * @property {'tagend'} type
+ * @property {number} id
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1300,6 +1325,10 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} sensitivity       0.1..10, default 1 (1 = 0.0022 rad per mouse count)
  * @property {number} adsSensitivity    0.2..2 multiplier while aiming, default 1
  * @property {boolean} invertY          default false
+ * @property {number} touchSensitivity  0.2..4 multiplier for touch drag look, default 1
+ * @property {number} touchButtonOpacity 0.2..1, default 0.72
+ * @property {number} touchButtonSize   48..88 px, default 64
+ * @property {number} gamepadSensitivity 0.2..4 multiplier for right-stick look, default 1
  * @property {number} fov               70..110 horizontal degrees at 16:9, default 103
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
@@ -1441,6 +1470,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
+ * @property {boolean|null} touch      ?touch=1 enables touch controls; ?touch=0 disables; absent uses coarse-pointer detection
  * @property {string|null} devlogin  ?devlogin=<name>: sign in as a local test account (servers with dev sign-in only)
  */
 /**
@@ -1511,7 +1541,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  */
 /**
  * The only view of a match a bot brain may use (CONTRACT 6.6). Arrays returned
- * by players(), projectiles(), smokes(), heard() are reused: never retain them.
+ * by players(), projectiles(), smokes(), heard(), tags() are reused: never retain them.
  * @typedef {Object} BotMatchApi
  * @property {import('./sim/world.js').CollisionWorld} world
  * @property {MapDef} mapDef
@@ -1528,6 +1558,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {(id: number) => HeardSound[]} heard   drained on call
  * @property {() => Array<{id:number, kind:number, x:number, y:number, z:number, vx:number, vy:number, vz:number, owner:number, team:number, fuseLeft:number}>} projectiles
  * @property {() => SmokeState[]} smokes
+ * @property {() => Array<{id:number, x:number, y:number, z:number, team:number, victim:number}>} tags  dog tags; empty outside Kill Confirmed
  * @property {(id: number) => number} flashedUntil  server ms
  * @property {(team: number) => Spawn[]} spawns     0 = FFA list
  * @property {() => number} random                  match-seeded [0, 1)
@@ -1546,6 +1577,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} shots      trigger pulls
  * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
  * @property {Record<CauseId, number>} killsBy  kills per cause
+ * @property {number} confirms   Kill Confirmed tags taken from the enemy
+ * @property {number} denies     Kill Confirmed tags denied for a teammate
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
  * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day, challenges or lean count, except in its first 3 counted matches (A4); never counts for referrals
@@ -1553,7 +1586,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'confirms'|'denies'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp
@@ -1690,7 +1723,9 @@ fixed address and names the tunnel so play skips the Worker hop.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **8**: the Gun Game `rung` event,
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **9**: Kill Confirmed dog tags,
+  `tag` code 13 (`id`, `x`, `y`, `z`, `team`), `tagtake` code 14 (`id`, `by`, `confirm`), `tagend`
+  code 15 (`id`); `matchStart` also carries `match.tags`, the tags still on the ground (`id`, `x`, `y`, `z`, `team`; an empty list outside Kill Confirmed); 8 was the Gun Game `rung` event,
   code 12, fields `id`, `rung`, `up`; 7 was lean (`lean` in `self`
   after `crouchT`, `BUTTON.LEAN_LEFT` / `LEAN_RIGHT`, and `round(lean × 100)` as the 10th element
   of each `players` row); 6 was accounts, i.e. `hello.guest`, `welcome.accounts` / `guestToken`,
@@ -1900,6 +1935,9 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `streak` | 10 | `id:i` `count:i` `team:i` `sweepUntil:i` |
 | `bounce` | 11 | `projId:i` `kind:i` `x:p` `y:p` `z:p` `speed:d` `surface:i` |
 | `rung` | 12 | `id:i` `rung:i` `up:b` |
+| `tag` | 13 | `id:i` `x:p` `y:p` `z:p` `team:i` |
+| `tagtake` | 14 | `id:i` `by:i` `confirm:b` |
+| `tagend` | 15 | `id:i` |
 
 ### 4.6 `shared/protocol.js` API
 
@@ -2717,7 +2755,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 
 | File | Exports |
 |---|---|
-| `server/index.js` | `async function startServer({ port, distDir, quiet, accounts = null }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). `accounts` is the accounts service (6.7); `null` = none (no identities, no `/api` routes, `welcome.accounts` all empty): tests inject `testAccounts()`, and only `main()` builds it from the environment (`createAccountsFromEnv`, after reading a `.env` in the working folder when there is one), so no test ever touches the real data folder. With accounts, the account routes (`/api/*`, `/r/<code>`: 6.7) answer before the static handler, and `close()` closes the store. Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). `index.html` and `site.webmanifest` go out with the name tokens filled from `GAME_NAME_PARTS` (`GAME_NAME_TOKEN = '__GAME_NAME__'` the joined name, `GAME_NAME_HEAD_TOKEN = '__GAME_NAME_HEAD__'` and `GAME_NAME_TAIL_TOKEN = '__GAME_NAME_TAIL__'` the wordmark's halves, defined with `fillTokens(text, origin, gameName)` in `shared/siteTokens.js` (pure: the Docker build stage loads it with the Vite config) and re-exported by `server/static.js`; `createStaticHandler(distDir, { gameName })` takes another pair in tests; the manifest is served like the page: rendered, `no-cache`, ETag per origin; the build keeps the tokens and the Vite dev plugin fills them in dev), and `index.html` with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz`, `/api/` and `/r/` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
+| `server/index.js` | `async function startServer({ port, distDir, quiet, accounts = null }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). `accounts` is the accounts service (6.7); `null` = none (no identities, no `/api` routes, `welcome.accounts` all empty): tests inject `testAccounts()`, and only `main()` builds it from the environment (`createAccountsFromEnv`, after reading a `.env` in the working folder when there is one), so no test ever touches the real data folder. With accounts, the account routes (`/api/*`, `/r/<code>`: 6.7) answer before the static handler, and `close()` closes the store. Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). A compressible file (`.js`, `.mjs`, `.css`, `.json`, `.map`, `.svg`, `.txt`, `.xml`, `.wasm`, `.bin`) of at least 1024 bytes is sent with `Content-Encoding: br` or `gzip` and `Vary: Accept-Encoding` when `Accept-Encoding` asks. A build-time sibling (`name.br` at brotli quality 11, `name.gz` at gzip level 9, written by `server/precompress.js` at the end of `vite build`) that is not older than the file is that body; otherwise the server compresses on the fly. Requesting the sibling URL is a 404 while the plain file exists. `index.html` and `site.webmanifest` are still rendered per request and compressed on the fly, never from a sibling. The ETag is the uncompressed file, so `If-None-Match` still returns 304. `index.html` and `site.webmanifest` go out with the name tokens filled from `GAME_NAME_PARTS` (`GAME_NAME_TOKEN = '__GAME_NAME__'` the joined name, `GAME_NAME_HEAD_TOKEN = '__GAME_NAME_HEAD__'` and `GAME_NAME_TAIL_TOKEN = '__GAME_NAME_TAIL__'` the wordmark's halves, defined with `fillTokens(text, origin, gameName)` in `shared/siteTokens.js` (pure: the Docker build stage loads it with the Vite config) and re-exported by `server/static.js`; `createStaticHandler(distDir, { gameName })` takes another pair in tests; the manifest is served like the page: rendered, `no-cache`, ETag per origin; the build keeps the tokens and the Vite dev plugin fills them in dev), and `index.html` with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz`, `/api/` and `/r/` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
 | `server/clock.js` | `export function serverNow() -> number` = `Math.round(performance.now())`. THE server clock (2.3): nothing else on the server reads a clock for game purposes. |
 | `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt, identity, sessionProfileId, leanFrozen, leanFrozenMatch, cosmetics; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
 | `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null, accounts = null }), accounts, create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), refreshPlayer(conn) (re-send the room of a socket whose lobby card changed), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
@@ -2728,14 +2766,14 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
 | `server/entitlements.js` | `leanAllowed(roomPlayer) -> boolean` (peek & fire access: true only when the installed policy answers exactly `true`; a policy that throws or answers anything else locks the lean and never breaks the tick), `setLeanPolicy(policy \| null)` (the accounts batch installs one; `null` restores the default, which allows everyone) |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (LOS to head) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
-| `server/modes/tdm.js`, `server/modes/ffa.js`, `server/modes/gungame.js` | `export const tdm` / `export const ffa` / `export const gungame` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause) (two `MatchPlayer`s; updates `match.teamScores`; `cause` is the kill's cause id, which only Gun Game reads), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. Gun Game adds `armSpawn(player)` (after `resetForSpawn`, both gun slots become the ladder weapon, reserve `GUN_GAME_RESERVE`, tactical count 0, lethal count 0; the knife rung draws `KNIFE_SLOT`) and `clampSlot(player)` (the only slot that rung allows; `runCmd` applies it before the sim). A kill promotes one rung and equips it at once, without a respawn. A `knife` cause also demotes the victim one rung, never below 1, and emits no demotion when they are already on 1; the lower gun is equipped on the next spawn. A `knife` kill while already on the last rung sets `gunWin` and does not promote; any other cause on that rung does neither. `getWinner` ends on that kill (`reason: 'score'`) or on time (`reason: 'time'`): highest rung, then kills; a shared rung and kill count, or nobody off rung 1, is a draw. The score limit does not end it. `teamScores[0]` stays the leader's kill count. The lobby loadout is stored but ignored, and `setLoadout` during the match returns `NOT_ALLOWED`. |
+| `server/modes/tdm.js`, `server/modes/ffa.js`, `server/modes/gungame.js`, `server/modes/killconfirmed.js` | `export const tdm` / `export const ffa` / `export const gungame` / `export const killconfirmed` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause) (two `MatchPlayer`s; updates `match.teamScores`; `cause` is the kill's cause id, which only Gun Game reads), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. Gun Game adds `armSpawn(player)` (after `resetForSpawn`, both gun slots become the ladder weapon, reserve `GUN_GAME_RESERVE`, tactical count 0, lethal count 0; the knife rung draws `KNIFE_SLOT`) and `clampSlot(player)` (the only slot that rung allows; `runCmd` applies it before the sim). A kill promotes one rung and equips it at once, without a respawn. A `knife` cause also demotes the victim one rung, never below 1, and emits no demotion when they are already on 1; the lower gun is equipped on the next spawn. A `knife` kill while already on the last rung sets `gunWin` and does not promote; any other cause on that rung does neither. `getWinner` ends on that kill (`reason: 'score'`) or on time (`reason: 'time'`): highest rung, then kills; a shared rung and kill count, or nobody off rung 1, is a draw. The score limit does not end it. `teamScores[0]` stays the leader's kill count. The lobby loadout is stored but ignored, and `setLoadout` during the match returns `NOT_ALLOWED`. Kill Confirmed (`id: 'killconfirmed'`, `hasTeams: true`) scores confirms, not kills: `onKill` does nothing. `onDeath(match, killer, victim)` drops a server-owned dog tag at the death position, including a fall, a world kill, or a suicide, and emits `tag`. When the body is on the ground the tag sits `TAG_LIFT` (0.55 m) above the feet, so a death on the edge of a ledge stays on that ledge instead of falling through the gap under the body's centre. When the body is airborne, the height is the floor under that point (`world.groundAt`, the ray starting 0.3 m above the feet) plus `TAG_LIFT`; when the ray hits nothing, the height is the death height plus `TAG_LIFT`. `step(match)` runs only while `phase === LIVE`, after projectiles: a living player other than the victim within `TAG_RADIUS` (1.2 m) of the tag centre, measured in 3D from a body point 0.9 m above the feet, takes it. The lowest id in range wins, and one tag is taken once. An enemy confirms it: the killer's team (or the collector's team when the killer had no opposing team) scores +1, `confirms` += 1 and the personal score gains `SCORE.CONFIRM` (100). A teammate denies it: no team score, `denies` += 1 and `SCORE.DENY` (50). Either take emits `tagtake`. Tags older than `TAG_LIFE_MS` (30 s) emit `tagend` and go. `onRosterChange` does the same at once for a tag whose victim has left. `getWinner` is the TDM rule on those confirm scores: first to the score limit (25 / 50 / 75), or the higher score at the time limit; a tie at time is a draw. The deciding confirm is noticed on the next tick, because step 2 runs `getWinner` before `mode.step`. |
 
 Room rules: max `MAX_PLAYERS` (12) including bots. Bot roster target =
 `min(settings.botCount, MAX_PLAYERS - humans)`; `syncBots()` adds / removes bots to hit it after
 every join, leave, settings change (also mid-match: a joining human evicts a bot, a leaving human
 is back-filled). Bots take names from `BOT_NAMES` of the bots module loaded at boot (so lobby
 bots have real callsigns from the first `roomState`; fallback `"Unit 7"` style only when the
-module failed to load), a loadout from `botLoadout(id)`, and in TDM always join the smaller team.
+module failed to load), a loadout from `botLoadout(id)`, and in a team mode (TDM or Kill Confirmed) always join the smaller team.
 Human team default: the smaller team (ties → ALPHA), counting only the players on the field: those sitting the running match out (`sittingOut`) do not count. The map id of a room is validated against
 `availableMapIds()` (4.2).
 
@@ -2751,13 +2789,14 @@ class Match {
   players;                  // Map<id, MatchPlayer>
   projectiles; smokes;      // arrays
   teamScores;               // [alpha, bravo]
+  tags; nextTagId;          // dog tags in Kill Confirmed (else tags is null); ids start at 1
   // lifecycle
   step(time)                // one tick at server time `time` (order in 6.3); called only by RoomManager.pump
   addPlayer(roomPlayer)     // human or bot; humans get an entity only after onLoaded
   removePlayer(id)
   onInput(id, cmds) -> boolean   // pushCmds(player.cmdQueue, cmds); false = sequence gap (the caller counts a rate-limit violation)
   onLoaded(id) -> boolean   // gives the player its body; false = nothing changed (not in this match, e.g. sitting it out, or already loaded): the room re-sends roomState only on true
-  getInfo() -> MatchInfo    // includes mapHash = mapDef.hash and serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one)
+  getInfo() -> MatchInfo    // includes mapHash = mapDef.hash, serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one), and tags (a copy of the live dog tags as id, x, y, z, team; an empty list outside Kill Confirmed)
   emit(ev: GameEvent)       // stamp ev.tick = this.tick, append to this snapshot interval's event list, forward to bot brains
   random() -> number        // mulberry32(seed)
   dispose()
@@ -2772,7 +2811,7 @@ class Match {
 `MatchPlayer`: `{ id, room (the Room's player record: name, team, isBot, loadout, conn),
 state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQueue.js`: waiting cmds,
 `lastQueuedSeq`, `credit`, `starveTicks`), lastCmd, brain, respawnAt, lastDamageAt,
-damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, bestStreak, firingUntil,
+damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, confirms, denies, bestStreak, firingUntil,
 lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, joinedAt, shots, shotsHit,
 killsBy, live, liveSent, liveMs, companyMs, rung, gunWin }`. `rung` is the Gun Game ladder step (1 in every other mode). `gunWin` is set when that player got the winning knife kill on the knife rung; `match.gunWinnerId` remembers who did it first. The last eight before those two are the accounts tally (6.7): `joinedAt` = `Match.time` when the
 player entered the match; `shots` += 1 for every round fired (`runCmd`, `out.fired`); `shotsHit` += 1
@@ -2792,8 +2831,8 @@ the tally allocates per tick.
    `LOAD_WAIT_MS`; entities are created and spawned at that moment (bots always count as loaded;
    a human who reports `loaded` later gets its entity then, in whatever phase the match is).
    `PREROUND` (`PREROUND_MS`) → `LIVE` (emit `announce MATCH_LIVE`). `LIVE` → `POST` when
-   `mode.getWinner(match).done` (TDM and FFA: score limit, or time limit: higher score wins, equal = draw.
-   Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it).
+   `mode.getWinner(match).done` (TDM, FFA and Kill Confirmed: score limit, or time limit: higher score wins, equal = draw.
+   Kill Confirmed's score is confirms, not kills. Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it).
    On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a
    snapshot is built and sent whatever `SNAPSHOT_EVERY` says) and only then `matchEnd` is sent, so
    every client has drained the deciding kill before it sees the result. Right after `matchEnd`,
@@ -2853,6 +2892,7 @@ the tally allocates per tick.
    measured to that chest point;
    spawn-protected players are immune, 6.4); smoke → add a `SmokeState`
    (`until = time + duration·1000`); flash → `flashEffect` per bot → `flashedUntil`.
+   Then `mode.step(match)` when the mode defines one. Kill Confirmed uses it, and only while the phase is still `LIVE`: collect dog tags (a death earlier in this tick can be confirmed on the same tick), then drop any tag whose age is at least `TAG_LIFE_MS`. A confirm that reaches the score limit is noticed on the next tick, because step 2 already ran `getWinner`.
 5. **Smokes** past `until` are removed.
 6. **Regeneration**: living, `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
    (cap `HEALTH_MAX`).
@@ -3001,7 +3041,7 @@ are reused each tick, do not retain them):
 
 | Member | Meaning |
 |---|---|
-| `world: CollisionWorld`, `mapDef: MapDef`, `mode: 'tdm'\|'ffa'` | read-only |
+| `world: CollisionWorld`, `mapDef: MapDef`, `mode: 'tdm'\|'ffa'\|'gungame'\|'killconfirmed'` | read-only |
 | `time(): number`, `tick(): number`, `phase(): number` | server ms, tick, `PHASE.*` |
 | `self(id): PlayerState` | the bot's OWN full state (read-only): ammo, timers, health, position |
 | `players(): BotPlayerView[]` | every entity incl. the bot itself: `{ id, team, alive, x, y, z, vx, vy, vz, yaw, pitch, crouchT, health, weaponId, protected, firing }` |
@@ -3014,6 +3054,7 @@ are reused each tick, do not retain them):
 | `smokes(): SmokeState[]` | active clouds |
 | `flashedUntil(id): number` | server ms until which that bot is blind |
 | `spawns(team): Spawn[]` | map spawn list (`0` = FFA) |
+| `tags(): Array<{ id, x, y, z, team, victim }>` | live dog tags; an empty reused list outside Kill Confirmed. Do not retain the array or its entries |
 | `random(): number` | match-seeded `[0, 1)`; brains MUST NOT use `Math.random` |
 
 Bots act through input only: aim by returning `yaw` / `pitch`, shoot with `BUTTON.FIRE`, etc. The
@@ -3024,6 +3065,15 @@ The brains choose slot 0 or 1, never the knife: their knife is `BUTTON.MELEE` (t
 any weapon). The gun in the hands is read through `heldGunDef(self)`, which is `null` while the knife
 is out (until the gun is back up). On those ticks a brain presses neither `FIRE` (the slash), `ADS`
 (the stab) nor `RELOAD`.
+
+In Kill Confirmed, a brain that is not in a fight moves to the nearest dog tag within `TAG_SEEK`
+(15 m). It skips its own tag (`victim` is its id) and any tag that does not resolve to a nav node
+on the main component (a ledge a player can mantle and a bot cannot climb). A tag whose route
+fails is skipped for the rest of that life. An enemy tag weighs twice a friendly one. It does not
+seek outside that range, while fighting, while hurt (health under 72 within 6 s of being hit),
+while holding, while on a cover errand, while a cover search is active, or while hunting. A
+hurt-cover run that has already finished does not keep it off tags. An enemy that appears ends a
+tag errand.
 
 Warm-up never blocks the shared loop: `prepareBots` only starts the work. The nav grid is built in
 slices of at most 2 ms, driven from the brains' `think()` calls (or a `setTimeout` chain), cached
@@ -3110,8 +3160,8 @@ machine and everyone behind an untrusted local proxy share one bucket) (429). JS
 | any other `/api/*` | | 404 JSON |
 
 **Recording a match.** On the POST tick `buildMatchReport(match, wallNow())` freezes, for every
-human still in the match: the tally (`MatchTally`: kills, deaths, assists, headshots, best streak,
-shots, hits, kills by cause), `won` (TDM: not a draw and its team won; FFA: it is the winner),
+human still in the match: the tally (`MatchTally`: kills, deaths, assists, headshots, confirms, denies, best streak,
+shots, hits, kills by cause), `won` (a team mode: not a draw and its team won; FFA and Gun Game: it is the winner),
 `counted` (it had a body and `endTime − max(joinedAt, liveStartedAt) ≥ COUNTED_MATCH_MIN_MS`, 120 s
 of live play) and `botsOnly` (other people had a body for less than half of this player's own
 `liveMs`, ruling A5; two tabs of one guest are one person; with no sample yet, whether anyone else
@@ -3133,6 +3183,7 @@ before the end is not in the report and gets nothing.
 | `firstOfDay` | 750 | counted, not bots-only, and the player's first such match of the UTC day of the **end** time |
 | `streak` | `100 × min(streakDays − 1, 6)` | with `firstOfDay` |
 | `challenge` | the challenge's XP | a challenge this match completed; a guest's is **held** (`heldXp`, banked when it signs in) |
+| `confirms` / `denies` | 100 / 50 each | a Kill Confirmed confirm or deny (`XP.CONFIRM`, `XP.DENY`); a zero count adds no line |
 
 **Bots only (rulings A1, A4, A5).** A bots-only match (other people with the player for less than
 half of its live time, A5) pays every line × 0.25 (`BOTS_ONLY_XP_FACTOR`, rounded;
@@ -3393,11 +3444,7 @@ Every object returned by a `create<Name>()` factory implements (all optional exc
 **Init order** (also the `onMatchStart` order; `onMatchEnd` runs in reverse):
 `net, engine, materials, weaponModels, environment, characters, viewmodel, fx, audio, game, hud, shell`.
 
-`app` loads each through its lazy glob entry (rule I6): `const mod = await entryPoints[path]();
-ctx[key] = mod.create<Name>(); await ctx[key].init(ctx);` inside `try/catch`. On failure (the
-file is missing, the import throws, `init` throws or rejects) `ctx[key] = null`, the error goes
-to `ctx.debug.reportError`, boot continues. After `init`, any module may use any peer through `ctx`
-at any time (guarded).
+`app` starts every subsystem download together when the app is created (`entry.load()`, rule I6), so the chunks fetch during the font wait in `main.js`. It then initialises each, in the order above, inside `try/catch`: `ctx[key] = mod.create<Name>(); await ctx[key].init(ctx)`. On failure (the file is missing, the import throws, `init` throws or rejects) `ctx[key] = null`, the error goes to `ctx.debug.reportError` as `${key}.init`, and boot continues. After `init`, any module may use any peer through `ctx` at any time (guarded).
 
 World-scoped work (ambience, prop audio emitters, minimap bake, decal reset) keys off
 `EV.WORLD_LOADED {mapDef}` / `EV.WORLD_UNLOADED`, which fire for the menu backdrop as well as for
@@ -3606,11 +3653,28 @@ a swing, and it has settled before the knife can strike again. A miss kicks noth
 
 ### 7.7 Input modes and pointer lock (`core/input.js`)
 
-`input.getMode()` is `'game'` only when: app state is `preround` or `live`, the pointer is locked
-(or `params.autoplay`, or a dev override is installed with `setOverride`, i.e. `?botplay=1`), no
-shell panel is blocking (`EV.UI_PANEL_CHANGED {blocking}`) and chat is closed
-(`EV.UI_CHAT_OPEN`). Otherwise `'ui'` (or `'chat'`), in which `getButtons()` returns 0 and
+`input.getMode()` is `'game'` only when app state is `preround` or `live`, no shell panel is
+blocking (`EV.UI_PANEL_CHANGED {blocking}`) and chat is closed (`EV.UI_CHAT_OPEN`), and one of
+pointer lock, `params.autoplay`, a dev override, or the last-used device being touch or a gamepad
+is present. Otherwise it is `'ui'` (or `'chat'`), where `getButtons()` returns 0 and
 `consumeLook` returns zeros.
+
+**Last-used device.** Pointer lock follows whichever device was used last. A mouse movement, a
+click, or a keyboard key makes keyboard and mouse active again: `UI_REQUEST_POINTER_LOCK` and a
+canvas click then request the lock, and mouse look works once the lock is held. With the pointer
+locked the browser eats Esc, so that hand-back is the mousedown and the mousemove. A mouse event
+that belongs to a touch does not count: `sourceCapabilities.firesTouchEvents`, or any mouse event
+within 800 ms of a touch or pen pointer. A finger on the shell's Resume therefore stays on touch,
+and the phone does not ask for a lock it will refuse. A gamepad button, or either stick past 0.5
+on the raw axes (before the move and look deadzones), makes the gamepad the last-used device; a
+touch or a pen makes touch the last-used device. A stick inside that, including one resting at
+0.15, does not take the device back. Either plays in `'game'` without a lock, so Resume does not
+ask for the lock until the mouse or a key takes over. Connecting a pad does not switch the device
+by itself. `setBlocked(true)` (an ad break) forces `'ui'` and drops held keys, look, gamepad
+polling and touch sources — no look, no buttons, no menu click, no Escape or arrows, and Start
+does not pause — without changing which device was last. Buttons still held when the block ends
+stay quiet until they are released, so Start does not pause and A or the d-pad does not jump or
+throw. While blocked, the touch setters do nothing.
 
 **Listeners.** `core/input` registers its key listeners on `window` in the **bubble** phase and
 ignores every key event that (a) has `event.defaultPrevented`, or (b) targets an `input`,
@@ -3619,15 +3683,19 @@ toggle, no `preventDefault`. A UI handler that consumes a key (Esc closing a pan
 sending chat) MUST call `preventDefault()` and `stopPropagation()` on it; because UI layers sit
 below `window` in the bubble order, the same key press can then never reach `core` as well.
 
-**`INPUT_ACTION` by mode.** Down-edges of `scoreboard`, `chat_all`, `chat_team`, `loadout` and
-`pause` are emitted only while the mode is `'game'`; the release edge of `scoreboard`
-(`down: false`) is always delivered so it can never stick. In `'ui'` and `'chat'` mode `core`
-emits no `INPUT_ACTION` at all and prevents no default: keys belong to the UI.
+**`INPUT_ACTION` by mode.** Down-edges of `scoreboard`, `chat_all`, `chat_team` and `loadout` are
+emitted only while the mode is `'game'`; the release edge of `scoreboard` (`down: false`) is
+always delivered so it can never stick. Pause is also emitted for gamepad Start so it can resume
+an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the shell.
 
 **Pointer lock and pause.**
 
-- Clicking the canvas in a match requests pointer lock. Shell buttons that resume play emit
-  `EV.UI_REQUEST_POINTER_LOCK` from inside their click handler (a user gesture).
+- Clicking the canvas in a match requests pointer lock when the last-used device is keyboard and
+  mouse (a click itself makes it so, and that click is not also a shot). A mouse click on the touch
+  layer (a zone or a button) counts as a canvas click: it covers the canvas. The click-to-resume
+  prompt asks for the lock from its own click handler only, so one click sends one request. Shell buttons
+  that resume play emit `EV.UI_REQUEST_POINTER_LOCK` from inside their click handler (a user gesture);
+  `core` honours it only for keyboard and mouse, and not while `setBlocked` is set.
 - `core` listens to `pointerlockchange` and `pointerlockerror` and emits
   `EV.POINTER_LOCK {locked}` **only when the lock state really changed**. A refused request (the
   pointer was not locked and still is not) emits nothing: it is not a lost lock. So
@@ -3635,9 +3703,11 @@ emits no `INPUT_ACTION` at all and prevents no default: keys belong to the UI.
   to remember the previous state.
 - Esc has exactly one handler per situation. Pointer locked: the browser consumes Esc and drops
   the lock → `POINTER_LOCK {locked:false}` → the shell opens `pause`. Mode `'game'` without a
-  lock (`?autoplay`): `core` emits `INPUT_ACTION {action:'pause', down:true}` → the shell opens
-  `pause`. A panel is open (mode `'ui'`): the shell's own key handler closes the top panel and
-  consumes the event. `pause` only ever means **open** (idempotent), never toggle.
+  lock (`?autoplay`, or the last-used device is touch or a gamepad): `core` emits
+  `INPUT_ACTION {action:'pause', down:true}` → the shell opens `pause`, and that key makes
+  keyboard and mouse the last-used device again. A panel is open (mode `'ui'`): the shell's own
+  key handler closes the top panel and consumes Escape. Gamepad Start opens pause or closes it
+  to resume.
 - The shell opens `pause` on `POINTER_LOCK {locked:false}` only when the app state is `preround`
   or `live`, `getPanel() === null`, chat is closed, and neither `params.nohud` nor
   `params.autoplay` is set. The match keeps running.
@@ -3666,6 +3736,61 @@ right-click after drawing it stabs and the gun after the knife comes up unaimed 
 the latch). `getDesiredSlot()` (0, 1 or `KNIFE_SLOT`) reflects 1 / 2 / 3 / next /
 previous / X (last weapon) and is reset to 0 by `game` when the local player dies and again on every
 local spawn (`resetSlots()`, which also puts the sidearm behind X: a knife held at death never comes back on it).
+
+### 7.8 Touch and gamepad input (`client/src/input/`)
+
+Touch UI is enabled when `matchMedia('(pointer: coarse)').matches`, unless `?touch=1` forces it
+on or `?touch=0` forces it off. The controls show during a match (`preround` or `live`) even
+before the first touch, and they hide while the player is dead, while a blocking panel is open,
+and while chat is open. The left floating joystick uses a 0.12 radial deadzone, clamps to a unit
+vector and maps the four directions to existing movement bits; crossing 90% of its radius holds
+sprint. Drag on the right half contributes look deltas; either Fire button can be dragged at the
+same time. The mobile-FPS layout places a left Fire above the joystick, a large Fire with ADS /
+jump / crouch / reload around it on the right, equipment and knife controls near the right edge,
+lean pills below the compass, and scoreboard / pause beside the ping readout. The weapon cluster
+sits at bottom centre and is the swap hit target: the hit area is that panel plus 12 px on every
+side, and at least 48 px. `touchButtonSize` is 48..88 px, default 64. At 64, round controls range
+from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales them by size/64.
+`touchSensitivity` multiplies touch deltas before the usual aim sensitivity, ADS scaling and
+`invertY`. Button presses use the same input actions, toggle latches and `BUTTON` bits as keyboard
+and mouse.
+
+Buttons have faint icon rings; the remaining right-side space stays available for looking. Pointer
+events support simultaneous move, look and button pointers; `touch-action: none` prevents page
+gestures in the match. The layer handles `pointerType` `touch` and `pen` only. A mouse pointer is
+not captured, and its `pointerdown` is not cancelled, so the click still reaches `core` (a mouse
+click on a zone is a canvas click, 7.7). Fullscreen, and then the landscape orientation lock, are
+requested on `pointerup` or `touchend` (those count as a user activation); `pointerdown` does not. A refused
+request is retried on the next such gesture, and the requested flag is set only after the request
+succeeds. The orientation lock runs only after `fullscreenchange`, once fullscreen is active.
+Portrait mode shows a rotate hint.
+
+Only a pad with `gamepad.mapping === 'standard'` is read, so a throttle or a pedal resting at -1
+cannot spin the view. The list is indexed once per `input.update` (null slots are skipped, so a
+pad in a later slot keeps working). A button, or either stick past 0.5 on the raw axes, makes the
+gamepad the last-used device; connecting one does not. A stick inside 0.5 does not. Each stick
+uses one radial deadzone and a squared curve (move 0.18, look 0.12) once the pad is already the
+device, not a deadzone per axis. Left stick directions map to the existing movement bits;
+right-stick axes are scaled by `gamepadSensitivity`. No aim assist is
+applied. Buttons map as follows (no new wire bits or server behavior):
+
+| Gamepad | Existing input |
+|---|---|
+| Left stick | `FORWARD`, `BACK`, `LEFT`, `RIGHT` |
+| Right stick | look deltas |
+| RT / LT | `FIRE` / `ADS` |
+| A / B / X | `JUMP` / `CROUCH` / `RELOAD` |
+| Y | last-weapon `swap` |
+| L3 / R3 | `SPRINT` / `MELEE` (quick knife) |
+| LB / RB | `LEAN_LEFT` / `LEAN_RIGHT` |
+| D-pad up / down | `LETHAL` / `TACTICAL` |
+| Start / Back | pause / held scoreboard |
+
+In shell screens, the D-pad sends the existing arrow-key navigation, A clicks the focused button,
+B sends Escape, and Start resumes from the pause panel. A button that did one of those must be
+released before it counts in the game, so the A that clicked Resume is not also a jump and the B
+that closed the panel is not also a crouch. The gamepad and touch paths both reach the existing
+`InputCmd` (`buttons`, `yaw`, `pitch`, `slot`, `rt`); the server protocol is unchanged.
 
 ---
 
@@ -3745,6 +3870,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `SCORE_CHANGED` | `match:score` | `{ teamScores: [a, b], scores: ScoreRow[] }` | game | hud | FLOW |
 | `ANNOUNCE` | `match:announce` | `{ code (ANNOUNCE.*), team, id, relation: 'friendly'\|'hostile'\|'neutral' }` | game | hud (status line), audio | FLOW |
 | `GUN_RUNG` | `match:rung` | `{ playerId, rung, up: boolean, weaponId }` a Gun Game promotion (`up: true`) or demotion. `weaponId` is the ladder weapon for `rung` | game | hud (the local player's rung line), viewmodel (prebuilds the next rung's rig) | FLOW |
+| `DOG_TAG` | `world:dogtag` | `{ action: 'spawn'\|'take'\|'end', id, x?, y?, z?, team?, by?, confirm? }` a Kill Confirmed dog tag appeared, was taken, or expired. `team` is the victim's team on spawn | game | characters (the plates) | SRV |
 | `SWEEP` | `match:sweep` | `{ playerId, team, until, friendly: boolean }` a Recon Sweep started | game | hud (minimap + banner), audio | FLOW |
 
 ### 8.4 Local player — predicted
@@ -3793,7 +3919,7 @@ a `LOCAL_MELEE` is: `state.meleeKind` (5.3 rule 3).
 | `PLAYER_SPAWNED` | `player:spawned` | `{ playerId, local, x, y, z, yaw, primary, secondary, tactical }`; for a remote player the soldier becomes visible later, when its view turns `alive` (7.5) | game | characters, audio, fx | SRV |
 | `LOCAL_DIED` | `local:died` | `{ killerId, killerName, cause, headshot, killerHp, respawnAt }` | game | hud (death card), viewmodel, audio, shell, core (input clears its toggle latches) | SRV |
 | `LOCAL_SPAWNED` | `local:spawned` | `{ x, y, z, yaw, loadout: Loadout }`; also emitted for a pre-round re-equip of the living local player (4.2 `setLoadout`) | game | viewmodel (rebuilds the weapons), hud, audio, fx, shell (closes `loadout`), core (input clears its toggle latches) | SRV |
-| `SCORE_POPUP` | `score:popup` | `{ points, label: 'KILL'\|'HEADSHOT'\|'ASSIST', medals: string[] }` for the local player | game | hud | SRV |
+| `SCORE_POPUP` | `score:popup` | `{ points, label: 'KILL'\|'HEADSHOT'\|'ASSIST'\|'KILL CONFIRMED'\|'KILL DENIED', medals: string[] }` for the local player. A confirm carries `points: SCORE.CONFIRM` and a deny carries `points: SCORE.DENY`. The HUD reads those two labels as "Kill confirmed" and "Kill denied", the same case as "Kill" and "Assist", and shows the points | game | hud, audio | SRV |
 | `MEDAL` | `score:medal` | `{ id, name }` one per medal earned by the local player | game | hud, audio | SRV |
 | `MELEE` | `combat:melee` | `{ playerId, local, hit (HIT_KIND.*), x, y, z, surface: string, victimId, kill: boolean, kind: MELEE_KIND.* }` the authoritative knife strike (wire `melee`, 6.4), the local player's own included (`local: true`); `kill`: the hit was fatal; `kind`: quick, slash or stab. A local one that hit is also the camera kick (7.6), emitted by `game` itself | game | characters, audio, fx, viewmodel (local: hit-stop, finisher) | SRV |
 | `THROW` | `combat:throw` | `{ playerId, local, kind: EquipmentId, projId, x, y, z, vx, vy, vz, fuse }` (launch position, velocity, seconds of fuse left: the wire `throw` event) | game | characters, audio | SRV |
@@ -3870,6 +3996,13 @@ How `game` derives the local-only SRV events while draining a snapshot (in event
   `PROJECTILE_BOUNCE`; `announce` → `ANNOUNCE`; `streak` with `sweepUntil > 0` → `SWEEP`;
   `rung` → `GUN_RUNG` `{ playerId: ev.id, rung: ev.rung, up: ev.up, weaponId }` where `weaponId`
   is the ladder id for that rung (`shared/gungame.js`).
+- `tag` → `DOG_TAG` `{ action: 'spawn', id, x, y, z, team }` and the tag is recorded on
+  `getMatch().tags`. `tagtake` → `DOG_TAG` `{ action: 'take', id, by, confirm }` and that id is
+  dropped from the list, and when `by` is the local player also
+  `SCORE_POPUP` `{ points: confirm ? SCORE.CONFIRM : SCORE.DENY, label: confirm ? 'KILL CONFIRMED' : 'KILL DENIED', medals: [] }`.
+  `tagend` → `DOG_TAG` `{ action: 'end', id }` and that id is dropped from the list. The three tag
+  events are applied even while the app is still loading, so a tag that dropped before the world
+  was shown is still on the ground.
 - `explode` → drop that projectile from `getProjectiles()`, then `EXPLOSION`; if
   `kind === 'flash'` and the local player is alive:
   `flashEffect(out, EQUIPMENT.flash, dist, dot(viewDir, dirToFlash), ctx.world.lineOfSight(eye, flash))`
@@ -3896,7 +4029,11 @@ mid-range discrete GPU. Every skeleton in the tree already exposes every member 
 update(frame)
 getMode() -> 'game' | 'ui' | 'chat'                       // 7.7
 getButtons() -> number                                     // BUTTON bits held now OR pressed since the previous call (press latch, below); 0 unless mode is 'game'
-consumeLook(out: {dx, dy}) -> out                          // mouse counts since the last call (dy > 0 = moved down); zeros unless 'game'
+consumeLook(out: {dx, dy}) -> out                          // device look counts since the last call (dy > 0 = moved down); zeros unless 'game'
+isTouchEnabled() -> boolean
+setTouchMove(x, y, autoSprint)                             // touch joystick; cardinal directions become existing movement bits
+addTouchLook(dx, dy)                                       // touch drag delta, multiplied by touchSensitivity
+setTouchButton(action, down, pointerId)                    // touch controls mapped to existing actions
 getDesiredSlot() -> 0 | 1 | 2 ;  setDesiredSlot(slot)       // 2 = KNIFE_SLOT; setDesiredSlot takes cmdSlot(slot): anything else is 0
 resetSlots()                                               // death / spawn (game): desired slot 0 and the sidearm (1) behind Q, as on a fresh spawn
 isPointerLocked() -> boolean ;  requestPointerLock() ;  exitPointerLock()
@@ -3967,6 +4104,8 @@ reset()                    // every key back to its default EXCEPT callsign and 
 
 Storage key `unkneel.settings.v1` (`SETTINGS_KEY`); when it is empty, the settings saved under the former name (`LEGACY_SETTINGS_KEY = 'breachline.settings.v1'`) are read once and written to the new key at once. `loadout` is always stored sanitised; `callsign` is stored
 through `sanitizeName` ('' if invalid). URL params `quality` and `mute` override without persisting.
+Touch and gamepad sensitivity, touch-button opacity and size are validated and persisted like the
+other settings.
 Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `showPing: true`,
 `quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
@@ -4274,7 +4413,8 @@ threshold of 4 (`render/shaderPatches.js`); the first-person scene always keeps 
   ≤ 700k triangles, split as environment 170 (static world 60 + props 110, including decals,
   water, cables, fixtures and backdrop), characters 50 (soldiers, held weapons, corpses, name
   tags, grenades), viewmodel 12, fx 10, engine 6 (sky dome and its own helpers; post passes are
-  not counted), 2 spare. Sun shadow pass: ≤ 150 draw calls, ≤ 350k triangles (only the casters of
+  not counted), 2 spare. Kill Confirmed dog tags are at most 2 more draws, taken from that spare,
+  and only while a tag is on the ground. Sun shadow pass: ≤ 150 draw calls, ≤ 350k triangles (only the casters of
   the table). Post chain ≤ 4 ms. `getStats()` reports the two passes separately (and the scope
   lens's world pass, when a scope is up), so the numbers can be checked against these budgets.
 - **Quality changes at run time.** `QualityParams` that apply live, the moment
@@ -4292,15 +4432,20 @@ getMaterial(surfaceId, opts?) -> THREE.MeshStandardMaterial        // cached per
 getFinish(finishId, opts?) -> THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial   // cached
    // opts: { tint?: 0xRRGGBB, wear = 0.3 (0..1), roughness?, intensity? (emissive), sway = false, camo?: string }
    // camo: a camo id (shared/progression.js) draws that camo (client/src/materials/camo.js): its pattern
-   // (CAMO_PATTERN_KINDS, drawn in the shader from object-space position, no textures) replaces the finish colour
+   // (CAMO_PATTERN_KINDS, drawn in the shader from object-space position) replaces the finish colour
    // before tone, cavity and edge wear, on the lite path too; `color` becomes the camo's mean (camoMean), which the
    // pattern fades to as a blotch nears two pixels; the `metal` kind also makes the finish metallic and polished.
    // 'stock' and unknown ids return the plain finish itself: no camo code, so a stock gun's programs are exactly
-   // those of a gun before camos. A camo compiles one program per pattern kind (BL_CAMO_KIND), shared by every camo
-   // of the kind and every finish (palette, scale and seed are uniforms), and three keeps a program per mesh kind
-   // (plain or skinned). weaponModels.buildCamoWarmup builds every pattern kind × mesh kind from the finishes; the
-   // view compiles it at its init, the characters at theirs and after a preset change, so a camo equipped or seen
-   // mid-match compiles nothing.
+   // those of a gun before camos. On medium, high and ultra a camo compiles one program per pattern kind
+   // (BL_CAMO_KIND), shared by every camo of the kind and every finish (palette, scale and seed are uniforms),
+   // and three keeps a program per mesh kind (plain or skinned). The procedural pattern is not used on low:
+   // each kind is baked once into a 64² texture (mix weights in RGB, a premium vein in A) and sampled triplanar,
+   // and every kind shares that one program (`bl:finish:tkL`). The material object does not change with the preset:
+   // QUALITY_CHANGED sets `camoLite` on it. A match that starts on low never compiles the procedural camo.
+   // weaponModels.buildCamoWarmup builds every pattern kind × mesh kind from the finishes; the
+   // view compiles it at its init and again when the preset crosses low (the first-person scene keeps its lights,
+   // so a light-count change does not rebuild those programs), the characters at theirs and after every preset
+   // change, so a camo equipped or seen mid-match compiles nothing.
 getTileSize(surfaceId) -> number          // metres covered by one texture repeat
 getImpactColor(surfaceId, tint?) -> number   // sRGB hex for dust / debris of that surface
 warmup(ids: string[], onProgress?: (fraction) => void) -> Promise<void>   // generate ahead, time-sliced; ids are surface ids and 'finish:<id>'
@@ -4610,7 +4755,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     inverse bind matrix carries its part onto our joint (snap, direction, stretch along the bone).
     `characters.init` loads it (`soldier.bin` + JPEG maps) before the shader warm-up; any failure,
     a load past 12 s (the boot waits on it; a late scan is dropped, never swapped in), Node, or
-    `?classicsoldier=1` keeps the procedural soldier for the session. `parseScanAsset` refuses a
+    `?classicsoldier=1` keeps the procedural soldier for the session. `index.html` preloads `soldier.bin` (`as=fetch`, CORS anonymous, `credentials: 'omit'` on the fetch so the two requests match) and the six JPEG maps (`as=image`, CORS anonymous, the same mode `TextureLoader` uses) from page-relative `models/soldier/` (the loader's base, so a subfolder host requests each file once) unless `?classicsoldier=1`. `parseScanAsset` refuses a
     file this build cannot use (format word and header version 1, 24 bones, two LODs, every array
     the length its counts imply, every index and bone in range, three texture names per LOD), so a
     stale cached `soldier.bin` falls back at boot instead of throwing in the frame loop. Its maps (both LODs) take the quality
@@ -4685,8 +4830,8 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   strike of a swing, by its `kind`) and `THROW` (remote only), `HIT` (flinch on a remote victim), `PLAYER_DIED` (spawn a corpse posed from the
   soldier's last rendered pose and thrown along `dx, dz`; **also for the local player**, built
   from `getLocalView()` / `getLocalState()`, so the death camera has a body), `PLAYER_SPAWNED`
-  (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`,
-  `QUALITY_CHANGED`. Corpses linger `CORPSE_LINGER` (10 s) then fade.
+  (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`, `MATCH_CLOSED`,
+  `DOG_TAG`, `QUALITY_CHANGED`. Corpses linger `CORPSE_LINGER` (10 s) then fade.
 - **Events emitted** (DER, `local: false`): `FOOTSTEP` (stride by accumulated distance, surface
   from `ctx.world.groundAt`), `JUMP` / `LAND` (`ON_GROUND` flag edges), `SLIDE` (`SLIDING` flag
   edges). Only for players within 40 m of the camera.
@@ -4700,6 +4845,14 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   `ctx.game.getProjectiles()`, spinning along its velocity; an entry that disappears from the
   list is released at once (the list already accounts for explosions and for the local player's
   predicted grenades, 9.3).
+- **Dog tags** (Kill Confirmed): one shared `BoxGeometry` and two `InstancedMesh` plates
+  (`MeshBasicMaterial`, unlit, no shadow), friendly blue `#4fa8ff` when the tag's team is the
+  local team and hostile red `#ff5a4e` otherwise. They spin and bob. Empty counts stay at 0 and
+  the group is hidden, so a match with no tags draws nothing. `characters.init` compiles both
+  programs through `engine.precompile` before the first drop. `DOG_TAG` spawns, takes and ends
+  them. `onMatchStart` does not clear them: it shows every entry of `match.tags` (a joiner's
+  match info, and any tag event applied while the world was loading). `WORLD_UNLOADED`,
+  `MATCH_CLOSED` and `onMatchEnd` clear them. At most 2 draws.
 - Reads: `ctx.game` getters above, `ctx.world`, `ctx.weaponModels`, `ctx.materials`, `ctx.engine`.
 - Budget: ≤ 4 draw calls and ≤ 0.15 ms per visible soldier, + 1 while it reloads (its split
   magazine, 9.6); 11 remote players ≤ 50 draw calls, + 1 per reloading soldier (a test counts the
@@ -4935,11 +5088,12 @@ fields with a hairline edge. Elements and their sources:
 | Hitmarker (colour from `crosshairHitColor`; red when `fatal`; distinct for `headshot`) | `HIT_DEALT`, setting `crosshairHitColor` |
 | Damage direction arcs | `LOCAL_DAMAGED` (`sx, sz` vs. the current view yaw, re-evaluated each frame for 1.5 s) |
 | Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()` |
+| Touch controls (during a match while touch is enabled; hidden while dead, while a blocking panel is open, and while chat is open): floating joystick, drag-look zone and action buttons; the weapon cluster sits at bottom centre | `ctx.input` touch methods; sizes and opacity from settings |
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
-| Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
+| Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`) | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
-| Score popups and medals | `SCORE_POPUP`, `MEDAL` |
-| Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit) |
+| Score popups and medals | `SCORE_POPUP`, `MEDAL`. Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
+| Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints: `RELOAD`, low ammo, spawn protection, grenade cook meter | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Hint `leanlocked` (the peek & fire lock card): "Peek & fire is locked" and one plain line (`span.hud-hint__sub.hud-hint__unlock`, never a link: it cannot be clicked under pointer lock): a guest's "Sign in with Google for 30 days free", an account's "Unlock it from the pause menu: invite friends, watch ads or support the game" (`leanUnlockLine`). From the frame after `LEAN_LOCKED` until `LEAN_LOCKED_MS` (3500) after the last one; it never emits `UI_OPEN_PANEL` and never touches the pointer lock. Priority: under the cook meter, above spawn protection; live phase only, like every hint | `LEAN_LOCKED`, `getProfile()?.kind` |
 | Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
@@ -5139,12 +5293,7 @@ scale with `clamp()` up to 4K.
   is reported to `ctx.debug` and the app still boots with a laid-out canvas and layers. Because
   the glob lists literal paths, a bundler still includes each file when it exists; when it does
   not, the owner testing in isolation simply sees unstyled components, not a blank page.
-- Fonts (self-hosted through Vite, statically imported by `main.js` and `viewer.js`):
-  `@fontsource/barlow/400.css`, `/500.css`, `/600.css`, `@fontsource/barlow-condensed/500.css`,
-  `/600.css`, `/700.css`. Before creating the app (or the viewer stage) the entry point awaits
-  `document.fonts.load('<weight> 16px "<family>"')` for the six faces, with a 3 s timeout. Every
-  `init` may therefore rasterise text to a canvas (name tags, sign and stencil lettering,
-  minimap labels) without baking in a fallback font.
+- Fonts (self-hosted through Vite, statically imported by `main.js` and `viewer.js` as `client/src/ui/fonts.css`): the eight faces `@fontsource/barlow` 200/300/400/500/600 (200 and 300 for the cinematic titles only) and `@fontsource/barlow-condensed` 500/600/700, woff2 only, with the fontsource unicode-range subsets (latin, latin-ext, vietnamese) kept so a callsign outside Latin-1 still has a face. The woff files are not packaged. The entry awaits `document.fonts.load('<weight> 16px "<family>"')` for the six faces canvas text uses (Barlow 400/500/600, Barlow Condensed 500/600/700; the title weights are DOM-only), with a 3 s timeout, before `boot` (the viewer does the same before its stage). `createApp` has already started the subsystem downloads, so that wait overlaps the fetch. Every `init` may therefore rasterise text to a canvas (name tags, sign and stencil lettering, minimap labels) without baking in a fallback font.
 - Module CSS is a plain `.css` file imported by that module's JS (`ui/shell/*.css`,
   `ui/hud/*.css`). No CSS-in-JS, no frameworks, no preprocessors.
 - Class prefixes: `bl-` shared components (only in `components.css`), `sh-` shell, `hud-` HUD,
@@ -5204,7 +5353,7 @@ scale with `clamp()` up to 4K.
 ### 11.1 URL parameters (parsed by `core` into `ctx.params`)
 
 `ctx.params` has the shape of the `Params` typedef (section 3): absent parameters are `null`
-(`room`, `map`, `mode`, `bots`, `cam`, `quality`, `time`), `false` (flags) or `0` (`dummies`);
+(`room`, `map`, `mode`, `bots`, `cam`, `quality`, `time`, `touch`), `false` (flags) or `0` (`dummies`);
 invalid values are treated as absent. "Applied by" names the one module that acts on a parameter.
 
 | Param | Effect | Applied by |
@@ -5219,6 +5368,7 @@ invalid values are treated as absent. "Applied by" names the one module that act
 | `quality=low\|medium\|high\|ultra` | Lock a preset for this session (not persisted). | core (settings override) → engine |
 | `mute=1` | Silence audio for this session. | core (settings override) → audio |
 | `nohud=1` | `ctx.hud.setVisible(false)`, no pause-on-unlock and no shell panels in a match. | hud (`init`), shell |
+| `touch=1\|0` | Force touch controls on or off; absent uses coarse-pointer detection. | core, hud |
 | `time=<s>` | Pin `FrameInfo.time` (wind, water, idle sway, flicker) to that value for reproducible screenshots. | core |
 | `offline=1` | No server: `net` never connects, `game` runs a local match (9.3). | core, game |
 | `dummies=<n>` | With `offline`: `n` static remote players. | game |
@@ -5526,7 +5676,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 8
+PROTOCOL_VERSION = 9
 SIM_REVISION = 4                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -5542,8 +5692,8 @@ MAX_PLAYERS = 12
 MAX_BOTS = 11
 TEAM = {NONE: 0, ALPHA: 1, BRAVO: 2}
 TEAM_NAMES = ['', 'ALPHA', 'BRAVO']
-MODE_IDS = ['tdm', 'ffa', 'gungame']
-MODE_NAMES = {tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game'}
+MODE_IDS = ['tdm', 'ffa', 'gungame', 'killconfirmed']
+MODE_NAMES = {tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed'}
 BOT_DIFFICULTIES = ['recruit', 'regular', 'veteran']
 NAME_MIN = 2
 NAME_MAX = 16
@@ -5573,7 +5723,7 @@ RESPAWN_DELAY = 4
 SPAWN_PROTECTION = 1.5
 CORPSE_LINGER = 10
 KILL_PLANE_MARGIN = 6
-SCORE = {KILL: 100, HEADSHOT: 25, ASSIST: 50}
+SCORE = {KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50}
 ASSIST_MIN_DAMAGE = 30
 ASSIST_WINDOW = 8
 MULTIKILL_WINDOW = 4
@@ -5623,8 +5773,12 @@ MAP_MAX_LIGHTS = 16
 MAP_ACTIVE_LIGHTS = 6
 MIN_TEAM_SPAWNS = 8
 MIN_FFA_SPAWNS = 16
-SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], gungame: [9]}
-DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, gungame: 9}
+SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], gungame: [9], killconfirmed: [25, 50, 75]}
+DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, gungame: 9, killconfirmed: 50}
+TAG_RADIUS = 1.2
+TAG_LIFE_MS = 30000
+TAG_LIFT = 0.55
+TAG_SEEK = 15
 TIME_LIMITS = [5, 10, 15, 20]
 DEFAULT_TIME_LIMIT = 10
 DEFAULT_BOT_COUNT = 5
@@ -6070,7 +6224,7 @@ and the joiner would wait in the lobby showing `MATCH ENDING`) → `MATCH_INCOMI
 `onMatchStart(ctx.game.getMatch(), mapDef)` → `MATCH_READY` → app reads `ctx.game.getPhase()`
 (`LIVE`) → app state `live`; `game` sends `loaded` → server gives the player an entity and spawns
 it → `spawn` event + `snapshot.self` → `PLAYER_SPAWNED`, `LOCAL_SPAWNED`. Already-running state arrives through `MatchInfo` (scores,
-sweeps), `snapshot.players` (everyone, with weapons), `snapshot.smokes` (→ `SMOKE_START` with
+sweeps, and the dog tags still on the ground), `snapshot.players` (everyone, with weapons), `snapshot.smokes` (→ `SMOKE_START` with
 `age`), `RoomState` (names, teams).
 
 **(d) A flashbang detonates near the local player while they look away.**

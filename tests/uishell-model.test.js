@@ -98,6 +98,8 @@ test('matchTerms: the lobby line under the mode reads MAP · FIRST TO N · M MIN
   assert.match(gun, /knife/i);
   assert.match(gun, /^Drydock · .* · 10 min$/);
   assert.equal(matchTerms('', 'tdm', 50, 10), 'First to 50 · 10 min', 'no map name yet: the line starts at the rules');
+  // Kill Confirmed counts confirms, not kills.
+  assert.equal(matchTerms('Drydock', 'killconfirmed', 50, 10), 'Drydock · First to 50 confirms · 10 min');
 });
 
 test('groupTally: a roster group\'s head counts its players against its share of the room', () => {

@@ -16,6 +16,9 @@ COPY vite.config.js ./
 COPY tools/music.mjs ./tools/music.mjs
 COPY shared ./shared
 COPY client ./client
+# vite.config.js loads server/precompress.js (and, through it, server/static.js)
+# to write the .br/.gz siblings at the end of the build.
+COPY server ./server
 RUN npx vite build
 
 FROM ${NODE_IMAGE}

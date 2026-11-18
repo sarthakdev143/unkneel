@@ -6,8 +6,8 @@
 
 import { NODE } from './nav/grid.js';
 
-export const ERRAND = Object.freeze({ NONE: 0, PUSH: 1, PATROL: 2, HOLD: 3, HUNT: 4, CHECK: 5, COVER: 6, PEEK: 7 });
-export const ERRAND_NAMES = Object.freeze(['none', 'push', 'patrol', 'hold', 'hunt', 'check', 'cover', 'peek']);
+export const ERRAND = Object.freeze({ NONE: 0, PUSH: 1, PATROL: 2, HOLD: 3, HUNT: 4, CHECK: 5, COVER: 6, PEEK: 7, TAG: 8 });
+export const ERRAND_NAMES = Object.freeze(['none', 'push', 'patrol', 'hold', 'hunt', 'check', 'cover', 'peek', 'tag']);
 /** Why a bot went for cover (cover.js): it decides how long it stays there and what it does after. */
 export const COVER = Object.freeze({ NONE: 0, HURT: 1, RELOAD: 2, WATCH: 3, AMBUSH: 4, POST: 5 });
 

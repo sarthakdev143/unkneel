@@ -2,14 +2,7 @@
 // asset on the pinned stage. Each kind is a lazy dynamic import, so one broken
 // module can never break the previews of another.
 
-import '@fontsource/barlow/200.css';
-import '@fontsource/barlow/300.css';
-import '@fontsource/barlow/400.css';
-import '@fontsource/barlow/500.css';
-import '@fontsource/barlow/600.css';
-import '@fontsource/barlow-condensed/500.css';
-import '@fontsource/barlow-condensed/600.css';
-import '@fontsource/barlow-condensed/700.css';
+import '../src/ui/fonts.css';
 import '../../shared/ui/tokens.css';
 import '../../shared/ui/layers.css';
 import { createEventBus } from '../../shared/events.js';

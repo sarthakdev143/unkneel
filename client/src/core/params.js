@@ -72,6 +72,7 @@ export function parseParams(search) {
     hostile: flag(q, 'hostile'),
     classicSoldier: flag(q, 'classicsoldier'),
     debug: flag(q, 'debug'),
+    touch: q.has('touch') ? flag(q, 'touch') : null,
     devlogin: sanitizeName(q.get('devlogin')) || null,
   };
 }

@@ -5,7 +5,7 @@
 
 import './lobbyRoster.css';
 import { EV } from '../../../../shared/events.js';
-import { TEAM, TEAM_KEYS } from '../../../../shared/constants.js';
+import { TEAM, TEAM_KEYS, isTeamMode } from '../../../../shared/constants.js';
 import { loadoutLabel } from '../../../../shared/loadouts.js';
 import { h, icon, setText, focusEl, focusables } from './dom.js';
 import { button } from './controls.js';
@@ -85,7 +85,7 @@ export function createRoster(ctx, opts = {}) {
    * @param {{you: number, host: boolean, canSwitch: boolean}} view
    */
   function render(room, view) {
-    const tdm = room.settings.mode === 'tdm';
+    const tdm = isTeamMode(room.settings.mode);
     const myTeam = room.players.find((p) => p.id === view.you)?.team || TEAM.NONE;
     const sig = `${view.you}|${view.host}|${view.canSwitch}|${room.settings.mode}|${room.maxPlayers}|${room.players.map((p) => `${p.id}:${p.name}:${p.team}:${p.isHost ? 1 : 0}:${p.isBot ? 1 : 0}:${p.loadout.primary}:${p.loadout.secondary}:${p.level}:${p.title}:${p.card}:${p.supporter ? 1 : 0}:${p.ready ? 1 : 0}`).join(',')}`;
     if (sig !== signature) {

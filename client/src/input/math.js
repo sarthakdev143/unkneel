@@ -1,0 +1,104 @@
+import { BUTTON } from '../../../shared/constants.js';
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+export function joystickVector(dx, dy, radius, deadzone = 0.12) {
+  const distance = radius > 0 ? Math.hypot(dx, dy) / radius : 0;
+  if (distance <= deadzone || distance === 0) return { x: 0, y: 0, magnitude: 0, sprint: false };
+  const raw = Math.min(1, distance);
+  const magnitude = (raw - deadzone) / (1 - deadzone);
+  const scale = magnitude / distance;
+  return { x: dx / radius * scale, y: dy / radius * scale, magnitude, sprint: distance >= 0.9 };
+}
+
+export function touchLookDelta(dx, dy, sensitivity = 1) {
+  return { dx: dx * sensitivity, dy: dy * sensitivity };
+}
+
+export function curveAxis(value, deadzone = 0.18, exponent = 2) {
+  const axis = clamp(Number.isFinite(value) ? value : 0, -1, 1);
+  const magnitude = Math.abs(axis);
+  if (magnitude <= deadzone) return 0;
+  return Math.sign(axis) * ((magnitude - deadzone) / (1 - deadzone)) ** exponent;
+}
+
+const isPressed = (buttons, index) => {
+  const button = buttons?.[index];
+  return !!button && (button.pressed === true || (Number(button.value) || 0) >= 0.5);
+};
+
+/** One stick, written in place. Deadzone and curve are radial, so a diagonal is not shortened twice. */
+function curveStick(x, y, deadzone, exponent, out) {
+  const ax = clamp(Number.isFinite(x) ? x : 0, -1, 1);
+  const ay = clamp(Number.isFinite(y) ? y : 0, -1, 1);
+  const mag = Math.hypot(ax, ay);
+  if (!(mag > deadzone)) {
+    out.x = 0;
+    out.y = 0;
+    return out;
+  }
+  const limited = mag > 1 ? 1 : mag;
+  const scaled = ((limited - deadzone) / (1 - deadzone)) ** exponent;
+  const k = scaled / mag;
+  out.x = ax * k;
+  out.y = ay * k;
+  return out;
+}
+
+const moveStick = { x: 0, y: 0 };
+const lookStick = { x: 0, y: 0 };
+const frameOut = {
+  moveX: 0, moveY: 0, lookX: 0, lookY: 0, buttons: 0,
+  actions: { swap: false, scoreboard: false, pause: false },
+};
+
+function zeroFrame(out) {
+  out.moveX = 0;
+  out.moveY = 0;
+  out.lookX = 0;
+  out.lookY = 0;
+  out.buttons = 0;
+  out.actions.swap = false;
+  out.actions.scoreboard = false;
+  out.actions.pause = false;
+  return out;
+}
+
+/**
+ * Standard browser Gamepad mapping, expressed only as accepted BUTTON bits plus discrete actions.
+ * The returned object is reused. A pad whose mapping is not `'standard'` contributes nothing:
+ * a throttle or pedal resting at -1 must not spin the view.
+ */
+export function gamepadFrame(pad) {
+  const out = frameOut;
+  if (!pad || pad.mapping !== 'standard') return zeroFrame(out);
+  const axes = pad.axes || [];
+  const buttons = pad.buttons || [];
+  curveStick(axes[0], axes[1], 0.18, 2, moveStick);
+  curveStick(axes[2], axes[3], 0.12, 2, lookStick);
+  out.moveX = moveStick.x;
+  out.moveY = moveStick.y;
+  out.lookX = lookStick.x;
+  out.lookY = lookStick.y;
+  let bits = 0;
+  if (out.moveY < 0) bits |= BUTTON.FORWARD;
+  if (out.moveY > 0) bits |= BUTTON.BACK;
+  if (out.moveX < 0) bits |= BUTTON.LEFT;
+  if (out.moveX > 0) bits |= BUTTON.RIGHT;
+  if (isPressed(buttons, 0)) bits |= BUTTON.JUMP; // A
+  if (isPressed(buttons, 1)) bits |= BUTTON.CROUCH; // B
+  if (isPressed(buttons, 2)) bits |= BUTTON.RELOAD; // X
+  if (isPressed(buttons, 4)) bits |= BUTTON.LEAN_LEFT; // LB
+  if (isPressed(buttons, 5)) bits |= BUTTON.LEAN_RIGHT; // RB
+  if (isPressed(buttons, 6)) bits |= BUTTON.ADS; // LT
+  if (isPressed(buttons, 7)) bits |= BUTTON.FIRE; // RT
+  if (isPressed(buttons, 10)) bits |= BUTTON.SPRINT; // L3
+  if (isPressed(buttons, 11)) bits |= BUTTON.MELEE; // R3
+  if (isPressed(buttons, 12)) bits |= BUTTON.LETHAL; // D-pad up
+  if (isPressed(buttons, 13)) bits |= BUTTON.TACTICAL; // D-pad down
+  out.buttons = bits;
+  out.actions.swap = isPressed(buttons, 3); // Y
+  out.actions.scoreboard = isPressed(buttons, 8); // Back
+  out.actions.pause = isPressed(buttons, 9); // Start
+  return out;
+}

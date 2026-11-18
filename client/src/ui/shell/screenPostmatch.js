@@ -8,7 +8,7 @@
 
 import './postmatch.css';
 import { EV } from '../../../../shared/events.js';
-import { TEAM, TEAM_NAMES, TEAM_KEYS, POSTMATCH_MS, ERR, GAME_NAME } from '../../../../shared/constants.js';
+import { TEAM, TEAM_NAMES, TEAM_KEYS, POSTMATCH_MS, ERR, GAME_NAME, isTeamMode } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { UNLOCK_BY_ID, levelInfo } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass } from './dom.js';
@@ -316,7 +316,7 @@ export function createPostmatchScreen(ctx, shell) {
     setText(context, `${reasonLabel(r.reason)}  ·  ${getMapMeta(r.mapId)?.name || r.mapId}  ·  ${modeName(r.mode)}  ·  ${formatClock(r.durationMs)}`);
 
     // Team modes show the teams' score and their two tables; the rest a winner and one table.
-    const teams = r.mode === 'tdm';
+    const teams = isTeamMode(r.mode);
     if (teams) {
       const score = () => [
         h('span.sh-post__team.sh-post__team--alpha', { text: TEAM_NAMES[TEAM.ALPHA] }),

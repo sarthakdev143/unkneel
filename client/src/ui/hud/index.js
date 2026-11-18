@@ -9,6 +9,7 @@ import './hudCombat.css';
 import './hudStatus.css';
 import './hudPanels.css';
 import './hudBoard.css';
+import './hudTouch.css';
 import { EV } from '../../../../shared/events.js';
 import { PHASE, TEAM, KNIFE_SLOT } from '../../../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
@@ -33,6 +34,7 @@ import { createDeathCard } from './deathCard.js';
 import { createScoreboard } from './scoreboard.js';
 import { createProgressToast } from './progressToast.js';
 import { registerHudCommands } from './commands.js';
+import { createTouchControls } from '../../input/touchControls.js';
 
 const DEG2RAD = Math.PI / 180;
 /**
@@ -261,6 +263,7 @@ export function createHud() {
       add('deathCard', createDeathCard);
       add('scoreboard', createScoreboard);
       add('progressToast', createProgressToast);
+      add('touchControls', createTouchControls);
 
       hud.on(EV.RESIZE, () => {
         sizeDirty = true;

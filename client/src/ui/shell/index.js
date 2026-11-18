@@ -340,7 +340,10 @@ export function createShell() {
         if (!p.locked) openPause(true);
       });
       on(EV.INPUT_ACTION, (p) => {
-        if (p.action === 'pause' && p.down) openPause(false);
+        if (p.action === 'pause' && p.down) {
+          if (top() === 'pause') closePanel(false);
+          else openPause(false);
+        }
       });
       on(EV.UI_OPEN_PANEL, (p) => openPanel(p ? p.panel : null));
       on(EV.UI_CHAT_OPEN, (p) => {
