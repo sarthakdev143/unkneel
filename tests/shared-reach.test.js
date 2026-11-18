@@ -160,9 +160,11 @@ test('maps: mantling opens no container tops, roofs or anything else at their he
  * Highest surface a gap jump may add to the ground players walk (and climb) to, per map: the
  * containment a map designer signs off. Drydock: the container tops at deck height beside the deck.
  * Sandhaven: its rooftop layer, the first-floor terraces (3.2 m) with their parapets (to 4.1 m), and
- * the ruin's broken wall tops (to 4.4 m). Every map must be listed.
+ * the ruin's broken wall tops (to 4.4 m). Railyard: nothing. The flatcars, the tower floor and
+ * the catwalks are already on the walked route, and the boxcar and shed roofs are clipped, so a
+ * gap jump opens no new ground. Every map must be listed.
  */
-const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: 4.45 };
+const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: 4.45, railyard: 0 };
 /** Roofs are play space only at first-floor level (terraces, the office's floor): never above this. */
 const ROOF_TOP = 3.3;
 

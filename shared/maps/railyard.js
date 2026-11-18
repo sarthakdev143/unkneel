@@ -1,0 +1,580 @@
+// Railyard: a freight yard at dusk, played east-west. Authored at final size
+// (no stretch), so every coordinate below is a world coordinate. North is -Z,
+// east is +X. Collision is mirrored about x = 0.
+//
+//   west yard          FREIGHT (north)              east yard
+//   +--------+----------------------------------------------+--------+
+//   | spawn  |  boxcars, flatcars, one clear sight line     | spawn  |
+//   | screen |  gaps between the wagons are the crossings   | screen |
+//   +--------+--------+------------------+------------------+--------+
+//   | baffle |  MID: open yard, switch tower on the centre  | baffle |
+//   +--------+--------+------------------+------------------+--------+
+//   |        |  ENGINE HOUSE: pits, catwalks, racking       |        |
+//   +--------+----------------------------------------------+--------+
+//
+// Alpha starts behind the west screen, Bravo behind the east one. Each screen
+// door faces a solid baffle, so a spawn never looks down a lane. Wagon roofs
+// that can be played are the flatcar decks at 1.42 m. Boxcar roofs and the
+// shed roof are clipped to the bounds ceiling. The tower floor and the shed
+// catwalks are at 3.2 m, each with two stairs.
+
+import { MapBuilder } from './builder.js';
+
+const BLURB = 'Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks.';
+
+const F1 = 3.2;
+const FLAT = 1.42;
+const BOX_H = 2.35;
+const PIT = -0.8;
+const CEIL = 16;
+
+const SCREEN_X = -38;
+const INNER_X = -45.2;
+const LANE_X0 = -37.75;
+const LINK_X1 = -8;
+
+const SODIUM = 0xffb060;
+const CREAM = 0xe6d7b8;
+const INK = 0x1c1c1c;
+
+/** @returns {import('../types.js').MapDef} */
+export function build() {
+  const b = new MapBuilder({ id: 'railyard', name: 'Railyard', blurb: BLURB });
+  b.bounds([-52, -1, -40], [52, CEIL, 44]);
+  b.lighting({
+    timeOfDay: 'dusk',
+    sunDir: [-0.62, 0.22, -0.75],
+    sunColor: 0xff8a45,
+    sunIntensity: 2.4,
+    skyTurbidity: 3.4,
+    skyRayleigh: 2.2,
+    skyMie: 0.009,
+    skyMieG: 0.84,
+    ambientIntensity: 0.72,
+    fogColor: 0xc4845c,
+    fogDensity: 0.008,
+    exposure: 1.02,
+    grade: { temperature: 0.42, tint: 0.05, contrast: 1.1, saturation: 0.88, splitTone: 0.48, vignette: 0.46 },
+    windDir: [0.35, -0.94],
+    windStrength: 0.22,
+    dust: 0.12,
+    ambience: 'harbour',
+    backdrop: 'harbour',
+  });
+
+  b.perimeter({ height: 8, thickness: 0.6, surface: 'concrete', tint: 3, y: 0 });
+  floors(b);
+  embankment(b);
+  wagonsCentre(b);
+  tower(b);
+  shedShell(b);
+  skyline(b);
+  centreDress(b);
+
+  b.mirror('x', (mb) => {
+    yardFloor(mb);
+    gates(mb);
+    linkWalls(mb);
+    embankmentHalf(mb);
+    wagonsHalf(mb);
+    catwalkHalf(mb);
+    shedHalf(mb);
+    spawns(mb);
+    zones(mb);
+    halfDress(mb);
+  });
+
+  b.zone('track_c', 'NORTH TRACK', [-8, -40], [8, -14.5]);
+  b.zone('tower_c', 'SWITCH TOWER', [-8, -14.5], [8, 12.05]);
+  b.zone('house_c', 'ENGINE HOUSE', [-8, 12.05], [8, 44]);
+
+  b.light([0, 2.5, 3], { color: SODIUM, intensity: 26, range: 9, fixture: 'bulb' });
+  b.light([0, 5.1, 3.2], { color: 0xffc090, intensity: 20, range: 8, fixture: 'tube' });
+  b.light([0, 6.2, -30.4], { color: 0xff9944, intensity: 40, range: 18, fixture: 'flood' });
+  b.light([0, 5.8, 30], { color: 0xffb070, intensity: 48, range: 18, fixture: 'tube' });
+
+  // Menu fly-through, one level above the roofs so the drone does not dive
+  // into the shed or climb back out. The loop stays inside the yard.
+  b.cinematic([
+    { pos: [-22, 9, -26], look: [12, 2.4, -30] },
+    { pos: [22, 9, -24], look: [-8, 2.4, -30] },
+    { pos: [24, 9, 0], look: [0, 3.2, 4] },
+    { pos: [14, 9, 20], look: [-4, 2.2, 34] },
+    { pos: [-18, 9, 18], look: [0, 2.4, 32] },
+    { pos: [-24, 9, -6], look: [0, 3.2, 2] },
+  ]);
+  return b.finish();
+}
+
+// ----------------------------------------------------------------- ground ---
+
+/** Floor slab from the bounds floor (y = -1) up to yTop, with rectangular holes cut out. */
+function cutSlab(b, x0, z0, x1, z1, yTop, surface, holes, tint) {
+  let rects = [{ x0, z0, x1, z1 }];
+  for (const h of holes) {
+    const next = [];
+    for (const r of rects) {
+      const ix0 = Math.max(r.x0, h[0]);
+      const iz0 = Math.max(r.z0, h[1]);
+      const ix1 = Math.min(r.x1, h[2]);
+      const iz1 = Math.min(r.z1, h[3]);
+      if (ix1 - ix0 < 0.001 || iz1 - iz0 < 0.001) {
+        next.push(r);
+        continue;
+      }
+      if (ix0 - r.x0 > 0.001) next.push({ x0: r.x0, z0: r.z0, x1: ix0, z1: r.z1 });
+      if (r.x1 - ix1 > 0.001) next.push({ x0: ix1, z0: r.z0, x1: r.x1, z1: r.z1 });
+      if (iz0 - r.z0 > 0.001) next.push({ x0: ix0, z0: r.z0, x1: ix1, z1: iz0 });
+      if (r.z1 - iz1 > 0.001) next.push({ x0: ix0, z0: iz1, x1: ix1, z1: r.z1 });
+    }
+    rects = next;
+  }
+  for (const r of rects) {
+    b.box([r.x0, -1, r.z0], [r.x1, yTop, r.z1], surface, { kind: 'floor', tint });
+  }
+}
+
+function floors(b) {
+  cutSlab(b, LANE_X0, -40, -LANE_X0, -14.5, 0, 'gravel', [], 1);
+  cutSlab(b, LANE_X0, -14.5, -LANE_X0, 12.05, 0, 'asphalt', [], 2);
+  const pits = [[-24, 21.5, -16, 28.5], [16, 21.5, 24, 28.5]];
+  cutSlab(b, LANE_X0, 12.05, -LANE_X0, 44, 0, 'concrete', pits, 1);
+  for (const [x0, z0, x1, z1] of pits) {
+    b.box([x0, -1, z0], [x1, PIT, z1], 'concrete_dark', { kind: 'floor', tint: 2 });
+  }
+}
+
+function yardFloor(b) {
+  cutSlab(b, -52, -40, LANE_X0, 44, 0, 'asphalt', [], 3);
+}
+
+function embankment(b) {
+  // Retaining wall along the north edge of the tracks, stopped at the screens.
+  b.box([LANE_X0, 0, -39.5], [-LANE_X0, 4.4, -37.2], 'concrete', { kind: 'wall', tint: 2 });
+  b.box([-36, 0, 43.15], [36, 7.05, 44], 'concrete', { kind: 'wall', tint: 2 });
+}
+
+function embankmentHalf(b) {
+  b.box([-52, 0, -39.5], [-38.25, 4.4, -37.2], 'concrete', { kind: 'wall', tint: 2 });
+}
+
+// ----------------------------------------------------------------- gates ---
+
+function gates(b) {
+  // Screen between the yard and the lanes. Doors sit on a different z from the
+  // baffle doors, so no straight line leaves a spawn.
+  b.wall([SCREEN_X, -40], [SCREEN_X, 44], {
+    height: 5,
+    thickness: 0.5,
+    surface: 'concrete',
+    tint: 1,
+    topClip: 11,
+    openings: [
+      { at: 14, width: 3.6 },
+      { at: 38, width: 3.6 },
+      { at: 62, width: 3.6 },
+    ],
+  });
+  b.wall([INNER_X, -40], [INNER_X, 44], {
+    height: 4.2,
+    thickness: 0.4,
+    surface: 'concrete_dark',
+    tint: 1,
+    topClip: 11.8,
+    openings: [
+      { at: 7.2, width: 3.2 },
+      { at: 31, width: 3.2 },
+      { at: 55, width: 3.2 },
+    ],
+  });
+  // Cheeks in the pocket between the two walls. Their z ranges are every line
+  // from an inner door to a screen door; the gaps between cheeks are the walks.
+  const cheek = { height: 3.4, thickness: 0.5, surface: 'concrete', tint: 1, topClip: 12.6 };
+  for (const [z0, z1] of [
+    [-31.52, -27.21],
+    [-20.32, -14.24],
+    [-9.12, -1.26],
+    [3.57, 9.67],
+    [16.37, 20.69],
+  ]) b.wall([-41.6, z0], [-41.6, z1], cheek);
+}
+
+function linkWalls(b) {
+  const opt = {
+    height: 3.4,
+    thickness: 0.4,
+    surface: 'concrete',
+    tint: 2,
+    topClip: 12.6,
+    openings: [
+      { at: 8, width: 3.2 },
+      { at: 22, width: 3.2 },
+    ],
+  };
+  b.wall([LANE_X0, -14.3], [LINK_X1, -14.3], opt);
+  b.wall([LANE_X0, 12.25], [LINK_X1, 12.25], opt);
+}
+
+// ---------------------------------------------------------------- wagons ---
+
+function lid(b, x0, y, z0, x1, z1) {
+  b.clip([x0, y, z0], [x1, CEIL, z1]);
+}
+
+function boxcar(b, x0, z0, x1, z1, tint) {
+  b.box([x0, 0, z0], [x1, BOX_H, z1], 'metal_rust', { kind: 'block', tint });
+  lid(b, x0, BOX_H, z0, x1, z1);
+}
+
+function flatcar(b, x0, z0, x1, z1) {
+  b.box([x0, 0, z0], [x1, 0.5, z1], 'metal_rust', { kind: 'block', tint: 4 });
+  b.box([x0, 0.5, z0], [x1, FLAT, z1], 'wood_planks', { kind: 'block', tint: 2 });
+  // End clips leave the long faces open: one is the stair, the other is the mantle bay.
+  b.clip([x0 - 0.4, FLAT, z0], [x0, CEIL, z1]);
+  b.clip([x1, FLAT, z0], [x1 + 0.4, CEIL, z1]);
+}
+
+function wagonsCentre(b) {
+  boxcar(b, -6.4, -32.6, 6.4, -28.6, 3);
+  // Signal bridge over the clear north path. Above head height, so it is not a ghost in the walkway.
+  // Two chords and short hangers, inset so no two trims share a face.
+  b.trim([-22, 5.15, -36.02], [22, 5.32, -35.18], 'metal_plate', { tint: 2 });
+  b.trim([-22, 6.05, -36.02], [22, 6.22, -35.18], 'metal_plate', { tint: 2 });
+  b.trim([-0.12, 4.4, -35.9], [0.12, 5.14, -35.3], 'metal_plate', { tint: 1 });
+  b.trim([-0.08, 5.32, -35.82], [0.08, 6.05, -35.38], 'metal_plate', { tint: 1 });
+  b.trim([-18, 4.4, -35.9], [-17.7, 5.14, -35.3], 'metal_plate', { tint: 1 });
+  b.trim([-17.92, 5.32, -35.82], [-17.78, 6.05, -35.38], 'metal_plate', { tint: 1 });
+  b.trim([17.7, 4.4, -35.9], [18, 5.14, -35.3], 'metal_plate', { tint: 1 });
+  b.trim([17.78, 5.32, -35.82], [17.92, 6.05, -35.38], 'metal_plate', { tint: 1 });
+}
+
+function wagonsHalf(b) {
+  boxcar(b, -34.2, -32.6, -22.2, -28.6, 1);
+  flatcar(b, -20.2, -32.6, -10.8, -28.2);
+  b.stairs({ at: [-15.5, 0, -34.9], dir: '+z', rise: FLAT, run: 2.3, width: 1.4, surface: 'metal_plate', tint: 1 });
+
+  boxcar(b, -34, -24.8, -23, -20.2, 5);
+  flatcar(b, -18, -24.2, -10, -19.8);
+  b.stairs({ at: [-14, 0, -18], dir: '-z', rise: FLAT, run: 1.8, width: 1.4, surface: 'metal_plate', tint: 1 });
+}
+
+// ----------------------------------------------------------------- tower ---
+
+function tower(b) {
+  const x0 = -5.8;
+  const x1 = 5.8;
+  const z0 = -1;
+  const z1 = 7;
+  const t = 0.32;
+  const wall = {
+    height: 6.55,
+    thickness: t,
+    surface: 'painted_metal',
+    tint: 1,
+    topClip: 9.45,
+  };
+  b.wall([x0, z0 + t / 2], [x1, z0 + t / 2], {
+    ...wall,
+    openings: [
+      { at: 2.3, width: 1.8, head: 2.15 },
+      { at: 9.3, width: 1.8, head: 2.15 },
+      { at: 5.8, width: 3.2, sill: 4.2, head: 5.15, kind: 'window', frame: 'metal_plate' },
+    ],
+  });
+  b.wall([x0, z1 - t / 2], [x1, z1 - t / 2], {
+    ...wall,
+    openings: [
+      { at: 2.3, width: 1.8, head: 2.15 },
+      { at: 9.3, width: 1.8, head: 2.15 },
+    ],
+  });
+  const wz0 = z0 + t;
+  const wz1 = z1 - t;
+  // The side opening is tall enough to stand in (floor 3.2, crouch clearance 1.2).
+  // A header at 3.5 ate the last steps, so the floor had no way up.
+  b.wall([x0 + t / 2, wz0], [x0 + t / 2, wz1], {
+    ...wall,
+    openings: [{ at: 2.5, width: 3.0, head: 4.7 }],
+  });
+  b.wall([x1 - t / 2, wz0], [x1 - t / 2, wz1], {
+    ...wall,
+    openings: [{ at: 2.5, width: 3.0, head: 4.7 }],
+  });
+  b.floor([x0 + t, wz0], [x1 - t, wz1], F1, 'concrete', { thickness: 0.22, tint: 1 });
+  // Landings poke through the side openings and meet the interior slab on its edge.
+  b.floor([-7.2, 0.55], [x0 + t, 3.1], F1, 'metal_plate', { thickness: 0.22, tint: 1 });
+  b.floor([x1 - t, 0.55], [7.2, 3.1], F1, 'metal_plate', { thickness: 0.22, tint: 1 });
+  b.roof([x0, z0], [x1, z1], 6.55, 'metal_corrugated', { thickness: 0.24, tint: 2 });
+  lid(b, x0, 6.79, z0, x1, z1);
+  b.stairs({ at: [-9.8, 0, 1.82], dir: '+x', rise: F1, run: 2.6, width: 1.5, surface: 'metal_plate', tint: 1 });
+  b.stairs({ at: [9.8, 0, 1.82], dir: '-x', rise: F1, run: 2.6, width: 1.5, surface: 'metal_plate', tint: 1 });
+  b.trim([-0.12, 6.79, 2.4], [0.12, 9.2, 2.7], 'metal_plate', { tint: 0 });
+  b.trim([-0.7, 8.7, 2.35], [0.7, 8.95, 2.75], 'painted_metal', { tint: 4 });
+}
+
+// ------------------------------------------------------------------ shed ---
+
+function shedShell(b) {
+  const t = 0.4;
+  b.wall([-36, 14.15], [36, 14.15], {
+    height: 7.05,
+    thickness: t,
+    surface: 'metal_corrugated',
+    tint: 3,
+    topClip: 8.95,
+    openings: [
+      { at: 6.25, width: 3.4 },
+      { at: 18.25, width: 3.4 },
+      { at: 36, width: 7 },
+      { at: 53.75, width: 3.4 },
+      { at: 65.75, width: 3.4 },
+    ],
+  });
+  b.box([-36.2, 0, 14.35], [-35.75, 7.05, 43.15], 'metal_corrugated', { kind: 'wall', tint: 3 });
+  b.box([35.75, 0, 14.35], [36.2, 7.05, 43.15], 'metal_corrugated', { kind: 'wall', tint: 3 });
+  b.roof([-36.2, 13.95], [36.2, 44], 7.05, 'metal_corrugated', { thickness: 0.28, tint: 4 });
+  lid(b, -35.75, 7.33, 14.35, 35.75, 43.15);
+  // Break the shed into bays. The column on the centre line of z = 30 stops the end-to-end shot.
+  for (const x of [-26, -12, 4, 20]) {
+    b.box([x, 0, 29.35], [x + 1.15, 3.6, 30.65], 'concrete', { kind: 'wall', tint: 1 });
+  }
+  for (const x of [-30, -16, 8, 24]) {
+    b.box([x, 0, 36.4], [x + 0.9, 3.2, 37.5], 'concrete', { kind: 'wall', tint: 0 });
+  }
+}
+
+function catwalkHalf(b) {
+  b.floor([-32, 14.7], [-10, 16.9], F1, 'metal_plate', { thickness: 0.2, tint: 2 });
+  b.stairs({ at: [-28, 0, 19.2], dir: '-z', rise: F1, run: 2.3, width: 1.45, surface: 'metal_plate', tint: 1 });
+  b.stairs({ at: [-16, 0, 19.2], dir: '-z', rise: F1, run: 2.3, width: 1.45, surface: 'metal_plate', tint: 1 });
+}
+
+function shedHalf(b) {
+  // Nothing structural on this side beyond what shedShell builds once. Props live in halfDress.
+}
+
+// --------------------------------------------------------------- skyline ---
+
+function skyline(b) {
+  // Pads just outside the north wall, so the tanks sit on something.
+  b.box([-50, -1, -48.5], [-28, 0, -40.7], 'concrete', { kind: 'floor', tint: 3 });
+  b.box([-8, -1, -48.5], [8, 0, -40.7], 'concrete', { kind: 'floor', tint: 3 });
+  b.box([28, -1, -48.5], [50, 0, -40.7], 'concrete', { kind: 'floor', tint: 3 });
+  for (const x of [-40, -32, 32, 40]) b.prop('power_pole', x, 0, -45.5, 0);
+  b.prop('power_pole', -6, 0, -46.3, 0);
+  b.prop('power_pole', 6, 0, -46.3, 0);
+  b.prop('water_tank', -42, 0, -44.2, 0);
+  b.prop('water_tank', 42, 0, -44.2, 0);
+  b.prop('water_tank', 0, 0, -44.6, 0);
+  b.cable([-40, 7.6, -45.5], [-32, 7.6, -45.5], { sag: 0.7 });
+  b.cable([-32, 7.4, -45.5], [-6, 7.2, -46.3], { sag: 1.2 });
+  b.cable([-6, 7.2, -46.3], [6, 7.2, -46.3], { sag: 0.6 });
+  b.cable([6, 7.2, -46.3], [32, 7.4, -45.5], { sag: 1.2 });
+  b.cable([32, 7.6, -45.5], [40, 7.6, -45.5], { sag: 0.7 });
+}
+
+// ------------------------------------------------------------- gameplay ---
+
+function spawns(b) {
+  const team = [
+    [-48.8, -35.2, -90],
+    [-47.4, -26.4, -70],
+    [-49.2, -18.6, -90],
+    [-47.6, -11.2, -50],
+    [-48.8, -2.4, -90],
+    [-47.2, 5.6, -110],
+    [-49.2, 12.4, -80],
+    [-47.6, 19.6, -60],
+    [-48.6, 27.2, -90],
+    [-47.4, 33.4, -100],
+    [-49.4, -30.6, -80],
+    [-48.2, 8.4, -90],
+  ];
+  for (const [x, z, yaw] of team) b.spawn('alpha', x, 0, z, yaw);
+
+  const ffa = [
+    [-30, 0, -35.6, 90],
+    [-20, 0, -16.6, 90],
+    [-22, 0, -4, 0],
+    [-26, 0, 8, 180],
+    [-24, 0, 30, 0],
+    [-33.6, 0, 24, 90],
+    [-20, F1, 15.8, 180],
+    [-15.5, FLAT, -30.4, 0],
+  ];
+  for (const [x, y, z, yaw] of ffa) b.spawn('ffa', x, y, z, yaw);
+}
+
+function zones(b) {
+  const west = b.isMirrored ? 'e' : 'w';
+  const name = b.isMirrored ? 'EAST' : 'WEST';
+  b.zone(`yard_${west}`, `${name} YARD`, [-52, -40], [LANE_X0, 44]);
+  b.zone(`freight_${west}`, `${name} FREIGHT`, [LANE_X0, -40], [LINK_X1, -14.5]);
+  b.zone(`mid_${west}`, `${name} MID`, [LANE_X0, -14.5], [LINK_X1, 12.05]);
+  b.zone(`shed_${west}`, `${name} SHED`, [LANE_X0, 12.05], [LINK_X1, 44]);
+}
+
+// --------------------------------------------------------------- dressing ---
+
+function put(b, rows) {
+  for (const [type, x, z, yaw = 0, variant, y = 0, text] of rows) {
+    const opts = {};
+    if (variant) opts.variant = variant;
+    if (text) opts.text = text;
+    b.prop(type, x, y, z, yaw, opts);
+  }
+}
+
+function marks(b, rows) {
+  for (const [kind, x, z, w, h, rot = 0, opacity = 0.55, color] of rows) {
+    const opts = { size: [w, h], rot, opacity };
+    if (color !== undefined) opts.color = color;
+    b.decal(kind, [x, 0, z], opts);
+  }
+}
+
+function wallDecal(b, kind, pos, normal, size, opts = {}) {
+  b.decal(kind, pos, { ...opts, normal, size });
+}
+
+function centreDress(b) {
+  // Centre-line spawns, authored once so the mirror does not double them.
+  b.spawn('ffa', 0, F1, 3.2, 180);
+  b.spawn('ffa', 0, 0, 28, 0);
+  b.spawn('ffa', 0, 0, -16.6, 90);
+
+  put(b, [
+    ['jersey_barrier', 0, -22.4, 90],
+    ['crate_wood_m', 0, -8.5, 0],
+    ['barrel', -2.2, -10.2, 0, 'rust'],
+    ['barrel', 2.2, -10.2, 0, 'blue'],
+    ['concrete_block', 0, 9.4, 90],
+    ['barrel', -3.4, 34, 0, 'olive'],
+    ['barrel', 3.4, 34, 0, 'rust'],
+    ['ammo_crate', -1.6, 33.2, 90, 'olive'],
+    ['ammo_crate', 1.6, 33.2, 0, 'tan'],
+  ]);
+
+  wallDecal(b, 'stencil_text', [0, 1.5, -28.6], [0, 0, 1], [4.2, 0.42], { text: 'WAGON 04', color: CREAM, opacity: 0.9 });
+  wallDecal(b, 'rust_streak', [-2.4, 1.3, -28.6], [0, 0, 1], [0.7, 1.6], { opacity: 0.55 });
+  wallDecal(b, 'rust_streak', [2.6, 1.1, -28.6], [0, 0, 1], [0.5, 1.4], { opacity: 0.5 });
+  wallDecal(b, 'stencil_text', [0, 5.65, -1], [0, 0, -1], [2.2, 0.32], { text: 'SWITCH', color: SODIUM, opacity: 0.9 });
+  wallDecal(b, 'grime', [0, 0.55, -1], [0, 0, -1], [4.2, 0.55], { opacity: 0.4 });
+  wallDecal(b, 'stencil_text', [0, 2.4, 14.35], [0, 0, 1], [4.6, 0.46], { text: 'ENGINE HOUSE', color: CREAM, opacity: 0.85 });
+
+  // Ground wear across the three lanes. Skips the pits and stays on the slab.
+  const kinds = ['oil_stain', 'crack', 'patch', 'tyre_marks', 'puddle'];
+  let i = 0;
+  for (let z = -34; z <= 40; z += 6) {
+    for (let x = -28; x <= 28; x += 7) {
+      const inPit = Math.abs(x) > 14 && Math.abs(x) < 26 && z > 20 && z < 30;
+      const inTower = Math.abs(x) < 5 && z > -1 && z < 7;
+      if (inPit || inTower) continue;
+      const kind = kinds[i % kinds.length];
+      const w = 1.1 + (i % 5) * 0.28;
+      const h = 0.7 + (i % 4) * 0.22;
+      b.decal(kind, [x, 0, z], { size: [w, h], rot: (i % 8) * 15, opacity: 0.32 + (i % 5) * 0.08 });
+      i += 1;
+    }
+  }
+  // Rail paint on the two freight roads. The north one is the long sight line.
+  for (const z of [-35.6, -16.6]) {
+    b.decal('road_dash', [-18, 0, z], { size: [16, 0.12], rot: 0, opacity: 0.7, color: CREAM });
+    b.decal('road_dash', [8, 0, z], { size: [16, 0.12], rot: 0, opacity: 0.7, color: CREAM });
+  }
+  b.decal('stencil_text', [0, 0, -34.2], { size: [3.2, 0.55], rot: 0, opacity: 0.75, color: CREAM, text: 'TRACK 1' });
+  b.decal('stencil_text', [0, 0, -18.4], { size: [3.2, 0.55], rot: 0, opacity: 0.75, color: CREAM, text: 'TRACK 2' });
+  b.decal('manhole', [-4, 0, -6], { size: [0.9, 0.9], opacity: 0.9 });
+  b.decal('drain', [6, 0, 4], { size: [0.5, 0.9], opacity: 0.85 });
+  b.decal('hazard_stripes', [0, 0, 12.6], { size: [6, 0.7], opacity: 0.75 });
+  b.decal('hazard_stripes', [0, 0, -14.9], { size: [6, 0.7], opacity: 0.75 });
+}
+
+function halfDress(b) {
+  const m = b.isMirrored;
+  put(b, [
+    ['street_light', -50.2, -22, 90],
+    ['street_light', -50.2, 16, 90],
+    ['pickup', -49.5, -6.2, 0, m ? 'green' : 'tan'],
+    ['barrel', -50.4, 28.5, 0, 'rust'],
+    ['barrel', -50.4, 29.2, 0, 'blue'],
+    ['crate_wood_s', -50.2, 32.4],
+    ['burning_barrel', -46.6, 1.2, 0, 'default', 0],
+    ['sign_board', -39.5, -26, 90, 'default', 0, m ? 'EAST FREIGHT' : 'WEST FREIGHT'],
+    ['sign_board', -39.5, -2, 90, 'default', 0, m ? 'EAST LADDER' : 'WEST LADDER'],
+    ['sign_board', -39.5, 22, 90, 'default', 0, m ? 'EAST SHED' : 'WEST SHED'],
+    ['jersey_barrier', -34.2, -18.6, 90],
+    ['jersey_barrier', -22, -16.9, 90],
+    ['barrel', -36.2, -26.2, 0, 'rust'],
+    ['barrel', -36.1, -25.5, 0, m ? 'olive' : 'red'],
+    ['crate_wood_m', -36, -22.4],
+    ['crate_wood_l', -26, -8],
+    ['hesco', -30.5, -2],
+    ['crate_wood_m', -18, -6],
+    ['barrel', -16.4, -5.2, 0, 'blue'],
+    ['concrete_block', -24, 2.2, 90],
+    ['dumpster', -32.2, 8.4, 0, m ? 'blue' : 'green'],
+    ['forklift', -14.2, 7.2, 180, m ? 'orange' : 'yellow'],
+    ['generator', -33.4, -6.4, 90],
+    ['pallet_stack', -12.4, 2.6],
+    ['sack_pile', -12.2, -10.4],
+    ['tyre_stack', -33.6, 4.6],
+    ['sandbag_wall', -20, 9.2, 90],
+    ['barrel', -36.4, -36.7, 0, 'rust'],
+    ['barrel', -28.2, -36.75, 0, 'olive'],
+    ['crate_wood_s', -20.4, -36.6],
+    ['shelf_rack', -22, 38.2, 0],
+    ['shelf_rack', -15, 41.2, 90],
+    ['cargo_truck', -32.4, 33.6, 0, m ? 'white' : 'olive'],
+    ['barrel', -20, 26.2, 0, 'rust', PIT],
+    ['crate_wood_s', -21.2, 24.2, 0, 'default', PIT],
+    ['ammo_crate', -18.4, 23.4, 0, 'tan', PIT],
+    ['cardboard_boxes', -27.4, 20.4],
+    ['pallet', -11.5, 22.6],
+    ['traffic_cone', -36.4, -14.8, 20],
+    ['traffic_cone', -36.2, 12.6, 40],
+    ['traffic_cone', -9.2, -14.8, 10],
+    ['traffic_cone', -9.4, 12.4, 70],
+  ]);
+
+  // The burning barrel would add a light. The yards already have their floods.
+  // Re-place is wrong; suppress by not using the auto light. put() cannot pass light:false.
+  // Handled below.
+
+  b.light([-44.2, 4.2, 0], { color: SODIUM, intensity: 32, range: 14, fixture: 'flood' });
+  b.light([-18, 5.5, 28], { color: 0xffc090, intensity: 52, range: 18, fixture: 'tube' });
+  b.light([-24, 5.4, -27], { color: 0xff8a3a, intensity: 24, range: 12, fixture: 'flood' });
+  b.light([-22, 4.0, 1], { color: SODIUM, intensity: 18, range: 10, fixture: 'bulb' });
+
+  wallDecal(b, 'stencil_text', [-28.2, 1.45, -28.6], [0, 0, 1], [3.4, 0.4], { text: m ? 'WAGON 07' : 'WAGON 02', color: CREAM, opacity: 0.9 });
+  wallDecal(b, 'rust_streak', [-30, 1.2, -28.6], [0, 0, 1], [0.8, 1.7], { opacity: 0.55 });
+  wallDecal(b, 'grime', [-28, 0.45, -28.6], [0, 0, 1], [8, 0.7], { opacity: 0.4 });
+  wallDecal(b, 'stencil_text', [-28, 1.4, -20.2], [0, 0, 1], [3.2, 0.38], { text: m ? 'WAGON 08' : 'WAGON 03', color: CREAM, opacity: 0.85 });
+  wallDecal(b, 'hazard_stripes', [-15.5, 0.7, -32.6], [0, 0, -1], [2.4, 0.35], { opacity: 0.8 });
+  wallDecal(b, 'stencil_text', [-38.25, 1.6, -31.2], [-1, 0, 0], [1.8, 0.32], { text: m ? 'GATE E' : 'GATE W', color: SODIUM, opacity: 0.9 });
+  wallDecal(b, 'grime', [-37.75, 0.5, -12], [1, 0, 0], [6, 0.6], { opacity: 0.35 });
+  wallDecal(b, 'poster', [-35.75, 1.8, 26], [1, 0, 0], [0.8, 1.1], { text: 'YARD 4', opacity: 0.8 });
+  wallDecal(b, 'stencil_text', [-35.75, 2.7, 33], [1, 0, 0], [2.2, 0.32], { text: 'BAY 2', color: CREAM, opacity: 0.85 });
+
+  marks(b, [
+    ['oil_stain', -48.6, -8.2, 1.8, 1.2, 20, 0.6],
+    ['tyre_marks', -46, -4, 5, 1.2, 90, 0.45],
+    ['crack', -44, 18, 2.2, 1.4, 30, 0.45],
+    ['patch', -47, 26, 1.8, 1.2, 10, 0.4],
+    ['arrow', -42, -32, 1.6, 0.6, 90, 0.6, CREAM],
+    ['arrow', -42, -8, 1.6, 0.6, 90, 0.6, CREAM],
+    ['arrow', -42, 16, 1.6, 0.6, 90, 0.6, CREAM],
+    ['scorch', -46.6, 1.2, 1.4, 1.4, 0, 0.65],
+    ['oil_stain', -30, 34, 2.2, 1.4, 15, 0.55],
+    ['tyre_marks', -26, 30, 6, 1.3, 80, 0.4],
+    ['puddle', -14.2, 18.4, 1.4, 0.9, 0, 0.45],
+    ['crack', -14, -28, 2.4, 1.2, 40, 0.4],
+    ['patch', -16, -6, 1.6, 1.1, 5, 0.4],
+    ['hazard_stripes', -29.8, -14.7, 2.6, 0.55, 0, 0.7],
+    ['hazard_stripes', -17.6, -14.7, 2.6, 0.55, 0, 0.7],
+    ['hazard_stripes', -29.8, 12.7, 2.6, 0.55, 0, 0.7],
+    ['hazard_stripes', -17.6, 12.7, 2.6, 0.55, 0, 0.7],
+  ]);
+
+  wallDecal(b, 'grime', [-38.25, 0.45, 4], [-1, 0, 0], [4, 0.5], { opacity: 0.3, color: INK });
+}

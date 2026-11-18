@@ -18,6 +18,7 @@
 const CATALOGUE = [
   { id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour. A long quay sight line, an open crossing between the stacks and a warehouse interior.', devOnly: false },
   { id: 'sandhaven', name: 'Sandhaven', blurb: 'Sun-bleached desert town. An open market square, narrow alleys, rooftops and a walled courtyard.', devOnly: false },
+  { id: 'railyard', name: 'Railyard', blurb: 'Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks.', devOnly: false },
   { id: 'testrange', name: 'Proving Ground', blurb: 'Compact training yard with a two-storey office, cover lanes and a vehicle ramp.', devOnly: true },
 ];
 
@@ -37,7 +38,7 @@ let initPromise = null;
  */
 let viteLoaders = null;
 try {
-  viteLoaders = import.meta.glob(['./drydock.js', './sandhaven.js', './testrange.js']);
+  viteLoaders = import.meta.glob(['./drydock.js', './sandhaven.js', './railyard.js', './testrange.js']);
 } catch {
   viteLoaders = null;
 }
