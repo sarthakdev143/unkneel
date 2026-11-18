@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { MAP_ACTIVE_LIGHTS } from '../shared/constants.js';
-import { QUALITY, DETAIL, classifyGpu, createGovernor, createPresetLadder, GOVERNOR_OVER_MS, SCALE_FLOOR, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor, createShadowClock, SHADOW, lensDepthFirst, lensDepthFirstCandidate, provesFillBound } from '../client/src/render/quality.js';
+import { QUALITY, DETAIL, classifyGpu, createGovernor, createPresetLadder, GOVERNOR_OVER_MS, PROBE_KEEP_MS, SCALE_FLOOR, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor, createShadowClock, SHADOW, lensDepthFirst, lensDepthFirstCandidate, provesFillBound } from '../client/src/render/quality.js';
 import { createScreenFx } from '../client/src/render/screenFx.js';
 import { createShadowRig, SHADOW_EXTENT } from '../client/src/render/shadowRig.js';
 import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/src/render/lightPool.js';
@@ -38,6 +38,23 @@ const run = (governor, seconds, frameMs) => {
 };
 /** A GPU whose frame time is all pixels: 30 ms at ratio 1.5, a quarter of that at half the ratio. */
 const fillBound = (r) => 30 * (r / 1.5) ** 2;
+/**
+ * A 60 Hz display: work that fits shows every 16.7 ms; a little more drops a frame now and then
+ * (17.6 ms of work: about one in twenty, 17.5 ms on average).
+ */
+const vsync = (ms) => (ms <= 16.7 ? 16.7 : 16.7 + 0.8 * Math.min(1, (ms - 16.7) / 2));
+/** Feed the governor `seconds` of frames, recording every ratio it renders at. */
+const trace = (governor, seconds, frameMs) => {
+  const ratios = [];
+  let changes = 0;
+  for (let t = 0; t < seconds; ) {
+    const ms = frameMs(governor.ratio);
+    if (governor.update(ms / 1000)) changes += 1;
+    ratios.push(governor.ratio);
+    t += ms / 1000;
+  }
+  return { changes, ratios, min: Math.min(...ratios) };
+};
 
 test('QUALITY is the table of CONTRACT 9.4', () => {
   assert.deepEqual(Object.keys(QUALITY), ['low', 'medium', 'high', 'ultra']);
@@ -246,15 +263,76 @@ test('auto quality: a GPU too slow for its preset steps down until the frames fi
 
 test('auto quality on a 60 Hz display: a frame just over 16.7 ms is fixed by the scale, though on time is only 5% faster', () => {
   // vsync: a frame shows at the next 16.7 ms; 17.6 ms of work drops one frame in ~20 (17.5 ms on average).
-  const vsync = (ms) => (ms <= 16.7 ? 16.7 : 16.7 + 0.8 * Math.min(1, (ms - 16.7) / 2));
   const g = createGovernor();
   g.reset(1);
-  run(g, 30, (r) => vsync(17.6 * r * r));
-  assert.ok(g.ratio < 1 && g.ratio >= 0.9 - 1e-9, `one step down kept (ratio ${g.ratio.toFixed(2)})`);
+  const t = trace(g, 300, (r) => vsync(17.6 * r * r));
+  assert.ok(g.ratio < 1, `a step down kept (ratio ${g.ratio.toFixed(2)})`);
+  assert.ok(t.min >= 0.9 - 1e-9, `never below 0.9 in five minutes (lowest ${t.min.toFixed(2)})`);
+  assert.ok(t.changes <= 3, `${t.changes} scale changes in five minutes`);
+  // once settled (after the first ten seconds), it stays settled for the rest of the run
+  const settled = t.ratios.slice(Math.ceil(10000 / 16.7));
+  assert.ok(settled.every((r) => r < 1), 'full scale (over budget) is not tried again within five minutes');
   assert.equal(g.stuck, false);
   // The same through the preset ladder: a step down that reaches 60 Hz is kept.
   const run2 = autoQuality(60, (preset, ratio) => vsync([15, 17.8, 30][preset] * ratio * ratio), 1);
   assert.equal(run2.preset, 1, 'the scale fixed it: the preset stays');
+});
+
+test('governor on a 60 Hz display: a full-scale cost at the budget settles in a few changes, not a cycle', () => {
+  // 17 ms of work at full scale fits (a dropped frame now and then, under the budget); 17.5 and 18 do not.
+  for (const full of [17.0, 17.5, 18.0, 19.0, 20.0]) {
+    const g = createGovernor();
+    g.reset(1);
+    const t = trace(g, 300, (r) => vsync(full * r * r));
+    assert.ok(t.changes <= 3, `${full} ms at full scale: ${t.changes} scale changes in five minutes`);
+    assert.ok(vsync(full * g.ratio * g.ratio) <= GOVERNOR_OVER_MS, `${full} ms: ends within budget (ratio ${g.ratio.toFixed(2)})`);
+    assert.ok(g.ratio >= 0.85, `${full} ms: no deeper than it needs (ratio ${g.ratio.toFixed(2)})`);
+  }
+});
+
+test('governor: a probe is kept only clearly under budget (16.9 ms), so the 17 ms step down never follows one', () => {
+  assert.equal(PROBE_KEEP_MS, 16.9);
+  assert.ok(PROBE_KEEP_MS < GOVERNOR_OVER_MS, 'a hysteresis band between keeping a probe and stepping down');
+  // A fight dips the ratio, then the quiet load is 17.6 ms of work at full scale on a 60 Hz display:
+  // the probes climb back, and the one to full scale (17.1 ms a frame) is undone when judged.
+  const g = createGovernor();
+  g.reset(1);
+  run(g, 8, (r) => 45 * r * r);
+  assert.ok(g.ratio < 0.8, `dipped to ${g.ratio.toFixed(2)}`);
+  const t = trace(g, 120, (r) => vsync(17.6 * r * r));
+  let longest = 0;
+  let spell = 0;
+  for (const r of t.ratios) {
+    spell = r >= 1 - 1e-9 ? spell + 16.7 : 0;
+    longest = Math.max(longest, spell);
+  }
+  assert.ok(t.ratios.some((r) => r >= 1 - 1e-9), 'full scale is tried');
+  assert.ok(longest <= 2700, `full scale held ${(longest / 1000).toFixed(1)} s: undone at the end of its 2.5 s trial`);
+  assert.ok(g.ratio < 1 && g.ratio >= 0.9, `settles under the knee (${g.ratio.toFixed(2)})`);
+});
+
+test('governor: a kept probe followed by a step down within 5 s failed: its ratio becomes a ceiling and the next probe waits twice as long', () => {
+  const g = createGovernor();
+  g.reset(1);
+  run(g, 8, (r) => 45 * r * r);
+  const low = g.ratio;
+  // A quiet moment: the first probe up is kept.
+  let guard = 0;
+  while (!(g.ratio > low && !g.trial) && guard++ < 5000) g.update(0.014);
+  const probed = g.ratio;
+  assert.ok(probed > low, 'a probe was kept');
+  // The fight comes back at once: a step down 1.5 s later, inside the probe's settle window.
+  run(g, 4.5, (r) => 60 * r * r);
+  assert.ok(g.ratio < probed, 'stepped down');
+  assert.ok(Math.abs(g.ceiling - probed) < 1e-9, `the probed ratio ${probed.toFixed(3)} is a ceiling (${g.ceiling.toFixed(3)})`);
+  // Quiet again: the next probe waits the doubled 12 s, not 6.
+  const from = g.ratio;
+  let waited = 0;
+  while (g.ratio <= from + 1e-9 && waited < 30) {
+    g.update(0.014);
+    waited += 0.014;
+  }
+  assert.ok(waited >= 11, `next probe after ${waited.toFixed(1)} s`);
 });
 
 test('governor: after a fight it climbs back to full resolution even when the display never reads under 12 ms', () => {

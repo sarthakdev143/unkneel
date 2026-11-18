@@ -8,16 +8,29 @@
 // experiment that is kept only if it works:
 //
 //   down  after 1.5 s above 17 ms (the 60 fps target: on a 60 Hz display that is
-//         about one dropped frame in twenty), 10% (20% under 30 fps), never below 60% of the cap; kept only
-//         if the frames get at least 6% faster within 2.5 s, otherwise undone
-//         and no lower ratio is tried for 90 s;
-//   up    below the cap, a 10% step every few seconds; taken back if the frames
-//         get 8% slower and over budget, and the wait before the next one
-//         doubles (6 s .. 120 s) until the load clearly drops;
+//         about one dropped frame in twenty): 5% when only just over (18 ms or
+//         less), 10% above that, 20% under 30 fps; never below 60% of the cap.
+//         Kept if within 2.5 s the frames are on time, 6% faster, or rid of
+//         a quarter of their excess over a 60 Hz frame; otherwise undone and no lower
+//         ratio is tried for 90 s (doubling with every undone step, up to half
+//         an hour: a display slower than 60 Hz never gets faster).
+//   up    below the cap, a 10% probe every few seconds, kept only if the frames
+//         stay clearly within budget (16.9 ms, under the 17 ms that steps down:
+//         the band between them is the hysteresis), or cost nothing (over budget
+//         before and after alike: the limit is elsewhere). A probe undone, or
+//         followed by a step down within 5 s, failed: the wait before the next
+//         doubles (6 s .. 120 s) and its ratio becomes a ceiling.
+//   ceiling  the lowest ratio measured over budget. No probe reaches it while it
+//         holds: a probe halves the distance instead, and none is tried for a
+//         gain under 3%. It holds 5 minutes where the frames were only just over
+//         budget (a load at the knee stays at the knee; on a vsync display
+//         nothing else would show that it moved), else until the next probe is
+//         due twice over. A clearly lighter load clears it.
 //   free  after 5 s under 12 ms, 5% up without a trial.
 //
-// The result is the sharpest ratio that does not cost frames: full resolution
-// on a machine limited elsewhere, a dip only while heavy effects fill the screen.
+// The result is the sharpest ratio that does not cost frames, held still: full
+// resolution on a machine limited elsewhere, a dip only while heavy effects fill
+// the screen, a few changes where the full-scale cost sits at the budget.
 // When neither helps (at the floor, or a step down that bought nothing) the
 // governor is `stuck` and the engine's preset ladder (createPresetLadder) steps
 // the preset down. (The frame interval stays the signal for all of this: GPU
@@ -32,51 +45,103 @@ export const SCALE_FLOOR = 0.6;
 export const GOVERNOR_OVER_MS = 17;
 /** A smoothed frame at or under this is on time at 60 Hz: a step that gets there helped, however small its gain. */
 export const ON_TIME_MS = 17;
+/** A probe is kept only at or under this: clearly within the budget, so no step down follows it. */
+export const PROBE_KEEP_MS = 16.9;
 const OVER_MS = GOVERNOR_OVER_MS;
+/** Over budget by no more than this (smoothed): only just over, a frame dropped now and then. */
+const MARGINAL_MS = 18;
+/** A 60 Hz frame: what is left of a frame time above it is the excess a step down removes. */
+const FRAME_60_MS = 16.7;
 const OVER_SECONDS = 1.5;
 const UNDER_MS = 12;
 const UNDER_SECONDS = 5;
+const STEP_DOWN_FINE = 0.95;
 const STEP_DOWN = 0.9;
 const STEP_DOWN_FAST = 0.8;
 const STEP_UP = 1.05;
 const STEP_UP_PROBE = 1.1;
+/** A probe for less than this gain is not worth its two resizes. */
+const PROBE_MIN_GAIN = 1.03;
 /** A frame this long is a hitch (tab switch, shader compile, GC), not load: it is not counted. */
 const HITCH_MS = 250;
 const SMOOTHING_SECONDS = 0.5;
 const TRIAL_SECONDS = 2.5;
 /** A step down must make frames at least this much faster... */
 const DOWN_GAIN = 0.94;
-/** ...a step up is taken back when it makes them this much slower (and over budget). */
-const UP_COST = 1.08;
+/** ...or take away this share of their excess over a 60 Hz frame (on vsync a step's gain shows compressed). */
+const DOWN_EXCESS_SHARE = 0.25;
+/** A probe over budget is kept when it costs less than this: the pixels were free. */
+const UP_FREE = 1.02;
+/** A step down this soon after a kept probe means the probe failed after all. */
+const SETTLE_SECONDS = 5;
 const BLOCK_SECONDS = 90;
 const PROBE_FIRST_SECONDS = 6;
 const PROBE_MAX_SECONDS = 120;
+/** How long a ceiling found only just over budget holds. */
+const CEILING_MARGINAL_SECONDS = 300;
+const EPS_RATIO = 1e-9;
 
 export function createGovernor() {
   let cap = 1;
   let ratio = 1;
   let ema = 16.7;
   let above = 0;
+  /** The smoothed frame time when the current spell over budget began (a falling one is no steady load). */
+  let aboveFromMs = 0;
   let below = 0;
   let hold = 0;
   let probeWait = PROBE_FIRST_SECONDS;
   let probeIn = PROBE_FIRST_SECONDS;
-  /** Frame time after the last up-probe that cost frames: a clearly lighter load resets the back-off. */
-  let failMs = 0;
-  /** @type {{dir: 'down'|'up', from: number, frameMs: number, left: number}|null} */
+  /**
+   * After a probe failed: the frame time once the ratio has held still for a trial's length (the
+   * reference), and the seconds left until it is read. A load clearly lighter than that, at an
+   * unchanged ratio, resets the back-off and the ceiling (a step of the governor's own is no lighter load).
+   */
+  let fail = null;
+  let lastRatio = 1;
+  /** @type {{dir: 'down'|'up', from: number, to: number, frameMs: number, left: number, steadyMs: number}|null} */
   let trial = null;
+  /** A kept probe, still settling: a step down before it is over makes it a failure. */
+  let settle = null;
   /** No step below this ratio until `blockLeft` runs out (a step that did not help). */
   let blockRatio = 0;
   let blockLeft = 0;
+  /** No probe reaches this ratio until `ceilingLeft` runs out (0: none). */
+  let ceiling = 0;
+  let ceilingLeft = 0;
 
   const floor = () => Math.min(cap, Math.max(PIXEL_RATIO_MIN, cap * SCALE_FLOOR));
 
   function startOver() {
     above = below = 0;
     trial = null;
+    settle = null;
     probeWait = PROBE_FIRST_SECONDS;
     probeIn = PROBE_FIRST_SECONDS;
-    failMs = 0;
+    fail = null;
+    ceiling = ceilingLeft = 0;
+  }
+
+  /** `r` measured over budget: no probe reaches it for a while (longer when only just over). */
+  function setCeiling(r, frameMs) {
+    const holdFor = frameMs <= MARGINAL_MS ? CEILING_MARGINAL_SECONDS : 2 * probeWait;
+    if (ceilingLeft > 0 && ceiling > 0 && ceiling < r - EPS_RATIO) return;
+    ceiling = r;
+    ceilingLeft = Math.max(ceilingLeft, holdFor);
+  }
+
+  /** A probe that cost frames (undone, or followed by a step down while settling). */
+  function probeFailed(r, frameMs) {
+    fail = { armIn: TRIAL_SECONDS, ms: 0 };
+    probeWait = Math.min(PROBE_MAX_SECONDS, probeWait * 2);
+    setCeiling(r, frameMs);
+  }
+
+  /** Where the next probe goes: 10% up, or halfway to a ceiling that holds; 0 when not worth it. */
+  function probeTarget() {
+    let to = Math.min(cap, ratio * STEP_UP_PROBE);
+    if (ceilingLeft > 0 && to > ceiling * 0.97) to = Math.min(to, Math.sqrt(ratio * ceiling));
+    return to >= ratio * PROBE_MIN_GAIN - EPS_RATIO ? to : 0;
   }
 
   return {
@@ -91,9 +156,13 @@ export function createGovernor() {
     get trial() {
       return trial ? trial.dir : null;
     },
+    /** The ratio no probe reaches for now (0: none; diagnostics). */
+    get ceiling() {
+      return ceilingLeft > 0 ? ceiling : 0;
+    },
     /** At the lowest ratio it may use: only a cheaper preset can help now. */
     get atFloor() {
-      return ratio <= floor() + 1e-9;
+      return ratio <= floor() + EPS_RATIO;
     },
     /**
      * Over budget with nothing left to try: at the floor, or a step down from here just failed to
@@ -101,7 +170,7 @@ export function createGovernor() {
      */
     get stuck() {
       if (trial || !(ema > OVER_MS)) return false;
-      return ratio <= floor() + 1e-9 || (blockLeft > 0 && ratio <= blockRatio + 1e-9);
+      return ratio <= floor() + EPS_RATIO || (blockLeft > 0 && ratio <= blockRatio + EPS_RATIO);
     },
     /** Start over at the cap (preset change, auto switched on). */
     reset(maxRatio) {
@@ -138,48 +207,87 @@ export function createGovernor() {
         blockLeft -= dt;
         if (blockLeft <= 0) blockRatio = 0;
       }
+      if (ceilingLeft > 0) ceilingLeft -= dt;
+      if (settle) {
+        settle.left -= dt;
+        if (settle.left <= 0) settle = null;
+      }
 
       if (trial) {
         // Its frames are the evidence; nothing else moves until it is judged.
         trial.left -= dt;
         if (trial.left <= 0) {
-          if (trial.dir === 'down') {
-            if (ema > trial.frameMs * DOWN_GAIN && ema > ON_TIME_MS) {
-              // Fewer pixels did not buy frames: the limit is elsewhere.
-              ratio = trial.from;
-              blockRatio = trial.from;
-              blockLeft = BLOCK_SECONDS;
-            }
-          } else if (ema > trial.frameMs * UP_COST && ema > OVER_MS) {
-            // The extra pixels cost frames: back down, and wait longer before the next try.
-            ratio = trial.from;
-            failMs = ema;
-            probeWait = Math.min(PROBE_MAX_SECONDS, probeWait * 2);
-          } else {
-            probeWait = PROBE_FIRST_SECONDS;
-          }
+          const t = trial;
           trial = null;
           above = below = 0;
+          if (t.dir === 'down') {
+            const excess = t.frameMs - FRAME_60_MS;
+            const helped = ema <= ON_TIME_MS || ema <= t.frameMs * DOWN_GAIN || (excess > 0 && ema <= t.frameMs - DOWN_EXCESS_SHARE * excess);
+            if (!helped) {
+              // Fewer pixels did not buy frames: the limit is elsewhere.
+              ratio = t.from;
+              blockRatio = t.from;
+              blockLeft = BLOCK_SECONDS;
+            } else if (t.frameMs <= MARGINAL_MS && t.steadyMs <= t.frameMs + 0.25) {
+              // A steady load only just over budget at `from`: it stays over there; do not probe back to it soon.
+              setCeiling(t.from, t.frameMs);
+            }
+          } else if (ema <= PROBE_KEEP_MS) {
+            // Clearly within budget at the higher ratio: kept, and watched for a while.
+            probeWait = PROBE_FIRST_SECONDS;
+            settle = { ratio: t.to, left: SETTLE_SECONDS };
+          } else if (t.frameMs > OVER_MS && ema <= t.frameMs * UP_FREE) {
+            // Over budget before and after alike: the pixels are free, and fewer would not help either.
+            probeWait = PROBE_FIRST_SECONDS;
+            blockRatio = Math.max(blockRatio, t.to);
+            blockLeft = Math.max(blockLeft, BLOCK_SECONDS);
+          } else {
+            // The extra pixels cost frames: back down, and wait longer before the next try.
+            ratio = t.from;
+            probeFailed(t.to, ema);
+          }
           probeIn = probeWait;
         }
         return ratio !== before;
       }
 
-      above = ema > OVER_MS ? above + dt : 0;
+      if (ema > OVER_MS) {
+        if (above === 0) aboveFromMs = ema;
+        above += dt;
+      } else {
+        above = 0;
+      }
       below = ema < UNDER_MS ? below + dt : 0;
       // A clearly lighter load (the fight is over): the next probe need not wait out the back-off.
-      if (failMs > 0 && ema < failMs * 0.8) {
-        failMs = 0;
+      if (fail) {
+        if (ratio !== lastRatio) {
+          fail.armIn = TRIAL_SECONDS;
+          fail.ms = 0;
+        } else if (fail.armIn > 0) {
+          fail.armIn -= dt;
+          if (fail.armIn <= 0) fail.ms = ema;
+        }
+      }
+      lastRatio = ratio;
+      if (fail && fail.ms > 0 && ema < fail.ms * 0.8) {
+        fail = null;
         probeWait = PROBE_FIRST_SECONDS;
         probeIn = Math.min(probeIn, PROBE_FIRST_SECONDS);
+        ceiling = ceilingLeft = 0;
       }
 
-      if (above >= OVER_SECONDS && ratio > Math.max(floor(), blockRatio) + 1e-9) {
-        // Far over budget (under 30 fps): bigger steps, so a weak GPU reaches a
-        // playable ratio in a few seconds instead of ten.
+      if (above >= OVER_SECONDS && ratio > Math.max(floor(), blockRatio) + EPS_RATIO) {
+        if (settle) {
+          // The probe this ratio came from did not hold after all.
+          probeFailed(settle.ratio, ema);
+          settle = null;
+        }
+        // Only just over: a small step. Far over budget (under 30 fps): bigger steps, so a weak GPU
+        // reaches a playable ratio in a few seconds instead of ten.
         const from = ratio;
-        ratio = Math.max(floor(), blockRatio, ratio * (ema > 33 ? STEP_DOWN_FAST : STEP_DOWN));
-        trial = { dir: 'down', from, frameMs: ema, left: TRIAL_SECONDS };
+        const step = ema > 33 ? STEP_DOWN_FAST : ema > MARGINAL_MS ? STEP_DOWN : STEP_DOWN_FINE;
+        ratio = Math.max(floor(), blockRatio, ratio * step);
+        trial = { dir: 'down', from, to: ratio, frameMs: ema, left: TRIAL_SECONDS, steadyMs: aboveFromMs };
         above = below = 0;
       } else if (below >= UNDER_SECONDS && ratio < cap) {
         ratio = Math.min(cap, ratio * STEP_UP);
@@ -187,9 +295,14 @@ export function createGovernor() {
       } else if (ratio < cap) {
         probeIn -= dt;
         if (probeIn <= 0) {
-          const from = ratio;
-          ratio = Math.min(cap, ratio * STEP_UP_PROBE);
-          trial = { dir: 'up', from, frameMs: ema, left: TRIAL_SECONDS };
+          const to = probeTarget();
+          if (to > 0) {
+            const from = ratio;
+            ratio = to;
+            trial = { dir: 'up', from, to, frameMs: ema, left: TRIAL_SECONDS, steadyMs: ema };
+          } else {
+            probeIn = probeWait;
+          }
         }
       }
       return ratio !== before;

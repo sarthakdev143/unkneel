@@ -4370,11 +4370,20 @@ setWorldVisible(visible: boolean)
 `QualityParams` per preset (`engine` exports `QUALITY`; `auto` picks one from the GPU string —
 software renderers, unknown GPUs and weak integrated ones → `low`, strong integrated → `medium`,
 discrete → `high` — then holds 60 fps (`render/governor.js`): the pixel ratio scales between
-`SCALE_FLOOR` (0.6) × its cap (never under 0.5) and `pixelRatioMax`, down 10% (20% under 30 fps)
-after 1.5 s with the smoothed frame time above `GOVERNOR_OVER_MS` (17 ms), each step kept only if it
-makes frames at least 6% faster or on time (`ON_TIME_MS`, 17 ms: on a 60 Hz display the last step
-to 60 fps gains only about 5%; else undone and no lower ratio for 90 s), up by probes that are
-taken back when they cost frames, and 5% up after 5 s under 12 ms. When the scale cannot help (at
+`SCALE_FLOOR` (0.6) × its cap (never under 0.5) and `pixelRatioMax`. Down after 1.5 s with the
+smoothed frame time above `GOVERNOR_OVER_MS` (17 ms): 5% when only just over (18 ms or less), 10%
+above that, 20% under 30 fps; each step kept only if within 2.5 s the frames are on time
+(`ON_TIME_MS`, 17 ms), at least 6% faster, or rid of a quarter of their excess over 16.7 ms (on a
+vsync display a step's gain shows compressed); else undone and no lower ratio for 90 s. Up by 10%
+probes, kept only at or under `PROBE_KEEP_MS` (16.9 ms: the band up to 17 ms is the hysteresis, so
+no step down follows a kept probe), or when the frames were over budget before and cost no more
+(the limit is elsewhere: no lower ratio is tried either). A probe undone, or followed by a step down
+within 5 s, failed: the wait before the next doubles (6 s to 120 s) and its ratio becomes a ceiling,
+which no probe reaches while it holds (a probe halves the distance instead, and none is tried for a
+gain under 3%): 300 s where the frames there were only just over budget (a kept step down from a
+steady load only just over sets one too), else two probe waits; a load 20% lighter at an unchanged
+ratio clears it. 5% up after 5 s under 12 ms. On a 60 Hz display a full-scale cost of 17 to 20 ms
+settles in at most two changes and stays. When the scale cannot help (at
 its floor, or a step down bought nothing: `governor.stuck`) the preset ladder (`createPresetLadder`)
 steps the preset down after 3 s, as an experiment: 6 s later it is kept only if frames got at least
 6% faster or on time, else undone and no step down for 300 s, doubling after each further undone
