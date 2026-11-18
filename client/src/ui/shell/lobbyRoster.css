@@ -292,7 +292,8 @@
   color: var(--bl-color-good);
 }
 .sh-roster .bl-btn.sh-roster__kick {
-  width: calc(20 * var(--u));
+  /* The width of its column: a wider button would push the list 2 px past its edge. */
+  width: calc(18 * var(--u));
   height: calc(20 * var(--u));
   box-shadow: none;
   color: var(--bl-color-text-faint);
