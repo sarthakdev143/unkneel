@@ -289,7 +289,7 @@ test('with the knife out the HUD runs 120 frames without an error and shows no a
   const s = h.game.state;
   const primary = WEAPONS[DEFAULT_LOADOUT.primary];
   const secondary = WEAPONS[DEFAULT_LOADOUT.secondary];
-  const hints = () => h.el('hud-hints').querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
+  const hints = () => h.root.querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
   // A low magazine on the primary: the knife must not inherit its warnings.
   s.ammo[0] = 2;
   h.frames(2);
@@ -768,7 +768,7 @@ test('status line: waiting, announcements, sweeps; pre-round splash and countdow
 
 test('hints: one line at a time by priority', opts, () => {
   const h = harness();
-  const active = () => h.el('hud-hints').querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
+  const active = () => h.root.querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
   assert.deepEqual(active(), []);
   const s = h.game.state;
   const mag = WEAPONS[DEFAULT_LOADOUT.primary].magSize;
@@ -1398,6 +1398,85 @@ test('the shrinking header columns belong to Gun Game only', () => {
   assert.match(gun, /grid-template-columns:\s*minmax\(\s*0\s*,\s*1fr\s*\)\s*max-content\s*minmax\(\s*0\s*,\s*1fr\s*\)/);
   const clock = body('.hud-score__clock');
   assert.doesNotMatch(clock, /width:\s*max-content/, 'the clock width from main is unchanged outside Gun Game');
+});
+
+/** Walk up from the first node of `cls` and say whether an ancestor has `ancestor`. */
+function inside(h, cls, ancestor) {
+  let n = h.el(cls);
+  while (n) {
+    if (n.classList?.contains(ancestor)) return true;
+    n = n.parentElement;
+  }
+  return false;
+}
+
+test('low ammo and no ammo sit on the ammo block, above the counter', opts, () => {
+  const h = harness();
+  const s = h.game.state;
+  const mag = WEAPONS[DEFAULT_LOADOUT.primary].magSize;
+  s.ammo[0] = Math.ceil(mag * 0.25);
+  s.reserve[0] = 90;
+  h.frames(1);
+  assert.equal(h.has('hud-hint--low', 'is-active'), true);
+  assert.equal(inside(h, 'hud-hint--low', 'hud-weapon'), true, 'LOW AMMO is anchored to the ammo block');
+  assert.equal(inside(h, 'hud-hint--low', 'hud-hints'), false, 'LOW AMMO does not float under the crosshair');
+  const seen = [];
+  const walk = (n) => {
+    if (!n || n.nodeType !== 1) return;
+    if (n.classList.contains('hud-hint--low')) seen.push('low');
+    if (n.classList.contains('hud-weapon__ammo')) seen.push('ammo');
+    for (const c of n.children) walk(c);
+  };
+  walk(h.el('hud-weapon'));
+  assert.deepEqual(seen, ['low', 'ammo'], 'the cap is above the magazine numerals');
+
+  s.ammo[0] = 0;
+  s.reserve[0] = 0;
+  h.frames(1);
+  assert.equal(h.has('hud-hint--empty', 'is-active'), true);
+  assert.equal(h.has('hud-hint--low', 'is-active'), false);
+  assert.equal(inside(h, 'hud-hint--empty', 'hud-weapon'), true, 'NO AMMO is anchored to the ammo block');
+  assert.equal(inside(h, 'hud-hint--empty', 'hud-hints'), false);
+  assert.match(h.text('hud-hint--empty'), /No ammo/);
+  assert.match(h.text('hud-hint--empty'), /Swap weapon/);
+  // Reload stays under the crosshair: it is not a label of the counter.
+  s.reserve[0] = 90;
+  h.frames(1);
+  assert.equal(h.has('hud-hint--reload', 'is-active'), true);
+  assert.equal(inside(h, 'hud-hint--reload', 'hud-hints'), true);
+  h.ok();
+});
+
+test('NO AMMO uses the warning colour', () => {
+  const css = readFileSync(new URL('../client/src/ui/hud/hudCombat.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.hud-hint--empty \.hud-hint__text \{[^}]*\}/);
+  assert.ok(rule, 'the no-ammo words have a colour rule');
+  assert.match(rule[0], /var\(--bl-color-warn\)/);
+  assert.doesNotMatch(rule[0], /var\(--bl-color-danger\)/);
+});
+
+test('compass ticks stay bright on a pale sky, and the zone label carries a 1px shadow', () => {
+  const js = readFileSync(new URL('../client/src/ui/hud/compass.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(js, /rgba\(242, 243, 245, 0\.6\)/, 'minor ticks are not a washed 0.6 grey');
+  assert.match(js, /shadowBlur = (?:1\b|Math\.max\(1,)/, 'the tape shadow is a soft 1px, not a wide blur');
+  const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
+  const zone = css.match(/\.hud-map__zone \{[^}]*\}/);
+  assert.ok(zone, '.hud-map__zone has a rule');
+  assert.match(zone[0], /text-shadow:\s*0 1px 1px/, 'a soft 1px shadow holds the callout on a bright sky');
+  assert.match(zone[0], /#eceff3|rgba\(236,\s*239,\s*243/);
+});
+
+test('the minimap dial is a constant dark translucent disc with a hairline rim', () => {
+  const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
+  const dial = css.match(/\.hud-map__dial \{[^}]*\}/);
+  assert.ok(dial, '.hud-map__dial has a rule');
+  const bg = dial[0].match(/background:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)/);
+  assert.ok(bg, dial[0]);
+  assert.ok(Number(bg[1]) <= 12 && Number(bg[2]) <= 14 && Number(bg[3]) <= 16, 'the disc is dark');
+  assert.ok(Number(bg[4]) >= 0.78 && Number(bg[4]) < 1, `translucent and dark enough to stay put, got ${bg[4]}`);
+  assert.match(dial[0], /box-shadow:[^;]*0 0 0 1px/);
+  assert.doesNotMatch(dial[0], /0 4px 18px/, 'no large drop shadow on the dial');
+  assert.doesNotMatch(dial[0], /backdrop-filter/);
 });
 
 test('gun game marks its header, and TDM and FFA do not', opts, () => {

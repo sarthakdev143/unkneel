@@ -185,7 +185,7 @@
   color: var(--bl-color-accent);
 }
 .hud-hint--empty .hud-hint__text {
-  color: var(--bl-color-danger);
+  color: var(--bl-color-warn);
 }
 .hud-hint--low {
   color: var(--bl-color-warn);

@@ -27,6 +27,8 @@ function loadFonts() {
 
 async function main() {
   const app = createApp();
+  // The splash's first step: the fonts and sheets this file awaits (the app reports the rest).
+  app.bootStep('Loading interface', 0);
   const report = (path) => (err) => app.ctx.debug.reportError(`styles:${path}`, err);
   // The uishell sheets are optional at boot: a missing file leaves unstyled
   // components, never a blank page. (A glob, because a literal import of a
@@ -44,6 +46,6 @@ async function main() {
 
 main().catch((err) => {
   console.error('[boot] fatal', err);
-  const note = document.getElementById('boot-note');
+  const note = document.getElementById('boot-stage');
   if (note) note.textContent = 'Could not start. Reload the page.';
 });

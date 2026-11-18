@@ -105,6 +105,26 @@
   height: var(--sh-row-h);
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
 }
+/* Your own row and the host's: the name never ellipsizes. The level column is gone (the tag
+   dropped in the markup). The name track is the callsign itself; the kit track is whatever
+   is left and shrinks first, so its right edge stays flush with every other row's. */
+.sh-roster__row--self,
+.sh-roster__row--host {
+  grid-template-columns:
+    calc(2 * var(--u)) max-content minmax(0, 1fr)
+    calc(52 * var(--u)) calc(14 * var(--u)) calc(18 * var(--u));
+}
+.sh-roster__row--self .sh-roster__name,
+.sh-roster__row--host .sh-roster__name {
+  min-width: max-content;
+}
+.sh-roster__row--self .sh-roster__nametext,
+.sh-roster__row--host .sh-roster__nametext {
+  overflow: visible;
+  flex: none;
+  min-width: max-content;
+  text-overflow: clip;
+}
 .sh-roster__row--self {
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.02) 70%, transparent);
 }
@@ -214,6 +234,7 @@
   font-weight: var(--bl-weight-medium);
   font-size: calc(10.5 * var(--u));
   letter-spacing: 0.07em;
+  text-align: right;
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;

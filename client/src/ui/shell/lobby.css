@@ -18,7 +18,7 @@
     'chat . go'
     'foot foot foot';
   column-gap: var(--bl-space-7);
-  padding: clamp(calc(20 * var(--u)), 5.5vh, calc(52 * var(--u))) clamp(calc(32 * var(--u)), 5vw, calc(80 * var(--u))) 0;
+  padding: clamp(calc(18 * var(--u)), 4.6vh, calc(52 * var(--u))) clamp(calc(32 * var(--u)), 5vw, calc(80 * var(--u))) 0;
   overflow: hidden;
 }
 .sh-lobby > :not(.sh-lobby__backdrop) {
@@ -43,13 +43,14 @@
   pointer-events: none;
 }
 /* Where the type sits the art is shaded: a fall-off from the left for the title and the setup,
-   one from the right for the teams, a band along the foot, a lighter one along the top. */
+   a deep one from the right so the roster reads over the plate's bright smoke, a band along the
+   foot, a lighter one along the top. */
 .sh-lobby__shade {
   position: absolute;
   inset: 0;
   background:
     linear-gradient(90deg, rgba(4, 6, 9, 0.88) 0%, rgba(4, 6, 9, 0.66) 26%, rgba(4, 6, 9, 0.18) 46%, transparent 58%),
-    linear-gradient(270deg, rgba(4, 6, 9, 0.86) 0%, rgba(4, 6, 9, 0.7) 30vw, rgba(4, 6, 9, 0.36) 41vw, transparent 52vw),
+    linear-gradient(270deg, rgba(4, 6, 9, 0.92) 0%, rgba(4, 6, 9, 0.8) 22vw, rgba(4, 6, 9, 0.5) 36vw, transparent 50vw),
     linear-gradient(0deg, rgba(4, 6, 9, 0.9) 0%, rgba(4, 6, 9, 0.4) calc(150 * var(--u)), transparent calc(280 * var(--u))),
     linear-gradient(180deg, rgba(4, 6, 9, 0.55) 0%, transparent calc(180 * var(--u))),
     radial-gradient(120% 90% at 55% 45%, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
@@ -153,21 +154,16 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
-/* The mode in a sentence: only where the window has the height for it. */
+/* The mode in a sentence, under the mode control: always shown, hosts and non-hosts alike
+   (the setup rows compress on short windows so it keeps its place at 647 px of height). */
 .sh-lobby__brief {
-  display: none;
-  max-width: calc(440 * var(--u));
-  margin: calc(14 * var(--u)) 0 0;
-  padding-left: calc(14 * var(--u));
-  border-left: var(--bl-rule) solid var(--bl-color-accent);
+  flex: none;
+  margin: 0;
+  padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(10 * var(--u)) calc(20 * var(--u));
+  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: 1.5;
-}
-@media (min-height: 860px) {
-  .sh-lobby__brief {
-    display: block;
-  }
+  font-size: calc(12.5 * var(--u));
+  line-height: 1.45;
 }
 
 /* --------------------------------------------------------------- setup -- */
@@ -176,7 +172,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  margin-top: clamp(calc(14 * var(--u)), 3.4vh, calc(44 * var(--u)));
+  margin-top: clamp(calc(10 * var(--u)), 2.4vh, calc(44 * var(--u)));
 }
 .sh-lobby__setuphead {
   display: flex;
@@ -215,7 +211,7 @@
 }
 /* A setting row: the label, a dotted leader, the value or control on the right. */
 .sh-lobby .sh-field {
-  --sh-row-h: clamp(calc(30 * var(--u)), 4.8vh, calc(46 * var(--u)));
+  --sh-row-h: clamp(calc(28 * var(--u)), 4.2vh, calc(46 * var(--u)));
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(calc(14 * var(--u)), 1fr) auto;
@@ -318,6 +314,11 @@
   width: max-content;
   min-width: 100%;
   max-width: calc(360 * var(--u));
+}
+/* The map's plate in the row: smaller than the list's, the row's own height. */
+.sh-lobby .sh-field .bl-select__thumb {
+  width: calc(34 * var(--u));
+  height: calc(20 * var(--u));
 }
 /* Read-only: only the value, in the row's own type, no choices and no underline. */
 .sh-lobby__setup.is-readonly .bl-seg__opt:not([aria-checked='true']) {
@@ -477,6 +478,46 @@
   mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.25), #000 60%);
   user-select: text;
   -webkit-user-select: text;
+}
+/* A short window: the chat keeps two lines and the whole setup compresses, so the mode
+   explainer and every setting row (loadout included) keep their place at 591 px of height. */
+@media (max-height: 760px) {
+  .sh-lobby {
+    padding-top: clamp(calc(16 * var(--u)), 4vh, calc(40 * var(--u)));
+  }
+  .sh-lobby .sh-field {
+    --sh-row-h: clamp(calc(26 * var(--u)), 4.2vh, calc(40 * var(--u)));
+  }
+  .sh-lobby__brief {
+    padding: calc(6 * var(--u)) calc(10 * var(--u)) calc(8 * var(--u)) calc(20 * var(--u));
+    line-height: 1.4;
+  }
+  .sh-lobby__room {
+    height: calc(30 * var(--u));
+  }
+  .sh-lobby__mode,
+  .sh-lobby__terms {
+    margin-top: calc(10 * var(--u));
+  }
+  .sh-lobby__setup {
+    margin-top: calc(8 * var(--u));
+  }
+  .sh-lobby__setuphead {
+    padding-bottom: calc(8 * var(--u));
+  }
+  .sh-lobby__chat {
+    margin-top: calc(10 * var(--u));
+    padding-bottom: calc(12 * var(--u));
+  }
+  .sh-lobby .sh-chat__log {
+    height: calc(2 * 1.5 * 12.5 * var(--u));
+  }
+  .sh-lobby .sh-chat__empty {
+    padding-top: calc(1.5 * 12.5 * var(--u));
+  }
+  .sh-lobby__foot {
+    padding: calc(10 * var(--u)) 0 calc(14 * var(--u));
+  }
 }
 .sh-lobby .sh-chat__log::-webkit-scrollbar {
   display: none;
@@ -653,7 +694,7 @@
   gap: calc(22 * var(--u));
 }
 
-/* A narrow window: the middle column goes first, then the setup loses the brief. */
+/* A narrow window: the key hints go, and the columns sit closer. The mode explainer stays. */
 @media (max-width: 1100px) {
   .sh-lobby {
     column-gap: var(--bl-space-5);

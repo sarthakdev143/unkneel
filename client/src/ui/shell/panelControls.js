@@ -36,8 +36,9 @@ export function createControlsPanel(ctx, shell) {
     name: 'controls',
     kicker: 'Settings',
     title: 'Controls',
-    sub: 'Click a key to change it, then press the new key, mouse button or wheel (Backspace clears it). Hover a key and press × to remove it.',
+    sub: 'Click a key to change it, then press the new key, mouse button or wheel. × clears a key. Backspace clears it while you are choosing a new one.',
     page: true,
+    scroll: true,
     body: [columns, status],
     foot: [reset, done],
     onClose: () => shell.closePanel(true),
@@ -146,9 +147,11 @@ export function createControlsPanel(ctx, shell) {
     // The wheel caps are short here: four columns leave little width (the title and the capture keep the full label).
     const shown = code === 'WheelUp' ? 'Wheel ▲' : code === 'WheelDown' ? 'Wheel ▼' : text;
     if (!row.rebindable) return h('span.bl-kbd.sh-keys__fixed', { text: row.keys[index] || '' });
+    const affordance = code ? `Change ${row.label} (${text})` : index === 1 ? 'Add a second key' : `Add a key for ${row.label}`;
     const el = h(`button.sh-keys__slot${code ? '' : '.is-empty'}`, {
       type: 'button',
-      title: code ? `Change ${row.label} (${text})` : `Add a key for ${row.label}`,
+      title: affordance,
+      'aria-label': affordance,
       text: shown,
       data: { sound: 'click' },
     });
