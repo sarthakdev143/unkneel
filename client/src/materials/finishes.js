@@ -9,7 +9,7 @@ import { createJob } from './scheduler.js';
 import { makeDataTexture, textureBytes } from './library.js';
 import { FINISH_PACKS } from './finishPacks.js';
 import { LibraryMaterial } from './shader.js';
-import { camoLook } from './camo.js';
+import { camoLook, camoBake } from './camo.js';
 
 /** The mean of a pack's relative roughness channel; `roughness` is divided by it so the average comes out as specified. */
 const ROUGH_MEAN = 0.8;
@@ -200,6 +200,9 @@ export function createFinishStore(env) {
       // A camo's look; a premium metal one also puts on its own polished, clean surface.
       const look = typeof opts.camo === 'string' ? camoLook(opts.camo) : null;
       const camo = look && look.kind > 0 ? look : null;
+      // Low samples the baked pattern. The flag lives on the shared features object so a preset
+      // change can flip every user of this material, clones included.
+      const camoLite = !!(camo && env.camoLite?.());
       const metal = camo?.surface || null;
       const wearAmount = metal ? metal.wear : Math.max(0, Math.min(1, opts.wear ?? 0.3)) * (f.wearScale ?? 1);
       const w = f.wear;
@@ -218,12 +221,13 @@ export function createFinishStore(env) {
           metalness: metal ? metal.metalness : f.metal,
           normalScale: new THREE.Vector2(f.normal, f.normal),
         },
-        { kind: 'finish', triplanar: true, sway, ...(camo ? { camo: camo.kind } : {}) },
+        { kind: 'finish', triplanar: true, sway, ...(camo ? { camo: camo.kind, ...(camoLite ? { camoLite: true } : {}) } : {}) },
         {
           blDetail: { value: new THREE.Vector4(1 / f.tile, f.tone, f.cavity, 0) },
           blWear: { value: new THREE.Vector4(wearAmount, 0, Math.min(1, (metal ? metal.wearRough : w.rough) / ROUGH_MEAN), metal ? 1 : w.metal) },
           blWearColor: { value: wearColor },
           ...(camo ? camo.uniforms : {}),
+          ...(camoLite ? { blCamoMap: { value: camoBake(camo.pattern) } } : {}),
           ...swayUniforms,
         },
       );
