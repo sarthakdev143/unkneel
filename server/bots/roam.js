@@ -18,6 +18,7 @@ import { NODE } from './nav/grid.js';
 import { bestLead } from './team.js';
 import { ALERT } from './senses.js';
 import { seekCover, pumpCover } from './cover.js';
+import { skipTag } from './tags.js';
 import {
   ERRAND, COVER, dist2, spawnCentre, sampleNear, releaseTraffic, claimTraffic, endErrand, setErrand, requestRoute, startHunt,
   vantageFree, vantageWeight, takeVantage,
@@ -384,6 +385,7 @@ export function roam(bot, me, now, dt) {
   if (state === ROUTE.FAILED) {
     bot.stats.pathFails++;
     if (bot.errand === ERRAND.HUNT) bot.huntGaveUpAt = now;
+    if (bot.errand === ERRAND.TAG) skipTag(bot, bot.tagId);
     endErrand(bot);
     // No way from here to anywhere (standing on something the grid has no way off): shove off it.
     if (route.lastFail === FAIL.UNREACHABLE || route.lastFail === FAIL.NO_START) {
@@ -397,6 +399,7 @@ export function roam(bot, me, now, dt) {
     if (now - bot.requestAt > 250 || state === ROUTE.PLANNING) {
       if (bot.requestFails > 6) {
         bot.stats.pathFails++;
+        if (bot.errand === ERRAND.TAG) skipTag(bot, bot.tagId);
         endErrand(bot);
       } else requestRoute(bot, me, now);
     }

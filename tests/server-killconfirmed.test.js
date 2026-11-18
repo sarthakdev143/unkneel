@@ -15,6 +15,9 @@ import { modeBrief, modeName, rosterGroups, rulesLine } from '../client/src/ui/s
 import * as bots from '../server/bots/index.js';
 import { ERRAND, COVER } from '../server/bots/errands.js';
 import { buildNavNow } from '../server/bots/nav/cache.js';
+import { NODE } from '../server/bots/nav/grid.js';
+import { ROUTE } from '../server/bots/nav/route.js';
+import { JOB } from '../server/bots/nav/planner.js';
 
 before(async () => {
   await initMaps({ build: true });
@@ -416,6 +419,7 @@ test('a death in mid-air drops the dog tag on the floor below', () => {
   const floor = hit.y;
   assert.ok(Math.abs(floor - y) < 1.5, `the floor under a raised body is the ground they stood on (${floor}, feet ${y})`);
   plant(victim, x, y + 6, z);
+  victim.state.onGround = false;
   kill(h.match, killer, victim);
   const tag = tagList(h.match)[0];
   assert.ok(Math.abs(tag.y - (floor + TAG_LIFT)) < 0.05, `tag at ${tag.y}, want the floor ${floor} plus ${TAG_LIFT}`);
@@ -575,6 +579,160 @@ test('a bot does not leave cover, a hunt, or a wound for a dog tag', () => {
   hurt.h.tick();
   assert.notEqual(hurt.brain.errand, ERRAND.TAG, 'a hurt bot does not set off for a tag');
 });
+
+/** A standable main-component node about `want` metres from (x, z), or -1. */
+function mainNodeNear(grid, x, z, want) {
+  let best = -1;
+  let bestD = Infinity;
+  for (let q = 0; q < grid.flags.length; q++) {
+    const f = grid.flags[q];
+    if ((f & NODE.MAIN) === 0 || (f & NODE.STAND) === 0) continue;
+    const d = Math.hypot(grid.nodeX(q) - x, grid.nodeZ(q) - z);
+    if (d > 5 && d < 9 && Math.abs(d - want) < bestD) {
+      bestD = Math.abs(d - want);
+      best = q;
+    }
+  }
+  return best;
+}
+
+test('a bot does not loop on a Drydock tag left on a ledge it cannot climb', () => {
+  const h = start({ humans: 2, bots, settings: { botCount: 1, mapId: 'drydock', timeLimit: 20 } });
+  buildNavNow(h.match.world, h.match.mapDef);
+  let bot = null;
+  for (const p of h.match.players.values()) if (p.room.isBot) bot = p;
+  assert.ok(bot, 'the match has a bot');
+  const brain = bot.brain.bot;
+  const grid = brain.grid;
+  const ledgeX = 1.21;
+  const ledgeY = 1.1;
+  const ledgeZ = -36.13;
+  const node = grid.nodeAt(ledgeX, ledgeY + TAG_LIFT, ledgeZ, 1.6, 6, true);
+  assert.ok(node >= 0 && (grid.flags[node] & NODE.MAIN) === 0, 'the 1.10 m Drydock ledge is a node a bot cannot reach');
+  const spot = mainNodeNear(grid, ledgeX, ledgeZ, 6);
+  assert.ok(spot >= 0, 'a bot can stand about 6 m from that ledge');
+
+  const human = h.player(h.clients[0]);
+  const other = h.player(h.clients[1]);
+  plant(human, 40, human.state.y, 40);
+  kill(h.match, other, human);
+  const tag = tagList(h.match)[0];
+  tag.x = ledgeX;
+  tag.y = ledgeY + TAG_LIFT;
+  tag.z = ledgeZ;
+  tag.team = bot.state.team === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA;
+  human.state.alive = false;
+  human.respawnAt = h.match.time + 600000;
+  other.state.alive = false;
+  other.respawnAt = h.match.time + 600000;
+
+  const s = bot.state;
+  s.x = grid.nodeX(spot);
+  s.y = grid.nodeY[spot];
+  s.z = grid.nodeZ(spot);
+  s.vx = 0;
+  s.vy = 0;
+  s.vz = 0;
+  s.health = HEALTH_MAX;
+  brain.coverWhy = COVER.NONE;
+  brain.cover.why = COVER.NONE;
+  brain.senses.hurtAt = h.match.time - 20000;
+
+  let tagTicks = 0;
+  for (let i = 0; i < 240; i++) {
+    h.tick();
+    if (brain.errand === ERRAND.TAG) tagTicks++;
+  }
+  assert.ok(brain.skippedTags && brain.skippedTags.includes(tag.id), 'a tag off the walkable ground is skipped');
+  assert.equal(tagTicks, 0, `the bot spent ${tagTicks} ticks on a ledge it cannot climb`);
+  assert.equal(tagList(h.match).some((t) => t.id === tag.id), true, 'the bot never collects that tag');
+});
+
+test('a bot does not retry a dog tag whose route failed', () => {
+  const { h, tag, brain } = quietBot();
+  let started = false;
+  for (let i = 0; i < 30 && !started; i++) {
+    h.tick();
+    started = brain.errand === ERRAND.TAG && brain.tagId === tag.id;
+  }
+  assert.equal(started, true, 'the bot sets out for the nearby tag');
+  const route = brain.route;
+  route.entry.planner.cancel(route.next);
+  route.next.state = JOB.IDLE;
+  route.state = ROUTE.FAILED;
+  h.tick();
+  assert.ok(brain.skippedTags && brain.skippedTags.includes(tag.id), 'a failed route retires that tag');
+  let again = 0;
+  for (let i = 0; i < 90; i++) {
+    h.tick();
+    if (brain.errand === ERRAND.TAG && brain.tagId === tag.id) again++;
+  }
+  assert.equal(again, 0, 'the bot does not take the same tag up again');
+});
+
+test('a full-health bot that once took hurt cover still collects a nearby enemy tag', () => {
+  const { h, bot, tag, brain } = quietBot();
+  brain.coverWhy = COVER.HURT;
+  brain.cover.why = COVER.HURT;
+  brain.cover.active = false;
+  brain.errand = ERRAND.NONE;
+  brain.holding = false;
+  bot.state.health = HEALTH_MAX;
+  brain.senses.hurtAt = h.match.time - 20000;
+  h.run(8);
+  assert.equal(tagList(h.match).some((t) => t.id === tag.id), false, 'the bot collects the tag');
+  assert.ok(bot.confirms > 0, 'an enemy tag is a confirm');
+});
+
+test('a death on a Sandhaven ledge edge keeps the tag on the ledge', () => {
+  const h = start({ settings: { mapId: 'sandhaven', timeLimit: 20 } });
+  const killer = h.player(h.clients[0]);
+  const victim = h.player(h.clients[1]);
+  killer.state.alive = false;
+  killer.respawnAt = h.match.time + 600000;
+  plant(victim, -49.63, 1.05, 34.13);
+  h.clients[1].buttons = 0;
+  h.run(0.3);
+  assert.equal(victim.state.alive, true);
+  assert.equal(victim.state.onGround, true, 'the body is standing, not falling past the edge');
+  assert.ok(Math.abs(victim.state.y - 1.05) < 0.08, `feet stayed on the ledge (${victim.state.y.toFixed(2)})`);
+  const feet = victim.state.y;
+  victim.state.spawnProt = 0;
+  kill(h.match, killer, victim);
+  const tag = tagList(h.match)[0];
+  assert.ok(Math.abs(tag.y - (feet + TAG_LIFT)) < 0.05, `tag at ${tag.y.toFixed(2)}, want the ledge plus ${TAG_LIFT}`);
+  assert.ok(tag.y > 1.2, 'the tag is not dropped into the gap under the body centre');
+});
+
+test('a bot holding a vantage does not leave it for a dog tag', () => {
+  const { h, brain } = quietBot();
+  brain.errand = ERRAND.HOLD;
+  brain.holding = true;
+  brain.cover.active = false;
+  brain.coverWhy = COVER.NONE;
+  brain.cover.why = COVER.NONE;
+  brain.holdUntil = h.match.time + 20000;
+  botHealth(h, brain);
+  h.tick();
+  assert.equal(brain.holding, true, 'holding a vantage is not cancelled for a tag');
+  assert.notEqual(brain.errand, ERRAND.TAG);
+});
+
+test('a bot running for cover does not turn aside for a dog tag', () => {
+  const { h, brain } = quietBot();
+  brain.errand = ERRAND.COVER;
+  brain.holding = false;
+  brain.cover.active = false;
+  brain.coverWhy = COVER.NONE;
+  brain.cover.why = COVER.NONE;
+  botHealth(h, brain);
+  h.tick();
+  assert.equal(brain.errand, ERRAND.COVER, 'a cover run is not replaced by a tag');
+});
+
+function botHealth(h, brain) {
+  brain.senses.hurtAt = h.match.time - 20000;
+}
 
 test('a bot gives up a dog tag when an enemy appears', () => {
   const { h, bot, human, brain } = quietBot();

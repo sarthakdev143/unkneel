@@ -15,10 +15,16 @@ const BODY = 0.9;
 const DROP = 64;
 const _ground = createRayHit();
 
-/** The tag rests TAG_LIFT above the floor under the death, or above the death itself when nothing is below. */
-function tagHeight(match, x, y, z) {
-  if (match.world && match.world.groundAt(x, y + 0.3, z, DROP + 0.3, _ground)) return _ground.y + TAG_LIFT;
-  return y + TAG_LIFT;
+/**
+ * Where the tag rests. A body on the ground keeps it TAG_LIFT above the feet,
+ * on the surface it stood on: the centre of a hull on a ledge edge can hang
+ * over the gap, and a ray from there would drop the tag out of reach. A body
+ * in the air takes the floor under it, or its own height when nothing is below.
+ */
+function tagHeight(match, s) {
+  if (s.onGround) return s.y + TAG_LIFT;
+  if (match.world && match.world.groundAt(s.x, s.y + 0.3, s.z, DROP + 0.3, _ground)) return _ground.y + TAG_LIFT;
+  return s.y + TAG_LIFT;
 }
 
 function dropTag(match, killer, victim) {
@@ -27,7 +33,7 @@ function dropTag(match, killer, victim) {
   const tag = {
     id: match.nextTagId++,
     x: s.x,
-    y: tagHeight(match, s.x, s.y, s.z),
+    y: tagHeight(match, s),
     z: s.z,
     team: s.team,
     victim: victim.id,
