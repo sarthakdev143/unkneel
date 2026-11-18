@@ -13,7 +13,7 @@ import { h, icon, setText, setClass, pad2 } from './dom.js';
 import { button } from './controls.js';
 import { kicker } from './frame.js';
 import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ordinal, formatXp, unlockState, nextUnlock } from './model.js';
-import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
+import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, createPlayAgainSender, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
 import { playerCard, levelBadge, xpBar, unlockTile, nextChip } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 
@@ -451,6 +451,14 @@ export function createPostmatchScreen(ctx, shell) {
   /** When PLAY AGAIN went out, and whether the server refused it (M1). */
   let sentAt = -Infinity;
   let refused = false;
+  const submitAgain = createPlayAgainSender({
+    commercialBreak: () => (ctx.portal?.name ? ctx.portal.commercialBreak() : null),
+    onSent: () => {
+      sentAt = performance.now();
+      refused = false;
+    },
+    submit: (name) => ctx.events.emit(EV.UI_PLAY_AGAIN, { name }),
+  });
 
   /** The screen clock; a viewer seek freezes it (the sequence starts at show, the countdown at its end). */
   const now = () => (seek ? shownAt + (seek.end && tl ? tl.total : 0) + seek.extra : performance.now());
@@ -470,13 +478,9 @@ export function createPostmatchScreen(ctx, shell) {
     sittingOut = !!me?.sittingOut;
   }
 
-  function send() {
+  function send(userInitiated = false) {
     const name = ctx.settings.get('callsign') || ctx.game?.getPlayerName?.(ctx.game?.getLocalId?.()) || '';
-    sentAt = performance.now();
-    refused = false;
-    const submit = () => ctx.events.emit(EV.UI_PLAY_AGAIN, { name });
-    if (ctx.portal?.name) void ctx.portal.commercialBreak().then(submit, submit);
-    else submit();
+    submitAgain(userInitiated, name);
   }
 
   function onAgain() {
@@ -487,7 +491,7 @@ export function createPostmatchScreen(ctx, shell) {
       paintAgain();
       return;
     }
-    if (requeue.press(now())) send();
+    if (requeue.press(now())) send(true);
     paintAgain();
   }
 

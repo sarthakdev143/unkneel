@@ -97,6 +97,11 @@ function pokiSdk(calls) {
 test('app restores audio, input, and UI interactivity after an ad', async (t) => {
   const h = harness(t);
   const sdk = crazySdk(h.state.calls);
+  let releaseSdkInit;
+  sdk.CrazyGames.SDK.init = () => {
+    h.state.calls.push('init');
+    return new Promise((resolve) => (releaseSdkInit = resolve));
+  };
   let adCallbacks;
   sdk.CrazyGames.SDK.ad.requestAd = (_type, callbacks) => {
     adCallbacks = callbacks;
@@ -142,6 +147,11 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
     },
   });
   const appState = { room: null, match: null };
+  const storedSettings = new Map([['unkneel.settings.v1', '{"muted":false}']]);
+  h.env.storage = {
+    getItem: (key) => storedSettings.get(key) || null,
+    setItem: (key, value) => storedSettings.set(key, value),
+  };
   const game = {
     init() {},
     getRoom: () => appState.room,
@@ -151,6 +161,14 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
     getLocalView: () => ({ active: false }),
   };
   const map = { id: 'testrange', hash: 7, lighting: {}, lights: [] };
+  let shellInitialized = false;
+  let openedPanel = null;
+  const shell = {
+    init() {
+      shellInitialized = true;
+    },
+    openPanel: (panel) => (openedPanel = panel),
+  };
   const app = createApp({
     env: {
       ...h.env,
@@ -161,14 +179,26 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
       requestFrame: () => 1,
       cancelFrame() {},
     },
-    subsystems: [{ key: 'game', factory: 'make', load: async () => ({ make: () => game }) }],
+    subsystems: [
+      { key: 'game', factory: 'make', load: async () => ({ make: () => game }) },
+      { key: 'shell', factory: 'make', load: async () => ({ make: () => shell }) },
+    ],
     maps: { initMaps: async () => [], loadMap: async () => map, isMapAvailable: () => true, selectableMaps: () => [] },
     createWorld: () => ({}),
   });
   assert.equal(app.ctx.portal.name, 'crazygames');
   assert.equal(win.CrazyGames?.SDK, sdk.CrazyGames.SDK);
-  await app.boot();
+  const booting = app.boot();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const readyWithoutSdk = app.getState() === 'menu' && !!app.ctx.input && shellInitialized;
+  releaseSdkInit?.();
+  await booting;
+  assert.ok(readyWithoutSdk, 'portal SDK initialization does not hold up app and UI boot');
+  const transientMutes = [];
+  app.ctx.audio = { setTransientMute: (muted) => transientMutes.push(muted) };
   assert.equal(await app.ctx.portal.init(), sdk.CrazyGames.SDK);
+  assert.equal(app.ctx.params.room, 'ABCDE', 'the late SDK invite reaches the ready menu');
+  assert.equal(openedPanel, 'join');
   assert.equal(h.scripts.length, 1);
   assert.ok(h.state.calls.includes('init'));
   appState.room = { code: 'ABCDE' };
@@ -196,11 +226,15 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
   assert.equal(app.ctx.input.getMode(), 'ui');
   assert.equal(app.ctx.input.getButtons(), 0);
   adCallbacks.adStarted();
-  assert.equal(app.ctx.settings.get('muted'), true);
+  assert.equal(app.ctx.settings.get('muted'), false, 'an ad never changes the saved preference');
+  app.ctx.settings.flush();
+  assert.equal(JSON.parse(storedSettings.get('unkneel.settings.v1')).muted, false, 'closing during the ad cannot persist a mute');
+  assert.deepEqual(transientMutes, [true]);
   win.fire('keydown', { code: 'Space' });
   adCallbacks.adFinished();
   await ad;
   assert.equal(app.ctx.settings.get('muted'), false);
+  assert.deepEqual(transientMutes, [true, false]);
   assert.equal(app.ctx.dom.app.inert, false);
   assert.equal(app.ctx.input.getMode(), 'game');
   assert.equal(app.ctx.input.getButtons(), 0, 'input held during the ad is discarded');
@@ -256,6 +290,34 @@ test('each portal calls its documented lifecycle and ad methods', async (t) => {
     'unmute', 'input:unblock',
   ]);
   assert.equal(poki.scripts[0].src, 'https://game-cdn.poki.com/scripts/v2/poki-sdk.js');
+});
+
+test('Poki reports gameLoadingFinished only once for the portal session', async (t) => {
+  const h = harness(t);
+  Object.assign(globalThis, pokiSdk(h.state.calls));
+  const portal = createPortal({ portal: 'poki' }, h.env);
+  await portal.init();
+  for (let i = 0; i < 2; i++) {
+    await portal.loadingStart();
+    await portal.loadingStop();
+  }
+  assert.equal(h.state.calls.filter((call) => call === 'loadingStop').length, 1);
+});
+
+test('Poki reports the initial loading completion when SDK init finishes late', async (t) => {
+  const h = harness(t);
+  const sdk = pokiSdk(h.state.calls);
+  let releaseInit;
+  sdk.PokiSDK.init = () => new Promise((resolve) => (releaseInit = resolve));
+  Object.assign(globalThis, sdk);
+  const portal = createPortal({ portal: 'poki' }, h.env);
+  const init = portal.init();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const start = portal.loadingStart();
+  const stop = portal.loadingStop();
+  releaseInit();
+  await Promise.all([init, start, stop]);
+  assert.equal(h.state.calls.filter((call) => call === 'loadingStop').length, 1);
 });
 
 test('commercialBreak mutes and blocks input only while the ad is running', async (t) => {
@@ -320,6 +382,37 @@ test('SDK load failure leaves every hook safe and ad request resolves', async (t
   assert.equal(portal.inviteLink('ABCDE'), null);
   assert.equal(portal.inviteRoomFromUrl(), null);
   assert.equal(h.scripts.length, 1);
+});
+
+test('a rejected SDK init and throwing ad methods resolve safely and release input', async (t) => {
+  const failed = harness(t);
+  const brokenInit = pokiSdk(failed.state.calls);
+  brokenInit.PokiSDK.init = () => Promise.reject(new Error('init rejected'));
+  Object.assign(globalThis, brokenInit);
+  const poki = createPortal({ portal: 'poki' }, failed.env);
+  assert.equal(await poki.init(), null);
+  await assert.doesNotReject(poki.commercialBreak());
+  assert.deepEqual(failed.state.calls, []);
+
+  const h = harness(t);
+  const sdk = crazySdk(h.state.calls);
+  sdk.CrazyGames.SDK.ad.requestAd = () => {
+    throw new Error('ad request threw');
+  };
+  Object.assign(globalThis, sdk);
+  const crazy = createPortal({ portal: 'crazygames' }, h.env);
+  await assert.doesNotReject(crazy.commercialBreak());
+  assert.deepEqual(h.state.calls, ['init', 'input:block', 'input:unblock']);
+
+  const pokiThrow = harness(t);
+  const sdkThrow = pokiSdk(pokiThrow.state.calls);
+  sdkThrow.PokiSDK.commercialBreak = () => {
+    throw new Error('commercial break threw');
+  };
+  Object.assign(globalThis, sdkThrow);
+  const pokiWithThrow = createPortal({ portal: 'poki' }, pokiThrow.env);
+  await assert.doesNotReject(pokiWithThrow.commercialBreak());
+  assert.deepEqual(pokiThrow.state.calls, ['init', 'input:block', 'input:unblock']);
 });
 
 test('invite links round-trip through the CrazyGames and Poki share APIs', async (t) => {

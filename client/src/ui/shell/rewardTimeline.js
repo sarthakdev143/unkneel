@@ -313,6 +313,29 @@ export function createRequeue({ auto }) {
   return r;
 }
 
+/** Submit immediately for automatic requeues; only an explicit press may await a portal ad. */
+export function createPlayAgainSender({ commercialBreak, onSent, submit }) {
+  return (userInitiated, value) => {
+    const send = () => {
+      onSent();
+      submit(value);
+    };
+    if (!userInitiated || typeof commercialBreak !== 'function') {
+      send();
+      return;
+    }
+    let ad;
+    try {
+      ad = commercialBreak();
+    } catch {
+      send();
+      return;
+    }
+    if (!ad) return send();
+    Promise.resolve(ad).then(send, send);
+  };
+}
+
 /**
  * The words on PLAY AGAIN (L1): the label always says what a press does. After a Cancel in a
  * public room it is PLAY AGAIN, as everyone's, while the room is on the end screen (a press moves

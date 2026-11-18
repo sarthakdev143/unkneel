@@ -46,6 +46,7 @@ export function createAudio() {
   const offs = [];
   const settings = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.7, volUi: 0.8, muted: false };
   let unlocked = false;
+  let transientMuted = false;
   let hidden = false;
   let suspendTimer = 0;
   let lastHoverAt = 0;
@@ -73,7 +74,7 @@ export function createAudio() {
 
   function applyVolumes() {
     if (!graph) return;
-    graph.setMaster(masterVolume(settings, hidden), hidden ? 0.3 : 0.08);
+    graph.setMaster(transientMuted ? 0 : masterVolume(settings, hidden), hidden ? 0.3 : 0.08);
     for (const bus of BUSES) graph.setBus(bus, busVolume(bus, settings));
     graph.setBus('body', busVolume('weapons', settings));
   }
@@ -293,6 +294,12 @@ export function createAudio() {
      */
     setMuffle(amount, seconds) {
       if (vitals) vitals.setMuffle(amount, seconds);
+    },
+
+    /** Mute temporarily without changing the player's saved preference. */
+    setTransientMute(muted) {
+      transientMuted = !!muted;
+      applyVolumes();
     },
 
     /** True once a user gesture has unlocked audio (it may still be muted by the settings). */

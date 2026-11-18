@@ -4743,13 +4743,15 @@ and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles,
 play(soundId: string, opts?: { x?, y?, z?, volume = 1, pitch = 1, bus?, delay = 0 })    // positional when x, y, z are given
 playUi(id: 'hover' | 'click' | 'back' | 'confirm' | 'error' | 'toggle' | 'tick')
 setMuffle(amount: number, seconds: number)       // master low-pass 0 (open) .. 1 (closed), eased over `seconds`
+setTransientMute(muted: boolean)                 // temporary master-gain mute; never changes ctx.settings
 isUnlocked() -> boolean
 getSoundIds() -> string[]
 ```
 
 - Graph: sources → bus (`weapons`, `foley`, `impacts`, `ambience`, `ui`, `music`) → compressor /
   limiter → master. Volumes: `volMaster` × (`volEffects` for weapons / foley / impacts,
-  `volAmbience` for ambience, `volMusic` for music, `volUi` for ui); `muted` silences the master.
+  `volAmbience` for ambience, `volMusic` for music, `volUi` for ui); `muted` silences the master,
+  as does `setTransientMute(true)` without changing settings.
   Drop-in tracks (`client/public/music/<menu|match|victory|defeat>.<ext>`, listed by the build in
   `music/manifest.json`, see docs/MUSIC.md) stream through the music bus in place of the synthesised
   menu theme and end-of-match stings. 3D sources use
@@ -4800,7 +4802,7 @@ Root screens (exactly one, chosen by `APP_STATE`), mounted in `#layer-shell`:
 | Screen | App state | Content and actions |
 |---|---|---|
 | `menu` | `menu` | Home. Top bar: the wordmark from `GAME_NAME_PARTS` (`shared/constants.js`: the first half plain, the second in the accent; `aria-label` = `GAME_NAME`), tabs PROFILE, LOADOUT, SETTINGS, CONTROLS, and the player card (`progressKit.playerCard`: card background, avatar initial, level badge, the callsign field edited in place, title, XP bar, Supporter mark, streak flame from day 2; a click outside the field opens `profile`) with the next unlock (`nextChip(nextUnlock(profile.xp))`: "NEXT [the item] Crimson camo 3,400 XP", opens `profile`) and the peek & fire line (`accessLine`) under it. Bottom left: the place (`On location`), one dominant **PLAY** (`sh-action--hero`, Quick Play, the largest control; with no valid callsign it sets `callsign` to `defaultCallsign()` through `UI_SET_SETTING` and plays: one click into a match), and under it PRIVATE ROOM, JOIN WITH CODE (5-char field) and PRACTICE (`practiceUrl`). Bottom right, bottom up: the three daily challenges (`challengeCard`) with one reset clock, the guest sign-in banner (headline "Sign in with Google", line "Keep your progress, unlock peek & fire for 30 days", written only when the banner kind changes, and Google's button → `UI_SIGN_IN`; "Sign-in is not set up on this server" when `config.google === ''`), and the "Support the game" card (a new tab to `config.support`, hidden when `''` and below 760 px of height). `homeView` (model.js) decides what shows; without a profile (offline, connecting) the card is the callsign only. Footer: version tag (`GAME_VERSION`), connection status (`NET_STATUS` + ping). With `params.room` set it opens the `join` prompt for that code. Buttons that need the server are disabled while not `open`; PLAY's second line says why. |
-| `lobby` | `lobby` | room code + COPY INVITE LINK (`inviteUrl(origin, code)` to the clipboard, where `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only), player list by team with host / bot / ping / loadout label, team switch (TDM), host controls (map from `getSelectableMaps()`, mode, score limit, time limit, bots 0–11, bot difficulty, public / private, kick, START MATCH), non-hosts see the settings read-only, LOADOUT, SETTINGS, chat, LEAVE. Roster rows are player cards (`lobbyRoster.js`): the card background as a strip, the level badge (humans), name, title, Supporter mark and a ready check (`LobbyPlayer.level/title/card/supporter/ready`). Non-hosts get READY UP / READY (a toggle, `UI_SET_READY`) in START's place; the host's status line is `readySummary` ("4 of 6 players ready"). The kit block shows the camo. While the room plays a match this client is not in, the setup shows "Match ending"; when the local player sits it out (`sittingOut`, I5) it says "Match in progress: you are sitting this one out", the status line "Sitting this match out", and JOIN MATCH in START's place (`UI_PLAY_AGAIN`: seated in the running match). |
+| `lobby` | `lobby` | room code + COPY INVITE LINK (portal share URL, or `inviteUrl(origin, code, portal)` when the SDK link is unavailable; the fallback retains `?portal=<name>&room=<code>`. `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only), player list by team with host / bot / ping / loadout label, team switch (TDM), host controls (map from `getSelectableMaps()`, mode, score limit, time limit, bots 0–11, bot difficulty, public / private, kick, START MATCH), non-hosts see the settings read-only, LOADOUT, SETTINGS, chat, LEAVE. Roster rows are player cards (`lobbyRoster.js`): the card background as a strip, the level badge (humans), name, title, Supporter mark and a ready check (`LobbyPlayer.level/title/card/supporter/ready`). Non-hosts get READY UP / READY (a toggle, `UI_SET_READY`) in START's place; the host's status line is `readySummary` ("4 of 6 players ready"). The kit block shows the camo. While the room plays a match this client is not in, the setup shows "Match ending"; when the local player sits it out (`sittingOut`, I5) it says "Match in progress: you are sitting this one out", the status line "Sitting this match out", and JOIN MATCH in START's place (`UI_PLAY_AGAIN`: seated in the running match). |
 | `loading` | `loading` | map name, mode, progress bar (`LOAD_PROGRESS`), rotating tips, over the map's key art. |
 | (none) | `preround`, `live` | shell shows nothing unless a panel is open. |
 | `postmatch` | `postmatch` | The reward loop. The VICTORY / DEFEAT / DRAW slam (1900 ms, skippable) and header (`MATCH_END.outcome`, tally); left: the match MVP (their player card from `getPlayer(mvpId)`, score and stats) and your match; right: the rewards from `getProgress()`, sampled every frame from `rewardTimeline.js` (`buildTimeline` / `sampleTimeline` / `soundsBetween`): XP lines count up, the total, the level badge and XP bar with a burst per level gained (at most 3) and, on the final frame, the next unlock beside the bar's numbers (`nextUnlock(progress.xpAfter)`: the first unlock above the level reached, a camo first among ties, and the XP to it; never a reward computed here), unlock cards flipping in (at most 4, then "+N more"), challenges ticking (one completed this match ticks with its own XP line, which carries the chime), "Bots only: XP ×0.25" from `progress.xpFactor` (`factorNote`; a player's first 3 counted matches have `botsOnly` with `xpFactor` 1 and show nothing), and for guests "Sign in to keep this XP" with Google's button and "+N challenge XP is waiting". The whole sequence lasts at most `SEQUENCE_MAX` (9000 ms), less when the lobby comes back sooner (`buildTimeline(progress, returnAt − now − 1500)`, at least `SEQUENCE_MIN` 2500 ms). A fresh click or key skips the slam, then the sequence, to its end (no sound twice), through `createSkipGate`: never an auto-repeat, a modifier, Esc, Tab or one of the player's movement keys, and only `SKIP_GRACE_MS` (400 ms) after the screen shows, the slam ends or the last skip. With no progress after 3000 ms (`rewardsState`) the column shows the final scoreboard ("Progress is not being saved right now." for a degraded store), never a spinner; a late progress plays from the start unless PLAY AGAIN was sent. The scoreboard (`result.rows`) is behind a toggle. Foot: LEAVE ROOM, "Lobby in N" (to `result.returnAt`; dimmed while PLAY AGAIN counts), and **PLAY AGAIN** (`sh-post__again`, 88 u tall, the largest control; `createRequeue`): in a public room it counts `REQUEUE` (8000 ms) down after the sequence, Esc or CANCEL stop it (`onEscape` consumed only while counting) and send `UI_SET_READY {ready: false}`: since anyone's PLAY AGAIN moves a public room on, the player sits that next match out (`setReady`), and the button says what a press does (`againWords`, `rewardTimeline.js`): PLAY AGAIN, as everyone's, with "Cancelled: you sit the next one out" while the room is on the end screen (a press is a PLAY AGAIN: it moves the public room on, this player included), and JOIN MATCH once the room plays a match this player sits out (`sittingOut`: a press seats them in it), at 0 or on a press it emits `UI_PLAY_AGAIN` once and disables (the room-request budget); a refusal (`NET_ERROR` `RATE_LIMIT`, `MAP_UNAVAILABLE`, `NOT_ALLOWED`, `NOT_HOST` or `NOT_IN_ROOM` within 5 s) brings it back with "Couldn't start. Try again."; it takes the focus when the slam ends and fires on a fresh Enter / Space only: never while the slam, the sequence or a pending reward plays (the press is a skip then), never within `SKIP_GRACE_MS` of the slam's end or a skip, never on a movement key (Space is jump); a countdown that cannot end 1500 ms before `returnAt` fires then. In a private room the host's PLAY AGAIN starts the next match (`UI_PLAY_AGAIN`); others get READY UP (`UI_SET_READY`, a toggle: "Ready, waiting for the host"). Reduced motion: the final state at once, silently, and the countdown counts its full `REQUEUE` from that frame (`sequenceFrame`). |
@@ -4914,11 +4916,18 @@ opacity animations only), minimap redraw ≤ 0.3 ms.
 
 `client/src/platform/portal.js` is off unless `?portal=crazygames` or `?portal=poki` is present. It
 loads only the selected portal's official SDK script, and every operation safely no-ops if the SDK
-is unavailable. The app reports boot/match loading, live play, pauses, local death/respawn, and
-post-match transitions. Ads are requested at a post-match PLAY AGAIN, not on navigation to the menu
+is unavailable. App and UI boot proceed while SDK initialization runs; early lifecycle hooks keep
+their latest state or no-op, and SDK initialization failure never blocks the game. The app reports
+boot/match loading, live play, pauses, local death/respawn, and post-match transitions. Ads run only
+after an explicit post-match PLAY AGAIN press, never on automatic requeue or the return-margin path
 (CrazyGames prohibits ads on navigational buttons). Game input is blocked before the request; audio
-is muted only when playback starts. Input and audio are restored on finish, failure, or the
-30-second fallback. Requests are throttled to one per three minutes.
+is muted transiently only when playback starts and never changes the saved mute preference. Input
+and audio are restored on finish, failure, thrown SDK calls, or the 30-second fallback. Requests are
+throttled to one per three minutes. A user-triggered `UI_PLAY_AGAIN` is emitted after the ad resolves,
+so its 5 s refusal window starts at submission; automatic requests submit directly. Poki's
+`gameLoadingFinished` conversion metric is called once
+after the first completed app load when the SDK is available, even if SDK init finishes late, and
+never again for later matches. Invite fallbacks and leaving Practice retain `?portal=<name>`.
 
 ```js
 name -> 'crazygames' | 'poki' | null
@@ -4932,9 +4941,8 @@ prepareInviteLink(roomCode) -> Promise<string|null> // Poki's shareableURL is as
 roomJoined(roomCode) ; roomLeft()                   // CrazyGames room presence
 ```
 
-The CrazyGames adapter uses HTML5 SDK v3. Poki uses the HTML5 SDK. `?portal=` is not retained by
-the address-bar room-link update; portal share APIs generate their own invite URLs. Platform
-submission constraints and current testing links are in `docs/PORTALS.md`.
+The CrazyGames adapter uses HTML5 SDK v3. Poki uses the HTML5 SDK. Platform submission constraints
+and current testing links are in `docs/PORTALS.md`.
 
 ---
 

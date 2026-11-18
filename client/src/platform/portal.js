@@ -32,6 +32,8 @@ export function createPortal(params = {}, env = {}) {
   let sdkLoading = false;
   let playing = false;
   let sdkPlaying = false;
+  let pokiLoadingStarted = false;
+  let pokiLoadingFinished = false;
   let lastAdAt = -Infinity;
 
   function safeCall(fn) {
@@ -57,9 +59,13 @@ export function createPortal(params = {}, env = {}) {
     } else if (name === 'poki' && sdkInstance) {
       if (loading && !sdkLoading) {
         sdkLoading = true;
-      } else if (!loading && sdkLoading) {
+      } else if (!loading) {
+        const hadLoading = sdkLoading || pokiLoadingStarted;
         sdkLoading = false;
-        safeCall(() => sdkInstance.gameLoadingFinished?.());
+        if (hadLoading && !pokiLoadingFinished) {
+          pokiLoadingFinished = true;
+          safeCall(() => sdkInstance.gameLoadingFinished?.());
+        }
       }
       if (playing !== sdkPlaying) {
         sdkPlaying = playing;
@@ -116,8 +122,10 @@ export function createPortal(params = {}, env = {}) {
 
   function setHook(key, value) {
     if (!name || (key === 'loading' ? loading : playing) === value) return Promise.resolve();
-    if (key === 'loading') loading = value;
-    else playing = value;
+    if (key === 'loading') {
+      loading = value;
+      if (name === 'poki' && value) pokiLoadingStarted = true;
+    } else playing = value;
     return invoke(sync);
   }
 

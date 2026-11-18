@@ -140,7 +140,6 @@ export function createApp(options = {}) {
   let portalDead = false;
   let adRequested = false;
   let adActive = false;
-  let mutedBeforeAd = false;
   let inertBeforeAd = false;
   /** @type {Array<{name: string, key: string, method: string, failures: number, reportedAt: number, disabled: boolean}>} */
   const steps = FRAME_STEPS.map(([key, method]) => ({ name: `${key}.${method}`, key, method, failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 }));
@@ -193,13 +192,12 @@ export function createApp(options = {}) {
   portalEnv.onAdStart = () => {
     if (adActive) return;
     adActive = true;
-    mutedBeforeAd = ctx.settings.get('muted');
-    ctx.settings.set('muted', true);
+    ctx.audio?.setTransientMute(true);
   };
   portalEnv.onAdEnd = () => {
     if (!adActive) return;
     adActive = false;
-    ctx.settings.set('muted', mutedBeforeAd);
+    ctx.audio?.setTransientMute(false);
   };
   portalEnv.onAdFinished = () => {
     if (!adRequested) return;
@@ -413,7 +411,7 @@ export function createApp(options = {}) {
     // page again without the practice query: the menu, connected.
     events.on(EV.UI_LEAVE_ROOM, () => {
       if (!params.offline) return;
-      guard('practice.leave', () => env.location.assign(env.location.pathname || '/'));
+      guard('practice.leave', () => env.location.assign(`${env.location.pathname || '/'}${portal.name ? `?portal=${encodeURIComponent(portal.name)}` : ''}`));
     });
   }
 
@@ -526,10 +524,15 @@ export function createApp(options = {}) {
     if (booted) return app;
     booted = true;
     if (portal.name) {
-      portal.loadingStart();
-      await portal.init();
-      const invitedRoom = portal.inviteRoomFromUrl();
-      if (invitedRoom) params.room = normalizeRoomCode(invitedRoom) || params.room;
+      void portal.loadingStart();
+      void portal.init().then(() => {
+        if (disposed) return;
+        const invitedRoom = portal.inviteRoomFromUrl();
+        if (invitedRoom) {
+          params.room = normalizeRoomCode(invitedRoom) || params.room;
+          if (state === 'menu') ctx.shell?.openPanel?.('join');
+        }
+      });
     }
     if (disposed) return app;
     ctx.input = createInput({ ctx, win: env.window, doc });
@@ -584,7 +587,7 @@ export function createApp(options = {}) {
     doc.addEventListener('visibilitychange', onVisibility);
     emitResize();
     if (!params.offline) guard('net.connect', () => ctx.net?.connect());
-    if (portal.name) await portal.loadingStop();
+    if (portal.name) void portal.loadingStop();
     setState('menu');
     const splash = doc.getElementById('boot-splash');
     if (splash) {

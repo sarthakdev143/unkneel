@@ -219,7 +219,7 @@ function engine(store = {}) {
     settings[key] = value;
     events.emit(EV.SETTINGS_CHANGED, { key, value });
   };
-  return { audio, ac, events, commands, errors, set, restore, stats: () => commands['audio.stats']() };
+  return { audio, ac, events, commands, errors, settings, set, restore, stats: () => commands['audio.stats']() };
 }
 
 test('engine: created suspended, runs from the first gesture, and the public API of 9.11 plays', () => {
@@ -285,6 +285,21 @@ test('engine: muting forgets what is queued and fades what sounds; nothing stale
     e.audio.update(0.016, { now: 5000 });
     assert.equal(e.ac.sources.length, sounding, 'no phantom reload');
     assert.equal(e.stats().running, true);
+  } finally {
+    e.restore();
+  }
+});
+
+test('engine: transient mute gates the master without changing the saved mute setting', () => {
+  const e = engine();
+  const master = e.ac.nodes.find((node) => node.kind === 'gain' && node.outputs.some((out) => out.kind === 'shaper'));
+  try {
+    e.audio.setTransientMute(true);
+    assert.equal(master.gain.calls.at(-1)[1], 0);
+    assert.equal(e.settings.muted, false);
+    e.audio.setTransientMute(false);
+    assert.equal(master.gain.calls.at(-1)[1], e.settings.volMaster ** 2);
+    assert.equal(e.settings.muted, false);
   } finally {
     e.restore();
   }
