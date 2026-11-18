@@ -550,6 +550,17 @@ test('governor: the last step to full scale is taken however small (0.975, 0.98,
   }
 });
 
+test('governor on a strictly double-buffered 60 Hz display: a cost at the knee settles, it does not cycle', () => {
+  // Just over 16.7 ms of work shows as 33.3 ms: the knee is sharp. A halfway probe that holds must not
+  // reset the wait before the next look at the ratio that just failed.
+  for (const full of [17.5, 18.0, 19.0, 20.0]) {
+    const g = createGovernor();
+    g.reset(1);
+    const t = trace(g, 300, (r) => strictVsync(full * r * r));
+    assert.ok(t.changes <= 12, `${full} ms at full scale: ${t.changes} scale changes in five minutes`);
+  }
+});
+
 test('governor on a 60 Hz display: the probe back to a knee it failed at waits twice as long each time', () => {
   // 17.5 ms of work at full scale: the knee is just under full scale. Every 5 minutes for half an hour
   // would be a probe to full scale and its undo each time (11 changes); doubling holds: 5 at most.

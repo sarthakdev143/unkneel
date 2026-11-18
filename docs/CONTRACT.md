@@ -4386,7 +4386,9 @@ cost more, unless a block says a step down just bought nothing there), kept only
 `PROBE_KEEP_MS` (16.9 ms: the band up to 17 ms is the hysteresis, so no step down follows a kept
 probe), or when the frames were over budget before and cost no more (the limit is elsewhere: no
 lower ratio is tried either). A kept probe is a success once it has held 15 s; one undone, or
-followed by a step down within those 15 s, failed: the wait before the next doubles (6 s to 120 s) and its ratio becomes a ceiling,
+followed by a step down within those 15 s, failed: the wait before the next doubles (6 s to 120 s) and its ratio becomes a ceiling
+(an undone probe's frames are not counted against the ratio it returns to: its smoothed frame time
+goes back to what it was before the probe),
 which no probe reaches while it holds (a probe halves the distance instead, and none is tried for a
 gain under 3%, except the last step to full scale, which a preset climb needs). A ceiling first holds
 12 s and twice as long each time a failure repeats near it (from 10% below it upward; a lower ratio

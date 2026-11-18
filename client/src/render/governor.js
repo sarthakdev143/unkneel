@@ -321,6 +321,9 @@ export function createGovernor() {
             // The extra pixels cost frames: back down, and wait longer before the next try.
             ratio = t.from;
             probeFailed(t.to, ema);
+            // Those frames were the probe's: back at the old ratio, its own frame time stands (else
+            // their slow tail reads as over budget here and steps down for nothing).
+            ema = t.frameMs;
           }
           probeIn = probeWait;
         }
