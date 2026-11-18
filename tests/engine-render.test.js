@@ -86,8 +86,8 @@ test('auto: software, unknown and weak integrated GPUs are low, strong integrate
   for (const [gpu, expected] of Object.entries(cases)) assert.equal(classifyGpu(gpu), expected, gpu || '(empty)');
 });
 
-test('governor: down 10% after 1.5 s above 18 ms (60 fps with a margin), never below 60% of the cap', () => {
-  assert.equal(GOVERNOR_OVER_MS, 18);
+test('governor: down 10% after 1.5 s above 17 ms (60 fps), never below 60% of the cap', () => {
+  assert.equal(GOVERNOR_OVER_MS, 17);
   assert.equal(SCALE_FLOOR, 0.6);
   const g = createGovernor();
   g.reset(1.5);
@@ -115,7 +115,7 @@ test('governor: down 10% after 1.5 s above 18 ms (60 fps with a margin), never b
   run(f, 60, fillBound);
   // (read it between probes: an up-probe on trial is taken back if it costs frames)
   for (let i = 0; i < 100 && f.trial; i++) run(f, 0.1, fillBound);
-  assert.ok(f.ratio < 1.35 && fillBound(f.ratio) <= 18.5, `settled at ${f.ratio.toFixed(2)} (${fillBound(f.ratio).toFixed(1)} ms)`);
+  assert.ok(f.ratio < 1.35 && fillBound(f.ratio) <= 17.5, `settled at ${f.ratio.toFixed(2)} (${fillBound(f.ratio).toFixed(1)} ms)`);
   assert.equal(f.stuck, false);
 });
 
@@ -240,6 +240,19 @@ test('auto quality: a GPU too slow for its preset steps down until the frames fi
   assert.deepEqual(fill.steps, []);
 });
 
+test('auto quality on a 60 Hz display: a frame just over 16.7 ms is fixed by the scale, though on time is only 5% faster', () => {
+  // vsync: a frame shows at the next 16.7 ms; 17.6 ms of work drops one frame in ~20 (17.5 ms on average).
+  const vsync = (ms) => (ms <= 16.7 ? 16.7 : 16.7 + 0.8 * Math.min(1, (ms - 16.7) / 2));
+  const g = createGovernor();
+  g.reset(1);
+  run(g, 30, (r) => vsync(17.6 * r * r));
+  assert.ok(g.ratio < 1 && g.ratio >= 0.9 - 1e-9, `one step down kept (ratio ${g.ratio.toFixed(2)})`);
+  assert.equal(g.stuck, false);
+  // The same through the preset ladder: a step down that reaches 60 Hz is kept.
+  const run2 = autoQuality(60, (preset, ratio) => vsync([15, 17.8, 30][preset] * ratio * ratio), 1);
+  assert.equal(run2.preset, 1, 'the scale fixed it: the preset stays');
+});
+
 test('governor: after a fight it climbs back to full resolution even when the display never reads under 12 ms', () => {
   // Heavy smoke: fill-bound, so it steps down. Then the quiet 25 ms frame of a laptop limited elsewhere.
   const g = createGovernor();
@@ -251,13 +264,13 @@ test('governor: after a fight it climbs back to full resolution even when the di
 });
 
 test('governor: a probe that costs frames is taken back, and the next one waits longer', () => {
-  // A GPU at its limit: 18.5 ms at ratio 0.9, under budget one step lower.
+  // A GPU at its limit: 17.5 ms at ratio 0.9, under budget one step lower.
   const g = createGovernor();
   g.reset(1.0);
-  const ms = (r) => 18.5 * (r / 0.9) ** 2;
+  const ms = (r) => 17.5 * (r / 0.9) ** 2;
   run(g, 20, ms);
   const settled = g.ratio;
-  assert.ok(settled < 0.9 && ms(settled) <= 18, `settled at ${settled.toFixed(2)}`);
+  assert.ok(settled < 0.9 && ms(settled) <= 17, `settled at ${settled.toFixed(2)}`);
   const changes = run(g, 120, ms);
   assert.ok(changes <= 10, `${changes} changes in two minutes: the back-off spaces the probes out`);
   assert.ok(Math.abs(g.ratio - settled) < 1e-9, 'and every probe is taken back');
@@ -284,7 +297,8 @@ test('governor: a vsync-locked display is probed upward', () => {
   const low = g.ratio;
   assert.ok(low < 1);
   // 16.7 ms can never read "under 12 ms": the ratio must still recover.
-  run(g, 12, 16.7);
+  // (the smoothed frame time decays through the 17 ms budget first: one more step down on the way)
+  run(g, 20, 16.7);
   assert.ok(g.ratio > low, 'probed up');
   run(g, 60, 16.7);
   assert.equal(g.ratio, 1);

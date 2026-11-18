@@ -4364,12 +4364,13 @@ setWorldVisible(visible: boolean)
 software renderers, unknown GPUs and weak integrated ones → `low`, strong integrated → `medium`,
 discrete → `high` — then holds 60 fps (`render/governor.js`): the pixel ratio scales between
 `SCALE_FLOOR` (0.6) × its cap (never under 0.5) and `pixelRatioMax`, down 10% (20% under 30 fps)
-after 1.5 s with the smoothed frame time above `GOVERNOR_OVER_MS` (18 ms), each step kept only if it
-makes frames at least 6% faster (else undone and no lower ratio for 90 s), up by probes that are
+after 1.5 s with the smoothed frame time above `GOVERNOR_OVER_MS` (17 ms), each step kept only if it
+makes frames at least 6% faster or on time (`ON_TIME_MS`, 17 ms: on a 60 Hz display the last step
+to 60 fps gains only about 5%; else undone and no lower ratio for 90 s), up by probes that are
 taken back when they cost frames, and 5% up after 5 s under 12 ms. When the scale cannot help (at
 its floor, or a step down bought nothing: `governor.stuck`) the preset ladder (`createPresetLadder`)
 steps the preset down after 3 s, as an experiment: 6 s later it is kept only if frames got at least
-6% faster, else undone and no step down for 300 s (a display or frame cap slower than 60 Hz, or a
+6% faster or on time, else undone and no step down for 300 s (a display or frame cap slower than 60 Hz, or a
 CPU-bound machine, never loses its preset). It climbs back one preset (never above the one auto
 started from) only after 20 s of proven headroom — full scale, frames on time, GPU time (timer
 queries, read without waiting, switched on only while a climb is possible) under 9 ms and

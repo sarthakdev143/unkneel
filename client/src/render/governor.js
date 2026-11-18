@@ -7,8 +7,8 @@
 // 25 ms a frame at full and at half resolution alike). So every change is an
 // experiment that is kept only if it works:
 //
-//   down  after 1.5 s above 18 ms (the 60 fps target with a margin for vsync
-//         jitter), 10% (20% under 30 fps), never below 60% of the cap; kept only
+//   down  after 1.5 s above 17 ms (the 60 fps target: on a 60 Hz display that is
+//         about one dropped frame in twenty), 10% (20% under 30 fps), never below 60% of the cap; kept only
 //         if the frames get at least 6% faster within 2.5 s, otherwise undone
 //         and no lower ratio is tried for 90 s;
 //   up    below the cap, a 10% step every few seconds; taken back if the frames
@@ -29,7 +29,9 @@ export const PIXEL_RATIO_MIN = 0.5;
 /** The lowest render scale, as a fraction of the preset's cap (CONTRACT 9.4). */
 export const SCALE_FLOOR = 0.6;
 /** Sustained frames slower than this (smoothed) are over budget: 60 fps with a margin. */
-export const GOVERNOR_OVER_MS = 18;
+export const GOVERNOR_OVER_MS = 17;
+/** A smoothed frame at or under this is on time at 60 Hz: a step that gets there helped, however small its gain. */
+export const ON_TIME_MS = 17;
 const OVER_MS = GOVERNOR_OVER_MS;
 const OVER_SECONDS = 1.5;
 const UNDER_MS = 12;
@@ -142,7 +144,7 @@ export function createGovernor() {
         trial.left -= dt;
         if (trial.left <= 0) {
           if (trial.dir === 'down') {
-            if (ema > trial.frameMs * DOWN_GAIN) {
+            if (ema > trial.frameMs * DOWN_GAIN && ema > ON_TIME_MS) {
               // Fewer pixels did not buy frames: the limit is elsewhere.
               ratio = trial.from;
               blockRatio = trial.from;
@@ -262,7 +264,7 @@ export function createPresetLadder() {
         const before = trial.frameMs;
         trial = null;
         downFor = upFor = 0;
-        if (!(s.frameMs <= before * LADDER_DOWN_GAIN)) {
+        if (!(s.frameMs <= before * LADDER_DOWN_GAIN || s.frameMs <= ON_TIME_MS)) {
           // Fewer lights and effects bought nothing: the limit is not the GPU's work. Put it back.
           blockLeft = LADDER_BLOCK_SECONDS;
           return 1;
