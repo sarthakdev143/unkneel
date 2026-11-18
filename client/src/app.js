@@ -173,6 +173,19 @@ export function createApp(options = {}) {
   };
   const worldLoader = createWorldLoader(ctx, { createWorld: options.createWorld || createWorld });
 
+  // Start every download now, before boot(), so the chunks overlap the font
+  // wait in main.js. Init stays in the order below. A rejection is stored on
+  // the result: load() must not become an unhandled rejection if boot is slow
+  // or never runs, and boot still reports it as `${key}.init`.
+  /** @type {Map<object, Promise<{mod: any, err: unknown}>>} */
+  const pendingLoads = new Map();
+  for (const entry of subsystems) {
+    pendingLoads.set(entry, Promise.resolve().then(() => entry.load()).then(
+      (mod) => ({ mod, err: null }),
+      (err) => ({ mod: null, err }),
+    ));
+  }
+
   // ------------------------------------------------------------- helpers ---
   function guard(source, fn) {
     try {
@@ -487,7 +500,9 @@ export function createApp(options = {}) {
     }
     for (const entry of subsystems) {
       try {
-        const mod = await entry.load();
+        const loaded = await pendingLoads.get(entry);
+        if (loaded.err) throw loaded.err;
+        const mod = loaded.mod;
         const instance = mod[entry.factory]();
         ctx[entry.key] = instance;
         await instance.init(ctx);

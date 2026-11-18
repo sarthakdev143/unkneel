@@ -173,7 +173,8 @@ export async function loadScanSoldier(opts = {}) {
   /** @type {THREE.Texture[]} */
   const loaded = [];
   const load = (async () => {
-    const res = await fetchImpl(`${base}soldier.bin`, abort ? { signal: abort.signal } : undefined);
+    // credentials omitted so this matches the index.html preload (as=fetch, CORS anonymous).
+    const res = await fetchImpl(`${base}soldier.bin`, abort ? { signal: abort.signal, credentials: 'omit' } : { credentials: 'omit' });
     if (!res.ok) return false;
     const asset = parseScanAsset(await res.arrayBuffer());
     const loader = opts.loadTexture || ((url) => new THREE.TextureLoader().loadAsync(url));

@@ -5,11 +5,11 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { request } from 'node:http';
-import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, symlink, rm, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import { brotliCompressSync, brotliDecompressSync, gzipSync, gunzipSync, constants as zlib } from 'node:zlib';
 import WebSocket from 'ws';
 import { connect } from 'node:net';
 import { startServer, answerClientError } from '../server/index.js';
@@ -347,6 +347,129 @@ function startCli(env) {
   });
   return proc;
 }
+
+/** Bytes whose brotli quality 11 and gzip level 9 differ from the server's on-the-fly quality 5 / level 6. */
+function variedPayload() {
+  let text = '';
+  for (let i = 0; i < 180; i++) text += `unkneel load ${i} ${'abc'.repeat(i % 7)} ${(i * 17).toString(36)}\n`;
+  return Buffer.from(text);
+}
+
+function brotli(raw, quality) {
+  return brotliCompressSync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: quality, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } });
+}
+
+test('build-time brotli and gzip siblings are what the static server sends', async () => {
+  const payload = variedPayload();
+  const br11 = brotli(payload, 11);
+  const br5 = brotli(payload, 5);
+  const gz9 = gzipSync(payload, { level: 9 });
+  const gz6 = gzipSync(payload, { level: 6 });
+  assert.ok(!br11.equals(br5), 'fixture: quality 11 must not equal the on-the-fly quality 5');
+  assert.ok(!gz9.equals(gz6), 'fixture: gzip 9 must not equal the on-the-fly level 6');
+  const js = join(dist, 'assets', 'pre-Ab12cd34.js');
+  await writeFile(js, payload);
+  await writeFile(`${js}.br`, br11);
+  await writeFile(`${js}.gz`, gz9);
+  // A sibling written first, then the file touched, is stale and must not be served.
+  const staleRaw = Buffer.concat([payload, Buffer.from('\n/* stale sibling must lose */\n')]);
+  const staleName = join(dist, 'assets', 'stale-Ff00aa11.js');
+  await writeFile(`${staleName}.br`, brotli(payload, 11));
+  await writeFile(staleName, staleRaw);
+  await utimes(`${staleName}.br`, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+
+  const br = await raw('/assets/pre-Ab12cd34.js', { headers: { 'accept-encoding': 'gzip, br' } });
+  assert.equal(br.status, 200);
+  assert.equal(br.headers['content-encoding'], 'br');
+  assert.equal(br.headers.vary, 'Accept-Encoding');
+  assert.equal(br.headers['cache-control'], 'public, max-age=31536000, immutable');
+  assert.equal(br.headers['content-type'], 'text/javascript; charset=utf-8');
+  assert.equal(Number(br.headers['content-length']), br.body.length);
+  assert.ok(br.body.equals(br11), 'the body is the build-time .br sibling, not an on-the-fly recompress');
+  assert.ok(brotliDecompressSync(br.body).equals(payload));
+
+  const gz = await raw('/assets/pre-Ab12cd34.js', { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(gz.headers['content-encoding'], 'gzip');
+  assert.equal(gz.headers.vary, 'Accept-Encoding');
+  assert.ok(gz.body.equals(gz9));
+  assert.ok(gunzipSync(gz.body).equals(payload));
+
+  const head = await raw('/assets/pre-Ab12cd34.js', { method: 'HEAD', headers: { 'accept-encoding': 'br' } });
+  assert.equal(head.status, 200);
+  assert.equal(head.body.length, 0);
+  assert.equal(head.headers['content-encoding'], 'br');
+  assert.equal(Number(head.headers['content-length']), br11.length);
+
+  const fresh = await raw('/assets/pre-Ab12cd34.js', { headers: { 'if-none-match': br.headers.etag, 'accept-encoding': 'br' } });
+  assert.equal(fresh.status, 304);
+  assert.equal(fresh.body.length, 0);
+  assert.equal(fresh.headers['cache-control'], 'public, max-age=31536000, immutable');
+  assert.equal(fresh.headers.etag, br.headers.etag);
+
+  const sidecar = await raw('/assets/pre-Ab12cd34.js.br', { headers: { 'accept-encoding': 'br' } });
+  assert.equal(sidecar.status, 404, 'a .br sibling is not its own URL while the plain file exists');
+  const sidecarGz = await raw('/assets/pre-Ab12cd34.js.gz');
+  assert.equal(sidecarGz.status, 404);
+
+  // The rendered page ignores a precompressed template and stays revalidated.
+  await writeFile(join(dist, 'index.html.br'), brotli(Buffer.from('NOT THE PAGE'), 11));
+  const page = await raw('/', { headers: { 'accept-encoding': 'br' } });
+  assert.equal(page.headers['cache-control'], 'no-cache');
+  assert.equal(page.headers['content-encoding'], undefined, 'the test page is under the compress threshold');
+  assert.equal(page.body.toString(), INDEX);
+
+  const plainName = join(dist, 'assets', 'plain-Ee99ff00.js');
+  await writeFile(plainName, payload);
+  const onthefly = await raw('/assets/plain-Ee99ff00.js', { headers: { 'accept-encoding': 'br' } });
+  assert.equal(onthefly.headers['content-encoding'], 'br');
+  assert.ok(onthefly.body.equals(br5), 'no sibling: still the on-the-fly brotli');
+
+  const bin = Buffer.from(payload);
+  await mkdir(join(dist, 'models'), { recursive: true });
+  await writeFile(join(dist, 'models', 'pack.bin'), bin);
+  const packed = await raw('/models/pack.bin', { headers: { 'accept-encoding': 'br' } });
+  assert.equal(packed.status, 200);
+  assert.equal(packed.headers['content-encoding'], 'br');
+  assert.equal(packed.headers.vary, 'Accept-Encoding');
+  assert.ok(brotliDecompressSync(packed.body).equals(bin), '.bin is compressible');
+
+  const stale = await raw('/assets/stale-Ff00aa11.js', { headers: { 'accept-encoding': 'br' } });
+  assert.equal(stale.headers['content-encoding'], 'br');
+  assert.ok(!stale.body.equals(brotli(payload, 11)), 'an older sibling is not the body');
+  assert.ok(brotliDecompressSync(stale.body).equals(staleRaw));
+});
+
+test('writePrecompressed writes q11 brotli and gzip-9 next to compressible files', async () => {
+  const { writePrecompressed } = await import('../server/precompress.js');
+  const root = await mkdtemp(join(tmpdir(), 'breachline-pre-'));
+  try {
+    const payload = variedPayload();
+    await mkdir(join(root, 'assets'), { recursive: true });
+    await mkdir(join(root, 'models'), { recursive: true });
+    await writeFile(join(root, 'assets', 'app.js'), payload);
+    await writeFile(join(root, 'models', 'soldier.bin'), payload);
+    await writeFile(join(root, 'index.html'), '<!doctype html><title>x</title>');
+    await writeFile(join(root, 'site.webmanifest'), '{"name":"x"}');
+    await writeFile(join(root, 'assets', 'tiny.js'), 'export const n = 1;\n');
+    await writeFile(join(root, 'already.js.br'), Buffer.from('leave me'));
+    const n = await writePrecompressed(root);
+    assert.equal(n, 2);
+    const br = await import('node:fs/promises').then((fs) => fs.readFile(join(root, 'assets', 'app.js.br')));
+    const gz = await import('node:fs/promises').then((fs) => fs.readFile(join(root, 'assets', 'app.js.gz')));
+    assert.ok(brotliDecompressSync(br).equals(payload));
+    assert.ok(gunzipSync(gz).equals(payload));
+    assert.ok(br.equals(brotli(payload, 11)), 'brotli quality 11');
+    assert.ok(gz.equals(gzipSync(payload, { level: 9 })), 'gzip level 9');
+    assert.ok(brotliDecompressSync(await import('node:fs/promises').then((fs) => fs.readFile(join(root, 'models', 'soldier.bin.br')))).equals(payload));
+    const fs = await import('node:fs/promises');
+    await assert.rejects(fs.stat(join(root, 'index.html.br')));
+    await assert.rejects(fs.stat(join(root, 'site.webmanifest.gz')));
+    await assert.rejects(fs.stat(join(root, 'assets', 'tiny.js.br')));
+    assert.equal((await fs.readFile(join(root, 'already.js.br'))).toString(), 'leave me');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test('the CLI logs one line per lifecycle event, refuses a busy port and stops cleanly on SIGTERM', {
   skip: process.platform === 'win32' ? 'Windows delivers no SIGTERM: kill() ends the process outright' : false,
