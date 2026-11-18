@@ -146,6 +146,8 @@
         (function () {
           var plate = document.getElementById('boot-plate');
           var img = new Image();
+          // Low priority: on a slow link the game's own scripts come first.
+          img.fetchPriority = 'low';
           img.onload = function () {
             plate.style.backgroundImage = 'url("' + img.src + '")';
             plate.classList.add('is-ready');

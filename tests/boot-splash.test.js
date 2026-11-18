@@ -29,6 +29,7 @@ test('the plate is the splash\'s only request, page-relative, faded in when it l
   assert.match(plate, /onload/, 'the plate fades in once it has loaded');
   assert.match(plate, /backgroundImage/, 'the loaded image is painted on the plate layer');
   assert.match(plate, /is-ready/, 'through the same state class the CSS fades');
+  assert.match(plate, /fetchPriority\s*=\s*['"]low['"]/, 'the plate never competes with the entry module on a slow link');
   // Dependency-free: no style sheet, no other external script than the entry module.
   assert.ok(!/<link[^>]+rel=["']stylesheet/.test(html), 'the splash needs no style sheet request');
   const external = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)].map((m) => m[1]);
