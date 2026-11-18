@@ -3665,13 +3665,20 @@ is present. Otherwise it is `'ui'` (or `'chat'`), where `getButtons()` returns 0
 
 **Last-used device.** Pointer lock follows whichever device was used last. A mouse movement, a
 click, or a keyboard key makes keyboard and mouse active again: `UI_REQUEST_POINTER_LOCK` and a
-canvas click then request the lock, and mouse look works once the lock is held. A gamepad button,
-or a stick past its deadzone, makes the gamepad the last-used device; a touch makes touch the
-last-used device. Either plays in `'game'` without a lock, so Resume does not ask for the lock
-until the mouse or a key takes over. Connecting a pad does not switch the device by itself.
-`setBlocked(true)` (an ad break) forces `'ui'` and drops held keys, look, gamepad polling and
-touch sources — no look, no buttons, no menu click, no Escape or arrows, and Start does not
-pause — without changing which device was last. While blocked, the touch setters do nothing.
+canvas click then request the lock, and mouse look works once the lock is held. With the pointer
+locked the browser eats Esc, so that hand-back is the mousedown and the mousemove. A mouse event
+that belongs to a touch does not count: `sourceCapabilities.firesTouchEvents`, or any mouse event
+within 800 ms of a touch or pen pointer. A finger on the shell's Resume therefore stays on touch,
+and the phone does not ask for a lock it will refuse. A gamepad button, or either stick past 0.5
+on the raw axes (before the move and look deadzones), makes the gamepad the last-used device; a
+touch or a pen makes touch the last-used device. A stick inside that, including one resting at
+0.15, does not take the device back. Either plays in `'game'` without a lock, so Resume does not
+ask for the lock until the mouse or a key takes over. Connecting a pad does not switch the device
+by itself. `setBlocked(true)` (an ad break) forces `'ui'` and drops held keys, look, gamepad
+polling and touch sources — no look, no buttons, no menu click, no Escape or arrows, and Start
+does not pause — without changing which device was last. Buttons still held when the block ends
+stay quiet until they are released, so Start does not pause and A or the d-pad does not jump or
+throw. While blocked, the touch setters do nothing.
 
 **Listeners.** `core/input` registers its key listeners on `window` in the **bubble** phase and
 ignores every key event that (a) has `event.defaultPrevented`, or (b) targets an `input`,
@@ -3688,8 +3695,9 @@ an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the 
 **Pointer lock and pause.**
 
 - Clicking the canvas in a match requests pointer lock when the last-used device is keyboard and
-  mouse (a click itself makes it so, and that click is not also a shot). Shell buttons that
-  resume play emit `EV.UI_REQUEST_POINTER_LOCK` from inside their click handler (a user gesture);
+  mouse (a click itself makes it so, and that click is not also a shot). A mouse click on a touch
+  zone counts as a canvas click: those zones cover the canvas and the resume prompt. Shell buttons
+  that resume play emit `EV.UI_REQUEST_POINTER_LOCK` from inside their click handler (a user gesture);
   `core` honours it only for keyboard and mouse, and not while `setBlocked` is set.
 - `core` listens to `pointerlockchange` and `pointerlockerror` and emits
   `EV.POINTER_LOCK {locked}` **only when the lock state really changed**. A refused request (the
@@ -3752,18 +3760,21 @@ and mouse.
 
 Buttons have faint icon rings; the remaining right-side space stays available for looking. Pointer
 events support simultaneous move, look and button pointers; `touch-action: none` prevents page
-gestures in the match. Fullscreen, and then the landscape orientation lock, are requested on
-`pointerup` or `touchend` (those count as a user activation); `pointerdown` does not. A refused
+gestures in the match. The layer handles `pointerType` `touch` and `pen` only. A mouse pointer is
+not captured, and its `pointerdown` is not cancelled, so the click still reaches `core` (a mouse
+click on a zone is a canvas click, 7.7). Fullscreen, and then the landscape orientation lock, are
+requested on `pointerup` or `touchend` (those count as a user activation); `pointerdown` does not. A refused
 request is retried on the next such gesture, and the requested flag is set only after the request
 succeeds. The orientation lock runs only after `fullscreenchange`, once fullscreen is active.
 Portrait mode shows a rotate hint.
 
 Only a pad with `gamepad.mapping === 'standard'` is read, so a throttle or a pedal resting at -1
 cannot spin the view. The list is indexed once per `input.update` (null slots are skipped, so a
-pad in a later slot keeps working). A button, or a stick past its radial deadzone, makes the
-gamepad the last-used device; connecting one does not. Each stick uses one radial deadzone and a
-squared curve (move 0.18, look 0.12), not a deadzone per axis. Left stick directions map to the
-existing movement bits; right-stick axes are scaled by `gamepadSensitivity`. No aim assist is
+pad in a later slot keeps working). A button, or either stick past 0.5 on the raw axes, makes the
+gamepad the last-used device; connecting one does not. A stick inside 0.5 does not. Each stick
+uses one radial deadzone and a squared curve (move 0.18, look 0.12) once the pad is already the
+device, not a deadzone per axis. Left stick directions map to the existing movement bits;
+right-stick axes are scaled by `gamepadSensitivity`. No aim assist is
 applied. Buttons map as follows (no new wire bits or server behavior):
 
 | Gamepad | Existing input |

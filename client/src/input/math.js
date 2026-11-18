@@ -80,26 +80,25 @@ export function gamepadFrame(pad) {
   out.moveY = moveStick.y;
   out.lookX = lookStick.x;
   out.lookY = lookStick.y;
-  const held = (index) => isPressed(buttons, index);
   let bits = 0;
   if (out.moveY < 0) bits |= BUTTON.FORWARD;
   if (out.moveY > 0) bits |= BUTTON.BACK;
   if (out.moveX < 0) bits |= BUTTON.LEFT;
   if (out.moveX > 0) bits |= BUTTON.RIGHT;
-  if (held(0)) bits |= BUTTON.JUMP; // A
-  if (held(1)) bits |= BUTTON.CROUCH; // B
-  if (held(2)) bits |= BUTTON.RELOAD; // X
-  if (held(4)) bits |= BUTTON.LEAN_LEFT; // LB
-  if (held(5)) bits |= BUTTON.LEAN_RIGHT; // RB
-  if (held(6)) bits |= BUTTON.ADS; // LT
-  if (held(7)) bits |= BUTTON.FIRE; // RT
-  if (held(10)) bits |= BUTTON.SPRINT; // L3
-  if (held(11)) bits |= BUTTON.MELEE; // R3
-  if (held(12)) bits |= BUTTON.LETHAL; // D-pad up
-  if (held(13)) bits |= BUTTON.TACTICAL; // D-pad down
+  if (isPressed(buttons, 0)) bits |= BUTTON.JUMP; // A
+  if (isPressed(buttons, 1)) bits |= BUTTON.CROUCH; // B
+  if (isPressed(buttons, 2)) bits |= BUTTON.RELOAD; // X
+  if (isPressed(buttons, 4)) bits |= BUTTON.LEAN_LEFT; // LB
+  if (isPressed(buttons, 5)) bits |= BUTTON.LEAN_RIGHT; // RB
+  if (isPressed(buttons, 6)) bits |= BUTTON.ADS; // LT
+  if (isPressed(buttons, 7)) bits |= BUTTON.FIRE; // RT
+  if (isPressed(buttons, 10)) bits |= BUTTON.SPRINT; // L3
+  if (isPressed(buttons, 11)) bits |= BUTTON.MELEE; // R3
+  if (isPressed(buttons, 12)) bits |= BUTTON.LETHAL; // D-pad up
+  if (isPressed(buttons, 13)) bits |= BUTTON.TACTICAL; // D-pad down
   out.buttons = bits;
-  out.actions.swap = held(3); // Y
-  out.actions.scoreboard = held(8); // Back
-  out.actions.pause = held(9); // Start
+  out.actions.swap = isPressed(buttons, 3); // Y
+  out.actions.scoreboard = isPressed(buttons, 8); // Back
+  out.actions.pause = isPressed(buttons, 9); // Start
   return out;
 }

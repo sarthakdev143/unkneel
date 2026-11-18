@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { createTouchControls } from '../client/src/input/touchControls.js';
+import { createInput } from '../client/src/core/input.js';
+import { createEventBus } from '../shared/events.js';
+import { BUTTON } from '../shared/constants.js';
 
 const touchCss = readFileSync(new URL('../client/src/ui/hud/hudTouch.css', import.meta.url), 'utf8');
 
@@ -241,4 +244,100 @@ test('the contract puts the weapon cluster at bottom centre and lets the last-us
   assert.equal(doc.includes('moves left of the targets'), false);
   assert.match(doc, /last-used device/);
   assert.match(doc, /48\.\.88 px, default 64/);
+  assert.match(doc, /pointerType/);
+  assert.match(doc, /800 ms/);
+  assert.match(doc, /past 0\.5/);
+});
+
+test('a tablet with a mouse locks through the touch zones and then looks with the mouse', () => {
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  const dom = createFakeDom();
+  globalThis.document = dom.document;
+  globalThis.window = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} };
+  const handlers = {};
+  const listen = (target) => {
+    target.addEventListener = (type, fn) => { (handlers[type] = handlers[type] || []).push(fn); };
+    target.removeEventListener = () => {};
+    target.fire = (type, event = {}) => {
+      const e = { type, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, ...event };
+      for (const fn of handlers[type] || []) fn(e);
+      return e;
+    };
+  };
+  const win = {};
+  const doc = { pointerLockElement: null };
+  listen(win);
+  listen(doc);
+  win.matchMedia = (query) => ({ matches: query === '(pointer: coarse)' });
+  win.navigator = { getGamepads: () => [] };
+  const canvas = { requests: 0, requestPointerLock() { canvas.requests++; }, addEventListener() {}, removeEventListener() {} };
+  const events = createEventBus();
+  const ctx = {
+    events,
+    params: {},
+    dom: { canvas },
+    app: { getState: () => 'live' },
+    settings: { get: () => undefined, set() {} },
+  };
+  const input = createInput({ ctx, win, doc });
+  const hud = { root: dom.document.createElement('div'), ctx: { ...ctx, input } };
+  const controls = createTouchControls(hud);
+  controls.update();
+  const root = all(hud.root, (node) => node.classList?.contains('hud-touch'))[0];
+  const look = all(root, (node) => node.classList?.contains('hud-touch__look-zone'))[0];
+  const arm = (node) => {
+    node.closest = (selector) => {
+      const name = selector.startsWith('.') ? selector.slice(1) : '';
+      let n = node;
+      while (n) {
+        if (name && n.classList?.contains(name)) return n;
+        if (selector === '[data-touch-action]' && n.getAttribute?.('data-touch-action')) return n;
+        n = n.parentElement;
+      }
+      return null;
+    };
+  };
+  arm(look);
+  try {
+    assert.equal(input.isTouchEnabled(), true, 'a coarse pointer shows the touch layer without ?touch');
+    win.fire('keydown', { code: 'KeyW', target: {} });
+    const down = root.fire('pointerdown', {
+      target: look, pointerId: 7, pointerType: 'mouse', clientX: 640, clientY: 400, button: 0,
+    });
+    assert.equal(down.defaultPrevented, false, 'a mouse pointerdown is not cancelled');
+    root.fire('pointermove', {
+      target: look, pointerId: 7, pointerType: 'mouse', clientX: 700, clientY: 420,
+    });
+    assert.deepEqual(input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0 }, 'the drag is not touch look');
+    win.fire('mousedown', { button: 0, target: look });
+    assert.equal(canvas.requests, 1, 'the click on the zone asks for the pointer lock');
+    assert.equal(input.getButtons() & BUTTON.FIRE, 0, 'that click is not a shot');
+    doc.pointerLockElement = canvas;
+    doc.fire('pointerlockchange');
+    doc.fire('mousemove', { movementX: 14, movementY: -6 });
+    assert.deepEqual(input.consumeLook({ dx: 0, dy: 0 }), { dx: 14, dy: -6 });
+    // A touch had the device. The mouse click still locks, and it is not a shot.
+    doc.pointerLockElement = null;
+    doc.fire('pointerlockchange');
+    input.setTouchButton('fire', true, 2);
+    input.setTouchButton('fire', false, 2);
+    input.getButtons();
+    assert.equal(input.getMode(), 'game');
+    const again = root.fire('pointerdown', {
+      target: look, pointerId: 8, pointerType: 'mouse', clientX: 640, clientY: 400, button: 0,
+    });
+    assert.equal(again.defaultPrevented, false);
+    win.fire('mousedown', { button: 0, target: look });
+    assert.equal(canvas.requests, 2, 'a mouse click after a touch still asks for the lock');
+    assert.equal(input.getButtons() & BUTTON.FIRE, 0, 'that click is not a shot');
+    assert.equal(input.getMode(), 'ui');
+  } finally {
+    controls.dispose();
+    input.dispose();
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
 });

@@ -19,6 +19,13 @@ const WHEEL_GAP_MS = 140;
 const SLOT_COUNT = KNIFE_SLOT + 1;
 /** Hold-to-sprint mode: two sprint presses this close make a tactical sprint. */
 const DOUBLE_TAP_MS = 300;
+/**
+ * Raw stick magnitude that switches to the pad. Higher than the look deadzone (0.12),
+ * so a resting stick cannot take the mouse back every frame.
+ */
+const PAD_ENGAGE = 0.5;
+/** Browsers synthesize mouse events for about this long after a touch. */
+const MOUSE_AFTER_TOUCH_MS = 800;
 
 function isEditable(target) {
   if (!target || typeof target !== 'object') return false;
@@ -47,6 +54,8 @@ export function createInput({ ctx, win, doc }) {
   const heldCodes = new Set();
   /** Virtual device actions are source-counted so one finger releasing cannot cancel another. */
   const virtualSources = new Map();
+  /** Action names in insertion order, so heldBits does not allocate a Map entry pair per cmd. */
+  const virtualActions = [];
   /** @type {Record<string, string[]>} */
   let bindings = defaultBindings();
   /** @type {Map<string, string[]>} code -> actions bound to it */
@@ -88,7 +97,11 @@ export function createInput({ ctx, win, doc }) {
   /** A button held through a menu action stays quiet in the game until it is released. */
   const needsRelease = new Set();
   let gamepadEngaged = false;
+  /** Buttons held across an ad stay quiet until they are released. */
+  let discardHeldPad = false;
   let touchAutoSprint = false;
+  /** performance.now() of the last touch or pen pointer. Compatibility mouse events follow it. */
+  let lastTouchAt = -1e9;
   /** @type {'game'|'ui'|'chat'} */
   let mode = 'ui';
   /** @type {null|((frame: any) => {buttons:number, dx:number, dy:number, slot:number})} */
@@ -160,8 +173,10 @@ export function createInput({ ctx, win, doc }) {
       if (!list) continue;
       for (const action of list) bits |= actionDef(action)?.bit || 0;
     }
-    for (const [action, sources] of virtualSources) {
-      if (!sources.size) continue;
+    for (let i = 0; i < virtualActions.length; i++) {
+      const action = virtualActions[i];
+      const sources = virtualSources.get(action);
+      if (!sources || !sources.size) continue;
       bits |= actionDef(action)?.bit || 0;
     }
     const adsToggle = ctx.settings.get('adsToggle');
@@ -331,9 +346,17 @@ export function createInput({ ctx, win, doc }) {
     }
   }
 
-  function setVirtualAction(source, action, down) {
+  function sourcesFor(action) {
     let sources = virtualSources.get(action);
-    if (!sources) virtualSources.set(action, (sources = new Set()));
+    if (sources) return sources;
+    sources = new Set();
+    virtualSources.set(action, sources);
+    virtualActions.push(action);
+    return sources;
+  }
+
+  function setVirtualAction(source, action, down) {
+    const sources = sourcesFor(action);
     const wasDown = sources.size > 0;
     if (down) sources.add(source);
     else sources.delete(source);
@@ -444,10 +467,28 @@ export function createInput({ ctx, win, doc }) {
     return null;
   }
 
-  function padBusy(buttons, mapped) {
+  function stickPastEngage(x, y) {
+    const ax = Number.isFinite(x) ? x : 0;
+    const ay = Number.isFinite(y) ? y : 0;
+    return Math.hypot(ax, ay) > PAD_ENGAGE;
+  }
+
+  /** A button, or either stick past PAD_ENGAGE on the raw axes. Drift inside that does not switch. */
+  function padEngaged(pad) {
+    const buttons = pad.buttons;
     const n = buttons ? buttons.length | 0 : 0;
     for (let i = 0; i < n; i++) if (padButtonDown(buttons, i)) return true;
-    return mapped.moveX !== 0 || mapped.moveY !== 0 || mapped.lookX !== 0 || mapped.lookY !== 0;
+    const axes = pad.axes;
+    if (!axes) return false;
+    return stickPastEngage(axes[0], axes[1]) || stickPastEngage(axes[2], axes[3]);
+  }
+
+  function rememberPad(mapped, buttons) {
+    previousGamepad.buttons = mapped.buttons;
+    previousGamepad.swap = mapped.actions.swap;
+    previousGamepad.scoreboard = mapped.actions.scoreboard;
+    previousGamepad.pause = mapped.actions.pause;
+    for (let i = 0; i < DPAD_MENU.length; i++) dpadWasDown[i] = padButtonDown(buttons, DPAD_MENU[i].index);
   }
 
   function armMenuButtons(mapped) {
@@ -487,16 +528,23 @@ export function createInput({ ctx, win, doc }) {
     }
     if (!pads) {
       onPadGone();
+      discardHeldPad = false;
       return;
     }
     const pad = selectPad(pads);
     if (!pad) {
       onPadGone();
+      discardHeldPad = false;
       return;
     }
     const mapped = gamepadFrame(pad);
     const buttons = pad.buttons;
-    if (padBusy(buttons, mapped) && activeDevice !== 'gamepad') {
+    if (discardHeldPad) {
+      discardHeldPad = false;
+      armMenuButtons(mapped);
+      rememberPad(mapped, buttons);
+    }
+    if (padEngaged(pad) && activeDevice !== 'gamepad') {
       activeDevice = 'gamepad';
       releaseTouchSources();
     }
@@ -599,11 +647,40 @@ export function createInput({ ctx, win, doc }) {
     if (scoreboardDown && actionsOf(code)?.includes('scoreboard') && !isHeld('scoreboard')) releaseScoreboard();
   }
 
+  function nowMs() {
+    return typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+
+  function noteTouch(e) {
+    const kind = e && e.pointerType;
+    const type = e && e.type;
+    if (kind === 'touch' || kind === 'pen' || (typeof type === 'string' && type.startsWith('touch'))) lastTouchAt = nowMs();
+  }
+
+  /** A mouse event synthesized from a touch: it must not take the device or ask for the lock. */
+  function compatibilityMouse(e) {
+    if (e?.sourceCapabilities?.firesTouchEvents) return true;
+    return nowMs() - lastTouchAt < MOUSE_AFTER_TOUCH_MS;
+  }
+
+  /** The touch zones cover the canvas and the resume prompt. A mouse click on either is a canvas click. */
+  function isPlayfieldClick(target) {
+    if (target === canvas) return true;
+    let node = target;
+    while (node) {
+      const list = node.classList;
+      if (list && typeof list.contains === 'function' && (list.contains('hud-touch__zone') || list.contains('hud-resume'))) return true;
+      node = node.parentElement || null;
+    }
+    return false;
+  }
+
   function onMouseDown(e) {
     if (inputBlocked) return;
     gesture();
+    if (compatibilityMouse(e)) return;
     useKeyboardMouse();
-    if (e.target !== canvas) return;
+    if (!isPlayfieldClick(e.target)) return;
     if (refreshMode() !== 'game') {
       // The click that captures the mouse is not also a shot.
       if (inMatchState() && !panelBlocking && !chatOpen && !locked) requestPointerLock();
@@ -629,7 +706,7 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function onMouseMove(e) {
-    if (inputBlocked) return;
+    if (inputBlocked || compatibilityMouse(e)) return;
     if ((e.movementX || e.movementY) && activeDevice !== 'kbm') useKeyboardMouse();
     if (!locked || mode !== 'game') return;
     lookX += e.movementX || 0;
@@ -709,6 +786,11 @@ export function createInput({ ctx, win, doc }) {
   win.addEventListener('keyup', onKeyUp);
   win.addEventListener('mousedown', onMouseDown);
   win.addEventListener('mouseup', onMouseUp);
+  win.addEventListener('pointerdown', noteTouch);
+  win.addEventListener('pointerup', noteTouch);
+  win.addEventListener('pointermove', noteTouch);
+  win.addEventListener('touchstart', noteTouch);
+  win.addEventListener('touchend', noteTouch);
   win.addEventListener('blur', onBlur);
   win.addEventListener('gamepadconnected', onGamepadConnected);
   win.addEventListener('gamepaddisconnected', onGamepadDisconnected);
@@ -872,6 +954,7 @@ export function createInput({ ctx, win, doc }) {
         releaseGamepadSources();
         releaseTouchSources();
         releaseScoreboard();
+        discardHeldPad = true;
       }
       refreshMode();
     },
@@ -943,6 +1026,11 @@ export function createInput({ ctx, win, doc }) {
       win.removeEventListener('keyup', onKeyUp);
       win.removeEventListener('mousedown', onMouseDown);
       win.removeEventListener('mouseup', onMouseUp);
+      win.removeEventListener('pointerdown', noteTouch);
+      win.removeEventListener('pointerup', noteTouch);
+      win.removeEventListener('pointermove', noteTouch);
+      win.removeEventListener('touchstart', noteTouch);
+      win.removeEventListener('touchend', noteTouch);
       win.removeEventListener('blur', onBlur);
       win.removeEventListener('gamepadconnected', onGamepadConnected);
       win.removeEventListener('gamepaddisconnected', onGamepadDisconnected);

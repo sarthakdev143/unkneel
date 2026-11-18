@@ -169,8 +169,13 @@ export function createTouchControls(hud) {
     input.setTouchMove?.(0, 0, false);
   }
 
+  // A mouse on a tablet or a touchscreen laptop must reach the canvas. Touch and pen stay here.
+  function mousePointer(e) {
+    return e.pointerType === 'mouse';
+  }
+
   function onPointerDown(e) {
-    if (!shown) return;
+    if (!shown || mousePointer(e)) return;
     e.preventDefault();
     const button = e.target.closest?.('[data-touch-action]');
     const id = e.pointerId;
@@ -204,6 +209,7 @@ export function createTouchControls(hud) {
   }
 
   function onPointerMove(e) {
+    if (mousePointer(e)) return;
     const pointer = pointers.get(e.pointerId);
     if (!pointer) return;
     e.preventDefault();
@@ -219,6 +225,7 @@ export function createTouchControls(hud) {
   }
 
   function onPointerUp(e) {
+    if (mousePointer(e)) return;
     requestImmersive();
     onPointerEnd(e);
   }
@@ -228,6 +235,7 @@ export function createTouchControls(hud) {
   }
 
   function onPointerEnd(e) {
+    if (mousePointer(e)) return;
     const pointer = pointers.get(e.pointerId);
     if (!pointer) return;
     e.preventDefault();

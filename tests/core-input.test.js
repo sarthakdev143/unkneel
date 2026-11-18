@@ -1090,15 +1090,52 @@ test('a gamepad press yields to the mouse: Esc, Resume, then a canvas click lock
   assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 4, dy: -3 });
 });
 
-test('connecting a pad does nothing until a button or a stick passes the deadzone', () => {
+test('connecting a pad does nothing until a button or a stick passes the engage threshold', () => {
   const h = harness();
   h.win.navigator.getGamepads = () => [standardPad()];
   h.win.fire('gamepadconnected', { gamepad: { index: 0, mapping: 'standard' } });
   h.input.update({ dt: 1 / 60 });
   assert.equal(h.input.getMode(), 'ui');
+  // 0.4 is past the 0.12 look deadzone and short of the 0.5 switch threshold.
   h.win.navigator.getGamepads = () => [standardPad({ axes: [0, 0, 0.4, 0] })];
   h.input.update({ dt: 1 / 60 });
-  assert.equal(h.input.getMode(), 'game', 'a stick past the deadzone makes the gamepad active');
+  assert.equal(h.input.getMode(), 'ui', 'a stick inside 0.5 does not make the gamepad the device');
+  h.win.navigator.getGamepads = () => [standardPad({ axes: [0.3, 0.3, 0, 0] })];
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'ui', 'the engage check is radial, and 0.3/0.3 is still inside 0.5');
+  h.win.navigator.getGamepads = () => [standardPad({ axes: [0.4, 0.4, 0, 0] })];
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'game', 'a stick past 0.5 makes the gamepad the device');
+});
+
+test('a stick resting outside the look deadzone does not take the device back from the mouse', () => {
+  const h = harness();
+  h.lock();
+  h.win.navigator.getGamepads = () => [standardPad({ axes: [0, 0, 0.15, 0] })];
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'game', 'the lock is still held');
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0 }, '0.15 does not look while the mouse is the device');
+  // The browser ate Esc. No keydown. The resting stick must not steal Resume.
+  h.doc.pointerLockElement = null;
+  h.doc.fire('pointerlockchange');
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+  h.input.update({ dt: 1 / 60 });
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+  const before = h.canvas.requests;
+  h.events.emit(EV.UI_REQUEST_POINTER_LOCK);
+  assert.equal(h.canvas.requests - before, 1, 'Resume still asks for the pointer lock');
+});
+
+test('once a pad is the device, look still uses the 0.12 deadzone', () => {
+  const h = harness({ settings: { gamepadSensitivity: 1 } });
+  const pad = standardPad({ down: [7], axes: [0, 0, 0.15, 0] });
+  h.win.navigator.getGamepads = () => [pad];
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'game');
+  pad.buttons[7] = { pressed: false, value: 0 };
+  h.input.update({ dt: 1 / 60 });
+  const look = h.input.consumeLook({ dx: 0, dy: 0 });
+  assert.ok(look.dx > 0, `a right stick at 0.15 still looks (${look.dx})`);
 });
 
 test('a pad used in the menu does not jump or crouch until that button is released', () => {
@@ -1148,6 +1185,119 @@ test('a pad used in the menu does not jump or crouch until that button is releas
   pad.buttons[1] = { pressed: true, value: 1 };
   h.input.update({ dt: 1 / 60 });
   assert.equal(h.input.getButtons() & BUTTON.CROUCH, BUTTON.CROUCH);
+});
+
+test('a mouse click hands a locked pad back when the browser ate Esc', () => {
+  const h = harness();
+  const pad = standardPad({ down: [7] });
+  h.win.navigator.getGamepads = () => [pad];
+  h.lock();
+  h.input.update({ dt: 1 / 60 });
+  pad.buttons[7] = { pressed: false, value: 0 };
+  h.input.update({ dt: 1 / 60 });
+  // Esc dropped the lock. The key never reached the page, so only the mouse can hand it back.
+  h.doc.pointerLockElement = null;
+  h.doc.fire('pointerlockchange');
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+  h.input.update({ dt: 1 / 60 });
+  h.win.fire('mousedown', { button: 0, target: { tagName: 'BUTTON' } });
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+  const before = h.canvas.requests;
+  h.events.emit(EV.UI_REQUEST_POINTER_LOCK);
+  assert.equal(h.canvas.requests - before, 1, 'Resume asks for the lock after the click');
+  h.lock();
+  h.doc.fire('mousemove', { movementX: 9, movementY: -2 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 9, dy: -2 });
+});
+
+test('a mouse move hands a locked pad back when the browser ate Esc', () => {
+  const h = harness();
+  const pad = standardPad({ down: [7] });
+  h.win.navigator.getGamepads = () => [pad];
+  h.lock();
+  h.input.update({ dt: 1 / 60 });
+  pad.buttons[7] = { pressed: false, value: 0 };
+  h.input.update({ dt: 1 / 60 });
+  // Still locked: the mouse looks, and that movement is what takes the device back.
+  h.doc.fire('mousemove', { movementX: 6, movementY: 1 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 6, dy: 1 });
+  h.doc.pointerLockElement = null;
+  h.doc.fire('pointerlockchange');
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+  h.input.update({ dt: 1 / 60 });
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+  const before = h.canvas.requests;
+  h.events.emit(EV.UI_REQUEST_POINTER_LOCK);
+  assert.equal(h.canvas.requests - before, 1, 'Resume asks for the lock after the move');
+});
+
+test('buttons held when an ad ends wait for a release', () => {
+  const h = harness();
+  h.lock();
+  const pad = standardPad();
+  h.win.navigator.getGamepads = () => [pad];
+  h.input.update({ dt: 1 / 60 });
+  h.input.setBlocked(true);
+  pad.buttons[0] = { pressed: true, value: 1 };
+  pad.buttons[9] = { pressed: true, value: 1 };
+  pad.buttons[12] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  h.input.update({ dt: 1 / 60 });
+  h.input.setBlocked(false);
+  h.input.update({ dt: 1 / 60 });
+  const held = h.input.getButtons();
+  assert.equal(held & BUTTON.JUMP, 0, 'A held through the ad is not a jump');
+  assert.equal(held & BUTTON.LETHAL, 0, 'd-pad up held through the ad is not a grenade');
+  assert.deepEqual(h.actions, [], 'Start held through the ad is not a pause');
+  pad.buttons[0] = { pressed: false, value: 0 };
+  pad.buttons[9] = { pressed: false, value: 0 };
+  pad.buttons[12] = { pressed: false, value: 0 };
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getButtons() & BUTTON.JUMP, 0);
+  pad.buttons[0] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getButtons() & BUTTON.JUMP, BUTTON.JUMP, 'a new press after the release jumps');
+});
+
+test('a finger on Resume does not hand the phone to the mouse', () => {
+  const h = harness({ touch: true });
+  h.input.setTouchButton('fire', true, 1);
+  h.input.setTouchButton('fire', false, 1);
+  assert.equal(h.input.getMode(), 'game');
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+  h.win.fire('pointerdown', { pointerType: 'touch', pointerId: 1 });
+  h.win.fire('pointerup', { pointerType: 'touch', pointerId: 1 });
+  h.doc.fire('mousemove', { movementX: 2, movementY: 1 });
+  h.win.fire('mousedown', { button: 0, target: { tagName: 'BUTTON' } });
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+  h.events.emit(EV.UI_REQUEST_POINTER_LOCK);
+  assert.equal(h.canvas.requests, 0, 'the compatibility click does not ask for the lock');
+  h.input.update({});
+  assert.equal(h.input.getMode(), 'game', 'touch is still the last-used device');
+});
+
+test('a mouse event marked firesTouchEvents does not take over from touch', () => {
+  const h = harness({ touch: true });
+  h.input.setTouchButton('fire', true, 1);
+  h.input.update({});
+  h.win.fire('mousedown', {
+    button: 0,
+    target: h.canvas,
+    sourceCapabilities: { firesTouchEvents: true },
+  });
+  h.events.emit(EV.UI_REQUEST_POINTER_LOCK);
+  assert.equal(h.canvas.requests, 0);
+  assert.equal(h.input.getMode(), 'game');
+});
+
+test('a real mouse click after the touch guard asks for the lock', async () => {
+  const h = harness({ touch: true });
+  h.input.setTouchButton('fire', true, 1);
+  h.input.setTouchButton('fire', false, 1);
+  h.win.fire('pointerup', { pointerType: 'touch' });
+  await new Promise((resolve) => setTimeout(resolve, 850));
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  assert.equal(h.canvas.requests, 1, 'after the guard, a mouse click locks');
 });
 
 test('an ad break drops gamepad and touch input, including menu keys and Start', () => {
