@@ -3,7 +3,7 @@
 // what the rewards column says when no progress comes (Review Focus 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TIMING, SKIP_GRACE_MS, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, againWords, factorNote, createSkipGate, sequenceFrame } from '../client/src/ui/shell/rewardTimeline.js';
+import { TIMING, SKIP_GRACE_MS, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, createPlayAgainSender, againWords, factorNote, createSkipGate, sequenceFrame } from '../client/src/ui/shell/rewardTimeline.js';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
 import { levelInfo } from '../shared/progression.js';
 
@@ -169,6 +169,37 @@ test('requeue: press twice sends once; cancel while counting is consumed and not
   assert.equal(c.cancel(), false);
   assert.equal(c.press(5), true);
   assert.equal(c.press(6), false);
+});
+
+test('PLAY AGAIN runs ads only for a press and starts the refusal window after a long ad', async () => {
+  let now = 0;
+  let sentAt = -Infinity;
+  let adCalls = 0;
+  let submitCalls = 0;
+  let finishAd;
+  const send = createPlayAgainSender({
+    commercialBreak: () => {
+      adCalls++;
+      return new Promise((resolve) => (finishAd = resolve));
+    },
+    onSent: () => (sentAt = now),
+    submit: () => submitCalls++,
+  });
+
+  send(false); // automatic requeue
+  assert.equal(adCalls, 0);
+  assert.equal(submitCalls, 1);
+
+  send(true); // user press
+  assert.equal(adCalls, 1);
+  assert.equal(submitCalls, 1, 'wait for the commercial break before submitting');
+  now = 40000;
+  finishAd();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(submitCalls, 2);
+  assert.equal(sentAt, 40000, 'the refusal window starts when the request is submitted, after the ad');
+  assert.ok(40001 - sentAt <= 5000, 'a refusal immediately after the delayed submit is still in-window');
 });
 
 test('againWords (L1): after a Cancel the label says what a press does: PLAY AGAIN like everyone while the room is on the end screen, JOIN MATCH once it plays a match this player sits out', () => {

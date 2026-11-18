@@ -534,9 +534,9 @@ export function generateRoomCode(rng = Math.random) {
   for (let i = 0; i < ROOM_CODE_LENGTH; i++) s += ROOM_CODE_ALPHABET[Math.floor(rng() * ROOM_CODE_ALPHABET.length)];
   return s;
 }
-/** @param {string} origin e.g. location.origin @param {string} code */
-export function inviteUrl(origin, code) {
-  return `${origin}/?room=${code}`;
+/** @param {string} origin e.g. location.origin @param {string} code @param {string|null} [portal] */
+export function inviteUrl(origin, code, portal = null) {
+  return `${origin}/?${portal ? `portal=${encodeURIComponent(portal)}&` : ''}room=${code}`;
 }
 
 /** @param {string} mapId @returns {RoomSettings} */

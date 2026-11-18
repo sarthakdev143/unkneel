@@ -339,6 +339,7 @@ test('name, chat and room code sanitising', () => {
     for (const ch of code) assert.ok(ROOM_CODE_ALPHABET.includes(ch));
   }
   assert.equal(inviteUrl('http://host:3000', 'ABCDE'), 'http://host:3000/?room=ABCDE');
+  assert.equal(inviteUrl('http://host:3000', 'ABCDE', 'poki'), 'http://host:3000/?portal=poki&room=ABCDE');
 });
 
 test('room settings patches', () => {

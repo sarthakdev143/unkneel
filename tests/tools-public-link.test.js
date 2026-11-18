@@ -1,0 +1,41 @@
+// tools/public-link.mjs: the parts that decide what goes public (the tunnel address it trusts,
+// the Worker it deploys, the .env it reads). The network side is exercised by hand.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseTunnelUrl, workerSource, parseEnv } from '../tools/public-link.mjs';
+
+test('the tunnel address is read from cloudflared log lines, and nothing else is taken for it', () => {
+  assert.equal(parseTunnelUrl('2026-11-18T10:00:00Z INF |  https://brave-otter-nine.trycloudflare.com  |'), 'https://brave-otter-nine.trycloudflare.com');
+  assert.equal(parseTunnelUrl('INF Requesting new quick Tunnel on trycloudflare.com...'), null);
+  assert.equal(parseTunnelUrl('see https://developers.cloudflare.com/cloudflare-one/'), null);
+  assert.equal(parseTunnelUrl(''), null);
+});
+
+test('the Worker forwards to exactly the tunnel and names the address players used', () => {
+  const src = workerSource('https://brave-otter-nine.trycloudflare.com');
+  assert.match(src, /const ORIGIN = "https:\/\/brave-otter-nine\.trycloudflare\.com";/);
+  assert.match(src, /X-Forwarded-Host', url\.host/);
+  assert.match(src, /X-Forwarded-Proto', 'https'/);
+  assert.match(src, /X-Forwarded-For', ip/);
+  // The body and method go through untouched (WebSocket upgrades ride on the headers).
+  assert.match(src, /method: request\.method, headers, body: request\.body/);
+  // A tunnel that is down shows a plain "restarting" page, not Cloudflare's error page.
+  assert.match(src, /if \(res\.status >= 520 && res\.status <= 530\) return down\(\);/);
+  // Pages name the tunnel as the game server (wss), uncached, so play skips the Worker's hop.
+  assert.match(src, /meta name="unkneel-server" content="' \+ ORIGIN\.replace\('https:\/\/', 'wss:\/\/'\)/);
+  assert.match(src, /page\.headers\.set\('Cache-Control', 'no-store'\)/);
+  assert.match(src, /page\.headers\.delete\('ETag'\)/);
+});
+
+test('the Worker is never deployed pointing anywhere but a quick tunnel', () => {
+  for (const bad of ['http://brave-otter-nine.trycloudflare.com', 'https://evil.example.com', 'https://x.trycloudflare.com/path', 'https://a.trycloudflare.com";alert(1)//']) {
+    assert.throws(() => workerSource(bad), /not a quick tunnel address/, bad);
+  }
+});
+
+test('.env lines are read with either spelling of the keys and quotes dropped', () => {
+  const env = parseEnv('CLOUDFARE_API_TOKEN="abc"\r\nCLOUDFLARE_ACCOUNT_ID=123\n# comment\nBAD LINE\n');
+  assert.equal(env.CLOUDFARE_API_TOKEN, 'abc');
+  assert.equal(env.CLOUDFLARE_ACCOUNT_ID, '123');
+  assert.equal(Object.keys(env).length, 2);
+});

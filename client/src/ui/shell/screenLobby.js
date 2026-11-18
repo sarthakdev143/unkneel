@@ -79,7 +79,7 @@ export function createLobbyScreen(ctx, shell) {
     const room = ctx.game?.getRoom?.();
     if (!room) return;
     const target = inviteTarget(location.origin, location.hostname, lanLinks);
-    const url = inviteUrl(target.origin, room.code);
+    const url = ctx.portal?.inviteLink?.(room.code) || inviteUrl(target.origin, room.code, ctx.portal?.name);
     const wide = target.reach === 'anyone';
     const done = () => {
       setText(copyLabel, 'Link copied');
