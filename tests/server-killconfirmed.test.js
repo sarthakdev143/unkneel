@@ -8,11 +8,12 @@ import { applyDamage } from '../server/combat.js';
 import { buildMatchReport } from '../server/matchReport.js';
 import { XP, scoreMatch, utcDay } from '../server/accounts/rules.js';
 import { initMaps } from '../shared/maps/index.js';
-import { PHASE, TEAM, HEALTH_MAX, PREROUND_MS, SPAWN_PROTECTION, SCORE } from '../shared/constants.js';
+import { PHASE, TEAM, HEALTH_MAX, PREROUND_MS, SPAWN_PROTECTION, SCORE, TAG_LIFT, TAG_LIFE_MS } from '../shared/constants.js';
 import { applyRoomSettings, defaultRoomSettings, EVENT_CODES, PROTOCOL_VERSION } from '../shared/protocol.js';
+import { createRayHit } from '../shared/sim/world.js';
 import { modeBrief, modeName, rosterGroups, rulesLine } from '../client/src/ui/shell/model.js';
 import * as bots from '../server/bots/index.js';
-import { ERRAND } from '../server/bots/errands.js';
+import { ERRAND, COVER } from '../server/bots/errands.js';
 import { buildNavNow } from '../server/bots/nav/cache.js';
 
 before(async () => {
@@ -40,14 +41,19 @@ function start(extra = {}) {
 
 /** Revive `victim` and kill them. Returns the events that kill produced. */
 function kill(match, killer, victim) {
+  return die(match, victim, killer.id, 'p9', killer.state.x, killer.state.y + 1.6, killer.state.z);
+}
+
+/** Kill `victim`. attackerId 0 is a fall or the world; the victim's own id is a suicide. */
+function die(match, victim, attackerId, cause, sx = victim.state.x, sy = victim.state.y + 1, sz = victim.state.z) {
   victim.state.alive = true;
   victim.state.health = HEALTH_MAX;
   victim.state.spawnProt = 0;
   const startAt = match.events.length;
   applyDamage(
-    match, victim, killer.id, 400, 'p9', 0,
+    match, victim, attackerId, 400, cause, 0,
     victim.state.x, victim.state.y + 1, victim.state.z,
-    killer.state.x, killer.state.y + 1.6, killer.state.z,
+    sx, sy, sz,
   );
   return match.events.slice(startAt);
 }
@@ -222,7 +228,8 @@ test('a dog tag expires 30 seconds after the drop', () => {
   const end = h.clients[0].events.find((e) => e.type === 'tagend');
   assert.ok(end, 'clients hear the expiry');
   assert.equal(end.id, tag.id);
-  assert.ok(y > 0 || y === 0);
+  assert.equal(h.clients[0].events.some((e) => e.type === 'tagtake'), false, 'moving the tag did not collect it');
+  assert.ok(Number.isFinite(y) && y > 0.2, `the tag rested above the floor (${y})`);
 });
 
 test('a dog tag disappears when its victim leaves the match', () => {
@@ -388,6 +395,198 @@ test('a bot that is not in a fight prefers an enemy tag and walks toward a nearb
   assert.ok(along > 12, `the bot walked toward the tag (along-track ${along.toFixed(2)}, want > 12)`);
 });
 
+test('a bot ignores its own dog tag', async () => {
+  const { pickDogTag: pick } = await import('../server/bots/tags.js');
+  const me = { id: 7, x: 0, y: 0, z: 0, team: TEAM.ALPHA };
+  const own = { id: 1, x: 4, y: 0.5, z: 0, team: TEAM.BRAVO, victim: me.id };
+  const other = { id: 2, x: 8, y: 0.5, z: 0, team: TEAM.BRAVO, victim: 3 };
+  assert.equal(pick(me, [own]), null, 'the victim cannot walk back onto the tag it just dropped');
+  assert.equal(pick(me, [own, other]).id, other.id, 'another player\'s tag is still worth the walk');
+});
+
+test('a death in mid-air drops the dog tag on the floor below', () => {
+  const h = start();
+  const killer = h.player(h.clients[0]);
+  const victim = h.player(h.clients[1]);
+  const x = victim.state.x;
+  const y = victim.state.y;
+  const z = victim.state.z;
+  const hit = createRayHit();
+  assert.ok(h.match.world.groundAt(x, y + 6.3, z, 20, hit), 'the air above this spawn has a floor under it');
+  const floor = hit.y;
+  assert.ok(Math.abs(floor - y) < 1.5, `the floor under a raised body is the ground they stood on (${floor}, feet ${y})`);
+  plant(victim, x, y + 6, z);
+  kill(h.match, killer, victim);
+  const tag = tagList(h.match)[0];
+  assert.ok(Math.abs(tag.y - (floor + TAG_LIFT)) < 0.05, `tag at ${tag.y}, want the floor ${floor} plus ${TAG_LIFT}`);
+  assert.ok(tag.y < y + 6, 'the tag is not left up at the death');
+  const spawned = h.match.events.find((e) => e.type === 'tag' && e.id === tag.id);
+  assert.equal(spawned.y, tag.y);
+});
+
+test('a fall and a suicide each drop a dog tag and score nobody', () => {
+  const h = start();
+  const victim = h.player(h.clients[1]);
+  const before = teamScore(h.match, victim.state.team) + teamScore(h.match, h.player(h.clients[0]).state.team);
+  die(h.match, victim, 0, 'fall');
+  assert.equal(tagList(h.match).length, 1, 'a fall drops a tag');
+  assert.equal(tagList(h.match)[0].victim, victim.id);
+  victim.state.alive = true;
+  die(h.match, victim, victim.id, 'p9');
+  assert.equal(tagList(h.match).length, 2, 'a suicide drops a tag');
+  assert.equal(teamScore(h.match, TEAM.ALPHA) + teamScore(h.match, TEAM.BRAVO), before);
+  assert.equal(h.match.events.filter((e) => e.type === 'tag').length, 2);
+});
+
+test('the victim of a tag cannot take it', () => {
+  const h = start();
+  const killer = h.player(h.clients[0]);
+  const victim = h.player(h.clients[1]);
+  const x = victim.state.x;
+  const y = victim.state.y;
+  const z = victim.state.z;
+  kill(h.match, killer, victim);
+  const tag = tagList(h.match)[0];
+  victim.state.alive = true;
+  victim.state.health = HEALTH_MAX;
+  plant(victim, tag.x, y, tag.z);
+  plant(killer, x + 25, y, z);
+  h.tick();
+  assert.equal(tagList(h.match).length, 1, 'a living victim standing on the tag leaves it there');
+  assert.equal(victim.confirms || 0, 0);
+  assert.equal(victim.denies || 0, 0);
+  assert.equal(teamScore(h.match, killer.state.team), 0);
+});
+
+test('tags are not collected or expired until the round is live', () => {
+  const h = start();
+  const killer = h.player(h.clients[0]);
+  const victim = h.player(h.clients[1]);
+  const x = victim.state.x;
+  const y = victim.state.y;
+  const z = victim.state.z;
+  kill(h.match, killer, victim);
+  const tag = tagList(h.match)[0];
+  plant(victim, x + 20, y, z);
+  plant(killer, tag.x, y, tag.z);
+  h.match.phase = PHASE.POST;
+  h.tick();
+  assert.equal(tagList(h.match).length, 1, 'standing on a tag after the round does not confirm it');
+  assert.equal(killer.confirms || 0, 0);
+  tag.born = h.match.time - TAG_LIFE_MS - 50;
+  h.tick();
+  assert.equal(tagList(h.match).length, 1, 'a tag does not expire after the round');
+  h.match.phase = PHASE.LIVE;
+  for (const c of h.clients) c.events.length = 0;
+  h.tick();
+  assert.equal(tagList(h.match).length, 0, 'the same tag goes once the round is live');
+});
+
+test('a player who joins mid-match is told every tag still on the ground', () => {
+  const h = start();
+  const killer = h.player(h.clients[0]);
+  const victim = h.player(h.clients[1]);
+  const y = victim.state.y;
+  kill(h.match, killer, victim);
+  victim.state.alive = true;
+  plant(victim, victim.state.x + 4, y, victim.state.z + 2);
+  kill(h.match, killer, victim);
+  assert.equal(tagList(h.match).length, 2);
+  const live = tagList(h.match).map((t) => ({ id: t.id, x: t.x, y: t.y, z: t.z, team: t.team }));
+  const joiner = h.join('Casey', { loaded: false });
+  assert.ok(joiner.match, 'a mid-match joiner gets matchStart');
+  assert.equal(joiner.match.tags.length, live.length);
+  for (const tag of live) {
+    const told = joiner.match.tags.find((t) => t.id === tag.id);
+    assert.ok(told, `tag ${tag.id} is in the joiner's match info`);
+    assert.equal(told.x, tag.x);
+    assert.equal(told.y, tag.y);
+    assert.equal(told.z, tag.z);
+    assert.equal(told.team, tag.team);
+  }
+  const taken = live[0];
+  const collector = h.player(h.clients[0]);
+  plant(collector, taken.x, y, taken.z);
+  plant(victim, taken.x + 20, y, taken.z);
+  h.tick();
+  assert.equal(tagList(h.match).some((t) => t.id === taken.id), false);
+  const later = h.join('Drew', { loaded: false });
+  assert.equal(later.match.tags.some((t) => t.id === taken.id), false, 'a tag taken before the join is not told');
+  assert.equal(later.match.tags.length, tagList(h.match).length);
+});
+
+/** A Kill Confirmed match with one bot, its nav ready, and the human out of the fight. */
+function quietBot() {
+  const h = start({ humans: 1, bots, settings: { botCount: 1 } });
+  buildNavNow(h.match.world, h.match.mapDef);
+  let bot = null;
+  for (const p of h.match.players.values()) if (p.room.isBot) bot = p;
+  assert.ok(bot, 'the match has a bot');
+  const human = h.player(h.clients[0]);
+  plant(human, 30, human.state.y, 30);
+  kill(h.match, bot, human);
+  const tag = tagList(h.match)[0];
+  const y = bot.state.y;
+  plant(bot, -14, y, 6.5);
+  tag.x = -6;
+  tag.y = y + 0.5;
+  tag.z = 6.5;
+  tag.team = bot.state.team === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA;
+  human.state.alive = false;
+  human.respawnAt = h.match.time + 120000;
+  return { h, bot, human, tag, brain: bot.brain.bot };
+}
+
+test('a bot does not replan around a tag it cannot reach', () => {
+  const { h, tag, brain } = quietBot();
+  tag.y += 30;
+  let changes = 0;
+  let prev = '';
+  for (let i = 0; i < 120; i++) {
+    h.tick();
+    const key = `${brain.errand}:${brain.goalNode}:${brain.goalX.toFixed(2)},${brain.goalZ.toFixed(2)}`;
+    if (i > 0 && key !== prev) changes++;
+    prev = key;
+  }
+  assert.notEqual(brain.errand, ERRAND.TAG, 'an unreachable tag is not an errand');
+  assert.ok(changes < 8, `the bot replanned ${changes} times in two seconds`);
+});
+
+test('a bot does not leave cover, a hunt, or a wound for a dog tag', () => {
+  const hunting = quietBot();
+  hunting.brain.errand = ERRAND.HUNT;
+  hunting.brain.huntUntil = hunting.h.match.time + 20000;
+  hunting.h.tick();
+  assert.equal(hunting.brain.errand, ERRAND.HUNT, 'a hunt is not replaced by a tag');
+
+  const covered = quietBot();
+  covered.brain.errand = ERRAND.COVER;
+  covered.brain.holding = true;
+  covered.brain.coverWhy = COVER.HURT;
+  covered.brain.holdUntil = covered.h.match.time + 20000;
+  covered.h.tick();
+  assert.equal(covered.brain.errand, ERRAND.COVER);
+  assert.equal(covered.brain.holding, true, 'holding cover is not cancelled for a tag');
+
+  const hurt = quietBot();
+  hurt.bot.state.health = 40;
+  hurt.brain.senses.hurtAt = hurt.h.match.time;
+  hurt.brain.coverWhy = COVER.HURT;
+  hurt.h.tick();
+  assert.notEqual(hurt.brain.errand, ERRAND.TAG, 'a hurt bot does not set off for a tag');
+});
+
+test('a bot gives up a dog tag when an enemy appears', () => {
+  const { h, bot, human, brain } = quietBot();
+  human.state.alive = true;
+  human.state.health = HEALTH_MAX;
+  human.hasEntity = true;
+  plant(human, bot.state.x + 2, bot.state.y, bot.state.z);
+  brain.errand = ERRAND.TAG;
+  h.run(1.5);
+  assert.notEqual(brain.errand, ERRAND.TAG, 'an enemy in reach ends the tag errand');
+});
+
 test('team deathmatch still scores the kill and drops no tag', () => {
   const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, timeLimit: 10 } });
   h.run(LIVE_AFTER);
@@ -396,6 +595,8 @@ test('team deathmatch still scores the kill and drops no tag', () => {
   kill(h.match, killer, victim);
   assert.equal(h.match.mode.id, 'tdm');
   assert.equal(h.match.tags ?? null, null);
+  const joiner = h.join('Casey', { loaded: false });
+  assert.deepEqual(joiner.match.tags, [], 'a mode without dog tags still tells a joiner the list is empty');
   assert.equal(teamScore(h.match, killer.state.team), 1);
   assert.equal(h.match.events.some((e) => e.type === 'tag'), false);
 });

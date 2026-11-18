@@ -227,8 +227,14 @@ export function createCharacters() {
       dogtags.clear();
       warmed = true;
     },
-    onMatchStart() {
-      clearWorld();
+    onMatchStart(match) {
+      players?.clear();
+      corpses?.clear();
+      grenades?.clear();
+      const tags = match && match.tags;
+      if (dogtags && Array.isArray(tags)) {
+        for (let i = 0; i < tags.length; i++) dogtags.spawn(tags[i]);
+      }
       applyQuality();
     },
     onMatchEnd() {

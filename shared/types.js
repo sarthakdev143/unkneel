@@ -683,6 +683,7 @@
  * @property {[number, number]} teamScores  [ALPHA, BRAVO]
  * @property {ScoreRow[]} scores
  * @property {SweepInfo[]} sweeps
+ * @property {Array<{id:number, x:number, y:number, z:number, team:number}>} tags  dog tags on the ground when the message is sent; empty outside Kill Confirmed
  */
 /**
  * @typedef {Object} ResultRow  final scoreboard row (self-contained: survives players leaving)

@@ -63,6 +63,25 @@ export function createServerEvents(g) {
   const pDamaged = { attackerId: 0, damage: 0, health: 0, cause: '', zone: 0, sx: 0, sy: 0, sz: 0 };
   const pMiss = { x: 0, y: 0, z: 0, distance: 0, weaponId: '', shooterId: 0, ix: 0, iy: 0, iz: 0, impact: false };
   const relation = (id) => (id === g.you ? 'self' : g.isEnemy(id) ? 'hostile' : 'friendly');
+  /** The live tag list on the match. Tag events keep it current, including while loading. */
+  const tagList = () => {
+    const match = g.match;
+    if (!match) return null;
+    if (!Array.isArray(match.tags)) match.tags = [];
+    return match.tags;
+  };
+  const rememberTag = (ev) => {
+    const list = tagList();
+    if (!list) return;
+    for (let i = 0; i < list.length; i++) if (list[i].id === ev.id) return;
+    list.push({ id: ev.id, x: ev.x, y: ev.y, z: ev.z, team: ev.team });
+  };
+  const forgetTag = (id) => {
+    const list = g.match && g.match.tags;
+    if (!Array.isArray(list)) return;
+    const i = list.findIndex((t) => t.id === id);
+    if (i >= 0) list.splice(i, 1);
+  };
   const surfaceId = (index) => (index >= 0 ? getSurfaceByIndex(index)?.id || '' : '');
   const firstPersonAlive = () => g.local.hasEntity() && g.local.cur.alive && g.rig.getMode() === 'first';
 
@@ -240,19 +259,22 @@ export function createServerEvents(g) {
         return;
       }
       case 'tag':
+        rememberTag(ev);
         bus.emit(EV.DOG_TAG, { action: 'spawn', id: ev.id, x: ev.x, y: ev.y, z: ev.z, team: ev.team });
         return;
       case 'tagtake':
+        forgetTag(ev.id);
         bus.emit(EV.DOG_TAG, { action: 'take', id: ev.id, by: ev.by, confirm: ev.confirm === true });
         if (emit && ev.by === you) {
           bus.emit(EV.SCORE_POPUP, {
-            points: ev.confirm === true ? 1 : 0,
+            points: ev.confirm === true ? SCORE.CONFIRM : SCORE.DENY,
             label: ev.confirm === true ? 'KILL CONFIRMED' : 'KILL DENIED',
             medals: [],
           });
         }
         return;
       case 'tagend':
+        forgetTag(ev.id);
         bus.emit(EV.DOG_TAG, { action: 'end', id: ev.id });
         return;
       case 'announce': {

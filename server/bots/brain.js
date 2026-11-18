@@ -222,6 +222,8 @@ export class Bot {
     this.postRetryAt = 0;
     this.exposed = 0;
     this.huntGaveUpAt = -1e9;
+    this.tagId = 0;
+    if (this.skippedTags) this.skippedTags.length = 0;
     this.glanceAt = now + 1500 + this.api.random() * 3000;
     this.sprintMood = this.api.random() < this.skill.sprint;
     // Whether this life's runs use the tactical sprint (the sim rations it by its stamina).
@@ -311,6 +313,7 @@ export class Bot {
     } else if (blind) {
       this._blind(me, now, dt);
     } else if (target && target.alive) {
+      if (this.errand === ERRAND.TAG) endErrand(this);
       fight(this, me, target, now, dt);
     } else {
       if (this.fightId) this._fightOver(me, now);

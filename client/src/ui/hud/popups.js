@@ -16,7 +16,13 @@ const MEDAL_LEAVE_MS = 160;
 const MEDAL_QUEUE = 8;
 /** Points earned closer together than this add up in the total. */
 const TOTAL_WINDOW_MS = 3200;
-const LABELS = { KILL: 'Kill', HEADSHOT: 'Headshot kill', ASSIST: 'Assist' };
+const LABELS = {
+  KILL: 'Kill',
+  HEADSHOT: 'Headshot kill',
+  ASSIST: 'Assist',
+  'KILL CONFIRMED': 'Kill confirmed',
+  'KILL DENIED': 'Kill denied',
+};
 
 export function createPopups(hud) {
   const el = h('div', 'hud-pop', hud.fade);

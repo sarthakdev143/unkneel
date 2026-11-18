@@ -18,7 +18,7 @@ export const GAME_VERSION = '1.0.0';
  * 6: accounts: hello.guest, welcome.accounts / guestToken, profile, progress, challenge, equip, saveLoadout, setReady, playAgain.
  * 7: lean (`lean` in self after crouchT; BUTTON.LEAN_LEFT / LEAN_RIGHT, BUTTON_MASK 65535; lean × 100 in each players row)
  * 8: Gun Game `rung` event (id, rung, up). The rung is not a player-state field.
- * 9: Kill Confirmed dog tags (`tag`, `tagtake`, `tagend`).
+ * 9: Kill Confirmed dog tags (`tag`, `tagtake`, `tagend`) and the live tags on `matchStart`.
  */
 export const PROTOCOL_VERSION = 9;
 /**

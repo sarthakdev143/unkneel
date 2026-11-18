@@ -3,6 +3,7 @@
 // scores. Team scores are confirms, not kills. Tags are server-owned.
 
 import { TEAM, PHASE, SCORE, TAG_RADIUS, TAG_LIFE_MS, TAG_LIFT } from '../../shared/constants.js';
+import { createRayHit } from '../../shared/sim/world.js';
 
 /** Reused by getWinner (called every live tick): read it, never keep it. */
 const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NONE, winnerId: 0 };
@@ -10,6 +11,15 @@ const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NON
 const RADIUS2 = TAG_RADIUS * TAG_RADIUS;
 /** Body point a pickup is measured from: about the chest, so a player standing on the tag is inside it. */
 const BODY = 0.9;
+/** How far below a death the floor search looks. */
+const DROP = 64;
+const _ground = createRayHit();
+
+/** The tag rests TAG_LIFT above the floor under the death, or above the death itself when nothing is below. */
+function tagHeight(match, x, y, z) {
+  if (match.world && match.world.groundAt(x, y + 0.3, z, DROP + 0.3, _ground)) return _ground.y + TAG_LIFT;
+  return y + TAG_LIFT;
+}
 
 function dropTag(match, killer, victim) {
   const s = victim.state;
@@ -17,7 +27,7 @@ function dropTag(match, killer, victim) {
   const tag = {
     id: match.nextTagId++,
     x: s.x,
-    y: s.y + TAG_LIFT,
+    y: tagHeight(match, s.x, s.y, s.z),
     z: s.z,
     team: s.team,
     victim: victim.id,
@@ -120,7 +130,7 @@ export const killconfirmed = {
   /** Kills do not score. The confirm does. */
   onKill() {},
 
-  /** Every death drops a tag, including a fall or a world kill. */
+  /** Every death drops a tag, including a fall, a world kill, or a suicide. */
   onDeath(match, killer, victim) {
     if (!match.tags) return;
     dropTag(match, killer, victim);
