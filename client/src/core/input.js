@@ -663,13 +663,17 @@ export function createInput({ ctx, win, doc }) {
     return nowMs() - lastTouchAt < MOUSE_AFTER_TOUCH_MS;
   }
 
-  /** The touch zones cover the canvas and the resume prompt. A mouse click on either is a canvas click. */
+  /**
+   * A mouse click that counts as a canvas click: the canvas itself, or the touch layer covering it
+   * (its zones and its buttons). Not the resume prompt: its own click handler asks for the lock, and
+   * asking here too would send a second request while the first is pending.
+   */
   function isPlayfieldClick(target) {
     if (target === canvas) return true;
     let node = target;
     while (node) {
       const list = node.classList;
-      if (list && typeof list.contains === 'function' && (list.contains('hud-touch__zone') || list.contains('hud-resume'))) return true;
+      if (list && typeof list.contains === 'function' && (list.contains('hud-touch__zone') || list.contains('hud-touch__button'))) return true;
       node = node.parentElement || null;
     }
     return false;

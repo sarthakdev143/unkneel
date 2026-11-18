@@ -249,6 +249,59 @@ test('the contract puts the weapon cluster at bottom centre and lets the last-us
   assert.match(doc, /past 0\.5/);
 });
 
+/** createInput over fake window / document; `node(...classes)` builds a click target with a parent chain. */
+function inputHarness({ coarse }) {
+  const handlers = {};
+  const listen = (target) => {
+    target.addEventListener = (type, fn) => { (handlers[type] = handlers[type] || []).push(fn); };
+    target.removeEventListener = () => {};
+    target.fire = (type, event = {}) => {
+      const e = { type, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, ...event };
+      for (const fn of handlers[type] || []) fn(e);
+      return e;
+    };
+  };
+  const win = {};
+  const doc = { pointerLockElement: null };
+  listen(win);
+  listen(doc);
+  win.matchMedia = (query) => ({ matches: coarse && query === '(pointer: coarse)' });
+  win.navigator = { getGamepads: () => [] };
+  const canvas = { requests: 0, requestPointerLock() { canvas.requests++; }, addEventListener() {}, removeEventListener() {} };
+  const ctx = { events: createEventBus(), params: {}, dom: { canvas }, app: { getState: () => 'live' }, settings: { get: () => undefined, set() {} } };
+  const input = createInput({ ctx, win, doc });
+  const node = (...classes) => {
+    const set = new Set(classes);
+    return { classList: { contains: (c) => set.has(c) }, parentElement: null };
+  };
+  return { input, win, canvas, node };
+}
+
+test('desktop: a click on "Click to resume" asks for the lock once, through its own button, not on mousedown too', () => {
+  const h = inputHarness({ coarse: false });
+  try {
+    h.win.fire('mousedown', { button: 0, target: h.node('hud-resume') });
+    assert.equal(h.canvas.requests, 0, 'mousedown on the resume prompt leaves the lock request to its click handler');
+    h.win.fire('mousedown', { button: 0, target: h.canvas });
+    assert.equal(h.canvas.requests, 1, 'a canvas click still asks for the lock');
+  } finally {
+    h.input.dispose();
+  }
+});
+
+test('a tablet with a mouse: a click on a touch button before the lock asks for the lock', () => {
+  const h = inputHarness({ coarse: true });
+  try {
+    const button = h.node('hud-touch__button');
+    button.parentElement = h.node('hud-touch');
+    h.win.fire('keydown', { code: 'KeyW', target: {} });
+    h.win.fire('mousedown', { button: 0, target: button });
+    assert.equal(h.canvas.requests, 1);
+  } finally {
+    h.input.dispose();
+  }
+});
+
 test('a tablet with a mouse locks through the touch zones and then looks with the mouse', () => {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;

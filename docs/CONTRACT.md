@@ -3695,8 +3695,9 @@ an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the 
 **Pointer lock and pause.**
 
 - Clicking the canvas in a match requests pointer lock when the last-used device is keyboard and
-  mouse (a click itself makes it so, and that click is not also a shot). A mouse click on a touch
-  zone counts as a canvas click: those zones cover the canvas and the resume prompt. Shell buttons
+  mouse (a click itself makes it so, and that click is not also a shot). A mouse click on the touch
+  layer (a zone or a button) counts as a canvas click: it covers the canvas. The click-to-resume
+  prompt asks for the lock from its own click handler only, so one click sends one request. Shell buttons
   that resume play emit `EV.UI_REQUEST_POINTER_LOCK` from inside their click handler (a user gesture);
   `core` honours it only for keyboard and mouse, and not while `setBlocked` is set.
 - `core` listens to `pointerlockchange` and `pointerlockerror` and emits
