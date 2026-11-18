@@ -1660,6 +1660,13 @@ export {};
 One WebSocket per client at `ws(s)://<location.host>/ws`. Text frames only, JSON, reliable and
 ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
 
+A page may name another game server with `<meta name="unkneel-server" content="wss://host">`
+(`client/src/net/endpoint.js`): the socket then goes to `wss://host/ws`. Only a bare origin is
+taken (no path, query or credentials), an https page only ever connects with `wss`, and anything
+else falls back to the page's own host. Used by a portal that hosts the client files on its own
+domain, and by the public link's Worker (`tools/public-link.mjs`), which serves the page at a
+fixed address and names the tunnel so play skips the Worker hop.
+
 ### 4.1 Framing and versioning
 
 - **Cold messages** are objects `{"t": "<type>", ...fields}` — encode with `encode(type, fields)`.
