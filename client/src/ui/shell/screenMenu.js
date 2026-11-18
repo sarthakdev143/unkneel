@@ -1,52 +1,54 @@
-// Home (CONTRACT 9.12): the wordmark, the player's card (callsign edited in
-// place, level, XP, streak), one dominant PLAY with the ways into a private
-// room and the practice range under it, today's challenges, the guest sign-in
-// banner and the support card, over the live 3D backdrop. Everything that
-// needs the server is disabled until it answers.
+// Home (CONTRACT 9.12), cinematic: a full-bleed key-art plate, the wordmark,
+// one vertical list of what to do (PLAY first, then the ways into a private
+// room and the range, then the doors to the panels), the player's chip at the
+// top right (callsign edited in place, level, XP), today's challenges and the
+// sign-in line at the bottom right. Thin type on the art, no panels. Everything
+// that needs the server is disabled until it answers.
 
 import './menu.css';
 import { EV } from '../../../../shared/events.js';
-import { GAME_VERSION, GAME_NAME, GAME_NAME_PARTS, NAME_MAX, ROOM_CODE_LENGTH } from '../../../../shared/constants.js';
+import { GAME_VERSION, GAME_NAME, NAME_MAX, ROOM_CODE_LENGTH } from '../../../../shared/constants.js';
 import { sanitizeName, normalizeRoomCode } from '../../../../shared/protocol.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
-import { button, textField } from './controls.js';
-import { kicker, hint } from './frame.js';
+import { textField } from './controls.js';
+import { hint } from './frame.js';
 import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, accessLine, timeLeftLabel, nextUnlock } from './model.js';
 import { CALLSIGN_HELP, REFRESH_HINT } from './copy.js';
-import { playerCard, challengeCard, nextChip } from './progressKit.js';
+import { challengeCard, nextChip, xpBar, streakFlame } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 
 const PENDING_MS = 2500;
-/** A still of the menu backdrop (client/public), shown while the live one is being built. */
-const KEY_ART_URL = 'keyart.webp';
+/** The menu's key-art plate (client/public). */
+const PLATE_URL = 'art/menu.webp';
 /** The 40 Hz screen check (model.refreshCap): frames sampled, when, and how often the hint may repeat. */
 const REFRESH_SAMPLES = 90;
 const REFRESH_DELAY_MS = 6000;
 const REFRESH_HINT_KEY = 'bl.refreshHintShown';
 const CALLSIGN_HINT = 'Shown to every player';
-const PLAY_SUB = 'Quick match: join a public match, or start one against bots.';
+const PLAY_SUB = 'Quick match. Join a public match, or start one against bots.';
 const BANNER_LEAD = 'Sign in with Google';
-const BANNER_REST = 'Keep your progress, unlock peek & fire for 30 days';
-const SUPPORT_TEXT = 'Keep the servers running. Supporters get a badge and 30 days of peek & fire.';
-/** Width of Google's button in the banner (CSS px; Google draws it, the shell does not scale it). */
-const GOOGLE_BUTTON_W = 240;
+const BANNER_REST = 'Keep your progress and unlock peek & fire for 30 days.';
+const SUPPORT_TEXT = 'Support the game';
+/** Width of Google's button (CSS px; Google draws it, the shell does not scale it). */
+const GOOGLE_BUTTON_W = 220;
+/** Embers drifting up the plate: few, small, transform and opacity only. */
+const EMBERS = 14;
 
-/** The wordmark (GAME_NAME_PARTS, the second half in the accent): a hairline cuts through the letters and runs on past them. */
+/** The wordmark: the name in thin, widely tracked capitals, a tagline under it. */
 export function wordmark(cls = '') {
   return h(`div.sh-wordmark${cls ? `.${cls}` : ''}`, { role: 'img', 'aria-label': GAME_NAME }, [
-    h('div.sh-wordmark__type', { 'aria-hidden': 'true' }, [h('span', { text: GAME_NAME_PARTS[0] }), h('span.sh-wordmark__line-word', { text: GAME_NAME_PARTS[1] })]),
-    h('div.sh-wordmark__rule', { 'aria-hidden': 'true' }),
+    h('div.sh-wordmark__type', { 'aria-hidden': 'true', text: GAME_NAME }),
+    h('div.sh-wordmark__tag', { 'aria-hidden': 'true' }, [h('span', { text: 'Tactical shooter' }), h('i'), h('span.sh-num', { text: `v${GAME_VERSION}` })]),
   ]);
 }
 
-function actionButton(label, sub, opts) {
-  const subEl = h('span.sh-action__sub', { text: sub });
-  const el = h(`button.sh-action${opts.cls ? `.${opts.cls}` : ''}`, { type: 'button', onclick: opts.onClick, data: { sound: 'confirm' }, title: opts.title }, [
-    h('span.sh-action__text', null, [h('span.sh-action__label', { text: label }), subEl]),
-    icon(opts.icon || 'arrow', 'sh-action__arrow'),
+/** One entry of the list: a chevron that slides in on focus, the label. */
+function item(label, opts) {
+  const el = h(`button.sh-mi${opts.cls ? `.${opts.cls}` : ''}`, { type: 'button', onclick: opts.onClick, data: { sound: opts.sound || 'confirm', caption: opts.caption || '' }, title: opts.title }, [
+    h('span.sh-mi__chev', { 'aria-hidden': 'true' }),
+    h('span.sh-mi__label', { text: label }),
   ]);
-  el.subEl = subEl;
   return el;
 }
 
@@ -63,15 +65,15 @@ export function createMenuScreen(ctx, shell) {
   let clockAt = 0;
 
   // ------------------------------------------------------------ identity ---
-  // The hint under the card turns into the rule when the callsign is not acceptable.
-  const nameHint = h('span.sh-menu__fieldhint', { role: 'status', text: CALLSIGN_HINT });
+  // The hint under the chip turns into the rule when the callsign is not acceptable.
+  const nameHint = h('span.sh-mid__hint', { role: 'status', text: CALLSIGN_HINT });
   function markName(invalid) {
     callsign.classList.toggle('is-invalid', invalid);
     setClass(nameHint, 'is-invalid', invalid);
     setText(nameHint, invalid ? CALLSIGN_HELP : CALLSIGN_HINT);
   }
   const callsign = textField({
-    cls: 'sh-menu__callsign',
+    cls: 'sh-mid__callsign',
     value: ctx.settings.get('callsign') || '',
     maxLength: NAME_MAX,
     placeholder: 'Enter a callsign',
@@ -86,20 +88,35 @@ export function createMenuScreen(ctx, shell) {
       if (name && name !== ctx.settings.get('callsign')) emit(EV.UI_SET_SETTING, { key: 'callsign', value: name });
     },
   });
-  const card = playerCard({ cls: 'sh-menu__pcard', nameEl: h('div.sh-menu__name', null, [callsign, icon('edit', 'sh-menu__nameicon')]) });
-  card.el.title = 'Your profile';
-  // The card opens the profile; the callsign field inside it stays a field.
-  card.el.addEventListener('click', (e) => {
+  const initial = h('span.sh-mid__initial');
+  const avatar = h('span.sh-mid__avatar.sh-card--card_basic', { 'aria-hidden': 'true' }, [initial]);
+  const level = h('span.sh-mid__level.sh-num');
+  const title = h('span.sh-mid__title');
+  const supporter = h('span.sh-mid__supporter', { title: 'Supports the game' }, [icon('coffee')]);
+  const flame = streakFlame();
+  const bar = xpBar('sh-mid__bar');
+  const xpText = h('span.sh-mid__xp.sh-num');
+  const chip = h('div.sh-mid__chip', { title: 'Your profile' }, [
+    avatar,
+    h('div.sh-mid__body', null, [
+      h('div.sh-mid__name', null, [callsign, icon('edit', 'sh-mid__editicon')]),
+      h('div.sh-mid__meta', null, [level, title, supporter, flame.el]),
+      h('div.sh-mid__xprow', null, [bar.el, xpText]),
+    ]),
+  ]);
+  // The chip opens the profile; the callsign field inside it stays a field.
+  chip.addEventListener('click', (e) => {
     if (e.target instanceof Element && e.target.closest('input')) return;
     shell.sound('click');
     shell.openPanel('profile');
   });
-  const access = h('button.sh-menu__access', { type: 'button', onclick: () => shell.openPanel('profile') });
-  // B6: the next unlock and the XP to it, under the card (it opens the profile, like the card).
-  const next = nextChip('sh-menu__next');
+  const access = h('button.sh-mid__access', { type: 'button', onclick: () => shell.openPanel('profile') });
+  // B6: the next unlock and the XP to it, under the chip (it opens the profile, like the chip).
+  const next = nextChip('sh-mid__next');
   next.el.addEventListener('click', () => shell.openPanel('profile'));
-  const idFoot = h('div.sh-menu__idfoot', null, [next.el, access, nameHint]);
-  const identity = h('div.sh-menu__id', null, [card.el, idFoot]);
+  const identity = h('div.sh-mid.sh-block', { style: '--sh-i: 1' }, [chip, h('div.sh-mid__foot', null, [nameHint, next.el, access])]);
+  let cardId = 'card_basic';
+  let chipKey = '';
 
   /** The callsign, or null after marking the field (and saying why). */
   function readName() {
@@ -127,24 +144,30 @@ export function createMenuScreen(ctx, shell) {
     go(EV.UI_QUICK_PLAY, {}, name);
   }
 
-  // ---------------------------------------------------------------- play ---
-  const quick = actionButton('Play', PLAY_SUB, { cls: 'sh-action--primary.sh-action--hero', icon: 'play', onClick: play });
-  const create = actionButton('Private room', 'Your squad only', { onClick: () => go(EV.UI_CREATE_ROOM, {}, readName()) });
-  const practice = actionButton('Practice', 'Solo range', {
-    cls: 'sh-action--quiet',
-    title: 'Try weapons and movement against targets, no server needed',
+  // ---------------------------------------------------------------- list ---
+  const quick = item('Play', { cls: 'sh-mi--play', caption: PLAY_SUB, onClick: play });
+  const create = item('Private room', { caption: 'Open a room for your squad and share its code.', onClick: () => go(EV.UI_CREATE_ROOM, {}, readName()) });
+  const joinItem = item('Join with code', { sound: 'click', caption: `Enter the ${ROOM_CODE_LENGTH}-character code a friend sent you.`, onClick: () => toggleJoin() });
+  const practice = item('Practice', {
+    caption: 'Weapons and movement against targets. No server needed.',
     onClick: () => location.assign(practiceUrl(location.pathname)),
   });
   const code = textField({
     cls: 'sh-menu__code',
     maxLength: ROOM_CODE_LENGTH,
-    placeholder: 'Code',
+    placeholder: 'Room code',
     label: 'Room code',
     filter: cleanRoomCode,
     onInput: () => syncEnabled(true),
     onEnter: () => join(),
   });
-  const joinBtn = button('Join', { sound: 'confirm', iconEnd: 'arrow', onClick: () => join() });
+  const joinBtn = h('button.sh-menu__joinbtn', { type: 'button', onclick: () => join(), data: { sound: 'confirm' } }, [h('span', { text: 'Join' }), icon('arrow')]);
+  const joinRow = h('div.sh-menu__joinrow', { role: 'group', 'aria-label': 'Join with code' }, [code, joinBtn]);
+  function toggleJoin(open = !joinRow.classList.contains('is-open')) {
+    setClass(joinRow, 'is-open', open);
+    setClass(joinItem, 'is-open', open);
+    if (open) focusEl(code);
+  }
   function join() {
     const room = normalizeRoomCode(code.value);
     if (!room) {
@@ -156,10 +179,28 @@ export function createMenuScreen(ctx, shell) {
     }
     go(EV.UI_JOIN_ROOM, { code: room }, readName());
   }
+  const door = (label, panel, caption) => item(label, { cls: 'sh-mi--door', sound: 'click', caption, onClick: () => shell.openPanel(panel) });
+  const doors = [
+    door('Loadout', 'loadout', 'Your guns, camos and attachments.'),
+    door('Profile', 'profile', 'Level, unlocks, challenges and your card.'),
+    door('Settings', 'settings', 'Video, audio, crosshair and account.'),
+    door('Controls', 'controls', 'Key bindings and sensitivity.'),
+  ];
 
-  // ----------------------------------------------------------------- nav ---
-  function tab(label, panel) {
-    return h('button.sh-tab', { type: 'button', onclick: () => shell.openPanel(panel) }, [h('span.sh-tab__label', { text: label })]);
+  // The caption under the list says what the item under the pointer or the focus does.
+  const caption = h('p.sh-menu__caption');
+  let captionFor = quick;
+  function showCaption(el) {
+    captionFor = el;
+    setText(caption, el.dataset.caption || '');
+  }
+  const list = h('nav.sh-menu__list', { 'aria-label': 'Main menu', data: { nav: 'v' } }, [
+    h('div.sh-menu__group.sh-block', { style: '--sh-i: 2' }, [quick, create, joinItem, joinRow, practice]),
+    h('div.sh-menu__group.sh-menu__group--doors.sh-block', { style: '--sh-i: 3' }, doors),
+  ]);
+  for (const el of [quick, create, joinItem, practice, ...doors]) {
+    el.addEventListener('pointerenter', () => showCaption(el));
+    el.addEventListener('focus', () => showCaption(el));
   }
 
   // -------------------------------------------------------------- footer ---
@@ -167,14 +208,10 @@ export function createMenuScreen(ctx, shell) {
   const statusText = h('span.sh-status__text');
   const statusDetail = h('span.sh-status__detail.sh-num');
   const status = h('div.sh-status', { role: 'status' }, [statusDot, statusText, statusDetail]);
-  const placeName = h('div.sh-menu__place-name');
-  const placeBlurb = h('p.sh-menu__place-blurb');
-  const place = h('div.sh-menu__place', null, [kicker('On location'), placeName, placeBlurb]);
-  // Until the backdrop map is built the engine draws only its sky, a bright smear behind the menu:
-  // a veil covers it and lifts once the world is there. On a slow machine that takes seconds, so
-  // the veil shows a still of the backdrop (key art rendered from the game) as soon as it loads.
+
+  // ------------------------------------------------------------ backdrop ---
+  // The plate fades in once it has loaded (the dark ground stands in until then) and drifts.
   const art = h('div.sh-menu__art');
-  const veil = h('div.sh-menu__veil', { 'aria-hidden': 'true' }, [art]);
   if (typeof Image === 'function') {
     const still = new Image();
     still.decoding = 'async';
@@ -182,17 +219,21 @@ export function createMenuScreen(ctx, shell) {
       art.style.backgroundImage = `url("${still.src}")`;
       art.classList.add('is-ready');
     };
-    still.src = KEY_ART_URL;
+    still.src = PLATE_URL;
   }
-
-  function paintPlace(mapDef) {
-    const def = mapDef === undefined ? ctx.mapDef : mapDef;
-    setClass(place, 'is-hidden', !def);
-    setClass(veil, 'is-lifted', !!def);
-    if (!def) return;
-    setText(placeName, def.name || '');
-    setText(placeBlurb, def.blurb || '');
-  }
+  const embers = h(
+    'div.sh-embers',
+    { 'aria-hidden': 'true' },
+    Array.from({ length: EMBERS }, (_, i) => {
+      // A fixed scatter (no randomness): spread across the right two thirds, staggered.
+      const x = 34 + ((i * 47) % 64);
+      const dur = 9 + ((i * 7) % 8);
+      const delay = -((i * 3.7) % dur);
+      const size = 1.5 + ((i * 5) % 3) * 0.6;
+      return h('i', { style: `--x: ${x}%; --d: ${dur}s; --t: ${delay.toFixed(1)}s; --s: ${size.toFixed(1)}` });
+    }),
+  );
+  const backdrop = h('div.sh-menu__backdrop', { 'aria-hidden': 'true' }, [art, embers, h('div.sh-menu__shade')]);
 
   function netView() {
     const net = ctx.net;
@@ -223,30 +264,28 @@ export function createMenuScreen(ctx, shell) {
     const ready = view.online && !pending;
     quick.disabled = !ready;
     create.disabled = !ready;
+    joinItem.disabled = !view.online;
     code.disabled = !view.online;
     joinBtn.disabled = !ready || cleanRoomCode(code.value).length !== ROOM_CODE_LENGTH;
-    // PLAY says what it is waiting for in its own second line.
+    if (!view.online) toggleJoin(false);
+    // PLAY says what it is waiting for in the caption.
     const note = pending ? 'Contacting the server.' : view.online ? '' : view.tone === 'idle' && ctx.params.offline ? 'Rooms need a server. This session runs offline.' : 'Rooms open as soon as the server answers.';
-    setText(quick.subEl, note || PLAY_SUB);
+    quick.dataset.caption = note || PLAY_SUB;
+    if (captionFor === quick) showCaption(quick);
   }
 
   // ---------------------------------------------------- account: the side ---
-  const resets = h('span.sh-home__resets.sh-num');
+  const resets = h('span.sh-side__resets.sh-num');
   const cards = [challengeCard(), challengeCard(), challengeCard()];
-  const strip = h('section.sh-home__chal', { 'aria-label': 'Daily challenges' }, [
-    h('div.sh-home__chalhead', null, [kicker('Daily challenges'), resets]),
-    h('div.sh-home__chalgrid', null, cards.map((c) => c.el)),
+  const strip = h('section.sh-side__chal', { 'aria-label': 'Daily challenges' }, [
+    h('div.sh-side__head', null, [h('span.sh-side__kicker', { text: 'Daily challenges' }), resets]),
+    h('div.sh-side__list', null, cards.map((c) => c.el)),
   ]);
-  const googleSlot = h('div.sh-home__google');
-  const bannerText = h('p.sh-home__bannertext', null, [h('strong', { text: BANNER_LEAD }), BANNER_REST]);
-  const bannerIcon = h('span.sh-home__bannericon', { 'aria-hidden': 'true' }, [icon('gift')]);
-  const banner = h('section.sh-home__banner', { 'aria-label': 'Sign in' }, [bannerIcon, h('div.sh-home__bannerbody', null, [bannerText, googleSlot])]);
-  const supportLink = h('a.sh-home__support', { target: '_blank', rel: 'noopener noreferrer' }, [
-    h('span.sh-home__supporticon', { 'aria-hidden': 'true' }, [icon('coffee')]),
-    h('span.sh-home__supporttext', null, [h('strong', { text: 'Support the game' }), h('span', { text: SUPPORT_TEXT })]),
-    icon('arrow', 'sh-home__supportarrow'),
-  ]);
-  const side = h('aside.sh-home__side', null, [supportLink, banner, strip]);
+  const googleSlot = h('div.sh-side__google');
+  const bannerText = h('p.sh-side__bannertext', null, [h('strong', { text: BANNER_LEAD }), ' ', BANNER_REST]);
+  const banner = h('section.sh-side__banner', { 'aria-label': 'Sign in' }, [bannerText, googleSlot]);
+  const supportLink = h('a.sh-side__support', { target: '_blank', rel: 'noopener noreferrer' }, [icon('coffee', 'sh-side__supporticon'), h('span', { text: SUPPORT_TEXT }), icon('arrow', 'sh-side__supportarrow')]);
+  const side = h('aside.sh-side.sh-block', { style: '--sh-i: 4' }, [strip, banner, supportLink]);
   let googleFor = '';
   let unmountGoogle = null;
 
@@ -259,6 +298,34 @@ export function createMenuScreen(ctx, shell) {
     if (clientId !== null) unmountGoogle = mountGoogleButton(googleSlot, { clientId, width: GOOGLE_BUTTON_W, onCredential: (credential) => emit(EV.UI_SIGN_IN, { credential }) });
   }
 
+  function paintChip(profile) {
+    const name = callsign.value || 'Operator';
+    const lvl = profile ? Math.max(0, Math.floor(Number(profile.level) || 0)) : 0;
+    const card = profile?.kind === 'account' ? profile.equipped?.card || 'card_basic' : 'card_basic';
+    const guest = !profile || profile.kind !== 'account';
+    const t = titleOf(profile) || (guest ? 'Guest' : 'Operator');
+    const into = Number(profile?.into) || 0;
+    const need = Number(profile?.need) || 0;
+    const days = Math.floor(Number(profile?.streak?.days) || 0);
+    const k = [name, lvl, card, t, into, need, !!profile?.supporter, days].join('|');
+    if (k === chipKey) return;
+    chipKey = k;
+    if (card !== cardId) {
+      avatar.classList.remove(`sh-card--${cardId}`);
+      avatar.classList.add(`sh-card--${card}`);
+      cardId = card;
+    }
+    setText(initial, (name.trim()[0] || '?').toUpperCase());
+    setClass(chip, 'is-bare', lvl <= 0);
+    setText(level, `LVL ${lvl}`);
+    setText(title, t);
+    setClass(supporter, 'is-hidden', !profile?.supporter);
+    setClass(flame.el, 'is-hidden', days < 2);
+    flame.update(days, profile?.streak?.bonusXp || 0);
+    bar.update(into, need);
+    setText(xpText, need > 0 ? `${into.toLocaleString('en-US')} / ${need.toLocaleString('en-US')} XP` : 'Max level');
+  }
+
   /** The banner kind last written (M4). */
   let bannerShown = undefined;
   function paintAccount() {
@@ -267,21 +334,10 @@ export function createMenuScreen(ctx, shell) {
     const config = game?.getAccountConfig?.() || null;
     const st = game?.getAccountStatus?.()?.status || 'offline';
     const view = homeView({ profile, config, status: st, callsign: callsign.value });
-    card.update({
-      name: callsign.value || 'Operator',
-      level: profile ? profile.level : 0,
-      into: profile?.into,
-      need: profile?.need,
-      title: titleOf(profile),
-      card: profile?.kind === 'account' ? profile.equipped?.card : 'card_basic',
-      supporter: !!profile?.supporter,
-      guest: !profile || profile.kind !== 'account',
-      streakDays: profile?.streak?.days || 0,
-      bonusXp: profile?.streak?.bonusXp || 0,
-    });
+    paintChip(profile);
     next.update(profile ? nextUnlock(profile.xp) : null);
     const now = Date.now();
-    // Peek & fire, under the card (the guest banner says it for guests who have used theirs up).
+    // Peek & fire, under the chip (the sign-in line says it for guests who have used theirs up).
     const line = profile ? accessLine(profile.access, now) : null;
     setClass(access, 'is-hidden', !line || (line.tone === 'locked' && view.banner === 'signin'));
     if (line) {
@@ -299,52 +355,27 @@ export function createMenuScreen(ctx, shell) {
     }
     setClass(banner, 'is-hidden', !view.banner);
     setClass(banner, 'is-unset', view.banner === 'unset');
-    // M4: the banner's text and icon are written when it changes, not every second.
+    // M4: the banner's text is written when it changes, not every second.
     if (view.banner !== bannerShown) {
       bannerShown = view.banner;
-      if (view.banner === 'unset') {
-        bannerText.replaceChildren(h('strong', { text: 'Progress is kept on this browser.' }), ' Sign-in is not set up on this server.');
-        bannerIcon.replaceChildren(icon('user'));
-      } else if (view.banner === 'signin') {
-        bannerText.replaceChildren(h('strong', { text: BANNER_LEAD }), BANNER_REST);
-        bannerIcon.replaceChildren(icon('gift'));
-      }
+      if (view.banner === 'unset') bannerText.replaceChildren(h('strong', { text: 'Progress is kept on this browser.' }), ' Sign-in is not set up on this server.');
+      else if (view.banner === 'signin') bannerText.replaceChildren(h('strong', { text: BANNER_LEAD }), ' ', BANNER_REST);
     }
     setGoogle(view.banner === 'signin' ? config.google : null);
     setClass(supportLink, 'is-hidden', !view.support);
     if (view.support && supportLink.getAttribute('href') !== config.support) supportLink.setAttribute('href', config.support);
   }
 
-  // One primary action, big, where the eye lands last (bottom left, as in most shooters); the ways
-  // into a private room and the range under it. First in the document, so Tab starts at PLAY.
-  const playBlock = h('section.sh-menu__play.sh-block', { style: '--sh-i: 2', 'aria-label': 'Play', data: { nav: 'v' } }, [
-    place,
-    quick,
-    h('div.sh-menu__rooms', null, [
-      create,
-      h('div.sh-menu__join', { role: 'group', 'aria-label': 'Join with code' }, [
-        h('span.sh-menu__joinlabel', { text: 'Join with code', 'aria-hidden': 'true' }),
-        h('div.sh-menu__joinrow', null, [code, joinBtn]),
-      ]),
-      practice,
-    ]),
-  ]);
-  const top = h('header.sh-menu__top.sh-block', { style: '--sh-i: 0' }, [
-    h('div.sh-menu__brand', null, [wordmark('sh-wordmark--bar')]),
-    h('nav.sh-menu__tabs', { 'aria-label': 'Options', data: { nav: 'h' } }, [tab('Profile', 'profile'), tab('Loadout', 'loadout'), tab('Settings', 'settings'), tab('Controls', 'controls')]),
-    identity,
-  ]);
+  // PLAY first in the document, so Tab starts there.
   const el = h('div.sh-screen.sh-menu', null, [
-    veil,
-    h('div.sh-menu__shade.sh-block'),
-    playBlock,
-    h('div.sh-home__sidewrap.sh-block', { style: '--sh-i: 3' }, [side]),
-    top,
-    h('footer.sh-menu__foot.sh-block', { style: '--sh-i: 4' }, [
-      h('div.sh-menu__footleft', null, [status, h('span.sh-menu__version.sh-num', { text: `Version ${GAME_VERSION}` })]),
-      h('div.sh-hints', null, [hint('Tab', 'Navigate'), hint('Enter', 'Select'), hint('Esc', 'Back')]),
-    ]),
+    backdrop,
+    h('header.sh-menu__brand.sh-block', { style: '--sh-i: 0' }, [wordmark()]),
+    identity,
+    h('div.sh-menu__main', null, [list, h('div.sh-menu__captionwrap.sh-block', { style: '--sh-i: 3' }, [caption])]),
+    side,
+    h('footer.sh-menu__foot.sh-block', { style: '--sh-i: 5' }, [h('div.sh-menu__footleft', null, [status]), h('div.sh-hints', null, [hint('↑↓', 'Navigate'), hint('Enter', 'Select'), hint('Esc', 'Back')])]),
   ]);
+  showCaption(quick);
 
   const offs = [
     ctx.events.on(EV.NET_STATUS, (p) => {
@@ -366,8 +397,6 @@ export function createMenuScreen(ctx, shell) {
       paintAccount();
     }),
     ctx.events.on(EV.ACCOUNT_STATUS, () => paintAccount()),
-    ctx.events.on(EV.WORLD_LOADED, (p) => paintPlace(p.mapDef)),
-    ctx.events.on(EV.WORLD_UNLOADED, () => paintPlace(null)),
     ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
       if (p.key === 'callsign' && document.activeElement !== callsign) {
         callsign.value = p.value || '';
@@ -407,7 +436,7 @@ export function createMenuScreen(ctx, shell) {
       }
       shell.toast(REFRESH_HINT, 'info', 15000);
     };
-    // Give the backdrop a few seconds to settle before trusting the clock.
+    // Give the screen a few seconds to settle before trusting the clock.
     setTimeout(() => requestAnimationFrame(step), REFRESH_DELAY_MS);
   }
 
@@ -420,9 +449,9 @@ export function createMenuScreen(ctx, shell) {
       const saved = ctx.settings.get('callsign') || '';
       if (saved && !sanitizeName(callsign.value)) callsign.value = saved;
       markName(false);
-      paintPlace();
       syncEnabled(true);
       paintAccount();
+      showCaption(quick);
       // A share link opens its join prompt; otherwise PLAY has the focus (Enter plays, even without a callsign).
       if (ctx.params.room && !shell.isJoinDismissed(ctx.params.room)) shell.openPanel('join');
       else focusEl(quick.disabled ? callsign : quick);
