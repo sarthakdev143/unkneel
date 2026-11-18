@@ -62,18 +62,19 @@
   align-items: center;
   gap: calc(32 * var(--u));
   min-height: clamp(calc(54 * var(--u)), 8.4vh, calc(64 * var(--u)));
-  padding: calc(9 * var(--u)) calc(4 * var(--u)) calc(9 * var(--u)) calc(14 * var(--u));
+  padding: calc(9 * var(--u)) calc(4 * var(--u)) calc(9 * var(--u)) calc(20 * var(--u));
   border-bottom: var(--bl-rule) solid var(--bl-color-rule-strong);
   transition: background-color var(--bl-dur-fast) var(--bl-ease);
 }
 .sh-settings__row:hover {
   background-color: rgba(255, 255, 255, 0.025);
 }
-/* The row being worked on: an accent chevron in the gutter. */
+/* The row being worked on: an accent chevron in its gutter (inside the row: the list scrolls and
+   would clip anything outside it). */
 .sh-settings__row::before {
   content: '';
   position: absolute;
-  left: calc(-8 * var(--u));
+  left: calc(4 * var(--u));
   top: 50%;
   width: calc(6 * var(--u));
   height: calc(6 * var(--u));
