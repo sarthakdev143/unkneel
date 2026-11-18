@@ -231,6 +231,33 @@ export function openSlots(maxPlayers, groupCount, groupSize, free) {
   return Math.max(0, Math.min(free, share - groupSize));
 }
 
+/** Invite rows a roster group shows at most, however many places it has open. */
+export const INVITE_ROWS_MAX = 2;
+
+/** The invite rows under a roster group with `open` free places. @param {number} open */
+export function inviteRows(open) {
+  return Math.max(0, Math.min(INVITE_ROWS_MAX, Math.floor(Number(open) || 0)));
+}
+
+/**
+ * A roster group's head count, its players against its share of the room: "03 / 06".
+ * @param {number} size @param {number} maxPlayers @param {number} groupCount
+ */
+export function groupTally(size, maxPlayers, groupCount) {
+  const two = (n) => String(Math.max(0, n)).padStart(2, '0');
+  return `${two(size)} / ${two(Math.ceil(maxPlayers / Math.max(1, groupCount)))}`;
+}
+
+/**
+ * The lobby's line under the mode title: map, how the match is won, how long it runs
+ * ("Drydock · First to 50 · 10 min"). Gun Game's limit does not end the match, so it says how it does.
+ * @param {string} mapName @param {string} mode @param {number} scoreLimit @param {number} minutes
+ */
+export function matchTerms(mapName, mode, scoreLimit, minutes) {
+  const goal = mode === 'gungame' ? 'First kill with the knife' : `First to ${scoreLimit}`;
+  return [mapName, goal, `${minutes} min`].filter(Boolean).join(' · ');
+}
+
 /**
  * The local player's team as the key the colour remap uses (base.css, :root[data-own-team]):
  * every surface then shows your team in friendly blue and the other in hostile red, the way

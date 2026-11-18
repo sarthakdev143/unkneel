@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
+import { MODE_IDS, MODE_NAMES } from '../shared/constants.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
 if (canStubCss) {
@@ -192,6 +193,49 @@ function mount(mode) {
   screen.show();
   return { events, game, screen };
 }
+
+function withGlobals(run) {
+  const saved = { document: globalThis.document, Image: globalThis.Image, raf: globalThis.requestAnimationFrame, location: globalThis.location };
+  try {
+    run();
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.Image = saved.Image;
+    globalThis.requestAnimationFrame = saved.raf;
+    globalThis.location = saved.location;
+  }
+}
+
+test('the lobby stands on its art: no glass panel anywhere in it', opts, () => {
+  withGlobals(() => {
+    const { screen } = mount('tdm');
+    assert.equal(screen.el.querySelectorAll('.bl-panel').length, 0);
+    screen.dispose();
+  });
+});
+
+test('the mode picker lists every mode the game has (data-driven: a new mode needs no lobby change)', opts, () => {
+  withGlobals(() => {
+    const { screen } = mount('tdm');
+    const row = [...screen.el.querySelectorAll('.sh-field')].find((el) => el.textContent.startsWith('Mode'));
+    assert.ok(row, 'the mode row is in the setup');
+    const labels = row.querySelectorAll('.bl-select__option').map((o) => o.textContent);
+    assert.equal(labels.length, MODE_IDS.length);
+    for (const id of MODE_IDS) assert.ok(labels.some((l) => l.startsWith(MODE_NAMES[id] || id)), `${id} is offered`);
+    screen.dispose();
+  });
+});
+
+test('open places show as at most two invite rows a team', opts, () => {
+  withGlobals(() => {
+    const { screen } = mount('tdm');
+    const groups = screen.el.querySelectorAll('.sh-roster__group');
+    assert.equal(groups.length, 2, 'Alpha and Bravo');
+    for (const g of groups) assert.ok(g.querySelectorAll('.sh-roster__invite').length <= 2);
+    assert.equal(groups[1].querySelectorAll('.sh-roster__invite').length, 2, 'an empty Bravo offers two invites, not six');
+    screen.dispose();
+  });
+});
 
 function scoreField(screen) {
   return [...screen.el.querySelectorAll('.sh-field')].find((el) => el.textContent.includes('Score limit'));

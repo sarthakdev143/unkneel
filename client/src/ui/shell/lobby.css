@@ -1,204 +1,413 @@
-/* Lobby: header, three columns (roster / match setup / loadout + chat), footer. */
+/* Lobby, cinematic: the map's key art fills the screen, shaded where the type sits. Top left the
+   room code and the mode in thin large type over the match's terms, then the match setup as a
+   column of setting rows on hairlines and the player's loadout; the teams on the right; START
+   (or READY) bottom right; the way out, the panels and a quiet chat strip bottom left, key hints
+   along the foot. No panels and no glass. Laid out for a laptop browser (1366 x 657 at --sh-k 1)
+   with nothing overlapping; motion is transform and opacity only. */
 
 .sh-lobby {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: var(--bl-space-4);
-  width: 100%;
-  padding: var(--bl-space-5) var(--bl-space-7) 0;
+  grid-template-columns:
+    minmax(0, clamp(calc(400 * var(--u)), 34vw, calc(520 * var(--u))))
+    minmax(0, 1fr)
+    minmax(0, clamp(calc(420 * var(--u)), 33vw, calc(560 * var(--u))));
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'head head roster'
+    'setup . roster'
+    'chat . go'
+    'foot foot foot';
+  column-gap: var(--bl-space-7);
+  padding: clamp(calc(20 * var(--u)), 5.5vh, calc(52 * var(--u))) clamp(calc(32 * var(--u)), 5vw, calc(80 * var(--u))) 0;
+  overflow: hidden;
 }
-.sh-lobby > * {
+.sh-lobby > :not(.sh-lobby__backdrop) {
   position: relative;
-  width: 100%;
-  max-width: calc(1520 * var(--u));
-  margin: 0 auto;
+  min-width: 0;
 }
-.sh-lobby > .sh-lobby__shade {
+.sh-lobby .sh-chat__log,
+.sh-lobby .sh-lobby__fields,
+.sh-lobby .sh-roster,
+.sh-lobby__head,
+.sh-lobby__doors,
+.sh-lobby__go {
+  pointer-events: auto;
+}
+
+/* ------------------------------------------------------------ backdrop -- */
+.sh-lobby__backdrop {
   position: absolute;
   inset: 0;
-  max-width: none;
   overflow: hidden;
-  background: color-mix(in srgb, var(--bl-color-bg) 62%, transparent);
+  background: var(--bl-color-bg);
+  pointer-events: none;
 }
-/* The map's still (keyart.js) under a veil: the picture reads at the top, where the room code
-   and the next match sit, and fades into the dark the panels stand on. */
-.sh-lobby__veil {
+/* Where the type sits the art is shaded: a fall-off from the left for the title and the setup,
+   one from the right for the teams, a band along the foot, a lighter one along the top. */
+.sh-lobby__shade {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(to bottom, rgba(7, 8, 10, 0.22) 0%, rgba(7, 8, 10, 0.5) 30%, rgba(7, 8, 10, 0.72) 100%),
-    radial-gradient(ellipse at 50% 0%, rgba(7, 8, 10, 0) 35%, rgba(7, 8, 10, 0.35) 100%);
+    linear-gradient(90deg, rgba(4, 6, 9, 0.88) 0%, rgba(4, 6, 9, 0.66) 26%, rgba(4, 6, 9, 0.18) 46%, transparent 58%),
+    linear-gradient(270deg, rgba(4, 6, 9, 0.86) 0%, rgba(4, 6, 9, 0.7) 30vw, rgba(4, 6, 9, 0.36) 41vw, transparent 52vw),
+    linear-gradient(0deg, rgba(4, 6, 9, 0.9) 0%, rgba(4, 6, 9, 0.4) calc(150 * var(--u)), transparent calc(280 * var(--u))),
+    linear-gradient(180deg, rgba(4, 6, 9, 0.55) 0%, transparent calc(180 * var(--u))),
+    radial-gradient(120% 90% at 55% 45%, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
 }
 
 /* -------------------------------------------------------------- header -- */
 .sh-lobby__head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--bl-space-6);
-}
-.sh-lobby__id,
-.sh-lobby__next {
+  grid-area: head;
   display: flex;
   flex-direction: column;
-  gap: var(--bl-space-2);
+  align-items: flex-start;
+  min-width: 0;
 }
-.sh-lobby__next {
-  align-items: flex-end;
-  text-align: right;
-}
-.sh-lobby__next .sh-kicker {
-  flex-direction: row-reverse;
-}
-.sh-lobby__coderow {
+.sh-lobby__room {
   display: flex;
   align-items: center;
-  gap: var(--bl-space-4);
+  gap: calc(14 * var(--u));
+  height: calc(32 * var(--u));
+  white-space: nowrap;
+}
+.sh-lobby__roomlabel,
+.sh-lobby__vis {
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.3em;
+  line-height: 1;
+  text-transform: uppercase;
 }
 .sh-lobby__code {
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-3xl);
-  letter-spacing: 0.2em;
-  line-height: calc(48 * var(--u));
+  margin-right: calc(-0.38em + 6 * var(--u));
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-title);
+  font-weight: var(--bl-weight-light);
+  font-size: calc(30 * var(--u));
+  letter-spacing: 0.38em;
+  line-height: 1;
   user-select: text;
   -webkit-user-select: text;
 }
-.sh-lobby__nextmap {
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-xl);
-  letter-spacing: var(--bl-tracking-wide);
-  line-height: 1.1;
-  margin-right: calc(-1 * var(--bl-tracking-wide));
-  text-transform: uppercase;
-}
-.sh-lobby__nextrules {
+.sh-lobby__vis {
+  padding-left: calc(14 * var(--u));
+  border-left: var(--bl-rule) solid var(--bl-color-rule-strong);
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
-  line-height: 1.2;
-  margin-right: calc(-1 * var(--bl-tracking-wide));
-  text-transform: uppercase;
 }
-
-/* ---------------------------------------------------------------- grid -- */
-.sh-lobby__grid {
-  display: grid;
-  grid-template-columns: minmax(calc(400 * var(--u)), 1.25fr) minmax(calc(388 * var(--u)), 1fr) minmax(calc(300 * var(--u)), 0.85fr);
-  gap: var(--bl-space-4);
-  min-height: 0;
-}
-.sh-lobby__grid > * {
-  min-height: 0;
-}
-.sh-lobby .sh-lobby__roster,
-.sh-lobby .sh-lobby__setup,
-.sh-lobby .sh-lobby__kit,
-.sh-lobby .sh-lobby__chat {
-  display: flex;
-  flex-direction: column;
-  padding: calc(20 * var(--u));
-}
-.sh-lobby__side {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--bl-space-4);
-}
-.sh-panelhead {
-  display: flex;
+.sh-lobby__copy {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--bl-space-3);
-  min-height: calc(28 * var(--u));
-  margin-bottom: var(--bl-space-3);
-}
-.sh-lobby__count {
+  gap: calc(8 * var(--u));
+  height: calc(32 * var(--u));
+  margin-left: calc(6 * var(--u));
+  padding: 0 calc(4 * var(--u));
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
+  background: none;
+  border: 0;
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-lobby__copy .sh-icon {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  color: var(--bl-color-accent);
+}
+.sh-lobby__copy:hover,
+.sh-lobby__copy:focus-visible {
+  color: var(--bl-color-text);
+  outline: none;
+}
+.sh-lobby__copy:focus-visible > span,
+.sh-lobby__door:focus-visible > span {
+  text-decoration: underline;
+  text-decoration-thickness: max(1px, var(--bl-rule));
+  text-underline-offset: calc(6 * var(--u));
+}
+.sh-lobby__mode {
+  margin: calc(12 * var(--u)) 0 0 calc(-3 * var(--u));
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-title);
+  font-weight: var(--bl-weight-thin);
+  font-size: clamp(calc(38 * var(--u)), 6.9vh, calc(60 * var(--u)));
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-lobby__terms {
+  margin-top: calc(12 * var(--u));
+  padding-left: calc(1 * var(--u));
+  color: rgba(236, 240, 244, 0.78);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-medium);
+  font-size: calc(13 * var(--u));
+  letter-spacing: 0.24em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* The mode in a sentence: only where the window has the height for it. */
+.sh-lobby__brief {
+  display: none;
+  max-width: calc(440 * var(--u));
+  margin: calc(14 * var(--u)) 0 0;
+  padding-left: calc(14 * var(--u));
+  border-left: var(--bl-rule) solid var(--bl-color-accent);
+  color: var(--bl-color-text-dim);
   font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
+  line-height: 1.5;
+}
+@media (min-height: 860px) {
+  .sh-lobby__brief {
+    display: block;
+  }
 }
 
 /* --------------------------------------------------------------- setup -- */
-.sh-lobby .sh-lobby__setup {
+.sh-lobby__setup {
+  grid-area: setup;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
+  margin-top: clamp(calc(14 * var(--u)), 3.4vh, calc(44 * var(--u)));
 }
-/* Every control stays inside the panel: in a short window the list scrolls rather than spill. */
+.sh-lobby__setuphead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bl-space-3);
+  padding: 0 calc(2 * var(--u)) calc(10 * var(--u)) calc(1 * var(--u));
+}
+.sh-lobby__setuphead .sh-kicker {
+  color: var(--bl-color-text-faint);
+  letter-spacing: 0.32em;
+}
+.sh-lobby__hosttag {
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(10.5 * var(--u));
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-lobby__setup:not(.is-readonly) .sh-lobby__hosttag {
+  color: var(--bl-color-accent);
+}
+/* Every row stays in the column: in a short window the list scrolls rather than spill. */
 .sh-lobby__fields {
   display: flex;
   flex-direction: column;
-  gap: clamp(calc(10 * var(--u)), 1.5vh, calc(20 * var(--u)));
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
-  /* Room for the focus ring (2 px out, 2 px offset), which the scroll box would otherwise clip. */
-  margin: -4px;
-  padding: 4px;
+  scrollbar-width: none;
+  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
 }
-/* A laptop browser: the map's one-line sell goes (the name is in the header), so all fits. */
-@media (max-height: 700px) {
-  .sh-lobby__fields .sh-lobby__blurb {
-    display: none;
-  }
-}
-.sh-lobby__visnote {
+.sh-lobby__fields::-webkit-scrollbar {
   display: none;
 }
-/* The mode in a sentence: only where the panel has room for it. */
-.sh-lobby__brief {
-  display: none;
-  flex-direction: column;
-  gap: var(--bl-space-2);
-  margin-top: auto;
-  padding-top: var(--bl-space-4);
-  border-top: var(--bl-rule) solid var(--bl-color-rule);
-}
-@media (min-height: 860px) {
-  .sh-lobby__visnote {
-    display: block;
-  }
-  .sh-lobby__brief {
-    display: flex;
-  }
-  .sh-lobby__setup.is-ending .sh-lobby__brief {
-    display: none;
-  }
-}
-.sh-field {
+/* A setting row: the label, a dotted leader, the value or control on the right. */
+.sh-lobby .sh-field {
+  --sh-row-h: clamp(calc(30 * var(--u)), 4.8vh, calc(46 * var(--u)));
+  position: relative;
   display: grid;
-  grid-template-columns: calc(92 * var(--u)) minmax(0, 1fr);
+  grid-template-columns: auto minmax(calc(14 * var(--u)), 1fr) auto;
   align-items: center;
-  gap: var(--bl-space-3);
+  column-gap: calc(12 * var(--u));
+  flex: none;
+  height: var(--sh-row-h);
+  padding: 0 calc(2 * var(--u)) 0 calc(20 * var(--u));
+  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
+  transition: background-color var(--bl-dur-fast) var(--bl-ease);
 }
-.sh-field--stack {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--bl-space-2);
+.sh-lobby .sh-field.is-hidden {
+  display: none;
 }
-.sh-field > .bl-seg,
-.sh-field > .bl-stepper {
+.sh-lobby__setup:not(.is-readonly) .sh-field:hover,
+.sh-lobby .sh-field:focus-within {
+  background-color: rgba(255, 255, 255, 0.035);
+}
+/* The row being worked on: the accent chevron in its gutter. */
+.sh-lobby .sh-field::before {
+  content: '';
+  position: absolute;
+  left: calc(5 * var(--u));
+  top: 50%;
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  margin-top: calc(-3 * var(--u));
+  border-top: calc(1.5 * var(--u)) solid var(--bl-color-accent);
+  border-right: calc(1.5 * var(--u)) solid var(--bl-color-accent);
+  opacity: 0;
+  transform: translate3d(calc(-6 * var(--u)), 0, 0) rotate(45deg);
+  transition:
+    opacity var(--bl-dur-base) var(--bl-ease),
+    transform var(--bl-dur-slow) var(--bl-ease);
+}
+.sh-lobby .sh-field:focus-within::before,
+.sh-lobby .sh-lobby__kit:hover::before {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) rotate(45deg);
+}
+/* Read-only rows have no chevron: nothing in them takes the focus. */
+.sh-lobby__setup.is-readonly .sh-field:not(.sh-lobby__kit)::before {
+  content: none;
+}
+.sh-field__label {
+  color: rgba(236, 240, 244, 0.86);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-medium);
+  font-size: calc(12.5 * var(--u));
+  letter-spacing: 0.2em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-field__leader {
+  align-self: center;
+  height: calc(2 * var(--u));
+  margin-top: calc(4 * var(--u));
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.26) 0 calc(0.7 * var(--u)), transparent calc(0.9 * var(--u))) repeat-x left center / calc(6 * var(--u)) calc(2 * var(--u));
+}
+.sh-field__control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+/* The controls sit in the row: no hairlines of their own (the row has one), the row's height. */
+.sh-lobby .sh-field .bl-seg {
+  height: calc(var(--sh-row-h) - 6 * var(--u));
+  column-gap: calc(18 * var(--u));
+}
+.sh-lobby .sh-field .bl-seg__opt {
+  font-size: calc(11.5 * var(--u));
+}
+.sh-lobby .sh-field .bl-seg__opt::before {
+  bottom: calc(5 * var(--u));
+}
+.sh-lobby .sh-field .bl-stepper {
+  width: calc(116 * var(--u));
+  height: calc(var(--sh-row-h) - 6 * var(--u));
+  box-shadow: none;
+}
+.sh-lobby .sh-field .bl-stepper__value {
+  font-size: calc(14 * var(--u));
+}
+.sh-lobby .sh-field .bl-select {
+  min-width: calc(150 * var(--u));
+}
+.sh-lobby .sh-field .bl-select__trigger {
+  justify-content: flex-end;
+  gap: calc(10 * var(--u));
+  height: calc(var(--sh-row-h) - 6 * var(--u));
+  box-shadow: none;
+  font-size: calc(12.5 * var(--u));
+  letter-spacing: 0.2em;
+}
+.sh-lobby .sh-field .bl-select__menu {
+  left: auto;
+  right: 0;
+  width: max-content;
+  min-width: 100%;
+  max-width: calc(360 * var(--u));
+}
+/* Read-only: only the value, in the row's own type, no choices and no underline. */
+.sh-lobby__setup.is-readonly .bl-seg__opt:not([aria-checked='true']) {
+  display: none;
+}
+.sh-lobby__setup.is-readonly .bl-seg__opt[aria-checked='true'],
+.sh-lobby__setup.is-readonly .bl-stepper__value,
+.sh-lobby__setup.is-readonly .bl-select__trigger:disabled {
+  color: var(--bl-color-text);
+}
+.sh-lobby__setup.is-readonly .bl-seg__opt::before {
+  content: none;
+}
+.sh-lobby__setup.is-readonly .bl-stepper {
+  width: auto;
+  box-shadow: none;
+}
+.sh-lobby__setup.is-readonly .bl-select__trigger:disabled {
+  padding-right: 0;
+}
+.sh-lobby__setup.is-readonly .bl-select__caret {
+  display: none;
+}
+.sh-lobby__setup.is-readonly .bl-select {
+  min-width: 0;
+}
+
+/* The player's own kit: one more row, set apart, that opens the loadout. */
+.sh-lobby .sh-lobby__kit {
   width: 100%;
+  margin-top: calc(12 * var(--u));
+  color: inherit;
+  background: none;
+  border: 0;
+  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
+  border-bottom: var(--bl-rule) solid var(--bl-color-rule-strong);
+  text-align: left;
+  cursor: pointer;
 }
-.sh-lobby__blurb {
-  margin-top: calc(-4 * var(--u));
-  min-height: calc(38 * var(--u));
+.sh-lobby .sh-lobby__kit:hover,
+.sh-lobby .sh-lobby__kit:focus-visible {
+  background-color: rgba(255, 255, 255, 0.035);
+  outline: none;
 }
-.sh-lobby__fields .bl-seg,
-.sh-lobby__fields .bl-stepper,
-.sh-lobby__fields .bl-select__trigger {
-  height: calc(36 * var(--u));
+.sh-lobby__kit .sh-field__control {
+  gap: calc(12 * var(--u));
 }
-.sh-lobby__setup.is-readonly .bl-select__trigger {
-  border-color: var(--bl-color-rule);
+.sh-lobby__kitvalue {
+  overflow: hidden;
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-medium);
+  font-size: calc(12.5 * var(--u));
+  letter-spacing: 0.14em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
+.sh-lobby__kitcamo {
+  flex: none;
+  padding-left: calc(12 * var(--u));
+  border-left: var(--bl-rule) solid var(--bl-color-rule-strong);
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(10.5 * var(--u));
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-lobby__kitchev {
+  flex: none;
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  color: var(--bl-color-text-dim);
+  transition: transform var(--bl-dur-base) var(--bl-ease), color var(--bl-dur-base) var(--bl-ease);
+}
+.sh-lobby__kit:hover .sh-lobby__kitchev,
+.sh-lobby__kit:focus-visible .sh-lobby__kitchev {
+  color: var(--bl-color-accent);
+  transform: translate3d(calc(3 * var(--u)), 0, 0);
+}
+
+/* A match this client is not in: the setup gives way to what is happening. */
 .sh-lobby__ending {
   display: none;
   flex-direction: column;
-  gap: var(--bl-space-3);
-  margin: auto 0;
+  gap: calc(14 * var(--u));
+  padding-top: calc(22 * var(--u));
+  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
 }
 .sh-lobby__setup.is-ending .sh-lobby__fields {
   display: none;
@@ -207,25 +416,35 @@
   display: flex;
 }
 .sh-lobby__endingtitle {
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-2xl);
-  letter-spacing: var(--bl-tracking-wider);
+  margin-left: calc(-2 * var(--u));
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-title);
+  font-weight: var(--bl-weight-light);
+  font-size: calc(30 * var(--u));
+  letter-spacing: 0.22em;
   line-height: 1;
   text-transform: uppercase;
 }
+.sh-lobby__endingnote {
+  max-width: calc(420 * var(--u));
+  margin: 0;
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+  line-height: 1.5;
+}
 .sh-lobby__endingbar {
   position: relative;
-  height: calc(2 * var(--u));
-  margin-top: var(--bl-space-2);
+  width: calc(240 * var(--u));
+  height: var(--bl-rule);
+  margin-top: calc(4 * var(--u));
   overflow: hidden;
-  background: var(--bl-color-rule);
+  background: var(--bl-color-rule-strong);
 }
 .sh-lobby__endingbar > span {
   position: absolute;
   inset: 0 auto 0 0;
   width: 30%;
-  background: var(--bl-color-text-dim);
+  background: var(--bl-color-accent);
   animation: sh-sweep 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 @keyframes sh-sweep {
@@ -237,90 +456,59 @@
   }
 }
 
-/* -------------------------------------------------------- kit and chat -- */
-.sh-kit {
+/* ---------------------------------------------------------------- chat -- */
+/* A quiet strip: the last lines, older ones fading upward, over a hairline to write on. */
+.sh-lobby__chat {
+  grid-area: chat;
+  align-self: end;
   display: flex;
   flex-direction: column;
+  gap: calc(6 * var(--u));
+  margin-top: calc(14 * var(--u));
+  padding-bottom: calc(16 * var(--u));
 }
-.sh-kit__row {
-  display: grid;
-  grid-template-columns: calc(72 * var(--u)) minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--bl-space-3);
-  padding: calc(7 * var(--u)) 0;
-  border-top: var(--bl-rule) solid var(--bl-color-rule);
-}
-.sh-kit__row > dt {
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-xs);
-  letter-spacing: var(--bl-tracking-wide);
-  text-transform: uppercase;
-}
-.sh-kit__row > dd {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--bl-space-3);
-  min-width: 0;
-}
-.sh-kit__value {
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-lg);
-  letter-spacing: 0.08em;
-  line-height: 1.1;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.sh-kit__class {
-  overflow: hidden;
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-xs);
-  letter-spacing: var(--bl-tracking-wide);
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.sh-chat__log {
-  flex: 1 1 auto;
-  min-height: 0;
-  margin: 0 calc(-8 * var(--u)) var(--bl-space-3) 0;
-  padding-right: calc(8 * var(--u));
+.sh-lobby .sh-chat__log {
+  height: calc(3 * 1.5 * 12.5 * var(--u));
   overflow-y: auto;
-  font-size: var(--bl-text-sm);
+  scrollbar-width: none;
+  font-size: calc(12.5 * var(--u));
   line-height: 1.5;
-  pointer-events: auto;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.25), #000 60%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.25), #000 60%);
   user-select: text;
   -webkit-user-select: text;
 }
+.sh-lobby .sh-chat__log::-webkit-scrollbar {
+  display: none;
+}
 .sh-chat__log:focus-visible {
+  outline: max(1px, var(--bl-rule)) solid rgba(255, 255, 255, 0.3);
   outline-offset: calc(4 * var(--u));
 }
 .sh-chat__empty {
+  margin: 0;
+  padding-top: calc(2 * 1.5 * 12.5 * var(--u));
   color: var(--bl-color-text-faint);
 }
 .sh-chat__line {
-  overflow-wrap: anywhere;
-}
-.sh-chat__line + .sh-chat__line {
-  margin-top: calc(3 * var(--u));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sh-chat__line--system {
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-xs);
-  letter-spacing: var(--bl-tracking-wide);
-  line-height: 1.7;
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(10.5 * var(--u));
+  letter-spacing: 0.22em;
+  line-height: calc(1.5 * 12.5 * var(--u));
   text-transform: uppercase;
 }
 .sh-chat__name {
-  margin-right: var(--bl-space-2);
+  margin-right: calc(10 * var(--u));
   font-weight: var(--bl-weight-semibold);
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 .sh-chat__line--friendly .sh-chat__name {
   color: var(--bl-color-friendly);
@@ -328,56 +516,153 @@
 .sh-chat__line--hostile .sh-chat__name {
   color: var(--bl-color-hostile);
 }
-.sh-chat__text {
+.sh-chat__line--self .sh-chat__name {
   color: var(--bl-color-text);
 }
-.sh-chat__entry {
+.sh-chat__text {
+  color: rgba(236, 240, 244, 0.86);
+}
+.sh-lobby .sh-chat__entry {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--bl-space-2);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: calc(12 * var(--u));
+  border-bottom: var(--bl-rule) solid var(--bl-color-hairline);
+  transition: border-color var(--bl-dur-fast) var(--bl-ease);
 }
-.sh-chat__entry .bl-input,
-.sh-chat__entry .bl-btn {
-  height: calc(36 * var(--u));
+.sh-lobby .sh-chat__entry:focus-within {
+  border-bottom-color: var(--bl-color-accent);
 }
-.sh-chat__entry .bl-btn {
-  width: calc(36 * var(--u));
+.sh-chat__say {
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(10.5 * var(--u));
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+.sh-lobby .sh-chat__entry .bl-input {
+  height: calc(32 * var(--u));
+  padding: 0;
+  box-shadow: none;
+  font-size: calc(13 * var(--u));
+}
+.sh-lobby .sh-chat__entry .bl-btn {
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  box-shadow: none;
 }
 
-/* -------------------------------------------------------------- footer -- */
+/* ----------------------------------------------------------- the way in -- */
+.sh-lobby__go {
+  grid-area: go;
+  align-self: end;
+  justify-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(12 * var(--u));
+  padding-bottom: calc(16 * var(--u));
+}
+.sh-lobby__status {
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.24em;
+  line-height: 1.2;
+  text-align: right;
+  text-transform: uppercase;
+}
+.sh-lobby .sh-lobby__start {
+  min-width: calc(300 * var(--u));
+  height: calc(54 * var(--u));
+  font-size: calc(14 * var(--u));
+  letter-spacing: 0.28em;
+}
+.sh-lobby .sh-lobby__start > svg {
+  transition: transform var(--bl-dur-base) var(--bl-ease);
+}
+.sh-lobby .sh-lobby__start:hover:not(:disabled) > svg:last-child,
+.sh-lobby .sh-lobby__start:focus-visible > svg:last-child {
+  transform: translate3d(calc(4 * var(--u)), 0, 0);
+}
+.sh-lobby__go .bl-btn.is-hidden {
+  display: none;
+}
+/* READY, said: the edge and the word in the good colour. */
+.sh-lobby .sh-lobby__ready.is-ready {
+  box-shadow: inset 0 0 0 var(--bl-rule, 1px) var(--bl-color-good);
+  color: var(--bl-color-good);
+}
+.sh-lobby .sh-lobby__ready.is-ready::before {
+  background: var(--bl-color-good);
+  opacity: 0.08;
+}
+.sh-lobby .sh-lobby__ready:not(.is-ready) > svg {
+  opacity: 0.45;
+}
+
+/* ---------------------------------------------------------------- foot -- */
 .sh-lobby__foot {
+  grid-area: foot;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--bl-space-5);
-  height: calc(76 * var(--u));
+  padding: calc(12 * var(--u)) 0 calc(18 * var(--u));
   border-top: var(--bl-rule) solid var(--bl-color-rule);
 }
-.sh-lobby__footleft,
-.sh-lobby__footright {
+.sh-lobby__doors {
   display: flex;
   align-items: center;
-  gap: var(--bl-space-3);
+  gap: calc(30 * var(--u));
 }
-.sh-lobby__footright {
-  gap: var(--bl-space-5);
-}
-.sh-lobby__status {
+.sh-lobby__door {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(9 * var(--u));
+  height: calc(28 * var(--u));
+  padding: 0;
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
-  text-align: right;
+  background: none;
+  border: 0;
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(11.5 * var(--u));
+  letter-spacing: 0.24em;
   text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
 }
-.sh-lobby__foot .bl-btn.is-hidden,
-.sh-field.is-hidden {
-  display: none;
+.sh-lobby__door .sh-icon {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
 }
-.sh-lobby__foot .bl-btn--lg {
-  min-width: calc(220 * var(--u));
+.sh-lobby__door:hover,
+.sh-lobby__door:focus-visible {
+  color: var(--bl-color-text);
+  outline: none;
 }
+.sh-lobby__door--leave:hover,
+.sh-lobby__door--leave:focus-visible {
+  color: var(--bl-color-danger);
+}
+.sh-lobby .sh-hints {
+  gap: calc(22 * var(--u));
+}
+
+/* A narrow window: the middle column goes first, then the setup loses the brief. */
+@media (max-width: 1100px) {
+  .sh-lobby {
+    column-gap: var(--bl-space-5);
+  }
+  .sh-lobby .sh-hints {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sh-lobby__endingbar > span {
     animation: none;

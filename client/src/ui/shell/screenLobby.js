@@ -1,6 +1,8 @@
-// Lobby (CONTRACT 9.12): room code and invite link, the roster, the match
-// setup (editable by the host, read-only for everyone else), the player's
-// loadout, chat, and the way into the match or out of the room.
+// Lobby (CONTRACT 9.12), cinematic: the map's key art fills the screen. Top left the room code
+// and the mode in thin large type over the match's terms; under them the match setup as a column
+// of setting rows (editable by the host, read-only for everyone else) and the player's loadout;
+// on the right the teams as thin rows with invite places; START (or READY) bottom right; the
+// way out, the panels and a quiet chat strip bottom left. No panels: type on shaded art.
 
 import './lobby.css';
 import { EV } from '../../../../shared/events.js';
@@ -11,18 +13,19 @@ import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, icon, setText, setClass } from './dom.js';
 import { button, textField, segmented, stepper, select } from './controls.js';
-import { kicker } from './frame.js';
+import { kicker, hint } from './frame.js';
 import { createRoster } from './lobbyRoster.js';
 import { createKeyArt } from './keyart.js';
-import { modeName, modeBrief, rulesLine, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
+import { modeName, modeBrief, matchTerms, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
 const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game' };
 const CHAT_KEEP = 80;
 const HOLD_MS = 1500;
 
-function field(label, control, stacked = false) {
-  return h(`div.sh-field${stacked ? '.sh-field--stack' : ''}`, null, [h('span.bl-label', { text: label }), control]);
+/** A setting row: the label, a dotted leader, the control on the right. */
+function field(label, control) {
+  return h('div.sh-field', null, [h('span.sh-field__label', { text: label }), h('span.sh-field__leader', { 'aria-hidden': 'true' }), h('div.sh-field__control', null, [control])]);
 }
 
 export function createLobbyScreen(ctx, shell) {
@@ -47,18 +50,19 @@ export function createLobbyScreen(ctx, shell) {
     }
     return edit.value;
   }
-  const roster = createRoster(ctx);
+  const roster = createRoster(ctx, { onInvite: copyInvite });
   let copiedTimer = null;
 
   // -------------------------------------------------------------- header ---
   const code = h('span.sh-lobby__code', { 'aria-label': 'Room code' });
-  const visibility = h('span.bl-tag');
+  const visibility = h('span.sh-lobby__vis');
   const copyLabel = h('span', { text: 'Copy invite link' });
-  const copyBtn = h('button.bl-btn.bl-btn--ghost', { type: 'button', data: { sound: 'confirm' }, onclick: copyInvite }, [icon('link'), copyLabel]);
-  const nextMap = h('div.sh-lobby__nextmap');
-  // The chosen map's still behind the room, held still: the glass panels blur what is under them.
-  const art = createKeyArt();
-  const nextRules = h('div.sh-lobby__nextrules');
+  const copyBtn = h('button.sh-lobby__copy', { type: 'button', data: { sound: 'confirm' }, onclick: copyInvite }, [icon('link'), copyLabel]);
+  const modeTitle = h('h1.sh-lobby__mode');
+  const terms = h('div.sh-lobby__terms');
+  const brief = h('p.sh-lobby__brief');
+  // The chosen map's still behind the room, drifting slowly: nothing above it blurs it any more.
+  const art = createKeyArt({ drift: true });
 
   // Opened at localhost, the page's own address is no use to anyone else: ask the server (once,
   // ahead of the click, so copying stays inside the click) where the network can reach it.
@@ -93,40 +97,43 @@ export function createLobbyScreen(ctx, shell) {
   }
 
   // --------------------------------------------------------------- setup ---
-  const setupTag = h('span.bl-tag');
+  const setupTag = h('span.sh-lobby__hosttag');
   const controls = {
     mapId: select({ label: 'Map', options: [], value: '', onChange: (v) => patch({ mapId: v }) }),
-    mode: segmented({ label: 'Mode', options: MODE_IDS.map((id) => ({ value: id, label: MODE_SHORT[id] })), value: 'tdm', onChange: (v) => patch({ mode: v }) }),
+    // Every mode the game has, from the shared list: a new mode needs no change here.
+    mode: select({ label: 'Mode', options: MODE_IDS.map((id) => ({ value: id, label: MODE_SHORT[id] || modeName(id) })), value: 'tdm', onChange: (v) => patch({ mode: v }) }),
     scoreLimit: segmented({ label: 'Score limit', options: [], value: 0, onChange: (v) => patch({ scoreLimit: v }) }),
     timeLimit: segmented({ label: 'Time limit', options: TIME_LIMITS.map((n) => ({ value: n, label: `${n} min` })), value: 10, onChange: (v) => patch({ timeLimit: v }) }),
     botCount: stepper({ label: 'Bots', min: 0, max: MAX_BOTS, value: 0, onChange: (v) => patch({ botCount: v }) }),
     botDifficulty: segmented({ label: 'Bot skill', options: BOT_DIFFICULTIES.map((d) => ({ value: d, label: d })), value: 'regular', onChange: (v) => patch({ botDifficulty: v }) }),
     isPublic: segmented({ label: 'Visibility', options: [{ value: false, label: 'Private' }, { value: true, label: 'Public' }], value: false, onChange: (v) => patch({ isPublic: v }) }),
   };
-  const mapBlurb = h('p.sh-note.sh-lobby__blurb');
-  const visibilityNote = h('p.sh-note.sh-note--faint.sh-lobby__visnote');
   const scoreField = field('Score limit', controls.scoreLimit.el);
+  // The player's own kit, as one more row: what they carry, and the way to change it.
+  const kitValue = h('span.sh-lobby__kitvalue');
+  const kitCamo = h('span.sh-lobby__kitcamo');
+  const kitRow = h('button.sh-field.sh-lobby__kit', { type: 'button', data: { sound: 'confirm' }, onclick: () => shell.openPanel('loadout'), title: 'Change your loadout' }, [
+    h('span.sh-field__label', { text: 'Loadout' }),
+    h('span.sh-field__leader', { 'aria-hidden': 'true' }),
+    h('span.sh-field__control', null, [kitValue, kitCamo, icon('chevron', 'sh-lobby__kitchev')]),
+  ]);
   const fields = h('div.sh-lobby__fields', { data: { nav: 'v' } }, [
-    field('Map', controls.mapId.el, true),
-    mapBlurb,
-    field('Mode', controls.mode.el, true),
+    field('Map', controls.mapId.el),
+    field('Mode', controls.mode.el),
     scoreField,
     field('Time limit', controls.timeLimit.el),
     field('Bots', controls.botCount.el),
     field('Bot skill', controls.botDifficulty.el),
     field('Visibility', controls.isPublic.el),
-    visibilityNote,
+    kitRow,
   ]);
   const endingTitle = h('div.sh-lobby__endingtitle', { text: 'Match ending' });
-  const endingNote = h('p.sh-note', { text: 'The last match is wrapping up. This lobby opens for everyone as soon as it does.' });
+  const endingNote = h('p.sh-lobby__endingnote', { text: 'The last match is wrapping up. This lobby opens for everyone as soon as it does.' });
   const ending = h('div.sh-lobby__ending', null, [endingTitle, endingNote, h('div.sh-lobby__endingbar', null, [h('span')])]);
-  const briefTitle = h('span.bl-label');
-  const briefText = h('p.sh-note');
-  const setup = h('section.sh-lobby__setup.bl-panel.bl-panel--ticks.sh-block', { style: '--sh-i: 2', 'aria-label': 'Match setup' }, [
-    h('header.sh-panelhead', null, [kicker('Match setup'), setupTag]),
+  const setup = h('section.sh-lobby__setup.sh-block', { style: '--sh-i: 1', 'aria-label': 'Match setup' }, [
+    h('header.sh-lobby__setuphead', null, [kicker('Match settings'), setupTag]),
     fields,
     ending,
-    h('div.sh-lobby__brief', null, [briefTitle, briefText]),
   ]);
   let mapSig = '';
   let scoreMode = '';
@@ -143,7 +150,7 @@ export function createLobbyScreen(ctx, shell) {
     const mode = shownValue('mode', s.mode);
     if (scoreMode !== mode) {
       scoreMode = mode;
-      controls.scoreLimit.setOptions(SCORE_LIMITS[mode].map((n) => ({ value: n, label: String(n) })), shownValue('scoreLimit', s.scoreLimit));
+      controls.scoreLimit.setOptions((SCORE_LIMITS[mode] || []).map((n) => ({ value: n, label: String(n) })), shownValue('scoreLimit', s.scoreLimit));
     } else controls.scoreLimit.set(shownValue('scoreLimit', s.scoreLimit));
     controls.mode.set(mode);
     controls.timeLimit.set(shownValue('timeLimit', s.timeLimit));
@@ -152,43 +159,25 @@ export function createLobbyScreen(ctx, shell) {
     controls.isPublic.set(shownValue('isPublic', s.isPublic));
     setClass(scoreField, 'is-hidden', s.mode === 'gungame');
     for (const key of Object.keys(controls)) controls[key].setDisabled(!host);
-    setText(mapBlurb, options.find((m) => m.id === s.mapId)?.blurb || '');
-    setText(visibilityNote, s.isPublic ? 'Public rooms can be found through Quick Play.' : 'Private rooms are reached by code or invite link only.');
-    setText(briefTitle, modeName(s.mode));
-    setText(briefText, modeBrief(s.mode));
-    setText(setupTag, host ? 'You are host' : 'Host only');
+    setText(setupTag, host ? 'You are host' : 'Set by the host');
     setClass(setup, 'is-readonly', !host);
     setClass(setup, 'is-ending', isEnding);
   }
 
-  // ----------------------------------------------------------------- kit ---
-  const kitRows = { primary: h('span.sh-kit__value'), secondary: h('span.sh-kit__value'), tactical: h('span.sh-kit__value') };
-  const kitClass = { primary: h('span.sh-kit__class'), secondary: h('span.sh-kit__class'), tactical: h('span.sh-kit__class') };
-  const kitCamo = h('span.sh-kit__value');
-  const kit = h('section.sh-lobby__kit.bl-panel.sh-block', { style: '--sh-i: 3', 'aria-label': 'Your loadout' }, [
-    h('header.sh-panelhead', null, [kicker('Your loadout'), button('Edit', { variant: 'ghost', size: 'sm', onClick: () => shell.openPanel('loadout') })]),
-    h('dl.sh-kit', null, [
-      h('div.sh-kit__row', null, [h('dt', { text: 'Primary' }), h('dd', null, [kitRows.primary, kitClass.primary])]),
-      h('div.sh-kit__row', null, [h('dt', { text: 'Sidearm' }), h('dd', null, [kitRows.secondary, kitClass.secondary])]),
-      h('div.sh-kit__row', null, [h('dt', { text: 'Tactical' }), h('dd', null, [kitRows.tactical, kitClass.tactical])]),
-      h('div.sh-kit__row', null, [h('dt', { text: 'Camo' }), h('dd', null, [kitCamo])]),
-    ]),
-  ]);
   function paintKit() {
     const l = ctx.game?.getLoadout?.() || ctx.settings.get('loadout');
-    setText(kitRows.primary, WEAPONS[l.primary]?.name || '');
-    setText(kitClass.primary, WEAPONS[l.primary]?.classLabel || '');
-    setText(kitRows.secondary, WEAPONS[l.secondary]?.name || '');
-    setText(kitClass.secondary, WEAPONS[l.secondary]?.classLabel || '');
-    setText(kitRows.tactical, EQUIPMENT[l.tactical]?.name || '');
-    setText(kitClass.tactical, `x ${EQUIPMENT[l.tactical]?.count || 0}`);
+    const primary = WEAPONS[l.primary]?.name || '';
+    const secondary = WEAPONS[l.secondary]?.name || '';
+    const tactical = EQUIPMENT[l.tactical]?.name || '';
+    setText(kitValue, [primary, secondary, tactical].filter(Boolean).join(' · '));
     const profile = ctx.game?.getProfile?.();
     const camo = profile && profile.kind === 'account' ? profile.equipped?.camo : 'stock';
     setText(kitCamo, UNLOCK_BY_ID[camo]?.name || 'Stock');
   }
 
   // ---------------------------------------------------------------- chat ---
-  const chatEmpty = h('p.sh-chat__empty', { text: 'No messages yet. Everyone in the room reads what you type here.' });
+  // A quiet strip: the last lines over a hairline to write on.
+  const chatEmpty = h('p.sh-chat__empty', { text: 'Everyone in the room reads what you type here.' });
   const chatLog = h('div.sh-chat__log', { role: 'log', 'aria-live': 'polite', tabindex: 0, 'aria-label': 'Chat messages' }, [chatEmpty]);
   const send = () => {
     const text = sanitizeChat(chatField.value);
@@ -197,10 +186,9 @@ export function createLobbyScreen(ctx, shell) {
     chatField.value = '';
   };
   const chatField = textField({ maxLength: CHAT_MAX, placeholder: 'Message the room', label: 'Chat message', onEnter: send });
-  const chat = h('section.sh-lobby__chat.bl-panel.sh-block', { style: '--sh-i: 4', 'aria-label': 'Room chat' }, [
-    h('header.sh-panelhead', null, [kicker('Room chat')]),
+  const chat = h('section.sh-lobby__chat.sh-block', { style: '--sh-i: 3', 'aria-label': 'Room chat' }, [
     chatLog,
-    h('div.sh-chat__entry', null, [chatField, button('', { variant: 'ghost', icon: 'send', title: 'Send message', onClick: send })]),
+    h('div.sh-chat__entry', null, [h('span.sh-chat__say', { text: 'Say', 'aria-hidden': 'true' }), chatField, button('', { variant: 'ghost', icon: 'send', title: 'Send message', onClick: send })]),
   ]);
   function addChat(p) {
     chatEmpty.remove();
@@ -214,28 +202,33 @@ export function createLobbyScreen(ctx, shell) {
     if (stick) chatLog.scrollTop = chatLog.scrollHeight;
   }
 
-  // -------------------------------------------------------------- footer ---
+  // ------------------------------------------------------------- the way in ---
   const statusLine = h('div.sh-lobby__status');
-  const start = button('Start match', { variant: 'primary', size: 'lg', sound: 'confirm', iconEnd: 'arrow', onClick: () => emit(EV.UI_START_MATCH, {}) });
+  const start = button('Start match', { variant: 'primary', size: 'lg', sound: 'confirm', iconEnd: 'arrow', cls: 'sh-lobby__start', onClick: () => emit(EV.UI_START_MATCH, {}) });
   // Sitting the room's match out (the public requeue was cancelled, I5): join it whenever.
   const join = button('Join match', {
     variant: 'primary',
     size: 'lg',
     sound: 'confirm',
     iconEnd: 'arrow',
+    cls: 'sh-lobby__start',
     onClick: () => emit(EV.UI_PLAY_AGAIN, { name: ctx.settings.get('callsign') || ctx.game.getPlayerName(ctx.game.getLocalId()) || '' }),
   });
   // Not the host: READY in START's place (a toggle; the host sees how many are ready).
   const readyLabel = h('span', { text: 'Ready' });
-  const readyBtn = h('button.bl-btn.bl-btn--lg.sh-lobby__ready', { type: 'button', data: { sound: 'toggle' }, onclick: () => emit(EV.UI_SET_READY, { ready: !meReady }) }, [icon('check'), readyLabel]);
+  const readyBtn = h('button.bl-btn.bl-btn--primary.bl-btn--lg.sh-lobby__start.sh-lobby__ready', { type: 'button', data: { sound: 'toggle' }, onclick: () => emit(EV.UI_SET_READY, { ready: !meReady }) }, [icon('check'), readyLabel]);
   let meReady = false;
+  const go = h('div.sh-lobby__go.sh-block', { style: '--sh-i: 4' }, [statusLine, readyBtn, start, join]);
+
+  // ------------------------------------------------------------------ foot ---
+  const door = (label, onClick, opts = {}) => h(`button.sh-lobby__door${opts.cls ? `.${opts.cls}` : ''}`, { type: 'button', data: { sound: opts.sound || 'click' }, onclick: onClick }, [opts.icon ? icon(opts.icon) : null, h('span', { text: label })]);
   const foot = h('footer.sh-lobby__foot.sh-block', { style: '--sh-i: 5' }, [
-    h('div.sh-lobby__footleft', { data: { nav: 'h' } }, [
-      button('Leave room', { variant: 'danger', icon: 'exit', sound: 'back', onClick: () => emit(EV.UI_LEAVE_ROOM, {}) }),
-      button('Settings', { variant: 'ghost', onClick: () => shell.openPanel('settings') }),
-      button('Controls', { variant: 'ghost', onClick: () => shell.openPanel('controls') }),
+    h('nav.sh-lobby__doors', { data: { nav: 'h' }, 'aria-label': 'Room' }, [
+      door('Leave room', () => emit(EV.UI_LEAVE_ROOM, {}), { cls: 'sh-lobby__door--leave', icon: 'exit', sound: 'back' }),
+      door('Settings', () => shell.openPanel('settings')),
+      door('Controls', () => shell.openPanel('controls')),
     ]),
-    h('div.sh-lobby__footright', null, [statusLine, readyBtn, start, join]),
+    h('div.sh-hints', null, [hint('Tab', 'Next'), hint('↑↓', 'Navigate'), hint('Enter', 'Select')]),
   ]);
 
   function render() {
@@ -249,10 +242,11 @@ export function createLobbyScreen(ctx, shell) {
     setText(endingNote, sittingOut ? 'You are sitting this one out. Join it whenever you like, or wait here for the next one.' : 'The last match is wrapping up. This lobby opens for everyone as soon as it does.');
     const s = room.settings;
     setText(code, room.code);
-    setText(visibility, s.isPublic ? 'Public' : 'Private');
-    setText(nextMap, `${getMapMeta(s.mapId)?.name || s.mapId}  /  ${modeName(s.mode)}`);
+    setText(visibility, s.isPublic ? 'Public room' : 'Private room');
+    setText(modeTitle, modeName(s.mode));
+    setText(terms, matchTerms(getMapMeta(s.mapId)?.name || s.mapId, s.mode, s.scoreLimit, s.timeLimit));
+    setText(brief, modeBrief(s.mode));
     art.set(s.mapId);
-    setText(nextRules, rulesLine(s.mode, s.scoreLimit, s.timeLimit));
     roster.render(room, { you, host, canSwitch: !isEnding });
     syncSetup(room, host, isEnding);
     const hostName = ctx.game.getPlayerName(room.hostId) || 'the host';
@@ -270,12 +264,17 @@ export function createLobbyScreen(ctx, shell) {
   }
 
   const el = h('div.sh-screen.sh-lobby', null, [
-    h('div.sh-lobby__shade.sh-block', null, [art.el, h('div.sh-lobby__veil')]),
+    h('div.sh-lobby__backdrop', { 'aria-hidden': 'true' }, [art.el, h('div.sh-lobby__shade')]),
     h('header.sh-lobby__head.sh-block', { style: '--sh-i: 0' }, [
-      h('div.sh-lobby__id', null, [kicker('Room code'), h('div.sh-lobby__coderow', null, [code, visibility, copyBtn])]),
-      h('div.sh-lobby__next', null, [kicker('Next match'), nextMap, nextRules]),
+      h('div.sh-lobby__room', null, [h('span.sh-lobby__roomlabel', { text: 'Room' }), code, visibility, copyBtn]),
+      modeTitle,
+      terms,
+      brief,
     ]),
-    h('div.sh-lobby__grid', null, [roster.el, setup, h('div.sh-lobby__side', null, [kit, chat])]),
+    setup,
+    roster.el,
+    chat,
+    go,
     foot,
   ]);
 
@@ -305,6 +304,7 @@ export function createLobbyScreen(ctx, shell) {
     },
     hide() {
       controls.mapId.dispose();
+      controls.mode.dispose();
       clearTimeout(copiedTimer);
       setText(copyLabel, 'Copy invite link');
     },

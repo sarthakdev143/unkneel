@@ -35,6 +35,9 @@ import {
   practiceUrl,
   ownTeamKey,
   openSlots,
+  matchTerms,
+  groupTally,
+  inviteRows,
   badgeTier,
   formatXp,
   timeLeftLabel,
@@ -84,6 +87,32 @@ test('openSlots: free places split evenly between the groups, one count per grou
   // FFA: one group holds every place.
   assert.equal(openSlots(12, 1, 9, 3), 3);
   assert.equal(openSlots(12, 2, 6, 0), 0, 'a full room');
+});
+
+test('matchTerms: the lobby line under the mode reads MAP · FIRST TO N · M MIN', () => {
+  assert.equal(matchTerms('Drydock', 'tdm', 50, 10), 'Drydock · First to 50 · 10 min');
+  assert.equal(matchTerms('Sandhaven', 'ffa', 25, 15), 'Sandhaven · First to 25 · 15 min');
+  // Gun Game's limit does not end the match: no "first to 9".
+  const gun = matchTerms('Drydock', 'gungame', 9, 10);
+  assert.doesNotMatch(gun, /First to/);
+  assert.match(gun, /knife/i);
+  assert.match(gun, /^Drydock · .* · 10 min$/);
+  assert.equal(matchTerms('', 'tdm', 50, 10), 'First to 50 · 10 min', 'no map name yet: the line starts at the rules');
+});
+
+test('groupTally: a roster group\'s head counts its players against its share of the room', () => {
+  assert.equal(groupTally(3, 12, 2), '03 / 06');
+  assert.equal(groupTally(0, 12, 2), '00 / 06');
+  assert.equal(groupTally(9, 12, 1), '09 / 12', 'Free-For-All: one group holds the room');
+  assert.equal(groupTally(7, 12, 2), '07 / 06', 'a lopsided team is shown as it is');
+});
+
+test('inviteRows: open places show as at most two invite rows a group', () => {
+  assert.equal(inviteRows(0), 0);
+  assert.equal(inviteRows(1), 1);
+  assert.equal(inviteRows(2), 2);
+  assert.equal(inviteRows(11), 2, 'one player alone in a room of twelve does not print eleven rows');
+  assert.equal(inviteRows(-1), 0);
 });
 
 test('ownTeamKey: the local player\'s team names the colour remap; none in FFA or out of a room', () => {

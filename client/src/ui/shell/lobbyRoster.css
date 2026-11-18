@@ -1,17 +1,30 @@
-/* The lobby's player list: team groups, player rows, ping bars, kick buttons.
-   (The panel around it is laid out by lobby.css.) */
+/* The lobby's teams: a head per group (the team, its count, the way across), then thin rows on
+   hairlines (the card's stroke, name, level, loadout, ping, ready, kick) and up to two invite
+   places. No fills but the player's own row, which is lit a little. */
 
-.sh-roster {
-  /* Rows breathe on taller screens; twelve of them still fit 720 px. */
-  --sh-row-h: clamp(calc(30 * var(--u)), 3.7vh, calc(38 * var(--u)));
+.sh-lobby__roster {
+  grid-area: roster;
+  /* Type over the art: a tight shadow keeps the thin rows legible on fog and lights. */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  align-self: start;
   display: flex;
   flex-direction: column;
-  gap: clamp(calc(10 * var(--u)), 1.8vh, calc(20 * var(--u)));
-  flex: 1 1 auto;
   min-height: 0;
-  margin-right: calc(-8 * var(--u));
-  padding-right: calc(8 * var(--u));
+  max-height: 100%;
+}
+.sh-roster {
+  /* Rows breathe on taller screens; twelve of them and two heads still fit 657 px. */
+  --sh-row-h: clamp(calc(27 * var(--u)), 4.2vh, calc(38 * var(--u)));
+  display: flex;
+  flex-direction: column;
+  gap: clamp(calc(14 * var(--u)), 3vh, calc(30 * var(--u)));
+  min-height: 0;
   overflow-y: auto;
+  scrollbar-width: none;
+  container-type: inline-size;
+}
+.sh-roster::-webkit-scrollbar {
+  display: none;
 }
 .sh-roster__group {
   --sh-team: var(--bl-color-text-dim);
@@ -27,126 +40,204 @@
 .sh-roster__grouphead {
   display: flex;
   align-items: center;
-  gap: var(--bl-space-2);
-  height: calc(30 * var(--u));
-  margin-bottom: calc(4 * var(--u));
+  gap: calc(12 * var(--u));
+  height: calc(34 * var(--u));
+  border-bottom: var(--bl-rule) solid var(--bl-color-hairline);
 }
 .sh-roster__swatch {
-  width: calc(3 * var(--u));
-  height: calc(12 * var(--u));
-  border-radius: calc(2 * var(--u));
+  flex: none;
+  width: calc(2 * var(--u));
+  height: calc(14 * var(--u));
   background: var(--sh-team);
 }
 .sh-roster__team {
-  color: var(--sh-team);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-md);
-  letter-spacing: var(--bl-tracking-wide);
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-medium);
+  font-size: calc(17 * var(--u));
+  letter-spacing: 0.24em;
   line-height: 1;
   text-transform: uppercase;
-}
-.sh-roster__group--ffa .sh-roster__team {
-  color: var(--bl-color-text);
+  white-space: nowrap;
 }
 .sh-roster__teamcount {
-  margin-right: auto;
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-display);
+  margin-left: auto;
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-xs);
-  letter-spacing: var(--bl-tracking-wide);
-  text-transform: uppercase;
+  font-size: calc(12.5 * var(--u));
+  letter-spacing: 0.14em;
+  white-space: nowrap;
 }
+.sh-roster .bl-btn.sh-roster__join {
+  height: calc(24 * var(--u));
+  margin-left: calc(4 * var(--u));
+  padding: 0 calc(6 * var(--u));
+  box-shadow: none;
+  color: var(--bl-color-text-faint);
+  font-size: calc(10.5 * var(--u));
+  letter-spacing: 0.22em;
+}
+.sh-roster .bl-btn.sh-roster__join::before {
+  content: none;
+}
+.sh-roster .bl-btn.sh-roster__join:hover,
+.sh-roster .bl-btn.sh-roster__join:focus-visible {
+  color: var(--bl-color-accent);
+  box-shadow: none;
+  outline: none;
+}
+.sh-roster .bl-btn.sh-roster__join > svg {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+}
+
+/* ------------------------------------------------------------------ rows -- */
 .sh-roster__row {
+  position: relative;
   display: grid;
-  grid-template-columns: calc(16 * var(--u)) minmax(0, 1fr) auto calc(64 * var(--u)) calc(28 * var(--u));
+  grid-template-columns:
+    calc(2 * var(--u)) minmax(0, 1fr) calc(40 * var(--u)) minmax(0, calc(152 * var(--u)))
+    calc(52 * var(--u)) calc(14 * var(--u)) calc(18 * var(--u));
   align-items: center;
-  gap: var(--bl-space-3);
+  column-gap: calc(8 * var(--u));
+  flex: none;
   height: var(--sh-row-h);
-  margin-bottom: calc(2 * var(--u));
-  padding-left: var(--bl-space-2);
-  border-radius: var(--bl-radius-1);
-  background: var(--bl-color-fill);
-}
-.sh-roster__row--open {
-  background: none;
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-xs);
-  letter-spacing: var(--bl-tracking-wide);
-  text-transform: uppercase;
-}
-.sh-roster__row--open .sh-roster__icon {
-  color: var(--bl-color-rule-strong);
+  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-roster__row--self {
-  background: var(--bl-color-fill-active);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.02) 70%, transparent);
 }
-.sh-roster__icon {
-  color: var(--bl-color-text-dim);
+/* The player card's background, as a short stroke at the head of the row. */
+.sh-roster__strip {
+  justify-self: start;
+  width: calc(2 * var(--u));
+  height: calc(14 * var(--u));
 }
-.sh-roster__row--bot .sh-roster__icon {
-  color: var(--bl-color-text-faint);
+.sh-roster__row--bot .sh-roster__strip {
+  opacity: 0.4;
 }
 .sh-roster__name {
   display: flex;
-  align-items: center;
-  gap: var(--bl-space-2);
+  align-items: baseline;
+  gap: calc(8 * var(--u));
   min-width: 0;
 }
 .sh-roster__nametext {
   overflow: hidden;
+  flex: 0 1 auto;
+  min-width: 0;
+  color: rgba(236, 240, 244, 0.9);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-medium);
+  font-size: calc(13 * var(--u));
+  letter-spacing: 0.1em;
   text-overflow: ellipsis;
+  text-transform: uppercase;
   white-space: nowrap;
+}
+.sh-roster__row--self .sh-roster__nametext {
+  color: var(--bl-color-text);
 }
 .sh-roster__row--bot .sh-roster__nametext {
   color: var(--bl-color-text-dim);
 }
-.sh-roster__kit {
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-sm);
-  letter-spacing: 0.08em;
+.sh-roster__mark,
+.sh-roster__title {
+  flex: none;
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(9.5 * var(--u));
+  letter-spacing: 0.2em;
+  line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
 }
-.sh-roster__empty {
+.sh-roster__mark:not(.sh-roster__mark--you) {
+  color: var(--bl-color-accent);
+}
+/* A title only where the row has the room for it. */
+.sh-roster__title {
+  display: none;
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (min-width: 520px) {
+  .sh-roster__title {
+    display: inline;
+  }
+}
+.sh-roster__supporter {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  align-self: center;
+  color: var(--bl-color-accent);
+}
+.sh-roster__supporter .sh-icon {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+}
+.sh-roster__level {
   display: flex;
-  align-items: center;
-  height: var(--sh-row-h);
-  padding-left: var(--bl-space-2);
+  align-items: baseline;
+  gap: calc(4 * var(--u));
+  color: rgba(236, 240, 244, 0.86);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-medium);
+  font-size: calc(12 * var(--u));
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.sh-roster__level > i {
   color: var(--bl-color-text-faint);
-  font-size: var(--bl-text-sm);
+  font-style: normal;
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(9 * var(--u));
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.sh-roster__level--bot {
+  color: var(--bl-color-text-faint);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(9.5 * var(--u));
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.sh-roster__kit {
+  overflow: hidden;
+  color: var(--bl-color-text-dim);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-medium);
+  font-size: calc(10.5 * var(--u));
+  letter-spacing: 0.07em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 .sh-ping {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--bl-space-2);
+  gap: calc(6 * var(--u));
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-sm);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.04em;
   white-space: nowrap;
-}
-.sh-ping--bot {
-  color: var(--bl-color-text-faint);
-  letter-spacing: var(--bl-tracking-wide);
 }
 .sh-ping__bars {
   display: flex;
   align-items: flex-end;
-  gap: calc(2 * var(--u));
-  height: calc(10 * var(--u));
+  gap: calc(1.5 * var(--u));
+  height: calc(9 * var(--u));
 }
 .sh-ping__bars > i {
-  width: calc(2 * var(--u));
+  width: calc(1.5 * var(--u));
   background: var(--bl-color-rule-strong);
 }
 .sh-ping__bars > i:nth-child(1) {
@@ -171,100 +262,116 @@
 .sh-ping__bars[data-level='1'] > i:nth-child(1) {
   background: var(--bl-color-danger);
 }
+/* Ready: a tick in the good colour; a short dash while not yet. Nothing for bots and the host. */
+.sh-roster__ready {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  color: transparent;
+}
+.sh-roster__ready > span {
+  display: none;
+}
+.sh-roster__ready .sh-icon {
+  width: calc(13 * var(--u));
+  height: calc(13 * var(--u));
+}
+.sh-roster__ready:not(.is-ready):not(.is-empty)::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(8 * var(--u));
+  height: var(--bl-rule);
+  margin-left: calc(-4 * var(--u));
+  background: var(--bl-color-text-faint);
+}
+.sh-roster__ready.is-ready {
+  color: var(--bl-color-good);
+}
 .sh-roster .bl-btn.sh-roster__kick {
-  width: calc(24 * var(--u));
-  height: calc(24 * var(--u));
-  background: transparent;
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  box-shadow: none;
   color: var(--bl-color-text-faint);
+  opacity: 0.6;
+}
+.sh-roster .bl-btn.sh-roster__kick::before {
+  content: none;
+}
+.sh-roster__row:hover .bl-btn.sh-roster__kick,
+.sh-roster .bl-btn.sh-roster__kick:focus-visible {
+  opacity: 1;
 }
 .sh-roster .bl-btn.sh-roster__kick:hover,
 .sh-roster .bl-btn.sh-roster__kick:focus-visible {
   color: var(--bl-color-danger);
+  box-shadow: none;
 }
 .sh-roster .bl-btn.sh-roster__kick > svg {
-  width: calc(12 * var(--u));
-  height: calc(12 * var(--u));
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
 }
 
-/* ---------------------------------------------------- player-card rows -- */
-/* A roster row as a player card: the card background as a strip on the left
-   edge, the level badge, name and title, Supporter, the ready check. */
-.sh-roster__row.sh-roster__row--card {
+/* An open place: "+ Invite" copies the room's link. */
+.sh-roster__row.sh-roster__invite {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  width: 100%;
+  padding: 0 0 0 calc(1 * var(--u));
+  color: rgba(236, 240, 244, 0.5);
+  background: none;
+  border: 0;
+  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color var(--bl-dur-fast) var(--bl-ease),
+    background-color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-roster__plus {
   position: relative;
-  grid-template-columns: calc(24 * var(--u)) minmax(0, 1fr) calc(18 * var(--u)) auto calc(64 * var(--u)) calc(28 * var(--u));
-  padding-left: calc(12 * var(--u));
-  overflow: hidden;
+  flex: none;
+  width: calc(9 * var(--u));
+  height: calc(9 * var(--u));
 }
-.sh-roster__strip {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: calc(4 * var(--u));
-}
-.sh-roster__row--card .sh-roster__strip::after {
+.sh-roster__plus::before,
+.sh-roster__plus::after {
   content: '';
   position: absolute;
-  inset: 0;
-  box-shadow: inset calc(-1 * var(--u)) 0 0 rgba(0, 0, 0, 0.35);
+  background: currentColor;
 }
-.sh-roster__row--card .sh-roster__badge {
-  --sh-badge-size: calc(22 * var(--u));
+.sh-roster__plus::before {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: max(1px, var(--bl-rule));
+  transform: translateY(-50%);
 }
-.sh-roster__row--card .sh-roster__icon {
-  justify-self: center;
-  width: calc(16 * var(--u));
-  height: calc(16 * var(--u));
+.sh-roster__plus::after {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: max(1px, var(--bl-rule));
+  transform: translateX(-50%);
 }
-.sh-roster__title {
-  flex: none;
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
+.sh-roster__invitetext {
+  font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-xs);
-  letter-spacing: var(--bl-tracking-wide);
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.26em;
   text-transform: uppercase;
-  white-space: nowrap;
 }
-.sh-roster__supporter {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
+.sh-roster__invite:hover,
+.sh-roster__invite:focus-visible {
+  color: var(--bl-color-text);
+  background-color: rgba(255, 255, 255, 0.04);
+  outline: none;
+}
+.sh-roster__invite:hover .sh-roster__plus,
+.sh-roster__invite:focus-visible .sh-roster__plus {
   color: var(--bl-color-accent);
-}
-.sh-roster__supporter .sh-icon {
-  width: calc(13 * var(--u));
-  height: calc(13 * var(--u));
-}
-/* Ready: a ring that fills green; nothing for bots and the host. */
-.sh-roster__ready {
-  display: grid;
-  place-items: center;
-  width: calc(18 * var(--u));
-  height: calc(18 * var(--u));
-  color: transparent;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong);
-}
-.sh-roster__ready .sh-icon {
-  width: calc(12 * var(--u));
-  height: calc(12 * var(--u));
-  stroke-width: 2.4;
-}
-.sh-roster__ready.is-ready {
-  color: var(--bl-color-accent-ink);
-  background: var(--bl-color-good);
-  box-shadow: none;
-}
-.sh-roster__ready.is-empty {
-  box-shadow: none;
-}
-
-/* The lobby's READY toggle (non-hosts, in START's place). */
-.sh-lobby__ready.is-hidden {
-  display: none;
-}
-.sh-lobby__ready.is-ready {
-  color: var(--bl-color-accent-ink);
-  background: var(--bl-color-good);
 }

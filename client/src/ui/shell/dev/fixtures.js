@@ -65,7 +65,7 @@ const HUMANS = [
   ['Halden', { primary: 'vesper', secondary: 'p9', tactical: 'flash' }, 61],
   ['Mira Okafor', { primary: 'warden', secondary: 'p9', tactical: 'smoke' }, 112],
 ];
-const BOTS = ['Marlow', 'Quill', 'Tessa', 'Brandt', 'Okoro', 'Vance', 'Sable'];
+const BOTS = ['Marlow', 'Quill', 'Tessa', 'Brandt', 'Okoro', 'Vance', 'Sable', 'Kade'];
 
 function buildPlayers(mode, botCount, hostId) {
   const players = [];
@@ -138,7 +138,7 @@ function buildResult(room, opts) {
 
 /**
  * @param {any} stage the viewer stage handed to `build`
- * @param {{mode?: 'tdm'|'ffa', host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean,
+ * @param {{mode?: 'tdm'|'ffa', bots?: number, host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean,
  *   profile?: object|null, progress?: object|null, config?: object|null, isPublic?: boolean, uiSeek?: string|null}} [opts] profile / progress / config:
  *   what the account getters answer (makeProfile / makeProgress / DEMO_CONFIG; null = none)
  */
@@ -148,7 +148,7 @@ export function createFixture(stage, opts = {}) {
   const mode = opts.mode || 'tdm';
   const hostId = opts.host === false ? 2 : 1;
   let appState = 'boot';
-  let settings = { mapId: 'drydock', mode, scoreLimit: mode === 'tdm' ? 50 : 25, timeLimit: 10, botCount: 5, botDifficulty: 'regular', isPublic: !!opts.isPublic };
+  let settings = { mapId: 'drydock', mode, scoreLimit: mode === 'tdm' ? 50 : 25, timeLimit: 10, botCount: opts.bots ?? 5, botDifficulty: 'regular', isPublic: !!opts.isPublic };
   const room = { code: 'K7M2Q', hostId, phase: opts.ending ? 'match' : 'lobby', settings, players: buildPlayers(mode, settings.botCount, hostId), maxPlayers: 12 };
   let match = null;
   let result = null;

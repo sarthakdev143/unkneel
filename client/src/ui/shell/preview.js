@@ -36,6 +36,10 @@ const VIEWS = {
   'lobby:ending': { state: 'lobby', host: false, ending: true },
   'lobby:sittingout': { state: 'lobby', host: false, ending: true, isPublic: true, sittingOut: true },
   'lobby:map': { state: 'lobby', chat: true, script: 'map' },
+  // a full room: twelve players, six a side (FFA: one list of twelve)
+  'lobby:full': { state: 'lobby', chat: true, bots: 8, ready: [2, 3] },
+  'lobby:fullffa': { state: 'lobby', mode: 'ffa', host: false, bots: 8, ready: [1] },
+  'lobby:gungame': { state: 'lobby', mode: 'gungame', bots: 3 },
   loading: { state: 'loading', progress: 0.64 },
   'loading:ffa': { state: 'loading', mode: 'ffa', progress: 0.27 },
   'loading:testrange': { state: 'loading', map: 'testrange', progress: 0.64 },
@@ -56,6 +60,8 @@ const VIEWS = {
   // live, not frozen: nothing for 3.5 s (the scoreboard takes the column), then the progress plays from the start
   'postmatch:late': { state: 'postmatch', outcome: 'victory', progress: null, late: { challenges: [[0, 17, 25], [1, 3, 8]] } },
   'postmatch:big': { state: 'postmatch', outcome: 'victory', progress: { level: 1, frac: 0, kills: 24, assists: 6, challenges: [[0, 17, 25], [1, 3, 8]] }, seek: 'end' },
+  'postmatch:full': { state: 'postmatch', outcome: 'victory', bots: 8, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end' },
+  'postmatch:fullffa': { state: 'postmatch', mode: 'ffa', outcome: 'victory', bots: 8, progress: { won: true, kills: 27, challenges: [[0, 20, 25]] }, seek: 'end' },
   'postmatch:botsonly': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { botsOnly: true, kills: 31, assists: 4, frac: 0.7, challenges: [] }, seek: 'end' },
   disconnected: { state: 'disconnected' },
   'disconnected:version': { state: 'disconnected', version: true },
@@ -170,7 +176,7 @@ export const previews = {
         const b = buildTimeline(account.progress).steps.find((s) => s.kind === 'burst');
         seek = b ? String(Math.round(b.at + b.dur * 0.45)) : 'end';
       }
-      const fixture = createFixture(stage, { mode: view.mode, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, isPublic: view.isPublic, sittingOut: view.sittingOut, uiSeek: seek, ...account });
+      const fixture = createFixture(stage, { mode: view.mode, bots: view.bots, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, isPublic: view.isPublic, sittingOut: view.sittingOut, uiSeek: seek, ...account });
       const ctx = fixture.ctx;
       ctx.settings.set('callsign', view.callsign === undefined ? 'Vik' : view.callsign);
       // The requests a screen sends, for a script driving the viewer (window.__shellSent).
