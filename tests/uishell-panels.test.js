@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { panelGround, PANEL_PLATES, stageQuality, createFrameGate, STAGE_FPS } from '../client/src/ui/shell/model.js';
+import { panelGround, PANEL_PLATES, OUTCOME_PLATES, stageQuality, createFrameGate, STAGE_FPS } from '../client/src/ui/shell/model.js';
 import { KEY_ART_MAX_BYTES } from '../client/src/ui/shell/keyart.js';
 
 const sheet = (path) => readFileSync(new URL(`../client/src/ui/${path}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -27,13 +27,26 @@ test('no glass: the panel sheets and the form controls never blur what is behind
   }
 });
 
-test('no glass: of the shared components only .bl-panel (the lobby and post-match panels) still blurs', () => {
-  assert.deepEqual(glassRules(sheet('styles/components.css')), ['.bl-panel']);
+test('no glass: the lobby and the post-match screen stand on their art, and no shared component blurs', () => {
+  for (const path of ['shell/lobby.css', 'shell/lobbyRoster.css', 'shell/postmatch.css', 'styles/components.css']) {
+    assert.deepEqual(glassRules(sheet(path)), [], path);
+  }
 });
 
 test('panelGround: a running match is behind the panels in preround and live; every other screen gets a plate', () => {
   for (const state of ['preround', 'live']) assert.equal(panelGround(state), 'match', state);
   for (const state of ['boot', 'menu', 'lobby', 'loading', 'postmatch', 'disconnected', '', undefined, null]) assert.equal(panelGround(state), 'plate', String(state));
+});
+
+test('the post-match plates: victory, defeat, and the victory plate (greyed in CSS) for a draw, within the key-art budget', () => {
+  assert.deepEqual(Object.keys(OUTCOME_PLATES).sort(), ['defeat', 'draw', 'victory']);
+  assert.equal(OUTCOME_PLATES.victory, 'art/victory.webp');
+  assert.equal(OUTCOME_PLATES.defeat, 'art/defeat.webp');
+  assert.equal(OUTCOME_PLATES.draw, OUTCOME_PLATES.victory);
+  for (const url of new Set(Object.values(OUTCOME_PLATES))) {
+    const size = statSync(new URL(`../client/public/${url}`, import.meta.url)).size;
+    assert.ok(size > 0 && size <= KEY_ART_MAX_BYTES, `${url}: ${size} bytes`);
+  }
 });
 
 test('the plates the pages paint are in client/public and within the key-art budget', () => {

@@ -1,20 +1,22 @@
-// Post-match (CONTRACT 9.12): the outcome slam, the header and tally, the MVP
-// and your match on the left, the rewards on the right (XP lines count up, the
-// bar fills with a burst per level, unlocks flip in, challenges tick), the
-// scoreboard behind a toggle, and one huge PLAY AGAIN that a public room counts
-// down into the next match. Every motion is sampled from rewardTimeline.js.
+// Post-match (CONTRACT 9.12), cinematic: the outcome's plate fills the screen (victory, defeat,
+// or the victory plate greyed for a draw). The outcome lands first, full screen (the "slam"),
+// then gives way to the results: top left the result in huge thin type over the score, the final
+// scoreboard under it (MVP marked, your row lit) and the XP progress on a hairline (the XP lines
+// count up, the bar fills with a burst per level); on the right the unlocks and challenges as
+// quiet rows and the guest prompt; bottom right LEAVE and one large PLAY AGAIN that a public room
+// counts down into the next match. Every motion of the rewards is sampled from rewardTimeline.js.
 
 import './postmatch.css';
 import { EV } from '../../../../shared/events.js';
-import { TEAM, TEAM_NAMES, TEAM_KEYS, POSTMATCH_MS, ERR } from '../../../../shared/constants.js';
+import { TEAM, TEAM_NAMES, TEAM_KEYS, POSTMATCH_MS, ERR, GAME_NAME } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { UNLOCK_BY_ID, levelInfo } from '../../../../shared/progression.js';
-import { h, icon, setText, setClass, pad2 } from './dom.js';
+import { h, icon, setText, setClass } from './dom.js';
 import { button } from './controls.js';
 import { kicker } from './frame.js';
-import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, kdRatio, ordinal, formatXp, unlockState, nextUnlock } from './model.js';
+import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, formatXp, unlockState, nextUnlock, OUTCOME_PLATES } from './model.js';
 import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, createPlayAgainSender, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
-import { playerCard, levelBadge, xpBar, unlockTile, nextChip } from './progressKit.js';
+import { xpBar, unlockTile, nextChip } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
@@ -26,38 +28,36 @@ const RETURN_MARGIN_MS = 1500;
 const AGAIN_REFUSED = new Set([ERR.RATE_LIMIT, ERR.MAP_UNAVAILABLE, ERR.NOT_ALLOWED, ERR.NOT_HOST, ERR.NOT_IN_ROOM]);
 /** A refusal comes within a round trip; later errors are about something else. */
 const REFUSAL_WINDOW_MS = 5000;
+/** The scoreboard's columns: one table in FFA has room for headshots; two side by side do not. */
 const COLUMNS = [
-  ['K', 'Kills', 'kills'],
-  ['D', 'Deaths', 'deaths'],
-  ['A', 'Assists', 'assists'],
-  ['HS', 'Headshots', 'headshots'],
-  ['Score', 'Score', 'score'],
+  ['K', 'Kills', 'kills', true],
+  ['D', 'Deaths', 'deaths', true],
+  ['A', 'Assists', 'assists', true],
+  ['HS', 'Headshots', 'headshots', false],
+  ['Score', 'Score', 'score', true],
 ];
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-function stat(label, value) {
-  return h('div.sh-stat', null, [h('span.sh-stat__value.sh-num', { text: String(value) }), h('span.sh-stat__label', { text: label })]);
-}
+// The public folder sits at the app's base, wherever the page itself is (the dev viewer lives
+// under /dev/). Outside Vite (Node tests) there is no base and the path stays relative.
+const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
 
 function board(rows, opts) {
+  const cols = COLUMNS.filter((c) => opts.wide || c[3]);
   const head = h('tr', null, [
-    h('th.sh-board__rank', { scope: 'col', text: '#' }),
-    h('th.sh-board__name', { scope: 'col', text: opts.title }),
-    ...COLUMNS.map(([short, long]) => h('th.sh-board__num', { scope: 'col', text: short, title: long })),
+    h('th.sh-board__name', { scope: 'col' }, [opts.team ? h('span.sh-board__swatch', { 'aria-hidden': 'true' }) : null, h('span', { text: opts.title })]),
+    ...cols.map(([short, long]) => h('th.sh-board__num', { scope: 'col', text: short, title: long })),
   ]);
-  const body = rows.map((row, i) =>
+  const body = rows.map((row) =>
     h(`tr${row.id === opts.you ? '.sh-board__row--self' : ''}${row.isBot ? '.sh-board__row--bot' : ''}`, null, [
-      h('td.sh-board__rank.sh-num', { text: pad2(i + 1) }),
       h('td.sh-board__name', null, [
         h('span.sh-board__nametext', { text: row.name }),
-        row.id === opts.you ? h('span.bl-tag', { text: 'You' }) : null,
-        row.id === opts.mvp ? h('span.bl-tag.bl-tag--accent', { text: 'MVP' }) : null,
-        row.isBot ? icon('bot', 'sh-board__bot') : null,
+        row.id === opts.you ? h('span.sh-board__mark', { text: 'You' }) : null,
+        row.id === opts.mvp ? h('span.sh-board__mark.sh-board__mark--mvp', { text: 'MVP' }) : null,
       ]),
-      ...COLUMNS.map(([, , key]) => h(`td.sh-board__num.sh-num${key === 'score' ? '.sh-board__score' : ''}`, { text: String(row[key]) })),
+      ...cols.map(([, , key]) => h(`td.sh-board__num.sh-num${key === 'score' ? '.sh-board__score' : ''}`, { text: String(row[key]) })),
     ]),
   );
-  if (rows.length === 0) body.push(h('tr', null, [h('td.sh-board__empty', { colSpan: COLUMNS.length + 2, text: 'No operators finished on this side.' })]));
+  if (rows.length === 0) body.push(h('tr', null, [h('td.sh-board__empty', { colSpan: cols.length + 1, text: 'No operators finished on this side.' })]));
   return h(`table.sh-board${opts.team ? `.sh-board--${TEAM_KEYS[opts.team]}` : ''}`, null, [h('thead', null, [head]), h('tbody', null, body)]);
 }
 
@@ -72,37 +72,46 @@ function parseSeek(raw) {
 
 // ------------------------------------------------------------- rewards ---
 
-/** The rewards column: lines, total, level and bar with bursts, unlocks, challenges, the guest prompt. */
-function rewardsPanel(ctx, shell) {
+/**
+ * The rewards, in two places: the XP progress under the scoreboard (the lines counting up in a
+ * quiet run of type, the total, the hairline bar with a burst per level, the levels either side,
+ * the next unlock) and, on the right, the unlocks, the challenges and the guest prompt.
+ */
+function rewardsPanel(ctx) {
   const lineList = h('div.sh-rw__lines');
   const totalValue = h('span.sh-rw__totalvalue.sh-num');
-  const total = h('div.sh-rw__total', null, [h('span.sh-rw__totallabel', { text: 'Match XP' }), totalValue]);
   const botsText = h('span', { text: 'Bots only: XP ×0.25' });
   const botsOnly = h('span.sh-rw__bots.is-hidden', { title: 'No other players for most of the match: bots-only matches pay a part of the XP' }, [icon('bot'), botsText]);
-  const googleSlot = h('div.sh-rw__google');
-  const heldNote = h('span.sh-rw__heldnote');
-  const guest = h('div.sh-rw__guest', null, [h('strong', { text: 'Sign in to keep this XP' }), heldNote, googleSlot]);
-  const left = h('div.sh-rw__left', null, [lineList, total, guest]);
-
-  const badge = levelBadge();
-  const ring = h('span.sh-burst', { 'aria-hidden': 'true' });
   const levelNum = h('span.sh-rw__levelnum.sh-num');
+  const nextLevel = h('span.sh-rw__nextlevel.sh-num');
   const levelUp = h('span.sh-rw__levelup', { text: 'Level up' });
   const bar = xpBar('sh-xpbar--live.sh-rw__bar');
+  // The burst: a glow along the bar that flares and fades (transform and opacity only).
+  const ring = h('span.sh-burst', { 'aria-hidden': 'true' });
   const barText = h('span.sh-rw__bartext.sh-num');
   // B6: on the final frame, what the next match is for.
   const next = nextChip('sh-rw__next');
   const levelBlock = h('div.sh-rw__level', null, [
-    h('div.sh-rw__badgebox', null, [ring, badge.el]),
-    h('div.sh-rw__levelbody', null, [h('div.sh-rw__levelhead', null, [h('span.sh-rw__levellabel', { text: 'Level' }), levelNum, levelUp]), bar.el, h('div.sh-rw__barfoot', null, [barText, next.el])]),
+    h('div.sh-rw__levelhead', null, [kicker('XP progress'), levelUp, botsOnly, h('span.sh-rw__headright', null, [barText, next.el])]),
+    h('div.sh-rw__barbox', null, [bar.el, ring]),
+    h('div.sh-rw__levelfoot', null, [
+      h('span.sh-rw__levelside', null, [h('span', { text: 'Level' }), levelNum]),
+      totalValue,
+      h('span.sh-rw__levelside.sh-rw__levelside--next', null, [h('span', { text: 'Level' }), nextLevel]),
+    ]),
+    lineList,
   ]);
+  const xp = h('section.sh-rw.sh-block', { style: '--sh-i: 3', 'aria-label': 'Match XP' }, [levelBlock]);
+
   const unlockRow = h('div.sh-rw__unlockrow');
   const more = h('span.sh-rw__more.sh-num');
-  const unlocks = h('div.sh-rw__unlocks', null, [kicker('Unlocked'), h('div.sh-rw__unlockgrid', null, [unlockRow, more])]);
+  const unlocks = h('div.sh-rw__unlocks', null, [kicker('Unlocked'), unlockRow, more]);
   const chalList = h('div.sh-rw__chals');
   const chals = h('div.sh-rw__chalbox', null, [kicker('Challenges'), chalList]);
-  const right = h('div.sh-rw__right', null, [levelBlock, unlocks, chals]);
-  const el = h('div.sh-rw', null, [left, right]);
+  const googleSlot = h('div.sh-rw__google');
+  const heldNote = h('span.sh-rw__heldnote');
+  const guest = h('div.sh-rw__guest', null, [h('strong', { text: 'Sign in to keep this XP' }), heldNote, googleSlot]);
+  const side = h('div.sh-rw__side', null, [unlocks, chals, guest]);
 
   let rows = [];
   let tiles = [];
@@ -117,9 +126,9 @@ function rewardsPanel(ctx, shell) {
     lastBursts = 0;
     rows = progress.lines.map((line) => {
       const value = h('span.sh-rw__linevalue.sh-num');
-      const row = h(`div.sh-rw__line${line.held ? '.is-held' : ''}`, null, [
+      const row = h(`span.sh-rw__line${line.held ? '.is-held' : ''}`, null, [
         h('span.sh-rw__linelabel', { text: line.label }),
-        line.count > 1 ? h('span.sh-rw__linecount.sh-num', { text: `×${line.count}` }) : h('span.sh-rw__linecount'),
+        line.count > 1 ? h('span.sh-rw__linecount.sh-num', { text: `×${line.count}` }) : null,
         line.held ? h('span.sh-rw__heldtag', null, [icon('lock'), h('span', { text: 'Held' })]) : null,
         value,
       ]);
@@ -174,29 +183,29 @@ function rewardsPanel(ctx, shell) {
       const t = line && line.shown ? Math.round(line.t * 100) / 100 : 0;
       if (t !== r.t) {
         r.t = t;
-        // Each line slides in as it starts counting (transform and opacity only).
+        // Each line rises in as it starts counting (transform and opacity only).
         r.row.style.opacity = String(line && line.shown ? Math.min(1, 0.25 + t * 1.5) : 0);
-        r.row.style.transform = `translateX(${((1 - Math.min(1, t * 2)) * -10).toFixed(1)}px)`;
+        r.row.style.transform = `translateY(${((1 - Math.min(1, t * 2)) * 6).toFixed(1)}px)`;
       }
       setText(r.value, `+${formatXp(line ? line.value : 0)}`);
     }
-    setText(totalValue, `+${formatXp(view.total)}`);
-    badge.update(view.level);
+    setText(totalValue, `+${formatXp(view.total)} XP`);
     setText(levelNum, String(view.level));
     bar.setFraction(view.fraction);
     const info = levelInfo(Math.round(view.xp));
+    setText(nextLevel, info.need > 0 ? String(view.level + 1) : 'Max');
     setText(barText, info.need > 0 ? `${formatXp(info.into)} / ${formatXp(info.need)} XP` : 'Max level');
     setClass(levelBlock, 'is-up', view.bursts > 0);
     setClass(next.el, 'is-waiting', !view.finished);
-    // The burst: a ring that grows and fades; the badge pops to the new level.
+    // The burst: the glow flares and fades; the level number pops to the new level.
     if (view.burstT >= 0) {
       const p = view.burstT;
       ring.style.opacity = (1 - p).toFixed(3);
-      ring.style.transform = `scale(${(0.6 + 1.2 * p).toFixed(3)})`;
-      badge.el.style.transform = `scale(${(1 + 0.28 * Math.sin(Math.min(1, p * 2.2) * Math.PI)).toFixed(3)})`;
+      ring.style.transform = `scaleY(${(1 + 3 * p).toFixed(3)})`;
+      levelNum.style.transform = `scale(${(1 + 0.28 * Math.sin(Math.min(1, p * 2.2) * Math.PI)).toFixed(3)})`;
     } else if (ring.style.opacity !== '0') {
       ring.style.opacity = '0';
-      badge.el.style.transform = '';
+      levelNum.style.transform = '';
     }
     if (view.bursts !== lastBursts) lastBursts = view.bursts;
     for (let i = 0; i < tiles.length; i++) {
@@ -205,11 +214,11 @@ function rewardsPanel(ctx, shell) {
       if (t === x.t) continue;
       x.t = t;
       const e = 1 - (1 - t) ** 3;
-      // A card flips in on Y (transform and opacity only).
+      // A row turns in on X (transform and opacity only).
       x.tile.el.style.opacity = String(t > 0 ? Math.min(1, t * 3) : 0);
-      x.tile.el.style.transform = `perspective(600px) rotateY(${((1 - e) * 90).toFixed(1)}deg)`;
+      x.tile.el.style.transform = `perspective(600px) rotateX(${((1 - e) * 80).toFixed(1)}deg)`;
     }
-    // The row appears with its first card (its room is kept, so nothing below it moves).
+    // The block appears with its first unlock (its room is kept, so nothing below it moves).
     setClass(unlocks, 'is-waiting', view.unlocks === 0);
     setText(more, view.more > 0 ? `+${view.more} more` : '');
     setClass(more, 'is-hidden', view.more <= 0);
@@ -227,7 +236,8 @@ function rewardsPanel(ctx, shell) {
   }
 
   return {
-    el,
+    xp,
+    side,
     botsOnly,
     paint,
     /** The account changed (a guest signed in): the prompt goes, and nothing is "held" any more (M14). */
@@ -254,39 +264,39 @@ function rewardsPanel(ctx, shell) {
 // --------------------------------------------------------------- screen ---
 
 export function createPostmatchScreen(ctx, shell) {
-  const context = kicker('Match complete');
+  // The plate: the outcome's key art, faded in once it has loaded (never in Node, where no Image is).
+  const plateImg = h('div.sh-post__plateimg');
+  const plate = h('div.sh-post__plate', { 'aria-hidden': 'true' }, [plateImg, h('div.sh-post__scrim')]);
+  let plateFor = '';
+  function setPlate(result) {
+    const src = OUTCOME_PLATES[result] || OUTCOME_PLATES.draw;
+    if (src === plateFor) return;
+    plateFor = src;
+    plateImg.classList.remove('is-ready');
+    if (typeof Image !== 'function') return;
+    const still = new Image();
+    still.decoding = 'async';
+    still.onload = () => {
+      if (plateFor !== src) return;
+      plateImg.style.backgroundImage = `url("${still.src}")`;
+      plateImg.classList.add('is-ready');
+    };
+    still.src = BASE + src;
+  }
+
+  const context = h('div.sh-post__context');
   const banner = h('h1.sh-post__banner');
   const line = h('div.sh-post__line');
-  const tally = h('div.sh-post__tally');
-  const mvpCard = playerCard({ compact: true, cls: 'sh-post__mvpcard' });
-  const mvpStats = h('div.sh-post__mvpstats');
-  const mvpScore = h('span.sh-post__mvppoints.sh-num');
-  const mvp = h('aside.sh-post__mvp.bl-panel.sh-block', { style: '--sh-i: 2', 'aria-label': 'Most valuable player' }, [
-    h('div.sh-post__mvphead', null, [kicker('Match MVP'), h('div.sh-post__mvpscore', null, [mvpScore, h('span.sh-stat__label', { text: 'Score' })])]),
-    mvpCard.el,
-    mvpStats,
-  ]);
-  const yours = h('aside.sh-post__you.bl-panel.sh-block', { style: '--sh-i: 3', 'aria-label': 'Your match' });
-  const rewards = rewardsPanel(ctx, shell);
+  const rewards = rewardsPanel(ctx);
   const quiet = h('p.sh-post__quiet');
-  const boards = h('section.sh-post__boards', { 'aria-label': 'Final scoreboard' });
-  const boardToggle = button('Scoreboard', { variant: 'ghost', size: 'sm', icon: 'grid', onClick: () => setBoard(!showBoard) });
-  const rightTitle = kicker('Rewards');
-  const rightHead = h('div.sh-post__righthead', null, [rightTitle, rewards.botsOnly, boardToggle]);
-  const right = h('section.sh-post__right.bl-panel.sh-block', { style: '--sh-i: 3' }, [rightHead, quiet, rewards.el, boards]);
+  const boards = h('div.sh-post__boards');
+  const boardBlock = h('section.sh-post__board.sh-block', { style: '--sh-i: 2', 'aria-label': 'Final scoreboard' }, [kicker('Scoreboard'), boards]);
+  const right = h('section.sh-post__right.sh-block', { style: '--sh-i: 4', 'aria-label': 'Rewards' }, [quiet, rewards.side]);
   let outcome = '';
   let rendered = 0;
   let shownSeconds = -1;
   /** The length of this end screen: a public room shows it longer than a private one (POSTMATCH_PUBLIC_MS). */
   let countTotal = POSTMATCH_MS;
-  let showBoard = false;
-
-  function setBoard(on) {
-    showBoard = on;
-    setClass(right, 'is-board', on);
-    setText(boardToggle.querySelector('span'), on ? 'Rewards' : 'Scoreboard');
-    setText(rightTitle, on ? 'Final scoreboard' : 'Rewards');
-  }
 
   function render() {
     const r = ctx.game?.getResult?.();
@@ -296,49 +306,30 @@ export function createPostmatchScreen(ctx, shell) {
     const mine = r.rows.find((row) => row.id === you);
     const result = outcome || outcomeOf(r, you, mine ? mine.team : TEAM.NONE);
     el.dataset.outcome = result;
+    setPlate(result);
     setText(banner, BANNER[result] || BANNER.draw);
-    setText(line, winnerLine(r));
     setText(slamWord, BANNER[result] || BANNER.draw);
-    setText(slamLine, r.mode === 'tdm' ? `${r.teamScores[0]}  —  ${r.teamScores[1]}` : winnerLine(r));
-    setText(context, `${reasonLabel(r.reason)}  /  ${getMapMeta(r.mapId)?.name || r.mapId}  /  ${modeName(r.mode)}  /  ${formatClock(r.durationMs)}`);
+    setText(context, `${reasonLabel(r.reason)}  ·  ${getMapMeta(r.mapId)?.name || r.mapId}  ·  ${modeName(r.mode)}  ·  ${formatClock(r.durationMs)}`);
 
     if (r.mode === 'tdm') {
-      tally.replaceChildren(
-        h('div.sh-post__side.sh-post__side--alpha', null, [h('span.sh-post__team', { text: TEAM_NAMES[TEAM.ALPHA] }), h('span.sh-post__points.sh-num', { text: String(r.teamScores[0]) })]),
-        h('span.sh-post__versus', { 'aria-hidden': 'true' }),
-        h('div.sh-post__side.sh-post__side--bravo', null, [h('span.sh-post__points.sh-num', { text: String(r.teamScores[1]) }), h('span.sh-post__team', { text: TEAM_NAMES[TEAM.BRAVO] })]),
-      );
+      const score = () => [
+        h('span.sh-post__team.sh-post__team--alpha', { text: TEAM_NAMES[TEAM.ALPHA] }),
+        h('span.sh-post__points.sh-num', { text: String(r.teamScores[0]) }),
+        h('span.sh-post__dash', { 'aria-hidden': 'true' }),
+        h('span.sh-post__points.sh-num', { text: String(r.teamScores[1]) }),
+        h('span.sh-post__team.sh-post__team--bravo', { text: TEAM_NAMES[TEAM.BRAVO] }),
+      ];
+      // (setText's cache is cleared: the next FFA result writes its line even if it reads the same.)
+      line.__text = undefined;
+      slamLine.__text = undefined;
+      line.replaceChildren(...score());
+      slamLine.replaceChildren(...score());
     } else {
-      const lead = r.rows[0];
-      tally.replaceChildren(h('div.sh-post__side', null, [h('span.sh-post__team', { text: 'Top kills' }), h('span.sh-post__points.sh-num', { text: String(lead ? lead.kills : 0) })]));
+      setText(line, winnerLine(r));
+      setText(slamLine, winnerLine(r));
     }
 
-    // The MVP: their own player card (level, title, card), then the numbers.
-    const best = r.rows.find((row) => row.id === r.mvpId);
-    setClass(mvp, 'is-empty', !best);
-    if (best) {
-      const p = ctx.game.getPlayer?.(best.id) || null;
-      // Your own level as the rewards beside it end (the room's card is from before the match).
-      const progress = best.id === you ? ctx.game?.getProgress?.() : null;
-      const level = progress ? levelInfo(progress.xpAfter).level : p && !p.isBot ? p.level || 1 : 0;
-      mvpCard.update({ name: best.name, level, title: p?.title || (best.isBot ? 'Bot' : ''), card: p?.card, supporter: !!p?.supporter, guest: !!p?.guest, streakDays: 0, into: 0, need: 0 });
-      setText(mvpScore, formatXp(best.score));
-      mvpStats.replaceChildren(stat('Kills', best.kills), stat('Deaths', best.deaths), stat('Assists', best.assists), stat('Headshots', best.headshots), stat('Streak', best.bestStreak), stat('K / D', kdRatio(best.kills, best.deaths)));
-    } else {
-      mvpStats.replaceChildren(h('p.sh-note', { text: 'Nobody put points on the board this match.' }));
-    }
-
-    // The local player's own line, unless the MVP card already says it all.
-    const place = mine ? r.rows.indexOf(mine) + 1 : 0;
-    yours.classList.toggle('is-hidden', !mine || mine.id === r.mvpId);
-    if (mine) {
-      yours.replaceChildren(
-        h('div.sh-post__youhead', null, [kicker('Your match'), h('span.sh-post__place.sh-num', { text: `${ordinal(place)} of ${r.rows.length}` })]),
-        h('div.sh-post__youstats', null, [stat('Score', mine.score), stat('Kills', mine.kills), stat('Deaths', mine.deaths), stat('Assists', mine.assists)]),
-      );
-    }
-
-    boards.classList.toggle('sh-post__boards--dense', r.rows.length > 9);
+    // The final scoreboard: one table in FFA, the two teams side by side in TDM.
     if (r.mode === 'tdm') {
       boards.classList.add('sh-post__boards--teams');
       boards.replaceChildren(
@@ -347,16 +338,18 @@ export function createPostmatchScreen(ctx, shell) {
       );
     } else {
       boards.classList.remove('sh-post__boards--teams');
-      boards.replaceChildren(board(r.rows, { title: 'Operator', team: 0, you, mvp: r.mvpId }));
+      boards.replaceChildren(board(r.rows, { title: 'Player', team: 0, you, mvp: r.mvpId, wide: true }));
     }
+    boards.classList.toggle('sh-post__boards--dense', r.rows.length > (r.mode === 'tdm' ? 10 : 8));
   }
 
   // ----------------------------------------------------------- the slam ---
-  // The outcome lands first, full screen and at once (the "slam"), then gives way to the
-  // results. A click or any key skips it; another skips the reward sequence to its end.
+  // The outcome lands first, full screen, rising out of the dark over its plate (transform and
+  // opacity only), then gives way to the results. A click or any key skips it; another skips the
+  // reward sequence to its end.
   const slamWord = h('div.sh-post__slamword');
   const slamLine = h('div.sh-post__slamline');
-  const slam = h('div.sh-post__slam', { 'aria-hidden': 'true' }, [h('div.sh-post__slambar'), slamWord, slamLine]);
+  const slam = h('div.sh-post__slam', { 'aria-hidden': 'true' }, [slamWord, h('div.sh-post__slamrule'), slamLine]);
   let slamTimer = 0;
   let slamOver = false;
   /** I1: a held key, a modifier, a movement key or a stray click inside the grace never skips. */
@@ -400,7 +393,7 @@ export function createPostmatchScreen(ctx, shell) {
     // Never a requeue by accident (it moves a whole public room on): not while the slam, the
     // sequence or a pending reward plays (the press is a skip then), not inside the grace after
     // the slam's end or a skip, and never on a movement key (Space is jump: players mash it).
-    const busy = !slamOver || (tl && lastT < tl.total) || right.classList.contains('is-pending');
+    const busy = !slamOver || (tl && lastT < tl.total) || el.classList.contains('is-pending');
     if (busy || moveCodes.has(e.code) || gate.settling(performance.now())) {
       e.preventDefault();
       return;
@@ -410,7 +403,8 @@ export function createPostmatchScreen(ctx, shell) {
   again.addEventListener('blur', () => {
     keyArmed = false;
   });
-  const cancel = button('Cancel', { variant: 'ghost', size: 'sm', kbd: 'Esc', sound: 'back', onClick: () => cancelRequeue() });
+  const cancel = button('Cancel', { variant: 'ghost', size: 'sm', kbd: 'Esc', sound: 'back', cls: 'sh-post__cancel', onClick: () => cancelRequeue() });
+  const leave = button('Leave room', { variant: 'ghost', size: 'sm', icon: 'exit', sound: 'back', cls: 'sh-post__leave', onClick: () => ctx.events.emit(EV.UI_LEAVE_ROOM, {}) });
   const countdown = h('span.sh-post__seconds.sh-num');
   const countFill = h('span');
   const lobbyIn = h('div.sh-post__return', null, [
@@ -419,13 +413,11 @@ export function createPostmatchScreen(ctx, shell) {
   ]);
 
   const el = h('div.sh-screen.sh-post', null, [
-    h('div.sh-post__shade.sh-block'),
-    h('header.sh-post__head.sh-block', { style: '--sh-i: 0' }, [h('div.sh-post__titles', null, [context, banner, line]), tally]),
-    h('div.sh-post__body', null, [h('div.sh-post__left', null, [mvp, yours]), right]),
-    h('footer.sh-post__foot.sh-block', { style: '--sh-i: 4' }, [
-      h('div.sh-post__footleft', null, [button('Leave room', { variant: 'danger', icon: 'exit', sound: 'back', onClick: () => ctx.events.emit(EV.UI_LEAVE_ROOM, {}) }), lobbyIn]),
-      h('div.sh-post__actions', null, [cancel, again]),
-    ]),
+    plate,
+    h('div.sh-post__left', null, [h('header.sh-post__head.sh-block', { style: '--sh-i: 0' }, [context, banner, line]), boardBlock, rewards.xp]),
+    h('div.sh-post__brand.sh-block', { style: '--sh-i: 1', 'aria-hidden': 'true' }, [h('span', { text: GAME_NAME }), h('i'), h('span', { text: 'Post-match' })]),
+    right,
+    h('footer.sh-post__foot.sh-block', { style: '--sh-i: 5' }, [lobbyIn, h('div.sh-post__actions', null, [cancel, leave, again])]),
     slam,
   ]);
 
@@ -562,21 +554,14 @@ export function createPostmatchScreen(ctx, shell) {
     const profile = ctx.game?.getProfile?.() || null;
     const since = seek ? (seek.end ? Infinity : seek.extra) : t0 - shownAt;
     const st = rewardsState(progress, profile, since);
-    setClass(right, 'is-pending', st === 'pending');
-    setClass(right, 'is-quiet', st === 'none' || st === 'degraded');
-    // Without rewards there is nothing to toggle to.
-    setClass(boardToggle, 'is-hidden', st !== 'play');
+    // Pending: the rewards keep their room, empty (never a spinner); none or degraded: they go,
+    // and the scoreboard above says the match on its own.
+    setClass(el, 'is-pending', st === 'pending');
+    setClass(el, 'is-quiet', st === 'none' || st === 'degraded');
     setText(quiet, st === 'degraded' ? 'Progress is not being saved right now.' : '');
     if (st === 'play') {
       // A late progress plays from the start, as long as nothing was sent yet.
-      if (progress !== tlProgress && requeue.state !== 'sent') {
-        startSequence(progress);
-        // The scoreboard took the column while nothing came: the rewards get it back.
-        if (boardForced) {
-          boardForced = false;
-          setBoard(false);
-        }
-      }
+      if (progress !== tlProgress && requeue.state !== 'sent') startSequence(progress);
       // M3: after the final paint there is nothing left to sample.
       if (!tl || lastT >= tl.total) return;
       const frame = sequenceFrame(tl, seqStart, now(), reduced);
@@ -590,15 +575,10 @@ export function createPostmatchScreen(ctx, shell) {
         if (frame.countFrom >= 0) requeue.start(frame.countFrom);
       }
     } else if (st !== 'pending') {
-      // Nothing to reward: the scoreboard takes the column, the countdown starts.
-      if (!showBoard && !boardForced) {
-        boardForced = true;
-        setBoard(true);
-      }
+      // Nothing to reward: the countdown starts.
       requeue.start(shownAt + 3000);
     }
   }
-  let boardForced = false;
 
   function skip() {
     if (slamTimer) {
@@ -666,8 +646,6 @@ export function createPostmatchScreen(ctx, shell) {
       rewards.reset();
       paintKey = '';
       fillShown = '';
-      boardForced = false;
-      setBoard(false);
       role = '';
       requeue = createRequeue({ auto: false });
       syncRole();

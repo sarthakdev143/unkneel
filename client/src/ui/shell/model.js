@@ -25,6 +25,9 @@ export const PANEL_PLATES = Object.freeze({
   loadout: 'art/loadout.webp',
 });
 
+/** The plate behind each post-match outcome (a draw greys the victory plate in CSS). Paths under client/public. */
+export const OUTCOME_PLATES = Object.freeze({ victory: 'art/victory.webp', defeat: 'art/defeat.webp', draw: 'art/victory.webp' });
+
 /** Frames the loadout's own stage draws per second, at most. */
 export const STAGE_FPS = 30;
 
