@@ -52,6 +52,8 @@ export function build() {
     skyMie: 0.009,
     skyMieG: 0.84,
     ambientIntensity: 1.5,
+    // Baked fill under the engine-house roof. Outdoor samples still see the sky, so the yard stays dusk.
+    interiorAmbient: 0.2,
     fogColor: 0xc4845c,
     fogDensity: 0.005,
     exposure: 1.16,
@@ -94,9 +96,11 @@ export function build() {
   b.light([0, 2.5, 3], { color: SODIUM, intensity: 36, range: 10, fixture: 'bulb' });
   b.light([0, 5.1, 3.2], { color: 0xffc090, intensity: 48, range: 9, fixture: 'tube' });
   b.light([0, 7.4, -32], { kind: 'spot', color: SODIUM, intensity: 280, range: 30, angle: 1.25, dir: [0, -0.8, 0.15], fixture: 'flood' });
-  b.light([0, 6.2, 28], { kind: 'spot', color: 0xeef4ff, intensity: 280, range: 22, angle: 1.2, dir: [0, -1, 0], fixture: 'tube' });
+  // Wide fluorescents in the engine house: a point fills the bays (ceiling, pits, catwalks)
+  // and one tube aims at the roof so the ceiling is not left to the downward lights.
+  b.light([0, 4.2, 18], { color: 0xe7eef8, intensity: 14, range: 16, fixture: 'tube' });
   b.light([0, 6.4, -1.45], { kind: 'spot', color: SODIUM, intensity: 90, range: 14, angle: 1.0, dir: [0, -0.55, 0.5], fixture: 'flood' });
-  b.light([0, 2.85, 22], { kind: 'spot', color: 0xeef4ff, intensity: 320, range: 18, angle: 1.3, dir: [0, -1, 0], fixture: 'tube' });
+  b.light([0, 4.05, 33], { kind: 'spot', color: 0xeef4ff, intensity: 18, range: 14, angle: 1.15, dir: [0, 1, 0], fixture: 'tube' });
 
   // Menu fly-through, one level above the roofs so the drone does not dive
   // into the shed or climb back out. The loop stays inside the yard.
@@ -336,11 +340,17 @@ function track(b, z, x0, x1) {
   ];
   for (let i = 0; i <= n; i++) {
     const x = x0 + i * step;
-    const sz0 = z - 1.12;
-    const sz1 = z + 1.12;
-    const x1s = x + 0.2;
+    // Alternating length and height, still under the 6 cm ghost cap, so the near edge is a row of ties and not one ribbon.
+    const even = i % 2 === 0;
+    const y0 = even ? 0.016 : 0.022;
+    const y1 = even ? 0.048 : 0.039;
+    const hz = even ? 1.18 : 0.96;
+    const xw = even ? 0.34 : 0.22;
+    const sz0 = z - hz;
+    const sz1 = z + hz;
+    const x1s = x + xw;
     if (stairs.some((s) => x1s > s[0] && x < s[2] && sz1 > s[1] && sz0 < s[3])) continue;
-    b.trim([x, 0.02, sz0], [x1s, 0.042, sz1], 'wood_planks', { tint: 3 });
+    b.trim([x, y0, sz0], [x1s, y1, sz1], 'wood_planks', { tint: even ? 2 : 3 });
   }
   for (const gz of [-0.72, 0.72]) {
     b.trim([x0, 0.046, z + gz - 0.05], [x1, 0.054, z + gz + 0.05], 'metal_plate', { tint: 2 });
@@ -394,10 +404,8 @@ function runningGear(b, x0, x1, z0, z1) {
     b.trim([cx - 0.62, 0.16, z0 + 0.12], [cx + 0.62, 0.32, z0 + 0.24], 'metal_plate', { tint: 0 });
     b.trim([cx - 0.62, 0.16, z1 - 0.24], [cx + 0.62, 0.32, z1 - 0.12], 'metal_plate', { tint: 0 });
     for (const wx of [-0.32, 0.32]) {
-      b.trim([cx + wx - 0.13, 0.04, z0 + 0.05], [cx + wx + 0.13, 0.38, z0 + 0.14], 'rubber', { tint: 0 });
-      b.trim([cx + wx - 0.05, 0.13, z0 + 0.028], [cx + wx + 0.05, 0.28, z0 + 0.044], 'metal_plate', { tint: 2 });
-      b.trim([cx + wx - 0.13, 0.04, z1 - 0.14], [cx + wx + 0.13, 0.38, z1 - 0.05], 'rubber', { tint: 0 });
-      b.trim([cx + wx - 0.05, 0.13, z1 - 0.044], [cx + wx + 0.05, 0.28, z1 - 0.028], 'metal_plate', { tint: 2 });
+      wheel(b, cx + wx, z0, -1);
+      wheel(b, cx + wx, z1, 1);
     }
   }
   const zc = (z0 + z1) / 2;
@@ -406,18 +414,21 @@ function runningGear(b, x0, x1, z0, z1) {
   b.trim([x1 - 0.1, 0.4, zc - 0.09], [x1 - 0.006, 0.56, zc + 0.09], 'metal_plate', { tint: 0 });
 }
 
+/** Tyre plus a lighter hub, just outside the wagon face. Axis runs across the track so the side view is the circle. */
+function wheel(b, x, zFace, outward) {
+  const z = zFace + outward * 0.05;
+  b.cylinder([x, 0.2, z - 0.045], [x, 0.2, z + 0.045], 0.16, 'rubber', { tint: 1, segs: 8, caps: true });
+  const zr = zFace + outward * 0.1;
+  b.cylinder([x, 0.2, zr - 0.016], [x, 0.2, zr + 0.016], 0.1, 'metal_plate', { tint: 2, segs: 8, caps: true });
+}
+
 function rollingStock(b, x0, x1, z0, z1, tint, graffiti, isTank) {
   runningGear(b, x0, x1, z0, z1);
   b.trim([x0 + 0.12, 0.48, z0 + 0.14], [x1 - 0.12, 0.62, z1 - 0.14], 'metal_plate', { tint: 1 });
   if (isTank) {
     const zc = (z0 + z1) / 2;
-    const bands = [
-      [0.58, 0.74, 0.38], [0.74, 0.92, 0.58], [0.92, 1.1, 0.74], [1.1, 1.28, 0.86],
-      [1.28, 1.48, 0.96], [1.48, 1.68, 0.96], [1.68, 1.86, 0.84], [1.86, 2.02, 0.66], [2.02, 2.16, 0.44],
-    ];
-    for (const [y0, y1, hz] of bands) {
-      b.trim([x0 + 0.4, y0, zc - hz], [x1 - 0.4, y1, zc + hz], 'painted_metal', { tint });
-    }
+    // Visible arc only: the belly is hidden on the underframe, and the end plates close the heads.
+    b.cylinder([x0 + 0.3, 1.22, zc], [x1 - 0.3, 1.22, zc], 0.92, 'painted_metal', { tint, segs: 12, omit: 1.95, caps: true });
     const cap = tint === 3 ? 5 : 1;
     b.trim([x0 + 0.16, 0.9, zc - 0.42], [x0 + 0.36, 1.95, zc + 0.42], 'painted_metal', { tint: cap });
     b.trim([x1 - 0.36, 0.9, zc - 0.42], [x1 - 0.16, 1.95, zc + 0.42], 'painted_metal', { tint: cap });
@@ -889,7 +900,8 @@ function halfDress(b) {
   // Handled below.
 
   b.light([-44.2, 4.2, 0], { kind: 'spot', color: SODIUM, intensity: 200, range: 20, angle: 1.2, dir: [-0.5, -0.75, 0.1], fixture: 'flood' });
-  b.light([-18, 5.8, 26], { kind: 'spot', color: 0xeef4ff, intensity: 260, range: 20, angle: 1.2, dir: [0, -1, 0], fixture: 'tube' });
+  // Over the pit and still inside the engine-house volume, so the west (and mirrored east) bay stays lit on low quality.
+  b.light([-20, 4.3, 23], { color: 0xe7eef8, intensity: 13, range: 16, fixture: 'tube' });
   b.light([-36.45, 6.3, -28.7], { kind: 'spot', color: SODIUM, intensity: 200, range: 22, angle: 1.1, dir: [0.35, -0.75, 0.25], fixture: 'flood' });
   b.light([-36.4, 6.3, 4.7], { kind: 'spot', color: SODIUM, intensity: 160, range: 18, angle: 1.05, dir: [0.4, -0.8, 0], fixture: 'flood' });
   b.clip([-37.75, 1.9, 8.6], [-37.1, CEIL, 10.6]);

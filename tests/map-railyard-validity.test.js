@@ -238,3 +238,44 @@ test('every interior has a light', () => {
   assert.ok(lit(40, -20, 48, 20, 2, 6), 'east spawn yard');
   for (const l of def.lights) assert.ok(l.intensity > 0 && l.range > 0);
 });
+
+test('the engine house is filled, not a row of downward spots', () => {
+  assert.ok(def.lighting.interiorAmbient > 0.05 && def.lighting.interiorAmbient < 1, 'baked interior fill');
+  const shed = def.lights.filter((l) => l.pos[2] > 16 && l.pos[2] < 40 && l.pos[1] > 2.5 && l.pos[1] < 7.5);
+  assert.ok(shed.length >= 3, `shed lights ${shed.length}`);
+  assert.ok(shed.some((l) => l.kind === 'point'), 'a wide fluorescent');
+  assert.ok(shed.some((l) => l.kind === 'spot' && l.dir[1] > 0.5), 'a ceiling-facing fixture');
+  for (const [x0, z0, x1, z1] of [[-24, 21.5, -16, 28.5], [16, 21.5, 24, 28.5]]) {
+    assert.ok(
+      shed.some((l) => {
+        const dx = l.pos[0] < x0 ? x0 - l.pos[0] : l.pos[0] > x1 ? l.pos[0] - x1 : 0;
+        const dz = l.pos[2] < z0 ? z0 - l.pos[2] : l.pos[2] > z1 ? l.pos[2] - z1 : 0;
+        return Math.hypot(dx, dz) < 8 && l.range >= 12;
+      }),
+      `inspection pit ${x0} has a light`,
+    );
+  }
+});
+
+test('wheels are short cylinders and tank barrels keep a round silhouette', () => {
+  const rounds = def.rounds;
+  assert.ok(Array.isArray(rounds) && rounds.length > 0);
+  const wheels = rounds.filter((r) => r.surface === 'rubber');
+  const rims = rounds.filter((r) => r.surface === 'metal_plate' && r.radius < 0.14);
+  const tanks = rounds.filter((r) => r.surface === 'painted_metal' && r.radius > 0.5);
+  assert.equal(wheels.length, 72, 'one tyre per wheel');
+  assert.ok(wheels.every((r) => r.segs >= 6 && r.segs <= 10), 'low-segment tyres');
+  assert.equal(rims.length, 72, 'a lighter rim on every wheel');
+  assert.equal(tanks.length, 2, 'one tank wagon each side');
+  assert.ok(tanks.every((r) => r.segs >= 12 && r.segs <= 16 && r.omit > 0.8), 'tanks are rounder where the silhouette shows');
+});
+
+test('sleepers alternate so the track is not one timber ribbon', () => {
+  const ties = def.solids.filter((s) => s.kind === 'trim' && s.surface === 'wood_planks' && s.max[1] < 0.08 && s.min[1] > 0 && s.max[0] - s.min[0] < 0.5);
+  assert.ok(ties.length > 200, `only ${ties.length} sleepers`);
+  const tops = new Set(ties.map((s) => Math.round(s.max[1] * 1000)));
+  const ends = new Set(ties.map((s) => Math.round((s.max[2] - s.min[2]) * 100)));
+  assert.ok(tops.size >= 2, `sleeper tops ${[...tops]}`);
+  assert.ok(ends.size >= 2, `sleeper lengths ${[...ends]}`);
+  assert.ok(Math.max(...ties.map((s) => s.max[1])) <= 0.055, 'under the ghost cap');
+});

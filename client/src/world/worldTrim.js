@@ -3,7 +3,7 @@
 // on exposed masonry wall tops, and the smooth wedges of ramps. Frames and
 // copings are returned as visual-only boxes that go through the static-world
 // mesher like authored trim (so they are culled against walls, tiled and
-// baked the same way); ramps are meshed here.
+// baked the same way); ramps and visual cylinders are meshed here.
 
 import { SOLID } from '../../../shared/constants.js';
 import { resolveTint } from '../../../shared/materials.js';
@@ -237,6 +237,148 @@ export function meshRamps(mapDef, world, tileSize, maxQuad) {
         const ya = y0 + (rise * r) / rows;
         const yb = y0 + (rise * (r + 1)) / rows;
         face(P(run, ya, sa), P(run, ya, sb), P(run, yb, sb), P(run, yb, sa), backN, [sa, ya, sb, ya, sb, yb, sa, yb]);
+      }
+    }
+  }
+}
+
+/** Along-axis spacing of a cylinder, matched to the static-world cell so the bake is not one sample for a whole tank. */
+const ROUND_STEP = 1.75;
+
+/**
+ * Visual cylinders (MapBuilder.cylinder) merged into the surface batches they
+ * share with the boxes. Smooth radial normals; the segment count is the
+ * silhouette. `omit` radians centred on world down are left open.
+ * @param {import('../../../shared/types.js').MapDef & {rounds?: object[]}} mapDef
+ * @param {{batchFor: (surface: string, x: number, z: number) => import('./meshBuilder.js').MeshBuilder, addSample: Function}} world
+ * @param {(surfaceId: string) => number} tileSize
+ */
+export function meshRounds(mapDef, world, tileSize) {
+  const rounds = mapDef.rounds || [];
+  if (rounds.length === 0) return;
+  const tint = [0, 0, 0];
+  for (const round of rounds) {
+    const [ax0, ay0, az0] = round.a;
+    const [bx0, by0, bz0] = round.b;
+    let dx = bx0 - ax0;
+    let dy = by0 - ay0;
+    let dz = bz0 - az0;
+    const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const radius = round.radius;
+    if (len < 0.02 || !(radius > 0)) continue;
+    dx /= len;
+    dy /= len;
+    dz /= len;
+    // u ⟂ axis, v = u × axis, so angle 0 lies along v. For a horizontal axis v is world up.
+    let rx = 0;
+    let ry = 1;
+    let rz = 0;
+    if (Math.abs(dy) > 0.92) {
+      rx = 1;
+      ry = 0;
+    }
+    let ux = dy * rz - dz * ry;
+    let uy = dz * rx - dx * rz;
+    let uz = dx * ry - dy * rx;
+    const ul = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1;
+    ux /= ul;
+    uy /= ul;
+    uz /= ul;
+    const vx = uy * dz - uz * dy;
+    const vy = uz * dx - ux * dz;
+    const vz = ux * dy - uy * dx;
+    const segs = Math.max(4, Math.min(24, round.segs || 8));
+    const omit = round.omit > 0 ? round.omit : 0;
+    const full = omit <= 0.001 || omit >= 6.2;
+    const down = Math.atan2(-uy, -vy);
+    const a0 = full ? 0 : down + omit / 2;
+    const sweep = full ? Math.PI * 2 : Math.PI * 2 - omit;
+    const rings = Math.max(1, Math.ceil(len / ROUND_STEP));
+    const rows = rings + 1;
+    const cols = segs + 1;
+    const tile = 1 / tileSize(round.surface);
+    const mesh = world.batchFor(round.surface, (ax0 + bx0) / 2, (az0 + bz0) / 2);
+    hexToLinear(round.tint, tint);
+    const pos = new Float32Array(rows * cols * 3);
+    const idx = new Int32Array(rows * cols);
+    const vert = (x, y, z, nx, ny, nz, u, v) => {
+      const i = mesh.vertex(x, y, z, nx, ny, nz);
+      mesh.setColor(i, tint[0], tint[1], tint[2]);
+      mesh.setUv(i, u * tile, v * tile);
+      mesh.setSample(i, world.addSample(x, y, z, nx, ny, nz));
+      return i;
+    };
+    const face = (ia, ib, ic, id, pa, pb, pd, n) => {
+      const ex = pb[0] - pa[0];
+      const ey = pb[1] - pa[1];
+      const ez = pb[2] - pa[2];
+      const fx = pd[0] - pa[0];
+      const fy = pd[1] - pa[1];
+      const fz = pd[2] - pa[2];
+      const dot = (ey * fz - ez * fy) * n[0] + (ez * fx - ex * fz) * n[1] + (ex * fy - ey * fx) * n[2];
+      if (dot >= 0) mesh.quad(ia, ib, ic, id);
+      else mesh.quad(ia, id, ic, ib);
+    };
+    for (let r = 0; r < rows; r++) {
+      const t = (len * r) / rings;
+      const px = ax0 + dx * t;
+      const py = ay0 + dy * t;
+      const pz = az0 + dz * t;
+      for (let i = 0; i < cols; i++) {
+        const theta = a0 + (sweep * i) / segs;
+        const ct = Math.cos(theta);
+        const st = Math.sin(theta);
+        const ox = radius * (ct * vx + st * ux);
+        const oy = radius * (ct * vy + st * uy);
+        const oz = radius * (ct * vz + st * uz);
+        const k = r * cols + i;
+        pos[k * 3] = px + ox;
+        pos[k * 3 + 1] = py + oy;
+        pos[k * 3 + 2] = pz + oz;
+        idx[k] = vert(px + ox, py + oy, pz + oz, ct * vx + st * ux, ct * vy + st * uy, ct * vz + st * uz, radius * (theta - a0), t);
+      }
+    }
+    const nrm = [0, 0, 0];
+    for (let r = 0; r < rings; r++) {
+      for (let i = 0; i < segs; i++) {
+        const k00 = r * cols + i;
+        const k01 = k00 + 1;
+        const k11 = k01 + cols;
+        const k10 = k00 + cols;
+        const pa = [pos[k00 * 3], pos[k00 * 3 + 1], pos[k00 * 3 + 2]];
+        const pb = [pos[k01 * 3], pos[k01 * 3 + 1], pos[k01 * 3 + 2]];
+        const pd = [pos[k10 * 3], pos[k10 * 3 + 1], pos[k10 * 3 + 2]];
+        // Outward normal at the quad centre (the average of the two spoke normals).
+        nrm[0] = (pa[0] + pb[0]) / 2 - (ax0 + dx * ((len * r) / rings));
+        nrm[1] = (pa[1] + pb[1]) / 2 - (ay0 + dy * ((len * r) / rings));
+        nrm[2] = (pa[2] + pb[2]) / 2 - (az0 + dz * ((len * r) / rings));
+        face(idx[k00], idx[k01], idx[k11], idx[k10], pa, pb, pd, nrm);
+      }
+    }
+    if (!round.caps) continue;
+    for (const end of [0, rows - 1]) {
+      const sign = end === 0 ? -1 : 1;
+      const t = end === 0 ? 0 : len;
+      const cx = ax0 + dx * t;
+      const cy = ay0 + dy * t;
+      const cz = az0 + dz * t;
+      const c = vert(cx, cy, cz, sign * dx, sign * dy, sign * dz, 0, 0);
+      const nn = [sign * dx, sign * dy, sign * dz];
+      for (let i = 0; i < segs; i++) {
+        const k0 = end * cols + i;
+        const k1 = k0 + 1;
+        const pa = [cx, cy, cz];
+        const pb = [pos[k0 * 3], pos[k0 * 3 + 1], pos[k0 * 3 + 2]];
+        const pc = [pos[k1 * 3], pos[k1 * 3 + 1], pos[k1 * 3 + 2]];
+        const ex = pb[0] - pa[0];
+        const ey = pb[1] - pa[1];
+        const ez = pb[2] - pa[2];
+        const fx = pc[0] - pa[0];
+        const fy = pc[1] - pa[1];
+        const fz = pc[2] - pa[2];
+        const dot = (ey * fz - ez * fy) * nn[0] + (ez * fx - ex * fz) * nn[1] + (ex * fy - ey * fx) * nn[2];
+        if (dot >= 0) mesh.tri(c, idx[k0], idx[k1]);
+        else mesh.tri(c, idx[k1], idx[k0]);
       }
     }
   }
