@@ -354,6 +354,8 @@ const LADDER_UP_WAIT_FIRST = 60;
 const LADDER_UP_WAIT_MAX = 600;
 /** A step down this soon after a climb means the climb failed. */
 const LADDER_PROBATION = 30;
+/** A step down waiting for a safe point is dropped after this long with the frames on time. */
+const LADDER_STALE_SECONDS = 10;
 /**
  * A step down is an experiment, like the governor's: judged this long after it (the governor's
  * grace period, then frames of the new preset) and kept only if frames got at least 6% faster.
@@ -370,11 +372,16 @@ const EPS = 1e-6;
  * Auto quality's preset steps (CONTRACT 9.4), with hysteresis. Down one preset after 3 s over
  * budget while the pixel-ratio governor is stuck, kept only if it makes frames faster (else
  * undone, and no step down for five minutes, doubling after each further undone try up to an
- * hour); up one only after 20 s of proven headroom (the
- * engine's evidence: full scale, GPU and CPU time well under budget) and never within a minute
- * of a step down; a climb that is over budget within 30 s is taken back after 2 s and doubles that
- * minute (up to ten). The engine says whether a step exists in either direction (never above the
- * preset auto started from). Pure logic.
+ * hour); up one only after 20 s of proven headroom (the engine's evidence: full scale, GPU and CPU
+ * time well under budget) and never within a minute of a step down; a climb that is over budget
+ * within 30 s is taken back after 2 s and doubles that minute (up to ten). The engine says whether
+ * a step exists in either direction (never above the preset auto started from).
+ *
+ * A preset step compiles shaders, so it is taken only at a safe point (`s.safe`: the world hidden,
+ * loading, before the round, the local player dead, between matches), never in live play. A step
+ * decided in play waits for one; a step down still waiting is dropped once the frames have held
+ * for 10 s, a climb once they are over budget for 2 s (the undo of a step and the revert of a climb
+ * always wait). Trials and probation run from the moment the step is taken. Pure logic.
  */
 export function createPresetLadder() {
   let downFor = 0;
@@ -389,9 +396,34 @@ export function createPresetLadder() {
   let blockFor = LADDER_BLOCK_SECONDS;
   /** @type {'down'|'undo'|'up'|'revert'|null} */
   let lastStep = null;
+  /** A step decided in play, waiting for a safe point. @type {'down'|'undo'|'up'|'revert'|null} */
+  let want = null;
+  /** Counted seconds the evidence for a waiting step has been gone. */
+  let staleFor = 0;
+
+  /** Take the waiting step now (a safe point): its bookkeeping starts here. */
+  function take(frameMs) {
+    const kind = want;
+    want = null;
+    lastStep = kind;
+    downFor = upFor = 0;
+    if (kind === 'down' || kind === 'revert') {
+      if (kind === 'down') trial = { frameMs, left: LADDER_TRIAL_SECONDS };
+      // Taking back a failed climb is no experiment: the higher preset was just measured.
+      else upWait = Math.min(LADDER_UP_WAIT_MAX, upWait * 2);
+      sinceDown = 0;
+      sinceUp = Infinity;
+      return -1;
+    }
+    if (kind === 'up') sinceUp = 0;
+    return 1;
+  }
+
   return {
     reset() {
       lastStep = null;
+      want = null;
+      staleFor = 0;
       downFor = upFor = 0;
       sinceDown = sinceUp = Infinity;
       upWait = LADDER_UP_WAIT_FIRST;
@@ -407,58 +439,60 @@ export function createPresetLadder() {
     get trial() {
       return !!trial;
     },
+    /** A step decided in play and waiting for a safe point, if any (diagnostics). */
+    get waiting() {
+      return want;
+    },
     /**
      * @param {number} dt seconds
-     * @param {{over: boolean, stuck: boolean, roomy: boolean, canDown: boolean, canUp: boolean, frameMs: number}} s
-     *   frameMs: the governor's smoothed frame time
+     * @param {{over: boolean, stuck: boolean, roomy: boolean, canDown: boolean, canUp: boolean, frameMs: number, safe?: boolean, counted?: boolean}} s
+     *   frameMs: the governor's smoothed frame time; safe (default true): a preset step may be taken
+     *   now; counted (default true): this frame says something about steady load (evidence, trials)
      * @returns {-1|0|1} the preset step to take now
      */
     update(dt, s) {
-      sinceDown += dt;
-      sinceUp += dt;
-      if (blockLeft > 0) blockLeft -= dt;
-      if (trial) {
-        trial.left -= dt;
-        if (trial.left > EPS) return 0;
-        const before = trial.frameMs;
-        trial = null;
-        downFor = upFor = 0;
-        if (!(s.frameMs <= before * LADDER_DOWN_GAIN || s.frameMs <= ON_TIME_MS)) {
-          // Fewer lights and effects bought nothing: the limit is not the GPU's work. Put it back.
-          blockLeft = blockFor;
-          // A display or frame cap does not change: each failed try waits twice as long for the next.
-          blockFor = Math.min(LADDER_BLOCK_MAX_SECONDS, blockFor * 2);
-          lastStep = 'undo';
-          return 1;
-        }
-        return 0;
-      }
-      // Right after a climb, frames over budget are the climb's fault: no need to wait for the scale.
-      const probation = sinceUp < LADDER_PROBATION;
-      const canDown = s.canDown && (probation || blockLeft <= 0);
-      downFor = s.over && (s.stuck || probation) && canDown ? downFor + dt : 0;
-      upFor = s.roomy && s.canUp ? upFor + dt : 0;
-      if (downFor >= (probation && !s.stuck ? LADDER_REVERT_SECONDS : LADDER_DOWN_SECONDS) - EPS) {
-        downFor = upFor = 0;
-        if (probation) {
-          // Taking back a failed climb is no experiment: the higher preset was just measured.
-          upWait = Math.min(LADDER_UP_WAIT_MAX, upWait * 2);
-          lastStep = 'revert';
+      if (s.counted !== false) {
+        sinceDown += dt;
+        sinceUp += dt;
+        if (blockLeft > 0) blockLeft -= dt;
+        if (trial) {
+          trial.left -= dt;
+          if (trial.left <= EPS) {
+            const before = trial.frameMs;
+            trial = null;
+            downFor = upFor = 0;
+            if (!(s.frameMs <= before * LADDER_DOWN_GAIN || s.frameMs <= ON_TIME_MS)) {
+              // Fewer lights and effects bought nothing: the limit is not the GPU's work. Put it back.
+              blockLeft = blockFor;
+              // A display or frame cap does not change: each failed try waits twice as long for the next.
+              blockFor = Math.min(LADDER_BLOCK_MAX_SECONDS, blockFor * 2);
+              want = 'undo';
+            }
+          }
+        } else if (want) {
+          // Waiting for a safe point: drop a step whose evidence is gone (an undo or a revert stands).
+          if (want === 'down') staleFor = s.over ? 0 : staleFor + dt;
+          else if (want === 'up') staleFor = s.over ? staleFor + dt : 0;
+          if ((want === 'down' && staleFor >= LADDER_STALE_SECONDS - EPS) || (want === 'up' && staleFor >= LADDER_REVERT_SECONDS - EPS)) {
+            want = null;
+            downFor = upFor = 0;
+          }
         } else {
-          trial = { frameMs: s.frameMs, left: LADDER_TRIAL_SECONDS };
-          lastStep = 'down';
+          // Right after a climb, frames over budget are the climb's fault: no need to wait for the scale.
+          const probation = sinceUp < LADDER_PROBATION;
+          const canDown = s.canDown && (probation || blockLeft <= 0);
+          downFor = s.over && (s.stuck || probation) && canDown ? downFor + dt : 0;
+          upFor = s.roomy && s.canUp ? upFor + dt : 0;
+          if (downFor >= (probation && !s.stuck ? LADDER_REVERT_SECONDS : LADDER_DOWN_SECONDS) - EPS) {
+            want = probation ? 'revert' : 'down';
+            staleFor = 0;
+          } else if (upFor >= LADDER_UP_SECONDS - EPS && sinceDown >= upWait - EPS) {
+            want = 'up';
+            staleFor = 0;
+          }
         }
-        sinceDown = 0;
-        sinceUp = Infinity;
-        return -1;
       }
-      if (upFor >= LADDER_UP_SECONDS - EPS && sinceDown >= upWait - EPS) {
-        upFor = 0;
-        sinceUp = 0;
-        lastStep = 'up';
-        return 1;
-      }
-      return 0;
+      return want && s.safe !== false ? take(s.frameMs) : 0;
     },
   };
 }

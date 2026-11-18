@@ -4397,10 +4397,15 @@ started from) only after 20 s of proven headroom — full scale, frames on time,
 queries, read without waiting, switched on only while a climb is possible) under 9 ms and
 `render()` CPU time under 8 ms — and never within 60 s of a step down; a climb over budget for 2 s
 within 30 s of it is taken back (to the exact preset and ratio it left) and doubles that wait, up to
-600 s. Auto compiles the world's and
-the first-person layer's programs for the presets it may step to (the neighbours) when it starts,
-at every `WORLD_LOADED`, after every step and a second after any new program appears; materials a
-module creates only in answer to `QUALITY_CHANGED` still compile on the step. Hidden frames
+600 s. A preset step compiles shaders (its light counts, and what other modules make in answer to
+`QUALITY_CHANGED`), so **auto's preset steps happen only at safe points** (`isSafePoint`: the world
+hidden or building, any app state but `live`, or the local player dead or absent: the death card),
+never in live play, where only the scale moves. A step decided in play waits for the next safe
+point; a step down still waiting is dropped once the frames have held for 10 s, a climb once they
+are over budget for 2 s (an undo or a climb's revert always waits); trials and probation run from
+the moment a step is taken. Auto compiles the world's and the first-person layer's programs for the
+presets it may step to (the neighbours) at safe points only: when it starts, after a
+`WORLD_LOADED`, after every step, and 1 s into a safe point after new programs appeared. Hidden frames
 (`setWorldVisible(false)`), world builds and a few seconds after any change are not counted):
 
 | Param | low | medium | high | ultra |

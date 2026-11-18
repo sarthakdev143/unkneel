@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { MAP_ACTIVE_LIGHTS } from '../shared/constants.js';
 import { QUALITY, DETAIL, classifyGpu, createGovernor, createPresetLadder, GOVERNOR_OVER_MS, PROBE_KEEP_MS, SCALE_FLOOR, pixelRatioCap, PIXEL_RATIO_MIN, sharpenFor, createShadowClock, SHADOW, lensDepthFirst, lensDepthFirstCandidate, provesFillBound } from '../client/src/render/quality.js';
-import { createAutoQuality } from '../client/src/render/autoQuality.js';
+import { createAutoQuality, isSafePoint } from '../client/src/render/autoQuality.js';
 import { createScreenFx } from '../client/src/render/screenFx.js';
 import { createShadowRig, SHADOW_EXTENT } from '../client/src/render/shadowRig.js';
 import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/src/render/lightPool.js';
@@ -211,6 +211,84 @@ test('preset ladder: down when stuck over budget, up only on proven headroom, an
   assert.deepEqual(tick(190, roomy).concat(tick(1, fine), tick(190, roomy)), []);
   ladder.reset();
   assert.deepEqual(tick(200, roomy), [1], 'after a reset the first climb needs only the evidence');
+});
+
+test('preset ladder: a step decided during play waits for a safe point, and is judged from there', () => {
+  const ladder = createPresetLadder();
+  const tick = (tenths, s) => {
+    const steps = [];
+    for (let i = 0; i < tenths; i++) {
+      const step = ladder.update(0.1, s);
+      if (step) steps.push(step);
+    }
+    return steps;
+  };
+  const stuck = { over: true, stuck: true, roomy: false, canDown: true, canUp: true, frameMs: 30 };
+  assert.deepEqual(tick(600, { ...stuck, safe: false }), [], 'stuck for a minute of live play: no step');
+  assert.equal(ladder.trial, false, 'and no trial running');
+  assert.deepEqual(tick(1, { ...stuck, safe: true }), [-1], 'the first safe frame takes it');
+  assert.equal(ladder.lastStep, 'down');
+  // Judged 6 s of counted frames after it was taken; no faster: the undo waits for a safe point too.
+  assert.deepEqual(tick(70, { ...stuck, safe: false }), []);
+  assert.deepEqual(tick(1, { ...stuck, safe: true }), [1]);
+  assert.equal(ladder.lastStep, 'undo');
+  // Uncounted safe frames (the world hidden, loading) take a waiting step without advancing anything.
+  ladder.reset();
+  tick(30, { ...stuck, safe: false });
+  assert.deepEqual(tick(1, { ...stuck, safe: true, counted: false }), [-1]);
+  // A step down still waiting when the frames have held for 10 s is dropped.
+  ladder.reset();
+  tick(30, { ...stuck, safe: false });
+  tick(100, { ...stuck, over: false, stuck: false, frameMs: 16, safe: false });
+  assert.deepEqual(tick(10, { ...stuck, over: false, stuck: false, frameMs: 16, safe: true }), [], 'the evidence is gone');
+});
+
+test('safe points: the world hidden or building, every app state but live, and the local player dead or absent', () => {
+  const alive = { active: true, alive: true };
+  assert.equal(isSafePoint(false, 'live', alive), false, 'live play: never');
+  assert.equal(isSafePoint(true, 'live', alive), true, 'the world hidden or building');
+  for (const state of ['boot', 'menu', 'lobby', 'loading', 'preround', 'postmatch', 'disconnected', undefined]) {
+    assert.equal(isSafePoint(false, state, alive), true, String(state));
+  }
+  assert.equal(isSafePoint(false, 'live', { active: true, alive: false }), true, 'dead: the death card');
+  assert.equal(isSafePoint(false, 'live', { active: false, alive: false }), true, 'no local player');
+  assert.equal(isSafePoint(false, 'live', null), true, 'no game');
+});
+
+test('auto quality: preset steps and neighbour compiles happen only at safe points, never in the live phase', () => {
+  const aq = createAutoQuality({ presets: AQ_PRESETS, capFor: () => 1 });
+  aq.start('high');
+  let programs = 40;
+  const frame = (safe, ms = 25) => aq.update(ms / 1000, { counted: true, safe, programs });
+  // Starting needs the neighbours compiled: not while live...
+  let out = frame(false);
+  assert.equal(out.precompile, false);
+  // ...geometry-bound at 25 ms on high (the scale cannot help) for two minutes of live play, with new
+  // materials appearing (soldiers, a weapon): no preset step, no compile.
+  for (let t = 0; t < 120; t += 0.025) {
+    if (Math.abs(t - 30) < 0.02 || Math.abs(t - 90) < 0.02) programs += 3;
+    out = frame(false);
+    assert.equal(out.preset, null, `no preset step while live (t ${t.toFixed(1)})`);
+    assert.equal(out.precompile, false, `no compile while live (t ${t.toFixed(1)})`);
+  }
+  // The local player dies: the step and the compile happen now.
+  let stepped = null;
+  let compiled = false;
+  for (let t = 0; t < 2; t += 0.025) {
+    out = frame(true);
+    if (out.preset) stepped = out.preset;
+    if (out.precompile) {
+      compiled = true;
+      aq.compiled(programs);
+    }
+  }
+  assert.equal(stepped, 'medium');
+  assert.equal(compiled, true);
+  // Compiled once: nothing more until something changes.
+  for (let t = 0; t < 5; t += 0.025) assert.equal(frame(true, 16).precompile, false);
+  aq.invalidate();
+  assert.equal(frame(false, 16).precompile, false, 'a new world while live: not now');
+  assert.equal(frame(true, 16).precompile, true, 'at the next safe point');
 });
 
 const AQ_PRESETS = ['low', 'medium', 'high'];

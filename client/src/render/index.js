@@ -26,7 +26,7 @@ import { VIEW_DEPTH_RANGE } from './postShaders.js';
 import { registerEngineCommands } from './commands.js';
 import { createGpuTimer } from './gpuTimer.js';
 import { createWorldGate } from './worldGate.js';
-import { createAutoQuality, AUTO_GRACE_SECONDS } from './autoQuality.js';
+import { createAutoQuality, isSafePoint, AUTO_GRACE_SECONDS } from './autoQuality.js';
 
 export { QUALITY };
 
@@ -88,9 +88,6 @@ export function createEngine() {
   let timerByLadder = false;
   /** engine.render's CPU time, smoothed (ms). */
   let renderMs = 0;
-  /** Programs the renderer held when the neighbours were last compiled; more since then = new materials to compile ahead. */
-  let programsSeen = 0;
-  let neighboursIn = -1;
   /** The pixel-ratio cap applyPixelRatio last computed (the governor's ceiling). */
   let pixelCap = 1;
   /**
@@ -277,7 +274,6 @@ export function createEngine() {
     autoCeiling = preset;
     autoq.start(presetName, autoCeiling);
     applyQuality(true);
-    precompileNeighbours();
     return engine.getQuality();
   }
 
@@ -287,7 +283,6 @@ export function createEngine() {
     autoCeiling = presetName;
     autoq.start(presetName, autoCeiling);
     applyQuality(true);
-    precompileNeighbours();
   }
 
   /**
@@ -316,7 +311,8 @@ export function createEngine() {
 
   /**
    * Auto quality may step to the preset below (down to low) or back up to the one it started from:
-   * compile both neighbours now, so no step ever compiles in a frame (CONTRACT 9.4).
+   * compile both neighbours. Only at a safe point (autoQuality.js decides when), never in live play
+   * (CONTRACT 9.4).
    */
   function precompileNeighbours() {
     if (!auto || !renderer) return;
@@ -324,7 +320,7 @@ export function createEngine() {
     const ceiling = QUALITY_PRESETS.indexOf(autoCeiling);
     if (at > 0) precompilePreset(QUALITY_PRESETS[at - 1]);
     if (at < ceiling) precompilePreset(QUALITY_PRESETS[at + 1]);
-    programsSeen = renderer.info.programs ? renderer.info.programs.length : 0;
+    autoq.compiled(renderer.info.programs ? renderer.info.programs.length : 0);
   }
 
   /**
@@ -471,11 +467,11 @@ export function createEngine() {
       });
       offs.push(ctx.events.on(EV.RESIZE, (p) => resize(p.width, p.height)));
       // A world built behind an opaque screen uploads its textures and buffers there, not in the match's first frame.
-      // ... and auto quality compiles the presets it may step to for the new world's materials.
+      // ... and auto quality compiles the presets it may step to for the new world's materials (at its next safe point).
       offs.push(
         ctx.events.on(EV.WORLD_LOADED, () => {
           worldGate.warm();
-          precompileNeighbours();
+          autoq.invalidate();
         }),
       );
       offs.push(
@@ -544,32 +540,23 @@ export function createEngine() {
         // frames are slow for reasons the pixel ratio cannot fix: do not count them.
         // Behind an opaque screen nothing of the world is drawn: those frames say nothing either.
         const building = frame?.state === 'loading' || ctx.app?.getLoadedMapId?.() === null || !worldGate.visible;
+        // Preset steps and compiles wait for a safe point: never in live play with the local player alive.
+        const safe = isSafePoint(building, frame?.state, ctx.game?.getLocalView?.());
         // The scale cannot help (at its floor, or fewer pixels bought nothing): a cheaper preset.
         // Proven headroom at full scale: back up toward the preset auto started from.
-        const out = autoq.update(dt, { counted: !building, headroom: headroom(!building && autoq.canUp) });
+        const out = autoq.update(dt, { counted: !building, safe, headroom: headroom(!building && autoq.canUp), programs: renderer.info.programs ? renderer.info.programs.length : 0 });
         if (out.preset) {
           // autoQuality set the governor's ratio for it (the same scale, or the exact one an undo returns to).
           presetName = out.preset;
           applyQuality(true, false);
-          // Its neighbours, compiled before the next step can need them.
-          precompileNeighbours();
         } else if (out.ratio) {
           applyPixelRatio();
         }
+        // The neighbours (new world, new materials, a new preset), compiled before any step can need them.
+        if (out.precompile) precompileNeighbours();
         if (!building && !fillBound && provesFillBound(auto, governor.ratio, pixelCap, governor.trial)) fillBound = true;
       } else {
         headroom(false);
-      }
-
-      // Materials that came after the last neighbour compile (soldiers, a new weapon, effects):
-      // compile them for the presets auto may step to as well, a moment later.
-      if (auto && renderer.info.programs && renderer.info.programs.length !== programsSeen) {
-        programsSeen = renderer.info.programs.length;
-        if (neighboursIn <= 0) neighboursIn = 1;
-      }
-      if (neighboursIn > 0) {
-        neighboursIn -= dt;
-        if (neighboursIn <= 0) precompileNeighbours();
       }
 
       drawWorld = worldGate.frame();
