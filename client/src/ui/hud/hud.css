@@ -171,6 +171,14 @@
   column-gap: calc(var(--hud-px) * 14);
   padding: 0 calc(var(--hud-px) * 14);
 }
+/* minmax(0, 1fr) lets the sides shrink so a long rung line keeps the centre.
+   TDM and FFA stay on the rule above: at portal iframe sizes their names must not ellipsize. */
+.hud-score.is-gungame {
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+}
+.hud-score.is-gungame .hud-score__clock {
+  width: max-content;
+}
 .hud-score__side {
   display: flex;
   align-items: center;

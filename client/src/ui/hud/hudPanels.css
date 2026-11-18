@@ -269,6 +269,9 @@
   border-radius: 0 0 var(--bl-radius-2) var(--bl-radius-2);
   background: var(--bl-color-fill);
 }
+.hud-death__loadout.is-hidden {
+  display: none;
+}
 .hud-death__loadout {
   display: inline-flex;
   align-items: center;

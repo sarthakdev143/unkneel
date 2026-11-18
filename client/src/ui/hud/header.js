@@ -5,6 +5,7 @@
 
 import { EV } from '../../../../shared/events.js';
 import { TEAM, TEAM_NAMES, PHASE } from '../../../../shared/constants.js';
+import { GUN_GAME_LENGTH, gunGameLine, rungOfWeapon } from '../../../../shared/gungame.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, clockStr } from './util.js';
 
 const BUMP = [{ transform: 'scale(1.28)' }, { transform: 'scale(1)' }];
@@ -37,6 +38,7 @@ export function createHeader(hud) {
   const setOpen = flag(clock, 'is-open');
   const setFinal = flag(clock, 'is-final');
   const setFfa = flag(el, 'is-ffa');
+  const setGunGame = flag(el, 'is-gungame');
   const setPractice = flag(el, 'is-practice');
   const tick = pulse(timeEl, [{ transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 200 });
 
@@ -47,9 +49,20 @@ export function createHeader(hud) {
   let rival = { id: 0, kills: 0, name: '' };
   let scoresDirty = true;
   let finalUntil = 0;
+  /** Rung last told by a `rung` event, used while the local player is dead (the corpse still holds the old gun). */
+  let told = 0;
+  let toldId = 0;
+  /** `gunGameLine` for the rung last drawn, so a steady rung allocates nothing. */
+  let lineRung = 0;
+  let lineText = '';
 
   hud.on(EV.SCORE_CHANGED, () => {
     scoresDirty = true;
+  });
+  hud.on(EV.GUN_RUNG, (p) => {
+    if (!p || (p.playerId | 0) !== hud.ctx.game.getLocalId()) return;
+    toldId = p.playerId | 0;
+    told = p.rung | 0;
   });
   hud.on(EV.ROOM_STATE, () => {
     scoresDirty = true;
@@ -82,6 +95,25 @@ export function createHeader(hud) {
     rival.name = best ? game.getPlayerName(best.id) : '';
   }
 
+  function shownRung(S) {
+    if (!S.alive && toldId === S.localId && told > 0) return told;
+    if (S.knife) return GUN_GAME_LENGTH;
+    const fromGun = S.def ? rungOfWeapon(S.def.id) : 0;
+    if (fromGun) return fromGun;
+    if (toldId === S.localId && told > 0) return told;
+    return 1;
+  }
+
+  /** The rung line, rebuilt only when the rung changes. */
+  function limitLine(S) {
+    const rung = shownRung(S);
+    if (rung !== lineRung) {
+      lineRung = rung;
+      lineText = gunGameLine(rung);
+    }
+    return lineText;
+  }
+
   return {
     update(S) {
       const game = S.game;
@@ -95,10 +127,12 @@ export function createHeader(hud) {
         team = S.team;
         scoresDirty = true;
         // The practice range (an offline session) is not a race to a score.
-        setLimit(practice ? 'Practice range' : `First to ${limit}`);
-        setFfa(mode === 'ffa');
+        setLimit(practice ? 'Practice range' : mode === 'gungame' ? limitLine(S) : `First to ${limit}`);
+        setFfa(mode === 'ffa' || mode === 'gungame');
+        setGunGame(mode === 'gungame');
         setPractice(practice);
       }
+      if (!practice && mode === 'gungame') setLimit(limitLine(S));
       if (practice) {
         // No sides to compare: the targets dropped so far (the opposing side is hidden).
         if (scoresDirty) {
@@ -108,7 +142,7 @@ export function createHeader(hud) {
           own.value = mine ? mine.kills : 0;
           own.setNum(own.value);
         }
-      } else if (mode === 'ffa') {
+      } else if (mode === 'ffa' || mode === 'gungame') {
         if (scoresDirty) {
           scoresDirty = false;
           refreshRival(game, S.localId);
@@ -142,6 +176,10 @@ export function createHeader(hud) {
       scoresDirty = true;
       own.value = 0;
       foe.value = 0;
+      told = 0;
+      toldId = 0;
+      lineRung = 0;
+      lineText = '';
     },
   };
 }

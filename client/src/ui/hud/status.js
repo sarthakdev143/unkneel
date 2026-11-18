@@ -10,6 +10,14 @@ import { createGlyph } from './glyphs.js';
 const ENTER = [{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }];
 const TEAM_CLASS = ['is-solo', 'is-alpha', 'is-bravo'];
 
+/** Pre-round terms. Gun Game ends on a knife-rung kill, not the score-limit number. */
+function termsOf(match) {
+  const minutes = Math.round(match.timeLimitMs / 60000);
+  const clock = minutes > 0 ? `  ·  ${minutes} minute limit` : '';
+  if (match.mode === 'gungame') return `Climb the ladder to the knife${clock}`;
+  return `First to ${match.scoreLimit} kills${clock}`;
+}
+
 export function createStatus(hud) {
   // ----------------------------------------------------------- status line ---
   const line = h('div', 'hud-status', hud.fade);
@@ -54,6 +62,7 @@ export function createStatus(hud) {
   const loadoutLabel = h('span', null, loadout, 'Change loadout');
   // No key bound to the loadout: no cap, and the line says where the loadout still is.
   const setLoadoutUnbound = flag(loadoutKey, 'is-unbound');
+  const setLoadoutHidden = flag(loadout, 'is-hidden');
   const setKicker = textCell(kicker);
   const setTeam = textCell(teamEl);
   const setTerms = textCell(termsEl);
@@ -79,10 +88,9 @@ export function createStatus(hud) {
     preLimit = match.scoreLimit;
     preMap = map;
     setKicker(`${MODE_NAMES[match.mode] || match.mode}${map ? `  ·  ${map.name}` : ''}`);
-    setTeam(match.mode === 'ffa' || S.team === TEAM.NONE ? 'Every operator for themselves' : `Team ${TEAM_NAMES[S.team]}`);
+    setTeam(match.mode === 'ffa' || match.mode === 'gungame' || S.team === TEAM.NONE ? 'Every operator for themselves' : `Team ${TEAM_NAMES[S.team]}`);
     setTeamClass(TEAM_CLASS[S.team] || TEAM_CLASS[0]);
-    const minutes = Math.round(match.timeLimitMs / 60000);
-    setTerms(`First to ${match.scoreLimit} kills${minutes > 0 ? `  ·  ${minutes} minute limit` : ''}`);
+    setTerms(termsOf(match));
   }
 
   // ----------------------------------------------------------------- resume ---
@@ -147,7 +155,8 @@ export function createStatus(hud) {
     const id = match ? match.matchId : 0;
     if (id === liveShownFor) return;
     liveShownFor = id;
-    show('Match live', match ? `First to ${match.scoreLimit} kills` : '', 'is-accent', 2600);
+    const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins' : `First to ${match.scoreLimit} kills`;
+    show('Match live', sub, 'is-accent', 2600);
   }
   // A key rebound or removed in Controls (the pause menu works during the pre-round): read it again.
   hud.on(EV.SETTINGS_CHANGED, (p) => {
@@ -167,13 +176,15 @@ export function createStatus(hud) {
       return;
     }
     const team = game.getTeamOf(game.getLocalId());
-    show(team === TEAM.NONE ? 'Free-for-all' : `Team ${TEAM_NAMES[team]}`, 'Match in progress', team === TEAM.NONE ? '' : 'is-friendly', 3200);
+    const label = match && match.mode === 'gungame' ? 'Gun Game' : team === TEAM.NONE ? 'Free-for-all' : `Team ${TEAM_NAMES[team]}`;
+    show(label, 'Match in progress', team === TEAM.NONE ? '' : 'is-friendly', 3200);
   });
 
   return {
     /** Dev / preview entry: show any line. */
     show,
     update(S) {
+      setLoadoutHidden(S.game.getMatch()?.mode === 'gungame');
       if (S.phase !== lastKeyPhase) {
         lastKeyPhase = S.phase;
         const key = boundKey(hud.ctx, 'loadout', 'L');

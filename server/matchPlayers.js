@@ -98,6 +98,10 @@ export function createMatchPlayer(match, roomPlayer) {
     liveMs: 0,
     /** Of those, the ms another human (a different person) with a body was in the match too. */
     companyMs: 0,
+    /** Gun Game ladder step. 1 in every mode; only Gun Game changes it. */
+    rung: 1,
+    /** Set when this player got a kill on the knife rung. The next tick ends the match. */
+    gunWin: false,
   };
 }
 
@@ -107,6 +111,7 @@ export function spawnPlayer(match, p) {
   s.team = p.room.team;
   const sp = pickSpawn(match, p);
   resetForSpawn(s, sp.x, sp.y, sp.z, sp.yaw, sanitizeLoadout(p.room.loadout));
+  if (match.mode.armSpawn) match.mode.armSpawn(p);
   p.spawnedAt = match.time;
   flushCmdQueue(p.cmdQueue);
   clearDamageLog(p);
@@ -141,6 +146,8 @@ function fall(match, p, amount) {
 function runCmd(match, p, cmd) {
   const time = match.time;
   if (match.phase !== PHASE.LIVE) cmd.buttons = 0;
+  // Gun Game: the ladder picks the slot. A requested gun never reaches the sim.
+  if (match.mode.clampSlot) cmd.slot = match.mode.clampSlot(p);
   // Peek & fire access (CONTRACT 6.3): a refused player's lean bits never reach the sim.
   if ((cmd.buttons & LEAN_BUTTONS) !== 0 && !leanAllowed(p.room)) cmd.buttons &= ~LEAN_BUTTONS;
   const s = p.state;
