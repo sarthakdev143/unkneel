@@ -23,6 +23,7 @@ varying vec4 vSurf;
 varying vec3 vKitPos;
 uniform float kitFade;
 uniform vec4 kitRim;
+uniform float kitRimFar;
 float kitHash( vec3 p ) {
 	p = fract( p * 0.3183099 + 0.1 );
 	p *= 17.0;
@@ -104,21 +105,64 @@ const FRAG_MAIN = /* glsl */ `
 `;
 
 /**
- * Enemy highlight: an edge glow (view-angle rim) added to the emitted light, so an enemy's
- * silhouette reads against a busy or shaded background at any resolution. kitRim = (rgb, strength);
- * a strength of 0 (team mates, the setting off) costs one branch.
+ * The enemy highlight's numbers (FRAG_RIM, enemyGlow). With `far` = kitRimFar (0 up close, 1 from
+ * about 40 m, remotePlayers.rimFar):
+ * - edge: a view-angle rim, 1 − facing to the power mix(edgePow[0], edgePow[1], far), times `edge`.
+ *   A soldier a few pixels tall has almost no silhouette edge, so far away the rim widens;
+ * - fill: the rim colour over the whole body, mix(fill[0], fill[1], far): a whisper up close, a
+ *   tint far away;
+ * - lift: the body's own colours, `lift` × its albedo, added to the lit colour where that is dark:
+ *   in full × below nothing, fading out by `shade` (linear luma of the lit colour, before
+ *   exposure). Dark kit in shade sinks into a dark wall; a sunlit body keeps the darkness it reads
+ *   by against a bright one.
+ * All three are × the strength (kitRim.a: the setting, the hit flash); 0 turns the glow off.
+ */
+export const ENEMY_GLOW = Object.freeze({ edge: 1.6, edgePow: Object.freeze([3.5, 2]), fill: Object.freeze([0.035, 0.16]), lift: 1.2, shade: 0.12 });
+
+/**
+ * The glow of FRAG_RIM and FRAG_LIFT in JS (tests, tools): the rim weight (× the rim colour) and
+ * the lift (× the albedo) for a surface facing the camera by `facing` (cos of the angle, 0..1)
+ * whose lit colour has the linear luma `lit`.
+ * @param {number} facing @param {number} strength kitRim.a @param {number} far kitRimFar @param {number} [lit]
+ */
+export function enemyGlow(facing, strength, far, lit = 0) {
+  if (!(strength > 0)) return { rim: 0, lift: 0 };
+  const t = Math.min(1, Math.max(0, far));
+  const p = ENEMY_GLOW.edgePow[0] + (ENEMY_GLOW.edgePow[1] - ENEMY_GLOW.edgePow[0]) * t;
+  const fill = ENEMY_GLOW.fill[0] + (ENEMY_GLOW.fill[1] - ENEMY_GLOW.fill[0]) * t;
+  const edge = Math.pow(1 - Math.min(1, Math.max(0, facing)), p);
+  const u = Math.min(1, Math.max(0, lit / ENEMY_GLOW.shade));
+  return { rim: strength * (fill + ENEMY_GLOW.edge * edge), lift: strength * ENEMY_GLOW.lift * (1 - u * u * (3 - 2 * u)) };
+}
+
+const g = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
+/**
+ * Enemy highlight: an edge glow (view-angle rim) and a fill added to the emitted light, so an
+ * enemy's silhouette reads against a busy or shaded background at any resolution (ENEMY_GLOW).
+ * kitRim = (rgb, strength), kitRimFar = the distance shape; a strength of 0 (team mates, the
+ * setting off) costs one branch.
  */
 const FRAG_RIM = /* glsl */ `
 if ( kitRim.a > 0.0 ) {
 	float kitFacing = clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
-	float kitEdge = pow( 1.0 - kitFacing, 3.5 );
-	// a whisper of fill so a soldier facing you still reads, the rest on the silhouette edge
-	totalEmissiveRadiance += kitRim.rgb * ( kitRim.a * ( 0.035 + 1.6 * kitEdge ) );
+	float kitEdge = pow( 1.0 - kitFacing, mix( ${g(ENEMY_GLOW.edgePow[0])}, ${g(ENEMY_GLOW.edgePow[1])}, kitRimFar ) );
+	totalEmissiveRadiance += kitRim.rgb * ( kitRim.a * ( mix( ${g(ENEMY_GLOW.fill[0])}, ${g(ENEMY_GLOW.fill[1])}, kitRimFar ) + ${g(ENEMY_GLOW.edge)} * kitEdge ) );
 }
 `;
 
-/** The rim, shared with the scan soldier's material (scanMaterial.js). */
+/** The enemy's own colours lifted out of the shade (ENEMY_GLOW.lift), on the lit colour before it is written. */
+const FRAG_LIFT = /* glsl */ `
+if ( kitRim.a > 0.0 ) {
+	float kitLit = dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) );
+	outgoingLight += diffuseColor.rgb * ( kitRim.a * ${g(ENEMY_GLOW.lift)} * ( 1.0 - smoothstep( 0.0, ${g(ENEMY_GLOW.shade)}, kitLit ) ) );
+}
+`;
+
+/** The rim and the lift, shared with the scan soldier's material (scanMaterial.js). */
 export const KIT_RIM_GLSL = FRAG_RIM;
+export const KIT_LIFT_GLSL = FRAG_LIFT;
+/** Where the lift goes: the standard shader's last chunk, after outgoingLight is complete. */
+export const ANCHOR_LIFT = '#include <opaque_fragment>';
 
 const ANCHOR_VERT_PARS = '#include <common>';
 const ANCHOR_VERT_MAIN = '#include <begin_vertex>';
@@ -127,16 +171,18 @@ const ANCHOR_FRAG_EMISSIVE = '#include <emissivemap_fragment>';
 
 function patch(shader, material) {
   const { vertexShader: vs, fragmentShader: fs } = shader;
-  if (!vs.includes(ANCHOR_VERT_PARS) || !vs.includes(ANCHOR_VERT_MAIN) || !fs.includes(ANCHOR_VERT_PARS) || !fs.includes(ANCHOR_FRAG_MAIN) || !fs.includes(ANCHOR_FRAG_EMISSIVE)) {
+  if (!vs.includes(ANCHOR_VERT_PARS) || !vs.includes(ANCHOR_VERT_MAIN) || !fs.includes(ANCHOR_VERT_PARS) || !fs.includes(ANCHOR_FRAG_MAIN) || !fs.includes(ANCHOR_FRAG_EMISSIVE) || !fs.includes(ANCHOR_LIFT)) {
     throw new Error('characters: the standard shader no longer has the chunks the soldier material extends');
   }
   shader.uniforms.kitFade = material.userData.kitFade;
   shader.uniforms.kitRim = material.userData.kitRim;
+  shader.uniforms.kitRimFar = material.userData.kitRimFar;
   shader.vertexShader = vs.replace(ANCHOR_VERT_PARS, `${ANCHOR_VERT_PARS}\n${VERT_PARS}`).replace(ANCHOR_VERT_MAIN, `${ANCHOR_VERT_MAIN}\n${VERT_MAIN}`);
   shader.fragmentShader = fs
     .replace(ANCHOR_VERT_PARS, `${ANCHOR_VERT_PARS}\n${FRAG_PARS}`)
     .replace(ANCHOR_FRAG_MAIN, `${FRAG_MAIN}\n${ANCHOR_FRAG_MAIN}`)
-    .replace(ANCHOR_FRAG_EMISSIVE, `${ANCHOR_FRAG_EMISSIVE}\n${FRAG_RIM}`);
+    .replace(ANCHOR_FRAG_EMISSIVE, `${ANCHOR_FRAG_EMISSIVE}\n${FRAG_RIM}`)
+    .replace(ANCHOR_LIFT, `${FRAG_LIFT}\n${ANCHOR_LIFT}`);
 }
 
 /**
@@ -169,7 +215,7 @@ export function createKitMaterials(ctx) {
     const mat = src ? src.clone() : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
     mat.name = 'soldier';
     mat.vertexColors = true;
-    mat.userData = { kitFade: { value: 1 }, kitRim: { value: new THREE.Vector4(0, 0, 0, 0) }, fromFinish: !!src };
+    mat.userData = { kitFade: { value: 1 }, kitRim: { value: new THREE.Vector4(0, 0, 0, 0) }, kitRimFar: { value: 0 }, fromFinish: !!src };
     const baseCompile = mat.onBeforeCompile;
     const baseKey = mat.customProgramCacheKey;
     mat.onBeforeCompile = function onBeforeCompile(shader, renderer) {

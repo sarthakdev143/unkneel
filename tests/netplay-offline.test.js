@@ -12,6 +12,7 @@ import { getEyePos } from '../shared/pose.js';
 import { EQUIPMENT, WEAPONS, meleeParams } from '../shared/weapons.js';
 import { adsFov, zoomedFov } from '../shared/ballistics.js';
 import { angleDiff } from '../shared/math.js';
+import { SCOPE_IN_FROM } from '../shared/scope.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -593,7 +594,7 @@ test('offline: the Longbow turns at hip speed while the world is still at the hi
   };
   const hipTurn = 0.0022 * 100;
   for (const down of [false, true]) {
-    const longbow = (await sweep('longbow', down)).filter(([ads]) => ads > 0.05 && ads < 0.8);
+    const longbow = (await sweep('longbow', down)).filter(([ads]) => ads > 0.05 && ads < SCOPE_IN_FROM - 0.05);
     assert.ok(longbow.length >= 2, `the sweep (${down ? 'out' : 'in'}) sees mid-aim frames`);
     for (const [ads, turn] of longbow) assert.ok(close(turn, hipTurn, 1e-9), `Longbow at ads ${ads.toFixed(2)} turns at hip speed (${turn})`);
     const warden = (await sweep('warden', down)).filter(([ads]) => ads > 0.2 && ads < 0.8);

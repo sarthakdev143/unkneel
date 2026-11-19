@@ -16,7 +16,8 @@ import { createServerEvents } from '../client/src/game/serverEvents.js';
 import { createSoldierPool } from '../client/src/entities/pool.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
-import { ENEMY_COLORS, enemyRimColor } from '../client/src/entities/remotePlayers.js';
+import { ENEMY_COLORS, enemyRimColor, rimFar, lensZoom, createRemotePlayers } from '../client/src/entities/remotePlayers.js';
+import { createNameTags } from '../client/src/entities/nameTags.js';
 
 test('enemy outline colours: red by default, yellow and magenta for colour-blind players, all bright', () => {
   assert.deepEqual(Object.keys(ENEMY_COLORS), ['red', 'yellow', 'magenta']);
@@ -211,6 +212,25 @@ test('derived movement events for remote players', { skip: simStatus().world ? f
   t.characters.dispose();
 });
 
+test('an enemy\'s corpse no longer glows: the highlight and its lift go out at the death', async () => {
+  // Player 2 is an enemy, 20 m out: its living soldier glows with the far shape.
+  const views = [remote(2, { x: 1, z: -14 })];
+  const t = await setup(views);
+  t.frame(10);
+  const body = soldierAt(t.scene, 1, -14);
+  const glow = body.getObjectByName('soldier-body').material.userData;
+  assert.ok(glow.kitRim.value.w > 0 && glow.kitRimFar.value > 0, 'alive: it glows');
+  views[0].alive = false;
+  views[0].flags = 0;
+  t.events.emit(EV.PLAYER_DIED, { playerId: 2, local: false, killerId: 3, cause: 'kr7', headshot: false, x: 1, y: 0, z: -14, dx: 0, dz: 1 });
+  t.frame(5);
+  assert.equal(soldierAt(t.scene, 1, -14), body, 'the same body is the corpse');
+  assert.equal(glow.kitRim.value.w, 0, 'the corpse: no glow, no lift');
+  assert.equal(glow.kitRimFar.value, 0);
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
+
 test('death: the soldier becomes a corpse that lingers, fades and is released', async () => {
   const views = [remote(2, { x: 1, z: 1 }), remote(3)];
   const t = await setup(views);
@@ -254,6 +274,71 @@ function carried(object) {
   return ids.sort();
 }
 const soldierAt = (scene, x, z) => soldiersIn(scene).find((o) => Math.abs(o.position.x - x) < 1e-6 && Math.abs(o.position.z - z) < 1e-6);
+
+test('enemy highlight: its shape follows the distance (kitRimFar 0 close, 1 far); team mates get none', async () => {
+  // The camera stands at (0, 1.6, 6).
+  const views = [remote(2, { x: 1, z: 3 }), remote(4, { x: 0, z: -44 }), remote(6, { x: 0, z: -14 }), remote(3, { x: -2, z: 0 })];
+  const t = await setup(views);
+  t.frame(3);
+  const material = (x, z) => soldierAt(t.scene, x, z).getObjectByName('soldier-body').material.userData;
+  const near = material(1, 3);
+  const far = material(0, -44);
+  const mid = material(0, -14);
+  const mate = material(-2, 0);
+  assert.equal(near.kitRimFar.value, 0, 'an enemy a few metres away: the near shape');
+  assert.equal(far.kitRimFar.value, 1, 'an enemy 50 m away: the far shape');
+  assert.ok(mid.kitRimFar.value > 0.2 && mid.kitRimFar.value < 0.6, `20 m: part way (${mid.kitRimFar.value})`);
+  assert.ok(near.kitRim.value.w > 0 && far.kitRim.value.w > near.kitRim.value.w, 'enemies glow, more so far away');
+  assert.equal(mate.kitRim.value.w, 0, 'a team mate does not');
+  assert.equal(rimFar(5), 0);
+  assert.equal(rimFar(80), 1);
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
+
+test('name tags through a scope: the lens magnification is taken out, so a tag keeps its size in the lens', () => {
+  let up = 0;
+  const game = { getScopeOverlay: () => up, getLocalView: () => ({ fov: 70, scopeFov: 10 }) };
+  const mag = Math.tan((35 * Math.PI) / 180) / Math.tan((5 * Math.PI) / 180);
+  assert.equal(lensZoom(game), 1, 'at the hip');
+  up = 1;
+  assert.ok(Math.abs(lensZoom(game) - mag) < 1e-9, `fully up: the lens magnification (${mag.toFixed(2)})`);
+  up = 0.5;
+  assert.ok(Math.abs(lensZoom(game) - (1 + (mag - 1) / 2)) < 1e-9, 'half way up: half way there');
+  assert.equal(lensZoom({ getScopeOverlay: () => 1, getLocalView: () => ({ fov: 70, scopeFov: 70 }) }), 1, 'no magnification, no change');
+  assert.equal(lensZoom({}), 1, 'a game without a scope');
+
+  // A tag divides its angular size by its zoom.
+  const tags = createNameTags();
+  const tag = tags.create();
+  tag.sprite.material.map = new THREE.Texture();
+  tag.dist = 20;
+  tag.update(1, false, true);
+  const hip = tag.sprite.scale.y;
+  assert.ok(tag.sprite.visible && hip > 0);
+  tag.zoom = 8;
+  tag.update(1 / 60, false, true);
+  assert.ok(Math.abs(tag.sprite.scale.y - hip / 8) < 1e-12, 'eight times smaller in the world, its usual size in an 8x lens');
+  tag.dispose();
+  tags.dispose();
+
+  // The manager hands every tag the lens zoom of the frame.
+  const scene = new THREE.Scene();
+  const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
+  const pool = createSoldierPool(() => env);
+  const views = [remote(3, { x: 0, z: -20 })];
+  const ctx = { events: createEventBus(), engine: { scene, camera: { position: new THREE.Vector3(0, 1.6, 6) } }, game: { ...game, getRemotePlayers: () => views } };
+  env.ctx = ctx;
+  const players = createRemotePlayers({ ctx, pool, tags: createNameTags() });
+  up = 1;
+  players.update(1 / 60, { budget: 6 });
+  assert.ok(Math.abs(players.get(3).tag.zoom - mag) < 1e-9, 'scoped: the tag takes the lens magnification');
+  up = 0;
+  players.update(1 / 60, { budget: 6 });
+  assert.equal(players.get(3).tag.zoom, 1, 'at the hip: none');
+  players.clear();
+  pool.dispose();
+});
 
 test('a soldier on screen changes what it holds with the view: the knife replaces the gun and back', async () => {
   const views = [remote(2, { x: 3, z: -1 })];
