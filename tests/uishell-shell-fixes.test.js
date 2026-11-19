@@ -32,17 +32,19 @@ test('dialogs: one scroll rule, a fade only while more is below, no permanent ma
   assert.match(ruleBody(shell, '.sh-modal .sh-dialog'), /min-height:\s*0/);
 });
 
-test('home menu: the peek line is muted (B4), the next line is readable, the challenges sit on a scrim', () => {
+test('home menu: the peek line is muted (B4), the next unlock leads the track, the challenges sit on a plate', () => {
   const menu = sheet('client/src/ui/shell/menu.css');
   const good = ruleBody(menu, ".sh-mid__access[data-tone='good']");
-  assert.equal(/--bl-color-accent|--bl-color-good/.test(good), false, 'muted, not gold or green');
+  assert.equal(/--bl-color-accent|--bl-color-good/.test(good), false, 'muted, not the accent or green');
   assert.match(ruleBody(menu, '.sh-mid__access'), /--bl-color-text-dim/);
-  const next = ruleBody(menu, '.sh-menu .sh-mid__next');
-  assert.match(next, /--bl-color-text/);
+  // The next unlock is the first stop of the level track, lit in the accent (B6).
+  assert.match(ruleBody(menu, '.sh-stop.is-next .sh-stop__name'), /--bl-color-accent/);
   const chal = ruleBody(menu, '.sh-menu .sh-side__chal');
   assert.match(chal, /background:/);
   assert.equal(/backdrop-filter/.test(chal), false);
-  assert.match(ruleBody(menu, '.sh-menu__caption'), /min-height:\s*2\.9em/);
+  // The caption is one quiet footer line: a long one is cut, it never moves the layout.
+  assert.match(ruleBody(menu, '.sh-menu__caption'), /white-space:\s*nowrap/);
+  assert.match(ruleBody(menu, '.sh-menu__caption'), /text-overflow:\s*ellipsis/);
 });
 
 // (UX journey B6: the clear x now shows on the hovered or focused row and always on touch;

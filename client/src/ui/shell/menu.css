@@ -1,17 +1,23 @@
-/* Home, cinematic: a key-art plate fills the screen; the wordmark top left, the
-   player's chip top right, one vertical list of thin capitals on the left, the
-   challenges and the sign-in line bottom right, key hints along the foot. No
-   panels: the type sits on the art, which is shaded where type sits. Laid out
-   for a laptop browser (1366 x 650 at --sh-k 1) without anything overlapping.
+/* Home, console premium (direction 3): the menu's key art is the hero on the right; along the top
+   the wordmark, Settings, Controls and the player's chip; today's challenges on a plate at the top
+   left; a row of rounded art cards (PLAY the largest); the level track with the next unlocks; the
+   footer with the connection and the key hints. Solid plates, no glass. Laid out for 1366 x 768 at
+   --sh-k 1 (calc(n * var(--u)) is n px there), compressed for short windows, stacked on phones.
    Motion is transform and opacity only. */
 
 .sh-menu {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, calc(380 * var(--u)));
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  column-gap: var(--bl-space-7);
-  padding: clamp(calc(20 * var(--u)), 5.5vh, calc(52 * var(--u))) clamp(calc(32 * var(--u)), 5vw, calc(80 * var(--u))) 0;
+  grid-template-columns: minmax(0, calc(384 * var(--u))) minmax(0, 1fr);
+  grid-template-rows: calc(60 * var(--u)) minmax(0, 1fr) auto auto auto;
+  grid-template-areas:
+    'top top'
+    'side .'
+    'main main'
+    'track track'
+    'foot foot';
+  padding: calc(30 * var(--u)) calc(48 * var(--u)) calc(14 * var(--u));
   overflow: hidden;
+  font-family: var(--bl-font-display);
 }
 .sh-menu > :not(.sh-menu__backdrop) {
   position: relative;
@@ -20,9 +26,10 @@
   display: none !important;
 }
 /* The shell layer lets the pointer through to the canvas; the parts people use take it back. */
-.sh-mid,
-.sh-menu__list,
+.sh-menu__top,
+.sh-menu__main,
 .sh-side,
+.sh-menu__track,
 .sh-menu__foot {
   pointer-events: auto;
 }
@@ -37,10 +44,10 @@
 }
 .sh-menu__art {
   position: absolute;
-  inset: -3%;
-  background: 68% 40% / cover no-repeat;
+  inset: -2%;
+  background: 100% 30% / cover no-repeat;
   opacity: 0;
-  transform: scale(1.03);
+  transform: scale(1.02);
   transition: opacity 1.2s ease-out;
   animation: sh-menu-drift 40s ease-in-out infinite alternate;
   will-change: transform;
@@ -50,24 +57,22 @@
 }
 @keyframes sh-menu-drift {
   from {
-    transform: scale(1.03) translate3d(0, 0, 0);
+    transform: scale(1.02) translate3d(0, 0, 0);
   }
   to {
-    transform: scale(1.08) translate3d(-1.4%, -0.5%, 0);
+    transform: scale(1.06) translate3d(-1%, -0.4%, 0);
   }
 }
-/* Where type sits the art is shaded: a deep fall-off from the left for the list, a band
-   along the foot, a lighter one top and right for the chip and the challenges. */
+/* The art is the hero on the right; the ground takes it back under the plates: a band along the
+   top for the wordmark and the chip, a fall-off from the left for the challenges, and the solid
+   graphite under the cards, the track and the footer. */
 .sh-menu__shade {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgba(4, 6, 9, 0.9) 0%, rgba(4, 6, 9, 0.62) 30%, rgba(4, 6, 9, 0.12) 56%, transparent 70%),
-    linear-gradient(0deg, rgba(4, 6, 9, 0.88) 0%, rgba(4, 6, 9, 0.35) calc(150 * var(--u)), transparent calc(300 * var(--u))),
-    linear-gradient(180deg, rgba(4, 6, 9, 0.6) 0%, transparent calc(170 * var(--u))),
-    linear-gradient(270deg, rgba(4, 6, 9, 0.6) 0%, transparent calc(460 * var(--u))),
-    radial-gradient(42% 52% at 100% 100%, rgba(4, 6, 9, 0.7) 0%, transparent 100%),
-    radial-gradient(120% 90% at 62% 42%, transparent 55%, rgba(0, 0, 0, 0.5) 100%);
+    linear-gradient(180deg, rgba(14, 16, 19, 0.75) 0, rgba(14, 16, 19, 0) calc(140 * var(--u))),
+    linear-gradient(90deg, rgba(14, 16, 19, 0.92) 0, rgba(14, 16, 19, 0.55) 34%, rgba(14, 16, 19, 0) 55%),
+    linear-gradient(0deg, var(--bl-color-bg) 0, var(--bl-color-bg) calc(250 * var(--u)), rgba(14, 16, 19, 0.6) calc(380 * var(--u)), rgba(14, 16, 19, 0) calc(470 * var(--u)));
 }
 
 /* Embers: a few warm sparks rising slowly through the right of the plate. */
@@ -78,7 +83,7 @@
 .sh-embers i {
   position: absolute;
   left: var(--x);
-  bottom: -2%;
+  bottom: 30%;
   width: calc(var(--s) * var(--u));
   height: calc(var(--s) * var(--u));
   border-radius: 50%;
@@ -94,623 +99,690 @@
     opacity: 0;
   }
   12% {
-    opacity: 0.85;
+    opacity: 0.8;
   }
   70% {
-    opacity: 0.5;
+    opacity: 0.45;
   }
   100% {
-    transform: translate3d(calc(-60 * var(--u)), -78vh, 0);
+    transform: translate3d(calc(-60 * var(--u)), -60vh, 0);
     opacity: 0;
   }
 }
 
-/* ------------------------------------------------------------ wordmark -- */
-.sh-menu__brand {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: start;
+/* ------------------------------------------------------------- top bar -- */
+.sh-menu__top {
+  grid-area: top;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  min-width: 0;
 }
 .sh-wordmark {
-  display: flex;
-  flex-direction: column;
-  gap: calc(12 * var(--u));
-  width: max-content;
+  margin-right: auto;
+  min-width: 0;
 }
 .sh-wordmark__type {
-  margin-right: -0.32em;
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-thin);
-  font-size: calc(54 * var(--u));
-  letter-spacing: 0.32em;
+  display: block;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(26 * var(--u));
+  letter-spacing: 0.22em;
   line-height: 1;
-  text-transform: uppercase;
   white-space: nowrap;
+  color: var(--bl-color-text);
 }
-.sh-wordmark__tag {
+.sh-menu__utils {
+  display: flex;
+  gap: calc(12 * var(--u));
+}
+.sh-util {
   display: flex;
   align-items: center;
   gap: calc(10 * var(--u));
-  padding-left: calc(3 * var(--u));
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.34em;
-  line-height: 1;
-  text-transform: uppercase;
-}
-.sh-wordmark__tag i {
-  width: var(--bl-rule);
-  height: calc(10 * var(--u));
-  background: var(--bl-color-rule-strong);
-}
-
-/* ---------------------------------------------------------------- list -- */
-.sh-menu__main {
-  grid-column: 1;
-  grid-row: 2;
-  align-self: center;
-  display: flex;
-  flex-direction: column;
-  padding: calc(28 * var(--u)) 0 calc(28 * var(--u)) calc(26 * var(--u));
-}
-.sh-menu__list {
-  display: flex;
-  flex-direction: column;
-  gap: calc(22 * var(--u));
-}
-.sh-menu__group {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-.sh-menu__group--doors {
-  position: relative;
-  padding-top: calc(20 * var(--u));
-}
-.sh-menu__group--doors::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: calc(48 * var(--u));
-  height: var(--bl-rule);
-  background: var(--bl-color-rule-strong);
-}
-.sh-mi {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  margin: 0;
-  padding: calc(5 * var(--u)) calc(14 * var(--u)) calc(5 * var(--u)) 0;
-  color: rgba(236, 240, 244, 0.58);
-  background: none;
-  border: 0;
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-light);
-  font-size: calc(30 * var(--u));
-  letter-spacing: 0.16em;
-  line-height: 1.15;
-  text-align: left;
-  text-transform: uppercase;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color var(--bl-dur-base) var(--bl-ease);
-}
-.sh-mi:focus {
-  outline: none;
-}
-.sh-mi__label {
-  display: block;
-  transition: transform var(--bl-dur-slow) var(--bl-ease);
-}
-/* The chevron waits in the gutter left of the list and slides in on focus. */
-.sh-mi__chev {
-  position: absolute;
-  left: calc(-24 * var(--u));
-  top: 50%;
-  width: calc(9 * var(--u));
-  height: calc(9 * var(--u));
-  margin-top: calc(-5 * var(--u));
-  border-top: calc(1.5 * var(--u)) solid var(--bl-color-accent);
-  border-right: calc(1.5 * var(--u)) solid var(--bl-color-accent);
-  opacity: 0;
-  transform: translate3d(calc(-8 * var(--u)), 0, 0) rotate(45deg);
-  transition:
-    opacity var(--bl-dur-base) var(--bl-ease),
-    transform var(--bl-dur-slow) var(--bl-ease);
-}
-/* One selection (menuNav.createSelection): the pointer and the keyboard move .is-sel, nothing
-   lights on :hover or :focus alone, so two items never wear a chevron at once. */
-.sh-mi:not(:disabled).is-sel,
-.sh-mi.is-open {
-  color: var(--bl-color-text);
-}
-.sh-mi:not(:disabled).is-sel .sh-mi__label {
-  transform: translate3d(calc(6 * var(--u)), 0, 0);
-}
-.sh-mi:not(:disabled).is-sel .sh-mi__chev {
-  opacity: 1;
-  transform: translate3d(0, 0, 0) rotate(45deg);
-}
-.sh-mi:disabled {
-  color: rgba(236, 240, 244, 0.24);
-  cursor: default;
-}
-/* PLAY: the one large word, lit by default. */
-.sh-mi--play {
-  margin-bottom: calc(4 * var(--u));
-  color: var(--bl-color-text);
-  font-weight: var(--bl-weight-thin);
-  font-size: calc(58 * var(--u));
-  letter-spacing: 0.2em;
-  line-height: 1.05;
-}
-.sh-mi--play .sh-mi__chev {
-  width: calc(12 * var(--u));
-  height: calc(12 * var(--u));
-  margin-top: calc(-7 * var(--u));
-}
-/* The doors to the panels: small tracked capitals, a step down from the actions. */
-.sh-mi--door {
-  padding-top: calc(4 * var(--u));
-  padding-bottom: calc(4 * var(--u));
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(14 * var(--u));
-  letter-spacing: 0.28em;
-}
-.sh-mi--door .sh-mi__chev {
-  left: calc(-20 * var(--u));
-  width: calc(6 * var(--u));
-  height: calc(6 * var(--u));
-  margin-top: calc(-3 * var(--u));
-  border-width: calc(1.5 * var(--u));
-}
-
-/* Join with code: a line opens under the item, the code on a hairline. */
-.sh-menu__joinrow {
-  display: none;
-  align-items: center;
-  gap: calc(14 * var(--u));
-  margin: calc(4 * var(--u)) 0 calc(10 * var(--u));
-}
-.sh-menu__joinrow.is-open {
-  display: flex;
-  flex-wrap: wrap;
-  animation: sh-menu-open var(--bl-dur-slow) var(--bl-ease);
-}
-.sh-menu__joinnote {
-  flex: 1 0 100%;
-  margin: calc(6 * var(--u)) 0 0;
-  color: var(--bl-color-danger);
-  font-size: var(--bl-text-xs);
-  letter-spacing: 0.04em;
-  line-height: 1.4;
-}
-.sh-menu__joinnote:empty {
-  display: none;
-}
-@keyframes sh-menu-open {
-  from {
-    opacity: 0;
-    transform: translate3d(0, calc(-6 * var(--u)), 0);
-  }
-}
-.sh-menu .sh-menu__code.bl-input {
-  width: calc(170 * var(--u));
-  height: calc(40 * var(--u));
-  padding: 0 calc(2 * var(--u));
-  color: var(--bl-color-text);
-  background: none;
-  border: 0;
-  border-bottom: var(--bl-rule) solid var(--bl-color-hairline);
-  border-radius: 0;
-  box-shadow: none;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(20 * var(--u));
-  letter-spacing: 0.36em;
-  text-transform: uppercase;
-}
-.sh-menu .sh-menu__code.bl-input:focus {
-  border-bottom-color: var(--bl-color-accent);
-}
-.sh-menu .sh-menu__code.bl-input.is-invalid {
-  border-bottom-color: var(--bl-color-danger);
-}
-.sh-menu__joinbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(8 * var(--u));
-  height: calc(40 * var(--u));
-  padding: 0 calc(16 * var(--u));
-  color: var(--bl-color-text);
-  background: none;
-  border: var(--bl-rule) solid var(--bl-color-hairline);
-  font-family: var(--bl-font-body);
+  height: calc(52 * var(--u));
+  padding: 0 calc(18 * var(--u));
+  border-radius: calc(10 * var(--u));
+  background: var(--bl-color-tile);
   font-weight: var(--bl-weight-semibold);
-  font-size: calc(12 * var(--u));
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    border-color var(--bl-dur-base) var(--bl-ease),
-    color var(--bl-dur-base) var(--bl-ease);
+  font-size: calc(16 * var(--u));
+  white-space: nowrap;
+  color: var(--bl-color-text);
+  transition: box-shadow var(--bl-dur-fast) var(--bl-ease), background-color var(--bl-dur-fast) var(--bl-ease);
 }
-.sh-menu__joinbtn:not(:disabled):hover,
-.sh-menu__joinbtn:not(:disabled):focus-visible {
-  border-color: var(--bl-color-accent);
+.sh-util > .sh-icon {
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+}
+/* The one selection (B2): a white ring, whether the pointer or the keys put it there. */
+.sh-util.sh-mi:not(:disabled).is-sel {
+  background: var(--bl-color-tile-2);
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--bl-color-focus);
+}
+.sh-util:focus-visible {
   outline: none;
 }
-.sh-menu__joinbtn:disabled {
-  color: var(--bl-color-text-faint);
-  border-color: var(--bl-color-rule);
-  cursor: default;
-}
 
-/* The caption: what the item under the pointer or the focus does. */
-.sh-menu__captionwrap {
-  margin-top: calc(26 * var(--u));
-  padding-left: calc(14 * var(--u));
-  border-left: var(--bl-rule) solid var(--bl-color-accent);
-}
-.sh-menu__caption {
-  max-width: calc(400 * var(--u));
-  /* Two lines, always: swapping the caption must not move the list under the pointer. */
-  min-height: 2.9em;
-  margin: 0;
-  color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: 1.45;
-}
-
-/* ------------------------------------------------------- identity chip -- */
+/* The player's chip: avatar, the callsign (edited in place), level, title and the way to the
+   profile. A press anywhere but the field opens the profile. */
 .sh-mid {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: end;
-  align-self: start;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: calc(8 * var(--u));
+  position: relative;
+  flex: none;
 }
 .sh-mid__chip {
   display: flex;
   align-items: center;
   gap: calc(14 * var(--u));
+  height: calc(60 * var(--u));
+  padding: 0 calc(16 * var(--u)) 0 calc(6 * var(--u));
+  border-radius: var(--bl-radius-4);
+  background: var(--bl-color-tile);
   cursor: pointer;
+  transition: box-shadow var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-mid__chip.is-sel {
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--bl-color-focus);
 }
 .sh-mid__avatar {
   position: relative;
   display: grid;
-  place-items: center;
   flex: none;
-  width: calc(46 * var(--u));
-  height: calc(46 * var(--u));
-  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-hairline);
+  place-items: center;
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
+  border-radius: calc(9 * var(--u));
+  background: linear-gradient(140deg, #3a4350, #1d2229);
+  overflow: hidden;
 }
 .sh-mid__initial {
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-light);
+  position: relative;
+  font-weight: var(--bl-weight-bold);
   font-size: calc(22 * var(--u));
   line-height: 1;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  color: var(--bl-color-text);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 .sh-mid__body {
   display: flex;
   flex-direction: column;
-  gap: calc(5 * var(--u));
-  min-width: calc(210 * var(--u));
+  gap: calc(1 * var(--u));
+  min-width: 0;
 }
 .sh-mid__name {
   display: flex;
   align-items: center;
-  gap: calc(8 * var(--u));
+  gap: calc(6 * var(--u));
 }
-.sh-menu .sh-mid__callsign.bl-input {
-  width: calc(200 * var(--u));
+.sh-mid .sh-mid__callsign {
+  width: calc(150 * var(--u));
+  min-width: 4ch;
+  max-width: calc(210 * var(--u));
+  field-sizing: content;
   height: calc(24 * var(--u));
-  padding: 0;
-  color: var(--bl-color-text);
-  background: none;
-  border: 0;
-  border-bottom: var(--bl-rule) solid transparent;
-  border-radius: 0;
+  margin-left: calc(-4 * var(--u));
+  padding: 0 calc(4 * var(--u));
+  border-radius: var(--bl-radius-1);
+  background: transparent;
   box-shadow: none;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(17 * var(--u));
-  letter-spacing: 0.08em;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(18 * var(--u));
+  letter-spacing: 0;
+  cursor: text;
+  transition: background-color var(--bl-dur-fast) var(--bl-ease), box-shadow var(--bl-dur-fast) var(--bl-ease);
 }
-.sh-menu .sh-mid__callsign.bl-input:hover {
-  border-bottom-color: var(--bl-color-rule-strong);
+.sh-mid .sh-mid__callsign:hover:not(:disabled) {
+  background: var(--bl-color-tile-2);
+  box-shadow: none;
 }
-.sh-menu .sh-mid__callsign.bl-input:focus {
-  border-bottom-color: var(--bl-color-accent);
+.sh-mid .sh-mid__callsign:focus {
+  background: var(--bl-color-tile-2);
+  box-shadow: inset 0 calc(-2 * var(--u)) 0 var(--bl-color-accent);
 }
-.sh-menu .sh-mid__callsign.bl-input.is-invalid {
-  border-bottom-color: var(--bl-color-danger);
+.sh-mid .sh-mid__callsign.is-invalid {
+  box-shadow: inset 0 calc(-2 * var(--u)) 0 var(--bl-color-danger);
 }
 .sh-mid__editicon {
-  width: calc(13 * var(--u));
-  height: calc(13 * var(--u));
-  color: var(--bl-color-text-faint);
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  color: var(--bl-color-text-3);
+  opacity: 0;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-mid__chip:hover .sh-mid__editicon,
+.sh-mid.is-editing .sh-mid__editicon {
+  opacity: 1;
 }
 .sh-mid__meta {
   display: flex;
   align-items: center;
-  gap: calc(10 * var(--u));
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.2em;
-  line-height: 1;
-  text-transform: uppercase;
+  gap: calc(5 * var(--u));
+  font-weight: var(--bl-weight-regular);
+  font-size: calc(14 * var(--u));
+  line-height: 1.2;
   white-space: nowrap;
+  color: var(--bl-color-text-2);
 }
-.sh-mid__level {
-  color: var(--bl-color-text);
+.sh-mid__title::before,
+.sh-mid__profile::before {
+  content: '·';
+  margin-right: calc(5 * var(--u));
 }
 .sh-mid__supporter {
   display: inline-flex;
   color: var(--bl-color-accent);
 }
 .sh-mid__supporter .sh-icon {
-  width: calc(12 * var(--u));
-  height: calc(12 * var(--u));
+  width: calc(13 * var(--u));
+  height: calc(13 * var(--u));
 }
-.sh-mid__xprow {
-  display: flex;
-  align-items: center;
-  gap: calc(10 * var(--u));
+.sh-mid__meta .sh-flame {
+  font-size: calc(13 * var(--u));
 }
-.sh-menu .sh-mid__bar {
-  flex: 1 1 auto;
-  height: calc(2 * var(--u));
-  background: rgba(255, 255, 255, 0.14);
-  border-radius: 0;
+.sh-mid__profile {
+  font: inherit;
+  color: inherit;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
 }
-.sh-menu .sh-mid__bar .sh-xpbar__fill {
-  background: var(--bl-color-accent);
+.sh-mid__profile:hover,
+.sh-mid__profile.sh-mi.is-sel {
+  color: var(--bl-color-text);
 }
-.sh-mid__xp {
-  color: var(--bl-color-text-dim);
-  font-size: calc(10 * var(--u));
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.12em;
-  white-space: nowrap;
+.sh-mid__profile:focus-visible {
+  outline: none;
 }
-.sh-mid__chip.is-bare .sh-mid__meta,
-.sh-mid__chip.is-bare .sh-mid__xprow {
+.sh-mid__chev {
+  flex: none;
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  margin-left: calc(4 * var(--u));
+  color: var(--bl-color-text-2);
+}
+.sh-mid__chip.is-bare .sh-mid__level,
+.sh-mid__chip.is-bare .sh-mid__title::before {
   display: none;
 }
+/* Under the chip, over the art: what the name is for while it is edited, peek & fire, and the
+   guest's way to keep their progress. It never moves the layout. */
 .sh-mid__foot {
+  position: absolute;
+  top: calc(100% + 10 * var(--u));
+  right: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: calc(4 * var(--u));
+  gap: calc(8 * var(--u));
+  width: max-content;
+  max-width: calc(330 * var(--u));
 }
 .sh-mid__hint {
-  color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-xs);
-  opacity: 0;
-  transition: opacity var(--bl-dur-base) var(--bl-ease);
+  display: none;
+  padding: calc(5 * var(--u)) calc(10 * var(--u));
+  border-radius: var(--bl-radius-2);
+  background: var(--bl-color-tile);
+  font-size: calc(13 * var(--u));
+  color: var(--bl-color-text-2);
 }
-.sh-mid:focus-within .sh-mid__hint,
+.sh-mid.is-editing .sh-mid__hint,
 .sh-mid__hint.is-invalid {
-  opacity: 1;
+  display: block;
 }
 .sh-mid__hint.is-invalid {
   color: var(--bl-color-danger);
 }
-.sh-menu .sh-mid__next {
-  cursor: pointer;
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-body);
-  font-size: var(--bl-text-xs);
-  letter-spacing: 0.18em;
-}
-.sh-menu .sh-mid__next .sh-next__kicker {
-  color: var(--bl-color-text);
-}
+/* Peek & fire: a muted line (B4), never the accent or green; it opens the profile. */
 .sh-mid__access {
-  max-width: 100%;
-  padding: 0;
-  color: var(--bl-color-text-dim);
-  background: none;
-  border: 0;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(11.5 * var(--u));
-  letter-spacing: 0.04em;
-  line-height: 1.35;
-  text-align: right;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
-  white-space: normal;
-  cursor: pointer;
-}
-/* Muted (B4): it explains a feature, it does not shout. Only "ends soon" takes the warning colour. */
-.sh-mid__access[data-tone='warn'] {
-  color: var(--bl-color-warn);
-}
-/* Sign-in is not configured: one quiet line instead of a banner (B3). */
-.sh-side__guestline {
-  margin: 0;
-  color: var(--bl-color-text-dim);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
-  font-size: var(--bl-text-sm);
-  line-height: 1.45;
-}
-
-/* ---------------------------------------------------------------- side -- */
-.sh-side {
-  grid-column: 2;
-  grid-row: 2;
-  align-self: end;
-  display: flex;
-  flex-direction: column;
-  gap: calc(20 * var(--u));
-  padding-bottom: calc(26 * var(--u));
-}
-/* Local scrim so the challenge rows and the reset clock read over the plate. No blur. */
-.sh-menu .sh-side__chal {
-  padding: calc(14 * var(--u)) calc(16 * var(--u)) calc(12 * var(--u));
-  background: linear-gradient(90deg, rgba(4, 6, 9, 0.28), rgba(4, 6, 9, 0.78) 22%, rgba(4, 6, 9, 0.72));
-}
-.sh-side__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--bl-space-3);
-  margin-bottom: calc(4 * var(--u));
-}
-.sh-side__kicker {
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-}
-.sh-side__resets {
-  color: var(--bl-color-text-dim);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.06em;
-}
-.sh-side__list {
-  display: flex;
-  flex-direction: column;
-}
-.sh-menu .sh-side__list .sh-chal {
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-areas:
-    'mark label count xp'
-    'bar bar bar bar';
-  column-gap: 0;
-  row-gap: calc(8 * var(--u));
-  padding: calc(10 * var(--u)) 0 calc(11 * var(--u));
-  background: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  border-radius: 0;
-  box-shadow: none;
-  border-top: var(--bl-rule) solid var(--bl-color-rule);
-}
-.sh-menu .sh-side__list .sh-chal__label {
+  padding: calc(4 * var(--u)) calc(8 * var(--u));
+  border-radius: var(--bl-radius-2);
+  background: rgba(14, 16, 19, 0.7);
   font-weight: var(--bl-weight-medium);
   font-size: calc(13 * var(--u));
-  color: rgba(236, 240, 244, 0.86);
-}
-.sh-menu .sh-side__list .sh-chal__count {
-  margin-left: calc(12 * var(--u));
+  text-align: right;
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-size: calc(11 * var(--u));
 }
-.sh-menu .sh-side__list .sh-chal__xp {
-  margin-left: calc(12 * var(--u));
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.08em;
+.sh-mid__access[data-tone='good'],
+.sh-mid__access[data-tone='warn'] {
+  color: var(--bl-color-text-dim);
 }
-.sh-menu .sh-side__list .sh-chal__time {
-  display: none;
-}
-.sh-menu .sh-side__list .sh-chal__bar {
-  height: calc(2 * var(--u));
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 0;
-}
-.sh-menu .sh-side__list .sh-chal.is-done {
-  box-shadow: none;
+.sh-mid__access:hover,
+.sh-mid__access:focus-visible {
+  color: var(--bl-color-text);
 }
 .sh-side__banner {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: calc(10 * var(--u));
+  width: calc(330 * var(--u));
+  padding: calc(12 * var(--u)) calc(14 * var(--u));
+  border-radius: var(--bl-radius-4);
+  background: var(--bl-color-tile);
 }
 .sh-side__bannertext {
-  margin: 0;
-  color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: 1.45;
+  font-family: var(--bl-font-body);
+  font-size: calc(13 * var(--u));
+  line-height: 1.4;
+  text-align: right;
+  color: var(--bl-color-text-2);
 }
 .sh-side__bannertext strong {
+  display: block;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(15 * var(--u));
   color: var(--bl-color-text);
-  font-weight: var(--bl-weight-semibold);
 }
-.sh-side__support {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: calc(10 * var(--u));
-  color: var(--bl-color-text-dim);
+.sh-side__google {
+  min-height: 40px;
+}
+.sh-side__guestline {
+  padding: calc(5 * var(--u)) calc(10 * var(--u));
+  border-radius: var(--bl-radius-2);
+  background: rgba(14, 16, 19, 0.7);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.24em;
-  text-decoration: none;
-  text-transform: uppercase;
-  transition: color var(--bl-dur-base) var(--bl-ease);
-}
-.sh-side__support .sh-icon {
-  width: calc(14 * var(--u));
-  height: calc(14 * var(--u));
-}
-.sh-side__supporticon {
-  color: var(--bl-color-accent);
-}
-.sh-side__support:hover,
-.sh-side__support:focus-visible {
-  color: var(--bl-color-text);
-  outline: none;
+  font-size: calc(13 * var(--u));
+  color: var(--bl-color-text-dim);
 }
 
-/* -------------------------------------------------------------- footer -- */
-.sh-menu__foot {
-  grid-column: 1 / -1;
-  grid-row: 3;
+/* ----------------------------------------------------- daily challenges -- */
+.sh-side {
+  grid-area: side;
+  align-self: start;
+  min-height: 0;
+  margin-top: calc(32 * var(--u));
+}
+.sh-menu .sh-side__chal {
+  padding: calc(18 * var(--u)) calc(20 * var(--u)) calc(6 * var(--u));
+  background: var(--bl-color-tile);
+}
+.sh-side__head {
+  margin-bottom: calc(6 * var(--u));
+}
+.sh-side__resets {
+  font-variant-numeric: tabular-nums;
+}
+.sh-task {
+  display: grid;
+  grid-template-columns: calc(34 * var(--u)) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: calc(12 * var(--u));
+  padding: calc(11 * var(--u)) 0;
+  border-top: 1px solid var(--bl-color-line);
+}
+.sh-task:first-child {
+  border-top: 0;
+}
+/* The ring: the share done in teal round a graphite track, the percentage inside. */
+.sh-task__ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(34 * var(--u));
+  height: calc(34 * var(--u));
+}
+.sh-task__ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--bl-color-accent) calc(var(--sh-p, 0) * 1turn), var(--bl-color-tile-3) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3 * var(--u)), #000 calc(100% - 3 * var(--u) + 0.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3 * var(--u)), #000 calc(100% - 3 * var(--u) + 0.5px));
+}
+.sh-task__pct {
+  position: relative;
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(10.5 * var(--u));
+  color: var(--bl-color-text-2);
+}
+.sh-task__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sh-task__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--bl-weight-medium);
+  font-size: calc(15 * var(--u));
+  line-height: 1.3;
+  color: var(--bl-color-text);
+}
+.sh-task__n {
+  font-size: calc(13 * var(--u));
+  line-height: 1.3;
+  color: var(--bl-color-text-3);
+}
+.sh-task__xp {
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(15 * var(--u));
+  white-space: nowrap;
+  color: var(--bl-color-accent);
+}
+.sh-task.is-done .sh-task__pct {
+  color: var(--bl-color-accent);
+}
+.sh-task.is-done .sh-task__xp,
+.sh-task.is-done .sh-task__n {
+  color: var(--bl-color-text-3);
+}
+
+/* ---------------------------------------------------------------- cards -- */
+.sh-menu__main {
+  grid-area: main;
+  min-width: 0;
+}
+.sh-menu__cards {
+  display: grid;
+  grid-template-columns: minmax(0, 2.06fr) repeat(4, minmax(0, 1fr));
+  gap: calc(14 * var(--u));
+  height: calc(222 * var(--u));
+}
+.sh-mcard {
+  height: 100%;
+  min-width: 0;
+  cursor: pointer;
+}
+/* The card's ring follows the one selection; a hover never draws one of its own. */
+.sh-mi.bl-card:not(:disabled).is-sel,
+.sh-mcard--join.is-sel {
+  z-index: 1;
+}
+.sh-mi.bl-card:focus-visible,
+.sh-mcard__hit:focus-visible {
+  outline: none;
+}
+.sh-mcard .bl-card__art {
+  transition: opacity var(--bl-dur-slow) var(--bl-ease), transform var(--bl-dur-slow) var(--bl-ease);
+}
+.sh-mi.bl-card:not(:disabled).is-sel .bl-card__art {
+  transform: scale(1.03);
+}
+.sh-mcard--play .bl-card__body {
+  right: calc(96 * var(--u));
+}
+.sh-mcard--play .bl-card__title {
+  margin-top: calc(2 * var(--u));
+  font-size: calc(60 * var(--u));
+  letter-spacing: 0.02em;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+.sh-mcard--play .bl-card__sub {
+  font-size: calc(15 * var(--u));
+  color: var(--bl-color-text);
+}
+.sh-mcard__key {
+  position: absolute;
+  right: calc(16 * var(--u));
+  bottom: calc(18 * var(--u));
+  z-index: 2;
+}
+/* Join with code: the card wears its button's selection; the code boxes sit above the button so a
+   press on them reaches the field. */
+.sh-mcard--join {
+  cursor: default;
+}
+.sh-mcard--join.is-sel::after {
+  box-shadow:
+    inset 0 0 0 calc(3 * var(--u)) var(--bl-color-focus),
+    0 0 0 calc(4 * var(--u)) rgba(255, 255, 255, 0.12);
+}
+.sh-mcard--join.is-disabled.is-sel::after {
+  box-shadow: inset 0 0 0 calc(3 * var(--u)) rgba(255, 255, 255, 0.35);
+}
+.sh-mcard__hit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.sh-mcard__hit:disabled {
+  cursor: default;
+}
+.sh-mcard__icon {
+  position: absolute;
+  left: calc(18 * var(--u));
+  top: calc(18 * var(--u));
+  display: grid;
+  place-items: center;
+  width: calc(44 * var(--u));
+  height: calc(44 * var(--u));
+  border-radius: calc(10 * var(--u));
+  background: var(--bl-color-tile-2);
+  pointer-events: none;
+}
+.sh-mcard__icon .sh-icon {
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+}
+.sh-mcard--join .bl-card__body {
+  z-index: 2;
+  pointer-events: none;
+}
+.sh-mcard__joinwrap {
+  display: block;
+  margin-top: calc(10 * var(--u));
+}
+.sh-menu__joinrow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--bl-space-5);
-  padding: calc(16 * var(--u)) 0 calc(22 * var(--u));
-  border-top: var(--bl-rule) solid var(--bl-color-rule);
+  gap: calc(8 * var(--u));
+  pointer-events: auto;
+}
+.sh-code {
+  position: relative;
+  display: flex;
+  gap: calc(5 * var(--u));
+  cursor: text;
+}
+.sh-code__box {
+  display: grid;
+  place-items: center;
+  width: calc(26 * var(--u));
+  height: calc(32 * var(--u));
+  border-radius: var(--bl-radius-2);
+  background: var(--bl-color-tile-3);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(17 * var(--u));
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--bl-color-text);
+  transition: box-shadow var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-mcard--join.is-typing .sh-code__box.is-cur {
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--bl-color-focus);
+}
+.sh-code:has(.is-invalid) .sh-code__box {
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--bl-color-danger);
+}
+/* The real field lies over the boxes, unseen: it takes the typing, the paste and the focus. */
+.sh-menu .sh-menu__code {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: text;
+}
+.sh-menu__joinbtn {
+  display: grid;
+  place-items: center;
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+  border-radius: var(--bl-radius-2);
+  background: var(--bl-color-cta);
+  color: var(--bl-color-cta-ink);
+}
+.sh-menu__joinbtn:disabled {
+  display: none;
+}
+.sh-menu__joinbtn .sh-icon {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+}
+.sh-menu__joinbtn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--bl-color-focus);
+}
+.sh-menu__joinnote {
+  margin-top: calc(6 * var(--u));
+  font-size: calc(12 * var(--u));
+  line-height: 1.3;
+  color: var(--bl-color-text-3);
+}
+.sh-menu__joinnote:empty {
+  display: none;
+}
+.sh-menu__joinnote.is-invalid {
+  color: var(--bl-color-danger);
+}
+
+/* ------------------------------------------------------- the level track -- */
+.sh-menu__track {
+  grid-area: track;
+  display: flex;
+  align-items: center;
+  gap: calc(20 * var(--u));
+  height: calc(86 * var(--u));
+  margin-top: calc(16 * var(--u));
+  padding: 0 calc(24 * var(--u)) 0 calc(16 * var(--u));
+}
+.sh-track__badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(58 * var(--u));
+  height: calc(58 * var(--u));
+  border-radius: var(--bl-radius-4);
+  background: var(--bl-color-accent);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(30 * var(--u));
+  color: var(--bl-color-accent-ink);
+}
+.sh-track__lvl {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: calc(150 * var(--u));
+}
+.sh-track__level {
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(19 * var(--u));
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.sh-track__xp {
+  font-size: calc(14 * var(--u));
+  white-space: nowrap;
+  color: var(--bl-color-text-2);
+}
+.sh-track__road {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: calc(58 * var(--u));
+}
+.sh-track__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(13 * var(--u));
+  height: calc(6 * var(--u));
+  border-radius: calc(3 * var(--u));
+  background: var(--bl-color-tile-3);
+  overflow: hidden;
+}
+.sh-track__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(3 * var(--u));
+  background: var(--bl-color-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+.sh-stop {
+  position: absolute;
+  top: calc(4 * var(--u));
+  transform: translateX(-50%);
+  text-align: center;
+  white-space: nowrap;
+}
+.sh-stop__dot {
+  display: grid;
+  place-items: center;
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
+  margin: 0 auto calc(6 * var(--u));
+  border-radius: calc(7 * var(--u));
+  background: var(--bl-color-tile-2);
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--bl-color-tile-3);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(12 * var(--u));
+  color: var(--bl-color-text-2);
+}
+.sh-stop.is-next .sh-stop__dot {
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--bl-color-accent);
+  color: var(--bl-color-text);
+}
+.sh-stop__name {
+  display: block;
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(14 * var(--u));
+  line-height: 1.15;
+}
+.sh-stop.is-next .sh-stop__name {
+  color: var(--bl-color-accent);
+}
+.sh-stop__kind {
+  display: block;
+  font-size: calc(12 * var(--u));
+  line-height: 1.3;
+  color: var(--bl-color-text-3);
+}
+.sh-track__max {
+  position: absolute;
+  right: 0;
+  top: calc(28 * var(--u));
+  font-size: calc(14 * var(--u));
+  color: var(--bl-color-text-2);
+}
+
+/* --------------------------------------------------------------- footer -- */
+.sh-menu__foot {
+  grid-area: foot;
+  display: flex;
+  align-items: center;
+  gap: calc(22 * var(--u));
+  min-width: 0;
+  margin-top: calc(14 * var(--u));
+  font-size: calc(14 * var(--u));
+  color: var(--bl-color-text-2);
 }
 .sh-menu__footleft {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: var(--bl-space-5);
+  gap: calc(18 * var(--u));
 }
 .sh-status {
   display: flex;
   align-items: center;
-  gap: calc(10 * var(--u));
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  gap: calc(8 * var(--u));
+  white-space: nowrap;
 }
 .sh-status__dot {
-  width: calc(6 * var(--u));
-  height: calc(6 * var(--u));
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
   border-radius: 50%;
-  background: var(--bl-color-text-faint);
+  background: var(--bl-color-text-3);
 }
 .sh-status[data-tone='good'] .sh-status__dot {
   background: var(--bl-color-good);
-  box-shadow: 0 0 calc(8 * var(--u)) rgba(111, 207, 142, 0.6);
 }
 .sh-status[data-tone='warn'] .sh-status__dot {
   background: var(--bl-color-warn);
@@ -718,78 +790,347 @@
 .sh-status[data-tone='danger'] .sh-status__dot {
   background: var(--bl-color-danger);
 }
-.sh-status__detail {
-  color: var(--bl-color-text-faint);
-  letter-spacing: 0.1em;
-}
-.sh-menu .sh-hint {
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
+.sh-status__text {
   font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.2em;
+  color: var(--bl-color-text);
+}
+.sh-side__support {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  white-space: nowrap;
+  color: var(--bl-color-text-2);
+  transition: color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-side__support:hover,
+.sh-side__support:focus-visible {
+  color: var(--bl-color-accent);
+}
+.sh-side__supporticon {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+}
+.sh-menu__version {
+  font-size: calc(12 * var(--u));
+  color: var(--bl-color-text-3);
+}
+/* What the selected item does, quietly between the status and the key hints. */
+.sh-menu__caption {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--bl-font-body);
+  font-size: calc(13 * var(--u));
+  text-align: right;
+  color: var(--bl-color-text-3);
+}
+.sh-menu__foot .sh-hints {
+  flex: none;
 }
 
-/* --------------------------------------------------------- entrance ---- */
-.sh-menu.is-entering .sh-menu__main .sh-block {
-  transform: translate3d(calc(-14 * var(--u)), 0, 0);
-}
-
-/* A short window: the side column folds away before it can crowd the list. */
-@media (max-width: 980px) {
+/* ------------------------------------------------------- short windows -- */
+/* A laptop browser with its toolbars (1366 x 600-ish): the same layout, every band tighter, and
+   the challenge rows on one line each. */
+@media (max-height: 700px) {
   .sh-menu {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: calc(52 * var(--u)) minmax(0, 1fr) auto auto auto;
+    padding-top: calc(20 * var(--u));
+  }
+  .sh-util {
+    height: calc(46 * var(--u));
+  }
+  .sh-mid__chip {
+    height: calc(52 * var(--u));
+  }
+  .sh-mid__avatar {
+    width: calc(40 * var(--u));
+    height: calc(40 * var(--u));
   }
   .sh-side {
-    display: none;
+    margin-top: calc(16 * var(--u));
   }
-  .sh-mid {
-    grid-column: 1;
+  .sh-menu .sh-side__chal {
+    padding: calc(12 * var(--u)) calc(16 * var(--u)) calc(4 * var(--u));
+  }
+  .sh-side__head {
+    margin-bottom: calc(2 * var(--u));
+    font-size: calc(17 * var(--u));
+  }
+  .sh-task {
+    grid-template-columns: calc(28 * var(--u)) minmax(0, 1fr) auto auto;
+    padding: calc(5 * var(--u)) 0;
+  }
+  .sh-task__ring {
+    width: calc(28 * var(--u));
+    height: calc(28 * var(--u));
+  }
+  .sh-task__pct {
+    font-size: calc(9 * var(--u));
+  }
+  .sh-task__body {
+    flex-direction: row;
+    align-items: baseline;
+    gap: calc(8 * var(--u));
+  }
+  .sh-task__name {
+    font-size: calc(14 * var(--u));
+  }
+  .sh-task__n {
+    flex: none;
+    font-size: calc(12 * var(--u));
+  }
+  .sh-task__xp {
+    font-size: calc(14 * var(--u));
+  }
+  .sh-menu__cards {
+    height: calc(178 * var(--u));
+  }
+  .sh-mcard--play .bl-card__title {
+    font-size: calc(48 * var(--u));
+  }
+  .sh-mcard__icon {
+    top: calc(14 * var(--u));
+    width: calc(38 * var(--u));
+    height: calc(38 * var(--u));
+  }
+  .sh-menu__track {
+    height: calc(68 * var(--u));
+    margin-top: calc(12 * var(--u));
+  }
+  .sh-track__badge {
+    width: calc(46 * var(--u));
+    height: calc(46 * var(--u));
+    font-size: calc(24 * var(--u));
+  }
+  .sh-track__road {
+    height: calc(50 * var(--u));
+  }
+  .sh-track__line {
+    top: calc(10 * var(--u));
+  }
+  .sh-stop {
+    top: calc(1 * var(--u));
+  }
+  .sh-stop__dot {
+    width: calc(20 * var(--u));
+    height: calc(20 * var(--u));
+    margin-bottom: calc(3 * var(--u));
+    font-size: calc(11 * var(--u));
+  }
+  .sh-stop__name {
+    font-size: calc(13 * var(--u));
+  }
+  .sh-stop__kind {
+    font-size: calc(11 * var(--u));
+  }
+  .sh-menu__foot {
+    margin-top: calc(10 * var(--u));
   }
 }
-@media (max-height: 600px) {
-  .sh-mi--play {
-    font-size: calc(44 * var(--u));
+/* A phone held sideways: no room for the challenges plate (the profile has them); the rest
+   scrolls if it must. */
+@media (max-height: 520px) {
+  .sh-menu {
+    grid-template-rows: repeat(4, max-content);
+    grid-template-areas:
+      'top top'
+      'main main'
+      'track track'
+      'foot foot';
+    align-content: space-between;
+    padding: calc(14 * var(--u)) calc(24 * var(--u)) calc(10 * var(--u));
+    overflow-y: auto;
   }
-  .sh-menu__list {
-    gap: calc(14 * var(--u));
+  .sh-side,
+  .sh-mid__foot {
+    display: none;
+  }
+  .sh-menu__cards {
+    height: calc(160 * var(--u));
+    margin-top: calc(12 * var(--u));
+  }
+  .sh-menu__caption {
+    display: none;
   }
 }
 
-/* A phone: brand, then the player, then the list. At the laptop's scale the chip
-   would sit on top of the wordmark, so it takes its own row. */
+/* --------------------------------------------------------- narrow widths -- */
+@media (max-width: 1100px) {
+  .sh-menu {
+    padding-left: calc(28 * var(--u));
+    padding-right: calc(28 * var(--u));
+  }
+  .sh-menu__cards {
+    gap: calc(10 * var(--u));
+  }
+  .sh-menu .bl-card__title {
+    font-size: calc(19 * var(--u));
+  }
+  .sh-mcard--play .bl-card__title {
+    font-size: calc(44 * var(--u));
+  }
+  .sh-menu .bl-card__kicker {
+    font-size: calc(11 * var(--u));
+  }
+  .sh-menu .bl-card__body {
+    left: calc(14 * var(--u));
+    right: calc(14 * var(--u));
+  }
+  .sh-mcard--play .bl-card__body {
+    right: calc(80 * var(--u));
+  }
+  .sh-menu .bl-card__sub {
+    font-size: calc(12.5 * var(--u));
+  }
+  .sh-menu__caption,
+  .sh-menu__version {
+    display: none;
+  }
+  .sh-util > span {
+    display: none;
+  }
+  .sh-util {
+    padding: 0 calc(14 * var(--u));
+  }
+}
+@media (max-width: 900px) {
+  .sh-menu .bl-card__title {
+    font-size: calc(16 * var(--u));
+  }
+  .sh-menu .bl-card__kicker {
+    font-size: calc(10 * var(--u));
+  }
+  .sh-menu .bl-card__sub {
+    font-size: calc(11.5 * var(--u));
+  }
+  .sh-code__box {
+    width: calc(20 * var(--u));
+    height: calc(26 * var(--u));
+    font-size: calc(14 * var(--u));
+  }
+  .sh-code {
+    gap: calc(4 * var(--u));
+  }
+}
+/* A phone: brand and doors, the player, the cards (PLAY across the top), the challenges, the
+   track, the footer, one scrolling column. No key hints: there is no keyboard. */
 @media (max-width: 700px) {
   .sh-menu {
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
-    row-gap: calc(16 * var(--u));
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: none;
+    /* max-content: a row never shrinks under its content in this scrolling column. */
+    grid-auto-rows: max-content;
+    grid-template-areas: none;
     align-content: start;
-    padding: calc(18 * var(--u)) calc(18 * var(--u)) 0;
+    row-gap: calc(14 * var(--u));
+    padding: calc(18 * var(--u)) calc(16 * var(--u)) calc(16 * var(--u));
     overflow-y: auto;
+  }
+  .sh-menu__top {
+    display: contents;
+  }
+  /* (Their header is display: contents here: they stack above the backdrop on their own.) */
+  .sh-wordmark,
+  .sh-menu__utils {
+    position: relative;
+  }
+  .sh-wordmark {
+    grid-row: 1;
+    grid-column: 1;
+    align-self: center;
+  }
+  .sh-wordmark__type {
+    font-size: calc(22 * var(--u));
+  }
+  .sh-menu__utils {
+    grid-row: 1;
+    grid-column: 2;
+    gap: calc(8 * var(--u));
+  }
+  .sh-util {
+    height: calc(44 * var(--u));
   }
   .sh-mid {
     grid-row: 2;
-    justify-self: start;
-    align-items: flex-start;
+    grid-column: 1 / -1;
   }
-  /* The next-unlock and peek & fire lines sit left with the chip, not centred. */
+  .sh-mid__chip {
+    width: 100%;
+  }
+  .sh-mid__body {
+    flex: 1;
+  }
   .sh-mid__foot {
+    position: static;
     align-items: flex-start;
+    width: auto;
+    max-width: none;
+    margin-top: calc(8 * var(--u));
   }
   .sh-mid__access {
     text-align: left;
   }
+  .sh-side__banner {
+    width: 100%;
+    align-items: flex-start;
+  }
+  .sh-side__bannertext {
+    text-align: left;
+  }
   .sh-menu__main {
     grid-row: 3;
-    align-self: start;
-    /* Room for the selected item's chevron, which hangs off its left edge. */
-    padding: calc(10 * var(--u)) 0 calc(20 * var(--u)) calc(22 * var(--u));
+    grid-column: 1 / -1;
+  }
+  .sh-menu__cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: calc(130 * var(--u));
+    height: auto;
+    gap: calc(10 * var(--u));
+  }
+  .sh-menu .bl-card__title {
+    font-size: calc(19 * var(--u));
+  }
+  .sh-mcard--play {
+    grid-column: 1 / -1;
+  }
+  .sh-mcard--play .bl-card__sub {
+    font-size: calc(13 * var(--u));
+  }
+  .sh-mcard--play .bl-card__title {
+    font-size: calc(48 * var(--u));
+  }
+  .sh-mcard__key,
+  .sh-mcard__icon {
+    display: none;
+  }
+  .sh-mcard--play .bl-card__body {
+    right: calc(14 * var(--u));
+  }
+  .sh-side {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  .sh-menu__track {
+    grid-row: 5;
+    grid-column: 1 / -1;
+    height: auto;
+    margin-top: 0;
+    padding: calc(14 * var(--u));
+  }
+  .sh-track__lvl {
+    width: auto;
+  }
+  .sh-track__road {
+    display: none;
   }
   .sh-menu__foot {
-    grid-row: 4;
-    flex-wrap: wrap;
-    row-gap: calc(8 * var(--u));
+    grid-row: 6;
+    grid-column: 1 / -1;
+    margin-top: 0;
   }
-  /* A finger has no keyboard: the key hints are noise, and they did not fit anyway. */
   .sh-hints {
     display: none;
   }

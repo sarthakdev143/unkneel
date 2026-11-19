@@ -899,6 +899,51 @@ export function nextUnlock(xp) {
   return { unlock: best, label: noun ? `${best.name} ${noun}` : best.name, level: best.level, levels: best.level - level, xp: Math.max(0, totalXpFor(best.level) - have) };
 }
 
+/** What a stop on the level track calls each kind of unlock. */
+const TRACK_KIND = { camo: 'Camo', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
+/** How many levels ahead the home menu's track shows, and where on the road the stops sit (0..1). */
+export const TRACK_STOPS = 4;
+const TRACK_FIRST = 0.08;
+const TRACK_SPAN = 0.8;
+
+/**
+ * The home menu's level track (B6, the "one more match" hook): the next TRACK_STOPS levels that
+ * unlock something, each with its leading unlock (the one `nextUnlock` would name) and what else
+ * it brings, placed left to right on the road, and how far along the road this XP is (the fill
+ * reaches the first stop at its level). From the server's XP and the shared table only.
+ * @param {number} xp
+ * @returns {{level: number, into: number, need: number, max: boolean, fill: number,
+ *   stops: Array<{level: number, name: string, kind: string, at: number}>}}
+ */
+export function levelTrack(xp) {
+  const have = Math.max(0, Number(xp) || 0);
+  const info = levelInfo(have);
+  /** @type {Map<number, any[]>} */
+  const byLevel = new Map();
+  for (const u of UNLOCKS) {
+    if (u.level <= info.level) continue;
+    if (!byLevel.has(u.level)) byLevel.set(u.level, []);
+    byLevel.get(u.level).push(u);
+  }
+  const levels = [...byLevel.keys()].sort((a, b) => a - b).slice(0, TRACK_STOPS);
+  const step = TRACK_SPAN / Math.max(1, TRACK_STOPS - 1);
+  const stops = levels.map((level, i) => {
+    const list = byLevel.get(level).slice().sort((a, b) => (NEXT_ORDER[a.kind] ?? 9) - (NEXT_ORDER[b.kind] ?? 9));
+    const lead = list[0];
+    let kind = TRACK_KIND[lead.kind] || '';
+    if (list.length === 2) kind = `and the ${list[1].name}${NEXT_NOUN[list[1].kind] ? ` ${NEXT_NOUN[list[1].kind]}` : ''}`;
+    else if (list.length > 2) kind = `and ${list.length - 1} more`;
+    return { level, name: lead.name, kind, at: TRACK_FIRST + i * step };
+  });
+  let fill = 1;
+  if (stops.length) {
+    const from = totalXpFor(info.level);
+    const to = totalXpFor(stops[0].level);
+    fill = stops[0].at * Math.min(1, Math.max(0, to > from ? (have - from) / (to - from) : 0));
+  }
+  return { level: info.level, into: info.into, need: info.need, max: stops.length === 0, fill, stops };
+}
+
 /** "Crimson camo · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */
 export function nextUnlockLine(next) {
   return next ? `${next.label} · ${formatXp(next.xp)} XP` : '';

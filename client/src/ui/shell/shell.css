@@ -437,6 +437,8 @@
   min-width: 0;
   height: auto;
   padding: 0;
+  background: none;
+  border-radius: 0;
   box-shadow: none;
   color: var(--bl-color-text-dim);
   font: inherit;
@@ -449,6 +451,40 @@
 .sh-hint .bl-kbd::after,
 .sh-modal .bl-btn > .bl-kbd::after {
   content: ']';
+}
+/* Direction 3's key hints (the menu and the lobby): the key on a small solid plate, the label in
+   sentence case beside it. */
+.sh-hints--plate {
+  gap: calc(22 * var(--u));
+}
+.sh-hints--plate .sh-hint {
+  gap: calc(8 * var(--u));
+  color: var(--bl-color-text-2);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-medium);
+  font-size: calc(14 * var(--u));
+  letter-spacing: 0;
+  text-transform: none;
+}
+.sh-hints--plate .sh-hint .bl-kbd {
+  min-width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+  padding: 0 calc(7 * var(--u));
+  background: var(--bl-color-tile-3);
+  border-radius: var(--bl-radius-2);
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(13 * var(--u));
+  letter-spacing: 0;
+}
+.sh-hints--plate .sh-hint .bl-kbd::before,
+.sh-hints--plate .sh-hint .bl-kbd::after {
+  content: none;
+}
+/* A finger has no keys (A6): while touch drives, the key hints go. */
+:root[data-input='touch'] .sh-hints--plate {
+  display: none;
 }
 .sh-slider {
   display: grid;

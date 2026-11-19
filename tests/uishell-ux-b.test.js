@@ -178,9 +178,11 @@ test('B2: the pointer moves the one selection, the caption and the focus like th
     assert.deepEqual(selected(), [items[0]], 'the keyboard moves it back');
     assert.equal(caption.textContent, items[0].dataset.caption);
     const menu = css('client/src/ui/shell/menu.css');
-    assert.equal(/\.sh-mi[^{]*:hover[^{]*\.sh-mi__chev/.test(menu), false, 'no hover chevron of its own');
-    assert.equal(/\.sh-mi[^{]*:focus-visible[^{]*\.sh-mi__chev/.test(menu), false, 'no focus chevron of its own');
-    assert.match(menu, /\.sh-mi:not\(:disabled\)\.is-sel \.sh-mi__chev/);
+    // The white ring is the selection's alone: no hover or focus ring of its own.
+    assert.equal(/\.sh-mi\b[^{,]*:hover[^{]*\{[^}]*box-shadow:\s*(?!none)/.test(menu), false, 'no hover ring of its own');
+    assert.equal(/\.sh-mi\b[^{,]*:focus-visible[^{]*\{[^}]*box-shadow:\s*(?!none)/.test(menu), false, 'no focus ring of its own');
+    assert.match(menu, /\.sh-util\.sh-mi:not\(:disabled\)\.is-sel\s*\{[^}]*box-shadow/);
+    assert.match(css('client/src/ui/styles/components.css'), /\.bl-card\.is-sel::after\s*\{[^}]*box-shadow/, 'a card wears the ring of its selection');
   });
 });
 

@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import * as nodeModule from 'node:module';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const css = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
@@ -159,6 +160,44 @@ test('primitives: plate, art card, chip, key cap, white primary, cycler, dashed 
   assert.match(rule(c, '.bl-cap'), /text-transform:\s*uppercase/, 'the small tracked caps label');
 });
 
+// ------------------------------------------------------ the level track ---
+test('the level track: the next four levels that unlock something, what each brings, and how far along', async () => {
+  const { levelTrack } = await import('../client/src/ui/shell/model.js');
+  const { totalXpFor, LEVEL_MAX } = await import('../shared/progression.js');
+  const fresh = levelTrack(0);
+  assert.equal(fresh.level, 1);
+  assert.equal(fresh.into, 0);
+  assert.equal(fresh.need, 800);
+  assert.deepEqual(
+    fresh.stops.map((s) => [s.level, s.name, s.kind]),
+    [
+      [2, 'Rifleman', 'Title'],
+      [3, 'Sand', 'Camo'],
+      [4, 'Grid', 'Player card'],
+      // Two at once: the one worth chasing leads (as nextUnlock picks), the other is named under it.
+      [5, 'Loadout slot 2', 'and the Operator title'],
+    ],
+  );
+  assert.equal(fresh.fill, 0, 'nothing earned yet');
+  // Halfway through level 1, the fill is halfway to the first stop's place on the road.
+  const half = levelTrack(400);
+  assert.ok(Math.abs(half.fill - half.stops[0].at / 2) < 1e-9, `fill ${half.fill}`);
+  assert.ok(half.stops.every((s, i) => i === 0 || s.at > half.stops[i - 1].at), 'stops go left to right');
+  assert.ok(half.stops.every((s) => s.at > 0 && s.at < 1));
+  // A level with three or more unlocks says how many more there are.
+  const ten = levelTrack(totalXpFor(9));
+  assert.equal(ten.stops[0].level, 10);
+  assert.equal(ten.stops[0].kind, 'and the Tier I badge');
+  // At the top there is nothing left to show.
+  const max = levelTrack(totalXpFor(LEVEL_MAX));
+  assert.equal(max.level, LEVEL_MAX);
+  assert.deepEqual(max.stops, []);
+  assert.equal(max.max, true);
+  // Bad input is level 1, not an error.
+  assert.equal(levelTrack(-5).level, 1);
+  assert.equal(levelTrack(Number.NaN).level, 1);
+});
+
 // ------------------------------------------------------------ the cycler ---
 /** A fake DOM with what the shell controls read (dataset, disabled, focus). */
 async function withControlsDom(run) {
@@ -239,4 +278,186 @@ test('cycler: a count shows − and +, and keys.js leaves Left / Right to it', a
     assert.equal(dom.byClass(c.el, 'bl-cycler__value').textContent, '1');
   });
   assert.match(read('client/src/ui/shell/keys.js'), /OWN_HORIZONTAL = [^;]*\.bl-cycler/);
+});
+
+// --------------------------------------------------------------- the menu ---
+/** The screens import their sheets: under Node those imports are empty modules. */
+const canStubCss = typeof nodeModule.registerHooks === 'function';
+if (canStubCss) {
+  nodeModule.registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      return nextLoad(url, context);
+    },
+  });
+}
+const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+
+/** A fake DOM with what the shell screens read, a frozen clock and the globals they touch. */
+async function withScreenDom(run) {
+  const { createFakeDom } = await import('../client/src/ui/hud/dev/fakeDom.js');
+  const saved = { document: globalThis.document, window: globalThis.window, performance: globalThis.performance, setTimeout: globalThis.setTimeout, location: globalThis.location, Image: globalThis.Image };
+  const dom = createFakeDom();
+  const make = dom.document.createElement;
+  dom.document.createElement = (tag) => {
+    const el = make(tag);
+    el.dataset = {};
+    el.value = '';
+    el.title = '';
+    el.disabled = false;
+    const append = el.append;
+    el.append = (...kids) => append(...kids.map((k) => (typeof k === 'string' ? dom.document.createTextNode(k) : k)));
+    el.replaceChildren = (...kids) => {
+      el.children.length = 0;
+      el.append(...kids);
+    };
+    el.dispatchEvent = () => true;
+    el.contains = (other) => {
+      for (let n = other; n; n = n.parentElement) if (n === el) return true;
+      return false;
+    };
+    return el;
+  };
+  dom.document.createElementNS = (_ns, tag) => dom.document.createElement(tag);
+  globalThis.document = dom.document;
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  globalThis.performance = { now: () => 0 };
+  globalThis.setTimeout = () => 0;
+  globalThis.location = { origin: 'http://localhost:3000', hostname: 'localhost', pathname: '/' };
+  globalThis.Image = class {
+    set src(value) {
+      this._src = value;
+    }
+    get src() {
+      return this._src;
+    }
+  };
+  try {
+    await run(dom);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+}
+const all = (root, cls, out = []) => {
+  if (root.nodeType === 1 && root.classList.contains(cls)) out.push(root);
+  for (const k of root.children || []) all(k, cls, out);
+  return out;
+};
+const GUEST = { kind: 'guest', name: 'Vik', level: 2, xp: 900, into: 100, need: 920, owned: [], equipped: {}, streak: { days: 0, bonusXp: 0 }, supporter: false, loadoutSlots: 1, access: { lean: true, until: 0, guestMatchesLeft: 3, ads: { watched: 0, needed: 5 } },
+  challenges: [
+    { id: 'd1', period: 'daily', label: 'Get 25 kills', progress: 17, target: 25, xp: 600, done: false, endsAt: Date.now() + 3600e3 },
+    { id: 'd2', period: 'daily', label: 'Get 8 headshot kills', progress: 0, target: 8, xp: 700, done: false, endsAt: Date.now() + 3600e3 },
+    { id: 'w1', period: 'weekly', label: 'Get 150 kills', progress: 3, target: 150, xp: 3000, done: false, endsAt: Date.now() + 86400e3 },
+  ] };
+
+async function menuFixture({ profile = GUEST, status = 'open', loadout, config = { google: '', support: '' } } = {}) {
+  const { createMenuScreen } = await import('../client/src/ui/shell/screenMenu.js');
+  const { createEventBus } = await import('../shared/events.js');
+  const events = createEventBus();
+  const opened = [];
+  const ctx = {
+    events,
+    settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) },
+    params: {},
+    net: { getStatus: () => status, getPing: () => 20 },
+    input: { getBindings: () => [] },
+    game: { getProfile: () => profile, getAccountConfig: () => config, getAccountStatus: () => ({ status: 'guest' }), ...(loadout ? { getLoadout: () => loadout } : {}) },
+  };
+  const shell = { sound() {}, toast() {}, openPanel: (p) => opened.push(p), isJoinDismissed: () => false };
+  const screen = createMenuScreen(ctx, shell);
+  screen.show();
+  return { screen, ctx, events, opened };
+}
+
+test('menu: the cards in reading order (PLAY first), then the top bar doors; PLAY starts selected', domOpts, async () => {
+  await withScreenDom(async () => {
+    const { screen, opened } = await menuFixture();
+    const items = all(screen.el, 'sh-mi');
+    assert.deepEqual(items.map((i) => i.dataset.id), ['play', 'private', 'join', 'practice', 'loadout', 'settings', 'controls', 'profile']);
+    assert.ok(items[0].classList.contains('is-sel'), 'PLAY has the ring');
+    assert.equal(items.filter((i) => i.classList.contains('is-sel')).length, 1);
+    // Every card but Join stands on its own art.
+    const art = (id) => all(items.find((i) => i.dataset.id === id), 'bl-card__art')[0]?.dataset.art;
+    assert.equal(art('play'), 'keyart/drydock.webp');
+    assert.equal(art('private'), 'art/lobby.webp');
+    assert.equal(art('practice'), 'keyart/testrange.webp');
+    assert.equal(art('loadout'), 'art/loadout.webp');
+    for (const [id, panel] of [['loadout', 'loadout'], ['settings', 'settings'], ['controls', 'controls'], ['profile', 'profile']]) items.find((i) => i.dataset.id === id).fire('click');
+    assert.deepEqual(opened, ['loadout', 'settings', 'controls', 'profile']);
+  });
+});
+
+test('menu: the Loadout card shows the kit in use, the default before there is one', domOpts, async () => {
+  await withScreenDom(async (dom) => {
+    const plain = await menuFixture();
+    const card = all(plain.screen.el, 'sh-mcard--loadout')[0];
+    assert.equal(dom.textOf(card), 'Assault Loadout KR-7 · P9 · Flashbang');
+    const custom = await menuFixture({ loadout: { primary: 'warden', secondary: 'p9', tactical: 'smoke' } });
+    assert.equal(dom.textOf(all(custom.screen.el, 'sh-mcard--loadout')[0]), 'Marksman Loadout Warden-H · P9 · Smoke Grenade');
+    const odd = await menuFixture({ loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
+    assert.match(dom.textOf(all(odd.screen.el, 'sh-mcard--loadout')[0]), /^Custom Loadout Longbow/);
+  });
+});
+
+test('menu: PLAY says on its card why it waits; the join card is five boxes on one field out of the arrow walk', domOpts, async () => {
+  await withScreenDom(async (dom) => {
+    const { screen } = await menuFixture({ status: 'connecting' });
+    const play = all(screen.el, 'sh-mcard--play')[0];
+    assert.equal(play.disabled, true);
+    assert.equal(all(play, 'sh-mcard__playsub')[0].textContent, 'Rooms open as soon as the server answers.');
+    const online = await menuFixture();
+    assert.equal(all(all(online.screen.el, 'sh-mcard--play')[0], 'sh-mcard__playsub')[0].textContent, 'Join a public match, or start one against bots.');
+    const code = all(online.screen.el, 'sh-menu__code')[0];
+    assert.equal(code.tabIndex, -1, 'Left / Right are its caret: the arrows never walk into it');
+    assert.equal(all(online.screen.el, 'sh-code__box').length, 5);
+    const join = all(online.screen.el, 'sh-mcard__hit')[0];
+    join.fire('click');
+    assert.equal(dom.document.activeElement, code, 'a press on the card puts the focus in the field');
+    code.value = 'k7m';
+    code.fire('input');
+    assert.deepEqual(all(online.screen.el, 'sh-code__box').map((b) => b.textContent), ['K', '7', 'M', '', '']);
+    join.fire('pointerenter');
+    assert.ok(all(online.screen.el, 'sh-mcard--join')[0].classList.contains('is-sel'), 'the card wears its button\'s ring');
+  });
+});
+
+test('menu: today\'s challenges as rows with a ring, the level track with the next unlocks, both gone without a profile', domOpts, async () => {
+  await withScreenDom(async (dom) => {
+    const { screen } = await menuFixture();
+    const rows = all(screen.el, 'sh-task').filter((r) => !r.classList.contains('is-hidden'));
+    assert.equal(rows.length, 2, 'the daily ones only');
+    assert.equal(dom.textOf(rows[0]), '68% Get 25 kills 17 of 25 +600 XP');
+    const track = all(screen.el, 'sh-menu__track')[0];
+    assert.equal(track.classList.contains('is-hidden'), false);
+    assert.equal(all(track, 'sh-track__badge')[0].textContent, '2');
+    assert.equal(all(track, 'sh-track__xp')[0].textContent, '100 / 920 XP');
+    const stops = all(track, 'sh-stop').filter((s) => !s.classList.contains('is-hidden'));
+    assert.deepEqual(stops.map((s) => all(s, 'sh-stop__name')[0].textContent), ['Sand', 'Grid', 'Loadout slot 2', 'Olive Drab']);
+    assert.ok(stops[0].classList.contains('is-next'));
+    const none = await menuFixture({ profile: null });
+    assert.ok(all(none.screen.el, 'sh-menu__track')[0].classList.contains('is-hidden'));
+    assert.ok(all(none.screen.el, 'sh-side__chal')[0].classList.contains('is-hidden'));
+  });
+});
+
+test('menu: Up from the cards reaches the top bar, Down from the top bar comes back to the selected card', domOpts, async () => {
+  await withScreenDom(async (dom) => {
+    const { screen } = await menuFixture();
+    const items = all(screen.el, 'sh-mi');
+    const byId = (id) => items.find((i) => i.dataset.id === id);
+    const up = screen.el.fire('keydown', { key: 'ArrowUp', target: byId('practice') });
+    assert.equal(dom.document.activeElement, byId('settings'));
+    assert.equal(up.defaultPrevented, true);
+    byId('practice').fire('pointerenter');
+    byId('controls').fire('focus');
+    byId('practice').classList.add('is-sel');
+    screen.el.fire('keydown', { key: 'ArrowDown', target: byId('controls') });
+    assert.ok([byId('play'), byId('practice')].includes(dom.document.activeElement), 'back down to a card');
+    const callsign = all(screen.el, 'sh-mid__callsign')[0];
+    callsign.focus();
+    screen.el.fire('keydown', { key: 'ArrowDown', target: callsign });
+    assert.ok(all(screen.el, 'sh-menu__cards')[0].contains(dom.document.activeElement), 'the callsign field is left with Down too');
+    const left = screen.el.fire('keydown', { key: 'ArrowLeft', target: byId('practice') });
+    assert.equal(left.defaultPrevented, false, 'Left / Right are keys.js\'s, along each row');
+  });
 });
