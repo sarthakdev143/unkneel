@@ -5697,6 +5697,16 @@ second frame; and not before every contact sheet the preview opened is complete)
   [--room=CODE] [--n=4] [--seconds=30]`: headless clients that say `hello {v, build}`, join (or
   create) a room and send valid input with consecutive `seq`s; exits non-zero on any protocol
   error.
+- `tools/concealed-kills.mjs` (owner `bots`) — `node tools/concealed-kills.mjs [--maps=…]
+  [--seeds=1,2,3,4] [--minutes=6] [--bots=8] [--see-through] [--list]`: all-bot matches in
+  process; every gun kill judged from the bodies of the tick before: was any of the killer's head,
+  chest or legs in the victim's `sightLine` (unseen), did a bullet's line reach one anyway
+  (concealed: only a sight blocker hid him), could the killer see the victim (blind).
+  `--see-through` gives the bots the old vision (sight blockers ignored) for a comparison.
+- `tools/kill-visibility.mjs` (owner `bots`) — `node tools/kill-visibility.mjs --url=… --map=…
+  [--minutes=8]`: the same question on the real GPU in a live botplay match: at every gun kill
+  the frame is drawn from the victim's eye toward the killer with and without him, and the
+  killer's visible pixels counted; pictures of the kills with the killer hidden.
 - `vite.config.js` (architect) keeps one dependency cache per dev-server port
   (`node_modules/.vite-<VITE_PORT>`): several owners run dev servers side by side, and a shared
   cache would be rewritten under a running server whenever another one discovers a new
