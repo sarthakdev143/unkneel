@@ -108,6 +108,88 @@ test('testrange is deterministic', () => {
   assert.notEqual(computeMapHash(moved), a.hash, 'the hash sees collision changes');
 });
 
+test('sight blockers: one per sight box of every placed prop and per trim marked sight, turned with the prop, never solids', () => {
+  const b = arena('sight');
+  const s0 = b.prop('sign_board', 2, 0, 3, 0);
+  const s1 = b.prop('sign_board', -4, 0, 3, 90);
+  const bush = b.prop('bush', 5, 0, -5, 37);
+  const awning = b.prop('awning', 0, 2.8, -9.9, 180);
+  const trim = b.trim([1, 1, 1], [2, 2, 1.1], 'fabric', { sight: true });
+  b.trim([3, 1, 1], [4, 2, 1.1], 'fabric');
+  const map = b.finish(LOOSE);
+  const plain = arena('sight').finish(LOOSE);
+  assert.equal(map.solids.length, plain.solids.length + 2, 'the two trims are the only new solids: no blocker is a solid');
+  assert.equal(map.sightBlockers.length, 1 + 2 + 1 + PROPS.awning.sight.length, 'the sight trim, two signs, the bush and the awning');
+  const of = (prop) => map.sightBlockers.filter((s) => s.prop === prop);
+  // The trim's own box, first (authored before the props), pointing at its solid.
+  assert.deepEqual(map.sightBlockers[0], { min: [1, 1, 1], max: [2, 2, 1.1], prop: -1, solid: trim });
+  assert.equal(map.solids[trim].kind, 'trim');
+  // A sign facing -Z: its panel runs along X; a quarter turn later it runs along Z.
+  const [p0] = of(s0);
+  assert.deepEqual([p0.min, p0.max], [[1.1, 1.5, 2.942], [2.9, 2.4, 2.968]]);
+  const [p1] = of(s1);
+  assert.deepEqual([p1.min, p1.max], [[-4.058, 1.5, 2.1], [-4.032, 2.4, 3.9]]);
+  // A bush at any yaw keeps its centred square box.
+  const [k] = of(bush);
+  assert.deepEqual([k.min, k.max], [[4.62, 0.05, -5.38], [5.38, 0.78, -4.62]]);
+  // An awning on a south-facing wall (yaw 180) reaches toward +Z, down from its rail.
+  const cloth = of(awning);
+  assert.equal(cloth.length, PROPS.awning.sight.length);
+  for (const c of cloth) {
+    assert.ok(c.min[2] >= -9.9 - 1e-9 && c.max[2] <= -9.9 + 1.4, `the awning reaches into the room: ${c.min} .. ${c.max}`);
+    assert.ok(c.max[1] <= 2.8 + 1e-9 && c.min[1] >= 2.8 - 0.7 - 1e-9, 'and hangs below its rail');
+  }
+  // Blockers are not collision: the hash does not see them.
+  const bare = { ...map, sightBlockers: [] };
+  assert.equal(computeMapHash(bare), map.hash);
+  assert.deepEqual(validateMap(map, { ...LOOSE }), []);
+});
+
+test('sight blockers: a quarter-turn-only sight prop refuses other yaws, mirroring and stretching carry blockers along', () => {
+  assert.throws(() => arena().prop('sign_board', 0, 0, 0, 30), /90 degree/);
+  assert.equal(PROPS.sign_board.anyYaw, false, 'a sign panel turns in quarter turns only');
+  const b = arena('mirrored');
+  b.mirror('point', (mb) => {
+    mb.prop('sign_board', 3, 0, 4, 0);
+    mb.trim([5, 1, 5], [6, 2, 5.2], 'fabric', { sight: true });
+  });
+  const map = b.finish(LOOSE);
+  assert.equal(map.sightBlockers.length, 4);
+  const signs = map.sightBlockers.filter((s) => s.prop >= 0);
+  assert.deepEqual([signs[1].min, signs[1].max], [[-3.9, 1.5, -3.968], [-2.1, 2.4, -3.942]], 'the mirrored sign faces the other way');
+  const trims = map.sightBlockers.filter((s) => s.solid >= 0);
+  assert.deepEqual([trims[1].min, trims[1].max], [[-6, 1, -5.2], [-5, 2, -5]]);
+  for (const t of trims) assert.deepEqual([t.min, t.max], [map.solids[t.solid].min, map.solids[t.solid].max], 'a trim blocker is its trim');
+  // stretch(): the blocker moves with its trim.
+  const s = new MapBuilder({ id: 'stretched', name: 'S' });
+  s.stretch({ x: [[2, 3]] });
+  s.bounds([-10, -0.5, -10], [10, 8, 10]);
+  s.ground('concrete');
+  s.seal();
+  s.trim([4, 1, 0], [5, 2, 0.2], 'fabric', { sight: true });
+  const st = s.finish(LOOSE);
+  assert.deepEqual(st.sightBlockers[0].min, st.solids[st.sightBlockers[0].solid].min);
+  assert.equal(st.sightBlockers[0].min[0], 7, 'beyond the seam, moved by the gap');
+});
+
+test('validateMap checks sight blockers: well formed, and on their prop or their trim', () => {
+  const b = arena('badsight');
+  b.prop('bush', 2, 0, 2, 0);
+  b.trim([1, 1, 1], [2, 2, 1.1], 'fabric', { sight: true });
+  const map = b.finish(LOOSE);
+  assert.deepEqual(validateMap(map, LOOSE), []);
+  const broken = (fn) => {
+    const m = structuredClone(map);
+    fn(m);
+    return validateMap(m, LOOSE).join('\n');
+  };
+  assert.match(broken((m) => (m.sightBlockers[1].max[1] = m.sightBlockers[1].min[1])), /sight blocker 1: degenerate/);
+  assert.match(broken((m) => (m.sightBlockers[1].prop = 99)), /sight blocker 1: no prop 99/);
+  assert.match(broken((m) => (m.sightBlockers[1].min[0] += 6) && (m.sightBlockers[1].max[0] += 6)), /sight blocker 1: off its prop/);
+  assert.match(broken((m) => (m.sightBlockers[0].max[2] += 0.5)), /sight blocker 0: not on its trim/);
+  assert.match(broken((m) => (m.sightBlockers[0].solid = 0)), /sight blocker 0: not on its trim/);
+});
+
 test('every testrange spawn stands on something inside the bounds', () => {
   const map = buildTestrange();
   const blockers = map.solids.filter((s) => !(s.flags & SOLID.PLAYER_PASS));
@@ -305,7 +387,8 @@ test('prop(), decal(), light(), spawn(), zone() and friends', () => {
   const b = arena();
   const i0 = b.prop('container_20', 0, 0, 5, 90, { variant: 'green' });
   const i1 = b.prop('traffic_cone', 3, 0, 3, 33);
-  const i2 = b.prop('sign_board', -3, 0, 3, 45, { text: 'DEPOT 4' });
+  // A sign board's panel blocks sight, so it turns in quarter turns (the cone shows any yaw).
+  const i2 = b.prop('sign_board', -3, 0, 3, 90, { text: 'DEPOT 4' });
   const i3 = b.prop('burning_barrel', 5, 0, -5);
   b.prop('burning_barrel', 6, 0, -5, 0, { light: false });
   assert.deepEqual([i0, i1, i2, i3], [0, 1, 2, 3]);

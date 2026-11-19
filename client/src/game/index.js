@@ -232,6 +232,8 @@ export function createGame() {
     }
     if (!found) return null;
     if (ctx.world.raycast(view.x, view.y, view.z, aim.x, aim.y, aim.z, best, RAY.BULLET, rayHit) && rayHit.t < best) return null;
+    // Behind a bush, a sign panel or an awning: drawn, so hidden, though a bullet would get there.
+    if (ctx.world.sightBlocked(view.x, view.y, view.z, view.x + aim.x * best, view.y + aim.y * best, view.z + aim.z * best)) return null;
     if (segmentBlockedBySmoke(view.x, view.y, view.z, view.x + aim.x * best, view.y + aim.y * best, view.z + aim.z * best, g.smokes, now())) return null;
     crosshairOut.id = found.id;
     crosshairOut.enemy = found.enemy;

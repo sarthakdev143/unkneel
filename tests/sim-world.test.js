@@ -353,6 +353,86 @@ test('lineOfSight agrees with the brute-force reference on 6k random segments', 
   assert.ok(clear > 500 && blocked > 2000, `${clear} clear, ${blocked} blocked`);
 });
 
+// -------------------------------------------------------- sight blockers ----
+test('sightLine: a sight blocker stops the eye and nothing else; lineOfSight, bullets and bodies are unchanged', { skip }, () => {
+  const world = arena((b) => {
+    // A bush on the line x = 0 (its dense core, about 0.05 .. 0.8 m), a cloth screen at x = 6, a wall at x = 12.
+    b.prop('bush', 0, 0, 0, 30);
+    b.trim([6, 0.9, -1], [6.05, 2.2, 1], 'fabric', { sight: true });
+    b.box([12, 0, -1], [12.3, 3, 1], 'concrete');
+  });
+  assert.equal(world.sightBlockers.length, 2, 'one blocker for the bush, one for the screen');
+  // Through the bush core: the eye is stopped, a bullet and a body are not.
+  assert.equal(world.sightLine(-3, 0.4, 0, 3, 0.4, 0), false, 'the bush hides what is behind it');
+  assert.equal(world.sightBlocked(-3, 0.4, 0, 3, 0.4, 0), true);
+  assert.equal(world.lineOfSight(-3, 0.4, 0, 3, 0.4, 0), true, 'lineOfSight (the bullet mask) still passes the bush');
+  const hit = createRayHit();
+  assert.equal(world.raycast(-3, 0.4, 0, 1, 0, 0, 6, RAY.ALL, hit), false, 'no solid there at all, whatever the mask');
+  const trace = world.traceBullet(-3, 0.4, 0, 1, 0, 0, 6, 0, createBulletTrace());
+  assert.equal(trace.count, 0, 'a bullet flies through');
+  const mv = createMoveResult();
+  world.moveBox(-2, 0, 0, HW, H, 4, 0, 0, 0, mv);
+  assert.equal(mv.hitX, false, 'and so does a body');
+  // Over the bush, and under or over the screen: clear.
+  assert.equal(world.sightLine(-3, 1.3, 0, 3, 1.3, 0), true, 'over the bush');
+  assert.equal(world.sightLine(3, 0.5, 0, 9, 0.5, 0), true, 'under the screen');
+  assert.equal(world.sightLine(3, 1.5, 0, 9, 1.5, 0), false, 'through the screen');
+  assert.equal(world.lineOfSight(3, 1.5, 0, 9, 1.5, 0), true);
+  // The world still blocks: sightLine is lineOfSight AND no sight blocker.
+  assert.equal(world.sightLine(9, 1.5, 0, 15, 1.5, 0), false, 'the wall');
+  assert.equal(world.sightBlocked(9, 1.5, 0, 15, 1.5, 0), false, 'which is no sight blocker');
+  // The open segment, as lineOfSight: ending on a face is clear, starting or ending inside is not.
+  assert.equal(world.sightLine(3, 1.5, 0, 6, 1.5, 0), true, 'ends on the screen face');
+  assert.equal(world.sightLine(6.05, 1.5, 0, 9, 1.5, 0), true, 'starts on its far face');
+  assert.equal(world.sightLine(6.02, 1.5, 0, 9, 1.5, 0), false, 'an eye inside a blocker sees nothing');
+  assert.equal(world.sightLine(3, 1.5, 0, 6.02, 1.5, 0), false, 'nor is a point inside one seen');
+  assert.equal(world.sightLine(-2, 0.4, 0, -2, 0.4, 0), true, 'degenerate segment');
+  // A map without blockers: sightLine is exactly lineOfSight.
+  const bare = arena((b) => b.box([4, 0, -1], [4.2, 3, 1], 'concrete'));
+  assert.equal(bare.sightBlockers.length, 0);
+  assert.equal(bare.sightLine(0, 1, 0, 3, 1, 0), true);
+  assert.equal(bare.sightLine(0, 1, 0, 6, 1, 0), false);
+});
+
+test('sightLine agrees with the brute-force reference (solids and blockers) on 6k random segments of sandhaven', { skip }, async () => {
+  const map = await loadMap('sandhaven');
+  const world = createWorld(map);
+  assert.ok(map.sightBlockers.length > 50, `sandhaven has its bushes, awnings and washing (${map.sightBlockers.length})`);
+  const rng = mulberry32(4711);
+  let clear = 0;
+  let blocked = 0;
+  let byBlocker = 0;
+  for (let n = 0; n < 6000; n++) {
+    // Most segments run near a blocker, at the heights people stand and look.
+    const s = map.sightBlockers[n % map.sightBlockers.length];
+    const c = [(s.min[0] + s.max[0]) / 2, (s.min[1] + s.max[1]) / 2, (s.min[2] + s.max[2]) / 2];
+    const a = [c[0] + (rng() - 0.5) * 16, c[1] + (rng() - 0.5) * 3, c[2] + (rng() - 0.5) * 16];
+    const b = [2 * c[0] - a[0] + (rng() - 0.5) * 2, 2 * c[1] - a[1] + (rng() - 0.5) * 2, 2 * c[2] - a[2] + (rng() - 0.5) * 2];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len, (b[2] - a[2]) / len];
+    let expected = true;
+    let viaBlocker = false;
+    let marginal = false;
+    const visit = (box, isBlocker) => {
+      const h = slab(box, a, d);
+      if (!h) return;
+      if (Math.abs(h.rawIn - len) < 1e-9 || Math.abs(h.tOut) < 1e-9) marginal = true;
+      else if (h.rawIn < len) {
+        expected = false;
+        if (isBlocker) viaBlocker = true;
+      }
+    };
+    for (const solid of map.solids) if (!(solid.flags & RAY.BULLET)) visit(solid, false);
+    for (const blocker of map.sightBlockers) visit(blocker, true);
+    if (marginal) continue;
+    assert.equal(world.sightLine(a[0], a[1], a[2], b[0], b[1], b[2]), expected, `segment ${n} ${a} -> ${b}`);
+    if (expected) clear++;
+    else blocked++;
+    if (viaBlocker) byBlocker++;
+  }
+  assert.ok(clear > 300 && blocked > 1000 && byBlocker > 500, `${clear} clear, ${blocked} blocked, ${byBlocker} by a blocker`);
+});
+
 // -------------------------------------------------------------- bullets ----
 test('traceBullet: entry and exit distances give the true path length at any angle', { skip }, () => {
   // A 0.1 m wood wall (x 4.95 .. 5.05), 4 m high.

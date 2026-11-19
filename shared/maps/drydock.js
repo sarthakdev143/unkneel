@@ -560,7 +560,8 @@ function warehouseHalf(b, m) {
     b.trim([x - 0.07, 1.1, WZ0 - 0.14], [x + 0.07, 6.75, WZ0], 'metal_plate', { tint: 1 });
     b.trim([x - 0.13, 6.5, WZ0 - 0.2], [x + 0.13, 6.74, WZ0 - 0.051], 'metal_plate', { tint: 1 });
   }
-  b.trim([-WX - 1.05, 2.92, 26.5], [-WX, 3.04, 29.5], 'metal_corrugated', { tint: 0 });
+  // The door canopy hides whoever stands under it from the stacks: a sight blocker, not a ledge.
+  b.trim([-WX - 1.05, 2.92, 26.5], [-WX, 3.04, 29.5], 'metal_corrugated', { tint: 0, sight: true });
   put(b, [['bollard', -17.35, WZ0 - 0.45], ['bollard', -12.65, WZ0 - 0.45], ['bollard', -2.35, WZ0 - 0.45]]);
   b.cable([-26.4, 6.4, 12.2], [-21, 7.0, WZ0 - 0.1], { sag: 0.7 });
   b.cable([-26.4, 6.4, 12.2], [-30, 6.4, -2.6], { sag: 1.1 });

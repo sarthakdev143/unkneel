@@ -1,6 +1,7 @@
 // What one bot knows about the people around it: who it can see (a field of
 // view cone, then the match's own line-of-sight test, which also stops at
-// smoke), who it has noticed, where it last saw each enemy, and what it has
+// smoke and at what hides without stopping bullets: bushes, cloth, sign
+// panels), who it has noticed, where it last saw each enemy, and what it has
 // heard. Seeing is not noticing: awareness of a figure in view builds up over
 // a reaction time (longer for a small, still figure in the corner of the eye,
 // shorter for one that is firing) and fades again when the figure is out of
@@ -74,6 +75,8 @@ export class Senses {
     /** BotMatchApi.canSee(me, focusId) of this tick, when update() had to ask for it (else -1): fight() need not ask twice. */
     this.focusSeen = -1;
     this.focusId = 0;
+    /** BotMatchApi.sightMask(me, focusId) of this tick, valid with focusSeen: what of the enemy being fought shows. */
+    this.focusMask = 0;
   }
 
   /** Forget everything (a new life starts with a clean slate). */
@@ -162,8 +165,13 @@ export class Senses {
         // The view is a cone, not a slab: steep angles up or down fall outside it too.
         const steep = Math.abs(Math.atan2(dy, flat + 1e-3) - pitch) > 0.95;
         if ((cosAng >= skill.fovCos && !steep) || flat < TOUCH_RANGE) {
-          sees = api.canSee(id, pid);
-          if (pid === focusId) this.focusSeen = sees ? 1 : 0;
+          if (pid === focusId) {
+            // The enemy being fought: which parts show, for the aim (fight.js aims only at those).
+            const mask = api.sightMask(id, pid);
+            sees = mask !== 0;
+            this.focusSeen = sees ? 1 : 0;
+            this.focusMask = mask;
+          } else sees = api.canSee(id, pid);
         }
       }
       this.visible[pid] = sees ? 1 : 0;

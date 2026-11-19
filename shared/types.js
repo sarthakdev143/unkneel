@@ -219,8 +219,9 @@
  * @property {boolean} penetrable    true: at least one box has a finite pen cost
  * @property {number} pen            default fixed penetration cost of its boxes (Infinity = impenetrable)
  * @property {PropBox[]} boxes       empty when collide is false
+ * @property {Array<{min:Vec3Tuple, max:Vec3Tuple}>} sight  drawn parts no box covers that cannot be seen through (foliage, cloth, a sign panel): each becomes a SightBlocker; empty for most props
  * @property {string[]} variants     visual variants; ['default'] when there is only one
- * @property {boolean} anyYaw        true: may be placed at any yaw (only non-colliding props)
+ * @property {boolean} anyYaw        true: may be placed at any yaw (only non-colliding props; their sight boxes are centred squares and do not turn)
  * @property {string|null} emitter   looping audio emitter id: 'generator'|'ac'|'fire'|null
  * @property {{offset:Vec3Tuple, color:number, intensity:number, range:number, flicker:number}|null} light  auto-added LightDef
  * @property {boolean} sway          has wind-animated parts
@@ -240,6 +241,17 @@
  * @property {number} pen            -1: cost derived from surface and path length; >= 0: fixed cost (Infinity = never)
  * @property {SolidKind} kind
  * @property {number} prop           index into MapDef.props for kind 'prop', else -1
+ */
+/**
+ * Axis-aligned box that stops the eye and nothing else: a bush, cloth, a sign panel, a canopy
+ * (MapBuilder.finish: one per PropDef.sight box of each placed prop, and one per trim marked
+ * `sight`). Never a solid: bullets, bodies, grenades and the camera pass it. Bots and spawns see
+ * with CollisionWorld.sightLine; the client's crosshair target stops at it too.
+ * @typedef {Object} SightBlocker
+ * @property {Vec3Tuple} min
+ * @property {Vec3Tuple} max
+ * @property {number} prop   index into MapDef.props of the prop that draws it, or -1
+ * @property {number} solid  index into MapDef.solids of the trim that draws it, or -1
  */
 /**
  * @typedef {Object} PropInstance
@@ -373,6 +385,7 @@
  * @property {{min:Vec3Tuple, max:Vec3Tuple}} bounds  playable volume
  * @property {Solid[]} solids               authored solids first, then prop solids
  * @property {number} worldSolidCount       solids[0 .. worldSolidCount-1] are authored
+ * @property {SightBlocker[]} sightBlockers what hides without stopping anything (marked trims first, then props); not in the hash
  * @property {PropInstance[]} props
  * @property {Decal[]} decals
  * @property {LightDef[]} lights            at most MAP_MAX_LIGHTS
@@ -1200,9 +1213,10 @@
  * @property {(id: number) => PlayerState} self   the bot's OWN full state, read-only
  * @property {() => BotPlayerView[]} players
  * @property {(idA: number, idB: number) => boolean} isEnemy
- * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} lineOfSight   world and smoke
+ * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} lineOfSight   what an eye sees: world.sightLine (solids and sight blockers) and no smoke
  * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} smokeBlocked  segmentBlockedBySmoke (shared/ballistics.js) with the live clouds
- * @property {(fromId: number, toId: number) => boolean} canSee   eye to head or chest, no FOV test
+ * @property {(fromId: number, toId: number) => boolean} canSee   eye to head, chest or legs has lineOfSight; no FOV test
+ * @property {(fromId: number, toId: number) => number} sightMask  which of them: a bit 1 << ZONE.* per zone centre (HEAD, TORSO, LIMB) in lineOfSight; 0 = unseen
  * @property {(id: number) => HeardSound[]} heard   drained on call
  * @property {() => Array<{id:number, kind:number, x:number, y:number, z:number, vx:number, vy:number, vz:number, owner:number, team:number, fuseLeft:number}>} projectiles
  * @property {() => SmokeState[]} smokes

@@ -12,6 +12,9 @@ import { PHASE, TEAM, PREROUND_MS, SPAWN_PROTECTION, TICK_MS } from '../shared/c
 import { EQUIPMENT } from '../shared/weapons.js';
 import { mulberry32 } from '../shared/math.js';
 import { headHeight } from '../shared/pose.js';
+import { MapBuilder } from '../shared/maps/builder.js';
+import { botLoadout } from '../shared/loadouts.js';
+import { Match } from '../server/match.js';
 
 before(async () => {
   await initMaps({ build: true });
@@ -39,13 +42,17 @@ function put(p, x, y, z, yaw = 0) {
   Object.assign(p.state, { x, y, z, yaw, vx: 0, vy: 0, vz: 0, alive: true, crouchT: 0 });
 }
 
-/** Can a living enemy of `player` see this spawn (head or chest), independently of spawns.js? */
+/**
+ * Can a living enemy of `player` see this spawn (head or chest), independently of spawns.js?
+ * Seeing is the eye's line (CONTRACT 5.1 sightLine): what a bullet would cross, and the sight
+ * blockers on top (a bush, a sign panel, an awning).
+ */
 function seen(match, player, sp) {
   for (const o of match.players.values()) {
     if (o === player || !o.hasEntity || !o.state.alive || !match.mode.isEnemy(player.state, o.state)) continue;
     const ey = o.state.y + headHeight(o.state.crouchT);
-    if (match.world.lineOfSight(o.state.x, ey, o.state.z, sp.x, sp.y + 1.62, sp.z)) return true;
-    if (match.world.lineOfSight(o.state.x, ey, o.state.z, sp.x, sp.y + 1.2, sp.z)) return true;
+    if (match.world.sightLine(o.state.x, ey, o.state.z, sp.x, sp.y + 1.62, sp.z)) return true;
+    if (match.world.sightLine(o.state.x, ey, o.state.z, sp.x, sp.y + 1.2, sp.z)) return true;
   }
   return false;
 }
@@ -155,6 +162,44 @@ test('never next to an enemy, and out of sight whenever the map allows it', need
   }
   assert.ok(farAvailable > 200 && cleanAvailable > 50, `the scenarios were meaningful (${farAvailable} with a far spawn, ${cleanAvailable} with an unseen one)`);
   assert.equal(cleanPicked, cleanAvailable);
+});
+
+test('a spawn an enemy could only see through a sight blocker counts as unseen: it beats a nearer-to-nothing open one', needsWorld, () => {
+  // A yard: the enemy at the origin; alpha spawn A 15 m east behind a cloth screen (a trim marked
+  // sight, 0.9 to 2.2 m up, which a bullet passes), alpha spawn B 30 m west in the open.
+  const b = new MapBuilder({ id: 'spawnscreen', name: 'Spawn Screen' });
+  b.bounds([-40, -1, -20], [40, 10, 20]);
+  b.ground('concrete');
+  b.perimeter({ height: 5, surface: 'concrete' });
+  b.spawn('alpha', 15, 0, 0, 90);
+  b.spawn('alpha', -30, 0, 0, -90);
+  b.spawn('bravo', 0, 0, 12, 0);
+  b.spawn('ffa', 0, 0, -15, 0);
+  b.trim([7.45, 0.9, -1], [7.55, 2.2, 1], 'fabric', { sight: true });
+  const mapDef = b.finish({ minTeamSpawns: 1, minFfaSpawns: 1 });
+  const [A, B] = mapDef.spawns.alpha;
+  const settings = { mapId: mapDef.id, mode: 'tdm', scoreLimit: 100, timeLimit: 600, botCount: 0, botDifficulty: 'regular', public: false };
+  let time = 1000;
+  const match = new Match(null, { mapDef, settings, seed: 7, startTime: time, bots: null });
+  const me = match.addPlayer({ id: 1, name: 'Me', team: TEAM.ALPHA, isBot: true, loadout: botLoadout(1), conn: null, loaded: true });
+  const enemy = match.addPlayer({ id: 2, name: 'Them', team: TEAM.BRAVO, isBot: true, loadout: botLoadout(2), conn: null, loaded: true });
+  for (let guard = 0; match.phase !== PHASE.LIVE && guard < 4000; guard++) match.step((time += TICK_MS));
+  assert.equal(match.phase, PHASE.LIVE);
+  // Looking east, at the screen and A beyond it.
+  put(enemy, 0, 0, 0, -Math.PI / 2);
+  const eyeY = headHeight(0);
+  assert.equal(match.world.lineOfSight(0, eyeY, 0, A.x, 1.62, A.z), true, 'a bullet would reach A');
+  assert.equal(seen(match, me, A), false, 'but the screen hides it');
+  assert.equal(seen(match, me, B), true);
+  for (let i = 0; i < 20; i++) {
+    fresh(match, me);
+    assert.equal(pickSpawn(match, me), A, `pick ${i}: the screened spawn, though B is farther from the enemy`);
+  }
+  // Take the screen's blocker away and the farther spawn wins again: the screen is what decided it.
+  match.world.sightBlocked = () => false;
+  fresh(match, me);
+  assert.equal(pickSpawn(match, me), B);
+  match.dispose();
 });
 
 test('TDM keeps to the team side while it is safe and leaves it when it is camped', needsWorld, () => {

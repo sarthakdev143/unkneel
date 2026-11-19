@@ -10,7 +10,7 @@
 import { SOLID, DECAL_KINDS } from '../constants.js';
 import { DEG2RAD, wrapAngle, hash2 } from '../math.js';
 import { isSurfaceId, resolveTint, surfaceIndex } from '../materials.js';
-import { PROPS, propWorldBoxes, yawToQuarter } from '../props.js';
+import { PROPS, propWorldBoxes, propSightBoxes, yawToQuarter } from '../props.js';
 import { buildWall, buildRoom, buildBuilding, buildSteps, r3 } from './shapes.js';
 import { validateMap, computeMapHash, SOLID_KINDS } from './validate.js';
 
@@ -149,6 +149,8 @@ export class MapBuilder {
     this._cables = [];
     /** Visual cylinders (wheels, tanks). Not collision; the client meshes them. */
     this._rounds = [];
+    /** Indices into _solids of the trims that also stop the eye (trim(..., {sight: true})). */
+    this._sightTrims = [];
     this._cinematic = [];
     this._bounds = null;
     this._minimap = null;
@@ -353,9 +355,17 @@ export class MapBuilder {
     return this.box(min, max, 'concrete', { flags: SOLID.NO_RENDER | SOLID.BULLET_PASS | SOLID.NO_DECAL | SOLID.CLIP, kind: 'barrier' });
   }
 
-  /** Decorative detail: drawn, but neither players nor bullets collide with it. */
+  /**
+   * Decorative detail: drawn, but neither players nor bullets collide with it.
+   * `sight: true` for a trim a player cannot see through (a canopy, a sheet, a load under a
+   * tarp): finish() then adds a sight blocker of the same box (MapDef.sightBlockers), which
+   * stops the eye of a bot and nothing else.
+   * @param {{tint?: number, sight?: boolean}} [opts]
+   */
   trim(min, max, surface, opts = {}) {
-    return this.box(min, max, surface, { ...opts, flags: SOLID.PLAYER_PASS | SOLID.BULLET_PASS, kind: 'trim' });
+    const i = this.box(min, max, surface, { ...opts, flags: SOLID.PLAYER_PASS | SOLID.BULLET_PASS, kind: 'trim' });
+    if (opts.sight) this._sightTrims.push(i);
+    return i;
   }
 
   /**
@@ -802,8 +812,10 @@ export class MapBuilder {
   /**
    * Validate and return the MapDef. Prop collision boxes are appended to
    * `solids` (flags PROP | NO_RENDER, plus BULLET_PASS for bulletPass props and
-   * NO_DECAL unless the box promises `decals`; kind 'prop'). Throws an Error
-   * listing every problem when the map is invalid.
+   * NO_DECAL unless the box promises `decals`; kind 'prop'). `sightBlockers`
+   * gets one box per trim marked `sight` and per sight box of each placed prop
+   * (PropDef.sight); they are not solids and not part of the hash. Throws an
+   * Error listing every problem when the map is invalid.
    * @param {{minTeamSpawns?: number, minFfaSpawns?: number, sealed?: boolean}} [opts] see validateMap
    * @returns {MapDef}
    */
@@ -838,6 +850,19 @@ export class MapBuilder {
         });
       }
     });
+    // Sight blockers: from the same trims and the same prop placements the client draws, so the
+    // two can never drift apart. Never solids: nothing but an eye stops at them.
+    /** @type {import('../types.js').SightBlocker[]} */
+    const sightBlockers = [];
+    for (const i of this._sightTrims) {
+      const s = solids[i];
+      sightBlockers.push({ min: s.min.slice(), max: s.max.slice(), prop: -1, solid: i });
+    }
+    this._props.forEach((p, i) => {
+      const def = PROPS[p.type];
+      if (def.sight.length === 0) return;
+      for (const sb of propSightBoxes(def, p.x, p.y, p.z, p.yaw)) sightBlockers.push({ min: sb.min.map(r3), max: sb.max.map(r3), prop: i, solid: -1 });
+    });
     const lighting = { ...this._lighting, sunDir: normalize3(this._lighting.sunDir) };
     const wl = Math.sqrt(lighting.windDir[0] * lighting.windDir[0] + lighting.windDir[1] * lighting.windDir[1]) || 1;
     lighting.windDir = [lighting.windDir[0] / wl, lighting.windDir[1] / wl];
@@ -861,6 +886,7 @@ export class MapBuilder {
       bounds: { min: b.min.slice(), max: b.max.slice() },
       solids,
       worldSolidCount,
+      sightBlockers,
       props: this._props,
       decals: this._decals,
       lights: this._lights,

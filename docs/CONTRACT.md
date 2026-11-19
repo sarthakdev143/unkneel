@@ -103,7 +103,7 @@ trust any client-supplied position / health / ammo, import client code.
 
 **bots** — Navigation grid + path-finding built from the `CollisionWorld`, perception, aiming,
 tactics; produces `InputCmd` fields each tick. MUST NOT: read or write match internals outside
-`BotMatchApi`, teleport, modify any `PlayerState`, see through walls or smoke, block the tick for
+`BotMatchApi`, teleport, modify any `PlayerState`, see through walls, smoke or sight blockers, block the tick for
 more than 0.3 ms per bot on average (path-finding is time-sliced).
 
 **netplay** — `net`: the WebSocket, hello / welcome, ping / pong clock sync, send / receive queue.
@@ -587,8 +587,9 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} penetrable    true: at least one box has a finite pen cost
  * @property {number} pen            default fixed penetration cost of its boxes (Infinity = impenetrable)
  * @property {PropBox[]} boxes       empty when collide is false
+ * @property {Array<{min:Vec3Tuple, max:Vec3Tuple}>} sight  drawn parts no box covers that cannot be seen through (foliage, cloth, a sign panel): each becomes a SightBlocker; empty for most props
  * @property {string[]} variants     visual variants; ['default'] when there is only one
- * @property {boolean} anyYaw        true: may be placed at any yaw (only non-colliding props)
+ * @property {boolean} anyYaw        true: may be placed at any yaw (only non-colliding props; their sight boxes are centred squares and do not turn)
  * @property {string|null} emitter   looping audio emitter id: 'generator'|'ac'|'fire'|null
  * @property {{offset:Vec3Tuple, color:number, intensity:number, range:number, flicker:number}|null} light  auto-added LightDef
  * @property {boolean} sway          has wind-animated parts
@@ -608,6 +609,17 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} pen            -1: cost derived from surface and path length; >= 0: fixed cost (Infinity = never)
  * @property {SolidKind} kind
  * @property {number} prop           index into MapDef.props for kind 'prop', else -1
+ */
+/**
+ * Axis-aligned box that stops the eye and nothing else: a bush, cloth, a sign panel, a canopy
+ * (MapBuilder.finish: one per PropDef.sight box of each placed prop, and one per trim marked
+ * `sight`). Never a solid: bullets, bodies, grenades and the camera pass it. Bots and spawns see
+ * with CollisionWorld.sightLine; the client's crosshair target stops at it too.
+ * @typedef {Object} SightBlocker
+ * @property {Vec3Tuple} min
+ * @property {Vec3Tuple} max
+ * @property {number} prop   index into MapDef.props of the prop that draws it, or -1
+ * @property {number} solid  index into MapDef.solids of the trim that draws it, or -1
  */
 /**
  * @typedef {Object} PropInstance
@@ -741,6 +753,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {{min:Vec3Tuple, max:Vec3Tuple}} bounds  playable volume
  * @property {Solid[]} solids               authored solids first, then prop solids
  * @property {number} worldSolidCount       solids[0 .. worldSolidCount-1] are authored
+ * @property {SightBlocker[]} sightBlockers what hides without stopping anything (marked trims first, then props); not in the hash
  * @property {PropInstance[]} props
  * @property {Decal[]} decals
  * @property {LightDef[]} lights            at most MAP_MAX_LIGHTS
@@ -1568,9 +1581,10 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {(id: number) => PlayerState} self   the bot's OWN full state, read-only
  * @property {() => BotPlayerView[]} players
  * @property {(idA: number, idB: number) => boolean} isEnemy
- * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} lineOfSight   world and smoke
+ * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} lineOfSight   what an eye sees: world.sightLine (solids and sight blockers) and no smoke
  * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} smokeBlocked  segmentBlockedBySmoke (shared/ballistics.js) with the live clouds
- * @property {(fromId: number, toId: number) => boolean} canSee   eye to head or chest, no FOV test
+ * @property {(fromId: number, toId: number) => boolean} canSee   eye to head, chest or legs has lineOfSight; no FOV test
+ * @property {(fromId: number, toId: number) => number} sightMask  which of them: a bit 1 << ZONE.* per zone centre (HEAD, TORSO, LIMB) in lineOfSight; 0 = unseen
  * @property {(id: number) => HeardSound[]} heard   drained on call
  * @property {() => Array<{id:number, kind:number, x:number, y:number, z:number, vx:number, vy:number, vz:number, owner:number, team:number, fuseLeft:number}>} projectiles
  * @property {() => SmokeState[]} smokes
@@ -2059,6 +2073,9 @@ export class CollisionWorld {
   raycast(ox, oy, oz, dx, dy, dz, maxDist, mask, out: RayHit) -> boolean
   traceBullet(ox, oy, oz, dx, dy, dz, maxDist, penPower, out: BulletTrace) -> BulletTrace
   lineOfSight(ax, ay, az, bx, by, bz, mask = RAY.BULLET) -> boolean
+  sightBlockers;                      // mapDef.sightBlockers (an empty list when the map has none)
+  sightBlocked(ax, ay, az, bx, by, bz) -> boolean   // the open segment crosses a sight blocker
+  sightLine(ax, ay, az, bx, by, bz) -> boolean      // what an eye sees: lineOfSight(RAY.BULLET) && !sightBlocked
   groundAt(x, y, z, maxDrop, out: RayHit, mask = RAY.PLAYER) -> boolean
   isCovered(x, y, z, maxDist = 30) -> boolean
 }
@@ -2113,6 +2130,15 @@ Semantics:
   entry `t`. `penPower <= 0` never penetrates.
 - **`traceDamageMul(trace, t)`**: the `mul` of the last impact with `impact.t <= t`, or 1.
 - **`lineOfSight`**: true when no solid (per mask) intersects the open segment.
+- **Sight blockers** (`MapDef.sightBlockers`, 5.6): boxes that stop the eye and nothing else —
+  foliage, cloth, sign panels, canopies: drawn, so they hide what is behind them, but bullets,
+  bodies, grenades, the camera, AO and audio pass them. They sit in a grid of their own; no other
+  query and nothing in the simulation reads them, so they change neither the hash nor any tick.
+  **`sightBlocked`** is true when the open segment crosses one (the same rule as `lineOfSight`:
+  ending on a face is clear, starting or ending inside one is not, so an eye inside a bush sees
+  nothing). **`sightLine`** = `lineOfSight(…, RAY.BULLET) && !sightBlocked(…)`: bot vision and
+  aim (`BotMatchApi.lineOfSight`, `canSee`, `sightMask`, 6.6), spawn exposure (6.1) and the
+  client's crosshair target (9.3) see with it. Bullets, frags and flashes do not.
 - **`groundAt(x, y, z, maxDrop, out, mask = RAY.PLAYER)`**: ray straight down; `out.y` is the
   standing height. Effects and bodies pass `RAY.OBJECT` (they never rest on a player clip).
 - **`isCovered`**: ray straight up with `RAY.BULLET`; true if something is within `maxDist`.
@@ -2610,7 +2636,7 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | `ramp({...same})` | Hidden fine steps (≤ 0.12 m) for collision + a `RampVisual` wedge for rendering. |
 | `barrier(min3, max3)` | Invisible, blocks players and grenades (not bullets or sight). |
 | `clip(min3, max3)` | Player clip: invisible, only the movement of players and bots collides with it (`SOLID.CLIP`; kind `barrier`). |
-| `trim(min3, max3, surface, {tint})` | Visible detail nothing collides with. |
+| `trim(min3, max3, surface, {tint, sight})` | Visible detail nothing collides with. `sight: true` for one a player cannot see through (a canopy, a screen, a load): `finish()` adds a sight blocker of the same box. |
 | `cylinder(a3, b3, radius, surface, {tint, segs = 8, caps, omit = 0})` | Visual cylinder from `a` to `b`. Not collision: stored on `MapDef.rounds` and meshed by the client. `segs` is the quad count around the visible arc (4..24). `omit` radians, centred on world down, are left open (0 = a full tube). `caps` defaults on for a full tube and off when a wedge is omitted. |
 | `prop(type, x, y, z, yawDeg = 0, {variant, text, light})` → index | Catalogue prop. Colliding props rotate in 90° steps only. Default variant is a deterministic pick by position. Props with a `light` add a `LightDef` unless `light: false`. |
 | `decal(kind, pos3, {normal = [0,1,0], size = [1,1], rot, color, text, opacity})` | Static decal (`DECAL_KINDS`). `rot` in **degrees** (stored in radians). In-plane basis, pinned by the `Decal` typedef: `v` (up of lettering) = +Y on walls, −Z (north) on floors and ceilings; `u` (width) = `cross(v, normal)`; `rot` turns counter-clockwise seen from the side the normal points to; `arrow` points along +u. |
@@ -2635,10 +2661,18 @@ clip) | (NO_DECAL unless the box has decals: true) | (CLIP if the box is a clip)
 fixed cost, `prop` = instance index).
 `SOLID.NO_DECAL` is also set on hidden ramp steps and barriers: it marks every solid whose faces
 are not what the player sees (9.10). `validateMap` checks: ids, bounds, every
-solid, prop ids / variants / yaw, decal kinds and normals, light count, zones, spawn counts
+solid, prop ids / variants / yaw, sight blockers, decal kinds and normals, light count, zones, spawn counts
 (≥ 8 per team, ≥ 16 FFA), every spawn inside the bounds, clear of solids and standing on
 something, and **sealing**: every face of the bounds box (sampled every 0.5 m) must lie inside a
 player-blocking solid.
+
+**Sight blockers.** `finish()` also fills `MapDef.sightBlockers` (5.1): first one per trim marked
+`sight` (its own box, `solid` = the trim's index), then one per `PropDef.sight` box of every placed
+prop, turned with it (`prop` = instance index; `propSightBoxes(def, x, y, z, yaw)` in
+`shared/props.js`). They are made from the same placements the client draws, so the two cannot
+drift; they are never solids and not in `computeMapHash`. `validateMap` checks each is well formed
+and on what draws it: exactly its trim's box, or within its prop's size of the prop's origin.
+`tests/environment-sight` checks each prop's sight boxes against the drawn model, every shape.
 
 Authoring rules for map owners:
 
@@ -2782,7 +2816,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
 | `server/entitlements.js` | `leanAllowed(roomPlayer) -> boolean` (peek & fire access: true only when the installed policy answers exactly `true`; a policy that throws or answers anything else locks the lean and never breaks the tick), `setLeanPolicy(policy \| null)` (the accounts batch installs one; `null` restores the default, which allows everyone) |
-| `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (LOS to head) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
+| `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (`world.sightLine` from its eye to the spawn's eye or chest: a sight blocker hides a spawn as a wall does) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
 | `server/modes/tdm.js`, `server/modes/ffa.js`, `server/modes/gungame.js`, `server/modes/killconfirmed.js` | `export const tdm` / `export const ffa` / `export const gungame` / `export const killconfirmed` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause) (two `MatchPlayer`s; updates `match.teamScores`; `cause` is the kill's cause id, which only Gun Game reads), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. Gun Game adds `armSpawn(player)` (after `resetForSpawn`, both gun slots become the ladder weapon, reserve `GUN_GAME_RESERVE`, tactical count 0, lethal count 0; the knife rung draws `KNIFE_SLOT`) and `clampSlot(player)` (the only slot that rung allows; `runCmd` applies it before the sim). A kill promotes one rung and equips it at once, without a respawn. A `knife` cause also demotes the victim one rung, never below 1, and emits no demotion when they are already on 1; the lower gun is equipped on the next spawn. A `knife` kill while already on the last rung sets `gunWin` and does not promote; any other cause on that rung does neither. `getWinner` ends on that kill (`reason: 'score'`) or on time (`reason: 'time'`): highest rung, then kills; a shared rung and kill count, or nobody off rung 1, is a draw. The score limit does not end it. `teamScores[0]` stays the leader's kill count. The lobby loadout is stored but ignored, and `setLoadout` during the match returns `NOT_ALLOWED`. Kill Confirmed (`id: 'killconfirmed'`, `hasTeams: true`) scores confirms, not kills: `onKill` does nothing. `onDeath(match, killer, victim)` drops a server-owned dog tag at the death position, including a fall, a world kill, or a suicide, and emits `tag`. When the body is on the ground the tag sits `TAG_LIFT` (0.55 m) above the feet, so a death on the edge of a ledge stays on that ledge instead of falling through the gap under the body's centre. When the body is airborne, the height is the floor under that point (`world.groundAt`, the ray starting 0.3 m above the feet) plus `TAG_LIFT`; when the ray hits nothing, the height is the death height plus `TAG_LIFT`. `step(match)` runs only while `phase === LIVE`, after projectiles: a living player other than the victim within `TAG_RADIUS` (1.2 m) of the tag centre, measured in 3D from a body point 0.9 m above the feet, takes it. The lowest id in range wins, and one tag is taken once. An enemy confirms it: the killer's team (or the collector's team when the killer had no opposing team) scores +1, `confirms` += 1 and the personal score gains `SCORE.CONFIRM` (100). A teammate denies it: no team score, `denies` += 1 and `SCORE.DENY` (50). Either take emits `tagtake`. Tags older than `TAG_LIFE_MS` (30 s) emit `tagend` and go. `onRosterChange` does the same at once for a tag whose victim has left. `getWinner` is the TDM rule on those confirm scores: first to the score limit (25 / 50 / 75), or the higher score at the time limit; a tie at time is a draw. The deciding confirm is noticed on the next tick, because step 2 runs `getWinner` before `mode.step`. |
 
 Room rules: max `MAX_PLAYERS` (12) including bots. Bot roster target =
@@ -2934,7 +2968,8 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   the facing the knife's back-stab reads, `yaw` the short way round, and the `lean`, linearly), and
   `rayVsPlayer(…, out, yaw, lean)` sees the body as it was, leaned or not (5.5). The shooter's own
   origin is the un-rewound `out.shot.o*` (its leaned eye, 5.3). Favour the shooter: no further
-  validation. Bot sight (`canSee`) and bot aim (the head or chest point, and the chest line check)
+  validation. Bot sight (`canSee`, `sightMask`: the head, chest and legs points) and bot aim (a
+  zone in this tick's `sightMask` only)
   use `zoneCenter(…, zone, target.yaw, target.lean)`, so bots see and aim at a leaned head where
   it is. Frag exposure aims at the same leaned chest and head (6.3 step 4; `?offline=1` likewise). The
   knife's `meleeTarget` bodies keep the unleaned axis (5.5).
@@ -3063,9 +3098,10 @@ are reused each tick, do not retain them):
 | `self(id): PlayerState` | the bot's OWN full state (read-only): ammo, timers, health, position |
 | `players(): BotPlayerView[]` | every entity incl. the bot itself: `{ id, team, alive, x, y, z, vx, vy, vz, yaw, pitch, crouchT, health, weaponId, protected, firing }` |
 | `isEnemy(idA, idB): boolean` | per mode |
-| `lineOfSight(ax, ay, az, bx, by, bz): boolean` | world (`RAY.BULLET`) **and** not `smokeBlocked` |
+| `lineOfSight(ax, ay, az, bx, by, bz): boolean` | what an eye sees: `world.sightLine` (solids that stop bullets, and sight blockers: a bush, cloth, a sign panel, 5.1) **and** not `smokeBlocked`. Brains use it for every sight check (cover, aim); grenade arcs use `world.lineOfSight` |
 | `smokeBlocked(ax, ay, az, bx, by, bz): boolean` | `segmentBlockedBySmoke(..., match.smokes, match.time)` from `shared/ballistics.js` (5.7): the same test the client uses for the crosshair and name tags |
-| `canSee(fromId, toId): boolean` | eye → head or eye → chest has `lineOfSight` (the `zoneCenter` points, leaned with the target's `yaw` / `lean`); no field-of-view test (the brain applies its own FOV cone) |
+| `canSee(fromId, toId): boolean` | eye → head, eye → chest or eye → legs has `lineOfSight` (the `zoneCenter` points of `ZONE.HEAD`, `TORSO`, `LIMB`, leaned with the target's `yaw` / `lean`); no field-of-view test (the brain applies its own FOV cone). Partial cover hides only what it covers |
+| `sightMask(fromId, toId): number` | the same three tests, all of them: bit `1 << ZONE.*` set per zone in sight (0 = unseen; `canSee` is `sightMask != 0`). A brain aims only at a zone in this tick's mask: the head or the chest by habit, whichever shows when the other is hidden, the legs when nothing else does |
 | `heard(id): HeardSound[]` | drained on call: sounds within earshot since the last call: `{ kind: 'gunfire'\|'explosion'\|'footstep'\|'reload'\|'bounce', x, y, z, sourceId, team, time, loudness }` (audible when distance ≤ `loudness`; gunfire uses `WeaponDef.loudness`, sprint steps 14 m, walk steps 8 m, crouch steps 0, reload 6 m, bounce 12 m, explosions `EquipmentDef.loudness`) |
 | `projectiles(): Array<{ id, kind, x, y, z, vx, vy, vz, owner, team, fuseLeft }>` | live grenades |
 | `smokes(): SmokeState[]` | active clouds |
@@ -4260,7 +4296,7 @@ getScopeZoom() -> number [0]              // the zoom of the gun in the hands: t
 stepScopeZoom(dir) -> boolean             // dir 1 | -1: one lens step in / out. true = the press was taken: alive, a gun in the hands and
                                           // scopeZoomActive(def, adsProgress) (5.7); still true at an end stop. false = nothing changed.
                                           // Client view only: never on the wire, never in PlayerState, never read by the sim or the bots
-getCrosshairTarget() -> { id, enemy, distance } | null   // first living player on the aim ray, not through walls and not through smoke
+getCrosshairTarget() -> { id, enemy, distance } | null   // first living player on the aim ray, not through walls, sight blockers (world.sightBlocked: a bush, a sign panel) or smoke
                                           // (segmentBlockedBySmoke with getSmokes() and getServerTime()), max 150 m
 getAimRay(outOrigin, outDir) -> boolean   // eye position and view direction
 getDeathInfo() -> { killerId, killerName, cause, causeName, headshot, killerHp, respawnAt } | null   // while dead
@@ -5743,7 +5779,7 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 | core | `client/src/core client/dev` + `node --check tools/dev.mjs client/src/main.js client/src/app.js` | `client/src/main.js` | `tests/core-*.test.js` (settings validation incl. `reset()` keeping callsign / loadout, params parsing incl. `cam` in radians, the app state machine and `loadWorld` serialisation of 7.1 / 7.4 against fake subsystems) | shot of `/` (menu; works with every peer missing: errors are shown, not thrown) and of `/dev/viewer.html?asset=prop:crate_wood_m`; `/?map=testrange&cam=0,6,14,0,-20&mute=1` shows the world (no netplay needed); `/?offline=1&map=testrange` reaches `window.__bl.ready`; recipes PLAY and PAR |
 | sim | `shared/sim` | — | `tests/sim-*.test.js`: determinism (same cmds → identical states), collision / step-up / **ground snap: walking and sprinting down the testrange stairs and ramp never clears `onGround` and never sets `out.landed`** / slide / fall damage, raycast and `traceBullet` (wood wall passes, concrete stops, crate prop passes for the shotgun), every weapon rule of 5.3 including: one FIRE tap while sprinting gives exactly one shot `sprintOutTime` later for all 8 weapons and sprint resumes afterwards; one press during `SHELL_LOOP` gives exactly one shot after `SHELL_END`; `adsIn` / `adsOut` always pair; `subTick` keeps a held burst on the `fireInterval` grid; `rayVsPlayer` zones; no stray `PlayerState` fields. The existing `tests/shared-*.test.js` must still pass (among them `shared-determinism`: no engine-dependent `Math` on the simulation path), and `simStatus().all` must stay `true` | `node -e "import('./shared/sim/playerSim.js')"`; recipe SIM; recipe PAR after any change |
 | server | `server` (excluding `server/bots`) + `node --check tools/botclient.mjs` | — | `tests/server-*.test.js`: room lifecycle, host promotion, settings validation (a room on `testrange` is accepted after a non-dev map was registered), join during `POST` gets no `matchStart`, an in-process match with stub brains running 60 simulated seconds, **clock**: after a simulated 500 ms stall `pump(t)` leaves `t − match.time < TICK_MS`; **input**: a 3-tick starve while LETHAL / FIRE / ADS are held causes no throw, no second shot and no ADS drop; 180 cmds/s are simulated at ≤ 1.05 steps per tick; a `seq` gap is rejected and re-based; a cold `{"t":"input"}` frame is refused; **respawn**: die on slot 1 → no `switchStart` in the first second after the spawn; spawn protection blocks frag damage; `matchEnd` is sent after the snapshot carrying the last kill; lag-comp history (shot and melee); snapshot encode / decode. Combat tests fabricate a `ShotAction` and call `resolveShot` directly, and skip per `simStatus()`. `tests/integration-botmatch.test.js`: real bots on `testrange`, 60 simulated seconds, at least one kill, no exception, no NaN (skips while `server/bots/index.js` is absent or `simStatus().all` is false) | `PORT=<port> node server/index.js &` then `curl -s localhost:<port>/healthz`; `node tools/botclient.mjs --url=ws://localhost:<port>/ws --n=4 --seconds=10`; kill by port. `README.md` commands are run once as written |
-| bots | `server/bots` | — | `tests/bots-*.test.js`: nav grid on `testrange` connects every spawn pair and agrees with `spawnReachability` (skip per `simStatus().world`), `prepareBots` returns within 2 ms, a brain against a fake `BotMatchApi` never returns NaN and never fires without `canSee`, think time budget | — |
+| bots | `server/bots` | — | `tests/bots-*.test.js`: nav grid on `testrange` connects every spawn pair and agrees with `spawnReachability` (skip per `simStatus().world`), `prepareBots` returns within 2 ms, a brain against a fake `BotMatchApi` never returns NaN and never fires without `canSee`, think time budget; `tests/bots-sight.test.js`: in a real `Match`, a bot never picks up an enemy hidden by sight blockers alone, aims only at the parts of one partly in view, and turns to the gunfire of a hidden one without shooting | — |
 | netplay | `client/src/net client/src/game` | `client/src/game/index.js` and `client/src/net/index.js` | `tests/netplay-*.test.js`: interpolation buffer incl. the adaptive `interpDelay`, the death / respawn rules for `RemotePlayerView.alive`, reconciliation (replay equals straight run), dead cmds carry `buttons 0 / slot 0` (Gun Game: the rung's slot; a knife-rung respawn at 10+10 ticks shows only the knife), the leave sequence order of 8.6, clock sync filter, no reconnect after close 4001 / 4008 (pure logic files must import without a DOM) | `/?offline=1&map=testrange&dummies=4&mute=1` → `--waitFor="window.__bl && window.__bl.ready"`; recipe PLAY, where `game.netstats` must show corrections only for the join, deaths and respawns (a healthy local run: about 5 in 1500 reconciles, none naming `x`, `z`, `vx` or `vz` alone); recipe PAR |
 | engine | `client/src/render` | `client/src/render/index.js` | — | own harness `client/src/render/dev/harness.html` (sky, sun shadow, a few test meshes, every `screenFx` call) → shots per quality preset |
 | materials | `client/src/materials` | `client/src/materials/index.js` | `tests/materials-*.test.js` (catalogue coverage: every `SURFACE_IDS` entry and finish id resolves) | V `material:<id>` for all 20 surfaces + finishes (a contact sheet is fine) |
@@ -6132,6 +6168,30 @@ box within 2 cm, so bullet-hole decals may be placed on it. True for: `container
 `locker_row`, and the cargo-body box (second box) of `cargo_truck`. Every other prop box becomes
 a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy shapes.
 
+**sight** (`PropDef.sight`): local boxes over drawn parts nothing collides with that a player
+cannot see through. Each placed prop's become `MapDef.sightBlockers` (5.6), which stop bot vision,
+spawn exposure and the crosshair target, never a bullet (5.1). Each box is the dense core of what
+is drawn there in every shape the visual builds (`tests/environment-sight`: rays through it meet
+the model; it never sticks out of it); the sparse edges of foliage are seen through. A prop that
+turns freely (`anyYaw`) keeps its sight boxes unturned, so it has only centred square ones; the
+sign board therefore turns in quarter steps.
+
+| id | sight boxes (local) |
+|---|---|
+| `sign_board` | the panel [-0.9, 1.5, -0.058] → [0.9, 2.4, -0.032] |
+| `market_stall` | the canopy [-1.2, 2.13, -0.82] → [1.2, 2.41, 0.82]; the valances [-1.2, 1.98, ∓0.83] → [1.2, 2.15, ∓0.79] |
+| `awning` | the cloth in four steps out from the wall, x ±1.48: z [-0.364, 0] y [-0.225, -0.005]; z [-0.697, -0.364] y [-0.355, -0.135]; z [-1.031, -0.697] y [-0.485, -0.265]; z [-1.365, -1.031] y [-0.615, -0.395]; the valance z [-1.395, -1.36] y [-0.64, -0.53] |
+| `clothesline` | the wash [-2.3, -0.38, -0.04] → [2.3, -0.1, 0.04] |
+| `bush` | the dense heart [-0.38, 0.05, -0.38] → [0.38, 0.78, 0.38] (a crouched head, 0.88 m and up, shows over a bush on the ground) |
+| `palm_tree` | the crown's heart [-0.4, 5.5, -0.4] → [0.4, 6.5, 0.4] |
+
+Every other prop that draws more than its bullet-stopping boxes is seen through, and
+`tests/environment-sight` names it with the reason: `fence_chainlink`, `railing`, `antenna`
+(open mesh, rails, lattice), `dead_tree` (bare branches), `forklift` (open guard and mast),
+`gantry_crane` (open legs; girders 11 m up), `street_light`, `power_pole`, `flag_pole` (small
+parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `sedan`, `pickup`,
+`table`, `desk` (small trim and odds and ends).
+
 55 props.
 
 **container**
@@ -6201,7 +6261,7 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 | `street_light` | 0.24 × 6.5 × 0.24 | yes | no | no | [-0.12, 0, -0.12] → [0.12, 6.5, 0.12] metal_plate | — | Tapered steel lamp post with a 1.6 m arm and lantern head reaching toward -Z. |
 | `power_pole` | 0.3 × 8.5 × 0.3 | yes | no | no | [-0.15, 0, -0.15] → [0.15, 8.5, 0.15] wood_planks | — | Timber utility pole with a crossarm along X, ceramic insulators and a pole-mounted transformer. |
 | `traffic_cone` | 0.36 × 0.7 × 0.36 | no | yes | no | — | any yaw | Orange cone with a grubby white reflective collar. Decorative. |
-| `sign_board` | 1.8 × 2.4 × 0.12 | no | yes | no | — | any yaw | Freestanding sign: two steel posts carrying a 1.8 x 0.9 m panel (1.5-2.4 m up) facing -Z, lettered with the instance `text` in a fictional utility typeface. |
+| `sign_board` | 1.8 × 2.4 × 0.12 | no | yes | no | — | sight: the panel | Freestanding sign: two steel posts carrying a 1.8 x 0.9 m panel (1.5-2.4 m up) facing -Z, lettered with the instance `text` in a fictional utility typeface. |
 | `flag_pole` | 0.16 × 7 × 0.16 | yes | no | no | [-0.08, 0, -0.08] → [0.08, 7, 0.08] metal_plate | sway | Slim steel pole with a plain weathered pennant that sways in the wind (no real-world emblem). |
 | `bench` | 1.6 × 0.45 × 0.5 | yes | no | yes | [-0.8, 0, -0.25] → [0.8, 0.45, 0.25] wood_planks pen 0.2 | — | Backless slatted timber bench on cast legs. |
 
@@ -6209,13 +6269,13 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 
 | id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
 |---|---|---|---|---|---|---|---|
-| `market_stall` | 2.4 × 2.4 × 1.6 | yes | no | yes | [-1.2, 0, -0.8] → [1.2, 0.9, -0.2] wood_planks pen 0.3 | variants: red, blue, canvas, olive; sway | Timber stall: plank counter along the -Z edge stacked with crates and baskets, four posts, striped fabric canopy at 2.1-2.4 m that sways. Only the counter collides. |
+| `market_stall` | 2.4 × 2.4 × 1.6 | yes | no | yes | [-1.2, 0, -0.8] → [1.2, 0.9, -0.2] wood_planks pen 0.3 | variants: red, blue, canvas, olive; sway; sight: the canopy | Timber stall: plank counter along the -Z edge stacked with crates and baskets, four posts, striped fabric canopy at 2.1-2.4 m that sways. Only the counter collides. |
 | `table` | 1.6 × 0.78 × 0.8 | yes | no | yes | [-0.8, 0, -0.4] → [0.8, 0.78, 0.4] wood_planks pen 0.2 | — | Plain heavy work table with scattered papers and a mug. |
 | `desk` | 1.5 × 0.76 × 0.75 | yes | no | yes | [-0.75, 0, -0.375] → [0.75, 0.76, 0.375] wood_planks pen 0.25 | — | Laminate office desk with a modesty panel, drawer pedestal, dead monitor and keyboard. |
 | `locker_row` | 1.8 × 1.9 × 0.5 | yes | no | yes | [-0.9, 0, -0.25] → [0.9, 1.9, 0.25] painted_metal pen 0.5 | — | Six narrow steel lockers, doors facing -Z, one ajar, vents and number plates. |
-| `awning` | 3 × 0.7 × 1.4 | no | yes | no | — | variants: red, blue, canvas, olive; sway | Wall-mounted fabric awning on two iron stays. Origin at the centre of the wall attachment line; cloth slopes down 0.7 m while reaching 1.4 m toward -Z. Decorative. |
+| `awning` | 3 × 0.7 × 1.4 | no | yes | no | — | variants: red, blue, canvas, olive; sway; sight: the cloth | Wall-mounted fabric awning on two iron stays. Origin at the centre of the wall attachment line; cloth slopes down 0.7 m while reaching 1.4 m toward -Z. Decorative. |
 | `tarp` | 2 × 1.1 × 1.4 | yes | no | no | [-1, 0, -0.7] → [1, 1.1, 0.7] fabric | variants: olive, blue, tan | Cargo pile lashed under a heavy tarpaulin with rope and eyelets, folds hinting at boxes beneath. |
-| `clothesline` | 5 × 0.9 × 0.1 | no | yes | no | — | sway | Sagging line along X with faded cloths and sheets that sway. Origin at the centre of the line; cloth hangs below it. Decorative. |
+| `clothesline` | 5 × 0.9 × 0.1 | no | yes | no | — | sway; sight: the wash | Sagging line along X with faded cloths and sheets that sway. Origin at the centre of the line; cloth hangs below it. Decorative. |
 | `fountain` | 3.6 × 1.5 × 3.6 | yes | no | no | [-1.8, 0, -1.8] → [1.8, 0.55, 1.8] sandstone<br>[-0.45, 0.55, -0.45] → [0.45, 1.5, 0.45] sandstone | — | Octagonal sandstone basin, dry and drifted with sand, with a carved central pillar and bowl. |
 | `antenna` | 0.3 × 5 × 0.3 | no | yes | no | — | any yaw; sway | Guyed rooftop lattice mast with a whip aerial and a small dish. Decorative. |
 
@@ -6223,8 +6283,8 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 
 | id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
 |---|---|---|---|---|---|---|---|
-| `bush` | 1.4 × 1.1 × 1.4 | no | yes | no | — | any yaw; sway | Dry scrub bush: dense crossed leaf cards in dusty greens. Conceals but stops nothing. |
-| `palm_tree` | 0.44 × 6 × 0.44 | yes | no | no | [-0.22, 0, -0.22] → [0.22, 6, 0.22] wood_planks | sway | Date palm: ringed, slightly curved trunk 6 m tall topped by a 2.5 m radius crown of drooping fronds that sway. Only the trunk collides. |
+| `bush` | 1.4 × 1.1 × 1.4 | no | yes | no | — | any yaw; sway; sight: the dense heart | Dry scrub bush: dense crossed leaf cards in dusty greens. Conceals but stops nothing. |
+| `palm_tree` | 0.44 × 6 × 0.44 | yes | no | no | [-0.22, 0, -0.22] → [0.22, 6, 0.22] wood_planks | sway; sight: the crown's heart | Date palm: ringed, slightly curved trunk 6 m tall topped by a 2.5 m radius crown of drooping fronds that sway. Only the trunk collides. |
 | `dead_tree` | 0.5 × 3 × 0.5 | yes | no | no | [-0.25, 0, -0.25] → [0.25, 3, 0.25] wood_planks<br>[-0.25, 3, -0.25] → [0.25, 5, 0.25] clip | — | Leafless grey tree, forked bare branches reaching to about 5 m. Only the lower trunk collides. |
 | `rubble_pile` | 2.4 × 0.7 × 2 | yes | no | no | [-1.2, 0, -1] → [1.2, 0.35, 1] concrete<br>[-0.7, 0.35, -0.6] → [0.7, 0.7, 0.6] concrete | — | Mound of broken masonry, bent rebar and dust. Two walkable tiers (0.35 m steps). |
 | `burning_barrel` | 0.6 × 0.9 × 0.6 | yes | no | yes | [-0.3, 0, -0.3] → [0.3, 0.9, 0.3] metal_rust pen 0.7 | emitter: fire; light: `#ff9a4a` ×14, 9 m | Scorched, perforated oil drum with a low flame, embers and heat shimmer above the rim. |
@@ -6266,6 +6326,12 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 
 Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, and Railyard at dusk), `desert` (Sandhaven), `range` (Proving Ground). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+
+**Concealment per map** (sight blockers, 5.1 / 5.6; `tests/map-sight` pins the counts): Sandhaven
+35 bushes (some on planters, which hide a crouched player whole), 26 awnings, 12 washing lines, 5
+market stall canopies, 10 palm crowns and 4 sign boards; Drydock 9 sign boards, 2 awnings and the
+canopies over the warehouse's two side doors (trims marked `sight`); Railyard 7 sign boards;
+Proving Ground 2 bushes, an awning, a sign board, a market stall and a palm.
 
 ---
 
