@@ -933,7 +933,9 @@ test('peek & fire: the weapon cants further into a lean than the head, tucks in 
     if (ads) {
       assert.ok(Math.abs(right.x - flat.x) < 1e-12 && Math.abs(right.y - flat.y) < 1e-12, 'aimed: no shift, the sight stays on the eye');
     } else {
+      // The gun sits right of the centre: either lean tucks it in toward the centre (-x).
       assert.ok(right.x - flat.x < -0.003, `at the hip a right lean tucks the gun in toward the centre: ${right.x - flat.x}`);
+      assert.ok(Math.abs(left.x - right.x) < 1e-12, `and a left lean the same way, never outward: ${left.x - flat.x}`);
       assert.ok(right.y - flat.y < -0.004 && left.y - flat.y < -0.004, 'and dips it either way');
     }
   }

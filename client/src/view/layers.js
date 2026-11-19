@@ -14,7 +14,7 @@ import { spring, springStep, springReset, smooth, ramp, clamp, angleDelta } from
  * space, used to roll with it rigidly: a rotated picture rather than a body leaning out. The gun now
  * cants further the same way, by `cantHip` of the camera roll at the hip and `cantAds` aimed (about
  * the eye there, so the sight stays on it), and at the hip it tucks in toward the centre by `tuck`
- * and dips by `dip` (metres, × leanAmount).
+ * and dips by `dip` (metres, × |leanAmount|, the same for either side).
  */
 export const PEEK = Object.freeze({ cantHip: 0.4, cantAds: 0.15, tuck: 0.012, dip: 0.009 });
 
@@ -194,9 +194,11 @@ export function createLayers() {
       const peek = S.lean || 0;
       if (peek !== 0) {
         const a = leanAmount(peek);
+        const mag = a < 0 ? -a : a;
         rot.z += leanRoll(peek) * (PEEK.cantHip + (PEEK.cantAds - PEEK.cantHip) * ads);
-        pos.x += -a * PEEK.tuck * (1 - ads);
-        pos.y += -(a < 0 ? -a : a) * PEEK.dip * (1 - ads);
+        // The gun sits right of the centre: either way it tucks in toward it (-x), never out.
+        pos.x += -mag * PEEK.tuck * (1 - ads);
+        pos.y += -mag * PEEK.dip * (1 - ads);
       }
 
       // ---- jump, fall and landing ------------------------------------------

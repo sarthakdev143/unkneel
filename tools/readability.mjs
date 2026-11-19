@@ -3,6 +3,7 @@
 //
 //   node tools/readability.mjs --url=http://localhost:3171 [--maps=drydock,sandhaven,railyard] [--quality=low]
 //        [--ranges=15,35] [--per=4] [--out=.shots/readability] [--label=before]
+//        [--highlight=off|subtle|strong] [--extra=classicsoldier=1]
 //
 // An offline practice match (?offline=1, still dummies on the map's FFA spawns). For each enemy
 // dummy and each range, the local player is stood that far from it where the camera sees its
@@ -29,6 +30,8 @@ const QUALITY = String(flags.quality || 'low');
 const RANGES = String(flags.ranges || '15,35').split(',').map(Number);
 const PER = Number(flags.per || 4);
 const LABEL = String(flags.label || 'run');
+const HIGHLIGHT = flags.highlight ? String(flags.highlight) : '';
+const EXTRA = flags.extra ? `&${flags.extra}` : '';
 const OUT = resolve(String(flags.out || '.shots/readability'));
 const CHROME = process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 mkdirSync(OUT, { recursive: true });
@@ -42,8 +45,10 @@ const results = [];
 for (const map of MAPS) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-  await page.goto(`${BASE}/?offline=1&map=${map}&dummies=11&mute=1&nohud=1&quality=${QUALITY}`);
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) console.log('[console]', m.text().slice(0, 400)); });
+  await page.goto(`${BASE}/?offline=1&map=${map}&dummies=11&mute=1&nohud=1&quality=${QUALITY}${EXTRA}`);
   await page.waitForFunction(() => window.__bl?.ready, null, { timeout: 240000, polling: 500 });
+  if (HIGHLIGHT) await page.evaluate((v) => window.__bl.ctx.settings.set('enemyHighlight', v), HIGHLIGHT);
   await page.waitForTimeout(2500);
   const spots = await page.evaluate(({ ranges, per }) => {
     const ctx = window.__bl.ctx;

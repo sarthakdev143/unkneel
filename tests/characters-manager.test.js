@@ -212,6 +212,25 @@ test('derived movement events for remote players', { skip: simStatus().world ? f
   t.characters.dispose();
 });
 
+test('an enemy\'s corpse no longer glows: the highlight and its lift go out at the death', async () => {
+  // Player 2 is an enemy, 20 m out: its living soldier glows with the far shape.
+  const views = [remote(2, { x: 1, z: -14 })];
+  const t = await setup(views);
+  t.frame(10);
+  const body = soldierAt(t.scene, 1, -14);
+  const glow = body.getObjectByName('soldier-body').material.userData;
+  assert.ok(glow.kitRim.value.w > 0 && glow.kitRimFar.value > 0, 'alive: it glows');
+  views[0].alive = false;
+  views[0].flags = 0;
+  t.events.emit(EV.PLAYER_DIED, { playerId: 2, local: false, killerId: 3, cause: 'kr7', headshot: false, x: 1, y: 0, z: -14, dx: 0, dz: 1 });
+  t.frame(5);
+  assert.equal(soldierAt(t.scene, 1, -14), body, 'the same body is the corpse');
+  assert.equal(glow.kitRim.value.w, 0, 'the corpse: no glow, no lift');
+  assert.equal(glow.kitRimFar.value, 0);
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
+
 test('death: the soldier becomes a corpse that lingers, fades and is released', async () => {
   const views = [remote(2, { x: 1, z: 1 }), remote(3)];
   const t = await setup(views);

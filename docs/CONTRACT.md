@@ -3655,7 +3655,7 @@ writes `viewCamera`'s transform. Modes of the world camera:
 | Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
 |---|---|---|
 | `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
-| `'first'` | local player alive | eye position (the leaned sim eye: `leanOffset` of each state from its own yaw, lerped between the two, so at `alpha = 1` it is `getEyePos(cur)` plus the crouch easing and step smoothing) + view angles, roll += `leanRoll(view.lean)` (the viewmodel is head-locked and rolls with it) + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
+| `'first'` | local player alive | eye position (the leaned sim eye: `leanOffset` of each state from its own yaw, lerped between the two, so at `alpha = 1` it is `getEyePos(cur)` plus the crouch easing and step smoothing) + view angles, roll += `leanRoll(view.lean)` (the viewmodel is head-locked and rolls with it, plus its own peek cant, 9.8) + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
 | `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
 
@@ -4715,7 +4715,7 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   `LocalView.speed`, idle breathing. Peek & fire (`layers.js` `PEEK`, from `LocalView.lean`): on top of
   the camera's roll the gun cants further into a lean, by 0.4 × `leanRoll(lean)` at the hip and 0.15 ×
   aimed (about the eye, so the sight stays on it), and at the hip tucks 12 mm toward the centre and
-  dips 9 mm (× `leanAmount`).
+  dips 9 mm (× |`leanAmount`|, the same for either side).
 - Hidden when `!LocalView.firstPerson` or `ctx.game.getScopeOverlay() > 0.5`.
 - **The knife in the hands** (weapon 3: `LocalView.weaponId === 'knife'`, which has no
   `WeaponDef`): no gun is drawn (it is holstered; the gun is drawn through its own holster and
@@ -4883,7 +4883,8 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   tint); and a lift of the body's own colours, `1.2 × albedo × (1 − smoothstep(0, 0.12, luma of
   the lit colour))`, added to the lit colour before it is written: dark kit in shade no longer sinks
   into a dark wall, and a sunlit body keeps the darkness it reads by against a bright one. A hit by
-  the local player flashes it white at up to 1.6 for a tenth of a second.
+  the local player flashes it white at up to 1.6 for a tenth of a second. A corpse has none
+  (`corpses.add` puts it out: a body is no threat).
 - **Visibility has one source: `view.alive`.** A remote soldier is shown exactly while its
   `RemotePlayerView.alive` is true (`game` reconciles that flag with the event timeline, 7.5).
   `PLAYER_DIED` never hides and `PLAYER_SPAWNED` never un-hides: by the time `PLAYER_DIED`

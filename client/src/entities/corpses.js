@@ -60,6 +60,8 @@ export function createCorpses(env) {
     const far = ground(p.x + ux * BODY_LENGTH, groundY + 0.8, p.z + uz * BODY_LENGTH, 1.7, groundY - 2);
     if (far < groundY - 0.6) blocked = true;
     soldier.animator.die(ux, uz, headshot, blocked ? { blocked: true } : undefined);
+    // A body is no threat: the enemy highlight (its glow and its lift out of the shade) goes out.
+    soldier.setHighlight?.(0, 0, 0, 0, 0);
     const slope = soldier.animator.death.axis === '' || Math.abs(far - groundY) > 0.9 ? 0 : (far - groundY) / BODY_LENGTH;
     soldier.animator.setGround(groundY, slope);
     list.push({ soldier, age: 0, groundY, live: soldier.animator.death.duration + 0.6 });
