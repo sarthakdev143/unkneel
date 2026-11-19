@@ -1891,3 +1891,69 @@ test('A8: the card is cinematic minimal: a hairline and tracked type, no glass',
   assert.equal(/backdrop-filter/.test(css), false);
   assert.match(css, /\.hud-intro__rule\s*\{[^}]*height:\s*(var\(--hud-line\)|1px)/);
 });
+
+// ------------------------------------------------- the premium HUD (phase 1) ---
+// Direction 1's layout and type in the direction-3 palette: bare Barlow numerals with a tight
+// dark outline, 5 px bars, small plates only where text sits on unknown pixels (the kill feed),
+// and the teal accent kept for the score popup and your own kill feed line.
+
+/** The body of the rule whose selector is exactly `selector` in a HUD sheet. */
+function hudRule(name, selector) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = hudCss(name).match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`));
+  return m ? m[1] : null;
+}
+
+test('score popup: a kill of yours reads "Eliminated NAME" under the teal total', opts, () => {
+  const h = harness();
+  const rows = () => h.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 4, victimName: 'Brandt', victimRelation: 'hostile' }));
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows()[0]), `Eliminated Brandt + ${SCORE.KILL}`);
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 5, victimName: 'Quill', victimRelation: 'hostile', headshot: true }));
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL + SCORE.HEADSHOT, label: 'HEADSHOT', medals: [] });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows()[0]), `Headshot · Quill + ${SCORE.KILL + SCORE.HEADSHOT}`);
+  // A name is used once: a popup with no kill of yours before it says what it is.
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows()[0]), `Kill + ${SCORE.KILL}`);
+  // Someone else's kill names nobody in your popup; an assist keeps its word.
+  h.emit(EV.KILL, kill());
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows()[0]), `Kill + ${SCORE.KILL}`);
+  h.emit(EV.SCORE_POPUP, { points: SCORE.ASSIST, label: 'ASSIST', medals: [] });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows()[0]), `Assist + ${SCORE.ASSIST}`);
+  h.ok();
+});
+
+test('weapon cluster: the silhouette leads the name line, the counts read "30 / 90" under it', opts, () => {
+  const h = harness();
+  const title = h.el('hud-weapon__title');
+  assert.ok(title.children[0].classList.contains('hud-weapon__glyph'), 'the silhouette sits before the name');
+  assert.match(hudRule('hudVitals.css', '.hud-weapon__res::before'), /content:\s*'\/'/);
+  assert.match(hudRule('hudVitals.css', '.hud-vitals__num::after'), /content:\s*'Health'/, '"72 HEALTH": the word after the number');
+  h.ok();
+});
+
+test('the premium HUD look: outline shadow, bars under the score, plated kill feed, teal kept for two things', () => {
+  const root = hudRule('hud.css', '.hud-root');
+  assert.match(root, /--hud-shadow:\s*0 0 1px rgba\(0, 0, 0, 0\.95\), 0 0 2px rgba\(0, 0, 0, 0\.8\), 0 1px 3px rgba\(0, 0, 0, 0\.6\)/, 'a tight dark outline, no wide halo');
+  assert.match(hudRule('hud.css', '.hud-score__side'), /grid-template-areas:\s*'label num'\s*'bar bar'/, 'each side: the name and the score over its bar');
+  assert.match(hudRule('hud.css', '.hud-score__side--foe'), /grid-template-areas:\s*'num label'\s*'bar bar'/);
+  assert.match(hudRule('hud.css', '.hud-score__side--own .hud-score__bar > i'), /transform-origin:\s*right center/, 'your bar fills toward the clock');
+  const feed = hudRule('hud.css', '.hud-feed__box');
+  assert.match(feed, /background:\s*rgba\(10, 12, 14, 0\.62\)/, 'a small plate where names sit on unknown pixels');
+  assert.match(feed, /border-radius:/);
+  assert.match(hudRule('hud.css', '.hud-feed__box.is-own'), /inset calc\(var\(--hud-px\) \* 2\) 0 0 var\(--bl-color-accent\)/, 'your line: the teal edge');
+  assert.match(hudRule('hudCombat.css', '.hud-pop__total'), /color:\s*var\(--bl-color-accent\)/, 'the score: teal');
+  // Teal is sparing on the open view: only those two, the compass pin and the minimap's north.
+  const live = ['hud.css', 'hudVitals.css', 'hudCombat.css'].map(hudCss).join('\n');
+  const rules = [...live.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /--bl-color-accent\b/.test(m[2])).map((m) => m[1].trim().replace(/\s+/g, ' '));
+  assert.deepEqual(rules.sort(), ['.hud-compass__mark', '.hud-feed__box.is-own', '.hud-pop__total'].sort(), `accent rules: ${rules.join(' | ')}`);
+  const bar = hudRule('hudVitals.css', '.hud-vitals__bar');
+  assert.match(bar, /height:\s*calc\(var\(--hud-px\) \* 5\)/, 'the health bar is 5 px');
+});

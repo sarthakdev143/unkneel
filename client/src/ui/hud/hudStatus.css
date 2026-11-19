@@ -166,7 +166,7 @@
   height: calc(var(--hud-px) * 26);
   margin-top: calc(var(--hud-px) * 8);
   padding: 0 calc(var(--hud-px) * 11);
-  border-radius: 0;
+  border-radius: calc(var(--hud-px) * 6);
   background: rgba(8, 10, 12, 0.42);
   font-size: calc(var(--hud-px) * 11.5);
   font-weight: var(--bl-weight-semibold);
@@ -210,9 +210,9 @@
   margin-top: 22vh;
   padding: calc(var(--hud-px) * 14) calc(var(--hud-px) * 24) calc(var(--hud-px) * 13);
   border: 0;
-  border-radius: 0;
-  background: rgba(6, 8, 10, 0.8);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bl-color-accent) 60%, transparent), 0 10px 30px rgba(0, 0, 0, 0.35);
+  border-radius: calc(var(--hud-px) * 10);
+  background: rgba(23, 26, 31, 0.92);
+  box-shadow: inset 0 0 0 calc(var(--hud-px) * 2) rgba(255, 255, 255, 0.85), 0 10px 30px rgba(0, 0, 0, 0.35);
   font-size: calc(var(--hud-px) * 13);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--hud-track-wide);

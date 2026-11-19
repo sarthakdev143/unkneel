@@ -5165,11 +5165,17 @@ setVisible(visible: boolean)       // false with ?nohud=1
 ```
 
 Mounted in `#layer-hud`, shown only in `preround` and `live`. DOM writes happen only when a value
-changes. The look is the menus' cinematic minimal one, held legible over a bright scene: Barlow in tracked
-capitals, "HP 100" bottom left and "24 / 120" under the weapon's name bottom right in numerals of regular
-weight with the HUD shadow and a soft halo, hairline bars with a dark keyline, the score header and the compass
-(a hairline scale) at top centre over a soft shade, and no glass: the death card and the scoreboard are dark
-fields with a hairline edge. Elements and their sources:
+changes. The look is the premium HUD (direction 1's layout and type in the direction-3 palette), legible over
+bright and dark scenes alike: bare Barlow numerals at 600 with a tight dark outline (`--hud-shadow`: 1, 2 and
+3 px, no wide halo). Top centre the score (each side's name in a light tint of its relationship, #8cc6ff /
+#ff8e84, beside its number, over a 4 px bar that fills toward the clock; the clock and the goal between them)
+and under it the compass (bearings over ticks hanging every 5 degrees, taller every 15, faded at both ends, a
+teal pin over the bearing readout); top left the minimap with the zone name; top right the ping and the kill
+feed (one small dark plate a line, names in the light tints, your own lines darker with a teal left edge);
+bottom left "72 HEALTH" over a 5 px bar; bottom right the weapon's silhouette, name and fire mode over "23 / 90"
+and the grenades with their key caps. Teal appears only in the score popup's points, your own kill feed lines,
+the compass pin and the minimap's north. No glass: the death card and the scoreboard are solid rounded
+graphite plates. Elements and their sources:
 
 | Element | Source |
 |---|---|
@@ -5186,7 +5192,7 @@ fields with a hairline edge. Elements and their sources:
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
 | Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`). Six rows; three when `ctx.input.isTouchEnabled()`, and while the touch layer is up (`.hud-root.is-touch`) it sits under the scoreboard and pause buttons and left of the right-edge column (`top` and `right` from `--touch-scale`), so no line runs over a button | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
-| Score popups and medals | `SCORE_POPUP`, `MEDAL`. Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
+| Score popups and medals (under the crosshair: the flurry's points in teal over the lines that earned them) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`KILL` comes first, 7.5). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints under the crosshair: `RELOAD`, spawn protection, grenade cook meter. Low ammo and no ammo are the caps on the ammo block (the row above), same priority, same sources | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Hint `leanlocked` (the peek & fire lock card): "Peek & fire is locked" and one plain line (`span.hud-hint__sub.hud-hint__unlock`, never a link: it cannot be clicked under pointer lock): a guest's "Sign in with Google for 30 days free" ("Progress is kept on this browser" when `config.google === ''`), an account's "Unlock it from the pause menu: invite friends, watch ads or support the game" (`leanUnlockLine`). From the frame after `LEAN_LOCKED` until `LEAN_LOCKED_MS` (3500) after the last one; it never emits `UI_OPEN_PANEL` and never touches the pointer lock. Priority: under the cook meter, above spawn protection; live phase only, like every hint | `LEAN_LOCKED`, `getProfile()?.kind` |

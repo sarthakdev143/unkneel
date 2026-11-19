@@ -182,7 +182,7 @@
   letter-spacing: 0.08em;
 }
 .hud-hint--reload .hud-hint__text {
-  color: var(--bl-color-accent);
+  color: var(--bl-color-text);
 }
 .hud-hint--empty .hud-hint__text {
   color: var(--bl-color-warn);
@@ -191,7 +191,7 @@
   color: var(--bl-color-warn);
 }
 .hud-hint--cook .hud-hint__bar > i {
-  background: var(--bl-color-accent);
+  background: var(--bl-color-text);
 }
 .hud-hint--cook.is-danger .hud-hint__bar > i {
   background: var(--bl-color-danger);
@@ -208,14 +208,18 @@
 }
 
 /* ------------------------------------------------------- popups and medals --- */
+/* Under the crosshair: the points of the current flurry in teal, the lines that earned them in
+   white under it ("Eliminated Brandt"). Bare type with the outline, no band. */
 .hud-pop {
-  --hud-pop-row: calc(var(--hud-px) * 22);
+  --hud-pop-row: calc(var(--hud-px) * 20);
   position: absolute;
   left: 50%;
-  top: calc(50% + var(--hud-px) * 120);
-  width: calc(var(--hud-px) * 300);
-  margin-left: calc(var(--hud-px) * -150);
+  top: calc(50% + var(--hud-px) * 128);
+  width: calc(var(--hud-px) * 360);
+  margin-left: calc(var(--hud-px) * -180);
   text-align: center;
+  text-transform: none;
+  letter-spacing: 0;
 }
 /* Dead: no crosshair to keep clear, and the death card owns the lower centre. */
 .hud-pop {
@@ -225,12 +229,10 @@
   transform: translate3d(0, calc(var(--hud-px) * -190), 0);
 }
 .hud-pop__total {
-  height: calc(var(--hud-px) * 30);
-  background: var(--hud-band);
+  height: calc(var(--hud-px) * 28);
   font-size: calc(var(--hud-px) * 22);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.12em;
-  line-height: calc(var(--hud-px) * 31);
+  line-height: calc(var(--hud-px) * 28);
   color: var(--bl-color-accent);
   opacity: 0;
   transition: opacity var(--bl-dur-slow) var(--bl-ease);
@@ -245,12 +247,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--hud-px) * 10);
+  gap: calc(var(--hud-px) * 8);
   height: var(--hud-pop-row);
-  background: var(--hud-band);
-  font-size: calc(var(--hud-px) * 11.5);
+  font-size: calc(var(--hud-px) * 14);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.2em;
   white-space: nowrap;
   opacity: 1;
   transition: opacity 200ms linear;
@@ -262,15 +262,15 @@
   opacity: 0;
 }
 .hud-pop__pts {
-  color: var(--bl-color-accent);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.08em;
+  color: #e6e8eb;
+  font-weight: var(--bl-weight-medium);
 }
 .hud-poplist__row.is-nopoints .hud-pop__pts {
   display: none;
 }
 
-/* One medal at a time, on the line between the status text and the crosshair. */
+/* One medal at a time, on the line between the status text and the crosshair: white tracked
+   capitals between two short rules. */
 .hud-medal {
   position: absolute;
   left: 50%;
@@ -282,11 +282,10 @@
   justify-content: center;
   gap: calc(var(--hud-px) * 10);
   height: calc(var(--hud-px) * 32);
-  background: var(--hud-band);
   font-size: calc(var(--hud-px) * 16);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.3em;
-  color: var(--bl-color-accent);
+  letter-spacing: 0.24em;
+  color: var(--bl-color-text);
   white-space: nowrap;
   opacity: 0;
   visibility: hidden;
@@ -298,19 +297,20 @@
   transition: opacity 0s linear;
 }
 .hud-medal__name {
-  margin: 0 calc(var(--hud-px) * 6) 0 calc(var(--hud-px) * 6 + 0.3em);
+  margin: 0 calc(var(--hud-px) * 6) 0 calc(var(--hud-px) * 6 + 0.24em);
 }
 .hud-medal__rule {
   width: calc(var(--hud-px) * 48);
-  height: max(1px, calc(var(--hud-line) * 0.75));
-  background: var(--bl-color-accent);
+  height: calc(var(--hud-px) * 2);
+  border-radius: calc(var(--hud-px) * 1);
+  background: var(--bl-color-text);
   box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
 }
 /* A diamond stud closing each rule. */
 .hud-medal__pip {
   width: calc(var(--hud-px) * 5);
   height: calc(var(--hud-px) * 5);
-  background: var(--bl-color-accent);
+  background: var(--bl-color-text);
   box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
   transform: rotate(45deg);
 }
