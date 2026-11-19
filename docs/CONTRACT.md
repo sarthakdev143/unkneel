@@ -6331,7 +6331,10 @@ Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, and Ra
 35 bushes (some on planters, which hide a crouched player whole), 26 awnings, 12 washing lines, 5
 market stall canopies, 10 palm crowns and 4 sign boards; Drydock 9 sign boards, 2 awnings and the
 canopies over the warehouse's two side doors (trims marked `sight`); Railyard 7 sign boards;
-Proving Ground 2 bushes, an awning, a sign board, a market stall and a palm.
+Proving Ground 2 bushes, an awning, a sign board, a market stall and a palm. Railyard's flatcar
+loads (a container, a timber stack, steel coils) are no concealment but cover: each drawn box is
+also a solid (`NO_RENDER`, decals on its faces), so a load stops bullets and sight as it looks;
+their clips already kept players off them, so movement and routes are unchanged.
 
 ---
 

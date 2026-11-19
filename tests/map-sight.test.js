@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { initMaps, loadMap } from '../shared/maps/index.js';
 import { computeMapHash } from '../shared/maps/builder.js';
 import { PROPS, propSightBoxes } from '../shared/props.js';
-import { createWorld } from '../shared/sim/world.js';
+import { createWorld, createRayHit } from '../shared/sim/world.js';
+import { SOLID, RAY } from '../shared/constants.js';
 
 const IDS = ['drydock', 'sandhaven', 'railyard', 'testrange'];
 /** @type {Record<string, any>} */
@@ -59,6 +60,30 @@ test('the occluders per map: Sandhaven\'s bushes, awnings and washing, the sign 
     assert.equal(t.kind, 'trim');
     assert.equal(t.surface, 'metal_corrugated');
     assert.ok(s.min[1] > 2.8 && s.max[1] < 3.1 && s.max[2] - s.min[2] > 2.9);
+  }
+});
+
+test('Railyard: the flatcar loads (a container, timber, steel coils) stop bullets and the eye; nobody walks on them, as before', () => {
+  const map = maps.railyard;
+  const world = createWorld(map);
+  const FLAT = 1.42;
+  // The loads as drawn: trims standing on a flatcar deck with a real footprint (not a strap or a pocket).
+  const loads = map.solids.filter((s) => s.kind === 'trim' && s.min[1] >= FLAT + 0.03 && s.min[1] <= FLAT + 0.09 && (s.max[0] - s.min[0]) * (s.max[2] - s.min[2]) > 0.4);
+  assert.equal(loads.length, 2 * (1 + 1 + 2), 'per side: the container body, the timber stack\'s bottom layer, the bottom coil band of each of two coils');
+  const stops = (s) => !(s.flags & SOLID.BULLET_PASS);
+  for (const t of loads) {
+    const c = [(t.min[0] + t.max[0]) / 2, (t.min[1] + t.max[1]) / 2, (t.min[2] + t.max[2]) / 2];
+    const inside = (s) => c[0] > s.min[0] && c[0] < s.max[0] && c[1] > s.min[1] && c[1] < s.max[1] && c[2] > s.min[2] && c[2] < s.max[2];
+    const solid = map.solids.find((s) => stops(s) && inside(s));
+    assert.ok(solid, `the load drawn at ${t.min} .. ${t.max} (${t.surface}) has a solid under it`);
+    assert.deepEqual([solid.min, solid.max], [t.min, t.max], 'exactly the drawn box');
+    assert.equal(solid.flags & SOLID.NO_DECAL, 0, 'a bullet hole lands on the drawn face');
+    // A shot across the wagon at the load's height meets the load's face.
+    const hit = createRayHit();
+    assert.ok(world.raycast(c[0], c[1], t.min[2] - 3, 0, 0, 1, 6, RAY.BULLET, hit), 'a shot across the wagon hits the load');
+    assert.ok(Math.abs(hit.z - t.min[2]) < 1e-6, `on its face (${hit.z} vs ${t.min[2]})`);
+    // Movement was already shut out of the load by its clip, to the top of the bounds.
+    assert.ok(map.solids.some((s) => s.flags & SOLID.CLIP && s.min[0] <= t.min[0] && s.max[0] >= t.max[0] && s.min[2] <= t.min[2] && s.max[2] >= t.max[2] && s.min[1] <= t.min[1] && s.max[1] >= map.bounds.max[1]), 'inside its clip');
   }
 });
 
