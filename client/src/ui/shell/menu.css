@@ -747,6 +747,37 @@
   }
 }
 
+/* A phone: brand, then the player, then the list. At the laptop's scale the chip
+   would sit on top of the wordmark, so it takes its own row. */
+@media (max-width: 700px) {
+  .sh-menu {
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    row-gap: calc(16 * var(--u));
+    align-content: start;
+    padding: calc(18 * var(--u)) calc(18 * var(--u)) 0;
+    overflow-y: auto;
+  }
+  .sh-mid {
+    grid-row: 2;
+    justify-self: start;
+  }
+  .sh-menu__main {
+    grid-row: 3;
+    align-self: start;
+    /* Room for the selected item's chevron, which hangs off its left edge. */
+    padding: calc(10 * var(--u)) 0 calc(20 * var(--u)) calc(22 * var(--u));
+  }
+  .sh-menu__foot {
+    grid-row: 4;
+    flex-wrap: wrap;
+    row-gap: calc(8 * var(--u));
+  }
+  /* A finger has no keyboard: the key hints are noise, and they did not fit anyway. */
+  .sh-hints {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sh-menu__art,
   .sh-embers i {
