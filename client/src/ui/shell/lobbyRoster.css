@@ -409,4 +409,12 @@
   .sh-roster__kit {
     display: none;
   }
+  /* Your row and the host's carry no level cell: one track fewer, so the name takes that width
+     and ping, ready and kick stay in every other row's columns. */
+  .sh-roster__row--self,
+  .sh-roster__row--host {
+    grid-template-columns:
+      calc(2 * var(--u)) minmax(0, 1fr) calc(52 * var(--u)) calc(14 * var(--u))
+      calc(18 * var(--u));
+  }
 }

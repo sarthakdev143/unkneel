@@ -31,6 +31,11 @@ test('phone: the lobby is one scrolling column with START sticky at the foot', (
 test('phone: roster rows drop the loadout column so names keep their width', () => {
   const m = media(css('lobbyRoster.css'), 1000);
   assert.match(m, /\.sh-roster__kit\s*\{[^}]*display:\s*none/);
+  // Your row and the host's have no level cell: five tracks, so ping, ready and kick stay in
+  // the same columns as every other row's.
+  const self = m.match(/\.sh-roster__row--self,\s*\.sh-roster__row--host\s*\{([^}]*)\}/);
+  assert.ok(self, 'the self and host rows get their own phone grid');
+  assert.equal((self[1].match(/calc\(|minmax\(/g) || []).length, 5, 'five tracks: strip, name, ping, ready, kick');
 });
 
 test('phone: the menu stacks brand, player and list, and drops the key hints', () => {
