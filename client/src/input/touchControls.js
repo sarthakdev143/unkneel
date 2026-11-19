@@ -3,17 +3,23 @@ import { h, svg } from '../ui/hud/util.js';
 import { joystickVector } from './math.js';
 
 const TOUCH_BUTTONS = [
-  ['fire', 'Fire', 'fire-left'], ['fire', 'Fire', 'fire'],
+  ['fire', 'Fire (left hand)', 'fire-left'], ['fire', 'Fire', 'fire'],
   ['ads', 'Aim down sights', 'ads'], ['jump', 'Jump', 'jump'], ['crouch', 'Crouch', 'crouch'], ['reload', 'Reload', 'reload'],
   ['swap', 'Swap weapon', 'swap-target'], ['melee', 'Knife', 'melee'], ['tactical', 'Tactical grenade', 'tactical'], ['lethal', 'Lethal grenade', 'lethal'],
   ['leanLeft', 'Lean left', 'lean-left'], ['leanRight', 'Lean right', 'lean-right'], ['scoreboard', 'Scoreboard', 'scoreboard'], ['pause', 'Pause', 'pause'],
 ];
 
-const TOUCH_GLYPHS = {
+/**
+ * One icon per action, drawn on a 24-unit grid (CONTRACT 7.8). Fire is a round and aim is the
+ * sight, so the two never read as the same crosshair; the left Fire draws the same round (it is
+ * the same action) and its name says which hand. The tactical is a canister with its flash, the
+ * lethal a frag.
+ */
+export const TOUCH_GLYPHS = {
   fire: [
-    ['circle', { cx: 12, cy: 12, r: 6 }],
-    ['path', { d: 'M12 2v4m0 12v4M2 12h4m12 0h4' }],
-    ['circle', { cx: 12, cy: 12, r: 1 }],
+    ['path', { d: 'M12 2.5c1.9 1.5 2.9 3.8 2.9 6.6V13H9.1V9.1c0-2.8 1-5.1 2.9-6.6Z' }],
+    ['path', { d: 'M8.6 13h6.8v6.4H8.6Z' }],
+    ['path', { d: 'M7.6 21.6h8.8' }],
   ],
   ads: [
     ['circle', { cx: 12, cy: 12, r: 8 }],
@@ -28,13 +34,14 @@ const TOUCH_GLYPHS = {
   ],
   melee: [['path', { d: 'M5 19 18 6l3-1-1 3L7 21l-2-2Zm7-7 3 3' }]],
   tactical: [
-    ['path', { d: 'M9 7h6v2a6 6 0 1 1-6 0V7Z' }],
-    ['path', { d: 'M10 7V4h4v3m-2-3V2h4l2 2' }],
+    ['path', { d: 'M9 10h6v11.5H9Z' }],
+    ['path', { d: 'M10.3 10V8h3.4v2M9 14h6M9 17.5h6' }],
+    ['path', { d: 'M12 1.6v3M6.4 3.4l1.8 2.1M17.6 3.4l-1.8 2.1' }],
   ],
   lethal: [
-    ['path', { d: 'M9 7h6v2a6 6 0 1 1-6 0V7Z' }],
-    ['path', { d: 'M10 7V4h4v3m-2-3V2h4l2 2' }],
-    ['path', { d: 'M8 13h8' }],
+    ['path', { d: 'M12 8.4c3.5 0 5.9 2.9 5.9 6.6s-2.4 6.6-5.9 6.6-5.9-2.9-5.9-6.6 2.4-6.6 5.9-6.6Z' }],
+    ['path', { d: 'M6.4 13.2h11.2M6.4 16.8h11.2M12 8.4v13.2' }],
+    ['path', { d: 'M10.4 8.6V6.4h3.2v2.2M13.6 6.6l3.3-2.4' }],
   ],
   leanLeft: [['path', { d: 'm19 5-11 7 11 7M9 12H4m0 0 4-4m-4 4 4 4' }]],
   leanRight: [['path', { d: 'm5 5 11 7-11 7m6-7h9m0 0-4-4m4 4-4 4' }]],
@@ -48,8 +55,8 @@ const TOUCH_GLYPHS = {
   pause: [['path', { d: 'M8 5v14M16 5v14' }]],
 };
 
-function addGlyph(button, action) {
-  if (action === 'swap') return;
+/** A new <svg> drawing the icon of a touch action (the buttons, and the controls card's legend). */
+export function touchGlyph(action, parent = null) {
   const icon = svg('svg', {
     viewBox: '0 0 24 24',
     fill: 'none',
@@ -59,8 +66,39 @@ function addGlyph(button, action) {
     'stroke-linejoin': 'round',
     'aria-hidden': 'true',
     focusable: 'false',
-  }, button);
-  for (const [tag, attrs] of TOUCH_GLYPHS[action]) svg(tag, attrs, icon);
+  }, parent);
+  for (const [tag, attrs] of TOUCH_GLYPHS[action] || []) svg(tag, attrs, icon);
+  return icon;
+}
+
+function addGlyph(button, action) {
+  if (action === 'swap') return;
+  touchGlyph(action, button);
+}
+
+/** A phone held upright, a turning arrow, the phone on its side. */
+const ROTATE_ICON = [
+  ['rect', { x: 5, y: 12, width: 13, height: 22, rx: 2, opacity: '0.45' }],
+  ['rect', { x: 17, y: 25, width: 26, height: 14, rx: 2 }],
+  ['path', { d: 'M38.5 29.5v4' }],
+  ['path', { d: 'M13 7.5c7-4 16-2.6 21.5 4.2' }],
+  ['path', { d: 'm35.8 6.6-1.2 5.2-5.1-1.4' }],
+];
+
+function rotateIcon(parent) {
+  const icon = svg('svg', {
+    class: 'hud-touch__rotate-icon',
+    viewBox: '0 0 48 44',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.4',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+    focusable: 'false',
+  }, parent);
+  for (const [tag, attrs] of ROTATE_ICON) svg(tag, attrs, icon);
+  return icon;
 }
 
 export function createTouchControls(hud) {
@@ -84,8 +122,20 @@ export function createTouchControls(hud) {
     addGlyph(button, action);
     if (action === 'swap') swapButton = button;
   }
-  const rotate = h('div', 'hud-touch__rotate', root, 'ROTATE YOUR DEVICE');
+  // Portrait (hudTouch.css): a cover over the whole match, the turn-the-phone icon and one line.
+  // A tap on it is a touch like any other, so its pointerup asks for fullscreen and the landscape
+  // lock (which turns an Android phone by itself). Its pause button is the way out for a phone
+  // whose rotation is locked.
+  const rotate = h('div', 'hud-touch__rotate', root);
   rotate.setAttribute('aria-live', 'polite');
+  rotateIcon(rotate);
+  h('div', 'hud-touch__rotate-line', rotate, 'Turn your phone sideways to play');
+  const coverPause = h('button', 'hud-touch__button hud-touch__button--pause hud-touch__rotate-pause', rotate);
+  coverPause.type = 'button';
+  coverPause.setAttribute('aria-label', 'Pause');
+  coverPause.setAttribute('aria-pressed', 'false');
+  coverPause.setAttribute('data-touch-action', 'pause');
+  addGlyph(coverPause, 'pause');
 
   /** @type {Map<number, any>} */
   const pointers = new Map();
@@ -309,6 +359,8 @@ export function createTouchControls(hud) {
         lastSize = size;
         root.style.setProperty('--touch-size', `${size}px`);
         root.style.setProperty('--touch-scale', String(size / 64));
+        // The HUD's top-right corner (the kill feed) steps around the buttons by the same factor.
+        hud.root.style.setProperty('--touch-scale', String(size / 64));
       }
       if (opacity !== lastOpacity) {
         lastOpacity = opacity;

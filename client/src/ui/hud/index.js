@@ -33,6 +33,7 @@ import { createChat } from './chat.js';
 import { createDeathCard } from './deathCard.js';
 import { createScoreboard } from './scoreboard.js';
 import { createProgressToast } from './progressToast.js';
+import { createControlsCard } from './controlsCard.js';
 import { registerHudCommands } from './commands.js';
 import { createTouchControls } from '../../input/touchControls.js';
 
@@ -78,6 +79,8 @@ export function createHud() {
   let flashUntil = 0;
   let flashFrom = 0;
   let flashLevel = 0;
+  /** This match has been paused, or a held lock lost: the lock prompt says resume, not play (A3). */
+  let engaged = false;
   const offs = [];
   /** @type {Array<{name: string, widget: any, failedAt: number}>} */
   const widgets = [];
@@ -93,6 +96,10 @@ export function createHud() {
     /** The knife is in the hands (slot KNIFE_SLOT): there is no gun and no magazine. */
     knife: false,
     alive: false, phase: -1, mode: 'ui', localId: 0, team: TEAM.NONE,
+    /** ctx.input.getDevice(): 'kbm' | 'touch' | 'gamepad' (CONTRACT 7.7). */
+    device: 'kbm',
+    /** Paused or unlocked since this match began: "Click to resume", else "Click to play". */
+    engaged: false,
     sinYaw: 0, cosYaw: 1, tanHalfFov: 0.57, focal: 600, scope: 0, chatOpen: false,
   };
 
@@ -166,6 +173,8 @@ export function createHud() {
     S.def = S.knife ? null : (state && heldGunDef(state)) || WEAPONS[view.weaponId] || null;
     S.phase = game.getPhase();
     S.mode = ctx.input ? ctx.input.getMode() : 'game';
+    S.device = ctx.input && typeof ctx.input.getDevice === 'function' ? ctx.input.getDevice() : 'kbm';
+    S.engaged = engaged;
     S.localId = game.getLocalId();
     S.team = game.getTeamOf(S.localId);
     S.sinYaw = Math.sin(view.yaw);
@@ -263,6 +272,7 @@ export function createHud() {
       add('deathCard', createDeathCard);
       add('scoreboard', createScoreboard);
       add('progressToast', createProgressToast);
+      add('controlsCard', createControlsCard);
       add('touchControls', createTouchControls);
 
       hud.on(EV.RESIZE, () => {
@@ -302,6 +312,12 @@ export function createHud() {
       hud.on(EV.MATCH_END, () => {
         named.chat?.close();
       });
+      hud.on(EV.POINTER_LOCK, (p) => {
+        if (p && !p.locked) engaged = true;
+      });
+      hud.on(EV.UI_PANEL_CHANGED, (p) => {
+        if (p && p.panel === 'pause') engaged = true;
+      });
 
       try {
         root.classList.toggle('is-lite', ctx.engine?.getQuality?.()?.preset === 'low' || ctx.params?.quality === 'low');
@@ -312,6 +328,7 @@ export function createHud() {
       if (ctx.params?.nohud) allowed = false;
     },
     onMatchStart() {
+      engaged = false;
       resetAll();
       sizeDirty = true;
     },

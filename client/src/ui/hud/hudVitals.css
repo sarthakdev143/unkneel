@@ -376,6 +376,10 @@
   background: var(--bl-color-accent);
   color: var(--bl-color-accent-ink);
 }
+/* Touch: the key column goes (hud.css), so the rows lose that track and keep glyph, name, ammo. */
+:root[data-input='touch'] .hud-inv__row {
+  grid-template-columns: auto 1fr auto;
+}
 .hud-inv__glyph {
   --hud-glyph-h: calc(var(--hud-px) * 13);
 }

@@ -223,6 +223,122 @@
   color: var(--bl-color-accent);
   filter: none;
 }
+/* The pre-round: the countdown block ends 190 px under the centre (.hud-pre__lower: 64 + the
+   92 px count + the 8 + 26 px loadout line). The box is centred with its margin, so its top sits
+   at half this margin minus half its own height (about 25 px): 228 - 25 = 203, clear of the block
+   at every scale because both are in --hud-px. */
+.hud-resume.is-pre .hud-resume__box {
+  margin-top: calc(var(--hud-px) * 456);
+}
+
+/* --------------------------------------------------------- controls card --- */
+/* The first pre-round only (controlsCard.js, A8): what does what, under the minimap, clear of the
+   splash, the countdown and the vitals. The accent kicker over a hairline, tracked capitals, the
+   keys as the HUD's own caps; a soft fade behind it from the left edge, never a box or glass. */
+.hud-intro {
+  position: absolute;
+  left: 0;
+  top: calc(var(--hud-m) + var(--hud-px) * 228);
+  width: calc(var(--hud-m) + var(--hud-px) * 236);
+  padding: calc(var(--hud-px) * 10) calc(var(--hud-px) * 22) calc(var(--hud-px) * 12) var(--hud-m);
+  background: linear-gradient(to right, rgba(6, 8, 10, 0.5), rgba(6, 8, 10, 0.3) 70%, rgba(6, 8, 10, 0));
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(calc(var(--hud-px) * -14), 0, 0);
+  transition: opacity var(--bl-dur-slow) var(--bl-ease), transform var(--bl-dur-slow) var(--bl-ease), visibility 0s linear var(--bl-dur-slow);
+}
+.hud-intro.is-on {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity var(--bl-dur-slow) var(--bl-ease), transform var(--bl-dur-slow) var(--bl-ease);
+}
+.hud-intro__kicker {
+  color: var(--bl-color-accent);
+  font-size: calc(var(--hud-px) * 10.5);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: var(--hud-track-wide);
+}
+.hud-intro__rule {
+  display: block;
+  height: 1px;
+  margin: calc(var(--hud-px) * 8) 0 calc(var(--hud-px) * 6);
+  background: rgba(242, 243, 245, 0.3);
+}
+.hud-intro__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--hud-px) * 10);
+  height: calc(var(--hud-px) * 18);
+  color: var(--hud-dim);
+  font-size: calc(var(--hud-px) * 10.5);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: var(--hud-track);
+  white-space: nowrap;
+}
+.hud-intro__row.is-hidden {
+  display: none;
+}
+.hud-intro__keyset {
+  display: inline-flex;
+  gap: calc(var(--hud-px) * 3);
+}
+.hud-intro .hud-key {
+  min-width: calc(var(--hud-px) * 16);
+  height: calc(var(--hud-px) * 15);
+  padding: 0 calc(var(--hud-px) * 4);
+  font-size: calc(var(--hud-px) * 9.5);
+}
+.hud-intro .hud-key.is-unbound,
+.hud-intro.is-touch .hud-intro__keys,
+.hud-intro:not(.is-touch) .hud-intro__touch {
+  display: none;
+}
+/* Touch: the buttons' own icons in two columns, then where to drag. Below the left Fire, and in
+   fixed sizes like the buttons themselves (the HUD scale shrinks a phone's type too far to read). */
+.hud-intro.is-touch {
+  top: calc(var(--hud-m) + var(--hud-px) * 268);
+  width: calc(var(--hud-m) + 300px);
+  padding: 8px 24px 10px var(--hud-m);
+}
+.hud-intro.is-touch .hud-intro__kicker {
+  font-size: 10px;
+}
+.hud-intro.is-touch .hud-intro__rule {
+  margin: 6px 0 4px;
+}
+.hud-intro__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+}
+.hud-intro.is-touch .hud-intro__row {
+  justify-content: flex-start;
+  gap: 8px;
+  height: 21px;
+  font-size: 10.5px;
+}
+.hud-intro__icons {
+  display: inline-flex;
+  gap: 2px;
+  color: var(--bl-color-text);
+}
+.hud-intro__icons svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  overflow: visible;
+}
+.hud-intro__note {
+  margin-top: 6px;
+  color: var(--hud-dim);
+  font-size: 10px;
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: var(--hud-track);
+  line-height: 1.4;
+  white-space: normal;
+}
 
 /* ------------------------------------------------------- challenge toast --- */
 /* A challenge moved (progressToast.js): under the minimap, clear of the

@@ -3706,7 +3706,8 @@ last-used device, except that a touch-enabled page nobody has used yet is presum
 key, a real mouse click or a mouse movement ends the presumption). The presumption decides only
 what is shown; it does not start play (`getMode()` stays `'ui'` until the first real touch).
 `core` writes the value to `<html data-input>` when it changes (and removes it on `dispose`), so
-the stylesheets can drop key caps and key hints while touch drives (9.12, 9.13).
+the stylesheets can drop key caps and key hints while touch drives (9.12, 9.13). The HUD shows
+its click-to-play prompt only for `'kbm'` (9.13).
 
 **Listeners.** `core/input` registers its key listeners on `window` in the **bubble** phase and
 ignores every key event that (a) has `event.defaultPrevented`, or (b) targets an `input`,
@@ -3749,8 +3750,8 @@ an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the 
 - Re-locking can fail (Chrome refuses `requestPointerLock` for about a second after an Esc
   exit; a panel may close without a user gesture, e.g. the loadout panel on respawn). No event
   is emitted for the refusal (above), so the pause menu the player just left does not reopen.
-  The app is then live, unlocked and panel-less: the HUD shows `CLICK TO RESUME` (9.13) and a
-  click on the canvas locks again. `core` asks for raw mouse input
+  The app is then live, unlocked and panel-less: the HUD shows `CLICK TO RESUME` (9.13; `CLICK TO
+  PLAY` on entry, before anything was paused) and a click on the canvas locks again. `core` asks for raw mouse input
   (`requestPointerLock({ unadjustedMovement: true })`) and falls back to a plain lock where
   that is refused.
 
@@ -3789,7 +3790,12 @@ from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales them by 
 `invertY`. Button presses use the same input actions, toggle latches and `BUTTON` bits as keyboard
 and mouse.
 
-Buttons have faint icon rings; the remaining right-side space stays available for looking. Pointer
+Buttons have faint icon rings, and each action has its own icon: Fire is a round and aim (ADS) the
+sight, so the two never read as one crosshair; the left Fire draws the same round (it is the same
+action) and is named "Fire (left hand)"; the tactical is a canister with its flash, the lethal a
+frag. Every button has an `aria-label`. `touchControls.js` exports the icons (`touchGlyph`) for the
+controls card (9.13), and writes `--touch-scale` on the HUD root as well, so the kill feed can
+step around the top-right buttons. The remaining right-side space stays available for looking. Pointer
 events support simultaneous move, look and button pointers; `touch-action: none` prevents page
 gestures in the match. The layer handles `pointerType` `touch` and `pen` only. A mouse pointer is
 not captured, and its `pointerdown` is not cancelled, so the click still reaches `core` (a mouse
@@ -3797,7 +3803,13 @@ click on a zone is a canvas click, 7.7). Fullscreen, and then the landscape orie
 requested on `pointerup` or `touchend` (those count as a user activation); `pointerdown` does not. A refused
 request is retried on the next such gesture, and the requested flag is set only after the request
 succeeds. The orientation lock runs only after `fullscreenchange`, once fullscreen is active.
-Portrait mode shows a rotate hint.
+Portrait mode covers the match (`.hud-touch__rotate`, inside the touch layer, so it is there while
+the controls are): a dark full-screen field, a turn-the-phone icon in the accent and one line,
+"Turn your phone sideways to play". It sits above every control and takes the touches meant for
+the match under it; a tap on it is a `pointerup` like any other (fullscreen, then the landscape
+lock), and its one control is a pause button where the HUD's own sits, the way out for a phone
+whose rotation is locked. It goes the moment the phone is turned: an `orientation` media query,
+no script.
 
 Only a pad with `gamepad.mapping === 'standard'` is read, so a throttle or a pedal resting at -1
 cannot spin the view. The list is indexed once per `input.update` (null slots are skipped, so a
@@ -5159,21 +5171,26 @@ fields with a hairline edge. Elements and their sources:
 | Touch controls (during a match while touch is enabled; hidden while dead, while a blocking panel is open, and while chat is open): floating joystick, drag-look zone and action buttons; the weapon cluster sits at bottom centre | `ctx.input` touch methods; sizes and opacity from settings |
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
 | Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
-| Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`) | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
+| Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`). Six rows; three when `ctx.input.isTouchEnabled()`, and while the touch layer is up (`.hud-root.is-touch`) it sits under the scoreboard and pause buttons and left of the right-edge column (`top` and `right` from `--touch-scale`), so no line runs over a button | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
 | Score popups and medals | `SCORE_POPUP`, `MEDAL`. Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints under the crosshair: `RELOAD`, spawn protection, grenade cook meter. Low ammo and no ammo are the caps on the ammo block (the row above), same priority, same sources | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Hint `leanlocked` (the peek & fire lock card): "Peek & fire is locked" and one plain line (`span.hud-hint__sub.hud-hint__unlock`, never a link: it cannot be clicked under pointer lock): a guest's "Sign in with Google for 30 days free" ("Progress is kept on this browser" when `config.google === ''`), an account's "Unlock it from the pause menu: invite friends, watch ads or support the game" (`leanUnlockLine`). From the frame after `LEAN_LOCKED` until `LEAN_LOCKED_MS` (3500) after the last one; it never emits `UI_OPEN_PANEL` and never touches the pointer lock. Priority: under the cook meter, above spawn protection; live phase only, like every hint | `LEAN_LOCKED`, `getProfile()?.kind` |
 | Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
-| `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots) |
+| `CLICK TO PLAY` / `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.input.getDevice() === 'kbm'` (touch and a gamepad never take a lock, so they never see it) && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots). It says `Click to play` on entry and `Click to resume` once this match has had a lost lock (`POINTER_LOCK {locked:false}`) or the pause menu (`UI_PANEL_CHANGED {panel:'pause'}`); `onMatchStart` sets it back. While the pre-round countdown block is up (`.hud-pre__lower`, also while waiting for players) the box sits under that block (`is-pre`, an offset in `--hud-px` like the block), never over `MATCH BEGINS IN` |
 | Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND`; lines from `CHAT` |
 | Scoreboard (hold Tab) | `INPUT_ACTION scoreboard`, `getScores()`, `getRoom().players`. One table in FFA and Gun Game (Gun Game's limit reads "Climb to the knife"); two team tables in TDM |
-| Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [key]`) | `getDeathInfo()`, `getServerTime()`; the key cap is `ctx.input.keyFor('loadout')` (default L), read when the card appears; unbound → no cap, the button still opens the panel. Gun Game hides the button (`is-hidden`): a loadout save is `NOT_ALLOWED` |
-| Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [key]`, or `Change loadout from the pause menu` when the key is unbound, refreshed on a bindings change), and ignores the key otherwise. Gun Game hides that pre-round line (`is-hidden`) |
+| Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [key]`; dead and unlocked with keyboard and mouse driving, it says `Click to play` / `Click to resume` by the prompt's rule, where the next-life line was) | `getDeathInfo()`, `getServerTime()`; the key cap is `ctx.input.keyFor('loadout')` (default L), read when the card appears; unbound → no cap, the button still opens the panel. Gun Game hides the button (`is-hidden`): a loadout save is `NOT_ALLOWED` |
+| Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [key]`, or `Change loadout from the pause menu` when the key is unbound or touch drives, refreshed on a bindings change and on a change of device), and ignores the key otherwise. Gun Game hides that pre-round line (`is-hidden`) |
 | Flash fade of HUD elements | `FLASHED` |
+| Controls card (`controlsCard.js`, under the minimap; once per browser): in the app state `preround` (match phase `LOADING` or `PREROUND`) while alive, unless `params.autoplay`. Keyboard and mouse: MOVE, AIM, FIRE, RELOAD, SPRINT, CROUCH / SLIDE, JUMP, LEAN, GRENADE, SCOREBOARD, MENU with the player's own keys (`ctx.input.keyFor`, read when it appears and after a bindings change; a row whose keys are all unbound is left out). Touch: the buttons' own icons (`touchGlyph`) with their names, and "Drag the left side to move, the right side to look"; fixed sizes like the buttons. A gamepad gets nothing. Once shown, the first move (horizontal speed over 0.5 m/s in the predicted state) or the round going live puts it away and writes `localStorage['unkneel.controlsSeen'] = '1'`; with that flag it never shows. A match joined live does not count. Storage that throws is survived (it shows again next time). Writes only on a change | `getLocalState()`, `getPhase()`, `ctx.input.getDevice()`, `ctx.input.keyFor`, `SETTINGS_CHANGED {key:'bindings'}` |
 
-Reads only the getters named above, plus `ctx.input.getMode()`, `ctx.shell?.getPanel()`,
+Key caps (`.hud-key`) follow the device: while `<html data-input="touch">` (7.7) none shows anywhere in
+the HUD (grenades, inventory, hints, the death card), and the inventory rows drop their key column.
+
+Reads only the getters named above, plus `ctx.input.getMode()`, `ctx.input.getDevice()`,
+`ctx.input.isTouchEnabled()`, `ctx.input.keyFor()`, `ctx.shell?.getPanel()`,
 `ctx.app.getState()` and `ctx.params.nohud` (`hud.init` applies it: `setVisible(false)`). Emits:
 `UI_CHAT_OPEN`, `UI_CHAT_SEND`, `UI_OPEN_PANEL`, `UI_REQUEST_POINTER_LOCK`, `UI_SOUND`. The chat
 field's Enter / Esc handler calls `preventDefault()` + `stopPropagation()` (7.7). Budget: `update` ≤ 0.4 ms, no layout thrash (transform /

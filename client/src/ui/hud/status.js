@@ -1,6 +1,6 @@
 // The status line (announcements, Recon Sweep, WAITING FOR PLAYERS), the
 // pre-round block (team splash, match terms, countdown) and the
-// click-to-resume prompt.
+// click-to-play prompt ("Click to resume" once the match has been paused).
 
 import { EV } from '../../../../shared/events.js';
 import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES, MODE_NAMES } from '../../../../shared/constants.js';
@@ -34,6 +34,7 @@ export function createStatus(hud) {
   let lineUntil = 0;
   let waiting = false;
   let lastKeyPhase = -1;
+  let lastKeyDevice = '';
 
   function show(title, sub, tone, ms) {
     setTitle(title);
@@ -100,8 +101,11 @@ export function createStatus(hud) {
   resume.tabIndex = -1;
   const resumeBox = h('span', 'hud-resume__box', resume);
   resumeBox.append(createGlyph('mouse', 'hud-resume__glyph'));
-  h('span', 'hud-resume__text', resumeBox, 'Click to resume');
+  // On entry nothing was paused: PLAY. RESUME only after a pause or a lost lock (S.engaged, A3).
+  const setResumeText = textCell(h('span', 'hud-resume__text', resumeBox), 'Click to play');
   const setResumeOn = flag(resume, 'is-on');
+  // The pre-round: the prompt steps below the countdown block instead of covering it (A4).
+  const setResumePre = flag(resume, 'is-pre');
   resume.addEventListener('click', () => {
     // Inside the click: a user gesture, so the lock request is allowed.
     hud.emit(EV.UI_REQUEST_POINTER_LOCK, {});
@@ -186,9 +190,11 @@ export function createStatus(hud) {
     show,
     update(S) {
       setLoadoutHidden(S.game.getMatch()?.mode === 'gungame');
-      if (S.phase !== lastKeyPhase) {
+      if (S.phase !== lastKeyPhase || S.device !== lastKeyDevice) {
         lastKeyPhase = S.phase;
-        const key = boundKey(hud.ctx, 'loadout', 'L');
+        lastKeyDevice = S.device;
+        // A finger has no L key: on touch the line says where the loadout is, like an unbound key.
+        const key = S.device === 'touch' ? '' : boundKey(hud.ctx, 'loadout', 'L');
         loadoutKey.textContent = key;
         setLoadoutUnbound(key === '');
         loadoutLabel.textContent = key === '' ? 'Change loadout from the pause menu' : 'Change loadout';
@@ -210,7 +216,9 @@ export function createStatus(hud) {
       const match = S.game.getMatch();
       const preOn = S.phase === PHASE.PREROUND && !!match;
       if (setUpperOn(preOn) && preOn) preEnter.play();
-      setLowerOn(preOn || (S.phase === PHASE.LOADING && S.alive));
+      const lowerOn = preOn || (S.phase === PHASE.LOADING && S.alive);
+      setLowerOn(lowerOn);
+      setResumePre(lowerOn);
       if (preOn) {
         describe(S, match);
         const left = S.game.getPhaseTimeLeft();
@@ -222,10 +230,11 @@ export function createStatus(hud) {
         setCounting(false);
       }
 
-      // Unlocked, no panel, match running: one click resumes (CONTRACT 7.7). Not while dead: the
-      // death card owns the screen then, and its loadout button must take the click; the prompt
-      // is back at the respawn.
-      setResumeOn(S.mode === 'ui' && S.alive && hud.ctx.shell?.getPanel?.() == null && !S.chatOpen);
+      // Unlocked, no panel, match running: one click plays (CONTRACT 7.7). Only for keyboard and
+      // mouse: touch and a gamepad never take a lock (A1). Not while dead: the death card owns the
+      // screen then, and its loadout button must take the click; the prompt is back at the respawn.
+      setResumeOn(S.mode === 'ui' && S.device === 'kbm' && S.alive && hud.ctx.shell?.getPanel?.() == null && !S.chatOpen);
+      setResumeText(S.engaged ? 'Click to resume' : 'Click to play');
     },
     hidden() {
       setResumeOn(false);
