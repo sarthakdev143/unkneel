@@ -9,7 +9,7 @@ import { closeOpenSelect } from './controls.js';
 
 const ARROWS = { ArrowUp: [-1, 'v'], ArrowDown: [1, 'v'], ArrowLeft: [-1, 'h'], ArrowRight: [1, 'h'] };
 /** Controls that use Left / Right themselves. */
-const OWN_HORIZONTAL = '[role="radiogroup"], [role="tablist"], .bl-stepper';
+const OWN_HORIZONTAL = '[role="radiogroup"], [role="tablist"], .bl-stepper, .bl-cycler';
 
 function isEditable(el) {
   const tag = el.tagName;

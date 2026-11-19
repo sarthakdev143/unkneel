@@ -5276,8 +5276,15 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
 
 ```css
 :root {
-  /* colour: deep neutrals, glass panels, filled controls, one accent used sparingly */
-  --bl-color-bg: #07080a;
+  /* colour: a graphite ground, solid rounded tiles in three steps, three text levels and one teal
+     accent used sparingly (progress, the next unlock, your own kill). No glass. */
+  --bl-color-bg: #0e1013;
+  --bl-color-tile: #171a1f;
+  --bl-color-tile-2: #20242a;
+  --bl-color-tile-3: #2a2f37;
+  --bl-color-line: rgba(255, 255, 255, 0.1);
+  --bl-color-slot: rgba(255, 255, 255, 0.16);
+  --bl-color-focus: #ffffff;
   --bl-color-panel: rgba(12, 14, 17, 0.72);
   --bl-color-panel-solid: #0e1114;
   --bl-color-panel-raised: rgba(22, 26, 30, 0.94);
@@ -5287,19 +5294,21 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-color-fill: rgba(255, 255, 255, 0.045);
   --bl-color-fill-hover: rgba(255, 255, 255, 0.085);
   --bl-color-fill-active: rgba(255, 255, 255, 0.14);
-  --bl-color-text: #f2f3f5;
-  --bl-color-text-dim: #a3a9b1;
-  --bl-color-text-faint: #6c727a;
-  --bl-color-cta: #f2f3f5;
-  --bl-color-cta-ink: #0a0c0e;
-  --bl-color-accent: #f2b84b;
-  --bl-color-accent-dim: rgba(242, 184, 75, 0.16);
-  --bl-color-accent-ink: #15100a;
+  --bl-color-text: #f6f7f8;
+  --bl-color-text-2: #bfc5cc;
+  --bl-color-text-3: #a3a9b1;
+  --bl-color-text-dim: #bfc5cc;
+  --bl-color-text-faint: #8a9099;
+  --bl-color-cta: #f6f7f8;
+  --bl-color-cta-ink: #0e1013;
+  --bl-color-accent: #4fe0bf;
+  --bl-color-accent-dim: rgba(79, 224, 191, 0.16);
+  --bl-color-accent-ink: #04140f;
   --bl-color-friendly: #4fa8ff;
   --bl-color-hostile: #ff5a4e;
   --bl-color-alpha: #d6b36a;
   --bl-color-bravo: #7d9cc9;
-  --bl-color-good: #6fcf8e;
+  --bl-color-good: #6fd08e;
   --bl-color-warn: #f2b84b;
   --bl-color-danger: #ff5a4e;
   --bl-color-scrim: rgba(5, 6, 8, 0.62);
@@ -5313,8 +5322,8 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-space-6: 32px;
   --bl-space-7: 48px;
   --bl-space-8: 64px;
-  /* type: condensed display for headings and numerals, Barlow for everything people read */
-  --bl-font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  /* type: Saira Semi Condensed for display (titles, cards, numbers), Barlow for body copy and the HUD */
+  --bl-font-display: 'Saira Semi Condensed', 'Barlow Condensed', 'Barlow', sans-serif;
   --bl-font-body: 'Barlow', system-ui, sans-serif;
   --bl-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --bl-font-title: 'Barlow', system-ui, sans-serif;
@@ -5327,7 +5336,7 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-text-3xl: 56px;
   --bl-text-4xl: 88px;
   /* loaded faces: Barlow 200 300 (titles, 28 px and up only) and 400 500 600 (body);
-     Barlow Condensed (display) 500 600 700 */
+     Saira Semi Condensed (display) 400 500 600 700; Barlow Condensed 500 600 700 (canvas labels) */
   --bl-weight-thin: 200;
   --bl-weight-light: 300;
   --bl-weight-regular: 400;
@@ -5342,6 +5351,8 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-radius-0: 0;
   --bl-radius-1: 3px;
   --bl-radius-2: 6px;
+  --bl-radius-3: 9px;
+  --bl-radius-4: 12px;
   --bl-rule: 1px;
   --bl-control-h: 40px;
   --bl-panel-pad: 24px;
@@ -5362,20 +5373,28 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
 }
 ```
 
-Usage rules (the cinematic direction): large titles are `--bl-font-title` (Barlow) at weight 200 / 300,
-28 px and up only, upper-case and widely tracked; labels, the HUD and body copy are `--bl-font-body`
-(labels upper-case and tracked); `--bl-font-display` stays for what still uses it. **Only loaded faces may be
-used** (anything else is a synthesised, smeared face): `--bl-font-display` with weights 500 / 600
-/ 700 only, `--bl-font-body` with weights 400 / 500 / 600 (and the title weights 200 / 300 at 28 px and
-up). Numbers that tick (ammo, timers, scores) use `font-variant-numeric: tabular-nums`; over a running
-match they are never thinner than 400 on the open view (the light title weights only on a dark field). No glass: nothing in the shell or the HUD uses `backdrop-filter`;
-a panel is a solid dark field with a 1 px hairline edge, square. Accent amber is for the primary action and
-the current selection only. No gradients as decoration (a scrim or a band behind type is not decoration),
-no drop shadows on panels (HUD text gets the `--bl-color-hud-shadow` text-shadow and a soft halo for
-legibility), no emoji, no default browser controls (inputs, selects, range,
-checkbox and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms,
-`--bl-ease`; honour `prefers-reduced-motion`. Minimum supported viewport 1280 × 720; layouts
-scale with `clamp()` up to 4K.
+Usage rules (direction 3, "console premium"; the menu, the lobby and the HUD are built in it, the
+other pages keep their cinematic panels until they are redesigned): what you act on is a **solid
+rounded plate** on the graphite ground (`--bl-color-tile` and its two lighter steps, `--bl-radius-3` for
+controls and `--bl-radius-4` for tiles and cards); what to do is an **art card** (a key-art plate with a
+scrim rising from the bottom under its type); the selection is a **white ring** (`--bl-color-focus`),
+the primary action the one **white plate** (`--bl-color-cta`), open places **dashed slots**. Display type
+(titles, card names, numbers, buttons) is `--bl-font-display` (Saira Semi Condensed) at 600 / 700,
+sentence case; small labels are its 600 in tracked capitals (`.bl-cap`); body copy and the HUD are
+`--bl-font-body` (Barlow); the thin wide-tracked `--bl-font-title` (200 / 300, 28 px and up) stays for the
+phase-2 pages. Text comes in three levels, `--bl-color-text`, `--bl-color-text-2` and `--bl-color-text-3`
+(the floor for anything readable). **Only loaded faces may be used** (anything else is a synthesised,
+smeared face): `--bl-font-display` with weights 400 / 500 / 600 / 700, `--bl-font-body` with 400 / 500 /
+600 (and the title weights 200 / 300 at 28 px and up). Numbers that tick (ammo, timers, scores) use
+`font-variant-numeric: tabular-nums`; over a running match they are never thinner than 400. The teal
+accent is for progress, the next unlock and the player's own highlights (in the HUD only the score
+popup and your own kill feed line); amber `--bl-color-warn` stays the warning colour. No glass:
+nothing in the shell or the HUD uses `backdrop-filter`. No gradients as decoration (a scrim or a band
+behind type is not decoration), no drop shadows on plates (HUD text gets the `--bl-color-hud-shadow`
+text-shadow for legibility), no emoji, no default browser controls (inputs, selects, range, checkbox
+and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms, `--bl-ease`; honour
+`prefers-reduced-motion`. Minimum supported viewport 1280 × 720; layouts scale with the shell's
+`--sh-k` (and the HUD's `--hud-k`) up to 4K.
 
 ### 10.3 Style sheets, fonts, class names
 
@@ -5392,7 +5411,7 @@ scale with `clamp()` up to 4K.
   is reported to `ctx.debug` and the app still boots with a laid-out canvas and layers. Because
   the glob lists literal paths, a bundler still includes each file when it exists; when it does
   not, the owner testing in isolation simply sees unstyled components, not a blank page.
-- Fonts (self-hosted through Vite, statically imported by `main.js` and `viewer.js` as `client/src/ui/fonts.css`): the eight faces `@fontsource/barlow` 200/300/400/500/600 (200 and 300 for the cinematic titles only) and `@fontsource/barlow-condensed` 500/600/700, woff2 only, with the fontsource unicode-range subsets (latin, latin-ext, vietnamese) kept so a callsign outside Latin-1 still has a face. The woff files are not packaged. The entry awaits `document.fonts.load('<weight> 16px "<family>"')` for the six faces canvas text uses (Barlow 400/500/600, Barlow Condensed 500/600/700; the title weights are DOM-only), with a 3 s timeout, before `boot` (the viewer does the same before its stage). `createApp` has already started the subsystem downloads, so that wait overlaps the fetch. Every `init` may therefore rasterise text to a canvas (name tags, sign and stencil lettering, minimap labels) without baking in a fallback font.
+- Fonts (self-hosted through Vite, statically imported by `main.js` and `viewer.js` as `client/src/ui/fonts.css`): `@fontsource/barlow` 200/300/400/500/600 (200 and 300 for the cinematic titles only), `@fontsource/barlow-condensed` 500/600/700, woff2 only, with the fontsource unicode-range subsets (latin, latin-ext, vietnamese) kept so a callsign outside Latin-1 still has a face; and **Saira Semi Condensed** 400/500/600/700 (the display face), latin only, self-hosted in `client/src/ui/fonts/` beside its SIL OFL 1.1 licence (`OFL-saira-semi-condensed.txt`), with Barlow as its fallback for anything outside latin. The woff files are not packaged. The entry awaits `document.fonts.load('<weight> 16px "<family>"')` for the six faces canvas text uses (Barlow 400/500/600, Barlow Condensed 500/600/700; the title weights are DOM-only) and for Saira Semi Condensed 600 and 700 (the menu opens with them, so it never flashes a fallback face), with a 3 s timeout, before `boot` (the viewer does the same before its stage). `createApp` has already started the subsystem downloads, so that wait overlaps the fetch. Every `init` may therefore rasterise text to a canvas (name tags, sign and stencil lettering, minimap labels) without baking in a fallback font.
 - Module CSS is a plain `.css` file imported by that module's JS (`ui/shell/*.css`,
   `ui/hud/*.css`). No CSS-in-JS, no frameworks, no preprocessors.
 - Class prefixes: `bl-` shared components (only in `components.css`), `sh-` shell, `hud-` HUD,
@@ -5403,8 +5422,15 @@ scale with `clamp()` up to 4K.
   bare `.is-hidden { … }` rule is forbidden everywhere, because shell and HUD rules for the same
   state would override each other.
 - Shared components the HUD may also use: `.bl-panel`, `.bl-label`, `.bl-title`, `.bl-btn`
-  (+ `--primary`, `--ghost`, `--danger`), `.bl-input`, `.bl-select`, `.bl-slider`, `.bl-toggle`,
-  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd`, `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`,
+  (a solid rounded plate; `--primary` is the white one, `--ghost`, `--danger`), `.bl-input`, `.bl-select`, `.bl-slider`, `.bl-toggle`,
+  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd` (a key cap: a small solid plate; `--solid` white on an art
+  card, `--ink` dark on the white action), `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`, and the
+  direction-3 primitives: `.bl-plate` (an opaque tile), `.bl-card` (a tile with art: `__art` with its
+  bottom scrim, `__body`, `__kicker`, `__title`, `__sub`; `.is-sel` draws the white ring), `.bl-chip`
+  (`--accent`, `--dark`), `.bl-cta` (the big white action: `__kicker`, `__title`, an ink key cap),
+  `.bl-cycler` (`controls.cycler`: a value with its ‹ › or − + arrows on the right; Left / Right step it),
+  `.bl-stepper`, `.bl-slot` (a dashed open place), `.bl-heading` (a section heading) and `.bl-cap`
+  (small tracked capitals),
   `.bl-xhair` (the crosshair figure: the HUD and the Settings preview both build it; owner sets
   `--xh-px` and `--xh-line` on it or an ancestor, `crosshairVars` the rest; the component never declares
   those two). Structure, built by both owners:

@@ -63,7 +63,7 @@ export function createCompass(hud) {
       const cardinal = major && deg % 90 === 0;
       s.font = `${cardinal ? 600 : 500} ${Math.round((cardinal ? 12.5 : major ? 11 : 10) * unit)}px ${FONT}`;
       const y = base - 10.5 * unit;
-      s.fillStyle = deg === 0 ? '#f2b84b' : cardinal ? '#f2f3f5' : major ? '#eceff3' : 'rgba(236, 239, 243, 0.94)';
+      s.fillStyle = deg === 0 ? '#4fe0bf' : cardinal ? '#f2f3f5' : major ? '#eceff3' : 'rgba(236, 239, 243, 0.94)';
       s.fillText(name, x, y);
     }
     lastKey = -1;

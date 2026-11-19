@@ -543,7 +543,7 @@
   white-space: nowrap;
 }
 .hud-feed__box.is-own {
-  background: linear-gradient(to left, rgba(242, 184, 75, 0.2), rgba(6, 8, 10, 0.22) 50%, rgba(6, 8, 10, 0));
+  background: linear-gradient(to left, color-mix(in srgb, var(--bl-color-accent) 20%, transparent), rgba(6, 8, 10, 0.22) 50%, rgba(6, 8, 10, 0));
   box-shadow: inset calc(var(--hud-px) * -2) 0 0 var(--bl-color-accent);
 }
 .hud-feed__name {

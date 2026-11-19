@@ -192,6 +192,76 @@ export function stepper(opts) {
 }
 
 /**
+ * One setting on a tile (CONTRACT 10.3, `.bl-cycler`): the value, then its arrows on the right,
+ * ‹ › through a list of options or − + for a count. Left / Right step it too. It stops at both
+ * ends. Read-only (`setDisabled`), the arrows go and the value stays. Same setters as `segmented`.
+ * @param {{options: Array<{value: any, label: string, unit?: string}>, value: any, label?: string, count?: boolean,
+ *   cls?: string, onChange?: (value: any) => void}} opts
+ */
+export function cycler(opts) {
+  let options = opts.options;
+  let current = opts.value;
+  let disabled = false;
+  const value = h('output.bl-cycler__value', { 'aria-live': 'polite' });
+  const prev = h('button.bl-cycler__btn', { type: 'button', 'aria-label': opts.count ? 'Decrease' : 'Previous', data: { sound: 'tick' }, onclick: () => step(-1) }, [icon(opts.count ? 'minus' : 'chevronLeft')]);
+  const next = h('button.bl-cycler__btn', { type: 'button', 'aria-label': opts.count ? 'Increase' : 'Next', data: { sound: 'tick' }, onclick: () => step(1) }, [icon(opts.count ? 'plus' : 'chevron')]);
+  const el = h(`div.bl-cycler${opts.cls ? `.${opts.cls}` : ''}`, { role: 'group', 'aria-label': opts.label }, [value, h('span.bl-cycler__arrows', null, [prev, next])]);
+  const at = () => options.findIndex((o) => o.value === current);
+
+  function sync() {
+    const i = at();
+    const o = options[i];
+    value.replaceChildren(o ? o.label : '', o && o.unit ? h('span.bl-cycler__unit', { text: o.unit }) : '');
+    prev.disabled = disabled || i <= 0;
+    next.disabled = disabled || i < 0 || i >= options.length - 1;
+    el.classList.toggle('is-disabled', disabled);
+  }
+  function step(dir) {
+    if (disabled) return;
+    const i = at();
+    const n = Math.min(options.length - 1, Math.max(0, (i < 0 ? 0 : i) + dir));
+    if (n === i) return;
+    const focused = document.activeElement;
+    current = options[n].value;
+    sync();
+    // The arrow under the finger may just have become disabled: keep the focus in the control.
+    if (focused === prev && prev.disabled) focusEl(next);
+    if (focused === next && next.disabled) focusEl(prev);
+    if (opts.onChange) opts.onChange(current);
+  }
+  el.addEventListener('keydown', (e) => {
+    const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!dir || disabled) return;
+    e.preventDefault();
+    e.stopPropagation();
+    step(dir);
+    requestSound(el, 'tick');
+  });
+  sync();
+  return {
+    el,
+    get value() {
+      return current;
+    },
+    set(v) {
+      if (v === current) return;
+      current = v;
+      sync();
+    },
+    setOptions(list, v) {
+      options = list;
+      current = v;
+      sync();
+    },
+    setDisabled(on) {
+      if (disabled === !!on) return;
+      disabled = !!on;
+      sync();
+    },
+  };
+}
+
+/**
  * A range slider with a live value read-out.
  * @param {{min: number, max: number, step: number, value: number, label?: string, format?: (n: number) => string, onInput?: (n: number) => void}} opts
  */

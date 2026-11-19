@@ -4,10 +4,11 @@
    Motion is opacity / transform only (a hover may fade a colour or a hairline:
    paint, never layout). The form controls live in controls.css.
 
-   The look is cinematic minimal: tracked capitals and hairlines on the art.
-   Buttons are outlined, never filled slabs; the primary one takes the warm
-   accent on its edge and a faint tint of it. No glass anywhere: a panel is a
-   solid dark field with a hairline edge. */
+   The look is console premium (direction 3): solid rounded graphite plates,
+   Saira Semi Condensed for what you act on, white for the primary action and
+   for the selection ring, one teal accent for progress. No glass anywhere:
+   nothing blurs what is behind it. (Panels of the phase-2 pages keep their
+   dark field with a hairline edge until they are redesigned.) */
 @import './controls.css';
 
 /* ---------------------------------------------------------------- panel -- */
@@ -82,7 +83,7 @@
 }
 .bl-tag--accent {
   color: var(--bl-color-accent);
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) rgba(242, 184, 75, 0.5);
+  box-shadow: inset 0 0 0 var(--bl-rule, 1px) color-mix(in srgb, var(--bl-color-accent) 50%, transparent);
 }
 .bl-tag--solid {
   background: var(--bl-color-accent);
@@ -105,28 +106,29 @@
 }
 
 /* --------------------------------------------------------------- button -- */
-/* A hairline frame round tracked capitals. The label is shifted back by half its tracking so
-   the trailing gap after the last letter does not push it off centre. */
+/* A solid rounded plate with a short sentence-case label in the display face. The primary action
+   is the one white plate on the screen; ghost has no plate until the pointer or the focus is on it.
+   Hover and press are a tint layer whose opacity animates (paint only). */
 .bl-btn {
   position: relative;
   isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: calc(10px * var(--bl-ui-scale, 1));
+  gap: calc(9px * var(--bl-ui-scale, 1));
   height: var(--bl-control-h);
-  padding: 0 calc(var(--bl-space-5) - 0.11em) 0 calc(var(--bl-space-5) + 0.11em);
-  background: transparent;
+  padding: 0 calc(16px * var(--bl-ui-scale, 1));
+  background: var(--bl-color-tile-2);
   border: 0;
-  border-radius: 0;
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) var(--bl-color-hairline);
+  border-radius: var(--bl-radius-3);
+  box-shadow: none;
   color: var(--bl-color-text);
-  font-family: var(--bl-font-body);
+  font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-semibold);
-  font-size: calc(12px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.22em;
+  font-size: calc(15px * var(--bl-ui-scale, 1));
+  letter-spacing: 0.01em;
   line-height: 1;
-  text-transform: uppercase;
+  text-transform: none;
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
@@ -137,99 +139,78 @@
     box-shadow var(--bl-dur-fast) var(--bl-ease),
     color var(--bl-dur-fast) var(--bl-ease);
 }
-/* Hover and press are a tint layer whose opacity animates. */
 .bl-btn::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
+  border-radius: inherit;
   background: var(--bl-color-text);
   opacity: 0;
   transition: opacity var(--bl-dur-fast) var(--bl-ease);
   pointer-events: none;
 }
-.bl-btn:hover:not(:disabled),
-.bl-btn:focus-visible {
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) rgba(255, 255, 255, 0.7);
-}
 .bl-btn:hover:not(:disabled)::before,
 .bl-btn:focus-visible::before {
-  opacity: 0.05;
+  opacity: 0.07;
 }
+/* Keyboard focus: the white ring every selection in the shell wears. */
 .bl-btn:focus-visible {
-  outline: max(1px, var(--bl-rule, 1px)) solid rgba(255, 255, 255, 0.4);
-  outline-offset: calc(3px * var(--bl-ui-scale, 1));
+  outline: none;
+  box-shadow: 0 0 0 calc(2px * var(--bl-ui-scale, 1)) var(--bl-color-focus);
 }
 .bl-btn:active:not(:disabled) {
   transform: translateY(1px);
 }
 .bl-btn:active:not(:disabled)::before {
-  opacity: 0.1;
+  opacity: 0.12;
 }
 .bl-btn:disabled,
 .bl-btn.is-disabled {
   opacity: 0.38;
   cursor: default;
 }
-/* The one call to action: the warm accent on the edge and a faint tint of it. */
+/* The one call to action: a white plate with dark ink. */
 .bl-btn--primary {
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) rgba(242, 184, 75, 0.72);
-  color: #f7eedc;
+  background: var(--bl-color-cta);
+  color: var(--bl-color-cta-ink);
+  font-weight: var(--bl-weight-bold);
 }
 .bl-btn--primary::before {
-  background: var(--bl-color-accent);
-  opacity: 0.05;
-}
-.bl-btn--primary:hover:not(:disabled),
-.bl-btn--primary:focus-visible {
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) var(--bl-color-accent);
-}
-.bl-btn--primary:hover:not(:disabled)::before,
-.bl-btn--primary:focus-visible::before {
-  opacity: 0.09;
-}
-.bl-btn--primary:active:not(:disabled)::before {
-  opacity: 0.18;
+  background: var(--bl-color-cta-ink);
 }
 .bl-btn--primary:focus-visible {
-  outline-color: rgba(242, 184, 75, 0.45);
+  box-shadow: 0 0 0 calc(4px * var(--bl-ui-scale, 1)) rgba(255, 255, 255, 0.22);
 }
-/* Quiet: no frame until the pointer or the focus is on it. */
+/* Quiet: no plate until the pointer or the focus is on it. */
 .bl-btn--ghost {
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) transparent;
-  color: var(--bl-color-text-dim);
+  background: transparent;
+  color: var(--bl-color-text-2);
 }
 .bl-btn--ghost:hover:not(:disabled),
 .bl-btn--ghost:focus-visible {
   color: var(--bl-color-text);
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) var(--bl-color-rule-strong);
 }
 .bl-btn--danger {
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) rgba(255, 90, 78, 0.45);
   color: var(--bl-color-danger);
 }
 .bl-btn--danger::before {
   background: var(--bl-color-danger);
 }
-.bl-btn--danger:hover:not(:disabled),
-.bl-btn--danger:focus-visible {
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) var(--bl-color-danger);
-}
 .bl-btn--danger:hover:not(:disabled)::before,
 .bl-btn--danger:focus-visible::before {
-  opacity: 0.1;
+  opacity: 0.14;
 }
 .bl-btn--lg {
   height: calc(52px * var(--bl-ui-scale, 1));
-  padding: 0 calc(var(--bl-space-6) - 0.12em) 0 calc(var(--bl-space-6) + 0.12em);
-  font-size: calc(14px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.24em;
+  padding: 0 calc(24px * var(--bl-ui-scale, 1));
+  font-size: calc(17px * var(--bl-ui-scale, 1));
 }
 .bl-btn--sm {
   height: calc(30px * var(--bl-ui-scale, 1));
-  padding: 0 calc(var(--bl-space-3) - 0.09em) 0 calc(var(--bl-space-3) + 0.09em);
-  font-size: calc(11px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.18em;
+  padding: 0 calc(11px * var(--bl-ui-scale, 1));
+  border-radius: var(--bl-radius-2);
+  font-size: calc(13px * var(--bl-ui-scale, 1));
 }
 .bl-btn--block {
   display: flex;
@@ -246,6 +227,229 @@
   flex: none;
   width: calc(14px * var(--bl-ui-scale, 1));
   height: calc(14px * var(--bl-ui-scale, 1));
+}
+.bl-btn .bl-kbd {
+  margin-right: calc(-6px * var(--bl-ui-scale, 1));
+}
+
+/* -------------------------------------------- plate, card, chip, slot, cta -- */
+/* A plate: an opaque graphite tile for what to know (challenges, a setting, a team row). */
+.bl-plate {
+  position: relative;
+  background: var(--bl-color-tile);
+  border-radius: var(--bl-radius-4);
+}
+/* A card: a tile with art for what to do. The art covers it, a scrim rises from the bottom where
+   the type sits, and the selection is a white ring drawn by its own layer (no layout change). */
+.bl-card {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  overflow: hidden;
+  background: var(--bl-color-tile);
+  border-radius: var(--bl-radius-4);
+  color: var(--bl-color-text);
+  text-align: left;
+}
+.bl-card__art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bl-color-tile) center / cover no-repeat;
+  opacity: 0;
+  transition: opacity var(--bl-dur-slow) var(--bl-ease);
+}
+.bl-card__art.is-ready {
+  opacity: 1;
+}
+.bl-card__art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(10, 12, 14, 0.96) 0, rgba(10, 12, 14, 0.7) 34%, rgba(10, 12, 14, 0) 64%);
+}
+.bl-card__body {
+  position: absolute;
+  left: calc(18px * var(--bl-ui-scale, 1));
+  right: calc(18px * var(--bl-ui-scale, 1));
+  bottom: calc(16px * var(--bl-ui-scale, 1));
+}
+.bl-card__kicker {
+  display: block;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(13px * var(--bl-ui-scale, 1));
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--bl-color-text-2);
+}
+.bl-card__title {
+  display: block;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(24px * var(--bl-ui-scale, 1));
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--bl-color-text);
+}
+.bl-card__sub {
+  display: block;
+  margin-top: calc(4px * var(--bl-ui-scale, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-regular);
+  font-size: calc(14px * var(--bl-ui-scale, 1));
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--bl-color-text-2);
+}
+.bl-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 calc(3px * var(--bl-ui-scale, 1)) transparent;
+  pointer-events: none;
+  transition: box-shadow var(--bl-dur-fast) var(--bl-ease);
+}
+.bl-card.is-sel::after {
+  box-shadow:
+    inset 0 0 0 calc(3px * var(--bl-ui-scale, 1)) var(--bl-color-focus),
+    0 0 0 calc(4px * var(--bl-ui-scale, 1)) rgba(255, 255, 255, 0.12);
+}
+.bl-card:disabled,
+.bl-card.is-disabled {
+  cursor: default;
+}
+.bl-card:disabled > :not(.bl-card__art),
+.bl-card.is-disabled > :not(.bl-card__art) {
+  opacity: 0.5;
+}
+.bl-card:disabled.is-sel::after,
+.bl-card.is-disabled.is-sel::after {
+  box-shadow: inset 0 0 0 calc(3px * var(--bl-ui-scale, 1)) rgba(255, 255, 255, 0.35);
+}
+/* A chip: a small solid tag (a mode, a limit, "Resets in…", "You are the host"). */
+.bl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6px * var(--bl-ui-scale, 1));
+  height: calc(26px * var(--bl-ui-scale, 1));
+  padding: 0 calc(10px * var(--bl-ui-scale, 1));
+  background: var(--bl-color-tile-2);
+  border-radius: var(--bl-radius-2);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(13px * var(--bl-ui-scale, 1));
+  letter-spacing: 0;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--bl-color-text-2);
+}
+.bl-chip--accent {
+  background: var(--bl-color-accent);
+  color: var(--bl-color-accent-ink);
+}
+.bl-chip--dark {
+  background: rgba(14, 16, 19, 0.85);
+  color: var(--bl-color-text);
+}
+/* A dashed slot: an open place (invite a friend). */
+.bl-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6px * var(--bl-ui-scale, 1));
+  background: transparent;
+  border: calc(2px * var(--bl-ui-scale, 1)) dashed var(--bl-color-slot);
+  border-radius: calc(10px * var(--bl-ui-scale, 1));
+  color: var(--bl-color-text-3);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(15px * var(--bl-ui-scale, 1));
+  white-space: nowrap;
+  transition: color var(--bl-dur-fast) var(--bl-ease), border-color var(--bl-dur-fast) var(--bl-ease);
+}
+.bl-slot:hover:not(:disabled),
+.bl-slot:focus-visible {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.5);
+  color: var(--bl-color-text);
+}
+/* The big white action (START MATCH): a white plate with a kicker, a large title and a dark key cap. */
+.bl-cta {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(20px * var(--bl-ui-scale, 1)) calc(22px * var(--bl-ui-scale, 1));
+  background: var(--bl-color-cta);
+  border-radius: var(--bl-radius-4);
+  box-shadow: 0 0 0 calc(4px * var(--bl-ui-scale, 1)) rgba(255, 255, 255, 0.14);
+  color: var(--bl-color-cta-ink);
+  text-align: left;
+  transition: transform var(--bl-dur-fast) var(--bl-ease), box-shadow var(--bl-dur-fast) var(--bl-ease);
+}
+.bl-cta:hover:not(:disabled),
+.bl-cta:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 calc(5px * var(--bl-ui-scale, 1)) rgba(255, 255, 255, 0.3);
+}
+.bl-cta:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.bl-cta:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+}
+.bl-cta__kicker {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(13px * var(--bl-ui-scale, 1));
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #4a515b;
+}
+.bl-cta__title {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(40px * var(--bl-ui-scale, 1));
+  line-height: 1;
+  white-space: nowrap;
+}
+.bl-cta .bl-kbd {
+  position: absolute;
+  right: calc(18px * var(--bl-ui-scale, 1));
+  bottom: calc(20px * var(--bl-ui-scale, 1));
+}
+/* A section heading on a plate, with an optional chip on the right. */
+.bl-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(12px * var(--bl-ui-scale, 1));
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(19px * var(--bl-ui-scale, 1));
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--bl-color-text);
+}
+/* Small tracked capitals: a label over a value. */
+.bl-cap {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(13px * var(--bl-ui-scale, 1));
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--bl-color-text-2);
 }
 
 /* ------------------------------------------------------- list and rules -- */
@@ -325,26 +529,35 @@
 }
 
 /* -------------------------------------------------------- kbd, bar, toast -- */
-/* A key cap: tracked capitals in a hairline frame. */
+/* A key cap: a small solid plate in the display face. The solid white one sits on an art card, the
+   ink one on the white action. */
 .bl-kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: calc(24px * var(--bl-ui-scale, 1));
-  height: calc(22px * var(--bl-ui-scale, 1));
-  padding: 0 calc(6px * var(--bl-ui-scale, 1)) 0 calc(7px * var(--bl-ui-scale, 1));
-  background: none;
+  min-width: calc(26px * var(--bl-ui-scale, 1));
+  height: calc(26px * var(--bl-ui-scale, 1));
+  padding: 0 calc(7px * var(--bl-ui-scale, 1));
+  background: var(--bl-color-tile-3);
   border: 0;
-  border-radius: 0;
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) var(--bl-color-rule-strong);
+  border-radius: var(--bl-radius-2);
+  box-shadow: none;
   color: var(--bl-color-text);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.1em;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(13px * var(--bl-ui-scale, 1));
+  letter-spacing: 0;
   line-height: 1;
-  text-transform: uppercase;
+  text-transform: none;
   white-space: nowrap;
+}
+.bl-kbd--solid {
+  background: var(--bl-color-cta);
+  color: var(--bl-color-cta-ink);
+}
+.bl-kbd--ink {
+  background: var(--bl-color-cta-ink);
+  color: var(--bl-color-cta);
 }
 /* A stat bar: a hairline track, the value lit. */
 .bl-bar {

@@ -31,6 +31,10 @@
   --bl-text-4xl: calc(88px * var(--sh-k));
   --bl-control-h: calc(40px * var(--sh-k));
   --bl-panel-pad: calc(24px * var(--sh-k));
+  --bl-radius-1: calc(3px * var(--sh-k));
+  --bl-radius-2: calc(6px * var(--sh-k));
+  --bl-radius-3: calc(9px * var(--sh-k));
+  --bl-radius-4: calc(12px * var(--sh-k));
   --bl-blur: calc(18px * var(--sh-k));
   --bl-rule: var(--sh-rule);
   position: absolute;
@@ -280,7 +284,10 @@
 .sh-dialog--page .sh-dialog__foot .bl-btn {
   height: calc(32 * var(--u));
   padding: 0 calc(4 * var(--u));
+  background: transparent;
   box-shadow: none;
+  font-family: var(--bl-font-body);
+  text-transform: uppercase;
   color: var(--bl-color-text-dim);
   font-size: calc(11 * var(--u));
   letter-spacing: 0.22em;

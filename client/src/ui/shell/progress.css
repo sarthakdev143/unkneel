@@ -465,9 +465,9 @@ button.sh-utile:disabled {
   width: calc(40 * var(--u));
   height: calc(28 * var(--u));
   color: var(--bl-color-accent);
-  background: linear-gradient(180deg, rgba(242, 184, 75, 0.2), rgba(242, 184, 75, 0.06));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bl-color-accent) 20%, transparent), color-mix(in srgb, var(--bl-color-accent) 6%, transparent));
   border-radius: var(--bl-radius-1);
-  box-shadow: inset 0 0 0 var(--bl-rule) rgba(242, 184, 75, 0.35);
+  box-shadow: inset 0 0 0 var(--bl-rule) color-mix(in srgb, var(--bl-color-accent) 35%, transparent);
 }
 .sh-utile__plate .sh-icon {
   width: calc(16 * var(--u));
@@ -561,7 +561,7 @@ button.sh-utile:disabled {
 }
 .sh-utile[data-state='equipped'] {
   background: var(--bl-color-accent-dim);
-  box-shadow: inset 0 0 0 var(--bl-rule) rgba(242, 184, 75, 0.55);
+  box-shadow: inset 0 0 0 var(--bl-rule) color-mix(in srgb, var(--bl-color-accent) 55%, transparent);
 }
 .sh-utile[data-state='equipped'] .sh-utile__flag,
 .sh-utile[data-state='equipped'] .sh-utile__note {

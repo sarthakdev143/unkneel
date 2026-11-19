@@ -1,11 +1,18 @@
-/* BREACHLINE design tokens. Architect-owned; the values are pinned by
+/* UNKNEEL design tokens (formerly BREACHLINE). Architect-owned; the values are pinned by
    docs/CONTRACT.md section 10.2 (tests/shared-contract.test.js keeps the two
    identical). Imported by client/src/main.js, client/dev/viewer.js and any
    private UI harness BEFORE every other style sheet. Never imported by
    shared JavaScript or the server. Only add tokens through the architect. */
 :root {
-  /* colour: deep neutrals, glass panels, filled controls, one accent used sparingly */
-  --bl-color-bg: #07080a;
+  /* colour: a graphite ground, solid rounded tiles in three steps, three text levels and one teal
+     accent used sparingly (progress, the next unlock, your own kill). No glass. */
+  --bl-color-bg: #0e1013;
+  --bl-color-tile: #171a1f;
+  --bl-color-tile-2: #20242a;
+  --bl-color-tile-3: #2a2f37;
+  --bl-color-line: rgba(255, 255, 255, 0.1);
+  --bl-color-slot: rgba(255, 255, 255, 0.16);
+  --bl-color-focus: #ffffff;
   --bl-color-panel: rgba(12, 14, 17, 0.72);
   --bl-color-panel-solid: #0e1114;
   --bl-color-panel-raised: rgba(22, 26, 30, 0.94);
@@ -15,19 +22,21 @@
   --bl-color-fill: rgba(255, 255, 255, 0.045);
   --bl-color-fill-hover: rgba(255, 255, 255, 0.085);
   --bl-color-fill-active: rgba(255, 255, 255, 0.14);
-  --bl-color-text: #f2f3f5;
-  --bl-color-text-dim: #a3a9b1;
-  --bl-color-text-faint: #6c727a;
-  --bl-color-cta: #f2f3f5;
-  --bl-color-cta-ink: #0a0c0e;
-  --bl-color-accent: #f2b84b;
-  --bl-color-accent-dim: rgba(242, 184, 75, 0.16);
-  --bl-color-accent-ink: #15100a;
+  --bl-color-text: #f6f7f8;
+  --bl-color-text-2: #bfc5cc;
+  --bl-color-text-3: #a3a9b1;
+  --bl-color-text-dim: #bfc5cc;
+  --bl-color-text-faint: #8a9099;
+  --bl-color-cta: #f6f7f8;
+  --bl-color-cta-ink: #0e1013;
+  --bl-color-accent: #4fe0bf;
+  --bl-color-accent-dim: rgba(79, 224, 191, 0.16);
+  --bl-color-accent-ink: #04140f;
   --bl-color-friendly: #4fa8ff;
   --bl-color-hostile: #ff5a4e;
   --bl-color-alpha: #d6b36a;
   --bl-color-bravo: #7d9cc9;
-  --bl-color-good: #6fcf8e;
+  --bl-color-good: #6fd08e;
   --bl-color-warn: #f2b84b;
   --bl-color-danger: #ff5a4e;
   --bl-color-scrim: rgba(5, 6, 8, 0.62);
@@ -41,8 +50,8 @@
   --bl-space-6: 32px;
   --bl-space-7: 48px;
   --bl-space-8: 64px;
-  /* type: condensed display for headings and numerals, Barlow for everything people read */
-  --bl-font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  /* type: Saira Semi Condensed for display (titles, cards, numbers), Barlow for body copy and the HUD */
+  --bl-font-display: 'Saira Semi Condensed', 'Barlow Condensed', 'Barlow', sans-serif;
   --bl-font-body: 'Barlow', system-ui, sans-serif;
   --bl-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --bl-font-title: 'Barlow', system-ui, sans-serif;
@@ -55,7 +64,7 @@
   --bl-text-3xl: 56px;
   --bl-text-4xl: 88px;
   /* loaded faces: Barlow 200 300 (titles, 28 px and up only) and 400 500 600 (body);
-     Barlow Condensed (display) 500 600 700 */
+     Saira Semi Condensed (display) 400 500 600 700; Barlow Condensed 500 600 700 (canvas labels) */
   --bl-weight-thin: 200;
   --bl-weight-light: 300;
   --bl-weight-regular: 400;
@@ -70,6 +79,8 @@
   --bl-radius-0: 0;
   --bl-radius-1: 3px;
   --bl-radius-2: 6px;
+  --bl-radius-3: 9px;
+  --bl-radius-4: 12px;
   --bl-rule: 1px;
   --bl-control-h: 40px;
   --bl-panel-pad: 24px;

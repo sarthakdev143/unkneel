@@ -359,7 +359,7 @@
 }
 .hud-inv__row.is-active {
   color: var(--bl-color-text);
-  background: linear-gradient(to left, rgba(242, 184, 75, 0.2), rgba(242, 184, 75, 0));
+  background: linear-gradient(to left, color-mix(in srgb, var(--bl-color-accent) 20%, transparent), color-mix(in srgb, var(--bl-color-accent) 0%, transparent));
 }
 .hud-inv__row.is-active::before {
   background: var(--bl-color-accent);
