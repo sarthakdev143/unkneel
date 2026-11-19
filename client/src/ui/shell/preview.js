@@ -51,6 +51,8 @@ const VIEWS = {
   'postmatch:draw': { state: 'postmatch', outcome: 'draw', progress: { won: false, kills: 19, assists: 4, frac: 0.3, firstOfDay: false, challenges: [[0, 4, 23]] }, seek: 'end' },
   'postmatch:ffa': { state: 'postmatch', mode: 'ffa', outcome: 'defeat', progress: { won: false, kills: 12, assists: 0, frac: 0.55, firstOfDay: false, challenges: [] }, seek: 'end' },
   'postmatch:guest': { state: 'postmatch', outcome: 'victory', progress: { kind: 'guest', level: 2, frac: 0.4, kills: 9, assists: 3, streakDays: 1, challenges: [[0, 17, 25], [2, 1, 2]] }, profile: { kind: 'guest', level: 4, heldXp: 1400 }, seek: 'end' },
+  // a level that unlocks a title, a loadout slot and more (B11: every row whole, NEW, the guest line once)
+  'postmatch:unlocks': { state: 'postmatch', outcome: 'victory', progress: { kind: 'guest', level: 4, frac: 0.95, kills: 30, challenges: [[0, 17, 25]] }, profile: { kind: 'guest', level: 4, heldXp: 600 }, seek: 'end' },
   'postmatch:requeue': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end+3000' },
   // live, not frozen, public: for driving the skip gate, the focus and Cancel by hand or by script
   'postmatch:live': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] } },

@@ -222,17 +222,16 @@
     opacity var(--bl-dur-base) var(--bl-ease),
     transform var(--bl-dur-slow) var(--bl-ease);
 }
-.sh-mi:not(:disabled):hover,
-.sh-mi:not(:disabled):focus-visible,
+/* One selection (menuNav.createSelection): the pointer and the keyboard move .is-sel, nothing
+   lights on :hover or :focus alone, so two items never wear a chevron at once. */
+.sh-mi:not(:disabled).is-sel,
 .sh-mi.is-open {
   color: var(--bl-color-text);
 }
-.sh-mi:not(:disabled):hover .sh-mi__label,
-.sh-mi:not(:disabled):focus-visible .sh-mi__label {
+.sh-mi:not(:disabled).is-sel .sh-mi__label {
   transform: translate3d(calc(6 * var(--u)), 0, 0);
 }
-.sh-mi:not(:disabled):hover .sh-mi__chev,
-.sh-mi:not(:disabled):focus-visible .sh-mi__chev {
+.sh-mi:not(:disabled).is-sel .sh-mi__chev {
   opacity: 1;
   transform: translate3d(0, 0, 0) rotate(45deg);
 }
@@ -522,22 +521,32 @@
   color: var(--bl-color-text);
 }
 .sh-mid__access {
+  max-width: 100%;
   padding: 0;
   color: var(--bl-color-text-dim);
   background: none;
   border: 0;
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10 * var(--u));
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-weight: var(--bl-weight-medium);
+  font-size: calc(11.5 * var(--u));
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  text-align: right;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  white-space: normal;
   cursor: pointer;
 }
-.sh-mid__access[data-tone='good'] {
-  color: var(--bl-color-accent);
-}
+/* Muted (B4): it explains a feature, it does not shout. Only "ends soon" takes the warning colour. */
 .sh-mid__access[data-tone='warn'] {
   color: var(--bl-color-warn);
+}
+/* Sign-in is not configured: one quiet line instead of a banner (B3). */
+.sh-side__guestline {
+  margin: 0;
+  color: var(--bl-color-text-dim);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  font-size: var(--bl-text-sm);
+  line-height: 1.45;
 }
 
 /* ---------------------------------------------------------------- side -- */

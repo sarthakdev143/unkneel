@@ -461,27 +461,99 @@ export function timeLeftLabel(ms) {
   return `${Math.max(1, Math.floor(ms / MINUTE_MS))}m`;
 }
 
+/** The lean keys named when the bindings are not known. */
+export const DEFAULT_LEAN_KEYS = 'Q / E';
+
 /**
- * The peek & fire status in one line.
+ * The two lean keys as the player has them bound: `'Q / E'`. A side with no key is left out; with
+ * neither bound (or no bindings yet) the default stands in.
+ * @param {Array<{action: string, keys?: string[]}>|null|undefined} bindings input.getBindings()
+ */
+export function leanKeysLabel(bindings) {
+  const first = (action) => {
+    const row = (bindings || []).find((b) => b.action === action);
+    return row && Array.isArray(row.keys) && row.keys[0] ? String(row.keys[0]) : '';
+  };
+  const keys = [first('leanLeft'), first('leanRight')].filter(Boolean);
+  return keys.length ? keys.join(' / ') : DEFAULT_LEAN_KEYS;
+}
+
+/**
+ * The peek & fire status in one line: its name, how to use it (B4), and what is left.
  * @param {import('../../../../shared/types.js').AccessView|null|undefined} access
  * @param {number} nowMs wall clock
+ * @param {string} [keys] the lean keys (leanKeysLabel); '' leaves the how-to out (a big title that explains itself below)
  * @returns {{tone: 'good'|'warn'|'locked', text: string}}
  */
-export function accessLine(access, nowMs) {
+export function accessLine(access, nowMs, keys = DEFAULT_LEAN_KEYS) {
   if (!access || !access.lean) return { tone: 'locked', text: 'Peek & fire locked' };
+  const name = keys ? `Peek & fire (lean with ${keys})` : 'Peek & fire';
   if (access.guestMatchesLeft > 0) {
     const n = access.guestMatchesLeft;
-    return { tone: n > 1 ? 'good' : 'warn', text: `Peek & fire: ${n} guest ${n === 1 ? 'match' : 'matches'} left` };
+    return { tone: n > 1 ? 'good' : 'warn', text: `${name}: ${n} free ${n === 1 ? 'match' : 'matches'} left` };
   }
   if (access.until > 0) {
     const ms = access.until - nowMs;
     const days = Math.ceil(ms / DAY_MS);
-    if (days >= 2) return { tone: 'good', text: `Peek & fire: ${days} days left` };
+    if (days >= 2) return { tone: 'good', text: `${name}: ${days} days left` };
     // Under a day: how long, not "today" (M15).
     const left = ms >= HOUR_MS ? `${Math.ceil(ms / HOUR_MS)}h` : `${Math.max(1, Math.ceil(ms / MINUTE_MS))}m`;
-    return { tone: 'warn', text: `Peek & fire: ends in ${left}` };
+    return { tone: 'warn', text: `${name}: ends in ${left}` };
   }
-  return { tone: 'good', text: 'Peek & fire: on' };
+  return { tone: 'good', text: `${name}: on` };
+}
+
+/**
+ * The one-line note under Settings > Controls that says where the touch and gamepad rows went (B7);
+ * '' when nothing is hidden.
+ * @param {{touch: boolean, gamepad: boolean}} seen the devices this player has (touch on, a pad seen)
+ */
+export function deviceRowsNote({ touch, gamepad }) {
+  if (!touch && !gamepad) return 'Touch and gamepad options appear here once you use a touch screen or a gamepad.';
+  if (!touch) return 'Touch options appear here on a touch device.';
+  if (!gamepad) return 'Gamepad options appear here once a gamepad is connected.';
+  return '';
+}
+
+const WEAPON_ACTIONS = ['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'zoomIn', 'zoomOut', 'swap'];
+/** Peek & fire's two keys sit with Combat: they are used to fight from cover. */
+const LEAN_ACTIONS = ['leanLeft', 'leanRight'];
+export const CONTROL_CATEGORIES = Object.freeze([
+  { id: 'movement', label: 'Movement' },
+  { id: 'combat', label: 'Combat' },
+  { id: 'weapons', label: 'Weapons' },
+  { id: 'interface', label: 'Interface' },
+]);
+
+/**
+ * The Controls page's categories (B12): every binding row in exactly one of Movement, Combat,
+ * Weapons and Interface, in the order given. An action of a group not known here goes to
+ * Interface, so no row is ever lost.
+ * @template {{action: string, group?: string}} R
+ * @param {R[]} rows
+ * @returns {Array<{id: string, label: string, rows: R[]}>}
+ */
+export function controlCategories(rows) {
+  const of = (r) => (WEAPON_ACTIONS.includes(r.action) ? 'weapons' : LEAN_ACTIONS.includes(r.action) || r.group === 'combat' ? 'combat' : r.group === 'move' ? 'movement' : 'interface');
+  return CONTROL_CATEGORIES.map((c) => ({ ...c, rows: rows.filter((r) => of(r) === c.id) }));
+}
+
+/**
+ * The EQUIP button by the weapon's name (B5): EQUIP, or EQUIPPED and disabled when it is the one in use.
+ * @param {boolean} equipped
+ */
+export function equipButtonState(equipped) {
+  return equipped ? { label: 'Equipped', disabled: true } : { label: 'Equip', disabled: false };
+}
+
+/**
+ * How many characters the loading screen's map title is sized for (B10): the CSS divides the line
+ * by it, so a long name gets a smaller size instead of running off the edge. Never below 8, so the
+ * short names keep the full size.
+ * @param {string} name
+ */
+export function titleFit(name) {
+  return Math.max(8, [...String(name || '').trim()].length);
 }
 
 /** Share links for an invite. @param {string} url @param {string} text */
@@ -607,13 +679,14 @@ export function unlockState(id, profile) {
  * What the home screen shows around PLAY.
  * @param {{profile: import('../../../../shared/types.js').ProfileView|null, config: import('../../../../shared/types.js').AccountConfig|null,
  *   status: string, callsign: string}} s status: the account status ('offline', 'guest', 'account', 'signing-in')
- * @returns {{strip: boolean, banner: 'signin'|'unset'|null, support: boolean, needsName: boolean}}
+ * @returns {{strip: boolean, banner: 'signin'|null, guestLine: boolean, support: boolean, needsName: boolean}}
+ *   guestLine: sign-in is not configured, so there is nothing to offer: one quiet line says where progress lives (B3)
  */
 export function homeView({ profile, config, status, callsign }) {
   const strip = !!profile && Array.isArray(profile.challenges) && profile.challenges.some((c) => c.period === 'daily');
-  let banner = null;
-  if (config && !(profile && profile.kind === 'account') && status !== 'account') banner = config.google === '' ? 'unset' : 'signin';
-  return { strip, banner, support: !!(config && config.support), needsName: !sanitizeName(callsign) };
+  const guest = !!config && !(profile && profile.kind === 'account') && status !== 'account';
+  const banner = guest && config.google !== '' ? 'signin' : null;
+  return { strip, banner, guestLine: guest && config.google === '', support: !!(config && config.support), needsName: !sanitizeName(callsign) };
 }
 
 /** Shared matches that make an invited friend count (the server's REFERRAL_SHARED_MATCHES, 6.7). */
@@ -649,7 +722,8 @@ export function routeRows(profile, config, adState) {
     invite,
     adsRow,
     row('support', 'Support the game', '+30 days and a Supporter badge', config && config.support ? 'action' : 'hidden'),
-    row('pass', 'Battle pass', 'Coming soon', 'disabled'),
+    // No battle pass yet: a lone "coming soon" row promises nothing (B4).
+    row('pass', 'Battle pass', 'Coming soon', 'hidden'),
   ];
 }
 

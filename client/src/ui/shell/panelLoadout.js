@@ -19,9 +19,9 @@ import { UNLOCKS, CAMO_TINTS } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass } from './dom.js';
 import { button } from './controls.js';
 import { GAME_NAME } from '../../../../shared/constants.js';
-import { kicker, hint, ground, bindScrollFade } from './frame.js';
+import { kicker, ground, bindScrollFade } from './frame.js';
 import { weaponGlyph } from './glyphs.js';
-import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, unlockNote, statDeltaText, statCompareLabel, slotSaver, createSlotModel, PANEL_PLATES } from './model.js';
+import { equipButtonState, weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, unlockNote, statDeltaText, statCompareLabel, slotSaver, createSlotModel, PANEL_PLATES } from './model.js';
 import { paintCamoSwatch } from './camoSwatch.js';
 import { createStageHost } from './stageHost.js';
 
@@ -73,7 +73,8 @@ export function createLoadoutPanel(ctx, shell) {
   const lists = h('aside.sh-loadout__lists.sh-block', { style: '--sh-i: 1', data: { nav: 'v' }, 'aria-label': 'Weapons' },
     SLOTS.map(([slot, title, ids]) => h('section.sh-loadout__slot', null, [h('header.sh-loadout__slothead', null, [kicker(title)]), h('div.bl-list', null, ids.map((id) => armRow(slot, id)))])),
   );
-  lists.addEventListener('pointerleave', () => inspect(current()[lastSlot], true));
+  // The inspected weapon stays on show when the pointer leaves the list: the EQUIP button by its
+  // name is on the way (B5), and it must still be that weapon's when the pointer gets there.
 
   // -------------------------------------------------------------- presets ---
   const presetNote = h('p.sh-loadout__presetnote');
@@ -91,7 +92,8 @@ export function createLoadoutPanel(ctx, shell) {
   const itemName = h('h3.sh-loadout__name');
   const itemTags = h('div.sh-loadout__tags');
   const itemDesc = h('p.sh-loadout__desc');
-  const itemState = h('span.bl-tag');
+  // The EQUIP button by the weapon's name (B5): EQUIPPED and disabled when it is the one in use.
+  const equipBtn = h('button.bl-btn.bl-btn--primary.bl-btn--sm.sh-loadout__equip', { type: 'button', data: { sound: 'confirm' }, onclick: () => shown && SLOT_OF[shown] && equip(SLOT_OF[shown], shown) });
   const unavailable = h('div.sh-loadout__unavailable', null, [h('span.bl-label', { text: 'Preview unavailable' }), h('p.sh-note', { text: 'The weapon models did not load. The statistics below are still accurate.' })]);
   // The window stays clear of text: the stage fits the weapon to the whole rectangle.
   const viewport = h('div.sh-loadout__viewport.sh-block', { style: '--sh-i: 2' }, [unavailable]);
@@ -104,8 +106,8 @@ export function createLoadoutPanel(ctx, shell) {
     report: (err) => ctx.debug?.reportError?.('shell:loadout-preview', err),
   });
   const item = h('header.sh-loadout__item.sh-block', { style: '--sh-i: 2' }, [
-    h('div.sh-loadout__title', null, [itemClass, itemName]),
-    h('div.sh-loadout__facts', null, [h('div.sh-loadout__tagrow', null, [itemTags, itemState]), itemDesc]),
+    h('div.sh-loadout__title', null, [itemClass, h('div.sh-loadout__namerow', null, [itemName, equipBtn])]),
+    h('div.sh-loadout__facts', null, [h('div.sh-loadout__tagrow', null, [itemTags]), itemDesc]),
   ]);
 
   const bars = STATS.map(([key, label]) => {
@@ -165,8 +167,9 @@ export function createLoadoutPanel(ctx, shell) {
     lastSlot = slot;
     const equipped = loadout[slot] === id;
     for (const key of Object.keys(rows)) rows[key].dataset.shown = String(key === id);
-    setText(itemState, equipped ? 'Equipped' : 'Click to equip');
-    setClass(itemState, 'bl-tag--accent', equipped);
+    const state = equipButtonState(equipped);
+    setText(equipBtn, state.label);
+    equipBtn.disabled = state.disabled;
     const weapon = WEAPONS[id];
     if (weapon) {
       const base = WEAPONS[loadout[slot]];
@@ -298,7 +301,8 @@ export function createLoadoutPanel(ctx, shell) {
   // -------------------------------------------------------------- footer ---
   const carried = h('p.sh-loadout__carried', { text: `Always carried: ${EQUIPMENT[LETHAL_ID].name} x ${EQUIPMENT[LETHAL_ID].count}, ${MELEE.name}` });
   const pendingNote = h('p.sh-loadout__pending', { text: 'Applies on your next spawn.' });
-  const done = button('Done', { variant: 'primary', sound: 'back', onClick: () => shell.closePanel(true) });
+  // One way out (B5): DONE, with the Esc hint folded into it.
+  const done = button('Done', { variant: 'primary', kbd: 'Esc', sound: 'back', onClick: () => shell.closePanel(true) });
 
   function paintPresets() {
     const preset = matchPreset(current());
@@ -336,7 +340,7 @@ export function createLoadoutPanel(ctx, shell) {
     h('div.sh-loadout__body', null, [lists, stageCol]),
     h('footer.sh-loadout__foot.sh-block', { style: '--sh-i: 4' }, [
       h('div.sh-loadout__footnotes', null, [carried, pendingNote]),
-      h('div.sh-loadout__footright', null, [hint('Esc', 'Close'), done]),
+      h('div.sh-loadout__footright', null, [done]),
     ]),
   ]);
   el.setAttribute('role', 'dialog');

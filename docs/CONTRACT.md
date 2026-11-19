@@ -5057,8 +5057,8 @@ environment built once per stage only where no match runs (else a fixed fill lig
 frame), remade when those change; drawn at most `STAGE_FPS` (30) times a second and not while nothing moves or
 changes (`createFrameGate`); kept for the page's fade, then freed outside a match, kept (empty) between opens
 over a match until the match ends; a lost WebGL context (`webglcontextlost`, default prevented) drops it and
-the next show makes a new one), `settings` (tabs Controls, Crosshair, Video, Audio; the Crosshair tab has a live preview, the crosshair code and Scope surround),
-`controls` (from `ctx.input.getBindings()`; the empty second slot is labelled "Add a second key", and × on a key is always visible and clears that binding), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
+the next show makes a new one), `settings` (tabs Controls, Crosshair, Video, Audio; the Controls tab is classified under small headings: Mouse, Key bindings (one "Rebind keys" row), Hold or toggle (folded until opened), then Touch only where `input.isTouchEnabled()` and Gamepad only once a pad has been seen, with a one-line note where they went; the Crosshair tab has a live preview, the crosshair code and Scope surround, and its ten styles in a 5 x 2 grid of equal cells),
+`controls` (from `ctx.input.getBindings()`: one category at a time behind a keyboard rail (Movement, Combat, Weapons, Interface; `model.controlCategories` puts every row in exactly one, peek & fire's lean rows with Combat), about eight rows each; a duplicate key is marked on its row and with a dot on its rail entry; the empty second slot is labelled "Add a second key"; × on a key shows only on the hovered or focused row and always on touch; Reset to defaults asks in the page, "Reset all keys? Reset / Cancel", never a browser dialog), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
 MATCH), `join`, `profile` (menu, lobby, post-match: the player card in its header, tabs CAREER
 (`careerRows`, this week's two challenges), UNLOCKS (every unlock by kind as `unlockTile`s; a
 click on an owned camo, card or title emits `UI_EQUIP`), PEEK & FIRE (`createAccessRoutes`

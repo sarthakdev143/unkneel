@@ -6,7 +6,7 @@
 import './profile.css';
 import { EV } from '../../../../shared/events.js';
 import { h, icon, setText, setClass } from './dom.js';
-import { accessLine, routeRows, inviteTarget, REFERRAL_MATCHES } from './model.js';
+import { accessLine, leanKeysLabel, routeRows, inviteTarget, REFERRAL_MATCHES } from './model.js';
 import { xpBar } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 
@@ -22,8 +22,10 @@ export function createAccessRoutes(ctx, shell) {
   let statusIcon = icon('lock', 'sh-routes__statusicon');
   status.append(statusIcon, statusText);
   let toneShown = 'locked';
+  // One line on what it is, with the keys as the player has them bound (B4).
+  const explain = h('p.sh-routes__explain');
   const list = h('div.sh-routes__list');
-  const el = h('div.sh-routes', null, [status, list]);
+  const el = h('div.sh-routes', null, [status, explain, list]);
   const rows = new Map();
   let unmountGoogle = null;
   let googleFor = null;
@@ -75,8 +77,9 @@ export function createAccessRoutes(ctx, shell) {
   }
 
   function update(profile, config, adState, nowMs) {
-    const line = profile ? accessLine(profile.access, nowMs) : { tone: 'locked', text: 'Peek & fire locked' };
+    const line = profile ? accessLine(profile.access, nowMs, '') : { tone: 'locked', text: 'Peek & fire locked' };
     setText(statusText, line.text);
+    setText(explain, `Lean around a corner with ${leanKeysLabel(ctx.input?.getBindings?.())} to peek and fire from cover.`);
     status.dataset.tone = line.tone;
     if (line.tone !== toneShown) {
       toneShown = line.tone;

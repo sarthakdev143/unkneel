@@ -598,8 +598,8 @@ td.sh-board__score {
 .sh-post .sh-rw__unlockrow .sh-utile {
   grid-template-columns: calc(26 * var(--u)) minmax(0, 1fr);
   gap: calc(12 * var(--u));
-  height: clamp(calc(28 * var(--u)), 4.4vh, calc(40 * var(--u)));
-  padding: 0 calc(4 * var(--u)) 0 0;
+  min-height: clamp(calc(28 * var(--u)), 4.4vh, calc(40 * var(--u)));
+  padding: calc(3 * var(--u)) calc(4 * var(--u)) calc(3 * var(--u)) 0;
   background: none;
   border-radius: 0;
   box-shadow: none;
@@ -643,13 +643,21 @@ td.sh-board__score {
 }
 .sh-post .sh-rw__unlockrow .sh-utile__kind {
   order: 2;
+  flex: none;
+  white-space: nowrap;
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-body);
   font-size: calc(10 * var(--u));
   letter-spacing: 0.2em;
 }
+/* B11: the name is whole (it may wrap, never cut); the kind and the status stay on one line each. */
 .sh-post .sh-rw__unlockrow .sh-utile__name {
   order: 1;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
   color: var(--bl-color-text);
   font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-medium);
@@ -658,7 +666,9 @@ td.sh-board__score {
 }
 .sh-post .sh-rw__unlockrow .sh-utile__note {
   order: 3;
+  flex: none;
   margin-left: auto;
+  white-space: nowrap;
   color: var(--bl-color-accent);
   font-family: var(--bl-font-body);
   font-size: calc(10 * var(--u));

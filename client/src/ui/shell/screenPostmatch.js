@@ -146,7 +146,7 @@ function rewardsPanel(ctx) {
     const config = ctx.game?.getAccountConfig?.() || null;
     const shown = progress.unlocked.slice(0, TIMING.MAX_UNLOCK_CARDS);
     tiles = shown.map((id) => {
-      const tile = unlockTile();
+      const tile = unlockTile({ status: true });
       // A guest reaches the level but keeps the unlock only by signing in (or locally, when sign-in is unset).
       tile.update(UNLOCK_BY_ID[id], progress.held ? 'held' : unlockState(id, profile) === 'equipped' ? 'equipped' : 'owned', config);
       return { tile, t: -1 };

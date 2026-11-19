@@ -346,8 +346,18 @@
   width: calc(18 * var(--u));
   height: calc(18 * var(--u));
 }
+/* One accent, the gold (B4): the status is not a second, green one. */
 .sh-routes__status[data-tone='good'] {
-  color: var(--bl-color-good);
+  color: var(--bl-color-accent);
+}
+.sh-routes__explain {
+  margin: 0;
+  color: var(--bl-color-text-dim);
+  font-size: var(--bl-text-sm);
+  line-height: 1.45;
+}
+.sh-routes--nostatus .sh-routes__explain {
+  display: none;
 }
 .sh-routes__status[data-tone='warn'] {
   color: var(--bl-color-warn);

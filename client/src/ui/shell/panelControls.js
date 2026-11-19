@@ -1,4 +1,5 @@
-// Controls (CONTRACT 9.12): every action with its two key slots, rebindable.
+// Controls (CONTRACT 9.12): one category at a time (a left rail: Movement, Combat, Weapons,
+// Interface), each action with its two key slots, rebindable.
 // Click a slot, then press a key, a mouse button or turn the wheel; Esc
 // cancels, Backspace / Delete clears the slot. A key that already serves
 // another action is allowed: both rows warn, and each key cap has a remove
@@ -7,39 +8,52 @@
 
 import { EV } from '../../../../shared/events.js';
 import { h } from './dom.js';
-import { button } from './controls.js';
-import { dialog, kicker } from './frame.js';
-
-// Four columns, one section each (the Controls panel must fit 1366 x 657 without a scrollbar): the
-// weapon-slot, cycling and zoom actions get a section of their own.
-const WEAPON_ACTIONS = ['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'zoomIn', 'zoomOut', 'swap'];
-// Peek & fire's two keys would overflow the Movement column; the Combat column has the room.
-const LEAN_ACTIONS = ['leanLeft', 'leanRight'];
-const COLUMNS = [
-  [['Movement', (r) => r.group === 'move' && !LEAN_ACTIONS.includes(r.action)]],
-  [['Combat', (r) => LEAN_ACTIONS.includes(r.action) || (r.group === 'combat' && !WEAPON_ACTIONS.includes(r.action))]],
-  [['Weapons', (r) => WEAPON_ACTIONS.includes(r.action)]],
-  [['Interface', (r) => r.group === 'ui']],
-];
+import { button, tabs } from './controls.js';
+import { dialog } from './frame.js';
+import { controlCategories } from './model.js';
 
 export function createControlsPanel(ctx, shell) {
-  const columns = h('div.sh-keys');
+  const page = h('div.sh-keys__page', { role: 'tabpanel' });
+  let category = 'movement';
+  const rail = tabs({
+    label: 'Control categories',
+    vertical: true,
+    value: category,
+    items: [{ id: 'movement', label: 'Movement' }, { id: 'combat', label: 'Combat' }, { id: 'weapons', label: 'Weapons' }, { id: 'interface', label: 'Interface' }],
+    onChange: (id) => {
+      stopCapture();
+      category = id;
+      render();
+    },
+  });
+  const columns = h('div.sh-keys', null, [rail.el, page]);
   const status = h('p.sh-note.sh-keys__status', { 'aria-live': 'polite' });
   const done = button('Done', { variant: 'primary', kbd: 'Esc', sound: 'back', onClick: () => shell.closePanel(true) });
-  const reset = button('Reset to defaults', { variant: 'ghost', icon: 'reload', sound: 'click', onClick: () => {
-    stopCapture();
+  // Reset asks in the page, never in a browser dialog: one line, Reset / Cancel.
+  const confirmReset = button('Reset', { size: 'sm', variant: 'primary', sound: 'confirm', onClick: () => {
+    closeConfirm();
     ctx.input?.resetBindings?.();
     say('Controls reset to the defaults.');
     render();
+  } });
+  const cancelReset = button('Cancel', { size: 'sm', variant: 'ghost', sound: 'back', onClick: () => closeConfirm() });
+  const confirm = h('div.sh-keys__confirm.is-hidden', { role: 'alertdialog', 'aria-label': 'Reset all keys' }, [h('span', { text: 'Reset all keys?' }), confirmReset, cancelReset]);
+  function closeConfirm() {
+    confirm.classList.add('is-hidden');
+  }
+  const reset = button('Reset to defaults', { variant: 'ghost', icon: 'reload', sound: 'click', onClick: () => {
+    stopCapture();
+    confirm.classList.remove('is-hidden');
+    confirmReset.focus?.();
   } });
   const view = dialog({
     name: 'controls',
     kicker: 'Settings',
     title: 'Controls',
-    sub: 'Click a key to change it, then press the new key, mouse button or wheel. × clears a key. Backspace clears it while you are choosing a new one.',
+    sub: 'Pick a category, click a key, then press the new key, mouse button or wheel (Backspace clears it).',
     page: true,
     scroll: true,
-    body: [columns, status],
+    body: [columns, confirm, status],
     foot: [reset, done],
     onClose: () => shell.closePanel(true),
   });
@@ -192,16 +206,14 @@ export function createControlsPanel(ctx, shell) {
   function render() {
     const rows = ctx.input?.getBindings?.() || [];
     if (rows.length === 0) {
-      columns.replaceChildren(h('p.sh-note', { text: 'Key bindings are not available right now.' }));
+      page.replaceChildren(h('p.sh-note', { text: 'Key bindings are not available right now.' }));
       return;
     }
-    columns.replaceChildren(
-      ...COLUMNS.map((sections) =>
-        h('div.sh-keys__col', null, sections.map(([title, pick]) =>
-          h('section.sh-keys__group', null, [kicker(title), h('div.sh-keys__list', null, rows.filter(pick).map(rowEl))]),
-        )),
-      ),
-    );
+    const cats = controlCategories(rows);
+    // A duplicate key stays marked in whatever category it is in: its rail entry carries a dot.
+    cats.forEach((c, i) => rail.el.children[i]?.classList.toggle('is-conflict', c.rows.some((r) => r.alsoOn && r.alsoOn.length > 0)));
+    const shown = cats.find((c) => c.id === category) || cats[0];
+    page.replaceChildren(h('div.sh-keys__list', null, shown.rows.map(rowEl)));
   }
 
   const off = ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
@@ -217,9 +229,14 @@ export function createControlsPanel(ctx, shell) {
     },
     hide() {
       stopCapture();
+      closeConfirm();
     },
     /** Esc while waiting for a key cancels the wait instead of closing the panel. */
     onEscape() {
+      if (!confirm.classList.contains('is-hidden')) {
+        closeConfirm();
+        return true;
+      }
       if (!capture) return false;
       stopCapture();
       render();

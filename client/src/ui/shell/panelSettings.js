@@ -3,7 +3,8 @@
 // emitting UI_SET_SETTING; the controls follow SETTINGS_CHANGED.
 
 import { EV } from '../../../../shared/events.js';
-import { h, setText } from './dom.js';
+import { h, icon, setText, setClass } from './dom.js';
+import { deviceRowsNote } from './model.js';
 import { button, slider, toggle, segmented, tabs, textField } from './controls.js';
 import { dialog } from './frame.js';
 import { SETTING_NOTES } from './copy.js';
@@ -43,18 +44,20 @@ const TABS = [
 /** Every row: the Settings key, its label and the control that edits it. */
 const ROWS = {
   controls: [
-    { key: 'bindings', label: 'Key bindings', type: 'link', action: 'Customise keys' },
-    { key: 'sensitivity', label: 'Mouse sensitivity', type: 'slider', min: 0.1, max: 10, step: 0.05, format: (n) => n.toFixed(2) },
-    { key: 'adsSensitivity', label: 'Aim sensitivity', type: 'slider', min: 0.2, max: 2, step: 0.05, format: (n) => `${n.toFixed(2)}x` },
-    { key: 'invertY', label: 'Invert vertical look', type: 'toggle' },
-    { key: 'touchSensitivity', label: 'Touch sensitivity', type: 'slider', min: 0.2, max: 4, step: 0.1, format: (n) => `${n.toFixed(1)}x` },
-    { key: 'touchButtonOpacity', label: 'Touch button opacity', type: 'slider', min: 0.2, max: 1, step: 0.05, format: percent },
-    { key: 'touchButtonSize', label: 'Touch button size', type: 'slider', min: 48, max: 88, step: 2, format: px },
-    { key: 'gamepadSensitivity', label: 'Gamepad sensitivity', type: 'slider', min: 0.2, max: 4, step: 0.1, format: (n) => `${n.toFixed(1)}x` },
-    { key: 'adsToggle', label: 'Aim', type: 'choice', options: HOLD_TOGGLE },
-    { key: 'crouchToggle', label: 'Crouch', type: 'choice', options: HOLD_TOGGLE },
-    { key: 'leanToggle', label: 'Lean', type: 'choice', options: HOLD_TOGGLE },
-    { key: 'sprintToggle', label: 'Sprint', type: 'choice', options: [{ value: false, label: 'Hold' }, { value: true, label: 'Tap' }] },
+    // B12: classified under small headings: Mouse, Key bindings, then what only some devices have.
+    // `device` sections show only on a device that has the hardware (B7).
+    { section: 'Mouse', key: 'sensitivity', label: 'Mouse sensitivity', type: 'slider', min: 0.1, max: 10, step: 0.05, format: (n) => n.toFixed(2) },
+    { section: 'Mouse', key: 'adsSensitivity', label: 'Aim sensitivity', type: 'slider', min: 0.2, max: 2, step: 0.05, format: (n) => `${n.toFixed(2)}x` },
+    { section: 'Mouse', key: 'invertY', label: 'Invert vertical look', type: 'toggle' },
+    { section: 'Key bindings', key: 'bindings', label: 'Rebind keys', type: 'link', action: 'Customise keys' },
+    { section: 'Hold or toggle', fold: true, key: 'adsToggle', label: 'Aim', type: 'choice', options: HOLD_TOGGLE },
+    { section: 'Hold or toggle', fold: true, key: 'crouchToggle', label: 'Crouch', type: 'choice', options: HOLD_TOGGLE },
+    { section: 'Hold or toggle', fold: true, key: 'leanToggle', label: 'Lean', type: 'choice', options: HOLD_TOGGLE },
+    { section: 'Hold or toggle', fold: true, key: 'sprintToggle', label: 'Sprint', type: 'choice', options: [{ value: false, label: 'Hold' }, { value: true, label: 'Tap' }] },
+    { section: 'Touch', key: 'touchSensitivity', device: 'touch', label: 'Touch sensitivity', type: 'slider', min: 0.2, max: 4, step: 0.1, format: (n) => `${n.toFixed(1)}x` },
+    { section: 'Touch', key: 'touchButtonOpacity', device: 'touch', label: 'Touch button opacity', type: 'slider', min: 0.2, max: 1, step: 0.05, format: percent },
+    { section: 'Touch', key: 'touchButtonSize', device: 'touch', label: 'Touch button size', type: 'slider', min: 48, max: 88, step: 2, format: px },
+    { section: 'Gamepad', key: 'gamepadSensitivity', device: 'gamepad', label: 'Gamepad sensitivity', type: 'slider', min: 0.2, max: 4, step: 0.1, format: (n) => `${n.toFixed(1)}x` },
   ],
   crosshair: [
     { key: 'crosshairPreview', label: 'Preview', type: 'xhair-preview' },
@@ -216,14 +219,65 @@ export function createSettingsPanel(ctx, shell) {
       control = segmented({ options: row.options, value: ctx.settings.get(row.key), label: row.label, onChange: (v) => set(row.key, v) });
     }
     controls[row.key] = control;
-    const mod = row.type === 'color' ? '.sh-settings__row--color' : row.grid ? '.sh-settings__row--grid' : row.wide ? '.sh-settings__row--wide' : '';
+    const mod = (row.type === 'color' ? '.sh-settings__row--color' : row.grid ? '.sh-settings__row--grid' : row.wide ? '.sh-settings__row--wide' : '') + (row.device ? `.sh-settings__row--${row.device}` : '');
     return h(`div.sh-settings__row${mod}`, null, [
       h('div.sh-settings__text', null, [h('span.sh-settings__label', { text: row.label }), h('span.sh-settings__note', { text: SETTING_NOTES[row.key] || '' })]),
       h('div.sh-settings__control', null, [control.el]),
     ]);
   }
 
-  for (const tab of TABS) groups[tab.id] = h('div.sh-settings__group', { role: 'tabpanel', 'aria-label': tab.label, hidden: tab.id !== 'controls', data: { nav: 'v' } }, ROWS[tab.id].map(buildRow).filter(Boolean));
+  // B7: a one-line note under the controls rows says where the touch and gamepad rows went.
+  const deviceNote = h('p.sh-note.sh-note--faint.sh-settings__devnote', { role: 'status' });
+  /** A tab's rows, with a small tracked heading where the section changes. */
+  function tabChildren(id) {
+    const out = [];
+    let section = '';
+    /** @type {HTMLElement[]} */
+    let folded = [];
+    for (const row of ROWS[id]) {
+      const built = buildRow(row);
+      if (!built) continue;
+      if (row.section && row.section !== section) {
+        section = row.section;
+        if (row.fold) {
+          // A section a desktop player rarely needs: its heading opens and closes it, closed at first.
+          const rows = (folded = []);
+          const head = h('button.sh-settings__head.sh-settings__fold', { type: 'button', 'aria-expanded': 'false', data: { sound: 'toggle' } }, [h('span', { text: section }), icon('chevron', 'sh-settings__foldchev')]);
+          head.addEventListener('click', () => {
+            const open = head.getAttribute('aria-expanded') !== 'true';
+            head.setAttribute('aria-expanded', String(open));
+            for (const r of rows) setClass(r, 'is-folded', !open);
+          });
+          out.push(head);
+        } else {
+          folded = null;
+          out.push(h(`h3.sh-settings__head${row.device ? `.sh-settings__head--${row.device}` : ''}`, { text: section }));
+        }
+      }
+      if (row.fold && folded) {
+        built.classList.add('is-folded');
+        folded.push(built);
+      }
+      out.push(built);
+    }
+    return out;
+  }
+  for (const tab of TABS) groups[tab.id] = h('div.sh-settings__group', { role: 'tabpanel', 'aria-label': tab.label, hidden: tab.id !== 'controls', data: { nav: 'v' } }, [...tabChildren(tab.id), tab.id === 'controls' ? deviceNote : null]);
+  // Touch rows: only where touch controls are on. Gamepad rows: only once a gamepad has been seen.
+  let padSeen = false;
+  const onPad = () => {
+    padSeen = true;
+    paintDevices();
+  };
+  window.addEventListener('gamepadconnected', onPad);
+  function paintDevices() {
+    if (!padSeen) padSeen = Array.from(globalThis.navigator?.getGamepads?.() || []).some((pad) => pad && pad.connected !== false);
+    const seen = { touch: ctx.input?.isTouchEnabled?.() === true, gamepad: padSeen };
+    for (const [device, on] of Object.entries(seen)) for (const row of groups.controls.children) if (row.classList.contains(`sh-settings__row--${device}`) || row.classList.contains(`sh-settings__head--${device}`)) setClass(row, 'is-hidden', !on);
+    const note = deviceRowsNote(seen);
+    setText(deviceNote, note);
+    setClass(deviceNote, 'is-hidden', !note);
+  }
   // The Crosshair tab's live preview, under the category list: always in view beside its rows.
   const previewRow = ROWS.crosshair.find((row) => row.type === 'xhair-preview');
   const aside = h('aside.sh-settings__aside', { hidden: true, 'aria-label': previewRow.label }, [
@@ -302,8 +356,12 @@ export function createSettingsPanel(ctx, shell) {
     show() {
       disarm();
       sync();
+      paintDevices();
     },
     hide: disarm,
-    dispose: off,
+    dispose() {
+      off();
+      window.removeEventListener('gamepadconnected', onPad);
+    },
   };
 }

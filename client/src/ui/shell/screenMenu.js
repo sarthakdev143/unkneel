@@ -13,8 +13,8 @@ import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
 import { textField } from './controls.js';
 import { hint } from './frame.js';
-import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, accessLine, timeLeftLabel, nextUnlock, callsignForRoom, callsignEditInvalid } from './model.js';
-import { armClick } from './menuNav.js';
+import { leanKeysLabel, cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, accessLine, timeLeftLabel, nextUnlock, callsignForRoom, callsignEditInvalid } from './model.js';
+import { armClick, createSelection } from './menuNav.js';
 import { createMenuJoinFeedback } from './menuJoin.js';
 import { CALLSIGN_HELP, REFRESH_HINT } from './copy.js';
 import { challengeCard, nextChip, xpBar, streakFlame } from './progressKit.js';
@@ -33,6 +33,7 @@ const PLAY_SUB = 'Quick match. Join a public match, or start one against bots.';
 const BANNER_LEAD = 'Sign in with Google';
 const BANNER_REST = 'Keep your progress and unlock peek & fire for 30 days.';
 const SUPPORT_TEXT = 'Support the game';
+const GUEST_LINE = 'Playing as a guest. Progress is saved on this device.';
 /** Width of Google's button (CSS px; Google draws it, the shell does not scale it). */
 const GOOGLE_BUTTON_W = 220;
 /** Embers drifting up the plate: few, small, transform and opacity only. */
@@ -228,10 +229,8 @@ export function createMenuScreen(ctx, shell) {
     h('div.sh-menu__group.sh-block', { style: '--sh-i: 2' }, [quick, create, joinItem, joinRow, practice]),
     h('div.sh-menu__group.sh-menu__group--doors.sh-block', { style: '--sh-i: 3' }, doors),
   ]);
-  for (const el of [quick, create, joinItem, practice, ...doors]) {
-    el.addEventListener('pointerenter', () => showCaption(el));
-    el.addEventListener('focus', () => showCaption(el));
-  }
+  // One selection (B2): the pointer and the focus move the same marker, caption and chevron.
+  const selection = createSelection([quick, create, joinItem, practice, ...doors], showCaption);
 
   // -------------------------------------------------------------- footer ---
   const statusDot = h('span.sh-status__dot');
@@ -320,7 +319,8 @@ export function createMenuScreen(ctx, shell) {
   const bannerText = h('p.sh-side__bannertext', null, [h('strong', { text: BANNER_LEAD }), ' ', BANNER_REST]);
   const banner = h('section.sh-side__banner', { 'aria-label': 'Sign in' }, [bannerText, googleSlot]);
   const supportLink = h('a.sh-side__support', { target: '_blank', rel: 'noopener noreferrer' }, [icon('coffee', 'sh-side__supporticon'), h('span', { text: SUPPORT_TEXT }), icon('arrow', 'sh-side__supportarrow')]);
-  const side = h('aside.sh-side.sh-block', { style: '--sh-i: 4' }, [strip, banner, supportLink]);
+  const guestLine = h('p.sh-side__guestline.is-hidden', { text: GUEST_LINE });
+  const side = h('aside.sh-side.sh-block', { style: '--sh-i: 4' }, [strip, banner, guestLine, supportLink]);
   let googleFor = '';
   let unmountGoogle = null;
 
@@ -373,7 +373,7 @@ export function createMenuScreen(ctx, shell) {
     next.update(profile ? nextUnlock(profile.xp) : null);
     const now = Date.now();
     // Peek & fire, under the chip (the sign-in line says it for guests who have used theirs up).
-    const line = profile ? accessLine(profile.access, now) : null;
+    const line = profile ? accessLine(profile.access, now, leanKeysLabel(ctx.input?.getBindings?.())) : null;
     setClass(access, 'is-hidden', !line || (line.tone === 'locked' && view.banner === 'signin'));
     if (line) {
       setText(access, line.text);
@@ -389,12 +389,12 @@ export function createMenuScreen(ctx, shell) {
       setText(resets, daily[0] ? `Resets in ${timeLeftLabel(daily[0].endsAt - now)}` : '');
     }
     setClass(banner, 'is-hidden', !view.banner);
-    setClass(banner, 'is-unset', view.banner === 'unset');
+    // B3: with no sign-in configured there is nothing to offer, and nothing about the server to say.
+    setClass(guestLine, 'is-hidden', !view.guestLine);
     // M4: the banner's text is written when it changes, not every second.
     if (view.banner !== bannerShown) {
       bannerShown = view.banner;
-      if (view.banner === 'unset') bannerText.replaceChildren(h('strong', { text: 'Progress is kept on this browser.' }), ' Sign-in is not set up on this server.');
-      else if (view.banner === 'signin') bannerText.replaceChildren(h('strong', { text: BANNER_LEAD }), ' ', BANNER_REST);
+      if (view.banner === 'signin') bannerText.replaceChildren(h('strong', { text: BANNER_LEAD }), ' ', BANNER_REST);
     }
     setGoogle(view.banner === 'signin' ? config.google : null);
     setClass(supportLink, 'is-hidden', !view.support);
@@ -408,9 +408,9 @@ export function createMenuScreen(ctx, shell) {
     identity,
     h('div.sh-menu__main', null, [list, h('div.sh-menu__captionwrap.sh-block', { style: '--sh-i: 3' }, [caption])]),
     side,
-    h('footer.sh-menu__foot.sh-block', { style: '--sh-i: 5' }, [h('div.sh-menu__footleft', null, [status]), h('div.sh-hints', null, [hint('↑↓', 'Navigate'), hint('Enter', 'Select'), hint('Esc', 'Back')])]),
+    h('footer.sh-menu__foot.sh-block', { style: '--sh-i: 5' }, [h('div.sh-menu__footleft', null, [status]), h('div.sh-hints', null, [hint('↑↓', 'Navigate'), hint('Enter', 'Select')])]),
   ]);
-  showCaption(quick);
+  selection.select(quick);
 
   const offs = [
     ctx.events.on(EV.NET_STATUS, (p) => {
@@ -488,7 +488,7 @@ export function createMenuScreen(ctx, shell) {
       markName(false);
       syncEnabled(true);
       paintAccount();
-      showCaption(quick);
+      selection.select(quick);
       // A share link opens its join prompt; otherwise PLAY has the focus (Enter plays, even without a callsign).
       if (ctx.params.room && !shell.isJoinDismissed(ctx.params.room)) shell.openPanel('join');
       else {

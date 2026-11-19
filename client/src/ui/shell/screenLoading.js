@@ -7,7 +7,7 @@ import { GAME_NAME } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, pad2 } from './dom.js';
 import { createKeyArt } from './keyart.js';
-import { modeName, modeBrief, rulesLine, nextTipIndex } from './model.js';
+import { modeName, modeBrief, rulesLine, nextTipIndex, titleFit } from './model.js';
 import { TIPS } from './copy.js';
 
 const TIP_SECONDS = 7;
@@ -57,7 +57,10 @@ export function createLoadingScreen(ctx) {
   function describe() {
     const match = ctx.game?.getMatch?.() || null;
     const meta = match ? getMapMeta(match.mapId) : null;
-    setText(mapName, meta?.name || (match ? match.mapId : 'Deploying'));
+    const title = meta?.name || (match ? match.mapId : 'Deploying');
+    setText(mapName, title);
+    // B10: the CSS sizes the line by the name's length, so a long name shrinks instead of overflowing.
+    mapName.style.setProperty('--sh-n', String(titleFit(title)));
     setText(mode, match ? modeName(match.mode) : '');
     setText(rules, match ? rulesLine(match.mode, match.scoreLimit, Math.round(match.timeLimitMs / 60000)) : '');
     setText(brief, match ? modeBrief(match.mode) : '');

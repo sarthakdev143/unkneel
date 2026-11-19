@@ -32,11 +32,11 @@ test('dialogs: one scroll rule, a fade only while more is below, no permanent ma
   assert.match(ruleBody(shell, '.sh-modal .sh-dialog'), /min-height:\s*0/);
 });
 
-test('home menu: the peek line is the accent, the next line is readable, the challenges sit on a scrim', () => {
+test('home menu: the peek line is muted (B4), the next line is readable, the challenges sit on a scrim', () => {
   const menu = sheet('client/src/ui/shell/menu.css');
   const good = ruleBody(menu, ".sh-mid__access[data-tone='good']");
-  assert.match(good, /--bl-color-accent/);
-  assert.equal(/--bl-color-good/.test(good), false);
+  assert.equal(/--bl-color-accent|--bl-color-good/.test(good), false, 'muted, not gold or green');
+  assert.match(ruleBody(menu, '.sh-mid__access'), /--bl-color-text-dim/);
   const next = ruleBody(menu, '.sh-menu .sh-mid__next');
   assert.match(next, /--bl-color-text/);
   const chal = ruleBody(menu, '.sh-menu .sh-side__chal');
@@ -45,12 +45,8 @@ test('home menu: the peek line is the accent, the next line is readable, the cha
   assert.match(ruleBody(menu, '.sh-menu__caption'), /min-height:\s*2\.9em/);
 });
 
-test('controls: the clear control is visible without hovering', () => {
-  const css = sheet('client/src/ui/shell/panels.css');
-  const remove = ruleBody(css, '.sh-keys__remove');
-  assert.equal(/opacity:\s*0/.test(remove), false);
-  assert.equal(/pointer-events:\s*none/.test(remove), false);
-});
+// (UX journey B6: the clear x now shows on the hovered or focused row and always on touch;
+// tests/uishell-ux-b.test.js pins that. Hover-free it is still reachable by keyboard: a focused row shows it.)
 
 function listeners() {
   const map = new Map();

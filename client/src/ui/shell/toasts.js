@@ -49,6 +49,10 @@ export function createToasts(host) {
 
   return {
     push,
+    /** Dismisses every notice at once (a screen change: a notice belongs to the screen it came from). */
+    clear() {
+      for (const item of [...live]) dismiss(item);
+    },
     dispose() {
       for (const item of live) clearTimeout(item.timer);
       live.length = 0;
