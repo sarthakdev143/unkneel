@@ -15,7 +15,7 @@ import { textField } from './controls.js';
 import { hint } from './frame.js';
 import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, accessLine, timeLeftLabel, nextUnlock, callsignForRoom, callsignEditInvalid } from './model.js';
 import { armClick } from './menuNav.js';
-import { createLivingPlate, PLATE_LOOPS } from './livingPlate.js';
+import { createLivingPlate, menuFlyover } from './livingPlate.js';
 import { createMenuJoinFeedback } from './menuJoin.js';
 import { CALLSIGN_HELP, REFRESH_HINT } from './copy.js';
 import { challengeCard, nextChip, xpBar, streakFlame } from './progressKit.js';
@@ -259,10 +259,12 @@ export function createMenuScreen(ctx, shell) {
       return h('i', { style: `--x: ${x}%; --d: ${dur}s; --t: ${delay.toFixed(1)}s; --s: ${size.toFixed(1)}` });
     }),
   );
-  const backdrop = h('div.sh-menu__backdrop', { 'aria-hidden': 'true' }, [art, embers, h('div.sh-menu__shade')]);
-  // The plate comes alive: its loop fades in over the still while the menu shows (livingPlate.js).
-  const living = createLivingPlate(art);
-  living.set(PLATE_LOOPS['art/menu.webp']);
+  // Over the plate, a drone flyover of a map (a different one each visit) fades in while the menu
+  // shows (livingPlate.js); it does not drift with the plate: the drone moves.
+  const flyover = h('div.sh-flyover');
+  const backdrop = h('div.sh-menu__backdrop', { 'aria-hidden': 'true' }, [art, flyover, embers, h('div.sh-menu__shade')]);
+  const living = createLivingPlate(flyover);
+  living.set(menuFlyover());
 
   function netView() {
     const net = ctx.net;

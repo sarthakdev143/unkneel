@@ -15,8 +15,8 @@ import { h, icon, setText, setClass } from './dom.js';
 import { button, textField, segmented, stepper, select } from './controls.js';
 import { kicker, hint } from './frame.js';
 import { createRoster } from './lobbyRoster.js';
-import { keyArtUrl } from './keyart.js';
-import { createLivingPlate, PLATE_LOOPS } from './livingPlate.js';
+import { createKeyArt, keyArtUrl } from './keyart.js';
+import { createLivingPlate, flyoverFor } from './livingPlate.js';
 import { modeName, modeBrief, matchTerms, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
@@ -26,8 +26,6 @@ const HOLD_MS = 1500;
 // The public folder sits at the app's base, wherever the page itself is (the dev viewer lives
 // under /dev/). Outside Vite (Node tests) there is no base and the path stays relative.
 const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
-/** The lobby's key-art plate (client/public). */
-const LOBBY_PLATE = 'art/lobby.webp';
 
 /** A setting row: the label, a dotted leader, the control on the right. */
 function field(label, control) {
@@ -67,20 +65,11 @@ export function createLobbyScreen(ctx, shell) {
   const modeTitle = h('h1.sh-lobby__mode');
   const terms = h('div.sh-lobby__terms');
   const brief = h('p.sh-lobby__brief');
-  // The lobby plate behind the room, alive: its loop fades in over the still (livingPlate.js).
-  // The chosen map shows as the thumbnail in the map row.
-  const plate = h('div.sh-lobby__plate');
-  if (typeof Image === 'function') {
-    const still = new Image();
-    still.decoding = 'async';
-    still.onload = () => {
-      plate.style.backgroundImage = `url("${still.src}")`;
-      plate.classList.add('is-ready');
-    };
-    still.src = BASE + LOBBY_PLATE;
-  }
-  const living = createLivingPlate(plate);
-  living.set(PLATE_LOOPS[LOBBY_PLATE]);
+  // The chosen map's still behind the room, drifting slowly: nothing above it blurs it any more.
+  const art = createKeyArt({ drift: true });
+  // Over it, that map's drone flyover fades in once the lobby has shown the still a moment (livingPlate.js).
+  const flyover = h('div.sh-flyover');
+  const living = createLivingPlate(flyover);
 
   // Opened at localhost, the page's own address is no use to anyone else: ask the server (once,
   // ahead of the click, so copying stays inside the click) where the network can reach it.
@@ -266,6 +255,8 @@ export function createLobbyScreen(ctx, shell) {
     setText(modeTitle, modeName(s.mode));
     setText(terms, matchTerms(getMapMeta(s.mapId)?.name || s.mapId, s.mode, s.scoreLimit, s.timeLimit));
     setText(brief, modeBrief(s.mode));
+    art.set(s.mapId);
+    living.set(flyoverFor(s.mapId));
     roster.render(room, { you, host, canSwitch: !isEnding });
     syncSetup(room, host, isEnding);
     const hostName = ctx.game.getPlayerName(room.hostId) || 'the host';
@@ -283,7 +274,7 @@ export function createLobbyScreen(ctx, shell) {
   }
 
   const el = h('div.sh-screen.sh-lobby', null, [
-    h('div.sh-lobby__backdrop', { 'aria-hidden': 'true' }, [plate, h('div.sh-lobby__shade')]),
+    h('div.sh-lobby__backdrop', { 'aria-hidden': 'true' }, [art.el, flyover, h('div.sh-lobby__shade')]),
     h('header.sh-lobby__head.sh-block', { style: '--sh-i: 0' }, [
       h('div.sh-lobby__room', null, [h('span.sh-lobby__roomlabel', { text: 'Room' }), code, visibility, copyBtn]),
       modeTitle,

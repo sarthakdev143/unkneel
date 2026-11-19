@@ -40,8 +40,8 @@ before(async () => {
   await writeFile(join(dist, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   await mkdir(join(dist, 'music'), { recursive: true });
   await writeFile(join(dist, 'music', 'menu.mp3'), Buffer.from(Array.from({ length: 4096 }, (_, i) => i & 255)));
-  await mkdir(join(dist, 'art', 'loops'), { recursive: true });
-  await writeFile(join(dist, 'art', 'loops', 'menu.mp4'), Buffer.alloc(8192, 3));
+  await mkdir(join(dist, 'art', 'flyover'), { recursive: true });
+  await writeFile(join(dist, 'art', 'flyover', 'drydock.mp4'), Buffer.alloc(8192, 3));
   await writeFile(join(dist, '.env'), 'HIDDEN=1');
   await writeFile(join(dir, 'secret.txt'), SECRET);
   try {
@@ -166,13 +166,13 @@ test('music streams in byte ranges with an audio type', async () => {
   assert.equal(parseRange('items=0-1', 10), null);
 });
 
-test('a living plate loop goes out as video/mp4, in byte ranges (Safari asks for them)', async () => {
-  const part = await fetch(`${base}/art/loops/menu.mp4`, { headers: { Range: 'bytes=0-1' } });
+test('a map flyover goes out as video/mp4, in byte ranges (Safari asks for them)', async () => {
+  const part = await fetch(`${base}/art/flyover/drydock.mp4`, { headers: { Range: 'bytes=0-1' } });
   assert.equal(part.status, 206);
   assert.equal(part.headers.get('content-type'), 'video/mp4');
   assert.equal(part.headers.get('content-range'), 'bytes 0-1/8192');
   assert.equal((await part.arrayBuffer()).byteLength, 2);
-  const full = await fetch(`${base}/art/loops/menu.mp4`, { headers: { 'accept-encoding': 'br, gzip' } });
+  const full = await fetch(`${base}/art/flyover/drydock.mp4`, { headers: { 'accept-encoding': 'br, gzip' } });
   assert.equal(full.headers.get('content-encoding'), null, 'video is never recompressed');
   assert.equal((await full.arrayBuffer()).byteLength, 8192);
 });

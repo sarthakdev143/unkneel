@@ -1,7 +1,7 @@
-// Living plates: a key-art still that comes alive. The still shows first (the screen's own
-// background). Once the screen has held it a moment, its seamless video loop (rendered by
-// tools/living-plates: the people stay still, the smoke, embers, rain and light move) loads and
-// fades in over it, inside the same element, so it keeps the still's framing and drift.
+// Living plates: a screen's still that comes alive. The still shows first (the screen's own
+// background). Once the screen has held it a moment, a seamless video loop loads and fades in
+// over it: a drone flyover of a map, one lap of the menu flight rendered in the engine
+// (tools/flyover). The menu flies a different map each visit; the lobby flies the room's map.
 //
 // Players who asked for less motion or less data keep the still, as do a refused autoplay and a
 // broken file (neither is retried). A hidden screen or tab holds no video at all, so nothing
@@ -9,19 +9,61 @@
 
 const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
 
-/** The loop of each plate that has one (paths under client/public). */
-export const PLATE_LOOPS = Object.freeze({
-  'art/menu.webp': 'art/loops/menu.mp4',
-  'art/lobby.webp': 'art/loops/lobby.mp4',
-  'art/victory.webp': 'art/loops/victory.mp4',
-  'art/defeat.webp': 'art/loops/defeat.mp4',
+/** The flyover loop of each map that has one (paths under client/public; tools/flyover renders them). */
+export const FLYOVERS = Object.freeze({
+  drydock: 'art/flyover/drydock.mp4',
+  sandhaven: 'art/flyover/sandhaven.mp4',
+  railyard: 'art/flyover/railyard.mp4',
 });
+
+/** The maps the menu flies over, one per visit in turn: the maps players can pick. */
+export const MENU_FLYOVER_MAPS = Object.freeze(['drydock', 'sandhaven', 'railyard']);
+
+/** Where the menu remembers the flyover it showed last (the next visit shows the next map). */
+export const MENU_FLYOVER_KEY = 'unkneel.menuFlyover';
 
 /** How long a screen shows its still before its loop starts loading, in ms. */
 export const LOOP_DELAY_MS = 1200;
 
-/** Budget per loop file (tests/uishell-living-plate). */
-export const LOOP_MAX_BYTES = 3.5 * 1024 * 1024;
+/** Budget per flyover file (tests/uishell-living-plate, tests/build-size). */
+export const FLYOVER_MAX_BYTES = 8 * 1024 * 1024;
+
+/** @param {string|null|undefined} mapId @returns {string|null} that map's flyover, if it has one */
+export function flyoverFor(mapId) {
+  return typeof mapId === 'string' && Object.hasOwn(FLYOVERS, mapId) ? FLYOVERS[mapId] : null;
+}
+
+/**
+ * The menu's flyover for this visit: the map after the one shown last time (the first on a first
+ * visit, or when storage is blocked or holds something else).
+ * @param {{getItem(k: string): string|null, setItem(k: string, v: string): void}|null} [storage]
+ * @returns {string} a FLYOVERS path
+ */
+export function menuFlyover(storage = pageStorage()) {
+  const n = MENU_FLYOVER_MAPS.length;
+  let last = -1;
+  try {
+    const raw = storage?.getItem(MENU_FLYOVER_KEY);
+    last = raw === null || raw === undefined || raw === '' ? -1 : Number(raw);
+  } catch {
+    last = -1;
+  }
+  const next = Number.isInteger(last) && last >= 0 ? (last + 1) % n : 0;
+  try {
+    storage?.setItem(MENU_FLYOVER_KEY, String(next));
+  } catch {
+    /* blocked storage: the first map every visit */
+  }
+  return FLYOVERS[MENU_FLYOVER_MAPS[next]];
+}
+
+function pageStorage() {
+  try {
+    return globalThis.localStorage || null;
+  } catch {
+    return null;
+  }
+}
 
 /** How long a dropped loop takes to fade before its element goes (matches .sh-living). */
 const FADE_MS = 900;
