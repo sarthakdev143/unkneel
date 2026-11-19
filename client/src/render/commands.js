@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 
 /**
  * @param {any} ctx
- * @param {{engine: any, fx: any, lights: any, shadowRig: any, getPost: () => any, getSky: () => any, getGpu: () => string, getLook: () => any, getGovernor: () => any}} parts
+ * @param {{engine: any, fx: any, lights: any, shadowRig: any, getPost: () => any, getSky: () => any, getGpu: () => string, getLook: () => any, getGovernor: () => any, getGpuTimer?: () => any, pinPixelRatio?: (ratio: number) => number, tuneDetail?: (key?: string, value?: any) => any}} parts
  */
 export function registerEngineCommands(ctx, parts) {
   const register = ctx?.debug?.registerCommand;
@@ -89,6 +89,21 @@ export function registerEngineCommands(ctx, parts) {
     if (post && amount !== undefined) post.setSharpen(num(amount, 0));
     return post?.describe?.().sharpen ?? null;
   });
+
+  // engine.gpu on | off | reset | trace | (nothing: read) -> GPU ms per pass (gpuTimer.js; tools/bench-gpu.mjs); trace adds every frame's total
+  register('engine.gpu', (cmd) => {
+    const timer = parts.getGpuTimer?.();
+    if (!timer) return null;
+    if (cmd === 'on' || cmd === 'off') timer.enable(cmd === 'on');
+    else if (cmd === 'reset') timer.reset();
+    return { supported: timer.supported, enabled: timer.enabled, ...timer.read({ trace: cmd === 'trace' }) };
+  });
+
+  // engine.scale <ratio> | off -> pin the pixel ratio (benchmarks: render scale without resizing the window)
+  register('engine.scale', (ratio) => parts.pinPixelRatio?.(ratio === 'off' ? 0 : ratio) ?? null);
+
+  // engine.tune <key> <value> | <key> | (nothing) -> override / clear one switch of the preset's engine detail (A/B checks)
+  register('engine.tune', (key, value) => parts.tuneDetail?.(key, value) ?? null);
 
   register('engine.quality', (preset) => {
     if (preset !== undefined) engine.setQuality(String(preset));

@@ -4357,6 +4357,17 @@ setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
      // draws `object` on a neutral lit stage into the screen rectangle of the DOM element (a
      // transparent hole in a page above the canvas), scissored on the main canvas; null turns it off.
      // The shell no longer uses it (its loadout plate is opaque: 9.12); the render harness does
+setWorldVisible(visible: boolean)
+     // false while an opaque shell screen covers the canvas (shared/screens.js OPAQUE_SCREENS: menu, lobby, loading,
+     // postmatch; the shell calls it whenever its root screen changes, 9.12). Hidden, render() draws no shadow map,
+     // world, first-person layer, scope lens or post chain (the canvas keeps its last picture, under the screen), except
+     // WORLD_WARM_FRAMES (2) frames after hiding, and after a WORLD_LOADED, a preset change or a context restore that
+     // happens while hidden, so their textures and buffers upload behind the screen: the menu's backdrop world, a preset
+     // chosen in Settings from the menu. (A match load is not covered: WORLD_LOADED and MATCH_READY run in the same task
+     // (7.1), the state leaves `loading` before the next frame, and the match's first frames pay for the uploads, as
+     // they did before the gate.) update() keeps running; the auto governor does not count
+     // hidden frames and waits its grace period after the world shows again. Anything but `false` shows it (default).
+     // getStats() reads 0 draws on a hidden frame
 ```
 
 `QualityParams` per preset (`engine` exports `QUALITY`; `auto` picks one from the GPU string —
@@ -4376,7 +4387,7 @@ software renderers and unknown GPUs → `low`, integrated → `medium`, else `hi
 | `anisotropy` | 2 | 4 | 8 | 16 |
 | `particleScale` | 0.4 | 0.7 | 1.0 | 1.3 |
 | `decalMax` | 64 | 128 | 256 | 512 |
-| `staticLights` | 2 | 4 | 6 | 6 |
+| `staticLights` | 1 | 4 | 6 | 6 |
 | `dynamicLights` | 1 | 2 | 3 | 3 |
 | `aoBakeSamples` | 8 | 12 | 16 | 24 |
 
@@ -4388,8 +4399,14 @@ removed `PCFSoftShadowMap`, which now only warns and falls back; frustum ≈ 70 
 (+ screenFx, vignette, grain, CA) → AA → output. The world holds 1 sun + a pool of 6 static + 3
 dynamic spot lights; the light count changes only with the preset (`lights.setLimits` hides the
 slots above `staticLights` + `dynamicLights`, unused visible ones sit at intensity 0), so shaders
-never recompile mid-match. Low has 2 static + 1 dynamic = 3 spot lights, under the lite-path
-threshold of 4 (`render/shaderPatches.js`); the first-person scene always keeps its 5 mirrors. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`quality`), `RESIZE`.
+never recompile mid-match. Low has 1 static + 1 dynamic = 2 spot lights, under the lite-path
+threshold of 4 (`render/shaderPatches.js`: one shadow tap, and the finishes' lite path). The
+first-person scene keeps its 5 mirrors on every preset but `low`, where it keeps only the
+preset's counts (1 static mirror, 1 dynamic), so it
+takes the lite path too. On `low` the engine also draws opaque objects nearest first
+(`renderer.setOpaqueSort`: render order, then distance, before material), so the depth test
+rejects hidden pixels before they are shaded; the environment draws the opaque backdrop at render
+order 1000 (after every other opaque object, before the sky dome) on every preset. Emits `QUALITY_CHANGED`. Consumes `SETTINGS_CHANGED` (`quality`), `RESIZE`.
 
 - **Canvas.** The renderer is created on `ctx.dom.canvas` (`#gl`, laid out by
   `shared/ui/layers.css`) and sized with `renderer.setSize(width, height, false)` (never writes
@@ -5069,7 +5086,10 @@ Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits
 `UI_REQUEST_POINTER_LOCK` when the close came from a click or key press and, while a panel is
 open over a match, `ctx.engine.screenFx.setBlur(1)` is allowed (the shell's one engine call; it also
-reads `ctx.engine.getQuality()` for the loadout stage's caps).
+reads `ctx.engine.getQuality()` for the loadout stage's caps). Whenever its root screen changes the
+shell also calls `ctx.engine.setWorldVisible(worldVisibleUnder(screen))` (`shared/screens.js`): the
+opaque screens (menu, lobby, loading, postmatch) hide the world, no screen (a match) and the
+disconnected overlay show it, and panels never change it. `dispose` shows it again.
 
 Keys and pause (the rules of 7.7, from the shell's side):
 
@@ -5372,7 +5392,7 @@ scale with `clamp()` up to 4K.
   removed in `dispose`.
 - **UI talks to the app only by emitting `UI_*` events and reads state only through the getters
   listed in 9.12 / 9.13.** It never calls `ctx.net.send`, never calls `ctx.settings.set`, never
-  touches cameras or scenes (exception: `ctx.engine.screenFx.setBlur`; the loadout panel draws its weapon
+  touches cameras or scenes (exceptions: `ctx.engine.screenFx.setBlur` and `ctx.engine.setWorldVisible`; the loadout panel draws its weapon
   on its own stage, `previewStage.js`).
   Accounts go the same way: sign-in, sign-out, ads, equip and play again are `UI_*` intents that
   `game` turns into socket messages or same-origin `fetch` calls; UI never calls `fetch` for them.

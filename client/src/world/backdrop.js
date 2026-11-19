@@ -14,6 +14,15 @@ import { SET_CARDS, SET_SURFACES, buildSet } from './backdropSets.js';
 import { createSetWriter } from './backdropParts.js';
 import { addCard, createCardAtlas } from './backdropCards.js';
 
+/**
+ * Render order of the opaque backdrop (terrain, structures, tree cards): after every other opaque
+ * object (default 0) and before the engine's sky dome (1e6), so the depth test rejects whatever
+ * the map's walls hide before it is shaded, as it does for the sky. Measured on an HD 4000 at
+ * 1366x768 (docs/PERF-GPU.md): 1.4 ms of a 17 ms frame on drydock. The smoke plumes are
+ * transparent and keep their place in the transparent list.
+ */
+export const BACKDROP_RENDER_ORDER = 1000;
+
 /** Ring distances beyond the map edge, metres. The last one is past any fog the presets use. */
 const RINGS = [0, 3, 8, 16, 28, 44, 64, 90, 125, 170, 230, 310, 420, 560, 760];
 const SECTORS = 112;
@@ -372,6 +381,7 @@ export async function buildBackdrop(mapDef, env) {
     /** @type {any} */ (mesh).castShadow = false;
     /** @type {any} */ (mesh).receiveShadow = false;
     mesh.matrixAutoUpdate = false;
+    if (!(/** @type {any} */ (mesh).material?.transparent)) mesh.renderOrder = BACKDROP_RENDER_ORDER;
   }
   return { objects, geometries, materials, textures };
 }

@@ -24,6 +24,8 @@ import { createFullscreen } from './fullscreen.js';
 import { applyShaderPatches, restoreShaderPatches } from './shaderPatches.js';
 import { VIEW_DEPTH_RANGE } from './postShaders.js';
 import { registerEngineCommands } from './commands.js';
+import { createGpuTimer } from './gpuTimer.js';
+import { createWorldGate } from './worldGate.js';
 
 export { QUALITY };
 
@@ -41,6 +43,14 @@ const PRESET_STEP_SECONDS = 4;
  * neutral and keeps open shade from sinking into the tone curve's toe.
  */
 const SUN_BOUNCE = 0.07;
+
+/**
+ * Opaque order of DETAIL.frontToBack: render order first (the pass probe, the backdrop and the sky
+ * dome keep their places), then nearest first, regardless of material.
+ */
+function frontToBack(a, b) {
+  return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
+}
 
 export function createEngine() {
   let ctx = null;
@@ -76,6 +86,15 @@ export function createEngine() {
    * limited by pixels, so a discrete GPU draws the scope lens depth-first too. Reset by a preset change.
    */
   let fillBound = false;
+  /** GPU time per pass (dev / benchmark: `engine.gpu on`); issues no query until switched on. */
+  let gpuTimer = null;
+  /** A pixel ratio pinned by the `engine.scale` dev command (benchmarks); 0 = none. */
+  let pinnedRatio = 0;
+  /** Dev overrides of the preset's DETAIL (`engine.tune key value`): A/B one switch at a time. */
+  const tune = {};
+  /** The preset's engine detail with any dev overrides (set by applyQuality). */
+  let detail = DETAIL[presetName];
+  const detailNow = () => Object.freeze({ ...DETAIL[presetName], ...tune });
 
   const scene = new THREE.Scene();
   scene.name = 'world';
@@ -103,6 +122,10 @@ export function createEngine() {
   const stats = { drawCalls: 0, triangles: 0, shadowCalls: 0, shadowTriangles: 0, textures: 0, geometries: 0, programs: 0, pixelRatio: 1, lensCalls: 0, lensTriangles: 0 };
   /** The scope lens: armed by the camera rig each frame (setScopeLens), drawn by the next render only. */
   const lensArm = createLensArm();
+  /** Behind an opaque shell screen the world is not drawn (setWorldVisible, worldGate.js). */
+  const worldGate = createWorldGate();
+  /** This frame's verdict of the gate (taken in update, read by render). */
+  let drawWorld = true;
   const lens = { amount: 0, fov: 0, radius: 0 };
   const lensView = { heightCss: 1, pixelRatio: 1, bufferWidth: 1, bufferHeight: 1, scale: 1, depthFirst: false };
   const look = createLook();
@@ -131,6 +154,8 @@ export function createEngine() {
   probe.onBeforeRender = () => {
     if (probed || !renderer) return;
     probed = true;
+    // The shadow pass is over: the rest of renderer.render(scene) is the world's colour pass.
+    gpuTimer?.mark('world');
     probeCalls = renderer.info.render.calls;
     probeTriangles = renderer.info.render.triangles;
   };
@@ -147,13 +172,39 @@ export function createEngine() {
     const cap = pixelRatioCap(lastDpr, QUALITY[presetName].pixelRatioMax, width, height, renderer.capabilities.maxTextureSize || 8192);
     governor.setCap(cap);
     pixelCap = cap;
-    pixelRatio = auto ? governor.ratio : cap;
+    pixelRatio = pinnedRatio > 0 ? pinnedRatio : auto ? governor.ratio : cap;
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
     renderer.getDrawingBufferSize(bufferSize);
     post?.setSize(bufferSize.x, bufferSize.y);
     post?.setSharpen(sharpenFor(pixelRatio / lastDpr));
     stats.pixelRatio = pixelRatio;
+  }
+
+  /**
+   * Dev / benchmark: override one DETAIL switch of the running preset (`engine.tune key value`;
+   * no value clears it, no key clears all), then re-apply the preset. Returns the detail in force.
+   */
+  function tuneDetail(key, value) {
+    if (key === undefined || key === null || key === '') {
+      for (const k of Object.keys(tune)) delete tune[k];
+    } else if (value === undefined || value === null || value === '') {
+      delete tune[key];
+    } else {
+      const n = Number(value);
+      tune[key] = value === 'true' ? true : value === 'false' ? false : Number.isFinite(n) && String(value).trim() !== '' ? n : value;
+    }
+    applyQuality(true);
+    return detail;
+  }
+
+  /** Dev / benchmark: render at a fixed pixel ratio (0 or less hands it back to the preset and governor). */
+  function pinPixelRatio(ratio) {
+    const r = Number(ratio);
+    pinnedRatio = Number.isFinite(r) && r > 0 ? clamp(r, 0.25, 4) : 0;
+    applyPixelRatio();
+    governor.pause(GOVERNOR_GRACE_SECONDS);
+    return pixelRatio;
   }
 
   function resize(w, h) {
@@ -178,17 +229,20 @@ export function createEngine() {
 
   function applyQuality(emit) {
     const params = QUALITY[presetName];
-    const detail = DETAIL[presetName];
+    detail = detailNow();
     governor.reset(pixelRatioCap(globalThis.devicePixelRatio || 1, params.pixelRatioMax, width, height));
     governor.pause(GOVERNOR_GRACE_SECONDS);
     applyPixelRatio();
     shadowRig.setQuality(params.shadowMapSize, detail.shadowSoftness);
-    lights.setLimits(params.staticLights, params.dynamicLights);
+    worldGate.warm();
+    lights.setLimits(detail.staticLights ?? params.staticLights, detail.dynamicLights ?? params.dynamicLights, !!detail.viewLite);
     fillBound = false;
     // The preset sets how many lights the world has, and three keys every program on that count:
     // compile the lens's depth-first pass for the new count now, not at the first scope-in.
     precompileLens();
     post?.configure(params, detail);
+    // Nearest first where the GPU is fill-bound (DETAIL.frontToBack); three's material grouping elsewhere.
+    renderer?.setOpaqueSort(detail.frontToBack ? frontToBack : null);
     if (renderer) renderer.shadowMap.needsUpdate = true;
     if (emit) ctx?.events.emit(EV.QUALITY_CHANGED, { preset: presetName, auto, params });
   }
@@ -260,6 +314,7 @@ export function createEngine() {
     renderer.shadowMap.needsUpdate = true;
     post?.precompile();
     precompileLens();
+    worldGate.warm();
   }
 
   function inScene(object, root) {
@@ -285,6 +340,7 @@ export function createEngine() {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
       gl = renderer.getContext();
       gpuName = readGpuName();
+      gpuTimer = createGpuTimer(gl);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       // The post chain tone-maps; these only govern what is ever drawn straight to the canvas.
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -322,6 +378,9 @@ export function createEngine() {
         canvas.removeEventListener('webglcontextrestored', onRestored);
       });
       offs.push(ctx.events.on(EV.RESIZE, (p) => resize(p.width, p.height)));
+      // A world built behind an opaque screen uploads its textures and buffers there (the menu backdrop; a match load
+      // leaves the loading state in the same task, so its first frames pay for them: CONTRACT 9.4 setWorldVisible).
+      offs.push(ctx.events.on(EV.WORLD_LOADED, () => worldGate.warm()));
       offs.push(
         ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
           if (p.key === 'quality') setQuality(p.value);
@@ -341,7 +400,7 @@ export function createEngine() {
       setLighting(DEFAULT_LIGHTING);
       // (The lens compiled with the preset, in setQuality above.)
       post.precompile();
-      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor });
+      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor, getGpuTimer: () => gpuTimer, pinPixelRatio, tuneDetail });
     },
 
     setLighting,
@@ -383,10 +442,11 @@ export function createEngine() {
         // Dragging the window to another monitor or zooming changes this without a resize.
         if ((globalThis.devicePixelRatio || 1) !== lastDpr) applyPixelRatio();
       }
-      if (auto) {
+      if (auto && !(pinnedRatio > 0)) {
         // While a world is building (the loading screen, or the menu backdrop)
         // frames are slow for reasons the pixel ratio cannot fix: do not count them.
-        const building = frame?.state === 'loading' || ctx.app?.getLoadedMapId?.() === null;
+        // Behind an opaque screen nothing of the world is drawn: those frames say nothing either.
+        const building = frame?.state === 'loading' || ctx.app?.getLoadedMapId?.() === null || !worldGate.visible;
         if (building) {
           governor.pause(GOVERNOR_GRACE_SECONDS);
           overBudget = 0;
@@ -404,6 +464,8 @@ export function createEngine() {
         }
       }
 
+      drawWorld = worldGate.frame();
+
       // The camera rig has written the world camera (frame step 3): everything
       // below, and project() until the end of the frame, sees this frame's pose.
       camera.updateMatrixWorld();
@@ -411,7 +473,7 @@ export function createEngine() {
       // The rig armed this frame's lens in step 3. Fully raised, it costs a second world pass, and
       // the sun shadows refresh at half rate until it drops below 1.
       const coming = lensArm.peek();
-      const shadow = shadowClock.tick(DETAIL[presetName].shadowEvery, coming ? coming.amount : 0);
+      const shadow = shadowClock.tick(detail.shadowEvery, coming ? coming.amount : 0);
       shadowThisFrame = shadow === SHADOW.REFRESH || renderer.shadowMap.needsUpdate;
       shadowHeld = shadow === SHADOW.HELD && !shadowThisFrame;
       if (shadowThisFrame) {
@@ -433,9 +495,18 @@ export function createEngine() {
       // Taken by every render, drawn or not: a lens armed before a lost frame is never drawn late.
       const armed = lensArm.take();
       if (!renderer || contextLost || gl.isContextLost()) return;
+      if (!drawWorld) {
+        // Covered by an opaque screen: no shadow map, world, first-person layer, lens or post.
+        // The canvas keeps its last picture under the screen (it is not presented again).
+        stats.drawCalls = stats.triangles = stats.shadowCalls = stats.shadowTriangles = stats.lensCalls = stats.lensTriangles = 0;
+        preview.render(ctx.dom.canvas, width, height, pixelRatio, frame ? frame.time : 0);
+        return;
+      }
       const info = renderer.info;
       info.reset();
       probed = false;
+      gpuTimer?.beginFrame();
+      gpuTimer?.mark('world');
       const shadowPass = renderer.shadowMap.needsUpdate;
       let scoped = false;
       if (armed) {
@@ -447,7 +518,7 @@ export function createEngine() {
         lensView.bufferWidth = post.sceneTarget.width;
         lensView.bufferHeight = post.sceneTarget.height;
         // The preset's lens resolution, on top of the pixel ratio (which carries the governor's scale).
-        lensView.scale = DETAIL[presetName].lensScale;
+        lensView.scale = detail.lensScale;
         // Where the lens fill dominates, its occluders are drawn depth-only first (scopeLens.js).
         lensView.depthFirst = lensDepthFirst(presetName, gpuName, fillBound);
         scoped = lens.radius >= 1;
@@ -465,7 +536,10 @@ export function createEngine() {
         maskCalls = info.render.calls;
         maskTriangles = info.render.triangles;
       }
+      // Up to the probe (first in the opaque list), renderer.render(scene) draws the sun's shadow map.
+      gpuTimer?.mark('shadow');
       renderer.render(scene, camera);
+      gpuTimer?.mark('view');
       // The first-person layer owns the front slice of the depth range: it can
       // never sink into a wall, and the world's depth survives for the post chain.
       gl.depthRange(0, VIEW_DEPTH_RANGE);
@@ -496,14 +570,18 @@ export function createEngine() {
       stats.lensCalls = 0;
       stats.lensTriangles = 0;
       if (scoped) {
+        gpuTimer?.mark('lens');
         const drawn = lensPass.render(scene, camera, lens, lensView);
         stats.lensCalls = drawn.calls;
         stats.lensTriangles = drawn.triangles;
         lensPass.composite(post.sceneTarget, lens, lensView);
       }
 
+      gpuTimer?.mark('post');
       post.render(camera, look.values, fx.out, frame ? frame.time : 0);
+      gpuTimer?.mark('other');
       preview.render(ctx.dom.canvas, width, height, pixelRatio, frame ? frame.time : 0);
+      gpuTimer?.endFrame();
 
       stats.textures = info.memory.textures;
       stats.geometries = info.memory.geometries;
@@ -547,6 +625,18 @@ export function createEngine() {
       return out;
     },
 
+    /**
+     * Whether the world is drawn (CONTRACT 9.4): false while an opaque shell screen covers the
+     * canvas (shared/screens.js). The sim, the net and every update keep running; only the GPU
+     * passes stop, after a couple of warm-up frames. Anything but `false` shows it.
+     */
+    setWorldVisible(visible) {
+      const was = worldGate.visible;
+      worldGate.setVisible(visible);
+      // The first frames back pay for whatever uploads: the governor does not count them.
+      if (!was && worldGate.visible) governor.pause(GOVERNOR_GRACE_SECONDS);
+    },
+
     setPreview(opts) {
       preview?.set(opts || null);
     },
@@ -574,6 +664,8 @@ export function createEngine() {
       viewScene.remove(viewSun, viewSun.target);
       viewSun.dispose();
       restoreShaderPatches();
+      gpuTimer?.dispose();
+      gpuTimer = null;
       renderer?.dispose();
       renderer = null;
       sky = post = lensPass = preview = previewQuad = null;

@@ -11,6 +11,7 @@ import { MapBuilder } from '../shared/maps/builder.js';
 import { createEnvironment } from '../client/src/world/index.js';
 import { meshStaticWorld } from '../client/src/world/staticWorld.js';
 import { createSlicer } from '../client/src/world/util.js';
+import { BACKDROP_RENDER_ORDER } from '../client/src/world/backdrop.js';
 
 const world = simStatus().world;
 const SKIP_WORLD = world ? false : 'shared/sim/world.js is a placeholder';
@@ -97,6 +98,29 @@ test('buildMap reports labelled progress and a complete handle', { skip: SKIP_WO
   }
   assert.ok(darkest < 0.2, `nothing in the world is dark (min bake ${darkest})`);
   assert.ok(brightest > 0.95, `nothing in the world sees the sky (max bake ${brightest})`);
+
+  // three keys a program on instancing: a material shared by instanced props and plain meshes
+  // would switch program at every change between them, every frame (getParameters churn). Each
+  // material serves one kind of mesh.
+  const instancedMats = new Set();
+  const plainMats = new Set();
+  handle.group.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) (o.isInstancedMesh ? instancedMats : plainMats).add(m);
+  });
+  assert.ok(instancedMats.size > 0, 'the range has instanced props');
+  for (const m of instancedMats) assert.ok(!plainMats.has(m), `${m.name}: drawn by instanced and plain meshes both`);
+
+  // The opaque backdrop draws after everything else that is opaque (and before the sky dome at
+  // 1e6), so the depth test rejects what the walls hide before it is shaded; its transparent
+  // smoke keeps the default order of the transparent list.
+  const backdrop = handle.group.children.filter((o) => o.name.startsWith('backdrop:'));
+  assert.ok(backdrop.some((o) => o.name === 'backdrop:terrain'), 'the terrain is built');
+  assert.ok(BACKDROP_RENDER_ORDER > 0 && BACKDROP_RENDER_ORDER < 1e6);
+  for (const mesh of backdrop) {
+    if (mesh.material.transparent) assert.equal(mesh.renderOrder, 0, `${mesh.name}: transparent`);
+    else assert.equal(mesh.renderOrder, BACKDROP_RENDER_ORDER, `${mesh.name}: drawn late`);
+  }
 
   // Sky visibility: open yard against the ground floor of the office.
   assert.ok(env.getSkyVisibility(-3, 1.6, 6) > 0.8);
