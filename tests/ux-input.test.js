@@ -156,6 +156,24 @@ test('A3: a held Esc opens pause once; chat, the lobby and a held lock leave it 
   for (const x of [h, chat, lobby, locked]) x.input.dispose();
 });
 
+test('A8: isDown tells the HUD a movement is held in play, keys or the joystick (the pre-round holds the player still)', () => {
+  const h = harness();
+  h.key('KeyW');
+  assert.equal(h.input.isDown('forward'), false, 'unlocked: the key moves nothing yet');
+  h.win.fire('keyup', { code: 'KeyW', target: {} });
+  h.lock();
+  h.key('KeyW');
+  assert.equal(h.input.isDown('forward'), true);
+  h.win.fire('keyup', { code: 'KeyW', target: {} });
+  assert.equal(h.input.isDown('forward'), false);
+  const t = harness({ touch: true });
+  t.input.setTouchMove(-0.9, 0, false);
+  assert.equal(t.input.isDown('left'), true, 'the joystick counts');
+  t.input.setTouchMove(0, 0, false);
+  assert.equal(t.input.isDown('left'), false);
+  for (const x of [h, t]) x.input.dispose();
+});
+
 test('dispose clears the device mark it put on the document', () => {
   const h = harness({ coarse: true });
   assert.equal(h.root.dataset.input, 'touch');

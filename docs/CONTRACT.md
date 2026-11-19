@@ -3719,7 +3719,9 @@ below `window` in the bubble order, the same key press can then never reach `cor
 **`INPUT_ACTION` by mode.** Down-edges of `scoreboard`, `chat_all`, `chat_team` and `loadout` are
 emitted only while the mode is `'game'`; the release edge of `scoreboard` (`down: false`) is
 always delivered so it can never stick. Pause is also emitted for gamepad Start so it can resume
-an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the shell.
+an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the shell, with one
+exception: Esc in a match with no panel open and chat closed emits pause even in `'ui'` (before
+the first click), as the Esc rule below says.
 
 **Pointer lock and pause.**
 
@@ -3803,8 +3805,9 @@ click on a zone is a canvas click, 7.7). Fullscreen, and then the landscape orie
 requested on `pointerup` or `touchend` (those count as a user activation); `pointerdown` does not. A refused
 request is retried on the next such gesture, and the requested flag is set only after the request
 succeeds. The orientation lock runs only after `fullscreenchange`, once fullscreen is active.
-Portrait mode covers the match (`.hud-touch__rotate`, inside the touch layer, so it is there while
-the controls are): a dark full-screen field, a turn-the-phone icon in the accent and one line,
+Portrait mode covers the match while touch drives (`.hud-touch__rotate` under `<html data-input="touch">`,
+inside the touch layer, so it is there while the controls are; a keyboard player on a tall touch
+screen is not blocked): a dark full-screen field, a turn-the-phone icon in the accent and one line,
 "Turn your phone sideways to play". It sits above every control and takes the touches meant for
 the match under it; a tap on it is a `pointerup` like any other (fullscreen, then the landscape
 lock), and its one control is a pause button where the HUD's own sits, the way out for a phone
@@ -4085,7 +4088,7 @@ getDesiredSlot() -> 0 | 1 | 2 ;  setDesiredSlot(slot)       // 2 = KNIFE_SLOT; s
 resetSlots()                                               // death / spawn (game): desired slot 0 and the sidearm (1) behind Q, as on a fresh spawn
 isPointerLocked() -> boolean ;  requestPointerLock() ;  exitPointerLock()
 setBlocked(boolean)                                          // suppresses input until false; clears held input on block
-isDown(action) -> boolean                                  // held UI actions, e.g. 'scoreboard'
+isDown(action) -> boolean                                  // 'scoreboard': held; any other action: held in 'game' mode (key, pad or touch), e.g. the HUD's first-move check
 getBindings() -> Array<{ action, label, keys: string[] }>  // display order, for the Controls screen
 setOverride(fn | null)                                     // dev: fn(frame) -> { buttons, dx, dy, slot } replaces the devices (botplay); slot through cmdSlot
 ```
@@ -5136,6 +5139,10 @@ Keys and pause (the rules of 7.7, from the shell's side):
   scrolls if the screen is shorter still. RESUME and LEAVE MATCH are both on the first screen down
   to 568 x 320. While touch drives (`<html data-input="touch">`, 7.7) the `[ESC] RESUME` hint and
   its foot are not shown.
+- Toasts belong to their screen: every toast goes through `notices.js`, and a root screen change (a
+  different screen, or none, for a new app state) clears the toasts already up, so a lobby notice
+  does not follow the player into the match. A toast raised in the same turn as the change (a kick
+  and the state change it causes, in either order) stays. The clearing needs `toasts.clear()`.
 - `LEAVE MATCH` (pause) and `LEAVE` (post-match, lobby) emit `UI_LEAVE_ROOM`; the app then goes to
   the menu through `MATCH_CLOSED` / `ROOM_LEFT` (8.6).
 - The lobby screen shows `MATCH ENDING` instead of the START / settings controls while
@@ -5144,7 +5151,7 @@ Keys and pause (the rules of 7.7, from the shell's side):
 - The settings panel notes next to the quality control that texture and baked-light detail
   apply at the next map load (9.4), and its RESET button keeps the callsign and loadout (8.6).
 
-Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `ROOM_LEFT {reason:'kicked'}`. Every toast goes through `notices.js`: a root screen change (a different screen, or none, for a new app state) clears the toasts already up, so a lobby notice does not follow the player into the match; a toast raised in the same turn as the change (a kick and the state change it causes, in either order) stays. A join refusal (`ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`) also marks the code on the menu join row and the note on the join panel with the server's message (`joinFieldError`), beside that toast.
+Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `ROOM_LEFT {reason:'kicked'}`. A join refusal (`ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`) also marks the code on the menu join row and the note on the join panel with the server's message (`joinFieldError`), beside that toast.
 
 Reads: `ctx.game` getters (room, match, result, loadout), `ctx.settings.get`,
 `ctx.net.getStatus/getPing`, `ctx.input.getBindings`, `ctx.app.getState`, `ctx.params` (`room`,
@@ -5191,13 +5198,13 @@ fields with a hairline edge. Elements and their sources:
 | Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [key]`; dead and unlocked with keyboard and mouse driving, it says `Click to play` / `Click to resume` by the prompt's rule, where the next-life line was) | `getDeathInfo()`, `getServerTime()`; the key cap is `ctx.input.keyFor('loadout')` (default L), read when the card appears; unbound → no cap, the button still opens the panel. Gun Game hides the button (`is-hidden`): a loadout save is `NOT_ALLOWED` |
 | Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [key]`, or `Change loadout from the pause menu` when the key is unbound or touch drives, refreshed on a bindings change and on a change of device; while the touch layer is up the line is hidden, since it would sit on the weapon cluster at the bottom centre), and ignores the key otherwise. Gun Game hides that pre-round line (`is-hidden`) |
 | Flash fade of HUD elements | `FLASHED` |
-| Controls card (`controlsCard.js`, under the minimap; once per browser): in the app state `preround` (match phase `LOADING` or `PREROUND`) while alive, unless `params.autoplay`. Keyboard and mouse: MOVE, AIM, FIRE, RELOAD, SPRINT, CROUCH / SLIDE, JUMP, LEAN, GRENADE, SCOREBOARD, MENU with the player's own keys (`ctx.input.keyFor`, read when it appears and after a bindings change; a row whose keys are all unbound is left out). Touch: the buttons' own icons (`touchGlyph`) with their names (the pause button as "Menu & loadout"), and "Drag left to move, right to look"; fixed sizes like the buttons, left of the countdown and above the vitals. A gamepad gets nothing. Once shown, the first move (horizontal speed over 0.5 m/s in the predicted state) or the round going live puts it away and writes `localStorage['unkneel.controlsSeen'] = '1'`; with that flag it never shows. A match joined live does not count. Storage that throws is survived (it shows again next time). Writes only on a change | `getLocalState()`, `getPhase()`, `ctx.input.getDevice()`, `ctx.input.keyFor`, `SETTINGS_CHANGED {key:'bindings'}` |
+| Controls card (`controlsCard.js`, under the minimap; once per browser): in the app state `preround` (match phase `LOADING` or `PREROUND`) while alive, unless `params.autoplay`. Keyboard and mouse: MOVE, AIM, FIRE, RELOAD, SPRINT, CROUCH / SLIDE, JUMP, LEAN, GRENADE, SCOREBOARD, MENU with the player's own keys (`ctx.input.keyFor`, read when it appears and after a bindings change; a row whose keys are all unbound is left out). Touch: the buttons' own icons (`touchGlyph`) with their names (the pause button as "Menu & loadout"), and "Drag left to move, right to look"; fixed sizes like the buttons, left of the countdown and above the vitals. A gamepad gets nothing. Once shown, the first move or the round going live puts it away and writes `localStorage['unkneel.controlsSeen'] = '1'`; with that flag it never shows. The first move is a move action held in play (`ctx.input.isDown` of forward, back, left or right: a key or the joystick; the pre-round holds the player still, since the server zeroes the buttons until `LIVE`), or a horizontal speed over 0.5 m/s. A match joined live does not count. Storage that throws is survived (it shows again next time). Writes only on a change | `getLocalState()`, `getPhase()`, `ctx.input.getDevice()`, `ctx.input.isDown()`, `ctx.input.keyFor`, `SETTINGS_CHANGED {key:'bindings'}` |
 
 Key caps (`.hud-key`) follow the device: while `<html data-input="touch">` (7.7) none shows anywhere in
 the HUD (grenades, inventory, hints, the death card), and the inventory rows drop their key column.
 
 Reads only the getters named above, plus `ctx.input.getMode()`, `ctx.input.getDevice()`,
-`ctx.input.isTouchEnabled()`, `ctx.input.keyFor()`, `ctx.shell?.getPanel()`,
+`ctx.input.isTouchEnabled()`, `ctx.input.isDown()`, `ctx.input.keyFor()`, `ctx.shell?.getPanel()`,
 `ctx.app.getState()` and `ctx.params.nohud` (`hud.init` applies it: `setVisible(false)`). Emits:
 `UI_CHAT_OPEN`, `UI_CHAT_SEND`, `UI_OPEN_PANEL`, `UI_REQUEST_POINTER_LOCK`, `UI_SOUND`. The chat
 field's Enter / Esc handler calls `preventDefault()` + `stopPropagation()` (7.7). Budget: `update` ≤ 0.4 ms, no layout thrash (transform /

@@ -997,7 +997,8 @@ export function createInput({ ctx, win, doc }) {
     },
     requestPointerLock,
     exitPointerLock,
-    isDown: (action) => (action === 'scoreboard' ? scoreboardDown : false),
+    /** The held scoreboard; any other action: held in play ('game' mode), by a key, a pad or touch. */
+    isDown: (action) => (action === 'scoreboard' ? scoreboardDown : mode === 'game' && isHeld(action)),
     /**
      * Every action with its current keys, in display order, plus the two
      * fixed ones (look, pause). `keys` are labels, `codes` the raw codes.

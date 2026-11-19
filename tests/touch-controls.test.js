@@ -463,8 +463,9 @@ test('A7: in portrait a full-screen cover with a turn-the-phone icon and one lin
     h.root.fire('pointerup', { target: pause[0], pointerId: 21 });
     assert.deepEqual(h.calls.buttons, [['pause', true, 21], ['pause', false, 21]]);
     const portrait = touchCss.slice(touchCss.indexOf('@media (orientation: portrait)'));
-    const rule = portrait.match(/\.hud-touch__rotate\s*\{([^}]*)\}/);
-    assert.ok(rule, 'a portrait rule');
+    // Only while touch drives: a keyboard player on a tall touch screen is not blocked.
+    const rule = portrait.match(/:root\[data-input='touch'\] \.hud-touch__rotate\s*\{([^}]*)\}/);
+    assert.ok(rule, 'a portrait rule, under data-input touch');
     assert.match(rule[1], /inset:\s*0/, 'it covers the whole match');
     assert.match(rule[1], /display:\s*flex/);
     assert.match(rule[1], /pointer-events:\s*auto/, 'and takes the touches meant for the match under it');

@@ -13,6 +13,8 @@ import { touchGlyph } from '../../input/touchControls.js';
 export const CONTROLS_SEEN_KEY = 'unkneel.controlsSeen';
 /** Horizontal speed (m/s) that counts as the first move. A fresh spawn stands still. */
 const MOVE_SPEED = 0.5;
+/** The pre-round holds the player still (the server zeroes the buttons until LIVE): a move key or the joystick held in play is the first move. */
+const MOVE_ACTIONS = ['forward', 'back', 'left', 'right'];
 
 /** [label, the actions whose keys it lists, their default keys (shown where there are no bindings to ask)] */
 const KEY_ROWS = [
@@ -129,6 +131,10 @@ export function createControlsCard(hud) {
   }
 
   function moved(S) {
+    const input = hud.ctx.input;
+    if (input && typeof input.isDown === 'function') {
+      for (let i = 0; i < MOVE_ACTIONS.length; i++) if (input.isDown(MOVE_ACTIONS[i])) return true;
+    }
     const s = S.state;
     return !!s && s.vx * s.vx + s.vz * s.vz > MOVE_SPEED * MOVE_SPEED;
   }

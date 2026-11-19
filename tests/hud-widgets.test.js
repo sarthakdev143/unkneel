@@ -1777,12 +1777,18 @@ test('A8: the controls card shows once, in the first pre-round, with the player\
     const steady = { ...h.dom.writes };
     h.frames(60);
     assert.deepEqual(h.dom.writes, steady, 'nothing written while it stands');
-    // The first step forward puts it away, for good.
-    h.game.state.vx = 2.5;
+    // The first step forward puts it away, for good. The pre-round holds the player still (the
+    // server zeroes the buttons until LIVE), so it is the move key held in play that counts.
+    let held = '';
+    h.ctx.input.isDown = (action) => action === held;
+    held = 'jump';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'not a move');
+    held = 'forward';
     h.frames(1);
     assert.ok(!h.has('hud-intro', 'is-on'));
     assert.equal(storage.data['unkneel.controlsSeen'], '1');
-    h.game.state.vx = 0;
+    held = '';
     h.hud.onMatchStart(h.game.match, mapDef);
     h.frames(1);
     assert.ok(!h.has('hud-intro', 'is-on'), 'the next pre-round: never again');

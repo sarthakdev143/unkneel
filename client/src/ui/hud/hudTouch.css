@@ -232,12 +232,13 @@
 /* Held upright, the match is covered (A7): a dark field, the turn-the-phone icon in the accent, a
    hairline and one tracked line. It takes every touch meant for the match under it (a tap still
    asks for fullscreen and the landscape lock: touchControls.js), and only its pause button, where
-   the HUD's own sits, acts. It goes the moment the phone is turned: no script, just the query. */
+   the HUD's own sits, acts. Only while touch drives (<html data-input>): a keyboard player on a tall
+   touch screen is not blocked. It goes the moment the phone is turned: no script, just the query. */
 .hud-touch__rotate {
   display: none;
 }
 @media (orientation: portrait) {
-  .hud-touch__rotate {
+  :root[data-input='touch'] .hud-touch__rotate {
     position: absolute;
     inset: 0;
     z-index: 3;
