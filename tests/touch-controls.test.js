@@ -394,3 +394,121 @@ test('a tablet with a mouse locks through the touch zones and then looks with th
     else globalThis.window = previousWindow;
   }
 });
+
+// ----------------------------------------------- UX journey, stream A ---
+// docs/UX-JOURNEY.md A6 (each button its own icon) and A7 (the portrait cover).
+
+/** The drawing of a button's icon: its shapes and their attributes. */
+function iconOf(button) {
+  const icon = button.children.find((child) => child.tagName === 'SVG');
+  return icon ? icon.children.map((shape) => `${shape.tagName}${JSON.stringify(shape.attributes)}`).join('|') : '';
+}
+
+test('A6: every action has its own icon; fire is not a sight, and the two grenades differ', () => {
+  const h = setup();
+  try {
+    const byAction = new Map();
+    const cover = all(h.root, (node) => node.classList?.contains('hud-touch__rotate'))[0];
+    const onCover = new Set(cover ? all(cover, (node) => node.tagName === 'BUTTON') : []);
+    for (const button of h.buttons) {
+      const action = button.getAttribute('data-touch-action');
+      if (action === 'swap' || onCover.has(button)) continue;
+      const icon = iconOf(button);
+      assert.ok(icon, `${action} has an icon`);
+      if (byAction.has(action)) assert.equal(byAction.get(action), icon, `both ${action} buttons draw the same icon`);
+      byAction.set(action, icon);
+    }
+    const owners = new Map();
+    for (const [action, icon] of byAction) {
+      assert.ok(!owners.has(icon), `${action} and ${owners.get(icon)} share an icon`);
+      owners.set(icon, action);
+    }
+    // Fire is a round, not a reticle: no ring with ticks through it, which is aim's sight.
+    assert.notEqual(byAction.get('fire'), byAction.get('ads'));
+    assert.equal(/circle/i.test(byAction.get('fire')), false, 'fire draws no ring');
+    assert.notEqual(byAction.get('tactical'), byAction.get('lethal'));
+    // The left Fire (by the minimap) is the same action: it reads as fire, and its name says which.
+    const [left, right] = h.buttons.filter((b) => b.classList.contains('hud-touch__button--fire-left') || b.classList.contains('hud-touch__button--fire'));
+    assert.equal(left.getAttribute('aria-label'), 'Fire (left hand)');
+    assert.equal(right.getAttribute('aria-label'), 'Fire');
+  } finally {
+    h.close();
+  }
+});
+
+test('A5: the touch size reaches the HUD root too, so the kill feed can clear the buttons', () => {
+  const h = setup();
+  try {
+    assert.equal(h.root.parentElement.style.getPropertyValue('--touch-scale'), '0.875');
+  } finally {
+    h.close();
+  }
+});
+
+test('A7: in portrait a full-screen cover with a turn-the-phone icon and one line; its pause still works', () => {
+  const h = setup();
+  try {
+    const cover = all(h.root, (node) => node.classList?.contains('hud-touch__rotate'))[0];
+    assert.ok(cover, 'the cover is part of the touch layer');
+    assert.ok(cover.children.some((child) => child.tagName === 'SVG'), 'an icon');
+    const lines = all(cover, (node) => node.classList?.contains('hud-touch__rotate-line'));
+    assert.equal(lines.length, 1, 'one line');
+    assert.match(lines[0].textContent, /sideways/i);
+    const pause = all(cover, (node) => node.tagName === 'BUTTON');
+    assert.equal(pause.length, 1, 'one way out: the pause button');
+    assert.equal(pause[0].getAttribute('data-touch-action'), 'pause');
+    assert.equal(pause[0].getAttribute('aria-label'), 'Pause');
+    pause[0].closest = (selector) => (selector === '[data-touch-action]' ? pause[0] : null);
+    h.root.fire('pointerdown', { target: pause[0], pointerId: 21, clientX: 300, clientY: 20 });
+    h.root.fire('pointerup', { target: pause[0], pointerId: 21 });
+    assert.deepEqual(h.calls.buttons, [['pause', true, 21], ['pause', false, 21]]);
+    const portrait = touchCss.slice(touchCss.indexOf('@media (orientation: portrait)'));
+    // Only while touch drives: a keyboard player on a tall touch screen is not blocked.
+    const rule = portrait.match(/:root\[data-input='touch'\] \.hud-touch__rotate\s*\{([^}]*)\}/);
+    assert.ok(rule, 'a portrait rule, under data-input touch');
+    assert.match(rule[1], /inset:\s*0/, 'it covers the whole match');
+    assert.match(rule[1], /display:\s*flex/);
+    assert.match(rule[1], /pointer-events:\s*auto/, 'and takes the touches meant for the match under it');
+    const z = Number(rule[1].match(/z-index:\s*(\d+)/)?.[1]);
+    const controlsZ = Number(touchCss.match(/\.hud-touch__controls\s*\{[^}]*z-index:\s*(\d+)/)[1]);
+    assert.ok(z > controlsZ, 'above the buttons');
+    assert.match(touchCss, /\.hud-touch__rotate\s*\{\s*display:\s*none;?\s*\}/, 'landscape: gone');
+  } finally {
+    h.close();
+  }
+});
+
+test('A7: a tap on the cover asks for fullscreen (and so the landscape lock)', () => {
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  const dom = createFakeDom();
+  globalThis.document = dom.document;
+  globalThis.window = { innerWidth: 390, innerHeight: 844, addEventListener() {}, removeEventListener() {} };
+  let asked = 0;
+  const app = { requestFullscreen() { asked++; return Promise.resolve(); }, ownerDocument: null };
+  const hud = {
+    root: dom.document.createElement('div'),
+    ctx: {
+      dom: { app },
+      app: { getState: () => 'live' },
+      settings: { get: () => 64 },
+      input: { isTouchEnabled: () => true, getMode: () => 'game', setTouchButton() {}, addTouchLook() {}, setTouchMove() {} },
+    },
+  };
+  const controls = createTouchControls(hud);
+  controls.update();
+  const root = all(hud.root, (node) => node.classList?.contains('hud-touch'))[0];
+  const cover = all(root, (node) => node.classList?.contains('hud-touch__rotate'))[0];
+  try {
+    cover.closest = () => null;
+    root.fire('pointerdown', { target: cover, pointerId: 4, clientX: 200, clientY: 400 });
+    root.fire('pointerup', { target: cover, pointerId: 4, clientX: 200, clientY: 400 });
+    assert.equal(asked, 1);
+  } finally {
+    controls.dispose();
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});

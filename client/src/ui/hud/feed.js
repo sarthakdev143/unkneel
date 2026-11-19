@@ -9,6 +9,8 @@ import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
 import { createList } from './list.js';
 
 const ROWS = 6;
+/** With touch the top-right corner is the buttons': three rows fit under them (hudTouch.css, A5). */
+const TOUCH_ROWS = 3;
 const LIFE_MS = 6500;
 const NOTE_MS = 4500;
 const TONE = { self: 'is-self', friendly: 'is-friendly', hostile: 'is-hostile' };
@@ -17,7 +19,7 @@ export function createFeed(hud) {
   const list = createList({
     parent: hud.fade,
     className: 'hud-feed',
-    size: ROWS,
+    size: hud.ctx.input?.isTouchEnabled?.() === true ? TOUCH_ROWS : ROWS,
     life: LIFE_MS,
     insert: 'end',
     rowVar: 'var(--hud-feed-row)',

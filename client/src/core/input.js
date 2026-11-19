@@ -91,6 +91,13 @@ export function createInput({ ctx, win, doc }) {
   let lastWheelAt = -1e9;
   /** @type {'kbm'|'gamepad'|'touch'} whichever device was used last. Pointer lock follows kbm. */
   let activeDevice = 'kbm';
+  /**
+   * A touch screen nobody has used yet is presumed to be driven by touch (getDevice): no lock
+   * prompt and no key caps. It does not start play (getMode): the first real touch does that. A
+   * key or a real mouse event ends the presumption.
+   */
+  let presumeTouch = touchEnabled;
+  const docRoot = doc.documentElement || null;
   let gamepadIndex = null;
   const previousGamepad = { buttons: 0, swap: false, scoreboard: false, pause: false };
   const dpadWasDown = [false, false, false, false];
@@ -430,12 +437,43 @@ export function createInput({ ctx, win, doc }) {
     touchAutoSprint = false;
   }
 
+  /** The device the player is driving with, as the HUD and the shell show it (CONTRACT 7.7). */
+  function getDevice() {
+    return activeDevice === 'kbm' && presumeTouch ? 'touch' : activeDevice;
+  }
+
+  /** `<html data-input>`: the stylesheets hide key caps and hints while touch drives. Written only on a change. */
+  function markDevice() {
+    const dataset = docRoot && docRoot.dataset;
+    if (!dataset) return;
+    const device = getDevice();
+    if (dataset.input !== device) dataset.input = device;
+  }
+
+  function setDevice(next) {
+    if (next !== 'touch') presumeTouch = false;
+    activeDevice = next;
+    markDevice();
+  }
+
   /** Keyboard, mouse movement or a click: pointer-lock behaviour comes back. */
   function useKeyboardMouse() {
+    if (presumeTouch) {
+      presumeTouch = false;
+      markDevice();
+    }
     if (activeDevice === 'kbm') return;
-    activeDevice = 'kbm';
+    setDevice('kbm');
     releaseGamepadSources();
     releaseTouchSources();
+  }
+
+  /** A finger or a pen anywhere on the page (a tap with no drag included) makes touch the device. */
+  function useTouch() {
+    if (!touchEnabled || inputBlocked || activeDevice === 'touch') return;
+    setDevice('touch');
+    releaseGamepadSources();
+    refreshMode();
   }
 
   function usablePad(pad) {
@@ -446,7 +484,7 @@ export function createInput({ ctx, win, doc }) {
     const was = gamepadIndex !== null || activeDevice === 'gamepad' || gamepadEngaged || needsRelease.size > 0;
     gamepadIndex = null;
     if (!was) return;
-    if (activeDevice === 'gamepad') activeDevice = 'kbm';
+    if (activeDevice === 'gamepad') setDevice('kbm');
     needsRelease.clear();
     releaseGamepadSources();
     refreshMode();
@@ -545,7 +583,7 @@ export function createInput({ ctx, win, doc }) {
       rememberPad(mapped, buttons);
     }
     if (padEngaged(pad) && activeDevice !== 'gamepad') {
-      activeDevice = 'gamepad';
+      setDevice('gamepad');
       releaseTouchSources();
     }
     const inGame = activeDevice === 'gamepad' && refreshMode() === 'game';
@@ -613,14 +651,14 @@ export function createInput({ ctx, win, doc }) {
     gesture();
     if (e.defaultPrevented || isEditable(e.target)) return;
     const code = e.code;
-    const wasGame = mode === 'game';
     useKeyboardMouse();
     const list = actionsOf(code);
     const fresh = !e.repeat && !heldCodes.has(code);
     if (list) heldCodes.add(code);
     if (refreshMode() !== 'game') {
-      // Esc while a gamepad or a touch was playing (no lock) still opens pause.
-      if (code === 'Escape' && wasGame && !locked && !e.repeat) emitAction('pause', true);
+      // Esc in a match with nothing open opens pause without a lock: before the first click, and
+      // after a gamepad or a touch played. Locked, the browser takes the Esc (POINTER_LOCK below).
+      if (code === 'Escape' && !e.repeat && !locked && inMatchState() && !panelBlocking && !chatOpen) emitAction('pause', true);
       return;
     }
     if (list || code === 'Escape') e.preventDefault?.();
@@ -654,7 +692,10 @@ export function createInput({ ctx, win, doc }) {
   function noteTouch(e) {
     const kind = e && e.pointerType;
     const type = e && e.type;
-    if (kind === 'touch' || kind === 'pen' || (typeof type === 'string' && type.startsWith('touch'))) lastTouchAt = nowMs();
+    if (kind === 'touch' || kind === 'pen' || (typeof type === 'string' && type.startsWith('touch'))) {
+      lastTouchAt = nowMs();
+      useTouch();
+    }
   }
 
   /** A mouse event synthesized from a touch: it must not take the device or ask for the lock. */
@@ -711,7 +752,7 @@ export function createInput({ ctx, win, doc }) {
 
   function onMouseMove(e) {
     if (inputBlocked || compatibilityMouse(e)) return;
-    if ((e.movementX || e.movementY) && activeDevice !== 'kbm') useKeyboardMouse();
+    if ((e.movementX || e.movementY) && (activeDevice !== 'kbm' || presumeTouch)) useKeyboardMouse();
     if (!locked || mode !== 'game') return;
     lookX += e.movementX || 0;
     lookY += e.movementY || 0;
@@ -804,6 +845,8 @@ export function createInput({ ctx, win, doc }) {
   canvas?.addEventListener?.('wheel', onWheel, { passive: false });
   canvas?.addEventListener?.('contextmenu', onContextMenu);
 
+  markDevice();
+
   const offs = [
     events.on(EV.UI_PANEL_CHANGED, (p) => {
       panelBlocking = !!(p && p.blocking);
@@ -866,15 +909,13 @@ export function createInput({ ctx, win, doc }) {
       }
     },
     getMode: () => mode,
+    /** 'kbm' | 'touch' | 'gamepad': the device driving now (a touch screen nobody has used yet is 'touch'). */
+    getDevice,
     isTouchEnabled: () => touchEnabled,
     setTouchMove(x, y, sprint) {
       if (!touchEnabled || inputBlocked) return;
       const live = x < -0.18 || x > 0.18 || y < -0.18 || y > 0.18 || !!sprint;
-      if (live && activeDevice !== 'touch') {
-        activeDevice = 'touch';
-        releaseGamepadSources();
-        refreshMode();
-      }
+      if (live) useTouch();
       setVirtualAction('touch:move', 'forward', y < -0.18);
       setVirtualAction('touch:move', 'back', y > 0.18);
       setVirtualAction('touch:move', 'left', x < -0.18);
@@ -883,11 +924,7 @@ export function createInput({ ctx, win, doc }) {
     },
     addTouchLook(dx, dy) {
       if (!touchEnabled || inputBlocked) return;
-      if ((dx || dy) && activeDevice !== 'touch') {
-        activeDevice = 'touch';
-        releaseGamepadSources();
-        refreshMode();
-      }
+      if (dx || dy) useTouch();
       if (activeDevice !== 'touch') return;
       const delta = touchLookDelta(dx, dy, ctx.settings.get('touchSensitivity') || 1);
       lookX += delta.dx;
@@ -895,11 +932,7 @@ export function createInput({ ctx, win, doc }) {
     },
     setTouchButton(action, down, pointerId = 'button') {
       if (!touchEnabled || inputBlocked) return;
-      if (down && activeDevice !== 'touch') {
-        activeDevice = 'touch';
-        releaseGamepadSources();
-        refreshMode();
-      }
+      if (down) useTouch();
       setVirtualAction(`touch:${pointerId}`, action, !!down);
     },
     /** Bits held now OR pressed since the previous call; 0 outside 'game' mode. */
@@ -964,7 +997,8 @@ export function createInput({ ctx, win, doc }) {
     },
     requestPointerLock,
     exitPointerLock,
-    isDown: (action) => (action === 'scoreboard' ? scoreboardDown : false),
+    /** The held scoreboard; any other action: held in play ('game' mode), by a key, a pad or touch. */
+    isDown: (action) => (action === 'scoreboard' ? scoreboardDown : mode === 'game' && isHeld(action)),
     /**
      * Every action with its current keys, in display order, plus the two
      * fixed ones (look, pause). `keys` are labels, `codes` the raw codes.
@@ -1044,6 +1078,7 @@ export function createInput({ ctx, win, doc }) {
       canvas?.removeEventListener?.('wheel', onWheel);
       canvas?.removeEventListener?.('contextmenu', onContextMenu);
       for (const off of offs) off();
+      if (docRoot && docRoot.dataset) delete docRoot.dataset.input;
     },
   };
 }

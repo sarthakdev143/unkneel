@@ -132,6 +132,11 @@
 .hud-pre__hint .hud-key.is-unbound {
   display: none;
 }
+/* A finger has no keys (A6): while touch drives (core/input writes <html data-input>) no cap shows
+   anywhere in the HUD: grenades, inventory, hints, the death card. The buttons carry the icons. */
+:root[data-input='touch'] .hud-key {
+  display: none;
+}
 .hud-tag {
   display: inline-block;
   padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 6) calc(var(--hud-px) * 2) calc(var(--hud-px) * 7);
