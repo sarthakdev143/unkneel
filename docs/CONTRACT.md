@@ -3650,7 +3650,7 @@ writes `viewCamera`'s transform. Modes of the world camera:
 
 | Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
 |---|---|---|
-| `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway |
+| `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway. For renders that must loop (`tools/flyover`), `game.flyover phase lapSeconds` pins it to that phase of its lap with a sway that closes over the lap (`cinematicSwayLoop`: each channel's pace rounded to whole noise cells per lap, so phase 1 is phase 0); `game.flyover off` hands it back to the clock |
 | `'first'` | local player alive | eye position (the leaned sim eye: `leanOffset` of each state from its own yaw, lerped between the two, so at `alpha = 1` it is `getEyePos(cur)` plus the crouch easing and step smoothing) + view angles, roll += `leanRoll(view.lean)` (the viewmodel is head-locked and rolls with it) + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
 | `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
@@ -5454,7 +5454,10 @@ Modules SHOULD register commands for manual effect checks, named `<owner>.<verb>
 `fx.explode x y z`, `audio.play id`, `hud.killfeed`, `shell.toast text`). Two commands are part
 of the contract because integration checks call them: **`core.simprobe [mapId] [ticks]`**
 (async; `simProbe` of section 5 on that map, default the `map=` param or the first selectable
-map) and **`game.netstats`** (7.5: reconcile and correction counters).
+map) and **`game.netstats`** (7.5: reconcile and correction counters). The flyover renderer
+(`tools/flyover`) calls **`game.flyover [phase lapSeconds | off]`** (7.6; returns the loaded map's
+lap, `{duration, length, cuts}`) and **`engine.tune grainAmount 0`** (no film grain: per-frame
+noise costs a video its bitrate; the lens fringe stays).
 
 ### 11.3 Asset viewer — `client/dev/viewer.html` + `client/dev/viewer.js` (owner `core`)
 

@@ -3,7 +3,7 @@
 // (CONTRACT 7.6). All pure / DOM-free.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSpring, smoothNoise, createShake, explosionTrauma, landingDip, createCameraFeel, cinematicSway } from '../client/src/game/cameraFeel.js';
+import { createSpring, smoothNoise, createShake, explosionTrauma, landingDip, createCameraFeel, cinematicSway, cinematicSwayLoop, loopNoise } from '../client/src/game/cameraFeel.js';
 import { createCinematicPath, centripetalPoint } from '../client/src/game/cinematicPath.js';
 import { isVisibleSolid, CLEARANCE, LIFT_MAX } from '../client/src/game/cinematicClearance.js';
 import { createCameraRig } from '../client/src/game/cameraRig.js';
@@ -972,4 +972,95 @@ test('the menu camera only steers clear of what is drawn: never of an invisible 
   assert.equal(isVisibleSolid({ flags: SOLID.NO_RENDER | SOLID.BULLET_PASS | SOLID.NO_DECAL | SOLID.CLIP }), false, 'a world clip');
   assert.equal(isVisibleSolid({ flags: SOLID.PROP | SOLID.NO_RENDER }), true, 'a prop box is drawn');
   assert.equal(isVisibleSolid({ flags: 0 }), true, 'a wall');
+});
+
+// ------------------------------------------------------------- flyover ---
+// tools/flyover renders one lap of the menu flight as a video loop: the camera is pinned to a phase
+// of the lap, and its sway must close over the lap too, or the loop's last frame would not lead
+// into its first.
+const swayOut = () => ({ x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 });
+const SWAY_KEYS = ['x', 'y', 'z', 'pitch', 'yaw', 'roll'];
+
+test('flyover: noise on a looped lattice repeats every period and is still smooth', () => {
+  for (const period of [3, 7, 17]) {
+    for (const t of [0, 0.4, 1.5, period - 0.01]) {
+      assert.ok(Math.abs(loopNoise(5, t, period) - loopNoise(5, t + period, period)) < 1e-9, `period ${period} at ${t}`);
+      assert.ok(Math.abs(loopNoise(5, t, period)) <= 1);
+    }
+    assert.ok(Math.abs(loopNoise(5, period - 1e-7, period) - loopNoise(5, 0, period)) < 1e-6, 'continuous across the wrap');
+  }
+  // Inside one period it is the clock's noise exactly.
+  for (const t of [0.2, 1.7, 2.9]) assert.equal(loopNoise(9, t, 40), smoothNoise(9, t));
+});
+
+test('flyover: the looped sway closes over the lap, as gentle and about as lively as the live sway', () => {
+  for (const lap of [45, 40.5, 100]) {
+    const zero = cinematicSwayLoop(0, lap, swayOut());
+    const one = cinematicSwayLoop(1, lap, swayOut());
+    assert.deepEqual(one, zero, `lap ${lap}: phase 1 is phase 0 exactly`);
+    for (const p of [0.13, 0.5, 0.97]) {
+      const a = cinematicSwayLoop(p, lap, swayOut());
+      const b = cinematicSwayLoop(p + 1, lap, swayOut());
+      for (const k of SWAY_KEYS) assert.ok(Math.abs(a[k] - b[k]) < 1e-9, `lap ${lap}, ${k} at ${p}`);
+    }
+    const last = cinematicSwayLoop(1 - 1 / (lap * 30), lap, swayOut());
+    const live = swayOut();
+    let loopStep = 0;
+    let liveStep = 0;
+    let prevLoop = cinematicSwayLoop(0, lap, swayOut());
+    let prevLive = cinematicSway(0, swayOut());
+    const frames = Math.round(lap * 30);
+    for (let i = 1; i <= frames; i++) {
+      const s = cinematicSwayLoop(i / frames, lap, swayOut());
+      cinematicSway(i / 30, live);
+      assert.ok(Math.abs(s.x) <= 0.07 && Math.abs(s.y) <= 0.05 && Math.abs(s.roll) <= 0.006 && Math.abs(s.yaw) <= 0.008, 'as gentle as the live sway');
+      loopStep += Math.abs(s.x - prevLoop.x) + Math.abs(s.yaw - prevLoop.yaw) * 10;
+      liveStep += Math.abs(live.x - prevLive.x) + Math.abs(live.yaw - prevLive.yaw) * 10;
+      prevLoop = s;
+      prevLive = { ...live };
+    }
+    const ratio = loopStep / liveStep;
+    assert.ok(ratio > 0.5 && ratio < 2, `lap ${lap}: about the live sway's pace (${ratio.toFixed(2)})`);
+    // The last frame of the lap leads into the first as any frame leads into the next.
+    for (const k of SWAY_KEYS) assert.ok(Math.abs(last[k] - zero[k]) < 0.01 * (k === 'x' || k === 'y' || k === 'z' ? 1 : 0.1), `lap ${lap}: ${k} has no step at the seam`);
+  }
+});
+
+test('rig: a flyover pins the menu flight to a phase of its lap; the clock no longer moves it and phase 1 is phase 0', () => {
+  const h = rigHarness();
+  const lap = h.rig.cinematicLap();
+  assert.ok(lap && lap.duration >= 40 && lap.cuts === 0, 'the lap of the map loaded');
+  h.rig.setCinematicPhase(0.25, 45);
+  h.step();
+  assert.equal(h.rig.getMode(), 'cinematic');
+  const at = { x: h.camera.position.x, y: h.camera.position.y, z: h.camera.position.z, rx: h.camera.rotation.x, ry: h.camera.rotation.y, rz: h.camera.rotation.z };
+  // The pose is the path's at that phase plus the sway looped over a 45 s lap.
+  const mapDef = h.g.ctx.mapDef;
+  const flight = pose();
+  createCinematicPath(mapDef.cinematic, { solids: mapDef.solids, bounds: mapDef.bounds }).sample(0.25, flight);
+  const sway = cinematicSwayLoop(0.25, 45, swayOut());
+  assert.ok(Math.abs(at.x - (flight.x + sway.x)) < 1e-9 && Math.abs(at.y - (flight.y + sway.y)) < 1e-9 && Math.abs(at.z - (flight.z + sway.z)) < 1e-9);
+  assert.ok(Math.abs(at.rz - sway.roll) < 1e-12);
+  h.frame.time += 7;
+  h.step();
+  assert.deepEqual([h.camera.position.x, h.camera.position.y, h.camera.position.z, h.camera.rotation.z], [at.x, at.y, at.z, at.rz], 'the clock does not move a pinned camera');
+  h.rig.setCinematicPhase(1, 45);
+  h.step();
+  const one = [h.camera.position.x, h.camera.position.y, h.camera.position.z, h.camera.rotation.x, h.camera.rotation.y, h.camera.rotation.z];
+  h.rig.setCinematicPhase(0, 45);
+  h.step();
+  const zero = [h.camera.position.x, h.camera.position.y, h.camera.position.z, h.camera.rotation.x, h.camera.rotation.y, h.camera.rotation.z];
+  assert.deepEqual(one, zero, 'the end of the lap is its start');
+  // Released, the clock flies it again.
+  h.rig.setCinematicPhase(null);
+  h.frame.time = 0;
+  h.step();
+  const before = h.camera.position.x;
+  for (let i = 0; i < 120; i++) h.step();
+  assert.notEqual(h.camera.position.x, before);
+  // A match is first person whatever is pinned.
+  h.rig.setCinematicPhase(0.5, 45);
+  h.state.app = 'live';
+  h.step();
+  assert.equal(h.rig.getMode(), 'first');
 });

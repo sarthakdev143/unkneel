@@ -216,9 +216,12 @@ export function createPost(renderer) {
 
     /**
      * @param {import('../../../shared/types.js').QualityParams} params
-     * @param {{bloomMips: number, aoSlices: number, aoSteps: number}} detail
+     * @param {{bloomMips: number, aoSlices: number, aoSteps: number, grainAmount?: number}} detail
+     *   grainAmount: a dev override of the grain's strength (`engine.tune grainAmount 0`: offline
+     *   renders, where per-frame noise costs a video encoder its bitrate); the lens fringe stays
      */
     configure(params, detail) {
+      u.uNoise.value.z = Number.isFinite(detail.grainAmount) ? Math.max(0, detail.grainAmount) : GRAIN_AMOUNT;
       const next = {
         ao: hdr && !!params.ao && detail.aoSlices > 0,
         bloom: hdr && !!params.bloom && detail.bloomMips > 0,
@@ -344,7 +347,7 @@ export function createPost(renderer) {
       const sharp = u.uSharpen.value;
       passes.push(`final${cfg.fxaa ? '+fxaa' : ''}${sharp > 0 ? '+sharpen' : ''}${cfg.ao ? '+ao' : ''}${cfg.bloom ? '+bloom' : ''}${cfg.grain ? '+grain+ca' : ''}`);
       if (cfg.smaa) passes.push('smaa x3');
-      return { hdr, width: size.x, height: size.y, passes, sharpen: Math.round(sharp * 100) / 100 };
+      return { hdr, width: size.x, height: size.y, passes, sharpen: Math.round(sharp * 100) / 100, grain: cfg.grain ? u.uNoise.value.z : 0 };
     },
 
     dispose() {
