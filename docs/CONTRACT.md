@@ -5173,8 +5173,10 @@ and under it the compass (bearings over ticks hanging every 5 degrees, taller ev
 teal pin over the bearing readout); top left the minimap with the zone name; top right the ping and the kill
 feed (one small dark plate a line, names in the light tints, your own lines darker with a teal left edge);
 bottom left "72 HEALTH" over a 5 px bar; bottom right the weapon's silhouette, name and fire mode over "23 / 90"
-and the grenades with their key caps. Teal appears only in the score popup's points, your own kill feed lines,
-the compass pin and the minimap's north. No glass: the death card and the scoreboard are solid rounded
+and the grenades with their key caps. On the open view teal appears only in the score popup's points, your own
+kill feed lines and the north marks (the compass pin and its N, the minimap's N); the occasional cards keep it as
+a progress or attention mark (the challenge toast, the controls card's kicker, an accent announcement's rule,
+the click-to-play glyph). No glass: the death card and the scoreboard are solid rounded
 graphite plates. Elements and their sources:
 
 | Element | Source |
@@ -5192,7 +5194,7 @@ graphite plates. Elements and their sources:
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
 | Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`). Six rows; three when `ctx.input.isTouchEnabled()`, and while the touch layer is up (`.hud-root.is-touch`) it sits under the scoreboard and pause buttons and left of the right-edge column (`top` and `right` from `--touch-scale`), so no line runs over a button | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
-| Score popups and medals (under the crosshair: the flurry's points in teal over the lines that earned them) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`KILL` comes first, 7.5). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
+| Score popups and medals (under the crosshair: the flurry's points in teal over the lines that earned them) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`game` emits the `KILL` first). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints under the crosshair: `RELOAD`, spawn protection, grenade cook meter. Low ammo and no ammo are the caps on the ammo block (the row above), same priority, same sources | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Hint `leanlocked` (the peek & fire lock card): "Peek & fire is locked" and one plain line (`span.hud-hint__sub.hud-hint__unlock`, never a link: it cannot be clicked under pointer lock): a guest's "Sign in with Google for 30 days free" ("Progress is kept on this browser" when `config.google === ''`), an account's "Unlock it from the pause menu: invite friends, watch ads or support the game" (`leanUnlockLine`). From the frame after `LEAN_LOCKED` until `LEAN_LOCKED_MS` (3500) after the last one; it never emits `UI_OPEN_PANEL` and never touches the pointer lock. Priority: under the cook meter, above spawn protection; live phase only, like every hint | `LEAN_LOCKED`, `getProfile()?.kind` |
@@ -5396,8 +5398,8 @@ smeared face): `--bl-font-display` with weights 400 / 500 / 600 / 700, `--bl-fon
 accent is for progress, the next unlock and the player's own highlights (in the HUD only the score
 popup and your own kill feed line); amber `--bl-color-warn` stays the warning colour. No glass:
 nothing in the shell or the HUD uses `backdrop-filter`. No gradients as decoration (a scrim or a band
-behind type is not decoration), no drop shadows on plates (HUD text gets the `--bl-color-hud-shadow`
-text-shadow for legibility), no emoji, no default browser controls (inputs, selects, range, checkbox
+behind type is not decoration), no drop shadows on plates (HUD text gets a tight dark outline,
+`--hud-shadow`, for legibility), no emoji, no default browser controls (inputs, selects, range, checkbox
 and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms, `--bl-ease`; honour
 `prefers-reduced-motion`. Minimum supported viewport 1280 × 720; layouts scale with the shell's
 `--sh-k` (and the HUD's `--hud-k`) up to 4K.

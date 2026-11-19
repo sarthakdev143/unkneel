@@ -515,10 +515,12 @@
   min-width: 0;
   padding: calc(18 * var(--u)) calc(20 * var(--u));
 }
+/* Up to two lines: "Waiting for the last match to finish" is read whole. */
 .sh-lobby__status {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-weight: var(--bl-weight-bold);
   font-size: calc(22 * var(--u));
   line-height: 1.2;

@@ -943,8 +943,12 @@
     padding: calc(14 * var(--u)) calc(24 * var(--u)) calc(10 * var(--u));
     overflow-y: auto;
   }
+  /* The challenges go (the profile has them), and the plates under the chip with them (the
+     profile signs in too); the callsign hint stays: it shows only while the name is edited. */
   .sh-side,
-  .sh-mid__foot {
+  .sh-side__banner,
+  .sh-side__guestline,
+  .sh-mid__access {
     display: none;
   }
   .sh-menu__cards {
