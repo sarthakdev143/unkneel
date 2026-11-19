@@ -16,7 +16,8 @@ import { createServerEvents } from '../client/src/game/serverEvents.js';
 import { createSoldierPool } from '../client/src/entities/pool.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
-import { ENEMY_COLORS, enemyRimColor, rimFar } from '../client/src/entities/remotePlayers.js';
+import { ENEMY_COLORS, enemyRimColor, rimFar, lensZoom, createRemotePlayers } from '../client/src/entities/remotePlayers.js';
+import { createNameTags } from '../client/src/entities/nameTags.js';
 
 test('enemy outline colours: red by default, yellow and magenta for colour-blind players, all bright', () => {
   assert.deepEqual(Object.keys(ENEMY_COLORS), ['red', 'yellow', 'magenta']);
@@ -274,6 +275,50 @@ test('enemy highlight: its shape follows the distance (kitRimFar 0 close, 1 far)
   assert.equal(rimFar(80), 1);
   assert.deepEqual(t.errors, []);
   t.characters.dispose();
+});
+
+test('name tags through a scope: the lens magnification is taken out, so a tag keeps its size in the lens', () => {
+  let up = 0;
+  const game = { getScopeOverlay: () => up, getLocalView: () => ({ fov: 70, scopeFov: 10 }) };
+  const mag = Math.tan((35 * Math.PI) / 180) / Math.tan((5 * Math.PI) / 180);
+  assert.equal(lensZoom(game), 1, 'at the hip');
+  up = 1;
+  assert.ok(Math.abs(lensZoom(game) - mag) < 1e-9, `fully up: the lens magnification (${mag.toFixed(2)})`);
+  up = 0.5;
+  assert.ok(Math.abs(lensZoom(game) - (1 + (mag - 1) / 2)) < 1e-9, 'half way up: half way there');
+  assert.equal(lensZoom({ getScopeOverlay: () => 1, getLocalView: () => ({ fov: 70, scopeFov: 70 }) }), 1, 'no magnification, no change');
+  assert.equal(lensZoom({}), 1, 'a game without a scope');
+
+  // A tag divides its angular size by its zoom.
+  const tags = createNameTags();
+  const tag = tags.create();
+  tag.sprite.material.map = new THREE.Texture();
+  tag.dist = 20;
+  tag.update(1, false, true);
+  const hip = tag.sprite.scale.y;
+  assert.ok(tag.sprite.visible && hip > 0);
+  tag.zoom = 8;
+  tag.update(1 / 60, false, true);
+  assert.ok(Math.abs(tag.sprite.scale.y - hip / 8) < 1e-12, 'eight times smaller in the world, its usual size in an 8x lens');
+  tag.dispose();
+  tags.dispose();
+
+  // The manager hands every tag the lens zoom of the frame.
+  const scene = new THREE.Scene();
+  const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
+  const pool = createSoldierPool(() => env);
+  const views = [remote(3, { x: 0, z: -20 })];
+  const ctx = { events: createEventBus(), engine: { scene, camera: { position: new THREE.Vector3(0, 1.6, 6) } }, game: { ...game, getRemotePlayers: () => views } };
+  env.ctx = ctx;
+  const players = createRemotePlayers({ ctx, pool, tags: createNameTags() });
+  up = 1;
+  players.update(1 / 60, { budget: 6 });
+  assert.ok(Math.abs(players.get(3).tag.zoom - mag) < 1e-9, 'scoped: the tag takes the lens magnification');
+  up = 0;
+  players.update(1 / 60, { budget: 6 });
+  assert.equal(players.get(3).tag.zoom, 1, 'at the hip: none');
+  players.clear();
+  pool.dispose();
 });
 
 test('a soldier on screen changes what it holds with the view: the knife replaces the gun and back', async () => {

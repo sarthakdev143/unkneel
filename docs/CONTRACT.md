@@ -1373,7 +1373,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} crosshairOpacity  0.1..1 in steps of 0.05, default 1
  * @property {boolean} crosshairDynamic  the gap grows with movement and fire, default true
  * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
- * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.55
+ * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.8
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
@@ -2704,7 +2704,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
 | `shared/playerState.js` | see section 3 intro + `equipmentForKind(state, kind)` |
 | `shared/crosshair.js` | `CROSSHAIR_STYLES CROSSHAIR_COLORS CROSSHAIR_FIELDS CROSSHAIR_KEYS crosshairStepValue cleanCrosshairValue readCrosshair crosshairColorHex encodeCrosshair decodeCrosshair crosshairFigure crosshairVars crosshairGap crosshairRingRadius crosshairMarkPath` (9.1, 9.13) |
-| `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.85); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.85, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.85`) (9.3, 9.13) |
+| `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.7: the lens is up over the last 30% of the aim, before the rifle's dark eyepiece swells to fill the screen); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.7, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.7`) (9.3, 9.13) |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
 `pitchFromDir` in `math.js`; `verticalFov`, `zoomedFov`, `zoomSensitivityScale` in
@@ -4130,6 +4130,9 @@ Storage key `unkneel.settings.v1` (`SETTINGS_KEY`); when it is empty, the settin
 through `sanitizeName` ('' if invalid). URL params `quality` and `mute` override without persisting.
 Touch and gamepad sensitivity, touch-button opacity and size are validated and persisted like the
 other settings.
+The record carries its version (`_v`, `SETTINGS_VERSION` 3). A record older than 2 whose `fov` is
+still the old default 90 moves to 103; one older than 3 whose `scopeSurround` is still the old
+default 0.55 moves to `SCOPE_SURROUND.def` (0.8). A newer record keeps those values as chosen.
 Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `showPing: true`,
 `quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
@@ -4228,7 +4231,7 @@ canLean() -> boolean                      // peek & fire access: the last roomSt
                                           // prediction, exactly as the server does (6.3), so prediction, prevButtons and the wire agree
 getLocalView() -> LocalView               // always an object (active:false when there is no entity)
 getSpread() -> number                     // radians; currentSpread(local state), 0 without entity
-getScopeOverlay() -> number               // 0..1: scopeOverlayAmount(def, adsProgress) (5.7): scopeOverlay weapons only, and 0 outside the first-person camera (the free and death cameras arm no lens), smoothstep(0.85, 1, adsProgress)
+getScopeOverlay() -> number               // 0..1: scopeOverlayAmount(def, adsProgress) (5.7): scopeOverlay weapons only, and 0 outside the first-person camera (the free and death cameras arm no lens), smoothstep(SCOPE_IN_FROM = 0.7, 1, adsProgress)
 getScopeZoom() -> number [0]              // the zoom of the gun in the hands: the step chosen for it (kept per weapon for the page session,
                                           // through deaths and switches), else its adsZoom; 0 without an entity, while dead, or with the knife
 stepScopeZoom(dir) -> boolean             // dir 1 | -1: one lens step in / out. true = the press was taken: alive, a gun in the hands and
@@ -4893,7 +4896,10 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   with distance); an enemy only while it is `ctx.game.getCrosshairTarget()` (+ 0.4 s),
   depth-tested. Because that getter already excludes targets behind walls and smoke, a tag can
   never reveal an enemy inside a cloud. Dead players have none. Text is rasterised once per
-  name; the fonts are guaranteed loaded before `init` (10.3).
+  name; the fonts are guaranteed loaded before `init` (10.3). A tag spans 0.03 rad (its distance
+  held to 3.5–55 m), divided by `lensZoom` (`remotePlayers.js`): through a raised scope lens,
+  `1 + (tan(fov / 2) / tan(scopeFov / 2) − 1) × getScopeOverlay()` from `getLocalView()`, else 1,
+  so in the lens a tag is its usual size, not the lens's magnification over the soldier it names.
 - **Grenades in flight**: one pooled `buildEquipmentModel` per entry of
   `ctx.game.getProjectiles()`, spinning along its velocity; an entry that disappears from the
   list is released at once (the list already accounts for explosions and for the local player's
@@ -5146,7 +5152,7 @@ fields with a hairline edge. Elements and their sources:
 
 | Element | Source |
 |---|---|
-| Scope overlay (first child of the layer; no opacity of its own). A body at `getScopeOverlay()` opacity holds, in order: a **veil** (clear inside the lens, `rgba(0,0,0,--hud-veil)` outside; `--hud-veil` is `scopeSurround`, clamped to `SCOPE_SURROUND`, default 0.55, written at init and on its `SETTINGS_CHANGED`), the **vignette** (the eye-box shadow, solid black from the lens edge, clipped to the lens so nothing shows beyond; it stays dark under sway), a **housing ring** on the lens edge (3 px × `--hud-k` dark outside, a 1 px glint inside), the **reticle** (clipped to the lens) and the **zoom readout** `${zoom}×` by the ring's lower right; a full-screen black **blink** sits over the body. The veil hole and the ring are fixed and concentric with the engine's scope lens: radius `round(canvasHeight × SCOPE_LENS)` (the same rounding as `lensRadius`), so they meet it exactly at every size. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). Veil, ring and reticle never move (but a lean turns the reticle about the centre by the camera roll `leanRoll(LocalView.lean)`, so its wires stay on the rolled lens picture; written in tenths of a degree, only when that changes; veil, ring and vignette are circles about the lens centre and need no turn); only the **vignette** sways, translated by `px = tan(sway) / tan(LocalView.scopeFov / 2) × canvasHeight / 2` per axis (the sway is seen at the lens picture's FOV), clamped to ±4% of the canvas height. The **blink** is `0.9 × (1 − |2 × overlay − 1|)`: it peaks at overlay 0.5, where the viewmodel hides its rig, so the swap from the 3D rifle to the lens never pops. The **readout** shows at full opacity for 1.2 s, then fades over 0.25 s; it re-arms when the overlay rises from 0 and on every zoom change while scoped, and stays hidden at zoom 0 | `getScopeOverlay()` (body opacity, blink); `getScopeZoom()` (readout); `LocalView.lean` (reticle roll); setting `scopeSurround` (veil); `ctx.viewmodel?.getSway()` (radians) and `LocalView.scopeFov` (else `LocalView.fov`) for the vignette offset |
+| Scope overlay (first child of the layer; no opacity of its own). A body at `getScopeOverlay()` opacity holds, in order: a **veil** (clear inside the lens, `rgba(0,0,0,--hud-veil)` outside; `--hud-veil` is `scopeSurround`, clamped to `SCOPE_SURROUND`, default 0.8 (`SCOPE_SURROUND.def`, the darkest: around the lens the world is unzoomed), written at init and on its `SETTINGS_CHANGED`), the **vignette** (the eye-box shadow, solid black from the lens edge, clipped to the lens so nothing shows beyond; it stays dark under sway), a **housing ring** on the lens edge (3 px × `--hud-k` dark outside, a 1 px glint inside), the **reticle** (clipped to the lens) and the **zoom readout** `${zoom}×` by the ring's lower right; a full-screen black **blink** sits over the body. The veil hole and the ring are fixed and concentric with the engine's scope lens: radius `round(canvasHeight × SCOPE_LENS)` (the same rounding as `lensRadius`), so they meet it exactly at every size. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). Veil, ring and reticle never move (but a lean turns the reticle about the centre by the camera roll `leanRoll(LocalView.lean)`, so its wires stay on the rolled lens picture; written in tenths of a degree, only when that changes; veil, ring and vignette are circles about the lens centre and need no turn); only the **vignette** sways, translated by `px = tan(sway) / tan(LocalView.scopeFov / 2) × canvasHeight / 2` per axis (the sway is seen at the lens picture's FOV), clamped to ±4% of the canvas height. The **blink** is `0.9 × (1 − |2 × overlay − 1|)`: it peaks at overlay 0.5, where the viewmodel hides its rig, so the swap from the 3D rifle to the lens never pops. The **readout** shows at full opacity for 1.2 s, then fades over 0.25 s; it re-arms when the overlay rises from 0 and on every zoom change while scoped, and stays hidden at zoom 0 | `getScopeOverlay()` (body opacity, blink); `getScopeZoom()` (readout); `LocalView.lean` (reticle roll); setting `scopeSurround` (veil); `ctx.viewmodel?.getSway()` (radians) and `LocalView.scopeFov` (else `LocalView.fov`) for the vignette offset |
 | Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
 | Stamina bar under health, shown only when not full (fades out 450 ms after the pool fills; amber while winded; hidden while dead) | `getLocalState()` (`stamina`, `winded`) |
 | Ammo `mag / reserve`, weapon name, fire mode. **Low ammo** and **no ammo** are small tracked caps directly above that counter (not under the crosshair); the no-ammo words use `--bl-color-warn`. With the knife out they are off, like the other ammo hints | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |

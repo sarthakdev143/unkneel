@@ -42,6 +42,23 @@ export function rimFar(dist) {
   const t = (dist - RIM_NEAR) / (RIM_FAR - RIM_NEAR);
   return t > 0 ? (t < 1 ? t : 1) : 0;
 }
+const HALF_DEG = Math.PI / 360;
+/**
+ * The magnification of a raised scope lens over the world it sits in, by how far it is up
+ * (getScopeOverlay: 0 at the hip, 1 fully up): tan(fov / 2) / tan(scopeFov / 2) blended from 1.
+ * Name tags divide their size by it (nameTags.js `zoom`). 1 without a lens.
+ * @param {any} game
+ */
+export function lensZoom(game) {
+  const up = game.getScopeOverlay?.() || 0;
+  if (!(up > 0)) return 1;
+  const view = game.getLocalView?.();
+  const fov = view?.fov;
+  const scopeFov = view?.scopeFov;
+  if (!(scopeFov > 0) || !(fov > scopeFov)) return 1;
+  const mag = Math.tan(fov * HALF_DEG) / Math.tan(scopeFov * HALF_DEG);
+  return 1 + (mag - 1) * (up < 1 ? up : 1);
+}
 /** The flash on a soldier we hit: peak strength and how fast it fades (1 / seconds). */
 const FLASH_STRENGTH = 1.6;
 const FLASH_DECAY = 9;
@@ -206,6 +223,7 @@ export function createRemotePlayers(env) {
     const cam = ctx.engine.camera?.position;
     const target = game.getCrosshairTarget?.() || null;
     const targetId = target ? target.id : 0;
+    const tagZoom = lensZoom(game);
     for (let i = 0; i < views.length; i++) {
       const view = views[i];
       let e = entries.get(view.id);
@@ -287,6 +305,7 @@ export function createRemotePlayers(env) {
         tag.y = view.y + _v.y + 0.16;
         tag.z = view.z - _v.x * s + _v.z * c;
         tag.dist = dist;
+        tag.zoom = tagZoom;
         tag.update(dt, view.id === targetId, true);
       } else e.tag.hide();
     }
