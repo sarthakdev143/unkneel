@@ -4363,7 +4363,7 @@ setWorldVisible(visible: boolean)
      // world, first-person layer, scope lens or post chain (the canvas keeps its last picture, under the screen), except
      // WORLD_WARM_FRAMES (2) frames after hiding, and after a WORLD_LOADED, a preset change or a context restore that
      // happens while hidden, so their textures and buffers upload behind the screen: the menu's backdrop world, a preset
-     // step taken behind a screen. (A match load is not covered: WORLD_LOADED and MATCH_READY run in the same task
+     // chosen in Settings from the menu. (A match load is not covered: WORLD_LOADED and MATCH_READY run in the same task
      // (7.1), the state leaves `loading` before the next frame, and the match's first frames pay for the uploads, as
      // they did before the gate.) update() keeps running; the auto governor does not count
      // hidden frames and waits its grace period after the world shows again. Anything but `false` shows it (default).

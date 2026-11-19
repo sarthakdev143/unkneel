@@ -3,7 +3,7 @@
 // scope lens and the post chain: the canvas keeps its last picture under the screen and the GPU
 // is free for the shell. Hiding still draws a couple of frames, and so does a world load or a
 // preset change while hidden, so their textures and buffers upload behind the screen (the menu's
-// backdrop world, a preset step behind a screen). A match load is not covered: WORLD_LOADED and
+// backdrop world, a preset chosen from the menu). A match load is not covered: WORLD_LOADED and
 // MATCH_READY run in the same task, the state leaves loading before the next frame, and the
 // match's first frames pay for the uploads as they did before. Pure logic.
 
