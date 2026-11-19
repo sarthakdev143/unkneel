@@ -245,12 +245,11 @@ export function inviteRows(open) {
 }
 
 /**
- * A roster group's head count, its players against its share of the room: "03 / 06".
+ * A roster group's head count, its players against its share of the room: "3 / 6".
  * @param {number} size @param {number} maxPlayers @param {number} groupCount
  */
 export function groupTally(size, maxPlayers, groupCount) {
-  const two = (n) => String(Math.max(0, n)).padStart(2, '0');
-  return `${two(size)} / ${two(Math.ceil(maxPlayers / Math.max(1, groupCount)))}`;
+  return `${Math.max(0, size)} / ${Math.ceil(maxPlayers / Math.max(1, groupCount))}`;
 }
 
 /**
@@ -259,8 +258,20 @@ export function groupTally(size, maxPlayers, groupCount) {
  * @param {string} mapName @param {string} mode @param {number} scoreLimit @param {number} minutes
  */
 export function matchTerms(mapName, mode, scoreLimit, minutes) {
-  const goal = mode === 'gungame' ? 'First kill with the knife' : mode === 'killconfirmed' ? `First to ${scoreLimit} confirms` : `First to ${scoreLimit}`;
-  return [mapName, goal, `${minutes} min`].filter(Boolean).join(' · ');
+  return [mapName, matchGoal(mode, scoreLimit), `${minutes} min`].filter(Boolean).join(' · ');
+}
+
+/** How a match of this mode is won: "First to 50", "First to 30 confirms", "First kill with the knife". */
+function matchGoal(mode, scoreLimit) {
+  return mode === 'gungame' ? 'First kill with the knife' : mode === 'killconfirmed' ? `First to ${scoreLimit} confirms` : `First to ${scoreLimit}`;
+}
+
+/**
+ * The lobby map card's chips: the mode, how the match is won, how long it runs.
+ * @param {string} modeLabel @param {string} mode @param {number} scoreLimit @param {number} minutes
+ */
+export function matchChips(modeLabel, mode, scoreLimit, minutes) {
+  return [modeLabel, matchGoal(mode, scoreLimit), `${minutes} min`];
 }
 
 /**

@@ -90,6 +90,12 @@ function installDocument() {
       removeEventListener(type, fn) {
         listeners[type] = (listeners[type] || []).filter((f) => f !== fn);
       },
+      /** Test helper: runs this node's listeners for a synthetic event. */
+      fire(type, event = {}) {
+        const e = { type, target: node, button: 0, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, stopPropagation() {}, ...event };
+        for (const fn of listeners[type] || []) fn(e);
+        return e;
+      },
       append(...kids) {
         for (const kid of kids) {
           if (kid == null || kid === false) continue;
@@ -209,10 +215,11 @@ function mountLobby({ host = true, mode = 'tdm' } = {}) {
     room: r,
   };
   const ctx = { events, game, settings: { get: () => 'Operator-0042' }, portal: null };
-  const shell = { toast() {}, openPanel() {} };
+  const opened = [];
+  const shell = { toast() {}, openPanel: (panel) => opened.push(panel) };
   const screen = createLobbyScreen(ctx, shell);
   screen.show();
-  return { events, game, screen };
+  return { events, game, screen, opened };
 }
 
 // ---------------------------------------------------------------- item 1 ---
@@ -294,19 +301,18 @@ test('the map picker shows each map\'s key-art plate as a thumbnail', opts, () =
 
 // ---------------------------------------------------------------- item 3 ---
 
-test('the mode explainer sits under the mode control, for hosts and non-hosts, at any height', opts, () => {
+// The premium lobby (direction 3) keeps the one-liner in the map card, beside the Mode picker.
+test('the mode explainer sits in the map card with the Mode picker, for hosts and non-hosts, at any height', opts, () => {
   withGlobals(() => {
     const host = mountLobby({ host: true });
     const brief = host.screen.el.querySelector('.sh-lobby__brief');
     assert.ok(brief, 'the lobby has a mode explainer');
-    assert.ok(brief.parentElement.classList.contains('sh-lobby__fields'), 'it lives in the setup column, not the header');
-    const fields = brief.parentElement;
-    const at = fields.children.indexOf(brief);
-    const before = fields.children[at - 1];
-    assert.ok(before.classList.contains('sh-field'), 'directly under a setting row');
-    assert.equal(before.querySelector('.bl-select__trigger').getAttribute('aria-label'), 'Mode', 'under the mode control');
+    const hero = host.screen.el.querySelector('.sh-lobby__hero');
+    assert.ok(hero && hero.contains(brief), 'it lives in the map card, not the header');
+    const mode = hero.querySelectorAll('.bl-select__trigger').find((t) => t.getAttribute('aria-label') === 'Mode');
+    assert.ok(mode, 'the Mode picker is in the same card');
     assert.equal(brief.textContent, modeBrief('tdm'));
-    assert.equal(host.screen.el.querySelector('.sh-lobby__head').contains(brief), false, 'the header no longer carries it');
+    assert.equal(host.screen.el.querySelector('.sh-lobby__head').contains(brief), false, 'the header does not carry it');
     // A mode change rewrites it.
     host.game.room.settings.mode = 'ffa';
     host.events.emit(EV.ROOM_STATE, {});
@@ -315,8 +321,128 @@ test('the mode explainer sits under the mode control, for hosts and non-hosts, a
 
     const guest = mountLobby({ host: false });
     const guestBrief = guest.screen.el.querySelector('.sh-lobby__brief');
-    assert.ok(guestBrief.parentElement.classList.contains('sh-lobby__fields'), 'non-hosts see it in the same place');
+    assert.ok(guest.screen.el.querySelector('.sh-lobby__hero').contains(guestBrief), 'non-hosts see it in the same place');
     assert.equal(guestBrief.textContent, modeBrief('tdm'));
+    guest.screen.dispose();
+  });
+});
+
+// ------------------------------------------------- the premium lobby ---
+
+const textOf = (n) => (n.nodeType === 3 ? n.data : n.children.length ? n.children.map(textOf).join('') : n._text || '');
+const byClass = (root, cls) => root.querySelectorAll(`.${cls}`);
+
+test('lobby header: leave, the room kind, who hosts, the room code and its invite link', opts, () => {
+  withGlobals(() => {
+    const { screen, events } = mountLobby({ host: true });
+    const left = [];
+    events.on(EV.UI_LEAVE_ROOM, () => left.push(1));
+    const head = screen.el.querySelector('.sh-lobby__head');
+    head.querySelector('.sh-lobby__leave').fire('click');
+    assert.deepEqual(left, [1], 'Leave room leaves');
+    assert.equal(textOf(head.querySelector('.sh-lobby__title')), 'Private room');
+    assert.equal(textOf(head.querySelector('.sh-lobby__hostchip')), 'You are the host');
+    assert.equal(textOf(head.querySelector('.sh-lobby__code')), 'K7M2Q');
+    assert.ok(head.querySelector('.sh-lobby__copy'), 'copy invite link');
+    screen.dispose();
+    const guest = mountLobby({ host: false });
+    assert.equal(textOf(guest.screen.el.querySelector('.sh-lobby__hostchip')), 'Host: Rook');
+    guest.screen.dispose();
+  });
+});
+
+test('lobby map card: the chosen map\'s art and name, the mode, its limit and time as chips', opts, () => {
+  withGlobals(() => {
+    const { screen, game, events } = mountLobby({ host: true });
+    const hero = screen.el.querySelector('.sh-lobby__hero');
+    assert.equal(textOf(hero.querySelector('.sh-lobby__map')), 'Drydock');
+    assert.deepEqual(byClass(hero, 'bl-chip').map(textOf), ['Team Deathmatch', 'First to 50', '10 min']);
+    const triggers = byClass(hero, 'bl-select__trigger');
+    assert.deepEqual(triggers.map((t) => textOf(t.querySelector('.bl-select__value'))), ['Map', 'Mode'], 'the pickers name what they pick');
+    game.room.settings.mapId = 'sandhaven';
+    game.room.settings.mode = 'gungame';
+    events.emit(EV.ROOM_STATE, {});
+    assert.equal(textOf(hero.querySelector('.sh-lobby__map')), 'Sandhaven');
+    assert.deepEqual(byClass(hero, 'bl-chip').map(textOf), ['Gun Game', 'First kill with the knife', '10 min']);
+    screen.dispose();
+  });
+});
+
+test('lobby settings: tiles with ‹ › that edit the room for the host and read-only for everyone else', opts, () => {
+  withGlobals(() => {
+    const { screen, events, opened } = mountLobby({ host: true });
+    const tiles = byClass(screen.el, 'sh-tile');
+    assert.deepEqual(tiles.map((t) => textOf(t.querySelector('.sh-tile__label'))), ['Score limit', 'Time limit', 'Bots', 'Bot skill', 'Visibility', 'Your loadout']);
+    const sent = [];
+    events.on(EV.UI_UPDATE_ROOM_SETTINGS, (p) => sent.push(p.settings));
+    const [, next] = byClass(tiles[0], 'bl-cycler__btn');
+    next.fire('click');
+    assert.deepEqual(sent, [{ scoreLimit: 75 }], 'a step is one settings update');
+    const bots = tiles[2];
+    assert.deepEqual(byClass(bots, 'bl-cycler__btn').map((b) => b.getAttribute('aria-label')), ['Decrease', 'Increase'], 'a count steps with − and +');
+    tiles[5].fire('click');
+    assert.deepEqual(opened, ['loadout'], 'your loadout opens the loadout panel');
+    screen.dispose();
+    const guest = mountLobby({ host: false });
+    for (const c of byClass(guest.screen.el, 'bl-cycler')) assert.ok(c.classList.contains('is-disabled'), 'a guest reads the values');
+    guest.screen.dispose();
+  });
+});
+
+test('lobby roster: rich rows (avatar, name, role, ping or bot skill, weapon), dashed invite slots', opts, () => {
+  withGlobals(() => {
+    installDocument();
+    const roster = createRoster({ events: createEventBus() });
+    const r = room();
+    r.players[1].ready = true;
+    roster.render(r, { you: 1, host: true, canSwitch: true });
+    const rows = roster.el.querySelectorAll('.sh-roster__row').filter((row) => !row.classList.contains('sh-roster__invite'));
+    const row = (name) => rows.find((x) => textOf(x.querySelector('.sh-roster__nametext')) === name);
+    const self = row('Operator-0042');
+    assert.equal(textOf(self.querySelector('.sh-roster__av')), 'O', 'the avatar is the initial');
+    assert.match(textOf(self.querySelector('.sh-roster__sub')), /^HostYou24 ms$/);
+    assert.equal(textOf(self.querySelector('.sh-roster__kit')), 'KR-7', 'the primary weapon');
+    const rook = row('Rook');
+    assert.match(textOf(rook.querySelector('.sh-roster__sub')), /Ready/);
+    assert.match(textOf(rook.querySelector('.sh-roster__sub')), /Lvl37/);
+    assert.match(textOf(rook.querySelector('.sh-roster__sub')), /38 ms/);
+    const bot = row('Marlow');
+    assert.ok(bot.querySelector('.sh-roster__av').classList.contains('sh-roster__av--bot'), 'a bot wears the bot mark');
+    assert.equal(textOf(bot.querySelector('.sh-roster__sub')), 'BotRegular', 'a bot says its skill, not a ping');
+    const invites = roster.el.querySelectorAll('.sh-roster__invite');
+    assert.ok(invites.length > 0);
+    for (const inv of invites) {
+      assert.ok(inv.classList.contains('bl-slot'), 'an open place is a dashed slot');
+      assert.equal(textOf(inv), '+ Invite a friend');
+    }
+    const heads = roster.el.querySelectorAll('.sh-roster__grouphead');
+    assert.match(textOf(heads[0]), /AlphaYour team/);
+    assert.match(textOf(heads[0]), /2 \/ 6$/);
+  });
+});
+
+test('lobby go: the ready summary with a dot a seat, and START MATCH as the white action', opts, () => {
+  withGlobals(() => {
+    const { screen, events, game } = mountLobby({ host: true });
+    const start = screen.el.querySelector('.sh-lobby__start');
+    assert.ok(start.classList.contains('bl-cta'), 'the white action');
+    assert.equal(textOf(start.querySelector('.bl-cta__title')), 'Start match');
+    const dots = byClass(screen.el.querySelector('.sh-lobby__ready'), 'sh-lobby__dot');
+    assert.equal(dots.length, game.room.players.length, 'one dot a seat');
+    assert.equal(dots.filter((d) => d.classList.contains('is-bot')).length, 1);
+    assert.equal(textOf(screen.el.querySelector('.sh-lobby__readysub')), '2 players and 1 bot · 3 of 12');
+    game.room.players[1].ready = false;
+    events.emit(EV.ROOM_STATE, {});
+    assert.equal(textOf(screen.el.querySelector('.sh-lobby__status')), '0 of 1 player ready');
+    assert.equal(byClass(screen.el.querySelector('.sh-lobby__ready'), 'sh-lobby__dot').filter((d) => d.classList.contains('is-ready')).length, 1, 'the host, ready by starting');
+    game.room.players[1].ready = true;
+    events.emit(EV.ROOM_STATE, {});
+    assert.equal(textOf(screen.el.querySelector('.sh-lobby__status')), 'Everyone is ready');
+    screen.dispose();
+    const guest = mountLobby({ host: false });
+    const ready = guest.screen.el.querySelector('.sh-lobby__readybtn');
+    assert.ok(ready.classList.contains('bl-cta') && !ready.classList.contains('is-hidden'), 'a guest gets READY UP in its place');
+    assert.ok(guest.screen.el.querySelector('.sh-lobby__start').classList.contains('is-hidden'));
     guest.screen.dispose();
   });
 });

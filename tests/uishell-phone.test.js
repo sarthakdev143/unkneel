@@ -31,11 +31,21 @@ test('phone: the lobby is one scrolling column with START sticky at the foot', (
 test('phone: roster rows drop the loadout column so names keep their width', () => {
   const m = media(css('lobbyRoster.css'), 1000);
   assert.match(m, /\.sh-roster__kit\s*\{[^}]*display:\s*none/);
-  // Your row and the host's have no level cell: five tracks, so ping, ready and kick stay in
-  // the same columns as every other row's.
+  // Your row and the host's keep the same four tracks as every other row (avatar, name, the
+  // weapon's place, kick), and the name's track is never narrower than the callsign.
   const self = m.match(/\.sh-roster__row--self,\s*\.sh-roster__row--host\s*\{([^}]*)\}/);
   assert.ok(self, 'the self and host rows get their own phone grid');
-  assert.equal((self[1].match(/calc\(|minmax\(/g) || []).length, 5, 'five tracks: strip, name, ping, ready, kick');
+  assert.match(self[1], /minmax\(max-content, 1fr\)/, 'the callsign is never cut');
+  // Top-level tracks of the value (spaces inside calc() or minmax() do not split one).
+  const value = self[1].slice(self[1].indexOf(':') + 1).trim().replace(/;$/, '');
+  let depth = 0;
+  let tracks = 1;
+  for (const ch of value) {
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    else if (ch === ' ' && depth === 0) tracks++;
+  }
+  assert.equal(tracks, 4, 'four tracks: avatar, name, weapon, kick');
 });
 
 test('phone: the menu stacks brand, player and list, and drops the key hints', () => {

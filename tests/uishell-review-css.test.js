@@ -37,10 +37,12 @@ test('your row and the host\'s size the name to the text and let the kit shrink'
   assert.match(block(roster, '.sh-roster__nametext'), /text-overflow:\s*ellipsis/, 'other players still truncate');
 });
 
-test('the lobby shade falls off from the right edge behind the roster', () => {
+test('the lobby shade keeps the map a presence: deep from the top, the solid ground at the foot', () => {
+  // (The roster rows are solid plates now: no plate's text depends on the art behind it.)
   const shade = block(lobby, '.sh-lobby__shade');
-  assert.match(shade, /linear-gradient\(270deg,\s*rgba\(4,\s*6,\s*9,\s*0\.92\)\s*0%,\s*rgba\(4,\s*6,\s*9,\s*0\.8\)\s*22vw/);
+  assert.match(shade, /linear-gradient\(180deg,\s*rgba\(14,\s*16,\s*19,\s*0\.78\)\s*0,[^)]*\)[^;]*var\(--bl-color-bg\)\s*100%/);
   assert.doesNotMatch(lobby, /backdrop-filter/);
+  assert.match(block(roster, '.sh-roster__row'), /background:\s*var\(--bl-color-tile\)/, 'each row stands on its own plate');
 });
 
 test('post-match XP lines are a vertical list, and the right scrim covers the unlock column', () => {

@@ -211,7 +211,8 @@ export function cycler(opts) {
   function sync() {
     const i = at();
     const o = options[i];
-    value.replaceChildren(o ? o.label : '', o && o.unit ? h('span.bl-cycler__unit', { text: o.unit }) : '');
+    value.textContent = o ? o.label : '';
+    if (o && o.unit) value.append(h('span.bl-cycler__unit', { text: o.unit }));
     prev.disabled = disabled || i <= 0;
     next.disabled = disabled || i < 0 || i >= options.length - 1;
     el.classList.toggle('is-disabled', disabled);
@@ -333,8 +334,9 @@ export function closeOpenSelect() {
 /**
  * Custom list box: a trigger showing the value and a popup of options. An option may carry a
  * `thumb` (an image URL, e.g. a map's key-art plate): it shows beside the label in the list and
- * beside the value in the trigger.
- * @param {{options: Array<{value: any, label: string, hint?: string, thumb?: string}>, value: any, label?: string, onChange?: (value: any) => void}} opts
+ * beside the value in the trigger. With `face` the trigger is a button that names what it picks
+ * ("Map", "Mode") instead of showing the value.
+ * @param {{options: Array<{value: any, label: string, hint?: string, thumb?: string}>, value: any, label?: string, face?: string, onChange?: (value: any) => void}} opts
  */
 export function select(opts) {
   let options = opts.options;
@@ -359,7 +361,7 @@ export function select(opts) {
   }
   function sync() {
     const at = options.findIndex((o) => o.value === current);
-    valueEl.textContent = at >= 0 ? options[at].label : '';
+    valueEl.textContent = opts.face || (at >= 0 ? options[at].label : '');
     const thumb = at >= 0 ? options[at].thumb : '';
     thumbEl.style.backgroundImage = thumb ? `url("${thumb}")` : '';
     thumbEl.style.display = thumb ? '' : 'none';
