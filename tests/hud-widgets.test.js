@@ -1715,6 +1715,9 @@ test('A6: on touch the pre-round loadout line has no key cap and says where the 
   device = 'kbm';
   h.frames(1);
   assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'L Change loadout', 'the mouse is back: so is the key');
+  // With the touch layer up the line would sit on the weapon cluster (bottom centre): it goes, and
+  // the controls card names the pause button as the way to the loadout.
+  assert.match(hudCss('hudTouch.css'), /\.hud-root\.is-touch \.hud-pre__hint\s*\{[^}]*display:\s*none/);
   h.ok();
 });
 
@@ -1830,7 +1833,7 @@ test('A8: touch gets the buttons\' icons with their names; a gamepad and autopla
     const icons = h.el('hud-intro__touch').querySelectorAll('svg');
     assert.ok(icons.length >= 9, `an icon per button (${icons.length})`);
     const touchText = h.text('hud-intro__touch');
-    for (const word of ['Fire', 'Aim', 'Reload', 'Jump', 'Crouch', 'Knife', 'Tactical', 'Grenade', 'Lean', 'move', 'look']) assert.match(touchText, new RegExp(word), word);
+    for (const word of ['Fire', 'Aim', 'Reload', 'Jump', 'Crouch', 'Knife', 'Tactical', 'Grenade', 'Lean', 'Menu & loadout', 'move', 'look']) assert.match(touchText, new RegExp(word), word);
     device = 'gamepad';
     h.frames(1);
     assert.ok(!h.has('hud-intro', 'is-on'), 'no keyboard list for a pad');

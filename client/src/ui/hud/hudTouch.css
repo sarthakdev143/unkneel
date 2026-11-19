@@ -24,6 +24,11 @@
 .hud-root.is-touch .hud-practice {
   top: calc(var(--hud-m) + var(--hud-px) * 268);
 }
+/* The pre-round loadout line would sit on the weapon cluster, which is at the bottom centre on
+   touch: it goes, and the controls card and the pause menu say where the loadout is. */
+.hud-root.is-touch .hud-pre__hint {
+  display: none;
+}
 /* The kill feed steps under the scoreboard and pause rings (36 px, centred 20 px down) and stays
    left of the right-edge column (40 px rings centred at 96%), so no line runs over a button (A5).
    With touch it keeps three rows (feed.js), which end above the lean pills. --touch-scale is on
@@ -242,7 +247,7 @@
     justify-content: center;
     gap: 22px;
     padding: 0 32px;
-    background: rgba(6, 8, 10, 0.95);
+    background: rgba(6, 8, 10, 0.98);
     color: var(--bl-color-text, #f2f3f5);
     text-shadow: none;
     pointer-events: auto;

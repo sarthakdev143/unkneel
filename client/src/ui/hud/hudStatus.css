@@ -295,29 +295,31 @@
 .hud-intro:not(.is-touch) .hud-intro__touch {
   display: none;
 }
-/* Touch: the buttons' own icons in two columns, then where to drag. Below the left Fire, and in
-   fixed sizes like the buttons themselves (the HUD scale shrinks a phone's type too far to read). */
+/* Touch: the buttons' own icons in three columns, then where to drag. Below the left Fire, left of
+   the countdown and above the vitals on a phone held sideways (844 x 390: 195 to 325 px), in fixed
+   sizes like the buttons themselves (the HUD scale shrinks a phone's type too far to read). */
 .hud-intro.is-touch {
   top: calc(var(--hud-m) + var(--hud-px) * 268);
-  width: calc(var(--hud-m) + 300px);
-  padding: 8px 24px 10px var(--hud-m);
+  width: auto;
+  padding: 6px 28px 8px var(--hud-m);
 }
 .hud-intro.is-touch .hud-intro__kicker {
   font-size: 10px;
 }
 .hud-intro.is-touch .hud-intro__rule {
-  margin: 6px 0 4px;
+  margin: 5px 0 3px;
 }
 .hud-intro__grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 16px;
+  grid-template-columns: repeat(3, auto);
+  column-gap: 14px;
 }
 .hud-intro.is-touch .hud-intro__row {
   justify-content: flex-start;
-  gap: 8px;
-  height: 21px;
-  font-size: 10.5px;
+  gap: 6px;
+  height: 19px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
 }
 .hud-intro__icons {
   display: inline-flex;

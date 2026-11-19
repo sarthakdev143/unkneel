@@ -39,8 +39,11 @@ const TOUCH_ROWS = [
   [['tactical'], 'Tactical'],
   [['lethal'], 'Grenade'],
   [['leanLeft', 'leanRight'], 'Lean'],
+  // The pre-round loadout line is not shown on touch (it would sit on the weapon cluster): the
+  // card says where the loadout is instead.
+  [['pause'], 'Menu & loadout'],
 ];
-const TOUCH_NOTE = 'Drag the left side to move, the right side to look';
+const TOUCH_NOTE = 'Drag left to move, right to look';
 
 function storage() {
   try {

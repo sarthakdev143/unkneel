@@ -1,6 +1,7 @@
 // Pause menu (CONTRACT 9.12): opened when the pointer lock is lost or Esc is
 // pressed in a match. The match keeps running behind it.
 
+import './pause.css';
 import { EV } from '../../../../shared/events.js';
 import { TEAM_NAMES, isTeamMode } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
