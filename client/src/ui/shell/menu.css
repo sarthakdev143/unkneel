@@ -36,9 +36,10 @@
   pointer-events: none;
 }
 .sh-menu__art {
+  --sh-plate-pos: 68% 40%;
   position: absolute;
   inset: -3%;
-  background: 68% 40% / cover no-repeat;
+  background: var(--sh-plate-pos) / cover no-repeat;
   opacity: 0;
   transform: scale(1.03);
   transition: opacity 1.2s ease-out;
@@ -74,6 +75,11 @@
 .sh-embers {
   position: absolute;
   inset: 0;
+  transition: opacity 900ms ease-out;
+}
+/* The living loop has embers of its own. */
+.sh-menu__backdrop:has(.sh-living.is-on) .sh-embers {
+  opacity: 0;
 }
 .sh-embers i {
   position: absolute;

@@ -5041,11 +5041,23 @@ Phones and narrow windows (tests/uishell-phone):
 
 Key art: one in-engine still per map, `client/public/keyart/<mapId>.webp` (1600 x 900, at most
 160 KB; `shell/keyart.js`, checked by tests/uishell-model for every `MAP_IDS` entry). It is behind
-the loading screen and the lobby, drifting slowly (nothing above it blurs it), and the lobby's map
+the loading screen (the lobby shows it as the map row's thumbnail), drifting slowly (nothing above it blurs it), and the lobby's map
 picker shows the same stills as thumbnails. It loads on its own and fades in; a screen without it
 keeps its flat background. The lobby's shade falls off deeply from the right edge so the roster
 rows read over the plate's bright smoke; the post-match scrim does the same for the unlock and
 challenge rows.
+
+Living plates (`shell/livingPlate.js`): the menu and lobby plates and the victory and defeat plates have a
+seamless 10 s video loop (`PLATE_LOOPS`: `client/public/art/loops/<name>.mp4`, H.264, faststart, at
+most `LOOP_MAX_BYTES` 3.5 MB each; rendered by `tools/living-plates`, where the people keep the
+still's pixels and only smoke, fog, light, embers and rain move). The still shows first. The loop
+loads `LOOP_DELAY_MS` (1200 ms) after its screen shows, plays muted, inline and looped inside the
+still's own element (`.sh-living`, `object-fit: cover`, the still's framing and drift; no filter on
+it), and fades in on its first `playing`. A draw keeps the greyed still with no loop. No loop with
+`prefers-reduced-motion`, Save-Data or a 2G connection. A refused autoplay or a load error keeps the
+still and is not retried. Leaving the screen or hiding the tab pauses the video and frees it (its
+source dropped, `load()` called, the element removed), so nothing decodes during a match. The menu's
+CSS embers fade out while its loop plays (the loop has its own).
 
 Panels (modal, over the current screen; open one at a time): `loadout` (loadout slot tabs SLOT 1-3 from `slotStates`: slot 2 at level 5, slot 3 at 15, "Sign in to keep" for a guest who reached it when Google sign-in is configured, and "Progress is kept on this browser" when `config.google === ''` (a locked slot then reads "Unlocks at level N"); picking an open slot applies `profile.loadouts[slot]` through `UI_SET_LOADOUT`, and an account's changes are saved to the selected slot with `UI_SAVE_LOADOUT`, one save per burst (`slotSaver`, 1200 ms trailing, flushed on a slot switch and when the panel closes: the server allows 6 account writes per 3 s; a change back to the saved copy drops the pending save). Which slot is selected is the shell's `createSlotModel` (one per page): an account's first `PROFILE` on the page (once: a rename does not re-sync; signing out reloads) selects the slot whose saved loadout is the one in use; if none is, `profile.loadouts[0]` is put in use (`UI_SET_LOADOUT`: the server wins over this browser); an empty slot takes the kit in use; nothing is saved into a slot before it is selected this way, so a second device never overwrites slot 1 with its local kit; the camo row in `UNLOCKS` order, each swatch a small picture of that camo's own pattern in its own palette (`camoSwatch.js`: an SVG in the swatch's `--sh-swatch-pattern` layer over its mean colour; the unlock tiles' camo pictures use it too; stock keeps its plain swatch; a locked or held one keeps its dimming and lock badge): owned → `UI_EQUIP {kind: 'camo'}`, locked "Level N" ("Unlocks at level N" when sign-in is unset), guest-held "Sign in to keep" ("Progress is kept on this browser" when sign-in is unset, and the lock mark is not shown); weapon lists with stat
 bars from `WeaponDef.ui` (a delta against the equipped weapon is labelled "vs equipped" and is shown only while the preview is a different item), presets, tactical choice, live 3D preview on the panel's own transparent stage

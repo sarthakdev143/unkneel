@@ -45,6 +45,34 @@
 /* Where the type sits the art is shaded: a fall-off from the left for the title and the setup,
    a deep one from the right so the roster reads over the plate's bright smoke, a band along the
    foot, a lighter one along the top. */
+/* The lobby plate, drifting like the menu's; its living loop sits inside it. */
+.sh-lobby__plate {
+  --sh-plate-pos: 58% 45%;
+  position: absolute;
+  inset: -3%;
+  background: var(--sh-plate-pos) / cover no-repeat;
+  opacity: 0;
+  transform: scale(1.03);
+  transition: opacity 1.2s ease-out;
+  animation: sh-lobby-drift 46s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.sh-lobby__plate.is-ready {
+  opacity: 1;
+}
+@keyframes sh-lobby-drift {
+  from {
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.07) translate3d(-1%, -0.4%, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-lobby__plate {
+    animation: none;
+  }
+}
 .sh-lobby__shade {
   position: absolute;
   inset: 0;

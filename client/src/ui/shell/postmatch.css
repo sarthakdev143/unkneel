@@ -44,9 +44,10 @@
   pointer-events: none;
 }
 .sh-post__plateimg {
+  --sh-plate-pos: 62% 40%;
   position: absolute;
   inset: -3%;
-  background: 62% 40% / cover no-repeat;
+  background: var(--sh-plate-pos) / cover no-repeat;
   opacity: 0;
   transform: scale(1.03);
   transition: opacity 900ms var(--bl-ease);
