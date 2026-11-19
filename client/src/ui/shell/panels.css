@@ -669,6 +669,40 @@
     flex: 0 0 auto;
     width: auto;
   }
+  /* The category list is a vertical rail on a desktop; on a phone it becomes one row of tabs,
+     the current one underlined, so the settings start on the first screen. */
+  .sh-dialog--settings .bl-tabs--vertical {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: calc(2 * var(--u)) calc(16 * var(--u));
+    border-left: 0;
+    border-bottom: var(--bl-rule) solid var(--bl-color-rule-strong);
+  }
+  .sh-dialog--settings .bl-tabs--vertical .bl-tabs__tab {
+    height: calc(40 * var(--u));
+    padding: 0;
+    font-size: calc(13 * var(--u));
+    letter-spacing: 0.14em;
+  }
+  .sh-dialog--settings .bl-tabs--vertical .bl-tabs__chev {
+    display: none;
+  }
+  .sh-dialog--settings .bl-tabs--vertical .bl-tabs__tab::after {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(-1 * var(--bl-rule));
+    width: auto;
+    height: calc(2 * var(--u));
+    transform: scaleX(0);
+  }
+  .sh-dialog--settings .bl-tabs--vertical .bl-tabs__tab[aria-selected='true']::after {
+    transform: scaleX(1);
+  }
+  /* A finger has no Esc key. */
+  .sh-modal .bl-btn .bl-kbd {
+    display: none;
+  }
   .sh-settings__aside {
     grid-row: 2;
     margin-top: 0;
