@@ -2289,8 +2289,12 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
       `(cos yaw, 0, −sin yaw)` from `detSinCos`: `out = (cos·LEAN_DIST·a, −LEAN_DROP·|a|,
       −sin·LEAN_DIST·a)`; three exact zeros for `lean === 0`. A full right lean at yaw 0 is
       `(+0.38, −0.04, 0)`; facing +X (yaw −π/2) it is `(0, −0.04, +0.38)`.
-    - `leanRoll(lean) = −(LEAN_ROLL_DEG·π/180)·leanAmount(lean)` radians, in the camera rig's
-      convention (positive raises the right side): a right lean rolls negative.
+    - `leanRoll(lean) = −(LEAN_ROLL_DEG·π/180)·(t/2 + leanAmount(t)/2)` with `t = min(1, |lean|)`
+      and lean's sign, radians, in the camera rig's convention (positive raises the right side): a
+      right lean rolls negative. Half the linear blend and half the eased one: the eased offset
+      barely moves on the first ticks (2% after one), so the roll, which the eye reads as the lean,
+      starts at once (6% after one) and is as quick out as in. Visual only (the camera, the scope
+      reticle, the third-person head and gun); no hit test reads it.
     - `getEyePos(out, state)` adds `leanOffset(state.yaw, state.lean)` (a state without them reads 0),
       so the shot and throw origin (5.3), the camera (7.6) and every hit test agree.
 
@@ -4708,7 +4712,10 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
 - **Event-driven layers** (springs): recoil per `LOCAL_FIRE` (kick back, muzzle rise, roll, from
   `def.recoil` and `def.weight`), bolt / slide reciprocation per shot, `LAND` dip, `JUMP` lift,
   `LOCAL_DRY_FIRE` click, look-lag sway from view angle deltas, walk bob from
-  `LocalView.speed`, idle breathing.
+  `LocalView.speed`, idle breathing. Peek & fire (`layers.js` `PEEK`, from `LocalView.lean`): on top of
+  the camera's roll the gun cants further into a lean, by 0.4 × `leanRoll(lean)` at the hip and 0.15 ×
+  aimed (about the eye, so the sight stays on it), and at the hip tucks 12 mm toward the centre and
+  dips 9 mm (× `leanAmount`).
 - Hidden when `!LocalView.firstPerson` or `ctx.game.getScopeOverlay() > 0.5`.
 - **The knife in the hands** (weapon 3: `LocalView.weaponId === 'knife'`, which has no
   `WeaponDef`): no gun is drawn (it is holstered; the gun is drawn through its own holster and

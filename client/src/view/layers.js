@@ -6,7 +6,17 @@
 
 import * as THREE from 'three';
 import { MOVE } from '../../../shared/constants.js';
+import { leanAmount, leanRoll } from '../../../shared/pose.js';
 import { spring, springStep, springReset, smooth, ramp, clamp, angleDelta } from './mathx.js';
+
+/**
+ * Peek & fire in the hands. The camera rolls leanRoll(lean) into a lean and the rig, drawn in camera
+ * space, used to roll with it rigidly: a rotated picture rather than a body leaning out. The gun now
+ * cants further the same way, by `cantHip` of the camera roll at the hip and `cantAds` aimed (about
+ * the eye there, so the sight stays on it), and at the hip it tucks in toward the centre by `tuck`
+ * and dips by `dip` (metres, × leanAmount).
+ */
+export const PEEK = Object.freeze({ cantHip: 0.4, cantAds: 0.15, tuck: 0.012, dip: 0.009 });
 
 const TAU = Math.PI * 2;
 /** The look lag is cut to this share of what it was (the gun follows the head more tightly). */
@@ -179,6 +189,15 @@ export function createLayers() {
       pos.x += -lean * 0.005 * still;
       pos.z += push * 0.006 * still;
       pos.y += -Math.abs(push) * 0.0025 * still;
+
+      // ---- peek & fire: the gun leans out with the body (PEEK) ---------------------
+      const peek = S.lean || 0;
+      if (peek !== 0) {
+        const a = leanAmount(peek);
+        rot.z += leanRoll(peek) * (PEEK.cantHip + (PEEK.cantAds - PEEK.cantHip) * ads);
+        pos.x += -a * PEEK.tuck * (1 - ads);
+        pos.y += -(a < 0 ? -a : a) * PEEK.dip * (1 - ads);
+      }
 
       // ---- jump, fall and landing ------------------------------------------
       const air = S.onGround ? 0 : clamp(-S.vy * 0.0026, -0.022, 0.03);

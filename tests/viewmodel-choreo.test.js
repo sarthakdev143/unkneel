@@ -17,7 +17,8 @@ import { reloadKind } from '../client/src/view/reloadPlans.js';
 import { handPre, cylinderBeats, shellEndBeats } from '../client/src/view/reloadsHand.js';
 import { evalTrack, evalScalar, spring, springStep, frame } from '../client/src/view/mathx.js';
 import { createSample, sampleState, ACT } from '../client/src/view/sample.js';
-import { createLayers, lookLag } from '../client/src/view/layers.js';
+import { createLayers, lookLag, PEEK } from '../client/src/view/layers.js';
+import { leanRoll } from '../shared/pose.js';
 import { buildArm, fingerBindFrames, BONES_PER_ARM } from '../client/src/view/handGeo.js';
 import { POSES, POSE_SIZE, blendPose } from '../client/src/view/fingerPoses.js';
 import { tuningFor, KNIFE_TUNE, HIP_FOV, FREE, LOCK_BACK } from '../client/src/view/tuning.js';
@@ -906,6 +907,37 @@ test('tactical sprint: the sampler reports it and the layers raise the weapon in
   assert.equal(S.tacSprint, false);
   for (let i = 0; i < 20; i++) layers.update(1 / 60, S, 1 + i / 60, 3.4);
   assert.ok(layers.tac < 0.01, `lowered back to a plain sprint: ${layers.tac}`);
+});
+
+test('peek & fire: the weapon cants further into a lean than the head, tucks in at the hip, and keeps the sight on the eye when aimed', () => {
+  const st = createPlayerState(1);
+  resetForSpawn(st, 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  st.switchTimer = 0;
+  const run = (lean, ads) => {
+    const S = createSample();
+    sampleState(S, st, { ...view(st), lean, adsProgress: ads }, 1);
+    assert.equal(S.lean, lean, 'the sample carries the view\'s lean');
+    const layers = createLayers();
+    for (let i = 0; i < 30; i++) layers.update(1 / 60, S, 0, 3.4);
+    return { rz: layers.rot.z, x: layers.pos.x, y: layers.pos.y };
+  };
+  for (const ads of [0, 1]) {
+    const flat = run(0, ads);
+    const right = run(1, ads);
+    const left = run(-1, ads);
+    const cant = right.rz - flat.rz;
+    // A right lean rolls the camera clockwise (leanRoll < 0); the gun goes further the same way.
+    const want = leanRoll(1) * (ads ? PEEK.cantAds : PEEK.cantHip);
+    assert.ok(Math.abs(cant - want) < 1e-9, `ads ${ads}: cant ${cant} = ${want}`);
+    assert.ok(Math.abs(left.rz - flat.rz + cant) < 1e-9, 'a left lean the other way');
+    if (ads) {
+      assert.ok(Math.abs(right.x - flat.x) < 1e-12 && Math.abs(right.y - flat.y) < 1e-12, 'aimed: no shift, the sight stays on the eye');
+    } else {
+      assert.ok(right.x - flat.x < -0.003, `at the hip a right lean tucks the gun in toward the centre: ${right.x - flat.x}`);
+      assert.ok(right.y - flat.y < -0.004 && left.y - flat.y < -0.004, 'and dips it either way');
+    }
+  }
+  assert.ok(PEEK.cantHip > PEEK.cantAds && PEEK.cantAds > 0);
 });
 
 test('look lag: the weapon trails the view 35% less, within tighter limits', () => {

@@ -27,6 +27,8 @@ export function createSample() {
     crouchT: 0,
     onGround: true,
     sprinting: false,
+    /** LocalView.lean: the interpolated lean blend, −1 left .. 1 right (peek & fire). */
+    lean: 0,
     /** Tactical sprint: the weapon is carried high. */
     tacSprint: false,
     sliding: false,
@@ -100,6 +102,7 @@ export function sampleState(S, st, view, alpha) {
   S.onGround = view.onGround;
   S.sprinting = view.sprinting;
   S.sliding = view.sliding;
+  S.lean = view.lean || 0;
   if (!st || !st.alive || heldWeaponId(st) !== id) {
     // No predicted state for this weapon (spectating a view, or a frame of disagreement): a plain idle hold.
     S.team = st ? st.team : 0;
