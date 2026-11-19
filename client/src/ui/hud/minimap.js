@@ -52,7 +52,7 @@ export function createMinimap(hud) {
     n.beginPath();
     n.arc(r, r, r, 0, TAU);
     n.fill();
-    n.fillStyle = '#f2b84b';
+    n.fillStyle = '#4fe0bf';
     n.font = `700 ${Math.round(10.5 * unit)}px "Barlow Condensed", "Arial Narrow", sans-serif`;
     n.textAlign = 'center';
     n.textBaseline = 'middle';

@@ -5112,17 +5112,17 @@ Root screens (exactly one, chosen by `APP_STATE`), mounted in `#layer-shell`:
 
 | Screen | App state | Content and actions |
 |---|---|---|
-| `menu` | `menu` | Home. Top bar: the wordmark from `GAME_NAME_PARTS` (`shared/constants.js`: the first half plain, the second in the accent; `aria-label` = `GAME_NAME`), tabs PROFILE, LOADOUT, SETTINGS, CONTROLS, and the player card (`progressKit.playerCard`: card background, avatar initial, level badge, the callsign field edited in place, title, XP bar, Supporter mark, streak flame from day 2; a click outside the field opens `profile`) with the next unlock (`nextChip(nextUnlock(profile.xp))`: "NEXT [the item] Crimson camo 3,400 XP", opens `profile`) and the peek & fire line (`accessLine`) under it, drawn in the accent for both the good and the warn tone (one accent). The next-unlock line uses the readable text colour. Bottom left: the place (`On location`), one dominant **PLAY** (`sh-action--hero`, Quick Play, the largest control; with no valid callsign it sets `callsign` to `defaultCallsign()` through `UI_SET_SETTING` and plays: one click into a match), and under it PRIVATE ROOM, JOIN WITH CODE (5-char field) and PRACTICE (`practiceUrl`). PRIVATE ROOM and the join submit do the same when the callsign field is empty: they fill `defaultCallsign()` and do not flash the red helper. A non-empty callsign `sanitizeName` rejects is marked invalid only on edit (`change`) or on that submit. The first pointer press on a menu item activates it (`armClick`, `menuNav.js`: the pointer is captured so a caption change cannot drop the click; `keys.js` only walks `data-nav` on keydown and does not see the pointer). The caption under the list keeps a two-line height so the list does not jump. Bottom right, bottom up: the three daily challenges (`challengeCard`) with one reset clock, on a local scrim (a solid gradient, no blur) so the rows and "Resets in…" read over the plate, the guest sign-in banner (headline "Sign in with Google", line "Keep your progress, unlock peek & fire for 30 days", written only when the banner kind changes, and Google's button → `UI_SIGN_IN`; "Sign-in is not set up on this server" when `config.google === ''`), and the "Support the game" card (a new tab to `config.support`, hidden when `''` and below 760 px of height). `homeView` (model.js) decides what shows; without a profile (offline, connecting) the card is the callsign only. Footer: version tag (`GAME_VERSION`), connection status (`NET_STATUS` + ping). With `params.room` set it opens the `join` prompt for that code. Buttons that need the server are disabled while not `open`; PLAY's second line says why. |
-| `lobby` | `lobby` | Over the map's key art (drifting, shaded where the type sits; no panels and no glass). Top left: the room code in thin large type with PRIVATE / PUBLIC ROOM and COPY INVITE LINK (portal share URL, or `inviteUrl(origin, code, portal)` when the SDK link is unavailable; the fallback retains `?portal=<name>&room=<code>`. `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only), the mode as the title, `matchTerms` under it ("Drydock · First to 50 · 10 min"; Gun Game says "First kill with the knife"). Under them the match setup as setting rows (label, dotted leader, control; the focused row shows the accent chevron): map from `getSelectableMaps()` (each option and the trigger carry the map's key-art plate as a thumbnail, `keyArtUrl`), mode (a list box of every `MODE_IDS` entry) with `modeBrief` directly under it — always shown, for hosts and non-hosts at every height (the rows compress on short windows so it keeps its place at 647 px), score limit, time limit, bots 0–11, bot difficulty, public / private. Gun Game hides the score-limit row: the mode has one option and the limit does not end the match. Non-hosts see the values read-only ("Set by the host"). Then the LOADOUT row: the kit in use and its camo; a press opens `loadout`. Right: the teams (TDM: ALPHA / BRAVO, each head with `groupTally` "03 / 06" and JOIN <TEAM> for the other team; FFA and Gun Game: one list, OPERATORS) as thin rows (`lobbyRoster.js`): the card background as a short stroke, name, Host / You marks, the title where the row has the room, the Supporter mark, the level (humans) or BOT, the loadout label, ping, a ready tick (`LobbyPlayer.level/title/card/supporter/ready`) and the host's kick. Your own row and the host's never ellipsize their callsign: their LVL tag and title chip are dropped first (the row's grid loses the level column, the kit column gives way and its text right-aligns flush with every row's); other players' names truncate before theirs. Under a group, at most two "+ Invite" rows for its open places (`inviteRows(openSlots(...))`; a press copies the invite link). Bottom right: the status line over START MATCH (outlined, the accent edge); non-hosts get READY UP / READY (a toggle, `UI_SET_READY`) in START's place; the host's status line is `readySummary` ("4 of 6 players ready"). Bottom left: chat as a quiet strip (the last lines over a hairline to write on), and along the foot LEAVE ROOM, SETTINGS, CONTROLS as tracked capitals with the key hints on the right. While the room plays a match this client is not in, the setup shows "Match ending"; when the local player sits it out (`sittingOut`, I5) it says "Match in progress: you are sitting this one out", the status line "Sitting this match out", and JOIN MATCH in START's place (`UI_PLAY_AGAIN`: seated in the running match). |
+| `menu` | `menu` | Home, console premium (direction 3; `screenMenu.js`, `menu.css`). A full-bleed backdrop (`.sh-menu__backdrop` > `.sh-menu__art`, the menu plate `art/menu.webp` as the hero on the right, drifting, with a few embers; the living loop attaches to `.sh-menu__art`) under a shade that turns into the solid ground under the cards. **Top bar**: the wordmark (`GAME_NAME`, `role="img"`), SETTINGS and CONTROLS as solid tiles, and the **player chip** (avatar initial on the card background, the callsign field edited in place, "Level N · title · Profile" with the Supporter mark and the streak flame from day 2; a press anywhere but the field opens `profile`). Under the chip, over the art and never moving the layout: the callsign hint while the field is edited ("Shown to every player", the rule when it is invalid), the peek & fire line (`accessLine`, muted), and for a guest the sign-in plate (headline "Sign in with Google", line "Keep your progress and unlock peek & fire for 30 days", written only when the banner kind changes, Google's button → `UI_SIGN_IN`) or, when `config.google === ''`, the line "Playing as a guest. Progress is saved on this device." **Top left**: today's challenges on a plate ("Daily challenges" and one "Resets in…" chip; each row a progress ring with its percentage, the label, "N of M" and "+XP"); hidden without daily challenges. **The cards** (`data-nav="h"`, rounded tiles with art and a scrim, in this order, which is also the Tab order): **PLAY** (the largest, `keyart/drydock.webp`, "Quick match · up to 12 players", an Enter key cap; its second line says why it waits while the server is not open; with no valid callsign it sets `callsign` to `defaultCallsign()` through `UI_SET_SETTING` and plays), PRIVATE ROOM (`art/lobby.webp`), JOIN WITH CODE (one real field drawn as five boxes, out of the arrow walk (`tabindex -1`): a press on the card puts the focus in it, Enter or the arrow joins; a refusal shows under the boxes, `joinFieldError`), PRACTICE (`keyart/testrange.webp`, `practiceUrl`) and LOADOUT (`art/loadout.webp`: the preset name or "Custom" over "KR-7 · P9 · Flashbang", the kit in use from `getLoadout()`, else the setting, else the default; a press opens `loadout`). PRIVATE ROOM and the join submit fill `defaultCallsign()` when the callsign field is empty and do not flash the red helper; a non-empty callsign `sanitizeName` rejects is marked invalid only on edit (`change`) or on that submit. **One selection** (B2, `menuNav.createSelection`): the pointer and the keys move the same white ring over the cards, SETTINGS, CONTROLS and the chip's PROFILE; the first pointer press activates (`armClick`). Left / Right walk a row (`keys.js`; the top bar is one row, SETTINGS, CONTROLS, PROFILE and the chip's other buttons, and the walk steps past the callsign field, whose caret owns those keys). Up from the cards (or the code field) goes to the top bar and Down from anywhere in the top bar (or the callsign field) back to the last card selected; the screen takes Up / Down in the capture phase, since both fields keep their keys from bubbling. Esc (a pad's B) in the code field closes it and selects its card, and Tab from it goes on to the join arrow (Shift+Tab back to its card), so a gamepad's d-pad reaches everything and no field traps it. **The level track** (a plate along the bottom, `levelTrack(profile.xp)`): the level badge, "Level N" and "into / need XP", and a road with the next four levels that unlock something (the leading unlock by `nextUnlock`'s order, and "and the … title" or "and N more" when a level has more), the first in the accent, the fill reaching it as the level fills; hidden without a profile. **Footer**: the connection status (`NET_STATUS` + ping), "Support the game" (a new tab to `config.support`, hidden when `''`), the version tag (`GAME_VERSION`), one quiet caption line saying what the selected item does, and the key hints as plates (Enter Select, ←→ Move; none while touch drives). Buttons that need the server are disabled while not `open`. `homeView` (model.js) decides what shows; without a profile (offline, connecting) the chip is the callsign only and the challenges and the track are hidden. With `params.room` set it opens the `join` prompt for that code. Short windows (under 700 px of height) tighten every band and put each challenge on one line; under 520 px of height the challenges go (the profile has them). |
+| `lobby` | `lobby` | Console premium (direction 3; `screenLobby.js`, `lobbyRoster.js` and their sheets), over the chosen map's key art (drifting, `createKeyArt`) under a deep shade that ends in the solid ground; solid plates, no glass. **Header** (one Left / Right row, `data-nav="h"`; the room opens on COPY INVITE LINK, `data-nav-first`, so the first arrow press or Tab lands there and never on LEAVE ROOM, which comes first in the document): LEAVE ROOM (`UI_LEAVE_ROOM`), the room's kind ("Private room" / "Public room"), a chip saying who hosts ("You are the host" in the accent, else "Host: NAME"), SETTINGS and CONTROLS as icon tiles, and the room code on a plate with COPY INVITE LINK (portal share URL, or `inviteUrl(origin, code, portal)` when the SDK link is unavailable; the fallback retains `?portal=<name>&room=<code>`. `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only; the button says "Link copied" for a moment). **Left: the map card** (`.sh-lobby__hero`): the chosen map's key-art plate (`keyArtUrl`), the mode, its goal and its time as chips (`matchChips`: "Team Deathmatch · First to 50 · 10 min"; Gun Game says "First kill with the knife", Kill Confirmed "First to N confirms"), the map's name large, the mode in a sentence (`modeBrief`, always shown, for hosts and non-hosts at every height) and, for the host, the MAP and MODE pickers (list boxes that name what they pick: maps from `getSelectableMaps()`, each option with its key-art thumbnail; modes from every `MODE_IDS` entry). **The settings tiles** (`.sh-tile`, the label in small capitals over a `cycler`): score limit, time limit, bots 0–11 (− +), bot skill, public / private, and YOUR LOADOUT (the kit in use and its tactical and camo; a press opens `loadout`). Gun Game hides the score-limit tile (the limit does not end the match). Non-hosts see the values read-only (no arrows, no pickers). **The chat plate**: the last lines (names in the team colours) over a field to write on with an Enter key cap that sends. **Right: the teams** (TDM: ALPHA and BRAVO side by side; FFA and Gun Game: one OPERATORS list over both columns), each under a head plate with its colour on the edge, "Your team" on yours, JOIN <TEAM> for the other team, and `groupTally` ("3 / 6"); a row is a small plate: the avatar (the initial on the player's card background, or the bot mark), the name with the Supporter mark and the title (others), and one quiet line of what the player is: Host, You, Ready (a player who readied up), the level (others), the ping, or "Bot · <skill>", then the primary weapon (at most a third of the row) and the host's kick. Your row is ringed in friendly blue. Your own row and the host's never ellipsize their callsign: their LVL and title are left out and the weapon gives way (the name's track is the callsign); other players' names truncate first. Under a group, at most two dashed "+ Invite a friend" slots for its open places (`inviteRows(openSlots(...))`; a press copies the invite link). **Bottom right**: the ready summary plate (the status line: the host's `readySummary` "N of M players ready", "Everyone is ready" when all are, "Ready when you are" alone; a non-host's "Waiting for NAME to start" / "Ready, waiting for NAME"; then "N players and M bots · K of 12" and a dot a seat: ready players and the host in the accent, bots in graphite, the rest open) beside the white **START MATCH** (`.bl-cta`, kicker "Host"; its Enter cap shows while it has the focus); non-hosts get READY UP / READY (a toggle, `UI_SET_READY`; teal once ready) in START's place. The key hints (Tab, ↑↓, Enter) sit along the foot on tall windows. While the room plays a match this client is not in, the settings tiles give way to a "Match ending" plate; when the local player sits it out (`sittingOut`, I5) it says "Match in progress: you are sitting this one out", the status line "Sitting this match out", and JOIN MATCH in START's place (`UI_PLAY_AGAIN`: seated in the running match). Short windows (under 700 px of height) tighten every band. |
 | `loading` | `loading` | map name, mode, progress bar (`LOAD_PROGRESS`), rotating tips, over the map's key art. |
 | (none) | `preround`, `live` | shell shows nothing unless a panel is open. |
 | `postmatch` | `postmatch` | The reward loop, over the outcome's plate (`OUTCOME_PLATES`: `art/victory.webp`, `art/defeat.webp`, and for a draw the victory plate greyed and dimmed; a scrim where the type sits; no panels and no glass). The VICTORY / DEFEAT / DRAW slam (1900 ms, skippable: the word rises out of the dark over the plate, a hairline draws under it, the score follows; transform and opacity only) and header (`MATCH_END.outcome`: the result in huge thin type over the score, "ALPHA 50 — 43 BRAVO", or `winnerLine` in FFA and Gun Game). Left: the final scoreboard (`result.rows`: TDM's two teams side by side, one table in FFA and Gun Game; the MVP marked, your row lit) and the XP progress, the rewards from `getProgress()`, sampled every frame from `rewardTimeline.js` (`buildTimeline` / `sampleTimeline` / `soundsBetween`): XP lines count up as a vertical itemized list (one hairline row per source: the label, its ×N multiplier, a dotted leader, the amount), the total, the XP bar on a hairline with the levels either side and a burst per level gained (at most 3) and, on the final frame, the next unlock beside the bar's numbers (`nextUnlock(progress.xpAfter)`: the first unlock above the level reached, a camo first among ties, and the XP to it; never a reward computed here), and on the right the unlocks as rows turning in (at most 4, then "+N more"), challenges ticking (one completed this match ticks with its own XP line, which carries the chime), "Bots only: XP ×0.25" from `progress.xpFactor` (`factorNote`; a player's first 3 counted matches have `botsOnly` with `xpFactor` 1 and show nothing), and for guests "Sign in to keep this XP" with Google's button and "+N challenge XP is waiting" ("Progress is kept on this browser", and no Google button, when `config.google === ''`). The whole sequence lasts at most `SEQUENCE_MAX` (9000 ms), less when the lobby comes back sooner (`buildTimeline(progress, returnAt − now − 1500)`, at least `SEQUENCE_MIN` 2500 ms). A fresh click or key skips the slam, then the sequence, to its end (no sound twice), through `createSkipGate`: never an auto-repeat, a modifier, Esc, Tab or one of the player's movement keys, and only `SKIP_GRACE_MS` (400 ms) after the screen shows, the slam ends or the last skip. While the progress is pending the rewards keep their room, empty; with no progress after 3000 ms (`rewardsState`) they go and the scoreboard says the match on its own ("Progress is not being saved right now." for a degraded store), never a spinner; a late progress plays from the start unless PLAY AGAIN was sent. Foot, bottom right: "Lobby in N" (to `result.returnAt`; dimmed while PLAY AGAIN counts), LEAVE ROOM, and **PLAY AGAIN** (`sh-post__again`, 68 u tall, outlined with the accent edge, the largest control; `createRequeue`): in a public room it counts `REQUEUE` (8000 ms) down after the sequence, Esc or CANCEL stop it (`onEscape` consumed only while counting) and send `UI_SET_READY {ready: false}`: since anyone's PLAY AGAIN moves a public room on, the player sits that next match out (`setReady`), and the button says what a press does (`againWords`, `rewardTimeline.js`): PLAY AGAIN, as everyone's, with "Cancelled: you sit the next one out" while the room is on the end screen (a press is a PLAY AGAIN: it moves the public room on, this player included), and JOIN MATCH once the room plays a match this player sits out (`sittingOut`: a press seats them in it), at 0 or on a press it emits `UI_PLAY_AGAIN` once and disables (the room-request budget); a refusal (`NET_ERROR` `RATE_LIMIT`, `MAP_UNAVAILABLE`, `NOT_ALLOWED`, `NOT_HOST` or `NOT_IN_ROOM` within 5 s) brings it back with "Couldn't start. Try again."; it takes the focus when the slam ends and fires on a fresh Enter / Space only: never while the slam, the sequence or a pending reward plays (the press is a skip then), never within `SKIP_GRACE_MS` of the slam's end or a skip, never on a movement key (Space is jump); a countdown that cannot end 1500 ms before `returnAt` fires then. In a private room the host's PLAY AGAIN starts the next match (`UI_PLAY_AGAIN`); others get READY UP (`UI_SET_READY`, a toggle: "Ready, waiting for the host"). Reduced motion: the final state at once, silently, and the countdown counts its full `REQUEUE` from that frame (`sequenceFrame`). |
 | `disconnected` | `disconnected` | "CONNECTION LOST" (or the version message), RETURN TO MENU (`UI_RETURN_TO_MENU`); mounted in `#layer-overlay`. |
 
 Phones and narrow windows (tests/uishell-phone):
-- **Below 1000 px wide**, the lobby is one scrolling column (room, setup, START, teams, chat, the way out). START sticks to the foot, roster rows drop their loadout column, and the key hints go.
+- **Below 1000 px wide**, the lobby is one scrolling column (the header, the map card and the settings tiles, START, the teams, the chat). START and the ready line stick to the foot, roster rows drop their weapon, and the key hints go; under 520 px the tiles are one a line.
 - **Below 700 px wide**:
-  - the menu stacks the wordmark, the player chip and the list, and drops its key hints;
+  - the menu is one scrolling column: the wordmark with SETTINGS and CONTROLS, the player chip, the cards (PLAY across the top, the others two by two), the challenges, the level track and the footer, and it drops its key hints;
   - the settings categories become one row of tabs above the rows, and each row's control folds under its label;
   - dialog titles shrink to 30 u;
   - buttons inside dialogs drop their key caps.
@@ -5227,11 +5227,19 @@ setVisible(visible: boolean)       // false with ?nohud=1
 ```
 
 Mounted in `#layer-hud`, shown only in `preround` and `live`. DOM writes happen only when a value
-changes. The look is the menus' cinematic minimal one, held legible over a bright scene: Barlow in tracked
-capitals, "HP 100" bottom left and "24 / 120" under the weapon's name bottom right in numerals of regular
-weight with the HUD shadow and a soft halo, hairline bars with a dark keyline, the score header and the compass
-(a hairline scale) at top centre over a soft shade, and no glass: the death card and the scoreboard are dark
-fields with a hairline edge. Elements and their sources:
+changes. The look is the premium HUD (direction 1's layout and type in the direction-3 palette), legible over
+bright and dark scenes alike: bare Barlow numerals at 600 with a tight dark outline (`--hud-shadow`: 1, 2 and
+3 px, no wide halo). Top centre the score (each side's name in a light tint of its relationship, #8cc6ff /
+#ff8e84, beside its number, over a 4 px bar that fills toward the clock; the clock and the goal between them)
+and under it the compass (bearings over ticks hanging every 5 degrees, taller every 15, faded at both ends, a
+teal pin over the bearing readout); top left the minimap with the zone name; top right the ping and the kill
+feed (one small dark plate a line, names in the light tints, your own lines darker with a teal left edge);
+bottom left "72 HEALTH" over a 5 px bar; bottom right the weapon's silhouette, name and fire mode over "23 / 90"
+and the grenades with their key caps. On the open view teal appears only in the score popup's points, your own
+kill feed lines and the north marks (the compass pin and its N, the minimap's N); the occasional cards keep it as
+a progress or attention mark (the challenge toast, the controls card's kicker, an accent announcement's rule,
+the click-to-play glyph). No glass: the death card and the scoreboard are solid rounded
+graphite plates. Elements and their sources:
 
 | Element | Source |
 |---|---|
@@ -5248,7 +5256,7 @@ fields with a hairline edge. Elements and their sources:
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
 | Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`). Six rows; three when `ctx.input.isTouchEnabled()`, and while the touch layer is up (`.hud-root.is-touch`) it sits under the scoreboard and pause buttons and left of the right-edge column (`top` and `right` from `--touch-scale`), so no line runs over a button | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
-| Score popups and medals | `SCORE_POPUP`, `MEDAL`. Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
+| Score popups and medals (under the crosshair: the flurry's points in teal over the lines that earned them) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`game` emits the `KILL` first). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints under the crosshair: `RELOAD`, spawn protection, grenade cook meter. Low ammo and no ammo are the caps on the ammo block (the row above), same priority, same sources | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Hint `leanlocked` (the peek & fire lock card): "Peek & fire is locked" and one plain line (`span.hud-hint__sub.hud-hint__unlock`, never a link: it cannot be clicked under pointer lock): a guest's "Sign in with Google for 30 days free" ("Progress is kept on this browser" when `config.google === ''`), an account's "Unlock it from the pause menu: invite friends, watch ads or support the game" (`leanUnlockLine`). From the frame after `LEAN_LOCKED` until `LEAN_LOCKED_MS` (3500) after the last one; it never emits `UI_OPEN_PANEL` and never touches the pointer lock. Priority: under the cook meter, above spawn protection; live phase only, like every hint | `LEAN_LOCKED`, `getProfile()?.kind` |
@@ -5338,8 +5346,15 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
 
 ```css
 :root {
-  /* colour: deep neutrals, glass panels, filled controls, one accent used sparingly */
-  --bl-color-bg: #07080a;
+  /* colour: a graphite ground, solid rounded tiles in three steps, three text levels and one teal
+     accent used sparingly (progress, the next unlock, your own kill). No glass. */
+  --bl-color-bg: #0e1013;
+  --bl-color-tile: #171a1f;
+  --bl-color-tile-2: #20242a;
+  --bl-color-tile-3: #2a2f37;
+  --bl-color-line: rgba(255, 255, 255, 0.1);
+  --bl-color-slot: rgba(255, 255, 255, 0.16);
+  --bl-color-focus: #ffffff;
   --bl-color-panel: rgba(12, 14, 17, 0.72);
   --bl-color-panel-solid: #0e1114;
   --bl-color-panel-raised: rgba(22, 26, 30, 0.94);
@@ -5349,19 +5364,21 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-color-fill: rgba(255, 255, 255, 0.045);
   --bl-color-fill-hover: rgba(255, 255, 255, 0.085);
   --bl-color-fill-active: rgba(255, 255, 255, 0.14);
-  --bl-color-text: #f2f3f5;
-  --bl-color-text-dim: #a3a9b1;
-  --bl-color-text-faint: #6c727a;
-  --bl-color-cta: #f2f3f5;
-  --bl-color-cta-ink: #0a0c0e;
-  --bl-color-accent: #f2b84b;
-  --bl-color-accent-dim: rgba(242, 184, 75, 0.16);
-  --bl-color-accent-ink: #15100a;
+  --bl-color-text: #f6f7f8;
+  --bl-color-text-2: #bfc5cc;
+  --bl-color-text-3: #a3a9b1;
+  --bl-color-text-dim: #bfc5cc;
+  --bl-color-text-faint: #8a9099;
+  --bl-color-cta: #f6f7f8;
+  --bl-color-cta-ink: #0e1013;
+  --bl-color-accent: #4fe0bf;
+  --bl-color-accent-dim: rgba(79, 224, 191, 0.16);
+  --bl-color-accent-ink: #04140f;
   --bl-color-friendly: #4fa8ff;
   --bl-color-hostile: #ff5a4e;
   --bl-color-alpha: #d6b36a;
   --bl-color-bravo: #7d9cc9;
-  --bl-color-good: #6fcf8e;
+  --bl-color-good: #6fd08e;
   --bl-color-warn: #f2b84b;
   --bl-color-danger: #ff5a4e;
   --bl-color-scrim: rgba(5, 6, 8, 0.62);
@@ -5375,8 +5392,8 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-space-6: 32px;
   --bl-space-7: 48px;
   --bl-space-8: 64px;
-  /* type: condensed display for headings and numerals, Barlow for everything people read */
-  --bl-font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  /* type: Saira Semi Condensed for display (titles, cards, numbers), Barlow for body copy and the HUD */
+  --bl-font-display: 'Saira Semi Condensed', 'Barlow Condensed', 'Barlow', sans-serif;
   --bl-font-body: 'Barlow', system-ui, sans-serif;
   --bl-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --bl-font-title: 'Barlow', system-ui, sans-serif;
@@ -5389,7 +5406,7 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-text-3xl: 56px;
   --bl-text-4xl: 88px;
   /* loaded faces: Barlow 200 300 (titles, 28 px and up only) and 400 500 600 (body);
-     Barlow Condensed (display) 500 600 700 */
+     Saira Semi Condensed (display) 400 500 600 700; Barlow Condensed 500 600 700 (canvas labels) */
   --bl-weight-thin: 200;
   --bl-weight-light: 300;
   --bl-weight-regular: 400;
@@ -5404,6 +5421,8 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-radius-0: 0;
   --bl-radius-1: 3px;
   --bl-radius-2: 6px;
+  --bl-radius-3: 9px;
+  --bl-radius-4: 12px;
   --bl-rule: 1px;
   --bl-control-h: 40px;
   --bl-panel-pad: 24px;
@@ -5424,20 +5443,28 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
 }
 ```
 
-Usage rules (the cinematic direction): large titles are `--bl-font-title` (Barlow) at weight 200 / 300,
-28 px and up only, upper-case and widely tracked; labels, the HUD and body copy are `--bl-font-body`
-(labels upper-case and tracked); `--bl-font-display` stays for what still uses it. **Only loaded faces may be
-used** (anything else is a synthesised, smeared face): `--bl-font-display` with weights 500 / 600
-/ 700 only, `--bl-font-body` with weights 400 / 500 / 600 (and the title weights 200 / 300 at 28 px and
-up). Numbers that tick (ammo, timers, scores) use `font-variant-numeric: tabular-nums`; over a running
-match they are never thinner than 400 on the open view (the light title weights only on a dark field). No glass: nothing in the shell or the HUD uses `backdrop-filter`;
-a panel is a solid dark field with a 1 px hairline edge, square. Accent amber is for the primary action and
-the current selection only. No gradients as decoration (a scrim or a band behind type is not decoration),
-no drop shadows on panels (HUD text gets the `--bl-color-hud-shadow` text-shadow and a soft halo for
-legibility), no emoji, no default browser controls (inputs, selects, range,
-checkbox and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms,
-`--bl-ease`; honour `prefers-reduced-motion`. Minimum supported viewport 1280 × 720; layouts
-scale with `clamp()` up to 4K.
+Usage rules (direction 3, "console premium"; the menu, the lobby and the HUD are built in it, the
+other pages keep their cinematic panels until they are redesigned): what you act on is a **solid
+rounded plate** on the graphite ground (`--bl-color-tile` and its two lighter steps, `--bl-radius-3` for
+controls and `--bl-radius-4` for tiles and cards); what to do is an **art card** (a key-art plate with a
+scrim rising from the bottom under its type); the selection is a **white ring** (`--bl-color-focus`),
+the primary action the one **white plate** (`--bl-color-cta`), open places **dashed slots**. Display type
+(titles, card names, numbers, buttons) is `--bl-font-display` (Saira Semi Condensed) at 600 / 700,
+sentence case; small labels are its 600 in tracked capitals (`.bl-cap`); body copy and the HUD are
+`--bl-font-body` (Barlow); the thin wide-tracked `--bl-font-title` (200 / 300, 28 px and up) stays for the
+phase-2 pages. Text comes in three levels, `--bl-color-text`, `--bl-color-text-2` and `--bl-color-text-3`
+(the floor for anything readable). **Only loaded faces may be used** (anything else is a synthesised,
+smeared face): `--bl-font-display` with weights 400 / 500 / 600 / 700, `--bl-font-body` with 400 / 500 /
+600 (and the title weights 200 / 300 at 28 px and up). Numbers that tick (ammo, timers, scores) use
+`font-variant-numeric: tabular-nums`; over a running match they are never thinner than 400. The teal
+accent is for progress, the next unlock and the player's own highlights (in the HUD only the score
+popup and your own kill feed line); amber `--bl-color-warn` stays the warning colour. No glass:
+nothing in the shell or the HUD uses `backdrop-filter`. No gradients as decoration (a scrim or a band
+behind type is not decoration), no drop shadows on plates (HUD text gets a tight dark outline,
+`--hud-shadow`, for legibility), no emoji, no default browser controls (inputs, selects, range, checkbox
+and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms, `--bl-ease`; honour
+`prefers-reduced-motion`. Minimum supported viewport 1280 × 720; layouts scale with the shell's
+`--sh-k` (and the HUD's `--hud-k`) up to 4K.
 
 ### 10.3 Style sheets, fonts, class names
 
@@ -5454,7 +5481,7 @@ scale with `clamp()` up to 4K.
   is reported to `ctx.debug` and the app still boots with a laid-out canvas and layers. Because
   the glob lists literal paths, a bundler still includes each file when it exists; when it does
   not, the owner testing in isolation simply sees unstyled components, not a blank page.
-- Fonts (self-hosted through Vite, statically imported by `main.js` and `viewer.js` as `client/src/ui/fonts.css`): the eight faces `@fontsource/barlow` 200/300/400/500/600 (200 and 300 for the cinematic titles only) and `@fontsource/barlow-condensed` 500/600/700, woff2 only, with the fontsource unicode-range subsets (latin, latin-ext, vietnamese) kept so a callsign outside Latin-1 still has a face. The woff files are not packaged. The entry awaits `document.fonts.load('<weight> 16px "<family>"')` for the six faces canvas text uses (Barlow 400/500/600, Barlow Condensed 500/600/700; the title weights are DOM-only), with a 3 s timeout, before `boot` (the viewer does the same before its stage). `createApp` has already started the subsystem downloads, so that wait overlaps the fetch. Every `init` may therefore rasterise text to a canvas (name tags, sign and stencil lettering, minimap labels) without baking in a fallback font.
+- Fonts (self-hosted through Vite, statically imported by `main.js` and `viewer.js` as `client/src/ui/fonts.css`): `@fontsource/barlow` 200/300/400/500/600 (200 and 300 for the cinematic titles only), `@fontsource/barlow-condensed` 500/600/700, woff2 only, with the fontsource unicode-range subsets (latin, latin-ext, vietnamese) kept so a callsign outside Latin-1 still has a face; and **Saira Semi Condensed** 400/500/600/700 (the display face), latin only, self-hosted in `client/src/ui/fonts/` beside its SIL OFL 1.1 licence (`OFL-saira-semi-condensed.txt`), with Barlow as its fallback for anything outside latin. The woff files are not packaged. The entry awaits `document.fonts.load('<weight> 16px "<family>"')` for the six faces canvas text uses (Barlow 400/500/600, Barlow Condensed 500/600/700; the title weights are DOM-only) and for Saira Semi Condensed 400, 500, 600 and 700 (the menu opens with all four, so it never flashes a fallback face), with a 3 s timeout, before `boot` (the viewer does the same before its stage). `createApp` has already started the subsystem downloads, so that wait overlaps the fetch. Every `init` may therefore rasterise text to a canvas (name tags, sign and stencil lettering, minimap labels) without baking in a fallback font.
 - Module CSS is a plain `.css` file imported by that module's JS (`ui/shell/*.css`,
   `ui/hud/*.css`). No CSS-in-JS, no frameworks, no preprocessors.
 - Class prefixes: `bl-` shared components (only in `components.css`), `sh-` shell, `hud-` HUD,
@@ -5465,8 +5492,15 @@ scale with `clamp()` up to 4K.
   bare `.is-hidden { … }` rule is forbidden everywhere, because shell and HUD rules for the same
   state would override each other.
 - Shared components the HUD may also use: `.bl-panel`, `.bl-label`, `.bl-title`, `.bl-btn`
-  (+ `--primary`, `--ghost`, `--danger`), `.bl-input`, `.bl-select`, `.bl-slider`, `.bl-toggle`,
-  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd`, `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`,
+  (a solid rounded plate; `--primary` is the white one, `--ghost`, `--danger`), `.bl-input`, `.bl-select`, `.bl-slider`, `.bl-toggle`,
+  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd` (a key cap: a small solid plate; `--solid` white on an art
+  card, `--ink` dark on the white action), `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`, and the
+  direction-3 primitives: `.bl-plate` (an opaque tile), `.bl-card` (a tile with art: `__art` with its
+  bottom scrim, `__body`, `__kicker`, `__title`, `__sub`; `.is-sel` draws the white ring), `.bl-chip`
+  (`--accent`, `--dark`), `.bl-cta` (the big white action: `__kicker`, `__title`, an ink key cap),
+  `.bl-cycler` (`controls.cycler`: a value with its ‹ › or − + arrows on the right; Left / Right step it),
+  `.bl-stepper`, `.bl-slot` (a dashed open place), `.bl-heading` (a section heading) and `.bl-cap`
+  (small tracked capitals),
   `.bl-xhair` (the crosshair figure: the HUD and the Settings preview both build it; owner sets
   `--xh-px` and `--xh-line` on it or an ancestor, `crosshairVars` the rest; the component never declares
   those two). Structure, built by both owners:

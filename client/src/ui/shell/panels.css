@@ -577,9 +577,12 @@
   justify-content: flex-start;
   height: calc(38 * var(--u));
   padding: 0 0 0 calc(22 * var(--u));
+  background: transparent;
   box-shadow: none;
+  font-family: var(--bl-font-body);
   font-size: calc(13 * var(--u));
   letter-spacing: 0.24em;
+  text-transform: uppercase;
 }
 .sh-pause__menu > .bl-btn--ghost::before,
 .sh-pause__menu > .bl-btn--danger::before {

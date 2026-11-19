@@ -222,8 +222,13 @@ export const previews = {
       }
       if (item) root.querySelector(`.sh-arm[data-id="${item}"]`)?.focus();
       // Private room asks for a callsign (PLAY never does: it makes one up).
-      if (view.script === 'invalid') root.querySelector('.sh-menu__rooms .sh-action')?.removeAttribute('disabled');
-      if (view.script === 'invalid') root.querySelector('.sh-menu__rooms .sh-action')?.click();
+      if (view.script === 'invalid') {
+        const field = root.querySelector('.sh-mid__callsign');
+        if (field) field.value = '##';
+        const room = root.querySelector('.sh-mcard--private');
+        room?.removeAttribute('disabled');
+        room?.click();
+      }
       if (view.script === 'map') root.querySelector('.bl-select__trigger')?.click();
       if (view.script === 'ad') fixture.setAdState({ phase: 'watching', endsAt: Date.now() + 12400, error: '' });
       if (view.script === 'busy') fixture.setStatus('signing-in');

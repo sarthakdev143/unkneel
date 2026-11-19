@@ -103,10 +103,10 @@ test('matchTerms: the lobby line under the mode reads MAP · FIRST TO N · M MIN
 });
 
 test('groupTally: a roster group\'s head counts its players against its share of the room', () => {
-  assert.equal(groupTally(3, 12, 2), '03 / 06');
-  assert.equal(groupTally(0, 12, 2), '00 / 06');
-  assert.equal(groupTally(9, 12, 1), '09 / 12', 'Free-For-All: one group holds the room');
-  assert.equal(groupTally(7, 12, 2), '07 / 06', 'a lopsided team is shown as it is');
+  assert.equal(groupTally(3, 12, 2), '3 / 6');
+  assert.equal(groupTally(0, 12, 2), '0 / 6');
+  assert.equal(groupTally(9, 12, 1), '9 / 12', 'Free-For-All: one group holds the room');
+  assert.equal(groupTally(7, 12, 2), '7 / 6', 'a lopsided team is shown as it is');
 });
 
 test('inviteRows: open places show as at most two invite rows a group', () => {

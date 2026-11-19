@@ -7,7 +7,10 @@ import '../../shared/ui/tokens.css';
 import '../../shared/ui/layers.css';
 import { createApp } from './app.js';
 
-/** The six faces of CONTRACT 10.3; every init may rasterise text with them. */
+/**
+ * The faces of CONTRACT 10.3 the first frames use: the six canvas text may rasterise with (every
+ * init may), and the four display weights the menu opens with, so it never flashes a fallback face.
+ */
 const FONT_FACES = [
   '400 16px "Barlow"',
   '500 16px "Barlow"',
@@ -15,6 +18,10 @@ const FONT_FACES = [
   '500 16px "Barlow Condensed"',
   '600 16px "Barlow Condensed"',
   '700 16px "Barlow Condensed"',
+  '400 16px "Saira Semi Condensed"',
+  '500 16px "Saira Semi Condensed"',
+  '600 16px "Saira Semi Condensed"',
+  '700 16px "Saira Semi Condensed"',
 ];
 const FONT_TIMEOUT_MS = 3000;
 

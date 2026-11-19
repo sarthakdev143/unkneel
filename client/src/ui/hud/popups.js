@@ -1,7 +1,8 @@
 // Score popups and medals. Points earned stack under the crosshair, newest on
-// top, below a running total for the current flurry. Medals take one line above
-// the crosshair, one after another: a burst of three is read as three, not as
-// a pile.
+// top, below a running total for the current flurry. A kill of yours names the
+// player it took ("Eliminated Brandt"): KILL arrives just before its SCORE_POPUP.
+// Medals take one line above the crosshair, one after another: a burst of three
+// is read as three, not as a pile.
 
 import { EV } from '../../../../shared/events.js';
 import { h, textCell, intCell, flag, pulse } from './util.js';
@@ -106,6 +107,12 @@ export function createPopups(hud) {
     medalEnter.stop();
   }
 
+  /** The player your last kill took, until its SCORE_POPUP names them ('' = none waiting). */
+  let victim = '';
+  hud.on(EV.KILL, (p) => {
+    victim = p.killerRelation === 'self' && p.killerId !== p.victimId ? String(p.victimName || '') : '';
+  });
+
   let sum = 0;
   let sumUntil = 0;
   let points = 0;
@@ -118,7 +125,9 @@ export function createPopups(hud) {
   hud.on(EV.SCORE_POPUP, (p) => {
     const now = hud.now();
     points = p.points | 0;
-    label = LABELS[p.label] || String(p.label || '');
+    const named = victim !== '' && (p.label === 'KILL' || p.label === 'HEADSHOT');
+    label = named ? (p.label === 'KILL' ? `Eliminated ${victim}` : `Headshot · ${victim}`) : LABELS[p.label] || String(p.label || '');
+    if (named) victim = '';
     rows.push(fillRow, now);
     if (points > 0) {
       sum = now < sumUntil ? sum + points : points;
