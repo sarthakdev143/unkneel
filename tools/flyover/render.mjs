@@ -120,7 +120,8 @@ const browser = await chromium.launch({
     '--disable-backgrounding-occluded-windows',
   ],
 });
-const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: scale });
+// Reduced motion: the (hidden) menu then never decodes a flyover of its own while the world renders.
+const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: scale, reducedMotion: 'reduce' });
 // The app's frame loop runs until the world is up; then it is parked and frames are stepped by hand.
 await context.addInitScript(() => {
   window.__flyHold = false;
