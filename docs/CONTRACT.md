@@ -2675,7 +2675,7 @@ player-blocking solid.
 prop, turned with it (`prop` = instance index; `propSightBoxes(def, x, y, z, yaw)` in
 `shared/props.js`). They are made from the same placements the client draws, so the two cannot
 drift; they are never solids and not in `computeMapHash`. `validateMap` checks each is well formed
-and on what draws it: exactly its trim's box, or within its prop's size of the prop's origin.
+and on what draws it: exactly its trim's box, or within its prop's size of the prop's origin. And the other way: every placed prop whose `PropDef.sight` is not empty carries exactly one blocker per sight box ("prop N (type): have of need sight blockers" otherwise), so a map that lost its blockers cannot pass.
 `tests/environment-sight` checks each prop's sight boxes against the drawn model, every shape.
 
 Authoring rules for map owners:

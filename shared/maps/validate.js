@@ -113,6 +113,15 @@ export function validateMap(def, opts = {}) {
       if (!same) problems.push(`${tag}: not on its trim (solid ${s.solid})`);
     } else problems.push(`${tag}: belongs to no prop and no trim`);
   });
+  // And the other way: every placed prop that draws concealment carries one blocker per sight box
+  // (MapBuilder.finish() makes them; a map that lost some would let bots see through that prop).
+  const perProp = new Map();
+  for (const s of def.sightBlockers || []) if (s.prop >= 0) perProp.set(s.prop, (perProp.get(s.prop) || 0) + 1);
+  def.props.forEach((p, i) => {
+    const need = PROPS[p.type]?.sight.length || 0;
+    const have = perProp.get(i) || 0;
+    if (need > 0 && have !== need) problems.push(`prop ${i} (${p.type}): ${have} of ${need} sight blockers`);
+  });
   def.decals.forEach((d, i) => {
     if (!DECAL_KINDS.includes(d.kind)) problems.push(`decal ${i}: unknown kind "${d.kind}"`);
     const n = d.normal;

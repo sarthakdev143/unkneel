@@ -10,7 +10,7 @@
 // in the back is not what this is about). Also logged: the build's own line of sight from that eye
 // to the killer's head, chest and legs (bullet mask; sightLine where the build has it).
 //
-//   node tools/kill-visibility.mjs --url=http://localhost:3000 --map=sandhaven [--minutes=8] [--quality=low]
+//   node tools/kill-visibility.mjs --url=http://localhost:31xx --map=sandhaven [--minutes=8] [--quality=low]
 //        [--out=.shots/kill-visibility] [--label=run]
 //
 // Writes <out>/<label>-<map>/kills.json and a picture of every kill with the killer hidden (his
@@ -23,7 +23,11 @@ const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWit
   const i = a.indexOf('=');
   return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
 }));
-const BASE = String(flags.url || 'http://localhost:3000');
+if (!flags.url) {
+  console.error('kill-visibility: pass --url=http://localhost:<port> (never the live server on 3000)');
+  process.exit(2);
+}
+const BASE = String(flags.url);
 const MAP = String(flags.map || 'sandhaven');
 const MINUTES = Number(flags.minutes || 8);
 const QUALITY = String(flags.quality || 'low');

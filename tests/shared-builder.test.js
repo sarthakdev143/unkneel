@@ -143,6 +143,12 @@ test('sight blockers: one per sight box of every placed prop and per trim marked
   const bare = { ...map, sightBlockers: [] };
   assert.equal(computeMapHash(bare), map.hash);
   assert.deepEqual(validateMap(map, { ...LOOSE }), []);
+  // Every prop that draws concealment carries all of its blockers: a map that lost them is invalid.
+  const missing = validateMap(bare, { ...LOOSE });
+  const sightProps = map.props.filter((p) => PROPS[p.type].sight.length > 0).length;
+  assert.equal(missing.filter((m) => /sight blockers/.test(m)).length, sightProps, missing.join('\n'));
+  const short = { ...map, sightBlockers: map.sightBlockers.filter((s, i) => i !== map.sightBlockers.findIndex((t) => t.prop >= 0 && PROPS[map.props[t.prop].type].sight.length > 1)) };
+  assert.ok(validateMap(short, { ...LOOSE }).some((m) => /\(awning\): 4 of 5 sight blockers/.test(m)), 'one blocker short is caught too');
 });
 
 test('sight blockers: a quarter-turn-only sight prop refuses other yaws, mirroring and stretching carry blockers along', () => {
