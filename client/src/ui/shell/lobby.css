@@ -183,9 +183,10 @@
 /* The card keeps its art clipped to its corners but lets the pickers' lists fall out of it. */
 .sh-lobby__hero.bl-card {
   z-index: 5;
+  /* It takes what the window has to spare (a tall one shows more of the map), never less than 150. */
   flex: 1 1 calc(236 * var(--u));
   min-height: calc(150 * var(--u));
-  max-height: calc(236 * var(--u));
+  max-height: calc(400 * var(--u));
   overflow: visible;
 }
 .sh-lobby__hero .bl-card__art {

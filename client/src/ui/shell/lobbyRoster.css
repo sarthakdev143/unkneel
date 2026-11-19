@@ -224,7 +224,7 @@
 }
 .sh-roster__kit {
   min-width: 0;
-  max-width: calc(84 * var(--u));
+  max-width: calc(74 * var(--u));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

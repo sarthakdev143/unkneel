@@ -999,6 +999,9 @@
   .sh-menu .bl-card__title {
     font-size: calc(16 * var(--u));
   }
+  .sh-menu .sh-mcard--play .bl-card__title {
+    font-size: calc(36 * var(--u));
+  }
   .sh-menu .bl-card__kicker {
     font-size: calc(10 * var(--u));
   }
