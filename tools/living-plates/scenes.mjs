@@ -298,3 +298,34 @@ export const scenes = {
     ],
   },
 };
+
+/**
+ * The menu-strength pass (owner, 2026-11-19: "the bgs look same as before"). Behind the shell's
+ * shade and type the first loops read as a still, so every scene moves more: smoke drifts further,
+ * fog banks and wisps are denser and quicker, shafts and lamps pulse harder, embers double, rain
+ * thickens, and the camera breathes wider.
+ */
+function lively(s) {
+  s.flow.disp *= 1.7;
+  s.cam = [s.cam[0] * 2, s.cam[1] * 2.4, s.cam[2] + 0.015];
+  s.fog.amt *= 1.7;
+  s.fog.nearAmt *= 2.1;
+  s.fog.far = [s.fog.far[0], s.fog.far[1] * 1.5, s.fog.far[2] * 1.5, s.fog.far[3]];
+  s.fog.near = [s.fog.near[0], s.fog.near[1] * 1.5, s.fog.near[2] * 1.5, s.fog.near[3]];
+  s.rays = (s.rays || 0) * 1.5;
+  s.flick = (s.flick || 0) * 2;
+  s.bloom = (s.bloom || 0) * 1.5;
+  s.fireFlick = (s.fireFlick || 0) * 1.4;
+  for (const m of s.motes || []) {
+    if (m.kind === 'rain') {
+      m.count = Math.round(m.count * 1.5);
+      m.alpha *= 1.5;
+    } else {
+      m.count = Math.round(m.count * 2.1);
+      m.alpha *= 1.45;
+      m.size = [m.size[0] * 1.2, m.size[1] * 1.3];
+    }
+  }
+  return s;
+}
+for (const key of Object.keys(scenes)) lively(scenes[key]);
