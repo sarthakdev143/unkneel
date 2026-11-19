@@ -525,6 +525,15 @@
   }
 }
 
+/* A phone: a 40-66 px title with wide tracking is wider than the screen. */
+@media (max-width: 700px) {
+  .sh-modal .sh-dialog__title,
+  .sh-modal .sh-dialog--page .sh-dialog__title {
+    font-size: calc(30 * var(--u));
+    letter-spacing: 0.1em;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sh-art--drift .sh-art__img {
     animation: none;

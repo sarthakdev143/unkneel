@@ -67,6 +67,8 @@ export function createMenuScreen(ctx, shell) {
   let pingAt = 0;
   let pingShown = 0;
   let clockAt = 0;
+  // True when show() had to park the focus in the callsign because the server had not answered yet.
+  let focusFallback = false;
 
   // ------------------------------------------------------------ identity ---
   // The hint under the chip turns into the rule when the callsign is not acceptable.
@@ -99,6 +101,9 @@ export function createMenuScreen(ctx, shell) {
   });
   const initial = h('span.sh-mid__initial');
   const avatar = h('span.sh-mid__avatar.sh-card--card_basic', { 'aria-hidden': 'true' }, [initial]);
+  // A player who starts typing owns the focus: the fallback must never yank it away.
+  callsign.addEventListener('pointerdown', () => { focusFallback = false; });
+  callsign.addEventListener('keydown', () => { focusFallback = false; });
   const level = h('span.sh-mid__level.sh-num');
   const title = h('span.sh-mid__title');
   const supporter = h('span.sh-mid__supporter', { title: 'Supports the game' }, [icon('coffee')]);
@@ -292,6 +297,11 @@ export function createMenuScreen(ctx, shell) {
     joinItem.disabled = !view.online;
     code.disabled = !view.online;
     joinBtn.disabled = !ready || cleanRoomCode(code.value).length !== ROOM_CODE_LENGTH;
+    // The server answered: give the focus back to PLAY if it was only parked in the callsign.
+    if (ready && focusFallback) {
+      if (document.activeElement === callsign) focusEl(quick);
+      focusFallback = false;
+    }
     if (!view.online) toggleJoin(false);
     // PLAY says what it is waiting for in the caption.
     const note = pending ? 'Contacting the server.' : view.online ? '' : view.tone === 'idle' && ctx.params.offline ? 'Rooms need a server. This session runs offline.' : 'Rooms open as soon as the server answers.';
@@ -481,7 +491,10 @@ export function createMenuScreen(ctx, shell) {
       showCaption(quick);
       // A share link opens its join prompt; otherwise PLAY has the focus (Enter plays, even without a callsign).
       if (ctx.params.room && !shell.isJoinDismissed(ctx.params.room)) shell.openPanel('join');
-      else focusEl(quick.disabled ? callsign : quick);
+      else {
+        focusFallback = quick.disabled;
+        focusEl(quick.disabled ? callsign : quick);
+      }
     },
     hide() {
       menuShown = false;

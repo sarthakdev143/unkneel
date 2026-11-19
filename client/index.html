@@ -96,7 +96,8 @@
         position: relative; font-size: clamp(40px, 6vw, 56px); font-weight: 200;
         letter-spacing: 0.32em; margin-right: -0.32em; line-height: 1;
       }
-      #boot-splash .boot-mark span { color: #f2b84b; }
+      /* One colour, like the home wordmark. */
+      #boot-splash .boot-mark span { color: inherit; }
       #boot-splash .boot-progress { position: relative; display: flex; flex-direction: column; gap: 10px; width: min(320px, 72vw); }
       #boot-splash .boot-rule { position: relative; height: 1px; background: rgba(230, 232, 234, 0.14); overflow: hidden; }
       #boot-splash .boot-fill {
@@ -118,8 +119,7 @@
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
         background: #07080a; color: #f2f3f5; font-family: Arial, sans-serif; font-size: 16px; line-height: 1.5; text-align: center;
       }
-      .noscript h1 { margin: 0 -0.24em 0 0; font-family: 'Arial Narrow', sans-serif; font-size: 48px; font-weight: 700; letter-spacing: 0.24em; line-height: 1; }
-      .noscript h1 span { color: #f2b84b; }
+      .noscript h1 { margin: 0 -0.3em 0 0; font-family: Arial, sans-serif; font-size: 48px; font-weight: 300; letter-spacing: 0.3em; line-height: 1; }
       .noscript p { margin: 0; max-width: 36em; color: #a3a9b1; }
     </style>
   </head>

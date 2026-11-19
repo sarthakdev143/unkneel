@@ -397,3 +397,16 @@
 .sh-roster__invite:focus-visible .sh-roster__plus {
   color: var(--bl-color-accent);
 }
+
+/* A phone: the loadout column is the one thing a 390 px row can do without, and
+   the name gets its width back. */
+@media (max-width: 1000px) {
+  .sh-roster__row {
+    grid-template-columns:
+      calc(2 * var(--u)) minmax(0, 1fr) calc(40 * var(--u)) calc(52 * var(--u))
+      calc(14 * var(--u)) calc(18 * var(--u));
+  }
+  .sh-roster__kit {
+    display: none;
+  }
+}

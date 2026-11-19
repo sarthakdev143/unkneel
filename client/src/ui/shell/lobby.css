@@ -704,6 +704,55 @@
   }
 }
 
+/* A phone or a narrow window: the three columns cannot fit (they carry 400 and
+   420 px minimums and the UI scale never goes below 1), so the lobby becomes one
+   column that scrolls: the room, the setup, the teams, the chat, START, the way
+   out. Nothing overlaps, and START is reachable on a 390 px screen. */
+@media (max-width: 1000px) {
+  .sh-lobby {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: 'head' 'setup' 'go' 'roster' 'chat' 'foot';
+    row-gap: var(--bl-space-5);
+    align-content: start;
+    /* Each block takes the height it needs; the screen scrolls, nothing is sliced. */
+    grid-auto-rows: max-content;
+    padding: calc(16 * var(--u)) calc(18 * var(--u)) calc(14 * var(--u));
+    overflow-y: auto;
+  }
+  .sh-lobby .sh-lobby__fields,
+  .sh-lobby .sh-roster {
+    overflow: visible;
+  }
+  .sh-lobby__room {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: calc(6 * var(--u));
+    white-space: normal;
+  }
+  .sh-lobby__mode {
+    margin-top: calc(8 * var(--u));
+    font-size: calc(30 * var(--u));
+    white-space: normal;
+  }
+  .sh-lobby__terms {
+    margin-top: calc(8 * var(--u));
+    white-space: normal;
+  }
+  /* The desktop key hints mean nothing to a finger. */
+  .sh-lobby .sh-hints {
+    display: none;
+  }
+  /* START follows the finger down the scroll: the one action a phone player came for. */
+  .sh-lobby__go {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: calc(10 * var(--u)) 0;
+    background: linear-gradient(180deg, rgba(4, 6, 9, 0) 0%, rgba(4, 6, 9, 0.86) 34%, rgba(4, 6, 9, 0.94) 100%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sh-lobby__endingbar > span {
     animation: none;

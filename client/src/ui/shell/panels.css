@@ -650,3 +650,39 @@
 .sh-lost__actions .bl-btn.is-hidden {
   display: none;
 }
+
+/* A phone: the category list becomes a row of tabs above the settings, and the
+   control column folds under its label instead of stealing the width. */
+@media (max-width: 700px) {
+  .sh-dialog--settings .sh-dialog__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    min-width: 0;
+  }
+  .sh-dialog--settings .bl-tabs {
+    grid-row: 1;
+    align-self: start;
+    flex-wrap: wrap;
+    gap: calc(14 * var(--u)) calc(18 * var(--u));
+  }
+  .sh-dialog--settings .bl-tabs__tab {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  .sh-settings__aside {
+    grid-row: 2;
+    margin-top: 0;
+    padding: 0;
+  }
+  .sh-settings__body {
+    grid-column: 1;
+    grid-row: 3;
+    padding-right: 0;
+  }
+  .sh-settings__row {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    row-gap: calc(8 * var(--u));
+    padding-block: calc(10 * var(--u));
+  }
+}

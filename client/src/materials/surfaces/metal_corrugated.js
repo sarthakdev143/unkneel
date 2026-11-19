@@ -61,7 +61,8 @@ export function* generate(tk) {
   const sand = tk.field();
   yield* tk.white(sand, { seed: 3 });
 
-  // Where the coating has failed: flecks, more of them on rib edges and along laps.
+  // Where the coating has failed: at laps, rib edges and fasteners, not all over.
+  // fleck only breaks the tie; the sheet's own features decide where paint gives up.
   const chip = tk.field();
   const SHIFT = (S >> 1) * S + Math.round(S * 0.29);
   yield* tk.bands((y0, y1) => {
@@ -71,8 +72,8 @@ export function* generate(tk) {
         const p = y * S + x;
         // Whole regions are in worse shape than others.
         const zone = fade[(p + SHIFT) & wrap];
-        const drive = fleck[p] + arris[x] * 0.13 + lapX[x] * 0.2 + ly * 0.16 + zone * 0.3;
-        let c = (drive - 0.33) * 14;
+        const drive = fleck[p] * 0.38 + arris[x] * 0.34 + lapX[x] * 0.36 + ly * 0.3 + zone * 0.16;
+        let c = (drive - 0.5) * 11;
         c = c < 0 ? 0 : c > 1 ? 1 : c;
         chip[p] = c;
       }
@@ -99,6 +100,8 @@ export function* generate(tk) {
     tk.line(fresh ? bare : chip, x, y, x + Math.cos(a) * len, y + Math.sin(a) * len, (0.9 + rng() * 1.1) * k, 0.4 + rng() * 0.45, tk.BLEND.MAX);
   }
   for (let i = 0; i < 7; i++) tk.disc(dent, rng() * S, rng() * S, (26 + rng() * 60) * k, 0.4 + rng() * 0.6, tk.BLEND.MAX, 60 * k);
+  // Rust seeds where the steel is exposed: every fastener and fresh scrape starts its own scab.
+  for (let p = 0; p < N; p++) if (bare[p] > 0.15) chip[p] = Math.max(chip[p], bare[p] * 0.85);
   yield;
 
   // Rust washes down the sheet, but only some scabs weep: a few columns carry most of it.
@@ -111,7 +114,7 @@ export function* generate(tk) {
   yield* tk.bands((y0, y1) => {
     for (let y = y0; y < y1; y++) for (let x = 0, p = y * S; x < S; x++, p++) run[p] = chip[p] * (weep[x] > 1 ? 1 : weep[x]);
   }, 2);
-  yield* tk.streak(run, run, { length: 170 * k, variation: 0.9, seed: 4 });
+  yield* tk.streak(run, run, { length: 220 * k, variation: 0.8, seed: 4 });
 
   const albedo = tk.rgba();
   const height = tk.field();
