@@ -30,6 +30,18 @@ export function enemyRimColor(name) {
   return ENEMY_COLORS[name] || ENEMY_COLORS.red;
 }
 export const HIGHLIGHT_STRENGTH = Object.freeze({ off: 0, subtle: 0.5, strong: 1.1 });
+/** Metres over which the enemy highlight takes its far shape (kitRimFar 0 -> 1): rimFar(). */
+export const RIM_NEAR = 8;
+export const RIM_FAR = 40;
+/**
+ * The enemy highlight's distance shape, 0 up to RIM_NEAR, 1 from RIM_FAR on: the glow widens and
+ * fills (kitMaterial.js ENEMY_GLOW) and its strength rises by half, where a silhouette is a few
+ * pixels tall. @param {number} dist metres from the camera
+ */
+export function rimFar(dist) {
+  const t = (dist - RIM_NEAR) / (RIM_FAR - RIM_NEAR);
+  return t > 0 ? (t < 1 ? t : 1) : 0;
+}
 /** The flash on a soldier we hit: peak strength and how fast it fades (1 / seconds). */
 const FLASH_STRENGTH = 1.6;
 const FLASH_DECAY = 9;
@@ -231,17 +243,18 @@ export function createRemotePlayers(env) {
       const soldier = e.soldier;
       if (soldier.team !== view.team) soldier.setTeam(view.team);
       if (soldier.lod !== lod) soldier.setLod(lod);
-      // Enemy highlight: a little stronger far away, where the silhouette is a few pixels tall.
+      // Enemy highlight: stronger, wider and fuller far away, where the silhouette is a few pixels tall.
       const hi = view.enemy ? highlight() : 0;
-      let rim = hi > 0 ? hi * (0.7 + 0.5 * Math.min(1, Math.max(0, (dist - 8) / 32))) : 0;
+      const far = hi > 0 ? rimFar(dist) : 0;
+      let rim = hi > 0 ? hi * (0.7 + 0.5 * far) : 0;
       // Hit by us: a white flash over the highlight for a tenth of a second (shot confirmation you can see).
       if (e.flash > 0) {
         const f = e.flash;
         e.flash = Math.max(0, f - dt * FLASH_DECAY);
         rim = Math.max(rim, FLASH_STRENGTH * f);
-        soldier.setHighlight(rimColor[0] + (1 - rimColor[0]) * f, rimColor[1] + (1 - rimColor[1]) * f, rimColor[2] + (1 - rimColor[2]) * f, rim);
+        soldier.setHighlight(rimColor[0] + (1 - rimColor[0]) * f, rimColor[1] + (1 - rimColor[1]) * f, rimColor[2] + (1 - rimColor[2]) * f, rim, far);
       } else {
-        soldier.setHighlight(rimColor[0], rimColor[1], rimColor[2], rim);
+        soldier.setHighlight(rimColor[0], rimColor[1], rimColor[2], rim, far);
       }
       const animator = soldier.animator;
       animator.setPose(view);

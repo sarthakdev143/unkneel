@@ -4862,6 +4862,18 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   sits on the leaned eye (`LEAN_DIST × a` sideways, solved per frame), the head rolls
   `leanRoll(lean)` (the first-person roll) and the weapon cants with it about the barrel, so the
   muzzle still points along the view. Hit zones follow the same offset (5.5).
+- **Enemy highlight** (`settings.enemyHighlight`: off 0, subtle 0.5, strong 1.1, in the colour of
+  `settings.enemyColor`; team mates never): the strength is × (0.7 + 0.5 × `far`) with `far =
+  rimFar(dist)` (`remotePlayers.js`: 0 up to 8 m from the camera, 1 from 40 m), and both go to the
+  soldier's material (`kitRim` = colour and strength, `kitRimFar` = `far`, per soldier). The shader
+  (`kitMaterial.js` `ENEMY_GLOW`, the same on the scan and the procedural soldier) adds three
+  things, all × the strength: a view-angle rim, `1.6 × (1 − facing)^mix(3.5, 2, far)`, and a fill,
+  `mix(0.035, 0.16, far)`, in the highlight colour to the emitted light (far away, where a soldier
+  is a few pixels tall and has almost no silhouette edge, the rim widens and the whole body takes a
+  tint); and a lift of the body's own colours, `1.2 × albedo × (1 − smoothstep(0, 0.12, luma of
+  the lit colour))`, added to the lit colour before it is written: dark kit in shade no longer sinks
+  into a dark wall, and a sunlit body keeps the darkness it reads by against a bright one. A hit by
+  the local player flashes it white at up to 1.6 for a tenth of a second.
 - **Visibility has one source: `view.alive`.** A remote soldier is shown exactly while its
   `RemotePlayerView.alive` is true (`game` reconciles that flag with the event timeline, 7.5).
   `PLAYER_DIED` never hides and `PLAYER_SPAWNED` never un-hides: by the time `PLAYER_DIED`

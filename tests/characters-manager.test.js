@@ -16,7 +16,7 @@ import { createServerEvents } from '../client/src/game/serverEvents.js';
 import { createSoldierPool } from '../client/src/entities/pool.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
-import { ENEMY_COLORS, enemyRimColor } from '../client/src/entities/remotePlayers.js';
+import { ENEMY_COLORS, enemyRimColor, rimFar } from '../client/src/entities/remotePlayers.js';
 
 test('enemy outline colours: red by default, yellow and magenta for colour-blind players, all bright', () => {
   assert.deepEqual(Object.keys(ENEMY_COLORS), ['red', 'yellow', 'magenta']);
@@ -254,6 +254,27 @@ function carried(object) {
   return ids.sort();
 }
 const soldierAt = (scene, x, z) => soldiersIn(scene).find((o) => Math.abs(o.position.x - x) < 1e-6 && Math.abs(o.position.z - z) < 1e-6);
+
+test('enemy highlight: its shape follows the distance (kitRimFar 0 close, 1 far); team mates get none', async () => {
+  // The camera stands at (0, 1.6, 6).
+  const views = [remote(2, { x: 1, z: 3 }), remote(4, { x: 0, z: -44 }), remote(6, { x: 0, z: -14 }), remote(3, { x: -2, z: 0 })];
+  const t = await setup(views);
+  t.frame(3);
+  const material = (x, z) => soldierAt(t.scene, x, z).getObjectByName('soldier-body').material.userData;
+  const near = material(1, 3);
+  const far = material(0, -44);
+  const mid = material(0, -14);
+  const mate = material(-2, 0);
+  assert.equal(near.kitRimFar.value, 0, 'an enemy a few metres away: the near shape');
+  assert.equal(far.kitRimFar.value, 1, 'an enemy 50 m away: the far shape');
+  assert.ok(mid.kitRimFar.value > 0.2 && mid.kitRimFar.value < 0.6, `20 m: part way (${mid.kitRimFar.value})`);
+  assert.ok(near.kitRim.value.w > 0 && far.kitRim.value.w > near.kitRim.value.w, 'enemies glow, more so far away');
+  assert.equal(mate.kitRim.value.w, 0, 'a team mate does not');
+  assert.equal(rimFar(5), 0);
+  assert.equal(rimFar(80), 1);
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
 
 test('a soldier on screen changes what it holds with the view: the knife replaces the gun and back', async () => {
   const views = [remote(2, { x: 3, z: -1 })];
