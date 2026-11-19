@@ -463,3 +463,27 @@ test('menu: Up from the cards reaches the top bar, Down from the top bar comes b
     assert.equal(left.defaultPrevented, false, 'Left / Right are keys.js\'s, along each row');
   });
 });
+
+// Review of phase 1 (2026-11-19): a gamepad was trapped in the code field, Profile was off the
+// arrow walk and the lobby opened on Leave room. The behaviour is checked in a real browser by
+// nav-check (keys and the pad's synthetic keydowns); these pin the mechanisms it relies on.
+test('menu keys: Up / Down are taken in the capture phase, so neither text field traps a pad', () => {
+  const src = read('client/src/ui/shell/screenMenu.js');
+  const at = src.indexOf("el.addEventListener('keydown', (e) => {");
+  assert.ok(at > 0, 'the screen has its Up / Down handler');
+  const end = src.indexOf('\n  }, true);', at);
+  assert.ok(end > at && end - at < 1200, 'the handler is registered for the capture phase');
+  assert.match(src.slice(at, end), /topBar\.contains\(target\)/, 'Down works from anywhere in the top bar');
+  assert.match(src, /onEscape\(\) \{\s*if \(document\.activeElement !== code\) return false;/, 'Esc (B) leaves the code field');
+  assert.match(src, /h\('header\.sh-menu__top\.sh-block', \{[^}]*data: \{ nav: 'h' \}/, 'the top bar is one Left / Right row (Profile is on it)');
+});
+
+test('keys: Tab steps on from a field outside the Tab order, Left / Right step past text fields, views name their first control', () => {
+  const src = read('client/src/ui/shell/keys.js');
+  assert.match(src, /area\.contains\(active\)\) next = stepFrom\(list, active, e\.shiftKey\)/, 'Tab from a tabindex -1 field goes on in document order');
+  assert.match(src, /axis === 'h' \? focusables\(group\)\.filter\(\(x\) => x === el \|\| !ownsCaret\(x\)\)/, 'the Left / Right walk skips text fields');
+  assert.match(src, /querySelector\('\[data-nav-first\]'\)/, 'a view may name the control it opens on');
+  const lobby = read('client/src/ui/shell/screenLobby.js');
+  assert.match(lobby, /sh-lobby__copy', \{[^}]*navFirst: ''/, 'the lobby opens on Copy invite link, not Leave room');
+  assert.match(lobby, /h\('header\.sh-lobby__head\.sh-block', \{[^}]*data: \{ nav: 'h' \}/, 'Leave room stays on the header row');
+});
