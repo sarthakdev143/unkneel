@@ -188,7 +188,11 @@ after review):
   always tried (a preset climb needs full scale), and a clearly lighter load clears any ceiling. An
   undone probe's frames are not counted against the ratio it returns to. No probe while over budget
   (more pixels can only cost more) unless a step down just bought nothing there, and that block holds
-  only while the load stays within 10% of where it was proven.
+  only while the load stays within 10% of where it was proven. The exception is the floor, where no
+  step down can test whether pixels are free: under a frame cap a probe up has to. In the browser,
+  low taken at the death came back from 0.64 to full scale in 50 s under headless Chrome's 40 Hz cap.
+  A lighter load clears a ceiling only once it has lasted 4 s, since a swinging fight dips only for a
+  moment.
 - **What that gives (60 Hz models in the tests):**
   - **The knee:** with 17-20 ms of work at full scale, 0-2 scale changes in 5 minutes and 5 in 30.
     The first version of this branch made 43-47 in 5 minutes.
