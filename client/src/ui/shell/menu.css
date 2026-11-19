@@ -769,6 +769,14 @@
   .sh-mid {
     grid-row: 2;
     justify-self: start;
+    align-items: flex-start;
+  }
+  /* The next-unlock and peek & fire lines sit left with the chip, not centred. */
+  .sh-mid__foot {
+    align-items: flex-start;
+  }
+  .sh-mid__access {
+    text-align: left;
   }
   .sh-menu__main {
     grid-row: 3;

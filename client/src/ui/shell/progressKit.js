@@ -257,7 +257,7 @@ export function unlockTile(opts = {}) {
       const ask = !(config && config.google === '');
       flag.replaceChildren(state === 'locked' || (state === 'held' && ask) ? icon('lock') : state === 'equipped' ? icon('check') : '');
       // Post-match (B11): what it is now, NEW or EQUIPPED. Where progress is kept is said once, in the guest box.
-      setText(note, opts.status ? (state === 'equipped' ? 'Equipped' : 'New') : unlockNote(state, unlock.level, config));
+      setText(note, opts.status ? (state === 'equipped' ? 'Equipped' : state === 'held' ? 'Held' : 'New') : unlockNote(state, unlock.level, config));
       if (opts.button) el.disabled = state === 'locked' || state === 'held';
     },
   };

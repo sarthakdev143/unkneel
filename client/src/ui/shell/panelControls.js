@@ -38,8 +38,10 @@ export function createControlsPanel(ctx, shell) {
   } });
   const cancelReset = button('Cancel', { size: 'sm', variant: 'ghost', sound: 'back', onClick: () => closeConfirm() });
   const confirm = h('div.sh-keys__confirm.is-hidden', { role: 'alertdialog', 'aria-label': 'Reset all keys' }, [h('span', { text: 'Reset all keys?' }), confirmReset, cancelReset]);
-  function closeConfirm() {
+  function closeConfirm(refocus = true) {
     confirm.classList.add('is-hidden');
+    // The buttons that were focused are gone: the focus goes back to where the question was asked.
+    if (refocus) reset.focus?.();
   }
   const reset = button('Reset to defaults', { variant: 'ghost', icon: 'reload', sound: 'click', onClick: () => {
     stopCapture();
@@ -229,7 +231,7 @@ export function createControlsPanel(ctx, shell) {
     },
     hide() {
       stopCapture();
-      closeConfirm();
+      closeConfirm(false);
     },
     /** Esc while waiting for a key cancels the wait instead of closing the panel. */
     onEscape() {

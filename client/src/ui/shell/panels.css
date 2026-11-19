@@ -826,6 +826,12 @@
   .sh-settings__row--grid .bl-seg__opt {
     min-height: calc(34 * var(--u));
   }
+  /* The reset button and its note stack instead of butting together. */
+  .sh-settings__reset {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: calc(4 * var(--u));
+  }
   /* Controls: the rail becomes a row of tabs above the category's rows. */
   .sh-keys {
     grid-template-columns: minmax(0, 1fr);

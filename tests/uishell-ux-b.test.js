@@ -403,7 +403,7 @@ test('B11: an unlock row shows the full name, its kind and NEW; the guest line a
     const point = tiles.find((t) => t.dataset.id === 't_pointman');
     assert.equal(all(point, 'sh-utile__name')[0].textContent, UNLOCK_BY_ID.t_pointman.name, 'the full name');
     assert.equal(all(point, 'sh-utile__kind')[0].textContent, 'Title');
-    assert.equal(all(point, 'sh-utile__note')[0].textContent, 'New');
+    assert.equal(all(point, 'sh-utile__note')[0].textContent, 'Held');
     const text = dom.textOf(screen.el);
     assert.equal((text.match(/progress is kept on this browser/gi) || []).length, 1, 'once');
     const guest = all(screen.el, 'sh-rw__guest')[0];
@@ -423,7 +423,7 @@ test('B11: a tile in the post-match list says EQUIPPED for an equipped unlock', 
     tile.update(UNLOCK_BY_ID.olive, 'owned', null);
     assert.equal(all(tile.el, 'sh-utile__note')[0].textContent, 'New');
     tile.update(UNLOCK_BY_ID.olive, 'held', { google: '' });
-    assert.equal(all(tile.el, 'sh-utile__note')[0].textContent, 'New');
+    assert.equal(all(tile.el, 'sh-utile__note')[0].textContent, 'Held');
     const plain = unlockTile();
     plain.update(UNLOCK_BY_ID.olive, 'held', { google: '' });
     assert.equal(all(plain.el, 'sh-utile__note')[0].textContent, 'Progress is kept on this browser', 'other lists keep their notes');
@@ -519,4 +519,57 @@ test('B12: Settings > Controls is classified: Mouse, Key bindings, then touch an
   const both = await build({ touch: true, pads: [{ connected: true }] });
   assert.deepEqual(both.heads, ['Mouse', 'Key bindings', 'Hold or toggle', 'Touch', 'Gamepad']);
   assert.equal(both.rowsShown, 4 + 3 + 1);
+});
+
+// ------------------------------------------------------- review fixes ---
+test('fix: a hover over a menu item never takes the focus out of a text field', opts, async () => {
+  await withDom(async ({ dom }) => {
+    const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false, ads: false, adsNeeded: 5, referralBlock: 3 } });
+    const items = all(screen.el, 'sh-mi');
+    const field = all(screen.el, 'sh-mid__callsign')[0];
+    field.focus();
+    assert.equal(dom.document.activeElement, field);
+    items[1].fire('pointerenter');
+    assert.equal(dom.document.activeElement, field, 'the typing goes on in the field');
+    assert.equal(items[1].classList.contains('is-sel'), true, 'but the marker and caption follow the pointer');
+    assert.equal(all(screen.el, 'sh-menu__caption')[0].textContent, items[1].dataset.caption);
+    items[0].focus();
+    items[2].fire('pointerenter');
+    assert.equal(dom.document.activeElement, items[2], 'from a button the focus still follows');
+  });
+});
+
+test('fix: closing the reset confirmation returns the focus to Reset to defaults', opts, async () => {
+  await withDom(async ({ dom }) => {
+    const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+    const rows = await realRows();
+    const panel = createControlsPanel({ events: createEventBus(), input: { getBindings: () => rows, setBinding: () => [], isBindableCode: () => true, keyLabel: (c) => c, clearBinding() {}, resetBindings() {} } }, { closePanel() {} });
+    panel.show();
+    const confirm = all(panel.el, 'sh-keys__confirm')[0];
+    const reset = all(panel.el, 'bl-btn--ghost').find((b) => /Reset to defaults/.test(dom.textOf(b)));
+    reset.fire('click');
+    all(confirm, 'bl-btn--ghost')[0].fire('click');
+    assert.equal(dom.document.activeElement, reset, 'after Cancel');
+    reset.fire('click');
+    all(confirm, 'bl-btn--primary')[0].fire('click');
+    assert.equal(dom.document.activeElement, reset, 'after Reset');
+    panel.dispose();
+  });
+});
+
+test('fix: a held unlock reads HELD, not NEW', opts, async () => {
+  const { unlockTile } = await import('../client/src/ui/shell/progressKit.js');
+  await withDom(async () => {
+    const tile = unlockTile({ status: true });
+    tile.update(UNLOCK_BY_ID.olive, 'held', { google: 'g' });
+    assert.equal(all(tile.el, 'sh-utile__note')[0].textContent, 'Held');
+  });
+});
+
+test('fix: at phone width the settings footer stacks and the menu chip lines sit left with the chip', () => {
+  const panels = css('client/src/ui/shell/panels.css');
+  assert.match(panels, /@media \(max-width: 700px\)[\s\S]*\.sh-settings__reset\s*\{[^}]*flex-direction:\s*column/);
+  const menu = css('client/src/ui/shell/menu.css');
+  assert.match(menu, /@media \(max-width: 700px\)[\s\S]*\.sh-mid__foot\s*\{[^}]*align-items:\s*flex-start/);
+  assert.match(menu, /@media \(max-width: 700px\)[\s\S]*\.sh-mid__access\s*\{[^}]*text-align:\s*left/);
 });

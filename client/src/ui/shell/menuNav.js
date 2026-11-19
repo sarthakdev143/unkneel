@@ -41,6 +41,9 @@ export function createSelection(items, onSelect) {
     el.addEventListener('pointerenter', () => {
       if (el.disabled) return;
       select(el);
+      // Someone typing in a field keeps the focus: only the marker and the caption follow the pointer.
+      const active = typeof document !== 'undefined' ? document.activeElement : null;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) return;
       try {
         el.focus({ preventScroll: true });
       } catch {
