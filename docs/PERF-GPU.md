@@ -183,13 +183,22 @@ after review):
 - **Hysteresis on the way up.** Probes are kept only at or under 16.9 ms, clearly under the 17 ms
   that steps down; a kept probe is a success once it has held 15 s, and one undone, or followed by
   a step down before then, failed: the back-off doubles and its ratio becomes a ceiling that no
-  probe reaches for 5 minutes where the frames were only just over budget (doubling each time the
-  same knee is found again). No probe while over budget (more pixels can only cost more) unless a
-  step down just bought nothing there, and that block holds only while the load stays within 10% of
-  where it was proven. On a 60 Hz model with 17-20 ms of work at full scale: 0-2 scale changes in
-  5 minutes and 5 in 30 (the first version of this branch: 43-47 in 5 minutes). Under a 40 Hz cap
-  with a fight swinging the load 25%, the ratio no longer creeps up while stuck (sat at 0.69 at
-  most, was 0.76; in the browser from medium: held 0.64, was 0.64 -> 0.81 with frames 26 -> 46 ms).
+  probe reaches for 12 s, doubling while failures repeat near it, and for 5 minutes or more where a
+  steady load (no heavy frame for a minute) is only just over budget. The last step to full scale is
+  always tried (a preset climb needs full scale), and a clearly lighter load clears any ceiling. An
+  undone probe's frames are not counted against the ratio it returns to. No probe while over budget
+  (more pixels can only cost more) unless a step down just bought nothing there, and that block holds
+  only while the load stays within 10% of where it was proven.
+- **What that gives (60 Hz models in the tests):**
+  - **The knee:** with 17-20 ms of work at full scale, 0-2 scale changes in 5 minutes and 5 in 30.
+    The first version of this branch made 43-47 in 5 minutes.
+  - **Strictly double-buffered vsync at the knee:** 11 changes in 5 minutes (main: 68).
+  - **After a fight** (21-35 ms of work for 40 s, then 12 ms): back at full scale in 27-75 s on a
+    pipelined display (before the re-review: 230-355 s or never), and 0-70 s on the other models.
+  - **From 0.975-0.99:** 9 s.
+  - **Under a 40 Hz cap with a fight swinging the load 25%:** the ratio no longer creeps up while
+    stuck. It sat at 0.69 at most (was 0.76). In the browser from medium it held 0.64 (was
+    0.64 -> 0.81, with frames going from 26 to 46 ms).
 - **Preset ladder.** When the scale cannot help (at its floor, or a step down bought nothing) the
   preset steps down after 3 s, also as an experiment judged at one scale: the new preset starts at
   the scale the old one had and the governor holds it while the step is judged; kept only if frames
