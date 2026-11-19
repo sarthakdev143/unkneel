@@ -45,12 +45,17 @@ export function leanOffset(out, yaw, lean) {
 }
 /**
  * The camera roll of a lean, in radians, in the rig's convention (positive raises the right side):
- * a right lean rolls negative, −LEAN_ROLL_DEG at full.
+ * a right lean rolls negative, −LEAN_ROLL_DEG at full. It follows half the linear blend and half
+ * leanAmount: the eased offset barely moves on the first ticks (2% after one), and the roll is what
+ * the eye reads as a lean, so the head tilts from the first tick (6%) and the lean answers its key;
+ * symmetric, so it is as quick out of a lean as into it. Visual only: no hit test reads it.
  * @param {number} lean
  */
 export function leanRoll(lean) {
   const a = leanAmount(lean);
-  return a === 0 ? 0 : -LEAN_ROLL * a;
+  if (a === 0) return 0;
+  const t = lean < 0 ? (-lean < 1 ? -lean : 1) : lean < 1 ? lean : 1;
+  return -LEAN_ROLL * (0.5 * (a < 0 ? -t : t) + 0.5 * a);
 }
 
 /** Eye height above the feet for a crouch fraction (0 standing .. 1 crouched). */

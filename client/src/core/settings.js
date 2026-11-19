@@ -18,10 +18,12 @@ const SAVE_DELAY_MS = 250;
 /**
  * Version of the stored record (`_v`). Version 2 moved the default FOV from 90 to 103: a stored
  * fov that is still exactly the old default was never chosen by the player, so it follows.
+ * Version 3 moved the default scope surround from 0.55 to SCOPE_SURROUND.def (0.8) the same way.
  */
-export const SETTINGS_VERSION = 2;
+export const SETTINGS_VERSION = 3;
 export const DEFAULT_FOV = 103;
 const OLD_DEFAULT_FOV = 90;
+const OLD_DEFAULT_SCOPE_SURROUND = 0.55;
 /** `reset()` never touches these: they are identity, not preferences. */
 const KEEP_ON_RESET = new Set(['callsign', 'loadout']);
 
@@ -119,6 +121,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   // migrations of records written by older builds
   const storedVersion = stored && typeof stored === 'object' && Number.isInteger(stored._v) ? stored._v : 1;
   if (storedVersion < 2 && values.fov === OLD_DEFAULT_FOV) values.fov = DEFAULT_FOV;
+  if (storedVersion < 3 && values.scopeSurround === OLD_DEFAULT_SCOPE_SURROUND) values.scopeSurround = SCOPE_SURROUND.def;
 
   /** Session-only values from the URL; an explicit set() of the same key ends the override. */
   const overrides = {};

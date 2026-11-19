@@ -9,7 +9,7 @@ import {
   shotSeed, computeSpread, spreadDirection, damageAtDistance, zoneMultiplier, computeDamage, penetrationCost, penetrationDamageMul,
   recoilKick, verticalFov, zoomedFov, adsFov, nextZoomStep, zoomSensitivityScale, throwVelocity, throwOrigin, explosionDamage, flashEffect, smokeRadiusAt, moveSpeed, fallDamage,
 } from '../shared/ballistics.js';
-import { scopeOverlayAmount, scopeZoomActive } from '../shared/scope.js';
+import { scopeOverlayAmount, scopeZoomActive, SCOPE_IN_FROM } from '../shared/scope.js';
 import { ZONE, MOVE, HEALTH_MAX, PEN_MIN_DAMAGE_MUL, DT, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
 import { SURFACES } from '../shared/materials.js';
 import { PROPS } from '../shared/props.js';
@@ -235,12 +235,15 @@ test('fov helpers', () => {
     [L, 7, 1, 8], [L, 7, -1, 4],
   ];
   for (const [def, zoom, dir, want] of steps) assert.equal(nextZoomStep(def, zoom, dir), want, `${def.id} from ${zoom} by ${dir}`);
-  assert.equal(scopeOverlayAmount(L, 0.85), 0);
+  // The scope picture rises over the last 30% of the aim: up before the scope's dark eyepiece fills the screen.
+  assert.equal(SCOPE_IN_FROM, 0.7);
+  assert.equal(scopeOverlayAmount(L, 0.7), 0);
+  assert.ok(Math.abs(scopeOverlayAmount(L, 0.85) - 0.5) < 1e-9, 'half up half way through the last 30%');
   assert.equal(scopeOverlayAmount(L, 1), 1);
   assert.equal(scopeOverlayAmount(WEAPONS.warden, 1), 0);
   assert.equal(scopeOverlayAmount(undefined, 1), 0);
-  assert.equal(scopeZoomActive(L, 0.86), true);
-  assert.equal(scopeZoomActive(L, 0.85), false);
+  assert.equal(scopeZoomActive(L, 0.71), true);
+  assert.equal(scopeZoomActive(L, 0.7), false);
   assert.equal(scopeZoomActive(WEAPONS.warden, 1), false);
   assert.equal(scopeZoomActive(null, 1), false);
 });
