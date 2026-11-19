@@ -347,7 +347,11 @@ export function createMenuScreen(ctx, shell) {
   const cardItems = [quick, create, joinItem, practice, loadout];
   const topItems = [settingsBtn, controlsBtn, profileBtn];
   // One selection (B2): the pointer and the focus move the same ring and caption.
+  // The card Down from the top bar comes back to: the last one selected (the top bar's own
+  // buttons take the selection while they have the focus).
+  let lastCard = quick;
   const selection = createSelection([...cardItems, ...topItems], (el) => {
+    if (cardItems.includes(el)) lastCard = el;
     setClass(joinCard, 'is-sel', el === joinItem);
     setClass(chip, 'is-sel', el === profileBtn);
     showCaption(el);
@@ -558,11 +562,18 @@ export function createMenuScreen(ctx, shell) {
     if (view.support && supportLink.getAttribute('href') !== config.support) supportLink.setAttribute('href', config.support);
   }
 
+  // The top bar is one Left / Right row: Settings, Controls, then the chip's Profile and whatever
+  // the identity column shows (keys.js steps past the callsign field, whose caret owns the arrows).
+  const topBar = h('header.sh-menu__top.sh-block', { style: '--sh-i: 0', data: { nav: 'h' } }, [
+    wordmark(),
+    h('nav.sh-menu__utils', { 'aria-label': 'Options', data: { nav: 'h' } }, [settingsBtn, controlsBtn]),
+    identity,
+  ]);
   // The cards come first in the document, so Tab starts at PLAY; the grid puts the top bar on top.
   const el = h('div.sh-screen.sh-menu', null, [
     backdrop,
     h('main.sh-menu__main.sh-block', { style: '--sh-i: 2' }, [cards]),
-    h('header.sh-menu__top.sh-block', { style: '--sh-i: 0' }, [wordmark(), h('nav.sh-menu__utils', { 'aria-label': 'Options', data: { nav: 'h' } }, [settingsBtn, controlsBtn]), identity]),
+    topBar,
     side,
     track,
     h('footer.sh-menu__foot.sh-block', { style: '--sh-i: 4' }, [
@@ -574,23 +585,20 @@ export function createMenuScreen(ctx, shell) {
   selection.select(quick);
 
   // Up and Down move between the card row and the top bar (keys.js walks each row with Left /
-  // Right); a gamepad's d-pad arrives as the same keys.
+  // Right); a gamepad's d-pad arrives as the same keys. Capture phase: the callsign and code fields
+  // keep their keys from bubbling (CONTRACT 10.4), and a pad must still be able to leave them.
   el.addEventListener('keydown', (e) => {
-    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
     const target = e.target;
-    const inCards = !!target && (cards.contains(target) || target === code);
-    const inTop = !!target && (target === callsign || topItems.includes(target));
+    if (!target) return;
     let next = null;
-    if (inCards && e.key === 'ArrowUp') next = settingsBtn;
-    else if (inTop && e.key === 'ArrowDown') {
-      const current = selection.current();
-      next = cardItems.includes(current) && !current.disabled ? current : cardItems.find((c) => !c.disabled) || null;
-    }
+    if (cards.contains(target) && e.key === 'ArrowUp') next = settingsBtn;
+    else if (topBar.contains(target) && e.key === 'ArrowDown') next = !lastCard.disabled ? lastCard : cardItems.find((c) => !c.disabled) || null;
     if (!next) return;
     e.preventDefault();
     e.stopPropagation();
     focusEl(next);
-  });
+  }, true);
 
   const offs = [
     ctx.events.on(EV.NET_STATUS, (p) => {
@@ -683,6 +691,13 @@ export function createMenuScreen(ctx, shell) {
     },
     hide() {
       menuShown = false;
+    },
+    /** Esc (a pad's B) in the code field closes it and gives the selection back to its card. */
+    onEscape() {
+      if (document.activeElement !== code) return false;
+      toggleJoin(false);
+      focusEl(joinItem);
+      return true;
     },
     update() {
       syncEnabled(false);

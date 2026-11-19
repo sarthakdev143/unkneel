@@ -49,7 +49,9 @@ test('fonts: Saira Semi Condensed 400 to 700 (latin) is self-hosted beside Barlo
 test('fonts: the entry and the viewer wait for the display faces the first screen opens with', () => {
   for (const file of ['client/src/main.js', 'client/dev/viewer.js']) {
     const src = read(file);
-    for (const w of [600, 700]) assert.ok(src.includes(`'${w} 16px "Saira Semi Condensed"'`), `${file} awaits Saira ${w}`);
+    // 400 and 500 too: the cards' subtitles, the chip's meta line and the challenge names are in
+    // them, and a swap from Barlow Condensed would show over the tunnel.
+    for (const w of [400, 500, 600, 700]) assert.ok(src.includes(`'${w} 16px "Saira Semi Condensed"'`), `${file} awaits Saira ${w}`);
     assert.ok(src.includes(`'600 16px "Barlow"'`), `${file} still awaits Barlow`);
   }
 });

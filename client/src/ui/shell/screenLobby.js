@@ -66,8 +66,11 @@ export function createLobbyScreen(ctx, shell) {
   const doorBtn = (label, iconName, panel) => h('button.sh-lobby__door', { type: 'button', title: label, 'aria-label': label, data: { sound: 'click' }, onclick: () => shell.openPanel(panel) }, [icon(iconName)]);
   const code = h('span.sh-lobby__code.sh-num', { 'aria-label': 'Room code' });
   const copyLabel = h('span', { text: 'Copy invite link' });
-  const copyBtn = h('button.sh-lobby__copy', { type: 'button', data: { sound: 'confirm' }, onclick: copyInvite }, [icon('link'), copyLabel]);
-  const head = h('header.sh-lobby__head.sh-block', { style: '--sh-i: 0' }, [
+  // The room opens on the invite link (the first arrow press or Tab lands there, as before the
+  // redesign), never on Leave room, which comes first in the document; the header is one Left /
+  // Right row, so Leave stays reachable by the d-pad.
+  const copyBtn = h('button.sh-lobby__copy', { type: 'button', data: { sound: 'confirm', navFirst: '' }, onclick: copyInvite }, [icon('link'), copyLabel]);
+  const head = h('header.sh-lobby__head.sh-block', { style: '--sh-i: 0', data: { nav: 'h' } }, [
     leave,
     title,
     hostChip,

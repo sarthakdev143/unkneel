@@ -9,7 +9,7 @@ import { createApp } from './app.js';
 
 /**
  * The faces of CONTRACT 10.3 the first frames use: the six canvas text may rasterise with (every
- * init may), and the two display weights the menu opens with, so it never flashes a fallback face.
+ * init may), and the four display weights the menu opens with, so it never flashes a fallback face.
  */
 const FONT_FACES = [
   '400 16px "Barlow"',
@@ -18,6 +18,8 @@ const FONT_FACES = [
   '500 16px "Barlow Condensed"',
   '600 16px "Barlow Condensed"',
   '700 16px "Barlow Condensed"',
+  '400 16px "Saira Semi Condensed"',
+  '500 16px "Saira Semi Condensed"',
   '600 16px "Saira Semi Condensed"',
   '700 16px "Saira Semi Condensed"',
 ];
