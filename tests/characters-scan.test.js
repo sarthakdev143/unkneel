@@ -12,7 +12,7 @@ import { QUALITY } from '../client/src/render/quality.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
 import { createScanMaterial, desertShift, DESERT } from '../client/src/models/character/scanMaterial.js';
 import { soldierGeometry } from '../client/src/models/character/soldierMesh.js';
-import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
+import { createKitMaterials, KIT_RIM_GLSL, KIT_LIFT_GLSL, ENEMY_GLOW, enemyGlow } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { B, BONE_COUNT, BONE_NAMES, BIND } from '../client/src/models/character/rig.js';
 import { PFLAG, TEAM, TEAM_KIT } from '../shared/constants.js';
@@ -146,8 +146,9 @@ test('with the scan loaded a soldier wears it: its mesh and skeleton, LOD and te
     s.setTeam(2);
     assert.equal(s.material.userData.kitTeam.value, 1, 'bravo: shifted to desert tan');
     assert.equal(s.mesh.geometry, scan.geometries[1], 'a team change keeps the mesh');
-    s.setHighlight(1, 0.2, 0.1, 0.8);
+    s.setHighlight(1, 0.2, 0.1, 0.8, 0.6);
     assert.deepEqual(s.material.userData.kitRim.value.toArray(), [1, 0.2, 0.1, 0.8]);
+    assert.equal(s.material.userData.kitRimFar.value, 0.6, 'the distance shape of the glow');
     s.setFade(0.4);
     assert.equal(s.material.userData.kitFade.value, 0.4);
     // The procedural animator drives it like the built-in soldier.
@@ -427,7 +428,7 @@ test("team BRAVO's desert tint: the print's coloured greens turn tan; greys (met
   }
   // The shader carries the same numbers.
   const mat = createScanMaterial({ color: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() }, 2);
-  const shader = { uniforms: {}, fragmentShader: '#include <common>\n#include <map_fragment>\n#include <emissivemap_fragment>' };
+  const shader = { uniforms: {}, fragmentShader: '#include <common>\n#include <map_fragment>\n#include <emissivemap_fragment>\n#include <opaque_fragment>' };
   mat.onBeforeCompile(shader);
   const f = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
   const mask = `float kMask = smoothstep( 0.0, ${f(DESERT.leadRamp)}, kGreen ) * max( smoothstep( ${f(DESERT.sat[0])}, ${f(DESERT.sat[1])}, kSat ), smoothstep( ${f(DESERT.bright[0])}, ${f(DESERT.bright[1])}, kL ) );`;
@@ -448,4 +449,41 @@ test("the first-person sleeves wear the third person's uniform: BRAVO's kit fabr
   const hex = (c) => c.getHexString();
   for (const k of ['r', 'g', 'b']) assert.ok(Math.abs(got[k] - want[k]) < 0.004, `BRAVO fabric #${hex(got)}, the desert shift of ALPHA's is #${hex(want)}`);
   assert.ok(got.r > got.g && got.g > got.b, `BRAVO fabric #${hex(got)} is a tan`);
+});
+
+test('enemy highlight: one glow on both soldiers, wider and fuller far away, with the body lifted out of the shade', () => {
+  // The JS mirror of the shader's numbers.
+  const near = enemyGlow(1, 0.5, 0);
+  const far = enemyGlow(1, 0.5, 1);
+  assert.ok(far.rim >= 4 * near.rim, `facing the camera, the far fill (${far.rim}) is several times the near one (${near.rim})`);
+  assert.ok(enemyGlow(0.5, 0.5, 1).rim > 2 * enemyGlow(0.5, 0.5, 0).rim, 'the edge widens with distance');
+  assert.equal(enemyGlow(0.2, 0, 1).rim, 0, 'strength 0: no glow');
+  assert.equal(enemyGlow(0.2, 0, 1).lift, 0, 'strength 0: no lift');
+  assert.ok(near.lift > 0 && Math.abs(enemyGlow(1, 1, 0).lift - 2 * near.lift) < 1e-12, 'the lift scales with the strength');
+  // The lift is for bodies in shade: a sunlit enemy keeps the darkness it reads by against a bright wall.
+  assert.equal(enemyGlow(1, 0.5, 0, ENEMY_GLOW.shade).lift, 0, 'lit at the shade limit: no lift');
+  assert.ok(enemyGlow(1, 0.5, 0, ENEMY_GLOW.shade / 2).lift < near.lift / 1.5, 'half lit: less lift');
+  const f = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
+  const pieces = [`mix( ${f(ENEMY_GLOW.edgePow[0])}, ${f(ENEMY_GLOW.edgePow[1])}, kitRimFar )`, `mix( ${f(ENEMY_GLOW.fill[0])}, ${f(ENEMY_GLOW.fill[1])}, kitRimFar )`];
+  for (const piece of pieces) assert.ok(KIT_RIM_GLSL.includes(piece), `the glow has ${piece}`);
+  const lift = `outgoingLight += diffuseColor.rgb * ( kitRim.a * ${f(ENEMY_GLOW.lift)} * ( 1.0 - smoothstep( 0.0, ${f(ENEMY_GLOW.shade)}, kitLit ) ) );`;
+  assert.ok(KIT_LIFT_GLSL.includes(lift), `the lift is ${lift}`);
+  // Both materials declare and bind the distance uniform, per soldier.
+  const lib = THREE.ShaderLib.physical;
+  const scan = createScanMaterial({ color: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() }, 0);
+  const kits = createKitMaterials(null);
+  const kit = kits.create();
+  for (const mat of [scan, kit]) {
+    const shader = { uniforms: { ...lib.uniforms }, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
+    mat.onBeforeCompile(shader);
+    assert.ok(shader.fragmentShader.includes('uniform float kitRimFar;'), `${mat.name}: declares kitRimFar`);
+    assert.ok(shader.fragmentShader.includes(KIT_RIM_GLSL), `${mat.name}: runs the glow`);
+    const fs = shader.fragmentShader;
+    assert.ok(fs.indexOf(KIT_LIFT_GLSL) > fs.indexOf('vec3 outgoingLight') && fs.indexOf(KIT_LIFT_GLSL) < fs.indexOf('#include <opaque_fragment>'), `${mat.name}: lifts the lit colour, before it is written`);
+    assert.equal(shader.uniforms.kitRimFar, mat.userData.kitRimFar, `${mat.name}: bound to its own value`);
+    assert.equal(mat.userData.kitRimFar.value, 0);
+  }
+  assert.notEqual(kit.userData.kitRimFar, kits.create().userData.kitRimFar, 'each soldier has its own');
+  scan.dispose();
+  kits.dispose();
 });

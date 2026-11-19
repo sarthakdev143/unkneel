@@ -1,15 +1,17 @@
 // The scan soldier's material: the baked colour, normal and roughness/metal atlas on the standard
 // shader, plus what the procedural soldier's material does for gameplay (kitMaterial.js): the
-// screen-space dissolve of corpses (kitFade) and the enemy edge glow (kitRim). kitTeam = 1 turns the
-// woodland print desert tan for Bravo (DESERT): only real colours where green leads, never a grey
-// (metal, grey straps and webbing, soles) nor the red-led skin.
+// screen-space dissolve of corpses (kitFade) and the enemy highlight (kitRim, kitRimFar: the edge
+// glow and the lift out of the shade). kitTeam = 1 turns the woodland print desert tan for Bravo
+// (DESERT): only real colours where green leads, never a grey (metal, grey straps and webbing,
+// soles) nor the red-led skin.
 
 import * as THREE from 'three';
-import { KIT_RIM_GLSL } from './kitMaterial.js';
+import { KIT_RIM_GLSL, KIT_LIFT_GLSL, ANCHOR_LIFT } from './kitMaterial.js';
 
 const FRAG_PARS = /* glsl */ `
 uniform float kitFade;
 uniform vec4 kitRim;
+uniform float kitRimFar;
 uniform float kitTeam;
 `;
 
@@ -71,16 +73,18 @@ const ANCHOR_EMISSIVE = '#include <emissivemap_fragment>';
 
 function patch(shader, material) {
   const fs = shader.fragmentShader;
-  if (!fs.includes(ANCHOR_PARS) || !fs.includes(ANCHOR_MAP) || !fs.includes(ANCHOR_EMISSIVE)) {
+  if (!fs.includes(ANCHOR_PARS) || !fs.includes(ANCHOR_MAP) || !fs.includes(ANCHOR_EMISSIVE) || !fs.includes(ANCHOR_LIFT)) {
     throw new Error('characters: the standard shader no longer has the chunks the scan material extends');
   }
   shader.uniforms.kitFade = material.userData.kitFade;
   shader.uniforms.kitRim = material.userData.kitRim;
+  shader.uniforms.kitRimFar = material.userData.kitRimFar;
   shader.uniforms.kitTeam = material.userData.kitTeam;
   shader.fragmentShader = fs
     .replace(ANCHOR_PARS, `${ANCHOR_PARS}\n${FRAG_PARS}`)
     .replace(ANCHOR_MAP, `${FRAG_FADE}\n${ANCHOR_MAP}\n${FRAG_TEAM}`)
-    .replace(ANCHOR_EMISSIVE, `${ANCHOR_EMISSIVE}\n${KIT_RIM_GLSL}`);
+    .replace(ANCHOR_EMISSIVE, `${ANCHOR_EMISSIVE}\n${KIT_RIM_GLSL}`)
+    .replace(ANCHOR_LIFT, `${KIT_LIFT_GLSL}\n${ANCHOR_LIFT}`);
 }
 
 /**
@@ -95,6 +99,7 @@ export function createScanMaterial(textures, team) {
   mat.userData = {
     kitFade: { value: 1 },
     kitRim: { value: new THREE.Vector4(0, 0, 0, 0) },
+    kitRimFar: { value: 0 },
     kitTeam: { value: team === 2 ? 1 : 0 },
     scan: true,
   };

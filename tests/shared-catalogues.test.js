@@ -190,6 +190,20 @@ test('lean helpers: eased amount, eye offset along the right vector, roll; the e
   nearV(getEyePos({ x: 0, y: 0, z: 0 }, { x: 1, y: 2, z: 3, crouchT: 0, yaw: 0, lean: 1 }), 1.38, 3.58, 3, 'leaned eye');
 });
 
+test('lean roll: the camera tilts from the first tick, the eye offset keeps its ease; symmetric in and out', () => {
+  const full = (11 * Math.PI) / 180;
+  const share = (lean) => -leanRoll(lean) / full;
+  // One tick of a blend from the centre (LEAN_IN_TIME is 9.6 ticks): the quadratic ease alone moved 2%.
+  const tick = 1 / 9.6;
+  assert.ok(share(tick) >= 0.06, `the roll answers the key on its first tick: ${share(tick).toFixed(3)}`);
+  assert.ok(share(tick) > 2.5 * leanAmount(tick), 'faster than the eye offset at the start');
+  assert.ok(Math.abs(share(0.5) - 0.5) < 1e-12, 'half way at half the blend');
+  for (const t of [0.1, 0.25, 0.4]) assert.ok(Math.abs(share(t) + share(1 - t) - 1) < 1e-12, `as quick out of a lean as into it (${t})`);
+  for (let t = 0.05; t <= 1; t += 0.05) assert.ok(share(t) > share(t - 0.05), 'it only grows with the lean');
+  assert.equal(leanRoll(1), -full);
+  assert.equal(leanRoll(-0.3), -leanRoll(0.3));
+});
+
 test('pose helpers', () => {
   assert.equal(eyeHeight(0), MOVE.EYE_STAND);
   assert.equal(eyeHeight(1), MOVE.EYE_CROUCH);

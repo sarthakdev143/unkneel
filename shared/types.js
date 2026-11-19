@@ -1018,7 +1018,7 @@
  * @property {number} crosshairOpacity  0.1..1 in steps of 0.05, default 1
  * @property {boolean} crosshairDynamic  the gap grows with movement and fire, default true
  * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
- * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.55
+ * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.8
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */

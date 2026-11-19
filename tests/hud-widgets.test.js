@@ -19,6 +19,7 @@ import { crosshairRingRadius, crosshairMarkPath } from '../shared/crosshair.js';
 import { createMockGame } from '../client/dev/mockGame.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { LEAN_LOCKED_MS } from '../client/src/ui/hud/hints.js';
+import { SCOPE_SURROUND } from '../shared/scope.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -1083,7 +1084,7 @@ test('scope: leaning rolls the reticle with the lens picture; a steady lean writ
 test('scope: the surround veil follows its setting', opts, () => {
   const h = harness();
   const scope = h.el('hud-scope');
-  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.55', 'the default when the setting is unset');
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), String(SCOPE_SURROUND.def), 'the default when the setting is unset');
   h.values.scopeSurround = 0.3;
   h.emit(EV.SETTINGS_CHANGED, { key: 'scopeSurround', value: 0.3, prev: 0.55 });
   assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.3');
@@ -1092,7 +1093,7 @@ test('scope: the surround veil follows its setting', opts, () => {
   assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.8', 'clamped to the setting range');
   h.values.scopeSurround = null;
   h.emit(EV.SETTINGS_CHANGED, { key: 'scopeSurround', value: null, prev: 2 });
-  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.55', 'null falls back to the default, like undefined');
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), String(SCOPE_SURROUND.def), 'null falls back to the default, like undefined');
   h.ok();
 });
 

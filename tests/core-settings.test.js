@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createSettings, SETTINGS_KEY, LEGACY_SETTINGS_KEY, SETTING_KEYS, SETTINGS_VERSION, DEFAULT_FOV } from '../client/src/core/settings.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
+import { SCOPE_SURROUND } from '../shared/scope.js';
 
 function memoryStorage(initial) {
   const map = new Map(initial ? [[SETTINGS_KEY, JSON.stringify(initial)]] : []);
@@ -58,7 +59,7 @@ test('crosshair and scope settings: defaults and cleaning', () => {
   const want = {
     crosshairStyle: 'auto', crosshairColor: 'white', crosshairSize: 9, crosshairThickness: 2, crosshairGap: 3,
     crosshairOutline: true, crosshairOutlineOpacity: 0.7, crosshairDot: false, crosshairDotSize: 2,
-    crosshairOpacity: 1, crosshairDynamic: true, crosshairHitColor: 'white', scopeSurround: 0.55,
+    crosshairOpacity: 1, crosshairDynamic: true, crosshairHitColor: 'white', scopeSurround: 0.8,
   };
   for (const [key, def] of Object.entries(want)) assert.equal(settings.get(key), def, key);
   settings.set('crosshairColor', '#FF0000');
@@ -96,6 +97,16 @@ test('set clamps and validates, and emits only real changes', () => {
   settings.set('fov', 110);
   assert.deepEqual(changes.map((c) => c.key), ['fov', 'sensitivity', 'sensitivity', 'callsign', 'callsign', 'loadout']);
   assert.deepEqual(changes[0], { key: 'fov', value: 110, prev: 103 });
+});
+
+test('migration: a scope surround still on the old default of 0.55 moves to the new, darker default; a chosen one stays', () => {
+  assert.equal(SCOPE_SURROUND.def, 0.8, 'the darkest the slider offers: the unzoomed world around the lens recedes');
+  assert.equal(make({}).settings.get('scopeSurround'), SCOPE_SURROUND.def);
+  assert.equal(make({ stored: { scopeSurround: 0.55, _v: 2 } }).settings.get('scopeSurround'), SCOPE_SURROUND.def, 'a version 2 record on the old default');
+  assert.equal(make({ stored: { scopeSurround: 0.55 } }).settings.get('scopeSurround'), SCOPE_SURROUND.def, 'a version 1 record on the old default');
+  assert.equal(make({ stored: { scopeSurround: 0.3, _v: 2 } }).settings.get('scopeSurround'), 0.3, 'a value the player picked');
+  assert.equal(make({ stored: { scopeSurround: 0.55, _v: SETTINGS_VERSION } }).settings.get('scopeSurround'), 0.55, 'a new record where 0.55 was chosen on purpose');
+  assert.equal(SETTINGS_VERSION, 3);
 });
 
 test('migration: a stored FOV still on the old default of 90 moves to the new default, a chosen one stays', () => {
