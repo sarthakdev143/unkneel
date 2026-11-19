@@ -12,6 +12,7 @@ const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
 /** The loop of each plate that has one (paths under client/public). */
 export const PLATE_LOOPS = Object.freeze({
   'art/menu.webp': 'art/loops/menu.mp4',
+  'art/lobby.webp': 'art/loops/lobby.mp4',
   'art/victory.webp': 'art/loops/victory.mp4',
   'art/defeat.webp': 'art/loops/defeat.mp4',
 });

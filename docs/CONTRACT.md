@@ -5033,13 +5033,13 @@ Root screens (exactly one, chosen by `APP_STATE`), mounted in `#layer-shell`:
 
 Key art: one in-engine still per map, `client/public/keyart/<mapId>.webp` (1600 x 900, at most
 160 KB; `shell/keyart.js`, checked by tests/uishell-model for every `MAP_IDS` entry). It is behind
-the loading screen and the lobby, drifting slowly (nothing above it blurs it), and the lobby's map
+the loading screen (the lobby shows it as the map row's thumbnail), drifting slowly (nothing above it blurs it), and the lobby's map
 picker shows the same stills as thumbnails. It loads on its own and fades in; a screen without it
 keeps its flat background. The lobby's shade falls off deeply from the right edge so the roster
 rows read over the plate's bright smoke; the post-match scrim does the same for the unlock and
 challenge rows.
 
-Living plates (`shell/livingPlate.js`): the menu plate and the victory and defeat plates have a
+Living plates (`shell/livingPlate.js`): the menu and lobby plates and the victory and defeat plates have a
 seamless 10 s video loop (`PLATE_LOOPS`: `client/public/art/loops/<name>.mp4`, H.264, faststart, at
 most `LOOP_MAX_BYTES` 3.5 MB each; rendered by `tools/living-plates`, where the people keep the
 still's pixels and only smoke, fog, light, embers and rain move). The still shows first. The loop

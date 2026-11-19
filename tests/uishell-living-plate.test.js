@@ -267,7 +267,7 @@ test('living plate: a new loop replaces the old; none (a draw) leaves the still'
 });
 
 test('living plate: each loop is a small H.264 MP4 under its budget', () => {
-  assert.deepEqual(Object.keys(PLATE_LOOPS).sort(), ['art/defeat.webp', 'art/menu.webp', 'art/victory.webp']);
+  assert.deepEqual(Object.keys(PLATE_LOOPS).sort(), ['art/defeat.webp', 'art/lobby.webp', 'art/menu.webp', 'art/victory.webp']);
   for (const loop of Object.values(PLATE_LOOPS)) {
     const file = new URL(`../client/public/${loop}`, import.meta.url);
     const size = statSync(file).size;
