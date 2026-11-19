@@ -438,20 +438,25 @@ test('governor on a 60 Hz display: a full-scale cost at the budget settles in a 
 
 test('governor: over budget at its floor in a changing fight, it does not probe its way back up', () => {
   // Pixels matter (fill-bound), the load swings ±15% over 7 s: at the floor the frames are 21-29 ms.
-  // A higher ratio only makes it worse; the preset ladder is what can help (it is stuck).
+  // A higher ratio only makes it worse; the preset ladder is what can help (it is stuck). At the floor
+  // a probe up is still tried now and then (under a frame cap it is the only way to learn that pixels
+  // are free), but each is undone or soon stepped back, and they back off.
   const g = createGovernor();
   g.reset(1);
   let t = 0;
-  const ratios = [];
+  const kept = [];
   let changes = 0;
   while (t < 300) {
     const ms = 25 * (g.ratio / 0.6) ** 2 * (1 + 0.15 * Math.sin((2 * Math.PI * t) / 7));
     if (g.update(ms / 1000)) changes += 1;
-    if (t > 30) ratios.push(g.ratio);
+    // (where the ratio sits: a probe on trial lasts 2.5 s)
+    if (t > 30 && g.trial !== 'up') kept.push(g.ratio);
     t += ms / 1000;
   }
-  assert.ok(Math.max(...ratios) <= 0.6 + 1e-9, `stays at its floor (reached ${Math.max(...ratios).toFixed(2)})`);
-  assert.ok(changes <= 6, `${changes} scale changes in five minutes`);
+  const atFloor = kept.filter((r) => r <= 0.6 + 1e-9).length / kept.length;
+  assert.ok(atFloor >= 0.95, `at its floor ${(100 * atFloor).toFixed(1)}% of the time`);
+  assert.ok(Math.max(...kept) < 0.7, `never sits higher (${Math.max(...kept).toFixed(2)})`);
+  assert.ok(changes <= 16, `${changes} scale changes in five minutes`);
   assert.equal(g.stuck, true);
 });
 
@@ -614,6 +619,25 @@ test('governor: a kept probe followed by a step down within 5 s failed: its rati
     waited += 0.014;
   }
   assert.ok(waited >= 11, `next probe after ${waited.toFixed(1)} s`);
+});
+
+test('governor: driven to its floor by a fight, under a frame cap that never reads on time, it climbs back when pixels are free', () => {
+  // A 40 Hz cap (25 ms whatever the work under it): a fill-bound fight drives the scale to its floor;
+  // after it the work is 10 ms at full scale, so every ratio reads 25 ms. At the floor no step down
+  // can show that pixels are free: a probe up has to.
+  const g = createGovernor();
+  g.reset(1);
+  run(g, 12, (r) => Math.max(25, 60 * r * r));
+  assert.ok(g.atFloor, `the fight drove it to its floor (${g.ratio.toFixed(2)})`);
+  run(g, 120, (r) => Math.max(25, 10 * r * r));
+  assert.equal(g.ratio, 1, `back at full scale within two minutes (${g.ratio.toFixed(2)})`);
+  // The same after a preset step taken at the floor (restart keeps the scale, clears what the old
+  // preset's steps proved): the browser case, auto from medium under headless Chrome's 40 Hz pacing.
+  const p = createGovernor();
+  p.reset(1);
+  p.restart(1, 0.6);
+  run(p, 120, (r) => Math.max(25, 10 * r * r));
+  assert.equal(p.ratio, 1, `from a preset step at the floor: back at full scale within two minutes (${p.ratio.toFixed(2)})`);
 });
 
 test('governor: after a fight it climbs back to full resolution even when the display never reads under 12 ms', () => {

@@ -4382,7 +4382,8 @@ with each further undone step up to 30 minutes and back to 90 s once a step help
 frame cap slower than 60 Hz never gets faster: five tries in half an hour, not twenty). A block
 holds only while the frames stay within 10% of where it was proven; a clearly heavier load lifts it,
 so a step down can help again. Up by 10% probes (none while over budget, where more pixels can only
-cost more, unless a block says a step down just bought nothing there), kept only at or under
+cost more, unless a block says a step down just bought nothing there, or at the floor, where no step
+down can test that: under a frame cap a probe is the only way to learn that pixels are free), kept only at or under
 `PROBE_KEEP_MS` (16.9 ms: the band up to 17 ms is the hysteresis, so no step down follows a kept
 probe), or when the frames were over budget before and cost no more (the limit is elsewhere: no
 lower ratio is tried either). A kept probe is a success once it has held 15 s; one undone, or
@@ -4394,8 +4395,8 @@ gain under 3%, except the last step to full scale, which a preset climb needs). 
 12 s and twice as long each time a failure repeats near it (from 10% below it upward; a lower ratio
 holding does not reset that), up to an hour; at least 300 s where a steady load is only just over
 budget there (no heavy frame, over 18 ms smoothed, for 60 s: a load at the knee, not the tail of a
-fight; a kept step down from such a load sets one too). A load 20% lighter at an unchanged ratio
-clears any ceiling. 5% up after 5 s under 12 ms. On a 60 Hz display a full-scale cost of 17 to 20 ms
+fight; a kept step down from such a load sets one too). A load 20% lighter for 4 s at an unchanged
+ratio clears any ceiling (a swinging fight dips only for a moment). 5% up after 5 s under 12 ms. On a 60 Hz display a full-scale cost of 17 to 20 ms
 settles in at most two changes and stays, and after a fight (21 to 35 ms of work at full scale for
 40 s, then 12 ms) the scale is back at full within 90 s. When the scale cannot help (at
 its floor, or a step down bought nothing: `governor.stuck`) the preset ladder (`createPresetLadder`)

@@ -15,7 +15,8 @@
 //         ratio is tried for 90 s (doubling with every undone step, up to half
 //         an hour: a display slower than 60 Hz never gets faster).
 //   up    below the cap, a 10% probe every few seconds (none while over budget,
-//         unless a step down just bought nothing there), kept only if the frames
+//         unless a step down just bought nothing there, or at the floor, where no
+//         step down can test that and a probe has to), kept only if the frames
 //         stay clearly within budget (16.9 ms, under the 17 ms that steps down:
 //         the band between them is the hysteresis), or cost nothing (over budget
 //         before and after alike: the limit is elsewhere). A kept probe is a
@@ -30,7 +31,8 @@
 //         least where a steady load is only just over budget (no heavy frame for
 //         a minute: a load at the knee stays at the knee, while the tail of a
 //         fight must not hold the scale down after it ends; on a vsync display
-//         nothing else shows either). A clearly lighter load clears any ceiling.
+//         nothing else shows either). A load clearly lighter for 4 s clears any
+//         ceiling (a swinging fight dips only for a moment).
 //   free  after 5 s under 12 ms, 5% up without a trial.
 //
 // The result is the sharpest ratio that does not cost frames, held still: full
@@ -81,6 +83,8 @@ const UP_FREE = 1.02;
 const BLOCK_LIFT = 1.1;
 /** A step down this soon after a kept probe means the probe failed after all. */
 const SETTLE_SECONDS = 15;
+/** A load must stay clearly lighter this long to clear a ceiling (a swinging fight dips for a moment). */
+const LIGHTER_SECONDS = 4;
 const BLOCK_SECONDS = 90;
 /** The block after each further undone step down doubles up to this (a display slower than 60 Hz stays slower). */
 const BLOCK_MAX_SECONDS = 1800;
@@ -170,12 +174,12 @@ export function createGovernor() {
     ceiling = r;
     ceilingLeft = Math.max(ceilingLeft, kneeHold);
     // Whatever set it (a failed probe or a step down), a clearly lighter load clears it.
-    fail = { armIn: TRIAL_SECONDS, ms: 0 };
+    fail = { armIn: TRIAL_SECONDS, ms: 0, lighter: 0 };
   }
 
   /** A probe that cost frames (undone, or followed by a step down while settling). */
   function probeFailed(r, frameMs) {
-    fail = { armIn: TRIAL_SECONDS, ms: 0 };
+    fail = { armIn: TRIAL_SECONDS, ms: 0, lighter: 0 };
     probeWait = Math.min(PROBE_MAX_SECONDS, probeWait * 2);
     setCeiling(r, frameMs);
   }
@@ -317,6 +321,8 @@ export function createGovernor() {
             // Over budget before and after alike (probed only where a step down just bought nothing): the pixels are free.
             blockRatio = Math.max(blockRatio, t.to);
             blockLeft = Math.max(blockLeft, BLOCK_SECONDS);
+            // Watched like any kept probe: a step down soon after means the load moved, and it failed.
+            settle = { ratio: t.to, left: SETTLE_SECONDS };
           } else {
             // The extra pixels cost frames: back down, and wait longer before the next try.
             ratio = t.from;
@@ -342,13 +348,15 @@ export function createGovernor() {
         if (ratio !== lastRatio) {
           fail.armIn = TRIAL_SECONDS;
           fail.ms = 0;
+          fail.lighter = 0;
         } else if (fail.armIn > 0) {
           fail.armIn -= dt;
           if (fail.armIn <= 0) fail.ms = ema;
         }
       }
       lastRatio = ratio;
-      if (fail && fail.ms > 0 && ema < fail.ms * 0.8) {
+      if (fail && fail.ms > 0) fail.lighter = ema < fail.ms * 0.8 ? fail.lighter + dt : 0;
+      if (fail && fail.lighter >= LIGHTER_SECONDS) {
         fail = null;
         probeWait = PROBE_FIRST_SECONDS;
         probeIn = Math.min(probeIn, PROBE_FIRST_SECONDS);
@@ -374,8 +382,9 @@ export function createGovernor() {
       } else if (below >= UNDER_SECONDS && ratio < cap) {
         ratio = Math.min(cap, ratio * STEP_UP);
         below = 0;
-      } else if (ratio < cap && (ema <= OVER_MS || blocked())) {
-        // (Over budget, more pixels can only cost more: no probe, unless a step down just proved them free.)
+      } else if (ratio < cap && (ema <= OVER_MS || blocked() || ratio <= floor() + EPS_RATIO)) {
+        // (Over budget, more pixels can only cost more: no probe, unless a step down just proved them free,
+        // or at the floor, where no step down can test that and a probe up has to.)
         probeIn -= dt;
         if (probeIn <= 0) {
           const to = probeTarget();
