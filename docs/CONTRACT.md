@@ -3691,7 +3691,8 @@ that belongs to a touch does not count: `sourceCapabilities.firesTouchEvents`, o
 within 800 ms of a touch or pen pointer. A finger on the shell's Resume therefore stays on touch,
 and the phone does not ask for a lock it will refuse. A gamepad button, or either stick past 0.5
 on the raw axes (before the move and look deadzones), makes the gamepad the last-used device; a
-touch or a pen makes touch the last-used device. A stick inside that, including one resting at
+touch or a pen pointer anywhere on the page (a tap with no drag included) makes touch the
+last-used device when touch is enabled (7.8) and input is not blocked. A stick inside that, including one resting at
 0.15, does not take the device back. Either plays in `'game'` without a lock, so Resume does not
 ask for the lock until the mouse or a key takes over. Connecting a pad does not switch the device
 by itself. `setBlocked(true)` (an ad break) forces `'ui'` and drops held keys, look, gamepad
@@ -3699,6 +3700,13 @@ polling and touch sources — no look, no buttons, no menu click, no Escape or a
 does not pause — without changing which device was last. Buttons still held when the block ends
 stay quiet until they are released, so Start does not pause and A or the d-pad does not jump or
 throw. While blocked, the touch setters do nothing.
+
+**The device the player sees.** `input.getDevice()` is `'kbm'`, `'touch'` or `'gamepad'`: the
+last-used device, except that a touch-enabled page nobody has used yet is presumed `'touch'` (a
+key, a real mouse click or a mouse movement ends the presumption). The presumption decides only
+what is shown; it does not start play (`getMode()` stays `'ui'` until the first real touch).
+`core` writes the value to `<html data-input>` when it changes (and removes it on `dispose`), so
+the stylesheets can drop key caps and key hints while touch drives (9.12, 9.13).
 
 **Listeners.** `core/input` registers its key listeners on `window` in the **bubble** phase and
 ignores every key event that (a) has `event.defaultPrevented`, or (b) targets an `input`,
@@ -3726,10 +3734,12 @@ an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the 
   `POINTER_LOCK {locked:false}` always means "a lock that was held is gone", and no consumer has
   to remember the previous state.
 - Esc has exactly one handler per situation. Pointer locked: the browser consumes Esc and drops
-  the lock → `POINTER_LOCK {locked:false}` → the shell opens `pause`. Mode `'game'` without a
-  lock (`?autoplay`, or the last-used device is touch or a gamepad): `core` emits
-  `INPUT_ACTION {action:'pause', down:true}` → the shell opens `pause`, and that key makes
-  keyboard and mouse the last-used device again. A panel is open (mode `'ui'`): the shell's own
+  the lock → `POINTER_LOCK {locked:false}` → the shell opens `pause`. Not locked, in a match
+  (`preround` / `live`), no blocking panel and chat closed: `core` emits
+  `INPUT_ACTION {action:'pause', down:true}` → the shell opens `pause`. That holds in mode
+  `'game'` without a lock (`?autoplay`, touch or a gamepad driving) and in mode `'ui'` before the
+  first click, so a keyboard always reaches the menu; an auto-repeat (`event.repeat`) emits
+  nothing, and the key makes keyboard and mouse the last-used device again. A panel is open (mode `'ui'`): the shell's own
   key handler closes the top panel and consumes Escape. Gamepad Start opens pause or closes it
   to resume.
 - The shell opens `pause` on `POINTER_LOCK {locked:false}` only when the app state is `preround`
@@ -4052,6 +4062,7 @@ mid-range discrete GPU. Every skeleton in the tree already exposes every member 
 // ctx.input
 update(frame)
 getMode() -> 'game' | 'ui' | 'chat'                       // 7.7
+getDevice() -> 'kbm' | 'touch' | 'gamepad'                // 7.7: the device driving now; a touch page nobody has used yet is 'touch'
 getButtons() -> number                                     // BUTTON bits held now OR pressed since the previous call (press latch, below); 0 unless mode is 'game'
 consumeLook(out: {dx, dy}) -> out                          // device look counts since the last call (dy > 0 = moved down); zeros unless 'game'
 isTouchEnabled() -> boolean
@@ -5099,7 +5110,9 @@ Keys and pause (the rules of 7.7, from the shell's side):
   while a screen or panel is shown): it closes the top panel and calls `preventDefault()` +
   `stopPropagation()`, so `core` never sees that key. It ignores an Esc that arrives within
   150 ms after `pause` was opened by a `POINTER_LOCK` event (some browsers deliver the Esc that
-  released the lock as a key event too; it must not close the menu it just opened). The shell
+  released the lock as a key event too; it must not close the menu it just opened), and an
+  auto-repeated Esc (`event.repeat`, a held key) once a panel's own Esc handler has passed on
+  it: the first press opened or closed a panel, the repeat closes nothing. The shell
   does not react to `INPUT_ACTION` other than `pause` (`loadout` belongs to the HUD, which emits
   `UI_OPEN_PANEL`).
 - Text fields call `stopPropagation()` on `keydown` / `keyup` after handling Enter / Esc
@@ -5112,7 +5125,7 @@ Keys and pause (the rules of 7.7, from the shell's side):
 - The settings panel notes next to the quality control that texture and baked-light detail
   apply at the next map load (9.4), and its RESET button keeps the callsign and loadout (8.6).
 
-Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `ROOM_LEFT {reason:'kicked'}`. A join refusal (`ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`) also marks the code on the menu join row and the note on the join panel with the server's message (`joinFieldError`), beside that toast.
+Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `ROOM_LEFT {reason:'kicked'}`. Every toast goes through `notices.js`: a root screen change (a different screen, or none, for a new app state) clears the toasts already up, so a lobby notice does not follow the player into the match; a toast raised in the same turn as the change (a kick and the state change it causes, in either order) stays. A join refusal (`ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`) also marks the code on the menu join row and the note on the join panel with the server's message (`joinFieldError`), beside that toast.
 
 Reads: `ctx.game` getters (room, match, result, loadout), `ctx.settings.get`,
 `ctx.net.getStatus/getPing`, `ctx.input.getBindings`, `ctx.app.getState`, `ctx.params` (`room`,

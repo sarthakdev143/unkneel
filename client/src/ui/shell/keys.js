@@ -22,7 +22,7 @@ function consume(e) {
 }
 
 /**
- * @param {{roots: HTMLElement[], scope: () => HTMLElement|null, onEscape: () => boolean, onMove?: () => void}} opts
+ * @param {{roots: HTMLElement[], scope: () => HTMLElement|null, onEscape: (e: KeyboardEvent) => boolean, onMove?: () => void}} opts
  */
 export function createKeys(opts) {
   let active = false;
@@ -88,7 +88,7 @@ export function createKeys(opts) {
     // A text field of another layer (the HUD chat) keeps its own keys.
     if (!mine && target && isEditable(target)) return;
     if (e.key === 'Escape') {
-      if (closeOpenSelect() || opts.onEscape()) consume(e);
+      if (closeOpenSelect() || opts.onEscape(e)) consume(e);
       return;
     }
     const area = opts.scope();
