@@ -8,7 +8,8 @@
 // of addresses = also of those proxies), PROXY_HOPS (proxies in front, default 1).
 // Accounts (CONTRACT 6.7): DATA_DIR, GOOGLE_CLIENT_ID, SESSION_SECRET,
 // BMC_WEBHOOK_SECRET, BMC_PAGE_URL, DEV_LOGIN, NODE_ENV; a .env file in the
-// working folder is read first when present.
+// working folder is read first when present. SERVER_PRIORITY (normal | above |
+// high, default above): the process's scheduling priority (server/priority.js).
 
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
@@ -25,6 +26,7 @@ import { parseProxyTrust } from './address.js';
 import { RoomManager } from './roomManager.js';
 import { createAccountsFromEnv } from './accounts/index.js';
 import { createAccountRoutes } from './accounts/http.js';
+import { applyPriority } from './priority.js';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DEFAULT_DIST = resolve(REPO_ROOT, 'dist');
@@ -181,6 +183,9 @@ async function main() {
       log.warn(`could not read .env (${err && err.message})`);
     }
   }
+  // Ahead of the browser, builds and tests that share the host (6.1).
+  const priority = applyPriority(process.env.SERVER_PRIORITY);
+  if (!priority.applied) log.warn(`could not raise the process priority to ${priority.level} (${priority.error}): running at normal priority`);
   let accounts = null;
   try {
     accounts = await createAccountsFromEnv({ dataDir: DEFAULT_DATA_DIR, log });

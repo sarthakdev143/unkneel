@@ -21,6 +21,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyPriority } from '../server/priority.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const API = 'https://api.cloudflare.com/client/v4';
@@ -189,6 +190,8 @@ async function main() {
     tunnelUrl = null;
     dog.reset();
     child = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+    // Every packet of every player passes through the tunnel: it gets the game server's priority (server/priority.js).
+    if (child.pid) applyPriority(process.env.SERVER_PRIORITY, { pid: child.pid });
     let deployed = false;
     const onData = (chunk) => {
       if (deployed) return;
