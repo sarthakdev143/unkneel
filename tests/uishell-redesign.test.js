@@ -371,6 +371,114 @@ async function menuFixture({ profile = GUEST, status = 'open', loadout, config =
   return { screen, ctx, events, opened };
 }
 
+/**
+ * For the menu's flyover (livingPlate.js): timers run by hand, <video> elements whose play() is
+ * granted at once and which record play / pause, and a document that fires visibilitychange.
+ */
+function flyoverHarness(dom) {
+  const saved = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  const doc = dom.document;
+  const keep = { createElement: doc.createElement, addEventListener: doc.addEventListener, removeEventListener: doc.removeEventListener, hidden: doc.hidden };
+  const timers = new Map();
+  let next = 1;
+  globalThis.setTimeout = (fn) => {
+    timers.set(next, fn);
+    return next++;
+  };
+  globalThis.clearTimeout = (id) => timers.delete(id);
+  doc.createElement = (tag) => {
+    const el = keep.createElement(tag);
+    if (tag === 'video') {
+      el.calls = [];
+      el.play = () => {
+        el.calls.push('play');
+        return { then: (granted) => granted() };
+      };
+      el.pause = () => el.calls.push('pause');
+      el.load = () => {};
+      el.removeAttribute = (name) => {
+        if (name === 'src') el.src = '';
+      };
+    }
+    return el;
+  };
+  const listeners = {};
+  doc.hidden = false;
+  doc.addEventListener = (type, fn) => (listeners[type] = listeners[type] || []).push(fn);
+  doc.removeEventListener = (type, fn) => (listeners[type] = (listeners[type] || []).filter((f) => f !== fn));
+  return {
+    listeners,
+    /** Runs every pending timer (and any they queue). */
+    run() {
+      while (timers.size) {
+        const [id, fn] = timers.entries().next().value;
+        timers.delete(id);
+        fn();
+      }
+    },
+    setHidden(hidden) {
+      doc.hidden = hidden;
+      for (const fn of listeners.visibilitychange || []) fn({ type: 'visibilitychange' });
+    },
+    restore() {
+      Object.assign(globalThis, saved);
+      Object.assign(doc, keep);
+    },
+  };
+}
+
+test('menu: the flyover plays while the home screen shows, rests under a full-screen panel, and is freed when it hides', domOpts, async () => {
+  await withScreenDom(async (dom) => {
+    const t = flyoverHarness(dom);
+    try {
+      const { EV } = await import('../shared/events.js');
+      const { screen, events } = await menuFixture();
+      const videos = () => all(screen.el, 'sh-living');
+      const layer = all(screen.el, 'sh-flyover')[0];
+      assert.ok(layer.parentElement.classList.contains('sh-menu__backdrop'), 'in the full-bleed backdrop');
+      assert.equal(videos().length, 0, 'the plate shows first');
+      t.run();
+      assert.equal(videos().length, 1);
+      const v = videos()[0];
+      assert.match(v.src, /art\/flyover\/drydock\.mp4$/);
+      v.fire('canplaythrough');
+      assert.equal(layer.classList.contains('is-on'), true, 'it covers the plate');
+      // A full-screen panel over the menu pauses it where it is; a dialog does not.
+      events.emit(EV.UI_PANEL_CHANGED, { panel: 'settings', blocking: true });
+      assert.equal(v.calls.at(-1), 'pause', 'paused under Settings');
+      events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+      assert.equal(v.calls.at(-1), 'play', 'plays on when it closes');
+      events.emit(EV.UI_PANEL_CHANGED, { panel: 'join', blocking: true });
+      assert.equal(v.calls.at(-1), 'play', 'the join dialog leaves it playing');
+      events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+      // Leaving the menu (a match starts): freed, and nothing plays under the match.
+      screen.hide();
+      t.run();
+      assert.equal(videos().length, 0, 'freed when the menu hides');
+      const plays = v.calls.filter((c) => c === 'play').length;
+      t.setHidden(true);
+      t.setHidden(false);
+      t.run();
+      assert.equal(v.calls.filter((c) => c === 'play').length, plays, 'tabbing back mid-match plays nothing');
+      assert.equal(videos().length, 0);
+      // Shown and left again before the delay is up: no video lands in the hidden menu.
+      screen.show();
+      screen.hide();
+      t.run();
+      assert.equal(videos().length, 0, 'a pending start never lands in a hidden menu');
+      screen.show();
+      t.run();
+      assert.equal(videos().length, 1, 'shown again: a fresh flyover');
+      screen.dispose();
+      t.run();
+      assert.equal(videos().length, 0, 'dispose frees it');
+      assert.equal((t.listeners.visibilitychange || []).length, 0, 'and stops listening to the tab');
+    } finally {
+      t.restore();
+    }
+  });
+});
+
 test('menu: the cards in reading order (PLAY first), then the top bar doors; PLAY starts selected', domOpts, async () => {
   await withScreenDom(async () => {
     const { screen, opened } = await menuFixture();

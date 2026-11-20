@@ -1,6 +1,8 @@
 // The JS and CSS the first screen can reach from the built index.html (the entry, its
 // modulepreloads, and every chunk those files name). Gzip of that set must stay
-// within 10% of the size measured after the load-speed work. The build runs here, into
+// within 10% of the size measured after the load-speed work. The only video the build ships is
+// the map flyovers (client/public/art/flyover), each within FLYOVER_MAX_BYTES, and they load lazily:
+// nothing in index.html or the initial JS and CSS carries or preloads one. The build runs here, into
 // a temp directory, the way server-static and server-seo serve a directory they made
 // themselves: a checkout with no dist/, or a stale one, must not decide the result.
 // Precompress is off for this build. It does not change the JS or CSS bytes, and brotli-11
@@ -8,12 +10,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadScanSoldier, clearScanSoldier } from '../client/src/models/character/scanSoldier.js';
+import { FLYOVERS, FLYOVER_MAX_BYTES } from '../client/src/ui/shell/livingPlate.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 /** @type {string} */
@@ -133,6 +136,41 @@ test('initial JS and CSS stay within 10% of the measured gzip size', async () =>
   for (const file of files) actual += gzipSync(await readFile(file), { level: 9 }).length;
   const limit = Math.ceil(INITIAL_JS_CSS_GZIP * 1.1);
   assert.ok(actual <= limit, `initial JS+CSS gzip is ${actual} bytes; budget is ${limit} (${INITIAL_JS_CSS_GZIP} + 10%)`);
+});
+
+/** Every file under `dir` (relative paths, forward slashes). */
+async function walk(dir, rel = '') {
+  const out = [];
+  for (const ent of await readdir(join(dir, rel), { withFileTypes: true })) {
+    const path = rel ? `${rel}/${ent.name}` : ent.name;
+    if (ent.isDirectory()) out.push(...(await walk(dir, path)));
+    else out.push(path);
+  }
+  return out;
+}
+
+test('the build ships only the map flyovers as video, each within its budget', async () => {
+  const videos = (await walk(DIST)).filter((p) => /\.(mp4|webm|mov|m4v)$/i.test(p)).sort();
+  assert.deepEqual(videos, Object.values(FLYOVERS).sort(), 'no stray video in the build (old loops, unlisted renders)');
+  for (const file of videos) {
+    const { size } = await stat(join(DIST, file));
+    assert.ok(size <= FLYOVER_MAX_BYTES, `${file} is ${size} bytes; the budget is ${FLYOVER_MAX_BYTES}`);
+  }
+});
+
+test('the flyovers load lazily: index.html names no video, the initial JS and CSS carry none', async () => {
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /\.(?:mp4|webm|mov|m4v)\b/i, 'index.html neither preloads nor embeds a video');
+  const files = await initialAssets();
+  for (const file of files) {
+    const text = await readFile(file, 'utf8');
+    assert.doesNotMatch(text, /data:video\//, `${relative(DIST, file)} inlines no video`);
+    assert.doesNotMatch(text, /assets\/[^"'\s]*\.(?:mp4|webm|mov|m4v)/, `${relative(DIST, file)} imports no video as a bundled asset`);
+  }
+  // Public files, fetched by URL only when a loop starts (shell/livingPlate.js).
+  for (const v of (await walk(DIST)).filter((p) => /\.(mp4|webm|mov|m4v)$/i.test(p))) {
+    assert.ok(v.startsWith('art/flyover/'), `${v} is a public flyover, not a bundled asset`);
+  }
 });
 
 /** Inline scripts of a built page, in order. */

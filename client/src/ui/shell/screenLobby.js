@@ -18,6 +18,7 @@ import { textField, cycler, select } from './controls.js';
 import { hint } from './frame.js';
 import { createRoster } from './lobbyRoster.js';
 import { createKeyArt, keyArtUrl } from './keyart.js';
+import { createLivingPlate, flyoverFor, coversFlyover } from './livingPlate.js';
 import { modeName, modeBrief, matchChips, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
@@ -80,6 +81,10 @@ export function createLobbyScreen(ctx, shell) {
   ]);
   // The room's backdrop: the chosen map's still, drifting slowly under a deep shade.
   const art = createKeyArt({ drift: true });
+  // Over it, that map's drone flyover fades in once the lobby has shown the still a moment and
+  // replaces it (livingPlate.js; lobby.css rests the still under it). The map card keeps the still.
+  const flyover = h('div.sh-flyover');
+  const living = createLivingPlate(flyover);
 
   // Opened at localhost, the page's own address is no use to anyone else: ask the server (once,
   // ahead of the click, so copying stays inside the click) where the network can reach it.
@@ -284,6 +289,7 @@ export function createLobbyScreen(ctx, shell) {
     chips.forEach((c, i) => setText(c, terms[i] || ''));
     setText(brief, modeBrief(s.mode));
     art.set(s.mapId);
+    living.set(flyoverFor(s.mapId));
     roster.render(room, { you, host, canSwitch: !isEnding });
     syncSetup(room, host, isEnding);
     const humans = room.players.filter((p) => !p.isBot).length;
@@ -323,9 +329,11 @@ export function createLobbyScreen(ctx, shell) {
     setText(ready.title, meReady ? 'Ready' : 'Ready up');
   }
 
-  const el = h('div.sh-screen.sh-lobby', null, [h('div.sh-lobby__backdrop', { 'aria-hidden': 'true' }, [art.el, h('div.sh-lobby__shade')]), head, setup, roster.el, chat, go, foot]);
+  const el = h('div.sh-screen.sh-lobby', null, [h('div.sh-lobby__backdrop', { 'aria-hidden': 'true' }, [art.el, flyover, h('div.sh-lobby__shade')]), head, setup, roster.el, chat, go, foot]);
 
   const offs = [
+    // Settings, Controls, Profile or Loadout over the room: its flyover pauses under them.
+    ctx.events.on(EV.UI_PANEL_CHANGED, (p) => living.setCovered(coversFlyover(p?.panel))),
     ctx.events.on(EV.ROOM_STATE, render),
     ctx.events.on(EV.ROOM_JOINED, render),
     ctx.events.on(EV.HOST_CHANGED, render),
@@ -343,6 +351,8 @@ export function createLobbyScreen(ctx, shell) {
   return {
     el,
     show() {
+      living.setCovered(coversFlyover(shell.getPanel?.()));
+      living.setActive(true);
       roster.reset();
       held.clear();
       dotKey = '';
@@ -351,6 +361,7 @@ export function createLobbyScreen(ctx, shell) {
       chatLog.scrollTop = chatLog.scrollHeight;
     },
     hide() {
+      living.setActive(false);
       controls.mapId.dispose();
       controls.mode.dispose();
       clearTimeout(copiedTimer);
@@ -358,6 +369,7 @@ export function createLobbyScreen(ctx, shell) {
     },
     dispose() {
       for (const off of offs) off();
+      living.dispose();
     },
   };
 }

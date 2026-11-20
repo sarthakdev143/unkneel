@@ -461,3 +461,93 @@ test('the preview seats Kill Confirmed on alternating teams, the way the server 
   assert.ok(ffa.room.players.every((p) => p.team === TEAM.NONE), 'Free-For-All stays teamless');
   ffa.dispose();
 });
+
+// ------------------------------------------------------------- flyover ---
+
+test('behind the room flies the room\'s map (its drone flyover over its still), following a map change', opts, () => {
+  const saved = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  const timers = new Map();
+  let next = 1;
+  globalThis.setTimeout = (fn, ms) => {
+    timers.set(next, { fn, ms });
+    return next++;
+  };
+  globalThis.clearTimeout = (id) => timers.delete(id);
+  const run = () => {
+    while (timers.size) {
+      const [id, t] = timers.entries().next().value;
+      timers.delete(id);
+      t.fn();
+    }
+  };
+  try {
+    withGlobals(() => {
+      const { screen, game, events } = mountLobby();
+      // Media playback for this document's <video> elements.
+      const videos = [];
+      const make = document.createElement;
+      document.createElement = (tag) => {
+        const el = make(tag);
+        if (tag === 'video') {
+          el.calls = [];
+          el.play = () => {
+            el.calls.push('play');
+            return { then: (granted) => granted() };
+          };
+          el.pause = () => el.calls.push('pause');
+          el.load = () => {};
+          el.removeAttribute = (name) => {
+            if (name === 'src') el.src = '';
+          };
+          videos.push(el);
+        }
+        return el;
+      };
+      screen.hide();
+      screen.show();
+      const backdrop = screen.el.querySelector('.sh-lobby__backdrop');
+      const playing = () => backdrop.querySelectorAll('.sh-living');
+      assert.equal(playing().length, 0, 'the still shows first');
+      run();
+      assert.equal(playing().length, 1);
+      assert.match(playing()[0].src, /art\/flyover\/drydock\.mp4$/);
+      assert.ok(playing()[0].parentElement.classList.contains('sh-flyover'), 'in the flyover layer over the still');
+      const layers = backdrop.children.map((c) => c.className);
+      assert.ok(layers.indexOf('sh-flyover') > layers.findIndex((c) => c.startsWith('sh-art')), 'over the map still');
+      assert.ok(layers.indexOf('sh-flyover') < layers.indexOf('sh-lobby__shade'), 'under the shade');
+      // It fades in once it can play through; the layer then says so and the still under it rests.
+      const layer = backdrop.querySelector('.sh-flyover');
+      assert.equal(layer.classList.contains('is-on'), false);
+      playing()[0].fire('canplaythrough');
+      assert.equal(layer.classList.contains('is-on'), true, 'the flyover covers the still');
+      // Settings opened from the room covers it: paused where it is; closed, it plays on.
+      const v = playing()[0];
+      events.emit(EV.UI_PANEL_CHANGED, { panel: 'settings', blocking: true });
+      assert.equal(v.calls.at(-1), 'pause', 'paused under a full-screen panel');
+      events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+      assert.equal(v.calls.at(-1), 'play', 'plays on when it closes');
+      assert.equal(playing()[0], v, 'the same video, no reload');
+      game.room.settings.mapId = 'railyard';
+      events.emit(EV.ROOM_STATE, {});
+      assert.equal(layer.classList.contains('is-on'), false, 'a map change brings the new still back under the old flyover');
+      run();
+      assert.equal(playing().length, 1, 'one flyover at a time');
+      assert.match(playing()[0].src, /art\/flyover\/railyard\.mp4$/);
+      game.room.settings.mapId = 'sandhaven';
+      events.emit(EV.ROOM_STATE, {});
+      run();
+      assert.equal(playing().length, 0, 'a map without a flyover (Sandhaven) keeps its still');
+      game.room.settings.mapId = 'drydock';
+      events.emit(EV.ROOM_STATE, {});
+      run();
+      assert.equal(playing().length, 1);
+      screen.hide();
+      run();
+      assert.equal(playing().length, 0, 'leaving the lobby (for a match) frees the video');
+      screen.dispose();
+    });
+  } finally {
+    globalThis.setTimeout = saved.setTimeout;
+    globalThis.clearTimeout = saved.clearTimeout;
+  }
+});

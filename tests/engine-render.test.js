@@ -15,6 +15,7 @@ import { createLightPool, DYNAMIC_LIGHTS, STATIC_LIGHT_SCALE } from '../client/s
 import { applyShaderPatches, restoreShaderPatches } from '../client/src/render/shaderPatches.js';
 import { skyShaderPatchable } from '../client/src/render/sky.js';
 import { createEngine, QUALITY as EXPORTED_QUALITY } from '../client/src/render/index.js';
+import { createPost } from '../client/src/render/post.js';
 import { createLensArm, createScopeLens, lensRadius, lensCameraFov, lensSpan, lensTargetSize, isLensOccluder, LENS_OCCLUDER_LAYER } from '../client/src/render/scopeLens.js';
 import { LibraryMaterial } from '../client/src/materials/shader.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
@@ -63,6 +64,24 @@ test('DETAIL: only low takes the lite first-person layer and the front-to-back o
     assert.deepEqual({ viewLite: d.viewLite, frontToBack: d.frontToBack, fxaa: d.fxaa }, { viewLite: false, frontToBack: false, fxaa: true }, name);
     assert.equal(d.shadowEvery, 1, `${name} refreshes its shadow map every frame`);
   }
+});
+
+test('post: `engine.tune grainAmount 0` takes the film grain out (flyover renders) and leaves the rest of the pass', () => {
+  // Without float colour buffers: no AO or bloom, so nothing here needs a GL context.
+  const post = createPost({ extensions: { has: () => false } });
+  post.configure(QUALITY.medium, DETAIL.medium);
+  const stock = post.describe();
+  assert.ok(stock.passes.some((p) => p.includes('+grain')), 'medium has grain');
+  assert.equal(stock.grain, 0.02, 'at its stock amount');
+  post.configure(QUALITY.medium, { ...DETAIL.medium, grainAmount: 0 });
+  const tuned = post.describe();
+  assert.equal(tuned.grain, 0, 'the tune takes it out');
+  assert.deepEqual(tuned.passes, stock.passes, 'the passes (and the lens fringe) stay');
+  post.configure(QUALITY.medium, DETAIL.medium);
+  assert.equal(post.describe().grain, 0.02, 'clearing the tune brings it back');
+  post.configure(QUALITY.low, DETAIL.low);
+  assert.equal(post.describe().grain, 0, 'a preset without grain has none');
+  post.dispose();
 });
 
 test('auto: software, unknown and weak integrated GPUs are low, strong integrated medium, discrete high', () => {

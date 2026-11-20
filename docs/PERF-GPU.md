@@ -262,6 +262,25 @@ A tick uses under 5% of its 16.7 ms budget even with 11 bots: no server change w
 event-loop delay p99 of about 31 ms is Windows timer granularity; snapshots still go out every
 33 ms at the median.)
 
+## Menu flyover (2026-11-20)
+
+The menu and lobby play a 1600 x 900 H.264 flyover behind the shell (CONTRACT 9.12). Both screens
+are opaque, so the world gate keeps the engine from drawing under it, and once the flyover covers
+the plate the plate and the embers stop animating and are not drawn. `bench-gpu --mode=menu
+--maps=drydock --quality=low`, 3 repeats of 4 x 5 s, interleaved; flyover "on" checked as playing
+in the page, "off" with the video removed (the plate and embers back):
+
+| Menu | paced (headless 40 Hz): fps / 1% low / longest | uncapped: median fps | world draws, GPU ms |
+|---|---|---:|---|
+| flyover on | 39.9 / 39.7 / 25-26 ms | 55.6 | 0, 0 |
+| flyover off | 39.9 / 39.7 / 29-33 ms | 206 | 0, 0 |
+| flyover on, world forced on behind it | - | 25.4 | 147 calls, 20.5 ms |
+
+Paced, the flyover costs no frame. Uncapped numbers do not measure it: any `<video>` in the page,
+even paused (58.5 fps) or shrunk to 160 x 90 and playing (55.2 fps), makes Chrome pace frames at
+about the display rate whatever the video's size, so the drop from 206 does not measure the video;
+a cost below the paced 25 ms frame was not measurable here.
+
 ## What is left
 
 - **The shadow refresh is a spike.** Every third frame on low draws 110-150 casters into the sun's

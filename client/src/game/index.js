@@ -277,6 +277,13 @@ export function createGame() {
     reg('game.shake', (amount = 0.6) => g.rig.feel.shake.add(Number(amount) || 0));
     reg('game.explode', (kind = 'frag', distance = 4) => g.rig.feel.onExplosion(String(kind), Number(distance) || 0));
     reg('game.flinch', (damage = 30, side = 1) => g.rig.feel.onDamage(Number(damage) || 0, Number(side) || 0, 1));
+    // Flyover renders (tools/flyover): `game.flyover` -> the menu flight's lap; `game.flyover 0.25 45` pins
+    // the cinematic camera to that phase of a 45 s lap; `game.flyover off` hands it back to the clock.
+    reg('game.flyover', (phase, lapSeconds) => {
+      if (phase === 'off') g.rig.setCinematicPhase(null);
+      else if (phase !== undefined) g.rig.setCinematicPhase(Number(phase), Number(lapSeconds));
+      return g.rig.cinematicLap();
+    });
     // Offline only: poke the local player.
     reg('game.hurt', (amount = 25) => g.authority?.hurt(amount));
     reg('game.kill', () => g.authority?.hurt(1000));

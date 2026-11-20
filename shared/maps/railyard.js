@@ -102,15 +102,16 @@ export function build() {
   b.light([0, 6.4, -1.45], { kind: 'spot', color: SODIUM, intensity: 90, range: 14, angle: 1.0, dir: [0, -0.55, 0.5], fixture: 'flood' });
   b.light([0, 4.05, 33], { kind: 'spot', color: 0xeef4ff, intensity: 18, range: 14, angle: 1.15, dir: [0, 1, 0], fixture: 'tube' });
 
-  // Menu fly-through, one level above the roofs so the drone does not dive
-  // into the shed or climb back out. The loop stays inside the yard.
+  // Menu fly-through: one turn round the open yard, well above the roofs and never over the engine
+  // house (its roof would fill the frame), looking in. It opens on the dusk sky across the yard,
+  // passes the engine-house front, climbs over the freight lane and comes back down the east side.
   b.cinematic([
-    { pos: [-22, 9, -26], look: [12, 2.4, -30] },
-    { pos: [22, 9, -24], look: [-8, 2.4, -30] },
-    { pos: [24, 9, 0], look: [0, 3.2, 4] },
-    { pos: [14, 9, 20], look: [-4, 2.2, 34] },
-    { pos: [-18, 9, 18], look: [0, 2.4, 32] },
-    { pos: [-24, 9, -6], look: [0, 3.2, 2] },
+    { pos: [28, 12, 10], look: [-8, 2, -20] },
+    { pos: [0, 10.5, 11.5], look: [-20, 2, -10] },
+    { pos: [-28, 11, 4], look: [-6, 2, -24] },
+    { pos: [-26, 13, -30], look: [10, 1.5, -26] },
+    { pos: [14, 11, -32], look: [2, 3, 2] },
+    { pos: [32, 9, -10], look: [2, 3, -2] },
   ]);
   return b.finish();
 }

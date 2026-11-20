@@ -143,9 +143,11 @@ export function build() {
   b.zone('sorting', 'SORTING FLOOR', [-9, WZ0], [9, WZ1]);
 
   // Menu and loading fly-through: down the quay, over the stacks, along the docks and back; it never crosses a wall.
+  // The second shot sits inboard of the quay crane's sea legs, so the flight passes under its
+  // girders (11-13 m, drawn but not solid) instead of being lifted over a leg into them.
   b.cinematic([
     { pos: [-30, 6.5, -32], look: [-6, 2.4, -26] },
-    { pos: [-8, 5.2, -30.5], look: [2, 3.2, -18] },
+    { pos: [-8, 5.2, -26.5], look: [2, 3.2, -18] },
     { pos: [8, 7.5, -21], look: [3, 2, -8] },
     { pos: [21, 8.6, -9], look: [3, 1.2, -3] },
     { pos: [20, 6.2, 8.5], look: [-4, 2.6, 14.5] },

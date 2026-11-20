@@ -61,6 +61,8 @@ const MIME = {
   '.webm': 'audio/webm',
   '.flac': 'audio/flac',
   '.wav': 'audio/wav',
+  // map flyovers (client/public/art/flyover)
+  '.mp4': 'video/mp4',
 };
 
 /**
