@@ -15,7 +15,9 @@ import { testAccounts } from '../server/accounts/testkit.js';
 import { initMaps } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
 import { BUTTON, GAME_NAME, PHASE, PREROUND_MS, SPAWN_PROTECTION } from '../shared/constants.js';
-import { C2S, S2C, decode } from '../shared/protocol.js';
+import { C2S, S2C, decode, encode, PROTOCOL_VERSION } from '../shared/protocol.js';
+import { BUILD_ID } from '../shared/build.js';
+import WebSocket from 'ws';
 import { EV } from '../shared/events.js';
 
 const status = simStatus();
@@ -183,4 +185,27 @@ test('free: the support link says it is an optional donation for a cosmetic badg
   const { homeView } = await import('../client/src/ui/shell/model.js');
   assert.equal(homeView({ profile: null, config: { google: 'g', dev: false, support: '' }, status: 'guest', callsign: 'Vik' }).support, false, 'hidden without a page');
   assert.equal(homeView({ profile: null, config: { google: 'g', dev: false, support: 'https://x' }, status: 'guest', callsign: 'Vik' }).support, true);
+});
+
+test('free: a server without the accounts service sends the same three config fields, nothing about ads or referrals', async () => {
+  const server = await startServer({ port: 0, quiet: true, distDir: dist });
+  try {
+    const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
+    const welcome = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('no welcome')), 5000);
+      ws.on('open', () => ws.send(encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID })));
+      ws.on('message', (data) => {
+        const msg = decode(data.toString());
+        if (msg && msg.t === S2C.WELCOME) {
+          clearTimeout(timer);
+          resolve(msg);
+        }
+      });
+      ws.on('error', reject);
+    });
+    ws.close();
+    assert.deepEqual(welcome.accounts, { google: '', dev: false, support: '' });
+  } finally {
+    await server.close();
+  }
 });

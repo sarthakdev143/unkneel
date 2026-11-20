@@ -30,7 +30,7 @@ export const ABUSE_REFUSE_MS = 30000;
  */
 export const CONNECTS_PER_ADDRESS = Object.freeze([60, 60000]);
 /** `welcome.accounts` of a server running without the accounts service. */
-const NO_ACCOUNTS = Object.freeze({ google: '', dev: false, support: '', ads: false, adsNeeded: 0, referralBlock: 0 });
+const NO_ACCOUNTS = Object.freeze({ google: '', dev: false, support: '' });
 
 function refuse(socket, status, reason) {
   try {
