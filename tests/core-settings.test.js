@@ -5,6 +5,7 @@ import { createSettings, SETTINGS_KEY, LEGACY_SETTINGS_KEY, SETTING_KEYS, SETTIN
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { SCOPE_SURROUND } from '../shared/scope.js';
+import { HUD_SIZES, HUD_SIZE_DEFAULT, hudSizeScale } from '../shared/hudSize.js';
 
 function memoryStorage(initial) {
   const map = new Map(initial ? [[SETTINGS_KEY, JSON.stringify(initial)]] : []);
@@ -24,7 +25,7 @@ test('defaults cover every key of the Settings typedef', () => {
   const { settings } = make();
   assert.deepEqual(SETTING_KEYS, [
     'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
-    'muted', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'sprintToggle', 'enemyHighlight', 'enemyColor',
+    'muted', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'hudSize', 'sprintToggle', 'enemyHighlight', 'enemyColor',
     'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',
     'scopeSurround', 'bindings',
@@ -146,6 +147,35 @@ test('values persist and stored garbage is cleaned on load', () => {
   assert.equal(dirty.settings.get('muted'), false);
   const broken = createSettings({ storage: { getItem: () => '{not json', setItem() {} } });
   assert.equal(broken.get('fov'), 103);
+});
+
+test('HUD size: Medium by default, three named sizes, anything else is Medium, kept in the settings record', () => {
+  const first = make();
+  assert.equal(first.settings.get('hudSize'), 'medium', 'the comfortable size out of the box');
+  assert.deepEqual(HUD_SIZES, ['small', 'medium', 'large']);
+  first.settings.set('hudSize', 'large');
+  assert.equal(first.settings.get('hudSize'), 'large');
+  assert.deepEqual(first.changes.at(-1), { key: 'hudSize', value: 'large', prev: 'medium' });
+  first.settings.flush();
+  assert.equal(first.storage.read().hudSize, 'large', 'persisted with the other settings');
+  const second = make({ storage: first.storage });
+  assert.equal(second.settings.get('hudSize'), 'large', 'read back on the next visit');
+  second.settings.set('hudSize', 'huge');
+  assert.equal(second.settings.get('hudSize'), 'medium', 'an unknown size is the default');
+  second.settings.set('hudSize', 1.2);
+  assert.equal(second.settings.get('hudSize'), 'medium');
+  second.settings.set('hudSize', 'small');
+  second.settings.reset();
+  assert.equal(second.settings.get('hudSize'), 'medium', 'reset brings Medium back');
+  assert.equal(make({ stored: { hudSize: 'tiny' } }).settings.get('hudSize'), 'medium', 'stored garbage is cleaned on load');
+});
+
+test('HUD size scales: Medium is 1, Small and Large one step either side, inside 80-130%', () => {
+  assert.equal(hudSizeScale('medium'), 1);
+  assert.ok(hudSizeScale('small') >= 0.8 && hudSizeScale('small') < 0.95, `small ${hudSizeScale('small')}`);
+  assert.ok(hudSizeScale('large') > 1.1 && hudSizeScale('large') <= 1.3, `large ${hudSizeScale('large')}`);
+  for (const bad of [undefined, null, '', 'huge', 2]) assert.equal(hudSizeScale(bad), 1, `${bad} is Medium`);
+  assert.equal(HUD_SIZE_DEFAULT, 'medium');
 });
 
 test('touch and gamepad preferences validate and persist in the existing settings record', () => {

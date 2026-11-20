@@ -1,7 +1,7 @@
-/* UNKNEEL HUD: everything around the aim point. Crosshair, hitmarker,
-   damage arcs, the hint line, score popups and the medal line. Positions are
-   relative to the screen centre in scaled px, so the stack keeps its spacing
-   at every resolution. */
+/* UNKNEEL HUD: everything around the aim point. Crosshair, hitmarker, damage arcs, the hint line,
+   score popups and the medal line. Positions are relative to the screen centre. The crosshair, the
+   hitmarker and the damage arcs are on the canvas scale alone (--hud-px0: the crosshair has its own
+   size settings); the words under and over it follow the HUD size (--hud-px). */
 
 /* -------------------------------------------------------------- crosshair --- */
 .hud-cross,
@@ -15,7 +15,7 @@
 }
 /* The figure itself is the shared .bl-xhair component (components.css); this is its place and scale. */
 .hud-cross {
-  --xh-px: var(--hud-px);
+  --xh-px: var(--hud-px0);
   --xh-line: var(--hud-line);
 }
 .hud-hit__arm {
@@ -39,9 +39,10 @@
 }
 
 /* -------------------------------------------------------------- hitmarker --- */
+/* Four short white strokes on the diagonals with a thin dark edge; a kill turns them red. */
 .hud-hit {
-  --len: calc(var(--hud-px) * 10);
-  --gap: calc(var(--hud-px) * 7);
+  --len: calc(var(--hud-px0) * 8);
+  --gap: calc(var(--hud-px0) * 8);
   opacity: 0;
   transform: rotate(45deg);
 }
@@ -52,46 +53,38 @@
   width: var(--len);
   height: var(--hud-line);
   background: var(--hud-hit-color, #fff);
-  box-shadow: 0 0 0 1px var(--hud-ink);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 .hud-hit.is-kill,
 .hud-hit.is-killhead {
-  --len: calc(var(--hud-px) * 13);
-  --gap: calc(var(--hud-px) * 8);
+  --len: calc(var(--hud-px0) * 11);
+  --gap: calc(var(--hud-px0) * 8);
 }
 .hud-hit.is-kill .hud-hit__arm > i,
 .hud-hit.is-killhead .hud-hit__arm > i {
-  top: calc(var(--hud-line) * -0.75);
-  height: calc(var(--hud-line) * 1.5);
-  background: var(--bl-color-hostile);
+  background: var(--hud-foe-hit);
 }
 /* Headshots add a ring at the centre of the marker. */
 .hud-hit__ring {
   display: none;
   position: absolute;
-  left: calc(var(--hud-px) * -4.5);
-  top: calc(var(--hud-px) * -4.5);
-  width: calc(var(--hud-px) * 9);
-  height: calc(var(--hud-px) * 9);
-  border: var(--hud-line) solid var(--hud-hit-color, #fff);
+  left: calc(var(--hud-px0) * -4.5);
+  top: calc(var(--hud-px0) * -4.5);
+  width: calc(var(--hud-px0) * 9);
+  height: calc(var(--hud-px0) * 9);
+  border: var(--hud-hair) solid var(--hud-hit-color, #fff);
   border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--hud-ink), inset 0 0 0 1px var(--hud-ink);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 .hud-hit.is-head .hud-hit__ring,
 .hud-hit.is-killhead .hud-hit__ring {
   display: block;
 }
 .hud-hit.is-killhead .hud-hit__ring {
-  border-color: var(--bl-color-hostile);
+  border-color: var(--hud-foe-hit);
 }
 
 /* ------------------------------------------------------------ damage arcs --- */
-.hud-dmg__defs {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-}
 .hud-dmg__arc {
   position: absolute;
   left: 0;
@@ -102,27 +95,27 @@
 }
 .hud-dmg__arc > svg {
   position: absolute;
-  left: calc(var(--hud-px) * -200);
-  top: calc(var(--hud-px) * -200);
-  width: calc(var(--hud-px) * 400);
-  height: calc(var(--hud-px) * 400);
+  left: calc(var(--hud-px0) * -200);
+  top: calc(var(--hud-px0) * -200);
+  width: calc(var(--hud-px0) * 400);
+  height: calc(var(--hud-px0) * 400);
   overflow: visible;
   opacity: 0;
 }
-/* The edge that faces the shooter is a crisp line with a dark keyline (so it
-   holds on sunlit concrete); the body fades toward the aim point. */
+/* A thin red arc toward the shooter, with a faint dark keyline so it holds on sunlit concrete. */
 .hud-dmg__edge,
 .hud-dmg__keyline {
   fill: none;
   stroke-linecap: round;
 }
 .hud-dmg__edge {
-  stroke: var(--bl-color-hostile);
-  stroke-width: 2;
+  stroke: var(--hud-foe-hit);
+  stroke-opacity: 0.8;
+  stroke-width: 1.2;
 }
 .hud-dmg__keyline {
-  stroke: rgba(6, 8, 10, 0.5);
-  stroke-width: 3.6;
+  stroke: rgba(6, 8, 10, 0.35);
+  stroke-width: 2.6;
 }
 .hud-dmg__second {
   display: none;
@@ -131,17 +124,19 @@
   display: inline;
 }
 .hud-dmg__arc.is-heavy .hud-dmg__edge {
-  stroke-width: 2.6;
+  stroke-width: 1.6;
 }
 .hud-dmg__arc.is-heavy .hud-dmg__keyline {
-  stroke-width: 4.2;
+  stroke-width: 3;
 }
 
 /* ------------------------------------------------------------------ hints --- */
+/* One quiet line under the crosshair: tracked capitals, a meter hanging under it when there is one.
+   No backing. */
 .hud-hints {
   position: absolute;
   left: 50%;
-  top: calc(50% + var(--hud-px) * 62);
+  top: calc(50% + var(--hud-px) * 52);
   width: 0;
   height: 0;
 }
@@ -151,15 +146,16 @@
   top: 0;
   display: flex;
   align-items: center;
-  gap: calc(var(--hud-px) * 9);
-  height: calc(var(--hud-px) * 26);
-  padding: 0 calc(var(--hud-px) * 12);
-  background: var(--hud-backing);
-  font-size: calc(var(--hud-px) * 11.5);
+  gap: calc(var(--hud-px) * 8);
+  height: calc(var(--hud-px) * 16);
+  padding: 0;
+  background: none;
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.22em;
+  letter-spacing: 0.26em;
+  color: var(--hud-text-2);
   white-space: nowrap;
-  text-shadow: none;
+  text-shadow: var(--hud-shadow);
   transform: translateX(-50%);
   opacity: 0;
   visibility: hidden;
@@ -171,69 +167,77 @@
   transition: opacity var(--bl-dur-fast) var(--bl-ease);
 }
 .hud-hint__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 15);
+  --hud-glyph-h: calc(var(--hud-px) * 13);
 }
-.hud-hint__bar {
-  width: calc(var(--hud-px) * 110);
+/* The meter: a hairline hanging under the words, centred, filled by transform. */
+.hud-hint__bar.hud-bar {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + var(--hud-px) * 5);
+  width: calc(var(--hud-px) * 80);
+  margin-left: calc(var(--hud-px) * -40);
 }
 .hud-hint__sub {
-  color: var(--hud-dim);
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0.08em;
+  color: var(--hud-text-3);
+  letter-spacing: 0.16em;
+}
+.hud-hint .hud-key {
+  color: var(--hud-text);
 }
 .hud-hint--reload .hud-hint__text {
-  color: var(--bl-color-text);
+  color: var(--hud-text-2);
 }
 .hud-hint--empty .hud-hint__text {
-  color: var(--bl-color-warn);
+  color: var(--hud-accent);
 }
 .hud-hint--low {
-  color: var(--bl-color-warn);
+  color: var(--hud-accent);
 }
 .hud-hint--cook .hud-hint__bar > i {
-  background: var(--bl-color-text);
+  background: var(--hud-text);
 }
 .hud-hint--cook.is-danger .hud-hint__bar > i {
-  background: var(--bl-color-danger);
+  background: var(--hud-foe-hit);
 }
 .hud-hint--cook.is-danger .hud-hint__text,
 .hud-hint--cook.is-danger .hud-hint__glyph {
-  color: var(--bl-color-danger);
+  color: var(--hud-foe-hit);
 }
 .hud-hint--protect {
-  color: var(--bl-color-friendly);
+  color: var(--hud-friend);
 }
 .hud-hint--protect .hud-hint__bar > i {
-  background: var(--bl-color-friendly);
+  background: var(--hud-friend);
 }
 
 /* ------------------------------------------------------- popups and medals --- */
-/* Under the crosshair: the points of the current flurry in teal, the lines that earned them in
-   white under it ("Eliminated Brandt"). Bare type with the outline, no band. */
+/* Under the crosshair, quiet: the points of the current flurry ("+100") over the lines that earned
+   them ("ELIMINATED BRANDT") in small tracked capitals. Below the damage ring (118 px out on the
+   canvas scale, damage.js): 126 out in --hud-px0 or --hud-px, whichever is further, so no HUD size
+   puts the lines on the ring. */
 .hud-pop {
-  --hud-pop-row: calc(var(--hud-px) * 20);
+  --hud-pop-row: calc(var(--hud-px) * 16);
   position: absolute;
   left: 50%;
-  top: calc(50% + var(--hud-px) * 128);
+  top: calc(50% + max(var(--hud-px0) * 126, var(--hud-px) * 126));
   width: calc(var(--hud-px) * 360);
   margin-left: calc(var(--hud-px) * -180);
   text-align: center;
-  text-transform: none;
   letter-spacing: 0;
-}
-/* Dead: no crosshair to keep clear, and the death card owns the lower centre. */
-.hud-pop {
   transition: transform var(--bl-dur-slow) var(--bl-ease);
 }
+/* Dead: no crosshair to keep clear, and the death card owns the lower centre. */
 .hud-root.is-dead .hud-pop {
-  transform: translate3d(0, calc(var(--hud-px) * -190), 0);
+  transform: translate3d(0, calc(-1 * max(var(--hud-px0) * 190, var(--hud-px) * 190)), 0);
 }
 .hud-pop__total {
-  height: calc(var(--hud-px) * 28);
-  font-size: calc(var(--hud-px) * 22);
+  height: calc(var(--hud-px) * 18);
+  font-size: calc(var(--hud-px) * 15);
   font-weight: var(--bl-weight-semibold);
-  line-height: calc(var(--hud-px) * 28);
-  color: var(--bl-color-accent);
+  line-height: calc(var(--hud-px) * 18);
+  letter-spacing: 0.04em;
+  color: var(--hud-text);
+  text-shadow: var(--hud-shadow);
   opacity: 0;
   transition: opacity var(--bl-dur-slow) var(--bl-ease);
 }
@@ -249,9 +253,12 @@
   justify-content: center;
   gap: calc(var(--hud-px) * 8);
   height: var(--hud-pop-row);
-  font-size: calc(var(--hud-px) * 14);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.24em;
+  color: var(--hud-text-2);
   white-space: nowrap;
+  text-shadow: var(--hud-shadow);
   opacity: 1;
   transition: opacity 200ms linear;
 }
@@ -261,32 +268,26 @@
 .hud-poplist__row.is-leaving {
   opacity: 0;
 }
-.hud-pop__pts {
-  color: #e6e8eb;
-  font-weight: var(--bl-weight-medium);
-}
-.hud-poplist__row.is-nopoints .hud-pop__pts {
-  display: none;
-}
 
-/* One medal at a time, on the line between the status text and the crosshair: white tracked
-   capitals between two short rules. */
+/* One medal at a time, on the line between the status text and the crosshair: tracked capitals
+   between two short hairlines, above the damage ring at every HUD size (as the popup below it). */
 .hud-medal {
   position: absolute;
   left: 50%;
-  top: calc(50% - var(--hud-px) * 150);
+  top: calc(50% - max(var(--hud-px0) * 152, var(--hud-px) * 152));
   width: calc(var(--hud-px) * 520);
   margin-left: calc(var(--hud-px) * -260);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: calc(var(--hud-px) * 10);
-  height: calc(var(--hud-px) * 32);
-  font-size: calc(var(--hud-px) * 16);
+  height: calc(var(--hud-px) * 28);
+  font-size: calc(var(--hud-px) * 13);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.24em;
-  color: var(--bl-color-text);
+  letter-spacing: 0.26em;
+  color: var(--hud-text);
   white-space: nowrap;
+  text-shadow: var(--hud-shadow);
   opacity: 0;
   visibility: hidden;
   transition: opacity 160ms linear, visibility 0s linear 160ms;
@@ -297,20 +298,19 @@
   transition: opacity 0s linear;
 }
 .hud-medal__name {
-  margin: 0 calc(var(--hud-px) * 6) 0 calc(var(--hud-px) * 6 + 0.24em);
+  margin: 0 calc(var(--hud-px) * 6) 0 calc(var(--hud-px) * 6 + 0.26em);
 }
 .hud-medal__rule {
-  width: calc(var(--hud-px) * 48);
-  height: calc(var(--hud-px) * 2);
-  border-radius: calc(var(--hud-px) * 1);
-  background: var(--bl-color-text);
-  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
+  width: calc(var(--hud-px) * 40);
+  height: var(--hud-hair);
+  background: var(--hud-text-3);
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.7);
 }
-/* A diamond stud closing each rule. */
+/* A small diamond closing each rule. */
 .hud-medal__pip {
-  width: calc(var(--hud-px) * 5);
-  height: calc(var(--hud-px) * 5);
-  background: var(--bl-color-text);
-  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
+  width: calc(var(--hud-px) * 4);
+  height: calc(var(--hud-px) * 4);
+  background: var(--hud-text-2);
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.7);
   transform: rotate(45deg);
 }

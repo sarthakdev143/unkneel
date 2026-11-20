@@ -374,6 +374,41 @@ export function createAnimator(soldier) {
     if (grenade) grenade.visible = false;
   }
 
+  /** Times healPose() had to step in (dev and tests: 0 in normal play). */
+  let heals = 0;
+
+  /** Every local rotation and the hips are finite numbers (x - x is 0 only for a finite x). */
+  function poseFinite() {
+    let sum = pose.pelvis.x + pose.pelvis.y + pose.pelvis.z;
+    for (let i = 0; i < bones.length; i++) {
+      const q = pose.lq[i];
+      sum += q._x + q._y + q._z + q._w;
+    }
+    return sum - sum === 0;
+  }
+
+  /**
+   * A non-finite number got into the pose (a NaN view, say) and would stay in every filter it feeds
+   * until the respawn: the living state starts over from the view, as after a respawn, and whatever
+   * is still not finite (the view itself is not) is put at rest for this frame.
+   */
+  function healPose() {
+    heals++;
+    if (!death.active) {
+      fresh = true;
+      g.reset();
+      updateAlive(0);
+    }
+    for (let i = 0; i < bones.length; i++) {
+      const q = pose.lq[i];
+      const sum = q._x + q._y + q._z + q._w;
+      if (sum - sum !== 0) q.identity();
+    }
+    const p = pose.pelvis;
+    const sum = p.x + p.y + p.z;
+    if (sum - sum !== 0) p.set(0, 1, 0);
+  }
+
   const animator = {
     /** @param {any} view anything with RemotePlayerView's pose fields (velocity optional) */
     setPose(view) {
@@ -414,6 +449,7 @@ export function createAnimator(soldier) {
       S.time += dt;
       if (death.active) updateDead(dt);
       else updateAlive(dt);
+      if (!poseFinite()) healPose();
       pose.apply(bones);
       // Culling sphere rides on the pelvis (the mesh sits at the soldier's origin).
       mesh.boundingSphere.center.copy(pose.pelvis);
@@ -559,6 +595,10 @@ export function createAnimator(soldier) {
     },
     get deathDone() {
       return death.active && death.done;
+    },
+    /** How many frames the pose came out non-finite and was healed (healPose): 0 in normal play. */
+    get heals() {
+      return heals;
     },
     death,
     loco,

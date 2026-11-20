@@ -1371,6 +1371,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
  * @property {boolean} showFps          default false
  * @property {boolean} showPing         default true
+ * @property {'small'|'medium'|'large'} hudSize  how large the HUD is drawn (shared/hudSize.js), default 'medium'
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
  * @property {'red'|'yellow'|'magenta'} enemyColor  colour of that glow (colour-blind options), default 'red'
@@ -2729,6 +2730,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
 | `shared/playerState.js` | see section 3 intro + `equipmentForKind(state, kind)` |
 | `shared/crosshair.js` | `CROSSHAIR_STYLES CROSSHAIR_COLORS CROSSHAIR_FIELDS CROSSHAIR_KEYS crosshairStepValue cleanCrosshairValue readCrosshair crosshairColorHex encodeCrosshair decodeCrosshair crosshairFigure crosshairVars crosshairGap crosshairRingRadius crosshairMarkPath` (9.1, 9.13) |
+| `shared/hudSize.js` | `HUD_SIZES` (`['small', 'medium', 'large']`), `HUD_SIZE_DEFAULT` (`'medium'`), `HUD_SIZE_SCALE` (0.85 / 1 / 1.2, the HUD's `--hud-size`), `hudSizeScale(size)` (anything unknown is 1): the `hudSize` setting (9.1) and the HUD's scale (9.13) |
 | `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.7: the lens is up over the last 30% of the aim, before the rifle's dark eyepiece swells to fill the screen); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.7, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.7`) (9.3, 9.13) |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
@@ -4146,7 +4148,9 @@ reset()                    // every key back to its default EXCEPT callsign and 
 Storage key `unkneel.settings.v1` (`SETTINGS_KEY`); when it is empty, the settings saved under the former name (`LEGACY_SETTINGS_KEY = 'breachline.settings.v1'`) are read once and written to the new key at once. `loadout` is always stored sanitised; `callsign` is stored
 through `sanitizeName` ('' if invalid). URL params `quality` and `mute` override without persisting.
 Touch and gamepad sensitivity, touch-button opacity and size are validated and persisted like the
-other settings.
+other settings. So is the HUD size (`hudSize`: `'small' | 'medium' | 'large'`, default `'medium'`;
+`shared/hudSize.js` `HUD_SIZES`, and `HUD_SIZE_SCALE` 0.85 / 1 / 1.2 for the HUD's `--hud-size`, 9.13);
+anything else is Medium.
 The record carries its version (`_v`, `SETTINGS_VERSION` 3). A record older than 2 whose `fov` is
 still the old default 90 moves to 103; one older than 3 whose `scopeSurround` is still the old
 default 0.55 moves to `SCOPE_SURROUND.def` (0.8). A newer record keeps those values as chosen.
@@ -4888,7 +4892,11 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   the flinch of `gestures.js`, the landing dip of `locomotion.js`) are integrated in equal steps of
   at most `SPRING_STEP` (20 ms, `pose.js`), so they move the same at any frame rate and never
   diverge (in one step per frame the recoil did past 37.7 ms: the spine folded and spun, then the
-  arms and the gun went NaN and vanished).
+  arms and the gun went NaN and vanished). A spring that holds a non-finite value (a flinch along an
+  infinite or undefined direction, a landing at a NaN speed) goes back to rest at once, and a pose
+  that still comes out non-finite (a NaN view) starts the living state over from the view, as after
+  a respawn, with what is still not finite at rest for that frame: no bone stays NaN until the respawn.
+  `animator.heals` counts those frames (dev and tests: 0 in normal play).
 - **Enemy highlight** (`settings.enemyHighlight`: off 0, subtle 0.5, strong 1.1, in the colour of
   `settings.enemyColor`; team mates never): the strength is × (0.7 + 0.5 × `far`) with `far =
   rimFar(dist)` (`remotePlayers.js`: 0 up to 8 m from the camera, 1 from 40 m), and both go to the
@@ -4910,11 +4918,32 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
 - **Events consumed**: `REMOTE_FIRE` (recoil twitch), `REMOTE_RELOAD`, `MELEE` (remote only: the
   strike of a swing, by its `kind`) and `THROW` (remote only), `HIT` (flinch on a remote victim), `PLAYER_DIED` (spawn a corpse posed from the
   soldier's last rendered pose and thrown along `dx, dz`; **also for the local player**, built
-  from `getLocalView()` / `getLocalState()`, so the death camera has a body; through the whole fall its
-  knees bend to the front of its hips, within 70° of their own hinge, down to the floor on its face and
-  up on its back: `death.js` kneeAhead), `PLAYER_SPAWNED`
+  from `getLocalView()` / `getLocalState()`, so the death camera has a body), `PLAYER_SPAWNED`
   (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`, `MATCH_CLOSED`,
   `DOG_TAG`, `QUALITY_CHANGED`. Corpses linger `CORPSE_LINGER` (10 s) then fade.
+- **A corpse's legs** (`death.js` groundLeg), through the whole fall and at rest:
+  - each knee bends to the front of the hips (down to the floor on its face, up on its back) or out
+    to its own side, up to 70° (`KNEE_OUT`), never inward or back. The keyed knee picks the angle
+    and it turns no faster than moves the knee `KNEE_SPEED` (2.4 m/s: a deep fold turns slower),
+    from the first frame's key on (the 0.24 s blend from the living pose carries the change);
+  - an ankle never crosses the hips' mid-plane (it stays `MID_GAP`, 2 cm, on its own side) while the
+    hips lie within 30° of level; rolled further onto its side, the body lets its upper leg down onto
+    the lower one or the floor instead of holding it up;
+  - a knee stays `KNEE_FLOOR` (6 cm) over the ground: it turns toward the bend that lifts it highest,
+    just as far as that keeps it out; the body is held up on it by as much as it is still under, but
+    never pushed up (never higher than the frame before, nor than it stood at death plus the keys'
+    4 cm) and let back down to its keys at most `KNEE_DROP` (1.2 m/s); for what is left the thigh
+    swings up about the hip on its own heading until the knee is on the floor (its bend tilts by up
+    to 4°). A corpse never climbs: its chest and head never rise 3 cm back up after the blend;
+  - an ankle target that comes back within reach of a straight leg is eased into over the last
+    `LEG_SOFT` (3 cm) of the reach, as an arm's is (`ARM_SOFT`): the knee comes out over a few frames;
+  - a foot planted at death is held while the body topples, from 0.12 m high less and from 0.25 m
+    not at all (a foot in the air, mid-stride, is not planted: held, the body fell back over it);
+  - settling pulls an ankle onto the floor fully from 0.3 m down, fading out by 0.4 m;
+  - nothing switches from one frame to the next: over 3,200 seeded falls (seeds 1-40, five living
+    starts, with and without a headshot) no knee moves more than 15 cm a frame at 60 fps; at 30 fps,
+    where the fall itself moves the hips up to 13 cm a frame, 15 cm holds for the 320 without a
+    headshot or a slide on seeds 1-10, and 22 cm for all.
 - **Events emitted** (DER, `local: false`): `FOOTSTEP` (stride by accumulated distance, surface
   from `ctx.world.groundAt`), `JUMP` / `LAND` (`ON_GROUND` flag edges), `SLIDE` (`SLIDING` flag
   edges). Only for players within 40 m of the camera.
@@ -5133,9 +5162,9 @@ environment built once per stage only where no match runs (else a fixed fill lig
 frame), remade when those change; drawn at most `STAGE_FPS` (30) times a second and not while nothing moves or
 changes (`createFrameGate`); kept for the page's fade, then freed outside a match, kept (empty) between opens
 over a match until the match ends; a lost WebGL context (`webglcontextlost`, default prevented) drops it and
-the next show makes a new one), `settings` (tabs Controls, Crosshair, Video, Audio; the Controls tab is classified under small headings: Mouse, Key bindings (one "Rebind keys" row), Hold or toggle (folded until opened), then Touch only where `input.isTouchEnabled()` and Gamepad only once a pad has been seen, with a one-line note where they went; the Crosshair tab has a live preview, the crosshair code and Scope surround, and its ten styles in a 5 x 2 grid of equal cells),
+the next show makes a new one), `settings` (tabs Controls, Crosshair, Video, Audio; the Video tab's last row is HUD size, Small / Medium / Large, after the frame-rate and latency read-outs; the Controls tab is classified under small headings: Mouse, Key bindings (one "Rebind keys" row), Hold or toggle (folded until opened), then Touch only where `input.isTouchEnabled()` and Gamepad only once a pad has been seen, with a one-line note where they went; the Crosshair tab has a live preview, the crosshair code and Scope surround, and its ten styles in a 5 x 2 grid of equal cells),
 `controls` (from `ctx.input.getBindings()`: one category at a time behind a keyboard rail (Movement, Combat, Weapons, Interface; `model.controlCategories` puts every row in exactly one, peek & fire's lean rows with Combat), about eight rows each; a duplicate key is marked on its row and with a dot on its rail entry; the empty second slot is labelled "Add a second key"; × on a key shows only on the hovered or focused row and always on touch; Reset to defaults asks in the page, "Reset all keys? Reset / Cancel", never a browser dialog), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
-MATCH), `join`, `profile` (menu, lobby, post-match: the player card in its header, tabs CAREER
+MATCH; the clean design approved on 2026-11-20, `panelPause.js` and `pause.css`: the match stays in view under the panel's own light veil, a left-to-right gradient from 0.9 behind the menu to 0.22 over the match, and in the left third a short text menu under a quiet header: "Match in progress", PAUSED in the thin title face, "The match keeps running while this menu is open.", then between two hairlines the map and mode ("Drydock  /  Team Deathmatch"), the team scores in the muted team colours (team modes only) and the clock; the items are real buttons in one `data-nav="v"` group, tracked capitals with no plate, the selected one in full ink over a faint wash with a 1 px brass tick at its left (on `:focus`, so a scripted focus shows it too; the pointer moves the focus, so one line is lit), a hairline before LEAVE MATCH, which warms to the muted foe colour when selected; "[Esc] Resume" at the foot; the first focus and the first arrow land on RESUME; arrows and the d-pad walk the items, Enter and pad A press them, Esc and pad B resume), `join`, `profile` (menu, lobby, post-match: the player card in its header, tabs CAREER
 (`careerRows`, this week's two challenges), UNLOCKS (every unlock by kind as `unlockTile`s; a
 click on an owned camo, card or title emits `UI_EQUIP`) and INVITE (`inviteView`: a link that
 shares the game, the account's `/r/<code>` or the game's own address for a guest, then COPY,
@@ -5150,12 +5179,12 @@ Settings, Controls, Profile and Loadout are full-screen pages (`frame.js`: `dial
 `ground()`): a key-art plate (`PANEL_PLATES`, `model.js`) under them, except that over a running match
 (`data-ground="match"`, from `panelGround(state)`, stamped on each panel when it mounts, so a page still
 fading out keeps its own) Settings and Controls show the match behind a dark scrim; the Loadout plate is
-opaque everywhere. Pause, join, sign-in and unlock
-are small centred dialogs. Every dialog and page is capped to the viewport (`min-height: 0` on the dialog so `max-height: 100%` can win). The scrolling region — a small dialog's body, the settings list, the profile pages, the controls body, the loadout lists and stage — is `.sh-scroll`: the body scrolls, a 2px hairline scrollbar, and a bottom fade only while `.is-more` (more content sits below), so the last row is whole at the end. Neither uses `backdrop-filter`.
+opaque everywhere. Join, sign-in and unlock
+are small centred dialogs; the pause menu stands on the match itself (above). Every dialog and page is capped to the viewport (`min-height: 0` on the dialog so `max-height: 100%` can win). The scrolling region — a small dialog's body, the settings list, the profile pages, the controls body, the loadout lists and stage — is `.sh-scroll`: the body scrolls, a 2px hairline scrollbar, and a bottom fade only while `.is-more` (more content sits below), so the last row is whole at the end. Neither uses `backdrop-filter`.
 Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
 closes `loadout` if it was opened while dead. Closing the last panel during a match emits
 `UI_REQUEST_POINTER_LOCK` when the close came from a click or key press and, while a panel is
-open over a match, `ctx.engine.screenFx.setBlur(1)` is allowed (the shell's one engine call; it also
+open over a match, `ctx.engine.screenFx.setBlur(1)` is allowed, except under the pause menu (`model.panelBackdrop(panel)`: the pause has neither the shell's scrim nor the blur; every other panel has both) (the shell's one engine call; it also
 reads `ctx.engine.getQuality()` for the loadout stage's caps). Whenever its root screen changes the
 shell also calls `ctx.engine.setWorldVisible(worldVisibleUnder(screen))` (`shared/screens.js`): the
 opaque screens (menu, lobby, loading, postmatch) hide the world, no screen (a match) and the
@@ -5180,8 +5209,8 @@ Keys and pause (the rules of 7.7, from the shell's side):
   `UI_OPEN_PANEL`).
 - Text fields call `stopPropagation()` on `keydown` / `keyup` after handling Enter / Esc
   themselves (10.4).
-- The pause card fits a phone held sideways (`pause.css`, tests/ux-pause). Under 500 px of height
-  its spacing tightens (RESUME 42 u, the other rows 32 u), and when the screen is also at least
+- The pause menu fits a phone held sideways (`pause.css`, tests/ux-pause). Under 500 px of height
+  its spacing tightens (the rows 32 u instead of 42, the sub line goes), and when the screen is also at least
   560 px wide it becomes two columns: the titles and the match state on the left, the whole menu
   (RESUME to LEAVE MATCH) on the right behind a hairline, which alone
   scrolls if the screen is shorter still. RESUME and LEAVE MATCH are both on the first screen down
@@ -5213,26 +5242,55 @@ setVisible(visible: boolean)       // false with ?nohud=1
 ```
 
 Mounted in `#layer-hud`, shown only in `preround` and `live`. DOM writes happen only when a value
-changes. The look is the premium HUD (direction 1's layout and type in the direction-3 palette), legible over
-bright and dark scenes alike: bare Barlow numerals at 600 with a tight dark outline (`--hud-shadow`: 1, 2 and
-3 px, no wide halo). Top centre the score (each side's name in a light tint of its relationship, #8cc6ff /
-#ff8e84, beside its number, over a 4 px bar that fills toward the clock; the clock and the goal between them)
-and under it the compass (bearings over ticks hanging every 5 degrees, taller every 15, faded at both ends, a
-teal pin over the bearing readout); top left the minimap with the zone name; top right the ping and the kill
-feed (one small dark plate a line, names in the light tints, your own lines darker with a teal left edge);
-bottom left "72 HEALTH" over a 5 px bar; bottom right the weapon's silhouette, name and fire mode over "23 / 90"
-and the grenades with their key caps. On the open view teal appears only in the score popup's points, your own
-kill feed lines and the north marks (the compass pin and its N, the minimap's N); the occasional cards keep it as
-a progress or attention mark (the challenge toast, the controls card's kicker, an accent announcement's rule,
-the click-to-play glyph). No glass: the death card and the scoreboard are solid rounded
-graphite plates. Elements and their sources:
+changes. The look is the clean HUD the owner approved on 2026-11-20 (`unkneel-mockups/clean-2026-11-20/hud.html`):
+small and edge-hugging, no plates and no key caps, text and 1 px lines in one off-white (`--hud-text`, #eceae6) at
+a few strengths, one muted brass accent (`--hud-accent`, #c9a66b) for warnings only (low and no ammo, a winded
+stamina line, a high ping) and as the kicker of the occasional card (the controls card, the challenge toast), the team
+colours muted (`--hud-friend` #9fb6cc, `--hud-foe` #cf8f84; `--hud-foe-hit` #d8574a for a kill, incoming damage and
+low health); no teal anywhere in the HUD. These are the HUD's own custom properties on `.hud-root` (10.2 stays the
+shell's). A soft radial shading in the four corners and behind the score (`.hud-scrim`, static) is what the clusters
+stand on. Text shadows (`--hud-shadow`, a 1 px edge and a 2 px drop) only on text that does not tick: labels, names,
+the kill feed, the popup lines; the ticking numbers (the magazine, health, the clock, the ping, the bearing, the
+countdowns, the practice tally's counts) and every box around them have none, and stand on static shade (the corner
+shading, a disc, a band from the edge). Faces come from the font tokens, the canvases' too (read once at bake
+with `cssVar`), so a font swap is one line. Top centre the score (each side's name in its muted colour beside its
+number, over a hairline that fills toward the clock; the clock and the goal between them) and under it the compass
+(bearings over ticks every 5 degrees, taller every 15, numbers every 15 and the eight points by name, faded at both
+ends, a thin pin over the bearing readout, which ticks and so stands on a small static disc of shade instead of a
+shadow); top left the minimap, a small dark square (140 px at scale 1) with the zone named in its 22 px foot, the dial's
+circle (you, the range ring, the blips, the north badge; 30 m to its edge) standing above the foot so the name never
+covers anything live;
+top right the ping and the kill feed (bare lines, names in the muted colours, your own name in full ink; at most
+420 px wide and never past the score, `min(420, 50% - 218)` in `--hud-px`, long names ellipsized); bottom left
+"72 HEALTH" over a 2 px line with the damage ghost in muted red; bottom right the weapon's silhouette, name and fire
+mode over "23 / 90" and the grenades with their keys as quiet letters. Under the crosshair a quiet score popup ("+100"
+over "ELIMINATED BRANDT"), under the damage ring: the ring is 112 px out on the canvas scale (118 with a heavy hit's
+second stroke, `damage.js` `DAMAGE_RING`), the hint line inside it (52 to 74 out), and the popup (126 out) and the
+medal line (152 out, above) outside it, each placed in `--hud-px0` or `--hud-px`, whichever is further out, so no HUD
+size puts words on the ring. The death card is a dark band that fades out sideways (hairlines between its parts, the
+killer in the muted foe colour) and the scoreboard a square dark field with a hairline edge and no drop shadow; no
+glass.
+
+**HUD size** (setting `hudSize`, 9.1; Settings > Video): every HUD length is a value at 1366 x 768 times
+`--hud-px` = 1 px x `--hud-k` (the canvas scale, `hudScaleFor`: 1 up to 1500 x 900, 1.2 at 1080p, 2.4 at 4K) x
+`--hud-size` (Small 0.85, Medium 1, Large 1.2). The crosshair, the hit marker, the damage arcs and the scope stay on
+`--hud-px0` (the canvas scale alone: the crosshair has its own size settings). `init` reads the setting and a
+`SETTINGS_CHANGED {key:'hudSize'}` writes `--hud-size` once; the minimap and the compass rebake at the new size
+(`S.u` = `S.k` x size). Nothing is measured per frame; a change is one relayout of the HUD. The HUD steps back behind
+the Settings page over a match (below), so the new size shows when the page closes: there is no live preview. Medium, the default, is set by legibility: the health number
+23 and the magazine 25 px at 1366 x 768 (27.6 and 30 at 1080p), no label under 11 px. The touch buttons keep their own
+size setting; the HUD's text under touch follows the HUD size.
+
+While a panel is open over the match (`UI_PANEL_CHANGED` with a panel; the pause menu, a page opened from it) the HUD
+steps back: `.hud-root.is-behind`, an opacity fade like `is-hidden`, cleared when the last panel closes and at
+`onMatchStart`. Elements and their sources:
 
 | Element | Source |
 |---|---|
 | Scope overlay (first child of the layer; no opacity of its own). A body at `getScopeOverlay()` opacity holds, in order: a **veil** (clear inside the lens, `rgba(0,0,0,--hud-veil)` outside; `--hud-veil` is `scopeSurround`, clamped to `SCOPE_SURROUND`, default 0.8 (`SCOPE_SURROUND.def`, the darkest: around the lens the world is unzoomed), written at init and on its `SETTINGS_CHANGED`), the **vignette** (the eye-box shadow, solid black from the lens edge, clipped to the lens so nothing shows beyond; it stays dark under sway), a **housing ring** on the lens edge (3 px × `--hud-k` dark outside, a 1 px glint inside), the **reticle** (clipped to the lens) and the **zoom readout** `${zoom}×` by the ring's lower right; a full-screen black **blink** sits over the body. The veil hole and the ring are fixed and concentric with the engine's scope lens: radius `round(canvasHeight × SCOPE_LENS)` (the same rounding as `lensRadius`), so they meet it exactly at every size. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). Veil, ring and reticle never move (but a lean turns the reticle about the centre by the camera roll `leanRoll(LocalView.lean)`, so its wires stay on the rolled lens picture; written in tenths of a degree, only when that changes; veil, ring and vignette are circles about the lens centre and need no turn); only the **vignette** sways, translated by `px = tan(sway) / tan(LocalView.scopeFov / 2) × canvasHeight / 2` per axis (the sway is seen at the lens picture's FOV), clamped to ±4% of the canvas height. The **blink** is `0.9 × (1 − |2 × overlay − 1|)`: it peaks at overlay 0.5, where the viewmodel hides its rig, so the swap from the 3D rifle to the lens never pops. The **readout** shows at full opacity for 1.2 s, then fades over 0.25 s; it re-arms when the overlay rises from 0 and on every zoom change while scoped, and stays hidden at zoom 0 | `getScopeOverlay()` (body opacity, blink); `getScopeZoom()` (readout); `LocalView.lean` (reticle roll); setting `scopeSurround` (veil); `ctx.viewmodel?.getSway()` (radians) and `LocalView.scopeFov` (else `LocalView.fov`) for the vignette offset |
 | Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
 | Stamina bar under health, shown only when not full (fades out 450 ms after the pool fills; amber while winded; hidden while dead) | `getLocalState()` (`stamina`, `winded`) |
-| Ammo `mag / reserve`, weapon name, fire mode. **Low ammo** and **no ammo** are small tracked caps directly above that counter (not under the crosshair); the no-ammo words use `--bl-color-warn`. With the knife out they are off, like the other ammo hints | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
+| Ammo `mag / reserve`, weapon name, fire mode. **Low ammo** and **no ammo** are small tracked caps directly above that counter (not under the crosshair); the no-ammo words use the brass `--hud-accent`. With the knife out they are off, like the other ammo hints | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
 | Equipment counts | `lethalCount`, `tacticalCount`, `tactical` |
 | Crosshair (figure from `crosshairStyle`, Auto = per weapon class, and the other `crosshair*` settings; dynamic gap = projected spread, else the base gap `crosshairGap`; the knife is always a centre dot in the player's colour; hidden while aiming, sprinting, dead, or scoped; red on an enemy, the knife dot included). It is the shared `.bl-xhair` component, styled from `crosshairVars`; the vars are written only at init and on a `SETTINGS_CHANGED` for a `crosshair*` key | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()`, settings `crosshair*` (`shared/crosshair.js`) |
 | Hitmarker (colour from `crosshairHitColor`; red when `fatal`; distinct for `headshot`) | `HIT_DEALT`, setting `crosshairHitColor` |
@@ -5242,7 +5300,7 @@ graphite plates. Elements and their sources:
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
 | Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`). Six rows; three when `ctx.input.isTouchEnabled()`, and while the touch layer is up (`.hud-root.is-touch`) it sits under the scoreboard and pause buttons and left of the right-edge column (`top` and `right` from `--touch-scale`), so no line runs over a button | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
-| Score popups and medals (under the crosshair: the flurry's points in teal over the lines that earned them) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`game` emits the `KILL` first). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
+| Score popups and medals (under the crosshair, quiet: the flurry's points in full ink over the lines that earned them in small tracked capitals; a line is its words, the total carries the points; 126 px under the centre, clear of the damage ring) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`game` emits the `KILL` first). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints under the crosshair: `RELOAD`, spawn protection, grenade cook meter. Low ammo and no ammo are the caps on the ammo block (the row above), same priority, same sources | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
@@ -5250,12 +5308,12 @@ graphite plates. Elements and their sources:
 | Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND`; lines from `CHAT` |
 | Scoreboard (hold Tab) | `INPUT_ACTION scoreboard`, `getScores()`, `getRoom().players`. One table in FFA and Gun Game (Gun Game's limit reads "Climb to the knife"); two team tables in TDM |
-| Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [key]`; dead and unlocked with keyboard and mouse driving, it says `Click to play` / `Click to resume` by the prompt's rule, where the next-life line was) | `getDeathInfo()`, `getServerTime()`; the key cap is `ctx.input.keyFor('loadout')` (default L), read when the card appears; unbound → no cap, the button still opens the panel. Gun Game hides the button (`is-hidden`): a loadout save is `NOT_ALLOWED` |
+| Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [key]`; dead and unlocked with keyboard and mouse driving, it says `Click to play` / `Click to resume` by the prompt's rule, where the next-life line was) | `getDeathInfo()`, `getServerTime()`; the key is `ctx.input.keyFor('loadout')` (default L), read when the card appears; unbound → no key, the button still opens the panel. Gun Game hides the button (`is-hidden`): a loadout save is `NOT_ALLOWED` |
 | Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [key]`, or `Change loadout from the pause menu` when the key is unbound or touch drives, refreshed on a bindings change and on a change of device; while the touch layer is up the line is hidden, since it would sit on the weapon cluster at the bottom centre), and ignores the key otherwise. Gun Game hides that pre-round line (`is-hidden`) |
 | Flash fade of HUD elements | `FLASHED` |
 | Controls card (`controlsCard.js`, under the minimap; once per browser): in the app state `preround` (match phase `LOADING` or `PREROUND`) while alive, unless `params.autoplay`. Keyboard and mouse: MOVE, AIM, FIRE, RELOAD, SPRINT, CROUCH / SLIDE, JUMP, LEAN, GRENADE, SCOREBOARD, MENU with the player's own keys (`ctx.input.keyFor`, read when it appears and after a bindings change; a row whose keys are all unbound is left out). Touch: the buttons' own icons (`touchGlyph`) with their names (the pause button as "Menu & loadout"), and "Drag left to move, right to look"; fixed sizes like the buttons, left of the countdown and above the vitals. A gamepad gets nothing. Once shown, the first move or the round going live puts it away and writes `localStorage['unkneel.controlsSeen'] = '1'`; with that flag it never shows. The first move is a move action held in play (`ctx.input.isDown` of forward, back, left or right: a key or the joystick; the pre-round holds the player still, since the server zeroes the buttons until `LIVE`), or a horizontal speed over 0.5 m/s. A match joined live does not count. Storage that throws is survived (it shows again next time). Writes only on a change | `getLocalState()`, `getPhase()`, `ctx.input.getDevice()`, `ctx.input.isDown()`, `ctx.input.keyFor`, `SETTINGS_CHANGED {key:'bindings'}` |
 
-Key caps (`.hud-key`) follow the device: while `<html data-input="touch">` (7.7) none shows anywhere in
+Keys (`.hud-key`) are the bound key's name as quiet type, never a cap. They follow the device: while `<html data-input="touch">` (7.7) none shows anywhere in
 the HUD (grenades, inventory, hints, the death card), and the inventory rows drop their key column.
 
 Reads only the getters named above, plus `ctx.input.getMode()`, `ctx.input.getDevice()`,
@@ -5442,14 +5500,15 @@ phase-2 pages. Text comes in three levels, `--bl-color-text`, `--bl-color-text-2
 smeared face): `--bl-font-display` with weights 400 / 500 / 600 / 700, `--bl-font-body` with 400 / 500 /
 600 (and the title weights 200 / 300 at 28 px and up). Numbers that tick (ammo, timers, scores) use
 `font-variant-numeric: tabular-nums`; over a running match they are never thinner than 400. The teal
-accent is for progress, the next unlock and the player's own highlights (in the HUD only the score
-popup and your own kill feed line); amber `--bl-color-warn` stays the warning colour. No glass:
+accent is for progress, the next unlock and the player's own highlights in the shell; amber `--bl-color-warn`
+stays the shell's warning colour. The HUD and the pause menu have their own clean palette (9.12, 9.13): one
+muted brass accent for warnings and the selection, muted team colours, no teal. No glass:
 nothing in the shell or the HUD uses `backdrop-filter`. No gradients as decoration (a scrim or a band
-behind type is not decoration), no drop shadows on plates (HUD text gets a tight dark outline,
-`--hud-shadow`, for legibility), no emoji, no default browser controls (inputs, selects, range, checkbox
+behind type is not decoration), no drop shadows on plates (the HUD's static text gets a tight dark edge,
+`--hud-shadow`, for legibility; its ticking numbers get none), no emoji, no default browser controls (inputs, selects, range, checkbox
 and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms, `--bl-ease`; honour
 `prefers-reduced-motion`. Minimum supported viewport 1280 × 720; layouts scale with the shell's
-`--sh-k` (and the HUD's `--hud-k`) up to 4K.
+`--sh-k` (and the HUD's `--hud-k` times its `--hud-size`) up to 4K.
 
 ### 10.3 Style sheets, fonts, class names
 

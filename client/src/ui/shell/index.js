@@ -12,7 +12,7 @@ import { createSounds } from './sounds.js';
 import { createKeys } from './keys.js';
 import { createToasts } from './toasts.js';
 import { createNoticeGate } from './notices.js';
-import { uiScale, ownTeamKey, createSlotModel, panelGround } from './model.js';
+import { uiScale, ownTeamKey, createSlotModel, panelGround, panelBackdrop } from './model.js';
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
 import { createLoadingScreen } from './screenLoading.js';
@@ -164,13 +164,14 @@ export function createShell() {
 
   /**
    * The engine's backdrop blur (soft blur + dim of the world, CONTRACT 9.4) is
-   * on while the player reads something that is not the world: any open panel,
-   * the end-of-match screen and the disconnected overlay. The shell is its only
-   * user, so it also always switches it off again.
+   * on while the player reads something that is not the world: an open panel
+   * other than the pause menu (which shows the match itself), the end-of-match
+   * screen and the disconnected overlay. The shell is its only user, so it also
+   * always switches it off again.
    */
   function syncBlur() {
     const s = state();
-    const want = stack.length > 0 || s === 'postmatch' || s === 'disconnected';
+    const want = panelBackdrop(top()).blur || s === 'postmatch' || s === 'disconnected';
     if (want === blurOn) return;
     blurOn = want;
     ctx.engine?.screenFx?.setBlur?.(want ? 1 : 0);
@@ -181,7 +182,7 @@ export function createShell() {
   function announce() {
     const name = top();
     const open = name !== null;
-    scrim.classList.toggle('is-active', open);
+    scrim.classList.toggle('is-active', panelBackdrop(name).scrim);
     screenHost.classList.toggle('is-covered', open);
     screenHost.inert = open;
     syncBlur();

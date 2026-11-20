@@ -1,7 +1,9 @@
 /* UNKNEEL HUD: centre-screen text. The status line (announcements), the
-   pre-round block (team splash, terms, countdown) and the click-to-resume
-   prompt. Tracked capitals over a band that fades out sideways (never a box);
-   the splash is large and light, the countdown's numerals a regular weight. */
+   pre-round block (team splash, terms, countdown), the click-to-resume prompt,
+   the one-time controls card and the challenge toast. Tracked capitals over a
+   band that fades out sideways (never a box); the splash is large and light,
+   the countdown's numerals a regular weight. The clean palette of hud.css: the
+   brass only as a kicker or a rule, the team colours muted. */
 
 /* ------------------------------------------------------------ status line --- */
 .hud-status {
@@ -23,26 +25,28 @@
   transition: opacity var(--bl-dur-base) var(--bl-ease);
 }
 .hud-status__title {
-  font-size: calc(var(--hud-px) * 18);
+  font-size: calc(var(--hud-px) * 16);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.28em;
-  margin-right: -0.28em;
+  letter-spacing: 0.3em;
+  margin-right: -0.3em;
+  text-shadow: var(--hud-shadow);
 }
 .hud-status__rule {
   display: block;
-  width: calc(var(--hud-px) * 44);
-  height: var(--hud-line);
+  width: calc(var(--hud-px) * 40);
+  height: var(--hud-hair);
   margin: calc(var(--hud-px) * 8) auto calc(var(--hud-px) * 7);
-  background: var(--bl-color-text);
-  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.35);
+  background: var(--hud-text-2);
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.7);
 }
 .hud-status__sub {
   min-height: var(--hud-sm);
   font-size: calc(var(--hud-px) * 12);
   font-weight: var(--bl-weight-medium);
-  letter-spacing: 0.18em;
-  margin-right: -0.18em;
-  color: var(--hud-dim);
+  letter-spacing: 0.2em;
+  margin-right: -0.2em;
+  color: var(--hud-text-2);
+  text-shadow: var(--hud-shadow);
 }
 /* A title on its own: the rule closes the block, no empty line under it. */
 .hud-status.is-plain .hud-status__sub {
@@ -52,19 +56,19 @@
   margin-bottom: calc(var(--hud-px) * 1);
 }
 .hud-status.is-accent .hud-status__rule {
-  background: var(--bl-color-accent);
+  background: var(--hud-accent);
 }
 .hud-status.is-friendly .hud-status__title {
-  color: var(--bl-color-friendly);
+  color: var(--hud-friend);
 }
 .hud-status.is-friendly .hud-status__rule {
-  background: var(--bl-color-friendly);
+  background: var(--hud-friend);
 }
 .hud-status.is-hostile .hud-status__title {
-  color: var(--bl-color-hostile);
+  color: var(--hud-foe);
 }
 .hud-status.is-hostile .hud-status__rule {
-  background: var(--bl-color-hostile);
+  background: var(--hud-foe);
 }
 
 /* -------------------------------------------------------------- pre-round --- */
@@ -100,7 +104,8 @@
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--hud-track-wide);
   margin-right: calc(var(--hud-track-wide) * -1);
-  color: var(--hud-dim);
+  color: var(--hud-text-2);
+  text-shadow: var(--hud-shadow);
 }
 /* The side, large and light on its band (the shadow holds it on a bright scene). */
 .hud-pre__team {
@@ -111,6 +116,7 @@
   letter-spacing: 0.24em;
   margin-right: -0.24em;
   line-height: 0.9;
+  text-shadow: var(--hud-shadow);
 }
 .hud-pre__team.is-alpha {
   color: var(--bl-color-alpha);
@@ -143,18 +149,33 @@
   opacity: 1;
 }
 .hud-pre__countlabel {
-  font-size: calc(var(--hud-px) * 10.5);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--hud-track-wide);
   margin-right: calc(var(--hud-track-wide) * -1);
-  color: var(--hud-dim);
+  color: var(--hud-text-2);
+  text-shadow: var(--hud-shadow);
 }
+/* The countdown ticks: no shadow; a soft disc of shade behind it carries it. */
 .hud-pre__num {
+  position: relative;
+  z-index: 0;
   font-size: var(--hud-3xl);
   font-weight: var(--bl-weight-medium);
   letter-spacing: 0.02em;
   line-height: 0.9;
-  color: var(--bl-color-text);
+  color: var(--hud-text);
+}
+.hud-pre__num::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  width: calc(var(--hud-px) * 150);
+  height: calc(var(--hud-px) * 110);
+  margin: calc(var(--hud-px) * -55) 0 0 calc(var(--hud-px) * -75);
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0));
 }
 .hud-pre__hint.is-hidden {
   display: none;
@@ -165,12 +186,16 @@
   gap: calc(var(--hud-px) * 9);
   height: calc(var(--hud-px) * 26);
   margin-top: calc(var(--hud-px) * 8);
-  padding: 0 calc(var(--hud-px) * 11);
-  border-radius: calc(var(--hud-px) * 6);
-  background: rgba(8, 10, 12, 0.42);
-  font-size: calc(var(--hud-px) * 11.5);
+  padding: 0;
+  background: none;
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.2em;
+  letter-spacing: 0.22em;
+  color: var(--hud-text-2);
+  text-shadow: var(--hud-shadow);
+}
+.hud-pre__hint .hud-key {
+  color: var(--hud-text);
 }
 
 /* ---------------------------------------------------------------- resume --- */
@@ -210,18 +235,17 @@
   margin-top: 22vh;
   padding: calc(var(--hud-px) * 14) calc(var(--hud-px) * 24) calc(var(--hud-px) * 13);
   border: 0;
-  border-radius: calc(var(--hud-px) * 10);
-  background: rgba(23, 26, 31, 0.92);
-  box-shadow: inset 0 0 0 calc(var(--hud-px) * 2) rgba(255, 255, 255, 0.85), 0 10px 30px rgba(0, 0, 0, 0.35);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
   font-size: calc(var(--hud-px) * 13);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: var(--hud-track-wide);
-  text-shadow: none;
+  letter-spacing: 0.3em;
+  text-shadow: var(--hud-shadow);
 }
 .hud-resume__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 22);
-  color: var(--bl-color-accent);
-  filter: none;
+  --hud-glyph-h: calc(var(--hud-px) * 20);
+  color: var(--hud-accent);
 }
 /* The pre-round: the countdown block ends 190 px under the centre (.hud-pre__lower: 64 + the
    92 px count + the 8 + 26 px loadout line). The box is centred with its margin, so its top sits
@@ -238,10 +262,11 @@
 .hud-intro {
   position: absolute;
   left: 0;
-  top: calc(var(--hud-m) + var(--hud-px) * 228);
+  top: calc(var(--hud-px) * 182);
   width: calc(var(--hud-m) + var(--hud-px) * 236);
   padding: calc(var(--hud-px) * 10) calc(var(--hud-px) * 22) calc(var(--hud-px) * 12) var(--hud-m);
-  background: linear-gradient(to right, rgba(6, 8, 10, 0.5), rgba(6, 8, 10, 0.3) 70%, rgba(6, 8, 10, 0));
+  background: linear-gradient(to right, rgba(6, 8, 10, 0.56), rgba(6, 8, 10, 0.34) 70%, rgba(6, 8, 10, 0));
+  text-shadow: var(--hud-shadow);
   opacity: 0;
   visibility: hidden;
   transform: translate3d(calc(var(--hud-px) * -14), 0, 0);
@@ -254,8 +279,8 @@
   transition: opacity var(--bl-dur-slow) var(--bl-ease), transform var(--bl-dur-slow) var(--bl-ease);
 }
 .hud-intro__kicker {
-  color: var(--bl-color-accent);
-  font-size: calc(var(--hud-px) * 10.5);
+  color: var(--hud-accent);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--hud-track-wide);
 }
@@ -263,16 +288,16 @@
   display: block;
   height: 1px;
   margin: calc(var(--hud-px) * 8) 0 calc(var(--hud-px) * 6);
-  background: rgba(242, 243, 245, 0.3);
+  background: var(--hud-rule);
 }
 .hud-intro__row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: calc(var(--hud-px) * 10);
-  height: calc(var(--hud-px) * 18);
-  color: var(--hud-dim);
-  font-size: calc(var(--hud-px) * 10.5);
+  height: calc(var(--hud-px) * 19);
+  color: var(--hud-text-2);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--hud-track);
   white-space: nowrap;
@@ -282,13 +307,10 @@
 }
 .hud-intro__keyset {
   display: inline-flex;
-  gap: calc(var(--hud-px) * 3);
+  gap: calc(var(--hud-px) * 6);
 }
 .hud-intro .hud-key {
-  min-width: calc(var(--hud-px) * 16);
-  height: calc(var(--hud-px) * 15);
-  padding: 0 calc(var(--hud-px) * 4);
-  font-size: calc(var(--hud-px) * 9.5);
+  color: var(--hud-text);
 }
 .hud-intro .hud-key.is-unbound,
 .hud-intro.is-touch .hud-intro__keys,
@@ -304,7 +326,7 @@
   padding: 6px 28px 8px var(--hud-m);
 }
 .hud-intro.is-touch .hud-intro__kicker {
-  font-size: 10px;
+  font-size: 11px;
 }
 .hud-intro.is-touch .hud-intro__rule {
   margin: 5px 0 3px;
@@ -318,13 +340,13 @@
   justify-content: flex-start;
   gap: 6px;
   height: 19px;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.1em;
 }
 .hud-intro__icons {
   display: inline-flex;
   gap: 2px;
-  color: var(--bl-color-text);
+  color: var(--hud-text);
 }
 .hud-intro__icons svg {
   display: block;
@@ -334,8 +356,8 @@
 }
 .hud-intro__note {
   margin-top: 6px;
-  color: var(--hud-dim);
-  font-size: 10px;
+  color: var(--hud-text-2);
+  font-size: 11px;
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--hud-track);
   line-height: 1.4;
@@ -347,12 +369,12 @@
    crosshair and the killfeed. */
 .hud-ptoast {
   position: absolute;
-  left: var(--hud-m);
-  top: calc(var(--hud-m) + var(--hud-px) * 228);
-  width: calc(var(--hud-px) * 236);
-  padding: calc(var(--hud-px) * 8) calc(var(--hud-px) * 11) calc(var(--hud-px) * 10);
-  background: var(--hud-backing);
-  border-left: var(--hud-line) solid var(--bl-color-accent);
+  left: 0;
+  top: calc(var(--hud-px) * 182);
+  width: calc(var(--hud-m) + var(--hud-px) * 236);
+  padding: calc(var(--hud-px) * 8) calc(var(--hud-px) * 22) calc(var(--hud-px) * 10) var(--hud-m);
+  background: linear-gradient(to right, rgba(6, 8, 10, 0.56), rgba(6, 8, 10, 0.34) 70%, rgba(6, 8, 10, 0));
+  text-shadow: var(--hud-shadow);
   opacity: 0;
   visibility: hidden;
   transform: translate3d(calc(var(--hud-px) * -14), 0, 0);
@@ -368,10 +390,10 @@
   opacity: 0;
 }
 .hud-ptoast__title {
-  color: var(--bl-color-accent);
+  color: var(--hud-accent);
   font-family: var(--bl-font-body);
   font-weight: var(--bl-weight-semibold);
-  font-size: calc(var(--hud-px) * 10.5);
+  font-size: var(--hud-xs);
   letter-spacing: var(--hud-track-wide);
   text-transform: uppercase;
 }
@@ -396,27 +418,24 @@
   font-variant-numeric: tabular-nums;
 }
 .hud-ptoast__bar {
-  height: var(--hud-line);
+  height: var(--hud-hair);
   margin-top: calc(var(--hud-px) * 6);
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--hud-track-bg);
   overflow: hidden;
 }
 .hud-ptoast__fill {
   display: block;
   height: 100%;
-  background: var(--bl-color-accent);
+  background: var(--hud-accent);
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 320ms var(--bl-ease);
 }
-.hud-ptoast.is-done {
-  border-left-color: var(--bl-color-good);
-}
 .hud-ptoast.is-done .hud-ptoast__title {
-  color: var(--bl-color-good);
+  color: var(--hud-text);
 }
 .hud-ptoast.is-done .hud-ptoast__fill {
-  background: var(--bl-color-good);
+  background: var(--hud-text);
 }
 
 @media (prefers-reduced-motion: reduce) {

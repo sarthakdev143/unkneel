@@ -409,11 +409,16 @@ test('copy: tips are real sentences that agree with the catalogue, every setting
   assert.ok(headshot && headshot.includes(String(SCORE.HEADSHOT)), `the headshot tip must quote ${SCORE.HEADSHOT} points`);
   const assist = TIPS.find((t) => /^Assists count/.test(t));
   assert.ok(assist && assist.includes(String(SCORE.ASSIST)), `the assist tip must quote ${SCORE.ASSIST} points`);
-  for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'adsToggle', 'crouchToggle', 'fov', 'quality', 'showFps', 'showPing', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck',
+  for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'adsToggle', 'crouchToggle', 'fov', 'quality', 'showFps', 'showPing', 'hudSize', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck',
     'crosshairPreview', 'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairDynamic', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairHitColor', 'crosshairCode', 'scopeSurround']) {
     assert.ok(SETTING_NOTES[key] && SETTING_NOTES[key].length > 10, `setting "${key}" has no explanatory note`);
   }
+  // The HUD size sits with the other HUD options (Video), as Small / Medium / Large.
+  const panel = readFileSync(new URL('../client/src/ui/shell/panelSettings.js', import.meta.url), 'utf8');
+  const video = panel.slice(panel.indexOf('  video: ['), panel.indexOf('  audio: ['));
+  assert.ok(video.includes("{ key: 'hudSize', label: 'HUD size', type: 'choice', options: HUD_SIZES.map("), 'Small / Medium / Large, from shared/hudSize.js');
+  assert.ok(video.indexOf("key: 'hudSize'") > video.indexOf("key: 'showPing'"), 'after the HUD read-outs');
   // CONTRACT 9.12: the quality control says what only applies at the next map load.
   assert.match(SETTING_NOTES.quality, /next map load/);
   assert.match(CALLSIGN_HELP, /2 to 16/);

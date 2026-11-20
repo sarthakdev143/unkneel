@@ -1,7 +1,8 @@
-// Damage direction arcs: a tapered wedge around the centre of the screen whose
-// crisp outer edge faces whoever hurt the local player. The bearing is
-// re-evaluated every frame against the current view, so the arc stays on its
-// source while the player turns; the fade itself runs on the compositor.
+// Damage direction arcs: a thin red arc around the centre of the screen that
+// faces whoever hurt the local player (the clean HUD: a line, no filled wedge).
+// The bearing is re-evaluated every frame against the current view, so the arc
+// stays on its source while the player turns; the fade itself runs on the
+// compositor.
 
 import { EV } from '../../../../shared/events.js';
 import { h, svg, variant, rotateDeg, pulse } from './util.js';
@@ -9,35 +10,25 @@ import { h, svg, variant, rotateDeg, pulse } from './util.js';
 const POOL = 4;
 const LIFE_MS = 1500;
 /**
- * Geometry in a 300 unit box around the aim point (the box is drawn 400 scaled
- * px wide, so the ring sits 112 px out: outside any hip-fire spread, inside the
- * medal line above and the score stack below).
+ * Geometry in a 300 unit box around the aim point, drawn 400 px wide on the canvas
+ * scale (--hud-px0, not the HUD size), so the ring sits 112 px out (118 with the
+ * heavy hit's second stroke): outside any hip-fire spread and the hint line (52 to
+ * 74 out), inside the medal line (152 out, above) and the score popup (126 out,
+ * below). The popup and the medal are placed at those offsets in --hud-px0 or
+ * --hud-px, whichever is further out, so a large HUD moves them out and a small one
+ * never pulls them onto the ring (hudCombat.css; tests/hud-widgets pins it).
  */
 const R_OUT = 84;
-const DEPTH = 12;
-const HALF_SPAN = 27;
+const R_SECOND = R_OUT + 4.4;
+const HALF_SPAN = 20;
+/** The ring as the layout sees it (tests): radii and the widest keyline in svg units, and the box. */
+export const DAMAGE_RING = Object.freeze({ radius: R_OUT, outer: R_SECOND, keyline: 3, view: 300, box: 400 });
 const RAD2DEG = 180 / Math.PI;
-let gradientSeq = 0;
 
 const pt = (deg, r) => {
   const a = ((deg - 90) * Math.PI) / 180;
   return `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`;
 };
-
-/**
- * The wedge, centred on "up": its outer edge is a true arc of radius R_OUT (the
- * side the shot came from); the inner edge bellies in by `depth` at the middle
- * and meets the outer edge at both tips.
- */
-function wedgePath(halfSpan, depth) {
-  const steps = 18;
-  let d = `M${pt(-halfSpan, R_OUT)}A${R_OUT} ${R_OUT} 0 0 1 ${pt(halfSpan, R_OUT)}`;
-  for (let i = steps - 1; i >= 1; i--) {
-    const t = (i / steps) * 2 - 1;
-    d += `L${pt(t * halfSpan, R_OUT - depth * Math.pow(1 - t * t, 0.85))}`;
-  }
-  return `${d}z`;
-}
 
 /** An open arc of radius `r`, `halfSpan` degrees either side of "up". */
 function arcPath(halfSpan, r) {
@@ -46,22 +37,12 @@ function arcPath(halfSpan, r) {
 
 export function createDamage(hud) {
   const el = h('div', 'hud-dmg', hud.fade);
-  // One gradient for every arc: transparent toward the aim point, solid at the outer edge.
-  const gradId = `hud-dmg-fill-${++gradientSeq}`;
-  const defsSvg = svg('svg', { class: 'hud-dmg__defs', width: '0', height: '0', 'aria-hidden': 'true' }, el);
-  const grad = svg('radialGradient', { id: gradId, gradientUnits: 'userSpaceOnUse', cx: '0', cy: '0', r: String(R_OUT) }, svg('defs', null, defsSvg));
-  svg('stop', { offset: String((R_OUT - DEPTH) / R_OUT), 'stop-color': '#ff5a4e', 'stop-opacity': '0' }, grad);
-  svg('stop', { offset: String((R_OUT - DEPTH * 0.45) / R_OUT), 'stop-color': '#ff5a4e', 'stop-opacity': '0.34' }, grad);
-  svg('stop', { offset: '1', 'stop-color': '#ff5a4e', 'stop-opacity': '0.9' }, grad);
-
-  const wedge = wedgePath(HALF_SPAN, DEPTH);
-  const edge = arcPath(HALF_SPAN - 0.6, R_OUT);
-  const second = arcPath(HALF_SPAN - 11, R_OUT + 4.4);
+  const edge = arcPath(HALF_SPAN, R_OUT);
+  const second = arcPath(HALF_SPAN - 8, R_SECOND);
   const arcs = [];
   for (let i = 0; i < POOL; i++) {
     const node = h('div', 'hud-dmg__arc', el);
     const art = svg('svg', { viewBox: '-150 -150 300 300', 'aria-hidden': 'true' }, node);
-    svg('path', { class: 'hud-dmg__wedge', d: wedge, fill: `url(#${gradId})` }, art);
     svg('path', { class: 'hud-dmg__keyline', d: edge }, art);
     svg('path', { class: 'hud-dmg__edge', d: edge }, art);
     // A second, shorter stroke outside the first marks a heavy hit.

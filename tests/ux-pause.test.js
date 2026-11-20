@@ -1,11 +1,19 @@
-// UX journey A2: the pause card on a short screen (a phone held sideways, 844 x 390 and smaller).
-// RESUME and LEAVE MATCH must both be on the first screen, so below 500 px of height the card
-// turns into two columns (titles and the match state on the left, the menu on the right), and a
-// finger sees no "[ESC] RESUME". Checked in a browser at 844 x 390, 667 x 375 and 568 x 320; these
-// pin the rules. CONTRACT 9.12.
+// The pause menu (CONTRACT 9.12), the clean design the owner approved on 2026-11-20: the match
+// stays in view under a light veil that darkens toward the left third, where a short text menu
+// stands (Resume, Loadout, Settings, Controls, then Leave match), under a quiet header (Paused, the
+// map and mode, the score and the clock), with "[Esc] Resume" at the foot. No card, no plates, no
+// blur. The items are real buttons in one Up / Down group, so the keyboard, the d-pad (arrows) and
+// pad A (a click on the focused button) all walk and pick them; the first focus is Resume.
+//
+// UX journey A2: on a short screen (a phone held sideways, 844 x 390 and smaller) RESUME and LEAVE
+// MATCH must both be on the first screen, so below 500 px of height the menu moves into a second
+// column, and a finger sees no "[Esc] Resume". Checked in a browser at 844 x 390, 667 x 375 and
+// 568 x 320; these pin the rules.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as nodeModule from 'node:module';
+import { EV, createEventBus } from '../shared/events.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const css = read('client/src/ui/shell/pause.css').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -24,35 +32,166 @@ function media(text, query) {
 
 const rule = (text, selector) => {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = text.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+  const m = text.match(new RegExp(`(?:^|[}\\s])${escaped}\\s*\\{([^}]*)\\}`));
   assert.ok(m, `a rule for ${selector}`);
   return m[1];
 };
+/** The desktop sheet: everything outside the @media blocks. */
+const desktop = css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
 
-test('the pause panel brings its own sheet', () => {
+test('the pause panel brings its own sheet, and the old card rules are gone from panels.css', () => {
   assert.match(read('client/src/ui/shell/panelPause.js'), /import '\.\/pause\.css';/);
+  assert.doesNotMatch(read('client/src/ui/shell/panels.css'), /sh-pause/, 'one home for the pause look');
+});
+
+test('the match stays in view: a veil that darkens the left third and leaves the right two thirds light', () => {
+  const veil = rule(desktop, '.sh-pause__veil');
+  const stops = [...veil.matchAll(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)\s*([0-9.]+)%/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  assert.ok(stops.length >= 3, veil);
+  assert.match(veil, /linear-gradient\(\s*90deg/, 'from the left edge');
+  const [first, last] = [stops[0], stops[stops.length - 1]];
+  assert.ok(first[0] >= 0.85 && first[1] === 0, `dark behind the menu: ${first}`);
+  assert.ok(last[0] <= 0.3 && last[1] === 100, `light over the match: ${last}`);
+  assert.doesNotMatch(css, /backdrop-filter/, 'no glass');
+  const column = rule(desktop, '.sh-pause');
+  assert.doesNotMatch(column, /background|border-radius|box-shadow/, 'no card behind the menu');
+});
+
+test('the items are quiet tracked words; the selected one (focus, also a scripted one) carries the one brass tick', () => {
+  const item = rule(desktop, '.sh-pause__item');
+  assert.match(item, /background:\s*none/);
+  assert.match(item, /border:\s*0/);
+  assert.match(item, /text-transform:\s*uppercase/);
+  assert.match(item, /height:\s*calc\(42 \* var\(--u\)\)/, 'the drawn row height');
+  assert.match(item, /font-family:\s*var\(--bl-font-body\)/, 'the font is a token: a font swap is one line');
+  const on = rule(desktop, '.sh-pause__item:focus::before');
+  assert.match(on, /background:\s*var\(--sh-pause-accent\)/);
+  assert.match(rule(desktop, '.sh-modal.sh-modal--pause'), /--sh-pause-accent:\s*#c9a66b/, 'the muted brass');
+  assert.doesNotMatch(css, /font-family:\s*['"]?Barlow/, 'never a hard-coded family');
 });
 
 test('A2: under 500 px tall and 560 px wide, two columns: titles and state left, the whole menu right', () => {
   const m = media(css, '(max-height: 500px) and (min-width: 560px)');
-  const box = rule(m, '.sh-modal .sh-dialog.sh-dialog--pause');
+  const box = rule(m, '.sh-pause');
   assert.match(box, /display:\s*grid/);
   assert.match(box, /grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 1fr\)/);
-  assert.match(box, /width:\s*min\(100%, calc\(\d+ \* var\(--u\)\)\)/, 'wider than the 400 u card: it has the width, not the height');
-  assert.match(rule(m, '.sh-dialog--pause > .sh-dialog__body'), /display:\s*contents/, 'the body\'s parts become the grid\'s');
-  const menu = rule(m, '.sh-dialog--pause .sh-pause__menu');
+  const menu = rule(m, '.sh-pause__menu');
   assert.match(menu, /grid-column:\s*2/);
   assert.match(menu, /grid-row:\s*1 \/ 3/, 'the menu takes the full height of the right column');
-  assert.match(rule(m, '.sh-dialog--pause .sh-pause__info'), /grid-column:\s*1/);
-  assert.match(rule(m, '.sh-dialog--pause > .sh-dialog__head'), /grid-column:\s*1/);
+  assert.match(menu, /overflow-y:\s*auto/, 'and alone scrolls if the screen is shorter still');
+  assert.match(rule(m, '.sh-pause__info'), /grid-column:\s*1/);
+  assert.match(rule(m, '.sh-pause__head'), /grid-column:\s*1/);
 });
 
-test('A2: under 500 px tall the card is compact at any width', () => {
+test('A2: under 500 px tall the menu is compact at any width', () => {
   const m = media(css, '(max-height: 500px) {');
-  assert.match(rule(m, '.sh-modal.sh-modal--pause'), /padding:/, 'less room around the card');
-  assert.match(rule(m, '.sh-dialog--pause .sh-pause__menu > .bl-btn--ghost,\n  .sh-dialog--pause .sh-pause__menu > .bl-btn--danger'), /height:\s*calc\(\d+ \* var\(--u\)\)/);
+  const item = rule(m, '.sh-pause__item');
+  const h = Number(item.match(/height:\s*calc\((\d+) \* var\(--u\)\)/)?.[1]);
+  assert.ok(h >= 28 && h <= 34, `compact rows, still a finger's height: ${h}`);
+  assert.match(rule(m, '.sh-pause__sub'), /display:\s*none/, 'the sub line goes first');
 });
 
-test('A2: a finger has no Esc: the key hint (and its foot) goes while touch drives', () => {
-  assert.match(rule(css, ":root[data-input='touch'] .sh-dialog--pause .sh-dialog__foot"), /display:\s*none/);
+test('A2: a finger has no Esc: the key hint goes while touch drives', () => {
+  assert.match(rule(css, ":root[data-input='touch'] .sh-pause__foot"), /display:\s*none/);
+});
+
+// ------------------------------------------------------------------ the panel, in a fake DOM ---
+const canStubCss = typeof nodeModule.registerHooks === 'function';
+if (canStubCss) {
+  nodeModule.registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      return nextLoad(url, context);
+    },
+  });
+}
+const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+
+async function withPause(run) {
+  const { createFakeDom } = await import('../client/src/ui/hud/dev/fakeDom.js');
+  const saved = { document: globalThis.document, window: globalThis.window };
+  const dom = createFakeDom();
+  const make = dom.document.createElement;
+  dom.document.createElement = (tag) => {
+    const el = make(tag);
+    el.dataset = {};
+    const append = el.append;
+    el.append = (...kids) => append(...kids.map((k) => (typeof k === 'string' ? dom.document.createTextNode(k) : k)));
+    return el;
+  };
+  dom.document.createElementNS = (_ns, tag) => dom.document.createElement(tag);
+  globalThis.document = dom.document;
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  try {
+    const { createPausePanel } = await import('../client/src/ui/shell/panelPause.js');
+    const events = createEventBus();
+    const calls = [];
+    events.on(EV.UI_LEAVE_ROOM, () => calls.push('leave'));
+    const ctx = {
+      events,
+      game: {
+        getMatch: () => ({ mapId: 'drydock', mode: 'tdm' }),
+        getTeamScores: () => [34, 29],
+        getPhaseTimeLeft: () => 252000,
+      },
+    };
+    const shell = {
+      closePanel: (byUser) => calls.push(`close:${byUser}`),
+      openPanel: (name) => calls.push(`open:${name}`),
+      closeAll: () => calls.push('closeAll'),
+    };
+    const view = createPausePanel(ctx, shell);
+    await run({ dom, view, calls });
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+}
+const all = (root, cls, out = []) => {
+  if (root.nodeType === 1 && root.classList.contains(cls)) out.push(root);
+  for (const k of root.children || []) all(k, cls, out);
+  return out;
+};
+
+test('the menu: real buttons in one Up / Down group, in the drawn order, Resume first and focused first', domOpts, async () => {
+  await withPause(({ dom, view }) => {
+    const menu = all(view.el, 'sh-pause__menu')[0];
+    assert.ok(menu, 'the menu');
+    assert.equal(menu.dataset.nav, 'v', 'the arrows and the d-pad walk it');
+    const items = all(menu, 'sh-pause__item');
+    assert.deepEqual(items.map((b) => b.tagName), ['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON', 'BUTTON'], 'pad A clicks a focused button');
+    assert.deepEqual(items.map((b) => dom.textOf(b)), ['Resume', 'Loadout', 'Settings', 'Controls', 'Leave match']);
+    assert.equal(view.focusTarget(), items[0], 'Resume takes the first focus');
+    assert.equal(items[0].dataset.navFirst, '', 'and is where the first arrow lands');
+    assert.ok(items[4].classList.contains('sh-pause__item--leave'));
+    assert.equal(all(menu, 'sh-pause__rule').length, 1, 'a hairline sets Leave match apart');
+  });
+});
+
+test('each item does what it says; Resume closes by the player\'s hand (the lock comes back)', domOpts, async () => {
+  await withPause(({ view, calls }) => {
+    const items = all(view.el, 'sh-pause__item');
+    for (const b of items) b.fire('click');
+    assert.deepEqual(calls, ['close:true', 'open:loadout', 'open:settings', 'open:controls', 'closeAll', 'leave']);
+  });
+});
+
+test('one selection: the pointer moves the focus, so the tick follows the mouse and the keys alike', domOpts, async () => {
+  await withPause(({ dom, view }) => {
+    const items = all(view.el, 'sh-pause__item');
+    items[0].focus();
+    items[2].fire('pointermove');
+    assert.equal(dom.document.activeElement, items[2]);
+  });
+});
+
+test('the header: map and mode, the team scores and the clock', domOpts, async () => {
+  await withPause(({ dom, view }) => {
+    view.show();
+    assert.equal(dom.textOf(all(view.el, 'sh-pause__where')[0]), 'Drydock  /  Team Deathmatch');
+    assert.deepEqual(all(view.el, 'sh-pause__points').map((n) => dom.textOf(n)), ['34', '29']);
+    assert.equal(dom.textOf(all(view.el, 'sh-pause__clock')[0]), '4:12');
+    assert.equal(dom.textOf(all(view.el, 'sh-pause__title')[0]), 'Paused');
+    assert.match(dom.textOf(all(view.el, 'sh-pause__foot')[0]), /Esc\s+Resume/);
+    assert.equal(all(view.el, 'sh-pause__veil').length, 1, 'the veil is the panel\'s own');
+  });
 });

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { panelGround, PANEL_PLATES, OUTCOME_PLATES, stageQuality, createFrameGate, STAGE_FPS } from '../client/src/ui/shell/model.js';
+import { panelGround, panelBackdrop, PANEL_PLATES, OUTCOME_PLATES, stageQuality, createFrameGate, STAGE_FPS } from '../client/src/ui/shell/model.js';
 import { KEY_ART_MAX_BYTES } from '../client/src/ui/shell/keyart.js';
 
 const sheet = (path) => readFileSync(new URL(`../client/src/ui/${path}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -42,6 +42,16 @@ test('no glass in the HUD: nothing over the running match blurs it (the death ca
 test('panelGround: a running match is behind the panels in preround and live; every other screen gets a plate', () => {
   for (const state of ['preround', 'live']) assert.equal(panelGround(state), 'match', state);
   for (const state of ['boot', 'menu', 'lobby', 'loading', 'postmatch', 'disconnected', '', undefined, null]) assert.equal(panelGround(state), 'plate', String(state));
+});
+
+test('panelBackdrop: the pause stands on the match itself (no shell scrim, no engine blur); every other panel keeps both', () => {
+  assert.deepEqual(panelBackdrop('pause'), { scrim: false, blur: false }, 'the approved pause: the match fully visible under its own light veil');
+  for (const name of ['settings', 'controls', 'loadout', 'join', 'profile', 'signin']) assert.deepEqual(panelBackdrop(name), { scrim: true, blur: true }, name);
+  for (const none of [null, undefined, '']) assert.deepEqual(panelBackdrop(none), { scrim: false, blur: false }, String(none));
+  // The shell asks it for both: the scrim on every panel change, the blur with the post-match and disconnected screens.
+  const src = readFileSync(new URL('../client/src/ui/shell/index.js', import.meta.url), 'utf8');
+  assert.ok(src.includes("scrim.classList.toggle('is-active', panelBackdrop(name).scrim);"), 'the scrim follows the top panel');
+  assert.ok(src.includes("const want = panelBackdrop(top()).blur || s === 'postmatch' || s === 'disconnected';"), 'so does the blur');
 });
 
 test('the post-match plates: victory, defeat, and the victory plate (greyed in CSS) for a draw, within the key-art budget', () => {

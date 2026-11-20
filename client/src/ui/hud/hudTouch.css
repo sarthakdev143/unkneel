@@ -259,7 +259,7 @@
   display: block;
   width: 84px;
   height: 77px;
-  color: var(--bl-color-accent, #4fe0bf);
+  color: var(--hud-accent, #c9a66b);
 }
 .hud-touch__rotate-line {
   max-width: 260px;

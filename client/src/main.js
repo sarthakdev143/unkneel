@@ -10,6 +10,8 @@ import { createApp } from './app.js';
 /**
  * The faces of CONTRACT 10.3 the first frames use: the six canvas text may rasterise with (every
  * init may), and the four display weights the menu opens with, so it never flashes a fallback face.
+ * The HUD's compass tape and minimap bake their text once, in the face of the --bl-font-body token
+ * (ui/hud/util.js cssVar): a font swap changes that token AND this list, or they bake in a fallback.
  */
 const FONT_FACES = [
   '400 16px "Barlow"',

@@ -1,6 +1,6 @@
 // Killfeed, top right: killer, the weapon's silhouette, a headshot tag, the
-// victim. Names are coloured by their relationship to the local player; lines
-// that involve the local player are set off. Joins and departures appear in
+// victim. Names are coloured by their relationship to the local player; your own
+// name is set off in full ink (hud.css .hud-feed__name.is-self). Joins and departures appear in
 // the same list as quiet notes.
 
 import { EV } from '../../../../shared/events.js';
@@ -23,7 +23,7 @@ export function createFeed(hud) {
     life: LIFE_MS,
     insert: 'end',
     rowVar: 'var(--hud-feed-row)',
-    createItem: () => ({ note: '', killer: '', victim: '', cause: 'world', headshot: false, killerTone: '', victimTone: '', own: false }),
+    createItem: () => ({ note: '', killer: '', victim: '', cause: 'world', headshot: false, killerTone: '', victimTone: '' }),
     createCells(row) {
       const box = h('div', 'hud-feed__box', row);
       const killer = h('span', 'hud-feed__name', box);
@@ -40,14 +40,12 @@ export function createFeed(hud) {
         setVictimTone: variant(victim),
         setNoKiller: flag(killer, 'is-hidden'),
         setHead: flag(head, 'is-on'),
-        setOwn: flag(box, 'is-own'),
         setNote: flag(box, 'is-note'),
       };
     },
     render(c, item) {
       const note = item.note !== '';
       c.setNote(note);
-      c.setOwn(item.own);
       c.setNoKiller(note || item.killer === '');
       c.setKiller(item.killer);
       c.setKillerTone(item.killerTone);
@@ -71,7 +69,6 @@ export function createFeed(hud) {
     item.headshot = !!p.headshot && !solo;
     item.killerTone = TONE[p.killerRelation] || '';
     item.victimTone = TONE[p.victimRelation] || '';
-    item.own = p.victimRelation === 'self' || (!solo && p.killerRelation === 'self');
   };
   let noteText = '';
   const fillNote = (item) => {
@@ -80,7 +77,6 @@ export function createFeed(hud) {
     item.victim = '';
     item.cause = 'world';
     item.headshot = false;
-    item.own = false;
   };
   function note(text) {
     noteText = text;

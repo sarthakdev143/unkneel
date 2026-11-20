@@ -1,24 +1,30 @@
-// Rotating minimap, top left. The map itself (zones, floors, cover, walls) is
-// baked once per world into an off-screen canvas; each frame is one rotated
-// blit plus a handful of blips, and nothing is redrawn while nothing moved.
+// Rotating minimap, top left: a small dark square. The map itself (zones,
+// floors, cover, walls) is baked once per world into an off-screen canvas; each
+// frame is one rotated blit plus a handful of blips, and nothing is redrawn
+// while nothing moved.
 // Teammates are always shown; enemies for MINIMAP_FIRE_PING seconds at the
 // spot they fired from, or live while a Recon Sweep reveals them.
 
 import { EV } from '../../../../shared/events.js';
 import { MINIMAP_FIRE_PING } from '../../../../shared/constants.js';
-import { h, textCell, flag } from './util.js';
+import { h, textCell, flag, cssVar } from './util.js';
 import { bakeMap } from './minimapBake.js';
 
-/** Diameter in px at scale 1, and the world radius it shows. */
-const SIZE = 176;
-const RANGE_M = 34;
+/** Side in px at scale 1 (hud.css .hud-map), and the world radius the dial's circle shows. */
+const SIZE = 140;
+const RANGE_M = 30;
+/**
+ * The foot of the square (hud.css .hud-map__label, px at scale 1) where the zone is named. The dial's
+ * circle (you, the range ring, the blips, the north badge) stands above it, so nothing live sits under
+ * the name; the map itself runs on under the foot's shade.
+ */
+const FOOT = 22;
 const TAU = Math.PI * 2;
 const PING_MS = MINIMAP_FIRE_PING * 1000;
 /** The dial is redrawn at most this often (ms): a turn at 144 Hz does not need 144 blits. */
 const MIN_REDRAW_MS = 14;
-const FRIENDLY = '#4fa8ff'; // --bl-color-friendly
-const HOSTILE = '#ff5a4e'; // --bl-color-hostile
-const TEXT = '#e6e8ea';
+/** Fallbacks only: the colours and the face are read from the HUD's style sheet when the dial is sized. */
+const COLORS = { friendly: '#9fb6cc', hostile: '#d8574a', text: '#eceae6', font: '"Barlow", system-ui, sans-serif' };
 const INK = 'rgba(6, 8, 10, 0.85)';
 
 export function createMinimap(hud) {
@@ -30,6 +36,11 @@ export function createMinimap(hud) {
   const setZone = textCell(zoneEl);
   const setSweep = flag(el, 'is-sweep');
   const north = document.createElement('canvas');
+  // --hud-friend, --hud-foe-hit, --hud-text and the body face (hud.css), read once per resize.
+  let friendly = COLORS.friendly;
+  let hostile = COLORS.hostile;
+  let text = COLORS.text;
+  let font = COLORS.font;
 
   /** @type {ReturnType<typeof bakeMap>|null} */
   let baked = null;
@@ -52,18 +63,22 @@ export function createMinimap(hud) {
     n.beginPath();
     n.arc(r, r, r, 0, TAU);
     n.fill();
-    n.fillStyle = '#4fe0bf';
-    n.font = `700 ${Math.round(10.5 * unit)}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    n.fillStyle = text;
+    n.font = `600 ${Math.round(10.5 * unit)}px ${font}`;
     n.textAlign = 'center';
     n.textBaseline = 'middle';
     n.fillText('N', r, r + 0.5 * unit);
   }
 
   function resize(S) {
-    const want = Math.round(SIZE * S.k * S.dpr);
+    const want = Math.round(SIZE * S.u * S.dpr);
     if (want === px) return;
     px = want;
-    unit = S.k * S.dpr;
+    unit = S.u * S.dpr;
+    friendly = cssVar(hud.root, '--hud-friend', COLORS.friendly);
+    hostile = cssVar(hud.root, '--hud-foe-hit', COLORS.hostile);
+    text = cssVar(hud.root, '--hud-text', COLORS.text);
+    font = cssVar(hud.root, '--bl-font-body', COLORS.font);
     canvas.width = canvas.height = px;
     drawNorth();
     rebake();
@@ -139,8 +154,10 @@ export function createMinimap(hud) {
   }
 
   function draw(S, remotes, sweep) {
+    // The circle's centre: the middle of the square above the foot.
     const c = px / 2;
-    const radius = c - unit;
+    const cy = (px - FOOT * unit) / 2;
+    const radius = cy - unit;
     const ppm = radius / RANGE_M;
     const view = S.view;
     const sin = S.sinYaw;
@@ -151,14 +168,14 @@ export function createMinimap(hud) {
 
     if (baked) {
       // World (x, z) -> screen: rotate clockwise by the view yaw so that "ahead" is up.
-      g.setTransform(cos * ppm, sin * ppm, -sin * ppm, cos * ppm, c, c);
+      g.setTransform(cos * ppm, sin * ppm, -sin * ppm, cos * ppm, c, cy);
       g.drawImage(baked.canvas, baked.x0 - view.x, baked.z0 - view.z, baked.width, baked.depth);
       g.setTransform(1, 0, 0, 1, 0, 0);
     }
 
     // Half-range ring: a quick read of distance (the rim is RANGE_M away).
     g.beginPath();
-    g.arc(c, c, radius * 0.5, 0, TAU);
+    g.arc(c, cy, radius * 0.5, 0, TAU);
     g.strokeStyle = 'rgba(230, 232, 234, 0.1)';
     g.lineWidth = Math.max(1, unit);
     g.stroke();
@@ -166,8 +183,8 @@ export function createMinimap(hud) {
     // Field of view wedge.
     const half = Math.atan(S.tanHalfFov * (S.w / S.h));
     g.beginPath();
-    g.moveTo(c, c);
-    g.arc(c, c, radius, -Math.PI / 2 - half, -Math.PI / 2 + half);
+    g.moveTo(c, cy);
+    g.arc(c, cy, radius, -Math.PI / 2 - half, -Math.PI / 2 + half);
     g.closePath();
     g.fillStyle = 'rgba(230, 232, 234, 0.07)';
     g.fill();
@@ -177,10 +194,10 @@ export function createMinimap(hud) {
       const a = ((S.now % 2600) / 2600) * TAU;
       for (let i = 0; i < 6; i++) {
         g.beginPath();
-        g.moveTo(c, c);
-        g.arc(c, c, radius, a - (i + 1) * 0.09, a - i * 0.09);
+        g.moveTo(c, cy);
+        g.arc(c, cy, radius, a - (i + 1) * 0.09, a - i * 0.09);
         g.closePath();
-        g.fillStyle = FRIENDLY;
+        g.fillStyle = friendly;
         g.globalAlpha = 0.16 * (1 - i / 6);
         g.fill();
       }
@@ -216,19 +233,19 @@ export function createMinimap(hud) {
         v *= edge / d;
       }
       const x = c + u;
-      const y = c + v;
+      const y = cy + v;
       if (r.enemy) {
-        diamond(x, y, (far ? 2.6 : 3.6) * unit, HOSTILE, alpha);
+        diamond(x, y, (far ? 2.6 : 3.6) * unit, hostile, alpha);
         if (fresh > 0) {
           g.globalAlpha = fresh * 0.8;
           g.beginPath();
           g.arc(x, y, (4 + (1 - fresh) * 9) * unit, 0, TAU);
-          g.strokeStyle = HOSTILE;
+          g.strokeStyle = hostile;
           g.lineWidth = 1.2 * unit;
           g.stroke();
         }
       } else {
-        dot(x, y, (far ? 2.2 : 3.2) * unit, FRIENDLY, far ? 0.75 : 1);
+        dot(x, y, (far ? 2.2 : 3.2) * unit, friendly, far ? 0.75 : 1);
         if (!far) {
           // Heading tick: the teammate's forward (-sin yaw, -cos yaw) in the rotated frame.
           const fx = -Math.sin(r.yaw);
@@ -238,7 +255,7 @@ export function createMinimap(hud) {
           g.beginPath();
           g.moveTo(x + hx * 3.4 * unit, y + hy * 3.4 * unit);
           g.lineTo(x + hx * 7 * unit, y + hy * 7 * unit);
-          g.strokeStyle = FRIENDLY;
+          g.strokeStyle = friendly;
           g.lineWidth = 1.6 * unit;
           g.stroke();
         }
@@ -251,18 +268,18 @@ export function createMinimap(hud) {
     for (let pass = 0; pass < 2; pass++) {
       const grow = pass === 0 ? 1.5 * a : 0;
       g.beginPath();
-      g.moveTo(c, c - 6.5 * a - grow);
-      g.lineTo(c + 4.8 * a + grow, c + 5 * a + grow);
-      g.lineTo(c, c + 2.4 * a + grow * 0.4);
-      g.lineTo(c - 4.8 * a - grow, c + 5 * a + grow);
+      g.moveTo(c, cy - 6.5 * a - grow);
+      g.lineTo(c + 4.8 * a + grow, cy + 5 * a + grow);
+      g.lineTo(c, cy + 2.4 * a + grow * 0.4);
+      g.lineTo(c - 4.8 * a - grow, cy + 5 * a + grow);
       g.closePath();
-      g.fillStyle = pass === 0 ? INK : S.alive ? TEXT : '#9aa1a7';
+      g.fillStyle = pass === 0 ? INK : S.alive ? text : '#9aa1a7';
       g.fill();
     }
 
     // North badge riding just inside the rim: north (0, -1) rotated by the yaw is (sin, -cos).
     const nr = radius - 9 * unit;
-    g.drawImage(north, c + sin * nr - north.width / 2, c - cos * nr - north.height / 2);
+    g.drawImage(north, c + sin * nr - north.width / 2, cy - cos * nr - north.height / 2);
   }
 
   return {

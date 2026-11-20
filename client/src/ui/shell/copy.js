@@ -50,6 +50,7 @@ export const SETTING_NOTES = Object.freeze({
   quality: 'Auto picks a preset for this machine and adjusts resolution to hold the frame rate. Texture and baked-light detail apply at the next map load.',
   showFps: 'Displays frames per second in the corner of the screen during a match.',
   showPing: 'Displays your round trip to the server, in milliseconds, during a match.',
+  hudSize: 'How large the match display is drawn. Medium reads at a glance on a laptop and a monitor alike; the crosshair keeps its own size.',
   volMaster: 'Overall level of everything you hear.',
   volEffects: 'Weapons, footsteps, impacts and explosions.',
   volAmbience: 'Wind, water, machinery and room tone.',

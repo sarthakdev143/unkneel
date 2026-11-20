@@ -1,45 +1,65 @@
-/* UNKNEEL HUD: root, shared atoms and the top of the screen (score header,
-   compass, minimap, killfeed, net stats). The other sheets: hudVitals.css
-   (bottom clusters), hudCombat.css (around the aim point), hudStatus.css
-   (centre text), hudPanels.css (chat, death card, scope), hudBoard.css.
-   Every size is a design-token value times --hud-k, the scale index.js derives
-   from the canvas (1 at 720p, 1.2 at 1080p, 2.4 at 4K). Motion is opacity and
-   transform only. State classes are always compound with a hud- class.
+/* UNKNEEL HUD: root, shared atoms and the top of the screen (score header, compass, minimap,
+   kill feed, net stats). The other sheets: hudVitals.css (bottom clusters), hudCombat.css (around
+   the aim point), hudStatus.css (centre text), hudPanels.css (chat, death card, scope),
+   hudBoard.css, hudTouch.css.
 
-   The look is the premium HUD (direction 1's layout and type in the direction-3
-   palette): bare Barlow numerals at 600 with a tight dark outline, 5 px bars on
-   a dark track, small plates only where text sits on unknown pixels (the kill
-   feed), the teal accent kept for the score popup and your own kill feed line,
-   no glass. Everything sits in the four corners and the top centre. */
+   The look is the clean HUD the owner approved on 2026-11-20: small and edge-hugging, no panels
+   and no key-cap boxes. Text and 1 px lines in one off-white at a few strengths, one muted brass
+   accent (warnings only), muted team blue and red, and a soft shading in the corners where the HUD
+   lives so it reads on a cream wall and in a dark shed alike.
+
+   Scale: every size is a value at 1366 x 768 times --hud-px. --hud-px is the canvas scale index.js
+   derives (--hud-k: 1 up to 1500 x 900, 1.2 at 1080p, 2.4 at 4K) times the player's HUD size
+   (--hud-size: Small 0.85, Medium 1, Large 1.2; shared/hudSize.js). The aim point (crosshair, hit
+   marker, damage arcs) and the scope use --hud-px0, the canvas scale alone: the crosshair has its
+   own size settings. A size change is one variable write; nothing is measured per frame.
+
+   Text shadows only on text that does not tick (labels, names, the kill feed, the popup lines).
+   The ticking numbers (ammo, health, the clock, the ping, the bearing, countdowns) have none and
+   stand on the corner shading instead. Motion is opacity and transform only. State classes are
+   always compound with a hud- class. */
 
 .hud-root {
   --hud-k: 1;
-  --hud-px: calc(1px * var(--hud-k));
-  /* Weight of the thin marks (crosshair, rules): an even number of px so a line centred on the
-     screen stays crisp; index.js raises it to 4px from scale 2 (4K). */
+  --hud-size: 1;
+  --hud-px: calc(1px * var(--hud-k) * var(--hud-size));
+  --hud-px0: calc(1px * var(--hud-k));
+  /* Weight of the thin marks: an even number of px so a line centred on the screen stays crisp;
+     index.js raises it to 4px from scale 2 (4K). Hairlines are 1px, 2px from scale 2. */
   --hud-line: 2px;
-  --hud-m: calc(var(--bl-hud-margin) * var(--hud-k));
-  /* The smallest HUD type sits one step above the shell's: it reads over a moving scene, not a panel. */
-  --hud-xs: calc((var(--bl-text-xs) + 1px) * var(--hud-k));
-  --hud-sm: calc(var(--bl-text-sm) * var(--hud-k));
-  --hud-md: calc(var(--bl-text-md) * var(--hud-k));
-  --hud-lg: calc(var(--bl-text-lg) * var(--hud-k));
-  --hud-xl: calc(var(--bl-text-xl) * var(--hud-k));
-  --hud-2xl: calc(var(--bl-text-2xl) * var(--hud-k));
-  --hud-3xl: calc(var(--bl-text-3xl) * var(--hud-k));
-  /* Keyline around thin light marks, and the soft plate behind text that must read on any scene. */
+  --hud-hair: 1px;
+  /* The edge margin. */
+  --hud-m: calc(var(--hud-px) * 28);
+  --hud-xs: calc(var(--hud-px) * 11);
+  --hud-sm: calc(var(--hud-px) * 13);
+  --hud-md: calc(var(--hud-px) * 15);
+  --hud-lg: calc(var(--hud-px) * 18);
+  --hud-xl: calc(var(--hud-px) * 24);
+  --hud-2xl: calc(var(--hud-px) * 36);
+  --hud-3xl: calc(var(--hud-px) * 56);
+  /* The clean palette: one off-white at four strengths, the one brass accent (warnings and the
+     occasional card's kicker), the team colours desaturated (names, scores, the enemy, damage). */
+  --hud-text: #eceae6;
+  --hud-text-2: rgba(236, 234, 230, 0.8);
+  --hud-text-3: rgba(236, 234, 230, 0.62);
+  --hud-text-4: rgba(236, 234, 230, 0.42);
+  --hud-track-bg: rgba(236, 234, 230, 0.18);
+  --hud-rule: rgba(236, 234, 230, 0.14);
+  --hud-accent: #c9a66b;
+  --hud-friend: #9fb6cc;
+  --hud-foe: #cf8f84;
+  --hud-foe-hit: #d8574a;
+  /* Keyline around thin light marks, and the soft backing behind text that must read on any scene. */
   --hud-ink: rgba(6, 8, 10, 0.72);
   --hud-backing: rgba(8, 10, 12, 0.34);
   /* Scrims for free-standing centre text: a band that fades out sideways, never a box. */
   --hud-band: linear-gradient(to right, rgba(6, 8, 10, 0), rgba(6, 8, 10, 0.36) 30%, rgba(6, 8, 10, 0.36) 70%, rgba(6, 8, 10, 0));
   --hud-band-strong: linear-gradient(to right, rgba(6, 8, 10, 0), rgba(6, 8, 10, 0.6) 26%, rgba(6, 8, 10, 0.6) 74%, rgba(6, 8, 10, 0));
-  /* No plates on the open view: type carries a tight dark outline and a short drop, which holds it on
-     a noon sky and in a dark shed alike (and costs far less to paint than a wide halo). */
-  --hud-shadow: 0 0 1px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.8), 0 1px 3px rgba(0, 0, 0, 0.6);
-  /* Secondary type over the scene: hierarchy comes from size and weight, so it stays near-white.
-     The shell's grey (--bl-color-text-dim) is for panels; on sky or sandstone it disappears. */
-  --hud-dim: rgba(236, 239, 243, 0.84);
-  /* Tracking of the HUD's capitals: wide, as on the menus. */
+  /* The static text's tight dark edge: 1 px and a short 2 px drop, no wide halo. */
+  --hud-shadow: 0 0 1px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.55);
+  /* Kept for the sheets that still say it: the secondary text strength. */
+  --hud-dim: var(--hud-text-2);
+  /* Tracking of the HUD's capitals. */
   --hud-track: 0.14em;
   --hud-track-wide: 0.24em;
   position: absolute;
@@ -53,16 +73,18 @@
   letter-spacing: var(--hud-track);
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
-  color: var(--bl-color-text);
-  text-shadow: var(--hud-shadow);
+  color: var(--hud-text);
+  text-shadow: none;
   user-select: none;
   -webkit-user-select: none;
   opacity: 1;
   visibility: visible;
   transition: opacity var(--bl-dur-slow) var(--bl-ease), visibility 0s linear 0s;
 }
-/* The match-end hand-off: the HUD eases out while the shell brings in its banner. */
-.hud-root.is-hidden {
+/* The match-end hand-off: the HUD eases out while the shell brings in its banner. A panel over
+   the match (the pause menu, a page opened from it) sends it back the same way. */
+.hud-root.is-hidden,
+.hud-root.is-behind {
   opacity: 0;
   visibility: hidden;
   transition: opacity var(--bl-dur-slow) var(--bl-ease), visibility 0s linear var(--bl-dur-slow);
@@ -70,7 +92,10 @@
 /* Hidden means inert: nothing under an invisible HUD may take a click meant for the shell. */
 .hud-root.is-hidden .hud-resume,
 .hud-root.is-hidden .hud-death__loadout,
-.hud-root.is-hidden .hud-chat__form {
+.hud-root.is-hidden .hud-chat__form,
+.hud-root.is-behind .hud-resume,
+.hud-root.is-behind .hud-death__loadout,
+.hud-root.is-behind .hud-chat__form {
   pointer-events: none;
 }
 .hud-fade {
@@ -78,84 +103,124 @@
   inset: 0;
 }
 
+/* ------------------------------------------------------- corner shading --- */
+/* A quiet darkening where the HUD lives, never a box: static, painted once. */
+.hud-scrim {
+  position: absolute;
+  pointer-events: none;
+}
+.hud-scrim--tl {
+  left: 0;
+  top: 0;
+  width: calc(var(--hud-px) * 340);
+  height: calc(var(--hud-px) * 250);
+  background: radial-gradient(ellipse 100% 100% at 0 0, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0) 70%);
+}
+.hud-scrim--tr {
+  right: 0;
+  top: 0;
+  width: calc(var(--hud-px) * 440);
+  height: calc(var(--hud-px) * 240);
+  background: radial-gradient(ellipse 100% 100% at 100% 0, rgba(0, 0, 0, 0.46), rgba(0, 0, 0, 0) 72%);
+}
+.hud-scrim--tc {
+  left: 50%;
+  top: calc(var(--hud-px) * -14);
+  width: calc(var(--hud-px) * 540);
+  height: calc(var(--hud-px) * 124);
+  margin-left: calc(var(--hud-px) * -270);
+  background: radial-gradient(ellipse 60% 100% at 50% 0, rgba(0, 0, 0, 0.34), rgba(0, 0, 0, 0) 76%);
+}
+.hud-scrim--bl {
+  left: 0;
+  bottom: 0;
+  width: calc(var(--hud-px) * 360);
+  height: calc(var(--hud-px) * 170);
+  background: radial-gradient(ellipse 100% 100% at 0 100%, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0) 70%);
+}
+.hud-scrim--br {
+  right: 0;
+  bottom: 0;
+  width: calc(var(--hud-px) * 380);
+  height: calc(var(--hud-px) * 190);
+  background: radial-gradient(ellipse 100% 100% at 100% 100%, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0) 70%);
+}
+
 /* ----------------------------------------------------------------- atoms --- */
-/* A plate: the soft dark backing that keeps a cluster readable on sunlit concrete or open sky. */
-/* A cluster: no box at all. The class marks the HUD's information groups; their type carries
-   the shadow that keeps it readable on sunlit concrete or open sky. */
+/* A cluster: no box at all. The class marks the HUD's information groups. */
 .hud-plate {
   border: 0;
   background: none;
 }
-/* A bar is a hairline: the track faint, the value lit, a dark keyline round both so it holds on
-   sky and sandstone alike. */
+/* A bar is a hairline: the track faint, the value lit, a dark keyline so it holds on sky and
+   sandstone alike. */
 .hud-bar {
   position: relative;
-  height: var(--hud-line);
-  background: rgba(255, 255, 255, 0.2);
+  height: var(--hud-hair);
+  background: var(--hud-track-bg);
   border-radius: 0;
-  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.5), 0 1px 4px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.7);
   overflow: hidden;
 }
 .hud-bar > i {
   position: absolute;
   inset: 0;
-  background: var(--bl-color-text);
+  background: var(--hud-text);
   transform: scaleX(0);
   transform-origin: left center;
   will-change: transform;
 }
 
+/* A key: the bound key's name as quiet type, never a cap. */
 .hud-key {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: calc(var(--hud-px) * 18);
-  height: calc(var(--hud-px) * 18);
-  padding: 0 calc(var(--hud-px) * 5);
+  display: inline-block;
+  min-width: 0;
+  height: auto;
+  padding: 0;
   border: 0;
-  border-radius: calc(var(--hud-px) * 3);
-  /* A key cap: a light frame on a dark backing (a light cap would vanish on a light scene). */
-  background: rgba(0, 0, 0, 0.35);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 0 1px rgba(6, 8, 10, 0.3);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
   font-family: var(--bl-font-body);
-  font-size: calc(var(--hud-px) * 11);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: 0.08em;
   line-height: 1;
-  color: var(--bl-color-text);
-  text-shadow: none;
+  text-transform: none;
+  color: var(--hud-text-3);
+  text-shadow: var(--hud-shadow);
 }
-/* An action with no key (removed in Controls): no cap, its place kept so rows stay aligned. */
+/* An action with no key (removed in Controls): no key, its place kept so rows stay aligned. */
 .hud-key.is-unbound {
   visibility: hidden;
 }
-/* In a one-line hint the cap leaves the line altogether, so the words start where the cap was. */
+/* In a one-line hint the key leaves the line altogether, so the words start where it was. */
 .hud-death__loadout .hud-key.is-unbound,
 .hud-pre__hint .hud-key.is-unbound {
   display: none;
 }
-/* A finger has no keys (A6): while touch drives (core/input writes <html data-input>) no cap shows
+/* A finger has no keys (A6): while touch drives (core/input writes <html data-input>) no key shows
    anywhere in the HUD: grenades, inventory, hints, the death card. The buttons carry the icons. */
 :root[data-input='touch'] .hud-key {
   display: none;
 }
 .hud-tag {
   display: inline-block;
-  padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 6) calc(var(--hud-px) * 2) calc(var(--hud-px) * 7);
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
-  font-size: calc(var(--hud-px) * 10.5);
+  box-shadow: none;
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: 0.2em;
-  color: var(--hud-dim);
+  color: var(--hud-text-3);
 }
 .hud-weapon__mode.hud-tag {
   padding: 0;
   background: none;
   box-shadow: none;
-  color: var(--hud-dim);
+  color: var(--hud-text-3);
 }
 .hud-glyph {
   --hud-glyph-h: 1em;
@@ -165,7 +230,7 @@
   width: calc(var(--hud-glyph-h) * var(--hud-glyph-ar, 3));
   overflow: visible;
   fill: currentColor;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8));
 }
 .hud-glyph path {
   stroke: currentColor;
@@ -176,16 +241,15 @@
 /* ------------------------------------------------- top: score and compass --- */
 .hud-top {
   position: absolute;
-  top: calc(var(--hud-px) * 18);
+  top: calc(var(--hud-px) * 14);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(var(--hud-px) * 10);
+  gap: calc(var(--hud-px) * 12);
 }
-/* The score: each side's name and number over its bar, the clock and the goal between them.
-   Bare type with the tight outline; no shade behind it. */
+/* The score: each side's name and number over its hairline, the clock and the goal between them. */
 .hud-score {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -207,10 +271,10 @@
   grid-template-columns: auto auto;
   grid-template-areas: 'label num' 'bar bar';
   justify-content: end;
-  align-items: center;
-  column-gap: calc(var(--hud-px) * 12);
+  align-items: baseline;
+  column-gap: calc(var(--hud-px) * 10);
   row-gap: calc(var(--hud-px) * 6);
-  width: calc(var(--hud-px) * 150);
+  width: calc(var(--hud-px) * 130);
 }
 .hud-score__side--foe {
   grid-template-areas: 'num label' 'bar bar';
@@ -218,24 +282,25 @@
 }
 .hud-score__label {
   grid-area: label;
-  max-width: calc(var(--hud-px) * 96);
+  max-width: calc(var(--hud-px) * 92);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(var(--hud-px) * 13);
+  font-size: calc(var(--hud-px) * 11.5);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.2em;
+  text-shadow: var(--hud-shadow);
 }
-/* The side's colour in a light tint that holds over sky and shadow alike (with the outline). */
 .hud-score__side.is-friendly .hud-score__label {
-  color: #8cc6ff;
+  color: var(--hud-friend);
 }
 .hud-score__side.is-hostile .hud-score__label {
-  color: #ff8e84;
+  color: var(--hud-foe);
 }
 /* Free-For-All puts callsigns here: they keep their case. */
 .hud-score.is-ffa .hud-score__label {
-  max-width: calc(var(--hud-px) * 110);
+  max-width: calc(var(--hud-px) * 100);
+  font-size: calc(var(--hud-px) * 12.5);
   letter-spacing: 0.02em;
   text-transform: none;
 }
@@ -248,30 +313,25 @@
 }
 .hud-score.is-practice .hud-score__label {
   max-width: none;
-  color: var(--bl-color-text);
+  color: var(--hud-text-2);
 }
 .hud-score.is-practice .hud-score__bar,
 .hud-score.is-practice .hud-score__side--foe {
   display: none;
 }
+/* The scores change on a kill, not every frame: they keep the edge. */
 .hud-score__num {
   grid-area: num;
   position: relative;
-  font-size: calc(var(--hud-px) * 32);
-  font-weight: var(--bl-weight-semibold);
+  font-size: calc(var(--hud-px) * 24);
+  font-weight: var(--bl-weight-medium);
   letter-spacing: 0;
   line-height: 1;
+  text-shadow: var(--hud-shadow);
 }
 .hud-score__bar {
   grid-area: bar;
   width: 100%;
-  height: calc(var(--hud-px) * 4);
-  border-radius: calc(var(--hud-px) * 2);
-  background: rgba(0, 0, 0, 0.45);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-.hud-score__bar > i {
-  border-radius: inherit;
 }
 /* Each bar fills toward the clock. */
 .hud-score__side--own .hud-score__bar > i {
@@ -281,190 +341,211 @@
   transform-origin: left center;
 }
 .hud-score__side.is-friendly .hud-score__bar > i {
-  background: var(--bl-color-friendly);
+  background: var(--hud-friend);
 }
 .hud-score__side.is-hostile .hud-score__bar > i {
-  background: var(--bl-color-hostile);
+  background: var(--hud-foe);
 }
 .hud-score__clock {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  min-width: calc(var(--hud-px) * 120);
-  min-height: calc(var(--hud-px) * 44);
-  padding: 0 calc(var(--hud-px) * 10);
+  min-width: calc(var(--hud-px) * 104);
+  min-height: calc(var(--hud-px) * 36);
+  padding: 0 calc(var(--hud-px) * 8);
   text-align: center;
 }
+/* The clock ticks every second: no shadow, the top shading carries it. */
 .hud-score__time {
   display: block;
-  font-size: calc(var(--hud-px) * 26);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0;
+  font-size: calc(var(--hud-px) * 18);
+  font-weight: var(--bl-weight-medium);
+  letter-spacing: 0.04em;
   line-height: 1;
 }
 .hud-score__limit {
   display: block;
-  margin-top: calc(var(--hud-px) * 3);
-  margin-right: -0.06em;
-  font-size: calc(var(--hud-px) * 12);
+  margin-top: calc(var(--hud-px) * 5);
+  margin-right: -0.22em;
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.06em;
-  color: #e6e8eb;
+  letter-spacing: 0.22em;
+  color: var(--hud-text-2);
   white-space: nowrap;
+  text-shadow: var(--hud-shadow);
 }
 /* Gun Game's limit line is the rung and the next gun: tighter, so the callsigns either side keep room. */
 .hud-score.is-gungame .hud-score__limit {
-  margin-right: -0.04em;
-  letter-spacing: 0.04em;
+  margin-right: -0.08em;
+  letter-spacing: 0.08em;
 }
 .hud-score__clock.is-open .hud-score__time {
   display: none;
 }
 .hud-score__clock.is-open .hud-score__limit {
   margin-top: calc(var(--hud-px) * 6);
-  color: var(--bl-color-text);
+  color: var(--hud-text);
 }
 .hud-score__clock.is-final .hud-score__time {
-  color: var(--bl-color-hostile);
+  color: var(--hud-foe-hit);
 }
 
-/* The compass: a scale of ticks with the bearings over it, faded at both ends, the bearing read
-   out under a small pin. */
+/* The compass: bearings over ticks hanging every 5 degrees (taller every 15), faded at both ends;
+   a thin pin under the tape and the bearing under it. The tape is a canvas baked once. */
 .hud-compass {
   position: relative;
-  width: calc(var(--hud-px) * 380);
-  height: calc(var(--hud-px) * 46);
+  width: calc(var(--hud-px) * 320);
+  height: calc(var(--hud-px) * 44);
 }
 .hud-compass__tape {
   display: block;
   width: 100%;
-  height: calc(var(--hud-px) * 26);
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+  height: calc(var(--hud-px) * 24);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
 }
 .hud-compass__mark {
   position: absolute;
   left: 50%;
-  top: calc(var(--hud-px) * 25);
-  width: 0;
-  height: 0;
-  margin-left: calc(var(--hud-px) * -4);
-  border-left: calc(var(--hud-px) * 4) solid transparent;
-  border-right: calc(var(--hud-px) * 4) solid transparent;
-  border-bottom: calc(var(--hud-px) * 5) solid var(--bl-color-accent);
-  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8));
+  top: calc(var(--hud-px) * 26);
+  width: var(--hud-hair);
+  height: calc(var(--hud-px) * 6);
+  margin-left: calc(var(--hud-hair) / -2);
+  background: var(--hud-text);
+  box-shadow: 0 0 1px #000;
+}
+/* The bearing turns with the view, so it has no shadow: a small static disc of shade under it (painted
+   once, before the pin and the readout) keeps it readable on a noon sky. */
+.hud-compass::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: calc(var(--hud-px) * 24);
+  width: calc(var(--hud-px) * 128);
+  height: calc(var(--hud-px) * 36);
+  margin-left: calc(var(--hud-px) * -64);
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.2) 55%, rgba(0, 0, 0, 0));
+  pointer-events: none;
 }
 .hud-compass__read {
   position: absolute;
   left: 50%;
-  top: calc(var(--hud-px) * 31);
+  top: calc(var(--hud-px) * 34);
   width: calc(var(--hud-px) * 44);
   margin-left: calc(var(--hud-px) * -22);
   text-align: center;
-  font-size: calc(var(--hud-px) * 13);
+  font-size: calc(var(--hud-px) * 11.5);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0;
+  letter-spacing: 0.08em;
   line-height: 1;
+  color: var(--hud-text);
 }
 
 /* ---------------------------------------------------------------- minimap --- */
+/* A small dark square, a hairline rim, the zone named inside its foot. */
 .hud-map {
   position: absolute;
   left: var(--hud-m);
-  top: calc(var(--hud-px) * 26);
-  width: calc(var(--hud-px) * 172);
+  top: calc(var(--hud-px) * 24);
+  width: calc(var(--hud-px) * 140);
+  height: calc(var(--hud-px) * 140);
 }
 .hud-map__dial {
   position: relative;
-  width: calc(var(--hud-px) * 172);
-  height: calc(var(--hud-px) * 172);
-  border-radius: 50%;
-  /* One dark disc, indoors and out. The bake is mostly transparent, so a pale base lets the
-     world through and the footprints swing from black to sand. A light rim and a dark one. */
-  background: rgba(10, 12, 14, 0.8);
-  box-shadow: 0 0 0 1px rgba(242, 243, 245, 0.55), 0 0 0 3px rgba(0, 0, 0, 0.35);
-  transition: box-shadow var(--bl-dur-slow) var(--bl-ease);
-}
-/* Heading index: the top of the dial is always straight ahead. */
-.hud-map__dial::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: calc(var(--hud-px) * -9);
-  width: var(--hud-line);
-  height: calc(var(--hud-px) * 7);
-  margin-left: calc(var(--hud-line) / -2);
-  background: var(--bl-color-text);
-  box-shadow: 0 0 0 1px var(--hud-ink);
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background: rgba(10, 11, 12, 0.76);
+  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
 }
 .hud-map__canvas {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 50%;
 }
-.hud-map.is-sweep .hud-map__dial {
-  box-shadow: 0 0 0 1px var(--bl-color-friendly), 0 0 0 3px rgba(0, 0, 0, 0.35);
+/* A friendly sweep lights the rim (opacity of a static ring: no box-shadow animation). */
+.hud-map__dial::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px var(--hud-friend);
+  opacity: 0;
+  transition: opacity var(--bl-dur-slow) var(--bl-ease);
+  pointer-events: none;
 }
+.hud-map.is-sweep .hud-map__dial::after {
+  opacity: 1;
+}
+/* The foot: as tall as the name (minimap.js FOOT); the dial's circle, the blips and the north badge
+   stand above it, so the name never covers anything live. */
 .hud-map__label {
-  position: relative;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
-  justify-content: center;
-  margin-top: calc(var(--hud-px) * 10);
+  align-items: center;
+  justify-content: flex-start;
+  height: calc(var(--hud-px) * 22);
+  padding: 0 calc(var(--hud-px) * 9);
+  background: linear-gradient(0deg, rgba(10, 11, 12, 0.82), rgba(10, 11, 12, 0.5) 70%, rgba(10, 11, 12, 0));
 }
 .hud-map__zone {
   position: relative;
-  margin-right: -0.08em;
-  font-size: calc(var(--hud-px) * 13);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.08em;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  color: #eceff3;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), var(--hud-shadow);
+  font-size: var(--hud-xs);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.2em;
+  color: var(--hud-text-2);
+  text-shadow: var(--hud-shadow);
 }
 
 /* ------------------------------------------------- killfeed and net stats --- */
+/* The ping and the frame rate tick: no shadow, the corner shading carries them. */
 .hud-net {
   position: absolute;
-  right: calc(var(--hud-px) * 30);
-  top: calc(var(--hud-px) * 12);
+  right: var(--hud-m);
+  top: calc(var(--hud-px) * 14);
   display: flex;
-  gap: calc(var(--hud-px) * 4);
-  font-size: calc(var(--hud-px) * 12);
+  gap: calc(var(--hud-px) * 10);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0;
-  text-transform: none;
-  color: #e6e8eb;
-}
-.hud-net__stat {
-  padding: calc(var(--hud-px) * 4) 0 calc(var(--hud-px) * 3) calc(var(--hud-px) * 6);
+  letter-spacing: 0.14em;
+  color: var(--hud-text-2);
 }
 .hud-net__stat.is-hidden {
   display: none;
 }
 .hud-net__num {
-  color: var(--bl-color-text);
+  color: var(--hud-text);
 }
 .hud-net__unit {
-  margin-left: calc(var(--hud-px) * 3);
+  margin-left: calc(var(--hud-px) * 4);
 }
 .hud-net__stat.is-warn .hud-net__num {
-  color: var(--bl-color-warn);
+  color: var(--hud-accent);
 }
 .hud-net__stat.is-bad .hud-net__num {
-  color: var(--bl-color-danger);
+  color: var(--hud-foe-hit);
 }
 
 /* Practice tally: under the minimap, where a match would show nothing else. */
+/* The counts tick with every shot: no shadow on them; a soft band from the left edge (static) under
+   the tally, as under the controls card. */
 .hud-practice {
   position: absolute;
-  left: var(--hud-m);
-  top: calc(var(--hud-m) + var(--hud-px) * 228);
+  left: 0;
+  top: calc(var(--hud-px) * 176);
   display: flex;
   gap: calc(var(--hud-px) * 16);
+  padding: calc(var(--hud-px) * 6) calc(var(--hud-px) * 28) calc(var(--hud-px) * 7) var(--hud-m);
+  background: linear-gradient(to right, rgba(6, 8, 10, 0.56), rgba(6, 8, 10, 0.34) 70%, rgba(6, 8, 10, 0));
   font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
-  color: var(--hud-dim);
+  color: var(--hud-text-2);
 }
 .hud-practice.is-hidden {
   display: none;
@@ -473,28 +554,30 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: calc(var(--hud-px) * 3);
+  gap: calc(var(--hud-px) * 4);
 }
 .hud-practice__num {
-  color: var(--bl-color-text);
+  color: var(--hud-text);
   font-size: var(--hud-md);
   font-weight: var(--bl-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 .hud-practice__label {
-  letter-spacing: 0.08em;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
+  text-shadow: var(--hud-shadow);
 }
 
-/* The kill feed: one small plate a line (the names sit on unknown pixels), names in the light
-   tints of their relationship, the weapon's silhouette between them. Your own lines are a step
-   darker with the teal edge on their left. */
+/* The kill feed: bare lines, right-aligned under the ping. Names in the muted team colours, the
+   weapon's silhouette between them, your own name in full ink. No plates. */
 .hud-feed {
-  --hud-feed-row: calc(var(--hud-px) * 32);
+  --hud-feed-row: calc(var(--hud-px) * 22);
   position: absolute;
-  right: calc(var(--hud-px) * 28);
-  top: calc(var(--hud-px) * 44);
-  width: calc(var(--hud-px) * 420);
+  right: var(--hud-m);
+  top: calc(var(--hud-px) * 38);
+  /* Never into the score and compass: in a narrow window (or at Large) the lines stop short of the
+     score's half width (182) past the centre, and long names ellipsize. */
+  width: min(calc(var(--hud-px) * 420), calc(50% - var(--hud-px) * 218));
   height: calc(var(--hud-feed-row) * 6);
 }
 .hud-feed__row {
@@ -513,22 +596,23 @@
 .hud-feed__box {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--hud-px) * 10);
-  height: calc(var(--hud-px) * 28);
-  padding: 0 calc(var(--hud-px) * 10);
-  border-radius: calc(var(--hud-px) * 3);
-  background: rgba(10, 12, 14, 0.62);
-  font-size: calc(var(--hud-px) * 14);
-  font-weight: var(--bl-weight-semibold);
+  gap: calc(var(--hud-px) * 8);
+  height: calc(var(--hud-px) * 20);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: var(--hud-sm);
+  font-weight: var(--bl-weight-medium);
   letter-spacing: 0;
   text-transform: none;
   white-space: nowrap;
-}
-.hud-feed__box.is-own {
-  background: rgba(10, 12, 14, 0.78);
-  box-shadow: inset calc(var(--hud-px) * 2) 0 0 var(--bl-color-accent);
+  text-shadow: var(--hud-shadow);
+  max-width: 100%;
+  min-width: 0;
 }
 .hud-feed__name {
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: calc(var(--hud-px) * 136);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -536,31 +620,32 @@
 .hud-feed__name.is-hidden {
   display: none;
 }
-.hud-feed__name.is-friendly,
-.hud-feed__name.is-self {
-  color: #8cc6ff;
+.hud-feed__name.is-friendly {
+  color: var(--hud-friend);
 }
 .hud-feed__name.is-hostile {
-  color: #ff8e84;
+  color: var(--hud-foe);
+}
+/* Your own name: no colour, full ink, a weight up. */
+.hud-feed__name.is-self {
+  color: var(--hud-text);
+  font-weight: var(--bl-weight-semibold);
 }
 .hud-feed__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 15);
-  filter: none;
+  --hud-glyph-h: calc(var(--hud-px) * 13);
+  color: var(--hud-text-3);
 }
 .hud-feed__head {
-  --hud-glyph-h: calc(var(--hud-px) * 14);
+  --hud-glyph-h: calc(var(--hud-px) * 13);
   display: none;
-  filter: none;
+  color: var(--hud-text-3);
 }
 .hud-feed__head.is-on {
   display: inline-block;
 }
 .hud-feed__box.is-note {
-  height: calc(var(--hud-px) * 24);
-  background: rgba(10, 12, 14, 0.5);
-  font-size: calc(var(--hud-px) * 12.5);
-  font-weight: var(--bl-weight-medium);
-  color: #e6e8eb;
+  font-size: calc(var(--hud-px) * 12);
+  color: var(--hud-text-3);
 }
 .hud-feed__box.is-note .hud-feed__glyph {
   display: none;

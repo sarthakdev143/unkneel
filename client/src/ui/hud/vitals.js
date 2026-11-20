@@ -39,7 +39,8 @@ export function createVitals(hud) {
   const setTeamClass = variant(chip);
   const setFill = scaleCell(fillEl);
   const setGhost = scaleCell(ghostEl);
-  const hitPulse = pulse(num, [{ transform: 'scale(1.16)', color: 'var(--bl-color-hostile)' }, { transform: 'scale(1)', color: 'var(--bl-color-text)' }], { duration: 260 });
+  // Motion by transform only: the number jumps, the corner flash (opacity) says it was a hit.
+  const hitPulse = pulse(num, [{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 260 });
   const barPulse = pulse(bar, [{ transform: 'translate3d(-3px,0,0)' }, { transform: 'translate3d(2px,0,0)', offset: 0.4 }, { transform: 'translate3d(0,0,0)' }], { duration: 200 });
 
   const flashPulse = pulse(flash, [{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'cubic-bezier(0.3, 0, 0.7, 1)' });
