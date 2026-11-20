@@ -113,6 +113,24 @@ test('clock: a first sample taken while the page was stalled does not set the cl
   assert.ok(Math.abs(slow.serverNow(t) - (t + 9000)) < 1e-6);
 });
 
+test('clock: one late pong does not hold the ping display up', () => {
+  // Lag pass: a localhost round trip is about 1 ms, but now and then one pong comes back hundreds
+  // of ms late (the page or the machine was busy). An average of 1 Hz samples showed that one
+  // sample as 40 ms of "ping" for ten seconds; the display is the median of the last few.
+  const clock = createClockSync();
+  let t = 0;
+  for (let i = 0; i < 6; i++) t = exchange(clock, i * 1000, 500, 1, 1) + 1000;
+  exchange(clock, 6000, 500, 200, 200);
+  assert.equal(clock.getPing(), 2, 'a single 400 ms sample is not the ping');
+  for (let i = 7; i < 9; i++) exchange(clock, i * 1000, 500, 1, 1);
+  assert.equal(clock.getPing(), 2);
+  // A link that really got slower shows within a few samples.
+  for (let i = 9; i < 12; i++) exchange(clock, i * 1000, 500, 60, 60);
+  assert.equal(clock.getPing(), 120, 'three slow samples of five move it');
+  assert.ok(clock.getJitter() > 10, `and the jitter tells the spread (${clock.getJitter()})`);
+  assert.ok(t > 0);
+});
+
 test('clock: unusable samples are rejected', () => {
   const clock = createClockSync();
   assert.equal(clock.addSample(1000, 5000, 900), false, 'negative round trip');

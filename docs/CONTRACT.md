@@ -220,7 +220,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 
 | SPEC | Contract | Why |
 |---|---|---|
-| 4: "repeat last movement for ≤ 6 ticks when starved" | 6.3: wait up to `CMD_STARVE_GRACE_TICKS` (6) stepping nothing, then coast with movement-only idle steps | A repeated step is one the client never predicted: every routine one-tick starve became a visible correction, cancelled held actions and forced later cmds to be dropped. |
+| 4: "repeat last movement for ≤ 6 ticks when starved" | 6.3: wait up to `CMD_STARVE_GRACE_TICKS` (6; a forgiven stall `CMD_STALL_GRACE_TICKS`, 18) stepping nothing, then coast with movement-only idle steps | A repeated step is one the client never predicted: every routine one-tick starve became a visible correction, cancelled held actions and forced later cmds to be dropped. |
 | 4: cmd rate "implied by running the shared sim" | 6.3: explicit step credit (`CMD_CREDIT_PER_TICK`, `CMD_CREDIT_MAX`) | Sim time advances per cmd, so nothing bounded cmds per second. |
 | 4: render at `serverTime − 100 ms` | 7.5: 100 ms is the minimum; the delay widens with measured downstream lag up to `INTERP_DELAY_MAX_MS` | With a fixed 100 ms a client above about 130 ms RTT never has two snapshots to interpolate between. |
 | 1 / 8: `client/src/core/events.js` | `shared/events.js` | Every client module needs `EV` without depending on `core`'s files. |
@@ -2801,6 +2801,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 |---|---|
 | `server/index.js` | `async function startServer({ port, distDir, quiet, accounts = null }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). `accounts` is the accounts service (6.7); `null` = none (no identities, no `/api` routes, `welcome.accounts` all empty): tests inject `testAccounts()`, and only `main()` builds it from the environment (`createAccountsFromEnv`, after reading a `.env` in the working folder when there is one), so no test ever touches the real data folder. With accounts, the account routes (`/api/*`, `/r/<code>`: 6.7) answer before the static handler, and `close()` closes the store. Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). A compressible file (`.js`, `.mjs`, `.css`, `.json`, `.map`, `.svg`, `.txt`, `.xml`, `.wasm`, `.bin`) of at least 1024 bytes is sent with `Content-Encoding: br` or `gzip` and `Vary: Accept-Encoding` when `Accept-Encoding` asks. A build-time sibling (`name.br` at brotli quality 11, `name.gz` at gzip level 9, written by `server/precompress.js` at the end of `vite build`) that is not older than the file is that body; otherwise the server compresses on the fly. Requesting the sibling URL is a 404 while the plain file exists. `index.html` and `site.webmanifest` are still rendered per request and compressed on the fly, never from a sibling. The ETag is the uncompressed file, so `If-None-Match` still returns 304. `index.html` and `site.webmanifest` go out with the name tokens filled from `GAME_NAME_PARTS` (`GAME_NAME_TOKEN = '__GAME_NAME__'` the joined name, `GAME_NAME_HEAD_TOKEN = '__GAME_NAME_HEAD__'` and `GAME_NAME_TAIL_TOKEN = '__GAME_NAME_TAIL__'` the wordmark's halves, defined with `fillTokens(text, origin, gameName)` in `shared/siteTokens.js` (pure: the Docker build stage loads it with the Vite config) and re-exported by `server/static.js`; `createStaticHandler(distDir, { gameName })` takes another pair in tests; the manifest is served like the page: rendered, `no-cache`, ETag per origin; the build keeps the tokens and the Vite dev plugin fills them in dev), and `index.html` with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz`, `/api/` and `/r/` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
 | `server/clock.js` | `export function serverNow() -> number` = `Math.round(performance.now())`. THE server clock (2.3): nothing else on the server reads a clock for game purposes. |
+| `server/priority.js` | `applyPriority(value, { pid = 0, setPriority = os.setPriority, platform = process.platform }) -> { level, applied, error }`, `SERVER_PRIORITIES` (`normal` / `above` / `high` → `os.constants.priority` NORMAL / ABOVE_NORMAL / HIGH), `defaultPriority(platform)` (`above` on Windows, `normal` elsewhere). The public server shares the owner's Windows laptop with a browser, builds and test runs; at normal priority its loop and socket handlers wait behind them. `main()` (never `startServer`, so tests do not touch their own process) first calls `raiseOwnPriority(process.env, log)` of `server/index.js`: `applyPriority(env.SERVER_PRIORITY)`, an empty or unknown value meaning the platform default, so a container or a Linux host running as a plain user is left at normal and never warns; a refusal of an explicit level logs one warning with the system's code (`err.info.code`, e.g. `EACCES`). `tools/public-link.mjs` gives the cloudflared process it spawns the same level through `raiseTunnelPriority(pid)` (every player's packets pass through it), warning once, not at every tunnel restart. Never throws. |
 | `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt, identity, sessionProfileId, cosmetics; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
 | `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null, accounts = null }), accounts, create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), refreshPlayer(conn) (re-send the room of a socket whose lobby card changed), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
 | `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), setReady(id, ready), playAgain(id), onMatchResult(match), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
@@ -2853,7 +2854,7 @@ class Match {
 
 `MatchPlayer`: `{ id, room (the Room's player record: name, team, isBot, loadout, conn),
 state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQueue.js`: waiting cmds,
-`lastQueuedSeq`, `credit`, `starveTicks`), lastCmd, brain, respawnAt, lastDamageAt,
+`lastQueuedSeq`, `credit`, `starveTicks`, `stallBudget`, `forgiven`), lastCmd, brain, respawnAt, lastDamageAt,
 damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, confirms, denies, bestStreak, firingUntil,
 lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, joinedAt, shots, shotsHit,
 killsBy, live, liveSent, liveMs, companyMs, rung, gunWin }`. `rung` is the Gun Game ladder step (1 in every other mode). `gunWin` is set when that player got the winning knife kill on the knife rung; `match.gunWinnerId` remembers who did it first. The last eight before those two are the accounts tally (6.7): `joinedAt` = `Match.time` when the
@@ -2892,22 +2893,40 @@ the tally allocates per tick.
      one `CmdQueue` per human (`MatchPlayer.cmdQueue`), feeds messages through `pushCmds` and
      calls `planTick(queue)` once per tick: a positive result = shift that many cmds and step
      each, `TICK_WAIT` = step nothing, `TICK_IDLE` = one idle step. In words:
-     `stepCredit = min(stepCredit + CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX)` (1.05 per tick,
-     at most 8 banked; it starts at 2 when the entity is created). With `n` cmds waiting:
+     `stepCredit = min(stepCredit + CMD_CREDIT_PER_TICK, max(cap, stepCredit))` (1.05 per tick; it
+     starts at 2 when the entity is created; credit above the cap is spent, never topped up), where
+     `cap = CMD_CREDIT_STALL_MAX` (30) while `forgiven` and `CMD_CREDIT_MAX` (8) otherwise. A
+     **stall budget** (`stallBudget`, full = `CMD_STALL_GRACE_TICKS − CMD_STARVE_GRACE_TICKS` = 12)
+     refills from empty in `CMD_STALL_REFILL_TICKS` (600, 10 s). With `n` cmds waiting:
      - `n > 0`: `take = min(n, n > 2 ? CMD_CATCHUP_PER_TICK : 1, floor(stepCredit))`;
-       `stepCredit −= take`; `starveTicks = 0`; each taken cmd goes through the full path below.
-       (One cmd per tick normally; up to 3 when more than 2 are waiting; never more steps than
-       credit. Long-run a player is simulated at most 1.05 steps per tick, with a burst of 8 that
-       covers a 130 ms hitch, so flooding cmds cannot speed up movement, fire rate or reloads. The
-       5% headroom drains a backlog deeper than two cmds and absorbs clock drift; one waiting cmd
-       may remain as a 17 ms jitter buffer.)
+       `stepCredit −= take`; `starveTicks = 0`; `forgiven = false` once `n − take ≤ 2` (caught up);
+       each taken cmd goes through the full path below. (One cmd per tick normally; up to 3 when
+       more than 2 are waiting; never more steps than credit. Long-run a player is simulated at
+       most 1.05 steps per tick, and a client that never stalls can be at most 8 steps (a 130 ms
+       hitch) ahead, so flooding cmds cannot speed up movement, fire rate or reloads. The 5%
+       headroom drains a backlog deeper than two cmds and absorbs clock drift; one waiting cmd may
+       remain as a 17 ms jitter buffer.)
      - `n = 0` (starved): `starveTicks += 1`. For the first `CMD_STARVE_GRACE_TICKS` (6) ticks
        **nothing at all** is stepped for this player: state, `ack` and every timer stay as they
        are, credit keeps accruing, and the late cmds are simulated when they arrive. This keeps
        server steps and client cmds one-to-one, so ordinary arrival jitter and client frame
        hitches cause no misprediction, no cancelled cook / ADS and no phantom press edges.
+     - **A forgiven stall.** On the tick a stall passes the base grace (`starveTicks = 7`), if the
+       stall budget is full, it is spent whole and the stall is `forgiven`: it is waited out to
+       `CMD_STALL_GRACE_TICKS` (18, 300 ms), banks up to `CMD_CREDIT_STALL_MAX` (the queue's own
+       30) while it lasts and while its cmds are caught up, and if it outlasts even that grace its
+       idle steps are not charged (they carry no buttons), so its cmds are caught up at 3 a tick
+       whatever its length. Why: the public link (the host laptop on Wi-Fi behind a tunnel) stalls
+       for 150-730 ms about once a minute (lag pass, 2026-11-20); at 6 ticks every such stall coasted
+       the body, a snap back on the player's screen, and left a backlog the credit drained for
+       seconds. **The abuse it opens, and its limit:** a lag switch (holding cmds, then releasing
+       them) is forgiven too, so for up to 300 ms other players see the body stand still and then
+       cover the hold at up to `CMD_CATCHUP_PER_TICK` steps a tick, its shots still rewound at most
+       `LAG_COMP_MAX_MS`: a peek advantage, but once per 10 s at most. Every other stall in those
+       10 s is coasted after the base grace, as before (a client holding 17 of every 24 ticks gets
+       258 idle steps in 6000 ticks, the same as without the stall grace).
      - Starved beyond the grace (the client has stalled: hidden tab, long hitch, dying link) and
-       alive: one **idle step** per tick, `stepCredit −= 1`: `idleCmd` = the last applied cmd
+       alive: one **idle step** per tick, `stepCredit −= 1` (not in a forgiven stall): `idleCmd` = the last applied cmd
        with `buttons = 0` (same angles); `resetSimOut(out); stepMovement(state, idleCmd, world,
        DT, out)` **only**; apply `out.fallDamage`; `state.spawnProt = max(0, state.spawnProt −
        DT)`. An idle step never calls `stepWeapons` and never writes `prevButtons` or `lastSeq`,
@@ -2937,7 +2956,7 @@ the tally allocates per tick.
 6. **Regeneration**: living, `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
    (cap `HEALTH_MAX`).
 7. **Respawn**: dead, has entity, `time ≥ respawnAt`, phase `PREROUND` or `LIVE` → `pickSpawn`,
-   `resetForSpawn(state, x, y, z, yaw, sanitizeLoadout(room.loadout))`, `flushCmdQueue` (queued
+   `resetForSpawn(state, x, y, z, yaw, sanitizeLoadout(room.loadout))`, `flushCmdQueue` (credit clamped to `CMD_CREDIT_MAX`: a body that comes back keeps no stall bank; queued
    cmds are dropped, `lastQueuedSeq` is kept), `spawn` event. The cmds applied around a respawn are harmless by
    construction: a client sends `buttons = 0` for as long as it believes it is dead, and a slot that is
    already what the respawn draws (`0` outside Gun Game, the rung's slot in Gun Game; 7.5), so they neither
@@ -3564,9 +3583,11 @@ divergence); if the result then differs from `cur` (`playerStatesEqual`), `cur �
 positional difference is added to the render error. Because the simulation is bit-identical on
 both sides (section 5), a correction on a healthy connection means something real: a death, a
 respawn, or the server having coasted a starved player (6.3). `game` registers the dev command
-`game.netstats` → `{ reconciles, corrections, fields: {name: count}, last, interpDelay, ping }`
+`game.netstats` → `{ reconciles, corrections, fields: {name: count}, last, interpDelay, ping, corrSizes }`
 (`fields` counts the `PlayerState` fields that differed, `last` is the latest difference as
-`field predicted -> server`); integration checks read it, so the netplay owner keeps it.
+`field predicted -> server`, `corrSizes` the corrections of a running prediction by how far they
+moved the picture: `[< 1 cm, < 10 cm, < 50 cm, ≤ 2 m, > 2 m (a snap)]`); integration checks read it, so
+the netplay owner keeps it.
 
 **Remote interpolation.** `renderTime = serverTime − interpDelay`. Each remote player is
 interpolated between the two snapshots around `renderTime` (position linear, angles shortest-arc,
@@ -4158,7 +4179,7 @@ connect() ;  disconnect()                 // connect: no-op while connecting or 
 getStatus() -> 'idle' | 'connecting' | 'open' | 'closed'
 send(str: string) -> boolean              // false when not open
 poll() -> ({t, ...} | null)               // next queued decoded message; game drains this in update
-getPing() -> number                       // ms, smoothed RTT
+getPing() -> number                       // ms, the median of the last PING_SAMPLES (5) round trips
 serverNow() -> number                     // estimated server ms (0 before the first pong)
 getWelcome() -> welcome payload | null
 ```
@@ -4186,7 +4207,9 @@ only.
 - **No reconnect loop.** After a close with code `WS_CLOSE.VERSION` (4001) or `WS_CLOSE.ABUSE`
   (4008), or after `disconnect()`, `net` emits `NET_STATUS {status:'closed'}` once and stays
   closed until an explicit `connect()` (a stale tab must not hammer the server with `hello`s).
-- `getPing()` is the client's own smoothed RTT (HUD). The ping shown for other players comes
+- `getPing()` is the client's own RTT (HUD): the median of its last `PING_SAMPLES` (5) hot ping round
+  trips (`client/src/net/clockSync.js`), so one pong that came back late (a busy page or machine)
+  does not show as ping for the next ten seconds; `net.stats` keeps the smoothed `jitter`. The ping shown for other players comes
   from the server (`LobbyPlayer.ping`, `ScoreRow.ping`), which measures it itself (6.1).
 
 ### 9.3 netplay — `ctx.game`
@@ -5967,8 +5990,11 @@ ANGLE_DECIMALS = 5
 CMD_QUEUE_MAX = 30
 CMD_CATCHUP_PER_TICK = 3
 CMD_STARVE_GRACE_TICKS = 6      // ticks the server waits (stepping nothing) before idle steps
+CMD_STALL_GRACE_TICKS = 18      // ... for a stall a full stall budget forgives
+CMD_STALL_REFILL_TICKS = 600
 CMD_CREDIT_PER_TICK = 1.05
 CMD_CREDIT_MAX = 8
+CMD_CREDIT_STALL_MAX = 30
 MAX_CMDS_PER_MESSAGE = 8
 MAX_SEQ = 2147483647
 MAX_CLIENT_FRAME_BYTES = 4096

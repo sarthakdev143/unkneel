@@ -254,6 +254,7 @@ export function createGame() {
       replays: p.replays,
       maxError: Math.round(g.local.stats.maxError * 1000) / 1000,
       errorSnaps: g.local.stats.snaps,
+      corrSizes: g.local.stats.corrSizes.slice(),
       cmds: g.local.stats.cmds,
       droppedSteps: g.local.stats.dropped,
       hitches: g.local.stats.hitches,

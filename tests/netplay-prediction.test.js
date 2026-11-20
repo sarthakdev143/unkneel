@@ -8,7 +8,7 @@ import { createGame } from '../client/src/game/index.js';
 import { connectClient } from '../client/src/game/dev/harness.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { createLocalPlayer } from '../client/src/game/localPlayer.js';
-import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE, RESPAWN_DELAY } from '../shared/constants.js';
+import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE, RESPAWN_DELAY, CMD_STARVE_GRACE_TICKS, CMD_STALL_GRACE_TICKS } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { packPlayerState, unpackPlayerState } from '../shared/protocol.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
@@ -443,6 +443,33 @@ for (const [label, opts, frameMs] of [
   });
 }
 
+test('loop: a 250 ms stall of the link (a Wi-Fi hiccup) is waited out: no snap back, and the server is back in step within half a second', { skip: needSim }, () => {
+  // Both directions hold everything sent inside the stall until it ends (TCP keeps the order).
+  const stall = { from: Infinity, to: -Infinity };
+  let link = null;
+  const jitter = () => {
+    const t = link ? link.now() : 0;
+    return t >= stall.from && t < stall.to ? stall.to - t : 0;
+  };
+  const c = connect({ up: 30, down: 30, jitter });
+  link = c.link;
+  c.run(120, BUTTON.FORWARD | BUTTON.SPRINT);
+  const me = c.server.players.get(1);
+  const behind = () => c.game.getLocalState().lastSeq - me.state.lastSeq;
+  const before = behind();
+  const corrections = c.stats().corrections;
+  const idle = c.server.idleSteps;
+  const maxError = c.stats().maxError;
+  stall.from = c.link.now();
+  stall.to = stall.from + 250;
+  c.run(15, BUTTON.FORWARD | BUTTON.SPRINT);
+  c.run(30, BUTTON.FORWARD | BUTTON.SPRINT);
+  assert.equal(c.server.idleSteps, idle, 'the body was not coasted through the stall');
+  assert.equal(c.stats().corrections, corrections, `no correction (${c.stats().last})`);
+  assert.equal(c.stats().maxError, maxError, 'nothing to smooth either');
+  assert.ok(behind() <= before + 2, `the server is back in step: ${before} cmds behind before the stall, ${behind()} after`);
+});
+
 test('loop: death and respawn are the only corrections; the view cuts to the spawn', { skip: needSim }, () => {
   const c = connect({ up: 40, down: 40 });
   const run = (frames, buttons = BUTTON.FORWARD) => {
@@ -534,11 +561,16 @@ test('loop: a small server disagreement is smoothed away, a large one snaps', { 
   assert.ok(Math.abs(total - 1.2) < 0.02, 'having travelled the whole error');
   assert.ok(maxStep < 0.12, `in small steps (largest ${maxStep} m per 8 ms frame)`);
   assert.ok(c.stats().maxError > 1.1 && c.stats().errorSnaps === 0);
+  // game.netstats sorts every correction by size (lag pass): < 1 cm, < 10 cm, < 50 cm, ≤ 2 m, > 2 m.
+  const sizes = c.stats().corrSizes;
+  assert.equal(sizes.length, 5);
+  assert.equal(sizes[3] - c.joined.corrSizes[3], 1, `the 1.2 m correction (${sizes})`);
   // Above 2 m it is a teleport: no slide across the map.
   me.z -= 9;
   run(20);
   assert.ok(Math.abs(c.game.getLocalView().z - me.z) < 1e-6);
   assert.equal(c.stats().errorSnaps, 1);
+  assert.equal(c.stats().corrSizes[4] - c.joined.corrSizes[4], 1, 'and the 9 m one is a snap');
 });
 
 test('loop: a client hitch is absorbed by the starve grace; a stalled client is coasted and reconciles', { skip: needSim }, () => {
@@ -561,7 +593,12 @@ test('loop: a client hitch is absorbed by the starve grace; a stalled client is 
   walk(1, 400); // a dozen snapshots arrive in this one frame
   assert.equal(c.stats().reconciles, reconcilesBefore + 1, 'only the newest self of a drained batch is reconciled');
   walk(120);
-  assert.ok(c.server.idleSteps > c.idleAtJoin + 60, 'the server coasted the body through the stall');
+  // Each 400 ms frame starves the server for about 23 ticks; what the grace does not wait out is
+  // coasted (the first stall is forgiven: a full stall budget waits it out longer).
+  const coasted = c.server.idleSteps - c.idleAtJoin;
+  const starve = Math.floor(400 / TICK_MS) - 3;
+  const expected = Math.max(0, starve - CMD_STALL_GRACE_TICKS) + 5 * (starve - CMD_STARVE_GRACE_TICKS);
+  assert.ok(coasted >= expected, `the server coasted the body through the stall (${coasted} idle steps, at least ${expected})`);
   const stalled = c.stats().corrections - c.joined.corrections;
   assert.ok(stalled >= 1 && stalled <= 6 + 6, `about one correction per stalled frame, not one per snapshot (${stalled})`);
   assert.ok(c.stats().hitches >= 6);

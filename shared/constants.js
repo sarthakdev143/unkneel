@@ -113,10 +113,29 @@ export const CMD_CATCHUP_PER_TICK = 3;
  * coasting the body with server-only idle movement steps.
  */
 export const CMD_STARVE_GRACE_TICKS = 6;
+/**
+ * A stall the player's stall budget can pay for is waited out this long (300 ms):
+ * the public link (a laptop on Wi-Fi behind a tunnel) stalls for 150-730 ms about
+ * once a minute, and a coasted step is one the client never predicted (a snap
+ * back). The budget holds the ticks beyond CMD_STARVE_GRACE_TICKS once and
+ * refills over CMD_STALL_REFILL_TICKS, so a lag switch is forgiven once, not
+ * again and again.
+ */
+export const CMD_STALL_GRACE_TICKS = 18;
+/** Ticks for an empty stall budget to refill (10 s). */
+export const CMD_STALL_REFILL_TICKS = 600;
 /** Simulation steps a player earns per server tick (5% headroom absorbs clock drift). */
 export const CMD_CREDIT_PER_TICK = 1.05;
-/** Largest burst of banked steps (covers a 130 ms client hitch). */
+/** Largest burst of banked steps in steady play (covers a 130 ms client hitch). */
 export const CMD_CREDIT_MAX = 8;
+/**
+ * A stall the stall budget paid for (CMD_STALL_GRACE_TICKS) banks further, up to
+ * this (the queue's own limit), while it lasts and while its cmds are caught up, so
+ * they are caught up at once (CMD_CATCHUP_PER_TICK a tick) instead of draining at
+ * the 5% headroom for seconds. A client that never stalls can still only ever be
+ * CMD_CREDIT_MAX steps ahead.
+ */
+export const CMD_CREDIT_STALL_MAX = 30;
 export const MAX_CMDS_PER_MESSAGE = 8;
 /** InputCmd.seq is a positive int32. */
 export const MAX_SEQ = 0x7fffffff;

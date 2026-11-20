@@ -10,7 +10,7 @@ import { simStatus } from '../shared/simStatus.js';
 import { C2S } from '../shared/protocol.js';
 import {
   PHASE, BUTTON, ZONE, EQUIP_PHASE, PREROUND_MS, RESPAWN_DELAY, SPAWN_PROTECTION, TICK_MS, CMD_QUEUE_MAX, CMD_CREDIT_PER_TICK,
-  CMD_CREDIT_MAX, CMD_STARVE_GRACE_TICKS, MOVE, MAX_CMDS_PER_MESSAGE, RELOAD,
+  CMD_CREDIT_STALL_MAX, CMD_STARVE_GRACE_TICKS, MOVE, MAX_CMDS_PER_MESSAGE, RELOAD,
 } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';
 
@@ -149,12 +149,14 @@ test('180 cmds a second are simulated at no more than 1.05 steps per tick', need
   // lastSeq also jumps over cmds the full queue discarded, so count what was really simulated.
   const simulated = steps - p.cmdQueue.dropped;
   assert.equal(gaps, 0, 'consecutive seqs are never a violation');
-  assert.ok(simulated <= ticks * CMD_CREDIT_PER_TICK + CMD_CREDIT_MAX + 1, `simulated ${simulated} steps in ${ticks} ticks`);
+  // The half second of silence before the flood was waited out, so it banked the stall credit.
+  assert.ok(simulated <= ticks * CMD_CREDIT_PER_TICK + CMD_CREDIT_STALL_MAX + 1, `simulated ${simulated} steps in ${ticks} ticks`);
   assert.ok(simulated >= ticks, 'but the allowance is used');
   assert.ok(p.cmdQueue.cmds.length <= CMD_QUEUE_MAX, 'the queue is capped');
   assert.ok(p.cmdQueue.dropped > 200, `the excess was discarded unsimulated (${p.cmdQueue.dropped})`);
   const moved = Math.hypot(p.state.x - start.x, p.state.z - start.z);
-  const honest = MOVE.SPRINT_SPEED * 1.15 * (ticks / 60) * CMD_CREDIT_PER_TICK + 1.5;
+  // Over the silence and the flood together, no further than an honest sprint over both.
+  const honest = MOVE.SPRINT_SPEED * 1.15 * ((ticks + 30) / 60) * CMD_CREDIT_PER_TICK + 1.5;
   assert.ok(moved <= honest, `flooding does not buy speed: moved ${moved.toFixed(2)} m, an honest sprint covers at most ${honest.toFixed(2)} m`);
 });
 

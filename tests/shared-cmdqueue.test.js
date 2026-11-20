@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCmdQueue, flushCmdQueue, pushCmds, planTick, shiftCmd, TICK_WAIT, TICK_IDLE } from '../shared/cmdQueue.js';
-import { CMD_QUEUE_MAX, CMD_STARVE_GRACE_TICKS, CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX } from '../shared/constants.js';
+import {
+  CMD_QUEUE_MAX, CMD_STARVE_GRACE_TICKS, CMD_STALL_GRACE_TICKS, CMD_STALL_REFILL_TICKS, CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX, CMD_CREDIT_STALL_MAX,
+} from '../shared/constants.js';
 
 const cmd = (seq) => ({ seq, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 });
 const range = (from, n) => Array.from({ length: n }, (_, i) => cmd(from + i));
@@ -51,6 +53,84 @@ test('a late cmd is waited for, then caught up: never an invented step', () => {
   assert.equal(q.dropped, 0);
 });
 
+/** Steady play, then nothing for `stall` ticks, then every held cmd at once with the next one. */
+function stallThenBurst(stall, steady = 120) {
+  const q = createCmdQueue();
+  let seq = 1;
+  simulate(q, steady, () => [cmd(seq++)]);
+  const held = [];
+  const log = simulate(q, stall, () => {
+    held.push(cmd(seq++));
+    return [];
+  });
+  let after = -1;
+  for (let t = 0; t < 120 && after < 0; t++) {
+    simulate(q, 1, () => (t === 0 ? [...held.splice(0), cmd(seq++)] : [cmd(seq++)]));
+    if (q.cmds.length <= 1) after = t;
+  }
+  return { q, log, after };
+}
+
+test('a Wi-Fi stall of 250 / 400 / 500 ms: waited out to 300 ms, then caught up within a quarter second', () => {
+  // The hosting laptop's Wi-Fi stalls the link for 150-730 ms about once a minute (lag pass,
+  // 2026-11-20): every cmd of the stall arrives at once afterwards. Coasting the body meanwhile is a
+  // step the client never predicted (a snap back), and a backlog the credit cannot absorb drains at
+  // 0.05 cmds per tick: seconds of late input after every hiccup.
+  for (const stall of [15, 24, 30]) {
+    const { q, log, after } = stallThenBurst(stall);
+    assert.equal(log.idle, Math.max(0, stall - CMD_STALL_GRACE_TICKS), `${stall} ticks: coasted only beyond the stall grace`);
+    assert.ok(after >= 0 && after <= 15, `${stall} ticks: the backlog is gone ${after} ticks after the burst (${q.cmds.length} still queued)`);
+    assert.ok(q.dropped <= Math.max(0, stall + 1 - CMD_QUEUE_MAX), `${stall} ticks: ${q.dropped} dropped`);
+  }
+});
+
+test('lag switching is not free: only an occasional stall is forgiven, repeated holds are coasted as on main', () => {
+  // A client that holds its cmds for 17 ticks out of every 24 (a lag switch): the first hold may be
+  // a real stall, the next ones are coasted after the base grace, as before the stall grace existed.
+  const q = createCmdQueue();
+  let seq = 1;
+  simulate(q, 600, () => [cmd(seq++)]);
+  const held = [];
+  const pulse = (t) => {
+    if (t % 24 < 17) {
+      held.push(cmd(seq++));
+      return [];
+    }
+    return [...held.splice(0), cmd(seq++)];
+  };
+  const first = simulate(q, 24, pulse);
+  assert.equal(first.idle, 0, 'the first hold is forgiven');
+  const rest = simulate(q, 6000, (t) => pulse(t + 24));
+  assert.ok(rest.idle >= 200, `repeated holds are coasted (${rest.idle} idle steps; main: 260)`);
+  // An honest link: the same 17-tick stall once a minute is forgiven every time.
+  const honest = createCmdQueue();
+  let s2 = 1;
+  const h = [];
+  const wifi = simulate(honest, 3600 * 3, (t) => {
+    if (t % 3600 >= 600 && t % 3600 < 617) {
+      h.push(cmd(s2++));
+      return [];
+    }
+    return [...h.splice(0), cmd(s2++)];
+  });
+  assert.equal(wifi.idle, 0, 'a stall a minute is always forgiven');
+  assert.ok(CMD_STALL_REFILL_TICKS >= 300 && CMD_STALL_REFILL_TICKS <= 3600);
+});
+
+test('a respawn does not keep the stall bank', () => {
+  // Silent while dead (no cmds for 4 s), then a flood the moment the body is back.
+  const q = createCmdQueue();
+  let seq = 1;
+  simulate(q, 600, () => [cmd(seq++)]);
+  simulate(q, 240, () => []);
+  flushCmdQueue(q);
+  assert.ok(q.credit <= CMD_CREDIT_MAX, `credit at the spawn ${q.credit.toFixed(2)}`);
+  pushCmds(q, range(seq, CMD_QUEUE_MAX));
+  seq += CMD_QUEUE_MAX;
+  const flood = simulate(q, 12, () => [cmd(seq++)]);
+  assert.ok(flood.steps <= 12 * CMD_CREDIT_PER_TICK + CMD_CREDIT_MAX, `${flood.steps} steps in the first 12 ticks`);
+});
+
 test('low frame rates (cmds in bursts) never trigger idle steps or drops', () => {
   for (const perFrame of [2, 3, 5]) {
     const q = createCmdQueue();
@@ -76,20 +156,36 @@ test('flooding cmds cannot speed a player up beyond the credit rate', () => {
   for (let i = 1; i < log.applied.length; i++) assert.ok(log.applied[i] > log.applied[i - 1]);
 });
 
+test('steady play banks at most CMD_CREDIT_MAX: a client that never stalled cannot burst further ahead', () => {
+  // The headroom banks 0.05 a tick: after ten seconds of steady play a flood may only spend the
+  // steady bank, not the larger one a stall the server waited out earns.
+  const q = createCmdQueue();
+  let seq = 1;
+  simulate(q, 600, () => [cmd(seq++)]);
+  assert.ok(q.credit <= CMD_CREDIT_MAX + 1e-9, `banked ${q.credit.toFixed(2)}`);
+  pushCmds(q, range(seq, CMD_QUEUE_MAX));
+  seq += CMD_QUEUE_MAX;
+  const flood = simulate(q, 7, () => [cmd(seq++)]);
+  assert.ok(flood.steps <= 7 * CMD_CREDIT_PER_TICK + CMD_CREDIT_MAX, `${flood.steps} steps in 7 ticks`);
+  assert.ok(flood.steps <= 15, `a steady client stays within a 130 ms burst (${flood.steps} steps in 7 ticks)`);
+  assert.ok(CMD_CREDIT_STALL_MAX > CMD_CREDIT_MAX);
+});
+
 test('stall-then-burst gains nothing: banked credit is capped', () => {
   const q = createCmdQueue();
   // 2 seconds of normal play, then nothing for 2 seconds, then a burst of 30 withheld cmds.
   let seq = 1;
   simulate(q, 120, () => [cmd(seq++)]);
   const stalled = simulate(q, 120, () => []);
-  assert.equal(stalled.wait, CMD_STARVE_GRACE_TICKS);
-  assert.equal(stalled.idle, 120 - CMD_STARVE_GRACE_TICKS, 'the stalled body is coasted by idle steps');
+  assert.equal(stalled.wait, CMD_STALL_GRACE_TICKS, 'a full stall budget waits the stall grace out');
+  assert.equal(stalled.idle, 120 - CMD_STALL_GRACE_TICKS, 'the stalled body is coasted by idle steps');
+  assert.ok(CMD_STARVE_GRACE_TICKS < CMD_STALL_GRACE_TICKS);
   pushCmds(q, range(seq, 8));
   pushCmds(q, range(seq + 8, 8));
   pushCmds(q, range(seq + 16, 8));
   pushCmds(q, range(seq + 24, 6));
   const burst = simulate(q, 10, () => []);
-  assert.ok(burst.steps <= 10 * CMD_CREDIT_PER_TICK + CMD_CREDIT_MAX, `burst is bounded (${burst.steps})`);
+  assert.ok(burst.steps <= 10 * CMD_CREDIT_PER_TICK + CMD_CREDIT_STALL_MAX, `burst is bounded (${burst.steps})`);
 });
 
 test('sequence rule: duplicates are ignored, a gap is rejected and re-based', () => {

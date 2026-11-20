@@ -8,7 +8,9 @@
 // of addresses = also of those proxies), PROXY_HOPS (proxies in front, default 1).
 // Accounts (CONTRACT 6.7): DATA_DIR, GOOGLE_CLIENT_ID, SESSION_SECRET,
 // BMC_WEBHOOK_SECRET, BMC_PAGE_URL, DEV_LOGIN, NODE_ENV; a .env file in the
-// working folder is read first when present.
+// working folder is read first when present. SERVER_PRIORITY (normal | above |
+// high; default above on Windows, normal elsewhere): the process's scheduling
+// priority (server/priority.js).
 
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
@@ -25,6 +27,7 @@ import { parseProxyTrust } from './address.js';
 import { RoomManager } from './roomManager.js';
 import { createAccountsFromEnv } from './accounts/index.js';
 import { createAccountRoutes } from './accounts/http.js';
+import { applyPriority } from './priority.js';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DEFAULT_DIST = resolve(REPO_ROOT, 'dist');
@@ -171,6 +174,18 @@ export async function startServer({
   };
 }
 
+/**
+ * Step one of main(): the process's priority from SERVER_PRIORITY, ahead of the browser, builds and
+ * tests that share the host (6.1). A refusal is a warning, with the system's code.
+ * @param {Record<string, string|undefined>} [env] @param {{warn: (m: string) => void}} [log]
+ * @param {Parameters<typeof applyPriority>[1]} [deps] tests inject setPriority / platform
+ */
+export function raiseOwnPriority(env = process.env, log = createLogger(), deps = {}) {
+  const priority = applyPriority(env.SERVER_PRIORITY, deps);
+  if (!priority.applied) log.warn(`could not set the process priority to ${priority.level} (${priority.error}): it keeps its priority`);
+  return priority;
+}
+
 async function main() {
   const log = createLogger();
   // A .env next to where the server is started (never in tests: only here).
@@ -181,6 +196,7 @@ async function main() {
       log.warn(`could not read .env (${err && err.message})`);
     }
   }
+  raiseOwnPriority(process.env, log);
   let accounts = null;
   try {
     accounts = await createAccountsFromEnv({ dataDir: DEFAULT_DATA_DIR, log });
