@@ -5,9 +5,10 @@
 // room's map. While a flyover covers the still, the layer carries `is-on` and the screen's CSS
 // stops drawing the still under it.
 //
-// Players who asked for less motion or less data keep the still, as do a refused autoplay and a
-// broken file (neither is retried). A tab that is hidden pauses the flyover (and starts none); a
-// hidden screen holds no video at all, so nothing decodes during a match.
+// Players who asked for less motion or less data keep the still (turning reduced motion on drops a
+// playing flyover), as do a refused autoplay and a broken file (neither is retried; a broken file
+// only for itself). A hidden tab or a full-screen panel over the screen pauses the flyover (and
+// starts none); a hidden screen holds no video at all, so nothing decodes during a match.
 
 const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
 
@@ -68,6 +69,17 @@ function pageStorage() {
   }
 }
 
+/**
+ * The panels that cover the whole screen on a plate of their own outside a match (frame.js
+ * `page: true`: Settings, Controls, Profile; Loadout's ground): the flyover under them pauses.
+ */
+export const COVERING_PANELS = Object.freeze(['settings', 'controls', 'profile', 'loadout']);
+
+/** @param {string|null|undefined} panel the shell's top panel @returns {boolean} it hides the flyover */
+export function coversFlyover(panel) {
+  return typeof panel === 'string' && COVERING_PANELS.includes(panel);
+}
+
 /** How long a dropped loop takes to fade before its element goes (matches .sh-living and the CSS that rests the still). */
 const FADE_MS = 900;
 
@@ -94,12 +106,23 @@ export function readLoopEnv(win = globalThis) {
 
 /**
  * @param {HTMLElement} host the plate element; the video fills it (.sh-living)
- * @param {{env?: object, doc?: Document, delayMs?: number}} [opts]
- * @returns {{set(src: string|null): void, setActive(on: boolean): void, dispose(): void}}
+ * @param {{env?: object, win?: object, doc?: Document, delayMs?: number}} [opts] env: fixed
+ *   preferences (tests); otherwise they are read from `win` and reduced motion is followed live
+ * @returns {{set(src: string|null): void, setActive(on: boolean): void, setCovered(on: boolean): void, dispose(): void}}
  */
 export function createLivingPlate(host, opts = {}) {
   const doc = opts.doc || globalThis.document;
-  const allowed = loopAllowed(opts.env !== undefined ? opts.env : readLoopEnv());
+  const win = opts.win || globalThis;
+  const envNow = () => (opts.env !== undefined ? opts.env : readLoopEnv(win));
+  let allowed = loopAllowed(envNow());
+  let motion = null;
+  if (opts.env === undefined) {
+    try {
+      motion = win.matchMedia?.('(prefers-reduced-motion: reduce)') || null;
+    } catch {
+      motion = null;
+    }
+  }
   const delay = opts.delayMs ?? LOOP_DELAY_MS;
   /** Loops that failed or were refused: never tried again this session. */
   const dead = new Set();
@@ -107,12 +130,15 @@ export function createLivingPlate(host, opts = {}) {
   let active = false;
   let refused = false;
   let disposed = false;
+  let covered = false;
   let video = null;
+  /** The current video's file (for `dead`). */
+  let videoSrc = null;
   /** Marks the current video's play() as granted (and reveals it if it can play through). */
   let granted = null;
   let timer = 0;
 
-  const showing = () => active && !disposed && !doc.hidden;
+  const showing = () => active && !disposed && !covered && !doc.hidden;
 
   function cancel() {
     if (timer) clearTimeout(timer);
@@ -125,6 +151,7 @@ export function createLivingPlate(host, opts = {}) {
     const v = video;
     if (!v) return;
     video = null;
+    videoSrc = null;
     granted = null;
     v.classList.remove('is-on');
     host.classList.remove('is-on');
@@ -180,24 +207,28 @@ export function createLivingPlate(host, opts = {}) {
     v.src = BASE + mine;
     host.append(v);
     video = v;
+    videoSrc = mine;
     granted = () => {
       playing = true;
       reveal();
     };
-    play(v, granted);
+    play(v, mine, granted);
   }
 
   /**
-   * play(), and `then` once it is granted. A refusal (a power saver, a strict policy) keeps the
-   * still for good; a play() that pause() cut short (a map change, leaving, a hidden tab while it
-   * loaded) is an AbortError, not a refusal.
+   * play() of `file`, and `then` once it is granted. Only NotAllowedError is a refusal (a power
+   * saver, a strict policy): it keeps the still for good, on every map. A file that cannot play
+   * (NotSupportedError: a 404, a codec) is dead on its own. A play() that pause() cut short (a map
+   * change, leaving, a hidden tab while it loaded) is an AbortError: nothing.
    */
-  function play(v, then) {
+  function play(v, file, then) {
     const p = v.play();
     if (!p || typeof p.then !== 'function') return then();
     p.then(then, (err) => {
-      if (err && err.name === 'AbortError') return;
-      refused = true;
+      const name = err && err.name;
+      if (name === 'AbortError') return;
+      if (name === 'NotAllowedError') refused = true;
+      else dead.add(file);
       if (video === v) drop();
     });
   }
@@ -207,23 +238,31 @@ export function createLivingPlate(host, opts = {}) {
     timer = setTimeout(start, delay);
   }
 
-  // A hidden tab pauses the flyover where it is (and holds back one not started); back in view it
-  // plays on, without a reload or a second fade.
-  function onVisibility() {
-    if (doc.hidden) {
+  // A hidden tab or a full-screen panel pauses the flyover where it is (and holds back one not
+  // started); shown again it plays on, without a reload or a second fade.
+  function resume() {
+    if (!showing()) {
       cancel();
       try {
         video?.pause();
       } catch {
         /* nothing playing */
       }
-    } else if (video && showing()) {
-      play(video, granted);
+    } else if (video) {
+      play(video, videoSrc, granted);
     } else {
       schedule();
     }
   }
+  const onVisibility = () => resume();
   doc.addEventListener?.('visibilitychange', onVisibility);
+  // Reduced motion turned on while a screen shows: back to the still at once; off again: it returns.
+  function onMotion() {
+    allowed = loopAllowed(envNow());
+    if (allowed) resume();
+    else drop();
+  }
+  motion?.addEventListener?.('change', onMotion);
 
   return {
     set(next) {
@@ -238,9 +277,16 @@ export function createLivingPlate(host, opts = {}) {
       if (active) schedule();
       else drop();
     },
+    /** A full-screen panel (coversFlyover) is over the screen: pause the flyover under it. */
+    setCovered(on) {
+      if (covered === !!on) return;
+      covered = !!on;
+      resume();
+    },
     dispose() {
       disposed = true;
       doc.removeEventListener?.('visibilitychange', onVisibility);
+      motion?.removeEventListener?.('change', onMotion);
       drop();
     },
   };

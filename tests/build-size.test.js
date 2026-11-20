@@ -152,13 +152,10 @@ async function walk(dir, rel = '') {
 test('the build ships only the map flyovers as video, each within its budget', async () => {
   const videos = (await walk(DIST)).filter((p) => /\.(mp4|webm|mov|m4v)$/i.test(p)).sort();
   assert.deepEqual(videos, Object.values(FLYOVERS).sort(), 'no stray video in the build (old loops, unlisted renders)');
-  let total = 0;
   for (const file of videos) {
     const { size } = await stat(join(DIST, file));
     assert.ok(size <= FLYOVER_MAX_BYTES, `${file} is ${size} bytes; the budget is ${FLYOVER_MAX_BYTES}`);
-    total += size;
   }
-  assert.ok(total <= FLYOVER_MAX_BYTES * Object.keys(FLYOVERS).length, `${total} bytes of video in all`);
 });
 
 test('the flyovers load lazily: index.html names no video, the initial JS and CSS carry none', async () => {

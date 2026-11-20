@@ -5079,11 +5079,15 @@ not drift: the drone moves; `.sh-living`, `object-fit: cover`; no filter on eith
 (900 ms) once it can play through (`canplaythrough`) and its `play()` was granted. The layer then
 carries `is-on`, and the still under it (the menu plate and its embers, the lobby's key art) stops
 animating and, once the fade is over, is not drawn (`visibility: hidden`); it is back at once when
-the flyover goes. No loop with `prefers-reduced-motion`, Save-Data or a 2G connection, and none
-starts in a hidden tab. A refused autoplay or a load error keeps the still and is not retried; a
-`play()` that `pause()` cut short (an `AbortError`: a map change, leaving, a hidden tab while it
-loaded) is not a refusal.
-Hiding the tab pauses the video where it is; showing it again plays on. Leaving the screen frees it
+the flyover goes. No loop with `prefers-reduced-motion`, Save-Data or a 2G connection (turning
+reduced motion on while a screen shows drops its flyover; off again brings it back), and none
+starts in a hidden tab. A refused autoplay (`play()` rejects `NotAllowedError`) keeps the still on
+every map for the session; a file that cannot play (its `error` event, or `NotSupportedError`: a
+404, a codec) is dead on its own and the other maps still fly; a `play()` that `pause()` cut short
+(an `AbortError`: a map change, leaving, a hidden tab while it loaded) is nothing. Hiding the tab,
+or a full-screen panel over the screen (`COVERING_PANELS`: Settings, Controls, Profile, Loadout,
+each on its own plate; from `UI_PANEL_CHANGED` and `getPanel()` when the screen shows), pauses the
+video where it is and starts none; showing it again plays on. Leaving the screen frees it
 (its source dropped, `load()` called, the element removed), so nothing decodes during a match. Both
 screens are opaque (`shared/screens.js`, 9.4 `setWorldVisible`): the engine draws no world under a
 flyover. Loading and victory / defeat keep their stills.

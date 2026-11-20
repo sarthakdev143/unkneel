@@ -489,8 +489,12 @@ test('behind the room flies the room\'s map (its drone flyover over its still), 
       document.createElement = (tag) => {
         const el = make(tag);
         if (tag === 'video') {
-          el.play = () => ({ then: (granted) => granted() });
-          el.pause = () => {};
+          el.calls = [];
+          el.play = () => {
+            el.calls.push('play');
+            return { then: (granted) => granted() };
+          };
+          el.pause = () => el.calls.push('pause');
           el.load = () => {};
           el.removeAttribute = (name) => {
             if (name === 'src') el.src = '';
@@ -516,6 +520,13 @@ test('behind the room flies the room\'s map (its drone flyover over its still), 
       assert.equal(layer.classList.contains('is-on'), false);
       playing()[0].fire('canplaythrough');
       assert.equal(layer.classList.contains('is-on'), true, 'the flyover covers the still');
+      // Settings opened from the room covers it: paused where it is; closed, it plays on.
+      const v = playing()[0];
+      events.emit(EV.UI_PANEL_CHANGED, { panel: 'settings', blocking: true });
+      assert.equal(v.calls.at(-1), 'pause', 'paused under a full-screen panel');
+      events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+      assert.equal(v.calls.at(-1), 'play', 'plays on when it closes');
+      assert.equal(playing()[0], v, 'the same video, no reload');
       game.room.settings.mapId = 'railyard';
       events.emit(EV.ROOM_STATE, {});
       assert.equal(layer.classList.contains('is-on'), false, 'a map change brings the new still back under the old flyover');

@@ -9,8 +9,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync, existsSync } from 'node:fs';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
-import { createLivingPlate, loopAllowed, LOOP_DELAY_MS, FLYOVERS, FLYOVER_MAX_BYTES, MENU_FLYOVER_MAPS, MENU_FLYOVER_KEY, flyoverFor, menuFlyover } from '../client/src/ui/shell/livingPlate.js';
+import { createLivingPlate, loopAllowed, LOOP_DELAY_MS, FLYOVERS, FLYOVER_MAX_BYTES, MENU_FLYOVER_MAPS, MENU_FLYOVER_KEY, flyoverFor, menuFlyover, COVERING_PANELS, coversFlyover } from '../client/src/ui/shell/livingPlate.js';
 import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
+
+/** What play() rejects with, by `play` option: the DOMException names browsers use. */
+const PLAY_ERRORS = { reject: 'NotAllowedError', unsupported: 'NotSupportedError' };
 
 /** A fake document whose <video> elements record play/pause/load, plus hand-driven timers. */
 function setup({ play = 'resolve', hidden = false } = {}) {
@@ -25,7 +28,9 @@ function setup({ play = 'resolve', hidden = false } = {}) {
         el.calls = [];
         el.play = () => {
           el.calls.push('play');
-          return play === 'resolve' ? Promise.resolve() : Promise.reject(new Error('NotAllowedError'));
+          if (play === 'resolve') return Promise.resolve();
+          const name = typeof play === 'function' ? play(el) : PLAY_ERRORS[play];
+          return name ? Promise.reject(Object.assign(new Error(`play() failed: ${name}`), { name })) : Promise.resolve();
         };
         el.pause = () => el.calls.push('pause');
         el.load = () => el.calls.push('load');
@@ -225,6 +230,96 @@ test('living plate: a refused autoplay keeps the still, and is not retried', asy
     lp.setActive(true);
     e.run();
     assert.equal(e.videos.length, 1, 'no second attempt this session');
+    lp.set('art/flyover/railyard.mp4');
+    e.run();
+    assert.equal(e.videos.length, 1, 'nor for another map: the browser refuses autoplay, not the file');
+  } finally {
+    e.restore();
+  }
+});
+
+test('living plate: a file that cannot play (NotSupportedError) is dropped for good; the other maps still fly', async () => {
+  // A 404 or an unplayable codec: the video fires `error` and its play() rejects NotSupportedError.
+  const e = setup({ play: (v) => (/railyard/.test(v.src) ? 'NotSupportedError' : null) });
+  try {
+    const lp = createLivingPlate(e.host, { env: OK, doc: e.doc });
+    lp.setActive(true);
+    lp.set('art/flyover/railyard.mp4');
+    e.run();
+    await tick();
+    e.run();
+    assert.equal(e.inHost().length, 0, 'the broken file is dropped');
+    lp.set('art/flyover/drydock.mp4');
+    e.run();
+    assert.equal(e.videos.length, 2, 'Drydock still gets its flyover');
+    assert.match(e.videos[1].src, /drydock\.mp4$/);
+    lp.set('art/flyover/railyard.mp4');
+    e.run();
+    assert.equal(e.videos.length, 2, 'the broken file is not tried again');
+  } finally {
+    e.restore();
+  }
+});
+
+test('living plate: a full-screen panel over the screen pauses the flyover where it is; closing it plays on', async () => {
+  const e = setup();
+  try {
+    const lp = createLivingPlate(e.host, { env: OK, doc: e.doc });
+    lp.set('art/flyover/drydock.mp4');
+    lp.setActive(true);
+    // Covered before the delay is up: nothing loads under the panel.
+    lp.setCovered(true);
+    e.run();
+    assert.equal(e.videos.length, 0, 'nothing loads under a full-screen panel');
+    lp.setCovered(false);
+    e.run();
+    assert.equal(e.videos.length, 1, 'it loads once the panel closes');
+    const v = e.videos[0];
+    v.fire('canplaythrough');
+    await tick();
+    lp.setCovered(true);
+    e.run();
+    assert.deepEqual(v.calls, ['play', 'pause'], 'paused under the panel, its source kept');
+    assert.ok(e.inHost().includes(v));
+    lp.setCovered(false);
+    await tick();
+    assert.deepEqual(v.calls, ['play', 'pause', 'play'], 'plays on, no reload');
+    assert.equal(v.classList.contains('is-on'), true, 'no second fade');
+    lp.dispose();
+  } finally {
+    e.restore();
+  }
+});
+
+test('flyover: Settings, Controls, Profile and Loadout cover it (full-screen, on their own plate); dialogs and none do not', () => {
+  assert.deepEqual([...COVERING_PANELS].sort(), ['controls', 'loadout', 'profile', 'settings']);
+  for (const p of COVERING_PANELS) assert.equal(coversFlyover(p), true, p);
+  for (const p of ['join', 'signin', 'pause', null, undefined, '']) assert.equal(coversFlyover(p), false, String(p));
+  const src = (p) => readFileSync(new URL(`../client/src/ui/shell/${p}`, import.meta.url), 'utf8');
+  for (const f of ['panelSettings.js', 'panelControls.js', 'panelProfile.js']) assert.match(src(f), /page: true/, `${f} is a full-screen page`);
+  assert.match(src('panelLoadout.js'), /ground\(\{[^}]*always: true/, 'Loadout always stands on its own plate');
+});
+
+test('living plate: turning reduced motion on drops the flyover; turning it off brings it back', async () => {
+  const e = setup();
+  try {
+    const mq = { matches: false, listeners: [], addEventListener: (t, fn) => mq.listeners.push(fn), removeEventListener: (t, fn) => (mq.listeners = mq.listeners.filter((f) => f !== fn)) };
+    const win = { matchMedia: (q) => (q.includes('reduced-motion') ? mq : null), navigator: {} };
+    const lp = createLivingPlate(e.host, { win, doc: e.doc });
+    lp.set('art/flyover/drydock.mp4');
+    lp.setActive(true);
+    e.run();
+    assert.equal(e.inHost().length, 1);
+    mq.matches = true;
+    mq.listeners.forEach((fn) => fn({ matches: true }));
+    e.run();
+    assert.equal(e.inHost().length, 0, 'reduced motion: back to the still at once');
+    mq.matches = false;
+    mq.listeners.forEach((fn) => fn({ matches: false }));
+    e.run();
+    assert.equal(e.inHost().length, 1, 'motion allowed again: the flyover returns');
+    lp.dispose();
+    assert.equal(mq.listeners.length, 0, 'dispose stops listening');
   } finally {
     e.restore();
   }

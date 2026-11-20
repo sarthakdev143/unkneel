@@ -18,7 +18,7 @@ import { textField, cycler, select } from './controls.js';
 import { hint } from './frame.js';
 import { createRoster } from './lobbyRoster.js';
 import { createKeyArt, keyArtUrl } from './keyart.js';
-import { createLivingPlate, flyoverFor } from './livingPlate.js';
+import { createLivingPlate, flyoverFor, coversFlyover } from './livingPlate.js';
 import { modeName, modeBrief, matchChips, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
@@ -332,6 +332,8 @@ export function createLobbyScreen(ctx, shell) {
   const el = h('div.sh-screen.sh-lobby', null, [h('div.sh-lobby__backdrop', { 'aria-hidden': 'true' }, [art.el, flyover, h('div.sh-lobby__shade')]), head, setup, roster.el, chat, go, foot]);
 
   const offs = [
+    // Settings, Controls, Profile or Loadout over the room: its flyover pauses under them.
+    ctx.events.on(EV.UI_PANEL_CHANGED, (p) => living.setCovered(coversFlyover(p?.panel))),
     ctx.events.on(EV.ROOM_STATE, render),
     ctx.events.on(EV.ROOM_JOINED, render),
     ctx.events.on(EV.HOST_CHANGED, render),
@@ -349,6 +351,7 @@ export function createLobbyScreen(ctx, shell) {
   return {
     el,
     show() {
+      living.setCovered(coversFlyover(shell.getPanel?.()));
       living.setActive(true);
       roster.reset();
       held.clear();

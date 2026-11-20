@@ -18,7 +18,7 @@ import { textField } from './controls.js';
 import { hint } from './frame.js';
 import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, timeLeftLabel, callsignForRoom, callsignEditInvalid, levelTrack, TRACK_STOPS, formatXp } from './model.js';
 import { armClick, createSelection } from './menuNav.js';
-import { createLivingPlate, menuFlyover } from './livingPlate.js';
+import { createLivingPlate, menuFlyover, coversFlyover } from './livingPlate.js';
 import { createMenuJoinFeedback } from './menuJoin.js';
 import { CALLSIGN_HELP, REFRESH_HINT, SUPPORT_LINK, SUPPORT_NOTE, supportLine } from './copy.js';
 import { streakFlame } from './progressKit.js';
@@ -603,6 +603,8 @@ export function createMenuScreen(ctx, shell) {
   }, true);
 
   const offs = [
+    // Settings, Controls, Profile or Loadout over the menu: its flyover pauses under them.
+    ctx.events.on(EV.UI_PANEL_CHANGED, (p) => living.setCovered(coversFlyover(p?.panel))),
     ctx.events.on(EV.NET_STATUS, (p) => {
       attempt = p.attempt || 0;
       syncEnabled(true);
@@ -674,6 +676,7 @@ export function createMenuScreen(ctx, shell) {
     el,
     show() {
       menuShown = true;
+      living.setCovered(coversFlyover(shell.getPanel?.()));
       living.setActive(true);
       checkRefresh();
       pendingUntil = 0;
