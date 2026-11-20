@@ -1335,7 +1335,8 @@
  * @typedef {Object} AccountConfig
  * @property {string} google        the Google client id, '' = sign-in not set up
  * @property {boolean} dev          ?devlogin=<name> works (DEV_LOGIN=1, never in production)
- * @property {string} support       the Buy Me a Coffee page (an optional donation), '' = not set up
+ * @property {string} support       the Buy Me a Coffee page (an optional donation), '' = not offered: shown only
+ *   when its Supporter badge can be granted (BMC_WEBHOOK_SECRET and GOOGLE_CLIENT_ID are set too)
  */
 
 export {};

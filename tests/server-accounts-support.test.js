@@ -219,9 +219,18 @@ test('no rewarded ads: /api/ads/* is a plain 404 with dev sign-in on, and the co
       assert.equal('ads' in a.config(), false);
       a.close();
     }
-    const withPage = await make({ BMC_PAGE_URL: 'https://buymeacoffee.com/x' });
-    assert.equal(withPage.config().support, 'https://buymeacoffee.com/x');
-    withPage.close();
+    // The link promises a Supporter badge, so it shows only when one can be granted: the webhook
+    // that grants it and Google sign-in (the badge goes on an account) are both set up.
+    for (const [env, shown] of [
+      [{ BMC_PAGE_URL: 'https://buymeacoffee.com/x' }, false],
+      [{ BMC_PAGE_URL: 'https://buymeacoffee.com/x', BMC_WEBHOOK_SECRET: 'w'.repeat(24) }, false],
+      [{ BMC_PAGE_URL: 'https://buymeacoffee.com/x', GOOGLE_CLIENT_ID: 'id.apps.googleusercontent.com' }, false],
+      [{ BMC_PAGE_URL: 'https://buymeacoffee.com/x', BMC_WEBHOOK_SECRET: 'w'.repeat(24), GOOGLE_CLIENT_ID: 'id.apps.googleusercontent.com' }, true],
+    ]) {
+      const a = await make(env);
+      assert.equal(a.config().support, shown ? 'https://buymeacoffee.com/x' : '', `support link with ${Object.keys(env).join(', ')}`);
+      a.close();
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

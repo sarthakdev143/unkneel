@@ -436,7 +436,9 @@ export function createAccounts({
 
     /** @returns {AccountConfig} */
     config() {
-      return { google: googleClientId, dev: devEnabled, support: supportUrl };
+      // The support link promises a Supporter badge: it is offered only when one can be granted,
+      // with the webhook that grants it and Google sign-in (the badge goes on an account) set up.
+      return { google: googleClientId, dev: devEnabled, support: supportUrl && bmcSecret && googleClientId ? supportUrl : '' };
     },
 
     /**
