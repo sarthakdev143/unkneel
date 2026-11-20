@@ -5080,7 +5080,9 @@ not drift: the drone moves; `.sh-living`, `object-fit: cover`; no filter on eith
 carries `is-on`, and the still under it (the menu plate and its embers, the lobby's key art) stops
 animating and, once the fade is over, is not drawn (`visibility: hidden`); it is back at once when
 the flyover goes. No loop with `prefers-reduced-motion`, Save-Data or a 2G connection, and none
-starts in a hidden tab. A refused autoplay or a load error keeps the still and is not retried.
+starts in a hidden tab. A refused autoplay or a load error keeps the still and is not retried; a
+`play()` that `pause()` cut short (an `AbortError`: a map change, leaving, a hidden tab while it
+loaded) is not a refusal.
 Hiding the tab pauses the video where it is; showing it again plays on. Leaving the screen frees it
 (its source dropped, `load()` called, the element removed), so nothing decodes during a match. Both
 screens are opaque (`shared/screens.js`, 9.4 `setWorldVisible`): the engine draws no world under a

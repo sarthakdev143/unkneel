@@ -230,6 +230,92 @@ test('living plate: a refused autoplay keeps the still, and is not retried', asy
   }
 });
 
+/**
+ * A document whose videos behave as browsers do while loading: play() stays pending until
+ * `grant()`, and pause() rejects a pending play() with an AbortError. `doc.hidden` is its own.
+ */
+function loadingDoc(e) {
+  return {
+    ...e.doc,
+    createElement: (tag) => {
+      const el = e.doc.createElement(tag);
+      if (tag === 'video') {
+        let abort = null;
+        el.play = () => {
+          el.calls.push('play');
+          return new Promise((resolve, reject) => {
+            el.grant = resolve;
+            abort = reject;
+          });
+        };
+        el.pause = () => {
+          el.calls.push('pause');
+          if (!abort) return;
+          const err = new Error('The play() request was interrupted by a call to pause().');
+          err.name = 'AbortError';
+          abort(err);
+          abort = null;
+        };
+      }
+      return el;
+    },
+  };
+}
+
+test('living plate: a map change or a screen left while a flyover loads is not a refusal: the next one flies', async () => {
+  const e = setup();
+  try {
+    const lp = createLivingPlate(e.host, { env: OK, doc: loadingDoc(e) });
+    lp.setActive(true);
+    lp.set('art/flyover/drydock.mp4');
+    e.run();
+    assert.equal(e.videos.length, 1);
+    // The host picks another map before Drydock's loop could play: its play() is aborted.
+    lp.set('art/flyover/railyard.mp4');
+    await tick();
+    e.run();
+    assert.equal(e.videos.length, 2, 'the next map still gets its flyover');
+    // The player leaves (Play) and comes back before that one could play.
+    lp.setActive(false);
+    await tick();
+    lp.setActive(true);
+    e.run();
+    assert.equal(e.videos.length, 3, 'and so does the screen shown again');
+    const v = e.videos[2];
+    v.grant();
+    v.fire('canplaythrough');
+    await tick();
+    assert.equal(v.classList.contains('is-on'), true);
+  } finally {
+    e.restore();
+  }
+});
+
+test('living plate: a tab hidden while the flyover loads plays it on when shown, and it fades in then', async () => {
+  const e = setup();
+  try {
+    const doc = loadingDoc(e);
+    const lp = createLivingPlate(e.host, { env: OK, doc });
+    lp.set('art/flyover/drydock.mp4');
+    lp.setActive(true);
+    e.run();
+    const v = e.videos[0];
+    doc.hidden = true;
+    e.doc.fire('visibilitychange');
+    await tick();
+    assert.ok(e.inHost().includes(v), 'paused, kept: the aborted play() is no refusal');
+    doc.hidden = false;
+    e.doc.fire('visibilitychange');
+    assert.deepEqual(v.calls, ['play', 'pause', 'play']);
+    v.grant();
+    v.fire('canplaythrough');
+    await tick();
+    assert.equal(v.classList.contains('is-on'), true, 'the play() granted on return reveals it');
+  } finally {
+    e.restore();
+  }
+});
+
 test('living plate: a browser without media playback keeps the still, and nothing throws', () => {
   const e = setup();
   try {

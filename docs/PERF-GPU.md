@@ -278,7 +278,8 @@ in the page, "off" with the video removed (the plate and embers back):
 
 Paced, the flyover costs no frame. Uncapped numbers do not measure it: any `<video>` in the page,
 even paused (58.5 fps) or shrunk to 160 x 90 and playing (55.2 fps), makes Chrome pace frames at
-about the display rate, so the drop from 206 is pacing, not GPU work.
+about the display rate whatever the video's size, so the drop from 206 does not measure the video;
+a cost below the paced 25 ms frame was not measurable here.
 
 ## What is left
 

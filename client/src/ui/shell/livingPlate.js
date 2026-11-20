@@ -108,6 +108,8 @@ export function createLivingPlate(host, opts = {}) {
   let refused = false;
   let disposed = false;
   let video = null;
+  /** Marks the current video's play() as granted (and reveals it if it can play through). */
+  let granted = null;
   let timer = 0;
 
   const showing = () => active && !disposed && !doc.hidden;
@@ -123,6 +125,7 @@ export function createLivingPlate(host, opts = {}) {
     const v = video;
     if (!v) return;
     video = null;
+    granted = null;
     v.classList.remove('is-on');
     host.classList.remove('is-on');
     try {
@@ -160,9 +163,9 @@ export function createLivingPlate(host, opts = {}) {
     v.setAttribute('aria-hidden', 'true');
     // It fades in once it can play through (no stall on screen) and its play() was granted.
     let through = false;
-    let granted = false;
+    let playing = false;
     const reveal = () => {
-      if (video !== v || !through || !granted) return;
+      if (video !== v || !through || !playing) return;
       v.classList.add('is-on');
       host.classList.add('is-on');
     };
@@ -177,17 +180,23 @@ export function createLivingPlate(host, opts = {}) {
     v.src = BASE + mine;
     host.append(v);
     video = v;
-    play(v, () => {
-      granted = true;
+    granted = () => {
+      playing = true;
       reveal();
-    });
+    };
+    play(v, granted);
   }
 
-  /** play(), and `then` once it is granted; a refusal (a power saver, a strict policy) keeps the still for good. */
+  /**
+   * play(), and `then` once it is granted. A refusal (a power saver, a strict policy) keeps the
+   * still for good; a play() that pause() cut short (a map change, leaving, a hidden tab while it
+   * loaded) is an AbortError, not a refusal.
+   */
   function play(v, then) {
     const p = v.play();
     if (!p || typeof p.then !== 'function') return then();
-    p.then(then, () => {
+    p.then(then, (err) => {
+      if (err && err.name === 'AbortError') return;
       refused = true;
       if (video === v) drop();
     });
@@ -209,7 +218,7 @@ export function createLivingPlate(host, opts = {}) {
         /* nothing playing */
       }
     } else if (video && showing()) {
-      play(video, () => {});
+      play(video, granted);
     } else {
       schedule();
     }
