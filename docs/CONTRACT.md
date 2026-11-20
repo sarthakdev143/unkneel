@@ -2891,15 +2891,18 @@ the tally allocates per tick.
      one `CmdQueue` per human (`MatchPlayer.cmdQueue`), feeds messages through `pushCmds` and
      calls `planTick(queue)` once per tick: a positive result = shift that many cmds and step
      each, `TICK_WAIT` = step nothing, `TICK_IDLE` = one idle step. In words:
-     `stepCredit = min(stepCredit + CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX)` (1.05 per tick,
-     at most 20 banked; it starts at 2 when the entity is created). With `n` cmds waiting:
+     `stepCredit = min(stepCredit + CMD_CREDIT_PER_TICK, cap)` (1.05 per tick; it starts at 2 when
+     the entity is created), where `cap = CMD_CREDIT_STALL_MAX` (20) on a tick with no cmd waiting
+     and `max(CMD_CREDIT_MAX, stepCredit)` (8, or what a stall banked, spent and never topped up)
+     on a tick with cmds waiting. With `n` cmds waiting:
      - `n > 0`: `take = min(n, n > 2 ? CMD_CATCHUP_PER_TICK : 1, floor(stepCredit))`;
        `stepCredit −= take`; `starveTicks = 0`; each taken cmd goes through the full path below.
        (One cmd per tick normally; up to 3 when more than 2 are waiting; never more steps than
-       credit. Long-run a player is simulated at most 1.05 steps per tick, with a burst of 20 that
-       covers a stall the grace waited out (credit accrues while waiting), so flooding cmds cannot
-       speed up movement, fire rate or reloads, and the cmds of a waited-out stall are caught up
-       at 3 a tick instead of draining at the 5% headroom for seconds. The
+       credit. Long-run a player is simulated at most 1.05 steps per tick: a client that never
+       stalls can be at most 8 steps (a 130 ms hitch) ahead, and only ticks the server spent
+       waiting bank up to 20, so the cmds of a waited-out stall are caught up at 3 a tick instead of
+       draining at the 5% headroom for seconds. Flooding cmds cannot speed up movement, fire rate
+       or reloads. The
        5% headroom drains a backlog deeper than two cmds and absorbs clock drift; one waiting cmd
        may remain as a 17 ms jitter buffer.)
      - `n = 0` (starved): `starveTicks += 1`. For the first `CMD_STARVE_GRACE_TICKS` (18, 300 ms) ticks
@@ -2909,7 +2912,9 @@ the tally allocates per tick.
        hitches cause no misprediction, no cancelled cook / ADS and no phantom press edges. 300 ms
        because the public link (the host laptop on Wi-Fi behind a tunnel) stalls for 150-500 ms a
        few times a minute (lag pass, 2026-11-20): at 6 ticks every such stall coasted the body, a
-       snap back on the player's screen, and left a backlog the credit drained for seconds.
+       snap back on the player's screen, and left a backlog the credit drained for seconds. The cost,
+       paid by the other players: through such a stall the body stands still (it is not coasted),
+       then covers the stall at up to `CMD_CATCHUP_PER_TICK` steps a tick.
      - Starved beyond the grace (the client has stalled: hidden tab, long hitch, dying link) and
        alive: one **idle step** per tick, `stepCredit −= 1`: `idleCmd` = the last applied cmd
        with `buttons = 0` (same angles); `resetSimOut(out); stepMovement(state, idleCmd, world,
@@ -5888,7 +5893,8 @@ CMD_QUEUE_MAX = 30
 CMD_CATCHUP_PER_TICK = 3
 CMD_STARVE_GRACE_TICKS = 18     // ticks the server waits (stepping nothing) before idle steps
 CMD_CREDIT_PER_TICK = 1.05
-CMD_CREDIT_MAX = 20
+CMD_CREDIT_MAX = 8
+CMD_CREDIT_STALL_MAX = 20
 MAX_CMDS_PER_MESSAGE = 8
 MAX_SEQ = 2147483647
 MAX_CLIENT_FRAME_BYTES = 4096

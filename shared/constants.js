@@ -117,12 +117,15 @@ export const CMD_CATCHUP_PER_TICK = 3;
 export const CMD_STARVE_GRACE_TICKS = 18;
 /** Simulation steps a player earns per server tick (5% headroom absorbs clock drift). */
 export const CMD_CREDIT_PER_TICK = 1.05;
+/** Largest burst of banked steps in steady play (covers a 130 ms client hitch). */
+export const CMD_CREDIT_MAX = 8;
 /**
- * Largest burst of banked steps: a little more than the grace, so the cmds of a
- * stall the server waited out are caught up at once (CMD_CATCHUP_PER_TICK a tick)
- * instead of draining at the 5% headroom for seconds.
+ * Ticks spent waiting for a late cmd bank further, up to this: a little more than
+ * the grace, so the cmds of a stall the server waited out are caught up at once
+ * (CMD_CATCHUP_PER_TICK a tick) instead of draining at the 5% headroom for seconds.
+ * A client that never stalls can still only ever be CMD_CREDIT_MAX steps ahead.
  */
-export const CMD_CREDIT_MAX = 20;
+export const CMD_CREDIT_STALL_MAX = 20;
 export const MAX_CMDS_PER_MESSAGE = 8;
 /** InputCmd.seq is a positive int32. */
 export const MAX_SEQ = 0x7fffffff;

@@ -12,7 +12,7 @@
 //   inventing a step the client never predicted (no misprediction, no fake
 //   button edges); only a real stall gets server-side idle steps.
 
-import { CMD_QUEUE_MAX, CMD_CATCHUP_PER_TICK, CMD_STARVE_GRACE_TICKS, CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX } from './constants.js';
+import { CMD_QUEUE_MAX, CMD_CATCHUP_PER_TICK, CMD_STARVE_GRACE_TICKS, CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX, CMD_CREDIT_STALL_MAX } from './constants.js';
 
 /** @typedef {import('./types.js').InputCmd} InputCmd */
 
@@ -88,8 +88,12 @@ export function pushCmds(q, cmds) {
  *   TICK_WAIT (0): step nothing; TICK_IDLE (-1): run one movement-only idle step.
  */
 export function planTick(q) {
-  q.credit = Math.min(q.credit + CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX);
   const n = q.cmds.length;
+  // A tick with nothing to step banks up to CMD_CREDIT_STALL_MAX (the stall is caught up at once
+  // when its cmds arrive); a tick with cmds waiting only up to CMD_CREDIT_MAX, and credit above
+  // that is spent, never topped up, so a client that never stalls can never burst further ahead.
+  const cap = n === 0 ? CMD_CREDIT_STALL_MAX : Math.max(CMD_CREDIT_MAX, q.credit);
+  q.credit = Math.min(q.credit + CMD_CREDIT_PER_TICK, cap);
   if (n > 0) {
     const take = Math.min(n, n > 2 ? CMD_CATCHUP_PER_TICK : 1, Math.floor(q.credit));
     q.credit -= take;

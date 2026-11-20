@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCmdQueue, flushCmdQueue, pushCmds, planTick, shiftCmd, TICK_WAIT, TICK_IDLE } from '../shared/cmdQueue.js';
-import { CMD_QUEUE_MAX, CMD_STARVE_GRACE_TICKS, CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX } from '../shared/constants.js';
+import { CMD_QUEUE_MAX, CMD_STARVE_GRACE_TICKS, CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX, CMD_CREDIT_STALL_MAX } from '../shared/constants.js';
 
 const cmd = (seq) => ({ seq, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 });
 const range = (from, n) => Array.from({ length: n }, (_, i) => cmd(from + i));
@@ -103,6 +103,21 @@ test('flooding cmds cannot speed a player up beyond the credit rate', () => {
   for (let i = 1; i < log.applied.length; i++) assert.ok(log.applied[i] > log.applied[i - 1]);
 });
 
+test('steady play banks at most CMD_CREDIT_MAX: a client that never stalled cannot burst further ahead', () => {
+  // The headroom banks 0.05 a tick: after ten seconds of steady play a flood may only spend the
+  // steady bank, not the larger one a stall the server waited out earns.
+  const q = createCmdQueue();
+  let seq = 1;
+  simulate(q, 600, () => [cmd(seq++)]);
+  assert.ok(q.credit <= CMD_CREDIT_MAX + 1e-9, `banked ${q.credit.toFixed(2)}`);
+  pushCmds(q, range(seq, CMD_QUEUE_MAX));
+  seq += CMD_QUEUE_MAX;
+  const flood = simulate(q, 7, () => [cmd(seq++)]);
+  assert.ok(flood.steps <= 7 * CMD_CREDIT_PER_TICK + CMD_CREDIT_MAX, `${flood.steps} steps in 7 ticks`);
+  assert.ok(flood.steps <= 15, `a steady client stays within a 130 ms burst (${flood.steps} steps in 7 ticks)`);
+  assert.ok(CMD_CREDIT_STALL_MAX > CMD_CREDIT_MAX);
+});
+
 test('stall-then-burst gains nothing: banked credit is capped', () => {
   const q = createCmdQueue();
   // 2 seconds of normal play, then nothing for 2 seconds, then a burst of 30 withheld cmds.
@@ -116,7 +131,7 @@ test('stall-then-burst gains nothing: banked credit is capped', () => {
   pushCmds(q, range(seq + 16, 8));
   pushCmds(q, range(seq + 24, 6));
   const burst = simulate(q, 10, () => []);
-  assert.ok(burst.steps <= 10 * CMD_CREDIT_PER_TICK + CMD_CREDIT_MAX, `burst is bounded (${burst.steps})`);
+  assert.ok(burst.steps <= 10 * CMD_CREDIT_PER_TICK + CMD_CREDIT_STALL_MAX, `burst is bounded (${burst.steps})`);
 });
 
 test('sequence rule: duplicates are ignored, a gap is rejected and re-based', () => {
