@@ -110,7 +110,7 @@ test('the lobby names Kill Confirmed and describes confirms', () => {
 });
 
 test('dog tag spawn, collect and expire are small wire events', () => {
-  assert.equal(PROTOCOL_VERSION, 9);
+  assert.ok(PROTOCOL_VERSION >= 9, 'the dog tags came with 9');
   assert.equal(EVENT_CODES.tag, 13);
   assert.equal(EVENT_CODES.tagtake, 14);
   assert.equal(EVENT_CODES.tagend, 15);

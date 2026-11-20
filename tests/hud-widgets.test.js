@@ -18,7 +18,6 @@ import { createGlyph } from '../client/src/ui/hud/glyphs.js';
 import { crosshairRingRadius, crosshairMarkPath } from '../shared/crosshair.js';
 import { createMockGame } from '../client/dev/mockGame.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
-import { LEAN_LOCKED_MS } from '../client/src/ui/hud/hints.js';
 import { SCOPE_SURROUND } from '../shared/scope.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
@@ -1326,44 +1325,16 @@ test('progress toast: a tick shows label and 4/10 with the bar at 0.4; a second 
   h.ok();
 });
 
-test('lean lock card: LEAN_LOCKED shows "Peek & fire is locked" with the guest line (no link element); an account profile shows the pause-menu line; a second event re-arms LEAN_LOCKED_MS (3500); no UI_OPEN_PANEL and no UI_REQUEST_POINTER_LOCK is emitted', opts, () => {
-  assert.equal(LEAN_LOCKED_MS, 3500);
+test('hints: no peek & fire lock card (peek & fire is free); the cook meter still outranks spawn protection', opts, () => {
   const h = harness();
-  const row = () => h.el('hud-hint--leanlocked');
-  const on = () => row().classList.contains('is-active');
-  h.game.getProfile = () => ({ kind: 'guest' });
-  h.emit(EV.LEAN_LOCKED, {});
-  h.frames(1);
-  assert.equal(on(), true);
-  assert.equal(h.dom.textOf(row()), 'Peek & fire is locked Sign in with Google for 30 days free');
-  assert.equal(row().querySelectorAll('a').length, 0, 'a link cannot be clicked under pointer lock');
-  assert.equal(h.el('hud-hint__unlock').tagName, 'SPAN');
-  // Pressed again 3 s in: it stays another full LEAN_LOCKED_MS.
-  h.frames(Math.round(3000 / 16));
-  h.emit(EV.LEAN_LOCKED, {});
-  h.frames(Math.round(3000 / 16));
-  assert.equal(on(), true, 're-armed');
-  h.frames(Math.round(700 / 16));
-  assert.equal(on(), false, 'gone LEAN_LOCKED_MS after the last press');
-  h.game.getProfile = () => ({ kind: 'account' });
-  h.emit(EV.LEAN_LOCKED, {});
-  h.frames(1);
-  assert.equal(h.text('hud-hint__unlock'), 'Unlock it from the pause menu: invite friends, watch ads or support the game');
-  const forbidden = h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL || name === EV.UI_REQUEST_POINTER_LOCK);
-  assert.deepEqual(forbidden, [], 'the card never opens a panel or touches the pointer lock');
-  h.ok();
-});
-
-test('lean lock card priority (I4): under the cook meter, above spawn protection, live phase only, never while dead', opts, () => {
-  const h = harness();
+  const kinds = h.el('hud-hints').querySelectorAll('.hud-hint').map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
+  assert.equal(kinds.includes('leanlocked'), false, kinds.join(' '));
+  assert.equal(h.dom.textOf(h.el('hud-hints')).includes('Peek & fire'), false);
   const active = () => h.el('hud-hints').querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
   const s = h.game.state;
-  h.emit(EV.LEAN_LOCKED, {});
-  h.frames(1);
-  assert.deepEqual(active(), ['leanlocked']);
   s.spawnProt = 1;
   h.frames(1);
-  assert.deepEqual(active(), ['leanlocked'], 'above spawn protection');
+  assert.deepEqual(active(), ['protect']);
   s.equipPhase = EQUIP_PHASE.COOK;
   s.equipKind = EQUIP_KIND.LETHAL;
   s.cookTimer = 1;
@@ -1371,18 +1342,9 @@ test('lean lock card priority (I4): under the cook meter, above spawn protection
   assert.deepEqual(active(), ['cook'], 'the cook meter (a live grenade in hand) wins');
   s.equipPhase = EQUIP_PHASE.NONE;
   s.spawnProt = 0;
-  h.game.view.alive = false;
-  h.emit(EV.LEAN_LOCKED, {});
-  h.frames(1);
-  assert.deepEqual(active(), [], 'never while dead');
-  h.game.view.alive = true;
-  h.game.phase = PHASE.PREROUND;
-  h.emit(EV.LEAN_LOCKED, {});
-  h.frames(1);
-  assert.deepEqual(active(), [], 'never outside the live phase');
-  h.game.phase = PHASE.LIVE;
   h.ok();
 });
+
 
 test('the shrinking header columns belong to Gun Game only', () => {
   const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');

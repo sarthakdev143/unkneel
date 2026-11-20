@@ -19,8 +19,10 @@ export const GAME_VERSION = '1.0.0';
  * 7: lean (`lean` in self after crouchT; BUTTON.LEAN_LEFT / LEAN_RIGHT, BUTTON_MASK 65535; lean × 100 in each players row)
  * 8: Gun Game `rung` event (id, rung, up). The rung is not a player-state field.
  * 9: Kill Confirmed dog tags (`tag`, `tagtake`, `tagend`) and the live tags on `matchStart`.
+ * 10: every bit of gameplay is free: no `lean` on roomState, no `access` in ProfileView, ReferralView is
+ *     only { code, path }, AccountConfig lost ads / adsNeeded / referralBlock.
  */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

@@ -241,12 +241,8 @@ export function createInput({ ctx, win, doc }) {
     tacGap = tacSent;
   }
 
-  /** A lean key press (CONTRACT 9.1): locked, it only says so; else it ends tap-sprint and toggles. */
+  /** A lean key press (CONTRACT 9.1): it ends tap-sprint and toggles. */
   function pressLean(bit) {
-    if (ctx.game?.canLean?.() === false) {
-      events.emit(EV.LEAN_LOCKED, {});
-      return;
-    }
     // As ADS and FIRE: a lean blocks sprint in the sim, so the tap-sprint and a tactical request end.
     sprintLatched = false;
     tacLatched = false;

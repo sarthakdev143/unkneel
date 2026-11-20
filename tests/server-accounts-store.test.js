@@ -119,32 +119,31 @@ test('store: transaction rolls back on a throw; unique keys hold (google sub, re
   assert.equal(store.getProfile(g.id).kills, 0, 'the nested write rolled back too');
   assert.equal(store.transaction(() => 7), 7);
 
-  const a = store.createAccount({ googleSub: '42', email: 'ann@example.com', name: 'Ann', now: 10, referralCode: 'K7M2QX', leanUntil: 20, referredBy: null });
+  const a = store.createAccount({ googleSub: '42', email: 'ann@example.com', name: 'Ann', now: 10, referralCode: 'K7M2QX', referredBy: null });
   assert.equal(a.kind, 'account');
   assert.equal(a.googleSub, '42');
-  assert.equal(a.leanUntil, 20);
+  assert.equal(a.leanUntil, 0, 'no access clock: every bit of the game is free');
   assert.equal(store.getByGoogle('42').id, a.id);
   assert.equal(store.getByReferralCode('K7M2QX').id, a.id);
   assert.deepEqual(store.accountsByEmail('ann@example.com').map((r) => r.id), [a.id]);
-  assert.throws(() => store.createAccount({ googleSub: '42', email: 'x@example.com', name: 'X', now: 10, referralCode: 'AAAAAA', leanUntil: 0, referredBy: null }));
-  assert.throws(() => store.createAccount({ googleSub: '43', email: 'x@example.com', name: 'X', now: 10, referralCode: 'K7M2QX', leanUntil: 0, referredBy: null }));
-  assert.equal(store.addGrant(1, 'ads', 30, 'x', 0), true);
-  assert.equal(store.addGrant(1, 'ads', 30, 'x', 0), false);
-  assert.equal(store.addGrant(1, 'support', 30, 'x', 0), true, 'another source, same ref');
+  assert.throws(() => store.createAccount({ googleSub: '42', email: 'x@example.com', name: 'X', now: 10, referralCode: 'AAAAAA', referredBy: null }));
+  assert.throws(() => store.createAccount({ googleSub: '43', email: 'x@example.com', name: 'X', now: 10, referralCode: 'K7M2QX', referredBy: null }));
+  assert.equal('addGrant' in store, false, 'nothing grants days any more');
   assert.equal(store.markWebhook('bmc', 'e1', 0), true);
   assert.equal(store.markWebhook('bmc', 'e1', 0), false);
   store.close();
 });
 
-test('store: takePendingSupport returns and removes the rows of one email only', async () => {
+test('store: takePendingSupport returns and removes the rows of one email only; a held donation holds no days', async () => {
   const store = await openStore({ file: ':memory:', log: recordingLog() });
-  assert.equal(store.addPendingSupport('a@x.com', 'ev1', 30, 1), true);
-  assert.equal(store.addPendingSupport('a@x.com', 'ev1', 30, 1), false, 'the same ref is held once');
-  store.addPendingSupport('a@x.com', 'ev2', 30, 2);
-  store.addPendingSupport('b@x.com', 'ev3', 30, 3);
-  assert.deepEqual(store.takePendingSupport('a@x.com'), [{ ref: 'ev1', days: 30 }, { ref: 'ev2', days: 30 }]);
+  assert.equal(store.addPendingSupport('a@x.com', 'ev1', 1), true);
+  assert.equal(store.addPendingSupport('a@x.com', 'ev1', 1), false, 'the same ref is held once');
+  store.addPendingSupport('a@x.com', 'ev2', 2);
+  store.addPendingSupport('b@x.com', 'ev3', 3);
+  assert.deepEqual(store.db.prepare('SELECT DISTINCT days FROM pending_support').all().map((r) => r.days), [0]);
+  assert.deepEqual(store.takePendingSupport('a@x.com'), [{ ref: 'ev1' }, { ref: 'ev2' }]);
   assert.deepEqual(store.takePendingSupport('a@x.com'), []);
-  assert.deepEqual(store.takePendingSupport('b@x.com'), [{ ref: 'ev3', days: 30 }]);
+  assert.deepEqual(store.takePendingSupport('b@x.com'), [{ ref: 'ev3' }]);
   store.close();
 });
 
@@ -167,18 +166,13 @@ test('store: weapon kills accumulate per weapon; challenges upsert per (profile,
   store.deleteChallenges(g.id);
   assert.deepEqual(store.getChallenges(g.id, ['d2026-11-14', 'w2026-11-09', 'd2026-11-13']), []);
 
-  // Referrals: one inviter, two friends, one of them qualified.
-  const inviter = store.createAccount({ googleSub: 'i', email: 'i@x.com', name: 'Inv', now: 1, referralCode: 'AAAAAA', leanUntil: 0, referredBy: null });
-  const f1 = store.createAccount({ googleSub: 'f1', email: 'f1@x.com', name: 'Fay', now: 1, referralCode: 'BBBBBB', leanUntil: 0, referredBy: inviter.id });
-  const f2 = store.createAccount({ googleSub: 'f2', email: 'f2@x.com', name: 'Gus', now: 1, referralCode: 'CCCCCC', leanUntil: 0, referredBy: inviter.id });
+  // Referrals: who invited whom, nothing more (an invite earns nothing).
+  const inviter = store.createAccount({ googleSub: 'i', email: 'i@x.com', name: 'Inv', now: 1, referralCode: 'AAAAAA', referredBy: null });
+  const f1 = store.createAccount({ googleSub: 'f1', email: 'f1@x.com', name: 'Fay', now: 1, referralCode: 'BBBBBB', referredBy: inviter.id });
   store.addReferral(f1.id, inviter.id);
-  store.addReferral(f2.id, inviter.id);
-  store.updateReferral(f1.id, { sharedMatches: 3, qualifiedAt: 50 });
-  store.updateReferral(f2.id, { sharedMatches: 1, qualifiedAt: 0 });
-  assert.deepEqual(store.getReferral(f1.id), { inviteeId: f1.id, inviterId: inviter.id, sharedMatches: 3, qualifiedAt: 50 });
-  assert.equal(store.getReferral(inviter.id), null);
-  assert.equal(store.countQualified(inviter.id), 1);
-  assert.deepEqual(store.pendingReferrals(inviter.id), [{ inviteeId: f2.id, name: 'Gus', sharedMatches: 1 }]);
+  assert.throws(() => store.addReferral(f1.id, inviter.id), 'a friend counts for one inviter only');
+  assert.deepEqual({ ...store.db.prepare('SELECT invitee_id, inviter_id, shared_matches, qualified_at FROM referrals').get() }, { invitee_id: f1.id, inviter_id: inviter.id, shared_matches: 0, qualified_at: 0 });
+  assert.equal(store.getProfile(f1.id).referredBy, inviter.id);
   store.close();
 });
 

@@ -23,8 +23,8 @@ import { levelBadge, playerCard, challengeCard, streakFlame, unlockTile } from '
 const VIEWS = {
   // home: `profile` is makeProfile options (null = none yet), `config` is merged over DEMO_CONFIG (null = not connected)
   menu: { state: 'menu', profile: { level: 14, daily: [17, 5, 0], streakDays: 4 } },
-  'menu:guest': { state: 'menu', callsign: '', profile: { kind: 'guest', level: 1, frac: 0.08, streakDays: 1, daily: [0, 0, 0], guestMatchesLeft: 3 } },
-  'menu:returning': { state: 'menu', profile: { kind: 'guest', level: 4, frac: 0.35, streakDays: 2, daily: [25, 2, 0], guestMatchesLeft: 1 } },
+  'menu:guest': { state: 'menu', callsign: '', profile: { kind: 'guest', level: 1, frac: 0.08, streakDays: 1, daily: [0, 0, 0] } },
+  'menu:returning': { state: 'menu', profile: { kind: 'guest', level: 4, frac: 0.35, streakDays: 2, daily: [25, 2, 0] } },
   'menu:account': { state: 'menu', profile: { level: 62, frac: 0.42, supporter: true, streakDays: 9, daily: [25, 8, 2], equipped: { camo: 'jade', card: 'card_ember', title: 't_legend' } } },
   'menu:nosignin': { state: 'menu', profile: { kind: 'guest', level: 3, frac: 0.5, streakDays: 1, daily: [6, 1, 0] }, config: { google: '' } },
   'menu:new': { state: 'menu', callsign: '' },
@@ -81,16 +81,13 @@ const VIEWS = {
   // the profile panel (accounts)
   profile: { state: 'menu', panel: 'profile', profile: { level: 37, frac: 0.35, equipped: { camo: 'cobalt', card: 'card_aurora', title: 't_warden' }, streakDays: 6, weekly: [96, 6] } },
   'profile:unlocks': { state: 'menu', panel: 'profile', tab: 'unlocks', profile: { level: 16, frac: 0.5, equipped: { camo: 'olive', card: 'card_dusk', title: 't_vanguard' } } },
-  'profile:access': { state: 'menu', panel: 'profile', tab: 'peek & fire', profile: { level: 22, lean: false, ads: { available: true, watched: 2, needed: 5 }, referral: { code: 'K7M2QX', path: '/r/K7M2QX', qualified: 2, block: 3, toNext: 1, pending: [{ name: 'Ann', matches: 2 }] } } },
-  'profile:ad': { state: 'menu', panel: 'profile', tab: 'peek & fire', profile: { level: 22, lean: false, ads: { available: true, watched: 2, needed: 5 } }, script: 'ad' },
   'profile:invite': { state: 'menu', panel: 'profile', tab: 'invite', profile: { level: 22 } },
-  'profile:guest': { state: 'menu', panel: 'profile', tab: 'peek & fire', profile: { kind: 'guest', level: 6, guestMatchesLeft: 1, streakDays: 2 } },
+  'profile:guest': { state: 'menu', panel: 'profile', profile: { kind: 'guest', level: 6, streakDays: 2 } },
+  'profile:guestinvite': { state: 'menu', panel: 'profile', tab: 'invite', profile: { kind: 'guest', level: 6, streakDays: 2 } },
   signin: { state: 'menu', panel: 'signin', profile: { kind: 'guest', level: 4 } },
   'signin:unset': { state: 'menu', panel: 'signin', profile: { kind: 'guest', level: 4 }, config: { google: '' } },
   'signin:busy': { state: 'menu', panel: 'signin', profile: { kind: 'guest', level: 4 }, script: 'busy' },
-  unlock: { state: 'live', panel: 'unlock', profile: { level: 22, lean: false, ads: { available: true, watched: 3, needed: 5 } } },
-  'unlock:guest': { state: 'live', panel: 'unlock', profile: { kind: 'guest', level: 5, lean: false, guestMatchesLeft: 0 } },
-  'pause:locked': { state: 'live', panel: 'pause', profile: { level: 22, lean: false } },
+  'pause:guest': { state: 'live', panel: 'pause', profile: { kind: 'guest', level: 5 } },
   toasts: { state: 'menu', script: 'toasts' },
   // the progression kit (accounts): every component on one sheet
   kit: { kit: true },
@@ -230,7 +227,6 @@ export const previews = {
         room?.click();
       }
       if (view.script === 'map') root.querySelector('.bl-select__trigger')?.click();
-      if (view.script === 'ad') fixture.setAdState({ phase: 'watching', endsAt: Date.now() + 12400, error: '' });
       if (view.script === 'busy') fixture.setStatus('signing-in');
       if (view.script === 'slot2') root.querySelectorAll('.sh-slot')[1]?.click();
       // The countdown starts on the screen's first frames: Cancel once it counts.

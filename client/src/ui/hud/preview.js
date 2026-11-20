@@ -13,7 +13,6 @@
 //   hud:hints:<reload|low|empty|cook|protect|reloading>   one contextual hint, held still
 //   hud:stamina   the stamina bar over a 12 s loop: drained, winded, refilled at a walk, faded out
 //   hud:stamina:winded   pinned at 15%, winded
-//   hud:hints:leanlocked[:guest]   the peek & fire lock card (an account's line, or a guest's), a press every 2.5 s
 //   hud:progress[:done]   the live challenge toast (a challenge moving, or completed), re-fired
 //   hud:intro[:touch]   the one-time controls card in a pre-round (its seen flag cleared first);
 //                       :touch with the touch layer and the device touch (icons, no key caps)
@@ -35,7 +34,7 @@ const SCENES = [
   'knife', 'crosshair', 'hits', 'hits:head', 'hits:kill', 'hits:killhead', 'hints:reload', 'hints:low', 'hints:empty', 'hints:cook', 'hints:protect', 'hints:reloading',
   'glyphs', 'mapbake', 'stamina', 'stamina:winded',
   // accounts
-  'progress', 'progress:done', 'hints:leanlocked', 'hints:leanlocked:guest',
+  'progress', 'progress:done',
   // UX journey A8
   'intro', 'intro:touch',
 ];
@@ -237,10 +236,6 @@ export const previews = {
         const pinned = {};
         game.getLocalState = () => staminaAt(variant === 'winded' ? -1 : elapsed(), Object.assign(pinned, base.getLocalState()));
       }
-      if (scene === 'hints' && variant === 'leanlocked') {
-        const kind = id.endsWith(':guest') ? 'guest' : 'account';
-        game.getProfile = () => ({ kind });
-      }
       if (scene === 'resume') inputMode = 'ui';
       if (scene === 'death') dev?.setDead({ killerName: 'Marlow', cause: stage.params.get('cause') || 'warden', headshot: true, killerHp: 46, respawnIn: 3.2 });
       if (scene === 'fall') {
@@ -311,7 +306,6 @@ export const previews = {
       }
       if (scene === 'death' || scene === 'fall') at(0.05, seedFeed);
       // Accounts: re-fired so any frame shows them.
-      if (scene === 'hints' && variant === 'leanlocked') for (let t = 0.2; t < 600; t += 2.5) at(t, () => emit(EV.LEAN_LOCKED, {}));
       if (scene === 'progress') {
         at(0.05, seedFeed);
         const done = variant === 'done';

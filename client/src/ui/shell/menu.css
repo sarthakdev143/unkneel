@@ -322,8 +322,8 @@
 .sh-mid__chip.is-bare .sh-mid__title::before {
   display: none;
 }
-/* Under the chip, over the art: what the name is for while it is edited, peek & fire, and the
-   guest's way to keep their progress. It never moves the layout. */
+/* Under the chip, over the art: what the name is for while it is edited, and the guest's way to
+   keep their progress. It never moves the layout. */
 .sh-mid__foot {
   position: absolute;
   top: calc(100% + 10 * var(--u));
@@ -349,24 +349,6 @@
 }
 .sh-mid__hint.is-invalid {
   color: var(--bl-color-danger);
-}
-/* Peek & fire: a muted line (B4), never the accent or green; it opens the profile. */
-.sh-mid__access {
-  padding: calc(4 * var(--u)) calc(8 * var(--u));
-  border-radius: var(--bl-radius-2);
-  background: rgba(14, 16, 19, 0.7);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(13 * var(--u));
-  text-align: right;
-  color: var(--bl-color-text-dim);
-}
-.sh-mid__access[data-tone='good'],
-.sh-mid__access[data-tone='warn'] {
-  color: var(--bl-color-text-dim);
-}
-.sh-mid__access:hover,
-.sh-mid__access:focus-visible {
-  color: var(--bl-color-text);
 }
 .sh-side__banner {
   display: flex;
@@ -784,7 +766,8 @@
 }
 .sh-menu__footleft {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   align-items: center;
   gap: calc(18 * var(--u));
 }
@@ -813,13 +796,26 @@
   font-weight: var(--bl-weight-semibold);
   color: var(--bl-color-text);
 }
+/* An optional donation, said plainly: the link, then what it is in the quiet tone. The note gives
+   way (ellipsis, the whole sentence in the title) before the status or the version does. */
 .sh-side__support {
   display: inline-flex;
   align-items: center;
   gap: calc(6 * var(--u));
+  min-width: 0;
   white-space: nowrap;
   color: var(--bl-color-text-2);
   transition: color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-side__supportlabel {
+  flex: none;
+}
+.sh-side__supportnote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: calc(13 * var(--u));
+  color: var(--bl-color-text-3);
 }
 .sh-side__support:hover,
 .sh-side__support:focus-visible {
@@ -966,8 +962,7 @@
      profile signs in too); the callsign hint stays: it shows only while the name is edited. */
   .sh-side,
   .sh-side__banner,
-  .sh-side__guestline,
-  .sh-mid__access {
+  .sh-side__guestline {
     display: none;
   }
   .sh-menu__cards {
@@ -1094,9 +1089,6 @@
     width: auto;
     max-width: none;
     margin-top: calc(8 * var(--u));
-  }
-  .sh-mid__access {
-    text-align: left;
   }
   .sh-side__banner {
     width: 100%;

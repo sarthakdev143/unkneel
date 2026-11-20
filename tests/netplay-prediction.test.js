@@ -645,7 +645,6 @@ function localHands() {
     you: 1,
     match: { mode: 'gungame' },
     phase: PHASE.LIVE,
-    leanAllowed: true,
     offline: true,
     events,
     emit: (name, payload) => events.emit(name, payload),

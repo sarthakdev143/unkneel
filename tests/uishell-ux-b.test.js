@@ -106,7 +106,7 @@ function all(root, cls, out = []) {
   return out;
 }
 
-const GUEST = { kind: 'guest', name: 'Vik', level: 3, xp: 900, into: 100, need: 400, owned: [], equipped: {}, challenges: [], streak: { days: 0, bonusXp: 0 }, supporter: false, loadoutSlots: 1, access: { lean: true, until: 0, guestMatchesLeft: 3, ads: { watched: 0, needed: 5 } } };
+const GUEST = { kind: 'guest', name: 'Vik', level: 3, xp: 900, into: 100, need: 400, owned: [], equipped: {}, challenges: [], streak: { days: 0, bonusXp: 0 }, supporter: false, loadoutSlots: 1 };
 const BINDINGS = [
   { action: 'leanLeft', label: 'Lean left', group: 'move', rebindable: true, codes: ['KeyQ'], keys: ['Q'], alsoOn: [] },
   { action: 'leanRight', label: 'Lean right', group: 'move', rebindable: true, codes: ['KeyE'], keys: ['E'], alsoOn: [] },
@@ -163,7 +163,7 @@ test('B1: toasts sit at the bottom centre, are short, and can be cleared', opts,
 // ------------------------------------------------------------------- B2 ---
 test('B2: the pointer moves the one selection, the caption and the focus like the keyboard', opts, async () => {
   await withDom(async ({ dom }) => {
-    const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false, ads: false, adsNeeded: 5, referralBlock: 3 } });
+    const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false } });
     const items = all(screen.el, 'sh-mi');
     assert.ok(items.length >= 6);
     const selected = () => items.filter((i) => i.classList.contains('is-sel'));
@@ -206,37 +206,25 @@ test('B3: with sign-in not configured the menu never mentions the server', opts,
 });
 
 // ------------------------------------------------------------------- B4 ---
-test('B4: peek & fire explains itself, with the keys read from the bindings, in the muted tone', opts, async () => {
-  const { accessLine, leanKeysLabel, routeRows } = await import('../client/src/ui/shell/model.js');
-  assert.equal(leanKeysLabel(BINDINGS), 'Q / E');
-  assert.equal(leanKeysLabel([{ action: 'leanLeft', keys: ['Z'] }, { action: 'leanRight', keys: [] }]), 'Z');
-  assert.equal(leanKeysLabel([]), 'Q / E', 'the default when the bindings are not known');
-  const ads = { watched: 0, needed: 5 };
-  const now = 1_000_000;
-  const guest = (n) => ({ lean: true, until: 0, guestMatchesLeft: n, ads });
-  assert.equal(accessLine(guest(3), now, 'Q / E').text, 'Peek & fire (lean with Q / E): 3 free matches left');
-  assert.equal(accessLine(guest(1), now, 'Z / X').text, 'Peek & fire (lean with Z / X): 1 free match left');
-  assert.equal(accessLine({ lean: true, until: now + 5 * 86400000, guestMatchesLeft: 0, ads }, now, 'Q / E').text, 'Peek & fire (lean with Q / E): 5 days left');
-  assert.equal(accessLine(guest(3), now, '').text, 'Peek & fire: 3 free matches left', 'a big title leaves the how-to to the line under it');
-  assert.equal(accessLine(null, now).text, 'Peek & fire locked');
-  const pass = routeRows(GUEST, { google: 'g', support: '', ads: false, adsNeeded: 5, referralBlock: 3 }, { phase: 'idle', endsAt: 0, error: '' }).find((r) => r.id === 'pass');
-  assert.equal(pass.state, 'hidden', 'no lone "coming soon" row');
+// B4 once explained the peek & fire access line. Every bit of gameplay is free since 2026-11-20:
+// the line is gone, and the only money on the menu is an optional donation, said plainly.
+test('B4: no access line under the chip; the footer support link says it is optional and gives only a cosmetic badge', opts, async () => {
+  const { SUPPORT_LINK, SUPPORT_NOTE, supportLine } = await import('../client/src/ui/shell/copy.js');
   const menu = css('client/src/ui/shell/menu.css');
-  assert.equal(/--bl-color-accent/.test(rule(menu, ".sh-mid__access[data-tone='good']")), false, 'muted on the menu');
-  assert.match(rule(menu, '.sh-mid__access'), /--bl-color-text-dim|--bl-color-text-faint/);
-  const profile = css('client/src/ui/shell/profile.css');
-  assert.match(rule(profile, ".sh-routes__status[data-tone='good']"), /--bl-color-accent/, 'gold on the profile tab');
-  assert.equal(/--bl-color-good/.test(rule(profile, ".sh-routes__status[data-tone='good']")), false, 'not green');
+  assert.equal(/\.sh-mid__access\b/.test(menu), false, 'no access line styles');
+  assert.match(rule(menu, '.sh-side__supportnote'), /--bl-color-text-3/, 'the note in the quiet tone');
   await withDom(async ({ dom }) => {
-    const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false, ads: false, adsNeeded: 5, referralBlock: 3 } });
-    const line = all(screen.el, 'sh-mid__access')[0];
-    assert.equal(line.textContent, 'Peek & fire (lean with Q / E): 3 free matches left');
-    const { createAccessRoutes } = await import('../client/src/ui/shell/accessRoutes.js');
-    const routes = createAccessRoutes({ events: createEventBus(), input: { getBindings: () => BINDINGS } }, { toast() {} });
-    routes.update(GUEST, { google: 'g', support: '' }, { phase: 'idle', endsAt: 0, error: '' }, Date.now());
-    assert.match(dom.textOf(routes.el), /Lean around a corner with Q \/ E/);
-    assert.equal(/Battle pass/i.test(dom.textOf(routes.el)) && !all(routes.el, 'sh-route--pass')[0].classList.contains('is-hidden'), false);
-    assert.ok(all(routes.el, 'sh-routes__explain')[0], 'one line that says what it is');
+    const { screen } = await menuFixture({ config: { google: 'g', support: 'https://buymeacoffee.com/x', dev: false } });
+    assert.equal(all(screen.el, 'sh-mid__access').length, 0);
+    assert.equal(/peek|days|unlock|locked/i.test(dom.textOf(all(screen.el, 'sh-mid')[0])), false, 'nothing about access by the chip');
+    const link = all(screen.el, 'sh-side__support')[0];
+    assert.ok(link && !link.classList.contains('is-hidden'));
+    assert.equal(link.getAttribute('href'), 'https://buymeacoffee.com/x');
+    assert.equal(all(link, 'sh-side__supportlabel')[0].textContent, `${SUPPORT_LINK}:`);
+    assert.equal(all(link, 'sh-side__supportnote')[0].textContent, SUPPORT_NOTE);
+    assert.equal(link.getAttribute('aria-label'), supportLine());
+    const unset = await menuFixture({ config: { google: 'g', support: '', dev: false } });
+    assert.ok(all(unset.screen.el, 'sh-side__support')[0].classList.contains('is-hidden'), 'hidden without a page');
   });
 });
 
@@ -331,7 +319,7 @@ test('B7: touch rows only on a touch device, gamepad rows once a pad was seen, w
 // ------------------------------------------------------------------- B8 ---
 test('B8: the home screen has no Esc hint', opts, async () => {
   await withDom(async ({ dom }) => {
-    const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false, ads: false, adsNeeded: 5, referralBlock: 3 } });
+    const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false } });
     const hints = all(screen.el, 'sh-hint').map((n) => dom.textOf(n));
     assert.equal(hints.some((t) => /esc/i.test(t)), false, hints.join(' | '));
     assert.ok(hints.length >= 2, 'the arrow and Enter hints stay');
@@ -526,7 +514,7 @@ test('B12: Settings > Controls is classified: Mouse, Key bindings, then touch an
 // ------------------------------------------------------- review fixes ---
 test('fix: a hover over a menu item never takes the focus out of a text field', opts, async () => {
   await withDom(async ({ dom }) => {
-    const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false, ads: false, adsNeeded: 5, referralBlock: 3 } });
+    const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false } });
     const items = all(screen.el, 'sh-mi');
     const field = all(screen.el, 'sh-mid__callsign')[0];
     field.focus();
@@ -573,5 +561,4 @@ test('fix: at phone width the settings footer stacks and the menu chip lines sit
   assert.match(panels, /@media \(max-width: 700px\)[\s\S]*\.sh-settings__reset\s*\{[^}]*flex-direction:\s*column/);
   const menu = css('client/src/ui/shell/menu.css');
   assert.match(menu, /@media \(max-width: 700px\)[\s\S]*\.sh-mid__foot\s*\{[^}]*align-items:\s*flex-start/);
-  assert.match(menu, /@media \(max-width: 700px\)[\s\S]*\.sh-mid__access\s*\{[^}]*text-align:\s*left/);
 });

@@ -472,48 +472,6 @@ export function timeLeftLabel(ms) {
   return `${Math.max(1, Math.floor(ms / MINUTE_MS))}m`;
 }
 
-/** The lean keys named when the bindings are not known. */
-export const DEFAULT_LEAN_KEYS = 'Q / E';
-
-/**
- * The two lean keys as the player has them bound: `'Q / E'`. A side with no key is left out; with
- * neither bound (or no bindings yet) the default stands in.
- * @param {Array<{action: string, keys?: string[]}>|null|undefined} bindings input.getBindings()
- */
-export function leanKeysLabel(bindings) {
-  const first = (action) => {
-    const row = (bindings || []).find((b) => b.action === action);
-    return row && Array.isArray(row.keys) && row.keys[0] ? String(row.keys[0]) : '';
-  };
-  const keys = [first('leanLeft'), first('leanRight')].filter(Boolean);
-  return keys.length ? keys.join(' / ') : DEFAULT_LEAN_KEYS;
-}
-
-/**
- * The peek & fire status in one line: its name, how to use it (B4), and what is left.
- * @param {import('../../../../shared/types.js').AccessView|null|undefined} access
- * @param {number} nowMs wall clock
- * @param {string} [keys] the lean keys (leanKeysLabel); '' leaves the how-to out (a big title that explains itself below)
- * @returns {{tone: 'good'|'warn'|'locked', text: string}}
- */
-export function accessLine(access, nowMs, keys = DEFAULT_LEAN_KEYS) {
-  if (!access || !access.lean) return { tone: 'locked', text: 'Peek & fire locked' };
-  const name = keys ? `Peek & fire (lean with ${keys})` : 'Peek & fire';
-  if (access.guestMatchesLeft > 0) {
-    const n = access.guestMatchesLeft;
-    return { tone: n > 1 ? 'good' : 'warn', text: `${name}: ${n} free ${n === 1 ? 'match' : 'matches'} left` };
-  }
-  if (access.until > 0) {
-    const ms = access.until - nowMs;
-    const days = Math.ceil(ms / DAY_MS);
-    if (days >= 2) return { tone: 'good', text: `${name}: ${days} days left` };
-    // Under a day: how long, not "today" (M15).
-    const left = ms >= HOUR_MS ? `${Math.ceil(ms / HOUR_MS)}h` : `${Math.max(1, Math.ceil(ms / MINUTE_MS))}m`;
-    return { tone: 'warn', text: `${name}: ends in ${left}` };
-  }
-  return { tone: 'good', text: `${name}: on` };
-}
-
 /**
  * The one-line note under Settings > Controls that says where the touch and gamepad rows went (B7);
  * '' when nothing is hidden.
@@ -700,55 +658,16 @@ export function homeView({ profile, config, status, callsign }) {
   return { strip, banner, guestLine: guest && config.google === '', support: !!(config && config.support), needsName: !sanitizeName(callsign) };
 }
 
-/** Shared matches that make an invited friend count (the server's REFERRAL_SHARED_MATCHES, 6.7). */
-export const REFERRAL_MATCHES = 3;
-
 /**
- * Every way to unlock peek & fire, in the order the profile and the unlock panel list them.
- * @param {import('../../../../shared/types.js').ProfileView|null} profile
- * @param {import('../../../../shared/types.js').AccountConfig|null} config
- * @param {{phase: string}} adState
- * @returns {Array<{id: 'signin'|'invite'|'ads'|'support'|'pass', title: string, detail: string, state: 'action'|'busy'|'disabled'|'hidden', progress: [number, number]|null}>}
- */
-export function routeRows(profile, config, adState) {
-  const account = !!profile && profile.kind === 'account';
-  const referral = profile ? profile.referral : null;
-  const block = referral ? referral.block : config ? config.referralBlock : 3;
-  const ads = profile && profile.access ? profile.access.ads : null;
-  const needed = ads ? ads.needed : config ? config.adsNeeded : 5;
-  const unset = signInUnset(config);
-  const row = (id, title, detail, state, progress = null) => ({ id, title, detail, state, progress });
-  let invite;
-  if (!account) invite = unset ? row('invite', 'Invite friends', 'Progress is kept on this browser', 'hidden') : row('invite', 'Invite friends', 'Sign in to get your invite link', 'disabled');
-  else if (!referral) invite = row('invite', 'Invite friends', 'Your invite link is not ready yet', 'disabled');
-  else invite = row('invite', 'Invite friends', `+30 days for every ${block} friends who play ${REFERRAL_MATCHES} matches with you`, 'action', [Math.max(0, referral.block - referral.toNext), referral.block]);
-  let adsRow;
-  if (!account) adsRow = unset ? row('ads', 'Watch ads', 'Progress is kept on this browser', 'hidden') : row('ads', 'Watch ads', 'Sign in first', 'disabled');
-  else if (!config || !config.ads) adsRow = row('ads', 'Watch ads', 'Coming soon', 'disabled');
-  else adsRow = row('ads', 'Watch ads', `Watch ${needed} ads: +30 days`, adState && adState.phase !== 'idle' ? 'busy' : 'action', [ads ? ads.watched : 0, needed]);
-  return [
-    unset
-      ? row('signin', 'Peek & fire', 'Progress is kept on this browser', 'hidden')
-      : row('signin', 'Sign in with Google', '30 days of peek & fire, free', account ? 'hidden' : 'action'),
-    invite,
-    adsRow,
-    row('support', 'Support the game', '+30 days and a Supporter badge', config && config.support ? 'action' : 'hidden'),
-    // No battle pass yet: a lone "coming soon" row promises nothing (B4).
-    row('pass', 'Battle pass', 'Coming soon', 'hidden'),
-  ];
-}
-
-/**
- * The invite link, its share text and the friends on their way.
+ * The link that shares the game and its share text: an account's invite link (`/r/<code>`, which
+ * records who invited a new account and earns nothing), else the game's own address.
  * @param {import('../../../../shared/types.js').ReferralView|null} referral @param {string} origin
- * @returns {{url: string, text: string, pending: string[]}|null}
+ * @returns {{url: string, text: string}}
  */
 export function inviteView(referral, origin) {
-  if (!referral) return null;
   return {
-    url: `${origin}${referral.path}`,
+    url: referral ? `${origin}${referral.path}` : `${origin}/`,
     text: `Play ${GAME_NAME} with me: free in the browser`,
-    pending: (referral.pending || []).map((p) => `${p.name}: ${Math.min(p.matches, REFERRAL_MATCHES)} of ${REFERRAL_MATCHES} matches together`),
   };
 }
 

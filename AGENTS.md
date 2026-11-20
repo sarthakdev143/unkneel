@@ -79,7 +79,7 @@ Useful URLs on a running build:
 
 - **`main`:** everything below is merged after review (usually 2–4 review rounds) and is live on the owner's PC at :3000 and at **https://unkneel.pages.dev** (also unkneel.sarthak-fathom.workers.dev).
   - Gameplay: movement, stamina, lean, scopes, crosshairs, the knife, per-gun reloads, camos, accounts and progression.
-  - Modes: TDM, FFA, **Gun Game** and **Kill Confirmed** (`server/modes/*`; PROTOCOL 9).
+  - Modes: TDM, FFA, **Gun Game** and **Kill Confirmed** (`server/modes/*`; PROTOCOL 10).
   - Maps: Drydock, Sandhaven, **Railyard** (a dusk freight yard) and Test Range.
   - **Touch controls and gamepad** (`client/src/input/*`). The last-used device decides pointer lock.
   - **Load speed:**
@@ -104,7 +104,6 @@ Useful URLs on a running build:
 - **Owner config, not set yet:**
   - `GOOGLE_CLIENT_ID` and `SESSION_SECRET`;
   - the Buy Me a Coffee URL and `BMC_WEBHOOK_SECRET`;
-  - an ad network.
   - Cloudflare credentials are in `.env`. Never print or commit them.
 - **Line endings:** the repo is LF. Never write files through Python's text mode on Windows, which converts to CRLF and breaks the contract tests. Use Node or your edit tools.
 

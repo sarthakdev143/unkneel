@@ -41,7 +41,8 @@ test('bindHello: a guest gets a signed token but no row until it has progress; t
   assert.equal(t.store.getByGuest(guestId), null, 'a hello writes nothing');
   const view = t.accounts.profileView(a.identity);
   assert.equal(view.degraded, false, 'a fresh guest is not a broken store');
-  assert.deepEqual([view.kind, view.level, view.xp, view.access.lean, view.access.guestMatchesLeft], ['guest', 1, 0, true, 3]);
+  assert.deepEqual([view.kind, view.level, view.xp], ['guest', 1, 0]);
+  assert.equal('access' in view, false, 'no access block: every bit of the game is free');
   assert.equal(view.challenges.length, 5, 'its challenges are drawn from its guest id');
   assert.deepEqual(t.accounts.profileView(a.identity).challenges, view.challenges, 'and stay the same');
 
@@ -138,7 +139,7 @@ test('prune: never-played guest rows older than GUEST_PRUNE_DAYS and challenge r
   assert.deepEqual(t.accounts.maintain(), { guests: 0, challenges: 0 }, 'nothing twice');
 });
 
-test('signInGoogle: creates the account with leanUntil = now + 30 d, merges the guest (xp + heldXp, stats, weapon kills) exactly once, and returns a verifiable session', async () => {
+test('signInGoogle: creates the account (no access clock: lean_until stays 0), merges the guest (xp + heldXp, stats, weapon kills) exactly once, and returns a verifiable session', async () => {
   const t = await testAccounts();
   const g = fakeConn();
   const { guestToken } = t.accounts.bindHello(g);
@@ -154,7 +155,7 @@ test('signInGoogle: creates the account with leanUntil = now + 30 d, merges the 
   assert.equal(acct.googleSub, '42');
   assert.equal(acct.email, 'ann@example.com');
   assert.equal(acct.name, 'Ann');
-  assert.equal(acct.leanUntil, t.clock.now + 30 * DAY);
+  assert.equal(acct.leanUntil, 0);
   assert.equal(acct.xp, 1500);
   assert.equal(acct.heldXp, 0);
   assert.deepEqual([acct.matches, acct.wins, acct.kills, acct.deaths, acct.assists, acct.headshots, acct.shots, acct.hits], [2, 1, 14, 9, 3, 4, 300, 120]);
@@ -192,7 +193,6 @@ test('signInGoogle: a returning account on a new device merges that new guest in
   assert.equal(row.kills, 7);
   assert.equal(row.streakDays, 2);
   assert.equal(row.lastLoginDay, 9);
-  assert.equal(t.store.getProfile(first.profileId).leanUntil, t.clock.now + 30 * DAY, 'not reset by a later sign-in');
 });
 
 test('rebindGuest: two connections of one guest both become the account and both get a profile; another guest is untouched', async () => {
@@ -340,8 +340,7 @@ test('profileView: a level-5 account owns every unlock up to 5 and has 2 loadout
   assert.equal(view.stats.favWeapon, 'kr7');
   assert.equal(view.degraded, false);
   assert.equal(view.supporter, false);
-  assert.equal(view.referral.path, `/r/${view.referral.code}`, 'an account has its invite link (Task 8)');
-  assert.equal(view.access.battlePass, 'soon');
+  assert.deepEqual(view.referral, { code: view.referral.code, path: `/r/${view.referral.code}` }, 'an account has its invite link, and nothing counted');
   const daily = view.challenges.filter((c) => c.period === 'daily');
   const weekly = view.challenges.filter((c) => c.period === 'weekly');
   assert.equal(daily.length, 3);
@@ -372,7 +371,6 @@ test('store down: createAccounts({store: null}) binds guests with signed tokens,
   assert.deepEqual(t.accounts.bindHello(again, reply.guestToken), {}, 'a valid token keeps its id even without a store');
   const view = t.accounts.profileView(conn.identity);
   assert.equal(view.degraded, true);
-  assert.equal(view.access.lean, true, 'lean fails open');
   assert.equal(view.level, 1);
   await assert.rejects(t.accounts.signInGoogle(credential(t), reply.guestToken), /store/);
   assert.throws(() => t.accounts.signInDev('Rook'), /store/);

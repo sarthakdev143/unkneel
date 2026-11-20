@@ -1,5 +1,4 @@
-/* Profile panel (panelProfile.js) and the peek & fire routes (accessRoutes.js),
-   which the unlock panel reuses. Cinematic minimal: a page like Settings, the
+/* Profile panel (panelProfile.js) and the sign-in panel (panelSignin.js). Cinematic minimal: a page like Settings, the
    player card in its header, the categories down the left; numbers in thin
    type, rows and tiles between hairlines, no fills and no glass. The progress
    kit (progress.css) is shared with the post-match screen: it is restyled here
@@ -41,18 +40,48 @@
   font-size: var(--bl-text-sm);
   line-height: 1.5;
 }
-.sh-prof__lead {
-  margin: 0;
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-light);
-  font-size: calc(28 * var(--u));
-  letter-spacing: 0.14em;
-  line-height: 1.1;
-  text-transform: uppercase;
-}
 .sh-prof__foot {
   color: var(--bl-color-text-faint);
   font-size: calc(12 * var(--u));
+}
+/* The foot's left side: who is playing, then the optional support link, said plainly. */
+.sh-prof__footnote {
+  display: flex;
+  align-items: center;
+  gap: calc(18 * var(--u));
+  min-width: 0;
+}
+.sh-prof__footnote .is-hidden {
+  display: none;
+}
+.sh-prof__support {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--bl-color-text-2);
+  font-size: calc(13 * var(--u));
+  text-decoration: none;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-prof__support:hover,
+.sh-prof__support:focus-visible {
+  color: var(--bl-color-accent);
+}
+.sh-prof__supporticon {
+  flex: none;
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+}
+.sh-prof__supportlabel {
+  flex: none;
+}
+.sh-prof__supportnote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--bl-color-text-3);
 }
 .sh-dialog--profile .sh-dialog__actions > .sh-hint {
   margin-left: calc(4 * var(--u));
@@ -265,8 +294,7 @@
 }
 
 /* -------------------------------------------------------------- invite -- */
-.sh-prof__invitebody,
-.sh-prof__inviteguest {
+.sh-prof__invitebody {
   display: grid;
   gap: calc(14 * var(--u));
 }
@@ -290,215 +318,6 @@
 .sh-prof__share {
   text-decoration: none;
 }
-.sh-prof__pendingbox {
-  display: grid;
-  gap: calc(10 * var(--u));
-  margin-top: calc(8 * var(--u));
-}
-.sh-prof__pending {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
-}
-.sh-prof__pending li {
-  padding: calc(11 * var(--u)) calc(2 * var(--u));
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
-  font-size: var(--bl-text-sm);
-}
-.sh-prof__pending li.is-empty {
-  color: var(--bl-color-text-dim);
-}
-.sh-prof__google {
-  min-height: calc(40 * var(--u));
-}
-
-/* ---------------------------------------------- peek & fire: the routes -- */
-/* The status, then one row per route between hairlines: an accent icon in a thin ring, what
-   it takes, and its action on the right. */
-.sh-routes {
-  display: grid;
-  gap: calc(14 * var(--u));
-}
-.sh-routes--nostatus .sh-routes__status {
-  display: none;
-}
-/* M11: the unlock panel's last route is not flush on the dialog's edge. */
-.sh-dialog--unlock .sh-routes {
-  padding-bottom: calc(18 * var(--u));
-}
-.sh-routes__status {
-  display: flex;
-  align-items: center;
-  gap: calc(12 * var(--u));
-  padding: calc(2 * var(--u)) 0;
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-light);
-  font-size: calc(28 * var(--u));
-  letter-spacing: 0.12em;
-  line-height: 1.1;
-  text-transform: uppercase;
-}
-.sh-routes__statusicon {
-  flex: none;
-  width: calc(18 * var(--u));
-  height: calc(18 * var(--u));
-}
-/* One accent, the gold (B4): the status is not a second, green one. */
-.sh-routes__status[data-tone='good'] {
-  color: var(--bl-color-accent);
-}
-.sh-routes__explain {
-  margin: 0;
-  color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: 1.45;
-}
-.sh-routes--nostatus .sh-routes__explain {
-  display: none;
-}
-.sh-routes__status[data-tone='warn'] {
-  color: var(--bl-color-warn);
-}
-.sh-routes__list {
-  display: grid;
-  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
-}
-.sh-route {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: calc(16 * var(--u));
-  min-height: calc(66 * var(--u));
-  padding: calc(10 * var(--u)) calc(2 * var(--u));
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
-  overflow: hidden;
-}
-.sh-route.is-hidden {
-  display: none;
-}
-.sh-route__icon {
-  display: grid;
-  place-items: center;
-  width: calc(34 * var(--u));
-  height: calc(34 * var(--u));
-  color: var(--bl-color-accent);
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 var(--bl-rule) color-mix(in srgb, var(--bl-color-accent) 45%, transparent);
-}
-.sh-route__icon .sh-icon {
-  width: calc(15 * var(--u));
-  height: calc(15 * var(--u));
-}
-.sh-route--ads .sh-route__icon path {
-  fill: currentColor;
-}
-.sh-route__body {
-  display: grid;
-  gap: calc(4 * var(--u));
-  min-width: 0;
-}
-.sh-route__title {
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(14 * var(--u));
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
-.sh-route__detail {
-  color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: 1.4;
-}
-.sh-route__meter {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: calc(12 * var(--u));
-  margin-top: calc(4 * var(--u));
-}
-.sh-route__meter.is-hidden {
-  display: none;
-}
-.sh-route__meter .sh-xpbar {
-  height: calc(2 * var(--u));
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 0;
-}
-.sh-route__count {
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-.sh-route__note {
-  color: var(--bl-color-text-faint);
-  font-size: var(--bl-text-xs);
-}
-.sh-route__note:empty {
-  display: none;
-}
-.sh-route__note.is-error {
-  color: var(--bl-color-warn);
-}
-.sh-route__action {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-width: 0;
-}
-.sh-route__link {
-  text-decoration: none;
-}
-.sh-route__soon {
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-}
-.sh-route.is-disabled .sh-route__icon {
-  color: var(--bl-color-text-faint);
-  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong);
-}
-.sh-route.is-disabled .sh-route__title {
-  color: var(--bl-color-text-dim);
-}
-/* The rewarded ad playing: a cover over its own row. */
-.sh-route__overlay {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--bl-color-text);
-  background: rgba(8, 10, 13, 0.94);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(13 * var(--u));
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--bl-dur-base) var(--bl-ease);
-}
-.sh-route__overlay.is-on {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-@media (max-height: 760px) {
-  .sh-route {
-    min-height: calc(58 * var(--u));
-    padding: calc(8 * var(--u)) calc(2 * var(--u));
-  }
-}
-
 /* ------------------------------------------------------ sign-in panel -- */
 .sh-signin__benefits {
   display: grid;
@@ -544,25 +363,4 @@
 }
 .sh-signin__status.is-error {
   color: var(--bl-color-warn);
-}
-
-/* The pause menu's way to the unlock panel, only while peek & fire is locked. */
-.sh-pause__unlock.is-hidden {
-  display: none;
-}
-.sh-pause__unlock .sh-icon {
-  color: var(--bl-color-accent);
-}
-/* The extra row must not push LEAVE MATCH out of a short window. */
-@media (max-height: 760px) {
-  .sh-dialog--pause:has(.sh-pause__unlock:not(.is-hidden)) .sh-dialog__sub {
-    display: none;
-  }
-  .sh-dialog--pause:has(.sh-pause__unlock:not(.is-hidden)) .sh-pause__menu {
-    gap: calc(4 * var(--u));
-    margin-top: var(--bl-space-3);
-  }
-  .sh-dialog--pause:has(.sh-pause__unlock:not(.is-hidden)) .sh-dialog__foot {
-    margin-top: var(--bl-space-3);
-  }
 }

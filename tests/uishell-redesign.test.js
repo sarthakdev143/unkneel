@@ -345,7 +345,7 @@ const all = (root, cls, out = []) => {
   for (const k of root.children || []) all(k, cls, out);
   return out;
 };
-const GUEST = { kind: 'guest', name: 'Vik', level: 2, xp: 900, into: 100, need: 920, owned: [], equipped: {}, streak: { days: 0, bonusXp: 0 }, supporter: false, loadoutSlots: 1, access: { lean: true, until: 0, guestMatchesLeft: 3, ads: { watched: 0, needed: 5 } },
+const GUEST = { kind: 'guest', name: 'Vik', level: 2, xp: 900, into: 100, need: 920, owned: [], equipped: {}, streak: { days: 0, bonusXp: 0 }, supporter: false, loadoutSlots: 1,
   challenges: [
     { id: 'd1', period: 'daily', label: 'Get 25 kills', progress: 17, target: 25, xp: 600, done: false, endsAt: Date.now() + 3600e3 },
     { id: 'd2', period: 'daily', label: 'Get 8 headshot kills', progress: 0, target: 8, xp: 700, done: false, endsAt: Date.now() + 3600e3 },
