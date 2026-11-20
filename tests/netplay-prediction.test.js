@@ -8,7 +8,7 @@ import { createGame } from '../client/src/game/index.js';
 import { connectClient } from '../client/src/game/dev/harness.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { createLocalPlayer } from '../client/src/game/localPlayer.js';
-import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE, RESPAWN_DELAY, CMD_STARVE_GRACE_TICKS } from '../shared/constants.js';
+import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE, RESPAWN_DELAY, CMD_STARVE_GRACE_TICKS, CMD_STALL_GRACE_TICKS } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { packPlayerState, unpackPlayerState } from '../shared/protocol.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
@@ -593,9 +593,12 @@ test('loop: a client hitch is absorbed by the starve grace; a stalled client is 
   walk(1, 400); // a dozen snapshots arrive in this one frame
   assert.equal(c.stats().reconciles, reconcilesBefore + 1, 'only the newest self of a drained batch is reconciled');
   walk(120);
-  // Each 400 ms frame starves the server for about 23 ticks; what the grace does not wait out is coasted.
+  // Each 400 ms frame starves the server for about 23 ticks; what the grace does not wait out is
+  // coasted (the first stall is forgiven: a full stall budget waits it out longer).
   const coasted = c.server.idleSteps - c.idleAtJoin;
-  assert.ok(coasted >= 6 * (Math.floor(400 / TICK_MS) - 3 - CMD_STARVE_GRACE_TICKS), `the server coasted the body through the stall (${coasted} idle steps)`);
+  const starve = Math.floor(400 / TICK_MS) - 3;
+  const expected = Math.max(0, starve - CMD_STALL_GRACE_TICKS) + 5 * (starve - CMD_STARVE_GRACE_TICKS);
+  assert.ok(coasted >= expected, `the server coasted the body through the stall (${coasted} idle steps, at least ${expected})`);
   const stalled = c.stats().corrections - c.joined.corrections;
   assert.ok(stalled >= 1 && stalled <= 6 + 6, `about one correction per stalled frame, not one per snapshot (${stalled})`);
   assert.ok(c.stats().hitches >= 6);

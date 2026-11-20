@@ -220,7 +220,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 
 | SPEC | Contract | Why |
 |---|---|---|
-| 4: "repeat last movement for ≤ 6 ticks when starved" | 6.3: wait up to `CMD_STARVE_GRACE_TICKS` (18) stepping nothing, then coast with movement-only idle steps | A repeated step is one the client never predicted: every routine one-tick starve became a visible correction, cancelled held actions and forced later cmds to be dropped. |
+| 4: "repeat last movement for ≤ 6 ticks when starved" | 6.3: wait up to `CMD_STARVE_GRACE_TICKS` (6; a forgiven stall `CMD_STALL_GRACE_TICKS`, 18) stepping nothing, then coast with movement-only idle steps | A repeated step is one the client never predicted: every routine one-tick starve became a visible correction, cancelled held actions and forced later cmds to be dropped. |
 | 4: cmd rate "implied by running the shared sim" | 6.3: explicit step credit (`CMD_CREDIT_PER_TICK`, `CMD_CREDIT_MAX`) | Sim time advances per cmd, so nothing bounded cmds per second. |
 | 4: render at `serverTime − 100 ms` | 7.5: 100 ms is the minimum; the delay widens with measured downstream lag up to `INTERP_DELAY_MAX_MS` | With a fixed 100 ms a client above about 130 ms RTT never has two snapshots to interpolate between. |
 | 1 / 8: `client/src/core/events.js` | `shared/events.js` | Every client module needs `EV` without depending on `core`'s files. |
@@ -2852,7 +2852,7 @@ class Match {
 
 `MatchPlayer`: `{ id, room (the Room's player record: name, team, isBot, loadout, conn),
 state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQueue.js`: waiting cmds,
-`lastQueuedSeq`, `credit`, `starveTicks`), lastCmd, brain, respawnAt, lastDamageAt,
+`lastQueuedSeq`, `credit`, `starveTicks`, `stallBudget`, `forgiven`), lastCmd, brain, respawnAt, lastDamageAt,
 damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, confirms, denies, bestStreak, firingUntil,
 lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, joinedAt, shots, shotsHit,
 killsBy, live, liveSent, liveMs, companyMs, rung, gunWin }`. `rung` is the Gun Game ladder step (1 in every other mode). `gunWin` is set when that player got the winning knife kill on the knife rung; `match.gunWinnerId` remembers who did it first. The last eight before those two are the accounts tally (6.7): `joinedAt` = `Match.time` when the
@@ -2891,32 +2891,40 @@ the tally allocates per tick.
      one `CmdQueue` per human (`MatchPlayer.cmdQueue`), feeds messages through `pushCmds` and
      calls `planTick(queue)` once per tick: a positive result = shift that many cmds and step
      each, `TICK_WAIT` = step nothing, `TICK_IDLE` = one idle step. In words:
-     `stepCredit = min(stepCredit + CMD_CREDIT_PER_TICK, cap)` (1.05 per tick; it starts at 2 when
-     the entity is created), where `cap = CMD_CREDIT_STALL_MAX` (20) on a tick with no cmd waiting
-     and `max(CMD_CREDIT_MAX, stepCredit)` (8, or what a stall banked, spent and never topped up)
-     on a tick with cmds waiting. With `n` cmds waiting:
+     `stepCredit = min(stepCredit + CMD_CREDIT_PER_TICK, max(cap, stepCredit))` (1.05 per tick; it
+     starts at 2 when the entity is created; credit above the cap is spent, never topped up), where
+     `cap = CMD_CREDIT_STALL_MAX` (30) while `forgiven` and `CMD_CREDIT_MAX` (8) otherwise. A
+     **stall budget** (`stallBudget`, full = `CMD_STALL_GRACE_TICKS − CMD_STARVE_GRACE_TICKS` = 12)
+     refills from empty in `CMD_STALL_REFILL_TICKS` (600, 10 s). With `n` cmds waiting:
      - `n > 0`: `take = min(n, n > 2 ? CMD_CATCHUP_PER_TICK : 1, floor(stepCredit))`;
-       `stepCredit −= take`; `starveTicks = 0`; each taken cmd goes through the full path below.
-       (One cmd per tick normally; up to 3 when more than 2 are waiting; never more steps than
-       credit. Long-run a player is simulated at most 1.05 steps per tick: a client that never
-       stalls can be at most 8 steps (a 130 ms hitch) ahead, and only ticks the server spent
-       waiting bank up to 20, so the cmds of a waited-out stall are caught up at 3 a tick instead of
-       draining at the 5% headroom for seconds. Flooding cmds cannot speed up movement, fire rate
-       or reloads. The
-       5% headroom drains a backlog deeper than two cmds and absorbs clock drift; one waiting cmd
-       may remain as a 17 ms jitter buffer.)
-     - `n = 0` (starved): `starveTicks += 1`. For the first `CMD_STARVE_GRACE_TICKS` (18, 300 ms) ticks
+       `stepCredit −= take`; `starveTicks = 0`; `forgiven = false` once `n − take ≤ 2` (caught up);
+       each taken cmd goes through the full path below. (One cmd per tick normally; up to 3 when
+       more than 2 are waiting; never more steps than credit. Long-run a player is simulated at
+       most 1.05 steps per tick, and a client that never stalls can be at most 8 steps (a 130 ms
+       hitch) ahead, so flooding cmds cannot speed up movement, fire rate or reloads. The 5%
+       headroom drains a backlog deeper than two cmds and absorbs clock drift; one waiting cmd may
+       remain as a 17 ms jitter buffer.)
+     - `n = 0` (starved): `starveTicks += 1`. For the first `CMD_STARVE_GRACE_TICKS` (6) ticks
        **nothing at all** is stepped for this player: state, `ack` and every timer stay as they
        are, credit keeps accruing, and the late cmds are simulated when they arrive. This keeps
        server steps and client cmds one-to-one, so ordinary arrival jitter and client frame
-       hitches cause no misprediction, no cancelled cook / ADS and no phantom press edges. 300 ms
-       because the public link (the host laptop on Wi-Fi behind a tunnel) stalls for 150-500 ms a
-       few times a minute (lag pass, 2026-11-20): at 6 ticks every such stall coasted the body, a
-       snap back on the player's screen, and left a backlog the credit drained for seconds. The cost,
-       paid by the other players: through such a stall the body stands still (it is not coasted),
-       then covers the stall at up to `CMD_CATCHUP_PER_TICK` steps a tick.
+       hitches cause no misprediction, no cancelled cook / ADS and no phantom press edges.
+     - **A forgiven stall.** On the tick a stall passes the base grace (`starveTicks = 7`), if the
+       stall budget is full, it is spent whole and the stall is `forgiven`: it is waited out to
+       `CMD_STALL_GRACE_TICKS` (18, 300 ms), banks up to `CMD_CREDIT_STALL_MAX` (the queue's own
+       30) while it lasts and while its cmds are caught up, and if it outlasts even that grace its
+       idle steps are not charged (they carry no buttons), so its cmds are caught up at 3 a tick
+       whatever its length. Why: the public link (the host laptop on Wi-Fi behind a tunnel) stalls
+       for 150-730 ms about once a minute (lag pass, 2026-11-20); at 6 ticks every such stall coasted
+       the body, a snap back on the player's screen, and left a backlog the credit drained for
+       seconds. **The abuse it opens, and its limit:** a lag switch (holding cmds, then releasing
+       them) is forgiven too, so for up to 300 ms other players see the body stand still and then
+       cover the hold at up to `CMD_CATCHUP_PER_TICK` steps a tick, its shots still rewound at most
+       `LAG_COMP_MAX_MS`: a peek advantage, but once per 10 s at most. Every other stall in those
+       10 s is coasted after the base grace, as before (a client holding 17 of every 24 ticks gets
+       258 idle steps in 6000 ticks, the same as without the stall grace).
      - Starved beyond the grace (the client has stalled: hidden tab, long hitch, dying link) and
-       alive: one **idle step** per tick, `stepCredit −= 1`: `idleCmd` = the last applied cmd
+       alive: one **idle step** per tick, `stepCredit −= 1` (not in a forgiven stall): `idleCmd` = the last applied cmd
        with `buttons = 0` (same angles); `resetSimOut(out); stepMovement(state, idleCmd, world,
        DT, out)` **only**; apply `out.fallDamage`; `state.spawnProt = max(0, state.spawnProt −
        DT)`. An idle step never calls `stepWeapons` and never writes `prevButtons` or `lastSeq`,
@@ -2946,7 +2954,7 @@ the tally allocates per tick.
 6. **Regeneration**: living, `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
    (cap `HEALTH_MAX`).
 7. **Respawn**: dead, has entity, `time ≥ respawnAt`, phase `PREROUND` or `LIVE` → `pickSpawn`,
-   `resetForSpawn(state, x, y, z, yaw, sanitizeLoadout(room.loadout))`, `flushCmdQueue` (queued
+   `resetForSpawn(state, x, y, z, yaw, sanitizeLoadout(room.loadout))`, `flushCmdQueue` (credit clamped to `CMD_CREDIT_MAX`: a body that comes back keeps no stall bank; queued
    cmds are dropped, `lastQueuedSeq` is kept), `spawn` event. The cmds applied around a respawn are harmless by
    construction: a client sends `buttons = 0` for as long as it believes it is dead, and a slot that is
    already what the respawn draws (`0` outside Gun Game, the rung's slot in Gun Game; 7.5), so they neither
@@ -5891,10 +5899,12 @@ LEAN_BUTTONS = 49152            // BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT
 ANGLE_DECIMALS = 5
 CMD_QUEUE_MAX = 30
 CMD_CATCHUP_PER_TICK = 3
-CMD_STARVE_GRACE_TICKS = 18     // ticks the server waits (stepping nothing) before idle steps
+CMD_STARVE_GRACE_TICKS = 6      // ticks the server waits (stepping nothing) before idle steps
+CMD_STALL_GRACE_TICKS = 18      // ... for a stall a full stall budget forgives
+CMD_STALL_REFILL_TICKS = 600
 CMD_CREDIT_PER_TICK = 1.05
 CMD_CREDIT_MAX = 8
-CMD_CREDIT_STALL_MAX = 20
+CMD_CREDIT_STALL_MAX = 30
 MAX_CMDS_PER_MESSAGE = 8
 MAX_SEQ = 2147483647
 MAX_CLIENT_FRAME_BYTES = 4096

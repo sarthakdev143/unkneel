@@ -12,7 +12,10 @@
 //   inventing a step the client never predicted (no misprediction, no fake
 //   button edges); only a real stall gets server-side idle steps.
 
-import { CMD_QUEUE_MAX, CMD_CATCHUP_PER_TICK, CMD_STARVE_GRACE_TICKS, CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX, CMD_CREDIT_STALL_MAX } from './constants.js';
+import {
+  CMD_QUEUE_MAX, CMD_CATCHUP_PER_TICK, CMD_STARVE_GRACE_TICKS, CMD_STALL_GRACE_TICKS, CMD_STALL_REFILL_TICKS, CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX,
+  CMD_CREDIT_STALL_MAX,
+} from './constants.js';
 
 /** @typedef {import('./types.js').InputCmd} InputCmd */
 
@@ -31,17 +34,24 @@ export const CMD_CREDIT_START = 2;
  * @property {number} credit          banked simulation steps
  * @property {number} starveTicks     consecutive ticks without a waiting cmd
  * @property {number} dropped         cmds discarded unsimulated because the queue overflowed (diagnostics)
+ * @property {number} stallBudget     refills to STALL_BUDGET_MAX over CMD_STALL_REFILL_TICKS; a full budget forgives one stall
+ * @property {boolean} forgiven       the current stall was forgiven, until its cmds are caught up
  */
+
+/** A full stall budget: the ticks of the stall grace beyond the base grace. */
+export const STALL_BUDGET_MAX = CMD_STALL_GRACE_TICKS - CMD_STARVE_GRACE_TICKS;
 
 /** @returns {CmdQueue} */
 export function createCmdQueue() {
-  return { cmds: [], lastQueuedSeq: 0, based: false, credit: CMD_CREDIT_START, starveTicks: 0, dropped: 0 };
+  return { cmds: [], lastQueuedSeq: 0, based: false, credit: CMD_CREDIT_START, starveTicks: 0, dropped: 0, stallBudget: STALL_BUDGET_MAX, forgiven: false };
 }
 
-/** Forget queued cmds but keep the sequence position (respawn). */
+/** Forget queued cmds but keep the sequence position (respawn). A fresh body starts from the steady bank. */
 export function flushCmdQueue(q) {
   q.cmds.length = 0;
   q.starveTicks = 0;
+  q.credit = Math.min(q.credit, CMD_CREDIT_MAX);
+  q.forgiven = false;
   return q;
 }
 
@@ -89,21 +99,45 @@ export function pushCmds(q, cmds) {
  */
 export function planTick(q) {
   const n = q.cmds.length;
-  // A tick with nothing to step banks up to CMD_CREDIT_STALL_MAX (the stall is caught up at once
-  // when its cmds arrive); a tick with cmds waiting only up to CMD_CREDIT_MAX, and credit above
-  // that is spent, never topped up, so a client that never stalls can never burst further ahead.
-  const cap = n === 0 ? CMD_CREDIT_STALL_MAX : Math.max(CMD_CREDIT_MAX, q.credit);
-  q.credit = Math.min(q.credit + CMD_CREDIT_PER_TICK, cap);
+  q.stallBudget = Math.min(q.stallBudget + STALL_BUDGET_MAX / CMD_STALL_REFILL_TICKS, STALL_BUDGET_MAX);
   if (n > 0) {
+    // Credit is earned up to the steady bank, or up to the stall bank while a forgiven stall is
+    // caught up. Credit above the cap is spent, never topped up, so a client that never stalls can
+    // never burst further ahead than CMD_CREDIT_MAX.
+    earn(q, q.forgiven ? CMD_CREDIT_STALL_MAX : CMD_CREDIT_MAX);
     const take = Math.min(n, n > 2 ? CMD_CATCHUP_PER_TICK : 1, Math.floor(q.credit));
     q.credit -= take;
+    if (n - take <= 2) q.forgiven = false;
     q.starveTicks = 0;
     return take;
   }
   q.starveTicks++;
-  if (q.starveTicks <= CMD_STARVE_GRACE_TICKS) return TICK_WAIT;
-  q.credit = Math.max(0, q.credit - 1);
+  // A stall that outlasts the base grace is forgiven when the stall budget is full (at most one
+  // stall per CMD_STALL_REFILL_TICKS): it is waited out to CMD_STALL_GRACE_TICKS and banks up to
+  // CMD_CREDIT_STALL_MAX, so its cmds are caught up at once. Any other is coasted after the base
+  // grace, as a lag switch should be.
+  if (q.starveTicks === CMD_STARVE_GRACE_TICKS + 1 && q.stallBudget >= STALL_BUDGET_MAX) {
+    q.stallBudget = 0;
+    q.forgiven = true;
+  }
+  if (q.starveTicks <= (q.forgiven ? CMD_STALL_GRACE_TICKS : CMD_STARVE_GRACE_TICKS)) {
+    earn(q, q.forgiven ? CMD_CREDIT_STALL_MAX : CMD_CREDIT_MAX);
+    return TICK_WAIT;
+  }
+  if (q.forgiven) {
+    // A forgiven stall that outlasted even its grace: its idle steps carry no buttons and are not
+    // charged, so its cmds are still caught up at once.
+    earn(q, CMD_CREDIT_STALL_MAX);
+  } else {
+    earn(q, CMD_CREDIT_MAX);
+    q.credit = Math.max(0, q.credit - 1);
+  }
   return TICK_IDLE;
+}
+
+/** Earn one tick of credit up to `cap` (credit already above it is kept, not topped up). */
+function earn(q, cap) {
+  q.credit = Math.min(q.credit + CMD_CREDIT_PER_TICK, Math.max(cap, q.credit));
 }
 
 /** @param {CmdQueue} q @returns {InputCmd|undefined} the oldest waiting cmd */
