@@ -522,7 +522,9 @@ export function createLobbyScreen(ctx, shell) {
       render();
       paintKit();
       chatLog.scrollTop = chatLog.scrollHeight;
-      focusEl(primary());
+      // The room opens on its action, unless a panel is still open over it (Profile from the end
+      // screen): Enter there must never press START behind the panel.
+      if (!shell.getPanel?.()) focusEl(primary());
     },
     hide() {
       living.setActive(false);

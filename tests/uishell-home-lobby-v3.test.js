@@ -677,6 +677,22 @@ test('lobby v3: one column (the room, the map, the rules, the code), then the me
   });
 });
 
+test('lobby: a panel still open over the room (Profile from the end screen) keeps the focus; START never takes it behind the panel', opts, async () => {
+  const dom = installDom();
+  try {
+    const events = createEventBus();
+    const game = { room: room(), getRoom: () => game.room, getLocalId: () => 1, getPlayerName: () => 'Vik', isHost: () => true, getMatch: () => null, getLoadout: () => DEFAULT_LOADOUT, getProfile: () => null, getSelectableMaps: () => MAPS };
+    const panelButton = dom.doc.createElement('button');
+    const screen = mod.lobby.createLobbyScreen({ events, game, settings: { get: () => 'Vik' }, portal: null }, { toast() {}, sound() {}, openPanel() {}, getPanel: () => 'profile' });
+    panelButton.focus();
+    screen.show();
+    assert.ok(dom.doc.activeElement === panelButton, `the panel keeps the focus (not ${name(dom)})`);
+    screen.dispose();
+  } finally {
+    dom.restore();
+  }
+});
+
 test('lobby keys and pad: the room opens on START; Up reaches the invite link; Right the teams; Down from the teams the chat field, which Up and Esc leave', opts, async () => {
   await withScreen(lobbyFixture(), ({ screen, dom, sent }) => {
     assert.equal(name(dom), 'Start match', 'the main action has the focus (and the tick)');
