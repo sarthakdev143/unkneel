@@ -477,15 +477,19 @@
 .hud-map.is-sweep .hud-map__dial::after {
   opacity: 1;
 }
+/* The foot: as tall as the name (minimap.js FOOT); the dial's circle, the blips and the north badge
+   stand above it, so the name never covers anything live. */
 .hud-map__label {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   display: flex;
+  align-items: center;
   justify-content: flex-start;
-  padding: calc(var(--hud-px) * 16) calc(var(--hud-px) * 9) calc(var(--hud-px) * 7);
-  background: linear-gradient(0deg, rgba(10, 11, 12, 0.88), rgba(10, 11, 12, 0));
+  height: calc(var(--hud-px) * 22);
+  padding: 0 calc(var(--hud-px) * 9);
+  background: linear-gradient(0deg, rgba(10, 11, 12, 0.82), rgba(10, 11, 12, 0.5) 70%, rgba(10, 11, 12, 0));
 }
 .hud-map__zone {
   position: relative;
@@ -529,16 +533,19 @@
 }
 
 /* Practice tally: under the minimap, where a match would show nothing else. */
+/* The counts tick with every shot: no shadow on them; a soft band from the left edge (static) under
+   the tally, as under the controls card. */
 .hud-practice {
   position: absolute;
-  left: var(--hud-m);
-  top: calc(var(--hud-px) * 182);
+  left: 0;
+  top: calc(var(--hud-px) * 176);
   display: flex;
   gap: calc(var(--hud-px) * 16);
+  padding: calc(var(--hud-px) * 6) calc(var(--hud-px) * 28) calc(var(--hud-px) * 7) var(--hud-m);
+  background: linear-gradient(to right, rgba(6, 8, 10, 0.56), rgba(6, 8, 10, 0.34) 70%, rgba(6, 8, 10, 0));
   font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   color: var(--hud-text-2);
-  text-shadow: var(--hud-shadow);
 }
 .hud-practice.is-hidden {
   display: none;
@@ -558,6 +565,7 @@
 .hud-practice__label {
   letter-spacing: 0.2em;
   text-transform: uppercase;
+  text-shadow: var(--hud-shadow);
 }
 
 /* The kill feed: bare lines, right-aligned under the ping. Names in the muted team colours, the
@@ -567,7 +575,9 @@
   position: absolute;
   right: var(--hud-m);
   top: calc(var(--hud-px) * 38);
-  width: calc(var(--hud-px) * 420);
+  /* Never into the score and compass: in a narrow window (or at Large) the lines stop short of the
+     score's half width (182) past the centre, and long names ellipsize. */
+  width: min(calc(var(--hud-px) * 420), calc(50% - var(--hud-px) * 218));
   height: calc(var(--hud-feed-row) * 6);
 }
 .hud-feed__row {
@@ -597,8 +607,12 @@
   text-transform: none;
   white-space: nowrap;
   text-shadow: var(--hud-shadow);
+  max-width: 100%;
+  min-width: 0;
 }
 .hud-feed__name {
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: calc(var(--hud-px) * 136);
   overflow: hidden;
   text-overflow: ellipsis;

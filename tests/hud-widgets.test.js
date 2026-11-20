@@ -1449,6 +1449,14 @@ test('the minimap is a small dark translucent square with a hairline rim, its co
   assert.match(css, /\.hud-map \{[^}]*width:\s*calc\(var\(--hud-px\) \* 140\)/);
   for (const name of ['--hud-friend', '--hud-foe-hit', '--hud-text', '--bl-font-body']) assert.ok(js.includes(`cssVar(hud.root, '${name}'`), name);
   assert.doesNotMatch(js, /#4fe0bf|Barlow Condensed/, 'no teal north and no hard-coded face');
+  // The zone is named in the square's foot; the dial's circle (you, the blips, the north badge) stands
+  // above it, so the name never covers anything live.
+  const foot = Number(js.match(/const FOOT = (\d+);/)?.[1]);
+  assert.ok(foot > 0, 'a foot height');
+  assert.match(css, new RegExp(`\\.hud-map__label \\{[^}]*height:\\s*calc\\(var\\(--hud-px\\) \\* ${foot}\\)`), 'the label is exactly the foot');
+  assert.match(js, /const cy = \(px - FOOT \* unit\) \/ 2;/, 'the circle is centred above the foot');
+  assert.match(js, /const radius = cy - unit;/);
+  assert.match(js, /drawImage\(north, c \+ sin \* nr - north\.width \/ 2, cy - cos \* nr/, 'the north badge rides that circle');
 });
 
 test('gun game marks its header, and TDM and FFA do not', opts, () => {
@@ -1972,6 +1980,11 @@ test('the clean HUD look: its own palette, no plates, no key caps, corner shadin
   const feed = hudRule('hud.css', '.hud-feed__box');
   assert.match(feed, /background:\s*none/, 'no plates in the kill feed');
   assert.match(feed, /border-radius:\s*0/);
+  // A narrow window or Large: the lines stop short of the score (half width 182) and the names ellipsize.
+  assert.match(hudRule('hud.css', '.hud-feed'), /width:\s*min\(calc\(var\(--hud-px\) \* 420\), calc\(50% - var\(--hud-px\) \* 218\)\)/);
+  assert.match(hudRule('hud.css', '.hud-feed__name'), /min-width:\s*0/);
+  const scoreHalf = (2 * Number(hudRule('hud.css', '.hud-score__side').match(/width:\s*calc\(var\(--hud-px\) \* (\d+)\)/)[1]) + Number(hudRule('hud.css', '.hud-score__clock').match(/min-width:\s*calc\(var\(--hud-px\) \* (\d+)\)/)[1])) / 2;
+  assert.ok(218 - 28 >= scoreHalf, `the feed's reserve (218 - the 28 margin) covers the score's half width ${scoreHalf}`);
   assert.match(hudRule('hud.css', '.hud-feed__name.is-self'), /color:\s*var\(--hud-text\)/, 'your own name: full ink, no colour');
   assert.match(hudRule('hudCombat.css', '.hud-pop__total'), /color:\s*var\(--hud-text\)/, 'a quiet score popup');
   const key = hudRule('hud.css', '.hud-key');
@@ -2001,6 +2014,7 @@ test('text shadows only on static text: the ticking numbers and every box around
     '.hud-net', '.hud-net__stat', '.hud-net__num', '.hud-vitals', '.hud-vitals__col', '.hud-vitals__num', '.hud-weapon', '.hud-weapon__main',
     '.hud-weapon__stack', '.hud-weapon__ammo', '.hud-weapon__mag', '.hud-pre__lower', '.hud-pre__count', '.hud-pre__num', '.hud-death',
     '.hud-death__panel', '.hud-death__hp', '.hud-death__spawn', '.hud-death__hpnum', '.hud-death__spawnnum',
+    '.hud-practice', '.hud-practice__stat', '.hud-practice__num',
   ]);
   const sheets = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css', 'hudTouch.css'];
   for (const name of sheets) {

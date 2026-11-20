@@ -10,9 +10,15 @@ import { MINIMAP_FIRE_PING } from '../../../../shared/constants.js';
 import { h, textCell, flag, cssVar } from './util.js';
 import { bakeMap } from './minimapBake.js';
 
-/** Side in px at scale 1 (hud.css .hud-map), and the world radius its inscribed circle shows. */
+/** Side in px at scale 1 (hud.css .hud-map), and the world radius the dial's circle shows. */
 const SIZE = 140;
 const RANGE_M = 30;
+/**
+ * The foot of the square (hud.css .hud-map__label, px at scale 1) where the zone is named. The dial's
+ * circle (you, the range ring, the blips, the north badge) stands above it, so nothing live sits under
+ * the name; the map itself runs on under the foot's shade.
+ */
+const FOOT = 22;
 const TAU = Math.PI * 2;
 const PING_MS = MINIMAP_FIRE_PING * 1000;
 /** The dial is redrawn at most this often (ms): a turn at 144 Hz does not need 144 blits. */
@@ -148,8 +154,10 @@ export function createMinimap(hud) {
   }
 
   function draw(S, remotes, sweep) {
+    // The circle's centre: the middle of the square above the foot.
     const c = px / 2;
-    const radius = c - unit;
+    const cy = (px - FOOT * unit) / 2;
+    const radius = cy - unit;
     const ppm = radius / RANGE_M;
     const view = S.view;
     const sin = S.sinYaw;
@@ -160,14 +168,14 @@ export function createMinimap(hud) {
 
     if (baked) {
       // World (x, z) -> screen: rotate clockwise by the view yaw so that "ahead" is up.
-      g.setTransform(cos * ppm, sin * ppm, -sin * ppm, cos * ppm, c, c);
+      g.setTransform(cos * ppm, sin * ppm, -sin * ppm, cos * ppm, c, cy);
       g.drawImage(baked.canvas, baked.x0 - view.x, baked.z0 - view.z, baked.width, baked.depth);
       g.setTransform(1, 0, 0, 1, 0, 0);
     }
 
     // Half-range ring: a quick read of distance (the rim is RANGE_M away).
     g.beginPath();
-    g.arc(c, c, radius * 0.5, 0, TAU);
+    g.arc(c, cy, radius * 0.5, 0, TAU);
     g.strokeStyle = 'rgba(230, 232, 234, 0.1)';
     g.lineWidth = Math.max(1, unit);
     g.stroke();
@@ -175,8 +183,8 @@ export function createMinimap(hud) {
     // Field of view wedge.
     const half = Math.atan(S.tanHalfFov * (S.w / S.h));
     g.beginPath();
-    g.moveTo(c, c);
-    g.arc(c, c, radius, -Math.PI / 2 - half, -Math.PI / 2 + half);
+    g.moveTo(c, cy);
+    g.arc(c, cy, radius, -Math.PI / 2 - half, -Math.PI / 2 + half);
     g.closePath();
     g.fillStyle = 'rgba(230, 232, 234, 0.07)';
     g.fill();
@@ -186,8 +194,8 @@ export function createMinimap(hud) {
       const a = ((S.now % 2600) / 2600) * TAU;
       for (let i = 0; i < 6; i++) {
         g.beginPath();
-        g.moveTo(c, c);
-        g.arc(c, c, radius, a - (i + 1) * 0.09, a - i * 0.09);
+        g.moveTo(c, cy);
+        g.arc(c, cy, radius, a - (i + 1) * 0.09, a - i * 0.09);
         g.closePath();
         g.fillStyle = friendly;
         g.globalAlpha = 0.16 * (1 - i / 6);
@@ -225,7 +233,7 @@ export function createMinimap(hud) {
         v *= edge / d;
       }
       const x = c + u;
-      const y = c + v;
+      const y = cy + v;
       if (r.enemy) {
         diamond(x, y, (far ? 2.6 : 3.6) * unit, hostile, alpha);
         if (fresh > 0) {
@@ -260,10 +268,10 @@ export function createMinimap(hud) {
     for (let pass = 0; pass < 2; pass++) {
       const grow = pass === 0 ? 1.5 * a : 0;
       g.beginPath();
-      g.moveTo(c, c - 6.5 * a - grow);
-      g.lineTo(c + 4.8 * a + grow, c + 5 * a + grow);
-      g.lineTo(c, c + 2.4 * a + grow * 0.4);
-      g.lineTo(c - 4.8 * a - grow, c + 5 * a + grow);
+      g.moveTo(c, cy - 6.5 * a - grow);
+      g.lineTo(c + 4.8 * a + grow, cy + 5 * a + grow);
+      g.lineTo(c, cy + 2.4 * a + grow * 0.4);
+      g.lineTo(c - 4.8 * a - grow, cy + 5 * a + grow);
       g.closePath();
       g.fillStyle = pass === 0 ? INK : S.alive ? text : '#9aa1a7';
       g.fill();
@@ -271,7 +279,7 @@ export function createMinimap(hud) {
 
     // North badge riding just inside the rim: north (0, -1) rotated by the yaw is (sin, -cos).
     const nr = radius - 9 * unit;
-    g.drawImage(north, c + sin * nr - north.width / 2, c - cos * nr - north.height / 2);
+    g.drawImage(north, c + sin * nr - north.width / 2, cy - cos * nr - north.height / 2);
   }
 
   return {

@@ -5227,13 +5227,17 @@ low health); no teal anywhere in the HUD. These are the HUD's own custom propert
 shell's). A soft radial shading in the four corners and behind the score (`.hud-scrim`, static) is what the clusters
 stand on. Text shadows (`--hud-shadow`, a 1 px edge and a 2 px drop) only on text that does not tick: labels, names,
 the kill feed, the popup lines; the ticking numbers (the magazine, health, the clock, the ping, the bearing, the
-countdowns) and every box around them have none. Faces come from the font tokens, the canvases' too (read once at bake
+countdowns, the practice tally's counts) and every box around them have none, and stand on static shade (the corner
+shading, a disc, a band from the edge). Faces come from the font tokens, the canvases' too (read once at bake
 with `cssVar`), so a font swap is one line. Top centre the score (each side's name in its muted colour beside its
 number, over a hairline that fills toward the clock; the clock and the goal between them) and under it the compass
 (bearings over ticks every 5 degrees, taller every 15, numbers every 15 and the eight points by name, faded at both
 ends, a thin pin over the bearing readout, which ticks and so stands on a small static disc of shade instead of a
-shadow); top left the minimap, a small dark square with the zone named in its foot;
-top right the ping and the kill feed (bare lines, names in the muted colours, your own name in full ink); bottom left
+shadow); top left the minimap, a small dark square (140 px at scale 1) with the zone named in its 22 px foot, the dial's
+circle (you, the range ring, the blips, the north badge; 30 m to its edge) standing above the foot so the name never
+covers anything live;
+top right the ping and the kill feed (bare lines, names in the muted colours, your own name in full ink; at most
+420 px wide and never past the score, `min(420, 50% - 218)` in `--hud-px`, long names ellipsized); bottom left
 "72 HEALTH" over a 2 px line with the damage ghost in muted red; bottom right the weapon's silhouette, name and fire
 mode over "23 / 90" and the grenades with their keys as quiet letters. Under the crosshair a quiet score popup ("+100"
 over "ELIMINATED BRANDT"). The death card is a dark band that fades out sideways (hairlines between its parts, the
