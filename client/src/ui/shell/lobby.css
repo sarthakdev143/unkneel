@@ -43,6 +43,16 @@
   background: var(--bl-color-bg);
   pointer-events: none;
 }
+/* Under the map's flyover once it covers the still (livingPlate.js: is-on on the layer), the still
+   stops drifting and, after the flyover's 900 ms fade, is not drawn; it is back at once when the
+   flyover goes (a map change), under its fade-out. The map card keeps the still as its thumbnail. */
+.sh-lobby__backdrop:has(> .sh-flyover.is-on) > .sh-art {
+  visibility: hidden;
+  transition: visibility 0s linear 900ms;
+}
+.sh-lobby__backdrop:has(> .sh-flyover.is-on) > .sh-art .sh-art__img {
+  animation-play-state: paused;
+}
 /* The map stays a presence, never a distraction: deep from the top down, solid at the foot. */
 .sh-lobby__shade {
   position: absolute;

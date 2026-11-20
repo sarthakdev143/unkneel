@@ -10,7 +10,7 @@ import { scopeOverlayAmount } from '../../../shared/scope.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { leanRoll } from '../../../shared/pose.js';
-import { createCameraFeel, cinematicSway } from './cameraFeel.js';
+import { createCameraFeel, cinematicSway, cinematicSwayLoop } from './cameraFeel.js';
 import { createCinematicPath } from './cinematicPath.js';
 
 const CINEMATIC_FOV = 50;
@@ -56,6 +56,9 @@ export function createCameraRig(g) {
   let mode = 'cinematic';
   let path = null;
   let pathMap = null;
+  /** A flyover render (tools/flyover) pins the cinematic to this phase of a lap this long; null: the clock flies it. */
+  let pinnedPhase = null;
+  let pinnedLap = 0;
   const death = { time: 0, fromX: 0, fromY: 0, fromZ: 0, fromFov: DEATH_FOV, fromRoll: 0, yaw: 0, pitch: 0, backYaw: 0 };
 
   function decideMode() {
@@ -209,16 +212,27 @@ export function createCameraRig(g) {
     pose.fov = lerp(death.fromFov, DEATH_FOV, e);
   }
 
-  function cinematic(frame) {
+  /** The flight through the loaded map's shots (built once per map). */
+  function currentPath() {
     const mapDef = ctx.mapDef;
     if (mapDef !== pathMap) {
       pathMap = mapDef;
       // Built from the map's own solids: the flight is clear of the scenery whatever the legs cross.
       path = mapDef ? createCinematicPath(mapDef.cinematic, { solids: mapDef.solids, bounds: mapDef.bounds }) : null;
     }
-    if (!path) return false;
-    path.sample(frame.time / path.duration, flight);
-    cinematicSway(frame.time, sway);
+    return path;
+  }
+
+  function cinematic(frame) {
+    if (!currentPath()) return false;
+    if (pinnedPhase !== null) {
+      // A flyover render: the phase of the lap, and a sway that closes over the lap with it.
+      path.sample(pinnedPhase, flight);
+      cinematicSwayLoop(pinnedPhase, pinnedLap, sway);
+    } else {
+      path.sample(frame.time / path.duration, flight);
+      cinematicSway(frame.time, sway);
+    }
     pose.x = flight.x + sway.x;
     pose.y = flight.y + sway.y;
     pose.z = flight.z + sway.z;
@@ -267,6 +281,21 @@ export function createCameraRig(g) {
     getMode: () => mode,
     setFree(next) {
       free = next ? { x: next.x, y: next.y, z: next.z, yaw: next.yaw || 0, pitch: next.pitch || 0 } : null;
+    },
+    /**
+     * Flyover renders (tools/flyover, `game.flyover`): pin the cinematic camera to `phase` (0..1, wraps)
+     * of its lap, swaying as if the lap took `lapSeconds`; null hands it back to the clock.
+     * @param {number|null} phase @param {number} [lapSeconds]
+     */
+    setCinematicPhase(phase, lapSeconds) {
+      const p = Number(phase);
+      pinnedPhase = phase === null || phase === undefined || !Number.isFinite(p) ? null : p;
+      pinnedLap = Number(lapSeconds) > 0 ? Number(lapSeconds) : currentPath()?.duration || 40;
+    },
+    /** The loaded map's flight: seconds per lap at the menu's pace, path length, cuts (null without a map). */
+    cinematicLap() {
+      const p = currentPath();
+      return p ? { duration: p.duration, length: p.length, cuts: p.cuts } : null;
     },
     /** Signed side of a world point relative to the camera: +1 right, -1 left (0 straight ahead / behind). */
     sideOf(x, z) {

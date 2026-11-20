@@ -600,3 +600,28 @@
     transform: none;
   }
 }
+
+/* Flyovers (livingPlate.js): a map's flyover fills its layer over the screen's still (under the
+   shade) and fades in once it can play through. The layer does not drift with the still (the drone
+   moves), and no filter ever sits on it. While one covers the still the layer carries is-on, and
+   each screen's sheet rests the still under it (menu.css, lobby.css). */
+.sh-flyover {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sh-living {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  opacity: 0;
+  transition: opacity 900ms ease-out;
+  pointer-events: none;
+}
+.sh-living.is-on {
+  opacity: 1;
+}

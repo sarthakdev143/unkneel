@@ -18,6 +18,7 @@ import { textField } from './controls.js';
 import { hint } from './frame.js';
 import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, timeLeftLabel, callsignForRoom, callsignEditInvalid, levelTrack, TRACK_STOPS, formatXp } from './model.js';
 import { armClick, createSelection } from './menuNav.js';
+import { createLivingPlate, menuFlyover, coversFlyover } from './livingPlate.js';
 import { createMenuJoinFeedback } from './menuJoin.js';
 import { CALLSIGN_HELP, REFRESH_HINT, SUPPORT_LINK, SUPPORT_NOTE, supportLine } from './copy.js';
 import { streakFlame } from './progressKit.js';
@@ -420,7 +421,6 @@ export function createMenuScreen(ctx, shell) {
 
   // ------------------------------------------------------------ backdrop ---
   // The plate fades in once it has loaded (the dark ground stands in until then) and drifts.
-  // (livingPlate.js attaches its loop to .sh-menu__art.)
   const art = h('div.sh-menu__art');
   if (typeof Image === 'function') {
     const still = new Image();
@@ -443,7 +443,13 @@ export function createMenuScreen(ctx, shell) {
       return h('i', { style: `--x: ${x}%; --d: ${dur}s; --t: ${delay.toFixed(1)}s; --s: ${size.toFixed(1)}` });
     }),
   );
-  const backdrop = h('div.sh-menu__backdrop', { 'aria-hidden': 'true' }, [art, embers, h('div.sh-menu__shade')]);
+  // Over the plate, a drone flyover of a map (a different one each visit) fades in while the menu
+  // shows (livingPlate.js); it does not drift with the plate (the drone moves), and once it covers
+  // the plate, the plate and the embers rest (menu.css).
+  const flyover = h('div.sh-flyover');
+  const backdrop = h('div.sh-menu__backdrop', { 'aria-hidden': 'true' }, [art, flyover, embers, h('div.sh-menu__shade')]);
+  const living = createLivingPlate(flyover);
+  living.set(menuFlyover());
 
   function netView() {
     const net = ctx.net;
@@ -597,6 +603,8 @@ export function createMenuScreen(ctx, shell) {
   }, true);
 
   const offs = [
+    // Settings, Controls, Profile or Loadout over the menu: its flyover pauses under them.
+    ctx.events.on(EV.UI_PANEL_CHANGED, (p) => living.setCovered(coversFlyover(p?.panel))),
     ctx.events.on(EV.NET_STATUS, (p) => {
       attempt = p.attempt || 0;
       syncEnabled(true);
@@ -668,6 +676,8 @@ export function createMenuScreen(ctx, shell) {
     el,
     show() {
       menuShown = true;
+      living.setCovered(coversFlyover(shell.getPanel?.()));
+      living.setActive(true);
       checkRefresh();
       pendingUntil = 0;
       const saved = ctx.settings.get('callsign') || '';
@@ -687,6 +697,7 @@ export function createMenuScreen(ctx, shell) {
     },
     hide() {
       menuShown = false;
+      living.setActive(false);
     },
     /** Esc (a pad's B) in the code field closes it and gives the selection back to its card. */
     onEscape() {
@@ -706,6 +717,7 @@ export function createMenuScreen(ctx, shell) {
     },
     dispose() {
       for (const off of offs) off();
+      living.dispose();
       unmountGoogle?.();
     },
   };

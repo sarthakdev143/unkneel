@@ -74,6 +74,20 @@ export function smoothNoise(seed, t) {
   return a + (b - a) * f * f * (3 - 2 * f);
 }
 
+/**
+ * smoothNoise on a lattice that repeats every `period` cells (rounded, at least 1):
+ * loopNoise(seed, t + period, period) is loopNoise(seed, t, period), and within the first period
+ * it is smoothNoise itself.
+ */
+export function loopNoise(seed, t, period) {
+  const n = Math.max(1, Math.round(period));
+  const i = Math.floor(t);
+  const f = t - i;
+  const a = hashToUnit(hash2(seed, ((i % n) + n) % n)) * 2 - 1;
+  const b = hashToUnit(hash2(seed, (((i + 1) % n) + n) % n)) * 2 - 1;
+  return a + (b - a) * f * f * (3 - 2 * f);
+}
+
 // --------------------------------------------------------------- shake ---
 /** Trauma lost per second. */
 const TRAUMA_DECAY = 1.15;
@@ -406,5 +420,28 @@ export function cinematicSway(time, out) {
   out.pitch = smoothNoise(14, t * 1.1) * 0.006;
   out.yaw = smoothNoise(15, t * 0.8) * 0.008;
   out.roll = smoothNoise(16, t * 0.7) * 0.006;
+  return out;
+}
+
+/**
+ * The same drift as a function of the phase of a lap `lapSeconds` long, for renders of the flight
+ * that must loop (tools/flyover): each channel keeps its pace, rounded to a whole number of noise
+ * cells per lap, so phase 1 is phase 0 exactly and the lap's last frame leads into its first.
+ * @param {number} phase position in the lap (wraps at 1) @param {number} lapSeconds
+ * @param {{x:number, y:number, z:number, pitch:number, yaw:number, roll:number}} out metres / radians
+ */
+export function cinematicSwayLoop(phase, lapSeconds, out) {
+  const p = phase - Math.floor(phase);
+  const cells = lapSeconds * 0.17;
+  const channel = (seed, rate, amount) => {
+    const n = Math.max(1, Math.round(cells * rate));
+    return loopNoise(seed, p * n, n) * amount;
+  };
+  out.x = channel(11, 1, 0.07);
+  out.y = channel(12, 1.3, 0.05);
+  out.z = channel(13, 0.9, 0.07);
+  out.pitch = channel(14, 1.1, 0.006);
+  out.yaw = channel(15, 0.8, 0.008);
+  out.roll = channel(16, 0.7, 0.006);
   return out;
 }
