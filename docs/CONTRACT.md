@@ -2730,6 +2730,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
 | `shared/playerState.js` | see section 3 intro + `equipmentForKind(state, kind)` |
 | `shared/crosshair.js` | `CROSSHAIR_STYLES CROSSHAIR_COLORS CROSSHAIR_FIELDS CROSSHAIR_KEYS crosshairStepValue cleanCrosshairValue readCrosshair crosshairColorHex encodeCrosshair decodeCrosshair crosshairFigure crosshairVars crosshairGap crosshairRingRadius crosshairMarkPath` (9.1, 9.13) |
+| `shared/hudSize.js` | `HUD_SIZES` (`['small', 'medium', 'large']`), `HUD_SIZE_DEFAULT` (`'medium'`), `HUD_SIZE_SCALE` (0.85 / 1 / 1.2, the HUD's `--hud-size`), `hudSizeScale(size)` (anything unknown is 1): the `hudSize` setting (9.1) and the HUD's scale (9.13) |
 | `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.7: the lens is up over the last 30% of the aim, before the rifle's dark eyepiece swells to fill the screen); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.7, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.7`) (9.3, 9.13) |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
@@ -5240,7 +5241,10 @@ top right the ping and the kill feed (bare lines, names in the muted colours, yo
 420 px wide and never past the score, `min(420, 50% - 218)` in `--hud-px`, long names ellipsized); bottom left
 "72 HEALTH" over a 2 px line with the damage ghost in muted red; bottom right the weapon's silhouette, name and fire
 mode over "23 / 90" and the grenades with their keys as quiet letters. Under the crosshair a quiet score popup ("+100"
-over "ELIMINATED BRANDT"). The death card is a dark band that fades out sideways (hairlines between its parts, the
+over "ELIMINATED BRANDT"), under the damage ring: the ring is 112 px out on the canvas scale (118 with a heavy hit's
+second stroke, `damage.js` `DAMAGE_RING`), the hint line inside it (52 to 74 out), and the popup (126 out) and the
+medal line (152 out, above) outside it, each placed in `--hud-px0` or `--hud-px`, whichever is further out, so no HUD
+size puts words on the ring. The death card is a dark band that fades out sideways (hairlines between its parts, the
 killer in the muted foe colour) and the scoreboard a square dark field with a hairline edge and no drop shadow; no
 glass.
 
@@ -5249,7 +5253,8 @@ glass.
 `--hud-size` (Small 0.85, Medium 1, Large 1.2). The crosshair, the hit marker, the damage arcs and the scope stay on
 `--hud-px0` (the canvas scale alone: the crosshair has its own size settings). `init` reads the setting and a
 `SETTINGS_CHANGED {key:'hudSize'}` writes `--hud-size` once; the minimap and the compass rebake at the new size
-(`S.u` = `S.k` x size). Nothing is measured per frame. Medium, the default, is set by legibility: the health number
+(`S.u` = `S.k` x size). Nothing is measured per frame; a change is one relayout of the HUD. The HUD steps back behind
+the Settings page over a match (below), so the new size shows when the page closes: there is no live preview. Medium, the default, is set by legibility: the health number
 23 and the magazine 25 px at 1366 x 768 (27.6 and 30 at 1080p), no label under 11 px. The touch buttons keep their own
 size setting; the HUD's text under touch follows the HUD size.
 
@@ -5272,7 +5277,7 @@ steps back: `.hud-root.is-behind`, an opacity fade like `is-hidden`, cleared whe
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
 | Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`). Six rows; three when `ctx.input.isTouchEnabled()`, and while the touch layer is up (`.hud-root.is-touch`) it sits under the scoreboard and pause buttons and left of the right-edge column (`top` and `right` from `--touch-scale`), so no line runs over a button | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
-| Score popups and medals (under the crosshair, quiet: the flurry's points in full ink over the lines that earned them in small tracked capitals; each line's own points are not shown) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`game` emits the `KILL` first). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
+| Score popups and medals (under the crosshair, quiet: the flurry's points in full ink over the lines that earned them in small tracked capitals; a line is its words, the total carries the points; 126 px under the centre, clear of the damage ring) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`game` emits the `KILL` first). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints under the crosshair: `RELOAD`, spawn protection, grenade cook meter. Low ammo and no ammo are the caps on the ammo block (the row above), same priority, same sources | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |

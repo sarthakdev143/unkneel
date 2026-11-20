@@ -1,5 +1,6 @@
-// Score popups and medals. Points earned stack under the crosshair, newest on
-// top, below a running total for the current flurry. A kill of yours names the
+// Score popups and medals. The lines that earned points stack under the
+// crosshair, newest on top, below a running total for the current flurry (the
+// total carries the points; a line is its words). A kill of yours names the
 // player it took ("Eliminated Brandt"): KILL arrives just before its SCORE_POPUP.
 // Medals take one line above the crosshair, one after another: a burst of three
 // is read as three, not as a pile.
@@ -40,17 +41,13 @@ export function createPopups(hud) {
     life: LIFE_MS,
     insert: 'start',
     rowVar: 'var(--hud-pop-row)',
-    createItem: () => ({ points: 0, label: '' }),
+    // Each line is its words: the total above it carries the points.
+    createItem: () => ({ label: '' }),
     createCells(row) {
-      const label = h('span', 'hud-pop__label', row);
-      const pts = h('span', 'hud-pop__pts', row);
-      h('span', null, pts, '+');
-      return { row, setLabel: textCell(label), setPoints: intCell(h('span', null, pts), 0) };
+      return { setLabel: textCell(h('span', 'hud-pop__label', row)) };
     },
     render(c, item) {
       c.setLabel(item.label);
-      c.setPoints(item.points);
-      c.row.classList.toggle('is-nopoints', !(item.points > 0));
     },
     enter: [{ opacity: 0, transform: 'translate3d(-10px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }],
   });
@@ -118,7 +115,6 @@ export function createPopups(hud) {
   let points = 0;
   let label = '';
   const fillRow = (item) => {
-    item.points = points;
     item.label = label;
   };
 

@@ -654,7 +654,7 @@ test('killfeed: every cause renders, six rows at most, lines expire, joins and l
   assert.equal(h.dom.textOf(rows()[0]), 'Vasquez Marlow');
   const names = rows()[0].querySelectorAll('.hud-feed__name');
   assert.ok(names[0].classList.contains('is-self') && names[1].classList.contains('is-hostile'));
-  assert.ok(h.dom.byClass(rows()[0], 'hud-feed__box').classList.contains('is-own'));
+  assert.equal(h.dom.byClass(rows()[0], 'hud-feed__box').classList.contains('is-own'), false, 'no own-line plate: your name in full ink says it');
   assert.ok(h.dom.byClass(rows()[0], 'hud-feed__head').classList.contains('is-on'));
   for (const cause of CAUSE_IDS) {
     const world = cause === 'fall' || cause === 'world';
@@ -682,7 +682,8 @@ test('score popups add up within a flurry; medals take the line one after anothe
   h.frames(1);
   assert.equal(h.text('hud-pop__total'), `+ ${SCORE.KILL + SCORE.HEADSHOT + SCORE.ASSIST}`);
   const live = h.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
-  assert.deepEqual(live.map((r) => h.dom.textOf(r)), [`Assist + ${SCORE.ASSIST}`, `Headshot kill + ${SCORE.KILL + SCORE.HEADSHOT}`], 'newest on top');
+  assert.deepEqual(live.map((r) => h.dom.textOf(r)), ['Assist', 'Headshot kill'], 'newest on top; the total says the points');
+  assert.equal(live.some((r) => h.dom.byClass(r, 'hud-pop__pts')), false, 'no per-line points are built');
 
   const medal = h.el('hud-medal');
   const name = (id) => MEDALS.find((m) => m.id === id).name;
@@ -709,15 +710,16 @@ test('a kill and a confirm add up as their real scores, and a deny reads like an
   h.emit(EV.SCORE_POPUP, { points: SCORE.CONFIRM, label: 'KILL CONFIRMED', medals: [] });
   h.frames(1);
   assert.equal(h.text('hud-pop__total'), `+ ${SCORE.KILL + SCORE.CONFIRM}`);
-  assert.equal(h.dom.textOf(rows(h)[0]), `Kill confirmed + ${SCORE.CONFIRM}`);
+  assert.equal(h.dom.textOf(rows(h)[0]), 'Kill confirmed');
   h.ok();
 
   const denied = harness();
   denied.emit(EV.SCORE_POPUP, { points: SCORE.DENY, label: 'KILL DENIED', medals: [] });
   denied.frames(1);
   const row = rows(denied)[0];
-  assert.equal(denied.dom.textOf(row), `Kill denied + ${SCORE.DENY}`);
-  assert.equal(row.classList.contains('is-nopoints'), false, 'a deny shows its points');
+  assert.equal(denied.dom.textOf(row), 'Kill denied');
+  assert.equal(denied.text('hud-pop__total'), `+ ${SCORE.DENY}`, 'a deny shows its points, in the total');
+  assert.equal(row.classList.contains('is-nopoints'), false, 'no per-line points state');
   denied.ok();
 });
 
@@ -1446,6 +1448,7 @@ test('the minimap is a small dark translucent square with a hairline rim, its co
   assert.doesNotMatch(dial[0], /backdrop-filter|filter:/, 'no glass, and no filter on a canvas that redraws');
   const js = readFileSync(new URL('../client/src/ui/hud/minimap.js', import.meta.url), 'utf8');
   assert.match(js, /const SIZE = 140;/, 'the canvas is drawn at the size the sheet gives it');
+  assert.match(js, /const RANGE_M = 30;/, '30 m to the edge of the dial (CONTRACT 9.13)');
   assert.match(css, /\.hud-map \{[^}]*width:\s*calc\(var\(--hud-px\) \* 140\)/);
   for (const name of ['--hud-friend', '--hud-foe-hit', '--hud-text', '--bl-font-body']) assert.ok(js.includes(`cssVar(hud.root, '${name}'`), name);
   assert.doesNotMatch(js, /#4fe0bf|Barlow Condensed/, 'no teal north and no hard-coded face');
@@ -1657,6 +1660,11 @@ test('HUD size: --hud-size on the root from the setting (Medium when unset); the
 });
 
 test('the HUD steps back while a panel is open over the match (the pause shows the match, not the HUD)', opts, () => {
+  const behind = hudCss('hud.css').match(/\.hud-root\.is-hidden,\s*\.hud-root\.is-behind\s*\{([^}]*)\}/);
+  assert.ok(behind, 'is-behind fades out like is-hidden');
+  assert.match(behind[1], /opacity:\s*0/);
+  assert.match(behind[1], /visibility:\s*hidden/);
+  assert.match(hudCss('hud.css'), /\.hud-root\.is-behind \.hud-resume,/, 'and takes no clicks');
   const h = harness();
   assert.equal(h.root.classList.contains('is-behind'), false);
   h.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
@@ -1931,29 +1939,30 @@ function hudRule(name, selector) {
   return m ? m[1] : null;
 }
 
-test('score popup: a kill of yours reads "Eliminated NAME" under the teal total', opts, () => {
+test('score popup: a kill of yours reads "Eliminated NAME" under the total', opts, () => {
   const h = harness();
   const rows = () => h.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
   h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 4, victimName: 'Brandt', victimRelation: 'hostile' }));
   h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
   h.frames(1);
-  assert.equal(h.dom.textOf(rows()[0]), `Eliminated Brandt + ${SCORE.KILL}`);
+  assert.equal(h.dom.textOf(rows()[0]), 'Eliminated Brandt');
+  assert.equal(h.text('hud-pop__total'), `+ ${SCORE.KILL}`);
   h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 5, victimName: 'Quill', victimRelation: 'hostile', headshot: true }));
   h.emit(EV.SCORE_POPUP, { points: SCORE.KILL + SCORE.HEADSHOT, label: 'HEADSHOT', medals: [] });
   h.frames(1);
-  assert.equal(h.dom.textOf(rows()[0]), `Headshot · Quill + ${SCORE.KILL + SCORE.HEADSHOT}`);
+  assert.equal(h.dom.textOf(rows()[0]), 'Headshot · Quill');
   // A name is used once: a popup with no kill of yours before it says what it is.
   h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
   h.frames(1);
-  assert.equal(h.dom.textOf(rows()[0]), `Kill + ${SCORE.KILL}`);
+  assert.equal(h.dom.textOf(rows()[0]), 'Kill');
   // Someone else's kill names nobody in your popup; an assist keeps its word.
   h.emit(EV.KILL, kill());
   h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
   h.frames(1);
-  assert.equal(h.dom.textOf(rows()[0]), `Kill + ${SCORE.KILL}`);
+  assert.equal(h.dom.textOf(rows()[0]), 'Kill');
   h.emit(EV.SCORE_POPUP, { points: SCORE.ASSIST, label: 'ASSIST', medals: [] });
   h.frames(1);
-  assert.equal(h.dom.textOf(rows()[0]), `Assist + ${SCORE.ASSIST}`);
+  assert.equal(h.dom.textOf(rows()[0]), 'Assist');
   h.ok();
 });
 
@@ -2027,6 +2036,41 @@ test('text shadows only on static text: the ticking numbers and every box around
       }
     }
   }
+});
+
+test('around the aim point nothing crosses the damage ring at any HUD size: the hints inside it, the score popup and the medal outside', async () => {
+  const { DAMAGE_RING } = await import('../client/src/ui/hud/damage.js');
+  const { HUD_SIZE_SCALE } = await import('../shared/hudSize.js');
+  // The ring is on the canvas scale (--hud-px0): svg units to px0, its inner and outer edges with the keyline.
+  assert.match(hudRule('hudCombat.css', '.hud-dmg__arc > svg'), new RegExp(`width:\\s*calc\\(var\\(--hud-px0\\) \\* ${DAMAGE_RING.box}\\)`));
+  const unit = DAMAGE_RING.box / DAMAGE_RING.view;
+  const inner = (DAMAGE_RING.radius - DAMAGE_RING.keyline / 2) * unit;
+  const outer = (DAMAGE_RING.outer + DAMAGE_RING.keyline / 2) * unit;
+  const two = (sel, sign) => {
+    const m = hudRule('hudCombat.css', sel).match(new RegExp(`top:\\s*calc\\(50% \\${sign} max\\(var\\(--hud-px0\\) \\* ([\\d.]+), var\\(--hud-px\\) \\* ([\\d.]+)\\)\\)`));
+    assert.ok(m, `${sel}: placed in --hud-px0 or --hud-px, whichever is further out`);
+    return [Number(m[1]), Number(m[2])];
+  };
+  const [popA, popB] = two('.hud-pop', '+');
+  const [medA, medB] = two('.hud-medal', '-');
+  const medH = Number(hudRule('hudCombat.css', '.hud-medal').match(/height:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/)[1]);
+  const hintTop = Number(hudRule('hudCombat.css', '.hud-hints').match(/top:\s*calc\(50% \+ var\(--hud-px\) \* ([\d.]+)\)/)[1]);
+  const hintH = Number(hudRule('hudCombat.css', '.hud-hint').match(/height:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/)[1]);
+  const barGap = Number(hudRule('hudCombat.css', '.hud-hint__bar.hud-bar').match(/top:\s*calc\(100% \+ var\(--hud-px\) \* ([\d.]+)\)/)[1]);
+  for (const [name, size] of Object.entries(HUD_SIZE_SCALE)) {
+    // In px0 units: the HUD's own lengths are px0 x size.
+    const popTop = Math.max(popA, popB * size);
+    assert.ok(popTop >= outer + 4, `${name}: the score popup starts at ${popTop}, clear of the ring's outer edge ${outer.toFixed(1)}`);
+    const medBottom = Math.max(medA, medB * size) - medH * size;
+    assert.ok(medBottom >= outer + 2, `${name}: the medal line ends at ${medBottom.toFixed(1)} above the centre, clear of the ring (${outer.toFixed(1)})`);
+    const hintBottom = (hintTop + hintH + barGap) * size + 1;
+    assert.ok(hintBottom <= inner - 4, `${name}: the hint line and its meter end at ${hintBottom.toFixed(1)}, inside the ring (${inner.toFixed(1)})`);
+  }
+  // Dead, the popup moves up into the space the crosshair left, by the same unit it was placed in.
+  assert.match(hudCss('hudCombat.css'), /\.hud-root\.is-dead \.hud-pop\s*\{[^}]*transform:\s*translate3d\(0, calc\(-1 \* max\(var\(--hud-px0\) \* \d+, var\(--hud-px\) \* \d+\)\), 0\)/);
+  const js = readFileSync(new URL('../client/src/ui/hud/damage.js', import.meta.url), 'utf8');
+  assert.match(js, /the score popup \(126 out/, 'the comment says where the ring sits between them');
+  assert.match(js, /inside the medal line \(152 out/);
 });
 
 test('motion by transform and opacity only: the HUD and pause sheets and the HUD pulses animate nothing else', () => {

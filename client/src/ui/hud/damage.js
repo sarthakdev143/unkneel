@@ -10,12 +10,19 @@ import { h, svg, variant, rotateDeg, pulse } from './util.js';
 const POOL = 4;
 const LIFE_MS = 1500;
 /**
- * Geometry in a 300 unit box around the aim point (the box is drawn 400 scaled
- * px wide, so the ring sits 112 px out: outside any hip-fire spread, inside the
- * medal line above and the score stack below).
+ * Geometry in a 300 unit box around the aim point, drawn 400 px wide on the canvas
+ * scale (--hud-px0, not the HUD size), so the ring sits 112 px out (118 with the
+ * heavy hit's second stroke): outside any hip-fire spread and the hint line (52 to
+ * 74 out), inside the medal line (152 out, above) and the score popup (126 out,
+ * below). The popup and the medal are placed at those offsets in --hud-px0 or
+ * --hud-px, whichever is further out, so a large HUD moves them out and a small one
+ * never pulls them onto the ring (hudCombat.css; tests/hud-widgets pins it).
  */
 const R_OUT = 84;
+const R_SECOND = R_OUT + 4.4;
 const HALF_SPAN = 20;
+/** The ring as the layout sees it (tests): radii and the widest keyline in svg units, and the box. */
+export const DAMAGE_RING = Object.freeze({ radius: R_OUT, outer: R_SECOND, keyline: 3, view: 300, box: 400 });
 const RAD2DEG = 180 / Math.PI;
 
 const pt = (deg, r) => {
@@ -31,7 +38,7 @@ function arcPath(halfSpan, r) {
 export function createDamage(hud) {
   const el = h('div', 'hud-dmg', hud.fade);
   const edge = arcPath(HALF_SPAN, R_OUT);
-  const second = arcPath(HALF_SPAN - 8, R_OUT + 4.4);
+  const second = arcPath(HALF_SPAN - 8, R_SECOND);
   const arcs = [];
   for (let i = 0; i < POOL; i++) {
     const node = h('div', 'hud-dmg__arc', el);

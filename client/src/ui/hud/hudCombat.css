@@ -212,12 +212,14 @@
 
 /* ------------------------------------------------------- popups and medals --- */
 /* Under the crosshair, quiet: the points of the current flurry ("+100") over the lines that earned
-   them ("ELIMINATED BRANDT") in small tracked capitals. */
+   them ("ELIMINATED BRANDT") in small tracked capitals. Below the damage ring (118 px out on the
+   canvas scale, damage.js): 126 out in --hud-px0 or --hud-px, whichever is further, so no HUD size
+   puts the lines on the ring. */
 .hud-pop {
   --hud-pop-row: calc(var(--hud-px) * 16);
   position: absolute;
   left: 50%;
-  top: calc(50% + var(--hud-px) * 86);
+  top: calc(50% + max(var(--hud-px0) * 126, var(--hud-px) * 126));
   width: calc(var(--hud-px) * 360);
   margin-left: calc(var(--hud-px) * -180);
   text-align: center;
@@ -226,7 +228,7 @@
 }
 /* Dead: no crosshair to keep clear, and the death card owns the lower centre. */
 .hud-root.is-dead .hud-pop {
-  transform: translate3d(0, calc(var(--hud-px) * -150), 0);
+  transform: translate3d(0, calc(-1 * max(var(--hud-px0) * 190, var(--hud-px) * 190)), 0);
 }
 .hud-pop__total {
   height: calc(var(--hud-px) * 18);
@@ -266,17 +268,13 @@
 .hud-poplist__row.is-leaving {
   opacity: 0;
 }
-/* The total above says the points: each line keeps only its words. */
-.hud-pop__pts {
-  display: none;
-}
 
 /* One medal at a time, on the line between the status text and the crosshair: tracked capitals
-   between two short hairlines. */
+   between two short hairlines, above the damage ring at every HUD size (as the popup below it). */
 .hud-medal {
   position: absolute;
   left: 50%;
-  top: calc(50% - var(--hud-px) * 140);
+  top: calc(50% - max(var(--hud-px0) * 152, var(--hud-px) * 152));
   width: calc(var(--hud-px) * 520);
   margin-left: calc(var(--hud-px) * -260);
   display: flex;
