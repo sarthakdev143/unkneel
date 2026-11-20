@@ -92,10 +92,11 @@ const cur = new Float64Array(N);
 // hips' front (their right x that line: down to the floor on a body that lies on its face, up on one
 // that lies on its back), KNEE_OUT = as far to the leg's outside as it goes. The keyed knee says where
 // in that range and the angle turns there at most KNEE_TURN a second. Nothing in the solve switches
-// from one frame to the next: every correction grows from nothing with what it corrects. An ankle
-// stays on its own side of the hips' mid-plane, so a leg never crosses over the other. A knee that
-// would go into the floor turns toward the bend that lifts it highest, and what is left, the body
-// rises onto (KNEE_RISE, KNEE_DROP).
+// from one frame to the next: every correction grows from nothing with what it corrects. While the
+// hips lie within 30 degrees of level an ankle stays on its own side of their mid-plane, so a leg
+// never crosses over the other (rolled onto its side, the upper leg comes down onto the lower one). A
+// knee that would go into the floor turns toward the bend that lifts it highest, and what is left,
+// the body rises onto (KNEE_RISE, KNEE_DROP).
 /** Most a knee's bend leans to the leg's outside of the hips' front (radians): 70 degrees. */
 const KNEE_OUT = (70 * Math.PI) / 180;
 /** Fastest a knee's bend angle turns (radians a second). */

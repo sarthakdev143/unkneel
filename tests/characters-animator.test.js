@@ -1003,7 +1003,8 @@ test('death: every knee bends to the front of the hips through the whole fall an
 // knee slid 31 cm toward the right leg and snapped back when the guard's 0.3 s window closed, and
 // on a face-down body the floor lift, turned 70 degrees sideways by the guard, snapped the knees
 // across. The death blend starts from the living pose (a strafe can die with its legs scissored):
-// during it a measure may only get better than at the moment of death; after it, the rule is absolute.
+// during it a measure may only get better than at the moment of death; after it, the rule is absolute
+// (the mid-plane and the crossing while the hips lie within 30 degrees of level: legsOf).
 const FALL_STARTS = [
   ['standing', 0, 0, 0],
   ['running', 0, 0, -MOVE.WALK_SPEED],
@@ -1203,6 +1204,31 @@ test('death: every knee bends to the front or the outside of the hips, both legs
   assert.ok(w.blend.inward <= Math.max(0, w.at0.inward) + 1, `in the blend a knee leans ${w.blend.inward.toFixed(1)} degrees inward (${w.at0.inward.toFixed(1)} at death): ${w.name}`);
   // Both legs are judged: a mirrored fall swaps them, and both mirrors of every fall are in the set.
   for (const variant of DEATH_VARIANTS) assert.ok(corpseFalls().some((r) => r.variant === variant), variant);
+});
+
+test('death: a corpse whose leg state goes non-finite mid-fall starts it over: finite and whole on the next frame', () => {
+  for (const [name, poison] of [
+    ['left bend NaN', (d) => (d.bendL = NaN)],
+    ['right bend Infinity', (d) => (d.bendR = Infinity)],
+    ['knee lift NaN', (d) => (d.kneeLift = NaN)],
+    ['left pole NaN', (d) => d.poleL.set(NaN, 0, 0)],
+  ]) {
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+    run(s, makeView({ flags: BASE | PFLAG.CROUCHED }), 0.5);
+    s.animator.die(0, -1, false, { variant: 'front', mirror: false });
+    s.animator.setGround(0, 0);
+    for (let i = 0; i < 20; i++) s.animator.update(DT);
+    const d = s.animator.death;
+    poison(d);
+    for (let i = 0; i < 30; i++) {
+      s.animator.update(DT);
+      const state = [d.bendL, d.bendR, d.kneeLift, d.poleL.x + d.poleL.y + d.poleL.z, d.poleR.x + d.poleR.y + d.poleR.z];
+      assert.ok(state.every(Number.isFinite), `${name}: the leg state is ${state.join(', ')} ${i + 1} frames later`);
+      const bad = poseFinite(s);
+      assert.equal(bad.length, 0, `${name}: ${bad.join(', ')} not finite ${i + 1} frames later`);
+    }
+    s.dispose();
+  }
 });
 
 test('death: no knee goes below the floor (320 seeded falls, 60 and 30 fps)', () => {

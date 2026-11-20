@@ -1,18 +1,25 @@
 #!/usr/bin/env node
 // Corpse knees over a fixed set of seeded death falls: do they cross, snap, fold back, sink? The real
 // client animator (createSoldier) of a checkout, every fall from a living start (standing, running,
-// crouched, strafing) into each variant (back, front, side, crumple), both mirrors, 10 seeds: 320
-// falls, each run at 60 and at 30 fps. Measured on the pose as drawn (forward kinematics of the local
-// rotations the bones get, so the death blend is included), in the soldier's own frame:
+// crouched, strafing) into each variant (back, front, side, crumple), both mirrors, 10 seeds (the
+// animator tests' seeding): 320 falls, each run at 60 and at 30 fps. Measured on the pose as drawn
+// (forward kinematics of the local rotations the bones get, so the death blend is included), in the
+// soldier's own frame; at death (0), during the blend (B) and after it (A):
 //
-//   midline   a knee past the hips' mid-plane (left knee on the right side or the reverse), metres
-//   cross     the left knee or ankle right of the right one, hips frame (poseCheck's legCross), metres
+//   mid       a knee or ankle past the hips' mid-plane (the left one on the right side or the
+//             reverse), metres, while the hips lie within 30 degrees of level (on its side a body
+//             lets its upper leg down onto the lower one)
+//   cross     the left knee or ankle right of the right one, hips frame (poseCheck's legCross),
+//             metres, while the hips lie within 30 degrees of level
 //   snap      the furthest a knee moves from one frame to the next, metres (and after DEATH_BLEND)
 //   back      the knee's bend off the front of the hips, degrees (poseCheck's kneeTwist)
 //   inward    how far a bent knee leans inward of straight ahead, degrees (the side, not the front)
 //   floor     the lowest knee joint, metres above the ground
+//   hip, ankle  the furthest a hip or an ankle joint moves in a frame (how fast the fall itself is)
+//   at rest   the hips and the higher ankle and knee at 1.5 s
 //
-//   node tools/corpse-knees.mjs [--root=<checkout>] [--json=out.json] [--trace=variant:start:seed:mirror:fps]
+//   node tools/corpse-knees.mjs [--root=<checkout>] [--seeds=1-10] [--headshot] [--json=out.json]
+//                               [--trace=variant:start:seed:mirror:fps]
 //
 // --root measures another checkout (another worktree) with this same script, for before and after.
 import { writeFileSync } from 'node:fs';
@@ -38,6 +45,9 @@ const { Pose } = await imp('client/src/models/character/pose.js');
 const { B, BONE_COUNT } = await imp('client/src/models/character/rig.js');
 
 const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
+// The first soldier builds (and caches) its weapon and draws random numbers doing it: build it once
+// now, so every fall, a traced one too, draws the same seeded numbers.
+createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' }).dispose();
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
 const STARTS = [
   ['standing', 0, 0, 0],
@@ -46,7 +56,9 @@ const STARTS = [
   ['strafing', 0, 4, 0],
 ];
 const VARIANTS = ['back', 'front', 'side', 'crumple'];
-const SEEDS = 10;
+/** Seeds `first-last` (1-10 are the tests' own). */
+const [SEED0, SEED1] = String(flags.seeds || '1-10').split('-').map(Number);
+const HEADSHOT = !!flags.headshot;
 
 const drawn = new Pose();
 const R = new THREE.Vector3();
@@ -148,7 +160,7 @@ function fall(variant, start, seed, mirror, fps, each) {
       out.cross0 = m.cross;
       out.inward0 = m.inward;
     }
-    s.animator.die(0, 1, false, { variant, mirror });
+    s.animator.die(0, 1, HEADSHOT, { variant, mirror });
     s.animator.setGround(0, 0);
     const dt = 1 / fps;
     const prev = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -207,7 +219,7 @@ if (flags.trace) {
   const [variant, start, seed, mirror, fps] = String(flags.trace).split(':');
   const f2 = (x) => (x * 100).toFixed(1).padStart(6);
   const prev = [null, null];
-  fall(variant, start, Number(seed), mirror === '1' || mirror === 'true', Number(fps || 60), (f, t, P, s) => {
+  const worst = fall(variant, start, Number(seed), mirror === "1" || mirror === "true", Number(fps || 60), (f, t, P, s) => {
     const row = [`${t.toFixed(3)}`];
     for (const [k, [thigh, shin, foot, side]] of [
       [B.THIGH_L, B.SHIN_L, B.FOOT_L, -1],
@@ -221,6 +233,7 @@ if (flags.trace) {
     }
     console.log(row.join(' | '));
   });
+  console.log('worst', JSON.stringify(worst));
   process.exit(0);
 }
 
@@ -228,7 +241,7 @@ const rows = [];
 for (const fps of [60, 30]) {
   for (const variant of VARIANTS) {
     for (const [start] of STARTS) {
-      for (let seed = 1; seed <= SEEDS; seed++) {
+      for (let seed = SEED0; seed <= SEED1; seed++) {
         for (const mirror of [false, true]) rows.push({ fps, variant, start, seed, mirror, ...fall(variant, start, seed, mirror, fps) });
       }
     }
