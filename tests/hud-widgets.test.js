@@ -2016,10 +2016,13 @@ test('the clean HUD look: its own palette, no plates, no key caps, corner shadin
 });
 
 test('text shadows only on static text: the ticking numbers and every box around them have none', () => {
-  // What ticks during play (the magazine, health, the clock, the ping, the bearing, countdowns), and
-  // the boxes that hold it (a shadow there would be inherited).
+  // What ticks during play (the magazine, health, the ping, the bearing, countdowns), and the boxes
+  // that hold it (a shadow there would be inherited). One exception: the match clock changes once a
+  // second, so its tight edge repaints once a second, and without it the clock is lost on the
+  // brightest Drydock sky.
+  assert.match(hudRule('hud.css', '.hud-score__time'), /text-shadow:\s*var\(--hud-shadow\)/, 'the clock reads on a noon sky');
   const ticking = new Set([
-    '.hud-root', '.hud-fade', '.hud-top', '.hud-score', '.hud-score__clock', '.hud-score__time', '.hud-compass', '.hud-compass__read',
+    '.hud-root', '.hud-fade', '.hud-top', '.hud-score', '.hud-score__clock', '.hud-compass', '.hud-compass__read',
     '.hud-net', '.hud-net__stat', '.hud-net__num', '.hud-vitals', '.hud-vitals__col', '.hud-vitals__num', '.hud-weapon', '.hud-weapon__main',
     '.hud-weapon__stack', '.hud-weapon__ammo', '.hud-weapon__mag', '.hud-pre__lower', '.hud-pre__count', '.hud-pre__num', '.hud-death',
     '.hud-death__panel', '.hud-death__hp', '.hud-death__spawn', '.hud-death__hpnum', '.hud-death__spawnnum',
@@ -2036,6 +2039,44 @@ test('text shadows only on static text: the ticking numbers and every box around
       }
     }
   }
+});
+
+test('top centre: the status line never reaches the compass bearing, at any HUD size, down to a phone on its side', async () => {
+  const { HUD_SIZE_SCALE } = await import('../shared/hudSize.js');
+  // The stack at the top: .hud-top (its top margin) holds the score, a gap, then the compass with
+  // the bearing under its tape. The score's height is its clock column (the 28 px clock over the
+  // goal) or its sides (number, row gap, hairline), whichever is taller; at least the clock's
+  // min-height. The status line stands at 18.5% of the height, or lower when the stack reaches it.
+  const n = (sheet, sel, prop) => {
+    const m = hudRule(sheet, sel).match(new RegExp(`(?:^|;|\\s)${prop}:\\s*calc\\(var\\(--hud-px\\) \\* ([\\d.]+)\\)`));
+    assert.ok(m, `${sel} ${prop} is a length in --hud-px`);
+    return Number(m[1]);
+  };
+  const root = hudRule('hud.css', '.hud-root');
+  const tokens = readFileSync(new URL('../shared/ui/tokens.css', import.meta.url), 'utf8');
+  const size = (v) => Number(root.match(new RegExp(`${v.slice(4, -1)}:\\s*calc\\(var\\(--hud-px\\) \\* (\\d+)\\)`))[1]);
+  const lead = (v) => Number(tokens.match(new RegExp(`${v.slice(4, -1)}:\\s*([\\d.]+);`))[1]);
+  const box = (sheet, sel) => {
+    const r = hudRule(sheet, sel);
+    return size(r.match(/font-size:\s*([^;]+);/)[1]) * lead(r.match(/line-height:\s*([^;]+);/)[1]);
+  };
+  const clock = Math.max(n('hud.css', '.hud-score__clock', 'min-height'), box('hud.css', '.hud-score__time') + n('hud.css', '.hud-score__limit', 'margin-top') + box('hud.css', '.hud-score__limit'));
+  const sides = box('hud.css', '.hud-score__num') + n('hud.css', '.hud-score__side', 'row-gap') + 4; // the hairline, 2 px (4 px at 4K)
+  const score = Math.max(clock, sides);
+  const bearing = n('hud.css', '.hud-top', 'top') + score + n('hud.css', '.hud-top', 'gap') + n('hud.css', '.hud-compass__read', 'top') + box('hud.css', '.hud-compass__read');
+  const status = hudRule('hudStatus.css', '.hud-status');
+  const top = status.match(/top:\s*max\(18\.5%, calc\(var\(--hud-px\) \* ([\d.]+)\)\)/);
+  assert.ok(top, 'the status line stands at 18.5%, or under the stack when the stack is taller');
+  const pad = Number(status.match(/padding:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/)[1]);
+  for (const [w, h] of [[1366, 768], [1366, 650], [1280, 720], [1920, 1080], [3840, 2160], [1024, 600], [844, 390], [568, 320]]) {
+    for (const [name, s] of Object.entries(HUD_SIZE_SCALE)) {
+      const u = hudScaleFor(w, h) * s;
+      const text = Math.max(0.185 * h, Number(top[1]) * u) + pad * u;
+      assert.ok(text >= bearing * u + 4, `${w} x ${h} ${name}: the status text starts at ${text.toFixed(1)}, the bearing ends at ${(bearing * u).toFixed(1)}`);
+    }
+  }
+  // On a laptop at Medium nothing moves: the status line keeps its 18.5%.
+  assert.ok(Number(top[1]) * hudScaleFor(1366, 768) <= 0.185 * 768, 'at 1366 x 768 Medium the status line is where it always was');
 });
 
 test('around the aim point nothing crosses the damage ring at any HUD size: the hints inside it, the score popup and the medal outside', async () => {

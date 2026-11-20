@@ -25,7 +25,7 @@ The server already compressed on the fly (brotli quality 5, gzip 6). `npx vite b
 
 `createApp` starts every subsystem `load()` together, then initialises them in the same order as before. `index.html` modulepreloads the large boot chunks (`three`, `shared`, `materials`, `world`, `weapon-models`, and the other boot chunks over 8 KB). `index.html` also preloads `soldier.bin` and the six soldier JPEGs unless `?classicsoldier=1`.
 
-Fonts are woff2 only (`client/src/ui/fonts.css`), with the fontsource unicode-range subsets kept. The built `dist/` has 18 woff2 files (266,148 bytes) and no woff files. The woff copies were about 225 KB of the old build and are no longer packaged.
+Fonts are woff2 only (`client/src/ui/fonts.css`), with the fontsource unicode-range subsets kept. The built `dist/` has 18 woff2 files (266,148 bytes) and no woff files. The woff copies were about 225 KB of the old build and are no longer packaged. (Since the Archivo type system of 2026-11-20 the build ships 4 woff2 files, 233,252 bytes: Archivo latin, latin-ext and vietnamese, and Barlow Condensed 700 for the world's lettering; a latin page fetches two, 112,548 bytes. tests/build-size checks the set.)
 
 `dist/` after the build: 113 files, 6,608,838 bytes raw, of which 25 `.br` (919,748) and 25 `.gz` (1,096,232) are siblings the browser does not download together. The payload without those siblings is 4,592,858 bytes (the previous build was 4,827,347 bytes raw across 187 files). Largest payload files:
 

@@ -5227,9 +5227,11 @@ colours muted (`--hud-friend` #9fb6cc, `--hud-foe` #cf8f84; `--hud-foe-hit` #d85
 low health); no teal anywhere in the HUD. These are the HUD's own custom properties on `.hud-root` (10.2 stays the
 shell's). A soft radial shading in the four corners and behind the score (`.hud-scrim`, static) is what the clusters
 stand on. Text shadows (`--hud-shadow`, a 1 px edge and a 2 px drop) only on text that does not tick: labels, names,
-the kill feed, the popup lines; the ticking numbers (the magazine, health, the clock, the ping, the bearing, the
-countdowns, the practice tally's counts) and every box around them have none, and stand on static shade (the corner
-shading, a disc, a band from the edge). Faces come from the font tokens, the canvases' too (read once at bake
+the kill feed, the popup lines, and the match clock (it changes once a second, so its edge repaints once a second; without
+it the 28 px clock is lost on the brightest Drydock sky); the ticking numbers (the magazine, health, the ping, the bearing,
+the countdowns, the practice tally's counts) and every box around them have none, and stand on static shade (the corner
+shading, a disc, a band from the edge). The status line (announcements) stands at 18.5 % of the height, or under the
+top stack (score, compass, bearing) when that reaches lower, so the two never meet at any HUD size. Faces come from the font tokens, the canvases' too (read once at bake
 with `cssVar`), so a font swap is one line. Top centre the score (each side's name in its muted colour beside its
 number, over a hairline that fills toward the clock; the clock and the goal between them) and under it the compass
 (bearings over ticks every 5 degrees, taller every 15, numbers every 15 and the eight points by name, faded at both
@@ -5511,7 +5513,7 @@ stays the shell's warning colour. The HUD and the pause menu have their own clea
 muted brass accent for warnings and the selection, muted team colours, no teal. No glass:
 nothing in the shell or the HUD uses `backdrop-filter`. No gradients as decoration (a scrim or a band
 behind type is not decoration), no drop shadows on plates (the HUD's static text gets a tight dark edge,
-`--hud-shadow`, for legibility; its ticking numbers get none), no emoji, no default browser controls (inputs, selects, range, checkbox
+`--hud-shadow`, for legibility; its ticking numbers get none, the once-a-second clock excepted), no emoji, no default browser controls (inputs, selects, range, checkbox
 and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms, `--bl-ease`; honour
 `prefers-reduced-motion`. Minimum supported viewport 1280 × 720; layouts scale with the shell's
 `--sh-k` (and the HUD's `--hud-k` times its `--hud-size`) up to 4K.

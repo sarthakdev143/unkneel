@@ -202,6 +202,25 @@ test('the HUD and the Pause read the three inks from the tokens: no fourth stren
   assert.equal(pause['--sh-pause-ink-3'], 'var(--bl-color-text-3)');
 });
 
+test('a key on a button: dark on a white primary plate, the hint ink on a page foot', () => {
+  // A white primary (a small dialog's, the loadout's Done) needs a dark key. A page (Settings,
+  // Controls, Profile) strips its foot buttons to bare key hints on the dark page, "[Esc] DONE" in
+  // light ink: there a more specific rule gives the key back the hint ink.
+  const sheet = rules('client/src/ui/shell/shell.css');
+  const decls = (selector) => Object.assign({}, ...sheet.filter((r) => r.selector.split(',').map((s) => s.trim()).includes(selector)).map((r) => r.decls));
+  const classes = (selector) => (selector.match(/\.[\w-]+/g) || []).length;
+  const DARK = '.sh-modal .bl-btn--primary > .bl-kbd';
+  const PAGE = '.sh-dialog--page .sh-dialog__foot .bl-btn--primary > .bl-kbd';
+  assert.equal(decls(DARK).color, 'var(--bl-color-cta-ink)', 'the white primary darkens its key');
+  assert.equal(decls(PAGE).color, 'var(--bl-color-text-dim)', "on a page's bare foot the key is the hint ink");
+  assert.equal(decls(PAGE).opacity, '1');
+  assert.ok(classes(PAGE) > classes(DARK), 'the page rule outranks the plate rule');
+  for (const r of sheet.filter((x) => /\.bl-kbd\b/.test(x.selector) && x.decls.color === 'var(--bl-color-cta-ink)')) {
+    for (const s of r.selector.split(',')) assert.ok(classes(s.trim()) < classes(PAGE), `${s.trim()} must not outrank the page rule`);
+  }
+  assert.equal(decls('.sh-modal .bl-btn > .bl-kbd').color, 'var(--bl-color-text-dim)', 'a key on any other button is the hint ink');
+});
+
 // ------------------------------------------------------------ canvas text ---
 test('canvas text bakes in Archivo at a condensed width named by keyword', () => {
   // Name tags: capitals at the item width.

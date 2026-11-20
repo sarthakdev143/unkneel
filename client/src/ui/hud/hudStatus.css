@@ -9,7 +9,10 @@
 .hud-status {
   position: absolute;
   left: 50%;
-  top: 18.5%;
+  /* 18.5% of the height, or under the top stack when it reaches that far (Large on a short screen,
+     a phone on its side): the stack ends with the bearing at 117 (14 + the score 45 + 12 + 34 + 12),
+     and the status text starts 11 under this edge. tests/hud-widgets checks every size. */
+  top: max(18.5%, calc(var(--hud-px) * 114));
   width: calc(var(--hud-px) * 760);
   margin-left: calc(var(--hud-px) * -380);
   padding: calc(var(--hud-px) * 11) 0 calc(var(--hud-px) * 10);

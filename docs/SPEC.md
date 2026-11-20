@@ -15,8 +15,8 @@ reason, in the deviation table of CONTRACT.md section 1.4.
 - **Original IP.** Grounded modern-military setting. No names, maps, characters, weapon names,
   logos, UI layouts or sounds taken from any existing game. All names here are fictional.
 - **Zero external assets, zero third-party requests.** Every mesh, texture and sound is generated
-  procedurally at load time. Only our own origin is ever contacted. Fonts are self-hosted from
-  `@fontsource/barlow` and `@fontsource/barlow-condensed` (already installed).
+  procedurally at load time. Only our own origin is ever contacted. Fonts are self-hosted woff2 files
+  in `client/src/ui/fonts/` (Archivo for the UI, Barlow Condensed 700 for the world's lettering; CONTRACT 10.3).
 - **Realism and atmosphere over arcade.** PBR materials, believable scale (1 unit = 1 m), weighty
   weapons, physical sound, restrained cinematic grade. No neon, no cartoon colours, no placeholder
   boxes anywhere a player can see.

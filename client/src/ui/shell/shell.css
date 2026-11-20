@@ -468,10 +468,16 @@
   font: inherit;
   letter-spacing: var(--bl-track-label);
 }
-/* On the white primary the inks are the dark ones: the key at half strength. */
+/* On a white primary plate (a small dialog's, the loadout's Done) the inks are the dark ones: the
+   key at half strength. */
 .sh-modal .bl-btn--primary > .bl-kbd {
   color: var(--bl-color-cta-ink);
   opacity: 0.5;
+}
+/* A page strips its foot buttons to bare hints on the dark page: there the key keeps the hint ink. */
+.sh-dialog--page .sh-dialog__foot .bl-btn--primary > .bl-kbd {
+  color: var(--bl-color-text-dim);
+  opacity: 1;
 }
 .sh-hint .bl-kbd::before,
 .sh-modal .bl-btn > .bl-kbd::before {
