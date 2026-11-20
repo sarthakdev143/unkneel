@@ -4887,11 +4887,25 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
 - **Events consumed**: `REMOTE_FIRE` (recoil twitch), `REMOTE_RELOAD`, `MELEE` (remote only: the
   strike of a swing, by its `kind`) and `THROW` (remote only), `HIT` (flinch on a remote victim), `PLAYER_DIED` (spawn a corpse posed from the
   soldier's last rendered pose and thrown along `dx, dz`; **also for the local player**, built
-  from `getLocalView()` / `getLocalState()`, so the death camera has a body; through the whole fall its
-  knees bend to the front of its hips, within 70° of their own hinge, down to the floor on its face and
-  up on its back: `death.js` kneeAhead), `PLAYER_SPAWNED`
+  from `getLocalView()` / `getLocalState()`, so the death camera has a body), `PLAYER_SPAWNED`
   (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`, `MATCH_CLOSED`,
   `DOG_TAG`, `QUALITY_CHANGED`. Corpses linger `CORPSE_LINGER` (10 s) then fade.
+- **A corpse's legs** (`death.js` groundLeg), through the whole fall and at rest:
+  - each knee bends to the front of the hips (down to the floor on its face, up on its back) or out
+    to its own side, up to 70° (`KNEE_OUT`), never inward or back. The keyed knee picks the angle
+    and it turns at most `KNEE_TURN` (8 rad/s), from the first frame's key on (the 0.24 s blend
+    from the living pose carries the change);
+  - an ankle never crosses the hips' mid-plane (it stays `MID_GAP`, 2 cm, on its own side) while the
+    hips lie within 30° of level; rolled further onto its side, the body lets its upper leg down onto
+    the lower one or the floor instead of holding it up;
+  - a knee stays `KNEE_FLOOR` (6 cm) over the ground: it turns toward the bend that lifts it highest,
+    just as far as that keeps it out, and for what is left the body rises onto it (at most
+    `KNEE_RISE`, 4 m/s, and comes back down at most `KNEE_DROP`, 1.2 m/s);
+  - a foot planted at death is held while the body topples, from 0.12 m high less and from 0.25 m
+    not at all (a foot in the air, mid-stride, is not planted: held, the body fell back over it);
+  - settling pulls an ankle onto the floor fully from 0.3 m down, fading out by 0.4 m;
+  - nothing switches from one frame to the next: over 320 seeded falls at 60 and 30 fps no knee
+    moves more than 15 cm a frame.
 - **Events emitted** (DER, `local: false`): `FOOTSTEP` (stride by accumulated distance, surface
   from `ctx.world.groundAt`), `JUMP` / `LAND` (`ON_GROUND` flag edges), `SLIDE` (`SLIDING` flag
   edges). Only for players within 40 m of the camera.

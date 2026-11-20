@@ -9,7 +9,7 @@
 // in from whatever pose the soldier was in.
 
 import * as THREE from 'three';
-import { B } from './rig.js';
+import { B, LEN } from './rig.js';
 import { solveLimb, ANG, quatYXZ, quatZXY } from './pose.js';
 
 const F = Object.freeze({
@@ -82,108 +82,124 @@ const NEGATE = [F.px, F.pw, F.pr, F.sy, F.sr, F.hy, F.hr];
 
 const _v = new THREE.Vector3();
 const _pole = new THREE.Vector3();
-const _saved = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _hip = new THREE.Vector3();
 const cur = new Float64Array(N);
-/**
- * A keyed knee this close to the thigh-foot line (metres) is not a bend hint: the perpendicular
- * is noise and its sign flips between frames. The body's knee-forward axis stands in on the
- * first frame (the rig faces -Z, so knees bend toward -Z).
- */
-const POLE_DEGEN = 0.05;
-const KNEE_FORWARD = new THREE.Vector3(0, 0.25, -1);
-/**
- * How far to the front of the hips a knee's bend must lean at least: the cosine of 70 degrees off the
- * hips' own hinge (their left-right axis). A knee bends to the body's front whichever way the body
- * lies: down to the floor when it falls on its face, up when it lies on its back.
- */
-const KNEE_AHEAD = 0.34;
+
+// ---- the knees of a fall (CONTRACT 9.9) ----
+// A knee bends to the front of the hips or out to the leg's own side, never inward and never back,
+// whichever way the body lies. Its bend is an angle about the hip-ankle line: 0 = straight to the
+// hips' front (their right x that line: down to the floor on a body that lies on its face, up on one
+// that lies on its back), KNEE_OUT = as far to the leg's outside as it goes. The keyed knee says where
+// in that range and the angle turns there at most KNEE_TURN a second. Nothing in the solve switches
+// from one frame to the next: every correction grows from nothing with what it corrects. An ankle
+// stays on its own side of the hips' mid-plane, so a leg never crosses over the other. A knee that
+// would go into the floor turns toward the bend that lifts it highest, and what is left, the body
+// rises onto (KNEE_RISE, KNEE_DROP).
+/** Most a knee's bend leans to the leg's outside of the hips' front (radians): 70 degrees. */
+const KNEE_OUT = (70 * Math.PI) / 180;
+/** Fastest a knee's bend angle turns (radians a second). */
+const KNEE_TURN = 8;
+/** Lowest a knee joint goes: its own half-thickness and a little over the floor (metres). */
+const KNEE_FLOOR = 0.06;
+/** The floor under an ankle target (metres: the ankle's height on a foot lying flat). */
+const ANKLE_FLOOR = 0.075;
+/** Fastest the body rises onto a knee that would go into the floor, and comes back down (metres a second). */
+const KNEE_RISE = 4;
+const KNEE_DROP = 1.2;
+/** How near the hips' mid-plane an ankle comes (metres). */
+const MID_GAP = 0.02;
+/** A foot this high at death (metres) is fully planted, and from this high on not at all: it was in the air. */
+const PLANT_LOW = 0.12;
+const PLANT_HIGH = 0.25;
 const _right = new THREE.Vector3();
 const _front = new THREE.Vector3();
+const _out = new THREE.Vector3();
 const _axis = new THREE.Vector3();
 const _across = new THREE.Vector3();
+/** Results of legFrame(): how well the hips define the leg's front (0..1) and the reach to the target. */
+const LEG = new Float64Array(2);
 
 /**
- * Turn the bend hint `_pole` of the leg from `_hip` to the foot target `_v` so that the knee bends
- * to the front of the hips (KNEE_AHEAD): a keyed knee behind the hip-foot line, or one the floor lift
- * swung up and over, used to bend the leg backwards. The hint keeps its sideways lean.
+ * The frame of the leg from `_hip` to the target `_v`: `_axis` along it, `_front` the hips' front
+ * across it (the hips' right `_right` x `_axis`), `_out` to the leg's outside (`side` -1 left, 1 right).
+ * LEG[0]: 0 for a leg along the hips' own axis (it has no front) to 1 for one 18 degrees or more off it.
  */
-function kneeAhead(pose) {
+function legFrame(side) {
   _axis.subVectors(_v, _hip);
   const d = _axis.length();
-  if (d < 1e-6) return;
-  _axis.multiplyScalar(1 / d);
-  // solveLimb bends a knee about a x pole: the hips' right for a knee that bends ahead, so ahead is right x a.
-  _right.set(1, 0, 0).applyQuaternion(pose.mq[B.PELVIS]);
+  if (d < 1e-6) _axis.set(0, -1, 0);
+  else _axis.multiplyScalar(1 / d);
+  LEG[1] = d;
   _front.crossVectors(_right, _axis);
   const fl = _front.length();
-  // (A leg along the hips' own axis has no front to bend to.)
-  if (fl < 1e-4) return;
-  _front.multiplyScalar(1 / fl);
-  _across.copy(_pole).addScaledVector(_axis, -_axis.dot(_pole));
-  const al = _across.length();
-  if (al < 1e-8) {
-    _pole.copy(_front);
-    return;
+  LEG[0] = fl < 0.1 ? 0 : fl > 0.3 ? 1 : cubicOf((fl - 0.1) / 0.2);
+  if (fl > 1e-9) _front.multiplyScalar(1 / fl);
+  _out.crossVectors(_axis, _front).multiplyScalar(side);
+}
+
+function cubicOf(t) {
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The bend angle (radians, 0..KNEE_OUT) a knee at `knee` asks for in the current legFrame(): its
+ * direction about the leg, folded into the range without a jump anywhere. A knee ahead or outward
+ * keeps its angle; one further out than KNEE_OUT, or out and behind, goes to KNEE_OUT; one inward goes
+ * to straight ahead; one behind and inward goes from straight ahead (90 degrees in) to KNEE_OUT (180).
+ * LEG[1] becomes the knee's distance from the leg's line.
+ */
+function bendOf(knee) {
+  _across.subVectors(knee, _hip);
+  _across.addScaledVector(_axis, -_axis.dot(_across));
+  LEG[1] = _across.length();
+  const a = Math.atan2(_across.dot(_out), _across.dot(_front));
+  if (a >= 0) return a < KNEE_OUT ? a : KNEE_OUT;
+  if (a >= -HALF) return 0;
+  return (KNEE_OUT * (-HALF - a)) / HALF;
+}
+
+/** Height over the leg's line of a knee bent at angle `b` (per metre of its offset). */
+function riseAt(b) {
+  return _front.y * Math.cos(b) + _out.y * Math.sin(b);
+}
+
+/**
+ * `_pole` = the direction a knee bent at angle `bend` goes in the frame of legFrame(), turned toward
+ * `memory` (where the knee last bent) as far as the hips cannot tell the leg's front (`frame` < 1).
+ */
+function aim(bend, memory, frame) {
+  _pole.copy(_front).multiplyScalar(Math.cos(bend)).addScaledVector(_out, Math.sin(bend));
+  if (frame < 1) _pole.multiplyScalar(frame).addScaledVector(memory, 1 - frame);
+  const pl = _pole.length();
+  if (pl > 1e-6) _pole.multiplyScalar(1 / pl);
+  else _pole.copy(memory);
+}
+
+/** The bend angle in 0..KNEE_OUT that lifts the knee highest (the frame of legFrame()). */
+function highestBend() {
+  // (The rise is a sinusoid in the angle: its top, else the higher end of the range.)
+  const top = Math.atan2(_out.y, _front.y);
+  if (top > 0 && top < KNEE_OUT) return top;
+  return riseAt(KNEE_OUT) > riseAt(0) ? KNEE_OUT : 0;
+}
+
+/**
+ * The bend nearest `bend` on the way to highestBend() whose rise (riseAt) reaches `need`; all the way
+ * there if none does. `frame` < 1 (a leg the hips give no clear front) turns it only that much.
+ */
+function liftedBend(bend, need, frame) {
+  if (riseAt(bend) >= need) return bend;
+  const best = highestBend();
+  if (riseAt(best) <= need) return bend + (best - bend) * frame;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) * 0.5;
+    if (riseAt(bend + (best - bend) * mid) >= need) hi = mid;
+    else lo = mid;
   }
-  _across.multiplyScalar(1 / al);
-  const ahead = _across.dot(_front);
-  if (ahead >= KNEE_AHEAD) return;
-  _across.addScaledVector(_front, -ahead);
-  const side = _across.length();
-  if (side < 1e-6) _pole.copy(_front);
-  else _pole.copy(_front).multiplyScalar(KNEE_AHEAD).addScaledVector(_across, Math.sqrt(1 - KNEE_AHEAD * KNEE_AHEAD) / side);
-}
-
-/** solveLimb for a leg of the fall, its hint first turned to the front of the hips (kneeAhead). */
-function solveKnee(pose, thigh, knee, shin, foot) {
-  kneeAhead(pose);
-  solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
-}
-
-/** Length of `_pole` perpendicular to the hip → foot-target line. */
-function poleGap() {
-  const ax = _v.x - _hip.x;
-  const ay = _v.y - _hip.y;
-  const az = _v.z - _hip.z;
-  const d2 = ax * ax + ay * ay + az * az;
-  let px = _pole.x;
-  let py = _pole.y;
-  let pz = _pole.z;
-  if (d2 > 1e-10) {
-    const k = (px * ax + py * ay + pz * az) / d2;
-    px -= ax * k;
-    py -= ay * k;
-    pz -= az * k;
-  }
-  return Math.hypot(px, py, pz);
-}
-
-/** Sign of a knee's offset along model forward (0, 0, -1). Positive is the rig's knee-forward. */
-function kneeSign(pose, thigh, shin, foot) {
-  const H = pose.mp[thigh];
-  const K = pose.mp[shin];
-  const F = pose.mp[foot];
-  const ax = F.x - H.x;
-  const ay = F.y - H.y;
-  const az = F.z - H.z;
-  const d2 = ax * ax + ay * ay + az * az || 1;
-  const t = ((K.x - H.x) * ax + (K.y - H.y) * ay + (K.z - H.z) * az) / d2;
-  const s = -(K.z - H.z - az * t);
-  return s < 0 ? -1 : 1;
-}
-
-/** Sign of the solved knee's offset along model forward (0, 0, -1). `_v` is still the foot target. */
-function bendSide(pose, thigh, shin) {
-  const H = pose.mp[thigh];
-  const K = pose.mp[shin];
-  const ax = _v.x - H.x;
-  const ay = _v.y - H.y;
-  const az = _v.z - H.z;
-  const d2 = ax * ax + ay * ay + az * az || 1;
-  const t = ((K.x - H.x) * ax + (K.y - H.y) * ay + (K.z - H.z) * az) / d2;
-  return -(K.z - H.z - az * t);
+  return bend + (best - bend) * hi * frame;
 }
 
 function ease(kind, t) {
@@ -209,14 +225,17 @@ export class Death {
     this.startPelvisY = 1;
     this.plantL = new THREE.Vector3();
     this.plantR = new THREE.Vector3();
-    /** Last accepted leg pole, so a degenerate keyed knee cannot flip the bend side. */
-    this.poleL = new THREE.Vector3();
-    this.poleR = new THREE.Vector3();
-    this.poleKnownL = false;
-    this.poleKnownR = false;
-    /** Bend side at the moment of death (+1 = model forward). Held through the blend. */
-    this.sideL = 1;
-    this.sideR = 1;
+    /** How firmly each foot is planted (1 on the ground at death, 0 for one in the air: it is not held). */
+    this.holdL = 1;
+    this.holdR = 1;
+    /** How far the body is up on its knees (metres over its keyed height): see update(). */
+    this.kneeLift = 0;
+    /** Each knee's bend angle (radians, 0 = the hips' front .. KNEE_OUT = out to its side): it turns, never jumps. */
+    this.bendL = 0;
+    this.bendR = 0;
+    /** The direction each knee was last bent toward (model space): it stands in while the hips cannot tell a front. */
+    this.poleL = new THREE.Vector3(0, 0, -1);
+    this.poleR = new THREE.Vector3(0, 0, -1);
     this.done = false;
   }
 
@@ -272,13 +291,30 @@ export class Death {
     this.startPelvisY = pose.pelvis.y;
     this.plantL.copy(pose.mp[B.FOOT_L]);
     this.plantR.copy(pose.mp[B.FOOT_R]);
-    this.poleL.set(0, 0, 0);
-    this.poleR.set(0, 0, 0);
-    this.poleKnownL = false;
-    this.poleKnownR = false;
-    // The side the knees already had. The blend must not swing a bent knee to the other side.
-    this.sideL = kneeSign(pose, B.THIGH_L, B.SHIN_L, B.FOOT_L);
-    this.sideR = kneeSign(pose, B.THIGH_R, B.SHIN_R, B.FOOT_R);
+    // A foot in the air (a running stride) is not planted: held there, the body falls back over it
+    // and the leg folds and swings through.
+    this.holdL = 1 - cubicOf(Math.min(1, Math.max(0, (this.plantL.y - PLANT_LOW) / (PLANT_HIGH - PLANT_LOW))));
+    this.holdR = 1 - cubicOf(Math.min(1, Math.max(0, (this.plantR.y - PLANT_LOW) / (PLANT_HIGH - PLANT_LOW))));
+    // The knees bend the way the living ones did (folded into their range) until the first frame
+    // turns them to their keys: a straight or degenerate leg starts straight ahead.
+    this.kneeLift = 0;
+    this.bendL = this.livingBend(pose, B.THIGH_L, B.SHIN_L, B.FOOT_L, -1, this.poleL);
+    this.bendR = this.livingBend(pose, B.THIGH_R, B.SHIN_R, B.FOOT_R, 1, this.poleR);
+  }
+
+  /** Bend angle of a living leg's knee (bendOf), and the direction it bends toward into `pole`. */
+  livingBend(pose, thigh, shin, foot, side, pole) {
+    _right.set(1, 0, 0).applyQuaternion(pose.mq[B.PELVIS]);
+    _hip.copy(pose.mp[thigh]);
+    _v.copy(pose.mp[foot]);
+    legFrame(side);
+    const frame = LEG[0];
+    const b = bendOf(pose.mp[shin]);
+    // (A straight or degenerate leg says nothing: it starts straight ahead.)
+    const bend = frame * cubicOf(Math.min(1, LEG[1] / 0.04)) * b;
+    if (frame > 0) pole.copy(_front).multiplyScalar(Math.cos(bend)).addScaledVector(_out, Math.sin(bend));
+    else pole.set(0, 0, -1);
+    return bend;
   }
 
   /** Interpolated spec at the current time, into the module scratch `cur`. */
@@ -328,8 +364,7 @@ export class Death {
     pose.lq[B.CLAV_R].identity();
     this.limbLocal(pose, F.aLx, -1, B.UPARM_L, B.ELBOW_L, B.LOARM_L, 1);
     this.limbLocal(pose, F.aRx, 1, B.UPARM_R, B.ELBOW_R, B.LOARM_R, 1);
-    this.limbLocal(pose, F.lLx, -1, B.THIGH_L, B.KNEE_L, B.SHIN_L, -1);
-    this.limbLocal(pose, F.lRx, 1, B.THIGH_R, B.KNEE_R, B.SHIN_R, -1);
+    this.keyLegs(pose);
     // Limp hands: slightly curled toward the forearm.
     ANG[0] = 0.25;
     ANG[1] = 0;
@@ -339,14 +374,6 @@ export class Death {
     ANG[1] = 0;
     ANG[2] = 0;
     quatYXZ(pose.lq[B.HAND_R]);
-    ANG[0] = cur[F.lLf];
-    ANG[1] = 0;
-    ANG[2] = 0;
-    quatYXZ(pose.lq[B.FOOT_L]);
-    ANG[0] = cur[F.lRf];
-    ANG[1] = 0;
-    ANG[2] = 0;
-    quatYXZ(pose.lq[B.FOOT_R]);
     pose.fkRange(0, B.FOOT_R);
 
     // Keep the trunk out of the floor: lift the whole body by the worst offender.
@@ -366,10 +393,41 @@ export class Death {
     }
     const plant = cur[F.plant];
     const settle = cur[F.settle];
-    this.groundLeg(pose, B.THIGH_L, B.KNEE_L, B.SHIN_L, B.FOOT_L, this.plantL, plant, settle);
-    this.groundLeg(pose, B.THIGH_R, B.KNEE_R, B.SHIN_R, B.FOOT_R, this.plantR, plant, settle);
+    this.groundLeg(pose, dt, B.THIGH_L, B.KNEE_L, B.SHIN_L, B.FOOT_L, this.plantL, plant * this.holdL, settle);
+    this.groundLeg(pose, dt, B.THIGH_R, B.KNEE_R, B.SHIN_R, B.FOOT_R, this.plantR, plant * this.holdR, settle);
+    // A solved knee can still come down lower than its key (a held foot folds the leg tighter): the
+    // body comes up onto it. Its hips rise by twice the shortfall (the knee is midway along the leg),
+    // at once, and come back down no faster than KNEE_DROP; the legs are keyed and solved again from
+    // there (dt 0: their bends have already turned).
+    const short = KNEE_FLOOR - Math.min(pose.mp[B.SHIN_L].y, pose.mp[B.SHIN_R].y);
+    const want = 2 * short;
+    if (this.kneeLift - this.kneeLift !== 0) this.kneeLift = 0;
+    const held = this.kneeLift - KNEE_DROP * dt;
+    const most = this.kneeLift + KNEE_RISE * dt;
+    this.kneeLift = Math.max(0, held, want < most ? want : most);
+    if (this.kneeLift > 0) {
+      pose.pelvis.y += this.kneeLift;
+      this.keyLegs(pose);
+      pose.fkRange(0, B.FOOT_R);
+      this.groundLeg(pose, 0, B.THIGH_L, B.KNEE_L, B.SHIN_L, B.FOOT_L, this.plantL, plant * this.holdL, settle);
+      this.groundLeg(pose, 0, B.THIGH_R, B.KNEE_R, B.SHIN_R, B.FOOT_R, this.plantR, plant * this.holdR, settle);
+    }
     this.groundArm(pose, B.UPARM_L, B.ELBOW_L, B.LOARM_L, B.HAND_L, settle);
     this.groundArm(pose, B.UPARM_R, B.ELBOW_R, B.LOARM_R, B.HAND_R, settle);
+  }
+
+  /** The legs and feet as keyed (local rotations). */
+  keyLegs(pose) {
+    this.limbLocal(pose, F.lLx, -1, B.THIGH_L, B.KNEE_L, B.SHIN_L, -1);
+    this.limbLocal(pose, F.lRx, 1, B.THIGH_R, B.KNEE_R, B.SHIN_R, -1);
+    ANG[0] = cur[F.lLf];
+    ANG[1] = 0;
+    ANG[2] = 0;
+    quatYXZ(pose.lq[B.FOOT_L]);
+    ANG[0] = cur[F.lRf];
+    ANG[1] = 0;
+    ANG[2] = 0;
+    quatYXZ(pose.lq[B.FOOT_R]);
   }
 
   /** Keyed limb: swing of the upper segment (euler ZXY, mirrored by `side`) and the bend of the joint. */
@@ -389,66 +447,59 @@ export class Death {
     quatYXZ(pose.lq[lower]);
   }
 
-  groundLeg(pose, thigh, knee, shin, foot, planted, plant, settle) {
-    const ankle = pose.mp[foot];
-    _v.copy(ankle);
-    if (plant > 0) _v.lerp(planted, plant);
-    const floor = 0.075;
-    if (_v.y < floor) _v.y = floor;
-    if (settle > 0 && _v.y < 0.3) _v.y += (floor - _v.y) * settle;
-    // Bend toward where the keyed knee is, but never through the floor. When that knee sits on
-    // the thigh-foot line the hint's sign is noise: keep this leg's last pole (knee-forward on
-    // the first frame) so the bend side cannot flip for a frame.
-    _hip.copy(pose.mp[thigh]);
-    _pole.copy(pose.mp[shin]);
-    if (_pole.y < 0.09) _pole.y = 0.09;
-    _pole.sub(_hip);
+  /**
+   * A leg of the fall: the ankle goes to the keyed ankle (held where it stood while `plant`, eased
+   * onto the floor by `settle`), on its own side of the hips' mid-plane; the knee bends at this leg's
+   * bend angle (see KNEE_OUT), turned toward the keyed knee, and stays off the floor.
+   */
+  groundLeg(pose, dt, thigh, knee, shin, foot, planted, plant, settle) {
     const left = thigh === B.THIGH_L;
+    const side = left ? -1 : 1;
+    _v.copy(pose.mp[foot]);
+    if (plant > 0) _v.lerp(planted, plant);
+    if (_v.y < ANKLE_FLOOR) _v.y = ANKLE_FLOOR;
+    // Settling pulls a low ankle onto the floor: fully from 0.3 m down, fading out by 0.4 m.
+    if (settle > 0 && _v.y < 0.4) _v.y += (ANKLE_FLOOR - _v.y) * settle * Math.min(1, (0.4 - _v.y) / 0.1);
+    // Never across the hips' mid-plane: a leg does not cross over the other one. The ankle is pushed
+    // back level with the floor, along the level part of the hips' axis, all the way while the hips lie
+    // within 30 degrees of level. Rolled further onto its side the body lets its upper foot come down
+    // onto the floor or the other leg, across the plane, instead of holding it up in the air.
+    _right.set(1, 0, 0).applyQuaternion(pose.mq[B.PELVIS]);
+    const P = pose.mp[B.PELVIS];
+    const over = MID_GAP - side * ((_v.x - P.x) * _right.x + (_v.y - P.y) * _right.y + (_v.z - P.z) * _right.z);
+    if (over > 0) {
+      const level = 1 - _right.y * _right.y;
+      const push = (side * over) / (level > 0.75 ? level : 0.75);
+      _v.x += _right.x * push;
+      _v.z += _right.z * push;
+    }
+    _hip.copy(pose.mp[thigh]);
+    legFrame(side);
+    const frame = LEG[0];
+    // (solveLimb's reach: never folded tighter than 0.16 m, never quite straight.)
+    const reach = Math.min(Math.max(LEG[1], 0.16), (LEN.thigh + LEN.shin) * 0.998);
+    // The bend turns toward where the keyed knee asks (a keyed knee near the leg's line asks nothing),
+    // and where that would put the knee into the floor, toward the bend that lifts it highest, just as
+    // far as keeps it out (as a leg lying on its side folds flat along the floor).
+    let bend = left ? this.bendL : this.bendR;
+    // (A non-finite bend, from a non-finite pose at death, starts over straight ahead.)
+    if (bend - bend !== 0) bend = 0;
+    const keyed = bendOf(pose.mp[shin]);
+    let target = bend + (keyed - bend) * frame * cubicOf(Math.min(1, LEG[1] / 0.06));
+    const half = reach * 0.5;
+    const offset = Math.sqrt(Math.max(0, LEN.thigh * LEN.thigh - half * half));
+    if (frame > 0 && offset > 1e-4) target = liftedBend(target, (KNEE_FLOOR + 0.01 - _hip.y - _axis.y * half) / offset, frame);
+    // (On the first frame it starts at its target: the blend from the living pose carries that change.)
+    const turn = this.t > dt + 1e-9 ? KNEE_TURN * dt : Infinity;
+    bend += target - bend > turn ? turn : target - bend < -turn ? -turn : target - bend;
+    if (left) this.bendL = bend;
+    else this.bendR = bend;
     const memory = left ? this.poleL : this.poleR;
-    const known = left ? this.poleKnownL : this.poleKnownR;
-    const weak = poleGap() < POLE_DEGEN;
-    if (weak) {
-      if (known) _pole.copy(memory);
-      else _pole.copy(KNEE_FORWARD);
-    }
+    if (memory.x + memory.y + memory.z - (memory.x + memory.y + memory.z) !== 0) memory.set(0, 0, -1);
+    aim(bend, memory, frame);
     _q.copy(pose.lq[foot]);
-    solveKnee(pose, thigh, knee, shin, foot);
-    // Remember the pole that aimed this solve. The floor lift below is a one-frame correction;
-    // storing the lifted pole makes the next weak frame lift it again and the knee climbs.
-    if (left) this.poleKnownL = true;
-    else this.poleKnownR = true;
+    solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
     memory.copy(_pole);
-    if (pose.mp[shin].y < 0.08) {
-      _saved.copy(_pole);
-      const before = bendSide(pose, thigh, shin);
-      _pole.y = Math.abs(_pole.y) + _pole.length() + 0.2;
-      solveKnee(pose, thigh, knee, shin, foot);
-      // The lift swings the pole up. On a weak hint that swing is the flip: put the pole back.
-      if (weak && bendSide(pose, thigh, shin) * before < 0) {
-        _pole.copy(_saved);
-        solveKnee(pose, thigh, knee, shin, foot);
-      }
-    }
-    // The blend slerps the living knee into this one for 0.24 s. A bent knee on the other side
-    // swings across as the weight passes halfway, which reads as a one-frame flip.
-    const want = left ? this.sideL : this.sideR;
-    if (this.t <= 0.3 && bendSide(pose, thigh, shin) * want < 0) {
-      _pole.set(0, 0.25, want > 0 ? -1 : 1);
-      solveKnee(pose, thigh, knee, shin, foot);
-      if (pose.mp[shin].y < 0.08) {
-        _saved.copy(_pole);
-        _pole.y = Math.abs(_pole.y) + _pole.length() + 0.2;
-        solveKnee(pose, thigh, knee, shin, foot);
-        if (bendSide(pose, thigh, shin) * want < 0) {
-          _pole.copy(_saved);
-          solveKnee(pose, thigh, knee, shin, foot);
-        }
-      }
-      // Direction only. A kept lift's inflated y would be lifted again next frame.
-      memory.copy(_pole);
-      const ml = memory.length();
-      if (ml > 1e-8) memory.multiplyScalar(1 / ml);
-    }
     pose.mq[foot].copy(pose.mq[shin]).multiply(_q);
     // Toes and heel stay above the floor too.
     _v.set(0, -0.1, -0.2).applyQuaternion(pose.mq[foot]);

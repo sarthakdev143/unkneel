@@ -889,7 +889,224 @@ test('death: every knee bends to the front of the hips through the whole fall an
   } finally {
     Math.random = random;
   }
-  assert.ok(worst <= 75, `a knee bends ${worst.toFixed(0)} degrees off the hips' own hinge: ${where}`);
+  // (The bend may lean 70 degrees to the outside of the hips' front and no further: CONTRACT 9.9.)
+  assert.ok(worst <= 70.01, `a knee bends ${worst.toFixed(2)} degrees off the hips' own hinge: ${where}`);
+});
+
+// ---- corpse knees over 320 seeded falls ------------------------------------------------------
+// Every variant from four living starts (standing, running, crouched, strafing), both mirrors and
+// seeds 1-10 (the seeding of the test above): 320 falls, each run at 60 and at 30 fps and measured
+// on the pose as drawn, in the soldier's own frame. The guard of the test above (a knee within 70
+// degrees of the hips' front) let a knee lean 70 degrees inward: in a crouched back fall the left
+// knee slid 31 cm toward the right leg and snapped back when the guard's 0.3 s window closed, and
+// on a face-down body the floor lift, turned 70 degrees sideways by the guard, snapped the knees
+// across. The death blend starts from the living pose (a strafe can die with its legs scissored):
+// during it a measure may only get better than at the moment of death; after it, the rule is absolute.
+const FALL_STARTS = [
+  ['standing', 0, 0, 0],
+  ['running', 0, 0, -MOVE.WALK_SPEED],
+  ['crouched', PFLAG.CROUCHED, 0, 0],
+  ['strafing', 0, 4, 0],
+];
+const LEGS = [
+  [B.THIGH_L, B.SHIN_L, B.FOOT_L, -1, 'left'],
+  [B.THIGH_R, B.SHIN_R, B.FOOT_R, 1, 'right'],
+];
+
+/** x of joint `i` in the hips' frame (+ = the soldier's right). */
+function hipsX(P, i) {
+  return v.subVectors(P.mp[i], P.mp[B.PELVIS]).applyQuaternion(q.copy(P.mq[B.PELVIS]).invert()).x;
+}
+
+/**
+ * Where a knee bends, against the hips: [degrees from the hips' front toward the leg's outside
+ * (negative: inward, past +-90: behind), its offset from the hip-ankle line in metres]. The front is
+ * the hips' right x the hip-ankle line (the hinge a knee that bends straight ahead has); null for a
+ * leg within 15 degrees of the hips' own axis, which has no front.
+ */
+function kneeLean(P, thigh, shin, foot, side) {
+  const a = new THREE.Vector3().subVectors(P.mp[foot], P.mp[thigh]).normalize();
+  const front = new THREE.Vector3(1, 0, 0).applyQuaternion(P.mq[B.PELVIS]).cross(a);
+  if (front.length() < 0.26) return null;
+  front.normalize();
+  const out = new THREE.Vector3().crossVectors(a, front).multiplyScalar(side);
+  const k = new THREE.Vector3().subVectors(P.mp[shin], P.mp[thigh]);
+  k.addScaledVector(a, -k.dot(a));
+  return [(Math.atan2(k.dot(out), k.dot(front)) * 180) / Math.PI, k.length()];
+}
+
+/**
+ * The legs of one drawn pose: how far past the hips' mid-plane, how crossed, how far inward a knee
+ * leans. The mid-plane and the crossing are judged while the hips lie within 30 degrees of level (on
+ * the back, on the face, or rolled part way): rolled further onto its side, the plane lies flat and a
+ * body lets its upper leg down onto the lower one or the floor, across it (CONTRACT 9.9), rather than
+ * hold it up in the air.
+ */
+function legsOf(P) {
+  const level = Math.abs(v.set(1, 0, 0).applyQuaternion(P.mq[B.PELVIS]).y) <= 0.5;
+  // A knee or ankle on the far side of the hips' mid-plane (metres past it).
+  const mid = level ? Math.max(hipsX(P, B.SHIN_L), hipsX(P, B.FOOT_L), -hipsX(P, B.SHIN_R), -hipsX(P, B.FOOT_R)) : -1;
+  // The left knee (ankle) right of the right one: poseCheck's legCross, which judges a corpse the same way.
+  const cross = measure(P, createRecord(), { dead: true }).legCross;
+  let inward = 0;
+  let back = 0;
+  for (const [thigh, shin, foot, side] of LEGS) {
+    const lean = kneeLean(P, thigh, shin, foot, side);
+    // (A knee bent less than 4 cm off the line has no side worth judging.)
+    if (!lean || lean[1] < 0.04) continue;
+    inward = Math.max(inward, -lean[0]);
+    back = Math.max(back, Math.abs(lean[0]));
+  }
+  return { mid, cross, inward, back };
+}
+
+test('poseCheck judges a corpse whose legs cross (on its back or face; not rolled onto its side)', () => {
+  const P = new Pose();
+  // Each leg swung 0.5 rad across the other.
+  ANG[0] = 0;
+  ANG[1] = 0;
+  ANG[2] = 0.5;
+  quatYXZ(P.lq[B.THIGH_L]);
+  ANG[2] = -0.5;
+  quatYXZ(P.lq[B.THIGH_R]);
+  P.fkRange(0, BONE_COUNT - 1);
+  const crossed = measure(P, createRecord(), { dead: true }).legCross;
+  assert.ok(crossed > 0.3, `crossed legs measure ${crossed.toFixed(2)} m`);
+  // Lying on its back: still judged.
+  ANG[0] = Math.PI / 2;
+  ANG[2] = 0;
+  quatYXZ(P.lq[B.PELVIS]);
+  P.fkRange(0, BONE_COUNT - 1);
+  assert.ok(measure(P, createRecord(), { dead: true }).legCross > 0.3, 'on its back');
+  // Rolled onto its side: the upper leg lies on the lower one, not judged.
+  ANG[0] = 0;
+  ANG[2] = Math.PI / 2;
+  quatYXZ(P.lq[B.PELVIS]);
+  P.fkRange(0, BONE_COUNT - 1);
+  assert.equal(measure(P, createRecord(), { dead: true }).legCross, 0, 'on its side');
+});
+
+let fallsCache = null;
+/** The 320 falls at 60 and 30 fps, each reduced to its worst values (memoised: four tests read them). */
+function corpseFalls() {
+  if (fallsCache) return fallsCache;
+  fallsCache = [];
+  const drawnPose = new Pose();
+  const draw = (P) => {
+    for (let b = 0; b < BONE_COUNT; b++) drawnPose.lq[b].copy(P.lq[b]);
+    drawnPose.pelvis.copy(P.pelvis);
+    drawnPose.fkRange(0, BONE_COUNT - 1);
+    return drawnPose;
+  };
+  const random = Math.random;
+  try {
+    for (const fps of [60, 30]) {
+      for (let seed = 1; seed <= 10; seed++) {
+        for (const variant of DEATH_VARIANTS) {
+          for (const mirror of [false, true]) {
+            for (const [start, flags, vx, vz] of FALL_STARTS) {
+              let n = seed * 7919 + variant.length * 31 + (mirror ? 17 : 0);
+              Math.random = () => (n = (n * 1664525 + 1013904223) >>> 0) / 4294967296;
+              const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+              run(s, makeView({ flags: BASE | flags, vx, vz }), 0.6 + seed * 0.05);
+              const r = { name: `${variant}${mirror ? ' mirrored' : ''} from ${start} (seed ${seed}) at ${fps} fps`, fps, variant, start };
+              const living = legsOf(draw(s.animator.pose));
+              r.at0 = living;
+              r.blend = { mid: -1, cross: 0, inward: 0 };
+              r.after = { mid: -1, midT: 0, cross: 0, crossT: 0, inward: 0, inwardT: 0 };
+              r.snap = 0;
+              r.snapT = 0;
+              r.floor = Infinity;
+              r.floorT = 0;
+              const prev = [drawnPose.mp[B.SHIN_L].clone(), drawnPose.mp[B.SHIN_R].clone()];
+              s.animator.die(0, 1, false, { variant, mirror });
+              s.animator.setGround(0, 0);
+              const dt = 1 / fps;
+              for (let f = 0; f < Math.round(1.5 * fps); f++) {
+                s.animator.update(dt);
+                const P = draw(s.animator.pose);
+                const t = (f + 1) * dt;
+                const legs = legsOf(P);
+                if (t < DEATH_BLEND - 1e-9) {
+                  r.blend.mid = Math.max(r.blend.mid, legs.mid);
+                  r.blend.cross = Math.max(r.blend.cross, legs.cross);
+                  r.blend.inward = Math.max(r.blend.inward, legs.inward);
+                } else {
+                  for (const k of ['mid', 'cross', 'inward']) {
+                    if (legs[k] > r.after[k]) {
+                      r.after[k] = legs[k];
+                      r.after[`${k}T`] = t;
+                    }
+                  }
+                }
+                for (let i = 0; i < 2; i++) {
+                  const K = P.mp[LEGS[i][1]];
+                  const d = K.distanceTo(prev[i]);
+                  if (d > r.snap) {
+                    r.snap = d;
+                    r.snapT = t;
+                  }
+                  if (K.y < r.floor) {
+                    r.floor = K.y;
+                    r.floorT = t;
+                  }
+                  prev[i].copy(K);
+                }
+              }
+              s.dispose();
+              fallsCache.push(r);
+            }
+          }
+        }
+      }
+    }
+  } finally {
+    Math.random = random;
+  }
+  return fallsCache;
+}
+
+/** The fall with the largest `value(r)`, for a message. */
+function worstFall(value) {
+  let best = null;
+  for (const r of corpseFalls()) if (!best || value(r) > value(best)) best = r;
+  return best;
+}
+
+test('death: corpse legs never cross the hips mid-plane or each other (320 seeded falls, 60 and 30 fps)', () => {
+  assert.equal(corpseFalls().length, 640);
+  // After the blend: every knee and ankle on its own side of the hips' mid-plane.
+  let w = worstFall((r) => r.after.mid);
+  assert.ok(w.after.mid <= 0, `a knee or ankle lies ${(w.after.mid * 100).toFixed(1)} cm past the hips' mid-plane at ${w.after.midT.toFixed(2)} s: ${w.name}`);
+  w = worstFall((r) => r.after.cross);
+  assert.ok(w.after.cross <= 0, `the legs cross by ${(w.after.cross * 100).toFixed(1)} cm at ${w.after.crossT.toFixed(2)} s: ${w.name}`);
+  // During the blend from the living pose: never further over than at the moment of death.
+  w = worstFall((r) => r.blend.mid - Math.max(0, r.at0.mid));
+  assert.ok(w.blend.mid <= Math.max(0, w.at0.mid) + 0.005, `in the blend a knee or ankle reaches ${(w.blend.mid * 100).toFixed(1)} cm past the mid-plane (${(w.at0.mid * 100).toFixed(1)} cm at death): ${w.name}`);
+  w = worstFall((r) => r.blend.cross - r.at0.cross);
+  assert.ok(w.blend.cross <= w.at0.cross + 0.005, `in the blend the legs cross by ${(w.blend.cross * 100).toFixed(1)} cm (${(w.at0.cross * 100).toFixed(1)} cm at death): ${w.name}`);
+});
+
+test('death: no knee moves more than 15 cm from one frame to the next (320 seeded falls, 60 and 30 fps)', () => {
+  const w = worstFall((r) => r.snap);
+  assert.ok(w.snap <= 0.15, `a knee moves ${(w.snap * 100).toFixed(1)} cm in one frame at ${w.snapT.toFixed(2)} s: ${w.name}`);
+});
+
+test('death: every knee bends to the front or the outside of the hips, both legs, in every death pose (320 seeded falls)', () => {
+  // After the blend: never inward of straight ahead (and never more than 70 degrees off it).
+  let w = worstFall((r) => r.after.inward);
+  assert.ok(w.after.inward <= 1, `a knee leans ${w.after.inward.toFixed(1)} degrees inward at ${w.after.inwardT.toFixed(2)} s: ${w.name}`);
+  // During the blend: no further inward than the living knee was.
+  w = worstFall((r) => r.blend.inward - Math.max(0, r.at0.inward));
+  assert.ok(w.blend.inward <= Math.max(0, w.at0.inward) + 1, `in the blend a knee leans ${w.blend.inward.toFixed(1)} degrees inward (${w.at0.inward.toFixed(1)} at death): ${w.name}`);
+  // Both legs are judged: a mirrored fall swaps them, and both mirrors of every fall are in the set.
+  for (const variant of DEATH_VARIANTS) assert.ok(corpseFalls().some((r) => r.variant === variant), variant);
+});
+
+test('death: no knee goes below the floor (320 seeded falls, 60 and 30 fps)', () => {
+  // The knee joint stays at least its own half-thickness (5 cm) above the ground the body lies on.
+  const w = worstFall((r) => -r.floor);
+  assert.ok(w.floor >= 0.05, `a knee joint is ${(w.floor * 100).toFixed(1)} cm above the floor at ${w.floorT.toFixed(2)} s: ${w.name}`);
 });
 
 test('a soldier that appears crouched and still is already down on one knee', () => {
