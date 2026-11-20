@@ -61,7 +61,7 @@ await page.evaluate(({ SHOTS, EVERY, CLIPS, CLIP_FRAMES }) => {
   const PC = window.PoseCheck;
   const MEASURES = ['nan', ...Object.keys(PC.LIMITS)];
   const zero = () => Object.fromEntries(MEASURES.map((k) => [k, 0]));
-  const G = (window.__pg = { frames: 0, soldierFrames: 0, corpseFrames: 0, over: zero(), episodes: zero(), corpseOver: zero(), corpseEpisodes: zero(), shots: [], corpseShots: [], spectator: [], clips: [], clip: null, lastShot: 0, lastCorpseShot: 0, lastSpect: performance.now() });
+  const G = (window.__pg = { frames: 0, soldierFrames: 0, corpseFrames: 0, over: zero(), episodes: zero(), corpseOver: zero(), corpseEpisodes: zero(), shots: [], corpseShots: [], nanShots: [], nanUpper: 0, nanArmsOnly: 0, spectator: [], clips: [], clip: null, lastShot: 0, lastNanShot: 0, lastCorpseShot: 0, lastSpect: performance.now() });
   const state = new Map();
   const v = (x, y, z) => ({ x, y, z });
   const q4 = (x, y, z, w) => ({ x, y, z, w });
@@ -189,6 +189,16 @@ await page.evaluate(({ SHOTS, EVERY, CLIPS, CLIP_FRAMES }) => {
         const dt = Math.min(0.1, (now - st.last) / 1000) || 1 / 60;
         st.last = now;
         const rec = PC.measure(pose, PC.createRecord(), { prev: st.prev, dt, dead });
+        // NaN bones are not drawn: everything above the hips (spine, head and all), or the arms and the gun.
+        const fin = (q) => Number.isFinite(q.x + q.y + q.z + q.w);
+        const nanUpper = !dead && pose.lq.slice(1, 6).some((q) => !fin(q));
+        const nanArms = !dead && pose.lq.slice(6, 16).some((q) => !fin(q));
+        if (nanUpper) G.nanUpper++;
+        else if (nanArms) G.nanArmsOnly++;
+        if ((nanUpper || nanArms) && G.nanShots.length < 4 && now - G.lastNanShot > 3000) {
+          G.lastNanShot = now;
+          G.nanShots.push({ id: view.id, upper: nanUpper, imgs: shoot(o, '', [0, 90]) });
+        }
         const bad = PC.violations(rec);
         const names = new Set(bad.map((b) => b[0]));
         for (const k of names) {
@@ -243,11 +253,12 @@ while (Date.now() - t0 < SECONDS * 1000) {
 }
 const g = await page.evaluate(() => {
   const G = window.__pg;
-  return { frames: G.frames, soldierFrames: G.soldierFrames, corpseFrames: G.corpseFrames, over: G.over, episodes: G.episodes, corpseOver: G.corpseOver, corpseEpisodes: G.corpseEpisodes, shots: G.shots, corpseShots: G.corpseShots, spectator: G.spectator, clips: G.clip ? [...G.clips, G.clip] : G.clips };
+  return { frames: G.frames, soldierFrames: G.soldierFrames, corpseFrames: G.corpseFrames, over: G.over, episodes: G.episodes, corpseOver: G.corpseOver, corpseEpisodes: G.corpseEpisodes, shots: G.shots, corpseShots: G.corpseShots, nanShots: G.nanShots, nanUpper: G.nanUpper, nanArmsOnly: G.nanArmsOnly, spectator: G.spectator, clips: G.clip ? [...G.clips, G.clip] : G.clips };
 });
 const write = (name, data) => writeFileSync(join(OUT, name), Buffer.from(data.split(',')[1], 'base64'));
 g.shots.forEach((s, i) => s.imgs.forEach((img, k) => write(`broken-${String(i).padStart(2, '0')}-${k ? 'side' : 'front'}.jpg`, img)));
 g.spectator.forEach((s, i) => write(`spectator-${String(i).padStart(2, '0')}.jpg`, s.imgs[0]));
+g.nanShots.forEach((s, i) => s.imgs.forEach((img, k) => write(`nan-${String(i).padStart(2, '0')}-${s.upper ? 'upper' : 'arms'}-${k ? 'side' : 'front'}.jpg`, img)));
 g.corpseShots.forEach((s, i) => s.imgs.forEach((img, k) => write(`corpse-${String(i).padStart(2, '0')}-${k ? 'side' : 'front'}.jpg`, img)));
 const { execFileSync } = await import('node:child_process');
 g.clips.forEach((c, i) => {
@@ -263,9 +274,10 @@ g.clips.forEach((c, i) => {
   }
 });
 const per = (over, n) => Object.fromEntries(Object.entries(over).map(([k, c]) => [k, +((1000 * c) / Math.max(1, n)).toFixed(2)]));
-const summary = { url, frames: g.frames, soldierFrames: g.soldierFrames, corpseFrames: g.corpseFrames, over: g.over, episodes: g.episodes, perThousand: per(g.over, g.soldierFrames), corpseEpisodes: g.corpseEpisodes, corpsePerThousand: per(g.corpseOver, g.corpseFrames), shots: g.shots.map(({ imgs, ...s }, i) => ({ i, ...s })), corpseShots: g.corpseShots.map(({ imgs, ...s }, i) => ({ i, ...s })), clips: g.clips.map((c, i) => ({ i, id: c.id, why: c.why, frames: c.frames.length })) };
+const seconds = SECONDS;
+const summary = { url, frames: g.frames, fps: +(g.frames / seconds).toFixed(1), soldierFrames: g.soldierFrames, nanUpper: g.nanUpper, nanArmsOnly: g.nanArmsOnly, corpseFrames: g.corpseFrames, over: g.over, episodes: g.episodes, perThousand: per(g.over, g.soldierFrames), corpseEpisodes: g.corpseEpisodes, corpsePerThousand: per(g.corpseOver, g.corpseFrames), shots: g.shots.map(({ imgs, ...s }, i) => ({ i, ...s })), corpseShots: g.corpseShots.map(({ imgs, ...s }, i) => ({ i, ...s })), clips: g.clips.map((c, i) => ({ i, id: c.id, why: c.why, frames: c.frames.length })) };
 writeFileSync(join(OUT, 'summary.json'), JSON.stringify(summary, null, 1));
-console.log(JSON.stringify({ frames: summary.frames, soldierFrames: summary.soldierFrames, corpseFrames: summary.corpseFrames, perThousand: summary.perThousand, episodes: summary.episodes, corpsePerThousand: summary.corpsePerThousand, corpseEpisodes: summary.corpseEpisodes }));
+console.log(JSON.stringify({ frames: summary.frames, fps: summary.fps, soldierFrames: summary.soldierFrames, nanUpper: summary.nanUpper, nanArmsOnly: summary.nanArmsOnly, corpseFrames: summary.corpseFrames, perThousand: summary.perThousand, episodes: summary.episodes, corpsePerThousand: summary.corpsePerThousand, corpseEpisodes: summary.corpseEpisodes }));
 for (const s of summary.corpseShots) console.log(`  corpse ${s.i}: ${s.bad.join(', ')}`);
 for (const c of summary.clips) console.log(`  clip ${c.i}: p${c.id} ${c.why} (${c.frames} frames)`);
 for (const s of summary.shots) console.log(`  shot ${s.i}: p${s.id} ${s.bad.join(', ')} flags ${s.flags}`);
