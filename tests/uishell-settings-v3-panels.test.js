@@ -309,6 +309,25 @@ test('settings: the gamepad row shows only while a pad is present; sub-rows only
   panel.dispose();
 });
 
+test('settings: the keyboard reaches the custom colour after the presets; a pad stops at the last preset', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  for (const device of ['kbm', 'gamepad']) {
+    const { ctx, values } = makeCtx({ values: { crosshairColor: 'red' }, input: { getDevice: () => device } });
+    const panel = createSettingsPanel(ctx, shell);
+    panel.show();
+    panel.openCategory('crosshair');
+    panel.el.querySelector('[data-key="crosshairColor"]').focus();
+    key('ArrowRight');
+    const onCustom = panel.el.querySelector('[data-key="crosshairColor"]').querySelector('.is-custom').classList.contains('is-cur');
+    assert.equal(onCustom, device === 'kbm', `${device}: Right from the last preset`);
+    assert.equal(values.crosshairColor, 'red', 'standing on it sets nothing');
+    key('ArrowLeft');
+    assert.equal(panel.el.querySelector('[data-key="crosshairColor"]').querySelector('.is-custom').classList.contains('is-cur'), false);
+    panel.hide();
+    panel.dispose();
+  }
+});
+
 // ------------------------------------------------------------------- Controls ---
 async function bindingRows(over = {}) {
   const { ACTIONS, DEFAULT_BINDINGS } = await import('../client/src/core/bindings.js');

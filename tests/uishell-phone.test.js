@@ -60,7 +60,9 @@ test('phone: Settings and Controls (v3) are one column, a row folds its control 
   const narrow = g.slice(g.indexOf('@media (max-width: 560px)'));
   assert.match(narrow, /\.sh-gentle\s*\{[^}]*width:\s*calc\(100% - 32 \* var\(--u\)\)/);
   assert.match(narrow, /\.sh-gentle__line\s*\{[^}]*flex-wrap:\s*wrap/);
-  assert.match(narrow, /\.sh-gentle__label\s*\{[^}]*flex:\s*1 0 100%/);
+  // A control too wide for the line folds under its label and stays on the right.
+  assert.match(narrow, /\.sh-gentle__label\s*\{[^}]*min-width:\s*auto/);
+  assert.match(narrow, /\.sh-gentle__ctl\s*\{[^}]*margin-left:\s*auto/);
   const m = media(css('panels.css'), 700);
   assert.match(m, /\.bl-btn \.bl-kbd\s*\{[^}]*display:\s*none/);
 });

@@ -233,6 +233,58 @@ export function createWindow() {
 }
 
 /**
+ * The selected line (`is-on`: its explanation line, a Controls row's open slots) follows the focus,
+ * at once for keys and the pad. Under a pointer it changes only once the press is over (after its
+ * click): a row that grew or shrank between mousedown and mouseup would move what was pressed, and
+ * the browser would drop the click.
+ * @param {HTMLElement} root the lines' container
+ * @param {(now: HTMLElement|null, before: HTMLElement|null) => void} [onChange] after the classes moved
+ */
+export function createSelection(root, onChange = () => {}) {
+  let current = null;
+  let shown = null;
+  let pressing = false;
+  const show = () => {
+    if (shown === current) return;
+    const before = shown;
+    before?.classList.remove('is-on');
+    shown = current;
+    shown?.classList.add('is-on');
+    onChange(shown, before);
+  };
+  const onDown = () => {
+    pressing = true;
+  };
+  const onUp = () => {
+    if (!pressing) return;
+    pressing = false;
+    setTimeout(show, 0);
+  };
+  root.addEventListener('pointerdown', onDown, true);
+  const win = typeof window !== 'undefined' ? window : null;
+  win?.addEventListener('pointerup', onUp, true);
+  win?.addEventListener('pointercancel', onUp, true);
+  root.addEventListener('focusin', (e) => {
+    const line = e.target instanceof Element ? e.target.closest(`[${LINE}]`) : null;
+    if (!line || !root.contains(line)) return;
+    current = line;
+    if (!pressing) show();
+  });
+  root.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget instanceof Element ? e.relatedTarget : null;
+    if (to && root.contains(to)) return;
+    current = null;
+    if (!pressing) show();
+  });
+  return {
+    dispose() {
+      win?.removeEventListener('pointerup', onUp, true);
+      win?.removeEventListener('pointercancel', onUp, true);
+    },
+  };
+}
+
+/**
  * A level that scrolls itself on a short screen keeps the focused line in view (focus is moved
  * without scrolling, and scrollIntoView could move the page layers too).
  * @param {HTMLElement} box a .sh-gentle__level--scroll

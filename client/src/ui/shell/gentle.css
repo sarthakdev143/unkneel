@@ -394,7 +394,8 @@
 .sh-gentle__why .is-warn {
   color: var(--g-accent);
 }
-.sh-gentle__row:focus .sh-gentle__why,
+/* The selected line's explanation: is-on (gentle.js createSelection), which a pointer moves only once
+   its press is over, so nothing shifts under it between mousedown and click. */
 .sh-gentle__row.is-on .sh-gentle__why {
   display: block;
 }
@@ -463,10 +464,10 @@
   top: calc(36 * var(--u));
   margin: 0;
 }
-.sh-gentle__more:focus .sh-gentle__why {
+.sh-gentle__more.is-on .sh-gentle__why {
   display: block;
 }
-.sh-gentle__more.has-why:focus {
+.sh-gentle__more.has-why.is-on {
   margin-bottom: calc(22 * var(--u));
 }
 .sh-gentle__chev {
@@ -667,6 +668,11 @@
 }
 .sh-gentle__sw > i.is-custom.is-pick {
   opacity: 1;
+}
+/* The custom swatch the arrows stand on (Enter opens the colour picker). */
+.sh-gentle__sw > i.is-cur {
+  opacity: 1;
+  box-shadow: 0 0 0 1px #0b0c0d, 0 0 0 2px var(--g-accent);
 }
 /* The colour picker the custom swatch opens: a real input, out of sight and out of the Tab order. */
 .sh-gentle__picker {
@@ -1061,6 +1067,7 @@
 }
 .sh-gentle__hudname,
 .sh-gentle__hudcap {
+  white-space: nowrap;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -1159,11 +1166,15 @@
     row-gap: calc(4 * var(--u));
     padding: calc(8 * var(--u)) 0;
   }
+  /* A label and its control share the line while they fit; a wide control (a slider, the tiles)
+     folds under its label, still on the right. */
   .sh-gentle__label {
-    flex: 1 0 100%;
+    flex: 1 1 auto;
+    min-width: auto;
+    overflow: visible;
   }
   .sh-gentle__ctl {
-    flex: 1 1 auto;
+    margin-left: auto;
     justify-content: flex-end;
   }
   .sh-gentle__why {

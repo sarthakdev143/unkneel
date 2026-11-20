@@ -14,7 +14,7 @@
 import { EV } from '../../../../shared/events.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
-import { createGentlePage, menuItem, stepLine, linesOf, createWindow, LINE, synthetic, padPresent, watchPads, keepInView } from './gentle.js';
+import { createGentlePage, menuItem, stepLine, linesOf, createWindow, createSelection, LINE, synthetic, padPresent, watchPads, keepInView } from './gentle.js';
 import { CONTROL_TABS, controlRows, capsOf, conflictTabs, summaryRows, HOLD_ROWS, stepValue, cycleValue, rowNote, formatValue } from './settingsModel.js';
 
 const HINT_REBIND = 'Select a key to change it, or + to add a second key.';
@@ -436,24 +436,29 @@ export function createControlsPanel(ctx, shell) {
     window.removeEventListener('contextmenu', onContext, true);
   }
 
-  // The selected row shows its open slots and its line; the one before goes quiet again.
+  // The selected row (the focus) is known at once; it shows its open slots and its line when
+  // createSelection says so: at once for keys and the pad, after the press for a pointer (adding a
+  // + slot would move the key under it before its click).
   win.list.addEventListener('focusin', (e) => {
     const view = e.target instanceof Element ? e.target.closest(`[${LINE}]`)?.__view : null;
     if (!view || view === selected) return;
-    const before = selected;
     selected = view;
     view.cur = view.pointerCap >= 0 ? view.pointerCap : 0;
     if (message && message.row !== view.row.id) message = null;
-    if (before && views[before.row.id] === before) paintRow(before);
-    paintRow(view);
   });
-
   win.list.addEventListener('focusout', (e) => {
     const to = e.relatedTarget instanceof Element ? e.relatedTarget : null;
     if (to && win.list.contains(to)) return;
-    const before = selected;
     selected = null;
-    if (before && views[before.row.id] === before) paintRow(before);
+  });
+  const selection = createSelection(win.list, (now, before) => {
+    for (const line of [before, now]) {
+      const view = line?.__view;
+      if (view && views[view.row.id] === view) {
+        view.pointerCap = -1;
+        paintRow(view);
+      }
+    }
   });
 
   // ------------------------------------------------------- hold or toggle ---
@@ -492,6 +497,7 @@ export function createControlsPanel(ctx, shell) {
     return view;
   });
   const holdList = h('div', null, holdViews.map((v) => v.el));
+  const holdSelection = createSelection(holdList);
   const holdLevel = h('div.sh-gentle__level--scroll', { data: { level: 'hold' } }, [holdList]);
   keepInView(holdLevel);
 
@@ -621,6 +627,8 @@ export function createControlsPanel(ctx, shell) {
       clearTimeout(statusTimer);
       off();
       win.dispose();
+      selection.dispose();
+      holdSelection.dispose();
       page.ground.dispose();
       offPads();
     },

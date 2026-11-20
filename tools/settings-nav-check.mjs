@@ -238,6 +238,54 @@ check('Esc returns to the summary on Customise keys', (await active()) === 'cust
 await press('Escape');
 check('Esc on the summary closes Controls', (await panel()) === null, String(await panel()));
 
+// -------------------------------------------------------------- pointer ---
+// A press moves the selection only once it is over, so a row that grows never moves what was pressed.
+await page.mouse.move(1200, 700);
+await open('settings');
+await page.locator('.sh-gentle__item[data-id="graphics"]').click();
+await sleep(250);
+check('MOUSE: a click opens Graphics', (await active()) === 'quality', await active());
+await page.locator('[data-key="quality"] .sh-gentle__opt', { hasText: 'Ultra' }).click();
+check('MOUSE: a click on an option word picks it', (await setting('quality')) === 'ultra', await setting('quality'));
+await page.locator('[data-key="quality"] .sh-gentle__opt', { hasText: 'Auto' }).click();
+await page.locator('[data-more="graphics"]').click();
+const track = await page.locator('[data-key="fov"] .sh-gentle__sl').boundingBox();
+await page.mouse.move(track.x + 2, track.y + track.height / 2);
+await page.mouse.down();
+await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2, { steps: 4 });
+await page.mouse.move(track.x + track.width + 30, track.y + track.height / 2, { steps: 4 });
+await page.mouse.up();
+check('MOUSE: dragging the slider sets the value, to its end', (await setting('fov')) === 110, String(await setting('fov')));
+await press('Escape');
+await page.locator('.sh-gentle__item[data-id="crosshair"]').click();
+await sleep(250);
+await page.locator('[data-key="crosshairStyle"] .sh-gentle__tile[data-style="plus"]').click();
+check('MOUSE: a style tile picks its style', (await setting('crosshairStyle')) === 'plus');
+await page.locator('[data-key="crosshairStyle"] .sh-gentle__tile--door').click();
+await page.locator('[data-key="crosshairStyle"] .sh-gentle__tile[data-style="x"]').click();
+check('MOUSE: "+4" opens the other four in place; one is picked', (await setting('crosshairStyle')) === 'x');
+await page.locator('[data-key="crosshairColor"] i[data-color="cyan"]').click();
+check('MOUSE: a swatch picks its colour (on a row that was not selected)', (await setting('crosshairColor')) === 'cyan', await setting('crosshairColor'));
+// The keyboard reaches the custom colour: Right from the last preset stands on it; the pad stops before it.
+await page.locator('[data-key="crosshairColor"] i[data-color="red"]').click();
+await press('ArrowRight');
+check('Right from the last preset stands on the custom colour (Enter opens the picker)', await page.evaluate(() => document.querySelector('[data-key="crosshairColor"] .is-custom').classList.contains('is-cur')));
+await press('ArrowLeft');
+check('Left from it returns to the last preset', (await setting('crosshairColor')) === 'red');
+await press('Escape');
+await press('Escape');
+await open('controls');
+await page.locator('.sh-gentle__item[data-id="custom"]').click();
+await sleep(250);
+await page.locator('.sh-gentle__tab[data-tab="weapons"]').click();
+check('MOUSE: a tab shows its category', await page.evaluate(() => document.querySelector('.sh-gentle__tab.is-pick')?.dataset.tab === 'weapons'));
+await page.locator('[data-row="swap"] .sh-gentle__key').first().click();
+check('MOUSE: one click on a key of a row that was not selected waits for a key', await page.evaluate(() => !!document.querySelector('[data-row="swap"] .sh-gentle__key--listen')));
+await press('KeyB');
+check('MOUSE: …and the next key binds it', JSON.stringify(await page.evaluate(() => window.__bl.ctx.settings.get('bindings').swap)) === '["KeyB"]');
+await press('Escape');
+await press('Escape');
+
 // --------------------------------------------------------------- touch ---
 const touchFoot = await page.evaluate(() => {
   document.documentElement.dataset.input = 'touch';
@@ -253,6 +301,31 @@ await sleep(300);
 await page.evaluate(() => document.querySelector('.sh-modal--settings .sh-gentle__foot').click());
 await sleep(300);
 check('Tapping Back closes the page', (await panel()) === null, String(await panel()));
+
+// A finger: taps on a touch screen.
+{
+  const ctxTouch = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: false });
+  const tp = await ctxTouch.newPage();
+  tp.on('pageerror', (e) => errors.push(e.message));
+  await tp.goto(`${base}/?mute=1&touch=1`);
+  await tp.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+  await sleep(1200);
+  await tp.evaluate(() => window.__bl.exec('shell.panel', 'settings'));
+  await sleep(400);
+  const tap = async (sel, text) => {
+    const loc = text ? tp.locator(sel, { hasText: text }) : tp.locator(sel);
+    const b = await loc.first().boundingBox();
+    await tp.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await sleep(250);
+  };
+  await tap('.sh-gentle__item[data-id="graphics"]');
+  await tap('[data-key="quality"] .sh-gentle__opt', 'Low');
+  check('TOUCH: a tap opens a category and a tap picks an option', (await tp.evaluate(() => window.__bl.ctx.settings.get('quality'))) === 'low');
+  await tap('.sh-modal--settings .sh-gentle__foot');
+  await tap('.sh-modal--settings .sh-gentle__foot');
+  check('TOUCH: Back taps out level by level', (await tp.evaluate(() => window.__bl.ctx.shell.getPanel())) === null);
+  await ctxTouch.close();
+}
 
 // ------------------------------------------------------------- a match ---
 await page.goto(`${base}/?mute=1&offline=1&map=drydock&dummies=2&quality=low`);

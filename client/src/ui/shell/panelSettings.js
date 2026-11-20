@@ -15,7 +15,7 @@ import { hudSizeScale } from '../../../../shared/hudSize.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
-import { createGentlePage, menuItem, stepLine, linesOf, createWindow, LINE, padPresent, watchPads, keepInView } from './gentle.js';
+import { createGentlePage, menuItem, stepLine, linesOf, createWindow, createSelection, LINE, padPresent, watchPads, keepInView } from './gentle.js';
 import {
   SETTINGS_CATEGORIES, SETTING_ROWS, visibleRows, stepValue, cycleValue, rowNote, moreNote,
   STYLE_ORDER, STYLES_SHOWN, STYLE_NAMES, COLOR_PRESETS, SOUND_CHECK, sliderFraction, formatValue,
@@ -124,6 +124,7 @@ export function createSettingsPanel(ctx, shell) {
   /** The open category's views, built once per category. */
   const cats = {};
   const win = createWindow();
+  const selection = createSelection(win.list);
   const picker = h('input.sh-gentle__picker', { type: 'color', tabindex: -1, 'aria-hidden': 'true' });
   let pickerKey = '';
   picker.addEventListener('input', () => pickerKey && set(pickerKey, picker.value));
@@ -304,9 +305,18 @@ export function createSettingsPanel(ctx, shell) {
     const { el, why } = shell2(def, key, [h('span.sh-gentle__sw', null, [...sw, custom])], { sub, sound: 'toggle' });
     el.setAttribute('role', 'radiogroup');
     let shown;
+    /** Left / Right stand on the custom swatch (after the six presets): Enter then opens the dialog. */
+    let onCustom = false;
+    const isHex = (v) => typeof v === 'string' && v.startsWith('#');
+    // A pad cannot drive the browser's colour dialog, nor close it: the presets are its colours.
+    const padDrives = () => ctx.input?.getDevice?.() === 'gamepad';
+    const paintCur = () => setClass(custom, 'is-cur', onCustom && !isHex(get(key)));
+    el.addEventListener('focusin', () => {
+      onCustom = isHex(get(key));
+      paintCur();
+    });
     const openPicker = () => {
-      // A pad cannot drive the browser's colour dialog, nor close it: the presets are its colours.
-      if (ctx.input?.getDevice?.() === 'gamepad') return;
+      if (padDrives()) return;
       pickerKey = key;
       picker.value = crosshairColorHex(get(key));
       try {
@@ -328,11 +338,31 @@ export function createSettingsPanel(ctx, shell) {
         setClass(custom, 'is-pick', typeof v === 'string' && v.startsWith('#'));
         if (typeof v === 'string' && v.startsWith('#')) custom.style.background = v;
         else custom.style.background = '';
-        setText(why, rowNote(key, get));
+        if (!isHex(v) && COLOR_PRESETS.includes(v)) onCustom = false;
+        paintCur();
+        setText(why, onCustom && !isHex(v) ? 'Any colour: Enter opens the colour picker.' : rowNote(key, get));
       },
       step(dir) {
-        const next = stepValue(def, get(key), dir);
-        if (next !== get(key)) {
+        const v = get(key);
+        const last = COLOR_PRESETS[COLOR_PRESETS.length - 1];
+        // Right from the last preset stands on the custom swatch (not while a pad drives).
+        if (dir > 0 && (v === last || isHex(v)) && !onCustom && !padDrives()) {
+          onCustom = true;
+          paintCur();
+          setText(why, isHex(v) ? rowNote(key, get) : 'Any colour: Enter opens the colour picker.');
+          requestSound(el, 'hover');
+          return;
+        }
+        if (dir < 0 && (onCustom || isHex(v))) {
+          onCustom = false;
+          set(key, last);
+          paintCur();
+          requestSound(el, 'toggle');
+          return;
+        }
+        if (dir > 0 && isHex(v)) return;
+        const next = stepValue(def, v, dir);
+        if (next !== v) {
           set(key, next);
           requestSound(el, 'toggle');
         }
@@ -341,6 +371,7 @@ export function createSettingsPanel(ctx, shell) {
         const t = e.target instanceof Element ? e.target.closest('[data-color], [data-custom]') : null;
         if (t && t.dataset.custom) openPicker();
         else if (t) set(key, t.dataset.color);
+        else if (onCustom || isHex(get(key))) openPicker();
         else set(key, cycleValue(def, get(key)));
       },
     };
@@ -776,6 +807,7 @@ export function createSettingsPanel(ctx, shell) {
     dispose() {
       off();
       win.dispose();
+      selection.dispose();
       page.ground.dispose();
       offPads();
     },
