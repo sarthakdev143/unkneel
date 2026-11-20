@@ -2,7 +2,8 @@
 // the Worker it deploys, the .env it reads). The network side is exercised by hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTunnelUrl, workerSource, parseEnv, createWatchdog, pagesDeployForm } from '../tools/public-link.mjs';
+import { constants } from 'node:os';
+import { parseTunnelUrl, workerSource, parseEnv, createWatchdog, pagesDeployForm, raiseTunnelPriority } from '../tools/public-link.mjs';
 
 test('the Pages deployment is the same forwarding code as the Worker, with no static files', async () => {
   const origin = 'https://brave-otter-nine.trycloudflare.com';
@@ -60,4 +61,18 @@ test('.env lines are read with either spelling of the keys and quotes dropped', 
   assert.equal(env.CLOUDFARE_API_TOKEN, 'abc');
   assert.equal(env.CLOUDFLARE_ACCOUNT_ID, '123');
   assert.equal(Object.keys(env).length, 2);
+});
+
+test('the tunnel process gets the server priority; a refusal is said once, not at every restart', () => {
+  const calls = [];
+  const lines = [];
+  const log = { warn: (m) => lines.push(m) };
+  const ok = { setPriority: (pid, p) => calls.push([pid, p]), platform: 'win32' };
+  assert.equal(raiseTunnelPriority(4321, {}, log, ok).applied, true);
+  assert.deepEqual(calls, [[4321, constants.priority.PRIORITY_ABOVE_NORMAL]]);
+  const refuse = { setPriority: () => { throw Object.assign(new Error('x'), { code: 'ERR_SYSTEM_ERROR', info: { code: 'EPERM' } }); }, platform: 'win32' };
+  raiseTunnelPriority(1, { SERVER_PRIORITY: 'high' }, log, refuse);
+  raiseTunnelPriority(2, { SERVER_PRIORITY: 'high' }, log, refuse);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /EPERM/);
 });

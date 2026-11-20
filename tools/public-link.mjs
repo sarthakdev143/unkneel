@@ -173,6 +173,23 @@ function cloudflaredPath() {
   return 'cloudflared';
 }
 
+let tunnelPriorityWarned = false;
+
+/**
+ * Every packet of every player passes through the tunnel: cloudflared gets the game server's
+ * priority (server/priority.js). A refusal is said once, not at every tunnel restart.
+ * @param {number} pid @param {Record<string, string|undefined>} [env] @param {{warn: (m: string) => void}} [log]
+ * @param {{setPriority?: Function, platform?: string}} [deps]
+ */
+export function raiseTunnelPriority(pid, env = process.env, log = console, deps = {}) {
+  const result = applyPriority(env.SERVER_PRIORITY, { ...deps, pid });
+  if (!result.applied && !tunnelPriorityWarned) {
+    tunnelPriorityWarned = true;
+    log.warn(`[public-link] could not set the tunnel's priority to ${result.level} (${result.error}): it keeps its priority`);
+  }
+  return result;
+}
+
 async function main() {
   const port = Number(process.env.PORT || 3000);
   const name = process.env.WORKER_NAME || 'unkneel';
@@ -190,8 +207,7 @@ async function main() {
     tunnelUrl = null;
     dog.reset();
     child = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
-    // Every packet of every player passes through the tunnel: it gets the game server's priority (server/priority.js).
-    if (child.pid) applyPriority(process.env.SERVER_PRIORITY, { pid: child.pid });
+    if (child.pid) raiseTunnelPriority(child.pid);
     let deployed = false;
     const onData = (chunk) => {
       if (deployed) return;
