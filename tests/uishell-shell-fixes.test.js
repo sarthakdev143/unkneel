@@ -26,7 +26,10 @@ test('dialogs: one scroll rule, a fade only while more is below, no permanent ma
   assert.match(scroll, /scrollbar-width:\s*thin/);
   const fade = ruleBody(shell, '.sh-scroll.is-more');
   assert.match(fade, /mask-image:/);
-  assert.equal(/mask-image:/.test(ruleBody(panels, '.sh-settings__body')), false, 'settings must not fade the last row once it is scrolled into view');
+  // Settings v3 fades an edge of its rows' window only while a row is cut there (gentle.css is-clip-b).
+  const gentle = sheet('client/src/ui/shell/gentle.css');
+  assert.equal(/mask-image:/.test(ruleBody(gentle, '.sh-gentle__win')), false, 'settings must not fade the last row once it is scrolled into view');
+  assert.match(ruleBody(gentle, '.sh-gentle__win.is-clip-b'), /mask-image:/);
   assert.equal(/mask-image:/.test(ruleBody(profile, '.sh-prof__pages')), false, 'profile must not fade the last row once it is scrolled into view');
   assert.match(ruleBody(shell, '.sh-dialog--page .sh-dialog__body'), /overflow:\s*hidden/);
   assert.match(ruleBody(shell, '.sh-modal .sh-dialog'), /min-height:\s*0/);
@@ -261,33 +264,6 @@ test('join panel: NET_ERROR shows the message by the field, toasts it, and the b
     assert.equal(note.classList.contains('is-invalid'), true);
     assert.equal(joinBtn.disabled, false);
     assert.deepEqual(toasts, [['No room with that code.', 'error']]);
-    panel.dispose();
-  } finally {
-    delete globalThis.document;
-    delete globalThis.window;
-  }
-});
-
-test('controls: the empty second key is "Add a second key", and a filled key has a clear control', async () => {
-  install();
-  try {
-    const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
-    const rows = [{ action: 'jump', label: 'Jump', note: '', group: 'move', rebindable: true, codes: ['Space'], keys: ['Space'], alsoOn: [] }];
-    const ctx = {
-      events: createEventBus(),
-      input: { getBindings: () => rows, setBinding: () => [], isBindableCode: () => true, keyLabel: (c) => c, clearBinding() {}, resetBindings() {} },
-    };
-    const panel = createControlsPanel(ctx, { closePanel() {} });
-    panel.show();
-    const slots = all(panel.el, 'sh-keys__slot');
-    const empty = slots.find((s) => s.classList.contains('is-empty'));
-    assert.ok(empty, 'the second slot is the empty one');
-    assert.equal(empty.getAttribute('aria-label'), 'Add a second key');
-    assert.equal(empty.title, 'Add a second key');
-    const remove = all(panel.el, 'sh-keys__remove')[0];
-    assert.ok(remove);
-    assert.equal(remove.getAttribute('aria-label'), 'Remove Space from Jump');
-    assert.equal(remove.textContent, '×');
     panel.dispose();
   } finally {
     delete globalThis.document;

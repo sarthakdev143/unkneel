@@ -44,9 +44,10 @@ test('panelGround: a running match is behind the panels in preround and live; ev
   for (const state of ['boot', 'menu', 'lobby', 'loading', 'postmatch', 'disconnected', '', undefined, null]) assert.equal(panelGround(state), 'plate', String(state));
 });
 
-test('panelBackdrop: the pause stands on the match itself (no shell scrim, no engine blur); every other panel keeps both', () => {
+test('panelBackdrop: the pause, Settings and Controls stand on the match itself (no shell scrim, no engine blur); every other panel keeps both', () => {
   assert.deepEqual(panelBackdrop('pause'), { scrim: false, blur: false }, 'the approved pause: the match fully visible under its own light veil');
-  for (const name of ['settings', 'controls', 'loadout', 'join', 'profile', 'signin']) assert.deepEqual(panelBackdrop(name), { scrim: true, blur: true }, name);
+  for (const name of ['settings', 'controls']) assert.deepEqual(panelBackdrop(name), { scrim: false, blur: false }, `${name}: v3, under its own veil`);
+  for (const name of ['loadout', 'join', 'profile', 'signin']) assert.deepEqual(panelBackdrop(name), { scrim: true, blur: true }, name);
   for (const none of [null, undefined, '']) assert.deepEqual(panelBackdrop(none), { scrim: false, blur: false }, String(none));
   // The shell asks it for both: the scrim on every panel change, the blur with the post-match and disconnected screens.
   const src = readFileSync(new URL('../client/src/ui/shell/index.js', import.meta.url), 'utf8');

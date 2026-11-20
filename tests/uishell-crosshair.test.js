@@ -54,16 +54,16 @@ function walk(node, match, out = []) {
 }
 const byClass = (root, name) => walk(root, (n) => n.classList.contains(name));
 
-test("the settings preview builds the HUD's .bl-xhair figure and follows the values", () => {
+test("the settings preview builds the HUD's .bl-xhair figure once (it stands at the centre of the screen) and follows the values", () => {
   const saved = globalThis.document;
   globalThis.document = createFakeDom().document;
   try {
     const preview = createCrosshairPreview();
     assert.ok(preview.el.classList.contains('sh-xhair'));
-    assert.equal(byClass(preview.el, 'sh-xhair__plate--light').length, 1);
-    assert.equal(byClass(preview.el, 'sh-xhair__plate--dark').length, 1);
+    // v3: no bright and dark plates; one figure, drawn over the scene where the match draws it.
+    assert.equal(byClass(preview.el, 'sh-xhair__plate').length, 0);
     const figures = byClass(preview.el, 'bl-xhair');
-    assert.equal(figures.length, 2);
+    assert.equal(figures.length, 1);
     for (const fig of figures) {
       assert.equal(walk(fig, (n) => n.tagName === 'I' && n.parentElement.classList.contains('bl-xhair__arm')).length, 4);
       assert.equal(byClass(fig, 'bl-xhair__dot').length, 1);

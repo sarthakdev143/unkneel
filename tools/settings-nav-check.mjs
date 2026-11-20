@@ -1,0 +1,274 @@
+// Settings and Controls v3: keyboard and gamepad parity in a real browser (CONTRACT 9.12).
+//   node tools/settings-nav-check.mjs http://localhost:3141 [--headed]
+// Needs a running build (PORT=31xx npm run play). Real keys go through Playwright; the pad is driven
+// the way core/input.js does it: the d-pad and B are synthetic keydowns dispatched on the focused
+// element (dispatchMenuKey), A is a click() on the focused button. Prints PASS / FAIL lines and exits
+// non-zero on a failure. It changes settings and keys in its own browser profile only.
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright-core');
+const base = process.argv[2] || 'http://localhost:3141';
+const headed = process.argv.includes('--headed');
+const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+
+const browser = await chromium.launch({ executablePath: CHROME, headless: !headed, args: ['--use-angle=d3d11', '--enable-gpu'] });
+const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+const results = [];
+const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const press = async (k) => {
+  await page.keyboard.press(k);
+  await sleep(90);
+};
+/** A d-pad press or B, as core/input dispatchMenuKey sends it. */
+const pad = async (key) => {
+  await page.evaluate((k) => (document.activeElement || window).dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true, cancelable: true })), key);
+  await sleep(90);
+};
+/** Pad A: core/input clicks the focused button. */
+const padA = async () => {
+  await page.evaluate(() => document.activeElement?.matches?.('button') && document.activeElement.click());
+  await sleep(120);
+};
+/** What has the focus: a line's key, row, id or class. */
+const active = () =>
+  page.evaluate(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body) return 'none';
+    return a.dataset?.key || a.dataset?.row || a.dataset?.id || (a.dataset?.more ? 'more' : '') || a.getAttribute('aria-label') || a.className;
+  });
+const setting = (k) => page.evaluate((key) => window.__bl.ctx.settings.get(key), k);
+const panel = () => page.evaluate(() => window.__bl.ctx.shell.getPanel());
+const head = () => page.evaluate(() => [...document.querySelectorAll('.sh-panels .sh-gentle__kicker, .sh-panels .sh-gentle__title')].map((n) => n.textContent).join(' / '));
+const open = async (name) => {
+  await page.evaluate((n) => window.__bl.exec('shell.panel', n), name);
+  await sleep(400);
+};
+/** The focused line stands wholly inside the rows' window. */
+const inView = () =>
+  page.evaluate(() => {
+    const a = document.activeElement;
+    const win = a?.closest('.sh-gentle__win');
+    if (!win) return true;
+    const r = a.getBoundingClientRect();
+    const w = win.getBoundingClientRect();
+    return r.top >= w.top - 1 && r.bottom <= w.bottom + 1;
+  });
+
+await page.goto(`${base}/?mute=1`);
+await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+await sleep(1500);
+
+// ------------------------------------------------------------- Settings ---
+await open('settings');
+check('Settings opens on its six categories, Graphics first', (await active()) === 'graphics', await active());
+check('The head says the game, then Settings', /^unkneel \/ settings$/i.test(await head()), await head());
+await press('ArrowDown');
+await press('ArrowDown');
+check('Down walks the categories', (await active()) === 'mouse', await active());
+await press('ArrowUp');
+check('Up walks back', (await active()) === 'sound', await active());
+await press('ArrowUp');
+await press('ArrowUp');
+check('Up stops at the first line', (await active()) === 'graphics', await active());
+await press('Tab');
+check('Tab follows the screen', (await active()) === 'sound', await active());
+await press('Shift+Tab');
+await press('Enter');
+check('Enter opens Graphics on its essential, Quality', (await active()) === 'quality', await active());
+check('The head says Settings, then the category', /Settings \/ Graphics/i.test(await head()), await head());
+const q0 = await setting('quality');
+await press('ArrowRight');
+const q1 = await setting('quality');
+check('Right steps the value (Quality)', q0 === 'auto' && q1 === 'low', `${q0} -> ${q1}`);
+await press('ArrowLeft');
+check('Left steps it back', (await setting('quality')) === 'auto');
+check('Only the selected row explains itself', await page.evaluate(() => [...document.querySelectorAll('.sh-gentle__row .sh-gentle__why')].filter((w) => getComputedStyle(w).display !== 'none').length === 1));
+const fovHidden = await page.evaluate(() => document.querySelector('[data-key="fov"]')?.hidden !== false);
+check('Field of view waits behind More options', fovHidden);
+await press('ArrowDown');
+check('Down reaches More options', (await active()) === 'more', await active());
+await press('Enter');
+check('Enter opens More options in place; the focus stays on it', (await active()) === 'more' && /Fewer options/i.test(await page.evaluate(() => document.activeElement.textContent)));
+await press('ArrowDown');
+check('Down reaches the row it showed', (await active()) === 'fov', await active());
+const fov0 = await setting('fov');
+await press('ArrowRight');
+check('Right moves a slider one step', (await setting('fov')) === fov0 + 1, `${fov0} -> ${await setting('fov')}`);
+await press('Escape');
+check('Esc steps back to the categories, on the one it came from', (await active()) === 'graphics' && (await panel()) === 'settings', await active());
+
+// The pad: d-pad, A, B.
+await pad('ArrowDown');
+await pad('ArrowDown');
+await pad('ArrowDown');
+check('PAD: d-pad Down walks to Crosshair', (await active()) === 'crosshair', await active());
+await padA();
+check('PAD: A opens Crosshair on Style', (await active()) === 'crosshairStyle', await active());
+check('Crosshair: the preview stands at the centre of the screen', await page.evaluate(() => {
+  const xp = document.querySelector('.sh-modal--settings .sh-gentle__xp');
+  if (!xp || xp.hidden) return false;
+  const r = xp.getBoundingClientRect();
+  return Math.abs(r.left - innerWidth / 2) < 2 && Math.abs(r.top - innerHeight / 2) < 2;
+}));
+await pad('ArrowRight');
+check('PAD: d-pad Right steps the style', (await setting('crosshairStyle')) === 'dot', await setting('crosshairStyle'));
+await pad('ArrowLeft');
+await pad('ArrowDown');
+check('PAD: d-pad Down reaches Colour', (await active()) === 'crosshairColor', await active());
+await pad('ArrowRight');
+check('PAD: d-pad Right picks the next colour', (await setting('crosshairColor')) === 'green', await setting('crosshairColor'));
+await pad('ArrowLeft');
+await pad('ArrowDown');
+await padA();
+check('PAD: A opens More options', /Fewer options/i.test(await page.evaluate(() => document.activeElement.textContent)));
+// Walk to the last row: every line on the way stays in the window.
+let allInView = true;
+let last = '';
+for (let i = 0; i < 16; i += 1) {
+  await pad('ArrowDown');
+  allInView = allInView && (await inView());
+  last = await active();
+}
+check('PAD: the last row of More options is reachable and in view', last === 'crosshairCode' && allInView, `${last}, in view ${allInView}`);
+await pad('ArrowRight');
+await padA();
+await sleep(300);
+const field = await page.evaluate(() => document.activeElement?.tagName === 'INPUT' && document.activeElement.getAttribute('aria-label'));
+check('Paste with no clipboard opens one field for the code, focused', field === 'Paste a crosshair code', String(field));
+await page.keyboard.type('nonsense');
+await pad('ArrowUp');
+check('PAD: d-pad Up leaves the field (no trap)', (await active()) === 'crosshairCode', await active());
+await padA();
+await sleep(300);
+await pad('Escape');
+check('PAD: B leaves the field to its row', (await active()) === 'crosshairCode', await active());
+await press('Enter');
+await sleep(300);
+await page.keyboard.type('BL1-0w8131e01i1w');
+await press('Enter');
+await sleep(200);
+check('Enter in the field applies a code and returns to the row', (await active()) === 'crosshairCode', await active());
+// Off / On by Enter (pad A): Dynamic gap.
+for (let i = 0; i < 9 && (await active()) !== 'crosshairDynamic'; i += 1) await pad('ArrowUp');
+const dyn = await setting('crosshairDynamic');
+await padA();
+check('PAD: A flips Off / On', (await setting('crosshairDynamic')) === !dyn);
+await padA();
+await pad('Escape');
+check('PAD: B steps back one level', (await active()) === 'crosshair' && (await panel()) === 'settings', await active());
+await pad('Escape');
+check('PAD: B on the categories closes Settings', (await panel()) === null, String(await panel()));
+
+// Device rows: a gamepad appears.
+await page.evaluate(() => window.dispatchEvent(new Event('gamepadconnected')));
+await open('settings');
+await press('ArrowDown');
+await press('ArrowDown');
+await press('Enter');
+await press('ArrowDown');
+await press('Enter');
+const rowsShown = await page.evaluate(() => [...document.querySelectorAll('.sh-gentle__win [data-key]')].filter((r) => !r.hidden).map((r) => r.dataset.key));
+check('Mouse & Aim: the gamepad row shows once a pad is present; touch rows do not without touch', rowsShown.includes('gamepadSensitivity') && !rowsShown.includes('touchSensitivity'), rowsShown.join(','));
+await press('Escape');
+await press('Escape');
+
+// ------------------------------------------------------------- Controls ---
+await open('controls');
+check('Controls opens on its summary, Customise keys selected', (await active()) === 'custom', await active());
+check('A pad present: its buttons join the summary', await page.evaluate(() => document.querySelectorAll('.sh-modal--controls .sh-gentle__pad').length === 8));
+await press('ArrowDown');
+check('Down reaches Hold or toggle', (await active()) === 'hold', await active());
+await press('Enter');
+check('Hold or toggle opens on Aim', (await active()) === 'adsToggle', await active());
+await press('ArrowRight');
+check('Right picks Toggle', (await setting('adsToggle')) === true);
+await press('ArrowLeft');
+await press('Escape');
+check('Esc returns to Hold or toggle on the summary', (await active()) === 'hold', await active());
+await press('ArrowUp');
+await press('Enter');
+check('Customise keys opens on Move', (await active()) === 'move', await active());
+await press('ArrowUp');
+check('Up from the first row reaches the category line', (await active()) === 'Control categories', await active());
+await press('ArrowRight');
+check('Right on it shows Combat', await page.evaluate(() => document.querySelector('.sh-gentle__tab.is-pick')?.dataset.tab === 'combat'));
+await press('ArrowDown');
+await press('ArrowDown');
+await press('ArrowDown');
+check('Down walks to Reload', (await active()) === 'reload', await active());
+// Reload's second key: Right to "+", Enter, then X (which Switch weapon has).
+await press('ArrowRight');
+await press('Enter');
+check('Enter waits for a key: "Press a key…" on the row', await page.evaluate(() => !!document.querySelector('.sh-gentle__key--listen')));
+await press('KeyX');
+await sleep(150);
+const reload = await page.evaluate(() => window.__bl.ctx.settings.get('bindings').reload);
+check('The key is bound to the second slot', JSON.stringify(reload) === '["KeyR","KeyX"]', JSON.stringify(reload));
+check('Focus stays on the row after a rebind', (await active()) === 'reload', await active());
+check('A key that does two things: one line under the row, the key in brass', await page.evaluate(() => /now also triggers Switch weapon/.test(document.activeElement.querySelector('.sh-gentle__why')?.textContent || '') && !!document.activeElement.querySelector('.sh-gentle__key--warn')));
+check('…and a dot on both categories', await page.evaluate(() => ['combat', 'weapons'].every((t) => !document.querySelector(`.sh-gentle__tab[data-tab="${t}"] > i`).hidden)));
+// Pad A on a key then B cancels; focus back on the row.
+await page.evaluate(() => document.activeElement.blur());
+await page.evaluate(() => document.querySelector('[data-row="reload"]').focus());
+await padA();
+check('PAD: A on a key waits for one', await page.evaluate(() => !!document.querySelector('.sh-gentle__key--listen')));
+await pad('Escape');
+check('PAD: B cancels the wait, focus on the row', !(await page.evaluate(() => !!document.querySelector('.sh-gentle__key--listen'))) && (await active()) === 'reload', await active());
+await padA();
+await pad('ArrowDown');
+check('PAD: the d-pad never binds a key; it cancels and moves on', (await active()) === 'melee' && JSON.stringify(await page.evaluate(() => window.__bl.ctx.settings.get('bindings').reload)) === '["KeyR","KeyX"]', await active());
+// Backspace clears the selected key.
+await press('ArrowUp');
+await press('ArrowRight');
+await press('Backspace');
+check('Backspace on a selected key clears it', JSON.stringify(await page.evaluate(() => window.__bl.ctx.settings.get('bindings').reload)) === '["KeyR"]');
+// Reset asks in the page.
+for (let i = 0; i < 8; i += 1) await press('ArrowDown');
+check('Down reaches Reset to defaults', (await active()) === 'reset', await active());
+await press('Enter');
+check('Reset asks first, in the page', /Reset all keys\?/.test(await page.evaluate(() => document.activeElement.textContent)));
+await pad('Escape');
+check('PAD: B closes the question', !/Reset all keys\?/.test(await page.evaluate(() => document.activeElement.textContent)) && (await panel()) === 'controls');
+await press('Escape');
+check('Esc returns to the summary on Customise keys', (await active()) === 'custom', await active());
+await press('Escape');
+check('Esc on the summary closes Controls', (await panel()) === null, String(await panel()));
+
+// --------------------------------------------------------------- touch ---
+const touchFoot = await page.evaluate(() => {
+  document.documentElement.dataset.input = 'touch';
+  window.__bl.exec('shell.panel', 'settings');
+  const foot = document.querySelector('.sh-modal--settings .sh-gentle__foot');
+  const b = foot.querySelector('b');
+  const out = foot.getBoundingClientRect().height > 0 && getComputedStyle(b).display === 'none';
+  delete document.documentElement.dataset.input;
+  return out;
+});
+check('Touch: Back stays a button you can tap, without the Esc key cap', touchFoot);
+await sleep(300);
+await page.evaluate(() => document.querySelector('.sh-modal--settings .sh-gentle__foot').click());
+await sleep(300);
+check('Tapping Back closes the page', (await panel()) === null, String(await panel()));
+
+// ------------------------------------------------------------- a match ---
+await page.goto(`${base}/?mute=1&offline=1&map=drydock&dummies=2&quality=low`);
+await page.waitForFunction(() => ['live', 'preround'].includes(window.__bl?.ctx?.app?.getState?.()), null, { timeout: 120000 });
+await sleep(1500);
+await open('pause');
+await page.evaluate(() => [...document.querySelectorAll('.sh-pause__item')].find((b) => /settings/i.test(b.textContent)).focus());
+await padA();
+await sleep(300);
+check('In a match: Settings opens from the Pause, over the match', (await panel()) === 'settings' && (await page.evaluate(() => document.querySelector('.sh-modal--settings').dataset.ground)) === 'match');
+check('…saying the match is in progress', /Match in progress \/ Settings/i.test(await head()), await head());
+check('…with neither the shell scrim nor the engine blur', await page.evaluate(() => !document.querySelector('.sh-scrim').classList.contains('is-active')));
+await pad('Escape');
+check('PAD: B returns to the Pause', (await panel()) === 'pause', String(await panel()));
+
+check('No page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+console.log(results.join('\n'));
+await browser.close();
+process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);

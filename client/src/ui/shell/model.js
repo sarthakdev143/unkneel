@@ -17,14 +17,18 @@ export function panelGround(state) {
   return state === 'preround' || state === 'live' ? 'match' : 'plate';
 }
 
+/** The panels that stand on the scene itself, under their own light veil: the match, or the screen's flyover. */
+const ON_THE_SCENE = new Set(['pause', 'settings', 'controls']);
+
 /**
- * What an open panel puts between the player and the world (CONTRACT 9.12): the pause menu stands on
- * the match itself, under its own light veil, with neither the shell's scrim nor the engine's blur;
- * every other panel has both. @param {string|null|undefined} panel the top panel
+ * What an open panel puts between the player and the world (CONTRACT 9.12): the pause menu, Settings
+ * and Controls stand on the match itself (or on the screen's flyover), under their own light veil,
+ * with neither the shell's scrim nor the engine's blur; every other panel has both.
+ * @param {string|null|undefined} panel the top panel
  * @returns {{scrim: boolean, blur: boolean}}
  */
 export function panelBackdrop(panel) {
-  if (!panel || panel === 'pause') return { scrim: false, blur: false };
+  if (!panel || ON_THE_SCENE.has(panel)) return { scrim: false, blur: false };
   return { scrim: true, blur: true };
 }
 
@@ -481,41 +485,6 @@ export function timeLeftLabel(ms) {
   if (ms >= DAY_MS) return `${Math.floor(ms / DAY_MS)}d ${Math.floor((ms % DAY_MS) / HOUR_MS)}h`;
   if (ms >= HOUR_MS) return `${Math.floor(ms / HOUR_MS)}h ${Math.floor((ms % HOUR_MS) / MINUTE_MS)}m`;
   return `${Math.max(1, Math.floor(ms / MINUTE_MS))}m`;
-}
-
-/**
- * The one-line note under Settings > Controls that says where the touch and gamepad rows went (B7);
- * '' when nothing is hidden.
- * @param {{touch: boolean, gamepad: boolean}} seen the devices this player has (touch on, a pad seen)
- */
-export function deviceRowsNote({ touch, gamepad }) {
-  if (!touch && !gamepad) return 'Touch and gamepad options appear here once you use a touch screen or a gamepad.';
-  if (!touch) return 'Touch options appear here on a touch device.';
-  if (!gamepad) return 'Gamepad options appear here once a gamepad is connected.';
-  return '';
-}
-
-const WEAPON_ACTIONS = ['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'zoomIn', 'zoomOut', 'swap'];
-/** Peek & fire's two keys sit with Combat: they are used to fight from cover. */
-const LEAN_ACTIONS = ['leanLeft', 'leanRight'];
-export const CONTROL_CATEGORIES = Object.freeze([
-  { id: 'movement', label: 'Movement' },
-  { id: 'combat', label: 'Combat' },
-  { id: 'weapons', label: 'Weapons' },
-  { id: 'interface', label: 'Interface' },
-]);
-
-/**
- * The Controls page's categories (B12): every binding row in exactly one of Movement, Combat,
- * Weapons and Interface, in the order given. An action of a group not known here goes to
- * Interface, so no row is ever lost.
- * @template {{action: string, group?: string}} R
- * @param {R[]} rows
- * @returns {Array<{id: string, label: string, rows: R[]}>}
- */
-export function controlCategories(rows) {
-  const of = (r) => (WEAPON_ACTIONS.includes(r.action) ? 'weapons' : LEAN_ACTIONS.includes(r.action) || r.group === 'combat' ? 'combat' : r.group === 'move' ? 'movement' : 'interface');
-  return CONTROL_CATEGORIES.map((c) => ({ ...c, rows: rows.filter((r) => of(r) === c.id) }));
 }
 
 /**

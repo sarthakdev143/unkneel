@@ -102,8 +102,11 @@ test('tokens: the shell scales its four sizes with --sh-k; the HUD scales its ow
 // ------------------------------------------------------------- the sheets ---
 const SHELL_SIZES = new Set(['var(--bl-size-title)', 'var(--bl-size-item)', 'var(--bl-size-text)', 'var(--bl-size-label)', 'inherit']);
 const HUD_SIZES = new Set(['var(--bl-size-hud-l)', 'var(--bl-size-hud-m)', 'var(--bl-size-text)', 'var(--bl-size-label)', 'inherit']);
-/** Sizes outside the roles, each for a reason: none of them is text a player reads. */
+/** Sizes outside the shell's roles, each for a reason. */
 const SIZE_EXCEPTIONS = new Map([
+  // Settings > HUD draws the HUD in place at the chosen size: the HUD's own figures at the HUD's own sizes.
+  ['client/src/ui/shell/gentle.css .sh-gentle__hud-l', 'var(--bl-size-hud-l)'],
+  ['client/src/ui/shell/gentle.css .sh-gentle__hud-m', 'var(--bl-size-hud-m)'],
 ]);
 const FAMILIES = new Set(['var(--bl-font-display)', 'var(--bl-font-body)', 'inherit']);
 /** Google's own button keeps Google's face (its branding rules). */

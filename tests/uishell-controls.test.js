@@ -77,51 +77,6 @@ function find(root, cls) {
   return null;
 }
 
-test('capture: a sideways scroll (deltaY 0) binds nothing; wheel up and down bind their own direction', async () => {
-  const win = install();
-  try {
-    const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
-    const bound = [];
-    const rows = [{ action: 'jump', label: 'Jump', note: '', group: 'move', rebindable: true, codes: ['Space'], keys: ['Space'], alsoOn: [] }];
-    const ctx = {
-      events: createEventBus(),
-      input: {
-        getBindings: () => rows,
-        setBinding: (action, index, code) => (bound.push([action, index, code]), []),
-        isBindableCode: () => true,
-        keyLabel: (code) => code,
-        clearBinding() {},
-        resetBindings() {},
-      },
-    };
-    const panel = createControlsPanel(ctx, { closePanel() {} });
-    panel.show();
-    const capture = () => {
-      const slot = find(panel.el, 'sh-keys__slot');
-      assert.ok(slot, 'the jump row has a key slot');
-      slot.fire('click');
-      assert.ok(slot.classList.contains('is-capturing'), 'waiting for a key');
-      return slot;
-    };
-    const slot = capture();
-    const sideways = win.fire('wheel', { deltaX: 40, deltaY: 0 });
-    assert.deepEqual(bound, [], 'a horizontal tilt or sideways swipe is no wheel direction the game ever reads');
-    assert.ok(slot.classList.contains('is-capturing'), 'still waiting for a key');
-    assert.equal(sideways.defaultPrevented, true, 'and it does not scroll the panel meanwhile');
-    win.fire('wheel', { deltaY: -120 });
-    assert.deepEqual(bound, [['jump', 0, 'WheelUp']]);
-    capture();
-    win.fire('wheel', { deltaY: 120 });
-    assert.deepEqual(bound, [['jump', 0, 'WheelUp'], ['jump', 0, 'WheelDown']]);
-    win.fire('wheel', { deltaY: 120 });
-    assert.equal(bound.length, 2, 'the capture is over');
-    panel.dispose();
-  } finally {
-    delete globalThis.document;
-    delete globalThis.window;
-  }
-});
-
 test('tabs: a vertical strip (the pages’ category lists) also steps with Up / Down; a plain one does not', async () => {
   install();
   try {

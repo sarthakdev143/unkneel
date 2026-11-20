@@ -55,11 +55,13 @@ test('phone: the menu stacks brand, player and list, and drops the key hints', (
   assert.match(m, /\.sh-hints\s*\{[^}]*display:\s*none/);
 });
 
-test('phone: settings categories become one row of tabs; no Esc key cap on buttons', () => {
+test('phone: Settings and Controls (v3) are one column, a row folds its control under its label; no Esc key cap on buttons', () => {
+  const g = css('gentle.css');
+  const narrow = g.slice(g.indexOf('@media (max-width: 560px)'));
+  assert.match(narrow, /\.sh-gentle\s*\{[^}]*width:\s*calc\(100% - 32 \* var\(--u\)\)/);
+  assert.match(narrow, /\.sh-gentle__line\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(narrow, /\.sh-gentle__label\s*\{[^}]*flex:\s*1 0 100%/);
   const m = media(css('panels.css'), 700);
-  assert.match(m, /\.bl-tabs--vertical\s*\{[^}]*flex-direction:\s*row/);
-  assert.match(m, /\.bl-tabs--vertical \.bl-tabs__tab\[aria-selected='true'\]::after\s*\{[^}]*scaleX\(1\)/);
-  assert.match(m, /\.sh-settings__row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
   assert.match(m, /\.bl-btn \.bl-kbd\s*\{[^}]*display:\s*none/);
 });
 

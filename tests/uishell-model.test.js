@@ -414,11 +414,7 @@ test('copy: tips are real sentences that agree with the catalogue, every setting
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairHitColor', 'crosshairCode', 'scopeSurround']) {
     assert.ok(SETTING_NOTES[key] && SETTING_NOTES[key].length > 10, `setting "${key}" has no explanatory note`);
   }
-  // The HUD size sits with the other HUD options (Video), as Small / Medium / Large.
-  const panel = readFileSync(new URL('../client/src/ui/shell/panelSettings.js', import.meta.url), 'utf8');
-  const video = panel.slice(panel.indexOf('  video: ['), panel.indexOf('  audio: ['));
-  assert.ok(video.includes("{ key: 'hudSize', label: 'HUD size', type: 'choice', options: HUD_SIZES.map("), 'Small / Medium / Large, from shared/hudSize.js');
-  assert.ok(video.indexOf("key: 'hudSize'") > video.indexOf("key: 'showPing'"), 'after the HUD read-outs');
+  // Where HUD size lives (Settings > HUD, Small / Medium / Large) is pinned by tests/uishell-settings-v3.
   // CONTRACT 9.12: the quality control says what only applies at the next map load.
   assert.match(SETTING_NOTES.quality, /next map load/);
   assert.match(CALLSIGN_HELP, /2 to 16/);

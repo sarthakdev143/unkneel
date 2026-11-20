@@ -267,54 +267,8 @@ test('B5: loadout has an EQUIP button by the weapon name and one way out, DONE',
   });
 });
 
-// ------------------------------------------------------------------- B6 ---
-test('B6: the clear x shows on the hovered or focused row, and always on touch', () => {
-  const sheet = css('client/src/ui/shell/panels.css');
-  const base = rule(sheet, '.sh-keys__remove');
-  assert.match(base, /opacity:\s*0/, 'hidden until the row is hovered or focused');
-  assert.match(sheet, /\.sh-keys__row:hover[^{]*\.sh-keys__remove|\.sh-keys__cap:hover[^{]*\.sh-keys__remove/);
-  assert.match(sheet, /\.sh-keys__row:focus-within[^{]*\.sh-keys__remove/);
-  const touch = sheet.match(/@media\s*\(\s*(?:hover:\s*none|pointer:\s*coarse)[^)]*\)[^{]*\{([\s\S]*?\})\s*\}/);
-  assert.ok(touch, 'a touch media query');
-  assert.match(touch[1], /\.sh-keys__remove/);
-  assert.match(touch[1], /opacity:\s*1/);
-});
-
-// ------------------------------------------------------------------- B7 ---
-test('B7: touch rows only on a touch device, gamepad rows once a pad was seen, with a note', opts, async () => {
-  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
-  async function build({ touch, pads }) {
-    return withDom(async ({ dom }) => {
-      Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => pads, maxTouchPoints: 0 }, configurable: true });
-      const events = createEventBus();
-      const ctx = { events, settings: { get: () => 0.5 }, input: { isTouchEnabled: () => touch }, audio: null };
-      const panel = createSettingsPanel(ctx, { closePanel() {}, toast() {} });
-      panel.show();
-      const hidden = (cls) => all(panel.el, cls).map((r) => r.classList.contains('is-hidden'));
-      const result = { touch: hidden('sh-settings__row--touch'), pad: hidden('sh-settings__row--gamepad'), note: all(panel.el, 'sh-settings__devnote').map((n) => ({ hidden: n.classList.contains('is-hidden'), text: n.textContent })) };
-      panel.dispose();
-      void dom;
-      return result;
-    });
-  }
-  const desktop = await build({ touch: false, pads: [] });
-  assert.deepEqual(desktop.touch, [true, true, true], 'three touch rows, hidden');
-  assert.deepEqual(desktop.pad, [true], 'one gamepad row, hidden');
-  assert.equal(desktop.note.length, 1);
-  assert.equal(desktop.note[0].hidden, false);
-  assert.match(desktop.note[0].text, /touch/i);
-  assert.match(desktop.note[0].text, /gamepad/i);
-  const phone = await build({ touch: true, pads: [] });
-  assert.deepEqual(phone.touch, [false, false, false]);
-  assert.deepEqual(phone.pad, [true]);
-  assert.match(phone.note[0].text, /gamepad/i);
-  assert.equal(/touch/i.test(phone.note[0].text), false, 'only what is still hidden is named');
-  const padded = await build({ touch: false, pads: [{ id: 'pad', connected: true }] });
-  assert.deepEqual(padded.pad, [false]);
-  assert.deepEqual(padded.touch, [true, true, true]);
-  const both = await build({ touch: true, pads: [{ id: 'pad', connected: true }] });
-  assert.equal(both.note[0].hidden, true, 'nothing hidden, no note');
-});
+// B6, B7, B9 and B12 (the old Settings and Controls pages) are covered for v3 by
+// tests/uishell-settings-v3.test.js and tools/settings-nav-check.mjs.
 
 // ------------------------------------------------------------------- B8 ---
 test('B8: the home screen has no Esc hint', opts, async () => {
@@ -324,14 +278,6 @@ test('B8: the home screen has no Esc hint', opts, async () => {
     assert.equal(hints.some((t) => /esc/i.test(t)), false, hints.join(' | '));
     assert.ok(hints.length >= 2, 'the arrow and Enter hints stay');
   });
-});
-
-// ------------------------------------------------------------------- B9 ---
-test('B9: the ten crosshair styles sit in a 5 x 2 grid of equal cells', () => {
-  const sheet = css('client/src/ui/shell/panels.css');
-  const grid = rule(sheet, '.sh-settings__row--grid .bl-seg');
-  assert.match(grid, /grid-template-columns:\s*repeat\(\s*5\s*,\s*(?:minmax\(0,\s*1fr\)|1fr|calc\([^)]*\)[^)]*|\d+px)\s*\)/, grid);
-  assert.equal(/max-content/.test(grid), false, 'equal cells, not content-sized');
 });
 
 // ------------------------------------------------------------------ B10 ---
@@ -427,97 +373,6 @@ test('B11: a tile in the post-match list says EQUIPPED for an equipped unlock', 
   });
 });
 
-// ------------------------------------------------------------------ B12 ---
-async function realRows() {
-  const { ACTIONS, DEFAULT_BINDINGS } = await import('../client/src/core/bindings.js');
-  const rows = ACTIONS.map((a) => ({ action: a.action, label: a.label, note: a.note || '', group: a.group, rebindable: true, codes: DEFAULT_BINDINGS[a.action].slice(), keys: DEFAULT_BINDINGS[a.action].slice(), alsoOn: [] }));
-  rows.splice(4, 0, { action: 'look', label: 'Look', note: '', group: 'move', rebindable: false, codes: [], keys: ['Mouse'], alsoOn: [] });
-  rows.push({ action: 'pause', label: 'Pause', note: '', group: 'ui', rebindable: false, codes: ['Escape'], keys: ['Esc'], alsoOn: [] });
-  return rows;
-}
-
-test('B12: every action is in exactly one control category, none lost, about eight a page', opts, async () => {
-  const { controlCategories } = await import('../client/src/ui/shell/model.js');
-  const rows = await realRows();
-  const cats = controlCategories(rows);
-  assert.deepEqual(cats.map((c) => c.label), ['Movement', 'Combat', 'Weapons', 'Interface']);
-  const seen = cats.flatMap((c) => c.rows.map((r) => r.action));
-  assert.equal(seen.length, rows.length, 'no row lost or doubled');
-  assert.deepEqual([...seen].sort(), rows.map((r) => r.action).sort());
-  assert.equal(new Set(seen).size, seen.length, 'each in exactly one');
-  for (const c of cats) assert.ok(c.rows.length >= 4 && c.rows.length <= 9, `${c.label}: ${c.rows.length}`);
-  assert.ok(cats[1].rows.some((r) => r.action === 'leanLeft'), 'peek & fire sits with Combat');
-  const odd = controlCategories([{ action: 'mystery', group: 'zzz' }]);
-  assert.equal(odd[3].rows.length, 1, 'an unknown action lands in Interface, not nowhere');
-});
-
-test('B12: the controls page shows one category at a time behind a keyboard rail, marks conflicts, resets in the page', opts, async () => {
-  await withDom(async ({ dom }) => {
-    const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
-    let rows = await realRows();
-    let resets = 0;
-    const ctx = { events: createEventBus(), input: { getBindings: () => rows, setBinding: () => [], isBindableCode: () => true, keyLabel: (c) => c, clearBinding() {}, resetBindings: () => { resets++; } } };
-    const panel = createControlsPanel(ctx, { closePanel() {} });
-    panel.show();
-    const names = () => all(panel.el, 'sh-keys__name').map((n) => n.textContent);
-    assert.ok(names().includes('Jump') && !names().includes('Fire'), 'Movement first, alone');
-    assert.ok(names().length <= 9);
-    const rail = all(panel.el, 'bl-tabs')[0];
-    assert.equal(rail.children.length, 4);
-    rail.children[1].fire('click');
-    assert.ok(names().includes('Fire') && !names().includes('Jump'), 'Combat now');
-    // Arrow keys step the rail like the Settings rail.
-    rail.fire('keydown', { key: 'ArrowDown' });
-    assert.ok(names().includes('Primary weapon'), 'Weapons after Down');
-    // A duplicate key in another category is marked on the rail.
-    rows = rows.map((r) => (r.action === 'fire' ? { ...r, alsoOn: ['Reload'] } : r));
-    panel.show();
-    assert.equal(rail.children[1].classList.contains('is-conflict'), true);
-    assert.equal(rail.children[0].classList.contains('is-conflict'), false);
-    rail.children[1].fire('click');
-    assert.ok(all(panel.el, 'sh-keys__warn').length >= 1, 'and the row says so');
-    // Reset asks first, in the page.
-    const confirm = all(panel.el, 'sh-keys__confirm')[0];
-    assert.equal(confirm.classList.contains('is-hidden'), true);
-    const reset = all(panel.el, 'bl-btn--ghost').find((b) => /Reset to defaults/.test(dom.textOf(b)));
-    reset.fire('click');
-    assert.equal(resets, 0);
-    assert.equal(confirm.classList.contains('is-hidden'), false);
-    assert.match(dom.textOf(confirm), /Reset all keys\?/);
-    all(confirm, 'bl-btn--ghost')[0].fire('click');
-    assert.equal(confirm.classList.contains('is-hidden'), true);
-    assert.equal(resets, 0, 'Cancel changes nothing');
-    reset.fire('click');
-    all(confirm, 'bl-btn--primary')[0].fire('click');
-    assert.equal(resets, 1);
-    assert.match(dom.textOf(panel.el), /Pick a category/);
-    panel.dispose();
-  });
-});
-
-test('B12: Settings > Controls is classified: Mouse, Key bindings, then touch and gamepad only where present', opts, async () => {
-  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
-  async function build({ touch, pads }) {
-    return withDom(async () => {
-      Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => pads, maxTouchPoints: 0 }, configurable: true });
-      const panel = createSettingsPanel({ events: createEventBus(), settings: { get: () => 0.5 }, input: { isTouchEnabled: () => touch } }, { closePanel() {}, toast() {} });
-      panel.show();
-      const group = all(panel.el, 'sh-settings__group')[0];
-      const shown = group.children.filter((c) => !c.classList.contains('is-hidden') && !c.classList.contains('is-folded'));
-      const heads = shown.filter((c) => c.classList.contains('sh-settings__head')).map((c) => c.textContent);
-      const rowsShown = shown.filter((c) => c.classList.contains('sh-settings__row')).length;
-      panel.dispose();
-      return { heads, rowsShown };
-    });
-  }
-  const desktop = await build({ touch: false, pads: [] });
-  assert.deepEqual(desktop.heads, ['Mouse', 'Key bindings', 'Hold or toggle']);
-  assert.equal(desktop.rowsShown, 4, 'sensitivity, aim, invert and the key bindings link');
-  const both = await build({ touch: true, pads: [{ connected: true }] });
-  assert.deepEqual(both.heads, ['Mouse', 'Key bindings', 'Hold or toggle', 'Touch', 'Gamepad']);
-  assert.equal(both.rowsShown, 4 + 3 + 1);
-});
-
 // ------------------------------------------------------- review fixes ---
 test('fix: a hover over a menu item never takes the focus out of a text field', opts, async () => {
   await withDom(async ({ dom }) => {
@@ -536,24 +391,6 @@ test('fix: a hover over a menu item never takes the focus out of a text field', 
   });
 });
 
-test('fix: closing the reset confirmation returns the focus to Reset to defaults', opts, async () => {
-  await withDom(async ({ dom }) => {
-    const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
-    const rows = await realRows();
-    const panel = createControlsPanel({ events: createEventBus(), input: { getBindings: () => rows, setBinding: () => [], isBindableCode: () => true, keyLabel: (c) => c, clearBinding() {}, resetBindings() {} } }, { closePanel() {} });
-    panel.show();
-    const confirm = all(panel.el, 'sh-keys__confirm')[0];
-    const reset = all(panel.el, 'bl-btn--ghost').find((b) => /Reset to defaults/.test(dom.textOf(b)));
-    reset.fire('click');
-    all(confirm, 'bl-btn--ghost')[0].fire('click');
-    assert.equal(dom.document.activeElement, reset, 'after Cancel');
-    reset.fire('click');
-    all(confirm, 'bl-btn--primary')[0].fire('click');
-    assert.equal(dom.document.activeElement, reset, 'after Reset');
-    panel.dispose();
-  });
-});
-
 test('fix: a held unlock reads HELD, not NEW', opts, async () => {
   const { unlockTile } = await import('../client/src/ui/shell/progressKit.js');
   await withDom(async () => {
@@ -563,9 +400,7 @@ test('fix: a held unlock reads HELD, not NEW', opts, async () => {
   });
 });
 
-test('fix: at phone width the settings footer stacks and the menu chip lines sit left with the chip', () => {
-  const panels = css('client/src/ui/shell/panels.css');
-  assert.match(panels, /@media \(max-width: 700px\)[\s\S]*\.sh-settings__reset\s*\{[^}]*flex-direction:\s*column/);
+test('fix: at phone width the menu chip lines sit left with the chip', () => {
   const menu = css('client/src/ui/shell/menu.css');
   assert.match(menu, /@media \(max-width: 700px\)[\s\S]*\.sh-mid__foot\s*\{[^}]*align-items:\s*flex-start/);
 });

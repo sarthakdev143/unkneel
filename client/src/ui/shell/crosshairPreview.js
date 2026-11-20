@@ -1,6 +1,7 @@
 // The Settings preview of the crosshair: the HUD's .bl-xhair figure (structure in CONTRACT 10.3,
-// maths in shared/crosshair.js) drawn twice, on a bright and a dark plate. The shell never imports
-// HUD modules, so this builds the same elements itself from the same shared functions.
+// maths in shared/crosshair.js), drawn once where it will stand in a match: the centre of the screen,
+// over the scene (settings v3). The shell never imports HUD modules, so this builds the same elements
+// itself from the same shared functions.
 
 import {
   crosshairFigure, crosshairVars, crosshairGap, crosshairRingRadius, crosshairMarkPath,
@@ -39,11 +40,8 @@ function buildFigure() {
 
 /** @returns {{el: HTMLElement, update(values: Record<string, any>): void}} */
 export function createCrosshairPreview() {
-  const figures = [buildFigure(), buildFigure()];
-  const el = h('div.sh-xhair', { role: 'img', 'aria-label': 'Crosshair preview' }, [
-    h('div.sh-xhair__plate.sh-xhair__plate--light', null, [figures[0].el]),
-    h('div.sh-xhair__plate.sh-xhair__plate--dark', null, [figures[1].el]),
-  ]);
+  const figures = [buildFigure()];
+  const el = h('div.sh-xhair', { role: 'img', 'aria-label': 'Crosshair preview' }, [figures[0].el]);
 
   function draw(f, values) {
     const vars = crosshairVars(values);
