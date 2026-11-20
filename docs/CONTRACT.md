@@ -4161,7 +4161,7 @@ connect() ;  disconnect()                 // connect: no-op while connecting or 
 getStatus() -> 'idle' | 'connecting' | 'open' | 'closed'
 send(str: string) -> boolean              // false when not open
 poll() -> ({t, ...} | null)               // next queued decoded message; game drains this in update
-getPing() -> number                       // ms, smoothed RTT
+getPing() -> number                       // ms, the median of the last PING_SAMPLES (5) round trips
 serverNow() -> number                     // estimated server ms (0 before the first pong)
 getWelcome() -> welcome payload | null
 ```
@@ -4189,7 +4189,9 @@ only.
 - **No reconnect loop.** After a close with code `WS_CLOSE.VERSION` (4001) or `WS_CLOSE.ABUSE`
   (4008), or after `disconnect()`, `net` emits `NET_STATUS {status:'closed'}` once and stays
   closed until an explicit `connect()` (a stale tab must not hammer the server with `hello`s).
-- `getPing()` is the client's own smoothed RTT (HUD). The ping shown for other players comes
+- `getPing()` is the client's own RTT (HUD): the median of its last `PING_SAMPLES` (5) hot ping round
+  trips (`client/src/net/clockSync.js`), so one pong that came back late (a busy page or machine)
+  does not show as ping for the next ten seconds; `net.stats` keeps the smoothed `jitter`. The ping shown for other players comes
   from the server (`LobbyPlayer.ping`, `ScoreRow.ping`), which measures it itself (6.1).
 
 ### 9.3 netplay — `ctx.game`

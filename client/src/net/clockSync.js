@@ -30,10 +30,18 @@ const FAST_SLEW = 0.12;
 const TRUSTED_RTT_MS = 350;
 const UNTRUSTED_SAMPLES = 4;
 const PING_SMOOTHING = 0.2;
+/**
+ * The displayed ping is the median of this many latest round trips. A mean of 1 Hz samples showed
+ * one pong that came back late (a busy page or machine: hundreds of ms against a 1 ms localhost
+ * link) as tens of ms of "ping" for ten seconds; the jitter still shows the spread.
+ */
+export const PING_SAMPLES = 5;
 
 export function createClockSync() {
   const rtts = new Float64Array(CLOCK_WINDOW);
   const offsets = new Float64Array(CLOCK_WINDOW);
+  const recent = new Float64Array(PING_SAMPLES);
+  const sorted = new Float64Array(PING_SAMPLES);
   let count = 0;
   let total = 0;
   let head = 0;
@@ -93,7 +101,11 @@ export function createClockSync() {
       bestRtt = rtts[best];
       target = offsets[best];
       jitter = ping === 0 ? 0 : jitter + (Math.abs(rtt - ping) - jitter) * PING_SMOOTHING;
-      ping = ping === 0 ? rtt : ping + (rtt - ping) * PING_SMOOTHING;
+      recent[(total - 1) % PING_SAMPLES] = rtt;
+      const n = Math.min(total, PING_SAMPLES);
+      for (let i = 0; i < n; i++) sorted[i] = recent[i];
+      sorted.subarray(0, n).sort();
+      ping = n % 2 === 1 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
       if (!synced && bestRtt > TRUSTED_RTT_MS && total < UNTRUSTED_SAMPLES) return true;
       if (!synced || Math.abs(target - offset) > SNAP_MS) offset = target;
       synced = true;
@@ -109,7 +121,7 @@ export function createClockSync() {
     },
 
     isSynced: () => synced,
-    /** Smoothed round trip, ms. */
+    /** Round trip, ms: the median of the last PING_SAMPLES. */
     getPing: () => ping,
     /** Smoothed absolute deviation of the round trip, ms. */
     getJitter: () => jitter,
