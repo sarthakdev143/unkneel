@@ -15,7 +15,8 @@
 // Alpha starts behind the west screen, Bravo behind the east one. Each screen
 // door faces a solid baffle, so a spawn never looks down a lane. Wagon roofs
 // that can be played are the flatcar decks at 1.42 m. Boxcar roofs and the
-// shed roof are clipped to the bounds ceiling. The tower floor and the shed
+// shed roof are clipped to the bounds ceiling. The loads on the flatcars are
+// solid as drawn (bullets and sight stop at them) and clipped for movement. The tower floor and the shed
 // catwalks are at 3.2 m, each with two stairs.
 
 import { MapBuilder } from './builder.js';
@@ -482,16 +483,26 @@ function sealedLoad(b, x0, z0, x1, z1, paint) {
   paint(b, x0 + 0.08, z0 + 0.08, x1 - 0.08, z1 - 0.08);
 }
 
+/**
+ * One piece of a flatcar load: drawn by the trim, and solid under the same box, so that a load
+ * you cannot see through cannot be shot or seen through either. Movement was already shut out
+ * by the load's clip (sealedLoad), so nobody walks anywhere new.
+ */
+function cargo(b, min, max, surface, tint) {
+  b.trim(min, max, surface, { tint });
+  b.box(min, max, surface, { kind: 'block', flags: SKIN });
+}
+
 function container(b, x0, z0, x1, z1, tint) {
-  b.trim([x0, FLAT + 0.04, z0], [x1, FLAT + 1.2, z1], 'metal_corrugated', { tint });
-  b.trim([x0 + 0.05, FLAT + 1.16, z0 + 0.05], [x1 - 0.05, FLAT + 1.28, z1 - 0.05], 'metal_corrugated', { tint: 0 });
+  cargo(b, [x0, FLAT + 0.04, z0], [x1, FLAT + 1.2, z1], 'metal_corrugated', tint);
+  cargo(b, [x0 + 0.05, FLAT + 1.16, z0 + 0.05], [x1 - 0.05, FLAT + 1.28, z1 - 0.05], 'metal_corrugated', 0);
   b.trim([x0 + 0.15, FLAT + 0.35, z1 - 0.04], [x0 + (x1 - x0) * 0.55, FLAT + 1.05, z1 - 0.01], 'metal_plate', { tint: 1 });
 }
 
 function timber(b, x0, z0, x1, z1) {
-  b.trim([x0, FLAT + 0.04, z0], [x1, FLAT + 0.26, z1], 'wood_planks', { tint: 1 });
-  b.trim([x0, FLAT + 0.3, z0 + 0.06], [x1, FLAT + 0.5, z1 - 0.06], 'wood_planks', { tint: 2 });
-  b.trim([x0, FLAT + 0.54, z0 + 0.12], [x1, FLAT + 0.74, z1 - 0.12], 'wood_planks', { tint: 0 });
+  cargo(b, [x0, FLAT + 0.04, z0], [x1, FLAT + 0.26, z1], 'wood_planks', 1);
+  cargo(b, [x0, FLAT + 0.3, z0 + 0.06], [x1, FLAT + 0.5, z1 - 0.06], 'wood_planks', 2);
+  cargo(b, [x0, FLAT + 0.54, z0 + 0.12], [x1, FLAT + 0.74, z1 - 0.12], 'wood_planks', 0);
   const zc = (z0 + z1) / 2;
   b.trim([x0 + 0.2, FLAT + 0.08, zc - 0.05], [x0 + 0.32, FLAT + 0.82, zc + 0.05], 'metal_plate', { tint: 1 });
   b.trim([x1 - 0.32, FLAT + 0.08, zc - 0.05], [x1 - 0.2, FLAT + 0.82, zc + 0.05], 'metal_plate', { tint: 1 });
@@ -503,7 +514,7 @@ function coils(b, x0, z0, x1, z1) {
   for (const ox of [0, span]) {
     const bands = [[0.08, 0.42, 0.28], [0.42, 0.72, 0.4], [0.72, 0.92, 0.26]];
     for (const [y0, y1, hz] of bands) {
-      b.trim([x0 + ox + 0.08, FLAT + y0, zc - hz], [x0 + ox + span - 0.08, FLAT + y1, zc + hz], 'metal_plate', { tint: 0 });
+      cargo(b, [x0 + ox + 0.08, FLAT + y0, zc - hz], [x0 + ox + span - 0.08, FLAT + y1, zc + hz], 'metal_plate', 0);
     }
   }
 }

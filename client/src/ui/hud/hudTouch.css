@@ -24,6 +24,20 @@
 .hud-root.is-touch .hud-practice {
   top: calc(var(--hud-m) + var(--hud-px) * 268);
 }
+/* The pre-round loadout line would sit on the weapon cluster, which is at the bottom centre on
+   touch: it goes, and the controls card and the pause menu say where the loadout is. */
+.hud-root.is-touch .hud-pre__hint {
+  display: none;
+}
+/* The kill feed steps under the scoreboard and pause rings (36 px, centred 20 px down) and stays
+   left of the right-edge column (40 px rings centred at 96%), so no line runs over a button (A5).
+   With touch it keeps three rows (feed.js), which end above the lean pills. --touch-scale is on
+   the HUD root too (touchControls.js). */
+.hud-root.is-touch .hud-feed {
+  top: calc(20px + 18px * var(--touch-scale, 1) + 4px);
+  right: calc(4% + 20px * var(--touch-scale, 1) + 8px);
+  height: calc(var(--hud-feed-row) * 3);
+}
 .hud-touch__zone {
   position: absolute;
   top: 0;
@@ -215,21 +229,47 @@
   background: rgba(242, 243, 245, 0.22);
   will-change: transform;
 }
+/* Held upright, the match is covered (A7): a dark field, the turn-the-phone icon in the accent, a
+   hairline and one tracked line. It takes every touch meant for the match under it (a tap still
+   asks for fullscreen and the landscape lock: touchControls.js), and only its pause button, where
+   the HUD's own sits, acts. Only while touch drives (<html data-input>): a keyboard player on a tall
+   touch screen is not blocked. It goes the moment the phone is turned: no script, just the query. */
 .hud-touch__rotate {
   display: none;
 }
 @media (orientation: portrait) {
-  .hud-touch__rotate {
+  :root[data-input='touch'] .hud-touch__rotate {
     position: absolute;
-    top: 50%;
-    left: 50%;
-    display: block;
-    padding: 14px 20px;
-    border: 1px solid rgba(242, 243, 245, 0.26);
-    background: rgba(7, 8, 10, 0.86);
-    color: #f2f3f5;
-    font: 600 14px/1 var(--bl-font-display, sans-serif);
-    letter-spacing: 0.12em;
-    transform: translate(-50%, -50%);
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    padding: 0 32px;
+    background: rgba(6, 8, 10, 0.98);
+    color: var(--bl-color-text, #f2f3f5);
+    text-shadow: none;
+    pointer-events: auto;
+    touch-action: none;
   }
+}
+.hud-touch__rotate-icon {
+  display: block;
+  width: 84px;
+  height: 77px;
+  color: var(--bl-color-accent, #4fe0bf);
+}
+.hud-touch__rotate-line {
+  max-width: 260px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(242, 243, 245, 0.22);
+  font-family: var(--bl-font-body, sans-serif);
+  font-weight: var(--bl-weight-semibold, 600);
+  font-size: 13px;
+  line-height: 1.6;
+  letter-spacing: 0.24em;
+  text-align: center;
+  text-transform: uppercase;
 }

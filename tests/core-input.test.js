@@ -107,7 +107,9 @@ test('outside game mode nothing is reported and nothing is prevented', () => {
   const e = h.key('KeyW');
   assert.equal(e.defaultPrevented, false);
   h.key('Tab');
-  h.key('Escape');
+  // Esc is the one key that still acts in a match before the first click: it opens pause (A3,
+  // tests/ux-input). Everything else waits for the lock.
+  h.key('KeyR');
   assert.equal(h.input.getButtons(), 0);
   assert.deepEqual(h.input.consumeLook({ dx: 1, dy: 1 }), { dx: 0, dy: 0 });
   assert.deepEqual(h.actions, []);

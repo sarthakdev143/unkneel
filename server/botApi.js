@@ -3,7 +3,7 @@
 // idle substitute a missing or broken brain is replaced with. The brains
 // themselves live in server/bots and are never imported here (rule I3).
 
-import { RAY, ZONE } from '../shared/constants.js';
+import { ZONE } from '../shared/constants.js';
 import { segmentBlockedBySmoke } from '../shared/ballistics.js';
 import { getEyePos, zoneCenter } from '../shared/pose.js';
 import { heldWeaponId } from '../shared/playerState.js';
@@ -87,7 +87,14 @@ export function createBotApi(match) {
   const tagViews = [];
   const tagPool = [];
   const smokeBlocked = (ax, ay, az, bx, by, bz) => segmentBlockedBySmoke(ax, ay, az, bx, by, bz, match.smokes, match.time);
-  const lineOfSight = (ax, ay, az, bx, by, bz) => match.world.lineOfSight(ax, ay, az, bx, by, bz, RAY.BULLET) && !smokeBlocked(ax, ay, az, bx, by, bz);
+  // What an eye sees: no solid that stops a bullet, no sight blocker (a bush, cloth, a sign
+  // panel: drawn, so it hides, though bullets pass it), and no smoke.
+  const lineOfSight = (ax, ay, az, bx, by, bz) => match.world.sightLine(ax, ay, az, bx, by, bz) && !smokeBlocked(ax, ay, az, bx, by, bz);
+  /** Can the eye (in _eye) see the centre of the target's `zone`? */
+  const seesZone = (t, zone) => {
+    zoneCenter(_aimPt, t.x, t.y, t.z, t.crouchT, zone, t.yaw, t.lean);
+    return lineOfSight(_eye.x, _eye.y, _eye.z, _aimPt.x, _aimPt.y, _aimPt.z);
+  };
 
   return {
     world: match.world,
@@ -141,11 +148,18 @@ export function createBotApi(match) {
       if (!a || !b || !a.hasEntity || !b.hasEntity) return false;
       getEyePos(_eye, a.state);
       const t = b.state;
-      // The leaned body: its head and chest where the hit zones are (CONTRACT 5.5).
-      zoneCenter(_aimPt, t.x, t.y, t.z, t.crouchT, ZONE.HEAD, t.yaw, t.lean);
-      if (lineOfSight(_eye.x, _eye.y, _eye.z, _aimPt.x, _aimPt.y, _aimPt.z)) return true;
-      zoneCenter(_aimPt, t.x, t.y, t.z, t.crouchT, ZONE.TORSO, t.yaw, t.lean);
-      return lineOfSight(_eye.x, _eye.y, _eye.z, _aimPt.x, _aimPt.y, _aimPt.z);
+      // The leaned body: its head, chest and legs where the hit zones are (CONTRACT 5.5).
+      // Any one of them in view is enough: partial cover is cover only for the part it hides.
+      return seesZone(t, ZONE.HEAD) || seesZone(t, ZONE.TORSO) || seesZone(t, ZONE.LIMB);
+    },
+
+    sightMask(fromId, toId) {
+      const a = match.players.get(fromId);
+      const b = match.players.get(toId);
+      if (!a || !b || !a.hasEntity || !b.hasEntity) return 0;
+      getEyePos(_eye, a.state);
+      const t = b.state;
+      return (seesZone(t, ZONE.HEAD) ? 1 << ZONE.HEAD : 0) | (seesZone(t, ZONE.TORSO) ? 1 << ZONE.TORSO : 0) | (seesZone(t, ZONE.LIMB) ? 1 << ZONE.LIMB : 0);
     },
 
     heard(id) {

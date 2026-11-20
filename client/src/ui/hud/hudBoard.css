@@ -37,9 +37,10 @@
   position: relative;
   padding: calc(var(--hud-px) * 22) calc(var(--bl-panel-pad) * var(--hud-k)) calc(var(--hud-px) * 14);
   border: 0;
-  border-radius: 0;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), var(--bl-shadow-panel);
-  background: rgba(6, 8, 10, 0.88);
+  /* A solid rounded graphite plate (the new tokens); phase 2 redesigns the board itself. */
+  border-radius: calc(var(--hud-px) * 12);
+  box-shadow: var(--bl-shadow-panel);
+  background: rgba(23, 26, 31, 0.94);
   text-shadow: none;
 }
 /* The dialogs' one accent: a stroke along the top edge, from the left. */
@@ -47,14 +48,15 @@
   content: '';
   position: absolute;
   top: 0;
-  left: 0;
+  left: calc(var(--hud-px) * 16);
   width: calc(var(--hud-px) * 56);
   height: var(--hud-line);
+  border-radius: 0 0 calc(var(--hud-px) * 2) calc(var(--hud-px) * 2);
   background: var(--bl-color-accent);
 }
 .hud-root.is-lite .hud-board__panel,
 .hud-root.is-lite .hud-death__panel {
-  background: rgba(10, 12, 15, 0.94);
+  background: rgb(23, 26, 31);
 }
 .hud-board.is-solo .hud-board__panel {
   width: min(calc(var(--hud-px) * 620), 92%);

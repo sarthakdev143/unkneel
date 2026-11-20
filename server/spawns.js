@@ -1,5 +1,6 @@
 // Spawn selection (SPEC 5, CONTRACT 6.1). Every candidate is scored against
-// the living enemies (distance, line of sight, are they looking this way),
+// the living enemies (distance, line of sight as an eye sees it, sight
+// blockers included, are they looking this way),
 // against hazards (smoke clouds, frags about to go off, fresh blasts),
 // against the spot the player just died at and against spawns that were used
 // a moment ago. In TDM the team's own side is preferred and the neutral
@@ -163,7 +164,8 @@ function evaluate(match, player, list, opening, bias) {
       if (d < nearest) nearest = d;
       if (d < CROWD_RADIUS) crowd += CROWD_RADIUS - d;
       if (opening || d > SIGHT_RANGE) continue;
-      if (world.lineOfSight(_ex[i], _eEye[i], _ez[i], sp.x, eyeY, sp.z) || world.lineOfSight(_ex[i], _eEye[i], _ez[i], sp.x, chestY, sp.z)) {
+      // Seen as an eye sees: a bush, a sign panel or an awning hides a spawn though bullets pass it.
+      if (world.sightLine(_ex[i], _eEye[i], _ez[i], sp.x, eyeY, sp.z) || world.sightLine(_ex[i], _eEye[i], _ez[i], sp.x, chestY, sp.z)) {
         // How dangerous this watcher is: one already looking this way from close by counts
         // in full, one far off with its back turned for little.
         const h = Math.sqrt(dx * dx + dz * dz);

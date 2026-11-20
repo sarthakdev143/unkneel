@@ -11,6 +11,7 @@ import { h, focusEl } from './dom.js';
 import { createSounds } from './sounds.js';
 import { createKeys } from './keys.js';
 import { createToasts } from './toasts.js';
+import { createNoticeGate } from './notices.js';
 import { uiScale, ownTeamKey, createSlotModel, panelGround } from './model.js';
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
@@ -71,6 +72,8 @@ export function createShell() {
   let panelHost = null;
   let scrim = null;
   let toasts = null;
+  /** Every toast goes through here: a screen change clears the last screen's (notices.js). */
+  let notices = null;
   let sounds = null;
   let keys = null;
   let resizeObserver = null;
@@ -153,6 +156,7 @@ export function createShell() {
       report(`screen:${name}`, err);
     }
     if (next === screen) return;
+    notices.screenChanged();
     if (screen) unmount(screen);
     screen = next;
     if (screen) mount(screen, name === 'disconnected' ? overlayRoot : screenHost);
@@ -264,13 +268,15 @@ export function createShell() {
     keys?.setActive(!!screen || stack.length > 0);
   }
 
-  /** Esc: close the top panel, else let the screen decide. @returns {boolean} consumed */
-  function onEscape() {
+  /** Esc: close the top panel, else let the screen decide. @param {KeyboardEvent} [e] @returns {boolean} consumed */
+  function onEscape(e) {
     if (stack.length > 0) {
       // Some browsers also deliver the Esc that released the pointer lock (CONTRACT 9.12).
       if (top() === 'pause' && performance.now() - pauseOpenedAt < PAUSE_ESC_GUARD_MS) return true;
       // A panel in the middle of something (the Controls panel waiting for a key) takes the Esc itself.
       if (panels[top()]?.onEscape?.()) return true;
+      // A held Esc: its first press opened (or closed) a panel; the auto-repeat must not close the next one.
+      if (e && e.repeat) return true;
       sounds.play('back');
       closePanel(true);
       return true;
@@ -312,6 +318,7 @@ export function createShell() {
       ctx.dom.shell.append(root);
       ctx.dom.overlay.append(overlayRoot);
       toasts = createToasts(overlayRoot);
+      notices = createNoticeGate(toasts);
       sounds = createSounds(ctx, [root, overlayRoot]);
       keys = createKeys({
         roots: [root, overlayRoot],
@@ -355,7 +362,7 @@ export function createShell() {
       on(EV.LOCAL_SPAWNED, () => {
         if (top() === 'loadout' && loadoutOpenedDead && inMatch()) closePanel(false);
       });
-      on(EV.TOAST, (p) => toasts.push(p.text, p.kind, p.ms));
+      on(EV.TOAST, (p) => notices.push(p.text, p.kind, p.ms));
       // The first PROFILE of an account: its saved slot goes in use when this browser's kit is none of them.
       on(EV.PROFILE, (p) => {
         const apply = loadoutSlots.sync(p.profile, ctx.settings?.get?.('loadout'));
@@ -363,20 +370,20 @@ export function createShell() {
       });
       on(EV.NET_ERROR, (p) => {
         // A version mismatch gets the full-screen overlay instead of a toast.
-        if (p.code !== 'VERSION') toasts.push(p.message || 'The server refused that request.', 'error');
+        if (p.code !== 'VERSION') notices.push(p.message || 'The server refused that request.', 'error');
         if (p.code === 'NAME_INVALID' || p.code === 'ROOM_NOT_FOUND' || p.code === 'ROOM_FULL') sounds.play('error');
       });
       on(EV.HOST_CHANGED, (p) => {
-        if (p.isYou) toasts.push('You are now the host of this room.', 'info');
+        if (p.isYou) notices.push('You are now the host of this room.', 'info');
       });
       // Team colours by relationship (base.css): the room says which team is ours.
       on(EV.ROOM_STATE, (p) => setOwnTeam(ownTeamKey(p.room, p.you)));
       on(EV.ROOM_LEFT, (p) => {
         setOwnTeam(null);
-        if (p.reason === 'kicked') toasts.push('You were removed from the room.', 'warn');
+        if (p.reason === 'kicked') notices.push('You were removed from the room.', 'warn');
       });
       on(EV.APP_ERROR, (p) => {
-        if (ctx.params.debug) toasts.push(`${p.source}: ${p.message}`, 'error', 8000);
+        if (ctx.params.debug) notices.push(`${p.source}: ${p.message}`, 'error', 8000);
       });
       // The disconnected overlay listens for the version error from the start (it
       // usually arrives in the same breath as the state change that shows it).
@@ -385,7 +392,7 @@ export function createShell() {
       } catch (err) {
         report('screen:disconnected', err);
       }
-      ctx.debug?.registerCommand?.('shell.toast', (text = 'Test notification', kind = 'info') => toasts.push(String(text), kind));
+      ctx.debug?.registerCommand?.('shell.toast', (text = 'Test notification', kind = 'info') => notices.push(String(text), kind));
       ctx.debug?.registerCommand?.('shell.panel', (name = null) => openPanel(name || null));
       showScreen(state());
     },
@@ -408,7 +415,7 @@ export function createShell() {
     openPanel,
     getPanel: top,
     isBlocking: () => stack.length > 0,
-    toast: (text, kind = 'info', ms = 4000) => toasts?.push(text, kind, ms),
+    toast: (text, kind = 'info', ms = 4000) => notices?.push(text, kind, ms),
 
     // Private to the shell's own screens and panels (CONTRACT 9, intro).
     closePanel,

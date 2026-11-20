@@ -32,25 +32,23 @@ test('dialogs: one scroll rule, a fade only while more is below, no permanent ma
   assert.match(ruleBody(shell, '.sh-modal .sh-dialog'), /min-height:\s*0/);
 });
 
-test('home menu: the peek line is the accent, the next line is readable, the challenges sit on a scrim', () => {
+test('home menu: the peek line is muted (B4), the next unlock leads the track, the challenges sit on a plate', () => {
   const menu = sheet('client/src/ui/shell/menu.css');
   const good = ruleBody(menu, ".sh-mid__access[data-tone='good']");
-  assert.match(good, /--bl-color-accent/);
-  assert.equal(/--bl-color-good/.test(good), false);
-  const next = ruleBody(menu, '.sh-menu .sh-mid__next');
-  assert.match(next, /--bl-color-text/);
+  assert.equal(/--bl-color-accent|--bl-color-good/.test(good), false, 'muted, not the accent or green');
+  assert.match(ruleBody(menu, '.sh-mid__access'), /--bl-color-text-dim/);
+  // The next unlock is the first stop of the level track, lit in the accent (B6).
+  assert.match(ruleBody(menu, '.sh-stop.is-next .sh-stop__name'), /--bl-color-accent/);
   const chal = ruleBody(menu, '.sh-menu .sh-side__chal');
   assert.match(chal, /background:/);
   assert.equal(/backdrop-filter/.test(chal), false);
-  assert.match(ruleBody(menu, '.sh-menu__caption'), /min-height:\s*2\.9em/);
+  // The caption is one quiet footer line: a long one is cut, it never moves the layout.
+  assert.match(ruleBody(menu, '.sh-menu__caption'), /white-space:\s*nowrap/);
+  assert.match(ruleBody(menu, '.sh-menu__caption'), /text-overflow:\s*ellipsis/);
 });
 
-test('controls: the clear control is visible without hovering', () => {
-  const css = sheet('client/src/ui/shell/panels.css');
-  const remove = ruleBody(css, '.sh-keys__remove');
-  assert.equal(/opacity:\s*0/.test(remove), false);
-  assert.equal(/pointer-events:\s*none/.test(remove), false);
-});
+// (UX journey B6: the clear x now shows on the hovered or focused row and always on touch;
+// tests/uishell-ux-b.test.js pins that. Hover-free it is still reachable by keyboard: a focused row shows it.)
 
 function listeners() {
   const map = new Map();

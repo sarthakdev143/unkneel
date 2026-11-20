@@ -1,0 +1,88 @@
+/* The pause card on a short screen and under a finger (UX journey A2, CONTRACT 9.12). Its desktop
+   look is in panels.css (the pause block); this sheet only folds it for a phone held sideways
+   (844 x 390 and smaller) so RESUME and LEAVE MATCH are both on the first screen. */
+
+/* Under 500 px of height: less air everywhere, at any width. */
+@media (max-height: 500px) {
+  .sh-modal.sh-modal--pause {
+    padding: calc(10 * var(--u)) calc(16 * var(--u));
+  }
+  .sh-dialog--pause > .sh-dialog__head {
+    padding: calc(20 * var(--u)) calc(28 * var(--u)) calc(12 * var(--u));
+  }
+  .sh-modal .sh-dialog--pause .sh-dialog__title {
+    font-size: calc(32 * var(--u));
+  }
+  .sh-dialog--pause .sh-pause__info {
+    padding: calc(8 * var(--u)) 0 calc(10 * var(--u));
+  }
+  .sh-dialog--pause .sh-pause__points,
+  .sh-dialog--pause .sh-pause__clock {
+    font-size: calc(24 * var(--u));
+  }
+  .sh-dialog--pause .sh-pause__menu {
+    margin-top: calc(10 * var(--u));
+  }
+  .sh-dialog--pause .sh-pause__menu > .bl-btn--primary {
+    height: calc(42 * var(--u));
+    margin-bottom: calc(6 * var(--u));
+  }
+  .sh-dialog--pause .sh-pause__menu > .bl-btn--ghost,
+  .sh-dialog--pause .sh-pause__menu > .bl-btn--danger {
+    height: calc(32 * var(--u));
+  }
+  .sh-dialog--pause .sh-pause__menu > .bl-rule {
+    margin: calc(5 * var(--u)) 0;
+  }
+  .sh-dialog--pause > .sh-dialog__foot {
+    margin-top: 0;
+    padding: calc(10 * var(--u)) calc(28 * var(--u)) calc(12 * var(--u));
+  }
+}
+
+/* Short and wide (a phone on its side): two columns. The titles and the match state on the left,
+   the whole menu on the right behind a hairline, so the card spends the width it has instead of
+   the height it lacks. The body's two parts become the grid's own items. If the screen is shorter
+   still, only the menu column scrolls; the titles stay. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .sh-modal .sh-dialog.sh-dialog--pause {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: min(100%, calc(760 * var(--u)));
+  }
+  .sh-dialog--pause > .sh-dialog__body {
+    display: contents;
+  }
+  .sh-dialog--pause > .sh-dialog__head {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .sh-dialog--pause .sh-pause__info {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    margin: 0 calc(28 * var(--u)) calc(22 * var(--u));
+  }
+  .sh-dialog--pause .sh-pause__menu {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    min-height: 0;
+    margin: 0;
+    padding: calc(22 * var(--u)) calc(28 * var(--u)) calc(18 * var(--u)) calc(24 * var(--u));
+    border-left: var(--bl-rule) solid var(--bl-color-rule);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--bl-color-hairline) transparent;
+  }
+  .sh-dialog--pause > .sh-dialog__foot {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
+
+/* A finger has no Esc key: while touch drives (core/input writes <html data-input>) the
+   "[ESC] RESUME" hint goes, and with it the foot it stood alone in. */
+:root[data-input='touch'] .sh-dialog--pause .sh-dialog__foot {
+  display: none;
+}

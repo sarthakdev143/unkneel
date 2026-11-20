@@ -27,12 +27,20 @@ const PAINT = ['red', 'blue', 'green', 'grey', 'white', 'yellow', 'orange'];
 /**
  * Raw rows. Omitted fields default to: collide true, bulletPass false,
  * pen Infinity (impenetrable), variants ['default'], anyYaw false,
- * emitter null, light null, sway false, decals false, boxes = one box of `size`.
+ * emitter null, light null, sway false, decals false, boxes = one box of `size`,
+ * sight = none.
  *
  * `decals: true` is a promise by the visual: the faces the player sees
  * coincide with the collision box (within 2 cm), so a bullet-hole decal placed
  * on the box lands on the model. Round, sloped, open or lumpy props leave it
  * false and get impact debris only. A box may override its prop's value.
+ *
+ * `sight` boxes are drawn parts nothing collides with that a player cannot see
+ * through (foliage, cloth, a sign panel): MapBuilder.finish() turns them into
+ * MapDef.sightBlockers, which stop the eye of a bot and nothing else. Each is
+ * the dense core of what is drawn there, true for every shape the visual
+ * builds (tests/environment-sight). A prop placed at any yaw keeps its sight
+ * boxes unturned, so it may only have centred square ones.
  */
 const RAW = [
   // ------------------------------------------------------- containers ----
@@ -224,7 +232,9 @@ const RAW = [
     desc: 'Orange cone with a grubby white reflective collar. Decorative.',
   },
   {
-    id: 'sign_board', name: 'Sign Board', category: 'street', size: [1.8, 2.4, 0.12], surface: 'painted_metal', collide: false, bulletPass: true, anyYaw: true,
+    id: 'sign_board', name: 'Sign Board', category: 'street', size: [1.8, 2.4, 0.12], surface: 'painted_metal', collide: false, bulletPass: true,
+    // The panel. Quarter turns only, so that it stays an axis-aligned box.
+    sight: [box(-0.9, 1.5, -0.058, 0.9, 2.4, -0.032)],
     desc: 'Freestanding sign: two steel posts carrying a 1.8 x 0.9 m panel (1.5-2.4 m up) facing -Z, lettered with the instance `text` in a fictional utility typeface.',
   },
   {
@@ -239,6 +249,8 @@ const RAW = [
   {
     id: 'market_stall', name: 'Market Stall', category: 'furniture', size: [2.4, 2.4, 1.6], surface: 'wood_planks', pen: 0.3, sway: true, variants: ['red', 'blue', 'canvas', 'olive'],
     boxes: [box(-1.2, 0, -0.8, 1.2, 0.9, -0.2)],
+    // The canopy from eave to ridge, and its two valances.
+    sight: [box(-1.2, 2.13, -0.82, 1.2, 2.41, 0.82), box(-1.2, 1.98, -0.83, 1.2, 2.15, -0.79), box(-1.2, 1.98, 0.79, 1.2, 2.15, 0.83)],
     desc: 'Timber stall: plank counter along the -Z edge stacked with crates and baskets, four posts, striped fabric canopy at 2.1-2.4 m that sways. Only the counter collides.',
   },
   {
@@ -255,6 +267,14 @@ const RAW = [
   },
   {
     id: 'awning', name: 'Awning', category: 'furniture', size: [3.0, 0.7, 1.4], surface: 'fabric', collide: false, bulletPass: true, sway: true, variants: ['red', 'blue', 'canvas', 'olive'],
+    // The sloping cloth in four steps out from the wall, then the valance under the front bar.
+    sight: [
+      box(-1.48, -0.225, -0.364, 1.48, -0.005, 0),
+      box(-1.48, -0.355, -0.697, 1.48, -0.135, -0.364),
+      box(-1.48, -0.485, -1.031, 1.48, -0.265, -0.697),
+      box(-1.48, -0.615, -1.365, 1.48, -0.395, -1.031),
+      box(-1.48, -0.64, -1.395, 1.48, -0.53, -1.36),
+    ],
     desc: 'Wall-mounted fabric awning on two iron stays. Origin at the centre of the wall attachment line; cloth slopes down 0.7 m while reaching 1.4 m toward -Z. Decorative.',
   },
   {
@@ -263,6 +283,8 @@ const RAW = [
   },
   {
     id: 'clothesline', name: 'Clothesline', category: 'furniture', size: [5.0, 0.9, 0.1], surface: 'fabric', collide: false, bulletPass: true, sway: true,
+    // The band the wash covers in both arrangements (the small gaps between pieces aside).
+    sight: [box(-2.3, -0.38, -0.04, 2.3, -0.1, 0.04)],
     desc: 'Sagging line along X with faded cloths and sheets that sway. Origin at the centre of the line; cloth hangs below it. Decorative.',
   },
   {
@@ -277,10 +299,14 @@ const RAW = [
   // ----------------------------------------------------------- nature ----
   {
     id: 'bush', name: 'Bush', category: 'nature', size: [1.4, 1.1, 1.4], surface: 'fabric', collide: false, bulletPass: true, anyYaw: true, sway: true,
+    // The dense heart of the dome all three shapes share; the sparse tips above it are seen through.
+    sight: [box(-0.38, 0.05, -0.38, 0.38, 0.78, 0.38)],
     desc: 'Dry scrub bush: dense crossed leaf cards in dusty greens. Conceals but stops nothing.',
   },
   {
     id: 'palm_tree', name: 'Palm Tree', category: 'nature', size: [0.44, 6.0, 0.44], surface: 'wood_planks', anyYaw: false, sway: true,
+    // The heart of the crown, where stalks and young fronds crowd; the arching fronds are seen through.
+    sight: [box(-0.4, 5.5, -0.4, 0.4, 6.5, 0.4)],
     desc: 'Date palm: ringed, slightly curved trunk 6 m tall topped by a 2.5 m radius crown of drooping fronds that sway. Only the trunk collides.',
   },
   {
@@ -336,11 +362,20 @@ export const PROP_LIST = Object.freeze(
       decals: raw.decals === true,
       desc: raw.desc,
       boxes: /** @type {any} */ (null),
+      sight: /** @type {any} */ (null),
     };
     const rawBoxes = collide ? raw.boxes || [bx(raw.size[0], raw.size[1], raw.size[2])] : [];
     def.boxes = Object.freeze(rawBoxes.map((b) => freezeBox(b, def)));
     def.penetrable = def.boxes.some((b) => Number.isFinite(b.pen));
     def.decals = def.boxes.some((b) => b.decals);
+    def.sight = Object.freeze((raw.sight || []).map((b) => Object.freeze({ min: Object.freeze(b.min.slice()), max: Object.freeze(b.max.slice()) })));
+    for (const b of def.sight) {
+      if (!(b.max[0] > b.min[0] && b.max[1] > b.min[1] && b.max[2] > b.min[2])) throw new Error(`props: ${raw.id} has a degenerate sight box`);
+      // Placed at any yaw, the box does not turn with the prop: only a centred square is the same box at every yaw.
+      if (def.anyYaw && !(b.min[0] === -b.max[0] && b.min[2] === -b.max[2] && b.max[0] === b.max[2])) {
+        throw new Error(`props: ${raw.id} turns freely, so its sight boxes must be centred squares`);
+      }
+    }
     return Object.freeze(def);
   }),
 );
@@ -406,6 +441,30 @@ export function propWorldBoxes(def, x, y, z, quarter) {
       pen: b.pen,
       decals: b.decals,
       clip: b.clip,
+    });
+  }
+  return out;
+}
+
+/**
+ * World-space sight boxes of one placed prop (PropDef.sight). A prop that turns freely has only
+ * centred square sight boxes, which are the same box at every yaw: they are not turned.
+ * @param {PropDef} def
+ * @param {number} x @param {number} y @param {number} z world position of the prop origin
+ * @param {number} yaw radians
+ * @returns {Array<{min:number[], max:number[]}>} fresh array of fresh boxes
+ */
+export function propSightBoxes(def, x, y, z, yaw) {
+  const quarter = yawToQuarter(yaw);
+  if (quarter === null && !def.anyYaw) throw new Error(`propSightBoxes: ${def.id} only turns in quarter turns`);
+  const q = quarter === null ? 0 : quarter;
+  const out = [];
+  for (const b of def.sight) {
+    rotateQuarter(b.min[0], b.min[2], q, _a);
+    rotateQuarter(b.max[0], b.max[2], q, _b);
+    out.push({
+      min: [x + Math.min(_a[0], _b[0]), y + b.min[1], z + Math.min(_a[1], _b[1])],
+      max: [x + Math.max(_a[0], _b[0]), y + b.max[1], z + Math.max(_a[1], _b[1])],
     });
   }
   return out;

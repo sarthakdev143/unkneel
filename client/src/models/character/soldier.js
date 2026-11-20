@@ -117,9 +117,13 @@ export function createSoldier(env, opts) {
       mesh.geometry = geometryFor();
       if (scan) setScanTextures(material, scan.textures[lod]);
     },
-    /** Enemy highlight (kitMaterial.js): an edge glow of this colour; strength 0 turns it off. */
-    setHighlight(r, g, b, strength) {
+    /**
+     * Enemy highlight (kitMaterial.js ENEMY_GLOW): an edge glow and fill of this colour and a lift
+     * of the body out of the shade; strength 0 turns it off. `far` 0..1 is its distance shape.
+     */
+    setHighlight(r, g, b, strength, far = 0) {
       material.userData.kitRim.value.set(r, g, b, strength > 0 ? strength : 0);
+      material.userData.kitRimFar.value = far > 0 ? (far < 1 ? far : 1) : 0;
     },
     /** 1 = solid, 0 = gone (screen-space dissolve, see kitMaterial.js). */
     setFade(f) {

@@ -31,6 +31,10 @@
   --bl-text-4xl: calc(88px * var(--sh-k));
   --bl-control-h: calc(40px * var(--sh-k));
   --bl-panel-pad: calc(24px * var(--sh-k));
+  --bl-radius-1: calc(3px * var(--sh-k));
+  --bl-radius-2: calc(6px * var(--sh-k));
+  --bl-radius-3: calc(9px * var(--sh-k));
+  --bl-radius-4: calc(12px * var(--sh-k));
   --bl-blur: calc(18px * var(--sh-k));
   --bl-rule: var(--sh-rule);
   position: absolute;
@@ -280,7 +284,10 @@
 .sh-dialog--page .sh-dialog__foot .bl-btn {
   height: calc(32 * var(--u));
   padding: 0 calc(4 * var(--u));
+  background: transparent;
   box-shadow: none;
+  font-family: var(--bl-font-body);
+  text-transform: uppercase;
   color: var(--bl-color-text-dim);
   font-size: calc(11 * var(--u));
   letter-spacing: 0.22em;
@@ -430,6 +437,8 @@
   min-width: 0;
   height: auto;
   padding: 0;
+  background: none;
+  border-radius: 0;
   box-shadow: none;
   color: var(--bl-color-text-dim);
   font: inherit;
@@ -442,6 +451,40 @@
 .sh-hint .bl-kbd::after,
 .sh-modal .bl-btn > .bl-kbd::after {
   content: ']';
+}
+/* Direction 3's key hints (the menu and the lobby): the key on a small solid plate, the label in
+   sentence case beside it. */
+.sh-hints--plate {
+  gap: calc(22 * var(--u));
+}
+.sh-hints--plate .sh-hint {
+  gap: calc(8 * var(--u));
+  color: var(--bl-color-text-2);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-medium);
+  font-size: calc(14 * var(--u));
+  letter-spacing: 0;
+  text-transform: none;
+}
+.sh-hints--plate .sh-hint .bl-kbd {
+  min-width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+  padding: 0 calc(7 * var(--u));
+  background: var(--bl-color-tile-3);
+  border-radius: var(--bl-radius-2);
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(13 * var(--u));
+  letter-spacing: 0;
+}
+.sh-hints--plate .sh-hint .bl-kbd::before,
+.sh-hints--plate .sh-hint .bl-kbd::after {
+  content: none;
+}
+/* A finger has no keys (A6): while touch drives, the key hints go. */
+:root[data-input='touch'] .sh-hints--plate {
+  display: none;
 }
 .sh-slider {
   display: grid;
@@ -461,18 +504,26 @@
 }
 
 /* -------------------------------------------------------------- toasts -- */
+/* Bottom centre: no screen keeps a header or a control there, so a notice covers none. */
 .sh-toasts {
   position: absolute;
-  top: var(--bl-space-6);
-  right: var(--bl-space-6);
+  bottom: var(--bl-space-6);
+  left: 50%;
   display: flex;
   flex-direction: column;
   gap: var(--bl-space-2);
-  width: calc(340 * var(--u));
+  width: min(calc(420 * var(--u)), calc(100% - 2 * var(--bl-space-4)));
+  transform: translate3d(-50%, 0, 0);
+  pointer-events: none;
   z-index: 2;
 }
 .sh-toast {
   cursor: pointer;
+}
+/* Rising from the foot, not sliding in from the side. */
+.sh-toast.is-entering,
+.sh-toast.is-leaving {
+  transform: translate3d(0, calc(10 * var(--u)), 0);
 }
 .sh-toast__kind {
   color: var(--bl-color-text-dim);
@@ -522,6 +573,15 @@
   }
   to {
     transform: scale(1.1) translate3d(0.8%, -0.6%, 0);
+  }
+}
+
+/* A phone: a 40-66 px title with wide tracking is wider than the screen. */
+@media (max-width: 700px) {
+  .sh-modal .sh-dialog__title,
+  .sh-modal .sh-dialog--page .sh-dialog__title {
+    font-size: calc(30 * var(--u));
+    letter-spacing: 0.1em;
   }
 }
 

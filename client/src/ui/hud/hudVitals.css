@@ -1,19 +1,17 @@
-/* UNKNEEL HUD: the two bottom clusters. Health on the left ("HP 100" and a
-   hairline bar), weapon, ammunition and equipment on the right ("24 / 120"
-   under the weapon's name). Bare type and hairline bars over the view: no
-   plates, no frames. The numerals are Barlow at a regular weight, tracked,
-   with the HUD's shadow: lighter than a slab, never hairline-thin on a
-   bright scene. */
+/* UNKNEEL HUD: the two bottom clusters, the premium HUD. Health bottom left ("72 HEALTH" over a
+   5 px bar), the weapon bottom right (its silhouette, name and fire mode, then "23 / 90", then the
+   grenades with their keys). Bare Barlow numerals at 600 with the HUD's tight outline over the
+   view: no plates, no frames. */
 
 /* ----------------------------------------------------------------- vitals --- */
 .hud-vitals {
   position: absolute;
-  left: var(--hud-m);
-  bottom: var(--hud-m);
+  left: calc(var(--hud-px) * 40);
+  bottom: calc(var(--hud-px) * 34);
   display: flex;
-  align-items: flex-end;
-  gap: calc(var(--hud-px) * 12);
-  padding: calc(var(--hud-px) * 12) calc(var(--hud-px) * 16) calc(var(--hud-px) * 12) calc(var(--hud-px) * 14);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--hud-px) * 8);
   opacity: 1;
   transition: opacity var(--bl-dur-base) var(--bl-ease);
 }
@@ -24,43 +22,40 @@
 /* Damage flash: a soft red glow from the corner that the hit handler pulses (never a box). */
 .hud-vitals__flash {
   position: absolute;
-  inset: calc(var(--hud-px) * -40) calc(var(--hud-px) * -60) calc(var(--hud-px) * -40) calc(var(--hud-px) * -40);
+  inset: calc(var(--hud-px) * -50) calc(var(--hud-px) * -70) calc(var(--hud-px) * -40) calc(var(--hud-px) * -50);
   background: radial-gradient(ellipse at 20% 70%, rgba(255, 90, 78, 0.34), rgba(255, 90, 78, 0) 62%);
   opacity: 0;
   pointer-events: none;
 }
-/* The cross gave way to the word: "HP" leads the numeral (below). */
+/* The cross gave way to the word: "HEALTH" follows the numeral (below). */
 .hud-vitals__icon {
   --hud-glyph-h: calc(var(--hud-px) * 16);
   display: none;
 }
 .hud-vitals__num {
-  min-width: calc(var(--hud-px) * 88);
-  font-size: calc(var(--hud-px) * 34);
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0.04em;
-  line-height: 0.8;
+  display: flex;
+  align-items: baseline;
+  font-size: calc(var(--hud-px) * 40);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0;
+  line-height: 1;
   white-space: nowrap;
-  /* The HUD's shadow and one wider halo: a lighter numeral still stands off a sunlit wall. */
-  text-shadow: var(--hud-shadow), 0 0 calc(var(--hud-px) * 22) rgba(0, 0, 0, 0.32);
   transform-origin: left bottom;
 }
-.hud-vitals__num::before {
-  content: 'HP';
-  display: inline-block;
-  margin-right: calc(var(--hud-px) * 9);
-  color: var(--hud-dim);
-  font-size: calc(var(--hud-px) * 13);
+.hud-vitals__num::after {
+  content: 'Health';
+  margin-left: calc(var(--hud-px) * 10);
+  color: #e6e8eb;
+  font-size: calc(var(--hud-px) * 12);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.16em;
-  vertical-align: calc(var(--hud-px) * 1);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .hud-vitals__col {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: calc(var(--hud-px) * 8);
-  padding-bottom: calc(var(--hud-px) * 1);
 }
 .hud-vitals__meta {
   /* Who you are is not news to you: the identity line stays in the DOM for the tests and the
@@ -92,11 +87,19 @@
 .hud-vitals__team {
   color: var(--hud-dim);
 }
+/* The bar: 5 px, white on a dark track with a faint light ring, so it holds on any ground. */
 .hud-vitals__bar {
-  width: calc(var(--hud-px) * 168);
+  width: calc(var(--hud-px) * 220);
+  height: calc(var(--hud-px) * 5);
+  border-radius: calc(var(--hud-px) * 3);
+  background: rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.hud-vitals__bar > i {
+  border-radius: inherit;
 }
 .hud-vitals__bar > .hud-vitals__ghost {
-  background: var(--bl-color-hostile);
+  background: rgba(255, 95, 82, 0.8);
 }
 /* Stamina (CONTRACT 5.2 rule 13): a slim bar just under the health bar, absolutely placed so it
    never moves it; shown only while the pool is not full, fading out a moment after it fills. */
@@ -104,8 +107,9 @@
   position: absolute;
   left: 0;
   top: calc(100% + var(--hud-px) * 5);
-  width: calc(var(--hud-px) * 168);
-  height: max(1px, calc(var(--hud-line) / 2));
+  width: calc(var(--hud-px) * 220);
+  height: max(2px, calc(var(--hud-px) * 3));
+  border-radius: calc(var(--hud-px) * 2);
   opacity: 1;
   transition: opacity 150ms var(--bl-ease);
 }
@@ -119,18 +123,12 @@
 .hud-vitals__stamina.is-winded > .hud-vitals__sfill {
   background: var(--bl-color-warn);
 }
-
-/* Quarter notches: barely there, a scale to read at a glance, not a ruler. */
+/* The quarter notches belonged to the hairline bar: the 5 px bar reads without them. */
 .hud-vitals__notches {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)) 25% 0 / 1px 100% no-repeat,
-    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)) 50% 0 / 1px 100% no-repeat,
-    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)) 75% 0 / 1px 100% no-repeat;
+  display: none;
 }
 .hud-vitals.is-low .hud-vitals__num,
-.hud-vitals.is-low .hud-vitals__num::before,
+.hud-vitals.is-low .hud-vitals__num::after,
 .hud-vitals.is-low .hud-vitals__icon {
   color: var(--bl-color-hostile);
 }
@@ -141,7 +139,7 @@
   background: rgba(230, 232, 234, 0.42);
 }
 .hud-vitals.is-low .hud-vitals__icon,
-.hud-vitals.is-low .hud-vitals__num::before {
+.hud-vitals.is-low .hud-vitals__num::after {
   animation: hud-beat 900ms var(--bl-ease) infinite;
 }
 @keyframes hud-beat {
@@ -157,13 +155,12 @@
 /* ----------------------------------------------------------------- weapon --- */
 .hud-weapon {
   position: absolute;
-  right: var(--hud-m);
-  bottom: var(--hud-m);
+  right: calc(var(--hud-px) * 40);
+  bottom: calc(var(--hud-px) * 30);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: calc(var(--hud-px) * 9);
-  padding: calc(var(--hud-px) * 12) calc(var(--hud-px) * 14) calc(var(--hud-px) * 11) calc(var(--hud-px) * 16);
+  gap: calc(var(--hud-px) * 2);
   opacity: 1;
   transition: opacity var(--bl-dur-base) var(--bl-ease);
 }
@@ -175,16 +172,21 @@
   display: flex;
   align-items: center;
   gap: calc(var(--hud-px) * 12);
-  margin-right: calc(var(--hud-track-wide) * -1);
-  font-size: calc(var(--hud-px) * 12.5);
+  font-size: calc(var(--hud-px) * 15);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: var(--hud-track-wide);
+  letter-spacing: 0.02em;
   white-space: nowrap;
+}
+.hud-weapon__mode.hud-tag {
+  margin-left: calc(var(--hud-px) * -2);
+  font-size: calc(var(--hud-px) * 12);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0.08em;
+  color: #e6e8eb;
 }
 .hud-weapon__main {
   display: flex;
   align-items: flex-end;
-  gap: calc(var(--hud-px) * 18);
 }
 /* LOW AMMO / NO AMMO: tracked caps on the counter they describe, not a line under the crosshair. */
 .hud-weapon__stack {
@@ -207,9 +209,9 @@
   padding: 0;
   background: none;
   gap: calc(var(--hud-px) * 8);
-  font-size: calc(var(--hud-px) * 10.5);
-  letter-spacing: var(--hud-track-wide);
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9);
+  font-size: calc(var(--hud-px) * 11);
+  letter-spacing: 0.14em;
+  text-shadow: var(--hud-shadow);
   transform: none;
 }
 .hud-weapon__warn > .hud-hint.is-active {
@@ -218,44 +220,41 @@
   visibility: visible;
 }
 .hud-weapon__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 24);
-  margin-bottom: calc(var(--hud-px) * 2);
-  opacity: 0.8;
+  --hud-glyph-h: calc(var(--hud-px) * 22);
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
   transition: opacity var(--bl-dur-fast) var(--bl-ease);
 }
 .hud-weapon.is-switching .hud-weapon__glyph {
-  opacity: 0.4;
+  opacity: 0.45;
 }
 .hud-weapon__ammo {
   display: flex;
   align-items: baseline;
-  gap: calc(var(--hud-px) * 11);
+  gap: calc(var(--hud-px) * 6);
   transform-origin: right bottom;
 }
 .hud-weapon__mag {
   min-width: 2ch;
-  text-shadow: var(--hud-shadow), 0 0 calc(var(--hud-px) * 22) rgba(0, 0, 0, 0.32);
   text-align: right;
-  font-size: calc(var(--hud-px) * 38);
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0.03em;
-  line-height: 0.8;
+  font-size: calc(var(--hud-px) * 46);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0;
+  line-height: 1;
 }
-/* The slash between the counts: a hairline, keylined. */
+/* The slash is type now: "/ 90" in the reserve's own size. */
 .hud-weapon__slash {
-  align-self: center;
-  width: max(1px, calc(var(--hud-line) * 0.75));
-  height: calc(var(--hud-px) * 20);
-  background: rgba(236, 239, 243, 0.78);
-  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.4);
-  transform: skewX(-18deg);
+  display: none;
 }
 .hud-weapon__res {
   min-width: 3ch;
-  font-size: calc(var(--hud-px) * 19);
+  font-size: calc(var(--hud-px) * 20);
   font-weight: var(--bl-weight-medium);
-  color: var(--hud-dim);
-  letter-spacing: 0.06em;
+  color: #e6e8eb;
+  letter-spacing: 0;
+}
+.hud-weapon__res::before {
+  content: '/';
+  margin-right: 0.3em;
 }
 .hud-weapon__res.is-empty {
   color: var(--bl-color-danger);
@@ -266,7 +265,7 @@
 .hud-weapon.is-empty .hud-weapon__mag {
   color: var(--bl-color-danger);
 }
-/* The knife has no magazine: no counts, no slash between them. */
+/* The knife has no magazine: no counts. */
 .hud-weapon.is-melee .hud-weapon__ammo {
   display: none;
 }
@@ -295,7 +294,8 @@
   display: flex;
   align-items: center;
   gap: calc(var(--hud-px) * 16);
-  font-size: var(--hud-sm);
+  margin-top: calc(var(--hud-px) * 6);
+  font-size: calc(var(--hud-px) * 15);
   font-weight: var(--bl-weight-semibold);
 }
 .hud-equip {
@@ -308,15 +308,15 @@
   opacity: 0.4;
 }
 .hud-equip__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 17);
+  --hud-glyph-h: calc(var(--hud-px) * 18);
+  filter: drop-shadow(0 0 1px #000);
 }
 .hud-equip__count {
   min-width: 1ch;
-  font-size: var(--hud-md);
 }
 /* ---------------------------------------------------------- inventory -- */
 /* Both carried weapons, shown while a weapon change is fresh (is-hot): the
-   one in hand (or coming up) lit with an accent edge, the other sat back.
+   one in hand (or coming up) lit with a white edge, the other sat back.
    The rest of the time the strip is gone, and the corner is just the ammo. */
 .hud-inv {
   display: flex;
@@ -359,10 +359,10 @@
 }
 .hud-inv__row.is-active {
   color: var(--bl-color-text);
-  background: linear-gradient(to left, rgba(242, 184, 75, 0.2), rgba(242, 184, 75, 0));
+  background: linear-gradient(to left, rgba(10, 12, 14, 0.62), rgba(10, 12, 14, 0));
 }
 .hud-inv__row.is-active::before {
-  background: var(--bl-color-accent);
+  background: var(--bl-color-text);
 }
 .hud-inv__row.is-dry .hud-inv__ammo {
   color: var(--bl-color-danger);
@@ -373,8 +373,12 @@
   font-size: calc(var(--hud-px) * 10);
 }
 .hud-inv__row.is-active .hud-inv__key {
-  background: var(--bl-color-accent);
-  color: var(--bl-color-accent-ink);
+  background: var(--bl-color-text);
+  color: var(--bl-color-cta-ink);
+}
+/* Touch: the key column goes (hud.css), so the rows lose that track and keep glyph, name, ammo. */
+:root[data-input='touch'] .hud-inv__row {
+  grid-template-columns: auto 1fr auto;
 }
 .hud-inv__glyph {
   --hud-glyph-h: calc(var(--hud-px) * 13);

@@ -32,6 +32,20 @@ const _seen = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, crouchT: 0, yaw: 0, lean:
 /** The aim point: a hit zone's centre on the seen (possibly leaned) body. */
 const _aimAt = { x: 0, y: 0, z: 0 };
 
+/**
+ * The zone to aim at, out of those in sight this tick (`mask`, a bit per 1 << ZONE.*): the head
+ * for those who go for it, else the chest; whichever of the two shows when the other is hidden
+ * (behind a wall top, a bush or under a sign panel); the legs when they are all there is.
+ * @param {number} mask BotMatchApi.sightMask, not 0 @param {boolean} wantHead
+ */
+export function aimZone(mask, wantHead) {
+  const head = (mask & (1 << ZONE.HEAD)) !== 0;
+  const chest = (mask & (1 << ZONE.TORSO)) !== 0;
+  if (head && (wantHead || !chest)) return ZONE.HEAD;
+  if (chest) return ZONE.TORSO;
+  return (mask & (1 << ZONE.LIMB)) !== 0 ? ZONE.LIMB : ZONE.TORSO;
+}
+
 /** The nearest noticed enemy other than `exceptId`, or 0. */
 function otherThreat(bot, me, exceptId) {
   const senses = bot.senses;
@@ -137,8 +151,9 @@ export function fight(bot, me, target, now, dt) {
   const ey = me.y + eyeHeight(me.crouchT);
   const ez = me.z;
   const id = target.id;
-  // Asked once a tick: the senses have usually just asked about this very enemy.
-  const sees = senses.focusSeen >= 0 && senses.focusId === id ? senses.focusSeen === 1 : api.canSee(bot.id, id);
+  // Asked once a tick: the senses have usually just asked about this very enemy. What of it shows.
+  const mask = senses.focusSeen >= 0 && senses.focusId === id ? senses.focusMask : api.sightMask(bot.id, id);
+  const sees = mask !== 0;
 
   // Hurt, with cover some way off: no more trading shots, turn and run for it.
   if (bot.errand === ERRAND.COVER && bot.coverWhy === COVER.HURT && !bot.holding && id === bot.fightId && flee(bot, me, now, dt)) {
@@ -187,13 +202,12 @@ export function fight(bot, me, target, now, dt) {
     seen.lean = 0;
   }
 
-  // Aim point: the chest, the head for those who try, and the head whenever cover hides the chest.
-  // Both are zone centres of the body as seen, a leaned one included (CONTRACT 5.5).
-  if (sees && ((api.tick() + bot.id) & 3) === 0) {
-    zoneCenter(_aimAt, seen.x, seen.y, seen.z, seen.crouchT, ZONE.TORSO, seen.yaw, seen.lean);
-    bot.chestClear = api.lineOfSight(ex, ey, ez, _aimAt.x, _aimAt.y, _aimAt.z);
-  }
-  const zone = sees && (bot.aimHead || !bot.chestClear) ? ZONE.HEAD : ZONE.TORSO;
+  // Aim point: only ever a part in sight this tick. The chest, the head for those who try, the
+  // head whenever cover hides the chest, the legs when nothing else shows; out of sight, the
+  // chest where the enemy was. Zone centres of the body as seen, a leaned one included (CONTRACT 5.5).
+  if (sees) bot.chestClear = (mask & (1 << ZONE.TORSO)) !== 0;
+  const zone = sees ? aimZone(mask, bot.aimHead) : ZONE.TORSO;
+  bot.aimZone = zone;
   zoneCenter(_aimAt, seen.x, seen.y, seen.z, seen.crouchT, zone, seen.yaw, seen.lean);
   const speed = Math.sqrt(me.vx * me.vx + me.vz * me.vz);
   const dist = aim.track(id, ex, ey, ez, _aimAt.x, _aimAt.y, _aimAt.z, speed, dt);

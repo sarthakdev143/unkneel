@@ -19,6 +19,7 @@ import { crosshairRingRadius, crosshairMarkPath } from '../shared/crosshair.js';
 import { createMockGame } from '../client/dev/mockGame.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { LEAN_LOCKED_MS } from '../client/src/ui/hud/hints.js';
+import { SCOPE_SURROUND } from '../shared/scope.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -1083,7 +1084,7 @@ test('scope: leaning rolls the reticle with the lens picture; a steady lean writ
 test('scope: the surround veil follows its setting', opts, () => {
   const h = harness();
   const scope = h.el('hud-scope');
-  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.55', 'the default when the setting is unset');
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), String(SCOPE_SURROUND.def), 'the default when the setting is unset');
   h.values.scopeSurround = 0.3;
   h.emit(EV.SETTINGS_CHANGED, { key: 'scopeSurround', value: 0.3, prev: 0.55 });
   assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.3');
@@ -1092,7 +1093,7 @@ test('scope: the surround veil follows its setting', opts, () => {
   assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.8', 'clamped to the setting range');
   h.values.scopeSurround = null;
   h.emit(EV.SETTINGS_CHANGED, { key: 'scopeSurround', value: null, prev: 2 });
-  assert.equal(scope.style.getPropertyValue('--hud-veil'), '0.55', 'null falls back to the default, like undefined');
+  assert.equal(scope.style.getPropertyValue('--hud-veil'), String(SCOPE_SURROUND.def), 'null falls back to the default, like undefined');
   h.ok();
 });
 
@@ -1606,4 +1607,354 @@ test('gun game splash and scoreboard follow the ladder, not a kill limit', opts,
   assert.match(h.text('hud-board__limit'), /knife/i);
   assert.doesNotMatch(h.text('hud-board__limit'), /First to/);
   h.ok();
+});
+
+// ----------------------------------------------- UX journey, stream A ---
+// docs/UX-JOURNEY.md A1 (no lock prompt on touch), A3 (click to PLAY on entry), A4 (the prompt
+// clears the countdown), A5 (the feed clears the touch buttons), A6 (no key caps on touch), A8
+// (the one-time controls card).
+
+const hudCss = (name) => readFileSync(new URL(`../client/src/ui/hud/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** A localStorage stand-in for the controls card's seen flag. */
+function fakeStorage(initial = {}) {
+  const data = { ...initial };
+  return { data, getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = String(v)), removeItem: (k) => delete data[k] };
+}
+
+test('A1: the lock prompt is for keyboard and mouse only; touch and a gamepad never see it', opts, () => {
+  const h = harness();
+  let device = 'kbm';
+  h.ctx.input.getDevice = () => device;
+  h.env.mode = 'ui';
+  h.frames(1);
+  assert.ok(h.has('hud-resume', 'is-on'), 'kbm, unlocked: the prompt');
+  device = 'touch';
+  h.frames(1);
+  assert.ok(!h.has('hud-resume', 'is-on'), 'touch never takes a lock: no prompt, ever');
+  device = 'gamepad';
+  h.frames(1);
+  assert.ok(!h.has('hud-resume', 'is-on'));
+  // Dead and unlocked: the card says a click resumes only to a mouse player.
+  device = 'touch';
+  h.game.view.alive = false;
+  h.frames(1);
+  assert.ok(!h.el('hud-death__panel').classList.contains('is-unlocked'));
+  device = 'kbm';
+  h.frames(1);
+  assert.ok(h.el('hud-death__panel').classList.contains('is-unlocked'));
+  h.ok();
+});
+
+test('A3: the prompt says PLAY on entry and RESUME only after a lost lock or a pause', opts, () => {
+  const h = harness();
+  h.env.mode = 'ui';
+  h.frames(1);
+  assert.equal(h.text('hud-resume__text'), 'Click to play');
+  h.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+  h.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+  h.frames(1);
+  assert.equal(h.text('hud-resume__text'), 'Click to resume', 'after a pause');
+  // A new match: entry again.
+  h.hud.onMatchStart(h.game.match, mapDef);
+  h.frames(1);
+  assert.equal(h.text('hud-resume__text'), 'Click to play');
+  h.emit(EV.POINTER_LOCK, { locked: true });
+  h.frames(1);
+  assert.equal(h.text('hud-resume__text'), 'Click to play', 'taking the lock is not a pause');
+  h.emit(EV.POINTER_LOCK, { locked: false });
+  h.frames(1);
+  assert.equal(h.text('hud-resume__text'), 'Click to resume', 'after a lost lock');
+  // The death card's line follows the same rule.
+  h.hud.onMatchStart(h.game.match, mapDef);
+  h.game.view.alive = false;
+  h.frames(1);
+  assert.equal(h.text('hud-death__resume'), 'Click to play');
+  h.emit(EV.POINTER_LOCK, { locked: false });
+  h.frames(1);
+  assert.equal(h.text('hud-death__resume'), 'Click to resume');
+  const before = { ...h.dom.writes };
+  h.frames(60);
+  assert.deepEqual(h.dom.writes, before, 'the wording is written on a change only');
+  h.ok();
+});
+
+test('A4: in the pre-round the prompt sits under the countdown block, in the same units', opts, () => {
+  const h = harness();
+  h.env.mode = 'ui';
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.game.timeLeft = 4200;
+  h.frames(1);
+  assert.ok(h.has('hud-resume', 'is-on') && h.has('hud-resume', 'is-pre'));
+  h.game.phase = PHASE.LIVE;
+  h.env.appState = 'live';
+  h.frames(1);
+  assert.ok(!h.has('hud-resume', 'is-pre'), 'live: back to its usual place');
+  const css = hudCss('hudStatus.css');
+  const lower = css.match(/\.hud-pre__lower\s*\{[^}]*top:\s*calc\(50% \+ var\(--hud-px\) \* (\d+)\)/);
+  const count = css.match(/\.hud-pre__count\s*\{[^}]*height:\s*calc\(var\(--hud-px\) \* (\d+)\)/);
+  const hint = css.match(/\.hud-pre__hint\s*\{[^}]*height:\s*calc\(var\(--hud-px\) \* (\d+)\);[^}]*margin-top:\s*calc\(var\(--hud-px\) \* (\d+)\)/);
+  assert.ok(lower && count && hint, 'the countdown block is laid out in --hud-px');
+  const blockEnd = Number(lower[1]) + Number(count[1]) + Number(hint[1]) + Number(hint[2]);
+  const pre = css.match(/\.hud-resume\.is-pre \.hud-resume__box\s*\{[^}]*margin-top:\s*calc\(var\(--hud-px\) \* (\d+)\)/);
+  assert.ok(pre, 'the pre-round offset is in --hud-px, like the block it clears');
+  // The box is centred with its margin: its top sits at 50% + margin / 2 - (its height / 2).
+  const boxHalf = 26;
+  assert.ok(Number(pre[1]) / 2 - boxHalf >= blockEnd + 8, `the box top (${Number(pre[1]) / 2 - boxHalf}) clears the block's end (${blockEnd})`);
+  h.ok();
+});
+
+test('A6: on touch the pre-round loadout line has no key cap and says where the loadout is', opts, () => {
+  const h = harness();
+  let device = 'touch';
+  h.ctx.input.getDevice = () => device;
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'Change loadout from the pause menu');
+  device = 'kbm';
+  h.frames(1);
+  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'L Change loadout', 'the mouse is back: so is the key');
+  // With the touch layer up the line would sit on the weapon cluster (bottom centre): it goes, and
+  // the controls card names the pause button as the way to the loadout.
+  assert.match(hudCss('hudTouch.css'), /\.hud-root\.is-touch \.hud-pre__hint\s*\{[^}]*display:\s*none/);
+  h.ok();
+});
+
+test('A6: a touch-driven page shows no key caps anywhere in the HUD, and the inventory keeps its columns', () => {
+  const css = hudCss('hud.css');
+  assert.match(css, /:root\[data-input='touch'\] \.hud-key\s*\{[^}]*display:\s*none/);
+  const vitals = hudCss('hudVitals.css');
+  assert.match(vitals, /:root\[data-input='touch'\] \.hud-inv__row\s*\{[^}]*grid-template-columns:\s*auto 1fr auto/);
+});
+
+test('A5: with touch the kill feed keeps three rows, under the top-right buttons and left of the right-edge column', opts, () => {
+  const touch = harness();
+  touch.ctx.input.isTouchEnabled = () => true;
+  touch.hud.dispose();
+  touch.hud.init(touch.ctx);
+  touch.hud.onMatchStart(touch.game.match, mapDef);
+  touch.frames(1);
+  for (let i = 0; i < 8; i++) touch.emit(EV.KILL, kill({ victimName: `V${i}` }));
+  touch.frames(1);
+  const feed = touch.dom.byClass(touch.layer.children[0], 'hud-feed');
+  assert.equal(feed.querySelectorAll('.hud-feed__row').length, 3);
+  const plain = harness();
+  plain.frames(1);
+  assert.equal(plain.el('hud-feed').querySelectorAll('.hud-feed__row').length, 6, 'without touch: six, as before');
+  const touchCss = hudCss('hudTouch.css');
+  const rule = touchCss.match(/\.hud-root\.is-touch \.hud-feed\s*\{([^}]*)\}/);
+  assert.ok(rule, 'a touch layout rule for the feed');
+  // The scoreboard and pause buttons: 36 px rings centred 20 px from the top, scaled by --touch-scale.
+  assert.match(rule[1], /top:\s*calc\(20px \+ 18px \* var\(--touch-scale, 1\) \+ \d+px\)/);
+  // The right-edge column (knife, grenades): 40 px rings centred at 96%.
+  assert.match(rule[1], /right:\s*calc\(4% \+ 20px \* var\(--touch-scale, 1\) \+ \d+px\)/);
+  touch.ok();
+  plain.ok();
+});
+
+test('A8: the controls card shows once, in the first pre-round, with the player\'s own keys', opts, () => {
+  const storage = fakeStorage();
+  globalThis.localStorage = storage;
+  try {
+    const h = harness();
+    const keys = { forward: 'W', left: 'A', back: 'S', right: 'D', ads: 'RMB', fire: 'LMB', reload: 'R', sprint: 'Shift', crouch: 'C', jump: 'Space', leanLeft: 'Q', leanRight: 'E', lethal: 'G', scoreboard: 'Tab', pause: 'Esc' };
+    h.ctx.input.keyFor = (action) => keys[action] ?? '';
+    keys.reload = 'T';
+    assert.ok(!h.has('hud-intro', 'is-on'), 'not in a live round');
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.game.timeLeft = 9000;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'));
+    assert.ok(!h.has('hud-intro', 'is-touch'));
+    const text = h.text('hud-intro__keys');
+    for (const word of ['Move', 'Aim', 'Fire', 'Reload', 'Sprint', 'Crouch / slide', 'Jump', 'Lean', 'Grenade', 'Scoreboard', 'Menu']) assert.match(text, new RegExp(word), word);
+    assert.match(text, /Reload T/, 'the player\'s own reload key, not the default');
+    assert.match(text, /Move W A S D/);
+    assert.match(text, /Lean Q E/);
+    h.frames(120); // the crosshair settles its gap
+    const steady = { ...h.dom.writes };
+    h.frames(60);
+    assert.deepEqual(h.dom.writes, steady, 'nothing written while it stands');
+    // The first step forward puts it away, for good. The pre-round holds the player still (the
+    // server zeroes the buttons until LIVE), so it is the move key held in play that counts.
+    let held = '';
+    h.ctx.input.isDown = (action) => action === held;
+    held = 'jump';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'not a move');
+    held = 'forward';
+    h.frames(1);
+    assert.ok(!h.has('hud-intro', 'is-on'));
+    assert.equal(storage.data['unkneel.controlsSeen'], '1');
+    held = '';
+    h.hud.onMatchStart(h.game.match, mapDef);
+    h.frames(1);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'the next pre-round: never again');
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('A8: the round going live puts the card away; a match joined live does not count as seen', opts, () => {
+  const storage = fakeStorage();
+  globalThis.localStorage = storage;
+  try {
+    const live = harness();
+    live.frames(5);
+    assert.equal(storage.data['unkneel.controlsSeen'], undefined, 'never shown: not seen');
+    const h = harness();
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.LOADING;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'waiting for players is pre-round too');
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'));
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.frames(1);
+    assert.ok(!h.has('hud-intro', 'is-on'));
+    assert.equal(storage.data['unkneel.controlsSeen'], '1');
+    live.ok();
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('A8: touch gets the buttons\' icons with their names; a gamepad and autoplay get nothing', opts, () => {
+  const storage = fakeStorage();
+  globalThis.localStorage = storage;
+  try {
+    const h = harness();
+    let device = 'touch';
+    h.ctx.input.getDevice = () => device;
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on') && h.has('hud-intro', 'is-touch'));
+    const icons = h.el('hud-intro__touch').querySelectorAll('svg');
+    assert.ok(icons.length >= 9, `an icon per button (${icons.length})`);
+    const touchText = h.text('hud-intro__touch');
+    for (const word of ['Fire', 'Aim', 'Reload', 'Jump', 'Crouch', 'Knife', 'Tactical', 'Grenade', 'Lean', 'Menu & loadout', 'move', 'look']) assert.match(touchText, new RegExp(word), word);
+    device = 'gamepad';
+    h.frames(1);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'no keyboard list for a pad');
+    const auto = harness({ params: { autoplay: true } });
+    auto.env.appState = 'preround';
+    auto.game.phase = PHASE.PREROUND;
+    auto.frames(1);
+    assert.ok(!auto.has('hud-intro', 'is-on'), 'automated runs never see it');
+    assert.equal(storage.data['unkneel.controlsSeen'], undefined);
+    h.ok();
+    auto.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('A8: a stored flag means never, and storage that throws is survived', opts, () => {
+  globalThis.localStorage = fakeStorage({ 'unkneel.controlsSeen': '1' });
+  try {
+    const h = harness();
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(!h.has('hud-intro', 'is-on'));
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+  globalThis.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+  try {
+    const h = harness();
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'blocked storage: shown');
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.frames(1);
+    assert.ok(!h.has('hud-intro', 'is-on'));
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('A8: the card is cinematic minimal: a hairline and tracked type, no glass', () => {
+  const css = hudCss('hudStatus.css');
+  assert.ok(/\.hud-intro\s*\{/.test(css), 'the card has its rule');
+  assert.equal(/backdrop-filter/.test(css), false);
+  assert.match(css, /\.hud-intro__rule\s*\{[^}]*height:\s*(var\(--hud-line\)|1px)/);
+});
+
+// ------------------------------------------------- the premium HUD (phase 1) ---
+// Direction 1's layout and type in the direction-3 palette: bare Barlow numerals with a tight
+// dark outline, 5 px bars, small plates only where text sits on unknown pixels (the kill feed),
+// and the teal accent kept for the score popup and your own kill feed line.
+
+/** The body of the rule whose selector is exactly `selector` in a HUD sheet. */
+function hudRule(name, selector) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = hudCss(name).match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`));
+  return m ? m[1] : null;
+}
+
+test('score popup: a kill of yours reads "Eliminated NAME" under the teal total', opts, () => {
+  const h = harness();
+  const rows = () => h.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 4, victimName: 'Brandt', victimRelation: 'hostile' }));
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows()[0]), `Eliminated Brandt + ${SCORE.KILL}`);
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 5, victimName: 'Quill', victimRelation: 'hostile', headshot: true }));
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL + SCORE.HEADSHOT, label: 'HEADSHOT', medals: [] });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows()[0]), `Headshot · Quill + ${SCORE.KILL + SCORE.HEADSHOT}`);
+  // A name is used once: a popup with no kill of yours before it says what it is.
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows()[0]), `Kill + ${SCORE.KILL}`);
+  // Someone else's kill names nobody in your popup; an assist keeps its word.
+  h.emit(EV.KILL, kill());
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows()[0]), `Kill + ${SCORE.KILL}`);
+  h.emit(EV.SCORE_POPUP, { points: SCORE.ASSIST, label: 'ASSIST', medals: [] });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows()[0]), `Assist + ${SCORE.ASSIST}`);
+  h.ok();
+});
+
+test('weapon cluster: the silhouette leads the name line, the counts read "30 / 90" under it', opts, () => {
+  const h = harness();
+  const title = h.el('hud-weapon__title');
+  assert.ok(title.children[0].classList.contains('hud-weapon__glyph'), 'the silhouette sits before the name');
+  assert.match(hudRule('hudVitals.css', '.hud-weapon__res::before'), /content:\s*'\/'/);
+  assert.match(hudRule('hudVitals.css', '.hud-vitals__num::after'), /content:\s*'Health'/, '"72 HEALTH": the word after the number');
+  h.ok();
+});
+
+test('the premium HUD look: outline shadow, bars under the score, plated kill feed, teal kept for two things', () => {
+  const root = hudRule('hud.css', '.hud-root');
+  assert.match(root, /--hud-shadow:\s*0 0 1px rgba\(0, 0, 0, 0\.95\), 0 0 2px rgba\(0, 0, 0, 0\.8\), 0 1px 3px rgba\(0, 0, 0, 0\.6\)/, 'a tight dark outline, no wide halo');
+  assert.match(hudRule('hud.css', '.hud-score__side'), /grid-template-areas:\s*'label num'\s*'bar bar'/, 'each side: the name and the score over its bar');
+  assert.match(hudRule('hud.css', '.hud-score__side--foe'), /grid-template-areas:\s*'num label'\s*'bar bar'/);
+  assert.match(hudRule('hud.css', '.hud-score__side--own .hud-score__bar > i'), /transform-origin:\s*right center/, 'your bar fills toward the clock');
+  const feed = hudRule('hud.css', '.hud-feed__box');
+  assert.match(feed, /background:\s*rgba\(10, 12, 14, 0\.62\)/, 'a small plate where names sit on unknown pixels');
+  assert.match(feed, /border-radius:/);
+  assert.match(hudRule('hud.css', '.hud-feed__box.is-own'), /inset calc\(var\(--hud-px\) \* 2\) 0 0 var\(--bl-color-accent\)/, 'your line: the teal edge');
+  assert.match(hudRule('hudCombat.css', '.hud-pop__total'), /color:\s*var\(--bl-color-accent\)/, 'the score: teal');
+  // Teal is sparing on the open view: only those two, the compass pin and the minimap's north.
+  const live = ['hud.css', 'hudVitals.css', 'hudCombat.css'].map(hudCss).join('\n');
+  const rules = [...live.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /--bl-color-accent\b/.test(m[2])).map((m) => m[1].trim().replace(/\s+/g, ' '));
+  assert.deepEqual(rules.sort(), ['.hud-compass__mark', '.hud-feed__box.is-own', '.hud-pop__total'].sort(), `accent rules: ${rules.join(' | ')}`);
+  const bar = hudRule('hudVitals.css', '.hud-vitals__bar');
+  assert.match(bar, /height:\s*calc\(var\(--hud-px\) \* 5\)/, 'the health bar is 5 px');
 });

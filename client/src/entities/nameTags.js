@@ -116,6 +116,12 @@ export function createNameTags() {
       y: 0,
       z: 0,
       dist: 0,
+      /**
+       * How much the picture the tag is seen in is magnified (a raised scope lens: the lens FOV against
+       * the world's, by how far it is up; 1 otherwise). The tag's angular size is divided by it, so in
+       * an 8x lens a tag is its usual size, not eight times over the soldier it names.
+       */
+      zoom: 1,
       /** @param {string} nextName @param {boolean} nextFriendly */
       set(nextName, nextFriendly) {
         if (assigned && nextName === name && nextFriendly === friendly) return;
@@ -159,7 +165,7 @@ export function createNameTags() {
           return;
         }
         const d = dist > FAR ? FAR : dist < NEAR ? NEAR : dist;
-        const h = ANGULAR * d;
+        const h = (ANGULAR * d) / (this.zoom > 1 ? this.zoom : 1);
         sprite.visible = true;
         sprite.scale.x = (h * W) / H;
         sprite.scale.y = h;

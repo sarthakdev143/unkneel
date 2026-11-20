@@ -26,7 +26,7 @@ export function createUnlockPanel(ctx, shell) {
     const profile = game?.getProfile?.() || null;
     const now = Date.now();
     routes.update(profile, game?.getAccountConfig?.() || null, game?.getAdState?.() || null, now);
-    const line = profile ? accessLine(profile.access, now) : null;
+    const line = profile ? accessLine(profile.access, now, '') : null;
     setText(view.title, !line || line.tone === 'locked' ? 'Peek & fire is locked' : line.text);
   }
   const offs = [ctx.events.on(EV.PROFILE, () => view.el.isConnected && paint()), ctx.events.on(EV.AD_STATE, () => view.el.isConnected && paint())];

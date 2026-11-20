@@ -391,6 +391,17 @@
 .sh-loadout__title .sh-kicker {
   color: var(--bl-color-text-faint);
 }
+/* The name and its EQUIP button side by side (B5). */
+.sh-loadout__namerow {
+  display: flex;
+  align-items: center;
+  gap: calc(18 * var(--u));
+}
+.sh-loadout__equip {
+  flex: none;
+  min-width: calc(112 * var(--u));
+  justify-content: center;
+}
 .sh-loadout__name {
   margin: 0;
   font-family: var(--bl-font-title);

@@ -15,6 +15,8 @@
 //   hud:stamina:winded   pinned at 15%, winded
 //   hud:hints:leanlocked[:guest]   the peek & fire lock card (an account's line, or a guest's), a press every 2.5 s
 //   hud:progress[:done]   the live challenge toast (a challenge moving, or completed), re-fired
+//   hud:intro[:touch]   the one-time controls card in a pre-round (its seen flag cleared first);
+//                       :touch with the touch layer and the device touch (icons, no key caps)
 // Extra URL params: backdrop=light|busy (a pale or noisy plate under the HUD,
 // to judge legibility), weapon=<id>, anim=<mock script>.
 
@@ -34,6 +36,8 @@ const SCENES = [
   'glyphs', 'mapbake', 'stamina', 'stamina:winded',
   // accounts
   'progress', 'progress:done', 'hints:leanlocked', 'hints:leanlocked:guest',
+  // UX journey A8
+  'intro', 'intro:touch',
 ];
 /** Predicted-state fields pinned by the `hints:<name>` scenes (one hint each, held still). */
 const HINT_STATES = {
@@ -179,7 +183,16 @@ export const previews = {
       let sway = null;
       const started = performance.now();
       const elapsed = () => (performance.now() - started) / 1000;
-      if (scene === 'preround' || scene === 'waiting') {
+      if (scene === 'intro') {
+        try {
+          localStorage.removeItem('unkneel.controlsSeen');
+        } catch {
+          // No storage: the card shows anyway.
+        }
+      }
+      const touchDevice = scene === 'intro' && variant === 'touch';
+      if (touchDevice) document.documentElement.dataset.input = 'touch';
+      if (scene === 'preround' || scene === 'waiting' || scene === 'intro') {
         appState = 'preround';
         const phase = scene === 'waiting' ? PHASE.LOADING : PHASE.PREROUND;
         game.getPhase = () => phase;
@@ -241,7 +254,12 @@ export const previews = {
         dom: { ...stage.ctx.dom, hud: overlay },
         game,
         app: { ...stage.ctx.app, getState: () => appState },
-        input: { ...stage.ctx.input, getMode: () => inputMode, isPointerLocked: () => true },
+        input: {
+          ...stage.ctx.input,
+          getMode: () => inputMode,
+          isPointerLocked: () => true,
+          ...(touchDevice ? { getDevice: () => 'touch', isTouchEnabled: () => true } : {}),
+        },
         net: { getPing: () => 24, getStatus: () => 'open' },
         shell: { getPanel: () => null },
         viewmodel: sway ? { getSway: sway } : stage.ctx.viewmodel,

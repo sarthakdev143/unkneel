@@ -12,7 +12,7 @@ import { createWorld } from '../shared/sim/world.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPlayerState, resetForSpawn, killPlayerState, createInputCmd, createSimOut, resetSimOut, heldWeaponId } from '../shared/playerState.js';
 import { equipGunGame } from '../shared/gungame.js';
-import { BUTTON, LEAN_BUTTONS, DT, TICK_MS, PHASE, RAY, PITCH_LIMIT, KNIFE_SLOT } from '../shared/constants.js';
+import { BUTTON, LEAN_BUTTONS, DT, TICK_MS, PHASE, RAY, PITCH_LIMIT, KNIFE_SLOT, ZONE } from '../shared/constants.js';
 import { cmdSlot } from '../shared/protocol.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { getEyePos, chestHeight, headHeight } from '../shared/pose.js';
@@ -169,6 +169,15 @@ function createArena({ mode = 'ffa', seed = 1, navReady = true } = {}) {
       }
       if (sees) arena.sawThisTick.set(fromId, true);
       return sees;
+    },
+    /** canSee's answer as a zone mask (head, chest; the fake does not look at the legs). */
+    sightMask(fromId, toId) {
+      if (!arena.api.canSee(fromId, toId)) return 0;
+      if (arena.sight === 'always') return (1 << ZONE.HEAD) | (1 << ZONE.TORSO) | (1 << ZONE.LIMB);
+      const a = bodies.get(fromId);
+      const t = bodies.get(toId).state;
+      getEyePos(_eye, a.state);
+      return (worldSight(_eye.x, _eye.y, _eye.z, t.x, t.y + headHeight(t.crouchT), t.z) ? 1 << ZONE.HEAD : 0) | (worldSight(_eye.x, _eye.y, _eye.z, t.x, t.y + chestHeight(t.crouchT), t.z) ? 1 << ZONE.TORSO : 0);
     },
     heard: (id) => {
       const list = arena.heard.get(id) || [];

@@ -81,6 +81,47 @@ export function validateMap(def, opts = {}) {
     if (!pd.variants.includes(p.variant)) problems.push(`prop ${i} (${p.type}): unknown variant "${p.variant}"`);
     if ((pd.collide || !pd.anyYaw) && yawToQuarter(p.yaw) === null) problems.push(`prop ${i} (${p.type}): yaw must be a multiple of 90 degrees`);
   });
+  // Sight blockers: well formed, and each on what draws it (its prop within reach, or exactly its trim).
+  (def.sightBlockers || []).forEach((s, i) => {
+    const tag = `sight blocker ${i}`;
+    for (let a = 0; a < 3; a++) {
+      if (!(s.max[a] - s.min[a] > 0.001)) {
+        problems.push(`${tag}: degenerate on axis ${a}`);
+        return;
+      }
+    }
+    if (s.prop >= 0) {
+      const p = def.props[s.prop];
+      const pd = p && PROPS[p.type];
+      if (!pd) {
+        problems.push(`${tag}: no prop ${s.prop}`);
+        return;
+      }
+      if (pd.sight.length === 0) problems.push(`${tag}: prop ${s.prop} (${p.type}) has no sight boxes`);
+      // The nearest point of the box is within the prop's size of its origin.
+      let d2 = 0;
+      const o = [p.x, p.y, p.z];
+      for (let a = 0; a < 3; a++) {
+        const g = o[a] < s.min[a] ? s.min[a] - o[a] : o[a] > s.max[a] ? o[a] - s.max[a] : 0;
+        d2 += g * g;
+      }
+      const reach2 = pd.size[0] * pd.size[0] + pd.size[1] * pd.size[1] + pd.size[2] * pd.size[2];
+      if (d2 > reach2) problems.push(`${tag}: off its prop ${s.prop} (${p.type})`);
+    } else if (s.solid >= 0) {
+      const t = def.solids[s.solid];
+      const same = !!t && t.kind === 'trim' && [0, 1, 2].every((a) => Math.abs(t.min[a] - s.min[a]) < 1e-6 && Math.abs(t.max[a] - s.max[a]) < 1e-6);
+      if (!same) problems.push(`${tag}: not on its trim (solid ${s.solid})`);
+    } else problems.push(`${tag}: belongs to no prop and no trim`);
+  });
+  // And the other way: every placed prop that draws concealment carries one blocker per sight box
+  // (MapBuilder.finish() makes them; a map that lost some would let bots see through that prop).
+  const perProp = new Map();
+  for (const s of def.sightBlockers || []) if (s.prop >= 0) perProp.set(s.prop, (perProp.get(s.prop) || 0) + 1);
+  def.props.forEach((p, i) => {
+    const need = PROPS[p.type]?.sight.length || 0;
+    const have = perProp.get(i) || 0;
+    if (need > 0 && have !== need) problems.push(`prop ${i} (${p.type}): ${have} of ${need} sight blockers`);
+  });
   def.decals.forEach((d, i) => {
     if (!DECAL_KINDS.includes(d.kind)) problems.push(`decal ${i}: unknown kind "${d.kind}"`);
     const n = d.normal;

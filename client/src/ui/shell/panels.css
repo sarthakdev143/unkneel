@@ -149,10 +149,59 @@
   text-align: right;
   text-transform: uppercase;
 }
-/* Ten crosshair styles: two rows of five words. */
+/* Rows for hardware this device does not have, and the note about them (B7). */
+.sh-settings__group .is-hidden {
+  display: none;
+}
+/* A small tracked heading over a section of rows (B12). */
+.sh-settings__head {
+  margin: calc(26 * var(--u)) 0 calc(4 * var(--u)) calc(20 * var(--u));
+  color: var(--bl-color-text-faint);
+  font-family: var(--bl-font-body);
+  font-weight: var(--bl-weight-semibold);
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+.sh-settings__fold {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  width: calc(100% - 20 * var(--u));
+  padding: 0;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.sh-settings__fold:hover,
+.sh-settings__fold:focus-visible {
+  color: var(--bl-color-text);
+  outline: none;
+}
+.sh-settings__foldchev {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  transform: rotate(0deg);
+  transition: transform var(--bl-dur-base) var(--bl-ease);
+}
+.sh-settings__fold[aria-expanded='true'] .sh-settings__foldchev {
+  transform: rotate(90deg);
+}
+.sh-settings__group .is-folded {
+  display: none;
+}
+.sh-settings__group > .sh-settings__head:first-child {
+  margin-top: calc(14 * var(--u));
+}
+.sh-settings__devnote {
+  margin: 0;
+  padding: calc(12 * var(--u)) calc(4 * var(--u)) 0 calc(20 * var(--u));
+}
+/* Ten crosshair styles: a 5 x 2 grid of equal cells (B9). */
 .sh-settings__row--grid .bl-seg {
   grid-auto-flow: row;
-  grid-template-columns: repeat(5, max-content);
+  grid-template-columns: repeat(5, calc(104 * var(--u)));
   justify-content: end;
   row-gap: 0;
   height: auto;
@@ -265,35 +314,55 @@
   min-height: 0;
   overflow-y: auto;
 }
+/* B12: one category at a time. The rail down the left (the Settings pattern), the category's
+   rows on the right with room to breathe. */
 .sh-keys {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: clamp(calc(24 * var(--u)), 2.8vw, calc(48 * var(--u)));
+  grid-template-columns: calc(268 * var(--u)) minmax(0, calc(760 * var(--u)));
+  column-gap: clamp(calc(32 * var(--u)), 4.2vw, calc(72 * var(--u)));
   align-items: start;
 }
-.sh-keys__col {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bl-space-6);
-  min-width: 0;
+.sh-keys > .bl-tabs {
+  align-self: start;
 }
-.sh-keys__group {
-  display: flex;
-  flex-direction: column;
-  gap: calc(10 * var(--u));
+/* A category with a duplicate key carries a small gold dot. */
+.sh-keys > .bl-tabs .bl-tabs__tab.is-conflict .bl-tabs__label::after {
+  content: '';
+  display: inline-block;
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  margin-left: calc(12 * var(--u));
+  border-radius: 50%;
+  background: var(--bl-color-accent);
+  vertical-align: middle;
+}
+.sh-keys__page {
+  min-width: 0;
 }
 .sh-keys__list {
   display: flex;
   flex-direction: column;
   border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
 }
+/* Reset asks here, in one line. */
+.sh-keys__confirm {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  margin-top: var(--bl-space-4);
+  color: var(--bl-color-text);
+  font-size: var(--bl-text-sm);
+}
+.sh-keys__confirm.is-hidden {
+  display: none;
+}
 .sh-keys__row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--bl-space-3);
-  min-height: clamp(calc(33 * var(--u)), 5.4vh, calc(42 * var(--u)));
-  padding: calc(2 * var(--u)) 0 calc(2 * var(--u)) calc(2 * var(--u));
+  min-height: clamp(calc(40 * var(--u)), 6.4vh, calc(52 * var(--u)));
+  padding: calc(4 * var(--u)) 0 calc(4 * var(--u)) calc(4 * var(--u));
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-keys__label {
@@ -346,7 +415,24 @@
   font-size: var(--bl-text-xs);
   line-height: 1;
   cursor: pointer;
-  transition: color var(--bl-dur-fast) var(--bl-ease);
+  /* B6: about thirty of these would be noise. Only the row under the pointer or the focus shows its. */
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    color var(--bl-dur-fast) var(--bl-ease),
+    opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-keys__row:hover .sh-keys__remove,
+.sh-keys__row:focus-within .sh-keys__remove {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* Touch has no hover: the control is always there. */
+@media (hover: none), (pointer: coarse) {
+  .sh-keys__remove {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 .sh-keys__remove:hover,
 .sh-keys__remove:focus-visible {
@@ -491,9 +577,12 @@
   justify-content: flex-start;
   height: calc(38 * var(--u));
   padding: 0 0 0 calc(22 * var(--u));
+  background: transparent;
   box-shadow: none;
+  font-family: var(--bl-font-body);
   font-size: calc(13 * var(--u));
   letter-spacing: 0.24em;
+  text-transform: uppercase;
 }
 .sh-pause__menu > .bl-btn--ghost::before,
 .sh-pause__menu > .bl-btn--danger::before {
@@ -649,4 +738,123 @@
 }
 .sh-lost__actions .bl-btn.is-hidden {
   display: none;
+}
+
+/* A phone: the category list becomes a row of tabs above the settings, and the
+   control column folds under its label instead of stealing the width. */
+@media (max-width: 700px) {
+  .sh-dialog--settings .sh-dialog__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    min-width: 0;
+  }
+  .sh-dialog--settings .bl-tabs {
+    grid-row: 1;
+    align-self: start;
+    flex-wrap: wrap;
+    gap: calc(14 * var(--u)) calc(18 * var(--u));
+  }
+  .sh-dialog--settings .bl-tabs__tab {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  /* The category list is a vertical rail on a desktop; on a phone it becomes one row of tabs,
+     the current one underlined, so the settings start on the first screen. */
+  .sh-dialog--settings .bl-tabs--vertical {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: calc(2 * var(--u)) calc(16 * var(--u));
+    border-left: 0;
+    border-bottom: var(--bl-rule) solid var(--bl-color-rule-strong);
+  }
+  .sh-dialog--settings .bl-tabs--vertical .bl-tabs__tab {
+    height: calc(40 * var(--u));
+    padding: 0;
+    font-size: calc(13 * var(--u));
+    letter-spacing: 0.14em;
+  }
+  .sh-dialog--settings .bl-tabs--vertical .bl-tabs__chev {
+    display: none;
+  }
+  .sh-dialog--settings .bl-tabs--vertical .bl-tabs__tab::after {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(-1 * var(--bl-rule));
+    width: auto;
+    height: calc(2 * var(--u));
+    transform: scaleX(0);
+  }
+  .sh-dialog--settings .bl-tabs--vertical .bl-tabs__tab[aria-selected='true']::after {
+    transform: scaleX(1);
+  }
+  /* A finger has no Esc key. */
+  .sh-modal .bl-btn .bl-kbd {
+    display: none;
+  }
+  .sh-settings__aside {
+    grid-row: 2;
+    margin-top: 0;
+    padding: 0;
+  }
+  .sh-settings__body {
+    grid-column: 1;
+    grid-row: 3;
+    padding-right: 0;
+  }
+  .sh-settings__row {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    row-gap: calc(8 * var(--u));
+    padding-block: calc(10 * var(--u));
+  }
+  /* The crosshair styles: two equal columns, five rows ("Circle + dot" does not fit five across). */
+  .sh-settings__row--grid .bl-seg {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: stretch;
+  }
+  /* The six colours in two rows of three, the custom swatch after them. */
+  .sh-colorpick {
+    align-items: flex-start;
+  }
+  .sh-colorpick > .bl-seg {
+    flex: 1 1 auto;
+    height: auto;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    justify-content: stretch;
+  }
+  .sh-colorpick > .bl-seg .bl-seg__opt,
+  .sh-settings__row--grid .bl-seg__opt {
+    min-height: calc(34 * var(--u));
+  }
+  /* The reset button and its note stack instead of butting together. */
+  .sh-settings__reset {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: calc(4 * var(--u));
+  }
+  /* Controls: the rail becomes a row of tabs above the category's rows. */
+  .sh-keys {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: calc(8 * var(--u));
+  }
+  .sh-keys > .bl-tabs--vertical {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: calc(2 * var(--u)) calc(16 * var(--u));
+    border-left: 0;
+    border-bottom: var(--bl-rule) solid var(--bl-color-rule-strong);
+  }
+  .sh-keys > .bl-tabs--vertical .bl-tabs__tab {
+    height: calc(40 * var(--u));
+    padding: 0;
+    font-size: calc(13 * var(--u));
+    letter-spacing: 0.14em;
+  }
+  .sh-keys > .bl-tabs--vertical .bl-tabs__chev,
+  .sh-keys > .bl-tabs--vertical .bl-tabs__tab::after {
+    display: none;
+  }
 }

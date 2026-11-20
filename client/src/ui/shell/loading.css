@@ -82,7 +82,9 @@
   color: var(--bl-color-text);
   font-family: var(--bl-font-title);
   font-weight: var(--bl-weight-thin);
-  font-size: clamp(calc(56 * var(--u)), 8.4vw, calc(104 * var(--u)));
+  /* B10: the base size, but never wider than the line: --sh-n is the name's length (min 8), each
+     capital with its tracking takes about 1em, and the line is the screen less its margins. */
+  font-size: min(clamp(calc(56 * var(--u)), 8.4vw, calc(104 * var(--u))), calc(86vw / var(--sh-n, 8)));
   letter-spacing: 0.38em;
   line-height: 1;
   text-transform: uppercase;

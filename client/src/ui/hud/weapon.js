@@ -73,12 +73,13 @@ export function createWeapon(hud) {
   const inv = h('div', 'hud-inv', el);
   const rows = [invRow(inv), invRow(inv), invRow(inv)];
   const setInvHot = flag(inv, 'is-hot');
+  // The name line: the gun's silhouette, its name, its fire mode ("[KR-7] KR-7 AUTO").
   const title = h('div', 'hud-weapon__title', el);
+  const glyph = createGlyph('kr7', 'hud-weapon__glyph');
+  title.append(glyph);
   const nameEl = h('span', 'hud-weapon__name', title);
   const modeEl = h('span', 'hud-tag hud-weapon__mode', title);
   const main = h('div', 'hud-weapon__main', el);
-  const glyph = createGlyph('kr7', 'hud-weapon__glyph');
-  main.append(glyph);
   const stack = h('div', 'hud-weapon__stack', main);
   // Low / no ammo are created with the other hints, then anchored here, above the counter.
   const warn = h('div', 'hud-weapon__warn', stack);

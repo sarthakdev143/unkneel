@@ -245,12 +245,11 @@ export function inviteRows(open) {
 }
 
 /**
- * A roster group's head count, its players against its share of the room: "03 / 06".
+ * A roster group's head count, its players against its share of the room: "3 / 6".
  * @param {number} size @param {number} maxPlayers @param {number} groupCount
  */
 export function groupTally(size, maxPlayers, groupCount) {
-  const two = (n) => String(Math.max(0, n)).padStart(2, '0');
-  return `${two(size)} / ${two(Math.ceil(maxPlayers / Math.max(1, groupCount)))}`;
+  return `${Math.max(0, size)} / ${Math.ceil(maxPlayers / Math.max(1, groupCount))}`;
 }
 
 /**
@@ -259,8 +258,20 @@ export function groupTally(size, maxPlayers, groupCount) {
  * @param {string} mapName @param {string} mode @param {number} scoreLimit @param {number} minutes
  */
 export function matchTerms(mapName, mode, scoreLimit, minutes) {
-  const goal = mode === 'gungame' ? 'First kill with the knife' : mode === 'killconfirmed' ? `First to ${scoreLimit} confirms` : `First to ${scoreLimit}`;
-  return [mapName, goal, `${minutes} min`].filter(Boolean).join(' · ');
+  return [mapName, matchGoal(mode, scoreLimit), `${minutes} min`].filter(Boolean).join(' · ');
+}
+
+/** How a match of this mode is won: "First to 50", "First to 30 confirms", "First kill with the knife". */
+function matchGoal(mode, scoreLimit) {
+  return mode === 'gungame' ? 'First kill with the knife' : mode === 'killconfirmed' ? `First to ${scoreLimit} confirms` : `First to ${scoreLimit}`;
+}
+
+/**
+ * The lobby map card's chips: the mode, how the match is won, how long it runs.
+ * @param {string} modeLabel @param {string} mode @param {number} scoreLimit @param {number} minutes
+ */
+export function matchChips(modeLabel, mode, scoreLimit, minutes) {
+  return [modeLabel, matchGoal(mode, scoreLimit), `${minutes} min`];
 }
 
 /**
@@ -461,27 +472,99 @@ export function timeLeftLabel(ms) {
   return `${Math.max(1, Math.floor(ms / MINUTE_MS))}m`;
 }
 
+/** The lean keys named when the bindings are not known. */
+export const DEFAULT_LEAN_KEYS = 'Q / E';
+
 /**
- * The peek & fire status in one line.
+ * The two lean keys as the player has them bound: `'Q / E'`. A side with no key is left out; with
+ * neither bound (or no bindings yet) the default stands in.
+ * @param {Array<{action: string, keys?: string[]}>|null|undefined} bindings input.getBindings()
+ */
+export function leanKeysLabel(bindings) {
+  const first = (action) => {
+    const row = (bindings || []).find((b) => b.action === action);
+    return row && Array.isArray(row.keys) && row.keys[0] ? String(row.keys[0]) : '';
+  };
+  const keys = [first('leanLeft'), first('leanRight')].filter(Boolean);
+  return keys.length ? keys.join(' / ') : DEFAULT_LEAN_KEYS;
+}
+
+/**
+ * The peek & fire status in one line: its name, how to use it (B4), and what is left.
  * @param {import('../../../../shared/types.js').AccessView|null|undefined} access
  * @param {number} nowMs wall clock
+ * @param {string} [keys] the lean keys (leanKeysLabel); '' leaves the how-to out (a big title that explains itself below)
  * @returns {{tone: 'good'|'warn'|'locked', text: string}}
  */
-export function accessLine(access, nowMs) {
+export function accessLine(access, nowMs, keys = DEFAULT_LEAN_KEYS) {
   if (!access || !access.lean) return { tone: 'locked', text: 'Peek & fire locked' };
+  const name = keys ? `Peek & fire (lean with ${keys})` : 'Peek & fire';
   if (access.guestMatchesLeft > 0) {
     const n = access.guestMatchesLeft;
-    return { tone: n > 1 ? 'good' : 'warn', text: `Peek & fire: ${n} guest ${n === 1 ? 'match' : 'matches'} left` };
+    return { tone: n > 1 ? 'good' : 'warn', text: `${name}: ${n} free ${n === 1 ? 'match' : 'matches'} left` };
   }
   if (access.until > 0) {
     const ms = access.until - nowMs;
     const days = Math.ceil(ms / DAY_MS);
-    if (days >= 2) return { tone: 'good', text: `Peek & fire: ${days} days left` };
+    if (days >= 2) return { tone: 'good', text: `${name}: ${days} days left` };
     // Under a day: how long, not "today" (M15).
     const left = ms >= HOUR_MS ? `${Math.ceil(ms / HOUR_MS)}h` : `${Math.max(1, Math.ceil(ms / MINUTE_MS))}m`;
-    return { tone: 'warn', text: `Peek & fire: ends in ${left}` };
+    return { tone: 'warn', text: `${name}: ends in ${left}` };
   }
-  return { tone: 'good', text: 'Peek & fire: on' };
+  return { tone: 'good', text: `${name}: on` };
+}
+
+/**
+ * The one-line note under Settings > Controls that says where the touch and gamepad rows went (B7);
+ * '' when nothing is hidden.
+ * @param {{touch: boolean, gamepad: boolean}} seen the devices this player has (touch on, a pad seen)
+ */
+export function deviceRowsNote({ touch, gamepad }) {
+  if (!touch && !gamepad) return 'Touch and gamepad options appear here once you use a touch screen or a gamepad.';
+  if (!touch) return 'Touch options appear here on a touch device.';
+  if (!gamepad) return 'Gamepad options appear here once a gamepad is connected.';
+  return '';
+}
+
+const WEAPON_ACTIONS = ['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'zoomIn', 'zoomOut', 'swap'];
+/** Peek & fire's two keys sit with Combat: they are used to fight from cover. */
+const LEAN_ACTIONS = ['leanLeft', 'leanRight'];
+export const CONTROL_CATEGORIES = Object.freeze([
+  { id: 'movement', label: 'Movement' },
+  { id: 'combat', label: 'Combat' },
+  { id: 'weapons', label: 'Weapons' },
+  { id: 'interface', label: 'Interface' },
+]);
+
+/**
+ * The Controls page's categories (B12): every binding row in exactly one of Movement, Combat,
+ * Weapons and Interface, in the order given. An action of a group not known here goes to
+ * Interface, so no row is ever lost.
+ * @template {{action: string, group?: string}} R
+ * @param {R[]} rows
+ * @returns {Array<{id: string, label: string, rows: R[]}>}
+ */
+export function controlCategories(rows) {
+  const of = (r) => (WEAPON_ACTIONS.includes(r.action) ? 'weapons' : LEAN_ACTIONS.includes(r.action) || r.group === 'combat' ? 'combat' : r.group === 'move' ? 'movement' : 'interface');
+  return CONTROL_CATEGORIES.map((c) => ({ ...c, rows: rows.filter((r) => of(r) === c.id) }));
+}
+
+/**
+ * The EQUIP button by the weapon's name (B5): EQUIP, or EQUIPPED and disabled when it is the one in use.
+ * @param {boolean} equipped
+ */
+export function equipButtonState(equipped) {
+  return equipped ? { label: 'Equipped', disabled: true } : { label: 'Equip', disabled: false };
+}
+
+/**
+ * How many characters the loading screen's map title is sized for (B10): the CSS divides the line
+ * by it, so a long name gets a smaller size instead of running off the edge. Never below 8, so the
+ * short names keep the full size.
+ * @param {string} name
+ */
+export function titleFit(name) {
+  return Math.max(8, [...String(name || '').trim()].length);
 }
 
 /** Share links for an invite. @param {string} url @param {string} text */
@@ -607,13 +690,14 @@ export function unlockState(id, profile) {
  * What the home screen shows around PLAY.
  * @param {{profile: import('../../../../shared/types.js').ProfileView|null, config: import('../../../../shared/types.js').AccountConfig|null,
  *   status: string, callsign: string}} s status: the account status ('offline', 'guest', 'account', 'signing-in')
- * @returns {{strip: boolean, banner: 'signin'|'unset'|null, support: boolean, needsName: boolean}}
+ * @returns {{strip: boolean, banner: 'signin'|null, guestLine: boolean, support: boolean, needsName: boolean}}
+ *   guestLine: sign-in is not configured, so there is nothing to offer: one quiet line says where progress lives (B3)
  */
 export function homeView({ profile, config, status, callsign }) {
   const strip = !!profile && Array.isArray(profile.challenges) && profile.challenges.some((c) => c.period === 'daily');
-  let banner = null;
-  if (config && !(profile && profile.kind === 'account') && status !== 'account') banner = config.google === '' ? 'unset' : 'signin';
-  return { strip, banner, support: !!(config && config.support), needsName: !sanitizeName(callsign) };
+  const guest = !!config && !(profile && profile.kind === 'account') && status !== 'account';
+  const banner = guest && config.google !== '' ? 'signin' : null;
+  return { strip, banner, guestLine: guest && config.google === '', support: !!(config && config.support), needsName: !sanitizeName(callsign) };
 }
 
 /** Shared matches that make an invited friend count (the server's REFERRAL_SHARED_MATCHES, 6.7). */
@@ -649,7 +733,8 @@ export function routeRows(profile, config, adState) {
     invite,
     adsRow,
     row('support', 'Support the game', '+30 days and a Supporter badge', config && config.support ? 'action' : 'hidden'),
-    row('pass', 'Battle pass', 'Coming soon', 'disabled'),
+    // No battle pass yet: a lone "coming soon" row promises nothing (B4).
+    row('pass', 'Battle pass', 'Coming soon', 'hidden'),
   ];
 }
 
@@ -823,6 +908,51 @@ export function nextUnlock(xp) {
   if (!best) return null;
   const noun = NEXT_NOUN[best.kind];
   return { unlock: best, label: noun ? `${best.name} ${noun}` : best.name, level: best.level, levels: best.level - level, xp: Math.max(0, totalXpFor(best.level) - have) };
+}
+
+/** What a stop on the level track calls each kind of unlock. */
+const TRACK_KIND = { camo: 'Camo', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
+/** How many levels ahead the home menu's track shows, and where on the road the stops sit (0..1). */
+export const TRACK_STOPS = 4;
+const TRACK_FIRST = 0.08;
+const TRACK_SPAN = 0.8;
+
+/**
+ * The home menu's level track (B6, the "one more match" hook): the next TRACK_STOPS levels that
+ * unlock something, each with its leading unlock (the one `nextUnlock` would name) and what else
+ * it brings, placed left to right on the road, and how far along the road this XP is (the fill
+ * reaches the first stop at its level). From the server's XP and the shared table only.
+ * @param {number} xp
+ * @returns {{level: number, into: number, need: number, max: boolean, fill: number,
+ *   stops: Array<{level: number, name: string, kind: string, at: number}>}}
+ */
+export function levelTrack(xp) {
+  const have = Math.max(0, Number(xp) || 0);
+  const info = levelInfo(have);
+  /** @type {Map<number, any[]>} */
+  const byLevel = new Map();
+  for (const u of UNLOCKS) {
+    if (u.level <= info.level) continue;
+    if (!byLevel.has(u.level)) byLevel.set(u.level, []);
+    byLevel.get(u.level).push(u);
+  }
+  const levels = [...byLevel.keys()].sort((a, b) => a - b).slice(0, TRACK_STOPS);
+  const step = TRACK_SPAN / Math.max(1, TRACK_STOPS - 1);
+  const stops = levels.map((level, i) => {
+    const list = byLevel.get(level).slice().sort((a, b) => (NEXT_ORDER[a.kind] ?? 9) - (NEXT_ORDER[b.kind] ?? 9));
+    const lead = list[0];
+    let kind = TRACK_KIND[lead.kind] || '';
+    if (list.length === 2) kind = `and the ${list[1].name}${NEXT_NOUN[list[1].kind] ? ` ${NEXT_NOUN[list[1].kind]}` : ''}`;
+    else if (list.length > 2) kind = `and ${list.length - 1} more`;
+    return { level, name: lead.name, kind, at: TRACK_FIRST + i * step };
+  });
+  let fill = 1;
+  if (stops.length) {
+    const from = totalXpFor(info.level);
+    const to = totalXpFor(stops[0].level);
+    fill = stops[0].at * Math.min(1, Math.max(0, to > from ? (have - from) / (to - from) : 0));
+  }
+  return { level: info.level, into: info.into, need: info.need, max: stops.length === 0, fill, stops };
 }
 
 /** "Crimson camo · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */

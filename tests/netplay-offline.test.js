@@ -12,6 +12,7 @@ import { getEyePos } from '../shared/pose.js';
 import { EQUIPMENT, WEAPONS, meleeParams } from '../shared/weapons.js';
 import { adsFov, zoomedFov } from '../shared/ballistics.js';
 import { angleDiff } from '../shared/math.js';
+import { SCOPE_IN_FROM } from '../shared/scope.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -205,6 +206,27 @@ test('offline: dummies take damage, die, respawn; teammates and the protected ar
   assert.equal(friend.health, 100);
   assert.equal(h.count(EV.HIT), hits);
   assert.equal(h.errors.length, 0);
+});
+
+test('offline: the crosshair finds no enemy behind a sight blocker, only the part of him that shows', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  const [enemy] = game.getRemotePlayers();
+  o.run(40);
+  o.face(enemy);
+  assert.equal(game.getCrosshairTarget()?.id, enemy.id, 'in the open the chest is a target');
+  // A cloth screen halfway between, 1.0 to 2.2 m up: a sight blocker, nothing a bullet stops at.
+  const view = game.getLocalView();
+  const mx = (view.x + enemy.x) / 2;
+  const screen = { min: [mx - 0.05, enemy.y + 1.0, enemy.z - 1], max: [mx + 0.05, enemy.y + 2.2, enemy.z + 1], prop: -1, solid: -1 };
+  const screened = createWorld({ ...mapDef, sightBlockers: [...mapDef.sightBlockers, screen] });
+  assert.equal(screened.lineOfSight(view.x, view.y, view.z, enemy.x, enemy.y + 1.25, enemy.z), true, 'a bullet would get there');
+  h.ctx.world = screened;
+  o.run(1);
+  assert.equal(game.getCrosshairTarget(), null, 'the chest is behind the screen: no red crosshair, no name');
+  o.face(enemy, 4, 0.3);
+  assert.equal(game.getCrosshairTarget()?.id, enemy.id, 'the legs under the screen are');
+  h.ctx.world = world;
 });
 
 test('offline: wounds regenerate; the knife kills in one strike', { skip: needSim }, async () => {
@@ -593,7 +615,7 @@ test('offline: the Longbow turns at hip speed while the world is still at the hi
   };
   const hipTurn = 0.0022 * 100;
   for (const down of [false, true]) {
-    const longbow = (await sweep('longbow', down)).filter(([ads]) => ads > 0.05 && ads < 0.8);
+    const longbow = (await sweep('longbow', down)).filter(([ads]) => ads > 0.05 && ads < SCOPE_IN_FROM - 0.05);
     assert.ok(longbow.length >= 2, `the sweep (${down ? 'out' : 'in'}) sees mid-aim frames`);
     for (const [ads, turn] of longbow) assert.ok(close(turn, hipTurn, 1e-9), `Longbow at ads ${ads.toFixed(2)} turns at hip speed (${turn})`);
     const warden = (await sweep('warden', down)).filter(([ads]) => ads > 0.2 && ads < 0.8);

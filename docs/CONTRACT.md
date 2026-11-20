@@ -103,7 +103,7 @@ trust any client-supplied position / health / ammo, import client code.
 
 **bots** — Navigation grid + path-finding built from the `CollisionWorld`, perception, aiming,
 tactics; produces `InputCmd` fields each tick. MUST NOT: read or write match internals outside
-`BotMatchApi`, teleport, modify any `PlayerState`, see through walls or smoke, block the tick for
+`BotMatchApi`, teleport, modify any `PlayerState`, see through walls, smoke or sight blockers, block the tick for
 more than 0.3 ms per bot on average (path-finding is time-sliced).
 
 **netplay** — `net`: the WebSocket, hello / welcome, ping / pong clock sync, send / receive queue.
@@ -587,8 +587,9 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} penetrable    true: at least one box has a finite pen cost
  * @property {number} pen            default fixed penetration cost of its boxes (Infinity = impenetrable)
  * @property {PropBox[]} boxes       empty when collide is false
+ * @property {Array<{min:Vec3Tuple, max:Vec3Tuple}>} sight  drawn parts no box covers that cannot be seen through (foliage, cloth, a sign panel): each becomes a SightBlocker; empty for most props
  * @property {string[]} variants     visual variants; ['default'] when there is only one
- * @property {boolean} anyYaw        true: may be placed at any yaw (only non-colliding props)
+ * @property {boolean} anyYaw        true: may be placed at any yaw (only non-colliding props; their sight boxes are centred squares and do not turn)
  * @property {string|null} emitter   looping audio emitter id: 'generator'|'ac'|'fire'|null
  * @property {{offset:Vec3Tuple, color:number, intensity:number, range:number, flicker:number}|null} light  auto-added LightDef
  * @property {boolean} sway          has wind-animated parts
@@ -608,6 +609,17 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} pen            -1: cost derived from surface and path length; >= 0: fixed cost (Infinity = never)
  * @property {SolidKind} kind
  * @property {number} prop           index into MapDef.props for kind 'prop', else -1
+ */
+/**
+ * Axis-aligned box that stops the eye and nothing else: a bush, cloth, a sign panel, a canopy
+ * (MapBuilder.finish: one per PropDef.sight box of each placed prop, and one per trim marked
+ * `sight`). Never a solid: bullets, bodies, grenades and the camera pass it. Bots and spawns see
+ * with CollisionWorld.sightLine; the client's crosshair target stops at it too.
+ * @typedef {Object} SightBlocker
+ * @property {Vec3Tuple} min
+ * @property {Vec3Tuple} max
+ * @property {number} prop   index into MapDef.props of the prop that draws it, or -1
+ * @property {number} solid  index into MapDef.solids of the trim that draws it, or -1
  */
 /**
  * @typedef {Object} PropInstance
@@ -741,6 +753,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {{min:Vec3Tuple, max:Vec3Tuple}} bounds  playable volume
  * @property {Solid[]} solids               authored solids first, then prop solids
  * @property {number} worldSolidCount       solids[0 .. worldSolidCount-1] are authored
+ * @property {SightBlocker[]} sightBlockers what hides without stopping anything (marked trims first, then props); not in the hash
  * @property {PropInstance[]} props
  * @property {Decal[]} decals
  * @property {LightDef[]} lights            at most MAP_MAX_LIGHTS
@@ -1373,7 +1386,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} crosshairOpacity  0.1..1 in steps of 0.05, default 1
  * @property {boolean} crosshairDynamic  the gap grows with movement and fire, default true
  * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
- * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.55
+ * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.8
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
@@ -1568,9 +1581,10 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {(id: number) => PlayerState} self   the bot's OWN full state, read-only
  * @property {() => BotPlayerView[]} players
  * @property {(idA: number, idB: number) => boolean} isEnemy
- * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} lineOfSight   world and smoke
+ * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} lineOfSight   what an eye sees: world.sightLine (solids and sight blockers) and no smoke
  * @property {(ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean} smokeBlocked  segmentBlockedBySmoke (shared/ballistics.js) with the live clouds
- * @property {(fromId: number, toId: number) => boolean} canSee   eye to head or chest, no FOV test
+ * @property {(fromId: number, toId: number) => boolean} canSee   eye to head, chest or legs has lineOfSight; no FOV test
+ * @property {(fromId: number, toId: number) => number} sightMask  which of them: a bit 1 << ZONE.* per zone centre (HEAD, TORSO, LIMB) in lineOfSight; 0 = unseen
  * @property {(id: number) => HeardSound[]} heard   drained on call
  * @property {() => Array<{id:number, kind:number, x:number, y:number, z:number, vx:number, vy:number, vz:number, owner:number, team:number, fuseLeft:number}>} projectiles
  * @property {() => SmokeState[]} smokes
@@ -2059,6 +2073,9 @@ export class CollisionWorld {
   raycast(ox, oy, oz, dx, dy, dz, maxDist, mask, out: RayHit) -> boolean
   traceBullet(ox, oy, oz, dx, dy, dz, maxDist, penPower, out: BulletTrace) -> BulletTrace
   lineOfSight(ax, ay, az, bx, by, bz, mask = RAY.BULLET) -> boolean
+  sightBlockers;                      // mapDef.sightBlockers (an empty list when the map has none)
+  sightBlocked(ax, ay, az, bx, by, bz) -> boolean   // the open segment crosses a sight blocker
+  sightLine(ax, ay, az, bx, by, bz) -> boolean      // what an eye sees: lineOfSight(RAY.BULLET) && !sightBlocked
   groundAt(x, y, z, maxDrop, out: RayHit, mask = RAY.PLAYER) -> boolean
   isCovered(x, y, z, maxDist = 30) -> boolean
 }
@@ -2113,6 +2130,15 @@ Semantics:
   entry `t`. `penPower <= 0` never penetrates.
 - **`traceDamageMul(trace, t)`**: the `mul` of the last impact with `impact.t <= t`, or 1.
 - **`lineOfSight`**: true when no solid (per mask) intersects the open segment.
+- **Sight blockers** (`MapDef.sightBlockers`, 5.6): boxes that stop the eye and nothing else —
+  foliage, cloth, sign panels, canopies: drawn, so they hide what is behind them, but bullets,
+  bodies, grenades, the camera, AO and audio pass them. They sit in a grid of their own; no other
+  query and nothing in the simulation reads them, so they change neither the hash nor any tick.
+  **`sightBlocked`** is true when the open segment crosses one (the same rule as `lineOfSight`:
+  ending on a face is clear, starting or ending inside one is not, so an eye inside a bush sees
+  nothing). **`sightLine`** = `lineOfSight(…, RAY.BULLET) && !sightBlocked(…)`: bot vision and
+  aim (`BotMatchApi.lineOfSight`, `canSee`, `sightMask`, 6.6), spawn exposure (6.1) and the
+  client's crosshair target (9.3) see with it. Bullets, frags and flashes do not.
 - **`groundAt(x, y, z, maxDrop, out, mask = RAY.PLAYER)`**: ray straight down; `out.y` is the
   standing height. Effects and bodies pass `RAY.OBJECT` (they never rest on a player clip).
 - **`isCovered`**: ray straight up with `RAY.BULLET`; true if something is within `maxDist`.
@@ -2289,8 +2315,12 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
       `(cos yaw, 0, −sin yaw)` from `detSinCos`: `out = (cos·LEAN_DIST·a, −LEAN_DROP·|a|,
       −sin·LEAN_DIST·a)`; three exact zeros for `lean === 0`. A full right lean at yaw 0 is
       `(+0.38, −0.04, 0)`; facing +X (yaw −π/2) it is `(0, −0.04, +0.38)`.
-    - `leanRoll(lean) = −(LEAN_ROLL_DEG·π/180)·leanAmount(lean)` radians, in the camera rig's
-      convention (positive raises the right side): a right lean rolls negative.
+    - `leanRoll(lean) = −(LEAN_ROLL_DEG·π/180)·(t/2 + leanAmount(t)/2)` with `t = min(1, |lean|)`
+      and lean's sign, radians, in the camera rig's convention (positive raises the right side): a
+      right lean rolls negative. Half the linear blend and half the eased one: the eased offset
+      barely moves on the first ticks (2% after one), so the roll, which the eye reads as the lean,
+      starts at once (6% after one) and is as quick out as in. Visual only (the camera, the scope
+      reticle, the third-person head and gun); no hit test reads it.
     - `getEyePos(out, state)` adds `leanOffset(state.yaw, state.lean)` (a state without them reads 0),
       so the shot and throw origin (5.3), the camera (7.6) and every hit test agree.
 
@@ -2610,7 +2640,7 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | `ramp({...same})` | Hidden fine steps (≤ 0.12 m) for collision + a `RampVisual` wedge for rendering. |
 | `barrier(min3, max3)` | Invisible, blocks players and grenades (not bullets or sight). |
 | `clip(min3, max3)` | Player clip: invisible, only the movement of players and bots collides with it (`SOLID.CLIP`; kind `barrier`). |
-| `trim(min3, max3, surface, {tint})` | Visible detail nothing collides with. |
+| `trim(min3, max3, surface, {tint, sight})` | Visible detail nothing collides with. `sight: true` for one a player cannot see through (a canopy, a screen, a load): `finish()` adds a sight blocker of the same box. |
 | `cylinder(a3, b3, radius, surface, {tint, segs = 8, caps, omit = 0})` | Visual cylinder from `a` to `b`. Not collision: stored on `MapDef.rounds` and meshed by the client. `segs` is the quad count around the visible arc (4..24). `omit` radians, centred on world down, are left open (0 = a full tube). `caps` defaults on for a full tube and off when a wedge is omitted. |
 | `prop(type, x, y, z, yawDeg = 0, {variant, text, light})` → index | Catalogue prop. Colliding props rotate in 90° steps only. Default variant is a deterministic pick by position. Props with a `light` add a `LightDef` unless `light: false`. |
 | `decal(kind, pos3, {normal = [0,1,0], size = [1,1], rot, color, text, opacity})` | Static decal (`DECAL_KINDS`). `rot` in **degrees** (stored in radians). In-plane basis, pinned by the `Decal` typedef: `v` (up of lettering) = +Y on walls, −Z (north) on floors and ceilings; `u` (width) = `cross(v, normal)`; `rot` turns counter-clockwise seen from the side the normal points to; `arrow` points along +u. |
@@ -2635,10 +2665,18 @@ clip) | (NO_DECAL unless the box has decals: true) | (CLIP if the box is a clip)
 fixed cost, `prop` = instance index).
 `SOLID.NO_DECAL` is also set on hidden ramp steps and barriers: it marks every solid whose faces
 are not what the player sees (9.10). `validateMap` checks: ids, bounds, every
-solid, prop ids / variants / yaw, decal kinds and normals, light count, zones, spawn counts
+solid, prop ids / variants / yaw, sight blockers, decal kinds and normals, light count, zones, spawn counts
 (≥ 8 per team, ≥ 16 FFA), every spawn inside the bounds, clear of solids and standing on
 something, and **sealing**: every face of the bounds box (sampled every 0.5 m) must lie inside a
 player-blocking solid.
+
+**Sight blockers.** `finish()` also fills `MapDef.sightBlockers` (5.1): first one per trim marked
+`sight` (its own box, `solid` = the trim's index), then one per `PropDef.sight` box of every placed
+prop, turned with it (`prop` = instance index; `propSightBoxes(def, x, y, z, yaw)` in
+`shared/props.js`). They are made from the same placements the client draws, so the two cannot
+drift; they are never solids and not in `computeMapHash`. `validateMap` checks each is well formed
+and on what draws it: exactly its trim's box, or within its prop's size of the prop's origin. And the other way: every placed prop whose `PropDef.sight` is not empty carries exactly one blocker per sight box ("prop N (type): have of need sight blockers" otherwise), so a map that lost its blockers cannot pass.
+`tests/environment-sight` checks each prop's sight boxes against the drawn model, every shape.
 
 Authoring rules for map owners:
 
@@ -2704,7 +2742,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
 | `shared/playerState.js` | see section 3 intro + `equipmentForKind(state, kind)` |
 | `shared/crosshair.js` | `CROSSHAIR_STYLES CROSSHAIR_COLORS CROSSHAIR_FIELDS CROSSHAIR_KEYS crosshairStepValue cleanCrosshairValue readCrosshair crosshairColorHex encodeCrosshair decodeCrosshair crosshairFigure crosshairVars crosshairGap crosshairRingRadius crosshairMarkPath` (9.1, 9.13) |
-| `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.85); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.85, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.85`) (9.3, 9.13) |
+| `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.7: the lens is up over the last 30% of the aim, before the rifle's dark eyepiece swells to fill the screen); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.7, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.7`) (9.3, 9.13) |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
 `pitchFromDir` in `math.js`; `verticalFov`, `zoomedFov`, `zoomSensitivityScale` in
@@ -2782,7 +2820,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
 | `server/entitlements.js` | `leanAllowed(roomPlayer) -> boolean` (peek & fire access: true only when the installed policy answers exactly `true`; a policy that throws or answers anything else locks the lean and never breaks the tick), `setLeanPolicy(policy \| null)` (the accounts batch installs one; `null` restores the default, which allows everyone) |
-| `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (LOS to head) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
+| `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (`world.sightLine` from its eye to the spawn's eye or chest: a sight blocker hides a spawn as a wall does) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
 | `server/modes/tdm.js`, `server/modes/ffa.js`, `server/modes/gungame.js`, `server/modes/killconfirmed.js` | `export const tdm` / `export const ffa` / `export const gungame` / `export const killconfirmed` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause) (two `MatchPlayer`s; updates `match.teamScores`; `cause` is the kill's cause id, which only Gun Game reads), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. Gun Game adds `armSpawn(player)` (after `resetForSpawn`, both gun slots become the ladder weapon, reserve `GUN_GAME_RESERVE`, tactical count 0, lethal count 0; the knife rung draws `KNIFE_SLOT`) and `clampSlot(player)` (the only slot that rung allows; `runCmd` applies it before the sim). A kill promotes one rung and equips it at once, without a respawn. A `knife` cause also demotes the victim one rung, never below 1, and emits no demotion when they are already on 1; the lower gun is equipped on the next spawn. A `knife` kill while already on the last rung sets `gunWin` and does not promote; any other cause on that rung does neither. `getWinner` ends on that kill (`reason: 'score'`) or on time (`reason: 'time'`): highest rung, then kills; a shared rung and kill count, or nobody off rung 1, is a draw. The score limit does not end it. `teamScores[0]` stays the leader's kill count. The lobby loadout is stored but ignored, and `setLoadout` during the match returns `NOT_ALLOWED`. Kill Confirmed (`id: 'killconfirmed'`, `hasTeams: true`) scores confirms, not kills: `onKill` does nothing. `onDeath(match, killer, victim)` drops a server-owned dog tag at the death position, including a fall, a world kill, or a suicide, and emits `tag`. When the body is on the ground the tag sits `TAG_LIFT` (0.55 m) above the feet, so a death on the edge of a ledge stays on that ledge instead of falling through the gap under the body's centre. When the body is airborne, the height is the floor under that point (`world.groundAt`, the ray starting 0.3 m above the feet) plus `TAG_LIFT`; when the ray hits nothing, the height is the death height plus `TAG_LIFT`. `step(match)` runs only while `phase === LIVE`, after projectiles: a living player other than the victim within `TAG_RADIUS` (1.2 m) of the tag centre, measured in 3D from a body point 0.9 m above the feet, takes it. The lowest id in range wins, and one tag is taken once. An enemy confirms it: the killer's team (or the collector's team when the killer had no opposing team) scores +1, `confirms` += 1 and the personal score gains `SCORE.CONFIRM` (100). A teammate denies it: no team score, `denies` += 1 and `SCORE.DENY` (50). Either take emits `tagtake`. Tags older than `TAG_LIFE_MS` (30 s) emit `tagend` and go. `onRosterChange` does the same at once for a tag whose victim has left. `getWinner` is the TDM rule on those confirm scores: first to the score limit (25 / 50 / 75), or the higher score at the time limit; a tie at time is a draw. The deciding confirm is noticed on the next tick, because step 2 runs `getWinner` before `mode.step`. |
 
 Room rules: max `MAX_PLAYERS` (12) including bots. Bot roster target =
@@ -2934,7 +2972,8 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   the facing the knife's back-stab reads, `yaw` the short way round, and the `lean`, linearly), and
   `rayVsPlayer(…, out, yaw, lean)` sees the body as it was, leaned or not (5.5). The shooter's own
   origin is the un-rewound `out.shot.o*` (its leaned eye, 5.3). Favour the shooter: no further
-  validation. Bot sight (`canSee`) and bot aim (the head or chest point, and the chest line check)
+  validation. Bot sight (`canSee`, `sightMask`: the head, chest and legs points) and bot aim (a
+  zone in this tick's `sightMask` only)
   use `zoneCenter(…, zone, target.yaw, target.lean)`, so bots see and aim at a leaned head where
   it is. Frag exposure aims at the same leaned chest and head (6.3 step 4; `?offline=1` likewise). The
   knife's `meleeTarget` bodies keep the unleaned axis (5.5).
@@ -3063,9 +3102,10 @@ are reused each tick, do not retain them):
 | `self(id): PlayerState` | the bot's OWN full state (read-only): ammo, timers, health, position |
 | `players(): BotPlayerView[]` | every entity incl. the bot itself: `{ id, team, alive, x, y, z, vx, vy, vz, yaw, pitch, crouchT, health, weaponId, protected, firing }` |
 | `isEnemy(idA, idB): boolean` | per mode |
-| `lineOfSight(ax, ay, az, bx, by, bz): boolean` | world (`RAY.BULLET`) **and** not `smokeBlocked` |
+| `lineOfSight(ax, ay, az, bx, by, bz): boolean` | what an eye sees: `world.sightLine` (solids that stop bullets, and sight blockers: a bush, cloth, a sign panel, 5.1) **and** not `smokeBlocked`. Brains use it for every sight check (cover, aim); grenade arcs use `world.lineOfSight` |
 | `smokeBlocked(ax, ay, az, bx, by, bz): boolean` | `segmentBlockedBySmoke(..., match.smokes, match.time)` from `shared/ballistics.js` (5.7): the same test the client uses for the crosshair and name tags |
-| `canSee(fromId, toId): boolean` | eye → head or eye → chest has `lineOfSight` (the `zoneCenter` points, leaned with the target's `yaw` / `lean`); no field-of-view test (the brain applies its own FOV cone) |
+| `canSee(fromId, toId): boolean` | eye → head, eye → chest or eye → legs has `lineOfSight` (the `zoneCenter` points of `ZONE.HEAD`, `TORSO`, `LIMB`, leaned with the target's `yaw` / `lean`); no field-of-view test (the brain applies its own FOV cone). Partial cover hides only what it covers |
+| `sightMask(fromId, toId): number` | the same three tests, all of them: bit `1 << ZONE.*` set per zone in sight (0 = unseen; `canSee` is `sightMask != 0`). A brain aims only at a zone in this tick's mask: the head or the chest by habit, whichever shows when the other is hidden, the legs when nothing else does |
 | `heard(id): HeardSound[]` | drained on call: sounds within earshot since the last call: `{ kind: 'gunfire'\|'explosion'\|'footstep'\|'reload'\|'bounce', x, y, z, sourceId, team, time, loudness }` (audible when distance ≤ `loudness`; gunfire uses `WeaponDef.loudness`, sprint steps 14 m, walk steps 8 m, crouch steps 0, reload 6 m, bounce 12 m, explosions `EquipmentDef.loudness`) |
 | `projectiles(): Array<{ id, kind, x, y, z, vx, vy, vz, owner, team, fuseLeft }>` | live grenades |
 | `smokes(): SmokeState[]` | active clouds |
@@ -3651,7 +3691,7 @@ writes `viewCamera`'s transform. Modes of the world camera:
 | Mode (`ctx.game.getCameraMode()`) | When | Behaviour |
 |---|---|---|
 | `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway. For renders that must loop (`tools/flyover`), `game.flyover phase lapSeconds` pins it to that phase of its lap with a sway that closes over the lap (`cinematicSwayLoop`: each channel's pace rounded to whole noise cells per lap, so phase 1 is phase 0); `game.flyover off` hands it back to the clock |
-| `'first'` | local player alive | eye position (the leaned sim eye: `leanOffset` of each state from its own yaw, lerped between the two, so at `alpha = 1` it is `getEyePos(cur)` plus the crouch easing and step smoothing) + view angles, roll += `leanRoll(view.lean)` (the viewmodel is head-locked and rolls with it) + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
+| `'first'` | local player alive | eye position (the leaned sim eye: `leanOffset` of each state from its own yaw, lerped between the two, so at `alpha = 1` it is `getEyePos(cur)` plus the crouch easing and step smoothing) + view angles, roll += `leanRoll(view.lean)` (the viewmodel is head-locked and rolls with it, plus its own peek cant, 9.8) + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(getScopeOverlay(), LocalView.scopeFov)` (9.4); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
 | `'death'` | local player dead | eases over 0.6 s from the eye to a third-person position 3 m behind and 1.2 m above the body, then turns to look at the killer (or the body); collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it) |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
 
@@ -3691,7 +3731,8 @@ that belongs to a touch does not count: `sourceCapabilities.firesTouchEvents`, o
 within 800 ms of a touch or pen pointer. A finger on the shell's Resume therefore stays on touch,
 and the phone does not ask for a lock it will refuse. A gamepad button, or either stick past 0.5
 on the raw axes (before the move and look deadzones), makes the gamepad the last-used device; a
-touch or a pen makes touch the last-used device. A stick inside that, including one resting at
+touch or a pen pointer anywhere on the page (a tap with no drag included) makes touch the
+last-used device when touch is enabled (7.8) and input is not blocked. A stick inside that, including one resting at
 0.15, does not take the device back. Either plays in `'game'` without a lock, so Resume does not
 ask for the lock until the mouse or a key takes over. Connecting a pad does not switch the device
 by itself. `setBlocked(true)` (an ad break) forces `'ui'` and drops held keys, look, gamepad
@@ -3699,6 +3740,14 @@ polling and touch sources — no look, no buttons, no menu click, no Escape or a
 does not pause — without changing which device was last. Buttons still held when the block ends
 stay quiet until they are released, so Start does not pause and A or the d-pad does not jump or
 throw. While blocked, the touch setters do nothing.
+
+**The device the player sees.** `input.getDevice()` is `'kbm'`, `'touch'` or `'gamepad'`: the
+last-used device, except that a touch-enabled page nobody has used yet is presumed `'touch'` (a
+key, a real mouse click or a mouse movement ends the presumption). The presumption decides only
+what is shown; it does not start play (`getMode()` stays `'ui'` until the first real touch).
+`core` writes the value to `<html data-input>` when it changes (and removes it on `dispose`), so
+the stylesheets can drop key caps and key hints while touch drives (9.12, 9.13). The HUD shows
+its click-to-play prompt only for `'kbm'` (9.13).
 
 **Listeners.** `core/input` registers its key listeners on `window` in the **bubble** phase and
 ignores every key event that (a) has `event.defaultPrevented`, or (b) targets an `input`,
@@ -3710,7 +3759,9 @@ below `window` in the bubble order, the same key press can then never reach `cor
 **`INPUT_ACTION` by mode.** Down-edges of `scoreboard`, `chat_all`, `chat_team` and `loadout` are
 emitted only while the mode is `'game'`; the release edge of `scoreboard` (`down: false`) is
 always delivered so it can never stick. Pause is also emitted for gamepad Start so it can resume
-an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the shell.
+an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the shell, with one
+exception: Esc in a match with no panel open and chat closed emits pause even in `'ui'` (before
+the first click), as the Esc rule below says.
 
 **Pointer lock and pause.**
 
@@ -3726,10 +3777,12 @@ an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the 
   `POINTER_LOCK {locked:false}` always means "a lock that was held is gone", and no consumer has
   to remember the previous state.
 - Esc has exactly one handler per situation. Pointer locked: the browser consumes Esc and drops
-  the lock → `POINTER_LOCK {locked:false}` → the shell opens `pause`. Mode `'game'` without a
-  lock (`?autoplay`, or the last-used device is touch or a gamepad): `core` emits
-  `INPUT_ACTION {action:'pause', down:true}` → the shell opens `pause`, and that key makes
-  keyboard and mouse the last-used device again. A panel is open (mode `'ui'`): the shell's own
+  the lock → `POINTER_LOCK {locked:false}` → the shell opens `pause`. Not locked, in a match
+  (`preround` / `live`), no blocking panel and chat closed: `core` emits
+  `INPUT_ACTION {action:'pause', down:true}` → the shell opens `pause`. That holds in mode
+  `'game'` without a lock (`?autoplay`, touch or a gamepad driving) and in mode `'ui'` before the
+  first click, so a keyboard always reaches the menu; an auto-repeat (`event.repeat`) emits
+  nothing, and the key makes keyboard and mouse the last-used device again. A panel is open (mode `'ui'`): the shell's own
   key handler closes the top panel and consumes Escape. Gamepad Start opens pause or closes it
   to resume.
 - The shell opens `pause` on `POINTER_LOCK {locked:false}` only when the app state is `preround`
@@ -3739,8 +3792,8 @@ an open pause panel. Keyboard input in `'ui'` and `'chat'` remains owned by the 
 - Re-locking can fail (Chrome refuses `requestPointerLock` for about a second after an Esc
   exit; a panel may close without a user gesture, e.g. the loadout panel on respawn). No event
   is emitted for the refusal (above), so the pause menu the player just left does not reopen.
-  The app is then live, unlocked and panel-less: the HUD shows `CLICK TO RESUME` (9.13) and a
-  click on the canvas locks again. `core` asks for raw mouse input
+  The app is then live, unlocked and panel-less: the HUD shows `CLICK TO RESUME` (9.13; `CLICK TO
+  PLAY` on entry, before anything was paused) and a click on the canvas locks again. `core` asks for raw mouse input
   (`requestPointerLock({ unadjustedMovement: true })`) and falls back to a plain lock where
   that is refused.
 
@@ -3779,7 +3832,12 @@ from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales them by 
 `invertY`. Button presses use the same input actions, toggle latches and `BUTTON` bits as keyboard
 and mouse.
 
-Buttons have faint icon rings; the remaining right-side space stays available for looking. Pointer
+Buttons have faint icon rings, and each action has its own icon: Fire is a round and aim (ADS) the
+sight, so the two never read as one crosshair; the left Fire draws the same round (it is the same
+action) and is named "Fire (left hand)"; the tactical is a canister with its flash, the lethal a
+frag. Every button has an `aria-label`. `touchControls.js` exports the icons (`touchGlyph`) for the
+controls card (9.13), and writes `--touch-scale` on the HUD root as well, so the kill feed can
+step around the top-right buttons. The remaining right-side space stays available for looking. Pointer
 events support simultaneous move, look and button pointers; `touch-action: none` prevents page
 gestures in the match. The layer handles `pointerType` `touch` and `pen` only. A mouse pointer is
 not captured, and its `pointerdown` is not cancelled, so the click still reaches `core` (a mouse
@@ -3787,7 +3845,14 @@ click on a zone is a canvas click, 7.7). Fullscreen, and then the landscape orie
 requested on `pointerup` or `touchend` (those count as a user activation); `pointerdown` does not. A refused
 request is retried on the next such gesture, and the requested flag is set only after the request
 succeeds. The orientation lock runs only after `fullscreenchange`, once fullscreen is active.
-Portrait mode shows a rotate hint.
+Portrait mode covers the match while touch drives (`.hud-touch__rotate` under `<html data-input="touch">`,
+inside the touch layer, so it is there while the controls are; a keyboard player on a tall touch
+screen is not blocked): a dark full-screen field, a turn-the-phone icon in the accent and one line,
+"Turn your phone sideways to play". It sits above every control and takes the touches meant for
+the match under it; a tap on it is a `pointerup` like any other (fullscreen, then the landscape
+lock), and its one control is a pause button where the HUD's own sits, the way out for a phone
+whose rotation is locked. It goes the moment the phone is turned: an `orientation` media query,
+no script.
 
 Only a pad with `gamepad.mapping === 'standard'` is read, so a throttle or a pedal resting at -1
 cannot spin the view. The list is indexed once per `input.update` (null slots are skipped, so a
@@ -4052,6 +4117,7 @@ mid-range discrete GPU. Every skeleton in the tree already exposes every member 
 // ctx.input
 update(frame)
 getMode() -> 'game' | 'ui' | 'chat'                       // 7.7
+getDevice() -> 'kbm' | 'touch' | 'gamepad'                // 7.7: the device driving now; a touch page nobody has used yet is 'touch'
 getButtons() -> number                                     // BUTTON bits held now OR pressed since the previous call (press latch, below); 0 unless mode is 'game'
 consumeLook(out: {dx, dy}) -> out                          // device look counts since the last call (dy > 0 = moved down); zeros unless 'game'
 isTouchEnabled() -> boolean
@@ -4062,7 +4128,7 @@ getDesiredSlot() -> 0 | 1 | 2 ;  setDesiredSlot(slot)       // 2 = KNIFE_SLOT; s
 resetSlots()                                               // death / spawn (game): desired slot 0 and the sidearm (1) behind Q, as on a fresh spawn
 isPointerLocked() -> boolean ;  requestPointerLock() ;  exitPointerLock()
 setBlocked(boolean)                                          // suppresses input until false; clears held input on block
-isDown(action) -> boolean                                  // held UI actions, e.g. 'scoreboard'
+isDown(action) -> boolean                                  // 'scoreboard': held; any other action: held in 'game' mode (key, pad or touch), e.g. the HUD's first-move check
 getBindings() -> Array<{ action, label, keys: string[] }>  // display order, for the Controls screen
 setOverride(fn | null)                                     // dev: fn(frame) -> { buttons, dx, dy, slot } replaces the devices (botplay); slot through cmdSlot
 ```
@@ -4130,6 +4196,9 @@ Storage key `unkneel.settings.v1` (`SETTINGS_KEY`); when it is empty, the settin
 through `sanitizeName` ('' if invalid). URL params `quality` and `mute` override without persisting.
 Touch and gamepad sensitivity, touch-button opacity and size are validated and persisted like the
 other settings.
+The record carries its version (`_v`, `SETTINGS_VERSION` 3). A record older than 2 whose `fov` is
+still the old default 90 moves to 103; one older than 3 whose `scopeSurround` is still the old
+default 0.55 moves to `SCOPE_SURROUND.def` (0.8). A newer record keeps those values as chosen.
 Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `showPing: true`,
 `quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
@@ -4228,13 +4297,13 @@ canLean() -> boolean                      // peek & fire access: the last roomSt
                                           // prediction, exactly as the server does (6.3), so prediction, prevButtons and the wire agree
 getLocalView() -> LocalView               // always an object (active:false when there is no entity)
 getSpread() -> number                     // radians; currentSpread(local state), 0 without entity
-getScopeOverlay() -> number               // 0..1: scopeOverlayAmount(def, adsProgress) (5.7): scopeOverlay weapons only, and 0 outside the first-person camera (the free and death cameras arm no lens), smoothstep(0.85, 1, adsProgress)
+getScopeOverlay() -> number               // 0..1: scopeOverlayAmount(def, adsProgress) (5.7): scopeOverlay weapons only, and 0 outside the first-person camera (the free and death cameras arm no lens), smoothstep(SCOPE_IN_FROM = 0.7, 1, adsProgress)
 getScopeZoom() -> number [0]              // the zoom of the gun in the hands: the step chosen for it (kept per weapon for the page session,
                                           // through deaths and switches), else its adsZoom; 0 without an entity, while dead, or with the knife
 stepScopeZoom(dir) -> boolean             // dir 1 | -1: one lens step in / out. true = the press was taken: alive, a gun in the hands and
                                           // scopeZoomActive(def, adsProgress) (5.7); still true at an end stop. false = nothing changed.
                                           // Client view only: never on the wire, never in PlayerState, never read by the sim or the bots
-getCrosshairTarget() -> { id, enemy, distance } | null   // first living player on the aim ray, not through walls and not through smoke
+getCrosshairTarget() -> { id, enemy, distance } | null   // first living player on the aim ray, not through walls, sight blockers (world.sightBlocked: a bush, a sign panel) or smoke
                                           // (segmentBlockedBySmoke with getSmokes() and getServerTime()), max 150 m
 getAimRay(outOrigin, outDir) -> boolean   // eye position and view direction
 getDeathInfo() -> { killerId, killerName, cause, causeName, headshot, killerHp, respawnAt } | null   // while dead
@@ -4705,7 +4774,10 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
 - **Event-driven layers** (springs): recoil per `LOCAL_FIRE` (kick back, muzzle rise, roll, from
   `def.recoil` and `def.weight`), bolt / slide reciprocation per shot, `LAND` dip, `JUMP` lift,
   `LOCAL_DRY_FIRE` click, look-lag sway from view angle deltas, walk bob from
-  `LocalView.speed`, idle breathing.
+  `LocalView.speed`, idle breathing. Peek & fire (`layers.js` `PEEK`, from `LocalView.lean`): on top of
+  the camera's roll the gun cants further into a lean, by 0.4 × `leanRoll(lean)` at the hip and 0.15 ×
+  aimed (about the eye, so the sight stays on it), and at the hip tucks 12 mm toward the centre and
+  dips 9 mm (× |`leanAmount`|, the same for either side).
 - Hidden when `!LocalView.firstPerson` or `ctx.game.getScopeOverlay() > 0.5`.
 - **The knife in the hands** (weapon 3: `LocalView.weaponId === 'knife'`, which has no
   `WeaponDef`): no gun is drawn (it is holstered; the gun is drawn through its own holster and
@@ -4862,6 +4934,19 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   sits on the leaned eye (`LEAN_DIST × a` sideways, solved per frame), the head rolls
   `leanRoll(lean)` (the first-person roll) and the weapon cants with it about the barrel, so the
   muzzle still points along the view. Hit zones follow the same offset (5.5).
+- **Enemy highlight** (`settings.enemyHighlight`: off 0, subtle 0.5, strong 1.1, in the colour of
+  `settings.enemyColor`; team mates never): the strength is × (0.7 + 0.5 × `far`) with `far =
+  rimFar(dist)` (`remotePlayers.js`: 0 up to 8 m from the camera, 1 from 40 m), and both go to the
+  soldier's material (`kitRim` = colour and strength, `kitRimFar` = `far`, per soldier). The shader
+  (`kitMaterial.js` `ENEMY_GLOW`, the same on the scan and the procedural soldier) adds three
+  things, all × the strength: a view-angle rim, `1.6 × (1 − facing)^mix(3.5, 2, far)`, and a fill,
+  `mix(0.035, 0.16, far)`, in the highlight colour to the emitted light (far away, where a soldier
+  is a few pixels tall and has almost no silhouette edge, the rim widens and the whole body takes a
+  tint); and a lift of the body's own colours, `1.2 × albedo × (1 − smoothstep(0, 0.12, luma of
+  the lit colour))`, added to the lit colour before it is written: dark kit in shade no longer sinks
+  into a dark wall, and a sunlit body keeps the darkness it reads by against a bright one. A hit by
+  the local player flashes it white at up to 1.6 for a tenth of a second. A corpse has none
+  (`corpses.add` puts it out: a body is no threat).
 - **Visibility has one source: `view.alive`.** A remote soldier is shown exactly while its
   `RemotePlayerView.alive` is true (`game` reconciles that flag with the event timeline, 7.5).
   `PLAYER_DIED` never hides and `PLAYER_SPAWNED` never un-hides: by the time `PLAYER_DIED`
@@ -4881,7 +4966,10 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   with distance); an enemy only while it is `ctx.game.getCrosshairTarget()` (+ 0.4 s),
   depth-tested. Because that getter already excludes targets behind walls and smoke, a tag can
   never reveal an enemy inside a cloud. Dead players have none. Text is rasterised once per
-  name; the fonts are guaranteed loaded before `init` (10.3).
+  name; the fonts are guaranteed loaded before `init` (10.3). A tag spans 0.03 rad (its distance
+  held to 3.5–55 m), divided by `lensZoom` (`remotePlayers.js`): through a raised scope lens,
+  `1 + (tan(fov / 2) / tan(scopeFov / 2) − 1) × getScopeOverlay()` from `getLocalView()`, else 1,
+  so in the lens a tag is its usual size, not the lens's magnification over the soldier it names.
 - **Grenades in flight**: one pooled `buildEquipmentModel` per entry of
   `ctx.game.getProjectiles()`, spinning along its velocity; an entry that disappears from the
   list is released at once (the list already accounts for explosions and for the local player's
@@ -5024,12 +5112,20 @@ Root screens (exactly one, chosen by `APP_STATE`), mounted in `#layer-shell`:
 
 | Screen | App state | Content and actions |
 |---|---|---|
-| `menu` | `menu` | Home. Top bar: the wordmark from `GAME_NAME_PARTS` (`shared/constants.js`: the first half plain, the second in the accent; `aria-label` = `GAME_NAME`), tabs PROFILE, LOADOUT, SETTINGS, CONTROLS, and the player card (`progressKit.playerCard`: card background, avatar initial, level badge, the callsign field edited in place, title, XP bar, Supporter mark, streak flame from day 2; a click outside the field opens `profile`) with the next unlock (`nextChip(nextUnlock(profile.xp))`: "NEXT [the item] Crimson camo 3,400 XP", opens `profile`) and the peek & fire line (`accessLine`) under it, drawn in the accent for both the good and the warn tone (one accent). The next-unlock line uses the readable text colour. Bottom left: the place (`On location`), one dominant **PLAY** (`sh-action--hero`, Quick Play, the largest control; with no valid callsign it sets `callsign` to `defaultCallsign()` through `UI_SET_SETTING` and plays: one click into a match), and under it PRIVATE ROOM, JOIN WITH CODE (5-char field) and PRACTICE (`practiceUrl`). PRIVATE ROOM and the join submit do the same when the callsign field is empty: they fill `defaultCallsign()` and do not flash the red helper. A non-empty callsign `sanitizeName` rejects is marked invalid only on edit (`change`) or on that submit. The first pointer press on a menu item activates it (`armClick`, `menuNav.js`: the pointer is captured so a caption change cannot drop the click; `keys.js` only walks `data-nav` on keydown and does not see the pointer). The caption under the list keeps a two-line height so the list does not jump. Bottom right, bottom up: the three daily challenges (`challengeCard`) with one reset clock, on a local scrim (a solid gradient, no blur) so the rows and "Resets in…" read over the plate, the guest sign-in banner (headline "Sign in with Google", line "Keep your progress, unlock peek & fire for 30 days", written only when the banner kind changes, and Google's button → `UI_SIGN_IN`; "Sign-in is not set up on this server" when `config.google === ''`), and the "Support the game" card (a new tab to `config.support`, hidden when `''` and below 760 px of height). `homeView` (model.js) decides what shows; without a profile (offline, connecting) the card is the callsign only. Footer: version tag (`GAME_VERSION`), connection status (`NET_STATUS` + ping). With `params.room` set it opens the `join` prompt for that code. Buttons that need the server are disabled while not `open`; PLAY's second line says why. |
-| `lobby` | `lobby` | Over the map's key art and its flyover (below; shaded where the type sits; no panels and no glass). Top left: the room code in thin large type with PRIVATE / PUBLIC ROOM and COPY INVITE LINK (portal share URL, or `inviteUrl(origin, code, portal)` when the SDK link is unavailable; the fallback retains `?portal=<name>&room=<code>`. `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only), the mode as the title, `matchTerms` under it ("Drydock · First to 50 · 10 min"; Gun Game says "First kill with the knife"). Under them the match setup as setting rows (label, dotted leader, control; the focused row shows the accent chevron): map from `getSelectableMaps()` (each option and the trigger carry the map's key-art plate as a thumbnail, `keyArtUrl`), mode (a list box of every `MODE_IDS` entry) with `modeBrief` directly under it — always shown, for hosts and non-hosts at every height (the rows compress on short windows so it keeps its place at 647 px), score limit, time limit, bots 0–11, bot difficulty, public / private. Gun Game hides the score-limit row: the mode has one option and the limit does not end the match. Non-hosts see the values read-only ("Set by the host"). Then the LOADOUT row: the kit in use and its camo; a press opens `loadout`. Right: the teams (TDM: ALPHA / BRAVO, each head with `groupTally` "03 / 06" and JOIN <TEAM> for the other team; FFA and Gun Game: one list, OPERATORS) as thin rows (`lobbyRoster.js`): the card background as a short stroke, name, Host / You marks, the title where the row has the room, the Supporter mark, the level (humans) or BOT, the loadout label, ping, a ready tick (`LobbyPlayer.level/title/card/supporter/ready`) and the host's kick. Your own row and the host's never ellipsize their callsign: their LVL tag and title chip are dropped first (the row's grid loses the level column, the kit column gives way and its text right-aligns flush with every row's); other players' names truncate before theirs. Under a group, at most two "+ Invite" rows for its open places (`inviteRows(openSlots(...))`; a press copies the invite link). Bottom right: the status line over START MATCH (outlined, the accent edge); non-hosts get READY UP / READY (a toggle, `UI_SET_READY`) in START's place; the host's status line is `readySummary` ("4 of 6 players ready"). Bottom left: chat as a quiet strip (the last lines over a hairline to write on), and along the foot LEAVE ROOM, SETTINGS, CONTROLS as tracked capitals with the key hints on the right. While the room plays a match this client is not in, the setup shows "Match ending"; when the local player sits it out (`sittingOut`, I5) it says "Match in progress: you are sitting this one out", the status line "Sitting this match out", and JOIN MATCH in START's place (`UI_PLAY_AGAIN`: seated in the running match). |
+| `menu` | `menu` | Home, console premium (direction 3; `screenMenu.js`, `menu.css`). A full-bleed backdrop (`.sh-menu__backdrop` > `.sh-menu__art`, the menu plate `art/menu.webp` as the hero on the right, drifting, with a few embers; and over it the menu's flyover, below, in its own layer under the embers and the shade) under a shade that turns into the solid ground under the cards. **Top bar**: the wordmark (`GAME_NAME`, `role="img"`), SETTINGS and CONTROLS as solid tiles, and the **player chip** (avatar initial on the card background, the callsign field edited in place, "Level N · title · Profile" with the Supporter mark and the streak flame from day 2; a press anywhere but the field opens `profile`). Under the chip, over the art and never moving the layout: the callsign hint while the field is edited ("Shown to every player", the rule when it is invalid), the peek & fire line (`accessLine`, muted), and for a guest the sign-in plate (headline "Sign in with Google", line "Keep your progress and unlock peek & fire for 30 days", written only when the banner kind changes, Google's button → `UI_SIGN_IN`) or, when `config.google === ''`, the line "Playing as a guest. Progress is saved on this device." **Top left**: today's challenges on a plate ("Daily challenges" and one "Resets in…" chip; each row a progress ring with its percentage, the label, "N of M" and "+XP"); hidden without daily challenges. **The cards** (`data-nav="h"`, rounded tiles with art and a scrim, in this order, which is also the Tab order): **PLAY** (the largest, `keyart/drydock.webp`, "Quick match · up to 12 players", an Enter key cap; its second line says why it waits while the server is not open; with no valid callsign it sets `callsign` to `defaultCallsign()` through `UI_SET_SETTING` and plays), PRIVATE ROOM (`art/lobby.webp`), JOIN WITH CODE (one real field drawn as five boxes, out of the arrow walk (`tabindex -1`): a press on the card puts the focus in it, Enter or the arrow joins; a refusal shows under the boxes, `joinFieldError`), PRACTICE (`keyart/testrange.webp`, `practiceUrl`) and LOADOUT (`art/loadout.webp`: the preset name or "Custom" over "KR-7 · P9 · Flashbang", the kit in use from `getLoadout()`, else the setting, else the default; a press opens `loadout`). PRIVATE ROOM and the join submit fill `defaultCallsign()` when the callsign field is empty and do not flash the red helper; a non-empty callsign `sanitizeName` rejects is marked invalid only on edit (`change`) or on that submit. **One selection** (B2, `menuNav.createSelection`): the pointer and the keys move the same white ring over the cards, SETTINGS, CONTROLS and the chip's PROFILE; the first pointer press activates (`armClick`). Left / Right walk a row (`keys.js`; the top bar is one row, SETTINGS, CONTROLS, PROFILE and the chip's other buttons, and the walk steps past the callsign field, whose caret owns those keys). Up from the cards (or the code field) goes to the top bar and Down from anywhere in the top bar (or the callsign field) back to the last card selected; the screen takes Up / Down in the capture phase, since both fields keep their keys from bubbling. Esc (a pad's B) in the code field closes it and selects its card, and Tab from it goes on to the join arrow (Shift+Tab back to its card), so a gamepad's d-pad reaches everything and no field traps it. **The level track** (a plate along the bottom, `levelTrack(profile.xp)`): the level badge, "Level N" and "into / need XP", and a road with the next four levels that unlock something (the leading unlock by `nextUnlock`'s order, and "and the … title" or "and N more" when a level has more), the first in the accent, the fill reaching it as the level fills; hidden without a profile. **Footer**: the connection status (`NET_STATUS` + ping), "Support the game" (a new tab to `config.support`, hidden when `''`), the version tag (`GAME_VERSION`), one quiet caption line saying what the selected item does, and the key hints as plates (Enter Select, ←→ Move; none while touch drives). Buttons that need the server are disabled while not `open`. `homeView` (model.js) decides what shows; without a profile (offline, connecting) the chip is the callsign only and the challenges and the track are hidden. With `params.room` set it opens the `join` prompt for that code. Short windows (under 700 px of height) tighten every band and put each challenge on one line; under 520 px of height the challenges go (the profile has them). |
+| `lobby` | `lobby` | Console premium (direction 3; `screenLobby.js`, `lobbyRoster.js` and their sheets), over the chosen map's key art (drifting, `createKeyArt`) and that map's flyover (below), under a deep shade that ends in the solid ground; solid plates, no glass. **Header** (one Left / Right row, `data-nav="h"`; the room opens on COPY INVITE LINK, `data-nav-first`, so the first arrow press or Tab lands there and never on LEAVE ROOM, which comes first in the document): LEAVE ROOM (`UI_LEAVE_ROOM`), the room's kind ("Private room" / "Public room"), a chip saying who hosts ("You are the host" in the accent, else "Host: NAME"), SETTINGS and CONTROLS as icon tiles, and the room code on a plate with COPY INVITE LINK (portal share URL, or `inviteUrl(origin, code, portal)` when the SDK link is unavailable; the fallback retains `?portal=<name>&room=<code>`. `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only; the button says "Link copied" for a moment). **Left: the map card** (`.sh-lobby__hero`): the chosen map's key-art plate (`keyArtUrl`), the mode, its goal and its time as chips (`matchChips`: "Team Deathmatch · First to 50 · 10 min"; Gun Game says "First kill with the knife", Kill Confirmed "First to N confirms"), the map's name large, the mode in a sentence (`modeBrief`, always shown, for hosts and non-hosts at every height) and, for the host, the MAP and MODE pickers (list boxes that name what they pick: maps from `getSelectableMaps()`, each option with its key-art thumbnail; modes from every `MODE_IDS` entry). **The settings tiles** (`.sh-tile`, the label in small capitals over a `cycler`): score limit, time limit, bots 0–11 (− +), bot skill, public / private, and YOUR LOADOUT (the kit in use and its tactical and camo; a press opens `loadout`). Gun Game hides the score-limit tile (the limit does not end the match). Non-hosts see the values read-only (no arrows, no pickers). **The chat plate**: the last lines (names in the team colours) over a field to write on with an Enter key cap that sends. **Right: the teams** (TDM: ALPHA and BRAVO side by side; FFA and Gun Game: one OPERATORS list over both columns), each under a head plate with its colour on the edge, "Your team" on yours, JOIN <TEAM> for the other team, and `groupTally` ("3 / 6"); a row is a small plate: the avatar (the initial on the player's card background, or the bot mark), the name with the Supporter mark and the title (others), and one quiet line of what the player is: Host, You, Ready (a player who readied up), the level (others), the ping, or "Bot · <skill>", then the primary weapon (at most a third of the row) and the host's kick. Your row is ringed in friendly blue. Your own row and the host's never ellipsize their callsign: their LVL and title are left out and the weapon gives way (the name's track is the callsign); other players' names truncate first. Under a group, at most two dashed "+ Invite a friend" slots for its open places (`inviteRows(openSlots(...))`; a press copies the invite link). **Bottom right**: the ready summary plate (the status line: the host's `readySummary` "N of M players ready", "Everyone is ready" when all are, "Ready when you are" alone; a non-host's "Waiting for NAME to start" / "Ready, waiting for NAME"; then "N players and M bots · K of 12" and a dot a seat: ready players and the host in the accent, bots in graphite, the rest open) beside the white **START MATCH** (`.bl-cta`, kicker "Host"; its Enter cap shows while it has the focus); non-hosts get READY UP / READY (a toggle, `UI_SET_READY`; teal once ready) in START's place. The key hints (Tab, ↑↓, Enter) sit along the foot on tall windows. While the room plays a match this client is not in, the settings tiles give way to a "Match ending" plate; when the local player sits it out (`sittingOut`, I5) it says "Match in progress: you are sitting this one out", the status line "Sitting this match out", and JOIN MATCH in START's place (`UI_PLAY_AGAIN`: seated in the running match). Short windows (under 700 px of height) tighten every band. |
 | `loading` | `loading` | map name, mode, progress bar (`LOAD_PROGRESS`), rotating tips, over the map's key art. |
 | (none) | `preround`, `live` | shell shows nothing unless a panel is open. |
 | `postmatch` | `postmatch` | The reward loop, over the outcome's plate (`OUTCOME_PLATES`: `art/victory.webp`, `art/defeat.webp`, and for a draw the victory plate greyed and dimmed; a scrim where the type sits; no panels and no glass). The VICTORY / DEFEAT / DRAW slam (1900 ms, skippable: the word rises out of the dark over the plate, a hairline draws under it, the score follows; transform and opacity only) and header (`MATCH_END.outcome`: the result in huge thin type over the score, "ALPHA 50 — 43 BRAVO", or `winnerLine` in FFA and Gun Game). Left: the final scoreboard (`result.rows`: TDM's two teams side by side, one table in FFA and Gun Game; the MVP marked, your row lit) and the XP progress, the rewards from `getProgress()`, sampled every frame from `rewardTimeline.js` (`buildTimeline` / `sampleTimeline` / `soundsBetween`): XP lines count up as a vertical itemized list (one hairline row per source: the label, its ×N multiplier, a dotted leader, the amount), the total, the XP bar on a hairline with the levels either side and a burst per level gained (at most 3) and, on the final frame, the next unlock beside the bar's numbers (`nextUnlock(progress.xpAfter)`: the first unlock above the level reached, a camo first among ties, and the XP to it; never a reward computed here), and on the right the unlocks as rows turning in (at most 4, then "+N more"), challenges ticking (one completed this match ticks with its own XP line, which carries the chime), "Bots only: XP ×0.25" from `progress.xpFactor` (`factorNote`; a player's first 3 counted matches have `botsOnly` with `xpFactor` 1 and show nothing), and for guests "Sign in to keep this XP" with Google's button and "+N challenge XP is waiting" ("Progress is kept on this browser", and no Google button, when `config.google === ''`). The whole sequence lasts at most `SEQUENCE_MAX` (9000 ms), less when the lobby comes back sooner (`buildTimeline(progress, returnAt − now − 1500)`, at least `SEQUENCE_MIN` 2500 ms). A fresh click or key skips the slam, then the sequence, to its end (no sound twice), through `createSkipGate`: never an auto-repeat, a modifier, Esc, Tab or one of the player's movement keys, and only `SKIP_GRACE_MS` (400 ms) after the screen shows, the slam ends or the last skip. While the progress is pending the rewards keep their room, empty; with no progress after 3000 ms (`rewardsState`) they go and the scoreboard says the match on its own ("Progress is not being saved right now." for a degraded store), never a spinner; a late progress plays from the start unless PLAY AGAIN was sent. Foot, bottom right: "Lobby in N" (to `result.returnAt`; dimmed while PLAY AGAIN counts), LEAVE ROOM, and **PLAY AGAIN** (`sh-post__again`, 68 u tall, outlined with the accent edge, the largest control; `createRequeue`): in a public room it counts `REQUEUE` (8000 ms) down after the sequence, Esc or CANCEL stop it (`onEscape` consumed only while counting) and send `UI_SET_READY {ready: false}`: since anyone's PLAY AGAIN moves a public room on, the player sits that next match out (`setReady`), and the button says what a press does (`againWords`, `rewardTimeline.js`): PLAY AGAIN, as everyone's, with "Cancelled: you sit the next one out" while the room is on the end screen (a press is a PLAY AGAIN: it moves the public room on, this player included), and JOIN MATCH once the room plays a match this player sits out (`sittingOut`: a press seats them in it), at 0 or on a press it emits `UI_PLAY_AGAIN` once and disables (the room-request budget); a refusal (`NET_ERROR` `RATE_LIMIT`, `MAP_UNAVAILABLE`, `NOT_ALLOWED`, `NOT_HOST` or `NOT_IN_ROOM` within 5 s) brings it back with "Couldn't start. Try again."; it takes the focus when the slam ends and fires on a fresh Enter / Space only: never while the slam, the sequence or a pending reward plays (the press is a skip then), never within `SKIP_GRACE_MS` of the slam's end or a skip, never on a movement key (Space is jump); a countdown that cannot end 1500 ms before `returnAt` fires then. In a private room the host's PLAY AGAIN starts the next match (`UI_PLAY_AGAIN`); others get READY UP (`UI_SET_READY`, a toggle: "Ready, waiting for the host"). Reduced motion: the final state at once, silently, and the countdown counts its full `REQUEUE` from that frame (`sequenceFrame`). |
 | `disconnected` | `disconnected` | "CONNECTION LOST" (or the version message), RETURN TO MENU (`UI_RETURN_TO_MENU`); mounted in `#layer-overlay`. |
+
+Phones and narrow windows (tests/uishell-phone):
+- **Below 1000 px wide**, the lobby is one scrolling column (the header, the map card and the settings tiles, START, the teams, the chat). START and the ready line stick to the foot, roster rows drop their weapon, and the key hints go; under 520 px the tiles are one a line.
+- **Below 700 px wide**:
+  - the menu is one scrolling column: the wordmark with SETTINGS and CONTROLS, the player chip, the cards (PLAY across the top, the others two by two), the challenges, the level track and the footer, and it drops its key hints;
+  - the settings categories become one row of tabs above the rows, and each row's control folds under its label;
+  - dialog titles shrink to 30 u;
+  - buttons inside dialogs drop their key caps.
 
 Key art: one in-engine still per map, `client/public/keyart/<mapId>.webp` (1600 x 900, at most
 160 KB; `shell/keyart.js`, checked by tests/uishell-model for every `MAP_IDS` entry). It is behind
@@ -5065,8 +5161,8 @@ environment built once per stage only where no match runs (else a fixed fill lig
 frame), remade when those change; drawn at most `STAGE_FPS` (30) times a second and not while nothing moves or
 changes (`createFrameGate`); kept for the page's fade, then freed outside a match, kept (empty) between opens
 over a match until the match ends; a lost WebGL context (`webglcontextlost`, default prevented) drops it and
-the next show makes a new one), `settings` (tabs Controls, Crosshair, Video, Audio; the Crosshair tab has a live preview, the crosshair code and Scope surround),
-`controls` (from `ctx.input.getBindings()`; the empty second slot is labelled "Add a second key", and × on a key is always visible and clears that binding), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
+the next show makes a new one), `settings` (tabs Controls, Crosshair, Video, Audio; the Controls tab is classified under small headings: Mouse, Key bindings (one "Rebind keys" row), Hold or toggle (folded until opened), then Touch only where `input.isTouchEnabled()` and Gamepad only once a pad has been seen, with a one-line note where they went; the Crosshair tab has a live preview, the crosshair code and Scope surround, and its ten styles in a 5 x 2 grid of equal cells),
+`controls` (from `ctx.input.getBindings()`: one category at a time behind a keyboard rail (Movement, Combat, Weapons, Interface; `model.controlCategories` puts every row in exactly one, peek & fire's lean rows with Combat), about eight rows each; a duplicate key is marked on its row and with a dot on its rail entry; the empty second slot is labelled "Add a second key"; × on a key shows only on the hovered or focused row and always on touch; Reset to defaults asks in the page, "Reset all keys? Reset / Cancel", never a browser dialog), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
 MATCH), `join`, `profile` (menu, lobby, post-match: the player card in its header, tabs CAREER
 (`careerRows`, this week's two challenges), UNLOCKS (every unlock by kind as `unlockTile`s; a
 click on an owned camo, card or title emits `UI_EQUIP`), PEEK & FIRE (`createAccessRoutes`
@@ -5107,11 +5203,24 @@ Keys and pause (the rules of 7.7, from the shell's side):
   while a screen or panel is shown): it closes the top panel and calls `preventDefault()` +
   `stopPropagation()`, so `core` never sees that key. It ignores an Esc that arrives within
   150 ms after `pause` was opened by a `POINTER_LOCK` event (some browsers deliver the Esc that
-  released the lock as a key event too; it must not close the menu it just opened). The shell
+  released the lock as a key event too; it must not close the menu it just opened), and an
+  auto-repeated Esc (`event.repeat`, a held key) once a panel's own Esc handler has passed on
+  it: the first press opened or closed a panel, the repeat closes nothing. The shell
   does not react to `INPUT_ACTION` other than `pause` (`loadout` belongs to the HUD, which emits
   `UI_OPEN_PANEL`).
 - Text fields call `stopPropagation()` on `keydown` / `keyup` after handling Enter / Esc
   themselves (10.4).
+- The pause card fits a phone held sideways (`pause.css`, tests/ux-pause). Under 500 px of height
+  its spacing tightens (RESUME 42 u, the other rows 32 u), and when the screen is also at least
+  560 px wide it becomes two columns: the titles and the match state on the left, the whole menu
+  (RESUME to LEAVE MATCH, UNLOCK PEEK & FIRE included) on the right behind a hairline, which alone
+  scrolls if the screen is shorter still. RESUME and LEAVE MATCH are both on the first screen down
+  to 568 x 320. While touch drives (`<html data-input="touch">`, 7.7) the `[ESC] RESUME` hint and
+  its foot are not shown.
+- Toasts belong to their screen: every toast goes through `notices.js`, and a root screen change (a
+  different screen, or none, for a new app state) clears the toasts already up, so a lobby notice
+  does not follow the player into the match. A toast raised in the same turn as the change (a kick
+  and the state change it causes, in either order) stays. The clearing needs `toasts.clear()`.
 - `LEAVE MATCH` (pause) and `LEAVE` (post-match, lobby) emit `UI_LEAVE_ROOM`; the app then goes to
   the menu through `MATCH_CLOSED` / `ROOM_LEFT` (8.6).
 - The lobby screen shows `MATCH ENDING` instead of the START / settings controls while
@@ -5134,15 +5243,23 @@ setVisible(visible: boolean)       // false with ?nohud=1
 ```
 
 Mounted in `#layer-hud`, shown only in `preround` and `live`. DOM writes happen only when a value
-changes. The look is the menus' cinematic minimal one, held legible over a bright scene: Barlow in tracked
-capitals, "HP 100" bottom left and "24 / 120" under the weapon's name bottom right in numerals of regular
-weight with the HUD shadow and a soft halo, hairline bars with a dark keyline, the score header and the compass
-(a hairline scale) at top centre over a soft shade, and no glass: the death card and the scoreboard are dark
-fields with a hairline edge. Elements and their sources:
+changes. The look is the premium HUD (direction 1's layout and type in the direction-3 palette), legible over
+bright and dark scenes alike: bare Barlow numerals at 600 with a tight dark outline (`--hud-shadow`: 1, 2 and
+3 px, no wide halo). Top centre the score (each side's name in a light tint of its relationship, #8cc6ff /
+#ff8e84, beside its number, over a 4 px bar that fills toward the clock; the clock and the goal between them)
+and under it the compass (bearings over ticks hanging every 5 degrees, taller every 15, faded at both ends, a
+teal pin over the bearing readout); top left the minimap with the zone name; top right the ping and the kill
+feed (one small dark plate a line, names in the light tints, your own lines darker with a teal left edge);
+bottom left "72 HEALTH" over a 5 px bar; bottom right the weapon's silhouette, name and fire mode over "23 / 90"
+and the grenades with their key caps. On the open view teal appears only in the score popup's points, your own
+kill feed lines and the north marks (the compass pin and its N, the minimap's N); the occasional cards keep it as
+a progress or attention mark (the challenge toast, the controls card's kicker, an accent announcement's rule,
+the click-to-play glyph). No glass: the death card and the scoreboard are solid rounded
+graphite plates. Elements and their sources:
 
 | Element | Source |
 |---|---|
-| Scope overlay (first child of the layer; no opacity of its own). A body at `getScopeOverlay()` opacity holds, in order: a **veil** (clear inside the lens, `rgba(0,0,0,--hud-veil)` outside; `--hud-veil` is `scopeSurround`, clamped to `SCOPE_SURROUND`, default 0.55, written at init and on its `SETTINGS_CHANGED`), the **vignette** (the eye-box shadow, solid black from the lens edge, clipped to the lens so nothing shows beyond; it stays dark under sway), a **housing ring** on the lens edge (3 px × `--hud-k` dark outside, a 1 px glint inside), the **reticle** (clipped to the lens) and the **zoom readout** `${zoom}×` by the ring's lower right; a full-screen black **blink** sits over the body. The veil hole and the ring are fixed and concentric with the engine's scope lens: radius `round(canvasHeight × SCOPE_LENS)` (the same rounding as `lensRadius`), so they meet it exactly at every size. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). Veil, ring and reticle never move (but a lean turns the reticle about the centre by the camera roll `leanRoll(LocalView.lean)`, so its wires stay on the rolled lens picture; written in tenths of a degree, only when that changes; veil, ring and vignette are circles about the lens centre and need no turn); only the **vignette** sways, translated by `px = tan(sway) / tan(LocalView.scopeFov / 2) × canvasHeight / 2` per axis (the sway is seen at the lens picture's FOV), clamped to ±4% of the canvas height. The **blink** is `0.9 × (1 − |2 × overlay − 1|)`: it peaks at overlay 0.5, where the viewmodel hides its rig, so the swap from the 3D rifle to the lens never pops. The **readout** shows at full opacity for 1.2 s, then fades over 0.25 s; it re-arms when the overlay rises from 0 and on every zoom change while scoped, and stays hidden at zoom 0 | `getScopeOverlay()` (body opacity, blink); `getScopeZoom()` (readout); `LocalView.lean` (reticle roll); setting `scopeSurround` (veil); `ctx.viewmodel?.getSway()` (radians) and `LocalView.scopeFov` (else `LocalView.fov`) for the vignette offset |
+| Scope overlay (first child of the layer; no opacity of its own). A body at `getScopeOverlay()` opacity holds, in order: a **veil** (clear inside the lens, `rgba(0,0,0,--hud-veil)` outside; `--hud-veil` is `scopeSurround`, clamped to `SCOPE_SURROUND`, default 0.8 (`SCOPE_SURROUND.def`, the darkest: around the lens the world is unzoomed), written at init and on its `SETTINGS_CHANGED`), the **vignette** (the eye-box shadow, solid black from the lens edge, clipped to the lens so nothing shows beyond; it stays dark under sway), a **housing ring** on the lens edge (3 px × `--hud-k` dark outside, a 1 px glint inside), the **reticle** (clipped to the lens) and the **zoom readout** `${zoom}×` by the ring's lower right; a full-screen black **blink** sits over the body. The veil hole and the ring are fixed and concentric with the engine's scope lens: radius `round(canvasHeight × SCOPE_LENS)` (the same rounding as `lensRadius`), so they meet it exactly at every size. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). Veil, ring and reticle never move (but a lean turns the reticle about the centre by the camera roll `leanRoll(LocalView.lean)`, so its wires stay on the rolled lens picture; written in tenths of a degree, only when that changes; veil, ring and vignette are circles about the lens centre and need no turn); only the **vignette** sways, translated by `px = tan(sway) / tan(LocalView.scopeFov / 2) × canvasHeight / 2` per axis (the sway is seen at the lens picture's FOV), clamped to ±4% of the canvas height. The **blink** is `0.9 × (1 − |2 × overlay − 1|)`: it peaks at overlay 0.5, where the viewmodel hides its rig, so the swap from the 3D rifle to the lens never pops. The **readout** shows at full opacity for 1.2 s, then fades over 0.25 s; it re-arms when the overlay rises from 0 and on every zoom change while scoped, and stays hidden at zoom 0 | `getScopeOverlay()` (body opacity, blink); `getScopeZoom()` (readout); `LocalView.lean` (reticle roll); setting `scopeSurround` (veil); `ctx.viewmodel?.getSway()` (radians) and `LocalView.scopeFov` (else `LocalView.fov`) for the vignette offset |
 | Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
 | Stamina bar under health, shown only when not full (fades out 450 ms after the pool fills; amber while winded; hidden while dead) | `getLocalState()` (`stamina`, `winded`) |
 | Ammo `mag / reserve`, weapon name, fire mode. **Low ammo** and **no ammo** are small tracked caps directly above that counter (not under the crosshair); the no-ammo words use `--bl-color-warn`. With the knife out they are off, like the other ammo hints | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
@@ -5154,21 +5271,26 @@ fields with a hairline edge. Elements and their sources:
 | Touch controls (during a match while touch is enabled; hidden while dead, while a blocking panel is open, and while chat is open): floating joystick, drag-look zone and action buttons; the weapon cluster sits at bottom centre | `ctx.input` touch methods; sizes and opacity from settings |
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
 | Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
-| Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`) | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
-| Score popups and medals | `SCORE_POPUP`, `MEDAL`. Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
+| Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`). Six rows; three when `ctx.input.isTouchEnabled()`, and while the touch layer is up (`.hud-root.is-touch`) it sits under the scoreboard and pause buttons and left of the right-edge column (`top` and `right` from `--touch-scale`), so no line runs over a button | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
+| Score popups and medals (under the crosshair: the flurry's points in teal over the lines that earned them) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`game` emits the `KILL` first). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints under the crosshair: `RELOAD`, spawn protection, grenade cook meter. Low ammo and no ammo are the caps on the ammo block (the row above), same priority, same sources | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Hint `leanlocked` (the peek & fire lock card): "Peek & fire is locked" and one plain line (`span.hud-hint__sub.hud-hint__unlock`, never a link: it cannot be clicked under pointer lock): a guest's "Sign in with Google for 30 days free" ("Progress is kept on this browser" when `config.google === ''`), an account's "Unlock it from the pause menu: invite friends, watch ads or support the game" (`leanUnlockLine`). From the frame after `LEAN_LOCKED` until `LEAN_LOCKED_MS` (3500) after the last one; it never emits `UI_OPEN_PANEL` and never touches the pointer lock. Priority: under the cook meter, above spawn protection; live phase only, like every hint | `LEAN_LOCKED`, `getProfile()?.kind` |
 | Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
-| `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots) |
+| `CLICK TO PLAY` / `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.input.getDevice() === 'kbm'` (touch and a gamepad never take a lock, so they never see it) && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots). It says `Click to play` on entry and `Click to resume` once this match has had a lost lock (`POINTER_LOCK {locked:false}`) or the pause menu (`UI_PANEL_CHANGED {panel:'pause'}`); `onMatchStart` sets it back. While the pre-round countdown block is up (`.hud-pre__lower`, also while waiting for players) the box sits under that block (`is-pre`, an offset in `--hud-px` like the block), never over `MATCH BEGINS IN` |
 | Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND`; lines from `CHAT` |
 | Scoreboard (hold Tab) | `INPUT_ACTION scoreboard`, `getScores()`, `getRoom().players`. One table in FFA and Gun Game (Gun Game's limit reads "Climb to the knife"); two team tables in TDM |
-| Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [key]`) | `getDeathInfo()`, `getServerTime()`; the key cap is `ctx.input.keyFor('loadout')` (default L), read when the card appears; unbound → no cap, the button still opens the panel. Gun Game hides the button (`is-hidden`): a loadout save is `NOT_ALLOWED` |
-| Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [key]`, or `Change loadout from the pause menu` when the key is unbound, refreshed on a bindings change), and ignores the key otherwise. Gun Game hides that pre-round line (`is-hidden`) |
+| Death card (killer, weapon, their health, respawn countdown, `CHANGE LOADOUT [key]`; dead and unlocked with keyboard and mouse driving, it says `Click to play` / `Click to resume` by the prompt's rule, where the next-life line was) | `getDeathInfo()`, `getServerTime()`; the key cap is `ctx.input.keyFor('loadout')` (default L), read when the card appears; unbound → no cap, the button still opens the panel. Gun Game hides the button (`is-hidden`): a loadout save is `NOT_ALLOWED` |
+| Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `CHANGE LOADOUT [key]`, or `Change loadout from the pause menu` when the key is unbound or touch drives, refreshed on a bindings change and on a change of device; while the touch layer is up the line is hidden, since it would sit on the weapon cluster at the bottom centre), and ignores the key otherwise. Gun Game hides that pre-round line (`is-hidden`) |
 | Flash fade of HUD elements | `FLASHED` |
+| Controls card (`controlsCard.js`, under the minimap; once per browser): in the app state `preround` (match phase `LOADING` or `PREROUND`) while alive, unless `params.autoplay`. Keyboard and mouse: MOVE, AIM, FIRE, RELOAD, SPRINT, CROUCH / SLIDE, JUMP, LEAN, GRENADE, SCOREBOARD, MENU with the player's own keys (`ctx.input.keyFor`, read when it appears and after a bindings change; a row whose keys are all unbound is left out). Touch: the buttons' own icons (`touchGlyph`) with their names (the pause button as "Menu & loadout"), and "Drag left to move, right to look"; fixed sizes like the buttons, left of the countdown and above the vitals. A gamepad gets nothing. Once shown, the first move or the round going live puts it away and writes `localStorage['unkneel.controlsSeen'] = '1'`; with that flag it never shows. The first move is a move action held in play (`ctx.input.isDown` of forward, back, left or right: a key or the joystick; the pre-round holds the player still, since the server zeroes the buttons until `LIVE`), or a horizontal speed over 0.5 m/s. A match joined live does not count. Storage that throws is survived (it shows again next time). Writes only on a change | `getLocalState()`, `getPhase()`, `ctx.input.getDevice()`, `ctx.input.isDown()`, `ctx.input.keyFor`, `SETTINGS_CHANGED {key:'bindings'}` |
 
-Reads only the getters named above, plus `ctx.input.getMode()`, `ctx.shell?.getPanel()`,
+Key caps (`.hud-key`) follow the device: while `<html data-input="touch">` (7.7) none shows anywhere in
+the HUD (grenades, inventory, hints, the death card), and the inventory rows drop their key column.
+
+Reads only the getters named above, plus `ctx.input.getMode()`, `ctx.input.getDevice()`,
+`ctx.input.isTouchEnabled()`, `ctx.input.isDown()`, `ctx.input.keyFor()`, `ctx.shell?.getPanel()`,
 `ctx.app.getState()` and `ctx.params.nohud` (`hud.init` applies it: `setVisible(false)`). Emits:
 `UI_CHAT_OPEN`, `UI_CHAT_SEND`, `UI_OPEN_PANEL`, `UI_REQUEST_POINTER_LOCK`, `UI_SOUND`. The chat
 field's Enter / Esc handler calls `preventDefault()` + `stopPropagation()` (7.7). Budget: `update` ≤ 0.4 ms, no layout thrash (transform /
@@ -5240,8 +5362,15 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
 
 ```css
 :root {
-  /* colour: deep neutrals, glass panels, filled controls, one accent used sparingly */
-  --bl-color-bg: #07080a;
+  /* colour: a graphite ground, solid rounded tiles in three steps, three text levels and one teal
+     accent used sparingly (progress, the next unlock, your own kill). No glass. */
+  --bl-color-bg: #0e1013;
+  --bl-color-tile: #171a1f;
+  --bl-color-tile-2: #20242a;
+  --bl-color-tile-3: #2a2f37;
+  --bl-color-line: rgba(255, 255, 255, 0.1);
+  --bl-color-slot: rgba(255, 255, 255, 0.16);
+  --bl-color-focus: #ffffff;
   --bl-color-panel: rgba(12, 14, 17, 0.72);
   --bl-color-panel-solid: #0e1114;
   --bl-color-panel-raised: rgba(22, 26, 30, 0.94);
@@ -5251,19 +5380,21 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-color-fill: rgba(255, 255, 255, 0.045);
   --bl-color-fill-hover: rgba(255, 255, 255, 0.085);
   --bl-color-fill-active: rgba(255, 255, 255, 0.14);
-  --bl-color-text: #f2f3f5;
-  --bl-color-text-dim: #a3a9b1;
-  --bl-color-text-faint: #6c727a;
-  --bl-color-cta: #f2f3f5;
-  --bl-color-cta-ink: #0a0c0e;
-  --bl-color-accent: #f2b84b;
-  --bl-color-accent-dim: rgba(242, 184, 75, 0.16);
-  --bl-color-accent-ink: #15100a;
+  --bl-color-text: #f6f7f8;
+  --bl-color-text-2: #bfc5cc;
+  --bl-color-text-3: #a3a9b1;
+  --bl-color-text-dim: #bfc5cc;
+  --bl-color-text-faint: #8a9099;
+  --bl-color-cta: #f6f7f8;
+  --bl-color-cta-ink: #0e1013;
+  --bl-color-accent: #4fe0bf;
+  --bl-color-accent-dim: rgba(79, 224, 191, 0.16);
+  --bl-color-accent-ink: #04140f;
   --bl-color-friendly: #4fa8ff;
   --bl-color-hostile: #ff5a4e;
   --bl-color-alpha: #d6b36a;
   --bl-color-bravo: #7d9cc9;
-  --bl-color-good: #6fcf8e;
+  --bl-color-good: #6fd08e;
   --bl-color-warn: #f2b84b;
   --bl-color-danger: #ff5a4e;
   --bl-color-scrim: rgba(5, 6, 8, 0.62);
@@ -5277,8 +5408,8 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-space-6: 32px;
   --bl-space-7: 48px;
   --bl-space-8: 64px;
-  /* type: condensed display for headings and numerals, Barlow for everything people read */
-  --bl-font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  /* type: Saira Semi Condensed for display (titles, cards, numbers), Barlow for body copy and the HUD */
+  --bl-font-display: 'Saira Semi Condensed', 'Barlow Condensed', 'Barlow', sans-serif;
   --bl-font-body: 'Barlow', system-ui, sans-serif;
   --bl-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --bl-font-title: 'Barlow', system-ui, sans-serif;
@@ -5291,7 +5422,7 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-text-3xl: 56px;
   --bl-text-4xl: 88px;
   /* loaded faces: Barlow 200 300 (titles, 28 px and up only) and 400 500 600 (body);
-     Barlow Condensed (display) 500 600 700 */
+     Saira Semi Condensed (display) 400 500 600 700; Barlow Condensed 500 600 700 (canvas labels) */
   --bl-weight-thin: 200;
   --bl-weight-light: 300;
   --bl-weight-regular: 400;
@@ -5306,6 +5437,8 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-radius-0: 0;
   --bl-radius-1: 3px;
   --bl-radius-2: 6px;
+  --bl-radius-3: 9px;
+  --bl-radius-4: 12px;
   --bl-rule: 1px;
   --bl-control-h: 40px;
   --bl-panel-pad: 24px;
@@ -5326,20 +5459,28 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
 }
 ```
 
-Usage rules (the cinematic direction): large titles are `--bl-font-title` (Barlow) at weight 200 / 300,
-28 px and up only, upper-case and widely tracked; labels, the HUD and body copy are `--bl-font-body`
-(labels upper-case and tracked); `--bl-font-display` stays for what still uses it. **Only loaded faces may be
-used** (anything else is a synthesised, smeared face): `--bl-font-display` with weights 500 / 600
-/ 700 only, `--bl-font-body` with weights 400 / 500 / 600 (and the title weights 200 / 300 at 28 px and
-up). Numbers that tick (ammo, timers, scores) use `font-variant-numeric: tabular-nums`; over a running
-match they are never thinner than 400 on the open view (the light title weights only on a dark field). No glass: nothing in the shell or the HUD uses `backdrop-filter`;
-a panel is a solid dark field with a 1 px hairline edge, square. Accent amber is for the primary action and
-the current selection only. No gradients as decoration (a scrim or a band behind type is not decoration),
-no drop shadows on panels (HUD text gets the `--bl-color-hud-shadow` text-shadow and a soft halo for
-legibility), no emoji, no default browser controls (inputs, selects, range,
-checkbox and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms,
-`--bl-ease`; honour `prefers-reduced-motion`. Minimum supported viewport 1280 × 720; layouts
-scale with `clamp()` up to 4K.
+Usage rules (direction 3, "console premium"; the menu, the lobby and the HUD are built in it, the
+other pages keep their cinematic panels until they are redesigned): what you act on is a **solid
+rounded plate** on the graphite ground (`--bl-color-tile` and its two lighter steps, `--bl-radius-3` for
+controls and `--bl-radius-4` for tiles and cards); what to do is an **art card** (a key-art plate with a
+scrim rising from the bottom under its type); the selection is a **white ring** (`--bl-color-focus`),
+the primary action the one **white plate** (`--bl-color-cta`), open places **dashed slots**. Display type
+(titles, card names, numbers, buttons) is `--bl-font-display` (Saira Semi Condensed) at 600 / 700,
+sentence case; small labels are its 600 in tracked capitals (`.bl-cap`); body copy and the HUD are
+`--bl-font-body` (Barlow); the thin wide-tracked `--bl-font-title` (200 / 300, 28 px and up) stays for the
+phase-2 pages. Text comes in three levels, `--bl-color-text`, `--bl-color-text-2` and `--bl-color-text-3`
+(the floor for anything readable). **Only loaded faces may be used** (anything else is a synthesised,
+smeared face): `--bl-font-display` with weights 400 / 500 / 600 / 700, `--bl-font-body` with 400 / 500 /
+600 (and the title weights 200 / 300 at 28 px and up). Numbers that tick (ammo, timers, scores) use
+`font-variant-numeric: tabular-nums`; over a running match they are never thinner than 400. The teal
+accent is for progress, the next unlock and the player's own highlights (in the HUD only the score
+popup and your own kill feed line); amber `--bl-color-warn` stays the warning colour. No glass:
+nothing in the shell or the HUD uses `backdrop-filter`. No gradients as decoration (a scrim or a band
+behind type is not decoration), no drop shadows on plates (HUD text gets a tight dark outline,
+`--hud-shadow`, for legibility), no emoji, no default browser controls (inputs, selects, range, checkbox
+and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms, `--bl-ease`; honour
+`prefers-reduced-motion`. Minimum supported viewport 1280 × 720; layouts scale with the shell's
+`--sh-k` (and the HUD's `--hud-k`) up to 4K.
 
 ### 10.3 Style sheets, fonts, class names
 
@@ -5356,7 +5497,7 @@ scale with `clamp()` up to 4K.
   is reported to `ctx.debug` and the app still boots with a laid-out canvas and layers. Because
   the glob lists literal paths, a bundler still includes each file when it exists; when it does
   not, the owner testing in isolation simply sees unstyled components, not a blank page.
-- Fonts (self-hosted through Vite, statically imported by `main.js` and `viewer.js` as `client/src/ui/fonts.css`): the eight faces `@fontsource/barlow` 200/300/400/500/600 (200 and 300 for the cinematic titles only) and `@fontsource/barlow-condensed` 500/600/700, woff2 only, with the fontsource unicode-range subsets (latin, latin-ext, vietnamese) kept so a callsign outside Latin-1 still has a face. The woff files are not packaged. The entry awaits `document.fonts.load('<weight> 16px "<family>"')` for the six faces canvas text uses (Barlow 400/500/600, Barlow Condensed 500/600/700; the title weights are DOM-only), with a 3 s timeout, before `boot` (the viewer does the same before its stage). `createApp` has already started the subsystem downloads, so that wait overlaps the fetch. Every `init` may therefore rasterise text to a canvas (name tags, sign and stencil lettering, minimap labels) without baking in a fallback font.
+- Fonts (self-hosted through Vite, statically imported by `main.js` and `viewer.js` as `client/src/ui/fonts.css`): `@fontsource/barlow` 200/300/400/500/600 (200 and 300 for the cinematic titles only), `@fontsource/barlow-condensed` 500/600/700, woff2 only, with the fontsource unicode-range subsets (latin, latin-ext, vietnamese) kept so a callsign outside Latin-1 still has a face; and **Saira Semi Condensed** 400/500/600/700 (the display face), latin only, self-hosted in `client/src/ui/fonts/` beside its SIL OFL 1.1 licence (`OFL-saira-semi-condensed.txt`), with Barlow as its fallback for anything outside latin. The woff files are not packaged. The entry awaits `document.fonts.load('<weight> 16px "<family>"')` for the six faces canvas text uses (Barlow 400/500/600, Barlow Condensed 500/600/700; the title weights are DOM-only) and for Saira Semi Condensed 400, 500, 600 and 700 (the menu opens with all four, so it never flashes a fallback face), with a 3 s timeout, before `boot` (the viewer does the same before its stage). `createApp` has already started the subsystem downloads, so that wait overlaps the fetch. Every `init` may therefore rasterise text to a canvas (name tags, sign and stencil lettering, minimap labels) without baking in a fallback font.
 - Module CSS is a plain `.css` file imported by that module's JS (`ui/shell/*.css`,
   `ui/hud/*.css`). No CSS-in-JS, no frameworks, no preprocessors.
 - Class prefixes: `bl-` shared components (only in `components.css`), `sh-` shell, `hud-` HUD,
@@ -5367,8 +5508,15 @@ scale with `clamp()` up to 4K.
   bare `.is-hidden { … }` rule is forbidden everywhere, because shell and HUD rules for the same
   state would override each other.
 - Shared components the HUD may also use: `.bl-panel`, `.bl-label`, `.bl-title`, `.bl-btn`
-  (+ `--primary`, `--ghost`, `--danger`), `.bl-input`, `.bl-select`, `.bl-slider`, `.bl-toggle`,
-  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd`, `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`,
+  (a solid rounded plate; `--primary` is the white one, `--ghost`, `--danger`), `.bl-input`, `.bl-select`, `.bl-slider`, `.bl-toggle`,
+  `.bl-tabs`, `.bl-list`, `.bl-rule`, `.bl-kbd` (a key cap: a small solid plate; `--solid` white on an art
+  card, `--ink` dark on the white action), `.bl-bar` (stat bar), `.bl-toast`, `.bl-tag`, and the
+  direction-3 primitives: `.bl-plate` (an opaque tile), `.bl-card` (a tile with art: `__art` with its
+  bottom scrim, `__body`, `__kicker`, `__title`, `__sub`; `.is-sel` draws the white ring), `.bl-chip`
+  (`--accent`, `--dark`), `.bl-cta` (the big white action: `__kicker`, `__title`, an ink key cap),
+  `.bl-cycler` (`controls.cycler`: a value with its ‹ › or − + arrows on the right; Left / Right step it),
+  `.bl-stepper`, `.bl-slot` (a dashed open place), `.bl-heading` (a section heading) and `.bl-cap`
+  (small tracked capitals),
   `.bl-xhair` (the crosshair figure: the HUD and the Settings preview both build it; owner sets
   `--xh-px` and `--xh-line` on it or an ancestor, `crosshairVars` the rest; the component never declares
   those two). Structure, built by both owners:
@@ -5602,6 +5750,16 @@ second frame; and not before every contact sheet the preview opened is complete)
   [--room=CODE] [--n=4] [--seconds=30]`: headless clients that say `hello {v, build}`, join (or
   create) a room and send valid input with consecutive `seq`s; exits non-zero on any protocol
   error.
+- `tools/concealed-kills.mjs` (owner `bots`) — `node tools/concealed-kills.mjs [--maps=…]
+  [--seeds=1,2,3,4] [--minutes=6] [--bots=8] [--see-through] [--list]`: all-bot matches in
+  process; every gun kill judged from the bodies of the tick before: was any of the killer's head,
+  chest or legs in the victim's `sightLine` (unseen), did a bullet's line reach one anyway
+  (concealed: only a sight blocker hid him), could the killer see the victim (blind).
+  `--see-through` gives the bots the old vision (sight blockers ignored) for a comparison.
+- `tools/kill-visibility.mjs` (owner `bots`) — `node tools/kill-visibility.mjs --url=… --map=…
+  [--minutes=8]`: the same question on the real GPU in a live botplay match: at every gun kill
+  the frame is drawn from the victim's eye toward the killer with and without him, and the
+  killer's visible pixels counted; pictures of the kills with the killer hidden.
 - `vite.config.js` (architect) keeps one dependency cache per dev-server port
   (`node_modules/.vite-<VITE_PORT>`): several owners run dev servers side by side, and a shared
   cache would be rewritten under a running server whenever another one discovers a new
@@ -5710,7 +5868,7 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 | core | `client/src/core client/dev` + `node --check tools/dev.mjs client/src/main.js client/src/app.js` | `client/src/main.js` | `tests/core-*.test.js` (settings validation incl. `reset()` keeping callsign / loadout, params parsing incl. `cam` in radians, the app state machine and `loadWorld` serialisation of 7.1 / 7.4 against fake subsystems) | shot of `/` (menu; works with every peer missing: errors are shown, not thrown) and of `/dev/viewer.html?asset=prop:crate_wood_m`; `/?map=testrange&cam=0,6,14,0,-20&mute=1` shows the world (no netplay needed); `/?offline=1&map=testrange` reaches `window.__bl.ready`; recipes PLAY and PAR |
 | sim | `shared/sim` | — | `tests/sim-*.test.js`: determinism (same cmds → identical states), collision / step-up / **ground snap: walking and sprinting down the testrange stairs and ramp never clears `onGround` and never sets `out.landed`** / slide / fall damage, raycast and `traceBullet` (wood wall passes, concrete stops, crate prop passes for the shotgun), every weapon rule of 5.3 including: one FIRE tap while sprinting gives exactly one shot `sprintOutTime` later for all 8 weapons and sprint resumes afterwards; one press during `SHELL_LOOP` gives exactly one shot after `SHELL_END`; `adsIn` / `adsOut` always pair; `subTick` keeps a held burst on the `fireInterval` grid; `rayVsPlayer` zones; no stray `PlayerState` fields. The existing `tests/shared-*.test.js` must still pass (among them `shared-determinism`: no engine-dependent `Math` on the simulation path), and `simStatus().all` must stay `true` | `node -e "import('./shared/sim/playerSim.js')"`; recipe SIM; recipe PAR after any change |
 | server | `server` (excluding `server/bots`) + `node --check tools/botclient.mjs` | — | `tests/server-*.test.js`: room lifecycle, host promotion, settings validation (a room on `testrange` is accepted after a non-dev map was registered), join during `POST` gets no `matchStart`, an in-process match with stub brains running 60 simulated seconds, **clock**: after a simulated 500 ms stall `pump(t)` leaves `t − match.time < TICK_MS`; **input**: a 3-tick starve while LETHAL / FIRE / ADS are held causes no throw, no second shot and no ADS drop; 180 cmds/s are simulated at ≤ 1.05 steps per tick; a `seq` gap is rejected and re-based; a cold `{"t":"input"}` frame is refused; **respawn**: die on slot 1 → no `switchStart` in the first second after the spawn; spawn protection blocks frag damage; `matchEnd` is sent after the snapshot carrying the last kill; lag-comp history (shot and melee); snapshot encode / decode. Combat tests fabricate a `ShotAction` and call `resolveShot` directly, and skip per `simStatus()`. `tests/integration-botmatch.test.js`: real bots on `testrange`, 60 simulated seconds, at least one kill, no exception, no NaN (skips while `server/bots/index.js` is absent or `simStatus().all` is false) | `PORT=<port> node server/index.js &` then `curl -s localhost:<port>/healthz`; `node tools/botclient.mjs --url=ws://localhost:<port>/ws --n=4 --seconds=10`; kill by port. `README.md` commands are run once as written |
-| bots | `server/bots` | — | `tests/bots-*.test.js`: nav grid on `testrange` connects every spawn pair and agrees with `spawnReachability` (skip per `simStatus().world`), `prepareBots` returns within 2 ms, a brain against a fake `BotMatchApi` never returns NaN and never fires without `canSee`, think time budget | — |
+| bots | `server/bots` | — | `tests/bots-*.test.js`: nav grid on `testrange` connects every spawn pair and agrees with `spawnReachability` (skip per `simStatus().world`), `prepareBots` returns within 2 ms, a brain against a fake `BotMatchApi` never returns NaN and never fires without `canSee`, think time budget; `tests/bots-sight.test.js`: in a real `Match`, a bot never picks up an enemy hidden by sight blockers alone, aims only at the parts of one partly in view, and turns to the gunfire of a hidden one without shooting | — |
 | netplay | `client/src/net client/src/game` | `client/src/game/index.js` and `client/src/net/index.js` | `tests/netplay-*.test.js`: interpolation buffer incl. the adaptive `interpDelay`, the death / respawn rules for `RemotePlayerView.alive`, reconciliation (replay equals straight run), dead cmds carry `buttons 0 / slot 0` (Gun Game: the rung's slot; a knife-rung respawn at 10+10 ticks shows only the knife), the leave sequence order of 8.6, clock sync filter, no reconnect after close 4001 / 4008 (pure logic files must import without a DOM) | `/?offline=1&map=testrange&dummies=4&mute=1` → `--waitFor="window.__bl && window.__bl.ready"`; recipe PLAY, where `game.netstats` must show corrections only for the join, deaths and respawns (a healthy local run: about 5 in 1500 reconciles, none naming `x`, `z`, `vx` or `vz` alone); recipe PAR |
 | engine | `client/src/render` | `client/src/render/index.js` | — | own harness `client/src/render/dev/harness.html` (sky, sun shadow, a few test meshes, every `screenFx` call) → shots per quality preset |
 | materials | `client/src/materials` | `client/src/materials/index.js` | `tests/materials-*.test.js` (catalogue coverage: every `SURFACE_IDS` entry and finish id resolves) | V `material:<id>` for all 20 surfaces + finishes (a contact sheet is fine) |
@@ -6099,6 +6257,30 @@ box within 2 cm, so bullet-hole decals may be placed on it. True for: `container
 `locker_row`, and the cargo-body box (second box) of `cargo_truck`. Every other prop box becomes
 a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy shapes.
 
+**sight** (`PropDef.sight`): local boxes over drawn parts nothing collides with that a player
+cannot see through. Each placed prop's become `MapDef.sightBlockers` (5.6), which stop bot vision,
+spawn exposure and the crosshair target, never a bullet (5.1). Each box is the dense core of what
+is drawn there in every shape the visual builds (`tests/environment-sight`: rays through it meet
+the model; it never sticks out of it); the sparse edges of foliage are seen through. A prop that
+turns freely (`anyYaw`) keeps its sight boxes unturned, so it has only centred square ones; the
+sign board therefore turns in quarter steps.
+
+| id | sight boxes (local) |
+|---|---|
+| `sign_board` | the panel [-0.9, 1.5, -0.058] → [0.9, 2.4, -0.032] |
+| `market_stall` | the canopy [-1.2, 2.13, -0.82] → [1.2, 2.41, 0.82]; the valances [-1.2, 1.98, ∓0.83] → [1.2, 2.15, ∓0.79] |
+| `awning` | the cloth in four steps out from the wall, x ±1.48: z [-0.364, 0] y [-0.225, -0.005]; z [-0.697, -0.364] y [-0.355, -0.135]; z [-1.031, -0.697] y [-0.485, -0.265]; z [-1.365, -1.031] y [-0.615, -0.395]; the valance z [-1.395, -1.36] y [-0.64, -0.53] |
+| `clothesline` | the wash [-2.3, -0.38, -0.04] → [2.3, -0.1, 0.04] |
+| `bush` | the dense heart [-0.38, 0.05, -0.38] → [0.38, 0.78, 0.38] (a crouched head, 0.88 m and up, shows over a bush on the ground) |
+| `palm_tree` | the crown's heart [-0.4, 5.5, -0.4] → [0.4, 6.5, 0.4] |
+
+Every other prop that draws more than its bullet-stopping boxes is seen through, and
+`tests/environment-sight` names it with the reason: `fence_chainlink`, `railing`, `antenna`
+(open mesh, rails, lattice), `dead_tree` (bare branches), `forklift` (open guard and mast),
+`gantry_crane` (open legs; girders 11 m up), `street_light`, `power_pole`, `flag_pole` (small
+parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `sedan`, `pickup`,
+`table`, `desk` (small trim and odds and ends).
+
 55 props.
 
 **container**
@@ -6168,7 +6350,7 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 | `street_light` | 0.24 × 6.5 × 0.24 | yes | no | no | [-0.12, 0, -0.12] → [0.12, 6.5, 0.12] metal_plate | — | Tapered steel lamp post with a 1.6 m arm and lantern head reaching toward -Z. |
 | `power_pole` | 0.3 × 8.5 × 0.3 | yes | no | no | [-0.15, 0, -0.15] → [0.15, 8.5, 0.15] wood_planks | — | Timber utility pole with a crossarm along X, ceramic insulators and a pole-mounted transformer. |
 | `traffic_cone` | 0.36 × 0.7 × 0.36 | no | yes | no | — | any yaw | Orange cone with a grubby white reflective collar. Decorative. |
-| `sign_board` | 1.8 × 2.4 × 0.12 | no | yes | no | — | any yaw | Freestanding sign: two steel posts carrying a 1.8 x 0.9 m panel (1.5-2.4 m up) facing -Z, lettered with the instance `text` in a fictional utility typeface. |
+| `sign_board` | 1.8 × 2.4 × 0.12 | no | yes | no | — | sight: the panel | Freestanding sign: two steel posts carrying a 1.8 x 0.9 m panel (1.5-2.4 m up) facing -Z, lettered with the instance `text` in a fictional utility typeface. |
 | `flag_pole` | 0.16 × 7 × 0.16 | yes | no | no | [-0.08, 0, -0.08] → [0.08, 7, 0.08] metal_plate | sway | Slim steel pole with a plain weathered pennant that sways in the wind (no real-world emblem). |
 | `bench` | 1.6 × 0.45 × 0.5 | yes | no | yes | [-0.8, 0, -0.25] → [0.8, 0.45, 0.25] wood_planks pen 0.2 | — | Backless slatted timber bench on cast legs. |
 
@@ -6176,13 +6358,13 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 
 | id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
 |---|---|---|---|---|---|---|---|
-| `market_stall` | 2.4 × 2.4 × 1.6 | yes | no | yes | [-1.2, 0, -0.8] → [1.2, 0.9, -0.2] wood_planks pen 0.3 | variants: red, blue, canvas, olive; sway | Timber stall: plank counter along the -Z edge stacked with crates and baskets, four posts, striped fabric canopy at 2.1-2.4 m that sways. Only the counter collides. |
+| `market_stall` | 2.4 × 2.4 × 1.6 | yes | no | yes | [-1.2, 0, -0.8] → [1.2, 0.9, -0.2] wood_planks pen 0.3 | variants: red, blue, canvas, olive; sway; sight: the canopy | Timber stall: plank counter along the -Z edge stacked with crates and baskets, four posts, striped fabric canopy at 2.1-2.4 m that sways. Only the counter collides. |
 | `table` | 1.6 × 0.78 × 0.8 | yes | no | yes | [-0.8, 0, -0.4] → [0.8, 0.78, 0.4] wood_planks pen 0.2 | — | Plain heavy work table with scattered papers and a mug. |
 | `desk` | 1.5 × 0.76 × 0.75 | yes | no | yes | [-0.75, 0, -0.375] → [0.75, 0.76, 0.375] wood_planks pen 0.25 | — | Laminate office desk with a modesty panel, drawer pedestal, dead monitor and keyboard. |
 | `locker_row` | 1.8 × 1.9 × 0.5 | yes | no | yes | [-0.9, 0, -0.25] → [0.9, 1.9, 0.25] painted_metal pen 0.5 | — | Six narrow steel lockers, doors facing -Z, one ajar, vents and number plates. |
-| `awning` | 3 × 0.7 × 1.4 | no | yes | no | — | variants: red, blue, canvas, olive; sway | Wall-mounted fabric awning on two iron stays. Origin at the centre of the wall attachment line; cloth slopes down 0.7 m while reaching 1.4 m toward -Z. Decorative. |
+| `awning` | 3 × 0.7 × 1.4 | no | yes | no | — | variants: red, blue, canvas, olive; sway; sight: the cloth | Wall-mounted fabric awning on two iron stays. Origin at the centre of the wall attachment line; cloth slopes down 0.7 m while reaching 1.4 m toward -Z. Decorative. |
 | `tarp` | 2 × 1.1 × 1.4 | yes | no | no | [-1, 0, -0.7] → [1, 1.1, 0.7] fabric | variants: olive, blue, tan | Cargo pile lashed under a heavy tarpaulin with rope and eyelets, folds hinting at boxes beneath. |
-| `clothesline` | 5 × 0.9 × 0.1 | no | yes | no | — | sway | Sagging line along X with faded cloths and sheets that sway. Origin at the centre of the line; cloth hangs below it. Decorative. |
+| `clothesline` | 5 × 0.9 × 0.1 | no | yes | no | — | sway; sight: the wash | Sagging line along X with faded cloths and sheets that sway. Origin at the centre of the line; cloth hangs below it. Decorative. |
 | `fountain` | 3.6 × 1.5 × 3.6 | yes | no | no | [-1.8, 0, -1.8] → [1.8, 0.55, 1.8] sandstone<br>[-0.45, 0.55, -0.45] → [0.45, 1.5, 0.45] sandstone | — | Octagonal sandstone basin, dry and drifted with sand, with a carved central pillar and bowl. |
 | `antenna` | 0.3 × 5 × 0.3 | no | yes | no | — | any yaw; sway | Guyed rooftop lattice mast with a whip aerial and a small dish. Decorative. |
 
@@ -6190,8 +6372,8 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 
 | id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
 |---|---|---|---|---|---|---|---|
-| `bush` | 1.4 × 1.1 × 1.4 | no | yes | no | — | any yaw; sway | Dry scrub bush: dense crossed leaf cards in dusty greens. Conceals but stops nothing. |
-| `palm_tree` | 0.44 × 6 × 0.44 | yes | no | no | [-0.22, 0, -0.22] → [0.22, 6, 0.22] wood_planks | sway | Date palm: ringed, slightly curved trunk 6 m tall topped by a 2.5 m radius crown of drooping fronds that sway. Only the trunk collides. |
+| `bush` | 1.4 × 1.1 × 1.4 | no | yes | no | — | any yaw; sway; sight: the dense heart | Dry scrub bush: dense crossed leaf cards in dusty greens. Conceals but stops nothing. |
+| `palm_tree` | 0.44 × 6 × 0.44 | yes | no | no | [-0.22, 0, -0.22] → [0.22, 6, 0.22] wood_planks | sway; sight: the crown's heart | Date palm: ringed, slightly curved trunk 6 m tall topped by a 2.5 m radius crown of drooping fronds that sway. Only the trunk collides. |
 | `dead_tree` | 0.5 × 3 × 0.5 | yes | no | no | [-0.25, 0, -0.25] → [0.25, 3, 0.25] wood_planks<br>[-0.25, 3, -0.25] → [0.25, 5, 0.25] clip | — | Leafless grey tree, forked bare branches reaching to about 5 m. Only the lower trunk collides. |
 | `rubble_pile` | 2.4 × 0.7 × 2 | yes | no | no | [-1.2, 0, -1] → [1.2, 0.35, 1] concrete<br>[-0.7, 0.35, -0.6] → [0.7, 0.7, 0.6] concrete | — | Mound of broken masonry, bent rebar and dust. Two walkable tiers (0.35 m steps). |
 | `burning_barrel` | 0.6 × 0.9 × 0.6 | yes | no | yes | [-0.3, 0, -0.3] → [0.3, 0.9, 0.3] metal_rust pen 0.7 | emitter: fire; light: `#ff9a4a` ×14, 9 m | Scorched, perforated oil drum with a low flame, embers and heat shimmer above the rim. |
@@ -6233,6 +6415,15 @@ a solid with `SOLID.NO_DECAL` (impact debris only): round, sloped, open or lumpy
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 
 Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, and Railyard at dusk), `desert` (Sandhaven), `range` (Proving Ground). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+
+**Concealment per map** (sight blockers, 5.1 / 5.6; `tests/map-sight` pins the counts): Sandhaven
+35 bushes (some on planters, which hide a crouched player whole), 26 awnings, 12 washing lines, 5
+market stall canopies, 10 palm crowns and 4 sign boards; Drydock 9 sign boards, 2 awnings and the
+canopies over the warehouse's two side doors (trims marked `sight`); Railyard 7 sign boards;
+Proving Ground 2 bushes, an awning, a sign board, a market stall and a palm. Railyard's flatcar
+loads (a container, a timber stack, steel coils) are no concealment but cover: each drawn box is
+also a solid (`NO_RENDER`, decals on its faces), so a load stops bullets and sight as it looks;
+their clips already kept players off them, so movement and routes are unchanged.
 
 ---
 

@@ -6,10 +6,11 @@
    from the canvas (1 at 720p, 1.2 at 1080p, 2.4 at 4K). Motion is opacity and
    transform only. State classes are always compound with a hud- class.
 
-   The look is cinematic minimal, like the menus: Barlow in tracked capitals,
-   numerals at a regular weight (never hairline-thin over a bright scene),
-   hairline bars with a dark keyline, no plates and no glass. Every glyph and
-   word keeps the tight shadow and the soft halo that hold it on sunlit stone. */
+   The look is the premium HUD (direction 1's layout and type in the direction-3
+   palette): bare Barlow numerals at 600 with a tight dark outline, 5 px bars on
+   a dark track, small plates only where text sits on unknown pixels (the kill
+   feed), the teal accent kept for the score popup and your own kill feed line,
+   no glass. Everything sits in the four corners and the top centre. */
 
 .hud-root {
   --hud-k: 1;
@@ -32,8 +33,9 @@
   /* Scrims for free-standing centre text: a band that fades out sideways, never a box. */
   --hud-band: linear-gradient(to right, rgba(6, 8, 10, 0), rgba(6, 8, 10, 0.36) 30%, rgba(6, 8, 10, 0.36) 70%, rgba(6, 8, 10, 0));
   --hud-band-strong: linear-gradient(to right, rgba(6, 8, 10, 0), rgba(6, 8, 10, 0.6) 26%, rgba(6, 8, 10, 0.6) 74%, rgba(6, 8, 10, 0));
-  /* No plates: type carries its own shadow, a tight edge for crispness and a soft halo for sunlit scenes. */
-  --hud-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 2px var(--bl-color-hud-shadow), 0 0 calc(var(--hud-px) * 12) rgba(0, 0, 0, 0.5);
+  /* No plates on the open view: type carries a tight dark outline and a short drop, which holds it on
+     a noon sky and in a dark shed alike (and costs far less to paint than a wide halo). */
+  --hud-shadow: 0 0 1px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.8), 0 1px 3px rgba(0, 0, 0, 0.6);
   /* Secondary type over the scene: hierarchy comes from size and weight, so it stays near-white.
      The shell's grey (--bl-color-text-dim) is for panels; on sky or sandstone it disappears. */
   --hud-dim: rgba(236, 239, 243, 0.84);
@@ -111,10 +113,10 @@
   height: calc(var(--hud-px) * 18);
   padding: 0 calc(var(--hud-px) * 5);
   border: 0;
-  border-radius: 0;
-  /* A key cap: a hairline frame on a dark backing (a light cap would vanish on a light scene). */
-  background: rgba(8, 10, 12, 0.5);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.42), 0 0 0 1px rgba(6, 8, 10, 0.35);
+  border-radius: calc(var(--hud-px) * 3);
+  /* A key cap: a light frame on a dark backing (a light cap would vanish on a light scene). */
+  background: rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 0 1px rgba(6, 8, 10, 0.3);
   font-family: var(--bl-font-body);
   font-size: calc(var(--hud-px) * 11);
   font-weight: var(--bl-weight-semibold);
@@ -130,6 +132,11 @@
 /* In a one-line hint the cap leaves the line altogether, so the words start where the cap was. */
 .hud-death__loadout .hud-key.is-unbound,
 .hud-pre__hint .hud-key.is-unbound {
+  display: none;
+}
+/* A finger has no keys (A6): while touch drives (core/input writes <html data-input>) no cap shows
+   anywhere in the HUD: grenades, inventory, hints, the death card. The buttons carry the icons. */
+:root[data-input='touch'] .hud-key {
   display: none;
 }
 .hud-tag {
@@ -169,30 +176,23 @@
 /* ------------------------------------------------- top: score and compass --- */
 .hud-top {
   position: absolute;
-  top: calc(var(--hud-px) * 20);
+  top: calc(var(--hud-px) * 18);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(var(--hud-px) * 9);
+  gap: calc(var(--hud-px) * 10);
 }
-/* A soft shade behind the score and the compass, never a box: the thin type over a pale sky (Drydock
-   at golden hour, Sandhaven at noon) keeps a little dark under it. Static: the cluster only fades. */
-.hud-top::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: calc(var(--hud-px) * -16) calc(var(--hud-px) * -90) calc(var(--hud-px) * -14);
-  background: radial-gradient(50% 50% at 50% 50%, rgba(6, 8, 10, 0.34) 0%, rgba(6, 8, 10, 0.2) 55%, rgba(6, 8, 10, 0) 100%);
-  pointer-events: none;
-}
+/* The score: each side's name and number over its bar, the clock and the goal between them.
+   Bare type with the tight outline; no shade behind it. */
 .hud-score {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
-  align-items: stretch;
-  column-gap: calc(var(--hud-px) * 14);
-  padding: 0 calc(var(--hud-px) * 14);
+  align-items: start;
+  column-gap: 0;
+  padding: 0;
+  text-transform: uppercase;
 }
 /* minmax(0, 1fr) lets the sides shrink so a long rung line keeps the centre.
    TDM and FFA stay on the rule above: at portal iframe sizes their names must not ellipsize. */
@@ -203,81 +203,83 @@
   width: max-content;
 }
 .hud-score__side {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas: 'label num' 'bar bar';
+  justify-content: end;
   align-items: center;
-  justify-content: flex-end;
-  gap: calc(var(--hud-px) * 10);
+  column-gap: calc(var(--hud-px) * 12);
+  row-gap: calc(var(--hud-px) * 6);
+  width: calc(var(--hud-px) * 150);
 }
 .hud-score__side--foe {
-  flex-direction: row-reverse;
+  grid-template-areas: 'num label' 'bar bar';
+  justify-content: start;
 }
 .hud-score__label {
-  width: calc(var(--hud-px) * 64);
+  grid-area: label;
+  max-width: calc(var(--hud-px) * 96);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: right;
-  font-size: calc(var(--hud-px) * 12);
+  font-size: calc(var(--hud-px) * 13);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: var(--hud-track-wide);
+  letter-spacing: 0.08em;
 }
-.hud-score__side--foe .hud-score__label {
-  text-align: left;
+/* The side's colour in a light tint that holds over sky and shadow alike (with the outline). */
+.hud-score__side.is-friendly .hud-score__label {
+  color: #8cc6ff;
 }
-/* Free-For-All puts callsigns here: give them room. */
+.hud-score__side.is-hostile .hud-score__label {
+  color: #ff8e84;
+}
+/* Free-For-All puts callsigns here: they keep their case. */
 .hud-score.is-ffa .hud-score__label {
-  width: calc(var(--hud-px) * 120);
-  letter-spacing: var(--hud-track);
+  max-width: calc(var(--hud-px) * 110);
+  letter-spacing: 0.02em;
+  text-transform: none;
 }
 /* Practice: the targets dropped next to the mode name; no race to a limit, no opposing side. */
 .hud-score.is-practice {
   grid-template-columns: auto auto;
 }
-.hud-score.is-practice .hud-score__label {
+.hud-score.is-practice .hud-score__side--own {
   width: auto;
+}
+.hud-score.is-practice .hud-score__label {
+  max-width: none;
+  color: var(--bl-color-text);
 }
 .hud-score.is-practice .hud-score__bar,
 .hud-score.is-practice .hud-score__side--foe {
   display: none;
 }
 .hud-score__num {
+  grid-area: num;
   position: relative;
-  min-width: calc(var(--hud-px) * 36);
-  text-align: center;
-  font-size: calc(var(--hud-px) * 23);
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0.04em;
-}
-/* The side's colour from the first second, before either bar has any fill: a short hairline under
-   each score, keylined so a blue mark still reads on a blue sky. */
-.hud-score__side.is-friendly .hud-score__num::after,
-.hud-score__side.is-hostile .hud-score__num::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--hud-px) * -7);
-  width: calc(var(--hud-px) * 14);
-  height: var(--hud-line);
-  margin-left: calc(var(--hud-px) * -7);
-  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.45);
-}
-.hud-score__side.is-friendly .hud-score__num::after {
-  background: var(--bl-color-friendly);
-}
-.hud-score__side.is-hostile .hud-score__num::after {
-  background: var(--bl-color-hostile);
-}
-.hud-score.is-practice .hud-score__num::after {
-  display: none;
+  font-size: calc(var(--hud-px) * 32);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0;
+  line-height: 1;
 }
 .hud-score__bar {
-  width: calc(var(--hud-px) * 110);
+  grid-area: bar;
+  width: 100%;
+  height: calc(var(--hud-px) * 4);
+  border-radius: calc(var(--hud-px) * 2);
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
-.hud-score__side--foe .hud-score__bar > i {
+.hud-score__bar > i {
+  border-radius: inherit;
+}
+/* Each bar fills toward the clock. */
+.hud-score__side--own .hud-score__bar > i {
   transform-origin: right center;
 }
-/* The side is told by its bar (and own-left, foe-right), never by coloured small type: blue
-   letters on a blue sky vanish. */
+.hud-score__side--foe .hud-score__bar > i {
+  transform-origin: left center;
+}
 .hud-score__side.is-friendly .hud-score__bar > i {
   background: var(--bl-color-friendly);
 }
@@ -287,73 +289,63 @@
 .hud-score__clock {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  min-width: calc(var(--hud-px) * 92);
-  min-height: calc(var(--hud-px) * 46);
-  padding: calc(var(--hud-px) * 5) calc(var(--hud-px) * 12) calc(var(--hud-px) * 4);
+  justify-content: flex-start;
+  min-width: calc(var(--hud-px) * 120);
+  min-height: calc(var(--hud-px) * 44);
+  padding: 0 calc(var(--hud-px) * 10);
   text-align: center;
 }
 .hud-score__time {
   display: block;
-  margin-right: -0.1em;
-  font-size: calc(var(--hud-px) * 23);
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0.1em;
+  font-size: calc(var(--hud-px) * 26);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0;
+  line-height: 1;
 }
 .hud-score__limit {
   display: block;
-  margin-top: calc(var(--hud-px) * 6);
-  margin-right: calc(var(--hud-track-wide) * -1);
-  font-size: calc(var(--hud-px) * 10.5);
+  margin-top: calc(var(--hud-px) * 3);
+  margin-right: -0.06em;
+  font-size: calc(var(--hud-px) * 12);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: var(--hud-track-wide);
-  color: var(--hud-dim);
+  letter-spacing: 0.06em;
+  color: #e6e8eb;
   white-space: nowrap;
 }
 /* Gun Game's limit line is the rung and the next gun: tighter, so the callsigns either side keep room. */
 .hud-score.is-gungame .hud-score__limit {
-  margin-right: -0.14em;
-  letter-spacing: 0.14em;
+  margin-right: -0.04em;
+  letter-spacing: 0.04em;
 }
 .hud-score__clock.is-open .hud-score__time {
   display: none;
 }
 .hud-score__clock.is-open .hud-score__limit {
-  margin-top: 0;
+  margin-top: calc(var(--hud-px) * 6);
   color: var(--bl-color-text);
 }
 .hud-score__clock.is-final .hud-score__time {
   color: var(--bl-color-hostile);
 }
 
+/* The compass: a scale of ticks with the bearings over it, faded at both ends, the bearing read
+   out under a small pin. */
 .hud-compass {
   position: relative;
-  width: calc(var(--hud-px) * 340);
-  height: calc(var(--hud-px) * 50);
-}
-/* A faint band behind the tape. The ticks are canvas pixels; the band is what holds them when the
-   sky is brighter than the radial shade above the score. Static: the compass only fades. */
-.hud-compass::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: calc(var(--hud-px) * 28);
-  background: var(--hud-band);
-  pointer-events: none;
+  width: calc(var(--hud-px) * 380);
+  height: calc(var(--hud-px) * 46);
 }
 .hud-compass__tape {
   display: block;
   width: 100%;
   height: calc(var(--hud-px) * 26);
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 24%, #000 76%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 24%, #000 76%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
 }
 .hud-compass__mark {
   position: absolute;
   left: 50%;
-  top: calc(var(--hud-px) * 27);
+  top: calc(var(--hud-px) * 25);
   width: 0;
   height: 0;
   margin-left: calc(var(--hud-px) * -4);
@@ -365,32 +357,32 @@
 .hud-compass__read {
   position: absolute;
   left: 50%;
-  top: calc(var(--hud-px) * 34);
+  top: calc(var(--hud-px) * 31);
   width: calc(var(--hud-px) * 44);
   margin-left: calc(var(--hud-px) * -22);
-  padding: calc(var(--hud-px) * 3) 0 calc(var(--hud-px) * 2) 0.2em;
   text-align: center;
-  font-size: calc(var(--hud-px) * 10.5);
+  font-size: calc(var(--hud-px) * 13);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.2em;
+  letter-spacing: 0;
+  line-height: 1;
 }
 
 /* ---------------------------------------------------------------- minimap --- */
 .hud-map {
   position: absolute;
   left: var(--hud-m);
-  top: var(--hud-m);
-  width: calc(var(--hud-px) * 176);
+  top: calc(var(--hud-px) * 26);
+  width: calc(var(--hud-px) * 172);
 }
 .hud-map__dial {
   position: relative;
-  width: calc(var(--hud-px) * 176);
-  height: calc(var(--hud-px) * 176);
+  width: calc(var(--hud-px) * 172);
+  height: calc(var(--hud-px) * 172);
   border-radius: 50%;
   /* One dark disc, indoors and out. The bake is mostly transparent, so a pale base lets the
-     world through and the footprints swing from black to sand. */
-  background: rgba(6, 8, 10, 0.86);
-  box-shadow: 0 0 0 1px rgba(242, 243, 245, 0.42);
+     world through and the footprints swing from black to sand. A light rim and a dark one. */
+  background: rgba(10, 12, 14, 0.8);
+  box-shadow: 0 0 0 1px rgba(242, 243, 245, 0.55), 0 0 0 3px rgba(0, 0, 0, 0.35);
   transition: box-shadow var(--bl-dur-slow) var(--bl-ease);
 }
 /* Heading index: the top of the dial is always straight ahead. */
@@ -412,7 +404,7 @@
   border-radius: 50%;
 }
 .hud-map.is-sweep .hud-map__dial {
-  box-shadow: 0 0 0 1px var(--bl-color-friendly);
+  box-shadow: 0 0 0 1px var(--bl-color-friendly), 0 0 0 3px rgba(0, 0, 0, 0.35);
 }
 .hud-map__label {
   position: relative;
@@ -420,42 +412,32 @@
   justify-content: center;
   margin-top: calc(var(--hud-px) * 10);
 }
-/* The callout sits on open sky beside the dial, outside the score's shade. */
-.hud-map__label::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(100% + var(--hud-px) * 36);
-  height: calc(100% + var(--hud-px) * 10);
-  transform: translate(-50%, -50%);
-  background: var(--hud-band);
-  pointer-events: none;
-}
 .hud-map__zone {
   position: relative;
-  margin-right: calc(var(--hud-track-wide) * -1);
-  font-size: calc(var(--hud-px) * 10.5);
+  margin-right: -0.08em;
+  font-size: calc(var(--hud-px) * 13);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: var(--hud-track-wide);
+  letter-spacing: 0.08em;
   white-space: nowrap;
   color: #eceff3;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), var(--hud-shadow);
 }
 
 /* ------------------------------------------------- killfeed and net stats --- */
 .hud-net {
   position: absolute;
-  right: var(--hud-m);
-  top: calc(var(--hud-px) * 8);
+  right: calc(var(--hud-px) * 30);
+  top: calc(var(--hud-px) * 12);
   display: flex;
   gap: calc(var(--hud-px) * 4);
-  font-size: var(--hud-xs);
+  font-size: calc(var(--hud-px) * 12);
   font-weight: var(--bl-weight-semibold);
-  color: var(--hud-dim);
+  letter-spacing: 0;
+  text-transform: none;
+  color: #e6e8eb;
 }
 .hud-net__stat {
-  padding: calc(var(--hud-px) * 4) calc(var(--hud-px) * 4) calc(var(--hud-px) * 3);
+  padding: calc(var(--hud-px) * 4) 0 calc(var(--hud-px) * 3) calc(var(--hud-px) * 6);
 }
 .hud-net__stat.is-hidden {
   display: none;
@@ -504,11 +486,14 @@
   text-transform: uppercase;
 }
 
+/* The kill feed: one small plate a line (the names sit on unknown pixels), names in the light
+   tints of their relationship, the weapon's silhouette between them. Your own lines are a step
+   darker with the teal edge on their left. */
 .hud-feed {
-  --hud-feed-row: calc(var(--hud-px) * 29);
+  --hud-feed-row: calc(var(--hud-px) * 32);
   position: absolute;
-  right: var(--hud-m);
-  top: var(--hud-m);
+  right: calc(var(--hud-px) * 28);
+  top: calc(var(--hud-px) * 44);
   width: calc(var(--hud-px) * 420);
   height: calc(var(--hud-feed-row) * 6);
 }
@@ -528,18 +513,20 @@
 .hud-feed__box {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--hud-px) * 9);
-  height: calc(var(--hud-px) * 26);
-  padding: 0 calc(var(--hud-px) * 10) 0 calc(var(--hud-px) * 36);
-  /* A soft band that fades into the view on the left: no box. */
-  background: linear-gradient(to left, rgba(6, 8, 10, 0.4), rgba(6, 8, 10, 0.2) 55%, rgba(6, 8, 10, 0));
-  font-size: calc(var(--hud-px) * 12.5);
-  letter-spacing: 0.1em;
+  gap: calc(var(--hud-px) * 10);
+  height: calc(var(--hud-px) * 28);
+  padding: 0 calc(var(--hud-px) * 10);
+  border-radius: calc(var(--hud-px) * 3);
+  background: rgba(10, 12, 14, 0.62);
+  font-size: calc(var(--hud-px) * 14);
+  font-weight: var(--bl-weight-semibold);
+  letter-spacing: 0;
+  text-transform: none;
   white-space: nowrap;
 }
 .hud-feed__box.is-own {
-  background: linear-gradient(to left, rgba(242, 184, 75, 0.2), rgba(6, 8, 10, 0.22) 50%, rgba(6, 8, 10, 0));
-  box-shadow: inset calc(var(--hud-px) * -2) 0 0 var(--bl-color-accent);
+  background: rgba(10, 12, 14, 0.78);
+  box-shadow: inset calc(var(--hud-px) * 2) 0 0 var(--bl-color-accent);
 }
 .hud-feed__name {
   max-width: calc(var(--hud-px) * 136);
@@ -549,14 +536,12 @@
 .hud-feed__name.is-hidden {
   display: none;
 }
-.hud-feed__name.is-friendly {
-  color: var(--bl-color-friendly);
+.hud-feed__name.is-friendly,
+.hud-feed__name.is-self {
+  color: #8cc6ff;
 }
 .hud-feed__name.is-hostile {
-  color: var(--bl-color-hostile);
-}
-.hud-feed__name.is-self {
-  font-weight: var(--bl-weight-semibold);
+  color: #ff8e84;
 }
 .hud-feed__glyph {
   --hud-glyph-h: calc(var(--hud-px) * 15);
@@ -565,18 +550,17 @@
 .hud-feed__head {
   --hud-glyph-h: calc(var(--hud-px) * 14);
   display: none;
-  color: var(--bl-color-accent);
   filter: none;
 }
 .hud-feed__head.is-on {
   display: inline-block;
 }
 .hud-feed__box.is-note {
-  height: calc(var(--hud-px) * 22);
-  background: linear-gradient(to left, rgba(6, 8, 10, 0.3), rgba(6, 8, 10, 0));
-  font-size: calc(var(--hud-px) * 10.5);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.2em;
+  height: calc(var(--hud-px) * 24);
+  background: rgba(10, 12, 14, 0.5);
+  font-size: calc(var(--hud-px) * 12.5);
+  font-weight: var(--bl-weight-medium);
+  color: #e6e8eb;
 }
 .hud-feed__box.is-note .hud-feed__glyph {
   display: none;

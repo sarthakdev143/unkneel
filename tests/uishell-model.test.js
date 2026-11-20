@@ -103,10 +103,10 @@ test('matchTerms: the lobby line under the mode reads MAP · FIRST TO N · M MIN
 });
 
 test('groupTally: a roster group\'s head counts its players against its share of the room', () => {
-  assert.equal(groupTally(3, 12, 2), '03 / 06');
-  assert.equal(groupTally(0, 12, 2), '00 / 06');
-  assert.equal(groupTally(9, 12, 1), '09 / 12', 'Free-For-All: one group holds the room');
-  assert.equal(groupTally(7, 12, 2), '07 / 06', 'a lopsided team is shown as it is');
+  assert.equal(groupTally(3, 12, 2), '3 / 6');
+  assert.equal(groupTally(0, 12, 2), '0 / 6');
+  assert.equal(groupTally(9, 12, 1), '9 / 12', 'Free-For-All: one group holds the room');
+  assert.equal(groupTally(7, 12, 2), '7 / 6', 'a lopsided team is shown as it is');
 });
 
 test('inviteRows: open places show as at most two invite rows a group', () => {
@@ -449,14 +449,14 @@ test('accessLine: 23 days, ends today, 2 guest matches left, locked', () => {
   const now = 1_800_000_000_000;
   const ads = { available: false, watched: 0, needed: 5 };
   const account = (lean, until) => ({ lean, until, guestMatchesLeft: -1, ads, battlePass: 'soon' });
-  assert.deepEqual(accessLine(account(true, now + 23 * DAY - HOUR), now), { tone: 'good', text: 'Peek & fire: 23 days left' });
-  assert.deepEqual(accessLine(account(true, now + 2 * DAY), now), { tone: 'good', text: 'Peek & fire: 2 days left' });
+  assert.deepEqual(accessLine(account(true, now + 23 * DAY - HOUR), now), { tone: 'good', text: 'Peek & fire (lean with Q / E): 23 days left' });
+  assert.deepEqual(accessLine(account(true, now + 2 * DAY), now), { tone: 'good', text: 'Peek & fire (lean with Q / E): 2 days left' });
   // M15: under a day it says how long, not "today" (which can be false at night).
-  assert.deepEqual(accessLine(account(true, now + 20 * HOUR), now), { tone: 'warn', text: 'Peek & fire: ends in 20h' });
-  assert.deepEqual(accessLine(account(true, now + 20 * HOUR - 1), now), { tone: 'warn', text: 'Peek & fire: ends in 20h' });
-  assert.deepEqual(accessLine(account(true, now + 30 * 60000), now), { tone: 'warn', text: 'Peek & fire: ends in 30m' });
-  assert.deepEqual(accessLine({ lean: true, until: 0, guestMatchesLeft: 2, ads, battlePass: 'soon' }, now), { tone: 'good', text: 'Peek & fire: 2 guest matches left' });
-  assert.deepEqual(accessLine({ lean: true, until: 0, guestMatchesLeft: 1, ads, battlePass: 'soon' }, now), { tone: 'warn', text: 'Peek & fire: 1 guest match left' });
+  assert.deepEqual(accessLine(account(true, now + 20 * HOUR), now), { tone: 'warn', text: 'Peek & fire (lean with Q / E): ends in 20h' });
+  assert.deepEqual(accessLine(account(true, now + 20 * HOUR - 1), now), { tone: 'warn', text: 'Peek & fire (lean with Q / E): ends in 20h' });
+  assert.deepEqual(accessLine(account(true, now + 30 * 60000), now), { tone: 'warn', text: 'Peek & fire (lean with Q / E): ends in 30m' });
+  assert.deepEqual(accessLine({ lean: true, until: 0, guestMatchesLeft: 2, ads, battlePass: 'soon' }, now), { tone: 'good', text: 'Peek & fire (lean with Q / E): 2 free matches left' });
+  assert.deepEqual(accessLine({ lean: true, until: 0, guestMatchesLeft: 1, ads, battlePass: 'soon' }, now), { tone: 'warn', text: 'Peek & fire (lean with Q / E): 1 free match left' });
   assert.deepEqual(accessLine(account(false, now - DAY), now), { tone: 'locked', text: 'Peek & fire locked' });
   assert.deepEqual(accessLine({ lean: false, until: 0, guestMatchesLeft: 0, ads, battlePass: 'soon' }, now), { tone: 'locked', text: 'Peek & fire locked' });
   assert.deepEqual(accessLine(null, now), { tone: 'locked', text: 'Peek & fire locked' });
@@ -509,16 +509,16 @@ test('unlockState: a level-6 guest holds sand (held), a level-6 account owns it,
   assert.equal(unlockState('sand', null), 'locked');
 });
 
-test('homeView: a guest with google set gets the signin banner; google "" gives unset; an account and an offline page get none; no profile means no strip; support follows config.support; an empty callsign needs a name', () => {
+test('homeView: a guest with google set gets the signin banner; google "" gives no banner (a quiet guest line); an account and an offline page get none; no profile means no strip; support follows config.support; an empty callsign needs a name', () => {
   const config = { google: 'id.apps.googleusercontent.com', dev: false, support: 'https://buymeacoffee.com/x', ads: false, adsNeeded: 5, referralBlock: 3 };
   const daily = { id: 'd_kills', period: 'daily', label: 'Get 25 kills', progress: 3, target: 25, xp: 600, done: false, endsAt: 0 };
   const guest = { kind: 'guest', challenges: [daily] };
   const account = { kind: 'account', challenges: [daily] };
-  assert.deepEqual(homeView({ profile: guest, config, status: 'guest', callsign: 'Vik' }), { strip: true, banner: 'signin', support: true, needsName: false });
-  assert.equal(homeView({ profile: guest, config: { ...config, google: '' }, status: 'guest', callsign: 'Vik' }).banner, 'unset');
+  assert.deepEqual(homeView({ profile: guest, config, status: 'guest', callsign: 'Vik' }), { strip: true, banner: 'signin', guestLine: false, support: true, needsName: false });
+  assert.equal(homeView({ profile: guest, config: { ...config, google: '' }, status: 'guest', callsign: 'Vik' }).banner, null);
   assert.equal(homeView({ profile: account, config, status: 'account', callsign: 'Vik' }).banner, null, 'an account is signed in already');
   assert.equal(homeView({ profile: guest, config, status: 'account', callsign: 'Vik' }).banner, null, 'signed in, the new profile not here yet');
-  assert.deepEqual(homeView({ profile: null, config: null, status: 'offline', callsign: 'Vik' }), { strip: false, banner: null, support: false, needsName: false }, 'offline / connecting');
+  assert.deepEqual(homeView({ profile: null, config: null, status: 'offline', callsign: 'Vik' }), { strip: false, banner: null, guestLine: false, support: false, needsName: false }, 'offline / connecting');
   assert.equal(homeView({ profile: null, config, status: 'guest', callsign: 'Vik' }).strip, false, 'no profile, no strip');
   assert.equal(homeView({ profile: { kind: 'guest', challenges: [] }, config, status: 'guest', callsign: 'Vik' }).strip, false, 'no daily challenge');
   assert.equal(homeView({ profile: guest, config: { ...config, support: '' }, status: 'guest', callsign: 'Vik' }).support, false);
@@ -526,7 +526,7 @@ test('homeView: a guest with google set gets the signin banner; google "" gives 
   assert.equal(homeView({ profile: guest, config, status: 'guest', callsign: ' x ' }).needsName, true, 'too short to be a callsign');
 });
 
-test('routeRows: a guest gets signin action, invite and ads disabled, pass coming soon; an account with ads off gets ads disabled "Coming soon"; watching makes ads busy; support "" is hidden; invite progress is [block − toNext, block]', () => {
+test('routeRows: a guest gets signin action, invite and ads disabled, the pass row hidden; an account with ads off gets ads disabled "Coming soon"; watching makes ads busy; support "" is hidden; invite progress is [block − toNext, block]', () => {
   const config = { google: 'g', dev: false, support: 'https://buymeacoffee.com/x', ads: true, adsNeeded: 5, referralBlock: 3 };
   const idle = { phase: 'idle', endsAt: 0, error: '' };
   const access = { lean: false, until: 0, guestMatchesLeft: 0, ads: { available: true, watched: 2, needed: 5 }, battlePass: 'soon' };
@@ -539,7 +539,7 @@ test('routeRows: a guest gets signin action, invite and ads disabled, pass comin
   assert.deepEqual([guest.invite.state, guest.invite.detail], ['disabled', 'Sign in to get your invite link']);
   assert.deepEqual([guest.ads.state, guest.ads.detail], ['disabled', 'Sign in first']);
   assert.equal(guest.support.state, 'action');
-  assert.deepEqual([guest.pass.state, guest.pass.detail], ['disabled', 'Coming soon']);
+  assert.deepEqual([guest.pass.state, guest.pass.detail], ['hidden', 'Coming soon']);
 
   const referral = { code: 'K7M2QX', path: '/r/K7M2QX', qualified: 4, block: 3, toNext: 2, pending: [] };
   const account = { kind: 'account', access: { ...access, until: 1 }, referral };
@@ -604,7 +604,7 @@ test('routeRows: google "" hides sign-in and the guest rungs that need it; a con
   assert.equal(hidden.invite.state, 'hidden');
   assert.equal(hidden.ads.state, 'hidden');
   assert.equal(hidden.support.state, 'action');
-  assert.deepEqual([hidden.pass.state, hidden.pass.detail], ['disabled', 'Coming soon']);
+  assert.deepEqual([hidden.pass.state, hidden.pass.detail], ['hidden', 'Coming soon']);
   assert.equal(JSON.stringify(routeRows(guest, unset, idle)).includes('Sign in'), false);
   const set = byId(routeRows(guest, { ...unset, google: 'g' }, idle));
   assert.equal(set.signin.state, 'action');

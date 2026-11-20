@@ -3,6 +3,7 @@
 
 import { EV } from '../../../../shared/events.js';
 import { joinFieldError } from './model.js';
+import { focusEl } from './dom.js';
 
 /**
  * @param {import('../../../../shared/events.js').EventBus} events
@@ -17,5 +18,8 @@ export function createMenuJoinFeedback(events, { code, note, toast }) {
     note.classList.add('is-invalid');
     note.textContent = message;
     toast(message, 'error');
+    // Back to the field so the next code can be typed over it.
+    focusEl(code);
+    code.select?.();
   });
 }

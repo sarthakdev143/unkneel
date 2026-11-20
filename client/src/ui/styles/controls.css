@@ -397,32 +397,45 @@ select.bl-select {
 }
 
 /* -------------------------------------------------------------- stepper -- */
-/* The value between two small chevrons, on a hairline. */
+/* The value between two small solid key-cap buttons. */
 .bl-stepper {
   display: inline-grid;
-  grid-template-columns: calc(30px * var(--bl-ui-scale, 1)) minmax(0, 1fr) calc(30px * var(--bl-ui-scale, 1));
-  align-items: stretch;
+  grid-template-columns: calc(28px * var(--bl-ui-scale, 1)) minmax(0, 1fr) calc(28px * var(--bl-ui-scale, 1));
+  align-items: center;
+  column-gap: calc(6px * var(--bl-ui-scale, 1));
   height: var(--bl-control-h);
   background: transparent;
   border: 0;
   border-radius: 0;
-  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-hairline);
   pointer-events: auto;
 }
-.bl-stepper__btn {
+.bl-stepper__btn,
+.bl-cycler__btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--bl-color-text-dim);
-  transition: color var(--bl-dur-fast) var(--bl-ease);
-}
-.bl-stepper__btn:hover:not(:disabled) {
+  width: calc(28px * var(--bl-ui-scale, 1));
+  height: calc(28px * var(--bl-ui-scale, 1));
+  background: var(--bl-color-tile-3);
+  border-radius: calc(7px * var(--bl-ui-scale, 1));
   color: var(--bl-color-text);
+  transition: color var(--bl-dur-fast) var(--bl-ease), opacity var(--bl-dur-fast) var(--bl-ease);
 }
-.bl-stepper__btn:disabled {
-  color: rgba(108, 114, 122, 0.5);
+.bl-stepper__btn:hover:not(:disabled),
+.bl-cycler__btn:hover:not(:disabled) {
+  background: #353b44;
 }
-.bl-stepper__btn > svg {
+.bl-stepper__btn:focus-visible,
+.bl-cycler__btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 calc(2px * var(--bl-ui-scale, 1)) var(--bl-color-focus);
+}
+.bl-stepper__btn:disabled,
+.bl-cycler__btn:disabled {
+  opacity: 0.32;
+}
+.bl-stepper__btn > svg,
+.bl-cycler__btn > svg {
   width: calc(11px * var(--bl-ui-scale, 1));
   height: calc(11px * var(--bl-ui-scale, 1));
 }
@@ -431,19 +444,54 @@ select.bl-select {
   align-items: center;
   justify-content: center;
   border: 0;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-semibold);
   font-size: var(--bl-text-md);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.08em;
   line-height: 1;
 }
 /* Read-only: just the value. */
 .bl-stepper.is-disabled {
   grid-template-columns: minmax(0, 1fr);
-  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-rule);
 }
 .bl-stepper.is-disabled .bl-stepper__btn {
+  display: none;
+}
+
+/* --------------------------------------------------------------- cycler -- */
+/* One setting on a tile: the value on the left, its arrows on the right (‹ › through a list,
+   − + for a count). Left / Right step it too. Read-only, the arrows go and the value stays. */
+.bl-cycler {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(12px * var(--bl-ui-scale, 1));
+  min-width: 0;
+  pointer-events: auto;
+}
+.bl-cycler__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-bold);
+  font-size: calc(24px * var(--bl-ui-scale, 1));
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--bl-color-text);
+}
+.bl-cycler__unit {
+  margin-left: 0.2em;
+  font-weight: var(--bl-weight-semibold);
+  font-size: 0.62em;
+}
+.bl-cycler__arrows {
+  display: flex;
+  flex: none;
+  gap: calc(6px * var(--bl-ui-scale, 1));
+}
+.bl-cycler.is-disabled .bl-cycler__arrows {
   display: none;
 }
 

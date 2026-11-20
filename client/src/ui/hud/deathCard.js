@@ -44,9 +44,9 @@ export function createDeathCard(hud) {
   const setLoadoutUnbound = flag(loadoutKey, 'is-unbound');
   h('span', null, button, 'Change loadout');
   const nextEl = h('span', 'hud-death__next', foot);
-  // Unlocked while dead: the full-screen resume prompt stays off (it would cover the card), so
-  // the card says it instead, where the next-life line was.
-  h('span', 'hud-death__resume', foot, 'Click to resume');
+  // Unlocked while dead: the full-screen prompt stays off (it would cover the card), so the card
+  // says it instead, where the next-life line was: play on entry, resume once paused (A3).
+  const setResumeText = textCell(h('span', 'hud-death__resume', foot), 'Click to play');
 
   const setOn = flag(el, 'is-on');
   const setKicker = textCell(kickerEl);
@@ -111,7 +111,9 @@ export function createDeathCard(hud) {
       setLoadoutHidden(S.game.getMatch()?.mode === 'gungame');
       const info = S.alive ? null : S.game.getDeathInfo();
       const on = !!info && S.view.active;
-      setUnlocked(!S.alive && S.mode === 'ui');
+      // Only a mouse player is told to click: touch and a gamepad play without the lock (A1).
+      setUnlocked(!S.alive && S.mode === 'ui' && S.device === 'kbm');
+      setResumeText(S.engaged ? 'Click to resume' : 'Click to play');
       if (setOn(on) && on) {
         enter.play();
         const key = boundKey(hud.ctx, 'loadout', 'L');

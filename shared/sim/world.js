@@ -5,6 +5,8 @@
 // CONTRACT (docs/CONTRACT.md section 5.1). All collision is axis-aligned boxes
 // (MapDef.solids) indexed in a uniform grid (grid.js); the hull sweep lives in
 // boxMove.js. Deterministic and allocation-free after construction.
+// MapDef.sightBlockers (foliage, cloth, sign panels) sit in a grid of their
+// own: only sightLine / sightBlocked read them, never the simulation.
 
 import { RAY, MAX_PENETRATIONS } from '../constants.js';
 import { penetrationCost, penetrationDamageMul } from '../ballistics.js';
@@ -18,6 +20,10 @@ import { BoxMover } from './boxMove.js';
 /** @typedef {import('../types.js').RayHit} RayHit */
 /** @typedef {import('../types.js').BulletTrace} BulletTrace */
 /** @typedef {import('../types.js').BulletImpact} BulletImpact */
+/** @typedef {import('../types.js').SightBlocker} SightBlocker */
+
+/** @type {ReadonlyArray<SightBlocker>} */
+const NO_BLOCKERS = Object.freeze([]);
 
 /** @returns {MoveResult} */
 export function createMoveResult() {
@@ -93,6 +99,10 @@ export class CollisionWorld {
     this._box = new Float64Array(6);
     /** traceBullet's penetration power on its way into _trace. */
     this._power = new Float64Array(1);
+    /** @type {ReadonlyArray<SightBlocker>} what stops the eye and nothing else (sightLine, sightBlocked) */
+    this.sightBlockers = mapDef.sightBlockers || NO_BLOCKERS;
+    /** Their grid (a SolidGrid reads only min / max; flags and surface read as 0); null when there are none. */
+    this._sight = this.sightBlockers.length > 0 ? new SolidGrid(/** @type {any} */ (this.sightBlockers)) : null;
   }
 
   /**
@@ -307,6 +317,46 @@ export class CollisionWorld {
     ray[RAY_TMIN] = 0;
     ray[RAY_TMAX] = len;
     return this._grid.castRay(mask, -1, -1, -1, true) < 0;
+  }
+
+  /**
+   * Does the open segment a -> b cross a sight blocker (MapDef.sightBlockers: foliage, cloth,
+   * a sign panel)? The same open-segment rule as lineOfSight: ending on a blocker's face is
+   * not crossing it; starting or ending inside one is.
+   * @param {number} ax @param {number} ay @param {number} az
+   * @param {number} bx @param {number} by @param {number} bz
+   * @returns {boolean} true when a blocker is in the way
+   */
+  sightBlocked(ax, ay, az, bx, by, bz) {
+    const g = this._sight;
+    if (g === null) return false;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dz = bz - az;
+    const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (!(len > 1e-9)) return false;
+    const inv = 1 / len;
+    const ray = g.ray;
+    ray[RAY_OX] = ax;
+    ray[RAY_OY] = ay;
+    ray[RAY_OZ] = az;
+    ray[RAY_DX] = dx * inv;
+    ray[RAY_DY] = dy * inv;
+    ray[RAY_DZ] = dz * inv;
+    ray[RAY_TMIN] = 0;
+    ray[RAY_TMAX] = len;
+    return g.castRay(0, -1, -1, -1, true) >= 0;
+  }
+
+  /**
+   * What an eye at a can see of b: lineOfSight with RAY.BULLET, and no sight blocker
+   * in the way. Bots and spawns see with this; bullets, grenades and bodies never read it.
+   * @param {number} ax @param {number} ay @param {number} az
+   * @param {number} bx @param {number} by @param {number} bz
+   * @returns {boolean} true when the eye sees b
+   */
+  sightLine(ax, ay, az, bx, by, bz) {
+    return this.lineOfSight(ax, ay, az, bx, by, bz, RAY.BULLET) && !this.sightBlocked(ax, ay, az, bx, by, bz);
   }
 
   /**

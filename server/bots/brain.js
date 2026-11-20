@@ -78,6 +78,8 @@ export class Bot {
     this.fightDist = 20;
     this.aimHead = false;
     this.chestClear = true;
+    /** ZONE.* aimed at this tick of the fight: always one in sight (fight.js aimZone). */
+    this.aimZone = 1;
     this.fightCrouch = false;
     this.fightStill = false;
     this.style = 0;

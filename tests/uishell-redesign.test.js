@@ -1,0 +1,489 @@
+// The premium redesign, phase 1 (direction 3, "console premium"): the foundation every screen
+// stands on. Saira Semi Condensed for display next to Barlow, the graphite palette with one teal
+// accent, solid rounded plates (no glass), and the shared primitives the menu and the lobby are
+// built from: plate, art card, chip, key cap, the white primary action, the cycler (‹ ›), the
+// dashed slot and the section heading.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import * as nodeModule from 'node:module';
+
+const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+const css = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
+/** The body of the first rule whose selector is exactly `selector` (at a line start or after a brace). */
+function rule(sheet, selector) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = sheet.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`));
+  return m ? m[1] : null;
+}
+/** Every custom property declared in tokens.css, name -> value. */
+function tokens() {
+  const out = {};
+  for (const m of css('shared/ui/tokens.css').matchAll(/(--bl-[a-z0-9-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+}
+
+// ------------------------------------------------------------------ fonts ---
+test('fonts: Saira Semi Condensed 400 to 700 (latin) is self-hosted beside Barlow, with its licence', () => {
+  const fonts = css('client/src/ui/fonts.css');
+  const faces = [...fonts.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]);
+  const saira = faces.filter((f) => /font-family:\s*'Saira Semi Condensed'/.test(f));
+  assert.deepEqual(saira.map((f) => Number(f.match(/font-weight:\s*(\d+)/)[1])).sort(), [400, 500, 600, 700]);
+  for (const face of saira) {
+    const url = face.match(/url\(([^)]+)\)\s*format\('woff2'\)/);
+    assert.ok(url, 'woff2 only');
+    assert.match(face, /font-display:\s*swap/);
+    assert.match(face, /unicode-range:/, 'latin only: a callsign outside it falls back to Barlow, which has the subsets');
+    const file = new URL(url[1], new URL('../client/src/ui/fonts.css', import.meta.url));
+    assert.ok(existsSync(file), `${url[1]} is in the repo`);
+    assert.equal(readFileSync(file).subarray(0, 4).toString('latin1'), 'wOF2');
+  }
+  // Barlow stays: the body face, the HUD and every canvas label still use it.
+  assert.ok(faces.some((f) => /font-family:\s*'Barlow'/.test(f) && /font-weight:\s*600/.test(f)));
+  assert.ok(faces.some((f) => /font-family:\s*'Barlow Condensed'/.test(f) && /font-weight:\s*700/.test(f)));
+  const licence = read('client/src/ui/fonts/OFL-saira-semi-condensed.txt');
+  assert.match(licence, /SIL OPEN FONT LICENSE Version 1\.1/);
+  assert.match(licence, /The Saira Project Authors/);
+});
+
+test('fonts: the entry and the viewer wait for the display faces the first screen opens with', () => {
+  for (const file of ['client/src/main.js', 'client/dev/viewer.js']) {
+    const src = read(file);
+    // 400 and 500 too: the cards' subtitles, the chip's meta line and the challenge names are in
+    // them, and a swap from Barlow Condensed would show over the tunnel.
+    for (const w of [400, 500, 600, 700]) assert.ok(src.includes(`'${w} 16px "Saira Semi Condensed"'`), `${file} awaits Saira ${w}`);
+    assert.ok(src.includes(`'600 16px "Barlow"'`), `${file} still awaits Barlow`);
+  }
+});
+
+// ----------------------------------------------------------------- tokens ---
+test('tokens: the graphite palette, its text levels and the one teal accent', () => {
+  const t = tokens();
+  const want = {
+    '--bl-color-bg': '#0e1013',
+    '--bl-color-tile': '#171a1f',
+    '--bl-color-tile-2': '#20242a',
+    '--bl-color-tile-3': '#2a2f37',
+    '--bl-color-line': 'rgba(255, 255, 255, 0.1)',
+    '--bl-color-text': '#f6f7f8',
+    '--bl-color-text-2': '#bfc5cc',
+    '--bl-color-text-3': '#a3a9b1',
+    '--bl-color-accent': '#4fe0bf',
+    '--bl-color-accent-ink': '#04140f',
+    '--bl-color-cta': '#f6f7f8',
+    '--bl-color-cta-ink': '#0e1013',
+    '--bl-color-slot': 'rgba(255, 255, 255, 0.16)',
+    '--bl-radius-3': '9px',
+    '--bl-radius-4': '12px',
+  };
+  for (const [name, value] of Object.entries(want)) assert.equal(t[name], value, name);
+  // Amber stays the warning colour (low ammo, winded); team blue and red are unchanged.
+  assert.equal(t['--bl-color-warn'], '#f2b84b');
+  assert.equal(t['--bl-color-friendly'], '#4fa8ff');
+  assert.equal(t['--bl-color-hostile'], '#ff5a4e');
+  assert.match(t['--bl-font-display'], /^'Saira Semi Condensed', 'Barlow Condensed'/);
+  assert.match(t['--bl-font-body'], /^'Barlow'/, 'Barlow stays the body face');
+  // Nothing was renamed away: the phase-2 sheets still read every one of these.
+  for (const old of ['--bl-color-panel', '--bl-color-text-dim', '--bl-color-text-faint', '--bl-color-hairline', '--bl-color-fill', '--bl-radius-1', '--bl-radius-2', '--bl-font-title', '--bl-blur']) {
+    assert.ok(old in t, `${old} still exists`);
+  }
+});
+
+test('tokens: the shell scales the new radii with its UI scale, like every other size', () => {
+  const root = rule(css('client/src/ui/shell/shell.css'), '.sh-root');
+  assert.ok(root);
+  assert.match(root, /--bl-radius-2:\s*calc\(6px \* var\(--sh-k\)\)/);
+  assert.match(root, /--bl-radius-3:\s*calc\(9px \* var\(--sh-k\)\)/);
+  assert.match(root, /--bl-radius-4:\s*calc\(12px \* var\(--sh-k\)\)/);
+});
+
+test('no stale gold: every accent tint in the UI sheets follows the token', () => {
+  const sheets = ['hud/hud.css', 'hud/hudVitals.css', 'hud/hudStatus.css', 'hud/hudTouch.css', 'hud/hudCombat.css', 'hud/hudPanels.css', 'hud/hudBoard.css', 'shell/postmatch.css', 'shell/profile.css', 'shell/progress.css', 'shell/shell.css', 'shell/panels.css', 'shell/loadout.css', 'shell/pause.css', 'shell/loading.css', 'styles/components.css', 'styles/controls.css', 'styles/base.css'];
+  for (const s of sheets) {
+    const text = css(`client/src/ui/${s}`);
+    assert.doesNotMatch(text, /242,\s*184,\s*75|#f2b84b/i, `${s} still paints the old gold`);
+  }
+  for (const s of ['hud/compass.js', 'hud/minimap.js']) assert.doesNotMatch(read(`client/src/ui/${s}`), /#f2b84b/i, s);
+});
+
+// ------------------------------------------------------------- primitives ---
+test('primitives: plate, art card, chip, key cap, white primary, cycler, dashed slot and heading', () => {
+  const c = css('client/src/ui/styles/components.css');
+  const plate = rule(c, '.bl-plate');
+  assert.ok(plate, '.bl-plate');
+  assert.match(plate, /background:\s*var\(--bl-color-tile\)/);
+  assert.match(plate, /border-radius:\s*var\(--bl-radius-4\)/);
+
+  const card = rule(c, '.bl-card');
+  assert.ok(card, '.bl-card');
+  assert.match(card, /border-radius:\s*var\(--bl-radius-4\)/);
+  assert.match(card, /overflow:\s*hidden/);
+  assert.ok(rule(c, '.bl-card__art'), 'the art layer');
+  assert.match(rule(c, '.bl-card__art::after'), /linear-gradient\(0deg/, 'a scrim from the bottom where the type sits');
+  for (const part of ['.bl-card__body', '.bl-card__kicker', '.bl-card__title', '.bl-card__sub']) assert.ok(rule(c, part), part);
+  // The selection is a white ring on the card, drawn by its own layer (no layout change).
+  assert.match(rule(c, '.bl-card.is-sel::after'), /box-shadow:[^;]*#fff|box-shadow:[^;]*var\(--bl-color-focus\)/);
+
+  const chip = rule(c, '.bl-chip');
+  assert.ok(chip, '.bl-chip');
+  assert.match(chip, /background:\s*var\(--bl-color-tile-2\)/);
+  assert.match(chip, /border-radius:\s*var\(--bl-radius-2\)/);
+  assert.match(rule(c, '.bl-chip--accent'), /background:\s*var\(--bl-color-accent\)/);
+
+  const kbd = rule(c, '.bl-kbd');
+  assert.match(kbd, /background:\s*var\(--bl-color-tile-3\)/, 'a key cap is a small solid plate');
+  assert.match(kbd, /border-radius:\s*var\(--bl-radius-2\)/);
+  assert.match(rule(c, '.bl-kbd--solid'), /background:\s*var\(--bl-color-cta\)/, 'the white cap on an art card');
+  assert.match(rule(c, '.bl-kbd--ink'), /background:\s*var\(--bl-color-cta-ink\)/, 'the dark cap on the white action');
+
+  const primary = rule(c, '.bl-btn--primary');
+  assert.match(primary, /background:\s*var\(--bl-color-cta\)/, 'the primary action is white');
+  assert.match(primary, /color:\s*var\(--bl-color-cta-ink\)/);
+  const btn = rule(c, '.bl-btn');
+  assert.match(btn, /border-radius:\s*var\(--bl-radius-3\)/);
+  assert.match(btn, /background:\s*var\(--bl-color-tile-2\)/, 'buttons are solid plates, not outlines');
+
+  const cta = rule(c, '.bl-cta');
+  assert.ok(cta, '.bl-cta: the big white action card');
+  assert.match(cta, /background:\s*var\(--bl-color-cta\)/);
+
+  const ctl = css('client/src/ui/styles/controls.css');
+  assert.ok(rule(ctl, '.bl-cycler'), '.bl-cycler');
+  assert.match(rule(ctl, '.bl-cycler__btn'), /background:\s*var\(--bl-color-tile-3\)/);
+
+  const slot = rule(c, '.bl-slot');
+  assert.ok(slot, '.bl-slot');
+  assert.match(slot, /dashed/);
+  assert.match(slot, /var\(--bl-color-slot\)/);
+
+  const heading = rule(c, '.bl-heading');
+  assert.ok(heading, '.bl-heading');
+  assert.match(heading, /font-family:\s*var\(--bl-font-display\)/);
+  assert.match(rule(c, '.bl-cap'), /text-transform:\s*uppercase/, 'the small tracked caps label');
+});
+
+// ------------------------------------------------------ the level track ---
+test('the level track: the next four levels that unlock something, what each brings, and how far along', async () => {
+  const { levelTrack } = await import('../client/src/ui/shell/model.js');
+  const { totalXpFor, LEVEL_MAX } = await import('../shared/progression.js');
+  const fresh = levelTrack(0);
+  assert.equal(fresh.level, 1);
+  assert.equal(fresh.into, 0);
+  assert.equal(fresh.need, 800);
+  assert.deepEqual(
+    fresh.stops.map((s) => [s.level, s.name, s.kind]),
+    [
+      [2, 'Rifleman', 'Title'],
+      [3, 'Sand', 'Camo'],
+      [4, 'Grid', 'Player card'],
+      // Two at once: the one worth chasing leads (as nextUnlock picks), the other is named under it.
+      [5, 'Loadout slot 2', 'and the Operator title'],
+    ],
+  );
+  assert.equal(fresh.fill, 0, 'nothing earned yet');
+  // Halfway through level 1, the fill is halfway to the first stop's place on the road.
+  const half = levelTrack(400);
+  assert.ok(Math.abs(half.fill - half.stops[0].at / 2) < 1e-9, `fill ${half.fill}`);
+  assert.ok(half.stops.every((s, i) => i === 0 || s.at > half.stops[i - 1].at), 'stops go left to right');
+  assert.ok(half.stops.every((s) => s.at > 0 && s.at < 1));
+  // A level with three or more unlocks says how many more there are.
+  const ten = levelTrack(totalXpFor(9));
+  assert.equal(ten.stops[0].level, 10);
+  assert.equal(ten.stops[0].kind, 'and the Tier I badge');
+  // At the top there is nothing left to show.
+  const max = levelTrack(totalXpFor(LEVEL_MAX));
+  assert.equal(max.level, LEVEL_MAX);
+  assert.deepEqual(max.stops, []);
+  assert.equal(max.max, true);
+  // Bad input is level 1, not an error.
+  assert.equal(levelTrack(-5).level, 1);
+  assert.equal(levelTrack(Number.NaN).level, 1);
+});
+
+// ------------------------------------------------------------ the cycler ---
+/** A fake DOM with what the shell controls read (dataset, disabled, focus). */
+async function withControlsDom(run) {
+  const { createFakeDom } = await import('../client/src/ui/hud/dev/fakeDom.js');
+  const saved = { document: globalThis.document, CustomEvent: globalThis.CustomEvent };
+  const dom = createFakeDom();
+  const make = dom.document.createElement;
+  dom.document.createElement = (tag) => {
+    const el = make(tag);
+    el.dataset = {};
+    el.disabled = false;
+    el.title = '';
+    el.dispatchEvent = () => true;
+    const append = el.append;
+    el.append = (...kids) => append(...kids.map((k) => (typeof k === 'string' ? dom.document.createTextNode(k) : k)));
+    el.replaceChildren = (...kids) => {
+      el.children.length = 0;
+      el.append(...kids);
+    };
+    return el;
+  };
+  dom.document.createElementNS = (_ns, tag) => dom.document.createElement(tag);
+  globalThis.document = dom.document;
+  globalThis.CustomEvent = class {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  };
+  try {
+    await run(dom);
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.CustomEvent = saved.CustomEvent;
+  }
+}
+
+test('cycler: a value with ‹ › on a tile; steps through its options, stops at the ends, Left / Right too', async () => {
+  await withControlsDom(async (dom) => {
+    const { cycler } = await import('../client/src/ui/shell/controls.js');
+    const seen = [];
+    const c = cycler({ label: 'Score limit', options: [25, 50, 75].map((n) => ({ value: n, label: String(n) })), value: 50, onChange: (v) => seen.push(v) });
+    const value = dom.byClass(c.el, 'bl-cycler__value');
+    const [prev, next] = c.el.querySelectorAll('.bl-cycler__btn');
+    assert.equal(value.textContent, '50');
+    assert.equal(c.el.getAttribute('aria-label'), 'Score limit');
+    next.fire('click');
+    assert.equal(value.textContent, '75');
+    assert.equal(next.disabled, true, 'the last option: no further');
+    assert.equal(prev.disabled, false);
+    const key = c.el.fire('keydown', { key: 'ArrowLeft' });
+    assert.equal(key.defaultPrevented && key.stopped, true, 'the cycler owns Left / Right');
+    assert.equal(value.textContent, '50');
+    assert.deepEqual(seen, [75, 50]);
+    c.set(25);
+    assert.equal(value.textContent, '25');
+    assert.equal(prev.disabled, true);
+    assert.deepEqual(seen, [75, 50], 'set() is the server talking, not the player');
+    c.setDisabled(true);
+    assert.ok(c.el.classList.contains('is-disabled'), 'read-only: the arrows go, the value stays');
+    next.fire('click');
+    c.el.fire('keydown', { key: 'ArrowRight' });
+    assert.equal(value.textContent, '25');
+    c.setOptions([{ value: 5, label: '5', unit: 'min' }, { value: 10, label: '10', unit: 'min' }], 10);
+    assert.equal(dom.textOf(value), '10 min', 'a unit sits small after the number');
+  });
+});
+
+test('cycler: a count shows − and +, and keys.js leaves Left / Right to it', async () => {
+  await withControlsDom(async (dom) => {
+    const { cycler } = await import('../client/src/ui/shell/controls.js');
+    const c = cycler({ label: 'Bots', count: true, options: [0, 1, 2].map((n) => ({ value: n, label: String(n) })), value: 0 });
+    const [minus, plus] = c.el.querySelectorAll('.bl-cycler__btn');
+    assert.equal(minus.getAttribute('aria-label'), 'Decrease');
+    assert.equal(plus.getAttribute('aria-label'), 'Increase');
+    assert.equal(minus.disabled, true);
+    plus.fire('click');
+    assert.equal(dom.byClass(c.el, 'bl-cycler__value').textContent, '1');
+  });
+  assert.match(read('client/src/ui/shell/keys.js'), /OWN_HORIZONTAL = [^;]*\.bl-cycler/);
+});
+
+// --------------------------------------------------------------- the menu ---
+/** The screens import their sheets: under Node those imports are empty modules. */
+const canStubCss = typeof nodeModule.registerHooks === 'function';
+if (canStubCss) {
+  nodeModule.registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      return nextLoad(url, context);
+    },
+  });
+}
+const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+
+/** A fake DOM with what the shell screens read, a frozen clock and the globals they touch. */
+async function withScreenDom(run) {
+  const { createFakeDom } = await import('../client/src/ui/hud/dev/fakeDom.js');
+  const saved = { document: globalThis.document, window: globalThis.window, performance: globalThis.performance, setTimeout: globalThis.setTimeout, location: globalThis.location, Image: globalThis.Image };
+  const dom = createFakeDom();
+  const make = dom.document.createElement;
+  dom.document.createElement = (tag) => {
+    const el = make(tag);
+    el.dataset = {};
+    el.value = '';
+    el.title = '';
+    el.disabled = false;
+    const append = el.append;
+    el.append = (...kids) => append(...kids.map((k) => (typeof k === 'string' ? dom.document.createTextNode(k) : k)));
+    el.replaceChildren = (...kids) => {
+      el.children.length = 0;
+      el.append(...kids);
+    };
+    el.dispatchEvent = () => true;
+    el.contains = (other) => {
+      for (let n = other; n; n = n.parentElement) if (n === el) return true;
+      return false;
+    };
+    return el;
+  };
+  dom.document.createElementNS = (_ns, tag) => dom.document.createElement(tag);
+  globalThis.document = dom.document;
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  globalThis.performance = { now: () => 0 };
+  globalThis.setTimeout = () => 0;
+  globalThis.location = { origin: 'http://localhost:3000', hostname: 'localhost', pathname: '/' };
+  globalThis.Image = class {
+    set src(value) {
+      this._src = value;
+    }
+    get src() {
+      return this._src;
+    }
+  };
+  try {
+    await run(dom);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+}
+const all = (root, cls, out = []) => {
+  if (root.nodeType === 1 && root.classList.contains(cls)) out.push(root);
+  for (const k of root.children || []) all(k, cls, out);
+  return out;
+};
+const GUEST = { kind: 'guest', name: 'Vik', level: 2, xp: 900, into: 100, need: 920, owned: [], equipped: {}, streak: { days: 0, bonusXp: 0 }, supporter: false, loadoutSlots: 1, access: { lean: true, until: 0, guestMatchesLeft: 3, ads: { watched: 0, needed: 5 } },
+  challenges: [
+    { id: 'd1', period: 'daily', label: 'Get 25 kills', progress: 17, target: 25, xp: 600, done: false, endsAt: Date.now() + 3600e3 },
+    { id: 'd2', period: 'daily', label: 'Get 8 headshot kills', progress: 0, target: 8, xp: 700, done: false, endsAt: Date.now() + 3600e3 },
+    { id: 'w1', period: 'weekly', label: 'Get 150 kills', progress: 3, target: 150, xp: 3000, done: false, endsAt: Date.now() + 86400e3 },
+  ] };
+
+async function menuFixture({ profile = GUEST, status = 'open', loadout, config = { google: '', support: '' } } = {}) {
+  const { createMenuScreen } = await import('../client/src/ui/shell/screenMenu.js');
+  const { createEventBus } = await import('../shared/events.js');
+  const events = createEventBus();
+  const opened = [];
+  const ctx = {
+    events,
+    settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) },
+    params: {},
+    net: { getStatus: () => status, getPing: () => 20 },
+    input: { getBindings: () => [] },
+    game: { getProfile: () => profile, getAccountConfig: () => config, getAccountStatus: () => ({ status: 'guest' }), ...(loadout ? { getLoadout: () => loadout } : {}) },
+  };
+  const shell = { sound() {}, toast() {}, openPanel: (p) => opened.push(p), isJoinDismissed: () => false };
+  const screen = createMenuScreen(ctx, shell);
+  screen.show();
+  return { screen, ctx, events, opened };
+}
+
+test('menu: the cards in reading order (PLAY first), then the top bar doors; PLAY starts selected', domOpts, async () => {
+  await withScreenDom(async () => {
+    const { screen, opened } = await menuFixture();
+    const items = all(screen.el, 'sh-mi');
+    assert.deepEqual(items.map((i) => i.dataset.id), ['play', 'private', 'join', 'practice', 'loadout', 'settings', 'controls', 'profile']);
+    assert.ok(items[0].classList.contains('is-sel'), 'PLAY has the ring');
+    assert.equal(items.filter((i) => i.classList.contains('is-sel')).length, 1);
+    // Every card but Join stands on its own art.
+    const art = (id) => all(items.find((i) => i.dataset.id === id), 'bl-card__art')[0]?.dataset.art;
+    assert.equal(art('play'), 'keyart/drydock.webp');
+    assert.equal(art('private'), 'art/lobby.webp');
+    assert.equal(art('practice'), 'keyart/testrange.webp');
+    assert.equal(art('loadout'), 'art/loadout.webp');
+    for (const [id, panel] of [['loadout', 'loadout'], ['settings', 'settings'], ['controls', 'controls'], ['profile', 'profile']]) items.find((i) => i.dataset.id === id).fire('click');
+    assert.deepEqual(opened, ['loadout', 'settings', 'controls', 'profile']);
+  });
+});
+
+test('menu: the Loadout card shows the kit in use, the default before there is one', domOpts, async () => {
+  await withScreenDom(async (dom) => {
+    const plain = await menuFixture();
+    const card = all(plain.screen.el, 'sh-mcard--loadout')[0];
+    assert.equal(dom.textOf(card), 'Assault Loadout KR-7 · P9 · Flashbang');
+    const custom = await menuFixture({ loadout: { primary: 'warden', secondary: 'p9', tactical: 'smoke' } });
+    assert.equal(dom.textOf(all(custom.screen.el, 'sh-mcard--loadout')[0]), 'Marksman Loadout Warden-H · P9 · Smoke Grenade');
+    const odd = await menuFixture({ loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
+    assert.match(dom.textOf(all(odd.screen.el, 'sh-mcard--loadout')[0]), /^Custom Loadout Longbow/);
+  });
+});
+
+test('menu: PLAY says on its card why it waits; the join card is five boxes on one field out of the arrow walk', domOpts, async () => {
+  await withScreenDom(async (dom) => {
+    const { screen } = await menuFixture({ status: 'connecting' });
+    const play = all(screen.el, 'sh-mcard--play')[0];
+    assert.equal(play.disabled, true);
+    assert.equal(all(play, 'sh-mcard__playsub')[0].textContent, 'Rooms open as soon as the server answers.');
+    const online = await menuFixture();
+    assert.equal(all(all(online.screen.el, 'sh-mcard--play')[0], 'sh-mcard__playsub')[0].textContent, 'Join a public match, or start one against bots.');
+    const code = all(online.screen.el, 'sh-menu__code')[0];
+    assert.equal(code.tabIndex, -1, 'Left / Right are its caret: the arrows never walk into it');
+    assert.equal(all(online.screen.el, 'sh-code__box').length, 5);
+    const join = all(online.screen.el, 'sh-mcard__hit')[0];
+    join.fire('click');
+    assert.equal(dom.document.activeElement, code, 'a press on the card puts the focus in the field');
+    code.value = 'k7m';
+    code.fire('input');
+    assert.deepEqual(all(online.screen.el, 'sh-code__box').map((b) => b.textContent), ['K', '7', 'M', '', '']);
+    join.fire('pointerenter');
+    assert.ok(all(online.screen.el, 'sh-mcard--join')[0].classList.contains('is-sel'), 'the card wears its button\'s ring');
+  });
+});
+
+test('menu: today\'s challenges as rows with a ring, the level track with the next unlocks, both gone without a profile', domOpts, async () => {
+  await withScreenDom(async (dom) => {
+    const { screen } = await menuFixture();
+    const rows = all(screen.el, 'sh-task').filter((r) => !r.classList.contains('is-hidden'));
+    assert.equal(rows.length, 2, 'the daily ones only');
+    assert.equal(dom.textOf(rows[0]), '68% Get 25 kills 17 of 25 +600 XP');
+    const track = all(screen.el, 'sh-menu__track')[0];
+    assert.equal(track.classList.contains('is-hidden'), false);
+    assert.equal(all(track, 'sh-track__badge')[0].textContent, '2');
+    assert.equal(all(track, 'sh-track__xp')[0].textContent, '100 / 920 XP');
+    const stops = all(track, 'sh-stop').filter((s) => !s.classList.contains('is-hidden'));
+    assert.deepEqual(stops.map((s) => all(s, 'sh-stop__name')[0].textContent), ['Sand', 'Grid', 'Loadout slot 2', 'Olive Drab']);
+    assert.ok(stops[0].classList.contains('is-next'));
+    const none = await menuFixture({ profile: null });
+    assert.ok(all(none.screen.el, 'sh-menu__track')[0].classList.contains('is-hidden'));
+    assert.ok(all(none.screen.el, 'sh-side__chal')[0].classList.contains('is-hidden'));
+  });
+});
+
+test('menu: Up from the cards reaches the top bar, Down from the top bar comes back to the selected card', domOpts, async () => {
+  await withScreenDom(async (dom) => {
+    const { screen } = await menuFixture();
+    const items = all(screen.el, 'sh-mi');
+    const byId = (id) => items.find((i) => i.dataset.id === id);
+    const up = screen.el.fire('keydown', { key: 'ArrowUp', target: byId('practice') });
+    assert.equal(dom.document.activeElement, byId('settings'));
+    assert.equal(up.defaultPrevented, true);
+    byId('practice').fire('pointerenter');
+    byId('controls').fire('focus');
+    byId('practice').classList.add('is-sel');
+    screen.el.fire('keydown', { key: 'ArrowDown', target: byId('controls') });
+    assert.ok([byId('play'), byId('practice')].includes(dom.document.activeElement), 'back down to a card');
+    const callsign = all(screen.el, 'sh-mid__callsign')[0];
+    callsign.focus();
+    screen.el.fire('keydown', { key: 'ArrowDown', target: callsign });
+    assert.ok(all(screen.el, 'sh-menu__cards')[0].contains(dom.document.activeElement), 'the callsign field is left with Down too');
+    const left = screen.el.fire('keydown', { key: 'ArrowLeft', target: byId('practice') });
+    assert.equal(left.defaultPrevented, false, 'Left / Right are keys.js\'s, along each row');
+  });
+});
+
+// Review of phase 1 (2026-11-19): a gamepad was trapped in the code field, Profile was off the
+// arrow walk and the lobby opened on Leave room. The behaviour is checked in a real browser by
+// nav-check (keys and the pad's synthetic keydowns); these pin the mechanisms it relies on.
+test('menu keys: Up / Down are taken in the capture phase, so neither text field traps a pad', () => {
+  const src = read('client/src/ui/shell/screenMenu.js');
+  const at = src.indexOf("el.addEventListener('keydown', (e) => {");
+  assert.ok(at > 0, 'the screen has its Up / Down handler');
+  const end = src.indexOf('\n  }, true);', at);
+  assert.ok(end > at && end - at < 1200, 'the handler is registered for the capture phase');
+  assert.match(src.slice(at, end), /topBar\.contains\(target\)/, 'Down works from anywhere in the top bar');
+  assert.match(src, /onEscape\(\) \{\s*if \(document\.activeElement !== code\) return false;/, 'Esc (B) leaves the code field');
+  assert.match(src, /h\('header\.sh-menu__top\.sh-block', \{[^}]*data: \{ nav: 'h' \}/, 'the top bar is one Left / Right row (Profile is on it)');
+});
+
+test('keys: Tab steps on from a field outside the Tab order, Left / Right step past text fields, views name their first control', () => {
+  const src = read('client/src/ui/shell/keys.js');
+  assert.match(src, /area\.contains\(active\)\) next = stepFrom\(list, active, e\.shiftKey\)/, 'Tab from a tabindex -1 field goes on in document order');
+  assert.match(src, /axis === 'h' \? focusables\(group\)\.filter\(\(x\) => x === el \|\| !ownsCaret\(x\)\)/, 'the Left / Right walk skips text fields');
+  assert.match(src, /querySelector\('\[data-nav-first\]'\)/, 'a view may name the control it opens on');
+  const lobby = read('client/src/ui/shell/screenLobby.js');
+  assert.match(lobby, /sh-lobby__copy', \{[^}]*navFirst: ''/, 'the lobby opens on Copy invite link, not Leave room');
+  assert.match(lobby, /h\('header\.sh-lobby__head\.sh-block', \{[^}]*data: \{ nav: 'h' \}/, 'Leave room stays on the header row');
+});
