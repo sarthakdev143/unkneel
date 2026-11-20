@@ -8,7 +8,9 @@
 //                  ahead, 90 = it bends sideways, 180 = backwards); not judged for a leg within 15
 //                  degrees of the hips' own axis
 //   footHip        a foot's heading against the hips' heading, degrees (the leg twisted round)
-//   legCross       the left ankle (or knee) further right than the right one, metres, hips frame
+//   legCross       the left ankle (or knee) further right than the right one, metres, hips frame; on a
+//                  corpse while its hips lie within 30 degrees of level (on its side the upper leg
+//                  lies on the lower one)
 //   elbowBend      the elbow folded shut, degrees of bend (0 = straight)
 //   elbowCross     an elbow on the far side of the chest's mid-plane, metres
 //   armTorso       how deep an arm segment (upper arm past the shoulder, forearm, wrist) reaches
@@ -178,8 +180,9 @@ export function measure(pose, rec = createRecord(), opts = {}) {
       }
     }
   }
-  if (!opts.dead) {
-    // Left ankle and knee must stay left of the right ones (hips frame).
+  // Left ankle and knee must stay left of the right ones (hips frame). A corpse's too, while its hips
+  // lie within 30 degrees of level: rolled further onto its side, its upper leg lies on the lower one.
+  if (!opts.dead || Math.abs(T[1]) <= 0.5) {
     const P = mp[B.PELVIS];
     let cross = 0;
     for (const [l, r] of [

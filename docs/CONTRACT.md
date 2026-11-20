@@ -4868,7 +4868,11 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   the flinch of `gestures.js`, the landing dip of `locomotion.js`) are integrated in equal steps of
   at most `SPRING_STEP` (20 ms, `pose.js`), so they move the same at any frame rate and never
   diverge (in one step per frame the recoil did past 37.7 ms: the spine folded and spun, then the
-  arms and the gun went NaN and vanished).
+  arms and the gun went NaN and vanished). A spring that holds a non-finite value (a flinch along an
+  infinite or undefined direction, a landing at a NaN speed) goes back to rest at once, and a pose
+  that still comes out non-finite (a NaN view) starts the living state over from the view, as after
+  a respawn, with what is still not finite at rest for that frame: no bone stays NaN until the respawn.
+  `animator.heals` counts those frames (dev and tests: 0 in normal play).
 - **Enemy highlight** (`settings.enemyHighlight`: off 0, subtle 0.5, strong 1.1, in the colour of
   `settings.enemyColor`; team mates never): the strength is × (0.7 + 0.5 × `far`) with `far =
   rimFar(dist)` (`remotePlayers.js`: 0 up to 8 m from the camera, 1 from 40 m), and both go to the
@@ -4890,11 +4894,32 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
 - **Events consumed**: `REMOTE_FIRE` (recoil twitch), `REMOTE_RELOAD`, `MELEE` (remote only: the
   strike of a swing, by its `kind`) and `THROW` (remote only), `HIT` (flinch on a remote victim), `PLAYER_DIED` (spawn a corpse posed from the
   soldier's last rendered pose and thrown along `dx, dz`; **also for the local player**, built
-  from `getLocalView()` / `getLocalState()`, so the death camera has a body; through the whole fall its
-  knees bend to the front of its hips, within 70° of their own hinge, down to the floor on its face and
-  up on its back: `death.js` kneeAhead), `PLAYER_SPAWNED`
+  from `getLocalView()` / `getLocalState()`, so the death camera has a body), `PLAYER_SPAWNED`
   (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`, `MATCH_CLOSED`,
   `DOG_TAG`, `QUALITY_CHANGED`. Corpses linger `CORPSE_LINGER` (10 s) then fade.
+- **A corpse's legs** (`death.js` groundLeg), through the whole fall and at rest:
+  - each knee bends to the front of the hips (down to the floor on its face, up on its back) or out
+    to its own side, up to 70° (`KNEE_OUT`), never inward or back. The keyed knee picks the angle
+    and it turns no faster than moves the knee `KNEE_SPEED` (2.4 m/s: a deep fold turns slower),
+    from the first frame's key on (the 0.24 s blend from the living pose carries the change);
+  - an ankle never crosses the hips' mid-plane (it stays `MID_GAP`, 2 cm, on its own side) while the
+    hips lie within 30° of level; rolled further onto its side, the body lets its upper leg down onto
+    the lower one or the floor instead of holding it up;
+  - a knee stays `KNEE_FLOOR` (6 cm) over the ground: it turns toward the bend that lifts it highest,
+    just as far as that keeps it out; the body is held up on it by as much as it is still under, but
+    never pushed up (never higher than the frame before, nor than it stood at death plus the keys'
+    4 cm) and let back down to its keys at most `KNEE_DROP` (1.2 m/s); for what is left the thigh
+    swings up about the hip on its own heading until the knee is on the floor (its bend tilts by up
+    to 4°). A corpse never climbs: its chest and head never rise 3 cm back up after the blend;
+  - an ankle target that comes back within reach of a straight leg is eased into over the last
+    `LEG_SOFT` (3 cm) of the reach, as an arm's is (`ARM_SOFT`): the knee comes out over a few frames;
+  - a foot planted at death is held while the body topples, from 0.12 m high less and from 0.25 m
+    not at all (a foot in the air, mid-stride, is not planted: held, the body fell back over it);
+  - settling pulls an ankle onto the floor fully from 0.3 m down, fading out by 0.4 m;
+  - nothing switches from one frame to the next: over 3,200 seeded falls (seeds 1-40, five living
+    starts, with and without a headshot) no knee moves more than 15 cm a frame at 60 fps; at 30 fps,
+    where the fall itself moves the hips up to 13 cm a frame, 15 cm holds for the 320 without a
+    headshot or a slide on seeds 1-10, and 22 cm for all.
 - **Events emitted** (DER, `local: false`): `FOOTSTEP` (stride by accumulated distance, surface
   from `ctx.world.groundAt`), `JUMP` / `LAND` (`ON_GROUND` flag edges), `SLIDE` (`SLIDING` flag
   edges). Only for players within 40 m of the camera.
