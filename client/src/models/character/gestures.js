@@ -370,6 +370,14 @@ export class Gestures {
       this.flinchRV += (-this.flinchR * 420 - this.flinchRV * 20) * h;
       this.flinchR += this.flinchRV * h;
     }
+    // A non-finite value (a flinch along an infinite or undefined direction) would never decay and
+    // would leave every bone it feeds NaN: that spring goes back to rest. (x - x is 0 for any finite x.)
+    let sum = this.kick + this.kickVel;
+    if (sum - sum !== 0) this.kick = this.kickVel = 0;
+    sum = this.flinchP + this.flinchPV;
+    if (sum - sum !== 0) this.flinchP = this.flinchPV = 0;
+    sum = this.flinchR + this.flinchRV;
+    if (sum - sum !== 0) this.flinchR = this.flinchRV = 0;
 
     if (this.reloadT >= 0) {
       this.reloadT += dt;

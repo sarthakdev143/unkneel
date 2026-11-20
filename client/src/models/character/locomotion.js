@@ -251,6 +251,9 @@ export class Locomotion {
       this.landVel += (-this.landDip * 160 - this.landVel * 17) * step;
       this.landDip += this.landVel * step;
     }
+    // A non-finite landing (a NaN fall speed) would never decay: the spring goes back to rest.
+    const sum = this.landDip + this.landVel;
+    if (sum - sum !== 0) this.landDip = this.landVel = 0;
     const standH = lerp(0.95, 0.935 - 0.012 * sprintAmt, runAmt);
     // The body only comes down onto the knee once the rear foot has stepped back behind the hips.
     const rear = this.feet[1];

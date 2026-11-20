@@ -4865,7 +4865,10 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   the flinch of `gestures.js`, the landing dip of `locomotion.js`) are integrated in equal steps of
   at most `SPRING_STEP` (20 ms, `pose.js`), so they move the same at any frame rate and never
   diverge (in one step per frame the recoil did past 37.7 ms: the spine folded and spun, then the
-  arms and the gun went NaN and vanished).
+  arms and the gun went NaN and vanished). A spring that holds a non-finite value (a flinch along an
+  infinite or undefined direction, a landing at a NaN speed) goes back to rest at once, and a pose
+  that still comes out non-finite (a NaN view) starts the living state over from the view, as after
+  a respawn, with what is still not finite at rest for that frame: no bone stays NaN until the respawn.
 - **Enemy highlight** (`settings.enemyHighlight`: off 0, subtle 0.5, strong 1.1, in the colour of
   `settings.enemyColor`; team mates never): the strength is × (0.7 + 0.5 × `far`) with `far =
   rimFar(dist)` (`remotePlayers.js`: 0 up to 8 m from the camera, 1 from 40 m), and both go to the

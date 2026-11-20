@@ -329,6 +329,108 @@ test('springs: a hard landing at 10 fps (the frame cap) dips the hips and spring
   s.dispose();
 });
 
+// A non-finite number that reached a spring stayed in it: NaN never decays. animator.flinch(Infinity, 0)
+// (a hit along an infinite direction) left 15 bones (the spine, neck, head and arms the flinch feeds)
+// NaN, so not drawn, until the respawn. A spring that holds a non-finite value is put back at rest,
+// and a pose that still comes out non-finite starts the living state over from the view.
+
+/** Every local rotation and the hips of the soldier's pose are finite numbers. */
+function poseFinite(s) {
+  const P = s.animator.pose;
+  const bad = [];
+  for (let b = 0; b < BONE_COUNT; b++) if (!Number.isFinite(P.lq[b].x + P.lq[b].y + P.lq[b].z + P.lq[b].w)) bad.push(BONE_NAMES[b]);
+  if (!Number.isFinite(P.pelvis.x + P.pelvis.y + P.pelvis.z)) bad.push('hips position');
+  return bad;
+}
+
+test('springs: a recoil, flinch or landing spring that holds a non-finite value is back at rest after one step', () => {
+  const flags = { reloading: false, equip: false, melee: false };
+  for (const dt of [1 / 60, 0.05, 0.1]) {
+    for (const [name, pos, vel] of [
+      ['recoil', 'kick', 'kickVel'],
+      ['flinch pitch', 'flinchP', 'flinchPV'],
+      ['flinch roll', 'flinchR', 'flinchRV'],
+    ]) {
+      for (const bad of [NaN, Infinity, -Infinity]) {
+        for (const field of [pos, vel]) {
+          const g = new Gestures();
+          g.fire(WEAPONS.kr7, holdOf(WEAPONS.kr7));
+          g.flinch(0.6, -0.8, 1);
+          g.advance(dt, flags);
+          g[field] = bad;
+          g.advance(dt, flags);
+          for (const k of ['kick', 'kickVel', 'flinchP', 'flinchPV', 'flinchR', 'flinchRV']) assert.ok(Number.isFinite(g[k]), `${name}: ${field} = ${bad}, then ${k} is ${g[k]} after a ${(dt * 1000).toFixed(1)} ms step`);
+          assert.equal(g[pos], 0, `${name} at rest`);
+          assert.equal(g[vel], 0, `${name} at rest`);
+        }
+      }
+    }
+    // The landing dip, stepped on its own (not through the animator, whose pose check would also catch it).
+    for (const bad of [NaN, Infinity, -Infinity]) {
+      for (const field of ['landDip', 'landVel']) {
+        const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+        run(s, makeView(), 0.3);
+        const loco = s.animator.loco;
+        loco[field] = bad;
+        loco.update(dt, s.animator.state, new Pose());
+        assert.ok(loco.landDip === 0 && loco.landVel === 0, `landing: ${field} = ${bad}, then the dip is ${loco.landDip} (${loco.landVel} m/s) after a ${(dt * 1000).toFixed(1)} ms step`);
+        s.dispose();
+      }
+    }
+  }
+});
+
+test('springs: a flinch or landing with a non-finite direction or speed: every bone finite on the next frame, the torso upright again, no respawn', () => {
+  for (const [name, poison] of [
+    ['flinch(Infinity, 0)', (a) => a.flinch(Infinity, 0)],
+    ['flinch(NaN, NaN)', (a) => a.flinch(NaN, NaN)],
+    ['flinch(-Infinity, Infinity)', (a) => a.flinch(-Infinity, Infinity)],
+    ['a landing at NaN m/s', (a) => a.loco.land(NaN)],
+    ['a landing at -Infinity m/s', (a) => a.loco.land(-Infinity)],
+    ['a landing dip of NaN', (a) => (a.loco.landDip = NaN)],
+  ]) {
+    for (const dt of [1 / 60, 0.05]) {
+      const s = createSoldier(env, { team: TEAM.BRAVO, weaponId: 'kr7' });
+      const view = makeView({ flags: BASE | PFLAG.ADS });
+      run(s, view, 0.5);
+      poison(s.animator);
+      let worst = 0;
+      for (let i = 0; i < Math.round(1 / dt); i++) {
+        s.animator.setPose(view);
+        s.animator.update(dt);
+        const bad = poseFinite(s);
+        assert.equal(bad.length, 0, `${name} at ${(dt * 1000).toFixed(1)} ms frames: ${bad.length} bones not finite ${((i + 1) * dt).toFixed(2)} s later (${bad.join(', ')})`);
+        if (i * dt > 0.5) {
+          const up = new THREE.Vector3(0, 1, 0).applyQuaternion(s.animator.pose.mq[B.SPINE3]);
+          const hips = new THREE.Vector3(0, 1, 0).applyQuaternion(s.animator.pose.mq[B.PELVIS]);
+          worst = Math.max(worst, (up.angleTo(hips) * 180) / Math.PI);
+        }
+      }
+      assert.ok(worst < 30, `${name}: the chest is ${worst.toFixed(0)} degrees off the hips once it has settled`);
+      s.dispose();
+    }
+  }
+});
+
+test('a pose that comes out non-finite (a NaN view) is whole again on the next good view, without a respawn', () => {
+  for (const field of ['x', 'yaw', 'pitch', 'vx', 'vz', 'lean']) {
+    for (const bad of [NaN, Infinity]) {
+      const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+      const view = makeView({ vz: -2 });
+      run(s, view, 0.5);
+      s.animator.setPose({ ...view, [field]: bad });
+      s.animator.update(DT);
+      for (let i = 0; i < 30; i++) {
+        s.animator.setPose(view);
+        s.animator.update(DT);
+        const bad2 = poseFinite(s);
+        assert.equal(bad2.length, 0, `${field} = ${bad} for one view: ${bad2.length} bones not finite ${i + 1} frames later (${bad2.join(', ')})`);
+      }
+      s.dispose();
+    }
+  }
+});
+
 // ---- the knife in third person -------------------------------------------------------------
 // Remote swings arrive on two clocks: the view's flags (PFLAG.MELEE, + PFLAG.STAB for a stab)
 // from the swing's first tick, interpolated about 0.1 s behind, and the strike's EV.MELEE (with
