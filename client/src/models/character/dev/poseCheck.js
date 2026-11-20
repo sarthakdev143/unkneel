@@ -3,8 +3,10 @@
 // local rotations `lq`) and measures what a viewer reads as a broken body:
 //
 //   nan            a joint or rotation that is not a finite number
-//   kneeTwist      the knee's hinge against the hips' left-right axis, degrees (0 = a knee that
-//                  bends straight ahead, 90 = it bends sideways, 180 = backwards)
+//   kneeTwist      the knee's hinge against the hips' left-right axis (as far as the hip-ankle line
+//                  allows: that axis taken across the line), degrees (0 = a knee that bends straight
+//                  ahead, 90 = it bends sideways, 180 = backwards); not judged for a leg within 15
+//                  degrees of the hips' own axis
 //   footHip        a foot's heading against the hips' heading, degrees (the leg twisted round)
 //   legCross       the left ankle (or knee) further right than the right one, metres, hips frame
 //   elbowBend      the elbow folded shut, degrees of bend (0 = straight)
@@ -151,7 +153,16 @@ export function measure(pose, rec = createRecord(), opts = {}) {
       const hx = ty * sz - tz * sy;
       const hy = tz * sx - tx * sz;
       const hz = tx * sy - ty * sx;
-      const tw = angle(hx, hy, hz, -T[0], -T[1], -T[2]);
+      // The hips' left taken across the hip-ankle line: the best hinge that leg can have.
+      const ax = A.x - H.x;
+      const ay = A.y - H.y;
+      const az = A.z - H.z;
+      const al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
+      const k = (T[0] * ax + T[1] * ay + T[2] * az) / al;
+      const rx = T[0] - (ax / al) * k;
+      const ry = T[1] - (ay / al) * k;
+      const rz = T[2] - (az / al) * k;
+      const tw = rx * rx + ry * ry + rz * rz > 0.067 ? angle(hx, hy, hz, -rx, -ry, -rz) : 0;
       if (tw > rec.kneeTwist) {
         rec.kneeTwist = tw;
         rec.where.kneeTwist = name;

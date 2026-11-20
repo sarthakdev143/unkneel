@@ -93,6 +93,54 @@ const cur = new Float64Array(N);
  */
 const POLE_DEGEN = 0.05;
 const KNEE_FORWARD = new THREE.Vector3(0, 0.25, -1);
+/**
+ * How far to the front of the hips a knee's bend must lean at least: the cosine of 70 degrees off the
+ * hips' own hinge (their left-right axis). A knee bends to the body's front whichever way the body
+ * lies: down to the floor when it falls on its face, up when it lies on its back.
+ */
+const KNEE_AHEAD = 0.34;
+const _right = new THREE.Vector3();
+const _front = new THREE.Vector3();
+const _axis = new THREE.Vector3();
+const _across = new THREE.Vector3();
+
+/**
+ * Turn the bend hint `_pole` of the leg from `_hip` to the foot target `_v` so that the knee bends
+ * to the front of the hips (KNEE_AHEAD): a keyed knee behind the hip-foot line, or one the floor lift
+ * swung up and over, used to bend the leg backwards. The hint keeps its sideways lean.
+ */
+function kneeAhead(pose) {
+  _axis.subVectors(_v, _hip);
+  const d = _axis.length();
+  if (d < 1e-6) return;
+  _axis.multiplyScalar(1 / d);
+  // solveLimb bends a knee about a x pole: the hips' right for a knee that bends ahead, so ahead is right x a.
+  _right.set(1, 0, 0).applyQuaternion(pose.mq[B.PELVIS]);
+  _front.crossVectors(_right, _axis);
+  const fl = _front.length();
+  // (A leg along the hips' own axis has no front to bend to.)
+  if (fl < 1e-4) return;
+  _front.multiplyScalar(1 / fl);
+  _across.copy(_pole).addScaledVector(_axis, -_axis.dot(_pole));
+  const al = _across.length();
+  if (al < 1e-8) {
+    _pole.copy(_front);
+    return;
+  }
+  _across.multiplyScalar(1 / al);
+  const ahead = _across.dot(_front);
+  if (ahead >= KNEE_AHEAD) return;
+  _across.addScaledVector(_front, -ahead);
+  const side = _across.length();
+  if (side < 1e-6) _pole.copy(_front);
+  else _pole.copy(_front).multiplyScalar(KNEE_AHEAD).addScaledVector(_across, Math.sqrt(1 - KNEE_AHEAD * KNEE_AHEAD) / side);
+}
+
+/** solveLimb for a leg of the fall, its hint first turned to the front of the hips (kneeAhead). */
+function solveKnee(pose, thigh, knee, shin, foot) {
+  kneeAhead(pose);
+  solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+}
 
 /** Length of `_pole` perpendicular to the hip → foot-target line. */
 function poleGap() {
@@ -364,7 +412,7 @@ export class Death {
       else _pole.copy(KNEE_FORWARD);
     }
     _q.copy(pose.lq[foot]);
-    solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+    solveKnee(pose, thigh, knee, shin, foot);
     // Remember the pole that aimed this solve. The floor lift below is a one-frame correction;
     // storing the lifted pole makes the next weak frame lift it again and the knee climbs.
     if (left) this.poleKnownL = true;
@@ -374,11 +422,11 @@ export class Death {
       _saved.copy(_pole);
       const before = bendSide(pose, thigh, shin);
       _pole.y = Math.abs(_pole.y) + _pole.length() + 0.2;
-      solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+      solveKnee(pose, thigh, knee, shin, foot);
       // The lift swings the pole up. On a weak hint that swing is the flip: put the pole back.
       if (weak && bendSide(pose, thigh, shin) * before < 0) {
         _pole.copy(_saved);
-        solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+        solveKnee(pose, thigh, knee, shin, foot);
       }
     }
     // The blend slerps the living knee into this one for 0.24 s. A bent knee on the other side
@@ -386,14 +434,14 @@ export class Death {
     const want = left ? this.sideL : this.sideR;
     if (this.t <= 0.3 && bendSide(pose, thigh, shin) * want < 0) {
       _pole.set(0, 0.25, want > 0 ? -1 : 1);
-      solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+      solveKnee(pose, thigh, knee, shin, foot);
       if (pose.mp[shin].y < 0.08) {
         _saved.copy(_pole);
         _pole.y = Math.abs(_pole.y) + _pole.length() + 0.2;
-        solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+        solveKnee(pose, thigh, knee, shin, foot);
         if (bendSide(pose, thigh, shin) * want < 0) {
           _pole.copy(_saved);
-          solveLimb(pose, thigh, knee, shin, foot, _v, _pole, false);
+          solveKnee(pose, thigh, knee, shin, foot);
         }
       }
       // Direction only. A kept lift's inflated y would be lifted again next frame.

@@ -24,6 +24,7 @@ import { B, BONE_NAMES, BONE_COUNT, FOOT } from '../client/src/models/character/
 import { strideFor } from '../client/src/models/character/gait.js';
 import { DEATH_VARIANTS, Death } from '../client/src/models/character/death.js';
 import { ANG, BASIS, BLEND, quatYXZ, quatZXY, quatFromBasis, slerpBy, Pose, smooth } from '../client/src/models/character/pose.js';
+import { measure, createRecord } from '../client/src/models/character/dev/poseCheck.js';
 
 const DT = 1 / 60;
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
@@ -841,6 +842,55 @@ for (const [variant, mirror] of [
     s.dispose();
   });
 }
+
+// A knee bends toward the front of the hips, whichever way the body lies: down to the floor when it
+// falls on its face, up when it lies on its back. Through the whole fall (not only the blend), it
+// used to bend backwards for a moment in about half the falls: the keyed knee or the floor lift
+// (the pole swung up to keep the knee off the floor) put it behind the hip-foot line.
+test('death: every knee bends to the front of the hips through the whole fall and at rest', () => {
+  const drawnPose = new Pose();
+  const starts = [
+    ['standing', 0, 0, 0],
+    ['running', 0, 0, -MOVE.WALK_SPEED],
+    ['crouched', PFLAG.CROUCHED, 0, 0],
+    ['strafing', 0, 4, 0],
+  ];
+  const random = Math.random;
+  let worst = 0;
+  let where = '';
+  try {
+    for (let seed = 1; seed <= 3; seed++) {
+      for (const variant of DEATH_VARIANTS) {
+        for (const mirror of [false, true]) {
+          for (const [name, flags, vx, vz] of starts) {
+            let n = seed * 7919 + variant.length * 31 + (mirror ? 17 : 0);
+            Math.random = () => (n = (n * 1664525 + 1013904223) >>> 0) / 4294967296;
+            const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+            run(s, makeView({ flags: BASE | flags, vx, vz }), 0.6 + seed * 0.05);
+            s.animator.die(0, 1, false, { variant, mirror });
+            s.animator.setGround(0, 0);
+            for (let f = 0; f < 90; f++) {
+              s.animator.update(DT);
+              const P = s.animator.pose;
+              for (let b = 0; b < BONE_COUNT; b++) drawnPose.lq[b].copy(P.lq[b]);
+              drawnPose.pelvis.copy(P.pelvis);
+              drawnPose.fkRange(0, BONE_COUNT - 1);
+              const r = measure(drawnPose, createRecord(), { dead: true });
+              if (r.kneeTwist > worst) {
+                worst = r.kneeTwist;
+                where = `${variant}${mirror ? ' mirrored' : ''} from ${name} (seed ${seed}), ${r.where.kneeTwist} knee at ${((f + 1) * DT).toFixed(2)} s`;
+              }
+            }
+            s.dispose();
+          }
+        }
+      }
+    }
+  } finally {
+    Math.random = random;
+  }
+  assert.ok(worst <= 75, `a knee bends ${worst.toFixed(0)} degrees off the hips' own hinge: ${where}`);
+});
 
 test('a soldier that appears crouched and still is already down on one knee', () => {
   const s = createSoldier(env, { team: TEAM.BRAVO, weaponId: 'kr7' });
