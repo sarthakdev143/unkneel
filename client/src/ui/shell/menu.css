@@ -575,9 +575,10 @@
 .sh-mcard--play .bl-card__sub {
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
+  font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-text);
   letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
   text-transform: none;
   color: var(--bl-color-text);
 }
@@ -1372,9 +1373,10 @@
   .sh-mcard--play .bl-card__sub {
     font-family: var(--bl-font-body);
     font-stretch: var(--bl-width-text);
-    font-size: var(--bl-size-text);
+    font-size: var(--bl-size-label);
     font-weight: var(--bl-weight-text);
     letter-spacing: var(--bl-track-text);
+    line-height: var(--bl-leading-line);
     text-transform: none;
   }
   .sh-mcard--play .bl-card__title {

@@ -2100,15 +2100,16 @@ test('Medium measures the Archivo HUD: the magazine 46, the other numerals 28, n
   const at1080 = hudScaleFor(1920, 1080);
   assert.equal(at768, 1, 'Medium on a 1366 x 768 laptop is the drawn size');
   const root = hudRule('hud.css', '.hud-root');
-  const unit = (name) => Number(root.match(new RegExp(`${name}:\\s*(?:max\\(12px, )?calc\\(var\\(--hud-px\\) \\* (\\d+)\\)`))[1]);
+  const unit = (name) => Number(root.match(new RegExp(`${name}:\\s*calc\\(var\\(--hud-px\\) \\* (\\d+)\\)`))[1]);
   const sizes = { 'var(--bl-size-hud-l)': unit('--bl-size-hud-l'), 'var(--bl-size-hud-m)': unit('--bl-size-hud-m'), 'var(--bl-size-text)': unit('--bl-size-text'), 'var(--bl-size-label)': unit('--bl-size-label') };
   assert.deepEqual(Object.values(sizes), [46, 28, 14, 12]);
   // The magazine is the big figure, health a step under it (55.2 and 33.6 px at 1080p).
   assert.equal(hudRule('hudVitals.css', '.hud-weapon__mag').match(/font-size:\s*([^;]+);/)[1], 'var(--bl-size-hud-l)');
   assert.equal(hudRule('hudVitals.css', '.hud-vitals__num').match(/font-size:\s*([^;]+);/)[1], 'var(--bl-size-hud-m)');
   assert.ok(Math.abs(46 * at1080 - 55.2) < 1e-9 && Math.abs(28 * at1080 - 33.6) < 1e-9);
-  // Every font size in the HUD is one of the four, at least 12 px on a 1366 x 768 laptop; the two
-  // small ones keep a 12 px floor at Small and in a small window.
+  // Every font size in the HUD is one of the four, at least 12 px on a 1366 x 768 laptop at Medium.
+  // Small and a small window scale the type with the boxes it sits in (a floored label overlapped
+  // its neighbours in the death card at 844 x 390).
   const sheets = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css', 'hudTouch.css'];
   for (const name of sheets) {
     for (const m of hudCss(name).matchAll(/(?:^|[;{\s])font-size:\s*([^;]+);/g)) {
@@ -2118,8 +2119,8 @@ test('Medium measures the Archivo HUD: the magazine 46, the other numerals 28, n
       assert.ok(sizes[v] * at768 >= 12, `${name}: ${v} is ${sizes[v] * at768} px at 1366 x 768`);
     }
   }
-  assert.match(root, /--bl-size-label:\s*max\(12px, calc\(var\(--hud-px\) \* 12\)\)/);
-  assert.match(root, /--bl-size-text:\s*max\(12px, calc\(var\(--hud-px\) \* 14\)\)/);
+  assert.match(root, /--bl-size-label:\s*calc\(var\(--hud-px\) \* 12\)/);
+  assert.match(root, /--bl-size-text:\s*calc\(var\(--hud-px\) \* 14\)/);
   assert.match(root, /--hud-px:\s*calc\(1px \* var\(--hud-k\) \* var\(--hud-size\)\)/, 'the HUD size multiplies every HUD length');
   assert.match(root, /--hud-px0:\s*calc\(1px \* var\(--hud-k\)\)/);
   assert.match(hudRule('hudCombat.css', '.hud-cross'), /--xh-px:\s*var\(--hud-px0\)/, 'the crosshair keeps its own size');

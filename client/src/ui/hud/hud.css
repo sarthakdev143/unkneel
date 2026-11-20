@@ -32,11 +32,13 @@
   --hud-m: calc(var(--hud-px) * 28);
   /* The HUD's four type sizes (CONTRACT 10.2, the Archivo system): 46 for the magazine, 28 for the
      other numerals (health, the scores, a countdown, the killer), 14 and 12 for names and labels,
-     each times --hud-px. The two small ones never go under 12 px (Small, a small window). */
+     each times --hud-px, so all four scale together with the HUD (the label is 12 px at Medium on
+     a 1366 x 768 laptop and larger above it; Small and a window under 1024 x 600 shrink the whole
+     HUD, its boxes and its type alike, so nothing overlaps). */
   --bl-size-hud-l: calc(var(--hud-px) * 46);
   --bl-size-hud-m: calc(var(--hud-px) * 28);
-  --bl-size-text: max(12px, calc(var(--hud-px) * 14));
-  --bl-size-label: max(12px, calc(var(--hud-px) * 12));
+  --bl-size-text: calc(var(--hud-px) * 14);
+  --bl-size-label: calc(var(--hud-px) * 12);
   /* The clean palette: the three inks of the shared tokens (100, 72 and 50 per cent of one
      off-white), the one brass accent (warnings and the occasional card's kicker), the team colours
      desaturated (names, scores, the enemy, damage). */

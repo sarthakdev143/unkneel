@@ -70,7 +70,7 @@ test('tokens: the roles of system C, the one family and the three inks', () => {
   }
 });
 
-test('tokens: the shell scales its four sizes with --sh-k; the HUD scales its own with --hud-px, never under 12 px', () => {
+test('tokens: the shell scales its four sizes with --sh-k; the HUD scales its own with --hud-px, all four together', () => {
   const root = rule('client/src/ui/shell/shell.css', '.sh-root');
   assert.equal(root['--bl-size-title'], 'calc(48px * var(--sh-k))');
   assert.equal(root['--bl-size-item'], 'calc(16px * var(--sh-k))');
@@ -79,8 +79,10 @@ test('tokens: the shell scales its four sizes with --sh-k; the HUD scales its ow
   const hud = rule('client/src/ui/hud/hud.css', '.hud-root');
   assert.equal(hud['--bl-size-hud-l'], 'calc(var(--hud-px) * 46)');
   assert.equal(hud['--bl-size-hud-m'], 'calc(var(--hud-px) * 28)');
-  assert.equal(hud['--bl-size-text'], 'max(12px, calc(var(--hud-px) * 14))');
-  assert.equal(hud['--bl-size-label'], 'max(12px, calc(var(--hud-px) * 12))');
+  // No floor: a floored label in a box shrunk for a phone overlaps its neighbours (the death card at
+  // 844 x 390). The HUD size multiplies them, as the type system says; Medium on 1366 x 768 is 12 px.
+  assert.equal(hud['--bl-size-text'], 'calc(var(--hud-px) * 14)');
+  assert.equal(hud['--bl-size-label'], 'calc(var(--hud-px) * 12)');
   // Both roots: sentences at the normal width (font-stretch inherits; every capitals rule sets its
   // own), and figures tabular everywhere, so a count never shifts as it changes.
   for (const r of [root, hud]) {

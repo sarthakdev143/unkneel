@@ -5256,7 +5256,7 @@ glass.
 (`S.u` = `S.k` x size). Nothing is measured per frame; a change is one relayout of the HUD. The HUD steps back behind
 the Settings page over a match (below), so the new size shows when the page closes: there is no live preview. Medium, the default, is the drawn size of the Archivo HUD (10.2): the magazine
 46, the other numerals (health, the scores, the clock, a countdown, the killer's name) 28, names 14 and labels 12 px at 1366 x 768
-(55.2, 33.6, 16.8 and 14.4 at 1080p); no text under 12 px at any size. The touch buttons keep their own
+(55.2, 33.6, 16.8 and 14.4 at 1080p); no text under 12 px at Medium from 1366 x 768 up. Small and a window under 1024 x 600 shrink the type with the boxes it sits in. The touch buttons keep their own
 size setting; the HUD's text under touch follows the HUD size.
 
 While a panel is open over the match (`UI_PANEL_CHANGED` with a panel; the pause menu, a page opened from it) the HUD
@@ -5497,8 +5497,9 @@ text style in the UI sheets is one of these roles, built only from the type toke
 Capitals are always condensed and sentences never are: `.sh-root` sets the normal width (font-stretch
 inherits), every capitals rule sets its own. A screen uses at most four sizes: the shell's 48 / 16 / 14 /
 12 (`.sh-root` scales them by `--sh-k`), the HUD's 46 / 28 / 14 / 12 (`--bl-size-hud-l` for the magazine,
-`--bl-size-hud-m` for the other numerals; `.hud-root` scales all four by `--hud-px`, the 14 and the 12
-never under 12 px). Nothing is under 12 px and nothing is thinner than 400, with one exception the owner
+`--bl-size-hud-m` for the other numerals; `.hud-root` scales all four by `--hud-px`, so Small and a
+small window shrink them with the HUD). Nothing is under 12 px (in the HUD: at Medium from 1366 x 768 up)
+and nothing is thinner than 400, with one exception the owner
 asked for: the Pause title, PAUSED, stays thin (`--bl-weight-pause` 250 at the item width,
 `--bl-track-pause` +0.24em), and only there. Figures are tabular everywhere (`.sh-root` and `.hud-root`
 set `font-variant-numeric: tabular-nums`), so a count never shifts as it changes. Text comes in three

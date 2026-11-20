@@ -92,9 +92,10 @@
   letter-spacing: var(--bl-track-title);
   line-height: var(--bl-leading-title);
   text-transform: uppercase;
-  /* B10: the title role fits every map name on any screen (a condensed capital is under half an
-     em), so the size no longer follows the name's length (--sh-n). */
-  white-space: nowrap;
+  /* B10: one title size for every map (the size no longer follows the name's length, --sh-n). A
+     condensed capital is under half an em, so a name fits a laptop's line; on a phone a long one
+     (PROVING GROUND, 322 px) breaks between its words, and the longest word fits. */
+  white-space: normal;
 }
 .sh-loading__modeline {
   display: flex;
