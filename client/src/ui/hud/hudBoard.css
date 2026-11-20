@@ -1,6 +1,7 @@
-/* UNKNEEL HUD: the scoreboard (hold Tab). A dark field with a hairline edge,
-   square and never glass (it redraws while held), the map in thin large type,
-   the teams under hairlines in their colour, rows on hairlines. */
+/* UNKNEEL HUD: the scoreboard (hold Tab), in the clean HUD's language: a square
+   dark field with a hairline edge, never glass and no drop shadow (it redraws
+   while held), the map in thin large type, the teams under hairlines in their
+   muted colours, rows on hairlines, your own row marked by the brass. */
 
 /* ------------------------------------------------------------- scoreboard --- */
 .hud-board {
@@ -35,28 +36,25 @@
 .hud-board__panel {
   width: min(calc(var(--hud-px) * 1060), 92%);
   position: relative;
-  padding: calc(var(--hud-px) * 22) calc(var(--bl-panel-pad) * var(--hud-k)) calc(var(--hud-px) * 14);
+  padding: calc(var(--hud-px) * 22) calc(var(--hud-px) * 24) calc(var(--hud-px) * 14);
   border: 0;
-  /* A solid rounded graphite plate (the new tokens); phase 2 redesigns the board itself. */
-  border-radius: calc(var(--hud-px) * 12);
-  box-shadow: var(--bl-shadow-panel);
-  background: rgba(23, 26, 31, 0.94);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--hud-rule);
+  background: rgba(10, 11, 12, 0.9);
   text-shadow: none;
 }
-/* The dialogs' one accent: a stroke along the top edge, from the left. */
+/* A short brass hairline along the top edge, from the left. */
 .hud-board__panel::before {
   content: '';
   position: absolute;
   top: 0;
-  left: calc(var(--hud-px) * 16);
-  width: calc(var(--hud-px) * 56);
-  height: var(--hud-line);
-  border-radius: 0 0 calc(var(--hud-px) * 2) calc(var(--hud-px) * 2);
-  background: var(--bl-color-accent);
+  left: calc(var(--hud-px) * 24);
+  width: calc(var(--hud-px) * 40);
+  height: var(--hud-hair);
+  background: var(--hud-accent);
 }
-.hud-root.is-lite .hud-board__panel,
-.hud-root.is-lite .hud-death__panel {
-  background: rgb(23, 26, 31);
+.hud-root.is-lite .hud-board__panel {
+  background: rgb(10, 11, 12);
 }
 .hud-board.is-solo .hud-board__panel {
   width: min(calc(var(--hud-px) * 620), 92%);
@@ -66,7 +64,7 @@
   align-items: flex-end;
   justify-content: space-between;
   padding-bottom: calc(var(--hud-px) * 13);
-  border-bottom: 1px solid var(--bl-color-rule);
+  border-bottom: 1px solid var(--hud-rule);
 }
 .hud-board__map {
   margin: 0 calc(var(--hud-px) * 18) 0 calc(var(--hud-px) * -2);
@@ -77,10 +75,10 @@
 }
 .hud-board__mode,
 .hud-board__limit {
-  font-size: calc(var(--hud-px) * 11);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--hud-track-wide);
-  color: var(--bl-color-text-dim);
+  color: var(--hud-text-3);
 }
 .hud-board__info {
   display: flex;
@@ -112,33 +110,33 @@
   align-items: baseline;
   gap: calc(var(--hud-px) * 10);
   padding: 0 calc(var(--hud-px) * 8) calc(var(--hud-px) * 9);
-  border-bottom: 1px solid var(--bl-color-rule-strong);
+  border-bottom: 1px solid var(--hud-rule);
 }
 .hud-board__table.is-friendly .hud-board__teamhead {
-  border-bottom-color: var(--bl-color-friendly);
-  color: var(--bl-color-friendly);
+  border-bottom-color: var(--hud-friend);
+  color: var(--hud-friend);
 }
 .hud-board__table.is-hostile .hud-board__teamhead {
-  border-bottom-color: var(--bl-color-hostile);
-  color: var(--bl-color-hostile);
+  border-bottom-color: var(--hud-foe);
+  color: var(--hud-foe);
 }
 .hud-board__teamname {
-  font-size: calc(var(--hud-px) * 16);
+  font-size: calc(var(--hud-px) * 15);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--hud-track-wide);
 }
 .hud-board__teamcount {
   flex: 1;
-  font-size: calc(var(--hud-px) * 10.5);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: 0.18em;
-  color: var(--bl-color-text-dim);
+  color: var(--hud-text-3);
 }
 .hud-board__teamscore {
   font-family: var(--bl-font-title);
   font-size: calc(var(--hud-px) * 30);
   font-weight: var(--bl-weight-light);
-  color: var(--bl-color-text);
+  color: var(--hud-text);
   letter-spacing: 0.04em;
 }
 .hud-board__cols,
@@ -154,13 +152,13 @@
 }
 .hud-board__cols {
   height: calc(var(--hud-px) * 26);
-  font-size: calc(var(--hud-px) * 10.5);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: 0.16em;
-  color: var(--bl-color-text-dim);
+  color: var(--hud-text-3);
 }
 .hud-board__row {
-  border-top: 1px solid rgba(230, 232, 234, 0.08);
+  border-top: 1px solid rgba(236, 234, 230, 0.07);
   font-size: calc(var(--hud-px) * 12.5);
   letter-spacing: 0.08em;
 }
@@ -168,12 +166,12 @@
   display: none;
 }
 .hud-board__row.is-self {
-  background: var(--bl-color-accent-dim);
-  box-shadow: inset 2px 0 0 var(--bl-color-accent);
+  background: linear-gradient(90deg, rgba(201, 166, 107, 0.14), rgba(201, 166, 107, 0) 70%);
+  box-shadow: inset 1px 0 0 var(--hud-accent);
 }
 .hud-board__rank {
   font-size: var(--hud-xs);
-  color: var(--bl-color-text-dim);
+  color: var(--hud-text-3);
 }
 .hud-board__player {
   display: flex;
@@ -187,17 +185,17 @@
   white-space: nowrap;
 }
 .hud-board__row.is-dead .hud-board__name {
-  color: var(--bl-color-text-faint);
+  color: var(--hud-text-4);
 }
 .hud-board__tag {
   flex: none;
   padding: 0;
   border-radius: 0;
   background: none;
-  font-size: calc(var(--hud-px) * 9.5);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.2em;
-  color: var(--bl-color-text-faint);
+  letter-spacing: 0.16em;
+  color: var(--hud-text-4);
 }
 .hud-board__tag:empty {
   display: none;
@@ -206,15 +204,15 @@
   text-align: right;
 }
 .hud-board__row .hud-board__stat--ping {
-  color: var(--bl-color-text-dim);
+  color: var(--hud-text-3);
 }
 .hud-board__foot {
   display: flex;
   justify-content: space-between;
   padding-top: calc(var(--hud-px) * 11);
-  border-top: 1px solid var(--bl-color-rule);
-  font-size: calc(var(--hud-px) * 10.5);
+  border-top: 1px solid var(--hud-rule);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: 0.2em;
-  color: var(--bl-color-text-dim);
+  color: var(--hud-text-3);
 }

@@ -19,6 +19,7 @@ import { crosshairRingRadius, crosshairMarkPath } from '../shared/crosshair.js';
 import { createMockGame } from '../client/dev/mockGame.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { SCOPE_SURROUND } from '../shared/scope.js';
+import { hudSizeScale } from '../shared/hudSize.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -1410,36 +1411,44 @@ test('low ammo and no ammo sit on the ammo block, above the counter', opts, () =
   h.ok();
 });
 
-test('NO AMMO uses the warning colour', () => {
+test('NO AMMO uses the HUD\'s warning colour, the brass', () => {
   const css = readFileSync(new URL('../client/src/ui/hud/hudCombat.css', import.meta.url), 'utf8');
   const rule = css.match(/\.hud-hint--empty \.hud-hint__text \{[^}]*\}/);
   assert.ok(rule, 'the no-ammo words have a colour rule');
-  assert.match(rule[0], /var\(--bl-color-warn\)/);
-  assert.doesNotMatch(rule[0], /var\(--bl-color-danger\)/);
+  assert.match(rule[0], /var\(--hud-accent\)/);
+  assert.doesNotMatch(rule[0], /var\(--hud-foe-hit\)|var\(--bl-color-danger\)/);
 });
 
-test('compass ticks stay bright on a pale sky, and the zone label carries a 1px shadow', () => {
+test('the compass tape: bright ticks with a 1px edge, its ink and face read from the style sheets; the zone label carries the edge', () => {
   const js = readFileSync(new URL('../client/src/ui/hud/compass.js', import.meta.url), 'utf8');
   assert.doesNotMatch(js, /rgba\(242, 243, 245, 0\.6\)/, 'minor ticks are not a washed 0.6 grey');
   assert.match(js, /shadowBlur = (?:1\b|Math\.max\(1,)/, 'the tape shadow is a soft 1px, not a wide blur');
+  assert.match(js, /cssVar\(hud\.root, '--bl-font-body'/, 'the face is the token: a font swap is one line');
+  assert.match(js, /cssVar\(hud\.root, '--hud-text'/);
+  assert.doesNotMatch(js, /#4fe0bf/, 'no teal north: one brass accent, and not here');
   const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
   const zone = css.match(/\.hud-map__zone \{[^}]*\}/);
   assert.ok(zone, '.hud-map__zone has a rule');
-  assert.match(zone[0], /text-shadow:\s*0 1px 1px/, 'a soft 1px shadow holds the callout on a bright sky');
-  assert.match(zone[0], /#eceff3|rgba\(236,\s*239,\s*243/);
+  assert.match(zone[0], /text-shadow:\s*var\(--hud-shadow\)/, 'the tight edge holds the callout on a bright sky');
+  assert.match(zone[0], /color:\s*var\(--hud-text-2\)/);
 });
 
-test('the minimap dial is a constant dark translucent disc with a hairline rim', () => {
+test('the minimap is a small dark translucent square with a hairline rim, its colours and face from the style sheets', () => {
   const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
   const dial = css.match(/\.hud-map__dial \{[^}]*\}/);
   assert.ok(dial, '.hud-map__dial has a rule');
   const bg = dial[0].match(/background:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)/);
   assert.ok(bg, dial[0]);
-  assert.ok(Number(bg[1]) <= 12 && Number(bg[2]) <= 14 && Number(bg[3]) <= 16, 'the disc is dark');
-  assert.ok(Number(bg[4]) >= 0.78 && Number(bg[4]) < 1, `translucent and dark enough to stay put, got ${bg[4]}`);
-  assert.match(dial[0], /box-shadow:[^;]*0 0 0 1px/);
-  assert.doesNotMatch(dial[0], /0 4px 18px/, 'no large drop shadow on the dial');
-  assert.doesNotMatch(dial[0], /backdrop-filter/);
+  assert.ok(Number(bg[1]) <= 12 && Number(bg[2]) <= 14 && Number(bg[3]) <= 16, 'the square is dark');
+  assert.ok(Number(bg[4]) >= 0.7 && Number(bg[4]) < 1, `translucent and dark enough to stay put, got ${bg[4]}`);
+  assert.match(dial[0], /border-radius:\s*0/, 'a square, not a disc');
+  assert.match(dial[0], /box-shadow:\s*inset 0 0 0 1px/, 'a hairline rim');
+  assert.doesNotMatch(dial[0], /backdrop-filter|filter:/, 'no glass, and no filter on a canvas that redraws');
+  const js = readFileSync(new URL('../client/src/ui/hud/minimap.js', import.meta.url), 'utf8');
+  assert.match(js, /const SIZE = 140;/, 'the canvas is drawn at the size the sheet gives it');
+  assert.match(css, /\.hud-map \{[^}]*width:\s*calc\(var\(--hud-px\) \* 140\)/);
+  for (const name of ['--hud-friend', '--hud-foe-hit', '--hud-text', '--bl-font-body']) assert.ok(js.includes(`cssVar(hud.root, '${name}'`), name);
+  assert.doesNotMatch(js, /#4fe0bf|Barlow Condensed/, 'no teal north and no hard-coded face');
 });
 
 test('gun game marks its header, and TDM and FFA do not', opts, () => {
@@ -1605,6 +1614,53 @@ test('A1: the lock prompt is for keyboard and mouse only; touch and a gamepad ne
   device = 'kbm';
   h.frames(1);
   assert.ok(h.el('hud-death__panel').classList.contains('is-unlocked'));
+  h.ok();
+});
+
+test('HUD size: --hud-size on the root from the setting (Medium when unset); the minimap and compass bake at it; the crosshair keeps the canvas scale', opts, () => {
+  const xhairArm = (h) => h.el('bl-xhair__arm').children[0].style.transform;
+  const plain = harness();
+  assert.equal(plain.root.style.getPropertyValue('--hud-size'), '1', 'no stored size: Medium');
+  const map = plain.el('hud-map__canvas').width;
+  const tape = plain.el('hud-compass__tape').width;
+  assert.ok(map > 0 && tape > 0);
+  plain.ok();
+  const big = harness({ settings: { hudSize: 'large' } });
+  assert.equal(big.root.style.getPropertyValue('--hud-size'), String(hudSizeScale('large')));
+  assert.equal(big.root.style.getPropertyValue('--hud-k'), plain.root.style.getPropertyValue('--hud-k'), 'the canvas scale (crosshair, hit marker, scope) does not move');
+  assert.equal(big.el('hud-map__canvas').width, Math.round(map * hudSizeScale('large')), 'the minimap is drawn at its new size, not stretched');
+  assert.equal(big.el('hud-compass__tape').width, Math.round(tape * hudSizeScale('large')), 'so is the compass tape');
+  assert.equal(xhairArm(big), xhairArm(plain), 'the crosshair has its own size setting');
+  // A change in Settings: one write of the variable, the canvases rebaked on the next frame.
+  const before = big.dom.writes.style;
+  big.emit(EV.SETTINGS_CHANGED, { key: 'hudSize', value: 'small', prev: 'large' });
+  big.values.hudSize = 'small';
+  big.frames(1);
+  assert.equal(big.root.style.getPropertyValue('--hud-size'), String(hudSizeScale('small')));
+  assert.ok(big.dom.writes.style > before);
+  assert.equal(big.el('hud-map__canvas').width, Math.round(map * hudSizeScale('small')));
+  assert.equal(big.el('hud-compass__tape').width, Math.round(tape * hudSizeScale('small')));
+  const steady = { ...big.dom.writes };
+  big.emit(EV.SETTINGS_CHANGED, { key: 'showPing', value: true, prev: false });
+  big.frames(2);
+  assert.equal(big.root.style.getPropertyValue('--hud-size'), String(hudSizeScale('small')), 'another setting leaves the size alone');
+  assert.equal(big.dom.writes.canvas, steady.canvas, 'and rebakes nothing');
+  big.ok();
+});
+
+test('the HUD steps back while a panel is open over the match (the pause shows the match, not the HUD)', opts, () => {
+  const h = harness();
+  assert.equal(h.root.classList.contains('is-behind'), false);
+  h.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+  assert.equal(h.root.classList.contains('is-behind'), true, 'pause: the HUD fades out');
+  h.emit(EV.UI_PANEL_CHANGED, { panel: 'settings', blocking: true });
+  assert.equal(h.root.classList.contains('is-behind'), true, 'settings opened from pause: still out');
+  h.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+  assert.equal(h.root.classList.contains('is-behind'), false, 'back in the match: the HUD returns');
+  h.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+  h.hud.onMatchEnd();
+  h.hud.onMatchStart(h.game.match, mapDef);
+  assert.equal(h.root.classList.contains('is-behind'), false, 'a new match starts with the HUD in front');
   h.ok();
 });
 
@@ -1902,21 +1958,89 @@ test('weapon cluster: the silhouette leads the name line, the counts read "30 / 
   h.ok();
 });
 
-test('the premium HUD look: outline shadow, bars under the score, plated kill feed, teal kept for two things', () => {
+test('the clean HUD look: its own palette, no plates, no key caps, corner shading, brass for warnings only', () => {
   const root = hudRule('hud.css', '.hud-root');
-  assert.match(root, /--hud-shadow:\s*0 0 1px rgba\(0, 0, 0, 0\.95\), 0 0 2px rgba\(0, 0, 0, 0\.8\), 0 1px 3px rgba\(0, 0, 0, 0\.6\)/, 'a tight dark outline, no wide halo');
-  assert.match(hudRule('hud.css', '.hud-score__side'), /grid-template-areas:\s*'label num'\s*'bar bar'/, 'each side: the name and the score over its bar');
+  assert.match(root, /--hud-accent:\s*#c9a66b/, 'one muted brass accent');
+  assert.match(root, /--hud-friend:\s*#9fb6cc/, 'muted team blue');
+  assert.match(root, /--hud-foe:\s*#cf8f84/, 'muted team red');
+  assert.match(root, /--hud-shadow:\s*0 0 1px rgba\(0, 0, 0, 0\.9\), 0 1px 2px rgba\(0, 0, 0, 0\.55\)/, 'a tight dark edge, no wide halo');
+  assert.match(root, /text-shadow:\s*none/, 'nothing inherits a shadow: only static text asks for one');
+  assert.match(root, /font-family:\s*var\(--bl-font-body\)/, 'the face is the token');
+  assert.match(hudRule('hud.css', '.hud-score__side'), /grid-template-areas:\s*'label num'\s*'bar bar'/, 'each side: the name and the score over its line');
   assert.match(hudRule('hud.css', '.hud-score__side--foe'), /grid-template-areas:\s*'num label'\s*'bar bar'/);
-  assert.match(hudRule('hud.css', '.hud-score__side--own .hud-score__bar > i'), /transform-origin:\s*right center/, 'your bar fills toward the clock');
+  assert.match(hudRule('hud.css', '.hud-score__side--own .hud-score__bar > i'), /transform-origin:\s*right center/, 'your line fills toward the clock');
   const feed = hudRule('hud.css', '.hud-feed__box');
-  assert.match(feed, /background:\s*rgba\(10, 12, 14, 0\.62\)/, 'a small plate where names sit on unknown pixels');
-  assert.match(feed, /border-radius:/);
-  assert.match(hudRule('hud.css', '.hud-feed__box.is-own'), /inset calc\(var\(--hud-px\) \* 2\) 0 0 var\(--bl-color-accent\)/, 'your line: the teal edge');
-  assert.match(hudRule('hudCombat.css', '.hud-pop__total'), /color:\s*var\(--bl-color-accent\)/, 'the score: teal');
-  // Teal is sparing on the open view: only those two, the compass pin and the minimap's north.
+  assert.match(feed, /background:\s*none/, 'no plates in the kill feed');
+  assert.match(feed, /border-radius:\s*0/);
+  assert.match(hudRule('hud.css', '.hud-feed__name.is-self'), /color:\s*var\(--hud-text\)/, 'your own name: full ink, no colour');
+  assert.match(hudRule('hudCombat.css', '.hud-pop__total'), /color:\s*var\(--hud-text\)/, 'a quiet score popup');
+  const key = hudRule('hud.css', '.hud-key');
+  assert.match(key, /background:\s*none/, 'no key caps: the key is a quiet letter');
+  assert.match(key, /box-shadow:\s*none/);
+  for (const corner of ['tl', 'tr', 'tc', 'bl', 'br']) assert.match(hudRule('hud.css', `.hud-scrim--${corner}`), /background:\s*radial-gradient\(/, `corner shading ${corner}`);
+  const index = readFileSync(new URL('../client/src/ui/hud/index.js', import.meta.url), 'utf8');
+  assert.match(index, /for \(const corner of \['tl', 'tr', 'bl', 'br'\]\) h\('div', `hud-scrim hud-scrim--\$\{corner\}`, hud\.fade\);/);
+  assert.match(index, /h\('div', 'hud-scrim hud-scrim--tc', hud\.top\);/);
+  assert.match(hudRule('hudVitals.css', '.hud-vitals__bar'), /height:\s*var\(--hud-line\)/, 'the health line is 2 px');
+  // The teal of the menus is not in the HUD; the brass marks a warning on the open view, nothing else.
+  const sheets = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css', 'hudTouch.css'];
+  for (const name of sheets) assert.doesNotMatch(hudCss(name), /--bl-color-accent\b/, `${name}: no teal`);
   const live = ['hud.css', 'hudVitals.css', 'hudCombat.css'].map(hudCss).join('\n');
-  const rules = [...live.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /--bl-color-accent\b/.test(m[2])).map((m) => m[1].trim().replace(/\s+/g, ' '));
-  assert.deepEqual(rules.sort(), ['.hud-compass__mark', '.hud-feed__box.is-own', '.hud-pop__total'].sort(), `accent rules: ${rules.join(' | ')}`);
-  const bar = hudRule('hudVitals.css', '.hud-vitals__bar');
-  assert.match(bar, /height:\s*calc\(var\(--hud-px\) \* 5\)/, 'the health bar is 5 px');
+  const rules = [...live.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /var\(--hud-accent\)/.test(m[2])).map((m) => m[1].trim().replace(/\s+/g, ' '));
+  assert.deepEqual(rules.sort(), [
+    '.hud-hint--empty .hud-hint__text', '.hud-hint--low', '.hud-net__stat.is-warn .hud-net__num',
+    '.hud-vitals__stamina.is-winded > .hud-vitals__sfill', '.hud-weapon.is-low .hud-weapon__gaugefill', '.hud-weapon.is-low .hud-weapon__mag',
+  ].sort(), `accent rules: ${rules.join(' | ')}`);
+});
+
+test('text shadows only on static text: the ticking numbers and every box around them have none', () => {
+  // What ticks during play (the magazine, health, the clock, the ping, the bearing, countdowns), and
+  // the boxes that hold it (a shadow there would be inherited).
+  const ticking = new Set([
+    '.hud-root', '.hud-fade', '.hud-top', '.hud-score', '.hud-score__clock', '.hud-score__time', '.hud-compass', '.hud-compass__read',
+    '.hud-net', '.hud-net__stat', '.hud-net__num', '.hud-vitals', '.hud-vitals__col', '.hud-vitals__num', '.hud-weapon', '.hud-weapon__main',
+    '.hud-weapon__stack', '.hud-weapon__ammo', '.hud-weapon__mag', '.hud-pre__lower', '.hud-pre__count', '.hud-pre__num', '.hud-death',
+    '.hud-death__panel', '.hud-death__hp', '.hud-death__spawn', '.hud-death__hpnum', '.hud-death__spawnnum',
+  ]);
+  const sheets = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css', 'hudTouch.css'];
+  for (const name of sheets) {
+    for (const m of hudCss(name).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const shadow = m[2].match(/(?:^|;)\s*text-shadow:\s*([^;]+)/);
+      if (!shadow || shadow[1].trim() === 'none') continue;
+      for (const sel of m[1].split(',').map((x) => x.trim().split(/\s+|>/).filter(Boolean).pop())) {
+        const bare = sel.replace(/\.is-[\w-]+/g, '');
+        assert.equal(ticking.has(bare), false, `${name}: ${m[1].trim()} puts a text shadow on ticking text`);
+      }
+    }
+  }
+});
+
+test('Medium measures for comfort: numerals 26-30 px at 1080p, no label under 11 px at 1366 x 768', () => {
+  const at1080 = hudScaleFor(1920, 1080);
+  const at768 = hudScaleFor(1366, 768);
+  const px = (sheet, sel) => Number(hudRule(sheet, sel).match(/font-size:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/)[1]);
+  for (const [sheet, sel] of [['hudVitals.css', '.hud-vitals__num'], ['hudVitals.css', '.hud-weapon__mag']]) {
+    const v = px(sheet, sel) * at1080;
+    assert.ok(v >= 26 && v <= 30, `${sel}: ${v} px at 1080p`);
+  }
+  assert.ok(px('hudVitals.css', '.hud-weapon__mag') >= px('hudVitals.css', '.hud-vitals__num'), 'the magazine is the larger figure');
+  // Every font size in the HUD, at Medium on a 1366 x 768 laptop.
+  const tokens = { '--hud-xs': 11, '--hud-sm': 13, '--hud-md': 15, '--hud-lg': 18, '--hud-xl': 24, '--hud-2xl': 36, '--hud-3xl': 56 };
+  const sheets = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css', 'hudTouch.css'];
+  for (const name of sheets) {
+    for (const m of hudCss(name).matchAll(/font-size:\s*([^;]+);/g)) {
+      const v = m[1].trim();
+      let size = NaN;
+      if (/^calc\(var\(--hud-px\) \* [\d.]+\)$/.test(v)) size = Number(v.match(/[\d.]+(?=\)$)/)[0]) * at768;
+      else if (/^var\(--hud-[\w]+\)$/.test(v)) size = tokens[v.slice(4, -1)];
+      else if (/^[\d.]+px$/.test(v)) size = Number.parseFloat(v);
+      else if (v === 'calc(var(--hud-sm) * 1.5)' || v === 'inherit') continue;
+      assert.ok(size >= 11, `${name}: font-size ${v} is ${size} px at 1366 x 768`);
+    }
+  }
+  const root = hudRule('hud.css', '.hud-root');
+  assert.match(root, /--hud-xs:\s*calc\(var\(--hud-px\) \* 11\)/);
+  assert.match(root, /--hud-px:\s*calc\(1px \* var\(--hud-k\) \* var\(--hud-size\)\)/, 'the HUD size multiplies every HUD length');
+  assert.match(root, /--hud-px0:\s*calc\(1px \* var\(--hud-k\)\)/);
+  assert.match(hudRule('hudCombat.css', '.hud-cross'), /--xh-px:\s*var\(--hud-px0\)/, 'the crosshair keeps its own size');
 });

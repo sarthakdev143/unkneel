@@ -1,24 +1,24 @@
-// Rotating minimap, top left. The map itself (zones, floors, cover, walls) is
-// baked once per world into an off-screen canvas; each frame is one rotated
-// blit plus a handful of blips, and nothing is redrawn while nothing moved.
+// Rotating minimap, top left: a small dark square. The map itself (zones,
+// floors, cover, walls) is baked once per world into an off-screen canvas; each
+// frame is one rotated blit plus a handful of blips, and nothing is redrawn
+// while nothing moved.
 // Teammates are always shown; enemies for MINIMAP_FIRE_PING seconds at the
 // spot they fired from, or live while a Recon Sweep reveals them.
 
 import { EV } from '../../../../shared/events.js';
 import { MINIMAP_FIRE_PING } from '../../../../shared/constants.js';
-import { h, textCell, flag } from './util.js';
+import { h, textCell, flag, cssVar } from './util.js';
 import { bakeMap } from './minimapBake.js';
 
-/** Diameter in px at scale 1, and the world radius it shows. */
-const SIZE = 176;
-const RANGE_M = 34;
+/** Side in px at scale 1 (hud.css .hud-map), and the world radius its inscribed circle shows. */
+const SIZE = 140;
+const RANGE_M = 30;
 const TAU = Math.PI * 2;
 const PING_MS = MINIMAP_FIRE_PING * 1000;
 /** The dial is redrawn at most this often (ms): a turn at 144 Hz does not need 144 blits. */
 const MIN_REDRAW_MS = 14;
-const FRIENDLY = '#4fa8ff'; // --bl-color-friendly
-const HOSTILE = '#ff5a4e'; // --bl-color-hostile
-const TEXT = '#e6e8ea';
+/** Fallbacks only: the colours and the face are read from the HUD's style sheet when the dial is sized. */
+const COLORS = { friendly: '#9fb6cc', hostile: '#d8574a', text: '#eceae6', font: '"Barlow", system-ui, sans-serif' };
 const INK = 'rgba(6, 8, 10, 0.85)';
 
 export function createMinimap(hud) {
@@ -30,6 +30,11 @@ export function createMinimap(hud) {
   const setZone = textCell(zoneEl);
   const setSweep = flag(el, 'is-sweep');
   const north = document.createElement('canvas');
+  // --hud-friend, --hud-foe-hit, --hud-text and the body face (hud.css), read once per resize.
+  let FRIENDLY = COLORS.friendly;
+  let HOSTILE = COLORS.hostile;
+  let TEXT = COLORS.text;
+  let font = COLORS.font;
 
   /** @type {ReturnType<typeof bakeMap>|null} */
   let baked = null;
@@ -52,18 +57,22 @@ export function createMinimap(hud) {
     n.beginPath();
     n.arc(r, r, r, 0, TAU);
     n.fill();
-    n.fillStyle = '#4fe0bf';
-    n.font = `700 ${Math.round(10.5 * unit)}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    n.fillStyle = TEXT;
+    n.font = `600 ${Math.round(10.5 * unit)}px ${font}`;
     n.textAlign = 'center';
     n.textBaseline = 'middle';
     n.fillText('N', r, r + 0.5 * unit);
   }
 
   function resize(S) {
-    const want = Math.round(SIZE * S.k * S.dpr);
+    const want = Math.round(SIZE * S.u * S.dpr);
     if (want === px) return;
     px = want;
-    unit = S.k * S.dpr;
+    unit = S.u * S.dpr;
+    FRIENDLY = cssVar(hud.root, '--hud-friend', COLORS.friendly);
+    HOSTILE = cssVar(hud.root, '--hud-foe-hit', COLORS.hostile);
+    TEXT = cssVar(hud.root, '--hud-text', COLORS.text);
+    font = cssVar(hud.root, '--bl-font-body', COLORS.font);
     canvas.width = canvas.height = px;
     drawNorth();
     rebake();

@@ -214,3 +214,18 @@ export function smooth(a, b, v) {
   const t = clamp01((v - a) / (b - a));
   return t * t * (3 - 2 * t);
 }
+
+/**
+ * A CSS custom property as the element sees it (a design token or one of the HUD's own), for the
+ * canvases that bake text and colour once: the fallback where there is no style engine (tests) or
+ * the property is unset. Never per frame: it asks for the computed style.
+ * @param {Element|null} el @param {string} name @param {string} fallback
+ */
+export function cssVar(el, name, fallback) {
+  try {
+    const value = el && typeof getComputedStyle === 'function' ? getComputedStyle(el).getPropertyValue(name).trim() : '';
+    return value || fallback;
+  } catch {
+    return fallback;
+  }
+}

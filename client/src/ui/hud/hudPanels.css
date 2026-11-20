@@ -1,6 +1,8 @@
-/* UNKNEEL HUD: chat, the death card and the scope picture. A panel here is a
-   dark field with a hairline edge, square, never glass: the death card's
-   countdown changes every frame and a blur under it would be redrawn with it. */
+/* UNKNEEL HUD: chat, the death card and the scope picture. In the clean HUD's
+   language: no plates and no glass. The death card is a dark band that fades out
+   sideways under the lower centre (its countdown changes every frame: no blur
+   under it, no text shadow on it), hairlines between its parts, the killer in
+   the muted foe colour. */
 
 /* ------------------------------------------------------------------- chat --- */
 .hud-chat {
@@ -15,7 +17,7 @@
   letter-spacing: 0.01em;
   line-height: 1.35;
   text-transform: none;
-  text-shadow: none;
+  text-shadow: var(--hud-shadow);
 }
 .hud-chat__log {
   display: flex;
@@ -43,14 +45,14 @@
 .hud-chat__channel,
 .hud-chat__hint {
   font-family: var(--bl-font-body);
-  font-size: calc(var(--hud-px) * 10.5);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
 .hud-chat__tag {
   margin-right: calc(var(--hud-px) * 7);
-  color: var(--bl-color-friendly);
+  color: var(--hud-friend);
 }
 .hud-chat__tag:empty,
 .hud-chat__name:empty {
@@ -61,13 +63,13 @@
   font-weight: var(--bl-weight-semibold);
 }
 .hud-chat__line.is-friendly .hud-chat__name {
-  color: var(--bl-color-friendly);
+  color: var(--hud-friend);
 }
 .hud-chat__line.is-hostile .hud-chat__name {
-  color: var(--bl-color-hostile);
+  color: var(--hud-foe);
 }
 .hud-chat__line.is-system .hud-chat__text {
-  color: var(--hud-dim);
+  color: var(--hud-text-2);
 }
 .hud-chat__form {
   display: none;
@@ -79,7 +81,8 @@
   border: 0;
   border-radius: 0;
   background: rgba(6, 8, 10, 0.78);
-  box-shadow: inset 0 calc(var(--hud-px) * -1) 0 var(--bl-color-accent), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 calc(var(--hud-px) * -1) 0 var(--hud-accent), inset 0 0 0 1px var(--hud-rule);
+  text-shadow: none;
   pointer-events: auto;
 }
 .hud-chat.is-open .hud-chat__form {
@@ -97,8 +100,8 @@
   line-height: 1;
 }
 .hud-chat__form.is-team .hud-chat__channel {
-  border-color: var(--bl-color-friendly);
-  color: var(--bl-color-friendly);
+  box-shadow: inset 0 0 0 1px var(--hud-friend);
+  color: var(--hud-friend);
 }
 .hud-chat__input {
   flex: 1;
@@ -109,10 +112,10 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--bl-color-text);
+  color: var(--hud-text);
   font: inherit;
   letter-spacing: inherit;
-  caret-color: var(--bl-color-accent);
+  caret-color: var(--hud-accent);
   user-select: text;
   -webkit-user-select: text;
 }
@@ -125,7 +128,7 @@
   margin-top: calc(var(--hud-px) * 2);
   padding: 0 calc(var(--hud-px) * 6) 0 calc(var(--hud-px) * 3);
   background: var(--hud-backing);
-  color: var(--hud-dim);
+  color: var(--hud-text-2);
   line-height: 1;
 }
 .hud-chat__hint > span:not(.hud-key) {
@@ -160,26 +163,26 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas: 'who hp spawn' 'foot foot foot';
-  padding: calc(var(--hud-px) * 20) calc(var(--hud-px) * 22) 0 calc(var(--hud-px) * 24);
+  padding: calc(var(--hud-px) * 18) calc(var(--hud-px) * 64) 0;
   border: 0;
-  /* A solid rounded graphite plate (the new tokens); phase 2 redesigns the card itself. */
-  border-radius: calc(var(--hud-px) * 12);
-  box-shadow: var(--bl-shadow-panel);
-  background: rgba(23, 26, 31, 0.94);
+  border-radius: 0;
+  box-shadow: none;
+  /* A dark band, fading out at both ends: never a box. */
+  background: linear-gradient(to right, rgba(8, 9, 10, 0), rgba(8, 9, 10, 0.74) 16%, rgba(8, 9, 10, 0.74) 84%, rgba(8, 9, 10, 0));
   text-shadow: none;
 }
-/* One stroke of the killer's colour along the top edge, from the left (the dialogs' accent). */
+/* A hairline of the killer's colour over the band, from where the name starts. */
 .hud-death__panel::before {
   content: '';
   position: absolute;
   top: 0;
-  left: calc(var(--hud-px) * 16);
-  width: calc(var(--hud-px) * 56);
-  height: var(--hud-line);
-  background: var(--bl-color-hostile);
+  left: calc(var(--hud-px) * 64);
+  width: calc(var(--hud-px) * 40);
+  height: var(--hud-hair);
+  background: var(--hud-foe);
 }
 .hud-death__panel.is-world::before {
-  background: var(--bl-color-text-dim);
+  background: var(--hud-text-3);
 }
 /* No edge stripe: the killer's name carries the red. */
 .hud-death__who {
@@ -190,10 +193,10 @@
 .hud-death__kicker,
 .hud-death__hplabel,
 .hud-death__spawnlabel {
-  font-size: calc(var(--hud-px) * 10.5);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--hud-track-wide);
-  color: var(--hud-dim);
+  color: var(--hud-text-3);
   white-space: nowrap;
 }
 /* On the card's own dark field the large type can be light. */
@@ -203,14 +206,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--bl-font-title);
-  font-size: calc(var(--hud-px) * 32);
+  font-size: calc(var(--hud-px) * 30);
   font-weight: var(--bl-weight-light);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
   line-height: 0.9;
-  color: var(--bl-color-hostile);
+  color: var(--hud-foe);
 }
 .hud-death__panel.is-world .hud-death__name {
-  color: var(--bl-color-text);
+  color: var(--hud-text);
 }
 .hud-death__how {
   display: flex;
@@ -219,18 +222,19 @@
   height: calc(var(--hud-px) * 20);
   margin-top: calc(var(--hud-px) * 12);
   font-size: calc(var(--hud-px) * 12);
-  letter-spacing: var(--hud-track);
+  letter-spacing: 0.16em;
+  color: var(--hud-text-2);
   white-space: nowrap;
 }
 .hud-death__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 18);
+  --hud-glyph-h: calc(var(--hud-px) * 15);
+  color: var(--hud-text-3);
   filter: none;
 }
 .hud-death__head {
   display: none;
-  border-color: var(--bl-color-accent);
   background: none;
-  color: var(--bl-color-accent);
+  color: var(--hud-text);
 }
 .hud-death__head.is-on {
   display: inline-block;
@@ -240,8 +244,9 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  width: calc(var(--hud-px) * 122);
+  width: calc(var(--hud-px) * 116);
   padding-left: calc(var(--hud-px) * 20);
+  border-left: 1px solid var(--hud-rule);
 }
 .hud-death__hp {
   grid-area: hp;
@@ -256,23 +261,22 @@
 .hud-death__spawnnum {
   margin-top: calc(var(--hud-px) * 10);
   font-family: var(--bl-font-title);
-  font-size: calc(var(--hud-px) * 36);
+  font-size: calc(var(--hud-px) * 32);
   font-weight: var(--bl-weight-light);
   letter-spacing: 0.04em;
   line-height: 0.9;
 }
 .hud-death__hpbar,
 .hud-death__spawnbar {
-  width: calc(var(--hud-px) * 96);
+  width: calc(var(--hud-px) * 90);
   margin-top: calc(var(--hud-px) * 12);
   box-shadow: none;
-  background: rgba(255, 255, 255, 0.12);
 }
 .hud-death__hpbar > i {
-  background: var(--bl-color-hostile);
+  background: var(--hud-foe);
 }
 .hud-death__spawnbar > i {
-  background: var(--bl-color-accent);
+  background: var(--hud-text);
 }
 .hud-death__foot {
   grid-area: foot;
@@ -281,11 +285,11 @@
   justify-content: space-between;
   gap: calc(var(--hud-px) * 16);
   /* Out to the panel's edges, under a hairline. */
-  margin: calc(var(--hud-px) * 20) calc(var(--hud-px) * -22) 0 calc(var(--hud-px) * -24);
-  padding: calc(var(--hud-px) * 10) calc(var(--hud-px) * 22) calc(var(--hud-px) * 10) calc(var(--hud-px) * 24);
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  margin-top: calc(var(--hud-px) * 18);
+  padding: calc(var(--hud-px) * 10) 0 calc(var(--hud-px) * 12);
+  border-top: 1px solid var(--hud-rule);
   border-radius: 0;
-  background: rgba(255, 255, 255, 0.025);
+  background: none;
 }
 .hud-death__loadout.is-hidden {
   display: none;
@@ -298,37 +302,40 @@
   padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 8) calc(var(--hud-px) * 3) 0;
   border: 0;
   background: none;
-  color: var(--bl-color-text);
+  color: var(--hud-text-2);
   font: inherit;
-  font-size: calc(var(--hud-px) * 11.5);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.2em;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   cursor: pointer;
   pointer-events: auto;
   transition: color var(--bl-dur-fast) var(--bl-ease);
 }
+.hud-death__loadout .hud-key {
+  color: var(--hud-text);
+}
 .hud-death__loadout:hover,
 .hud-death__loadout:focus-visible {
-  color: var(--bl-color-accent);
+  color: var(--hud-text);
   outline: 0;
 }
 .hud-death__next {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(var(--hud-px) * 10.5);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.16em;
-  color: var(--hud-dim);
+  letter-spacing: 0.18em;
+  color: var(--hud-text-3);
 }
 /* Unlocked while dead: the cue to click back in takes the next-life line's place. */
 .hud-death__resume {
   display: none;
-  font-size: calc(var(--hud-px) * 10.5);
+  font-size: var(--hud-xs);
   font-weight: var(--bl-weight-semibold);
   letter-spacing: var(--hud-track-wide);
-  color: var(--bl-color-accent);
+  color: var(--hud-accent);
 }
 .hud-death__panel.is-unlocked .hud-death__next {
   display: none;
@@ -397,7 +404,7 @@
   height: calc(var(--hud-lens) * 2);
   margin: calc(var(--hud-lens) * -1) 0 0 calc(var(--hud-lens) * -1);
   border-radius: 50%;
-  box-shadow: 0 0 0 calc(3px * var(--hud-k)) rgba(14, 16, 18, 0.92), inset 0 0 0 1px rgba(150, 172, 190, 0.25);
+  box-shadow: 0 0 0 calc(3 * var(--hud-px0)) rgba(14, 16, 18, 0.92), inset 0 0 0 1px rgba(150, 172, 190, 0.25);
 }
 /* The zoom readout, by the ring's lower right. */
 .hud-scope__zoom {
@@ -437,5 +444,5 @@
   fill: #000;
 }
 .hud-scope__pip {
-  fill: var(--bl-color-hostile);
+  fill: var(--hud-foe-hit);
 }

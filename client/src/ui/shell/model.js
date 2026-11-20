@@ -17,6 +17,17 @@ export function panelGround(state) {
   return state === 'preround' || state === 'live' ? 'match' : 'plate';
 }
 
+/**
+ * What an open panel puts between the player and the world (CONTRACT 9.12): the pause menu stands on
+ * the match itself, under its own light veil, with neither the shell's scrim nor the engine's blur;
+ * every other panel has both. @param {string|null|undefined} panel the top panel
+ * @returns {{scrim: boolean, blur: boolean}}
+ */
+export function panelBackdrop(panel) {
+  if (!panel || panel === 'pause') return { scrim: false, blur: false };
+  return { scrim: true, blur: true };
+}
+
 /** The plates the full-screen panels paint (paths under client/public, relative to the app's base). */
 export const PANEL_PLATES = Object.freeze({
   /** Settings, Controls and Profile: the menu art, blurred and darkened into the image itself. */

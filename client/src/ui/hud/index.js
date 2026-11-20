@@ -14,6 +14,7 @@ import { EV } from '../../../../shared/events.js';
 import { PHASE, TEAM, KNIFE_SLOT } from '../../../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
+import { hudSizeScale } from '../../../../shared/hudSize.js';
 import { h, flag, opacityCell } from './util.js';
 import { createScope } from './scope.js';
 import { createDamage } from './damage.js';
@@ -74,6 +75,9 @@ export function createHud() {
   let setFade = null;
   let setTopFade = null;
   let setDead = null;
+  let setBehind = null;
+  /** The player's HUD size (Settings, `hudSize`): multiplies the canvas scale for everything but the aim point. */
+  let size = 1;
   let observer = null;
   let sizeDirty = true;
   let flashUntil = 0;
@@ -88,7 +92,8 @@ export function createHud() {
 
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
-    now: 0, dt: 0, k: 1, dpr: 1, w: 1280, h: 720,
+    /** k: the canvas scale (crosshair, hit marker, damage arcs, scope); u: k times the HUD size (everything else). */
+    now: 0, dt: 0, k: 1, u: 1, dpr: 1, w: 1280, h: 720,
     /** @type {any} */ game: null,
     /** @type {any} */ view: null,
     /** @type {any} */ state: null,
@@ -143,9 +148,20 @@ export function createHud() {
     if (rounded !== S.k || !root.style.getPropertyValue('--hud-k')) {
       S.k = rounded;
       root.style.setProperty('--hud-k', String(rounded));
-      // Thin marks keep an even pixel weight: 2 px up to 1440p, 4 px at 4K.
+      // Thin marks keep an even pixel weight: 2 px up to 1440p, 4 px at 4K; hairlines 1 px, then 2.
       root.style.setProperty('--hud-line', rounded >= 2 ? '4px' : '2px');
+      root.style.setProperty('--hud-hair', rounded >= 2 ? '2px' : '1px');
     }
+    S.u = Math.round(S.k * size * 100) / 100;
+  }
+
+  /** The HUD size from the settings: one write of `--hud-size`; the CSS does the rest, the canvases rebake. */
+  function applySize(value) {
+    const next = hudSizeScale(value);
+    if (next === size && root.style.getPropertyValue('--hud-size')) return;
+    size = next;
+    root.style.setProperty('--hud-size', String(next));
+    sizeDirty = true;
   }
 
   function resetAll() {
@@ -247,11 +263,16 @@ export function createHud() {
       root = h('div', 'hud-root is-hidden');
       hud.root = root;
       hud.fade = h('div', 'hud-fade', root);
+      // The corner shading the clusters stand on (hud.css): static, under everything else.
+      for (const corner of ['tl', 'tr', 'bl', 'br']) h('div', `hud-scrim hud-scrim--${corner}`, hud.fade);
       hud.top = h('div', 'hud-top', hud.fade);
+      h('div', 'hud-scrim hud-scrim--tc', hud.top);
       setHidden = flag(root, 'is-hidden', true);
       setFade = opacityCell(hud.fade, 1);
       setTopFade = opacityCell(hud.top, 1);
       setDead = flag(root, 'is-dead');
+      setBehind = flag(root, 'is-behind');
+      applySize(ctx.settings?.get?.('hudSize'));
       ctx.dom.hud.append(root);
 
       add('scope', createScope);
@@ -317,6 +338,12 @@ export function createHud() {
       });
       hud.on(EV.UI_PANEL_CHANGED, (p) => {
         if (p && p.panel === 'pause') engaged = true;
+        // A panel over the match (the pause, or a page opened from it): the HUD steps back, so the
+        // menu sits on the match itself.
+        setBehind(!!(p && p.panel));
+      });
+      hud.on(EV.SETTINGS_CHANGED, (p) => {
+        if (p && p.key === 'hudSize') applySize(p.value);
       });
 
       try {
@@ -329,6 +356,7 @@ export function createHud() {
     },
     onMatchStart() {
       engaged = false;
+      setBehind(false);
       resetAll();
       sizeDirty = true;
     },

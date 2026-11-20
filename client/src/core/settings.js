@@ -7,6 +7,7 @@ import { sanitizeName } from '../../../shared/protocol.js';
 import { sanitizeLoadout, loadoutsEqual, DEFAULT_LOADOUT } from '../../../shared/loadouts.js';
 import { CROSSHAIR_FIELDS, cleanCrosshairValue } from '../../../shared/crosshair.js';
 import { SCOPE_SURROUND } from '../../../shared/scope.js';
+import { HUD_SIZES, HUD_SIZE_DEFAULT } from '../../../shared/hudSize.js';
 import { cleanBindings, defaultBindings } from './bindings.js';
 
 /** @typedef {import('../../../shared/types.js').Settings} Settings */
@@ -67,6 +68,8 @@ const SCHEMA = {
   leanToggle: bool(false), // peek & fire: hold to lean (default) or press to latch a side
   showFps: bool(false),
   showPing: bool(true),
+  // How large the HUD is drawn: Small, Medium (the default) or Large.
+  hudSize: oneOf(HUD_SIZES, HUD_SIZE_DEFAULT),
   // Tap sprint once and keep sprinting while moving forward (the PC shooter default); false = hold.
   sprintToggle: bool(true),
   // An edge glow on enemy soldiers so they read against busy backgrounds.

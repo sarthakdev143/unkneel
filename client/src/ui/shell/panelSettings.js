@@ -11,6 +11,7 @@ import { SETTING_NOTES } from './copy.js';
 import { CROSSHAIR_KEYS, CROSSHAIR_COLORS, readCrosshair, encodeCrosshair, crosshairColorHex } from '../../../../shared/crosshair.js';
 import { createCrosshairPreview } from './crosshairPreview.js';
 import { applyCrosshairCode, copyCrosshairCode } from './crosshairCode.js';
+import { HUD_SIZES } from '../../../../shared/hudSize.js';
 
 const percent = (n) => `${Math.round(n * 100)}%`;
 const px = (n) => `${n} px`;
@@ -83,6 +84,7 @@ const ROWS = {
     { key: 'enemyColor', label: 'Highlight colour', type: 'choice', options: [{ value: 'red', label: 'Red' }, { value: 'yellow', label: 'Yellow' }, { value: 'magenta', label: 'Magenta' }] },
     { key: 'showFps', label: 'Frame rate counter', type: 'toggle' },
     { key: 'showPing', label: 'Latency read-out', type: 'toggle' },
+    { key: 'hudSize', label: 'HUD size', type: 'choice', options: HUD_SIZES.map((v) => ({ value: v, label: v.charAt(0).toUpperCase() + v.slice(1) })) },
   ],
   audio: [
     { key: 'volMaster', label: 'Master volume', type: 'slider', min: 0, max: 1, step: 0.01, format: percent },
