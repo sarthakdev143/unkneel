@@ -62,9 +62,11 @@ export function createLocalPlayer(g) {
   /**
    * Dev counters next to the predictor's own (`game.netstats`). `hitches` counts frames so long
    * that fixed steps had to be dropped: each one starves the server of cmds and is the usual
-   * cause of a correction that is not a join, a death or a respawn.
+   * cause of a correction that is not a join, a death or a respawn. `corrSizes` counts the
+   * corrections the player can see, by how far they moved the picture: under 1 cm, 10 cm, 50 cm,
+   * 2 m, and the snaps above that.
    */
-  const stats = { maxError: 0, snaps: 0, cmds: 0, dropped: 0, hitches: 0 };
+  const stats = { maxError: 0, snaps: 0, cmds: 0, dropped: 0, hitches: 0, corrSizes: [0, 0, 0, 0, 0] };
 
   /** PRED events on their way to the bus: local shots are clipped on enemies first. */
   function emitLocal(name, payload) {
@@ -157,6 +159,8 @@ export function createLocalPlayer(g) {
         resetRender();
         return;
       }
+      const moved = Math.hypot(c.dx, c.dy, c.dz);
+      stats.corrSizes[moved < 0.01 ? 0 : moved < 0.1 ? 1 : moved < 0.5 ? 2 : moved <= ERROR_SNAP ? 3 : 4] += 1;
       // Keep the picture where it was and let the difference bleed away.
       errX += c.dx;
       errY += c.dy;

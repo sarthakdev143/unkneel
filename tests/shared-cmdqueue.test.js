@@ -51,6 +51,33 @@ test('a late cmd is waited for, then caught up: never an invented step', () => {
   assert.equal(q.dropped, 0);
 });
 
+test('a 250 ms link stall (a Wi-Fi hiccup) is waited out, then caught up within a few ticks', () => {
+  // The hosting laptop's Wi-Fi and the tunnel stall a few times a minute for 150-500 ms (lag pass,
+  // 2026-11-20): every cmd of the stall arrives at once afterwards. Coasting the body meanwhile is a
+  // step the client never predicted (a snap back), and a backlog the credit cannot absorb drains at
+  // 0.05 cmds per tick: seconds of late input after every hiccup.
+  const STALL = 15;
+  const q = createCmdQueue();
+  let seq = 1;
+  simulate(q, 120, () => [cmd(seq++)]);
+  const held = [];
+  const log = simulate(q, 60, (t) => {
+    if (t < STALL) {
+      held.push(cmd(seq++));
+      return [];
+    }
+    if (t === STALL) return [...held.splice(0), cmd(seq++)];
+    return [cmd(seq++)];
+  });
+  assert.equal(log.idle, 0, 'no idle step: the body is not coasted through a stall it will be told about');
+  assert.equal(log.wait, STALL);
+  assert.equal(log.steps + q.cmds.length, seq - 1 - 120, 'every cmd simulated once or still waiting');
+  const drained = simulate(q, 1, () => [cmd(seq++)]);
+  assert.ok(q.cmds.length <= 1, `the backlog is gone a few ticks after the burst (${q.cmds.length} still queued)`);
+  assert.equal(drained.idle, 0);
+  assert.equal(q.dropped, 0);
+});
+
 test('low frame rates (cmds in bursts) never trigger idle steps or drops', () => {
   for (const perFrame of [2, 3, 5]) {
     const q = createCmdQueue();

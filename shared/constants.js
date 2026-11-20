@@ -110,13 +110,19 @@ export const CMD_QUEUE_MAX = 30;
 export const CMD_CATCHUP_PER_TICK = 3;
 /**
  * Ticks the server WAITS for a late cmd (stepping nothing) before it starts
- * coasting the body with server-only idle movement steps.
+ * coasting the body with server-only idle movement steps. 300 ms: the public
+ * link (a laptop on Wi-Fi behind a tunnel) stalls for 150-500 ms a few times a
+ * minute, and a coasted step is one the client never predicted (a snap back).
  */
-export const CMD_STARVE_GRACE_TICKS = 6;
+export const CMD_STARVE_GRACE_TICKS = 18;
 /** Simulation steps a player earns per server tick (5% headroom absorbs clock drift). */
 export const CMD_CREDIT_PER_TICK = 1.05;
-/** Largest burst of banked steps (covers a 130 ms client hitch). */
-export const CMD_CREDIT_MAX = 8;
+/**
+ * Largest burst of banked steps: a little more than the grace, so the cmds of a
+ * stall the server waited out are caught up at once (CMD_CATCHUP_PER_TICK a tick)
+ * instead of draining at the 5% headroom for seconds.
+ */
+export const CMD_CREDIT_MAX = 20;
 export const MAX_CMDS_PER_MESSAGE = 8;
 /** InputCmd.seq is a positive int32. */
 export const MAX_SEQ = 0x7fffffff;
