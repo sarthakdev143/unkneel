@@ -1,79 +1,29 @@
-/* The lobby roster, console premium: a column a team (one list over both columns in FFA and Gun
-   Game), a head plate with the team's colour on its edge, rows as small plates (avatar, name and
-   what the player is, the weapon), dashed slots for the open places. Your own row is ringed in
-   blue. Your row and the host's never cut the callsign: the weapon gives way first. */
+/* The lobby's teams, v3 "gentle": quiet hairline lists, no plates. Two columns in team modes,
+   one list over both columns in Free-For-All and Gun Game. A row is the card initial, the name
+   (with the Supporter mark and the title) and the weapon on one line, what the player is under it;
+   the host's remove (×) shows on a hovered or focused row, always on touch. The palette is the
+   lobby's (lobby.css: --sh-l-*). */
 
-.sh-lobby__roster {
-  grid-area: roster;
-  min-height: 0;
-}
 .sh-roster {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
-  gap: calc(14 * var(--u));
-  max-height: 100%;
-  overflow-y: auto;
-  scrollbar-width: none;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: calc(28 * var(--u));
+  align-items: start;
 }
-.sh-roster::-webkit-scrollbar {
-  display: none;
-}
-.sh-roster.is-one .sh-roster__group {
-  grid-column: 1 / -1;
-}
-.sh-roster.is-one .sh-roster__rows {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: calc(14 * var(--u));
+.sh-roster.is-one {
+  display: block;
 }
 .sh-roster__group {
   min-width: 0;
 }
 
-/* The head: the team's name and count on a plate, its colour on the left edge. */
+/* ------------------------------------------------------------------ head -- */
 .sh-roster__grouphead {
-  position: relative;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: calc(10 * var(--u));
-  height: calc(48 * var(--u));
-  margin-bottom: calc(8 * var(--u));
-  padding: 0 calc(16 * var(--u));
-  overflow: hidden;
-  border-radius: var(--bl-radius-4);
-  background: var(--bl-color-tile);
-}
-.sh-roster__grouphead::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: calc(5 * var(--u));
-  background: var(--bl-color-text-3);
-}
-.sh-roster__group--alpha .sh-roster__grouphead::before {
-  background: var(--bl-color-alpha);
-}
-.sh-roster__group--bravo .sh-roster__grouphead::before {
-  background: var(--bl-color-bravo);
-}
-.sh-roster__team {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-.sh-roster__yours {
-  margin-left: calc(8 * var(--u));
+  height: calc(30 * var(--u));
+  border-bottom: 1px solid var(--sh-l-rule-2);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -81,127 +31,174 @@
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
-  color: var(--bl-color-text-2);
-}
-.sh-roster__join.bl-btn {
-  flex: none;
-  height: calc(30 * var(--u));
-  background: var(--bl-color-tile-3);
-}
-.sh-roster__teamcount {
-  flex: none;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-num);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-title);
-  text-transform: uppercase;
   white-space: nowrap;
-  color: var(--bl-color-text-2);
+  color: var(--sh-l-ink-2);
 }
-
-/* ----------------------------------------------------------------- rows -- */
-.sh-roster__rows {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: calc(6 * var(--u));
+.sh-roster__team {
+  display: flex;
+  align-items: baseline;
+  gap: calc(10 * var(--u));
 }
-/* The weapon has at most a third of the row: a long name gives way there before the callsign. */
-.sh-roster__row {
-  display: grid;
-  grid-template-columns: calc(36 * var(--u)) minmax(0, 1fr) minmax(0, max-content) auto;
-  align-items: center;
-  column-gap: calc(12 * var(--u));
-  height: calc(54 * var(--u));
-  padding: 0 calc(10 * var(--u)) 0 calc(9 * var(--u));
-  border-radius: calc(10 * var(--u));
-  background: var(--bl-color-tile);
+/* Your team in the muted friendly blue, theirs in the muted red (which side is which follows the
+   player, not the team's name). */
+.sh-roster__group.is-mine .sh-roster__team > span {
+  color: var(--sh-l-friend);
 }
-/* Your row and the host's: the name's track is the callsign itself, the weapon gives way. */
-.sh-roster__row--self,
-.sh-roster__row--host {
-  grid-template-columns: calc(36 * var(--u)) max-content minmax(0, 1fr) auto;
+.sh-roster__group.is-theirs .sh-roster__team > span {
+  color: var(--sh-l-foe);
 }
-.sh-roster__row--self {
-  box-shadow: inset 0 0 0 calc(2 * var(--u)) color-mix(in srgb, var(--bl-color-friendly) 55%, transparent);
-}
-.sh-roster__av {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: calc(36 * var(--u));
-  height: calc(36 * var(--u));
-  overflow: hidden;
-  border-radius: calc(8 * var(--u));
-  background: linear-gradient(140deg, #3a4350, #1d2229);
-}
-.sh-roster__initial {
-  position: relative;
+.sh-roster__yours {
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  color: var(--sh-l-ink-3);
+}
+.sh-roster__join {
+  padding: 0 0 1px;
+  border: 0;
+  border-bottom: 1px solid var(--sh-l-rule-2);
+  border-radius: 0;
+  background: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-l-ink-2);
+  cursor: pointer;
+  outline: 0;
+}
+.sh-roster__join:focus,
+.sh-roster__join:hover {
+  color: var(--sh-l-ink);
+  border-bottom-color: var(--sh-l-accent);
+}
+.sh-roster__teamcount {
+  margin-left: auto;
+  color: var(--sh-l-ink-3);
+}
+
+/* ------------------------------------------------------------------ rows -- */
+.sh-roster.is-one .sh-roster__rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: repeat(var(--sh-roster-rows, 6), auto);
+  grid-auto-flow: column;
+  column-gap: calc(28 * var(--u));
+}
+.sh-roster__row {
+  display: grid;
+  grid-template-columns: calc(22 * var(--u)) minmax(0, max-content) minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: calc(10 * var(--u));
+  align-items: baseline;
+  padding: calc(8 * var(--u)) 0 calc(7 * var(--u));
+  border-bottom: 1px solid var(--sh-l-rule);
+}
+/* Your row and the host's: the name's track is the callsign (never cut); the weapon gives way. */
+.sh-roster__row--self,
+.sh-roster__row--host {
+  grid-template-columns: calc(22 * var(--u)) max-content minmax(0, 1fr) auto;
+}
+.sh-roster__av {
+  grid-row: 1 / 3;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  color: var(--sh-l-ink-2);
+  /* The card's own colours, quietened: a mark of who it is, not a tile. */
+  filter: saturate(0.45) brightness(0.8);
 }
 .sh-roster__av--bot {
-  background: var(--bl-color-tile-2);
-  color: var(--bl-color-text-2);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--sh-l-rule);
+  color: var(--sh-l-ink-3);
 }
 .sh-roster__av--bot .sh-icon {
-  width: calc(18 * var(--u));
-  height: calc(18 * var(--u));
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
 }
-.sh-roster__body {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+.sh-roster__initial {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: 0;
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  color: var(--sh-l-ink);
 }
 .sh-roster__name {
   display: flex;
-  align-items: center;
-  gap: calc(6 * var(--u));
+  align-items: baseline;
+  gap: calc(8 * var(--u));
   min-width: 0;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
 }
 .sh-roster__nametext {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-strong);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-l-ink-2);
 }
 .sh-roster__row--self .sh-roster__nametext,
 .sh-roster__row--host .sh-roster__nametext {
   overflow: visible;
   text-overflow: clip;
 }
+.sh-roster__row--self .sh-roster__nametext {
+  color: var(--sh-l-ink);
+}
+.sh-roster__row--bot .sh-roster__nametext {
+  color: var(--sh-l-ink-3);
+}
 .sh-roster__supporter {
-  display: inline-flex;
   flex: none;
-  color: var(--bl-color-accent);
+  align-self: center;
+  color: var(--sh-l-ink-3);
 }
 .sh-roster__supporter .sh-icon {
-  width: calc(13 * var(--u));
-  height: calc(13 * var(--u));
+  display: block;
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
 }
 .sh-roster__title {
-  flex: none;
-  max-width: calc(90 * var(--u));
+  flex: 0 100 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: calc(1 * var(--u)) calc(6 * var(--u));
-  border-radius: var(--bl-radius-1);
-  background: var(--bl-color-tile-2);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-l-ink-3);
+}
+.sh-roster__kit {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
   font-size: var(--bl-size-label);
@@ -209,13 +206,13 @@
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-line);
   text-transform: none;
-  color: var(--bl-color-text-2);
+  color: var(--sh-l-ink-3);
 }
-/* What the player is: quiet, one line, "·" between the parts. */
 .sh-roster__sub {
-  display: flex;
-  min-width: 0;
+  grid-column: 2 / 4;
+  margin-top: calc(3 * var(--u));
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
@@ -224,142 +221,117 @@
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-line);
   text-transform: none;
-  color: var(--bl-color-text-2);
+  color: var(--sh-l-ink-3);
 }
 .sh-roster__sub > * + *::before {
   content: '·';
   margin: 0 calc(5 * var(--u));
-  color: var(--bl-color-text-3);
-}
-.sh-roster__mark {
-  font-weight: var(--bl-weight-item);
-  color: var(--bl-color-accent);
-}
-.sh-roster__mark--you {
-  font-weight: var(--bl-weight-text);
-  color: var(--bl-color-text-2);
-}
-.sh-roster__ready {
-  color: var(--bl-color-text-3);
-}
-.sh-roster__ready.is-ready {
-  color: var(--bl-color-good);
+  color: var(--sh-l-mark);
 }
 .sh-roster__level i {
-  margin-right: 0.25em;
   font-style: normal;
 }
-.sh-ping[data-level='2'] .sh-ping__ms {
-  color: var(--bl-color-warn);
+/* A ping worth a look (90 ms and over) in the accent: the one warning colour. */
+.sh-ping[data-level='2'],
+.sh-ping[data-level='1'] {
+  color: var(--sh-l-accent);
 }
-.sh-ping[data-level='1'] .sh-ping__ms {
-  color: var(--bl-color-danger);
-}
-.sh-roster__kit {
-  min-width: 0;
-  max-width: calc(74 * var(--u));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-  text-align: right;
-  color: var(--bl-color-text-2);
-}
-.sh-roster__kick.bl-btn {
-  width: calc(26 * var(--u));
-  height: calc(26 * var(--u));
-  color: var(--bl-color-text-3);
-}
-.sh-roster__kick.bl-btn:hover,
-.sh-roster__kick.bl-btn:focus-visible {
-  color: var(--bl-color-danger);
-}
+
+/* The host's remove: on a hovered or focused row (always on touch), a quiet × at the row's end.
+   It hides by opacity, so it stays in the keyboard walk. */
+.sh-roster__kick,
 .sh-roster__nokick {
-  width: 0;
+  grid-column: 4;
+  grid-row: 1 / 3;
+  align-self: center;
 }
-/* An open place: a dashed slot, as tall as a row. */
-.sh-roster__invite.bl-slot {
-  display: flex;
-  height: calc(54 * var(--u));
+.sh-roster__kick {
+  display: grid;
+  place-items: center;
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
   padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--sh-l-ink-3);
+  opacity: 0;
   cursor: pointer;
+  outline: 0;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease), color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-roster__kick .sh-icon {
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+}
+.sh-roster__row:hover .sh-roster__kick,
+.sh-roster__kick:focus {
+  opacity: 1;
+}
+.sh-roster__kick:focus,
+.sh-roster__kick:hover {
+  color: var(--sh-l-foe);
+}
+:root[data-input='touch'] .sh-roster__kick {
+  opacity: 1;
 }
 
-/* ------------------------------------------------------- short windows -- */
-@media (max-height: 700px) {
-  .sh-roster__grouphead {
-    height: calc(40 * var(--u));
-    margin-bottom: calc(6 * var(--u));
-  }
-  .sh-roster__team {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-item);
-    font-size: var(--bl-size-item);
-    font-weight: var(--bl-weight-item);
-    letter-spacing: var(--bl-track-item);
-    line-height: var(--bl-leading-line);
-    text-transform: uppercase;
-  }
-  .sh-roster__rows {
-    row-gap: calc(5 * var(--u));
-  }
-  .sh-roster__row,
-  .sh-roster__invite.bl-slot {
-    height: calc(44 * var(--u));
-  }
-  .sh-roster__av {
-    width: calc(30 * var(--u));
-    height: calc(30 * var(--u));
-  }
-  .sh-roster__row {
-    grid-template-columns: calc(30 * var(--u)) minmax(0, 1fr) minmax(0, max-content) auto;
-  }
-  .sh-roster__row--self,
-  .sh-roster__row--host {
-    grid-template-columns: calc(30 * var(--u)) max-content minmax(0, 1fr) auto;
-  }
-  .sh-roster__name {
-    font-family: var(--bl-font-body);
-    font-stretch: var(--bl-width-text);
-    font-size: var(--bl-size-item);
-    font-weight: var(--bl-weight-text);
-    letter-spacing: var(--bl-track-text);
-    text-transform: none;
-  }
-  .sh-roster__sub {
-    font-family: var(--bl-font-body);
-    font-stretch: var(--bl-width-text);
-    font-size: var(--bl-size-label);
-    font-weight: var(--bl-weight-text);
-    letter-spacing: var(--bl-track-text);
-    text-transform: none;
-  }
+/* An open place: "+ Invite a friend" on a dashed hairline; a press copies the room's link. */
+.sh-roster__invite {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: calc(10 * var(--u)) 0;
+  border: 0;
+  border-bottom: 1px dashed var(--sh-l-rule);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-l-ink-3);
+  cursor: pointer;
+  outline: 0;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-roster__invite:focus,
+.sh-roster__invite:hover {
+  color: var(--sh-l-ink);
+  border-bottom-color: var(--sh-l-accent);
 }
 
-/* Phones and narrow windows: one column of teams; the weapon goes, so names keep their width. */
+/* ------------------------------------------------------- narrow windows -- */
+/* Below 1000 px wide: the rows drop the weapon so the names keep their width. */
 @media (max-width: 1000px) {
-  .sh-roster {
-    max-height: none;
-    overflow: visible;
-  }
   .sh-roster__kit {
     display: none;
   }
   .sh-roster__row--self,
   .sh-roster__row--host {
-    grid-template-columns: calc(36 * var(--u)) minmax(max-content, 1fr) 0 auto;
+    grid-template-columns: calc(22 * var(--u)) minmax(max-content, 1fr) 0 auto;
   }
 }
-@media (max-width: 700px) {
+/* Under 560 px wide the teams stack (one column each, and Free-For-All one column too). */
+@media (max-width: 560px) {
   .sh-roster {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: calc(22 * var(--u));
   }
   .sh-roster.is-one .sh-roster__rows {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-flow: row;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-roster__kick,
+  .sh-roster__invite {
+    transition: none;
   }
 }

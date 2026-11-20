@@ -1,5 +1,5 @@
 // Phone and narrow-window layouts of the shell (CONTRACT 9.12): below 1000 px the lobby is one
-// scrolling column with START kept in reach; below 700 px the menu stacks brand, player and list,
+// scrolling column with START on top of its menu; below 700 px the menu stacks brand, player and list,
 // the settings categories become one row of tabs, and key hints (no keyboard on a phone) go.
 // Checked visually at 390x844 and 900x650; these pin the rules so a desktop change cannot drop them.
 
@@ -20,12 +20,15 @@ function media(text, px) {
   throw new Error('unclosed @media block');
 }
 
-test('phone: the lobby is one scrolling column with START sticky at the foot', () => {
+test('phone: the lobby is one scrolling column, the room (START on top of its menu) before the teams and the chat', () => {
   const m = media(css('lobby.css'), 1000);
   assert.match(m, /grid-template-columns:\s*minmax\(0, 1fr\)/);
   assert.match(m, /overflow-y:\s*auto/);
-  assert.match(m, /\.sh-lobby__go\s*\{[^}]*position:\s*sticky[^}]*bottom:\s*0/);
+  // The column and the right side flow in the page: the room first, so START is on the first screen.
+  assert.match(m, /\.sh-lobby__col,\s*\.sh-lobby__side\s*\{[^}]*position:\s*relative/);
   assert.match(m, /\.sh-hints\s*\{[^}]*display:\s*none/);
+  const js = readFileSync(new URL('../client/src/ui/shell/screenLobby.js', import.meta.url), 'utf8');
+  assert.match(js, /\[h\('div\.sh-lobby__backdrop'[^\n]*column, side, foot\]/, 'the column comes before the teams in the document');
 });
 
 test('phone: roster rows drop the loadout column so names keep their width', () => {
@@ -48,11 +51,13 @@ test('phone: roster rows drop the loadout column so names keep their width', () 
   assert.equal(tracks, 4, 'four tracks: avatar, name, weapon, kick');
 });
 
-test('phone: the menu stacks brand, player and list, and drops the key hints', () => {
+test('phone: the menu stacks brand, player and list in one scrolling column, and drops the key hint', () => {
   const m = media(css('menu.css'), 700);
-  assert.match(m, /\.sh-mid\s*\{[^}]*grid-row:\s*2/);
-  assert.match(m, /\.sh-menu__main\s*\{[^}]*grid-row:\s*3/);
-  assert.match(m, /\.sh-hints\s*\{[^}]*display:\s*none/);
+  assert.match(m, /\.sh-menu\s*\{[^}]*flex-direction:\s*column[^}]*overflow-y:\s*auto/);
+  assert.match(m, /\.sh-menu__mark,\s*\.sh-menu__me,\s*\.sh-menu__col,\s*\.sh-menu__daily,\s*\.sh-menu__foot\s*\{[^}]*position:\s*relative/);
+  assert.match(m, /\.sh-menu__hints\s*\{[^}]*display:\s*none/);
+  const js = readFileSync(new URL('../client/src/ui/shell/screenMenu.js', import.meta.url), 'utf8');
+  assert.match(js, /\[backdrop, wordmark\([^)]*\), column, me, daily, foot\]/, 'the list first in the document (Tab starts at PLAY); the phone column puts who you are above it');
 });
 
 test('phone: settings categories become one row of tabs; no Esc key cap on buttons', () => {

@@ -32,16 +32,15 @@ test('dialogs: one scroll rule, a fade only while more is below, no permanent ma
   assert.match(ruleBody(shell, '.sh-modal .sh-dialog'), /min-height:\s*0/);
 });
 
-test('home menu: the next unlock leads the track, the challenges sit on a plate', () => {
+test('home menu: the next unlock under the XP hairline, the challenges a quiet corner whose long names are cut', () => {
   const menu = sheet('client/src/ui/shell/menu.css');
-  // The next unlock is the first stop of the level track, lit in the accent (B6).
-  assert.match(ruleBody(menu, '.sh-stop.is-next .sh-stop__name'), /--bl-color-accent/);
-  const chal = ruleBody(menu, '.sh-menu .sh-side__chal');
-  assert.match(chal, /background:/);
-  assert.equal(/backdrop-filter/.test(chal), false);
-  // The caption is one quiet footer line: a long one is cut, it never moves the layout.
-  assert.match(ruleBody(menu, '.sh-menu__caption'), /white-space:\s*nowrap/);
-  assert.match(ruleBody(menu, '.sh-menu__caption'), /text-overflow:\s*ellipsis/);
+  // v3: the next unlock (B6) is named under the level's hairline, in the stronger ink.
+  assert.match(ruleBody(menu, '.sh-me__nextname'), /--sh-m-ink-2/);
+  const corner = ruleBody(menu, '.sh-menu__daily');
+  assert.equal(/background:|backdrop-filter/.test(corner), false, 'no plate, no glass');
+  // A long challenge name is cut on its one line: it never moves the layout.
+  assert.match(ruleBody(menu, '.sh-daily__name'), /text-overflow:\s*ellipsis/);
+  assert.match(ruleBody(menu, '.sh-daily__row'), /white-space:\s*nowrap/);
 });
 
 // (UX journey B6: the clear x now shows on the hovered or focused row and always on touch;

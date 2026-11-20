@@ -161,28 +161,26 @@ test('B1: toasts sit at the bottom centre, are short, and can be cleared', opts,
 });
 
 // ------------------------------------------------------------------- B2 ---
-test('B2: the pointer moves the one selection, the caption and the focus like the keyboard', opts, async () => {
+test('B2: the pointer moves the one selection and the focus like the keyboard; each line says what it does in its tooltip', opts, async () => {
   await withDom(async ({ dom }) => {
     const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false } });
     const items = all(screen.el, 'sh-mi');
     assert.ok(items.length >= 6);
     const selected = () => items.filter((i) => i.classList.contains('is-sel'));
-    assert.deepEqual(selected().map((i) => i.dataset.caption), [items[0].dataset.caption], 'PLAY starts selected, alone');
-    const caption = all(screen.el, 'sh-menu__caption')[0];
+    assert.deepEqual(selected(), [items[0]], 'PLAY starts selected, alone');
     const priv = items[1];
     priv.fire('pointerenter');
     assert.deepEqual(selected(), [priv], 'one selection after the pointer moved');
-    assert.equal(caption.textContent, priv.dataset.caption);
     assert.equal(dom.document.activeElement, priv, 'Enter now activates what the pointer is on');
     items[0].fire('focus');
     assert.deepEqual(selected(), [items[0]], 'the keyboard moves it back');
-    assert.equal(caption.textContent, items[0].dataset.caption);
+    // v3: the caption line went into the tooltips (the mockup's "caption line in the tooltips").
+    for (const i of items) assert.equal(i.title, i.dataset.caption, `${i.dataset.id} carries its caption as its tooltip`);
     const menu = css('client/src/ui/shell/menu.css');
-    // The white ring is the selection's alone: no hover or focus ring of its own.
+    // The brass tick is the selection's alone: no hover or focus ring of its own.
     assert.equal(/\.sh-mi\b[^{,]*:hover[^{]*\{[^}]*box-shadow:\s*(?!none)/.test(menu), false, 'no hover ring of its own');
     assert.equal(/\.sh-mi\b[^{,]*:focus-visible[^{]*\{[^}]*box-shadow:\s*(?!none)/.test(menu), false, 'no focus ring of its own');
-    assert.match(menu, /\.sh-util\.sh-mi:not\(:disabled\)\.is-sel\s*\{[^}]*box-shadow/);
-    assert.match(css('client/src/ui/styles/components.css'), /\.bl-card\.is-sel::after\s*\{[^}]*box-shadow/, 'a card wears the ring of its selection');
+    assert.match(menu, /\.sh-mi\.is-sel::before,\s*\.sh-mi\.is-sel::after\s*\{[^}]*opacity:\s*1/, 'the selected line shows its tick and wash');
   });
 });
 
@@ -208,23 +206,16 @@ test('B3: with sign-in not configured the menu never mentions the server', opts,
 // ------------------------------------------------------------------- B4 ---
 // B4 once explained the peek & fire access line. Every bit of gameplay is free since 2026-11-20:
 // the line is gone, and the only money on the menu is an optional donation, said plainly.
-test('B4: no access line under the chip; the footer support link says it is optional and gives only a cosmetic badge', opts, async () => {
-  const { SUPPORT_LINK, SUPPORT_NOTE, supportLine } = await import('../client/src/ui/shell/copy.js');
+test('B4: no access line by the name; Home carries no money (the optional support link is in the Profile foot)', opts, async () => {
   const menu = css('client/src/ui/shell/menu.css');
   assert.equal(/\.sh-mid__access\b/.test(menu), false, 'no access line styles');
-  assert.match(rule(menu, '.sh-side__supportnote'), /--bl-color-text-3/, 'the note in the quiet tone');
+  assert.match(css('client/src/ui/shell/panelProfile.js'), /SUPPORT_LINK/, 'the support link lives in the Profile foot');
   await withDom(async ({ dom }) => {
     const { screen } = await menuFixture({ config: { google: 'g', support: 'https://buymeacoffee.com/x', dev: false } });
     assert.equal(all(screen.el, 'sh-mid__access').length, 0);
-    assert.equal(/peek|days|unlock|locked/i.test(dom.textOf(all(screen.el, 'sh-mid')[0])), false, 'nothing about access by the chip');
-    const link = all(screen.el, 'sh-side__support')[0];
-    assert.ok(link && !link.classList.contains('is-hidden'));
-    assert.equal(link.getAttribute('href'), 'https://buymeacoffee.com/x');
-    assert.equal(all(link, 'sh-side__supportlabel')[0].textContent, `${SUPPORT_LINK}:`);
-    assert.equal(all(link, 'sh-side__supportnote')[0].textContent, SUPPORT_NOTE);
-    assert.equal(link.getAttribute('aria-label'), supportLine());
-    const unset = await menuFixture({ config: { google: 'g', support: '', dev: false } });
-    assert.ok(all(unset.screen.el, 'sh-side__support')[0].classList.contains('is-hidden'), 'hidden without a page');
+    assert.equal(/peek|days|unlock|locked/i.test(dom.textOf(all(screen.el, 'sh-menu__me')[0])), false, 'nothing about access by the name');
+    assert.equal(all(screen.el, 'sh-side__support').length, 0, 'no support link on Home');
+    assert.equal(/support|coffee|donat/i.test(dom.textOf(screen.el)), false, 'nothing about money on Home');
   });
 });
 
@@ -322,7 +313,7 @@ test('B8: the home screen has no Esc hint', opts, async () => {
     const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false } });
     const hints = all(screen.el, 'sh-hint').map((n) => dom.textOf(n));
     assert.equal(hints.some((t) => /esc/i.test(t)), false, hints.join(' | '));
-    assert.ok(hints.length >= 2, 'the arrow and Enter hints stay');
+    assert.ok(hints.some((t) => /Enter/.test(t) && /Select/i.test(t)), 'the Enter hint stays (v3 shows only that one)');
   });
 });
 
@@ -528,8 +519,7 @@ test('fix: a hover over a menu item never takes the focus out of a text field', 
     assert.equal(dom.document.activeElement, field);
     items[1].fire('pointerenter');
     assert.equal(dom.document.activeElement, field, 'the typing goes on in the field');
-    assert.equal(items[1].classList.contains('is-sel'), true, 'but the marker and caption follow the pointer');
-    assert.equal(all(screen.el, 'sh-menu__caption')[0].textContent, items[1].dataset.caption);
+    assert.equal(items[1].classList.contains('is-sel'), true, 'but the tick follows the pointer');
     items[0].focus();
     items[2].fire('pointerenter');
     assert.equal(dom.document.activeElement, items[2], 'from a button the focus still follows');
@@ -563,9 +553,10 @@ test('fix: a held unlock reads HELD, not NEW', opts, async () => {
   });
 });
 
-test('fix: at phone width the settings footer stacks and the menu chip lines sit left with the chip', () => {
+test('fix: at phone width the settings footer stacks and the menu\'s name lines sit left with the card', () => {
   const panels = css('client/src/ui/shell/panels.css');
   assert.match(panels, /@media \(max-width: 700px\)[\s\S]*\.sh-settings__reset\s*\{[^}]*flex-direction:\s*column/);
   const menu = css('client/src/ui/shell/menu.css');
-  assert.match(menu, /@media \(max-width: 700px\)[\s\S]*\.sh-mid__foot\s*\{[^}]*align-items:\s*flex-start/);
+  assert.match(menu, /@media \(max-width: 700px\)[\s\S]*\.sh-menu__me\s*\{[^}]*text-align:\s*left/);
+  assert.match(menu, /@media \(max-width: 700px\)[\s\S]*\.sh-mi\.sh-me__card\s*\{[^}]*grid-column:\s*1/);
 });
