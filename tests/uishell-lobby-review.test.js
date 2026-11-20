@@ -489,7 +489,7 @@ test('behind the room flies the room\'s map (its drone flyover over its still), 
       document.createElement = (tag) => {
         const el = make(tag);
         if (tag === 'video') {
-          el.play = () => Promise.resolve();
+          el.play = () => ({ then: (granted) => granted() });
           el.pause = () => {};
           el.load = () => {};
           el.removeAttribute = (name) => {
@@ -511,15 +511,21 @@ test('behind the room flies the room\'s map (its drone flyover over its still), 
       const layers = backdrop.children.map((c) => c.className);
       assert.ok(layers.indexOf('sh-flyover') > layers.findIndex((c) => c.startsWith('sh-art')), 'over the map still');
       assert.ok(layers.indexOf('sh-flyover') < layers.indexOf('sh-lobby__shade'), 'under the shade');
+      // It fades in once it can play through; the layer then says so and the still under it rests.
+      const layer = backdrop.querySelector('.sh-flyover');
+      assert.equal(layer.classList.contains('is-on'), false);
+      playing()[0].fire('canplaythrough');
+      assert.equal(layer.classList.contains('is-on'), true, 'the flyover covers the still');
+      game.room.settings.mapId = 'railyard';
+      events.emit(EV.ROOM_STATE, {});
+      assert.equal(layer.classList.contains('is-on'), false, 'a map change brings the new still back under the old flyover');
+      run();
+      assert.equal(playing().length, 1, 'one flyover at a time');
+      assert.match(playing()[0].src, /art\/flyover\/railyard\.mp4$/);
       game.room.settings.mapId = 'sandhaven';
       events.emit(EV.ROOM_STATE, {});
       run();
-      assert.equal(playing().length, 1, 'one flyover at a time');
-      assert.match(playing()[0].src, /art\/flyover\/sandhaven\.mp4$/);
-      game.room.settings.mapId = 'nowhere';
-      events.emit(EV.ROOM_STATE, {});
-      run();
-      assert.equal(playing().length, 0, 'a map without a flyover keeps its still');
+      assert.equal(playing().length, 0, 'a map without a flyover (Sandhaven) keeps its still');
       game.room.settings.mapId = 'drydock';
       events.emit(EV.ROOM_STATE, {});
       run();

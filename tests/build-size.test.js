@@ -1,7 +1,8 @@
 // The JS and CSS the first screen can reach from the built index.html (the entry, its
 // modulepreloads, and every chunk those files name). Gzip of that set must stay
 // within 10% of the size measured after the load-speed work. The only video the build ships is
-// the map flyovers (client/public/art/flyover), each within FLYOVER_MAX_BYTES. The build runs here, into
+// the map flyovers (client/public/art/flyover), each within FLYOVER_MAX_BYTES, and they load lazily:
+// nothing in index.html or the initial JS and CSS carries or preloads one. The build runs here, into
 // a temp directory, the way server-static and server-seo serve a directory they made
 // themselves: a checkout with no dist/, or a stale one, must not decide the result.
 // Precompress is off for this build. It does not change the JS or CSS bytes, and brotli-11
@@ -158,6 +159,21 @@ test('the build ships only the map flyovers as video, each within its budget', a
     total += size;
   }
   assert.ok(total <= FLYOVER_MAX_BYTES * Object.keys(FLYOVERS).length, `${total} bytes of video in all`);
+});
+
+test('the flyovers load lazily: index.html names no video, the initial JS and CSS carry none', async () => {
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /\.(?:mp4|webm|mov|m4v)\b/i, 'index.html neither preloads nor embeds a video');
+  const files = await initialAssets();
+  for (const file of files) {
+    const text = await readFile(file, 'utf8');
+    assert.doesNotMatch(text, /data:video\//, `${relative(DIST, file)} inlines no video`);
+    assert.doesNotMatch(text, /assets\/[^"'\s]*\.(?:mp4|webm|mov|m4v)/, `${relative(DIST, file)} imports no video as a bundled asset`);
+  }
+  // Public files, fetched by URL only when a loop starts (shell/livingPlate.js).
+  for (const v of (await walk(DIST)).filter((p) => /\.(mp4|webm|mov|m4v)$/i.test(p))) {
+    assert.ok(v.startsWith('art/flyover/'), `${v} is a public flyover, not a bundled asset`);
+  }
 });
 
 /** Inline scripts of a built page, in order. */

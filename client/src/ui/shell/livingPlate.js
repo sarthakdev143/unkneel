@@ -1,23 +1,26 @@
-// Living plates: a screen's still that comes alive. The still shows first (the screen's own
-// background). Once the screen has held it a moment, a seamless video loop loads and fades in
-// over it: a drone flyover of a map, one lap of the menu flight rendered in the engine
-// (tools/flyover). The menu flies a different map each visit; the lobby flies the room's map.
+// Flyovers: a screen's still that comes alive. The still shows first (the screen's own
+// background). Once the screen has held it a moment, a seamless video loop loads and, when it can
+// play through, fades in over it: a drone flyover of a map, one lap of the menu flight rendered in
+// the engine (tools/flyover). The menu flies a different map each visit; the lobby flies the
+// room's map. While a flyover covers the still, the layer carries `is-on` and the screen's CSS
+// stops drawing the still under it.
 //
 // Players who asked for less motion or less data keep the still, as do a refused autoplay and a
-// broken file (neither is retried). A hidden screen or tab holds no video at all, so nothing
-// decodes during a match.
+// broken file (neither is retried). A tab that is hidden pauses the flyover (and starts none); a
+// hidden screen holds no video at all, so nothing decodes during a match.
 
 const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
 
+// Sandhaven and Test Range keep their stills: their menu flights still lift over props and graze
+// walls, so they get a flyover once their shots are clean.
 /** The flyover loop of each map that has one (paths under client/public; tools/flyover renders them). */
 export const FLYOVERS = Object.freeze({
   drydock: 'art/flyover/drydock.mp4',
-  sandhaven: 'art/flyover/sandhaven.mp4',
   railyard: 'art/flyover/railyard.mp4',
 });
 
-/** The maps the menu flies over, one per visit in turn: the maps players can pick. */
-export const MENU_FLYOVER_MAPS = Object.freeze(['drydock', 'sandhaven', 'railyard']);
+/** The maps the menu flies over, one per visit in turn: every map with a flyover. */
+export const MENU_FLYOVER_MAPS = Object.freeze(Object.keys(FLYOVERS));
 
 /** Where the menu remembers the flyover it showed last (the next visit shows the next map). */
 export const MENU_FLYOVER_KEY = 'unkneel.menuFlyover';
@@ -65,7 +68,7 @@ function pageStorage() {
   }
 }
 
-/** How long a dropped loop takes to fade before its element goes (matches .sh-living). */
+/** How long a dropped loop takes to fade before its element goes (matches .sh-living and the CSS that rests the still). */
 const FADE_MS = 900;
 
 /**
@@ -114,13 +117,14 @@ export function createLivingPlate(host, opts = {}) {
     timer = 0;
   }
 
-  /** Fades the current video out, then frees its decoder and removes it. */
+  /** Fades the current video out (the still comes back under it), then frees its decoder and removes it. */
   function drop() {
     cancel();
     const v = video;
     if (!v) return;
     video = null;
     v.classList.remove('is-on');
+    host.classList.remove('is-on');
     try {
       v.pause();
     } catch {
@@ -154,8 +158,17 @@ export function createLivingPlate(host, opts = {}) {
     for (const a of ['muted', 'loop', 'playsinline', 'disablepictureinpicture']) v.setAttribute(a, '');
     v.setAttribute('preload', 'auto');
     v.setAttribute('aria-hidden', 'true');
-    v.addEventListener('playing', () => {
-      if (video === v) v.classList.add('is-on');
+    // It fades in once it can play through (no stall on screen) and its play() was granted.
+    let through = false;
+    let granted = false;
+    const reveal = () => {
+      if (video !== v || !through || !granted) return;
+      v.classList.add('is-on');
+      host.classList.add('is-on');
+    };
+    v.addEventListener('canplaythrough', () => {
+      through = true;
+      reveal();
     });
     v.addEventListener('error', () => {
       dead.add(mine);
@@ -164,14 +177,20 @@ export function createLivingPlate(host, opts = {}) {
     v.src = BASE + mine;
     host.append(v);
     video = v;
+    play(v, () => {
+      granted = true;
+      reveal();
+    });
+  }
+
+  /** play(), and `then` once it is granted; a refusal (a power saver, a strict policy) keeps the still for good. */
+  function play(v, then) {
     const p = v.play();
-    if (p && typeof p.catch === 'function') {
-      p.catch(() => {
-        // Autoplay refused (a power saver, a strict policy): the still stays, for good.
-        refused = true;
-        if (video === v) drop();
-      });
-    }
+    if (!p || typeof p.then !== 'function') return then();
+    p.then(then, () => {
+      refused = true;
+      if (video === v) drop();
+    });
   }
 
   function schedule() {
@@ -179,9 +198,21 @@ export function createLivingPlate(host, opts = {}) {
     timer = setTimeout(start, delay);
   }
 
+  // A hidden tab pauses the flyover where it is (and holds back one not started); back in view it
+  // plays on, without a reload or a second fade.
   function onVisibility() {
-    if (doc.hidden) drop();
-    else schedule();
+    if (doc.hidden) {
+      cancel();
+      try {
+        video?.pause();
+      } catch {
+        /* nothing playing */
+      }
+    } else if (video && showing()) {
+      play(video, () => {});
+    } else {
+      schedule();
+    }
   }
   doc.addEventListener?.('visibilitychange', onVisibility);
 

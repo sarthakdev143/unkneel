@@ -81,9 +81,23 @@
   inset: 0;
   transition: opacity 900ms ease-out;
 }
-/* Over the flyover (a real place, its own air) the painted embers would float in front of it. */
-.sh-menu__backdrop:has(.sh-living.is-on) .sh-embers {
+/* Under a flyover that covers it (livingPlate.js: is-on on the layer) the plate and the embers
+   rest. The embers fade (over a real place, with its own air, painted sparks would float in front
+   of it), both stop animating, and once the flyover's 900 ms fade is over neither is drawn, so a
+   weak GPU composites the video and the shade alone. When the flyover goes they are back at once,
+   under its fade-out (the default rules carry no visibility delay). */
+.sh-menu__backdrop:has(> .sh-flyover.is-on) > .sh-menu__art {
+  visibility: hidden;
+  animation-play-state: paused;
+  transition: opacity 1.2s ease-out, visibility 0s linear 900ms;
+}
+.sh-menu__backdrop:has(> .sh-flyover.is-on) > .sh-embers {
   opacity: 0;
+  visibility: hidden;
+  transition: opacity 900ms ease-out, visibility 0s linear 900ms;
+}
+.sh-menu__backdrop:has(> .sh-flyover.is-on) > .sh-embers i {
+  animation-play-state: paused;
 }
 .sh-embers i {
   position: absolute;

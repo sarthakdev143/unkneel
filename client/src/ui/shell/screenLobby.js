@@ -81,7 +81,8 @@ export function createLobbyScreen(ctx, shell) {
   ]);
   // The room's backdrop: the chosen map's still, drifting slowly under a deep shade.
   const art = createKeyArt({ drift: true });
-  // Over it, that map's drone flyover fades in once the lobby has shown the still a moment (livingPlate.js).
+  // Over it, that map's drone flyover fades in once the lobby has shown the still a moment and
+  // replaces it (livingPlate.js; lobby.css rests the still under it). The map card keeps the still.
   const flyover = h('div.sh-flyover');
   const living = createLivingPlate(flyover);
 

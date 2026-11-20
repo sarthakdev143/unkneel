@@ -418,7 +418,6 @@ export function createMenuScreen(ctx, shell) {
 
   // ------------------------------------------------------------ backdrop ---
   // The plate fades in once it has loaded (the dark ground stands in until then) and drifts.
-  // (livingPlate.js attaches its loop to .sh-menu__art.)
   const art = h('div.sh-menu__art');
   if (typeof Image === 'function') {
     const still = new Image();
@@ -442,7 +441,8 @@ export function createMenuScreen(ctx, shell) {
     }),
   );
   // Over the plate, a drone flyover of a map (a different one each visit) fades in while the menu
-  // shows (livingPlate.js); it does not drift with the plate: the drone moves.
+  // shows (livingPlate.js); it does not drift with the plate (the drone moves), and once it covers
+  // the plate, the plate and the embers rest (menu.css).
   const flyover = h('div.sh-flyover');
   const backdrop = h('div.sh-menu__backdrop', { 'aria-hidden': 'true' }, [art, flyover, embers, h('div.sh-menu__shade')]);
   const living = createLivingPlate(flyover);

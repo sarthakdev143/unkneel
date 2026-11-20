@@ -1,9 +1,9 @@
-// Living plates (client/src/ui/shell/livingPlate.js): a screen's still whose seamless video loop
-// (a drone flyover of a map, rendered by tools/flyover) fades in over it once the screen has been
-// showing a moment. Players who asked for less motion or less data, a refused autoplay and a
-// broken file all keep the still; a hidden screen or tab holds no video at all. The menu flies a
-// different map each visit, the lobby the room's map. The flyovers themselves
-// (client/public/art/flyover) are budgeted here too.
+// Flyovers (client/src/ui/shell/livingPlate.js): a screen's still whose seamless video loop (a
+// drone flyover of a map, rendered by tools/flyover) fades in over it once the screen has been
+// showing a moment and the video can play through. Players who asked for less motion or less
+// data, a refused autoplay and a broken file all keep the still; a hidden tab pauses the video
+// and a hidden screen holds none at all. The menu flies a different map each visit, the lobby the
+// room's map. The flyovers themselves (client/public/art/flyover) are budgeted here too.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -106,10 +106,47 @@ test('living plate: nothing loads until the screen is showing and has held its s
     for (const a of ['muted', 'loop', 'playsinline']) assert.ok(a in v.attributes, `${a} is set`);
     assert.equal(v.attributes['aria-hidden'], 'true');
     assert.deepEqual(v.calls, ['play']);
-    assert.equal(v.classList.contains('is-on'), false, 'it shows only once it really plays');
-    v.fire('playing');
-    assert.equal(v.classList.contains('is-on'), true);
     await tick();
+    assert.equal(v.classList.contains('is-on'), false, 'playing is not enough: it shows once it can play through');
+    assert.equal(e.host.classList.contains('is-on'), false);
+    v.fire('canplaythrough');
+    assert.equal(v.classList.contains('is-on'), true, 'it fades in on canplaythrough');
+    assert.equal(e.host.classList.contains('is-on'), true, 'the layer says a flyover covers the still (the CSS rests the still under it)');
+    v.fire('canplaythrough');
+    assert.equal(v.calls.filter((c) => c === 'play').length, 1, 'a second canplaythrough changes nothing');
+  } finally {
+    e.restore();
+  }
+});
+
+test('living plate: a video that can play through fades in only once its play() is granted', async () => {
+  const e = setup();
+  try {
+    let grant = null;
+    const doc = {
+      ...e.doc,
+      createElement: (tag) => {
+        const el = e.doc.createElement(tag);
+        if (tag === 'video') {
+          el.play = () => {
+            el.calls.push('play');
+            return new Promise((r) => (grant = r));
+          };
+        }
+        return el;
+      },
+    };
+    const lp = createLivingPlate(e.host, { env: OK, doc });
+    lp.set('art/flyover/drydock.mp4');
+    lp.setActive(true);
+    e.run();
+    const v = e.videos[0];
+    v.fire('canplaythrough');
+    await tick();
+    assert.equal(v.classList.contains('is-on'), false, 'not before play() is granted');
+    grant();
+    await tick();
+    assert.equal(v.classList.contains('is-on'), true, 'granted after canplaythrough: it fades in then');
   } finally {
     e.restore();
   }
@@ -133,7 +170,7 @@ test('living plate: reduced motion or Save-Data never creates a video', () => {
   }
 });
 
-test('living plate: leaving the screen frees the video (no decoder held through a match)', () => {
+test('living plate: leaving the screen frees the video (no decoder held through a match)', async () => {
   const e = setup();
   try {
     const lp = createLivingPlate(e.host, { env: OK, doc: e.doc });
@@ -141,9 +178,12 @@ test('living plate: leaving the screen frees the video (no decoder held through 
     lp.setActive(true);
     e.run();
     const v = e.videos[0];
-    v.fire('playing');
+    v.fire('canplaythrough');
+    await tick();
+    assert.equal(e.host.classList.contains('is-on'), true);
     lp.setActive(false);
     assert.equal(v.classList.contains('is-on'), false, 'it fades out at once');
+    assert.equal(e.host.classList.contains('is-on'), false, 'and the still under it comes back');
     assert.ok(v.calls.includes('pause'));
     e.run();
     assert.ok(v.calls.includes('remove:src'), 'its source is dropped');
@@ -225,7 +265,7 @@ test('living plate: a broken file keeps the still', () => {
   }
 });
 
-test('living plate: a hidden tab holds no video; it starts when the tab comes back', () => {
+test('living plate: a tab opened hidden stays on its still; it starts when the tab comes back', () => {
   const e = setup({ hidden: true });
   try {
     const lp = createLivingPlate(e.host, { env: OK, doc: e.doc });
@@ -237,11 +277,66 @@ test('living plate: a hidden tab holds no video; it starts when the tab comes ba
     e.doc.fire('visibilitychange');
     e.run();
     assert.equal(e.videos.length, 1);
-    e.videos[0].fire('playing');
+    lp.dispose();
+    assert.equal((e.doc.listeners.visibilitychange || []).length, 0, 'dispose drops the listener');
+  } finally {
+    e.restore();
+  }
+});
+
+test('living plate: a tab hidden while the delay runs loads nothing until it comes back', () => {
+  const e = setup();
+  try {
+    const lp = createLivingPlate(e.host, { env: OK, doc: e.doc });
+    lp.set('art/flyover/drydock.mp4');
+    lp.setActive(true);
     e.doc.hidden = true;
     e.doc.fire('visibilitychange');
     e.run();
-    assert.equal(e.inHost().length, 0, 'hidden again: freed');
+    assert.equal(e.videos.length, 0);
+    e.doc.hidden = false;
+    e.doc.fire('visibilitychange');
+    e.run();
+    assert.equal(e.videos.length, 1);
+    lp.dispose();
+  } finally {
+    e.restore();
+  }
+});
+
+test('living plate: hiding the tab pauses the flyover; showing it again plays on (no reload, no second fade)', async () => {
+  const e = setup();
+  try {
+    const lp = createLivingPlate(e.host, { env: OK, doc: e.doc });
+    lp.set('art/flyover/drydock.mp4');
+    lp.setActive(true);
+    e.run();
+    const v = e.videos[0];
+    v.fire('canplaythrough');
+    await tick();
+    assert.equal(v.classList.contains('is-on'), true);
+    e.doc.hidden = true;
+    e.doc.fire('visibilitychange');
+    e.run();
+    assert.deepEqual(v.calls, ['play', 'pause'], 'paused, its source kept');
+    assert.ok(e.inHost().includes(v), 'the element stays');
+    e.doc.hidden = false;
+    e.doc.fire('visibilitychange');
+    e.run();
+    await tick();
+    assert.deepEqual(v.calls, ['play', 'pause', 'play'], 'plays on');
+    assert.equal(e.videos.length, 1, 'the same video');
+    assert.equal(v.classList.contains('is-on'), true);
+    // Hidden, then the screen left (a match started meanwhile): the paused video is freed.
+    e.doc.hidden = true;
+    e.doc.fire('visibilitychange');
+    lp.setActive(false);
+    e.run();
+    assert.equal(e.inHost().length, 0);
+    e.doc.hidden = false;
+    e.doc.fire('visibilitychange');
+    e.run();
+    assert.equal(e.videos.length, 1, 'nothing comes back for a screen that is not showing');
     lp.dispose();
     assert.equal((e.doc.listeners.visibilitychange || []).length, 0, 'dispose drops the listener');
   } finally {
@@ -254,9 +349,9 @@ test('living plate: the next map replaces the flyover; none leaves the still', (
   try {
     const lp = createLivingPlate(e.host, { env: OK, doc: e.doc });
     lp.setActive(true);
-    lp.set('art/flyover/sandhaven.mp4');
+    lp.set('art/flyover/drydock.mp4');
     e.run();
-    assert.match(e.videos[0].src, /sandhaven\.mp4$/);
+    assert.match(e.videos[0].src, /drydock\.mp4$/);
     lp.set('art/flyover/railyard.mp4');
     e.run();
     assert.equal(e.inHost().length, 1);
@@ -269,11 +364,16 @@ test('living plate: the next map replaces the flyover; none leaves the still', (
   }
 });
 
-test('flyover: every map players can pick has one, each a small H.264 MP4 under its budget', () => {
+test('flyover: Drydock and Railyard have one, each a small H.264 MP4 under its budget; the other maps keep their still', () => {
+  // Sandhaven's and Test Range's menu flights still lift over props and graze walls (netplay-camera
+  // prints their lifts): tools/flyover renders them once their shots are clean.
+  assert.deepEqual(Object.keys(FLYOVERS), ['drydock', 'railyard']);
+  assert.equal(flyoverFor('sandhaven'), null);
+  assert.equal(flyoverFor('testrange'), null);
   const selectable = MAP_IDS.filter((id) => !getMapMeta(id).devOnly);
-  for (const id of selectable) assert.ok(flyoverFor(id), `${id} has a flyover`);
   for (const [id, loop] of Object.entries(FLYOVERS)) {
-    assert.ok(MAP_IDS.includes(id), `${id} is a map`);
+    assert.ok(selectable.includes(id), `${id} is a map players can pick`);
+    assert.ok(existsSync(new URL(`../client/public/${loop}`, import.meta.url)), `${loop} is there (no request for a missing file)`);
     assert.equal(loop, `art/flyover/${id}.mp4`);
     const file = new URL(`../client/public/${loop}`, import.meta.url);
     const size = statSync(file).size;
@@ -303,8 +403,8 @@ function memoryStorage(init = {}) {
   return { data, getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = String(v)) };
 }
 
-test('flyover: the menu flies a different map each visit, in turn, over the maps players can pick', () => {
-  assert.deepEqual([...MENU_FLYOVER_MAPS], MAP_IDS.filter((id) => !getMapMeta(id).devOnly));
+test('flyover: the menu flies a different map each visit, in turn, over the maps that have one', () => {
+  assert.deepEqual([...MENU_FLYOVER_MAPS], Object.keys(FLYOVERS));
   const store = memoryStorage();
   const seen = [];
   for (let i = 0; i < MENU_FLYOVER_MAPS.length * 2; i++) seen.push(menuFlyover(store));
@@ -328,4 +428,38 @@ test('living plate: the menu and the lobby fly over a map; victory and defeat ke
   const css = src('shell.css') + src('menu.css') + src('lobby.css') + src('postmatch.css');
   assert.doesNotMatch(css, /\.sh-living[^{]*\{[^}]*(filter|backdrop-filter)\s*:/, 'no per-frame filter on the video');
   assert.doesNotMatch(css, /\.sh-flyover[^{]*\{[^}]*(animation|filter)\s*:/, 'the flyover does not drift (the drone moves) and is never filtered');
+});
+
+/** The declarations of every rule whose selector names all of `parts` (a flat sheet: no nesting). */
+function rulesFor(css, parts) {
+  const out = [];
+  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const sel = m[1].trim();
+    if (parts.every((p) => sel.includes(p))) out.push(m[2]);
+  }
+  return out.join(';');
+}
+
+test('flyover: once a flyover covers it, the still under it stops drifting and is not drawn (no hidden layers to composite)', () => {
+  const src = (p) => readFileSync(new URL(`../client/src/ui/shell/${p}`, import.meta.url), 'utf8');
+  const css = src('shell.css') + src('menu.css') + src('lobby.css');
+  const on = '.sh-flyover.is-on';
+  for (const [what, parts] of [
+    ['menu plate', ['.sh-menu__backdrop', on, '.sh-menu__art']],
+    ['menu embers', ['.sh-menu__backdrop', on, '.sh-embers']],
+    ['lobby still', ['.sh-lobby__backdrop', on, '.sh-art']],
+  ]) {
+    const body = rulesFor(css, parts);
+    assert.match(body, /visibility\s*:\s*hidden/, `${what}: not drawn under the flyover`);
+    // Hidden only after the flyover's 900 ms fade, so the fade runs from the still, not the ground;
+    // shown again at once (the default rule has no visibility delay) under a fading-out flyover.
+    assert.match(body, /transition\s*:[^;]*visibility\s+0s\s+(linear\s+)?(900ms|0?\.9s|1s|1000ms)/, `${what}: hides after the fade`);
+  }
+  for (const [what, parts] of [
+    ['menu plate', ['.sh-menu__backdrop', on, '.sh-menu__art']],
+    ['menu embers', ['.sh-menu__backdrop', on, '.sh-embers i']],
+    ['lobby still', ['.sh-lobby__backdrop', on, '.sh-art__img']],
+  ]) {
+    assert.match(rulesFor(css, parts), /animation-play-state\s*:\s*paused/, `${what}: its animation rests`);
+  }
 });

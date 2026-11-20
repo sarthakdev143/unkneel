@@ -5137,19 +5137,28 @@ challenge rows.
 
 Flyovers (`shell/livingPlate.js`): behind the menu and the lobby, a drone flyover of a map plays as
 a seamless video loop over the screen's still: one lap of the map's menu flight (7.6) rendered in
-the engine by `tools/flyover` (`FLYOVERS`: `client/public/art/flyover/<mapId>.mp4` for every map
-players can pick; H.264, faststart, 1600 x 900, 30 fps, at most `FLYOVER_MAX_BYTES` 8 MiB each). The
-menu flies a different map each visit (`menuFlyover`: the next of `MENU_FLYOVER_MAPS` after the one
-in `localStorage` `unkneel.menuFlyover`; the first when storage is blocked) over its own plate; the
-lobby flies the room's map (`flyoverFor(mapId)`) over that map's key art and switches when the map
-changes (a map without a flyover keeps its still). The still shows first. The loop loads
-`LOOP_DELAY_MS` (1200 ms) after its screen shows (or the map changed), plays muted, inline and looped
-in its own layer over the still and under the shade (`.sh-flyover`, which does not drift: the drone
-moves; `.sh-living`, `object-fit: cover`; no filter on either), and fades in on its first `playing`.
-No loop with `prefers-reduced-motion`, Save-Data or a 2G connection. A refused autoplay or a load
-error keeps the still and is not retried. Leaving the screen or hiding the tab pauses the video and
-frees it (its source dropped, `load()` called, the element removed), so nothing decodes during a
-match. The menu's CSS embers fade out while its flyover plays. Victory and defeat keep their stills.
+the engine by `tools/flyover` (`FLYOVERS`: `client/public/art/flyover/<mapId>.mp4`, Drydock and
+Railyard; H.264, faststart, 1600 x 900, 30 fps, at most `FLYOVER_MAX_BYTES` 8 MiB each; Sandhaven and
+Test Range keep their stills until their flights are clean). The files are public assets fetched
+only when a loop starts: none is imported, preloaded or named by index.html (tests/build-size). The
+menu flies a different map each visit (`menuFlyover`: the next of `MENU_FLYOVER_MAPS`, the maps with
+a flyover, after the one in `localStorage` `unkneel.menuFlyover`; the first when storage is
+blocked) in its full-bleed backdrop (`.sh-menu__backdrop`: the plate, the flyover, the embers, the
+shade). The lobby flies the room's map (`flyoverFor(mapId)`) over that map's key art
+(`createKeyArt`, under the shade) and switches when the host changes the map; a map without a
+flyover keeps its still, and the map card keeps the still as its thumbnail. The still shows first.
+The loop loads `LOOP_DELAY_MS` (1200 ms) after its screen shows (or the map changed), plays muted,
+inline and looped in its own layer over the still and under the shade (`.sh-flyover`, which does
+not drift: the drone moves; `.sh-living`, `object-fit: cover`; no filter on either), and fades in
+(900 ms) once it can play through (`canplaythrough`) and its `play()` was granted. The layer then
+carries `is-on`, and the still under it (the menu plate and its embers, the lobby's key art) stops
+animating and, once the fade is over, is not drawn (`visibility: hidden`); it is back at once when
+the flyover goes. No loop with `prefers-reduced-motion`, Save-Data or a 2G connection, and none
+starts in a hidden tab. A refused autoplay or a load error keeps the still and is not retried.
+Hiding the tab pauses the video where it is; showing it again plays on. Leaving the screen frees it
+(its source dropped, `load()` called, the element removed), so nothing decodes during a match. Both
+screens are opaque (`shared/screens.js`, 9.4 `setWorldVisible`): the engine draws no world under a
+flyover. Loading and victory / defeat keep their stills.
 
 Panels (modal, over the current screen; open one at a time): `loadout` (loadout slot tabs SLOT 1-3 from `slotStates`: slot 2 at level 5, slot 3 at 15, "Sign in to keep" for a guest who reached it when Google sign-in is configured, and "Progress is kept on this browser" when `config.google === ''` (a locked slot then reads "Unlocks at level N"); picking an open slot applies `profile.loadouts[slot]` through `UI_SET_LOADOUT`, and an account's changes are saved to the selected slot with `UI_SAVE_LOADOUT`, one save per burst (`slotSaver`, 1200 ms trailing, flushed on a slot switch and when the panel closes: the server allows 6 account writes per 3 s; a change back to the saved copy drops the pending save). Which slot is selected is the shell's `createSlotModel` (one per page): an account's first `PROFILE` on the page (once: a rename does not re-sync; signing out reloads) selects the slot whose saved loadout is the one in use; if none is, `profile.loadouts[0]` is put in use (`UI_SET_LOADOUT`: the server wins over this browser); an empty slot takes the kit in use; nothing is saved into a slot before it is selected this way, so a second device never overwrites slot 1 with its local kit; the camo row in `UNLOCKS` order, each swatch a small picture of that camo's own pattern in its own palette (`camoSwatch.js`: an SVG in the swatch's `--sh-swatch-pattern` layer over its mean colour; the unlock tiles' camo pictures use it too; stock keeps its plain swatch; a locked or held one keeps its dimming and lock badge): owned → `UI_EQUIP {kind: 'camo'}`, locked "Level N" ("Unlocks at level N" when sign-in is unset), guest-held "Sign in to keep" ("Progress is kept on this browser" when sign-in is unset, and the lock mark is not shown); weapon lists with stat
 bars from `WeaponDef.ui` (a delta against the equipped weapon is labelled "vs equipped" and is shown only while the preview is a different item), presets, tactical choice, live 3D preview on the panel's own transparent stage

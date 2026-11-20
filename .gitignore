@@ -8,7 +8,5 @@ dist/
 data/
 .env
 
-# Living plate renders (frames and previews)
-tools/living-plates/out/
 # Flyover renders (frames, pilots and scratch)
 tools/flyover/out/
