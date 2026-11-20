@@ -24,14 +24,14 @@ export const XP = Object.freeze({ KILL: 100, ASSIST: 40, WIN: 500, COMPLETE: 250
 export const COUNTED_MATCH_MIN_MS = 120000;
 /**
  * A match whose only human is this player (bots only) pays this share of
- * every XP line, and never counts for first-of-day, the streak bonus,
- * challenges, the guest's lean matches or referrals (ruling A1).
+ * every XP line, and never counts for first-of-day, the streak bonus or
+ * challenges (ruling A1).
  */
 export const BOTS_ONLY_XP_FACTOR = 0.25;
 /**
  * A player's first counted matches count in full even with bots only (ruling A4, widened: a new
  * player's first Quick Play, which bots fill, must fill the XP bar and pop a level): full XP,
- * first-of-day, the streak bonus, challenges and the guest's lean matches. Never referrals.
+ * first-of-day, the streak bonus and challenges.
  */
 export const BOTS_ONLY_EXEMPT_MATCHES = 3;
 
@@ -176,7 +176,7 @@ export function scoreMatch({ row, tally, wallMs, challenges }) {
   const botsOnly = !!tally.botsOnly;
   // Ruling A4: the first counted matches pay in full, bots only or not.
   const exempt = tally.counted && (row.matches || 0) < BOTS_ONLY_EXEMPT_MATCHES;
-  // Ruling A4 (widened): those matches lift every bots-only exclusion (referrals excepted, elsewhere).
+  // Ruling A4 (widened): those matches lift every bots-only exclusion.
   const excluded = botsOnly && !exempt;
   const xpFactor = excluded ? BOTS_ONLY_XP_FACTOR : 1;
   const scale = (xp) => (xpFactor === 1 ? xp : Math.round(xp * xpFactor));

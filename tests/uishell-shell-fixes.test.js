@@ -32,11 +32,8 @@ test('dialogs: one scroll rule, a fade only while more is below, no permanent ma
   assert.match(ruleBody(shell, '.sh-modal .sh-dialog'), /min-height:\s*0/);
 });
 
-test('home menu: the peek line is muted (B4), the next unlock leads the track, the challenges sit on a plate', () => {
+test('home menu: the next unlock leads the track, the challenges sit on a plate', () => {
   const menu = sheet('client/src/ui/shell/menu.css');
-  const good = ruleBody(menu, ".sh-mid__access[data-tone='good']");
-  assert.equal(/--bl-color-accent|--bl-color-good/.test(good), false, 'muted, not the accent or green');
-  assert.match(ruleBody(menu, '.sh-mid__access'), /--bl-color-text-dim/);
   // The next unlock is the first stop of the level track, lit in the accent (B6).
   assert.match(ruleBody(menu, '.sh-stop.is-next .sh-stop__name'), /--bl-color-accent/);
   const chal = ruleBody(menu, '.sh-menu .sh-side__chal');
@@ -179,18 +176,14 @@ test('callsign: an empty field becomes Operator-NNNN; a typed invalid name is th
   assert.equal(callsignEditInvalid('a'), true, 'typed, too short: validate on edit or submit');
 });
 
-test('unlockNote and leanUnlockLine: no sign-in copy when Google is not configured', async () => {
+test('unlockNote: no sign-in copy when Google is not configured', async () => {
   const { unlockNote } = await import('../client/src/ui/shell/model.js');
-  const { leanUnlockLine } = await import('../client/src/ui/hud/hints.js');
   assert.equal(unlockNote('held', 5), 'Sign in to keep');
   assert.equal(unlockNote('held', 5, { google: 'g' }), 'Sign in to keep');
   assert.equal(unlockNote('locked', 12, { google: 'g' }), 'Level 12');
   assert.equal(unlockNote('held', 5, { google: '' }), 'Progress is kept on this browser');
   assert.equal(unlockNote('locked', 12, { google: '' }), 'Unlocks at level 12');
   assert.equal(unlockNote('equipped', 1, { google: '' }), 'Equipped');
-  assert.equal(leanUnlockLine({ kind: 'guest' }), 'Sign in with Google for 30 days free');
-  assert.equal(leanUnlockLine({ kind: 'guest' }, { google: '' }), 'Progress is kept on this browser');
-  assert.equal(leanUnlockLine({ kind: 'account' }, { google: '' }), 'Unlock it from the pause menu: invite friends, watch ads or support the game');
 });
 
 test('stat deltas: labelled vs equipped, and blank when the preview is the equipped item', async () => {

@@ -99,7 +99,7 @@
 }
 
 /* -------------------------------------------------------------- dialog -- */
-/* A small dialog (pause, join, sign-in, unlock, confirms): centred, a solid dark field with a
+/* A small dialog (pause, join, sign-in, confirms): centred, a solid dark field with a
    hairline edge, the kicker over a thin large title. No glass and no rounded corners. */
 .sh-modal .sh-dialog {
   position: relative;

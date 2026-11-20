@@ -1,6 +1,6 @@
 // The account mirror in netplay (client/src/game/account.js, CONTRACT 9.3):
 // profile / progress / challenge messages -> getters and bus events, the
-// sign-in / dev-login / ads calls (same-origin fetch) and the socket intents.
+// sign-in / dev-login calls (same-origin fetch) and the socket intents.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAccount, REQUEST_TIMEOUT_MS } from '../client/src/game/account.js';
@@ -9,7 +9,7 @@ import { createEventBus, EV } from '../shared/events.js';
 import { S2C, C2S, decode, encode, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 
-const CONFIG = Object.freeze({ google: 'client.apps.googleusercontent.com', dev: true, support: '', ads: true, adsNeeded: 5, referralBlock: 3 });
+const CONFIG = Object.freeze({ google: 'client.apps.googleusercontent.com', dev: true, support: '' });
 const LOADOUT = Object.freeze({ primary: 'kr7', secondary: 'p9', tactical: 'flash' });
 
 const guestProfile = (extra = {}) => ({ kind: 'guest', name: 'Vik', xp: 900, level: 2, into: 100, need: 920, heldXp: 0, ...extra });
@@ -19,7 +19,7 @@ const accountProfile = (extra = {}) => ({ ...guestProfile(), kind: 'account', ..
 function setup({ state = 'menu', config = CONFIG, params = {}, guest = 'g.tok', offline = false } = {}) {
   const events = createEventBus();
   const log = [];
-  for (const name of [EV.PROFILE, EV.MATCH_PROGRESS, EV.CHALLENGE_TICK, EV.ACCOUNT_STATUS, EV.AD_STATE, EV.NET_ERROR]) {
+  for (const name of [EV.PROFILE, EV.MATCH_PROGRESS, EV.CHALLENGE_TICK, EV.ACCOUNT_STATUS, EV.NET_ERROR]) {
     events.on(name, (p) => log.push([name, JSON.parse(JSON.stringify(p))]));
   }
   const t = { now: 1000, list: [], next: 1 };
@@ -199,46 +199,14 @@ test('account: devlogin posts once after the first open, never when config.dev i
   assert.equal(c.calls.length, 0, 'no ?devlogin');
 });
 
-test('account: UI_WATCH_AD goes starting → watching (endsAt = now + minMs) → claiming → idle; a 404 says ad unlocks are coming soon', async () => {
+test('account: no rewarded ads (every bit of the game is free): no ad state, and nothing is ever posted to /api/ads', async () => {
   const a = setup();
   a.open();
   a.account.handleMessage({ t: S2C.PROFILE, profile: accountProfile() });
-  a.replies.push({ status: 200, body: { sessionId: 's1', minMs: 15000 } });
-  a.events.emit(EV.UI_WATCH_AD, {});
-  assert.equal(a.account.getAdState().phase, 'starting');
-  a.events.emit(EV.UI_WATCH_AD, {}); // a second press while busy does nothing
   await flush();
-  assert.equal(a.calls.length, 1);
-  assert.equal(a.calls[0].url, '/api/ads/start');
-  assert.deepEqual(a.account.getAdState(), { phase: 'watching', endsAt: 1000 + 15000, error: '' });
-  const watched = accountProfile({ access: { lean: true, ads: { watched: 1, needed: 5 } } });
-  a.replies.push({ status: 200, body: { profile: watched } });
-  a.advance(15000);
-  assert.equal(a.account.getAdState().phase, 'claiming');
-  await flush();
-  assert.deepEqual(a.calls[1], { url: '/api/ads/complete', method: 'POST', type: 'application/json', credentials: 'same-origin', body: { sessionId: 's1' } });
-  assert.deepEqual(a.account.getAdState(), { phase: 'idle', endsAt: 0, error: '' });
-  assert.equal(a.account.getProfile(), watched);
-  assert.deepEqual(a.of(EV.AD_STATE).map((p) => p.phase), ['starting', 'watching', 'claiming', 'idle']);
-  // 409: early, waits and retries once.
-  a.replies.push({ status: 200, body: { sessionId: 's2', minMs: 1000 } }, { status: 409, body: { error: 'early' } }, { status: 200, body: { profile: watched } });
-  a.events.emit(EV.UI_WATCH_AD, {});
-  await flush();
-  a.advance(1000);
-  await flush();
-  a.advance(1500);
-  await flush();
-  assert.deepEqual(a.calls.slice(2).map((c) => c.url), ['/api/ads/start', '/api/ads/complete', '/api/ads/complete']);
-  assert.equal(a.account.getAdState().phase, 'idle');
-  // 404 and 401.
-  a.replies.push({ status: 404, body: { error: 'not found' } });
-  a.events.emit(EV.UI_WATCH_AD, {});
-  await flush();
-  assert.deepEqual(a.account.getAdState(), { phase: 'idle', endsAt: 0, error: 'Ad unlocks are coming soon.' });
-  a.replies.push({ status: 401, body: { error: 'signin' } });
-  a.events.emit(EV.UI_WATCH_AD, {});
-  await flush();
-  assert.equal(a.account.getAdState().error, 'Sign in first.');
+  assert.equal('getAdState' in a.account, false);
+  for (const name of ['AD_STATE', 'UI_WATCH_AD']) assert.equal(name in EV, false, name);
+  assert.equal(a.calls.some((c) => c.url.startsWith('/api/ads')), false);
 });
 
 test('account: UI_EQUIP / UI_SAVE_LOADOUT / UI_SET_READY / UI_PLAY_AGAIN send equip / saveLoadout / setReady / playAgain (playAgain with the saved loadout)', () => {

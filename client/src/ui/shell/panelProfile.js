@@ -1,8 +1,8 @@
-// Profile (CONTRACT 9.12): the player card, then four tabs. Career (stats and
+// Profile (CONTRACT 9.12): the player card, then three tabs. Career (stats and
 // this week's challenges), Unlocks (every unlock by kind; an owned one is
-// equipped with a click), Peek & fire (the status and every way to unlock
-// it) and Invite (the referral link, copy / WhatsApp / X, friends on their
-// way). Accounts can sign out.
+// equipped with a click) and Invite (a link to share the game, copy /
+// WhatsApp / X; it earns nothing). The foot has the optional support link.
+// Accounts can sign out.
 
 import './profile.css';
 import { EV } from '../../../../shared/events.js';
@@ -12,8 +12,7 @@ import { button, tabs } from './controls.js';
 import { dialog, kicker, hint } from './frame.js';
 import { careerRows, unlockState, inviteView, inviteTarget, shareLinks } from './model.js';
 import { playerCard, challengeCard, unlockTile } from './progressKit.js';
-import { createAccessRoutes } from './accessRoutes.js';
-import { mountGoogleButton } from './googleButton.js';
+import { SUPPORT_LINK, SUPPORT_NOTE, supportLine } from './copy.js';
 
 const KINDS = [
   ['camo', 'Camos'],
@@ -25,10 +24,11 @@ const KINDS = [
 const TABS = [
   { id: 'career', label: 'Career' },
   { id: 'unlocks', label: 'Unlocks' },
-  { id: 'access', label: 'Peek & fire' },
   { id: 'invite', label: 'Invite' },
 ];
 const EQUIPPABLE = new Set(['camo', 'card', 'title']);
+/** Under the invite link: what it is for, and how to play in one match. */
+const INVITE_HOW = 'Send this link to a friend. To play in the same match, open a private room and copy its invite link in the lobby.';
 
 export function createProfilePanel(ctx, shell) {
   const emit = (name, payload) => ctx.events.emit(name, payload);
@@ -60,10 +60,6 @@ export function createProfilePanel(ctx, shell) {
   const unlockNote = h('p.sh-prof__note');
   const unlocks = h('div.sh-prof__page', { data: { page: 'unlocks' } }, [unlockNote, ...unlockGroups]);
 
-  // ---------------------------------------------------------- peek & fire ---
-  const routes = createAccessRoutes(ctx, shell);
-  const access = h('div.sh-prof__page', { data: { page: 'access' } }, [routes.el]);
-
   // --------------------------------------------------------------- invite ---
   const linkField = h('input.bl-input.sh-prof__link', { type: 'text', readOnly: true, 'aria-label': 'Your invite link' });
   const copyLabel = h('span', { text: 'Copy' });
@@ -71,21 +67,20 @@ export function createProfilePanel(ctx, shell) {
   const copyBtn = h('button.bl-btn.bl-btn--primary', { type: 'button', data: { sound: 'confirm' }, onclick: () => copyLink() }, [icon('copy'), copyLabel]);
   const whatsapp = h('a.bl-btn.sh-prof__share', { target: '_blank', rel: 'noopener noreferrer' }, [icon('share'), h('span', { text: 'WhatsApp' })]);
   const xLink = h('a.bl-btn.sh-prof__share', { target: '_blank', rel: 'noopener noreferrer' }, [icon('share'), h('span', { text: 'X' })]);
-  const pending = h('ul.sh-prof__pending');
-  const inviteHow = h('p.sh-prof__note');
   const inviteBody = h('div.sh-prof__invitebody', null, [
     h('div.sh-prof__linkrow', null, [linkField, copyBtn]),
     h('div.sh-prof__sharerow', null, [whatsapp, xLink]),
-    inviteHow,
-    h('div.sh-prof__pendingbox', null, [kicker('Friends on their way'), pending]),
+    h('p.sh-prof__note', { text: INVITE_HOW }),
   ]);
-  const inviteGoogle = h('div.sh-prof__google');
-  const inviteLead = h('p.sh-prof__lead', { text: 'Sign in to get your invite link' });
-  const inviteGuestNote = h('p.sh-prof__note', { text: 'Every friend who signs in and plays with you counts toward 30 more days of peek & fire.' });
-  const inviteGuest = h('div.sh-prof__inviteguest', null, [inviteLead, inviteGuestNote, inviteGoogle]);
-  const invite = h('div.sh-prof__page', { data: { page: 'invite' } }, [inviteBody, inviteGuest]);
-  let unmountGoogle = null;
-  let googleFor = null;
+  const invite = h('div.sh-prof__page', { data: { page: 'invite' } }, [inviteBody]);
+
+  // ------------------------------------------------------------- support ---
+  // An optional donation, said plainly; hidden while the server has no support page.
+  const supportLink = h('a.sh-prof__support', { target: '_blank', rel: 'noopener noreferrer', title: supportLine(), 'aria-label': supportLine() }, [
+    icon('coffee', 'sh-prof__supporticon'),
+    h('span.sh-prof__supportlabel', { text: `${SUPPORT_LINK}:` }),
+    h('span.sh-prof__supportnote', { text: SUPPORT_NOTE }),
+  ]);
 
   function copyLink() {
     const url = linkField.value;
@@ -101,12 +96,13 @@ export function createProfilePanel(ctx, shell) {
   }
 
   // ---------------------------------------------------------------- frame ---
-  const pages = { career, unlocks, access, invite };
+  const pages = { career, unlocks, invite };
   const pagesEl = h('div.sh-prof__pages', null, Object.values(pages));
   const tabBar = tabs({ label: 'Profile sections', items: TABS, value: 'career', vertical: true, onChange: (id) => showPage(id) });
   const signOut = button('Sign out', { variant: 'ghost', icon: 'exit', sound: 'back', onClick: () => emit(EV.UI_SIGN_OUT, {}) });
   const signIn = button('Sign in', { variant: 'primary', icon: 'user', onClick: () => shell.openPanel('signin') });
-  const footNote = h('span.sh-prof__foot');
+  const footText = h('span.sh-prof__foot');
+  const footNote = h('span.sh-prof__footnote', null, [footText, supportLink]);
   const view = dialog({
     name: 'profile',
     kicker: 'Operator',
@@ -127,16 +123,14 @@ export function createProfilePanel(ctx, shell) {
   }
 
   // M5: the panel is repainted for a new profile (every PROFILE is a new object) or a new minute
-  // (the weekly clocks), not every frame; the routes keep their own per-frame countdowns.
+  // (the weekly clocks), not every frame.
   let paintedFor = undefined;
   let paintedMinute = -1;
   function paint(force) {
     const game = ctx.game;
     const profile = game?.getProfile?.() || null;
     const config = game?.getAccountConfig?.() || null;
-    const adState = game?.getAdState?.() || { phase: 'idle', endsAt: 0, error: '' };
     const now = Date.now();
-    routes.update(profile, config, adState, now);
     const minute = Math.floor(now / 60000);
     if (!force && profile === paintedFor && minute === paintedMinute) return;
     paintedFor = profile;
@@ -168,34 +162,24 @@ export function createProfilePanel(ctx, shell) {
     // Unlocks.
     for (const { u, tile } of tiles) tile.update(u, unlockState(u.id, profile), config);
     setText(unlockNote, !profile ? 'Your unlocks show once the server answers.' : account ? 'Click an unlocked camo, card or title to equip it.' : unset ? 'Progress is kept on this browser.' : 'Unlocks you reach as a guest are kept once you sign in.');
-    // Invite.
+    // Invite: the account's link, else the game's address.
     const target = inviteTarget(location.origin, location.hostname, null);
     const inv = inviteView(account ? profile.referral : null, target.origin);
-    setClass(inviteBody, 'is-hidden', !inv);
-    setClass(inviteGuest, 'is-hidden', !!inv);
-    if (inv) {
+    if (linkField.value !== inv.url) {
       linkField.value = inv.url;
       const links = shareLinks(inv.url, inv.text);
       whatsapp.setAttribute('href', links.whatsapp);
       xLink.setAttribute('href', links.x);
-      setText(inviteHow, `Every ${profile.referral.block} friends who sign in and play 3 matches with you add 30 days of peek & fire. Invited friends get 7 extra days.`);
-      pending.replaceChildren(...(inv.pending.length ? inv.pending.map((t) => h('li', { text: t })) : [h('li.is-empty', { text: 'Nobody yet. Share your link to start.' })]));
-    }
-    setText(inviteLead, unset ? 'Progress is kept on this browser' : 'Sign in to get your invite link');
-    setText(inviteGuestNote, unset ? 'An invite link is part of an account. What you play here stays on this browser.' : 'Every friend who signs in and plays with you counts toward 30 more days of peek & fire.');
-    const want = !inv && profile && !account && config && config.google ? config.google : null;
-    if (want !== googleFor) {
-      googleFor = want;
-      unmountGoogle?.();
-      unmountGoogle = want === null ? null : mountGoogleButton(inviteGoogle, { clientId: want, width: 240, onCredential: (credential) => emit(EV.UI_SIGN_IN, { credential }) });
     }
     // Foot.
     setClass(signOut, 'is-hidden', !account);
     setClass(signIn, 'is-hidden', account || !profile || !config || unset);
-    setText(footNote, account ? 'Signed in with Google' : profile ? 'Playing as a guest: progress is kept on this browser' : '');
+    setText(footText, account ? 'Signed in with Google' : profile ? 'Playing as a guest: progress is kept on this browser' : '');
+    setClass(supportLink, 'is-hidden', !(config && config.support));
+    if (config && config.support && supportLink.getAttribute('href') !== config.support) supportLink.setAttribute('href', config.support);
   }
 
-  const offs = [ctx.events.on(EV.PROFILE, () => paint(true)), ctx.events.on(EV.AD_STATE, () => paint(false))];
+  const offs = [ctx.events.on(EV.PROFILE, () => paint(true))];
   showPage('career');
 
   return {
@@ -208,15 +192,13 @@ export function createProfilePanel(ctx, shell) {
     update() {
       paint(false);
     },
-    /** The viewer and the unlock panel open a given tab. */
+    /** The viewer opens a given tab. */
     showTab(id) {
       tabBar.set(id);
       showPage(id);
     },
     dispose() {
       for (const off of offs) off();
-      unmountGoogle?.();
-      routes.dispose();
       clearTimeout(copiedTimer);
     },
   };

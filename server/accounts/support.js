@@ -11,7 +11,6 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 export const BMC = Object.freeze({
   HEADERS: Object.freeze(['x-signature-sha256', 'x-bmc-signature']),
   GRANT_TYPES: Object.freeze(['donation.created', 'membership.started', 'coffee_purchase']),
-  DAYS: 30,
 });
 
 /**

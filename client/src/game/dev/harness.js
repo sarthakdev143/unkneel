@@ -150,7 +150,7 @@ function structuredCloneSafe(payload) {
  * @param {any} opts.mapDef
  * @param {number} [opts.startTime] server ms of tick 0
  */
-export function createMiniServer({ world, mapDef, startTime = 100000, lean = true }) {
+export function createMiniServer({ world, mapDef, startTime = 100000 }) {
   const out = createSimOut();
   const projOut = createProjectileOut();
   const idleCmd = createInputCmd();
@@ -171,8 +171,6 @@ export function createMiniServer({ world, mapDef, startTime = 100000, lean = tru
     idleSteps: 0,
     nextProjId: 1,
     roomPlayers: [],
-    /** roomState.lean for the human (null: the field is left out). The mini server never masks. */
-    lean,
 
     addPlayer(id, { team = TEAM.ALPHA, name = `P${id}`, human = false, spawn = null, loadout = DEFAULT_LOADOUT } = {}) {
       const sp = spawn || (team === TEAM.BRAVO ? mapDef.spawns.bravo[0] : mapDef.spawns.alpha[0]);
@@ -213,9 +211,7 @@ export function createMiniServer({ world, mapDef, startTime = 100000, lean = tru
       return pushCmds(p.queue, cmds);
     },
     roomState(you, phase = 'match') {
-      const msg = { t: S2C.ROOM_STATE, you, room: { code: 'TESTS', hostId: you, phase, settings: { mapId: mapDef.id, mode: 'tdm', scoreLimit: 50, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false }, players: server.roomPlayers.map((p) => ({ ...p })), maxPlayers: 12 } };
-      if (server.lean !== null) msg.lean = server.lean;
-      return msg;
+      return { t: S2C.ROOM_STATE, you, room: { code: 'TESTS', hostId: you, phase, settings: { mapId: mapDef.id, mode: 'tdm', scoreLimit: 50, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false }, players: server.roomPlayers.map((p) => ({ ...p })), maxPlayers: 12 } };
     },
     matchStart() {
       return {
@@ -406,10 +402,9 @@ export function createLink({ server, playerId, up = 0, down = 0, jitter = null }
  * @param {(i: number) => number} [opts.jitter]
  * @param {Array<{id:number, team:number, name?:string, spawn?:any}>} [opts.others] puppets, spawned with the client
  * @param {number} [opts.settleFrames] frames run after the spawn before returning
- * @param {boolean|null} [opts.lean] roomState.lean (null: left out)
  */
-export function connectClient({ createGame, world, mapDef, up = 0, down = 0, jitter = null, others = [{ id: 2, team: TEAM.BRAVO, name: 'Rook' }], settleFrames = 90, lean = true }) {
-  const server = createMiniServer({ world, mapDef, lean });
+export function connectClient({ createGame, world, mapDef, up = 0, down = 0, jitter = null, others = [{ id: 2, team: TEAM.BRAVO, name: 'Rook' }], settleFrames = 90 }) {
+  const server = createMiniServer({ world, mapDef });
   server.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA });
   for (const o of others) server.addPlayer(o.id, { team: o.team, name: o.name || `P${o.id}`, spawn: o.spawn || null });
   const link = createLink({ server, playerId: 1, up, down, jitter });

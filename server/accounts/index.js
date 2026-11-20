@@ -20,10 +20,8 @@ import {
   loadSecret, newGuestId, signGuest, verifyGuest, signSession, verifySession, parseCookies, SESSION_COOKIE,
 } from './tokens.js';
 import { createGoogleVerifier } from './google.js';
-import { leanOpen, accessFor, extendLean } from './entitlements.js';
-import { isReferralCode, newReferralCode, sharedMatchPairs } from './referrals.js';
+import { isReferralCode, newReferralCode } from './referrals.js';
 import { BMC, verifyBmcSignature, parseBmcEvent, describeDelivery } from './support.js';
-import { createDevAdProvider, createAdSessions } from './ads.js';
 import { drawChallenges, periods, touchStreak, streakBonus, utcDay, scoreMatch } from './rules.js';
 
 /** @typedef {import('./store.js').Store} Store */
@@ -37,20 +35,9 @@ import { drawChallenges, periods, touchStreak, streakBonus, utcDay, scoreMatch }
  */
 
 const DAY_MS = 86400000;
-/** Days of peek & fire a new account starts with. */
-export const ACCOUNT_LEAN_DAYS = 30;
 /** A failing call site is logged at most this often. */
 const LOG_EVERY_MS = 60000;
 const NAME_MAX = 32;
-
-/** Extra days of peek & fire for an account that signed up through a friend's link. */
-export const INVITEE_BONUS_DAYS = 7;
-/** A friend qualifies after this many counted matches shared with the inviter, both as accounts. */
-export const REFERRAL_SHARED_MATCHES = 3;
-/** Days a block of qualified friends adds. */
-const REFERRAL_BLOCK_DAYS = 30;
-/** Days ADS_PER_UNLOCK watched ads add. */
-const ADS_UNLOCK_DAYS = 30;
 
 /** The lobby card of a human the store knows nothing about. */
 const PLAIN_CARD = Object.freeze({ level: 1, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: true });
@@ -97,19 +84,15 @@ function emptyStats() {
  * @param {boolean} [opts.production]
  * @param {() => number} [opts.wallNow] wall clock, ms epoch (2.3)
  * @param {import('../log.js').Logger} [opts.log]
- * @param {number} [opts.referralBlock]
- * @param {number} [opts.adsPerUnlock]
- * @param {any} [opts.adProvider]
  * @param {string} [opts.supportUrl]
  * @param {string} [opts.bmcSecret]
  * @param {boolean} [opts.devLogin] `?devlogin=` test accounts (DEV_LOGIN=1); never in production whatever this says (A6)
  */
 export function createAccounts({
-  store, secret, googleClientId = '', google = null, production = false, wallNow = Date.now, log = SILENT_LOG, referralBlock = 3,
-  adsPerUnlock = 5, adProvider = null, supportUrl = '', bmcSecret = '', devLogin = false,
+  store, secret, googleClientId = '', google = null, production = false, wallNow = Date.now, log = SILENT_LOG,
+  supportUrl = '', bmcSecret = '', devLogin = false,
 }) {
   const verifier = google || (googleClientId ? createGoogleVerifier({ clientId: googleClientId }) : null);
-  const adSessions = adProvider ? createAdSessions(adProvider) : null;
   const devEnabled = !!devLogin && !production;
   /** @type {Set<any>} */
   const conns = new Set();
@@ -173,58 +156,12 @@ export function createAccounts({
     return out;
   }
 
-  /** @returns {import('../../shared/types.js').ReferralView|null} */
+  /**
+   * The invite link of an account: its code and path, nothing counted (an invite earns nothing).
+   * @returns {import('../../shared/types.js').ReferralView|null}
+   */
   function referralOf(row) {
-    if (!row.referralCode) return null;
-    const qualified = store.countQualified(row.id);
-    const unspent = qualified - row.friendsSpent;
-    const n = referralBlock;
-    return {
-      code: row.referralCode,
-      path: `/r/${row.referralCode}`,
-      qualified,
-      block: n,
-      // Spent friends stay spent when N changes: a deficit is made up first.
-      toNext: unspent < 0 ? n - unspent : n - (unspent % n),
-      // An initial, not the friend's Google name: invite links get posted publicly.
-      pending: store.pendingReferrals(row.id).map((p) => ({ name: p.name ? `${[...p.name][0]}.` : '?', matches: p.sharedMatches })),
-    };
-  }
-
-  /** Every complete block of N unspent qualified friends adds 30 days, once per block. */
-  function payBlocks(inviterId, now) {
-    const n = referralBlock;
-    let paid = false;
-    for (;;) {
-      const more = store.transaction(() => {
-        const row = store.getProfile(inviterId);
-        if (!row || store.countQualified(inviterId) - row.friendsSpent < n) return false;
-        // The grant ref names the block by the friends spent before it: unique whatever N becomes.
-        const granted = store.addGrant(inviterId, 'referral', REFERRAL_BLOCK_DAYS, `block:${inviterId}:${row.friendsSpent}`, now);
-        store.updateProfile(inviterId, { friendsSpent: row.friendsSpent + n, ...(granted ? { leanUntil: extendLean(row, REFERRAL_BLOCK_DAYS, now) } : {}) });
-        return true;
-      });
-      if (!more) break;
-      paid = true;
-    }
-    if (paid) accounts.pushProfile(inviterId);
-  }
-
-  /** After a recorded match: one shared match per linked pair, qualification at 3, then the blocks. */
-  function referralPass(report) {
-    const now = report.wallMs;
-    const pairs = sharedMatchPairs(report, (id) => store.getProfile(id)?.referredBy ?? null);
-    const inviters = new Set();
-    for (const [invitee, inviter] of pairs) {
-      store.transaction(() => {
-        const r = store.getReferral(invitee);
-        if (!r || r.inviterId !== inviter || r.qualifiedAt > 0) return;
-        const shared = r.sharedMatches + 1;
-        store.updateReferral(invitee, { sharedMatches: shared, qualifiedAt: shared >= REFERRAL_SHARED_MATCHES ? now : 0 });
-      });
-      inviters.add(inviter);
-    }
-    for (const inviter of inviters) payBlocks(inviter, now);
+    return row.referralCode ? { code: row.referralCode, path: `/r/${row.referralCode}` } : null;
   }
 
   function statsOf(row) {
@@ -235,24 +172,11 @@ export function createAccounts({
     };
   }
 
-  /**
-   * The access block for one recipient: during a match its lean flag is the one frozen when
-   * it entered the match (conn.leanFrozen), so no profile push contradicts what the match enforces.
-   * @returns {import('../../shared/types.js').AccessView}
-   */
-  function accessOf(row, conn) {
-    const access = accessFor(row, { wallMs: wallNow(), adsPerUnlock, adsAvailable: adProvider !== null });
-    const frozen = conn ? conn.leanFrozen : null;
-    if (typeof frozen === 'boolean') access.lean = frozen;
-    return access;
-  }
-
   /** The view of a profile nobody can save for (no store, a failing store, a vanished row). */
   function degradedView(identity) {
     return {
       kind: identity && identity.kind === 'account' ? 'account' : 'guest', name: '', xp: 0, ...levelInfo(0), heldXp: 0, equipped: { ...DEFAULT_EQUIPPED },
       owned: [], loadouts: [], loadoutSlots: 1, challenges: [], streak: { days: 0, bonusXp: 0 }, stats: emptyStats(),
-      access: { lean: true, until: 0, guestMatchesLeft: -1, ads: { available: false, watched: 0, needed: adsPerUnlock }, battlePass: 'soon' },
       referral: null, supporter: false, degraded: true,
     };
   }
@@ -291,8 +215,8 @@ export function createAccounts({
       }
       const score = scoreMatch({ row, tally, wallMs: report.wallMs, challenges });
       const counted = !!tally.counted;
-      // Ruling A1: a bots-only match is a career match, never one of a guest's lean matches.
-      // A4 (widened): a player's first counted matches count for the lean matches even with bots only.
+      // humanMatches counts counted matches with other people: a bots-only match is not one (ruling A1),
+      // except among a player's first counted matches (A4, widened).
       const withPeople = counted && (!tally.botsOnly || score.exempt);
       const xpAfter = row.xp + score.xpGain;
       const heldAfter = row.heldXp + score.heldGain;
@@ -367,7 +291,7 @@ export function createAccounts({
   }
 
   /** The ProfileView of a row (a real one, or a row-less guest's virtual one). */
-  function buildView(row, conn) {
+  function buildView(row) {
     const now = wallNow();
     const info = levelInfo(row.xp);
     const account = row.kind === 'account';
@@ -380,7 +304,6 @@ export function createAccounts({
       challenges: challengeViews(row, now),
       streak: { days: row.streakDays, bonusXp: streakBonus(row.streakDays) },
       stats: statsOf(row),
-      access: accessOf(row, conn),
       referral: account ? referralOf(row) : null,
       supporter: row.supporter > 0,
       degraded: false,
@@ -458,13 +381,12 @@ export function createAccounts({
   function findOrCreateAccount({ sub, email, name, now, refCode }) {
     let row = store.getByGoogle(sub);
     if (!row) {
-      // A brand-new account that arrives through a friend's link is that friend's invitee (6.7).
+      // A brand-new account that arrives through a friend's link records who invited it (6.7); it earns nothing.
       const code = typeof refCode === 'string' ? refCode.toUpperCase() : '';
       const inviter = isReferralCode(code) ? store.getByReferralCode(code) : null;
       const referredBy = inviter && inviter.kind === 'account' ? inviter.id : null;
-      const days = ACCOUNT_LEAN_DAYS + (referredBy ? INVITEE_BONUS_DAYS : 0);
       const referralCode = newReferralCode(Math.random, (c) => !!store.getByReferralCode(c));
-      row = store.createAccount({ googleSub: sub, email, name, now, referralCode, leanUntil: now + days * DAY_MS, referredBy });
+      row = store.createAccount({ googleSub: sub, email, name, now, referralCode, referredBy });
       if (referredBy) store.addReferral(row.id, referredBy);
     } else if ((email && row.email !== email) || (name && !row.name)) {
       store.updateProfile(row.id, { email: email || row.email, name: row.name || name });
@@ -473,27 +395,20 @@ export function createAccounts({
     return row;
   }
 
-  /** The shared tail of Google and dev sign-in: account, merge, session, rebind. */
-  /**
-   * One support event for one account: +days once per ref, and the Supporter badge. Inside a transaction.
-   * @returns {boolean} true when the days were added (false for a ref granted before)
-   */
-  function applySupport(profileId, ref, days, now) {
-    const row = store.getProfile(profileId);
-    if (!row) return false;
-    const granted = store.addGrant(profileId, 'support', days, ref, now);
-    store.updateProfile(profileId, { supporter: 1, ...(granted ? { leanUntil: extendLean(row, days, now) } : {}) });
-    return granted;
+  /** A donation for one account: the cosmetic Supporter badge, and nothing else (6.7). Inside a transaction. */
+  function applySupport(profileId) {
+    if (store.getProfile(profileId)) store.updateProfile(profileId, { supporter: 1 });
   }
 
+  /** The shared tail of Google and dev sign-in: account, merge, session, rebind. */
   function signIn({ sub, email, name }, guestToken, refCode) {
     if (!store) throw new Error('store');
     const now = wallNow();
     const guestId = verifyGuest(secret, guestToken);
     const { row, merged, mergeCapped } = store.transaction(() => {
       const account = findOrCreateAccount({ sub, email, name: cleanDisplayName(name), now, refCode });
-      // Support that arrived for this email before it had an account is granted now, once.
-      if (email) for (const held of store.takePendingSupport(email)) applySupport(account.id, `${held.ref}:${account.id}`, held.days, now);
+      // A donation that arrived for this email before it had an account gives its badge now.
+      if (email && store.takePendingSupport(email).length > 0) applySupport(account.id);
       // At most GUEST_MERGE_CAP guests ever fold into one account: past that the player is signed in
       // and the guest stays as it was (guest daily bonuses cannot be farmed into one account).
       const g = guestId ? store.getByGuest(guestId) : null;
@@ -510,9 +425,6 @@ export function createAccounts({
     store,
     log,
     wallNow,
-    referralBlock,
-    adsPerUnlock,
-    adProvider,
     supportUrl,
     bmcSecret,
     production,
@@ -524,7 +436,9 @@ export function createAccounts({
 
     /** @returns {AccountConfig} */
     config() {
-      return { google: googleClientId, dev: devEnabled, support: supportUrl, ads: adProvider !== null, adsNeeded: adsPerUnlock, referralBlock };
+      // The support link promises a Supporter badge: it is offered only when one can be granted,
+      // with the webhook that grants it and Google sign-in (the badge goes on an account) set up.
+      return { google: googleClientId, dev: devEnabled, support: supportUrl && bmcSecret && googleClientId ? supportUrl : '' };
     },
 
     /**
@@ -639,26 +553,26 @@ export function createAccounts({
     },
 
     /**
-     * @param {Identity|null|undefined} identity @param {any} [conn] the recipient (its frozen lean flag, 6.7)
+     * @param {Identity|null|undefined} identity
      * @returns {ProfileView}
      */
-    profileView(identity, conn = null) {
+    profileView(identity) {
       const id = identity && identity.profileId > 0 ? identity.profileId : 0;
       if (!id) {
         // A guest that has not earned anything yet: a fresh view, not a broken store.
-        if (store && !failing && identity && identity.kind === 'guest' && identity.guestId) return buildView(virtualGuestRow(identity.guestId), conn);
+        if (store && !failing && identity && identity.kind === 'guest' && identity.guestId) return buildView(virtualGuestRow(identity.guestId));
         return degradedView(identity);
       }
       const view = guard('profile', () => {
         const row = store.getProfile(id);
-        return row ? buildView(row, conn) : null;
+        return row ? buildView(row) : null;
       }, null);
       return view || degradedView(identity);
     },
 
     /** `profile` to one socket. */
     sendProfile(conn) {
-      conn.sendMsg(S2C.PROFILE, { profile: accounts.profileView(conn.identity, conn) });
+      conn.sendMsg(S2C.PROFILE, { profile: accounts.profileView(conn.identity) });
     },
 
     /** `profile` to every live socket of a profile. @param {number} profileId */
@@ -759,34 +673,6 @@ export function createAccounts({
       if (!devEnabled) throw new Error('dev sign-in is off (DEV_LOGIN=1 turns it on outside production)');
       const lower = String(name).toLowerCase();
       return signIn({ sub: `dev:${lower}`, email: `${lower}@dev.local`, name }, guestToken);
-    },
-
-    /**
-     * May this identity peek & fire right now? Fails open: no store, a failing store, a
-     * missing row or no identity all say yes.
-     * @param {Identity|null|undefined} identity
-     */
-    leanAllowed(identity) {
-      if (!identity || !(identity.profileId > 0) || !store) return true;
-      const row = guard('lean access', () => store.getProfile(identity.profileId), null);
-      return leanOpen(row, wallNow());
-    },
-
-    /**
-     * Add peek & fire days, once per (source, ref): a replayed grant changes nothing.
-     * @param {number} profileId @param {'referral'|'ads'|'support'|'invitee'} source @param {number} days @param {string} ref
-     * @returns {boolean} true when the days were added
-     */
-    grantDays(profileId, source, days, ref) {
-      const now = wallNow();
-      const ok = guard('grant', () => store.transaction(() => {
-        const row = store.getProfile(profileId);
-        if (!row || !store.addGrant(profileId, source, days, ref, now)) return false;
-        store.updateProfile(profileId, { leanUntil: extendLean(row, days, now) });
-        return true;
-      }), false);
-      if (ok) accounts.pushProfile(profileId);
-      return ok;
     },
 
     /** Every session of the account ends (the epoch moves on). @param {number} profileId */
@@ -914,18 +800,13 @@ export function createAccounts({
             const { profileId, ...progress } = result;
             recorded.push([profileId, sockets, progress, person.profileId > 0 ? '' : person.guestId]);
           }
-          guard('referrals', () => store.savepoint(() => referralPass(report)), undefined);
         });
         return true;
       }, false);
       if (!committed) return;
       for (const [profileId, sockets, progress, newGuest] of recorded) {
         if (newGuest && profileId > 0) adoptGuestRow(newGuest, profileId);
-        for (const pl of sockets) {
-          // Only the freeze of the match recorded here: a next match may already have frozen its own.
-          if (pl.conn.leanFrozenMatch === report.matchId) pl.conn.leanFrozen = null;
-          pl.conn.sendMsg(S2C.PROGRESS, { progress });
-        }
+        for (const pl of sockets) pl.conn.sendMsg(S2C.PROGRESS, { progress });
         accounts.pushProfile(profileId);
       }
     },
@@ -956,17 +837,17 @@ export function createAccounts({
       if (!BMC.GRANT_TYPES.includes(ev.type)) return { status: 200, body: { ok: true, ignored: true } };
       if (production && !ev.live) return { status: 200, body: { ok: true, test: true } };
       const now = wallNow();
-      // Paid days BMC is told about must survive a power cut: committed with a full fsync.
+      // A donation BMC is told about must survive a power cut: committed with a full fsync.
       const outcome = guard('bmc webhook', () => store.durable(() => {
-        // Keyed by type and id (ids of different event kinds may share numbers), and per account when granted.
+        // Keyed by type and id (ids of different event kinds may share numbers).
         const key = `bmc:${ev.type}:${ev.eventId}`;
         if (!store.markWebhook('bmc', key, now)) return { duplicate: true };
         const matched = store.accountsByEmail(ev.email);
         if (matched.length === 0) {
-          store.addPendingSupport(ev.email, key, BMC.DAYS, now);
+          store.addPendingSupport(ev.email, key, now);
           return { held: true };
         }
-        for (const row of matched) applySupport(row.id, `${key}:${row.id}`, BMC.DAYS, now);
+        for (const row of matched) applySupport(row.id);
         return { granted: matched.map((r) => r.id) };
       }), null);
       if (!outcome) return { status: 503, body: { error: 'unavailable' } };
@@ -977,40 +858,6 @@ export function createAccounts({
       }
       for (const id of outcome.granted) accounts.pushProfile(id);
       return { status: 200, body: { ok: true, granted: outcome.granted.length } };
-    },
-
-    /**
-     * Start a rewarded ad for an account.
-     * @param {number} profileId @returns {{sessionId: string, minMs: number}|null} null without a provider
-     */
-    adStart(profileId) {
-      return adSessions ? adSessions.start(profileId, wallNow()) : null;
-    },
-
-    /**
-     * An ad was watched: one more toward ADS_PER_UNLOCK; at the count, +30 days and back to 0.
-     * @param {number} profileId @param {any} sessionId @param {any} proof
-     * @returns {'ok'|'early'|'unknown'}
-     */
-    adComplete(profileId, sessionId, proof) {
-      if (!adSessions || !store) return 'unknown';
-      const now = wallNow();
-      const result = adSessions.complete(profileId, sessionId, proof, now);
-      if (result !== 'ok') return result;
-      guard('ads', () => store.transaction(() => {
-        const row = store.getProfile(profileId);
-        if (!row) return;
-        const watched = row.adsWatched + 1;
-        if (watched < adsPerUnlock) {
-          store.updateProfile(profileId, { adsWatched: watched });
-          return;
-        }
-        // The ref names the session that completed the unlock: unique, and a replay grants nothing.
-        const granted = store.addGrant(profileId, 'ads', ADS_UNLOCK_DAYS, `ads:${profileId}:${sessionId}`, now);
-        store.updateProfile(profileId, { adsWatched: watched - adsPerUnlock, ...(granted ? { leanUntil: extendLean(row, ADS_UNLOCK_DAYS, now) } : {}) });
-      }), undefined);
-      accounts.pushProfile(profileId);
-      return 'ok';
     },
 
     close() {
@@ -1027,23 +874,6 @@ export function createAccounts({
 }
 
 /**
- * AD_PROVIDER: the simulated 'dev' provider (also when unset) only with dev login on
- * (DEV_LOGIN=1, never in production: ruling A6); no real network is wired yet.
- */
-function adProviderFromEnv(value, devLogin, log) {
-  const name = String(value || '').trim().toLowerCase();
-  if ((name === 'dev' || !name) && devLogin) return createDevAdProvider();
-  if (name === 'dev') log.warn('accounts: AD_PROVIDER=dev needs DEV_LOGIN=1 outside production; rewarded ads are off');
-  else if (name && name !== 'none') log.warn(`accounts: AD_PROVIDER "${name}" is not known; rewarded ads are off`);
-  return null;
-}
-
-function positiveInt(value, fallback) {
-  const n = Number(value);
-  return Number.isInteger(n) && n > 0 ? n : fallback;
-}
-
-/**
  * The accounts of a real server, from the environment (CONTRACT 6.7).
  * @param {{env?: Record<string, string|undefined>, dataDir: string, log?: import('../log.js').Logger}} opts
  */
@@ -1052,7 +882,7 @@ export async function createAccountsFromEnv({ env = process.env, dataDir, log = 
   const dir = env.DATA_DIR || dataDir;
   const store = await openStore({ file: join(dir, 'breachline.db'), log });
   const secret = loadSecret({ env, dataDir: dir, production, log });
-  // Ruling A6: dev sign-in and simulated ads are opt-in, and never in production.
+  // Ruling A6: dev sign-in is opt-in, and never in production.
   const devLogin = env.DEV_LOGIN === '1' && !production;
   if (env.DEV_LOGIN === '1' && production) log.warn('accounts: DEV_LOGIN=1 is ignored in production');
   const accounts = createAccounts({
@@ -1062,11 +892,8 @@ export async function createAccountsFromEnv({ env = process.env, dataDir, log = 
     googleClientId: env.GOOGLE_CLIENT_ID || '',
     production,
     log,
-    referralBlock: positiveInt(env.REFERRAL_BLOCK, 3),
-    adsPerUnlock: positiveInt(env.ADS_PER_UNLOCK, 5),
     supportUrl: env.BMC_PAGE_URL || '',
     bmcSecret: env.BMC_WEBHOOK_SECRET || '',
-    adProvider: adProviderFromEnv(env.AD_PROVIDER, devLogin, log),
   });
   log.info(`accounts: ${store ? `saving to ${join(dir, 'breachline.db')}` : 'no database (degraded: progress is not saved)'}; Google sign-in ${accounts.config().google ? 'on' : 'not set up'}`);
   return accounts;

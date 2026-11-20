@@ -1,6 +1,6 @@
-// Referrals (server/accounts/referrals.js and the service): the /r/CODE link,
-// +7 days for an invitee, a friend qualified after 3 counted matches shared
-// with the inviter as accounts, and +30 days per block of N qualified friends.
+// Invite links (server/accounts/referrals.js and the service): the /r/CODE link
+// and who invited a new account. An invite earns nothing: every bit of the game
+// is free (2026-11-20), so there are no days, no qualified friends and no blocks.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../server/index.js';
 import { testAccounts } from '../server/accounts/testkit.js';
-import { REFERRAL_CODE_LENGTH, isReferralCode, newReferralCode, sharedMatchPairs } from '../server/accounts/referrals.js';
+import { REFERRAL_CODE_LENGTH, isReferralCode, newReferralCode } from '../server/accounts/referrals.js';
 import { ROOM_CODE_ALPHABET } from '../shared/constants.js';
 import { mulberry32 } from '../shared/math.js';
 
@@ -102,21 +102,20 @@ test('referral: /r/K7M2QX sets bl_ref (HttpOnly, Lax, 30 d) and redirects to /; 
   }
 });
 
-test('referral: a new Google account with bl_ref of another account gets referredBy and 37 days; an existing account and a self-referral are ignored', async () => {
+test('referral: a new Google account with bl_ref of another account records its inviter and earns nothing; an existing account and a self-referral are ignored', async () => {
   const t = await testAccounts();
   const inviter = await account(t, 'inv');
   const code = inviter.row().referralCode;
   assert.ok(isReferralCode(code), 'every account has a code');
   const friend = await account(t, 'fr', code);
   assert.equal(friend.row().referredBy, inviter.profileId);
-  assert.equal(friend.row().leanUntil, t.clock.now + 37 * DAY);
-  assert.deepEqual(t.store.getReferral(friend.profileId), { inviteeId: friend.profileId, inviterId: inviter.profileId, sharedMatches: 0, qualifiedAt: 0 });
+  assert.equal(friend.row().leanUntil, 0, 'no days: nothing to earn');
+  assert.deepEqual({ ...t.store.db.prepare('SELECT invitee_id, inviter_id FROM referrals WHERE invitee_id = ?').get(friend.profileId) }, { invitee_id: friend.profileId, inviter_id: inviter.profileId });
 
   // An existing account is never re-attributed (a second sign-in with a code).
   const other = await account(t, 'oth');
   await t.accounts.signInGoogle(credential(t, 'oth'), undefined, code);
   assert.equal(other.row().referredBy, null);
-  assert.equal(other.row().leanUntil, t.clock.now + 30 * DAY);
   // Its own code.
   await t.accounts.signInGoogle(credential(t, 'inv'), undefined, code);
   assert.equal(inviter.row().referredBy, null);
@@ -129,83 +128,20 @@ test('referral: a new Google account with bl_ref of another account gets referre
 
   // The inviter's view.
   const view = t.accounts.profileView(inviter.conn.identity);
-  assert.deepEqual(view.referral, { code, path: `/r/${code}`, qualified: 0, block: 3, toNext: 3, pending: [{ name: 'U.', matches: 0 }] }, 'a friend shows as an initial: invite links get posted publicly (review Minor 12)');
+  assert.deepEqual(view.referral, { code, path: `/r/${code}` }, 'the link, nothing counted');
   assert.equal(t.accounts.profileView(guest(t).conn.identity).referral, null, 'guests have no link');
 });
 
-test('referral: three counted matches together qualify the friend; a match where the inviter played as a guest, or the friend was not counted, does not count', async () => {
+test('referral: matches played together earn nothing: no shared-match count, no days, the same view', async () => {
   const t = await testAccounts();
   const inviter = await account(t, 'inv');
-  const friend = await account(t, 'fr', inviter.row().referralCode);
-  const asGuest = guest(t);
-  t.accounts.recordMatch(report(t, [{ conn: asGuest.conn }, { conn: friend.conn }]));
-  t.accounts.recordMatch(report(t, [{ conn: inviter.conn }, { conn: friend.conn, tally: { counted: false } }]));
-  t.accounts.recordMatch(report(t, [{ conn: inviter.conn, tally: { counted: false } }, { conn: friend.conn }]));
-  assert.equal(t.store.getReferral(friend.profileId).sharedMatches, 0, 'both must be counted');
-  assert.deepEqual(sharedMatchPairs(report(t, [{ conn: inviter.conn }, { conn: friend.conn, tally: { counted: false } }]), (id) => t.store.getProfile(id)?.referredBy ?? null), []);
-  t.accounts.recordMatch(report(t, [{ conn: inviter.conn }, { conn: friend.conn }]));
-  t.accounts.recordMatch(report(t, [{ conn: inviter.conn }, { conn: friend.conn }]));
-  assert.deepEqual(t.store.getReferral(friend.profileId), { inviteeId: friend.profileId, inviterId: inviter.profileId, sharedMatches: 2, qualifiedAt: 0 });
-  t.accounts.recordMatch(report(t, [{ conn: inviter.conn }, { conn: friend.conn }]));
-  const r = t.store.getReferral(friend.profileId);
-  assert.equal(r.sharedMatches, 3);
-  assert.equal(r.qualifiedAt, t.clock.now);
-  t.accounts.recordMatch(report(t, [{ conn: inviter.conn }, { conn: friend.conn }]));
-  assert.equal(t.store.getReferral(friend.profileId).sharedMatches, 3, 'a qualified friend stops counting');
-  assert.equal(t.accounts.profileView(inviter.conn.identity).referral.qualified, 1);
-});
-
-test('referral: with N = 3, the 3rd qualified friend adds 30 days once; the 6th adds another; replaying the same report changes nothing', async () => {
-  const t = await testAccounts();
-  const inviter = await account(t, 'inv');
-  const code = inviter.row().referralCode;
-  const start = inviter.row().leanUntil;
   const friends = [];
-  for (let i = 0; i < 6; i++) friends.push(await account(t, `f${i}`, code));
-  const playThree = (f) => {
-    let last = null;
-    for (let m = 0; m < 3; m++) {
-      last = report(t, [{ conn: inviter.conn }, { conn: f.conn }]);
-      t.accounts.recordMatch(last);
-    }
-    return last;
-  };
-  playThree(friends[0]);
-  playThree(friends[1]);
-  assert.equal(inviter.row().leanUntil, start);
-  const third = playThree(friends[2]);
-  assert.equal(inviter.row().leanUntil, start + 30 * DAY);
-  assert.equal(inviter.row().friendsSpent, 3);
-  t.accounts.recordMatch(third);
-  assert.equal(inviter.row().leanUntil, start + 30 * DAY, 'replaying changes nothing');
-  assert.equal(inviter.row().friendsSpent, 3);
-  for (const f of friends.slice(3)) playThree(f);
-  assert.equal(inviter.row().leanUntil, start + 60 * DAY);
-  assert.equal(inviter.row().friendsSpent, 6);
-  const view = t.accounts.profileView(inviter.conn.identity).referral;
-  assert.equal(view.qualified, 6);
-  assert.equal(view.toNext, 3);
-  assert.deepEqual(view.pending, []);
-  // The inviter's socket heard about it.
-  assert.ok(inviter.conn.frames.filter((f) => f.t === 'profile').at(-1).profile.access.until >= start + 60 * DAY);
-});
-
-test('referral: N raised from 3 to 10 with 4 qualified and 3 spent waits for 13 qualified', async () => {
-  const t = await testAccounts({ referralBlock: 10 });
-  const inviter = await account(t, 'inv');
-  const code = inviter.row().referralCode;
-  t.store.updateProfile(inviter.profileId, { friendsSpent: 3 });
-  const start = inviter.row().leanUntil;
-  const qualifyNew = async (i) => {
-    const f = await account(t, `q${i}`, code);
-    for (let m = 0; m < 3; m++) t.accounts.recordMatch(report(t, [{ conn: inviter.conn }, { conn: f.conn }]));
-  };
-  for (let i = 0; i < 4; i++) await qualifyNew(i);
-  assert.equal(t.store.countQualified(inviter.profileId), 4);
-  assert.equal(t.accounts.profileView(inviter.conn.identity).referral.toNext, 9);
-  for (let i = 4; i < 12; i++) await qualifyNew(i);
-  assert.equal(inviter.row().leanUntil, start, '12 qualified, 3 spent: 9 unspent, not 10');
-  await qualifyNew(12);
-  assert.equal(inviter.row().leanUntil, start + 30 * DAY, 'the 13th makes a block of 10');
-  assert.equal(inviter.row().friendsSpent, 13);
+  for (const sub of ['f1', 'f2', 'f3']) friends.push(await account(t, sub, inviter.row().referralCode));
+  const before = t.accounts.profileView(inviter.conn.identity);
+  for (let i = 0; i < 4; i++) t.accounts.recordMatch(report(t, [inviter, ...friends]));
+  const rows = t.store.db.prepare('SELECT shared_matches, qualified_at FROM referrals ORDER BY invitee_id').all().map((r) => ({ ...r }));
+  assert.deepEqual(rows, friends.map(() => ({ shared_matches: 0, qualified_at: 0 })));
+  assert.equal(inviter.row().leanUntil, 0);
+  assert.equal(inviter.row().friendsSpent, 0);
+  assert.deepEqual(t.accounts.profileView(inviter.conn.identity).referral, before.referral);
 });

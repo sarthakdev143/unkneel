@@ -11,7 +11,6 @@ import { Match } from './match.js';
 import { buildMatchReport } from './matchReport.js';
 import { IdPool, BarList, JoinNotices } from './roomAccess.js';
 import { botToRemove, balanceBots, syncBots } from './roomBots.js';
-import { leanAllowed } from './entitlements.js';
 import { tdm } from './modes/tdm.js';
 import { ffa } from './modes/ffa.js';
 import { gungame } from './modes/gungame.js';
@@ -201,8 +200,7 @@ export class Room {
     if (!this.hostId) this.hostId = record.id;
     this.lastActivityAt = now;
     this.syncBots();
-    // Into a running match before the roster goes out: addPlayer freezes the newcomer's peek & fire
-    // access (accounts), so the roomState.lean it is sent is the value runCmd masks with.
+    // Seated in a running match first; then the roster goes out, and the match start after it.
     const match = this.openMatch();
     if (match) match.addPlayer(record);
     this.broadcastState();
@@ -237,7 +235,6 @@ export class Room {
       record.conn.roomCode = null;
       record.conn.playerId = 0;
       record.conn.pingGrace = null;
-      record.conn.leanFrozen = null;
       if (reason === 'host' || reason === 'idle' || reason === 'server') record.conn.sendMsg(S2C.KICKED, { reason });
     }
     if (!record.isBot) this.log(`"${record.name}" ${reason === 'left' ? 'left' : `removed (${reason})`}`);
@@ -511,8 +508,7 @@ export class Room {
     for (const p of this.players.values()) {
       if (!p.conn) continue;
       p.sentPing = Math.round(p.conn.rtt) || 0;
-      // Per recipient: may this human lean (server/entitlements.js)? Its prediction masks the same bits.
-      p.conn.send(`${head}${p.id},"lean":${leanAllowed(p)}}`);
+      p.conn.send(`${head}${p.id}}`);
     }
   }
 
@@ -525,11 +521,7 @@ export class Room {
     // Nothing refers to the players who left during that match any more.
     this.ids.releaseHeld();
     this.lastActivityAt = this.now();
-    for (const p of this.players.values()) {
-      p.loaded = false;
-      // Peek & fire is frozen per match: back in the lobby it is the live access again (6.7).
-      if (p.conn) p.conn.leanFrozen = null;
-    }
+    for (const p of this.players.values()) p.loaded = false;
     this.syncBots();
   }
 
@@ -614,7 +606,6 @@ export class Room {
       p.conn.roomCode = null;
       p.conn.playerId = 0;
       p.conn.pingGrace = null;
-      p.conn.leanFrozen = null;
       p.conn.sendMsg(S2C.KICKED, { reason });
     }
     this.log(`closing (${why})`);
