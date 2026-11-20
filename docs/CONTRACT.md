@@ -4934,6 +4934,12 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   sits on the leaned eye (`LEAN_DIST × a` sideways, solved per frame), the head rolls
   `leanRoll(lean)` (the first-person roll) and the weapon cants with it about the barrel, so the
   muzzle still points along the view. Hit zones follow the same offset (5.5).
+- **Frame time**: `update(dt)` takes at most 0.1 s a frame, and a soldier 45 m or more from the camera
+  is posed every other frame with the time of both. The animation's springs (the recoil twitch and
+  the flinch of `gestures.js`, the landing dip of `locomotion.js`) are integrated in equal steps of
+  at most `SPRING_STEP` (20 ms, `pose.js`), so they move the same at any frame rate and never
+  diverge (in one step per frame the recoil did past 37.7 ms: the spine folded and spun, then the
+  arms and the gun went NaN and vanished).
 - **Enemy highlight** (`settings.enemyHighlight`: off 0, subtle 0.5, strong 1.1, in the colour of
   `settings.enemyColor`; team mates never): the strength is × (0.7 + 0.5 × `far`) with `far =
   rimFar(dist)` (`remotePlayers.js`: 0 up to 8 m from the camera, 1 from 40 m), and both go to the

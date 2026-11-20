@@ -364,4 +364,14 @@ export const smooth = (t) => cubic(sat(t));
 export const ramp = (t, a, b) => sat((t - a) / (b - a));
 /** What is left of a difference after dt seconds of exponential approach at `rate` per second: lerp(target, current, decay(rate, dt)). */
 export const decay = (rate, dt) => Math.exp(-rate * dt);
+/**
+ * Longest step (seconds) a spring of the animation (the recoil and flinch of gestures.js, the
+ * landing of locomotion.js) is integrated in; a longer frame is cut into equal steps. One step of
+ * semi-implicit Euler per frame diverges once a frame is long enough: the recoil (stiffness 900,
+ * damping 36) past 37.7 ms, the flinch (420, 20) past 61 ms, the landing (160, 17) past 84 ms. A
+ * soldier beyond 45 m is posed every other frame (remotePlayers.js), so at 40 fps its frames are
+ * 50 ms: the kick grew 2.4 times a frame, folded and spun the spine (it takes kick * 0.012 of
+ * pitch) and overflowed into NaN arms and an invisible gun.
+ */
+export const SPRING_STEP = 1 / 50;
 

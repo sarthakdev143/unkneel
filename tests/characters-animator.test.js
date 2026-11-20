@@ -12,6 +12,7 @@ import { WEAPONS, WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
 import { RELOAD_SPLIT_HOLD, DEATH_BLEND } from '../client/src/models/character/animator.js';
 import { WIND_MIN, EVENT_LEAD, Gestures, POUCH, RELOAD_RELEASE } from '../client/src/models/character/gestures.js';
+import { holdOf } from '../client/src/models/character/holdPoses.js';
 // The audio's beats, for the cross-check only (client modules may not import each other: CONTRACT I4).
 import { reloadTimeline } from '../client/src/audio/mix.js';
 import { cylinderBeats } from '../client/src/view/reloadsHand.js';
@@ -215,6 +216,115 @@ test('gestures run without breaking the pose', () => {
   run(s, makeView({ flags: BASE | PFLAG.SLIDING | PFLAG.CROUCHED, vz: -8 }), 0.5);
   const pelvis = worldPoint(s.bones[B.PELVIS], 0, 0, 0);
   assert.ok(pelvis.y < 0.5, `sliding pelvis at ${pelvis.y.toFixed(2)}`);
+  s.dispose();
+});
+
+// ---- springs at any frame time -------------------------------------------------------------
+// The recoil, flinch and landing springs are stiff. Integrated in one step per frame they diverge
+// once a frame is long enough (the recoil past 37.7 ms: a soldier beyond 45 m is posed every other
+// frame, so 50 ms at 40 fps), the kick grows by about -2.4 a frame, the spine takes kick * 0.012 of
+// pitch and folds and spins, and then the numbers overflow: NaN arms and an invisible gun.
+
+/** The recoil kick over `seconds` after one shot, sampled every `dt`. */
+function kickTrack(dt, seconds = 1.5) {
+  const g = new Gestures();
+  const def = WEAPONS.kr7;
+  g.fire(def, holdOf(def));
+  const flags = { reloading: false, equip: false, melee: false };
+  const out = [];
+  for (let t = dt; t <= seconds + 1e-9; t += dt) {
+    g.advance(dt, flags);
+    out.push({ t, kick: g.kick, flinch: g.flinchP });
+  }
+  return out;
+}
+
+test('springs: the recoil kick is the same curve at any frame time (20 fps, half rate at 40 fps, a 0.1 s hitch)', () => {
+  const fine = kickTrack(1 / 240);
+  const at = (track, t) => track.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a)).kick;
+  const peak = Math.max(...fine.map((e) => Math.abs(e.kick)));
+  for (const dt of [1 / 60, 1 / 40, 0.05, 1 / 15, 0.1]) {
+    const track = kickTrack(dt);
+    for (const e of track) {
+      assert.ok(Number.isFinite(e.kick), `${(dt * 1000).toFixed(1)} ms frames: the kick is ${e.kick} at ${e.t.toFixed(2)} s`);
+      assert.ok(Math.abs(e.kick) <= peak * 1.25, `${(dt * 1000).toFixed(1)} ms frames: the kick reaches ${e.kick.toExponential(2)} at ${e.t.toFixed(2)} s (peak ${peak.toFixed(3)})`);
+    }
+    // Settled after a second, as at 240 fps.
+    assert.ok(Math.abs(track[track.length - 1].kick) < 0.01, `${(dt * 1000).toFixed(1)} ms frames: still kicking ${track[track.length - 1].kick} after 1.5 s`);
+    if (dt <= 0.05) for (const t of [0.1, 0.2, 0.3]) assert.ok(Math.abs(at(track, t) - at(fine, t)) < peak * 0.35, `${(dt * 1000).toFixed(1)} ms frames: kick ${at(track, t).toFixed(3)} at ${t} s, ${at(fine, t).toFixed(3)} at 240 fps`);
+  }
+  // A flinch too (its spring diverges past 61 ms).
+  for (const dt of [1 / 15, 0.1]) {
+    const g = new Gestures();
+    g.flinch(0.6, -0.8, 1);
+    const flags = { reloading: false, equip: false, melee: false };
+    let worst = 0;
+    for (let i = 0; i < Math.round(2 / dt); i++) {
+      g.advance(dt, flags);
+      worst = Math.max(worst, Math.abs(g.flinchP), Math.abs(g.flinchR));
+    }
+    assert.ok(worst < 0.5 && Math.abs(g.flinchP) + Math.abs(g.flinchR) < 0.01, `${(dt * 1000).toFixed(1)} ms frames: the flinch reaches ${worst.toExponential(2)} and ends at ${g.flinchP.toExponential(2)}`);
+  }
+});
+
+test('springs: a soldier firing at 20 fps, or posed at half rate, keeps its torso upright and every bone finite', () => {
+  for (const [name, steps] of [
+    ['20 fps', [0.05]],
+    ['half rate at 40 fps', [0.05, 0]],
+    ['30 fps with 0.1 s hitches', [1 / 30, 1 / 30, 1 / 30, 1 / 30, 0.1]],
+  ]) {
+    const s = createSoldier(env, { team: TEAM.BRAVO, weaponId: 'kr7' });
+    const view = makeView({ flags: BASE | PFLAG.ADS });
+    const up = new THREE.Vector3();
+    let t = 0;
+    let shot = 0;
+    let worst = 0;
+    for (let i = 0; i < 120; i++) {
+      const dt = steps[i % steps.length];
+      t += dt;
+      // A burst every 0.1 s, the way a bot holds the trigger.
+      if (t >= shot) {
+        s.animator.fire();
+        shot = t + 0.1;
+      }
+      s.animator.setPose(view);
+      s.animator.update(dt);
+      for (let b = 0; b < BONE_COUNT; b++) {
+        const q2 = s.animator.pose.lq[b];
+        assert.ok(Number.isFinite(q2.x + q2.y + q2.z + q2.w), `${name}: ${BONE_NAMES[b]} is not finite at ${t.toFixed(2)} s`);
+      }
+      // The chest's up against the hips' up: a folded or tumbling torso.
+      up.set(0, 1, 0).applyQuaternion(s.animator.pose.mq[B.SPINE3]);
+      const hips = new THREE.Vector3(0, 1, 0).applyQuaternion(s.animator.pose.mq[B.PELVIS]);
+      worst = Math.max(worst, (up.angleTo(hips) * 180) / Math.PI);
+    }
+    assert.ok(worst < 45, `${name}: the chest bends ${worst.toFixed(0)} degrees off the hips`);
+    s.dispose();
+  }
+});
+
+test('springs: a hard landing at 10 fps (the frame cap) dips the hips and springs back, it never bounces higher', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const view = makeView();
+  run(s, view, 0.5);
+  // Falling, then down on the ground, every frame 0.1 s.
+  view.flags = PFLAG.ALIVE;
+  view.vy = -9;
+  for (let i = 0; i < 4; i++) {
+    s.animator.setPose(view);
+    s.animator.update(0.1);
+  }
+  view.flags = BASE;
+  view.vy = 0;
+  let high = -Infinity;
+  for (let i = 0; i < 30; i++) {
+    s.animator.setPose(view);
+    s.animator.update(0.1);
+    high = Math.max(high, s.animator.pose.pelvis.y);
+    assert.ok(Number.isFinite(s.animator.pose.pelvis.y), `the hips are at ${s.animator.pose.pelvis.y}`);
+  }
+  assert.ok(high < 1.05, `the hips bounce up to ${high.toFixed(2)} m`);
+  assert.ok(Math.abs(s.animator.loco.landDip) < 0.01, `the landing dip is ${s.animator.loco.landDip} after 3 s`);
   s.dispose();
 });
 

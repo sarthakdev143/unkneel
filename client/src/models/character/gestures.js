@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { THROW_WINDUP, THROW_RECOVER, MELEE_KIND, INTERP_DELAY_MS } from '../../../../shared/constants.js';
 import { meleeParams } from '../../../../shared/weapons.js';
-import { ANG, quatYXZ, BLEND, lerpBy, slerpBy, lerp, smooth, cubic, ramp } from './pose.js';
+import { ANG, quatYXZ, BLEND, lerpBy, slerpBy, lerp, smooth, cubic, ramp, SPRING_STEP } from './pose.js';
 import { HOLD, knifeQuat } from './holdPoses.js';
 
 const _a = new THREE.Vector3();
@@ -358,13 +358,18 @@ export class Gestures {
    * @param {{reloading: boolean, equip: boolean, melee: boolean}} flags
    */
   advance(dt, flags) {
-    // Recoil: a stiff, slightly under-damped spring.
-    this.kickVel += (-this.kick * 900 - this.kickVel * 36) * dt;
-    this.kick += this.kickVel * dt;
-    this.flinchPV += (-this.flinchP * 420 - this.flinchPV * 20) * dt;
-    this.flinchP += this.flinchPV * dt;
-    this.flinchRV += (-this.flinchR * 420 - this.flinchRV * 20) * dt;
-    this.flinchR += this.flinchRV * dt;
+    // Recoil: a stiff, slightly under-damped spring; the flinch: pitch and roll. Integrated in equal
+    // steps of at most SPRING_STEP: in one step a long frame makes them diverge (pose.js).
+    const steps = dt > SPRING_STEP ? Math.ceil(dt / SPRING_STEP) : 1;
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      this.kickVel += (-this.kick * 900 - this.kickVel * 36) * h;
+      this.kick += this.kickVel * h;
+      this.flinchPV += (-this.flinchP * 420 - this.flinchPV * 20) * h;
+      this.flinchP += this.flinchPV * h;
+      this.flinchRV += (-this.flinchR * 420 - this.flinchRV * 20) * h;
+      this.flinchR += this.flinchRV * h;
+    }
 
     if (this.reloadT >= 0) {
       this.reloadT += dt;

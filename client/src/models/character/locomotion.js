@@ -15,7 +15,7 @@ import { MOVE } from '../../../../shared/constants.js';
 import { B, FOOT } from './rig.js';
 import { GAIT_ON, GAIT_OFF, STANCE_LEN, STANCE_LEN_CROUCH, LEG_REACH, HOME, KNEEL, makeFoot, strideFor } from './gait.js';
 import { startGait, stopGait, touchDown, cycleFoot, idleFoot } from './footwork.js';
-import { solveLimb, ikResult, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, smooth, decay } from './pose.js';
+import { solveLimb, ikResult, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, smooth, decay, SPRING_STEP } from './pose.js';
 import { leanAmount } from '../../../../shared/pose.js';
 
 const TAU = Math.PI * 2;
@@ -244,9 +244,13 @@ export class Locomotion {
     const cyc = this.phase * TAU;
     // Lowest in the middle of each stance, twice per cycle.
     const bob = -Math.cos(cyc * 2 - duty * TAU) * lerp(0.02 + 0.016 * runAmt, 0.012, S.crouch) * this.run;
-    // The body drops on a landing and springs back.
-    this.landVel += (-this.landDip * 160 - this.landVel * 17) * dt;
-    this.landDip += this.landVel * dt;
+    // The body drops on a landing and springs back (in steps of at most SPRING_STEP: pose.js).
+    const steps = dt > SPRING_STEP ? Math.ceil(dt / SPRING_STEP) : 1;
+    const step = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      this.landVel += (-this.landDip * 160 - this.landVel * 17) * step;
+      this.landDip += this.landVel * step;
+    }
     const standH = lerp(0.95, 0.935 - 0.012 * sprintAmt, runAmt);
     // The body only comes down onto the knee once the rear foot has stepped back behind the hips.
     const rear = this.feet[1];

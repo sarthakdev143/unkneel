@@ -27,7 +27,7 @@ const SECONDS = Number(flags.seconds || 120);
 const SHOTS = Number(flags.shots || 24);
 const EVERY = Number(flags.every || 10000);
 /** Clips: consecutive frames of one soldier whose torso is folded, twisted or gone, from a camera that holds still. */
-const CLIPS = Number(flags.clips ?? 3);
+const CLIPS = Number(flags.clips ?? 0);
 const CLIP_FRAMES = Number(flags['clip-frames'] || 30);
 const OUT = resolve(String(flags.out || `.shots/pose-gpu/${MAP}`));
 mkdirSync(OUT, { recursive: true });
