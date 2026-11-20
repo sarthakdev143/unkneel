@@ -18,13 +18,17 @@ const FADE_FROM = 22;
 const FADE_TO = 75;
 const ENEMY_LINGER = 0.4;
 
-/** Fit `text` into `max` pixels by shrinking the font, then by trimming. */
+/**
+ * Fit `text` into `max` pixels by shrinking the font, then by trimming. The face is Archivo in the
+ * item role (600, condensed: the width is a keyword, a canvas ignores a percentage); main.js has
+ * waited for it, so the tag never bakes a fallback.
+ */
 function fit(g, text, max, size) {
   let px = size;
-  g.font = `600 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+  g.font = `600 condensed ${px}px "Archivo", "Arial Narrow", sans-serif`;
   while (g.measureText(text).width > max && px > size * 0.7) {
     px -= 2;
-    g.font = `600 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    g.font = `600 condensed ${px}px "Archivo", "Arial Narrow", sans-serif`;
   }
   let out = text;
   while (g.measureText(out).width > max && out.length > 4) out = `${out.slice(0, -2).trimEnd()}.`;
@@ -40,7 +44,7 @@ function drawTag(name, friendly) {
   g.clearRect(0, 0, W, H);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  if ('letterSpacing' in g) g.letterSpacing = '2px';
+  if ('letterSpacing' in g) g.letterSpacing = '4px';
   const text = fit(g, name.toUpperCase(), W - 36, 56);
   const y = friendly ? 46 : 64;
   // A soft dark plate under the letters keeps them legible on sky and sand alike.

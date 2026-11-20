@@ -94,7 +94,7 @@ Useful URLs on a running build:
     - **The public server on port 3000 runs from its own worktree, `../unkneel-live`, pinned to `main`**, with `DATA_DIR` pointing at this checkout's `data/`. Never use port 3000 yourself, never kill node processes you did not start (stop yours by PID), and never restart the public server from your branch.
 - **UI direction, chosen by the owner:** **cinematic minimal** (concept 2 in `../unkneel-art/ui-concepts/direction-2/`).
   - Full-bleed AI key-art plates (`client/public/art/*`, `client/public/keyart/*`).
-  - Thin, wide-tracked Barlow titles (weight 200/300, 28 px and up only).
+  - Type: the Archivo system (2026-11-20, CONTRACT 10.2): condensed 600 capitals for titles, items and labels, sentences at the normal width, four sizes a screen; only PAUSED stays thin.
   - Small tracked caps labels, hairline rules, an accent chevron for the selected item.
   - No glass panels, no `backdrop-filter`, no filled CTA slabs.
 - **Branch `ui-cinematic`:** every screen rebuilt in that direction: home, loading, settings, controls, profile, loadout, the dialogs, lobby, post-match and HUD.

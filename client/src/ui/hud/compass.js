@@ -12,11 +12,12 @@ const SPAN = 100;
 const RAD2DEG = 180 / Math.PI;
 const NAMES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 /**
- * The body face and the HUD's ink are read from the style sheets when the tape is baked (a font
- * swap is the token's one line); these are only the fallbacks. The face is Barlow at the weights
- * main.js waits for (500, 600): the tape is baked once, the face must be there.
+ * The capitals face and the HUD's ink are read from the style sheets when the tape is baked (a font
+ * swap is the token's one line); these are only the fallbacks. The labels are the HUD's label role:
+ * Archivo 600 at the condensed width (named by keyword: a canvas ignores a percentage), 12 px at
+ * scale 1, which main.js waits for: the tape is baked once, the face must be there.
  */
-const FONT = '"Barlow", system-ui, sans-serif';
+const FONT = '"Archivo", "Arial Narrow", sans-serif';
 const INK = '#eceae6';
 
 export function createCompass(hud) {
@@ -34,7 +35,7 @@ export function createCompass(hud) {
 
   function bake(S) {
     unit = S.u * S.dpr;
-    const font = cssVar(hud.root, '--bl-font-body', FONT);
+    const font = cssVar(hud.root, '--bl-font-display', FONT);
     const ink = cssVar(hud.root, '--hud-text', INK);
     const w = Math.round(WIDTH * unit);
     const hh = Math.round(HEIGHT * unit);
@@ -65,8 +66,8 @@ export function createCompass(hud) {
       s.globalAlpha = mid ? 0.82 : 0.6;
       s.fillRect(x, foot - tall, line, tall);
       if (!mid) continue;
-      // Numbers every 15 degrees; the eight points by name, a size and a strength up.
-      s.font = `${major ? 600 : 500} ${Math.round((major ? 13 : 11) * unit)}px ${font}`;
+      // Numbers every 15 degrees; the eight points by name, a strength up (one size: the label).
+      s.font = `600 condensed ${Math.round(12 * unit)}px ${font}`;
       s.globalAlpha = major ? 0.9 : 0.66;
       s.fillText(major ? NAMES[deg / 45] : String(deg), x, Math.round(14 * unit));
     }

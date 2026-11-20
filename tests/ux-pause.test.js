@@ -63,7 +63,11 @@ test('the items are quiet tracked words; the selected one (focus, also a scripte
   assert.match(item, /border:\s*0/);
   assert.match(item, /text-transform:\s*uppercase/);
   assert.match(item, /height:\s*calc\(42 \* var\(--u\)\)/, 'the drawn row height');
-  assert.match(item, /font-family:\s*var\(--bl-font-body\)/, 'the font is a token: a font swap is one line');
+  // The item role of the Archivo system: capitals, 600 at 75%, tracked +0.08em, 16 px.
+  assert.match(item, /font-family:\s*var\(--bl-font-display\)/, 'the font is a token: a font swap is one line');
+  assert.match(item, /font-stretch:\s*var\(--bl-width-item\)/);
+  assert.match(item, /font-size:\s*var\(--bl-size-item\)/);
+  assert.match(item, /letter-spacing:\s*var\(--bl-track-item\)/);
   const on = rule(desktop, '.sh-pause__item:focus::before');
   assert.match(on, /background:\s*var\(--sh-pause-accent\)/);
   assert.match(rule(desktop, '.sh-modal.sh-modal--pause'), /--sh-pause-accent:\s*#c9a66b/, 'the muted brass');

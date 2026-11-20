@@ -173,6 +173,42 @@ test('the flyovers load lazily: index.html names no video, the initial JS and CS
   }
 });
 
+/**
+ * The fonts the build ships (CONTRACT 10.3): Archivo, the one UI family, a variable file per
+ * subset, and Barlow Condensed 700 for the lettering baked into the world. Before the Archivo pass
+ * (2026-11-20) it was 28 files and 426,168 bytes (Barlow, Barlow Condensed, Saira Semi Condensed).
+ */
+const FONT_FILES = [
+  /^assets\/archivo-latin-wdth-wght-normal-[\w-]+\.woff2$/,
+  /^assets\/archivo-latin-ext-wdth-wght-normal-[\w-]+\.woff2$/,
+  /^assets\/archivo-vietnamese-wdth-wght-normal-[\w-]+\.woff2$/,
+  /^assets\/barlow-condensed-latin-700-normal-[\w-]+\.woff2$/,
+];
+/** All four files together; a page of latin text downloads only Archivo latin (90 KB) and the stencil face. */
+const FONT_MAX_BYTES = 240_000;
+
+test('the build ships four font files, Archivo and the stencil face, within the budget', async () => {
+  const fonts = (await walk(DIST)).filter((p) => /\.(woff2?|ttf|otf|eot)$/i.test(p)).sort();
+  assert.equal(fonts.length, FONT_FILES.length, `fonts in the build: ${fonts.join(', ')}`);
+  for (const want of FONT_FILES) assert.ok(fonts.some((f) => want.test(f)), `the build ships ${want}`);
+  let bytes = 0;
+  for (const f of fonts) bytes += (await stat(join(DIST, f))).size;
+  assert.ok(bytes <= FONT_MAX_BYTES, `fonts total ${bytes} bytes; the budget is ${FONT_MAX_BYTES}`);
+});
+
+test('the built index.html preloads the one Archivo file the first screen needs, the one the CSS names', async () => {
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  const preloads = [...html.matchAll(/<link\b[^>]*rel="preload"[^>]*>/g)].map((m) => m[0]).filter((l) => /as="font"/.test(l));
+  assert.equal(preloads.length, 1, preloads.join('\n'));
+  const href = preloads[0].match(/href="([^"]+)"/)[1];
+  assert.match(href, /assets\/archivo-latin-wdth-wght-normal-[\w-]+\.woff2$/);
+  assert.match(preloads[0], /crossorigin/, 'a font preload is a CORS request, as the @font-face fetch is');
+  const name = href.slice(href.lastIndexOf('/') + 1);
+  const css = [];
+  for (const file of await initialAssets()) if (file.endsWith('.css')) css.push(await readFile(file, 'utf8'));
+  assert.ok(css.some((text) => text.includes(name)), `${name} is the file fonts.css names, so it downloads once`);
+});
+
 /** Inline scripts of a built page, in order. */
 function inlineScripts(html) {
   return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]

@@ -150,9 +150,13 @@
   height: calc(var(--hud-px) * 16);
   padding: 0;
   background: none;
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.26em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-2);
   white-space: nowrap;
   text-shadow: var(--hud-shadow);
@@ -179,7 +183,7 @@
 }
 .hud-hint__sub {
   color: var(--hud-text-3);
-  letter-spacing: 0.16em;
+  letter-spacing: var(--bl-track-label);
 }
 .hud-hint .hud-key {
   color: var(--hud-text);
@@ -223,7 +227,7 @@
   width: calc(var(--hud-px) * 360);
   margin-left: calc(var(--hud-px) * -180);
   text-align: center;
-  letter-spacing: 0;
+  letter-spacing: var(--bl-track-text);
   transition: transform var(--bl-dur-slow) var(--bl-ease);
 }
 /* Dead: no crosshair to keep clear, and the death card owns the lower centre. */
@@ -232,10 +236,13 @@
 }
 .hud-pop__total {
   height: calc(var(--hud-px) * 18);
-  font-size: calc(var(--hud-px) * 15);
-  font-weight: var(--bl-weight-semibold);
-  line-height: calc(var(--hud-px) * 18);
-  letter-spacing: 0.04em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   color: var(--hud-text);
   text-shadow: var(--hud-shadow);
   opacity: 0;
@@ -253,9 +260,13 @@
   justify-content: center;
   gap: calc(var(--hud-px) * 8);
   height: var(--hud-pop-row);
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.24em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-2);
   white-space: nowrap;
   text-shadow: var(--hud-shadow);
@@ -282,9 +293,13 @@
   justify-content: center;
   gap: calc(var(--hud-px) * 10);
   height: calc(var(--hud-px) * 28);
-  font-size: calc(var(--hud-px) * 13);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.26em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text);
   white-space: nowrap;
   text-shadow: var(--hud-shadow);

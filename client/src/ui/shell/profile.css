@@ -37,12 +37,22 @@
 .sh-prof__note {
   margin: 0;
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: 1.5;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
 }
 .sh-prof__foot {
   color: var(--bl-color-text-faint);
-  font-size: calc(12 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 /* The foot's left side: who is playing, then the optional support link, said plainly. */
 .sh-prof__footnote {
@@ -61,7 +71,12 @@
   min-width: 0;
   white-space: nowrap;
   color: var(--bl-color-text-2);
-  font-size: calc(13 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
   text-decoration: none;
   transition: color var(--bl-dur-fast) var(--bl-ease);
 }
@@ -118,30 +133,45 @@
   box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-hairline);
 }
 .sh-dialog--profile .sh-pcard__initial {
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-light);
-  font-size: calc(28 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-dialog--profile .sh-pcard__main {
   gap: calc(7 * var(--u));
 }
 .sh-dialog--profile .sh-pcard__name {
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(19 * var(--u));
-  letter-spacing: 0.06em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-dialog--profile .sh-pcard__title,
 .sh-dialog--profile .sh-pcard__supporter {
-  font-family: var(--bl-font-body);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.22em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-dialog--profile .sh-pcard__xptext {
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.12em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-dialog--profile .sh-pcard .sh-xpbar {
   height: calc(2 * var(--u));
@@ -159,10 +189,13 @@
   color: var(--bl-color-accent);
   background: none;
   border-radius: 0;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(13 * var(--u));
-  letter-spacing: 0.06em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 
 /* -------------------------------------------------------------- career -- */
@@ -181,20 +214,24 @@
 }
 .sh-prof__statvalue {
   overflow: hidden;
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-light);
-  font-size: calc(32 * var(--u));
-  letter-spacing: 0.04em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .sh-prof__statlabel {
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.24em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-prof__weekly {
@@ -219,16 +256,23 @@
   box-shadow: none;
 }
 .sh-dialog--profile .sh-chal__label {
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(14 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-dialog--profile .sh-chal__xp,
 .sh-dialog--profile .sh-chal__count,
 .sh-dialog--profile .sh-chal__time {
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.12em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-dialog--profile .sh-chal__bar {
   height: calc(2 * var(--u));
@@ -264,14 +308,21 @@
   background: rgba(255, 255, 255, 0.035);
 }
 .sh-dialog--profile .sh-utile__name {
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(13 * var(--u));
-  letter-spacing: 0.12em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-dialog--profile .sh-utile__note {
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.04em;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-dialog--profile .sh-utile__card,
 .sh-dialog--profile .sh-utile__plate,
@@ -305,9 +356,12 @@
   gap: calc(16 * var(--u));
 }
 .sh-prof .sh-prof__link {
-  font-family: var(--bl-font-mono);
-  font-size: var(--bl-text-sm);
-  letter-spacing: 0.02em;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
   user-select: all;
   -webkit-user-select: all;
 }
@@ -332,7 +386,12 @@
   gap: calc(14 * var(--u));
   padding: calc(10 * var(--u)) 0;
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
-  font-size: calc(14 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-signin__benefiticon {
   display: grid;
@@ -359,7 +418,12 @@
   min-height: calc(20 * var(--u));
   margin: calc(10 * var(--u)) 0 calc(4 * var(--u));
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-signin__status.is-error {
   color: var(--bl-color-warn);

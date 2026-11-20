@@ -1,0 +1,230 @@
+// The Archivo type system (system C, approved by the owner on 2026-11-20; CONTRACT 10.2 and 10.3):
+// one variable family in four roles, routed through the shared tokens. These tests read the sheets
+// and the canvas code, so a state no screenshot caught still keeps to the system:
+// - every font size in a UI sheet is a role token: the shell's title, item, text and label (48, 16,
+//   14, 12), the HUD's hud-l, hud-m, text and label (46, 28, 14, 12, times the HUD size);
+// - every family, weight, width, tracking and line height is a token;
+// - capitals are condensed (62% for titles and figures, 75% for items and labels), sentences are not;
+// - nothing is thinner than 400 except the one thin title the owner asked for, PAUSED;
+// - canvas text names Archivo and its width as a keyword (a canvas ignores a percentage).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+
+const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+const css = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
+const list = (dir) => readdirSync(new URL(`../${dir}`, import.meta.url)).filter((f) => f.endsWith('.css')).map((f) => `${dir}/${f}`);
+const SHELL = [...list('client/src/ui/shell'), ...list('client/src/ui/styles')];
+const HUD = list('client/src/ui/hud');
+
+/** Every innermost rule of a sheet: selector and declarations (name -> value; the last one wins). */
+function rules(rel) {
+  const out = [];
+  for (const m of css(rel).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = m[1].trim().replace(/\s+/g, ' ');
+    if (selector.startsWith('@') || /^(from|to|\d+%)/.test(selector)) continue;
+    const decls = {};
+    for (const d of m[2].split(';')) {
+      const i = d.indexOf(':');
+      if (i < 0) continue;
+      decls[d.slice(0, i).trim()] = d.slice(i + 1).trim();
+    }
+    out.push({ selector, decls });
+  }
+  return out;
+}
+/** The declarations of the rule whose selector is exactly `selector`. */
+function rule(rel, selector) {
+  const found = rules(rel).filter((r) => r.selector === selector);
+  assert.ok(found.length, `${rel}: ${selector}`);
+  return Object.assign({}, ...found.map((r) => r.decls));
+}
+const tokenValues = () => {
+  const out = {};
+  for (const m of css('shared/ui/tokens.css').matchAll(/(--bl-[a-z0-9-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+};
+
+// ------------------------------------------------------------------ tokens ---
+test('tokens: the roles of system C, the one family and the three inks', () => {
+  const t = tokenValues();
+  const want = {
+    '--bl-width-title': '62%', '--bl-width-num': '62%', '--bl-width-item': '75%', '--bl-width-text': '100%',
+    '--bl-size-title': '48px', '--bl-size-item': '16px', '--bl-size-text': '14px', '--bl-size-label': '12px',
+    '--bl-size-hud-l': '46px', '--bl-size-hud-m': '28px',
+    '--bl-weight-title': '600', '--bl-weight-item': '600', '--bl-weight-label': '600', '--bl-weight-num': '600',
+    '--bl-weight-text': '400', '--bl-weight-strong': '500',
+    '--bl-track-title': '0.03em', '--bl-track-item': '0.08em', '--bl-track-label': '0.12em', '--bl-track-text': '0',
+    '--bl-leading-title': '1', '--bl-leading-line': '1.2', '--bl-leading-text': '1.45',
+    '--bl-color-text': '#eceae6', '--bl-color-text-2': 'rgba(236, 234, 230, 0.72)', '--bl-color-text-3': 'rgba(236, 234, 230, 0.5)',
+  };
+  for (const [name, value] of Object.entries(want)) assert.equal(t[name], value, name);
+  // The one exception: the Pause title, thin (about 200-300), tracked.
+  const pause = Number(t['--bl-weight-pause']);
+  assert.ok(pause >= 200 && pause <= 300, `--bl-weight-pause ${pause}`);
+  assert.ok(Number.parseFloat(t['--bl-track-pause']) > 0.12, 'the thin title is tracked wider than a label');
+  for (const name of ['--bl-font-display', '--bl-font-body', '--bl-font-title']) assert.match(t[name], /^'Archivo',/, name);
+  // The old scales are gone, so no sheet can reach an ad-hoc size or a thin weight through them.
+  for (const name of Object.keys(t)) {
+    assert.doesNotMatch(name, /^--bl-(text-(xs|sm|md|lg|\dxl|xl)|tracking-|leading$|weight-(thin|light|regular|medium|semibold|bold)$)/, `${name} is gone`);
+  }
+});
+
+test('tokens: the shell scales its four sizes with --sh-k; the HUD scales its own with --hud-px, never under 12 px', () => {
+  const root = rule('client/src/ui/shell/shell.css', '.sh-root');
+  assert.equal(root['--bl-size-title'], 'calc(48px * var(--sh-k))');
+  assert.equal(root['--bl-size-item'], 'calc(16px * var(--sh-k))');
+  assert.equal(root['--bl-size-text'], 'calc(14px * var(--sh-k))');
+  assert.equal(root['--bl-size-label'], 'calc(12px * var(--sh-k))');
+  const hud = rule('client/src/ui/hud/hud.css', '.hud-root');
+  assert.equal(hud['--bl-size-hud-l'], 'calc(var(--hud-px) * 46)');
+  assert.equal(hud['--bl-size-hud-m'], 'calc(var(--hud-px) * 28)');
+  assert.equal(hud['--bl-size-text'], 'max(12px, calc(var(--hud-px) * 14))');
+  assert.equal(hud['--bl-size-label'], 'max(12px, calc(var(--hud-px) * 12))');
+  // Both roots: sentences at the normal width (font-stretch inherits; every capitals rule sets its
+  // own), and figures tabular everywhere, so a count never shifts as it changes.
+  for (const r of [root, hud]) {
+    assert.equal(r['font-variant-numeric'], 'tabular-nums');
+    assert.match(r['font-family'], /^var\(--bl-font-(body|display)\)$/);
+  }
+  assert.equal(root['font-stretch'], 'var(--bl-width-text)');
+  // The HUD is capitals throughout (its root upper-cases): labels at the item width.
+  assert.equal(hud['text-transform'], 'uppercase');
+  assert.equal(hud['font-stretch'], 'var(--bl-width-item)');
+  // The page itself (layers.css) reads the same tokens.
+  const body = rule('shared/ui/layers.css', 'html, body');
+  assert.match(body['font-family'], /^var\(--bl-font-body[,)]/);
+  assert.match(body['font-size'], /^var\(--bl-size-text[,)]/);
+});
+
+// ------------------------------------------------------------- the sheets ---
+const SHELL_SIZES = new Set(['var(--bl-size-title)', 'var(--bl-size-item)', 'var(--bl-size-text)', 'var(--bl-size-label)', 'inherit']);
+const HUD_SIZES = new Set(['var(--bl-size-hud-l)', 'var(--bl-size-hud-m)', 'var(--bl-size-text)', 'var(--bl-size-label)', 'inherit']);
+/** Sizes outside the roles, each for a reason: none of them is text a player reads. */
+const SIZE_EXCEPTIONS = new Map([
+]);
+const FAMILIES = new Set(['var(--bl-font-display)', 'var(--bl-font-body)', 'inherit']);
+/** Google's own button keeps Google's face (its branding rules). */
+const FAMILY_EXCEPTIONS = new Map([['client/src/ui/shell/progress.css', /\.sh-google/]]);
+const WEIGHTS = new Set(['title', 'item', 'label', 'num', 'text', 'strong'].map((w) => `var(--bl-weight-${w})`).concat('inherit'));
+const TRACKING = new Set(['title', 'item', 'label', 'text'].map((w) => `var(--bl-track-${w})`).concat(['0', 'normal', 'inherit']));
+const LEADING = new Set(['title', 'line', 'text'].map((w) => `var(--bl-leading-${w})`).concat(['inherit', 'normal', '0']));
+const WIDTHS = new Set(['title', 'num', 'item', 'text'].map((w) => `var(--bl-width-${w})`).concat('inherit'));
+/** The one thin title. */
+const PAUSE_TITLE = '.sh-pause__title';
+
+for (const [group, sheets, sizes] of [['shell', SHELL, SHELL_SIZES], ['HUD', HUD, HUD_SIZES]]) {
+  test(`${group} sheets: every font size is one of the four roles, nothing ad hoc`, () => {
+    for (const rel of sheets) {
+      for (const { selector, decls } of rules(rel)) {
+        const v = decls['font-size'];
+        if (v === undefined) continue;
+        if (sizes.has(v)) continue;
+        const ex = SIZE_EXCEPTIONS.get(`${rel} ${selector}`);
+        assert.ok(ex !== undefined && ex === v, `${rel}: ${selector} { font-size: ${v} } is not a role size`);
+      }
+    }
+  });
+
+  test(`${group} sheets: family, weight, width, tracking and line height come from the tokens`, () => {
+    for (const rel of sheets) {
+      const text = css(rel);
+      assert.doesNotMatch(text, /--bl-text-|--bl-tracking-|--bl-leading\)|--bl-weight-(thin|light|regular|medium|semibold|bold)\b|--bl-font-(title|mono)|--hud-(xs|sm|md|lg|xl|2xl|3xl)\b|--hud-track(-wide)?(?![\w-])/, `${rel} reads an old type token`);
+      for (const { selector, decls } of rules(rel)) {
+        const at = `${rel}: ${selector}`;
+        if (decls.font !== undefined) assert.equal(decls.font, 'inherit', `${at}: the font shorthand only inherits`);
+        const fam = decls['font-family'];
+        if (fam !== undefined && !FAMILIES.has(fam)) assert.ok(FAMILY_EXCEPTIONS.get(rel)?.test(selector), `${at} { font-family: ${fam} }`);
+        const w = decls['font-weight'];
+        if (w !== undefined) {
+          if (w === 'var(--bl-weight-pause)') assert.equal(selector, PAUSE_TITLE, `${at}: only PAUSED is thin`);
+          else assert.ok(WEIGHTS.has(w), `${at} { font-weight: ${w} }`);
+        }
+        const tr = decls['letter-spacing'];
+        if (tr !== undefined) {
+          if (tr === 'var(--bl-track-pause)') assert.equal(selector, PAUSE_TITLE, `${at}: only PAUSED is tracked that wide`);
+          else assert.ok(TRACKING.has(tr), `${at} { letter-spacing: ${tr} }`);
+        }
+        const lh = decls['line-height'];
+        if (lh !== undefined) assert.ok(LEADING.has(lh), `${at} { line-height: ${lh} }`);
+        const st = decls['font-stretch'];
+        if (st !== undefined) assert.ok(WIDTHS.has(st), `${at} { font-stretch: ${st} }`);
+      }
+    }
+  });
+
+  test(`${group} sheets: capitals are condensed, and each size keeps its role's width`, () => {
+    for (const rel of sheets) {
+      for (const { selector, decls } of rules(rel)) {
+        const at = `${rel}: ${selector}`;
+        const st = decls['font-stretch'];
+        if (decls['text-transform'] === 'uppercase') assert.ok(st && st !== 'var(--bl-width-text)', `${at}: capitals set a condensed width`);
+        if (decls['text-transform'] === 'none' && st !== undefined) assert.equal(st, 'var(--bl-width-text)', `${at}: a sentence is at the normal width`);
+        const size = decls['font-size'];
+        if (size === 'var(--bl-size-title)' && selector !== PAUSE_TITLE) assert.ok(st === 'var(--bl-width-title)' || st === 'var(--bl-width-num)', `${at}: a title (or a title-sized figure) is at 62%`);
+        if (size === 'var(--bl-size-hud-l)' || size === 'var(--bl-size-hud-m)') assert.equal(st, 'var(--bl-width-num)', `${at}: a HUD figure is at 62%`);
+      }
+    }
+  });
+}
+
+test('the one thin title: PAUSED, light and tracked, and nothing else under 400', () => {
+  const title = rule('client/src/ui/shell/pause.css', PAUSE_TITLE);
+  assert.equal(title['font-weight'], 'var(--bl-weight-pause)');
+  assert.equal(title['letter-spacing'], 'var(--bl-track-pause)');
+  assert.equal(title['font-size'], 'var(--bl-size-title)');
+  assert.equal(title['font-stretch'], 'var(--bl-width-item)', 'condensed, a step wider than the bold titles so the light strokes hold');
+  assert.equal(title['text-transform'], 'uppercase');
+  // Every other weight in every UI sheet resolves to 400 or more.
+  const t = tokenValues();
+  for (const rel of [...SHELL, ...HUD]) {
+    for (const { selector, decls } of rules(rel)) {
+      const w = decls['font-weight'];
+      if (w === undefined || w === 'inherit' || selector === PAUSE_TITLE) continue;
+      const value = Number(t[w.slice(4, -1)]);
+      assert.ok(value >= 400, `${rel}: ${selector} weighs ${value}`);
+    }
+  }
+});
+
+// ----------------------------------------------------------- the HUD inks ---
+test('the HUD and the Pause read the three inks from the tokens: no fourth strength', () => {
+  const hud = rule('client/src/ui/hud/hud.css', '.hud-root');
+  assert.equal(hud['--hud-text'], 'var(--bl-color-text)');
+  assert.equal(hud['--hud-text-2'], 'var(--bl-color-text-2)');
+  assert.equal(hud['--hud-text-3'], 'var(--bl-color-text-3)');
+  for (const rel of HUD) assert.doesNotMatch(css(rel), /--hud-text-4/, rel);
+  const pause = rule('client/src/ui/shell/pause.css', '.sh-modal.sh-modal--pause');
+  assert.equal(pause['--sh-pause-ink'], 'var(--bl-color-text)');
+  assert.equal(pause['--sh-pause-ink-2'], 'var(--bl-color-text-2)');
+  assert.equal(pause['--sh-pause-ink-3'], 'var(--bl-color-text-3)');
+});
+
+// ------------------------------------------------------------ canvas text ---
+test('canvas text bakes in Archivo at a condensed width named by keyword', () => {
+  // Name tags: capitals at the item width.
+  const tags = read('client/src/entities/nameTags.js');
+  const sets = [...tags.matchAll(/g\.font = `([^`]+)`/g)].map((m) => m[1]);
+  assert.ok(sets.length >= 2, 'the fit loop sets the font more than once');
+  for (const f of sets) assert.equal(f, '600 condensed ${px}px "Archivo", "Arial Narrow", sans-serif');
+  assert.doesNotMatch(tags, /Barlow/);
+  // The compass, the minimap and the loadout blueprint read the capitals face from the token.
+  for (const [rel, token] of [['client/src/ui/hud/compass.js', 'cssVar(hud.root, \'--bl-font-display\''], ['client/src/ui/hud/minimap.js', 'cssVar(hud.root, \'--bl-font-display\''], ['client/src/ui/shell/blueprint.js', 'token(\'--bl-font-display\'']]) {
+    const js = read(rel);
+    assert.ok(js.includes(token), `${rel} reads --bl-font-display`);
+    assert.doesNotMatch(js, /Barlow|Saira/, rel);
+    for (const m of js.matchAll(/\.font = `([^`]+)`/g)) assert.match(m[1], /\b(extra-)?condensed\b/, `${rel}: ${m[1]} names its width`);
+    // A percentage in a canvas font string makes the whole assignment a no-op.
+    assert.doesNotMatch(js, /\.font = `[^`]*\d%/, rel);
+  }
+  // The world's own lettering keeps its face (world art, not UI).
+  assert.match(read('client/src/world/decalAtlas.js'), /const FONT = '"Barlow Condensed"/);
+});
+
+test('the boot splash sets the wordmark in Archivo, before any style sheet', () => {
+  const html = read('client/index.html');
+  const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.doesNotMatch(style, /Barlow|Saira/);
+  assert.match(style, /#boot-splash \{[^}]*font-family: 'Archivo', 'Arial Narrow', sans-serif;/);
+  assert.match(style, /#boot-splash \.boot-mark \{[^}]*font-stretch: 62%;[^}]*font-weight: 600;/);
+});

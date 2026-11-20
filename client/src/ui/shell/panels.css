@@ -102,17 +102,23 @@
 .sh-settings__label {
   color: var(--bl-color-text);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-regular);
-  font-size: calc(15 * var(--u));
-  letter-spacing: 0.2em;
-  line-height: 1.2;
-  text-transform: uppercase;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
 }
 .sh-settings__note {
   max-width: calc(440 * var(--u));
   color: var(--bl-color-text-faint);
-  font-size: calc(12.5 * var(--u));
-  line-height: 1.4;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
 }
 .sh-settings__control {
   display: flex;
@@ -143,11 +149,12 @@
   min-width: calc(30 * var(--u));
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(12 * var(--u));
-  letter-spacing: 0.2em;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
   text-align: right;
-  text-transform: uppercase;
 }
 /* Rows for hardware this device does not have, and the note about them (B7). */
 .sh-settings__group .is-hidden {
@@ -157,10 +164,12 @@
 .sh-settings__head {
   margin: calc(26 * var(--u)) 0 calc(4 * var(--u)) calc(20 * var(--u));
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.3em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-settings__fold {
@@ -258,9 +267,12 @@
 .sh-code__line .bl-input {
   flex: 1 1 auto;
   min-width: 0;
-  font-family: var(--bl-font-mono);
-  font-size: var(--bl-text-sm);
-  letter-spacing: 0.02em;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-colorpick {
   display: flex;
@@ -296,7 +308,12 @@
   gap: calc(14 * var(--u));
 }
 .sh-settings__reset .sh-note {
-  font-size: calc(12 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .sh-settings__row,
@@ -351,7 +368,12 @@
   gap: calc(14 * var(--u));
   margin-top: var(--bl-space-4);
   color: var(--bl-color-text);
-  font-size: var(--bl-text-sm);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-keys__confirm.is-hidden {
   display: none;
@@ -372,25 +394,43 @@
 }
 .sh-keys__name {
   color: var(--bl-color-text);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(13.5 * var(--u));
-  letter-spacing: 0.04em;
-  line-height: 1.2;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
 }
 .sh-keys__note {
   color: var(--bl-color-text-faint);
-  font-size: var(--bl-text-xs);
-  line-height: 1.3;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
 }
 .sh-keys__warn {
   color: var(--bl-color-accent);
-  font-size: var(--bl-text-xs);
-  line-height: 1.3;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
 }
 .sh-keys__none {
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-xs);
-  line-height: 1.3;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
 }
 /* A key cap with its remove button. */
 .sh-keys__cap {
@@ -412,8 +452,13 @@
   border-radius: 50%;
   box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-hairline);
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-xs);
-  line-height: 1;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: none;
   cursor: pointer;
   /* B6: about thirty of these would be noise. Only the row under the pointer or the focus shows its. */
   opacity: 0;
@@ -458,10 +503,12 @@
   border-radius: 0;
   box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong);
   color: var(--bl-color-text);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11.5 * var(--u));
-  letter-spacing: 0.1em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   cursor: pointer;
   transition: box-shadow var(--bl-dur-fast) var(--bl-ease), color var(--bl-dur-fast) var(--bl-ease);
@@ -507,12 +554,14 @@
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
 }
 .sh-join__code {
-  margin-right: -0.32em;
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-light);
-  font-size: calc(36 * var(--u));
-  letter-spacing: 0.32em;
-  line-height: 1;
+  margin-right: calc(var(--bl-track-title) * -1);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
 }
 .sh-join__field {
   display: flex;
@@ -588,18 +637,25 @@
   gap: calc(10 * var(--u));
 }
 .sh-lost .sh-lost__copy .bl-title {
-  margin: 0 -0.16em 0 calc(-2 * var(--u));
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-thin);
-  font-size: calc(36 * var(--u));
-  letter-spacing: 0.16em;
-  line-height: 1.05;
+  margin: 0 calc(var(--bl-track-title) * -1) 0 calc(-2 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
 }
 .sh-lost__detail {
   margin: calc(4 * var(--u)) 0 0;
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: 1.55;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
 }
 .sh-lost__actions {
   grid-column: 1 / -1;
@@ -643,8 +699,13 @@
   .sh-dialog--settings .bl-tabs--vertical .bl-tabs__tab {
     height: calc(40 * var(--u));
     padding: 0;
-    font-size: calc(13 * var(--u));
-    letter-spacing: 0.14em;
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-item);
+    font-weight: var(--bl-weight-item);
+    letter-spacing: var(--bl-track-item);
+    line-height: var(--bl-leading-line);
+    text-transform: uppercase;
   }
   .sh-dialog--settings .bl-tabs--vertical .bl-tabs__chev {
     display: none;
@@ -723,8 +784,13 @@
   .sh-keys > .bl-tabs--vertical .bl-tabs__tab {
     height: calc(40 * var(--u));
     padding: 0;
-    font-size: calc(13 * var(--u));
-    letter-spacing: 0.14em;
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-item);
+    font-weight: var(--bl-weight-item);
+    letter-spacing: var(--bl-track-item);
+    line-height: var(--bl-leading-line);
+    text-transform: uppercase;
   }
   .sh-keys > .bl-tabs--vertical .bl-tabs__chev,
   .sh-keys > .bl-tabs--vertical .bl-tabs__tab::after {

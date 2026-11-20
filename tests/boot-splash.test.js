@@ -1,5 +1,5 @@
 // The static boot splash (client/index.html): the first frame a portal iframe shows. It must
-// carry the thin tracked wordmark, the menu plate fading in behind, and a stage label plus a
+// carry the wordmark in the UI's face, the menu plate fading in behind, and a stage label plus a
 // real percentage hairline — tiny, inline-styled, dependency-free (UI review §3, CONTRACT 7.1).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,8 +15,15 @@ test('the splash carries the wordmark, the plate, a stage label and a percentage
     assert.ok(html.includes(`id="${id}"`), `index.html declares #${id}`);
   }
   assert.ok(html.includes('__GAME_NAME_HEAD__'), 'the wordmark keeps the server-filled name parts');
-  assert.match(style, /\.boot-mark\s*{[^}]*font-weight:\s*200/, 'the wordmark is the thin cinematic face');
-  assert.match(style, /\.boot-mark\s*{[^}]*letter-spacing:\s*0\.3/, 'and widely tracked');
+  // The title role of the Archivo system (CONTRACT 10.2): 48 px, 600, the narrowest width, +0.03em.
+  assert.match(style, /#boot-splash\s*{[^}]*font-family:\s*'Archivo'/, 'the wordmark is in the UI face');
+  assert.match(style, /\.boot-mark\s*{[^}]*font-size:\s*48px;\s*font-stretch:\s*62%;\s*font-weight:\s*600/, 'a title: condensed capitals at 600');
+  assert.match(style, /\.boot-mark\s*{[^}]*letter-spacing:\s*0\.03em/, 'lightly tracked');
+  assert.doesNotMatch(style, /Barlow|Saira/);
+  // The face is preloaded, so the wordmark is set in it from the start (font-display block: never a fallback).
+  const preload = [...html.matchAll(/<link\b[^>]*rel="preload"[^>]*>/g)].map((m) => m[0]);
+  assert.equal(preload.length, 1, 'one static preload: the face');
+  assert.match(preload[0], /href="\.\/src\/ui\/fonts\/archivo-latin-wdth-wght-normal\.woff2" as="font" type="font\/woff2" crossorigin/);
   assert.match(style, /\.boot-fill\s*{[^}]*transform:\s*scaleX\(0\)/, 'the hairline fill grows by transform only');
   assert.ok(!style.includes('backdrop-filter'), 'no glass on the first frame');
 });

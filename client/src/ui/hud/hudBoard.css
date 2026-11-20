@@ -68,16 +68,23 @@
 }
 .hud-board__map {
   margin: 0 calc(var(--hud-px) * 18) 0 calc(var(--hud-px) * -2);
-  font-family: var(--bl-font-title);
-  font-size: calc(var(--hud-px) * 32);
-  font-weight: var(--bl-weight-light);
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
 }
 .hud-board__mode,
 .hud-board__limit {
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: var(--hud-track-wide);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-3);
 }
 .hud-board__info {
@@ -88,8 +95,13 @@
 .hud-board__clock {
   min-width: 4ch;
   text-align: right;
-  font-size: calc(var(--hud-px) * 20);
-  letter-spacing: 0.08em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
 }
 .hud-board__body {
   display: grid;
@@ -121,23 +133,34 @@
   color: var(--hud-foe);
 }
 .hud-board__teamname {
-  font-size: calc(var(--hud-px) * 15);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: var(--hud-track-wide);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .hud-board__teamcount {
   flex: 1;
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.18em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-3);
 }
 .hud-board__teamscore {
-  font-family: var(--bl-font-title);
-  font-size: calc(var(--hud-px) * 30);
-  font-weight: var(--bl-weight-light);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   color: var(--hud-text);
-  letter-spacing: 0.04em;
 }
 .hud-board__cols,
 .hud-board__row {
@@ -152,15 +175,24 @@
 }
 .hud-board__cols {
   height: calc(var(--hud-px) * 26);
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.16em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-3);
 }
 .hud-board__row {
   border-top: 1px solid rgba(236, 234, 230, 0.07);
-  font-size: calc(var(--hud-px) * 12.5);
-  letter-spacing: 0.08em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .hud-board__row.is-free {
   display: none;
@@ -170,7 +202,13 @@
   box-shadow: inset 1px 0 0 var(--hud-accent);
 }
 .hud-board__rank {
-  font-size: var(--hud-xs);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-3);
 }
 .hud-board__player {
@@ -185,17 +223,21 @@
   white-space: nowrap;
 }
 .hud-board__row.is-dead .hud-board__name {
-  color: var(--hud-text-4);
+  color: var(--hud-text-3);
 }
 .hud-board__tag {
   flex: none;
   padding: 0;
   border-radius: 0;
   background: none;
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.16em;
-  color: var(--hud-text-4);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--hud-text-3);
 }
 .hud-board__tag:empty {
   display: none;
@@ -211,8 +253,12 @@
   justify-content: space-between;
   padding-top: calc(var(--hud-px) * 11);
   border-top: 1px solid var(--hud-rule);
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-3);
 }

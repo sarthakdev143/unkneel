@@ -30,19 +30,19 @@
   --hud-hair: 1px;
   /* The edge margin. */
   --hud-m: calc(var(--hud-px) * 28);
-  --hud-xs: calc(var(--hud-px) * 11);
-  --hud-sm: calc(var(--hud-px) * 13);
-  --hud-md: calc(var(--hud-px) * 15);
-  --hud-lg: calc(var(--hud-px) * 18);
-  --hud-xl: calc(var(--hud-px) * 24);
-  --hud-2xl: calc(var(--hud-px) * 36);
-  --hud-3xl: calc(var(--hud-px) * 56);
-  /* The clean palette: one off-white at four strengths, the one brass accent (warnings and the
-     occasional card's kicker), the team colours desaturated (names, scores, the enemy, damage). */
-  --hud-text: #eceae6;
-  --hud-text-2: rgba(236, 234, 230, 0.8);
-  --hud-text-3: rgba(236, 234, 230, 0.62);
-  --hud-text-4: rgba(236, 234, 230, 0.42);
+  /* The HUD's four type sizes (CONTRACT 10.2, the Archivo system): 46 for the magazine, 28 for the
+     other numerals (health, the scores, a countdown, the killer), 14 and 12 for names and labels,
+     each times --hud-px. The two small ones never go under 12 px (Small, a small window). */
+  --bl-size-hud-l: calc(var(--hud-px) * 46);
+  --bl-size-hud-m: calc(var(--hud-px) * 28);
+  --bl-size-text: max(12px, calc(var(--hud-px) * 14));
+  --bl-size-label: max(12px, calc(var(--hud-px) * 12));
+  /* The clean palette: the three inks of the shared tokens (100, 72 and 50 per cent of one
+     off-white), the one brass accent (warnings and the occasional card's kicker), the team colours
+     desaturated (names, scores, the enemy, damage). */
+  --hud-text: var(--bl-color-text);
+  --hud-text-2: var(--bl-color-text-2);
+  --hud-text-3: var(--bl-color-text-3);
   --hud-track-bg: rgba(236, 234, 230, 0.18);
   --hud-rule: rgba(236, 234, 230, 0.14);
   --hud-accent: #c9a66b;
@@ -59,18 +59,18 @@
   --hud-shadow: 0 0 1px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.55);
   /* Kept for the sheets that still say it: the secondary text strength. */
   --hud-dim: var(--hud-text-2);
-  /* Tracking of the HUD's capitals. */
-  --hud-track: 0.14em;
-  --hud-track-wide: 0.24em;
   position: absolute;
   inset: 0;
   overflow: hidden;
   contain: layout style;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--hud-sm);
-  line-height: 1;
-  letter-spacing: var(--hud-track);
+  /* The HUD is capitals: by default the label role (Archivo 600 at 75%, tracked), figures tabular.
+     A sentence (chat, the feed's names) sets the text role and its normal width itself. */
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
   color: var(--hud-text);
@@ -181,12 +181,13 @@
   border-radius: 0;
   background: none;
   box-shadow: none;
-  font-family: var(--bl-font-body);
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.08em;
-  line-height: 1;
-  text-transform: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-3);
   text-shadow: var(--hud-shadow);
 }
@@ -211,9 +212,13 @@
   border-radius: 0;
   background: none;
   box-shadow: none;
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-3);
 }
 .hud-weapon__mode.hud-tag {
@@ -256,6 +261,7 @@
   align-items: start;
   column-gap: 0;
   padding: 0;
+  font-stretch: var(--bl-width-item);
   text-transform: uppercase;
 }
 /* minmax(0, 1fr) lets the sides shrink so a long rung line keeps the centre.
@@ -286,9 +292,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(var(--hud-px) * 11.5);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   text-shadow: var(--hud-shadow);
 }
 .hud-score__side.is-friendly .hud-score__label {
@@ -300,8 +310,11 @@
 /* Free-For-All puts callsigns here: they keep their case. */
 .hud-score.is-ffa .hud-score__label {
   max-width: calc(var(--hud-px) * 100);
-  font-size: calc(var(--hud-px) * 12.5);
-  letter-spacing: 0.02em;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
   text-transform: none;
 }
 /* Practice: the targets dropped next to the mode name; no race to a limit, no opposing side. */
@@ -323,10 +336,13 @@
 .hud-score__num {
   grid-area: num;
   position: relative;
-  font-size: calc(var(--hud-px) * 24);
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   text-shadow: var(--hud-shadow);
 }
 .hud-score__bar {
@@ -358,26 +374,33 @@
 /* The clock ticks every second: no shadow, the top shading carries it. */
 .hud-score__time {
   display: block;
-  font-size: calc(var(--hud-px) * 18);
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0.04em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
 }
 .hud-score__limit {
   display: block;
   margin-top: calc(var(--hud-px) * 5);
-  margin-right: -0.22em;
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.22em;
+  margin-right: calc(var(--bl-track-label) * -1);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-2);
   white-space: nowrap;
   text-shadow: var(--hud-shadow);
 }
 /* Gun Game's limit line is the rung and the next gun: tighter, so the callsigns either side keep room. */
 .hud-score.is-gungame .hud-score__limit {
-  margin-right: -0.08em;
-  letter-spacing: 0.08em;
+  margin-right: calc(var(--bl-track-item) * -1);
+  letter-spacing: var(--bl-track-item);
 }
 .hud-score__clock.is-open .hud-score__time {
   display: none;
@@ -434,10 +457,13 @@
   width: calc(var(--hud-px) * 44);
   margin-left: calc(var(--hud-px) * -22);
   text-align: center;
-  font-size: calc(var(--hud-px) * 11.5);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.08em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   color: var(--hud-text);
 }
 
@@ -496,9 +522,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-2);
   text-shadow: var(--hud-shadow);
 }
@@ -511,9 +541,13 @@
   top: calc(var(--hud-px) * 14);
   display: flex;
   gap: calc(var(--hud-px) * 10);
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.14em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-2);
 }
 .hud-net__stat.is-hidden {
@@ -543,8 +577,13 @@
   gap: calc(var(--hud-px) * 16);
   padding: calc(var(--hud-px) * 6) calc(var(--hud-px) * 28) calc(var(--hud-px) * 7) var(--hud-m);
   background: linear-gradient(to right, rgba(6, 8, 10, 0.56), rgba(6, 8, 10, 0.34) 70%, rgba(6, 8, 10, 0));
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-2);
 }
 .hud-practice.is-hidden {
@@ -558,12 +597,18 @@
 }
 .hud-practice__num {
   color: var(--hud-text);
-  font-size: var(--hud-md);
-  font-weight: var(--bl-weight-semibold);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
 .hud-practice__label {
-  letter-spacing: 0.2em;
+  letter-spacing: var(--bl-track-label);
+  font-stretch: var(--bl-width-item);
   text-transform: uppercase;
   text-shadow: var(--hud-shadow);
 }
@@ -601,9 +646,11 @@
   padding: 0;
   border-radius: 0;
   background: none;
-  font-size: var(--hud-sm);
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
   text-transform: none;
   white-space: nowrap;
   text-shadow: var(--hud-shadow);
@@ -629,7 +676,7 @@
 /* Your own name: no colour, full ink, a weight up. */
 .hud-feed__name.is-self {
   color: var(--hud-text);
-  font-weight: var(--bl-weight-semibold);
+  font-weight: var(--bl-weight-item);
 }
 .hud-feed__glyph {
   --hud-glyph-h: calc(var(--hud-px) * 13);
@@ -644,7 +691,13 @@
   display: inline-block;
 }
 .hud-feed__box.is-note {
-  font-size: calc(var(--hud-px) * 12);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
   color: var(--hud-text-3);
 }
 .hud-feed__box.is-note .hud-feed__glyph {

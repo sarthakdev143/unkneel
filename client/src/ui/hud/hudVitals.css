@@ -36,10 +36,13 @@
 .hud-vitals__num {
   display: flex;
   align-items: baseline;
-  font-size: calc(var(--hud-px) * 23);
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   white-space: nowrap;
   transform-origin: left bottom;
 }
@@ -47,9 +50,12 @@
   content: 'Health';
   margin-left: calc(var(--hud-px) * 8);
   color: var(--hud-text-2);
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.24em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   text-shadow: var(--hud-shadow);
 }
@@ -65,8 +71,13 @@
   display: none !important;
   align-items: center;
   gap: calc(var(--hud-px) * 7);
-  font-size: var(--hud-xs);
-  letter-spacing: var(--bl-tracking-wider);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
 }
 .hud-vitals__chip {
@@ -171,18 +182,26 @@
   display: flex;
   align-items: center;
   gap: calc(var(--hud-px) * 8);
-  font-size: calc(var(--hud-px) * 12);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-2);
   white-space: nowrap;
   text-shadow: var(--hud-shadow);
 }
 .hud-weapon__mode.hud-tag {
   margin-left: calc(var(--hud-px) * 2);
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.22em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-3);
 }
 .hud-weapon__main {
@@ -210,8 +229,13 @@
   padding: 0;
   background: none;
   gap: calc(var(--hud-px) * 7);
-  font-size: var(--hud-xs);
-  letter-spacing: 0.24em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   transform: none;
 }
 .hud-weapon__warn > .hud-hint.is-active {
@@ -238,10 +262,13 @@
 .hud-weapon__mag {
   min-width: 2ch;
   text-align: right;
-  font-size: calc(var(--hud-px) * 25);
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-l);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
 }
 /* The slash is type: "/ 90" in the reserve's own size. */
 .hud-weapon__slash {
@@ -249,10 +276,14 @@
 }
 .hud-weapon__res {
   min-width: 3ch;
-  font-size: calc(var(--hud-px) * 15);
-  font-weight: var(--bl-weight-medium);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   color: var(--hud-text-3);
-  letter-spacing: 0;
   text-align: left;
   text-shadow: var(--hud-shadow);
 }
@@ -300,8 +331,13 @@
   align-items: center;
   gap: calc(var(--hud-px) * 14);
   margin-top: calc(var(--hud-px) * 4);
-  font-size: var(--hud-sm);
-  font-weight: var(--bl-weight-medium);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-2);
   text-shadow: var(--hud-shadow);
 }
@@ -351,8 +387,12 @@
   height: calc(var(--hud-px) * 22);
   padding: 0 0 0 calc(var(--hud-px) * 10);
   color: var(--hud-text-3);
-  font-size: var(--hud-xs);
-  letter-spacing: 0.16em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
   text-shadow: var(--hud-shadow);
@@ -391,10 +431,10 @@
   --hud-glyph-h: calc(var(--hud-px) * 12);
 }
 .hud-inv__name {
-  font-weight: var(--bl-weight-semibold);
+  font-weight: var(--bl-weight-item);
 }
 .hud-inv__ammo {
   justify-self: end;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--bl-track-title);
 }

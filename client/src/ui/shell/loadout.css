@@ -50,11 +50,12 @@
 .sh-loadout__heading {
   margin: 0 0 0 calc(-3 * var(--u));
   color: var(--bl-color-text);
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-thin);
-  font-size: clamp(calc(46 * var(--u)), 8.6vh, calc(66 * var(--u)));
-  letter-spacing: 0.2em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -102,18 +103,24 @@
 }
 .sh-slot__label {
   align-self: center;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(12 * var(--u));
-  letter-spacing: 0.22em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-slot__note {
   align-self: center;
   color: var(--bl-color-text-faint);
-  font-size: calc(11 * var(--u));
-  line-height: 1;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: none;
 }
 .sh-slot__note:empty {
   display: none;
@@ -155,9 +162,13 @@
   padding-right: calc(22 * var(--u));
   border-right: var(--bl-rule) solid var(--bl-color-rule-strong);
   color: var(--bl-color-text-faint);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.26em;
-  line-height: calc(14 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-loadout__presets {
   display: flex;
@@ -169,11 +180,12 @@
   height: calc(28 * var(--u));
   padding: 0 0 0 0.2em;
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(12 * var(--u));
-  letter-spacing: 0.2em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
   transition: color var(--bl-dur-fast) var(--bl-ease);
@@ -202,8 +214,13 @@
 .sh-loadout__presetnote {
   min-height: calc(18 * var(--u));
   color: var(--bl-color-text-faint);
-  font-size: calc(12.5 * var(--u));
-  line-height: calc(18 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
   text-align: right;
 }
 
@@ -242,8 +259,13 @@
 }
 .sh-loadout__slothead .sh-kicker {
   color: var(--bl-color-text-faint);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.3em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-loadout__slot .bl-list {
   gap: 0;
@@ -269,12 +291,14 @@
   color: rgba(236, 240, 244, 0.3);
   background: none;
   opacity: 1;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-regular);
-  font-size: calc(19 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  line-height: 1;
   transition: color var(--bl-dur-fast) var(--bl-ease);
 }
 /* The chevron in the gutter, on the equipped row. */
@@ -309,13 +333,14 @@
 }
 .sh-arm__name {
   overflow: hidden;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-regular);
-  font-size: calc(19 * var(--u));
-  letter-spacing: 0.1em;
-  line-height: 1;
-  text-overflow: ellipsis;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  text-overflow: ellipsis;
   white-space: nowrap;
   transition: transform var(--bl-dur-slow) var(--bl-ease);
 }
@@ -349,8 +374,13 @@
   padding: 0;
   box-shadow: none;
   color: var(--bl-color-accent);
-  font-size: calc(10 * var(--u));
-  letter-spacing: 0.24em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-loadout .sh-arm.is-active .sh-arm__tag {
   visibility: visible;
@@ -367,9 +397,12 @@
   grid-column: 1 / -1;
   margin: 0 0 calc(6 * var(--u));
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-xs);
-  letter-spacing: 0.18em;
-  line-height: 1.3;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-loadout__vs:empty {
@@ -404,11 +437,12 @@
 }
 .sh-loadout__name {
   margin: 0;
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-light);
-  font-size: clamp(calc(30 * var(--u)), 5.6vh, calc(44 * var(--u)));
-  letter-spacing: 0.14em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -429,8 +463,13 @@
   min-height: calc(36 * var(--u));
   margin: 0;
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: calc(18 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
   text-align: right;
 }
 /* The window: no fill of its own, only a faint pool of light, so the weapon floats on the plate. */
@@ -489,22 +528,25 @@
 .sh-loadout__spec > dt {
   overflow: hidden;
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10 * var(--u));
-  letter-spacing: 0.2em;
-  line-height: 1;
-  text-overflow: ellipsis;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .sh-loadout__spec > dd {
   margin: 0;
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(14 * var(--u));
-  letter-spacing: 0.04em;
-  line-height: 1;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-strong);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: none;
   white-space: nowrap;
 }
 .sh-loadout__stats {
@@ -527,13 +569,14 @@
   grid-area: label;
   overflow: hidden;
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.2em;
-  line-height: 1;
-  text-overflow: ellipsis;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .sh-statbar__track {
@@ -558,20 +601,26 @@
 }
 .sh-statbar__value {
   grid-area: value;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(13 * var(--u));
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   text-align: right;
 }
 .sh-statbar__delta {
   grid-area: delta;
   min-width: calc(22 * var(--u));
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   text-align: right;
 }
 .sh-statbar__delta[data-sign='up'] {
@@ -611,8 +660,13 @@
   position: relative;
   padding-left: calc(18 * var(--u));
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: 1.4;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
 }
 .sh-loadout__notes > li::before {
   content: '';
@@ -719,17 +773,24 @@
 .sh-loadout__carried {
   margin: 0;
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-loadout__pending {
   display: none;
   margin: 0;
   color: var(--bl-color-warn);
-  font-size: calc(12.5 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-loadout__pending.is-active {
   display: block;

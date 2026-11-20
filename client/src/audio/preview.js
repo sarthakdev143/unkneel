@@ -34,7 +34,7 @@ function heat(v) {
 function drawGrid(g, seconds) {
   g.strokeStyle = 'rgba(230,232,234,0.10)';
   g.fillStyle = '#9aa1a7';
-  g.font = '400 12px "Barlow", sans-serif';
+  g.font = '400 12px "Archivo", sans-serif';
   g.lineWidth = 1;
   const step = seconds > 8 ? 2 : seconds > 3 ? 0.5 : seconds > 1.2 ? 0.25 : seconds > 0.5 ? 0.1 : 0.05;
   for (let t = 0; t <= seconds + 1e-6; t += step) {
@@ -148,10 +148,10 @@ export const previews = {
       g.fillStyle = '#0b0d0f';
       g.fillRect(0, 0, W, H);
       g.fillStyle = '#e6e8ea';
-      g.font = '600 24px "Barlow Condensed", sans-serif';
+      g.font = '600 extra-condensed 24px "Archivo", sans-serif';
       g.fillText(`AUDIO  ${rawId}`.toUpperCase(), PAD, 34);
       g.fillStyle = '#9aa1a7';
-      g.font = '400 13px "Barlow", sans-serif';
+      g.font = '400 14px "Archivo", sans-serif';
       g.fillText(`${how}  ·  bus ${rec.cat.bus}  ·  category ${rec.catName}  ·  ${rec.variants} variant${rec.variants > 1 ? 's' : ''}`, PAD, 54);
       g.fillStyle = '#e8a33d';
       g.fillText(
@@ -163,7 +163,7 @@ export const previews = {
       drawWave(g, mono, 84, '#c9ced3');
       drawSpectrogram(g, mono, out.sampleRate);
       g.fillStyle = '#9aa1a7';
-      g.font = '500 12px "Barlow Condensed", sans-serif';
+      g.font = '600 condensed 12px "Archivo", sans-serif';
       g.fillText('WAVEFORM', PAD + 6, 100);
       g.fillText('SPECTROGRAM  (LOG FREQUENCY, HZ)', PAD + 6, SPEC_TOP + 16);
 

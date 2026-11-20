@@ -12,8 +12,8 @@ body {
   background: var(--bl-color-bg, #0b0d0f);
   color: var(--bl-color-text, #e6e8ea);
   font-family: var(--bl-font-body, system-ui, sans-serif);
-  font-size: var(--bl-text-md, 15px);
-  line-height: var(--bl-leading, 1.4);
+  font-size: var(--bl-size-text, 14px);
+  line-height: var(--bl-leading-line, 1.2);
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
 }

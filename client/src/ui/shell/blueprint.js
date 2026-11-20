@@ -111,7 +111,7 @@ export function drawBlueprint(canvas, mapDef, opts = {}) {
 
   // Call-outs never overlap: each label claims a rectangle, and a later one that
   // collides is nudged a line up or down, or left out when nothing is free.
-  const fontPx = Math.round(11 * k);
+  const fontPx = Math.round(12 * k);
   const lineH = fontPx + 5 * k;
   /** @type {Array<[number, number, number, number]>} claimed rectangles: left, top, right, bottom */
   const claimed = [];
@@ -136,7 +136,7 @@ export function drawBlueprint(canvas, mapDef, opts = {}) {
 
   // Team staging areas first (TDM only): they are what the player looks for.
   if (opts.mode !== 'ffa' && opts.mode !== 'gungame' && mapDef.spawns) {
-    g.font = `700 ${fontPx}px ${display}`;
+    g.font = `600 condensed ${fontPx}px ${display}`;
     for (const [team, list, label] of [[TEAM.ALPHA, mapDef.spawns.alpha, 'ALPHA'], [TEAM.BRAVO, mapDef.spawns.bravo, 'BRAVO']]) {
       const c = centroid(list);
       if (!c) continue;
@@ -154,7 +154,7 @@ export function drawBlueprint(canvas, mapDef, opts = {}) {
   }
 
   // Zone call-outs, the largest areas first.
-  g.font = `600 ${fontPx}px ${display}`;
+  g.font = `600 condensed ${fontPx}px ${display}`;
   g.fillStyle = dim;
   g.globalAlpha = 0.95;
   const zones = (mapDef.zones || [])
@@ -175,7 +175,7 @@ export function drawBlueprint(canvas, mapDef, opts = {}) {
   g.globalAlpha = 0.8;
   g.strokeStyle = dim;
   g.fillStyle = dim;
-  g.font = `600 ${fontPx}px ${display}`;
+  g.font = `600 condensed ${fontPx}px ${display}`;
   g.textAlign = 'left';
   g.fillText(`SITE PLAN  /  ${Math.round(spanX)} X ${Math.round(spanZ)} M`, left, top - 13 * k);
   g.textAlign = 'right';

@@ -102,22 +102,24 @@
   gap: calc(12 * var(--u));
   padding-left: calc(2 * var(--u));
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.24em;
-  line-height: 1.2;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }
 .sh-post__banner {
   margin: calc(8 * var(--u)) 0 0 calc(-6 * var(--u));
   color: var(--bl-color-text);
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-thin);
-  font-size: clamp(calc(56 * var(--u)), 10.4vh, calc(132 * var(--u)));
-  letter-spacing: 0.26em;
-  line-height: 0.95;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -128,11 +130,12 @@
   margin-top: calc(10 * var(--u));
   padding-left: calc(2 * var(--u));
   color: rgba(236, 240, 244, 0.86);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(18 * var(--u));
-  letter-spacing: 0.16em;
-  line-height: 1.1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -141,7 +144,7 @@
 }
 .sh-post__points {
   color: var(--bl-color-text);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--bl-track-item);
 }
 .sh-post__dash {
   align-self: center;
@@ -168,10 +171,12 @@
   gap: calc(10 * var(--u));
   padding-top: calc(4 * var(--u));
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.3em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -196,7 +201,7 @@
 .sh-rw .sh-kicker,
 .sh-rw__side .sh-kicker {
   color: rgba(236, 240, 244, 0.72);
-  letter-spacing: 0.32em;
+  letter-spacing: var(--bl-track-label);
 }
 .sh-post__boards {
   --sh-board-row: clamp(calc(20 * var(--u)), 3.7vh, calc(36 * var(--u)));
@@ -227,12 +232,14 @@
   padding: 0;
   border-bottom: var(--bl-rule) solid var(--bl-color-hairline);
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.2em;
-  text-align: left;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  text-align: left;
   white-space: nowrap;
 }
 .sh-board th.sh-board__name {
@@ -242,9 +249,13 @@
 .sh-board--alpha th.sh-board__name,
 .sh-board--bravo th.sh-board__name {
   color: var(--bl-color-text);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(12.5 * var(--u));
-  letter-spacing: 0.26em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-board__swatch {
   display: inline-block;
@@ -276,10 +287,11 @@ td.sh-board__name {
   text-overflow: ellipsis;
   color: rgba(236, 240, 244, 0.88);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(13 * var(--u));
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-board__row--bot .sh-board__nametext {
   color: var(--bl-color-text-dim);
@@ -288,10 +300,12 @@ td.sh-board__name {
   flex: none;
   margin-left: calc(8 * var(--u));
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(9.5 * var(--u));
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-board__mark--mvp {
@@ -303,7 +317,7 @@ td.sh-board__name {
   text-align: right;
 }
 .sh-board th.sh-board__num {
-  letter-spacing: 0.12em;
+  letter-spacing: var(--bl-track-label);
 }
 .sh-board .sh-board__num:last-child {
   width: calc(62 * var(--u));
@@ -312,9 +326,11 @@ td.sh-board__name {
 td.sh-board__num {
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(13 * var(--u));
-  letter-spacing: 0.04em;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-strong);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 td.sh-board__score {
   color: var(--bl-color-text);
@@ -333,15 +349,23 @@ td.sh-board__score {
   top: 50%;
   color: var(--bl-color-accent);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(12 * var(--u));
-  line-height: 1;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: none;
   transform: translateY(-55%);
 }
 .sh-board__empty {
   padding-left: calc(14 * var(--u)) !important;
   color: var(--bl-color-text-faint);
-  font-size: var(--bl-text-sm);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 
 /* ---------------------------------------------------------- XP progress -- */
@@ -369,10 +393,12 @@ td.sh-board__score {
 }
 .sh-rw__levelup {
   color: var(--bl-color-accent);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.26em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
   opacity: 0;
@@ -390,10 +416,12 @@ td.sh-board__score {
   align-items: center;
   gap: calc(6 * var(--u));
   color: var(--bl-color-warn);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -411,16 +439,21 @@ td.sh-board__score {
 .sh-rw__bartext {
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.1em;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
   white-space: nowrap;
 }
 .sh-post .sh-rw__next {
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.16em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   transition: opacity 400ms var(--bl-ease), transform 400ms var(--bl-ease);
 }
 .sh-rw__next.is-waiting {
@@ -465,10 +498,12 @@ td.sh-board__score {
   align-items: baseline;
   gap: calc(8 * var(--u));
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.24em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -479,9 +514,13 @@ td.sh-board__score {
 .sh-rw__nextlevel {
   display: inline-block;
   color: var(--bl-color-text);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(14 * var(--u));
-  letter-spacing: 0.06em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   transform-origin: left 70%;
   will-change: transform;
 }
@@ -492,10 +531,13 @@ td.sh-board__score {
 }
 .sh-rw__totalvalue {
   color: var(--bl-color-accent);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(16 * var(--u));
-  letter-spacing: 0.14em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   white-space: nowrap;
   text-shadow: 0 0 calc(18 * var(--u)) color-mix(in srgb, var(--bl-color-accent) 35%, transparent);
 }
@@ -514,11 +556,12 @@ td.sh-board__score {
   height: clamp(calc(15 * var(--u)), 2.4vh, calc(24 * var(--u)));
   border-bottom: var(--bl-rule) solid var(--bl-color-rule);
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.15em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
   opacity: 0;
@@ -533,12 +576,12 @@ td.sh-board__score {
 }
 .sh-rw__linecount {
   color: var(--bl-color-text-faint);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--bl-track-item);
 }
 .sh-rw__linevalue {
   margin-left: auto;
   color: color-mix(in srgb, var(--bl-color-accent) 92%, transparent);
-  letter-spacing: 0.08em;
+  letter-spacing: var(--bl-track-item);
 }
 .sh-rw__line.is-held .sh-rw__linevalue {
   color: var(--bl-color-text-dim);
@@ -569,7 +612,12 @@ td.sh-board__score {
 .sh-post__quiet {
   margin: 0;
   color: var(--bl-color-warn);
-  font-size: var(--bl-text-sm);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-post__quiet:empty {
   display: none;
@@ -646,9 +694,13 @@ td.sh-board__score {
   flex: none;
   white-space: nowrap;
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-size: calc(10 * var(--u));
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 /* B11: the name is whole (it may wrap, never cut); the kind and the status stay on one line each. */
 .sh-post .sh-rw__unlockrow .sh-utile__name {
@@ -659,10 +711,13 @@ td.sh-board__score {
   text-overflow: clip;
   white-space: normal;
   color: var(--bl-color-text);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(12.5 * var(--u));
-  letter-spacing: 0.16em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-post .sh-rw__unlockrow .sh-utile__note {
   order: 3;
@@ -670,9 +725,12 @@ td.sh-board__score {
   margin-left: auto;
   white-space: nowrap;
   color: var(--bl-color-accent);
-  font-family: var(--bl-font-body);
-  font-size: calc(10 * var(--u));
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-post .sh-rw__unlockrow .sh-utile__flag {
@@ -684,10 +742,12 @@ td.sh-board__score {
 }
 .sh-rw__more {
   color: var(--bl-color-accent);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.22em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 /* Challenges as quiet rows: a tick, the label, the count, the XP, a hairline that fills. */
@@ -722,29 +782,35 @@ td.sh-board__score {
   grid-area: label;
   overflow: hidden;
   color: rgba(236, 240, 244, 0.88);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(12 * var(--u));
-  letter-spacing: 0.12em;
-  text-overflow: ellipsis;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .sh-rw__chalvalue {
   grid-area: value;
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(11.5 * var(--u));
-  letter-spacing: 0.06em;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-rw__chalxp {
   grid-area: xp;
   color: var(--bl-color-text-faint);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.1em;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-post .sh-rw__chalbar {
   grid-area: bar;
@@ -778,16 +844,23 @@ td.sh-board__score {
 }
 .sh-rw__guest strong {
   color: var(--bl-color-text);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(12.5 * var(--u));
-  letter-spacing: 0.22em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-rw__heldnote {
   color: var(--bl-color-text-dim);
-  font-size: calc(12.5 * var(--u));
-  line-height: 1.45;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
 }
 .sh-rw__google {
   min-height: calc(40 * var(--u));
@@ -819,19 +892,24 @@ td.sh-board__score {
   align-items: baseline;
   gap: calc(10 * var(--u));
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.26em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-post__seconds {
   min-width: 1.6em;
   color: var(--bl-color-text);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(13 * var(--u));
-  letter-spacing: 0.06em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   text-align: right;
 }
 .sh-post .sh-post__returnbar {
@@ -855,9 +933,12 @@ td.sh-board__score {
   background: transparent;
   box-shadow: none;
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-size: calc(11.5 * var(--u));
-  letter-spacing: 0.24em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-post__actions .bl-btn.sh-post__leave::before,
@@ -888,7 +969,7 @@ td.sh-board__score {
   box-shadow: none;
   color: var(--bl-color-text-faint);
   font: inherit;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--bl-track-label);
 }
 .sh-post__actions .bl-btn > .bl-kbd::before {
   content: '[';
@@ -963,12 +1044,13 @@ td.sh-board__score {
   min-width: 0;
 }
 .sh-post__againlabel {
-  margin-right: -0.26em;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(17 * var(--u));
-  letter-spacing: 0.26em;
-  line-height: 1;
+  margin-right: calc(var(--bl-track-item) * -1);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -976,9 +1058,11 @@ td.sh-board__score {
   overflow: hidden;
   color: rgba(236, 240, 244, 0.62);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.08em;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -1047,11 +1131,12 @@ td.sh-board__score {
 .sh-post__slamword {
   padding-left: 0.32em; /* optical centring of the tracked word */
   color: var(--bl-color-text);
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-thin);
-  font-size: clamp(calc(84 * var(--u)), 19vh, calc(190 * var(--u)));
-  letter-spacing: 0.32em;
-  line-height: 0.9;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -1065,10 +1150,12 @@ td.sh-board__score {
   align-items: baseline;
   gap: calc(16 * var(--u));
   color: rgba(236, 240, 244, 0.86);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(18 * var(--u));
-  letter-spacing: 0.22em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -1128,7 +1215,13 @@ td.sh-board__score {
 /* A tall window (1080p and up): the itemized rows breathe. */
 @media (min-height: 900px) {
   .sh-rw__line {
-    font-size: calc(11.5 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-label);
+    font-weight: var(--bl-weight-label);
+    letter-spacing: var(--bl-track-label);
+    line-height: var(--bl-leading-line);
+    text-transform: uppercase;
   }
 }
 
@@ -1137,7 +1230,13 @@ td.sh-board__score {
 @media (max-height: 700px) {
   .sh-post__banner {
     margin-top: calc(6 * var(--u));
-    font-size: clamp(calc(52 * var(--u)), 9vh, calc(132 * var(--u)));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-title);
+    font-size: var(--bl-size-title);
+    font-weight: var(--bl-weight-title);
+    letter-spacing: var(--bl-track-title);
+    line-height: var(--bl-leading-title);
+    text-transform: uppercase;
   }
   .sh-post__line {
     margin-top: calc(6 * var(--u));
@@ -1154,7 +1253,12 @@ td.sh-board__score {
   }
   .sh-post__boards--dense .sh-board__nametext,
   .sh-post__boards--dense td.sh-board__num {
-    font-size: calc(12 * var(--u));
+    font-family: var(--bl-font-body);
+    font-stretch: var(--bl-width-text);
+    font-size: var(--bl-size-label);
+    font-weight: var(--bl-weight-text);
+    letter-spacing: var(--bl-track-text);
+    text-transform: none;
   }
   .sh-rw {
     margin-top: calc(10 * var(--u));

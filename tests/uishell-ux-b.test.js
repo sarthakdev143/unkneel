@@ -340,10 +340,15 @@ test('B10: the loading title fits every map name', opts, async () => {
   assert.equal(titleFit('Drydock'), 8, 'short names keep the base size');
   assert.equal(titleFit('PROVING GROUND'), 14);
   assert.equal(titleFit('  Test Range '), 10);
+  // The Archivo title role (48 px at 62%, +0.03em): a capital and its tracking take under 0.45em
+  // (measured in Chrome: PROVING GROUND is 290 px), so the longest map name (--sh-n is its length)
+  // fits a 360 px phone's line at the one title size.
   const sheet = css('client/src/ui/shell/loading.css');
   const body = rule(sheet, '.sh-loading__map');
-  assert.match(body, /var\(--sh-n/, 'the size follows the name length');
-  assert.match(body, /min\(/);
+  assert.match(body, /font-size:\s*var\(--bl-size-title\)/);
+  assert.match(body, /font-stretch:\s*var\(--bl-width-title\)/);
+  const longest = Math.max(...MAP_IDS.map((id) => titleFit(getMapMeta(id).name)));
+  assert.ok(longest * 48 * 0.45 <= 0.86 * 360, `the longest name (${longest}) fits`);
   await withDom(async () => {
     const { createLoadingScreen } = await import('../client/src/ui/shell/screenLoading.js');
     const events = createEventBus();

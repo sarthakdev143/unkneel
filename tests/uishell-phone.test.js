@@ -63,7 +63,13 @@ test('phone: settings categories become one row of tabs; no Esc key cap on butto
   assert.match(m, /\.bl-btn \.bl-kbd\s*\{[^}]*display:\s*none/);
 });
 
-test('phone: dialog titles shrink so wide tracking never runs off the screen', () => {
-  const m = media(css('shell.css'), 700);
-  assert.match(m, /\.sh-dialog__title[^{]*\{[^}]*font-size:\s*calc\(30 \* var\(--u\)\)/);
+test('phone: a dialog title is the title role, condensed and lightly tracked, so it fits without shrinking', () => {
+  // The Archivo title (48 px at 62%, +0.03em) sets SETTINGS or CONTROLS in about 200 px: a phone
+  // never needs a smaller size, and a screen keeps its four sizes.
+  const sheet = css('shell.css');
+  const title = sheet.match(/\.sh-modal \.sh-dialog__title\s*\{([^}]*)\}/)[1];
+  assert.match(title, /font-size:\s*var\(--bl-size-title\)/);
+  assert.match(title, /font-stretch:\s*var\(--bl-width-title\)/);
+  assert.match(title, /letter-spacing:\s*var\(--bl-track-title\)/);
+  assert.doesNotMatch(sheet, /@media \(max-width: 700px\)[^@]*\.sh-dialog__title/, 'no phone size of its own');
 });

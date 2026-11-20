@@ -24,7 +24,7 @@ const PING_MS = MINIMAP_FIRE_PING * 1000;
 /** The dial is redrawn at most this often (ms): a turn at 144 Hz does not need 144 blits. */
 const MIN_REDRAW_MS = 14;
 /** Fallbacks only: the colours and the face are read from the HUD's style sheet when the dial is sized. */
-const COLORS = { friendly: '#9fb6cc', hostile: '#d8574a', text: '#eceae6', font: '"Barlow", system-ui, sans-serif' };
+const COLORS = { friendly: '#9fb6cc', hostile: '#d8574a', text: '#eceae6', font: '"Archivo", "Arial Narrow", sans-serif' };
 const INK = 'rgba(6, 8, 10, 0.85)';
 
 export function createMinimap(hud) {
@@ -36,7 +36,7 @@ export function createMinimap(hud) {
   const setZone = textCell(zoneEl);
   const setSweep = flag(el, 'is-sweep');
   const north = document.createElement('canvas');
-  // --hud-friend, --hud-foe-hit, --hud-text and the body face (hud.css), read once per resize.
+  // --hud-friend, --hud-foe-hit, --hud-text and the capitals face (hud.css), read once per resize.
   let friendly = COLORS.friendly;
   let hostile = COLORS.hostile;
   let text = COLORS.text;
@@ -64,7 +64,7 @@ export function createMinimap(hud) {
     n.arc(r, r, r, 0, TAU);
     n.fill();
     n.fillStyle = text;
-    n.font = `600 ${Math.round(10.5 * unit)}px ${font}`;
+    n.font = `600 condensed ${Math.round(12 * unit)}px ${font}`;
     n.textAlign = 'center';
     n.textBaseline = 'middle';
     n.fillText('N', r, r + 0.5 * unit);
@@ -78,7 +78,7 @@ export function createMinimap(hud) {
     friendly = cssVar(hud.root, '--hud-friend', COLORS.friendly);
     hostile = cssVar(hud.root, '--hud-foe-hit', COLORS.hostile);
     text = cssVar(hud.root, '--hud-text', COLORS.text);
-    font = cssVar(hud.root, '--bl-font-body', COLORS.font);
+    font = cssVar(hud.root, '--bl-font-display', COLORS.font);
     canvas.width = canvas.height = px;
     drawNorth();
     rebake();

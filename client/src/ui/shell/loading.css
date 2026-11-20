@@ -39,10 +39,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.34em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-loading__kicker {
@@ -59,11 +61,14 @@
 }
 .sh-loading__brand {
   color: var(--bl-color-text);
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-light);
-  font-size: calc(15 * var(--u));
-  letter-spacing: 0.42em;
-  margin-right: -0.42em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  margin-right: calc(var(--bl-track-label) * -1);
 }
 
 /* ----------------------------------------------------------------- name -- */
@@ -78,27 +83,29 @@
   padding-bottom: calc(30 * var(--u));
 }
 .sh-loading__map {
-  margin: 0 -0.38em 0 0;
+  margin: 0 calc(var(--bl-track-title) * -1) 0 0;
   color: var(--bl-color-text);
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-thin);
-  /* B10: the base size, but never wider than the line: --sh-n is the name's length (min 8), each
-     capital with its tracking takes about 1em, and the line is the screen less its margins. */
-  font-size: min(clamp(calc(56 * var(--u)), 8.4vw, calc(104 * var(--u))), calc(86vw / var(--sh-n, 8)));
-  letter-spacing: 0.38em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
+  /* B10: the title role fits every map name on any screen (a condensed capital is under half an
+     em), so the size no longer follows the name's length (--sh-n). */
   white-space: nowrap;
 }
 .sh-loading__modeline {
   display: flex;
   align-items: center;
   gap: calc(12 * var(--u));
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(13 * var(--u));
-  letter-spacing: 0.3em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -120,14 +127,19 @@
 }
 .sh-loading__rules {
   color: var(--bl-color-text-dim);
-  letter-spacing: 0.2em;
+  letter-spacing: var(--bl-track-label);
 }
 .sh-loading__brief {
   max-width: calc(560 * var(--u));
   margin: 0;
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: 1.5;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
 }
 
 /* --------------------------------------------------------------- bottom -- */
@@ -148,17 +160,24 @@
 .sh-loading__tipindex {
   flex: none;
   color: var(--bl-color-accent);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.26em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-loading__tiptext {
   margin: 0;
   color: rgba(236, 240, 244, 0.8);
-  font-size: var(--bl-text-md);
-  line-height: 1.45;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
   transition: opacity var(--bl-dur-base) var(--bl-ease);
 }
 .sh-loading__tiptext.is-leaving {
@@ -187,11 +206,12 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--bl-space-4);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.32em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-loading__stage {
@@ -199,7 +219,7 @@
 }
 .sh-loading__percent {
   color: var(--bl-color-text);
-  letter-spacing: 0.14em;
+  letter-spacing: var(--bl-track-label);
 }
 
 @media (prefers-reduced-motion: reduce) {

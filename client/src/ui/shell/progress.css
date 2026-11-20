@@ -109,10 +109,12 @@
   position: relative;
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(var(--sh-badge-size) * 0.42);
-  line-height: 1;
-  letter-spacing: 0.01em;
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
 }
 .sh-badge[data-tier='0'] .sh-badge__num { color: var(--bl-color-text); }
 
@@ -151,9 +153,12 @@
   background: var(--bl-color-accent-dim);
   border-radius: calc(11 * var(--u));
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-md);
-  line-height: 1;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-flame__icon {
   width: calc(14 * var(--u));
@@ -207,9 +212,12 @@
 .sh-pcard__initial {
   color: #fff;
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(30 * var(--u));
-  line-height: 1;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   text-shadow: 0 calc(2 * var(--u)) calc(8 * var(--u)) rgba(0, 0, 0, 0.6);
 }
 .sh-pcard__main {
@@ -235,9 +243,12 @@
   overflow: hidden;
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-xl);
-  line-height: 1.05;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -251,9 +262,11 @@
   overflow: hidden;
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-sm);
-  letter-spacing: var(--bl-tracking-wide);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -265,9 +278,11 @@
   flex: none;
   color: var(--bl-color-accent);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-xs);
-  letter-spacing: var(--bl-tracking-wide);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-pcard__supporter .sh-icon {
@@ -283,9 +298,12 @@
 .sh-pcard__xptext {
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-xs);
-  letter-spacing: 0.04em;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
 }
 .sh-pcard.is-bare .sh-badge,
@@ -303,10 +321,22 @@
   height: calc(40 * var(--u));
 }
 .sh-pcard--compact .sh-pcard__initial {
-  font-size: calc(22 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-pcard--compact .sh-pcard__name {
-  font-size: var(--bl-text-lg);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-pcard--compact .sh-pcard__top .sh-badge {
   --sh-badge-size: calc(24 * var(--u));
@@ -336,9 +366,13 @@
   align-self: start;
   min-width: 0;
   color: var(--bl-color-text);
-  font-size: var(--bl-text-sm);
-  font-weight: var(--bl-weight-semibold);
-  line-height: 1.25;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
 }
 .sh-chal__xp {
   grid-area: xp;
@@ -346,9 +380,12 @@
   margin-left: calc(8 * var(--u));
   color: var(--bl-color-accent);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-sm);
-  letter-spacing: 0.03em;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
 }
 .sh-chal__mark {
@@ -375,10 +412,11 @@
 .sh-chal__time {
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-xs);
-  letter-spacing: 0.04em;
-  line-height: 1;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -494,25 +532,33 @@ button.sh-utile:disabled {
 .sh-utile__kind {
   color: var(--bl-color-text-faint);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-xs);
-  letter-spacing: var(--bl-tracking-wide);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-utile__name {
   overflow: hidden;
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-md);
-  letter-spacing: 0.02em;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .sh-utile__note {
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-xs);
-  font-weight: var(--bl-weight-semibold);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-utile__note:empty {
   display: none;
@@ -577,7 +623,12 @@ button.sh-utile:disabled {
 .sh-gbtn__note {
   margin: 0;
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-gbtn__note.is-error {
   color: var(--bl-color-warn);
@@ -593,9 +644,12 @@ button.sh-utile:disabled {
   background: #131314;
   border: var(--bl-rule) solid #8e918f;
   border-radius: calc(4 * var(--u));
-  font-family: 'Roboto', Arial, sans-serif;
-  font-size: calc(14 * var(--u));
-  font-weight: 500;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-strong);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
   cursor: pointer;
 }
 .sh-gbtn__logo {
@@ -654,10 +708,11 @@ button.sh-utile:disabled {
   min-width: 0;
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-xs);
-  letter-spacing: 0.08em;
-  line-height: calc(20 * var(--u));
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }

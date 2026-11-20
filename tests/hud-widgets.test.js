@@ -1425,7 +1425,7 @@ test('the compass tape: bright ticks with a 1px edge, its ink and face read from
   const js = readFileSync(new URL('../client/src/ui/hud/compass.js', import.meta.url), 'utf8');
   assert.doesNotMatch(js, /rgba\(242, 243, 245, 0\.6\)/, 'minor ticks are not a washed 0.6 grey');
   assert.match(js, /shadowBlur = (?:1\b|Math\.max\(1,)/, 'the tape shadow is a soft 1px, not a wide blur');
-  assert.match(js, /cssVar\(hud\.root, '--bl-font-body'/, 'the face is the token: a font swap is one line');
+  assert.match(js, /cssVar\(hud\.root, '--bl-font-display'/, 'the face is the token (the capitals face): a font swap is one line');
   assert.match(js, /cssVar\(hud\.root, '--hud-text'/);
   assert.doesNotMatch(js, /#4fe0bf/, 'no teal north: one brass accent, and not here');
   const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
@@ -1450,7 +1450,7 @@ test('the minimap is a small dark translucent square with a hairline rim, its co
   assert.match(js, /const SIZE = 140;/, 'the canvas is drawn at the size the sheet gives it');
   assert.match(js, /const RANGE_M = 30;/, '30 m to the edge of the dial (CONTRACT 9.13)');
   assert.match(css, /\.hud-map \{[^}]*width:\s*calc\(var\(--hud-px\) \* 140\)/);
-  for (const name of ['--hud-friend', '--hud-foe-hit', '--hud-text', '--bl-font-body']) assert.ok(js.includes(`cssVar(hud.root, '${name}'`), name);
+  for (const name of ['--hud-friend', '--hud-foe-hit', '--hud-text', '--bl-font-display']) assert.ok(js.includes(`cssVar(hud.root, '${name}'`), name);
   assert.doesNotMatch(js, /#4fe0bf|Barlow Condensed/, 'no teal north and no hard-coded face');
   // The zone is named in the square's foot; the dial's circle (you, the blips, the north badge) stands
   // above it, so the name never covers anything live.
@@ -1982,7 +1982,7 @@ test('the clean HUD look: its own palette, no plates, no key caps, corner shadin
   assert.match(root, /--hud-foe:\s*#cf8f84/, 'muted team red');
   assert.match(root, /--hud-shadow:\s*0 0 1px rgba\(0, 0, 0, 0\.9\), 0 1px 2px rgba\(0, 0, 0, 0\.55\)/, 'a tight dark edge, no wide halo');
   assert.match(root, /text-shadow:\s*none/, 'nothing inherits a shadow: only static text asks for one');
-  assert.match(root, /font-family:\s*var\(--bl-font-body\)/, 'the face is the token');
+  assert.match(root, /font-family:\s*var\(--bl-font-display\)/, 'the face is the token (capitals: the HUD is set in them)');
   assert.match(hudRule('hud.css', '.hud-score__side'), /grid-template-areas:\s*'label num'\s*'bar bar'/, 'each side: the name and the score over its line');
   assert.match(hudRule('hud.css', '.hud-score__side--foe'), /grid-template-areas:\s*'num label'\s*'bar bar'/);
   assert.match(hudRule('hud.css', '.hud-score__side--own .hud-score__bar > i'), /transform-origin:\s*right center/, 'your line fills toward the clock');
@@ -2095,31 +2095,31 @@ test('motion by transform and opacity only: the HUD and pause sheets and the HUD
   }
 });
 
-test('Medium measures for comfort: numerals 26-30 px at 1080p, no label under 11 px at 1366 x 768', () => {
-  const at1080 = hudScaleFor(1920, 1080);
+test('Medium measures the Archivo HUD: the magazine 46, the other numerals 28, names 14 and labels 12 px at 1366 x 768, nothing under 12', () => {
   const at768 = hudScaleFor(1366, 768);
-  const px = (sheet, sel) => Number(hudRule(sheet, sel).match(/font-size:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/)[1]);
-  for (const [sheet, sel] of [['hudVitals.css', '.hud-vitals__num'], ['hudVitals.css', '.hud-weapon__mag']]) {
-    const v = px(sheet, sel) * at1080;
-    assert.ok(v >= 26 && v <= 30, `${sel}: ${v} px at 1080p`);
-  }
-  assert.ok(px('hudVitals.css', '.hud-weapon__mag') >= px('hudVitals.css', '.hud-vitals__num'), 'the magazine is the larger figure');
-  // Every font size in the HUD, at Medium on a 1366 x 768 laptop.
-  const tokens = { '--hud-xs': 11, '--hud-sm': 13, '--hud-md': 15, '--hud-lg': 18, '--hud-xl': 24, '--hud-2xl': 36, '--hud-3xl': 56 };
+  const at1080 = hudScaleFor(1920, 1080);
+  assert.equal(at768, 1, 'Medium on a 1366 x 768 laptop is the drawn size');
+  const root = hudRule('hud.css', '.hud-root');
+  const unit = (name) => Number(root.match(new RegExp(`${name}:\\s*(?:max\\(12px, )?calc\\(var\\(--hud-px\\) \\* (\\d+)\\)`))[1]);
+  const sizes = { 'var(--bl-size-hud-l)': unit('--bl-size-hud-l'), 'var(--bl-size-hud-m)': unit('--bl-size-hud-m'), 'var(--bl-size-text)': unit('--bl-size-text'), 'var(--bl-size-label)': unit('--bl-size-label') };
+  assert.deepEqual(Object.values(sizes), [46, 28, 14, 12]);
+  // The magazine is the big figure, health a step under it (55.2 and 33.6 px at 1080p).
+  assert.equal(hudRule('hudVitals.css', '.hud-weapon__mag').match(/font-size:\s*([^;]+);/)[1], 'var(--bl-size-hud-l)');
+  assert.equal(hudRule('hudVitals.css', '.hud-vitals__num').match(/font-size:\s*([^;]+);/)[1], 'var(--bl-size-hud-m)');
+  assert.ok(Math.abs(46 * at1080 - 55.2) < 1e-9 && Math.abs(28 * at1080 - 33.6) < 1e-9);
+  // Every font size in the HUD is one of the four, at least 12 px on a 1366 x 768 laptop; the two
+  // small ones keep a 12 px floor at Small and in a small window.
   const sheets = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css', 'hudTouch.css'];
   for (const name of sheets) {
-    for (const m of hudCss(name).matchAll(/font-size:\s*([^;]+);/g)) {
+    for (const m of hudCss(name).matchAll(/(?:^|[;{\s])font-size:\s*([^;]+);/g)) {
       const v = m[1].trim();
-      let size = NaN;
-      if (/^calc\(var\(--hud-px\) \* [\d.]+\)$/.test(v)) size = Number(v.match(/[\d.]+(?=\)$)/)[0]) * at768;
-      else if (/^var\(--hud-[\w]+\)$/.test(v)) size = tokens[v.slice(4, -1)];
-      else if (/^[\d.]+px$/.test(v)) size = Number.parseFloat(v);
-      else if (v === 'calc(var(--hud-sm) * 1.5)' || v === 'inherit') continue;
-      assert.ok(size >= 11, `${name}: font-size ${v} is ${size} px at 1366 x 768`);
+      if (v === 'inherit') continue;
+      assert.ok(v in sizes, `${name}: font-size ${v} is not a HUD size`);
+      assert.ok(sizes[v] * at768 >= 12, `${name}: ${v} is ${sizes[v] * at768} px at 1366 x 768`);
     }
   }
-  const root = hudRule('hud.css', '.hud-root');
-  assert.match(root, /--hud-xs:\s*calc\(var\(--hud-px\) \* 11\)/);
+  assert.match(root, /--bl-size-label:\s*max\(12px, calc\(var\(--hud-px\) \* 12\)\)/);
+  assert.match(root, /--bl-size-text:\s*max\(12px, calc\(var\(--hud-px\) \* 14\)\)/);
   assert.match(root, /--hud-px:\s*calc\(1px \* var\(--hud-k\) \* var\(--hud-size\)\)/, 'the HUD size multiplies every HUD length');
   assert.match(root, /--hud-px0:\s*calc\(1px \* var\(--hud-k\)\)/);
   assert.match(hudRule('hudCombat.css', '.hud-cross'), /--xh-px:\s*var\(--hud-px0\)/, 'the crosshair keeps its own size');

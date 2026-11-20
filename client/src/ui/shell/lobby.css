@@ -78,8 +78,13 @@
   padding: 0 calc(18 * var(--u)) 0 calc(14 * var(--u));
   border-radius: calc(10 * var(--u));
   background: var(--bl-color-tile);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(16 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
   transition: background-color var(--bl-dur-fast) var(--bl-ease), box-shadow var(--bl-dur-fast) var(--bl-ease);
 }
@@ -103,9 +108,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(30 * var(--u));
-  line-height: 1.1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-lobby__hostchip {
   flex: none;
@@ -151,13 +160,16 @@
   flex-direction: column;
 }
 .sh-lobby__codelabel {
-  line-height: 1.1;
+  line-height: var(--bl-leading-line);
 }
 .sh-lobby__code {
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(26 * var(--u));
-  letter-spacing: 0.16em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
   user-select: text;
   -webkit-user-select: text;
@@ -170,8 +182,13 @@
   padding: 0 calc(14 * var(--u));
   border-radius: var(--bl-radius-3);
   background: var(--bl-color-tile-3);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(15 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
 }
 .sh-lobby__copy:hover {
@@ -231,9 +248,13 @@
   min-width: 0;
 }
 .sh-lobby__map {
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(52 * var(--u));
-  line-height: 0.95;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   white-space: nowrap;
 }
 /* The mode in a sentence: for everyone, at every height (UI review §2). */
@@ -241,8 +262,12 @@
   max-width: calc(380 * var(--u));
   margin-top: calc(6 * var(--u));
   font-family: var(--bl-font-body);
-  font-size: calc(14 * var(--u));
-  line-height: 1.4;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
   color: var(--bl-color-text-2);
 }
 .sh-lobby__picks {
@@ -259,10 +284,12 @@
   background: rgba(42, 47, 55, 0.95);
   box-shadow: none;
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(15 * var(--u));
-  letter-spacing: 0;
-  text-transform: none;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-lobby__pick .bl-select__trigger:hover:not(:disabled),
 .sh-lobby__pick .bl-select.is-open .bl-select__trigger {
@@ -299,10 +326,12 @@
   padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(8 * var(--u)) calc(26 * var(--u));
   border-radius: var(--bl-radius-3);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(15 * var(--u));
-  letter-spacing: 0;
-  text-transform: none;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-lobby__pick .bl-select__option.is-active {
   background: var(--bl-color-tile-2);
@@ -333,10 +362,12 @@
   text-align: left;
 }
 .sh-tile__label {
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(13 * var(--u));
-  letter-spacing: 0.08em;
-  line-height: 1.2;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--bl-color-text-2);
@@ -368,15 +399,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(20 * var(--u));
-  line-height: 1.1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-lobby__kitcamo {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(12 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
   color: var(--bl-color-text-3);
 }
 .sh-lobby__kitgo {
@@ -399,14 +439,23 @@
   display: flex;
 }
 .sh-lobby__endingtitle {
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(22 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-lobby__endingnote {
   max-width: calc(460 * var(--u));
   font-family: var(--bl-font-body);
-  font-size: calc(14 * var(--u));
-  line-height: 1.45;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
   color: var(--bl-color-text-2);
 }
 .sh-lobby__endingbar {
@@ -457,9 +506,13 @@
 }
 .sh-chat__empty,
 .sh-chat__line {
-  font-family: var(--bl-font-display);
-  font-size: calc(14 * var(--u));
-  line-height: 1.55;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
   color: var(--bl-color-text-2);
   overflow-wrap: anywhere;
 }
@@ -469,7 +522,7 @@
 }
 .sh-chat__name {
   margin-right: calc(8 * var(--u));
-  font-weight: var(--bl-weight-semibold);
+  font-weight: var(--bl-weight-item);
   color: var(--bl-color-friendly);
 }
 .sh-chat__line--self .sh-chat__name {
@@ -493,9 +546,12 @@
   height: 100%;
   padding: 0;
   box-shadow: none;
-  font-family: var(--bl-font-display);
-  font-size: calc(14 * var(--u));
-  letter-spacing: 0;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
 }
 .sh-lobby .sh-chat__entry .bl-input::placeholder {
   color: var(--bl-color-text-3);
@@ -531,16 +587,25 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(22 * var(--u));
-  line-height: 1.2;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-lobby__readysub {
   margin-top: calc(4 * var(--u));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(14 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
   color: var(--bl-color-text-2);
 }
 .sh-lobby__dots {
@@ -618,19 +683,42 @@
     height: calc(38 * var(--u));
   }
   .sh-lobby__code {
-    font-size: calc(22 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-item);
+    font-weight: var(--bl-weight-item);
+    letter-spacing: var(--bl-track-item);
+    line-height: var(--bl-leading-line);
+    text-transform: uppercase;
   }
   .sh-lobby__title {
-    font-size: calc(26 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-item);
+    font-weight: var(--bl-weight-item);
+    letter-spacing: var(--bl-track-item);
+    line-height: var(--bl-leading-line);
+    text-transform: uppercase;
   }
   .sh-lobby__setup {
     gap: calc(10 * var(--u));
   }
   .sh-lobby__map {
-    font-size: calc(40 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-title);
+    font-size: var(--bl-size-title);
+    font-weight: var(--bl-weight-title);
+    letter-spacing: var(--bl-track-title);
+    line-height: var(--bl-leading-title);
+    text-transform: uppercase;
   }
   .sh-lobby__brief {
-    font-size: calc(13 * var(--u));
+    font-family: var(--bl-font-body);
+    font-stretch: var(--bl-width-text);
+    font-size: var(--bl-size-text);
+    font-weight: var(--bl-weight-text);
+    letter-spacing: var(--bl-track-text);
+    text-transform: none;
   }
   .sh-lobby__fields {
     gap: calc(10 * var(--u));
@@ -640,13 +728,31 @@
     padding: calc(9 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u));
   }
   .sh-tile__label {
-    font-size: calc(12 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-label);
+    font-weight: var(--bl-weight-label);
+    letter-spacing: var(--bl-track-label);
+    line-height: var(--bl-leading-line);
+    text-transform: uppercase;
   }
   .sh-lobby .bl-cycler__value {
-    font-size: calc(20 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-num);
+    font-size: var(--bl-size-item);
+    font-weight: var(--bl-weight-num);
+    letter-spacing: var(--bl-track-text);
+    line-height: var(--bl-leading-title);
+    text-transform: uppercase;
   }
   .sh-lobby__kitvalue {
-    font-size: calc(17 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-item);
+    font-weight: var(--bl-weight-item);
+    letter-spacing: var(--bl-track-item);
+    line-height: var(--bl-leading-line);
+    text-transform: uppercase;
   }
   .sh-lobby__kitcamo {
     display: none;
@@ -658,13 +764,25 @@
     padding: calc(14 * var(--u)) calc(16 * var(--u));
   }
   .sh-lobby__status {
-    font-size: calc(19 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-item);
+    font-weight: var(--bl-weight-item);
+    letter-spacing: var(--bl-track-item);
+    line-height: var(--bl-leading-line);
+    text-transform: uppercase;
   }
   .sh-lobby__dots {
     margin-top: calc(10 * var(--u));
   }
   .sh-lobby .bl-cta__title {
-    font-size: calc(32 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-title);
+    font-size: var(--bl-size-title);
+    font-weight: var(--bl-weight-title);
+    letter-spacing: var(--bl-track-title);
+    line-height: var(--bl-leading-title);
+    text-transform: uppercase;
   }
   .sh-lobby__foot {
     display: none;
@@ -693,7 +811,13 @@
     flex-wrap: wrap;
   }
   .sh-lobby__title {
-    font-size: calc(22 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-item);
+    font-weight: var(--bl-weight-item);
+    letter-spacing: var(--bl-track-item);
+    line-height: var(--bl-leading-line);
+    text-transform: uppercase;
   }
   .sh-lobby__grow {
     display: none;
@@ -718,7 +842,13 @@
     padding: calc(56 * var(--u)) calc(16 * var(--u)) calc(16 * var(--u));
   }
   .sh-lobby__map {
-    font-size: calc(36 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-title);
+    font-size: var(--bl-size-title);
+    font-weight: var(--bl-weight-title);
+    letter-spacing: var(--bl-track-title);
+    line-height: var(--bl-leading-title);
+    text-transform: uppercase;
   }
   .sh-lobby__fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -744,7 +874,13 @@
     padding: calc(10 * var(--u)) calc(14 * var(--u));
   }
   .sh-lobby__status {
-    font-size: calc(17 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-item);
+    font-weight: var(--bl-weight-item);
+    letter-spacing: var(--bl-track-item);
+    line-height: var(--bl-leading-line);
+    text-transform: uppercase;
   }
   .sh-lobby__dots {
     display: none;
@@ -756,7 +892,13 @@
   }
   .sh-lobby .bl-cta__title {
     margin-left: auto;
-    font-size: calc(24 * var(--u));
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-title);
+    font-size: var(--bl-size-title);
+    font-weight: var(--bl-weight-title);
+    letter-spacing: var(--bl-track-title);
+    line-height: var(--bl-leading-title);
+    text-transform: uppercase;
   }
   .sh-lobby__cta .bl-kbd {
     display: none;

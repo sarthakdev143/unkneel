@@ -1,14 +1,17 @@
 /* The pause menu (CONTRACT 9.12), the clean design approved on 2026-11-20: the match stays in view
    under a light veil that darkens toward the left third, where a short text menu stands. No card,
    no plates, no blur (the shell turns neither its scrim nor the engine blur on for it): the
-   selected line carries the one muted brass tick, the rest are quiet tracked words. Sizes are in the
-   shell's --u (1 px at 1366 x 768); the faces are the font tokens. */
+   selected line carries the one muted brass tick, the rest are quiet tracked words. Lengths are in
+   the shell's --u (1 px at 1366 x 768); the type is the Archivo system's roles (tokens.css), four
+   sizes: the title 48, the items 16, the line under the title 14, the labels 12. */
 
 .sh-modal.sh-modal--pause {
-  /* The clean palette: one off-white at four strengths, one brass accent, muted team colours. */
-  --sh-pause-ink: #eceae6;
-  --sh-pause-ink-2: rgba(236, 234, 230, 0.76);
-  --sh-pause-ink-3: rgba(236, 234, 230, 0.56);
+  /* The clean palette: the three inks of the shared tokens (100, 72 and 50 per cent of one
+     off-white; ink-4 is for marks only, the dash and the scrollbar, never text), one brass accent,
+     muted team colours. */
+  --sh-pause-ink: var(--bl-color-text);
+  --sh-pause-ink-2: var(--bl-color-text-2);
+  --sh-pause-ink-3: var(--bl-color-text-3);
   --sh-pause-ink-4: rgba(236, 234, 230, 0.34);
   --sh-pause-rule: rgba(236, 234, 230, 0.12);
   --sh-pause-accent: #c9a66b;
@@ -41,26 +44,37 @@
   outline: 0;
 }
 .sh-pause__kicker {
-  font-size: calc(11 * var(--u));
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.32em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   color: var(--sh-pause-ink-3);
 }
+/* The type system's one exception, asked for by the owner: PAUSED stays thin, as in the v2 Pause
+   they liked. Archivo light at the item width, tracked wide; every other title is 600 at 62%. */
 .sh-pause__title {
   margin: calc(8 * var(--u)) 0 0 calc(-2 * var(--u));
-  font-family: var(--bl-font-title);
-  font-size: calc(44 * var(--u));
-  font-weight: var(--bl-weight-thin);
-  letter-spacing: 0.3em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-pause);
+  letter-spacing: var(--bl-track-pause);
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
   color: var(--sh-pause-ink);
 }
 .sh-pause__sub {
   margin: calc(12 * var(--u)) 0 0;
-  font-size: calc(12 * var(--u));
-  line-height: 1.4;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
   color: var(--sh-pause-ink-3);
 }
 /* The match: map and mode, then the score and the clock, between two hairlines. */
@@ -71,9 +85,12 @@
   border-bottom: 1px solid var(--sh-pause-rule);
 }
 .sh-pause__where {
-  font-size: calc(11 * var(--u));
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.24em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: pre;
   color: var(--sh-pause-ink-3);
@@ -92,9 +109,12 @@
   visibility: hidden;
 }
 .sh-pause__team {
-  font-size: calc(11 * var(--u));
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.22em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-pause__team--alpha {
@@ -105,10 +125,13 @@
 }
 .sh-pause__points,
 .sh-pause__clock {
-  font-size: calc(20 * var(--u));
-  font-weight: var(--bl-weight-light);
-  letter-spacing: 0.02em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
 .sh-pause__points {
@@ -122,7 +145,7 @@
 }
 .sh-pause__clock {
   margin-left: auto;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--bl-track-title);
   color: var(--sh-pause-ink-2);
 }
 
@@ -142,14 +165,16 @@
   border: 0;
   border-radius: 0;
   background: none;
-  font-family: var(--bl-font-body);
-  font-size: calc(14 * var(--u));
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0.26em;
-  text-align: left;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  text-align: left;
   white-space: nowrap;
-  color: var(--sh-pause-ink-3);
+  color: var(--sh-pause-ink-2);
   cursor: pointer;
   outline: 0;
 }
@@ -185,17 +210,24 @@
   opacity: 1;
 }
 .sh-pause__item:hover:not(:focus) {
-  color: var(--sh-pause-ink-2);
+  color: var(--sh-pause-ink);
 }
 .sh-pause__rule {
   margin: calc(14 * var(--u)) 0 0;
   border: 0;
   border-top: 1px solid var(--sh-pause-rule);
 }
-/* Leave match: set apart and a size down; selected, it warms to the muted foe colour. */
+/* Leave match: set apart, a label, in the quietest ink; selected, it warms to the muted foe colour. */
 .sh-pause__item--leave {
   margin-top: calc(14 * var(--u));
-  font-size: calc(12 * var(--u));
+  color: var(--sh-pause-ink-3);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-pause__item--leave:focus {
   color: var(--sh-pause-foe);
@@ -216,9 +248,9 @@
 }
 .sh-pause__foot .sh-hint .bl-kbd {
   margin-right: calc(2 * var(--u));
-  letter-spacing: 0.06em;
+  letter-spacing: var(--bl-track-item);
   text-transform: none;
-  color: var(--sh-pause-ink-4);
+  color: var(--sh-pause-ink-2);
 }
 
 /* A short screen and a finger (UX journey A2): a phone held sideways is 844 x 390 or smaller. RESUME
@@ -234,7 +266,6 @@
   }
   .sh-pause__title {
     margin-top: calc(6 * var(--u));
-    font-size: calc(30 * var(--u));
   }
   .sh-pause__sub {
     display: none;

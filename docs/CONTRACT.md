@@ -3343,7 +3343,7 @@ its backdrop builds.
 
 1. `main.js`: import the fonts and `shared/ui/tokens.css`, `shared/ui/layers.css` statically;
    load `ui/styles/base.css` and `ui/styles/components.css` with guarded dynamic imports;
-   `await` the six font faces (`document.fonts.load`, 3 s timeout) so every `init` can rasterise
+   `await` the font faces of 10.3 (`document.fonts.load`, 3 s timeout) so every `init` can rasterise
    text to canvas safely (10.3); then create the app.
 2. Parse `ctx.params`, build `ctx` (`events = createEventBus()` from `shared/events.js`),
    `await initMaps()` (imports the map modules only, so `selectableMaps()` / `isMapAvailable()`
@@ -3356,14 +3356,14 @@ its backdrop builds.
    build (reported, not thrown) leaves the menu fully usable.
 
 `client/index.html` carries a static, inline-styled `#boot-splash` so the page is never blank while
-modules download and initialise: the thin tracked wordmark (the cinematic face, weight 200, the
-name parts from the server), the menu plate (`art/menu.webp`, the splash's single request,
+modules download and initialise: the wordmark (Archivo in the title role, 48 px at 62 %, 600, preloaded
+by the page: font-display block, so it never shows a fallback face; the name parts from the server), the menu plate (`art/menu.webp`, the splash's single request,
 page-relative, faded in by a small inline script once it loads) under a dark veil, and a stage
 label plus a percentage hairline driven by the boot's real steps — `app.bootStep(label, done)`
 writes `#boot-stage`, `#boot-pct` and `#boot-fill` (transform `scaleX` only); the fraction is
 `done / (2 + subsystem count)`: fonts/styles (`main.js` reports it), the map modules, then one per
 subsystem, each labelled for what it is doing, ending at "Ready" 100%. No style sheet, no extra
-request before the plate, no `backdrop-filter`. Its head carries the search and link-preview
+request before the plate but the wordmark's face, no `backdrop-filter`. Its head carries the search and link-preview
 metadata (title, description, canonical address, Open Graph and X card with `og-image.jpg`, a
 `VideoGame` JSON-LD block, the web app manifest); absolute addresses in it are written
 `__SITE_ORIGIN__/...` with `vite-ignore`, filled in by the server per request (6.1) and left
@@ -5141,7 +5141,7 @@ changes (`createFrameGate`); kept for the page's fade, then freed outside a matc
 over a match until the match ends; a lost WebGL context (`webglcontextlost`, default prevented) drops it and
 the next show makes a new one), `settings` (tabs Controls, Crosshair, Video, Audio; the Video tab's last row is HUD size, Small / Medium / Large, after the frame-rate and latency read-outs; the Controls tab is classified under small headings: Mouse, Key bindings (one "Rebind keys" row), Hold or toggle (folded until opened), then Touch only where `input.isTouchEnabled()` and Gamepad only once a pad has been seen, with a one-line note where they went; the Crosshair tab has a live preview, the crosshair code and Scope surround, and its ten styles in a 5 x 2 grid of equal cells),
 `controls` (from `ctx.input.getBindings()`: one category at a time behind a keyboard rail (Movement, Combat, Weapons, Interface; `model.controlCategories` puts every row in exactly one, peek & fire's lean rows with Combat), about eight rows each; a duplicate key is marked on its row and with a dot on its rail entry; the empty second slot is labelled "Add a second key"; × on a key shows only on the hovered or focused row and always on touch; Reset to defaults asks in the page, "Reset all keys? Reset / Cancel", never a browser dialog), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
-MATCH; the clean design approved on 2026-11-20, `panelPause.js` and `pause.css`: the match stays in view under the panel's own light veil, a left-to-right gradient from 0.9 behind the menu to 0.22 over the match, and in the left third a short text menu under a quiet header: "Match in progress", PAUSED in the thin title face, "The match keeps running while this menu is open.", then between two hairlines the map and mode ("Drydock  /  Team Deathmatch"), the team scores in the muted team colours (team modes only) and the clock; the items are real buttons in one `data-nav="v"` group, tracked capitals with no plate, the selected one in full ink over a faint wash with a 1 px brass tick at its left (on `:focus`, so a scripted focus shows it too; the pointer moves the focus, so one line is lit), a hairline before LEAVE MATCH, which warms to the muted foe colour when selected; "[Esc] Resume" at the foot; the first focus and the first arrow land on RESUME; arrows and the d-pad walk the items, Enter and pad A press them, Esc and pad B resume), `join`, `profile` (menu, lobby, post-match: the player card in its header, tabs CAREER
+MATCH; the clean design approved on 2026-11-20, `panelPause.js` and `pause.css`: the match stays in view under the panel's own light veil, a left-to-right gradient from 0.9 behind the menu to 0.22 over the match, and in the left third a short text menu under a quiet header: "Match in progress", PAUSED thin (Archivo 250, condensed and tracked: the type system's one exception, 10.2), "The match keeps running while this menu is open.", then between two hairlines the map and mode ("Drydock  /  Team Deathmatch"), the team scores in the muted team colours (team modes only) and the clock; the items are real buttons in one `data-nav="v"` group, tracked capitals with no plate, the selected one in full ink over a faint wash with a 1 px brass tick at its left (on `:focus`, so a scripted focus shows it too; the pointer moves the focus, so one line is lit), a hairline before LEAVE MATCH, which warms to the muted foe colour when selected; "[Esc] Resume" at the foot; the first focus and the first arrow land on RESUME; arrows and the d-pad walk the items, Enter and pad A press them, Esc and pad B resume), `join`, `profile` (menu, lobby, post-match: the player card in its header, tabs CAREER
 (`careerRows`, this week's two challenges), UNLOCKS (every unlock by kind as `unlockTile`s; a
 click on an owned camo, card or title emits `UI_EQUIP`) and INVITE (`inviteView`: a link that
 shares the game, the account's `/r/<code>` or the game's own address for a guest, then COPY,
@@ -5254,8 +5254,9 @@ glass.
 `--hud-px0` (the canvas scale alone: the crosshair has its own size settings). `init` reads the setting and a
 `SETTINGS_CHANGED {key:'hudSize'}` writes `--hud-size` once; the minimap and the compass rebake at the new size
 (`S.u` = `S.k` x size). Nothing is measured per frame; a change is one relayout of the HUD. The HUD steps back behind
-the Settings page over a match (below), so the new size shows when the page closes: there is no live preview. Medium, the default, is set by legibility: the health number
-23 and the magazine 25 px at 1366 x 768 (27.6 and 30 at 1080p), no label under 11 px. The touch buttons keep their own
+the Settings page over a match (below), so the new size shows when the page closes: there is no live preview. Medium, the default, is the drawn size of the Archivo HUD (10.2): the magazine
+46, the other numerals (health, the scores, the clock, a countdown, the killer's name) 28, names 14 and labels 12 px at 1366 x 768
+(55.2, 33.6, 16.8 and 14.4 at 1080p); no text under 12 px at any size. The touch buttons keep their own
 size setting; the HUD's text under touch follows the HUD size.
 
 While a panel is open over the match (`UI_PANEL_CHANGED` with a panel; the pause menu, a page opened from it) the HUD
@@ -5366,8 +5367,9 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
 
 ```css
 :root {
-  /* colour: a graphite ground, solid rounded tiles in three steps, three text levels and one teal
-     accent used sparingly (progress, the next unlock, your own kill). No glass. */
+  /* colour: a graphite ground, solid rounded tiles in three steps, text in one warm off-white at three
+     strengths (100, 72, 50 per cent; dim and faint are the old names of the second and third) and one
+     teal accent used sparingly (progress, the next unlock, your own kill). No glass. */
   --bl-color-bg: #0e1013;
   --bl-color-tile: #171a1f;
   --bl-color-tile-2: #20242a;
@@ -5384,11 +5386,11 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-color-fill: rgba(255, 255, 255, 0.045);
   --bl-color-fill-hover: rgba(255, 255, 255, 0.085);
   --bl-color-fill-active: rgba(255, 255, 255, 0.14);
-  --bl-color-text: #f6f7f8;
-  --bl-color-text-2: #bfc5cc;
-  --bl-color-text-3: #a3a9b1;
-  --bl-color-text-dim: #bfc5cc;
-  --bl-color-text-faint: #8a9099;
+  --bl-color-text: #eceae6;
+  --bl-color-text-2: rgba(236, 234, 230, 0.72);
+  --bl-color-text-3: rgba(236, 234, 230, 0.5);
+  --bl-color-text-dim: rgba(236, 234, 230, 0.72);
+  --bl-color-text-faint: rgba(236, 234, 230, 0.5);
   --bl-color-cta: #f6f7f8;
   --bl-color-cta-ink: #0e1013;
   --bl-color-accent: #4fe0bf;
@@ -5412,31 +5414,40 @@ other style sheet exists. The WebGL renderer is created on `#gl` (9.4).
   --bl-space-6: 32px;
   --bl-space-7: 48px;
   --bl-space-8: 64px;
-  /* type: Saira Semi Condensed for display (titles, cards, numbers), Barlow for body copy and the HUD */
-  --bl-font-display: 'Saira Semi Condensed', 'Barlow Condensed', 'Barlow', sans-serif;
-  --bl-font-body: 'Barlow', system-ui, sans-serif;
+  /* type: one family, Archivo (variable: weight 100-900, width 62-125%), in four roles. Capitals
+     (titles, menu items, small labels, figures) are condensed, sentences are at the normal width in
+     sentence case. Four sizes a screen: the shell's title, item, text and label; the HUD swaps the
+     two large ones for its numerals (hud-l, hud-m), times the HUD size. Nothing under 12 px. Figures
+     that change are tabular. One exception: the Pause title stays thin (--bl-weight-pause). */
+  --bl-font-display: 'Archivo', 'Arial Narrow', sans-serif;
+  --bl-font-body: 'Archivo', system-ui, sans-serif;
   --bl-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-  --bl-font-title: 'Barlow', system-ui, sans-serif;
-  --bl-text-xs: 11px;
-  --bl-text-sm: 13px;
-  --bl-text-md: 15px;
-  --bl-text-lg: 18px;
-  --bl-text-xl: 24px;
-  --bl-text-2xl: 36px;
-  --bl-text-3xl: 56px;
-  --bl-text-4xl: 88px;
-  /* loaded faces: Barlow 200 300 (titles, 28 px and up only) and 400 500 600 (body);
-     Saira Semi Condensed (display) 400 500 600 700; Barlow Condensed 500 600 700 (canvas labels) */
-  --bl-weight-thin: 200;
-  --bl-weight-light: 300;
-  --bl-weight-regular: 400;
-  --bl-weight-medium: 500;
-  --bl-weight-semibold: 600;
-  --bl-weight-bold: 700;
-  --bl-tracking-wide: 0.06em;
-  --bl-tracking-wider: 0.12em;
-  --bl-tracking-title: 0.2em;
-  --bl-leading: 1.4;
+  --bl-font-title: 'Archivo', 'Arial Narrow', sans-serif;
+  --bl-width-title: 62%;
+  --bl-width-num: 62%;
+  --bl-width-item: 75%;
+  --bl-width-text: 100%;
+  --bl-size-title: 48px;
+  --bl-size-item: 16px;
+  --bl-size-text: 14px;
+  --bl-size-label: 12px;
+  --bl-size-hud-l: 46px;
+  --bl-size-hud-m: 28px;
+  --bl-weight-title: 600;
+  --bl-weight-item: 600;
+  --bl-weight-label: 600;
+  --bl-weight-num: 600;
+  --bl-weight-text: 400;
+  --bl-weight-strong: 500;
+  --bl-weight-pause: 250;
+  --bl-track-title: 0.03em;
+  --bl-track-item: 0.08em;
+  --bl-track-label: 0.12em;
+  --bl-track-text: 0;
+  --bl-track-pause: 0.24em;
+  --bl-leading-title: 1;
+  --bl-leading-line: 1.2;
+  --bl-leading-text: 1.45;
   /* shape */
   --bl-radius-0: 0;
   --bl-radius-1: 3px;
@@ -5468,15 +5479,32 @@ other pages keep their cinematic panels until they are redesigned): what you act
 rounded plate** on the graphite ground (`--bl-color-tile` and its two lighter steps, `--bl-radius-3` for
 controls and `--bl-radius-4` for tiles and cards); what to do is an **art card** (a key-art plate with a
 scrim rising from the bottom under its type); the selection is a **white ring** (`--bl-color-focus`),
-the primary action the one **white plate** (`--bl-color-cta`), open places **dashed slots**. Display type
-(titles, card names, numbers, buttons) is `--bl-font-display` (Saira Semi Condensed) at 600 / 700,
-sentence case; small labels are its 600 in tracked capitals (`.bl-cap`); body copy and the HUD are
-`--bl-font-body` (Barlow); the thin wide-tracked `--bl-font-title` (200 / 300, 28 px and up) stays for the
-phase-2 pages. Text comes in three levels, `--bl-color-text`, `--bl-color-text-2` and `--bl-color-text-3`
-(the floor for anything readable). **Only loaded faces may be used** (anything else is a synthesised,
-smeared face): `--bl-font-display` with weights 400 / 500 / 600 / 700, `--bl-font-body` with 400 / 500 /
-600 (and the title weights 200 / 300 at 28 px and up). Numbers that tick (ammo, timers, scores) use
-`font-variant-numeric: tabular-nums`; over a running match they are never thinner than 400. The teal
+the primary action the one **white plate** (`--bl-color-cta`), open places **dashed slots**.
+
+**Type** is the Archivo system the owner approved on 2026-11-20 ("system C"; tests/type-system.test.js):
+one variable family, `--bl-font-display` for capitals and `--bl-font-body` for sentences (the same face,
+with a narrow or a system fallback; `--bl-font-title` is the display stack under its old name). Every
+text style in the UI sheets is one of these roles, built only from the type tokens:
+
+| Role | Size | Width | Weight | Tracking | Line height | For |
+|---|---|---|---|---|---|---|
+| title | `--bl-size-title` 48 | `--bl-width-title` 62 % | 600 | +0.03em | 1.0 | the one word a screen is about (VICTORY, SETTINGS, the map) |
+| item | `--bl-size-item` 16 | `--bl-width-item` 75 % | 600 | +0.08em | 1.2 | menu items, buttons, card and category names |
+| label | `--bl-size-label` 12 | 75 % | 600 | +0.12em | 1.2 | kickers, column heads, hints, footers, chips, key caps |
+| text | `--bl-size-text` 14 (a row label: 16) | `--bl-width-text` 100 % | 400, the selected line 500 | 0 | 1.2 a line, 1.45 an explanation | sentences, in sentence case: names, values, explanations |
+| figure | the size of its place | `--bl-width-num` 62 % | 600 | 0 | 1.0 | numbers set as capitals (scores, the clock, levels, XP) |
+
+Capitals are always condensed and sentences never are: `.sh-root` sets the normal width (font-stretch
+inherits), every capitals rule sets its own. A screen uses at most four sizes: the shell's 48 / 16 / 14 /
+12 (`.sh-root` scales them by `--sh-k`), the HUD's 46 / 28 / 14 / 12 (`--bl-size-hud-l` for the magazine,
+`--bl-size-hud-m` for the other numerals; `.hud-root` scales all four by `--hud-px`, the 14 and the 12
+never under 12 px). Nothing is under 12 px and nothing is thinner than 400, with one exception the owner
+asked for: the Pause title, PAUSED, stays thin (`--bl-weight-pause` 250 at the item width,
+`--bl-track-pause` +0.24em), and only there. Figures are tabular everywhere (`.sh-root` and `.hud-root`
+set `font-variant-numeric: tabular-nums`), so a count never shifts as it changes. Text comes in three
+inks, `--bl-color-text`, `--bl-color-text-2` and `--bl-color-text-3`: 100, 72 and 50 per cent of one warm
+off-white (`-dim` and `-faint` are the old names of the second and third; 50 is the floor for anything
+readable, never under 12 px); the HUD's and the Pause's inks are the same three. The teal
 accent is for progress, the next unlock and the player's own highlights in the shell; amber `--bl-color-warn`
 stays the shell's warning colour. The HUD and the pause menu have their own clean palette (9.12, 9.13): one
 muted brass accent for warnings and the selection, muted team colours, no teal. No glass:
@@ -5502,7 +5530,7 @@ and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms
   is reported to `ctx.debug` and the app still boots with a laid-out canvas and layers. Because
   the glob lists literal paths, a bundler still includes each file when it exists; when it does
   not, the owner testing in isolation simply sees unstyled components, not a blank page.
-- Fonts (self-hosted through Vite, statically imported by `main.js` and `viewer.js` as `client/src/ui/fonts.css`): `@fontsource/barlow` 200/300/400/500/600 (200 and 300 for the cinematic titles only), `@fontsource/barlow-condensed` 500/600/700, woff2 only, with the fontsource unicode-range subsets (latin, latin-ext, vietnamese) kept so a callsign outside Latin-1 still has a face; and **Saira Semi Condensed** 400/500/600/700 (the display face), latin only, self-hosted in `client/src/ui/fonts/` beside its SIL OFL 1.1 licence (`OFL-saira-semi-condensed.txt`), with Barlow as its fallback for anything outside latin. The woff files are not packaged. The entry awaits `document.fonts.load('<weight> 16px "<family>"')` for the six faces canvas text uses (Barlow 400/500/600, Barlow Condensed 500/600/700; the title weights are DOM-only) and for Saira Semi Condensed 400, 500, 600 and 700 (the menu opens with all four, so it never flashes a fallback face), with a 3 s timeout, before `boot` (the viewer does the same before its stage). `createApp` has already started the subsystem downloads, so that wait overlaps the fetch. Every `init` may therefore rasterise text to a canvas (name tags, sign and stencil lettering, minimap labels) without baking in a fallback font.
+- Fonts (self-hosted through Vite, statically imported by `main.js` and `viewer.js` as `client/src/ui/fonts.css`; woff2 only, each in `client/src/ui/fonts/` beside its SIL OFL 1.1 licence; no font package from npm): **Archivo**, the one UI family, a variable font (weight 100–900, width 62–125 %; `@fontsource-variable/archivo` 5.3.0, standard axes), one file per unicode-range subset (latin, latin-ext, vietnamese; `OFL-archivo.txt`), so a callsign outside Latin-1 still has a face while a page of latin text downloads the latin file alone (90 KB); `font-display: block`. And **Barlow Condensed 700** (latin; `OFL-barlow-condensed.txt`), which is world art, not UI: the stencilled and painted lettering the decal atlas bakes into a map (`world/decalAtlas.js`: signs, container codes, posters). The build ships these four files and no other font (tests/build-size). `client/index.html` preloads the latin Archivo file (Vite hashes the path; it is the file `fonts.css` names), so the boot splash's wordmark is set in it from the start. The entry awaits `document.fonts.load(...)` for the faces the first frames use, Archivo 600 at the title and item widths (`'600 extra-condensed 16px "Archivo"'`, `'600 condensed 16px "Archivo"'`), 400 and 500 at the normal width, the thin Pause title (`'250 condensed 48px "Archivo"'`) and Barlow Condensed 700, with a 3 s timeout, before `boot` (the viewer does the same before its stage). `createApp` has already started the subsystem downloads, so that wait overlaps the fetch. Every `init` may therefore rasterise text to a canvas (name tags, the compass and minimap labels, the loadout blueprint, sign and stencil lettering) without baking in a fallback font. A canvas font string names the width with a keyword (`condensed` 75 %, `extra-condensed` 62.5 %), never a percentage, which a canvas ignores (the whole assignment is dropped).
 - Module CSS is a plain `.css` file imported by that module's JS (`ui/shell/*.css`,
   `ui/hud/*.css`). No CSS-in-JS, no frameworks, no preprocessors.
 - Class prefixes: `bl-` shared components (only in `components.css`), `sh-` shell, `hud-` HUD,

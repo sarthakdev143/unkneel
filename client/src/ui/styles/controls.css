@@ -21,10 +21,12 @@
   color: var(--bl-color-text);
   caret-color: var(--bl-color-accent);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-md);
-  letter-spacing: 0.04em;
-  line-height: 1;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: none;
   pointer-events: auto;
   transition: box-shadow var(--bl-dur-fast) var(--bl-ease);
 }
@@ -63,7 +65,11 @@ select.bl-select {
   box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-hairline);
   color: var(--bl-color-text);
   font-family: var(--bl-font-body);
-  font-size: var(--bl-text-md);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
   pointer-events: auto;
 }
 /* The custom list box: a trigger button and a popup of options. */
@@ -86,10 +92,11 @@ select.bl-select {
   box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-hairline);
   color: var(--bl-color-text);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-sm);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  text-transform: none;
   text-align: left;
   transition: box-shadow var(--bl-dur-fast) var(--bl-ease);
 }
@@ -148,11 +155,12 @@ select.bl-select {
   padding: var(--bl-space-2) var(--bl-space-3) var(--bl-space-2) var(--bl-space-5);
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: var(--bl-text-sm);
-  letter-spacing: 0.16em;
-  line-height: 1.2;
-  text-transform: uppercase;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
   cursor: pointer;
 }
 .bl-select__option.is-active {
@@ -177,10 +185,11 @@ select.bl-select {
 .bl-select__hint {
   color: var(--bl-color-text-faint);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-regular);
-  font-size: var(--bl-text-xs);
-  letter-spacing: 0;
-  line-height: 1.35;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
   text-transform: none;
 }
 /* An option's picture (a map's key-art plate): beside the label in the list, beside the value
@@ -349,11 +358,12 @@ select.bl-select {
   border-radius: 0;
   color: var(--bl-color-text-faint);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(12px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.2em;
-  line-height: 1;
-  text-transform: uppercase;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: none;
   white-space: nowrap;
   transition: color var(--bl-dur-fast) var(--bl-ease);
 }
@@ -445,10 +455,13 @@ select.bl-select {
   justify-content: center;
   border: 0;
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-md);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
 }
 /* Read-only: just the value. */
 .bl-stepper.is-disabled {
@@ -475,16 +488,24 @@ select.bl-select {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(24px * var(--bl-ui-scale, 1));
-  line-height: 1.15;
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
   color: var(--bl-color-text);
 }
 .bl-cycler__unit {
   margin-left: 0.2em;
-  font-weight: var(--bl-weight-semibold);
-  font-size: 0.62em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .bl-cycler__arrows {
   display: flex;
@@ -509,11 +530,12 @@ select.bl-select {
   align-items: center;
   height: var(--bl-control-h);
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(12px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.22em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
   transition: color var(--bl-dur-fast) var(--bl-ease);
@@ -556,9 +578,13 @@ select.bl-select {
   height: calc(50px * var(--bl-ui-scale, 1));
   padding: 0 calc(10px * var(--bl-ui-scale, 1)) 0 calc(22px * var(--bl-ui-scale, 1));
   color: rgba(236, 240, 244, 0.46);
-  font-weight: var(--bl-weight-regular);
-  font-size: calc(19px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .bl-tabs--vertical .bl-tabs__label {
   order: 0;
@@ -595,7 +621,7 @@ select.bl-select {
 }
 .bl-tabs--vertical .bl-tabs__tab[aria-selected='true'] {
   color: var(--bl-color-text);
-  font-weight: var(--bl-weight-medium);
+  font-weight: var(--bl-weight-strong);
 }
 .bl-tabs--vertical .bl-tabs__tab[aria-selected='true']::after {
   transform: scaleY(1);

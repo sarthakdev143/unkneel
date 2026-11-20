@@ -39,20 +39,22 @@
 
 /* ----------------------------------------------------------------- type -- */
 .bl-label {
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: var(--bl-text-xs);
-  letter-spacing: var(--bl-tracking-wider);
-  line-height: 1.2;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   color: var(--bl-color-text-faint);
 }
 .bl-title {
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: var(--bl-text-2xl);
-  letter-spacing: 0.01em;
-  line-height: 1;
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
   color: var(--bl-color-text);
 }
@@ -67,11 +69,12 @@
   border: 0;
   border-radius: 0;
   box-shadow: inset 0 0 0 var(--bl-rule, 1px) var(--bl-color-rule-strong);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(10.5px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.16em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--bl-color-text-dim);
@@ -89,7 +92,7 @@
   background: var(--bl-color-accent);
   box-shadow: none;
   color: var(--bl-color-accent-ink);
-  font-weight: var(--bl-weight-bold);
+  font-weight: var(--bl-weight-item);
 }
 .bl-tag--friendly {
   color: var(--bl-color-friendly);
@@ -124,11 +127,12 @@
   box-shadow: none;
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(15px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.01em;
-  line-height: 1;
-  text-transform: none;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
@@ -174,7 +178,7 @@
 .bl-btn--primary {
   background: var(--bl-color-cta);
   color: var(--bl-color-cta-ink);
-  font-weight: var(--bl-weight-bold);
+  font-weight: var(--bl-weight-item);
 }
 .bl-btn--primary::before {
   background: var(--bl-color-cta-ink);
@@ -204,13 +208,25 @@
 .bl-btn--lg {
   height: calc(52px * var(--bl-ui-scale, 1));
   padding: 0 calc(24px * var(--bl-ui-scale, 1));
-  font-size: calc(17px * var(--bl-ui-scale, 1));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .bl-btn--sm {
   height: calc(30px * var(--bl-ui-scale, 1));
   padding: 0 calc(11px * var(--bl-ui-scale, 1));
   border-radius: var(--bl-radius-2);
-  font-size: calc(13px * var(--bl-ui-scale, 1));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .bl-btn--block {
   display: flex;
@@ -277,10 +293,11 @@
 .bl-card__kicker {
   display: block;
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(13px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.08em;
-  line-height: 1.3;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--bl-color-text-2);
@@ -288,9 +305,12 @@
 .bl-card__title {
   display: block;
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(24px * var(--bl-ui-scale, 1));
-  line-height: 1.1;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
   color: var(--bl-color-text);
 }
@@ -299,10 +319,13 @@
   margin-top: calc(4px * var(--bl-ui-scale, 1));
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-regular);
-  font-size: calc(14px * var(--bl-ui-scale, 1));
-  line-height: 1.3;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
   white-space: nowrap;
   color: var(--bl-color-text-2);
 }
@@ -343,11 +366,12 @@
   background: var(--bl-color-tile-2);
   border-radius: var(--bl-radius-2);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(13px * var(--bl-ui-scale, 1));
-  letter-spacing: 0;
-  line-height: 1;
-  text-transform: none;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
   color: var(--bl-color-text-2);
 }
@@ -370,8 +394,12 @@
   border-radius: calc(10px * var(--bl-ui-scale, 1));
   color: var(--bl-color-text-3);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(15px * var(--bl-ui-scale, 1));
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
   transition: color var(--bl-dur-fast) var(--bl-ease), border-color var(--bl-dur-fast) var(--bl-ease);
 }
@@ -409,17 +437,22 @@
 }
 .bl-cta__kicker {
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(13px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.08em;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   color: #4a515b;
 }
 .bl-cta__title {
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(40px * var(--bl-ui-scale, 1));
-  line-height: 1;
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   white-space: nowrap;
 }
 .bl-cta .bl-kbd {
@@ -434,19 +467,23 @@
   justify-content: space-between;
   gap: calc(12px * var(--bl-ui-scale, 1));
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(19px * var(--bl-ui-scale, 1));
-  line-height: 1.2;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
   color: var(--bl-color-text);
 }
 /* Small tracked capitals: a label over a value. */
 .bl-cap {
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(13px * var(--bl-ui-scale, 1));
-  letter-spacing: 0.08em;
-  line-height: 1.2;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--bl-color-text-2);
@@ -544,11 +581,12 @@
   box-shadow: none;
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(13px * var(--bl-ui-scale, 1));
-  letter-spacing: 0;
-  line-height: 1;
-  text-transform: none;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   white-space: nowrap;
 }
 .bl-kbd--solid {
@@ -609,8 +647,12 @@
     var(--bl-shadow-panel);
   color: var(--bl-color-text);
   font-family: var(--bl-font-body);
-  font-size: var(--bl-text-sm);
-  line-height: var(--bl-leading);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
   pointer-events: auto;
   transition:
     opacity var(--bl-dur-base) var(--bl-ease),

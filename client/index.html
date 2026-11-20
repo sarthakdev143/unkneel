@@ -36,6 +36,10 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
+    <!-- The UI's one face (Archivo, CONTRACT 10.3), latin subset: the splash's wordmark is set in it, and
+         main.js waits for it before the first screen, so it starts with the page. Vite hashes the path;
+         fonts.css names the same file, so it is one download. -->
+    <link rel="preload" href="./src/ui/fonts/archivo-latin-wdth-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="__GAME_NAME__" />
     <meta property="og:title" content="__GAME_NAME__: Free Multiplayer Tactical FPS in Your Browser" />
@@ -69,15 +73,16 @@
     <style>
       /* Only the boot splash (and the no-JavaScript notice) is styled here (literal token values):
          it must look right before any style sheet or script has loaded. The splash is the first
-         frame a portal iframe shows: the thin tracked wordmark over the menu plate, a stage line
-         and a percentage hairline the boot's real steps drive (CONTRACT 7.1). Inline CSS only;
-         the plate is its single request, started by the small script under the splash. */
+         frame a portal iframe shows: the wordmark over the menu plate, a stage line and a
+         percentage hairline the boot's real steps drive (CONTRACT 7.1). Inline CSS only; the type
+         is the UI's (Archivo, preloaded above: font-display block, so it never flashes a fallback),
+         the plate its single image, started by the small script under the splash. */
       html, body { margin: 0; height: 100%; background: #07080a; }
       #boot-splash {
         position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 28px; overflow: hidden;
-        background: #07080a; color: #f2f3f5;
-        font-family: 'Barlow', system-ui, sans-serif; text-transform: uppercase;
+        background: #07080a; color: #eceae6;
+        font-family: 'Archivo', 'Arial Narrow', sans-serif; text-transform: uppercase;
         transition: opacity 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
       }
       #boot-splash.is-leaving { opacity: 0; pointer-events: none; }
@@ -92,9 +97,10 @@
           linear-gradient(180deg, rgba(4, 6, 9, 0.5) 0%, rgba(4, 6, 9, 0.66) 55%, rgba(4, 6, 9, 0.82) 100%),
           radial-gradient(120% 90% at 50% 45%, rgba(4, 6, 9, 0.18) 40%, rgba(4, 6, 9, 0.66) 100%);
       }
+      /* The title role (CONTRACT 10.2): 600 at the narrowest width, lightly tracked. */
       #boot-splash .boot-mark {
-        position: relative; font-size: clamp(40px, 6vw, 56px); font-weight: 200;
-        letter-spacing: 0.32em; margin-right: -0.32em; line-height: 1;
+        position: relative; font-size: 48px; font-stretch: 62%; font-weight: 600;
+        letter-spacing: 0.03em; margin-right: -0.03em; line-height: 1;
       }
       /* One colour, like the home wordmark. */
       #boot-splash .boot-mark span { color: inherit; }
@@ -107,9 +113,10 @@
       }
       #boot-splash .boot-meta {
         display: flex; justify-content: space-between; gap: 16px;
-        font-size: 11px; font-weight: 500; letter-spacing: 0.22em; color: #a3a9b1;
+        font-size: 12px; font-stretch: 75%; font-weight: 600; letter-spacing: 0.12em; line-height: 1.2;
+        color: rgba(236, 234, 230, 0.5);
       }
-      #boot-splash .boot-pct { color: #f2f3f5; font-variant-numeric: tabular-nums; }
+      #boot-splash .boot-pct { color: #eceae6; font-variant-numeric: tabular-nums; }
       @media (prefers-reduced-motion: reduce) {
         #boot-splash .boot-plate, #boot-splash .boot-fill { transition: none; }
       }

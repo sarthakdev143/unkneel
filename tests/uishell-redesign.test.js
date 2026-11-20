@@ -1,5 +1,5 @@
 // The premium redesign, phase 1 (direction 3, "console premium"): the foundation every screen
-// stands on. Saira Semi Condensed for display next to Barlow, the graphite palette with one teal
+// stands on. The Archivo type system (fonts above), the graphite palette with one teal
 // accent, solid rounded plates (no glass), and the shared primitives the menu and the lobby are
 // built from: plate, art card, chip, key cap, the white primary action, the cycler (‹ ›), the
 // dashed slot and the section heading.
@@ -24,40 +24,71 @@ function tokens() {
 }
 
 // ------------------------------------------------------------------ fonts ---
-test('fonts: Saira Semi Condensed 400 to 700 (latin) is self-hosted beside Barlow, with its licence', () => {
+// The type system the owner approved on 2026-11-20 (system C): one family, Archivo, variable in
+// weight and width. Barlow and Saira are gone from the UI; Barlow Condensed 700 stays only for the
+// lettering baked into the world (world/decalAtlas.js).
+test('fonts: Archivo (variable, weight 100-900, width 62-125%) is self-hosted with its licence, and nothing else in the UI', () => {
   const fonts = css('client/src/ui/fonts.css');
   const faces = [...fonts.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]);
-  const saira = faces.filter((f) => /font-family:\s*'Saira Semi Condensed'/.test(f));
-  assert.deepEqual(saira.map((f) => Number(f.match(/font-weight:\s*(\d+)/)[1])).sort(), [400, 500, 600, 700]);
-  for (const face of saira) {
-    const url = face.match(/url\(([^)]+)\)\s*format\('woff2'\)/);
-    assert.ok(url, 'woff2 only');
-    assert.match(face, /font-display:\s*swap/);
-    assert.match(face, /unicode-range:/, 'latin only: a callsign outside it falls back to Barlow, which has the subsets');
+  const family = (f) => f.match(/font-family:\s*'([^']+)'/)[1];
+  const archivo = faces.filter((f) => family(f) === 'Archivo');
+  // latin, latin-ext and vietnamese: unicode-range keeps the two extra files free until a callsign needs them.
+  assert.equal(archivo.length, 3);
+  for (const face of archivo) {
+    assert.match(face, /font-weight:\s*100 900/);
+    assert.match(face, /font-stretch:\s*62% 125%/);
+    assert.match(face, /font-display:\s*block/, 'the boot waits for it; nothing may flash a fallback before');
+    assert.match(face, /unicode-range:/);
+    const url = face.match(/url\(([^)]+)\)\s*format\('woff2-variations'\)/);
+    assert.ok(url, 'a variable woff2');
+    assert.match(url[1], /^\.\/fonts\//, 'self-hosted beside fonts.css, not from node_modules');
     const file = new URL(url[1], new URL('../client/src/ui/fonts.css', import.meta.url));
     assert.ok(existsSync(file), `${url[1]} is in the repo`);
     assert.equal(readFileSync(file).subarray(0, 4).toString('latin1'), 'wOF2');
   }
-  // Barlow stays: the body face, the HUD and every canvas label still use it.
-  assert.ok(faces.some((f) => /font-family:\s*'Barlow'/.test(f) && /font-weight:\s*600/.test(f)));
-  assert.ok(faces.some((f) => /font-family:\s*'Barlow Condensed'/.test(f) && /font-weight:\s*700/.test(f)));
-  const licence = read('client/src/ui/fonts/OFL-saira-semi-condensed.txt');
-  assert.match(licence, /SIL OPEN FONT LICENSE Version 1\.1/);
-  assert.match(licence, /The Saira Project Authors/);
+  assert.ok(archivo.some((f) => /archivo-latin-wdth-wght-normal\.woff2/.test(f)));
+  // The only other face is world art: the stencil and poster lettering of the decal atlas.
+  const others = faces.filter((f) => family(f) !== 'Archivo');
+  assert.deepEqual(others.map(family), ['Barlow Condensed']);
+  assert.match(others[0], /font-weight:\s*700/);
+  assert.match(others[0], /url\(\.\/fonts\/barlow-condensed-latin-700-normal\.woff2\)/);
+  assert.doesNotMatch(fonts, /node_modules|Saira|'Barlow'/);
+  for (const gone of ['saira-semi-condensed-latin-400-normal.woff2', 'OFL-saira-semi-condensed.txt']) {
+    assert.equal(existsSync(new URL(`../client/src/ui/fonts/${gone}`, import.meta.url)), false, `${gone} is gone`);
+  }
+  const archivoLicence = read('client/src/ui/fonts/OFL-archivo.txt');
+  assert.match(archivoLicence, /SIL OPEN FONT LICENSE Version 1\.1/);
+  assert.match(archivoLicence, /The Archivo Project Authors/);
+  const barlowLicence = read('client/src/ui/fonts/OFL-barlow-condensed.txt');
+  assert.match(barlowLicence, /SIL OPEN FONT LICENSE Version 1\.1/);
+  assert.match(barlowLicence, /The Barlow Project Authors/);
+  // The npm packages that served Barlow are gone with it.
+  const pkg = JSON.parse(read('package.json'));
+  for (const dep of ['@fontsource/barlow', '@fontsource/barlow-condensed']) assert.equal(pkg.dependencies?.[dep], undefined, dep);
 });
 
-test('fonts: the entry and the viewer wait for the display faces the first screen opens with', () => {
+test('fonts: the entry and the viewer wait for the Archivo weights and widths the first frames use', () => {
   for (const file of ['client/src/main.js', 'client/dev/viewer.js']) {
     const src = read(file);
-    // 400 and 500 too: the cards' subtitles, the chip's meta line and the challenge names are in
-    // them, and a swap from Barlow Condensed would show over the tunnel.
-    for (const w of [400, 500, 600, 700]) assert.ok(src.includes(`'${w} 16px "Saira Semi Condensed"'`), `${file} awaits Saira ${w}`);
-    assert.ok(src.includes(`'600 16px "Barlow"'`), `${file} still awaits Barlow`);
+    const list = src.match(/const FONT_FACES = \[([\s\S]*?)\];/);
+    assert.ok(list, `${file} has its FONT_FACES`);
+    const faces = [...list[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    // Caps at 62% and 75%, sentences at 100% (400 and the selected 500), the thin Pause title, and
+    // the world lettering the decal atlas bakes at 700.
+    for (const face of [
+      '600 extra-condensed 16px "Archivo"',
+      '600 condensed 16px "Archivo"',
+      '400 16px "Archivo"',
+      '500 16px "Archivo"',
+      '250 condensed 48px "Archivo"',
+      '700 16px "Barlow Condensed"',
+    ]) assert.ok(faces.includes(face), `${file} awaits ${face}`);
+    for (const face of faces) assert.match(face, /"(Archivo|Barlow Condensed)"$/, `${file}: ${face}`);
   }
 });
 
 // ----------------------------------------------------------------- tokens ---
-test('tokens: the graphite palette, its text levels and the one teal accent', () => {
+test('tokens: the graphite palette, the three ink levels of text and the one teal accent', () => {
   const t = tokens();
   const want = {
     '--bl-color-bg': '#0e1013',
@@ -65,9 +96,13 @@ test('tokens: the graphite palette, its text levels and the one teal accent', ()
     '--bl-color-tile-2': '#20242a',
     '--bl-color-tile-3': '#2a2f37',
     '--bl-color-line': 'rgba(255, 255, 255, 0.1)',
-    '--bl-color-text': '#f6f7f8',
-    '--bl-color-text-2': '#bfc5cc',
-    '--bl-color-text-3': '#a3a9b1',
+    // Text: one warm off-white at three strengths (100, 72 and 50 per cent); dim and faint are the
+    // old names of the second and third.
+    '--bl-color-text': '#eceae6',
+    '--bl-color-text-2': 'rgba(236, 234, 230, 0.72)',
+    '--bl-color-text-3': 'rgba(236, 234, 230, 0.5)',
+    '--bl-color-text-dim': 'rgba(236, 234, 230, 0.72)',
+    '--bl-color-text-faint': 'rgba(236, 234, 230, 0.5)',
     '--bl-color-accent': '#4fe0bf',
     '--bl-color-accent-ink': '#04140f',
     '--bl-color-cta': '#f6f7f8',
@@ -81,8 +116,10 @@ test('tokens: the graphite palette, its text levels and the one teal accent', ()
   assert.equal(t['--bl-color-warn'], '#f2b84b');
   assert.equal(t['--bl-color-friendly'], '#4fa8ff');
   assert.equal(t['--bl-color-hostile'], '#ff5a4e');
-  assert.match(t['--bl-font-display'], /^'Saira Semi Condensed', 'Barlow Condensed'/);
-  assert.match(t['--bl-font-body'], /^'Barlow'/, 'Barlow stays the body face');
+  // One family: capitals fall back to a narrow face, sentences to the system face.
+  assert.equal(t['--bl-font-display'], "'Archivo', 'Arial Narrow', sans-serif");
+  assert.equal(t['--bl-font-body'], "'Archivo', system-ui, sans-serif");
+  assert.equal(t['--bl-font-title'], t['--bl-font-display']);
   // Nothing was renamed away: the phase-2 sheets still read every one of these.
   for (const old of ['--bl-color-panel', '--bl-color-text-dim', '--bl-color-text-faint', '--bl-color-hairline', '--bl-color-fill', '--bl-radius-1', '--bl-radius-2', '--bl-font-title', '--bl-blur']) {
     assert.ok(old in t, `${old} still exists`);

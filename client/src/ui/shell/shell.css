@@ -20,15 +20,12 @@
   --bl-space-6: calc(32px * var(--sh-k));
   --bl-space-7: calc(48px * var(--sh-k));
   --bl-space-8: calc(64px * var(--sh-k));
-  /* Small labels one pixel larger than the shared tokens: they are read, not texture. */
-  --bl-text-xs: calc(12px * var(--sh-k));
-  --bl-text-sm: calc(13px * var(--sh-k));
-  --bl-text-md: calc(15px * var(--sh-k));
-  --bl-text-lg: calc(18px * var(--sh-k));
-  --bl-text-xl: calc(24px * var(--sh-k));
-  --bl-text-2xl: calc(36px * var(--sh-k));
-  --bl-text-3xl: calc(56px * var(--sh-k));
-  --bl-text-4xl: calc(88px * var(--sh-k));
+  /* The four type sizes of the Archivo system (CONTRACT 10.2): title, item, text and label. A
+     screen uses no other; every text style is a role built from the type tokens. */
+  --bl-size-title: calc(48px * var(--sh-k));
+  --bl-size-item: calc(16px * var(--sh-k));
+  --bl-size-text: calc(14px * var(--sh-k));
+  --bl-size-label: calc(12px * var(--sh-k));
   --bl-control-h: calc(40px * var(--sh-k));
   --bl-panel-pad: calc(24px * var(--sh-k));
   --bl-radius-1: calc(3px * var(--sh-k));
@@ -41,9 +38,14 @@
   inset: 0;
   color: var(--bl-color-text);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-regular);
-  font-size: var(--bl-text-md);
-  line-height: var(--bl-leading);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
+  /* Every figure is tabular, so a count or a clock never shifts as it changes. */
+  font-variant-numeric: tabular-nums;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -145,21 +147,27 @@
   min-width: 0;
 }
 .sh-modal .sh-dialog__title {
-  margin: 0 -0.16em 0 calc(-2 * var(--u));
+  margin: 0 calc(var(--bl-track-title) * -1) 0 calc(-2 * var(--u));
   color: var(--bl-color-text);
-  font-family: var(--bl-font-title);
-  font-weight: var(--bl-weight-thin);
-  font-size: calc(40 * var(--u));
-  letter-spacing: 0.16em;
-  line-height: 1.02;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
 }
 .sh-dialog__sub {
   max-width: calc(520 * var(--u));
   margin: 0;
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: 1.5;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
 }
 .sh-dialog__close.bl-btn {
   flex: none;
@@ -246,18 +254,23 @@
 .sh-dialog__brand {
   padding-left: calc(3 * var(--u));
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(13 * var(--u));
-  letter-spacing: 0.34em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-modal .sh-dialog--page .sh-dialog__title {
   margin-left: calc(-3 * var(--u));
-  font-size: clamp(calc(46 * var(--u)), 8.6vh, calc(66 * var(--u)));
-  letter-spacing: 0.2em;
-  line-height: 1;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
 }
 .sh-dialog--page .sh-dialog__sub {
   max-width: calc(620 * var(--u));
@@ -286,11 +299,14 @@
   padding: 0 calc(4 * var(--u));
   background: transparent;
   box-shadow: none;
-  font-family: var(--bl-font-body);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   color: var(--bl-color-text-dim);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.22em;
 }
 .sh-dialog--page .sh-dialog__foot .bl-btn::before {
   content: none;
@@ -395,11 +411,12 @@
   align-items: center;
   gap: var(--bl-space-2);
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.28em;
-  line-height: 1.2;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -408,8 +425,13 @@
 }
 .sh-note {
   color: var(--bl-color-text-dim);
-  font-size: var(--bl-text-sm);
-  line-height: 1.45;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
 }
 .sh-note--faint {
   color: var(--bl-color-text-faint);
@@ -425,10 +447,12 @@
   align-items: center;
   gap: calc(6 * var(--u));
   color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.2em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -442,7 +466,12 @@
   box-shadow: none;
   color: var(--bl-color-text-dim);
   font: inherit;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--bl-track-label);
+}
+/* On the white primary the inks are the dark ones: the key at half strength. */
+.sh-modal .bl-btn--primary > .bl-kbd {
+  color: var(--bl-color-cta-ink);
+  opacity: 0.5;
 }
 .sh-hint .bl-kbd::before,
 .sh-modal .bl-btn > .bl-kbd::before {
@@ -461,10 +490,12 @@
   gap: calc(8 * var(--u));
   color: var(--bl-color-text-2);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(14 * var(--u));
-  letter-spacing: 0;
-  text-transform: none;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-hints--plate .sh-hint .bl-kbd {
   min-width: calc(26 * var(--u));
@@ -474,9 +505,12 @@
   border-radius: var(--bl-radius-2);
   color: var(--bl-color-text);
   font-family: var(--bl-font-display);
-  font-weight: var(--bl-weight-bold);
-  font-size: calc(13 * var(--u));
-  letter-spacing: 0;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
 .sh-hints--plate .sh-hint .bl-kbd::before,
 .sh-hints--plate .sh-hint .bl-kbd::after {
@@ -495,11 +529,13 @@
 .sh-slider__value {
   color: var(--bl-color-text-dim);
   font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-medium);
-  font-size: calc(15 * var(--u));
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: none;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  line-height: 1;
   text-align: right;
 }
 
@@ -527,11 +563,12 @@
 }
 .sh-toast__kind {
   color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-weight: var(--bl-weight-semibold);
-  font-size: calc(11 * var(--u));
-  letter-spacing: 0.24em;
-  line-height: 1.2;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .sh-toast.bl-toast--warn .sh-toast__kind {
@@ -573,15 +610,6 @@
   }
   to {
     transform: scale(1.1) translate3d(0.8%, -0.6%, 0);
-  }
-}
-
-/* A phone: a 40-66 px title with wide tracking is wider than the screen. */
-@media (max-width: 700px) {
-  .sh-modal .sh-dialog__title,
-  .sh-modal .sh-dialog--page .sh-dialog__title {
-    font-size: calc(30 * var(--u));
-    letter-spacing: 0.1em;
   }
 }
 

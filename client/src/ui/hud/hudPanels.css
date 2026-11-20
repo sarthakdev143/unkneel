@@ -12,10 +12,11 @@
   /* Narrow enough to stand clear of the death card in the middle of the screen. */
   width: calc(var(--hud-px) * 300);
   font-family: var(--bl-font-body);
-  font-size: var(--hud-sm);
-  font-weight: var(--bl-weight-medium);
-  letter-spacing: 0.01em;
-  line-height: 1.35;
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
   text-transform: none;
   text-shadow: var(--hud-shadow);
 }
@@ -44,10 +45,12 @@
 .hud-chat__tag,
 .hud-chat__channel,
 .hud-chat__hint {
-  font-family: var(--bl-font-body);
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.18em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
 .hud-chat__tag {
@@ -60,7 +63,7 @@
 }
 .hud-chat__name {
   margin-right: calc(var(--hud-px) * 7);
-  font-weight: var(--bl-weight-semibold);
+  font-weight: var(--bl-weight-item);
 }
 .hud-chat__line.is-friendly .hud-chat__name {
   color: var(--hud-friend);
@@ -97,7 +100,7 @@
   background: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
   text-align: center;
-  line-height: 1;
+  line-height: var(--bl-leading-title);
 }
 .hud-chat__form.is-team .hud-chat__channel {
   box-shadow: inset 0 0 0 1px var(--hud-friend);
@@ -129,7 +132,7 @@
   padding: 0 calc(var(--hud-px) * 6) 0 calc(var(--hud-px) * 3);
   background: var(--hud-backing);
   color: var(--hud-text-2);
-  line-height: 1;
+  line-height: var(--bl-leading-title);
 }
 .hud-chat__hint > span:not(.hud-key) {
   margin-right: calc(var(--hud-px) * 8);
@@ -193,9 +196,13 @@
 .hud-death__kicker,
 .hud-death__hplabel,
 .hud-death__spawnlabel {
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: var(--hud-track-wide);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-3);
   white-space: nowrap;
 }
@@ -205,11 +212,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--bl-font-title);
-  font-size: calc(var(--hud-px) * 30);
-  font-weight: var(--bl-weight-light);
-  letter-spacing: 0.12em;
-  line-height: 0.9;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   color: var(--hud-foe);
 }
 .hud-death__panel.is-world .hud-death__name {
@@ -221,8 +230,13 @@
   gap: calc(var(--hud-px) * 11);
   height: calc(var(--hud-px) * 20);
   margin-top: calc(var(--hud-px) * 12);
-  font-size: calc(var(--hud-px) * 12);
-  letter-spacing: 0.16em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-2);
   white-space: nowrap;
 }
@@ -260,11 +274,13 @@
 .hud-death__hpnum,
 .hud-death__spawnnum {
   margin-top: calc(var(--hud-px) * 10);
-  font-family: var(--bl-font-title);
-  font-size: calc(var(--hud-px) * 32);
-  font-weight: var(--bl-weight-light);
-  letter-spacing: 0.04em;
-  line-height: 0.9;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
 }
 .hud-death__hpbar,
 .hud-death__spawnbar {
@@ -304,9 +320,12 @@
   background: none;
   color: var(--hud-text-2);
   font: inherit;
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.22em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   cursor: pointer;
   pointer-events: auto;
@@ -323,17 +342,25 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: 0.18em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-text-3);
 }
 /* Unlocked while dead: the cue to click back in takes the next-life line's place. */
 .hud-death__resume {
   display: none;
-  font-size: var(--hud-xs);
-  font-weight: var(--bl-weight-semibold);
-  letter-spacing: var(--hud-track-wide);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   color: var(--hud-accent);
 }
 .hud-death__panel.is-unlocked .hud-death__next {
@@ -410,9 +437,13 @@
   position: absolute;
   left: calc(50% + var(--hud-lens) * 0.74);
   top: calc(50% + var(--hud-lens) * 0.74);
-  font-size: calc(var(--hud-sm) * 1.5);
-  font-weight: var(--bl-weight-semibold, 600);
-  letter-spacing: 0.08em;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
   color: #fff;
   text-shadow: var(--hud-shadow), 0 0 calc(var(--hud-px) * 3) rgba(0, 0, 0, 0.9);
   font-variant-numeric: tabular-nums;
