@@ -85,12 +85,6 @@
 }
 
 /* ------------------------------------------------------------ damage arcs --- */
-.hud-dmg__defs {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-}
 .hud-dmg__arc {
   position: absolute;
   left: 0;
@@ -117,11 +111,11 @@
 .hud-dmg__edge {
   stroke: var(--hud-foe-hit);
   stroke-opacity: 0.8;
-  stroke-width: 1.6;
+  stroke-width: 1.2;
 }
 .hud-dmg__keyline {
-  stroke: rgba(6, 8, 10, 0.4);
-  stroke-width: 3;
+  stroke: rgba(6, 8, 10, 0.35);
+  stroke-width: 2.6;
 }
 .hud-dmg__second {
   display: none;
@@ -130,10 +124,10 @@
   display: inline;
 }
 .hud-dmg__arc.is-heavy .hud-dmg__edge {
-  stroke-width: 2.2;
+  stroke-width: 1.6;
 }
 .hud-dmg__arc.is-heavy .hud-dmg__keyline {
-  stroke-width: 3.6;
+  stroke-width: 3;
 }
 
 /* ------------------------------------------------------------------ hints --- */

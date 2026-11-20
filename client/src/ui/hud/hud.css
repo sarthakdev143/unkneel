@@ -414,7 +414,19 @@
   background: var(--hud-text);
   box-shadow: 0 0 1px #000;
 }
-/* The bearing turns with the view: no shadow. */
+/* The bearing turns with the view, so it has no shadow: a small static disc of shade under it (painted
+   once, before the pin and the readout) keeps it readable on a noon sky. */
+.hud-compass::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: calc(var(--hud-px) * 24);
+  width: calc(var(--hud-px) * 128);
+  height: calc(var(--hud-px) * 36);
+  margin-left: calc(var(--hud-px) * -64);
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.2) 55%, rgba(0, 0, 0, 0));
+  pointer-events: none;
+}
 .hud-compass__read {
   position: absolute;
   left: 50%;
@@ -426,7 +438,7 @@
   font-weight: var(--bl-weight-semibold);
   letter-spacing: 0.08em;
   line-height: 1;
-  color: var(--hud-text-2);
+  color: var(--hud-text);
 }
 
 /* ---------------------------------------------------------------- minimap --- */

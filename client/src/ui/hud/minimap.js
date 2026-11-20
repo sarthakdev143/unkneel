@@ -31,9 +31,9 @@ export function createMinimap(hud) {
   const setSweep = flag(el, 'is-sweep');
   const north = document.createElement('canvas');
   // --hud-friend, --hud-foe-hit, --hud-text and the body face (hud.css), read once per resize.
-  let FRIENDLY = COLORS.friendly;
-  let HOSTILE = COLORS.hostile;
-  let TEXT = COLORS.text;
+  let friendly = COLORS.friendly;
+  let hostile = COLORS.hostile;
+  let text = COLORS.text;
   let font = COLORS.font;
 
   /** @type {ReturnType<typeof bakeMap>|null} */
@@ -57,7 +57,7 @@ export function createMinimap(hud) {
     n.beginPath();
     n.arc(r, r, r, 0, TAU);
     n.fill();
-    n.fillStyle = TEXT;
+    n.fillStyle = text;
     n.font = `600 ${Math.round(10.5 * unit)}px ${font}`;
     n.textAlign = 'center';
     n.textBaseline = 'middle';
@@ -69,9 +69,9 @@ export function createMinimap(hud) {
     if (want === px) return;
     px = want;
     unit = S.u * S.dpr;
-    FRIENDLY = cssVar(hud.root, '--hud-friend', COLORS.friendly);
-    HOSTILE = cssVar(hud.root, '--hud-foe-hit', COLORS.hostile);
-    TEXT = cssVar(hud.root, '--hud-text', COLORS.text);
+    friendly = cssVar(hud.root, '--hud-friend', COLORS.friendly);
+    hostile = cssVar(hud.root, '--hud-foe-hit', COLORS.hostile);
+    text = cssVar(hud.root, '--hud-text', COLORS.text);
     font = cssVar(hud.root, '--bl-font-body', COLORS.font);
     canvas.width = canvas.height = px;
     drawNorth();
@@ -189,7 +189,7 @@ export function createMinimap(hud) {
         g.moveTo(c, c);
         g.arc(c, c, radius, a - (i + 1) * 0.09, a - i * 0.09);
         g.closePath();
-        g.fillStyle = FRIENDLY;
+        g.fillStyle = friendly;
         g.globalAlpha = 0.16 * (1 - i / 6);
         g.fill();
       }
@@ -227,17 +227,17 @@ export function createMinimap(hud) {
       const x = c + u;
       const y = c + v;
       if (r.enemy) {
-        diamond(x, y, (far ? 2.6 : 3.6) * unit, HOSTILE, alpha);
+        diamond(x, y, (far ? 2.6 : 3.6) * unit, hostile, alpha);
         if (fresh > 0) {
           g.globalAlpha = fresh * 0.8;
           g.beginPath();
           g.arc(x, y, (4 + (1 - fresh) * 9) * unit, 0, TAU);
-          g.strokeStyle = HOSTILE;
+          g.strokeStyle = hostile;
           g.lineWidth = 1.2 * unit;
           g.stroke();
         }
       } else {
-        dot(x, y, (far ? 2.2 : 3.2) * unit, FRIENDLY, far ? 0.75 : 1);
+        dot(x, y, (far ? 2.2 : 3.2) * unit, friendly, far ? 0.75 : 1);
         if (!far) {
           // Heading tick: the teammate's forward (-sin yaw, -cos yaw) in the rotated frame.
           const fx = -Math.sin(r.yaw);
@@ -247,7 +247,7 @@ export function createMinimap(hud) {
           g.beginPath();
           g.moveTo(x + hx * 3.4 * unit, y + hy * 3.4 * unit);
           g.lineTo(x + hx * 7 * unit, y + hy * 7 * unit);
-          g.strokeStyle = FRIENDLY;
+          g.strokeStyle = friendly;
           g.lineWidth = 1.6 * unit;
           g.stroke();
         }
@@ -265,7 +265,7 @@ export function createMinimap(hud) {
       g.lineTo(c, c + 2.4 * a + grow * 0.4);
       g.lineTo(c - 4.8 * a - grow, c + 5 * a + grow);
       g.closePath();
-      g.fillStyle = pass === 0 ? INK : S.alive ? TEXT : '#9aa1a7';
+      g.fillStyle = pass === 0 ? INK : S.alive ? text : '#9aa1a7';
       g.fill();
     }
 

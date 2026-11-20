@@ -5206,7 +5206,8 @@ countdowns) and every box around them have none. Faces come from the font tokens
 with `cssVar`), so a font swap is one line. Top centre the score (each side's name in its muted colour beside its
 number, over a hairline that fills toward the clock; the clock and the goal between them) and under it the compass
 (bearings over ticks every 5 degrees, taller every 15, numbers every 15 and the eight points by name, faded at both
-ends, a thin pin over the bearing readout); top left the minimap, a small dark square with the zone named in its foot;
+ends, a thin pin over the bearing readout, which ticks and so stands on a small static disc of shade instead of a
+shadow); top left the minimap, a small dark square with the zone named in its foot;
 top right the ping and the kill feed (bare lines, names in the muted colours, your own name in full ink); bottom left
 "72 HEALTH" over a 2 px line with the damage ghost in muted red; bottom right the weapon's silhouette, name and fire
 mode over "23 / 90" and the grenades with their keys as quiet letters. Under the crosshair a quiet score popup ("+100"

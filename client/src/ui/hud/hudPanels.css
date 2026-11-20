@@ -310,7 +310,6 @@
   text-transform: uppercase;
   cursor: pointer;
   pointer-events: auto;
-  transition: color var(--bl-dur-fast) var(--bl-ease);
 }
 .hud-death__loadout .hud-key {
   color: var(--hud-text);

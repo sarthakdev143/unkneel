@@ -2015,6 +2015,28 @@ test('text shadows only on static text: the ticking numbers and every box around
   }
 });
 
+test('motion by transform and opacity only: the HUD and pause sheets and the HUD pulses animate nothing else', () => {
+  const sheets = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css'].map(hudCss);
+  sheets.push(readFileSync(new URL('../client/src/ui/shell/pause.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+  for (const css of sheets) {
+    for (const m of css.matchAll(/(?:^|[;{\s])transition:\s*([^;]+);/g)) {
+      for (const part of m[1].split(',')) {
+        const prop = part.trim().split(/\s+/)[0];
+        assert.ok(['opacity', 'transform', 'visibility', 'none'].includes(prop), `transition of ${prop}: ${m[1]}`);
+      }
+    }
+    for (const m of css.matchAll(/@keyframes[^{]+\{([\s\S]*?\})\s*\}/g)) {
+      for (const d of m[1].matchAll(/([\w-]+)\s*:/g)) assert.ok(['opacity', 'transform'].includes(d[1]), `keyframes animate ${d[1]}`);
+    }
+  }
+  for (const name of ['vitals.js', 'weapon.js', 'header.js', 'popups.js', 'hints.js', 'crosshair.js', 'damage.js', 'deathCard.js', 'status.js', 'list.js', 'chat.js']) {
+    const js = readFileSync(new URL(`../client/src/ui/hud/${name}`, import.meta.url), 'utf8');
+    for (const m of js.matchAll(/pulse\([^,]+,\s*(\[[^\]]*\])/g)) {
+      for (const key of m[1].matchAll(/([a-zA-Z]+)\s*:/g)) assert.ok(['opacity', 'transform', 'offset'].includes(key[1]), `${name}: a pulse animates ${key[1]}`);
+    }
+  }
+});
+
 test('Medium measures for comfort: numerals 26-30 px at 1080p, no label under 11 px at 1366 x 768', () => {
   const at1080 = hudScaleFor(1920, 1080);
   const at768 = hudScaleFor(1366, 768);
