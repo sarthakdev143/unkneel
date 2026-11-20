@@ -364,6 +364,8 @@ const name = (dom) => {
   if (!a) return 'none';
   return a.dataset.id || a.getAttribute('aria-label') || textOf(a.querySelector('.sh-lobby__label') || a) || a.className;
 };
+/** Identity, never deep equality, on DOM nodes: a failing deepEqual would print the whole tree. */
+const focused = (dom, el, msg = 'the focus') => assert.ok(dom.doc.activeElement === el, `${msg} (the focus is on ${name(dom)})`);
 
 /** Runs `fn` with the DOM, keys.js listening on window for `screen`, and the timers in hand. */
 async function withScreen(make, fn) {
@@ -440,14 +442,14 @@ test('home v3: the code boxes open only once Join with code is pressed; Esc (pad
     item(screen, 'join').focus();
     dom.press('Enter');
     assert.equal(wrap.classList.contains('is-open'), true);
-    assert.equal(dom.doc.activeElement, code, 'the press puts the focus in the field');
+    focused(dom, code, 'the press puts the focus in the field');
     assert.ok(item(screen, 'join').classList.contains('is-sel'), 'the row keeps the tick while typing');
     code.value = 'k7m';
     code.fire('input');
     assert.deepEqual(all(screen.el, 'sh-menu__box').map(textOf), ['K', '7', 'M', '', '']);
     dom.press('Escape');
     assert.equal(wrap.classList.contains('is-open'), false, 'Esc folds the boxes');
-    assert.equal(dom.doc.activeElement, item(screen, 'join'));
+    focused(dom, item(screen, 'join'), 'Esc gives the focus back to the row');
     // Left empty, the boxes fold away on their own when the focus moves on.
     dom.press('Enter');
     code.value = '';
@@ -470,12 +472,12 @@ test('home keys and pad: Up / Down walk the list, and the open code field is a s
     item(screen, 'join').focus();
     dom.press('Enter');
     const code = one(screen.el, 'sh-menu__code');
-    assert.equal(dom.doc.activeElement, code);
+    focused(dom, code);
     const up = dom.press('ArrowUp');
     assert.equal(up.defaultPrevented, true);
     assert.equal(name(dom), 'join', 'Up leaves the field');
     dom.press('ArrowDown');
-    assert.equal(dom.doc.activeElement, code, 'Down from the row enters the open field');
+    focused(dom, code, 'Down from the row enters the open field');
     dom.press('ArrowDown');
     assert.equal(name(dom), 'practice', 'and Down leaves it (no trap)');
     // Left / Right in the field are its caret: nothing takes them.
@@ -483,7 +485,7 @@ test('home keys and pad: Up / Down walk the list, and the open code field is a s
     item(screen, 'join').focus();
     dom.press('Enter');
     assert.equal(dom.press('ArrowLeft').defaultPrevented, false, 'the caret keeps Left');
-    assert.equal(dom.doc.activeElement, code);
+    focused(dom, code);
     // A whole code shows the arrow that joins, a stop after the field.
     code.value = 'K7M2Q';
     code.fire('input');
@@ -508,7 +510,7 @@ test('home keys and pad: Right reaches the card (Profile), Left and Esc come bac
     dom.press('ArrowRight');
     dom.press('ArrowUp');
     const callsign = one(screen.el, 'sh-mid__callsign');
-    assert.equal(dom.doc.activeElement, callsign);
+    focused(dom, callsign);
     assert.equal(dom.press('ArrowLeft').defaultPrevented, false, 'the caret keeps Left');
     dom.press('ArrowDown');
     assert.equal(name(dom), 'profile', 'Down leaves the callsign');
@@ -549,7 +551,7 @@ test('home: who you are top right (level, title, streak, the XP hairline, the ne
     assert.ok(one(screen.el, 'sh-menu__daily').classList.contains('is-hidden'));
     assert.equal(item(screen, 'play').disabled, true);
     assert.equal(textOf(one(screen.el, 'sh-menu__playsub')), 'Rooms open as soon as the server answers.');
-    assert.equal(dom.doc.activeElement, one(screen.el, 'sh-mid__callsign'), 'offline, the focus waits in the callsign');
+    focused(dom, one(screen.el, 'sh-mid__callsign'), 'offline, the focus waits in the callsign');
     assert.equal(item(screen, 'practice').disabled, false, 'practice needs no server');
   });
 });
@@ -714,17 +716,17 @@ test('lobby keys and pad: the room opens on START; Up reaches the invite link; R
     dom.press('ArrowRight');
     assert.equal(textOf(dom.doc.activeElement), 'Join Bravo', 'Right again: the other team, on its Join button');
     dom.press('ArrowLeft');
-    assert.equal(dom.doc.activeElement, first, 'Left: back to the first team');
+    focused(dom, first, 'Left: back to the first team');
     dom.press('ArrowLeft');
     assert.equal(name(dom), 'Leave room', 'Left comes back to the line the column had');
     // Down through the teams reaches the chat field; Up leaves it; Esc goes back to the column.
     dom.press('ArrowRight');
     const field = one(screen.el, 'sh-chat__field');
     for (let i = 0; i < 20 && dom.doc.activeElement !== field; i++) dom.press('ArrowDown');
-    assert.equal(dom.doc.activeElement, field, 'the chat field is at the end of the right side\'s walk');
+    focused(dom, field, 'the chat field is at the end of the right side\'s walk');
     assert.equal(dom.press('ArrowLeft').defaultPrevented, false, 'its caret keeps Left');
     dom.press('ArrowUp');
-    assert.notEqual(dom.doc.activeElement, field, 'Up leaves it');
+    assert.ok(dom.doc.activeElement !== field, 'Up leaves it');
     field.focus();
     dom.press('Escape');
     assert.ok(one(screen.el, 'sh-lobby__col').contains(dom.doc.activeElement), 'Esc (pad B) goes back to the column');
@@ -745,7 +747,7 @@ test('lobby: the host\'s match setup opens in place; a row steps with Left / Rig
     assert.ok(!shown(one(col, 'sh-lobby__menu')), 'in place of the menu');
     const rows = all(col, 'sh-set');
     assert.deepEqual(rows.map((r) => textOf(one(r, 'sh-set__label'))), ['Map', 'Mode', 'Score limit', 'Time limit', 'Bots', 'Bot skill', 'Visibility']);
-    assert.equal(dom.doc.activeElement, rows[0], 'the first row has the focus');
+    focused(dom, rows[0], 'the first row has the focus');
     assert.equal(rows[0].getAttribute('aria-label'), 'Map: Drydock');
     const updates = () => sent.filter(([ev]) => ev === EV.UI_UPDATE_ROOM_SETTINGS).map(([, p]) => p.settings);
     dom.press('ArrowRight');
@@ -890,6 +892,11 @@ test('the gentle language: no plates, no rounded tiles, no teal, no white slab, 
   assert.match(menu, /\.sh-menu__joinrow\s*\{[^}]*display:\s*none/);
   assert.match(menu, /\.sh-menu__join\.is-open \.sh-menu__joinrow\s*\{[^}]*display:\s*flex/);
   assert.match(lobby, /\.sh-lobby__setup\s*\{[^}]*display:\s*none/);
+  // A setting's ‹ › show on the focused row, and always for a finger (a first tap on ‹ steps down).
+  assert.match(lobby, /\.sh-set:focus \.sh-set__step\s*\{[^}]*display:\s*inline/);
+  assert.match(lobby, /:root\[data-input='touch'\] \.sh-set__step\s*\{[^}]*display:\s*inline/);
+  // The teams never come closer than 48 to the column, whatever the width.
+  assert.match(lobby, /\.sh-lobby__side\s*\{[^}]*left:\s*max\(calc\(var\(--sh-l-edge\) \+ var\(--sh-l-col\) \+ 48 \* var\(--u\)\)/);
   // The host's × hides by opacity (so the keys still reach it) and shows on focus and on touch.
   const roster = css('client/src/ui/shell/lobbyRoster.css');
   assert.match(roster, /\.sh-roster__kick\s*\{[^}]*opacity:\s*0/);

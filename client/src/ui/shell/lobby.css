@@ -477,6 +477,10 @@
 .sh-set:focus .sh-set__step {
   display: inline;
 }
+/* A finger has no Left / Right: the marks are always there to tap. */
+:root[data-input='touch'] .sh-set__step {
+  display: inline;
+}
 .sh-set__step.is-end {
   opacity: 0.3;
 }
@@ -489,13 +493,14 @@
 }
 
 /* --------------------------------------------------------- the right side -- */
-/* The teams at the top, the chat at the foot. */
+/* The teams at the top, the chat at the foot: 540 wide against the right edge, narrower where the
+   window is (it never comes closer than 48 to the column). */
 .sh-lobby__side {
   position: absolute;
+  left: max(calc(var(--sh-l-edge) + var(--sh-l-col) + 48 * var(--u)), calc(100% - var(--sh-l-edge) - var(--sh-l-side)));
   right: var(--sh-l-edge);
   top: calc(112 * var(--u));
   bottom: calc(30 * var(--u));
-  width: var(--sh-l-side);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -623,6 +628,14 @@
   display: none;
 }
 
+/* ---------------------------------------------------------- middle widths -- */
+/* Between 1000 and 1180 px wide (a tablet on its side, a small laptop): narrower edges. */
+@media (max-width: 1180px) {
+  .sh-lobby {
+    --sh-l-edge: calc(44 * var(--u));
+  }
+}
+
 /* ----------------------------------------------------------- short windows -- */
 @media (max-height: 700px) {
   .sh-lobby {
@@ -686,6 +699,7 @@
     position: relative;
     z-index: 1;
     inset: auto;
+    left: auto;
     width: auto;
     padding: 0;
   }
