@@ -54,11 +54,13 @@ const STARTS = [
   ['running', 0, 0, -MOVE.WALK_SPEED],
   ['crouched', PFLAG.CROUCHED, 0, 0],
   ['strafing', 0, 4, 0],
+  ['sliding', PFLAG.SLIDING | PFLAG.CROUCHED, 0, -7],
 ];
 const VARIANTS = ['back', 'front', 'side', 'crumple'];
 /** Seeds `first-last` (1-10 are the tests' own). */
 const [SEED0, SEED1] = String(flags.seeds || '1-10').split('-').map(Number);
-const HEADSHOT = !!flags.headshot;
+/** Headshot falls (1.2 times faster, nothing braces): --hs=0, 1 or 0,1. */
+const HS = String(flags.hs ?? (flags.headshot ? '1' : '0')).split(',').map(Number);
 
 const drawn = new Pose();
 const R = new THREE.Vector3();
@@ -105,7 +107,7 @@ function seeded(seed) {
 }
 
 /** One fall; `each(frame, t, P)` sees every drawn frame. Returns its worst values. */
-function fall(variant, start, seed, mirror, fps, each) {
+function fall(variant, start, seed, mirror, fps, each, headshot = HS[0] === 1) {
   const [, sflags, vx, vz] = STARTS.find((s) => s[0] === start);
   const random = Math.random;
   // The seeding of the knee test in tests/characters-animator.test.js, extended to more seeds.
@@ -113,7 +115,11 @@ function fall(variant, start, seed, mirror, fps, each) {
   const out = {
     mid0: -1, midB: -1, midA: -1, cross0: 0, crossB: 0, crossA: 0, inward0: 0, inwardA: 0,
     back: 0, floor: Infinity, floorA: Infinity, snap: 0, snapAt: 0, snapLate: 0, hipStep: 0, ankleStep: 0,
+    // How far the hips, chest or head climb back up above their lowest so far (m), and when.
+    climb: 0, climbAt: 0, climbPart: '', climbB: 0, climbA: 0, partB: [0, 0, 0], partA: [0, 0, 0],
   };
+  const lows = [Infinity, Infinity, Infinity];
+  const lowsA = [Infinity, Infinity, Infinity];
   const measureAt = (P) => {
     // While the hips lie within 30 degrees of level (on its side a body lets its upper leg down onto
     // the lower one, across the plane).
@@ -160,7 +166,7 @@ function fall(variant, start, seed, mirror, fps, each) {
       out.cross0 = m.cross;
       out.inward0 = m.inward;
     }
-    s.animator.die(0, 1, HEADSHOT, { variant, mirror });
+    s.animator.die(0, 1, headshot, { variant, mirror });
     s.animator.setGround(0, 0);
     const dt = 1 / fps;
     const prev = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -183,6 +189,23 @@ function fall(variant, start, seed, mirror, fps, each) {
         out.crossB = Math.max(out.crossB, m.cross);
       }
       out.back = Math.max(out.back, m.back);
+      for (const [i, j] of [B.PELVIS, B.SPINE3, B.HEAD].entries()) {
+        const y = drawn.mp[j].y;
+        if (y < lows[i]) lows[i] = y;
+        if (after) {
+          if (y < lowsA[i]) lowsA[i] = y;
+          out.climbA = Math.max(out.climbA, y - lowsA[i]);
+          out.partA[i] = Math.max(out.partA[i], y - lowsA[i]);
+        } else {
+          out.climbB = Math.max(out.climbB, y - lows[i]);
+          out.partB[i] = Math.max(out.partB[i], y - lows[i]);
+        }
+        if (y - lows[i] > out.climb) {
+          out.climb = y - lows[i];
+          out.climbAt = t;
+          out.climbPart = ['hips', 'chest', 'head'][i];
+        }
+      }
       for (let k = 0; k < followed.length; k++) {
         const J = drawn.mp[followed[k]];
         if (k < 2) {
@@ -242,7 +265,7 @@ for (const fps of [60, 30]) {
   for (const variant of VARIANTS) {
     for (const [start] of STARTS) {
       for (let seed = SEED0; seed <= SEED1; seed++) {
-        for (const mirror of [false, true]) rows.push({ fps, variant, start, seed, mirror, ...fall(variant, start, seed, mirror, fps) });
+        for (const mirror of [false, true]) for (const hs of HS) rows.push({ fps, variant, start, seed, mirror, hs, ...fall(variant, start, seed, mirror, fps, null, hs === 1) });
       }
     }
   }
@@ -252,31 +275,45 @@ const count = (list, fn) => list.filter(fn).length;
 const max = (list, k) => list.reduce((m, x) => Math.max(m, x[k]), -Infinity);
 const min = (list, k) => list.reduce((m, x) => Math.min(m, x[k]), Infinity);
 const cm = (x) => (x * 100).toFixed(1).padStart(6);
+const name = (x) => `${x.variant}${x.mirror ? ' M' : ''} ${x.start}${x.hs ? ' hs' : ''} s${x.seed} ${x.fps}fps`;
 console.log(`root ${root}`);
-console.log('mid: a knee or ankle past the hips mid-plane; cross: left knee/ankle right of the right one (poseCheck legCross); both while the hips lie within 30 deg of level. 0 = the living pose at death, B = during the blend, A = after it');
+console.log('mid: a knee or ankle past the hips mid-plane; cross: left knee/ankle right of the right one (poseCheck legCross); both while the hips lie within 30 deg of level. B = during the blend, A = after it. climb: hips, chest or head back up above their lowest so far');
 for (const fps of [60, 30]) {
   const all = rows.filter((x) => x.fps === fps);
-  console.log(`
-${fps} fps: ${all.length} falls`);
-  console.log('group                  n  mid0>0 midA>0 cr0>6 crB>6 crA>6  crB>cr0 snap>15 snap>25 late>15 late>25 back>70.5 inwA>2 floor<5 | worst midA  crA   snap  late  hip ankle back inwA floor');
+  console.log(`\n${fps} fps: ${all.length} falls`);
+  console.log('group                  n  midA>0  crA>6 crB>cr0 snap>15 snap>25 back>70 inwA>2 floor<5 climb>3 clmB>3 clmA>3 | worst midA   crA  snap   hip floor climb clmB clmA');
   const groups = [['all', all]];
   for (const variant of VARIANTS) groups.push([variant, all.filter((x) => x.variant === variant)]);
   for (const start of STARTS.map((s) => s[0])) groups.push([`from ${start}`, all.filter((x) => x.start === start)]);
+  if (HS.length > 1) groups.push(['headshots', all.filter((x) => x.hs === 1)]);
   groups.push(['crouched back', all.filter((x) => x.start === 'crouched' && x.variant === 'back')]);
+  groups.push(['crouched side', all.filter((x) => x.start === 'crouched' && x.variant === 'side')]);
   groups.push(['strafing front', all.filter((x) => x.start === 'strafing' && x.variant === 'front')]);
-  for (const [name, list] of groups) {
+  groups.push(['sliding front', all.filter((x) => x.start === 'sliding' && x.variant === 'front')]);
+  for (const [label, list] of groups) {
+    if (!list.length) continue;
     const c = (fn) => String(count(list, fn)).padStart(7);
     console.log(
-      `${name.padEnd(18)} ${String(list.length).padStart(5)}${c((x) => x.mid0 > 0)}${c((x) => x.midA > 0)}${c((x) => x.cross0 > 0.06)}${c((x) => x.crossB > 0.06)}${c((x) => x.crossA > 0.06)}${c((x) => x.crossB > x.cross0 + 0.01)}${c((x) => x.snap > 0.15)}${c((x) => x.snap > 0.25)}${c((x) => x.snapLate > 0.15)}${c((x) => x.snapLate > 0.25)}${c((x) => x.back > 70.5)}${c((x) => x.inwardA > 2)}${c((x) => x.floor < 0.05)} | ` +
-        `${cm(max(list, 'midA'))}${cm(max(list, 'crossA'))}${cm(max(list, 'snap'))}${cm(max(list, 'snapLate'))}${cm(max(list, 'hipStep'))}${cm(max(list, 'ankleStep'))} ${max(list, 'back').toFixed(0).padStart(4)} ${max(list, 'inwardA').toFixed(0).padStart(4)}${cm(min(list, 'floor'))}`,
+      `${label.padEnd(18)} ${String(list.length).padStart(5)}${c((x) => x.midA > 0)}${c((x) => x.crossA > 0.06)}${c((x) => x.crossB > x.cross0 + 0.01)}${c((x) => x.snap > 0.15)}${c((x) => x.snap > 0.25)}${c((x) => x.back > 70.5)}${c((x) => x.inwardA > 2)}${c((x) => x.floor < 0.05)}${c((x) => x.climb > 0.03)}${c((x) => x.climbB > 0.03)}${c((x) => x.climbA > 0.03)} | ` +
+        `${cm(max(list, 'midA'))}${cm(max(list, 'crossA'))}${cm(max(list, 'snap'))}${cm(max(list, 'hipStep'))}${cm(min(list, 'floor'))}${cm(max(list, 'climb'))}${cm(max(list, 'climbB'))}${cm(max(list, 'climbA'))}`,
     );
   }
 }
+console.log('\nclimb by part, worst (cm), during the blend / after it:');
+for (const v of VARIANTS) {
+  const list = rows.filter((x) => x.variant === v);
+  const w = (k, i) => (Math.max(...list.map((x) => x[k][i])) * 100).toFixed(1);
+  console.log(`${v.padEnd(9)} hips ${w('partB', 0)} / ${w('partA', 0)}   chest ${w('partB', 1)} / ${w('partA', 1)}   head ${w('partB', 2)} / ${w('partA', 2)}`);
+}
+const top = (key, dir) => rows.slice().sort((x, y) => dir * (y[key] - x[key])).slice(0, 4);
+console.log('\nworst climbs:', top('climb', 1).map((x) => `${name(x)} ${x.climbPart} ${(x.climb * 100).toFixed(1)} cm @${x.climbAt.toFixed(2)}`).join(' | '));
+console.log('worst snaps:', top('snap', 1).map((x) => `${name(x)} ${(x.snap * 100).toFixed(1)} cm @${x.snapAt.toFixed(2)}`).join(' | '));
+console.log('lowest knees:', top('floor', -1).map((x) => `${name(x)} ${(x.floor * 100).toFixed(1)} cm`).join(' | '));
 console.log('\nat rest (1.5 s, 60 fps): mean and highest, cm');
 console.log('group                pelvis        higher ankle   higher knee');
 for (const variant of VARIANTS) {
   const list = rows.filter((x) => x.fps === 60 && x.variant === variant);
-  const mean = (k) => (list.reduce((a, x) => a + x[k], 0) / list.length) * 100;
+  const mean = (k) => (list.reduce((acc, x) => acc + x[k], 0) / list.length) * 100;
   const hi = (k) => max(list, k) * 100;
   console.log(`${variant.padEnd(18)} ${mean('restPelvis').toFixed(1).padStart(6)} ${hi('restPelvis').toFixed(1).padStart(6)}  ${mean('restAnkle').toFixed(1).padStart(6)} ${hi('restAnkle').toFixed(1).padStart(6)}  ${mean('restKnee').toFixed(1).padStart(6)} ${hi('restKnee').toFixed(1).padStart(6)}`);
 }

@@ -374,6 +374,9 @@ export function createAnimator(soldier) {
     if (grenade) grenade.visible = false;
   }
 
+  /** Times healPose() had to step in (dev and tests: 0 in normal play). */
+  let heals = 0;
+
   /** Every local rotation and the hips are finite numbers (x - x is 0 only for a finite x). */
   function poseFinite() {
     let sum = pose.pelvis.x + pose.pelvis.y + pose.pelvis.z;
@@ -390,6 +393,7 @@ export function createAnimator(soldier) {
    * is still not finite (the view itself is not) is put at rest for this frame.
    */
   function healPose() {
+    heals++;
     if (!death.active) {
       fresh = true;
       g.reset();
@@ -591,6 +595,10 @@ export function createAnimator(soldier) {
     },
     get deathDone() {
       return death.active && death.done;
+    },
+    /** How many frames the pose came out non-finite and was healed (healPose): 0 in normal play. */
+    get heals() {
+      return heals;
     },
     death,
     loco,
