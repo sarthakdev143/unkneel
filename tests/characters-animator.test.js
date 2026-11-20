@@ -1157,6 +1157,8 @@ function corpseFalls() {
   const death = new Death();
   const lows = [0, 0];
   const prev = [new THREE.Vector3(), new THREE.Vector3()];
+  const STEPPED = [B.THIGH_L, B.THIGH_R, B.FOOT_L, B.FOOT_R];
+  const joints = STEPPED.map(() => new THREE.Vector3());
   for (let seed = 1; seed <= 40; seed++) {
     for (const variant of DEATH_VARIANTS) {
       for (const mirror of [false, true]) {
@@ -1186,8 +1188,18 @@ function corpseFalls() {
               r.climbPart = '';
               r.pushed = 0;
               r.pushedT = 0;
+              // The drawn hips climbing back up above their lowest so far: in the blend, and after it.
+              r.hipsBlend = 0;
+              r.hipsAfter = 0;
+              r.hipsT = 0;
+              let hipsLow = Infinity;
+              let hipsLowAfter = Infinity;
+              // The hip joints' and ankles' fastest step, and the higher ankle at rest.
+              r.hipStep = 0;
+              r.ankleStep = 0;
               prev[0].copy(drawnPose.mp[B.SHIN_L]);
               prev[1].copy(drawnPose.mp[B.SHIN_R]);
+              for (let i = 0; i < 4; i++) joints[i].copy(drawnPose.mp[STEPPED[i]]);
               let hipsY = Infinity;
               lows[0] = lows[1] = Infinity;
               const dt = 1 / fps;
@@ -1205,6 +1217,16 @@ function corpseFalls() {
                 const P = draw(t);
                 legsOf(P, legs);
                 const after = t >= DEATH_BLEND - 1e-9;
+                const hy = P.mp[B.PELVIS].y;
+                if (hy < hipsLow) hipsLow = hy;
+                if (!after) r.hipsBlend = Math.max(r.hipsBlend, hy - hipsLow);
+                else {
+                  if (hy < hipsLowAfter) hipsLowAfter = hy;
+                  if (hy - hipsLowAfter > r.hipsAfter) {
+                    r.hipsAfter = hy - hipsLowAfter;
+                    r.hipsT = t;
+                  }
+                }
                 if (!after) {
                   r.blend.mid = Math.max(r.blend.mid, legs.mid);
                   r.blend.cross = Math.max(r.blend.cross, legs.cross);
@@ -1241,7 +1263,15 @@ function corpseFalls() {
                   if (after && K.y < r.floorAfter) r.floorAfter = K.y;
                   prev[i].copy(K);
                 }
+                for (let i = 0; i < 4; i++) {
+                  const J = P.mp[STEPPED[i]];
+                  const d = J.distanceTo(joints[i]);
+                  if (i < 2) r.hipStep = Math.max(r.hipStep, d);
+                  else r.ankleStep = Math.max(r.ankleStep, d);
+                  joints[i].copy(J);
+                }
               }
+              r.restAnkle = Math.max(drawnPose.mp[B.FOOT_L].y, drawnPose.mp[B.FOOT_R].y);
               fallsCache.push(r);
             }
           }
@@ -1312,16 +1342,52 @@ test('death: no knee goes below the floor (3,200 seeded falls, 60 and 30 fps)', 
 
 // The knees used to lift a falling body onto them, up to twice what a knee was under, at once: a
 // crouched soldier falling on its side rose from 40 to 65 cm (its head 97 to 118 cm) and dropped again.
-test('death: a corpse never climbs: its knees only hold it up, its chest and head never rise 3 cm after the blend (3,200 seeded falls)', () => {
+/** The keys let a crouched soldier rise 4 cm to die (death.js top); a crumpled body rolling onto its side climbs about 6 cm. */
+const HIPS_BLEND = 0.04;
+const HIPS_AFTER = 0.065;
+test('death: a corpse never climbs: its knees only hold it up, its hips rise no more than its keys, its chest and head never 3 cm after the blend (3,200 seeded falls)', () => {
   // Held up on its knees (over its keyed height), the body is never higher than the frame before.
   let w = worstFall((r) => r.pushed);
   assert.ok(w.pushed <= 1e-6, `the knees push the body up ${(w.pushed * 100).toFixed(1)} cm in a frame at ${w.pushedT.toFixed(2)} s: ${w.name}`);
+  // The hips: in the blend no more than the 4 cm a crouched soldier's keys may rise to die; after it,
+  // no more than a crumpled body rolling onto its side climbs by its keys and the trunk's floor lift.
+  w = worstFall((r) => r.hipsBlend);
+  assert.ok(w.hipsBlend <= HIPS_BLEND, `in the blend the hips climb ${(w.hipsBlend * 100).toFixed(1)} cm back up: ${w.name}`);
+  w = worstFall((r) => r.hipsAfter);
+  assert.ok(w.hipsAfter <= HIPS_AFTER, `the hips climb ${(w.hipsAfter * 100).toFixed(1)} cm back up at ${w.hipsT.toFixed(2)} s: ${w.name}`);
   // Chest and head: never 3 cm back up above their lowest since the blend. (In the blend a hunched
   // crouch or a slide straightens; the hips of a crumpled body rolling onto its side climb about 6 cm
   // by its keys and the trunk's own floor lift: both as before, and the knees no part of either.)
   w = worstFall((r) => r.climb);
   assert.ok(w.climb <= 0.03, `the ${w.climbPart} climbs ${(w.climb * 100).toFixed(1)} cm back up at ${w.climbT.toFixed(2)} s: ${w.name}`);
 });
+
+// What carries the legs moves no faster than the fall itself: the body let back down to its keys no
+// faster than KNEE_DROP (at once, its hips stepped 1.4 cm a frame further), an ankle eased onto the floor
+// (a step at 0.3 m jumped it 23 cm), and at rest the upper foot of a body on its side comes down onto
+// the floor or the other leg (held up across the hips' mid-plane, or by the step, it rested 6-10 cm higher).
+test('death: hips and ankles move no faster than the fall, and an upper foot comes down to rest (3,200 seeded falls)', () => {
+  const at = (fps, k) => worstFall((r) => r[k], (r) => r.fps === fps);
+  for (const [fps, hips, ankles] of [
+    [60, HIP_STEP_60, ANKLE_STEP_60],
+    [30, HIP_STEP_30, Infinity],
+  ]) {
+    let w = at(fps, 'hipStep');
+    assert.ok(w.hipStep <= hips, `a hip moves ${(w.hipStep * 100).toFixed(1)} cm in a frame: ${w.name}`);
+    w = at(fps, 'ankleStep');
+    assert.ok(w.ankleStep <= ankles, `an ankle moves ${(w.ankleStep * 100).toFixed(1)} cm in a frame: ${w.name}`);
+  }
+  for (const variant of ['side', 'crumple']) {
+    const list = corpseFalls().filter((r) => r.fps === 60 && r.variant === variant);
+    const mean = list.reduce((a, r) => a + r.restAnkle, 0) / list.length;
+    assert.ok(mean <= REST_ANKLE, `${variant}: at rest the higher ankle is ${(mean * 100).toFixed(1)} cm up on average`);
+  }
+});
+/** Bounds just over what the falls do (main moved its hips as fast: 6.5 and 12.8 cm). */
+const HIP_STEP_60 = 0.065;
+const HIP_STEP_30 = 0.125;
+const ANKLE_STEP_60 = 0.17;
+const REST_ANKLE = 0.28;
 
 test('death: a corpse whose leg state goes non-finite mid-fall starts it over: finite and whole on the next frame', () => {
   for (const [name, poison] of [
