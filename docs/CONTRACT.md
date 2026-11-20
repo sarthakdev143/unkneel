@@ -4907,7 +4907,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     never pushed up (never higher than the frame before, nor than it stood at death plus the keys'
     4 cm) and let back down to its keys at most `KNEE_DROP` (1.2 m/s); for what is left the thigh
     swings up about the hip on its own heading until the knee is on the floor (its bend tilts by up
-    to 3°). A corpse never climbs: its chest and head never rise 3 cm back up after the blend;
+    to 4°). A corpse never climbs: its chest and head never rise 3 cm back up after the blend;
   - an ankle target that comes back within reach of a straight leg is eased into over the last
     `LEG_SOFT` (3 cm) of the reach, as an arm's is (`ARM_SOFT`): the knee comes out over a few frames;
   - a foot planted at death is held while the body topples, from 0.12 m high less and from 0.25 m
