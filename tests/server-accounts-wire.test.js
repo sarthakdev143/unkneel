@@ -98,7 +98,7 @@ const close = (...cs) => cs.forEach((c) => c.ws.close());
 test('wire: a hello without a guest token gets welcome.guestToken and welcome.accounts, then a guest profile', async () => {
   const c = await connect(main);
   assert.match(c.welcome.guestToken, /^g\.[0-9a-f]{32}\./);
-  assert.deepEqual(c.welcome.accounts, { google: 'cid', dev: true, support: '', ads: false, adsNeeded: 5, referralBlock: 3 });
+  assert.deepEqual(c.welcome.accounts, { google: 'cid', dev: true, support: '' });
   assert.equal(c.profile.kind, 'guest');
   assert.equal(c.profile.level, 1);
   assert.equal(c.profile.degraded, false);
@@ -270,7 +270,7 @@ test('store down: with accounts built on store null the welcome arrives, profile
     const c = await connect(env);
     assert.ok(c.welcome.guestToken);
     assert.equal(c.profile.degraded, true);
-    assert.equal(c.profile.access.lean, true);
+    assert.equal('access' in c.profile, false);
     c.send(C2S.QUICK_PLAY, { name: 'Solo' });
     const start = await c.next(S2C.MATCH_START);
     assert.ok(start.match.matchId > 0);

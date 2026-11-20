@@ -288,7 +288,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 | **Estimated server time** | ms | `ctx.net.serverNow()` = `performance.now() + offset` (min-RTT filtered) | converting server stamps to "seconds from now", `renderTime` |
 | **Animation time** | seconds | `FrameInfo.time` (pinned by `?time=`) | wind, water, idle sway, flicker |
 | **Sim timers** | seconds (floats) inside `PlayerState` | `stepPlayer` with `dt = DT` | all weapon / movement timers |
-| **Accounts wall clock** | ms since the Unix epoch | `wallNow()` of the accounts service (`Date.now` unless a test injects one), days are UTC (`utcDay(ms) = floor(ms / 86400000)`), weeks start Monday 00:00 UTC | everything an account stores: `createdAt`, `leanUntil`, streak and first-of-day days, challenge periods and `endsAt`, grants. Never used for game timing (6.7) |
+| **Accounts wall clock** | ms since the Unix epoch | `wallNow()` of the accounts service (`Date.now` unless a test injects one), days are UTC (`utcDay(ms) = floor(ms / 86400000)`), weeks start Monday 00:00 UTC | everything an account stores: `createdAt`, streak and first-of-day days, challenge periods and `endsAt`. Never used for game timing (6.7) |
 
 Rule: a stamp named `…At`, `until` or `time` is server ms; a field named `…Timer`, `…Time`,
 `…Delay`, `duration`, `dt` is seconds; anything ending `_MS` / `Ms` is milliseconds.
@@ -1611,7 +1611,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} denies     Kill Confirmed tags denied for a teammate
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
- * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day, challenges or lean count, except in its first 3 counted matches (A4); never counts for referrals
+ * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day or challenges, except in its first 3 counted matches (A4)
  */
 /**
  * One line of the post-match XP breakdown.
@@ -1646,22 +1646,10 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {string} favWeapon  the cause with the most kills, '' = none
  */
 /**
- * Peek & fire access and the ways to extend it.
- * @typedef {Object} AccessView
- * @property {boolean} lean
- * @property {number} until            ms epoch the account's access ends, 0 for guests
- * @property {number} guestMatchesLeft lean matches a guest has left, -1 for accounts
- * @property {{available: boolean, watched: number, needed: number}} ads
- * @property {'soon'} battlePass
- */
-/**
+ * An account's invite link (it earns nothing: every bit of the game is free).
  * @typedef {Object} ReferralView
  * @property {string} code
  * @property {string} path       `/r/<code>`
- * @property {number} qualified  friends who qualified
- * @property {number} block      friends per +30 days (REFERRAL_BLOCK)
- * @property {number} toNext     qualified friends still needed for the next +30 days
- * @property {Array<{name: string, matches: number}>} pending  friends not qualified yet, with their shared matches
  */
 /**
  * Everything the client shows about the player outside a match.
@@ -1680,9 +1668,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {ChallengeView[]} challenges
  * @property {{days: number, bonusXp: number}} streak  bonusXp = what the next first-of-day match adds
  * @property {CareerStats} stats
- * @property {AccessView} access
  * @property {ReferralView|null} referral
- * @property {boolean} supporter
+ * @property {boolean} supporter donated to the game: the cosmetic Supporter badge, nothing else
  * @property {boolean} degraded  the server has no working store: nothing is saved
  */
 /**
@@ -1716,10 +1703,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @typedef {Object} AccountConfig
  * @property {string} google        the Google client id, '' = sign-in not set up
  * @property {boolean} dev          ?devlogin=<name> works (DEV_LOGIN=1, never in production)
- * @property {string} support       the Buy Me a Coffee page, '' = not set up
- * @property {boolean} ads          a rewarded-ad provider is configured
- * @property {number} adsNeeded     ads per unlock
- * @property {number} referralBlock friends per +30 days
+ * @property {string} support       the Buy Me a Coffee page (an optional donation), '' = not set up
  */
 
 export {};
@@ -1753,8 +1737,10 @@ fixed address and names the tunnel so play skips the Worker hop.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **9**: Kill Confirmed dog tags,
-  `tag` code 13 (`id`, `x`, `y`, `z`, `team`), `tagtake` code 14 (`id`, `by`, `confirm`), `tagend`
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **10**: every bit of gameplay is
+  free, so `roomState` lost its per-recipient `lean`, `ProfileView` its `access` block, `ReferralView`
+  everything but `code` and `path`, and `AccountConfig` its `ads`, `adsNeeded` and `referralBlock`; 9 was
+  Kill Confirmed dog tags, `tag` code 13 (`id`, `x`, `y`, `z`, `team`), `tagtake` code 14 (`id`, `by`, `confirm`), `tagend`
   code 15 (`id`); `matchStart` also carries `match.tags`, the tags still on the ground (`id`, `x`, `y`, `z`, `team`; an empty list outside Kill Confirmed); 8 was the Gun Game `rung` event,
   code 12, fields `id`, `rung`, `up`; 7 was lean (`lean` in `self`
   after `crouchT`, `BUTTON.LEAN_LEFT` / `LEAN_RIGHT`, and `round(lean × 100)` as the 10th element
@@ -1816,10 +1802,10 @@ fixed address and names the tunnel so play skips the Worker hop.
 | `t` (constant) | Fields | When |
 |---|---|---|
 | `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId`, `accounts: AccountConfig` (all empty / false / 0 on a server without the accounts service), `guestToken?: string` (only when the server minted a new guest: the client stores it and sends it in every later `hello`) | Reply to `hello`. |
-| `profile` (`S2C.PROFILE`) | `profile: ProfileView` | Right after `welcome`, and on every change of 6.7 (sign-in rebind, a recorded match, an equip, a grant). Never sent by a server without the accounts service. |
+| `profile` (`S2C.PROFILE`) | `profile: ProfileView` | Right after `welcome`, and on every change of 6.7 (sign-in rebind, a recorded match, an equip, a donation). Never sent by a server without the accounts service. |
 | `progress` (`S2C.PROGRESS`) | `progress: MatchProgress` | Once per human per match, after `matchEnd`, when the server has recorded what the match earned (6.7); followed by a `profile`. |
 | `challenge` (`S2C.CHALLENGE`) | `tick: ChallengeTick` | During a match, when a kill or an assist moved one of the recipient's active challenges (6.7). |
-| `roomState` | `room: RoomState`, `you: number` (recipient's player id), `lean: boolean` (whether the recipient may lean: `leanAllowed`, `server/entitlements.js`; a client treats an absent field as allowed) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags, `ready` flags, a lobby card that changed (sign-in, equip). Also sent during a match. Each `LobbyPlayer` carries its lobby card: `level`, `title`, `card`, `camo`, `supporter`, `guest` (the accounts cache it as `conn.cosmetics`, refreshed at bind, sign-in, every profile push and equip, so a broadcast reads no store) and `ready`. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
+| `roomState` | `room: RoomState`, `you: number` (recipient's player id) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags, `ready` flags, a lobby card that changed (sign-in, equip). Also sent during a match. Each `LobbyPlayer` carries its lobby card: `level`, `title`, `card`, `camo`, `supporter`, `guest` (the accounts cache it as `conn.cosmetics`, refreshed at bind, sign-in, every profile push and equip, so a broadcast reads no store) and `ready`. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
 | `matchStart` | `match: MatchInfo` (with `mapHash`) | To every human when the host starts; to a joiner right after their `roomState` when a match is running and not yet in `PHASE.POST`. |
 | `snapshot` (hot) | see 4.5 | Every `SNAPSHOT_EVERY` (2) ticks to every human in the match, from `matchStart` until the room returns to the lobby (including while the recipient is still loading: `self` is then `0`). One extra snapshot is forced on the tick the match enters `PHASE.POST` (6.3). |
 | `matchEnd` | `result: MatchResult` | Once, when the match enters `PHASE.POST`, **after** that tick's forced snapshot, so the deciding kill is always presented before the end screen. With accounts, each human's `progress` follows after the tick (6.3, 6.7), never before. |
@@ -2812,14 +2798,13 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 |---|---|
 | `server/index.js` | `async function startServer({ port, distDir, quiet, accounts = null }) -> { port, close(): Promise<void>, rooms: RoomManager }` (`port: 0` picks a free port and returns it: tests MUST use that). `accounts` is the accounts service (6.7); `null` = none (no identities, no `/api` routes, `welcome.accounts` all empty): tests inject `testAccounts()`, and only `main()` builds it from the environment (`createAccountsFromEnv`, after reading a `.env` in the working folder when there is one), so no test ever touches the real data folder. With accounts, the account routes (`/api/*`, `/r/<code>`: 6.7) answer before the static handler, and `close()` closes the store. Runs `startServer` when executed directly. Serves `dist/` (correct MIME types, `index.html` fallback for `/` **with `Cache-Control: no-cache`**, long immutable cache for `/assets/*`). A compressible file (`.js`, `.mjs`, `.css`, `.json`, `.map`, `.svg`, `.txt`, `.xml`, `.wasm`, `.bin`) of at least 1024 bytes is sent with `Content-Encoding: br` or `gzip` and `Vary: Accept-Encoding` when `Accept-Encoding` asks. A build-time sibling (`name.br` at brotli quality 11, `name.gz` at gzip level 9, written by `server/precompress.js` at the end of `vite build`) that is not older than the file is that body; otherwise the server compresses on the fly. Requesting the sibling URL is a 404 while the plain file exists. `index.html` and `site.webmanifest` are still rendered per request and compressed on the fly, never from a sibling. The ETag is the uncompressed file, so `If-None-Match` still returns 304. `index.html` and `site.webmanifest` go out with the name tokens filled from `GAME_NAME_PARTS` (`GAME_NAME_TOKEN = '__GAME_NAME__'` the joined name, `GAME_NAME_HEAD_TOKEN = '__GAME_NAME_HEAD__'` and `GAME_NAME_TAIL_TOKEN = '__GAME_NAME_TAIL__'` the wordmark's halves, defined with `fillTokens(text, origin, gameName)` in `shared/siteTokens.js` (pure: the Docker build stage loads it with the Vite config) and re-exported by `server/static.js`; `createStaticHandler(distDir, { gameName })` takes another pair in tests; the manifest is served like the page: rendered, `no-cache`, ETag per origin; the build keeps the tokens and the Vite dev plugin fills them in dev), and `index.html` with every `__SITE_ORIGIN__` replaced by the request's origin (`requestOrigin` in `server/address.js`: `http://` + the `Host` header, or the `X-Forwarded-Proto` (`http` / `https`) and `X-Forwarded-Host` of a proxy `TRUST_PROXY` trusts, the same rule and list entry as `X-Forwarded-For`; without `TRUST_PROXY` a loopback peer (a local tunnel) may still set the scheme to `https` (last `X-Forwarded-Proto` entry), never the host; `''` unless the host is a plain `name[:port]`, so the links fall back to root-relative); its ETag includes the origin, it carries `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto`, and it is never served as a byte range. The query (`?room=`) never reaches the page: its canonical address is always `<origin>/`. `GET /robots.txt` and `GET /sitemap.xml` are generated per origin unless `dist/` holds the file (robots.txt keeps crawlers off `/ws`, `/lan.json`, `/healthz`, `/api/` and `/r/` and names the sitemap; the sitemap lists `<origin>/` only, `404` without a valid host). `GET /healthz` → `200 ok`, `GET /lan.json` → `{ lan: string[] }` (the `http://<address>:<port>` of each non-internal IPv4 interface; answered only when the peer is loopback, the `Host` is a loopback name and no `X-Forwarded-For` / `Forwarded` header is present, else `404`; empty in a container or when bound to one `HOST`), upgrades `/ws` with a `WebSocketServer` created with `maxPayload: MAX_CLIENT_FRAME_BYTES`. Before listening: `await initMaps({ build: true })`, then the one `await import('./bots/index.js')` in `try/catch` (rule I3); the module (or `null`) is handed to the `RoomManager`. |
 | `server/clock.js` | `export function serverNow() -> number` = `Math.round(performance.now())`. THE server clock (2.3): nothing else on the server reads a clock for game purposes. |
-| `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt, identity, sessionProfileId, leanFrozen, leanFrozenMatch, cosmetics; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
+| `server/connection.js` | `class Connection { id, name, roomCode, playerId, rtt, identity, sessionProfileId, cosmetics; send(str); sendMsg(type, fields); error(code, message); close(code) }`. **Liveness and RTT:** every `WS_PING_INTERVAL_MS` (2 s) the server sends a protocol-level `ws.ping()`; the `pong` event gives the round trip, smoothed into `rtt` (`rtt += (sample − rtt) × 0.25`), which feeds `LobbyPlayer.ping` and `ScoreRow.ping`. Browsers answer these pings in the network stack even in a hidden tab. `WS_PING_MISSES` (5) unanswered pings in a row → `ws.terminate()` → handled as `leaveRoom`. (The client's own hot `ping` / `pong` stays client-only clock sync.) The rate limits of 4.1 live here too: `allow(kind, now) -> boolean` and `violation(now) -> boolean` (true = close with 4008). |
 | `server/roomManager.js` | `class RoomManager { constructor({ now = serverNow, bots = null, accounts = null }), accounts, create(conn, msg), join(conn, msg), quickPlay(conn, msg), leave(conn), get(code), handle(conn, msg), refreshPlayer(conn) (re-send the room of a socket whose lobby card changed), size, loopTime, pump(now = this.now()), start(), stop() }` — owns the single loop that ticks every running match. `start()` arms a timer that calls `pump()` at least every 5 ms. **`pump(now)`:** `if (now − loopTime > 5·TICK_MS) loopTime = now − 5·TICK_MS` (a stall drops the backlog: **time is skipped, ticks are not**); then `while (now − loopTime >= TICK_MS) { loopTime += TICK_MS; for every running match: match.step(loopTime) }`. Invariant after every `pump(now)`: `0 <= now − match.time < TICK_MS` for every running match, so snapshot times, `until` / `phaseEndsAt` stamps and `pong.serverTime` are one timeline and a stall (GC, another room building its world) can never leave a match clock behind. A match created at any moment starts with `startTime = loopTime`. Tests drive `pump(t)` with synthetic times. |
 | `server/room.js` | `class Room { code, hostId, phase, settings, players, match; now(), addHuman(conn, name, loadout), removePlayer(id, reason), setTeam(id, team), setLoadout(id, loadout), updateSettings(id, patch), startMatch(id), kick(id, targetId), chat(id, text, team), syncBots(), getState(): RoomState, broadcast(str), broadcastState(), setReady(id, ready), playAgain(id), onMatchResult(match), onMatchEnded(), destroy() }`. `players` is a `Map<id, record>` (`{ id, name, team, isBot, loadout, conn, loaded }`; the host is `room.hostId`, bots have `conn: null`). **Return convention:** the request methods (`setTeam`, `setLoadout`, `updateSettings`, `startMatch`, `kick`, `chat`) return `null` on success or `{ code, message }` (an `ERR` code) for the caller to send as `error`; `addHuman` returns the new record or `null` when the room is full. `now()` is the `RoomManager`'s injectable clock. |
 | `server/match.js` | `class Match` — 6.2 |
 | `server/matchReport.js` | `buildMatchReport(match, wallMs) -> MatchReport` (`{ matchId, endedAt, wallMs, players: [{ id, conn, identity, team, tally: MatchTally }] }`): what each human did, frozen on the POST tick (6.3, 6.7) |
 | `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
-| `server/entitlements.js` | `leanAllowed(roomPlayer) -> boolean` (peek & fire access: true only when the installed policy answers exactly `true`; a policy that throws or answers anything else locks the lean and never breaks the tick), `setLeanPolicy(policy \| null)` (the accounts batch installs one; `null` restores the default, which allows everyone) |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (`world.sightLine` from its eye to the spawn's eye or chest: a sight blocker hides a spawn as a wall does) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
 | `server/modes/tdm.js`, `server/modes/ffa.js`, `server/modes/gungame.js`, `server/modes/killconfirmed.js` | `export const tdm` / `export const ffa` / `export const gungame` / `export const killconfirmed` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause) (two `MatchPlayer`s; updates `match.teamScores`; `cause` is the kill's cause id, which only Gun Game reads), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. Gun Game adds `armSpawn(player)` (after `resetForSpawn`, both gun slots become the ladder weapon, reserve `GUN_GAME_RESERVE`, tactical count 0, lethal count 0; the knife rung draws `KNIFE_SLOT`) and `clampSlot(player)` (the only slot that rung allows; `runCmd` applies it before the sim). A kill promotes one rung and equips it at once, without a respawn. A `knife` cause also demotes the victim one rung, never below 1, and emits no demotion when they are already on 1; the lower gun is equipped on the next spawn. A `knife` kill while already on the last rung sets `gunWin` and does not promote; any other cause on that rung does neither. `getWinner` ends on that kill (`reason: 'score'`) or on time (`reason: 'time'`): highest rung, then kills; a shared rung and kill count, or nobody off rung 1, is a draw. The score limit does not end it. `teamScores[0]` stays the leader's kill count. The lobby loadout is stored but ignored, and `setLoadout` during the match returns `NOT_ALLOWED`. Kill Confirmed (`id: 'killconfirmed'`, `hasTeams: true`) scores confirms, not kills: `onKill` does nothing. `onDeath(match, killer, victim)` drops a server-owned dog tag at the death position, including a fall, a world kill, or a suicide, and emits `tag`. When the body is on the ground the tag sits `TAG_LIFT` (0.55 m) above the feet, so a death on the edge of a ledge stays on that ledge instead of falling through the gap under the body's centre. When the body is airborne, the height is the floor under that point (`world.groundAt`, the ray starting 0.3 m above the feet) plus `TAG_LIFT`; when the ray hits nothing, the height is the death height plus `TAG_LIFT`. `step(match)` runs only while `phase === LIVE`, after projectiles: a living player other than the victim within `TAG_RADIUS` (1.2 m) of the tag centre, measured in 3D from a body point 0.9 m above the feet, takes it. The lowest id in range wins, and one tag is taken once. An enemy confirms it: the killer's team (or the collector's team when the killer had no opposing team) scores +1, `confirms` += 1 and the personal score gains `SCORE.CONFIRM` (100). A teammate denies it: no team score, `denies` += 1 and `SCORE.DENY` (50). Either take emits `tagtake`. Tags older than `TAG_LIFE_MS` (30 s) emit `tagend` and go. `onRosterChange` does the same at once for a tag whose victim has left. `getWinner` is the TDM rule on those confirm scores: first to the score limit (25 / 50 / 75), or the higher score at the time limit; a tie at time is a draw. The deciding confirm is noticed on the next tick, because step 2 runs `getWinner` before `mode.step`. |
 
@@ -2929,9 +2914,6 @@ the tally allocates per tick.
        unsimulated (the next applied cmd's `seq` acknowledges past them; the client then simply
        reconciles).
    - If `phase !== LIVE`: `cmd.buttons = 0`.
-   - If `cmd.buttons` has a lean bit and `leanAllowed(p.room)` is false: `cmd.buttons &=
-     ~LEAN_BUTTONS` (before the sim, so a refused player neither leans nor has its sprint blocked,
-     and `prevButtons` never holds the bits; bots pass the same line and never set them).
    - `resetSimOut(out); stepPlayer(state, cmd, world, DT, out)` then apply `out`:
      `fired` → `resolveShot` (6.4) → `fire` event, `firingUntil = time + FIRING_FLAG_MS`;
      `reloadStart` → `reload` event; `meleeStrike` → `resolveMelee` (same rewind as a shot) →
@@ -3139,29 +3121,28 @@ runs a degraded mode (steer straight at its goal, stop at walls) instead of stan
 
 ### 6.7 Accounts (`server/accounts/`)
 
-Guests and Google accounts, their progression and their peek & fire access, all computed and
-stored by the server. Rule I2 holds: `server/accounts/**` imports `shared/**`, Node built-ins and
+Guests and Google accounts and their progression, all computed and stored by the server. Every bit
+of gameplay is free for both (the owner's ruling of 2026-11-20): peek & fire (the lean) and every
+other mechanic are never behind a clock, a match count, ads, invites or money. Support is an optional
+donation whose only reward is the cosmetic Supporter badge. Rule I2 holds: `server/accounts/**` imports `shared/**`, Node built-ins and
 its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetch`.
 
 | File | Exports |
 |---|---|
-| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, grants, webhook events, pending support; `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction; `durable(fn)` is a transaction committed with `synchronous = FULL` (then back to NORMAL), used for the Buy Me a Coffee dedupe + grant and the sign-out epoch, so a paid grant acknowledged to BMC survives a power cut. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
+| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, webhook events, pending support; `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction; `durable(fn)` is a transaction committed with `synchronous = FULL` (then back to NORMAL), used for the Buy Me a Coffee dedupe + badge and the sign-out epoch, so a donation acknowledged to BMC survives a power cut. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
 | `server/accounts/migrations.js` | `MIGRATIONS: {version, sql}[]`, each applied once in its own transaction and recorded in `migrations`. Append, never edit. |
 | `server/accounts/tokens.js` | `loadSecret`, `newGuestId`, `signGuest` / `verifyGuest` (`g.<32 hex>.<HMAC-SHA256 base64url>`), `signSession` / `verifySession` (`s.<profileId>.<epoch>.<iatSec>.<sig>`, 180 days, at most a day ahead), `parseCookies`, `sessionCookie`, `clearSessionCookie`, `refCookie` |
 | `server/accounts/google.js` | `createGoogleVerifier({ clientId, fetch, now }) -> { verify(idToken) }`, `AuthError` (`reason`: `malformed alg kid signature aud iss exp email jwks`), `JWKS_URL` |
 | `server/accounts/rules.js` | `XP`, `COUNTED_MATCH_MIN_MS`, `BOTS_ONLY_XP_FACTOR`, `utcDay`, `periods`, `touchStreak`, `streakBonus`, `CHALLENGES`, `drawChallenges`, `metricValue`, `scoreMatch` |
 | `server/accounts/index.js` | `createAccounts(opts)`, `createAccountsFromEnv({ env, dataDir, log })`, the `Identity` typedef |
-| `server/accounts/entitlements.js` | `GUEST_LEAN_MATCHES` (3), `leanOpen(row, wallMs)`, `accessFor(row, { wallMs, adsPerUnlock, adsAvailable })`, `extendLean(row, days, wallMs)`, `installLeanPolicy(accounts)` |
 | `server/accounts/live.js` | `tickChallenges(match, matchPlayer)`, `hasHumanCompany(match, matchPlayer)` |
-| `server/accounts/support.js` | `BMC` (`HEADERS`, `GRANT_TYPES`, `DAYS`), `verifyBmcSignature(rawBody, headers, secret)`, `parseBmcEvent(json)`, `describeDelivery(headers, json)` |
-| `server/accounts/ads.js` | `createDevAdProvider({ minMs })`, `createAdSessions(provider, { ttlMs }) -> { start, complete }` |
-| `server/accounts/referrals.js` | `REFERRAL_CODE_LENGTH` (6), `isReferralCode(s)`, `newReferralCode(random, taken)`, `sharedMatchPairs(report, referredByOf) -> [inviteeId, inviterId][]` |
-| `server/entitlements.js` | `leanAllowed(roomPlayer)`, `setLeanPolicy(policy \| null)` — the lean hook (the lean batch owns it and wires it into `runCmd` and `roomState`) |
+| `server/accounts/support.js` | `BMC` (`HEADERS`, `GRANT_TYPES`), `verifyBmcSignature(rawBody, headers, secret)`, `parseBmcEvent(json)`, `describeDelivery(headers, json)` |
+| `server/accounts/referrals.js` | `REFERRAL_CODE_LENGTH` (6), `isReferralCode(s)`, `newReferralCode(random, taken)` |
 | `server/accounts/http.js` | `createAccountRoutes(accounts, { proxyTrust, production, log }) -> (req, res) => Promise<boolean>` |
 | `server/accounts/testkit.js` | tests only: `googleSigner()` (a local key pair standing in for Google's JWKS), `testAccounts(overrides)` |
 
 **Identity.** `conn.identity = { kind: 'guest'|'account', profileId, guestId }`. `profileId` 0 is a guest
-with no row yet (a fresh view: level 1, 3 lean matches, challenges drawn from its guest id) or,
+with no row yet (a fresh view: level 1, challenges drawn from its guest id) or,
 when the store is missing or failing, a socket nothing is saved for (degraded). A missing identity
 reads as a degraded guest.
 
@@ -3193,8 +3174,7 @@ the client's reconnect back-off retries.
 
 **Sign-in and merge.** A Google ID token is checked against Google's JWKS (RS256, `aud` = the
 client id, issuer, expiry with 60 s of skew, a verified email). The JWKS is cached for its
-`Cache-Control` max-age; an unknown `kid` forces one refetch per minute. A new account starts with
-30 days of peek & fire. The browser's guest is merged into the account **once**: XP plus held XP,
+`Cache-Control` max-age; an unknown `kid` forces one refetch per minute. The browser's guest is merged into the account **once**: XP plus held XP,
 the career stats and the weapon kills add up, streak and day fields take the larger value, the
 guest's challenges are dropped and the guest row is marked `merged_into`. One account absorbs at most
 `GUEST_MERGE_CAP` (3) guests, ever: past that the player is still signed in and its sockets rebound,
@@ -3202,7 +3182,7 @@ but the guest stays as it was and the reply says `mergeCapped: true`. `?devlogin
 (`POST /api/auth/dev`) makes the local account `dev:<name>`; it works only with `DEV_LOGIN=1` and never with
 `NODE_ENV=production` (ruling A6: opt-in), else 404.
 
-**Routes.** Every `POST` under `/api/auth/` and `/api/ads/` needs an `Origin` header that
+**Routes.** Every `POST` under `/api/auth/` needs an `Origin` header that
 `sameOrigin` accepts (403), `Content-Type: application/json` (415), a body of at most 16 KiB (413),
 valid JSON (400), and at most 30 requests a minute per counted address (`clientAddress`; this
 machine and everyone behind an untrusted local proxy share one bucket) (429). JSON answers carry
@@ -3245,11 +3225,10 @@ before the end is not in the report and gets nothing.
 **Bots only (rulings A1, A4, A5).** A bots-only match (other people with the player for less than
 half of its live time, A5) pays every line × 0.25 (`BOTS_ONLY_XP_FACTOR`, rounded;
 `MatchProgress.xpFactor` says which) and never counts for first-of-day, the streak bonus,
-challenges or the guest's lean matches (`humanMatches`). A player's first `BOTS_ONLY_EXEMPT_MATCHES`
+challenges or `humanMatches` (counted matches with other people: a career count nothing reads). A player's first `BOTS_ONLY_EXEMPT_MATCHES`
 (3) counted matches lift every one of those exclusions (A4, widened): full XP, first-of-day, the
-streak bonus, challenges and the lean count, so a new player's first Quick Play, lost with no kill,
-still pays 250 + 750 and pops level 2. A bots-only match never counts for referral shared matches,
-exempt or not. It always adds to the career stats and to `matches`.
+streak bonus, challenges and `humanMatches`, so a new player's first Quick Play, lost with no kill,
+still pays 250 + 750 and pops level 2. It always adds to the career stats and to `matches`.
 
 **Challenges.** Three daily and two weekly per player, drawn from `CHALLENGES` by a generator seeded
 with `<profileId>|<periodKey>` (`d<YYYY-MM-DD>`, `w<Monday's date>`), so nothing is stored before the
@@ -3260,49 +3239,22 @@ stored before the end), but only while the match so far qualifies under A5 (`qua
 humans had a body for at least half of the player's live time so far; before the first sample,
 whether one has a body now). A match that is bots-only from the start shows no toast.
 
-**Peek & fire access** (`server/accounts/entitlements.js`).
-- `leanOpen(row, wallMs)`: no row (degraded) → yes; a guest → `humanMatches < GUEST_LEAN_MATCHES` (3:
-  counted matches with another human, ruling A1); an account → `leanUntil > wallMs`.
-- An account starts with `leanUntil = createdAt + 30 days`. A grant adds days with
-  `leanUntil = max(leanUntil, now) + days`, once per `(source, ref)` (`grantDays`, the `grants` table:
-  a replayed grant changes nothing) and pushes the new profile.
-- **Frozen per match.** When `Match.addPlayer` seats a human it sets `conn.leanFrozen =
-  accounts.leanAllowed(identity)`; a grant or the 3rd guest match ending during that match changes
-  nothing until the next one. `leanFrozen` goes back to `null` when the match that froze it (`conn.leanFrozenMatch`) records that player,
-  when `Match.removePlayer` removes it, when it leaves its room (`Room.removePlayer`, `evictAll`) and
-  when the room returns to the lobby. `profile.access.lean` reports the frozen value while there is
-  one, so no profile push contradicts what the match enforces. A human joining a running match is
-  seated (and so frozen) before the `roomState` that announces it goes out, as at match start, so
-  its first `roomState.lean` is the value `runCmd` masks with.
-- **The hook.** `server/entitlements.js` (owned by the lean batch) exports `leanAllowed(roomPlayer)`
-  (true only when the installed policy returns exactly `true`; a throwing policy is false) and
-  `setLeanPolicy(policy | null)` (null = everyone may lean). `startServer` with accounts calls
-  `installLeanPolicy(accounts)`: bots always lean, a human leans by `conn.leanFrozen`, else by its live
-  access; `close()` restores the default. The lean batch masks `LEAN_BUTTONS` in `runCmd` and sends
-  `roomState.lean` per recipient from this same `leanAllowed`.
-- `AccessView` (in `profile.access`): `lean`, `until` (0 for guests), `guestMatchesLeft` (−1 for
-  accounts), `ads { available, watched, needed }`, `battlePass: 'soon'` (a placeholder, no route).
+**Peek & fire is free.** Every player leans in every match, guest or account, bot or human: nothing
+asks the accounts, `runCmd` never masks `LEAN_BUTTONS`, and `roomState` carries no lean flag (6.3,
+4.5). Rows saved before the ruling keep their `lean_until`, `ads_watched` and `friends_spent` and
+the `grants` rows already written: nothing reads or writes them any more, and no migration touches
+them.
 
-**Referrals** (`server/accounts/referrals.js`).
+**Invite links** (`server/accounts/referrals.js`). An invite earns nothing.
 - Every account gets a code at creation: 6 characters of `ROOM_CODE_ALPHABET`, drawn again on a
   collision. Its invite link is `/r/<code>`.
 - `GET /r/<code>` (the raw path, case-insensitive): a well-formed code is stored in the `bl_ref`
   cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`, 30 days), then 302 to `/`; anything else is a 302
   with no cookie. Whether an account owns the code is checked at sign-up, not here.
 - **Sign-up.** A **new** Google account (not a dev account, never an existing one) whose `bl_ref`
-  names another account gets `referredBy` once, a `referrals` row, and 37 days of peek & fire
-  instead of 30. A friend counts for one inviter only.
-- **Shared matches.** After each recorded match, every (invitee, inviter) pair that played it as
-  accounts, both counted, not bots-only (`sharedMatchPairs`) adds one shared match; at 3 the friend
-  is qualified (`qualifiedAt`).
-- **Blocks.** While `qualified − friendsSpent ≥ N` (`REFERRAL_BLOCK`, 3 by default): +30 days
-  (grant ref `block:<inviter>:<friendsSpent before the block>`, so a block pays once whatever N
-  becomes) and `friendsSpent += N`. Raising N later does not refund spent friends.
-- `ReferralView` (accounts only, `null` for guests): `code`, `path`, `qualified`, `block` (N),
-  `toNext` (`N − ((qualified − friendsSpent) mod N)`, or `N + friendsSpent − qualified` while
-  fewer friends qualified than were spent), `pending` (friends not qualified yet, with their
-  shared matches; `name` is only the friend's initial, since invite links get posted publicly).
-  The `bl_ref` cookie gets `Secure` on an https page.
+  names another account gets `referredBy` once and a `referrals` row: who invited it, nothing more.
+- `ReferralView` (accounts only, `null` for guests): `code` and `path`. The `bl_ref` cookie gets
+  `Secure` on an https page.
 
 **Buy Me a Coffee** (`server/accounts/support.js`, `POST /api/webhooks/bmc`).
 - No Origin / JSON checks (BMC's server calls it), a loose limit of its own (`WEBHOOK_RATE`, 120 a
@@ -3315,38 +3267,23 @@ whether one has a body now). A match that is bots-only from the start shows no t
   the flat legacy `{ supporter_email, support_id, … }` (a live `coffee_purchase`). The email is
   lower-cased. A type outside `donation.created`, `membership.started`, `coffee_purchase` is 200
   `{ ok, ignored }`; in production a `live_mode: false` event is 200 `{ ok, test }`.
-- Events are keyed `bmc:<type>:<id>`: one seen before (`webhook_events`) is 200 `{ ok, duplicate }` with
-  no grant.
-- **Matched:** every account whose Google email equals the supporter email gets +30 days (grant
-  ref `bmc:<type>:<id>:<profileId>`, so two accounts sharing an email both get them) and
-  `supporter = 1` (the Supporter badge). **Unmatched:** the event is held
-  (`pending_support`) and granted, once, when that email first signs in with Google.
+- Events are keyed `bmc:<type>:<id>`: one seen before (`webhook_events`) is 200 `{ ok, duplicate }` and
+  changes nothing.
+- **Matched:** every account whose Google email equals the supporter email gets `supporter = 1`
+  (the cosmetic Supporter badge) and nothing else: no days, no access, no gameplay. **Unmatched:**
+  the event is held (`pending_support`, `days` 0) and gives the badge when that email first signs in
+  with Google.
 - **Unconfirmed:** BMC's public docs pin neither the header nor every field. Every rejected or
   unmatched delivery logs the header names and the keys it read, never the email (a refused or
   malformed delivery at most once a minute), so the owner can confirm them with the dashboard's
   "Send test".
-
-**Rewarded ads** (`server/accounts/ads.js`). No ad network is wired: a provider is an interface
-`{ id, start(profileId, wallMs) -> { sessionId, minMs }, verify(session, proof, wallMs) -> boolean }`
-and the dev provider counts an ad as watched once `minMs` (3000) have passed. It runs only with
-`DEV_LOGIN=1` outside production (`AD_PROVIDER` unset or `dev`, ruling A6); `config().ads` says whether a
-provider is on. Sessions live in memory, one open per profile, single use, 10 minutes.
-
-| Route | Body | Answer |
-|---|---|---|
-| `POST /api/ads/start` | `{}` | 404 without a provider; 401 `{ error: 'signin' }` without a session (guests); 200 `{ sessionId, minMs }` |
-| `POST /api/ads/complete` | `{ sessionId, proof? }` | 200 `{ profile }`; 409 `{ error: 'early' }` (the session stays open); 404 `{ error: 'unknown' }` for a used, replaced, expired or foreign session |
-
-Each completed ad adds one to `adsWatched`; at `ADS_PER_UNLOCK` (5) the count drops by 5 and the
-account gets +30 days (grant ref `ads:<profileId>:<sessionId>`). **Battle pass:** `access.battlePass`
-is the constant `'soon'`; there is no route.
 
 **Levels and unlocks.** `shared/progression.js` (5.7): levels 1–100. An account owns every unlock
 up to its level; a guest sees its level and its unlocks but owns none until it signs in.
 
 **Degraded mode.** With no store (it could not open) or a store that throws, sockets still bind
 (guests with signed tokens; a valid token keeps its id), `profile.degraded` is true, nothing is
-saved, peek & fire is **allowed** (fail open), sign-in answers 503, and the game plays on. Every
+saved, sign-in answers 503, and the game plays on. Every
 store call goes through one guard that logs a failing call site at most once a minute
 (`accounts: <site> failed (<error>)`).
 
@@ -3362,11 +3299,8 @@ folder when there is one, never overriding a variable already set; `.env.example
 | `SESSION_SECRET` | generated | ≥ 32 characters; otherwise 32 random bytes (hex) are written once to `DATA_DIR/session-secret` (mode 0600), with a `warn` in production; an unwritable folder gives an in-memory secret and a `warn` |
 | `BMC_WEBHOOK_SECRET` | `''` | the Buy Me a Coffee webhook secret; `''` = the webhook answers 503 |
 | `BMC_PAGE_URL` | `''` | `welcome.accounts.support` |
-| `REFERRAL_BLOCK` | 3 | qualified friends per +30 days |
-| `ADS_PER_UNLOCK` | 5 | rewarded ads per +30 days |
-| `DEV_LOGIN` | off | `1` turns on dev sign-in and the simulated ad provider (ruling A6); ignored in production (with a `warn`) |
-| `AD_PROVIDER` | `dev` with `DEV_LOGIN=1`, else none | `dev` = the simulated provider, only with dev login on; anything else unknown is off (with a `warn`) |
-| `NODE_ENV` | | `production` (any case, trimmed) keeps dev sign-in and the dev ad provider off whatever `DEV_LOGIN` says, and acknowledges BMC test events without a grant |
+| `DEV_LOGIN` | off | `1` turns on dev sign-in (ruling A6); ignored in production (with a `warn`) |
+| `NODE_ENV` | | `production` (any case, trimmed) keeps dev sign-in off whatever `DEV_LOGIN` says, and acknowledges BMC test events without giving the badge |
 
 ---
 
@@ -3801,9 +3735,7 @@ the first click), as the Esc rule below says.
 `input`; the sim only ever sees held bits. `input` clears the toggle latches on `LOCAL_DIED`, on
 `LOCAL_SPAWNED` and whenever its mode leaves `'game'`; a SPRINT press clears them too (so a
 toggled aim, crouch or lean never blocks sprinting); a jump does not (a latched lean comes back
-after the landing, 5.2 rule 14). **Lean keys** (`leanLeft` / `leanRight`): a press while
-`ctx.game.canLean()` is `false` only emits `EV.LEAN_LOCKED` (nothing latches, nothing else
-changes). Otherwise it ends tap-sprint and a pending tactical request (as ADS and FIRE do: a lean
+after the landing, 5.2 rule 14). **Lean keys** (`leanLeft` / `leanRight`): a press ends tap-sprint and a pending tactical request (as ADS and FIRE do: a lean
 key blocks sprint in the sim); in toggle mode `leanLatch = leanLatch === bit ? 0 : bit` (the same
 key again comes back to the centre, the other key switches sides) and the latched side replaces
 the held lean bits. Toggle aim is for sights: while the desired slot is `KNIFE_SLOT` the ADS
@@ -3944,7 +3876,6 @@ modules read the current state from the getters in their `onMatchStart`.
 | `MATCH_PROGRESS` | `account:progress` | `{ progress: MatchProgress }` what the match just played earned (after `MATCH_END`); also while loading | game | shell (post-match) | NET |
 | `CHALLENGE_TICK` | `account:challenge` | `{ tick: ChallengeTick }` a live challenge moved during a match | game | hud (challenge toast) | NET |
 | `ACCOUNT_STATUS` | `account:status` | `{ status: 'offline'\|'guest'\|'account'\|'signing-in', error: string }` | game | shell (sign-in panel) | NET |
-| `AD_STATE` | `account:ad` | `{ phase: 'idle'\|'starting'\|'watching'\|'claiming', endsAt: number, error: string }` a rewarded ad (endsAt: wall ms) | game | shell (unlock routes) | NET |
 
 ### 8.3 Match flow
 
@@ -3978,7 +3909,6 @@ modules read the current state from the getters in their `onMatchStart`.
 | `JUMP` | `move:jump` | `{ playerId, local, x, y, z, mantle }` (`mantle`: the press started a mantle, 5.2 rule 12; derived remote jumps leave it out) | game / characters | audio, viewmodel (local) | PRED / DER |
 | `LAND` | `move:land` | `{ playerId, local, x, y, z, speed, hard: boolean, surface: string }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
 | `SLIDE` | `move:slide` | `{ playerId, local, stage: 'start'\|'end', x, y, z }` | game / characters | audio, fx, viewmodel (local) | PRED / DER |
-| `LEAN_LOCKED` | `local:leanlocked` | `{}`: a lean key was pressed while `ctx.game.canLean()` is false (once per press; nothing latches) | core (input) | hud (the `leanlocked` hint row) | SYS |
 
 `stage` mapping from `SimOut`: `reloadStart` → `start`; `reloadInsert` → `insert`; `reloadEnd` →
 `end`; `reloadCancel` → `cancel`; `switchStart` → `holster`; the tick `state.slot` changes →
@@ -4049,7 +3979,6 @@ consumers that predicted them can skip.
 | `UI_SOUND` | `ui:sound` | `{ id: 'hover'\|'click'\|'back'\|'confirm'\|'error'\|'toggle'\|'tick'\|'xp'\|'levelup'\|'unlock'\|'complete' }` (the last four: the progression sounds of the post-match screen and the challenge toast) | shell, hud | audio | UI |
 | `UI_SIGN_IN` | `ui:signin` | `{ credential }` a Google ID token from the sign-in button | shell | game → `POST /api/auth/google { credential, guest }`; a refusal emits `NET_ERROR { code: 'SIGN_IN', message }`; a reply with `mergeCapped` signs in all the same and toasts that this browser's guest progress stays separate | UI |
 | `UI_SIGN_OUT` | `ui:signout` | `{}` | shell | game → `POST /api/auth/logout`, then reloads the page | UI |
-| `UI_WATCH_AD` | `ui:watchad` | `{}` | shell | game → `/api/ads/start`, wait `minMs`, `/api/ads/complete` (`AD_STATE`) | UI |
 | `UI_EQUIP` | `ui:equip` | `{ kind: UnlockKind, id }` (`id: ''` takes the kind off) | shell | game → `equip` | UI |
 | `UI_SAVE_LOADOUT` | `ui:saveloadout` | `{ slot: 0\|1\|2, loadout }` an account's loadout slot | shell | game → `saveLoadout` | UI |
 | `UI_SET_READY` | `ui:setready` | `{ ready: boolean }` | shell | game → `setReady` | UI |
@@ -4288,13 +4217,9 @@ getProfile() -> ProfileView | null        // the latest `profile` (null before t
 getProgress() -> MatchProgress | null     // only the `progress` whose matchId equals getResult()?.matchId
 getAccountConfig() -> AccountConfig | null   // welcome.accounts while connected
 getAccountStatus() -> { status: 'offline'|'guest'|'account'|'signing-in', error: string }
-getAdState() -> { phase: 'idle'|'starting'|'watching'|'claiming', endsAt: number, error: string }   // endsAt: wall ms
 
 // local player
 getLocalState() -> PlayerState | null     // predicted, latest tick. READ-ONLY.
-canLean() -> boolean                      // peek & fire access: the last roomState.lean (absent = true; offline always true).
-                                          // When false the fixed step masks the lean bits of ctx.input.getButtons() before
-                                          // prediction, exactly as the server does (6.3), so prediction, prevButtons and the wire agree
 getLocalView() -> LocalView               // always an object (active:false when there is no entity)
 getSpread() -> number                     // radians; currentSpread(local state), 0 without entity
 getScopeOverlay() -> number               // 0..1: scopeOverlayAmount(def, adsProgress) (5.7): scopeOverlay weapons only, and 0 outside the first-person camera (the free and death cameras arm no lens), smoothstep(SCOPE_IN_FROM = 0.7, 1, adsProgress)
@@ -5102,7 +5027,7 @@ Budgets: ≤ 32 voices (steal the quietest), `init` ≤ 200 ms, `update` ≤ 0.2
 ### 9.12 uishell — `ctx.shell`
 
 ```js
-openPanel(name: 'loadout' | 'settings' | 'controls' | 'pause' | 'join' | 'profile' | 'signin' | 'unlock' | null)
+openPanel(name: 'loadout' | 'settings' | 'controls' | 'pause' | 'join' | 'profile' | 'signin' | null)
 getPanel() -> string | null
 isBlocking() -> boolean            // a panel that needs the cursor is open
 toast(text, kind = 'info', ms = 4000)
@@ -5112,7 +5037,7 @@ Root screens (exactly one, chosen by `APP_STATE`), mounted in `#layer-shell`:
 
 | Screen | App state | Content and actions |
 |---|---|---|
-| `menu` | `menu` | Home, console premium (direction 3; `screenMenu.js`, `menu.css`). A full-bleed backdrop (`.sh-menu__backdrop` > `.sh-menu__art`, the menu plate `art/menu.webp` as the hero on the right, drifting, with a few embers; the living loop attaches to `.sh-menu__art`) under a shade that turns into the solid ground under the cards. **Top bar**: the wordmark (`GAME_NAME`, `role="img"`), SETTINGS and CONTROLS as solid tiles, and the **player chip** (avatar initial on the card background, the callsign field edited in place, "Level N · title · Profile" with the Supporter mark and the streak flame from day 2; a press anywhere but the field opens `profile`). Under the chip, over the art and never moving the layout: the callsign hint while the field is edited ("Shown to every player", the rule when it is invalid), the peek & fire line (`accessLine`, muted), and for a guest the sign-in plate (headline "Sign in with Google", line "Keep your progress and unlock peek & fire for 30 days", written only when the banner kind changes, Google's button → `UI_SIGN_IN`) or, when `config.google === ''`, the line "Playing as a guest. Progress is saved on this device." **Top left**: today's challenges on a plate ("Daily challenges" and one "Resets in…" chip; each row a progress ring with its percentage, the label, "N of M" and "+XP"); hidden without daily challenges. **The cards** (`data-nav="h"`, rounded tiles with art and a scrim, in this order, which is also the Tab order): **PLAY** (the largest, `keyart/drydock.webp`, "Quick match · up to 12 players", an Enter key cap; its second line says why it waits while the server is not open; with no valid callsign it sets `callsign` to `defaultCallsign()` through `UI_SET_SETTING` and plays), PRIVATE ROOM (`art/lobby.webp`), JOIN WITH CODE (one real field drawn as five boxes, out of the arrow walk (`tabindex -1`): a press on the card puts the focus in it, Enter or the arrow joins; a refusal shows under the boxes, `joinFieldError`), PRACTICE (`keyart/testrange.webp`, `practiceUrl`) and LOADOUT (`art/loadout.webp`: the preset name or "Custom" over "KR-7 · P9 · Flashbang", the kit in use from `getLoadout()`, else the setting, else the default; a press opens `loadout`). PRIVATE ROOM and the join submit fill `defaultCallsign()` when the callsign field is empty and do not flash the red helper; a non-empty callsign `sanitizeName` rejects is marked invalid only on edit (`change`) or on that submit. **One selection** (B2, `menuNav.createSelection`): the pointer and the keys move the same white ring over the cards, SETTINGS, CONTROLS and the chip's PROFILE; the first pointer press activates (`armClick`). Left / Right walk a row (`keys.js`; the top bar is one row, SETTINGS, CONTROLS, PROFILE and the chip's other buttons, and the walk steps past the callsign field, whose caret owns those keys). Up from the cards (or the code field) goes to the top bar and Down from anywhere in the top bar (or the callsign field) back to the last card selected; the screen takes Up / Down in the capture phase, since both fields keep their keys from bubbling. Esc (a pad's B) in the code field closes it and selects its card, and Tab from it goes on to the join arrow (Shift+Tab back to its card), so a gamepad's d-pad reaches everything and no field traps it. **The level track** (a plate along the bottom, `levelTrack(profile.xp)`): the level badge, "Level N" and "into / need XP", and a road with the next four levels that unlock something (the leading unlock by `nextUnlock`'s order, and "and the … title" or "and N more" when a level has more), the first in the accent, the fill reaching it as the level fills; hidden without a profile. **Footer**: the connection status (`NET_STATUS` + ping), "Support the game" (a new tab to `config.support`, hidden when `''`), the version tag (`GAME_VERSION`), one quiet caption line saying what the selected item does, and the key hints as plates (Enter Select, ←→ Move; none while touch drives). Buttons that need the server are disabled while not `open`. `homeView` (model.js) decides what shows; without a profile (offline, connecting) the chip is the callsign only and the challenges and the track are hidden. With `params.room` set it opens the `join` prompt for that code. Short windows (under 700 px of height) tighten every band and put each challenge on one line; under 520 px of height the challenges go (the profile has them). |
+| `menu` | `menu` | Home, console premium (direction 3; `screenMenu.js`, `menu.css`). A full-bleed backdrop (`.sh-menu__backdrop` > `.sh-menu__art`, the menu plate `art/menu.webp` as the hero on the right, drifting, with a few embers; the living loop attaches to `.sh-menu__art`) under a shade that turns into the solid ground under the cards. **Top bar**: the wordmark (`GAME_NAME`, `role="img"`), SETTINGS and CONTROLS as solid tiles, and the **player chip** (avatar initial on the card background, the callsign field edited in place, "Level N · title · Profile" with the Supporter mark and the streak flame from day 2; a press anywhere but the field opens `profile`). Under the chip, over the art and never moving the layout: the callsign hint while the field is edited ("Shown to every player", the rule when it is invalid), and for a guest the sign-in plate (headline "Sign in with Google", line "Keep your progress on any device.", written only when the banner kind changes, Google's button → `UI_SIGN_IN`) or, when `config.google === ''`, the line "Playing as a guest. Progress is saved on this device." **Top left**: today's challenges on a plate ("Daily challenges" and one "Resets in…" chip; each row a progress ring with its percentage, the label, "N of M" and "+XP"); hidden without daily challenges. **The cards** (`data-nav="h"`, rounded tiles with art and a scrim, in this order, which is also the Tab order): **PLAY** (the largest, `keyart/drydock.webp`, "Quick match · up to 12 players", an Enter key cap; its second line says why it waits while the server is not open; with no valid callsign it sets `callsign` to `defaultCallsign()` through `UI_SET_SETTING` and plays), PRIVATE ROOM (`art/lobby.webp`), JOIN WITH CODE (one real field drawn as five boxes, out of the arrow walk (`tabindex -1`): a press on the card puts the focus in it, Enter or the arrow joins; a refusal shows under the boxes, `joinFieldError`), PRACTICE (`keyart/testrange.webp`, `practiceUrl`) and LOADOUT (`art/loadout.webp`: the preset name or "Custom" over "KR-7 · P9 · Flashbang", the kit in use from `getLoadout()`, else the setting, else the default; a press opens `loadout`). PRIVATE ROOM and the join submit fill `defaultCallsign()` when the callsign field is empty and do not flash the red helper; a non-empty callsign `sanitizeName` rejects is marked invalid only on edit (`change`) or on that submit. **One selection** (B2, `menuNav.createSelection`): the pointer and the keys move the same white ring over the cards, SETTINGS, CONTROLS and the chip's PROFILE; the first pointer press activates (`armClick`). Left / Right walk a row (`keys.js`; the top bar is one row, SETTINGS, CONTROLS, PROFILE and the chip's other buttons, and the walk steps past the callsign field, whose caret owns those keys). Up from the cards (or the code field) goes to the top bar and Down from anywhere in the top bar (or the callsign field) back to the last card selected; the screen takes Up / Down in the capture phase, since both fields keep their keys from bubbling. Esc (a pad's B) in the code field closes it and selects its card, and Tab from it goes on to the join arrow (Shift+Tab back to its card), so a gamepad's d-pad reaches everything and no field traps it. **The level track** (a plate along the bottom, `levelTrack(profile.xp)`): the level badge, "Level N" and "into / need XP", and a road with the next four levels that unlock something (the leading unlock by `nextUnlock`'s order, and "and the … title" or "and N more" when a level has more), the first in the accent, the fill reaching it as the level fills; hidden without a profile. **Footer**: the connection status (`NET_STATUS` + ping), the support link (a new tab to `config.support`, hidden when `''`): "Support the game:" then, quieter, "optional, gives a cosmetic Supporter badge. Everything in UNKNEEL is free." (`SUPPORT_LINK`, `SUPPORT_NOTE` in `copy.js`, built from `GAME_NAME`; the note gives way with an ellipsis before the status does, and the whole sentence is the link's title and accessible name), the version tag (`GAME_VERSION`), one quiet caption line saying what the selected item does, and the key hints as plates (Enter Select, ←→ Move; none while touch drives). Buttons that need the server are disabled while not `open`. `homeView` (model.js) decides what shows; without a profile (offline, connecting) the chip is the callsign only and the challenges and the track are hidden. With `params.room` set it opens the `join` prompt for that code. Short windows (under 700 px of height) tighten every band and put each challenge on one line; under 520 px of height the challenges go (the profile has them). |
 | `lobby` | `lobby` | Console premium (direction 3; `screenLobby.js`, `lobbyRoster.js` and their sheets), over the chosen map's key art (drifting, `createKeyArt`) under a deep shade that ends in the solid ground; solid plates, no glass. **Header** (one Left / Right row, `data-nav="h"`; the room opens on COPY INVITE LINK, `data-nav-first`, so the first arrow press or Tab lands there and never on LEAVE ROOM, which comes first in the document): LEAVE ROOM (`UI_LEAVE_ROOM`), the room's kind ("Private room" / "Public room"), a chip saying who hosts ("You are the host" in the accent, else "Host: NAME"), SETTINGS and CONTROLS as icon tiles, and the room code on a plate with COPY INVITE LINK (portal share URL, or `inviteUrl(origin, code, portal)` when the SDK link is unavailable; the fallback retains `?portal=<name>&room=<code>`. `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only; the button says "Link copied" for a moment). **Left: the map card** (`.sh-lobby__hero`): the chosen map's key-art plate (`keyArtUrl`), the mode, its goal and its time as chips (`matchChips`: "Team Deathmatch · First to 50 · 10 min"; Gun Game says "First kill with the knife", Kill Confirmed "First to N confirms"), the map's name large, the mode in a sentence (`modeBrief`, always shown, for hosts and non-hosts at every height) and, for the host, the MAP and MODE pickers (list boxes that name what they pick: maps from `getSelectableMaps()`, each option with its key-art thumbnail; modes from every `MODE_IDS` entry). **The settings tiles** (`.sh-tile`, the label in small capitals over a `cycler`): score limit, time limit, bots 0–11 (− +), bot skill, public / private, and YOUR LOADOUT (the kit in use and its tactical and camo; a press opens `loadout`). Gun Game hides the score-limit tile (the limit does not end the match). Non-hosts see the values read-only (no arrows, no pickers). **The chat plate**: the last lines (names in the team colours) over a field to write on with an Enter key cap that sends. **Right: the teams** (TDM: ALPHA and BRAVO side by side; FFA and Gun Game: one OPERATORS list over both columns), each under a head plate with its colour on the edge, "Your team" on yours, JOIN <TEAM> for the other team, and `groupTally` ("3 / 6"); a row is a small plate: the avatar (the initial on the player's card background, or the bot mark), the name with the Supporter mark and the title (others), and one quiet line of what the player is: Host, You, Ready (a player who readied up), the level (others), the ping, or "Bot · <skill>", then the primary weapon (at most a third of the row) and the host's kick. Your row is ringed in friendly blue. Your own row and the host's never ellipsize their callsign: their LVL and title are left out and the weapon gives way (the name's track is the callsign); other players' names truncate first. Under a group, at most two dashed "+ Invite a friend" slots for its open places (`inviteRows(openSlots(...))`; a press copies the invite link). **Bottom right**: the ready summary plate (the status line: the host's `readySummary` "N of M players ready", "Everyone is ready" when all are, "Ready when you are" alone; a non-host's "Waiting for NAME to start" / "Ready, waiting for NAME"; then "N players and M bots · K of 12" and a dot a seat: ready players and the host in the accent, bots in graphite, the rest open) beside the white **START MATCH** (`.bl-cta`, kicker "Host"; its Enter cap shows while it has the focus); non-hosts get READY UP / READY (a toggle, `UI_SET_READY`; teal once ready) in START's place. The key hints (Tab, ↑↓, Enter) sit along the foot on tall windows. While the room plays a match this client is not in, the settings tiles give way to a "Match ending" plate; when the local player sits it out (`sittingOut`, I5) it says "Match in progress: you are sitting this one out", the status line "Sitting this match out", and JOIN MATCH in START's place (`UI_PLAY_AGAIN`: seated in the running match). Short windows (under 700 px of height) tighten every band. |
 | `loading` | `loading` | map name, mode, progress bar (`LOAD_PROGRESS`), rotating tips, over the map's key art. |
 | (none) | `preround`, `live` | shell shows nothing unless a panel is open. |
@@ -5149,17 +5074,15 @@ the next show makes a new one), `settings` (tabs Controls, Crosshair, Video, Aud
 `controls` (from `ctx.input.getBindings()`: one category at a time behind a keyboard rail (Movement, Combat, Weapons, Interface; `model.controlCategories` puts every row in exactly one, peek & fire's lean rows with Combat), about eight rows each; a duplicate key is marked on its row and with a dot on its rail entry; the empty second slot is labelled "Add a second key"; × on a key shows only on the hovered or focused row and always on touch; Reset to defaults asks in the page, "Reset all keys? Reset / Cancel", never a browser dialog), `pause` (RESUME, LOADOUT, SETTINGS, CONTROLS, LEAVE
 MATCH), `join`, `profile` (menu, lobby, post-match: the player card in its header, tabs CAREER
 (`careerRows`, this week's two challenges), UNLOCKS (every unlock by kind as `unlockTile`s; a
-click on an owned camo, card or title emits `UI_EQUIP`), PEEK & FIRE (`createAccessRoutes`
-from `accessRoutes.js`: the `accessLine` status, then `routeRows`: sign in with Google (hidden, with the invite and ads rungs, when `config.google === ''`), invite
-friends with its progress, watch ads (`UI_WATCH_AD`, a "Simulated ad (dev) · N s" cover while
-`AD_STATE` is `watching`), support the game (a new tab), battle pass "Coming soon"), INVITE
-(`inviteView`: the link, COPY, WhatsApp, X, the friends on their way; guests: "Sign in to get your
-invite link", or "Progress is kept on this browser" with no sign-in button when `config.google === ''`); SIGN OUT for accounts → `UI_SIGN_OUT`, SIGN IN for guests → `signin` (hidden when `config.google === ''`)), `signin` (menu, lobby,
-post-match: four benefit rows, Google's button → `UI_SIGN_IN`, a status line "Signing in…" or the
+click on an owned camo, card or title emits `UI_EQUIP`) and INVITE (`inviteView`: a link that
+shares the game, the account's `/r/<code>` or the game's own address for a guest, then COPY,
+WhatsApp, X and one line on playing together through a private room's invite link; it earns
+nothing and says nothing of rewards); the foot says who is playing, then the same support link as
+the menu (hidden when `config.support === ''`); SIGN OUT for accounts → `UI_SIGN_OUT`, SIGN IN for guests → `signin` (hidden when `config.google === ''`)), `signin` (menu, lobby,
+post-match: three benefit rows (keep your level, XP and stats on any device; equip the camos,
+cards and titles you unlock; challenges count: nothing about play, every bit of which is free), Google's button → `UI_SIGN_IN`, a status line "Signing in…" or the
 `ACCOUNT_STATUS` error; it closes on a `PROFILE` whose `kind` is `account` and toasts "Signed in as
-{name}. Your progress is saved."), `unlock` (also in a match: the title is the status, "Peek & fire is locked" or the `accessLine` once
-unlocked, and `createAccessRoutes` without its own status row). The pause menu shows UNLOCK PEEK & FIRE (→ `unlock`) while
-`ctx.game.canLean()` is false (before the lean batch: while `getProfile().access.lean` is false).
+{name}. Your progress is saved.").
 Settings, Controls, Profile and Loadout are full-screen pages (`frame.js`: `dialog({page: true})` and
 `ground()`): a key-art plate (`PANEL_PLATES`, `model.js`) under them, except that over a running match
 (`data-ground="match"`, from `panelGround(state)`, stamped on each panel when it mounts, so a page still
@@ -5197,7 +5120,7 @@ Keys and pause (the rules of 7.7, from the shell's side):
 - The pause card fits a phone held sideways (`pause.css`, tests/ux-pause). Under 500 px of height
   its spacing tightens (RESUME 42 u, the other rows 32 u), and when the screen is also at least
   560 px wide it becomes two columns: the titles and the match state on the left, the whole menu
-  (RESUME to LEAVE MATCH, UNLOCK PEEK & FIRE included) on the right behind a hairline, which alone
+  (RESUME to LEAVE MATCH) on the right behind a hairline, which alone
   scrolls if the screen is shorter still. RESUME and LEAVE MATCH are both on the first screen down
   to 568 x 320. While touch drives (`<html data-input="touch">`, 7.7) the `[ESC] RESUME` hint and
   its foot are not shown.
@@ -5259,7 +5182,6 @@ graphite plates. Elements and their sources:
 | Score popups and medals (under the crosshair: the flurry's points in teal over the lines that earned them) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`game` emits the `KILL` first). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
 | Status line / announcements, countdown, team splash | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints under the crosshair: `RELOAD`, spawn protection, grenade cook meter. Low ammo and no ammo are the caps on the ammo block (the row above), same priority, same sources | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
-| Hint `leanlocked` (the peek & fire lock card): "Peek & fire is locked" and one plain line (`span.hud-hint__sub.hud-hint__unlock`, never a link: it cannot be clicked under pointer lock): a guest's "Sign in with Google for 30 days free" ("Progress is kept on this browser" when `config.google === ''`), an account's "Unlock it from the pause menu: invite friends, watch ads or support the game" (`leanUnlockLine`). From the frame after `LEAN_LOCKED` until `LEAN_LOCKED_MS` (3500) after the last one; it never emits `UI_OPEN_PANEL` and never touches the pointer lock. Priority: under the cook meter, above spawn protection; live phase only, like every hint | `LEAN_LOCKED`, `getProfile()?.kind` |
 | Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
 | `CLICK TO PLAY` / `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown when the app state is `preround` / `live` && `ctx.input.getMode() === 'ui'` && `ctx.input.getDevice() === 'kbm'` (touch and a gamepad never take a lock, so they never see it) && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots). It says `Click to play` on entry and `Click to resume` once this match has had a lost lock (`POINTER_LOCK {locked:false}`) or the pause menu (`UI_PANEL_CHANGED {panel:'pause'}`); `onMatchStart` sets it back. While the pre-round countdown block is up (`.hud-pre__lower`, also while waiting for players) the box sits under that block (`is-pre`, an offset in `--hud-px` like the block), never over `MATCH BEGINS IN` |
 | Ping / FPS | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
@@ -5881,7 +5803,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 9
+PROTOCOL_VERSION = 10
 SIM_REVISION = 4                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30

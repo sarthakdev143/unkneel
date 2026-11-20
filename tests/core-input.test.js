@@ -832,36 +832,19 @@ test('lean and sprint: a lean press ends tap-sprint and a pending tactical reque
   assert.equal(h.input.getButtons() & BUTTON.SPRINT, 0, 'and the sprint stays off');
 });
 
-test('lean locked: a press says so once and changes nothing else', () => {
+test('lean is free: a press always leans, whatever the game module has, and no lock hint exists', () => {
+  // A game that still answered an old access question is not asked: peek & fire is free (2026-11-20).
   const h = harness({ game: { canLean: () => false } });
   h.lock();
-  const locked = [];
-  h.events.on(EV.LEAN_LOCKED, (p) => locked.push(p));
-  h.key('KeyW');
-  h.key('ShiftLeft');
-  h.up('ShiftLeft');
-  assert.ok(h.input.getButtons() & BUTTON.SPRINT);
   h.key('KeyQ');
+  assert.equal(h.input.getButtons() & LEANS, LEAN_L, 'held: leans');
   h.up('KeyQ');
-  h.key('KeyQ');
-  h.up('KeyQ');
-  assert.equal(locked.length, 2, 'once per press');
-  assert.deepEqual(locked[0], {});
-  assert.ok(h.input.getButtons() & BUTTON.SPRINT, 'the sprint latch survives');
-  // Toggle mode: nothing latches either.
+  assert.equal('LEAN_LOCKED' in EV, false);
   const t = harness({ settings: { leanToggle: true }, game: { canLean: () => false } });
   t.lock();
   t.key('KeyE');
   t.up('KeyE');
-  assert.deepEqual([t.input.getButtons() & LEANS, t.input.getButtons() & LEANS], [0, 0]);
-  // Allowed (canLean true, or no game at all): no hint.
-  const a = harness({ game: { canLean: () => true } });
-  a.lock();
-  let said = 0;
-  a.events.on(EV.LEAN_LOCKED, () => said++);
-  a.key('KeyE');
-  assert.equal(a.input.getButtons() & LEANS, LEAN_R);
-  assert.equal(said, 0);
+  assert.deepEqual([t.input.getButtons() & LEANS, t.input.getButtons() & LEANS], [LEAN_R, LEAN_R], 'toggle: latched');
 });
 
 test('stored bindings from before lean: swap leaves Q only when it was the old default and X is free; the leans take Q and E unless taken', () => {

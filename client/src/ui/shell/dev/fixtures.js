@@ -162,7 +162,6 @@ export function createFixture(stage, opts = {}) {
   let progress = opts.progress === undefined ? null : opts.progress;
   const config = opts.config === undefined ? DEMO_CONFIG : opts.config;
   const status = { status: config ? (profile && profile.kind === 'account' ? 'account' : 'guest') : 'offline', error: '' };
-  const adState = { phase: 'idle', endsAt: 0, error: '' };
   const player = (id) => room.players.find((p) => p.id === id) || null;
 
   const game = {
@@ -188,7 +187,6 @@ export function createFixture(stage, opts = {}) {
     getProgress: () => (progress && result && progress.matchId === result.matchId ? progress : null),
     getAccountConfig: () => config,
     getAccountStatus: () => status,
-    getAdState: () => adState,
   };
 
   const offs = [
@@ -241,11 +239,6 @@ export function createFixture(stage, opts = {}) {
       profile = { ...profile, equipped: { ...profile.equipped, [p.kind]: p.id } };
       events.emit(EV.PROFILE, { profile });
     }),
-    events.on(EV.UI_WATCH_AD, () => {
-      adState.phase = 'watching';
-      adState.endsAt = Date.now() + 15000;
-      events.emit(EV.AD_STATE, { ...adState });
-    }),
   ];
 
   const engine = base.engine ? { ...base.engine } : null;
@@ -286,10 +279,6 @@ export function createFixture(stage, opts = {}) {
     setProgress(next) {
       progress = next;
       if (next) events.emit(EV.MATCH_PROGRESS, { progress: next });
-    },
-    setAdState(next) {
-      Object.assign(adState, next);
-      events.emit(EV.AD_STATE, { ...adState });
     },
     setStatus(next, error = '') {
       status.status = next;
@@ -336,7 +325,7 @@ const weekEnd = (now) => {
 };
 
 /** Server config as `welcome.accounts` carries it; `.preview` client ids draw the look-alike button. */
-export const DEMO_CONFIG = Object.freeze({ google: 'demo.preview', dev: true, support: 'https://buymeacoffee.com/unkneel', ads: true, adsNeeded: 5, referralBlock: 3 });
+export const DEMO_CONFIG = Object.freeze({ google: 'demo.preview', dev: true, support: 'https://buymeacoffee.com/unkneel' });
 
 const DAILY = [
   ['d_kills', 'Get 25 kills', 25, 600],
@@ -351,8 +340,7 @@ const WEEKLY = [
 /**
  * A ProfileView built with the real level curve and unlock table.
  * @param {{kind?: 'guest'|'account', name?: string, level?: number, frac?: number, heldXp?: number, supporter?: boolean,
- *   streakDays?: number, daily?: number[], weekly?: number[], equipped?: object, lean?: boolean, leanDays?: number,
- *   guestMatchesLeft?: number, ads?: {available: boolean, watched: number, needed: number}, referral?: object|null,
+ *   streakDays?: number, daily?: number[], weekly?: number[], equipped?: object, referral?: object|null,
  *   degraded?: boolean, stats?: object}} [o] daily / weekly: the progress of each challenge
  */
 export function makeProfile(o = {}) {
@@ -368,7 +356,6 @@ export function makeProfile(o = {}) {
   });
   const daily = o.daily || [17, 3, 0];
   const weekly = o.weekly || [96, 6];
-  const lean = o.lean ?? true;
   return {
     kind,
     name: o.name ?? 'Vik',
@@ -388,16 +375,7 @@ export function makeProfile(o = {}) {
     challenges: [...DAILY.map((c, i) => challenge(c, daily[i] ?? 0, 'daily')), ...WEEKLY.map((c, i) => challenge(c, weekly[i] ?? 0, 'weekly'))],
     streak: { days, bonusXp: days >= 2 ? Math.min(600, 100 * (days - 1)) : 0 },
     stats: o.stats || { matches: 64, wins: 31, kills: 1188, deaths: 941, assists: 302, headshots: 257, shots: 21940, hits: 6913, favWeapon: 'kr7' },
-    access: {
-      lean,
-      until: account && lean ? now + (o.leanDays ?? 23) * DAY - 3600 * 1000 : 0,
-      guestMatchesLeft: account ? -1 : o.guestMatchesLeft ?? 2,
-      ads: o.ads || { available: true, watched: 2, needed: 5 },
-      battlePass: 'soon',
-    },
-    referral: account
-      ? o.referral === undefined ? { code: 'K7M2QX', path: '/r/K7M2QX', qualified: 4, block: 3, toNext: 2, pending: [{ name: 'Ann', matches: 2 }, { name: 'Dex', matches: 1 }] } : o.referral
-      : null,
+    referral: account ? (o.referral === undefined ? { code: 'K7M2QX', path: '/r/K7M2QX' } : o.referral) : null,
     supporter: !!o.supporter,
     degraded: !!o.degraded,
   };

@@ -2,6 +2,8 @@
 // notes and the explanatory lines of the settings panel. Every statement
 // matches the rules in shared/ (constants, weapons, equipment).
 
+import { GAME_NAME } from '../../../../shared/constants.js';
+
 /** Rotating tips of the loading screen. */
 export const TIPS = Object.freeze([
   'Sprinting lowers your weapon. Allow a beat after you stop before the first shot breaks.',
@@ -71,6 +73,15 @@ export const SETTING_NOTES = Object.freeze({
   crosshairCode: "Copy your crosshair as a short code, or paste a friend's.",
   scopeSurround: "How dark the world around a sniper scope's lens is.",
 });
+
+/**
+ * The support link (the menu footer, the profile): an optional donation, said plainly. Every bit of
+ * gameplay is free (the owner's ruling of 2026-11-20); a donation gives only the Supporter badge.
+ */
+export const SUPPORT_LINK = 'Support the game';
+export const SUPPORT_NOTE = `optional, gives a cosmetic Supporter badge. Everything in ${GAME_NAME} is free.`;
+/** The whole sentence, for a title or a screen reader. */
+export const supportLine = () => `${SUPPORT_LINK}: ${SUPPORT_NOTE}`;
 
 export const CALLSIGN_HELP = '2 to 16 letters, digits, spaces or _ - . [ ]';
 

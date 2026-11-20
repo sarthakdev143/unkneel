@@ -25,7 +25,7 @@ import { MIGRATIONS } from './migrations.js';
  * @property {number} xp
  * @property {number} heldXp
  * @property {number} matches
- * @property {number} humanMatches counted matches with another human (the guest's 3 lean matches read this)
+ * @property {number} humanMatches counted matches with another human
  * @property {number} wins
  * @property {number} kills
  * @property {number} deaths
@@ -39,12 +39,12 @@ import { MIGRATIONS } from './migrations.js';
  * @property {number} sessionEpoch
  * @property {string|null} referralCode
  * @property {number|null} referredBy
- * @property {number} leanUntil
+ * @property {number} leanUntil    unused: peek & fire is free for everyone (rows saved before 2026-11-20 keep their old value)
  * @property {number} supporter
  * @property {Record<string, string>} equipped
  * @property {any[]} loadouts
- * @property {number} adsWatched
- * @property {number} friendsSpent
+ * @property {number} adsWatched   unused, as leanUntil
+ * @property {number} friendsSpent unused, as leanUntil
  */
 
 const PROFILE_FIELDS = [
@@ -250,13 +250,13 @@ export class Store {
   }
 
   /**
-   * @param {{googleSub: string, email: string, name: string, now: number, referralCode: string|null, leanUntil: number, referredBy: number|null}} a
+   * @param {{googleSub: string, email: string, name: string, now: number, referralCode: string|null, referredBy: number|null}} a
    * @returns {ProfileRow}
    */
-  createAccount({ googleSub, email, name, now, referralCode, leanUntil, referredBy }) {
+  createAccount({ googleSub, email, name, now, referralCode, referredBy }) {
     const r = this._q(
-      "INSERT INTO profiles (kind, google_sub, email, name, created_at, referral_code, lean_until, referred_by) VALUES ('account', ?, ?, ?, ?, ?, ?, ?)",
-    ).run(googleSub, email, name || '', now, referralCode ?? null, leanUntil || 0, referredBy ?? null);
+      "INSERT INTO profiles (kind, google_sub, email, name, created_at, referral_code, referred_by) VALUES ('account', ?, ?, ?, ?, ?, ?)",
+    ).run(googleSub, email, name || '', now, referralCode ?? null, referredBy ?? null);
     return /** @type {ProfileRow} */ (this.getProfile(Number(r.lastInsertRowid)));
   }
 
@@ -325,52 +325,26 @@ export class Store {
   }
 
   // ---------------------------------------------------------- referrals ---
-  /** @returns {{inviteeId: number, inviterId: number, sharedMatches: number, qualifiedAt: number}|null} */
-  getReferral(inviteeId) {
-    const r = this._q('SELECT * FROM referrals WHERE invitee_id = ?').get(inviteeId);
-    return r ? { inviteeId: r.invitee_id, inviterId: r.inviter_id, sharedMatches: r.shared_matches, qualifiedAt: r.qualified_at } : null;
-  }
-
+  /** Who invited a new account (attribution only: an invite earns nothing). */
   addReferral(inviteeId, inviterId) {
     this._q('INSERT INTO referrals (invitee_id, inviter_id) VALUES (?, ?)').run(inviteeId, inviterId);
   }
 
-  /** @param {number} inviteeId @param {{sharedMatches: number, qualifiedAt: number}} r */
-  updateReferral(inviteeId, { sharedMatches, qualifiedAt }) {
-    this._q('UPDATE referrals SET shared_matches = ?, qualified_at = ? WHERE invitee_id = ?').run(sharedMatches, qualifiedAt, inviteeId);
-  }
-
-  countQualified(inviterId) {
-    return this._q('SELECT COUNT(*) AS n FROM referrals WHERE inviter_id = ? AND qualified_at > 0').get(inviterId).n;
-  }
-
-  /** Friends not yet qualified. @returns {Array<{inviteeId: number, name: string, sharedMatches: number}>} */
-  pendingReferrals(inviterId) {
-    return this._q(
-      'SELECT r.invitee_id, p.name, r.shared_matches FROM referrals r JOIN profiles p ON p.id = r.invitee_id WHERE r.inviter_id = ? AND r.qualified_at = 0 ORDER BY r.invitee_id',
-    ).all(inviterId).map((r) => ({ inviteeId: r.invitee_id, name: r.name, sharedMatches: r.shared_matches }));
-  }
-
-  // ------------------------------------- grants, webhooks, pending support ---
-  /** @returns {boolean} false when (source, ref) was granted before */
-  addGrant(profileId, source, days, ref, now) {
-    return this._q('INSERT OR IGNORE INTO grants (profile_id, source, days, ref, created_at) VALUES (?, ?, ?, ?, ?)').run(profileId, source, days, ref, now).changes === 1;
-  }
-
+  // ------------------------------------------ webhooks, pending support ---
   /** @returns {boolean} false when the event was seen before */
   markWebhook(provider, eventId, now) {
     return this._q('INSERT OR IGNORE INTO webhook_events (provider, event_id, received_at) VALUES (?, ?, ?)').run(provider, eventId, now).changes === 1;
   }
 
-  /** @returns {boolean} false when that ref is already held */
-  addPendingSupport(email, ref, days, now) {
-    return this._q('INSERT OR IGNORE INTO pending_support (email, ref, days, created_at) VALUES (?, ?, ?, ?)').run(email, ref, days, now).changes === 1;
+  /** A donation for an email with no account yet (days is 0: a donation adds no days). @returns {boolean} false when that ref is already held */
+  addPendingSupport(email, ref, now) {
+    return this._q('INSERT OR IGNORE INTO pending_support (email, ref, days, created_at) VALUES (?, ?, 0, ?)').run(email, ref, now).changes === 1;
   }
 
-  /** The held support of one email, removed as it is returned. @returns {Array<{ref: string, days: number}>} */
+  /** The held donations of one email, removed as they are returned. @returns {Array<{ref: string}>} */
   takePendingSupport(email) {
     return this.transaction(() => {
-      const rows = this._q('SELECT ref, days FROM pending_support WHERE email = ? ORDER BY id').all(email).map((r) => ({ ref: r.ref, days: r.days }));
+      const rows = this._q('SELECT ref FROM pending_support WHERE email = ? ORDER BY id').all(email).map((r) => ({ ref: r.ref }));
       if (rows.length > 0) this._q('DELETE FROM pending_support WHERE email = ?').run(email);
       return rows;
     });

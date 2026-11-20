@@ -7,8 +7,8 @@
 // X-Forwarded-For, -Proto and -Host of a proxy or tunnel on this machine; a list
 // of addresses = also of those proxies), PROXY_HOPS (proxies in front, default 1).
 // Accounts (CONTRACT 6.7): DATA_DIR, GOOGLE_CLIENT_ID, SESSION_SECRET,
-// BMC_WEBHOOK_SECRET, BMC_PAGE_URL, REFERRAL_BLOCK, ADS_PER_UNLOCK, AD_PROVIDER,
-// NODE_ENV; a .env file in the working folder is read first when present.
+// BMC_WEBHOOK_SECRET, BMC_PAGE_URL, DEV_LOGIN, NODE_ENV; a .env file in the
+// working folder is read first when present.
 
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
@@ -25,8 +25,6 @@ import { parseProxyTrust } from './address.js';
 import { RoomManager } from './roomManager.js';
 import { createAccountsFromEnv } from './accounts/index.js';
 import { createAccountRoutes } from './accounts/http.js';
-import { installLeanPolicy } from './accounts/entitlements.js';
-import { setLeanPolicy } from './entitlements.js';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DEFAULT_DIST = resolve(REPO_ROOT, 'dist');
@@ -100,12 +98,8 @@ export async function startServer({
   let listeningPort = port;
   const proxyTrust = parseProxyTrust(trustProxy, proxyHops);
   const routes = accounts ? createAccountRoutes(accounts, { proxyTrust, production: !!accounts.production, log }) : null;
-  // Peek & fire follows the accounts (6.7); without them everyone may lean.
-  if (accounts) {
-    installLeanPolicy(accounts);
-    // Never-played guests and old challenge rows are pruned now and once a day (I1).
-    accounts.startMaintenance();
-  }
+  // Never-played guests and old challenge rows are pruned now and once a day (I1).
+  if (accounts) accounts.startMaintenance();
   const serveStatic = createStaticHandler(distDir, {
     // Inside a container the interfaces are the container's own: no address worth sharing.
     // Bound to one address (HOST, e.g. loopback behind a proxy): only that one is reachable.
@@ -168,10 +162,7 @@ export async function startServer({
           rooms.destroyAll();
           http.closeAllConnections?.();
           await new Promise((done) => http.close(() => done(undefined)));
-          if (accounts) {
-            setLeanPolicy(null);
-            accounts.close();
-          }
+          if (accounts) accounts.close();
           log.info('stopped');
         })();
       }

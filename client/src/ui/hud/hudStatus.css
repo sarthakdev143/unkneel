@@ -419,14 +419,6 @@
   background: var(--bl-color-good);
 }
 
-/* Peek & fire locked (hints.js): the lock, the line, how to unlock it. */
-.hud-hint--leanlocked .hud-hint__text {
-  color: var(--bl-color-warn);
-}
-.hud-hint--leanlocked .hud-hint__glyph {
-  color: var(--bl-color-warn);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .hud-ptoast,
   .hud-ptoast.is-active,

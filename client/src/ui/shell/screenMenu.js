@@ -16,10 +16,10 @@ import { sanitizeLoadout, matchPreset } from '../../../../shared/loadouts.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
 import { textField } from './controls.js';
 import { hint } from './frame.js';
-import { leanKeysLabel, cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, accessLine, timeLeftLabel, callsignForRoom, callsignEditInvalid, levelTrack, TRACK_STOPS, formatXp } from './model.js';
+import { cleanRoomCode, netStatusView, refreshHintDue, practiceUrl, homeView, defaultCallsign, timeLeftLabel, callsignForRoom, callsignEditInvalid, levelTrack, TRACK_STOPS, formatXp } from './model.js';
 import { armClick, createSelection } from './menuNav.js';
 import { createMenuJoinFeedback } from './menuJoin.js';
-import { CALLSIGN_HELP, REFRESH_HINT } from './copy.js';
+import { CALLSIGN_HELP, REFRESH_HINT, SUPPORT_LINK, SUPPORT_NOTE, supportLine } from './copy.js';
 import { streakFlame } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 
@@ -42,8 +42,7 @@ const REFRESH_HINT_KEY = 'bl.refreshHintShown';
 const CALLSIGN_HINT = 'Shown to every player';
 const PLAY_SUB = 'Join a public match, or start one against bots.';
 const BANNER_LEAD = 'Sign in with Google';
-const BANNER_REST = 'Keep your progress and unlock peek & fire for 30 days.';
-const SUPPORT_TEXT = 'Support the game';
+const BANNER_REST = 'Keep your progress on any device.';
 const GUEST_LINE = 'Playing as a guest. Progress is saved on this device.';
 /** Width of Google's button (CSS px; Google draws it, the shell does not scale it). */
 const GOOGLE_BUTTON_W = 220;
@@ -182,14 +181,13 @@ export function createMenuScreen(ctx, shell) {
     shell.sound('click');
     shell.openPanel('profile');
   });
-  const access = h('button.sh-mid__access', { type: 'button', onclick: () => shell.openPanel('profile') });
 
   // ------------------------------------------------------- sign-in, guests ---
   const googleSlot = h('div.sh-side__google');
   const bannerText = h('p.sh-side__bannertext', null, [h('strong', { text: BANNER_LEAD }), ' ', BANNER_REST]);
   const banner = h('section.sh-side__banner', { 'aria-label': 'Sign in' }, [bannerText, googleSlot]);
   const guestLine = h('p.sh-side__guestline.is-hidden', { text: GUEST_LINE });
-  const identity = h('div.sh-mid', null, [chip, h('div.sh-mid__foot', null, [nameHint, access, banner, guestLine])]);
+  const identity = h('div.sh-mid', null, [chip, h('div.sh-mid__foot', null, [nameHint, banner, guestLine])]);
   // While the name is edited the hint under the chip says what it is for.
   callsign.addEventListener('focus', () => setClass(identity, 'is-editing', true));
   callsign.addEventListener('blur', () => setClass(identity, 'is-editing', false));
@@ -413,7 +411,12 @@ export function createMenuScreen(ctx, shell) {
   const statusText = h('span.sh-status__text');
   const statusDetail = h('span.sh-status__detail.sh-num');
   const status = h('div.sh-status', { role: 'status' }, [statusDot, statusText, statusDetail]);
-  const supportLink = h('a.sh-side__support', { target: '_blank', rel: 'noopener noreferrer' }, [icon('coffee', 'sh-side__supporticon'), h('span', { text: SUPPORT_TEXT })]);
+  // An optional donation, said plainly: it gives the cosmetic Supporter badge and nothing else.
+  const supportLink = h('a.sh-side__support', { target: '_blank', rel: 'noopener noreferrer', title: supportLine(), 'aria-label': supportLine() }, [
+    icon('coffee', 'sh-side__supporticon'),
+    h('span.sh-side__supportlabel', { text: `${SUPPORT_LINK}:` }),
+    h('span.sh-side__supportnote', { text: SUPPORT_NOTE }),
+  ]);
 
   // ------------------------------------------------------------ backdrop ---
   // The plate fades in once it has loaded (the dark ground stands in until then) and drifts.
@@ -532,13 +535,6 @@ export function createMenuScreen(ctx, shell) {
     paintChip(profile);
     paintTrack(profile);
     const now = Date.now();
-    // Peek & fire, under the chip (the sign-in line says it for guests who have used theirs up).
-    const line = profile ? accessLine(profile.access, now, leanKeysLabel(ctx.input?.getBindings?.())) : null;
-    setClass(access, 'is-hidden', !line || (line.tone === 'locked' && view.banner === 'signin'));
-    if (line) {
-      setText(access, line.text);
-      access.dataset.tone = line.tone;
-    }
     setClass(side, 'is-empty', !view.strip);
     setClass(strip, 'is-hidden', !view.strip);
     if (view.strip) {

@@ -345,10 +345,8 @@ export function createMockGame(ctx, opts = {}) {
     getProgress: () => null,
     getAccountConfig: () => null,
     getAccountStatus: () => ({ status: game.profile ? game.profile.kind : 'offline', error: '' }),
-    getAdState: () => ({ phase: 'idle', endsAt: 0, error: '' }),
     // local player
     getLocalState: () => cur,
-    canLean: () => true,
     getLocalView: () => view,
     getSpread: () => (cur.alive ? currentSpread(cur) : 0),
     getScopeOverlay: () => (cur.alive && !free ? scopeOverlayAmount(WEAPONS[view.weaponId], view.adsProgress) : 0),

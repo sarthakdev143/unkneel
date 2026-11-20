@@ -117,8 +117,8 @@ npm run build
 NODE_ENV=production PORT=3000 npm start
 ```
 
-`NODE_ENV=production` is the safe setting for any server others can reach: test sign-in and
-simulated ads stay off whatever else is set (see [Accounts and sign-in](#accounts-and-sign-in-google)).
+`NODE_ENV=production` is the safe setting for any server others can reach: test sign-in stays
+off whatever else is set (see [Accounts and sign-in](#accounts-and-sign-in-google)).
 Never set `DEV_LOGIN=1` on such a server.
 
 Open the port (`sudo ufw allow 3000/tcp`) and share `http://<server-ip>:3000`. The same port
@@ -292,12 +292,9 @@ Set through environment variables:
 | `GOOGLE_CLIENT_ID` | not set | The Google OAuth client id for "Sign in with Google". Not set: the button says sign-in is not set up. |
 | `SESSION_SECRET` | generated | Signs guest and session tokens; at least 32 characters. Not set: a random one is written to `DATA_DIR/session-secret` (with a warning in production). |
 | `BMC_WEBHOOK_SECRET` | not set | The Buy Me a Coffee webhook secret. Not set: the webhook answers 503. |
-| `BMC_PAGE_URL` | not set | Your Buy Me a Coffee page, for the "Support the game" card. |
-| `REFERRAL_BLOCK` | `3` | Friends who must qualify for each +30 days of peek & fire. |
-| `ADS_PER_UNLOCK` | `5` | Rewarded ads per +30 days of peek & fire. |
-| `DEV_LOGIN` | off | `1`: `?devlogin=<name>` test accounts and simulated rewarded ads, for local testing. Ignored with `NODE_ENV=production`. Never on a server others can reach. |
-| `AD_PROVIDER` | `dev` with `DEV_LOGIN=1`, else none | `dev` simulates a rewarded ad (3 s), only with `DEV_LOGIN=1`. No ad network is wired yet. |
-| `NODE_ENV` | not set | `production` keeps test sign-in and simulated ads off even with `DEV_LOGIN=1`, and acknowledges BMC test events without granting. |
+| `BMC_PAGE_URL` | not set | Your Buy Me a Coffee page, for the optional "Support the game" link. |
+| `DEV_LOGIN` | off | `1`: `?devlogin=<name>` test accounts, for local testing. Ignored with `NODE_ENV=production`. Never on a server others can reach. |
+| `NODE_ENV` | not set | `production` keeps test sign-in off even with `DEV_LOGIN=1`, and acknowledges BMC test events without giving the badge. |
 
 All of them can live in a `.env` file in the folder you start the server from (`.env.example`
 lists them); variables already set in the environment win.
@@ -322,9 +319,11 @@ match for everyone in it.
 
 ### Accounts and sign-in (Google)
 
-Everyone can play as a guest: the browser keeps a signed guest token and the server keeps that
-guest's XP and stats. Signing in with Google keeps them for good (the guest's progress moves into
-the account once), unlocks camos, cards and titles, and gives 30 days of peek & fire.
+Everyone can play as a guest, and every bit of gameplay is free for guests and accounts alike:
+peek & fire and every other mechanic, from the first match on. The browser keeps a signed guest
+token and the server keeps that guest's XP and stats. Signing in with Google keeps your progress on
+any device (the guest's progress moves into the account once) and lets you equip the camos, cards
+and titles you unlock.
 
 1. In the Google Cloud console, create an OAuth client of type **Web application**.
 2. Under **Authorised JavaScript origins** add your site's `https://` address, and
@@ -342,29 +341,28 @@ the block above). Set `TRUST_PROXY` too, so the session cookie also gets `Secure
 `X-Forwarded-Proto`.
 
 For local testing without Google, start the server with `DEV_LOGIN=1` and open the game with
-`?devlogin=<name>`: it signs in as a local test account `dev:<name>`, and rewarded ads are
-simulated. Both are off unless `DEV_LOGIN=1` is set, and always off with `NODE_ENV=production`
-(the Docker image sets it): a test account starts with fresh peek & fire days, so never turn this
-on for a server others can reach.
+`?devlogin=<name>`: it signs in as a local test account `dev:<name>`. It is off unless
+`DEV_LOGIN=1` is set, and always off with `NODE_ENV=production` (the Docker image sets it): anyone
+could sign in as any test account, so never turn this on for a server others can reach.
 
 If the database cannot be opened (a read-only folder, a Node without `node:sqlite`), the server
-still runs: everyone plays as a guest, nothing is saved, peek & fire is open to all, and the log
-says why once.
+still runs: everyone plays as a guest, nothing is saved, and the log says why once.
 
-### Support and ads
+### Support
+
+Support is an optional donation. The menu footer and the profile say so plainly: "Support the
+game: optional, gives a cosmetic Supporter badge. Everything in UNKNEEL is free." The link is hidden
+while `BMC_PAGE_URL` is not set.
 
 - **Buy Me a Coffee.** In your BMC dashboard, add a webhook to
   `https://<your host>/api/webhooks/bmc` and set its secret as `BMC_WEBHOOK_SECRET`; set
-  `BMC_PAGE_URL` to your page. A supporter whose email matches a Google account gets 30 days of
-  peek & fire and the Supporter badge; an email without an account yet is granted when it first
+  `BMC_PAGE_URL` to your page. A supporter whose email matches a Google account gets the cosmetic
+  Supporter badge and nothing else; an email without an account yet gets it when it first
   signs in. BMC does not document its signature header or every payload field: press
   **Send test** in the dashboard and read the server log line, which names the headers and fields
   it received (never the email).
-- **Rewarded ads.** No ad network is connected yet. Until one is, the "watch ads" unlock shows as
-  coming soon; `DEV_LOGIN=1` simulates ads for local testing.
-- **Referrals.** Every account has an invite link `/r/<code>`. A friend who signs up through it
-  gets 37 days instead of 30, and every `REFERRAL_BLOCK` friends who play 3 matches with the
-  inviter (both signed in) add 30 days for the inviter.
+- **Invite links.** Every account has an invite link `/r/<code>` (a guest shares the game's own
+  address). It records who invited a new account and earns nothing.
 
 ### Data and backups
 

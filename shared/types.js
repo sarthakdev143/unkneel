@@ -1243,7 +1243,7 @@
  * @property {number} denies     Kill Confirmed tags denied for a teammate
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
- * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day, challenges or lean count, except in its first 3 counted matches (A4); never counts for referrals
+ * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day or challenges, except in its first 3 counted matches (A4)
  */
 /**
  * One line of the post-match XP breakdown.
@@ -1278,22 +1278,10 @@
  * @property {string} favWeapon  the cause with the most kills, '' = none
  */
 /**
- * Peek & fire access and the ways to extend it.
- * @typedef {Object} AccessView
- * @property {boolean} lean
- * @property {number} until            ms epoch the account's access ends, 0 for guests
- * @property {number} guestMatchesLeft lean matches a guest has left, -1 for accounts
- * @property {{available: boolean, watched: number, needed: number}} ads
- * @property {'soon'} battlePass
- */
-/**
+ * An account's invite link (it earns nothing: every bit of the game is free).
  * @typedef {Object} ReferralView
  * @property {string} code
  * @property {string} path       `/r/<code>`
- * @property {number} qualified  friends who qualified
- * @property {number} block      friends per +30 days (REFERRAL_BLOCK)
- * @property {number} toNext     qualified friends still needed for the next +30 days
- * @property {Array<{name: string, matches: number}>} pending  friends not qualified yet, with their shared matches
  */
 /**
  * Everything the client shows about the player outside a match.
@@ -1312,9 +1300,8 @@
  * @property {ChallengeView[]} challenges
  * @property {{days: number, bonusXp: number}} streak  bonusXp = what the next first-of-day match adds
  * @property {CareerStats} stats
- * @property {AccessView} access
  * @property {ReferralView|null} referral
- * @property {boolean} supporter
+ * @property {boolean} supporter donated to the game: the cosmetic Supporter badge, nothing else
  * @property {boolean} degraded  the server has no working store: nothing is saved
  */
 /**
@@ -1348,10 +1335,7 @@
  * @typedef {Object} AccountConfig
  * @property {string} google        the Google client id, '' = sign-in not set up
  * @property {boolean} dev          ?devlogin=<name> works (DEV_LOGIN=1, never in production)
- * @property {string} support       the Buy Me a Coffee page, '' = not set up
- * @property {boolean} ads          a rewarded-ad provider is configured
- * @property {number} adsNeeded     ads per unlock
- * @property {number} referralBlock friends per +30 days
+ * @property {string} support       the Buy Me a Coffee page (an optional donation), '' = not set up
  */
 
 export {};

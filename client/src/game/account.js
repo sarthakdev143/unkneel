@@ -1,7 +1,7 @@
 // The account mirror (CONTRACT 9.3, 8.2, 8.6): the server's `profile`,
 // `progress` and `challenge` messages -> getters and bus events, and the
 // account intents -> socket messages or same-origin POSTs (sign-in, dev login,
-// sign-out, rewarded ads). Nothing here is held back while the app is loading:
+// sign-out). Nothing here is held back while the app is loading:
 // a profile or a challenge tick is not match flow.
 
 import { EV } from '../../../shared/events.js';
@@ -19,8 +19,6 @@ const SIGN_IN_TEXT = {
 const NOT_SET_UP = 'Sign-in is not set up on this server.';
 /** The server merges at most a few guests into one account (mergeCapped): signed in all the same. */
 export const MERGE_CAPPED_TEXT = "Signed in. This browser's guest progress stays separate: an account can take in only a few guests.";
-/** An early ad claim (409) waits this long, then tries once more. */
-const AD_RETRY_MS = 1500;
 
 /**
  * @param {number} status @param {any} body
@@ -35,7 +33,7 @@ export function signInMessage(status, body) {
   return SIGN_IN_FAILED;
 }
 
-/** A sign-in or ad call the server never answers gives up after this long (M6). */
+/** A sign-in call the server never answers gives up after this long (M6). */
 export const REQUEST_TIMEOUT_MS = 15000;
 
 const realTimers = {
@@ -48,7 +46,6 @@ const realTimers = {
  * @param {object} [opts] injection points for tests
  * @param {typeof fetch} [opts.fetch]
  * @param {() => void} [opts.reload] after sign-out
- * @param {() => number} [opts.now] wall ms (ad timing)
  * @param {{setTimeout: Function, clearTimeout: Function}} [opts.timers]
  */
 export function createAccount(g, opts = {}) {
@@ -56,7 +53,6 @@ export function createAccount(g, opts = {}) {
   const bus = g.events;
   const fetchFn = opts.fetch || (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
   const reload = opts.reload || (() => globalThis.location?.reload());
-  const now = opts.now || (() => Date.now());
   const timers = opts.timers || realTimers;
   const offs = [];
 
@@ -67,8 +63,6 @@ export function createAccount(g, opts = {}) {
   /** @type {import('../../../shared/types.js').AccountConfig|null} */
   let config = null;
   const status = { status: 'offline', error: '' };
-  const ad = { phase: 'idle', endsAt: 0, error: '' };
-  let adTimer = null;
   let devTried = false;
 
   // --------------------------------------------------------------- state ---
@@ -84,13 +78,6 @@ export function createAccount(g, opts = {}) {
     profile = next;
     bus.emit(EV.PROFILE, { profile });
     if (status.status !== 'signing-in') setStatus(restingStatus());
-  }
-
-  function setAd(phase, endsAt = 0, error = '') {
-    ad.phase = phase;
-    ad.endsAt = endsAt;
-    ad.error = error;
-    bus.emit(EV.AD_STATE, { phase, endsAt, error });
   }
 
   // ---------------------------------------------------------------- http ---
@@ -139,43 +126,6 @@ export function createAccount(g, opts = {}) {
     bus.emit(EV.NET_ERROR, { code: 'SIGN_IN', message });
   }
 
-  // ----------------------------------------------------------------- ads ---
-  async function claimAd(sessionId, retried) {
-    setAd('claiming');
-    const res = await post('/api/ads/complete', { sessionId });
-    if (res.status === 200) {
-      setAd('idle');
-      if (res.body && res.body.profile) setProfile(res.body.profile);
-      return;
-    }
-    if (res.status === 409 && !retried) {
-      adTimer = timers.setTimeout(() => {
-        adTimer = null;
-        claimAd(sessionId, true);
-      }, AD_RETRY_MS);
-      return;
-    }
-    setAd('idle', 0, res.status === 401 ? 'Sign in first.' : 'That ad did not count. Try again.');
-  }
-
-  async function watchAd() {
-    if (ad.phase !== 'idle') return;
-    setAd('starting');
-    const res = await post('/api/ads/start', {});
-    if (res.status === 200 && res.body && typeof res.body.sessionId === 'string') {
-      const minMs = Math.max(0, Number(res.body.minMs) || 0);
-      const sessionId = res.body.sessionId;
-      setAd('watching', now() + minMs);
-      adTimer = timers.setTimeout(() => {
-        adTimer = null;
-        claimAd(sessionId, false);
-      }, minMs);
-      return;
-    }
-    const error = res.status === 401 ? 'Sign in first.' : res.status === 404 ? 'Ad unlocks are coming soon.' : 'Ads could not start. Try again.';
-    setAd('idle', 0, error);
-  }
-
   // ------------------------------------------------------------- wiring ---
   const send = (type, fields) => (g.offline ? false : !!ctx.net?.send(encode(type, fields)));
 
@@ -202,9 +152,6 @@ export function createAccount(g, opts = {}) {
     on(EV.UI_SIGN_OUT, async () => {
       await post('/api/auth/logout', {});
       reload();
-    });
-    on(EV.UI_WATCH_AD, () => {
-      watchAd();
     });
     on(EV.UI_EQUIP, (p) => send(C2S.EQUIP, { kind: p.kind, id: p.id }));
     on(EV.UI_SAVE_LOADOUT, (p) => send(C2S.SAVE_LOADOUT, { slot: p.slot, loadout: p.loadout }));
@@ -242,14 +189,11 @@ export function createAccount(g, opts = {}) {
     dispose() {
       for (const off of offs) off();
       offs.length = 0;
-      if (adTimer !== null) timers.clearTimeout(adTimer);
-      adTimer = null;
     },
     getProfile: () => profile,
     /** Only the progress of the result on screen: a late one for an older match never shows. */
     getProgress: () => (progress && g.result && progress.matchId === g.result.matchId ? progress : null),
     getAccountConfig: () => config,
     getAccountStatus: () => status,
-    getAdState: () => ad,
   };
 }

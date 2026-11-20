@@ -8,11 +8,11 @@ import { h, icon, setText, setClass } from './dom.js';
 import { dialog } from './frame.js';
 import { mountGoogleButton } from './googleButton.js';
 
+/** What signing in gives: your progress kept, nothing more to play (every bit of the game is free). */
 const BENEFITS = [
   ['user', 'Keep your level, XP and stats on any device'],
-  ['lock', 'Peek & fire for 30 days'],
+  ['star', 'Equip the camos, cards and titles you unlock'],
   ['check', 'Daily and weekly challenges count'],
-  ['share', 'Your own invite link'],
 ];
 
 export function createSigninPanel(ctx, shell) {

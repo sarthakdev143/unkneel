@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 9, '9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
+  assert.equal(PROTOCOL_VERSION, 10, '10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');

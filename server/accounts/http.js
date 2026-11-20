@@ -1,8 +1,8 @@
-// The HTTP side of accounts (CONTRACT 6.7): sign-in, sign-out, referral
-// links, and (later) the support webhook and rewarded ads. Runs in front of
-// the static handler; returns true when it answered the request.
+// The HTTP side of accounts (CONTRACT 6.7): sign-in, sign-out, invite links
+// and the support webhook. Runs in front of the static handler; returns true
+// when it answered the request.
 //
-// Every POST under /api/auth/ and /api/ads/ must come from a page of this
+// Every POST under /api/auth/ must come from a page of this
 // site (an Origin header whose host is ours), carry JSON of at most 16 KiB,
 // and stay under 30 requests a minute per address.
 
@@ -22,7 +22,7 @@ function decodeSegment(s) {
   }
 }
 
-/** JSON bodies of the auth and ad routes. */
+/** JSON bodies of the auth routes. */
 export const BODY_MAX = 16 * 1024;
 /** The raw body of a webhook delivery. */
 export const WEBHOOK_BODY_MAX = 64 * 1024;
@@ -220,33 +220,9 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
     return sendJson(res, out.status, out.body);
   }
 
-  async function adStart(req, res) {
-    const g = await guarded(req, res);
-    if (!g.ok) return true;
-    if (!accounts.config().ads) return sendJson(res, 404, { error: 'not found' });
-    const id = accounts.sessionFromCookie(req.headers.cookie);
-    if (!id) return sendJson(res, 401, { error: 'signin' });
-    const session = accounts.adStart(id);
-    return session ? sendJson(res, 200, session) : sendJson(res, 404, { error: 'not found' });
-  }
-
-  async function adComplete(req, res) {
-    const g = await guarded(req, res);
-    if (!g.ok) return true;
-    if (!accounts.config().ads) return sendJson(res, 404, { error: 'not found' });
-    const id = accounts.sessionFromCookie(req.headers.cookie);
-    if (!id) return sendJson(res, 401, { error: 'signin' });
-    const { sessionId, proof } = g.body;
-    if (typeof sessionId !== 'string' || sessionId.length > 128) return sendJson(res, 400, { error: 'fields' });
-    const result = accounts.adComplete(id, sessionId, proof);
-    if (result === 'early') return sendJson(res, 409, { error: 'early' });
-    if (result !== 'ok') return sendJson(res, 404, { error: 'unknown' });
-    return sendJson(res, 200, { profile: accounts.profileView({ kind: 'account', profileId: id, guestId: '' }) });
-  }
-
   const POST_ROUTES = {
     '/api/auth/google': google, '/api/auth/dev': dev, '/api/auth/logout': logout,
-    '/api/webhooks/bmc': bmcWebhook, '/api/ads/start': adStart, '/api/ads/complete': adComplete,
+    '/api/webhooks/bmc': bmcWebhook,
   };
 
   return async function route(req, res) {
