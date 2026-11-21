@@ -119,7 +119,15 @@ const ORIGIN = ${JSON.stringify(origin)};
 ${edge ? edgeSource() : ''}export default {
   async fetch(request${edge ? ', env' : ''}) {
     const url = new URL(request.url);
-${edge ? '    const file = await edgeFile(request, env, url);\n    if (file) return file;\n' : ''}    const target = new URL(url.pathname + url.search, ORIGIN);
+    // The tunnel and nothing else. A path is never resolved against ORIGIN: "//host/x" would be a
+    // protocol-relative reference to another host (and "/\\host" parses the same). Such paths are
+    // refused; any other path and query are set on a copy of ORIGIN, which keeps its host.
+    const refuse = () => new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+    if (url.pathname.startsWith('//') || url.pathname.includes('\\\\')) return refuse();
+${edge ? '    const file = await edgeFile(request, env, url);\n    if (file) return file;\n' : ''}    const target = new URL(ORIGIN);
+    target.pathname = url.pathname;
+    target.search = url.search;
+    if (target.origin !== ORIGIN) return refuse();
     const headers = new Headers(request.headers);
     headers.set('X-Forwarded-Host', url.host);
     headers.set('X-Forwarded-Proto', 'https');
