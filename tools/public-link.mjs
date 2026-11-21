@@ -251,7 +251,10 @@ export async function deployPages(creds, project, origin, { distDir = null, reus
     manifest = null;
     result = await deploy(null);
   }
-  return { url: `https://${info?.subdomain || `${project}.pages.dev`}`, deployment: result?.url || null, aliases: result?.aliases || [], ...held, manifest };
+  const host = info?.subdomain || `${project}.pages.dev`;
+  // A preview's own address (Pages lower-cases the branch for it); main is production's.
+  const url = branch === 'main' ? `https://${host}` : `https://${branch.toLowerCase()}.${host}`;
+  return { url, deployment: result?.url || null, aliases: result?.aliases || [], ...held, manifest };
 }
 
 /**

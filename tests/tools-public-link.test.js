@@ -254,6 +254,7 @@ test('deployPages uploads the build and deploys it with the edge Worker', async 
     assert.equal(form.get('branch'), 'cdn-preview');
     assert.equal(await form.get('_worker.js').text(), workerSource(ORIGIN, { edge: true }));
     assert.deepEqual(out.aliases, ['https://cdn-preview.unkneel.pages.dev']);
+    assert.equal(out.url, 'https://cdn-preview.unkneel.pages.dev', 'a preview names its own address, not production');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
