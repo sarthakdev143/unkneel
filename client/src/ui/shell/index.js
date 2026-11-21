@@ -12,7 +12,7 @@ import { createSounds } from './sounds.js';
 import { createKeys } from './keys.js';
 import { createToasts } from './toasts.js';
 import { createNoticeGate } from './notices.js';
-import { uiScale, ownTeamKey, createSlotModel, panelGround, panelBackdrop, closeScope, closesOnSpawn } from './model.js';
+import { uiScale, ownTeamKey, createSlotModel, panelGround, panelBackdrop, closeScope, closesOnSpawn, closesOnLive } from './model.js';
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
 import { createLoadingScreen } from './screenLoading.js';
@@ -344,6 +344,8 @@ export function createShell() {
         // Panels belong to the screen they were opened over; only a running match keeps them.
         const stays = (p.state === 'preround' || p.state === 'live') && (p.prev === 'preround' || p.prev === 'live');
         if (stack.length > 0 && !stays) closeAll();
+        // The board taken into the pre-round closes when the round goes live (CONTRACT 9.12).
+        if (closesOnLive(p.prev, p.state, stack)) closeAll();
         if (!stays) deathSeen = false;
         // The room as it stands now, not only as the last ROOM_STATE said (a screen can come up
         // on a room this shell never heard announced).

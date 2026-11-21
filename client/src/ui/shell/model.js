@@ -754,6 +754,17 @@ export function closesOnSpawn(stack, at) {
   return at.inMatch && at.afterDeath && stack.includes('loadout');
 }
 
+/**
+ * The pre-round turning live with the loadout board up (opened by L for the pre-round) closes every
+ * panel: the pick already went in (a pre-round change re-equips in place, and that body plays on), and
+ * a player must never be alive, frozen and blind behind the board. The close has no gesture, so the
+ * pointer is not taken back: the HUD's "Click to resume" is up, and that click only takes it back.
+ * @param {string} prev @param {string} state @param {string[]} stack
+ */
+export function closesOnLive(prev, state, stack) {
+  return prev === 'preround' && state === 'live' && stack.includes('loadout');
+}
+
 export function createSlotModel() {
   let index = 0;
   /** Has this page's profile had its slot picked, and as which kind? (A guest who signs in is synced again, as the account; a rename is not.) */

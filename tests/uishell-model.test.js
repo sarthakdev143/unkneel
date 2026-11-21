@@ -698,3 +698,13 @@ test('held respawn (CONTRACT 9.12): the board closed while dead closes every pan
   assert.equal(closesOnSpawn(['pause'], { inMatch: true, afterDeath: true }), false, 'the Pause alone is the player\u2019s own');
   assert.equal(closesOnSpawn(['loadout'], { inMatch: false, afterDeath: true }), false);
 });
+
+test('the board opened in the pre-round (L) closes when the round goes live: a player is never alive, frozen and blind behind it', async () => {
+  const { closesOnLive } = await import('../client/src/ui/shell/model.js');
+  assert.equal(closesOnLive('preround', 'live', ['loadout']), true);
+  assert.equal(closesOnLive('preround', 'live', ['pause', 'loadout']), true, 'the Pause it came from closes with it');
+  assert.equal(closesOnLive('preround', 'live', ['pause']), false, 'the Pause alone is the player’s own');
+  assert.equal(closesOnLive('live', 'live', ['loadout']), false);
+  assert.equal(closesOnLive('lobby', 'preround', ['loadout']), false);
+  assert.equal(closesOnLive('preround', 'postmatch', ['loadout']), false, 'leaving the match closes every panel anyway');
+});

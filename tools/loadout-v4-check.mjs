@@ -2,7 +2,8 @@
 //   npx vite build && PORT=3171 node server/index.js                 (never port 3000: the live game)
 //   PORT=3171 VITE_PORT=3172 npx vite --port 3172                    (for the viewer's account scene)
 //   node tools/loadout-v4-check.mjs http://localhost:3171 http://127.0.0.1:3172 [--shots <dir>]
-//     [--headed] [--video <dir>] [--death] [--paths-only] [--death-only] [--hold-only] [--chrome <chrome.exe>]
+//     [--headed] [--video <dir>] [--death] [--paths-only] [--death-only] [--hold-only] [--preround]
+//     [--preround-only] [--chrome <chrome.exe>]
 // Every run is a fresh guest (a new browser context), at level 1, on a server without sign-in: what
 // the live game shows today.
 // - THE FOUR PATHS, MOUSE ONLY (real pointer clicks, nothing forced, so a veil or a canvas over a
@@ -13,6 +14,9 @@
 //   must end alive with it and the board closed; then the held respawn: a late pick, ‹ BACK, the cap,
 //   a death left alone). --video records each path as an MP4 (Chrome's screencast, encoded by the system ffmpeg; best with --headed: a visible
 //   Chrome).
+// - With --preround: L in a real pre-round (a room from Home, no autoplay), a pick, the round goes live:
+//   the board closes by itself, "Click to resume" is up, one click takes the pointer back (no shot),
+//   then the player moves and shoots.
 // - MOUSE ONLY on the board: the Sidearm changes; a locked Finish is tried and says its level; a shut
 //   tab says when it opens; ‹ HOME; the kit is on Home and survives a reload.
 // - KEYS: arrows from Home to LOADOUT, arrows across the board, Enter equips, 1 / 2 / 3, Esc.
@@ -216,13 +220,13 @@ async function toLongbow(page, door, name, quick = false) {
   await sleep(quick ? 300 : headed ? 1400 : 200);
   return { note };
 }
-if (!flag('death-only')) {
+if (!flag('death-only') && !flag('preround-only')) {
   const { page, errors, close } = await home([1366, 768], false, 'path-1-home');
   await toLongbow(page, '.sh-mi[data-id="loadout"]', 'from Home');
   check('Path from Home: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await close();
 }
-if (!flag('death-only')) {
+if (!flag('death-only') && !flag('preround-only')) {
   const { page, errors, close } = await home([1366, 768], false, 'path-2-lobby');
   // Setting up (not counted): Home's PRIVATE ROOM makes a room; the player stands in its lobby.
   await clickAt(page, '.sh-mi[data-id="private"]');
@@ -236,7 +240,7 @@ if (!flag('death-only')) {
   check('Path from the lobby: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await close();
 }
-if (!flag('death-only')) {
+if (!flag('death-only') && !flag('preround-only')) {
   const { page, errors, close } = await fresh([1366, 768], false, 'path-3-pause');
   await page.goto(`${base}/?offline=1&map=testrange&mute=1&quality=low`);
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 });
@@ -574,7 +578,79 @@ if (flag('death')) {
   check('Death card: a death left alone with the mouse captured respawns at the normal time and costs no input (still captured, in play)', idle === 'ok', idle || 'no captured death to try');
   await close();
 }
-if (flag('paths-only') || flag('death-only')) {
+if (flag('preround')) {
+  // [L] in the pre-round, then the round goes live (CONTRACT 9.12): the board closes by itself (the pick
+  // already went in), "Click to resume" is up, and that one click takes the pointer back without a shot;
+  // then the player moves and shoots. A real room from Home (no autoplay: a mouse player's lock).
+  const { page, errors, close } = await home([1366, 768], false, '');
+  await clickAt(page, '.sh-mi[data-id="private"]');
+  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'lobby', null, { timeout: 30000 });
+  await sleep(800);
+  await clickAt(page, '.sh-lobby__start');
+  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'preround', null, { timeout: 120000, polling: 100 });
+  await page.evaluate(() => {
+    const ev = window.__bl.ctx.events;
+    window.__pr = { fires: 0, liveAt: 0, closedAt: 0 };
+    ev.on('local:fire', () => window.__pr.fires++);
+    ev.on('app:state', (p) => {
+      if (p.state === 'live') window.__pr.liveAt = performance.now();
+    });
+    ev.on('ui:panelchanged', (p) => {
+      if (p.panel == null) window.__pr.closedAt = performance.now();
+    });
+  });
+  const centre = [683, 430];
+  const look = () =>
+    page.evaluate(() => {
+      const s = window.__bl.ctx.game.getLocalState?.();
+      return {
+        state: window.__bl.ctx.app.getState(), panel: window.__bl.ctx.shell.getPanel(), mode: window.__bl.ctx.input.getMode(), locked: !!document.pointerLockElement,
+        prompt: !!document.querySelector('.hud-resume.is-on'), primary: s ? s.weapons[0] : '', x: s ? s.x : 0, z: s ? s.z : 0, fires: window.__pr.fires,
+        closedAfterLive: window.__pr.closedAt && window.__pr.liveAt ? (window.__pr.closedAt - window.__pr.liveAt) / 1000 : null,
+      };
+    });
+  // A player's click to play, then L (the key acts once the pointer is the game's).
+  await page.bringToFront();
+  await page.mouse.click(...centre);
+  await sleep(400);
+  const pre = await look();
+  const atPress = await page.evaluate(() => ({ state: window.__bl.ctx.app.getState(), phase: window.__bl.ctx.game.getPhase(), endsIn: window.__bl.ctx.game.getMatch?.()?.phaseEndsAt - window.__bl.ctx.game.getServerTime(), mode: window.__bl.ctx.input.getMode() }));
+  console.log(`pre-round: at the L press ${JSON.stringify(atPress)}`);
+  await page.keyboard.press('KeyL');
+  const opened = await page.waitForFunction(() => window.__bl.ctx.shell.getPanel() === 'loadout', null, { timeout: 3000, polling: 100 }).then(() => true, () => false);
+  let pickedIn = '';
+  if (opened) {
+    await clickAt(page, '.sh-card[data-id="longbow"]');
+    pickedIn = (await look()).state;
+  }
+  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'live', null, { timeout: 15000, polling: 100 }).catch(() => {});
+  await page.waitForFunction(() => window.__bl.ctx.shell.getPanel() == null, null, { timeout: 3000, polling: 100 }).catch(() => {});
+  await sleep(300);
+  const live = await look();
+  // One click into the game: the pointer back, not a shot.
+  await page.bringToFront();
+  await page.mouse.click(...centre);
+  await sleep(500);
+  const back = await look();
+  // The player moves (W) and shoots (a click).
+  await page.keyboard.down('KeyW');
+  await sleep(800);
+  await page.keyboard.up('KeyW');
+  const moved = await look();
+  await page.mouse.click(...centre);
+  await sleep(400);
+  const shot = await look();
+  const dist = Math.hypot(moved.x - back.x, moved.z - back.z);
+  console.log(`pre-round: ${JSON.stringify({ pre: { locked: pre.locked, mode: pre.mode }, opened, pickedIn, live, back, dist: Number(dist.toFixed(2)), shots: shot.fires - moved.fires })}`);
+  check('Pre-round: L opens the board and a pick goes in before the round', pre.locked && opened && pickedIn === 'preround', `${pre.locked ? 'locked' : 'NOT locked'} by the click to play; L pressed in ${atPress.state} (${(atPress.endsIn / 1000).toFixed(1)} s left); board ${opened ? 'opened' : 'NOT opened'}; picked in ${pickedIn || 'nothing'}`);
+  check('Pre-round to live: the board closes by itself and the pick plays (no player alive behind it)', live.state === 'live' && live.panel == null && live.primary === 'longbow' && live.closedAfterLive !== null && Math.abs(live.closedAfterLive) < 0.5, `${live.state}, panel ${live.panel}, primary ${live.primary}, closed ${live.closedAfterLive} s after live`);
+  check('Pre-round to live: "Click to resume" is up for the mouse player (the pointer is free)', live.mode === 'ui' && !live.locked && live.prompt, `mode ${live.mode}, ${live.locked ? 'locked' : 'free'}, prompt ${live.prompt}`);
+  check('Pre-round to live: one click takes the pointer back and is not a shot', back.locked && back.mode === 'game' && back.fires === live.fires && !back.prompt, `${back.locked ? 'locked' : 'NOT locked'}, mode ${back.mode}, ${back.fires - live.fires} shots`);
+  check('Pre-round to live: the player then moves and shoots', dist > 0.5 && shot.fires > moved.fires, `moved ${dist.toFixed(2)} m, ${shot.fires - moved.fires} shots`);
+  check('Pre-round: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await close();
+}
+if (flag('paths-only') || flag('death-only') || flag('preround-only')) {
   console.log(results.join('\n'));
   console.log(`\nCLICKS\n${counts.join('\n')}`);
   await browser.close();

@@ -452,4 +452,5 @@ test('arsenal while dead (the respawn held): a card goes out, then the board clo
   const shell = readFileSync(new URL('../client/src/ui/shell/index.js', import.meta.url), 'utf8');
   assert.match(shell, /closesOnSpawn\(/, 'the shell closes the board at a real respawn');
   assert.match(shell, /closeScope\(/, 'and closes every panel when the board closes while dead');
+  assert.match(shell, /closesOnLive\(p\.prev, p\.state, stack\)\) closeAll\(\)/, 'and closes it when the pre-round goes live (no gesture: the next click only takes the mouse back)');
 });
