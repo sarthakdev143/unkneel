@@ -86,7 +86,9 @@ test('the end of a match shows the Debrief over any panel: Pause > LOADOUT, Paus
   }
 });
 
-test('Profile cannot open over a running match; the scoreboard is the HUD\'s (it hides with the HUD at the end)', opts, () => {
+// The scoreboard is the HUD's (Tab): at the end it goes with the hidden HUD; tools/polish-1-check.mjs
+// holds Tab through a real match end.
+test('Profile cannot open over a running match', opts, () => {
   withShell(({ shell }) => {
     shell.openPanel('profile');
     assert.equal(shell.getPanel(), null);
