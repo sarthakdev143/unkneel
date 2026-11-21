@@ -388,21 +388,6 @@
   flex-direction: column;
   margin-top: calc(24 * var(--u));
 }
-/* While a public room counts PLAY AGAIN down, a hairline under it runs out. */
-.sh-post__againfill {
-  position: absolute;
-  left: calc(18 * var(--u));
-  right: 0;
-  bottom: calc(4 * var(--u));
-  height: 1px;
-  background: var(--sh-v-ink-3);
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-  pointer-events: none;
-}
-.sh-vi.sh-post__again.is-ready .sh-vi__label {
-  color: var(--sh-v-ink);
-}
 
 /* -------------------------------------------------------- the corner -- */
 .sh-post__corner {
@@ -651,22 +636,6 @@
 }
 
 /* ------------------------------------------------------- the corners -- */
-.sh-post__return {
-  position: absolute;
-  right: var(--sh-v-edge);
-  top: calc(52 * var(--u));
-  display: flex;
-  align-items: baseline;
-  gap: calc(10 * var(--u));
-  transition: opacity var(--bl-dur-base) var(--bl-ease);
-}
-.sh-post__return > b {
-  font-weight: var(--bl-weight-label);
-  color: var(--sh-v-ink);
-}
-.sh-post__return.is-quiet {
-  opacity: 0.5;
-}
 .sh-post__hints {
   position: absolute;
   left: var(--sh-v-edge);
@@ -812,7 +781,6 @@
 .sh-post__quiet,
 .sh-post__menu,
 .sh-post__corner,
-.sh-post__return,
 .sh-post__hints {
   transition: opacity var(--bl-dur-slow) var(--bl-ease), visibility 0s linear 0s;
 }
@@ -821,7 +789,6 @@
 .sh-post[data-phase='slam'] .sh-post__quiet,
 .sh-post[data-phase='slam'] .sh-post__menu,
 .sh-post[data-phase='slam'] .sh-post__corner,
-.sh-post[data-phase='slam'] .sh-post__return,
 .sh-post[data-phase='slam'] .sh-post__hints {
   opacity: 0;
   visibility: hidden;
@@ -852,9 +819,6 @@
   .sh-post__col {
     top: calc(96 * var(--u));
   }
-  .sh-post__return {
-    top: calc(32 * var(--u));
-  }
   .sh-post__board {
     top: calc(140 * var(--u));
   }
@@ -869,8 +833,8 @@
 }
 
 /* ---------------------------------------------------------- narrow windows -- */
-/* Below 1000 px wide: one scrolling column. Lobby in, the result and its block, the menu, the
-   rewards, then the scoreboard when it is opened; the picture stays put behind it. */
+/* Below 1000 px wide: one scrolling column. The result and its block, the menu, the rewards, then
+   the scoreboard when it is opened; the picture stays put behind it. */
 @media (max-width: 999px) {
   .sh-post {
     --sh-v-edge: calc(40 * var(--u));
@@ -891,7 +855,6 @@
   .sh-post__col,
   .sh-post__corner,
   .sh-post__board,
-  .sh-post__return,
   .sh-post__hints {
     position: relative;
     z-index: 1;
@@ -905,10 +868,6 @@
   .sh-post__corner {
     width: auto;
     max-width: calc(440 * var(--u));
-  }
-  .sh-post__return {
-    order: -1;
-    justify-content: flex-end;
   }
   .sh-post.is-board .sh-post__corner {
     display: none;

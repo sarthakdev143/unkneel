@@ -289,13 +289,13 @@ async function postmatch(config) {
   const events = createEventBus();
   const progress = makeProgress({ kind: 'guest', level: 5, frac: 0.9, kills: 30, won: true });
   progress.unlocked = ['t_pointman', 'olive'];
-  const result = { matchId: 7, mode: 'tdm', mapId: 'drydock', reason: 'score', durationMs: 512000, returnAt: 60000, teamScores: [50, 42], mvpId: 1, rows: [{ id: 1, name: 'Vik', team: 1, kills: 27, deaths: 11, assists: 6, headshots: 9, score: 2950, bestStreak: 8 }] };
+  const result = { matchId: 7, mode: 'tdm', mapId: 'drydock', reason: 'score', durationMs: 512000, teamScores: [50, 42], mvpId: 1, rows: [{ id: 1, name: 'Vik', team: 1, kills: 27, deaths: 11, assists: 6, headshots: 9, score: 2950, bestStreak: 8 }] };
   const ctx = {
     events,
     settings: { get: () => 'Vik' },
     params: { uiSeek: 'end' },
     input: { getBindings: () => [] },
-    game: { getResult: () => result, getLocalId: () => 1, getPlayer: () => null, getPlayerName: () => 'Vik', getRoom: () => ({ settings: { isPublic: false }, players: [{ id: 1, ready: false, sittingOut: false }] }), isHost: () => true, getServerTime: () => 0, getProgress: () => progress, getProfile: () => null, getAccountConfig: () => config },
+    game: { getResult: () => result, getLocalId: () => 1, getPlayer: () => null, getPlayerName: () => 'Vik', getRoom: () => ({ settings: { isPublic: false }, players: [{ id: 1, ready: false, onSummary: true }] }), isHost: () => true, getServerTime: () => 0, getProgress: () => progress, getProfile: () => null, getAccountConfig: () => config },
     portal: { name: 'test', commercialBreak: () => null },
   };
   const screen = createPostmatchScreen(ctx, { sound() {} });

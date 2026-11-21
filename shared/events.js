@@ -110,6 +110,8 @@ export const EV = Object.freeze({
   UI_SAVE_LOADOUT: 'ui:saveloadout',
   UI_SET_READY: 'ui:setready',
   UI_PLAY_AGAIN: 'ui:playagain',
+  UI_BACK_TO_ROOM: 'ui:backtoroom',
+  UI_CANCEL_QUICK_PLAY: 'ui:cancelquickplay',
 });
 
 /** Every valid bus string (the values of EV). */

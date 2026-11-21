@@ -1,6 +1,6 @@
 // Match flow in process on a synthetic clock: sixty simulated seconds with
 // stub brains, the end conditions (score, time, draw, forfeit), announcements,
-// the idle kick, the return to the lobby, and players leaving mid-match.
+// the idle kick, the private room's lobby after a match, and players leaving mid-match.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
@@ -9,7 +9,7 @@ import { IDLE_KICK_MS, FORFEIT_GRACE_MS, LEAD_ANNOUNCE_GAP_MS } from '../server/
 import { initMaps } from '../shared/maps/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
 import {
-  PHASE, TEAM, ANNOUNCE, BUTTON, ZONE, PREROUND_MS, POSTMATCH_MS, LOAD_WAIT_MS, TICK_MS, SNAPSHOT_EVERY, ERR,
+  PHASE, TEAM, ANNOUNCE, BUTTON, ZONE, PREROUND_MS, LOAD_WAIT_MS, TICK_MS, SNAPSHOT_EVERY, ERR,
 } from '../shared/constants.js';
 import { PLAYER_STATE_FIELDS } from '../shared/playerState.js';
 
@@ -150,14 +150,14 @@ test('TDM ends on the score limit: the deciding kill is in the snapshot before m
   assert.deepEqual(r.rows.map((x) => x.id), [a.id, b.id], 'rows are sorted by score');
   assert.deepEqual({ kills: r.rows[0].kills, headshots: r.rows[0].headshots, bestStreak: r.rows[0].bestStreak, name: r.rows[0].name }, { kills: 1, headshots: 1, bestStreak: 1, name: 'Alpha One' });
   assert.equal(r.rows[1].deaths, 1);
-  assert.equal(r.returnAt, Math.round(h.match.phaseEndsAt));
+  assert.ok(!('returnAt' in r), 'nothing counts down on the summary');
   assert.ok(r.durationMs > 0 && r.durationMs < 1000);
-  // Nothing moves or respawns on the end screen, and snapshots keep coming.
+  // The finished match is not stepped: nothing moves or respawns, and no snapshot follows the last one.
   const snaps = a.snapshots;
   h.run(5);
   assert.equal(b.self.alive, false, 'no respawn after the match');
   assert.equal(a.phase, PHASE.POST);
-  assert.ok(a.snapshots > snaps + 100);
+  assert.equal(a.snapshots, snaps);
 });
 
 test('TDM on the time limit: the higher score wins, level scores are a draw', () => {
@@ -340,7 +340,7 @@ test('an idle human is removed after 180 s of live play; an active one stays', (
   assert.equal(h.match.phase, PHASE.LIVE, 'the match goes on while the forfeit grace runs');
 });
 
-test('after the end screen everyone is back in the lobby with the same room, settings and roster', () => {
+test('a private room is back in its lobby the tick its match ends, with the same room, settings and roster; BACK TO ROOM and the next match work', () => {
   const h = createHarness({ humans: 2, bots: wanderBots(), settings: { botCount: 4, timeLimit: 5, scoreLimit: 75, botDifficulty: 'veteran' } });
   const [a, b] = h.clients;
   const code = h.room.code;
@@ -350,23 +350,22 @@ test('after the end screen everyone is back in the lobby with the same room, set
   h.match.phaseEndsAt = h.match.time + 200;
   h.run(0.5);
   assert.equal(a.result.winnerTeam, TEAM.ALPHA);
-  assert.equal(a.room.phase, 'match');
-  h.run(POSTMATCH_MS / 1000 - 1);
-  assert.equal(h.room.phase, 'match', 'the end screen lasts its full 12 s');
-  h.run(1.5);
-  assert.equal(h.room.phase, 'lobby');
+  assert.equal(h.room.phase, 'lobby', 'no end-screen timer: the lobby is there at once');
   assert.equal(h.room.match, null);
   assert.equal(h.manager.get(code), h.room, 'same room, same code');
   assert.equal(b.room.phase, 'lobby');
   assert.deepEqual(b.room.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 75, timeLimit: 5, botCount: 4, botDifficulty: 'veteran', isPublic: false });
   assert.equal(b.room.players.length, 6);
   assert.ok(b.room.players.every((p) => p.loaded === false));
+  assert.ok(b.room.players.filter((p) => !p.isBot).every((p) => p.onSummary), 'both humans are on their summaries');
   assert.equal(b.room.hostId, a.id);
   const snaps = a.snapshots;
   h.run(1);
   assert.equal(a.snapshots, snaps, 'no snapshots in the lobby');
 
-  // The lobby works again: settings can change and the next match is a fresh one.
+  // Both go back to the room; the lobby works again: settings can change and the next match is a fresh one.
+  a.send(C2S.BACK_TO_ROOM);
+  b.send(C2S.BACK_TO_ROOM);
   a.send(C2S.UPDATE_SETTINGS, { settings: { mode: 'ffa' } });
   b.send(C2S.START_MATCH);
   assert.deepEqual(b.conn.errors.map((e) => e.code), [ERR.NOT_HOST]);

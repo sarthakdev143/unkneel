@@ -418,8 +418,9 @@ test('home v3: PLAY alone at title size, the other doors one quiet list, nothing
   await withScreen(homeFixture(), ({ screen }) => {
     const list = one(screen.el, 'sh-menu__list');
     assert.equal(list.dataset.nav, 'v', 'one Up / Down list');
-    const ids = all(list, 'sh-mi').map((b) => b.dataset.id);
+    const ids = all(list, 'sh-mi').filter((b) => !b.classList.contains('is-hidden')).map((b) => b.dataset.id);
     assert.deepEqual(ids, ['play', 'private', 'join', 'practice', 'loadout', 'settings', 'controls']);
+    assert.ok(item(screen, 'cancel').classList.contains('is-hidden'), 'CANCEL only while a match is being found');
     assert.ok(item(screen, 'play').classList.contains('sh-menu__play'), 'PLAY has its own (title) style');
     for (const id of ['settings', 'controls']) assert.ok(item(screen, id).classList.contains('sh-mi--quiet'), `${id} is a quiet line`);
     assert.equal(textOf(one(screen.el, 'sh-menu__kicker')), 'Quick match · up to 12 players');
@@ -617,7 +618,7 @@ function room(mode = 'tdm') {
     ].map((p) => (mode === 'tdm' || mode === 'killconfirmed' ? p : { ...p, team: TEAM.NONE })),
   };
 }
-function lobbyFixture({ host = true, mode = 'tdm', ending = false, sittingOut = false } = {}) {
+function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [] } = {}) {
   return () => {
     const events = createEventBus();
     const r = room(mode);
@@ -627,7 +628,7 @@ function lobbyFixture({ host = true, mode = 'tdm', ending = false, sittingOut = 
       r.players[1].isHost = true;
     }
     if (ending) r.phase = 'match';
-    if (sittingOut) r.players[0].sittingOut = true;
+    for (const p of r.players) p.onSummary = onSummary.includes(p.id);
     const game = {
       room: r,
       getRoom: () => game.room,
@@ -818,18 +819,14 @@ test('lobby setup: every mode the game has; Gun Game has no score limit row', op
   });
 });
 
-test('lobby: match ending and sitting out stand in place of START; JOIN MATCH on top for a player sitting out', opts, async () => {
+test('lobby: a match this client is not in yet stands in place of START (its matchStart is on the way); no JOIN MATCH, no sitting out', opts, async () => {
   await withScreen(lobbyFixture({ host: false, ending: true }), ({ screen, dom }) => {
     const lines = all(one(screen.el, 'sh-lobby__menu'), 'sh-lobby__item').filter(shown).map((b) => textOf(one(b, 'sh-lobby__label')));
     assert.deepEqual(lines, ['Loadout', 'Settings', 'Controls', 'Leave room']);
-    assert.equal(textOf(one(screen.el, 'sh-lobby__endingtitle')), 'Match ending');
-    assert.equal(name(dom), 'Loadout', 'with nothing to start, the room opens on Loadout, never Leave room');
-  });
-  await withScreen(lobbyFixture({ host: false, ending: true, sittingOut: true }), ({ screen, dom, sent }) => {
-    assert.equal(name(dom), 'Join match');
     assert.equal(textOf(one(screen.el, 'sh-lobby__endingtitle')), 'Match in progress');
-    dom.press('Enter');
-    assert.equal(sent.at(-1)[0], EV.UI_PLAY_AGAIN);
+    assert.equal(textOf(one(screen.el, 'sh-lobby__endingnote')), 'Your room is playing. You join its match in a moment.');
+    assert.equal(all(screen.el, 'sh-lobby__join').length, 0, 'no JOIN MATCH');
+    assert.equal(name(dom), 'Loadout', 'with nothing to start, the room opens on Loadout, never Leave room');
   });
   await withScreen(lobbyFixture(), ({ screen, dom, game, events }) => {
     lobbyItem(screen, 'Match setup').focus();
@@ -890,10 +887,6 @@ test('lobby: a held Enter (auto-repeat from Home\'s Private room) never presses 
     assert.equal(sent.filter(([ev]) => ev === EV.UI_SET_READY).length, 0, 'READY too');
     dom.press('Enter');
     assert.deepEqual(sent.at(-1), [EV.UI_SET_READY, { ready: true }]);
-  });
-  await withScreen(lobbyFixture({ host: false, ending: true, sittingOut: true }), ({ dom, sent }) => {
-    dom.press('Enter', { repeat: true });
-    assert.equal(sent.filter(([ev]) => ev === EV.UI_PLAY_AGAIN).length, 0, 'and JOIN MATCH');
   });
 });
 
@@ -982,4 +975,50 @@ test('the gentle language: no plates, no rounded tiles, no teal, no white slab, 
   assert.match(roster, /\.sh-roster__kick\s*\{[^}]*opacity:\s*0/);
   assert.match(roster, /\.sh-roster__kick:focus\s*\{[^}]*opacity:\s*1/);
   assert.match(roster, /:root\[data-input='touch'\] \.sh-roster__kick\s*\{[^}]*opacity:\s*1/);
+});
+
+// ------------------------------------------------------------ match flow ---
+test('home: PLAY says "Finding match" with a CANCEL under it (never a lobby on the way); Cancel and a refusal bring PLAY back', opts, async () => {
+  await withScreen(homeFixture(), ({ screen, dom, sent, events }) => {
+    const cancels = [];
+    events.on(EV.UI_CANCEL_QUICK_PLAY, () => cancels.push(1));
+    assert.ok(item(screen, 'cancel').classList.contains('is-hidden'));
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik' }]);
+    assert.equal('finding' in screen.el.dataset, true, 'a hook for the Home redesign');
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-mi__label')), 'Finding match');
+    assert.equal(item(screen, 'play').disabled, true, 'one search at a time');
+    assert.equal(item(screen, 'cancel').classList.contains('is-hidden'), false, 'CANCEL shows');
+    assert.equal(name(dom), 'cancel', 'and has the focus');
+    assert.equal(textOf(one(screen.el, 'sh-menu__playsub')), 'Looking for a public match with a free seat.');
+    dom.press('Enter');
+    assert.equal(cancels.length, 1, 'CANCEL sends the cancel');
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-mi__label')), 'Play');
+    assert.equal(item(screen, 'play').disabled, false);
+    assert.ok(item(screen, 'cancel').classList.contains('is-hidden'));
+    assert.equal('finding' in screen.el.dataset, false);
+    // Esc (pad B) cancels too; a refusal (a full server) ends the search by itself.
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    dom.press('Escape');
+    assert.equal(cancels.length, 2, 'Esc is the Cancel');
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    events.emit(EV.NET_ERROR, { code: 'SERVER_FULL', message: 'full' });
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-mi__label')), 'Play');
+    assert.equal(cancels.length, 2, 'a refusal needs no cancel');
+  });
+});
+
+test('lobby: the room shows who is back from the results ("On results"); the host\'s line counts them, they are not asked for READY', opts, async () => {
+  await withScreen(lobbyFixture({ onSummary: [2] }), ({ screen }) => {
+    const rook = all(screen.el, 'sh-roster__row').find((r) => textOf(one(r, 'sh-roster__nametext')) === 'Rook');
+    assert.match(textOf(one(rook, 'sh-roster__sub')), /^On results/, 'Rook is still on the results');
+    assert.doesNotMatch(textOf(one(rook, 'sh-roster__sub')), /Ready/, 'not ready while away');
+    assert.match(textOf(one(screen.el, 'sh-lobby__status')), /· 1 on results$/);
+  });
+  await withScreen(lobbyFixture(), ({ screen }) => {
+    assert.doesNotMatch(textOf(one(screen.el, 'sh-lobby__status')), /on results/, 'nobody away: nothing said');
+  });
 });

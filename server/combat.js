@@ -319,8 +319,8 @@ export function stepProjectiles(match, dt) {
 /**
  * The one place health changes. Spawn protection blocks everything except
  * fall / world damage (no `hit` event either). Once the match is decided
- * (PHASE.POST) nothing is hurt any more: grenades still in the air go off
- * for show, and the scores stay what the result said.
+ * (PHASE.POST: the rest of that tick, after which it is never stepped again)
+ * nothing is hurt any more, and the scores stay what the result said.
  * @param {import('./match.js').Match} match
  * @param {any} victim MatchPlayer
  * @param {number} attackerId 0 = the world

@@ -43,22 +43,26 @@ const ROWS = [
  * options, or null for none.
  */
 /** postmatch.css: during the slam the menu and the rest wait, hidden (and a hidden button takes no focus). */
-const SLAM_HIDDEN = ['sh-post__context', 'sh-post__stage', 'sh-post__quiet', 'sh-post__menu', 'sh-post__corner', 'sh-post__return', 'sh-post__hints'];
+const SLAM_HIDDEN = ['sh-post__context', 'sh-post__stage', 'sh-post__quiet', 'sh-post__menu', 'sh-post__corner', 'sh-post__hints'];
 function hiddenBy(n) {
   if (!SLAM_HIDDEN.some((c) => n.classList.contains(c))) return false;
   for (let p = n.parentElement; p; p = p.parentElement) if (p.classList.contains('sh-post')) return p.dataset.phase === 'slam';
   return false;
 }
 
-async function withPost({ progress = {}, mode = 'tdm', isPublic = false, host = true, profile = null, config = { google: '', support: '' } } = {}, fn) {
+async function withPost({ progress = {}, mode = 'tdm', isPublic = true, host = true, roomPhase = null, back = 0, profile = null, config = { google: '', support: '' } } = {}, fn) {
   const dom = installDom({ hiddenBy });
   const events = createEventBus();
   const sent = [];
-  for (const ev of [EV.UI_PLAY_AGAIN, EV.UI_SET_READY, EV.UI_LEAVE_ROOM]) events.on(ev, (p) => sent.push([ev, p]));
+  for (const ev of [EV.UI_PLAY_AGAIN, EV.UI_SET_READY, EV.UI_LEAVE_ROOM, EV.UI_BACK_TO_ROOM]) events.on(ev, (p) => sent.push([ev, p]));
   const prog = progress === null ? null : mod.fixtures.makeProgress(progress);
   let serverNow = 0;
-  const result = { matchId: 7, mode, mapId: 'drydock', reason: 'score', durationMs: 512000, returnAt: 60000, teamScores: [50, 43], mvpId: 1, winnerTeam: TEAM.ALPHA, winnerId: 1, draw: false, rows: ROWS };
-  const room = { settings: { isPublic }, players: [{ id: 1, ready: false, sittingOut: false }] };
+  const result = { matchId: 7, mode, mapId: 'drydock', reason: 'score', durationMs: 512000, teamScores: [50, 43], mvpId: 1, winnerTeam: TEAM.ALPHA, winnerId: 1, draw: false, rows: ROWS };
+  const room = {
+    settings: { isPublic },
+    phase: roomPhase || (isPublic ? 'match' : 'lobby'),
+    players: [{ id: 1, ready: false, onSummary: true }, ...Array.from({ length: back }, (_, i) => ({ id: 2 + i, ready: false, onSummary: false }))],
+  };
   // The room answers a ready at once (as the viewer does): the echo may come before the press returns.
   events.on(EV.UI_SET_READY, (p) => {
     room.players[0].ready = !!p.ready;
@@ -151,7 +155,7 @@ test('post-match v3: one sequence in one place: the result alone, then your matc
     assert.ok(shown(q('.sh-rw--chals')));
     assert.equal(shown(q('.sh-rw--unlocks')), prog.unlocked.length > 0);
     // The menu never moved: the same three lines, in the same order, all along.
-    assert.deepEqual([...q('.sh-post__menu').querySelectorAll('.sh-vi')].filter(shown).map((b) => textOf(b.querySelector('.sh-vi__label'))), ['Play again', 'Scoreboard', 'Leave room']);
+    assert.deepEqual([...q('.sh-post__menu').querySelectorAll('.sh-vi')].filter(shown).map((b) => textOf(b.querySelector('.sh-vi__label'))), ['Play again', 'Scoreboard', 'Main menu']);
   });
 });
 
@@ -200,7 +204,7 @@ test('post-match v3: the final scoreboard is a door: SCOREBOARD opens it on the 
     dom.pad('Escape');
     assert.equal(shown(board), false, 'B closes it');
     assert.equal(focusName(dom), 'Scoreboard', 'onto its line');
-    // Esc again on a private room's settled screen is not consumed (nothing to cancel).
+    // Esc again is not consumed: nothing on the summary is ever cancelled (nothing counts down).
     assert.equal(screen.onEscape(), false);
     // A pointer opens and closes it too.
     dom.tap(btn);
@@ -254,7 +258,7 @@ test('post-match v3 keys and pad: Up / Down walk the column, Tab follows it, PLA
       dom.pad('ArrowDown');
       walk.push(focusName(dom));
     }
-    assert.deepEqual(walk, ['Scoreboard', 'Leave room', 'Leave room'], 'the d-pad walks down and stops at the end');
+    assert.deepEqual(walk, ['Scoreboard', 'Main menu', 'Main menu'], 'the d-pad walks down and stops at the end');
     for (let i = 0; i < 3; i++) dom.press('ArrowUp');
     assert.equal(screen.el.querySelector('.sh-post__xp'), dom.doc.activeElement, 'Up reaches the XP block above the menu');
     const xp = screen.el.querySelector('.sh-post__xp');
@@ -263,7 +267,7 @@ test('post-match v3 keys and pad: Up / Down walk the column, Tab follows it, PLA
       dom.press('Tab');
       tabs.push(dom.doc.activeElement === xp ? 'XP' : focusName(dom));
     }
-    assert.deepEqual(tabs, ['Play again', 'Scoreboard', 'Leave room', 'XP'], 'Tab follows the screen and wraps');
+    assert.deepEqual(tabs, ['Play again', 'Scoreboard', 'Main menu', 'XP'], 'Tab follows the screen and wraps');
     // Nothing focused: the first arrow enters on PLAY AGAIN.
     dom.doc.activeElement.blur();
     dom.pad('ArrowDown');
@@ -271,20 +275,21 @@ test('post-match v3 keys and pad: Up / Down walk the column, Tab follows it, PLA
   });
 });
 
-test('post-match v3: pad A presses PLAY AGAIN once settled, and is a skip while the sequence plays (never a requeue)', opts, async () => {
+test('post-match v3: pad A presses PLAY AGAIN once settled, and is a skip while the sequence plays (never a press)', opts, async () => {
   await withPost({}, async ({ dom, screen, sent, run, prog }) => {
     endSlam(dom, screen);
     assert.equal(focusName(dom), 'Play again');
     dom.advance(600);
     dom.padA();
     screen.update();
-    assert.deepEqual(sent, [], 'A during your match skips, never a requeue');
+    assert.deepEqual(sent, [], 'A during your match skips, never a press');
     assert.equal(screen.el.dataset.phase, 'rest', 'and the skip lands on the settled screen');
     dom.padA();
     assert.deepEqual(sent, [], 'inside the grace after a skip: nothing');
     run(600);
     dom.padA();
-    assert.deepEqual(sent, [[EV.UI_PLAY_AGAIN, { name: 'Vik' }]], 'then A starts the next match');
+    assert.deepEqual(sent, [[EV.UI_PLAY_AGAIN, { name: 'Vik' }]], 'then A plays again');
+    assert.equal(textOf(screen.el.querySelector('.sh-post__again .sh-vi__label')), 'Finding match', 'and says so');
     void prog;
   });
 });
@@ -300,51 +305,60 @@ test('post-match v3: a held Enter (auto-repeat) or Space never presses PLAY AGAI
   });
 });
 
-test('post-match v3: a public room counts PLAY AGAIN down on its line; Cancel joins the menu and Esc (pad B) stops it', opts, async () => {
-  await withPost({ isPublic: true }, async ({ dom, screen, sent, q, run, prog }) => {
+test('post-match v3: a public summary never counts down and never moves on: PLAY AGAIN, SCOREBOARD, MAIN MENU; ten minutes later nothing was sent', opts, async () => {
+  await withPost({ isPublic: true }, async ({ dom, screen, sent, q, run, prog, setServer }) => {
     endSlam(dom, screen);
     run(mod.post.YOU_MS + mod.timeline.buildTimeline(prog, 9000).total + 1200);
-    const cancel = q('.sh-post__cancel');
-    assert.ok(shown(cancel), 'Cancel joins the menu while it counts');
-    assert.match(textOf(q('.sh-post__again .sh-vi__v')), /^Next match in \d$/);
-    assert.match(textOf(q('.sh-post__hints')), /\[Esc\]Cancel/);
-    assert.ok(q('.sh-post__return').classList.contains('is-quiet'), 'Lobby in steps back while PLAY AGAIN counts');
-    dom.pad('Escape');
-    assert.deepEqual(sent, [[EV.UI_SET_READY, { ready: false }]], 'B cancels: this player sits the next one out');
-    assert.equal(shown(cancel), false);
-    assert.equal(textOf(q('.sh-post__again .sh-vi__v')), 'Cancelled: you sit the next one out');
+    assert.equal(q('.sh-post__cancel'), null, 'no Cancel');
+    assert.equal(q('.sh-post__return'), null, 'no "Lobby in"');
+    assert.equal(textOf(q('.sh-post__again .sh-vi__v')), 'Straight into the next match');
+    assert.doesNotMatch(textOf(q('.sh-post__hints')), /Cancel/);
+    assert.equal(screen.onEscape(), false, 'Esc has nothing to cancel');
+    setServer(600000);
+    run(600000, 5000);
+    assert.deepEqual(sent, [], 'nothing was ever sent for the player');
+    assert.doesNotMatch(textOf(screen.el), /Lobby in|Next match in|sit the next one out/i);
   });
 });
 
-test('post-match v3: a private room\'s member gets READY UP; no progress settles on your match; a degraded store says so', opts, async () => {
-  await withPost({ host: false, progress: null, profile: { degraded: true } }, async ({ dom, screen, sent, q, run }) => {
+test('post-match v3: a private room\'s summary, host and member alike: BACK TO ROOM (with the room as it is), SCOREBOARD, LEAVE ROOM; no READY; no progress settles on your match; a degraded store says so', opts, async () => {
+  for (const host of [true, false]) {
+    await withPost({ isPublic: false, host, back: 2, progress: null, profile: { degraded: true } }, async ({ dom, screen, sent, q, run }) => {
+      endSlam(dom, screen);
+      assert.deepEqual([...q('.sh-post__menu').querySelectorAll('.sh-vi')].filter(shown).map((b) => textOf(b.querySelector('.sh-vi__label'))), ['Back to room', 'Scoreboard', 'Leave room'], host ? 'the host' : 'a member');
+      assert.equal(textOf(q('.sh-post__again .sh-vi__v')), '2 players are back');
+      run(3200);
+      assert.equal(screen.el.dataset.phase, 'rest');
+      assert.ok(shown(q('.sh-post__you')), 'your match is the settled block');
+      assert.equal(shown(q('.sh-post__xp')), false);
+      assert.ok(shown(q('.sh-post__quiet')));
+      assert.equal(textOf(q('.sh-post__quiet')), 'Progress is not being saved right now.');
+      dom.press('Enter');
+      assert.deepEqual(sent, [[EV.UI_BACK_TO_ROOM, {}]], 'BACK TO ROOM, never READY or a start');
+      assert.equal(textOf(q('.sh-post__again .sh-vi__v')), 'Going back');
+      dom.advance(500);
+      dom.press('Enter');
+      assert.equal(sent.length, 1, 'once');
+    });
+  }
+  // The room plays a match without this player: the line says the press joins it.
+  await withPost({ isPublic: false, roomPhase: 'match' }, async ({ dom, screen, q }) => {
     endSlam(dom, screen);
-    assert.equal(textOf(q('.sh-post__again .sh-vi__label')), 'Ready up');
-    run(3200);
-    assert.equal(screen.el.dataset.phase, 'rest');
-    assert.ok(shown(q('.sh-post__you')), 'your match is the settled block');
-    assert.equal(shown(q('.sh-post__xp')), false);
-    assert.ok(shown(q('.sh-post__quiet')));
-    assert.equal(textOf(q('.sh-post__quiet')), 'Progress is not being saved right now.');
-    dom.press('Enter');
-    assert.deepEqual(sent, [[EV.UI_SET_READY, { ready: true }]]);
-    assert.equal(textOf(q('.sh-post__again .sh-vi__label')), 'Ready');
-    dom.advance(500);
-    dom.press('Enter');
-    assert.deepEqual(sent.at(-1), [EV.UI_SET_READY, { ready: false }], 'a second press un-readies');
-    assert.equal(textOf(q('.sh-post__again .sh-vi__label')), 'Ready up');
+    assert.equal(textOf(q('.sh-post__again .sh-vi__v')), 'Your room is playing: join its match');
   });
 });
 
-test('post-match v3: LEAVE ROOM leaves at once, by key or pad', opts, async () => {
-  await withPost({}, async ({ dom, screen, sent }) => {
-    endSlam(dom, screen);
-    dom.pad('ArrowDown');
-    dom.pad('ArrowDown');
-    assert.equal(focusName(dom), 'Leave room');
-    dom.padA();
-    assert.deepEqual(sent, [[EV.UI_LEAVE_ROOM, {}]]);
-  });
+test('post-match v3: MAIN MENU (public) and LEAVE ROOM (private) leave at once, by key or pad', opts, async () => {
+  for (const [isPublic, word] of [[true, 'Main menu'], [false, 'Leave room']]) {
+    await withPost({ isPublic }, async ({ dom, screen, sent }) => {
+      endSlam(dom, screen);
+      dom.pad('ArrowDown');
+      dom.pad('ArrowDown');
+      assert.equal(focusName(dom), word);
+      dom.padA();
+      assert.deepEqual(sent, [[EV.UI_LEAVE_ROOM, {}]]);
+    });
+  }
 });
 
 test('post-match v3 sheet: the Pause\'s language (no plates, no teal, no glass), the result where it stays, four sizes', () => {

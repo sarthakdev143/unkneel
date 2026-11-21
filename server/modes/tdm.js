@@ -12,8 +12,8 @@ export const tdm = {
   /**
    * The team a new player joins: the smaller team. Level teams are split by
    * who is behind in a running match, then by who has fewer humans, and
-   * ALPHA takes what is still a tie. Players sitting the running match out
-   * are not on its field and do not count (as in Room.teamSize).
+   * ALPHA takes what is still a tie. Players still on their summary are not
+   * on the field and do not count (as in Room.teamSize).
    * @param {import('../room.js').Room} room @param {any} player the Room's record for the newcomer
    * @returns {number} TEAM.ALPHA or TEAM.BRAVO
    */
@@ -23,7 +23,7 @@ export const tdm = {
     let humansA = 0;
     let humansB = 0;
     for (const p of room.players.values()) {
-      if (p === player || p.sittingOut) continue;
+      if (p === player || p.onSummary) continue;
       if (p.team === TEAM.ALPHA) {
         a++;
         if (!p.isBot) humansA++;

@@ -21,8 +21,11 @@ export const GAME_VERSION = '1.0.0';
  * 9: Kill Confirmed dog tags (`tag`, `tagtake`, `tagend`) and the live tags on `matchStart`.
  * 10: every bit of gameplay is free: no `lean` on roomState, no `access` in ProfileView, ReferralView is
  *     only { code, path }, AccountConfig lost ads / adsNeeded / referralBlock.
+ * 11: the match flow: no `returnAt` on MatchResult; LobbyPlayer `onSummary` replaces `sittingOut` (nothing
+ *     returns a room to its lobby or restarts it on a timer); `kicked` gained the reason `summary`; the new
+ *     `backToRoom`; `playAgain` on a public summary moves only its sender.
  */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -298,10 +301,11 @@ export const PHASE_NAMES = Object.freeze(['loading', 'preround', 'live', 'post']
 /** Max time the server waits in LOADING for humans to report `loaded`. */
 export const LOAD_WAIT_MS = 10000;
 export const PREROUND_MS = 5000;
-/** End screen of a private room before it returns to its lobby (the host can Play Again sooner). */
-export const POSTMATCH_MS = 10000;
-/** End screen of a public (Quick Play) room: the reward sequence, then the requeue countdown. */
-export const POSTMATCH_PUBLIC_MS = 20000;
+/**
+ * A player left on a finished public match's summary this long without a request is sent back
+ * Home (`kicked` reason `summary`). Nothing else moves a player off the summary.
+ */
+export const SUMMARY_IDLE_MS = 600000;
 
 /** Announcement codes carried by `announce` events. */
 export const ANNOUNCE = Object.freeze({

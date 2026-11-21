@@ -411,3 +411,31 @@ test('with no game module the app parks the world camera itself', async () => {
   assert.equal(camera.rotation.order, 'YXZ');
   assert.ok(Math.abs(camera.rot[1] - Math.PI / 2) < 1e-9);
 });
+
+test('match flow: a room that is playing (Quick Play, a code joined in progress) is never shown as a lobby; a public PLAY AGAIN that moves rooms keeps the summary until the match comes', async () => {
+  const h = await harness();
+  h.state.room = { code: 'QUICK', phase: 'match' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  assert.equal(h.app.getState(), 'menu', 'no lobby on the way');
+  assert.equal(h.env.urls.at(-1), '/?room=QUICK', 'the address still follows the room');
+  await h.incoming(2);
+  assert.equal(h.app.getState(), 'preround');
+  assert.ok(!h.states.includes('menu>lobby'), `never the lobby (${h.states})`);
+  h.emit(EV.MATCH_END, { result: {}, outcome: 'victory' });
+  assert.equal(h.app.getState(), 'postmatch');
+  // PLAY AGAIN moved this player to another room: still the summary, the address follows.
+  h.state.room = { code: 'NEXTR', phase: 'match' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 3 });
+  assert.equal(h.app.getState(), 'postmatch');
+  assert.equal(h.env.urls.at(-1), '/?room=NEXTR');
+  await h.incoming(3);
+  assert.ok(h.states.includes('postmatch>loading'), 'the summary gives way to the next match only');
+  // Home's CANCEL after the room arrived: ROOM_LEFT on the menu puts the address back.
+  const c = await harness();
+  c.state.room = { code: 'QUICK', phase: 'match' };
+  c.emit(EV.ROOM_JOINED, { room: c.state.room, you: 1 });
+  c.state.room = null;
+  c.emit(EV.ROOM_LEFT, { reason: 'left' });
+  assert.equal(c.app.getState(), 'menu');
+  assert.equal(c.env.urls.at(-1), '/');
+});

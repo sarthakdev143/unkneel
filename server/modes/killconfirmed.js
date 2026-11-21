@@ -108,7 +108,7 @@ export const killconfirmed = {
     let humansA = 0;
     let humansB = 0;
     for (const p of room.players.values()) {
-      if (p === player || p.sittingOut) continue;
+      if (p === player || p.onSummary) continue;
       if (p.team === TEAM.ALPHA) {
         a++;
         if (!p.isBot) humansA++;

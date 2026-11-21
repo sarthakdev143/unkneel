@@ -3,7 +3,7 @@
 // what the rewards column says when no progress comes (Review Focus 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TIMING, SKIP_GRACE_MS, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, createPlayAgainSender, againWords, factorNote, createSkipGate, sequenceFrame } from '../client/src/ui/shell/rewardTimeline.js';
+import { TIMING, SKIP_GRACE_MS, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate, sequenceFrame } from '../client/src/ui/shell/rewardTimeline.js';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
 import { levelInfo } from '../shared/progression.js';
 
@@ -125,53 +125,20 @@ test('rewardsState: pending until 3000 ms, then none, or degraded', () => {
   assert.equal(rewardsState(null, { degraded: true }, 3000), 'degraded');
 });
 
-test('requeue: counts REQUEUE down to 0, tick sends exactly once, left stays 0', () => {
-  const r = createRequeue({ auto: true });
-  assert.equal(r.state, 'idle');
-  assert.equal(r.tick(0), false, 'nothing before start');
-  r.start(1000);
-  assert.equal(r.state, 'counting');
-  assert.equal(r.left(1000), TIMING.REQUEUE);
-  assert.equal(r.left(4000), TIMING.REQUEUE - 3000);
-  assert.equal(r.tick(1000 + TIMING.REQUEUE - 1), false);
-  assert.equal(r.tick(1000 + TIMING.REQUEUE), true, 'fires at 0');
-  assert.equal(r.state, 'sent');
-  assert.equal(r.tick(1000 + TIMING.REQUEUE + 500), false, 'once');
-  assert.equal(r.left(99999), 0);
-  r.start(20000);
-  assert.equal(r.state, 'sent', 'start only from idle');
+test('the main button sends once per press and nothing ever presses it for the player; a refusal gives it back', () => {
+  const b = createAgainButton();
+  assert.equal(b.state, 'idle');
+  assert.equal(Object.keys(b).some((k) => /start|tick|left|cancel/.test(k)), false, 'no countdown, no timer, nothing to cancel');
+  assert.equal(b.press(), true, 'the press sends');
+  assert.equal(b.state, 'sent');
+  assert.equal(b.press(), false, 'a second press sends nothing');
+  b.refuse();
+  assert.equal(b.state, 'idle', 'refused: back');
+  assert.equal(b.press(), true);
+  assert.equal(TIMING.REQUEUE, undefined, 'no requeue countdown any more');
 });
 
-test('requeue: press twice sends once; cancel while counting is consumed and nothing is sent at 0; cancel when idle or sent is not consumed; press after cancel sends; auto false never counts', () => {
-  const a = createRequeue({ auto: true });
-  assert.equal(a.cancel(), false, 'idle: Esc is not consumed');
-  a.start(0);
-  assert.equal(a.press(100), true);
-  assert.equal(a.press(200), false, 'the second press sends nothing');
-  assert.equal(a.state, 'sent');
-  assert.equal(a.cancel(), false, 'sent: not consumed');
-  assert.equal(a.tick(TIMING.REQUEUE + 1), false, 'the countdown does not send again');
-
-  const b = createRequeue({ auto: true });
-  b.start(0);
-  assert.equal(b.cancel(), true, 'counting: Esc cancels and is consumed');
-  assert.equal(b.state, 'cancelled');
-  assert.equal(b.cancel(), false, 'once');
-  assert.equal(b.tick(TIMING.REQUEUE), false, 'nothing at 0');
-  assert.equal(b.left(TIMING.REQUEUE / 2), 0);
-  assert.equal(b.press(TIMING.REQUEUE + 10), true, 'a press after cancel still sends');
-  assert.equal(b.press(TIMING.REQUEUE + 20), false);
-
-  const c = createRequeue({ auto: false });
-  c.start(0);
-  assert.equal(c.state, 'idle', 'a private room never counts');
-  assert.equal(c.tick(TIMING.REQUEUE * 2), false);
-  assert.equal(c.cancel(), false);
-  assert.equal(c.press(5), true);
-  assert.equal(c.press(6), false);
-});
-
-test('PLAY AGAIN runs ads only for a press and starts the refusal window after a long ad', async () => {
+test('PLAY AGAIN (always a press) waits for the portal\'s break and starts the refusal window after a long ad; without one it sends at once', async () => {
   let now = 0;
   let sentAt = -Infinity;
   let adCalls = 0;
@@ -186,11 +153,11 @@ test('PLAY AGAIN runs ads only for a press and starts the refusal window after a
     submit: () => submitCalls++,
   });
 
-  send(false); // automatic requeue
-  assert.equal(adCalls, 0);
-  assert.equal(submitCalls, 1);
+  const plain = createPlayAgainSender({ commercialBreak: null, onSent: () => {}, submit: () => submitCalls++ });
+  plain('Vik');
+  assert.equal(submitCalls, 1, 'no portal: at once');
 
-  send(true); // user press
+  send('Vik');
   assert.equal(adCalls, 1);
   assert.equal(submitCalls, 1, 'wait for the commercial break before submitting');
   now = 40000;
@@ -202,30 +169,23 @@ test('PLAY AGAIN runs ads only for a press and starts the refusal window after a
   assert.ok(40001 - sentAt <= 5000, 'a refusal immediately after the delayed submit is still in-window');
 });
 
-test('againWords (L1): after a Cancel the label says what a press does: PLAY AGAIN like everyone while the room is on the end screen, JOIN MATCH once it plays a match this player sits out', () => {
+test('againWords (L1): the label says what a press does: PLAY AGAIN on a public summary; BACK TO ROOM on a private one (host and members alike), with the room as it is now on its right', () => {
   const w = { label: '', sub: '' };
-  const words = (role, state, { ready = false, refused = false, left = 0, sittingOut = false } = {}) => {
-    againWords(w, role, state, ready, refused, left, sittingOut);
+  const words = (role, state, refused = false, room = {}) => {
+    againWords(w, role, state, refused, room);
     return [w.label, w.sub];
   };
-  const everyone = words('public', 'idle');
-  assert.deepEqual(everyone, ['Play again', 'Same room, next map']);
-  // Cancelled on the end screen: a press is a PLAY AGAIN (it moves the whole public room on).
-  const [label, sub] = words('public', 'cancelled');
-  assert.equal(label, everyone[0], 'the same label as everyone else');
-  assert.notEqual(label, 'Join next match');
-  assert.match(sub, /sit the next one out/, 'and the sub-line says the Cancel stands until then');
-  // The room moved on without them: a press seats them in that match.
-  assert.equal(words('public', 'cancelled', { sittingOut: true })[0], 'Join match');
-  assert.equal(words('public', 'idle', { sittingOut: true })[0], 'Join match');
-  assert.deepEqual(words('public', 'sent', { sittingOut: true }), ['Joining', 'The next match is loading'], 'sent: joining');
-  // The other states keep their words.
-  assert.deepEqual(words('public', 'counting', { left: 4200 }), ['Play again', 'Next match in 5']);
-  assert.deepEqual(words('host', 'sent'), ['Starting', 'The next match is loading']);
-  assert.deepEqual(words('host', 'idle', { refused: true }), ['Play again', "Couldn't start. Try again."]);
-  assert.deepEqual(words('host', 'idle'), ['Play again', 'Start the next match']);
-  assert.deepEqual(words('member', 'idle'), ['Ready up', 'Tell the host you are in']);
-  assert.deepEqual(words('member', 'idle', { ready: true }), ['Ready', 'Ready, waiting for the host']);
+  assert.deepEqual(words('public', 'idle'), ['Play again', 'Straight into the next match']);
+  assert.deepEqual(words('public', 'sent'), ['Finding match', 'Joining the next match']);
+  assert.deepEqual(words('public', 'idle', true), ['Play again', "Couldn't join. Try again."]);
+  assert.deepEqual(words('private', 'idle', false, { back: 0 }), ['Back to room', 'Your room is in its lobby']);
+  assert.deepEqual(words('private', 'idle', false, { back: 1 }), ['Back to room', '1 player is back']);
+  assert.deepEqual(words('private', 'idle', false, { back: 3 }), ['Back to room', '3 players are back']);
+  assert.deepEqual(words('private', 'idle', false, { playing: true }), ['Back to room', 'Your room is playing: join its match'], 'says the press joins the match');
+  assert.deepEqual(words('private', 'sent', false, { playing: true }), ['Back to room', 'Joining the match']);
+  assert.deepEqual(words('private', 'sent'), ['Back to room', 'Going back']);
+  assert.deepEqual(words('private', 'idle', true), ['Back to room', "Couldn't go back. Try again."]);
+  for (const [label] of [words('public', 'idle'), words('private', 'idle')]) assert.ok(!/ready|cancel|join match|next match in/i.test(label), `no READY, no countdown (${label})`);
 });
 
 test('factorNote: the bots-only note follows xpFactor (an exempt first match has botsOnly but xpFactor 1); an older server without xpFactor falls back to botsOnly', () => {
@@ -246,7 +206,7 @@ test('skip gate (I1): a held key (repeat), a modifier, a movement key or a press
   for (const key of ['Shift', 'Control', 'Alt', 'Meta']) assert.equal(gate.allow({ key, code: `${key}Left` }, 9000, move), false, key);
   assert.equal(gate.allow({ key: 'w', code: 'KeyW' }, 9000, move), false, 'a movement key (still running when the match ended)');
   assert.equal(gate.allow({ key: ' ', code: 'Space' }, 9000, move), false, 'jump is a movement key too');
-  assert.equal(gate.allow({ key: 'Escape', code: 'Escape' }, 9000, move), false, 'Esc cancels the countdown instead');
+  assert.equal(gate.allow({ key: 'Escape', code: 'Escape' }, 9000, move), false, 'Esc closes a door instead');
   assert.equal(gate.allow({ key: 'Tab', code: 'Tab' }, 9000, move), false, 'Tab moves focus');
   assert.equal(gate.allow({ key: 'Enter', code: 'Enter' }, 9000, move), true, 'a fresh key after the grace');
   // An accepted press (it ended the slam) re-arms: a double tap does not also eat the sequence.
@@ -258,20 +218,12 @@ test('skip gate (I1): a held key (repeat), a modifier, a movement key or a press
   assert.equal(gate.allow({ key: 'x', code: 'KeyX' }, 20000 + SKIP_GRACE_MS), true, 'no movement set: any fresh non-modifier key');
 });
 
-test('sequence clock (I3): under reduced motion the first frame is the end and the PLAY AGAIN countdown starts then, at the full REQUEUE; a late frame starts it at the sequence end; a second start does not move it', () => {
+test('sequence clock (I3): under reduced motion the first frame is the end; otherwise the time since the sequence started', () => {
   const tl = buildTimeline(makeProgress());
   const seqStart = 5000;
-  const first = sequenceFrame(tl, seqStart, seqStart + 16, true);
-  assert.equal(first.t, tl.total, 'reduced motion: the final state at once');
-  assert.equal(first.countFrom, seqStart + 16, 'the countdown starts now, not when the skipped sequence would have ended');
-  const r = createRequeue({ auto: true });
-  r.start(first.countFrom);
-  assert.equal(r.left(seqStart + 16), TIMING.REQUEUE, 'Next match in 8, a full bar');
-  r.start(seqStart + tl.total);
-  assert.equal(r.left(seqStart + 16), TIMING.REQUEUE, 'the next frame (finished again) does not move it');
-  assert.equal(sequenceFrame(tl, seqStart, seqStart + tl.total + 40, false).countFrom, seqStart + tl.total, 'a frame after the end: from the end');
-  assert.equal(sequenceFrame(tl, seqStart, seqStart + 100, false).countFrom, -1, 'still playing: no countdown');
-  assert.equal(sequenceFrame(tl, seqStart, seqStart + 100, false).t, 100);
+  assert.deepEqual(sequenceFrame(tl, seqStart, seqStart + 16, true), { t: tl.total }, 'reduced motion: the final state at once');
+  assert.deepEqual(sequenceFrame(tl, seqStart, seqStart + 100, false), { t: 100 });
+  assert.deepEqual(sequenceFrame(tl, seqStart, seqStart + tl.total + 40, false), { t: tl.total + 40 }, 'past the end: nothing starts there');
 });
 
 test('timeline (B10): a challenge completed this match ticks with its own XP line, so no frame shows the line paid and the card short; the others tick at the end', () => {

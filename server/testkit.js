@@ -130,16 +130,20 @@ export function createHarness({ humans = 2, settings = {}, bots = null, start = 
   clock.t += 0.01;
   /** @type {ReturnType<typeof createClient>[]} */
   const clients = [];
+  /** The room's last match: a private room is back in its lobby (no match) the tick its match ends. */
+  let lastMatch = null;
   const h = {
     manager, clock, clients,
     /** @type {import('./room.js').Room} */
     room: /** @type {any} */ (null),
+    /** The room's match, or once it has ended in a private room, that finished match (its result and phase). */
     get match() {
-      return h.room.match;
+      if (h.room.match) lastMatch = h.room.match;
+      return h.room.match || lastMatch;
     },
     /** MatchPlayer of a client. */
     player(c) {
-      return h.room.match.players.get(c.id);
+      return h.match.players.get(c.id);
     },
     drain() {
       for (const c of clients) c.drain();
@@ -155,6 +159,7 @@ export function createHarness({ humans = 2, settings = {}, bots = null, start = 
     },
     /** One server tick: every client with a body sends one cmd, then the loop runs. */
     tick() {
+      if (h.room?.match) lastMatch = h.room.match;
       clock.t += TICK_MS;
       for (let i = 0; i < clients.length; i++) {
         const c = clients[i];

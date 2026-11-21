@@ -3,7 +3,7 @@
 // panel can be shown and exercised in the asset viewer without a server.
 
 import { EV } from '../../../../../shared/events.js';
-import { TEAM, PHASE, POSTMATCH_MS, POSTMATCH_PUBLIC_MS, isTeamMode } from '../../../../../shared/constants.js';
+import { TEAM, PHASE, isTeamMode } from '../../../../../shared/constants.js';
 import { applyRoomSettings } from '../../../../../shared/protocol.js';
 import { sanitizeLoadout, botLoadout } from '../../../../../shared/loadouts.js';
 import { bindingConflicts } from '../../../core/bindings.js';
@@ -71,8 +71,8 @@ const BOTS = ['Marlow', 'Quill', 'Tessa', 'Brandt', 'Okoro', 'Vance', 'Sable', '
 function buildPlayers(mode, botCount, hostId) {
   const players = [];
   let id = 1;
-  for (const [name, loadout, ping] of HUMANS) players.push({ id: id++, name, team: 0, isBot: false, isHost: false, loadout, ping, loaded: false, ...CARDS[name], ready: false, sittingOut: false });
-  for (let i = 0; i < Math.min(botCount, BOTS.length); i++) players.push({ id, name: BOTS[i], team: 0, isBot: true, isHost: false, loadout: botLoadout(id++), ping: 0, loaded: false, ...BOT_CARD, ready: false, sittingOut: false });
+  for (const [name, loadout, ping] of HUMANS) players.push({ id: id++, name, team: 0, isBot: false, isHost: false, loadout, ping, loaded: false, ...CARDS[name], ready: false, onSummary: false });
+  for (let i = 0; i < Math.min(botCount, BOTS.length); i++) players.push({ id, name: BOTS[i], team: 0, isBot: true, isHost: false, loadout: botLoadout(id++), ping: 0, loaded: false, ...BOT_CARD, ready: false, onSummary: false });
   players.forEach((p, i) => {
     p.team = isTeamMode(mode) ? (i % 2 === 0 ? TEAM.ALPHA : TEAM.BRAVO) : TEAM.NONE;
     p.isHost = p.id === hostId;
@@ -133,14 +133,13 @@ function buildResult(room, opts) {
     rows,
     mvpId: rows[0].id,
     durationMs: draw ? room.settings.timeLimit * 60000 : 512000,
-    returnAt: Date.now() + (room.settings.isPublic ? POSTMATCH_PUBLIC_MS : POSTMATCH_MS),
   };
 }
 
 /**
  * @param {any} stage the viewer stage handed to `build`
  * @param {{mode?: 'tdm'|'ffa', bots?: number, host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean,
- *   profile?: object|null, progress?: object|null, config?: object|null, isPublic?: boolean, uiSeek?: string|null}} [opts] profile / progress / config:
+ *   profile?: object|null, progress?: object|null, config?: object|null, isPublic?: boolean, onSummary?: number[], uiSeek?: string|null}} [opts] profile / progress / config:
  *   what the account getters answer (makeProfile / makeProgress / DEMO_CONFIG; null = none)
  */
 export function createFixture(stage, opts = {}) {
@@ -154,8 +153,11 @@ export function createFixture(stage, opts = {}) {
   let match = null;
   let result = null;
   const you = 1;
-  // The local player sat the room's running match out (I5).
-  if (opts.sittingOut) room.players.find((p) => p.id === you).sittingOut = true;
+  // Players still on the results of the last match (the lobby shows who is back).
+  for (const id of opts.onSummary || []) {
+    const p = room.players.find((q) => q.id === id);
+    if (p) p.onSummary = true;
+  }
 
   const pushRoom = () => events.emit(EV.ROOM_STATE, { room, you });
   let profile = opts.profile === undefined ? makeProfile() : opts.profile;
@@ -229,7 +231,9 @@ export function createFixture(stage, opts = {}) {
     events.on(EV.UI_JOIN_ROOM, () => events.emit(EV.NET_ERROR, { code: 'ROOM_NOT_FOUND', message: 'No room with that code.' })),
     events.on(EV.UI_SIGN_IN, () => events.emit(EV.TOAST, { text: 'Preview only: a server would check this Google sign-in now.', kind: 'info' })),
     events.on(EV.UI_SIGN_OUT, () => events.emit(EV.TOAST, { text: 'Preview only: this would sign out and reload.', kind: 'info' })),
-    events.on(EV.UI_PLAY_AGAIN, () => events.emit(EV.TOAST, { text: 'Preview only: a server would start the next match now.', kind: 'info' })),
+    events.on(EV.UI_PLAY_AGAIN, () => events.emit(EV.TOAST, { text: 'Preview only: a server would find the next match now.', kind: 'info' })),
+    events.on(EV.UI_BACK_TO_ROOM, () => events.emit(EV.TOAST, { text: 'Preview only: this would go back to the room.', kind: 'info' })),
+    events.on(EV.UI_CANCEL_QUICK_PLAY, () => events.emit(EV.TOAST, { text: 'Preview only: the search would stop.', kind: 'info' })),
     events.on(EV.UI_SET_READY, (p) => {
       player(you).ready = !!p.ready;
       pushRoom();

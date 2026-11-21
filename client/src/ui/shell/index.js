@@ -378,7 +378,11 @@ export function createShell() {
       on(EV.ROOM_STATE, (p) => setOwnTeam(ownTeamKey(p.room, p.you)));
       on(EV.ROOM_LEFT, (p) => {
         setOwnTeam(null);
-        if (p.reason === 'kicked') notices.push('You were removed from the room.', 'warn');
+        if (p.reason !== 'kicked') return;
+        // The summary's safety cap is no punishment: a quiet word, not a warning.
+        if (p.kick === 'summary') notices.push('Back at the menu after ten minutes on the results.', 'info');
+        else if (p.kick === 'server') notices.push('The server stopped that match. Press Play for another.', 'warn');
+        else notices.push('You were removed from the room.', 'warn');
       });
       on(EV.APP_ERROR, (p) => {
         if (ctx.params.debug) notices.push(`${p.source}: ${p.message}`, 'error', 8000);

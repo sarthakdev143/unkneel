@@ -522,7 +522,7 @@ test('menu: the flyover plays while the home screen shows, rests under a full-sc
 test('menu: the list in reading order (PLAY first), then the corner\'s card (Profile); PLAY starts selected', domOpts, async () => {
   await withScreenDom(async () => {
     const { screen, opened } = await menuFixture();
-    const items = all(screen.el, 'sh-mi');
+    const items = all(screen.el, 'sh-mi').filter((i) => i.dataset.id !== 'cancel');
     assert.deepEqual(items.map((i) => i.dataset.id), ['play', 'private', 'join', 'practice', 'loadout', 'settings', 'controls', 'profile', 'signin']);
     assert.ok(items[0].classList.contains('is-sel'), 'PLAY has the tick');
     assert.equal(items.filter((i) => i.classList.contains('is-sel')).length, 1);

@@ -17,6 +17,15 @@ export function createSession(g) {
   const offs = [];
   let lastCountdown = -1;
 
+  /**
+   * A Quick Play the player cancelled before its answer came: the room it lands in is left at once,
+   * unseen (its `roomState` and `matchStart` are dropped). Cleared by that drop, by a refusal, or by
+   * the next room request.
+   */
+  let dropNextJoin = false;
+  /** The code of a room this client just left by itself: a broadcast from it still in flight is not a join. */
+  let leftCode = '';
+
   const send = (type, fields) => (g.offline ? false : ctx.net?.send(encode(type, fields)));
   const sortScores = (rows) => rows.slice().sort((a, b) => b.score - a.score || a.id - b.id);
   const findIn = (list, id) => {
@@ -48,24 +57,38 @@ export function createSession(g) {
    * MATCH_CLOSED if a match was active, then ROOM_LEFT. A lost connection only
    * emits ROOM_LEFT: the NET_STATUS row of the app state machine owns that path.
    * @param {'left'|'kicked'|'disconnected'} reason
+   * @param {string} [kick] for `kicked`: the server's reason (`host`, `idle`, `server`, `summary`)
    */
-  function leave(reason) {
+  function leave(reason, kick) {
     const matchWasActive = ctx.app.isInMatch();
     const hadRoom = !!g.room;
+    if (reason === 'left' && g.room) leftCode = g.room.code;
     g.room = null;
     g.you = 0;
     resetMatchState();
     if (reason !== 'disconnected' && matchWasActive) bus.emit(EV.MATCH_CLOSED, {});
-    if (hadRoom) bus.emit(EV.ROOM_LEFT, { reason });
+    if (hadRoom) bus.emit(EV.ROOM_LEFT, kick ? { reason, kick } : { reason });
   }
 
   // ------------------------------------------------------------------ room ---
   function onRoomState(msg) {
     const prev = g.room;
     const room = msg.room;
+    if (!prev && (dropNextJoin || room.code === leftCode)) {
+      // A cancelled Quick Play's room, or a broadcast from a room this client already left.
+      if (dropNextJoin) {
+        dropNextJoin = false;
+        leftCode = room.code;
+      }
+      return;
+    }
+    leftCode = '';
+    // PLAY AGAIN moved this player to another public match: a new room, announced as one. The summary
+    // stays up until that match's `matchStart` replaces it.
+    const switched = !!prev && prev.code !== room.code;
     g.room = room;
     g.you = msg.you;
-    if (!prev) {
+    if (!prev || switched) {
       bus.emit(EV.ROOM_JOINED, { room, you: g.you });
     } else {
       for (const p of room.players) {
@@ -77,9 +100,10 @@ export function createSession(g) {
       if (prev.hostId !== room.hostId) bus.emit(EV.HOST_CHANGED, { id: room.hostId, name: g.getPlayerName(room.hostId), isYou: room.hostId === g.you });
     }
     bus.emit(EV.ROOM_STATE, { room, you: g.you });
-    // Back in the lobby while a match was known here, or the room moved on to a match this player
-    // sits out (they cancelled the public requeue, I5): that match is over for this client.
-    if (g.match && (room.phase === 'lobby' || !!findIn(room.players, g.you)?.sittingOut)) {
+    // The room is in its lobby while a match is known here. With a result held (the summary) it closes
+    // only once the server says this player is back in the room (their own BACK TO ROOM): nothing else
+    // ever takes a player off their summary. Without one (the match was stopped), it closes at once.
+    if (g.match && room.phase === 'lobby' && !switched && !(g.result && findIn(room.players, g.you)?.onSummary)) {
       resetMatchState();
       bus.emit(EV.MATCH_CLOSED, {});
     }
@@ -205,6 +229,8 @@ export function createSession(g) {
       case S2C.ROOM_STATE:
         return onRoomState(msg);
       case S2C.MATCH_START:
+        // A match of a room this client is not in (a cancelled Quick Play, a room it just left) is not its own.
+        if (!g.room) return undefined;
         return beginMatch(msg.match);
       case S2C.SNAPSHOT:
         return onSnapshot(msg.snap, msg.recvAt || 0, newest);
@@ -216,9 +242,11 @@ export function createSession(g) {
           relation: msg.from === 0 ? 'system' : msg.from === g.you ? 'self' : g.isEnemy(msg.from) ? 'hostile' : 'friendly',
         });
       case S2C.ERROR:
+        // A refused request: no room is coming from it (a cancelled Quick Play that was refused anyway).
+        dropNextJoin = false;
         return bus.emit(EV.NET_ERROR, { code: msg.code, message: msg.message });
       case S2C.KICKED:
-        return leave('kicked');
+        return leave('kicked', msg.reason);
       default:
         return undefined;
     }
@@ -228,22 +256,41 @@ export function createSession(g) {
   function wire() {
     const on = (name, fn) => offs.push(bus.on(name, fn));
     const saveName = (name) => ctx.settings.set('callsign', name);
+    /** A new room request: whatever was cancelled or left before is history. */
+    const fresh = () => {
+      dropNextJoin = false;
+      leftCode = '';
+    };
     on(EV.UI_CREATE_ROOM, (p) => {
       saveName(p.name);
+      fresh();
       send(C2S.CREATE_ROOM, { name: p.name, loadout: g.getLoadout(), settings: p.settings || {} });
     });
     on(EV.UI_JOIN_ROOM, (p) => {
       saveName(p.name);
+      fresh();
       send(C2S.JOIN_ROOM, { code: p.code, name: p.name, loadout: g.getLoadout() });
     });
     on(EV.UI_QUICK_PLAY, (p) => {
       saveName(p.name);
+      fresh();
       send(C2S.QUICK_PLAY, { name: p.name, loadout: g.getLoadout() });
+    });
+    // Home's Cancel while a Quick Play is being answered: leave whatever room it lands in, unseen.
+    on(EV.UI_CANCEL_QUICK_PLAY, () => {
+      if (g.offline) return;
+      send(C2S.LEAVE_ROOM);
+      if (g.room) leave('left');
+      else dropNextJoin = true;
     });
     on(EV.UI_LEAVE_ROOM, () => {
       if (!g.room) return;
       send(C2S.LEAVE_ROOM);
       leave('left');
+    });
+    // A private room's summary: back to the room as it is now (its lobby, or into its running match).
+    on(EV.UI_BACK_TO_ROOM, () => {
+      if (g.room) send(C2S.BACK_TO_ROOM);
     });
     on(EV.UI_SET_TEAM, (p) => send(C2S.SET_TEAM, { team: p.team }));
     on(EV.UI_UPDATE_ROOM_SETTINGS, (p) => send(C2S.UPDATE_SETTINGS, { settings: p.settings }));

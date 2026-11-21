@@ -7,7 +7,7 @@ import { RoomManager } from '../server/roomManager.js';
 import { applyDamage } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import { encode, decode, C2S, S2C } from '../shared/protocol.js';
-import { TICK_MS, PHASE, SNAPSHOT_EVERY, ZONE, BUTTON, RESPAWN_DELAY, POSTMATCH_MS, PREROUND_MS, TEAM, RAY } from '../shared/constants.js';
+import { TICK_MS, PHASE, SNAPSHOT_EVERY, ZONE, BUTTON, RESPAWN_DELAY, PREROUND_MS, TEAM, RAY } from '../shared/constants.js';
 import { simStatus } from '../shared/simStatus.js';
 import { chestHeight, eyeHeight } from '../shared/pose.js';
 import { yawFromDir, pitchFromDir, roundTo } from '../shared/math.js';
@@ -217,7 +217,7 @@ test('a scripted player shoots the other one dead through the real sim', { skip:
   assert.ok(types.indexOf('fire') < types.indexOf('hit'), 'fire is emitted before hit');
 });
 
-test('the match ends on the time limit: last snapshot, then matchEnd, then back to the lobby', () => {
+test('the match ends on the time limit: last snapshot, then matchEnd, then the (private) room is in its lobby at once', () => {
   const { clients, run, match, room } = setup();
   const [a] = clients;
   run(PREROUND_MS / 1000 + 0.5);
@@ -234,11 +234,10 @@ test('the match ends on the time limit: last snapshot, then matchEnd, then back 
   const end = a.order.indexOf(S2C.MATCH_END);
   assert.equal(a.order[end - 1], S2C.SNAPSHOT, 'the forced snapshot precedes matchEnd');
   assert.equal(a.phase, PHASE.POST);
-  a.room = null;
-  run(POSTMATCH_MS / 1000 + 0.2);
   assert.equal(room.phase, 'lobby');
   assert.equal(room.match, null);
   assert.equal(a.room.phase, 'lobby', 'the lobby state was broadcast');
+  assert.ok(a.order.indexOf(S2C.ROOM_STATE, end) > end, 'after matchEnd');
 });
 
 test('a stalled server skips time, never ticks: the match clock stays within one tick', () => {

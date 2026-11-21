@@ -1,5 +1,5 @@
 // Room presence with accounts: the lobby card fields of every player, equip
-// and loadout slots checked on the server, ready, and play again.
+// and loadout slots checked on the server, ready, play again and the summary.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness, fakeConn } from '../server/testkit.js';
@@ -35,7 +35,7 @@ function endMatch(h) {
   h.runUntil(() => h.match.phase === PHASE.POST, 2);
 }
 
-test('protocol: equip, saveLoadout, setReady and playAgain are client messages with checked fields', () => {
+test('protocol: equip, saveLoadout, setReady, playAgain and backToRoom are client messages with checked fields', () => {
   for (const [t, ok, bad] of [
     [C2S.EQUIP, { kind: 'camo', id: 'sand' }, { kind: 'hat', id: 'sand' }],
     [C2S.SAVE_LOADOUT, { slot: 1, loadout: { primary: 'kr7' } }, { slot: 3, loadout: {} }],
@@ -48,6 +48,7 @@ test('protocol: equip, saveLoadout, setReady and playAgain are client messages w
   }
   assert.ok(validateMessage({ t: C2S.EQUIP, kind: 'camo', id: 'x'.repeat(65) }));
   assert.ok(validateMessage({ t: C2S.SAVE_LOADOUT, slot: 0 }), 'a loadout is required');
+  assert.equal(validateMessage({ t: C2S.BACK_TO_ROOM }), null, 'backToRoom has no fields');
 });
 
 test('presence: roomState carries level, title, card, camo, supporter, guest and ready for every player', async () => {
@@ -206,7 +207,7 @@ test('saveLoadout: level 4 has 1 slot (slot 1 refused), level 5 has 2; a guest i
   assert.deepEqual(g.conn.errors.at(-1), { code: ERR.NOT_ALLOWED, message: 'Sign in to keep your loadouts.' });
 });
 
-test('ready: setReady shows in roomState, is allowed in POST, and is cleared when the next match starts', async () => {
+test('ready: setReady shows in roomState in the lobby and is cleared when the next match starts; during a match or on a summary it changes nothing', async () => {
   const t = await testAccounts();
   const h = createHarness({ humans: 2, accounts: t.accounts, start: false });
   const [a, b] = h.clients;
@@ -226,14 +227,20 @@ test('ready: setReady shows in roomState, is allowed in POST, and is cleared whe
   assert.ok(!a.order.includes(S2C.ROOM_STATE) && !b.order.includes(S2C.ROOM_STATE), 'and no roomState');
   assert.equal(rowOf(h, b).ready, false, 'not ready');
   endMatch(h);
+  // On the summary it is not the player's word yet (the summary has no READY): nothing changes.
   b.send(C2S.SET_READY, { ready: true });
   h.drain();
-  assert.equal(rowOf(h, b).ready, true, 'allowed on the end screen');
+  assert.deepEqual(b.conn.errors, []);
+  assert.equal(rowOf(h, b).ready, false, 'not from the summary');
+  b.send(C2S.BACK_TO_ROOM);
+  b.send(C2S.SET_READY, { ready: true });
+  h.drain();
+  assert.equal(rowOf(h, b).ready, true, 'back in the lobby, ready works');
   b.send(C2S.SET_READY, { ready: false });
   assert.equal(rowOf(h, b).ready, false);
 });
 
-test('playAgain: in a public room a non-host request during POST starts the next match for both humans (same room code, both get matchStart); a second request while it loads changes nothing', async () => {
+test('playAgain: on a public summary it starts the next match for that player only (same room code, matchStart to them alone); a second request changes nothing', async () => {
   const t = await testAccounts();
   const h = createHarness({ humans: 2, settings: { isPublic: true }, accounts: t.accounts });
   const [host, other] = h.clients;
@@ -246,115 +253,28 @@ test('playAgain: in a public room a non-host request during POST starts the next
   assert.deepEqual(other.conn.errors, []);
   assert.notEqual(h.match.matchId, first);
   assert.equal(h.match.phase, PHASE.LOADING);
-  for (const c of [host, other]) {
-    assert.ok(c.order.includes(S2C.MATCH_START), 'both get matchStart');
-    assert.equal(c.conn.roomCode, code);
-  }
+  assert.ok(other.order.includes(S2C.MATCH_START), 'the player who pressed gets matchStart');
+  assert.ok(!host.order.includes(S2C.MATCH_START), 'the other one stays on their summary');
+  for (const c of [host, other]) assert.equal(c.conn.roomCode, code);
+  assert.equal(rowOf(h, host).onSummary, true);
+  assert.equal(rowOf(h, other).onSummary, false);
   const second = h.match.matchId;
-  host.send(C2S.PLAY_AGAIN, { name: 'Host' });
-  assert.equal(h.match.matchId, second, 'the first request wins');
-});
-
-test('sit out (I5): in a public room, not ready on the end screen sits the next match out: the restart leaves that player in the room, out of the match and its load, with sittingOut in roomState; playAgain then seats them in the running match', async () => {
-  const h = createHarness({ humans: 2, settings: { isPublic: true } });
-  const [host, other] = h.clients;
-  endMatch(h);
-  other.send(C2S.SET_READY, { ready: false });
-  h.drain();
-  assert.deepEqual(other.conn.errors, []);
-  for (const c of h.clients) c.order.length = 0;
-  host.send(C2S.PLAY_AGAIN, { name: 'Host' });
-  h.drain();
-  assert.ok(host.order.includes(S2C.MATCH_START));
-  assert.ok(!other.order.includes(S2C.MATCH_START), 'the player who cancelled is not pulled into loading');
-  assert.equal(h.match.players.has(other.id), false);
-  assert.equal(h.room.players.has(other.id), true, 'still in the room');
-  assert.equal(rowOf(h, other).sittingOut, true);
-  assert.equal(rowOf(h, host).sittingOut, false);
-  assert.equal(other.room.players.find((p) => p.id === other.id).sittingOut, true, 'their own roomState says so');
-  // The load does not wait for them.
-  host.send(C2S.LOADED);
-  h.drain();
-  h.run(0.2);
-  assert.equal(h.match.phase, PHASE.PREROUND);
-  // Join match: seated in the running match, like a newcomer.
-  other.order.length = 0;
   other.send(C2S.PLAY_AGAIN, { name: 'Other' });
   h.drain();
+  assert.equal(h.match.matchId, second, 'a repeated press changes nothing');
   assert.deepEqual(other.conn.errors, []);
-  assert.ok(other.order.includes(S2C.MATCH_START));
-  assert.equal(h.match.players.has(other.id), true);
-  assert.equal(rowOf(h, other).sittingOut, false);
 });
 
-test('sit out (I5): one match only and only when asked: ready again takes it back; the natural return to the lobby clears it; a private room never sits anyone out', async () => {
+/** A public two-human room whose second human played again while the first stays on their summary. */
+function readerRoom() {
   const h = createHarness({ humans: 2, settings: { isPublic: true } });
-  const [host, other] = h.clients;
+  const [reader, player] = h.clients;
   endMatch(h);
-  other.send(C2S.SET_READY, { ready: false });
-  other.send(C2S.SET_READY, { ready: true });
+  player.send(C2S.PLAY_AGAIN, { name: 'Player' });
   h.drain();
-  host.send(C2S.PLAY_AGAIN, { name: 'Host' });
-  h.drain();
-  assert.equal(h.match.players.has(other.id), true, 'changed their mind: in');
-
-  for (const c of h.clients) c.send(C2S.LOADED);
-  h.drain();
-  endMatch(h);
-  other.send(C2S.SET_READY, { ready: false });
-  h.drain();
-  // Nobody plays again: the room returns to its lobby by itself.
-  h.runUntil(() => h.room.phase === 'lobby', 30);
-  assert.equal(rowOf(h, other).sittingOut, false);
-  host.send(C2S.START_MATCH);
-  h.drain();
-  assert.equal(h.match.players.has(other.id), true, 'the next match after the lobby includes them');
-
-  const p = createHarness({ humans: 2 });
-  const [phost, pother] = p.clients;
-  endMatch(p);
-  pother.send(C2S.SET_READY, { ready: false });
-  phost.send(C2S.PLAY_AGAIN, { name: 'Host' });
-  p.drain();
-  assert.equal(p.match.players.has(pother.id), true, 'private: ready is the host signal, nobody sits out');
-  assert.equal(rowOf(p, pother).sittingOut, false);
-});
-
-/** A public two-human room whose second human cancelled on the end screen and sits the restarted match out. */
-function sitterRoom() {
-  const h = createHarness({ humans: 2, settings: { isPublic: true } });
-  const [host, other] = h.clients;
-  endMatch(h);
-  other.send(C2S.SET_READY, { ready: false });
-  host.send(C2S.PLAY_AGAIN, { name: 'Host' });
-  h.drain();
-  assert.equal(rowOf(h, other).sittingOut, true);
-  return { h, host, other };
+  assert.equal(rowOf(h, reader).onSummary, true);
+  return { h, reader, player };
 }
-
-test('sit out L2: a Cancel that races the restart is ignored quietly: no error, no roomState, and the player plays the next match too', () => {
-  const h = createHarness({ humans: 2, settings: { isPublic: true } });
-  const [host, other] = h.clients;
-  endMatch(h);
-  host.send(C2S.PLAY_AGAIN, { name: 'Host' });
-  h.drain();
-  assert.equal(h.match.phase, PHASE.LOADING, 'the room restarted');
-  assert.equal(h.match.players.has(other.id), true, 'with them in it');
-  // Their Cancel, sent on the end screen, arrives now.
-  for (const c of h.clients) c.order.length = 0;
-  other.send(C2S.SET_READY, { ready: false });
-  h.drain();
-  assert.deepEqual(other.conn.errors, [], 'no NOT_ALLOWED toast');
-  assert.ok(!host.order.includes(S2C.ROOM_STATE) && !other.order.includes(S2C.ROOM_STATE), 'nothing changed, nothing sent');
-  const record = h.room.players.get(other.id);
-  assert.equal(!!record.sitOutNext, false, 'it does not bench them in the match after this one');
-  for (const c of h.clients) c.send(C2S.LOADED);
-  h.drain();
-  endMatch(h);
-  host.send(C2S.PLAY_AGAIN, { name: 'Host' });
-  h.drain();
-  assert.equal(h.match.players.has(other.id), true, 'in the next match as well');
-});
 
 test('ready m5: a READY UP that races the host\'s start is ignored quietly too: no error, no roomState, and the member plays', async () => {
   const t = await testAccounts();
@@ -371,11 +291,13 @@ test('ready m5: a READY UP that races the host\'s start is ignored quietly too: 
   assert.ok(!host.order.includes(S2C.ROOM_STATE) && !member.order.includes(S2C.ROOM_STATE), 'nothing changed, nothing sent');
   assert.equal(rowOf(h, member).ready, false);
   assert.equal(h.match.players.has(member.id), true, 'they are in the match');
-  // The same on a private end screen racing the host's PLAY AGAIN.
+  // The same after a match: both back in the room, the host's START racing the READY UP.
   for (const c of h.clients) c.send(C2S.LOADED);
   h.drain();
   endMatch(h);
-  host.send(C2S.PLAY_AGAIN, { name: 'Host' });
+  host.send(C2S.BACK_TO_ROOM);
+  member.send(C2S.BACK_TO_ROOM);
+  host.send(C2S.START_MATCH);
   h.drain();
   member.send(C2S.SET_READY, { ready: true });
   h.drain();
@@ -383,54 +305,54 @@ test('ready m5: a READY UP that races the host\'s start is ignored quietly too: 
   assert.equal(h.match.players.has(member.id), true);
 });
 
-test('sit out L3: a host who cancelled and then starts from the public end screen plays the match it starts', () => {
-  const h = createHarness({ humans: 2, settings: { isPublic: true } });
-  const [host] = h.clients;
+test('L3: a host still on their summary who starts the match (from the lobby) plays the match it starts', () => {
+  const h = createHarness({ humans: 2 });
+  const [host, member] = h.clients;
   endMatch(h);
-  host.send(C2S.SET_READY, { ready: false });
+  assert.equal(rowOf(h, host).onSummary, true);
   host.send(C2S.START_MATCH);
   h.drain();
   assert.deepEqual(host.conn.errors, []);
   assert.equal(h.match.phase, PHASE.LOADING);
   assert.equal(h.match.players.has(host.id), true, 'the host is in its match');
-  assert.equal(rowOf(h, host).sittingOut, false);
+  assert.equal(rowOf(h, host).onSummary, false);
+  assert.equal(h.match.players.has(member.id), false, 'the member, still on their summary, is not pulled in');
 });
 
-test('sit out L4: a newcomer is placed by the players on the field, not by those sitting the match out', () => {
-  const { h, host, other } = sitterRoom();
-  assert.equal(rowOf(h, host).team, TEAM.ALPHA);
-  assert.equal(rowOf(h, other).team, TEAM.BRAVO, 'the sitter keeps a BRAVO seat');
+test('L4: a newcomer is placed by the players on the field, not by those still on their summary', () => {
+  const { h, reader, player } = readerRoom();
+  assert.equal(rowOf(h, reader).team, TEAM.ALPHA);
+  assert.equal(rowOf(h, player).team, TEAM.BRAVO);
   const late = h.join('Charlie');
-  assert.equal(rowOf(h, late).team, TEAM.BRAVO, 'BRAVO has nobody on the field: the newcomer goes there');
+  assert.equal(rowOf(h, late).team, TEAM.ALPHA, 'ALPHA has nobody on the field: the newcomer goes there');
   assert.equal(h.match.players.has(late.id), true);
+  assert.equal(h.match.players.has(reader.id), false);
 });
 
-test('sit out L5: a stray LOADED from a player sitting the match out sends no roomState; a real one still does', () => {
-  const { h, host, other } = sitterRoom();
+test('L5: a stray LOADED from a player on their summary sends no roomState; a real one still does', () => {
+  const { h, reader, player } = readerRoom();
   for (const c of h.clients) c.order.length = 0;
-  other.send(C2S.LOADED);
+  reader.send(C2S.LOADED);
   h.drain();
-  assert.ok(!host.order.includes(S2C.ROOM_STATE) && !other.order.includes(S2C.ROOM_STATE), 'nothing changed, nothing sent');
-  assert.deepEqual(other.conn.errors, []);
-  host.send(C2S.LOADED);
+  assert.ok(!player.order.includes(S2C.ROOM_STATE) && !reader.order.includes(S2C.ROOM_STATE), 'nothing changed, nothing sent');
+  assert.deepEqual(reader.conn.errors, []);
+  player.send(C2S.LOADED);
   h.drain();
-  assert.ok(host.order.includes(S2C.ROOM_STATE), 'the host loading is news');
-  assert.equal(rowOf(h, host).loaded, true);
+  assert.ok(player.order.includes(S2C.ROOM_STATE), 'the player loading is news');
+  assert.equal(rowOf(h, player).loaded, true);
 });
 
-test('playAgain: in a private room the host restarts from POST and a non-host becomes ready', async () => {
+test('playAgain: in a private room it is refused (BACK TO ROOM is the summary\'s way back); out of any room it is a Quick Play', async () => {
   const t = await testAccounts();
   const h = createHarness({ humans: 2, accounts: t.accounts });
   const [host, other] = h.clients;
   endMatch(h);
-  const first = h.match.matchId;
-  other.send(C2S.PLAY_AGAIN, { name: 'Other' });
+  const played = h.room.matchesPlayed;
+  for (const c of [host, other]) c.send(C2S.PLAY_AGAIN, { name: c.name });
   h.drain();
-  assert.equal(h.match.matchId, first, 'a guest of a private room does not restart it');
-  assert.equal(rowOf(h, other).ready, true);
-  host.send(C2S.PLAY_AGAIN, { name: 'Host' });
-  h.drain();
-  assert.notEqual(h.match.matchId, first);
+  assert.deepEqual([...host.conn.errors, ...other.conn.errors].map((e) => e.code), [ERR.NOT_ALLOWED, ERR.NOT_ALLOWED]);
+  assert.equal(h.room.matchesPlayed, played, 'nobody started anything');
+  assert.equal(rowOf(h, other).ready, false);
 
   // Out of any room, play again is a Quick Play.
   const loner = fakeConn();

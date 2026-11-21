@@ -97,7 +97,7 @@ test('bullet-hole decals: NO_DECAL marks every solid whose faces are not what th
 test('build identity and the state fields the revised rules need', () => {
   assert.match(BUILD_ID, /^\d+\.\d+\.\d+\+[0-9a-f]{8}$/);
   assert.ok(BUILD_ID.startsWith(`${GAME_VERSION}+`) && BUILD_ID.endsWith(RULES_HASH));
-  assert.equal(PROTOCOL_VERSION, 10); // 10: gameplay is free (no roomState.lean, no ProfileView.access); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean (in self after crouchT, LEAN_LEFT / LEAN_RIGHT, lean in players); 6 accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 the stamina pool
+  assert.equal(PROTOCOL_VERSION, 11); // 11: the match flow (no returnAt, onSummary, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean (in self after crouchT, LEAN_LEFT / LEAN_RIGHT, lean in players); 6 accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 the stamina pool
   const names = PLAYER_STATE_FIELDS.map((f) => f[0]);
   assert.ok(names.includes('aiming') && names.indexOf('aiming') === names.indexOf('adsProgress') + 1);
   // The stamina pool (CONTRACT 5.2 rule 13) replaces the tactical charge, right after tacSprinting.

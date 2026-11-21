@@ -38,6 +38,7 @@ const REFRESH_HINT_KEY = 'bl.refreshHintShown';
 const CALLSIGN_HINT = 'Shown to every player';
 const PLAY_KICKER = 'Quick match · up to 12 players';
 const PLAY_SUB = 'Join a public match, or start one against bots.';
+const FINDING_SUB = 'Looking for a public match with a free seat.';
 const SIGNIN_LEAD = 'Sign in with Google';
 const SIGNIN_REST = 'Keep your progress on any device.';
 const GUEST_LINE = 'Playing as a guest. Progress is saved on this device.';
@@ -197,7 +198,11 @@ export function createMenuScreen(ctx, shell) {
     pendingUntil = performance.now() + PENDING_MS;
     emit(event, { name, ...payload });
   }
-  /** PLAY never stops for a name: a first-time player gets a generated one (Operator-NNNN). */
+  /**
+   * PLAY never stops for a name: a first-time player gets a generated one (Operator-NNNN). It goes
+   * straight into a match: Home says "Finding match" (with a Cancel) until the match's loading
+   * screen takes over; a refusal ends it.
+   */
   function play() {
     let name = sanitizeName(callsign.value);
     if (!name) {
@@ -206,7 +211,28 @@ export function createMenuScreen(ctx, shell) {
       markName(false);
       emit(EV.UI_SET_SETTING, { key: 'callsign', value: name });
     }
-    go(EV.UI_QUICK_PLAY, {}, name);
+    setFinding(true);
+    emit(EV.UI_QUICK_PLAY, { name });
+  }
+
+  // "Finding match": a calm state of PLAY itself, and a CANCEL under it (the Home redesign styles it:
+  // `data-finding` on the screen). Never a lobby.
+  let finding = false;
+  function setFinding(on) {
+    if (finding === on) return;
+    finding = on;
+    if (on) el.dataset.finding = '';
+    else delete el.dataset.finding;
+    setText(quickLabel, on ? 'Finding match' : 'Play');
+    setClass(cancelFind, 'is-hidden', !on);
+    syncEnabled(true);
+    if (on) focusEl(cancelFind);
+    else if (document.activeElement === cancelFind || document.activeElement === document.body) focusEl(quick.disabled ? callsign : quick);
+  }
+  function cancelFinding() {
+    if (!finding) return;
+    emit(EV.UI_CANCEL_QUICK_PLAY, {});
+    setFinding(false);
   }
 
   // ---------------------------------------------------------------- list ---
@@ -218,6 +244,8 @@ export function createMenuScreen(ctx, shell) {
   }
   const playSub = h('p.sh-menu__playsub', { text: PLAY_SUB });
   const quick = item('play', 'Play', { cls: 'sh-menu__play', caption: PLAY_SUB, onClick: play });
+  const quickLabel = quick.querySelector('.sh-mi__label');
+  const cancelFind = item('cancel', 'Cancel', { cls: 'sh-menu__cancel.is-hidden', sound: 'back', caption: 'Stop looking for a match.', onClick: () => cancelFinding() });
   const create = item('private', 'Private room', { caption: 'Open a room for your squad and share its code.', onClick: () => go(EV.UI_CREATE_ROOM, {}, nameForRoom()) });
 
   // Join with code: the row opens into five boxes (one real field) only once it is pressed. While
@@ -292,6 +320,7 @@ export function createMenuScreen(ctx, shell) {
   const list = h('nav.sh-menu__list', { 'aria-label': 'Main menu', data: { nav: 'v' } }, [
     quick,
     playSub,
+    cancelFind,
     h('hr.sh-menu__rule'),
     create,
     joinWrap,
@@ -302,7 +331,7 @@ export function createMenuScreen(ctx, shell) {
     settingsBtn,
     controlsBtn,
   ]);
-  const listItems = [quick, create, joinItem, practice, loadout, settingsBtn, controlsBtn];
+  const listItems = [quick, cancelFind, create, joinItem, practice, loadout, settingsBtn, controlsBtn];
   const cornerItems = [profileBtn, signin];
   // One selection (B2): the pointer and the focus move the same tick. The list remembers the line
   // it had, so Left from the corner (or Esc) comes back to it.
@@ -381,7 +410,7 @@ export function createMenuScreen(ctx, shell) {
     setText(statusDetail, view.detail);
     status.dataset.tone = view.tone;
     const ready = view.online && !pending;
-    quick.disabled = !ready;
+    quick.disabled = !ready || finding;
     create.disabled = !ready;
     joinItem.disabled = !view.online;
     code.disabled = !view.online;
@@ -393,12 +422,13 @@ export function createMenuScreen(ctx, shell) {
     }
     if (!view.online) toggleJoin(false);
     // PLAY says what it is waiting for, under it and in its tooltip.
-    const note = pending ? 'Contacting the server.' : view.online ? '' : view.tone === 'idle' && ctx.params.offline ? 'Rooms need a server. This session runs offline.' : 'Rooms open as soon as the server answers.';
+    const note = finding ? FINDING_SUB : pending ? 'Contacting the server.' : view.online ? '' : view.tone === 'idle' && ctx.params.offline ? 'Rooms need a server. This session runs offline.' : 'Rooms open as soon as the server answers.';
     quick.dataset.caption = note || PLAY_SUB;
     quick.title = note || PLAY_SUB;
     setText(playSub, note || PLAY_SUB);
     // Why PLAY waits stays on screen at every height (a finger has no tooltip).
-    setClass(playSub, 'is-waiting', !!note);
+    setClass(playSub, 'is-waiting', !!note && !finding);
+    if (finding && !view.online) setFinding(false);
   }
 
   function paintMe(profile) {
@@ -504,6 +534,8 @@ export function createMenuScreen(ctx, shell) {
     }),
     ctx.events.on(EV.NET_ERROR, () => {
       pendingUntil = 0;
+      // A refused Quick Play (the server is full, too many tries): PLAY is back.
+      setFinding(false);
       syncEnabled(true);
     }),
     createMenuJoinFeedback(ctx.events, {
@@ -580,6 +612,7 @@ export function createMenuScreen(ctx, shell) {
       living.setActive(true);
       checkRefresh();
       pendingUntil = 0;
+      setFinding(false);
       const saved = ctx.settings.get('callsign') || '';
       if (saved && !sanitizeName(callsign.value)) callsign.value = saved;
       markName(false);
@@ -613,6 +646,11 @@ export function createMenuScreen(ctx, shell) {
       }
       if (at && me.contains(at)) {
         focusEl(backToList());
+        return true;
+      }
+      // Esc (pad B) while a match is being found: the Cancel.
+      if (finding) {
+        cancelFinding();
         return true;
       }
       return false;

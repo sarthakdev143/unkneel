@@ -2,11 +2,11 @@
 // 6.1). Also the entry point of every room request: create, join, Quick Play,
 // leave, and the routing of in-room messages.
 
-import { TICK_MS, ERR, PHASE } from '../shared/constants.js';
+import { TICK_MS, ERR } from '../shared/constants.js';
 import {
   C2S, sanitizeName, normalizeRoomCode, generateRoomCode, defaultRoomSettings, applyRoomSettings,
 } from '../shared/protocol.js';
-import { availableMapIds, defaultMapId } from '../shared/maps/index.js';
+import { availableMapIds, defaultMapId, selectableMaps } from '../shared/maps/index.js';
 import { serverNow } from './clock.js';
 import { SILENT_LOG } from './log.js';
 import { RequestBudget } from './limits.js';
@@ -52,6 +52,8 @@ export class RoomManager {
     this._joins = new RequestBudget(JOIN_PER_CONNECTION, JOIN_PER_ADDRESS);
     /** Set while a request is handled when it ran into one of those budgets (handle() reports it as a violation). */
     this._overBudget = false;
+    /** Whose turn it is among the selectable maps for the next new Quick Play room (the default map first). */
+    this._mapTurn = Math.max(0, selectableMaps().findIndex((m) => m.id === defaultMapId()));
   }
 
   get size() {
@@ -121,7 +123,7 @@ export class RoomManager {
     const now = this.now();
     let pick = null;
     for (const room of this.rooms.values()) {
-      if (room.phase !== 'lobby' || room.autoStartAt || now - room.lastActivityAt < RECLAIM_QUIET_MS) continue;
+      if (room.phase !== 'lobby' || now - room.lastActivityAt < RECLAIM_QUIET_MS) continue;
       if (!pick || room.lastActivityAt < pick.lastActivityAt) pick = room;
     }
     if (!pick) return false;
@@ -169,10 +171,39 @@ export class RoomManager {
   }
 
   /**
-   * Quick Play: the public room with the most humans that can seat one more,
-   * taking a room that is playing (the newcomer is in the match at once)
-   * before one that is on its end screen or between matches; when no public
-   * room has a seat, a fresh one with bots whose match starts immediately.
+   * The public match Quick Play seats a player in: the one with the most humans among those that are
+   * loading, in their pre-round or live and have a seat for this connection. Never a room in its
+   * lobby (it waits for a host) or on its summary (its match is over).
+   * @param {any} conn @param {Room|null} [skip] a room not to consider (the one being left)
+   * @returns {Room|null}
+   */
+  _openPublicMatch(conn, skip = null) {
+    let best = null;
+    for (const room of this.rooms.values()) {
+      if (room === skip || !room.settings.isPublic || !room.openMatch() || !room.hasHumanSlot() || room.joinError(conn)) continue;
+      if (!best || room.humanCount() > best.humanCount()) best = room;
+    }
+    return best;
+  }
+
+  /**
+   * The map of the next new Quick Play room: the selectable maps take turns, and a player coming
+   * from a match does not get its map again straight away.
+   * @param {string} [avoid] the map just played
+   * @returns {string}
+   */
+  _quickPlayMap(avoid = '') {
+    const maps = selectableMaps().map((m) => m.id);
+    if (maps.length === 0) return defaultMapId();
+    let id = maps[this._mapTurn++ % maps.length];
+    if (id === avoid && maps.length > 1) id = maps[this._mapTurn++ % maps.length];
+    return id;
+  }
+
+  /**
+   * Quick Play: straight into a public match that is loading, in its pre-round or live and has a
+   * seat; when there is none, a fresh public room with bots whose match starts at once. Either way
+   * the first `roomState` the player gets already says `match`, then `matchStart` (no lobby).
    * @returns {Room|undefined}
    */
   quickPlay(conn, msg) {
@@ -180,39 +211,39 @@ export class RoomManager {
     const name = sanitizeName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     if (!this._mayJoin(conn)) return undefined;
-    let best = null;
-    let bestRank = -1;
-    for (const room of this.rooms.values()) {
-      if (!room.settings.isPublic || !room.hasHumanSlot() || room.joinError(conn)) continue;
-      // A room sitting in its lobby waits for its host (rooms never start by
-      // themselves): Quick Play must never park a player there, it opens a
-      // fresh room that plays at once instead.
-      if (!room.match) continue;
-      // Playing now beats a room on its end screen (the newcomer plays the next match).
-      const playing = !room.match.ended && room.match.phase !== PHASE.POST;
-      const rank = (playing ? 200 : 100) + room.humanCount();
-      if (rank > bestRank) {
-        best = room;
-        bestRank = rank;
-      }
-    }
+    const best = this._openPublicMatch(conn);
     if (best && best.addHuman(conn, name, msg.loadout)) return best;
+    return this._openQuickRoom(conn, name, msg.loadout);
+  }
+
+  /**
+   * A new public room with QUICK_PLAY_BOTS bots, its match started at once. A match that cannot
+   * start leaves nobody seated: the room closes again and the player gets the error.
+   * @param {string} [avoid] the map the player just played
+   * @returns {Room|undefined}
+   */
+  _openQuickRoom(conn, name, loadout, avoid = '') {
     if (!this._mayCreate(conn)) return undefined;
-    const room = this._newRoom({ ...defaultRoomSettings(defaultMapId()), botCount: QUICK_PLAY_BOTS, isPublic: true });
-    room.autoStart = true;
+    const room = this._newRoom({ ...defaultRoomSettings(defaultMapId()), mapId: this._quickPlayMap(avoid), botCount: QUICK_PLAY_BOTS, isPublic: true });
+    room.quickPlay = true;
     room.ownerIp = conn.ip || '';
     this.log.info(`room ${room.code} opened by "${name}" through Quick Play (${this.rooms.size} open)`);
-    const record = room.addHuman(conn, name, msg.loadout);
-    if (record) {
-      const err = room.startMatch(record.id);
-      if (err) conn.error(err.code, err.message);
+    const record = room.addHuman(conn, name, loadout, { starting: true });
+    const err = record ? room.startMatch(record.id) : { code: ERR.SERVER_FULL, message: undefined };
+    if (err) {
+      if (record) room.removePlayer(record.id, 'left');
+      if (!room.destroyed) this.destroyRoom(room);
+      conn.error(err.code, err.message);
+      return undefined;
     }
     return room;
   }
 
   /**
-   * PLAY AGAIN: in a room, Room.playAgain (counted like opening a room, since a public room
-   * restarts for everyone); out of any room, a Quick Play.
+   * PLAY AGAIN. Out of any room: a Quick Play. On a public summary: this player alone moves on, and
+   * keeps their rivals where it can: the room's own next match when it is under way; else another
+   * public match with a seat; else the room's next match starts now, with the bots (nobody else on
+   * their summary is moved). In a private room: not the summary's action (BACK TO ROOM is).
    */
   _playAgain(conn, msg) {
     const room = conn.roomCode ? this.rooms.get(conn.roomCode) : null;
@@ -220,14 +251,30 @@ export class RoomManager {
       this.quickPlay(conn, msg);
       return;
     }
-    if (!this._creations.take(conn, this.now())) {
-      conn.error(ERR.RATE_LIMIT, 'Too many requests. Wait a moment.');
-      this._overBudget = true;
+    const id = conn.playerId;
+    const record = room.players.get(id);
+    if (!room.settings.isPublic) {
+      conn.error(ERR.NOT_ALLOWED, 'Use Back to room: the host starts the next match from the room.');
       return;
     }
-    room.touch();
-    if (msg.loadout) room.setLoadout(conn.playerId, msg.loadout);
-    const err = room.playAgain(conn.playerId);
+    // Already back in a match (a repeated press): nothing to do.
+    if (!record || !record.onSummary) return;
+    if (!this._mayJoin(conn)) return;
+    room.touch(id);
+    const name = sanitizeName(msg.name) || record.name;
+    const loadout = msg.loadout || record.loadout;
+    if (!room.openMatch()) {
+      const other = this._openPublicMatch(conn, room);
+      if (other) {
+        const played = room.settings.mapId;
+        room.removePlayer(id, 'left');
+        if (other.addHuman(conn, name, loadout)) return;
+        this._openQuickRoom(conn, name, loadout, played);
+        return;
+      }
+    }
+    if (msg.loadout) room.setLoadout(id, msg.loadout);
+    const err = room.playNext(id);
     if (err) conn.error(err.code, err.message);
   }
 
@@ -294,7 +341,7 @@ export class RoomManager {
     }
     const id = conn.playerId;
     let err = null;
-    if (msg.t !== C2S.INPUT) room.touch();
+    if (msg.t !== C2S.INPUT) room.touch(id);
     switch (msg.t) {
       case C2S.INPUT:
         return !room.match || room.match.onInput(id, msg.cmds);
@@ -316,11 +363,14 @@ export class RoomManager {
       case C2S.SET_READY:
         err = room.setReady(id, msg.ready);
         break;
+      case C2S.BACK_TO_ROOM:
+        err = room.backToRoom(id);
+        break;
       case C2S.CHAT:
         err = room.chat(id, msg.text, msg.team);
         break;
       case C2S.LOADED:
-        // A stray LOADED (a player sitting the match out, L5) changes nothing and sends nothing.
+        // A stray LOADED (from a player who is not in the match, L5) changes nothing and sends nothing.
         if (room.match && room.players.get(id)?.loaded === false && room.match.onLoaded(id)) room.broadcastState();
         break;
       default:
@@ -342,7 +392,8 @@ export class RoomManager {
       this.loopTime += TICK_MS;
       for (const room of this.rooms.values()) {
         const match = room.match;
-        if (!match) continue;
+        // A finished match (a public summary) is never stepped: nothing in it moves any more.
+        if (!match || match.ended) continue;
         try {
           match.step(this.loopTime);
           room.stepFailures = 0;

@@ -33,8 +33,7 @@ const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun 
 const SKILL_LABEL = { recruit: 'Recruit', regular: 'Regular', veteran: 'Veteran' };
 const CHAT_KEEP = 80;
 const HOLD_MS = 1500;
-const ENDING_NOTE = 'The last match is wrapping up. This lobby opens for everyone as soon as it does.';
-const SITTING_NOTE = 'You are sitting this one out. Join it whenever you like, or wait here for the next one.';
+const ENDING_NOTE = 'Your room is playing. You join its match in a moment.';
 
 /**
  * A line of the column: a real button (Enter, a click and pad A press it) that takes the focus when
@@ -232,14 +231,12 @@ export function createLobbyScreen(ctx, shell) {
   const ready = item('Ready up', () => emit(EV.UI_SET_READY, { ready: !meReady }), { cls: 'sh-lobby__readybtn', sound: 'toggle', value: true });
   const readyBtn = ready.el;
   let meReady = false;
-  // Sitting the room's match out (the public requeue was cancelled, I5): join it whenever.
-  const join = item('Join match', () => emit(EV.UI_PLAY_AGAIN, { name: ctx.settings.get('callsign') || ctx.game.getPlayerName(ctx.game.getLocalId()) || '' }), { cls: 'sh-lobby__join', sound: 'confirm' }).el;
   // The room opens with the focus on its action, so an Enter held on Home's Private room through
-  // the round trip would auto-repeat into START and begin an empty match: on these three a key
+  // the round trip would auto-repeat into START and begin an empty match: on these two a key
   // counts only as a fresh press (a repeat is swallowed, Space too, on its keyup). A pad's A clicks
   // on its press edge only (core/input.js), so it never repeats.
   let swallowSpace = false;
-  for (const b of [start, readyBtn, join]) {
+  for (const b of [start, readyBtn]) {
     b.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       if (e.key === ' ') swallowSpace = !!e.repeat;
@@ -257,7 +254,7 @@ export function createLobbyScreen(ctx, shell) {
   const readyCount = h('span.sh-lobby__readysub.sh-num');
   const readyBlock = h('div.sh-lobby__ready', null, [statusLine, h('div.sh-lobby__readyrow', null, [seats, readyCount])]);
   // While the room plays a match this player is not in: what it is waiting for, in place of START.
-  const endingTitle = h('div.sh-lobby__endingtitle', { text: 'Match ending' });
+  const endingTitle = h('div.sh-lobby__endingtitle', { text: 'Match in progress' });
   const endingNote = h('p.sh-lobby__endingnote', { text: ENDING_NOTE });
   const ending = h('div.sh-lobby__ending', null, [endingTitle, endingNote]);
   const setupBtn = item('Match setup', () => openSetup(), { cls: 'sh-lobby__setupbtn' }).el;
@@ -268,7 +265,6 @@ export function createLobbyScreen(ctx, shell) {
   const menu = h('nav.sh-lobby__menu', { 'aria-label': 'Room' }, [
     start,
     readyBtn,
-    join,
     readyBlock,
     ending,
     setupBtn,
@@ -385,9 +381,9 @@ export function createLobbyScreen(ctx, shell) {
     setClass(hintsSetup, 'is-hidden', !setupOpen);
   }
 
-  /** The room's main action as it stands: START, READY or JOIN MATCH, else Loadout. */
+  /** The room's main action as it stands: START or READY, else Loadout. */
   function primary() {
-    for (const b of [start, readyBtn, join]) if (!b.classList.contains('is-hidden') && !b.disabled) return b;
+    for (const b of [start, readyBtn]) if (!b.classList.contains('is-hidden') && !b.disabled) return b;
     return kit.el;
   }
 
@@ -398,8 +394,8 @@ export function createLobbyScreen(ctx, shell) {
     const had = document.activeElement;
     const you = ctx.game.getLocalId();
     const host = !!ctx.game.isHost();
+    // A match this client is not in yet (its matchStart is on the way).
     const isEnding = room.phase === 'match' && !ctx.game.getMatch();
-    const sittingOut = isEnding && !!room.players.find((p) => p.id === you)?.sittingOut;
     const s = room.settings;
     setText(code, room.code);
     setText(kind, s.isPublic ? 'Public room' : 'Private room');
@@ -417,23 +413,23 @@ export function createLobbyScreen(ctx, shell) {
     syncSetup(room);
     const humans = room.players.filter((p) => !p.isBot).length;
     const bots = room.players.length - humans;
-    const summary = readySummary(room.players, room.hostId);
-    const others = room.players.filter((p) => !p.isBot && p.id !== room.hostId);
+    // Players still on the results of the last match are not back yet: they are not asked for READY.
+    const back = room.players.filter((p) => !p.onSummary);
+    const away = room.players.length - back.length;
+    const summary = readySummary(back, room.hostId);
+    const others = back.filter((p) => !p.isBot && p.id !== room.hostId);
     const allReady = others.length > 0 && others.every((p) => p.ready);
+    const awayNote = away > 0 ? ` · ${away} on results` : '';
     meReady = !!room.players.find((p) => p.id === you)?.ready;
     setText(
       statusLine,
-      sittingOut
-        ? 'Sitting this match out'
-        : isEnding
-          ? 'Waiting for the last match to finish'
-          : host
-            ? allReady
-              ? 'Everyone is ready'
-              : summary || 'Ready when you are'
-            : meReady
-              ? `Ready, waiting for ${hostName}`
-              : `Waiting for ${hostName} to start`,
+      isEnding
+        ? 'Joining the match'
+        : host
+          ? `${allReady ? 'Everyone is ready' : summary || 'Ready when you are'}${awayNote}`
+          : meReady
+            ? `Ready, waiting for ${hostName}`
+            : `Waiting for ${hostName} to start`,
     );
     setText(readyCount, `${plural(humans, 'player', 'players')} and ${plural(bots, 'bot', 'bots')} · ${room.players.length} of ${room.maxPlayers}`);
     // A tick a seat: the ready players and the host bright, bots dim, the rest open.
@@ -442,16 +438,12 @@ export function createLobbyScreen(ctx, shell) {
       seatKey = key;
       seats.replaceChildren(...[...key].map((k) => h(`i.sh-lobby__seat.is-${k === 'r' ? 'ready' : k === 'b' ? 'bot' : k === 'w' ? 'waiting' : 'open'}`)));
     }
-    // While the match this player is not in runs, the column says so in place of START.
-    setText(endingTitle, sittingOut ? 'Match in progress' : 'Match ending');
-    setText(endingNote, sittingOut ? SITTING_NOTE : ENDING_NOTE);
+    // While the room plays a match this client is not in yet, the column says so in place of START.
     setClass(ending, 'is-hidden', !isEnding);
     setClass(readyBlock, 'is-hidden', isEnding);
     setClass(start, 'is-hidden', !host || isEnding);
     start.disabled = !host || isEnding;
     setClass(readyBtn, 'is-hidden', host || isEnding);
-    setClass(join, 'is-hidden', !sittingOut);
-    join.disabled = !sittingOut;
     setClass(setupBtn, 'is-hidden', !host || isEnding);
     setClass(readyBtn, 'is-ready', meReady);
     setText(ready.text, meReady ? 'Ready' : 'Ready up');
@@ -459,7 +451,7 @@ export function createLobbyScreen(ctx, shell) {
     setClass(column, 'is-ending', isEnding);
     // The room opens on its main action: the first arrow press or Tab lands there, never LEAVE ROOM.
     const main = primary();
-    for (const b of [start, readyBtn, join, kit.el]) {
+    for (const b of [start, readyBtn, kit.el]) {
       if (b === main) b.dataset.navFirst = '';
       else delete b.dataset.navFirst;
     }
