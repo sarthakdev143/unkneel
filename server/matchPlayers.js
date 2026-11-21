@@ -14,7 +14,7 @@ import { stepMovement } from '../shared/sim/movement.js';
 import { createPlayerState, resetForSpawn, createInputCmd, copyInputCmd, createSimOut, resetSimOut } from '../shared/playerState.js';
 import { createCmdQueue, planTick, shiftCmd, flushCmdQueue, TICK_IDLE, CMD_CREDIT_START } from '../shared/cmdQueue.js';
 import { WEAPONS, weaponIndex, equipmentIndex } from '../shared/weapons.js';
-import { cmdSlot } from '../shared/protocol.js';
+import { cmdSlot, S2C } from '../shared/protocol.js';
 import { sanitizeLoadout } from '../shared/loadouts.js';
 import { pickSpawn } from './spawns.js';
 import { resolveShot, resolveMelee, spawnProjectile, applyDamage } from './combat.js';
@@ -73,6 +73,8 @@ export function createMatchPlayer(match, roomPlayer) {
     lastKilledBy: 0,
     flashedUntil: 0,
     lastInputChangeAt: match.time,
+    /** Told it will be removed for inactivity (matchFlow): lifted by its next input change. */
+    idleWarned: false,
     /** Server ms of the last (re)spawn or pre-round re-equip: the start of the spawn protection. */
     spawnedAt: match.time,
     lastDeathAt: 0,
@@ -215,6 +217,12 @@ function stepBot(match, p) {
   runCmd(match, p, cmd);
 }
 
+/** The idle warning (matchFlow) is over: the player moved. */
+function liftIdleWarning(p) {
+  p.idleWarned = false;
+  p.room.conn?.sendMsg(S2C.IDLE_WARNING, { ms: 0 });
+}
+
 function stepHuman(match, p) {
   const queue = p.cmdQueue;
   const plan = planTick(queue);
@@ -225,7 +233,10 @@ function stepHuman(match, p) {
       if (!cmd) break;
       // Compared with the buttons as sent: runCmd masks `last` (no buttons outside the live phase),
       // and keys held through that must not count as fresh input every tick.
-      if (cmd.buttons !== p.lastSentButtons || cmd.yaw !== last.yaw || cmd.pitch !== last.pitch) p.lastInputChangeAt = match.time;
+      if (cmd.buttons !== p.lastSentButtons || cmd.yaw !== last.yaw || cmd.pitch !== last.pitch) {
+        p.lastInputChangeAt = match.time;
+        if (p.idleWarned) liftIdleWarning(p);
+      }
       p.lastSentButtons = cmd.buttons;
       copyInputCmd(last, cmd);
       runCmd(match, p, last);

@@ -234,11 +234,11 @@
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
 }
+/* The key as every key hint shows it (Settings, Controls, the lobby, the HUD): "[ESC] BACK". */
 .sh-v3__foot > b,
 .sh-v3__keys > b {
   font-weight: inherit;
   letter-spacing: var(--bl-track-item);
-  text-transform: none;
   color: var(--sh-v-ink-2);
 }
 .sh-v3__foot:hover,

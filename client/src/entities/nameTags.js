@@ -10,7 +10,10 @@ const FRIENDLY = '#4fa8ff'; // --bl-color-friendly
 const HOSTILE = '#ff5a4e'; // --bl-color-hostile
 const W = 512;
 const H = 128;
-/** Angular height of a tag (radians) between the near and far clamps. */
+/** The letters' size in the canvas: the tag's text is this share of its height (about a third in capitals). */
+const TEXT_PX = 56;
+export const TAG_TEXT_SHARE = TEXT_PX / H;
+/** Angular height of a tag (radians) between the near and far clamps, until its owner sets `angle` (shared/hudSize nameTagAngle). */
 const ANGULAR = 0.03;
 const NEAR = 3.5;
 const FAR = 55;
@@ -45,7 +48,7 @@ function drawTag(name, friendly) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   if ('letterSpacing' in g) g.letterSpacing = '4px';
-  const text = fit(g, name.toUpperCase(), W - 36, 56);
+  const text = fit(g, name.toUpperCase(), W - 36, TEXT_PX);
   const y = friendly ? 46 : 64;
   // A soft dark plate under the letters keeps them legible on sky and sand alike.
   g.shadowColor = 'rgba(4, 6, 8, 0.9)';
@@ -126,6 +129,12 @@ export function createNameTags() {
        * an 8x lens a tag is its usual size, not eight times over the soldier it names.
        */
       zoom: 1,
+      /**
+       * The angle the tag spans (radians) between the near and far clamps: set each frame by its owner
+       * from the view's height, the camera's FOV and the HUD size (nameTagAngle), so the tag is the same
+       * readable size on any screen and grows with the HUD; ANGULAR until then.
+       */
+      angle: ANGULAR,
       /** @param {string} nextName @param {boolean} nextFriendly */
       set(nextName, nextFriendly) {
         if (assigned && nextName === name && nextFriendly === friendly) return;
@@ -169,7 +178,7 @@ export function createNameTags() {
           return;
         }
         const d = dist > FAR ? FAR : dist < NEAR ? NEAR : dist;
-        const h = (ANGULAR * d) / (this.zoom > 1 ? this.zoom : 1);
+        const h = (this.angle * d) / (this.zoom > 1 ? this.zoom : 1);
         sprite.visible = true;
         sprite.scale.x = (h * W) / H;
         sprite.scale.y = h;

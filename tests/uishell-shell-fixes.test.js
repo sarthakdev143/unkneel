@@ -39,6 +39,9 @@ test('home menu (v4): the challenges are a dialog of their own; a long name give
   const chal = sheet('client/src/ui/shell/challenges.css');
   // The name column gives way (min-width 0); the figures beside it stay on their one line.
   assert.match(ruleBody(chal, '.sh-chl__name'), /min-width:\s*0/);
+  // No checkbox (polish 1): nothing in the sheet draws an empty square on a row; the bar shows progress.
+  assert.doesNotMatch(chal, /\.sh-chl__mark/, 'no mark column, no box');
+  assert.match(ruleBody(chal, '.sh-chl__bar'), /height:\s*calc\(3 \* var\(--u\)\)/, 'a bar you can see');
   assert.match(chal, /\.sh-chl__count,\s*\.sh-chl__xp\s*\{[^}]*white-space:\s*nowrap/);
   assert.equal(/backdrop-filter/.test(chal), false, 'no glass');
   // Home itself shows only a count (the badge), never the list, and no next unlock.

@@ -14,7 +14,7 @@ import { EV } from '../../../../shared/events.js';
 import { PHASE, TEAM, KNIFE_SLOT } from '../../../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
-import { hudSizeScale } from '../../../../shared/hudSize.js';
+import { hudSizeScale, hudScaleFor } from '../../../../shared/hudSize.js';
 import { h, flag, opacityCell } from './util.js';
 import { createScope } from './scope.js';
 import { createDamage } from './damage.js';
@@ -39,25 +39,8 @@ import { registerHudCommands } from './commands.js';
 import { createTouchControls } from '../../input/touchControls.js';
 
 const DEG2RAD = Math.PI / 180;
-/**
- * The layout is drawn for 900 px of height and grows to 4K. It holds its drawn size down to a
- * 1024 x 600 viewport (a 1366 x 768 laptop browser window, chrome and all, is about 1366 x 650);
- * in a smaller window it shrinks with the window (to MIN_SCALE) so the minimap, the weapon panel
- * and the vitals never run into each other.
- */
-const DESIGN_HEIGHT = 900;
-const DESIGN_WIDTH = 1500;
-const HOLD_HEIGHT = 600;
-const HOLD_WIDTH = 1024;
-const MIN_SCALE = 0.55;
-const MAX_SCALE = 2.4;
-
-/** The HUD scale for a canvas of w x h CSS pixels. */
-export function hudScaleFor(w, h) {
-  const below = Math.min(h / HOLD_HEIGHT, w / HOLD_WIDTH);
-  if (below < 1) return Math.max(MIN_SCALE, below);
-  return Math.min(MAX_SCALE, Math.max(1, Math.min(h / DESIGN_HEIGHT, w / DESIGN_WIDTH)));
-}
+/** The HUD scale for a canvas of w x h CSS pixels (shared/hudSize.js: the name tags read it too). */
+export { hudScaleFor };
 /** A flashbang takes the HUD with it: this much of the HUD is gone at full intensity. */
 const FLASH_HIDE = 0.94;
 const ERROR_GAP_MS = 2000;

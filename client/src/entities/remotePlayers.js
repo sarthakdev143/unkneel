@@ -10,6 +10,7 @@ import { PFLAG, STEP_KIND_NAMES, STEP_KIND } from '../../../shared/constants.js'
 import { isHardLanding } from '../../../shared/ballistics.js';
 import { SURFACE_IDS } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
+import { hudScaleFor, hudSizeScale, nameTagAngle } from '../../../shared/hudSize.js';
 
 const EVENT_RANGE = 40;
 /** Beyond this the animation runs every other frame. */
@@ -82,6 +83,9 @@ export function createRemotePlayers(env) {
   const highlight = () => highlightNow;
   /** Distance below which the full-detail mesh is used (set from the quality preset). */
   let lodNear = 22;
+  /** The view's size in CSS px (RESIZE, through setView): the name tags' size on screen follows it. */
+  let viewW = 1280;
+  let viewH = 720;
   // Pooled payloads (CONTRACT 2.5: consumers copy what they need).
   const stepEv = { playerId: 0, local: false, x: 0, y: 0, z: 0, surface: 'concrete', kind: 'walk' };
   const jumpEv = { playerId: 0, local: false, x: 0, y: 0, z: 0 };
@@ -224,6 +228,8 @@ export function createRemotePlayers(env) {
     const target = game.getCrosshairTarget?.() || null;
     const targetId = target ? target.id : 0;
     const tagZoom = lensZoom(game);
+    // One readable size on screen, scaled with the HUD (polish 1): the angle for this frame's FOV.
+    const tagAngle = nameTagAngle(viewH, ctx.engine.camera?.fov || 70, hudScaleFor(viewW, viewH) * hudSizeScale(ctx.settings?.get?.('hudSize')));
     for (let i = 0; i < views.length; i++) {
       const view = views[i];
       let e = entries.get(view.id);
@@ -306,6 +312,7 @@ export function createRemotePlayers(env) {
         tag.z = view.z - _v.x * s + _v.z * c;
         tag.dist = dist;
         tag.zoom = tagZoom;
+        tag.angle = tagAngle;
         tag.update(dt, view.id === targetId, true);
       } else e.tag.hide();
     }
@@ -343,6 +350,13 @@ export function createRemotePlayers(env) {
     },
     setLodNear(metres) {
       lodNear = metres;
+    },
+    /** The view's size (RESIZE): the name tags keep their size on screen. @param {number} w @param {number} h CSS px */
+    setView(w, h) {
+      if (w > 0 && h > 0) {
+        viewW = w;
+        viewH = h;
+      }
     },
     clear() {
       for (const id of [...entries.keys()]) remove(id);

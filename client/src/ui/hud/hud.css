@@ -198,6 +198,13 @@
   color: var(--hud-text-3);
   text-shadow: var(--hud-shadow);
 }
+/* The key hint's one style, as in the shell and Settings: the key in brackets, "[R] RELOAD". */
+.hud-key::before {
+  content: '[';
+}
+.hud-key::after {
+  content: ']';
+}
 /* An action with no key (removed in Controls): no key, its place kept so rows stay aligned. */
 .hud-key.is-unbound {
   visibility: hidden;
@@ -293,9 +300,15 @@
   grid-template-areas: 'num label' 'bar bar';
   justify-content: start;
 }
+/* The team names stand on a soft backing of their own, no wider than the word (polish 1: CROWN and
+   RISEN were lost on a bright sky in their muted colours): a static dark core fading out at the box's
+   edge, painted once; the padding is given back by the margin, so nothing moves. */
 .hud-score__label {
   grid-area: label;
-  max-width: calc(var(--hud-px) * 92);
+  max-width: calc(var(--hud-px) * 108);
+  margin: calc(var(--hud-px) * -3) calc(var(--hud-px) * -8);
+  padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 8);
+  background: radial-gradient(closest-side, rgba(6, 8, 10, 0.66), rgba(6, 8, 10, 0.42) 62%, rgba(6, 8, 10, 0));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -316,7 +329,7 @@
 }
 /* Free-For-All puts callsigns here: they keep their case. */
 .hud-score.is-ffa .hud-score__label {
-  max-width: calc(var(--hud-px) * 100);
+  max-width: calc(var(--hud-px) * 116);
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
   font-size: var(--bl-size-text);

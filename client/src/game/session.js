@@ -278,6 +278,10 @@ export function createSession(g) {
         return bus.emit(EV.NET_ERROR, { code: msg.code, message: msg.message });
       case S2C.KICKED:
         return leave('kicked', msg.reason);
+      case S2C.IDLE_WARNING:
+        // The idle kick is IDLE_WARN_MS away (ms 0: lifted by a move). Only for a match this client is in.
+        if (!g.match) return undefined;
+        return bus.emit(EV.IDLE_WARNING, { ms: Number.isFinite(msg.ms) && msg.ms > 0 ? msg.ms : 0 });
       default:
         return undefined;
     }

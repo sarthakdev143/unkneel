@@ -25,7 +25,7 @@ export const GAME_VERSION = '1.0.0';
  *     returns a room to its lobby or restarts it on a timer); `kicked` gained the reason `summary`; the new
  *     `backToRoom`; `playAgain` on a public summary moves only its sender.
  */
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 13;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

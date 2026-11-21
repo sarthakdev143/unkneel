@@ -50,27 +50,15 @@
   display: flex;
   flex-direction: column;
 }
+/* A row: the name, "N / M" and the XP on one line, the progress bar under them. No box to tick:
+   progress is the bar and the count; a done one says Done with a brass check mark. */
 .sh-chl__row {
   position: relative;
   display: grid;
-  grid-template-columns: calc(20 * var(--u)) minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  column-gap: calc(12 * var(--u));
-  padding: calc(14 * var(--u)) 0 calc(16 * var(--u));
-}
-.sh-chl__mark {
-  display: flex;
-  width: calc(16 * var(--u));
-  height: calc(16 * var(--u));
-  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.3);
-  color: var(--sh-accent);
-}
-.sh-chl__row.is-done .sh-chl__mark {
-  box-shadow: inset 0 0 0 1px var(--sh-accent);
-}
-.sh-chl__mark .sh-ui-icon {
-  width: 100%;
-  height: 100%;
+  column-gap: calc(14 * var(--u));
+  padding: calc(14 * var(--u)) 0 calc(18 * var(--u));
 }
 .sh-chl__name {
   min-width: 0;
@@ -95,18 +83,28 @@
   white-space: nowrap;
 }
 .sh-chl__count {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
   color: var(--bl-color-text-2);
+}
+.sh-chl__row.is-done .sh-chl__count {
+  color: var(--sh-accent);
+}
+.sh-chl__check {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
 }
 .sh-chl__xp {
   color: var(--sh-accent);
 }
 .sh-chl__bar {
   position: absolute;
-  left: calc(32 * var(--u));
+  left: 0;
   right: 0;
   bottom: calc(6 * var(--u));
-  height: calc(2 * var(--u));
-  background: rgba(236, 234, 230, 0.12);
+  height: calc(3 * var(--u));
+  background: rgba(236, 234, 230, 0.16);
   overflow: hidden;
 }
 .sh-chl__fill {

@@ -1,6 +1,8 @@
 // Player-facing copy that is longer than a label: the loading-screen field
 // notes and the explanatory lines of the settings panel. Every statement
-// matches the rules in shared/ (constants, weapons, equipment).
+// matches the rules in shared/ (constants, weapons, equipment). A tip never says
+// "points" (the match counts kills or confirms; the bonuses are the scoreboard's
+// score) and never speaks of rounds (a match is one long round).
 
 import { GAME_NAME } from '../../../../shared/constants.js';
 
@@ -8,10 +10,10 @@ import { GAME_NAME } from '../../../../shared/constants.js';
 export const TIPS = Object.freeze([
   'Crouch while sprinting to slide through a doorway and under fire.',
   'Hold Q or E to lean out from cover without stepping into the open.',
-  'Press L before the round starts to change your loadout.',
+  'Press L while dead or before the match starts to change your loadout.',
   'Hold G to cook a frag. The 3.2 second fuse starts when the pin is out.',
-  'A kill to the head is worth 25 extra points.',
-  'Assists count: damage on a kill a teammate finishes is worth 50 points.',
+  'A headshot kill adds 25 to your score on the scoreboard, not to the kill count.',
+  'Assists count: 30 damage on a kill someone else finishes adds 50 to your score.',
   'Aim down sights for distance. Hip fire belongs inside ten metres.',
   'Health comes back five seconds after the last hit. Break contact and wait.',
   'Fire in short bursts. Recoil climbs with every round you hold.',

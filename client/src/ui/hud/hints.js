@@ -55,12 +55,21 @@ export function createHints(hud) {
   h('span', 'hud-hint__text', empty.el, 'No ammo');
   const swapKey = h('span', 'hud-key', empty.el, 'X');
   h('span', 'hud-hint__sub', empty.el, 'Swap weapon');
-  /** The key chips follow the player's bindings (read when a hint appears, not every frame). */
+  const setReloadUnbound = flag(reloadKey, 'is-unbound');
+  const setSwapUnbound = flag(swapKey, 'is-unbound');
+  /**
+   * The key chips follow the player's bindings (read when a hint appears, not every frame). A key
+   * removed in Controls: no cap at all (never "[—]"), the line says the action alone.
+   */
   const syncKeys = () => {
     const input = hud.ctx?.input;
     if (!input?.keyFor) return;
-    reloadKey.textContent = input.keyFor('reload') || '—';
-    swapKey.textContent = input.keyFor('swap') || input.keyFor('weapon2') || '—';
+    const reloadName = input.keyFor('reload') || '';
+    const swapName = input.keyFor('swap') || input.keyFor('weapon2') || '';
+    reloadKey.textContent = reloadName;
+    swapKey.textContent = swapName;
+    setReloadUnbound(reloadName === '');
+    setSwapUnbound(swapName === '');
   };
 
   const low = row(el, 'low');

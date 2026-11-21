@@ -5,7 +5,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { applyDamage } from '../server/combat.js';
-import { IDLE_KICK_MS, FORFEIT_GRACE_MS, LEAD_ANNOUNCE_GAP_MS } from '../server/matchFlow.js';
+import { IDLE_KICK_MS, IDLE_WARN_MS, FORFEIT_GRACE_MS, LEAD_ANNOUNCE_GAP_MS } from '../server/matchFlow.js';
 import { initMaps } from '../shared/maps/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
 import {
@@ -338,6 +338,46 @@ test('an idle human is removed after 180 s of live play; an active one stays', (
   assert.equal(h.room.hostId, b.id, 'the host was idle: the active player took over');
   assert.ok(b.chat.some((m) => m.text === 'Alpha One was removed for inactivity'));
   assert.equal(h.match.phase, PHASE.LIVE, 'the match goes on while the forfeit grace runs');
+});
+
+test('an idle human is warned IDLE_WARN_MS before the kick, once per idle spell; a move lifts the warning; the kick says idle', () => {
+  const h = createHarness({ humans: 2 });
+  const [a, b] = h.clients;
+  h.run(LIVE_AFTER);
+  const warnAt = (IDLE_KICK_MS - IDLE_WARN_MS) / 1000;
+  // a stands still (on the Pause, on the loadout board: the same rule); b looks around.
+  for (let s = 0; s < warnAt - 2; s++) {
+    b.yaw = (s % 10) / 10;
+    h.run(1);
+  }
+  assert.deepEqual(a.idle, [], 'no warning before IDLE_KICK_MS - IDLE_WARN_MS');
+  for (let s = 0; s < 3; s++) {
+    b.yaw = (s % 10) / 10 + 0.05;
+    h.run(1);
+  }
+  assert.equal(a.idle.length, 1, 'one warning');
+  assert.ok(a.idle[0] > IDLE_WARN_MS - 1200 && a.idle[0] <= IDLE_WARN_MS, `it says how long is left: ${a.idle[0]} ms`);
+  assert.deepEqual(b.idle, [], 'an active player is never warned');
+  h.run(5);
+  assert.equal(a.idle.length, 1, 'said once per idle spell, not every second');
+  // A move: the warning is lifted at once (ms 0), and the clock starts again.
+  a.yaw = 0.4;
+  h.run(0.1);
+  assert.deepEqual(a.idle.slice(1), [0], 'lifted with ms 0 as soon as the input changes');
+  assert.equal(a.kicked, null);
+  // Idle again: a second warning, then the kick.
+  for (let s = 0; s < warnAt + 1; s++) {
+    b.yaw = (s % 10) / 10;
+    h.run(1);
+  }
+  assert.equal(a.idle.length, 3, 'a second idle spell is warned again');
+  assert.ok(a.idle[2] > 0);
+  for (let s = 0; s < IDLE_WARN_MS / 1000 + 2; s++) {
+    b.yaw = (s % 10) / 10 + 0.05;
+    h.run(1);
+  }
+  assert.equal(a.kicked, 'idle', 'removed with its reason');
+  assert.equal(b.kicked, null);
 });
 
 test('a private room is back in its lobby the tick its match ends, with the same room, settings and roster; BACK TO ROOM and the next match work', () => {

@@ -625,7 +625,6 @@
 .sh-lobby__hints .sh-hint .bl-kbd {
   margin-right: calc(2 * var(--u));
   letter-spacing: var(--bl-track-item);
-  text-transform: none;
   color: var(--sh-l-ink-2);
 }
 /* A finger has no keys: while touch drives, the key hints go. */
