@@ -1726,7 +1726,9 @@ A page may name another game server with `<meta name="unkneel-server" content="w
 taken (no path, query or credentials), an https page only ever connects with `wss`, and anything
 else falls back to the page's own host. Used by a portal that hosts the client files on its own
 domain, and by the public link's Worker (`tools/public-link.mjs`), which serves the page at a
-fixed address and names the tunnel so play skips the Worker hop.
+fixed address and names the tunnel so play skips the Worker hop. The Worker sends requests to the tunnel and
+nowhere else: the target is the tunnel's origin with the request's path and query set on it, and a
+path starting `//` or holding a backslash (another host, to a URL parser) is answered `404` there.
 
 ### 4.1 Framing and versioning
 
