@@ -1,231 +1,142 @@
-/* Profile panel (panelProfile.js) and the sign-in panel (panelSignin.js). Cinematic minimal: a page like Settings, the
-   player card in its header, the categories down the left; numbers in thin
-   type, rows and tiles between hairlines, no fills and no glass. The progress
-   kit (progress.css) is shared with the post-match screen: it is restyled here
-   only under .sh-dialog--profile. */
+/* Profile, v3 "gentle" (CONTRACT 9.12, owner-approved 2026-11-20): the profile plate (the menu art,
+   blurred into the image) under the Pause's veil. The callsign is the title, the level is one
+   hairline, Career shows first; Unlocks and Invite open in the same place. The column's vocabulary
+   (lines, the tick, the foot) is v3.css. Four sizes: the callsign (title 48), the menu and the
+   figures (item 16), a challenge's name and the invite link (text 14), labels and small sentences
+   (label 12). No plates, no teal, no glass; motion is opacity and transform. */
 
-.sh-dialog--profile .sh-dialog__actions .is-hidden,
-.sh-dialog--signin .sh-dialog__actions .is-hidden {
+.sh-modal.sh-prof {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
+.sh-prof .sh-prof__ground .sh-ground__plate {
+  filter: brightness(1.25);
+}
+.sh-prof .sh-prof__ground .sh-ground__shade {
   display: none;
 }
-/* The page: the category list on the left, the open page on the right. */
-.sh-prof {
-  display: grid;
-  grid-template-columns: calc(268 * var(--u)) minmax(0, calc(1040 * var(--u)));
-  column-gap: clamp(calc(32 * var(--u)), 4.2vw, calc(72 * var(--u)));
-  height: 100%;
-  min-height: 0;
+.sh-prof__veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(7, 8, 9, 0.86) 0%, rgba(7, 8, 9, 0.6) 34%, rgba(7, 8, 9, 0.32) 70%, rgba(7, 8, 9, 0.24) 100%);
+  pointer-events: none;
 }
-.sh-prof .is-hidden {
-  display: none;
-}
-.sh-prof > .bl-tabs {
-  align-self: start;
-}
-.sh-prof__pages {
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: calc(10 * var(--u));
-}
-.sh-prof__page {
+
+/* -------------------------------------------------------------- column -- */
+.sh-prof__col {
+  position: absolute;
+  left: var(--sh-v-edge);
+  top: 0;
+  bottom: 0;
+  width: calc(330 * var(--u));
   display: flex;
   flex-direction: column;
-  gap: calc(22 * var(--u));
-  /* The last row scrolls clear of the fade. */
-  padding-bottom: calc(28 * var(--u));
+  justify-content: center;
 }
-.sh-prof__note {
-  margin: 0;
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-text);
-  text-transform: none;
-}
-.sh-prof__foot {
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-}
-/* The foot's left side: who is playing, then the optional support link, said plainly. */
-.sh-prof__footnote {
+.sh-prof__name {
   display: flex;
-  align-items: center;
-  gap: calc(18 * var(--u));
-  min-width: 0;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
 }
-.sh-prof__footnote .is-hidden {
-  display: none;
-}
-.sh-prof__support {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(6 * var(--u));
-  min-width: 0;
-  white-space: nowrap;
-  color: var(--bl-color-text-2);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-  text-decoration: none;
-  transition: color var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-prof__support:hover,
-.sh-prof__support:focus-visible {
-  color: var(--bl-color-accent);
-}
-.sh-prof__supporticon {
-  flex: none;
-  width: calc(14 * var(--u));
-  height: calc(14 * var(--u));
-}
-.sh-prof__supportlabel {
-  flex: none;
-}
-.sh-prof__supportnote {
+.sh-prof__callsign {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--bl-color-text-3);
 }
-.sh-dialog--profile .sh-dialog__actions > .sh-hint {
-  margin-left: calc(4 * var(--u));
-}
-
-/* -------------------------------------------- the player card, in the header -- */
-.sh-dialog--profile .sh-dialog__head {
-  align-items: flex-start;
-}
-.sh-dialog--profile .sh-dialog__titles {
-  flex: 1 1 auto;
-}
-.sh-dialog--profile .sh-pcard {
-  flex: 0 1 calc(380 * var(--u));
-  align-self: flex-end;
-  gap: calc(16 * var(--u));
+/* The equipped player card: the initial on its colours. */
+.sh-prof__card {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(34 * var(--u));
+  height: calc(34 * var(--u));
   margin-bottom: calc(4 * var(--u));
-  padding: 0;
-  background: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  border-radius: 0;
-  box-shadow: none;
-  overflow: visible;
-}
-/* The equipped card shows on the avatar; the wide wash behind the text is left out here. */
-.sh-dialog--profile .sh-pcard__bg {
-  display: none;
-}
-.sh-dialog--profile .sh-pcard__avatar {
-  width: calc(54 * var(--u));
-  height: calc(54 * var(--u));
-  border-radius: 0;
-  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-hairline);
-}
-.sh-dialog--profile .sh-pcard__initial {
+  outline: 1px solid var(--sh-v-rule-2);
+  outline-offset: calc(2 * var(--u));
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-item);
   font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
+  letter-spacing: 0;
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
+  color: var(--sh-v-ink);
 }
-.sh-dialog--profile .sh-pcard__main {
-  gap: calc(7 * var(--u));
+.sh-prof__who {
+  margin-top: calc(16 * var(--u));
+  white-space: normal;
 }
-.sh-dialog--profile .sh-pcard__name {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
+.sh-prof__bar {
+  margin-top: calc(12 * var(--u));
 }
-.sh-dialog--profile .sh-pcard__title,
-.sh-dialog--profile .sh-pcard__supporter {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
+.sh-prof__xp {
+  margin-top: calc(9 * var(--u));
 }
-.sh-dialog--profile .sh-pcard__xptext {
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-.sh-dialog--profile .sh-pcard .sh-xpbar {
-  height: calc(2 * var(--u));
-  background: rgba(255, 255, 255, 0.14);
-  border-radius: 0;
-}
-.sh-dialog--profile .sh-pcard .sh-xpbar__fill {
-  border-radius: 0;
-}
-/* The streak: the flame and the day count in the accent, no pill. */
-.sh-dialog--profile .sh-flame,
-.sh-dialog--profile .sh-flame.is-hot {
-  height: auto;
-  padding: 0;
-  color: var(--bl-color-accent);
-  background: none;
-  border-radius: 0;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
+.sh-prof__menu {
+  display: flex;
+  flex-direction: column;
+  margin-top: calc(26 * var(--u));
 }
 
-/* -------------------------------------------------------------- career -- */
-/* Six numbers in thin type over their labels, between hairlines; then this week's challenges. */
+/* --------------------------------------------------------------- pages -- */
+.sh-prof__pages {
+  position: absolute;
+  left: calc(520 * var(--u));
+  right: var(--sh-v-edge);
+  top: 50%;
+  transform: translateY(-50%);
+}
+.sh-modal.sh-prof.is-entering .sh-prof__pages {
+  transform: translateY(calc(-50% + 10 * var(--u)));
+}
+.sh-prof__page {
+  animation: sh-prof-in var(--bl-dur-slow) var(--bl-ease);
+}
+@keyframes sh-prof-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(4 * var(--u)), 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Career: six figures on hairlines, then this week. */
 .sh-prof__stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  column-gap: calc(28 * var(--u));
+  gap: 0 calc(36 * var(--u));
 }
 .sh-prof__stat {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: calc(8 * var(--u));
-  min-width: 0;
-  padding: calc(16 * var(--u)) 0 calc(18 * var(--u)) calc(2 * var(--u));
-  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
+  padding: calc(16 * var(--u)) 0 calc(18 * var(--u));
+  border-top: 1px solid var(--sh-v-rule);
 }
 .sh-prof__statvalue {
-  overflow: hidden;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-title);
+  font-size: var(--bl-size-item);
   font-weight: var(--bl-weight-num);
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-title);
-  text-transform: uppercase;
   white-space: nowrap;
-  text-overflow: ellipsis;
+  color: var(--sh-v-ink);
+}
+.sh-prof__statvalue small {
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  color: var(--sh-v-ink-3);
 }
 .sh-prof__statlabel {
-  color: var(--bl-color-text-dim);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -233,39 +144,121 @@
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  color: var(--sh-v-ink-3);
 }
-.sh-prof__weekly {
-  display: grid;
-  gap: calc(10 * var(--u));
+.sh-prof__weekhead {
+  margin-top: calc(30 * var(--u));
+  padding-bottom: calc(12 * var(--u));
+  border-bottom: 1px solid var(--sh-v-rule);
 }
-.sh-prof__weeklygrid {
+.sh-prof__week {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: calc(28 * var(--u));
+  gap: 0 calc(36 * var(--u));
 }
-.sh-dialog--profile .sh-chal {
-  padding: calc(13 * var(--u)) 0 calc(14 * var(--u));
+/* A weekly challenge: its name and XP, a hairline, the count and the time left (the shared
+   challenge card's parts, placed on a grid of their own). */
+.sh-prof .sh-chal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'label xp' 'bar bar' 'count time';
+  align-items: baseline;
+  row-gap: calc(10 * var(--u));
+  padding: calc(14 * var(--u)) 0 0;
+  border: 0;
+  border-radius: 0;
   background: none;
+  box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  border-radius: 0;
-  box-shadow: none;
-  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
 }
-.sh-dialog--profile .sh-chal.is-done {
+.sh-prof .sh-chal.is-done {
   box-shadow: none;
 }
-.sh-dialog--profile .sh-chal__label {
+.sh-prof .sh-chal.is-done .sh-chal__time,
+.sh-prof .sh-chal.is-done .sh-chal__xp {
+  color: var(--sh-v-ink-2);
+}
+.sh-prof .sh-chal.is-done .sh-xpbar__fill {
+  background: var(--sh-v-ink);
+}
+.sh-prof .sh-chal__mark {
+  display: none;
+}
+.sh-prof .sh-chal__label {
+  grid-area: label;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-item);
+  font-size: var(--bl-size-text);
   font-weight: var(--bl-weight-text);
   letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
   text-transform: none;
+  color: var(--sh-v-ink-2);
 }
-.sh-dialog--profile .sh-chal__xp,
-.sh-dialog--profile .sh-chal__count,
-.sh-dialog--profile .sh-chal__time {
+.sh-prof .sh-chal__xp,
+.sh-prof .sh-chal__count,
+.sh-prof .sh-chal__time {
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-v-ink-3);
+}
+.sh-prof .sh-chal__xp {
+  grid-area: xp;
+}
+.sh-prof .sh-chal__count {
+  grid-area: count;
+}
+.sh-prof .sh-chal__time {
+  grid-area: time;
+  text-align: right;
+}
+.sh-prof .sh-chal__bar {
+  grid-area: bar;
+  height: 1px;
+  overflow: visible;
+  border-radius: 0;
+  background: var(--sh-v-rule-2);
+}
+.sh-prof .sh-chal__bar .sh-xpbar__fill {
+  top: -0.5px;
+  bottom: auto;
+  height: 2px;
+  border-radius: 0;
+  background: var(--sh-v-ink-2);
+}
+.sh-prof .sh-chal.is-done .sh-chal__label {
+  color: var(--sh-v-ink);
+}
+
+/* Unlocks: one kind at a time, the kind in use underlined in brass. */
+.sh-prof__kinds {
+  display: flex;
+  align-items: baseline;
+  gap: calc(20 * var(--u));
+  padding-bottom: calc(12 * var(--u));
+  border-bottom: 1px solid var(--sh-v-rule);
+}
+.sh-prof__kindtabs {
+  display: flex;
+  gap: calc(20 * var(--u));
+}
+.sh-prof__kind {
+  margin: 0;
+  padding: 0 0 calc(3 * var(--u));
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: none;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -273,158 +266,395 @@
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+  cursor: pointer;
+  outline: 0;
+  -webkit-tap-highlight-color: transparent;
 }
-.sh-dialog--profile .sh-chal__bar {
-  height: calc(2 * var(--u));
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 0;
+.sh-prof__kind.is-active {
+  color: var(--sh-v-ink);
+  border-bottom-color: var(--sh-v-accent);
 }
-
-/* ------------------------------------------------------------- unlocks -- */
-/* One grid per kind; each unlock a picture and its name on a hairline, no tile fill. */
-.sh-prof__group {
-  display: grid;
-  gap: calc(10 * var(--u));
+.sh-prof__kind:focus,
+.sh-prof__kind:hover {
+  color: var(--sh-v-ink);
 }
-.sh-prof__tiles {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  column-gap: calc(20 * var(--u));
+.sh-prof__kind:focus:not(.is-active) {
+  border-bottom-color: var(--sh-v-rule-2);
 }
-.sh-prof__tiles .sh-utile__kind {
-  display: none;
-}
-.sh-dialog--profile .sh-utile {
-  padding: calc(10 * var(--u)) calc(6 * var(--u)) calc(10 * var(--u)) calc(4 * var(--u));
-  background: none;
-  border-radius: 0;
-  box-shadow: none;
-  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
-}
-.sh-dialog--profile button.sh-utile {
-  transition: background-color var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-dialog--profile button.sh-utile:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.035);
-}
-.sh-dialog--profile .sh-utile__name {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-.sh-dialog--profile .sh-utile__note {
+.sh-prof__unlocknote {
+  margin-left: auto;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-text);
   letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
   text-transform: none;
+  text-align: right;
+  color: var(--sh-v-ink-3);
 }
-.sh-dialog--profile .sh-utile__card,
-.sh-dialog--profile .sh-utile__plate,
-.sh-dialog--profile .sh-utile__slot {
+.sh-prof__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 calc(26 * var(--u));
+  margin-top: calc(6 * var(--u));
+}
+/* A tile: the picture, its name and what it is to you, on a hairline (the shared unlock tile). */
+.sh-prof .sh-utile {
+  display: grid;
+  grid-template-columns: calc(28 * var(--u)) minmax(0, 1fr);
+  column-gap: calc(12 * var(--u));
+  align-items: center;
+  padding: calc(12 * var(--u)) 0;
+  border: 0;
+  border-bottom: 1px solid var(--sh-v-rule);
   border-radius: 0;
-}
-.sh-dialog--profile .sh-utile__plate {
-  background: none;
-  box-shadow: inset 0 0 0 var(--bl-rule) color-mix(in srgb, var(--bl-color-accent) 45%, transparent);
-}
-.sh-dialog--profile .sh-utile__slot {
-  background: none;
-  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong);
-}
-/* The equipped one: its hairline turns to the accent. */
-.sh-dialog--profile .sh-utile[data-state='equipped'] {
   background: none;
   box-shadow: none;
-  border-top-color: var(--bl-color-accent);
+  text-align: left;
+  outline: 0;
+  cursor: pointer;
 }
-
-/* -------------------------------------------------------------- invite -- */
-.sh-prof__invitebody {
-  display: grid;
-  gap: calc(14 * var(--u));
+.sh-prof .sh-utile[aria-disabled='true'] {
+  cursor: default;
 }
-.sh-prof__linkrow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: calc(16 * var(--u));
+.sh-prof .sh-utile__flag,
+.sh-prof .sh-utile__kind {
+  display: none;
 }
-.sh-prof .sh-prof__link {
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-  user-select: all;
-  -webkit-user-select: all;
-}
-.sh-prof__sharerow {
-  display: flex;
-  gap: calc(10 * var(--u));
-}
-.sh-prof__share {
-  text-decoration: none;
-}
-/* ------------------------------------------------------ sign-in panel -- */
-.sh-signin__benefits {
-  display: grid;
-  margin: 0 0 calc(20 * var(--u));
-  padding: 0;
-  list-style: none;
-  border-top: var(--bl-rule) solid var(--bl-color-rule-strong);
-}
-.sh-signin__benefits li {
-  display: flex;
-  align-items: center;
-  gap: calc(14 * var(--u));
-  padding: calc(10 * var(--u)) 0;
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-}
-.sh-signin__benefiticon {
-  display: grid;
-  place-items: center;
-  flex: none;
+.sh-prof .sh-utile__thumb {
+  display: block;
   width: calc(28 * var(--u));
   height: calc(28 * var(--u));
-  color: var(--bl-color-accent);
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 var(--bl-rule) color-mix(in srgb, var(--bl-color-accent) 45%, transparent);
+  overflow: hidden;
+  outline: 1px solid var(--sh-v-rule-2);
+  outline-offset: calc(2 * var(--u));
 }
-.sh-signin__benefiticon .sh-icon {
+.sh-prof .sh-utile__thumb > * {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}
+.sh-prof .sh-utile__thumb .sh-icon {
   width: calc(14 * var(--u));
   height: calc(14 * var(--u));
 }
-.sh-signin__google {
-  min-height: calc(44 * var(--u));
+.sh-prof .sh-utile__text {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--u));
+  min-width: 0;
 }
-.sh-dialog--signin.is-busy .sh-signin__google {
-  opacity: 0.5;
-  pointer-events: none;
+.sh-prof .sh-utile__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-2);
 }
-.sh-signin__status {
-  min-height: calc(20 * var(--u));
-  margin: calc(10 * var(--u)) 0 calc(4 * var(--u));
-  color: var(--bl-color-text-dim);
+.sh-prof .sh-utile__note {
+  min-height: calc(14 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-v-ink-3);
+}
+.sh-prof .sh-utile[data-state='equipped'] .sh-utile__thumb {
+  outline-color: var(--sh-v-accent);
+}
+.sh-prof .sh-utile[data-state='equipped'] .sh-utile__name {
+  color: var(--sh-v-ink);
+}
+.sh-prof .sh-utile[data-state='equipped'] .sh-utile__note {
+  color: var(--sh-v-ink-2);
+}
+.sh-prof .sh-utile[data-state='locked'] .sh-utile__thumb,
+.sh-prof .sh-utile[data-state='held'] .sh-utile__thumb {
+  opacity: 0.35;
+  filter: none;
+}
+.sh-prof .sh-utile[data-state='locked'] .sh-utile__name,
+.sh-prof .sh-utile[data-state='held'] .sh-utile__name {
+  color: var(--sh-v-ink-3);
+}
+.sh-prof .sh-utile:focus .sh-utile__name,
+.sh-prof .sh-utile:hover .sh-utile__name {
+  color: var(--sh-v-ink);
+}
+.sh-prof .sh-utile:focus .sh-utile__thumb {
+  outline-color: var(--sh-v-ink);
+}
+/* The level road: the next levels that bring something. */
+.sh-prof__road {
+  margin-top: calc(6 * var(--u));
+}
+.sh-prof__stop {
+  display: grid;
+  grid-template-columns: calc(110 * var(--u)) minmax(0, 1fr) calc(140 * var(--u)) calc(100 * var(--u));
+  align-items: center;
+  height: calc(40 * var(--u));
+  border-bottom: 1px solid var(--sh-v-rule);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+}
+.sh-prof__stoplevel,
+.sh-prof__stopname {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+}
+.sh-prof__stopname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sh-v-ink);
+}
+.sh-prof__stopxp {
+  text-align: right;
+}
+
+/* Invite: the link on a hairline with COPY, then WhatsApp and X, then one line. */
+.sh-prof__page[data-page='invite'] {
+  max-width: calc(560 * var(--u));
+}
+.sh-prof__link {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  margin-top: calc(12 * var(--u));
+  padding: calc(10 * var(--u)) 0;
+  border-bottom: 1px solid var(--sh-v-rule-2);
+}
+.sh-prof__url {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
   font-size: var(--bl-size-text);
   font-weight: var(--bl-weight-text);
   letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
   text-transform: none;
+  color: var(--sh-v-ink);
+  user-select: text;
+  -webkit-user-select: text;
 }
-.sh-signin__status.is-error {
-  color: var(--bl-color-warn);
+.sh-prof__sharerow {
+  display: flex;
+  gap: calc(26 * var(--u));
+  margin-top: calc(16 * var(--u));
+}
+.sh-prof__act {
+  margin: 0;
+  padding: 0 0 calc(2 * var(--u));
+  border: 0;
+  border-bottom: 1px solid var(--sh-v-rule-2);
+  border-radius: 0;
+  background: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-2);
+  cursor: pointer;
+  outline: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-prof__copy {
+  flex: none;
+  border-bottom-color: transparent;
+  color: var(--sh-v-ink);
+}
+.sh-prof__act:focus,
+.sh-prof__act:hover {
+  color: var(--sh-v-ink);
+  border-bottom-color: var(--sh-v-ink-2);
+}
+.sh-prof__how {
+  margin-top: calc(22 * var(--u));
+  max-width: calc(460 * var(--u));
+}
+
+/* ---------------------------------------------------------------- foot -- */
+.sh-prof__foot {
+  position: absolute;
+  right: var(--sh-v-edge);
+  bottom: calc(30 * var(--u));
+  display: flex;
+  align-items: baseline;
+  gap: calc(26 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+}
+/* The optional support link: one quiet line, a button (a pad's A presses it). */
+.sh-prof__support {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+  cursor: pointer;
+  outline: 0;
+  pointer-events: auto;
+}
+.sh-prof__supportlabel {
+  color: var(--sh-v-ink-2);
+}
+.sh-prof__support:focus,
+.sh-prof__support:hover {
+  color: var(--sh-v-ink-2);
+}
+.sh-prof__support:focus .sh-prof__supportlabel,
+.sh-prof__support:hover .sh-prof__supportlabel {
+  color: var(--sh-v-ink);
+  text-decoration: underline;
+  text-underline-offset: calc(3 * var(--u));
+}
+
+/* ----------------------------------------------------------- short windows -- */
+@media (max-height: 700px) {
+  .sh-prof .sh-vi {
+    height: calc(36 * var(--u));
+  }
+  .sh-prof__stat {
+    padding: calc(12 * var(--u)) 0 calc(12 * var(--u));
+  }
+  .sh-prof__weekhead {
+    margin-top: calc(18 * var(--u));
+  }
+}
+
+/* ---------------------------------------------------------- narrow windows -- */
+/* Below 1000 px wide: one scrolling column. Who you are and the menu, then the page, then the foot. */
+@media (max-width: 999px) {
+  .sh-modal.sh-prof {
+    --sh-v-edge: calc(40 * var(--u));
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: calc(26 * var(--u));
+    padding: calc(28 * var(--u)) var(--sh-v-edge);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sh-prof .sh-prof__ground,
+  .sh-prof__veil {
+    position: fixed;
+  }
+  .sh-prof__veil {
+    background: linear-gradient(180deg, rgba(7, 8, 9, 0.84) 0%, rgba(7, 8, 9, 0.7) 50%, rgba(7, 8, 9, 0.86) 100%);
+  }
+  .sh-prof__col,
+  .sh-prof__pages,
+  .sh-prof__foot,
+  .sh-prof .sh-v3__foot {
+    position: relative;
+    z-index: 1;
+    inset: auto;
+    flex: none;
+    transform: none;
+  }
+  .sh-modal.sh-prof.is-entering .sh-prof__pages {
+    transform: none;
+  }
+  .sh-prof__col {
+    width: auto;
+    max-width: calc(420 * var(--u));
+  }
+  .sh-prof__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 calc(20 * var(--u));
+  }
+  .sh-prof__week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-prof__kinds {
+    flex-wrap: wrap;
+    row-gap: calc(10 * var(--u));
+  }
+  .sh-prof__kindtabs {
+    flex-wrap: wrap;
+    row-gap: calc(10 * var(--u));
+  }
+  .sh-prof__unlocknote {
+    margin-left: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .sh-prof__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 calc(16 * var(--u));
+  }
+  .sh-prof__stop {
+    grid-template-columns: calc(80 * var(--u)) minmax(0, 1fr) calc(80 * var(--u));
+  }
+  .sh-prof__stopkind {
+    display: none;
+  }
+  .sh-prof__foot {
+    flex-direction: column;
+    gap: calc(8 * var(--u));
+    white-space: normal;
+  }
+  .sh-prof__support {
+    white-space: normal;
+    text-align: left;
+  }
+}
+@media (max-width: 700px) {
+  .sh-modal.sh-prof {
+    --sh-v-edge: calc(20 * var(--u));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-prof__page {
+    animation: none;
+  }
 }

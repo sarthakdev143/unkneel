@@ -224,7 +224,9 @@ function thumbFor(unlock) {
 
 /**
  * An unlock as a tile: its picture, its name and what it takes.
- * @param {{button?: boolean, onClick?: () => void, status?: boolean}} [opts] status: the note reads NEW or EQUIPPED (the post-match list)
+ * @param {{button?: boolean, onClick?: () => void, status?: boolean, focusable?: boolean}} [opts] status: the note reads NEW or EQUIPPED
+ *   (the post-match list); focusable: a locked or held button tile keeps the focus (aria-disabled), so the
+ *   keys and a pad reach it and see what it takes (its onClick decides what a press does)
  */
 export function unlockTile(opts = {}) {
   const thumb = h('span.sh-utile__thumb');
@@ -258,7 +260,8 @@ export function unlockTile(opts = {}) {
       flag.replaceChildren(state === 'locked' || (state === 'held' && ask) ? icon('lock') : state === 'equipped' ? icon('check') : '');
       // Post-match (B11): what it is now, NEW or EQUIPPED. Where progress is kept is said once, in the guest box.
       setText(note, opts.status ? (state === 'equipped' ? 'Equipped' : state === 'held' ? 'Held' : 'New') : unlockNote(state, unlock.level, config));
-      if (opts.button) el.disabled = state === 'locked' || state === 'held';
+      if (opts.button && opts.focusable) el.setAttribute('aria-disabled', String(state === 'locked' || state === 'held'));
+      else if (opts.button) el.disabled = state === 'locked' || state === 'held';
     },
   };
 }

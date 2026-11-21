@@ -1,0 +1,225 @@
+// Profile v3 "gentle" (owner-approved 2026-11-20; CONTRACT 9.12): the callsign is the title and Career
+// shows first; Unlocks (one kind at a time, and the level road) and Invite open in the same place; the
+// support link is one quiet line in the foot. The panel runs on the small DOM of tests/support/v3dom.js
+// with keys.js listening as the shell does; a pad's d-pad and B are untrusted keydowns on the focused
+// element and pad A an untrusted click (core/input.js). The browser run is tools/nav-check-screens-v3.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as nodeModule from 'node:module';
+import { EV, createEventBus } from '../shared/events.js';
+import { installDom, textOf, focusName } from './support/v3dom.js';
+
+const canStubCss = typeof nodeModule.registerHooks === 'function';
+if (canStubCss) {
+  nodeModule.registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      return nextLoad(url, context);
+    },
+  });
+}
+const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+const mod = canStubCss
+  ? {
+      profile: await import('../client/src/ui/shell/panelProfile.js'),
+      keys: await import('../client/src/ui/shell/keys.js'),
+      fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
+    }
+  : null;
+const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** The panel open on a fixture profile (Vik, level 37, Warden, a 6-day streak, Cobalt and Aurora). */
+async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo: 'cobalt', card: 'card_aurora', title: 't_warden' }, streakDays: 6, weekly: [96, 6] }, config = { google: 'g', support: 'https://buymeacoffee.com/x' } } = {}, fn) {
+  const dom = installDom();
+  const events = createEventBus();
+  const sent = [];
+  for (const ev of [EV.UI_EQUIP, EV.UI_SIGN_OUT]) events.on(ev, (p) => sent.push([ev, p]));
+  const prof = profile === null ? null : mod.fixtures.makeProfile(profile);
+  const ctx = { events, settings: { get: () => 'Vik' }, game: { getProfile: () => prof, getAccountConfig: () => config } };
+  const opened = [];
+  let closed = 0;
+  const panel = mod.profile.createProfilePanel(ctx, { closePanel: () => closed++, openPanel: (p) => opened.push(p), toast() {} });
+  dom.doc.body.append(panel.el);
+  const keys = mod.keys.createKeys({ roots: [panel.el], scope: () => panel.el, onEscape: () => panel.onEscape?.() || false, onMove() {} });
+  keys.setActive(true);
+  const q = (sel) => panel.el.querySelector(sel);
+  try {
+    panel.show();
+    panel.focusTarget().focus();
+    await fn({ dom, panel, sent, q, opened, closed: () => closed, profile: prof });
+  } finally {
+    keys.dispose();
+    panel.dispose();
+    dom.restore();
+  }
+}
+const shown = (el) => !!el && el.offsetParent !== null;
+const page = (q, id) => q(`.sh-prof__page[data-page="${id}"]`);
+
+test('profile v3: the callsign is the title, who you are on one hairline, Career first (six figures, this week)', opts, async () => {
+  await withProfile({}, async ({ dom, q }) => {
+    assert.equal(textOf(q('.sh-prof__callsign')), 'Vik');
+    assert.equal(textOf(q('.sh-prof__card')), 'V');
+    assert.ok(q('.sh-prof__card').classList.contains('sh-card--card_aurora'), 'the equipped card');
+    assert.equal(textOf(q('.sh-prof__who')), 'Level 37 · Warden · Day 6 streak');
+    assert.match(textOf(q('.sh-prof__xp')), /^[\d,]+ \/ [\d,]+ XP$/);
+    assert.equal(focusName(dom), 'Career', 'the page opens on CAREER');
+    assert.ok(shown(page(q, 'career')));
+    assert.equal(shown(page(q, 'unlocks')), false, 'Unlocks waits behind its door');
+    assert.equal(shown(page(q, 'invite')), false, 'so does Invite');
+    const stats = [...q('.sh-prof__stats').querySelectorAll('.sh-prof__stat')].map((s) => textOf(s));
+    assert.deepEqual(stats, ['64Matches', '31 (48.4%)Wins', '1.26K/D', '31.5%Accuracy', '257 (21.6%)Headshots', 'KR-7Favourite weapon']);
+    assert.equal(q('.sh-prof__week').querySelectorAll('.sh-chal').length, 2);
+    assert.equal(textOf(q('.sh-prof__signed')), 'Signed in with Google');
+    assert.match(textOf(q('.sh-prof__support')), /^Support the game: optional, gives a cosmetic Supporter badge/);
+  });
+});
+
+test('profile v3: the menu selects its page as the focus walks it; Enter (or Right) goes into Unlocks and Invite; Esc (pad B) comes back', opts, async () => {
+  await withProfile({}, async ({ dom, q }) => {
+    dom.press('ArrowDown');
+    assert.equal(focusName(dom), 'Unlocks');
+    assert.ok(shown(page(q, 'unlocks')), 'the line selects its page');
+    assert.equal(shown(page(q, 'career')), false);
+    dom.press('Enter');
+    assert.ok(dom.doc.activeElement.classList.contains('sh-prof__kind'), 'into the kinds');
+    assert.equal(dom.doc.activeElement.dataset.kind, 'camo');
+    assert.ok(q('.sh-prof__item[data-page="unlocks"]').classList.contains('is-open'), 'its line keeps the tick');
+    dom.pad('Escape');
+    assert.equal(focusName(dom), 'Unlocks', 'B comes back to the line');
+    dom.pad('ArrowDown');
+    assert.equal(focusName(dom), 'Invite');
+    dom.pad('ArrowRight');
+    assert.equal(focusName(dom), 'Copy', 'Right goes into Invite, onto COPY');
+    dom.press('Escape');
+    assert.equal(focusName(dom), 'Invite');
+  });
+});
+
+test('profile v3 unlocks: one kind at a time; Left / Right walk the kinds; Down goes into the tiles, four to a row; an owned one equips; a locked one keeps the focus', opts, async () => {
+  await withProfile({}, async ({ dom, q, sent }) => {
+    dom.press('ArrowDown');
+    dom.press('Enter');
+    const grids = () => [...q('.sh-prof__page[data-page="unlocks"]').querySelectorAll('.sh-prof__grid')].filter(shown);
+    assert.equal(grids().length, 1, 'one kind at a time');
+    assert.equal(grids()[0].dataset.kind, 'camo');
+    dom.press('ArrowRight');
+    assert.equal(grids()[0].dataset.kind, 'card', 'Right shows player cards');
+    dom.press('ArrowLeft');
+    dom.press('ArrowDown');
+    const tiles = [...grids()[0].children];
+    assert.ok(dom.doc.activeElement === tiles[0], 'Down goes into the tiles');
+    dom.press('ArrowDown');
+    assert.ok(dom.doc.activeElement === tiles[4], 'Down moves by a row of four');
+    dom.press('ArrowRight');
+    assert.equal(dom.doc.activeElement.dataset.id, tiles[5].dataset.id);
+    dom.padA();
+    assert.deepEqual(sent, [[EV.UI_EQUIP, { kind: 'camo', id: tiles[5].dataset.id }]], 'an owned camo equips');
+    // Ember (level 32) is owned at 37; Jade (level 40) is locked: it keeps the focus and says so.
+    const locked = tiles.find((t) => t.dataset.state === 'locked');
+    assert.ok(locked, 'a locked camo at level 37');
+    locked.focus();
+    assert.ok(dom.doc.activeElement === locked, 'a locked tile keeps the focus');
+    assert.equal(locked.getAttribute('aria-disabled'), 'true');
+    assert.match(textOf(locked.querySelector('.sh-utile__note')), /^Level \d+$/);
+    dom.padA();
+    assert.equal(sent.length, 1, 'a locked one equips nothing');
+    // Up from the first row comes back to the kinds; Left at a row's start to the line.
+    tiles[1].focus();
+    dom.press('ArrowUp');
+    assert.equal(dom.doc.activeElement.dataset.kind, 'camo');
+    dom.press('ArrowDown');
+    dom.press('ArrowLeft');
+    assert.equal(focusName(dom), 'Unlocks');
+  });
+});
+
+test('profile v3: the level road is a kind of its own: the next levels, what each brings and the XP to it', opts, async () => {
+  await withProfile({}, async ({ dom, q }) => {
+    dom.press('ArrowDown');
+    dom.press('Enter');
+    for (let i = 0; i < 5; i++) dom.press('ArrowRight');
+    assert.equal(dom.doc.activeElement.dataset.kind, 'road');
+    const road = q('.sh-prof__road');
+    assert.ok(shown(road));
+    const stops = road.querySelectorAll('.sh-prof__stop');
+    assert.ok(stops.length >= 1 && stops.length <= 4, `${stops.length} stops`);
+    assert.match(textOf(stops[0]), /^Level \d+.+[\d,]+ XP$/);
+  });
+});
+
+test('profile v3 invite: the link, COPY, WhatsApp and X are buttons the pad reaches; the share buttons open their link', opts, async () => {
+  await withProfile({}, async ({ dom, q }) => {
+    dom.press('ArrowDown');
+    dom.press('ArrowDown');
+    dom.press('Enter');
+    assert.equal(textOf(q('.sh-prof__url')), 'https://play.example/r/K7M2QX');
+    assert.equal(q('.sh-prof__page[data-page="invite"]').querySelectorAll('input').length, 0, 'no text field to trap the d-pad');
+    dom.pad('ArrowDown');
+    assert.equal(focusName(dom), 'WhatsApp');
+    dom.padA();
+    assert.match(dom.opened[0][0], /^https:\/\/wa\.me\//);
+    dom.pad('ArrowRight');
+    assert.equal(focusName(dom), 'X');
+    dom.padA();
+    assert.match(dom.opened[1][0], /^https:\/\/x\.com\//);
+    dom.pad('ArrowUp');
+    assert.equal(focusName(dom), 'Copy');
+  });
+});
+
+test('profile v3: Down from the last line reaches the support link (a button); SIGN OUT for an account, SIGN IN for a guest', opts, async () => {
+  await withProfile({}, async ({ dom, q, sent }) => {
+    for (let i = 0; i < 3; i++) dom.press('ArrowDown');
+    assert.equal(focusName(dom), 'Sign out');
+    dom.press('ArrowDown');
+    assert.ok(dom.doc.activeElement === q('.sh-prof__support'), 'the support link');
+    dom.padA();
+    assert.equal(dom.opened[0][0], 'https://buymeacoffee.com/x');
+    dom.press('ArrowUp');
+    dom.press('Enter');
+    assert.deepEqual(sent, [[EV.UI_SIGN_OUT, {}]]);
+  });
+  await withProfile({ profile: { kind: 'guest', level: 6, streakDays: 2 }, config: { google: 'g', support: '' } }, async ({ dom, q, opened }) => {
+    assert.equal(textOf(q('.sh-prof__who')), 'Level 6 · Guest · Day 2 streak');
+    assert.equal(shown(q('.sh-prof__signout')), false);
+    assert.equal(shown(q('.sh-prof__support')), false, 'no support page: no link');
+    for (let i = 0; i < 3; i++) dom.press('ArrowDown');
+    assert.equal(focusName(dom), 'Sign in');
+    dom.padA();
+    assert.deepEqual(opened, ['signin']);
+    assert.equal(textOf(q('.sh-prof__signed')), 'Playing as a guest: progress is kept on this browser');
+  });
+  // Sign-in not set up: no SIGN IN, and the notes say where progress lives.
+  await withProfile({ profile: { kind: 'guest', level: 6 }, config: { google: '', support: '' } }, async ({ q }) => {
+    assert.equal(shown(q('.sh-prof__signin')), false);
+    assert.equal(textOf(q('.sh-prof__unlocknote')), 'Progress is kept on this browser.');
+  });
+});
+
+test('profile v3 keys: Tab follows the screen; at the menu Esc is the shell\'s (Back)', opts, async () => {
+  await withProfile({}, async ({ dom, panel }) => {
+    const tabs = [];
+    for (let i = 0; i < 4; i++) {
+      dom.press('Tab');
+      tabs.push(focusName(dom));
+    }
+    // Each line selects its page as it takes the focus, so Tab then goes on into the page on show.
+    assert.deepEqual(tabs, ['Unlocks', 'Invite', 'Sign out', 'Copy']);
+    dom.press('Escape');
+    assert.equal(focusName(dom), 'Invite', 'Esc in a page comes back to its line');
+    assert.equal(panel.onEscape(), false, 'Esc on the menu closes the page (the shell)');
+  });
+});
+
+test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling column below 1000 px', () => {
+  const sheet = css('client/src/ui/shell/profile.css');
+  // No glass: the shared challenge card's blur is switched off here.
+  for (const m of sheet.matchAll(/backdrop-filter:\s*([^;]+);/g)) assert.equal(m[1].trim(), 'none', 'no glass');
+  assert.doesNotMatch(sheet, /--bl-color-(accent|tile|cta|good)\b/);
+  for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.equal(m[1].trim(), '0', 'no rounded plates');
+  const sizes = new Set([...(sheet + css('client/src/ui/shell/v3.css')).matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));
+  assert.ok(sizes.size <= 4, [...sizes].join(', '));
+  assert.match(sheet, /@media \(max-width: 999px\)\s*\{\s*\.sh-modal\.sh-prof\s*\{[^}]*overflow-y:\s*auto/);
+});

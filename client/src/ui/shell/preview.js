@@ -216,6 +216,8 @@ export const previews = {
       const tab = stage.params.get('tab') || view.tab;
       const root = stage.overlay;
 
+      // profile: &tab=unlocks|invite selects that page (its line takes the focus).
+      if (tab && view.panel === 'profile') root.querySelector(`.sh-prof__item[data-page="${tab}"]`)?.focus();
       if (tab) {
         for (const el of root.querySelectorAll('.bl-tabs__tab')) {
           if (el.textContent.toLowerCase() !== tab) continue;

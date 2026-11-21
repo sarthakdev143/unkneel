@@ -1,17 +1,21 @@
-// Profile (CONTRACT 9.12): the player card, then three tabs. Career (stats and
-// this week's challenges), Unlocks (every unlock by kind; an owned one is
-// equipped with a click) and Invite (a link to share the game, copy /
-// WhatsApp / X; it earns nothing). The foot has the optional support link.
-// Accounts can sign out.
+// Profile, v3 "gentle" (CONTRACT 9.12, owner-approved 2026-11-20): the callsign is the title, Career
+// shows first. The column on the left holds "Profile", the callsign at title size with the equipped
+// card beside it, the level, title and streak, the level's XP on one hairline, and a short menu
+// (Career, Unlocks, Invite; Sign out or Sign in). The page on the right is the one the menu has
+// selected: Career (six figures and this week's two challenges), Unlocks (one kind at a time, and
+// the next levels: the level road; an owned camo, card or title equips with a press) and Invite (a
+// link that shares the game, Copy, WhatsApp, X; it earns nothing). The support link is a quiet line
+// in the foot.
 
 import './profile.css';
 import { EV } from '../../../../shared/events.js';
-import { UNLOCKS, UNLOCK_BY_ID } from '../../../../shared/progression.js';
-import { h, icon, setText, setClass } from './dom.js';
-import { button, tabs } from './controls.js';
-import { dialog, kicker, hint } from './frame.js';
-import { careerRows, unlockState, inviteView, inviteTarget, shareLinks } from './model.js';
-import { playerCard, challengeCard, unlockTile } from './progressKit.js';
+import { UNLOCKS, UNLOCK_BY_ID, totalXpFor } from '../../../../shared/progression.js';
+import { h, setText, setClass, focusEl } from './dom.js';
+import { requestSound } from './controls.js';
+import { ground } from './frame.js';
+import { line, foot, bar } from './v3.js';
+import { careerRows, unlockState, inviteView, inviteTarget, shareLinks, levelTrack, formatXp, PANEL_PLATES } from './model.js';
+import { challengeCard, unlockTile } from './progressKit.js';
 import { SUPPORT_LINK, SUPPORT_NOTE, supportLine } from './copy.js';
 
 const KINDS = [
@@ -20,33 +24,82 @@ const KINDS = [
   ['title', 'Titles'],
   ['badge', 'Badges'],
   ['slot', 'Loadout slots'],
+  ['road', 'Next levels'],
 ];
-const TABS = [
-  { id: 'career', label: 'Career' },
-  { id: 'unlocks', label: 'Unlocks' },
-  { id: 'invite', label: 'Invite' },
-];
+const PAGES = ['career', 'unlocks', 'invite'];
 const EQUIPPABLE = new Set(['camo', 'card', 'title']);
+/** The unlocks stand four to a row (two on a phone): Up and Down move by a row. */
+const COLS = 4;
 /** Under the invite link: what it is for, and how to play in one match. */
 const INVITE_HOW = 'Send this link to a friend. To play in the same match, open a private room and copy its invite link in the lobby.';
+/** What a stop of the level road calls each kind. */
+const ROAD_KIND = { camo: 'Camo', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
+
+/** Opens a share or support link in a new tab (CONTRACT 10.4: the shell's one way out to another site). */
+function openLink(url) {
+  if (!url) return;
+  try {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  } catch {
+    // A blocked popup: nothing to do.
+  }
+}
 
 export function createProfilePanel(ctx, shell) {
   const emit = (name, payload) => ctx.events.emit(name, payload);
-  const card = playerCard({ cls: 'sh-prof__card' });
+  /** The page on show (the menu's selection), and the kind of unlock on show. */
+  let page = 'career';
+  let kind = 'camo';
+
+  // --------------------------------------------------------------- column ---
+  const callsign = h('h2.sh-v3__title.sh-prof__callsign');
+  const initial = h('span');
+  const card = h('span.sh-prof__card.sh-card--card_basic', { 'aria-hidden': 'true' }, [initial]);
+  let cardId = 'card_basic';
+  const who = h('div.sh-v3__kicker.sh-prof__who');
+  const xpBar = bar('sh-prof__bar');
+  const xpText = h('div.sh-v3__note.sh-prof__xp.sh-num');
+  const pageLines = {};
+  for (const [id, label] of [['career', 'Career'], ['unlocks', 'Unlocks'], ['invite', 'Invite']]) {
+    const l = line(label, () => enterPage(id), { cls: 'sh-prof__item', data: { page: id } });
+    l.el.addEventListener('focus', () => showPage(id));
+    pageLines[id] = l.el;
+  }
+  const signOut = line('Sign out', () => emit(EV.UI_SIGN_OUT, {}), { quiet: true, sound: 'back', cls: 'sh-prof__signout' });
+  const signIn = line('Sign in', () => shell.openPanel('signin'), { quiet: true, cls: 'sh-prof__signin' });
+  const menu = h('nav.sh-v3__menu.sh-prof__menu', { 'aria-label': 'Profile' }, [pageLines.career, pageLines.unlocks, pageLines.invite, h('hr.sh-v3__rule'), signOut.el, signIn.el]);
+  const column = h('section.sh-prof__col.sh-block', { style: '--sh-i: 0' }, [
+    h('div.sh-v3__kicker', { text: 'Profile' }),
+    h('div.sh-prof__name', null, [callsign, card]),
+    who,
+    xpBar.el,
+    xpText,
+    menu,
+  ]);
 
   // --------------------------------------------------------------- career ---
   const stats = h('div.sh-prof__stats');
   const weekly = [challengeCard(), challengeCard()];
-  const weeklyBox = h('div.sh-prof__weekly', null, [kicker('This week'), h('div.sh-prof__weeklygrid', null, weekly.map((c) => c.el))]);
-  const career = h('div.sh-prof__page', { data: { page: 'career' } }, [stats, weeklyBox]);
+  const weekHead = h('div.sh-v3__kicker.sh-prof__weekhead', { text: 'This week' });
+  const week = h('div.sh-prof__week', null, weekly.map((c) => c.el));
+  const career = h('section.sh-prof__page', { data: { page: 'career' }, 'aria-label': 'Career' }, [stats, weekHead, week]);
 
   // -------------------------------------------------------------- unlocks ---
+  const kindTabs = KINDS.map(([id, label]) => {
+    const b = h('button.sh-prof__kind', { type: 'button', role: 'tab', data: { kind: id, sound: 'toggle' }, onclick: () => showKind(id) }, [h('span', { text: label })]);
+    b.addEventListener('focus', () => showKind(id));
+    return b;
+  });
+  const unlockNote = h('span.sh-prof__unlocknote');
   const tiles = [];
-  const unlockGroups = KINDS.map(([kind, label]) => {
-    const grid = h('div.sh-prof__tiles');
-    for (const u of UNLOCKS.filter((x) => x.kind === kind)) {
+  const grids = {};
+  for (const [k] of KINDS) {
+    if (k === 'road') continue;
+    const grid = h('div.sh-prof__grid', { data: { kind: k } });
+    for (const u of UNLOCKS.filter((x) => x.kind === k)) {
       const tile = unlockTile({
         button: true,
+        focusable: true,
         onClick: () => {
           const p = ctx.game?.getProfile?.();
           if (EQUIPPABLE.has(u.kind) && unlockState(u.id, p) === 'owned') emit(EV.UI_EQUIP, { kind: u.kind, id: u.id });
@@ -55,35 +108,90 @@ export function createProfilePanel(ctx, shell) {
       tiles.push({ u, tile });
       grid.append(tile.el);
     }
-    return h('section.sh-prof__group', null, [kicker(label), grid]);
-  });
-  const unlockNote = h('p.sh-prof__note');
-  const unlocks = h('div.sh-prof__page', { data: { page: 'unlocks' } }, [unlockNote, ...unlockGroups]);
+    grid.hidden = true;
+    grids[k] = grid;
+  }
+  // The level road: the next levels that bring something, what each brings and the XP to it.
+  const road = h('div.sh-prof__road', { data: { kind: 'road' } });
+  road.hidden = true;
+  const unlocks = h('section.sh-prof__page', { data: { page: 'unlocks' }, 'aria-label': 'Unlocks' }, [
+    h('div.sh-prof__kinds', null, [h('div.sh-prof__kindtabs', { role: 'tablist', 'aria-label': 'Kinds of unlock' }, kindTabs), unlockNote]),
+    ...Object.values(grids),
+    road,
+  ]);
 
   // --------------------------------------------------------------- invite ---
-  const linkField = h('input.bl-input.sh-prof__link', { type: 'text', readOnly: true, 'aria-label': 'Your invite link' });
+  const linkText = h('span.sh-prof__url.sh-num');
   const copyLabel = h('span', { text: 'Copy' });
   let copiedTimer = 0;
-  const copyBtn = h('button.bl-btn.bl-btn--primary', { type: 'button', data: { sound: 'confirm' }, onclick: () => copyLink() }, [icon('copy'), copyLabel]);
-  const whatsapp = h('a.bl-btn.sh-prof__share', { target: '_blank', rel: 'noopener noreferrer' }, [icon('share'), h('span', { text: 'WhatsApp' })]);
-  const xLink = h('a.bl-btn.sh-prof__share', { target: '_blank', rel: 'noopener noreferrer' }, [icon('share'), h('span', { text: 'X' })]);
-  const inviteBody = h('div.sh-prof__invitebody', null, [
-    h('div.sh-prof__linkrow', null, [linkField, copyBtn]),
+  let inviteUrl = '';
+  let links = { whatsapp: '', x: '' };
+  const copyBtn = h('button.sh-prof__act.sh-prof__copy', { type: 'button', data: { sound: 'confirm' }, onclick: () => copyLink() }, [copyLabel]);
+  const whatsapp = h('button.sh-prof__act.sh-prof__share', { type: 'button', onclick: () => openLink(links.whatsapp) }, [h('span', { text: 'WhatsApp' })]);
+  const xLink = h('button.sh-prof__act.sh-prof__share', { type: 'button', onclick: () => openLink(links.x) }, [h('span', { text: 'X' })]);
+  const invite = h('section.sh-prof__page', { data: { page: 'invite' }, 'aria-label': 'Invite' }, [
+    h('div.sh-v3__kicker', { text: 'Your invite link' }),
+    h('div.sh-prof__link', null, [linkText, copyBtn]),
     h('div.sh-prof__sharerow', null, [whatsapp, xLink]),
-    h('p.sh-prof__note', { text: INVITE_HOW }),
+    h('p.sh-v3__sub.sh-prof__how', { text: INVITE_HOW }),
   ]);
-  const invite = h('div.sh-prof__page', { data: { page: 'invite' } }, [inviteBody]);
+  const pages = { career, unlocks, invite };
+  const pageBox = h('div.sh-prof__pages.sh-block', { style: '--sh-i: 1' }, [career, unlocks, invite]);
 
-  // ------------------------------------------------------------- support ---
+  // ----------------------------------------------------------------- foot ---
+  const footText = h('span.sh-prof__signed');
   // An optional donation, said plainly; hidden while the server has no support page.
-  const supportLink = h('a.sh-prof__support', { target: '_blank', rel: 'noopener noreferrer', title: supportLine(), 'aria-label': supportLine() }, [
-    icon('coffee', 'sh-prof__supporticon'),
+  const support = h('button.sh-prof__support', { type: 'button', title: supportLine(), 'aria-label': supportLine(), onclick: () => openLink(supportUrl) }, [
     h('span.sh-prof__supportlabel', { text: `${SUPPORT_LINK}:` }),
-    h('span.sh-prof__supportnote', { text: SUPPORT_NOTE }),
+    h('span.sh-prof__supportnote', { text: ` ${SUPPORT_NOTE}` }),
   ]);
+  let supportUrl = '';
+  const footRight = h('div.sh-prof__foot.sh-block', { style: '--sh-i: 2' }, [footText, support]);
+  const back = foot('Back', () => shell.closePanel(true));
+
+  const el = h('div.sh-modal.sh-modal--profile.sh-prof.sh-v3', { data: { page: 'career' } }, [
+    ground({ plate: PANEL_PLATES.settings, cls: 'sh-prof__ground' }),
+    h('div.sh-prof__veil', { 'aria-hidden': 'true' }),
+    column,
+    pageBox,
+    back,
+    footRight,
+  ]);
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Profile');
+
+  // ---------------------------------------------------------------- pages ---
+  function showPage(id) {
+    if (!PAGES.includes(id)) return;
+    page = id;
+    el.dataset.page = id;
+    for (const [key, node] of Object.entries(pages)) node.hidden = key !== id;
+    for (const [key, node] of Object.entries(pageLines)) setClass(node, 'is-open', key === id);
+  }
+  /** Enter (pad A, Right) on a menu line: into its page, onto its first control. */
+  function enterPage(id) {
+    showPage(id);
+    if (id === 'unlocks') focusEl(kindTabs[KINDS.findIndex(([k]) => k === kind)]);
+    else if (id === 'invite') focusEl(copyBtn);
+  }
+  function showKind(id) {
+    kind = id;
+    for (const b of kindTabs) {
+      const on = b.dataset.kind === id;
+      setClass(b, 'is-active', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+    for (const [k, grid] of Object.entries(grids)) grid.hidden = k !== id;
+    road.hidden = id !== 'road';
+    // The note is about the tiles: the road has none.
+    unlockNote.hidden = id === 'road';
+  }
+  /** The tiles of the kind on show, in order. */
+  const shownTiles = () => (grids[kind] ? [...grids[kind].children] : []);
 
   function copyLink() {
-    const url = linkField.value;
+    const url = inviteUrl;
     if (!url) return;
     const done = () => {
       setText(copyLabel, 'Link copied');
@@ -95,35 +203,9 @@ export function createProfilePanel(ctx, shell) {
     else manual();
   }
 
-  // ---------------------------------------------------------------- frame ---
-  const pages = { career, unlocks, invite };
-  const pagesEl = h('div.sh-prof__pages', null, Object.values(pages));
-  const tabBar = tabs({ label: 'Profile sections', items: TABS, value: 'career', vertical: true, onChange: (id) => showPage(id) });
-  const signOut = button('Sign out', { variant: 'ghost', icon: 'exit', sound: 'back', onClick: () => emit(EV.UI_SIGN_OUT, {}) });
-  const signIn = button('Sign in', { variant: 'primary', icon: 'user', onClick: () => shell.openPanel('signin') });
-  const footText = h('span.sh-prof__foot');
-  const footNote = h('span.sh-prof__footnote', null, [footText, supportLink]);
-  const view = dialog({
-    name: 'profile',
-    kicker: 'Operator',
-    title: 'Profile',
-    page: true,
-    scroll: pagesEl,
-    body: [h('div.sh-prof', null, [tabBar.el, pagesEl])],
-    foot: [signIn, signOut, hint('Esc', 'Back')],
-    footNote,
-    onClose: () => shell.closePanel(true),
-  });
-
-  // The player card stands in the page's header, across from the title (the name is on it).
-  view.head.insertBefore(card.el, view.close);
-
-  function showPage(id) {
-    for (const [key, page] of Object.entries(pages)) setClass(page, 'is-hidden', key !== id);
-  }
-
-  // M5: the panel is repainted for a new profile (every PROFILE is a new object) or a new minute
-  // (the weekly clocks), not every frame.
+  // ---------------------------------------------------------------- paint ---
+  // M5: the panel is repainted for a new profile (every PROFILE is a new object) or a new minute (the
+  // weekly clocks), not every frame.
   let paintedFor = undefined;
   let paintedMinute = -1;
   function paint(force) {
@@ -138,64 +220,188 @@ export function createProfilePanel(ctx, shell) {
     const account = profile?.kind === 'account';
     const unset = !!(config && config.google === '');
     const name = profile?.name || ctx.settings.get('callsign') || 'Operator';
-    card.update({
-      name,
-      level: profile ? profile.level : 0,
-      into: profile?.into,
-      need: profile?.need,
-      title: account && profile.equipped.title ? UNLOCK_BY_ID[profile.equipped.title]?.name || '' : '',
-      card: account ? profile.equipped.card : 'card_basic',
-      supporter: !!profile?.supporter,
-      guest: !account,
-      streakDays: profile?.streak?.days || 0,
-      bonusXp: profile?.streak?.bonusXp || 0,
-    });
-    // Career.
+    setText(callsign, name);
+    setText(initial, (String(name).trim()[0] || '?').toUpperCase());
+    const cid = account && profile.equipped?.card ? profile.equipped.card : 'card_basic';
+    if (cid !== cardId) {
+      card.classList.remove(`sh-card--${cardId}`);
+      card.classList.add(`sh-card--${cid}`);
+      cardId = cid;
+    }
+    // Who you are: the level, the title and the streak (from day 2), the Supporter mark; one hairline.
+    const parts = [];
+    if (profile) parts.push(`Level ${profile.level}`);
+    const title = account && profile.equipped?.title ? UNLOCK_BY_ID[profile.equipped.title]?.name || '' : '';
+    if (title) parts.push(title);
+    else if (profile && !account) parts.push('Guest');
+    if ((profile?.streak?.days || 0) >= 2) parts.push(`Day ${profile.streak.days} streak`);
+    if (profile?.supporter) parts.push('Supporter');
+    setText(who, parts.join(' · '));
+    who.hidden = parts.length === 0;
+    const need = Number(profile?.need) || 0;
+    const into = Number(profile?.into) || 0;
+    xpBar.set(need > 0 ? into / need : 1);
+    xpBar.el.hidden = !profile;
+    setText(xpText, need > 0 ? `${formatXp(into)} / ${formatXp(need)} XP` : 'Max level');
+    xpText.hidden = !profile;
+
+    // Career: six figures (a share in parentheses, smaller), this week's two challenges.
     const rows = careerRows(profile?.stats);
-    stats.replaceChildren(...rows.map(([label, value]) => h('div.sh-prof__stat', null, [h('span.sh-prof__statvalue.sh-num', { text: value }), h('span.sh-prof__statlabel', { text: label })])));
-    const week = (profile?.challenges || []).filter((c) => c.period === 'weekly').slice(0, 2);
+    stats.replaceChildren(
+      ...rows.map(([label, value]) => {
+        const m = /^(.*?) \((.*)\)$/.exec(value);
+        return h('div.sh-prof__stat', null, [
+          h('b.sh-prof__statvalue.sh-num', null, m ? [m[1], h('small', { text: ` (${m[2]})` })] : [value]),
+          h('span.sh-prof__statlabel', { text: label }),
+        ]);
+      }),
+    );
+    const weekList = (profile?.challenges || []).filter((c) => c.period === 'weekly').slice(0, 2);
     weekly.forEach((c, i) => {
-      setClass(c.el, 'is-hidden', !week[i]);
-      if (week[i]) c.update(week[i], now);
+      c.el.hidden = !weekList[i];
+      if (weekList[i]) c.update(weekList[i], now);
     });
-    setClass(weeklyBox, 'is-hidden', week.length === 0);
-    // Unlocks.
+    weekHead.hidden = weekList.length === 0;
+    week.hidden = weekList.length === 0;
+
+    // Unlocks: every tile's state; the note on the right of the kinds; the level road.
     for (const { u, tile } of tiles) tile.update(u, unlockState(u.id, profile), config);
-    setText(unlockNote, !profile ? 'Your unlocks show once the server answers.' : account ? 'Click an unlocked camo, card or title to equip it.' : unset ? 'Progress is kept on this browser.' : 'Unlocks you reach as a guest are kept once you sign in.');
+    setText(unlockNote, !profile ? 'Your unlocks show once the server answers.' : account ? 'Press an unlocked camo, card or title to equip it.' : unset ? 'Progress is kept on this browser.' : 'Unlocks you reach as a guest are kept once you sign in.');
+    const track = profile ? levelTrack(profile.xp) : null;
+    road.replaceChildren(
+      ...(track && track.stops.length
+        ? track.stops.map((stop) =>
+            h('div.sh-prof__stop', null, [
+              h('span.sh-prof__stoplevel', { text: `Level ${stop.level}` }),
+              h('span.sh-prof__stopname', { text: stop.name }),
+              h('span.sh-prof__stopkind', { text: ROAD_KIND[UNLOCKS.find((u) => u.level === stop.level && u.name === stop.name)?.kind] || stop.kind }),
+              h('span.sh-prof__stopxp.sh-num', { text: `${formatXp(Math.max(0, totalXpFor(stop.level) - profile.xp))} XP` }),
+            ]),
+          )
+        : [h('p.sh-v3__note', { text: profile ? 'Every unlock is yours.' : 'Your level road shows once the server answers.' })]),
+    );
+
     // Invite: the account's link, else the game's address.
     const target = inviteTarget(location.origin, location.hostname, null);
     const inv = inviteView(account ? profile.referral : null, target.origin);
-    if (linkField.value !== inv.url) {
-      linkField.value = inv.url;
-      const links = shareLinks(inv.url, inv.text);
-      whatsapp.setAttribute('href', links.whatsapp);
-      xLink.setAttribute('href', links.x);
+    if (inviteUrl !== inv.url) {
+      inviteUrl = inv.url;
+      setText(linkText, inv.url);
+      links = shareLinks(inv.url, inv.text);
     }
-    // Foot.
-    setClass(signOut, 'is-hidden', !account);
-    setClass(signIn, 'is-hidden', account || !profile || !config || unset);
+
+    // Foot and the sign line.
+    signOut.el.hidden = !account;
+    signIn.el.hidden = account || !profile || !config || unset;
     setText(footText, account ? 'Signed in with Google' : profile ? 'Playing as a guest: progress is kept on this browser' : '');
-    setClass(supportLink, 'is-hidden', !(config && config.support));
-    if (config && config.support && supportLink.getAttribute('href') !== config.support) supportLink.setAttribute('href', config.support);
+    supportUrl = config && config.support ? config.support : '';
+    support.hidden = !supportUrl;
   }
+
+  // ----------------------------------------------------------------- keys ---
+  // The page takes its own arrows (no line sits in a keys.js data-nav group). Up / Down walk the menu
+  // (a line selects its page, as the Pause's), Down from its last line reaches the support link;
+  // Right or Enter on Unlocks or Invite goes into the page; in Unlocks Left / Right walk the kinds
+  // and Down goes into the tiles, four to a row; in Invite the arrows move between Copy and the share
+  // buttons; Left at a page's left edge, Up from the kinds and Esc (a pad's B) come back to the line.
+  function menuLines() {
+    return [...menu.querySelectorAll('button')].filter((b) => !b.hidden && !b.disabled);
+  }
+  function move(target) {
+    if (!target) return false;
+    focusEl(target);
+    requestSound(target, 'hover');
+    return true;
+  }
+  const backToLine = () => move(pageLines[page]);
+  /** As many tiles to a row as the layout puts there (four; two on a phone). */
+  function rowLength(tl) {
+    if (typeof tl[0]?.offsetTop !== 'number') return COLS;
+    for (let c = 1; c < tl.length; c++) if (tl[c].offsetTop !== tl[0].offsetTop) return c;
+    return Math.max(1, tl.length);
+  }
+  function onKey(e) {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = e.key;
+    if (k !== 'ArrowUp' && k !== 'ArrowDown' && k !== 'ArrowLeft' && k !== 'ArrowRight') return;
+    const at = document.activeElement;
+    e.preventDefault();
+    e.stopPropagation();
+    const lines = menuLines();
+    const i = lines.indexOf(at);
+    if (i >= 0) {
+      if (k === 'ArrowDown') move(lines[i + 1] || (!support.hidden ? support : null));
+      else if (k === 'ArrowUp') move(lines[i - 1]);
+      else if (k === 'ArrowRight' && at.dataset.page && at.dataset.page !== 'career') enterPage(at.dataset.page);
+      return;
+    }
+    if (at === support) {
+      if (k === 'ArrowUp' || k === 'ArrowLeft') move(lines[lines.length - 1]);
+      return;
+    }
+    const kt = kindTabs.indexOf(at);
+    if (kt >= 0) {
+      if (k === 'ArrowRight') move(kindTabs[kt + 1]);
+      else if (k === 'ArrowLeft') move(kindTabs[kt - 1]) || backToLine();
+      else if (k === 'ArrowDown') move(shownTiles()[0]);
+      else if (k === 'ArrowUp') backToLine();
+      return;
+    }
+    const tl = shownTiles();
+    const ti = tl.indexOf(at);
+    if (ti >= 0) {
+      const cols = rowLength(tl);
+      if (k === 'ArrowRight') move(ti % cols < cols - 1 ? tl[ti + 1] : null);
+      else if (k === 'ArrowLeft') {
+        if (ti % cols === 0) backToLine();
+        else move(tl[ti - 1]);
+      } else if (k === 'ArrowDown') move(tl[ti + cols] || (Math.floor(ti / cols) < Math.floor((tl.length - 1) / cols) ? tl[tl.length - 1] : null));
+      else if (k === 'ArrowUp') move(ti >= cols ? tl[ti - cols] : kindTabs[KINDS.findIndex(([id]) => id === kind)]);
+      return;
+    }
+    if (at === copyBtn) {
+      if (k === 'ArrowDown') move(whatsapp);
+      else if (k === 'ArrowLeft' || k === 'ArrowUp') backToLine();
+      return;
+    }
+    if (at === whatsapp || at === xLink) {
+      if (k === 'ArrowUp') move(copyBtn);
+      else if (k === 'ArrowRight') move(at === whatsapp ? xLink : null);
+      else if (k === 'ArrowLeft') move(at === xLink ? whatsapp : null) || backToLine();
+      return;
+    }
+    // Nothing of the page has the focus: the first arrow lands on the line of the page on show.
+    backToLine();
+  }
+  el.addEventListener('keydown', onKey);
 
   const offs = [ctx.events.on(EV.PROFILE, () => paint(true))];
   showPage('career');
+  showKind('camo');
 
   return {
-    el: view.el,
-    focusTarget: () => tabBar.el.querySelector('[aria-selected="true"]'),
+    el,
+    focusTarget: () => pageLines[page] || pageLines.career,
     show() {
+      showPage('career');
       paint(true);
     },
     hide() {},
     update() {
       paint(false);
     },
-    /** The viewer opens a given tab. */
+    /** Esc (a pad's B) inside a page comes back to its line; on the menu the shell closes the page. */
+    onEscape() {
+      const at = document.activeElement;
+      if (!at || !pageBox.contains(at)) return false;
+      requestSound(el, 'back');
+      backToLine();
+      return true;
+    },
+    /** The viewer opens a given page. */
     showTab(id) {
-      tabBar.set(id);
       showPage(id);
+      focusEl(pageLines[id]);
     },
     dispose() {
       for (const off of offs) off();

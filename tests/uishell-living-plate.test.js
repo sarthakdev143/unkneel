@@ -296,7 +296,7 @@ test('flyover: Settings, Controls, Profile and Loadout cover it (full-screen, on
   for (const p of COVERING_PANELS) assert.equal(coversFlyover(p), true, p);
   for (const p of ['join', 'signin', 'pause', null, undefined, '']) assert.equal(coversFlyover(p), false, String(p));
   const src = (p) => readFileSync(new URL(`../client/src/ui/shell/${p}`, import.meta.url), 'utf8');
-  assert.match(src('panelProfile.js'), /page: true/, 'Profile is a full-screen page');
+  assert.ok(src('panelProfile.js').includes('ground({ plate: PANEL_PLATES.settings'), 'Profile is a full-screen page on its own plate');
   // Settings and Controls (v3) stand on their own ground: the same map's still and flyover.
   for (const f of ['panelSettings.js', 'panelControls.js']) assert.match(src(f), /createGentlePage\(/, `${f} is a gentle page`);
   assert.match(src('gentle.js'), /createLivingPlate\(/, 'the gentle ground flies the screen\'s map');
