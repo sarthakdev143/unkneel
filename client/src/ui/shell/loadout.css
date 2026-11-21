@@ -201,7 +201,7 @@
 }
 .sh-tab__img,
 .sh-card__img,
-.sh-tile__img,
+.sh-always__img,
 .sh-sw__img {
   display: block;
   width: 100%;
@@ -877,7 +877,7 @@
 }
 
 /* Always: the frag and the knife, carried by everyone, not choices. Quiet, no hover. */
-.sh-tile {
+.sh-always {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -888,17 +888,17 @@
   padding: calc(8 * var(--u)) calc(12 * var(--u)) calc(10 * var(--u)) calc(14 * var(--u));
   color: var(--sh-v-ink-3);
 }
-.sh-tile__pic {
+.sh-always__pic {
   display: block;
   flex: 1 1 auto;
   width: 62%;
   min-height: 0;
   opacity: 0.72;
 }
-.sh-tile__img {
+.sh-always__img {
   object-position: 0 50%;
 }
-.sh-tile__name {
+.sh-always__name {
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -909,7 +909,7 @@
   white-space: nowrap;
   color: var(--sh-v-ink-2);
 }
-.sh-tile__lock {
+.sh-always__lock {
   position: absolute;
   top: calc(8 * var(--u));
   right: calc(8 * var(--u));
@@ -932,7 +932,7 @@
    tick. --edge and --face are the frame's and the face's colours. */
 .sh-card,
 .sh-tab,
-.sh-tile,
+.sh-always,
 .sh-arsenal__back,
 .sh-arsenal__detailsbtn,
 .sh-sw__chip {
@@ -944,7 +944,7 @@
 .sh-card {
   --notch: calc(14 * var(--u));
 }
-.sh-tile,
+.sh-always,
 .sh-arsenal__back {
   --notch: calc(10 * var(--u));
 }
@@ -958,13 +958,13 @@
   --face: transparent;
 }
 /* Always: quieter than a choice. */
-.sh-tile {
+.sh-always {
   --edge: rgba(236, 234, 230, 0.1);
   --face: rgba(12, 13, 14, 0.34);
 }
 .sh-card::before,
 .sh-tab::before,
-.sh-tile::before,
+.sh-always::before,
 .sh-arsenal__back::before,
 .sh-arsenal__detailsbtn::before,
 .sh-sw__chip::before {

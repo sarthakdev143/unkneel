@@ -222,14 +222,15 @@ async function toLongbow(page, door, name, quick = false) {
 }
 if (!flag('death-only') && !flag('preround-only')) {
   const { page, errors, close } = await home([1366, 768], false, 'path-1-home');
-  await toLongbow(page, '.sh-mi[data-id="loadout"]', 'from Home');
+  await toLongbow(page, '.sh-home__tile--loadout', 'from Home');
   check('Path from Home: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await close();
 }
 if (!flag('death-only') && !flag('preround-only')) {
   const { page, errors, close } = await home([1366, 768], false, 'path-2-lobby');
   // Setting up (not counted): Home's PRIVATE ROOM makes a room; the player stands in its lobby.
-  await clickAt(page, '.sh-mi[data-id="private"]');
+  await clickAt(page, '.sh-home__tile--private');
+  await clickAt(page, '.sh-room__create');
   await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'lobby', null, { timeout: 30000 });
   await sleep(headed ? 1500 : 800);
   await toLongbow(page, '.sh-lobby__kit', 'from the private-room lobby');
@@ -583,7 +584,8 @@ if (flag('preround')) {
   // already went in), "Click to resume" is up, and that one click takes the pointer back without a shot;
   // then the player moves and shoots. A real room from Home (no autoplay: a mouse player's lock).
   const { page, errors, close } = await home([1366, 768], false, '');
-  await clickAt(page, '.sh-mi[data-id="private"]');
+  await clickAt(page, '.sh-home__tile--private');
+  await clickAt(page, '.sh-room__create');
   await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'lobby', null, { timeout: 30000 });
   await sleep(800);
   await clickAt(page, '.sh-lobby__start');
@@ -666,7 +668,7 @@ if (flag('paths-only') || flag('death-only') || flag('preround-only')) {
     await clickAt(page, sel);
     await sleep(350);
   };
-  await click('.sh-mi[data-id="loadout"]');
+  await click('.sh-home__tile--loadout');
   check('Mouse: one click on LOADOUT opens the board', (await panel(page)) === 'loadout', String(await panel(page)));
   await sleep(1800);
   await shot(page, 'loadout-1366x768');
@@ -697,14 +699,14 @@ if (flag('paths-only') || flag('death-only') || flag('preround-only')) {
   check('Mouse: the third says level 15', (await text(page, '.sh-arsenal__note')) === 'Unlocks at level 15', await text(page, '.sh-arsenal__note'));
   await click('.sh-arsenal__back');
   check('Mouse: ‹ HOME closes the board', (await panel(page)) === null, String(await panel(page)));
-  const line = await text(page, '.sh-mi[data-id="loadout"] .sh-menu__kit');
-  check('Mouse: Home shows the new kit', line === 'Recon · Longbow .338 · Judge .44 · Flashbang', line);
+  const line = await text(page, '.sh-home__gun');
+  check('Mouse: Home\'s LOADOUT tile shows the new primary', line === 'Longbow .338' && (await page.evaluate(() => /longbow\.webp$/.test(document.querySelector('.sh-home__render')?.getAttribute('src') || ''))), line);
   await page.reload();
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
   await sleep(800);
   const kept = await kit(page);
   check('Mouse: the kit survives a reload', kept.primary === 'longbow' && kept.secondary === 'judge', JSON.stringify(kept));
-  await clickAt(page, '.sh-mi[data-id="loadout"]');
+  await clickAt(page, '.sh-home__tile--loadout');
   await sleep(600);
   check('Mouse: and the board opens on it, lit', (await page.evaluate(() => [...document.querySelectorAll('.sh-card.is-on')].map((c) => c.dataset.id).join())) === 'longbow,judge,flash', '');
   check('Mouse: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
@@ -836,8 +838,8 @@ for (const [w, h] of [
 ]) {
   const touch = w < 900;
   const { page, errors, close } = await home([w, h], touch);
-  if (touch) await page.tap('.sh-mi[data-id="loadout"]');
-  else await clickAt(page, '.sh-mi[data-id="loadout"]');
+  if (touch) await page.tap('.sh-home__tile--loadout');
+  else await clickAt(page, '.sh-home__tile--loadout');
   await sleep(2200);
   const tag = `${w}x${h}`;
   await shot(page, `loadout-${tag}`);

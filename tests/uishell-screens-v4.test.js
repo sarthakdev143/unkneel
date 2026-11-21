@@ -239,3 +239,12 @@ test('identity slots: one logo mark and one wordmark file; boot inlines the mark
   assert.match(read('client/src/ui/shell/phosphor.js'), /bold/, 'one weight, bold');
   assert.match(read('client/src/ui/shell/brand.css'), /--sh-motif:/);
 });
+
+test('one tile: only brand.css styles the .sh-tile primitive (Home, the dialogs, the Debrief); no other sheet reuses the name', async () => {
+  const { readdirSync } = await import('node:fs');
+  const dir = new URL('../client/src/ui/shell/', import.meta.url);
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.css') && f !== 'brand.css')) {
+    const sheet = readFileSync(new URL(file, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(sheet, /\.sh-tile(?![\w-])|\.sh-tile__/, `${file} styles .sh-tile (the brand primitive)`);
+  }
+});
