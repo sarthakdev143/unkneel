@@ -72,6 +72,10 @@
   text-transform: uppercase;
   outline: none;
 }
+.sh-prof__namefield::selection {
+  color: var(--bl-color-text);
+  background: rgba(201, 166, 107, 0.45);
+}
 .sh-prof__namefield.is-invalid {
   border-bottom-color: var(--sh-v-foe);
 }

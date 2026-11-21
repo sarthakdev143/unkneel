@@ -30,7 +30,7 @@ function driver(page) {
       page.evaluate(() => {
         const a = document.activeElement;
         if (!a || a === document.body) return 'none';
-        const label = a.querySelector?.('.sh-vi__label');
+        const label = a.querySelector?.('.sh-vi__label, .sh-fill__label, .sh-tile__label');
         if (a.classList.contains('sh-kit')) return `kit:${a.dataset.kit}`;
         if (a.classList.contains('sh-post__xp')) return 'XP';
         return a.dataset.id || a.dataset.kind || a.getAttribute('aria-label') || (label ? label.textContent : '') || a.textContent.trim() || a.className;
@@ -138,10 +138,12 @@ async function fixture(asset, focus) {
     check(`Private ${who}: no page errors`, f.errors.length === 0, f.errors.slice(0, 2).join(' | '));
     await f.page.close();
   }
-  // A guest: the sign-in door in the corner, after LEAVE ROOM.
+  // A guest (v4): one line to sign in, under the XP: Up from the main button reaches it.
   const guest = await fixture('ui:postmatch:guest', '.sh-post__again');
-  for (let i = 0; i < 3; i++) await guest.d.pad('ArrowDown');
-  check('Guest: the d-pad reaches "Sign in to keep this XP" after LEAVE ROOM', (await guest.d.active()) === 'Sign in to keep this XP', await guest.d.active());
+  await guest.d.pad('ArrowUp');
+  // The viewer mocks Google's button as a real button beside the line (the real one is a frame the walk never stops on).
+  if ((await guest.d.active()) === 'Sign in with Google') await guest.d.pad('ArrowUp');
+  check('Guest: the d-pad reaches "Sign in to keep your progress" (Up from the main button)', (await guest.d.active()) === 'Sign in to keep your progress', await guest.d.active());
   await guest.d.padA();
   await sleep(400);
   check('PAD: A on it opens the sign-in page', await guest.page.evaluate(() => !!document.querySelector('.sh-modal--signin')), '');
@@ -151,15 +153,15 @@ async function fixture(asset, focus) {
   await guest.page.close();
   // Profile: SIGN OUT for an account, SIGN IN for a guest.
   const account = await fixture('ui:profile');
-  for (let i = 0; i < 3; i++) await account.d.pad('ArrowDown');
-  check('Profile (account): the d-pad reaches SIGN OUT', (await account.d.active()) === 'Sign out', await account.d.active());
+  for (let i = 0; i < 4; i++) await account.d.pad('ArrowDown');
+  check('Profile (account): the d-pad reaches SIGN OUT (after CHANGE CALLSIGN)', (await account.d.active()) === 'Sign out', await account.d.active());
   await account.d.padA();
   await sleep(300);
   check('PAD: A on SIGN OUT signs out', await account.page.evaluate(() => [...document.querySelectorAll('.sh-toast')].some((t) => /sign out/i.test(t.textContent))), '');
   await account.page.close();
   const g = await fixture('ui:profile:guest');
-  for (let i = 0; i < 3; i++) await g.d.pad('ArrowDown');
-  check('Profile (guest): the d-pad reaches SIGN IN', (await g.d.active()) === 'Sign in', await g.d.active());
+  for (let i = 0; i < 4; i++) await g.d.pad('ArrowDown');
+  check('Profile (guest): the d-pad reaches SIGN IN (after CHANGE CALLSIGN)', (await g.d.active()) === 'Sign in', await g.d.active());
   await g.d.padA();
   await sleep(400);
   check('PAD: A on SIGN IN opens the sign-in page', await g.page.evaluate(() => !!document.querySelector('.sh-modal--signin')), '');
@@ -268,7 +270,7 @@ await d.pad('Escape');
 check('PAD: B comes back to UNLOCKS', (await d.active()) === 'Unlocks', await d.active());
 await d.press('ArrowDown');
 await d.press('Enter');
-check('Profile: Enter on INVITE goes onto COPY (no text field)', (await d.active()) === 'Copy' && (await page.evaluate(() => document.querySelectorAll('.sh-prof input').length)) === 0, await d.active());
+check('Profile: Enter on INVITE goes onto COPY (no text field)', (await d.active()) === 'Copy' && (await page.evaluate(() => [...document.querySelectorAll('.sh-prof input')].filter((i) => i.offsetParent !== null).length)) === 0, await d.active());
 await d.pad('ArrowDown');
 check('PAD: d-pad Down reaches the share buttons', (await d.active()) === 'WhatsApp', await d.active());
 await d.pad('ArrowLeft');
@@ -346,7 +348,7 @@ for (const [w, h] of [
   await pd.press('KeyX');
   await sleep(400);
   for (let i = 0; i < 3; i++) await pd.pad('ArrowDown');
-  check(`${tag} post-match: the walk keeps the focused line in view`, (await pd.active()) === 'Leave room' && (await inView(pm)), await pd.active());
+  check(`${tag} post-match: the walk keeps the focused line in view`, ['Main menu', 'Leave room'].includes(await pd.active()) && (await inView(pm)), await pd.active());
   await pd.press('ArrowUp');
   await pd.press('Enter');
   check(`${tag} post-match: the scoreboard opened from the menu comes into view`, await inView(pm, '.sh-post__board'), '');
