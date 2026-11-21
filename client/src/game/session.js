@@ -5,7 +5,7 @@
 // the app state is `loading`.
 
 import { EV } from '../../../shared/events.js';
-import { PHASE } from '../../../shared/constants.js';
+import { PHASE, ERR } from '../../../shared/constants.js';
 import { C2S, S2C, encode } from '../../../shared/protocol.js';
 import { sanitizeLoadout } from '../../../shared/loadouts.js';
 import { smokeAge } from '../../../shared/ballistics.js';
@@ -18,13 +18,19 @@ export function createSession(g) {
   let lastCountdown = -1;
 
   /**
-   * A Quick Play the player cancelled before its answer came: the room it lands in is left at once,
-   * unseen (its `roomState` and `matchStart` are dropped). Cleared by that drop, by a refusal, or by
-   * the next room request.
+   * Room requests (create, join, Quick Play) sent and answered so far. The server answers each, in
+   * order, with its room (a first `roomState`) or a refusal (`error`). Answers up to `dropUpTo`
+   * belong to requests cancelled from Home: such a room is left at once, unseen (its `roomState` and
+   * `matchStart` are dropped), while a request sent after the cancel still gets its own room.
    */
-  let dropNextJoin = false;
-  /** The code of a room this client just left by itself: a broadcast from it still in flight is not a join. */
+  let sentRequests = 0;
+  let answeredRequests = 0;
+  let dropUpTo = 0;
+  /** The room this client last left by itself, and its id there: a broadcast from it still in flight is not a join. */
   let leftCode = '';
+  let leftYou = 0;
+  /** The refusals that answer a room request. */
+  const ROOM_REFUSALS = new Set([ERR.NAME_INVALID, ERR.ROOM_NOT_FOUND, ERR.ROOM_FULL, ERR.ALREADY_IN_ROOM, ERR.SERVER_FULL, ERR.RATE_LIMIT, ERR.NOT_ALLOWED, ERR.MAP_UNAVAILABLE, ERR.BAD_SETTINGS]);
 
   const send = (type, fields) => (g.offline ? false : ctx.net?.send(encode(type, fields)));
   const sortScores = (rows) => rows.slice().sort((a, b) => b.score - a.score || a.id - b.id);
@@ -62,7 +68,12 @@ export function createSession(g) {
   function leave(reason, kick) {
     const matchWasActive = ctx.app.isInMatch();
     const hadRoom = !!g.room;
-    if (reason === 'left' && g.room) leftCode = g.room.code;
+    if (reason === 'left' && g.room) {
+      leftCode = g.room.code;
+      leftYou = g.you;
+    }
+    // A lost connection answers nothing any more: whatever was asked is gone with it.
+    if (reason === 'disconnected') sentRequests = answeredRequests = dropUpTo = 0;
     g.room = null;
     g.you = 0;
     resetMatchState();
@@ -74,15 +85,20 @@ export function createSession(g) {
   function onRoomState(msg) {
     const prev = g.room;
     const room = msg.room;
-    if (!prev && (dropNextJoin || room.code === leftCode)) {
-      // A cancelled Quick Play's room, or a broadcast from a room this client already left.
-      if (dropNextJoin) {
-        dropNextJoin = false;
-        leftCode = room.code;
+    if (!prev) {
+      // A broadcast from the room this client just left (the same id there: a new join gets a new one).
+      if (room.code === leftCode && msg.you === leftYou) return;
+      if (answeredRequests < sentRequests) {
+        answeredRequests++;
+        if (answeredRequests <= dropUpTo) {
+          // The answer to a cancelled Quick Play: never joined (the server was told to leave it).
+          leftCode = room.code;
+          leftYou = msg.you;
+          return;
+        }
       }
-      return;
+      leftCode = '';
     }
-    leftCode = '';
     // PLAY AGAIN moved this player to another public match: a new room, announced as one. The summary
     // stays up until that match's `matchStart` replaces it.
     const switched = !!prev && prev.code !== room.code;
@@ -242,8 +258,8 @@ export function createSession(g) {
           relation: msg.from === 0 ? 'system' : msg.from === g.you ? 'self' : g.isEnemy(msg.from) ? 'hostile' : 'friendly',
         });
       case S2C.ERROR:
-        // A refused request: no room is coming from it (a cancelled Quick Play that was refused anyway).
-        dropNextJoin = false;
+        // A refused room request: that answer came, no room is coming from it.
+        if (!g.room && answeredRequests < sentRequests && ROOM_REFUSALS.has(msg.code)) answeredRequests++;
         return bus.emit(EV.NET_ERROR, { code: msg.code, message: msg.message });
       case S2C.KICKED:
         return leave('kicked', msg.reason);
@@ -256,32 +272,29 @@ export function createSession(g) {
   function wire() {
     const on = (name, fn) => offs.push(bus.on(name, fn));
     const saveName = (name) => ctx.settings.set('callsign', name);
-    /** A new room request: whatever was cancelled or left before is history. */
-    const fresh = () => {
-      dropNextJoin = false;
-      leftCode = '';
+    /** A room request that went out: one more answer to come (a cancel made before it never touches it). */
+    const request = (type, fields) => {
+      if (send(type, fields) !== false) sentRequests++;
     };
     on(EV.UI_CREATE_ROOM, (p) => {
       saveName(p.name);
-      fresh();
-      send(C2S.CREATE_ROOM, { name: p.name, loadout: g.getLoadout(), settings: p.settings || {} });
+      request(C2S.CREATE_ROOM, { name: p.name, loadout: g.getLoadout(), settings: p.settings || {} });
     });
     on(EV.UI_JOIN_ROOM, (p) => {
       saveName(p.name);
-      fresh();
-      send(C2S.JOIN_ROOM, { code: p.code, name: p.name, loadout: g.getLoadout() });
+      request(C2S.JOIN_ROOM, { code: p.code, name: p.name, loadout: g.getLoadout() });
     });
     on(EV.UI_QUICK_PLAY, (p) => {
       saveName(p.name);
-      fresh();
-      send(C2S.QUICK_PLAY, { name: p.name, loadout: g.getLoadout() });
+      request(C2S.QUICK_PLAY, { name: p.name, loadout: g.getLoadout() });
     });
     // Home's Cancel while a Quick Play is being answered: leave whatever room it lands in, unseen.
     on(EV.UI_CANCEL_QUICK_PLAY, () => {
       if (g.offline) return;
       send(C2S.LEAVE_ROOM);
+      // Every request asked so far is cancelled; one asked after this gets its own room.
+      dropUpTo = sentRequests;
       if (g.room) leave('left');
-      else dropNextJoin = true;
     });
     on(EV.UI_LEAVE_ROOM, () => {
       if (!g.room) return;

@@ -128,6 +128,19 @@ try {
   await sleep(500);
   check('and the empty finished room is gone', !rooms.get(code2));
   await shot(A, '02-home');
+  // A held Enter on PLAY (its auto-repeat) never flips PLAY and CANCEL: one request, straight into a match.
+  await A.waitForFunction(() => !document.querySelector('.sh-mi[data-id="play"]').disabled, null, { timeout: 30000 });
+  await A.evaluate(() => {
+    window.__flow.asked = { play: 0, cancel: 0 };
+    window.__bl.ctx.events.on('ui:quickplay', () => window.__flow.asked.play++);
+    window.__bl.ctx.events.on('ui:cancelquickplay', () => window.__flow.asked.cancel++);
+    document.querySelector('.sh-mi[data-id="play"]').focus();
+  });
+  for (let i = 0; i < 12; i++) await A.keyboard.down('Enter');
+  await A.keyboard.up('Enter');
+  await waitState(A, ['preround', 'live'], 120000);
+  const asked = await A.evaluate(() => window.__flow.asked);
+  check('a held Enter on PLAY: one Quick Play, no cancel, into a match', asked.play === 1 && asked.cancel === 0, JSON.stringify(asked));
   await A.close();
 
   // ------------------------------------------------------------ private ---

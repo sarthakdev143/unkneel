@@ -108,8 +108,13 @@ export class Room {
 
   /** The humans back in the room (not on a summary): in a running match, those who play it. */
   playingCount() {
+    return this.humanCount() - this.awayCount();
+  }
+
+  /** The humans still on a summary. */
+  awayCount() {
     let n = 0;
-    for (const p of this.players.values()) if (!p.isBot && !p.onSummary) n++;
+    for (const p of this.players.values()) if (!p.isBot && p.onSummary) n++;
     return n;
   }
 
@@ -263,9 +268,11 @@ export class Room {
       else if (!record.quiet) this.systemChat(`${record.name} left`);
     }
     if (id === this.hostId) {
-      // The human who has been in the room longest (the lowest id, as long as ids are not being recycled).
+      // The human who has been in the room longest (the lowest id, as long as ids are not being
+      // recycled), preferring one who is back in it: a host still on a summary cannot start anything.
       let next = null;
-      for (const p of this.players.values()) if (!p.isBot && (!next || p.seat < next.seat)) next = p;
+      const better = (p) => !next || (!!next.onSummary !== !!p.onSummary ? !p.onSummary : p.seat < next.seat);
+      for (const p of this.players.values()) if (!p.isBot && better(p)) next = p;
       this.hostId = next.id;
       this.systemChat(`${next.name} is now the host`);
       this.log(`"${next.name}" is now the host`);
@@ -330,6 +337,11 @@ export class Room {
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Settings are locked during a match.');
     const result = applyRoomSettings(this.settings, patch, availableMapIds());
     if (!result.ok) return fail(result.error.startsWith('mapId') ? ERR.MAP_UNAVAILABLE : ERR.BAD_SETTINGS, `Invalid room settings (${result.error}).`);
+    // A public room has no BACK TO ROOM: the room keeps its kind while anyone is still on a summary
+    // of it, so their way back stays the one their summary offers.
+    if (result.settings.isPublic !== this.settings.isPublic && this.awayCount() > 0) {
+      return fail(ERR.NOT_ALLOWED, 'Visibility can change once everyone is back from the results.');
+    }
     const modeChanged = result.settings.mode !== this.settings.mode;
     this.settings = result.settings;
     if (modeChanged) this._reassignTeams();

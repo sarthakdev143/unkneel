@@ -259,9 +259,11 @@ test('Quick Play: a room that is playing is never shown as a lobby; a cancelled 
   t.link.push(t.server.roomState(1, 'match'));
   t.frame();
   assert.equal(t.game.getRoom(), null, 'a broadcast from that room still in flight is not a join either');
-  // The next PLAY is a fresh request: its room is joined.
+  // The next PLAY is a fresh request: its room is joined, even the same room again (a new join has a new id there).
   t.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
-  t.link.push(t.server.roomState(1, 'match'));
+  const again = t.server.roomState(1, 'match');
+  again.you = 4;
+  t.link.push(again);
   t.frame();
   assert.ok(t.game.getRoom());
 
@@ -400,3 +402,37 @@ test('loading is silent: state is applied, FLOW / SRV events wait, MATCH_INCOMIN
   assert.equal(s.h.errors.length, 0);
 });
 
+
+test('Quick Play cancel is per request: a new request sent before the cancelled one is answered gets its own room; the cancelled one stays dropped', () => {
+  for (const next of [EV.UI_CREATE_ROOM, EV.UI_QUICK_PLAY, EV.UI_JOIN_ROOM]) {
+    const s = lobby();
+    s.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+    s.h.events.emit(EV.UI_CANCEL_QUICK_PLAY, {});
+    // Within the same round trip, the player asks again.
+    s.h.events.emit(next, { name: 'Ghost', code: 'ABCDE', settings: {} });
+    assert.deepEqual(s.link.sent.map((m) => m.t).slice(0, 2), [C2S.QUICK_PLAY, C2S.LEAVE_ROOM]);
+    // The server answers in order: the cancelled Quick Play's room (and its match), then the new request's room.
+    const cancelled = s.server.roomState(1, 'match');
+    cancelled.room.code = 'OLDRM';
+    s.link.push(cancelled);
+    s.link.push(s.server.matchStart());
+    const wanted = s.server.roomState(1, next === EV.UI_CREATE_ROOM ? 'lobby' : 'match');
+    wanted.room.code = 'NEWRM';
+    s.link.push(wanted);
+    s.frame();
+    assert.equal(s.game.getRoom()?.code, 'NEWRM', `${next}: the new request's room is adopted`);
+    assert.equal(s.h.count(EV.ROOM_JOINED), 1, `${next}: the cancelled room was never joined`);
+    assert.equal(s.h.count(EV.MATCH_INCOMING), 0, `${next}: the cancelled room's match was dropped`);
+  }
+  // A cancelled request refused by the server: the refusal answers it, the next room is adopted.
+  const r = lobby();
+  r.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  r.h.events.emit(EV.UI_CANCEL_QUICK_PLAY, {});
+  r.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  r.link.push({ t: S2C.ERROR, code: 'RATE_LIMIT', message: 'slow down' });
+  const room = r.server.roomState(1, 'match');
+  room.room.code = 'NEWRM';
+  r.link.push(room);
+  r.frame();
+  assert.equal(r.game.getRoom()?.code, 'NEWRM');
+});

@@ -246,6 +246,22 @@ export function createMenuScreen(ctx, shell) {
   const quick = item('play', 'Play', { cls: 'sh-menu__play', caption: PLAY_SUB, onClick: play });
   const quickLabel = quick.querySelector('.sh-mi__label');
   const cancelFind = item('cancel', 'Cancel', { cls: 'sh-menu__cancel.is-hidden', sound: 'back', caption: 'Stop looking for a match.', onClick: () => cancelFinding() });
+  // PLAY and CANCEL take a fresh press only: a held Enter or Space (its auto-repeat) is swallowed, so
+  // a key held on PLAY never flips it to CANCEL and back (each flip would be a room request). A pad's A
+  // clicks on its press edge only (core/input.js), so it never repeats.
+  let swallowSpace = false;
+  for (const b of [quick, cancelFind]) {
+    b.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.key === ' ') swallowSpace = !!e.repeat;
+      if (e.repeat) e.preventDefault();
+    });
+    b.addEventListener('keyup', (e) => {
+      if (e.key !== ' ' || !swallowSpace) return;
+      swallowSpace = false;
+      e.preventDefault();
+    });
+  }
   const create = item('private', 'Private room', { caption: 'Open a room for your squad and share its code.', onClick: () => go(EV.UI_CREATE_ROOM, {}, nameForRoom()) });
 
   // Join with code: the row opens into five boxes (one real field) only once it is pressed. While
@@ -410,17 +426,18 @@ export function createMenuScreen(ctx, shell) {
     setText(statusDetail, view.detail);
     status.dataset.tone = view.tone;
     const ready = view.online && !pending;
+    // One room request at a time: while a match is being found the other doors wait too.
     quick.disabled = !ready || finding;
-    create.disabled = !ready;
-    joinItem.disabled = !view.online;
-    code.disabled = !view.online;
-    joinBtn.disabled = !ready || cleanRoomCode(code.value).length !== ROOM_CODE_LENGTH;
+    create.disabled = !ready || finding;
+    joinItem.disabled = !view.online || finding;
+    code.disabled = !view.online || finding;
+    joinBtn.disabled = !ready || finding || cleanRoomCode(code.value).length !== ROOM_CODE_LENGTH;
     // The server answered: give the focus back to PLAY if it was only parked in the callsign.
     if (ready && focusFallback) {
       if (document.activeElement === callsign) focusEl(quick);
       focusFallback = false;
     }
-    if (!view.online) toggleJoin(false);
+    if (!view.online || finding) toggleJoin(false);
     // PLAY says what it is waiting for, under it and in its tooltip.
     const note = finding ? FINDING_SUB : pending ? 'Contacting the server.' : view.online ? '' : view.tone === 'idle' && ctx.params.offline ? 'Rooms need a server. This session runs offline.' : 'Rooms open as soon as the server answers.';
     quick.dataset.caption = note || PLAY_SUB;

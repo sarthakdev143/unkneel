@@ -1022,3 +1022,43 @@ test('lobby: the room shows who is back from the results ("On results"); the hos
     assert.doesNotMatch(textOf(one(screen.el, 'sh-lobby__status')), /on results/, 'nobody away: nothing said');
   });
 });
+
+test('home: an Enter (or Space) held on PLAY never flips PLAY and CANCEL: one QUICK_PLAY, no cancel; the other rooms wait while a match is found', opts, async () => {
+  await withScreen(homeFixture(), ({ screen, dom, sent, events }) => {
+    const cancels = [];
+    events.on(EV.UI_CANCEL_QUICK_PLAY, () => cancels.push(1));
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    for (let i = 0; i < 12; i++) assert.equal(dom.press('Enter', { repeat: true }).defaultPrevented, true, 'a repeat is swallowed');
+    assert.equal(sent.filter(([ev]) => ev === EV.UI_QUICK_PLAY).length, 1, 'one request');
+    assert.equal(cancels.length, 0, 'the held key never cancels');
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-mi__label')), 'Finding match');
+    for (const id of ['private', 'join']) assert.equal(item(screen, id).disabled, true, `${id} waits while a match is found`);
+    // Space held: its repeats are swallowed too (Space presses on keyup).
+    dom.press(' ', { repeat: true });
+    assert.equal(cancels.length, 0);
+    // A fresh press does cancel.
+    dom.press('Enter');
+    assert.equal(cancels.length, 1);
+    for (const id of ['private', 'join']) assert.equal(item(screen, id).disabled, false, `${id} open again`);
+  });
+  await withScreen(homeFixture(), ({ screen, dom, sent }) => {
+    item(screen, 'play').focus();
+    dom.press('Enter', { repeat: true });
+    assert.equal(sent.filter(([ev]) => ev === EV.UI_QUICK_PLAY).length, 0, 'an Enter held from elsewhere never presses PLAY');
+  });
+});
+
+test('lobby setup: Visibility is locked while anyone is still on the results (their way back stays BACK TO ROOM), and says so', opts, async () => {
+  await withScreen(lobbyFixture({ onSummary: [2] }), ({ screen }) => {
+    const vis = screen.el.querySelector('.sh-set[data-key="isPublic"]');
+    assert.equal(vis.disabled, true, 'locked');
+    assert.match(vis.title, /back from the results/i, 'and says why');
+    assert.equal(screen.el.querySelector('.sh-set[data-key="botCount"]').disabled, false, 'the rest stays free');
+  });
+  await withScreen(lobbyFixture(), ({ screen }) => {
+    const vis = screen.el.querySelector('.sh-set[data-key="isPublic"]');
+    assert.equal(vis.disabled, false);
+    assert.equal(vis.title || '', '');
+  });
+});

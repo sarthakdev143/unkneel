@@ -331,6 +331,10 @@ export function createLobbyScreen(ctx, shell) {
     rows.botCount.set(shownValue('botCount', s.botCount));
     rows.botDifficulty.set(shownValue('botDifficulty', s.botDifficulty));
     rows.isPublic.set(shownValue('isPublic', s.isPublic));
+    // A public room has no BACK TO ROOM: its kind stays while anyone is still on the results (4.2).
+    const locked = room.players.some((p) => !p.isBot && p.onSummary);
+    rows.isPublic.el.disabled = locked;
+    rows.isPublic.el.title = locked ? 'Visibility can change once everyone is back from the results.' : '';
     // Gun Game's score limit does not end the match: no row for it.
     setClass(rows.scoreLimit.el, 'is-hidden', mode === 'gungame');
   }

@@ -475,3 +475,93 @@ test('Quick Play ranks the running public matches by the humans playing in them,
   const q = quick(w, 'Newcomer', '198.51.100.31');
   assert.equal(q.roomCode, roomS.code, 'two playing beat one playing and three reading');
 });
+
+// ------------------------------------------------------------------ review fixes ---
+test('a private room cannot be made public while anyone is still on their summary (their BACK TO ROOM stays valid); once everyone is back it can', () => {
+  const h = privateAfterMatch();
+  const [host, member, reader] = h.clients;
+  host.send(C2S.BACK_TO_ROOM);
+  member.send(C2S.BACK_TO_ROOM);
+  h.drain();
+  host.conn.errors.length = 0;
+  host.send(C2S.UPDATE_SETTINGS, { settings: { isPublic: true } });
+  assert.deepEqual(host.conn.errors.map((e) => e.code), [ERR.NOT_ALLOWED]);
+  assert.match(host.conn.errors[0].message, /results/i, 'says why');
+  assert.equal(h.room.settings.isPublic, false);
+  host.send(C2S.UPDATE_SETTINGS, { settings: { botCount: 3 } });
+  assert.equal(h.room.settings.botCount, 3, 'the rest of the setup is free');
+  reader.send(C2S.BACK_TO_ROOM);
+  h.drain();
+  assert.deepEqual(reader.conn.errors, [], 'the reader\'s BACK TO ROOM is still valid');
+  assert.equal(reader.room.players.find((p) => p.id === reader.id).onSummary, false);
+  host.conn.errors.length = 0;
+  host.send(C2S.UPDATE_SETTINGS, { settings: { isPublic: true } });
+  assert.deepEqual(host.conn.errors, []);
+  assert.equal(h.room.settings.isPublic, true, 'everyone is back: allowed');
+});
+
+test('host migration prefers a player who is back in the room over one still on their summary', () => {
+  const h = privateAfterMatch();
+  const [host, onResults, back] = h.clients;
+  host.send(C2S.BACK_TO_ROOM);
+  back.send(C2S.BACK_TO_ROOM);
+  h.drain();
+  h.manager.leave(host.conn);
+  h.drain();
+  assert.equal(h.room.hostId, back.id, 'the player in the lobby hosts, not the one who has been here longer but is reading results');
+  assert.notEqual(h.room.hostId, onResults.id);
+  back.send(C2S.START_MATCH);
+  assert.deepEqual(back.conn.errors, [], 'and can start');
+  // Nobody back: the longest-seated human hosts, as before.
+  const g = privateAfterMatch();
+  const [gHost, first] = g.clients;
+  g.manager.leave(gHost.conn);
+  assert.equal(g.room.hostId, first.id);
+});
+
+test('Play again prefers its own room\'s running next match even when another public match has more humans playing', () => {
+  const w = world();
+  const a = quick(w, 'Rival A', '198.51.100.1');
+  const b = quick(w, 'Rival B', '198.51.100.2');
+  const room = w.manager.get(a.roomCode);
+  finish(w, room, [a, b]);
+  w.manager.handle(a, { t: C2S.PLAY_AGAIN, name: 'Rival A' });
+  assert.equal(room.match.phase, PHASE.LOADING, 'A restarted the room (nothing else played)');
+  // Another public match, fuller.
+  const host = fakeConn('198.51.100.21');
+  const guest = fakeConn('198.51.100.22');
+  w.manager.handle(host, { t: C2S.CREATE_ROOM, name: 'Other Host', settings: { mapId: 'testrange', isPublic: true } });
+  w.manager.handle(guest, { t: C2S.JOIN_ROOM, name: 'Other Guest', code: host.roomCode });
+  w.manager.handle(host, { t: C2S.START_MATCH });
+  assert.ok(w.manager.get(host.roomCode).playingCount() > room.playingCount());
+  w.manager.handle(b, { t: C2S.PLAY_AGAIN, name: 'Rival B' });
+  assert.equal(b.roomCode, room.code, 'B rejoins its rival in its own room');
+  assert.ok(room.match.players.has(b.playerId));
+});
+
+test('READY from a player still on their summary changes nothing and sends nothing', () => {
+  const h = privateAfterMatch();
+  const [, member] = h.clients;
+  for (const c of h.clients) c.order.length = 0;
+  member.send(C2S.SET_READY, { ready: true });
+  h.drain();
+  assert.deepEqual(member.conn.errors, []);
+  assert.equal(h.room.players.get(member.id).ready, false);
+  assert.ok(h.clients.every((c) => !c.order.includes(S2C.ROOM_STATE)), 'no roomState');
+});
+
+test('a public PLAY AGAIN whose match cannot start leaves the room and the player exactly as they were', () => {
+  const w = world();
+  const a = quick(w, 'Unlucky Again');
+  const room = w.manager.get(a.roomCode);
+  finish(w, room, [a]);
+  const finished = room.match;
+  const mapId = room.settings.mapId;
+  room._begin = () => ({ code: ERR.MAP_UNAVAILABLE, message: 'no map' });
+  w.manager.handle(a, { t: C2S.PLAY_AGAIN, name: 'Unlucky Again' });
+  assert.deepEqual(a.errors.map((e) => e.code), [ERR.MAP_UNAVAILABLE]);
+  assert.equal(room.match, finished, 'the finished match is still there');
+  assert.equal(room.finished, true);
+  assert.equal(room.settings.mapId, mapId, 'the map turn is undone');
+  assert.equal(rowOf(room, a).onSummary, true, 'the player is back on their summary');
+});
