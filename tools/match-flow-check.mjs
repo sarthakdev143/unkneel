@@ -76,7 +76,19 @@ try {
   // ------------------------------------------------------------- public ---
   const A = await openPage('A');
   await A.waitForFunction(() => !document.querySelector('.sh-mi[data-id="play"]').disabled, null, { timeout: 30000 });
-  await A.click('.sh-mi[data-id="play"]');
+  // The press and Home's answer in one turn, before the server's reply can arrive.
+  const finding = await A.evaluate(() => {
+    document.querySelector('.sh-mi[data-id="play"]').click();
+    const home = document.querySelector('.sh-menu');
+    const cancel = document.querySelector('.sh-mi[data-id="cancel"]');
+    return {
+      hook: 'finding' in home.dataset,
+      label: document.querySelector('.sh-mi[data-id="play"] .sh-mi__label').textContent,
+      cancel: !!cancel && !cancel.classList.contains('is-hidden') && cancel.offsetParent !== null,
+      focus: document.activeElement === cancel,
+    };
+  });
+  check('PLAY: Home says "Finding match" with a CANCEL (focused) and the data-finding hook', finding.hook && finding.label === 'Finding match' && finding.cancel && finding.focus, JSON.stringify(finding));
   await waitState(A, ['preround', 'live']);
   let f = await flow(A);
   check('PLAY goes straight into a match: the app never enters the lobby', !f.states.includes('lobby'), f.states.join(' > '));

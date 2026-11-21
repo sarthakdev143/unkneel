@@ -326,12 +326,11 @@ test('private room: BACK TO ROOM is each player\'s own way back; the room shows 
   assert.ok(!reader.order.includes(S2C.MATCH_START), 'the reader is not pulled in');
   assert.ok(!h.room.match.players.has(reader.id));
   assert.equal(reader.room.players.find((p) => p.id === reader.id).onSummary, true);
+  const readerSnaps = reader.snapshots;
   for (const c of [host, member]) c.send(C2S.LOADED);
   h.run(PREROUND_MS / 1000 + 0.5);
-  assert.equal(reader.snapshots, reader.snapshots, 'no snapshots for the reader');
-  const readerSnaps = reader.snapshots;
-  h.run(0.5);
-  assert.equal(reader.snapshots, readerSnaps);
+  assert.ok(host.snapshots > 0);
+  assert.equal(reader.snapshots, readerSnaps, 'no snapshots of a match the reader is not in');
   // BACK TO ROOM while the room plays: straight into that match, in progress.
   reader.order.length = 0;
   reader.send(C2S.BACK_TO_ROOM);
@@ -454,4 +453,25 @@ test('a match nobody plays any more stops: its last human left while the others 
   assert.equal(h.room.phase, 'lobby', 'private: back to its lobby');
   assert.equal(h.room.hostId, member.id);
   assert.equal(member.room.players.find((p) => p.id === member.id).onSummary, true, 'the others stay on their summaries');
+});
+
+test('Quick Play ranks the running public matches by the humans playing in them, not by readers still on a summary', () => {
+  const w = world();
+  // Room R: four finish; one plays again (one human playing, three still reading).
+  const r = [1, 2, 3, 4].map((i) => quick(w, `R${i}`, `198.51.100.${i}`));
+  const roomR = w.manager.get(r[0].roomCode);
+  finish(w, roomR, r);
+  w.manager.handle(r[0], { t: C2S.PLAY_AGAIN, name: 'R1' });
+  assert.equal(roomR.match.phase, PHASE.LOADING);
+  // Room S: a hosted public room playing with two humans.
+  const host = fakeConn('198.51.100.21');
+  const guest = fakeConn('198.51.100.22');
+  w.manager.handle(host, { t: C2S.CREATE_ROOM, name: 'S Host', settings: { mapId: 'testrange', isPublic: true } });
+  w.manager.handle(guest, { t: C2S.JOIN_ROOM, name: 'S Guest', code: host.roomCode });
+  w.manager.handle(host, { t: C2S.START_MATCH });
+  const roomS = w.manager.get(host.roomCode);
+  assert.equal(roomR.humanCount(), 4);
+  assert.equal(roomS.humanCount(), 2);
+  const q = quick(w, 'Newcomer', '198.51.100.31');
+  assert.equal(q.roomCode, roomS.code, 'two playing beat one playing and three reading');
 });

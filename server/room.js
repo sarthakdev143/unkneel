@@ -106,6 +106,13 @@ export class Room {
     return n;
   }
 
+  /** The humans back in the room (not on a summary): in a running match, those who play it. */
+  playingCount() {
+    let n = 0;
+    for (const p of this.players.values()) if (!p.isBot && !p.onSummary) n++;
+    return n;
+  }
+
   /** "2 humans, 5 bots" for the log. */
   _census() {
     const humans = this.humanCount();

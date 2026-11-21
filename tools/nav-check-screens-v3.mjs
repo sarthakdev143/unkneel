@@ -77,16 +77,15 @@ function driver(page) {
   check('Post-match: a fresh key skips your match and the XP to the end', (await phase()) === 'rest', await phase());
   await sleep(500);
   const walk = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     await d.pad('ArrowDown');
     walk.push(await d.active());
   }
-  check('PAD: the d-pad walks the menu (Cancel joins it while PLAY AGAIN counts), and stops at the end', walk.join(',') === 'Cancel,Scoreboard,Leave room,Leave room', walk.join(','));
+  check('PAD: the d-pad walks the menu (nothing counts down, no Cancel), and stops at the end', walk.join(',') === 'Scoreboard,Main menu,Main menu', walk.join(','));
   await d.press('ArrowUp');
   check('Post-match: Up walks back', (await d.active()) === 'Scoreboard', await d.active());
   await d.press('Enter');
   check('Post-match: Enter on SCOREBOARD opens the final scoreboard', await d.shown('.sh-post__board'), '');
-  await d.press('ArrowUp');
   await d.press('ArrowUp');
   check('Post-match: the board stays open while the focus walks', (await d.shown('.sh-post__board')) && (await d.active()) === 'Play again', await d.active());
   await d.pad('Escape');
@@ -100,15 +99,15 @@ function driver(page) {
   await d.press('Escape');
   check('Post-match: Esc closes the breakdown onto the block', !(await d.shown('.sh-rw--lines')) && (await d.active()) === 'XP', await d.active());
   const tabs = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 4; i++) {
     await d.press('Tab');
     tabs.push(await d.active());
   }
-  check('Post-match: Tab follows the screen and wraps', tabs.join(',') === 'Play again,Cancel,Scoreboard,Leave room,XP', tabs.join(','));
+  check('Post-match: Tab follows the screen and wraps', tabs.join(',') === 'Play again,Scoreboard,Main menu,XP', tabs.join(','));
   await d.press('ArrowDown');
   await d.pad('Escape');
   const sent = await page.evaluate(() => (window.__shellSent || []).map(([n, p]) => `${n}:${JSON.stringify(p)}`));
-  check('PAD: B while PLAY AGAIN counts cancels it (this player sits the next one out)', sent.some((s) => /ready":false/.test(s)) && !(await d.shown('.sh-post__cancel')), sent.join(' | '));
+  check('PAD: B with no door open sends nothing (nothing to cancel)', sent.length === 0, sent.join(' | '));
   await d.padA();
   const sent2 = await page.evaluate(() => (window.__shellSent || []).map(([n]) => n));
   check('PAD: A on PLAY AGAIN sends it', sent2.some((n) => n === 'ui:playagain'), sent2.join(','));
@@ -128,21 +127,16 @@ async function fixture(asset, focus) {
   return { page, d: driver(page), errors, sent: () => page.evaluate(() => (window.__shellSent || []).map(([n, p]) => `${n}:${JSON.stringify(p)}`)) };
 }
 {
-  // A private room's host: PLAY AGAIN starts the next match.
-  const host = await fixture('ui:postmatch', '.sh-post__again');
-  check('Private host: PLAY AGAIN has the focus and says what it does', (await host.d.active()) === 'Play again' && (await host.page.evaluate(() => document.querySelector('.sh-post__again .sh-vi__v')?.textContent)) === 'Start the next match', await host.d.active());
-  await host.d.padA();
-  check('PAD: A on the host\'s PLAY AGAIN starts the next match', (await host.sent()).some((s) => s.startsWith('ui:playagain')), (await host.sent()).join(' | '));
-  check('Private host: no page errors', host.errors.length === 0, host.errors.slice(0, 2).join(' | '));
-  await host.page.close();
-  // A private room's member: READY UP, a toggle.
-  const member = await fixture('ui:postmatch:private', '.sh-post__again');
-  check('Private member: READY UP in PLAY AGAIN\'s place', (await member.d.active()) === 'Ready up', await member.d.active());
-  await member.d.padA();
-  check('PAD: A readies up (READY, "Ready, waiting for the host")', (await member.sent()).some((s) => /setready:\{"ready":true\}/.test(s)) && (await member.d.active()) === 'Ready', `${await member.d.active()} / ${(await member.sent()).join(' | ')}`);
-  await member.d.press('Enter');
-  check('Private member: Enter un-readies it', (await member.sent()).some((s) => /setready:\{"ready":false\}/.test(s)) && (await member.d.active()) === 'Ready up', await member.d.active());
-  await member.page.close();
+  // A private room, host and member alike: BACK TO ROOM (no READY, no start on the summary).
+  for (const [asset, who] of [['ui:postmatch', 'host'], ['ui:postmatch:private', 'member']]) {
+    const f = await fixture(asset, '.sh-post__again');
+    check(`Private ${who}: BACK TO ROOM has the focus`, (await f.d.active()) === 'Back to room', await f.d.active());
+    await f.d.padA();
+    const sent = await f.sent();
+    check(`PAD: A on the ${who}'s BACK TO ROOM sends it (never READY or a start)`, sent.length === 1 && sent[0].startsWith('ui:backtoroom'), sent.join(' | '));
+    check(`Private ${who}: no page errors`, f.errors.length === 0, f.errors.slice(0, 2).join(' | '));
+    await f.page.close();
+  }
   // A guest: the sign-in door in the corner, after LEAVE ROOM.
   const guest = await fixture('ui:postmatch:guest', '.sh-post__again');
   for (let i = 0; i < 3; i++) await guest.d.pad('ArrowDown');

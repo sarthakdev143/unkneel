@@ -171,9 +171,10 @@ export class RoomManager {
   }
 
   /**
-   * The public match Quick Play seats a player in: the one with the most humans among those that are
-   * loading, in their pre-round or live and have a seat for this connection. Never a room in its
-   * lobby (it waits for a host) or on its summary (its match is over).
+   * The public match Quick Play seats a player in: the one with the most humans playing it (players
+   * still on a summary in that room do not count) among those that are loading, in their pre-round
+   * or live and have a seat for this connection. Never a room in its lobby (it waits for a host) or
+   * on its summary (its match is over).
    * @param {any} conn @param {Room|null} [skip] a room not to consider (the one being left)
    * @returns {Room|null}
    */
@@ -181,7 +182,7 @@ export class RoomManager {
     let best = null;
     for (const room of this.rooms.values()) {
       if (room === skip || !room.settings.isPublic || !room.openMatch() || !room.hasHumanSlot() || room.joinError(conn)) continue;
-      if (!best || room.humanCount() > best.humanCount()) best = room;
+      if (!best || room.playingCount() > best.playingCount()) best = room;
     }
     return best;
   }

@@ -195,7 +195,7 @@ export const previews = {
           fixture.setState(view.state);
         };
       }
-      for (const name of [EV.UI_PLAY_AGAIN, EV.UI_SET_READY]) ctx.events.on(name, (p) => sent.push([name, p]));
+      for (const name of [EV.UI_PLAY_AGAIN, EV.UI_SET_READY, EV.UI_BACK_TO_ROOM]) ctx.events.on(name, (p) => sent.push([name, p]));
       if (view.map) fixture.room.settings.mapId = view.map;
       const shell = createShell();
       ctx.shell = shell;
