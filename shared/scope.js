@@ -13,7 +13,7 @@ export const SCOPE_SURROUND = Object.freeze({ min: 0, max: 0.8, def: 0.8 });
 export const SCOPE_LENS = 0.455;
 /**
  * ADS progress past which the scope is up: the picture opens from here and zoom presses are taken.
- * The first-person rifle has its eyepiece on the eye line by then (view/layers.js adsPath: the sight
+ * The first-person rifle has its eyepiece on the eye line by then (client/src/view/tuning.js adsLateral: the sight
  * comes to the centre first, then to the eye), so the picture opens inside it as it nears the eye.
  */
 export const SCOPE_IN_FROM = 0.6;

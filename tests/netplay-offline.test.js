@@ -12,7 +12,7 @@ import { getEyePos } from '../shared/pose.js';
 import { EQUIPMENT, WEAPONS, meleeParams } from '../shared/weapons.js';
 import { adsFov, zoomedFov, zoomSensitivityScale } from '../shared/ballistics.js';
 import { angleDiff } from '../shared/math.js';
-import { SCOPE_IN_FROM } from '../shared/scope.js';
+import { SCOPE_IN_FROM, scopeOverlayAmount } from '../shared/scope.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -630,6 +630,39 @@ test('offline: on the Longbow the mouse follows the picture drawn: the world pus
     const warden = (await sweep('warden', down)).filter(([ads]) => ads > 0.2 && ads < 0.8);
     assert.ok(warden.length >= 2);
     for (const [ads, turn] of warden) assert.ok(turn < hipTurn - 1e-6, `Warden at ads ${ads.toFixed(2)} already slows with the zoom (${turn})`);
+  }
+});
+
+test('offline: on the Longbow the mouse through the opening blends the world and the lens, and the aim multiplier waits for the lens', { skip: needSim }, async () => {
+  const L = WEAPONS.longbow;
+  for (const down of [false, true]) {
+    const o = await offline({ dummies: 0 }, { adsSensitivity: 0.5, loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
+    const { game, h, run } = o;
+    run(30);
+    if (down) run(60, BUTTON.ADS);
+    const hip = down ? game.getLocalView().fov : game.getLocalView().fov;
+    let before = 0;
+    let during = 0;
+    for (let i = 0; i < 40; i++) {
+      const v = game.getLocalView();
+      const ads = v.adsProgress;
+      const world = v.fov;
+      const lens = v.scopeFov;
+      const yaw = v.yaw;
+      h.input.dx = 100;
+      run(1, down ? 0 : BUTTON.ADS);
+      const turn = Math.abs(angleDiff(yaw, game.getLocalView().yaw));
+      if (ads <= 0 || ads >= 1) continue;
+      const over = scopeOverlayAmount(L, ads);
+      const kWorld = zoomSensitivityScale(hip, world);
+      const kLens = zoomSensitivityScale(hip, lens) * 0.5;
+      const want = 0.0022 * 100 * (kWorld + (kLens - kWorld) * over);
+      assert.ok(close(turn, want, 1e-9), `${down ? 'out' : 'in'}, ads ${ads.toFixed(2)} (overlay ${over.toFixed(2)}): turned ${turn}, the blend says ${want}`);
+      if (over === 0) before++;
+      else during++;
+    }
+    assert.ok(before >= 2 && during >= 2, `the sweep sees frames before the lens (${before}) and while it opens (${during})`);
+    assert.equal(h.errors.length, 0);
   }
 });
 
