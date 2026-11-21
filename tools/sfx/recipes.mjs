@@ -1,0 +1,375 @@
+// What each recorded sound is made of. Every recipe names the catalogue id it replaces (the synth
+// recipe of that id stays as the fallback), how many variants it ships, and how to build variant
+// `v` from the sources (sources.mjs) with the helpers `h` that build.mjs passes in.
+//
+// Loudness: a recipe is normalised to the momentary loudness of the synthesised sound it replaces
+// (plus `lift` dB where the target asks for a change), so the established mix, and `WEAPON_LEVEL`
+// as the one owner of the balance between guns, stay as they were.
+
+import { WEAPONS } from '../../shared/weapons.js';
+import { ACTIONS } from '../../client/src/audio/synth/weaponAction.js';
+import { makeRng, biquad, hp1, lp1, reverb } from '../../client/src/audio/synth/dsp.js';
+import { sub, pad, midi } from '../../client/src/audio/synth/tonal.js';
+import { click } from '../../client/src/audio/synth/parts.js';
+
+/**
+ * The momentary loudness (LUFS, BS.1770 400 ms) of variant 0 of each synthesised sound on main
+ * (bb1c376, 2026-11-21): what each recorded sound is normalised to, so it sits in the mix where
+ * the sound it replaces did. Fixed here, so that changing a fallback recipe never moves the files.
+ */
+export const REFERENCE_LUFS = Object.freeze({
+  'shot:kr7': -21.5, 'shot:warden': -18.9, 'shot:vesper': -22.8, 'shot:hammer': -15.9,
+  'shot:longbow': -17.7, 'shot:bulwark': -18.6, 'shot:p9': -23.3, 'shot:judge': -19.1,
+  'hit:marker': -22.3, 'hit:head': -18.2, 'hit:kill': -18.5,
+  'sting:match_start': -12.6, 'sting:victory': -11.7, 'sting:defeat': -10.6,
+  'ui:levelup': -16.2, 'ui:hover': -41.9, 'ui:click': -35.4, 'ui:back': -31.4, 'ui:confirm': -21.6,
+  'ui:error': -24.6, 'ui:toggle': -33.4, 'ui:tick': -39.9,
+});
+
+/**
+ * One gun: the take(s) of its firearm and how it is cut and dressed.
+ * - `takes`: approximate onsets (s) of the rounds used, one per variant where there are enough
+ * - `tail`: for automatic fire, the onset of the burst's last round, whose free tail is spliced in
+ *   after `splice` seconds (a round from inside a burst is cut short by the next one)
+ * - `len`, `hold`, `tau`: the cut (lib.cut)
+ * - `hp`: high-pass (Hz); `eq`: biquad shelves and peaks [type, Hz, Q, dB]
+ * - `mech`: the synthesised mechanism of the action (weaponAction.js) and its level against the report
+ * - `thump`: a low sine hit under the report [Hz, tau s, level]
+ * - `layer`: a second recording under the first [source, onset, len, level]
+ */
+export const GUNS = {
+  kr7: {
+    src: 'ar15', takes: [0.075], len: 0.34, hold: 0.05, tau: 0.075, hp: 80,
+    // a crisp crack: the 3 kHz bite on top, little low body
+    eq: [['peak', 3200, 1, 4], ['hishelf', 6000, 0.7, 2], ['loshelf', 200, 0.7, -3]], mech: 0.12, thump: [72, 0.05, 0.18],
+  },
+  warden: {
+    src: 'saiga308', takes: [0.03], len: 0.46, hold: 0.07, tau: 0.14, hp: 45,
+    // a heavy bark: the weight is in the low mids, the top rolled off
+    eq: [['peak', 350, 0.9, 5], ['loshelf', 120, 0.7, 3], ['hishelf', 3500, 0.7, -7]], mech: 0.1, thump: [58, 0.07, 0.3],
+  },
+  vesper: {
+    src: 'mp5', takes: [0.475, 0.83, 1.18], tail: 1.71, splice: 0.07, len: 0.24, hold: 0.04, tau: 0.06, hp: 120,
+    // a papery snap around 1.4 kHz, no low end to speak of
+    eq: [['peak', 1400, 1.2, 4], ['loshelf', 250, 0.7, -5], ['hishelf', 7000, 0.7, -2]], mech: 0.16, thump: [95, 0.025, 0.08],
+  },
+  hammer: {
+    src: 'mossberg', takes: [0.075], len: 0.62, hold: 0.08, tau: 0.17, hp: 35,
+    // a dark boom: everything under 4.5 kHz, the push at 220 Hz
+    eq: [['peak', 220, 0.9, 4], ['loshelf', 100, 0.7, 2], ['lp', 4500, 0.7]], mech: 0, thump: [50, 0.09, 0.4],
+  },
+  longbow: {
+    src: 'sako', takes: [3.295, 6.63, 8.41], len: 0.95, hold: 0.1, tau: 0.28, hp: 32,
+    // the supersonic crack on top and the boom under it, hollow between
+    eq: [['hishelf', 5000, 0.7, 3], ['peak', 90, 0.8, 4], ['peak', 700, 1, -4]], mech: 0, thump: [46, 0.1, 0.38],
+    layer: ['bmg50', 0.03, 0.32, 0.55],
+  },
+  bulwark: {
+    src: 'hk53', takes: [0.315, 0.665, 1.28], tail: 1.805, splice: 0.075, len: 0.32, hold: 0.05, tau: 0.08, hp: 50,
+    // chunky: a thump at 160 Hz every round and a hard 2.4 kHz edge, hollow between
+    eq: [['peak', 160, 1, 4], ['peak', 600, 1, -5], ['peak', 2400, 1.2, 6], ['hishelf', 7000, 0.7, -2]], mech: 0.14, thump: [66, 0.05, 0.3],
+  },
+  p9: {
+    src: 'm9mm', takes: [0.125], len: 0.28, hold: 0.035, tau: 0.065, hp: 95,
+    // a small, dry pop: 1.6 kHz, no low end and no air
+    eq: [['peak', 1600, 1, 4], ['loshelf', 300, 0.7, -4], ['hishelf', 5000, 0.7, -5]], mech: 0.18, thump: [90, 0.02, 0.08],
+  },
+  judge: {
+    src: 'mag357', takes: [0.1, 3.12, 6.245], len: 0.52, hold: 0.06, tau: 0.14, hp: 48,
+    // a honky boom: the 800 Hz bark of the cylinder gap over a little low end
+    eq: [['peak', 800, 1, 5], ['loshelf', 120, 0.7, 1], ['hishelf', 6000, 0.7, -3]], mech: 0, thump: [60, 0.06, 0.28],
+  },
+};
+
+/** Opus bit rates (kbps) by kind; the MP3 fallback gets `mp3`. */
+const RATE = { mono: { webm: 64, mp3: 96 }, stereo: { webm: 96, mp3: 128 } };
+
+/** For one take of a single-take gun, the sibling variants: a playback rate and a tilt. */
+const SIBLINGS = [[1, 0], [1.025, 0.8], [0.975, -0.8]];
+
+function gunRecipe(weaponId, g) {
+  const def = WEAPONS[weaponId];
+  return {
+    id: `shot:${weaponId}`,
+    file: `shot-${weaponId}`,
+    variants: 3,
+    channels: 1,
+    rate: RATE.mono,
+    sources: [g.src, ...(g.layer ? [g.layer[0]] : [])],
+    lift: 0,
+    build(v, h) {
+      const x = h.mono(g.src);
+      const multi = g.takes.length >= 3;
+      const at = g.takes[multi ? v : 0];
+      const onset = h.onset(x, at - 0.03, at + 0.06);
+      let y;
+      if (g.tail !== undefined) {
+        // a round from inside a burst, its free tail spliced in from the burst's last round
+        const tailOn = h.onset(x, g.tail - 0.03, g.tail + 0.06);
+        y = h.splice(x, onset, tailOn, g.splice, g.len);
+      } else {
+        y = x.slice(Math.max(0, onset - h.ms(1)), Math.max(0, onset - h.ms(1)) + h.sec(g.len));
+      }
+      y = h.envelope(y, { pre: 0.001, hold: g.hold, tau: g.tau });
+      if (g.layer) {
+        const [src, lat, llen, lvl] = g.layer;
+        const lx = h.mono(src);
+        const lon = h.onset(lx, lat - 0.03, lat + 0.06);
+        const ly = h.envelope(h.take(lx, lon, 2, llen), { pre: 0.002, hold: 0.03, tau: 0.08 });
+        y = h.mix(y, h.scaleTo(ly, h.peak(y) * lvl));
+      }
+      y = h.norm(y);
+      // the parts of the action and a low thump under the report (synthesised: the same machine every round)
+      const voice = { ar: 'ar', br: 'br', smg: 'smg', lmg: 'lmg', pistol: 'pistol' }[def.soundClass];
+      if (voice && g.mech > 0) {
+        const out = new Float32Array(y.length);
+        ACTIONS[voice](out, Math.min(def.fireInterval, 0.16), makeRng(0x0ac71047 + def.index * 977), makeRng(0x51ed270b + v * 131), g.mech);
+        y = h.mix(y, out);
+      }
+      if (g.thump) {
+        const [hz, tau, lvl] = g.thump;
+        y = h.mix(y, sub(h.sec(Math.min(g.len, tau * 8)), hz * (1 + (v - 1) * 0.02), tau), lvl, 0.0015);
+      }
+      hp1(y, g.hp);
+      biquad(y, 'hp', g.hp, 0.7);
+      for (const [type, hz, q, db] of g.eq) biquad(y, type, hz, q, db);
+      if (!multi && v > 0) {
+        // siblings of one take: a hair faster or slower (pitch and length together) and tilted
+        const [rate, tilt] = SIBLINGS[v];
+        y = h.resample(y, rate);
+        biquad(y, 'hishelf', 4000, 0.7, tilt);
+        biquad(y, 'loshelf', 160, 0.7, -tilt * 0.6);
+      }
+      return [h.endOnZero(y)];
+    },
+  };
+}
+
+const ui = (id, file, picks, lift = 0) => ({
+  id,
+  file,
+  variants: picks.length,
+  channels: 1,
+  rate: RATE.mono,
+  sources: picks,
+  lift,
+  build(v, h) {
+    const x = h.mono(picks[v]);
+    const on = h.onset(x, 0, 0.2, 0.1);
+    let y = x.slice(Math.max(0, on - h.ms(1)));
+    y = h.trimQuiet(y, -54);
+    hp1(y, 60);
+    return [h.endOnZero(h.envelope(y, { pre: 0.001, hold: 10, tau: 10 }))];
+  },
+});
+
+/** The glockenspiel note (about 2795 Hz) at `rate`, cut to `len` seconds. */
+function bell(h, rate, len, tau) {
+  const x = h.mono('glock');
+  const on = h.onset(x, 0, 0.2);
+  const y = h.resample(x.slice(Math.max(0, on - h.ms(1)), on + h.sec(len / rate + 0.05)), rate);
+  return h.envelope(y.slice(0, h.sec(len)), { pre: 0.001, hold: 0.02, tau });
+}
+
+/** Stereo from mono with a little baked room: dry centre, decorrelated reverb either side. */
+function room(h, x, wet, size, seed) {
+  const l = Float32Array.from(x);
+  const r = Float32Array.from(x);
+  h.mixInPlace(l, reverb(x, { size, decay: 0.8, damp: 0.45, seed }), wet);
+  h.mixInPlace(r, reverb(x, { size: size * 1.07, decay: 0.8, damp: 0.45, seed: seed + 9 }), wet);
+  return [l, r];
+}
+
+export const RECIPES = [
+  ...Object.entries(GUNS).map(([id, g]) => gunRecipe(id, g)),
+
+  // ---- hit feedback: three sounds that share no layer ----
+  {
+    // Body hit: a dry, low-mid thwack (a recorded punch with its boom taken out) and a small tick on top.
+    id: 'hit:marker', file: 'hit-body', variants: 4, channels: 1, rate: RATE.mono, sources: ['punchMed0', 'punchMed1', 'punchMed2', 'punchMed3'], lift: 0,
+    build(v, h) {
+      const x = h.mono(['punchMed0', 'punchMed1', 'punchMed2', 'punchMed3'][v]);
+      const on = h.onset(x, 0, 0.1);
+      let y = h.envelope(h.take(x, on, 1, 0.13), { pre: 0.001, hold: 0.018, tau: 0.03 });
+      biquad(y, 'hp', 650, 0.8);
+      biquad(y, 'hp', 650, 0.8);
+      biquad(y, 'peak', 1500, 1, 8);
+      biquad(y, 'lp', 6000, 0.7);
+      y = h.norm(y);
+      const tick = click(makeRng(0x7157 + v), 2400, 0.004, 0.7);
+      y = h.mix(y, tick, 0.45);
+      return [h.endOnZero(y)];
+    },
+  },
+  {
+    // Headshot: a struck anvil (or a pot hit to sound like a round off armour), high-passed into a bright
+    // ring, with a hard metal transient on its front. The brightest, clearest sound in the game.
+    id: 'hit:head', file: 'hit-head', variants: 3, channels: 1, rate: RATE.mono, sources: ['anvil2', 'anvil1', 'bulletPing', 'metalLight0', 'metalLight1'], lift: 2.5,
+    // its edge is all transient: room under the ceiling for the codec's overshoot
+    ceiling: 0.8,
+    build(v, h) {
+      const src = ['anvil2', 'anvil1', 'bulletPing'][v];
+      const x = h.mono(src);
+      const on = h.onset(x, 0, 0.6);
+      let ring = h.envelope(h.take(x, on, 1, 0.36), { pre: 0.001, hold: 0.02, tau: 0.085 });
+      if (src === 'bulletPing') ring = h.resample(ring, 1.35); // the pot rings lower: up into the anvil's range
+      biquad(ring, 'hp', 1900, 0.8);
+      biquad(ring, 'hp', 1900, 0.8);
+      biquad(ring, 'peak', 4200, 1, 3);
+      ring = h.norm(ring);
+      const m = h.mono(v === 1 ? 'metalLight1' : 'metalLight0');
+      const mon = h.onset(m, 0, 0.1);
+      const edge = h.envelope(h.take(m, mon, 1, 0.03), { pre: 0.001, hold: 0.004, tau: 0.006 });
+      biquad(edge, 'hp', 2500, 0.8);
+      let y = h.mix(ring, h.scaleTo(edge, 0.55));
+      y = h.mix(y, click(makeRng(0x4ead + v), 6200, 0.003, 1), 0.35);
+      biquad(y, 'lp', 14000, 0.7);
+      return [h.endOnZero(y)];
+    },
+  },
+  {
+    // Kill: the body going down. Two recorded heavy hits, pitched down, a low sine and a short room:
+    // deeper and longer than the hit, nothing bright in it (the tone above it is `hit:confirm`).
+    id: 'hit:kill', file: 'hit-kill', variants: 2, channels: 1, rate: RATE.mono, sources: ['punchHeavy0', 'punchHeavy1', 'softHeavy0', 'softHeavy1'], lift: 0,
+    build(v, h) {
+      const p = h.mono(v ? 'punchHeavy1' : 'punchHeavy0');
+      const s = h.mono(v ? 'softHeavy1' : 'softHeavy0');
+      const pon = h.onset(p, 0, 0.1);
+      const son = h.onset(s, 0, 0.1);
+      const punch = h.resample(h.envelope(h.take(p, pon, 1, 0.4), { pre: 0.001, hold: 0.05, tau: 0.1 }), 0.82);
+      const soft = h.resample(h.envelope(h.take(s, son, 1, 0.7), { pre: 0.001, hold: 0.1, tau: 0.26 }), 0.9);
+      let y = h.mix(h.norm(punch), h.norm(soft), 0.95, 0.012);
+      // the body landing a beat later: the other take of the soft hit, a little higher
+      const o = h.mono(v ? 'softHeavy0' : 'softHeavy1');
+      const oon = h.onset(o, 0, 0.1);
+      const land = h.resample(h.envelope(h.take(o, oon, 1, 0.5), { pre: 0.001, hold: 0.05, tau: 0.16 }), 1.12);
+      y = h.mix(y, h.norm(land), 0.55, 0.13);
+      y = h.mix(y, sub(h.sec(0.5), 62, 0.1), 0.18, 0.002);
+      biquad(y, 'hp', 70, 0.7);
+      biquad(y, 'loshelf', 180, 0.7, -9);
+      biquad(y, 'peak', 480, 0.9, 9);
+      biquad(y, 'peak', 1100, 1.2, 3);
+      biquad(y, 'lp', 3600, 0.7);
+      y = h.norm(y);
+      const tail = h.pad(y, 0.35);
+      h.mixInPlace(tail, reverb(tail, { size: 0.6, decay: 0.82, damp: 0.55, seed: 31 + v }), 0.5);
+      return [h.endOnZero(h.trimQuiet(tail, -60))];
+    },
+  },
+  {
+    // The kill's tone: one glockenspiel note (F6), heard over the body and pitched up a step for each
+    // kill of a multi-kill (wiring.js KILL_STEPS).
+    id: 'hit:confirm', file: 'hit-confirm', variants: 1, channels: 1, rate: RATE.mono, sources: ['glock'], ref: 'hit:kill', lift: -5,
+    build(v, h) {
+      const y = bell(h, 0.5, 0.55, 0.16);
+      hp1(y, 500);
+      return [h.endOnZero(y)];
+    },
+  },
+
+  // ---- match flow stingers (stereo) ----
+  {
+    // Match start: a short rise into a hard hit with low brass under it. Tense, about two seconds.
+    id: 'sting:match_start', file: 'sting-start', variants: 1, channels: 2, rate: RATE.stereo, sources: ['riser', 'hardHit', 'braam'], lift: 1.5, ceiling: 0.84,
+    build(v, h) {
+      const rise = h.stereo('riser');
+      const peakAt = h.loudestAt(rise[0], 8, 11);
+      const hitAt = 0.55;
+      const rs = rise.map((c) => {
+        const y = c.slice(peakAt - h.sec(hitAt), peakAt + h.sec(0.05));
+        h.fadeIn(y, 0.25);
+        h.fadeOut(y, 0.04);
+        return y;
+      });
+      const hit = h.stereo('hardHit').map((c) => {
+        const on = h.onset(c, 0, 0.2);
+        const y = h.fadeOut(h.envelope(h.take(c, on, 1, 1.75), { pre: 0.001, hold: 0.25, tau: 0.45 }), 0.3);
+        biquad(y, 'peak', 420, 0.8, 7);
+        biquad(y, 'loshelf', 90, 0.7, -6);
+        return y;
+      });
+      const brass = h.stereo('braam').map((c) => {
+        const y = h.fadeOut(h.envelope(c.slice(0, h.sec(1.6)), { pre: 0.001, hold: 0.3, tau: 0.5 }), 0.3);
+        biquad(y, 'peak', 550, 0.8, 8);
+        biquad(y, 'loshelf', 120, 0.7, -6);
+        return y;
+      });
+      const out = [0, 1].map((ch) => {
+        let y = new Float32Array(h.sec(2.4));
+        y = h.mix(y, rs[ch], 0.55, 0);
+        y = h.mix(y, hit[ch], 1, hitAt);
+        y = h.mix(y, brass[ch], 0.5, hitAt);
+        y = h.mix(y, sub(h.sec(1.2), 49, 0.3), 0.12, hitAt);
+        return y;
+      });
+      return out.map((c) => h.endOnZero(c));
+    },
+  },
+  {
+    // Victory: a cymbal-and-bass hit, a rising D major arpeggio on the bells and a warm D major chord
+    // that swells under it. About three seconds; no fanfare.
+    id: 'sting:victory', file: 'sting-victory', variants: 1, channels: 2, rate: RATE.stereo, sources: ['dramaticHit', 'glock'], lift: 1.5, ceiling: 0.84,
+    build(v, h) {
+      const hit = h.mono('dramaticHit');
+      const on = h.onset(hit, 0, 0.2);
+      const hy = h.fadeOut(h.envelope(h.take(hit, on, 1, 3.2), { pre: 0.001, hold: 0.4, tau: 0.8 }), 0.3);
+      biquad(hy, 'peak', 380, 0.8, 5);
+      biquad(hy, 'loshelf', 90, 0.7, -5);
+      let x = new Float32Array(h.sec(3.6));
+      x = h.mix(x, hy, 0.85, 0);
+      // D6 F#6 A6 D7 from the F7 bell
+      const notes = [[0.42, 0.14], [0.53, 0.24], [0.63, 0.34], [0.84, 0.46]];
+      for (const [rate, at] of notes) x = h.mix(x, bell(h, rate, 1.4, 0.45), 0.2, at);
+      for (const m of [50, 62, 66, 69, 74]) x = h.mix(x, pad(h.sec(3.4), midi(m), 0.35, 1.1, 0.7, 48000, { bright: 0.7 }), m === 50 ? 0.06 : 0.1, 0.12);
+      hp1(x, 30);
+      return room(h, x, 0.28, 1.4, 5).map((c) => h.endOnZero(h.fadeOut(c, 0.3)));
+    },
+  },
+  {
+    // Defeat: a low impact, the low brass a minor third down, a D minor chord and a falling third on the
+    // bells, quiet. Darker and slower than the victory; never a joke.
+    id: 'sting:defeat', file: 'sting-defeat', variants: 1, channels: 2, rate: RATE.stereo, sources: ['lowImpact', 'braam', 'glock'], lift: 1.5, ceiling: 0.84,
+    build(v, h) {
+      const imp = h.mono('lowImpact');
+      const on = h.onset(imp, 0, 0.2);
+      const iy = h.fadeOut(h.envelope(h.take(imp, on, 1, 3.4), { pre: 0.001, hold: 0.3, tau: 0.9 }), 0.3);
+      biquad(iy, 'loshelf', 100, 0.7, -9);
+      biquad(iy, 'peak', 300, 0.8, 6);
+      const br = h.resample(h.mono('braam').slice(0, h.sec(3.1)), 0.84);
+      h.fadeOut(h.envelope(br, { pre: 0.001, hold: 0.6, tau: 0.9 }), 0.3);
+      biquad(br, 'peak', 480, 0.8, 9);
+      biquad(br, 'loshelf', 110, 0.7, -6);
+      let x = new Float32Array(h.sec(3.8));
+      x = h.mix(x, iy, 0.7, 0);
+      x = h.mix(x, br, 0.55, 0.02);
+      for (const m of [50, 62, 65, 69]) x = h.mix(x, pad(h.sec(3.6), midi(m), 0.6, 1.0, 0.8, 48000, { bright: 0.55 }), m === 50 ? 0.06 : 0.12, 0.25);
+      x = h.mix(x, bell(h, 0.63, 1.3, 0.5), 0.16, 0.5); // A6
+      x = h.mix(x, bell(h, 0.5, 1.6, 0.6), 0.16, 1.05); // F6
+      lp1(x, 6000);
+      hp1(x, 28);
+      return room(h, x, 0.3, 1.5, 7).map((c) => h.endOnZero(h.fadeOut(c, 0.35)));
+    },
+  },
+  {
+    // Level up: the bells up an F major arpeggio into the octave, quick and bright.
+    id: 'ui:levelup', file: 'ui-levelup', variants: 1, channels: 2, rate: RATE.stereo, sources: ['glock'], lift: 0,
+    build(v, h) {
+      let x = new Float32Array(h.sec(1.4));
+      const notes = [[0.5, 0], [0.63, 0.075], [0.75, 0.15], [1, 0.235]];
+      notes.forEach(([rate, at], i) => {
+        x = h.mix(x, bell(h, rate, 1.1, i === 3 ? 0.35 : 0.22), i === 3 ? 0.36 : 0.28, at);
+      });
+      hp1(x, 400);
+      return room(h, x, 0.22, 0.8, 13).map((c) => h.endOnZero(h.fadeOut(c, 0.15)));
+    },
+  },
+
+  // ---- interface: recorded clicks ----
+  ui('ui:hover', 'ui-hover', ['uiTick2', 'uiTick1']),
+  ui('ui:click', 'ui-click', ['uiSelect1', 'uiSelect2']),
+  ui('ui:back', 'ui-back', ['uiBack2', 'uiBack4']),
+  ui('ui:confirm', 'ui-confirm', ['uiConfirm3', 'uiConfirm2']),
+  ui('ui:error', 'ui-error', ['uiError4', 'uiError3']),
+  ui('ui:toggle', 'ui-toggle', ['uiToggle1', 'uiToggle2']),
+  ui('ui:tick', 'ui-tick', ['uiTick1']),
+];

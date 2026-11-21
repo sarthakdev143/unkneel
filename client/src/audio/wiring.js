@@ -3,7 +3,7 @@
 // record they need is resolved once, here, at creation.
 
 import { EV } from '../../../shared/events.js';
-import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, PHASE, RELOAD } from '../../../shared/constants.js';
+import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, MULTIKILL_WINDOW, RELOAD } from '../../../shared/constants.js';
 import { MELEE, WEAPON_LIST, meleeParams } from '../../../shared/weapons.js';
 import { heldGunDef } from '../../../shared/playerState.js';
 import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/materials.js';
@@ -15,6 +15,21 @@ import {
 import { GROUP } from './player.js';
 
 const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
+/**
+ * The kill's tone (`hit:confirm`) rises a step for each kill of a multi-kill: kills 1..5 within
+ * MULTIKILL_WINDOW of the last one (the medals' rule), in semitones. A death or the window
+ * running out starts it again.
+ */
+export const KILL_STEPS = Object.freeze([0, 2, 4, 7, 9]);
+/** Seconds after the kill's body that its tone is heard (after the headshot's ring on a headshot kill). */
+export const CONFIRM_DELAY = 0.025;
+export const HEAD_KILL_DELAY = 0.03;
+/**
+ * The end-of-match stingers start this soon after MATCH_END: on the graph at once (never through
+ * the cue queue, which drops a cue the frame loop reaches late, as it may while the results screen
+ * builds).
+ */
+export const OUTCOME_STING_DELAY = 0.06;
 const MAX_IMPACTS_PER_SHOT = 3;
 const EYE_TO_FEET = 1.55;
 const STAB_STRIKE = meleeParams(MELEE_KIND.STAB).strikeDelay;
@@ -98,7 +113,7 @@ export function createWiring(deps) {
     holster: rec('holster'), adsIn: rec('ads:in'), adsOut: rec('ads:out'), swing: rec('knife:swing'), knifeFlesh: rec('knife:flesh'),
     knifeDraw: rec('knife:draw'), stab: rec('knife:stab'), knifeMiss: rec('knife:miss'),
     pin: rec('pin_pull'), throw: rec('throw'), jump: rec('jump'), vault: rec('vault'), slide: rec('slide'),
-    marker: rec('hit:marker'), head: rec('hit:head'), kill: rec('hit:kill'), taken: rec('hit:taken'), bodyFall: rec('body_fall'),
+    marker: rec('hit:marker'), head: rec('hit:head'), kill: rec('hit:kill'), confirm: rec('hit:confirm'), taken: rec('hit:taken'), bodyFall: rec('body_fall'),
     respawn: rec('respawn'), frag: rec('explosion:frag'), fragFar: rec('explosion:frag_far'), flash: rec('explosion:flash'),
     smoke: rec('explosion:smoke'), pump: rec('cycle:pump'), shellInsert: rec('shell_insert'), landThud: rec('land_thud'),
   };
@@ -106,6 +121,8 @@ export function createWiring(deps) {
 
   let lastShellAt = 0;
   let lastKillAt = -10;
+  let chain = 0; // kills of the current multi-kill (KILL_STEPS)
+  let startHeard = false; // the match-start stinger has played for the match the player is in
   let swingAt = -10; // when the local player's last swing started (deps.now())
   // The local strike's guess of what the blade met (LOCAL_MELEE 'strike'), waiting for its answer:
   // HIT_KIND.*, or NO_GUESS once answered or when a new swing begins. Scalars: nothing is allocated.
@@ -412,11 +429,21 @@ export function createWiring(deps) {
   });
 
   // ------------------------------------------------------------ combat ----
+  /**
+   * A kill by the local player: the body going down, then its tone, a step higher for each kill
+   * of a multi-kill. Never the body hit's sound.
+   */
+  function confirmKill(at) {
+    const t = deps.now();
+    chain = t - lastKillAt <= MULTIKILL_WINDOW && chain > 0 ? Math.min(KILL_STEPS.length, chain + 1) : 1;
+    lastKillAt = t;
+    player.flat(sounds.kill, 1, 1, at);
+    player.flat(sounds.confirm, 1, Math.pow(2, KILL_STEPS[chain - 1] / 12), at + CONFIRM_DELAY);
+  }
   on(EV.HIT_DEALT, (ev) => {
     if (ev.fatal) {
-      lastKillAt = deps.now();
-      if (ev.headshot) player.flat(sounds.head, 0.8);
-      player.flat(sounds.kill, 1, 1, ev.headshot ? 0.03 : 0);
+      if (ev.headshot) player.flat(sounds.head);
+      confirmKill(ev.headshot ? HEAD_KILL_DELAY : 0);
     } else {
       player.flat(ev.headshot ? sounds.head : sounds.marker);
     }
@@ -424,10 +451,7 @@ export function createWiring(deps) {
   on(EV.LOCAL_DAMAGED, (ev) => player.flat(sounds.taken, Math.min(1.2, 0.55 + (ev.damage || 0) / 90)));
   on(EV.KILL, (ev) => {
     // kills that produced no hit event for us (the tick it lands on, a cooked frag)
-    if (ev.killerRelation === 'self' && ev.victimRelation !== 'self' && deps.now() - lastKillAt > 0.3) {
-      lastKillAt = deps.now();
-      player.flat(sounds.kill);
-    }
+    if (ev.killerRelation === 'self' && ev.victimRelation !== 'self' && deps.now() - lastKillAt > 0.3) confirmKill(0);
   });
   on(EV.PLAYER_DIED, (ev) => {
     if (!ev.local) player.at(sounds.bodyFall, ev.x, ev.y + 0.3, ev.z);
@@ -437,6 +461,7 @@ export function createWiring(deps) {
     if (!ev.local) player.at(sounds.respawn, ev.x, ev.y + 1, ev.z, 0.6);
   });
   on(EV.LOCAL_DIED, () => {
+    chain = 0;
     player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05);
     player.cancelGroup(GROUP.SLIDE, 0.1);
     player.cancelGroup(GROUP.MELEE_LOCAL, 0.05);
@@ -472,15 +497,26 @@ export function createWiring(deps) {
     else if (ev.code === ANNOUNCE.ONE_MINUTE || ev.code === ANNOUNCE.TIED) player.flat(sting('announce'));
   });
   on(EV.COUNTDOWN, (ev) => player.flat(sting(ev.final ? 'countdown_final' : 'countdown')));
-  on(EV.PHASE_CHANGED, (ev) => {
-    if (ev.phase === PHASE.LIVE && ev.prev === PHASE.PREROUND) player.flat(sting('match_start'));
+  // The match begins for the player when the app goes live: the preround running out in front of
+  // them, or a match that was already live when its load finished (Quick Play into a running match,
+  // a load that outlasted the preround: game events are silent while loading). Once per match.
+  on(EV.APP_STATE, (ev) => {
+    if (ev.state === 'live') {
+      if (!startHeard) {
+        startHeard = true;
+        player.flat(sting('match_start'));
+      }
+    } else if (ev.state !== 'preround') {
+      startHeard = false;
+      chain = 0;
+    }
   });
   on(EV.MATCH_END, (ev) => {
     player.clear();
     const name = ev.outcome === 'victory' ? 'victory' : ev.outcome === 'defeat' ? 'defeat' : 'draw';
     // a drop-in victory / defeat track takes over from the sting (scene.js plays it)
     if (deps.music && deps.music.has(name)) return;
-    player.flat(sting(name), 1, 1, 0.25);
+    player.flat(sting(name), 1, 1, OUTCOME_STING_DELAY);
   });
   on(EV.UI_SOUND, (ev) => deps.playUi(ev.id));
 

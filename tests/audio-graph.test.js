@@ -9,7 +9,7 @@ import { EV, createEventBus } from '../shared/events.js';
 import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 import { createGraph } from '../client/src/audio/graph.js';
 import { createAudio } from '../client/src/audio/index.js';
-import { ONE_SHOT_VOICES, HRTF_VOICES, MASK_RATIO, HEARD_FLOOR, heardSeconds } from '../client/src/audio/mix.js';
+import { CATEGORY, ONE_SHOT_VOICES, HRTF_VOICES, MASK_RATIO, HEARD_FLOOR, heardSeconds } from '../client/src/audio/mix.js';
 
 function rig() {
   const ac = new FakeAudioContext();
@@ -112,6 +112,25 @@ test('graph: a stolen voice fades on its untouched strip; the newcomer takes the
   assert.equal(victim.disconnects, 1);
   // a sound that is less important than everything playing is dropped, not stolen for
   assert.equal(graph.start(buffer(0.1), 'impacts', 0.5, 0.001, 1, 22000, 0, 1, true, 0, 0, -5, 0), -1);
+});
+
+test('graph: footsteps, enemy shots, hit markers, reloads and grenades are never dropped while casings or impacts sound', () => {
+  const { ac, graph, buffer } = rig();
+  const C = CATEGORY;
+  // every strip busy: loud casings and impacts, and quiet footsteps far away
+  for (let i = 0; i < ONE_SHOT_VOICES; i++) {
+    const kind = i % 3;
+    const prio = kind === 0 ? C.shell.prio : kind === 1 ? C.impact.prio : C.step.prio;
+    assert.ok(graph.start(buffer(5), 'foley', 0, kind === 2 ? 0.02 : 0.5, 1, 22000, 0, prio, true, 0, 0, -5, 0) >= 0);
+  }
+  ac.currentTime = 0.01;
+  const wanted = [['a footstep', C.step, true], ['an enemy shot', C.shot, true], ['a hit marker', C.feedback, false], ['a reload', C.mech, true], ['a grenade', C.bounce, true], ['another footstep', C.step, true]];
+  for (const [name, cat, spatial] of wanted) {
+    const before = graph.voices.map((v) => v.prio);
+    const idx = graph.start(buffer(0.3), cat.bus, ac.currentTime, 0.01, 1, 22000, 0, cat.prio, spatial, 1, 0, -2, 0);
+    assert.ok(idx >= 0, `${name} gets a strip`);
+    assert.ok(before[idx] === C.shell.prio || before[idx] === C.impact.prio, `${name} took a casing's or an impact's strip (priority ${before[idx]})`);
+  }
 });
 
 test('graph: a strip is freed when its sound can no longer be heard', () => {
