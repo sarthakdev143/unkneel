@@ -192,6 +192,16 @@ export function createSettingsPanel(ctx, shell) {
   let pickerKey = '';
   picker.addEventListener('input', () => pickerKey && set(pickerKey, picker.value));
 
+  /** Every slider's "end the drag": a drag never outlives the press, the level, the page or a hidden tab. */
+  const dragEnds = new Set();
+  const endDrags = () => {
+    for (const end of dragEnds) end();
+  };
+  const onHidden = () => {
+    if (document.hidden) endDrags();
+  };
+  document.addEventListener?.('visibilitychange', onHidden);
+
   /** A row: its label, its control and (for a value with a default) the reset mark, always in place. */
   function rowShell(def, key, ctl, opts = {}) {
     const label = h('span.sh-gentle__label', { text: def.label });
@@ -368,6 +378,11 @@ export function createSettingsPanel(ctx, shell) {
     });
     track.addEventListener('pointermove', (e) => {
       if (!dragging) return;
+      // No button held: the press ended where this line never heard it. The drag ends, setting nothing.
+      if (e.buttons === 0) {
+        end();
+        return;
+      }
       pendingX = e.clientX;
       if (!frame) frame = nextFrame(flush);
     });
@@ -380,8 +395,18 @@ export function createSettingsPanel(ctx, shell) {
       dragging = false;
       rect = null;
     };
+    /** Ends a drag without applying a pending move (Esc, the page closing or hidden, the capture lost). */
+    const end = () => {
+      if (frame) dropFrame(frame);
+      frame = 0;
+      pendingX = NaN;
+      dragging = false;
+      rect = null;
+    };
     track.addEventListener('pointerup', stop);
-    track.addEventListener('pointercancel', stop);
+    track.addEventListener('pointercancel', end);
+    track.addEventListener('lostpointercapture', end);
+    dragEnds.add(end);
     return view;
   }
 
@@ -825,6 +850,7 @@ export function createSettingsPanel(ctx, shell) {
   }
 
   function showMenu(focus) {
+    endDrags();
     closeField(false, false);
     keyList?.hide();
     level = 'menu';
@@ -841,6 +867,7 @@ export function createSettingsPanel(ctx, shell) {
   function openCategory(id) {
     const cat = SETTINGS_CATEGORIES.find((c) => c.id === id);
     if (!cat) return;
+    endDrags();
     level = id;
     lastCat = id;
     disarm();
@@ -1001,6 +1028,7 @@ export function createSettingsPanel(ctx, shell) {
       prebuild();
     },
     hide() {
+      endDrags();
       cancelPrebuild();
       page.ground.hide();
       disarm();
@@ -1025,6 +1053,8 @@ export function createSettingsPanel(ctx, shell) {
     /** Dev and previews: open a category. */
     openCategory,
     dispose() {
+      endDrags();
+      document.removeEventListener?.('visibilitychange', onHidden);
       cancelPrebuild();
       off();
       win.dispose();

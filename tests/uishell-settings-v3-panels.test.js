@@ -227,8 +227,17 @@ globalThis.document = {
   },
   createElementNS: (ns, tag) => new FakeElement(tag),
   createTextNode: (t) => new FakeText(t),
-  addEventListener() {},
-  removeEventListener() {},
+  __listeners: new Map(),
+  addEventListener(type, fn) {
+    if (!this.__listeners.has(type)) this.__listeners.set(type, new Set());
+    this.__listeners.get(type).add(fn);
+  },
+  removeEventListener(type, fn) {
+    this.__listeners.get(type)?.delete(fn);
+  },
+  __fire(type) {
+    for (const fn of [...(this.__listeners.get(type) || [])]) fn({ type });
+  },
 };
 globalThis.Image = class {
   set src(v) {
@@ -941,4 +950,87 @@ test('settings (v4): CONTROLS is a category of Settings (Home has one door, the 
   }
   panel.hide();
   panel.dispose();
+});
+
+// A drag ends however the press ends: Esc, the page closing, the page hidden, a lost capture, a move with no button.
+async function midDrag(key, cat, values = {}) {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const made = makeCtx({ state: 'menu', values });
+  const panel = createSettingsPanel(made.ctx, shell);
+  panel.show();
+  panel.openCategory(cat);
+  const track = () => panel.el.querySelector(`[data-key="${key}"]`).querySelector('.sh-gentle__sl');
+  const t = track();
+  t.getBoundingClientRect = () => ({ left: 100, top: 0, right: 300, bottom: 28, width: 200, height: 28 });
+  t.setPointerCapture = () => {};
+  t.dispatchEvent(evt('pointerdown', { clientX: 200, pointerId: 1, buttons: 1 }));
+  return { panel, track: t, ...made };
+}
+// A move over the line with the button still down (the worst case: only the end of the drag protects it).
+const hover = async (t, x) => {
+  t.dispatchEvent(evt('pointermove', { clientX: x, buttons: 1 }));
+  await sleep(30);
+};
+
+test('settings: Esc in the middle of a drag ends it: a later hover over the line changes nothing (every slider)', opts, async () => {
+  for (const [key, cat] of [['sensitivity', 'mouse'], ['volMaster', 'sound'], ['fov', 'graphics'], ['crosshairSize', 'crosshair']]) {
+    const { panel, track, values } = await midDrag(key, cat);
+    const held = values[key];
+    assert.equal(panel.onEscape(), true, `${key}: Esc steps back while the button is still down`);
+    await hover(track, 290);
+    assert.equal(values[key], held, `${key}: a move after Esc moves nothing`);
+    panel.openCategory(cat);
+    await hover(track, 290);
+    assert.equal(values[key], held, `${key}: hovering the line after Esc moves nothing`);
+    panel.hide();
+    panel.dispose();
+  }
+});
+
+test('settings: closing the page in the middle of a drag ends it; so do the page going hidden, a lost capture and a move with no button', opts, async () => {
+  {
+    const { panel, track, values } = await midDrag('sensitivity', 'mouse');
+    const held = values.sensitivity;
+    panel.hide();
+    await hover(track, 290);
+    assert.equal(values.sensitivity, held, 'closed mid-drag: a move after it moves nothing');
+    panel.show();
+    panel.openCategory('mouse');
+    await hover(track, 290);
+    assert.equal(values.sensitivity, held, 'closed mid-drag: a later hover moves nothing');
+    panel.hide();
+    panel.dispose();
+  }
+  {
+    const { panel, track, values } = await midDrag('volMaster', 'sound');
+    const held = values.volMaster;
+    globalThis.document.hidden = true;
+    globalThis.document.__fire?.('visibilitychange');
+    globalThis.document.hidden = false;
+    await hover(track, 290);
+    assert.equal(values.volMaster, held, 'the page hidden mid-drag ends it');
+    panel.hide();
+    panel.dispose();
+  }
+  {
+    const { panel, track, values } = await midDrag('fov', 'graphics');
+    const held = values.fov;
+    track.dispatchEvent(evt('lostpointercapture', { pointerId: 1 }));
+    await hover(track, 290);
+    assert.equal(values.fov, held, 'a lost capture ends it');
+    panel.hide();
+    panel.dispose();
+  }
+  {
+    const { panel, track, values } = await midDrag('sensitivity', 'mouse');
+    const held = values.sensitivity;
+    track.dispatchEvent(evt('pointermove', { clientX: 290, buttons: 0 }));
+    await sleep(30);
+    assert.equal(values.sensitivity, held, 'a move with no button held ends it and sets nothing');
+    track.dispatchEvent(evt('pointermove', { clientX: 280, buttons: 1 }));
+    await sleep(30);
+    assert.equal(values.sensitivity, held, 'and it stays ended');
+    panel.hide();
+    panel.dispose();
+  }
 });
