@@ -473,14 +473,33 @@ test('after a failed upload the files are not tried again until the wait is over
   assert.equal(fd.state.deployed, 'v1');
 });
 
-test('the one-shot deploy takes an explicit branch and tunnel, never a default', () => {
-  assert.deepEqual(parseArgs(['--deploy-pages', '--branch', 'cdn-preview', '--origin', ORIGIN]), { deployPages: true, branch: 'cdn-preview', origin: ORIGIN, dist: null });
+test('the one-shot deploy takes an explicit branch, tunnel and build, never a default', () => {
   assert.deepEqual(parseArgs(['--deploy-pages', '--branch', 'main', '--origin', ORIGIN, '--dist', 'D:/x/dist']), { deployPages: true, branch: 'main', origin: ORIGIN, dist: 'D:/x/dist' });
   assert.deepEqual(parseArgs([]), { deployPages: false, branch: null, origin: null, dist: null });
-  assert.throws(() => parseArgs(['--deploy-pages', '--origin', ORIGIN]), /--branch/);
-  assert.throws(() => parseArgs(['--deploy-pages', '--branch', 'x']), /--origin/);
-  assert.throws(() => parseArgs(['--deploy-pages', '--branch', 'x', '--origin', 'https://evil.example.com']), /quick tunnel/);
+  assert.throws(() => parseArgs(['--deploy-pages', '--origin', ORIGIN, '--dist', 'D:/x/dist']), /--branch/);
+  assert.throws(() => parseArgs(['--deploy-pages', '--branch', 'x', '--dist', 'D:/x/dist']), /--origin/);
+  // Never this checkout's own dist/ by default: on main that would put a build the live server
+  // does not serve on production.
+  assert.throws(() => parseArgs(['--deploy-pages', '--branch', 'cdn-preview', '--origin', ORIGIN]), /--dist/);
+  assert.throws(() => parseArgs(['--deploy-pages', '--branch', 'x', '--origin', 'https://evil.example.com', '--dist', 'D:/x/dist']), /quick tunnel/);
   assert.throws(() => parseArgs(['--what']), /unknown/);
+});
+
+test('an API error names the endpoint but never the account', async () => {
+  const account = 'c0ffee00c0ffee00c0ffee00c0ffee00';
+  const refuse = async () => new Response(JSON.stringify({ success: false, errors: [{ code: 10000, message: 'Authentication error' }] }), { status: 403 });
+  const err = await deployPages({ token: 'SECRET', account }, 'unkneel', ORIGIN, { fetchImpl: refuse, log: { log() {}, error() {} } }).catch((e) => e);
+  assert.ok(err instanceof Error);
+  assert.match(err.message, /\/accounts\/…\/pages\/projects\/unkneel\/deployments: 10000: Authentication error/);
+  assert.ok(!err.message.includes(account) && !err.message.includes('SECRET'), err.message);
+  const lines = [];
+  const dir = tinyDist();
+  try {
+    await deployPages({ token: 'SECRET', account }, 'unkneel', ORIGIN, { distDir: dir, fetchImpl: refuse, log: { log() {}, error: (m) => lines.push(m) }, upload: { backoffMs: 1 } }).catch(() => {});
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.ok(lines.length > 0 && lines.every((l) => !l.includes(account)), lines.join('\n'));
 });
 
 test('the watchdog restarts a tunnel only after several failed checks in a row', () => {

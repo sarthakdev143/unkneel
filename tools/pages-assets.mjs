@@ -132,9 +132,14 @@ export function planBuckets(files, maxBytes = BUCKET_BYTES) {
   return buckets;
 }
 
+/** An API path fit for a log line: no query, and the account (a credential) left out. @param {string} path */
+export function apiPathForLog(path) {
+  return path.split('?')[0].replace(/^\/accounts\/[^/]+/, '/accounts/…');
+}
+
 /**
  * One call to the Cloudflare API with a bearer token; the result, or an error naming the endpoint
- * and Cloudflare's codes (never the token).
+ * and Cloudflare's codes (never the token or the account).
  */
 async function call(fetchImpl, bearer, path, { method = 'GET', json, timeoutMs = API_TIMEOUT_MS } = {}) {
   const res = await fetchImpl(`${API}${path}`, {
@@ -146,7 +151,7 @@ async function call(fetchImpl, bearer, path, { method = 'GET', json, timeoutMs =
   const body = await res.json().catch(() => ({}));
   if (!res.ok || body.success === false) {
     const why = (body.errors || []).map((e) => `${e.code}: ${e.message}`).join('; ') || `HTTP ${res.status}`;
-    throw new Error(`Cloudflare API ${path.split('?')[0]}: ${why}`);
+    throw new Error(`Cloudflare API ${apiPathForLog(path)}: ${why}`);
   }
   return body.result;
 }

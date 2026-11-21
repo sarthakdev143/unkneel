@@ -1757,8 +1757,10 @@ the files (from the last manifest when the build has not changed: one request, n
 upload). If an upload or a deployment with files fails, the plain forwarder goes out instead. All
 deployments go through one queue (`createFrontDoor`) and name the newest tunnel when they are made;
 `PAGES_BRANCH` (default `main`) sends the whole loop to a preview branch. `node tools/public-link.mjs
---deploy-pages --branch <name> --origin https://<x>.trycloudflare.com [--dist <dir>]` makes one
-deployment: a preview at `https://<name>.<project>.pages.dev`, or production with `--branch main`.
+--deploy-pages --branch <name> --origin https://<x>.trycloudflare.com --dist <dir>` makes one
+deployment (all three required: `--dist` is the build the server at `--origin` serves): a preview at
+`https://<name>.<project>.pages.dev`, or production with `--branch main`. API errors name the
+endpoint with the account left out (`/accounts/…/…`).
 
 ### 4.1 Framing and versioning
 

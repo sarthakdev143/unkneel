@@ -21,7 +21,7 @@
 //
 //   node tools/public-link.mjs            (PORT, WORKER_NAME, PAGES_PROJECT, PAGES_BRANCH, CLOUDFLARED from the environment;
 //                                         PAGES_BRANCH other than main: a preview, to try this whole loop on another tunnel)
-//   node tools/public-link.mjs --deploy-pages --branch <name> --origin https://<x>.trycloudflare.com [--dist <dir>]
+//   node tools/public-link.mjs --deploy-pages --branch <name> --origin https://<x>.trycloudflare.com --dist <dir>
 //       one deployment of the Pages project and exit: a preview at https://<name>.<project>.pages.dev,
 //       or (--branch main, deliberately) production
 //
@@ -36,7 +36,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyPriority } from '../server/priority.js';
 import { MIME_TYPES } from '../server/static.js';
-import { EDGE_CACHE, edgeRoute, distVersion, collectAssets, uploadAssets } from './pages-assets.mjs';
+import { EDGE_CACHE, edgeRoute, distVersion, collectAssets, uploadAssets, apiPathForLog } from './pages-assets.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const API = 'https://api.cloudflare.com/client/v4';
@@ -172,7 +172,7 @@ async function api(creds, path, init = {}, fetchImpl = fetch) {
   const body = await res.json().catch(() => ({}));
   if (!res.ok || body.success === false) {
     const why = (body.errors || []).map((e) => `${e.code}: ${e.message}`).join('; ') || `HTTP ${res.status}`;
-    throw new Error(`Cloudflare API ${path.split('?')[0]}: ${why}`);
+    throw new Error(`Cloudflare API ${apiPathForLog(path)}: ${why}`);
   }
   return body.result;
 }
@@ -369,7 +369,8 @@ export function createFrontDoor({ deployFront, deployWorker, version, healthy, n
 
 /**
  * Command-line options. --deploy-pages makes one deployment and exits; it needs an explicit
- * --branch (main is production) and --origin (the tunnel), never a default.
+ * --branch (main is production), --origin (the tunnel) and --dist (the build that server serves),
+ * never a default.
  * @param {string[]} argv
  */
 export function parseArgs(argv) {
@@ -386,6 +387,8 @@ export function parseArgs(argv) {
   if (out.deployPages) {
     if (!out.branch) throw new Error('--deploy-pages needs --branch <name> (main is production)');
     if (!out.origin) throw new Error('--deploy-pages needs --origin https://<x>.trycloudflare.com');
+    // Never this checkout's own dist/ by default: on main, a build the live server does not serve.
+    if (!out.dist) throw new Error('--deploy-pages needs --dist <the build the server at --origin serves>');
     workerSource(out.origin);
   }
   return out;
