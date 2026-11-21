@@ -108,6 +108,41 @@ test('hands stay on the weapon through every shot', { skip }, () => {
   }
 });
 
+test('ADS path: the sight comes onto the eye line first, then back to the eye (the scope opens on a centred eyepiece)', { skip }, () => {
+  const sight = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  for (const id of ['kr7', 'longbow', 'warden', 'p9']) {
+    const { driver, vm, rig } = stage(id, 'ads');
+    // Where the sight anchor is in camera space (mm off the eye line, z), and how far its own axis is from the view's (degrees).
+    const read = () => {
+      const model = rig.children.find((c) => c.name === `viewmodel-weapon:${id}`);
+      const node = model.userData.anchors.sight;
+      sight.copy(node.position).applyQuaternion(model.quaternion).add(model.position);
+      q.copy(model.quaternion).multiply(node.quaternion);
+      axis.set(0, 0, -1).applyQuaternion(q);
+      return { mm: Math.hypot(sight.x, sight.y) * 1000, z: sight.z, tilt: (axis.angleTo(new THREE.Vector3(0, 0, -1)) * 180) / Math.PI };
+    };
+    let early = null;
+    let end = null;
+    driver.stepTo(1.2, (dt, fr) => {
+      vm.update(dt, fr);
+      const ads = driver.view.adsProgress;
+      if (!early && ads >= 0.64) early = { ads, ...read() };
+      if (ads >= 1) end = read();
+    });
+    assert.ok(early && end, `${id}: the script aims`);
+    const at = `${id} at ads ${early.ads.toFixed(2)}`;
+    // On the eye line already (breathing and the shouldering overshoot are all that is left)...
+    assert.ok(early.mm < 5, `${at}: the sight is ${early.mm.toFixed(1)} mm off the eye line`);
+    assert.ok(early.tilt < 2.5, `${at}: and its axis ${early.tilt.toFixed(2)} deg off the view's`);
+    // ...while still on its way back to the eye.
+    assert.ok(early.z < end.z - 0.008, `${at}: and still ${((end.z - early.z) * 1000).toFixed(1)} mm short of the eye`);
+    assert.ok(end.mm < 2 && end.tilt < 0.6, `${id}: aimed, the sight is on the eye line (${end.mm.toFixed(2)} mm, ${end.tilt.toFixed(2)} deg)`);
+    vm.dispose();
+  }
+});
+
 test('the knife is rigid in the fist and takes turns with the weapon', { skip }, () => {
   const { driver, vm, rig } = stage('kr7', 'melee');
   const first = new THREE.Vector3();

@@ -508,7 +508,13 @@ test('scope lens: an armed lens is drawn once, then forgotten', () => {
   const lens = createLensArm();
   assert.equal(lens.take(), null, 'nothing armed');
   lens.arm(0.7, 9);
-  assert.deepEqual(lens.take(), { amount: 0.7, fov: 9 });
+  assert.deepEqual(lens.take(), { amount: 0.7, fov: 9, aperture: 1, housing: 0 }, 'a whole lens, no housing, unless told');
+  lens.arm(0.7, 9, 0.3, 1);
+  assert.deepEqual(lens.take(), { amount: 0.7, fov: 9, aperture: 0.3, housing: 1 }, 'the eyepiece opening: a pupil in a closed housing');
+  lens.arm(0.7, 9, NaN, -2);
+  assert.deepEqual(lens.take(), { amount: 0.7, fov: 9, aperture: 1, housing: 0 }, 'nonsense falls back to the plain lens');
+  lens.arm(0.7, 9, 3, 4);
+  assert.deepEqual(lens.take(), { amount: 0.7, fov: 9, aperture: 1, housing: 1 }, 'both held to 0..1');
   assert.equal(lens.take(), null, 'taken once');
   for (const [amount, fov] of [[0, 9], [NaN, 9], [-1, 9], [1, NaN]]) {
     lens.arm(amount, fov);
@@ -516,16 +522,16 @@ test('scope lens: an armed lens is drawn once, then forgotten', () => {
   }
   lens.arm(0.5, 9);
   lens.arm(1, 7);
-  assert.deepEqual(lens.take(), { amount: 1, fov: 7 }, 'the last arm of the frame wins');
+  assert.deepEqual(lens.take(), { amount: 1, fov: 7, aperture: 1, housing: 0 }, 'the last arm of the frame wins');
   lens.arm(1, 7);
   lens.arm(0, 7);
   assert.equal(lens.take(), null, 'and a later "no lens" wins too');
   // engine.update looks at the coming lens (the shadow clock) without taking it.
   assert.equal(lens.peek(), null);
   lens.arm(1, 7);
-  assert.deepEqual(lens.peek(), { amount: 1, fov: 7 });
-  assert.deepEqual(lens.peek(), { amount: 1, fov: 7 }, 'a look takes nothing');
-  assert.deepEqual(lens.take(), { amount: 1, fov: 7 });
+  assert.deepEqual(lens.peek(), { amount: 1, fov: 7, aperture: 1, housing: 0 });
+  assert.deepEqual(lens.peek(), { amount: 1, fov: 7, aperture: 1, housing: 0 }, 'a look takes nothing');
+  assert.deepEqual(lens.take(), { amount: 1, fov: 7, aperture: 1, housing: 0 });
   assert.equal(lens.peek(), null, 'gone once taken');
 });
 
@@ -651,6 +657,28 @@ test('scope lens pass: the world alone, from the main camera\'s pose, into a tar
   assert.equal(hole.material.colorWrite, false);
   assert.ok(hole.uniforms.uCentre.equals(new THREE.Vector2(853.5, 410.5)) && hole.uniforms.uRadius === 299 * 1.25 - 1);
   assert.ok(hole.uniforms.uQuad.equals(new THREE.Vector4(0, 0, (2 * (299 * 1.25 + 2)) / 1707, (2 * (299 * 1.25 + 2)) / 821)));
+
+  // The eyepiece opening (shared/scope.js): the picture's circle shrinks to the aperture while the picture
+  // itself keeps its size (the zoom is the lens's, the pupil only shows less of it), and the housing is black
+  // over the rest of the screen, so the composite covers it all.
+  lensPass.composite(sceneTarget, { ...lens, amount: 1, aperture: 0.3, housing: 1 }, view);
+  const pupil = renderer.log[renderer.log.length - 1];
+  assert.deepEqual([pupil.uniforms.uRadius, pupil.uniforms.uSpan, pupil.uniforms.uHousing], [299 * 0.3, 598, 1], 'a third of the circle, the same picture, a black housing');
+  assert.ok(pupil.uniforms.uQuad.equals(new THREE.Vector4(0, 0, 1, 1)), 'the housing reaches the whole screen');
+  lensPass.composite(sceneTarget, { ...lens, amount: 1, aperture: 0.65, housing: 0 }, view);
+  const open = renderer.log[renderer.log.length - 1];
+  assert.deepEqual([open.uniforms.uRadius, open.uniforms.uHousing], [299 * 0.65, 0]);
+  assert.ok(open.uniforms.uQuad.equals(new THREE.Vector4(0, 0, (2 * (299 * 0.65 + 2)) / 1366, (2 * (299 * 0.65 + 2)) / 657)), 'without a housing, only the square of the open circle');
+  lensPass.composite(sceneTarget, { ...lens, amount: 0.6 }, view);
+  assert.equal(renderer.log[renderer.log.length - 1].uniforms.uHousing, 0, 'a lens without a housing draws none');
+  // The hole: the open circle; with the housing closed, the whole screen (the world behind black is never shaded).
+  lensPass.hole(sceneTarget, { ...lens, aperture: 0.5, housing: 0.4 }, view);
+  const small = renderer.log[renderer.log.length - 1];
+  assert.equal(small.uniforms.uRadius, 299 * 0.5 - 1);
+  lensPass.hole(sceneTarget, { ...lens, aperture: 0.3, housing: 1 }, view);
+  const shut = renderer.log[renderer.log.length - 1];
+  assert.ok(shut.uniforms.uQuad.equals(new THREE.Vector4(0, 0, 1, 1)), 'the whole screen');
+  assert.ok(shut.uniforms.uRadius >= Math.hypot(1366, 657) / 2, 'and nothing of it discarded');
 
   // The target follows the pixel ratio and the GPU limit, and is reallocated only when its size changes.
   let freed = 0;

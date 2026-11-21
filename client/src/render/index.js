@@ -126,7 +126,7 @@ export function createEngine() {
   const worldGate = createWorldGate();
   /** This frame's verdict of the gate (taken in update, read by render). */
   let drawWorld = true;
-  const lens = { amount: 0, fov: 0, radius: 0 };
+  const lens = { amount: 0, fov: 0, radius: 0, aperture: 1, housing: 0 };
   const lensView = { heightCss: 1, pixelRatio: 1, bufferWidth: 1, bufferHeight: 1, scale: 1, depthFirst: false };
   const look = createLook();
   let lighting = DEFAULT_LIGHTING;
@@ -418,12 +418,14 @@ export function createEngine() {
     },
     /**
      * Arm the scope lens for the next render() only (the camera rig calls it every frame it is up):
-     * `amount` 0..1 fades it in, `fovDeg` is the vertical FOV it shows (LocalView.scopeFov). An
+     * `amount` 0..1 fades it in, `fovDeg` is the vertical FOV it shows (LocalView.scopeFov),
+     * `aperture` 0..1 the share of the lens radius the picture fills (default 1) and `housing` 0..1
+     * the black over the rest of the screen (default 0): the eyepiece opening of shared/scope.js. An
      * amount that is not a positive number, or a FOV that is not finite and within 0..180, means
      * no lens. Never throws, before init included.
      */
-    setScopeLens(amount, fovDeg) {
-      lensArm.arm(amount, fovDeg);
+    setScopeLens(amount, fovDeg, aperture = 1, housing = 0) {
+      lensArm.arm(amount, fovDeg, aperture, housing);
     },
     screenFx: fx.api,
     setQuality,
@@ -512,6 +514,8 @@ export function createEngine() {
       if (armed) {
         lens.amount = armed.amount;
         lens.fov = armed.fov;
+        lens.aperture = armed.aperture;
+        lens.housing = armed.housing;
         lens.radius = lensRadius(height);
         lensView.heightCss = height;
         lensView.pixelRatio = pixelRatio;
@@ -527,7 +531,8 @@ export function createEngine() {
       renderer.setRenderTarget(post.sceneTarget);
       renderer.clear(true, true, false);
       // A fully raised lens hides the hip world under it: close that disc at depth 0 so none of
-      // it is shaded. While the lens fades in, the world must still show through.
+      // it is shaded (the whole screen while the housing is closed round it). While the lens fades
+      // in, the world must still show through.
       let maskCalls = 0;
       let maskTriangles = 0;
       if (scoped && lens.amount >= 1) {

@@ -3,9 +3,11 @@
 // translucent veil outside the lens, a housing ring on its edge, the reticle, an inner vignette
 // and the zoom readout. The reticle, veil and ring never move (rounds leave along the view axis);
 // only the vignette follows the weapon's cosmetic sway, so the eye-box shadow drifts like a real
-// one. Body opacity = getScopeOverlay(); a blink at mid scope-in hides the rifle -> lens swap.
+// one. Body opacity = scopeReticleAlpha(getScopeOverlay()): the lens picture opens as a pupil inside the
+// engine's black housing (shared/scope.js) and the reticle and surround come in once that housing is shut,
+// so the swap from the rifle to the lens needs no blink.
 
-import { SCOPE_LENS, SCOPE_SURROUND } from '../../../../shared/scope.js';
+import { SCOPE_LENS, SCOPE_SURROUND, scopeReticleAlpha } from '../../../../shared/scope.js';
 import { EV } from '../../../../shared/events.js';
 import { leanRoll } from '../../../../shared/pose.js';
 import { h, svg, flag, opacityCell, textCell, strCache, translateX, translateY } from './util.js';
@@ -73,14 +75,11 @@ export function createScope(hud) {
   let rollTenths = 0;
   const readout = h('div', 'hud-scope__zoom', body);
   const setZoomText = textCell(readout, '');
-  const blink = h('div', 'hud-scope__blink', el);
 
   const setOn = flag(el, 'is-on');
   const setBody = opacityCell(body, 0);
-  const setBlink = opacityCell(blink, 0);
   const setReadout = opacityCell(readout, 0);
   body.style.opacity = '0';
-  blink.style.opacity = '0';
   readout.style.opacity = '0';
   let lastX = 0;
   let lastY = 0;
@@ -104,9 +103,7 @@ export function createScope(hud) {
     update(S) {
       const amount = S.scope;
       setOn(amount > 0);
-      setBody(amount);
-      // Peaks at 0.9 at overlay 0.5, where the viewmodel hides its rig.
-      setBlink(amount > 0 && amount < 1 ? 0.9 * (1 - Math.abs(2 * amount - 1)) : 0);
+      setBody(scopeReticleAlpha(amount));
       const zoom = amount > 0 ? S.game.getScopeZoom?.() || 0 : 0;
       if (amount > 0 && (prevScope <= 0 || zoom !== prevZoom)) readoutAge = 0;
       prevScope = amount;

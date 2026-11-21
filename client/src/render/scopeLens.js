@@ -23,6 +23,12 @@
 // - the composite leaves depth 0 under the lens, below VIEW_DEPTH_RANGE, so
 //   the GTAO passes skip it and the hip scene's occlusion never prints over it.
 // The hole and the composite cover only the disc's bounding square.
+//
+// Scope-in (shared/scope.js): the picture opens like an eyepiece coming to the eye. Its circle is
+// `aperture` of the lens's radius (the picture keeps its size: a pupil shows less of it, not a smaller
+// copy), and `housing` paints the rest of the screen black (the inside of the tube). With the housing
+// up, the composite covers the screen; with it fully closed, the hole does too, so the world behind
+// the black is never shaded.
 
 import * as THREE from 'three';
 import { SCOPE_LENS } from '../../../shared/scope.js';
@@ -114,14 +120,22 @@ const depthFirstSort = (a, b) => meshKind(a) - meshKind(b) || a.z - b.z || a.id 
  * or a FOV that is not finite. Allocates nothing: `take` returns the same object every time.
  */
 export function createLensArm() {
-  const lens = { amount: 0, fov: 0 };
+  const lens = { amount: 0, fov: 0, aperture: 1, housing: 0 };
   let armed = false;
+  const unit = (v, fallback) => (Number.isFinite(v) ? (v < 0 ? 0 : v > 1 ? 1 : v) : fallback);
   return {
-    arm(amount, fovDeg) {
+    /**
+     * @param {number} amount 0..1 the picture's alpha @param {number} fovDeg its vertical FOV
+     * @param {number} [aperture] 0..1 of the lens radius the picture fills (default 1)
+     * @param {number} [housing] 0..1 black over the screen outside that circle (default 0)
+     */
+    arm(amount, fovDeg, aperture = 1, housing = 0) {
       armed = Number.isFinite(amount) && amount > 0 && Number.isFinite(fovDeg) && fovDeg > 0 && fovDeg < 180;
       if (!armed) return;
       lens.amount = Math.min(1, amount);
       lens.fov = fovDeg;
+      lens.aperture = unit(aperture, 1) || 1;
+      lens.housing = Number.isFinite(housing) && housing > 0 ? Math.min(1, housing) : 0;
     },
     take() {
       if (!armed) return null;
@@ -161,12 +175,18 @@ uniform float uRadius;
 uniform vec2 uOrigin;
 uniform float uSpan;
 uniform float uAmount;
+uniform float uHousing;
 void main() {
   float cover = clamp( uRadius - length( gl_FragCoord.xy - uCentre ) + 0.5, 0.0, 1.0 );
-  if ( cover <= 0.0 ) discard;
+  // Outside the circle: the black of the housing (premultiplied: black at its alpha), else nothing.
+  if ( cover <= 0.0 ) {
+    if ( uHousing <= 0.0 ) discard;
+    gl_FragColor = vec4( 0.0, 0.0, 0.0, uHousing );
+    return;
+  }
   vec4 c = texture2D( tLens, ( gl_FragCoord.xy - uOrigin ) / uSpan + 0.5 );
   float a = cover * uAmount;
-  gl_FragColor = vec4( c.rgb * a, a );
+  gl_FragColor = vec4( c.rgb * a, a + ( 1.0 - cover ) * uHousing );
 }
 `;
 
@@ -214,7 +234,7 @@ export function createScopeLens(renderer, sceneTarget) {
   const edge = maskMaterial(1, 'engine-lens-edge');
   const composite = lensMaterial(
     COMPOSITE_FRAGMENT,
-    { tLens: { value: target.texture }, uCentre: { value: new THREE.Vector2() }, uRadius: { value: 0 }, uOrigin: { value: new THREE.Vector2() }, uSpan: { value: 1 }, uAmount: { value: 0 } },
+    { tLens: { value: target.texture }, uCentre: { value: new THREE.Vector2() }, uRadius: { value: 0 }, uOrigin: { value: new THREE.Vector2() }, uSpan: { value: 1 }, uAmount: { value: 0 }, uHousing: { value: 0 } },
     { premultiplied: true, name: 'engine-lens-composite' },
   );
   // Depth first: the occluders' depth, pushed back a few depth steps so each shaded surface still
@@ -270,13 +290,17 @@ export function createScopeLens(renderer, sceneTarget) {
     renderer.render(quad, fullscreen.camera);
   }
 
-  /** The circle of `lens` in `view`'s buffer pixels, and a quad on its bounding square. */
-  function circle(material, lens, view, inset) {
+  /**
+   * The open circle of `lens` (its aperture of the lens radius) in `view`'s buffer pixels, and a quad on
+   * its bounding square, or on the whole screen when `whole`.
+   */
+  function circle(material, lens, view, inset, whole) {
     const u = material.uniforms;
-    const radius = lens.radius * view.pixelRatio;
+    const radius = lens.radius * (lens.aperture ?? 1) * view.pixelRatio;
     u.uCentre.value.set(view.bufferWidth / 2, view.bufferHeight / 2);
     u.uRadius.value = radius - inset;
-    u.uQuad.value.set(0, 0, (2 * (radius + QUAD_MARGIN)) / view.bufferWidth, (2 * (radius + QUAD_MARGIN)) / view.bufferHeight);
+    if (whole) u.uQuad.value.set(0, 0, 1, 1);
+    else u.uQuad.value.set(0, 0, (2 * (radius + QUAD_MARGIN)) / view.bufferWidth, (2 * (radius + QUAD_MARGIN)) / view.bufferHeight);
   }
 
   return {
@@ -325,19 +349,30 @@ export function createScopeLens(renderer, sceneTarget) {
       return drawn;
     },
 
-    /** Lay the lens over `dest` as a circle at its centre, faded by `lens.amount`. */
+    /**
+     * Lay the lens over `dest` as a circle at its centre, faded by `lens.amount`, its housing (black at
+     * `lens.housing`) over the rest of the screen.
+     */
     composite(dest, lens, view) {
       const u = composite.uniforms;
-      circle(composite, lens, view, 0);
+      const housing = lens.housing > 0 ? lens.housing : 0;
+      circle(composite, lens, view, 0, housing > 0);
+      u.uHousing.value = housing;
       u.uOrigin.value.set(Math.floor(view.bufferWidth / 2), Math.floor(view.bufferHeight / 2));
       u.uSpan.value = lensSpan(lens.radius, view.pixelRatio);
       u.uAmount.value = lens.amount;
       draw(composite, dest);
     },
 
-    /** Close the inside of the lens (less a pixel for its soft edge) at depth 0 in `dest`, before the world is drawn. */
+    /**
+     * Close the inside of the lens (less a pixel for its soft edge) at depth 0 in `dest`, before the world is
+     * drawn; the whole screen while the housing is fully closed over the rest of it.
+     */
     hole(dest, lens, view) {
-      circle(hole, lens, view, 1);
+      if (lens.housing >= 1) {
+        circle(hole, lens, view, 1, true);
+        hole.uniforms.uRadius.value = view.bufferWidth + view.bufferHeight;
+      } else circle(hole, lens, view, 1, false);
       draw(hole, dest);
     },
 

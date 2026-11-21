@@ -436,7 +436,7 @@
     #000 var(--hud-lens)
   );
 }
-/* The housing: a dark ring just outside the lens edge, a faint coating glint just inside. */
+/* The housing: a dark ring just outside the lens edge. */
 .hud-scope__ring {
   position: absolute;
   left: 50%;
@@ -445,7 +445,7 @@
   height: calc(var(--hud-lens) * 2);
   margin: calc(var(--hud-lens) * -1) 0 0 calc(var(--hud-lens) * -1);
   border-radius: 50%;
-  box-shadow: 0 0 0 calc(3 * var(--hud-px0)) rgba(14, 16, 18, 0.92), inset 0 0 0 1px rgba(150, 172, 190, 0.25);
+  box-shadow: 0 0 0 calc(3 * var(--hud-px0)) rgba(14, 16, 18, 0.92);
 }
 /* The zoom readout, by the ring's lower right. */
 .hud-scope__zoom {
@@ -462,12 +462,6 @@
   color: #fff;
   text-shadow: var(--hud-shadow), 0 0 calc(var(--hud-px) * 3) rgba(0, 0, 0, 0.9);
   font-variant-numeric: tabular-nums;
-}
-/* Full-screen black over the swap from the 3D rifle to the lens. */
-.hud-scope__blink {
-  position: absolute;
-  inset: 0;
-  background: #000;
 }
 .hud-scope__reticle {
   position: absolute;

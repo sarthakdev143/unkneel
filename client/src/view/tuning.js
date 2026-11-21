@@ -14,6 +14,17 @@ import { WEAPONS } from '../../../shared/weapons.js';
 
 /** Vertical FOV of the first-person layer at the hip (CONTRACT 9.8). */
 export const HIP_FOV = 55;
+/**
+ * The path onto the sights (COD / Battlefield): the sight comes onto the eye line (the gun's sideways and
+ * vertical place, and its turn) by this share of the ADS progress, then the gun comes back to the eye over the
+ * rest of the move (its depth follows the whole move). The arc (adsArc) plays during the first part.
+ */
+export const ADS_ALIGN = 0.62;
+/** 0..1 share of the sideways / vertical place and the turn of the sight line at ADS progress `u`. */
+export function adsLateral(u) {
+  const t = u <= 0 ? 0 : u >= ADS_ALIGN ? 1 : u / ADS_ALIGN;
+  return t * t * (3 - 2 * t);
+}
 /** How far back (0..1 of its travel) a bolt or slide sits when it has locked open on an empty magazine. */
 export const LOCK_BACK = 0.9;
 

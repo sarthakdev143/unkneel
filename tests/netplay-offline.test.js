@@ -10,7 +10,7 @@ import { EV } from '../shared/events.js';
 import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION, KNIFE_SLOT, RAY, MELEE_KIND, MOVE } from '../shared/constants.js';
 import { getEyePos } from '../shared/pose.js';
 import { EQUIPMENT, WEAPONS, meleeParams } from '../shared/weapons.js';
-import { adsFov, zoomedFov } from '../shared/ballistics.js';
+import { adsFov, zoomedFov, zoomSensitivityScale } from '../shared/ballistics.js';
 import { angleDiff } from '../shared/math.js';
 import { SCOPE_IN_FROM } from '../shared/scope.js';
 import { loadMap } from '../shared/maps/index.js';
@@ -591,8 +591,8 @@ test('offline: the Longbow steps 4/6/8/10× while scoped, keeps the step per wea
   assert.equal(h.errors.length, 0);
 });
 
-test('offline: the Longbow turns at hip speed while the world is still at the hip FOV, in and out; the Warden keeps its blend', { skip: needSim }, async () => {
-  /** Frames of 100-count turns while ADS rises (or falls): [adsProgress, yaw made] pairs. */
+test('offline: on the Longbow the mouse follows the picture drawn: the world pushing in as the rifle rises (and out), then the lens; the Warden keeps its blend', { skip: needSim }, async () => {
+  /** Frames of 100-count turns while ADS rises (or falls): [adsProgress, yaw made, world FOV drawn] (ADS and FOV as the turn found them). */
   const sweep = async (primary, down) => {
     const o = await offline({ dummies: 0 }, { loadout: { primary, secondary: 'p9', tactical: 'flash' } });
     const { game, h, run } = o;
@@ -605,18 +605,28 @@ test('offline: the Longbow turns at hip speed while the world is still at the hi
     const out = [];
     for (let i = 0; i < 40; i++) {
       const before = game.getLocalView().yaw;
+      const ads = game.getLocalView().adsProgress;
+      const fov = game.getLocalView().fov;
       h.input.dx = 100;
       run(1, down ? 0 : BUTTON.ADS);
-      out.push([game.getLocalView().adsProgress, Math.abs(angleDiff(before, game.getLocalView().yaw))]);
+      out.push([ads, Math.abs(angleDiff(before, game.getLocalView().yaw)), fov]);
     }
     assert.equal(h.errors.length, 0);
     return out;
   };
   const hipTurn = 0.0022 * 100;
   for (const down of [false, true]) {
-    const longbow = (await sweep('longbow', down)).filter(([ads]) => ads > 0.05 && ads < SCOPE_IN_FROM - 0.05);
+    const all = await sweep('longbow', down);
+    // The sweep in starts at the hip, the sweep out fully scoped, where the world is back at the hip FOV too.
+    const hip = all[0][2];
+    const longbow = all.filter(([ads]) => ads > 0.05 && ads < SCOPE_IN_FROM - 0.05);
     assert.ok(longbow.length >= 2, `the sweep (${down ? 'out' : 'in'}) sees mid-aim frames`);
-    for (const [ads, turn] of longbow) assert.ok(close(turn, hipTurn, 1e-9), `Longbow at ads ${ads.toFixed(2)} turns at hip speed (${turn})`);
+    for (const [ads, turn, fov] of longbow) {
+      // Before the lens, the picture is the world, pushed in (shared/scope.js scopeWorldZoom): the mouse
+      // moves it across the screen at the hip's speed on screen, so it turns slower by the same factor.
+      assert.ok(fov < hip - 0.05, `Longbow at ads ${ads.toFixed(2)}: the world has pushed in (${fov.toFixed(2)} vs ${hip.toFixed(2)})`);
+      assert.ok(close(turn, hipTurn * zoomSensitivityScale(hip, fov), 1e-9), `Longbow at ads ${ads.toFixed(2)} turns with the world drawn (${turn})`);
+    }
     const warden = (await sweep('warden', down)).filter(([ads]) => ads > 0.2 && ads < 0.8);
     assert.ok(warden.length >= 2);
     for (const [ads, turn] of warden) assert.ok(turn < hipTurn - 1e-6, `Warden at ads ${ads.toFixed(2)} already slows with the zoom (${turn})`);

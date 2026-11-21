@@ -13,6 +13,7 @@ import { WEAPONS, WEAPON_IDS, MELEE } from '../shared/weapons.js';
 import { loadMap, MAP_IDS } from '../shared/maps/index.js';
 import { verticalFov } from '../shared/ballistics.js';
 import { leanRoll } from '../shared/pose.js';
+import { scopeOverlayAmount, scopeLensAlpha, scopeAperture, scopeHousing } from '../shared/scope.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -876,8 +877,14 @@ test('rig: the scope lens is armed only in first person, alive and scoped on a s
   const scoped = frame();
   assert.equal(scoped.h.rig.getMode(), 'first');
   assert.ok(Math.abs(scoped.h.view.scopeFov - 9.4) < 1e-9);
-  assert.deepEqual(scoped.calls, [[1, scoped.h.view.scopeFov]], 'armed once, at the lens FOV');
+  assert.deepEqual(scoped.calls, [[1, scoped.h.view.scopeFov, 1, 0]], 'armed once, at the lens FOV: whole, the housing open on the surround');
   assert.deepEqual(frame((h) => (h.view.adsProgress = 0.5)).calls, [], 'not yet up the scope');
+  // On the way up the picture opens as an eyepiece (shared/scope.js): the lens's alpha, aperture and housing.
+  for (const ads of [0.65, 0.75, 0.9]) {
+    const opening = frame((h) => (h.view.adsProgress = ads));
+    const o = scopeOverlayAmount(WEAPONS.longbow, ads);
+    assert.deepEqual(opening.calls, [[scopeLensAlpha(o), opening.h.view.scopeFov, scopeAperture(o), scopeHousing(o)]], `ads ${ads}`);
+  }
   assert.deepEqual(frame((h) => (h.view.weaponId = 'warden')).calls, [], 'a 3D optic has no lens');
   const dead = frame((h) => {
     h.cur.alive = false;

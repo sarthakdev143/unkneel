@@ -12,9 +12,9 @@ import { copyPlayerState, heldGunDef, heldWeaponId } from '../../../shared/playe
 import { createSimEventEmitter } from '../../../shared/simEvents.js';
 import { encodeInput } from '../../../shared/protocol.js';
 import { WEAPONS } from '../../../shared/weapons.js';
-import { recoilKick, verticalFov, adsFov } from '../../../shared/ballistics.js';
+import { recoilKick, verticalFov, adsFov, zoomedFov } from '../../../shared/ballistics.js';
 import { eyeHeight, leanOffset } from '../../../shared/pose.js';
-import { scopeOverlayAmount } from '../../../shared/scope.js';
+import { scopeOverlayAmount, scopeWorldZoom } from '../../../shared/scope.js';
 import { createPrediction, RECONCILE } from './prediction.js';
 import { createAim, lookScale, recoveryDelay } from './aim.js';
 import { clipShotOnPlayers, createClipResults } from './tracerClip.js';
@@ -52,8 +52,8 @@ export function createLocalPlayer(g) {
   };
   /**
    * Render-time values only the camera rig needs: `worldFov` is the FOV the world is drawn with
-   * (the hip FOV on a scopeOverlay gun, else the aim FOV), `aimFov` the one a scope lens shows
-   * (both before the cosmetic kicks).
+   * (on a scopeOverlay gun the hip FOV pushed in while the rifle rises, worldFovAt; else the aim FOV),
+   * `aimFov` the one a scope lens shows (both before the cosmetic kicks).
    */
   const render = { feetX: 0, feetY: 0, feetZ: 0, strafe: 0, worldFov: 60, aimFov: 60 };
   /** The lean eye offsets of the two states updateView blends. */
@@ -123,6 +123,16 @@ export function createLocalPlayer(g) {
     const def = aimDef();
     return adsFov(hipFov(), def, ads, g.scopeZoom.zoomFor(def));
   }
+  /**
+   * The FOV the world is drawn with: the aim FOV, but on a scope gun the hip FOV pushed in while the rifle
+   * rises (scopeWorldZoom, shared/scope.js), and back at the hip under the scope's housing.
+   */
+  function worldFovAt(ads, aim) {
+    const def = aimDef();
+    if (!def.scopeOverlay) return aim;
+    const zoom = scopeWorldZoom(def, ads);
+    return zoom === 1 ? hipFov() : zoomedFov(hipFov(), zoom);
+  }
 
   /** Forget interpolation and smoothing: the next frame draws exactly `cur`. */
   function resetRender() {
@@ -183,9 +193,19 @@ export function createLocalPlayer(g) {
     // Taken afresh: a zoom step chosen since the last frame applies to this look.
     aimFov = aimFovAt(ads);
     const def = aimDef();
-    // A scope gun's world stays at the hip FOV until the lens fades in, so the mouse follows the lens, not the ADS progress.
-    const blend = def.scopeOverlay ? scopeOverlayAmount(def, ads) : ads;
-    const scale = lookScale(settings.get('sensitivity'), settings.get('adsSensitivity'), hipFov(), aimFov, blend);
+    const sens = settings.get('sensitivity');
+    let scale;
+    if (def.scopeOverlay) {
+      // A scope gun: the mouse follows the picture drawn. Before the lens that is the world pushing in
+      // (at the hip's on-screen speed, without the aim multiplier: nothing is aimed through yet), then
+      // the lens as it opens.
+      const lens = scopeOverlayAmount(def, ads);
+      const world = lookScale(sens, 1, hipFov(), worldFovAt(ads, aimFov), 1);
+      const through = lookScale(sens, settings.get('adsSensitivity'), hipFov(), aimFov, 1);
+      scale = world + (through - world) * lens;
+    } else {
+      scale = lookScale(sens, settings.get('adsSensitivity'), hipFov(), aimFov, ads);
+    }
     aim.look(look.dx, look.dy, scale, !!settings.get('invertY'));
     aim.update(dt, def.recoil.recovery, recoveryDelay(def.fireInterval));
   }
@@ -270,9 +290,9 @@ export function createLocalPlayer(g) {
     render.feetZ = lerp(prev.z, cur.z, a) + errZ;
     render.strafe = vx * Math.cos(view.yaw) - vz * Math.sin(view.yaw);
     render.aimFov = aimFov;
-    // A scope gun's zoom is the lens's alone (engine.setScopeLens): its world never zooms, so
-    // nothing has to zoom back out when the scope comes down.
-    render.worldFov = aimDef().scopeOverlay ? hipFov() : aimFov;
+    // A scope gun's zoom is the lens's (engine.setScopeLens); its world only pushes in while the rifle
+    // rises, and is back at the hip FOV under the scope's housing before the surround shows.
+    render.worldFov = worldFovAt(ads, aimFov);
     view.alive = cur.alive;
     view.firstPerson = cur.alive && g.rig.getMode() === 'first';
     // The lean (CONTRACT 5.2 rule 14): each state's own eye offset, from its own yaw, lerped, so at

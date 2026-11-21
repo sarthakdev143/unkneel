@@ -9,7 +9,7 @@ import {
   shotSeed, computeSpread, spreadDirection, damageAtDistance, zoneMultiplier, computeDamage, penetrationCost, penetrationDamageMul,
   recoilKick, verticalFov, zoomedFov, adsFov, nextZoomStep, zoomSensitivityScale, throwVelocity, throwOrigin, explosionDamage, flashEffect, smokeRadiusAt, moveSpeed, fallDamage,
 } from '../shared/ballistics.js';
-import { scopeOverlayAmount, scopeZoomActive, SCOPE_IN_FROM } from '../shared/scope.js';
+import { scopeOverlayAmount, scopeZoomActive, SCOPE_IN_FROM, SCOPE_SWAP, SCOPE_PUPIL, SCOPE_RAISE_ZOOM, scopeLensAlpha, scopeReticleAlpha, scopeAperture, scopeHousing, scopeWorldZoom } from '../shared/scope.js';
 import { ZONE, MOVE, HEALTH_MAX, PEN_MIN_DAMAGE_MUL, DT, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
 import { SURFACES } from '../shared/materials.js';
 import { PROPS } from '../shared/props.js';
@@ -235,17 +235,68 @@ test('fov helpers', () => {
     [L, 7, 1, 8], [L, 7, -1, 4],
   ];
   for (const [def, zoom, dir, want] of steps) assert.equal(nextZoomStep(def, zoom, dir), want, `${def.id} from ${zoom} by ${dir}`);
-  // The scope picture rises over the last 30% of the aim: up before the scope's dark eyepiece fills the screen.
-  assert.equal(SCOPE_IN_FROM, 0.7);
-  assert.equal(scopeOverlayAmount(L, 0.7), 0);
-  assert.ok(Math.abs(scopeOverlayAmount(L, 0.85) - 0.5) < 1e-9, 'half up half way through the last 30%');
+  // The scope picture rises over the last 40% of the aim: the eyepiece is on the eye line by then (the
+  // viewmodel aligns first, view/layers.js adsPath) and the picture opens in it as the rifle comes to the eye.
+  assert.equal(SCOPE_IN_FROM, 0.6);
+  assert.equal(scopeOverlayAmount(L, 0.6), 0);
+  assert.ok(Math.abs(scopeOverlayAmount(L, 0.8) - 0.5) < 1e-9, 'half up half way through the last 40%');
   assert.equal(scopeOverlayAmount(L, 1), 1);
   assert.equal(scopeOverlayAmount(WEAPONS.warden, 1), 0);
   assert.equal(scopeOverlayAmount(undefined, 1), 0);
-  assert.equal(scopeZoomActive(L, 0.71), true);
-  assert.equal(scopeZoomActive(L, 0.7), false);
+  assert.equal(scopeZoomActive(L, 0.61), true);
+  assert.equal(scopeZoomActive(L, 0.6), false);
   assert.equal(scopeZoomActive(WEAPONS.warden, 1), false);
   assert.equal(scopeZoomActive(null, 1), false);
+});
+
+test('scope-in as through a real eyepiece: the picture opens as a small pupil in a black housing, then grows to the full lens; no full-screen cut', () => {
+  const L = WEAPONS.longbow;
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} vs ${b}`);
+  // The picture fades in at the pupil, and is fully there when the 3D rifle gives way to it (SCOPE_SWAP).
+  assert.ok(SCOPE_SWAP > 0.15 && SCOPE_SWAP < 0.5);
+  near(scopeLensAlpha(0), 0, 'no picture before the overlay');
+  near(scopeLensAlpha(SCOPE_SWAP), 1, 'whole at the swap');
+  near(scopeLensAlpha(1), 1, 'whole when up');
+  // The HUD's reticle and surround stand over the whole lens circle: they come in only once the housing is
+  // nearly shut round the pupil (their parts beyond it then lie on black), and are whole at the swap.
+  near(scopeReticleAlpha(0.5 * SCOPE_SWAP), 0, 'none while the rifle still shows round the pupil');
+  assert.ok(scopeHousing(0.66 * SCOPE_SWAP) > 0.7, 'the housing is mostly shut when the reticle starts');
+  near(scopeReticleAlpha(SCOPE_SWAP), 1, 'whole at the swap');
+  near(scopeReticleAlpha(1), 1, 'and up');
+  // The aperture: a pupil about a third of the lens until the swap, then it opens out (fast first, settling) to the lens.
+  assert.ok(SCOPE_PUPIL > 0.2 && SCOPE_PUPIL < 0.45);
+  near(scopeAperture(0), SCOPE_PUPIL, 'a pupil as it appears');
+  near(scopeAperture(SCOPE_SWAP), SCOPE_PUPIL, 'still a pupil at the swap');
+  near(scopeAperture(1), 1, 'the full lens');
+  const mid = SCOPE_SWAP + (1 - SCOPE_SWAP) / 2;
+  assert.ok(scopeAperture(mid) > SCOPE_PUPIL + (1 - SCOPE_PUPIL) * 0.6, `it opens fast and settles: ${scopeAperture(mid)} half way`);
+  // The housing (black outside the aperture) closes with the picture, holds while the aperture opens, and lets
+  // the surround setting take over at full scope. It is 1 wherever the 3D rifle could show beside the picture.
+  near(scopeHousing(0), 0, 'open before the overlay');
+  near(scopeHousing(SCOPE_SWAP), 1, 'closed at the swap');
+  near(scopeHousing(0.85), 1, 'closed while the aperture opens');
+  near(scopeHousing(1), 0, 'gone at full scope');
+  let prevA = 0;
+  let prevP = 0;
+  for (let i = 0; i <= 100; i++) {
+    const o = i / 100;
+    assert.ok(scopeAperture(o) >= prevP - 1e-12 && scopeLensAlpha(o) >= prevA - 1e-12, `monotonic at ${o}`);
+    prevA = scopeLensAlpha(o);
+    prevP = scopeAperture(o);
+    for (const v of [scopeAperture(o), scopeLensAlpha(o), scopeHousing(o)]) assert.ok(v >= 0 && v <= 1);
+  }
+  // The world pushes in while the rifle rises (COD's sniper raise) and is back at the hip, under the closed
+  // housing, before the surround shows again: the owner's un-zoomed world around the lens.
+  near(scopeWorldZoom(L, 0), 1, 'hip');
+  assert.ok(scopeWorldZoom(L, SCOPE_IN_FROM) > 1.25, `pushed in by the time the picture opens: ${scopeWorldZoom(L, SCOPE_IN_FROM)}`);
+  for (let ads = 0; ads <= 1.0001; ads += 0.01) {
+    const o = scopeOverlayAmount(L, ads);
+    if (scopeHousing(o) < 1 - 1e-9 && o > SCOPE_SWAP) near(scopeWorldZoom(L, ads), 1, `the surround shows only at the hip FOV (ads ${ads.toFixed(2)})`);
+    assert.ok(scopeWorldZoom(L, ads) <= SCOPE_RAISE_ZOOM + 1e-9);
+  }
+  near(scopeWorldZoom(L, 1), 1, 'scoped: the world around the lens at the hip FOV');
+  near(scopeWorldZoom(WEAPONS.warden, 0.5), 1, 'no push on a gun without the overlay (its world has its own zoom)');
+  near(scopeWorldZoom(null, 0.5), 1, 'none without a gun');
 });
 
 test('zoom steps: only the Longbow has them, ascending, including its adsZoom', () => {

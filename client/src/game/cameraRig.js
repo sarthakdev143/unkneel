@@ -6,7 +6,7 @@
 import { RAY, SOLID, PITCH_LIMIT } from '../../../shared/constants.js';
 import { lerp, clamp, smoothstep, dampAngle, damp, wrapAngle, yawFromDir, pitchFromDir, forwardFromYaw } from '../../../shared/math.js';
 import { verticalFov } from '../../../shared/ballistics.js';
-import { scopeOverlayAmount } from '../../../shared/scope.js';
+import { scopeOverlayAmount, scopeLensAlpha, scopeAperture, scopeHousing } from '../../../shared/scope.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { leanRoll } from '../../../shared/pose.js';
@@ -120,8 +120,10 @@ export function createCameraRig(g) {
     v.scopeFov = r.aimFov * f.fovMul;
     // The scope picture is the engine's lens pass, armed for this frame only: no other camera
     // mode arms it, so leaving the scope any way at all (death, a switch, the free camera) ends it.
+    // It opens as an eyepiece coming to the eye (shared/scope.js): a pupil in a black housing that
+    // grows to the whole lens.
     const amount = v.alive ? scopeOverlayAmount(WEAPONS[v.weaponId], v.adsProgress) : 0;
-    if (amount > 0) ctx.engine?.setScopeLens?.(amount, v.scopeFov);
+    if (amount > 0) ctx.engine?.setScopeLens?.(scopeLensAlpha(amount), v.scopeFov, scopeAperture(amount), scopeHousing(amount));
   }
 
   /**

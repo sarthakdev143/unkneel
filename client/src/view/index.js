@@ -30,8 +30,9 @@ import { createActionPose, resetActionPose, createCrossFade } from './choreo.js'
 import { createSpentCases } from './spentCases.js';
 import { createHitStop } from './hitStop.js';
 import { createKnifeTrail, TRAIL_POINTS } from './knifeTrail.js';
-import { frame, frameBlend, frameMul, quatFromYXZ, smooth, clamp01, lerp, DEG } from './mathx.js';
-import { HIP_FOV, KNIFE_TUNE } from './tuning.js';
+import { frame, frameMul, quatFromYXZ, smooth, clamp01, lerp, DEG } from './mathx.js';
+import { HIP_FOV, KNIFE_TUNE, ADS_ALIGN, adsLateral } from './tuning.js';
+import { SCOPE_SWAP } from '../../../shared/scope.js';
 
 /** Depth at which first-person points are handed to the world scene (CONTRACT 9.8). */
 const WORLD_DEPTH = 1.2;
@@ -285,10 +286,17 @@ export function createViewmodel() {
       (hip.r[2] + tune.sprint.r[2] * sp + tac.r[2] * tc + tune.slide.r[2] * sl) * DEG,
     );
     if (adsT > 0) {
-      // Onto the sight line: the sight anchor ends exactly on the eye, looking down -Z.
-      // The gun dips and rolls through the middle of the move, more for heavy weapons.
-      frameBlend(gun, gun, w.ads, adsT);
-      const mid = Math.sin(Math.PI * clamp01(S.ads));
+      // Onto the sight line: the sight anchor ends exactly on the eye, looking down -Z. It comes onto
+      // the eye line first (its sideways and vertical place and its turn, by ADS_ALIGN of the move),
+      // then back to the eye (the depth, over the whole move): the sight is centred while it still
+      // grows, so a scope's eyepiece is on the axis when its picture opens (shared/scope.js).
+      // The gun dips and rolls through the first part, more for heavy weapons.
+      const lat = adsLateral(S.ads);
+      gun.p.x += (w.ads.p.x - gun.p.x) * lat;
+      gun.p.y += (w.ads.p.y - gun.p.y) * lat;
+      gun.p.z += (w.ads.p.z - gun.p.z) * adsT;
+      gun.q.slerp(w.ads.q, lat);
+      const mid = Math.sin(Math.PI * clamp01(S.ads / ADS_ALIGN));
       gun.p.y -= tune.adsArc.dip * mid;
       gun.q.premultiply(q.setFromAxisAngle(v.set(0, 0, 1), tune.adsArc.roll * DEG * mid));
     }
@@ -489,8 +497,9 @@ export function createViewmodel() {
     finStart = -1;
     finCut = -1;
     S.finT = -1;
-    if ((game.getScopeOverlay?.() || 0) > 0.5) {
-      // Behind the scope overlay the rig is not drawn, but its sway still moves the scope image (CONTRACT 9.13).
+    if ((game.getScopeOverlay?.() || 0) > SCOPE_SWAP) {
+      // Behind the scope overlay the rig is not drawn (from SCOPE_SWAP the lens picture and its black
+      // housing cover it), but its sway still moves the scope image (CONTRACT 9.13).
       visible = false;
       rig.visible = false;
       sway.x = layers.swayYaw + recoil.yaw * 0.5;

@@ -18,7 +18,7 @@ import { createGlyph } from '../client/src/ui/hud/glyphs.js';
 import { crosshairRingRadius, crosshairMarkPath } from '../shared/crosshair.js';
 import { createMockGame } from '../client/dev/mockGame.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
-import { SCOPE_SURROUND } from '../shared/scope.js';
+import { SCOPE_SURROUND, SCOPE_SWAP, scopeReticleAlpha } from '../shared/scope.js';
 import { hudSizeScale } from '../shared/hudSize.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
@@ -1022,7 +1022,7 @@ test('click to resume: derived from input mode and panel, asks for the pointer i
   h.ok();
 });
 
-test('scope: the body fades with getScopeOverlay(); only the vignette follows the sway', opts, () => {
+test('scope: the body fades in as the housing shuts (scopeReticleAlpha of getScopeOverlay()); only the vignette follows the sway', opts, () => {
   const h = harness();
   const scope = h.el('hud-scope');
   const body = h.el('hud-scope__body');
@@ -1033,9 +1033,9 @@ test('scope: the body fades with getScopeOverlay(); only the vignette follows th
   // The vignette drifts by the lens picture's FOV, not the world camera's.
   assert.equal(h.game.view.fov, 74);
   h.game.view.scopeFov = 9.4;
-  h.game.scope = 0.5;
+  h.game.scope = 0.25;
   h.frames(1);
-  assert.equal(body.style.opacity, '0.5');
+  assert.ok(Math.abs(Number(body.style.opacity) - scopeReticleAlpha(0.25)) < 0.01, `fading in: ${body.style.opacity}`);
   assert.ok(scope.classList.contains('is-on'));
   assert.equal(scope.style.getPropertyValue('--hud-lens'), '328px');
   h.game.scope = 1;
@@ -1103,18 +1103,19 @@ test('scope: the surround veil follows its setting', opts, () => {
   h.ok();
 });
 
-test('scope: a blink hides the swap from rifle to lens', opts, () => {
+test('scope: no full-screen blink: the reticle and surround come with the lens picture as the eyepiece opens', opts, () => {
   const h = harness();
-  const blink = h.el('hud-scope__blink');
+  // The swap from the rifle to the lens happens under the engine's black housing (shared/scope.js), not a cut to black.
+  assert.equal(h.el('hud-scope__blink'), null, 'no blink');
+  const body = h.el('hud-scope__body');
   const at = (amount) => {
     h.game.scope = amount;
     h.frames(1);
-    return blink.style.opacity;
+    return Number(body.style.opacity);
   };
-  assert.equal(at(0), '0');
-  assert.equal(at(0.25), '0.45');
-  assert.equal(at(0.5), '0.9');
-  assert.equal(at(1), '0');
+  assert.equal(at(0), 0);
+  for (const o of [0.05, 0.25, SCOPE_SWAP, 0.6, 1]) assert.ok(Math.abs(at(o) - scopeReticleAlpha(o)) < 0.01, `overlay ${o}: ${body.style.opacity} vs ${scopeReticleAlpha(o)}`);
+  assert.equal(at(0.05), 0, 'nothing of it over the rifle round the pupil');
   h.ok();
 });
 
