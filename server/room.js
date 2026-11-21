@@ -1,8 +1,14 @@
 // One room: roster, host, settings, teams, bots, chat and the match lifecycle
 // (CONTRACT 4.2, 6.1). Request methods return null on success or
 // { code, message } for the caller to send as an `error`.
+//
+// Nothing here moves a player on a timer: when a match ends, everyone who
+// played it is on their summary (`onSummary`) until they choose. A private room
+// is back in its lobby at once; a public one keeps its finished match until one
+// of its players plays again. A player on their summary is never put into a
+// match by anybody else.
 
-import { MAX_PLAYERS, TEAM, PHASE, ERR } from '../shared/constants.js';
+import { MAX_PLAYERS, TEAM, PHASE, ERR, SUMMARY_IDLE_MS } from '../shared/constants.js';
 import { S2C, encode, applyRoomSettings, sanitizeChat } from '../shared/protocol.js';
 import { sanitizeLoadout } from '../shared/loadouts.js';
 import { availableMapIds, getMap, isMapAvailable, selectableMaps } from '../shared/maps/index.js';
@@ -21,11 +27,6 @@ const ROOM_PING_MISSES = 15;
 const LOADING_PING_MISSES = 30;
 
 const MODES = { tdm, ffa, gungame, killconfirmed };
-/**
- * Kept for callers that schedule a start themselves; rooms no longer start a
- * match on their own after one ends (players found that surprising).
- */
-export const AUTO_START_MS = 8000;
 /** A lobby nobody has touched for this long is closed and its players sent back to the menu. */
 export const LOBBY_IDLE_MS = 15 * 60000;
 const fail = (code, message) => ({ code, message });
@@ -47,7 +48,10 @@ export class Room {
     /** @type {'lobby'|'match'} */
     this.phase = 'lobby';
     this.settings = settings;
-    /** @type {Map<number, any>} id -> { id, name, team, isBot, loadout, conn, loaded } (+ private: seat, quiet) */
+    /**
+     * @type {Map<number, any>} id -> { id, name, team, isBot, loadout, conn, loaded, ready, onSummary }
+     *   (+ private: seat, quiet, activeAt, summaryAt)
+     */
     this.players = new Map();
     /** Arrival counter: the host's successor is whoever has been here longest. */
     this.seats = 0;
@@ -61,9 +65,8 @@ export class Room {
     /** Server ms of the last request from anyone in the room (joins and lobby actions, not match input). */
     this.lastActivityAt = manager.now();
     this.botNameCursor = Math.floor(manager.random() * 1000);
-    /** Quick Play rooms keep playing without waiting for a host. */
-    this.autoStart = false;
-    this.autoStartAt = 0;
+    /** Opened by Quick Play: its next match moves on to the next map. */
+    this.quickPlay = false;
     this.matchesPlayed = 0;
     /** Consecutive failed match steps (RoomManager.pump stops a match that keeps throwing). */
     this.stepFailures = 0;
@@ -103,6 +106,18 @@ export class Room {
     return n;
   }
 
+  /** The humans back in the room (not on a summary): in a running match, those who play it. */
+  playingCount() {
+    return this.humanCount() - this.awayCount();
+  }
+
+  /** The humans still on a summary. */
+  awayCount() {
+    let n = 0;
+    for (const p of this.players.values()) if (!p.isBot && p.onSummary) n++;
+    return n;
+  }
+
   /** "2 humans, 5 bots" for the log. */
   _census() {
     const humans = this.humanCount();
@@ -112,7 +127,15 @@ export class Room {
 
   /** True when another human can be seated (a free slot, or a bot that can make room) and an id is left. */
   hasHumanSlot() {
-    return !this.destroyed && this.ids.available > 0 && this.humanCount() < MAX_PLAYERS;
+    return !this.destroyed && !this.finished && this.ids.available > 0 && this.humanCount() < MAX_PLAYERS;
+  }
+
+  /**
+   * A public room whose match is over and that has not started another: its players are on their
+   * summaries. Nobody can join it; its next match starts when one of them plays again.
+   */
+  get finished() {
+    return this.phase === 'match' && !!this.match && this.match.phase === PHASE.POST;
   }
 
   /**
@@ -123,15 +146,22 @@ export class Room {
    */
   joinError(conn) {
     if (this.bars.isBarred(conn, this.now())) return fail(ERR.NOT_ALLOWED, 'The host removed you from this room. Try again in a few minutes.');
+    if (this.finished) return fail(ERR.NOT_ALLOWED, 'That match has ended. Press Play to find another.');
     if (this.humanCount() >= MAX_PLAYERS) return fail(ERR.ROOM_FULL);
     // Only a match with hundreds of arrivals gets here; the ids come back when it ends.
     if (this.ids.available === 0) return fail(ERR.NOT_ALLOWED, 'This room takes no new players until its match ends.');
     return null;
   }
 
-  /** Somebody in the room did something: the lobby is not abandoned. */
-  touch() {
-    this.lastActivityAt = this.now();
+  /**
+   * Somebody in the room did something: the lobby is not abandoned, and that player is not idle on
+   * a summary. @param {number} [id] who
+   */
+  touch(id = 0) {
+    const now = this.now();
+    this.lastActivityAt = now;
+    const p = id ? this.players.get(id) : null;
+    if (p) p.activeAt = now;
   }
 
   // ------------------------------------------------------------- roster ---
@@ -148,8 +178,8 @@ export class Room {
 
   teamSize(team) {
     let n = 0;
-    // A player sitting the running match out is not on its field (the bots fill in for them).
-    for (const p of this.players.values()) if (p.team === team && !p.sittingOut) n++;
+    // A player on their summary is not on the field (the bots fill in for them).
+    for (const p of this.players.values()) if (p.team === team && !p.onSummary) n++;
     return n;
   }
 
@@ -171,12 +201,14 @@ export class Room {
    * @param {import('./connection.js').Connection} conn
    * @param {string} name a sanitised callsign
    * @param {any} loadout
+   * @param {{starting?: boolean}} [opts] starting: the caller starts the room's first match at once
+   *   and the room goes out then (a Quick Play never sees a lobby on its way in)
    * @returns {any|null} the new player record, or null when the room cannot seat this
    *   connection (full of humans; `joinError` gives the other reasons)
    */
-  addHuman(conn, name, loadout) {
+  addHuman(conn, name, loadout, { starting = false } = {}) {
     const now = this.now();
-    if (this.destroyed || this.ids.available === 0 || this.bars.isBarred(conn, now)) return null;
+    if (this.destroyed || this.finished || this.ids.available === 0 || this.bars.isBarred(conn, now)) return null;
     if (this.players.size >= MAX_PLAYERS) {
       const bot = botToRemove(this);
       if (!bot) return null;
@@ -187,7 +219,7 @@ export class Room {
     const announce = !first && this.notices.announce(conn, now);
     const record = {
       id: this.ids.take(), name: this.uniqueName(name), team: TEAM.NONE, isBot: false, loadout: sanitizeLoadout(loadout), conn, loaded: false,
-      seat: this.seats++, quiet: !first && !announce,
+      ready: false, onSummary: false, seat: this.seats++, quiet: !first && !announce, activeAt: now, summaryAt: 0,
     };
     this.players.set(record.id, record);
     record.team = this.mode.assignTeam(this, record);
@@ -203,29 +235,17 @@ export class Room {
     // Seated in a running match first; then the roster goes out, and the match start after it.
     const match = this.openMatch();
     if (match) match.addPlayer(record);
-    this.broadcastState();
+    if (!starting) this.broadcastState();
     if (match) conn.sendMsg(S2C.MATCH_START, { match: match.getInfo() });
     if (announce) this.systemChat(`${record.name} joined`);
-    if (!first) this._tellSchedule(conn, now);
     this.log(`"${record.name}" joined as #${record.id} (${this._census()})`);
     return record;
   }
 
-  /** A newcomer who cannot play yet is told what it is waiting for. */
-  _tellSchedule(conn, now) {
-    let text = '';
-    if (this.match && this.match.phase === PHASE.POST) {
-      const left = Math.max(0, this.match.phaseEndsAt - this.match.time);
-      text = `The match is ending (${Math.max(1, Math.ceil(left / 1000))} s): you will play the next one`;
-    } else if (!this.match && this.autoStartAt > now) {
-      text = `Next match starts in ${Math.max(1, Math.ceil((this.autoStartAt - now) / 1000))} seconds`;
-    }
-    if (text) conn.sendMsg(S2C.CHAT, { from: 0, name: '', team: false, text, time: now });
-  }
-
   /**
    * @param {number} id
-   * @param {'left'|'host'|'idle'|'server'|'bot'} [reason] host / idle / server tell the player it was kicked
+   * @param {'left'|'host'|'idle'|'server'|'summary'|'bot'} [reason] host / idle / server / summary tell the
+   *   player it was sent away (summary: left on a public summary for SUMMARY_IDLE_MS)
    */
   removePlayer(id, reason = 'left') {
     const record = this.players.get(id);
@@ -235,7 +255,7 @@ export class Room {
       record.conn.roomCode = null;
       record.conn.playerId = 0;
       record.conn.pingGrace = null;
-      if (reason === 'host' || reason === 'idle' || reason === 'server') record.conn.sendMsg(S2C.KICKED, { reason });
+      if (reason === 'host' || reason === 'idle' || reason === 'server' || reason === 'summary') record.conn.sendMsg(S2C.KICKED, { reason });
     }
     if (!record.isBot) this.log(`"${record.name}" ${reason === 'left' ? 'left' : `removed (${reason})`}`);
     if (this.humanCount() === 0) {
@@ -248,15 +268,37 @@ export class Room {
       else if (!record.quiet) this.systemChat(`${record.name} left`);
     }
     if (id === this.hostId) {
-      // The human who has been in the room longest (the lowest id, as long as ids are not being recycled).
+      // The human who has been in the room longest (the lowest id, as long as ids are not being
+      // recycled), preferring one who is back in it: a host still on a summary cannot start anything.
       let next = null;
-      for (const p of this.players.values()) if (!p.isBot && (!next || p.seat < next.seat)) next = p;
+      const better = (p) => !next || (!!next.onSummary !== !!p.onSummary ? !p.onSummary : p.seat < next.seat);
+      for (const p of this.players.values()) if (!p.isBot && better(p)) next = p;
       this.hostId = next.id;
       this.systemChat(`${next.name} is now the host`);
       this.log(`"${next.name}" is now the host`);
     }
+    if (!record.isBot) this._stopIfDeserted();
     this.syncBots();
     this.broadcastState();
+  }
+
+  /**
+   * A running match none of whose humans is left in it (the others are on their summaries) is played
+   * by nobody: it stops instead of running bots for nobody to its time limit. It has no result and
+   * sends nothing to the players on their summaries; a public room is finished again (its next match
+   * starts on a PLAY AGAIN), a private one is back in its lobby.
+   */
+  _stopIfDeserted() {
+    const match = this.openMatch();
+    if (!match) return;
+    for (const p of match.players.values()) if (!p.room.isBot) return;
+    this.log(`match #${match.matchId} stopped: nobody is playing it`);
+    if (this.settings.isPublic) {
+      match.phase = PHASE.POST;
+      match.dispose();
+    } else {
+      this._toLobby();
+    }
   }
 
   // ----------------------------------------------------------- requests ---
@@ -295,9 +337,13 @@ export class Room {
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Settings are locked during a match.');
     const result = applyRoomSettings(this.settings, patch, availableMapIds());
     if (!result.ok) return fail(result.error.startsWith('mapId') ? ERR.MAP_UNAVAILABLE : ERR.BAD_SETTINGS, `Invalid room settings (${result.error}).`);
+    // A public room has no BACK TO ROOM: the room keeps its kind while anyone is still on a summary
+    // of it, so their way back stays the one their summary offers.
+    if (result.settings.isPublic !== this.settings.isPublic && this.awayCount() > 0) {
+      return fail(ERR.NOT_ALLOWED, 'Visibility can change once everyone is back from the results.');
+    }
     const modeChanged = result.settings.mode !== this.settings.mode;
     this.settings = result.settings;
-    if (!this.settings.isPublic) this.autoStartAt = 0;
     if (modeChanged) this._reassignTeams();
     this.syncBots();
     this.broadcastState();
@@ -311,101 +357,98 @@ export class Room {
     for (let i = 0; i < list.length; i++) list[i].team = !teams ? TEAM.NONE : i % 2 === 0 ? TEAM.ALPHA : TEAM.BRAVO;
   }
 
+  /**
+   * START (the host, from the lobby). The match takes every human who is back in the room, ready or
+   * not; a player still on their summary stays there, out of it (BACK TO ROOM joins it later).
+   */
   startMatch(id) {
     if (id !== this.hostId) return fail(ERR.NOT_HOST);
-    // The host who starts a match plays it, whatever they cancelled on the end screen before (L3).
-    const host = this.players.get(id);
-    if (host) host.sitOutNext = false;
-    // "Play again" from the end screen: the finished match is closed at once
-    // and the next one starts, instead of waiting out the results countdown.
-    if (this.phase === 'match' && this.match && this.match.phase === PHASE.POST) {
-      this._toLobby();
-      this._rotateQuickPlayMap();
-      return this._begin();
-    }
+    if (this.finished) return fail(ERR.NOT_ALLOWED, 'This match is over. Press Play again for the next one.');
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'A match is already running.');
+    // The host who starts a match plays it.
+    const host = this.players.get(id);
+    if (host) host.onSummary = false;
     return this._begin();
   }
 
   /**
-   * Ready for the next match: in the lobby, or on the end screen. Cleared for everyone when a match starts.
-   * On a public room's end screen, not ready means "not this time": the player sits the next
-   * match out (the Cancel of the auto-requeue, I5) and stays in the room's lobby while it plays;
-   * ready again takes it back.
+   * READY / READY UP in the lobby: a word to the host, cleared for everyone when a match starts.
+   * Anywhere else (a request that raced the start, m5; a summary) it changes nothing and sends nothing.
    * @param {number} id @param {boolean} ready
    */
   setReady(id, ready) {
     const record = this.players.get(id);
     if (!record) return fail(ERR.NOT_IN_ROOM);
-    const onEndScreen = this.phase === 'match' && this.match && this.match.phase === PHASE.POST;
-    // While a match loads or plays, a ready / not ready can only have raced the start (a Cancel on the
-    // end screen, L2; a READY UP in a private room, m5): the player is simply in that match, or already
-    // sits it out. Nothing to change, nothing to send, no error toast.
-    if (this.phase !== 'lobby' && !onEndScreen) return null;
+    if (this.phase !== 'lobby' || record.onSummary) return null;
     record.ready = !!ready;
-    if (onEndScreen && this.settings.isPublic) record.sitOutNext = !ready;
     this.broadcastState();
     return null;
   }
 
   /**
-   * PLAY AGAIN from the end screen or the lobby. A public room starts its next match at once
-   * for everyone in it, whoever asks (the first request wins; while a match loads or plays it
-   * changes nothing). In a private room the host starts it; anyone else becomes ready.
+   * BACK TO ROOM from a private room's summary: the player is back in the room as it is now, in its
+   * lobby or, while the room plays a match, in that match (joining it like a newcomer).
    * @param {number} id
    */
-  playAgain(id) {
+  backToRoom(id) {
     const record = this.players.get(id);
     if (!record) return fail(ERR.NOT_IN_ROOM);
-    record.sitOutNext = false;
-    if (record.sittingOut) return this._joinRunning(record);
-    if (this.settings.isPublic) {
-      const onEndScreen = this.phase === 'match' && this.match && this.match.phase === PHASE.POST;
-      if (onEndScreen) {
-        this._toLobby();
-        this._rotateQuickPlayMap();
-      } else if (this.phase !== 'lobby') {
-        return null;
-      }
-      return this._begin();
-    }
-    if (id === this.hostId) return this.startMatch(id);
-    return this.setReady(id, true);
+    if (this.settings.isPublic) return fail(ERR.NOT_ALLOWED, 'A public match has no room to go back to. Press Play again.');
+    if (!record.onSummary) return null;
+    record.onSummary = false;
+    this._joinRunning(record);
+    return null;
   }
 
   /**
-   * A player who sat this match out joins it, like a newcomer: seated now (`matchStart` to them);
-   * on its end screen, they simply play the next one.
+   * PLAY AGAIN in a public room, once the RoomManager found no better place: a player on their
+   * summary joins the room's next match if it is under way, or starts it (with the bots, and without
+   * anybody still on their summary). @param {number} id
+   */
+  playNext(id) {
+    const record = this.players.get(id);
+    if (!record) return fail(ERR.NOT_IN_ROOM);
+    if (!record.onSummary) return null;
+    if (this.openMatch()) {
+      record.onSummary = false;
+      this._joinRunning(record);
+      return null;
+    }
+    if (!this.finished) return null;
+    record.onSummary = false;
+    const mapId = this.settings.mapId;
+    this._rotateQuickPlayMap();
+    const err = this._begin();
+    if (err) {
+      // Nothing started: the room and this player stay on the summary.
+      record.onSummary = true;
+      this.settings = { ...this.settings, mapId };
+    }
+    return err;
+  }
+
+  /**
+   * A player back from their summary (BACK TO ROOM, or PLAY AGAIN into the room's next match while it
+   * runs): seated in the running match like a newcomer (`matchStart` to them); the room is re-sent.
    * @param {any} record
    */
   _joinRunning(record) {
-    record.sittingOut = false;
     const match = this.openMatch();
     if (match) match.addPlayer(record);
     this.broadcastState();
     if (match && record.conn) record.conn.sendMsg(S2C.MATCH_START, { match: match.getInfo() });
-    return null;
-  }
-
-  /** The room is back in its lobby by itself: nobody sits anything out any more. */
-  _clearSitOut() {
-    for (const p of this.players.values()) {
-      p.sitOutNext = false;
-      p.sittingOut = false;
-    }
   }
 
   /** Quick Play rooms move on to the next map between matches. */
   _rotateQuickPlayMap() {
-    if (!this.autoStart || !this.settings.isPublic) return;
+    if (!this.quickPlay) return;
     const maps = selectableMaps().map((m) => m.id);
     if (maps.length > 1) this.settings = { ...this.settings, mapId: maps[(maps.indexOf(this.settings.mapId) + 1) % maps.length] };
   }
 
-  /** Create the match and send everyone into it. */
+  /** Create the match and send everyone who is back in the room into it (a finished match it replaces goes). */
   _begin() {
     if (!isMapAvailable(this.settings.mapId)) return fail(ERR.MAP_UNAVAILABLE);
-    this.syncBots();
     let match;
     try {
       match = new Match(this, {
@@ -419,23 +462,22 @@ export class Room {
       this.logError(`could not start a match on ${this.settings.mapId}`, err);
       return fail(ERR.MAP_UNAVAILABLE);
     }
+    // A finished match this one replaces (a public room's next match) goes now.
+    if (this.match) this._closeMatch();
+    this.syncBots();
     for (const p of this.players.values()) {
       p.loaded = !!p.isBot;
       p.ready = false;
-      // Who cancelled the requeue on the end screen sits this one out (I5), once.
-      p.sittingOut = !p.isBot && !!p.sitOutNext;
-      p.sitOutNext = false;
     }
     this.match = match;
     this.phase = 'match';
-    this.autoStartAt = 0;
     this.stepFailures = 0;
     this.stepErrorLogged = false;
     this.matchesPlayed++;
-    for (const p of [...this.players.values()].sort(byId)) if (!p.sittingOut) match.addPlayer(p);
+    for (const p of [...this.players.values()].sort(byId)) if (!p.onSummary) match.addPlayer(p);
     this.broadcastState();
     const start = encode(S2C.MATCH_START, { match: match.getInfo() });
-    for (const p of this.players.values()) if (p.conn && !p.sittingOut) p.conn.send(start);
+    for (const p of this.players.values()) if (p.conn && !p.onSummary) p.conn.send(start);
     this.log(`match #${match.matchId} started (${this.settings.mode} on ${this.settings.mapId}, ${this._census()})`);
     return null;
   }
@@ -491,7 +533,7 @@ export class Room {
         id: p.id, name: p.name, team: p.team, isBot: p.isBot, isHost: p.id === this.hostId, loadout: p.loadout,
         ping: p.conn ? Math.round(p.conn.rtt) || 0 : 0, loaded: !!p.loaded && inMatch,
         level: c.level, title: c.title, card: c.card, camo: c.camo, supporter: c.supporter, guest: c.guest, ready: !!p.ready,
-        sittingOut: !!p.sittingOut,
+        onSummary: !!p.onSummary,
       };
     });
     return { code: this.code, hostId: this.hostId, phase: this.phase, settings: { ...this.settings }, players, maxPlayers: MAX_PLAYERS };
@@ -513,15 +555,20 @@ export class Room {
   }
 
   // ---------------------------------------------------------- lifecycle ---
-  /** Back to the lobby with the same players and settings. */
-  _toLobby() {
+  /** The match goes, and what it held: the ids of the players who left during it. */
+  _closeMatch() {
     this.match?.dispose();
     this.match = null;
-    this.phase = 'lobby';
     // Nothing refers to the players who left during that match any more.
     this.ids.releaseHeld();
-    this.lastActivityAt = this.now();
     for (const p of this.players.values()) p.loaded = false;
+  }
+
+  /** Back to the lobby with the same players and settings. */
+  _toLobby() {
+    this._closeMatch();
+    this.phase = 'lobby';
+    this.lastActivityAt = this.now();
     this.syncBots();
   }
 
@@ -550,14 +597,29 @@ export class Room {
     });
   }
 
-  /** Called by the match when its post-match time is over. */
-  onMatchEnded() {
-    this._toLobby();
-    this._clearSitOut();
-    // Quick Play rooms rotate through the maps, but the next match never
-    // starts by itself: players come back to the lobby and the host starts
-    // it (or uses Play Again on the end screen).
-    this._rotateQuickPlayMap();
+  /**
+   * Called by the match on the tick it enters POST, after `matchEnd` went to its players: everyone
+   * who played it is on their summary now, until they choose (CONTRACT 4.2). The match is not stepped
+   * again. A private room is back in its lobby at once (each player's summary is their own view over
+   * it); a public room keeps the finished match until one of its players plays again.
+   * @param {Match} match
+   */
+  onMatchFinished(match) {
+    if (this.match !== match || this.destroyed) return;
+    const now = this.now();
+    for (const mp of match.players.values()) {
+      const record = mp.room;
+      if (record.isBot || this.players.get(record.id) !== record) continue;
+      record.onSummary = true;
+      record.summaryAt = now;
+    }
+    if (this.settings.isPublic) {
+      // Kept for its result and its phase only: the brains, bodies and the rest go now.
+      match.dispose();
+      this.lastActivityAt = now;
+    } else {
+      this._toLobby();
+    }
     this.broadcastState();
   }
 
@@ -565,38 +627,54 @@ export class Room {
   abortMatch() {
     if (!this.match) return;
     this.log(`match #${this.match.matchId} stopped after repeated errors`);
+    // A public match has no lobby to fall back to: its players go Home.
+    if (this.settings.isPublic) {
+      this.evictAll('server', 'its match kept failing');
+      return;
+    }
     this._toLobby();
-    this._clearSitOut();
     this.systemChat('The match was stopped by a server error');
     this.broadcastState();
   }
 
   /**
-   * Slow housekeeping from the RoomManager (twice a second, never per tick):
-   * the Quick Play auto-start, closing an abandoned lobby, and bot
-   * rebalancing during a match.
+   * Slow housekeeping from the RoomManager (twice a second, never per tick): closing an abandoned
+   * lobby, sending Home a player left on a public summary, and bot rebalancing during a match.
    * @param {number} now server ms
    */
   tickSlow(now) {
+    if (this.settings.isPublic) this._summaryCap(now);
+    if (this.destroyed) return;
     if (this.phase === 'lobby') {
-      if (this.autoStartAt) {
-        if (now < this.autoStartAt) return;
-        this.autoStartAt = 0;
-        const err = this._begin();
-        if (err) this.systemChat('The next match could not be started');
-      } else if (now - this.lastActivityAt >= LOBBY_IDLE_MS) {
-        this.evictAll('idle', 'nobody touched the lobby for a long time');
-      }
+      if (now - this.lastActivityAt >= LOBBY_IDLE_MS) this.evictAll('idle', 'nobody touched the lobby for a long time');
     } else if (this.openMatch() && balanceBots(this)) {
-      // Not on the end screen: the roster of a finished match stays as the result shows it,
-      // and the teams are levelled when the room returns to the lobby.
+      // Not while finished: the roster of a finished match stays as its result shows it.
       this.broadcastState();
     }
   }
 
   /**
-   * Send every human back to the menu and close the room (an abandoned
-   * lobby, or one that makes way on a full server).
+   * The safety cap of a public summary: a player who has been on theirs for SUMMARY_IDLE_MS without
+   * a request is sent Home (`kicked` reason `summary`, a quiet notice).
+   * @param {number} now
+   */
+  _summaryCap(now) {
+    let idle = null;
+    for (const p of this.players.values()) {
+      if (p.isBot || !p.onSummary || now - Math.max(p.summaryAt, p.activeAt) < SUMMARY_IDLE_MS) continue;
+      (idle ||= []).push(p.id);
+    }
+    if (!idle) return;
+    for (const id of idle) {
+      if (this.destroyed) return;
+      this.log(`"${this.players.get(id)?.name}" sent Home after ${SUMMARY_IDLE_MS / 60000} minutes on the summary`);
+      this.removePlayer(id, 'summary');
+    }
+  }
+
+  /**
+   * Send every human back to the menu and close the room (an abandoned lobby, one that makes way on
+   * a full server, or a public match that kept failing).
    * @param {'idle'|'server'} reason what the players are told (`kicked`)
    * @param {string} why for the log
    */
@@ -614,7 +692,6 @@ export class Room {
 
   destroy() {
     this.destroyed = true;
-    this.autoStartAt = 0;
     this.match?.dispose();
     this.match = null;
     this.players.clear();

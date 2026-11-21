@@ -59,12 +59,11 @@ function withScreen(run) {
     mapId: 'drydock',
     reason: 'score',
     durationMs: 512000,
-    returnAt: 60000,
     teamScores: [50, 42],
     mvpId: 1,
     rows: [{ id: 1, name: 'Vik', team: TEAM.ALPHA, kills: 27, deaths: 11, assists: 6, headshots: 9, score: 2950, bestStreak: 8 }],
   };
-  const room = { settings: { isPublic: false }, players: [{ id: 1, ready: false, sittingOut: false }] };
+  const room = { settings: { isPublic: false }, players: [{ id: 1, ready: false, onSummary: true }] };
   const ctx = {
     events,
     settings: { get: () => 'Vik' },

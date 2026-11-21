@@ -5,7 +5,7 @@
 // the app state is `loading`.
 
 import { EV } from '../../../shared/events.js';
-import { PHASE } from '../../../shared/constants.js';
+import { PHASE, ERR } from '../../../shared/constants.js';
 import { C2S, S2C, encode } from '../../../shared/protocol.js';
 import { sanitizeLoadout } from '../../../shared/loadouts.js';
 import { smokeAge } from '../../../shared/ballistics.js';
@@ -16,6 +16,21 @@ export function createSession(g) {
   const bus = g.events;
   const offs = [];
   let lastCountdown = -1;
+
+  /**
+   * Room requests (create, join, Quick Play) sent and answered so far. The server answers each, in
+   * order, with its room (a first `roomState`) or a refusal (`error`). Answers up to `dropUpTo`
+   * belong to requests cancelled from Home: such a room is left at once, unseen (its `roomState` and
+   * `matchStart` are dropped), while a request sent after the cancel still gets its own room.
+   */
+  let sentRequests = 0;
+  let answeredRequests = 0;
+  let dropUpTo = 0;
+  /** The room this client last left by itself, and its id there: a broadcast from it still in flight is not a join. */
+  let leftCode = '';
+  let leftYou = 0;
+  /** The refusals that answer a room request. */
+  const ROOM_REFUSALS = new Set([ERR.NAME_INVALID, ERR.ROOM_NOT_FOUND, ERR.ROOM_FULL, ERR.ALREADY_IN_ROOM, ERR.SERVER_FULL, ERR.RATE_LIMIT, ERR.NOT_ALLOWED, ERR.MAP_UNAVAILABLE, ERR.BAD_SETTINGS]);
 
   const send = (type, fields) => (g.offline ? false : ctx.net?.send(encode(type, fields)));
   const sortScores = (rows) => rows.slice().sort((a, b) => b.score - a.score || a.id - b.id);
@@ -48,24 +63,48 @@ export function createSession(g) {
    * MATCH_CLOSED if a match was active, then ROOM_LEFT. A lost connection only
    * emits ROOM_LEFT: the NET_STATUS row of the app state machine owns that path.
    * @param {'left'|'kicked'|'disconnected'} reason
+   * @param {string} [kick] for `kicked`: the server's reason (`host`, `idle`, `server`, `summary`)
    */
-  function leave(reason) {
+  function leave(reason, kick) {
     const matchWasActive = ctx.app.isInMatch();
     const hadRoom = !!g.room;
+    if (reason === 'left' && g.room) {
+      leftCode = g.room.code;
+      leftYou = g.you;
+    }
+    // A lost connection answers nothing any more: whatever was asked is gone with it.
+    if (reason === 'disconnected') sentRequests = answeredRequests = dropUpTo = 0;
     g.room = null;
     g.you = 0;
     resetMatchState();
     if (reason !== 'disconnected' && matchWasActive) bus.emit(EV.MATCH_CLOSED, {});
-    if (hadRoom) bus.emit(EV.ROOM_LEFT, { reason });
+    if (hadRoom) bus.emit(EV.ROOM_LEFT, kick ? { reason, kick } : { reason });
   }
 
   // ------------------------------------------------------------------ room ---
   function onRoomState(msg) {
     const prev = g.room;
     const room = msg.room;
+    if (!prev) {
+      // A broadcast from the room this client just left (the same id there: a new join gets a new one).
+      if (room.code === leftCode && msg.you === leftYou) return;
+      if (answeredRequests < sentRequests) {
+        answeredRequests++;
+        if (answeredRequests <= dropUpTo) {
+          // The answer to a cancelled Quick Play: never joined (the server was told to leave it).
+          leftCode = room.code;
+          leftYou = msg.you;
+          return;
+        }
+      }
+      leftCode = '';
+    }
+    // PLAY AGAIN moved this player to another public match: a new room, announced as one. The summary
+    // stays up until that match's `matchStart` replaces it.
+    const switched = !!prev && prev.code !== room.code;
     g.room = room;
     g.you = msg.you;
-    if (!prev) {
+    if (!prev || switched) {
       bus.emit(EV.ROOM_JOINED, { room, you: g.you });
     } else {
       for (const p of room.players) {
@@ -77,9 +116,10 @@ export function createSession(g) {
       if (prev.hostId !== room.hostId) bus.emit(EV.HOST_CHANGED, { id: room.hostId, name: g.getPlayerName(room.hostId), isYou: room.hostId === g.you });
     }
     bus.emit(EV.ROOM_STATE, { room, you: g.you });
-    // Back in the lobby while a match was known here, or the room moved on to a match this player
-    // sits out (they cancelled the public requeue, I5): that match is over for this client.
-    if (g.match && (room.phase === 'lobby' || !!findIn(room.players, g.you)?.sittingOut)) {
+    // The room is in its lobby while a match is known here. With a result held (the summary) it closes
+    // only once the server says this player is back in the room (their own BACK TO ROOM): nothing else
+    // ever takes a player off their summary. Without one (the match was stopped), it closes at once.
+    if (g.match && room.phase === 'lobby' && !switched && !(g.result && findIn(room.players, g.you)?.onSummary)) {
       resetMatchState();
       bus.emit(EV.MATCH_CLOSED, {});
     }
@@ -205,6 +245,8 @@ export function createSession(g) {
       case S2C.ROOM_STATE:
         return onRoomState(msg);
       case S2C.MATCH_START:
+        // A match of a room this client is not in (a cancelled Quick Play, a room it just left) is not its own.
+        if (!g.room) return undefined;
         return beginMatch(msg.match);
       case S2C.SNAPSHOT:
         return onSnapshot(msg.snap, msg.recvAt || 0, newest);
@@ -216,9 +258,11 @@ export function createSession(g) {
           relation: msg.from === 0 ? 'system' : msg.from === g.you ? 'self' : g.isEnemy(msg.from) ? 'hostile' : 'friendly',
         });
       case S2C.ERROR:
+        // A refused room request: that answer came, no room is coming from it.
+        if (!g.room && answeredRequests < sentRequests && ROOM_REFUSALS.has(msg.code)) answeredRequests++;
         return bus.emit(EV.NET_ERROR, { code: msg.code, message: msg.message });
       case S2C.KICKED:
-        return leave('kicked');
+        return leave('kicked', msg.reason);
       default:
         return undefined;
     }
@@ -228,22 +272,38 @@ export function createSession(g) {
   function wire() {
     const on = (name, fn) => offs.push(bus.on(name, fn));
     const saveName = (name) => ctx.settings.set('callsign', name);
+    /** A room request that went out: one more answer to come (a cancel made before it never touches it). */
+    const request = (type, fields) => {
+      if (send(type, fields) !== false) sentRequests++;
+    };
     on(EV.UI_CREATE_ROOM, (p) => {
       saveName(p.name);
-      send(C2S.CREATE_ROOM, { name: p.name, loadout: g.getLoadout(), settings: p.settings || {} });
+      request(C2S.CREATE_ROOM, { name: p.name, loadout: g.getLoadout(), settings: p.settings || {} });
     });
     on(EV.UI_JOIN_ROOM, (p) => {
       saveName(p.name);
-      send(C2S.JOIN_ROOM, { code: p.code, name: p.name, loadout: g.getLoadout() });
+      request(C2S.JOIN_ROOM, { code: p.code, name: p.name, loadout: g.getLoadout() });
     });
     on(EV.UI_QUICK_PLAY, (p) => {
       saveName(p.name);
-      send(C2S.QUICK_PLAY, { name: p.name, loadout: g.getLoadout() });
+      request(C2S.QUICK_PLAY, { name: p.name, loadout: g.getLoadout() });
+    });
+    // Home's Cancel while a Quick Play is being answered: leave whatever room it lands in, unseen.
+    on(EV.UI_CANCEL_QUICK_PLAY, () => {
+      if (g.offline) return;
+      send(C2S.LEAVE_ROOM);
+      // Every request asked so far is cancelled; one asked after this gets its own room.
+      dropUpTo = sentRequests;
+      if (g.room) leave('left');
     });
     on(EV.UI_LEAVE_ROOM, () => {
       if (!g.room) return;
       send(C2S.LEAVE_ROOM);
       leave('left');
+    });
+    // A private room's summary: back to the room as it is now (its lobby, or into its running match).
+    on(EV.UI_BACK_TO_ROOM, () => {
+      if (g.room) send(C2S.BACK_TO_ROOM);
     });
     on(EV.UI_SET_TEAM, (p) => send(C2S.SET_TEAM, { team: p.team }));
     on(EV.UI_UPDATE_ROOM_SETTINGS, (p) => send(C2S.UPDATE_SETTINGS, { settings: p.settings }));

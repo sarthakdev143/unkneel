@@ -177,26 +177,119 @@ test('leave: state is cleared first, then MATCH_CLOSED (if a match was active), 
   assert.deepEqual(lobbyOrder, ['left']);
 });
 
-test('sit out (I5): when the room moves on without the local player (sittingOut in roomState), the end screen closes into the lobby; the others are not affected', { skip: needSim }, () => {
+/** The room as the server sends it, with `onSummary` set for the ids in `away`. */
+function roomWith(c, phase, away) {
+  const state = c.server.roomState(1, phase);
+  state.room.players = state.room.players.map((p) => ({ ...p, onSummary: away.includes(p.id) }));
+  return state;
+}
+
+test('the summary stays: a room in its lobby or playing on without the local player never closes it; only the answer to their own BACK TO ROOM does', { skip: needSim }, () => {
   const c = connectClient({ createGame, world, mapDef });
-  const result = { matchId: 1, mode: 'tdm', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.ALPHA, winnerId: 0, teamScores: [50, 3], rows: [], mvpId: 1, durationMs: 1, returnAt: 1 };
+  const result = { matchId: 1, mode: 'tdm', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.ALPHA, winnerId: 0, teamScores: [50, 3], rows: [], mvpId: 1, durationMs: 1 };
+  c.link.push({ t: S2C.MATCH_END, result });
+  c.link.push(roomWith(c, 'lobby', [1, 2]));
+  c.frame();
+  assert.equal(c.h.getState(), 'postmatch');
+  // A minute of a private room in its lobby, then playing a match without this player, then its lobby again.
+  for (let i = 0; i < 60; i++) c.frame(1000);
+  c.link.push(roomWith(c, 'match', [1]));
+  c.frame();
+  c.link.push(roomWith(c, 'lobby', [1, 2]));
+  c.frame();
+  assert.equal(c.h.getState(), 'postmatch', 'nothing moved the player off the summary');
+  assert.equal(c.h.count(EV.MATCH_CLOSED), 0);
+  assert.equal(c.game.getResult(), result);
+  // Their own BACK TO ROOM: sent, and the summary closes on the answer.
+  c.h.events.emit(EV.UI_BACK_TO_ROOM, {});
+  assert.equal(c.link.sent.at(-1).t, C2S.BACK_TO_ROOM);
+  c.link.push(roomWith(c, 'lobby', [2]));
+  c.frame();
+  assert.equal(c.h.count(EV.MATCH_CLOSED), 1);
+  assert.equal(c.h.getState(), 'lobby');
+  assert.equal(c.game.getMatch(), null);
+  assert.equal(c.game.getResult(), null);
+});
+
+test('a public PLAY AGAIN that moves the player: the new room is a join, the summary stays until its matchStart, then loading', { skip: needSim }, () => {
+  const c = connectClient({ createGame, world, mapDef });
+  const result = { matchId: 1, mode: 'tdm', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.ALPHA, winnerId: 0, teamScores: [50, 3], rows: [], mvpId: 1, durationMs: 1 };
   c.link.push({ t: S2C.MATCH_END, result });
   c.frame();
   assert.equal(c.h.getState(), 'postmatch');
-  // Someone else's room state says the local player sits out: nothing for them.
-  const other = c.server.roomState(1, 'match');
-  other.room.players = other.room.players.map((p) => ({ ...p, sittingOut: p.id !== 1 }));
-  c.link.push(other);
+  const joined = c.h.count(EV.ROOM_JOINED);
+  const moved = roomWith(c, 'match', []);
+  moved.room.code = 'NEWRM';
+  moved.room.settings.isPublic = true;
+  c.link.push(moved);
   c.frame();
-  assert.equal(c.h.getState(), 'postmatch', 'another player sitting out changes nothing here');
-  const mine = c.server.roomState(1, 'match');
-  mine.room.players = mine.room.players.map((p) => ({ ...p, sittingOut: p.id === 1 }));
-  c.link.push(mine);
+  assert.equal(c.h.count(EV.ROOM_JOINED), joined + 1, 'another room: announced as a join');
+  assert.equal(c.game.getRoom().code, 'NEWRM');
+  assert.equal(c.h.getState(), 'postmatch', 'the summary stays until the match comes');
+  assert.equal(c.h.count(EV.MATCH_CLOSED), 0);
+  c.link.push(c.server.matchStart());
   c.frame();
-  assert.equal(c.h.count(EV.MATCH_CLOSED), 1);
-  assert.equal(c.h.getState(), 'lobby', 'the room plays on; this player waits in its lobby');
-  assert.equal(c.game.getMatch(), null);
-  assert.equal(c.game.getResult(), null);
+  assert.equal(c.h.getState(), 'loading');
+});
+
+test('Quick Play: a room that is playing is never shown as a lobby; a cancelled Quick Play drops the room it lands in, unseen', () => {
+  const s = lobby();
+  s.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  s.link.push(s.server.roomState(1, 'match'));
+  s.frame();
+  assert.equal(s.h.getState(), 'menu', 'a room that plays: no lobby on the way');
+  assert.ok(s.game.getRoom());
+  s.link.push(s.server.matchStart());
+  s.frame();
+  assert.equal(s.h.getState(), 'loading');
+
+  // Cancelled before the answer came: the room and its match are dropped when they arrive.
+  const t = lobby();
+  t.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  t.h.events.emit(EV.UI_CANCEL_QUICK_PLAY, {});
+  assert.deepEqual(t.link.sent.map((m) => m.t), [C2S.QUICK_PLAY, C2S.LEAVE_ROOM]);
+  t.link.push(t.server.roomState(1, 'match'));
+  t.link.push(t.server.matchStart());
+  t.frame();
+  assert.equal(t.game.getRoom(), null, 'never joined');
+  assert.equal(t.game.getMatch(), null);
+  assert.equal(t.h.count(EV.ROOM_JOINED), 0);
+  assert.equal(t.h.count(EV.MATCH_INCOMING), 0);
+  assert.equal(t.h.getState(), 'menu');
+  t.link.push(t.server.roomState(1, 'match'));
+  t.frame();
+  assert.equal(t.game.getRoom(), null, 'a broadcast from that room still in flight is not a join either');
+  // The next PLAY is a fresh request: its room is joined, even the same room again (a new join has a new id there).
+  t.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  const again = t.server.roomState(1, 'match');
+  again.you = 4;
+  t.link.push(again);
+  t.frame();
+  assert.ok(t.game.getRoom());
+
+  // Cancelled after the room arrived: it is left (ROOM_LEFT left).
+  const u = lobby();
+  u.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  u.link.push(u.server.roomState(1, 'match'));
+  u.frame();
+  u.h.events.emit(EV.UI_CANCEL_QUICK_PLAY, {});
+  assert.equal(u.link.sent.at(-1).t, C2S.LEAVE_ROOM);
+  assert.equal(u.game.getRoom(), null);
+  assert.equal(u.h.last(EV.ROOM_LEFT).reason, 'left');
+  u.link.push(u.server.matchStart());
+  u.frame();
+  assert.equal(u.game.getMatch(), null, 'its matchStart, still in flight, is not this client\'s');
+  assert.equal(u.h.getState(), 'menu');
+
+  // A refusal ends a cancelled search: the next room is joined.
+  const v = lobby();
+  v.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  v.h.events.emit(EV.UI_CANCEL_QUICK_PLAY, {});
+  v.link.push({ t: S2C.ERROR, code: 'SERVER_FULL', message: 'full' });
+  v.frame();
+  v.link.push(v.server.roomState(1, 'lobby'));
+  v.frame();
+  assert.ok(v.game.getRoom());
 });
 
 test('gun game: every other operator is an enemy', () => {
@@ -211,7 +304,7 @@ test('gun game: every other operator is an enemy', () => {
 
 test('gun game result: the knife-rung winner is a victory only for that player', { skip: needSim }, () => {
   const c = connectClient({ createGame, world, mapDef });
-  const win = { matchId: 1, mode: 'gungame', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.NONE, winnerId: 1, teamScores: [9, 0], rows: [], mvpId: 1, durationMs: 1, returnAt: 1 };
+  const win = { matchId: 1, mode: 'gungame', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.NONE, winnerId: 1, teamScores: [9, 0], rows: [], mvpId: 1, durationMs: 1 };
   c.link.push({ t: S2C.MATCH_END, result: win });
   c.frame();
   assert.equal(c.h.last(EV.MATCH_END).outcome, 'victory');
@@ -223,9 +316,15 @@ test('gun game result: the knife-rung winner is a victory only for that player',
   assert.equal(lost.h.last(EV.MATCH_END).outcome, 'defeat');
 });
 
-test('match flow: return to the lobby closes the match; the result outcome is relative to the local player', { skip: needSim }, () => {
+test('match flow: the result outcome is relative to the local player; a stopped match (the lobby, no result held) closes at once', { skip: needSim }, () => {
+  const stopped = connectClient({ createGame, world, mapDef });
+  stopped.link.push(stopped.server.roomState(1, 'lobby'));
+  stopped.frame();
+  assert.equal(stopped.h.count(EV.MATCH_CLOSED), 1, 'no result: the match was stopped, straight to the lobby');
+  assert.equal(stopped.h.getState(), 'lobby');
+
   const c = connectClient({ createGame, world, mapDef });
-  const result = { matchId: 1, mode: 'tdm', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.BRAVO, winnerId: 0, teamScores: [3, 50], rows: [], mvpId: 2, durationMs: 1, returnAt: 1 };
+  const result = { matchId: 1, mode: 'tdm', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.BRAVO, winnerId: 0, teamScores: [3, 50], rows: [], mvpId: 2, durationMs: 1 };
   c.link.push({ t: S2C.MATCH_END, result });
   c.frame();
   assert.equal(c.h.last(EV.MATCH_END).outcome, 'defeat');
@@ -235,7 +334,10 @@ test('match flow: return to the lobby closes the match; the result outcome is re
   const corrections = c.stats().corrections;
   c.run(30);
   assert.equal(c.stats().corrections, corrections, 'the post-match coast of the body is not a misprediction');
-  c.link.push(c.server.roomState(1, 'lobby'));
+  c.link.push(roomWith(c, 'lobby', [1]));
+  c.frame();
+  assert.equal(c.h.getState(), 'postmatch', 'on the summary until BACK TO ROOM');
+  c.link.push(roomWith(c, 'lobby', []));
   c.frame();
   assert.equal(c.h.count(EV.MATCH_CLOSED), 1);
   assert.equal(c.h.getState(), 'lobby');
@@ -300,3 +402,37 @@ test('loading is silent: state is applied, FLOW / SRV events wait, MATCH_INCOMIN
   assert.equal(s.h.errors.length, 0);
 });
 
+
+test('Quick Play cancel is per request: a new request sent before the cancelled one is answered gets its own room; the cancelled one stays dropped', () => {
+  for (const next of [EV.UI_CREATE_ROOM, EV.UI_QUICK_PLAY, EV.UI_JOIN_ROOM]) {
+    const s = lobby();
+    s.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+    s.h.events.emit(EV.UI_CANCEL_QUICK_PLAY, {});
+    // Within the same round trip, the player asks again.
+    s.h.events.emit(next, { name: 'Ghost', code: 'ABCDE', settings: {} });
+    assert.deepEqual(s.link.sent.map((m) => m.t).slice(0, 2), [C2S.QUICK_PLAY, C2S.LEAVE_ROOM]);
+    // The server answers in order: the cancelled Quick Play's room (and its match), then the new request's room.
+    const cancelled = s.server.roomState(1, 'match');
+    cancelled.room.code = 'OLDRM';
+    s.link.push(cancelled);
+    s.link.push(s.server.matchStart());
+    const wanted = s.server.roomState(1, next === EV.UI_CREATE_ROOM ? 'lobby' : 'match');
+    wanted.room.code = 'NEWRM';
+    s.link.push(wanted);
+    s.frame();
+    assert.equal(s.game.getRoom()?.code, 'NEWRM', `${next}: the new request's room is adopted`);
+    assert.equal(s.h.count(EV.ROOM_JOINED), 1, `${next}: the cancelled room was never joined`);
+    assert.equal(s.h.count(EV.MATCH_INCOMING), 0, `${next}: the cancelled room's match was dropped`);
+  }
+  // A cancelled request refused by the server: the refusal answers it, the next room is adopted.
+  const r = lobby();
+  r.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  r.h.events.emit(EV.UI_CANCEL_QUICK_PLAY, {});
+  r.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  r.link.push({ t: S2C.ERROR, code: 'RATE_LIMIT', message: 'slow down' });
+  const room = r.server.roomState(1, 'match');
+  room.room.code = 'NEWRM';
+  r.link.push(room);
+  r.frame();
+  assert.equal(r.game.getRoom()?.code, 'NEWRM');
+});

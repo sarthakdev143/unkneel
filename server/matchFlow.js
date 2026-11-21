@@ -1,8 +1,9 @@
 // The phase machine of a match (CONTRACT 6.3 step 2): loading -> pre-round ->
-// live -> post -> back to the lobby, with the announcements, the end
-// conditions (score, time, forfeit) and the idle kick that hang off it.
+// live -> post, with the announcements, the end conditions (score, time,
+// forfeit) and the idle kick that hang off it. POST is final: the match is not
+// stepped again (the room keeps its result for the summary, Room.onMatchFinished).
 
-import { PHASE, ANNOUNCE, PREROUND_MS, POSTMATCH_MS, POSTMATCH_PUBLIC_MS, TEAM, TICK_RATE } from '../shared/constants.js';
+import { PHASE, ANNOUNCE, PREROUND_MS, TEAM, TICK_RATE } from '../shared/constants.js';
 import { samplePresence } from './matchReport.js';
 
 /** A human whose input has not changed for this long while the round is live is removed. */
@@ -34,11 +35,6 @@ function announce(match, code, team, id) {
   match.emit({ type: 'announce', code, team, id });
 }
 
-/** How long the end screen lasts: longer in a public room, where the rewards play out before the next match. */
-export function postMatchMs(match) {
-  return match.settings.isPublic ? POSTMATCH_PUBLIC_MS : POSTMATCH_MS;
-}
-
 /** Final scoreboard: self-contained rows, so it survives players leaving during the end screen. */
 function buildResult(match, reason, draw, winnerTeam, winnerId) {
   const rows = [];
@@ -61,14 +57,14 @@ function buildResult(match, reason, draw, winnerTeam, winnerId) {
     rows,
     mvpId: rows.length > 0 && rows[0].score > 0 ? rows[0].id : 0,
     durationMs: Math.max(0, Math.round(match.time - match.liveStartedAt)),
-    returnAt: Math.round(match.time + postMatchMs(match)),
   };
 }
 
 function enterPost(match, reason, draw, winnerTeam, winnerId) {
   match.result = buildResult(match, reason, draw, winnerTeam, winnerId);
   match.phase = PHASE.POST;
-  match.phaseEndsAt = match.time + postMatchMs(match);
+  // Open ended: the summary lasts until each player chooses (Room.onMatchFinished).
+  match.phaseEndsAt = 0;
   const r = match.result;
   const outcome = r.draw ? 'draw' : r.winnerTeam ? `${r.winnerTeam === TEAM.ALPHA ? 'ALPHA' : 'BRAVO'} wins` : `player ${r.winnerId} wins`;
   match.room?.log?.(`match #${match.matchId} over by ${reason}: ${outcome} ${r.teamScores[0]}-${r.teamScores[1]} after ${Math.round(r.durationMs / 1000)} s`);
@@ -161,7 +157,8 @@ function findIdle(match) {
 /**
  * Advance the phase machine by one tick.
  * @param {import('./match.js').Match} match
- * @returns {boolean} true on the tick that enters PHASE.POST (the caller forces a snapshot, then sends matchEnd)
+ * @returns {boolean} true on the tick that enters PHASE.POST (the caller forces a snapshot, sends matchEnd and
+ *   hands the match back to its room, which stops stepping it)
  */
 export function stepPhase(match) {
   const time = match.time;
@@ -207,10 +204,7 @@ export function stepPhase(match) {
       return false;
     }
     default:
-      if (time >= match.phaseEndsAt) {
-        match.ended = true;
-        match.room?.onMatchEnded();
-      }
+      // POST: never stepped (the room finished the match on the tick it entered POST).
       return false;
   }
 }

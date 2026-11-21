@@ -193,8 +193,12 @@ try {
   await shot(A, '04-postmatch-forfeit');
   const postText = await A.page.evaluate(() => document.getElementById('layer-shell')?.innerText || document.body.innerText);
   log('post-match text:', postText.replace(/\s+/g, ' ').slice(0, 300));
-  await waitState(A, ['lobby'], 120000);
-  check(true, 'A returned to the lobby after the post-match screen');
+  // Nothing moves a player off the summary by itself: BACK TO ROOM (the private summary's action).
+  await A.page.waitForTimeout(5000);
+  check(await A.page.evaluate(() => window.__bl.state() === 'postmatch'), 'A: still on the summary (no automatic return to the lobby)');
+  await A.page.evaluate(() => window.__bl.ctx.events.emit('ui:backtoroom', {}));
+  await waitState(A, ['lobby'], 30000);
+  check(true, 'A went back to the room from the summary');
 
   // --------------------------------------------------------------- match 2 ---
   for (let i = 0; i < 4; i++) await bots.getByRole('button', { name: 'Increase' }).click();

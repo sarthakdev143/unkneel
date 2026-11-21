@@ -3,7 +3,7 @@
 // name in its muted colour (yours friendly, theirs hostile), "Your team" on yours, JOIN <TEAM> on the
 // other, and the count. A row is the player's card initial (or the bot mark), the name with the
 // Supporter mark and the title, the weapon they carry, and under it one quiet line of what they
-// are (Host, You, Ready, the level, the ping; or Bot and its skill); the host can remove others (×,
+// are (Host, You, Ready or On results, the level, the ping; or Bot and its skill); the host can remove others (×,
 // on a hovered or focused row, always on touch). Open places are "+ Invite a friend" rows (two a
 // group at most) that copy the room's link. Rows are rebuilt only when the roster really changed;
 // pings are patched in place, so the two-second ping refresh never disturbs hover or focus.
@@ -50,12 +50,14 @@ export function createRoster(ctx, opts = {}) {
         : null;
     // What the player is, in one quiet line: the marks first, then the level or the bot's skill,
     // then the ping. The host starts the match and bots are always ready, so neither says Ready;
-    // a player who has not readied up says nothing (the ready line counts them).
+    // a player who has not readied up says nothing (the ready line counts them). A player still on
+    // the summary of the last match is not back yet: "On results" (the room shows who is back).
     const asks = !p.isBot && !p.isHost;
     const sub = [
       p.isHost ? h('span.sh-roster__mark', { text: 'Host' }) : null,
       self ? h('span.sh-roster__mark.sh-roster__mark--you', { text: 'You' }) : null,
-      asks && p.ready ? h('span.sh-roster__ready.is-ready', { text: 'Ready' }) : null,
+      !p.isBot && p.onSummary ? h('span.sh-roster__ready.is-away', { text: 'On results' }) : null,
+      asks && !p.onSummary && p.ready ? h('span.sh-roster__ready.is-ready', { text: 'Ready' }) : null,
       p.isBot ? h('span.sh-roster__level.sh-roster__level--bot', { text: 'Bot' }) : null,
       p.isBot ? h('span.sh-roster__skill', { text: skill }) : null,
       !keep && !p.isBot ? h('span.sh-roster__level.sh-num', null, [h('i', { text: 'Lvl' }), h('span', { text: ` ${Math.max(1, p.level || 1)}` })]) : null,
@@ -101,7 +103,7 @@ export function createRoster(ctx, opts = {}) {
     const tdm = isTeamMode(room.settings.mode);
     const myTeam = room.players.find((p) => p.id === view.you)?.team || TEAM.NONE;
     const skill = SKILL[room.settings.botDifficulty] || room.settings.botDifficulty || '';
-    const sig = `${view.you}|${view.host}|${view.canSwitch}|${room.settings.mode}|${skill}|${room.maxPlayers}|${room.players.map((p) => `${p.id}:${p.name}:${p.team}:${p.isHost ? 1 : 0}:${p.isBot ? 1 : 0}:${p.loadout.primary}:${p.loadout.secondary}:${p.level}:${p.title}:${p.card}:${p.supporter ? 1 : 0}:${p.ready ? 1 : 0}`).join(',')}`;
+    const sig = `${view.you}|${view.host}|${view.canSwitch}|${room.settings.mode}|${skill}|${room.maxPlayers}|${room.players.map((p) => `${p.id}:${p.name}:${p.team}:${p.isHost ? 1 : 0}:${p.isBot ? 1 : 0}:${p.loadout.primary}:${p.loadout.secondary}:${p.level}:${p.title}:${p.card}:${p.supporter ? 1 : 0}:${p.ready ? 1 : 0}:${p.onSummary ? 1 : 0}`).join(',')}`;
     if (sig !== signature) {
       signature = sig;
       // Keyboard focus survives the rebuild: the same control if it still exists,

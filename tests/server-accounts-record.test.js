@@ -12,7 +12,7 @@ import { killPlayer, logDamage } from '../server/scoring.js';
 import { buildMatchReport } from '../server/matchReport.js';
 import { initMaps } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
-import { PHASE, PREROUND_MS, SPAWN_PROTECTION, POSTMATCH_MS, POSTMATCH_PUBLIC_MS, BUTTON, RAY, TEAM } from '../shared/constants.js';
+import { PHASE, PREROUND_MS, SPAWN_PROTECTION, BUTTON, RAY, TEAM } from '../shared/constants.js';
 import { S2C } from '../shared/protocol.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { eyeHeight, chestHeight } from '../shared/pose.js';
@@ -227,9 +227,9 @@ test('record: a match ending after UTC midnight gives first-of-day and counts in
   for (const c of progressed) assert.ok(stored.some((s) => s.challengeId === c.id && s.progress === c.after), `${c.id} stored under the new day`);
   assert.deepEqual(t.store.getChallenges(id, [periods(start).daily.key]), [], 'nothing under the old day');
 
-  // A second match the same day.
-  h.run(POSTMATCH_MS / 1000 + 1);
+  // A second match the same day: everyone goes back to the room (the lobby is there at once).
   assert.equal(h.room.phase, 'lobby');
+  for (const c of h.clients) c.send('backToRoom');
   a.send('startMatch');
   for (const c of h.clients) c.send('loaded');
   h.run(LIVE_AFTER);
@@ -437,7 +437,7 @@ test('recordMatch: a throwing store logs once, sends nothing, and the room still
   assert.equal(a.progress, null);
   assert.equal(b.progress, null);
   assert.equal(lines.filter((l) => /record/.test(l)).length, 1, lines.join(' | '));
-  h.run(POSTMATCH_MS / 1000 + 0.5);
+  h.run(0.5);
   assert.equal(h.room.phase, 'lobby');
 });
 
@@ -525,13 +525,18 @@ test('timing: matchEnd reaches the client before progress, and progress arrives 
   assert.ok(a.order.indexOf(S2C.MATCH_END) < a.order.indexOf(S2C.PROGRESS));
 });
 
-test('post-match: a public room shows its end screen for POSTMATCH_PUBLIC_MS, a private room for POSTMATCH_MS (ruling A3)', async () => {
-  assert.equal(POSTMATCH_MS, 10000);
-  assert.equal(POSTMATCH_PUBLIC_MS, 20000);
-  for (const [isPublic, ms] of [[false, POSTMATCH_MS], [true, POSTMATCH_PUBLIC_MS]]) {
+test('post-match: the summary has no clock in either kind of room (no returnAt, an open-ended POST), so the rewards never race a return (ruling A3)', async () => {
+  for (const isPublic of [false, true]) {
     const { h } = await setup({ settings: { isPublic } });
+    const [a] = h.clients;
     await finish(h);
-    assert.equal(h.match.phaseEndsAt - h.match.time, ms);
-    assert.equal(h.match.result.returnAt - Math.round(h.match.time), ms);
+    assert.equal(h.match.phaseEndsAt, 0, 'POST is open ended');
+    assert.ok(!('returnAt' in h.match.result), 'nothing to count down to');
+    assert.ok(!('returnAt' in a.result));
+    h.run(30);
+    assert.ok(a.progress, 'the rewards arrived');
+    assert.equal(h.room.phase, isPublic ? 'match' : 'lobby', isPublic ? 'a public room keeps its finished match' : 'a private room is in its lobby');
+    assert.equal(h.room.matchesPlayed, 1, 'and nothing started by itself');
+    assert.ok(h.room.players.get(a.id).onSummary, 'the player is still on their summary');
   }
 });

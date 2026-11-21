@@ -3,19 +3,23 @@
 // (the slam: only the word and the score), then one block under it changes as the sequence plays
 // (your match: kills, deaths, assists, score, MVP; then the XP counting up, its lines in the quiet
 // corner on the right; then settled: the XP total, the level and the next unlock, with the unlocks
-// and the challenges in the corner). The menu never moves: PLAY AGAIN (with what a press does on its
-// right), SCOREBOARD and LEAVE ROOM. The final scoreboard and the XP breakdown sit behind doors
-// (SCOREBOARD; the XP block itself). Every motion of the rewards is sampled from rewardTimeline.js.
+// and the challenges in the corner). The menu never moves: the main button (with what a press does on
+// its right), SCOREBOARD, and the way out. A public match: PLAY AGAIN (straight into the next match,
+// this player alone) and MAIN MENU. A private room: BACK TO ROOM (its lobby, or into the match it
+// plays) and LEAVE ROOM, for the host and members alike. Nothing on this screen counts down and
+// nothing moves the player off it: it stays until they choose. The final scoreboard and the XP
+// breakdown sit behind doors (SCOREBOARD; the XP block itself). Every motion of the rewards is
+// sampled from rewardTimeline.js.
 
 import './postmatch.css';
 import { EV } from '../../../../shared/events.js';
-import { TEAM, TEAM_NAMES, POSTMATCH_MS, ERR, isTeamMode } from '../../../../shared/constants.js';
+import { TEAM, TEAM_NAMES, ERR, isTeamMode } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { UNLOCK_BY_ID, levelInfo } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
 import { line, keys, keepInView, reveal } from './v3.js';
 import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, formatXp, unlockState, nextUnlock, OUTCOME_PLATES } from './model.js';
-import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, createPlayAgainSender, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
+import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
 import { xpBar, unlockTile, nextChip } from './progressKit.js';
 import { mountGoogleButton } from './googleButton.js';
 
@@ -24,10 +28,8 @@ const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
 export const SLAM_MS = 1900;
 /** How long "your match" holds after the slam before the XP counts (none with reduced motion). */
 export const YOU_MS = 1500;
-/** A countdown that cannot finish before the room returns to its lobby fires this long before. */
-const RETURN_MARGIN_MS = 1500;
-/** The refusals of a PLAY AGAIN (M1): the button comes back with "Couldn't start". */
-const AGAIN_REFUSED = new Set([ERR.RATE_LIMIT, ERR.MAP_UNAVAILABLE, ERR.NOT_ALLOWED, ERR.NOT_HOST, ERR.NOT_IN_ROOM]);
+/** The refusals of the main button (M1): it comes back with "Couldn't join" / "Couldn't go back". */
+const AGAIN_REFUSED = new Set([ERR.RATE_LIMIT, ERR.MAP_UNAVAILABLE, ERR.NOT_ALLOWED, ERR.NOT_HOST, ERR.NOT_IN_ROOM, ERR.SERVER_FULL]);
 /** A refusal comes within a round trip; later errors are about something else. */
 const REFUSAL_WINDOW_MS = 5000;
 /** The scoreboard's columns: one table in FFA has room for headshots; two side by side do not. */
@@ -71,7 +73,7 @@ function board(rows, opts) {
   return h(`section.sh-pb${opts.wide ? '.sh-pb--wide' : ''}`, { 'aria-label': opts.title }, [head, colRow, ...body]);
 }
 
-/** `uiSeek` (viewer fixtures only): ms after the slam, `end`, or `end+<ms>` (into the countdown). */
+/** `uiSeek` (viewer fixtures only): ms after the slam, `end`, or `end+<ms>` (past the sequence). */
 function parseSeek(raw) {
   if (raw === null || raw === undefined || raw === '') return null;
   const m = /^end(?:\+(\d+))?$/.exec(String(raw));
@@ -340,20 +342,16 @@ export function createPostmatchScreen(ctx, shell) {
   const quiet = h('p.sh-v3__note.sh-post__quiet');
   quiet.hidden = true;
 
-  // ------------------------------------------------------ PLAY AGAIN ---
+  // ------------------------------- PLAY AGAIN / BACK TO ROOM, the way out ---
   const again = line('Play again', (e) => onAgainClick(e), { cls: 'sh-post__again', sound: 'confirm', value: true });
-  const againFill = h('i.sh-post__againfill', { 'aria-hidden': 'true' });
-  again.el.append(againFill);
   again.el.dataset.navFirst = '';
-  const cancel = line('Cancel', () => cancelRequeue(), { cls: 'sh-post__cancel', sound: 'back', value: 'Sit the next one out' });
-  cancel.el.hidden = true;
   const boardBtn = line('Scoreboard', () => toggleBoard(), { cls: 'sh-post__boardbtn', sound: 'toggle' });
   boardBtn.el.setAttribute('aria-expanded', 'false');
-  const leave = line('Leave room', () => ctx.events.emit(EV.UI_LEAVE_ROOM, {}), { cls: 'sh-post__leave.sh-vi--leave', sound: 'back', quiet: true });
-  const menu = h('nav.sh-v3__menu.sh-post__menu', { 'aria-label': 'After the match' }, [again.el, cancel.el, boardBtn.el, h('hr.sh-v3__rule'), leave.el]);
+  const leave = line('Main menu', () => ctx.events.emit(EV.UI_LEAVE_ROOM, {}), { cls: 'sh-post__leave.sh-vi--leave', sound: 'back', quiet: true });
+  const menu = h('nav.sh-v3__menu.sh-post__menu', { 'aria-label': 'After the match' }, [again.el, boardBtn.el, h('hr.sh-v3__rule'), leave.el]);
 
   let keyArmed = false;
-  /** A press during the slam, the sequence or a pending reward is a skip, never a requeue (it moves a public room on). */
+  /** A press during the slam, the sequence or a pending reward is a skip, never the main button. */
   const busy = () => !slamOver || (tl && lastT < tl.total) || el.classList.contains('is-pending') || now() < youUntil;
   function onAgainClick(e) {
     // A pad's A clicks the focused button (core/input: an untrusted click, detail 0, no keydown); a
@@ -372,7 +370,7 @@ export function createPostmatchScreen(ctx, shell) {
   }
   again.el.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    // Never a requeue by accident: not while the slam, the sequence or a pending reward plays (the
+    // Never the main button by accident: not while the slam, the sequence or a pending reward plays (the
     // press is a skip then), not inside the grace after the slam's end or a skip, and never on a
     // movement key (Space is jump: players mash it).
     if (busy() || moveCodes.has(e.code) || gate.settling(performance.now())) {
@@ -385,10 +383,7 @@ export function createPostmatchScreen(ctx, shell) {
     keyArmed = false;
   });
 
-  const countdown = h('b.sh-num');
-  const lobbyIn = h('div.sh-v3__kicker.sh-post__return', null, [h('span', { text: 'Lobby in' }), countdown]);
-  const escWord = h('span', { text: 'Cancel' });
-  const escHint = h('span.sh-v3__keys', null, [h('b', { text: '[Esc]' }), escWord]);
+  const escHint = h('span.sh-v3__keys', null, [h('b', { text: '[Esc]' }), h('span', { text: 'Back' })]);
   escHint.hidden = true;
   const hints = h('div.sh-post__hints', null, [keys('Enter', 'Select'), escHint]);
 
@@ -400,28 +395,24 @@ export function createPostmatchScreen(ctx, shell) {
 
   const col = h('section.sh-post__col', null, [context, banner, scoreLine, h('div.sh-post__stage', null, [you, rewards.xp]), quiet, menu]);
   // One data-nav="v" walk over the screen: the XP block, the menu, then (a guest's) sign-in door in the corner.
-  const el = h('div.sh-screen.sh-post.sh-v3', { data: { phase: 'slam', nav: 'v' } }, [plate, col, corner, boardBox, lobbyIn, hints]);
+  const el = h('div.sh-screen.sh-post.sh-v3', { data: { phase: 'slam', nav: 'v' } }, [plate, col, corner, boardBox, hints]);
   // Below 1000 px wide the screen is one scrolling column: the focused line stays in view.
   keepInView(el);
 
   // ------------------------------------------------------------- state ---
   let outcome = '';
   let rendered = 0;
-  let shownSeconds = -1;
-  /** The length of this end screen: a public room shows it longer than a private one (POSTMATCH_PUBLIC_MS). */
-  let countTotal = POSTMATCH_MS;
   let slamTimer = 0;
   let slamOver = false;
   /** I1: a held key, a modifier, a movement key or a stray click inside the grace never skips. */
   const gate = createSkipGate();
   /** The player's movement keys (read at show: they are held when a match ends). */
   let moveCodes = new Set();
-  let requeue = createRequeue({ auto: false });
-  /** 'public' counts down; 'host' starts; 'member' says ready (private rooms, CONTRACT 9.12). */
-  let role = 'host';
-  let ready = false;
-  /** The room plays a match this player sits out (I5): PLAY AGAIN reads JOIN MATCH (L1). */
-  let sittingOut = false;
+  let button = createAgainButton();
+  /** 'public': PLAY AGAIN and MAIN MENU; 'private': BACK TO ROOM and LEAVE ROOM, host and members alike. */
+  let role = 'public';
+  /** A private room, as the summary says it: plays a match now; how many players are back in it. */
+  const roomView = { playing: false, back: 0 };
   const words = { label: '', sub: '' };
   let shownAt = 0;
   let seek = null;
@@ -458,7 +449,6 @@ export function createPostmatchScreen(ctx, shell) {
 
   /** The screen clock; a viewer seek freezes it (`end`: past your match and the whole sequence). */
   const now = () => (seek ? shownAt + (seek.end ? youMs + (tl ? tl.total : 0) : 0) + seek.extra : performance.now());
-  let fillShown = '';
 
   function render() {
     const r = ctx.game?.getResult?.();
@@ -532,79 +522,45 @@ export function createPostmatchScreen(ctx, shell) {
 
   function syncRole() {
     const room = ctx.game?.getRoom?.();
-    const isPublic = !!room?.settings?.isPublic;
-    const host = !!ctx.game?.isHost?.();
-    const nextRole = isPublic ? 'public' : host ? 'host' : 'member';
-    if (nextRole !== role) {
-      role = nextRole;
-      if (requeue.state !== 'sent') requeue = createRequeue({ auto: role === 'public' });
-    }
-    const me = room?.players?.find((p) => p.id === ctx.game?.getLocalId?.());
-    ready = !!me?.ready;
-    sittingOut = !!me?.sittingOut;
+    role = room?.settings?.isPublic ? 'public' : 'private';
+    const me = ctx.game?.getLocalId?.();
+    roomView.playing = room?.phase === 'match';
+    roomView.back = (room?.players || []).filter((p) => !p.isBot && !p.onSummary && p.id !== me).length;
   }
 
-  function send(userInitiated = false) {
+  /** PLAY AGAIN (public): after the portal's break, if any. BACK TO ROOM (private): at once. */
+  function send() {
+    if (role === 'private') {
+      sentAt = performance.now();
+      refused = false;
+      ctx.events.emit(EV.UI_BACK_TO_ROOM, {});
+      return;
+    }
     const pressGeneration = generation;
     const name = ctx.settings.get('callsign') || ctx.game?.getPlayerName?.(ctx.game?.getLocalId?.()) || '';
-    submitAgain(userInitiated, name, () => generation === pressGeneration);
+    submitAgain(name, () => generation === pressGeneration);
   }
 
   function onAgain() {
-    if (role === 'member') {
-      // Ready is a toggle and costs no room request (only PLAY AGAIN does). The new state is taken
-      // before it is sent: the room's answer (ROOM_STATE) may arrive before emit returns.
-      ready = !ready;
-      ctx.events.emit(EV.UI_SET_READY, { ready });
-      paintAgain();
-      return;
-    }
-    if (requeue.press(now())) send(true);
+    if (button.press()) send();
     paintAgain();
-  }
-
-  function cancelRequeue() {
-    const consumed = requeue.cancel();
-    if (consumed) {
-      shell.sound('back');
-      // I5: in a public room anyone's PLAY AGAIN moves the room on; this player sits that match out.
-      if (role === 'public') ctx.events.emit(EV.UI_SET_READY, { ready: false });
-      if (document.activeElement === cancel.el) focusEl(again.el);
-    }
-    paintAgain();
-    return consumed;
   }
 
   function paintAgain() {
-    const t = now();
-    const counting = requeue.state === 'counting';
-    const left = requeue.left(t);
-    const { label, sub } = againWords(words, role, requeue.state, ready, refused, left, sittingOut);
-    const key = `${label}|${sub}|${counting}|${requeue.state}|${ready}`;
-    if (key !== paintKey) {
-      paintKey = key;
-      setText(again.label, label);
-      setText(again.value, sub);
-      again.el.disabled = requeue.state === 'sent';
-      setClass(again.el, 'is-ready', role === 'member' && ready);
-      setClass(again.el, 'is-counting', counting);
-      if (!counting && document.activeElement === cancel.el) focusEl(again.el);
-      show(cancel.el, counting);
-      setClass(lobbyIn, 'is-quiet', counting);
-      paintHints();
-    }
-    const fill = `scaleX(${counting ? (left / TIMING.REQUEUE).toFixed(4) : '0'})`;
-    if (fill !== fillShown) {
-      fillShown = fill;
-      againFill.style.transform = fill;
-    }
+    const { label, sub } = againWords(words, role, button.state, refused, roomView);
+    const key = `${role}|${label}|${sub}|${button.state}`;
+    if (key === paintKey) return;
+    paintKey = key;
+    setText(again.label, label);
+    setText(again.value, sub);
+    again.el.disabled = button.state === 'sent';
+    setText(leave.label, role === 'private' ? 'Leave room' : 'Main menu');
+    paintHints();
   }
 
-  /** "[Esc] Back" while a door is open, "[Esc] Cancel" while PLAY AGAIN counts. */
+  /** "[Esc] Back" while a door is open. */
   function paintHints() {
-    const door = boardOpen || breakdownOpen;
-    show(escHint, door || requeue.state === 'counting');
-    setText(escWord, door ? 'Back' : 'Cancel');
+    show(escHint, boardOpen || breakdownOpen);
   }
 
   // ----------------------------------------------------------- the doors ---
@@ -631,7 +587,7 @@ export function createPostmatchScreen(ctx, shell) {
     paintHints();
     layout();
   }
-  /** Esc (pad B): a door open closes, the focus back on its line; else the countdown stops. */
+  /** Esc (pad B): a door open closes, the focus back on its line; nothing else (the summary stays). */
   function onEscape() {
     if (boardOpen) {
       toggleBoard(false);
@@ -645,7 +601,7 @@ export function createPostmatchScreen(ctx, shell) {
       shell.sound('back');
       return true;
     }
-    return cancelRequeue();
+    return false;
   }
 
   // ------------------------------------------------------- the sequence ---
@@ -674,11 +630,9 @@ export function createPostmatchScreen(ctx, shell) {
     rewards.layout(mode, unlocked);
   }
 
-  /** The time there is for the sequence: up to the lobby's return, less the margin (M2) and your match. */
+  /** The time there is for the XP: SEQUENCE_MAX less your match (the summary itself has no clock). */
   function sequenceWindow() {
-    const r = ctx.game?.getResult?.();
-    if (seek || !r || !r.returnAt) return TIMING.SEQUENCE_MAX - youMs;
-    return Math.min(TIMING.SEQUENCE_MAX - youMs, r.returnAt - (ctx.game.getServerTime?.() || 0) - RETURN_MARGIN_MS - Math.max(0, youUntil - performance.now()));
+    return TIMING.SEQUENCE_MAX - youMs;
   }
 
   function startSequence(progress) {
@@ -690,9 +644,8 @@ export function createPostmatchScreen(ctx, shell) {
     const first = tl.steps.find((s) => s.kind === 'unlock');
     linesUntil = first ? first.at : tl.total;
     rewards.reset();
-    // Reduced motion: the final state at once, silently (the countdowns still count).
+    // Reduced motion: the final state at once, silently.
     muteTo = reduced ? tl.total : -1;
-    if (requeue.state === 'counting') requeue = createRequeue({ auto: role === 'public' });
   }
   function skipSequence() {
     if (!tl || lastT >= tl.total) return;
@@ -715,7 +668,7 @@ export function createPostmatchScreen(ctx, shell) {
     show(quiet, st === 'degraded');
     if (st === 'play') {
       // A late progress plays from the start, as long as nothing was sent yet.
-      if (progress !== tlProgress && requeue.state !== 'sent') startSequence(progress);
+      if (progress !== tlProgress && button.state !== 'sent') startSequence(progress);
       // M3: after the final paint there is nothing left to sample.
       const t1 = now();
       if (!tl || lastT >= tl.total || t1 < seqStart) return;
@@ -727,12 +680,7 @@ export function createPostmatchScreen(ctx, shell) {
         rewards.paint(tlProgress, view);
         unlocked = view.unlocks;
         lastT = t;
-        // I3: from the first frame that shows the end (never in the future).
-        if (frame.countFrom >= 0) requeue.start(frame.countFrom);
       }
-    } else if (st !== 'pending') {
-      // Nothing to reward: the countdown starts.
-      requeue.start(shownAt + 3000);
     }
   }
 
@@ -768,9 +716,9 @@ export function createPostmatchScreen(ctx, shell) {
     }),
     ctx.events.on(EV.PROFILE, () => rewards.refresh()),
     ctx.events.on(EV.NET_ERROR, (p) => {
-      // M1: a refused PLAY AGAIN (the room budget, the map) comes back, saying so.
-      if (!el.isConnected || requeue.state !== 'sent' || !AGAIN_REFUSED.has(p.code) || performance.now() - sentAt > REFUSAL_WINDOW_MS) return;
-      requeue = createRequeue({ auto: false });
+      // M1: a refused press (the join budget, a full server, the map) comes back, saying so.
+      if (!el.isConnected || button.state !== 'sent' || !AGAIN_REFUSED.has(p.code) || performance.now() - sentAt > REFUSAL_WINDOW_MS) return;
+      button.refuse();
       refused = true;
       paintAgain();
     }),
@@ -788,9 +736,6 @@ export function createPostmatchScreen(ctx, shell) {
     show() {
       generation++;
       rendered = 0;
-      shownSeconds = -1;
-      countTotal = POSTMATCH_MS;
-      setText(countdown, '');
       seek = parseSeek(ctx.params?.uiSeek);
       reduced = reducedMotion();
       shownAt = performance.now();
@@ -809,9 +754,7 @@ export function createPostmatchScreen(ctx, shell) {
       breakdownOpen = false;
       rewards.reset();
       paintKey = '';
-      fillShown = '';
-      role = '';
-      requeue = createRequeue({ auto: false });
+      button = createAgainButton();
       syncRole();
       render();
       // Your match holds only when there is one to show, and never with reduced motion.
@@ -839,21 +782,8 @@ export function createPostmatchScreen(ctx, shell) {
       if (!r) return;
       // A client that finished loading after the match ended gets its result a moment later.
       if (!rendered) render();
-      const msToLobby = Math.max(0, r.returnAt - (ctx.game.getServerTime?.() || 0));
-      const seconds = Math.ceil(msToLobby / 1000);
-      if (msToLobby > countTotal) countTotal = msToLobby;
-      if (seconds !== shownSeconds) {
-        shownSeconds = seconds;
-        setText(countdown, String(seconds));
-      }
       if (slamOver) updateRewards();
       layout();
-      const t = now();
-      if (!seek) {
-        if (requeue.tick(t)) send();
-        // A countdown that cannot end before the lobby returns goes now (Review Focus: 18.9 s worst case).
-        else if (requeue.state === 'counting' && msToLobby <= RETURN_MARGIN_MS && requeue.press(t)) send();
-      }
       paintAgain();
     },
     dispose() {

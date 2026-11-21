@@ -371,8 +371,11 @@ export function createApp(options = {}) {
       syncPortalGameplay();
     });
     events.on(EV.ROOM_JOINED, (p) => {
-      if (state !== 'menu') return;
-      setState('lobby');
+      // From Home, or a public summary's PLAY AGAIN that moved this player to another room.
+      if (state !== 'menu' && state !== 'postmatch') return;
+      // A room that is playing (Quick Play, a code joined in progress) is never shown as a lobby: its
+      // `matchStart` follows at once and takes the client from here to loading.
+      if (state === 'menu' && p?.room?.phase !== 'match') setState('lobby');
       if (p && p.room) {
         portal.roomJoined(p.room.code);
         portal.prepareInviteLink(p.room.code);
@@ -384,7 +387,15 @@ export function createApp(options = {}) {
       }
     });
     events.on(EV.ROOM_LEFT, (p) => {
-      if (state !== 'lobby' || !p || (p.reason !== 'left' && p.reason !== 'kicked')) return;
+      if (!p || (p.reason !== 'left' && p.reason !== 'kicked')) return;
+      // Home already (a Quick Play cancelled after its room arrived, a match left): the portal and the address follow.
+      if (state === 'menu') {
+        portal.roomLeft();
+        params.room = null;
+        setAddress(portal.name ? `/?portal=${portal.name}` : '/');
+        return;
+      }
+      if (state !== 'lobby') return;
       portal.roomLeft();
       params.room = null;
       setState('menu');

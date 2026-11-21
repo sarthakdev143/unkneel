@@ -85,7 +85,7 @@ export function createFakeCtx(opts = {}) {
     events.emit(EV.APP_STATE, { state, prev });
   };
   // The part of the app state machine (CONTRACT 7.1) the game module interacts with.
-  events.on(EV.ROOM_JOINED, () => { if (state === 'menu') setState('lobby'); });
+  events.on(EV.ROOM_JOINED, (p) => { if (state === 'menu' && p?.room?.phase !== 'match') setState('lobby'); });
   events.on(EV.ROOM_LEFT, (p) => { if (state === 'lobby' && p.reason !== 'disconnected') setState('menu'); });
   events.on(EV.MATCH_INCOMING, () => setState('loading'));
   events.on(EV.MATCH_READY, () => {

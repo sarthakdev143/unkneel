@@ -650,7 +650,8 @@
  * @property {number} timeLimit      minutes, one of TIME_LIMITS
  * @property {number} botCount       0..MAX_BOTS bots wanted (capped so the room never exceeds MAX_PLAYERS)
  * @property {'recruit'|'regular'|'veteran'} botDifficulty
- * @property {boolean} isPublic      joinable through Quick Play
+ * @property {boolean} isPublic      a public match: Quick Play seats players in its running match, and after a match each
+ *                                   player moves on alone (no lobby, no BACK TO ROOM; CONTRACT 4.2)
  */
 /**
  * @typedef {Object} LobbyPlayer
@@ -668,8 +669,9 @@
  * @property {string} camo      the equipped camo id, 'stock' by default
  * @property {boolean} supporter supported the game (the Supporter badge)
  * @property {boolean} guest    a human playing without an account
- * @property {boolean} ready    ready for the next match (lobby / end screen); cleared when a match starts
- * @property {boolean} sittingOut in the room but not in its running match: cancelled the public requeue (I5)
+ * @property {boolean} ready    ready for the next match (said in the lobby); cleared when a match starts
+ * @property {boolean} onSummary still on the summary of a match they played: not back in the room yet (private:
+ *                              BACK TO ROOM; public: PLAY AGAIN). Never put into a match by anybody else
  */
 /**
  * @typedef {Object} RoomState  full lobby state, re-sent on every change
@@ -739,7 +741,6 @@
  * @property {ResultRow[]} rows    sorted by score descending
  * @property {number} mvpId        highest score (0 if nobody scored)
  * @property {number} durationMs
- * @property {number} returnAt     server ms at which everyone returns to the lobby
  */
 
 // =============================================================== snapshot ===

@@ -4,12 +4,11 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomManager, MAX_ROOMS } from '../server/roomManager.js';
-import { AUTO_START_MS } from '../server/room.js';
 import { KICK_BAR_MS } from '../server/roomAccess.js';
 import { createHarness, fakeConn } from '../server/testkit.js';
 import { initMaps, getMap, registerMap, selectableMaps, defaultMapId } from '../shared/maps/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
-import { ERR, TEAM, PHASE, MAX_PLAYERS, POSTMATCH_MS, POSTMATCH_PUBLIC_MS, PREROUND_MS, CHAT_MAX, TICK_MS } from '../shared/constants.js';
+import { ERR, TEAM, PHASE, MAX_PLAYERS, PREROUND_MS, CHAT_MAX, TICK_MS } from '../shared/constants.js';
 import { WEAPON_IDS } from '../shared/weapons.js';
 
 before(async () => {
@@ -296,22 +295,21 @@ test('a human who joins a running match gets matchStart, a body after loaded, an
   assert.ok(a.room.players.find((p) => p.id === late.id).loaded);
 });
 
-test('a join during the end screen gets no matchStart and plays the next match', () => {
+test('a join after a private match ended lands in the lobby (it played nothing: no summary) and plays the next match', () => {
   const h = createHarness({ humans: 2 });
   const [a] = h.clients;
   h.run(PREROUND_MS / 1000 + 0.2);
   h.match.phaseEndsAt = h.match.time + 100;
   h.run(0.5);
   assert.equal(h.match.phase, PHASE.POST);
+  assert.equal(h.room.phase, 'lobby');
   const late = h.join('Late One');
   assert.ok(late.room, 'the joiner is in the room');
-  assert.equal(late.room.phase, 'match');
-  assert.ok(!late.order.includes(S2C.MATCH_START), 'no matchStart during PHASE.POST');
-  assert.ok(!h.match.players.has(late.id), 'and no seat in the ending match');
-  h.run(0.3);
-  assert.equal(late.snapshots, 0);
-  h.run(POSTMATCH_MS / 1000);
-  assert.equal(late.room.phase, 'lobby', 'it waits for the lobby');
+  assert.equal(late.room.phase, 'lobby');
+  assert.equal(late.room.players.find((p) => p.id === late.id).onSummary, false, 'back in the room from the start');
+  assert.ok(!late.order.includes(S2C.MATCH_START));
+  assert.ok(!late.order.includes(S2C.MATCH_END), 'no result of a match it did not play');
+  a.send(C2S.BACK_TO_ROOM);
   a.send(C2S.START_MATCH);
   h.drain();
   assert.ok(late.order.includes(S2C.MATCH_START));
@@ -371,8 +369,7 @@ test('Quick Play creates a public room with bots and starts at once; the next pl
   assert.equal(manager.size, 2);
   assert.ok(b.take().some((m) => m.t === S2C.MATCH_START), 'and straight into its match');
 
-  // After the match the room returns to the lobby and waits: a new match
-  // never starts by itself.
+  // After the match the room keeps its summary and waits: no lobby, and a new match never starts by itself.
   manager.handle(a, { t: C2S.LOADED });
   manager.handle(b, { t: C2S.LOADED });
   const pumpFor = (ms) => {
@@ -383,40 +380,33 @@ test('Quick Play creates a public room with bots and starts at once; the next pl
   };
   pumpFor(PREROUND_MS + 200);
   room.match.phaseEndsAt = room.match.time + 50;
-  pumpFor(POSTMATCH_PUBLIC_MS + 500);
-  assert.equal(room.phase, 'lobby');
-  pumpFor(AUTO_START_MS + 5000);
-  assert.equal(room.phase, 'lobby', 'no automatic restart');
-  assert.equal(room.matchesPlayed, 1);
-  // Quick Play never parks a newcomer in a lobby that waits for its host: it opens a room that plays now.
+  pumpFor(30000);
+  assert.equal(room.phase, 'match', 'never a lobby');
+  assert.equal(room.match.phase, PHASE.POST);
+  assert.equal(room.matchesPlayed, 1, 'no automatic restart');
+  // Quick Play never parks a newcomer on a finished match: it opens a room that plays now.
   const idle = fakeConn();
   manager.handle(idle, { t: C2S.QUICK_PLAY, name: 'Impatient' });
   assert.notEqual(idle.roomCode, room.code);
   assert.equal(manager.get(idle.roomCode).phase, 'match');
-  // The host starts the next one; a newcomer then joins it straight away.
+  manager.handle(idle, { t: C2S.LEAVE_ROOM });
+  // Nobody can start it again for everyone: the host's START is refused.
+  b.take();
   manager.handle(a, { t: C2S.START_MATCH });
-  assert.equal(room.phase, 'match');
+  assert.deepEqual(a.errors.map((e) => e.code), [ERR.NOT_ALLOWED]);
+  // PLAY AGAIN: the next match starts for the player who pressed it (nothing else plays), and only them.
+  manager.handle(a, { t: C2S.PLAY_AGAIN, name: 'Rook' });
   assert.equal(room.matchesPlayed, 2);
+  assert.notEqual(room.match.phase, PHASE.POST, 'a fresh match replaced the finished one');
+  assert.ok(!b.take().some((m) => m.t === S2C.MATCH_START), 'the other player stays on their summary');
+  // A newcomer joins that match straight away, by Quick Play or by code.
   const c = fakeConn();
   manager.handle(c, { t: C2S.JOIN_ROOM, name: 'Late', code: room.code });
   assert.equal(c.roomCode, room.code);
   assert.ok(c.take().some((m) => m.t === S2C.MATCH_START));
-
-  // Play Again: the host may start the next match straight from the end screen.
-  for (const conn of [a, b, c]) manager.handle(conn, { t: C2S.LOADED });
-  pumpFor(PREROUND_MS + 200);
-  room.match.phaseEndsAt = room.match.time + 50;
-  pumpFor(500);
-  assert.equal(room.match.phase, PHASE.POST);
-  b.take();
-  manager.handle(a, { t: C2S.START_MATCH });
-  assert.equal(room.phase, 'match');
-  assert.notEqual(room.match.phase, PHASE.POST, 'a fresh match replaced the finished one');
-  assert.equal(room.matchesPlayed, 3);
-  assert.ok(b.take().some((m) => m.t === S2C.MATCH_START), 'everyone goes into it');
 });
 
-test('Quick Play prefers a room that is playing over one on its end screen', () => {
+test('Quick Play takes the playing public match with the most humans, and never one on its summary', () => {
   const clock = { t: 1000 };
   const manager = new RoomManager({ now: () => clock.t, bots: stubBots });
   const pumpFor = (ms) => {
@@ -438,26 +428,26 @@ test('Quick Play prefers a room that is playing over one on its end screen', () 
   pumpFor(500);
   assert.equal(ending.match.phase, PHASE.POST);
 
-  // Nothing is playing: the room on its end screen (two humans) is still better than an empty new one.
+  // Nothing is playing: the room on its summary (two humans) is never a target; a new room plays now.
   const b = fakeConn();
-  manager.handle(b, { t: C2S.QUICK_PLAY, name: 'Waits' });
-  assert.equal(b.roomCode, ending.code);
-  const got = b.take();
-  assert.ok(!got.some((m) => m.t === S2C.MATCH_START), 'no matchStart during the end screen');
-  const line = got.filter((m) => m.t === S2C.CHAT).map((m) => m.text).find((t) => /match is ending \(\d+ s\): you will play the next one/.test(t));
-  assert.ok(line, 'but it is told that it plays the next match');
-  const seconds = Number(/\((\d+) s\)/.exec(line)[1]);
-  assert.ok(seconds >= 1 && seconds <= POSTMATCH_PUBLIC_MS / 1000, `what is left of the end screen (${seconds} s)`);
+  manager.handle(b, { t: C2S.QUICK_PLAY, name: 'Plays Now' });
+  assert.notEqual(b.roomCode, ending.code);
+  const fresh = manager.get(b.roomCode);
+  assert.ok(b.take().some((m) => m.t === S2C.MATCH_START));
 
-  // A second public room in the middle of its match: one human only, but it plays now.
+  // A hosted public room in the middle of its match, with two humans: fuller than the fresh one.
   const host = fakeConn();
+  const guest = fakeConn();
   manager.handle(host, { t: C2S.CREATE_ROOM, name: 'Open Host', settings: { mapId: 'testrange', isPublic: true, botCount: 3 } });
+  manager.handle(guest, { t: C2S.JOIN_ROOM, name: 'Open Guest', code: host.roomCode });
   manager.handle(host, { t: C2S.START_MATCH });
   const playing = manager.get(host.roomCode);
   const d = fakeConn();
-  manager.handle(d, { t: C2S.QUICK_PLAY, name: 'Plays Now' });
-  assert.equal(d.roomCode, playing.code, 'the room that is playing wins over the fuller one that is ending');
+  manager.handle(d, { t: C2S.QUICK_PLAY, name: 'Most Humans' });
+  assert.equal(d.roomCode, playing.code, 'the playing match with the most humans');
   assert.ok(d.take().some((m) => m.t === S2C.MATCH_START));
+  assert.equal(fresh.humanCount(), 1);
+  assert.equal(ending.humanCount(), 2, 'the finished room still holds its readers, untouched');
 });
 
 test('creating rooms is rate limited per connection and the server caps the room count', () => {

@@ -192,6 +192,8 @@ export class Match {
    * @returns {boolean} false on a sequence gap (the caller counts a rate-limit violation)
    */
   onInput(id, cmds) {
+    // Input still in flight when the match ended is dropped: nothing steps a finished match.
+    if (this.ended) return true;
     const p = this.players.get(id);
     if (!p || !p.hasEntity || p.brain) return true;
     return pushCmds(p.cmdQueue, cmds) >= 0;
@@ -242,6 +244,7 @@ export class Match {
     };
   }
 
+  /** Release everything but the result (and the phase): the room may keep a finished match for its summary. */
   dispose() {
     for (const p of this.players.values()) {
       try {
@@ -255,6 +258,9 @@ export class Match {
     this.botPlayers = [];
     this.projectiles.length = 0;
     this.events.length = 0;
+    this.smokes.length = 0;
+    this.sweeps.length = 0;
+    this.spawnUsedAt.clear();
     this.ended = true;
   }
 
@@ -279,9 +285,13 @@ export class Match {
     if (enteredPost || this.tick % SNAPSHOT_EVERY === 0) sendSnapshots(this);
     // After the forced snapshot, so every client has seen the deciding kill first.
     if (enteredPost) {
-      this.room?.broadcast(encode(S2C.MATCH_END, { result: this.result }));
+      // To the humans who played it only: a player still on the summary of an earlier match keeps it.
+      const end = encode(S2C.MATCH_END, { result: this.result });
+      for (const p of this.order) if (p.room.conn) p.room.conn.send(end);
       // What each human earned is frozen now and recorded after the tick (6.7).
       this.room?.onMatchResult?.(this);
+      // The match is over: the room puts its players on their summaries and stops stepping it.
+      this.room?.onMatchFinished?.(this);
     }
   }
 

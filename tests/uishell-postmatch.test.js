@@ -1,5 +1,5 @@
-// PLAY AGAIN wiring on the actual post-match screen, including ads held open
-// across a screen lifecycle change and both automatic requeue paths.
+// The summary's main button on the actual post-match screen: PLAY AGAIN (public) with ads held open
+// across a screen lifecycle change, BACK TO ROOM (private), and nothing that ever sends by itself.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
@@ -7,7 +7,7 @@ import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
-import { TIMING, buildTimeline } from '../client/src/ui/shell/rewardTimeline.js';
+import { buildTimeline } from '../client/src/ui/shell/rewardTimeline.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
 if (canStubCss) {
@@ -62,12 +62,11 @@ async function withScreen({ isPublic = false, commercialBreak = () => null } = {
     mapId: 'drydock',
     reason: 'score',
     durationMs: 512000,
-    returnAt: 60000,
     teamScores: [50, 42],
     mvpId: 1,
     rows: [{ id: 1, name: 'Vik', team: TEAM.ALPHA, kills: 27, deaths: 11, assists: 6, headshots: 9, score: 2950, bestStreak: 8 }],
   };
-  const room = { settings: { isPublic }, players: [{ id: 1, ready: false, sittingOut: false }] };
+  const room = { settings: { isPublic }, phase: isPublic ? 'match' : 'lobby', players: [{ id: 1, ready: false, onSummary: true }] };
   const ctx = {
     events,
     settings: { get: () => 'Vik' },
@@ -88,6 +87,8 @@ async function withScreen({ isPublic = false, commercialBreak = () => null } = {
     portal: { name: 'test', commercialBreak },
   };
   events.on(EV.UI_PLAY_AGAIN, (payload) => sent.push(payload));
+  events.on(EV.UI_BACK_TO_ROOM, () => sent.push('back'));
+  events.on(EV.UI_SET_READY, () => sent.push('ready'));
   const screen = screenModule.createPostmatchScreen(ctx, { sound() {} });
   const flushTimers = () => {
     const pending = [...timers.values()];
@@ -119,7 +120,7 @@ test('post-match: an ad-resolved PLAY AGAIN is dropped after hide, re-show, or d
   for (const invalidate of ['hide', 'show', 'dispose']) {
     let finishAd;
     await withScreen(
-      { commercialBreak: () => new Promise((resolve) => (finishAd = resolve)) },
+      { isPublic: true, commercialBreak: () => new Promise((resolve) => (finishAd = resolve)) },
       async ({ screen, dom, sent }) => {
         screen.show();
         dom.byClass(screen.el, 'sh-post__again').fire('click', { detail: 1 });
@@ -138,41 +139,44 @@ test('post-match: an ad-resolved PLAY AGAIN is dropped after hide, re-show, or d
   }
 });
 
-test('post-match wiring: a button press awaits an ad; countdown and return-margin sends do not', screenOpts, async () => {
+test('post-match wiring: a PLAY AGAIN press awaits an ad; BACK TO ROOM goes at once; nothing ever sends by itself', screenOpts, async () => {
   let finishAd;
   await withScreen(
-    { commercialBreak: () => new Promise((resolve) => (finishAd = resolve)) },
+    { isPublic: true, commercialBreak: () => new Promise((resolve) => (finishAd = resolve)) },
     async ({ screen, dom, sent }) => {
       screen.show();
       dom.byClass(screen.el, 'sh-post__again').fire('click', { detail: 1 });
-      assert.equal(typeof finishAd, 'function', 'a user press starts the ad');
-      assert.deepEqual(sent, [], 'the user submit waits for the ad');
+      assert.equal(typeof finishAd, 'function', 'a press starts the ad');
+      assert.deepEqual(sent, [], 'the submit waits for the ad');
       finishAd();
       await Promise.resolve();
       assert.deepEqual(sent, [{ name: 'Vik' }], 'the button submits after the ad');
     },
   );
 
-  for (const path of ['tick', 'return-margin']) {
-    let ads = 0;
-    await withScreen(
-      { isPublic: true, commercialBreak: () => (ads++, null) },
-      async ({ screen, sent, now, serverNow, flushTimers, progress }) => {
-        screen.show();
-        flushTimers(); // end the outcome slam
-        now(2000);
-        screen.update(); // start the reward sequence
+  let ads = 0;
+  await withScreen({ isPublic: false, commercialBreak: () => (ads++, null) }, async ({ screen, dom, sent }) => {
+    screen.show();
+    dom.byClass(screen.el, 'sh-post__again').fire('click', { detail: 1 });
+    assert.deepEqual(sent, ['back'], 'BACK TO ROOM, at once');
+    assert.equal(ads, 0, 'no ad to go back to the room');
+  });
 
-        if (path === 'return-margin') serverNow(59000);
-        now(2000 + buildTimeline(progress).total);
-        screen.update(); // finish the sequence; RETURN_MARGIN may send here
-        if (path === 'tick') {
-          now(2000 + buildTimeline(progress).total + TIMING.REQUEUE);
-          screen.update();
-        }
-        assert.equal(sent.length, 1, `${path}: the automatic path submits`);
-        assert.equal(ads, 0, `${path}: automatic submits do not start an ad`);
-      },
-    );
+  for (const isPublic of [true, false]) {
+    await withScreen({ isPublic, commercialBreak: () => (ads++, null) }, async ({ screen, sent, now, serverNow, flushTimers, progress }) => {
+      screen.show();
+      flushTimers(); // end the outcome slam
+      now(2000);
+      screen.update(); // start the reward sequence
+      now(2000 + buildTimeline(progress).total);
+      screen.update(); // the sequence is over
+      // An hour on the summary, the server clock running too: nothing presses anything.
+      for (let minute = 1; minute <= 60; minute++) {
+        now(2000 + buildTimeline(progress).total + minute * 60000);
+        serverNow(minute * 60000);
+        screen.update();
+      }
+      assert.deepEqual(sent, [], `${isPublic ? 'public' : 'private'}: nothing sent by itself`);
+    });
   }
 });

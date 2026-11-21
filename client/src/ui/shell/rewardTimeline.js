@@ -2,8 +2,9 @@
 // count up, the bar fills with a burst per level gained, unlock cards flip in,
 // challenges tick. The screen samples it every frame, so any instant can be
 // frozen (the viewer's uiSeek), skipped to the end, or shown at once (reduced
-// motion). Also the PLAY AGAIN state machine and the "no progress" rule.
-// Pure: no DOM, no clock of its own (tests/uishell-rewards.test.js).
+// motion). Also the summary's main button (one press, the words on it) and the
+// "no progress" rule. Nothing here counts down: the summary stays until the
+// player chooses. Pure: no DOM, no clock of its own (tests/uishell-rewards.test.js).
 
 import { levelInfo, totalXpFor } from '../../../../shared/progression.js';
 
@@ -19,7 +20,6 @@ export const TIMING = Object.freeze({
   MAX_BURSTS: 3,
   MAX_UNLOCK_CARDS: 4,
   SEQUENCE_MAX: 9000,
-  REQUEUE: 8000,
 });
 /** With no progress, the rewards column waits this long before it says so. */
 export const PENDING_MS = 3000;
@@ -38,8 +38,8 @@ const through = (s, t) => (s.dur > 0 ? clamp01((t - s.at) / s.dur) : t >= s.at ?
 
 /**
  * @param {import('../../../../shared/types.js').MatchProgress|null} progress
- * @param {number} [maxMs] the time there is (a private room's lobby comes back 10 s after the end):
- *   the sequence is played faster to fit, within SEQUENCE_MIN..SEQUENCE_MAX
+ * @param {number} [maxMs] the time there is: the sequence is played faster to fit, within
+ *   SEQUENCE_MIN..SEQUENCE_MAX
  * @returns {Timeline}
  */
 export function buildTimeline(progress, maxMs = TIMING.SEQUENCE_MAX) {
@@ -186,24 +186,23 @@ export function sampleTimeline(tl, progress, t) {
 
 /**
  * One frame of the sequence on the screen clock (I3): the time to sample (reduced motion: the end,
- * at once) and, once it is finished, when the PLAY AGAIN countdown starts: the sequence's end, or
- * now if that lies ahead (a sequence shown at once still counts the full REQUEUE from the first
- * frame). -1 while it plays.
+ * at once).
  * @param {Timeline} tl @param {number} seqStart @param {number} now @param {boolean} reduced
  */
 export function sequenceFrame(tl, seqStart, now, reduced) {
   let t = now - seqStart;
   if (reduced) t = Math.max(t, tl.total);
-  return { t, countFrom: t >= tl.total ? Math.min(now, seqStart + tl.total) : -1 };
+  return { t };
 }
 
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'OS']);
 
 /**
  * What may skip the slam and then the reward sequence (I1): a fresh key that is not a modifier,
- * Esc, Tab or one of the player's movement keys, or a click, and only SKIP_GRACE_MS after the
- * screen showed or the last skip / the slam's end (the screen arms it then). A key held from the
- * last fight auto-repeats; a mouse spray runs past the end; neither must eat the rewards.
+ * Esc (it closes a door), Tab or one of the player's movement keys, or a click, and only
+ * SKIP_GRACE_MS after the screen showed or the last skip / the slam's end (the screen arms it then).
+ * A key held from the last fight auto-repeats; a mouse spray runs past the end; neither must eat
+ * the rewards.
  */
 export function createSkipGate() {
   let armedAt = 0;
@@ -271,57 +270,37 @@ export function rewardsState(progress, profile, msSinceShow) {
 }
 
 /**
- * PLAY AGAIN: the countdown of a public room and the one send it allows. Pure: the screen
- * calls it with its clock and emits UI_PLAY_AGAIN when it says so.
- * @param {{auto: boolean}} opts auto: count down and send at 0 (public rooms)
+ * The summary's main button: PLAY AGAIN (public) or BACK TO ROOM (private). One press sends once;
+ * a refusal (the screen hears it as a NET_ERROR) gives the button back. Nothing ever presses it
+ * for the player. Pure.
  */
-export function createRequeue({ auto }) {
-  let startedAt = 0;
-  const r = {
-    /** @type {'idle'|'counting'|'cancelled'|'sent'} */
+export function createAgainButton() {
+  const b = {
+    /** @type {'idle'|'sent'} */
     state: 'idle',
-    /** Begin counting (only when auto and still idle). @param {number} now */
-    start(now) {
-      if (!auto || r.state !== 'idle') return;
-      r.state = 'counting';
-      startedAt = now;
-    },
-    /** Esc: stop the countdown. @returns {boolean} consumed (only while counting) */
-    cancel() {
-      if (r.state !== 'counting') return false;
-      r.state = 'cancelled';
+    /** The press. @returns {boolean} send now (only the first press) */
+    press() {
+      if (b.state === 'sent') return false;
+      b.state = 'sent';
       return true;
     },
-    /** The button. @param {number} now @returns {boolean} send now */
-    press(now) {
-      if (r.state === 'sent') return false;
-      void now;
-      r.state = 'sent';
-      return true;
-    },
-    /** Each frame. @param {number} now @returns {boolean} send now (once, at 0) */
-    tick(now) {
-      if (r.state !== 'counting' || now - startedAt < TIMING.REQUEUE) return false;
-      r.state = 'sent';
-      return true;
-    },
-    /** @param {number} now @returns {number} ms left, 0 unless counting */
-    left(now) {
-      return r.state === 'counting' ? Math.max(0, TIMING.REQUEUE - (now - startedAt)) : 0;
+    /** The server refused it: the button is back. */
+    refuse() {
+      b.state = 'idle';
     },
   };
-  return r;
+  return b;
 }
 
-/** Automatic requeues submit immediately; a stale screen can cancel a delayed user submit. */
+/** A press waits for the portal's commercial break, if any; a stale screen can cancel that delayed submit. */
 export function createPlayAgainSender({ commercialBreak, onSent, submit }) {
-  return (userInitiated, value, isCurrent) => {
+  return (value, isCurrent) => {
     const send = () => {
       if (isCurrent && !isCurrent()) return;
       onSent();
       submit(value);
     };
-    if (!userInitiated || typeof commercialBreak !== 'function') {
+    if (typeof commercialBreak !== 'function') {
       send();
       return;
     }
@@ -338,35 +317,27 @@ export function createPlayAgainSender({ commercialBreak, onSent, submit }) {
 }
 
 /**
- * The words on PLAY AGAIN (L1): the label always says what a press does. After a Cancel in a
- * public room it is PLAY AGAIN, as everyone's, while the room is on the end screen (a press moves
- * the whole room on, this player included), and JOIN MATCH once the room plays a match this
- * player sits out (`sittingOut`: a press seats them in it). Written into `out`, no allocation.
+ * The words on the summary's main button (L1): the label says what a press does, the line on its
+ * right what happens then. Written into `out`, no allocation.
+ * Public: PLAY AGAIN, straight into a match (the room's next one, another public match, or a new one).
+ * Private: BACK TO ROOM, to the room as it is now: its lobby, or into the match it plays.
  * @param {{label: string, sub: string}} out
- * @param {'public'|'host'|'member'} role @param {string} state the requeue's
- * @param {boolean} ready @param {boolean} refused @param {number} left ms of the countdown
- * @param {boolean} sittingOut
+ * @param {'public'|'private'} role
+ * @param {'idle'|'sent'} state the button's
+ * @param {boolean} refused the last press was refused
+ * @param {{playing?: boolean, back?: number}} room private: the room plays a match / players back in it
  * @returns {{label: string, sub: string}} out
  */
-export function againWords(out, role, state, ready, refused, left, sittingOut) {
-  out.label = 'Play again';
-  if (role === 'member') {
-    out.label = ready ? 'Ready' : 'Ready up';
-    out.sub = ready ? 'Ready, waiting for the host' : 'Tell the host you are in';
-  } else if (state === 'sent') {
-    out.label = role === 'public' ? 'Joining' : 'Starting';
-    out.sub = 'The next match is loading';
-  } else if (role === 'public' && sittingOut) {
-    out.label = 'Join match';
-    out.sub = 'The match is under way without you';
-  } else if (state === 'counting') {
-    out.sub = `Next match in ${Math.ceil(left / 1000)}`;
-  } else if (role === 'public' && state === 'cancelled') {
-    out.sub = 'Cancelled: you sit the next one out';
-  } else if (refused) {
-    out.sub = "Couldn't start. Try again.";
-  } else {
-    out.sub = role === 'public' ? 'Same room, next map' : 'Start the next match';
+export function againWords(out, role, state, refused, room = {}) {
+  if (role === 'public') {
+    out.label = state === 'sent' ? 'Finding match' : 'Play again';
+    out.sub = state === 'sent' ? 'Joining the next match' : refused ? "Couldn't join. Try again." : 'Straight into the next match';
+    return out;
   }
+  out.label = 'Back to room';
+  if (state === 'sent') out.sub = room.playing ? 'Joining the match' : 'Going back';
+  else if (refused) out.sub = "Couldn't go back. Try again.";
+  else if (room.playing) out.sub = 'Your room is playing: join its match';
+  else out.sub = room.back > 0 ? `${room.back} ${room.back === 1 ? 'player is' : 'players are'} back` : 'Your room is in its lobby';
   return out;
 }

@@ -11,7 +11,7 @@ import { clientAddress, parseProxyTrust } from '../server/address.js';
 import { createHarness, fakeConn } from '../server/testkit.js';
 import { initMaps } from '../shared/maps/index.js';
 import { C2S } from '../shared/protocol.js';
-import { ERR, PHASE, MAX_PLAYERS, PREROUND_MS, POSTMATCH_MS, TICK_MS } from '../shared/constants.js';
+import { ERR, PHASE, MAX_PLAYERS, PREROUND_MS, TICK_MS } from '../shared/constants.js';
 
 before(async () => {
   await initMaps({ build: true });
@@ -113,9 +113,9 @@ test('an id that left a running match stays out of circulation until that match 
   assert.equal(late.roomCode, null);
   assert.equal(h.room.hasHumanSlot(), false, 'Quick Play skips it meanwhile');
 
-  // The match ends: everything it held is available again.
+  // The match ends (the private room is back in its lobby at once): everything it held is available again.
   h.match.phaseEndsAt = h.match.time + 50;
-  h.run(POSTMATCH_MS / 1000 + 1);
+  h.run(0.5);
   assert.equal(h.room.phase, 'lobby');
   assert.equal(pool.held.length, 0);
   h.manager.handle(late, { t: C2S.JOIN_ROOM, code: h.room.code, name: 'Too Late' });
@@ -251,7 +251,7 @@ test('a lobby nobody touches is closed after fifteen minutes; a busy one, a matc
   }
   assert.equal(h.room.phase, 'match');
   h.match.phaseEndsAt = h.match.time + 50;
-  h.run(POSTMATCH_MS / 1000 + 1);
+  h.run(0.5);
   assert.equal(h.room.phase, 'lobby');
   advance(LOBBY_IDLE_MS - 20000);
   assert.equal(h.manager.size, 1);

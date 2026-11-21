@@ -35,7 +35,8 @@ const VIEWS = {
   'lobby:guest': { state: 'lobby', host: false, chat: true, ready: [1], profile: { kind: 'guest', level: 6 } },
   'lobby:ffa': { state: 'lobby', mode: 'ffa' },
   'lobby:ending': { state: 'lobby', host: false, ending: true },
-  'lobby:sittingout': { state: 'lobby', host: false, ending: true, isPublic: true, sittingOut: true },
+  // after a match: two players are still on their results ("On results" on their rows)
+  'lobby:back': { state: 'lobby', chat: true, ready: [3], onSummary: [2, 4] },
   'lobby:map': { state: 'lobby', chat: true, script: 'map' },
   // a full room: twelve players, six a side (FFA: one list of twelve)
   'lobby:full': { state: 'lobby', chat: true, bots: 8, ready: [2, 3] },
@@ -59,10 +60,10 @@ const VIEWS = {
   'postmatch:guest': { state: 'postmatch', outcome: 'victory', progress: { kind: 'guest', level: 2, frac: 0.4, kills: 9, assists: 3, streakDays: 1, challenges: [[0, 17, 25], [2, 1, 2]] }, profile: { kind: 'guest', level: 4, heldXp: 1400 }, seek: 'end' },
   // a level that unlocks a title, a loadout slot and more (B11: every row whole, NEW, the guest line once)
   'postmatch:unlocks': { state: 'postmatch', outcome: 'victory', progress: { kind: 'guest', level: 4, frac: 0.95, kills: 30, challenges: [[0, 17, 25]] }, profile: { kind: 'guest', level: 4, heldXp: 600 }, seek: 'end' },
-  'postmatch:requeue': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end+3000' },
-  // live, not frozen, public: for driving the skip gate, the focus and Cancel by hand or by script
+  // a public match: PLAY AGAIN and MAIN MENU (the private ones: BACK TO ROOM and LEAVE ROOM)
+  'postmatch:public': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end+3000' },
+  // live, not frozen, public: for driving the skip gate and the focus by hand or by script
   'postmatch:live': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] } },
-  'postmatch:cancelled': { state: 'postmatch', outcome: 'victory', isPublic: true, progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end+3000', script: 'cancel' },
   'postmatch:private': { state: 'postmatch', outcome: 'defeat', host: false, progress: { won: false, kills: 14, assists: 5, frac: 0.2, challenges: [[0, 9, 23]] }, seek: 'end' },
   'postmatch:norewards': { state: 'postmatch', outcome: 'victory', progress: null, seek: 'end' },
   // live, not frozen: nothing for 3.5 s (the scoreboard takes the column), then the progress plays from the start
@@ -181,7 +182,7 @@ export const previews = {
         const b = buildTimeline(account.progress).steps.find((s) => s.kind === 'burst');
         seek = b ? String(YOU_MS + Math.round(b.at + b.dur * 0.45)) : 'end';
       }
-      const fixture = createFixture(stage, { mode: view.mode, bots: view.bots, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, isPublic: view.isPublic, sittingOut: view.sittingOut, uiSeek: seek, ...account });
+      const fixture = createFixture(stage, { mode: view.mode, bots: view.bots, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, isPublic: view.isPublic, onSummary: view.onSummary, uiSeek: seek, ...account });
       const ctx = fixture.ctx;
       ctx.settings.set('callsign', view.callsign === undefined ? 'Vik' : view.callsign);
       // The requests a screen sends, for a script driving the viewer (window.__shellSent).
@@ -194,7 +195,7 @@ export const previews = {
           fixture.setState(view.state);
         };
       }
-      for (const name of [EV.UI_PLAY_AGAIN, EV.UI_SET_READY]) ctx.events.on(name, (p) => sent.push([name, p]));
+      for (const name of [EV.UI_PLAY_AGAIN, EV.UI_SET_READY, EV.UI_BACK_TO_ROOM]) ctx.events.on(name, (p) => sent.push([name, p]));
       if (view.map) fixture.room.settings.mapId = view.map;
       const shell = createShell();
       ctx.shell = shell;
@@ -239,7 +240,6 @@ export const previews = {
       if (view.script === 'busy') fixture.setStatus('signing-in');
       if (view.script === 'slot2') root.querySelector('.sh-tab[data-slot="1"]')?.click();
       // The countdown starts on the screen's first frames: Cancel once it counts.
-      if (view.script === 'cancel') setTimeout(() => root.querySelector('.sh-post__cancel')?.click(), 400);
       // The doors of the settled post-match: the final scoreboard, the XP breakdown (focus on their lines).
       if (view.script === 'board') setTimeout(() => {
         const b = root.querySelector('.sh-post__boardbtn');
