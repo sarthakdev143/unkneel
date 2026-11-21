@@ -7,7 +7,7 @@
 // engine's black housing (shared/scope.js) and the reticle and surround come in once that housing is shut,
 // so the swap from the rifle to the lens needs no blink.
 
-import { SCOPE_LENS, SCOPE_SURROUND, scopeReticleAlpha } from '../../../../shared/scope.js';
+import { SCOPE_LENS, SCOPE_SURROUND, scopeReticleAlpha, scopeHousing } from '../../../../shared/scope.js';
 import { EV } from '../../../../shared/events.js';
 import { leanRoll } from '../../../../shared/pose.js';
 import { h, svg, flag, opacityCell, textCell, strCache, translateX, translateY } from './util.js';
@@ -71,7 +71,7 @@ export function createScope(hud) {
   const driftX = h('div', 'hud-scope__drift', lens);
   const driftY = h('div', 'hud-scope__drift', driftX);
   h('div', 'hud-scope__vignette', driftY);
-  h('div', 'hud-scope__ring', body);
+  const ring = h('div', 'hud-scope__ring', body);
   const reticle = buildReticle(body);
   let rollTenths = 0;
   const readout = h('div', 'hud-scope__zoom', body);
@@ -79,6 +79,8 @@ export function createScope(hud) {
 
   const setOn = flag(el, 'is-on');
   const setBody = opacityCell(body, 0);
+  // The ring is at the full lens radius: while the engine's housing is shut round a smaller pupil it would be a grey circle on black.
+  const setRing = opacityCell(ring, 1);
   const setReadout = opacityCell(readout, 0);
   body.style.opacity = '0';
   readout.style.opacity = '0';
@@ -105,6 +107,7 @@ export function createScope(hud) {
       const amount = S.scope;
       setOn(amount > 0);
       setBody(scopeReticleAlpha(amount));
+      setRing(1 - scopeHousing(amount));
       const zoom = amount > 0 ? S.game.getScopeZoom?.() || 0 : 0;
       if (amount > 0 && (prevScope <= 0 || zoom !== prevZoom)) readoutAge = 0;
       prevScope = amount;

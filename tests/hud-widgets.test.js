@@ -1122,6 +1122,13 @@ test('scope: no full-screen blink: the reticle and surround come with the lens p
   assert.equal(at(0), 0);
   for (const o of [0.05, 0.25, SCOPE_SWAP, 0.6, 1]) assert.ok(Math.abs(at(o) - scopeReticleAlpha(o)) < 0.01, `overlay ${o}: ${body.style.opacity} vs ${scopeReticleAlpha(o)}`);
   assert.equal(at(0.05), 0, 'nothing of it over the rifle round the pupil');
+  // The housing ring stands at the full lens radius: while the black housing is shut round a smaller pupil
+  // it would draw a grey circle on the black, so it shows only as the housing opens on the surround.
+  const ring = h.el('hud-scope__ring');
+  at(0.5);
+  assert.equal(Number(ring.style.opacity), 0, 'no ring while the housing is shut');
+  at(1);
+  assert.equal(Number(ring.style.opacity), 1, 'the ring at full scope');
   h.ok();
 });
 
